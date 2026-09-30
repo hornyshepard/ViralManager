@@ -1,0 +1,182 @@
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { DATA_DIR } from './config.js';
+
+export const db = new DatabaseSync(path.join(DATA_DIR, 'engine.db'));
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, role TEXT NOT NULL, api_token TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS tiktok_accounts (
+  id INTEGER PRIMARY KEY, mode TEXT NOT NULL, open_id TEXT, display_name TEXT, avatar_url TEXT,
+  access_token TEXT, refresh_token TEXT, expires_at INTEGER, refresh_expires_at INTEGER, scope TEXT,
+  connected_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS brand_rules (
+  id INTEGER PRIMARY KEY, position INTEGER NOT NULL, section TEXT NOT NULL, rule TEXT NOT NULL DEFAULT '',
+  yes_example TEXT NOT NULL DEFAULT '', no_example TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS brand_versions (
+  id INTEGER PRIMARY KEY, snapshot TEXT NOT NULL, created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS radar_items (
+  id INTEGER PRIMARY KEY, url TEXT NOT NULL, video_id TEXT, author_name TEXT, author_url TEXT, title TEXT,
+  thumbnail_url TEXT, territory TEXT, mechanism TEXT, why TEXT, signal TEXT NOT NULL DEFAULT 'save',
+  analysis TEXT, analysis_status TEXT NOT NULL DEFAULT 'pending', analysis_error TEXT, analysis_mode TEXT,
+  status TEXT NOT NULL DEFAULT 'new', saved_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS tension_runs (
+  id INTEGER PRIMARY KEY, status TEXT NOT NULL DEFAULT 'pending', error TEXT, mode TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS tensions (
+  id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL REFERENCES tension_runs(id), label TEXT NOT NULL,
+  summary TEXT, item_ids TEXT NOT NULL DEFAULT '[]', strength INTEGER
+);
+CREATE TABLE IF NOT EXISTS sprints (
+  id INTEGER PRIMARY KEY, number INTEGER NOT NULL, core_message TEXT NOT NULL, tension_id INTEGER,
+  hypothesis TEXT NOT NULL DEFAULT '', angles TEXT NOT NULL DEFAULT '[]', budget_cap REAL NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'draft', learning TEXT, concepts_status TEXT, concepts_error TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, closed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS test_rules (
+  id INTEGER PRIMARY KEY, sprint_id INTEGER NOT NULL REFERENCES sprints(id), version INTEGER NOT NULL,
+  primary_metric TEXT NOT NULL, threshold_rel REAL NOT NULL, min_sample INTEGER NOT NULL, kill_rule TEXT NOT NULL,
+  rung TEXT NOT NULL, locked_at TEXT, locked_by INTEGER
+);
+CREATE TABLE IF NOT EXISTS concepts (
+  id INTEGER PRIMARY KEY, sprint_id INTEGER NOT NULL REFERENCES sprints(id), parent_id INTEGER,
+  angle TEXT, hook TEXT NOT NULL, mechanism TEXT, format TEXT, codes_used TEXT, radar_item_ids TEXT DEFAULT '[]',
+  prescore INTEGER, prescore_reason TEXT, brand_version INTEGER, source TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'proposed', round_id INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS panel_members (
+  id INTEGER PRIMARY KEY, first_name TEXT NOT NULL, email TEXT, consent_at TEXT NOT NULL,
+  token TEXT NOT NULL UNIQUE, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS panel_rounds (
+  id INTEGER PRIMARY KEY, sprint_id INTEGER NOT NULL REFERENCES sprints(id), status TEXT NOT NULL DEFAULT 'open',
+  opened_at TEXT DEFAULT CURRENT_TIMESTAMP, closes_at TEXT NOT NULL, pass_share REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS gate_votes (
+  id INTEGER PRIMARY KEY, concept_id INTEGER NOT NULL REFERENCES concepts(id), gate INTEGER NOT NULL,
+  user_id INTEGER, panel_member_id INTEGER, vote INTEGER NOT NULL, score INTEGER, reason TEXT,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (concept_id, gate, user_id), UNIQUE (concept_id, gate, panel_member_id)
+);
+CREATE TABLE IF NOT EXISTS assets (
+  id INTEGER PRIMARY KEY, concept_id INTEGER NOT NULL REFERENCES concepts(id), kind TEXT NOT NULL,
+  filename TEXT NOT NULL, original_name TEXT, mime TEXT, size INTEGER, is_ai INTEGER NOT NULL DEFAULT 0,
+  provider TEXT, cost_eur REAL NOT NULL DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS variants (
+  id INTEGER PRIMARY KEY, sprint_id INTEGER NOT NULL REFERENCES sprints(id),
+  concept_id INTEGER NOT NULL REFERENCES concepts(id), asset_id INTEGER REFERENCES assets(id),
+  channel TEXT NOT NULL, label TEXT NOT NULL, caption TEXT, publish_id TEXT, publish_status TEXT,
+  publish_error TEXT, tiktok_video_id TEXT, tiktok_share_url TEXT, rules_version INTEGER,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS metric_snapshots (
+  id INTEGER PRIMARY KEY, variant_id INTEGER NOT NULL REFERENCES variants(id), source TEXT NOT NULL,
+  impressions INTEGER, views INTEGER, views_2s INTEGER, likes INTEGER, comments INTEGER, shares INTEGER,
+  saves INTEGER, clicks INTEGER, results INTEGER, spend REAL, taken_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS decisions (
+  id INTEGER PRIMARY KEY, sprint_id INTEGER NOT NULL REFERENCES sprints(id), variant_id INTEGER,
+  outcome TEXT NOT NULL, evaluation TEXT, note TEXT, decided_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS drops (
+  id INTEGER PRIMARY KEY, concept_id INTEGER NOT NULL REFERENCES concepts(id), slug TEXT NOT NULL UNIQUE,
+  product TEXT NOT NULL, headline TEXT NOT NULL, image TEXT, sizes TEXT NOT NULL DEFAULT 'S,M,L,XL',
+  status TEXT NOT NULL DEFAULT 'live', created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS reservations (
+  id INTEGER PRIMARY KEY, drop_id INTEGER NOT NULL REFERENCES drops(id), email TEXT NOT NULL, size TEXT,
+  utm TEXT, consent_at TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE (drop_id, email)
+);
+`);
+
+// Migrations for databases created before a column existed.
+function addColumn(table, column, type) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
+  if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+}
+addColumn('radar_items', 'pack', 'TEXT');
+addColumn('radar_items', 'analysis_stage', 'TEXT');
+addColumn('radar_items', 'duplicate_of', 'INTEGER');
+addColumn('test_rules', 'decide_on', 'TEXT');
+addColumn('radar_items', 'platform', "TEXT NOT NULL DEFAULT 'tiktok'");
+addColumn('radar_items', 'recording', 'TEXT');      // uploaded screen recording waiting to be measured (deleted after)
+addColumn('radar_items', 'manual_stats', 'TEXT');   // numbers the curator typed from the screen
+
+// Local calendar date as YYYY-MM-DD (the decision date is a day, not a moment).
+export const today = (d = new Date()) => d.toLocaleDateString('sv-SE');
+export const addDays = (n, d = new Date()) => { const x = new Date(d); x.setDate(x.getDate() + n); return today(x); };
+
+export const one = (sql, ...p) => db.prepare(sql).get(...p);
+export const all = (sql, ...p) => db.prepare(sql).all(...p);
+export const run = (sql, ...p) => db.prepare(sql).run(...p);
+export const token = (n = 24) => crypto.randomBytes(n).toString('base64url');
+export const json = (s, fallback = null) => { try { return s ? JSON.parse(s) : fallback; } catch { return fallback; } };
+
+export function tx(fn) {
+  db.exec('BEGIN');
+  try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+// ---------------------------------------------------------------- seed
+if (!one('SELECT id FROM users LIMIT 1')) {
+  run('INSERT INTO users (name, role, api_token) VALUES (?, ?, ?)', 'Dumitru', 'admin', token());
+  run('INSERT INTO users (name, role, api_token) VALUES (?, ?, ?)', 'Alina', 'editor', token());
+}
+
+const SEED_RULES = [
+  ['Trait 1', 'We are ___, not ___.', '', '', 'to fill'],
+  ['Trait 2', 'We are ___, not ___.', '', '', 'to fill'],
+  ['Trait 3', 'We are ___, not ___.', '', '', 'to fill'],
+  ['Voice', 'How we talk: length, language, slang, emoji.', '', '', 'to fill'],
+  ['Humour', 'What we laugh at: situations, ourselves, chaos?', '', '', 'to fill'],
+  ['Territories', 'What we are allowed to talk about (see the Radar list).', '', '', 'to fill'],
+  ['Code: mascot', 'The recurring character. When it shows up and how it reacts.', '', '', 'to confirm'],
+  ['Code: colours', 'Cream #FCF1D4, ink #16100C, coral #FF5C5C (from the site).', '', '', 'to confirm'],
+  ['Code: typeface', 'Barlow Condensed.', '', '', 'to confirm'],
+  ['Code: slogan', '"Stop scrolling. Just eat."', '', '', 'to confirm'],
+  ['Code: recurring format', '1–2 named formats that come back every week.', '', '', 'to create'],
+  ['Red line', 'No footage or audio from other creators. We keep the mechanism and remake it original.', '', '', 'fixed'],
+  ['Red line', 'We never present an AI-generated person as a real customer.', '', '', 'fixed'],
+  ['Red line', 'Realistic AI content gets the TikTok AI label.', '', '', 'fixed'],
+  ['Red line', 'We laugh at situations, not at people.', '', '', 'to confirm'],
+  ['Final test', 'Would you send this to your group chat without feeling used by a brand?', '', '', 'fixed'],
+];
+if (!one('SELECT id FROM brand_rules LIMIT 1')) {
+  SEED_RULES.forEach((r, i) => run(
+    'INSERT INTO brand_rules (position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?)', i, ...r));
+  snapshotBrand(null);
+}
+
+export function snapshotBrand(userId) {
+  const rules = all('SELECT section, rule, yes_example, no_example, status FROM brand_rules ORDER BY position');
+  return Number(run('INSERT INTO brand_versions (snapshot, created_by) VALUES (?, ?)', JSON.stringify(rules), userId).lastInsertRowid);
+}
+
+export const brandVersion = () => one('SELECT MAX(id) AS v FROM brand_versions').v;
+
+export function brandText() {
+  return all('SELECT * FROM brand_rules ORDER BY position').map(r => {
+    const ex = [r.yes_example && `YES: ${r.yes_example}`, r.no_example && `NO: ${r.no_example}`].filter(Boolean).join(' | ');
+    return `- ${r.section}: ${r.rule}${ex ? ` (${ex})` : ''}`;
+  }).join('\n');
+}
+
+export const TERRITORIES = ['Indecision: what do we eat?', 'Group chat chaos', '3am hunger', 'Student budget',
+  'Same 3 orders', 'Food as mood / identity', 'Life in Amsterdam / NL', 'Exams and deadlines',
+  'Parties and after', 'Other'];
+export const MECHANISMS = ['Contrast', 'Absurd escalation', 'POV', 'Reaction', 'Relatable pain', 'Before / after',
+  'Ranking / list', 'Skit / dialogue', 'Other'];
+export const CHANNELS = ['TikTok organic', 'TikTok Ads', 'Instagram', 'Meta Ads', 'Poster', 'Event'];
+export const RUNGS = ['0 Idea', '1 Organic / AI prototype', '2 Paid split test', '3 Real production',
+  '4 Merch fake door', '5 Physical (print, posters)', '6 The big bet'];
+export const OUTCOMES = ['Kill', 'Iterate ×5', 'Scale', 'Graduate → merch'];

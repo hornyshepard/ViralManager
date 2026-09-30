@@ -1,0 +1,20 @@
+{
+  "name": "feedme-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FeedMe Engine: radar, brand brain, gates, lab and publish in one local web app.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/",
+    "up": "node scripts/up.js"
+  },
+  "dependencies": {
+    "express": "^5.2.1",
+    "multer": "^2.0.0"
+  }
+}

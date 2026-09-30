@@ -1,0 +1,107 @@
+// Merch fake-door: a public "reserve for the party" page. No payment is taken; it measures intent before printing.
+import { Router } from 'express';
+import path from 'node:path';
+import { UPLOAD_DIR, config } from '../lib/config.js';
+import { one, all, run, token } from '../lib/db.js';
+import { html, page, flash, options, LOGO } from '../lib/html.js';
+import { requireUser, requireAdmin } from '../lib/auth.js';
+import { upload } from './sprints.js';
+import { limit } from '../lib/ratelimit.js';
+
+export const drops = Router();
+const PRODUCTS = ['T-shirt', 'Hoodie', 'Cap', 'Tote bag', 'Poster'];
+
+drops.get('/drops', requireUser, (req, res) => {
+  const list = all(`SELECT d.*, c.hook, (SELECT COUNT(*) FROM reservations r WHERE r.drop_id = d.id) AS n FROM drops d
+                    JOIN concepts c ON c.id = d.concept_id ORDER BY d.id DESC`);
+  res.send(page(req, 'Drops', html`
+    ${flash(req)}
+    <h1>Drops · merch fake door</h1>
+    <p class="muted">"Reserve it for the party" pages for the winning lines. No money is taken; reservations show whether printing is worth it.</p>
+    ${list.map(d => {
+      const byUtm = all(`SELECT COALESCE(utm, 'direct') AS utm, COUNT(*) n FROM reservations WHERE drop_id = ? GROUP BY utm`, d.id);
+      return html`<section class="card"><div class="row between"><h2>${d.product}: "${d.headline}"</h2><span class="pill ${d.status === 'live' ? 'warn' : 'muted'}">${d.status}</span></div>
+        <p><b>${d.n}</b> reservations · ${byUtm.map(u => `${u.utm}: ${u.n}`).join(' · ')}</p>
+        <p class="small">Public link: <input class="copy" readonly value="${config.baseUrl}/d/${d.slug}"></p>
+        <p class="small muted">For an ad, append <code>?utm=v&lt;variant id&gt;</code>; reservations then count as results in the Lab.</p>
+        <form method="post" action="/drops/${d.id}/toggle"><button>${d.status === 'live' ? 'Stop the page' : 'Restart the page'}</button></form></section>`;
+    })}
+    ${list.length ? '' : html`<p class="muted">No drop yet. They are created from the Lab, with the "Graduate → merch" decision.</p>`}`));
+});
+
+drops.get('/drops/new', requireUser, requireAdmin, (req, res) => {
+  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.query.concept));
+  if (!c) return res.status(404).send('Concept not found');
+  res.send(page(req, 'New drop', html`
+    <section class="card"><h1>New drop</h1>
+      <form method="post" action="/drops" enctype="multipart/form-data" class="stack">
+        <input type="hidden" name="concept_id" value="${c.id}">
+        <input type="hidden" name="variant_id" value="${req.query.variant || ''}">
+        <label>Product <select name="product">${options(PRODUCTS)}</select></label>
+        <label>The line on the product <input name="headline" required maxlength="140" value="${c.hook}"></label>
+        <label>Sizes (comma-separated) <input name="sizes" value="S,M,L,XL"></label>
+        <label>Mockup (image, optional) <input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
+        <button class="primary">Publish the reservation page</button>
+      </form></section>`));
+});
+
+drops.post('/drops', requireUser, requireAdmin, upload.single('image'), (req, res) => {
+  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.body.concept_id));
+  if (!c) return res.status(400).send('Concept not found');
+  const slug = token(6).toLowerCase();
+  run('INSERT INTO drops (concept_id, slug, product, headline, image, sizes) VALUES (?, ?, ?, ?, ?, ?)', c.id, slug,
+    PRODUCTS.includes(req.body.product) ? req.body.product : PRODUCTS[0], String(req.body.headline || c.hook).slice(0, 140),
+    req.file?.mimetype?.startsWith('image/') ? req.file.filename : null,
+    String(req.body.sizes || 'S,M,L,XL').split(',').map(s => s.trim()).filter(Boolean).slice(0, 8).join(','));
+  const v = Number(req.body.variant_id) || null;
+  const msg = v ? `The page is live. In the variant's ad, the link ends with ?utm=v${v}` : 'The page is live.';
+  res.redirect(`/drops?ok=${encodeURIComponent(msg)}`);
+});
+
+drops.post('/drops/:id/toggle', requireUser, requireAdmin, (req, res) => {
+  run(`UPDATE drops SET status = CASE status WHEN 'live' THEN 'stopped' ELSE 'live' END WHERE id = ?`, Number(req.params.id));
+  res.redirect('/drops');
+});
+
+// ---------------------------------------------------------------- public page
+drops.get('/d/:slug', (req, res) => {
+  const d = one('SELECT * FROM drops WHERE slug = ?', String(req.params.slug));
+  if (!d) return res.status(404).send('Not found');
+  const utm = String(req.query.utm || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40);
+  const done = req.query.ok;
+  res.send(page(req, d.headline, html`
+    <section class="drop">
+      <img src="${LOGO}" alt="" class="mascot">
+      ${d.image ? html`<img src="/d/${d.slug}/image" alt="${d.product}" class="mock">` : html`<div class="mock placeholder"><span>${d.headline}</span></div>`}
+      <h1>FeedMe ${d.product}: "${d.headline}"</h1>
+      ${d.status !== 'live' ? html`<p>This drop is closed.</p>`
+      : done ? html`<p class="ok-text">Reserved. We'll email you before the party with the pick-up details.</p>`
+      : html`<p>We only print it if enough of you want it. Reserve it now and pick it up at the party. You pay nothing now.</p>
+        <form method="post" action="/d/${d.slug}" class="stack">
+          <input type="hidden" name="utm" value="${utm}">
+          <label>Email <input name="email" type="email" required maxlength="120"></label>
+          <label>Size <select name="size">${options(d.sizes.split(','))}</select></label>
+          <label class="hp">Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label>
+          <label class="check"><input type="checkbox" name="consent" value="1" required> I agree to be contacted about this drop. The email is used only for that.</label>
+          <button class="primary">Reserve</button>
+        </form>`}
+      <p class="small muted"><a href="/legal/privacy">Privacy</a></p>
+    </section>`, { bare: true }));
+});
+
+drops.get('/d/:slug/image', (req, res) => {
+  const d = one('SELECT * FROM drops WHERE slug = ?', String(req.params.slug));
+  if (!d?.image) return res.status(404).end();
+  res.sendFile(path.join(UPLOAD_DIR, path.basename(d.image)));
+});
+
+drops.post('/d/:slug', limit({ name: 'reserve', max: 20, windowMs: 60 * 60 * 1000 }), (req, res) => {
+  const d = one(`SELECT * FROM drops WHERE slug = ? AND status = 'live'`, String(req.params.slug));
+  if (!d) return res.status(404).send('Not found');
+  const email = String(req.body.email || '').trim().toLowerCase().slice(0, 120);
+  if (req.body.website || !req.body.consent || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.redirect(`/d/${d.slug}`);
+  const size = d.sizes.split(',').includes(req.body.size) ? req.body.size : null;
+  const utm = String(req.body.utm || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40) || null;
+  run(`INSERT OR IGNORE INTO reservations (drop_id, email, size, utm, consent_at) VALUES (?, ?, ?, ?, datetime('now'))`, d.id, email, size, utm);
+  res.redirect(`/d/${d.slug}?ok=1`);
+});

@@ -1,0 +1,58 @@
+import express from 'express';
+import path from 'node:path';
+import os from 'node:os';
+import { ROOT, config, modes, redirectUri } from './lib/config.js';
+import './lib/db.js';
+import { sessionMiddleware } from './lib/auth.js';
+import { core } from './routes/core.js';
+import { radar } from './routes/radar.js';
+import { brand } from './routes/brand.js';
+import { sprints } from './routes/sprints.js';
+import { gates } from './routes/gates.js';
+import { drops } from './routes/drops.js';
+import * as scheduler from './lib/scheduler.js';
+import * as jobs from './lib/jobs.js';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 'loopback');
+  app.use((req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
+    next();
+  });
+  app.use('/static', express.static(path.join(ROOT, 'public'), { maxAge: '1h' }));
+  // Domain verification files for the TikTok developer portal ("Verify URL properties"), served from the site root.
+  app.get(/^\/(tiktok[\w-]+\.txt)$/, (req, res) => {
+    const file = path.join(ROOT, 'verify', path.basename(req.params[0]));
+    res.sendFile(file, err => { if (err) res.status(404).send('Page not found.'); });
+  });
+  app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+  app.use(express.json({ limit: '256kb' }));
+  app.use(sessionMiddleware);
+  app.use(core, radar, brand, sprints, gates, drops);
+  app.use((req, res) => res.status(404).send('Page not found.'));
+  app.use((err, req, res, next) => {
+    console.error(err);
+    if (res.headersSent) return next(err);
+    res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 500).send(err.code === 'LIMIT_FILE_SIZE' ? 'File too large (max 500 MB).' : 'Internal error. Details are in the terminal.');
+  });
+  return app;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const app = createApp();
+  app.listen(config.port, () => {
+    const lan = Object.values(os.networkInterfaces()).flat().find(i => i?.family === 'IPv4' && !i.internal)?.address;
+    console.log(`\nFeedMe Engine is running:`);
+    console.log(`  local:        http://localhost:${config.port}`);
+    if (lan) console.log(`  on Wi-Fi:     http://${lan}:${config.port}`);
+    console.log(`  public URL:   ${config.baseUrl}`);
+    console.log(`  TikTok: ${modes.tiktok} · Claude: ${modes.claude}`);
+    if (modes.tiktok === 'real') console.log(`  Redirect URI to register in TikTok: ${redirectUri()}`);
+    if (!config.appPassword) console.log('  WARNING: APP_PASSWORD is missing from .env, so nobody can log in.');
+    console.log('');
+    jobs.recoverInterrupted();
+    scheduler.start();
+  });
+}

@@ -1,0 +1,5 @@
+apify-client>=2.0,<3.0
+requests>=2.32,<3.0
+Pillow>=11,<13
+numpy>=2,<3
+google-genai>=2.25,<3

@@ -1,0 +1,530 @@
+import { Router } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import multer from 'multer';
+import { UPLOAD_DIR } from '../lib/config.js';
+import { one, all, run, tx, json, today, addDays, CHANNELS, RUNGS, OUTCOMES } from '../lib/db.js';
+import { html, raw, page, flash, options, statusPill, statusLabel, pct, localTime } from '../lib/html.js';
+import { requireUser, requireAdmin } from '../lib/auth.js';
+import { METRICS, evaluateSprint, latestMetrics, rate, currentRules } from '../lib/evaluate.js';
+import * as tiktok from '../lib/tiktok.js';
+import * as jobs from '../lib/jobs.js';
+
+export const sprints = Router();
+
+const MIME_EXT = { 'video/mp4': '.mp4', 'video/quicktime': '.mov', 'video/webm': '.webm',
+  'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+export const upload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOAD_DIR,
+    filename: (req, file, cb) => cb(null, crypto.randomBytes(12).toString('hex') + (MIME_EXT[file.mimetype] || '')),
+  }),
+  limits: { fileSize: 500 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, Boolean(MIME_EXT[file.mimetype])),
+});
+
+const ASSET_KINDS = ['AI prototype', 'real footage', 'static', 'poster', 'merch mockup'];
+const back = (res, url, msg, bad = false) => res.redirect(`${url}${url.includes('?') ? '&' : '?'}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
+const num = v => (v === '' || v === undefined || v === null || Number.isNaN(Number(v)) ? null : Number(v));
+const getSprint = id => one('SELECT * FROM sprints WHERE id = ?', Number(id));
+
+// ---------------------------------------------------------------- list & create
+sprints.get('/sprints', requireUser, (req, res) => {
+  const list = all(`SELECT s.*, (SELECT COUNT(*) FROM concepts c WHERE c.sprint_id = s.id) AS nc,
+                    (SELECT COUNT(*) FROM variants v WHERE v.sprint_id = s.id) AS nv FROM sprints s ORDER BY s.id DESC`);
+  res.send(page(req, 'Sprints', html`
+    ${flash(req)}
+    <div class="row between"><h1>Sprints</h1><a class="button primary" href="/sprints/new">New sprint</a></div>
+    <div class="cards">${list.map(s => html`<a class="card item" href="/sprints/${s.id}">
+      <div class="row between"><b>Sprint ${s.number}</b>${statusPill(s.status)}</div>
+      <p class="clip">"${s.core_message}"</p>
+      <p class="small muted">${s.nc} concepts · ${s.nv} variants in test</p></a>`)}</div>
+    ${list.length ? '' : html`<p class="muted">No sprint yet. Start one from <a href="/radar/tensions">Tensions</a> or directly.</p>`}`));
+});
+
+sprints.get('/sprints/new', requireUser, requireAdmin, (req, res) => {
+  const t = req.query.tension ? one('SELECT * FROM tensions WHERE id = ?', Number(req.query.tension)) : null;
+  res.send(page(req, 'New sprint', html`
+    <section class="card">
+      <h1>New sprint</h1>
+      ${t ? html`<p class="muted">From the tension: <b>${t.label}</b>. ${t.summary}</p>` : ''}
+      <form method="post" action="/sprints" class="stack">
+        <input type="hidden" name="tension_id" value="${t?.id || ''}">
+        <label>Core Message (tension + promise)
+          <input name="core_message" required maxlength="300" placeholder="The hardest part of food is choosing."></label>
+        <label>Angles to test, one per line (the pains)
+          <textarea name="angles" rows="4" placeholder="Choosing alone, 20 minutes of scrolling&#10;The group chat never decides&#10;Same 3 orders">${t ? t.label : ''}</textarea></label>
+        <label>Hypothesis (written before the test)
+          <textarea name="hypothesis" rows="3" required placeholder="We believe ___ beats ___, because ___. It wins if ___."></textarea></label>
+        <label>Sprint budget cap (EUR) <input name="budget_cap" type="number" min="0" step="1" value="150"></label>
+        <button class="primary">Create the sprint</button>
+      </form>
+    </section>`));
+});
+
+sprints.post('/sprints', requireUser, requireAdmin, (req, res) => {
+  const b = req.body;
+  const angles = String(b.angles || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 6);
+  const id = tx(() => {
+    const n = one('SELECT COALESCE(MAX(number), 0) + 1 AS n FROM sprints').n;
+    const r = run('INSERT INTO sprints (number, core_message, tension_id, hypothesis, angles, budget_cap) VALUES (?, ?, ?, ?, ?, ?)',
+      n, String(b.core_message).slice(0, 300), num(b.tension_id), String(b.hypothesis || '').slice(0, 2000),
+      JSON.stringify(angles), Math.max(0, num(b.budget_cap) || 0));
+    const sid = Number(r.lastInsertRowid);
+    run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung, decide_on)
+         VALUES (?, 1, 'share_rate', 0.2, 1000, ?, ?, ?)`, sid,
+      'If no variant clears the bar, we rewrite the hypothesis and stop spending on this Core Message.', RUNGS[1], addDays(7));
+    return sid;
+  });
+  res.redirect(`/sprints/${id}?ok=Sprint created. Check the rules and lock them before the test.`);
+});
+
+// ---------------------------------------------------------------- sprint overview
+sprints.get('/sprints/:id', requireUser, (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
+  const s = getSprint(req.params.id);
+  if (!s) return res.status(404).send('Not found');
+  const rules = currentRules(s.id);
+  const versions = one('SELECT COUNT(*) n FROM test_rules WHERE sprint_id = ?', s.id).n;
+  const concepts = all(`SELECT c.*, (SELECT score FROM gate_votes g WHERE g.concept_id = c.id AND g.gate = 1) AS g1 FROM concepts c WHERE sprint_id = ? ORDER BY c.id DESC`, s.id);
+  const admin = req.user.role === 'admin';
+  const locked = Boolean(rules.locked_at);
+  const pending = s.concepts_status === 'pending';
+  res.send(page(req, `Sprint ${s.number}`, html`
+    ${flash(req)}
+    <p><a href="/sprints">← Sprints</a></p>
+    <section class="card">
+      <div class="row between"><h1>Sprint ${s.number}</h1><div class="row">${statusPill(s.status)}<a class="button" href="/sprints/${s.id}/lab">Lab →</a></div></div>
+      <p class="lead">"${s.core_message}"</p>
+      <p><b>Hypothesis:</b> ${s.hypothesis}</p>
+      <p><b>Angles:</b> ${json(s.angles, []).join(' · ') || '–'} · <b>Budget:</b> €${s.budget_cap}</p>
+    </section>
+
+    <section class="card ${locked ? 'locked' : ''}">
+      <div class="row between"><h2>Test rules · v${rules.version}</h2>
+        ${locked ? html`<span class="pill ok">locked ${localTime(rules.locked_at)}</span>` : html`<span class="pill warn">not locked</span>`}</div>
+      ${versions > 1 ? html`<p class="bad-text small">The rules were changed after locking (${versions} versions). The Lab evaluates against the latest locked version.</p>` : ''}
+      <form method="post" action="/sprints/${s.id}/rules" class="grid-form">
+        <label>Primary metric <select name="primary_metric" ${admin ? '' : 'disabled'}>${Object.entries(METRICS).map(([k, m]) =>
+          html`<option value="${k}" ${k === rules.primary_metric ? raw('selected') : ''}>${m.label} (${m.help})</option>`)}</select></label>
+        <label>Bar: the winner beats the runner-up by at least +… % <input name="threshold" type="number" min="1" max="500" value="${Math.round(rules.threshold_rel * 100)}" ${admin ? '' : 'disabled'}></label>
+        <label>Minimum sample per variant (the denominator) <input name="min_sample" type="number" min="1" value="${rules.min_sample}" ${admin ? '' : 'disabled'}></label>
+        <label>Rung <select name="rung" ${admin ? '' : 'disabled'}>${options(RUNGS, rules.rung)}</select></label>
+        <label>Decision date (the verdict is provisional until then) <input name="decide_on" type="date" value="${rules.decide_on || addDays(7)}" ${admin ? '' : 'disabled'}></label>
+        <label>Kill rule <input name="kill_rule" value="${rules.kill_rule}" maxlength="400" ${admin ? '' : 'disabled'}></label>
+        ${admin ? html`<button>${locked ? 'Change (creates a new version)' : 'Save the rules'}</button>` : ''}
+      </form>
+      ${admin && !locked ? html`<form method="post" action="/sprints/${s.id}/lock"><button class="primary">Lock the rules and start the test</button></form>` : ''}
+      ${['hook_rate', 'ctr', 'conversion', 'save_rate'].includes(rules.primary_metric) ? html`<p class="small bad-text">${METRICS[rules.primary_metric].label} is not in TikTok's API for organic posts (it gives views, likes, comments and shares). For organic variants, enter ${METRICS[rules.primary_metric].help.replace(' / ', ' and ')} by hand from TikTok analytics, or pick share rate / like rate.</p>` : ''}
+      <p class="small muted">Reference: a hook rate difference of 25% vs 30% shows at ~1,250 impressions per variant; CTR 1.0% vs 1.5% at ~7,700.</p>
+    </section>
+
+    <section class="card">
+      <div class="row between"><h2>Concepts</h2>
+        <form method="post" action="/sprints/${s.id}/generate"><button class="primary" ${pending ? raw('disabled') : ''}>${pending ? 'Claude is writing…' : 'Generate 12 concepts'}</button></form></div>
+      ${s.concepts_status === 'error' ? html`<p class="bad-text">${s.concepts_error}</p>` : ''}
+      <table class="tbl"><thead><tr><th>Hook</th><th>Angle</th><th>Format</th><th>Pre-score</th><th>Gate 1</th><th>Status</th></tr></thead>
+      <tbody>${concepts.map(c => html`<tr>
+        <td><a href="/concepts/${c.id}">${c.hook}</a>${c.parent_id ? html` <span class="small muted">variation of #${c.parent_id}</span>` : ''}</td>
+        <td>${c.angle}</td><td>${c.format}</td><td>${c.status === 'proposed' ? 'hidden until Gate 1' : `${c.prescore}/5`}</td><td>${c.g1 ? `${c.g1}/5` : '–'}</td><td>${statusPill(c.status)}</td></tr>`)}</tbody></table>
+      <details><summary>Add a concept by hand</summary>
+        <form method="post" action="/sprints/${s.id}/concepts" class="grid-form">
+          <label class="span2">Hook (the on-screen text) <input name="hook" required maxlength="400"></label>
+          <label>Angle <select name="angle">${options(json(s.angles, []))}</select></label>
+          <label>Format <input name="format" placeholder="Skit 9s"></label>
+          <label class="span2">Mechanism <input name="mechanism"></label>
+          <button>Add</button>
+        </form></details>
+    </section>`, { refresh: pending ? 4 : 0 }));
+});
+
+sprints.post('/sprints/:id/rules', requireUser, requireAdmin, (req, res) => {
+  const s = getSprint(req.params.id);
+  const cur = currentRules(s.id);
+  const b = req.body;
+  const decideOn = /^\d{4}-\d{2}-\d{2}$/.test(b.decide_on || '') ? b.decide_on : (cur.decide_on || addDays(7));
+  const vals = [METRICS[b.primary_metric] ? b.primary_metric : cur.primary_metric,
+    Math.max(0.01, (num(b.threshold) || 20) / 100), Math.max(1, Math.round(num(b.min_sample) || cur.min_sample)),
+    String(b.kill_rule || cur.kill_rule).slice(0, 400), RUNGS.includes(b.rung) ? b.rung : cur.rung, decideOn];
+  if (cur.locked_at) {
+    run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung, decide_on)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, s.id, cur.version + 1, ...vals);
+    return back(res, `/sprints/${s.id}`, `New version (v${cur.version + 1}). Lock it for it to count.`);
+  }
+  run('UPDATE test_rules SET primary_metric = ?, threshold_rel = ?, min_sample = ?, kill_rule = ?, rung = ?, decide_on = ? WHERE id = ?', ...vals, cur.id);
+  back(res, `/sprints/${s.id}`, 'Rules saved');
+});
+
+sprints.post('/sprints/:id/lock', requireUser, requireAdmin, (req, res) => {
+  const s = getSprint(req.params.id);
+  if (!s.hypothesis.trim()) return back(res, `/sprints/${s.id}`, 'Write the hypothesis before locking.', true);
+  const cur = currentRules(s.id);
+  if (!cur.decide_on || cur.decide_on < today()) return back(res, `/sprints/${s.id}`, 'Set a decision date (today or later) before locking.', true);
+  run(`UPDATE test_rules SET locked_at = datetime('now'), locked_by = ? WHERE id = ?`, req.user.id, cur.id);
+  run(`UPDATE sprints SET status = 'live' WHERE id = ? AND status = 'draft'`, s.id);
+  back(res, `/sprints/${s.id}`, `Rules v${cur.version} are locked.`);
+});
+
+sprints.post('/sprints/:id/generate', requireUser, (req, res) => {
+  const s = getSprint(req.params.id);
+  if (s.concepts_status !== 'pending') {
+    run(`UPDATE sprints SET concepts_status = 'pending' WHERE id = ?`, s.id);
+    jobs.spawn(jobs.concepts(s.id));
+  }
+  res.redirect(`/sprints/${s.id}`);
+});
+
+sprints.post('/sprints/:id/concepts', requireUser, (req, res) => {
+  const s = getSprint(req.params.id);
+  const b = req.body;
+  if (!String(b.hook || '').trim()) return back(res, `/sprints/${s.id}`, 'The hook is required', true);
+  run(`INSERT INTO concepts (sprint_id, angle, hook, mechanism, format, source, brand_version)
+       VALUES (?, ?, ?, ?, ?, 'manual', (SELECT MAX(id) FROM brand_versions))`,
+    s.id, String(b.angle || '').slice(0, 200), String(b.hook).slice(0, 400), String(b.mechanism || '').slice(0, 300), String(b.format || '').slice(0, 120));
+  back(res, `/sprints/${s.id}`, 'Concept added. It goes through Gate 1 like any other.');
+});
+
+// ---------------------------------------------------------------- concept
+sprints.get('/concepts/:id', requireUser, (req, res) => {
+  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  if (!c) return res.status(404).send('Not found');
+  const s = getSprint(c.sprint_id);
+  const rules = currentRules(s.id);
+  const votes = all(`SELECT g.*, u.name, p.first_name FROM gate_votes g LEFT JOIN users u ON u.id = g.user_id
+                     LEFT JOIN panel_members p ON p.id = g.panel_member_id WHERE concept_id = ? ORDER BY gate, g.id`, c.id);
+  const assets = all('SELECT * FROM assets WHERE concept_id = ? ORDER BY id DESC', c.id);
+  const variants = all('SELECT * FROM variants WHERE concept_id = ? ORDER BY id', c.id);
+  const radar = json(c.radar_item_ids, []);
+  const canTest = ['panel_ok', 'testing'].includes(c.status);
+  const caption = `${c.hook}\n\nFeed Me. Stop scrolling. Just eat.\n#FeedMe #FoodHumor`;
+  res.send(page(req, 'Concept', html`
+    ${flash(req)}
+    <p><a href="/sprints/${s.id}">← Sprint ${s.number}</a></p>
+    <section class="card">
+      <div class="row between"><h1 class="hook">${c.hook}</h1>${statusPill(c.status)}</div>
+      <dl class="dl"><dt>Angle</dt><dd>${c.angle || '–'}</dd><dt>Mechanism</dt><dd>${c.mechanism || '–'}</dd>
+        <dt>Format</dt><dd>${c.format || '–'}</dd><dt>Codes</dt><dd>${c.codes_used || '–'}</dd>
+        <dt>Claude pre-score</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : c.prescore ? `${c.prescore}/5 · ${c.prescore_reason}` : '–'} <span class="small muted">(rulebook v${c.brand_version}, ${c.source})</span></dd>
+        <dt>From the Radar</dt><dd>${radar.length ? radar.map(id => html`<a href="/radar/${id}">#${id}</a> `) : '–'}</dd></dl>
+    </section>
+    <section class="card"><h2>Votes</h2>
+      ${votes.length ? html`<ul class="plain">${votes.map(v => html`<li>Gate ${v.gate} · ${v.name || v.first_name || 'deleted member'}: ${v.vote ? 'YES' : 'NO'}${v.score ? ` · ${v.score}/5` : ''}${v.reason ? ` · "${v.reason}"` : ''}</li>`)}</ul>` : html`<p class="muted">No votes yet.</p>`}
+    </section>
+    <section class="card"><h2>Assets</h2>
+      <form method="post" action="/concepts/${c.id}/assets" enctype="multipart/form-data" class="grid-form">
+        <label class="span2">File (mp4, mov, webm, jpg, png) <input type="file" name="file" required accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"></label>
+        <label>Kind <select name="kind">${options(ASSET_KINDS)}</select></label>
+        <label>Source <input name="provider" placeholder="Runway, phone, Figma…"></label>
+        <label>Cost (EUR) <input name="cost_eur" type="number" min="0" step="0.01" value="0"></label>
+        <label class="check"><input type="checkbox" name="is_ai" value="1"> Made with AI (the AI label is required when posting)</label>
+        <button>Upload</button>
+      </form>
+      <div class="cards">${assets.map(a => html`<div class="card asset">
+        ${a.mime?.startsWith('video/') ? html`<video src="/files/${a.filename}" controls playsinline preload="metadata"></video>` : html`<img src="/files/${a.filename}" alt="">`}
+        <p class="small">#${a.id} · ${a.kind} · ${a.provider || '–'} · €${a.cost_eur}${a.is_ai ? ' · AI' : ''}</p></div>`)}</div>
+    </section>
+    <section class="card"><h2>Variants in test</h2>
+      ${variants.map(v => html`<p><a href="/variants/${v.id}">${v.label}</a> · ${v.channel} ${v.publish_status ? html`· ${v.publish_status}` : ''}</p>`)}
+      ${!rules.locked_at ? html`<p class="muted">The sprint rules are not locked yet, so no test can start.</p>`
+      : !canTest ? html`<p class="muted">A concept enters a test only after Gate 1 and Gate 2 (status now: ${statusLabel(c.status)}).</p>`
+      : html`<form method="post" action="/concepts/${c.id}/variants" class="grid-form">
+          <label>Label <input name="label" required maxlength="80" value="${c.angle || 'Variant'} #${c.id}"></label>
+          <label>Channel <select name="channel">${options(CHANNELS)}</select></label>
+          <label>Asset <select name="asset_id"><option value="">– no asset –</option>${assets.map(a => html`<option value="${a.id}">#${a.id} ${a.kind}</option>`)}</select></label>
+          <label class="span2">Caption <textarea name="caption" rows="4">${caption}</textarea></label>
+          <button class="primary">Start the variant</button></form>`}
+      ${canTest ? html`<form method="post" action="/concepts/${c.id}/iterate"><button>Generate 5 variations of this concept</button></form>` : ''}
+    </section>`));
+});
+
+sprints.post('/concepts/:id/assets', requireUser, upload.single('file'), (req, res) => {
+  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  if (!req.file) return back(res, `/concepts/${c.id}`, 'File missing or type not accepted', true);
+  const s = getSprint(c.sprint_id);
+  const cost = Math.max(0, num(req.body.cost_eur) || 0);
+  const spent = one(`SELECT COALESCE(SUM(a.cost_eur), 0) AS e FROM assets a JOIN concepts k ON k.id = a.concept_id WHERE k.sprint_id = ?`, s.id).e;
+  if (s.budget_cap > 0 && spent + cost > s.budget_cap) {
+    fs.rmSync(req.file.path, { force: true });
+    return back(res, `/concepts/${c.id}`, `Over the sprint budget (€${spent} of €${s.budget_cap} already spent).`, true);
+  }
+  run(`INSERT INTO assets (concept_id, kind, filename, original_name, mime, size, is_ai, provider, cost_eur)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.id, ASSET_KINDS.includes(req.body.kind) ? req.body.kind : 'static', req.file.filename,
+    String(req.file.originalname).slice(0, 200), req.file.mimetype, req.file.size, req.body.is_ai ? 1 : 0,
+    String(req.body.provider || '').slice(0, 80), cost);
+  back(res, `/concepts/${c.id}`, 'Asset uploaded');
+});
+
+sprints.post('/concepts/:id/variants', requireUser, (req, res) => {
+  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  const rules = one('SELECT * FROM test_rules WHERE sprint_id = ? AND locked_at IS NOT NULL ORDER BY version DESC LIMIT 1', c.sprint_id);
+  if (!rules) return back(res, `/concepts/${c.id}`, 'Lock the rules first.', true);
+  if (!['panel_ok', 'testing'].includes(c.status)) return back(res, `/concepts/${c.id}`, 'The concept has not passed the gates.', true);
+  const asset = num(req.body.asset_id) ? one('SELECT id FROM assets WHERE id = ? AND concept_id = ?', num(req.body.asset_id), c.id) : null;
+  const r = tx(() => {
+    const ins = run(`INSERT INTO variants (sprint_id, concept_id, asset_id, channel, label, caption, rules_version) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      c.sprint_id, c.id, asset?.id || null, CHANNELS.includes(req.body.channel) ? req.body.channel : CHANNELS[0],
+      String(req.body.label || `Variant ${c.id}`).slice(0, 80), String(req.body.caption || '').slice(0, 2200), rules.version);
+    run(`UPDATE concepts SET status = 'testing' WHERE id = ?`, c.id);
+    run(`UPDATE sprints SET status = 'live' WHERE id = ? AND status = 'draft'`, c.sprint_id);
+    return Number(ins.lastInsertRowid);
+  });
+  res.redirect(`/variants/${r}?ok=Variant started`);
+});
+
+sprints.post('/concepts/:id/iterate', requireUser, (req, res) => {
+  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  run(`UPDATE sprints SET concepts_status = 'pending' WHERE id = ?`, c.sprint_id);
+  jobs.spawn(jobs.concepts(c.sprint_id, { parentId: c.id, count: 5 }));
+  res.redirect(`/sprints/${c.sprint_id}?ok=Claude is writing 5 variations. They go through Gate 1 like any new concept.`);
+});
+
+// ---------------------------------------------------------------- variant = publish kit + metrics
+sprints.get('/variants/:id', requireUser, async (req, res) => {
+  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  if (!v) return res.status(404).send('Not found');
+  const c = one('SELECT * FROM concepts WHERE id = ?', v.concept_id);
+  const a = v.asset_id ? one('SELECT * FROM assets WHERE id = ?', v.asset_id) : null;
+  const m = latestMetrics(v.id);
+  const acct = tiktok.account();
+  let videos = [];
+  let videosErr = '';
+  if (req.query.pick && acct) { try { videos = await tiktok.listVideos(); } catch (e) { videosErr = e.message; } }
+  const isVideo = a?.mime?.startsWith('video/');
+  const fields = [['impressions', 'Impressions'], ['views', 'Views'], ['views_2s', '2s views'], ['likes', 'Likes'], ['comments', 'Comments'],
+    ['shares', 'Shares'], ['saves', 'Saves'], ['clicks', 'Clicks'], ['results', 'Results'], ['spend', 'Spend EUR']];
+  res.send(page(req, v.label, html`
+    ${flash(req)}
+    <p><a href="/sprints/${v.sprint_id}/lab">← Lab</a> · <a href="/concepts/${c.id}">concept</a></p>
+    <section class="card">
+      <div class="row between"><h1>${v.label}</h1><span class="pill">${v.channel}</span></div>
+      <p class="hook">${c.hook}</p>
+    </section>
+    <section class="card"><h2>Posting kit</h2>
+      ${a ? (isVideo ? html`<video src="/files/${a.filename}" controls playsinline class="kit"></video>` : html`<img src="/files/${a.filename}" alt="" class="kit">`) : html`<p class="muted">No asset.</p>`}
+      ${a ? html`<p><a class="button" href="/files/${a.filename}" download="${a.original_name || a.filename}">Download the file</a></p>` : ''}
+      <label>Caption <textarea rows="5" readonly class="copy">${v.caption}${a?.is_ai ? '\n\n(Turn on the "AI-generated" label in TikTok before posting.)' : ''}</textarea></label>
+      ${a?.is_ai ? html`<p class="bad-text small">AI content: turn on the AI label in TikTok when posting.</p>` : ''}
+      ${v.channel === 'TikTok organic' ? html`
+        <h3>TikTok</h3>
+        ${!acct ? html`<p class="muted">Connect an account on the <a href="/connect">TikTok</a> page.</p>`
+        : !isVideo ? html`<p class="muted">A draft needs a video asset.</p>`
+        : html`<div class="row">
+            <form method="post" action="/variants/${v.id}/publish"><button class="primary" ${v.publish_id ? raw('disabled') : ''}>Send to TikTok drafts</button></form>
+            ${v.publish_id ? html`<form method="post" action="/variants/${v.id}/status"><button>Check the status</button></form>` : ''}
+            ${v.publish_id && acct.mode === 'demo' ? html`<form method="post" action="/variants/${v.id}/simulate"><button>Demo: simulate posting from TikTok</button></form>` : ''}
+          </div>`}
+        ${v.publish_id ? html`<p class="small">Draft: <code>${v.publish_id}</code> · status: <b>${v.publish_status || '–'}</b></p>
+          <p class="small muted">After the TikTok notification: open the draft, pick the sound (the Commercial Music Library on a business account), post. Then link the post here.</p>` : ''}
+        ${v.publish_error ? html`<p class="bad-text small">${v.publish_error}</p>` : ''}
+        <p>${v.tiktok_video_id ? html`Linked to post <a href="${v.tiktok_share_url}" target="_blank" rel="noopener">${v.tiktok_video_id}</a> · ` : ''}
+          <a class="button" href="/variants/${v.id}?pick=1">${v.tiktok_video_id ? 'Change the post' : 'Link to the TikTok post'}</a></p>
+        ${videosErr ? html`<p class="bad-text">${videosErr}</p>` : ''}
+        ${videos.length ? html`<form method="post" action="/variants/${v.id}/link" class="stack">
+          ${videos.map(x => html`<label class="check"><input type="radio" name="video_id" value="${x.id}" required>
+            <span>${(x.title || x.video_description || x.id).slice(0, 80)} · ${new Date((x.create_time || 0) * 1000).toLocaleString('en-GB')} · ${x.view_count ?? '?'} views</span></label>`)}
+          <button>Link</button></form>` : ''}
+        ${v.tiktok_video_id ? html`<form method="post" action="/variants/${v.id}/pull"><button>Pull the metrics from TikTok</button></form>` : ''}` : ''}
+    </section>
+    <section class="card"><h2>Metrics</h2>
+      <p class="small muted">${m.snapshots} records · last ${localTime(m.updated)}. Fields left empty are not overwritten.</p>
+      <form method="post" action="/variants/${v.id}/metrics" class="grid-form metrics">
+        ${fields.map(([k, label]) => html`<label>${label}<input name="${k}" type="number" min="0" step="any" placeholder="${m[k] ?? ''}"></label>`)}
+        <button>Add by hand</button>
+      </form>
+      <p class="small">Share rate ${pct(rate(m, 'share_rate').value)} · Hook rate ${pct(rate(m, 'hook_rate').value)} · CTR ${pct(rate(m, 'ctr').value)} · Results ${m.results ?? '–'}</p>
+      <p class="small muted">For a drop page, use the UTM <code>v${v.id}</code>: reservations count automatically as results here.</p>
+    </section>`));
+});
+
+sprints.post('/variants/:id/publish', requireUser, async (req, res) => {
+  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  const a = v.asset_id ? one('SELECT * FROM assets WHERE id = ?', v.asset_id) : null;
+  if (!a?.mime?.startsWith('video/')) return back(res, `/variants/${v.id}`, 'A video asset is missing', true);
+  try {
+    const c = one('SELECT hook FROM concepts WHERE id = ?', v.concept_id);
+    const pid = await tiktok.uploadDraft(path.join(UPLOAD_DIR, a.filename), a.mime, c.hook);
+    run(`UPDATE variants SET publish_id = ?, publish_status = 'PROCESSING_UPLOAD', publish_error = NULL WHERE id = ?`, pid, v.id);
+    back(res, `/variants/${v.id}`, 'Sent. Check the notification in TikTok (inbox).');
+  } catch (e) {
+    run('UPDATE variants SET publish_error = ? WHERE id = ?', e.message, v.id);
+    back(res, `/variants/${v.id}`, e.message, true);
+  }
+});
+
+sprints.post('/variants/:id/status', requireUser, async (req, res) => {
+  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  try {
+    const st = await tiktok.publishStatus(v.publish_id);
+    run('UPDATE variants SET publish_status = ?, publish_error = ? WHERE id = ?', st.status, st.fail_reason || null, v.id);
+    back(res, `/variants/${v.id}`, `Status: ${st.status}`);
+  } catch (e) { back(res, `/variants/${v.id}`, e.message, true); }
+});
+
+sprints.post('/variants/:id/simulate', requireUser, (req, res) => {
+  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  if (tiktok.account()?.mode !== 'demo') return back(res, `/variants/${v.id}`, 'Demo mode only', true);
+  tiktok.simulatePost(v.publish_id);
+  back(res, `/variants/${v.id}`, 'Demo: the post is now on the account. Link it to the variant.');
+});
+
+sprints.post('/variants/:id/link', requireUser, async (req, res) => {
+  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  try {
+    const [vid] = await tiktok.queryVideos([String(req.body.video_id)]);
+    if (!vid) return back(res, `/variants/${v.id}`, 'That video is not on the connected account', true);
+    run('UPDATE variants SET tiktok_video_id = ?, tiktok_share_url = ? WHERE id = ?', vid.id, vid.share_url || null, v.id);
+    saveTikTokSnapshot(v.id, vid);
+    back(res, `/variants/${v.id}`, 'Linked. The first metrics were pulled.');
+  } catch (e) { back(res, `/variants/${v.id}`, e.message, true); }
+});
+
+function saveTikTokSnapshot(variantId, vid) {
+  run(`INSERT INTO metric_snapshots (variant_id, source, views, likes, comments, shares) VALUES (?, 'tiktok', ?, ?, ?, ?)`,
+    variantId, vid.view_count ?? null, vid.like_count ?? null, vid.comment_count ?? null, vid.share_count ?? null);
+}
+
+export async function pullSprint(sprintId) {
+  const vs = all('SELECT * FROM variants WHERE sprint_id = ? AND tiktok_video_id IS NOT NULL', sprintId);
+  const vids = await tiktok.queryVideos(vs.map(v => v.tiktok_video_id));
+  let n = 0;
+  for (const v of vs) {
+    const vid = vids.find(x => String(x.id) === String(v.tiktok_video_id));
+    if (vid) { saveTikTokSnapshot(v.id, vid); n++; }
+  }
+  return n;
+}
+
+sprints.post('/variants/:id/pull', requireUser, async (req, res) => {
+  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  try {
+    const [vid] = await tiktok.queryVideos([v.tiktok_video_id]);
+    if (vid) saveTikTokSnapshot(v.id, vid);
+    back(res, `/variants/${v.id}`, vid ? 'Metrics updated' : 'TikTok did not return the video', !vid);
+  } catch (e) { back(res, `/variants/${v.id}`, e.message, true); }
+});
+
+sprints.post('/variants/:id/metrics', requireUser, (req, res) => {
+  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  const f = ['impressions', 'views', 'views_2s', 'likes', 'comments', 'shares', 'saves', 'clicks', 'results', 'spend'];
+  const vals = f.map(k => { const n = num(req.body[k]); return n === null ? null : Math.max(0, n); });
+  if (vals.every(x => x === null)) return back(res, `/variants/${v.id}`, 'No field filled in', true);
+  run(`INSERT INTO metric_snapshots (variant_id, source, ${f.join(', ')}) VALUES (?, 'manual', ${f.map(() => '?').join(', ')})`, v.id, ...vals);
+  back(res, `/variants/${v.id}`, 'Metrics saved');
+});
+
+// ---------------------------------------------------------------- lab
+sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
+  const s = getSprint(req.params.id);
+  if (!s) return res.status(404).send('Not found');
+  const ev = evaluateSprint(s.id);
+  const decisions = all('SELECT d.*, u.name, v.label FROM decisions d LEFT JOIN users u ON u.id = d.decided_by LEFT JOIN variants v ON v.id = d.variant_id WHERE d.sprint_id = ? ORDER BY d.id', s.id);
+  const spend = one(`SELECT COALESCE(SUM(a.cost_eur), 0) AS e FROM assets a JOIN concepts k ON k.id = a.concept_id WHERE k.sprint_id = ?`, s.id).e
+    + ev.rows.reduce((t, x) => t + (x.metrics.spend || 0), 0);
+  const admin = req.user.role === 'admin';
+  const verdictCls = { winner: 'ok', inconclusive: 'bad', insufficient: 'warn', baseline: 'warn' }[ev.status] || 'muted';
+  res.send(page(req, `Lab · sprint ${s.number}`, html`
+    ${flash(req)}
+    <p><a href="/sprints/${s.id}">← Sprint ${s.number}</a></p>
+    <section class="card">
+      <div class="row between"><h1>Lab</h1>${statusPill(s.status)}</div>
+      <p class="lead">"${s.core_message}"</p>
+      ${ev.rules ? html`<p class="small">Rules v${ev.rules.version}, locked ${localTime(ev.rules.locked_at)}: <b>${ev.metric.label}</b> (${ev.metric.help}),
+        wins with ≥ +${Math.round(ev.rules.threshold_rel * 100)}% and p &lt; 0.05, at least ${ev.rules.min_sample} in the denominator. Rung: ${ev.rules.rung}.</p>` : ''}
+      ${ev.decide_on ? html`<p class="small"><b>Decision date: ${ev.decide_on}</b>${ev.provisional ? ` · until then every verdict is provisional` : ' · reached: the verdict counts'}</p>` : ''}
+      <p class="small">Spent: €${spend.toFixed(2)} of €${s.budget_cap}${s.budget_cap && spend > s.budget_cap ? html` <b class="bad-text">· over budget</b>` : ''}</p>
+    </section>
+    <section class="card">
+      <div class="row between"><h2>Variants</h2><form method="post" action="/sprints/${s.id}/pull"><button>Pull the metrics from TikTok</button></form></div>
+      <table class="tbl"><thead><tr><th>Variant</th><th>Channel</th><th>Views</th><th>Impressions</th><th>Shares</th><th>Share rate</th><th>Hook rate</th><th>CTR</th><th>Results</th><th>${ev.metric?.label || 'Metric'}</th></tr></thead>
+      <tbody>${ev.rows.map(x => html`<tr class="${ev.winners?.includes(x.variant.id) ? 'win' : ''}">
+        <td><a href="/variants/${x.variant.id}">${x.variant.label}</a></td><td>${x.variant.channel}</td>
+        <td>${x.metrics.views ?? '–'}</td><td>${x.metrics.impressions ?? '–'}</td><td>${x.metrics.shares ?? '–'}</td>
+        <td>${pct(rate(x.metrics, 'share_rate').value)}</td><td>${pct(rate(x.metrics, 'hook_rate').value)}</td><td>${pct(rate(x.metrics, 'ctr').value)}</td>
+        <td>${x.metrics.results ?? '–'}</td><td><b>${pct(x.r.value)}</b> <span class="small muted">${x.r.num}/${x.r.den}</span></td></tr>`)}</tbody></table>
+      ${ev.groups?.length ? ev.groups.map(g => html`<div class="verdict ${{ winner: 'ok', inconclusive: 'bad', insufficient: 'warn', baseline: 'warn' }[g.status] || 'muted'}">${ev.groups.length > 1 ? html`<b>${g.channel}.</b> ` : ''}${g.text}</div>`)
+        : html`<div class="verdict ${verdictCls}">${ev.text}</div>`}
+      ${ev.groups?.length > 1 ? html`<p class="small muted">Each channel is judged on its own: organic posts and ads reach different people and are counted differently.</p>` : ''}
+      <p class="small muted">The verdict is computed from the locked rules. A person makes the decision.</p>
+    </section>
+    <section class="card"><h2>Decision</h2>
+      ${decisions.map(d => html`<p><b>${d.outcome}</b>${json(d.evaluation, {})?.early ? html` <span class="pill warn">before the decision date</span>` : ''}${d.label ? ` · ${d.label}` : ''} · ${d.name} · ${localTime(d.created_at)}${d.note ? html`<br><span class="muted">${d.note}</span>` : ''}</p>`)}
+      ${admin && s.status !== 'closed' ? html`<form method="post" action="/sprints/${s.id}/decide" class="grid-form">
+        <label>Decision <select name="outcome">${options(OUTCOMES, ev.status === 'winner' && !ev.provisional ? 'Iterate ×5' : 'Kill')}</select></label>
+        <label>Variant <select name="variant_id"><option value="">–</option>${ev.rows.map(x => html`<option value="${x.variant.id}" ${!ev.provisional && ev.winner?.id === x.variant.id ? raw('selected') : ''}>${x.variant.label}</option>`)}</select></label>
+        <label class="span2">Why (one sentence) <input name="note" maxlength="500" required></label>
+        ${ev.provisional ? html`<label class="check span2"><input type="checkbox" name="early" value="1"> Decide before the decision date (${ev.decide_on}). Needed for anything but Kill: early winners are the ones most often wrong.</label>` : ''}
+        <button class="primary">Record the decision</button></form>` : ''}
+      ${!admin ? html`<p class="muted">Dumitru confirms the decision.</p>` : ''}
+    </section>
+    <section class="card"><h2>Close the sprint</h2>
+      ${s.status === 'closed' ? html`<p><b>What we learned:</b> ${s.learning}</p>`
+      : admin ? html`<form method="post" action="/sprints/${s.id}/close" class="stack">
+          <label>What we learned about the audience (one sentence, required) <textarea name="learning" rows="2" required maxlength="1000"></textarea></label>
+          <button ${decisions.length ? '' : raw('disabled')}>Close the sprint</button>
+          ${decisions.length ? '' : html`<p class="small muted">Make a decision first.</p>`}</form>` : ''}
+    </section>`));
+});
+
+sprints.post('/sprints/:id/pull', requireUser, async (req, res) => {
+  try {
+    const n = await pullSprint(Number(req.params.id));
+    back(res, `/sprints/${req.params.id}/lab`, `${n} variants updated from TikTok`);
+  } catch (e) { back(res, `/sprints/${req.params.id}/lab`, e.message, true); }
+});
+
+sprints.post('/sprints/:id/decide', requireUser, requireAdmin, (req, res) => {
+  const s = getSprint(req.params.id);
+  const outcome = OUTCOMES.includes(req.body.outcome) ? req.body.outcome : null;
+  if (!outcome) return back(res, `/sprints/${s.id}/lab`, 'Choose a decision', true);
+  const v = num(req.body.variant_id) ? one('SELECT * FROM variants WHERE id = ? AND sprint_id = ?', num(req.body.variant_id), s.id) : null;
+  if (outcome !== 'Kill' && !v) return back(res, `/sprints/${s.id}/lab`, 'Choose the variant you take forward', true);
+  const ev = evaluateSprint(s.id);
+  const early = Boolean(ev.provisional);
+  if (early && outcome !== 'Kill' && !req.body.early) {
+    return back(res, `/sprints/${s.id}/lab`, `The decision date is ${ev.decide_on}. To decide before it, tick "Decide before the decision date".`, true);
+  }
+  run('INSERT INTO decisions (sprint_id, variant_id, outcome, evaluation, note, decided_by) VALUES (?, ?, ?, ?, ?, ?)',
+    s.id, v?.id || null, outcome, JSON.stringify({ status: ev.status, text: ev.text, early, decide_on: ev.decide_on }), String(req.body.note || '').slice(0, 500), req.user.id);
+  run(`UPDATE sprints SET status = 'review' WHERE id = ? AND status != 'closed'`, s.id);
+  if (outcome === 'Iterate ×5') {
+    run(`UPDATE sprints SET concepts_status = 'pending' WHERE id = ?`, s.id);
+    jobs.spawn(jobs.concepts(s.id, { parentId: v.concept_id, count: 5 }));
+    return back(res, `/sprints/${s.id}`, 'Decision saved. Claude is writing 5 variations, which go through Gate 1.');
+  }
+  if (outcome === 'Graduate → merch') return res.redirect(`/drops/new?concept=${v.concept_id}&variant=${v.id}`);
+  back(res, `/sprints/${s.id}/lab`, 'Decision saved');
+});
+
+sprints.post('/sprints/:id/close', requireUser, requireAdmin, (req, res) => {
+  const s = getSprint(req.params.id);
+  const learning = String(req.body.learning || '').trim();
+  if (!learning) return back(res, `/sprints/${s.id}/lab`, 'Write what you learned', true);
+  if (!one('SELECT id FROM decisions WHERE sprint_id = ?', s.id)) return back(res, `/sprints/${s.id}/lab`, 'Make a decision first', true);
+  run(`UPDATE sprints SET status = 'closed', learning = ?, closed_at = datetime('now') WHERE id = ?`, learning.slice(0, 1000), s.id);
+  back(res, `/learnings`, `Sprint ${s.number} is closed`);
+});
+
+// ---------------------------------------------------------------- learnings
+sprints.get('/learnings', requireUser, (req, res) => {
+  const list = all(`SELECT * FROM sprints WHERE status = 'closed' ORDER BY closed_at DESC`);
+  res.send(page(req, 'Learnings', html`
+    ${flash(req)}
+    <h1>What we learned</h1>
+    <p class="muted">Over time, this history becomes the examples Claude learns your taste from.</p>
+    ${list.map(s => {
+      const ds = all('SELECT d.*, v.label FROM decisions d LEFT JOIN variants v ON v.id = d.variant_id WHERE d.sprint_id = ?', s.id);
+      return html`<section class="card"><div class="row between"><h2>Sprint ${s.number}</h2><span class="muted small">${localTime(s.closed_at)}</span></div>
+        <p class="lead">"${s.core_message}"</p><p><b>Hypothesis:</b> ${s.hypothesis}</p>
+        <p><b>Decisions:</b> ${ds.map(d => `${d.outcome}${d.label ? ` (${d.label})` : ''}`).join(' · ')}</p>
+        <p class="learning">${s.learning}</p><a href="/sprints/${s.id}/lab">Lab →</a></section>`;
+    })}
+    ${list.length ? '' : html`<p class="muted">No closed sprint yet.</p>`}`));
+});
+
+// ---------------------------------------------------------------- uploaded files (logged-in only)
+sprints.get('/files/:name', requireUser, (req, res) => {
+  const name = path.basename(req.params.name);
+  if (!one('SELECT id FROM assets WHERE filename = ?', name) && !one('SELECT id FROM drops WHERE image = ?', name)) return res.status(404).end();
+  res.sendFile(path.join(UPLOAD_DIR, name));
+});

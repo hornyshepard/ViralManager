@@ -1,0 +1,166 @@
+# FeedMe Engine
+
+The web app that holds the whole system:
+- **Radar**: Alina's saves.
+- **Brand brain**: the rulebook.
+- **Sprints**: the Core Message, locked rules and concepts.
+- **Gates**: swipe for Dumitru, a voting link for the panel.
+- **Lab**: metrics, verdict and decision.
+- **Drops**: merch reservation pages.
+- **Learnings**: what each sprint taught you.
+
+It runs locally, on the laptop. Without keys, TikTok and Claude run in **demo mode**: the same screens and steps, with simulated answers marked `[demo]`. That lets you test the whole flow before any TikTok approval.
+
+## Start
+
+You need Node 24 or newer (the laptop has Node 26).
+
+```sh
+cd engine
+npm install
+npm start
+```
+
+Open http://localhost:8787 and log in as Dumitru or Alina with the password from `.env` (`APP_PASSWORD`). The `.env` file already exists with a generated password; you can change it.
+
+The Home page has **The test flow, end to end**: a list of 14 steps. Each one ticks itself when you do it and links to where it is done.
+
+**After a laptop restart, one command starts the app and the ngrok tunnel together** (it restarts the app if it ever crashes, and keeps the Mac awake while it runs; Ctrl-C stops everything). The lid has to stay open: on battery a closed lid still puts the Mac to sleep. `ENGINE_ALLOW_SLEEP=1` turns the stay-awake part off.
+
+```sh
+cd engine
+npm run up
+```
+
+## Running by itself
+
+While the app is running:
+- **TikTok metrics** for the live sprints' linked posts are pulled every 6 hours.
+- **Tensions** are grouped on Monday mornings (from 08:00), when there are at least 3 new saves.
+- **The database is backed up** every day to `data/backups/`, keeping the last 14 days.
+- **New saves get the video research pack** automatically.
+
+The Home page shows when each of these last ran.
+
+## Protection on the public address
+
+The tunnel makes the app reachable from the internet, so the public routes are limited:
+- 10 wrong passwords lock logins from that address for 15 minutes;
+- the Shortcut API allows 60 saves per minute;
+- a drop page takes 20 reservations per hour per address;
+- a panel link takes 200 votes per hour.
+
+## From demo mode to your TikTok account
+
+### 1. An https address (tunnel)
+
+TikTok only accepts redirect URIs that start with `https`. The phone (iOS Shortcut) and the panel also need to reach the laptop.
+
+**Quick, no account (for testing): Cloudflare quick tunnel**
+1. Install it: `brew install cloudflared`.
+2. Run: `cloudflared tunnel --no-autoupdate --url http://localhost:8787`
+3. Copy the `https://….trycloudflare.com` address it prints into `.env` as `PUBLIC_BASE_URL`, then restart the app.
+
+The address changes every time the tunnel restarts. When it does, update it in `.env` and in the TikTok developer portal.
+
+**Stable, with a free account: ngrok static domain**
+1. Create an account on ngrok.com and take the free static domain.
+2. Run `ngrok http 8787 --url=<your-domain>`.
+3. Put `https://<your-domain>` in `.env`.
+4. In the iOS Shortcut, add the header `ngrok-skip-browser-warning: 1`.
+
+**Whichever tunnel you use, open the app at the tunnel address, not at localhost.** Otherwise the app will not recognise you when TikTok sends you back.
+
+### 2. The app in TikTok for Developers
+
+1. developers.tiktok.com → Manage apps → Connect an app.
+2. Add the products **Login Kit** (Web platform), **Display API** and **Content Posting API**.
+3. Fill in:
+   - **Redirect URI:** `<PUBLIC_BASE_URL>/auth/tiktok/callback`
+   - **Terms of Service URL:** `<PUBLIC_BASE_URL>/legal/terms`
+   - **Privacy Policy URL:** `<PUBLIC_BASE_URL>/legal/privacy`
+   - **Scopes:** `user.info.basic`, `video.list`, `video.upload`
+4. Create a **Sandbox** and add your personal account as a **target user**. It can take up to an hour to show up.
+5. Copy the Client key and Client secret into `.env` (`TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`) and restart the app.
+6. On the app's **TikTok** page: **Disconnect** the demo account, then **Connect with TikTok**.
+
+**What works in the sandbox:**
+- Login Kit and the Display API (your video list and each video's metrics).
+- For the Content Posting API, TikTok's documentation only says the sandbox gives no access to public posts, so upload to drafts may or may not work.
+- If it does not work: download the file from the posting kit, post it by hand, then link the post to the variant. Metrics are pulled the same way.
+
+### 3. Claude
+
+Put `ANTHROPIC_API_KEY` in `.env` and restart. The models are set with `CLAUDE_MODEL` (volume work) and `CLAUDE_SYNTH_MODEL` (tension grouping).
+
+## Video research in the Radar
+
+As soon as a TikTok lands in the Radar, the app builds a research pack, after the IG-Research pipeline:
+
+1. **Download** with `yt-dlp` (TikTok needs no login; short `vt.tiktok.com` links work).
+2. **Frames:** one sheet with the hook at 0.3 / 1 / 2 / 3 s plus 8 frames across the video, and timeline sheets at 1 frame per second (first 2 minutes).
+3. **Editing:** scene cuts (`ffmpeg` scene > 0.30) and average shot length.
+4. **Audio:** loudness (LUFS) and a music-under-voice check (RMS floor at 50 ms).
+5. **Transcript** with Whisper (`whisper-cpp`, model `small`, language detected automatically).
+6. **Numbers:** views, likes, comments, shares, share rate, the sound used, the full caption.
+7. **Creator baseline:** the median views of the creator's last 30 videos, so you see if this one is an outlier (e.g. 165× their usual).
+
+Claude then reads the frames, the measurements and the transcript together with the curator's note. It writes:
+- what happens in the video;
+- the format (name, definition, mechanics, hook, beat structure);
+- what the numbers suggest;
+- what to keep and what not to take;
+- three FeedMe adaptations;
+- whether the note matches the video.
+
+Without `ANTHROPIC_API_KEY` the pack is still built and shown, and the analysis stays in demo mode.
+
+Packs run one at a time. They take about 15–30 seconds per video on this laptop.
+
+**What is kept:** frames (`data/radar/<id>/*.jpg`), the transcript and the numbers. The downloaded video file is deleted right after measuring, and nothing from it is ever used in our own content. The frames are visible only to logged-in team members.
+
+**Tools:** `brew install ffmpeg yt-dlp whisper-cpp`, plus the model in `data/models/ggml-small.bin` (from the whisper.cpp repository on Hugging Face). If the tools are missing, the Radar falls back to caption + note. `ENGINE_VIDEO_PACK=off` turns the pack off.
+
+## Instagram in the Radar
+
+Instagram reels and posts are saved like TikToks (form, Shortcut, API): link, territory, note. The link is stored without the share tracking (`?igsh=`), and `/p/` and `/reel/` links to the same post count once.
+
+Instagram does not allow downloading a reel without a logged-in account, and the Engine does not use one. So an Instagram save waits (**Needs a screen recording**) until someone adds a screen recording on its page, optionally with the numbers shown on the post (`12.3K` and `1,2M` are understood). The recording goes through the same pack as a TikTok download: frames, cuts, music, transcript. Claude is told it is a screen recording, so it ignores the app's interface. The recording is deleted after measuring. A TikTok that would not download can be analyzed the same way.
+
+## The "FeedMe Radar" iOS Shortcut
+
+The app's **Radar → iOS Shortcut** page has the exact steps, with your address and personal token already filled in. From TikTok: Share → More → FeedMe Radar. From Instagram: Share → Share to… → FeedMe Radar. Then pick the territory and write the "why".
+
+## Tests
+
+```sh
+npm test
+```
+
+`test/flow.test.js` runs the whole flow automatically in demo mode, on a temporary database:
+- TikTok connection, 4 saves through the Shortcut API, analysis, tensions;
+- sprint, locked rules, 12 concepts, Gate 1 (including a "no" without a reason), a panel of 3 students, a closed round;
+- assets with a budget cap, variants, a TikTok draft, a simulated post, linking, pulled metrics, the statistical verdict;
+- a rule changed after locking, a drop with a reservation, iterate ×5, closing the sprint, the dashboard at 14/14.
+
+It also checks permissions (Alina cannot run Gate 1 or make decisions), text escaping, and that uploaded files stay private.
+
+Three more suites:
+- `test/videopack.test.js` runs the real video pack (ffmpeg + Whisper) on a generated clip: one cut at 3 s, a tone under it, and no video file left behind.
+- `test/instagram.test.js` saves Instagram links (canonical link, duplicates), uploads a generated screen recording with typed numbers, and checks the analysis, the deleted recording, "Analyze again" and the restart recovery.
+- `test/units.test.js` covers the statistics, TikTok upload chunking, parsing, escaping and the scheduler (a fixed clock: tensions once a week, a daily backup).
+
+## TikTok App Review
+
+When you are ready for Production (the FeedMe business account), follow `system/TIKTOK-APP-REVIEW.md`. It has the checklist, a shot list for the demo video, the texts, and the risks to settle first. `system/demo-draft-clip.mp4` is a 6-second test clip for demonstrating the drafts upload.
+
+## Where the data lives
+
+In `engine/data/`: the SQLite database (`engine.db`) and uploaded files (`uploads/`). The TikTok tokens are stored there too. The folder is in `.gitignore`. To reset everything: stop the app and delete `data/`.
+
+## What it does not do yet
+
+- **It does not make videos.** The ViralManager pipeline cannot run on this laptop right now: its `video_pipeline/` folder and Python 3.14 are missing. Until then, assets are uploaded by hand (Runway, phone, Figma).
+- **Claude reads frames, not motion.** It sees contact sheets (up to 3 images per video), the transcript and the measurements, not the moving video. Fast animations between frames can be missed.
+- **Ad metrics** (TikTok Ads, Meta) are entered by hand. Organic metrics are pulled from TikTok automatically.
+- **It is not ready for the open internet.** Login is a shared password and the TikTok tokens are not encrypted. Before the FeedMe account and a real panel, it has to move to a server with individual logins.

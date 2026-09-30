@@ -1,0 +1,87 @@
+// Recurring work while the app is running: TikTok metrics every 6 hours, tensions on Monday mornings,
+// a daily database backup. Each job records when it last ran, so a restart does not repeat work.
+import fs from 'node:fs';
+import path from 'node:path';
+import { DATA_DIR } from './config.js';
+import { db, one, all, run } from './db.js';
+import * as jobs from './jobs.js';
+import { account } from './tiktok.js';
+
+db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
+const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
+const set = (k, v) => run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, v);
+const log = (...a) => console.log('[schedule]', ...a);
+
+const HOUR = 3600 * 1000;
+const BACKUP_DIR = path.join(DATA_DIR, 'backups');
+const KEEP_BACKUPS = 14;
+
+export async function pullAllMetrics() {
+  const { pullSprint } = await import('../routes/sprints.js');
+  const sprints = all(`SELECT DISTINCT s.id FROM sprints s JOIN variants v ON v.sprint_id = s.id
+                       WHERE s.status IN ('live', 'review') AND v.tiktok_video_id IS NOT NULL`);
+  let n = 0;
+  for (const s of sprints) n += await pullSprint(s.id);
+  return n;
+}
+
+export function backup(now = new Date()) {
+  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  const file = path.join(BACKUP_DIR, `engine-${now.toISOString().slice(0, 10)}.db`);
+  if (fs.existsSync(file)) fs.rmSync(file);
+  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
+  const old = fs.readdirSync(BACKUP_DIR).filter(f => /^engine-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort().slice(0, -KEEP_BACKUPS);
+  for (const f of old) fs.rmSync(path.join(BACKUP_DIR, f));
+  return file;
+}
+
+function mondayMorning(d) {
+  const x = new Date(d); x.setHours(8, 0, 0, 0);
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x;
+}
+
+export async function tick(now = new Date()) {
+  const ms = now.getTime();
+  // metrics, every 6 hours, only with a connected account
+  const lastPull = Number(get('last_metrics_pull') || 0);
+  if (account() && ms - lastPull >= 6 * HOUR) {
+    set('last_metrics_pull', String(ms));
+    try { log('metrics', await pullAllMetrics(), 'variants updated'); }
+    catch (e) { set('last_metrics_error', e.message); log('metrics failed:', e.message); }
+  }
+  // tensions, once a week from Monday 08:00, only if there are new saves since the last run
+  const week = mondayMorning(now);
+  if (now >= week && get('last_tensions_week') !== week.toISOString()) {
+    const lastRun = one(`SELECT created_at FROM tension_runs ORDER BY id DESC LIMIT 1`)?.created_at || '1970-01-01';
+    const fresh = one(`SELECT COUNT(*) n FROM radar_items WHERE signal = 'save' AND created_at > ?`, lastRun).n;
+    set('last_tensions_week', week.toISOString());
+    if (fresh >= 3) {
+      const r = run('INSERT INTO tension_runs (status) VALUES (?)', 'pending');
+      jobs.spawn(jobs.tensions(Number(r.lastInsertRowid)));
+      log('weekly tensions started on', fresh, 'new saves');
+    }
+  }
+  // backup, once a day
+  const today = now.toISOString().slice(0, 10);
+  if (get('last_backup_day') !== today) {
+    try { log('backup', backup(now)); set('last_backup_day', today); }
+    catch (e) { log('backup failed:', e.message); }
+  }
+}
+
+export function status() {
+  const lastPull = Number(get('last_metrics_pull') || 0);
+  return {
+    lastPull: lastPull ? new Date(lastPull) : null,
+    lastPullError: get('last_metrics_error'),
+    lastBackup: get('last_backup_day'),
+    nextTensions: (() => { const m = mondayMorning(new Date()); if (new Date() >= m) m.setDate(m.getDate() + 7); return m; })(),
+  };
+}
+
+export function start() {
+  const safeTick = () => tick().catch(e => log('tick failed:', e.message));
+  setTimeout(safeTick, 20 * 1000).unref();
+  setInterval(safeTick, 15 * 60 * 1000).unref();
+}

@@ -1,0 +1,335 @@
+import { Router } from 'express';
+import { config } from '../lib/config.js';
+import { one, all, run, tx, json, TERRITORIES, MECHANISMS } from '../lib/db.js';
+import { html, page, flash, options, statusPill } from '../lib/html.js';
+import { requireUser, bearerUser } from '../lib/auth.js';
+import { detect, isRadarUrl, instagramEmbed, parseCount } from '../lib/platforms.js';
+import { upload } from './sprints.js';
+import * as jobs from '../lib/jobs.js';
+import path from 'node:path';
+import fs from 'node:fs';
+import { PACK_DIR, toolStatus } from '../lib/videopack.js';
+import { limit } from '../lib/ratelimit.js';
+
+export const radar = Router();
+const RADAR_STATUSES = ['new', 'analyzed', 'used', 'archived'];
+const savedMessage = r => (r.duplicate ? 'Already in the Radar'
+  : r.platform === 'instagram' ? 'Saved. For the video analysis, add a screen recording on its page.' : 'Saved to the Radar');
+const platformName = i => (i.platform === 'instagram' ? 'Instagram' : 'TikTok');
+
+function addItem({ url, territory, mechanism, why, signal }, userId) {
+  const found = String(url || '').trim().split(/\s+/).find(isRadarUrl);
+  if (!found) throw new Error('That link is not a TikTok video or an Instagram post.');
+  const where = detect(found);
+  const dup = one('SELECT id FROM radar_items WHERE url = ?', where.url);
+  if (dup) return { id: dup.id, duplicate: true, platform: where.platform };
+  const r = run(`INSERT INTO radar_items (url, platform, video_id, territory, mechanism, why, signal, saved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    where.url, where.platform, where.platform === 'instagram' ? where.id : null,
+    TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
+    String(why || '').slice(0, 500), signal === 'like' ? 'like' : 'save', userId);
+  const id = Number(r.lastInsertRowid);
+  const job = jobs.spawn(jobs.analyzeRadar(id));
+  return { id, duplicate: false, job, platform: where.platform };
+}
+
+// ---------------------------------------------------------------- API for the iOS Shortcut / Telegram bot
+radar.post('/api/radar', limit({ name: 'api', max: 60, windowMs: 60 * 1000 }), async (req, res) => {
+  const user = bearerUser(req);
+  if (!user) return res.status(401).json({ ok: false, error: 'Invalid token' });
+  try {
+    const r = addItem(req.body || {}, user.id);
+    if (req.query.wait === '1' && r.job) await r.job;
+    res.json({ ok: true, id: r.id, duplicate: r.duplicate, message: savedMessage(r) });
+  } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
+
+// ---------------------------------------------------------------- list
+radar.get('/radar', requireUser, (req, res) => {
+  const t = req.query.t;
+  const items = t
+    ? all('SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE territory = ? ORDER BY r.id DESC', t)
+    : all('SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by ORDER BY r.id DESC LIMIT 200');
+  const pending = items.some(i => i.analysis_status === 'pending');
+  const counts = all(`SELECT territory, COUNT(*) n FROM radar_items WHERE territory IS NOT NULL GROUP BY territory ORDER BY n DESC`);
+  res.send(page(req, 'Radar', html`
+    ${flash(req)}
+    <div class="row between"><h1>Radar</h1>
+      <div class="row"><a class="button" href="/radar/tensions">Tensions</a><a class="button" href="/radar/shortcut">iOS Shortcut</a></div></div>
+    ${(() => { const t = toolStatus(); return html`<p class="small muted">Video analysis: ${t.enabled
+      ? `on · download, hook frames, cuts, music check${t.transcribe ? ', transcript' : ''}, creator baseline`
+      : 'off · install ffmpeg and yt-dlp to analyze the video itself'}.</p>`; })()}
+    <section class="card">
+      <form method="post" action="/radar" class="grid-form">
+        <label class="span2">TikTok or Instagram link <input name="url" type="url" placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
+        <label>Territory <select name="territory"><option value="">–</option>${options(TERRITORIES)}</select></label>
+        <label>Mechanism <select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
+        <label class="span2">Why it is "about us" (one sentence) <input name="why" maxlength="500" required></label>
+        <button class="primary">Save to the Radar</button>
+      </form>
+    </section>
+    <div class="chips">
+      <a href="/radar" class="${!t ? 'on' : ''}">All</a>
+      ${counts.map(c => html`<a href="/radar?t=${encodeURIComponent(c.territory)}" class="${t === c.territory ? 'on' : ''}">${c.territory} · ${c.n}</a>`)}
+    </div>
+    <div class="cards">${items.map(i => {
+      const a = json(i.analysis, {});
+      return html`<a class="card item" href="/radar/${i.id}">
+        <div class="row between"><b>${i.author_name || platformName(i)}</b><span class="row">${i.platform === 'instagram' ? html`<span class="pill">IG</span>` : ''}${statusPill(i.analysis_status === 'pending' ? 'new' : i.status)}</span></div>
+        <p class="clip">${i.title || i.url}</p>
+        <p class="why">"${i.why}"</p>
+        ${i.duplicate_of ? html`<p class="small muted">Same video as #${i.duplicate_of}: counted once in tensions.</p>` : ''}
+        <div class="row small muted"><span>${i.territory || 'no territory'}</span><span>${i.mechanism || ''}</span><span>${i.saver || ''}</span></div>
+        ${i.analysis_status === 'done' ? html`<p class="small"><b>Format:</b> ${a.format_name || a.comic_mechanism || '–'} · fit ${a.fit_score}/5</p>` : ''}
+        ${(() => { const p = json(i.pack, null); return p && !p.failed ? html`<div class="row small">
+          ${p.creator ? html`<span class="pill ${p.creator.outlier >= 3 ? 'ok' : ''}">${p.creator.outlier}× creator</span>` : ''}
+          ${p.stats?.share_rate !== null && p.stats?.share_rate !== undefined ? html`<span class="pill">${(p.stats.share_rate * 100).toFixed(2)}% shares</span>` : ''}
+          <span class="pill">${p.avg_shot_s}s / shot</span></div>` : ''; })()}
+        ${i.analysis_status === 'pending' ? html`<p class="small muted">${i.analysis_stage || 'Queued'}…</p>` : ''}
+        ${i.analysis_status === 'error' ? html`<p class="small bad-text">Analysis failed: ${i.analysis_error}</p>` : ''}
+        ${i.analysis_status === 'waiting' ? html`<p class="small warn-text">Needs a screen recording for the video analysis.</p>` : ''}
+      </a>`;
+    })}</div>
+    ${items.length ? '' : html`<p class="muted">The Radar is empty. Save the first video with the form above or with the iOS Shortcut.</p>`}
+  `, { refresh: pending ? 4 : 0 }));
+});
+
+radar.post('/radar', requireUser, (req, res) => {
+  try {
+    const r = addItem(req.body, req.user.id);
+    res.redirect(r.duplicate || r.platform !== 'instagram'
+      ? `/radar?ok=${encodeURIComponent(r.duplicate ? 'Already in the Radar' : 'Saved. The analysis is starting.')}`
+      : `/radar/${r.id}?ok=${encodeURIComponent(savedMessage(r))}`);
+  } catch (e) { res.redirect(`/radar?err=${encodeURIComponent(e.message)}`); }
+});
+
+// ---------------------------------------------------------------- shortcut setup
+radar.get('/radar/shortcut', requireUser, (req, res) => {
+  const endpoint = `${config.baseUrl}/api/radar`;
+  res.send(page(req, 'iOS Shortcut', html`
+    <section class="card prose">
+      <h1>The "FeedMe Radar" Shortcut</h1>
+      <p>From TikTok: <b>Share → More (…) → FeedMe Radar</b>. From Instagram: <b>Share (paper plane) → Share to… → FeedMe Radar</b>. If the Shortcut does not show up in the list: <b>Copy link</b>, then run the Shortcut (it reads the clipboard).</p>
+      <p>Instagram saves keep the link, the territory and the note. Instagram does not let anyone download a reel without a logged-in account, and we do not use one: for the video analysis, open the save in the Radar and add a screen recording of the reel.</p>
+      <p>The phone has to reach the app: on the same Wi-Fi the laptop's address works; from anywhere else, the public https address (see the README).</p>
+      <h2>Build it in the Shortcuts app (once)</h2>
+      <ol>
+        <li>New Shortcut → ⓘ → turn on <b>Show in Share Sheet</b>, accepted types: <b>URLs</b> and <b>Text</b>. Under "If there's no input": <b>Get Clipboard</b>.</li>
+        <li><b>List</b> with these items, written exactly like this: ${TERRITORIES.join(' · ')}. Then <b>Choose from List</b> (prompt "Territory") → <b>Set Variable</b> "Territory".</li>
+        <li><b>Ask for Input</b> (Text): "Why is this about us?" → <b>Set Variable</b> "Why".</li>
+        <li><b>Get Contents of URL</b>: <code>${endpoint}</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${req.user.api_token}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>JSON</b>: <code>url</code> = Shortcut Input, <code>territory</code> = Territory, <code>why</code> = Why.</li>
+        <li><b>Get Dictionary Value</b> "message" → <b>Show Notification</b>.</li>
+      </ol>
+      <p class="muted">The token above is personal (${req.user.name}). Do not share it: whoever has it can add to the Radar.</p>
+      <h2>Quick test from the terminal</h2>
+      <pre>curl -X POST ${endpoint} -H "Authorization: Bearer ${req.user.api_token}" -H "Content-Type: application/json" -d '{"url":"https://www.tiktok.com/@creator/video/123","territory":"Group chat chaos","why":"test"}'</pre>
+    </section>`));
+});
+
+// ---------------------------------------------------------------- tensions (before /radar/:id)
+radar.get('/radar/tensions', requireUser, (req, res) => {
+  const last = one('SELECT * FROM tension_runs ORDER BY id DESC LIMIT 1');
+  const list = last ? all('SELECT * FROM tensions WHERE run_id = ? ORDER BY strength DESC', last.id) : [];
+  res.send(page(req, 'Tensions', html`
+    ${flash(req)}
+    <div class="row between"><h1>Tensions</h1>
+      <form method="post" action="/radar/tensions"><button class="primary">Group the saves (last 30 days)</button></form></div>
+    <p class="muted">Claude groups the saves into lived problems that keep coming back. The sprint's Core Message starts from one of them.</p>
+    ${last?.status === 'pending' ? html`<p class="muted">Grouping…</p>` : ''}
+    ${last?.status === 'error' ? html`<p class="bad-text">${last.error}</p>` : ''}
+    <div class="cards">${list.map(t => html`<section class="card">
+      <div class="row between"><h2>${t.label}</h2><span class="pill warn">${t.strength} saves</span></div>
+      <p>${t.summary}</p>
+      <p class="small muted">${json(t.item_ids, []).map(id => html`<a href="/radar/${id}">#${id}</a> `)}</p>
+      <a class="button" href="/sprints/new?tension=${t.id}">Start a sprint from this</a>
+    </section>`)}</div>
+  `, { refresh: last?.status === 'pending' ? 4 : 0 }));
+});
+
+radar.post('/radar/tensions', requireUser, (req, res) => {
+  const r = run('INSERT INTO tension_runs (status) VALUES (?)', 'pending');
+  jobs.spawn(jobs.tensions(Number(r.lastInsertRowid)));
+  res.redirect('/radar/tensions');
+});
+
+// ---------------------------------------------------------------- detail
+function analysisView(a, mode) {
+  if (a.format_name === undefined) {
+    // Items analyzed before the format schema existed.
+    return html`<dl class="dl"><dt>Setup</dt><dd>${a.setup}</dd><dt>Payoff</dt><dd>${a.payoff}</dd>
+      <dt>Mechanism</dt><dd>${a.comic_mechanism}</dd><dt>Keep</dt><dd>${a.keep}</dd><dt>Avoid</dt><dd>${a.avoid}</dd>
+      <dt>FeedMe fit</dt><dd>${a.brand_fit} · ${a.fit_score}/5</dd></dl>`;
+  }
+  const nc = a.note_check;
+  return html`
+    ${a.video_summary ? html`<p class="lead">${a.video_summary}</p>` : ''}
+    ${nc ? html`<div class="verdict ${nc.verdict === 'matches' ? 'ok' : nc.verdict === 'does not match' ? 'bad' : 'warn'}">Curator's note vs the video: ${nc.verdict}. <span class="small">${nc.comment}</span></div>` : ''}
+    <h3>${a.format_name} <span class="pill">${a.fit_score}/5 fit</span></h3>
+    <p>${a.format_definition}</p>
+    <dl class="dl">
+      <dt>Mechanics</dt><dd>${a.mechanics}</dd>
+      <dt>Hook</dt><dd>${[a.hook?.visual && `Visual: ${a.hook.visual}`, a.hook?.verbal && `Verbal: ${a.hook.verbal}`,
+        a.hook?.on_screen_text && `On screen: ${a.hook.on_screen_text}`].filter(Boolean).join(' · ') || '–'}${a.hook?.why ? html`<br><span class="muted">${a.hook.why}</span>` : ''}</dd>
+      ${a.performance ? html`<dt>Performance</dt><dd>${a.performance}</dd>` : ''}
+      <dt>Keep</dt><dd>${a.keep}</dd><dt>Avoid</dt><dd>${a.avoid}</dd>
+      ${a.weak_points?.length ? html`<dt>Weak points</dt><dd>${a.weak_points.join(' · ')}</dd>` : ''}
+    </dl>
+    ${a.structure?.length ? html`<table class="tbl"><thead><tr><th>Time</th><th>Block</th><th>What happens</th><th>Job</th></tr></thead>
+      <tbody>${a.structure.map(b => html`<tr><td>${b.t}</td><td>${b.block}</td><td>${b.what}</td><td>${b.job}</td></tr>`)}</tbody></table>` : ''}
+    ${a.adaptations?.length ? html`<h3>FeedMe adaptations</h3><div class="cards">${a.adaptations.map(x => html`<div class="card">
+      <b>${x.title}</b><p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p></div>`)}</div>` : ''}
+    <p class="small muted">Basis: ${a.basis || 'caption + curator note'} (${mode === 'demo' ? 'demo mode' : 'Claude'}).</p>`;
+}
+
+const fmt = n => (n === null || n === undefined ? '–' : Number(n).toLocaleString('en-GB'));
+
+function packView(i, p) {
+  if (!p && i.platform === 'instagram') return '';
+  if (!p) return toolStatus().enabled ? '' : html`<p class="small muted">Video tools are not installed, so this analysis uses only the caption and the note.</p>`;
+  if (p.failed) return html`<p class="bad-text small">The video could not be processed: ${p.error}</p>`;
+  const s = p.stats || {};
+  const stamps = (p.sheets?.stamps || []).map(t => `${t}s`);
+  return html`
+    <div class="pack">
+      <figure><img src="/radar/${p.from_item || i.id}/media/${p.sheets.hook}" alt="Hook and overview frames">
+        <figcaption class="small muted">Row 1 (hook): ${stamps.slice(0, 4).join(' · ')}. Rows 2–3: ${stamps.slice(4).join(' · ')}.</figcaption></figure>
+      <div>
+        <table class="tbl"><tbody>
+          <tr><th>Duration</th><td>${p.duration}s</td><th>Cuts</th><td>${p.cuts} · ${p.avg_shot_s}s per shot</td></tr>
+          <tr><th>Audio</th><td colspan="3">${p.music?.verdict || 'no audio'}${p.lufs !== null && p.lufs !== undefined ? ` · ${p.lufs} LUFS` : ''}</td></tr>
+          <tr><th>Sound</th><td colspan="3">${s.music || '–'}</td></tr>
+          <tr><th>Views</th><td>${fmt(s.views)}</td><th>Likes</th><td>${fmt(s.likes)}</td></tr>
+          <tr><th>Shares</th><td>${fmt(s.shares)}${s.share_rate !== null && s.share_rate !== undefined ? ` · ${(s.share_rate * 100).toFixed(2)}%` : ''}</td><th>Comments</th><td>${fmt(s.comments)}</td></tr>
+          <tr><th>Vs creator</th><td colspan="3">${p.creator ? `${p.creator.outlier}× their median (${fmt(p.creator.median_views)} views, last ${p.creator.sample} videos)` : '–'}</td></tr>
+          <tr><th>Speech</th><td colspan="3">${p.speech ? `${p.speech.words} words · ${p.speech.language || '?'}` : 'not transcribed'}</td></tr>
+        </tbody></table>
+        ${p.speech?.segments?.length ? html`<details><summary>Transcript</summary>
+          <p class="small">${p.speech.segments.map(x => html`<span class="muted">${x.from}s</span> ${x.text}<br>`)}</p></details>` : ''}
+        ${s.description ? html`<details><summary>Full caption</summary><p class="small">${s.description}</p></details>` : ''}
+        ${p.sheets.timeline?.length ? html`<details><summary>Timeline (1 frame per second)</summary>
+          ${p.sheets.timeline.map((f, k) => html`<p class="small muted">${k * 20}–${k * 20 + 19}s</p><img class="timeline" src="/radar/${p.from_item || i.id}/media/${f}" alt="">`)}</details>` : ''}
+        ${p.errors?.length ? html`<p class="small muted">${p.errors.join(' · ')}</p>` : ''}
+      </div>
+    </div>`;
+}
+
+// Instagram: the way in for the video. TikTok: only when the download failed.
+function recordingForm(i, p) {
+  if (!toolStatus().local) return i.platform === 'instagram' ? html`<p class="small muted">Install ffmpeg on the laptop to analyze screen recordings.</p>` : '';
+  const needed = i.platform === 'instagram' && !(p && !p.failed);
+  if (i.platform !== 'instagram' && !p?.failed) return '';
+  const form = html`
+    <form method="post" action="/radar/${i.id}/upload" enctype="multipart/form-data" class="grid-form">
+      <label class="span2">Screen recording <input type="file" name="video" accept="video/*" required></label>
+      <label>Views <input name="views" inputmode="numeric" placeholder="e.g. 1.2M"></label>
+      <label>Likes <input name="likes" inputmode="numeric" placeholder="e.g. 48.3K"></label>
+      <label>Comments <input name="comments" inputmode="numeric"></label>
+      <label>Shares <input name="shares" inputmode="numeric"></label>
+      <button class="primary" ${i.analysis_status === 'pending' ? 'disabled' : ''}>Upload and analyze</button>
+    </form>
+    <p class="small muted">On the phone: sound on, start Screen Recording, play the post once from the start, stop. The numbers are optional: copy them from the post if it shows them. The recording is deleted after measuring; only the frames and the numbers stay.</p>`;
+  return needed
+    ? html`<h3>Add a screen recording</h3><p class="small">Instagram does not allow downloads without a logged-in account, so the video is measured from your recording: frames, cuts, music, transcript.</p>${form}`
+    : html`<details><summary>${p?.failed ? 'Analyze from a screen recording instead' : 'Replace the recording'}</summary>${form}</details>`;
+}
+
+// A screen recording of the post: Instagram (no downloads without a login) or a TikTok that would not download.
+radar.post('/radar/:id/upload', requireUser, upload.single('video'), (req, res) => {
+  const id = Number(req.params.id);
+  const drop = () => { if (req.file) fs.rmSync(req.file.path, { force: true }); };
+  const back = msg => { drop(); res.redirect(`/radar/${id}?err=${encodeURIComponent(msg)}`); };
+  const i = one('SELECT * FROM radar_items WHERE id = ?', id);
+  if (!i) { drop(); return res.status(404).send('Not found'); }
+  if (!req.file?.mimetype?.startsWith('video/')) return back('Choose a video file: a screen recording of the post (MP4 or MOV).');
+  if (i.analysis_status === 'pending') return back('An analysis is already running. Try again when it is done.');
+  if (!toolStatus().local) return back('ffmpeg is not installed on the laptop, so recordings cannot be measured.');
+  if (i.recording) fs.rmSync(i.recording, { force: true });
+  const stats = Object.fromEntries(['views', 'likes', 'comments', 'shares'].map(k => [k, parseCount(req.body[k])]));
+  run(`UPDATE radar_items SET recording = ?, manual_stats = ?, analysis_status = 'pending', analysis_stage = 'queued', analysis_error = NULL WHERE id = ?`,
+    req.file.path, JSON.stringify(stats), id);
+  jobs.spawn(jobs.analyzeRadar(id));
+  res.redirect(`/radar/${id}?ok=${encodeURIComponent('Recording received. Measuring it now.')}`);
+});
+
+radar.get('/radar/:id/media/:file', requireUser, (req, res) => {
+  const file = path.basename(req.params.file);
+  if (!/^\d+$/.test(req.params.id) || !/^(sheet|s_\d{2})\.jpg$/.test(file)) return res.status(404).end();
+  res.sendFile(path.join(PACK_DIR, req.params.id, file), err => { if (err) res.status(404).end(); });
+});
+
+radar.get('/radar/:id', requireUser, (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
+  const i = one('SELECT * FROM radar_items WHERE id = ?', Number(req.params.id));
+  if (!i) return res.status(404).send('Not found');
+  const a = json(i.analysis, null);
+  res.send(page(req, 'Radar', html`
+    ${flash(req)}
+    <p><a href="/radar">← Radar</a></p>
+    <section class="card">
+      <div class="row between"><h1>${i.author_name || `${platformName(i)} ${i.platform === 'instagram' ? 'post' : 'video'}`}</h1>${statusPill(i.status)}</div>
+      <p><a href="${i.url}" target="_blank" rel="noopener">${i.url}</a></p>
+      ${i.duplicate_of ? html`<p class="small">This is the same video as <a href="/radar/${i.duplicate_of}">#${i.duplicate_of}</a>. Its note is kept; it counts once in tensions.</p>` : ''}
+      ${i.title ? html`<p class="clip">${i.title}</p>` : ''}
+      ${i.platform === 'instagram'
+        ? html`<iframe class="player" src="${instagramEmbed(String(i.video_id).replace(/^ig:/, ''))}" allow="fullscreen" title="Instagram post"></iframe>`
+        : i.video_id ? html`<iframe class="player" src="https://www.tiktok.com/player/v1/${i.video_id}" allow="fullscreen" title="TikTok video"></iframe>` : ''}
+      <form method="post" action="/radar/${i.id}" class="grid-form">
+        <label>Territory <select name="territory"><option value="">–</option>${options(TERRITORIES, i.territory)}</select></label>
+        <label>Mechanism <select name="mechanism"><option value="">–</option>${options(MECHANISMS, i.mechanism)}</select></label>
+        <label class="span2">Why <input name="why" value="${i.why}" maxlength="500"></label>
+        <label>Status <select name="status">${options(RADAR_STATUSES, i.status)}</select></label>
+        <button>Save</button>
+      </form>
+      <form method="post" action="/radar/${i.id}/delete" onsubmit="return confirm('Delete this save and its frames?')"><button class="link danger small">Delete this save</button></form>
+    </section>
+    ${i.analysis_status === 'pending' ? html`<div class="flash ok">Working on it: ${i.analysis_stage || 'queued'}…</div>` : ''}
+    <section class="card">
+      <h2>What's inside the video</h2>
+      ${packView(i, json(i.pack, null))}
+      ${recordingForm(i, json(i.pack, null))}
+    </section>
+    <section class="card">
+      <div class="row between"><h2>Format analysis</h2>
+        <form method="post" action="/radar/${i.id}/analyze"><button>Analyze again</button></form></div>
+      ${a ? analysisView(a, i.analysis_mode)
+      : i.analysis_status === 'error' ? html`<p class="bad-text">${i.analysis_error}</p>`
+      : i.analysis_status === 'waiting' ? html`<p class="muted">Waiting for a screen recording (above).</p>` : html`<p class="muted">Analyzing…</p>`}
+    </section>`, { refresh: i.analysis_status === 'pending' ? 4 : 0 }));
+});
+
+radar.post('/radar/:id', requireUser, (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
+  const { territory, mechanism, why, status } = req.body;
+  run('UPDATE radar_items SET territory = ?, mechanism = ?, why = ?, status = ? WHERE id = ?',
+    TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
+    String(why || '').slice(0, 500), RADAR_STATUSES.includes(status) ? status : 'new', Number(req.params.id));
+  res.redirect(`/radar/${req.params.id}?ok=Saved`);
+});
+
+// Delete a save (test data, a wrong link). If another save is the same video, it inherits the frames.
+radar.post('/radar/:id/delete', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const i = one('SELECT * FROM radar_items WHERE id = ?', id);
+  if (!i) return res.redirect('/radar');
+  if (req.user.role !== 'admin' && i.saved_by !== req.user.id) return res.status(403).send('Only Dumitru or the person who saved it can delete it.');
+  const dups = all('SELECT id, pack FROM radar_items WHERE duplicate_of = ? ORDER BY id', id);
+  const dir = path.join(PACK_DIR, String(id));
+  tx(() => {
+    if (dups.length) {
+      const heir = dups[0];
+      if (fs.existsSync(dir)) fs.renameSync(dir, path.join(PACK_DIR, String(heir.id)));
+      for (const d of dups) {
+        const p = json(d.pack, null);
+        if (p) p.from_item = d.id === heir.id ? undefined : heir.id;
+        run('UPDATE radar_items SET duplicate_of = ?, pack = ? WHERE id = ?', d.id === heir.id ? null : heir.id, p ? JSON.stringify(p) : null, d.id);
+      }
+    } else fs.rmSync(dir, { recursive: true, force: true });
+    run('DELETE FROM radar_items WHERE id = ?', id);
+  });
+  res.redirect('/radar?ok=Deleted');
+});
+
+radar.post('/radar/:id/analyze', requireUser, (req, res) => {
+  const changed = run(`UPDATE radar_items SET analysis_status = 'pending', analysis_stage = 'queued' WHERE id = ? AND analysis_status != 'pending'`, Number(req.params.id)).changes;
+  if (changed) jobs.spawn(jobs.analyzeRadar(Number(req.params.id)));
+  res.redirect(`/radar/${req.params.id}`);
+});

@@ -1,0 +1,13 @@
+/* FeedMe Engine theme: the only file to change when the visual identity changes. */
+@font-face { font-family: Barlow; src: url(fonts/BarlowCondensed-Bold.ttf); font-weight: 700; font-display: swap; }
+@font-face { font-family: Barlow; src: url(fonts/BarlowCondensed-SemiBold.ttf); font-weight: 600; font-display: swap; }
+:root {
+  /* brand */
+  --cream: #fcf1d4; --ink: #16100c; --coral: #ff5c5c; --paper: #fffaf0; --muted: #6f675a; --line: #e6dbc2;
+  /* states */
+  --ok: #0e7a55; --ok-bg: #dff3e8; --bad: #b3261e; --bad-bg: #fde4e1; --warn: #8a5a00; --warn-bg: #fdf0cf;
+  /* type and shape */
+  --font-display: Barlow, system-ui, sans-serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --r: 14px;
+}

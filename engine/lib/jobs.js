@@ -1,0 +1,148 @@
+// Background work. Each job records its status in the row it belongs to, so pages can show progress.
+import fs from 'node:fs';
+import { one, all, run, tx, brandText, brandVersion, json } from './db.js';
+import { modes } from './config.js';
+import * as claude from './claude.js';
+import { oembed } from './tiktok.js';
+import * as videopack from './videopack.js';
+import { currentRules } from './evaluate.js';
+
+const log = (...a) => console.log('[job]', ...a);
+
+// Video packs are heavy (download, ffmpeg, Whisper): run them one at a time.
+let packChain = Promise.resolve();
+const serial = fn => { const p = packChain.then(fn, fn); packChain = p.catch(() => {}); return p; };
+
+// Instagram posts are never downloaded (that needs a logged-in account): they wait for a screen recording.
+// A recording (any platform) is measured like a download, then deleted.
+export async function analyzeRadar(id) {
+  const item = one('SELECT * FROM radar_items WHERE id = ?', id);
+  if (!item) return;
+  const stage = s => run('UPDATE radar_items SET analysis_stage = ? WHERE id = ?', s, id);
+  const recording = item.recording && fs.existsSync(item.recording) ? item.recording : null;
+  const instagram = item.platform === 'instagram';
+  try {
+    if (!instagram) {
+      stage('reading the TikTok page');
+      const meta = await oembed(item.url);
+      run(`UPDATE radar_items SET title = COALESCE(?, title), author_name = COALESCE(?, author_name),
+           author_url = COALESCE(?, author_url), thumbnail_url = COALESCE(?, thumbnail_url), video_id = COALESCE(?, video_id)
+           WHERE id = ?`, meta.title, meta.author_name, meta.author_url, meta.thumbnail_url, meta.video_id, id);
+    }
+    // The same video saved twice (a short link and a full one, or by two people) counts once.
+    const markDuplicate = () => {
+      const cur = one('SELECT video_id FROM radar_items WHERE id = ?', id);
+      const first = cur.video_id ? one('SELECT id, pack FROM radar_items WHERE video_id = ? AND id < ? AND duplicate_of IS NULL ORDER BY id LIMIT 1', cur.video_id, id) : null;
+      run('UPDATE radar_items SET duplicate_of = ? WHERE id = ?', first ? first.id : null, id);
+      return first;
+    };
+    const original = markDuplicate();
+    let pack = null;
+    const donor = original?.pack ? JSON.parse(original.pack) : null;
+    const own = json(item.pack, null);
+    if (recording) {
+      if (!videopack.toolStatus().local) throw new Error('ffmpeg is not installed, so the recording cannot be measured.');
+      stage('waiting for the video queue');
+      try {
+        pack = await serial(() => videopack.buildPack(id, item.url, stage, { localFile: recording, stats: json(item.manual_stats, null) }));
+        run('UPDATE radar_items SET pack = ? WHERE id = ?', JSON.stringify(pack), id);
+      } catch (e) {
+        log('pack', id, e.message, e.stderr || '');
+        run('UPDATE radar_items SET pack = ? WHERE id = ?', JSON.stringify({ failed: true, error: e.message.slice(0, 300) }), id);
+        // An Instagram save has no caption to fall back on: without the recording there is nothing to analyze.
+        if (instagram) throw new Error(`The recording could not be measured: ${e.message.slice(0, 200)}`);
+      }
+    } else if (donor && !donor.failed) {
+      pack = { ...donor, from_item: donor.from_item || original.id };
+      run('UPDATE radar_items SET pack = ? WHERE id = ?', JSON.stringify(pack), id);
+    } else if (instagram) {
+      // "Analyze again" after a recording reuses its frames; without one there is nothing to look at yet.
+      if (own?.source === 'screen recording' && !own.failed) pack = own;
+      else {
+        run(`UPDATE radar_items SET analysis_status = 'waiting', analysis_stage = NULL, analysis_error = NULL WHERE id = ?`, id);
+        return;
+      }
+    } else if (videopack.toolStatus().enabled) {
+      stage('waiting for the video queue');
+      try {
+        pack = await serial(() => videopack.buildPack(id, item.url, stage));
+        run('UPDATE radar_items SET pack = ?, video_id = COALESCE(video_id, ?) WHERE id = ?', JSON.stringify(pack), pack?.stats?.id || null, id);
+        if (!original) markDuplicate();
+      } catch (e) {
+        log('pack', id, e.message, e.stderr || '');
+        run('UPDATE radar_items SET pack = ? WHERE id = ?', JSON.stringify({ failed: true, error: e.message.slice(0, 300) }), id);
+      }
+    }
+    stage('analyzing');
+    const fresh = one('SELECT * FROM radar_items WHERE id = ?', id);
+    const a = await claude.analyzeRadarItem(fresh, brandText(), pack, videopack.packImages(id, pack));
+    run(`UPDATE radar_items SET analysis = ?, analysis_status = 'done', analysis_error = NULL, analysis_mode = ?, analysis_stage = NULL,
+         status = CASE WHEN status = 'new' THEN 'analyzed' ELSE status END WHERE id = ?`, JSON.stringify(a), modes.claude, id);
+  } catch (e) {
+    log('radar', id, e.message);
+    run(`UPDATE radar_items SET analysis_status = 'error', analysis_error = ?, analysis_stage = NULL WHERE id = ?`, e.message, id);
+  } finally {
+    if (recording) { fs.rmSync(recording, { force: true }); run('UPDATE radar_items SET recording = NULL WHERE id = ?', id); }
+  }
+}
+
+export async function tensions(runId) {
+  try {
+    const items = all(`SELECT * FROM radar_items WHERE signal = 'save' AND duplicate_of IS NULL AND created_at >= datetime('now', '-30 days') ORDER BY id DESC LIMIT 150`);
+    if (!items.length) throw new Error('No saves in the last 30 days.');
+    const groups = await claude.groupTensions(items, brandText());
+    tx(() => {
+      for (const g of groups) {
+        run('INSERT INTO tensions (run_id, label, summary, item_ids, strength) VALUES (?, ?, ?, ?, ?)',
+          runId, g.label, g.summary, JSON.stringify(g.item_ids), g.strength);
+      }
+      run(`UPDATE tension_runs SET status = 'done', mode = ? WHERE id = ?`, modes.claude, runId);
+    });
+  } catch (e) {
+    log('tensions', runId, e.message);
+    run(`UPDATE tension_runs SET status = 'error', error = ? WHERE id = ?`, e.message, runId);
+  }
+}
+
+export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
+  const sprint = one('SELECT * FROM sprints WHERE id = ?', sprintId);
+  try {
+    const tension = sprint.tension_id ? one('SELECT * FROM tensions WHERE id = ?', sprint.tension_id) : null;
+    const ids = tension ? json(tension.item_ids, []) : [];
+    const radar = ids.length
+      ? all(`SELECT * FROM radar_items WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids)
+      : all(`SELECT * FROM radar_items WHERE signal = 'save' AND analysis_status = 'done' ORDER BY id DESC LIMIT 20`);
+    const parent = parentId ? one('SELECT * FROM concepts WHERE id = ?', parentId) : null;
+    const list = await claude.generateConcepts({
+      sprint, rules: currentRules(sprintId), angles: json(sprint.angles, []), brand: brandText(), radar, parent, count,
+    });
+    if (!list.length) throw new Error('Claude did not propose any concept.');
+    const v = brandVersion();
+    tx(() => {
+      for (const c of list) {
+        run(`INSERT INTO concepts (sprint_id, parent_id, angle, hook, mechanism, format, codes_used, radar_item_ids,
+             prescore, prescore_reason, brand_version, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          sprintId, parentId, c.angle, c.hook, c.mechanism, c.format, c.codes_used, JSON.stringify(c.radar_item_ids),
+          c.prescore, c.prescore_reason, v, modes.claude === 'demo' ? 'demo' : 'claude');
+      }
+      run(`UPDATE sprints SET concepts_status = 'done', concepts_error = NULL WHERE id = ?`, sprintId);
+    });
+  } catch (e) {
+    log('concepts', sprintId, e.message);
+    run(`UPDATE sprints SET concepts_status = 'error', concepts_error = ? WHERE id = ?`, e.message, sprintId);
+  }
+}
+
+// Jobs live in memory, so a restart interrupts them. On startup: Radar analyses are queued again,
+// tension runs and concept generation are marked as interrupted so their buttons work again.
+export function recoverInterrupted() {
+  const radar = all(`SELECT id FROM radar_items WHERE analysis_status = 'pending'`);
+  const t = run(`UPDATE tension_runs SET status = 'error', error = 'Interrupted by a restart. Run it again.' WHERE status = 'pending'`).changes;
+  const c = run(`UPDATE sprints SET concepts_status = 'error', concepts_error = 'Interrupted by a restart. Generate again.' WHERE concepts_status = 'pending'`).changes;
+  for (const r of radar) spawn(analyzeRadar(r.id));
+  if (radar.length || t || c) log(`recovered after restart: ${radar.length} radar analyses queued, ${t} tension runs and ${c} concept runs reset`);
+  return { radar: radar.length, tensions: Number(t), concepts: Number(c) };
+}
+
+// Fire-and-forget with error capture; returns the promise so tests can await it.
+export const spawn = p => p.catch(e => log('unhandled', e));
