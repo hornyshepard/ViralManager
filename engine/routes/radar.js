@@ -158,7 +158,8 @@ radar.post('/radar/tensions', requireUser, (req, res) => {
 
 // ---------------------------------------------------------------- patterns (before /radar/:id)
 const x = s => (s.median === null ? '–' : `${s.median.toFixed(1)}×`);
-const pc = s => (s.median === null ? '–' : `${(s.median * 100).toFixed(2)}%`);
+// Paid reach makes tiny share rates (190 shares on 7.4M views): show them, not 0.00%.
+const pc = s => (s.median === null ? '–' : s.median > 0 && s.median < 0.0001 ? `${(s.median * 100).toPrecision(2)}%` : `${(s.median * 100).toFixed(2)}%`);
 const num = s => (s.median === null ? '–' : Math.round(s.median).toLocaleString('en-GB'));
 const cell = (s, f) => html`<td class="num">${f(s)} <span class="small muted">n=${s.n}</span></td>`;
 

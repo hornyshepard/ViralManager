@@ -8,7 +8,8 @@ import * as brands from '../lib/brands.js';
 export const brandsRouter = Router();
 
 const x = s => (s.median === null ? '–' : `${s.median.toFixed(1)}×`);
-const pc = s => (s.median === null ? '–' : `${(s.median * 100).toFixed(2)}%`);
+// Paid reach makes tiny share rates (190 shares on 7.4M views): show them, not 0.00%.
+const pc = s => (s.median === null ? '–' : s.median > 0 && s.median < 0.0001 ? `${(s.median * 100).toPrecision(2)}%` : `${(s.median * 100).toFixed(2)}%`);
 const back = (res, url, msg, bad = false) => res.redirect(`${url}${url.includes('?') ? '&' : '?'}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
 const pathOf = key => { const { platform, handle } = brands.splitKey(key); return `/radar/brands/${platform}/${encodeURIComponent(handle)}`; };
 const ids = list => html`${(list || []).map(id => html`<a href="/radar/${id}">#${id}</a> `)}`;

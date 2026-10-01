@@ -83,7 +83,7 @@ test('a profile cites only the account\'s own videos; a comparison only the acco
   config.config.claude.apiKey = 'sk-test'; config.modes.claude = 'real';
   try {
     const a = brands.account('tiktok:nsrail');
-    answers.push({ summary: 's', how_they_win: [{ claim: 'Irony about delays', ids: [a.ids[0], 999999], evidence: '4× median' }], playbook: [{ structure: 'Deadpan apology', how_it_goes: 'b', feedme_version: 'f', ids: [a.ids[1]] }], signature: 'sig', never_do: 'nd' });
+    answers.push({ summary: 's', how_they_win: [{ claim: 'Irony about delays', ids: [`#${a.ids[0]}`, 999999, String(a.ids[0])], evidence: '4× median' }], playbook: [{ structure: 'Deadpan apology', how_it_goes: 'b', feedme_version: 'f', ids: [a.ids[1]] }], signature: 'sig', never_do: 'nd' });
     brands.startProfile('tiktok:nsrail');
     await until(() => one(`SELECT status FROM brand_profiles WHERE key = 'tiktok:nsrail'`).status === 'done');
     const p = JSON.parse(one(`SELECT profile FROM brand_profiles WHERE key = 'tiktok:nsrail'`).profile);

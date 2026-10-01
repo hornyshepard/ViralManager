@@ -377,7 +377,8 @@ angle_type (one of: ${playbook.ANGLE_TYPES.join(', ')}), why (one sentence: what
 // One account's profile from its analysed videos. Every claim cites the #ids it rests on; ids outside the account are dropped.
 export async function brandProfile(acct, videos, mix, brand) {
   const ids = new Set(acct.ids);
-  const refs = v => arr(v, 12).map(Number).filter(id => ids.has(id));
+  // Claude may write 49, "49" or "#49".
+  const refs = v => [...new Set(arr(v, 12).map(x => Number(String(x).replace(/\D/g, ''))).filter(id => ids.has(id)))];
   const confidence = acct.ids.length >= 12 ? 'solid' : acct.ids.length >= 5 ? 'some' : 'thin';
   if (modes.claude === 'demo') {
     return {
