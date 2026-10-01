@@ -12,6 +12,7 @@ export const ANGLE_TYPES = ['pain', 'desire', 'proof', 'identity', 'contrarian',
 export const HOOK_TYPES = ['curiosity', 'specificity', 'proof', 'urgency', 'contrarian', 'mechanism', 'identity'];
 export const AWARENESS = ['unaware', 'problem-aware', 'solution-aware', 'product-aware', 'most-aware'];
 export const HOOK_TESTS = ['3_second', 'specific', 'relevant', 'curiosity_gap', 'true', 'platform_fit', 'say_it_out_loud'];
+export const HOOK_KILLERS = ['delay', 'confusion', 'irrelevance', 'disinterest'];
 export const ELEMENTS = ['hook', 'situation', 'format', 'visual', 'awareness', 'territory'];
 export const FRAMEWORKS = ['setup-payoff', 'pov', 'problem-solution-proof', 'hook-demo-cta'];
 export const LINE_FAMILIES = ['campaign', 'end_card', 'caption_opener'];
@@ -64,5 +65,15 @@ export function hookChecks(v) {
   if (!v || typeof v !== 'object') return null;
   return Object.fromEntries(HOOK_TESTS.map(t => [t, v[t] === true]));
 }
+
+// The four hook killers (create-hook-killers): a flag counts only with the quoted words that cause it.
+export function hookAudit(v) {
+  if (!v || typeof v !== 'object') return null;
+  return Object.fromEntries(HOOK_KILLERS.map(k => {
+    const words = String(v[k]?.words ?? '').trim().replace(/^["“”']+|["“”']+$/g, '').slice(0, 160);
+    return [k, { flag: v[k]?.flag === true && Boolean(words), words: v[k]?.flag === true ? words : '' }];
+  }));
+}
+export const killerFlags = audit => (audit ? HOOK_KILLERS.filter(k => audit[k]?.flag) : []);
 
 export const passCount = checks => (checks ? HOOK_TESTS.filter(t => checks[t]).length : null);

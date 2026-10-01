@@ -190,7 +190,8 @@ Return a JSON array of objects with keys: label (max 8 words), summary (1-2 sent
 // The slip-box notes for the task (creative/, `use: concepts` or `use: iterate`) go into the prompt,
 // and every concept comes back tagged so tests can be compared by angle, hook type and awareness.
 const TAGS_SPEC = `angle_type (one of: ${playbook.ANGLE_TYPES.join(', ')}), hook_type (one of: ${playbook.HOOK_TYPES.join(', ')}),
-awareness_stage (one of: ${playbook.AWARENESS.join(', ')}), hook_checks (an object with true or false for each of: ${playbook.HOOK_TESTS.join(', ')}; be strict, a false is useful)`;
+awareness_stage (one of: ${playbook.AWARENESS.join(', ')}), hook_checks (an object with true or false for each of: ${playbook.HOOK_TESTS.join(', ')}; be strict, a false is useful),
+hook_audit (the four hook killers: an object with each of ${playbook.HOOK_KILLERS.join(', ')} as {flag: true when the hook dies that way, words: the exact words from the hook that cause it, empty when it passes}; a flag without quoted words does not count)`;
 
 function cleanTags(c, parent) {
   return {
@@ -198,6 +199,7 @@ function cleanTags(c, parent) {
     hook_type: playbook.pick(c.hook_type, playbook.HOOK_TYPES),
     awareness_stage: playbook.pick(c.awareness_stage, playbook.AWARENESS),
     hook_checks: playbook.hookChecks(c.hook_checks),
+    hook_audit: playbook.hookAudit(c.hook_audit),
     changed: parent ? [...new Set(arr(c.changed, 2).map(x => playbook.pick(x, playbook.ELEMENTS)).filter(Boolean))] : [],
     kept: parent ? str(c.kept, 300) : '',
   };
@@ -220,6 +222,7 @@ export async function generateConcepts({ sprint, rules, angles, brand, radar, pa
       ...cleanTags({
         angle_type: A[i % A.length], hook_type: H[i % H.length], awareness_stage: i % 3 ? 'problem-aware' : 'unaware',
         hook_checks: Object.fromEntries(T.map(t => [t, !(t === 'curiosity_gap' && i % 2)])),
+        hook_audit: { disinterest: { flag: Boolean(i % 2), words: '[demo] Hook' } },
         changed: [E[i % E.length]], kept: '[demo] the tension and the mechanism',
       }, parent),
     }));
@@ -234,7 +237,11 @@ export async function generateConcepts({ sprint, rules, angles, brand, radar, pa
   const task = parent
     ? `Write ${count} variations of the winning concept below, one per move of "Iterate ×5" in the playbook, in order.
 Each variation changes one element (two at most) and keeps what made the winner work.
-Winning concept: hook "${parent.hook}", mechanism "${parent.mechanism}", format "${parent.format}", angle "${parent.angle}" (${parent.angle_type || '-'}), hook type ${parent.hook_type || '-'}, awareness ${parent.awareness_stage || '-'}.`
+Winning concept: hook "${parent.hook}", mechanism "${parent.mechanism}", format "${parent.format}", angle "${parent.angle}" (${parent.angle_type || '-'}), hook type ${parent.hook_type || '-'}, awareness ${parent.awareness_stage || '-'}.${(() => {
+  const audit = parent.hook_audit ? JSON.parse(parent.hook_audit) : null;
+  const flags = playbook.killerFlags(audit);
+  return flags.length ? `\nIts hook audit flagged: ${flags.map(k => `${k} ("${audit[k].words}")`).join('; ')}. Fix those first, in the variations that change the hook.` : '';
+})()}`
     : `Write ${count} concepts for this Core Message, spread across the given angles and at least 3 angle types.`;
   const r = await ask(`FeedMe rulebook:
 ${brand}

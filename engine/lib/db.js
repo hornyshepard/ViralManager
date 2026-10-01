@@ -114,7 +114,7 @@ addColumn('radar_items', 'manual_stats', 'TEXT');   // numbers the curator typed
 addColumn('concepts', 'kb_refs', "TEXT NOT NULL DEFAULT '[]'");    // knowledge-base notes a concept is built on
 // Creative slip-box tags (creative/4-create) and the script, written per concept.
 for (const c of ['angle_type', 'hook_type', 'awareness_stage', 'hook_checks', 'changed', 'kept', 'playbook_version',
-  'script', 'script_status', 'script_error']) addColumn('concepts', c, 'TEXT');
+  'script', 'script_status', 'script_error', 'hook_audit']) addColumn('concepts', c, 'TEXT');
 addColumn('sprints', 'lines_status', 'TEXT');
 addColumn('sprints', 'lines_error', 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS campaign_lines (
