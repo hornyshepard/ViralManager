@@ -132,7 +132,7 @@ Every analysis now carries an **anatomy**: one label per dimension from a fixed 
 
 **Radar → Patterns** groups the saves by one dimension and joins the numbers: median × creator median, share rate, views and likes, each with the number of saves it rests on. Duplicates, saves younger than 7 days (still gaining views), unclear labels and saves without current labels are left out and counted. A dash means unknown, never zero. Medians describe the sample, not what made a video work; a group of 1-2 saves is an anecdote.
 
-Saves analyzed before the anatomy show **Label them** on Patterns: one Claude call each, reusing the frames already measured, no new download.
+Saves analyzed before the anatomy show **Label them** on Patterns: one Claude call each, reusing the frames already measured, no new download. The same from the terminal, in `engine`: `npm run radar:relabel` (it prints each save as it goes).
 
 ## Instagram in the Radar
 
