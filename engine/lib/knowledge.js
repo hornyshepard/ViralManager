@@ -1,7 +1,8 @@
 // The ADC knowledge base (github.com/hornyshepard/adc-knowledge-base): atomic Romanian notes on strategy,
 // insight, ideation, copy and channels, organised by skill. The Engine keeps a clone in data/knowledge,
 // pulls it every 6 hours (it keeps growing), indexes the notes, and hands the relevant ones to Claude when it
-// writes concepts and adaptations. Claude cites the ids it used, so every idea can be traced back to a note.
+// writes concepts and adaptations. Claude cites the ids it used (stored with the concept or the analysis), so every
+// idea can be traced back to a note. Backend only: there is no page for it; `npm run kb:sync` pulls it by hand.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -124,90 +125,49 @@ const deaccent = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
 // Words cut to their first 6 letters, so Romanian endings still match: chatbot / chatbotul, poziționare / poziționarea.
 export const tokens = s => deaccent(s).toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length > 2 && !STOP.has(t)).map(t => t.slice(0, 6));
 
-// Which skills feed which task: concepts (campaigns) and adaptations (re-made scenarios from a saved video).
+// A shortlist per task, with a mix of skills (ideas, insight, copy, channel), not one book's worth of notes.
+// Word matching cannot tell an English task from a Romanian note, so Claude makes the final choice from the
+// shortlist and cites what it used. Concepts are campaigns (30 notes); adaptations re-make a saved video (15).
 export const PURPOSES = {
-  concepts: { limit: 10, skills: ['creative-ideation', 'copywriting', 'storytelling-content', 'social-influencer', 'consumer-insight',
-    'brand-strategy', 'advertising-strategy', 'creative-brief', 'art-direction', 'experiential-marketing'] },
-  adaptations: { limit: 6, skills: ['creative-ideation', 'copywriting', 'storytelling-content', 'social-influencer', 'art-direction'] },
+  concepts: { 'creative-ideation': 6, 'consumer-insight': 5, copywriting: 5, 'social-influencer': 4, 'storytelling-content': 4,
+    'brand-strategy': 3, 'art-direction': 2, 'creative-brief': 1 },
+  adaptations: { 'creative-ideation': 4, copywriting: 4, 'storytelling-content': 3, 'social-influencer': 3, 'art-direction': 1 },
 };
-const KIND_BONUS = { method: 0.15, framework: 0.12, principle: 0.12, checklist: 0.1, case: 0.08, concept: 0.04, debate: 0.02 };
-const STATUS_BONUS = { evergreen: 0.1, growing: 0.05, seed: 0 };
-const text = n => `${n.title} ${n.idea} ${JSON.parse(n.tags || '[]').join(' ')} ${n.application}`;
+const KIND_BONUS = { method: 0.3, framework: 0.25, principle: 0.25, checklist: 0.2, case: 0.15, concept: 0.05, debate: 0 };
+const STATUS_BONUS = { evergreen: 0.2, growing: 0.1, seed: 0 };
+const text = n => `${n.title} ${n.title} ${n.idea} ${JSON.parse(n.tags || '[]').join(' ')} ${n.application}`;
 
-// Notes from the task's skills, ranked by overlap with the task (tf-idf over the notes) plus how usable they are.
-export function inspiration(purpose, query, { limit } = {}) {
-  const p = PURPOSES[purpose];
-  const notes = all(`SELECT * FROM kb_notes WHERE type = 'zettel'`)
-    .filter(n => p.skills.includes(n.skill) || JSON.parse(n.also || '[]').some(s => p.skills.includes(s)));
+// BM25 relevance of each note to the task, within its skill; usability (kind, maturity) breaks ties.
+export function inspiration(purpose, query, { slots = PURPOSES[purpose] } = {}) {
+  const notes = all(`SELECT * FROM kb_notes WHERE type = 'zettel'`).filter(n => slots[n.skill]);
   if (!notes.length) return [];
   const docs = notes.map(n => tokens(text(n)));
+  const avg = docs.reduce((a, d) => a + d.length, 0) / docs.length;
   const df = new Map();
   for (const d of docs) for (const t of new Set(d)) df.set(t, (df.get(t) || 0) + 1);
   const q = new Set(tokens(query));
+  const N = notes.length, k1 = 1.2, b = 0.75;
   const scored = notes.map((n, i) => {
-    let overlap = 0, hits = 0;
-    for (const t of new Set(docs[i])) if (q.has(t)) { overlap += Math.log(1 + notes.length / df.get(t)); hits++; }
-    const primary = p.skills.includes(n.skill);
-    return { n, primary, hits, s: overlap / Math.sqrt(docs[i].length + 1) + (KIND_BONUS[n.kind] || 0) + (STATUS_BONUS[n.status] || 0) + (primary ? 0.05 : 0) };
-  });
-  // A note whose home is another skill comes in only when it clearly matches the task (2+ shared words).
-  return scored.filter(x => x.primary || x.hits >= 2).sort((a, b) => b.s - a.s).slice(0, limit || p.limit).map(x => x.n);
+    const tf = new Map();
+    for (const t of docs[i]) if (q.has(t)) tf.set(t, (tf.get(t) || 0) + 1);
+    let rel = 0;
+    for (const [t, f] of tf) {
+      const idf = Math.log(1 + (N - df.get(t) + 0.5) / (df.get(t) + 0.5));
+      rel += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * docs[i].length / avg));
+    }
+    return { n, s: rel + (KIND_BONUS[n.kind] || 0) + (STATUS_BONUS[n.status] || 0) };
+  }).sort((a, c) => c.s - a.s);
+  const picked = [];
+  for (const [skill, k] of Object.entries(slots)) picked.push(...scored.filter(x => x.n.skill === skill).slice(0, k));
+  return picked.sort((a, c) => c.s - a.s).map(x => x.n);
 }
 
-// The compact form Claude reads: id, claim, the one-line idea, and how to apply it.
+// The compact form Claude reads: id, claim, the one-line idea, and the first way to apply it.
 export function brief(notes) {
   return notes.map(n => {
-    const apply = n.application.split('\n').filter(l => /^\s*[-*\d]/.test(l)).slice(0, 3).map(l => l.replace(/^\s*(?:[-*]|\d+\.)\s*/, '')).join(' / ');
-    return `[${n.id}] ${n.title}${n.idea ? ` :: ${n.idea}` : ''}${apply ? ` :: Apply: ${apply}` : ''}`.slice(0, 900);
+    const apply = n.application.split('\n').find(l => /^\s*([-*]|\d+\.)\s/.test(l))?.replace(/^\s*(?:[-*]|\d+\.)\s*/, '') || '';
+    return `[${n.id}] ${n.title}${n.idea ? ` :: ${n.idea}` : ''}${apply ? ` :: Apply: ${apply}` : ''}`.slice(0, 500);
   }).join('\n');
 }
 
 export const note = id => one('SELECT * FROM kb_notes WHERE id = ?', id);
-
-export function search(query, limit = 40) {
-  const q = new Set(tokens(query));
-  if (!q.size) return [];
-  return all('SELECT * FROM kb_notes').map(n => {
-    const d = tokens(`${n.id} ${n.title} ${n.idea} ${n.tags} ${n.body}`);
-    return { n, s: d.filter(t => q.has(t)).length / Math.sqrt(d.length + 1) + (String(n.id).toLowerCase() === String(query).trim().toLowerCase() ? 10 : 0) };
-  }).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, limit).map(x => x.n);
-}
-
-// ---------------------------------------------------------------- markdown → html (escaped first, then a small subset)
-const escape = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function inline(s) {
-  return escape(s)
-    .replace(/\[\[([A-Z]{2,4}-\d{2,4})(?:-[^\]|]*)?(?:\|[^\]]*)?\]\]/g, (_, id) => `<a href="/knowledge/${id}">${id}</a>`)
-    .replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_, t, label) => escape(label || t))
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
-    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*]+)\*/g, '<i>$1</i>').replace(/`([^`]+)`/g, '<code>$1</code>');
-}
-export function render(md) {
-  const out = [];
-  const lines = String(md).replace(/<!--[\s\S]*?-->/g, '').split('\n');
-  for (let i = 0; i < lines.length;) {
-    const l = lines[i];
-    if (/^#{1,4}\s/.test(l)) { const h = Math.min(4, l.match(/^#+/)[0].length + 1); out.push(`<h${h}>${inline(l.replace(/^#+\s*/, ''))}</h${h}>`); i++; continue; }
-    if (/^\s*\|/.test(l)) {
-      const rows = [];
-      while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(lines[i++]);
-      const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
-      const body = rows.filter(r => !/^\s*\|[\s:|-]+\|\s*$/.test(r));
-      out.push(`<table class="tbl"><thead><tr>${cells(body[0]).map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${
-        body.slice(1).map(r => `<tr>${cells(r).map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
-      continue;
-    }
-    if (/^>\s?/.test(l)) { const q = []; while (i < lines.length && /^>\s?/.test(lines[i])) q.push(lines[i++].replace(/^>\s?/, '')); out.push(`<blockquote>${inline(q.join(' '))}</blockquote>`); continue; }
-    if (/^\s*([-*]|\d+\.)\s/.test(l)) {
-      const ordered = /^\s*\d+\./.test(l); const items = [];
-      while (i < lines.length && /^\s*([-*]|\d+\.)\s/.test(lines[i])) items.push(lines[i++].replace(/^\s*([-*]|\d+\.)\s/, ''));
-      out.push(`<${ordered ? 'ol' : 'ul'}>${items.map(x => `<li>${inline(x)}</li>`).join('')}</${ordered ? 'ol' : 'ul'}>`);
-      continue;
-    }
-    if (!l.trim()) { i++; continue; }
-    const p = [];
-    while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|\s*\||>|\s*([-*]|\d+\.)\s)/.test(lines[i])) p.push(lines[i++]);
-    out.push(`<p>${inline(p.join(' '))}</p>`);
-  }
-  return out.join('\n');
-}

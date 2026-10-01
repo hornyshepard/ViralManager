@@ -56,7 +56,7 @@ export const statusPill = s => html`<span class="pill ${STATUS[s]?.[1] || 'muted
 // The navigation follows the loop: the work first, then the references, the outputs and the account.
 const NAV = [
   ['The loop', [['/', 'Home'], ['/radar', 'Radar'], ['/sprints', 'Sprints'], ['/gates', 'Gates'], ['/learnings', 'Learnings']]],
-  ['Library', [['/brand', 'Brand brain'], ['/knowledge', 'Knowledge']]],
+  ['Library', [['/brand', 'Brand brain']]],
   ['Outputs', [['/drops', 'Drops']]],
   ['Account', [['/connect', 'TikTok']]],
 ];

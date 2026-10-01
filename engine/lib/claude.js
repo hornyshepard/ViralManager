@@ -89,7 +89,7 @@ function cleanAnalysis(r) {
 // The knowledge-base block: the notes chosen for this task, and how to cite them.
 function kbBlock(notes, what) {
   if (!notes?.length) return '';
-  return `\nADVERTISING KNOWLEDGE BASE (notes chosen for this task; cite by id):\n${kb.brief(notes)}\nUse the notes that fit to make ${what} sharper (insight, structure, copy). Do not name the theory in a hook. List the ids you actually used in kb_refs; an empty list is fine.\n`;
+  return `\nADVERTISING KNOWLEDGE BASE (a shortlist of notes; most will not fit this task):\n${kb.brief(notes)}\nPick the few notes that genuinely make ${what} sharper (insight, structure, copy) and ignore the rest. Do not name the theory in a hook. List the ids you actually used in kb_refs; an empty list is fine.\n`;
 }
 const validRefs = (refs, notes) => { const ok = new Set((notes || []).map(n => n.id)); return arr(refs, 8).map(String).filter(id => ok.has(id)); };
 
