@@ -6,6 +6,7 @@ import * as claude from './claude.js';
 import { oembed } from './tiktok.js';
 import * as videopack from './videopack.js';
 import { currentRules } from './evaluate.js';
+import * as kb from './knowledge.js';
 
 const log = (...a) => console.log('[job]', ...a);
 
@@ -95,7 +96,8 @@ export async function analyzeRadar(id) {
     }
     stage('analyzing');
     const fresh = one('SELECT * FROM radar_items WHERE id = ?', id);
-    const a = await claude.analyzeRadarItem(fresh, brandText(), pack, videopack.packImages(id, pack));
+    const kbNotes = kb.inspiration('adaptations', [fresh.why, fresh.territory, fresh.mechanism, fresh.title, pack?.speech?.text?.slice(0, 600)].join(' '));
+    const a = await claude.analyzeRadarItem(fresh, brandText(), pack, videopack.packImages(id, pack), kbNotes);
     run(`UPDATE radar_items SET analysis = ?, analysis_status = 'done', analysis_error = NULL, analysis_mode = ?, analysis_stage = NULL,
          status = CASE WHEN status = 'new' THEN 'analyzed' ELSE status END WHERE id = ?`, JSON.stringify(a), modes.claude, id);
   } catch (e) {
@@ -133,17 +135,19 @@ export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
       ? all(`SELECT * FROM radar_items WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids)
       : all(`SELECT * FROM radar_items WHERE signal = 'save' AND analysis_status = 'done' ORDER BY id DESC LIMIT 20`);
     const parent = parentId ? one('SELECT * FROM concepts WHERE id = ?', parentId) : null;
+    const angles = json(sprint.angles, []);
+    const kbNotes = kb.inspiration('concepts', [sprint.core_message, sprint.hypothesis, angles.join(' '), tension?.label, tension?.summary, parent?.hook].join(' '));
     const list = await claude.generateConcepts({
-      sprint, rules: currentRules(sprintId), angles: json(sprint.angles, []), brand: brandText(), radar, parent, count,
+      sprint, rules: currentRules(sprintId), angles, brand: brandText(), radar, parent, count, kbNotes,
     });
     if (!list.length) throw new Error('Claude did not propose any concept.');
     const v = brandVersion();
     tx(() => {
       for (const c of list) {
         run(`INSERT INTO concepts (sprint_id, parent_id, angle, hook, mechanism, format, codes_used, radar_item_ids,
-             prescore, prescore_reason, brand_version, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             prescore, prescore_reason, brand_version, source, kb_refs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           sprintId, parentId, c.angle, c.hook, c.mechanism, c.format, c.codes_used, JSON.stringify(c.radar_item_ids),
-          c.prescore, c.prescore_reason, v, modes.claude === 'demo' ? 'demo' : 'claude');
+          c.prescore, c.prescore_reason, v, modes.claude === 'demo' ? 'demo' : 'claude', JSON.stringify(c.kb_refs || []));
       }
       run(`UPDATE sprints SET concepts_status = 'done', concepts_error = NULL WHERE id = ?`, sprintId);
     });

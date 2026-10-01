@@ -10,6 +10,8 @@ import { brand } from './routes/brand.js';
 import { sprints } from './routes/sprints.js';
 import { gates } from './routes/gates.js';
 import { drops } from './routes/drops.js';
+import { knowledge } from './routes/knowledge.js';
+import * as kb from './lib/knowledge.js';
 import * as scheduler from './lib/scheduler.js';
 import * as jobs from './lib/jobs.js';
 
@@ -30,7 +32,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
-  app.use(core, radar, brand, sprints, gates, drops);
+  app.use(core, radar, brand, sprints, gates, drops, knowledge);
   app.use((req, res) => res.status(404).send('Page not found.'));
   app.use((err, req, res, next) => {
     console.error(err);
@@ -53,6 +55,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     if (!config.appPassword) console.log('  WARNING: APP_PASSWORD is missing from .env, so nobody can log in.');
     console.log('');
     jobs.recoverInterrupted();
+    try { kb.index(); } catch (e) { console.log('[knowledge] index failed:', e.message); }
     scheduler.start();
   });
 }

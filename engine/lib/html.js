@@ -55,7 +55,7 @@ export const statusPill = s => html`<span class="pill ${STATUS[s]?.[1] || 'muted
 
 const NAV = [
   ['/', 'Home'], ['/radar', 'Radar'], ['/brand', 'Brand brain'], ['/sprints', 'Sprints'],
-  ['/gates', 'Gates'], ['/drops', 'Drops'], ['/learnings', 'Learnings'], ['/connect', 'TikTok'],
+  ['/gates', 'Gates'], ['/drops', 'Drops'], ['/learnings', 'Learnings'], ['/knowledge', 'Knowledge'], ['/connect', 'TikTok'],
 ];
 
 export function page(req, title, body, { refresh = 0, bare = false } = {}) {

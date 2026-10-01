@@ -129,6 +129,17 @@ Public reels are downloaded with yt-dlp like TikToks, **without a login**: no In
 
 Now and then Instagram refuses anonymous downloads, or the post is private, removed or a photo. The save then waits (**Video not downloaded**) with the reason on its page. "Analyze again" later usually works; otherwise add a screen recording on the page, optionally with the numbers shown on the post (`12.3K` and `1,2M` are understood). The recording goes through the same pack: frames, cuts, music, transcript. Claude is told it is a screen recording, so it ignores the app's interface. The recording is deleted after measuring. A TikTok that would not download can be analyzed the same way. `ENGINE_INSTAGRAM_DOWNLOAD=off` turns Instagram downloads off (saves then wait for a recording).
 
+## Knowledge base (ADC)
+
+The Engine builds on the ADC knowledge base, [hornyshepard/adc-knowledge-base](https://github.com/hornyshepard/adc-knowledge-base): atomic notes in Romanian, one idea each, from advertising, brand, insight, ideation, copy and channel books, organised by skill.
+
+- **Sync.** The base is cloned into `data/knowledge/` (outside git) and pulled every 6 hours, because it keeps growing. **Knowledge → Sync now** pulls it at once. The pull uses the laptop's GitHub login (`gh`), since the repo is private.
+- **Where Claude uses it.** For **sprint concepts**, Claude gets up to 10 notes from ideation, copywriting, storytelling, social, insight, brand and advertising strategy, the brief, art direction and experiential. For the **FeedMe adaptations** of a Radar save, it gets up to 6 notes from ideation, copy, storytelling, social and art direction. The notes are picked by their skill and by how well they match the sprint's Core Message, hypothesis, angles and tension, or the save's note and transcript. Methods, frameworks and principles rank above plain concepts, and mature notes above seeds. A note from another skill comes in only when it clearly matches.
+- **Traceable.** Claude lists the ids it used (`kb_refs`); ids it was not given are dropped. A concept shows them under **Built on**, a Radar analysis next to **FeedMe adaptations**, and each note's page lists the concepts and adaptations built on it.
+- **Knowledge** in the menu lists the notes by skill, searches them (Romanian endings match: *chatbot* finds *chatbotul*), and shows each note.
+
+`ENGINE_KB_SYNC=off` stops the pulls; `ENGINE_KB_REPO` and `ENGINE_KB_DIR` point to another repo or folder.
+
 ## The "FeedMe Radar" iOS Shortcut
 
 The app's **Radar → iOS Shortcut** page has the exact steps, with your address and personal token already filled in. From TikTok: Share → More → FeedMe Radar. From Instagram: Share → Share to… → FeedMe Radar. Then pick the territory and write the "why".
@@ -147,9 +158,10 @@ npm test
 
 It also checks permissions (Alina cannot run Gate 1 or make decisions), text escaping, and that uploaded files stay private.
 
-Three more suites:
+Four more suites:
 - `test/videopack.test.js` runs the real video pack (ffmpeg + Whisper) on a generated clip: one cut at 3 s, a tone under it, and no video file left behind.
 - `test/instagram.test.js` saves Instagram links (canonical link, duplicates), uploads a generated screen recording with typed numbers, and checks the analysis, the deleted recording, "Analyze again" and the restart recovery.
+- `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and the Knowledge pages (escaping, links, "used by").
 - `test/units.test.js` covers the statistics, TikTok upload chunking, parsing, escaping and the scheduler (a fixed clock: tensions once a week, a daily backup).
 
 ## TikTok App Review

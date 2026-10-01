@@ -1,11 +1,12 @@
 // Recurring work while the app is running: TikTok metrics every 6 hours, tensions on Monday mornings,
-// a daily database backup. Each job records when it last ran, so a restart does not repeat work.
+// a daily database backup, the knowledge base pulled from GitHub every 6 hours. Each job records when it last ran, so a restart does not repeat work.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './config.js';
 import { db, one, all, run } from './db.js';
 import * as jobs from './jobs.js';
 import { account } from './tiktok.js';
+import * as kb from './knowledge.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
@@ -61,6 +62,12 @@ export async function tick(now = new Date()) {
       jobs.spawn(jobs.tensions(Number(r.lastInsertRowid)));
       log('weekly tensions started on', fresh, 'new saves');
     }
+  }
+  // knowledge base, every 6 hours (the notes keep arriving while the base is being written)
+  const lastKb = Number(get('last_kb_sync') || 0);
+  if (kb.syncEnabled() && ms - lastKb >= 6 * HOUR) {
+    set('last_kb_sync', String(ms));
+    try { const r = await kb.sync(); log('knowledge', r.notes, 'notes', r.commit); } catch (e) { log(e.message); }
   }
   // backup, once a day
   const today = now.toISOString().slice(0, 10);

@@ -10,6 +10,7 @@ import { requireUser, requireAdmin } from '../lib/auth.js';
 import { METRICS, evaluateSprint, latestMetrics, rate, currentRules } from '../lib/evaluate.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as jobs from '../lib/jobs.js';
+import { kbChips } from './knowledge.js';
 
 export const sprints = Router();
 
@@ -206,7 +207,8 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
       <dl class="dl"><dt>Angle</dt><dd>${c.angle || '–'}</dd><dt>Mechanism</dt><dd>${c.mechanism || '–'}</dd>
         <dt>Format</dt><dd>${c.format || '–'}</dd><dt>Codes</dt><dd>${c.codes_used || '–'}</dd>
         <dt>Claude pre-score</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : c.prescore ? `${c.prescore}/5 · ${c.prescore_reason}` : '–'} <span class="small muted">(rulebook v${c.brand_version}, ${c.source})</span></dd>
-        <dt>From the Radar</dt><dd>${radar.length ? radar.map(id => html`<a href="/radar/${id}">#${id}</a> `) : '–'}</dd></dl>
+        <dt>From the Radar</dt><dd>${radar.length ? radar.map(id => html`<a href="/radar/${id}">#${id}</a> `) : '–'}</dd>
+        <dt>Built on</dt><dd>${json(c.kb_refs, []).length ? kbChips(json(c.kb_refs, [])) : html`<span class="muted">no knowledge-base note</span>`}</dd></dl>
     </section>
     <section class="card"><h2>Votes</h2>
       ${votes.length ? html`<ul class="plain">${votes.map(v => html`<li>Gate ${v.gate} · ${v.name || v.first_name || 'deleted member'}: ${v.vote ? 'YES' : 'NO'}${v.score ? ` · ${v.score}/5` : ''}${v.reason ? ` · "${v.reason}"` : ''}</li>`)}</ul>` : html`<p class="muted">No votes yet.</p>`}

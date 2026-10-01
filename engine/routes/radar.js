@@ -5,6 +5,7 @@ import { html, page, flash, options, statusPill } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
 import { detect, isRadarUrl, instagramEmbed, parseCount } from '../lib/platforms.js';
 import { upload } from './sprints.js';
+import { kbChips } from './knowledge.js';
 import * as jobs from '../lib/jobs.js';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -178,7 +179,7 @@ function analysisView(a, mode) {
     </dl>
     ${a.structure?.length ? html`<table class="tbl"><thead><tr><th>Time</th><th>Block</th><th>What happens</th><th>Job</th></tr></thead>
       <tbody>${a.structure.map(b => html`<tr><td>${b.t}</td><td>${b.block}</td><td>${b.what}</td><td>${b.job}</td></tr>`)}</tbody></table>` : ''}
-    ${a.adaptations?.length ? html`<h3>FeedMe adaptations</h3><div class="cards">${a.adaptations.map(x => html`<div class="card">
+    ${a.adaptations?.length ? html`<h3>FeedMe adaptations ${kbChips(a.kb_refs)}</h3><div class="cards">${a.adaptations.map(x => html`<div class="card">
       <b>${x.title}</b><p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p></div>`)}</div>` : ''}
     <p class="small muted">Basis: ${a.basis || 'caption + curator note'} (${mode === 'demo' ? 'demo mode' : 'Claude'}).</p>`;
 }
