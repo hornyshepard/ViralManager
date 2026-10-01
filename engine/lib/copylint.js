@@ -1,4 +1,4 @@
-// Deterministic copy checks from creative/4-create/create-language-qa.md and create-script-budget.md.
+// Deterministic copy checks from creative/4-create/create-language-qa.md, create-hook-killers.md and create-script-budget.md.
 // They flag; people decide. Nothing is rewritten automatically.
 
 export const BANNED = [
@@ -8,6 +8,13 @@ export const BANNED = [
   "in today's digital age", "we've got you covered",
 ];
 
+// At the start of a hook or line (create-hook-killers: delay).
+export const DEAD_OPENERS = ['let me explain', "let's talk about", 'story time', "you won't believe", 'wait till you see', 'wait until you see',
+  'nobody talks about', 'no one tells you', "here's the thing", 'in this video'];
+export const BAIT = ['let that sink in', 'read that again', 'this changes everything'];
+const BIG_WORDS = 'mindset|vibes?|energy|everything|experience|lifestyle|feeling';
+const HOLLOW = new RegExp(`\\b(?:it'?s|this is|that'?s) not (?:just |only )?(?:about )?[^.,;:!?]{1,40}[,.;:]?\\s+(?:it'?s|but) (?:about )?(?:the |an? )?(?:${BIG_WORDS})\\b`, 'i');
+
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const BANNED_RE = BANNED.map(w => [w, new RegExp(`(^|[^a-z])${esc(w)}([^a-z]|$)`, 'i')]);
 
@@ -15,9 +22,14 @@ export const words = s => (String(s || '').match(/[\p{L}\p{N}][\p{L}\p{N}'’.:-
 
 // onScreen: text shown in the video or the static (stricter: no !, no emoji, no hashtags).
 export function lint(text, { maxWords = 0, onScreen = false } = {}) {
-  const t = String(text || '');
+  const t = String(text || '').replace(/[’‘]/g, "'");
   const issues = [];
   for (const [w, re] of BANNED_RE) if (re.test(t)) issues.push(`generic: "${w}"`);
+  const start = t.trim().toLowerCase().replace(/^["“'(]+/, '');
+  for (const o of DEAD_OPENERS) if (start.startsWith(o)) issues.push(`dead opener: "${o}"`);
+  if (/^\s*pov:\s*(\S+\s*){0,2}$/i.test(t)) issues.push('empty "POV:": put the situation in the same line');
+  if (HOLLOW.test(t)) issues.push('hollow "not X, it\'s Y": make Y concrete');
+  for (const b of BAIT) if (t.toLowerCase().includes(b)) issues.push(`bait: "${b}"`);
   if (/[—–]/.test(t)) issues.push('dash: use a full stop, colon or comma');
   if (onScreen && t.includes('!')) issues.push('exclamation mark on screen');
   if (onScreen && /#\w/.test(t)) issues.push('hashtag on screen');

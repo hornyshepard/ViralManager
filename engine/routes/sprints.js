@@ -38,6 +38,13 @@ const tagLine = c => [c.angle_type, c.hook_type && `${c.hook_type} hook`, c.awar
 const checksOf = c => json(c.hook_checks, null);
 const testsText = c => { const k = checksOf(c); return k ? `${playbook.passCount(k)}/${playbook.HOOK_TESTS.length}` : '–'; };
 const failedTests = c => { const k = checksOf(c); return k ? playbook.HOOK_TESTS.filter(t => !k[t]) : []; };
+// The four hook killers with the words Claude quoted (create-hook-killers).
+const auditText = c => {
+  const audit = json(c.hook_audit, null);
+  if (!audit) return '–';
+  const flags = playbook.killerFlags(audit);
+  return flags.length ? html`${flags.map(k => html`<span class="pill warn">${k}</span> "${audit[k].words}" `)}` : 'passes all four';
+};
 const canScript = c => !['proposed', 'brand_no'].includes(c.status);
 // Where the sprint's concepts are, from proposal to test.
 const PIPELINE = [['Proposed', ['proposed']], ['Passed Gate 1', ['brand_ok']], ['With the panel', ['panel']],
@@ -270,6 +277,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <dt>Tags</dt><dd>${tagLine(c) || '–'} ${c.playbook_version ? html`<span class="small muted">(playbook ${c.playbook_version})</span>` : ''}</dd>
         <dt>Hook tests</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : checksOf(c) ? `${testsText(c)}${failedTests(c).length ? ` · fails: ${failedTests(c).join(', ').replace(/_/g, ' ')}` : ''}` : '–'}</dd>
         ${c.parent_id ? html`<dt>Variation</dt><dd>of <a href="/concepts/${c.parent_id}">#${c.parent_id}</a>${c.changed ? ` · changes ${json(c.changed, []).join(' + ')}` : ''}${c.kept ? ` · keeps ${c.kept}` : ''}</dd>` : ''}
+        <dt>Hook audit</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : auditText(c)}</dd>
         <dt>Copy check</dt><dd>${lint(c.hook, { onScreen: true }).join(', ') || 'clean'}</dd></dl>
     </section>
     <section class="card">

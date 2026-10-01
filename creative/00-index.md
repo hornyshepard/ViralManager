@@ -22,8 +22,10 @@ Capture → Explain → Question → Create → Refine → Connect
 | Create | [create-angles](4-create/create-angles.md) | Six angle types, one per concept. |
 | | [create-hook-types](4-create/create-hook-types.md) | Seven hook types with templates. |
 | | [create-hook-tests](4-create/create-hook-tests.md) | Seven pass/fail tests every hook takes. |
+| | [create-hook-killers](4-create/create-hook-killers.md) | Four ways a hook dies, each flag quoting the words that cause it. |
 | | [create-script-budget](4-create/create-script-budget.md) | Words per second, beat timing, safe zones. |
 | | [create-script-frameworks](4-create/create-script-frameworks.md) | Four script shapes and when to use each. |
+| | [create-story-beats](4-create/create-story-beats.md) | Beats turn on "but" and "so"; write the last beat first. |
 | | [create-lines](4-create/create-lines.md) | Campaign lines, end cards and caption openers people repeat. |
 | | [create-language-qa](4-create/create-language-qa.md) | Banned phrases and punctuation, checked in code. |
 | | [create-claims](4-create/create-claims.md) | Only verified features. No fake people, quotes or numbers. |
@@ -45,7 +47,7 @@ Where each idea came from: [SOURCES.md](SOURCES.md).
 There are three sources of guidance, each with its own job:
 - **The Brand brain** (in the engine) holds the identity: voice, red lines and codes, what FeedMe is.
 - **This folder** holds the craft: how to make an idea work.
-- **The ADC knowledge base** (the Knowledge page) holds principles from advertising books. The engine picks notes from it by relevance, and Claude cites them in `kb_refs`.
+- **The ADC knowledge base** (in the backend, no page) holds principles from advertising books. The engine picks notes from it by relevance, and Claude cites them in `kb_refs`.
 
 ## How to add or change a note
 

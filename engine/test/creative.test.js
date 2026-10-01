@@ -9,7 +9,7 @@ import path from 'node:path';
 process.env.ENGINE_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-creative-'));
 process.env.ENGINE_ENV_FILE = path.join(process.env.ENGINE_DATA_DIR, 'none.env');
 const pb = await import('../lib/playbook.js');
-const { lint, words, scriptIssues, BANNED } = await import('../lib/copylint.js');
+const { lint, words, scriptIssues, BANNED, DEAD_OPENERS, BAIT } = await import('../lib/copylint.js');
 const { requiredSample } = await import('../lib/evaluate.js');
 
 const notes = pb.notes();
@@ -48,6 +48,8 @@ test('the vocabularies in code match the notes', () => {
   has('create-script-frameworks', pb.FRAMEWORKS);
   has('create-lines', pb.LINE_FAMILIES);
   has('create-language-qa', BANNED.filter(w => !['game changer', 'mouthwatering'].includes(w)));
+  has('create-language-qa', [...DEAD_OPENERS, ...BAIT]);
+  has('create-hook-killers', pb.HOOK_KILLERS);
   assert.equal(pb.pick(' Identity ', pb.HOOK_TYPES), 'identity');
   assert.equal(pb.pick('vibes', pb.HOOK_TYPES), null);
   const k = pb.hookChecks({ true: true, '3_second': true, extra: true });

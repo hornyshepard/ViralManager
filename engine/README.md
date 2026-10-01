@@ -161,11 +161,12 @@ The app's **Radar → iOS Shortcut** page has the exact steps, with your address
 Every Claude generation follows the creative slip-box in `../creative/`. Each note's `use:` field says whether it goes into concepts, iterations, scripts or lines. Edits take effect immediately, and everything records the `playbook_version` it was written with.
 
 The two note systems do different jobs:
-- The ADC knowledge base (see Knowledge) supplies principles. The engine picks notes by relevance, and Claude cites them in `kb_refs`.
+- The ADC knowledge base (backend only, see "Knowledge base (ADC)") supplies principles. The engine picks notes by relevance, and Claude cites them in `kb_refs`.
 - The slip-box supplies the team's own rules. They always go in for the task, and their vocabularies are checked in code.
 
-- **Concepts** are tagged with `angle_type`, `hook_type`, `awareness_stage` and seven hook tests. Like the pre-score, the hook tests stay hidden until Gate 1. A copy check flags generic words, dashes, exclamation marks and hashtags in on-screen text.
-- **Iterate ×5** makes one variation per move: new hook type, new situation, new format, one awareness step, new territory. Each one records what it `changed` and what it `kept`.
+- **Concepts** are tagged with `angle_type`, `hook_type`, `awareness_stage`, seven hook tests and a **hook audit**: the four ways a hook dies (delay, confusion, irrelevance, disinterest, from `create-hook-killers`), each flag quoting the words that cause it. A flag without quoted words does not count. Like the pre-score, the tests and the audit stay hidden until Gate 1. A copy check flags generic words, dashes, exclamation marks and hashtags in on-screen text, dead openers ("let me explain", "you won't believe"), an empty "POV:", a hollow "it's not X, it's Y" and bait ("read that again").
+- **Iterate ×5** makes one variation per move: new hook type, new situation, new format, one awareness step, new territory. Each one records what it `changed` and what it `kept`. When the winner's hook audit flagged something, the variations that change the hook start by fixing it.
+- **Scripts** follow `create-story-beats`: beats turn on "but" and "so", and the last beat is written first.
 - **Write the script**, on a concept that passed Gate 1, gives:
   - a timed 8, 10 or 15 s script: on-screen beats, voice, shots and a silent footage prompt;
   - timing and copy checks;
@@ -190,7 +191,7 @@ It also checks permissions (Alina cannot run Gate 1 or make decisions), text esc
 
 It also covers the creative steps: tagged concepts, campaign lines, a script and its `campaign.json` export, variations that record what they changed, and the tag evidence on Learnings.
 
-Five more suites:
+Six more suites:
 - `test/creative.test.js` checks the slip-box notes and the code that enforces them:
   - every note has frontmatter, a source and working links;
   - the vocabularies in code match the notes;
@@ -198,6 +199,7 @@ Five more suites:
   - the sample-size formula.
 - `test/videopack.test.js` runs the real video pack (ffmpeg + Whisper) on a generated clip: one cut at 3 s, a tone under it, and no video file left behind.
 - `test/instagram.test.js` saves Instagram links (canonical link, duplicates), uploads a generated screen recording with typed numbers, and checks the analysis, the deleted recording, "Analyze again" and the restart recovery.
+- `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.
 - `test/units.test.js` covers the statistics, TikTok upload chunking, parsing, escaping and the scheduler (a fixed clock: tensions once a week, a daily backup).
