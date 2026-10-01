@@ -53,10 +53,24 @@ const STATUS = {
 export const statusLabel = s => STATUS[s]?.[0] || s;
 export const statusPill = s => html`<span class="pill ${STATUS[s]?.[1] || 'muted'}">${statusLabel(s)}</span>`;
 
+// The navigation follows the loop: the work first, then the references, the outputs and the account.
 const NAV = [
-  ['/', 'Home'], ['/radar', 'Radar'], ['/brand', 'Brand brain'], ['/sprints', 'Sprints'],
-  ['/gates', 'Gates'], ['/drops', 'Drops'], ['/learnings', 'Learnings'], ['/knowledge', 'Knowledge'], ['/connect', 'TikTok'],
+  ['The loop', [['/', 'Home'], ['/radar', 'Radar'], ['/sprints', 'Sprints'], ['/gates', 'Gates'], ['/learnings', 'Learnings']]],
+  ['Library', [['/brand', 'Brand brain'], ['/knowledge', 'Knowledge']]],
+  ['Outputs', [['/drops', 'Drops']]],
+  ['Account', [['/connect', 'TikTok']]],
 ];
+const isOn = (href, path) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
+
+// Page header: optional back link, title, status, actions on the right, and a lead line.
+export function pageHead({ back, title, pill = '', actions = '', lead = '', titleClass = '' }) {
+  return html`<header class="page-head">
+    ${back ? html`<a class="crumb" href="${back[0]}">← ${back[1]}</a>` : ''}
+    <div class="page-head-row"><h1 class="${titleClass}">${title}</h1>${pill ? html`<div class="page-head-pill">${pill}</div>` : ''}
+      ${actions ? html`<div class="page-head-actions">${actions}</div>` : ''}</div>
+    ${lead ? html`<p class="lead">${lead}</p>` : ''}
+  </header>`;
+}
 
 export function page(req, title, body, { refresh = 0, bare = false } = {}) {
   const user = req.user;
@@ -66,27 +80,33 @@ export function page(req, title, body, { refresh = 0, bare = false } = {}) {
     modes.claude === 'demo' && 'Claude in demo mode',
   ].filter(Boolean);
   const path = req.path;
+  // What waits for a person: shown as a count next to Gates.
+  const waiting = user ? one(`SELECT COUNT(*) n FROM concepts c JOIN sprints s ON s.id = c.sprint_id WHERE c.status = 'proposed' AND s.status != 'closed'`).n : 0;
   return String(html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#16100c">
 ${refresh ? raw(`<meta http-equiv="refresh" content="${Number(refresh)}">`) : ''}
 <title>${title} · ${bare ? 'FeedMe' : 'FeedMe Engine'}</title>
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">
 <link rel="stylesheet" href="/static/style.css?v=${ASSET_V}">
 <link rel="icon" href="${LOGO}">
-</head><body>
-${bare ? '' : html`<header class="top">
+</head><body class="${bare ? 'bare' : 'app'}">
+${bare ? html`<main class="bare">${body}</main>` : html`<aside class="side">
   <a class="brand" href="/"><img src="${LOGO}" alt=""><span>FEED ME</span><small>engine</small></a>
-  <nav>${NAV.map(([href, label]) => html`<a href="${href}" class="${(href === '/' ? path === '/' : path.startsWith(href)) ? 'on' : ''}">${label}</a>`)}</nav>
+  <nav class="nav">${NAV.map(([group, links]) => html`<div class="nav-group"><span class="nav-label">${group}</span>${links.map(([href, label]) =>
+    html`<a href="${href}" class="${isOn(href, path) ? 'on' : ''}" ${isOn(href, path) ? raw('aria-current="page"') : ''}>${label}${href === '/gates' && waiting ? html`<span class="count">${waiting}</span>` : ''}</a>`)}</div>`)}</nav>
   ${user ? html`<form method="post" action="/logout" class="who"><span>${user.name}</span><button class="link">Log out</button></form>` : ''}
-</header>
-${banner.length ? html`<div class="demo">${banner.join(' · ')}. <a href="/connect">What this means</a></div>` : ''}`}
-<main class="${bare ? 'bare' : ''}">${body}</main>
+</aside>
+<div class="shell">
+  ${banner.length ? html`<div class="demo">${banner.join(' · ')}. <a href="/connect">What this means</a></div>` : ''}
+  <main>${body}</main>
+</div>`}
 <script src="/static/app.js?v=${ASSET_V}" defer></script>
 </body></html>`);
 }
 
 export function flash(req) {
   const m = req.query.ok ? ['ok', req.query.ok] : req.query.err ? ['bad', req.query.err] : null;
-  return m ? html`<div class="flash ${m[0]}">${m[1]}</div>` : '';
+  return m ? html`<div class="flash ${m[0]}" role="${m[0] === 'bad' ? 'alert' : 'status'}">${m[1]}</div>` : '';
 }

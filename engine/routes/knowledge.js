@@ -26,7 +26,7 @@ knowledge.get('/knowledge', requireUser, (req, res) => {
   const books = q ? [] : all(`SELECT * FROM kb_notes WHERE type = 'source' ORDER BY id`);
   res.send(page(req, 'Knowledge', html`
     ${flash(req)}
-    <div class="row between"><h1>Knowledge base</h1>
+    <div class="row between head"><h1>Knowledge base</h1>
       ${req.user.role === 'admin' ? html`<form method="post" action="/knowledge/sync"><button>Sync now</button></form>` : ''}</div>
     <p class="muted">The ADC knowledge base: principles, methods and cases from advertising and marketing books, one idea per note.
       Claude reads the notes that fit when it writes sprint concepts and Radar adaptations, and cites them by id.</p>
@@ -51,13 +51,13 @@ knowledge.post('/knowledge/sync', requireUser, requireAdmin, async (req, res) =>
 
 knowledge.get('/knowledge/:id', requireUser, (req, res) => {
   const n = kb.note(req.params.id);
-  if (!n) return res.status(404).send(page(req, 'Knowledge', html`<p><a href="/knowledge">← Knowledge</a></p><p>Note ${req.params.id} is not in the base (yet).</p>`));
+  if (!n) return res.status(404).send(page(req, 'Knowledge', html`<a class="crumb" href="/knowledge">← Knowledge</a><p>Note ${req.params.id} is not in the base (yet).</p>`));
   const like = `%"${n.id}"%`;
   const concepts = all(`SELECT c.id, c.hook, s.number FROM concepts c JOIN sprints s ON s.id = c.sprint_id WHERE c.kb_refs LIKE ? ORDER BY c.id DESC LIMIT 30`, like);
   const saves = all(`SELECT id, author_name, url, analysis FROM radar_items WHERE analysis LIKE ? ORDER BY id DESC LIMIT 30`, like)
     .filter(r => (json(r.analysis, {}).kb_refs || []).includes(n.id));
   res.send(page(req, 'Knowledge', html`
-    <p><a href="/knowledge">← Knowledge</a></p>
+    <a class="crumb" href="/knowledge">← Knowledge</a>
     <section class="card prose">
       <div class="row between"><span class="small muted">${n.id}${n.skill ? ` · ${n.skill}` : ''}</span><span class="row">${pills(n)}</span></div>
       ${raw(kb.render(n.body))}

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { config } from '../lib/config.js';
 import { one, all, run, tx, json, TERRITORIES, MECHANISMS } from '../lib/db.js';
-import { html, page, flash, options, statusPill } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, options, statusPill } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
 import { detect, isRadarUrl, instagramEmbed, parseCount } from '../lib/platforms.js';
 import { upload } from './sprints.js';
@@ -56,20 +56,20 @@ radar.get('/radar', requireUser, (req, res) => {
   const counts = all(`SELECT territory, COUNT(*) n FROM radar_items WHERE territory IS NOT NULL GROUP BY territory ORDER BY n DESC`);
   res.send(page(req, 'Radar', html`
     ${flash(req)}
-    <div class="row between"><h1>Radar</h1>
+    <div class="row between head"><h1>Radar</h1>
       <div class="row"><a class="button" href="/radar/tensions">Tensions</a><a class="button" href="/radar/shortcut">iOS Shortcut</a></div></div>
     ${(() => { const t = toolStatus(); return html`<p class="small muted">Video analysis: ${t.enabled
       ? `on · download, hook frames, cuts, music check${t.transcribe ? ', transcript' : ''}, creator baseline`
       : 'off · install ffmpeg and yt-dlp to analyze the video itself'}.</p>`; })()}
-    <section class="card">
+    <details class="card add" ${items.length ? '' : raw('open')}><summary>Save a link by hand <span class="muted">· the iOS Shortcut does this from the share sheet</span></summary>
       <form method="post" action="/radar" class="grid-form">
         <label class="span2">TikTok or Instagram link <input name="url" type="url" placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
         <label>Territory <select name="territory"><option value="">–</option>${options(TERRITORIES)}</select></label>
         <label>Mechanism <select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
         <label class="span2">Why it is "about us" (one sentence) <input name="why" maxlength="500" required></label>
-        <button class="primary">Save to the Radar</button>
+        <div class="span2 form-actions"><button class="primary">Save to the Radar</button></div>
       </form>
-    </section>
+    </details>
     <div class="chips">
       <a href="/radar" class="${!t ? 'on' : ''}">All</a>
       ${counts.map(c => html`<a href="/radar?t=${encodeURIComponent(c.territory)}" class="${t === c.territory ? 'on' : ''}">${c.territory} · ${c.n}</a>`)}
@@ -135,13 +135,13 @@ radar.get('/radar/tensions', requireUser, (req, res) => {
   const list = last ? all('SELECT * FROM tensions WHERE run_id = ? ORDER BY strength DESC', last.id) : [];
   res.send(page(req, 'Tensions', html`
     ${flash(req)}
-    <div class="row between"><h1>Tensions</h1>
+    <div class="row between head"><h1>Tensions</h1>
       <form method="post" action="/radar/tensions"><button class="primary">Group the saves (last 30 days)</button></form></div>
     <p class="muted">Claude groups the saves into lived problems that keep coming back. The sprint's Core Message starts from one of them.</p>
     ${last?.status === 'pending' ? html`<p class="muted">Grouping…</p>` : ''}
     ${last?.status === 'error' ? html`<p class="bad-text">${last.error}</p>` : ''}
     <div class="cards">${list.map(t => html`<section class="card">
-      <div class="row between"><h2>${t.label}</h2><span class="pill warn">${t.strength} saves</span></div>
+      <div class="card-head"><h2>${t.label}</h2><span class="pill warn">${t.strength} saves</span></div>
       <p>${t.summary}</p>
       <p class="small muted">${json(t.item_ids, []).map(id => html`<a href="/radar/${id}">#${id}</a> `)}</p>
       <a class="button" href="/sprints/new?tension=${t.id}">Start a sprint from this</a>
@@ -268,10 +268,9 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
   const a = json(i.analysis, null);
   res.send(page(req, 'Radar', html`
     ${flash(req)}
-    <p><a href="/radar">← Radar</a></p>
+    ${pageHead({ back: ['/radar', 'Radar'], title: i.author_name || `${platformName(i)} ${i.platform === 'instagram' ? 'post' : 'video'}`, pill: statusPill(i.status),
+      lead: html`<a href="${i.url}" target="_blank" rel="noopener">${i.url}</a>` })}
     <section class="card">
-      <div class="row between"><h1>${i.author_name || `${platformName(i)} ${i.platform === 'instagram' ? 'post' : 'video'}`}</h1>${statusPill(i.status)}</div>
-      <p><a href="${i.url}" target="_blank" rel="noopener">${i.url}</a></p>
       ${i.duplicate_of ? html`<p class="small">This is the same video as <a href="/radar/${i.duplicate_of}">#${i.duplicate_of}</a>. Its note is kept; it counts once in tensions.</p>` : ''}
       ${i.title ? html`<p class="clip">${i.title}</p>` : ''}
       ${i.platform === 'instagram'
@@ -293,7 +292,7 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
       ${recordingForm(i, json(i.pack, null))}
     </section>
     <section class="card">
-      <div class="row between"><h2>Format analysis</h2>
+      <div class="card-head"><h2>Format analysis</h2>
         <form method="post" action="/radar/${i.id}/analyze"><button>Analyze again</button></form></div>
       ${a ? analysisView(a, i.analysis_mode)
       : i.analysis_status === 'error' ? html`<p class="bad-text">${i.analysis_error}</p>`

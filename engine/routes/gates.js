@@ -22,7 +22,7 @@ gates.get('/gates', requireUser, (req, res) => {
   const c = queue[0];
   res.send(page(req, 'Gates', html`
     ${flash(req)}
-    <div class="row between"><h1>Gate 1 · is this us?</h1><a class="button" href="/gates/panel">Gate 2 · panel →</a></div>
+    <div class="row between head"><h1>Gate 1 · is this us?</h1><a class="button" href="/gates/panel">Gate 2 · panel →</a></div>
     <p class="muted">${queue.length} concepts waiting. Swipe right = this is FeedMe, left = it is not. A "no" needs a reason: the reasons are what we learn from.
       Claude's score stays hidden until you vote, so it does not sway you.</p>
     ${judged.length ? html`<p class="small">Claude–Dumitru agreement: <b>${Math.round(agree / judged.length * 100)}%</b> over the last ${judged.length} concepts
@@ -119,7 +119,7 @@ gates.get('/gates/panel', requireUser, (req, res) => {
   const myVotes = new Set(all('SELECT concept_id FROM gate_votes WHERE gate = 2 AND user_id = ?', req.user.id).map(x => x.concept_id));
   res.send(page(req, 'Gate 2', html`
     ${flash(req)}
-    <p><a href="/gates">← Gate 1</a></p>
+    <a class="crumb" href="/gates">← Gate 1</a>
     <h1>Gate 2 · would you send it to your group chat?</h1>
     <section class="card"><h2>The panel (${members.length})</h2>
       <p class="small muted">Students from the UvA association. We store only their first name, email and votes, with their consent. Each one gets a personal link, no account needed.</p>
@@ -143,7 +143,7 @@ gates.get('/gates/panel', requireUser, (req, res) => {
     </section>
     ${rounds.map(r => {
       const cs = all('SELECT * FROM concepts WHERE round_id = ? ORDER BY id', r.id);
-      return html`<section class="card"><div class="row between"><h2>Round ${r.id} · sprint ${r.number}</h2>
+      return html`<section class="card"><div class="card-head"><h2>Round ${r.id} · sprint ${r.number}</h2>
         <span class="pill ${r.status === 'open' ? 'warn' : 'ok'}">${r.status === 'open' ? `open until ${localTime(r.closes_at)}` : 'closed'}</span></div>
         <table class="tbl"><thead><tr><th>Hook</th><th>Votes</th><th>% yes</th><th>Status</th><th></th></tr></thead><tbody>
         ${cs.map(c => { const t = tally(c.id); return html`<tr><td><a href="/concepts/${c.id}">${c.hook}</a></td><td>${t.yes}/${t.n}</td>

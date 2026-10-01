@@ -46,7 +46,12 @@ export function createApp() {
 // Started directly (not imported by the tests). Compare paths, not URLs: a folder with spaces is %20 in a URL.
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const app = createApp();
-  app.listen(config.port, () => {
+  // Express 5 hands a listen error (such as a busy port) to this callback: say so instead of claiming to run.
+  app.listen(config.port, err => {
+    if (err) {
+      console.error(`\nFeedMe Engine could not start: ${err.code === 'EADDRINUSE' ? `port ${config.port} is already in use. Another Engine is probably running; stop it first (Ctrl-C in its terminal tab).` : err.message}\n`);
+      process.exit(1);
+    }
     const lan = Object.values(os.networkInterfaces()).flat().find(i => i?.family === 'IPv4' && !i.internal)?.address;
     console.log(`\nFeedMe Engine is running:`);
     console.log(`  local:        http://localhost:${config.port}`);
