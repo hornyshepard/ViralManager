@@ -1,4 +1,18 @@
-# Food meme template finder
+# ViralManager
+
+FeedMe's content system. It finds what spreads, turns it into original concepts, produces them, publishes, measures and learns. People approve at every gate.
+
+## Repository map
+
+| Path | What it is | Start here |
+|---|---|---|
+| `engine/` | The FeedMe Engine web app: Radar, Brand brain, Sprints, Gates, Lab, Drops, Learnings, Knowledge | [engine/README.md](engine/README.md) |
+| `creative/` | The creative slip-box: the atomic notes the engine and agents write with | [creative/00-index.md](creative/00-index.md) |
+| `system/` | Spec, audit, integration plan, TikTok app review, the system ledger | [system/INTEGRATION-PLAN.md](system/INTEGRATION-PLAN.md) |
+| `production/` | Produced content: brand fonts, static ads, source analysis, early remixes (research only, never posted; see APP-SPEC §10) | [production/statics/README.md](production/statics/README.md) |
+| `.agents/skills/` | Agent workflows: `feedme-creative` (ideas to static ads) and `feedme-video-production` (Runway videos) | [feedme-creative](.agents/skills/feedme-creative/SKILL.md) |
+| `make_videos.py`, `campaign.json`, `PRODUCTION.md`, `tests/` | The video pipeline command, the first five-video campaign and its tests. The `video_pipeline/` package they import is not in the repository yet | [PRODUCTION.md](PRODUCTION.md) |
+| `collect.py`, `render.py`, `food_memes.*`, `IDEAS.md` | The meme research snapshot from Apify, and the first five ideas | [Meme research](#meme-research) |
 
 ## Creative slip-box
 
