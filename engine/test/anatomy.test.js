@@ -82,7 +82,7 @@ test('patterns: medians with sample sizes, every exclusion counted', () => {
     { id: 9, platform: 'tiktok', anatomy: lab('unclear', 0), age: 40 },
   ];
   const g = patterns.group(list, 'hook_type', { minAgeDays: 7, minConfidence: anatomy.REVIEW_BELOW });
-  assert.deepEqual(g.excluded, { platform: 0, duplicate: 1, unlabeled: 1, young: 1, unsure: 2 });
+  assert.deepEqual(g.excluded, { platform: 0, source: 0, duplicate: 1, unlabeled: 1, older: 0, young: 1, unsure: 2 });
   assert.deepEqual(g.groups.map(x => [x.value, x.n]), [['identity', 3], ['curiosity', 1]]);
   const id = g.groups[0];
   assert.deepEqual(id.outlier, { median: 4, n: 2 }, 'unknown values are left out, not counted as zero');

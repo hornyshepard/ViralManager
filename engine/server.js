@@ -11,6 +11,8 @@ import { brand } from './routes/brand.js';
 import { sprints } from './routes/sprints.js';
 import { gates } from './routes/gates.js';
 import { drops } from './routes/drops.js';
+import { brandsRouter } from './routes/brands.js';
+import * as brands from './lib/brands.js';
 import * as kb from './lib/knowledge.js';
 import * as scheduler from './lib/scheduler.js';
 import * as jobs from './lib/jobs.js';
@@ -32,7 +34,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
-  app.use(core, radar, brand, sprints, gates, drops);
+  app.use(core, radar, brand, sprints, gates, drops, brandsRouter);
   app.use((req, res) => res.status(404).send('Page not found.'));
   app.use((err, req, res, next) => {
     console.error(err);
@@ -56,6 +58,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     if (!config.appPassword) console.log('  WARNING: APP_PASSWORD is missing from .env, so nobody can log in.');
     console.log('');
     jobs.recoverInterrupted();
+    brands.recover();
     try {
       const k = kb.status(), n = kb.index();
       console.log(`[knowledge] ${n} notes indexed from ${kb.KB_REPO}${k.lastSync ? `, last sync ${k.lastSync}` : ', not synced yet'}`);

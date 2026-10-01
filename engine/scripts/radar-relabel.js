@@ -1,12 +1,14 @@
 // Labels the analyzed Radar saves that have no labels from the current anatomy schema: the Patterns
 // "Label them" button, from the terminal. One Claude call per save, from the frames already measured; no download.
 // Run from the engine folder: npm run radar:relabel
-import { rows, outdated } from '../lib/patterns.js';
+// Add --older to also relabel saves labelled with v1 (they lack offer, proof and objection).
+import { rows, outdated, older } from '../lib/patterns.js';
 import * as jobs from '../lib/jobs.js';
 import { one } from '../lib/db.js';
 import { modes } from '../lib/config.js';
 
-const ids = outdated(rows());
+const list = rows();
+const ids = [...outdated(list), ...(process.argv.includes('--older') ? older(list) : [])];
 console.log(`${ids.length} save${ids.length === 1 ? '' : 's'} to label (Claude: ${modes.claude}).`);
 let n = 0;
 for (const id of ids) {

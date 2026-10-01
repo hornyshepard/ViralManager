@@ -372,3 +372,81 @@ angle_type (one of: ${playbook.ANGLE_TYPES.join(', ')}), why (one sentence: what
   { maxTokens: 6000 });
   return (Array.isArray(r) ? r : r.lines || []).slice(0, per * fams.length).map(clean).filter(l => l.text);
 }
+
+// ---------------------------------------------------------------- brands (lib/brands.js)
+// One account's profile from its analysed videos. Every claim cites the #ids it rests on; ids outside the account are dropped.
+export async function brandProfile(acct, videos, mix, brand) {
+  const ids = new Set(acct.ids);
+  const refs = v => arr(v, 12).map(Number).filter(id => ids.has(id));
+  const confidence = acct.ids.length >= 12 ? 'solid' : acct.ids.length >= 5 ? 'some' : 'thin';
+  if (modes.claude === 'demo') {
+    return {
+      summary: `[demo] ${acct.name} on ${acct.platform}, ${acct.ids.length} video(s) analysed.`,
+      how_they_win: [{ claim: '[demo] Opens on a relatable moment.', ids: acct.ids.slice(0, 2), evidence: '[demo] –' }],
+      playbook: [{ structure: '[demo] Setup → twist', how_it_goes: '[demo] premise, turn, payoff', feedme_version: '[demo] the group chat version', ids: acct.ids.slice(0, 1) }],
+      signature: '[demo] –', never_do: '[demo] –', confidence,
+    };
+  }
+  const mixText = Object.entries(mix).map(([k, l]) => `${k}: ${l.map(([v, n]) => `${v} ${n}`).join(', ')}`).join('\n');
+  const r = await ask(`FeedMe rulebook:
+${brand}
+
+An account in FeedMe's Radar: ${acct.name} (${acct.platform} @${acct.handle}), ${acct.ids.length} analysed video(s).
+Each video: #id | format | hook | labels (given without seeing the numbers) | numbers (when known).
+${videos.join('\n')}
+
+How often each label appears:
+${mixText || '-'}
+
+Write this account's profile from these videos only. Every claim cites the #ids it rests on and, where it helps, their numbers. Describe what they do, not what you assume about their strategy. With fewer than 5 videos, say plainly that the profile is thin.
+Return a JSON object with keys:
+summary (2 sentences: who this account is and how it shows up),
+how_they_win (array of 3-6 {claim, ids (array of #id), evidence (the numbers or what is seen)}),
+playbook (array of 2-4 {structure (a short name), how_it_goes (the beats), feedme_version (how FeedMe could use the structure with its own situation and codes, never their footage, sound or characters), ids}),
+signature (what only this account does),
+never_do (what they never try: white space FeedMe could own).`, { model: config.claude.synthModel, maxTokens: 8000 });
+  return {
+    summary: str(r.summary, 500),
+    how_they_win: arr(r.how_they_win, 6).map(x => ({ claim: str(x.claim, 300), ids: refs(x.ids), evidence: str(x.evidence, 300) })).filter(x => x.claim),
+    playbook: arr(r.playbook, 4).map(x => ({ structure: str(x.structure, 120), how_it_goes: str(x.how_it_goes, 400), feedme_version: str(x.feedme_version, 400), ids: refs(x.ids) })).filter(x => x.structure),
+    signature: str(r.signature, 400), never_do: str(r.never_do, 400), confidence,
+  };
+}
+
+// Two to four profiles side by side: what they share, where they split, what only one does, what FeedMe takes.
+export async function compareBrands(profiles, brand) {
+  const keys = new Set(profiles.map(p => p.key));
+  const ks = v => arr(v, 4).map(String).filter(k => keys.has(k));
+  if (modes.claude === 'demo') {
+    return {
+      shared: [{ pattern: '[demo] relatable openings', accounts: [...keys] }],
+      divergences: [{ topic: '[demo] where the brand sits', positions: profiles.map(p => ({ account: p.key, stance: '[demo] –' })) }],
+      unique: profiles.map(p => ({ account: p.key, move: '[demo] –' })),
+      take: [{ move: '[demo] the setup → twist shape', from: [...keys].slice(0, 1), why_for_feedme: '[demo] –' }],
+    };
+  }
+  const text = profiles.map(p => `ACCOUNT ${p.key} (${p.name})
+summary: ${p.profile.summary || '-'}
+how they win: ${(p.profile.how_they_win || []).map(x => x.claim).join(' | ') || '-'}
+playbook: ${(p.profile.playbook || []).map(x => `${x.structure}: ${x.how_it_goes}`).join(' | ') || '-'}
+signature: ${p.profile.signature || '-'} · never do: ${p.profile.never_do || '-'} · evidence: ${p.profile.confidence || '-'}
+label mix: ${Object.entries(p.mix).map(([k, l]) => `${k} ${l.slice(0, 3).map(([v, n]) => `${v}×${n}`).join('/')}`).join('; ')}`).join('\n\n');
+  const r = await ask(`FeedMe rulebook:
+${brand}
+
+Profiles of accounts in FeedMe's Radar:
+${text}
+
+Compare them for FeedMe. Use the account keys exactly as given. Say where a profile's evidence is thin.
+Return a JSON object with keys:
+shared (array of {pattern, accounts}: what several of them do),
+divergences (array of {topic, positions: array of {account, stance}}: where they deliberately differ),
+unique (array of {account, move}: what only one of them does),
+take (array of 2-4 {move, from (array of account keys), why_for_feedme}: the strongest moves for FeedMe, remade, never copied).`, { model: config.claude.synthModel, maxTokens: 6000 });
+  return {
+    shared: arr(r.shared, 8).map(x => ({ pattern: str(x.pattern, 300), accounts: ks(x.accounts) })).filter(x => x.pattern),
+    divergences: arr(r.divergences, 6).map(x => ({ topic: str(x.topic, 200), positions: arr(x.positions, 4).map(p => ({ account: ks([p.account])[0] || '', stance: str(p.stance, 300) })).filter(p => p.account) })).filter(x => x.topic),
+    unique: arr(r.unique, 8).map(x => ({ account: ks([x.account])[0] || '', move: str(x.move, 300) })).filter(x => x.account && x.move),
+    take: arr(r.take, 4).map(x => ({ move: str(x.move, 300), from: ks(x.from), why_for_feedme: str(x.why_for_feedme, 400) })).filter(x => x.move),
+  };
+}

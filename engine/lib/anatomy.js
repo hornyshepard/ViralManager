@@ -5,7 +5,12 @@
 // Labels are given blind: Claude does not see views, likes or shares while it labels, so success cannot colour them.
 import * as playbook from './playbook.js';
 
-export const VERSION = 'radar-anatomy-v1';
+// v2 added offer, proof and objection (after ad-pattern-lab, MIT) for brand and ad research. A v1 label still counts
+// for its own dimensions; it only lacks the three new ones until the save is labelled again.
+export const VERSION = 'radar-anatomy-v2';
+export const ACCEPTED = ['radar-anatomy-v1', VERSION];
+export const ADDED_V2 = ['offer', 'proof', 'objection'];
+export const current = an => ACCEPTED.includes(an?.version);
 // A label under this is shown with "?" and left out by the "confident labels" filter.
 export const REVIEW_BELOW = 0.65;
 // A save needs a human look when a core label is unclear or a guess. Claude is cautious on the interpretive
@@ -51,6 +56,17 @@ export const DIMENSIONS = {
     no_brand: 'no brand at all', hero: 'the product is the protagonist', in_scene: 'the product is in the scene, not the subject',
     end_card: 'the brand appears only at the end', creator_partner: 'a creator speaks for the brand (paid or gifted)',
     brand_voice: 'the brand account talks in its own voice, often about culture, not the product' }),
+  offer: d('Offer', 'The commercial offer, if any (FeedMe runs none; competitors do)', {
+    none: 'no offer', discount: 'a price cut, code or % off', free_delivery: 'free or cheaper delivery',
+    bundle: 'a combo, meal deal or multi-buy', new_item: 'a new or limited product', giveaway: 'a contest, freebie or sample',
+    loyalty: 'points, a membership or a pass' }),
+  proof: d('Proof', 'How it supports what it says (the support offered, not whether it is true)', {
+    none: 'no support offered', demo: 'the product shown doing its job', testimonial: 'a customer or creator vouches for it',
+    numbers: 'a number: minutes, price, rating, users', comparison: 'set against an alternative',
+    authority: 'an expert, press, award or famous name', social: 'a crowd: everyone uses it, sold out, trending' }),
+  objection: d('Objection', 'The doubt it answers, if any', {
+    none: 'no doubt addressed', price: 'it costs too much', time: 'it takes too long or is a hassle', quality: 'is it good, fresh, real',
+    trust: 'is it safe, honest, reliable', choice: 'too many options, cannot decide', fit: 'is it for someone like me' }),
   production: d('Production', 'How it was made', {
     phone_lofi: 'one phone, little editing', talking_head: 'a person talking to camera', edited_montage: 'many cuts, music, effects',
     animation: 'animation or illustration', screen_recording: 'a recorded screen or app', ugc_style: 'made to look like a customer video',

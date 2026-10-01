@@ -51,14 +51,14 @@ radar.post('/api/radar', limit({ name: 'api', max: 60, windowMs: 60 * 1000 }), a
 radar.get('/radar', requireUser, (req, res) => {
   const t = req.query.t;
   const items = t
-    ? all('SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE territory = ? ORDER BY r.id DESC', t)
-    : all('SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by ORDER BY r.id DESC LIMIT 200');
+    ? all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE territory = ? AND r.signal != 'study' ORDER BY r.id DESC`, t)
+    : all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE r.signal != 'study' ORDER BY r.id DESC LIMIT 200`);
   const pending = items.some(i => i.analysis_status === 'pending');
   const counts = all(`SELECT territory, COUNT(*) n FROM radar_items WHERE territory IS NOT NULL GROUP BY territory ORDER BY n DESC`);
   res.send(page(req, 'Radar', html`
     ${flash(req)}
     <div class="row between head"><h1>Radar</h1>
-      <div class="row"><a class="button" href="/radar/patterns">Patterns</a><a class="button" href="/radar/tensions">Tensions</a><a class="button" href="/radar/shortcut">iOS Shortcut</a></div></div>
+      <div class="row"><a class="button" href="/radar/brands">Brands</a><a class="button" href="/radar/patterns">Patterns</a><a class="button" href="/radar/tensions">Tensions</a><a class="button" href="/radar/shortcut">iOS Shortcut</a></div></div>
     ${(() => { const t = toolStatus(); return html`<p class="small muted">Video analysis: ${t.enabled
       ? `on · download, hook frames, cuts, music check${t.transcribe ? ', transcript' : ''}, creator baseline`
       : 'off · install ffmpeg and yt-dlp to analyze the video itself'}.</p>`; })()}
@@ -168,13 +168,16 @@ radar.get('/radar/patterns', requireUser, (req, res) => {
   const platform = ['all', 'tiktok', 'instagram'].includes(req.query.p) ? req.query.p : 'all';
   const age = [0, 7, 30].includes(Number(req.query.age ?? 7)) ? Number(req.query.age ?? 7) : 7;
   const conf = req.query.conf === 'sure' ? 'sure' : 'all';
+  const source = ['all', 'save', 'study'].includes(req.query.s) ? req.query.s : 'all';
   const list = patterns.rows();
-  const g = patterns.group(list, d, { platform, minAgeDays: age, minConfidence: conf === 'sure' ? anatomy.REVIEW_BELOW : 0 });
+  const g = patterns.group(list, d, { platform, source, minAgeDays: age, minConfidence: conf === 'sure' ? anatomy.REVIEW_BELOW : 0 });
   const def = anatomy.DIMENSIONS[d];
   const outdated = patterns.outdated(list);
-  const link = o => `/radar/patterns?${new URLSearchParams({ d, p: platform, age, conf, ...o })}`;
-  const left = [[g.excluded.duplicate, 'duplicates'], [g.excluded.unlabeled, 'not labeled yet'], [g.excluded.young, `younger than ${age} days`],
-    [g.excluded.unsure, conf === 'sure' ? 'unclear or unsure' : 'unclear'], [g.excluded.platform, 'other platform']].filter(([n]) => n);
+  const older = patterns.older(list);
+  const link = o => `/radar/patterns?${new URLSearchParams({ d, p: platform, s: source, age, conf, ...o })}`;
+  const left = [[g.excluded.duplicate, 'duplicates'], [g.excluded.unlabeled, 'not labeled yet'], [g.excluded.older, 'labeled before this dimension existed'],
+    [g.excluded.young, `younger than ${age} days`], [g.excluded.unsure, conf === 'sure' ? 'unclear or unsure' : 'unclear'],
+    [g.excluded.platform, 'other platform'], [g.excluded.source, source === 'save' ? 'from account studies' : 'curator saves']].filter(([n]) => n);
   res.send(page(req, 'Patterns', html`
     ${pageHead({ back: ['/radar', 'Radar'], title: 'Patterns',
       lead: 'The saves grouped by one label. Claude gives the labels without seeing the numbers; the numbers are joined here. Medians describe this sample, not what made a video work. A dash means unknown, never zero.' })}
@@ -183,6 +186,7 @@ radar.get('/radar/patterns', requireUser, (req, res) => {
     <form method="get" action="/radar/patterns" class="row">
       <input type="hidden" name="d" value="${d}">
       <select name="p">${[['all', 'TikTok and Instagram'], ['tiktok', 'TikTok'], ['instagram', 'Instagram']].map(([v, l]) => html`<option value="${v}" ${v === platform ? raw('selected') : ''}>${l}</option>`)}</select>
+      <select name="s">${[['all', 'Saves and account studies'], ['save', 'Curator saves only'], ['study', 'Account studies only']].map(([v, l]) => html`<option value="${v}" ${v === source ? raw('selected') : ''}>${l}</option>`)}</select>
       <select name="age">${[[0, 'Any age'], [7, 'Older than 7 days'], [30, 'Older than 30 days']].map(([v, l]) => html`<option value="${v}" ${v === age ? raw('selected') : ''}>${l}</option>`)}</select>
       <select name="conf">${[['all', 'All labels'], ['sure', `Only confident labels (${Math.round(anatomy.REVIEW_BELOW * 100)}%+)`]].map(([v, l]) => html`<option value="${v}" ${v === conf ? raw('selected') : ''}>${l}</option>`)}</select>
       <button>Apply</button>
@@ -190,6 +194,9 @@ radar.get('/radar/patterns', requireUser, (req, res) => {
     ${outdated.length ? html`<section class="card"><form method="post" action="/radar/patterns/relabel" class="row between">
       <span>${outdated.length} analyzed save${outdated.length === 1 ? ' has' : 's have'} no labels from the current schema yet. Labelling reuses the frames already measured: one Claude call each, no new download.</span>
       <button class="primary">Label them</button></form></section>` : ''}
+    ${older.length && anatomy.ADDED_V2.includes(d) ? html`<section class="card"><form method="post" action="/radar/patterns/relabel?scope=older" class="row between">
+      <span>${older.length} save${older.length === 1 ? ' was' : 's were'} labeled before offer, proof and objection existed. Labelling them again adds the three (one Claude call each, from the frames already measured).</span>
+      <button>Add them</button></form></section>` : ''}
     <section class="card">
       <h2>${def.label} <span class="small muted">· ${def.question}</span></h2>
       <p class="small">${g.all.n} save${g.all.n === 1 ? '' : 's'} in the table · all of them: ${x(g.all.outlier)} the creator's median (n=${g.all.outlier.n}),
@@ -206,7 +213,8 @@ radar.get('/radar/patterns', requireUser, (req, res) => {
 });
 
 radar.post('/radar/patterns/relabel', requireUser, (req, res) => {
-  const ids = patterns.outdated(patterns.rows());
+  const list = patterns.rows();
+  const ids = req.query.scope === 'older' ? patterns.older(list) : patterns.outdated(list);
   for (const id of ids) jobs.spawn(jobs.relabelRadar(id));
   res.redirect(`/radar/patterns?ok=${encodeURIComponent(`Labelling ${ids.length} save${ids.length === 1 ? '' : 's'}, one at a time. Refresh in a minute.`)}`);
 });
@@ -214,9 +222,10 @@ radar.post('/radar/patterns/relabel', requireUser, (req, res) => {
 // ---------------------------------------------------------------- detail
 // The anatomy labels as links into Patterns. A label Claude was unsure of is muted and marked "?".
 function labelsView(an) {
-  if (an?.version !== anatomy.VERSION) return html`<p class="small muted">No labels from the current schema yet: Radar → Patterns → "Label them".</p>`;
+  if (!anatomy.current(an)) return html`<p class="small muted">No labels from the current schema yet: Radar → Patterns → "Label them".</p>`;
   return html`<div class="tags">${Object.entries(anatomy.DIMENSIONS).map(([k, def]) => {
     const l = an.labels[k];
+    if (!l) return '';
     const unsure = l.value === 'unclear' || l.confidence < anatomy.REVIEW_BELOW;
     return html`<a class="pill ${unsure ? 'muted' : ''}" href="/radar/patterns?d=${k}" title="${def.values[l.value] || 'not enough to tell'} · confidence ${Math.round(l.confidence * 100)}%">${def.label}: ${anatomy.label(l.value)}${unsure ? ' ?' : ''}</a>`;
   })}</div>`;

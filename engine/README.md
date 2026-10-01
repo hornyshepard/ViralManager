@@ -132,7 +132,20 @@ Every analysis now carries an **anatomy**: one label per dimension from a fixed 
 
 **Radar → Patterns** groups the saves by one dimension and joins the numbers: median × creator median, share rate, views and likes, each with the number of saves it rests on. Duplicates, saves younger than 7 days (still gaining views), unclear labels and saves without current labels are left out and counted. A dash means unknown, never zero. Medians describe the sample, not what made a video work; a group of 1-2 saves is an anecdote.
 
-Saves analyzed before the anatomy show **Label them** on Patterns: one Claude call each, reusing the frames already measured, no new download. The same from the terminal, in `engine`: `npm run radar:relabel` (it prints each save as it goes).
+**Anatomy v2** added three ad dimensions, after [ad-pattern-lab](https://github.com/artemnovitckii/ad-pattern-lab) (MIT): **offer** (none, discount, free delivery, bundle, new item, giveaway, loyalty), **proof** (none, demo, testimonial, numbers, comparison, authority, social) and **objection** (none, price, time, quality, trust, choice, fit). A v1 label still counts for its own dimensions. On Patterns, a save labelled with v1 counts as "labeled before this dimension existed" for the three new ones, and **Add them** labels it again. Patterns can also show curator saves only, account studies only, or both.
+
+Saves analyzed before the anatomy show **Label them** on Patterns: one Claude call each, reusing the frames already measured, no new download. The same from the terminal, in `engine`: `npm run radar:relabel` (it prints each save as it goes; add `-- --older` to also add the v2 dimensions to v1 labels).
+
+## Brands: profiles and comparisons
+
+**Radar → Brands** groups every analysed video by the account that posted it (the profile link the analysis stored).
+
+- **Study a TikTok account.** The last 6, 12, 20 or 30 videos of an account are listed with yt-dlp (no download for the list), then each new one is downloaded, measured and analysed like a save: about a minute and one Claude call each, video file deleted after. Studied videos have `signal = 'study'`: they are hidden from the Radar list and stay out of Tensions and of the concepts' inspiration, which keep to the curator's saves. Instagram accounts cannot be listed without a logged-in session.
+- **An account's page** shows its numbers (median × creator median and share rate, with sample sizes), the **label mix** (how often each label appears), its videos and its **profile**.
+- **The profile** (one Claude call, the synthesis model) is written from the account's analysed videos only: a summary, **how they win** (3-6 claims, each citing the #ids it rests on), a **playbook** of 2-4 structures with a FeedMe version (remade with our own situations and codes, never their footage, sound or characters), what **only they do**, and what they **never do** (white space). Ids outside the account are dropped. Under 5 videos the profile is marked thin. The page says when videos arrived after the profile was written.
+- **Compare** 2-4 accounts with profiles: what they share, where they split, what only one does, and what FeedMe takes. Account keys outside the comparison are dropped.
+
+After content-brain's per-creator patterns and playbook (ideas only; that repository has no license).
 
 ## Instagram in the Radar
 
@@ -191,7 +204,7 @@ It also checks permissions (Alina cannot run Gate 1 or make decisions), text esc
 
 It also covers the creative steps: tagged concepts, campaign lines, a script and its `campaign.json` export, variations that record what they changed, and the tag evidence on Learnings.
 
-Six more suites:
+Seven more suites:
 - `test/creative.test.js` checks the slip-box notes and the code that enforces them:
   - every note has frontmatter, a source and working links;
   - the vocabularies in code match the notes;
@@ -199,6 +212,7 @@ Six more suites:
   - the sample-size formula.
 - `test/videopack.test.js` runs the real video pack (ffmpeg + Whisper) on a generated clip: one cut at 3 s, a tone under it, and no video file left behind.
 - `test/instagram.test.js` saves Instagram links (canonical link, duplicates), uploads a generated screen recording with typed numbers, and checks the analysis, the deleted recording, "Analyze again" and the restart recovery.
+- `test/brands.test.js` covers anatomy v2 next to v1 labels, account keys and the yt-dlp listing parser, the label mix, a profile citing only its own videos, a comparison citing only its accounts, the pages, and studies kept out of the Radar list.
 - `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.
