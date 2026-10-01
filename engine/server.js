@@ -1,5 +1,6 @@
 import express from 'express';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { ROOT, config, modes, redirectUri } from './lib/config.js';
 import './lib/db.js';
@@ -42,7 +43,8 @@ export function createApp() {
   return app;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Started directly (not imported by the tests). Compare paths, not URLs: a folder with spaces is %20 in a URL.
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const app = createApp();
   app.listen(config.port, () => {
     const lan = Object.values(os.networkInterfaces()).flat().find(i => i?.family === 'IPv4' && !i.internal)?.address;

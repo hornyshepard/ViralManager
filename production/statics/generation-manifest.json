@@ -1,0 +1,97 @@
+{
+  "outputs": [
+    {
+      "asset_id": "v1-phone-drained",
+      "path": "visuals/v1-phone-drained.jpg",
+      "sha256": "afb92debb27c43d6f2982cf95c587e2c45025f303f1a7832198e8ed70c9fddf6",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "9:16",
+      "size": "2K",
+      "prompt": "Single minimalist doodle character: a small bald featureless humanoid blob. Enormous nearly round head, axis ratio about 1.15 to 1, tilted slightly off-vertical. No neck at all -- the head merges directly into a narrow tapering bean torso about 0.65 times the head's width. Noodle arms and legs with no elbows, knees or any joints, about 0.15 of head width thick, bending in smooth rope-like arcs. Soft rounded mitten hands with no separated fingers. No feet -- the legs simply end. No nose, no ears, no hair, no clothes. Drawn in one sketchy charcoal-black line, colour #0D0D0B, textured and broken, with soft slightly feathered edges. The contour is deliberately OPEN and unsealed, with visible gaps and double-struck searching strokes, especially at the legs and torso. Heavier line on the body contour, distinctly thinner line for facial marks. Body filled dead flat #F7F6F2 with absolutely no shading, gradient or highlight. Flat warm cream #FCF1D4 background, no texture. The two eyes sit close together, inner gap under 10% of head width, on a line about 40% down the head from the top. Pose: sitting slumped, holding a phone in both mitten hands at chest height and staring at its screen, shoulders dropped. The head is turned slightly to one side, so the far eye is about 65% the size of the near eye and sits slightly higher on the head. Eyes: large solid black almonds with NO white, thick curved lids, the whole eye tilted down and outward. Exhausted. Mouth: one tiny short slightly curved tapered dash about 12% of head width, drawn in the thin interior line weight, placed below the inner corner of the nearer eye and OFFSET to one side of the head's centre line. Framing: head plus torso and arms only; the body simply stops below the chest, unframed and not cropped-looking, about 1.5 heads of total height. A dense tight scribble cloud of overlapping zigzag loops floating just above the head. Props, drawn in the same ink line, simplified to a few strokes, slightly too small for the hand, with no brands or labels: a simple phone with a flat grey screen. Match the character in the attached reference sheet EXACTLY -- the same head shape, the same line quality, the same proportions. Do not restyle, redesign or prettify it. Avoid: any drop shadow, contact shadow or ground ellipse; any ground or horizon line; paper texture, grain, noise or a scanned-page look; shading, gradients, ambient occlusion or highlights on the body; crisp uniform vector lines; a sealed tidy closed outline; a neck; a nose; ears; hair; eyebrows as separate marks; clothing or shoes; separated fingers; feet or toes; eyes set wide apart; a smile, frown, grin, teeth or lips; a mouth centred under the eyes; solid or airbrushed blush; a filled sparkle; text, letters or numbers; a frame, border, panel or vignette; a speech bubble; more than one character; the figure touching or being cut by the image edge. Composition for a vertical 9:16 advert: the figure is centred horizontally in the lower half of the frame and occupies about 40% of the image height. The entire upper 45% of the image is empty flat background. Generous empty margin on every side; nothing touches the edges.",
+      "prompt_sha256": "2b331da18a9dcb324abd851e1511579c56b99e6fd50344e5a6abc7000505e054",
+      "reference": {
+        "path": "char/ref/source-sheet.png",
+        "sha256": "0f83e813cbe0d99780a289324ad6e95218a72a1fa4720358e036cd9237f44a17"
+      },
+      "seconds": 28.9,
+      "is_ai": true,
+      "cost": {
+        "amount": null,
+        "note": "token cannot read AI Gateway; check the dashboard"
+      },
+      "human_review": "pending",
+      "created_at": "2026-10-01T11:29:46+0200"
+    },
+    {
+      "asset_id": "v2-facedown",
+      "path": "visuals/v2-facedown.jpg",
+      "sha256": "f59a64f4f8553a9e4205e138c0eab9c23d2b3b086a0c8c68cd8f80ee118b9bed",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "9:16",
+      "size": "2K",
+      "prompt": "Single minimalist doodle character: a small bald featureless humanoid blob. Enormous nearly round head, axis ratio about 1.15 to 1, tilted slightly off-vertical. No neck at all -- the head merges directly into a narrow tapering bean torso about 0.65 times the head's width. Noodle arms and legs with no elbows, knees or any joints, about 0.15 of head width thick, bending in smooth rope-like arcs. Soft rounded mitten hands with no separated fingers. No feet -- the legs simply end. No nose, no ears, no hair, no clothes. Drawn in one sketchy charcoal-black line, colour #0D0D0B, textured and broken, with soft slightly feathered edges. The contour is deliberately OPEN and unsealed, with visible gaps and double-struck searching strokes, especially at the legs and torso. Heavier line on the body contour, distinctly thinner line for facial marks. Body filled dead flat #F7F6F2 with absolutely no shading, gradient or highlight. Flat warm cream #FCF1D4 background, no texture. The two eyes sit close together, inner gap under 10% of head width, on a line about 40% down the head from the top. Pose: lying completely flat face-down and splayed out on the invisible ground, utterly spent, one arm stretched forward. The head is turned slightly to one side, so the far eye is about 65% the size of the near eye and sits slightly higher on the head. Eyes: large solid black almonds with NO white, thick curved lids, the whole eye tilted down and outward. Exhausted. Mouth: one tiny short slightly curved tapered dash about 12% of head width, drawn in the thin interior line weight, placed below the inner corner of the nearer eye and OFFSET to one side of the head's centre line. Framing: the figure collapsed down onto the invisible ground, low and wide, with no ground line drawn. A dense tight scribble cloud of overlapping zigzag loops floating just above the head. Match the character in the attached reference sheet EXACTLY -- the same head shape, the same line quality, the same proportions. Do not restyle, redesign or prettify it. Avoid: any drop shadow, contact shadow or ground ellipse; any ground or horizon line; paper texture, grain, noise or a scanned-page look; shading, gradients, ambient occlusion or highlights on the body; crisp uniform vector lines; a sealed tidy closed outline; a neck; a nose; ears; hair; eyebrows as separate marks; clothing or shoes; separated fingers; feet or toes; eyes set wide apart; a smile, frown, grin, teeth or lips; a mouth centred under the eyes; solid or airbrushed blush; a filled sparkle; text, letters or numbers; a frame, border, panel or vignette; a speech bubble; more than one character; the figure touching or being cut by the image edge. Composition for a vertical 9:16 advert: the figure is centred horizontally in the lower half of the frame and occupies about 40% of the image height. The entire upper 45% of the image is empty flat background. Generous empty margin on every side; nothing touches the edges.",
+      "prompt_sha256": "db204bdd46785fec64c8c7da800ab1bf7a3391d436fb6b6def9bba5cbe4f2153",
+      "reference": {
+        "path": "char/ref/source-sheet.png",
+        "sha256": "0f83e813cbe0d99780a289324ad6e95218a72a1fa4720358e036cd9237f44a17"
+      },
+      "seconds": 34.7,
+      "is_ai": true,
+      "cost": {
+        "amount": null,
+        "note": "token cannot read AI Gateway; check the dashboard"
+      },
+      "human_review": "pending",
+      "created_at": "2026-10-01T11:29:51+0200"
+    },
+    {
+      "asset_id": "v3a-shy",
+      "path": "visuals/v3a-shy.jpg",
+      "sha256": "4e2b8979ca3acadde66620dfb516595e976f225b4f1c5c6fccc6e86181021b8c",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "9:16",
+      "size": "2K",
+      "prompt": "Single minimalist doodle character: a small bald featureless humanoid blob. Enormous nearly round head, axis ratio about 1.15 to 1, tilted slightly off-vertical. No neck at all -- the head merges directly into a narrow tapering bean torso about 0.65 times the head's width. Noodle arms and legs with no elbows, knees or any joints, about 0.15 of head width thick, bending in smooth rope-like arcs. Soft rounded mitten hands with no separated fingers. No feet -- the legs simply end. No nose, no ears, no hair, no clothes. Drawn in one sketchy charcoal-black line, colour #0D0D0B, textured and broken, with soft slightly feathered edges. The contour is deliberately OPEN and unsealed, with visible gaps and double-struck searching strokes, especially at the legs and torso. Heavier line on the body contour, distinctly thinner line for facial marks. Body filled dead flat #F7F6F2 with absolutely no shading, gradient or highlight. Flat warm cream #FCF1D4 background, no texture. The two eyes sit close together, inner gap under 10% of head width, on a line about 40% down the head from the top. Pose: standing shyly with knees together and both mitten hands clasped up near the face, leaning slightly toward the viewer's right as if tempted by something there. The head is turned slightly to one side, so the far eye is about 65% the size of the near eye and sits slightly higher on the head. Eyes: large outlined almonds with a SMALL solid black pupil in the far upper corner and a lot of white showing. Shy and pleading. Mouth: one tiny short slightly curved tapered dash about 12% of head width, drawn in the thin interior line weight, placed below the inner corner of the nearer eye and OFFSET to one side of the head's centre line. Framing: the whole figure including both legs, about 2.25 heads tall, floating on empty background with generous margin on all sides. Three or four short parallel diagonal blush strokes per cheek in translucent #E55553, angled about 55 degrees, placed outboard of the eye hard against the head's contour -- hatching, never a solid patch. One short angular lightning-like zigzag flick floating near the head. Match the character in the attached reference sheet EXACTLY -- the same head shape, the same line quality, the same proportions. Do not restyle, redesign or prettify it. Avoid: any drop shadow, contact shadow or ground ellipse; any ground or horizon line; paper texture, grain, noise or a scanned-page look; shading, gradients, ambient occlusion or highlights on the body; crisp uniform vector lines; a sealed tidy closed outline; a neck; a nose; ears; hair; eyebrows as separate marks; clothing or shoes; separated fingers; feet or toes; eyes set wide apart; a smile, frown, grin, teeth or lips; a mouth centred under the eyes; solid or airbrushed blush; a filled sparkle; text, letters or numbers; a frame, border, panel or vignette; a speech bubble; more than one character; the figure touching or being cut by the image edge. Composition for a vertical 9:16 advert: the figure is centred horizontally in the lower half of the frame and occupies about 40% of the image height. The entire upper 45% of the image is empty flat background. Generous empty margin on every side; nothing touches the edges.",
+      "prompt_sha256": "aebef6cc070af2323cacad20d2743c94876c25856d74234372b227aa4a6e7025",
+      "reference": {
+        "path": "char/ref/source-sheet.png",
+        "sha256": "0f83e813cbe0d99780a289324ad6e95218a72a1fa4720358e036cd9237f44a17"
+      },
+      "seconds": 42.4,
+      "is_ai": true,
+      "cost": {
+        "amount": null,
+        "note": "token cannot read AI Gateway; check the dashboard"
+      },
+      "human_review": "pending",
+      "created_at": "2026-10-01T11:30:28+0200"
+    },
+    {
+      "asset_id": "v3b-shades",
+      "path": "visuals/v3b-shades.jpg",
+      "sha256": "42bdd73314739023557816aa02900e197dda7b646c0fd378a91caafba5c074ef",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "9:16",
+      "size": "2K",
+      "prompt": "Single minimalist doodle character: a small bald featureless humanoid blob. Enormous nearly round head, axis ratio about 1.15 to 1, tilted slightly off-vertical. No neck at all -- the head merges directly into a narrow tapering bean torso about 0.65 times the head's width. Noodle arms and legs with no elbows, knees or any joints, about 0.15 of head width thick, bending in smooth rope-like arcs. Soft rounded mitten hands with no separated fingers. No feet -- the legs simply end. No nose, no ears, no hair, no clothes. Drawn in one sketchy charcoal-black line, colour #0D0D0B, textured and broken, with soft slightly feathered edges. The contour is deliberately OPEN and unsealed, with visible gaps and double-struck searching strokes, especially at the legs and torso. Heavier line on the body contour, distinctly thinner line for facial marks. Body filled dead flat #F7F6F2 with absolutely no shading, gradient or highlight. Flat warm cream #FCF1D4 background, no texture. The two eyes sit close together, inner gap under 10% of head width, on a line about 40% down the head from the top. Pose: standing relaxed and smug, one mitten hand on the hip, body turned slightly toward the viewer's right as if eyeing something there. The head is turned slightly to one side, so the far eye is about 65% the size of the near eye and sits slightly higher on the head. Eyes replaced entirely by solid black wraparound sunglasses with a thin diagonal white highlight streak across each lens. Mouth: one tiny short slightly curved tapered dash about 12% of head width, drawn in the thin interior line weight, placed below the inner corner of the nearer eye and OFFSET to one side of the head's centre line. Framing: the whole figure including both legs, about 2.25 heads tall, floating on empty background with generous margin on all sides. One HOLLOW outlined four-point star with concave sides and a long vertical axis -- not filled -- floating clear of the head. Match the character in the attached reference sheet EXACTLY -- the same head shape, the same line quality, the same proportions. Do not restyle, redesign or prettify it. Avoid: any drop shadow, contact shadow or ground ellipse; any ground or horizon line; paper texture, grain, noise or a scanned-page look; shading, gradients, ambient occlusion or highlights on the body; crisp uniform vector lines; a sealed tidy closed outline; a neck; a nose; ears; hair; eyebrows as separate marks; clothing or shoes; separated fingers; feet or toes; eyes set wide apart; a smile, frown, grin, teeth or lips; a mouth centred under the eyes; solid or airbrushed blush; a filled sparkle; text, letters or numbers; a frame, border, panel or vignette; a speech bubble; more than one character; the figure touching or being cut by the image edge. Composition for a vertical 9:16 advert: the figure is centred horizontally in the lower half of the frame and occupies about 40% of the image height. The entire upper 45% of the image is empty flat background. Generous empty margin on every side; nothing touches the edges.",
+      "prompt_sha256": "2b3647c831a99e000923d4aa01e1bce121747b96be0a0e6a09d6471b2407b106",
+      "reference": {
+        "path": "char/ref/source-sheet.png",
+        "sha256": "0f83e813cbe0d99780a289324ad6e95218a72a1fa4720358e036cd9237f44a17"
+      },
+      "seconds": 38.7,
+      "is_ai": true,
+      "cost": {
+        "amount": null,
+        "note": "token cannot read AI Gateway; check the dashboard"
+      },
+      "human_review": "pending",
+      "created_at": "2026-10-01T11:30:30+0200"
+    }
+  ],
+  "failures": []
+}

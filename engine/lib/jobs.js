@@ -7,6 +7,8 @@ import { oembed } from './tiktok.js';
 import * as videopack from './videopack.js';
 import { currentRules } from './evaluate.js';
 import * as kb from './knowledge.js';
+import * as playbook from './playbook.js';
+import { learningsText } from './learnings.js';
 
 const log = (...a) => console.log('[job]', ...a);
 
@@ -126,28 +128,39 @@ export async function tensions(runId) {
   }
 }
 
+// The Radar saves behind a sprint: its tension's saves, or the latest analyzed ones.
+function sprintRadar(sprint) {
+  const tension = sprint.tension_id ? one('SELECT * FROM tensions WHERE id = ?', sprint.tension_id) : null;
+  const ids = tension ? json(tension.item_ids, []) : [];
+  return ids.length
+    ? all(`SELECT * FROM radar_items WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids)
+    : all(`SELECT * FROM radar_items WHERE signal = 'save' AND analysis_status = 'done' ORDER BY id DESC LIMIT 20`);
+}
+
 export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
   const sprint = one('SELECT * FROM sprints WHERE id = ?', sprintId);
   try {
     const tension = sprint.tension_id ? one('SELECT * FROM tensions WHERE id = ?', sprint.tension_id) : null;
-    const ids = tension ? json(tension.item_ids, []) : [];
-    const radar = ids.length
-      ? all(`SELECT * FROM radar_items WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids)
-      : all(`SELECT * FROM radar_items WHERE signal = 'save' AND analysis_status = 'done' ORDER BY id DESC LIMIT 20`);
+    const radar = sprintRadar(sprint);
     const parent = parentId ? one('SELECT * FROM concepts WHERE id = ?', parentId) : null;
     const angles = json(sprint.angles, []);
     const kbNotes = kb.inspiration('concepts', [sprint.core_message, sprint.hypothesis, angles.join(' '), tension?.label, tension?.summary, parent?.hook].join(' '));
     const list = await claude.generateConcepts({
       sprint, rules: currentRules(sprintId), angles, brand: brandText(), radar, parent, count, kbNotes,
+      learnings: learningsText(),
     });
     if (!list.length) throw new Error('Claude did not propose any concept.');
     const v = brandVersion();
+    const pv = playbook.version();
     tx(() => {
       for (const c of list) {
         run(`INSERT INTO concepts (sprint_id, parent_id, angle, hook, mechanism, format, codes_used, radar_item_ids,
-             prescore, prescore_reason, brand_version, source, kb_refs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             prescore, prescore_reason, brand_version, source, kb_refs, angle_type, hook_type, awareness_stage, hook_checks, changed,
+             kept, playbook_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           sprintId, parentId, c.angle, c.hook, c.mechanism, c.format, c.codes_used, JSON.stringify(c.radar_item_ids),
-          c.prescore, c.prescore_reason, v, modes.claude === 'demo' ? 'demo' : 'claude', JSON.stringify(c.kb_refs || []));
+          c.prescore, c.prescore_reason, v, modes.claude === 'demo' ? 'demo' : 'claude', JSON.stringify(c.kb_refs || []),
+          c.angle_type, c.hook_type, c.awareness_stage, c.hook_checks ? JSON.stringify(c.hook_checks) : null,
+          c.changed.length ? JSON.stringify(c.changed) : null, c.kept || null, pv);
       }
       run(`UPDATE sprints SET concepts_status = 'done', concepts_error = NULL WHERE id = ?`, sprintId);
     });
@@ -157,12 +170,46 @@ export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
   }
 }
 
+export async function script(conceptId, duration) {
+  try {
+    const concept = one('SELECT * FROM concepts WHERE id = ?', conceptId);
+    const s = await claude.writeScript({ concept, brand: brandText(), duration });
+    run(`UPDATE concepts SET script = ?, script_status = 'done', script_error = NULL WHERE id = ?`,
+      JSON.stringify({ ...s, playbook_version: playbook.version(), mode: modes.claude, written_at: new Date().toISOString() }), conceptId);
+  } catch (e) {
+    log('script', conceptId, e.message);
+    run(`UPDATE concepts SET script_status = 'error', script_error = ? WHERE id = ?`, e.message, conceptId);
+  }
+}
+
+export async function lines(sprintId, { count = 12 } = {}) {
+  const sprint = one('SELECT * FROM sprints WHERE id = ?', sprintId);
+  try {
+    const list = await claude.writeLines({ sprint, brand: brandText(), radar: sprintRadar(sprint), learnings: learningsText(), count });
+    if (!list.length) throw new Error('Claude did not write any line.');
+    const pv = playbook.version();
+    tx(() => {
+      for (const l of list) {
+        run(`INSERT INTO campaign_lines (sprint_id, family, text, hook_type, angle_type, why, playbook_version, source)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, sprintId, l.family, l.text, l.hook_type, l.angle_type, l.why, pv,
+          modes.claude === 'demo' ? 'demo' : 'claude');
+      }
+      run(`UPDATE sprints SET lines_status = 'done', lines_error = NULL WHERE id = ?`, sprintId);
+    });
+  } catch (e) {
+    log('lines', sprintId, e.message);
+    run(`UPDATE sprints SET lines_status = 'error', lines_error = ? WHERE id = ?`, e.message, sprintId);
+  }
+}
+
 // Jobs live in memory, so a restart interrupts them. On startup: Radar analyses are queued again,
-// tension runs and concept generation are marked as interrupted so their buttons work again.
+// tension runs, concept generation, scripts and campaign lines are marked as interrupted so their buttons work again.
 export function recoverInterrupted() {
   const radar = all(`SELECT id FROM radar_items WHERE analysis_status = 'pending'`);
   const t = run(`UPDATE tension_runs SET status = 'error', error = 'Interrupted by a restart. Run it again.' WHERE status = 'pending'`).changes;
   const c = run(`UPDATE sprints SET concepts_status = 'error', concepts_error = 'Interrupted by a restart. Generate again.' WHERE concepts_status = 'pending'`).changes;
+  run(`UPDATE sprints SET lines_status = 'error', lines_error = 'Interrupted by a restart. Write them again.' WHERE lines_status = 'pending'`);
+  run(`UPDATE concepts SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending'`);
   for (const r of radar) spawn(analyzeRadar(r.id));
   if (radar.length || t || c) log(`recovered after restart: ${radar.length} radar analyses queued, ${t} tension runs and ${c} concept runs reset`);
   return { radar: radar.length, tensions: Number(t), concepts: Number(c) };

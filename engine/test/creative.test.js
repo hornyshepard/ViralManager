@@ -1,0 +1,85 @@
+// The creative slip-box (../creative) and the code that enforces it: note structure, vocabularies in sync,
+// copy and timing checks, and the sample-size formula.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+
+process.env.ENGINE_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-creative-'));
+process.env.ENGINE_ENV_FILE = path.join(process.env.ENGINE_DATA_DIR, 'none.env');
+const pb = await import('../lib/playbook.js');
+const { lint, words, scriptIssues, BANNED } = await import('../lib/copylint.js');
+const { requiredSample } = await import('../lib/evaluate.js');
+
+const notes = pb.notes();
+const byId = Object.fromEntries(notes.map(n => [n.id, n]));
+
+test('slip-box notes are atomic, unique and linked', () => {
+  const files = fs.readdirSync(pb.CREATIVE_DIR, { recursive: true }).filter(f => f.endsWith('.md'));
+  const meta = files.filter(f => ['00-index.md', 'SOURCES.md'].includes(path.basename(f)));
+  assert.equal(notes.length, files.length - meta.length, 'every note except the index and sources has frontmatter');
+  assert.equal(new Set(notes.map(n => n.id)).size, notes.length, 'ids are unique');
+  for (const n of notes) {
+    assert.ok(n.stage && n.source, `${n.id} has a stage and a source`);
+    for (const t of n.use) assert.ok(pb.TASKS.includes(t), `${n.id}: unknown task "${t}"`);
+    const linked = [...n.links, ...[...n.body.matchAll(/\[\[([^\]]+)\]\]/g)].map(m => m[1])];
+    for (const l of linked) assert.ok(byId[l], `${n.id} links to a missing note "${l}"`);
+    assert.ok(n.body.split(/\s+/).length < 400, `${n.id} stays short`);
+  }
+  const index = fs.readFileSync(path.join(pb.CREATIVE_DIR, '00-index.md'), 'utf8');
+  for (const n of notes) assert.ok(index.includes(`](${n.file})`), `the index lists ${n.id}`);
+});
+
+test('every generation task gets notes, and the version is stable', () => {
+  for (const t of pb.TASKS) assert.ok(pb.forTask(t).length > 500, `notes for ${t}`);
+  assert.ok(!pb.forTask('concepts').includes('[['), 'links are flattened in prompts');
+  assert.match(pb.version(), /^[0-9a-f]{10}$/);
+  assert.equal(pb.version(), pb.version());
+});
+
+test('the vocabularies in code match the notes', () => {
+  const has = (id, values) => { for (const v of values) assert.ok(byId[id].body.includes(v), `${id} defines "${v}"`); };
+  has('create-angles', pb.ANGLE_TYPES);
+  has('create-hook-types', pb.HOOK_TYPES);
+  has('explain-awareness', pb.AWARENESS);
+  has('create-hook-tests', pb.HOOK_TESTS);
+  has('refine-iterate', pb.ELEMENTS);
+  has('create-script-frameworks', pb.FRAMEWORKS);
+  has('create-lines', pb.LINE_FAMILIES);
+  has('create-language-qa', BANNED.filter(w => !['game changer', 'mouthwatering'].includes(w)));
+  assert.equal(pb.pick(' Identity ', pb.HOOK_TYPES), 'identity');
+  assert.equal(pb.pick('vibes', pb.HOOK_TYPES), null);
+  const k = pb.hookChecks({ true: true, '3_second': true, extra: true });
+  assert.deepEqual(Object.keys(k), pb.HOOK_TESTS);
+  assert.equal(pb.passCount(k), 2);
+});
+
+test('copy check flags the generic, not the specific', () => {
+  assert.deepEqual(lint('02:47. Fridge: empty. Opinions: none.', { onScreen: true }), []);
+  const bad = lint('Unlock delicious meals — treat yourself! #food', { onScreen: true, maxWords: 5 });
+  for (const x of ['generic: "unlock"', 'generic: "delicious"', 'generic: "treat yourself"', 'exclamation mark on screen', 'hashtag on screen']) assert.ok(bad.includes(x), x);
+  assert.ok(bad.some(x => x.startsWith('dash')));
+  assert.ok(bad.some(x => x.includes('words (max 5)')));
+  assert.deepEqual(lint('Essentially, the tastiest'), [], 'whole words only');
+  assert.equal(words('“Anything is fine.” The group chat, 45 minutes later.'), 9);
+});
+
+test('script timing follows the budget', () => {
+  const ok = { duration: 10, beats: [{ start: 0.2, end: 2.5, text: 'Me: I am full.' }, { start: 2.7, end: 8, text: 'DIFFERENT STOMACH.' }],
+    voice: [{ start: 0.3, end: 2.3, text: 'I am full.' }], caption: 'Dinner stomach: closed. #FeedMe', cta: 'Stop scrolling. Just eat.' };
+  assert.deepEqual(scriptIssues(ok), []);
+  const late = scriptIssues({ ...ok, beats: [{ start: 1.6, end: 3, text: 'Late hook' }],
+    voice: [{ start: 1, end: 2, text: 'one two three four five six' }], cta: 'Order now, it is so good!' });
+  assert.ok(late.some(x => x.startsWith('first on-screen text at 1.6s')));
+  assert.ok(late.some(x => x.includes('words/s (max 2.5)')));
+  assert.ok(late.some(x => x.startsWith('CTA:')));
+});
+
+test('sample size per variant (95% confidence, 80% power)', () => {
+  assert.equal(requiredSample(0.25, 0.2), 1248);   // hook rate 25% → 30%
+  assert.equal(requiredSample(0.01, 0.5), 7747);   // CTR 1.0% → 1.5%
+  assert.equal(requiredSample(0.01, 0.2), 42691);  // share rate 1% → 1.2%: about 42,700, as in the note's table
+  assert.equal(requiredSample(0.6, 1), null);
+  assert.equal(requiredSample(0, 0.2), null);
+});

@@ -106,6 +106,22 @@ test('whole loop, end to end', async () => {
   await waitFor(() => one(`SELECT concepts_status s FROM sprints WHERE id = ?`, sid).s === 'done');
   const concepts = all('SELECT * FROM concepts WHERE sprint_id = ? ORDER BY id', sid);
   assert.equal(concepts.length, 12);
+  // every concept is tagged with the slip-box vocabulary and the playbook version it was written with
+  for (const c of concepts) {
+    assert.ok(c.angle_type && c.hook_type && c.awareness_stage && c.playbook_version, `concept ${c.id} is tagged`);
+    assert.equal(Object.keys(JSON.parse(c.hook_checks)).length, 7);
+  }
+  assert.ok(new Set(concepts.map(c => c.angle_type)).size >= 3);
+  const sprintPage = (await get(`/sprints/${sid}`, A)).text;
+  assert.match(sprintPage, /after Gate 1/, 'hook tests stay hidden until Gate 1, like the pre-score');
+  assert.match(sprintPage, /each variant needs about this many views, by baseline share rate: 0\.5% → 85,861/);
+  assert.match(errMsg(await post(`/concepts/${concepts[0].id}/script`, A, { duration: '10' })), /Gate 1/, 'no script before Gate 1');
+
+  // -------- campaign lines for the sprint
+  await post(`/sprints/${sid}/lines`, A);
+  await waitFor(() => one(`SELECT lines_status s FROM sprints WHERE id = ?`, sid).s === 'done');
+  assert.equal(one('SELECT COUNT(*) n FROM campaign_lines WHERE sprint_id = ?', sid).n, 12);
+  assert.match((await get(`/sprints/${sid}`, A)).text, /End cards[\s\S]*Caption openers/);
 
   // -------- Gate 1
   assert.match((await get('/gates', D)).text, /This is us/);
@@ -119,6 +135,18 @@ test('whole loop, end to end', async () => {
   assert.equal(one('SELECT status FROM concepts WHERE id = ?', concepts[4].id).status, 'proposed');
   assert.equal(one(`SELECT COUNT(*) n FROM concepts WHERE status = 'brand_ok'`).n, 4);
   assert.match(one('SELECT no_example FROM brand_rules WHERE id = 16').no_example, /Hook 12/);
+
+  // -------- a script for an approved concept, exported for make_videos.py
+  await post(`/concepts/${concepts[0].id}/script`, A, { duration: '10' });
+  await waitFor(() => one('SELECT script_status s FROM concepts WHERE id = ?', concepts[0].id).s === 'done');
+  const conceptPage = (await get(`/concepts/${concepts[0].id}`, A)).text;
+  assert.match(conceptPage, /setup-payoff · 10 s/);
+  assert.match(conceptPage, /Download for make_videos.py/);
+  const item = await (await fetch(`${base}/concepts/${concepts[0].id}/campaign.json`, { headers: { cookie: A } })).json();
+  assert.match(item.id, /^fm-s\d{2}-c\d+$/);
+  assert.equal(item.duration, 10);
+  assert.ok(item.beats.length >= 1 && item.beats[0].start <= 1);
+  assert.equal(item.provenance.concept_id, concepts[0].id);
 
   // -------- Gate 2
   assert.match(errMsg(await post('/gates/panel/members', A, { first_name: 'No consent' })), /consent/);
@@ -210,6 +238,10 @@ test('whole loop, end to end', async () => {
   // -------- iterate x5 on the winner
   await post(`/sprints/${sid}/decide`, D, { outcome: 'Iterate ×5', variant_id: String(v1), note: 'More hooks on the group chat' });
   await waitFor(() => one('SELECT COUNT(*) n FROM concepts WHERE parent_id = ?', ids[0]).n === 5);
+  for (const c of all('SELECT * FROM concepts WHERE parent_id = ?', ids[0])) {
+    assert.equal(JSON.parse(c.changed).length, 1, 'a variation changes one element');
+    assert.ok(c.kept);
+  }
 
   // -------- rulebook complete, close sprint, learnings
   const rules = all('SELECT * FROM brand_rules');
@@ -219,7 +251,14 @@ test('whole loop, end to end', async () => {
   await post('/brand', D, brandForm);
   assert.match(errMsg(await post(`/sprints/${sid}/close`, D, { learning: ' ' })), /learned/);
   await post(`/sprints/${sid}/close`, D, { learning: 'The tension is social: people send what describes their friends.' });
-  assert.match((await get('/learnings', A)).text, /The tension is social/);
+  const learnPage = (await get('/learnings', A)).text;
+  assert.match(learnPage, /The tension is social/);
+  // tag evidence: the two organic variants have 5000 views each
+  const { tagStats } = await import('../lib/learnings.js');
+  const hookRows = tagStats().filter(t => t.key === 'hook_type');
+  assert.equal(hookRows.reduce((n, t) => n + t.variants, 0), 2);
+  assert.match(learnPage, /What works, by tag/);
+  assert.ok(learnPage.includes(`<td>${concepts[0].hook_type}</td>`));
 
   // -------- dashboard: every step ticked
   const dash = (await get('/', D)).text;
@@ -232,7 +271,11 @@ test('whole loop, end to end', async () => {
   const { run } = await import('../lib/db.js');
   run(`UPDATE sprints SET concepts_status = 'pending' WHERE id = ?`, sid);
   run(`UPDATE radar_items SET analysis_status = 'pending' WHERE id = (SELECT MIN(id) FROM radar_items)`);
+  run(`UPDATE concepts SET script_status = 'pending' WHERE id = ?`, concepts[0].id);
+  run(`UPDATE sprints SET lines_status = 'pending' WHERE id = ?`, sid);
   const rec = recoverInterrupted();
+  assert.equal(one('SELECT script_status s FROM concepts WHERE id = ?', concepts[0].id).s, 'error');
+  assert.equal(one('SELECT lines_status s FROM sprints WHERE id = ?', sid).s, 'error');
   assert.deepEqual([rec.radar, rec.concepts], [1, 1]);
   assert.equal(one('SELECT concepts_status s FROM sprints WHERE id = ?', sid).s, 'error');
   await waitFor(() => one(`SELECT COUNT(*) n FROM radar_items WHERE analysis_status = 'pending'`).n === 0);

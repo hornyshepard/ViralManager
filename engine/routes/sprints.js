@@ -7,7 +7,11 @@ import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, run, tx, json, today, addDays, CHANNELS, RUNGS, OUTCOMES } from '../lib/db.js';
 import { html, raw, page, flash, options, statusPill, statusLabel, pct, localTime } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
-import { METRICS, evaluateSprint, latestMetrics, rate, currentRules } from '../lib/evaluate.js';
+import { METRICS, evaluateSprint, latestMetrics, rate, currentRules, requiredSample, BASELINES } from '../lib/evaluate.js';
+import * as playbook from '../lib/playbook.js';
+import { lint, scriptIssues, LINE_MAX_WORDS } from '../lib/copylint.js';
+import { tagStats } from '../lib/learnings.js';
+import { SCRIPT_DURATIONS } from '../lib/claude.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as jobs from '../lib/jobs.js';
 import { kbChips } from './knowledge.js';
@@ -29,6 +33,14 @@ const ASSET_KINDS = ['AI prototype', 'real footage', 'static', 'poster', 'merch 
 const back = (res, url, msg, bad = false) => res.redirect(`${url}${url.includes('?') ? '&' : '?'}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
 const num = v => (v === '' || v === undefined || v === null || Number.isNaN(Number(v)) ? null : Number(v));
 const getSprint = id => one('SELECT * FROM sprints WHERE id = ?', Number(id));
+
+// Slip-box tags on a concept (creative/4-create). Hook tests are Claude's self-assessment: hidden until Gate 1, like the pre-score.
+const tagLine = c => [c.angle_type, c.hook_type && `${c.hook_type} hook`, c.awareness_stage].filter(Boolean).join(' · ');
+const checksOf = c => json(c.hook_checks, null);
+const testsText = c => { const k = checksOf(c); return k ? `${playbook.passCount(k)}/${playbook.HOOK_TESTS.length}` : '–'; };
+const failedTests = c => { const k = checksOf(c); return k ? playbook.HOOK_TESTS.filter(t => !k[t]) : []; };
+const canScript = c => !['proposed', 'brand_no'].includes(c.status);
+const LINE_LABELS = { campaign: 'Campaign lines', end_card: 'End cards', caption_opener: 'Caption openers' };
 
 // ---------------------------------------------------------------- list & create
 sprints.get('/sprints', requireUser, (req, res) => {
@@ -92,6 +104,9 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
   const admin = req.user.role === 'admin';
   const locked = Boolean(rules.locked_at);
   const pending = s.concepts_status === 'pending';
+  const lines = all('SELECT * FROM campaign_lines WHERE sprint_id = ? ORDER BY id DESC', s.id);
+  const linesPending = s.lines_status === 'pending';
+  const sizes = (BASELINES[rules.primary_metric] || []).map(b => `${+(b * 100).toFixed(2)}% → ${requiredSample(b, rules.threshold_rel)?.toLocaleString('en') || '–'}`);
   res.send(page(req, `Sprint ${s.number}`, html`
     ${flash(req)}
     <p><a href="/sprints">← Sprints</a></p>
@@ -118,17 +133,20 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
       </form>
       ${admin && !locked ? html`<form method="post" action="/sprints/${s.id}/lock"><button class="primary">Lock the rules and start the test</button></form>` : ''}
       ${['hook_rate', 'ctr', 'conversion', 'save_rate'].includes(rules.primary_metric) ? html`<p class="small bad-text">${METRICS[rules.primary_metric].label} is not in TikTok's API for organic posts (it gives views, likes, comments and shares). For organic variants, enter ${METRICS[rules.primary_metric].help.replace(' / ', ' and ')} by hand from TikTok analytics, or pick share rate / like rate.</p>` : ''}
-      <p class="small muted">Reference: a hook rate difference of 25% vs 30% shows at ~1,250 impressions per variant; CTR 1.0% vs 1.5% at ~7,700.</p>
+      <p class="small muted">To detect +${Math.round(rules.threshold_rel * 100)}% at 95% confidence and 80% power, each variant needs about this many ${METRICS[rules.primary_metric].den}, by baseline ${METRICS[rules.primary_metric].label.toLowerCase()}: ${sizes.join(' · ')}. If a variant cannot reach it by the decision date, test a bigger difference or move the test to paid.</p>
     </section>
 
     <section class="card">
       <div class="row between"><h2>Concepts</h2>
         <form method="post" action="/sprints/${s.id}/generate"><button class="primary" ${pending ? raw('disabled') : ''}>${pending ? 'Claude is writing…' : 'Generate 12 concepts'}</button></form></div>
       ${s.concepts_status === 'error' ? html`<p class="bad-text">${s.concepts_error}</p>` : ''}
-      <table class="tbl"><thead><tr><th>Hook</th><th>Angle</th><th>Format</th><th>Pre-score</th><th>Gate 1</th><th>Status</th></tr></thead>
+      <table class="tbl"><thead><tr><th>Hook</th><th>Angle</th><th>Format</th><th>Pre-score</th><th>Hook tests</th><th>Gate 1</th><th>Status</th></tr></thead>
       <tbody>${concepts.map(c => html`<tr>
-        <td><a href="/concepts/${c.id}">${c.hook}</a>${c.parent_id ? html` <span class="small muted">variation of #${c.parent_id}</span>` : ''}</td>
-        <td>${c.angle}</td><td>${c.format}</td><td>${c.status === 'proposed' ? 'hidden until Gate 1' : `${c.prescore}/5`}</td><td>${c.g1 ? `${c.g1}/5` : '–'}</td><td>${statusPill(c.status)}</td></tr>`)}</tbody></table>
+        <td><a href="/concepts/${c.id}">${c.hook}</a>${c.parent_id ? html` <span class="small muted">variation of #${c.parent_id}${c.changed ? `, changes ${json(c.changed, []).join(' + ')}` : ''}</span>` : ''}
+          ${lint(c.hook, { onScreen: true }).length ? html`<span class="small bad-text">· ${lint(c.hook, { onScreen: true }).join(', ')}</span>` : ''}</td>
+        <td>${c.angle}${tagLine(c) ? html`<br><span class="small muted">${tagLine(c)}</span>` : ''}</td><td>${c.format}</td>
+        <td>${c.status === 'proposed' ? 'hidden until Gate 1' : `${c.prescore}/5`}</td><td>${c.status === 'proposed' ? 'after Gate 1' : testsText(c)}</td>
+        <td>${c.g1 ? `${c.g1}/5` : '–'}</td><td>${statusPill(c.status)}</td></tr>`)}</tbody></table>
       <details><summary>Add a concept by hand</summary>
         <form method="post" action="/sprints/${s.id}/concepts" class="grid-form">
           <label class="span2">Hook (the on-screen text) <input name="hook" required maxlength="400"></label>
@@ -137,7 +155,22 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
           <label class="span2">Mechanism <input name="mechanism"></label>
           <button>Add</button>
         </form></details>
-    </section>`, { refresh: pending ? 4 : 0 }));
+    </section>
+
+    <section class="card">
+      <div class="row between"><h2>Lines and slogans</h2>
+        <form method="post" action="/sprints/${s.id}/lines"><button ${linesPending ? raw('disabled') : ''}>${linesPending ? 'Claude is writing…' : 'Write 12 lines'}</button></form></div>
+      <p class="small muted">Slogans for this sprint: campaign lines, end cards and caption openers, written with the slip-box (creative/4-create/create-lines.md). Copy flags come from the language check.</p>
+      ${s.lines_status === 'error' ? html`<p class="bad-text">${s.lines_error}</p>` : ''}
+      ${playbook.LINE_FAMILIES.map(f => {
+        const list = lines.filter(l => l.family === f);
+        return list.length ? html`<h3>${LINE_LABELS[f]}</h3><ul class="plain">${list.map(l => {
+          const flags = lint(l.text, { onScreen: f !== 'caption_opener', maxWords: LINE_MAX_WORDS[f] });
+          return html`<li><b>${l.text}</b> <span class="small muted">${[l.angle_type, l.hook_type && `${l.hook_type} hook`].filter(Boolean).join(' · ')}${l.why ? ` · ${l.why}` : ''}</span>${flags.length ? html` <span class="small bad-text">· ${flags.join(', ')}</span>` : ''}</li>`;
+        })}</ul>` : '';
+      })}
+      ${lines.length ? '' : html`<p class="muted">No lines yet.</p>`}
+    </section>`, { refresh: pending || linesPending ? 4 : 0 }));
 });
 
 sprints.post('/sprints/:id/rules', requireUser, requireAdmin, (req, res) => {
@@ -176,6 +209,16 @@ sprints.post('/sprints/:id/generate', requireUser, (req, res) => {
   res.redirect(`/sprints/${s.id}`);
 });
 
+sprints.post('/sprints/:id/lines', requireUser, (req, res) => {
+  const s = getSprint(req.params.id);
+  if (!s) return res.status(404).send('Not found');
+  if (s.lines_status !== 'pending') {
+    run(`UPDATE sprints SET lines_status = 'pending' WHERE id = ?`, s.id);
+    jobs.spawn(jobs.lines(s.id));
+  }
+  res.redirect(`/sprints/${s.id}`);
+});
+
 sprints.post('/sprints/:id/concepts', requireUser, (req, res) => {
   const s = getSprint(req.params.id);
   const b = req.body;
@@ -198,7 +241,9 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
   const variants = all('SELECT * FROM variants WHERE concept_id = ? ORDER BY id', c.id);
   const radar = json(c.radar_item_ids, []);
   const canTest = ['panel_ok', 'testing'].includes(c.status);
-  const caption = `${c.hook}\n\nFeed Me. Stop scrolling. Just eat.\n#FeedMe #FoodHumor`;
+  const sc = json(c.script, null);
+  const scIssues = sc ? scriptIssues(sc) : [];
+  const caption = sc?.caption || `${c.hook}\n\nFeed Me. Stop scrolling. Just eat.\n#FeedMe #FoodHumor`;
   res.send(page(req, 'Concept', html`
     ${flash(req)}
     <p><a href="/sprints/${s.id}">← Sprint ${s.number}</a></p>
@@ -208,7 +253,29 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <dt>Format</dt><dd>${c.format || '–'}</dd><dt>Codes</dt><dd>${c.codes_used || '–'}</dd>
         <dt>Claude pre-score</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : c.prescore ? `${c.prescore}/5 · ${c.prescore_reason}` : '–'} <span class="small muted">(rulebook v${c.brand_version}, ${c.source})</span></dd>
         <dt>From the Radar</dt><dd>${radar.length ? radar.map(id => html`<a href="/radar/${id}">#${id}</a> `) : '–'}</dd>
-        <dt>Built on</dt><dd>${json(c.kb_refs, []).length ? kbChips(json(c.kb_refs, [])) : html`<span class="muted">no knowledge-base note</span>`}</dd></dl>
+        <dt>Built on</dt><dd>${json(c.kb_refs, []).length ? kbChips(json(c.kb_refs, [])) : html`<span class="muted">no knowledge-base note</span>`}</dd>
+        <dt>Tags</dt><dd>${tagLine(c) || '–'} ${c.playbook_version ? html`<span class="small muted">(playbook ${c.playbook_version})</span>` : ''}</dd>
+        <dt>Hook tests</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : checksOf(c) ? `${testsText(c)}${failedTests(c).length ? ` · fails: ${failedTests(c).join(', ').replace(/_/g, ' ')}` : ''}` : '–'}</dd>
+        ${c.parent_id ? html`<dt>Variation</dt><dd>of <a href="/concepts/${c.parent_id}">#${c.parent_id}</a>${c.changed ? ` · changes ${json(c.changed, []).join(' + ')}` : ''}${c.kept ? ` · keeps ${c.kept}` : ''}</dd>` : ''}
+        <dt>Copy check</dt><dd>${lint(c.hook, { onScreen: true }).join(', ') || 'clean'}</dd></dl>
+    </section>
+    <section class="card">
+      <div class="row between"><h2>Script</h2>
+        ${canScript(c) ? html`<form method="post" action="/concepts/${c.id}/script" class="row">
+          <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (sc?.duration || 10) ? raw('selected') : ''}>${d} s</option>`)}</select>
+          <button ${c.script_status === 'pending' ? raw('disabled') : ''}>${c.script_status === 'pending' ? 'Claude is writing…' : sc ? 'Rewrite the script' : 'Write the script'}</button></form>` : ''}</div>
+      ${!canScript(c) ? html`<p class="muted">A script is written once the concept passes Gate 1.</p>` : ''}
+      ${c.script_status === 'error' ? html`<p class="bad-text">${c.script_error}</p>` : ''}
+      ${sc ? html`
+        <p class="small muted">${sc.framework} · ${sc.duration} s · playbook ${sc.playbook_version || '–'}${sc.mode === 'demo' ? ' · demo' : ''}</p>
+        <table class="tbl"><thead><tr><th>Time</th><th>On screen</th></tr></thead><tbody>${sc.beats.map(b => html`<tr><td>${b.start}–${b.end} s</td><td>${b.style === 'coral' ? html`<b>${b.text}</b>` : b.text}</td></tr>`)}</tbody></table>
+        ${sc.voice.length ? html`<h3>Voice</h3><ul class="plain">${sc.voice.map(v => html`<li>${v.start}–${v.end} s · "${v.text}"</li>`)}</ul>` : ''}
+        ${sc.shots.length ? html`<h3>Shots</h3><ul class="plain">${sc.shots.map(v => html`<li>${v.start}–${v.end} s · ${v.action}</li>`)}</ul>` : ''}
+        <details><summary>Footage prompt (silent, no text in the picture)</summary><p>${sc.prompt}</p></details>
+        <p><b>Caption:</b> ${sc.caption}</p><p><b>End card:</b> ${sc.cta}</p>
+        ${scIssues.length ? html`<ul class="small bad-text">${scIssues.map(i => html`<li>${i}</li>`)}</ul>` : html`<p class="small">Timing and copy checks pass.</p>`}
+        ${sc.duration <= 10 ? html`<p><a class="button" href="/concepts/${c.id}/campaign.json">Download for make_videos.py</a></p>`
+        : html`<p class="small muted">A Runway take is at most 10 s, so a ${sc.duration} s script needs two takes and is not exported as one campaign item.</p>`}` : ''}
     </section>
     <section class="card"><h2>Votes</h2>
       ${votes.length ? html`<ul class="plain">${votes.map(v => html`<li>Gate ${v.gate} · ${v.name || v.first_name || 'deleted member'}: ${v.vote ? 'YES' : 'NO'}${v.score ? ` · ${v.score}/5` : ''}${v.reason ? ` · "${v.reason}"` : ''}</li>`)}</ul>` : html`<p class="muted">No votes yet.</p>`}
@@ -237,7 +304,35 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
           <label class="span2">Caption <textarea name="caption" rows="4">${caption}</textarea></label>
           <button class="primary">Start the variant</button></form>`}
       ${canTest ? html`<form method="post" action="/concepts/${c.id}/iterate"><button>Generate 5 variations of this concept</button></form>` : ''}
-    </section>`));
+    </section>`, { refresh: c.script_status === 'pending' ? 4 : 0 }));
+});
+
+sprints.post('/concepts/:id/script', requireUser, (req, res) => {
+  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  if (!c) return res.status(404).send('Not found');
+  if (!canScript(c)) return back(res, `/concepts/${c.id}`, 'A script is written once the concept passes Gate 1.', true);
+  if (c.script_status !== 'pending') {
+    run(`UPDATE concepts SET script_status = 'pending' WHERE id = ?`, c.id);
+    jobs.spawn(jobs.script(c.id, num(req.body.duration)));
+  }
+  res.redirect(`/concepts/${c.id}`);
+});
+
+// The script as one campaign.json item for make_videos.py (the ViralManager video pipeline).
+sprints.get('/concepts/:id/campaign.json', requireUser, (req, res) => {
+  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  const sc = c && json(c.script, null);
+  if (!sc) return res.status(404).send('No script yet');
+  const s = getSprint(c.sprint_id);
+  const firstRadar = json(c.radar_item_ids, [])[0];
+  const item = {
+    id: `fm-s${String(s.number).padStart(2, '0')}-c${c.id}`, title: String(c.hook).split('\n')[0].slice(0, 80),
+    source_url: firstRadar ? one('SELECT url FROM radar_items WHERE id = ?', firstRadar)?.url || '' : '',
+    idea: c.hook, duration: sc.duration, seed: 100000 + c.id, prompt: sc.prompt, hook: sc.hook,
+    beats: sc.beats, voice: sc.voice, caption: sc.caption, cta: sc.cta,
+    provenance: { concept_id: c.id, framework: sc.framework, playbook_version: sc.playbook_version, brand_version: c.brand_version, tags: tagLine(c) },
+  };
+  res.set('Content-Disposition', `attachment; filename="${item.id}.json"`).json(item);
 });
 
 sprints.post('/concepts/:id/assets', requireUser, upload.single('file'), (req, res) => {
@@ -514,6 +609,12 @@ sprints.get('/learnings', requireUser, (req, res) => {
     ${flash(req)}
     <h1>What we learned</h1>
     <p class="muted">Over time, this history becomes the examples Claude learns your taste from.</p>
+    <section class="card"><h2>What works, by tag</h2>
+      <p class="small muted">Share rate of organic variants with at least 500 views, grouped by the concept's tags. Signal, not proof: organic reach is not controlled. This table goes into every new concept generation.</p>
+      ${tagStats().length ? html`<table class="tbl"><thead><tr><th>Tag</th><th>Value</th><th>Variants</th><th>Views</th><th>Share rate</th></tr></thead>
+        <tbody>${tagStats().map(t => html`<tr><td>${t.dimension}</td><td>${t.value}</td><td>${t.variants}</td><td>${t.views.toLocaleString('en')}</td><td>${pct(t.rate)}</td></tr>`)}</tbody></table>`
+      : html`<p class="muted">No tagged variant has 500 views yet.</p>`}
+    </section>
     ${list.map(s => {
       const ds = all('SELECT d.*, v.label FROM decisions d LEFT JOIN variants v ON v.id = d.variant_id WHERE d.sprint_id = ?', s.id);
       return html`<section class="card"><div class="row between"><h2>Sprint ${s.number}</h2><span class="muted small">${localTime(s.closed_at)}</span></div>

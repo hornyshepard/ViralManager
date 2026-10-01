@@ -12,3 +12,7 @@ production/reviews/
 *.db-shm
 *.db-wal
 .claude/
+
+# Static ads: generated visuals and typeset exports stay local (provenance is in generation-manifest.json)
+production/statics/visuals/
+production/statics/exports/
