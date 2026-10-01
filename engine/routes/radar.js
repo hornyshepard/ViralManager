@@ -10,6 +10,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { PACK_DIR, toolStatus } from '../lib/videopack.js';
 import { limit } from '../lib/ratelimit.js';
+import * as anatomy from '../lib/anatomy.js';
+import * as patterns from '../lib/patterns.js';
 
 export const radar = Router();
 const RADAR_STATUSES = ['new', 'analyzed', 'used', 'archived'];
@@ -56,7 +58,7 @@ radar.get('/radar', requireUser, (req, res) => {
   res.send(page(req, 'Radar', html`
     ${flash(req)}
     <div class="row between head"><h1>Radar</h1>
-      <div class="row"><a class="button" href="/radar/tensions">Tensions</a><a class="button" href="/radar/shortcut">iOS Shortcut</a></div></div>
+      <div class="row"><a class="button" href="/radar/patterns">Patterns</a><a class="button" href="/radar/tensions">Tensions</a><a class="button" href="/radar/shortcut">iOS Shortcut</a></div></div>
     ${(() => { const t = toolStatus(); return html`<p class="small muted">Video analysis: ${t.enabled
       ? `on · download, hook frames, cuts, music check${t.transcribe ? ', transcript' : ''}, creator baseline`
       : 'off · install ffmpeg and yt-dlp to analyze the video itself'}.</p>`; })()}
@@ -154,7 +156,72 @@ radar.post('/radar/tensions', requireUser, (req, res) => {
   res.redirect('/radar/tensions');
 });
 
+// ---------------------------------------------------------------- patterns (before /radar/:id)
+const x = s => (s.median === null ? '–' : `${s.median.toFixed(1)}×`);
+const pc = s => (s.median === null ? '–' : `${(s.median * 100).toFixed(2)}%`);
+const num = s => (s.median === null ? '–' : Math.round(s.median).toLocaleString('en-GB'));
+const cell = (s, f) => html`<td class="num">${f(s)} <span class="small muted">n=${s.n}</span></td>`;
+
+radar.get('/radar/patterns', requireUser, (req, res) => {
+  const dims = Object.keys(anatomy.DIMENSIONS);
+  const d = dims.includes(req.query.d) ? req.query.d : 'hook_type';
+  const platform = ['all', 'tiktok', 'instagram'].includes(req.query.p) ? req.query.p : 'all';
+  const age = [0, 7, 30].includes(Number(req.query.age ?? 7)) ? Number(req.query.age ?? 7) : 7;
+  const conf = req.query.conf === 'sure' ? 'sure' : 'all';
+  const list = patterns.rows();
+  const g = patterns.group(list, d, { platform, minAgeDays: age, minConfidence: conf === 'sure' ? anatomy.REVIEW_BELOW : 0 });
+  const def = anatomy.DIMENSIONS[d];
+  const outdated = patterns.outdated(list);
+  const link = o => `/radar/patterns?${new URLSearchParams({ d, p: platform, age, conf, ...o })}`;
+  const left = [[g.excluded.duplicate, 'duplicates'], [g.excluded.unlabeled, 'not labeled yet'], [g.excluded.young, `younger than ${age} days`],
+    [g.excluded.unsure, conf === 'sure' ? 'unclear or unsure' : 'unclear'], [g.excluded.platform, 'other platform']].filter(([n]) => n);
+  res.send(page(req, 'Patterns', html`
+    ${pageHead({ back: ['/radar', 'Radar'], title: 'Patterns',
+      lead: 'The saves grouped by one label. Claude gives the labels without seeing the numbers; the numbers are joined here. Medians describe this sample, not what made a video work. A dash means unknown, never zero.' })}
+    ${flash(req)}
+    <div class="chips">${dims.map(k => html`<a class="${k === d ? 'on' : ''}" href="${link({ d: k })}">${anatomy.DIMENSIONS[k].label}</a>`)}</div>
+    <form method="get" action="/radar/patterns" class="row">
+      <input type="hidden" name="d" value="${d}">
+      <select name="p">${[['all', 'TikTok and Instagram'], ['tiktok', 'TikTok'], ['instagram', 'Instagram']].map(([v, l]) => html`<option value="${v}" ${v === platform ? raw('selected') : ''}>${l}</option>`)}</select>
+      <select name="age">${[[0, 'Any age'], [7, 'Older than 7 days'], [30, 'Older than 30 days']].map(([v, l]) => html`<option value="${v}" ${v === age ? raw('selected') : ''}>${l}</option>`)}</select>
+      <select name="conf">${[['all', 'All labels'], ['sure', `Only confident labels (${Math.round(anatomy.REVIEW_BELOW * 100)}%+)`]].map(([v, l]) => html`<option value="${v}" ${v === conf ? raw('selected') : ''}>${l}</option>`)}</select>
+      <button>Apply</button>
+    </form>
+    ${outdated.length ? html`<section class="card"><form method="post" action="/radar/patterns/relabel" class="row between">
+      <span>${outdated.length} analyzed save${outdated.length === 1 ? ' has' : 's have'} no labels from the current schema yet. Labelling reuses the frames already measured: one Claude call each, no new download.</span>
+      <button class="primary">Label them</button></form></section>` : ''}
+    <section class="card">
+      <h2>${def.label} <span class="small muted">· ${def.question}</span></h2>
+      <p class="small">${g.all.n} save${g.all.n === 1 ? '' : 's'} in the table · all of them: ${x(g.all.outlier)} the creator's median (n=${g.all.outlier.n}),
+        share rate ${pc(g.all.shareRate)} (n=${g.all.shareRate.n})${left.length ? ` · left out: ${left.map(([n, why]) => `${n} ${why}`).join(', ')}` : ''}${g.ageUnknown ? ` · ${g.ageUnknown} with an unknown date` : ''}.</p>
+      ${g.groups.length ? html`<table class="tbl"><thead><tr><th>${def.label}</th><th class="num">Saves</th><th class="num">× creator median</th><th class="num">Share rate</th><th class="num">Views</th><th class="num">Likes</th><th>Examples</th></tr></thead>
+        <tbody>${g.groups.map(row => html`<tr>
+          <td><b>${anatomy.label(row.value)}</b><br><span class="small muted">${def.values[row.value]}</span></td>
+          <td class="num">${row.n}</td>${cell(row.outlier, x)}${cell(row.shareRate, pc)}${cell(row.views, num)}${cell(row.likes, num)}
+          <td class="small">${row.items.slice(0, 5).map(i => html`<a href="/radar/${i.id}">#${i.id}${i.author ? ` ${i.author}` : ''}</a><br>`)}${row.items.length > 5 ? `+${row.items.length - 5} more` : ''}</td>
+        </tr>`)}</tbody></table>`
+      : html`<p class="muted">No labeled saves match these filters yet.</p>`}
+      <p class="small muted">"× creator median": the video's views over the median of the creator's last 30 videos (TikTok). Instagram gives no views without a login, so its saves count under Likes only. A group of 1-2 saves is an anecdote, not a pattern.</p>
+    </section>`));
+});
+
+radar.post('/radar/patterns/relabel', requireUser, (req, res) => {
+  const ids = patterns.outdated(patterns.rows());
+  for (const id of ids) jobs.spawn(jobs.relabelRadar(id));
+  res.redirect(`/radar/patterns?ok=${encodeURIComponent(`Labelling ${ids.length} save${ids.length === 1 ? '' : 's'}, one at a time. Refresh in a minute.`)}`);
+});
+
 // ---------------------------------------------------------------- detail
+// The anatomy labels as links into Patterns. A label Claude was unsure of is muted and marked "?".
+function labelsView(an) {
+  if (an?.version !== anatomy.VERSION) return html`<p class="small muted">No labels from the current schema yet: Radar → Patterns → "Label them".</p>`;
+  return html`<div class="tags">${Object.entries(anatomy.DIMENSIONS).map(([k, def]) => {
+    const l = an.labels[k];
+    const unsure = l.value === 'unclear' || l.confidence < anatomy.REVIEW_BELOW;
+    return html`<a class="pill ${unsure ? 'muted' : ''}" href="/radar/patterns?d=${k}" title="${def.values[l.value] || 'not enough to tell'} · confidence ${Math.round(l.confidence * 100)}%">${def.label}: ${anatomy.label(l.value)}${unsure ? ' ?' : ''}</a>`;
+  })}</div>`;
+}
+
 function analysisView(a, mode) {
   if (a.format_name === undefined) {
     // Items analyzed before the format schema existed.
@@ -168,6 +235,7 @@ function analysisView(a, mode) {
     ${nc ? html`<div class="verdict ${nc.verdict === 'matches' ? 'ok' : nc.verdict === 'does not match' ? 'bad' : 'warn'}">Curator's note vs the video: ${nc.verdict}. <span class="small">${nc.comment}</span></div>` : ''}
     <h3>${a.format_name} <span class="pill">${a.fit_score}/5 fit</span></h3>
     <p>${a.format_definition}</p>
+    ${labelsView(a.anatomy)}
     <dl class="dl">
       <dt>Mechanics</dt><dd>${a.mechanics}</dd>
       <dt>Hook</dt><dd>${[a.hook?.visual && `Visual: ${a.hook.visual}`, a.hook?.verbal && `Verbal: ${a.hook.verbal}`,

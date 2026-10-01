@@ -3,6 +3,7 @@
 import { config, modes } from './config.js';
 import * as videopack from './videopack.js';
 import * as kb from './knowledge.js';
+import * as anatomy from './anatomy.js';
 import * as playbook from './playbook.js';
 
 const SYSTEM = `You are the brand strategist for FeedMe (feedmeplzthanks), a swipe-based food delivery app for Gen Z students in Amsterdam.
@@ -71,7 +72,8 @@ function cleanAnalysis(r) {
     format_definition: str(r.format_definition, 600),
     mechanics: str(r.mechanics, 800),
     hook: { visual: str(r.hook?.visual, 300), verbal: str(r.hook?.verbal, 300), on_screen_text: str(r.hook?.on_screen_text, 300), why: str(r.hook?.why, 400) },
-    structure: arr(r.structure, 8).map(b => ({ t: str(b.t, 20), block: str(b.block, 40), what: str(b.what, 300), job: str(b.job, 200) })),
+    structure: arr(r.structure, 8).map(b => ({ t: str(b.t, 20), block: anatomy.beat(b.block), what: str(b.what, 300), job: str(b.job, 200) })),
+    anatomy: anatomy.clean(r.anatomy),
     keep: str(r.keep, 500),
     avoid: str(r.avoid, 500),
     weak_points: arr(r.weak_points, 5).map(x => str(x, 300)),
@@ -112,13 +114,17 @@ export async function analyzeRadarItem(item, brand, pack = null, images = [], kb
       fit_score: 4,
       basis: hasPack ? 'demo (video pack measured, not read by Claude)' : 'demo',
       video_summary: hasPack ? `[demo] Measured: ${facts}.` : '',
-      performance: hasPack && pack.stats?.share_rate !== null ? `[demo] Share rate ${(pack.stats.share_rate * 100).toFixed(2)}%.` : '',
       note_check: { verdict: 'partly', comment: '[demo] Claude has not compared the note with the video yet.' },
       kb_refs: kbNotes.slice(0, 1).map(n => n.id),
+      // demo labels vary with the save, so Patterns has groups to show
+      anatomy: Object.fromEntries(Object.entries(anatomy.DIMENSIONS).map(([k, v], i) => {
+        const values = Object.keys(v.values);
+        return [k, { value: values[(Number(item.id || 0) + i) % values.length], confidence: 0.9 }];
+      })),
     });
   }
   const seen = hasPack
-    ? `You CAN see the video through ${images.length} contact-sheet image(s), and you have its measurements and transcript below. Describe only what you see or what the measurements say.\n\nVIDEO PACK\n${videopack.packBrief(pack)}`
+    ? `You CAN see the video through ${images.length} contact-sheet image(s), and you have its measurements and transcript below. Describe only what you see or what the measurements say. You are not given its views, likes or shares, on purpose: describe and label the video itself, not its success.\n\nVIDEO PACK\n${videopack.packBrief(pack, { blind: true })}`
     : 'You have NOT seen the video, only the data above. Infer the format where you can and mark every inference.';
   const r = await ask(`FeedMe rulebook:
 ${brand}
@@ -137,13 +143,13 @@ Return a JSON object with these keys:
 video_summary (what actually happens in the video, second by second where you can, 2-4 sentences),
 format_name (short, memorable name for the format), format_definition (2-3 sentences so someone can repeat it),
 mechanics (why it holds attention, which loop it opens, which emotion, what the viewer does at the end),
-hook {visual, verbal, on_screen_text (exact text visible in the first seconds), why}, structure (array of {t, block, what, job}, 3-6 beats with real timings),
-performance (what the numbers say: share rate, outlier vs the creator's usual, and what that suggests),
+hook {visual, verbal, on_screen_text (exact text visible in the first seconds), why}, structure (array of {t, block (one of: ${anatomy.BEATS.join(', ')}), what, job}, 3-6 beats with real timings),
 keep (what we keep in an original remake), avoid (what we must not take: footage, sound, voice, characters), weak_points (array),
 adaptations (array of exactly 3 FeedMe versions: {title, hook (in English, 5-12 words, sounds spoken), beats (3-5 beats), why}),
 note_check {verdict: "matches" | "partly" | "does not match", comment: does the video support the curator's note, and what the note missed},
 fit_score (1-5 against the rulebook), basis (what you actually used: frames, transcript, measurements, caption, note),
-kb_refs (array of knowledge-base ids used in the adaptations).`, { maxTokens: 3500, images });
+kb_refs (array of knowledge-base ids used in the adaptations),
+${anatomy.spec()}`, { maxTokens: 4500, images });
   const a = cleanAnalysis(r);
   a.kb_refs = validRefs(a.kb_refs, kbNotes);
   return a;
