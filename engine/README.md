@@ -144,6 +144,7 @@ Saves analyzed before the anatomy show **Label them** on Patterns: one Claude ca
 - **An account's page** shows its numbers (median × creator median and share rate, with sample sizes), the **label mix** (how often each label appears), its videos and its **profile**.
 - **The profile** (one Claude call, the synthesis model) is written from the account's analysed videos only: a summary, **how they win** (3-6 claims, each citing the #ids it rests on), a **playbook** of 2-4 structures with a FeedMe version (remade with our own situations and codes, never their footage, sound or characters), what **only they do**, and what they **never do** (white space). Ids outside the account are dropped. Under 5 videos the profile is marked thin. The page says when videos arrived after the profile was written.
 - **Compare** 2-4 accounts with profiles: what they share, where they split, what only one does, and what FeedMe takes. Account keys outside the comparison are dropped.
+- **From the terminal**, in `engine`: `npm run brands:study -- @nederlandsespoorwegen @fristinederland --count 12` studies the accounts, writes each profile, then compares them, printing as it goes.
 
 After content-brain's per-creator patterns and playbook (ideas only; that repository has no license).
 

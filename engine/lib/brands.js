@@ -85,14 +85,15 @@ export async function study(handleOrUrl, count, userId) {
   const ids = parseListing(stdout).slice(0, n);
   if (!ids.length) throw new Error(`No videos listed for @${handle}. The account may be private, empty or not exist.`);
   let added = 0;
+  const pending = [];
   for (const vid of ids) {
     if (one('SELECT id FROM radar_items WHERE video_id = ? OR url LIKE ?', vid, `%/video/${vid}%`)) continue;
     const r = run(`INSERT INTO radar_items (url, platform, video_id, why, signal, saved_by, author_url) VALUES (?, 'tiktok', ?, ?, 'study', ?, ?)`,
       `https://www.tiktok.com/@${handle}/video/${vid}`, vid, `Account study: @${handle}`, userId, `https://www.tiktok.com/@${handle}`);
-    jobs.spawn(jobs.analyzeRadar(Number(r.lastInsertRowid)));
+    pending.push(jobs.spawn(jobs.analyzeRadar(Number(r.lastInsertRowid))));
     added++;
   }
-  return { key: `tiktok:${handle}`, listed: ids.length, added };
+  return { key: `tiktok:${handle}`, listed: ids.length, added, jobs: pending };
 }
 
 // ---------------------------------------------------------------- profiles and comparisons (Claude)
@@ -131,10 +132,11 @@ export function startComparison(keys) {
   if (list.length < 2) throw new Error('Choose 2 to 4 accounts that have a written profile.');
   const r = run(`INSERT INTO brand_comparisons (keys, status) VALUES (?, 'pending')`, JSON.stringify(list.slice(0, 4)));
   const id = Number(r.lastInsertRowid);
-  jobs.spawn(writeComparison(id));
+  lastComparison = jobs.spawn(writeComparison(id));
   return id;
 }
 
+export let lastComparison = Promise.resolve();
 export async function writeComparison(id) {
   const c = one('SELECT * FROM brand_comparisons WHERE id = ?', id);
   try {

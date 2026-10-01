@@ -13,7 +13,8 @@
     "test": "node --test test/",
     "up": "node scripts/up.js",
     "kb:sync": "node scripts/kb-sync.js",
-    "radar:relabel": "node scripts/radar-relabel.js"
+    "radar:relabel": "node scripts/radar-relabel.js",
+    "brands:study": "node scripts/brands-study.js"
   },
   "dependencies": {
     "express": "^5.2.1",
