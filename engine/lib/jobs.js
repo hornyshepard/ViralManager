@@ -97,17 +97,40 @@ export async function analyzeRadar(id) {
       }
     }
     stage('analyzing');
-    const fresh = one('SELECT * FROM radar_items WHERE id = ?', id);
-    const kbNotes = kb.inspiration('adaptations', [fresh.why, fresh.territory, fresh.mechanism, fresh.title, pack?.speech?.text?.slice(0, 600)].join(' '));
-    const a = await claude.analyzeRadarItem(fresh, brandText(), pack, videopack.packImages(id, pack), kbNotes);
-    run(`UPDATE radar_items SET analysis = ?, analysis_status = 'done', analysis_error = NULL, analysis_mode = ?, analysis_stage = NULL,
-         status = CASE WHEN status = 'new' THEN 'analyzed' ELSE status END WHERE id = ?`, JSON.stringify(a), modes.claude, id);
+    await writeAnalysis(id, pack);
   } catch (e) {
     log('radar', id, e.message);
     run(`UPDATE radar_items SET analysis_status = 'error', analysis_error = ?, analysis_stage = NULL WHERE id = ?`, e.message, id);
   } finally {
     if (recording) { fs.rmSync(recording, { force: true }); run('UPDATE radar_items SET recording = NULL WHERE id = ?', id); }
   }
+}
+
+// Claude's reading of a save, from its video pack (or the caption and the note only), written to the row.
+async function writeAnalysis(id, pack) {
+  const fresh = one('SELECT * FROM radar_items WHERE id = ?', id);
+  const kbNotes = kb.inspiration('adaptations', [fresh.why, fresh.territory, fresh.mechanism, fresh.title, pack?.speech?.text?.slice(0, 600)].join(' '));
+  const a = await claude.analyzeRadarItem(fresh, brandText(), pack, videopack.packImages(id, pack), kbNotes);
+  run(`UPDATE radar_items SET analysis = ?, analysis_status = 'done', analysis_error = NULL, analysis_mode = ?, analysis_stage = NULL,
+       status = CASE WHEN status = 'new' THEN 'analyzed' ELSE status END WHERE id = ?`, JSON.stringify(a), modes.claude, id);
+}
+
+// Labels an analyzed save again with the current anatomy schema, from the pack it already has: no new download.
+// One at a time. If Claude fails, the previous analysis stays and the error is noted.
+let labelChain = Promise.resolve();
+export function relabelRadar(id) {
+  const p = labelChain.then(async () => {
+    const item = one('SELECT pack, analysis_status FROM radar_items WHERE id = ?', id);
+    if (!item || item.analysis_status !== 'done') return;
+    const pack = json(item.pack, null);
+    run(`UPDATE radar_items SET analysis_status = 'pending', analysis_stage = 'labelling' WHERE id = ?`, id);
+    try { await writeAnalysis(id, pack && !pack.failed ? pack : null); } catch (e) {
+      log('relabel', id, e.message);
+      run(`UPDATE radar_items SET analysis_status = 'done', analysis_error = ?, analysis_stage = NULL WHERE id = ?`, `Labelling failed: ${e.message}`, id);
+    }
+  });
+  labelChain = p.catch(() => {});
+  return p;
 }
 
 export async function tensions(runId) {

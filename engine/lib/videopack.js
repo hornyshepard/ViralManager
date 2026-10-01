@@ -245,7 +245,8 @@ export function packImages(itemId, pack, max = 3) {
     .map(f => ({ name: path.basename(f), data: fs.readFileSync(f).toString('base64') }));
 }
 
-export function packBrief(pack) {
+// blind: without the video's numbers (views, likes, shares, creator baseline), for labelling the video itself.
+export function packBrief(pack, { blind = false } = {}) {
   if (!pack) return 'No video pack: only the caption and the curator note are available.';
   const s = pack.stats || {};
   const stamps = (pack.sheets?.stamps || []).map(t => `${t}s`);
@@ -257,9 +258,9 @@ export function packBrief(pack) {
     `Editing: ${pack.cuts} scene cuts${pack.cut_times?.length ? ` at ${pack.cut_times.slice(0, 30).join(', ')}s` : ''}; average shot ${pack.avg_shot_s}s.`,
     `Audio: ${pack.music ? `${pack.music.verdict} (floor ${pack.music.floor_db} dB, median ${pack.music.median_db} dB)` : 'no audio measured'}; loudness ${pack.lufs ?? '?'} LUFS.`,
     pack.source === 'screen recording' ? '' : `Sound on ${pack.platform === 'instagram' ? 'Instagram' : 'TikTok'}: ${s.music || 'unknown'}.`,
-    pack.platform === 'instagram' && s.views == null ? 'Instagram does not show views without a login: judge the reach by likes and comments.' : '',
-    `Stats: ${s.views ?? '?'} views, ${s.likes ?? '?'} likes, ${s.comments ?? '?'} comments, ${s.shares ?? '?'} shares${s.share_rate !== null && s.share_rate !== undefined ? ` (share rate ${(s.share_rate * 100).toFixed(2)}%)` : ''}.`,
-    pack.creator ? `Creator baseline: median ${pack.creator.median_views} views over their last ${pack.creator.sample} videos, so this video is ${pack.creator.outlier}x their usual.` : 'Creator baseline: not available.',
+    !blind && pack.platform === 'instagram' && s.views == null ? 'Instagram does not show views without a login: judge the reach by likes and comments.' : '',
+    blind ? '' : `Stats: ${s.views ?? '?'} views, ${s.likes ?? '?'} likes, ${s.comments ?? '?'} comments, ${s.shares ?? '?'} shares${s.share_rate !== null && s.share_rate !== undefined ? ` (share rate ${(s.share_rate * 100).toFixed(2)}%)` : ''}.`,
+    blind ? '' : pack.creator ? `Creator baseline: median ${pack.creator.median_views} views over their last ${pack.creator.sample} videos, so this video is ${pack.creator.outlier}x their usual.` : 'Creator baseline: not available.',
     `Full caption: ${(s.description || s.title || '').slice(0, 1500)}`,
     pack.speech ? `Transcript (${pack.speech.language || '?'}, ${pack.speech.words} words):\n${pack.speech.segments.map(x => `[${x.from}-${x.to}s] ${x.text}`).join('\n').slice(0, 5000)}` : 'Transcript: none (no speech or not transcribed).',
   ].filter(Boolean).join('\n');

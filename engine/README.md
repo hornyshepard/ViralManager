@@ -121,6 +121,19 @@ Packs run one at a time. They take about 15–30 seconds per video on this lapto
 
 **Tools:** `brew install ffmpeg yt-dlp whisper-cpp`, plus the model in `data/models/ggml-small.bin` (from the whisper.cpp repository on Hugging Face). If the tools are missing, the Radar falls back to caption + note. `ENGINE_VIDEO_PACK=off` turns the pack off.
 
+## Patterns: the Radar's labels and numbers
+
+Every analysis now carries an **anatomy**: one label per dimension from a fixed vocabulary, each with a confidence, after [creator-lab](https://github.com/artemnovitckii/creator-lab)'s script anatomy (MIT), adapted to short-form brand content (`lib/anatomy.js`).
+
+- **Shared with the concepts:** hook type, angle, awareness and framework use the slip-box lists (`lib/playbook.js`, `creative/4-create/`). What works for others (Patterns) and for us (Learnings) can be read side by side. A test keeps the lists equal.
+- **Radar only:** opening (surface form), emotion, humour device, payoff, call to action, **brand role** (no brand, product as hero, in the scene, end card, creator partner, brand voice) and production. Brand role and production are there for brand and ad research (the Spyglass scout in `system/INTEGRATION-PLAN.md`).
+- **Blind labels:** Claude labels the video without its views, likes, shares or creator baseline, so success cannot colour the label. Timed beats use fixed roles (hook, setup, escalation, twist, payoff, cta, other).
+- **"unclear" over guessing:** a value outside the list becomes "unclear". A label under 65% confidence shows a "?". A save is flagged for review only when a core label (hook, angle, framework) is unclear or under 50%.
+
+**Radar → Patterns** groups the saves by one dimension and joins the numbers: median × creator median, share rate, views and likes, each with the number of saves it rests on. Duplicates, saves younger than 7 days (still gaining views), unclear labels and saves without current labels are left out and counted. A dash means unknown, never zero. Medians describe the sample, not what made a video work; a group of 1-2 saves is an anecdote.
+
+Saves analyzed before the anatomy show **Label them** on Patterns: one Claude call each, reusing the frames already measured, no new download.
+
 ## Instagram in the Radar
 
 Instagram reels and posts are saved like TikToks (form, Shortcut, API): link, territory, note. The link is stored without the share tracking (`?igsh=`), and `/p/` and `/reel/` links to the same post count once.
@@ -185,6 +198,7 @@ Five more suites:
   - the sample-size formula.
 - `test/videopack.test.js` runs the real video pack (ffmpeg + Whisper) on a generated clip: one cut at 3 s, a tone under it, and no video file left behind.
 - `test/instagram.test.js` saves Instagram links (canonical link, duplicates), uploads a generated screen recording with typed numbers, and checks the analysis, the deleted recording, "Analyze again" and the restart recovery.
+- `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.
 - `test/units.test.js` covers the statistics, TikTok upload chunking, parsing, escaping and the scheduler (a fixed clock: tensions once a week, a daily backup).
 
