@@ -20,7 +20,7 @@ drops.get('/drops', requireUser, (req, res) => {
     <p class="muted">"Reserve it for the party" pages for the winning lines. No money is taken; reservations show whether printing is worth it.</p>
     ${list.map(d => {
       const byUtm = all(`SELECT COALESCE(utm, 'direct') AS utm, COUNT(*) n FROM reservations WHERE drop_id = ? GROUP BY utm`, d.id);
-      return html`<section class="card"><div class="row between"><h2>${d.product}: "${d.headline}"</h2><span class="pill ${d.status === 'live' ? 'warn' : 'muted'}">${d.status}</span></div>
+      return html`<section class="card"><div class="card-head"><h2>${d.product}: "${d.headline}"</h2><span class="pill ${d.status === 'live' ? 'warn' : 'muted'}">${d.status}</span></div>
         <p><b>${d.n}</b> reservations · ${byUtm.map(u => `${u.utm}: ${u.n}`).join(' · ')}</p>
         <p class="small">Public link: <input class="copy" readonly value="${config.baseUrl}/d/${d.slug}"></p>
         <p class="small muted">For an ad, append <code>?utm=v&lt;variant id&gt;</code>; reservations then count as results in the Lab.</p>

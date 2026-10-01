@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
 import { one, all } from '../lib/db.js';
-import { html, raw, page, flash, localTime } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, statusLabel } from '../lib/html.js';
 import { checkPassword, setSession, clearSession, requireUser } from '../lib/auth.js';
 import * as tiktok from '../lib/tiktok.js';
 import { loginGuard } from '../lib/ratelimit.js';
@@ -101,33 +101,35 @@ core.get('/', requireUser, (req, res) => {
   };
   res.send(page(req, 'Home', html`
     ${flash(req)}
-    <section class="hero">
-      <h1>Hi, ${req.user.name}.</h1>
-      <p class="muted">${sprint ? html`Sprint ${sprint.number}: "${sprint.core_message}" · ${sprint.status}` : 'No sprint yet.'}</p>
+    ${pageHead({ title: `Hi, ${req.user.name}.`, lead: sprint ? html`Sprint ${sprint.number}: "${sprint.core_message}" · ${statusLabel(sprint.status)}` : 'No sprint yet.' })}
+    <section class="card next ${next ? '' : 'done'}">
+      ${next ? html`<div><span class="eyebrow">Next step · ${done + 1} of ${steps.length}</span><h2>${next[0]}</h2></div><a class="button primary" href="${next[2]}">Go there →</a>`
+      : html`<div><span class="eyebrow">${done} of ${steps.length} steps</span><h2>The whole flow has run.</h2><p class="muted">You can connect the FeedMe account.</p></div>`}
     </section>
-    <div class="grid3">
+    <div class="stats">
       <a class="stat" href="/radar"><b>${counts.radar}</b><span>in the Radar</span></a>
       <a class="stat" href="/gates"><b>${counts.gate1}</b><span>waiting for Gate 1</span></a>
       <a class="stat" href="/sprints"><b>${counts.concepts}</b><span>concepts</span></a>
     </div>
+    <div class="grid2">
     <section class="card">
-      <div class="row between"><h2>The test flow, end to end</h2><span class="muted">${done} / ${steps.length}</span></div>
+      <div class="card-head"><h2>The test flow, end to end</h2><span class="muted">${done} / ${steps.length}</span></div>
       <div class="bar"><i style="${raw(`width:${Math.round(done / steps.length * 100)}%`)}"></i></div>
       <ol class="checklist">${steps.map(([label, ok, href]) => html`<li class="${ok ? 'ok' : ''}"><a href="${href}">${label}</a></li>`)}</ol>
-      ${next ? html`<p>Next step: <a class="button" href="${next[2]}">${next[0]}</a></p>` : html`<p class="ok-text">The whole flow has run. You can connect the FeedMe account.</p>`}
     </section>
     ${(() => {
       const st = scheduler.status();
       const t = toolStatus();
       const when = d => (d ? d.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet');
-      return html`<section class="card"><h2>Running by itself</h2><ul class="plain small">
+      return html`<section class="card"><div class="card-head"><h2>Running by itself</h2></div><ul class="jobs">
         <li>TikTok metrics for live sprints: every 6 hours · last ${when(st.lastPull)}${st.lastPullError ? html` · <span class="bad-text">${st.lastPullError}</span>` : ''}</li>
         <li>Tension grouping: Mondays from 08:00, when there are 3+ new saves · next ${when(st.nextTensions)}</li>
         <li>Database backup: daily, last 14 kept · last ${st.lastBackup || 'not yet'}</li>
         ${(() => { const k = kb.status(); return html`<li>Knowledge base from GitHub: every 6 hours · ${k.counts.zettel || 0} notes · last ${k.lastSync ? localTime(k.lastSync) : 'not yet'}${k.error ? html` · <span class="bad-text">${k.error}</span>` : ''}</li>`; })()}
         <li>Video research on new saves: ${t.enabled ? `on${t.transcribe ? ', with transcript' : ''}` : 'off (tools missing)'}</li>
       </ul></section>`;
-    })()}`));
+    })()}
+    </div>`));
 });
 
 // ---------------------------------------------------------------- TikTok connection
@@ -137,8 +139,8 @@ core.get('/connect', requireUser, (req, res) => {
   res.send(page(req, 'TikTok', html`
     ${flash(req)}
     ${wrongHost && modes.tiktok === 'real' ? html`<div class="flash bad">Open the app at <a href="${config.baseUrl}/connect">${config.baseUrl}</a>, not at the current address. Otherwise the app will not recognise you when TikTok sends you back.</div>` : ''}
+    ${pageHead({ title: 'TikTok account', lead: 'The account the Engine reads videos from and sends drafts to.' })}
     <section class="card">
-      <h1>TikTok account</h1>
       ${a ? html`<div class="row account">${a.avatar_url ? html`<img src="${a.avatar_url}" alt="" class="avatar" referrerpolicy="no-referrer">` : ''}
         <p>Connected: <b>${a.display_name || a.open_id}</b> · mode <b>${a.mode}</b> · scope: <code>${a.scope}</code></p></div>
         <div class="row">

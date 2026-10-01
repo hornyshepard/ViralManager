@@ -1,13 +1,44 @@
-/* FeedMe Engine theme: the only file to change when the visual identity changes. */
+/* FeedMe Engine theme: the only file to change when the visual identity changes.
+   Components in style.css build on these tokens. */
 @font-face { font-family: Barlow; src: url(fonts/BarlowCondensed-Bold.ttf); font-weight: 700; font-display: swap; }
 @font-face { font-family: Barlow; src: url(fonts/BarlowCondensed-SemiBold.ttf); font-weight: 600; font-display: swap; }
 :root {
   /* brand */
-  --cream: #fcf1d4; --ink: #16100c; --coral: #ff5c5c; --paper: #fffaf0; --muted: #6f675a; --line: #e6dbc2;
+  --cream: #fcf1d4; --ink: #16100c; --coral: #ff5c5c; --coral-hover: #ff4646;
+  --coral-text: #a82b28;                 /* coral for text and focus: 6.1:1 on cream (#ff5c5c is only 2.7:1) */
+
+  /* surfaces, lines, text */
+  --bg: var(--cream);
+  --surface: #fffaf0;                    /* cards */
+  --surface-2: #f7ecd2;                  /* table header, hover, quiet blocks */
+  --sunken: #f1e3c0;                     /* code, inputs read-only */
+  --line: #e8dcc0; --line-strong: #d6c6a2;
+  --text: var(--ink); --muted: #6f675a;
+  --on-ink: var(--cream); --on-ink-muted: rgba(252, 241, 212, .62);
+
   /* states */
   --ok: #0e7a55; --ok-bg: #dff3e8; --bad: #b3261e; --bad-bg: #fde4e1; --warn: #8a5a00; --warn-bg: #fdf0cf;
-  /* type and shape */
+
+  /* type */
   --font-display: Barlow, system-ui, sans-serif;
   --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --r: 14px;
+  --fs-xs: 12px; --fs-sm: 13px; --fs-base: 15px; --fs-md: 17px; --fs-lg: 20px; --fs-xl: 24px; --fs-2xl: 32px; --fs-3xl: 40px;
+
+  /* space (4px grid) */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px;
+
+  /* shape */
+  --r-sm: 8px; --r: 12px; --r-lg: 16px; --r-xl: 22px; --r-pill: 999px;
+  --r-card: var(--r-lg);
+  --shadow-1: 0 1px 2px rgba(22, 16, 12, .05);
+  --shadow-2: 0 2px 6px rgba(22, 16, 12, .06), 0 12px 32px rgba(22, 16, 12, .10);
+  --focus: 0 0 0 3px rgba(255, 92, 92, .45);
+
+  /* motion: quick, decelerating, and only transform and opacity */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-1: 120ms; --dur-2: 200ms; --dur-3: 300ms;
+
+  /* layout */
+  --side-w: 232px; --content-max: 1120px;
 }

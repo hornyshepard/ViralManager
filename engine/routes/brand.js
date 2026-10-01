@@ -12,7 +12,7 @@ brand.get('/brand', requireUser, (req, res) => {
   const admin = req.user.role === 'admin';
   res.send(page(req, 'Brand brain', html`
     ${flash(req)}
-    <div class="row between"><h1>Brand brain</h1><span class="muted">version ${v}</span></div>
+    <div class="row between head"><h1>Brand brain</h1><span class="muted">version ${v}</span></div>
     <p class="muted">The rulebook is the standard Dumitru judges against at Gate 1 and the one Claude scores against. Every save creates a new version; every Claude score records the version it used.</p>
     <form method="post" action="/brand" class="stack">
       ${rules.map(r => html`<fieldset class="card rule">

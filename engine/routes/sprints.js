@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, run, tx, json, today, addDays, CHANNELS, RUNGS, OUTCOMES } from '../lib/db.js';
-import { html, raw, page, flash, options, statusPill, statusLabel, pct, localTime } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, options, statusPill, statusLabel, pct, localTime } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { METRICS, evaluateSprint, latestMetrics, rate, currentRules, requiredSample, BASELINES } from '../lib/evaluate.js';
 import * as playbook from '../lib/playbook.js';
@@ -40,6 +40,9 @@ const checksOf = c => json(c.hook_checks, null);
 const testsText = c => { const k = checksOf(c); return k ? `${playbook.passCount(k)}/${playbook.HOOK_TESTS.length}` : '–'; };
 const failedTests = c => { const k = checksOf(c); return k ? playbook.HOOK_TESTS.filter(t => !k[t]) : []; };
 const canScript = c => !['proposed', 'brand_no'].includes(c.status);
+// Where the sprint's concepts are, from proposal to test.
+const PIPELINE = [['Proposed', ['proposed']], ['Passed Gate 1', ['brand_ok']], ['With the panel', ['panel']],
+  ['Passed the panel', ['panel_ok']], ['In test', ['testing']], ['Rejected', ['brand_no', 'panel_no']]];
 const LINE_LABELS = { campaign: 'Campaign lines', end_card: 'End cards', caption_opener: 'Caption openers' };
 
 // ---------------------------------------------------------------- list & create
@@ -48,7 +51,7 @@ sprints.get('/sprints', requireUser, (req, res) => {
                     (SELECT COUNT(*) FROM variants v WHERE v.sprint_id = s.id) AS nv FROM sprints s ORDER BY s.id DESC`);
   res.send(page(req, 'Sprints', html`
     ${flash(req)}
-    <div class="row between"><h1>Sprints</h1><a class="button primary" href="/sprints/new">New sprint</a></div>
+    <div class="row between head"><h1>Sprints</h1><a class="button primary" href="/sprints/new">New sprint</a></div>
     <div class="cards">${list.map(s => html`<a class="card item" href="/sprints/${s.id}">
       <div class="row between"><b>Sprint ${s.number}</b>${statusPill(s.status)}</div>
       <p class="clip">"${s.core_message}"</p>
@@ -109,44 +112,57 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
   const sizes = (BASELINES[rules.primary_metric] || []).map(b => `${+(b * 100).toFixed(2)}% → ${requiredSample(b, rules.threshold_rel)?.toLocaleString('en') || '–'}`);
   res.send(page(req, `Sprint ${s.number}`, html`
     ${flash(req)}
-    <p><a href="/sprints">← Sprints</a></p>
+    ${pageHead({ back: ['/sprints', 'Sprints'], title: `Sprint ${s.number}`, pill: statusPill(s.status),
+      actions: html`<a class="button" href="/sprints/${s.id}/lab">Lab →</a>`, lead: `"${s.core_message}"` })}
     <section class="card">
-      <div class="row between"><h1>Sprint ${s.number}</h1><div class="row">${statusPill(s.status)}<a class="button" href="/sprints/${s.id}/lab">Lab →</a></div></div>
-      <p class="lead">"${s.core_message}"</p>
-      <p><b>Hypothesis:</b> ${s.hypothesis}</p>
-      <p><b>Angles:</b> ${json(s.angles, []).join(' · ') || '–'} · <b>Budget:</b> €${s.budget_cap}</p>
+      <dl class="dl"><dt>Hypothesis</dt><dd>${s.hypothesis || '–'}</dd>
+        <dt>Angles</dt><dd class="tags">${json(s.angles, []).map(a => html`<span class="pill">${a}</span>`)}</dd>
+        <dt>Budget</dt><dd>€${s.budget_cap}</dd></dl>
+      <ol class="pipeline">${PIPELINE.map(([label, st]) => { const n = concepts.filter(c => st.includes(c.status)).length;
+        return html`<li class="${n ? 'has' : ''}"><b>${n}</b><span>${label}</span></li>`; })}</ol>
     </section>
+    <nav class="subnav" aria-label="Sections"><a href="#rules">Test rules</a><a href="#concepts">Concepts <span class="count">${concepts.length}</span></a><a href="#lines">Lines <span class="count">${lines.length}</span></a></nav>
 
-    <section class="card ${locked ? 'locked' : ''}">
-      <div class="row between"><h2>Test rules · v${rules.version}</h2>
+    <section class="card ${locked ? 'locked' : ''}" id="rules">
+      <div class="card-head"><h2>Test rules · v${rules.version}</h2>
         ${locked ? html`<span class="pill ok">locked ${localTime(rules.locked_at)}</span>` : html`<span class="pill warn">not locked</span>`}</div>
       ${versions > 1 ? html`<p class="bad-text small">The rules were changed after locking (${versions} versions). The Lab evaluates against the latest locked version.</p>` : ''}
-      <form method="post" action="/sprints/${s.id}/rules" class="grid-form">
-        <label>Primary metric <select name="primary_metric" ${admin ? '' : 'disabled'}>${Object.entries(METRICS).map(([k, m]) =>
-          html`<option value="${k}" ${k === rules.primary_metric ? raw('selected') : ''}>${m.label} (${m.help})</option>`)}</select></label>
-        <label>Bar: the winner beats the runner-up by at least +… % <input name="threshold" type="number" min="1" max="500" value="${Math.round(rules.threshold_rel * 100)}" ${admin ? '' : 'disabled'}></label>
-        <label>Minimum sample per variant (the denominator) <input name="min_sample" type="number" min="1" value="${rules.min_sample}" ${admin ? '' : 'disabled'}></label>
-        <label>Rung <select name="rung" ${admin ? '' : 'disabled'}>${options(RUNGS, rules.rung)}</select></label>
-        <label>Decision date (the verdict is provisional until then) <input name="decide_on" type="date" value="${rules.decide_on || addDays(7)}" ${admin ? '' : 'disabled'}></label>
-        <label>Kill rule <input name="kill_rule" value="${rules.kill_rule}" maxlength="400" ${admin ? '' : 'disabled'}></label>
-        ${admin ? html`<button>${locked ? 'Change (creates a new version)' : 'Save the rules'}</button>` : ''}
-      </form>
-      ${admin && !locked ? html`<form method="post" action="/sprints/${s.id}/lock"><button class="primary">Lock the rules and start the test</button></form>` : ''}
+      ${locked || !admin ? html`<dl class="dl">
+        <dt>Primary metric</dt><dd>${METRICS[rules.primary_metric].label} <span class="muted">(${METRICS[rules.primary_metric].help})</span></dd>
+        <dt>Bar</dt><dd>the winner beats the runner-up by +${Math.round(rules.threshold_rel * 100)}% with p &lt; 0.05</dd>
+        <dt>Minimum sample</dt><dd>${rules.min_sample.toLocaleString('en')} ${METRICS[rules.primary_metric].den} per variant</dd>
+        <dt>Rung</dt><dd>${rules.rung}</dd><dt>Decision date</dt><dd>${rules.decide_on || '–'}</dd><dt>Kill rule</dt><dd>${rules.kill_rule}</dd></dl>` : ''}
+      ${!admin ? '' : (() => {
+        const form = html`<form method="post" action="/sprints/${s.id}/rules" class="grid-form">
+          <label>Primary metric <select name="primary_metric">${Object.entries(METRICS).map(([k, m]) =>
+            html`<option value="${k}" ${k === rules.primary_metric ? raw('selected') : ''}>${m.label} (${m.help})</option>`)}</select></label>
+          <label>Bar: the winner beats the runner-up by at least +… % <input name="threshold" type="number" min="1" max="500" value="${Math.round(rules.threshold_rel * 100)}"></label>
+          <label>Minimum sample per variant (the denominator) <input name="min_sample" type="number" min="1" value="${rules.min_sample}"></label>
+          <label>Rung <select name="rung">${options(RUNGS, rules.rung)}</select></label>
+          <label>Decision date (the verdict is provisional until then) <input name="decide_on" type="date" value="${rules.decide_on || addDays(7)}"></label>
+          <label>Kill rule <input name="kill_rule" value="${rules.kill_rule}" maxlength="400"></label>
+          <div class="span2 form-actions"><button>${locked ? 'Save as a new version' : 'Save the rules'}</button></div>
+        </form>`;
+        return locked ? html`<details><summary>Change the rules (creates a new, visible version)</summary>${form}</details>`
+          : html`${form}<form method="post" action="/sprints/${s.id}/lock"><button class="primary">Lock the rules and start the test</button></form>`;
+      })()}
       ${['hook_rate', 'ctr', 'conversion', 'save_rate'].includes(rules.primary_metric) ? html`<p class="small bad-text">${METRICS[rules.primary_metric].label} is not in TikTok's API for organic posts (it gives views, likes, comments and shares). For organic variants, enter ${METRICS[rules.primary_metric].help.replace(' / ', ' and ')} by hand from TikTok analytics, or pick share rate / like rate.</p>` : ''}
       <p class="small muted">To detect +${Math.round(rules.threshold_rel * 100)}% at 95% confidence and 80% power, each variant needs about this many ${METRICS[rules.primary_metric].den}, by baseline ${METRICS[rules.primary_metric].label.toLowerCase()}: ${sizes.join(' · ')}. If a variant cannot reach it by the decision date, test a bigger difference or move the test to paid.</p>
     </section>
 
-    <section class="card">
-      <div class="row between"><h2>Concepts</h2>
+    <section class="card" id="concepts">
+      <div class="card-head"><h2>Concepts <span class="count">${concepts.length}</span></h2>
         <form method="post" action="/sprints/${s.id}/generate"><button class="primary" ${pending ? raw('disabled') : ''}>${pending ? 'Claude is writing…' : 'Generate 12 concepts'}</button></form></div>
       ${s.concepts_status === 'error' ? html`<p class="bad-text">${s.concepts_error}</p>` : ''}
-      <table class="tbl"><thead><tr><th>Hook</th><th>Angle</th><th>Format</th><th>Pre-score</th><th>Hook tests</th><th>Gate 1</th><th>Status</th></tr></thead>
-      <tbody>${concepts.map(c => html`<tr>
-        <td><a href="/concepts/${c.id}">${c.hook}</a>${c.parent_id ? html` <span class="small muted">variation of #${c.parent_id}${c.changed ? `, changes ${json(c.changed, []).join(' + ')}` : ''}</span>` : ''}
-          ${lint(c.hook, { onScreen: true }).length ? html`<span class="small bad-text">· ${lint(c.hook, { onScreen: true }).join(', ')}</span>` : ''}</td>
-        <td>${c.angle}${tagLine(c) ? html`<br><span class="small muted">${tagLine(c)}</span>` : ''}</td><td>${c.format}</td>
-        <td>${c.status === 'proposed' ? 'hidden until Gate 1' : `${c.prescore}/5`}</td><td>${c.status === 'proposed' ? 'after Gate 1' : testsText(c)}</td>
-        <td>${c.g1 ? `${c.g1}/5` : '–'}</td><td>${statusPill(c.status)}</td></tr>`)}</tbody></table>
+      ${concepts.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Concept</th><th>Format</th><th class="num">Pre-score</th><th class="num">Hook tests</th><th class="num">Gate 1</th><th>Status</th></tr></thead>
+      <tbody>${concepts.map(c => { const flags = lint(c.hook, { onScreen: true }); const hidden = c.status === 'proposed'; return html`<tr>
+        <td class="concept-cell"><a href="/concepts/${c.id}">${c.hook}</a>
+          <span class="meta">${[c.angle, tagLine(c)].filter(Boolean).join(' · ')}${c.parent_id ? ` · variation of #${c.parent_id}${c.changed ? `, changes ${json(c.changed, []).join(' + ')}` : ''}` : ''}</span>
+          ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}</td>
+        <td>${c.format}</td><td class="num">${hidden ? '–' : `${c.prescore}/5`}</td><td class="num">${hidden ? '–' : testsText(c)}</td>
+        <td class="num">${c.g1 ? `${c.g1}/5` : '–'}</td><td>${statusPill(c.status)}</td></tr>`; })}</tbody></table></div>
+      <p class="small muted">Claude's pre-score and hook tests show only after Gate 1, so they do not sway the vote.</p>`
+      : html`<div class="empty">No concepts yet. Lock the rules, then let Claude write 12 from the Core Message and the Radar.</div>`}
       <details><summary>Add a concept by hand</summary>
         <form method="post" action="/sprints/${s.id}/concepts" class="grid-form">
           <label class="span2">Hook (the on-screen text) <input name="hook" required maxlength="400"></label>
@@ -157,8 +173,8 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
         </form></details>
     </section>
 
-    <section class="card">
-      <div class="row between"><h2>Lines and slogans</h2>
+    <section class="card" id="lines">
+      <div class="card-head"><h2>Lines and slogans</h2>
         <form method="post" action="/sprints/${s.id}/lines"><button ${linesPending ? raw('disabled') : ''}>${linesPending ? 'Claude is writing…' : 'Write 12 lines'}</button></form></div>
       <p class="small muted">Slogans for this sprint: campaign lines, end cards and caption openers, written with the slip-box (creative/4-create/create-lines.md). Copy flags come from the language check.</p>
       ${s.lines_status === 'error' ? html`<p class="bad-text">${s.lines_error}</p>` : ''}
@@ -246,9 +262,8 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
   const caption = sc?.caption || `${c.hook}\n\nFeed Me. Stop scrolling. Just eat.\n#FeedMe #FoodHumor`;
   res.send(page(req, 'Concept', html`
     ${flash(req)}
-    <p><a href="/sprints/${s.id}">← Sprint ${s.number}</a></p>
+    ${pageHead({ back: [`/sprints/${s.id}`, `Sprint ${s.number}`], title: c.hook, titleClass: 'hook', pill: statusPill(c.status) })}
     <section class="card">
-      <div class="row between"><h1 class="hook">${c.hook}</h1>${statusPill(c.status)}</div>
       <dl class="dl"><dt>Angle</dt><dd>${c.angle || '–'}</dd><dt>Mechanism</dt><dd>${c.mechanism || '–'}</dd>
         <dt>Format</dt><dd>${c.format || '–'}</dd><dt>Codes</dt><dd>${c.codes_used || '–'}</dd>
         <dt>Claude pre-score</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : c.prescore ? `${c.prescore}/5 · ${c.prescore_reason}` : '–'} <span class="small muted">(rulebook v${c.brand_version}, ${c.source})</span></dd>
@@ -260,7 +275,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <dt>Copy check</dt><dd>${lint(c.hook, { onScreen: true }).join(', ') || 'clean'}</dd></dl>
     </section>
     <section class="card">
-      <div class="row between"><h2>Script</h2>
+      <div class="card-head"><h2>Script</h2>
         ${canScript(c) ? html`<form method="post" action="/concepts/${c.id}/script" class="row">
           <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (sc?.duration || 10) ? raw('selected') : ''}>${d} s</option>`)}</select>
           <button ${c.script_status === 'pending' ? raw('disabled') : ''}>${c.script_status === 'pending' ? 'Claude is writing…' : sc ? 'Rewrite the script' : 'Write the script'}</button></form>` : ''}</div>
@@ -392,10 +407,9 @@ sprints.get('/variants/:id', requireUser, async (req, res) => {
     ['shares', 'Shares'], ['saves', 'Saves'], ['clicks', 'Clicks'], ['results', 'Results'], ['spend', 'Spend EUR']];
   res.send(page(req, v.label, html`
     ${flash(req)}
-    <p><a href="/sprints/${v.sprint_id}/lab">← Lab</a> · <a href="/concepts/${c.id}">concept</a></p>
+    ${pageHead({ back: [`/sprints/${v.sprint_id}/lab`, 'Lab'], title: v.label, pill: html`<span class="pill">${v.channel}</span>`,
+      actions: html`<a class="button" href="/concepts/${c.id}">Concept →</a>`, lead: c.hook })}
     <section class="card">
-      <div class="row between"><h1>${v.label}</h1><span class="pill">${v.channel}</span></div>
-      <p class="hook">${c.hook}</p>
     </section>
     <section class="card"><h2>Posting kit</h2>
       ${a ? (isVideo ? html`<video src="/files/${a.filename}" controls playsinline class="kit"></video>` : html`<img src="/files/${a.filename}" alt="" class="kit">`) : html`<p class="muted">No asset.</p>`}
@@ -522,17 +536,15 @@ sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
   const verdictCls = { winner: 'ok', inconclusive: 'bad', insufficient: 'warn', baseline: 'warn' }[ev.status] || 'muted';
   res.send(page(req, `Lab · sprint ${s.number}`, html`
     ${flash(req)}
-    <p><a href="/sprints/${s.id}">← Sprint ${s.number}</a></p>
+    ${pageHead({ back: [`/sprints/${s.id}`, `Sprint ${s.number}`], title: 'Lab', pill: statusPill(s.status), lead: `"${s.core_message}"` })}
     <section class="card">
-      <div class="row between"><h1>Lab</h1>${statusPill(s.status)}</div>
-      <p class="lead">"${s.core_message}"</p>
       ${ev.rules ? html`<p class="small">Rules v${ev.rules.version}, locked ${localTime(ev.rules.locked_at)}: <b>${ev.metric.label}</b> (${ev.metric.help}),
         wins with ≥ +${Math.round(ev.rules.threshold_rel * 100)}% and p &lt; 0.05, at least ${ev.rules.min_sample} in the denominator. Rung: ${ev.rules.rung}.</p>` : ''}
       ${ev.decide_on ? html`<p class="small"><b>Decision date: ${ev.decide_on}</b>${ev.provisional ? ` · until then every verdict is provisional` : ' · reached: the verdict counts'}</p>` : ''}
       <p class="small">Spent: €${spend.toFixed(2)} of €${s.budget_cap}${s.budget_cap && spend > s.budget_cap ? html` <b class="bad-text">· over budget</b>` : ''}</p>
     </section>
     <section class="card">
-      <div class="row between"><h2>Variants</h2><form method="post" action="/sprints/${s.id}/pull"><button>Pull the metrics from TikTok</button></form></div>
+      <div class="card-head"><h2>Variants</h2><form method="post" action="/sprints/${s.id}/pull"><button>Pull the metrics from TikTok</button></form></div>
       <table class="tbl"><thead><tr><th>Variant</th><th>Channel</th><th>Views</th><th>Impressions</th><th>Shares</th><th>Share rate</th><th>Hook rate</th><th>CTR</th><th>Results</th><th>${ev.metric?.label || 'Metric'}</th></tr></thead>
       <tbody>${ev.rows.map(x => html`<tr class="${ev.winners?.includes(x.variant.id) ? 'win' : ''}">
         <td><a href="/variants/${x.variant.id}">${x.variant.label}</a></td><td>${x.variant.channel}</td>
@@ -611,13 +623,13 @@ sprints.get('/learnings', requireUser, (req, res) => {
     <p class="muted">Over time, this history becomes the examples Claude learns your taste from.</p>
     <section class="card"><h2>What works, by tag</h2>
       <p class="small muted">Share rate of organic variants with at least 500 views, grouped by the concept's tags. Signal, not proof: organic reach is not controlled. This table goes into every new concept generation.</p>
-      ${tagStats().length ? html`<table class="tbl"><thead><tr><th>Tag</th><th>Value</th><th>Variants</th><th>Views</th><th>Share rate</th></tr></thead>
-        <tbody>${tagStats().map(t => html`<tr><td>${t.dimension}</td><td>${t.value}</td><td>${t.variants}</td><td>${t.views.toLocaleString('en')}</td><td>${pct(t.rate)}</td></tr>`)}</tbody></table>`
+      ${tagStats().length ? html`<table class="tbl"><thead><tr><th>Tag</th><th>Value</th><th class="num">Variants</th><th class="num">Views</th><th class="num">Share rate</th></tr></thead>
+        <tbody>${tagStats().map(t => html`<tr><td>${t.dimension}</td><td>${t.value}</td><td class="num">${t.variants}</td><td class="num">${t.views.toLocaleString('en')}</td><td class="num">${pct(t.rate)}</td></tr>`)}</tbody></table>`
       : html`<p class="muted">No tagged variant has 500 views yet.</p>`}
     </section>
     ${list.map(s => {
       const ds = all('SELECT d.*, v.label FROM decisions d LEFT JOIN variants v ON v.id = d.variant_id WHERE d.sprint_id = ?', s.id);
-      return html`<section class="card"><div class="row between"><h2>Sprint ${s.number}</h2><span class="muted small">${localTime(s.closed_at)}</span></div>
+      return html`<section class="card"><div class="card-head"><h2>Sprint ${s.number}</h2><span class="muted small">${localTime(s.closed_at)}</span></div>
         <p class="lead">"${s.core_message}"</p><p><b>Hypothesis:</b> ${s.hypothesis}</p>
         <p><b>Decisions:</b> ${ds.map(d => `${d.outcome}${d.label ? ` (${d.label})` : ''}`).join(' · ')}</p>
         <p class="learning">${s.learning}</p><a href="/sprints/${s.id}/lab">Lab →</a></section>`;
