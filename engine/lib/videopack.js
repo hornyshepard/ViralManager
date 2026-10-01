@@ -74,20 +74,27 @@ export function timelineStamps(dur) {
 
 // ---------------------------------------------------------------- steps
 // yt-dlp's own error line, turned into something a person can act on.
-export function downloadError(stderr = '') {
+export function downloadError(stderr = '', platform = 'tiktok') {
   const line = (String(stderr).split('\n').find(l => l.startsWith('ERROR:')) || '').replace(/^ERROR:\s*(\[[^\]]+\]\s*)?(\w+:\s*)?/, '').trim();
+  if (platform === 'instagram') {
+    // Public reels download without a login; Instagram limits anonymous requests now and then.
+    if (/no video|No video formats/i.test(line)) return 'This Instagram post has no video (a photo or a carousel of images).';
+    if (/login|rate.?limit|not available|empty media|private|HTTP Error 4\d\d/i.test(line)) return 'Instagram did not give this video without a login: it limits anonymous requests now and then, or the post is private or removed. Try "Analyze again" later, or add a screen recording.';
+    if (/timed out|Unable to download webpage|Connection/i.test(line)) return 'Instagram did not answer in time. Try "Analyze again" in a few minutes.';
+    return line ? `The video could not be downloaded: ${line.slice(0, 160)}` : 'The video could not be downloaded.';
+  }
   if (/IP address is blocked|not available|status code 10\d{3}|private/i.test(line)) return 'TikTok would not serve this video: it may be removed, private, or not available in this region.';
   if (/Unsupported URL/i.test(line)) return 'This link is not a TikTok video (maybe a profile, a sound page or a photo post).';
   if (/timed out|Unable to download webpage|Connection/i.test(line)) return 'TikTok did not answer in time. Try "Analyze again" in a few minutes.';
   return line ? `The video could not be downloaded: ${line.slice(0, 160)}` : 'The video could not be downloaded.';
 }
 
-async function download(url, dir) {
+async function download(url, dir, platform) {
   try {
     await sh('yt-dlp', ['--no-playlist', '--no-progress', '--ignore-config', '--write-info-json',
       '-f', 'b[ext=mp4]/bv*+ba/b', '--merge-output-format', 'mp4', '-o', path.join(dir, 'video.%(ext)s'), '--', url], 240000);
   } catch (e) {
-    throw new Error(e.killed ? 'The download took longer than 4 minutes and was stopped.' : downloadError(e.stderr));
+    throw new Error(e.killed ? 'The download took longer than 4 minutes and was stopped.' : downloadError(e.stderr, platform));
   }
   const video = path.join(dir, 'video.mp4');
   if (!fs.existsSync(video)) throw new Error('The video could not be downloaded (maybe private, removed or a photo post).');
@@ -191,7 +198,7 @@ async function creatorBaseline(stats) {
 }
 
 // ---------------------------------------------------------------- the whole pack
-export async function buildPack(itemId, url, onStage = () => {}, { localFile = null, stats: manual = null } = {}) {
+export async function buildPack(itemId, url, onStage = () => {}, { localFile = null, stats: manual = null, platform = 'tiktok' } = {}) {
   const status = toolStatus();
   if (!(localFile ? status.local : status.enabled)) return null;
   const dir = path.join(PACK_DIR, String(itemId));
@@ -201,7 +208,7 @@ export async function buildPack(itemId, url, onStage = () => {}, { localFile = n
   onStage(localFile ? 'reading the recording' : 'downloading');
   const { video, info } = localFile
     ? (fs.copyFileSync(localFile, path.join(dir, 'video.mp4')), { video: path.join(dir, 'video.mp4'), info: {} })
-    : await download(url, dir);
+    : await download(url, dir, platform);
   try {
     const p = await probe(video);
     if (!p.width) throw new Error('This looks like a photo post or an audio-only clip: there are no video frames to analyze.');
@@ -218,7 +225,7 @@ export async function buildPack(itemId, url, onStage = () => {}, { localFile = n
     onStage('comparing with the creator');
     try { creator = await creatorBaseline(stats); } catch (e) { errors.push('creator history: not available'); }
     const pack = {
-      version: 1, created_at: new Date().toISOString(), source: localFile ? 'screen recording' : 'download',
+      version: 1, created_at: new Date().toISOString(), source: localFile ? 'screen recording' : 'download', platform,
       duration: +p.duration.toFixed(1), width: p.width, height: p.height,
       ...edit, music: audio.music, speech: audio.speech, stats, creator, sheets: sh1, errors,
     };
@@ -249,7 +256,8 @@ export function packBrief(pack) {
     pack.sheets?.timeline?.length ? `The next images are timeline sheets: 1 frame per second, 20 per sheet (5x4), read in rows; sheet 1 = 0-19s, sheet 2 = 20-39s.` : '',
     `Editing: ${pack.cuts} scene cuts${pack.cut_times?.length ? ` at ${pack.cut_times.slice(0, 30).join(', ')}s` : ''}; average shot ${pack.avg_shot_s}s.`,
     `Audio: ${pack.music ? `${pack.music.verdict} (floor ${pack.music.floor_db} dB, median ${pack.music.median_db} dB)` : 'no audio measured'}; loudness ${pack.lufs ?? '?'} LUFS.`,
-    pack.source === 'screen recording' ? '' : `Sound on TikTok: ${s.music || 'unknown'}.`,
+    pack.source === 'screen recording' ? '' : `Sound on ${pack.platform === 'instagram' ? 'Instagram' : 'TikTok'}: ${s.music || 'unknown'}.`,
+    pack.platform === 'instagram' && s.views == null ? 'Instagram does not show views without a login: judge the reach by likes and comments.' : '',
     `Stats: ${s.views ?? '?'} views, ${s.likes ?? '?'} likes, ${s.comments ?? '?'} comments, ${s.shares ?? '?'} shares${s.share_rate !== null && s.share_rate !== undefined ? ` (share rate ${(s.share_rate * 100).toFixed(2)}%)` : ''}.`,
     pack.creator ? `Creator baseline: median ${pack.creator.median_views} views over their last ${pack.creator.sample} videos, so this video is ${pack.creator.outlier}x their usual.` : 'Creator baseline: not available.',
     `Full caption: ${(s.description || s.title || '').slice(0, 1500)}`,

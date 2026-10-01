@@ -13,8 +13,11 @@ const log = (...a) => console.log('[job]', ...a);
 let packChain = Promise.resolve();
 const serial = fn => { const p = packChain.then(fn, fn); packChain = p.catch(() => {}); return p; };
 
-// Instagram posts are never downloaded (that needs a logged-in account): they wait for a screen recording.
-// A recording (any platform) is measured like a download, then deleted.
+// Public Instagram reels download like TikToks (yt-dlp, no login). When Instagram refuses, the save waits
+// for "Analyze again" or a screen recording. A recording (any platform) is measured like a download, then deleted.
+const IG_PAUSE_MS = Number(process.env.ENGINE_IG_PAUSE_MS ?? 4000);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 export async function analyzeRadar(id) {
   const item = one('SELECT * FROM radar_items WHERE id = ?', id);
   if (!item) return;
@@ -56,9 +59,26 @@ export async function analyzeRadar(id) {
       pack = { ...donor, from_item: donor.from_item || original.id };
       run('UPDATE radar_items SET pack = ? WHERE id = ?', JSON.stringify(pack), id);
     } else if (instagram) {
-      // "Analyze again" after a recording reuses its frames; without one there is nothing to look at yet.
-      if (own?.source === 'screen recording' && !own.failed) pack = own;
-      else {
+      // "Analyze again" reuses the frames already measured; otherwise the public reel is downloaded, no login.
+      if (own && !own.failed) pack = own;
+      else if (videopack.toolStatus().enabled && process.env.ENGINE_INSTAGRAM_DOWNLOAD !== 'off') {
+        stage('waiting for the video queue');
+        try {
+          // One at a time with a pause after each, so Instagram sees a person's pace, not a burst.
+          pack = await serial(async () => {
+            try { return await videopack.buildPack(id, item.url, stage, { platform: 'instagram' }); } finally { await sleep(IG_PAUSE_MS); }
+          });
+        } catch (e) {
+          // Without the video there is nothing to analyze (no caption either): wait for a retry or a recording.
+          log('pack', id, e.message, e.stderr || '');
+          run(`UPDATE radar_items SET analysis_status = 'waiting', analysis_stage = NULL, analysis_error = ? WHERE id = ?`, e.message.slice(0, 300), id);
+          return;
+        }
+        const s = pack.stats || {};
+        run(`UPDATE radar_items SET pack = ?, title = COALESCE(?, title), author_name = COALESCE(?, author_name), author_url = COALESCE(?, author_url) WHERE id = ?`,
+          JSON.stringify(pack), (s.description || s.title || '').slice(0, 300) || null,
+          s.channel ? `@${s.channel}` : s.uploader, s.channel ? `https://www.instagram.com/${s.channel}/` : s.uploader_url, id);
+      } else {
         run(`UPDATE radar_items SET analysis_status = 'waiting', analysis_stage = NULL, analysis_error = NULL WHERE id = ?`, id);
         return;
       }

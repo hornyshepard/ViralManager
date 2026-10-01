@@ -1,4 +1,5 @@
-// Instagram in the Radar: the link is saved with its note, the video comes from a screen recording.
+// Instagram in the Radar: links, duplicates, and the screen-recording path. The live download (yt-dlp, no login)
+// needs the network, so it is off here (ENGINE_INSTAGRAM_DOWNLOAD=off); its error messages are tested below.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,13 +9,13 @@ import { execFileSync } from 'node:child_process';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-ig-'));
 Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off',
+  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_INSTAGRAM_DOWNLOAD: 'off',
   APP_PASSWORD: 'test-password-only', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', ANTHROPIC_API_KEY: '',
   PUBLIC_BASE_URL: 'http://localhost:0',
 });
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
-const { toolStatus } = await import('../lib/videopack.js');
+const { toolStatus, downloadError } = await import('../lib/videopack.js');
 const { detect, parseCount } = await import('../lib/platforms.js');
 
 let server, base;
@@ -41,6 +42,15 @@ test('links: canonical Instagram URL, TikTok untouched, counts as the apps show 
   assert.deepEqual(['12.3K', '1,2M', '4 512', '1.234', '87', '', 'lots'].map(parseCount), [12300, 1200000, 4512, 1234, 87, null, null]);
 });
 
+test('Instagram download errors read as Instagram, not TikTok', () => {
+  const err = l => downloadError(`some output\nERROR: [Instagram] DAbc: ${l}\n`, 'instagram');
+  assert.match(err('Requested content is not available, rate-limit reached or login required'), /^Instagram did not give this video without a login/);
+  assert.match(err('There is no video in this post'), /has no video/);
+  assert.match(err('Unable to download webpage: timed out'), /did not answer in time/);
+  assert.doesNotMatch(err('login required'), /TikTok/);
+  assert.match(downloadError('ERROR: [TikTok] 1: Video not available, status code 10204'), /^TikTok would not serve/);
+});
+
 test('Instagram save → waits for a recording → recording is measured, analyzed and deleted', async () => {
   const D = (await send('POST', '/login', form({ uid: '1', password: 'test-password-only' }))).cookie;
   const alina = one('SELECT * FROM users WHERE name = ?', 'Alina');
@@ -62,7 +72,7 @@ test('Instagram save → waits for a recording → recording is measured, analyz
   const detail = await send('GET', `/radar/${item.id}`, { cookie: D });
   assert.match(detail.text, /instagram\.com\/p\/DAbc_1-x\/embed/);
   if (!toolStatus().local) return;   // no ffmpeg: the upload part cannot run here
-  assert.match(detail.text, /Add a screen recording/);
+  assert.match(detail.text, /The video was not downloaded/);
 
   // not a video
   const bad = new FormData(); bad.append('video', new Blob(['hello'], { type: 'text/plain' }), 'a.txt');

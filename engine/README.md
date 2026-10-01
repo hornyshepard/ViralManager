@@ -125,7 +125,9 @@ Packs run one at a time. They take about 15–30 seconds per video on this lapto
 
 Instagram reels and posts are saved like TikToks (form, Shortcut, API): link, territory, note. The link is stored without the share tracking (`?igsh=`), and `/p/` and `/reel/` links to the same post count once.
 
-Instagram does not allow downloading a reel without a logged-in account, and the Engine does not use one. So an Instagram save waits (**Needs a screen recording**) until someone adds a screen recording on its page, optionally with the numbers shown on the post (`12.3K` and `1,2M` are understood). The recording goes through the same pack as a TikTok download: frames, cuts, music, transcript. Claude is told it is a screen recording, so it ignores the app's interface. The recording is deleted after measuring. A TikTok that would not download can be analyzed the same way.
+Public reels are downloaded with yt-dlp like TikToks, **without a login**: no Instagram account, no cookies, no browser. The analysis starts on its own when the save arrives. Downloads run one at a time with a 4-second pause after each (`ENGINE_IG_PAUSE_MS`). Without a login Instagram gives likes and comments but not views, so there is no share rate or creator baseline for Instagram; Claude is told to judge reach by likes and comments.
+
+Now and then Instagram refuses anonymous downloads, or the post is private, removed or a photo. The save then waits (**Video not downloaded**) with the reason on its page. "Analyze again" later usually works; otherwise add a screen recording on the page, optionally with the numbers shown on the post (`12.3K` and `1,2M` are understood). The recording goes through the same pack: frames, cuts, music, transcript. Claude is told it is a screen recording, so it ignores the app's interface. The recording is deleted after measuring. A TikTok that would not download can be analyzed the same way. `ENGINE_INSTAGRAM_DOWNLOAD=off` turns Instagram downloads off (saves then wait for a recording).
 
 ## The "FeedMe Radar" iOS Shortcut
 

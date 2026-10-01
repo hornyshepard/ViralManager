@@ -13,8 +13,10 @@ import { limit } from '../lib/ratelimit.js';
 
 export const radar = Router();
 const RADAR_STATUSES = ['new', 'analyzed', 'used', 'archived'];
+// Public Instagram reels download like TikToks; this is off only without the video tools or with ENGINE_INSTAGRAM_DOWNLOAD=off.
+const igAuto = () => toolStatus().enabled && process.env.ENGINE_INSTAGRAM_DOWNLOAD !== 'off';
 const savedMessage = r => (r.duplicate ? 'Already in the Radar'
-  : r.platform === 'instagram' ? 'Saved. For the video analysis, add a screen recording on its page.' : 'Saved to the Radar');
+  : r.platform === 'instagram' && !igAuto() ? 'Saved. For the video analysis, add a screen recording on its page.' : 'Saved to the Radar');
 const platformName = i => (i.platform === 'instagram' ? 'Instagram' : 'TikTok');
 
 function addItem({ url, territory, mechanism, why, signal }, userId) {
@@ -86,7 +88,8 @@ radar.get('/radar', requireUser, (req, res) => {
           <span class="pill">${p.avg_shot_s}s / shot</span></div>` : ''; })()}
         ${i.analysis_status === 'pending' ? html`<p class="small muted">${i.analysis_stage || 'Queued'}…</p>` : ''}
         ${i.analysis_status === 'error' ? html`<p class="small bad-text">Analysis failed: ${i.analysis_error}</p>` : ''}
-        ${i.analysis_status === 'waiting' ? html`<p class="small warn-text">Needs a screen recording for the video analysis.</p>` : ''}
+        ${i.analysis_status === 'waiting' ? html`<p class="small warn-text">${i.analysis_error
+          ? 'Video not downloaded. Try "Analyze again" later or add a screen recording.' : 'Needs a screen recording for the video analysis.'}</p>` : ''}
       </a>`;
     })}</div>
     ${items.length ? '' : html`<p class="muted">The Radar is empty. Save the first video with the form above or with the iOS Shortcut.</p>`}
@@ -96,7 +99,7 @@ radar.get('/radar', requireUser, (req, res) => {
 radar.post('/radar', requireUser, (req, res) => {
   try {
     const r = addItem(req.body, req.user.id);
-    res.redirect(r.duplicate || r.platform !== 'instagram'
+    res.redirect(r.duplicate || r.platform !== 'instagram' || igAuto()
       ? `/radar?ok=${encodeURIComponent(r.duplicate ? 'Already in the Radar' : 'Saved. The analysis is starting.')}`
       : `/radar/${r.id}?ok=${encodeURIComponent(savedMessage(r))}`);
   } catch (e) { res.redirect(`/radar?err=${encodeURIComponent(e.message)}`); }
@@ -109,7 +112,7 @@ radar.get('/radar/shortcut', requireUser, (req, res) => {
     <section class="card prose">
       <h1>The "FeedMe Radar" Shortcut</h1>
       <p>From TikTok: <b>Share → More (…) → FeedMe Radar</b>. From Instagram: <b>Share (paper plane) → Share to… → FeedMe Radar</b>. If the Shortcut does not show up in the list: <b>Copy link</b>, then run the Shortcut (it reads the clipboard).</p>
-      <p>Instagram saves keep the link, the territory and the note. Instagram does not let anyone download a reel without a logged-in account, and we do not use one: for the video analysis, open the save in the Radar and add a screen recording of the reel.</p>
+      <p>Instagram reels are downloaded and analyzed like TikToks: public posts, no login. Now and then Instagram refuses anonymous downloads; the save then waits, and "Analyze again" later, or a screen recording on its page, finishes it.</p>
       <p>The phone has to reach the app: on the same Wi-Fi the laptop's address works; from anywhere else, the public https address (see the README).</p>
       <h2>Build it in the Shortcuts app (once)</h2>
       <ol>
@@ -212,11 +215,12 @@ function packView(i, p) {
     </div>`;
 }
 
-// Instagram: the way in for the video. TikTok: only when the download failed.
+// The fallback when a download did not work (an Instagram save waiting, a failed TikTok), or to replace a recording.
 function recordingForm(i, p) {
-  if (!toolStatus().local) return i.platform === 'instagram' ? html`<p class="small muted">Install ffmpeg on the laptop to analyze screen recordings.</p>` : '';
-  const needed = i.platform === 'instagram' && !(p && !p.failed);
-  if (i.platform !== 'instagram' && !p?.failed) return '';
+  const waiting = i.platform === 'instagram' && i.analysis_status === 'waiting';
+  const replace = p && !p.failed && p.source === 'screen recording';
+  if (!waiting && !p?.failed && !replace) return '';
+  if (!toolStatus().local) return html`<p class="small muted">Install ffmpeg on the laptop to analyze screen recordings.</p>`;
   const form = html`
     <form method="post" action="/radar/${i.id}/upload" enctype="multipart/form-data" class="grid-form">
       <label class="span2">Screen recording <input type="file" name="video" accept="video/*" required></label>
@@ -227,9 +231,9 @@ function recordingForm(i, p) {
       <button class="primary" ${i.analysis_status === 'pending' ? 'disabled' : ''}>Upload and analyze</button>
     </form>
     <p class="small muted">On the phone: sound on, start Screen Recording, play the post once from the start, stop. The numbers are optional: copy them from the post if it shows them. The recording is deleted after measuring; only the frames and the numbers stay.</p>`;
-  return needed
-    ? html`<h3>Add a screen recording</h3><p class="small">Instagram does not allow downloads without a logged-in account, so the video is measured from your recording: frames, cuts, music, transcript.</p>${form}`
-    : html`<details><summary>${p?.failed ? 'Analyze from a screen recording instead' : 'Replace the recording'}</summary>${form}</details>`;
+  if (!waiting) return html`<details><summary>${replace ? 'Replace the recording' : 'Analyze from a screen recording instead'}</summary>${form}</details>`;
+  return html`<h3>The video was not downloaded</h3>
+    <p class="small">${i.analysis_error || 'Instagram downloads are off on this laptop.'} A screen recording gives the same analysis: frames, cuts, music, transcript.</p>${form}`;
 }
 
 // A screen recording of the post: Instagram (no downloads without a login) or a TikTok that would not download.
@@ -292,7 +296,7 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
         <form method="post" action="/radar/${i.id}/analyze"><button>Analyze again</button></form></div>
       ${a ? analysisView(a, i.analysis_mode)
       : i.analysis_status === 'error' ? html`<p class="bad-text">${i.analysis_error}</p>`
-      : i.analysis_status === 'waiting' ? html`<p class="muted">Waiting for a screen recording (above).</p>` : html`<p class="muted">Analyzing…</p>`}
+      : i.analysis_status === 'waiting' ? html`<p class="muted">Waiting for the video (above).</p>` : html`<p class="muted">Analyzing…</p>`}
     </section>`, { refresh: i.analysis_status === 'pending' ? 4 : 0 }));
 });
 

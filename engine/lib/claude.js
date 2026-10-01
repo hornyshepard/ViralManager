@@ -17,7 +17,8 @@ async function ask(prompt, { model = config.claude.model, maxTokens = 4000, imag
   const content = images.length
     ? [...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: i.data } })), { type: 'text', text: prompt }]
     : prompt;
-  const body = JSON.stringify({ model, max_tokens: maxTokens, system: SYSTEM, messages: [{ role: 'user', content }] });
+  // Current models think before answering, and the thinking counts against max_tokens: leave room for both.
+  const body = JSON.stringify({ model, max_tokens: Math.max(maxTokens, 16000), system: SYSTEM, messages: [{ role: 'user', content }] });
   // Retries when the API is busy or briefly down (429, 5xx, 529 overloaded, network errors).
   let lastErr;
   for (let attempt = 0; attempt < 3; attempt++) {
