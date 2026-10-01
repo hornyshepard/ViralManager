@@ -199,6 +199,9 @@ In `engine/data/`: the SQLite database (`engine.db`) and uploaded files (`upload
 
 ## What it does not do yet
 
+The order to build the rest is in [system/INTEGRATION-PLAN.md](../system/INTEGRATION-PLAN.md).
+
+
 - **It does not make videos.** The ViralManager pipeline cannot run on this laptop right now: its `video_pipeline/` folder and Python 3.14 are missing. Until then, assets are uploaded by hand (Runway, phone, Figma).
 - **Claude reads frames, not motion.** It sees contact sheets (up to 3 images per video), the transcript and the measurements, not the moving video. Fast animations between frames can be missed.
 - **Ad metrics** (TikTok Ads, Meta) are entered by hand. Organic metrics are pulled from TikTok automatically.
