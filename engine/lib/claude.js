@@ -17,7 +17,7 @@ Answer ONLY with valid JSON, no text around it.`;
 
 export class ClaudeError extends Error {}
 
-async function ask(prompt, { model = config.claude.model, maxTokens = 4000, images = [] } = {}) {
+async function ask(prompt, { model = config.claude.model, maxTokens = 4000, images = [], timeoutMs = 180000 } = {}) {
   const content = images.length
     ? [...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: i.data } })), { type: 'text', text: prompt }]
     : prompt;
@@ -32,9 +32,9 @@ async function ask(prompt, { model = config.claude.model, maxTokens = 4000, imag
       res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'x-api-key': config.claude.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body, signal: AbortSignal.timeout(180000),
+        body, signal: AbortSignal.timeout(timeoutMs),
       });
-    } catch (e) { lastErr = new ClaudeError(`Claude: ${e.name === 'TimeoutError' ? 'no answer in 3 minutes' : e.message}`); continue; }
+    } catch (e) { lastErr = new ClaudeError(`Claude: ${e.name === 'TimeoutError' ? `no answer in ${Math.round(timeoutMs / 60000)} minutes` : e.message}`); continue; }
     const d = await res.json().catch(() => ({}));
     if (res.ok) {
       if (d.stop_reason === 'max_tokens') throw new ClaudeError('Claude: the answer was cut off (too long). Try again.');
@@ -266,7 +266,8 @@ For each concept give a 1-5 score against the rulebook (5 = definitely FeedMe) w
 Return a JSON array of objects with keys: angle, hook (exact on-screen text, in English), mechanism, format, codes_used (which brand codes it uses), radar_item_ids (array of #id used), prescore (1-5), prescore_reason,
 kb_refs (array of knowledge-base ids the concept is built on), ${TAGS_SPEC}${parent ? `,
 changed (array of 1-2 of: ${playbook.ELEMENTS.join(', ')}), kept (what this variation keeps from the winner)` : ''}.`,
-  { maxTokens: 8000 });
+  // 12 tagged concepts, each with hook tests and a hook audit, plus the thinking before them, run past 16k tokens.
+  { maxTokens: 32000, timeoutMs: 420000 });
   const valid = new Set(radar.map(i => i.id));
   return (Array.isArray(r) ? r : r.concepts || []).slice(0, count).map(c => ({
     angle: str(c.angle, 200), hook: str(c.hook, 400), mechanism: str(c.mechanism, 300),
