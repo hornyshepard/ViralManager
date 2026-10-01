@@ -144,6 +144,24 @@ The Engine builds on the ADC knowledge base, [hornyshepard/adc-knowledge-base](h
 
 The app's **Radar → iOS Shortcut** page has the exact steps, with your address and personal token already filled in. From TikTok: Share → More → FeedMe Radar. From Instagram: Share → Share to… → FeedMe Radar. Then pick the territory and write the "why".
 
+## Concepts, scripts and lines
+
+Every Claude generation follows the creative slip-box in `../creative/`. Each note's `use:` field says whether it goes into concepts, iterations, scripts or lines. Edits take effect immediately, and everything records the `playbook_version` it was written with.
+
+The two note systems do different jobs:
+- The ADC knowledge base (see Knowledge) supplies principles. The engine picks notes by relevance, and Claude cites them in `kb_refs`.
+- The slip-box supplies the team's own rules. They always go in for the task, and their vocabularies are checked in code.
+
+- **Concepts** are tagged with `angle_type`, `hook_type`, `awareness_stage` and seven hook tests. Like the pre-score, the hook tests stay hidden until Gate 1. A copy check flags generic words, dashes, exclamation marks and hashtags in on-screen text.
+- **Iterate ×5** makes one variation per move: new hook type, new situation, new format, one awareness step, new territory. Each one records what it `changed` and what it `kept`.
+- **Write the script**, on a concept that passed Gate 1, gives:
+  - a timed 8, 10 or 15 s script: on-screen beats, voice, shots and a silent footage prompt;
+  - timing and copy checks;
+  - for scripts up to 10 s, **Download for make_videos.py**: the script as a `campaign.json` item with provenance.
+- **Write 12 lines**, on a sprint, gives campaign lines, end cards and caption openers.
+- **The test rules** show how many views each variant needs for the chosen bar, at 95% confidence and 80% power.
+- **Learnings** shows "What works, by tag": the share rate of organic variants with at least 500 views. The same table goes into the next concept generation.
+
 ## Tests
 
 ```sh
@@ -158,7 +176,14 @@ npm test
 
 It also checks permissions (Alina cannot run Gate 1 or make decisions), text escaping, and that uploaded files stay private.
 
-Four more suites:
+It also covers the creative steps: tagged concepts, campaign lines, a script and its `campaign.json` export, variations that record what they changed, and the tag evidence on Learnings.
+
+Five more suites:
+- `test/creative.test.js` checks the slip-box notes and the code that enforces them:
+  - every note has frontmatter, a source and working links;
+  - the vocabularies in code match the notes;
+  - the copy and timing checks;
+  - the sample-size formula.
 - `test/videopack.test.js` runs the real video pack (ffmpeg + Whisper) on a generated clip: one cut at 3 s, a tone under it, and no video file left behind.
 - `test/instagram.test.js` saves Instagram links (canonical link, duplicates), uploads a generated screen recording with typed numbers, and checks the analysis, the deleted recording, "Analyze again" and the restart recovery.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and the Knowledge pages (escaping, links, "used by").

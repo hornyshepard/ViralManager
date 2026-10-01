@@ -50,6 +50,20 @@ export function twoProportionP(x1, n1, x2, n2) {
   return 2 * (1 - normCdf(Math.abs(z)));
 }
 
+// Views (or impressions) per variant to detect a relative lift at 95% confidence and 80% power
+// (creative/3-question/question-sample-size.md). 7.849 = (1.95996 + 0.84162)².
+export function requiredSample(baseline, lift) {
+  const p1 = Number(baseline), p2 = p1 * (1 + Number(lift));
+  if (!(p1 > 0 && p1 < 1 && p2 > p1 && p2 < 1)) return null;
+  return Math.ceil(7.849 * (p1 * (1 - p1) + p2 * (1 - p2)) / (p2 - p1) ** 2);
+}
+
+// Typical baselines per metric, used to show what a sample size means before any data exists.
+export const BASELINES = {
+  share_rate: [0.005, 0.01, 0.02], like_rate: [0.04, 0.08, 0.12], save_rate: [0.002, 0.005, 0.01],
+  hook_rate: [0.2, 0.25, 0.3], ctr: [0.005, 0.01, 0.015], conversion: [0.02, 0.05, 0.1],
+};
+
 export function currentRules(sprintId) {
   return one('SELECT * FROM test_rules WHERE sprint_id = ? ORDER BY version DESC LIMIT 1', sprintId);
 }

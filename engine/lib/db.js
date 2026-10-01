@@ -110,8 +110,18 @@ addColumn('radar_items', 'duplicate_of', 'INTEGER');
 addColumn('test_rules', 'decide_on', 'TEXT');
 addColumn('radar_items', 'platform', "TEXT NOT NULL DEFAULT 'tiktok'");
 addColumn('radar_items', 'recording', 'TEXT');      // uploaded screen recording waiting to be measured (deleted after)
-addColumn('radar_items', 'manual_stats', 'TEXT');
-addColumn('concepts', 'kb_refs', "TEXT NOT NULL DEFAULT '[]'");    // knowledge-base notes a concept is built on   // numbers the curator typed from the screen
+addColumn('radar_items', 'manual_stats', 'TEXT');   // numbers the curator typed from the screen
+addColumn('concepts', 'kb_refs', "TEXT NOT NULL DEFAULT '[]'");    // knowledge-base notes a concept is built on
+// Creative slip-box tags (creative/4-create) and the script, written per concept.
+for (const c of ['angle_type', 'hook_type', 'awareness_stage', 'hook_checks', 'changed', 'kept', 'playbook_version',
+  'script', 'script_status', 'script_error']) addColumn('concepts', c, 'TEXT');
+addColumn('sprints', 'lines_status', 'TEXT');
+addColumn('sprints', 'lines_error', 'TEXT');
+db.exec(`CREATE TABLE IF NOT EXISTS campaign_lines (
+  id INTEGER PRIMARY KEY, sprint_id INTEGER NOT NULL REFERENCES sprints(id), family TEXT NOT NULL, text TEXT NOT NULL,
+  hook_type TEXT, angle_type TEXT, why TEXT, playbook_version TEXT, source TEXT NOT NULL,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+)`);
 
 // Local calendar date as YYYY-MM-DD (the decision date is a day, not a moment).
 export const today = (d = new Date()) => d.toLocaleDateString('sv-SE');

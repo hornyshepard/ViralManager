@@ -1,8 +1,9 @@
-// Claude does the text work: format analysis, tension grouping, concept generation and pre-scoring.
+// Claude does the text work: format analysis, tension grouping, concepts and iterations, scripts and campaign lines.
 // It proposes; people decide. Demo mode returns clearly marked placeholder output so the flow can be tested.
 import { config, modes } from './config.js';
 import * as videopack from './videopack.js';
 import * as kb from './knowledge.js';
+import * as playbook from './playbook.js';
 
 const SYSTEM = `You are the brand strategist for FeedMe (feedmeplzthanks), a swipe-based food delivery app for Gen Z students in Amsterdam.
 Fixed rules: never propose re-uploading another creator's clip, or using their music, characters or voice. Keep only the mechanism and remake it original.
@@ -36,6 +37,7 @@ async function ask(prompt, { model = config.claude.model, maxTokens = 4000, imag
     const d = await res.json().catch(() => ({}));
     if (res.ok) {
       if (d.stop_reason === 'max_tokens') throw new ClaudeError('Claude: the answer was cut off (too long). Try again.');
+      if (d.stop_reason === 'refusal') throw new ClaudeError('Claude declined this request. Rephrase the brief and try again.');
       const text = (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
       return parseJson(text);
     }
@@ -178,10 +180,27 @@ Return a JSON array of objects with keys: label (max 8 words), summary (1-2 sent
   })).filter(t => t.label);
 }
 
-// ---------------------------------------------------------------- concepts
-export async function generateConcepts({ sprint, rules, angles, brand, radar, parent, count = 12, kbNotes = [] }) {
+// ---------------------------------------------------------------- concepts and iterations
+// The slip-box notes for the task (creative/, `use: concepts` or `use: iterate`) go into the prompt,
+// and every concept comes back tagged so tests can be compared by angle, hook type and awareness.
+const TAGS_SPEC = `angle_type (one of: ${playbook.ANGLE_TYPES.join(', ')}), hook_type (one of: ${playbook.HOOK_TYPES.join(', ')}),
+awareness_stage (one of: ${playbook.AWARENESS.join(', ')}), hook_checks (an object with true or false for each of: ${playbook.HOOK_TESTS.join(', ')}; be strict, a false is useful)`;
+
+function cleanTags(c, parent) {
+  return {
+    angle_type: playbook.pick(c.angle_type, playbook.ANGLE_TYPES),
+    hook_type: playbook.pick(c.hook_type, playbook.HOOK_TYPES),
+    awareness_stage: playbook.pick(c.awareness_stage, playbook.AWARENESS),
+    hook_checks: playbook.hookChecks(c.hook_checks),
+    changed: parent ? [...new Set(arr(c.changed, 2).map(x => playbook.pick(x, playbook.ELEMENTS)).filter(Boolean))] : [],
+    kept: parent ? str(c.kept, 300) : '',
+  };
+}
+
+export async function generateConcepts({ sprint, rules, angles, brand, radar, parent, count = 12, learnings = '', kbNotes = [] }) {
   if (modes.claude === 'demo') {
     const list = angles.length ? angles : ['General angle'];
+    const { ANGLE_TYPES: A, HOOK_TYPES: H, HOOK_TESTS: T, ELEMENTS: E } = playbook;
     return Array.from({ length: count }, (_, i) => ({
       angle: parent ? parent.angle : list[i % list.length],
       hook: parent ? `[demo] Variation ${i + 1}: ${parent.hook}` : `[demo] Hook ${i + 1} for "${list[i % list.length]}"`,
@@ -192,6 +211,11 @@ export async function generateConcepts({ sprint, rules, angles, brand, radar, pa
       prescore: [5, 4, 4, 3, 2][i % 5],
       prescore_reason: '[demo] Test score, not a real evaluation.',
       kb_refs: kbNotes.length ? [kbNotes[i % kbNotes.length].id] : [],
+      ...cleanTags({
+        angle_type: A[i % A.length], hook_type: H[i % H.length], awareness_stage: i % 3 ? 'problem-aware' : 'unaware',
+        hook_checks: Object.fromEntries(T.map(t => [t, !(t === 'curiosity_gap' && i % 2)])),
+        changed: [E[i % E.length]], kept: '[demo] the tension and the mechanism',
+      }, parent),
     }));
   }
   const ideas = radar.map(i => {
@@ -202,11 +226,18 @@ export async function generateConcepts({ sprint, rules, angles, brand, radar, pa
     return `#${i.id} | ${i.territory || '-'} | format: ${a.format_name || i.mechanism || '-'} — ${a.format_definition || ''} | keep: ${a.keep || '-'} | why: ${i.why || '-'}${perf}${adapt ? ` | earlier adaptation ideas: ${adapt}` : ''}`;
   }).join('\n');
   const task = parent
-    ? `Write ${count} variations of the winning concept below. Keep the tension and the mechanism; change the hook, the situation or the format.
-Winning concept: hook "${parent.hook}", mechanism "${parent.mechanism}", format "${parent.format}", angle "${parent.angle}".`
-    : `Write ${count} concepts for this Core Message, spread across the given angles.`;
+    ? `Write ${count} variations of the winning concept below, one per move of "Iterate ×5" in the playbook, in order.
+Each variation changes one element (two at most) and keeps what made the winner work.
+Winning concept: hook "${parent.hook}", mechanism "${parent.mechanism}", format "${parent.format}", angle "${parent.angle}" (${parent.angle_type || '-'}), hook type ${parent.hook_type || '-'}, awareness ${parent.awareness_stage || '-'}.`
+    : `Write ${count} concepts for this Core Message, spread across the given angles and at least 3 angle types.`;
   const r = await ask(`FeedMe rulebook:
 ${brand}
+
+Creative playbook (how this team writes; follow it):
+${playbook.forTask(parent ? 'iterate' : 'concepts')}
+
+What our own tests say so far:
+${learnings || 'No test evidence yet: follow the playbook.'}
 
 Sprint ${sprint.number}
 Core Message: ${sprint.core_message}
@@ -219,8 +250,10 @@ ${ideas || '-'}
 ${kbBlock(kbNotes, 'the concepts')}
 ${task}
 For each concept give a 1-5 score against the rulebook (5 = definitely FeedMe) with the reason. Be honest: do not give everything a 5.
-Return a JSON array of objects with keys: angle, hook (exact on-screen text, in English), mechanism, format, codes_used (which brand codes it uses), radar_item_ids (array of #id used), prescore (1-5), prescore_reason, kb_refs (array of knowledge-base ids the concept is built on).`,
-  { maxTokens: 6000 });
+Return a JSON array of objects with keys: angle, hook (exact on-screen text, in English), mechanism, format, codes_used (which brand codes it uses), radar_item_ids (array of #id used), prescore (1-5), prescore_reason,
+kb_refs (array of knowledge-base ids the concept is built on), ${TAGS_SPEC}${parent ? `,
+changed (array of 1-2 of: ${playbook.ELEMENTS.join(', ')}), kept (what this variation keeps from the winner)` : ''}.`,
+  { maxTokens: 8000 });
   const valid = new Set(radar.map(i => i.id));
   return (Array.isArray(r) ? r : r.concepts || []).slice(0, count).map(c => ({
     angle: str(c.angle, 200), hook: str(c.hook, 400), mechanism: str(c.mechanism, 300),
@@ -228,5 +261,101 @@ Return a JSON array of objects with keys: angle, hook (exact on-screen text, in 
     radar_item_ids: (c.radar_item_ids || []).map(Number).filter(id => valid.has(id)),
     prescore: clampScore(c.prescore), prescore_reason: str(c.prescore_reason, 600),
     kb_refs: validRefs(c.kb_refs, kbNotes),
+    ...cleanTags(c, parent),
   })).filter(c => c.hook);
+}
+
+// ---------------------------------------------------------------- scripts
+// A timed script in the shape of a campaign.json item (make_videos.py): on-screen beats, voice lines,
+// shots and a silent footage prompt. Timing and copy are checked in code (copylint.scriptIssues).
+export const SCRIPT_DURATIONS = [8, 10, 15];
+
+function cleanScript(r, d) {
+  const t = v => Math.round(Math.min(d, Math.max(0, Number(v) || 0)) * 10) / 10;
+  const timed = (list, f) => arr(list, 10).map(f).filter(x => x.end > x.start).sort((a, b) => a.start - b.start);
+  const beats = timed(r.beats, b => ({ start: t(b.start), end: t(b.end), text: str(b.text, 120), style: b.style === 'coral' ? 'coral' : 'white' })).filter(b => b.text);
+  return {
+    framework: playbook.pick(r.framework, playbook.FRAMEWORKS) || 'setup-payoff', duration: d,
+    hook: str(r.hook, 160) || beats[0]?.text || '', beats,
+    voice: timed(r.voice, v => ({ start: t(v.start), end: t(v.end), text: str(v.text, 200) })).filter(v => v.text),
+    shots: timed(r.shots, s => ({ start: t(s.start), end: t(s.end), action: str(s.action, 400) })).filter(s => s.action),
+    prompt: str(r.prompt, 1600), caption: str(r.caption, 300), cta: str(r.cta, 60),
+  };
+}
+
+export async function writeScript({ concept, brand, duration = 10 }) {
+  const d = SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : 10;
+  if (modes.claude === 'demo') {
+    const [first, ...rest] = String(concept.hook).split(/\n|(?<=[.?!:])\s+/);
+    return cleanScript({
+      framework: 'setup-payoff', hook: first,
+      beats: [{ start: 0.1, end: 2.4, text: first }, { start: 2.6, end: d - 2.2, text: rest.join(' ') || '[demo] payoff', style: 'coral' }],
+      voice: [{ start: 0.4, end: 2.2, text: '[demo] spoken line' }],
+      shots: [{ start: 0, end: d, action: '[demo] one continuous take of the situation' }],
+      prompt: '[demo] Vertical 9:16, one continuous shot, silent action, no text, logos or phone screens.',
+      caption: `${first} #FeedMe`, cta: 'Stop scrolling. Just eat.',
+    }, d);
+  }
+  const r = await ask(`FeedMe rulebook:
+${brand}
+
+Creative playbook (how this team writes; follow it):
+${playbook.forTask('script')}
+
+Approved concept:
+- Hook (on-screen text): ${concept.hook}
+- Angle: ${concept.angle || '-'} (${concept.angle_type || '-'}), hook type: ${concept.hook_type || '-'}, awareness: ${concept.awareness_stage || '-'}
+- Mechanism: ${concept.mechanism || '-'}
+- Format: ${concept.format || '-'}
+- Brand codes: ${concept.codes_used || '-'}
+
+Write the ${d}-second script for this concept as a vertical 9:16 video. Keep the hook as the first on-screen text.
+Return a JSON object with keys: framework (one of: ${playbook.FRAMEWORKS.join(', ')}), duration (${d}),
+hook (the first on-screen text; \\n for a line break), beats (array of {start, end, text, style: "white" or "coral"}: every on-screen text in order, not overlapping, seconds),
+voice (array of {start, end, text}: spoken lines, may be empty), shots (array of {start, end, action}: what the camera sees, never text),
+prompt (one paragraph for the video model: vertical 9:16, one continuous action, framing, light; silent; no text, logos or phone screens; original adults, not celebrities),
+caption (the post caption, under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words).`,
+  { maxTokens: 6000 });
+  return cleanScript(r, d);
+}
+
+// ---------------------------------------------------------------- campaign lines
+// Slogans for a sprint: campaign lines, end cards and caption openers (creative/4-create/create-lines.md).
+export async function writeLines({ sprint, brand, radar = [], learnings = '', count = 12 }) {
+  const fams = playbook.LINE_FAMILIES;
+  const clean = l => ({
+    family: playbook.pick(l.family, fams) || 'campaign', text: str(l.text, 200),
+    hook_type: playbook.pick(l.hook_type, playbook.HOOK_TYPES), angle_type: playbook.pick(l.angle_type, playbook.ANGLE_TYPES),
+    why: str(l.why, 300),
+  });
+  if (modes.claude === 'demo') {
+    const demo = ['[demo] Stop debating. Just swipe.', '[demo] Fridge: empty. Opinions: none.', '[demo] Dinner, decided.'];
+    return Array.from({ length: count }, (_, i) => clean({ family: fams[i % fams.length], text: demo[i % demo.length],
+      hook_type: playbook.HOOK_TYPES[i % playbook.HOOK_TYPES.length], angle_type: playbook.ANGLE_TYPES[i % playbook.ANGLE_TYPES.length],
+      why: '[demo] Placeholder line.' }));
+  }
+  const phrases = radar.map(i => `#${i.id} | ${i.territory || '-'} | why: ${i.why || '-'} | caption: ${(i.title || '').slice(0, 160)}`).join('\n');
+  const per = Math.max(1, Math.round(count / fams.length));
+  const r = await ask(`FeedMe rulebook:
+${brand}
+
+Creative playbook (how this team writes; follow it):
+${playbook.forTask('lines')}
+
+What our own tests say so far:
+${learnings || 'No test evidence yet: follow the playbook.'}
+
+Sprint ${sprint.number}
+Core Message: ${sprint.core_message}
+Hypothesis: ${sprint.hypothesis}
+Angles: ${JSON.parse(sprint.angles || '[]').join(' | ') || '-'}
+
+Phrases real people used (Radar saves; build on their words, never copy a creator's caption as ours):
+${phrases || '-'}
+
+Write ${per} lines for each family: ${fams.join(', ')}.
+Return a JSON array of objects with keys: family (one of: ${fams.join(', ')}), text, hook_type (one of: ${playbook.HOOK_TYPES.join(', ')}),
+angle_type (one of: ${playbook.ANGLE_TYPES.join(', ')}), why (one sentence: what makes people repeat it).`,
+  { maxTokens: 6000 });
+  return (Array.isArray(r) ? r : r.lines || []).slice(0, per * fams.length).map(clean).filter(l => l.text);
 }

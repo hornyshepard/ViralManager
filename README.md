@@ -1,5 +1,13 @@
 # Food meme template finder
 
+## Creative slip-box
+
+[creative/](creative/00-index.md) holds the rules for ideas, concepts, Iterate ×5, scripts, campaign lines and tests. They are atomic, linked notes, arranged as Capture → Explain → Question → Create → Refine → Connect.
+- The engine injects them into every Claude generation and enforces their vocabularies.
+- Agents use them through [.agents/skills/feedme-creative/SKILL.md](.agents/skills/feedme-creative/SKILL.md).
+- Static ads (character, food stickers, local typesetting) are in [production/statics/](production/statics/README.md).
+- Where each idea came from is in [creative/SOURCES.md](creative/SOURCES.md).
+
 ## Produced Feed Me videos
 
 Open the [five-video review gallery](production/exports/index.html). Each original video has an MP4, cover, voice subtitles, and posting caption. See [PRODUCTION.md](PRODUCTION.md) for scripts, provenance, costs, quality checks, and rerun instructions. The reusable agent skill is [.agents/skills/feedme-video-production/SKILL.md](.agents/skills/feedme-video-production/SKILL.md).
