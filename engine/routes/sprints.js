@@ -14,7 +14,6 @@ import { tagStats } from '../lib/learnings.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as jobs from '../lib/jobs.js';
-import { kbChips } from './knowledge.js';
 
 export const sprints = Router();
 
@@ -268,7 +267,6 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <dt>Format</dt><dd>${c.format || '–'}</dd><dt>Codes</dt><dd>${c.codes_used || '–'}</dd>
         <dt>Claude pre-score</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : c.prescore ? `${c.prescore}/5 · ${c.prescore_reason}` : '–'} <span class="small muted">(rulebook v${c.brand_version}, ${c.source})</span></dd>
         <dt>From the Radar</dt><dd>${radar.length ? radar.map(id => html`<a href="/radar/${id}">#${id}</a> `) : '–'}</dd>
-        <dt>Built on</dt><dd>${json(c.kb_refs, []).length ? kbChips(json(c.kb_refs, [])) : html`<span class="muted">no knowledge-base note</span>`}</dd>
         <dt>Tags</dt><dd>${tagLine(c) || '–'} ${c.playbook_version ? html`<span class="small muted">(playbook ${c.playbook_version})</span>` : ''}</dd>
         <dt>Hook tests</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : checksOf(c) ? `${testsText(c)}${failedTests(c).length ? ` · fails: ${failedTests(c).join(', ').replace(/_/g, ' ')}` : ''}` : '–'}</dd>
         ${c.parent_id ? html`<dt>Variation</dt><dd>of <a href="/concepts/${c.parent_id}">#${c.parent_id}</a>${c.changed ? ` · changes ${json(c.changed, []).join(' + ')}` : ''}${c.kept ? ` · keeps ${c.kept}` : ''}</dd>` : ''}

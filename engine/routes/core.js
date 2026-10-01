@@ -2,13 +2,12 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
 import { one, all } from '../lib/db.js';
-import { html, raw, page, pageHead, flash, localTime, statusLabel } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, statusLabel } from '../lib/html.js';
 import { checkPassword, setSession, clearSession, requireUser } from '../lib/auth.js';
 import * as tiktok from '../lib/tiktok.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
 import { toolStatus } from '../lib/videopack.js';
-import * as kb from '../lib/knowledge.js';
 
 const guard = loginGuard();
 
@@ -125,7 +124,6 @@ core.get('/', requireUser, (req, res) => {
         <li>TikTok metrics for live sprints: every 6 hours · last ${when(st.lastPull)}${st.lastPullError ? html` · <span class="bad-text">${st.lastPullError}</span>` : ''}</li>
         <li>Tension grouping: Mondays from 08:00, when there are 3+ new saves · next ${when(st.nextTensions)}</li>
         <li>Database backup: daily, last 14 kept · last ${st.lastBackup || 'not yet'}</li>
-        ${(() => { const k = kb.status(); return html`<li>Knowledge base from GitHub: every 6 hours · ${k.counts.zettel || 0} notes · last ${k.lastSync ? localTime(k.lastSync) : 'not yet'}${k.error ? html` · <span class="bad-text">${k.error}</span>` : ''}</li>`; })()}
         <li>Video research on new saves: ${t.enabled ? `on${t.transcribe ? ', with transcript' : ''}` : 'off (tools missing)'}</li>
       </ul></section>`;
     })()}

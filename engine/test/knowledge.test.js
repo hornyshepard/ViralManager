@@ -1,4 +1,4 @@
-// The knowledge base: indexing a clone, choosing notes for a task, Claude citing them, and the pages.
+// The knowledge base (backend only): indexing a clone, choosing notes for a task, Claude citing them.
 // Runs on a small fixture base; nothing is pulled from GitHub (ENGINE_KB_SYNC=off).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -90,7 +90,7 @@ test('choosing notes: the task\'s skills only, ranked by the task', () => {
   assert.equal(picked[0], 'IDE-0101');
   assert.ok(picked.includes('CPY-0101'));
   assert.ok(!picked.includes('AIM-0101'), 'AI marketing is not a concept-writing skill');
-  assert.match(kb.brief([kb.note('CPY-0101')]), /^\[CPY-0101\] Hook-ul se joacă .* :: Primele trei .* :: Apply: Pune conflictul în primul cadru\. \/ Al doilea pas\./);
+  assert.match(kb.brief([kb.note('CPY-0101')]), /^\[CPY-0101\] Hook-ul se joacă .* :: Primele trei .* :: Apply: Pune conflictul în primul cadru\.$/);
 });
 
 test('Claude gets the notes and cites them; unknown ids are dropped', async () => {
@@ -109,26 +109,21 @@ test('Claude gets the notes and cites them; unknown ids are dropped', async () =
   assert.doesNotMatch(lastPrompt, /KNOWLEDGE BASE/);
 });
 
-test('pages: list, search, a note rendered safely, and where it is used', async () => {
+test('backend only: no Knowledge page or menu item; citations stay in the database', async () => {
   const login = await realFetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
   const cookie = login.headers.get('set-cookie').split(';')[0];
-  const get = async u => (await realFetch(base + u, { headers: { cookie } })).text();
-  const list = await get('/knowledge');
-  assert.match(list, /Ideație/);
-  assert.match(list, /href="\/knowledge\/CPY-0101"/);
-  assert.match(await get('/knowledge?q=chatbot'), /AIM-0101/);
-  const note = await get('/knowledge/CPY-0101');
-  assert.ok(!note.includes('<script>alert(1)</script>'), 'note text is escaped');
-  assert.match(note, /&lt;script&gt;/);
-  assert.match(note, /<a href="\/knowledge\/IDE-0101">IDE-0101<\/a>/);
-  assert.match(note, /<table class="tbl">/);
-  assert.match(note, /Not used yet/);
+  const get = async u => { const r = await realFetch(base + u, { headers: { cookie } }); return { status: r.status, text: await r.text() }; };
+  assert.equal((await get('/knowledge')).status, 404);
+  assert.equal((await get('/knowledge/CPY-0101')).status, 404);
+  const home = (await get('/')).text;
+  assert.doesNotMatch(home, /href="\/knowledge"/);
+  assert.doesNotMatch(home, /Knowledge base/);
 
   const sid = Number(run(`INSERT INTO sprints (number, core_message) VALUES (1, 'cm')`).lastInsertRowid);
   run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (?, 1, 'share_rate', 0.2, 1000, 'k', '1 Organic / AI prototype')`, sid);
   const cid = Number(run(`INSERT INTO concepts (sprint_id, hook, source, kb_refs) VALUES (?, 'A hook', 'claude', '["CPY-0101"]')`, sid).lastInsertRowid);
-  assert.match(await get(`/concepts/${cid}`), /href="\/knowledge\/CPY-0101"/);
-  assert.match(await get('/knowledge/CPY-0101'), /Sprint 1 concept: <a href="\/concepts\/\d+">A hook<\/a>/);
-  assert.match(await get('/knowledge/NOPE-1'), /is not in the base/);
-  assert.match(await get('/'), /Knowledge base from GitHub/);
+  const page = await get(`/concepts/${cid}`);
+  assert.equal(page.status, 200);
+  assert.doesNotMatch(page.text, /CPY-0101|Built on/);
+  assert.equal(one('SELECT kb_refs FROM concepts WHERE id = ?', cid).kb_refs, '["CPY-0101"]');
 });
