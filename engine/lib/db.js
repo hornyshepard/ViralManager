@@ -128,6 +128,8 @@ for (const c of ['angle', 'message_link', 'rules_used']) addColumn('campaign_lin
 addColumn('campaign_lines', 'kb_refs', "TEXT NOT NULL DEFAULT '[]'");
 // The swap test (claude.swapTest): could another brand post it unchanged? NULL means not checked.
 for (const t of ['concepts', 'campaign_lines']) addColumn(t, 'swap_test', 'TEXT');
+// Brand first (system/CONTENT-BRAIN.md): what only FeedMe has that the piece is built on, and the one rewrite after a failed swap test.
+for (const t of ['concepts', 'campaign_lines']) for (const c of ['anchor', 'anchor_words', 'swap_rewrite']) addColumn(t, c, 'TEXT');
 
 // Local calendar date as YYYY-MM-DD (the decision date is a day, not a moment).
 export const today = (d = new Date()) => d.toLocaleDateString('sv-SE');
@@ -174,6 +176,34 @@ if (!one('SELECT id FROM brand_rules LIMIT 1')) {
   snapshotBrand(null);
 }
 
+// The Offer and Audience sections (system/CONTENT-BRAIN.md, layer 1; stage 5 of system/INTEGRATION-PLAN.md), added once
+// to any rulebook that lacks them. They start empty, with a guide shown in the field: an empty section never reaches a prompt.
+addColumn('brand_rules', 'guide', 'TEXT');
+export const BRAND_SECTIONS_ADDED = [
+  ['Offer: what only FeedMe does', 'The features only FeedMe has, each one checked in the app today. Ads claim nothing that is not here or in the verified features.'],
+  ['Offer: proof', 'What shows it works, with real numbers when we have them. Leave it empty rather than guess.'],
+  ['Offer: objections', 'What people say before they try it, each with our answer. One per line: objection → answer.'],
+  ['Offer: deals and call to action', 'The live vouchers, sign-up bonus or deals, with their conditions, and the exact call-to-action wording. Empty means no deals in any ad.'],
+  ['Audience: false beliefs', 'What our people believe that keeps them stuck, in their words.'],
+  ['Audience: myths', 'What the market says that we disagree with.'],
+  ['Audience: the common enemy', 'What we stand against, in concrete terms: what dull delivery apps make people do.'],
+];
+export function tidyRulebook() {
+  const have = new Set(all('SELECT section FROM brand_rules').map(r => r.section));
+  const missing = BRAND_SECTIONS_ADDED.filter(([section]) => !have.has(section));
+  if (have.size && missing.length) {
+    let pos = one('SELECT COALESCE(MAX(position), 0) AS p FROM brand_rules').p;
+    for (const [section, guide] of missing) run(`INSERT INTO brand_rules (position, section, rule, yes_example, no_example, status, guide) VALUES (?, ?, '', '', '', 'to fill', ?)`, ++pos, section, guide);
+  }
+  // Demo text never belongs in the rulebook. A demo hook added from Gate 1 reached every prompt (found on 4 Oct 2026).
+  const keep = v => String(v || '').split('\n').filter(l => !l.includes('[demo]')).join('\n').trim();
+  const dirty = all(`SELECT id, yes_example, no_example FROM brand_rules WHERE yes_example LIKE '%[demo]%' OR no_example LIKE '%[demo]%'`);
+  for (const r of dirty) run('UPDATE brand_rules SET yes_example = ?, no_example = ? WHERE id = ?', keep(r.yes_example), keep(r.no_example), r.id);
+  if ((have.size && missing.length) || dirty.length) snapshotBrand(null);
+  return { added: have.size ? missing.length : 0, cleaned: dirty.length };
+}
+tidyRulebook();
+
 export function snapshotBrand(userId) {
   const rules = all('SELECT section, rule, yes_example, no_example, status FROM brand_rules ORDER BY position');
   return Number(run('INSERT INTO brand_versions (snapshot, created_by) VALUES (?, ?)', JSON.stringify(rules), userId).lastInsertRowid);
@@ -181,15 +211,16 @@ export function snapshotBrand(userId) {
 
 export const brandVersion = () => one('SELECT MAX(id) AS v FROM brand_versions').v;
 
+// Sections with no text yet (a new Offer or Audience section) stay out of the prompts and out of "rules used".
 export function brandText() {
-  return all('SELECT * FROM brand_rules ORDER BY position').map(r => {
+  return all(`SELECT * FROM brand_rules WHERE TRIM(rule) != '' ORDER BY position`).map(r => {
     const ex = [r.yes_example && `YES: ${r.yes_example}`, r.no_example && `NO: ${r.no_example}`].filter(Boolean).join(' | ');
     return `- ${r.section}: ${r.rule}${ex ? ` (${ex})` : ''}`;
   }).join('\n');
 }
 
 // The rulebook's section names, in order, so Claude's "rules used" can be checked against them.
-export const brandSections = () => all('SELECT section FROM brand_rules GROUP BY section ORDER BY MIN(position)').map(r => r.section);
+export const brandSections = () => all(`SELECT section FROM brand_rules WHERE TRIM(rule) != '' GROUP BY section ORDER BY MIN(position)`).map(r => r.section);
 
 export const TERRITORIES = ['Indecision: what do we eat?', 'Group chat chaos', '3am hunger', 'Student budget',
   'Same 3 orders', 'Food as mood / identity', 'Life in Amsterdam / NL', 'Exams and deadlines',

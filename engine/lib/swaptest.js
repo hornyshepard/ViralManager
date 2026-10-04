@@ -43,6 +43,18 @@ export function text(v) {
   return `${LABELS[v.verdict]} could post it${v.who ? `, e.g. ${v.who}` : ''} ("${v.words}")`;
 }
 
+// What only FeedMe has that a piece is built on (claude.js ANCHOR_SPEC), in a few words.
+export const anchorText = x => (x?.anchor ? `${x.anchor}${x.anchor_words ? ` ("${x.anchor_words}")` : ''}` : '');
+
+// The one rewrite after a failed swap test (jobs.js rewriteGeneric): which version was kept, and the other one.
+export const rewriteNote = record => {
+  const r = typeof record === 'string' ? (() => { try { return JSON.parse(record); } catch { return null; } })() : record;
+  if (!r) return '';
+  return r.kept === 'rewrite'
+    ? html`<span class="meta">rewritten after the swap test, before: "${r.from}"${r.changed ? html` · ${r.changed}` : ''}</span>`
+    : html`<span class="meta muted">a rewrite was tried and ${r.reason === 'too long' ? 'came back too long' : 'still failed the swap test'}: "${r.to}"</span>`;
+};
+
 // The verdict as a pill, with the quoted words, for a concept, a line or a test item.
 const pill = v => (v ? html`<span class="pill ${PILL[v.verdict]}">${LABELS[v.verdict]}</span>` : '–');
 export const badge = v => (!v ? '–' : v.verdict === 'ours'

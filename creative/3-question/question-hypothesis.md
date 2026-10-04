@@ -22,7 +22,7 @@ The variable is exactly one of: hook, visual, format, awareness. Two variants th
 
 Example (sprint s01, concept c1):
 
-> If we change the hook from identity ("“Anything is fine.”") to contrarian ("The group chat won't decide. Your thumb will.") on the same picture, share rate rises by at least 20%, because naming the fix gives people a reason to send it to the chat.
+> If we change the hook from identity (a phrase people say) to contrarian (their belief, turned around by the FeedMe move) on the same picture, share rate rises by at least 20%, because naming the fix gives people a reason to send it to the chat.
 
 - Primary metric: share rate.
 - Decision date: day 7.

@@ -134,7 +134,7 @@ test('whole loop, end to end', async () => {
   assert.match(okMsg(await post('/gates/1/undo', D)), /Undone/);
   assert.equal(one('SELECT status FROM concepts WHERE id = ?', concepts[4].id).status, 'proposed');
   assert.equal(one(`SELECT COUNT(*) n FROM concepts WHERE status = 'brand_ok'`).n, 4);
-  assert.match(one('SELECT no_example FROM brand_rules WHERE id = 16').no_example, /Hook 12/);
+  assert.doesNotMatch(one('SELECT no_example FROM brand_rules WHERE id = 16').no_example, /Hook 12/, 'demo text never goes into the rulebook');
 
   // -------- a script for an approved concept, exported for make_videos.py
   await post(`/concepts/${concepts[0].id}/script`, A, { duration: '10' });
