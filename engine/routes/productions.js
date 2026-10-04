@@ -119,21 +119,26 @@ productions.get('/productions/:id', requireUser, (req, res) => {
   const ready = production.readiness();
   const spent = production.monthSpent();
   const busy = ['running', 'writing'].includes(p.status) || p.script_status === 'pending';
+  const waiting = production.canPickUp(p);
   res.send(page(req, `Production #${p.id}`, html`
     ${flash(req)}
     ${pageHead({ back: item ? [`/radar/${item.id}`, `Radar #${item.id}`] : ['/productions', 'Productions'], title: p.title || `Production #${p.id}`, pill: statusPill(p),
       lead: `${kindLabel(p)} · ${p.duration} s${ad ? ` · "${ad.hook}"` : ''}` })}
-    ${p.status === 'error' || p.script_status === 'error' ? html`<section class="card"><p class="bad-text">${p.error || p.script_error}</p></section>` : ''}
+    ${p.status === 'error' || p.script_status === 'error' ? html`<section class="card"><p class="bad-text">${p.error || p.script_error}</p>
+      ${waiting ? html`<p>The video was already paid for and Hypit keeps making it. Picking it up costs nothing; generating it again would pay again.</p>
+        <form method="post" action="/productions/${p.id}/pick-up"><button class="primary">Pick up the video</button></form>` : ''}</section>` : ''}
     ${busy ? html`<section class="card"><p><b>In progress:</b> ${p.script_status === 'pending' ? 'Claude is writing the shot list' : p.stage || 'starting'}.</p>
-      ${p.build_id ? html`<p class="small muted">Hypit build ${p.build_id}. A video takes about 2 minutes per shot: the first frames, then the clips one at a time, then a local render.</p>` : ''}</section>` : ''}
+      ${p.build_id ? html`<p class="small muted">Hypit build ${p.build_id}. ${/^(picking up|Hypit is still making it)/.test(p.stage || '')
+        ? 'The engine checks it every few seconds and exports the video once Hypit has finished it. Nothing new is paid.'
+        : 'A video takes about 2 minutes per shot: the first frames, then the clips one at a time, then a local render.'}</p>` : ''}</section>` : ''}
     ${outputsView(p)}
     ${p.kind === 'generate' ? html`
-      <section class="card"><div class="card-head"><h2>Shot list</h2>${item && ad && !busy && p.status !== 'running' ? developForm(item.id, p.adaptation, ad, p) : ''}</div>
+      <section class="card"><div class="card-head"><h2>Shot list</h2>${item && ad && !busy && !waiting && p.status !== 'running' ? developForm(item.id, p.adaptation, ad, p) : ''}</div>
         ${sc ? shotListView(sc) : ''}
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
         ${warnings.length ? html`<details><summary class="small">${warnings.length} copy check${warnings.length > 1 ? 's' : ''}</summary><ul class="small muted">${warnings.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
       </section>
-      ${sc && ['draft', 'error'].includes(p.status) && p.script_status === 'done' ? html`<section class="card"><h2>Generate the video</h2>
+      ${sc && ['draft', 'error'].includes(p.status) && !waiting && p.script_status === 'done' ? html`<section class="card"><h2>Generate the video</h2>
         <p>About <b>${usd(est.usd)}</b> on Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video (Seedance 2.0 Mini at 720p, ${usd(production.RATES.second)}/s; every shot is paid for at least ${shotlist.BILLED_MIN} s).
           This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} cap.</p>
         ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
@@ -170,6 +175,14 @@ productions.post('/productions/:id/generate', requireUser, requireAdmin, (req, r
     spawn(production.startGenerate(id, req.user.id));
     back(res, `/productions/${id}`, 'Started. The page updates by itself.');
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
+});
+
+// Free: it reads Hypit's status and exports what the build made. pickUp marks it running at once, so a second click is refused.
+productions.post('/productions/:id/pick-up', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  if (!production.canPickUp(production.get(id))) return back(res, `/productions/${id}`, 'There is no build to pick up.', true);
+  spawn(production.pickUp(id));
+  back(res, `/productions/${id}`, 'Picking it up. The page updates by itself.');
 });
 
 productions.post('/productions/upload', requireUser, uploadMedia.single('file'), async (req, res) => {

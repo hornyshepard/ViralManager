@@ -87,6 +87,15 @@ export const defaultRunner = {
     execFile(hypitPath(), ['get', build, '--output', output, '--to', to], { cwd: HYPIT_DIR, env: process.env, timeout: 300000 },
       (err, stdout, stderr) => (err ? reject(new Error(`Hypit could not export ${output}: ${lastLines(`${stdout}\n${stderr}`, 2)}`)) : resolve(to)));
   }),
+  // { done, outcome: complete | failed | cancelled, phase } from `hypit status --json`. Reads only, so it costs nothing.
+  status: build => new Promise((resolve, reject) => {
+    execFile(hypitPath(), ['status', build, '--json'], { cwd: HYPIT_DIR, env: process.env, timeout: 60000 }, (err, stdout, stderr) => {
+      let b = null;
+      try { b = JSON.parse(stdout).build; } catch { /* reported below */ }
+      if (!b?.work) return reject(new Error(`Hypit cannot read build ${build}: ${lastLines(`${stdout}\n${stderr}`, 2) || err?.message}`));
+      resolve({ done: b.work.state === 'done', outcome: b.work.outcome || null, phase: b.commands?.[0]?.progress?.phase || null });
+    });
+  }),
 };
 let runner = defaultRunner;
 export const setRunner = r => { runner = r || defaultRunner; };
@@ -215,16 +224,27 @@ function writeProject(id, build) {
   return { dir, runFile: path.relative(HYPIT_DIR, path.join(dir, 'runs', 'final.svrun')) };
 }
 
-async function buildVideo(id, project) {
-  const stage = s => run('UPDATE productions SET stage = ? WHERE id = ?', s, id);
-  const buildId = await runner.build({ runFile: project.runFile,
-    onBuild: b => run('UPDATE productions SET build_id = ? WHERE id = ?', b, id), onProgress: stage });
-  stage('exporting the video');
-  const name = `prod-${id}-${crypto.randomBytes(6).toString('hex')}.mp4`;
+const buildVideo = (id, project) => runner.build({ runFile: project.runFile,
+  onBuild: b => run('UPDATE productions SET build_id = ? WHERE id = ?', b, id), onProgress: s => run('UPDATE productions SET stage = ? WHERE id = ?', s, id) });
+
+// The files of a finished build: the video, and for a photo also the static taken from it at full 1080×1920.
+async function collect(p, buildId) {
+  run('UPDATE productions SET stage = ? WHERE id = ?', 'exporting the video', p.id);
+  const name = `prod-${p.id}-${crypto.randomBytes(6).toString('hex')}.mp4`;
   await runner.get({ build: buildId, output: 'final.video', to: path.join(UPLOAD_DIR, name) });
-  return { buildId, name };
+  const outputs = [{ kind: 'video', file: name, label: 'Video 9:16', mime: 'video/mp4' }];
+  if (p.kind === 'upload' && p.upload_kind === 'photo') {
+    const beat = json(p.overlay, {}).beats?.[0];
+    const at = beat ? (beat.start + beat.end) / 2 : 1;
+    const still = `prod-${p.id}-${crypto.randomBytes(6).toString('hex')}.png`;
+    await sh('ffmpeg', ['-v', 'error', '-y', '-ss', String(at), '-i', path.join(UPLOAD_DIR, name), '-frames:v', '1', path.join(UPLOAD_DIR, still)]);
+    outputs.push({ kind: 'image', file: still, label: 'Static 9:16', mime: 'image/png' });
+  }
+  return outputs;
 }
 
+// What a production cost at published rates: a generated video its estimate, an upload nothing (rendered locally).
+const costOf = p => (p.kind === 'generate' ? p.estimate_usd : 0);
 const finish = (id, outputs, cost, buildId) => run(`UPDATE productions SET status = 'done', stage = NULL, error = NULL, outputs = ?, cost_usd = ?,
   build_id = COALESCE(?, build_id), finished_at = CURRENT_TIMESTAMP WHERE id = ?`, JSON.stringify(outputs), cost, buildId, id);
 const fail = (id, e) => { log(id, e.message); run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`, String(e.message).slice(0, 600), id); };
@@ -234,8 +254,39 @@ async function runGenerated(id) {
     const p = get(id);
     const sc = json(p.script);
     const project = writeProject(id, ({ assets }) => hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets }));
-    const { buildId, name } = await buildVideo(id, project);
-    finish(id, [{ kind: 'video', file: name, label: 'Video 9:16', mime: 'video/mp4' }], p.estimate_usd, buildId);
+    const buildId = await buildVideo(id, project);
+    finish(id, await collect(get(id), buildId), costOf(p), buildId);
+  } catch (e) { fail(id, e); }
+}
+
+// ---------------------------------------------------------------- picking up a build that outlived the app
+// A Hypit build runs in Hypit's own Runtime, so a restart of the app does not stop it, and it has been paid for.
+// The engine waits for it and exports the result instead of asking for a new build. This only reads Hypit's status
+// and copies files, so it costs nothing. A failed or cancelled build is reported, and only then is "Generate" offered again.
+const PICKUP_POLL_MS = Number(process.env.ENGINE_PICKUP_POLL_MS || 15000);
+const PICKUP_MAX_MS = 45 * 60 * 1000;
+const STILL_RUNNING = 'Hypit may still finish build';
+export const canPickUp = p => p?.status === 'error' && Boolean(p.build_id) && String(p.error || '').includes(STILL_RUNNING);
+
+export async function pickUp(id, { pollMs = PICKUP_POLL_MS, maxMs = PICKUP_MAX_MS } = {}) {
+  const p = get(id);
+  if (!p?.build_id) throw new Error('There is no Hypit build to pick up.');
+  run(`UPDATE productions SET status = 'running', stage = ?, error = NULL WHERE id = ?`, `picking up Hypit build ${p.build_id}`, id);
+  const t0 = Date.now();
+  try {
+    for (;;) {
+      const s = await runner.status(p.build_id);
+      if (s.done) {
+        if (s.outcome !== 'complete') throw new Error(`Hypit build ${p.build_id} ended ${s.outcome || 'without a result'}. Generating it again pays again.`);
+        return finish(id, await collect(get(id), p.build_id), costOf(p), p.build_id);
+      }
+      if (Date.now() - t0 > maxMs) {
+        return run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`,
+          `Still running after ${Math.round(maxMs / 60000)} minutes. ${STILL_RUNNING} ${p.build_id}: pick it up again later.`, id);
+      }
+      run('UPDATE productions SET stage = ? WHERE id = ?', `Hypit is still making it${s.phase ? `: ${s.phase}` : ''}`, id);
+      await new Promise(r => setTimeout(r, pollMs));
+    }
   } catch (e) { fail(id, e); }
 }
 
@@ -298,26 +349,22 @@ export async function runUpload(id) {
       fs.copyFileSync(file, path.join(dir, 'assets', `upload${ext}`));
       return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...meta }, overlay, { assets });
     });
-    const { buildId, name } = await buildVideo(id, project);
-    const outputs = [{ kind: 'video', file: name, label: 'Video 9:16', mime: 'video/mp4' }];
-    if (p.upload_kind === 'photo') {
-      // The static: the photo with the first beat on it, at full 1080×1920.
-      const at = overlay.beats[0] ? (overlay.beats[0].start + overlay.beats[0].end) / 2 : 1;
-      const still = `prod-${id}-${crypto.randomBytes(6).toString('hex')}.png`;
-      await sh('ffmpeg', ['-v', 'error', '-y', '-ss', String(at), '-i', path.join(UPLOAD_DIR, name), '-frames:v', '1', path.join(UPLOAD_DIR, still)]);
-      outputs.push({ kind: 'image', file: still, label: 'Static 9:16', mime: 'image/png' });
-    }
-    finish(id, outputs, 0, buildId);
+    const buildId = await buildVideo(id, project);
+    finish(id, await collect(get(id), buildId), costOf(p), buildId);
   } catch (e) { fail(id, e); }
 }
 
 // ---------------------------------------------------------------- housekeeping
-// Jobs live in memory. A Hypit build keeps running in Hypit's own Runtime when the app stops, so its id is kept.
+// Jobs live in memory. A Hypit build keeps running in Hypit's own Runtime when the app stops, so its id is kept
+// and the engine picks the build up by itself. What had no build yet is marked, to be started again.
 export function recover() {
   run(`UPDATE productions SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending'`);
-  return Number(run(`UPDATE productions SET status = 'error', stage = NULL,
-    error = 'Interrupted by a restart.' || CASE WHEN build_id IS NULL THEN '' ELSE ' Hypit may still finish build ' || build_id || ' (hypit status ' || build_id || ' in production/hypit).' END
-    WHERE status IN ('running', 'writing')`).changes);
+  const stopped = all(`SELECT id, build_id FROM productions WHERE status IN ('running', 'writing')`);
+  run(`UPDATE productions SET status = 'error', stage = NULL,
+    error = 'Interrupted by a restart.' || CASE WHEN build_id IS NULL THEN '' ELSE ' ${STILL_RUNNING} ' || build_id || '.' END
+    WHERE status IN ('running', 'writing')`);
+  for (const p of stopped.filter(x => x.build_id)) pickUp(p.id).catch(e => log(p.id, e.message));
+  return stopped.length;
 }
 
 export function remove(id) {
