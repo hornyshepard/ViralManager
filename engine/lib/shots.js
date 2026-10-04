@@ -13,13 +13,15 @@ export const BILLED_MIN = 4;   // the shortest clip the video models render (See
 export const MASCOT = 'BLOB';
 const MASCOT_LOOK = 'the FeedMe mascot, on-model from its reference sheet';
 // The same for every shot. Words on screen are typeset afterwards, never generated.
-export const RULES = 'Vertical 9:16. Silent. No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.';
+// The clip's own sound: the place and the food, never a voice or music (a person picks the song).
+export const SOUND_RULE = 'Natural sound of the place and the food only: no speech, no singing, no music.';
+export const RULES = `Vertical 9:16. ${SOUND_RULE} No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.`;
 
 // How the phone films: in a hand, or propped on a surface. One camera move per shot, from this list, with one speed word.
 export const CAPTURES = ['handheld', 'propped'];
 export const CAMERA_MOVES = ['handheld', 'static', 'push-in', 'pull-back', 'pan', 'follow', 'tilt'];
 export const SPEEDS = ['slow', 'gentle', 'subtle', 'fast'];
-export const PROMPT_WORDS = 150;   // past this a video model starts to drop instructions
+export const PROMPT_WORDS = 200;   // past this a video model starts to drop instructions (the sources range from 80 to 260; the fixed rules take about 110)
 export const SHORT_SHOT = 6;       // seconds: a shorter shot holds at most 2 actions
 
 const str = (v, n) => (v === null || v === undefined ? '' : String(v)).trim().slice(0, n);

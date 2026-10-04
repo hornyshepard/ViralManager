@@ -3,9 +3,12 @@
 // - generated: a shot list (lib/shots.js) becomes one Nano Banana Pro first frame per shot and one Seedance 2.0 Mini
 //   clip that starts on it, all through Cloudflare. With the mascot on, every frame takes BLOB's reference sheet;
 //   frames after the first also take the first frame, so the cast and the room stay the same across shots.
+//   Seedance also makes each clip's own sound: the place and the food only, never speech or music, because a person
+//   picks the song (a TikTok sound when posting, or a song file mixed in locally by lib/production.js).
+//   It renders on a 1080×1920 canvas: the 720p clips are scaled up and the words are typeset at full size.
 // - supplied: an uploaded video or photo gets the beats and the end card typeset over it, rendered locally (no charge).
 // Every value from Claude or a person is escaped here; the Source never carries a secret.
-import { billed, compose, captureOf, lightOf, people, foods, MASCOT } from './shots.js';
+import { billed, compose, captureOf, lightOf, people, foods, MASCOT, SOUND_RULE } from './shots.js';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // Text as element content, broken into lines here, at spaces: Hypit's own wrapping can break inside a word ("decid / e")
@@ -29,7 +32,10 @@ export const CAPTURE = 'A vertical frame from real phone footage, real rather th
 export const MASCOT_LOOK = 'The character is BLOB, exactly as drawn on its reference sheet, a small bald featureless doodle with an enormous nearly round head, no neck, a narrow bean-shaped torso, noodle arms and legs without joints and soft mitten hands. Its body is filled flat off-white with no shading and outlined in one sketchy, slightly broken charcoal-black line; its eyes are large solid black almonds. BLOB stays a flat 2D drawing living inside the real photographed place, like a doodle come alive, and the place around it stays realistic and true to life, not illustrated or painted.';
 const BLANK = 'Any packaging, cup or bag is blank, with no label, no text and no markings.';
 const NO_TEXT = 'No text, no logos, no readable labels, no phone screens.';
-const VIDEO_RULES = 'Vertical 9:16. Silent. No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.';
+const VIDEO_RULES = `Vertical 9:16. ${SOUND_RULE} No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.`;
+// The clips' own sound sits at a moderate level, so a song or a TikTok sound can go on top.
+export const CLIP_GAIN = 0.7;
+export const CANVAS = { width: 1080, height: 1920 };
 
 // Plain sentences only: a "Label: value" line can come back drawn as text in the picture.
 const bare = s => String(s || '').trim().replace(/[.;,]+$/, '').replace(/:\s+/g, ', ');
@@ -161,9 +167,10 @@ const HEAD = `<?svml using="@hypit/markup@1"?>
   <import as="look" source="../recipes.svs"/>
 `;
 
+// `audio` is the Track output that carries the sound, or nothing for a silent video.
 const FOOT = (audio) => `  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
     <film:Track source={shots.visual}/>
-${audio ? '    <film:Track source={shots.audio}/>\n' : ''}    <film:Track source={words.track}/>
+${audio ? `    <film:Track source={${audio}}/>\n` : ''}    <film:Track source={words.track}/>
   </film:Film>
   <render:Video id="final" composition={main.composition} timeline={program.timeline}/>
 </svml>
@@ -174,7 +181,7 @@ export function generatedSource(script, { mascot, assets, resolution = '720p' })
   const shots = script.shots;
   const duration = Number(script.duration);
   const text = textLayers(script.beats, script.cta, duration);
-  const parts = [HEAD, `  <!-- ${esc(script.title || 'FeedMe production')}: ${shots.length} shots, ${duration} s, mascot ${mascot ? 'on' : 'off'}. Written by the engine. -->`];
+  const parts = [HEAD + '  <import as="audio" from="@hypit/audio-track@1"/>\n', `  <!-- ${esc(script.title || 'FeedMe production')}: ${shots.length} shots, ${duration} s, mascot ${mascot ? 'on' : 'off'}. Written by the engine. -->`];
   if (mascot) parts.push(`  <asset:Image id="blob-sheet" src="${assets}/blob-sheet.png"/>`);
   shots.forEach((s, i) => {
     const n = i + 1;
@@ -183,17 +190,20 @@ export function generatedSource(script, { mascot, assets, resolution = '720p' })
   <nano:ProImage id="frame-${n}" prompt={frame-${n}-prompt} aspect-ratio="9:16" resolution="2K" output-format="jpg"${refs.length ? `>\n${refs.join('\n')}\n  </nano:ProImage>` : '/>'}
   <text:Value id="shot-${n}-prompt">${esc(shotPrompt(script, s))}</text:Value>
   <seedance:FrameVideo id="shot-${n}" model="mini" prompt={shot-${n}-prompt} duration="${billed(s)}" resolution="${resolution}" aspect-ratio="9:16"
-    generate-audio="false" first-frame={frame-${n}.image} first-frame-person-reference="${hasPerson(script.locked, s)}"/>`);
+    generate-audio="true" first-frame={frame-${n}.image} first-frame-person-reference="${hasPerson(script.locked, s)}"/>`);
   });
   parts.push(`  <time:Clock id="clock" frame-rate="30"/>
   <time:Timeline id="program" clock={clock} end="${secs(duration)}"/>
-${shots.map((s, i) => `  <pipeline:Normalize id="shot-${i + 1}-media" source={shot-${i + 1}.video} video="primary-moving" audio="none" span-authority="video" clock={clock}/>`).join('\n')}
-  <space:Canvas id="vertical" width="720" height="1280"/>
+${shots.map((s, i) => `  <pipeline:Normalize id="shot-${i + 1}-media" source={shot-${i + 1}.video} video="primary-moving" audio="default" span-authority="video" clock={clock}/>`).join('\n')}
+  <space:Canvas id="vertical" width="${CANVAS.width}" height="${CANVAS.height}"/>
   <space:Frame id="full" within={vertical} left="0%" top="0%" right="100%" bottom="100%"/>
   <media-track:Track id="shots" timeline={program.timeline} canvas={vertical}>
 ${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot-${i + 1}-media.media} frame={full} start="${secs(s.start)}" end="${secs(s.end)}" appearance={look.media.cover}/>`).join('\n')}
-  </media-track:Track>`, textBlock(text, assets), FOOT(false));
-  return { svml: parts.join('\n'), recipes: recipes({ width: 720 }) };
+  </media-track:Track>
+  <audio:Track id="sound" timeline={program.timeline}>
+${shots.map((s, i) => `    <audio:Item id="shot-${i + 1}-sound" source={shot-${i + 1}-media.media} start="${secs(s.start)}" end="${secs(s.end)}" playback="once" gain="${CLIP_GAIN}" fade-in="20ms" fade-out="20ms"/>`).join('\n')}
+  </audio:Track>`, textBlock(text, assets), FOOT('sound.audio'));
+  return { svml: parts.join('\n'), recipes: recipes({ width: CANVAS.width }) };
 }
 
 // An uploaded video or photo with the words over it. `media` is { kind: 'video' | 'photo', src, width, height, duration }.
@@ -216,12 +226,12 @@ export function suppliedSource(media, overlay, { assets }) {
   const svml = [HEAD, `  <!-- ${esc(overlay.title || 'FeedMe adaptation')}: an uploaded ${photo ? 'photo' : 'video'}, ${duration} s. Written by the engine. -->`,
     `  <time:Clock id="clock" frame-rate="30"/>
   <time:Timeline id="program" clock={clock} end="${secs(duration)}"/>`, source,
-    `  <space:Canvas id="vertical" width="1080" height="1920"/>
+    `  <space:Canvas id="vertical" width="${CANVAS.width}" height="${CANVAS.height}"/>
   <space:Frame id="full" within={vertical} left="0%" top="0%" right="100%" bottom="100%"/>
   <media-track:Track id="shots" timeline={program.timeline} canvas={vertical}>
 ${item}
-  </media-track:Track>`, textBlock(text, assets), FOOT(!photo && media.audio)].join('\n');
-  return { svml, recipes: recipes({ width: 1080 }) };
+  </media-track:Track>`, textBlock(text, assets), FOOT(!photo && media.audio ? 'shots.audio' : null)].join('\n');
+  return { svml, recipes: recipes({ width: CANVAS.width }) };
 }
 
 export const RUN = `<?svml using="@hypit/run-markup@1"?>

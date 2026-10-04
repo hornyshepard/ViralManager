@@ -222,7 +222,9 @@ test('realism checks warn before money is spent; a clean shot list passes', () =
   assert.deepEqual(bad({ prompt: 'Sam opens the fridge, grabs a fry and grins', end: 7 }), [], 'longer shots may hold more');
   assert.deepEqual(bad({ prompt: 'Sam opens the fridge and then stares', end: 8 }), ['shot 1: "and then" chains actions; one action per shot']);
   assert.deepEqual(bad({ prompt: 'Sam says "then I eat" and stares' }), [], 'quoted speech is not checked');
-  assert.deepEqual(bad({ prompt: `Sam stares into the fridge ${'very slowly '.repeat(20)}` }), ['shot 1: the clip prompt has 162 words (keep it under 150); shorten the direction']);
+  const long = bad({ prompt: `Sam stares into the fridge ${'very slowly '.repeat(40)}` });
+  assert.equal(long.length, 1);
+  assert.match(long[0], new RegExp(`^shot 1: the clip prompt has \\d+ words \\(keep it under ${shots.PROMPT_WORDS}\\); shorten the direction$`));
   assert.deepEqual(bad({ prompt: 'Sam stares into a stunning fridge, cinematic' }), ['shot 1: "stunning" says nothing visible; name what is seen', 'shot 1: "cinematic" pulls the picture toward an advert']);
   assert.deepEqual(bad({ prompt: 'The same man stares as before' }), ['shot 1: "The same man": repeat the locked name word for word']);
   assert.deepEqual(bad({ prompt: 'Sam stares into the fridge, no magnets on the door, no text overlay' }), ['shot 1: "no magnets on the" names something visible; describe what is there instead']);

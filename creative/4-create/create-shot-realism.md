@@ -23,7 +23,7 @@ Video models drift toward an advert: smooth skin, even light, a tidy room, a cam
 - A number and a role for each attached image. BLOB's sheet is one character in 12 poses: draw one BLOB, copy nothing else;
 - To the clip: the action already underway in shot 1; everything else still, as in the still; phone sway; real-time speed; blinking faces, only when a person is in the shot.
 
-**Checks before money is spent**, as warnings: a camera with no move from the list; more than 2 actions under 6 s; "then"; a clip prompt over 150 words; filler; "no" plus an object; a "Label:" line, which can come back as text; food that renders badly: hands handling food in a close-up, a cheese pull, cut fruit, many identical small items, branded packaging.
+**Checks before money is spent**, as warnings: a camera with no move from the list; more than 2 actions under 6 s; "then"; a clip prompt over 200 words; filler; "no" plus an object; a "Label:" line, which can come back as text; food that renders badly: hands handling food in a close-up, a cheese pull, cut fruit, many identical small items, branded packaging.
 
 **When a clip fails:**
 - An action smears: drop clauses until one action is left;

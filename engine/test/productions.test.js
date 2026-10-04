@@ -16,7 +16,7 @@ for (const f of ['hypit.runtime.json', 'assets/fonts/BarlowCondensed-Bold.ttf', 
 }
 Object.assign(process.env, {
   ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '3', APP_PASSWORD: 'test-password-only',
+  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '3', ENGINE_PICKUP_POLL_MS: '20', APP_PASSWORD: 'test-password-only',
   ANTHROPIC_API_KEY: '', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
   CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
 });
@@ -35,10 +35,17 @@ const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
 
 const builds = [];
+// What Hypit says about a build that outlived the app: each read takes the next answer, the last one repeats.
+const statuses = {};
 production.setRunner({
   available: () => true,
   build: async ({ runFile, onBuild, onProgress }) => { builds.push(runFile); onBuild('bld_test_1'); onProgress('3/12 steps · Generating'); return 'bld_test_1'; },
   get: async ({ to }) => { fs.copyFileSync(clip, to); return to; },
+  status: async build => {
+    const list = statuses[build];
+    if (!list) throw new Error(`Hypit cannot read build ${build}`);
+    return list.length > 1 ? list.shift() : list[0];
+  },
 });
 
 let server, base;
@@ -195,9 +202,15 @@ test('only Dumitru generates, after ticking the estimate, within the monthly cap
   assert.match(value('frame-2-prompt'), /^Attached image 1 is BLOB's reference sheet/m);
   assert.match(value('frame-2-prompt'), /^Attached image 2 is the first frame of shot 1, the shot just before this one\./m);
   assert.doesNotMatch(svml, /second attached image/);
+  assert.match(svml, /generate-audio="true"/, 'the clips bring their own sound');
+  assert.doesNotMatch(svml, /Silent/);
+  assert.match(svml, /<space:Canvas id="vertical" width="1080" height="1920"\/>/);
 
   const out = JSON.parse(done.outputs);
-  assert.equal(out[0].kind, 'video');
+  assert.deepEqual(out.map(o => o.kind), ['video', 'sheet'], 'the video and its contact sheet');
+  const checked = JSON.parse(done.qa).videos[out[0].file];
+  assert.equal(checked.checks.find(c => c.name === 'Size').note, '360×640: below 1080×1920, so text looks soft', 'the fake clip is small');
+  assert.equal(checked.checks.find(c => c.name === 'Sound').note, 'no sound track', 'a generated video is expected to have sound');
   const dl = await get(`/productions/${p.id}/file/0?download=1`, 2);
   assert.equal(dl.status, 200, 'anyone logged in can download');
   assert.match(dl.headers.get('content-disposition'), new RegExp(`attachment; filename="FeedMe-${p.id}-.+\\.mp4"`));
@@ -219,7 +232,8 @@ test('your own photo gets the words and the design: a video and a static, with n
   const overlay = JSON.parse(p.overlay);
   assert.ok(overlay.beats.length && overlay.cta);
   assert.ok(overlay.beats.every(b => b.end <= p.duration - 1.6), 'the words stop before the end card');
-  assert.deepEqual(JSON.parse(p.outputs).map(o => o.kind), ['video', 'image']);
+  assert.deepEqual(JSON.parse(p.outputs).map(o => o.kind), ['video', 'image', 'sheet']);
+  assert.equal(JSON.parse(p.qa).videos[JSON.parse(p.outputs)[0].file].checks.find(c => c.name === 'Sound').status, 'info', 'a photo has no sound of its own');
   assert.ok(fs.statSync(production.fileOf(p, JSON.parse(p.outputs)[1].file)).size > 0, 'the static was taken from the video');
   const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'authors', 'main.svml'), 'utf8');
   assert.match(svml, /<asset:Image id="upload" src="\.\.\/assets\/upload\.jpg"\/>/);
@@ -245,14 +259,59 @@ test('your own video keeps its sound and at most 15 s; a clip too short is refus
   assert.match(msg(await postFile('/productions/upload', short, 'video/mp4')), /shorter than 3 seconds/);
 });
 
-test('a restart marks what was running, keeping the Hypit build id; delete removes the files', async () => {
-  const id = Number(run(`INSERT INTO productions (kind, status, build_id, outputs) VALUES ('generate', 'running', 'bld_x', '[]')`).lastInsertRowid);
-  production.recover();
-  assert.match(production.get(id).error, /Hypit may still finish build bld_x/);
-  const p = one(`SELECT * FROM productions WHERE kind = 'upload' AND upload_kind = 'photo'`);
-  const files = JSON.parse(p.outputs).map(o => production.fileOf(p, o.file));
-  assert.equal((await post(`/productions/${p.id}/delete`, {}, 2)).status, 403);
-  await post(`/productions/${p.id}/delete`, {});
-  assert.equal(production.get(p.id), undefined);
+test('a restart picks up a paid build by itself; what had no build is marked; delete removes the files', async () => {
+  const working = { done: false, outcome: null, phase: 'Generating with bytedance/seedance-2.0-mini' };
+  statuses.bld_x = [working, working, { done: true, outcome: 'complete' }];
+  const id = Number(run(`INSERT INTO productions (kind, status, build_id, outputs, estimate_usd) VALUES ('generate', 'running', 'bld_x', '[]', 1.18)`).lastInsertRowid);
+  const early = Number(run(`INSERT INTO productions (kind, status, stage, outputs) VALUES ('generate', 'running', 'starting', '[]')`).lastInsertRowid);
+  const builtBefore = builds.length;
+  assert.equal(production.recover(), 2);
+  assert.equal(production.get(early).status, 'error');
+  assert.equal(production.get(early).error, 'Interrupted by a restart.');
+  await until(() => production.get(id).stage?.startsWith('Hypit is still making it'));
+  await until(() => production.get(id).status === 'done');
+  const p = production.get(id);
+  assert.equal(JSON.parse(p.outputs)[0].kind, 'video');
+  assert.ok(fs.existsSync(production.fileOf(p, JSON.parse(p.outputs)[0].file)));
+  assert.equal(p.cost_usd, 1.18, 'the estimate that was approved, not a second charge');
+  assert.equal(builds.length, builtBefore, 'no new build was started');
+
+  const photo = one(`SELECT * FROM productions WHERE kind = 'upload' AND upload_kind = 'photo'`);
+  const files = JSON.parse(photo.outputs).map(o => production.fileOf(photo, o.file));
+  assert.equal((await post(`/productions/${photo.id}/delete`, {}, 2)).status, 403);
+  await post(`/productions/${photo.id}/delete`, {});
+  assert.equal(production.get(photo.id), undefined);
   assert.ok(files.every(f => !fs.existsSync(f)));
+});
+
+test('an interrupted build waits behind "Pick up the video", which costs nothing; a failed build offers Generate again', async () => {
+  const shotList = one(`SELECT script FROM productions WHERE kind = 'generate' AND script_status = 'done' AND script IS NOT NULL LIMIT 1`).script;
+  const insert = build => Number(run(`INSERT INTO productions (kind, status, script, script_status, build_id, estimate_usd, error, outputs)
+    VALUES ('generate', 'error', ?, 'done', ?, 0.9, ?, '[]')`, shotList, build, `Interrupted by a restart. Hypit may still finish build ${build}.`).lastInsertRowid);
+
+  statuses.bld_y = [{ done: true, outcome: 'complete' }];
+  const id = insert('bld_y');
+  let page = await get(`/productions/${id}`);
+  assert.match(page.text, /Pick up the video/);
+  assert.doesNotMatch(page.text, /Generate the video/, 'no second payment is offered while the first may still finish');
+  const r = await post(`/productions/${id}/pick-up`, {}, 2);
+  assert.match(msg(r), /Picking it up/);
+  await until(() => production.get(id).status === 'done');
+  assert.match(msg(await post(`/productions/${id}/pick-up`, {})), /no build to pick up/);
+  page = await get(`/productions/${id}`);
+  assert.doesNotMatch(page.text, /Pick up the video/);
+
+  statuses.bld_z = [{ done: true, outcome: 'failed' }];
+  const failed = insert('bld_z');
+  await post(`/productions/${failed}/pick-up`, {});
+  await until(() => production.get(failed).status === 'error' && !production.canPickUp(production.get(failed)));
+  assert.match(production.get(failed).error, /ended failed\. Generating it again pays again/);
+  page = await get(`/productions/${failed}`);
+  assert.match(page.text, /Generate the video/);
+  assert.doesNotMatch(page.text, /Pick up the video/);
+
+  const unknown = insert('bld_unknown');
+  await post(`/productions/${unknown}/pick-up`, {});
+  await until(() => production.get(unknown).status === 'error' && !production.canPickUp(production.get(unknown)));
+  assert.match(production.get(unknown).error, /cannot read build bld_unknown/);
 });
