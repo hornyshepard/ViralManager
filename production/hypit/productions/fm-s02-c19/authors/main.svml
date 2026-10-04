@@ -80,7 +80,8 @@
   <space:Frame id="full" within={vertical} left="0%" top="0%" right="100%" bottom="100%"/>
   <!-- Text stays between 15% and 75% of the height and out of the right 12% (create-script-budget). -->
   <space:Frame id="beat-frame" within={vertical} left="8%" top="16%" right="88%" bottom="36%"/>
-  <space:Frame id="end-frame" within={vertical} left="8%" top="44%" right="88%" bottom="58%"/>
+  <!-- The end card sits high, over the dark stairwell, so it never covers BLOB at the door. -->
+  <space:Frame id="end-frame" within={vertical} left="8%" top="17%" right="88%" bottom="29%"/>
 
   <media-track:Track id="shots" timeline={program.timeline} canvas={vertical}>
     <media-track:Item id="shot-1-item" media={shot-1-media.media} frame={full} at="0s" for="4s" appearance={look.media.shot}/>
@@ -109,7 +110,7 @@
   </typo:Motion>
   <typo:Track id="beats" timeline={program.timeline}>
     <typo:Area id="beat-1" placement={beat-frame} style={beat-white} motion={pop} start="3f" end="2.5s">
-      <typo:P>The fridge won't decide.<typo:Break/>Your thumb will.</typo:P>
+      <typo:P>The fridge<typo:Break/>won't decide.<typo:Break/>Your thumb will.</typo:P>
     </typo:Area>
     <typo:Area id="beat-2" placement={beat-frame} style={beat-coral} motion={pop} start="5s" end="7.5s">SWIPE. DECIDE. EAT.</typo:Area>
     <typo:Area id="end" placement={end-frame} style={end-card} motion={pop} start="8.5s" end="10s">Stop scrolling. Just eat.</typo:Area>

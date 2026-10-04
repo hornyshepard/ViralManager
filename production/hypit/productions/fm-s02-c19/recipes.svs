@@ -14,7 +14,7 @@
 
   text.beat {
     stack-order: 50;
-    size: 70;
+    size: 66;
     weight: 700;
     line-height: 1.02;
     tracking: 0.5;
