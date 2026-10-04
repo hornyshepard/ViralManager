@@ -328,6 +328,15 @@ A **content unit** is one Radar save and everything made from it: the original, 
 - Claude learns their mechanism and never copies their words, footage or brand. Without a library, the page says so and the ads are written without it.
 - Check Spyglass's terms before automating the refresh.
 
+**The Ads library page** (`/library`, in the Content units menu next to Productions; `routes/library.js`, `lib/library.js`) shows the library in the browser.
+- Every example is a card: its thumbnail (or the video, or a quiet box), a link to the original, the brand, the channel, the format and the proof (days run, reach percentile, views). Under it: the hook, the pattern and why it works. "Why it works" is the mechanism the export wrote, else a line on what its pattern does.
+- Filters: channel, pattern, format, funnel stage (only when the export has stages), and a search over every word. The cards are sorted by strength, strongest first. A phone gets 48 cards and a "Show all" link.
+- The patterns section shows each pattern with its strongest examples, and what each brand repeats (Spyglass's counts).
+- The page says when the library was collected and how old it is: fresh up to a week, then due for a refresh, then stale after a month.
+- **Use for a content unit** pins an example to a unit (a Radar save with adaptations). The pins live in the `library_pins` table, with a copy of the example. When the unit's ads are suggested, its pinned examples go to Claude first, then the best fits, up to 12. The unit page lists its pins next to the ad suggestions, each with Unpin, and links to `/library?unit=<id>`, where one click pins or unpins.
+- **Import** (admin only) uploads the JSON export. It goes through the same check and merge as `npm run ads:library -- import` (`winning.importExport`), and "Start over" replaces the library. The page says what changed: added, updated, unchanged, kept and removed. Each upload is kept in `library_imports`. The script stays, and prints the same counts.
+- The optional fields `funnel` (TOFU, MOFU or BOFU) and `mechanism` (one line) are kept when an export has them.
+
 ## Adapt in detail and the adaptation chat
 
 A Radar save is a content unit: analyse, adapt, produce. **Adapt in detail** (`lib/adapt.js`, `claude.adaptDeep`) writes adaptations in a Claude call of their own, after the analysis.
