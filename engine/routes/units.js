@@ -15,6 +15,7 @@ import { badge, anchorText } from '../lib/swaptest.js';
 import { statusPill } from './productions.js';
 import { slideViewer, slideCount } from './carousels.js';
 import { spawn } from '../lib/jobs.js';
+import { pinnedBlock } from './library.js';
 
 export const units = Router();
 // The unit pages' own styles (public/units.css), versioned per start like the main stylesheet.
@@ -134,7 +135,7 @@ function libraryLine(set = null) {
   const st = winning.status();
   if (st.error) return st.error;
   return st.count ? `Winning-ads library: ${plural(st.count, 'example')} from ${st.source}${st.collected_at ? `, collected ${localTime(st.collected_at)}` : ''}. The ${Math.min(st.count, ads.WINNING_LIMIT)} that fit this unit best go to Claude with the ads.`
-    : 'No winning-ads library yet: the ads build on the rulebook, this unit and the ADC notes only. It is filled from Spyglass with npm run ads:library.';
+    : 'No winning-ads library yet: the ads build on the rulebook, this unit and the ADC notes only. Import one on the Ads library page.';
 }
 
 function adSet(set, u) {
@@ -167,6 +168,7 @@ function adsSection(u, set, req) {
     <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : 'One Claude call, about $0.05-0.15, plus a swap check of the hooks.'}
       Claude reads the rulebook first (its Offer and Audience sections win), the claims note, the Learnings, the ADC notes, the winning ads that fit, the original and every piece of this unit. Nothing is published: copy what you use into TikTok Ads or Meta.</p>
     <p class="small">${libraryLine()}</p>
+    ${pinnedBlock(u)}
     ${busy ? html`<div class="flash-inline">Claude is writing ${plural(busy.count, 'ad suggestion')} (started ${localTime(busy.created_at)}). The page updates by itself.</div>` : ''}
     ${!busy && last?.status === 'error' ? html`<p class="bad-text">The last suggestion failed: ${last.error}</p>` : ''}
     ${set ? adSet(set, u) : busy ? '' : html`<p class="muted">No ad suggestions yet.</p>`}

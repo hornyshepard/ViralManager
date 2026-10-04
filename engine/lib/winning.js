@@ -1,6 +1,7 @@
 // The library of winning ads (system/CONTENT-BRAIN.md, phase 4): real ads that ran long or reached many people, from
 // Spyglass, the ad corpus the team reads through Claude Code (an MCP server the engine cannot call yet). A person refreshes
-// the cached copy by hand, about weekly, with `npm run ads:library -- import <export.json>`. It lives in the data folder
+// the cached copy by hand, about weekly, with `npm run ads:library -- import <export.json>` or the upload on the Ads library
+// page (/library, lib/library.js). It lives in the data folder
 // and never goes into git. Ad suggestions (lib/ads.js) take the strongest examples that fit a content unit, learn their
 // mechanism and cite them. This module has no database, so the script can run while the app does.
 import fs from 'node:fs';
@@ -9,6 +10,7 @@ import { DATA_DIR } from './config.js';
 
 export const LIBRARY_FILE = path.resolve(process.env.ENGINE_WINNING_ADS || path.join(DATA_DIR, 'winning-ads.json'));
 export const CHANNELS = ['META_AD', 'TIKTOK', 'INSTAGRAM'];
+export const FUNNELS = ['TOFU', 'MOFU', 'BOFU'];
 export const EMPTY = Object.freeze({ source: '', collected_at: null, note: '', queries: [], items: [], patterns: [] });
 
 const s = (v, n) => (v === null || v === undefined ? '' : String(v)).replace(/\s+/g, ' ').trim().slice(0, n);
@@ -46,6 +48,8 @@ export function cleanItem(x) {
     days_run: x.days_run !== null && x.days_run !== undefined && x.days_run !== '' && Number.isFinite(days) && days >= 0 ? Math.round(days) : null,
     impressions: s(x.impressions, 40) || null, views: s(x.views, 40) || null, active: x.active === true, start: /^\d{4}-\d{2}-\d{2}$/.test(String(x.start)) ? String(x.start) : null,
     query: s(x.query, 200), why_winner: s(x.why_winner, 300), thumbnail_url: link(x.thumbnail_url), media_url: link(x.media_url),
+    // Optional: the funnel stage and the mechanism in one line, when whoever collected the ad wrote them.
+    funnel: FUNNELS.find(f => f === s(x.funnel ?? x.funnel_stage, 10).toUpperCase()) || null, mechanism: s(x.mechanism, 300) || null,
   };
   if (!item.why_winner) item.why_winner = proofText(item);
   return item.title || item.hook ? item : null;
@@ -56,7 +60,8 @@ export function cleanPattern(p) {
   if (!p || typeof p !== 'object' || !s(p.brand, 80)) return null;
   const groups = (Array.isArray(p.groups) ? p.groups : []).map(g => ({ name: s(g?.name, 120), count: Math.max(0, Math.round(Number(g?.count) || 0)) }))
     .filter(g => g.name).sort((a, b) => b.count - a.count).slice(0, 8);
-  return groups.length ? { brand: s(p.brand, 80), type: s(p.type, 30).toUpperCase() || 'HOOK', groups } : null;
+  const days = Math.round(Number(p.window_days));
+  return groups.length ? { brand: s(p.brand, 80), type: s(p.type, 30).toUpperCase() || 'HOOK', window_days: days > 0 ? days : null, groups } : null;
 }
 
 // An export (the library's shape, { items } or a bare list) checked and merged into `base`. The same ad (by its media link,
@@ -99,6 +104,44 @@ export function save(lib, file = LIBRARY_FILE) {
   fs.writeFileSync(tmp, `${JSON.stringify(lib, null, 2)}\n`);
   fs.renameSync(tmp, file);
   cache = null;
+}
+
+// What an import did to the ads it brought: added, updated or unchanged, each matched to the old library by its id, else its
+// media link. The other ads are kept, or removed when the import replaced the library. Lists of ids.
+export function changes(before, after, brought = after.items) {
+  const ids = new Set(brought.map(x => x.id));
+  const media = new Set(brought.map(x => x.media_url).filter(Boolean));
+  const byId = new Map(before.items.map(x => [x.id, x]));
+  const byMedia = new Map(before.items.filter(x => x.media_url).map(x => [x.media_url, x]));
+  const out = { added: [], updated: [], unchanged: [], kept: [], removed: [] };
+  const seen = new Set();
+  for (const x of after.items) {
+    const old = byId.get(x.id) || (x.media_url && byMedia.get(x.media_url)) || null;
+    if (old) seen.add(old.id);
+    const list = !ids.has(x.id) && !media.has(x.media_url) ? out.kept : !old ? out.added : JSON.stringify(old) === JSON.stringify(x) ? out.unchanged : out.updated;
+    list.push(x.id);
+  }
+  out.removed = before.items.filter(x => !seen.has(x.id)).map(x => x.id);
+  return out;
+}
+
+// An export checked, merged into the library file (or replacing it) and saved: `npm run ads:library -- import` and the
+// Ads library page (lib/library.js) both import through here. A file with no valid ad or pattern changes nothing. A broken
+// library on disk is only overwritten by a replace (the error has code BROKEN).
+export function importExport(raw, { replace = false, file = LIBRARY_FILE } = {}) {
+  const list = Array.isArray(raw) ? raw : Array.isArray(raw?.items) ? raw.items : [];
+  const items = list.map(cleanItem).filter(Boolean);
+  const patterns = (Array.isArray(raw?.patterns) ? raw.patterns : []).map(cleanPattern).filter(Boolean);
+  if (!items.length && !patterns.length) {
+    throw new Error(list.length ? `None of the ${list.length} ads in this file can be used: each needs an id, and a title or a hook.`
+      : 'This file holds no ads: an export is { "items": [...] } or a list of ads.');
+  }
+  const old = load(file);
+  if (old.error && !replace) throw Object.assign(new Error(old.error), { code: 'BROKEN' });
+  const before = old.error ? EMPTY : old;
+  const lib = normalize(raw, replace ? EMPTY : before);
+  save(lib, file);
+  return { lib, before, given: list.length, valid: items.length, patterns: patterns.length, changes: changes(before, lib, items) };
 }
 
 // Counts for the page and the script.
