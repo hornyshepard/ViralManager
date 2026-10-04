@@ -2,6 +2,8 @@
 // download (yt-dlp) → hook + timeline contact sheets → cuts, loudness, music-under-voice → Whisper transcript
 // → the video's own stats and how far it sits above the creator's usual views.
 // Research only: frames and numbers are kept, the downloaded video and audio are deleted afterwards.
+// A TikTok photo post (a swipeable carousel of images over a sound) is read from its page instead: the slides become
+// contact sheets the same way, and the images and the sound are deleted afterwards too.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -187,6 +189,7 @@ function videoStats(info) {
 }
 
 async function creatorBaseline(stats) {
+  if (process.env.ENGINE_CREATOR_BASELINE === 'off') return null;
   const handle = stats.uploader && !/^\d+$/.test(stats.uploader) ? stats.uploader.replace(/^@/, '') : null;
   const url = stats.uploader_url || (handle ? `https://www.tiktok.com/@${handle}` : null);
   if (!url || !stats.views) return null;
@@ -197,6 +200,120 @@ async function creatorBaseline(stats) {
   return { sample: views.length, median_views: med, outlier: +(stats.views / med).toFixed(2) };
 }
 
+// ---------------------------------------------------------------- TikTok photo posts
+// yt-dlp has no photo posts. Their page, asked for as a video link, still carries the post's data: the images (signed
+// links that expire, so they are downloaded at once), the caption, the sound and the numbers.
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
+export const SLIDES_MAX = 20;
+export const photoPostId = url => /\/photo\/(\d+)/.exec(String(url || ''))?.[1] || null;
+const isShortLink = url => /^https?:\/\/(vm|vt)\.tiktok\.com\/|^https?:\/\/(www\.)?tiktok\.com\/t\//i.test(String(url || ''));
+
+// Where a short TikTok link (vt.tiktok.com/…) really goes; any other link is returned as it is.
+export async function resolveTikTok(url) {
+  if (!isShortLink(url)) return url;
+  const res = await fetch(url, { redirect: 'follow', headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20000) });
+  await res.body?.cancel().catch(() => {});
+  return res.url || url;
+}
+
+export async function fetchPhotoPost(url) {
+  const id = photoPostId(url);
+  const handle = /tiktok\.com\/@([^/?#]+)/.exec(url)?.[1] || 'tiktok';
+  const res = await fetch(`https://www.tiktok.com/@${handle}/video/${id}`, {
+    headers: { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9' }, signal: AbortSignal.timeout(30000) });
+  const page = await res.text();
+  const raw = /<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/.exec(page)?.[1];
+  let item = null;
+  try { item = JSON.parse(raw)?.__DEFAULT_SCOPE__?.['webapp.video-detail']?.itemInfo?.itemStruct || null; } catch { /* reported below */ }
+  if (!item?.imagePost?.images?.length) throw new Error('TikTok did not show this photo post\'s images: it may be removed, private, or not available in this region.');
+  return item;
+}
+
+async function save(url, file, kind) {
+  const res = await fetch(url, { headers: { 'user-agent': UA, referer: 'https://www.tiktok.com/' }, signal: AbortSignal.timeout(60000) });
+  if (!res.ok || !String(res.headers.get('content-type') || '').startsWith(`${kind}/`)) throw new Error(`no ${kind} (HTTP ${res.status})`);
+  fs.writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+  return file;
+}
+
+function photoStats(item) {
+  const st = { ...(item.stats || {}), ...(item.statsV2 || {}) };
+  const n = v => (v === undefined || v === null || v === '' ? null : Number(v));
+  const views = n(st.playCount);
+  const shares = n(st.shareCount);
+  const handle = item.author?.uniqueId || null;
+  return {
+    id: item.id || null, title: item.desc || null, description: item.desc || null, uploader: handle, channel: item.author?.nickname || null,
+    uploader_url: handle ? `https://www.tiktok.com/@${handle}` : null,
+    upload_date: item.createTime ? new Date(Number(item.createTime) * 1000).toISOString().slice(0, 10).replace(/-/g, '') : null,
+    duration: null, views, likes: n(st.diggCount), comments: n(st.commentCount), shares, saves: n(st.collectCount),
+    music: [item.music?.title, item.music?.authorName].filter(Boolean).join(' · ') || null,
+    share_rate: views && shares !== null ? +(shares / views).toFixed(5) : null,
+  };
+}
+
+// Slide 1 alone and large (the hook: what shows before any swipe), then the others four to an image (2x2), large
+// enough for the text on them to be read.
+async function slideSheets(files, dir) {
+  const fit = (w, h) => `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2:color=0x111111`;
+  await sh('ffmpeg', ['-y', '-nostdin', '-v', 'error', '-i', files[0], '-vf', fit(768, 1024), '-frames:v', '1', '-q:v', '3', path.join(dir, 'sheet.jpg')]);
+  const timeline = [];
+  for (let k = 1; k < files.length; k += 4) {
+    const tmp = path.join(dir, 'tiles');
+    fs.mkdirSync(tmp, { recursive: true });
+    for (const [j, f] of files.slice(k, k + 4).entries()) {
+      await sh('ffmpeg', ['-y', '-nostdin', '-v', 'error', '-i', f, '-vf', fit(384, 512), '-frames:v', '1', '-q:v', '3', path.join(tmp, `t_${j}.jpg`)]);
+    }
+    const name = `s_${String(timeline.length + 1).padStart(2, '0')}.jpg`;
+    await sh('ffmpeg', ['-y', '-nostdin', '-v', 'error', '-pattern_type', 'glob', '-i', path.join(tmp, 't_*.jpg'),
+      '-filter_complex', 'tile=2x2:padding=4:color=0x333333', '-frames:v', '1', '-q:v', '3', path.join(dir, name)]);
+    fs.rmSync(tmp, { recursive: true, force: true });
+    timeline.push(name);
+  }
+  return { kind: 'slides', hook: 'sheet.jpg', timeline, stamps: [] };
+}
+
+async function photoPack(dir, url, onStage, { manual, platform, status }) {
+  onStage('reading the photo post');
+  const item = await fetchPhotoPost(url);
+  const images = item.imagePost.images;
+  const errors = [];
+  const files = [];
+  try {
+    onStage(`downloading ${Math.min(images.length, SLIDES_MAX)} slides`);
+    for (const [i, img] of images.slice(0, SLIDES_MAX).entries()) {
+      const urls = img.imageURL?.urlList || [];
+      const file = path.join(dir, `slide_${String(i + 1).padStart(2, '0')}.img`);
+      for (const u of urls) { try { files.push(await save(u, file, 'image')); break; } catch { /* the next copy */ } }
+    }
+    if (!files.length) throw new Error('The photo post\'s images could not be downloaded.');
+    if (files.length < Math.min(images.length, SLIDES_MAX)) errors.push(`${Math.min(images.length, SLIDES_MAX) - files.length} slides could not be downloaded`);
+    onStage('measuring');
+    const sheetsOut = await slideSheets(files, dir);
+    let audio = { music: null, speech: null };
+    if (item.music?.playUrl) {
+      onStage(status.transcribe ? 'transcribing the sound' : 'measuring the sound');
+      try { audio = await audioAnalysis(await save(item.music.playUrl, path.join(dir, 'sound.media'), 'audio'), dir, status.transcribe); }
+      catch (e) { errors.push(`sound: ${e.message}`); }
+    }
+    const stats = withManual(photoStats(item), manual);
+    let creator = null;
+    onStage('comparing with the creator');
+    try { creator = await creatorBaseline(stats); } catch { errors.push('creator history: not available'); }
+    const first = images[0] || {};
+    const pack = {
+      version: 1, kind: 'photo', created_at: new Date().toISOString(), source: 'download', platform,
+      slides: files.length, slides_total: images.length, duration: null, width: first.imageWidth || null, height: first.imageHeight || null,
+      cuts: null, cut_times: [], avg_shot_s: null, lufs: null, music: audio.music, speech: audio.speech, stats, creator, sheets: sheetsOut, errors,
+    };
+    fs.writeFileSync(path.join(dir, 'pack.json'), JSON.stringify(pack, null, 2));
+    return pack;
+  } finally {
+    // Keep the contact sheets and the numbers; never keep another creator's images or sound.
+    for (const f of fs.readdirSync(dir)) if (/^slide_\d+\.img$|^sound\.media$/.test(f)) fs.rmSync(path.join(dir, f), { force: true });
+  }
+}
+
 // ---------------------------------------------------------------- the whole pack
 export async function buildPack(itemId, url, onStage = () => {}, { localFile = null, stats: manual = null, platform = 'tiktok' } = {}) {
   const status = toolStatus();
@@ -204,6 +321,10 @@ export async function buildPack(itemId, url, onStage = () => {}, { localFile = n
   const dir = path.join(PACK_DIR, String(itemId));
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
+  if (!localFile && platform === 'tiktok') {
+    const real = await resolveTikTok(url).catch(() => url);
+    if (photoPostId(real)) return photoPack(dir, real, onStage, { manual, platform, status });
+  }
   const errors = [];
   onStage(localFile ? 'reading the recording' : 'downloading');
   const { video, info } = localFile
@@ -237,7 +358,8 @@ export async function buildPack(itemId, url, onStage = () => {}, { localFile = n
   }
 }
 
-export function packImages(itemId, pack, max = 3) {
+// A photo post sends every sheet (slide 1, then up to five 2x2 sheets: 20 slides); a video sends the grid and 40 seconds.
+export function packImages(itemId, pack, max = pack?.kind === 'photo' ? 1 + Math.ceil((SLIDES_MAX - 1) / 4) : 3) {
   if (!pack?.sheets) return [];
   const dir = path.join(PACK_DIR, String(pack.from_item || itemId));
   return [pack.sheets.hook, ...pack.sheets.timeline].slice(0, max)
@@ -250,6 +372,21 @@ export function packBrief(pack, { blind = false } = {}) {
   if (!pack) return 'No video pack: only the caption and the curator note are available.';
   const s = pack.stats || {};
   const stamps = (pack.sheets?.stamps || []).map(t => `${t}s`);
+  if (pack.kind === 'photo') {
+    const groups = (pack.sheets?.timeline || []).map((f, k) => `slides ${2 + k * 4}-${Math.min(pack.slides, 5 + k * 4)}`);
+    return [
+      pack.slides_total === 1
+        ? 'This is a TikTok photo post with a single still image over a sound, not a video: the image and the text on it carry the post.'
+        : `This is a TikTok photo post: a swipeable carousel of ${pack.slides_total} still images over a sound, not a video.${pack.slides < pack.slides_total ? ` The first ${pack.slides} slides were read.` : ''} The viewer swipes at their own pace: the slides are the beats, and the text on them carries the post.`,
+      'Image 1 ("sheet.jpg") is slide 1, the hook: what shows before any swipe.',
+      groups.length ? `The next images are the following slides, four per image (2x2, read left to right, top to bottom): ${groups.join('; ')}. Read the text written on every slide.` : '',
+      `Sound on TikTok: ${s.music || 'unknown'}${pack.music ? ` (${pack.music.verdict})` : ''}.`,
+      blind ? '' : `Stats: ${s.views ?? '?'} views, ${s.likes ?? '?'} likes, ${s.comments ?? '?'} comments, ${s.shares ?? '?'} shares${s.share_rate !== null && s.share_rate !== undefined ? ` (share rate ${(s.share_rate * 100).toFixed(2)}%)` : ''}, ${s.saves ?? '?'} saves.`,
+      blind ? '' : pack.creator ? `Creator baseline: median ${pack.creator.median_views} views over their last ${pack.creator.sample} posts, so this post is ${pack.creator.outlier}x their usual.` : 'Creator baseline: not available.',
+      `Full caption: ${(s.description || s.title || '').slice(0, 1500)}`,
+      pack.speech?.words ? `Words in the sound (${pack.speech.language || '?'}, ${pack.speech.words} words):\n${pack.speech.segments.map(x => `[${x.from}-${x.to}s] ${x.text}`).join('\n').slice(0, 3000)}` : 'Words in the sound: none.',
+    ].filter(Boolean).join('\n');
+  }
   return [
     pack.source === 'screen recording' ? 'Source: a screen recording the curator made on their phone. The app interface (buttons, counters, caption overlay, status bar) is visible in the frames: ignore it. The first and last second may show the phone, not the post. The numbers below were typed by the curator from the screen.' : '',
     `Duration ${pack.duration}s, ${pack.width}x${pack.height}.`,

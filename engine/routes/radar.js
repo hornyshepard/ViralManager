@@ -88,7 +88,7 @@ radar.get('/radar', requireUser, (req, res) => {
           <span class="r-who"><b>${i.author_name || platformName(i)}</b>${i.status !== 'analyzed' || i.analysis_status === 'pending' ? statusPill(i.analysis_status === 'pending' ? 'new' : i.status) : ''}</span>
           <span class="r-why">“${i.why}”</span>
           ${i.analysis_status === 'done' ? html`<span class="r-format">${a.format_name || a.comic_mechanism || '–'}</span>` : ''}
-          <span class="r-meta">${[p?.creator ? `${p.creator.outlier}× creator` : '', p?.stats?.share_rate !== null && p?.stats?.share_rate !== undefined ? `${(p.stats.share_rate * 100).toFixed(2)}% shares` : '', i.territory || ''].filter(Boolean).join(' · ')}</span>
+          <span class="r-meta">${[p?.kind === 'photo' ? `photo post · ${p.slides_total} slide${p.slides_total === 1 ? '' : 's'}` : '', p?.creator ? `${p.creator.outlier}× creator` : '', p?.stats?.share_rate !== null && p?.stats?.share_rate !== undefined ? `${(p.stats.share_rate * 100).toFixed(2)}% shares` : '', i.territory || ''].filter(Boolean).join(' · ')}</span>
           ${i.duplicate_of ? html`<span class="r-meta">Same video as #${i.duplicate_of}: counted once in tensions.</span>` : ''}
         ${i.analysis_status === 'pending' ? html`<span class="r-meta shimmer">${i.analysis_stage || 'Queued'}…</span>` : ''}
         ${i.analysis_status === 'error' ? html`<span class="r-meta bad-text">Analysis failed: ${i.analysis_error}</span>` : ''}
@@ -380,28 +380,32 @@ function packView(i, p) {
       ${kpi(fmt(s.views), 'views')}
       ${kpi(s.share_rate !== null && s.share_rate !== undefined ? `${(s.share_rate * 100).toFixed(2)}%` : '–', 'share rate')}
       ${kpi(p.creator ? `${p.creator.outlier}×` : '–', 'vs the creator')}
-      ${kpi(`${p.avg_shot_s}s`, `per shot · ${p.cuts} cut${p.cuts === 1 ? '' : 's'}`)}
-      ${kpi(`${p.duration}s`, 'long')}
+      ${p.kind === 'photo' ? html`${kpi(p.slides_total, `slide${p.slides_total === 1 ? '' : 's'} · photo post`)}${kpi(fmt(s.saves), 'saves')}`
+      : html`${kpi(`${p.avg_shot_s}s`, `per shot · ${p.cuts} cut${p.cuts === 1 ? '' : 's'}`)}${kpi(`${p.duration}s`, 'long')}`}
     </div>
     <details class="a-more"><summary>Frames, sound and the full numbers</summary>
     <div class="pack">
-      <figure><img src="/radar/${p.from_item || i.id}/media/${p.sheets.hook}" alt="Hook and overview frames" loading="lazy">
-        <figcaption class="small muted">Row 1 (hook): ${stamps.slice(0, 4).join(' · ')}. Rows 2–3: ${stamps.slice(4).join(' · ')}.</figcaption></figure>
+      <figure><img src="/radar/${p.from_item || i.id}/media/${p.sheets.hook}" alt="${p.kind === 'photo' ? 'Slide 1' : 'Hook and overview frames'}" loading="lazy">
+        <figcaption class="small muted">${p.kind === 'photo' ? 'Slide 1: the hook, before any swipe.' : `Row 1 (hook): ${stamps.slice(0, 4).join(' · ')}. Rows 2–3: ${stamps.slice(4).join(' · ')}.`}</figcaption></figure>
       <div>
         <table class="tbl"><tbody>
-          <tr><th>Duration</th><td>${p.duration}s</td><th>Cuts</th><td>${p.cuts} · ${p.avg_shot_s}s per shot</td></tr>
+          ${p.kind === 'photo' ? html`<tr><th>Format</th><td colspan="3">Photo post: ${p.slides_total} slide${p.slides_total === 1 ? '' : 's'} over a sound${p.slides < p.slides_total ? `, the first ${p.slides} read` : ''}</td></tr>`
+          : html`<tr><th>Duration</th><td>${p.duration}s</td><th>Cuts</th><td>${p.cuts} · ${p.avg_shot_s}s per shot</td></tr>`}
           <tr><th>Audio</th><td colspan="3">${p.music?.verdict || 'no audio'}${p.lufs !== null && p.lufs !== undefined ? ` · ${p.lufs} LUFS` : ''}</td></tr>
           <tr><th>Sound</th><td colspan="3">${s.music || '–'}</td></tr>
           <tr><th>Views</th><td>${fmt(s.views)}</td><th>Likes</th><td>${fmt(s.likes)}</td></tr>
           <tr><th>Shares</th><td>${fmt(s.shares)}${s.share_rate !== null && s.share_rate !== undefined ? ` · ${(s.share_rate * 100).toFixed(2)}%` : ''}</td><th>Comments</th><td>${fmt(s.comments)}</td></tr>
+          ${p.kind === 'photo' && s.saves !== null && s.saves !== undefined ? html`<tr><th>Saves</th><td colspan="3">${fmt(s.saves)}</td></tr>` : ''}
           <tr><th>Vs creator</th><td colspan="3">${p.creator ? `${p.creator.outlier}× their median (${fmt(p.creator.median_views)} views, last ${p.creator.sample} videos)` : '–'}</td></tr>
           <tr><th>Speech</th><td colspan="3">${p.speech ? `${p.speech.words} words · ${p.speech.language || '?'}` : 'not transcribed'}</td></tr>
         </tbody></table>
         ${p.speech?.segments?.length ? html`<details><summary>Transcript</summary>
           <p class="small">${p.speech.segments.map(x => html`<span class="muted">${x.from}s</span> ${x.text}<br>`)}</p></details>` : ''}
         ${s.description ? html`<details><summary>Full caption</summary><p class="small">${s.description}</p></details>` : ''}
-        ${p.sheets.timeline?.length ? html`<details><summary>Timeline (1 frame per second)</summary>
-          ${p.sheets.timeline.map((f, k) => html`<p class="small muted">${k * 20}–${k * 20 + 19}s</p><img class="timeline" src="/radar/${p.from_item || i.id}/media/${f}" alt="" loading="lazy">`)}</details>` : ''}
+        ${p.sheets.timeline?.length ? (p.kind === 'photo' ? html`<details><summary>The other slides, four per image</summary>
+          ${p.sheets.timeline.map((f, k) => html`<p class="small muted">Slides ${2 + k * 4}–${Math.min(p.slides, 5 + k * 4)}</p><img class="timeline" src="/radar/${p.from_item || i.id}/media/${f}" alt="" loading="lazy">`)}</details>`
+          : html`<details><summary>Timeline (1 frame per second)</summary>
+          ${p.sheets.timeline.map((f, k) => html`<p class="small muted">${k * 20}–${k * 20 + 19}s</p><img class="timeline" src="/radar/${p.from_item || i.id}/media/${f}" alt="" loading="lazy">`)}</details>`) : ''}
         ${p.errors?.length ? html`<p class="small muted">${p.errors.join(' · ')}</p>` : ''}
       </div>
     </div></details>`;
