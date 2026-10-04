@@ -12,6 +12,7 @@ import { requireUser, requireAdmin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
 import * as production from '../lib/production.js';
 import * as shotlist from '../lib/shots.js';
+import { framePrompt, shotPrompt } from '../lib/hypit-source.js';
 import { spawn } from '../lib/jobs.js';
 
 export const productions = Router();
@@ -60,15 +61,34 @@ export function productionLine(p) {
     ${out.map((o, k) => html` · <a href="/productions/${p.id}/file/${k}?download=1">Download ${o.label.toLowerCase()}</a>`)}</p>`;
 }
 
-function shotListView(sc) {
+// The lock as a list, on this page and the concept page. Scripts from before the capture, light and props fields show
+// the light they kept in the scene, and the capture the prompts fall back to.
+const CAPTURE_LABEL = { handheld: 'a phone in a hand', propped: 'a phone propped on a surface' };
+export function lockView(lock) {
+  const named = list => (list.length ? list.map((x, i) => html`${i ? html`<br>` : ''}<b>${x.name}</b>: ${x.look}`) : '–');
+  return html`<dl class="dl">
+    <dt>Cast</dt><dd>${named(lock.cast)}</dd>
+    <dt>Place</dt><dd>${[lock.scene.place, lock.scene.palette].filter(Boolean).join(' · ') || '–'}</dd>
+    <dt>Light</dt><dd>${shotlist.lightOf(lock) || '–'}</dd>
+    <dt>Props</dt><dd>${(lock.scene.props || []).join(', ') || '–'}</dd>
+    <dt>Filmed on</dt><dd>${CAPTURE_LABEL[shotlist.captureOf(lock.capture)]}${lock.capture ? '' : ' (not set)'}</dd>
+    <dt>Food</dt><dd>${named(lock.food)}</dd></dl>`;
+}
+
+// What a shot opens on and ends with, and the two prompts the models get, exactly as they are sent.
+export function shotDetail(sc, s, i, mascot) {
+  return html`${s.opening ? html`<span class="meta">Opens on: ${s.opening}</span>` : ''}${s.end_state ? html`<span class="meta">Ends: ${s.end_state}</span>` : ''}
+    <details><summary class="small">Prompts for the models</summary>
+      <p class="small"><b>First frame (Nano Banana Pro)</b><br>${framePrompt(sc, s, { mascot, index: i }).split('\n').map((l, k) => html`${k ? html`<br>` : ''}${l}`)}</p>
+      <p class="small"><b>Clip (Seedance 2.0 Mini)</b><br>${shotPrompt(sc, s) || '–'}</p></details>`;
+}
+
+function shotListView(sc, mascot) {
   if (!sc?.locked) return html`<p class="muted">No shot list yet.</p>`;
   return html`
-    <dl class="dl">
-      <dt>Cast</dt><dd>${sc.locked.cast.length ? sc.locked.cast.map((x, i) => html`${i ? html`<br>` : ''}<b>${x.name}</b>: ${x.look}`) : '–'}</dd>
-      <dt>Place</dt><dd>${[sc.locked.scene.place, sc.locked.scene.light, sc.locked.scene.palette].filter(Boolean).join(' · ') || '–'}</dd>
-      <dt>Food</dt><dd>${sc.locked.food.length ? sc.locked.food.map((x, i) => html`${i ? html`<br>` : ''}<b>${x.name}</b>: ${x.look}`) : '–'}</dd></dl>
+    ${lockView(sc.locked)}
     <table class="tbl"><thead><tr><th>Time</th><th>Shot</th><th>On screen</th></tr></thead><tbody>
-      ${sc.shots.map(s => html`<tr><td class="time">${s.start}–${s.end} s</td><td class="concept-cell">${s.action}<span class="meta">${[s.camera, s.emotion].filter(Boolean).join(' · ')}</span></td>
+      ${sc.shots.map((s, i) => html`<tr><td class="time">${s.start}–${s.end} s</td><td class="concept-cell">${s.action}<span class="meta">${[s.camera, s.emotion].filter(Boolean).join(' · ')}</span>${shotDetail(sc, s, i, mascot)}</td>
         <td>${(sc.beats || []).filter(b => b.start < s.end && b.end > s.start).map(b => html`<span class="${b.style === 'coral' ? 'coral-text' : ''}">${b.text}</span> `)}</td></tr>`)}
     </tbody></table>
     <p><b>End card:</b> ${sc.cta || '–'} · <b>Caption:</b> ${sc.caption || '–'}</p>`;
@@ -129,9 +149,9 @@ productions.get('/productions/:id', requireUser, (req, res) => {
     ${outputsView(p)}
     ${p.kind === 'generate' ? html`
       <section class="card"><div class="card-head"><h2>Shot list</h2>${item && ad && !busy && p.status !== 'running' ? developForm(item.id, p.adaptation, ad, p) : ''}</div>
-        ${sc ? shotListView(sc) : ''}
+        ${sc ? shotListView(sc, Boolean(p.mascot)) : ''}
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
-        ${warnings.length ? html`<details><summary class="small">${warnings.length} copy check${warnings.length > 1 ? 's' : ''}</summary><ul class="small muted">${warnings.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
+        ${warnings.length ? html`<details><summary class="small">${warnings.length} copy and realism check${warnings.length > 1 ? 's' : ''} (warnings: read them before generating)</summary><ul class="small muted">${warnings.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
       </section>
       ${sc && ['draft', 'error'].includes(p.status) && p.script_status === 'done' ? html`<section class="card"><h2>Generate the video</h2>
         <p>About <b>${usd(est.usd)}</b> on Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video (Seedance 2.0 Mini at 720p, ${usd(production.RATES.second)}/s; every shot is paid for at least ${shotlist.BILLED_MIN} s).

@@ -151,7 +151,8 @@ test('whole loop, end to end', async () => {
   assert.match(conceptPage, /The same in every shot/);
   const list = await (await fetch(`${base}/concepts/${concepts[0].id}/shots.json`, { headers: { cookie: A } })).json();
   assert.deepEqual(list.shots.map(x => [x.start, x.end]), [[0, 4], [4, 10]]);
-  assert.match(list.shots[1].prompt, /BLOB is the FeedMe mascot, on-model from its reference sheet\./);
+  assert.match(list.shots[1].prompt, /BLOB moves like a flat drawing/, 'the clip moves BLOB; its look is in the first frame');
+  assert.match(list.shots[1].frame_prompt, /The character is BLOB, exactly as drawn on its reference sheet/);
 
   // -------- Gate 2
   assert.match(errMsg(await post('/gates/panel/members', A, { first_name: 'No consent' })), /consent/);

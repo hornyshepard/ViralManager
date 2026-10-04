@@ -135,6 +135,28 @@ test('the estimate, and what blocks a paid generation', async () => {
   assert.equal(production.progressOf('✓ Build complete'), null);
 });
 
+test('realism checks show with the copy checks on the production page, as warnings that do not block', async () => {
+  const p = one(`SELECT * FROM productions WHERE radar_item_id = ? AND adaptation = 0`, itemId);
+  const sc = JSON.parse(p.script);
+  assert.deepEqual(production.checks(p).warnings, [], 'the demo shot list is clean');
+  const busy = { ...sc, shots: sc.shots.map((s, i) => (i ? s : { ...s, camera: 'medium shot', prompt: 'Sam opens the fridge, then grabs a fry and grins' })) };
+  const id = Number(run(`INSERT INTO productions (kind, status, script_status, mascot, duration, script, outputs) VALUES ('generate', 'draft', 'done', 0, ?, ?, '[]')`,
+    sc.duration, JSON.stringify(busy)).lastInsertRowid);
+  const { blocking, warnings } = production.checks(production.get(id));
+  assert.deepEqual(blocking, []);
+  assert.deepEqual(warnings, ['shot 1: the camera "medium shot" names no move (handheld, static, push-in, pull-back, pan, follow, tilt)',
+    'shot 1: 3 actions in 4s (at most 2 under 6 s)', 'shot 1: "then" chains actions; one action per shot']);
+  const page = (await get(`/productions/${id}`)).text;
+  assert.match(page, /3 copy and realism checks/);
+  assert.match(page, /<li>shot 1: &quot;then&quot; chains actions; one action per shot<\/li>/);
+  assert.match(page, /<dt>Light<\/dt><dd>\[demo\] one warm desk lamp from camera-left<\/dd>/);
+  assert.match(page, /<dt>Props<\/dt><dd>a coral mug, a phone charger cable, a folded tea towel<\/dd>/);
+  assert.match(page, /Opens on: \[demo\] Sam already stands at the open fridge/);
+  assert.match(page, /Ends: \[demo\] Sam still at the open fridge/);
+  assert.match(page, /<b>Clip \(Seedance 2\.0 Mini\)<\/b>/);
+  run('DELETE FROM productions WHERE id = ?', id);
+});
+
 test('only Dumitru generates, after ticking the estimate, within the monthly cap; the video comes back to download', async () => {
   const p = one(`SELECT * FROM productions WHERE radar_item_id = ? AND adaptation = 1`, itemId);
   assert.equal((await post(`/productions/${p.id}/generate`, { confirm: '1' }, 2)).status, 403);
@@ -159,6 +181,20 @@ test('only Dumitru generates, after ticking the estimate, within the monthly cap
   assert.match(svml, /<asset:Image id="blob-sheet" src="\.\.\/\.\.\/\.\.\/\.\.\/assets\/blob-sheet\.png"\/>/);
   assert.match(svml, /<seedance:FrameVideo id="shot-1" model="mini"/);
   assert.match(svml, /<nano:Reference image=\{blob-sheet\}\/>/);
+  // The prompts in the Source are the ones the pages show (one builder), and the attachments are numbered as attached.
+  const src = await import('../lib/hypit-source.js');
+  const sc = JSON.parse(done.script);
+  const unesc = t => t.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const value = id => unesc(svml.match(new RegExp(`<text:Value id="${id}">([\\s\\S]*?)</text:Value>`))[1]);
+  sc.shots.forEach((s, i) => {
+    assert.equal(value(`shot-${i + 1}-prompt`), src.shotPrompt(sc, s));
+    assert.equal(value(`frame-${i + 1}-prompt`), src.framePrompt(sc, s, { mascot: true, index: i }));
+  });
+  assert.equal(sc.shots[0].uses.includes('BLOB'), false, 'the demo opens on Sam alone');
+  assert.match(svml, /<nano:ProImage id="frame-1" [^>]*\/>/, 'so shot 1 attaches nothing');
+  assert.match(value('frame-2-prompt'), /^Attached image 1 is BLOB's reference sheet/m);
+  assert.match(value('frame-2-prompt'), /^Attached image 2 is the first frame of shot 1, the shot just before this one\./m);
+  assert.doesNotMatch(svml, /second attached image/);
 
   const out = JSON.parse(done.outputs);
   assert.equal(out[0].kind, 'video');
