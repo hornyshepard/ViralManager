@@ -7,3 +7,5 @@ hypit.runtime.json
 assets/
 # Generated media exported for review stays local.
 productions/*/drafts/
+# Productions the engine writes (engine/lib/production.js); their media lives in the engine's uploads.
+productions/engine/

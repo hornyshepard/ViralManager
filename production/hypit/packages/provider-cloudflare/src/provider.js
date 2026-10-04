@@ -10,7 +10,10 @@
 // Limits the service has and the shared Models do not (they are reported through `supports`, never
 // clamped): Nano Banana Pro takes at most 3 reference images, no "auto" ratio and returns JPEG only;
 // Seedance takes 4-12 s, 480p or 720p, at most 4 reference images, no reference video or audio here,
-// no web search, and has no per-reference person flag, so only references without a person are sent.
+// and no web search. It has no per-reference person flag: when any image reference contains a person
+// (person-reference="true"), the request goes through ByteDance's virtual avatar route
+// (use_virtual_avatar), which Cloudflare documents for image inputs showing people. Not yet confirmed
+// on a paid call with a person in the first frame.
 // Reference images travel as data: URIs, the only form both models accept.
 import { canonicalize, defineEndpointPackage } from "@hypit/hypit/endpoint-kit";
 import { generationTypes, sealGeneratedImageSet, sealGeneratedVideoSet } from "@hypit/hypit/generation";
@@ -27,7 +30,7 @@ const SEEDANCE = [
 const NANO_RATIOS = ["1:1", "3:2", "2:3", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"];
 const SEEDANCE_RATIOS = ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "9:21"];
 // Required by Cloudflare's Seedance schema; not author choices in the Model.
-const SEEDANCE_CONSTANTS = { fps: 24, camera_fixed: false, watermark: false, use_virtual_avatar: false };
+const SEEDANCE_CONSTANTS = { fps: 24, camera_fixed: false, watermark: false };
 
 const ports = request => request.constraints.ports;
 const first = (p, name) => p[name]?.[0];
@@ -63,11 +66,6 @@ function seedanceSupport(request) {
   const frames = (p.firstFrame || []).length || pending(request, "firstFrame");
   if (refs && frames) return unsupported("Cloudflare's Seedance takes either a first frame or reference images, not both");
   if ((p.lastFrame?.length || pending(request, "lastFrame")) && !frames) return unsupported("A last frame needs a first frame");
-  for (const port of ["referenceImage", "firstFrame", "lastFrame"]) {
-    if (media(p, port).some(v => v.fields?.personReference === true)) {
-      return unsupported(`Cloudflare's Seedance has no per-reference person flag, so this Provider sends only references without a person (${port} is marked person-reference="true")`);
-    }
-  }
   return supported;
 }
 
@@ -145,6 +143,7 @@ export function createCloudflareProvider(options) {
     const input = {
       prompt: String(first(p, "prompt")), duration: Number(first(p, "duration")), resolution: String(first(p, "resolution")),
       aspect_ratio: String(first(p, "aspectRatio")), generate_audio: first(p, "generateAudio") === true, ...SEEDANCE_CONSTANTS,
+      use_virtual_avatar: ["referenceImage", "firstFrame", "lastFrame"].some(port => media(p, port).some(v => v.fields?.personReference === true)),
       ...(firstFrame ? { image: await dataUri(context, firstFrame.artifact) } : {}),
       ...(lastFrame ? { last_frame_image: await dataUri(context, lastFrame.artifact) } : {}),
       ...(refs.length ? { reference_images: refs } : {}),

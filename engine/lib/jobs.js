@@ -10,6 +10,7 @@ import * as kb from './knowledge.js';
 import * as playbook from './playbook.js';
 import { learningsText } from './learnings.js';
 import * as trace from './trace.js';
+import * as production from './production.js';
 
 const log = (...a) => console.log('[job]', ...a);
 
@@ -118,6 +119,17 @@ async function writeAnalysis(id, pack) {
   });
   run(`UPDATE radar_items SET analysis = ?, analysis_status = 'done', analysis_error = NULL, analysis_mode = ?, analysis_stage = NULL,
        status = CASE WHEN status = 'new' THEN 'analyzed' ELSE status END WHERE id = ?`, JSON.stringify(a), modes.claude, id);
+  autoDevelop(id, a);
+}
+
+// A new curator save arrives with its strongest adaptation already written as a shot list, ready to generate.
+// Only once per save (relabelling does not repeat it), never for account studies or duplicates; a video is never
+// generated without someone approving its cost. ENGINE_AUTO_DEVELOP=off turns it off.
+function autoDevelop(id, a) {
+  const item = one('SELECT signal, duplicate_of FROM radar_items WHERE id = ?', id);
+  if (process.env.ENGINE_AUTO_DEVELOP === 'off' || item.signal !== 'save' || item.duplicate_of || !a.adaptations?.length) return;
+  if (production.forItem(id).length) return;
+  spawn(production.writeScript(production.develop(id, 0, { auto: true })));
 }
 
 // Labels an analyzed save again with the current anatomy schema, from the pack it already has: no new download.
@@ -281,6 +293,7 @@ export function recoverInterrupted() {
   const c = run(`UPDATE sprints SET concepts_status = 'error', concepts_error = 'Interrupted by a restart. Generate again.' WHERE concepts_status = 'pending'`).changes;
   run(`UPDATE sprints SET lines_status = 'error', lines_error = 'Interrupted by a restart. Write them again.' WHERE lines_status = 'pending'`);
   run(`UPDATE concepts SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending'`);
+  production.recover();
   for (const r of radar) spawn(analyzeRadar(r.id));
   if (radar.length || t || c) log(`recovered after restart: ${radar.length} radar analyses queued, ${t} tension runs and ${c} concept runs reset`);
   return { radar: radar.length, tensions: Number(t), concepts: Number(c) };

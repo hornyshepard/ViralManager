@@ -57,7 +57,7 @@ export const statusPill = s => html`<span class="pill ${STATUS[s]?.[1] || 'muted
 const NAV = [
   ['The loop', [['/', 'Home'], ['/radar', 'Radar'], ['/sprints', 'Sprints'], ['/gates', 'Gates'], ['/learnings', 'Learnings']]],
   ['Library', [['/brand', 'Brand brain']]],
-  ['Outputs', [['/drops', 'Drops']]],
+  ['Outputs', [['/productions', 'Productions'], ['/drops', 'Drops']]],
   ['Account', [['/connect', 'TikTok']]],
 ];
 const isOn = (href, path) => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));

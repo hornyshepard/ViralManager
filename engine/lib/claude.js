@@ -85,7 +85,7 @@ function cleanAnalysis(r) {
     keep: str(r.keep, 500),
     avoid: str(r.avoid, 500),
     weak_points: arr(r.weak_points, 5).map(x => str(x, 300)),
-    adaptations: arr(r.adaptations, 3).map(a => ({ title: str(a.title, 120), hook: str(a.hook, 200), beats: str(a.beats, 500), why: str(a.why, 300) })),
+    adaptations: arr(r.adaptations, 3).map(a => ({ title: str(a.title, 120), hook: str(a.hook, 200), beats: str(a.beats, 500), why: str(a.why, 300), mascot: a.mascot === true })),
     fit_score: clampScore(r.fit_score),
     basis: str(r.basis, 200),
     video_summary: str(r.video_summary, 800),
@@ -118,7 +118,10 @@ export async function analyzeRadarItem(item, brand, pack = null, images = [], kb
       keep: '[demo] The setup → payoff structure and the rhythm.',
       avoid: "[demo] The creator's footage, sound and voice.",
       weak_points: ['[demo] –'],
-      adaptations: [{ title: '[demo] FeedMe version', hook: '[demo] POV: the group chat says "anything"', beats: '[demo] setup · twist · FeedMe end card', why: `[demo] Fits "${item.territory || 'Other'}".` }],
+      adaptations: [
+        { title: '[demo] FeedMe version', hook: '[demo] POV: the group chat says "anything"', beats: '[demo] setup · twist · FeedMe end card', why: `[demo] Fits "${item.territory || 'Other'}".`, mascot: false },
+        { title: '[demo] BLOB version', hook: '[demo] BLOB stares at an empty fridge', beats: '[demo] fridge · swipe · food arrives', why: '[demo] The mascot carries the deadpan.', mascot: true },
+      ],
       fit_score: 4,
       basis: hasPack ? 'demo (video pack measured, not read by Claude)' : 'demo',
       video_summary: hasPack ? `[demo] Measured: ${facts}.` : '',
@@ -153,7 +156,7 @@ format_name (short, memorable name for the format), format_definition (2-3 sente
 mechanics (why it holds attention, which loop it opens, which emotion, what the viewer does at the end),
 hook {visual, verbal, on_screen_text (exact text visible in the first seconds), why}, structure (array of {t, block (one of: ${anatomy.BEATS.join(', ')}), what, job}, 3-6 beats with real timings),
 keep (what we keep in an original remake), avoid (what we must not take: footage, sound, voice, characters), weak_points (array),
-adaptations (array of exactly 3 FeedMe versions: {title, hook (in English, 5-12 words, sounds spoken), beats (3-5 beats), why}),
+adaptations (array of exactly 3 FeedMe versions, the strongest first: {title, hook (in English, 5-12 words, sounds spoken), beats (3-5 beats), why, mascot (true when BLOB, the illustrated mascot, would carry this version better than people; false when people, food or places should)}),
 note_check {verdict: "matches" | "partly" | "does not match", comment: does the video support the curator's note, and what the note missed},
 fit_score (1-5 against the rulebook), basis (what you actually used: frames, transcript, measurements, caption, note),
 kb_refs (array of knowledge-base ids used in the adaptations),
@@ -327,7 +330,11 @@ function cleanScript(r, d, kbNotes = []) {
   };
 }
 
-export async function writeScript({ concept, brand, duration = 10, kbNotes = [] }) {
+// `source` is a Radar save's format and the adaptation chosen from it (lib/production.js); `mascot` true puts BLOB in the
+// cast, false keeps it out, null leaves it to the concept. `learnings` is what our own tests say (lib/learnings.js).
+const mascotLine = m => (m === true ? '\nThe mascot BLOB is the main character: put it in the cast and in the shots.'
+  : m === false ? '\nNo mascot: BLOB does not appear anywhere. Cast original adults, food and places only.' : '');
+export async function writeScript({ concept, brand, duration = 10, kbNotes = [], mascot = null, source = '', learnings = '' }) {
   const d = SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : 10;
   if (modes.claude === 'demo') {
     const [first, ...rest] = String(concept.hook).split(/\n|(?<=[.?!:])\s+/);
@@ -335,14 +342,14 @@ export async function writeScript({ concept, brand, duration = 10, kbNotes = [] 
       framework: 'setup-payoff', hook: first,
       beats: [{ start: 0.1, end: 2.4, text: first }, { start: 2.6, end: d - 2.2, text: rest.join(' ') || '[demo] payoff', style: 'coral' }],
       voice: [{ start: 0.4, end: 2.2, text: '[demo] spoken line' }],
-      locked: { cast: [{ name: 'Sam', look: '[demo] a man in his early twenties, curly dark hair, oversized grey hoodie' }, { name: 'BLOB' }],
+      locked: { cast: [{ name: 'Sam', look: '[demo] a man in his early twenties, curly dark hair, oversized grey hoodie' }, ...(mascot === false ? [] : [{ name: 'BLOB' }])],
         scene: { place: '[demo] a student kitchen at night', light: 'one warm lamp', palette: 'cream walls, a coral mug' },
         food: [{ name: 'fries', look: '[demo] a paper cone of thick-cut fries' }] },
       shots: [
         { start: 0, end: 4, action: '[demo] Sam stares into a nearly empty fridge', camera: 'medium shot, static', emotion: 'bored', uses: ['Sam'],
           prompt: '[demo] Sam stares into an open, nearly empty fridge, shoulders dropping' },
-        { start: 4, end: d, action: '[demo] the fries arrive; Sam grins', camera: 'close-up, slow push-in', emotion: 'delighted', uses: ['Sam', 'fries', 'BLOB'],
-          prompt: '[demo] A hand slides the cone of fries onto the counter; Sam turns, grins and grabs one while BLOB peeks over the cone' },
+        { start: 4, end: d, action: '[demo] the fries arrive; Sam grins', camera: 'close-up, slow push-in', emotion: 'delighted', uses: ['Sam', 'fries', ...(mascot === false ? [] : ['BLOB'])],
+          prompt: `[demo] A hand slides the cone of fries onto the counter; Sam turns, grins and grabs one${mascot === false ? '' : ' while BLOB peeks over the cone'}` },
       ],
       prompt: '[demo] Vertical 9:16, one continuous shot, silent action, no text, logos or phone screens.',
       caption: `${first} #FeedMe`, cta: 'Stop scrolling. Just eat.',
@@ -354,12 +361,12 @@ ${brand}
 Creative playbook (how this team writes; follow it):
 ${playbook.forTask('script')}
 
-Approved concept:
+${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${source ? `${source}\n\n` : ''}${source ? 'Adaptation to script' : 'Approved concept'}:
 - Hook (on-screen text): ${concept.hook}
 - Angle: ${concept.angle || '-'} (${concept.angle_type || '-'}), hook type: ${concept.hook_type || '-'}, awareness: ${concept.awareness_stage || '-'}
 - Mechanism: ${concept.mechanism || '-'}
 - Format: ${concept.format || '-'}
-- Brand codes: ${concept.codes_used || '-'}
+- Brand codes: ${concept.codes_used || '-'}${mascotLine(mascot)}
 ${kbBlock(kbNotes, 'the script (beats, story turns, the end card)')}
 Write the ${d}-second script for this concept as a vertical 9:16 video. Keep the hook as the first on-screen text.
 Return a JSON object with keys: framework (one of: ${playbook.FRAMEWORKS.join(', ')}), duration (${d}),
@@ -371,6 +378,44 @@ prompt (one paragraph for a single continuous take of the whole video, used when
 caption (the post caption, under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the script is built on)' : ''}.`,
   { maxTokens: 8000, task: 'script' });
   return cleanScript(r, d, kbNotes);
+}
+
+// ---------------------------------------------------------------- uploaded footage and photos (lib/production.js)
+// The words to put over a video or photo someone uploaded: 1-3 timed beats before the end card, the end card line and
+// the post caption. Claude sees the picture (a photo, or a sheet of frames from the video) and what it is adapting.
+// Timing and copy are checked in code like a script's (copylint.scriptIssues); the end card takes the last 1.6 s.
+export const OVERLAY_END = 1.6;
+export function cleanOverlay(r, duration, kbNotes = []) {
+  const until = Math.max(0.6, duration - OVERLAY_END);
+  const t = v => Math.round(Math.min(until, Math.max(0, Number(v) || 0)) * 10) / 10;
+  const beats = arr(r.beats, 3).map(b => ({ start: t(b.start), end: t(b.end), text: str(b.text, 120), style: b.style === 'coral' ? 'coral' : 'white' }))
+    .filter(b => b.text && b.end - b.start >= 0.5).sort((a, b) => a.start - b.start);
+  return {
+    title: str(r.title, 120), duration, beats, cta: str(r.cta, 60), caption: str(r.caption, 300), fit_note: str(r.fit_note, 300),
+    kb_refs: kbNotes.length ? validRefs(r.kb_refs ?? (modes.claude === 'demo' ? [kbNotes[0].id] : []), kbNotes) : [],
+  };
+}
+
+export async function writeOverlay({ brand, kind, duration, images = [], adaptation = null, source = '', transcript = '', kbNotes = [], learnings = '' }) {
+  if (modes.claude === 'demo') {
+    return cleanOverlay({ title: `[demo] ${adaptation?.title || `Your ${kind}`}`,
+      beats: [{ start: 0.2, end: Math.min(3, duration - 2), text: adaptation?.hook || '[demo] The fridge won\'t decide.' },
+        { start: Math.min(3.2, duration - 1.8), end: duration - 1.7, text: '[demo] SWIPE. EAT.', style: 'coral' }],
+      cta: 'Stop scrolling. Just eat.', caption: '[demo] the thumb decides. #FeedMe' }, duration, kbNotes);
+  }
+  const r = await ask(`FeedMe rulebook:
+${brand}
+
+Creative playbook (how this team writes; follow it):
+${playbook.forTask('script')}
+
+${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${source ? `${source}\n\n` : ''}${adaptation ? `The adaptation to make with this ${kind}; carry its idea and keep its hook's words where they fit the picture:\n- ${adaptation.title}: "${adaptation.hook}"\n- Beats: ${adaptation.beats}\n- Why: ${adaptation.why}\nIf the picture cannot carry it, say so in fit_note and write the closest version it can carry.\n` : `No adaptation was chosen: find the FeedMe angle this ${kind} can carry.\n`}
+${kbBlock(kbNotes, 'the words on screen')}
+The team uploaded its own ${kind === 'photo' ? 'photo' : `video (${duration} s)`}; you see it ${kind === 'photo' ? 'above' : 'as a sheet of frames above, in time order'}.${transcript ? `\nWhat is said in it: ${transcript.slice(0, 600)}` : ''}
+The words are typeset over it in the FeedMe codes; the last ${OVERLAY_END} s are the end card. Describe only what you can see; do not promise anything the picture does not show.
+Return a JSON object with keys: title (a short name for this post), beats (array of 1-3 {start, end, text, style: "white" or "coral"}: on-screen text in order, between 0 and ${Math.max(0.6, duration - OVERLAY_END)} s, the first starting by 1.0 s, at most 7 words each, never covering the end card),
+cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), fit_note (one sentence when the picture could not carry the adaptation, else empty)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the words are built on)' : ''}.`, { maxTokens: 4000, images, task: 'overlay' });
+  return cleanOverlay(r, duration, kbNotes);
 }
 
 // ---------------------------------------------------------------- campaign lines
