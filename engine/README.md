@@ -349,6 +349,26 @@ A **content unit** is one Radar save and everything made from it: the original, 
 - **Import** (admin only) uploads the JSON export. It goes through the same check and merge as `npm run ads:library -- import` (`winning.importExport`), and "Start over" replaces the library. The page says what changed: added, updated, unchanged, kept and removed. Each upload is kept in `library_imports`. The script stays, and prints the same counts.
 - The optional fields `funnel` (TOFU, MOFU or BOFU) and `mechanism` (one line) are kept when an export has them.
 
+## Ad formats: 4:5, 1:1 and statics
+
+Both are made on this laptop at no charge (`lib/reframe.js`, `lib/statics.js`, `routes/statics.js`).
+
+- **4:5 and 1:1 versions of a finished video.** **Make 4:5 and 1:1** is on the video's page (the **Ad formats** card) and on its piece card in the content unit.
+  - It makes 1080×1350 and 1080×1080 from the video with the song when there is one, else the finished video. ffmpeg only: no drawtext or libass.
+  - **Whole video on a blurred fill** (the default): the 9:16 sits in the middle at full height, over a blurred, darkened copy of itself. No word burned into the video is cut.
+  - **Centre crop:** the middle fills the frame; words near the top or the bottom are cut.
+  - The versions are outputs of the same production ("Video 4:5", "Video 1:1"), downloaded as `FeedMe-<id>-<name>-4x5.mp4` and `FeedMe-<id>-<name>-1x1.mp4`. Each is checked like any video, against its own frame. Making them again replaces them.
+- **Static ads.** A static is a production of kind `static`, with images and a zip, in the unit, the downloads and delete like any production.
+  - **Make statics** on each ad card of a unit's ad suggestions takes the ad's hook as the headline, its headline as the line under it, its button and its voucher. When the ad runs on a finished piece, a still of that piece is taken at once, from its footage without words when there is one. **Make a static ad** on Productions starts from typed words and an optional photo; a video's **Ad formats** card starts from a still of it.
+  - 8 layouts of our own: big headline over a photo, voucher badge, before and after, three reasons, one big number, a phone around an app screenshot, a reply to a real comment, and minimal words on a brand colour. Each in 9:16 (1080×1920), 4:5 (1080×1350) and 1:1 (1080×1080).
+  - The FeedMe codes: Barlow Condensed from `public/fonts`; ink #16100C, cream #FCF1D4 and coral #FF5C5C (the rulebook's "Code: colours", `PRODUCTION.md`, `campaign.json`, `lib/hypit-source.js`). The wordmark is typeset until there is a logo file.
+  - **Safe zones:** in 9:16 the words stay out of the top 14% and the bottom 35%, and clear of the buttons on the right; 4:5 and 1:1 keep a margin of 72 and 64 px.
+  - The person edits the words, picks the pictures (an upload, or a still from a finished video of ours: never from another creator's original), the layouts and the sizes, then **Draw**. Headless Chrome draws each one, like a carousel slide: a second or two each.
+  - **What stops a draw:** another money value than the static's own voucher, "up to" with an amount, words that sound like a review or a testimonial, a comment reply without the tick that the comment is real, a comment reply over an AI-made photo, and an AI-made picture without the tick that it shows no AI person as a customer. A claim the Offer section does not list, a competitor's name and the usual copy checks only warn.
+  - With a voucher, every image says: "€10 voucher when you create your account in the app. Activate it right away." with its own value.
+  - **BLOB** is drawn only when a person ticks **Add BLOB**: a sticker of its last pose on the reference sheet (`production/hypit/assets/blob-sheet.png`).
+  - An AI-made picture (an AI-generated upload, or a still from generated footage) gives the static the AI label.
+
 ## Adapt in detail and the adaptation chat
 
 A Radar save is a content unit: analyse, adapt, produce. **Adapt in detail** (`lib/adapt.js`, `claude.adaptDeep`) writes adaptations in a Claude call of their own, after the analysis.
@@ -515,6 +535,7 @@ Twelve more suites:
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.
 - `test/unit-ads-showcase.test.js` checks the content unit page (variants under their parent), the showcase (finished pieces only, best first), the ads prompt (the rulebook first, the unit's pieces, the notes and the winning ads), the checks on vouchers, lengths and buttons, the stored swap verdicts, the job and its recovery after a restart, the library import, and that every page needs a login.
+- `test/ad-formats.test.js` covers the 4:5 and 1:1 versions (sizes, the caption kept by the blurred fill and cut by the crop, the checks, the download names) and the statics with real Chrome: the words inside the safe zones, the voucher shown only as its own value, the rules that stop a draw, the zip, BLOB only when ticked, and delete. It is skipped where Chrome or ffmpeg is missing.
 - `test/units.test.js` covers the statistics, TikTok upload chunking, parsing, escaping and the scheduler (a fixed clock: tensions once a week, a daily backup).
 
 ## TikTok App Review

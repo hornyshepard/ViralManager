@@ -56,11 +56,12 @@ export function create({ radarItemId = null, adaptation = null, count = null, ti
 }
 
 // ---------------------------------------------------------------- pictures
-// A picture from the upload form: an iPhone HEIC becomes a JPEG (sips, on macOS), then its size is read.
+// A picture from the upload form: an iPhone HEIC becomes a JPEG (sips, on macOS), then its size is read. The statics
+// (lib/statics.js) read their pictures the same way.
 const sh = (cmd, args, timeout = 60000) => new Promise((resolve, reject) => execFile(bin(cmd) || cmd, args, { timeout },
   (err, stdout, stderr) => (err ? reject(new Error(`${cmd} failed: ${String(stderr).trim().split('\n').pop()?.slice(0, 160) || err.message}`)) : resolve(stdout))));
 
-async function readPicture(file) {
+export async function readPicture(file) {
   let f = file.path;
   if (/hei[cf]/i.test(file.mimetype) || /\.hei[cf]$/i.test(file.originalname || '')) {
     if (!bin('sips')) throw new Error('A HEIC picture needs macOS to convert it: export it as JPEG.');
@@ -193,7 +194,8 @@ export const ready = () => Boolean(chromePath());
 
 // One screenshot of a local page. Chrome draws it on load, then does not always exit by itself, so the file is waited
 // for and the whole process group is stopped once its size stops changing. Each slide gets its own empty profile.
-function shoot(page, out, [w, h], profile) {
+// The statics (lib/statics.js) are drawn the same way.
+export function shoot(page, out, [w, h], profile) {
   return new Promise((resolve, reject) => {
     const child = spawn(chromePath(), ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--no-first-run',
       '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--mute-audio', `--user-data-dir=${profile}`,

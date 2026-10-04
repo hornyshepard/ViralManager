@@ -56,6 +56,7 @@ function aiOf(p, byId, seen = new Set()) {
   if (p.is_ai !== undefined && p.is_ai !== null) return Boolean(p.is_ai);
   if (p.kind === 'generate') return true;
   if (p.kind === 'carousel') return (json(p.slides, []) || []).some(s => s?.ai);
+  if (p.kind === 'static') return Object.values(json(p.design, null)?.pictures || {}).some(x => x?.ai);
   if (p.kind === 'upload' || p.upload) return false;
   if (json(p.script, null)?.shots?.length) return true;
   const parent = byId.get(p.parent_id ?? null);
@@ -182,12 +183,13 @@ export const winningFor = (u, lib = winning.load()) => library.withPins(lib, u.i
 export const claimsNote = () => (playbook.notes().find(n => n.id === 'create-claims')?.body || '').replace(/\[\[([^\]]+)\]\]/g, '$1');
 
 // ---------------------------------------------------------------- copy checks on a suggested ad
-const COMPETITORS = /\b(uber\s?eats|thuisbezorgd|just\s?eat(?:\s?takeaway)?|takeaway\.com|deliveroo|wolt|flink|getir|gorillas|picnic|foodora|glovo|doordash|grubhub)\b/i;
-const MONEY = /€\s?(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s?(?:€|euros?\b|eur\b)/gi;
-const CLAIMS = [[/\bfree deliver/i, 'free delivery'], [/\b(fastest|quickest|in \d+ ?min)/i, 'a delivery time'],
+// The patterns are shared with the statics (lib/statics.js), which check the words drawn on the picture.
+export const COMPETITORS = /\b(uber\s?eats|thuisbezorgd|just\s?eat(?:\s?takeaway)?|takeaway\.com|deliveroo|wolt|flink|getir|gorillas|picnic|foodora|glovo|doordash|grubhub)\b/i;
+export const MONEY = /€\s?(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s?(?:€|euros?\b|eur\b)/gi;
+export const CLAIMS = [[/\bfree deliver/i, 'free delivery'], [/\b(fastest|quickest|in \d+ ?min)/i, 'a delivery time'],
   [/\b(cheapest|lowest prices?|cheaper)\b|\d+ ?% off/i, 'a price'], [/#1\b|\bnumber one\b/i, '"#1"'],
   [/\b\d[\d.,]*k?\+? (?:users|people|orders|downloads)\b/i, 'a user count'], [/\b\d(?:\.\d)? ?(?:stars?|★)|\brated\b/i, 'a rating']];
-const FAKE_PEOPLE = /\b(testimonials?|reviews?|reviewed|customers? (?:say|love)|real customers?)\b/i;
+export const FAKE_PEOPLE = /\b(testimonials?|reviews?|reviewed|customers? (?:say|love)|real customers?)\b/i;
 
 // What a person should read before using an ad. It flags; it never rewrites.
 export function review(ad) {

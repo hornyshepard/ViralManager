@@ -17,6 +17,7 @@ import * as song from '../lib/song.js';
 import * as swaptest from '../lib/swaptest.js';
 import { spawn } from '../lib/jobs.js';
 import { briefView } from '../lib/adapt.js';
+import * as reframe from '../lib/reframe.js';
 
 export const productions = Router();
 // Back to a page with a message; a #part of the address stays after the message.
@@ -43,12 +44,13 @@ const usd = x => (x === null || x === undefined ? '–' : `$${Number(x).toFixed(
 const STATUS = { draft: ['shot list', 'muted'], writing: ['writing', 'warn'], running: ['in production', 'warn'], done: ['ready', 'ok'], error: ['failed', 'bad'] };
 const CAROUSEL = { draft: ['draft', 'muted'], running: ['drawing', 'warn'] };
 export const statusPill = p => {
-  const [label, cls] = p.kind === 'carousel' && CAROUSEL[p.status] ? CAROUSEL[p.status] : p.status === 'draft' && p.script_status === 'pending' ? ['writing', 'warn'] : p.status === 'draft' && p.script_status === 'error' ? ['failed', 'bad'] : STATUS[p.status] || [p.status, 'muted'];
+  const [label, cls] = ['carousel', 'static'].includes(p.kind) && CAROUSEL[p.status] ? CAROUSEL[p.status] : p.status === 'draft' && p.script_status === 'pending' ? ['writing', 'warn'] : p.status === 'draft' && p.script_status === 'error' ? ['failed', 'bad'] : STATUS[p.status] || [p.status, 'muted'];
   return html`<span class="pill ${cls}">${label}</span>`;
 };
 const axisLabel = p => production.AXES[p.variant_axis]?.label || p.variant_axis || '';
 const kindLabel = p => (p.kind === 'variant' ? `Variant · ${axisLabel(p).toLowerCase()}`
   : p.kind === 'carousel' ? `Carousel · ${(json(p.slides, []) || []).length} slides`
+  : p.kind === 'static' ? `Static ad · ${json(p.outputs, []).filter(o => o.kind === 'image').length} images`
   : p.kind === 'generate' ? `Generated${p.mascot ? ' · with BLOB' : ' · no mascot'}${p.parent_id ? ' · style variant' : ''}` : production.sourceLabel(p));
 
 // The adaptation forms for one Radar save: write (or rewrite) the shot list with the mascot on or off.
@@ -137,7 +139,7 @@ function outputsView(p) {
   const out = json(p.outputs, []);
   if (!out.length) return '';
   return html`<section class="card"><h2>Result</h2>${tiktokSound(p)}<div class="cards">${out.map((o, k) => (o.kind === 'sheet' ? '' : html`<div class="card asset">
-    ${o.kind === 'video' || o.kind === 'footage' ? html`<video src="/productions/${p.id}/file/${k}" width="1080" height="1920" controls playsinline preload="metadata"></video>` : html`<img src="/productions/${p.id}/file/${k}" alt="">`}
+    ${o.kind === 'video' || o.kind === 'footage' ? html`<video src="/productions/${p.id}/file/${k}" width="1080" height="${reframe.FORMATS[o.ratio]?.[1] || 1920}" controls playsinline preload="metadata"></video>` : html`<img src="/productions/${p.id}/file/${k}" alt="">`}
     <p><a class="button" href="/productions/${p.id}/file/${k}?download=1">Download ${o.label.toLowerCase()}</a></p>
     ${o.kind === 'footage' ? html`<p class="small muted">The same video without the words: Iterate puts new words over it, at no charge.</p>` : ''}</div>`))}</div>
     ${p.song_kind === 'file' && !production.songVideo(p) && p.status === 'done' ? html`<p class="small muted">The song is not in this video yet: <a href="#song">mix it</a>.</p>` : ''}
@@ -297,6 +299,15 @@ productions.get('/productions', requireUser, (req, res) => {
         <label>Slides <input name="count" type="number" min="1" max="35" value="6"></label>
         <p class="small muted span2">A TikTok photo post: your pictures, your words on each slide in TikTok's text style, drawn on this laptop at no charge. A Radar photo post has its own "Remake it as a carousel" button.</p>
         <div class="span2 form-actions"><button>Start the carousel</button></div></form></section>
+    <section class="card"><h2>Make a static ad</h2>
+      <form method="post" action="/statics" enctype="multipart/form-data" class="grid-form">
+        <label>Name <input name="title" maxlength="120" placeholder="e.g. Group order, €10"></label>
+        <label>Voucher <select name="voucher"><option value="">No voucher</option><option value="5">€5 sign-up voucher</option><option value="10">€10 sign-up voucher</option><option value="15">€15 sign-up voucher</option></select></label>
+        <label class="span2">Headline <input name="headline" maxlength="120" placeholder="The big words on the image"></label>
+        <label>Photo (optional) <input type="file" name="picture" accept="image/jpeg,image/png,image/webp,image/heic,.heic"></label>
+        <label class="check"><input type="checkbox" name="ai" value="1"> AI-generated picture</label>
+        <p class="small muted span2">Our own layouts in 9:16, 4:5 and 1:1, drawn on this laptop at no charge. Each ad suggestion on a content unit has its own "Make statics" button, and a finished video can give a still.</p>
+        <div class="span2 form-actions"><button>Start the static</button></div></form></section>
     <section class="card"><div class="table-wrap"><table class="tbl"><thead><tr><th>Production</th><th>From</th><th>Status</th><th class="num">Cost</th><th>Files</th></tr></thead><tbody>
       ${list.map(p => html`<tr><td class="concept-cell"><a href="/productions/${p.id}">#${p.id} ${p.title || 'Untitled'}</a><span class="meta">${kindLabel(p)} · ${localTime(p.created_at)}${p.auto ? ' · written automatically' : ''}</span></td>
         <td>${p.parent_id ? html`<a href="/productions/${p.parent_id}">Variant of #${p.parent_id}</a><span class="meta">${axisLabel(p)}</span>`
@@ -337,6 +348,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         ? 'The engine checks it every few seconds and exports the video once Hypit has finished it. Nothing new is paid.'
         : 'A video takes about 2 minutes per shot: the first frames, then the clips one at a time, then a local render.'}</p>` : ''}</section>` : ''}
     ${outputsView(p)}
+    ${reframe.card(p)}
     ${iterateCard(p)}
     ${checksView(p)}
     ${songCard(p)}
@@ -486,7 +498,7 @@ productions.get('/productions/:id/file/:n', requireUser, (req, res) => {
   if (!file || !fs.existsSync(file)) return res.status(404).end();
   if (req.query.download) {
     const slug = String(p.title || 'production').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'production';
-    const suffix = o.slide ? `-slide-${String(o.slide).padStart(2, '0')}` : o.kind === 'zip' ? '-slides' : o.kind === 'image' ? '-static' : o.kind === 'sheet' ? '-contact-sheet' : o.kind === 'footage' ? '-footage' : o.song ? '-with-song' : '';
+    const suffix = o.suffix ? `-${o.suffix}` : o.slide ? `-slide-${String(o.slide).padStart(2, '0')}` : o.kind === 'zip' ? '-slides' : o.kind === 'image' ? '-static' : o.kind === 'sheet' ? '-contact-sheet' : o.kind === 'footage' ? '-footage' : o.song ? '-with-song' : '';
     return res.download(file, `FeedMe-${p.id}-${slug}${suffix}${path.extname(o.file)}`);
   }
   res.sendFile(file);

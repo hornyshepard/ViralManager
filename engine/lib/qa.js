@@ -51,13 +51,15 @@ export function parseMeasure(stderr, duration) {
 const span = list => list.map(([s, e]) => `${s}-${e} s`).join(', ');
 const total = list => r1(list.reduce((a, [s, e]) => a + (e - s), 0));
 
-// The checklist. `expect` = { duration, sound }: sound is false for a photo or a clip without sound.
+// The checklist. `expect` = { duration, sound, size }: sound is false for a photo or a clip without sound; size is the
+// frame, [width, height], when it is not 1080×1920 (a 4:5 or 1:1 version, lib/reframe.js).
 export function judge(m, expect) {
   const checks = [];
   const add = (name, status, note) => checks.push({ name, status, note });
-  const portrait = Math.abs(m.width / m.height - 9 / 16) < 0.01;
-  if (m.width >= TARGET.width && m.height >= TARGET.height && portrait) add('Size', 'pass', `${m.width}×${m.height}`);
-  else add('Size', 'warn', portrait ? `${m.width}×${m.height}: below 1080×1920, so text looks soft` : `${m.width}×${m.height} is not 9:16`);
+  const [w, h] = expect.size || [TARGET.width, TARGET.height];
+  const shape = Math.abs(m.width / m.height - w / h) < 0.01;
+  if (m.width >= w && m.height >= h && shape) add('Size', 'pass', `${m.width}×${m.height}`);
+  else add('Size', 'warn', shape ? `${m.width}×${m.height}: below ${w}×${h}, so text looks soft` : `${m.width}×${m.height} is not ${expect.size ? `${w}×${h}` : '9:16'}`);
 
   const off = expect.duration ? Math.abs(m.duration - expect.duration) : 0;
   add('Length', off > TARGET.duration ? 'warn' : 'pass', `${r1(m.duration)} s${off > TARGET.duration ? `, expected ${expect.duration} s` : ''}`);
