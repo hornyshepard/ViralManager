@@ -468,6 +468,7 @@ export async function setSong(id, { kind, title, url, start, gain, rights } = {}
   const p = get(id);
   if (!p) throw new Error('This production does not exist.');
   if (!song.KINDS.includes(kind)) throw new Error('Pick a TikTok sound, a song file or no song.');
+  if (p.kind === 'carousel' && kind === 'file') throw new Error('A photo post gets its sound in TikTok: pick a TikTok sound.');
   if (mixing.has(p.id)) throw new Error('The song is being mixed. Try again in a moment.');
   const text = v => String(v ?? '').trim().slice(0, 200);
   if (kind === 'tiktok') {
@@ -618,6 +619,7 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
   if (!parent) throw new Error('This production does not exist.');
   const spec = Object.hasOwn(AXES, axis) ? AXES[axis] : null;
   if (!spec) throw new Error('Pick what the variants change: caption, offer, pain point, tone of voice or style.');
+  if (parent.kind === 'carousel') throw new Error('A carousel is changed slide by slide on its own page.');
   if (parent.status !== 'done') throw new Error('Variants are made from a finished video.');
   if (variantsBusy(parent.id)) throw new Error('Variants of this video are still being made. Wait for them to finish.');
   const n = Math.min(VARIANTS_MAX, Math.max(1, Math.round(Number(count)) || 3));
@@ -801,13 +803,13 @@ export function remove(id) {
   const p = get(id);
   if (!p) return;
   if (['running', 'writing'].includes(p.status)) throw new Error('It is still being made.');
-  for (const f of [p.upload, p.song_file, ...json(p.outputs, []).map(o => o.file)].filter(Boolean)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f)), { force: true });
+  for (const f of filesOf(p)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f)), { force: true });
   fs.rmSync(path.join(HYPIT_DIR, 'productions', 'engine', `p${p.id}`), { recursive: true, force: true });
   run('DELETE FROM productions WHERE id = ?', p.id);
 }
 
-// A file that belongs to a production: its outputs, the upload it was made from and its song file.
+// The files that belong to a production: its outputs, the upload it was made from, its song file and a carousel's pictures.
+const filesOf = p => [p.upload, p.song_file, ...json(p.outputs, []).map(o => o.file), ...(json(p.slides, []) || []).map(s => s?.file)].filter(Boolean);
 export function fileOf(p, name) {
-  const files = [p.upload, p.song_file, ...json(p.outputs, []).map(o => o.file)].filter(Boolean);
-  return files.includes(path.basename(name)) ? path.join(UPLOAD_DIR, path.basename(name)) : null;
+  return filesOf(p).includes(path.basename(name)) ? path.join(UPLOAD_DIR, path.basename(name)) : null;
 }

@@ -13,6 +13,7 @@ import { limit } from '../lib/ratelimit.js';
 import * as anatomy from '../lib/anatomy.js';
 import * as patterns from '../lib/patterns.js';
 import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor } from './productions.js';
+import { carouselsFor, startForm as carouselForm } from './carousels.js';
 import * as adapt from '../lib/adapt.js';
 import { UPLOAD_MAX_SECONDS } from '../lib/production.js';
 
@@ -269,11 +270,15 @@ function deepCard(i, x, n, latest, uploads) {
   const generate = html`${productionLine(prod)}${!prod || ['draft', 'error'].includes(prod.status) ? developForm(i.id, n, x, prod) : html`<p class="small"><a href="/productions/${prod.id}">Open the production</a></p>`}`;
   const own = html`${uploads.filter(p => p.adaptation === n).map(p => productionLine(p))}${ownUploadForm(i.id, n, x)}`;
   const shoot = x.route === 'film' || x.route === 'photo';
+  const slides = x.format === 'carousel'
+    ? html`<h4>Make it as a carousel</h4>${carouselsFor(i.id).filter(p => p.adaptation === n).map(p => productionLine(p))}
+      ${carouselForm(i.id, { adaptation: n, label: 'Make the carousel', primary: true })}
+      <p class="small muted">One slide per beat, with its words already in; you add the pictures. Drawn on this laptop, free.</p>` : '';
   return html`<article class="card adaptation-card deep" id="adaptation-${n + 1}">
     <h3>${n + 1}. ${x.title}</h3>
     <div class="tags">${adapt.tags(x)}</div>
     ${adapt.detailView(x)}
-    <div class="deep-actions">${shoot
+    <div class="deep-actions">${slides ? html`${slides}<details><summary class="small">Or adapt a single photo or video</summary>${own}</details>` : shoot
     ? html`<h4>Shot it? Adapt your footage or photo</h4>${own}<details><summary class="small">Or make it with AI footage</summary>${generate}</details>`
     : html`<h4>Make it with AI footage</h4>${generate}<details><summary class="small">Or adapt your own footage or photo</summary>${own}</details>`}</div>
   </article>`;
@@ -325,7 +330,13 @@ function chatView(i) {
 // Everything made from your own footage for this save, and the form for footage that follows no adaptation in particular.
 function uploadsView(a, i) {
   const uploads = uploadsFor(i.id);
+  const cars = carouselsFor(i.id);
+  const pack = json(i.pack, null);
+  const photo = pack?.kind === 'photo';
   return html`<section class="card">
+    ${photo || cars.length ? html`<h2>Carousels</h2>${cars.map(p => productionLine(p))}
+      ${photo ? html`${carouselForm(i.id, { count: pack.slides_total, primary: !cars.length })}
+        <p class="small muted">The same ${pack.slides_total} slides, with your own or free-to-use pictures and the words you choose (the original's, or new ones). Drawn on this laptop, free.</p>` : ''}` : ''}
     ${uploads.length ? html`<h2>Your footage, adapted</h2>${uploads.map(p => productionLine(p))}` : ''}
     <details class="add"><summary><b>Adapt your own footage or photo</b></summary>${uploadForm({ itemId: i.id, adaptations: a.adaptations || [] })}</details>
   </section>`;

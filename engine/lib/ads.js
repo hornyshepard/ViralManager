@@ -54,6 +54,7 @@ const QA_RANK = { pass: 0, warn: 1, null: 2, fail: 3 };
 function aiOf(p, byId, seen = new Set()) {
   if (p.is_ai !== undefined && p.is_ai !== null) return Boolean(p.is_ai);
   if (p.kind === 'generate') return true;
+  if (p.kind === 'carousel') return (json(p.slides, []) || []).some(s => s?.ai);
   if (p.kind === 'upload' || p.upload) return false;
   if (json(p.script, null)?.shots?.length) return true;
   const parent = byId.get(p.parent_id ?? null);
