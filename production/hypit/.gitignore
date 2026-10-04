@@ -1,0 +1,9 @@
+# Execution state, Results and generated media stay local.
+.hypit/
+node_modules/
+# The local Profile holds the Cloudflare account id; hypit.runtime.example.json is the shared copy.
+hypit.runtime.json
+# Brand reference images are copied in from ~/Documents/blob-framework, not versioned here.
+assets/
+# Generated media exported for review stays local.
+productions/*/drafts/

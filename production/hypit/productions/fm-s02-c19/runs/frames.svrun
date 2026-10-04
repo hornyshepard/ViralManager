@@ -1,0 +1,9 @@
+<?svml using="@hypit/run-markup@1"?>
+
+<!-- Step 1: only the three first frames (Nano Banana Pro), to check BLOB before paying for video. -->
+<svrun version="1">
+  <author source="../authors/main.svml"/>
+  <target output="frame-1.image"/>
+  <target output="frame-2.image"/>
+  <target output="frame-3.image"/>
+</svrun>

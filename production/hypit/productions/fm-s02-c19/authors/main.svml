@@ -1,0 +1,124 @@
+<?svml using="@hypit/markup@1"?>
+
+<!-- FeedMe sprint 2, concept #19: "The fridge won't decide. Your thumb will."
+     A 10 s vertical video in three shots, from the engine's shot list (../shots.json, stage 3 of
+     system/INTEGRATION-PLAN.md). Each shot opens on a still of BLOB painted by Nano Banana Pro from
+     the character's reference sheet, then Seedance 2.0 Mini moves it for 4 s. Both models run
+     through Cloudflare Workers AI (packages/provider-cloudflare). Words on screen are typeset here,
+     never generated; the video is silent. -->
+<svml>
+  <import as="text" from="@hypit/text@1"/>
+  <import as="asset" from="@hypit/media@1"/>
+  <import as="nano" from="@hypit/nano-banana@1"/>
+  <import as="seedance" from="@hypit/seedance@1"/>
+  <import as="pipeline" from="@hypit/media-pipeline@1"/>
+  <import as="time" from="@hypit/timeline-author@1"/>
+  <import as="media-track" from="@hypit/media-track@1"/>
+  <import as="typo" from="@hypit/typography-track@1"/>
+  <import as="space" from="@hypit/spatial@1"/>
+  <import as="film" from="@hypit/film@1"/>
+  <import as="render" from="@hypit/render-hyperframes@1"/>
+  <import as="look" source="../recipes.svs"/>
+
+  <asset:Image id="blob-sheet" src="../../../assets/blob-sheet.png"/>
+  <asset:Font id="barlow" src="../../../assets/fonts/BarlowCondensed-Bold.ttf" weight="700" style="normal"/>
+
+  <!-- First frames: BLOB in the real kitchen, on-model from the reference sheet. -->
+  <text:Value id="frame-1-prompt">
+    A vertical frame from real iPhone footage shot at night: genuinely real rather than glossy, natural light, the background clearly visible with no depth-of-field blur.
+    The character is BLOB, exactly as drawn on the attached reference sheet: a small bald featureless doodle with an enormous nearly round head, no neck, a narrow bean-shaped torso, noodle arms and legs without joints and soft mitten hands. Its body is filled flat off-white with no shading and outlined in one sketchy, slightly broken charcoal-black line; its eyes are large solid black almonds. BLOB stays a flat 2D drawing living inside the real photographed room, like a doodle come alive, about the height of a small child.
+    Medium shot, static camera at chest height. BLOB stands in front of an open fridge, one mitten hand on the door, looking at nearly bare shelves: one jar of pickles and half a lemon. The cold fridge light falls on its face; its expression is flat and unimpressed.
+    A shared student kitchen at night, lit by one warm overhead lamp with soft shadows: cream walls, dark ink cabinets, a coral fridge magnet, a counter with a kettle and two mugs. No text, no logos, no readable labels.
+  </text:Value>
+  <text:Value id="frame-2-prompt">
+    A vertical frame from real iPhone footage shot at night: genuinely real rather than glossy, natural light, the background clearly visible with no depth-of-field blur.
+    The character is BLOB, exactly as drawn on the attached reference sheet: a small bald featureless doodle with an enormous nearly round head, no neck, a narrow bean-shaped torso, noodle arms and legs without joints and soft mitten hands. Its body is filled flat off-white with no shading and outlined in one sketchy, slightly broken charcoal-black line; its eyes are large solid black almonds. BLOB stays a flat 2D drawing living inside the real photographed room, like a doodle come alive.
+    Close-up at chest height. BLOB's two mitten hands hold a black phone tilted away from the camera, so the screen cannot be seen, one thumb resting on the glass. BLOB's flat, unbothered face fills the top of the frame. Behind it, the kitchen is visible and empty.
+    A shared student kitchen at night, lit by one warm overhead lamp with soft shadows: cream walls, dark ink cabinets, a coral fridge magnet. No text, no logos, no readable labels.
+  </text:Value>
+  <text:Value id="frame-3-prompt">
+    A vertical frame from real iPhone footage shot at night: genuinely real rather than glossy, natural light, the background clearly visible with no depth-of-field blur.
+    The character is BLOB, exactly as drawn on the attached reference sheet: a small bald featureless doodle with an enormous nearly round head, no neck, a narrow bean-shaped torso, noodle arms and legs without joints and soft mitten hands. Its body is filled flat off-white with no shading and outlined in one sketchy, slightly broken charcoal-black line; its eyes are large solid black almonds. BLOB stays a flat 2D drawing living inside the real photographed flat, like a doodle come alive, about the height of a small child.
+    Medium shot from inside the flat. BLOB stands in the open front door, looking down at a sealed kraft-paper delivery bag with a coral sticker resting on the doormat, faint steam rising from its folded top. The dim stairwell is behind; no one else is there. BLOB's head tilts slightly, mildly surprised.
+    The entrance of a shared student flat at night, one warm lamp behind the camera, cream walls, a coral doormat. No text, no logos, no readable labels.
+  </text:Value>
+  <nano:ProImage id="frame-1" prompt={frame-1-prompt} aspect-ratio="9:16" resolution="2K" output-format="jpg">
+    <nano:Reference image={blob-sheet}/>
+  </nano:ProImage>
+  <nano:ProImage id="frame-2" prompt={frame-2-prompt} aspect-ratio="9:16" resolution="2K" output-format="jpg">
+    <nano:Reference image={blob-sheet}/>
+  </nano:ProImage>
+  <nano:ProImage id="frame-3" prompt={frame-3-prompt} aspect-ratio="9:16" resolution="2K" output-format="jpg">
+    <nano:Reference image={blob-sheet}/>
+  </nano:ProImage>
+
+  <!-- The shot prompts from shots.json; the first frame now carries BLOB's look. -->
+  <text:Value id="shot-1-prompt">
+    Medium static shot: BLOB opens the fridge door wider, looks at the empty shelves inside, holds a flat, unimpressed expression for a beat, then closes the door halfway. BLOB stays the flat 2D doodle from the first frame and moves like a drawn character. Shared student kitchen at night; one warm overhead lamp, soft shadows; cream walls, ink cabinets, coral fridge magnet. Vertical 9:16. Silent. No text, captions, logos or phone screens in the picture.
+  </text:Value>
+  <text:Value id="shot-2-prompt">
+    Close-up: BLOB's mitten hand holds the phone tilted away from the lens, thumb swiping in a steady rhythm. In the soft background, Robin crosses the kitchen carrying a mug, glancing over without stopping, completely unbothered. Robin: mid-twenties, short dark hair, oversized college hoodie, barefoot. BLOB stays the flat 2D doodle from the first frame. Shared student kitchen at night; one warm overhead lamp, soft shadows. Vertical 9:16. Silent. No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.
+  </text:Value>
+  <text:Value id="shot-3-prompt">
+    Medium shot, slow push-in: BLOB looks at the delivery bag on the mat, pauses with a small surprised tilt of the head, then picks the bag up with both mitten hands and turns back toward the kitchen. The delivery bag is a sealed kraft-paper bag with a coral sticker, faint steam rising from the fold. BLOB stays the flat 2D doodle from the first frame. Vertical 9:16. Silent. No text, captions, logos or phone screens in the picture.
+  </text:Value>
+  <!-- 4 s is the shortest clip Seedance renders; shots 2 and 3 use its first 3 s. -->
+  <seedance:FrameVideo id="shot-1" model="mini" prompt={shot-1-prompt} duration="4" resolution="720p" aspect-ratio="9:16"
+    generate-audio="false" first-frame={frame-1.image} first-frame-person-reference="false"/>
+  <seedance:FrameVideo id="shot-2" model="mini" prompt={shot-2-prompt} duration="4" resolution="720p" aspect-ratio="9:16"
+    generate-audio="false" first-frame={frame-2.image} first-frame-person-reference="false"/>
+  <seedance:FrameVideo id="shot-3" model="mini" prompt={shot-3-prompt} duration="4" resolution="720p" aspect-ratio="9:16"
+    generate-audio="false" first-frame={frame-3.image} first-frame-person-reference="false"/>
+
+  <time:Clock id="clock" frame-rate="30"/>
+  <time:Timeline id="program" clock={clock} end="10s"/>
+  <pipeline:Normalize id="shot-1-media" source={shot-1.video} video="primary-moving" audio="none" span-authority="video" clock={clock}/>
+  <pipeline:Normalize id="shot-2-media" source={shot-2.video} video="primary-moving" audio="none" span-authority="video" clock={clock}/>
+  <pipeline:Normalize id="shot-3-media" source={shot-3.video} video="primary-moving" audio="none" span-authority="video" clock={clock}/>
+
+  <space:Canvas id="vertical" width="720" height="1280"/>
+  <space:Frame id="full" within={vertical} left="0%" top="0%" right="100%" bottom="100%"/>
+  <!-- Text stays between 15% and 75% of the height and out of the right 12% (create-script-budget). -->
+  <space:Frame id="beat-frame" within={vertical} left="8%" top="16%" right="88%" bottom="36%"/>
+  <!-- The end card sits high, over the dark stairwell, so it never covers BLOB at the door. -->
+  <space:Frame id="end-frame" within={vertical} left="8%" top="17%" right="88%" bottom="29%"/>
+
+  <media-track:Track id="shots" timeline={program.timeline} canvas={vertical}>
+    <media-track:Item id="shot-1-item" media={shot-1-media.media} frame={full} at="0s" for="4s" appearance={look.media.shot}/>
+    <media-track:Item id="shot-2-item" media={shot-2-media.media} frame={full} at="4s" for="3s" appearance={look.media.shot}/>
+    <media-track:Item id="shot-3-item" media={shot-3-media.media} frame={full} at="7s" for="3s" appearance={look.media.shot}/>
+  </media-track:Track>
+
+  <!-- The on-screen beats from shots.json, in the FeedMe codes: Barlow Condensed, cream, ink and coral. -->
+  <typo:Style id="beat-white" recipe={look.text.beat} font={barlow}>
+    <typo:Shadow color="#16100C99" x="0" y="4" blur="10"/>
+    <typo:Stroke color="#16100C" width="6" placement="outside"/>
+    <typo:Fill color="#FFFFFF"/>
+  </typo:Style>
+  <typo:Style id="beat-coral" recipe={look.text.beat} font={barlow}>
+    <typo:Shadow color="#16100C99" x="0" y="4" blur="10"/>
+    <typo:Stroke color="#16100C" width="6" placement="outside"/>
+    <typo:Fill color="#FF5C5C"/>
+  </typo:Style>
+  <typo:Style id="end-card" recipe={look.text.end} font={barlow}>
+    <typo:Box target="line" continuity="isolated" color="#FCF1D4" padding="10 22" radius="14"/>
+    <typo:Fill color="#16100C"/>
+  </typo:Style>
+  <typo:Motion id="pop">
+    <typo:ItemKeyframe at="0" scale="0.9" opacity="0"/>
+    <typo:ItemKeyframe at="5" scale="1" opacity="1"/>
+  </typo:Motion>
+  <typo:Track id="beats" timeline={program.timeline}>
+    <typo:Area id="beat-1" placement={beat-frame} style={beat-white} motion={pop} start="3f" end="2.5s">
+      <typo:P>The fridge<typo:Break/>won't decide.<typo:Break/>Your thumb will.</typo:P>
+    </typo:Area>
+    <typo:Area id="beat-2" placement={beat-frame} style={beat-coral} motion={pop} start="5s" end="7.5s">SWIPE. DECIDE. EAT.</typo:Area>
+    <typo:Area id="end" placement={end-frame} style={end-card} motion={pop} start="8.5s" end="10s">Stop scrolling. Just eat.</typo:Area>
+  </typo:Track>
+
+  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
+    <film:Track source={shots.visual}/>
+    <film:Track source={beats.track}/>
+  </film:Film>
+  <render:Video id="final" composition={main.composition} timeline={program.timeline}/>
+</svml>
