@@ -53,9 +53,9 @@ const kindLabel = p => (p.kind === 'variant' ? `Variant · ${axisLabel(p).toLowe
 
 // The adaptation forms for one Radar save: write (or rewrite) the shot list with the mascot on or off.
 export function developForm(itemId, n, adaptation, last = null) {
-  const mascot = last ? Boolean(last.mascot) : adaptation.mascot === true;
+  const mascot = last ? Boolean(last.mascot) : false;
   return html`<form method="post" action="/radar/${itemId}/adaptations/${n}/develop" class="row small">
-    <label class="check"><input type="checkbox" name="mascot" value="1" ${mascot ? raw('checked') : ''}> with BLOB</label>
+    <label class="check" title="Only when Dumitru or Alina said yes to BLOB in this piece"><input type="checkbox" name="mascot" value="1" ${mascot ? raw('checked') : ''}> with BLOB (only with Dumitru's or Alina's yes)</label>
     <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || production.defaultDuration(adaptation)) ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>${last ? 'Write the shot list again' : 'Write the shot list'}</button></form>`;
 }

@@ -180,7 +180,8 @@ export function develop(itemId, n, { mascot, duration, userId = null, auto = fal
   const found = adaptationOf(item, n);
   if (!found) throw new Error('This adaptation does not exist.');
   const d = claude.SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : defaultDuration(found.adaptation);
-  const m = mascot === undefined || mascot === null ? found.adaptation.mascot === true : Boolean(mascot);
+  // BLOB only when a person ticks it (Dumitru's rule, 5 Oct 2026): never from Claude's "BLOB fits", never in an automatic shot list.
+  const m = mascot === true;
   const last = one(`SELECT * FROM productions WHERE radar_item_id = ? AND adaptation = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC LIMIT 1`, item.id, Number(n));
   if (last && ['draft', 'error'].includes(last.status)) {
     if (last.script_status === 'pending') throw new Error('Claude is already writing this shot list.');
@@ -626,7 +627,7 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
   const insert = (cols, vals) => Number(run(`INSERT INTO productions (parent_id, variant_axis, radar_item_id, adaptation, brief, created_by, ${cols.join(', ')})
     VALUES (?, ?, ?, ?, ?, ?, ${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation, parent.brief, userId, ...vals).lastInsertRowid);
   if (!spec.free) {
-    const mascot = parent.kind === 'generate' ? parent.mascot : json(parent.brief, null)?.mascot === true ? 1 : 0;
+    const mascot = parent.kind === 'generate' ? parent.mascot : 0;
     return Array.from({ length: n }, () => insert(['kind', 'title', 'mascot', 'duration', 'script_status', 'status', ...SONG],
       ['generate', parent.title, mascot, nearestDuration(Number(parent.duration) || 10), 'pending', 'draft', ...songOf(parent)]));
   }
