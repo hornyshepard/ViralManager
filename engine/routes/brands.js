@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { one, all, json } from '../lib/db.js';
-import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as anatomy from '../lib/anatomy.js';
 import * as brands from '../lib/brands.js';
@@ -20,33 +20,42 @@ brandsRouter.get('/radar/brands', requireUser, (req, res) => {
   const list = brands.accounts();
   const comparisons = all('SELECT * FROM brand_comparisons ORDER BY id DESC LIMIT 10');
   const pending = list.some(a => a.profile?.status === 'pending') || all(`SELECT id FROM radar_items WHERE signal = 'study' AND analysis_status = 'pending'`).length > 0;
-  res.send(page(req, 'Brands', html`
-    ${pageHead({ back: ['/radar', 'Radar'], title: 'Brands',
-      lead: 'The Radar by account: what each brand or creator posts, how they win, and what FeedMe can remake. Every claim in a profile cites the videos it rests on.' })}
+  res.send(page(req, 'Accounts', html`
+    ${pageHead({ title: 'Accounts', lead: 'Brands and creators, by account: what they post, how they win, and what FeedMe can remake.' })}
+    ${tabs(RADAR_TABS, req.path)}
     ${flash(req)}
     <section class="card">
       <h2>Study a TikTok account</h2>
-      <form method="post" action="/radar/brands/study" class="row">
+      <form method="post" action="/radar/brands/study" class="row" data-busy="Listing the account's videos. This can take up to 2 minutes; keep this page open.">
         <input name="account" placeholder="@barstoolsports or the account link" required>
         <select name="count">${[6, 12, 20, 30].map(n => html`<option value="${n}" ${n === 12 ? raw('selected') : ''}>last ${n} videos</option>`)}</select>
         <button class="primary">Study</button>
       </form>
-      <p class="small muted">Each video is downloaded, measured and analysed like a save (about a minute and one Claude call each), then the video file is deleted. Studied videos stay out of Tensions and of the concepts' inspiration, which keep to your saves. Instagram accounts cannot be listed without a logged-in session.</p>
+      <details class="a-more"><summary>How a study works</summary><p class="small muted">Each video is downloaded, measured and analysed like a save (about a minute and one Claude call each), then the video file is deleted. Studied videos stay out of Tensions and of the concepts' inspiration, which keep to your saves. Instagram accounts cannot be listed without a logged-in session. Every claim in a profile cites the videos it rests on.</p></details>
     </section>
-    <section class="card">
-      <h2>Accounts</h2>
-      ${list.length ? html`<form method="post" action="/radar/brands/compare">
-        <table class="tbl"><thead><tr><th></th><th>Account</th><th class="num">Videos</th><th class="num">× creator median</th><th class="num">Share rate</th><th>Profile</th></tr></thead>
-        <tbody>${list.map(a => html`<tr>
-          <td>${a.profile?.status === 'done' ? html`<input type="checkbox" name="keys" value="${a.key}" aria-label="Compare ${a.name}">` : ''}</td>
+    ${(() => {
+      const isStudied = a => a.studied > 0 || a.profile;
+      const studied = list.filter(isStudied), others = list.filter(a => !isStudied(a));
+      const head = withPick => html`<thead><tr>${withPick ? html`<th></th>` : ''}<th>Account</th><th class="num">Videos</th><th class="num"><abbr title="The video's views divided by the median views of the creator's last 30 videos. 10× = ten times their usual.">× creator median</abbr></th><th class="num"><abbr title="Shares divided by views.">Share rate</abbr></th><th>Profile</th></tr></thead>`;
+      const row = (a, withPick) => html`<tr>
+          ${withPick ? html`<td>${a.profile?.status === 'done' ? html`<input type="checkbox" name="keys" value="${a.key}" aria-label="Compare ${a.name}">` : ''}</td>` : ''}
           <td><a href="${pathOf(a.key)}"><b>${a.name}</b></a><br><span class="small muted">${a.platform} @${a.handle}</span></td>
           <td class="num">${a.n}<br><span class="small muted">${a.saves} saved · ${a.studied} studied</span></td>
-          <td class="num">${x(a.outlier)} <span class="small muted">n=${a.outlier.n}</span></td>
-          <td class="num">${pc(a.shareRate)} <span class="small muted">n=${a.shareRate.n}</span></td>
-          <td class="small">${statusOf(a.profile)}</td></tr>`)}</tbody></table>
-        <div class="row"><button>Compare the ticked accounts (2-4)</button><span class="small muted">Only accounts with a written profile can be compared.</span></div>
-      </form>` : html`<p class="muted">No accounts yet. Save videos to the Radar or study an account.</p>`}
-    </section>
+          <td class="num">${x(a.outlier)}<span class="n">n=${a.outlier.n}</span></td>
+          <td class="num">${pc(a.shareRate)}<span class="n">n=${a.shareRate.n}</span></td>
+          <td class="small">${statusOf(a.profile)}</td></tr>`;
+      if (!list.length) return html`<section class="card"><h2>Accounts</h2><p class="muted">No accounts yet. Save videos to the Radar or study an account.</p></section>`;
+      return html`
+      <section class="card">
+        <div class="card-head"><h2>Studied accounts</h2><span class="muted small">${studied.length}</span></div>
+        ${studied.length ? html`<form method="post" action="/radar/brands/compare">
+          <table class="tbl">${head(true)}<tbody>${studied.map(a => row(a, true))}</tbody></table>
+          <div class="row compare-row"><button>Compare the ticked accounts (2-4)</button><span class="small muted">Only accounts with a written profile can be compared.</span></div>
+        </form>` : html`<p class="muted">None yet. Study an account above.</p>`}
+      </section>
+      ${others.length ? html`<details class="card"><summary>Accounts from your saves <span class="muted">· ${others.length}</span></summary>
+        <table class="tbl">${head(false)}<tbody>${others.map(a => row(a, false))}</tbody></table></details>` : ''}`;
+    })()}
     ${comparisons.length ? html`<section class="card"><h2>Comparisons</h2><ul class="plain">${comparisons.map(c => html`<li>
       <a href="/radar/brands/compare/${c.id}">${json(c.keys, []).map(k => brands.splitKey(k).handle).join(' · ')}</a>
       <span class="small muted">${c.status === 'done' ? localTime(c.created_at) : c.status}</span></li>`)}</ul></section>` : ''}
@@ -71,11 +80,11 @@ brandsRouter.post('/radar/brands/compare', requireUser, (req, res) => {
 // before /radar/brands/:platform/:handle, which would read "compare" as a platform
 brandsRouter.get('/radar/brands/compare/:id', requireUser, (req, res) => {
   const c = one('SELECT * FROM brand_comparisons WHERE id = ?', Number(req.params.id));
-  if (!c) return res.status(404).send('Not found');
+  if (!c) return res.status(404).send(notFound(req));
   const r = json(c.result, null);
   const name = k => { const a = brands.account(k); return a ? html`<a href="${pathOf(k)}">${a.name}</a>` : k; };
   res.send(page(req, 'Comparison', html`
-    ${pageHead({ back: ['/radar/brands', 'Brands'], title: `Comparing ${json(c.keys, []).map(k => brands.splitKey(k).handle).join(', ')}` })}
+    ${pageHead({ back: ['/radar/brands', 'Accounts'], title: `Comparing ${json(c.keys, []).map(k => brands.splitKey(k).handle).join(', ')}` })}
     ${c.status === 'pending' ? html`<p class="muted">Claude is comparing the profiles…</p>` : ''}
     ${c.status === 'error' ? html`<p class="bad-text">${c.error}</p>` : ''}
     ${r ? html`
@@ -91,23 +100,25 @@ brandsRouter.get('/radar/brands/compare/:id', requireUser, (req, res) => {
 brandsRouter.get('/radar/brands/:platform/:handle', requireUser, (req, res) => {
   const key = `${req.params.platform}:${String(req.params.handle).toLowerCase()}`;
   const a = brands.account(key);
-  if (!a) return res.status(404).send(page(req, 'Brands', html`<a class="crumb" href="/radar/brands">← Brands</a><p>No videos from ${key} in the Radar.</p>`));
+  if (!a) return res.status(404).send(page(req, 'Brands', html`<a class="crumb" href="/radar/brands">← Accounts</a><p>No videos from ${key} in the Radar.</p>`));
   const pr = one('SELECT * FROM brand_profiles WHERE key = ?', key);
   const p = json(pr?.profile, null);
   const mix = brands.labelMix(a.rows);
   const fresh = pr ? a.rows.filter(r => !json(pr.item_ids, []).includes(r.id)).length : 0;
   const studying = all(`SELECT id FROM radar_items WHERE id IN (${a.ids.map(() => '?').join(',')}) AND analysis_status = 'pending'`, ...a.ids).length;
   const items = new Map(all(`SELECT id, analysis FROM radar_items WHERE id IN (${a.ids.map(() => '?').join(',')})`, ...a.ids).map(i => [i.id, json(i.analysis, {})]));
-  res.send(page(req, 'Brands', html`
-    ${pageHead({ back: ['/radar/brands', 'Brands'], title: a.name,
+  res.send(page(req, 'Accounts', html`
+    ${pageHead({ back: ['/radar/brands', 'Accounts'], title: a.name,
       lead: html`<a href="${brands.profileUrl(key)}" target="_blank" rel="noopener">${a.platform} @${a.handle}</a> · ${a.n} video${a.n === 1 ? '' : 's'} (${a.saves} saved, ${a.studied} studied)${studying ? ` · ${studying} still being analysed` : ''}` })}
     ${flash(req)}
-    <section class="card">
-      <p class="small">${x(a.outlier)} the creator's median (n=${a.outlier.n}) · share rate ${pc(a.shareRate)} (n=${a.shareRate.n}) · ${a.analyzed} of ${a.n} analysed.</p>
-      ${a.platform === 'tiktok' ? html`<form method="post" action="/radar/brands/study" class="row"><input type="hidden" name="account" value="@${a.handle}">
-        <select name="count">${[6, 12, 20, 30].map(n => html`<option value="${n}" ${n === 12 ? raw('selected') : ''}>last ${n} videos</option>`)}</select>
-        <button>Study this account</button></form>` : ''}
-    </section>
+    <div class="p-kpis acct-kpis">
+      <div><b>${x(a.outlier)}</b><span>the creator's median · n=${a.outlier.n}</span></div>
+      <div><b>${pc(a.shareRate)}</b><span>share rate · n=${a.shareRate.n}</span></div>
+      <div><b>${a.analyzed}/${a.n}</b><span>analysed</span></div>
+      ${a.platform === 'tiktok' ? html`<form method="post" action="/radar/brands/study" class="row acct-study"><input type="hidden" name="account" value="@${a.handle}">
+        <select name="count" aria-label="How many videos">${[6, 12, 20, 30].map(n => html`<option value="${n}" ${n === 12 ? raw('selected') : ''}>last ${n} videos</option>`)}</select>
+        <button class="small">Study this account</button></form>` : ''}
+    </div>
     <section class="card">
       <div class="row between"><h2>Profile</h2>
         <form method="post" action="${pathOf(key)}/profile"><button class="${p ? '' : 'primary'}" ${pr?.status === 'pending' || !a.rows.length ? raw('disabled') : ''}>${p ? 'Write again' : 'Write the profile'}</button></form></div>
@@ -119,17 +130,17 @@ brandsRouter.get('/radar/brands/:platform/:handle', requireUser, (req, res) => {
         ${p.confidence === 'thin' ? html`<p class="small warn-text">Thin evidence: fewer than 5 videos. Study the account for a profile worth acting on.</p>` : ''}
         <h3>How they win</h3><ul>${p.how_they_win.map(w => html`<li>${w.claim} <span class="small muted">${w.evidence}</span> ${ids(w.ids)}</li>`)}</ul>
         <h3>Playbook: what FeedMe can remake</h3>
-        <table class="tbl"><thead><tr><th>Structure</th><th>How it goes</th><th>The FeedMe version</th><th>From</th></tr></thead>
-          <tbody>${p.playbook.map(s => html`<tr><td><b>${s.structure}</b></td><td>${s.how_it_goes}</td><td>${s.feedme_version}</td><td class="small">${ids(s.ids)}</td></tr>`)}</tbody></table>
-        <dl class="dl"><dt>Only they do</dt><dd>${p.signature}</dd><dt>They never do</dt><dd>${p.never_do}</dd></dl>
+        <div class="a-adapt">${p.playbook.map((s, k) => html`<div><span class="a-n">${k + 1}</span><b>${s.structure}</b>
+          <p class="small">${s.how_it_goes}</p><p class="small"><span class="muted">FeedMe version:</span> ${s.feedme_version}</p><p class="small muted">${ids(s.ids)}</p></div>`)}</div>
+        <div class="a-keep"><div><h4>Only they do</h4><p>${p.signature}</p></div><div><h4>They never do</h4><p>${p.never_do}</p></div></div>
         <p class="small muted">Written ${localTime(pr.updated_at)} from ${json(pr.item_ids, []).length} videos (${pr.mode === 'demo' ? 'demo mode' : 'Claude'}).</p>`
       : pr?.status !== 'pending' ? html`<p class="muted">No profile yet. One Claude call reads the analysed videos and writes how they win, a playbook and the white space.</p>` : ''}
     </section>
-    <section class="card"><h2>Label mix</h2>
+    <details class="card"><summary>Label mix</summary>
       ${Object.keys(mix).length ? html`<table class="tbl"><tbody>${Object.entries(mix).map(([k, l]) => html`<tr><th>${anatomy.DIMENSIONS[k].label}</th>
         <td>${l.map(([v, n]) => html`<a class="pill" href="/radar/patterns?d=${k}">${anatomy.label(v)} ×${n}</a> `)}</td></tr>`)}</tbody></table>`
       : html`<p class="muted">No labelled videos yet.</p>`}
-    </section>
+    </details>
     <section class="card"><h2>Videos</h2><ul class="plain small">${a.ids.map(id => { const r = a.rows.find(z => z.id === id); const an = items.get(id);
       return html`<li><a href="/radar/${id}">#${id}</a> ${an?.format_name || html`<span class="muted">not analysed yet</span>`}${r?.outlier != null ? ` · ${r.outlier}× creator median` : ''}${r?.source === 'study' ? html` <span class="pill">studied</span>` : ''}</li>`; })}</ul></section>
   `, { refresh: pr?.status === 'pending' || studying ? 6 : 0 }));

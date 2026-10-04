@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 import { one } from './db.js';
 
-const COOKIE = 'fm_session';
+// Cookies are per host, not per port: a second copy of the app on localhost needs its own name, or the two log each other out.
+const COOKIE = process.env.ENGINE_SESSION_COOKIE || 'fm_session';
 const MAX_AGE = 14 * 24 * 3600;
 
 const sign = v => crypto.createHmac('sha256', config.sessionSecret).update(v).digest('base64url');

@@ -7,7 +7,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
-import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
 import * as production from '../lib/production.js';
@@ -264,6 +264,7 @@ productions.get('/productions', requireUser, (req, res) => {
   res.send(page(req, 'Productions', html`
     ${flash(req)}
     ${pageHead({ title: 'Productions', lead: 'Videos and statics made from the Radar\'s adaptations, or from your own footage and photos.' })}
+    ${tabs(UNIT_TABS, req.path)}
     <section class="card"><div class="stats">
       <div class="stat"><b>${usd(spent)}</b><span>generated this month, of the ${usd(production.MONTHLY_CAP_USD)} cap</span></div>
       <div class="stat"><b>${list.filter(p => p.status === 'done').length}</b><span>ready</span></div>

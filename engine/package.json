@@ -20,6 +20,7 @@
     "ads:library": "node scripts/ads-library.js"
   },
   "dependencies": {
+    "@paper-design/shaders": "^0.0.81",
     "express": "^5.2.1",
     "multer": "^2.0.0"
   }

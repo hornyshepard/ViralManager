@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { config } from '../lib/config.js';
 import { one, all, run, tx, json, TERRITORIES, MECHANISMS } from '../lib/db.js';
-import { html, raw, page, pageHead, flash, options, statusPill, localTime } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, options, statusPill, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
 import { detect, isRadarUrl, instagramEmbed, parseCount } from '../lib/platforms.js';
 import { upload } from './sprints.js';
@@ -60,14 +60,13 @@ radar.get('/radar', requireUser, (req, res) => {
   const counts = all(`SELECT territory, COUNT(*) n FROM radar_items WHERE territory IS NOT NULL GROUP BY territory ORDER BY n DESC`);
   res.send(page(req, 'Radar', html`
     ${flash(req)}
-    <div class="row between head"><h1>Radar</h1>
-      <div class="row"><a class="button" href="/radar/brands">Brands</a><a class="button" href="/radar/patterns">Patterns</a><a class="button" href="/radar/tensions">Tensions</a><a class="button" href="/radar/shortcut">iOS Shortcut</a></div></div>
-    ${(() => { const t = toolStatus(); return html`<p class="small muted">Video analysis: ${t.enabled
-      ? `on · download, hook frames, cuts, music check${t.transcribe ? ', transcript' : ''}, creator baseline`
-      : 'off · install ffmpeg and yt-dlp to analyze the video itself'}.</p>`; })()}
-    <details class="card add" ${items.length ? '' : raw('open')}><summary>Save a link by hand <span class="muted">· the iOS Shortcut does this from the share sheet</span></summary>
+    ${pageHead({ title: 'Radar', lead: (() => { const t = toolStatus(); return t.enabled
+      ? `What the team saved. Each video is measured: hook frames, cuts, music${t.transcribe ? ', transcript' : ''}, creator baseline.`
+      : 'What the team saved. Video analysis is off: install ffmpeg and yt-dlp to measure the videos themselves.'; })() })}
+    ${tabs(RADAR_TABS, req.path)}
+    <details class="card add" id="save" ${items.length && !req.query.add ? '' : raw('open')}><summary>Save a video <span class="muted">· paste a TikTok or Instagram link (the iOS Shortcut does it from the share sheet)</span></summary>
       <form method="post" action="/radar" class="grid-form">
-        <label class="span2">TikTok or Instagram link <input name="url" type="url" placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
+        <label class="span2">TikTok or Instagram link <input name="url" type="url" ${req.query.add ? raw('autofocus') : ''} placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
         <label>Territory <select name="territory"><option value="">–</option>${options(TERRITORIES)}</select></label>
         <label>Mechanism <select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
         <label class="span2">Why it is "about us" (one sentence) <input name="why" maxlength="500" required></label>
@@ -78,23 +77,24 @@ radar.get('/radar', requireUser, (req, res) => {
       <a href="/radar" class="${!t ? 'on' : ''}">All</a>
       ${counts.map(c => html`<a href="/radar?t=${encodeURIComponent(c.territory)}" class="${t === c.territory ? 'on' : ''}">${c.territory} · ${c.n}</a>`)}
     </div>
-    <div class="cards">${items.map(i => {
+    <div class="r-grid">${items.map((i, n) => {
       const a = json(i.analysis, {});
-      return html`<a class="card item" href="/radar/${i.id}">
-        <div class="row between"><b>${i.author_name || platformName(i)}</b><span class="row">${i.platform === 'instagram' ? html`<span class="pill">IG</span>` : ''}${statusPill(i.analysis_status === 'pending' ? 'new' : i.status)}</span></div>
-        <p class="clip">${i.title || i.url}</p>
-        <p class="why">"${i.why}"</p>
-        ${i.duplicate_of ? html`<p class="small muted">Same video as #${i.duplicate_of}: counted once in tensions.</p>` : ''}
-        <div class="row small muted"><span>${i.territory || 'no territory'}</span><span>${i.mechanism || ''}</span><span>${i.saver || ''}</span></div>
-        ${i.analysis_status === 'done' ? html`<p class="small"><b>Format:</b> ${a.format_name || a.comic_mechanism || '–'} · fit ${a.fit_score}/5</p>` : ''}
-        ${(() => { const p = json(i.pack, null); return p && !p.failed ? html`<div class="row small">
-          ${p.creator ? html`<span class="pill ${p.creator.outlier >= 3 ? 'ok' : ''}">${p.creator.outlier}× creator</span>` : ''}
-          ${p.stats?.share_rate !== null && p.stats?.share_rate !== undefined ? html`<span class="pill">${(p.stats.share_rate * 100).toFixed(2)}% shares</span>` : ''}
-          <span class="pill">${p.kind === 'photo' ? `photo post · ${p.slides_total} slide${p.slides_total === 1 ? '' : 's'}` : `${p.avg_shot_s}s / shot`}</span></div>` : ''; })()}
-        ${i.analysis_status === 'pending' ? html`<p class="small muted">${i.analysis_stage || 'Queued'}…</p>` : ''}
-        ${i.analysis_status === 'error' ? html`<p class="small bad-text">Analysis failed: ${i.analysis_error}</p>` : ''}
-        ${i.analysis_status === 'waiting' ? html`<p class="small warn-text">${i.analysis_error
-          ? 'Video not downloaded. Try "Analyze again" later or add a screen recording.' : 'Needs a screen recording for the video analysis.'}</p>` : ''}
+      const p = json(i.pack, null);
+      const thumb = p && !p.failed && p.sheets?.hook ? `/radar/${p.from_item || i.id}/media/${p.sheets.hook}` : null;
+      return html`<a class="r-card" href="/radar/${i.id}">
+        <span class="r-thumb ${thumb ? '' : 'art'}" style="${raw(thumb ? `background-image:url(${thumb})` : `background-position:${(n % 3) * 50}% ${Math.floor(n / 3) % 3 * 50}%`)}" aria-hidden="true">
+          ${i.platform === 'instagram' ? html`<span class="r-tag">IG</span>` : ''}</span>
+        <span class="r-body">
+          <span class="r-who"><b>${i.author_name || platformName(i)}</b>${i.status !== 'analyzed' || i.analysis_status === 'pending' ? statusPill(i.analysis_status === 'pending' ? 'new' : i.status) : ''}</span>
+          <span class="r-why">“${i.why}”</span>
+          ${i.analysis_status === 'done' ? html`<span class="r-format">${a.format_name || a.comic_mechanism || '–'}</span>` : ''}
+          <span class="r-meta">${[p?.kind === 'photo' ? `photo post · ${p.slides_total} slide${p.slides_total === 1 ? '' : 's'}` : '', p?.creator ? `${p.creator.outlier}× creator` : '', p?.stats?.share_rate !== null && p?.stats?.share_rate !== undefined ? `${(p.stats.share_rate * 100).toFixed(2)}% shares` : '', i.territory || ''].filter(Boolean).join(' · ')}</span>
+          ${i.duplicate_of ? html`<span class="r-meta">Same video as #${i.duplicate_of}: counted once in tensions.</span>` : ''}
+        ${i.analysis_status === 'pending' ? html`<span class="r-meta shimmer">${i.analysis_stage || 'Queued'}…</span>` : ''}
+        ${i.analysis_status === 'error' ? html`<span class="r-meta bad-text">Analysis failed: ${i.analysis_error}</span>` : ''}
+        ${i.analysis_status === 'waiting' ? html`<span class="r-meta warn-text">${i.analysis_error
+          ? 'Video not downloaded. Try "Analyze again" later or add a screen recording.' : 'Needs a screen recording for the video analysis.'}</span>` : ''}
+        </span>
       </a>`;
     })}</div>
     ${items.length ? '' : html`<p class="muted">The Radar is empty. Save the first video with the form above or with the iOS Shortcut.</p>`}
@@ -114,8 +114,10 @@ radar.post('/radar', requireUser, (req, res) => {
 radar.get('/radar/shortcut', requireUser, (req, res) => {
   const endpoint = `${config.baseUrl}/api/radar`;
   res.send(page(req, 'iOS Shortcut', html`
+    ${pageHead({ title: 'iOS Shortcut', lead: 'Save to the Radar from the share sheet, in two taps.' })}
+    ${tabs(RADAR_TABS, req.path)}
     <section class="card prose">
-      <h1>The "FeedMe Radar" Shortcut</h1>
+      <h2>The "FeedMe Radar" Shortcut</h2>
       <p>From TikTok: <b>Share → More (…) → FeedMe Radar</b>. From Instagram: <b>Share (paper plane) → Share to… → FeedMe Radar</b>. If the Shortcut does not show up in the list: <b>Copy link</b>, then run the Shortcut (it reads the clipboard).</p>
       <p>Instagram reels are downloaded and analyzed like TikToks: public posts, no login. Now and then Instagram refuses anonymous downloads; the save then waits, and "Analyze again" later, or a screen recording on its page, finishes it.</p>
       <p>The phone has to reach the app: on the same Wi-Fi the laptop's address works; from anywhere else, the public https address (see the README).</p>
@@ -136,19 +138,23 @@ radar.get('/radar/shortcut', requireUser, (req, res) => {
 // ---------------------------------------------------------------- tensions (before /radar/:id)
 radar.get('/radar/tensions', requireUser, (req, res) => {
   const last = one('SELECT * FROM tension_runs ORDER BY id DESC LIMIT 1');
-  const list = last ? all('SELECT * FROM tensions WHERE run_id = ? ORDER BY strength DESC', last.id) : [];
+  // While a new grouping runs (or if it failed), the last finished one stays on screen.
+  const shown = last?.status === 'done' ? last : one(`SELECT * FROM tension_runs WHERE status = 'done' ORDER BY id DESC LIMIT 1`);
+  const list = shown ? all('SELECT * FROM tensions WHERE run_id = ? ORDER BY strength DESC', shown.id) : [];
+  const admin = req.user.role === 'admin';
   res.send(page(req, 'Tensions', html`
     ${flash(req)}
-    <div class="row between head"><h1>Tensions</h1>
-      <form method="post" action="/radar/tensions"><button class="primary">Group the saves (last 30 days)</button></form></div>
-    <p class="muted">Claude groups the saves into lived problems that keep coming back. The sprint's Core Message starts from one of them.</p>
-    ${last?.status === 'pending' ? html`<p class="muted">Grouping…</p>` : ''}
+    ${pageHead({ title: 'Tensions', lead: "Claude groups the saves into lived problems that keep coming back. The sprint's Core Message starts from one of them.",
+      actions: html`<form method="post" action="/radar/tensions"><button class="primary">Group the saves (last 30 days)</button></form>` })}
+    ${tabs(RADAR_TABS, req.path)}
+    ${last?.status === 'pending' ? html`<p class="muted">Grouping the saves…</p>` : ''}
+    ${!list.length && last?.status !== 'pending' ? html`<div class="empty"><p><b>No tensions yet.</b></p><p>Group the saves: Claude finds the problems that keep coming back. It needs at least 3 saves.</p></div>` : ''}
     ${last?.status === 'error' ? html`<p class="bad-text">${last.error}</p>` : ''}
     <div class="cards">${list.map(t => html`<section class="card">
       <div class="card-head"><h2>${t.label}</h2><span class="pill warn">${t.strength} saves</span></div>
       <p>${t.summary}</p>
       <p class="small muted">${json(t.item_ids, []).map(id => html`<a href="/radar/${id}">#${id}</a> `)}</p>
-      <a class="button" href="/sprints/new?tension=${t.id}">Start a sprint from this</a>
+      ${admin ? html`<a class="button" href="/sprints/new?tension=${t.id}">Start a sprint from this</a>` : ''}
     </section>`)}</div>
   `, { refresh: last?.status === 'pending' ? 4 : 0 }));
 });
@@ -164,7 +170,7 @@ const x = s => (s.median === null ? '–' : `${s.median.toFixed(1)}×`);
 // Paid reach makes tiny share rates (190 shares on 7.4M views): show them, not 0.00%.
 const pc = s => (s.median === null ? '–' : s.median > 0 && s.median < 0.0001 ? `${(s.median * 100).toPrecision(2)}%` : `${(s.median * 100).toFixed(2)}%`);
 const num = s => (s.median === null ? '–' : Math.round(s.median).toLocaleString('en-GB'));
-const cell = (s, f) => html`<td class="num">${f(s)} <span class="small muted">n=${s.n}</span></td>`;
+const cell = (s, f) => html`<td class="num">${f(s)}<span class="n">n=${s.n}</span></td>`;
 
 radar.get('/radar/patterns', requireUser, (req, res) => {
   const dims = Object.keys(anatomy.DIMENSIONS);
@@ -183,17 +189,17 @@ radar.get('/radar/patterns', requireUser, (req, res) => {
     [g.excluded.young, `younger than ${age} days`], [g.excluded.unsure, conf === 'sure' ? 'unclear or unsure' : 'unclear'],
     [g.excluded.platform, 'other platform'], [g.excluded.source, source === 'save' ? 'from account studies' : 'curator saves']].filter(([n]) => n);
   res.send(page(req, 'Patterns', html`
-    ${pageHead({ back: ['/radar', 'Radar'], title: 'Patterns',
-      lead: 'The saves grouped by one label. Claude gives the labels without seeing the numbers; the numbers are joined here. Medians describe this sample, not what made a video work. A dash means unknown, never zero.' })}
+    ${pageHead({ title: 'Patterns', lead: 'The saves grouped by one label, with their numbers. Medians describe this sample, not what made a video work.' })}
+    ${tabs(RADAR_TABS, req.path)}
     ${flash(req)}
-    <div class="chips">${dims.map(k => html`<a class="${k === d ? 'on' : ''}" href="${link({ d: k })}">${anatomy.DIMENSIONS[k].label}</a>`)}</div>
-    <form method="get" action="/radar/patterns" class="row">
+    <div class="chips one-line">${dims.map(k => html`<a class="${k === d ? 'on' : ''}" href="${link({ d: k })}">${anatomy.DIMENSIONS[k].label}</a>`)}</div>
+    <form method="get" action="/radar/patterns" class="row filters" data-auto>
       <input type="hidden" name="d" value="${d}">
       <select name="p">${[['all', 'TikTok and Instagram'], ['tiktok', 'TikTok'], ['instagram', 'Instagram']].map(([v, l]) => html`<option value="${v}" ${v === platform ? raw('selected') : ''}>${l}</option>`)}</select>
       <select name="s">${[['all', 'Saves and account studies'], ['save', 'Curator saves only'], ['study', 'Account studies only']].map(([v, l]) => html`<option value="${v}" ${v === source ? raw('selected') : ''}>${l}</option>`)}</select>
       <select name="age">${[[0, 'Any age'], [7, 'Older than 7 days'], [30, 'Older than 30 days']].map(([v, l]) => html`<option value="${v}" ${v === age ? raw('selected') : ''}>${l}</option>`)}</select>
       <select name="conf">${[['all', 'All labels'], ['sure', `Only confident labels (${Math.round(anatomy.REVIEW_BELOW * 100)}%+)`]].map(([v, l]) => html`<option value="${v}" ${v === conf ? raw('selected') : ''}>${l}</option>`)}</select>
-      <button>Apply</button>
+      <button class="js-hide">Apply</button>
     </form>
     ${outdated.length ? html`<section class="card"><form method="post" action="/radar/patterns/relabel" class="row between">
       <span>${outdated.length} analyzed save${outdated.length === 1 ? ' has' : 's have'} no labels from the current schema yet. Labelling reuses the frames already measured: one Claude call each, no new download.</span>
@@ -205,14 +211,14 @@ radar.get('/radar/patterns', requireUser, (req, res) => {
       <h2>${def.label} <span class="small muted">· ${def.question}</span></h2>
       <p class="small">${g.all.n} save${g.all.n === 1 ? '' : 's'} in the table · all of them: ${x(g.all.outlier)} the creator's median (n=${g.all.outlier.n}),
         share rate ${pc(g.all.shareRate)} (n=${g.all.shareRate.n})${left.length ? ` · left out: ${left.map(([n, why]) => `${n} ${why}`).join(', ')}` : ''}${g.ageUnknown ? ` · ${g.ageUnknown} with an unknown date` : ''}.</p>
-      ${g.groups.length ? html`<table class="tbl"><thead><tr><th>${def.label}</th><th class="num">Saves</th><th class="num">× creator median</th><th class="num">Share rate</th><th class="num">Views</th><th class="num">Likes</th><th>Examples</th></tr></thead>
+      ${g.groups.length ? html`<table class="tbl"><thead><tr><th>${def.label}</th><th class="num">Saves</th><th class="num"><abbr title="The video's views divided by the median views of the creator's last 30 videos. 10× = ten times their usual.">× creator median</abbr></th><th class="num"><abbr title="Shares divided by views.">Share rate</abbr></th><th class="num">Views</th><th class="num">Likes</th><th>Examples</th></tr></thead>
         <tbody>${g.groups.map(row => html`<tr>
           <td><b>${anatomy.label(row.value)}</b><br><span class="small muted">${def.values[row.value]}</span></td>
           <td class="num">${row.n}</td>${cell(row.outlier, x)}${cell(row.shareRate, pc)}${cell(row.views, num)}${cell(row.likes, num)}
-          <td class="small">${row.items.slice(0, 5).map(i => html`<a href="/radar/${i.id}">#${i.id}${i.author ? ` ${i.author}` : ''}</a><br>`)}${row.items.length > 5 ? `+${row.items.length - 5} more` : ''}</td>
+          <td class="small">${row.items.slice(0, 3).map(i => html`<a href="/radar/${i.id}">#${i.id}${i.author ? ` ${i.author}` : ''}</a><br>`)}${row.items.length > 3 ? html`<span class="muted">+${row.items.length - 3} more</span>` : ''}</td>
         </tr>`)}</tbody></table>`
       : html`<p class="muted">No labeled saves match these filters yet.</p>`}
-      <p class="small muted">"× creator median": the video's views over the median of the creator's last 30 videos (TikTok). Instagram gives no views without a login, so its saves count under Likes only. A group of 1-2 saves is an anecdote, not a pattern.</p>
+      <p class="small muted">"× creator median": the video's views over the median of the creator's last 30 videos (TikTok). Instagram gives no views without a login, so its saves count under Likes only. n is how many saves a number rests on; a group of 1-2 saves is an anecdote, not a pattern. Claude gives the labels without seeing the numbers. A dash means unknown, never zero.</p>
     </section>`));
 });
 
@@ -339,20 +345,24 @@ function analysisView(a, mode, i) {
   return html`
     ${a.video_summary ? html`<p class="lead">${a.video_summary}</p>` : ''}
     ${nc ? html`<div class="verdict ${nc.verdict === 'matches' ? 'ok' : nc.verdict === 'does not match' ? 'bad' : 'warn'}">Curator's note vs the video: ${nc.verdict}. <span class="small">${nc.comment}</span></div>` : ''}
-    <h3>${a.format_name} <span class="pill">${a.fit_score}/5 fit</span></h3>
-    <p>${a.format_definition}</p>
-    ${labelsView(a.anatomy)}
-    <dl class="dl">
-      <dt>Mechanics</dt><dd>${a.mechanics}</dd>
-      <dt>Hook</dt><dd>${[a.hook?.visual && `Visual: ${a.hook.visual}`, a.hook?.verbal && `Verbal: ${a.hook.verbal}`,
-        a.hook?.on_screen_text && `On screen: ${a.hook.on_screen_text}`].filter(Boolean).join(' · ') || '–'}${a.hook?.why ? html`<br><span class="muted">${a.hook.why}</span>` : ''}</dd>
-      ${a.performance ? html`<dt>Performance</dt><dd>${a.performance}</dd>` : ''}
-      <dt>Keep</dt><dd>${a.keep}</dd><dt>Avoid</dt><dd>${a.avoid}</dd>
-      ${a.weak_points?.length ? html`<dt>Weak points</dt><dd>${a.weak_points.join(' · ')}</dd>` : ''}
-    </dl>
-    ${a.structure?.length ? html`<table class="tbl"><thead><tr><th>Time</th><th>Block</th><th>What happens</th><th>Job</th></tr></thead>
-      <tbody>${a.structure.map(b => html`<tr><td>${b.t}</td><td>${b.block}</td><td>${b.what}</td><td>${b.job}</td></tr>`)}</tbody></table>` : ''}
+    <h3 class="a-format">${a.format_name} <span class="pill">${a.fit_score}/5 fit</span></h3>
+    <p class="a-def">${a.format_definition}</p>
+    <div class="a-keep">
+      <div><h4>Keep</h4><p>${a.keep}</p></div>
+      <div><h4>Avoid</h4><p>${a.avoid}</p></div>
+    </div>
     ${adaptationsView(a, i)}
+    <details class="a-more"><summary>How it works: mechanics, hook${a.performance ? ', numbers' : ''}${a.weak_points?.length ? ', weak points' : ''}</summary>
+      <dl class="dl">
+        <dt>Mechanics</dt><dd>${a.mechanics}</dd>
+        <dt>Hook</dt><dd>${[a.hook?.visual && `Visual: ${a.hook.visual}`, a.hook?.verbal && `Verbal: ${a.hook.verbal}`,
+          a.hook?.on_screen_text && `On screen: ${a.hook.on_screen_text}`].filter(Boolean).join(' · ') || '–'}${a.hook?.why ? html`<br><span class="muted">${a.hook.why}</span>` : ''}</dd>
+        ${a.performance ? html`<dt>Performance</dt><dd>${a.performance}</dd>` : ''}
+        ${a.weak_points?.length ? html`<dt>Weak points</dt><dd>${a.weak_points.join(' · ')}</dd>` : ''}
+      </dl></details>
+    ${a.structure?.length ? html`<details class="a-more"><summary>Structure, beat by beat (${a.structure.length})</summary><table class="tbl"><thead><tr><th>Time</th><th>Block</th><th>What happens</th><th>Job</th></tr></thead>
+      <tbody>${a.structure.map(b => html`<tr><td>${b.t}</td><td>${b.block}</td><td>${b.what}</td><td>${b.job}</td></tr>`)}</tbody></table></details>` : ''}
+    ${a.anatomy ? html`<details class="a-more"><summary>Labels</summary>${labelsView(a.anatomy)}</details>` : ''}
     <p class="small muted">Basis: ${a.basis || 'caption + curator note'} (${mode === 'demo' ? 'demo mode' : 'Claude'}).</p>`;
 }
 
@@ -364,9 +374,18 @@ function packView(i, p) {
   if (p.failed) return html`<p class="bad-text small">The video could not be processed: ${p.error}</p>`;
   const s = p.stats || {};
   const stamps = (p.sheets?.stamps || []).map(t => `${t}s`);
+  const kpi = (v, label) => html`<div><b>${v}</b><span>${label}</span></div>`;
   return html`
+    <div class="p-kpis">
+      ${kpi(fmt(s.views), 'views')}
+      ${kpi(s.share_rate !== null && s.share_rate !== undefined ? `${(s.share_rate * 100).toFixed(2)}%` : '–', 'share rate')}
+      ${kpi(p.creator ? `${p.creator.outlier}×` : '–', 'vs the creator')}
+      ${p.kind === 'photo' ? html`${kpi(p.slides_total, `slide${p.slides_total === 1 ? '' : 's'} · photo post`)}${kpi(fmt(s.saves), 'saves')}`
+      : html`${kpi(`${p.avg_shot_s}s`, `per shot · ${p.cuts} cut${p.cuts === 1 ? '' : 's'}`)}${kpi(`${p.duration}s`, 'long')}`}
+    </div>
+    <details class="a-more"><summary>Frames, sound and the full numbers</summary>
     <div class="pack">
-      <figure><img src="/radar/${p.from_item || i.id}/media/${p.sheets.hook}" alt="${p.kind === 'photo' ? 'Slide 1' : 'Hook and overview frames'}">
+      <figure><img src="/radar/${p.from_item || i.id}/media/${p.sheets.hook}" alt="${p.kind === 'photo' ? 'Slide 1' : 'Hook and overview frames'}" loading="lazy">
         <figcaption class="small muted">${p.kind === 'photo' ? 'Slide 1: the hook, before any swipe.' : `Row 1 (hook): ${stamps.slice(0, 4).join(' · ')}. Rows 2–3: ${stamps.slice(4).join(' · ')}.`}</figcaption></figure>
       <div>
         <table class="tbl"><tbody>
@@ -384,12 +403,12 @@ function packView(i, p) {
           <p class="small">${p.speech.segments.map(x => html`<span class="muted">${x.from}s</span> ${x.text}<br>`)}</p></details>` : ''}
         ${s.description ? html`<details><summary>Full caption</summary><p class="small">${s.description}</p></details>` : ''}
         ${p.sheets.timeline?.length ? (p.kind === 'photo' ? html`<details><summary>The other slides, four per image</summary>
-          ${p.sheets.timeline.map((f, k) => html`<p class="small muted">Slides ${2 + k * 4}–${Math.min(p.slides, 5 + k * 4)}</p><img class="timeline" src="/radar/${p.from_item || i.id}/media/${f}" alt="">`)}</details>`
+          ${p.sheets.timeline.map((f, k) => html`<p class="small muted">Slides ${2 + k * 4}–${Math.min(p.slides, 5 + k * 4)}</p><img class="timeline" src="/radar/${p.from_item || i.id}/media/${f}" alt="" loading="lazy">`)}</details>`
           : html`<details><summary>Timeline (1 frame per second)</summary>
-          ${p.sheets.timeline.map((f, k) => html`<p class="small muted">${k * 20}–${k * 20 + 19}s</p><img class="timeline" src="/radar/${p.from_item || i.id}/media/${f}" alt="">`)}</details>`) : ''}
+          ${p.sheets.timeline.map((f, k) => html`<p class="small muted">${k * 20}–${k * 20 + 19}s</p><img class="timeline" src="/radar/${p.from_item || i.id}/media/${f}" alt="" loading="lazy">`)}</details>`) : ''}
         ${p.errors?.length ? html`<p class="small muted">${p.errors.join(' · ')}</p>` : ''}
       </div>
-    </div>`;
+    </div></details>`;
 }
 
 // The fallback when a download did not work (an Instagram save waiting, a failed TikTok), or to replace a recording.
@@ -419,7 +438,7 @@ radar.post('/radar/:id/upload', requireUser, upload.single('video'), (req, res) 
   const drop = () => { if (req.file) fs.rmSync(req.file.path, { force: true }); };
   const back = msg => { drop(); res.redirect(`/radar/${id}?err=${encodeURIComponent(msg)}`); };
   const i = one('SELECT * FROM radar_items WHERE id = ?', id);
-  if (!i) { drop(); return res.status(404).send('Not found'); }
+  if (!i) { drop(); return res.status(404).send(notFound(req)); }
   if (!req.file?.mimetype?.startsWith('video/')) return back('Choose a video file: a screen recording of the post (MP4 or MOV).');
   if (i.analysis_status === 'pending') return back('An analysis is already running. Try again when it is done.');
   if (!toolStatus().local) return back('ffmpeg is not installed on the laptop, so recordings cannot be measured.');
@@ -434,48 +453,56 @@ radar.post('/radar/:id/upload', requireUser, upload.single('video'), (req, res) 
 radar.get('/radar/:id/media/:file', requireUser, (req, res) => {
   const file = path.basename(req.params.file);
   if (!/^\d+$/.test(req.params.id) || !/^(sheet|s_\d{2})\.jpg$/.test(file)) return res.status(404).end();
-  res.sendFile(path.join(PACK_DIR, req.params.id, file), err => { if (err) res.status(404).end(); });
+  // `root` keeps send's dotfile check on the file name only (a checkout under a dot-folder, like .claude/, would otherwise 404).
+  res.sendFile(file, { root: path.join(PACK_DIR, req.params.id) }, err => { if (err) res.status(404).end(); });
 });
 
 radar.get('/radar/:id', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const i = one('SELECT * FROM radar_items WHERE id = ?', Number(req.params.id));
-  if (!i) return res.status(404).send('Not found');
+  if (!i) return res.status(404).send(notFound(req));
   const a = json(i.analysis, null);
   res.send(page(req, 'Radar', html`
     ${flash(req)}
     ${pageHead({ back: ['/radar', 'Radar'], title: i.author_name || `${platformName(i)} ${i.platform === 'instagram' ? 'post' : 'video'}`, pill: statusPill(i.status),
       actions: html`<a class="button" href="/units/${i.id}">Content unit</a>`,
-      lead: html`<a href="${i.url}" target="_blank" rel="noopener">${i.url}</a>` })}
-    <section class="card">
-      ${i.duplicate_of ? html`<p class="small">This is the same video as <a href="/radar/${i.duplicate_of}">#${i.duplicate_of}</a>. Its note is kept; it counts once in tensions.</p>` : ''}
-      ${i.title ? html`<p class="clip">${i.title}</p>` : ''}
-      ${i.platform === 'instagram'
-        ? html`<iframe class="player" src="${instagramEmbed(String(i.video_id).replace(/^ig:/, ''))}" allow="fullscreen" title="Instagram post"></iframe>`
-        : i.video_id ? html`<iframe class="player" src="https://www.tiktok.com/player/v1/${i.video_id}" allow="fullscreen" title="TikTok video"></iframe>` : ''}
-      <form method="post" action="/radar/${i.id}" class="grid-form">
-        <label>Territory <select name="territory"><option value="">–</option>${options(TERRITORIES, i.territory)}</select></label>
-        <label>Mechanism <select name="mechanism"><option value="">–</option>${options(MECHANISMS, i.mechanism)}</select></label>
-        <label class="span2">Why <input name="why" value="${i.why}" maxlength="500"></label>
-        <label>Status <select name="status">${options(RADAR_STATUSES, i.status)}</select></label>
-        <button>Save</button>
-      </form>
-      <form method="post" action="/radar/${i.id}/delete" onsubmit="return confirm('Delete this save and its frames?')"><button class="link danger small">Delete this save</button></form>
-    </section>
+      lead: html`${i.territory || 'No territory'}${i.mechanism ? ` · ${i.mechanism}` : ''} · <a href="${i.url}" target="_blank" rel="noopener">Open on ${platformName(i)} ↗</a>` })}
     ${i.analysis_status === 'pending' ? html`<div class="flash ok">Working on it: ${i.analysis_stage || 'queued'}…</div>` : ''}
-    <section class="card">
-      <h2>What's inside the video</h2>
-      ${packView(i, json(i.pack, null))}
-      ${recordingForm(i, json(i.pack, null))}
-    </section>
-    <section class="card">
-      <div class="card-head"><h2>Format analysis</h2>
-        <form method="post" action="/radar/${i.id}/analyze"><button>Analyze again</button></form></div>
-      ${a ? analysisView(a, i.analysis_mode, i)
-      : i.analysis_status === 'error' ? html`<p class="bad-text">${i.analysis_error}</p>`
-      : i.analysis_status === 'waiting' ? html`<p class="muted">Waiting for the video (above).</p>` : html`<p class="muted">Analyzing…</p>`}
-    </section>
-    ${current(a) ? html`${deepView(a, i)}${chatView(i)}${uploadsView(a, i)}` : ''}`,
+    <div class="r-detail">
+      <aside class="r-side">
+        ${i.platform === 'instagram'
+          ? html`<iframe class="player" src="${instagramEmbed(String(i.video_id).replace(/^ig:/, ''))}" allow="fullscreen" title="Instagram post"></iframe>`
+          : i.video_id ? html`<iframe class="player" src="https://www.tiktok.com/player/v1/${i.video_id}" allow="fullscreen" title="TikTok video"></iframe>` : ''}
+        <blockquote class="r-note">“${i.why}”</blockquote>
+        ${i.duplicate_of ? html`<p class="small">This is the same video as <a href="/radar/${i.duplicate_of}">#${i.duplicate_of}</a>. Its note is kept; it counts once in tensions.</p>` : ''}
+        ${i.title ? html`<p class="small muted clip">${i.title}</p>` : ''}
+        <details class="r-edit"><summary>Edit the save</summary>
+          <form method="post" action="/radar/${i.id}" class="stack">
+            <label>Territory <select name="territory"><option value="">–</option>${options(TERRITORIES, i.territory)}</select></label>
+            <label>Mechanism <select name="mechanism"><option value="">–</option>${options(MECHANISMS, i.mechanism)}</select></label>
+            <label>Why <input name="why" value="${i.why}" maxlength="500"></label>
+            <label>Status <select name="status">${options(RADAR_STATUSES, i.status)}</select></label>
+            <button>Save</button>
+          </form>
+          <form method="post" action="/radar/${i.id}/delete" onsubmit="return confirm('Delete this save and its frames?')"><button class="link danger small">Delete this save</button></form>
+        </details>
+      </aside>
+      <div class="r-main">
+        <section class="card">
+          <div class="card-head"><h2>Format analysis</h2>
+            <form method="post" action="/radar/${i.id}/analyze"><button class="small">Analyze again</button></form></div>
+          ${a ? analysisView(a, i.analysis_mode, i)
+          : i.analysis_status === 'error' ? html`<p class="bad-text">${i.analysis_error}</p>`
+          : i.analysis_status === 'waiting' ? html`<p class="muted">Waiting for the video (below).</p>` : html`<p class="muted">Analyzing…</p>`}
+        </section>
+        ${current(a) ? html`${deepView(a, i)}${chatView(i)}${uploadsView(a, i)}` : ''}
+        <section class="card">
+          <h2>What's inside the video</h2>
+          ${packView(i, json(i.pack, null))}
+          ${recordingForm(i, json(i.pack, null))}
+        </section>
+      </div>
+    </div>`,
   { refresh: i.analysis_status === 'pending' || i.adapt_status === 'pending' || i.chat_status === 'pending' || productionsBusy(i.id) ? 4 : 0 }));
 });
 

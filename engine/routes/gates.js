@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { config } from '../lib/config.js';
 import { one, all, run, tx, token, json, snapshotBrand } from '../lib/db.js';
-import { html, page, flash, statusLabel, LOGO, localTime } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, statusLabel, LOGO, localTime, tabs, gateTabs, copyField } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { limit } from '../lib/ratelimit.js';
 import * as skilltests from '../lib/skilltests.js';
@@ -31,15 +31,20 @@ gates.get('/gates', requireUser, (req, res) => {
   const c = queue[0];
   res.send(page(req, 'Gates', html`
     ${flash(req)}
-    <div class="row between head"><h1>Gate 1 · is this us?</h1><a class="button" href="/gates/panel">Gate 2 · panel →</a></div>
-    <p class="muted">${queue.length} concepts waiting. Swipe right = this is FeedMe, left = it is not. A "no" needs a reason: the reasons are what we learn from.
-      Claude's score stays hidden until you vote, so it does not sway you.</p>
+    ${pageHead({ title: 'Gate 1', lead: admin ? 'Is this FeedMe? Give each idea a score from 1 to 5, then swipe right for yes or left for no. A no needs a reason: the reasons are what Vetto learns from.'
+      : 'Gate 1 is where Dumitru decides if each idea sounds like FeedMe. Your vote is at Gate 2.' })}
+    ${tabs(gateTabs(), req.path)}
     ${judged.length ? html`<p class="small">Claude–Dumitru agreement: <b>${Math.round(agree / judged.length * 100)}%</b> over the last ${judged.length} concepts
       ${judged.length >= 50 && agree / judged.length >= 0.8 ? '(above the 80% bar: Claude may pre-filter)' : '(the bar for pre-filtering: 80% over 50 concepts)'}</p>` : ''}
     ${swapped.length ? html`<p class="small">Swap test against your votes, over the last ${swapped.length} concepts it checked: of the ${flaggedSwap.length} it said another brand could post,
       you rejected <b>${flaggedSwap.filter(j => !j.vote).length}</b>; of the ${passedSwap.length} it called only FeedMe, you rejected ${passedSwap.filter(j => !j.vote).length}.</p>` : ''}
     ${undoable ? html`<form method="post" action="/gates/1/undo" class="row small"><span class="muted">Last: ${undoable.vote ? '✓' : '✕'} "${undoable.hook}"</span><button class="small">Undo</button></form>` : ''}
-    ${!c ? html`<section class="card"><p>Nothing to approve. Generate concepts in a <a href="/sprints">sprint</a>.</p></section>`
+    ${!c ? (() => {
+      const waiting = one(`SELECT COUNT(*) n FROM concepts WHERE status = 'brand_ok'`).n;
+      return html`<div class="empty"><p><b>Nothing waiting at Gate 1.</b></p>${waiting
+        ? html`<p>${waiting} concept${waiting === 1 ? '' : 's'} passed and ${waiting === 1 ? 'waits' : 'wait'} for the panel.</p><a class="button primary" href="/gates/panel">Go to Gate 2</a>`
+        : html`<p>New ideas come from a sprint.</p><a class="button" href="/sprints">Open the sprints</a>`}</div>`;
+    })()
     : html`<section class="swipe-wrap">
       <article class="swipe-card" data-swipe>
         <p class="small muted">Sprint ${c.number} · ${c.angle || ''} · ${c.format || ''}</p>
@@ -51,18 +56,19 @@ gates.get('/gates', requireUser, (req, res) => {
         <p class="small muted">Core Message: "${c.core_message}"</p>
       </article>
       ${admin ? html`<form method="post" action="/gates/1/${c.id}" class="stack gate-form" id="gate1">
-        <label>Score against the rulebook
+        <label>Your score against the rulebook <span class="muted">(pick one before you swipe)</span>
           <span class="scores">${[1, 2, 3, 4, 5].map(n => html`<label><input type="radio" name="score" value="${n}" required><span>${n}</span></label>`)}</span></label>
         <label>Reason (required for "no") <input name="reason" maxlength="300" placeholder="e.g. too generic, could be any brand"></label>
-        <label class="check"><input type="checkbox" name="as_example" value="1"> Add the hook to the rulebook as an example, under
-          <select name="rule_id">${rules.map(r => html`<option value="${r.id}">${r.section}</option>`)}</select></label>
+        <details class="a-more"><summary>Also add the hook to the rulebook</summary>
+          <label class="check"><input type="checkbox" name="as_example" value="1"> Add it as an example, under
+            <select name="rule_id">${rules.map(r => html`<option value="${r.id}">${r.section}</option>`)}</select></label></details>
         <div class="row swipe-buttons">
           <button class="no" name="vote" value="0">✕ Not FeedMe</button>
-          <button class="yes" name="vote" value="1">✓ This is us</button>
+          <button class="yes primary" name="vote" value="1">✓ This is us</button>
         </div>
       </form>` : html`<p class="muted">Gate 1 belongs to Dumitru. You can see the queue.</p>`}
     </section>`}
-    ${queue.length > 1 ? html`<section class="card"><h2>Up next</h2><ol>${queue.slice(1, 12).map(x => html`<li>${x.hook}</li>`)}</ol></section>` : ''}`));
+    ${queue.length > 1 ? html`<details class="card up-next"><summary>Up next <span class="muted">· ${queue.length - 1}</span></summary><ol>${queue.slice(1, 12).map(x => html`<li>${x.hook}</li>`)}</ol></details>` : ''}`));
 });
 
 gates.post('/gates/1/:id', requireUser, requireAdmin, (req, res, next) => {
@@ -86,7 +92,7 @@ gates.post('/gates/1/:id', requireUser, requireAdmin, (req, res, next) => {
   if (req.body.as_example && !c.hook.includes('[demo]')) snapshotBrand(req.user.id);
   const swap = json(c.swap_test, null);
   const claudeSaid = `${c.prescore ? ` Claude had given it ${c.prescore}/5.` : ''}${swap ? ` Swap test: ${swaptest.text(swap)}.` : ''}`;
-  back(res, '/gates', (vote ? 'Passed. It goes to the panel.' : 'Rejected, with a reason.') + claudeSaid);
+  back(res, '/gates', (vote ? 'Passed. It waits for the next panel round (Gate 2).' : 'Rejected, with a reason.') + claudeSaid);
 });
 
 // A mis-swipe can be taken back while the concept has not moved on to the panel.
@@ -120,7 +126,9 @@ function closeRound(roundId) {
   tx(() => {
     for (const c of all(`SELECT * FROM concepts WHERE round_id = ? AND status = 'panel'`, roundId)) {
       const t = tally(c.id);
-      run('UPDATE concepts SET status = ? WHERE id = ?', t.n && t.share >= r.pass_share ? 'panel_ok' : 'panel_no', c.id);
+      // No vote is not a "no": the concept goes back to the queue for the next round.
+      if (!t.n) run(`UPDATE concepts SET status = 'brand_ok', round_id = NULL WHERE id = ?`, c.id);
+      else run('UPDATE concepts SET status = ? WHERE id = ?', t.share >= r.pass_share ? 'panel_ok' : 'panel_no', c.id);
     }
     run(`UPDATE panel_rounds SET status = 'closed' WHERE id = ?`, roundId);
   });
@@ -133,45 +141,48 @@ gates.get('/gates/panel', requireUser, (req, res) => {
   const ready = all(`SELECT c.*, s.number FROM concepts c JOIN sprints s ON s.id = c.sprint_id WHERE c.status = 'brand_ok' ORDER BY c.sprint_id, c.id`);
   const rounds = all('SELECT r.*, s.number FROM panel_rounds r JOIN sprints s ON s.id = r.sprint_id ORDER BY r.id DESC LIMIT 10');
   const myVotes = new Set(all('SELECT concept_id FROM gate_votes WHERE gate = 2 AND user_id = ?', req.user.id).map(x => x.concept_id));
+  const links = members.map(m => `${m.first_name}: ${config.baseUrl}/p/${m.token}`).join('\n');
   res.send(page(req, 'Gate 2', html`
     ${flash(req)}
-    <a class="crumb" href="/gates">← Gate 1</a>
-    <h1>Gate 2 · would you send it to your group chat?</h1>
-    <section class="card"><h2>The panel (${members.length})</h2>
+    ${pageHead({ title: 'Gate 2', lead: 'The panel votes: would they send this to their group chat? Open a round with the concepts that passed Gate 1, then send each member their link.' })}
+    ${tabs(gateTabs(), req.path)}
+    ${all(`SELECT id, closes_at FROM skill_tests WHERE status = 'voting'`).map(t => html`<p class="small">Skills test <a href="/skill-tests/${t.id}">#${t.id}</a> is open until ${localTime(t.closes_at)}: the members' links include its items, after any open concepts.</p>`)}
+    <section class="card"><h2>Open a round</h2>
+      ${ready.length ? html`<form method="post" action="/gates/panel/rounds" class="stack">
+        ${ready.map(c => html`<label class="check"><input type="checkbox" name="concept_ids" value="${c.id}" checked> <span>S${c.number} · ${c.hook}</span></label>`)}
+        <details class="a-more"><summary>Round settings: closes after 24 h, passes with 60% yes</summary>
+        <div class="grid-form"><label>Closes after (hours) <input name="hours" type="number" min="1" max="168" value="24"></label>
+        <label>Passes with at least (% "yes") <input name="pass" type="number" min="1" max="100" value="60"></label></div></details>
+        <button class="primary">Open the round</button></form>`
+      : html`<p class="muted">No concept is waiting for the panel. Concepts come here after they pass <a href="/gates">Gate 1</a>.</p>`}
+    </section>
+    ${rounds.map(r => {
+      const cs = all('SELECT * FROM concepts WHERE round_id = ? ORDER BY id', r.id);
+      return html`<section class="card"><div class="card-head"><h2>Round ${r.id} · sprint ${r.number}</h2>
+        <span class="pill ${r.status === 'open' ? 'warn' : 'ok'}">${r.status === 'open' ? `open until ${localTime(r.closes_at)}` : 'closed'}</span></div>
+        ${r.status === 'open' && members.length ? html`<label class="small">Send each member their link ${copyField(html`<textarea class="copy" readonly rows="${Math.min(6, members.length)}">${links}</textarea>`)}</label>` : ''}
+        ${cs.length ? html`<table class="tbl"><thead><tr><th>Hook</th><th>Votes</th><th>% yes</th><th>Status</th><th></th></tr></thead><tbody>
+        ${cs.map(c => { const t = tally(c.id); return html`<tr><td><a href="/concepts/${c.id}">${c.hook}</a></td><td>${t.yes}/${t.n}</td>
+          <td>${t.n ? Math.round(t.share * 100) : 0}%</td><td>${statusLabel(c.status)}</td>
+          <td>${r.status === 'open' && !myVotes.has(c.id) ? html`<form method="post" action="/gates/2/${c.id}" class="row">
+            <button name="vote" value="1" class="small">Yes</button><button name="vote" value="0" class="small">No</button></form>` : ''}</td></tr>`; })}
+        </tbody></table>` : html`<p class="small muted">Its concepts with no votes went back to the queue.</p>`}
+        <p class="small muted">Bar: ${Math.round(r.pass_share * 100)}% "yes". A concept with no votes goes back to the queue.</p>
+        ${r.status === 'open' ? html`<form method="post" action="/gates/panel/rounds/${r.id}/close" onsubmit="return confirm('Close this round now? Concepts with votes are decided; concepts with no votes go back to the queue.')"><button>Close the round now</button></form>` : ''}
+      </section>`;
+    })}
+    <details class="card" ${members.length ? '' : raw('open')}><summary>The panel <span class="muted">· ${members.length} member${members.length === 1 ? '' : 's'}</span></summary>
       <p class="small muted">Students from the UvA association. We store only their first name, email and votes, with their consent. Each one gets a personal link, no account needed.</p>
-      <table class="tbl"><tbody>${members.map(m => html`<tr><td>${m.first_name}</td><td class="small">${m.email || ''}</td>
-        <td><input class="copy small" readonly value="${config.baseUrl}/p/${m.token}"></td>
-        <td><form method="post" action="/gates/panel/members/${m.id}/delete"><button class="link danger">Delete their data</button></form></td></tr>`)}</tbody></table>
+      ${members.length ? html`<table class="tbl"><tbody>${members.map(m => html`<tr><td>${m.first_name}</td><td class="small">${m.email || ''}</td>
+        <td>${copyField(html`<input class="copy small" readonly value="${config.baseUrl}/p/${m.token}">`)}</td>
+        <td><form method="post" action="/gates/panel/members/${m.id}/delete" onsubmit="return confirm('Delete ${m.first_name}\'s name and email? Their votes stay, anonymous. This cannot be undone.')"><button class="link danger">Delete their data</button></form></td></tr>`)}</tbody></table>` : ''}
       <form method="post" action="/gates/panel/members" class="grid-form">
         <label>First name <input name="first_name" required maxlength="60"></label>
         <label>Email (optional) <input name="email" type="email" maxlength="120"></label>
         <label class="check span2"><input type="checkbox" name="consent" value="1" required> This person agreed to vote and to us storing their first name and email.</label>
         <button>Add to the panel</button>
       </form>
-      ${all(`SELECT id, closes_at FROM skill_tests WHERE status = 'voting'`).map(t => html`<p class="small">Skills test <a href="/skill-tests/${t.id}">#${t.id}</a> is open until ${localTime(t.closes_at)}: these links include its items, after any open concepts.</p>`)}
-    </section>
-    <section class="card"><h2>Open a round</h2>
-      ${ready.length ? html`<form method="post" action="/gates/panel/rounds" class="stack">
-        ${ready.map(c => html`<label class="check"><input type="checkbox" name="concept_ids" value="${c.id}" checked> <span>S${c.number} · ${c.hook}</span></label>`)}
-        <div class="grid-form"><label>Closes after (hours) <input name="hours" type="number" min="1" max="168" value="24"></label>
-        <label>Passes with at least (% "yes") <input name="pass" type="number" min="1" max="100" value="60"></label></div>
-        <button class="primary">Send to the panel</button></form>`
-      : html`<p class="muted">No concept that passed Gate 1 is waiting for the panel.</p>`}
-    </section>
-    ${rounds.map(r => {
-      const cs = all('SELECT * FROM concepts WHERE round_id = ? ORDER BY id', r.id);
-      return html`<section class="card"><div class="card-head"><h2>Round ${r.id} · sprint ${r.number}</h2>
-        <span class="pill ${r.status === 'open' ? 'warn' : 'ok'}">${r.status === 'open' ? `open until ${localTime(r.closes_at)}` : 'closed'}</span></div>
-        <table class="tbl"><thead><tr><th>Hook</th><th>Votes</th><th>% yes</th><th>Status</th><th></th></tr></thead><tbody>
-        ${cs.map(c => { const t = tally(c.id); return html`<tr><td><a href="/concepts/${c.id}">${c.hook}</a></td><td>${t.yes}/${t.n}</td>
-          <td>${t.n ? Math.round(t.share * 100) : 0}%</td><td>${statusLabel(c.status)}</td>
-          <td>${r.status === 'open' && !myVotes.has(c.id) ? html`<form method="post" action="/gates/2/${c.id}" class="row">
-            <button name="vote" value="1" class="small">Yes</button><button name="vote" value="0" class="small">No</button></form>` : ''}</td></tr>`; })}
-        </tbody></table>
-        <p class="small muted">Bar: ${Math.round(r.pass_share * 100)}% "yes".</p>
-        ${r.status === 'open' ? html`<form method="post" action="/gates/panel/rounds/${r.id}/close"><button>Close the round now</button></form>` : ''}
-      </section>`;
-    })}`));
+    </details>`));
 });
 
 gates.post('/gates/panel/members', requireUser, (req, res) => {
@@ -204,7 +215,7 @@ gates.post('/gates/panel/rounds', requireUser, (req, res) => {
       for (const c of list) run(`UPDATE concepts SET status = 'panel', round_id = ? WHERE id = ?`, Number(r.lastInsertRowid), c.id);
     }
   });
-  back(res, '/gates/panel', bySprint.size > 1 ? `${bySprint.size} rounds are open, one per sprint. Send the panel their links.` : 'The round is open. Send the panel their links.');
+  back(res, '/gates/panel', bySprint.size > 1 ? `${bySprint.size} rounds are open, one per sprint. Copy the links below and send them to the panel.` : 'The round is open. Copy the links below and send them to the panel.');
 });
 
 gates.post('/gates/panel/rounds/:id/close', requireUser, (req, res) => {
@@ -252,7 +263,7 @@ gates.get('/p/:token', (req, res) => {
           <input name="reason" maxlength="300" placeholder="Why? (optional)">
           <div class="row swipe-buttons">
             <button class="no" name="vote" value="0">No</button>
-            <button class="yes" name="vote" value="1">Yes, I'd send it</button>
+            <button class="yes primary" name="vote" value="1">Yes, I'd send it</button>
           </div>
         </form>`
       : item ? html`${itemCard(item)}

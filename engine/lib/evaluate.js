@@ -70,7 +70,18 @@ export function currentRules(sprintId) {
 
 // One verdict per channel: an organic TikTok post and a Meta ad reach different people and are counted
 // differently, so they are never compared with each other.
-function evaluateGroup(rows, rules, metric) {
+function evaluateGroup(group, rules, metric) {
+  // A variant with no numbers at all has not started: it stays out of the comparison instead of holding it at
+  // "not enough data" (a wrong or abandoned variant used to block the verdict for good).
+  const rows = group.filter(x => x.metrics.snapshots > 0 || x.metrics.results);
+  if (!rows.length) return { status: 'insufficient', text: `Not enough data: no numbers yet for ${group.map(x => x.variant.label).join(', ')}. Nothing gets decided yet.` };
+  const waiting = group.length - rows.length;
+  const note = waiting ? ` ${waiting} variant${waiting === 1 ? '' : 's'} with no numbers yet ${waiting === 1 ? 'is' : 'are'} left out until ${waiting === 1 ? 'it has' : 'they have'} some.` : '';
+  const verdict = judge(rows, rules, metric);
+  return { ...verdict, text: verdict.text + note };
+}
+
+function judge(rows, rules, metric) {
   const short = rows.filter(x => x.r.den < rules.min_sample);
   if (short.length) {
     return { status: 'insufficient',

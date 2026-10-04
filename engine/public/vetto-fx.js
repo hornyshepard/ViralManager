@@ -1,0 +1,350 @@
+// Vetto effects (beta): the morphing nav, the kinetic headings and the liquid-metal buttons.
+// Every page works without this file: it only enhances what the server already rendered.
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+// ---------------------------------------------------------------- nav: hover previews in one container that morphs between sections (after the Halden nav)
+// Mouse only, and only a shortcut: a click on a section still opens its page. Touch and keyboard never see it.
+(() => {
+  const header = document.getElementById('header'), nav = header?.querySelector('.desktop-nav'), dd = document.getElementById('dd');
+  if (!header || !nav || !dd) return;
+  const PAD = 20; // lines a panel's text up with its link's text: 8px panel padding + 12px row padding
+  const links = [...nav.querySelectorAll('.nav-link')];
+  const triggers = links.filter(l => l.dataset.menu);
+  const panels = Object.fromEntries([...dd.querySelectorAll('.dd-panel')].map(p => [p.dataset.panel, p]));
+  const order = id => links.findIndex(l => l.dataset.menu === id);
+  let current = null, closeTimer = 0, openTimer = 0;
+
+  function place(id) {
+    const p = panels[id], w = p.offsetWidth, h = p.offsetHeight;
+    const tr = triggers.find(t => t.dataset.menu === id).getBoundingClientRect(), hr = header.getBoundingClientRect();
+    let x = Math.min(Math.max(tr.left - PAD, hr.left + 12), hr.right - w - 12);
+    x -= (dd.offsetParent || header).getBoundingClientRect().left;
+    dd.style.setProperty('--x', `${x}px`); dd.style.setProperty('--w', `${w}px`); dd.style.setProperty('--h', `${h}px`);
+  }
+
+  function open(id) {
+    clearTimeout(closeTimer);
+    if (id === current) return;
+    const next = panels[id];
+    if (!current) {
+      // First open: appear in place (scale .97 → 1, fade, un-blur); position and size do not animate.
+      dd.classList.add('instant', 'snap');
+      Object.values(panels).forEach(p => { p.classList.add('snap'); delete p.dataset.state; });
+      place(id);
+      void dd.offsetWidth;
+      dd.classList.remove('snap');
+      Object.values(panels).forEach(p => p.classList.remove('snap'));
+      dd.classList.add('open');
+      requestAnimationFrame(() => dd.classList.remove('instant'));
+    } else {
+      // Switch: the container morphs, the content slides in the direction of travel with a blur crossfade.
+      const dir = order(id) > order(current) ? 1 : -1;
+      panels[current].dataset.state = dir > 0 ? 'exit-left' : 'exit-right';
+      next.classList.add('snap');
+      next.dataset.state = dir > 0 ? 'exit-right' : 'exit-left';
+      void next.offsetWidth;
+      next.classList.remove('snap');
+      place(id);
+    }
+    next.dataset.state = 'active';
+    triggers.forEach(t => t.setAttribute('aria-expanded', String(t.dataset.menu === id)));
+    current = id;
+  }
+
+  function close() {
+    clearTimeout(openTimer);
+    dd.classList.remove('open');
+    if (current) delete panels[current].dataset.state;
+    triggers.forEach(t => t.removeAttribute('aria-expanded'));
+    current = null;
+  }
+  const scheduleClose = (ms = 140) => { clearTimeout(closeTimer); closeTimer = setTimeout(close, ms); };
+
+  triggers.forEach(t => {
+    // A short wait before the first open, so a pointer that only crosses the bar does not flash a panel. Switching is instant.
+    t.addEventListener('pointerenter', e => {
+      if (e.pointerType !== 'mouse') return;
+      clearTimeout(openTimer);
+      openTimer = setTimeout(() => open(t.dataset.menu), current ? 0 : 70);
+    });
+    t.addEventListener('pointerleave', () => clearTimeout(openTimer));
+  });
+  // Sections without pages to preview close the panel, so it never points at the wrong link.
+  links.filter(l => !l.dataset.menu).forEach(l => l.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { clearTimeout(openTimer); scheduleClose(60); } }));
+  nav.addEventListener('pointerenter', () => clearTimeout(closeTimer));
+  nav.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') scheduleClose(); });
+  nav.addEventListener('focusout', e => { if (current && !nav.contains(e.relatedTarget)) scheduleClose(0); });
+  document.addEventListener('pointerdown', e => { if (current && !dd.contains(e.target)) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && current) close(); });
+  addEventListener('resize', () => { if (current) place(current); });
+  addEventListener('pageshow', close); // coming back with the Back button must not find it still open
+
+  // Radar rows: hovering a row crossfades the art preview to its own art.
+  dd.querySelectorAll('.p-media').forEach(p => {
+    const rows = [...p.querySelectorAll('.d-item')], arts = [...p.querySelectorAll('.d-media i')];
+    const pick = row => {
+      rows.forEach(r => r.classList.toggle('is-active', r === row));
+      arts.forEach(a => a.classList.toggle('is-active', a.dataset.img === row.dataset.img));
+    };
+    rows.forEach(r => { r.addEventListener('pointerenter', () => pick(r)); r.addEventListener('focus', () => pick(r)); });
+  });
+})();
+
+// ---------------------------------------------------------------- kinetic text reveal: characters, centre wave
+// After componentry's KineticTextReveal ("Character Center Wave": splitBy characters, stagger .06 s, staggerFrom centre, distance 16px).
+// Letters are graphemes (Intl.Segmenter); spaces are not animated and take no index, so delay = |(N - 1) / 2 - i| × .06 s.
+// The text stays readable for screen readers (a hidden copy); the split letters are aria-hidden.
+// Statements ([data-kinetic]) play; data-kinetic="once" plays once per session. Page titles never animate.
+(() => {
+  const STAGGER = 0.06;
+  const SPREAD_MAX = 0.6; // long titles: the wave from the centre to the edges stays within .6 s
+  const seen = (() => { try { return JSON.parse(sessionStorage.getItem('vetto-kt') || '[]'); } catch { return []; } })();
+  const remember = key => { try { sessionStorage.setItem('vetto-kt', JSON.stringify([...new Set([...seen, key])].slice(-60))); } catch {} };
+  const graphemes = text => (Intl.Segmenter ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map(s => s.segment) : [...text]);
+
+  function split(el) {
+    const text = el.textContent.replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    const parts = graphemes(text);
+    const total = parts.filter(p => p.trim()).length;
+    const centre = (total - 1) / 2;
+    const step = Math.min(STAGGER, SPREAD_MAX / Math.max(1, centre));
+    const sr = document.createElement('span');
+    sr.className = 'sr-only'; sr.textContent = text;
+    const vis = document.createElement('span');
+    vis.setAttribute('aria-hidden', 'true');
+    let i = 0, word = null;
+    for (const ch of parts) {
+      if (!ch.trim()) { vis.append(ch); word = null; continue; }
+      if (!word) { word = document.createElement('span'); word.className = 'kt-w'; vis.append(word); }
+      const mask = document.createElement('span'), c = document.createElement('span');
+      mask.className = 'kt-m'; c.className = 'kt-c'; c.textContent = ch;
+      c.style.setProperty('--d', `${(Math.abs(centre - i) * step).toFixed(3)}s`);
+      mask.append(c); word.append(mask);
+      i++;
+    }
+    el.replaceChildren(sr, vis);
+  }
+
+  // Only statements move (the login, the landing, the Home line once per session); working pages' titles stay still.
+  const titles = [...document.querySelectorAll('[data-kinetic]')].filter(el => {
+    if (el.dataset.kinetic !== 'once') return true;
+    if (seen.includes('statement:' + location.pathname)) return false;
+    remember('statement:' + location.pathname); return true;
+  });
+  titles.forEach(split);
+})();
+
+// ---------------------------------------------------------------- primary buttons: a light pill with the brand ring (Spectrum)
+// After LiquidMetalButton (React), recoloured for Vetto: a 2px ring of the seven gradient colours (Paper Shaders' meshGradient).
+// The ring is still at rest and moves only under the pointer and on press: an idle loop would read as "working".
+// At rest the ring is plain CSS, painted with the page, so nothing changes while a page loads.
+// The shader mounts on the first hover or focus and fades in over it; without WebGL the CSS ring stays.
+(async () => {
+  const buttons = [...document.querySelectorAll('button.primary, a.button.primary')];
+  if (!buttons.length) return;
+  buttons.forEach(b => {
+    if (!b.querySelector(':scope > .lm')) b.insertAdjacentHTML('afterbegin', '<span class="lm" aria-hidden="true"></span><span class="rp" aria-hidden="true"></span>');
+    b.addEventListener('pointerdown', e => {
+      if (reduce.matches) return;
+      const r = b.getBoundingClientRect(), s = document.createElement('span');
+      s.className = 'ripple'; s.style.left = `${e.clientX - r.left}px`; s.style.top = `${e.clientY - r.top}px`;
+      b.querySelector(':scope > .rp').append(s); setTimeout(() => s.remove(), 600);
+    });
+  });
+
+  let ShaderMount, mesh, getColor;
+  try {
+    [{ ShaderMount }, { meshGradientFragmentShader: mesh }, { getShaderColorFromString: getColor }] = await Promise.all([
+      import('/static/vendor/shaders/shader-mount.js'), import('/static/vendor/shaders/shaders/mesh-gradient.js'),
+      import('/static/vendor/shaders/get-shader-color-from-string.js'),
+    ]);
+  } catch { return; } // the CSS ring stays
+
+  const COLORS = ['#FC1D1D', '#FEA048', '#FCDB1D', '#1DFC72', '#3CE2FF', '#421DFC', '#FE48B7'].map(getColor);
+  const uniforms = { u_fit: 0, u_scale: 1, u_rotation: 0, u_offsetX: 0, u_offsetY: 0, u_originX: 0.5, u_originY: 0.5, u_worldWidth: 0, u_worldHeight: 0,
+    u_colors: COLORS, u_colorsCount: COLORS.length, u_distortion: 0.8, u_swirl: 0.35, u_grainMixer: 0, u_grainOverlay: 0 };
+  const HOVER = 1.2, PRESS = 2.4;
+  const MAX_LIVE = 8; // browsers cap live WebGL contexts (~16); the rest keep the CSS ring
+  const live = new Map();
+  const mount = b => {
+    if (live.has(b) || live.size >= MAX_LIVE) return;
+    const lm = b.querySelector(':scope > .lm');
+    try { live.set(b, new ShaderMount(lm, mesh, uniforms, undefined, 0, 5000, 2)); } catch { return; }
+    requestAnimationFrame(() => requestAnimationFrame(() => lm.classList.add('on'))); // after its first frame is drawn
+  };
+  buttons.forEach(b => {
+    const set = v => { mount(b); live.get(b)?.setSpeed(reduce.matches ? 0 : v); };
+    b.addEventListener('pointerenter', () => set(HOVER));
+    b.addEventListener('pointerleave', () => set(0));
+    b.addEventListener('focus', () => set(HOVER));
+    b.addEventListener('blur', () => set(0));
+    b.addEventListener('click', () => { set(PRESS); setTimeout(() => set(b.matches(':hover') ? HOVER : 0), 300); });
+  });
+})();
+
+// ---------------------------------------------------------------- spell-ui behaviours, ported (github.com/xxtomm/spell-ui, MIT)
+(() => {
+  const svg = (cls, inner, box = '0 0 24 24') => `<svg class="${cls}" viewBox="${box}" aria-hidden="true">${inner}</svg>`;
+
+  // flow-button (shown on the design page only: in the app a moving outline reads as loading). Measured once and on resize.
+  const ro = new ResizeObserver(entries => entries.forEach(({ target: b }) => {
+    const w = b.offsetWidth, h = b.offsetHeight, r = Math.min(h / 2, parseFloat(getComputedStyle(b).borderTopLeftRadius) || 0);
+    const line = b.querySelector(':scope > .flow-line');
+    line.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    const rect = line.firstElementChild;
+    Object.entries({ x: .5, y: .5, width: w - 1, height: h - 1, rx: r, ry: r }).forEach(([k, v]) => rect.setAttribute(k, v));
+  }));
+  document.querySelectorAll('.flow-demo').forEach(b => {
+    if (b.closest('.swipe-buttons, .scores, .auth-card') || b.querySelector(':scope > .flow-line')) return;
+    b.classList.add('flow');
+    b.insertAdjacentHTML('beforeend', '<svg class="flow-line" preserveAspectRatio="none" aria-hidden="true"><rect/></svg>');
+    ro.observe(b);
+  });
+
+  // copy-button: rendered by the server next to every read-only copy field (copyField in lib/html.js).
+  document.querySelectorAll('.copy-wrap > .copy-btn').forEach(btn => {
+    const field = btn.parentElement.querySelector('.copy');
+    let t = 0;
+    btn.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(field.value); } catch { field.select(); document.execCommand?.('copy'); }
+      btn.classList.add('done'); btn.setAttribute('aria-label', 'Copied');
+      clearTimeout(t); t = setTimeout(() => { btn.classList.remove('done'); btn.setAttribute('aria-label', 'Copy'); }, 1500);
+    });
+  });
+
+  // animated-checkbox: the tick draws itself.
+  document.querySelectorAll('label.check input[type=checkbox], .todo input[type=checkbox], .ck-demo').forEach(input => {
+    if (input.parentElement.classList.contains('ck')) return;
+    const box = document.createElement('span');
+    box.className = 'ck';
+    input.replaceWith(box); box.append(input);
+    box.insertAdjacentHTML('beforeend', svg('', '<path pathLength="1" d="M 0 4.5 L 3.182 8 L 10 0" transform="translate(5 6)"/>', '0 0 20 20'));
+  });
+
+  // shimmer-text on "…" status lines (Analyzing…, Grouping…, writing…).
+  document.querySelectorAll('main p.muted, main span.muted, main td, [data-shimmer]').forEach(el => {
+    if (el.children.length || !/…\s*$/.test(el.textContent)) return;
+    el.classList.add('shimmer');
+  });
+
+  // fallback-avatar: a colour pair from the name's hash, taken from the brand spectrum.
+  const SPECTRUM = ['--v-red', '--v-orange', '--v-yellow', '--v-green', '--v-cyan', '--v-indigo', '--v-pink'];
+  const hash = s => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+  // The account's avatar is rendered by the server (avatar in lib/html.js); this is for the design page's examples.
+  document.querySelectorAll('[data-avatar]').forEach(el => {
+    const name = el.dataset.avatar || el.textContent.trim(), h = hash(name);
+    const a = document.createElement('span');
+    a.className = 'avatar-g'; a.setAttribute('aria-hidden', 'true');
+    a.style.setProperty('--a1', `var(${SPECTRUM[h % 7]})`);
+    a.style.setProperty('--a2', `var(${SPECTRUM[(h >>> 3) % 7 === h % 7 ? (h + 3) % 7 : (h >>> 3) % 7]})`);
+    el.before(a);
+  });
+
+  // special-text: scramble, then decode (two phases at `speed` ms a step), when it scrolls into view.
+  const GLYPHS = '_!X$0-+*#';
+  const rand = prev => { let c; do { c = GLYPHS[Math.floor(Math.random() * GLYPHS.length)]; } while (c === prev); return c; };
+  const scramble = el => {
+    const text = el.dataset.text || el.textContent, speed = Number(el.dataset.scramble) || 20;
+    el.dataset.text = text; el.setAttribute('aria-label', text);
+    let phase = 1, step = 0;
+    const id = setInterval(() => {
+      const out = [];
+      if (phase === 1) {
+        const len = Math.min(step + 1, text.length);
+        for (let i = 0; i < len; i++) out.push(rand(out[i - 1]));
+        for (let i = len; i < text.length; i++) out.push(' ');
+        if (++step >= text.length * 2) { phase = 2; step = 0; }
+      } else {
+        const shown = Math.floor(step / 2);
+        for (let i = 0; i < shown && i < text.length; i++) out.push(text[i]);
+        if (shown < text.length) out.push(step % 2 ? rand() : '_');
+        for (let i = out.length; i < text.length; i++) out.push(rand());
+        if (++step >= text.length * 2) { clearInterval(id); el.textContent = text; return; }
+      }
+      el.textContent = out.join('');
+    }, speed);
+  };
+
+  // words-stagger: per word, .1 s apart.
+  document.querySelectorAll('[data-words]').forEach(el => {
+    const words = el.textContent.trim().split(/\s+/);
+    el.setAttribute('aria-label', el.textContent.trim());
+    el.innerHTML = words.map((w, i) => `<span class="ws-w" aria-hidden="true" style="--d:${(i * 0.1).toFixed(2)}s">${w.replace(/[<&]/g, c => (c === '<' ? '&lt;' : '&amp;'))}</span>`).join(' ');
+  });
+
+  // Things that start when they scroll into view: scramble, highlight.
+  const io = new IntersectionObserver(entries => entries.forEach(({ target, isIntersecting }) => {
+    if (!isIntersecting) return;
+    io.unobserve(target);
+    if (target.matches('[data-scramble]') && !reduce.matches) scramble(target);
+    if (target.matches('.hl')) target.classList.add('in');
+  }), { rootMargin: '-60px 0px' });
+  document.querySelectorAll('[data-scramble], .hl').forEach(el => io.observe(el));
+
+  // "Play again" on the design page: CSS animations restart on a fresh copy of the element.
+  document.querySelectorAll('[data-replay]').forEach(btn => btn.addEventListener('click', () => {
+    const scope = btn.closest('.card') || document;
+    scope.querySelectorAll('[data-kinetic], [data-words]').forEach(el => el.replaceWith(el.cloneNode(true)));
+    scope.querySelectorAll('.hl').forEach(el => { el.classList.remove('in'); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in'))); });
+    if (!reduce.matches) scope.querySelectorAll('[data-scramble]').forEach(scramble);
+  }));
+
+  // Clamped paragraphs (a long hypothesis) open on click.
+  document.querySelectorAll('.clamp').forEach(el => {
+    if (el.scrollHeight <= el.clientHeight + 2) { el.style.cursor = 'auto'; return; }
+    el.title = 'Show all'; el.addEventListener('click', () => el.classList.toggle('open'));
+  });
+
+  // Document textareas grow with their text; a form with data-dirty shows its save bar once something changes.
+  const grow = t => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; };
+  // Browsers with field-sizing size them in CSS from the first frame; the others grow here.
+  if (!CSS.supports('field-sizing', 'content')) document.querySelectorAll('.doc textarea').forEach(t => { grow(t); t.addEventListener('input', () => grow(t)); });
+  document.querySelectorAll('form[data-dirty]').forEach(f => f.addEventListener('input', () => f.classList.add('dirty'), { once: true }));
+
+  // Filters apply as soon as they change (the Apply button stays for a page without JS).
+  document.querySelectorAll('form[data-auto]').forEach(f => f.addEventListener('change', () => f.requestSubmit()));
+
+  // kbd: a chip shows as pressed while its key is held.
+  const keys = [...document.querySelectorAll('kbd[data-key]')];
+  if (keys.length) {
+    const set = (e, on) => keys.filter(k => k.dataset.key.toLowerCase() === e.key.toLowerCase()).forEach(k => k.classList.toggle('on', on));
+    addEventListener('keydown', e => set(e, true));
+    addEventListener('keyup', e => set(e, false));
+  }
+})();
+
+// ---------------------------------------------------------------- landing (after open-design.ai): reveals, the glass bar, the statement that fills as you scroll
+(() => {
+  const land = document.body.classList.contains('landing');
+  if (!land) return;
+  const bar = document.querySelector('.l-nav');
+  const onScroll = () => bar?.classList.toggle('condensed', scrollY > 24);
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+
+  const io = new IntersectionObserver(entries => entries.forEach(({ target, isIntersecting }) => {
+    if (isIntersecting) { target.dataset.revealed = 'true'; io.unobserve(target); }
+  }), { rootMargin: '0px 0px -12% 0px' });
+  document.querySelectorAll('[data-reveal]').forEach(el => io.observe(el));
+
+  // The statement: each character goes from faint to ink as it passes the middle of the screen, with a brand colour in between.
+  const fill = document.querySelector('[data-fill]');
+  if (fill && !reduce.matches) {
+    const text = fill.textContent.trim();
+    fill.setAttribute('aria-label', text);
+    const SPECTRUM = ['--v-red', '--v-orange', '--v-yellow', '--v-green', '--v-cyan', '--v-indigo', '--v-pink'];
+    fill.innerHTML = text.split(/(\s+)/).map(w => (/^\s+$/.test(w) ? w : `<span class="f-w" aria-hidden="true">${[...w].map(c => `<span class="f-c">${c.replace(/[<&]/g, x => (x === '<' ? '&lt;' : '&amp;'))}</span>`).join('')}</span>`)).join('');
+    const chars = [...fill.querySelectorAll('.f-c')];
+    chars.forEach((c, i) => c.style.setProperty('--hi', `var(${SPECTRUM[i % 7]})`));
+    let raf = 0;
+    const paint = () => {
+      raf = 0;
+      const r = fill.getBoundingClientRect(), vh = innerHeight;
+      const p = Math.min(1, Math.max(0, (vh * 0.78 - r.top) / (r.height + vh * 0.35)));
+      const lit = p * chars.length;
+      chars.forEach((c, i) => { c.dataset.s = i < lit - 6 ? 'on' : i < lit ? 'hi' : ''; });
+    };
+    addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(paint); }, { passive: true });
+    paint();
+  }
+})();

@@ -4,7 +4,7 @@
 // - /units/:id?view=showcase: only the finished pieces, best first, with their hook and anchor, and the ads: for the team.
 // Files are served by the production routes (/productions/:id/file/:n) and the Radar's frames (/radar/:id/media/:file).
 import { Router } from 'express';
-import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { json } from '../lib/db.js';
 import { modes } from '../lib/config.js';
@@ -224,6 +224,7 @@ units.get('/units', requireUser, (req, res) => {
   res.send(page(req, 'Content units', html`${css}
     ${flash(req)}
     ${pageHead({ title: 'Content units', lead: 'Each Radar save and everything made from it: the original, the adaptations, the pieces and their variants, and the ad suggestions. Newest save first.' })}
+    ${tabs(UNIT_TABS, req.path)}
     <div class="cards">${list.map(x => html`<a class="card item unit-item" href="/units/${x.id}">
       <div class="row between"><b>${x.format || x.author || `Radar save #${x.id}`}</b><span class="small muted">#${x.id}</span></div>
       ${x.why ? html`<p class="why clip">"${x.why}"</p>` : ''}
