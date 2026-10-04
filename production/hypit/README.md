@@ -19,10 +19,22 @@ npm install                                # installs the local Provider package
 cp hypit.runtime.example.json hypit.runtime.json   # then set accountId
 cp ~/Documents/blob-framework/ref/source-sheet.png assets/blob-sheet.png
 cp ../brand/fonts/BarlowCondensed-Bold.ttf ../brand/fonts/OFL.txt assets/fonts/
+set -a && . ../../engine/.env && set +a     # the worker needs the Cloudflare key in its environment
 hypit runtime up                           # local render browser and media tools
 ```
 
 The API token is read from the environment variable `CLOUDFLARE_API_TOKEN` (the engine's `.env`). It is never written into a Hypit file.
+
+The Provider runs inside Hypit's worker, so the token must be in the **worker's** environment, not only in the shell that runs `hypit build`. A worker started without it makes every generated build fail with "credential apiToken is unavailable from env:CLOUDFLARE_API_TOKEN", before any paid call. To restart the worker, for example after the Provider changes, check that no build is running, then:
+
+```sh
+hypit activity                             # Active Builds must be 0
+hypit runtime down
+set -a && . ../../engine/.env && set +a
+hypit runtime up
+```
+
+When the worker is down, the engine's next build starts it with the engine's environment, which has the token.
 
 ## Make a video
 
