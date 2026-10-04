@@ -43,6 +43,16 @@ On 4 Oct 2026 four external sources were reviewed for the platform:
 
 If open decision 1 goes to Hypit, stages 2 to 4 replace the video part of phase A and the `make_videos.py` worker of phase B. The Claude key part of phase A stays. Whatever a stage takes from these sources goes into [../creative/SOURCES.md](../creative/SOURCES.md).
 
+**Status on 4 Oct 2026:**
+- Stage 0 is done.
+- Stage 1, the swap test, is merged (#10).
+- Stage 2, the Hypit trial, is merged (#12). The first video cost about $1.49.
+- Stage 3, the shot list, is merged (#11).
+- Stages 4 and 7 are merged as **Productions** (#13), for Radar adaptations and uploaded footage and photos. Still open in them:
+  - Produce from a sprint concept's own page;
+  - Gate 2 showing the video.
+- Stages 5 and 6 are not started.
+
 | Stage | Build | Done when | Size |
 |---|---|---|---|
 | 0. Decide | Merge PR #8 (skills test, generation log), because every later stage is measured with it. Providers: decided on 4 Oct 2026, everything through the Cloudflare API (see "Generation through Cloudflare" below). Settle the Hypit license (section 4). Download the PYNK zips only if their license allows | Done on 4 Oct 2026: PR #8 is on `main` and the provider is Cloudflare | S |
