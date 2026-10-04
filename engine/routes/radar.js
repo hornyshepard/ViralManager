@@ -239,7 +239,7 @@ function adaptationsView(a, i) {
   const latest = latestByAdaptation(i.id);
   const uploads = uploadsFor(i.id);
   return html`<h3 id="adaptations">FeedMe adaptations</h3>
-    <p class="small muted">The strongest first, written from the Brand brain, the ADC notes and what our tests say. Write the shot list for one, with or without BLOB, then generate its video; or adapt your own footage or photo with it.</p>
+    <p class="small muted">The strongest first, written from the Brand brain and the ADC notes. Write the shot list for one, with or without BLOB, then generate its video; or adapt your own footage or photo with it.</p>
     <div class="cards">${a.adaptations.map((x, n) => html`<div class="card adaptation-card">
       <b>${n + 1}. ${x.title}</b> ${x.mascot ? html`<span class="pill">BLOB fits</span>` : ''}<p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p>
       ${productionLine(latest[n])}

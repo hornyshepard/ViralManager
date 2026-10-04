@@ -171,7 +171,9 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
           <span class="meta">${[c.angle, tagLine(c)].filter(Boolean).join(' · ')}${c.parent_id ? ` · variation of #${c.parent_id}${c.changed ? `, changes ${json(c.changed, []).join(' + ')}` : ''}` : ''}</span>
           ${linkText(c) ? html`<span class="meta">${linkText(c)}</span>` : ''}
           ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}
-          ${!hidden && c.swap_test ? html`<span class="meta">swap test: ${swaptest.badge(json(c.swap_test, null))}</span>` : ''}</td>
+          ${c.anchor ? html`<span class="meta">anchor: ${swaptest.anchorText(c)}</span>` : ''}
+          ${!hidden && c.swap_test ? html`<span class="meta">swap test: ${swaptest.badge(json(c.swap_test, null))}</span>` : ''}
+          ${!hidden ? swaptest.rewriteNote(c.swap_rewrite) : ''}</td>
         <td>${c.format}</td><td class="num">${hidden ? '–' : `${c.prescore}/5`}</td><td class="num">${hidden ? '–' : testsText(c)}</td>
         <td class="num">${c.g1 ? `${c.g1}/5` : '–'}</td><td>${statusPill(c.status)}</td></tr>`; })}</tbody></table></div>
       <p class="small muted">Claude's pre-score, hook tests and swap test show only after Gate 1, so they do not sway the vote. The swap test asks whether another brand could post the concept unchanged.</p>`
@@ -198,7 +200,9 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
           return html`<li><b>${l.text}</b> <span class="small muted">${[l.angle && `for "${l.angle}"`, l.angle_type, l.hook_type && `${l.hook_type} hook`].filter(Boolean).join(' · ')}</span>
             ${linkText(l) ? html`<span class="meta">${linkText(l)}</span>` : ''}${l.why ? html`<span class="meta">${l.why}</span>` : ''}
             ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}
-            ${l.swap_test ? html`<span class="meta">swap test: ${swaptest.badge(json(l.swap_test, null))}</span>` : ''}</li>`;
+            ${l.anchor ? html`<span class="meta">anchor: ${swaptest.anchorText(l)}</span>` : ''}
+            ${l.swap_test ? html`<span class="meta">swap test: ${swaptest.badge(json(l.swap_test, null))}</span>` : ''}
+            ${swaptest.rewriteNote(l.swap_rewrite)}</li>`;
         })}</ul>` : '';
       })}
       ${lines.length ? '' : html`<p class="muted">No lines yet.</p>`}
@@ -286,13 +290,14 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         ${json(c.rules_used, []).length ? html`<dt>Rulebook</dt><dd>leans on ${json(c.rules_used, []).join(', ')}</dd>` : ''}
         <dt>Mechanism</dt><dd>${c.mechanism || '–'}</dd>
         <dt>Format</dt><dd>${c.format || '–'}</dd><dt>Codes</dt><dd>${c.codes_used || '–'}</dd>
+        <dt>Anchor</dt><dd>${swaptest.anchorText(c) || '–'}</dd>
         <dt>Claude pre-score</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : c.prescore ? `${c.prescore}/5 · ${c.prescore_reason}` : '–'} <span class="small muted">(rulebook v${c.brand_version}, ${c.source})</span></dd>
         <dt>From the Radar</dt><dd>${radar.length ? radar.map(id => html`<a href="/radar/${id}">#${id}</a> `) : '–'}</dd>
         <dt>Tags</dt><dd>${tagLine(c) || '–'} ${c.playbook_version ? html`<span class="small muted">(playbook ${c.playbook_version})</span>` : ''}</dd>
         <dt>Hook tests</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : checksOf(c) ? `${testsText(c)}${failedTests(c).length ? ` · fails: ${failedTests(c).join(', ').replace(/_/g, ' ')}` : ''}` : '–'}</dd>
         ${c.parent_id ? html`<dt>Variation</dt><dd>of <a href="/concepts/${c.parent_id}">#${c.parent_id}</a>${c.changed ? ` · changes ${json(c.changed, []).join(' + ')}` : ''}${c.kept ? ` · keeps ${c.kept}` : ''}</dd>` : ''}
         <dt>Hook audit</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : auditText(c)}</dd>
-        <dt>Swap test</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : swaptest.badge(json(c.swap_test, null))}</dd>
+        <dt>Swap test</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : html`${swaptest.badge(json(c.swap_test, null))} ${swaptest.rewriteNote(c.swap_rewrite)}`}</dd>
         <dt>Copy check</dt><dd>${lint(c.hook, { onScreen: true }).join(', ') || 'clean'}</dd></dl>
     </section>
     <section class="card">

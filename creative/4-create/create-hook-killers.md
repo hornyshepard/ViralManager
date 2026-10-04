@@ -10,10 +10,10 @@ A hook has one second to do two jobs: the viewer knows what it is about, and an 
 
 | killer | The hook fails when | FeedMe fix |
 |---|---|---|
-| delay | the subject arrives late: a greeting, "okay so", "let me explain" | cut everything before the subject: "02:47. Fridge: empty." |
+| delay | the subject arrives late: a greeting, "okay so", "let me explain" | cut everything before the subject |
 | confusion | it needs a second read: nested clauses, abstract words | one idea per line, in words a friend would say |
-| irrelevance | it is about us, not the viewer: "We made dinner easier" | name their moment: "“Anything is fine.” The group chat, 45 minutes later." |
-| disinterest | clear and relevant, but nothing is left open | put what they believe (A) against what the video shows (B): "The group chat won't decide. Your thumb will." |
+| irrelevance | it is about us, not the viewer: "We made dinner easier" | name their moment, in their words |
+| disinterest | clear and relevant, but nothing is left open | put what they believe (A) against what FeedMe shows (B) |
 
 Rules:
 - The A-against-B contrast must stay believable. A claim outside what the viewer can believe reads as bait.

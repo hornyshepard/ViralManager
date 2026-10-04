@@ -214,6 +214,7 @@ Could another brand post this unchanged? If it could, it is generic. The questio
   - **any brand** could post it, e.g. a bank or a gym.
   Like the hook audit, a verdict that another brand could post it counts only with the quoted words; without them it is **unclear**.
 - **When it runs:** after the concepts or lines are saved, in a trace of its own (task `swap`, no skills side). A failed check leaves them unchecked and never loses the work. In a skills test, all sides go to the judge mixed, in a fixed shuffled order, before the vote opens.
+- **One rewrite.** In a sprint, every concept or line judged "any food app" or "any brand" goes back to Claude once, with the quoted words, to be rebuilt on a FeedMe anchor (task `rewrite`). The judge checks the new version. It replaces the original only when only FeedMe could post it; otherwise the original stays. Both versions are kept and shown after Gate 1. There is never a second rewrite. Skills tests skip this step, so their sides measure the writing alone.
 - **Where it shows:**
   - concepts: hidden until Gate 1, like the pre-score; after the vote, in the confirmation, on the sprint page and on the concept;
   - lines: at once;
@@ -278,6 +279,12 @@ The two note systems do different jobs:
 - The ADC knowledge base (backend only, see "Knowledge base (ADC)") supplies principles. The engine picks notes by relevance, and Claude cites them in `kb_refs`.
 - The slip-box supplies the team's own rules. They always go in for the task, and their vocabularies are checked in code.
 
+- **Brand first** (`../system/CONTENT-BRAIN.md`, section 2). Skills test #1 found the lines written with the slip-box more generic than those without, because they copied its example lines. So:
+  - the rulebook comes first in every prompt and wins when a note disagrees;
+  - the slip-box gives shapes and methods, never lines to reuse;
+  - every concept and line names its **anchor**: what only FeedMe has that it is built on (what the app does, the name play, the mascot, the common enemy, an Offer feature), and the words that carry it. It shows on the sprint page, the concept page and at Gate 1;
+  - the Brand brain has empty **Offer** and **Audience** sections, each with a guide. An empty section never reaches a prompt, and the page lists what is still empty;
+  - demo text never goes into the rulebook from Gate 1, and any already there is removed at start.
 - **Every concept and line is tied to the brief:**
   - the sprint angle it serves, in the sprint's own words;
   - one sentence on how it carries the Core Message;
@@ -340,8 +347,10 @@ Twelve more suites:
   - FeedMe's name is hidden from the judge;
   - the verdict stays hidden until Gate 1;
   - a failed check keeps the work;
+  - the one rewrite: only what failed goes back, a rewrite that fails again leaves the original, one that passes replaces it, and both show;
   - batches and answer numbering;
   - the totals in `npm run gen:report`.
+- `test/brand-first.test.js` checks the Offer and Audience sections (empty, kept out of prompts until filled), the demo text clean-up, the brand-first prompt headers and the anchor, and that the slip-box no longer holds the copied example lines.
 - `test/shot-list.test.js` covers the shot list:
   - the lock: at most three people, no duplicates, and BLOB on top, with its look from the reference sheet, also when only a shot names it;
   - the billed seconds;

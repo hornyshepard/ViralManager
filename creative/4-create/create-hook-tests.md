@@ -12,7 +12,7 @@ Every hook gets a pass or fail on each test. These are the `hook_checks`. Be str
 |---|---|
 | 3_second | someone scrolling with the sound off understands it in 3 seconds |
 | specific | it names a concrete time, place, object, number or phrase, not a category ("food", "hunger") |
-| relevant | a student in Amsterdam recognises their own week in it |
+| relevant | someone from the rulebook's ICP section recognises their own week in it |
 | curiosity_gap | it opens a question that the video answers |
 | true | no invented feature, claim, quote, statistic or customer ([[create-claims]]) |
 | platform_fit | it reads like a TikTok someone would post, not like an ad |

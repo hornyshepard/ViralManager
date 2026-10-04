@@ -46,6 +46,7 @@ gates.get('/gates', requireUser, (req, res) => {
         <h2 class="hook">${c.hook}</h2>
         <p><b>Mechanism:</b> ${c.mechanism || '–'}</p>
         <p><b>Codes:</b> ${c.codes_used || '–'}</p>
+        ${c.anchor ? html`<p><b>Only FeedMe because:</b> ${swaptest.anchorText(c)}</p>` : ''}
         ${c.message_link ? html`<p><b>Core Message link:</b> ${c.message_link}</p>` : ''}
         <p class="small muted">Core Message: "${c.core_message}"</p>
       </article>
@@ -76,12 +77,13 @@ gates.post('/gates/1/:id', requireUser, requireAdmin, (req, res, next) => {
   tx(() => {
     run('INSERT INTO gate_votes (concept_id, gate, user_id, vote, score, reason) VALUES (?, 1, ?, ?, ?, ?)', c.id, req.user.id, vote, score, reason);
     run('UPDATE concepts SET status = ? WHERE id = ?', vote ? 'brand_ok' : 'brand_no', c.id);
-    if (req.body.as_example) {
+    // Demo text never goes into the rulebook: it would reach every prompt.
+    if (req.body.as_example && !c.hook.includes('[demo]')) {
       const col = vote ? 'yes_example' : 'no_example';
       run(`UPDATE brand_rules SET ${col} = TRIM(${col} || char(10) || ?) WHERE id = ?`, c.hook.slice(0, 300), Number(req.body.rule_id));
     }
   });
-  if (req.body.as_example) snapshotBrand(req.user.id);
+  if (req.body.as_example && !c.hook.includes('[demo]')) snapshotBrand(req.user.id);
   const swap = json(c.swap_test, null);
   const claudeSaid = `${c.prescore ? ` Claude had given it ${c.prescore}/5.` : ''}${swap ? ` Swap test: ${swaptest.text(swap)}.` : ''}`;
   back(res, '/gates', (vote ? 'Passed. It goes to the panel.' : 'Rejected, with a reason.') + claudeSaid);

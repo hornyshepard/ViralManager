@@ -15,7 +15,7 @@ Each variation records:
 Elements: hook, situation, format, visual, awareness, territory.
 
 The five moves, one per variation in an Iterate ×5:
-1. **New hook type**, same situation and picture. Identity becomes specificity: "“Anything is fine.”" turns into "45 minutes. 6 people. 0 decisions."
+1. **New hook type**, same situation and picture. Identity becomes specificity: the phrase people say turns into the exact numbers of that moment.
 2. **New situation**, same tension and hook type. The group chat on a Friday becomes the group chat after an exam.
 3. **New format**, same joke. A skit becomes a POV, then a static, then a carousel.
 4. **One awareness step closer to the product.** Problem-aware becomes product-aware: the same joke, ending on the feature by name ("Tap Surprise me").
