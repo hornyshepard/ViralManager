@@ -94,10 +94,12 @@ export function downloadError(stderr = '', platform = 'tiktok') {
   return line ? `The video could not be downloaded: ${line.slice(0, 160)}` : 'The video could not be downloaded.';
 }
 
-async function download(url, dir, platform) {
+// TikTok also serves its "download" file, with the watermark; `clean` asks for the files without it first.
+export const NO_WATERMARK = 'b[ext=mp4][format_note!*=watermark]/bv*[format_note!*=watermark]+ba/b[ext=mp4]/bv*+ba/b';
+export async function download(url, dir, platform, { clean = false } = {}) {
   try {
     await sh('yt-dlp', ['--no-playlist', '--no-progress', '--ignore-config', '--write-info-json',
-      '-f', 'b[ext=mp4]/bv*+ba/b', '--merge-output-format', 'mp4', '-o', path.join(dir, 'video.%(ext)s'), '--', url], 240000);
+      '-f', clean ? NO_WATERMARK : 'b[ext=mp4]/bv*+ba/b', '--merge-output-format', 'mp4', '-o', path.join(dir, 'video.%(ext)s'), '--', url], 240000);
   } catch (e) {
     throw new Error(e.killed ? 'The download took longer than 4 minutes and was stopped.' : downloadError(e.stderr, platform));
   }
