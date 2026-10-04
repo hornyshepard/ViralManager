@@ -1,0 +1,222 @@
+// Productions (lib/production.js, routes/productions.js): a Radar save's adaptation becomes a shot list, then a video
+// after Dumitru approves the estimate; someone's own video or photo gets the words and the FeedMe design.
+// Claude runs in demo mode; Hypit is replaced by a fake runner that hands back a small generated MP4 (ffmpeg).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-prod-'));
+const hypitDir = path.join(dir, 'hypit');
+for (const f of ['hypit.runtime.json', 'assets/fonts/BarlowCondensed-Bold.ttf', 'assets/blob-sheet.png']) {
+  fs.mkdirSync(path.dirname(path.join(hypitDir, f)), { recursive: true });
+  fs.writeFileSync(path.join(hypitDir, f), 'x');
+}
+Object.assign(process.env, {
+  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
+  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '3', APP_PASSWORD: 'test-password-only',
+  ANTHROPIC_API_KEY: '', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
+  CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+});
+
+// A 2 s 9:16 clip and a photo, made locally, stand in for what Hypit and a person would supply.
+const clip = path.join(dir, 'clip.mp4');
+const photo = path.join(dir, 'photo.jpg');
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '2', '-pix_fmt', 'yuv420p', clip]);
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=600x800', '-frames:v', '1', photo]);
+const longClip = path.join(dir, 'long.mp4');
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '6', '-pix_fmt', 'yuv420p', '-shortest', longClip]);
+
+const production = await import('../lib/production.js');
+const jobs = await import('../lib/jobs.js');
+const { createApp } = await import('../server.js');
+const { one, run } = await import('../lib/db.js');
+
+const builds = [];
+production.setRunner({
+  available: () => true,
+  build: async ({ runFile, onBuild, onProgress }) => { builds.push(runFile); onBuild('bld_test_1'); onProgress('3/12 steps · Generating'); return 'bld_test_1'; },
+  get: async ({ to }) => { fs.copyFileSync(clip, to); return to; },
+});
+
+let server, base;
+const cookies = {};
+before(async () => {
+  server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  for (const uid of [1, 2]) {
+    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    cookies[uid] = r.headers.get('set-cookie').split(';')[0];
+  }
+});
+after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+const get = async (u, uid = 1) => { const r = await fetch(base + u, { headers: { cookie: cookies[uid] } }); return { status: r.status, text: await r.text(), headers: r.headers }; };
+const post = (u, body, uid = 1) => fetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie: cookies[uid], 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
+const postFile = (u, file, type, fields = {}, uid = 1) => {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  fd.append('file', new Blob([fs.readFileSync(file)], { type }), path.basename(file));
+  return fetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie: cookies[uid] }, body: fd });
+};
+const until = async (fn, ms = 8000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 20)); } };
+const msg = r => decodeURIComponent(new URL(r.headers.get('location'), base).searchParams.get('err') || new URL(r.headers.get('location'), base).searchParams.get('ok') || '');
+
+const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?)`,
+  `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, signal).lastInsertRowid);
+
+let itemId;
+test('a new save arrives with its strongest adaptation written as a shot list; studies do not', async () => {
+  itemId = save();
+  await jobs.analyzeRadar(itemId);
+  await until(() => one('SELECT script_status FROM productions WHERE radar_item_id = ?', itemId)?.script_status === 'done');
+  const p = one('SELECT * FROM productions WHERE radar_item_id = ?', itemId);
+  assert.equal(p.adaptation, 0);
+  assert.equal(p.auto, 1);
+  assert.equal(p.mascot, 0, 'the first demo adaptation says people, not BLOB');
+  assert.equal(p.status, 'draft');
+  const sc = JSON.parse(p.script);
+  assert.ok(sc.locked && sc.shots.length);
+  assert.ok(!sc.locked.cast.some(c => c.mascot), 'no mascot when it is off');
+  assert.equal(p.estimate_usd, production.estimate(sc).usd);
+
+  await jobs.relabelRadar(itemId);
+  assert.equal(one('SELECT COUNT(*) n FROM productions WHERE radar_item_id = ?', itemId).n, 1, 'relabelling does not write another');
+  const study = save('study');
+  await jobs.analyzeRadar(study);
+  assert.equal(one('SELECT COUNT(*) n FROM productions WHERE radar_item_id = ?', study).n, 0, 'account studies are not developed');
+});
+
+test('the Radar page offers every adaptation, with or without BLOB, and the upload', async () => {
+  const page = (await get(`/radar/${itemId}`)).text;
+  assert.match(page, /FeedMe adaptations/);
+  assert.match(page, /<span class="pill">BLOB fits<\/span>/, 'the second demo adaptation suggests BLOB');
+  assert.match(page, new RegExp(`action="/radar/${itemId}/adaptations/1/develop"`));
+  assert.match(page, /Write the shot list again/, 'the auto-written one can be rewritten');
+  assert.match(page, /about \$\d+\.\d\d to generate/);
+  assert.match(page, /Adapt your own footage or photo/);
+
+  const r = await post(`/radar/${itemId}/adaptations/1/develop`, { mascot: '1', duration: '8' }, 2);
+  assert.equal(r.status, 302, 'Alina can write a shot list');
+  const pid = Number(r.headers.get('location').split('/').pop());
+  await until(() => production.get(pid).script_status === 'done');
+  const p = production.get(pid);
+  assert.equal(p.mascot, 1);
+  assert.equal(p.duration, 8);
+  assert.ok(JSON.parse(p.script).locked.cast.some(c => c.mascot), 'BLOB is in the cast when it is on');
+  assert.deepEqual(production.checks(p).blocking, []);
+});
+
+test('words are broken into lines at spaces, never inside a word', async () => {
+  const src = await import('../lib/hypit-source.js');
+  assert.deepEqual(src.wrap("it's just extra garlic sauce"), ["it's just extra", 'garlic sauce']);
+  assert.deepEqual(src.wrap("The fridge won't decide.\nYour thumb will."), ["The fridge won't", 'decide.', 'Your thumb will.']);
+  assert.deepEqual(src.wrap('SWIPE. DECIDE. EAT.'), ['SWIPE. DECIDE. EAT.']);
+  assert.deepEqual(src.wrap('an extraordinarilylongwordthatcannotbreak here'), ['an', 'extraordinarilylongwordthatcannotbreak', 'here']);
+  const { svml } = src.suppliedSource({ kind: 'photo', src: '../assets/upload.jpg', width: 600, height: 800 },
+    { duration: 7, beats: [{ start: 0.2, end: 3, text: 'Fish & <chips> "now"' }], cta: 'Just eat.' }, { assets: '../a' });
+  assert.match(svml, /<typo:P>Fish &amp; &lt;chips&gt; &quot;now&quot;<\/typo:P>/, 'text is escaped');
+  const t = src.textLayers([{ start: 0, end: 6.5, text: 'a' }, { start: 6, end: 7, text: 'b' }, { start: 1, end: 2, text: 'Just eat.' }], 'Just eat.', 7);
+  assert.deepEqual(t.beats.map(b => [b.start, b.end, b.text]), [[0.1, 5.4, 'a']], 'beats stop before the end card; the end card is not repeated');
+  assert.deepEqual(t.end, { start: 5.4, end: 7, text: 'Just eat.' });
+});
+
+test('the estimate, and what blocks a paid generation', async () => {
+  const sc = { shots: [{ start: 0, end: 2.5 }, { start: 2.5, end: 8.2 }] };
+  assert.deepEqual(production.estimate(sc), { images: 2, seconds: 10, usd: 1.18 }, '2 images at $0.14, 4 + 6 billed seconds at $0.09');
+  const p = one(`SELECT * FROM productions WHERE radar_item_id = ? AND adaptation = 0`, itemId);
+  const withBlob = { ...p, script: JSON.stringify({ ...JSON.parse(p.script), locked: { ...JSON.parse(p.script).locked, cast: [{ name: 'BLOB', look: 'x', mascot: true }] } }) };
+  assert.match(production.checks(withBlob).blocking.join(), /BLOB appears though the mascot is off/);
+  assert.equal(production.progressOf('  · Working · 3/12 steps complete · 1 Generating with bytedance/seedance-2.0-mini (one call) · 1m 47s'),
+    '3/12 steps · Generating with bytedance/seedance-2.0-mini (one call)');
+  assert.equal(production.progressOf('✓ Build complete'), null);
+});
+
+test('only Dumitru generates, after ticking the estimate, within the monthly cap; the video comes back to download', async () => {
+  const p = one(`SELECT * FROM productions WHERE radar_item_id = ? AND adaptation = 1`, itemId);
+  assert.equal((await post(`/productions/${p.id}/generate`, { confirm: '1' }, 2)).status, 403);
+  assert.match(msg(await post(`/productions/${p.id}/generate`, {})), /Tick the box/);
+  const page = (await get(`/productions/${p.id}`)).text;
+  assert.match(page, /I approve spending about \$/);
+
+  // The cap: $3 this month, with $2.50 already spent.
+  run(`INSERT INTO productions (kind, status, cost_usd, approved_at, outputs) VALUES ('generate', 'done', 2.5, CURRENT_TIMESTAMP, '[]')`);
+  assert.match(msg(await post(`/productions/${p.id}/generate`, { confirm: '1' })), /This month's cap is \$3/);
+  run(`DELETE FROM productions WHERE cost_usd = 2.5`);
+
+  builds.length = 0;
+  const r = await post(`/productions/${p.id}/generate`, { confirm: '1' });
+  assert.match(msg(r), /Started/);
+  await until(() => production.get(p.id).status === 'done');
+  const done = production.get(p.id);
+  assert.equal(done.build_id, 'bld_test_1');
+  assert.equal(done.cost_usd, done.estimate_usd);
+  assert.equal(builds[0], path.join('productions', 'engine', `p${p.id}`, 'runs', 'final.svrun'));
+  const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${p.id}`, 'authors', 'main.svml'), 'utf8');
+  assert.match(svml, /<asset:Image id="blob-sheet" src="\.\.\/\.\.\/\.\.\/\.\.\/assets\/blob-sheet\.png"\/>/);
+  assert.match(svml, /<seedance:FrameVideo id="shot-1" model="mini"/);
+  assert.match(svml, /<nano:Reference image=\{blob-sheet\}\/>/);
+
+  const out = JSON.parse(done.outputs);
+  assert.equal(out[0].kind, 'video');
+  const dl = await get(`/productions/${p.id}/file/0?download=1`, 2);
+  assert.equal(dl.status, 200, 'anyone logged in can download');
+  assert.match(dl.headers.get('content-disposition'), new RegExp(`attachment; filename="FeedMe-${p.id}-.+\\.mp4"`));
+  assert.equal((await get(`/productions/${p.id}/file/5`)).status, 404);
+  assert.match((await get('/productions')).text, new RegExp(`#${p.id} `));
+  assert.match(msg(await post(`/productions/${p.id}/generate`, { confirm: '1' })), /already made/);
+});
+
+test('your own photo gets the words and the design: a video and a static, with no charge', async () => {
+  builds.length = 0;
+  const r = await postFile('/productions/upload', photo, 'image/jpeg', { radar_item_id: String(itemId), adaptation: '0' }, 2);
+  assert.equal(r.status, 302, 'Alina can adapt her own photo');
+  const id = Number(r.headers.get('location').split('/').pop());
+  await until(() => ['done', 'error'].includes(production.get(id).status));
+  const p = production.get(id);
+  assert.equal(p.status, 'done', p.error || '');
+  assert.equal(p.cost_usd, 0);
+  assert.equal(p.duration, production.PHOTO_SECONDS);
+  const overlay = JSON.parse(p.overlay);
+  assert.ok(overlay.beats.length && overlay.cta);
+  assert.ok(overlay.beats.every(b => b.end <= p.duration - 1.6), 'the words stop before the end card');
+  assert.deepEqual(JSON.parse(p.outputs).map(o => o.kind), ['video', 'image']);
+  assert.ok(fs.statSync(production.fileOf(p, JSON.parse(p.outputs)[1].file)).size > 0, 'the static was taken from the video');
+  const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'authors', 'main.svml'), 'utf8');
+  assert.match(svml, /<asset:Image id="upload" src="\.\.\/assets\/upload\.jpg"\/>/);
+  assert.match(svml, /<space:Extent id="upload-extent" width="600" height="800"\/>/);
+  assert.ok(fs.existsSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'assets', 'upload.jpg')));
+  assert.match((await get(`/radar/${itemId}`)).text, /Your footage, adapted/);
+});
+
+test('your own video keeps its sound and at most 15 s; a clip too short is refused', async () => {
+  const r = await postFile('/productions/upload', longClip, 'video/mp4');
+  const id = Number(r.headers.get('location').split('/').pop());
+  await until(() => ['done', 'error'].includes(production.get(id).status));
+  const p = production.get(id);
+  assert.equal(p.status, 'done', p.error || '');
+  assert.equal(p.duration, 6);
+  assert.equal(JSON.parse(p.upload_meta).audio, true);
+  const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'authors', 'main.svml'), 'utf8');
+  assert.match(svml, /source-audio="content"/);
+  assert.match(svml, /<film:Track source=\{shots\.audio\}\/>/);
+
+  const short = path.join(dir, 'short.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', short]);
+  assert.match(msg(await postFile('/productions/upload', short, 'video/mp4')), /shorter than 3 seconds/);
+});
+
+test('a restart marks what was running, keeping the Hypit build id; delete removes the files', async () => {
+  const id = Number(run(`INSERT INTO productions (kind, status, build_id, outputs) VALUES ('generate', 'running', 'bld_x', '[]')`).lastInsertRowid);
+  production.recover();
+  assert.match(production.get(id).error, /Hypit may still finish build bld_x/);
+  const p = one(`SELECT * FROM productions WHERE kind = 'upload' AND upload_kind = 'photo'`);
+  const files = JSON.parse(p.outputs).map(o => production.fileOf(p, o.file));
+  assert.equal((await post(`/productions/${p.id}/delete`, {}, 2)).status, 403);
+  await post(`/productions/${p.id}/delete`, {});
+  assert.equal(production.get(p.id), undefined);
+  assert.ok(files.every(f => !fs.existsSync(f)));
+});

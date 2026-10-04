@@ -12,6 +12,7 @@ import { PACK_DIR, toolStatus } from '../lib/videopack.js';
 import { limit } from '../lib/ratelimit.js';
 import * as anatomy from '../lib/anatomy.js';
 import * as patterns from '../lib/patterns.js';
+import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor } from './productions.js';
 
 export const radar = Router();
 const RADAR_STATUSES = ['new', 'analyzed', 'used', 'archived'];
@@ -232,7 +233,25 @@ function labelsView(an) {
   })}</div>`;
 }
 
-function analysisView(a, mode) {
+// The adaptations, each with its shot list and video (routes/productions.js), and the upload form for your own footage.
+function adaptationsView(a, i) {
+  if (!a.adaptations?.length) return '';
+  const latest = latestByAdaptation(i.id);
+  const uploads = uploadsFor(i.id);
+  return html`<h3 id="adaptations">FeedMe adaptations</h3>
+    <p class="small muted">The strongest first, written from the Brand brain, the ADC notes and what our tests say. Write the shot list for one, with or without BLOB, then generate its video; or adapt your own footage or photo with it.</p>
+    <div class="cards">${a.adaptations.map((x, n) => html`<div class="card adaptation-card">
+      <b>${n + 1}. ${x.title}</b> ${x.mascot ? html`<span class="pill">BLOB fits</span>` : ''}<p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p>
+      ${productionLine(latest[n])}
+      ${!latest[n] || ['draft', 'error'].includes(latest[n].status) ? developForm(i.id, n, x, latest[n]) : html`<p class="small"><a href="/productions/${latest[n].id}">Open the production</a></p>`}
+    </div>`)}</div>
+    ${uploads.length ? html`<h3>Your footage, adapted</h3>${uploads.map(p => productionLine(p))}` : ''}
+    <details class="card add"><summary><b>Adapt your own footage or photo</b></summary>${uploadForm({ itemId: i.id, adaptations: a.adaptations })}</details>`;
+}
+
+const productionsBusy = id => Boolean(one(`SELECT id FROM productions WHERE radar_item_id = ? AND (script_status = 'pending' OR status IN ('running', 'writing')) LIMIT 1`, id));
+
+function analysisView(a, mode, i) {
   if (a.format_name === undefined) {
     // Items analyzed before the format schema existed.
     return html`<dl class="dl"><dt>Setup</dt><dd>${a.setup}</dd><dt>Payoff</dt><dd>${a.payoff}</dd>
@@ -256,8 +275,7 @@ function analysisView(a, mode) {
     </dl>
     ${a.structure?.length ? html`<table class="tbl"><thead><tr><th>Time</th><th>Block</th><th>What happens</th><th>Job</th></tr></thead>
       <tbody>${a.structure.map(b => html`<tr><td>${b.t}</td><td>${b.block}</td><td>${b.what}</td><td>${b.job}</td></tr>`)}</tbody></table>` : ''}
-    ${a.adaptations?.length ? html`<h3>FeedMe adaptations</h3><div class="cards">${a.adaptations.map(x => html`<div class="card">
-      <b>${x.title}</b><p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p></div>`)}</div>` : ''}
+    ${adaptationsView(a, i)}
     <p class="small muted">Basis: ${a.basis || 'caption + curator note'} (${mode === 'demo' ? 'demo mode' : 'Claude'}).</p>`;
 }
 
@@ -371,10 +389,10 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
     <section class="card">
       <div class="card-head"><h2>Format analysis</h2>
         <form method="post" action="/radar/${i.id}/analyze"><button>Analyze again</button></form></div>
-      ${a ? analysisView(a, i.analysis_mode)
+      ${a ? analysisView(a, i.analysis_mode, i)
       : i.analysis_status === 'error' ? html`<p class="bad-text">${i.analysis_error}</p>`
       : i.analysis_status === 'waiting' ? html`<p class="muted">Waiting for the video (above).</p>` : html`<p class="muted">Analyzing…</p>`}
-    </section>`, { refresh: i.analysis_status === 'pending' ? 4 : 0 }));
+    </section>`, { refresh: i.analysis_status === 'pending' || productionsBusy(i.id) ? 4 : 0 }));
 });
 
 radar.post('/radar/:id', requireUser, (req, res, next) => {

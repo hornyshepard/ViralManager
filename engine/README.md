@@ -220,6 +220,36 @@ Could another brand post this unchanged? If it could, it is generic. The questio
   - the Gate 1 page: how often Dumitru rejected what the swap test flagged, over the last 50 concepts it checked;
   - the skills test result and `npm run gen:report`: the share per side.
 
+## Productions: adapt from the Radar, generate, download
+
+**Productions** (`lib/production.js`, `routes/productions.js`) is where the platform makes finished posts. Everything is written from what the system knows about FeedMe: the Brand brain, the ADC knowledge base, the slip-box and what our own tests say (Learnings).
+
+- **From a Radar save.**
+  - The analysis gives 3 FeedMe adaptations, the strongest first. For each, Claude also says whether BLOB would carry it better than people (the "BLOB fits" label).
+  - When a curator's save arrives, the strongest adaptation is written as a shot list at once (`ENGINE_AUTO_DEVELOP=off` turns this off). It is never done for account studies, duplicates or relabelling.
+  - On the save's page, any adaptation can be written as a shot list with BLOB on or off, at 8, 10 or 15 s. Claude gets the save's format (keep, avoid, why it holds attention), the adaptation, the rulebook, the ADC notes and the Learnings. With the mascot off, BLOB appears nowhere; with it on, BLOB is in the cast.
+- **Generate the video.**
+  - The page shows the estimate: one Nano Banana Pro first frame per shot (about $0.14) and every shot's Seedance 2.0 Mini seconds at 720p ($0.09/s, at least 4 s a shot).
+  - Only Dumitru starts it, after ticking the amount. The monthly cap (`ENGINE_PRODUCE_MONTHLY_USD`, default $30) blocks the button once this month's spend and running estimates would pass it.
+  - The engine writes a Hypit Source into `production/hypit/productions/engine/p<id>/` (`lib/hypit-source.js`) and runs `hypit build` in the background, so the page shows the live step. It then copies the MP4 into the uploads.
+  - With BLOB, every first frame takes the reference sheet. Frames after the first also take the first frame, so the people and the place stay the same.
+  - There are no automatic retries. A restart keeps the Hypit build id, so a build that was still running can be found.
+- **Your own footage or photo.**
+  - Upload a video (up to 15 s, its sound kept) or a photo, from a Radar save (with an adaptation) or from Productions.
+  - Claude looks at it and writes 1-3 beats, the end card and the caption; it says when the picture cannot carry the chosen adaptation.
+  - Hypit puts the FeedMe design over it (Barlow Condensed; cream, ink and coral; the end card in the last 1.6 s) and renders it locally, with no charge.
+  - A photo becomes a 7 s video with a slow push-in and a 9:16 static.
+- **Everything stays in the platform.** The Productions list shows each production's source, status, cost and files. Each page shows the shot list or the words, the progress, the player and **Download** buttons with readable file names.
+- **Words on screen** are broken into lines at spaces in code, because Hypit's own wrapping can split a word ("decid / e").
+
+What it needs on the laptop:
+- the Hypit CLI;
+- in `production/hypit`: `npm install`, the local `hypit.runtime.json`, `hypit runtime use hypit.runtime.json` and `hypit runtime up`;
+- the brand font and BLOB's sheet in `production/hypit/assets/` (see `production/hypit/README.md`);
+- `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `.env`.
+
+The pages say what is missing. `ENGINE_HYPIT_DIR` and `ENGINE_HYPIT_BIN` point elsewhere.
+
 ## The "FeedMe Radar" iOS Shortcut
 
 The app's **Radar → iOS Shortcut** page has the exact steps, with your address and personal token already filled in. From TikTok: Share → More → FeedMe Radar. From Instagram: Share → Share to… → FeedMe Radar. Then pick the territory and write the "why".
@@ -272,7 +302,7 @@ It also checks permissions (Alina cannot run Gate 1 or make decisions), text esc
 
 It also covers the creative steps: tagged concepts, campaign lines, a script with its `campaign.json` export and shot list, variations that record what they changed, and the tag evidence on Learnings.
 
-Ten more suites:
+Eleven more suites:
 - `test/creative.test.js` checks the slip-box notes and the code that enforces them:
   - every note has frontmatter, a source and working links;
   - the vocabularies in code match the notes;
@@ -304,6 +334,18 @@ Ten more suites:
   - the shot checks;
   - the concept page and `shots.json`, with `campaign.json` keeping its shape;
   - scripts written before the shot list.
+- `test/productions.test.js` uses demo Claude and a fake Hypit runner that hands back an MP4 made with ffmpeg. It covers:
+  - the shot list written automatically for a new save, but not for studies or relabelling;
+  - the Radar page's forms;
+  - BLOB on and off;
+  - the estimate and the monthly cap;
+  - generation by Dumitru only, after the tick;
+  - the written Hypit Source;
+  - the downloads;
+  - a photo becoming a video and a static;
+  - a video keeping its sound;
+  - text broken at spaces and escaped;
+  - restart recovery and delete.
 - `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.
@@ -322,7 +364,7 @@ In `engine/data/`: the SQLite database (`engine.db`) and uploaded files (`upload
 The order to build the rest is in [system/INTEGRATION-PLAN.md](../system/INTEGRATION-PLAN.md).
 
 
-- **It does not make videos.** The ViralManager pipeline cannot run on this laptop right now: its `video_pipeline/` folder and Python 3.14 are missing. Until then, assets are uploaded by hand (Runway, phone, Figma).
+- **Videos come only from the Radar and from uploads.** Productions make them (see above); a sprint concept's script cannot be generated from its own page yet, and Gate 2 still shows text, not video. The old `make_videos.py` pipeline stays unavailable (`video_pipeline/` is missing).
 - **Claude reads frames, not motion.** It sees contact sheets (up to 3 images per video), the transcript and the measurements, not the moving video. Fast animations between frames can be missed.
 - **Ad metrics** (TikTok Ads, Meta) are entered by hand. Organic metrics are pulled from TikTok automatically.
 - **It is not ready for the open internet.** Login is a shared password and the TikTok tokens are not encrypted. Before the FeedMe account and a real panel, it has to move to a server with individual logins.

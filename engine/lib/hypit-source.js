@@ -1,0 +1,190 @@
+// Hypit Sources written by the engine (production/hypit, system/INTEGRATION-PLAN.md stages 2, 4 and 7).
+// Two shapes, both in the FeedMe codes (Barlow Condensed; cream, ink and coral; the end card last):
+// - generated: a shot list (lib/shots.js) becomes one Nano Banana Pro first frame per shot and one Seedance 2.0 Mini
+//   clip that starts on it, all through Cloudflare. With the mascot on, every frame takes BLOB's reference sheet;
+//   frames after the first also take the first frame, so the cast and the room stay the same across shots.
+// - supplied: an uploaded video or photo gets the beats and the end card typeset over it, rendered locally (no charge).
+// Every value from Claude or a person is escaped here; the Source never carries a secret.
+import { billed } from './shots.js';
+
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// Text as element content, broken into lines here, at spaces: Hypit's own wrapping can break inside a word ("decid / e")
+// when a line is too long for its frame. A line holds about `max` characters of Barlow Condensed Bold at the beat size
+// (its glyphs average about 0.36 em, measured on the first renders, on 80% of the canvas width); a longer word keeps a line to itself.
+export function wrap(text, max = 21) {
+  return String(text ?? '').split(/\n+/).flatMap(para => {
+    const out = [];
+    for (const w of para.trim().split(/\s+/).filter(Boolean)) {
+      const last = out.length ? out[out.length - 1] : null;
+      if (last !== null && `${last} ${w}`.length <= max) out[out.length - 1] = `${last} ${w}`;
+      else out.push(w);
+    }
+    return out;
+  });
+}
+const lines = (s, max) => wrap(s, max).map(esc).join('<typo:Break/>');
+const secs = v => `${Math.round(Number(v) * 10) / 10}s`;
+
+export const CAPTURE = 'A vertical frame from real iPhone footage: genuinely real rather than glossy, natural light, the background clearly visible with no depth-of-field blur.';
+export const MASCOT_LOOK = 'The character is BLOB, exactly as drawn on the attached reference sheet: a small bald featureless doodle with an enormous nearly round head, no neck, a narrow bean-shaped torso, noodle arms and legs without joints and soft mitten hands. Its body is filled flat off-white with no shading and outlined in one sketchy, slightly broken charcoal-black line; its eyes are large solid black almonds. BLOB stays a flat 2D drawing living inside the real photographed place, like a doodle come alive.';
+const SAME_WORLD = 'The second attached image is an earlier shot of this same video: keep the same people, clothes, place, light and palette.';
+const NO_TEXT = 'No text, no logos, no readable labels, no phone screens.';
+const VIDEO_RULES = 'Vertical 9:16. Silent. No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.';
+
+const sceneText = lock => [lock?.scene?.place, lock?.scene?.light, lock?.scene?.palette && `palette ${lock.scene.palette}`].filter(Boolean).join('; ');
+const used = (lock, shot) => [...(lock?.cast || []), ...(lock?.food || [])].filter(x => shot.uses.includes(x.name) && !x.mascot);
+const looks = (lock, shot) => used(lock, shot).map(x => `${x.name}: ${x.look}.`).join(' ');
+const hasPerson = (lock, shot) => (lock?.cast || []).some(x => !x.mascot && shot.uses.includes(x.name));
+
+// The still a shot opens on, and the motion that follows it.
+export function framePrompt(script, shot, { mascot, first }) {
+  return [CAPTURE, mascot && shot.uses.includes('BLOB') ? MASCOT_LOOK : '', first ? '' : SAME_WORLD,
+    `The opening moment of this shot: ${shot.prompt}`, looks(script.locked, shot),
+    sceneText(script.locked) && `Place: ${sceneText(script.locked)}.`, NO_TEXT].filter(Boolean).join('\n');
+}
+export function shotPrompt(script, shot) {
+  return [shot.prompt.replace(/\s*$/, /[.!?]$/.test(shot.prompt.trim()) ? '' : '.'),
+    shot.uses.includes('BLOB') ? 'BLOB stays the flat 2D doodle from the first frame and moves like a drawn character.' : '',
+    looks(script.locked, shot), sceneText(script.locked) && `Place: ${sceneText(script.locked)}.`, VIDEO_RULES].filter(Boolean).join(' ');
+}
+
+// The words on screen: the beats, then the end card in the last 1.6 s. A beat that repeats the end card, or that
+// would run under it, is cut short or left out, so the two never overlap.
+export function textLayers(beats, cta, duration) {
+  const endAt = Math.max(0.5, duration - 1.6);
+  const out = [];
+  for (const b of beats || []) {
+    if (!b.text || (cta && b.text.trim().toLowerCase() === cta.trim().toLowerCase())) continue;
+    const start = Math.max(0.1, Number(b.start) || 0);
+    const end = Math.min(Number(b.end) || 0, endAt);
+    if (end - start >= 0.5) out.push({ start, end, text: b.text, style: b.style === 'coral' ? 'coral' : 'white' });
+  }
+  return { beats: out, end: cta ? { start: endAt, end: duration, text: cta } : null };
+}
+
+const RECIPES = `<?svml using="@hypit/svs@1"?>
+
+<sheet version="1">
+  film.vertical { background: #16100C; }
+  media.cover { stack-order: 0; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; }
+  text.beat { stack-order: 50; size: SIZE; weight: 700; line-height: 1.02; tracking: 0.5; align: center; block-align: center; wrap: word; }
+  text.end { stack-order: 60; size: END; weight: 700; line-height: 1.3; align: center; block-align: center; wrap: word; }
+</sheet>
+`;
+export const recipes = ({ width }) => RECIPES.replace('SIZE', String(Math.round(width * 0.092))).replace('END', String(Math.round(width * 0.08)));
+
+function textBlock({ beats, end }, assets) {
+  return `  <asset:Font id="barlow" src="${assets}/fonts/BarlowCondensed-Bold.ttf" weight="700" style="normal"/>
+  <space:Frame id="beat-frame" within={vertical} left="8%" top="16%" right="88%" bottom="36%"/>
+  <space:Frame id="end-frame" within={vertical} left="8%" top="17%" right="88%" bottom="29%"/>
+  <typo:Style id="beat-white" recipe={look.text.beat} font={barlow}>
+    <typo:Shadow color="#16100C99" x="0" y="4" blur="10"/>
+    <typo:Stroke color="#16100C" width="6" placement="outside"/>
+    <typo:Fill color="#FFFFFF"/>
+  </typo:Style>
+  <typo:Style id="beat-coral" recipe={look.text.beat} font={barlow}>
+    <typo:Shadow color="#16100C99" x="0" y="4" blur="10"/>
+    <typo:Stroke color="#16100C" width="6" placement="outside"/>
+    <typo:Fill color="#FF5C5C"/>
+  </typo:Style>
+  <typo:Style id="end-card" recipe={look.text.end} font={barlow}>
+    <typo:Box target="line" continuity="isolated" color="#FCF1D4" padding="10 22" radius="14"/>
+    <typo:Fill color="#16100C"/>
+  </typo:Style>
+  <typo:Motion id="pop">
+    <typo:ItemKeyframe at="0" scale="0.9" opacity="0"/>
+    <typo:ItemKeyframe at="5" scale="1" opacity="1"/>
+  </typo:Motion>
+  <typo:Track id="words" timeline={program.timeline}>
+${beats.map((b, i) => `    <typo:Area id="beat-${i + 1}" placement={beat-frame} style={beat-${b.style}} motion={pop} start="${secs(b.start)}" end="${secs(b.end)}"><typo:P>${lines(b.text, 21)}</typo:P></typo:Area>`).join('\n')}
+${end ? `    <typo:Area id="end" placement={end-frame} style={end-card} motion={pop} start="${secs(end.start)}" end="${secs(end.end)}"><typo:P>${lines(end.text, 26)}</typo:P></typo:Area>` : ''}
+  </typo:Track>`;
+}
+
+const HEAD = `<?svml using="@hypit/markup@1"?>
+
+<svml>
+  <import as="text" from="@hypit/text@1"/>
+  <import as="asset" from="@hypit/media@1"/>
+  <import as="nano" from="@hypit/nano-banana@1"/>
+  <import as="seedance" from="@hypit/seedance@1"/>
+  <import as="pipeline" from="@hypit/media-pipeline@1"/>
+  <import as="time" from="@hypit/timeline-author@1"/>
+  <import as="media-track" from="@hypit/media-track@1"/>
+  <import as="typo" from="@hypit/typography-track@1"/>
+  <import as="space" from="@hypit/spatial@1"/>
+  <import as="film" from="@hypit/film@1"/>
+  <import as="render" from="@hypit/render-hyperframes@1"/>
+  <import as="look" source="../recipes.svs"/>
+`;
+
+const FOOT = (audio) => `  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
+    <film:Track source={shots.visual}/>
+${audio ? '    <film:Track source={shots.audio}/>\n' : ''}    <film:Track source={words.track}/>
+  </film:Film>
+  <render:Video id="final" composition={main.composition} timeline={program.timeline}/>
+</svml>
+`;
+
+// A shot list made into a video. `assets` is the path from the Source's folder to production/hypit/assets.
+export function generatedSource(script, { mascot, assets, resolution = '720p' }) {
+  const shots = script.shots;
+  const duration = Number(script.duration);
+  const text = textLayers(script.beats, script.cta, duration);
+  const parts = [HEAD, `  <!-- ${esc(script.title || 'FeedMe production')}: ${shots.length} shots, ${duration} s, mascot ${mascot ? 'on' : 'off'}. Written by the engine. -->`];
+  if (mascot) parts.push(`  <asset:Image id="blob-sheet" src="${assets}/blob-sheet.png"/>`);
+  shots.forEach((s, i) => {
+    const n = i + 1;
+    const refs = [mascot && s.uses.includes('BLOB') ? '    <nano:Reference image={blob-sheet}/>' : '', i ? '    <nano:Reference image={frame-1.image}/>' : ''].filter(Boolean);
+    parts.push(`  <text:Value id="frame-${n}-prompt">${esc(framePrompt(script, s, { mascot, first: !i }))}</text:Value>
+  <nano:ProImage id="frame-${n}" prompt={frame-${n}-prompt} aspect-ratio="9:16" resolution="2K" output-format="jpg"${refs.length ? `>\n${refs.join('\n')}\n  </nano:ProImage>` : '/>'}
+  <text:Value id="shot-${n}-prompt">${esc(shotPrompt(script, s))}</text:Value>
+  <seedance:FrameVideo id="shot-${n}" model="mini" prompt={shot-${n}-prompt} duration="${billed(s)}" resolution="${resolution}" aspect-ratio="9:16"
+    generate-audio="false" first-frame={frame-${n}.image} first-frame-person-reference="${hasPerson(script.locked, s)}"/>`);
+  });
+  parts.push(`  <time:Clock id="clock" frame-rate="30"/>
+  <time:Timeline id="program" clock={clock} end="${secs(duration)}"/>
+${shots.map((s, i) => `  <pipeline:Normalize id="shot-${i + 1}-media" source={shot-${i + 1}.video} video="primary-moving" audio="none" span-authority="video" clock={clock}/>`).join('\n')}
+  <space:Canvas id="vertical" width="720" height="1280"/>
+  <space:Frame id="full" within={vertical} left="0%" top="0%" right="100%" bottom="100%"/>
+  <media-track:Track id="shots" timeline={program.timeline} canvas={vertical}>
+${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot-${i + 1}-media.media} frame={full} start="${secs(s.start)}" end="${secs(s.end)}" appearance={look.media.cover}/>`).join('\n')}
+  </media-track:Track>`, textBlock(text, assets), FOOT(false));
+  return { svml: parts.join('\n'), recipes: recipes({ width: 720 }) };
+}
+
+// An uploaded video or photo with the words over it. `media` is { kind: 'video' | 'photo', src, width, height, duration }.
+// A photo gets a slow push-in; a video keeps its own sound.
+export function suppliedSource(media, overlay, { assets }) {
+  const duration = Number(overlay.duration);
+  const text = textLayers(overlay.beats, overlay.cta, duration);
+  const photo = media.kind === 'photo';
+  const source = photo
+    ? `  <asset:Image id="upload" src="${esc(media.src)}"/>
+  <space:Extent id="upload-extent" width="${Math.round(media.width)}" height="${Math.round(media.height)}"/>`
+    : `  <asset:Video id="upload" src="${esc(media.src)}"/>
+  <pipeline:Normalize id="upload-media" source={upload} video="primary-moving" audio="${media.audio ? 'default' : 'none'}" span-authority="video" clock={clock}/>`;
+  const item = photo
+    ? `    <media-track:Item id="upload-item" image={upload} extent={upload-extent} frame={full} start="0s" end="${secs(duration)}" appearance={look.media.cover}>
+      <media-track:Sampling at="start" zoom="1"/>
+      <media-track:Sampling at="end" zoom="1.08"/>
+    </media-track:Item>`
+    : `    <media-track:Item id="upload-item" media={upload-media.media} frame={full} start="0s" end="${secs(duration)}" appearance={look.media.cover}${media.audio ? ' source-audio="content"' : ''}/>`;
+  const svml = [HEAD, `  <!-- ${esc(overlay.title || 'FeedMe adaptation')}: an uploaded ${photo ? 'photo' : 'video'}, ${duration} s. Written by the engine. -->`,
+    `  <time:Clock id="clock" frame-rate="30"/>
+  <time:Timeline id="program" clock={clock} end="${secs(duration)}"/>`, source,
+    `  <space:Canvas id="vertical" width="1080" height="1920"/>
+  <space:Frame id="full" within={vertical} left="0%" top="0%" right="100%" bottom="100%"/>
+  <media-track:Track id="shots" timeline={program.timeline} canvas={vertical}>
+${item}
+  </media-track:Track>`, textBlock(text, assets), FOOT(!photo && media.audio)].join('\n');
+  return { svml, recipes: recipes({ width: 1080 }) };
+}
+
+export const RUN = `<?svml using="@hypit/run-markup@1"?>
+
+<svrun version="1">
+  <author source="../authors/main.svml"/>
+  <target output="final.video"/>
+</svrun>
+`;

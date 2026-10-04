@@ -160,6 +160,8 @@ main .count { display: inline-flex; align-items: center; justify-content: center
 .account p { margin: 0; }
 
 /* media */
+.coral-text { color: var(--coral-text); font-weight: 600; }
+.adaptation-card form.row { flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
 .asset video, .asset img, .kit { width: 100%; max-width: 320px; border-radius: var(--r); background: var(--ink); display: block; margin-bottom: var(--s2); }
 .player { width: 100%; max-width: 330px; aspect-ratio: 9 / 16; border: 0; border-radius: var(--r); background: var(--ink); margin: var(--s2) 0; }
 .pack { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: var(--s4); align-items: start; }
