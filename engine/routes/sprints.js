@@ -20,6 +20,7 @@ import * as jobs from '../lib/jobs.js';
 import { sprintSection } from './skilltests.js';
 import { lockView, shotDetail } from './productions.js';
 import { shotPrompt, framePrompt } from '../lib/hypit-source.js';
+import * as ailabel from '../lib/ailabel.js';
 
 export const sprints = Router();
 
@@ -513,12 +514,13 @@ sprints.get('/variants/:id', requireUser, async (req, res) => {
         ${!acct ? html`<p class="muted">Connect an account on the <a href="/connect">TikTok</a> page.</p>`
         : !isVideo ? html`<p class="muted">A draft needs a video asset.</p>`
         : html`<div class="row">
-            <form method="post" action="/variants/${v.id}/publish"><button class="primary" ${v.publish_id ? raw('disabled') : ''}>Send to TikTok drafts</button></form>
+            <form method="post" action="/variants/${v.id}/publish" class="row">${a.is_ai && !v.publish_id ? html`<label class="check"><input type="checkbox" name="ai_label" value="1" required> ${ailabel.TICK}</label>` : ''}<button class="primary" ${v.publish_id ? raw('disabled') : ''}>Send to TikTok drafts</button></form>
             ${v.publish_id ? html`<form method="post" action="/variants/${v.id}/status"><button>Check the status</button></form>` : ''}
             ${v.publish_id && acct.mode === 'demo' ? html`<form method="post" action="/variants/${v.id}/simulate"><button>Demo: simulate posting from TikTok</button></form>` : ''}
           </div>`}
         ${v.publish_id ? html`<p class="small">Draft: <code>${v.publish_id}</code> · status: <b>${v.publish_status || '–'}</b></p>
           <p class="small muted">After the TikTok notification: open the draft, pick the sound (the Commercial Music Library on a business account), post. Then link the post here.</p>` : ''}
+        ${a?.is_ai ? html`<p class="small">AI label: ${ailabel.labelText(v, true)}.</p>` : ''}
         ${v.publish_error ? html`<p class="bad-text small">${v.publish_error}</p>` : ''}
         <p>${v.tiktok_video_id ? html`Linked to post <a href="${v.tiktok_share_url}" target="_blank" rel="noopener">${v.tiktok_video_id}</a> · ` : ''}
           <a class="button" href="/variants/${v.id}?pick=1">${v.tiktok_video_id ? 'Change the post' : 'Link to the TikTok post'}</a></p>
@@ -581,10 +583,14 @@ sprints.post('/variants/:id/publish', requireUser, async (req, res) => {
   const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
   const a = v.asset_id ? one('SELECT * FROM assets WHERE id = ?', v.asset_id) : null;
   if (!a?.mime?.startsWith('video/')) return back(res, `/variants/${v.id}`, 'A video asset is missing', true);
+  // An asset uploaded as "Made with AI" goes out only with the AI label tick (lib/ailabel.js).
+  const ai = ailabel.isAi(a);
+  if (ai && req.body?.ai_label !== '1') return back(res, `/variants/${v.id}`, ailabel.REFUSED, true);
   try {
     const c = one('SELECT hook FROM concepts WHERE id = ?', v.concept_id);
     const pid = await tiktok.uploadDraft(path.join(UPLOAD_DIR, a.filename), a.mime, c.hook);
     run(`UPDATE variants SET publish_id = ?, publish_status = 'PROCESSING_UPLOAD', publish_error = NULL WHERE id = ?`, pid, v.id);
+    if (ai) ailabel.record('variants', v.id, req.user.id);
     back(res, `/variants/${v.id}`, 'Sent. Check the notification in TikTok (inbox).');
   } catch (e) {
     run('UPDATE variants SET publish_error = ? WHERE id = ?', e.message, v.id);

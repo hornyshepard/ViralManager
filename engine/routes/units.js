@@ -13,6 +13,7 @@ import * as winning from '../lib/winning.js';
 import { AD_FORMATS, AD_COUNT } from '../lib/claude.js';
 import { badge, anchorText } from '../lib/swaptest.js';
 import { statusPill } from './productions.js';
+import { labelText, ticked } from '../lib/ailabel.js';
 import { spawn } from '../lib/jobs.js';
 
 export const units = Router();
@@ -59,7 +60,7 @@ function pieceCard(x) {
       <dt>Checks</dt><dd>${qaPill(x.qa)}</dd>
       <dt>Song</dt><dd>${song(x.p)}</dd>
       <dt>Cost</dt><dd>${cost(x.p)}</dd>
-      <dt>AI label</dt><dd>${x.ai ? 'needed: realistic AI footage' : 'not needed'}</dd>
+      <dt>AI label</dt><dd>${labelText(x.p, x.ai)}</dd>
       ${x.anchor?.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(x.anchor)}</dd>` : ''}
     </dl>
     ${x.outputs.length ? downloads(x) : ''}
@@ -285,7 +286,7 @@ function showcasePage(req, u, set) {
         ${x.variant && x.note ? html`<p class="small muted">${x.axis || 'Variant'}: ${x.note}</p>` : ''}
         ${x.hook ? html`<p class="hook">${x.hook}</p>` : ''}
         ${x.anchor?.anchor ? html`<p class="small"><b>Anchor:</b> ${anchorLine(x.anchor)}</p>` : ''}
-        ${x.ai ? html`<p class="small muted">Made with AI: it carries the AI label when posted.</p>` : ''}
+        ${x.ai ? html`<p class="small muted">Made with AI: it carries the AI label when posted${ticked(x.p) ? ` (${ticked(x.p)})` : ''}.</p>` : ''}
       </figcaption></figure>`)}</section>`
     : html`<p class="empty">No finished piece yet. The unit page shows what is being made.</p>`}
     ${set?.data.ads?.length ? html`<section class="show-ads">

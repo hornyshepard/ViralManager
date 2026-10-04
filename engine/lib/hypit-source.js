@@ -7,8 +7,12 @@
 //   picks the song (a TikTok sound when posting, or a song file mixed in locally by lib/production.js).
 //   It renders on a 1080×1920 canvas: the 720p clips are scaled up and the words are typeset at full size.
 // - supplied: an uploaded video or photo gets the beats and the end card typeset over it, rendered locally (no charge).
+// - voice (lib/voice.js): a generated video's voice lines, made first in their own build through Hypit's Voice Design
+//   request, which the Cloudflare Provider sends to inworld/tts-2. The generated video then plays the exported lines
+//   over its shots and shows captions that follow the words, the word being said in coral.
 // Every value from Claude or a person is escaped here; the Source never carries a secret.
 import { billed, compose, captureOf, lightOf, people, foods, MASCOT, SOUND_RULE } from './shots.js';
+import { cues, lineId, outputOf } from './voice.js';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // Text as element content, broken into lines here, at spaces: Hypit's own wrapping can break inside a word ("decid / e")
@@ -33,8 +37,9 @@ export const MASCOT_LOOK = 'The character is BLOB, exactly as drawn on its refer
 const BLANK = 'Any packaging, cup or bag is blank, with no label, no text and no markings.';
 const NO_TEXT = 'No text, no logos, no readable labels, no phone screens.';
 const VIDEO_RULES = `Vertical 9:16. ${SOUND_RULE} No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.`;
-// The clips' own sound sits at a moderate level, so a song or a TikTok sound can go on top.
+// The clips' own sound sits at a moderate level, so a song or a TikTok sound can go on top; under a voice it is quieter.
 export const CLIP_GAIN = 0.7;
+export const UNDER_VOICE_GAIN = 0.35;
 export const CANVAS = { width: 1080, height: 1920 };
 
 // Plain sentences only: a "Label: value" line can come back drawn as text in the picture.
@@ -120,7 +125,11 @@ const RECIPES = `<?svml using="@hypit/svs@1"?>
   text.end { stack-order: 60; size: END; weight: 700; line-height: 1.3; align: center; block-align: center; wrap: word; }
 </sheet>
 `;
-export const recipes = ({ width }) => RECIPES.replace('SIZE', String(Math.round(width * 0.092))).replace('END', String(Math.round(width * 0.08)));
+const CAPTION_RECIPE = `  text.caption { stack-order: 55; size: CAPTION; weight: 700; line-height: 1.05; tracking: 0.5; align: center; block-align: center; wrap: word; }
+</sheet>`;
+// `captions` adds the recipe of the spoken-word captions (a video with a voice).
+export const recipes = ({ width, captions = false }) => (captions ? RECIPES.replace('</sheet>', CAPTION_RECIPE) : RECIPES)
+  .replace('SIZE', String(Math.round(width * 0.092))).replace('END', String(Math.round(width * 0.08))).replace('CAPTION', String(Math.round(width * 0.074)));
 
 function textBlock({ beats, end }, assets) {
   return `  <asset:Font id="barlow" src="${assets}/fonts/BarlowCondensed-Bold.ttf" weight="700" style="normal"/>
@@ -171,24 +180,91 @@ const HEAD = `<?svml using="@hypit/markup@1"?>
 // `clean` adds a second render of the same timeline without the words track: the footage with its sound, exported as
 // "Footage without text" so a variant (lib/production.js, iterate) can put new words over it, rendered locally at no
 // charge. Both renders use the same clips, so the paid generation runs once.
-const FOOT = (audio, { clean = false } = {}) => `  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
+// `voice` adds the voice and its captions to the final render only: the footage without text has neither, because a
+// variant's new words would not match them. Its own sound then comes from `cleanAudio`, at the usual level.
+const FOOT = (audio, { clean = false, voice = false, cleanAudio = audio } = {}) => `  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
     <film:Track source={shots.visual}/>
-${audio ? `    <film:Track source={${audio}}/>\n` : ''}    <film:Track source={words.track}/>
-  </film:Film>
+${audio ? `    <film:Track source={${audio}}/>\n` : ''}${voice ? '    <film:Track source={voice.audio}/>\n' : ''}    <film:Track source={words.track}/>
+${voice ? '    <film:Track source={captions.track}/>\n' : ''}  </film:Film>
   <render:Video id="final" composition={main.composition} timeline={program.timeline}/>
 ${clean ? `  <film:Film id="clean-film" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
     <film:Track source={shots.visual}/>
-${audio ? `    <film:Track source={${audio}}/>\n` : ''}  </film:Film>
+${cleanAudio ? `    <film:Track source={${cleanAudio}}/>\n` : ''}  </film:Film>
   <render:Video id="clean" composition={clean-film.composition} timeline={program.timeline}/>
 ` : ''}</svml>
 `;
 
+// ---------------------------------------------------------------- voice and captions (lib/voice.js)
+// Captions and the voice are placed on frames (30 a second), since a spoken word can be shorter than 0.1 s.
+const FPS = 30;
+const frame = t => Math.max(0, Math.round(Number(t) * FPS));
+
+// The voice lines alone, for the build before the video (lib/voice.js make): one Voice Design request per line, which
+// the Runtime Profile sends to the FeedMe Cloudflare Provider and so to inworld/tts-2. The description names the preset
+// voice; the Provider refuses any description that does not. Each line is exported as line-<n>.reference.
+export function voiceSource(lines, voiceId) {
+  const svml = `<?svml using="@hypit/markup@1"?>
+
+<svml>
+  <import as="text" from="@hypit/text@1"/>
+  <import as="fish" from="@hypit/fishaudio-speech@1"/>
+  <!-- ${lines.length} voice line${lines.length === 1 ? '' : 's'} in the preset voice ${esc(voiceId)} of inworld/tts-2 (Cloudflare). Written by the engine. -->
+${lines.map((l, i) => `  <text:Value id="${lineId(i + 1)}-words">${esc(l.text)}</text:Value>
+  <fish:VoiceDesign id="${lineId(i + 1)}" speech={${lineId(i + 1)}-words}>inworld/tts-2 voice ${esc(voiceId)}</fish:VoiceDesign>`).join('\n')}
+</svml>
+`;
+  return { svml, run: runOf(lines.map((_, i) => outputOf(i + 1))) };
+}
+
+// The exported lines (`src` relative to the Source) at their places, louder than the clips' own sound.
+function voiceTrack(lines, end) {
+  return `${lines.map((l, i) => `  <asset:Audio id="voice-${i + 1}-file" src="${esc(l.src)}"/>
+  <pipeline:Normalize id="voice-${i + 1}-media" source={voice-${i + 1}-file} video="none" audio="default" span-authority="audio" clock={clock}/>`).join('\n')}
+  <audio:Track id="voice" timeline={program.timeline}>
+${lines.map((l, i) => `    <audio:Item id="voice-${i + 1}-item" source={voice-${i + 1}-media.media} start="${frame(l.at)}f" end="${Math.min(end, Math.ceil((l.at + l.duration) * FPS))}f" playback="once" gain="1" fade-in="10ms" fade-out="40ms"/>`).join('\n')}
+  </audio:Track>`;
+}
+
+// The captions: a few spoken words at a time in the lower middle of the frame, inside the safe zone (create-script-budget:
+// 15-75% of the height, out of the right 12%). Each word has its own moment, with the whole group on screen and that word
+// in coral; the group pops in with its first word only.
+function captionTrack(lines, end) {
+  const areas = cues(lines).flatMap((c, k) => c.words.map((w, i) => {
+    const from = Math.max(3, frame(i ? w.start : c.start));
+    const to = Math.min(end, frame(i < c.words.length - 1 ? c.words[i + 1].start : c.end));
+    if (to <= from) return null;
+    const words = c.words.map((x, j) => (j === i ? `<typo:Span style={caption-now}>${esc(x.text)}</typo:Span>` : esc(x.text))).join(' ');
+    return `    <typo:Area id="cue-${k + 1}-${i + 1}" placement={caption-frame} style={caption}${i ? '' : ' motion={pop}'} start="${from}f" end="${to}f"><typo:P>${words}</typo:P></typo:Area>`;
+  })).filter(Boolean);
+  return `  <space:Frame id="caption-frame" within={vertical} left="8%" top="62%" right="88%" bottom="74%"/>
+  <typo:Style id="caption" recipe={look.text.caption} font={barlow}>
+    <typo:Shadow color="#16100C99" x="0" y="3" blur="8"/>
+    <typo:Stroke color="#16100C" width="5" placement="outside"/>
+    <typo:Fill color="#FFFFFF"/>
+  </typo:Style>
+  <typo:Style id="caption-now" recipe={look.text.caption} font={barlow}>
+    <typo:Shadow color="#16100C99" x="0" y="3" blur="8"/>
+    <typo:Stroke color="#16100C" width="5" placement="outside"/>
+    <typo:Fill color="#FF5C5C"/>
+  </typo:Style>
+  <typo:Track id="captions" timeline={program.timeline}>
+${areas.join('\n')}
+  </typo:Track>`;
+}
+
 // A shot list made into a video. `assets` is the path from the Source's folder to production/hypit/assets.
-export function generatedSource(script, { mascot, assets, resolution = '720p' }) {
+// `voice` is { lines: [{ src, at, duration, words }] } (lib/voice.js make), or nothing for a video without a voice.
+export function generatedSource(script, { mascot, assets, resolution = '720p', voice = null }) {
   const shots = script.shots;
   const duration = Number(script.duration);
   const text = textLayers(script.beats, script.cta, duration);
-  const parts = [HEAD + '  <import as="audio" from="@hypit/audio-track@1"/>\n', `  <!-- ${esc(script.title || 'FeedMe production')}: ${shots.length} shots, ${duration} s, mascot ${mascot ? 'on' : 'off'}. Written by the engine. -->`];
+  const spoken = Boolean(voice?.lines?.length);
+  const end = frame(duration);
+  // Each clip's own sound, cut to its shot.
+  const sound = (id, gain) => `<audio:Track id="${id}" timeline={program.timeline}>
+${shots.map((s, i) => `    <audio:Item id="shot-${i + 1}-${id}" source={shot-${i + 1}-media.media} start="${secs(s.start)}" end="${secs(s.end)}" playback="once" gain="${gain}" fade-in="20ms" fade-out="20ms"/>`).join('\n')}
+  </audio:Track>`;
+  const parts = [HEAD + '  <import as="audio" from="@hypit/audio-track@1"/>\n', `  <!-- ${esc(script.title || 'FeedMe production')}: ${shots.length} shots, ${duration} s, mascot ${mascot ? 'on' : 'off'}${spoken ? `, a voice of ${voice.lines.length} line${voice.lines.length === 1 ? '' : 's'} with captions` : ''}. Written by the engine. -->`];
   if (mascot) parts.push(`  <asset:Image id="blob-sheet" src="${assets}/blob-sheet.png"/>`);
   shots.forEach((s, i) => {
     const n = i + 1;
@@ -207,10 +283,12 @@ ${shots.map((s, i) => `  <pipeline:Normalize id="shot-${i + 1}-media" source={sh
   <media-track:Track id="shots" timeline={program.timeline} canvas={vertical}>
 ${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot-${i + 1}-media.media} frame={full} start="${secs(s.start)}" end="${secs(s.end)}" appearance={look.media.cover}/>`).join('\n')}
   </media-track:Track>
-  <audio:Track id="sound" timeline={program.timeline}>
-${shots.map((s, i) => `    <audio:Item id="shot-${i + 1}-sound" source={shot-${i + 1}-media.media} start="${secs(s.start)}" end="${secs(s.end)}" playback="once" gain="${CLIP_GAIN}" fade-in="20ms" fade-out="20ms"/>`).join('\n')}
-  </audio:Track>`, textBlock(text, assets), FOOT('sound.audio', { clean: true }));
-  return { svml: parts.join('\n'), recipes: recipes({ width: CANVAS.width }), run: CLEAN_RUN };
+  ${sound('sound', spoken ? UNDER_VOICE_GAIN : CLIP_GAIN)}${spoken ? `\n  ${sound('sound-clean', CLIP_GAIN)}` : ''}`);
+  if (spoken) parts.push(voiceTrack(voice.lines, end));
+  parts.push(textBlock(text, assets));
+  if (spoken) parts.push(captionTrack(voice.lines, end));
+  parts.push(FOOT('sound.audio', { clean: true, voice: spoken, cleanAudio: spoken ? 'sound-clean.audio' : 'sound.audio' }));
+  return { svml: parts.join('\n'), recipes: recipes({ width: CANVAS.width, captions: spoken }), run: CLEAN_RUN };
 }
 
 // An uploaded video or photo with the words over it. `media` is { kind: 'video' | 'photo', src, width, height, duration }.

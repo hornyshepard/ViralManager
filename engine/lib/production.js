@@ -29,6 +29,7 @@ import { learningsText } from './learnings.js';
 import { bin } from './videopack.js';
 import * as qa from './qa.js';
 import * as song from './song.js';
+import * as voice from './voice.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -44,6 +45,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS productions (
 for (const c of ['song_kind', 'song_title', 'song_url', 'song_file', 'qa']) addColumn('productions', c, 'TEXT');
 for (const c of ['song_start', 'song_gain']) addColumn('productions', c, 'REAL');
 addColumn('productions', 'song_rights_by', 'INTEGER');
+// The voice a person picked for a generated video (lib/voice.js; none by default), and the voice as made: its lines,
+// files and word timings.
+for (const c of ['voice_id', 'voice']) addColumn('productions', c, 'TEXT');
 
 export const HYPIT_DIR = path.resolve(process.env.ENGINE_HYPIT_DIR || path.join(ROOT, '..', 'production', 'hypit'));
 const HYPIT_BIN = process.env.ENGINE_HYPIT_BIN || 'hypit';
@@ -126,10 +130,13 @@ export function readiness() {
 }
 
 // ---------------------------------------------------------------- money
-export function estimate(script) {
+// With a voice (lib/voice.js), its characters are paid too, at inworld/tts-2's rate: usually under a cent.
+export function estimate(script, { voice: voiceId = null } = {}) {
   const shots = script?.shots || [];
   const seconds = shots.reduce((a, s) => a + shotlist.billed(s), 0);
-  return { images: shots.length, seconds, usd: Math.round((shots.length * RATES.image + seconds * RATES.second) * 100) / 100 };
+  const characters = voiceId ? voice.characters(script) : 0;
+  return { images: shots.length, seconds, ...(voiceId ? { characters, voiceUsd: characters * voice.RATE } : {}),
+    usd: Math.round((shots.length * RATES.image + seconds * RATES.second + characters * voice.RATE) * 100) / 100 };
 }
 // This calendar month (UTC): what finished productions cost plus what running ones are expected to cost.
 export const monthSpent = () => one(`SELECT COALESCE(SUM(CASE WHEN status = 'done' THEN cost_usd WHEN status = 'running' THEN estimate_usd ELSE 0 END), 0) AS s
@@ -210,7 +217,7 @@ export async function writeScript(id) {
     });
     run(`UPDATE productions SET script = ?, script_status = 'done', script_error = NULL, estimate_usd = ? WHERE id = ?`,
       JSON.stringify({ ...sc, title: ad.title, playbook_version: playbook.version(), mode: modes.claude, written_at: new Date().toISOString() }),
-      estimate(sc).usd, id);
+      estimate(sc, { voice: p.voice_id }).usd, id);
   } catch (e) {
     log('script', id, e.message);
     run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ?`, e.message, id);
@@ -241,7 +248,8 @@ export function startGenerate(id, userId) {
   const ready = readiness();
   if (!ready.generate) throw new Error(`Generation is not set up on this machine: ${ready.missing.join(', ')}.`);
   if (p.mascot && !ready.sheet) throw new Error('BLOB\'s reference sheet is missing: copy it to production/hypit/assets/blob-sheet.png.');
-  const est = estimate(json(p.script)).usd;
+  if (p.voice_id && voice.unavailable(HYPIT_DIR)) throw new Error(`${voice.unavailable(HYPIT_DIR)} Pick "No voice" to generate it without one.`);
+  const est = estimate(json(p.script), { voice: p.voice_id }).usd;
   const spent = monthSpent();
   if (spent + est > MONTHLY_CAP_USD) {
     throw new Error(`This month's cap is $${MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent or running and this video needs about $${est.toFixed(2)}.`);
@@ -252,14 +260,15 @@ export function startGenerate(id, userId) {
 }
 
 // ---------------------------------------------------------------- the Hypit project of one production
-function writeProject(id, build) {
-  const dir = path.join(HYPIT_DIR, 'productions', 'engine', `p${id}`);
+// `name` is the project's folder: p<id>, or p<id>-voice for its voice build (lib/voice.js).
+function writeProject(id, build, { name = `p${id}` } = {}) {
+  const dir = path.join(HYPIT_DIR, 'productions', 'engine', name);
   fs.rmSync(dir, { recursive: true, force: true });
   for (const d of ['authors', 'runs', 'assets']) fs.mkdirSync(path.join(dir, d), { recursive: true });
   const assets = path.relative(path.join(dir, 'authors'), path.join(HYPIT_DIR, 'assets')).split(path.sep).join('/');
   const { svml, recipes, run: runSource } = build({ dir, assets });
   fs.writeFileSync(path.join(dir, 'authors', 'main.svml'), svml);
-  fs.writeFileSync(path.join(dir, 'recipes.svs'), recipes);
+  if (recipes) fs.writeFileSync(path.join(dir, 'recipes.svs'), recipes);
   fs.writeFileSync(path.join(dir, 'runs', 'final.svrun'), runSource || hypitSource.RUN);
   return { dir, runFile: path.relative(HYPIT_DIR, path.join(dir, 'runs', 'final.svrun')) };
 }
@@ -304,11 +313,18 @@ async function finish(id, outputs, cost, buildId) {
 }
 const fail = (id, e) => { log(id, e.message); run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`, String(e.message).slice(0, 600), id); };
 
+// With a voice, its own small build comes first (lib/voice.js make), and the video plays the exported lines.
 async function runGenerated(id) {
   try {
     const p = get(id);
     const sc = json(p.script);
-    const project = writeProject(id, ({ assets }) => hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets }));
+    const made = p.voice_id ? await voice.make(p, sc, { runner, uploadDir: UPLOAD_DIR,
+      project: lines => writeProject(id, () => hypitSource.voiceSource(lines, p.voice_id), { name: `p${id}-voice` }).runFile }) : null;
+    const project = writeProject(id, ({ dir, assets }) => hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets,
+      voice: made && { lines: made.lines.map((l, i) => {
+        fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(dir, 'assets', `voice-${i + 1}.mp3`));
+        return { ...l, src: `../assets/voice-${i + 1}.mp3` };
+      }) } }));
     const buildId = await buildVideo(id, project);
     await finish(id, await collect(get(id), buildId), costOf(p), buildId);
   } catch (e) { fail(id, e); }
@@ -519,6 +535,19 @@ export async function mixSong(id) {
     run('UPDATE productions SET outputs = ?, qa = ? WHERE id = ?', JSON.stringify(checked.outputs), JSON.stringify(checked.qa), p.id);
     return name;
   } finally { mixing.delete(p.id); }
+}
+
+// The voice of a generated video (lib/voice.js), picked before it is generated; '' or null is no voice. The estimate follows.
+export function setVoice(id, voiceId) {
+  const p = get(id);
+  if (!p || p.kind !== 'generate') throw new Error('Only a generated video takes a voice.');
+  if (!['draft', 'error'].includes(p.status) || canPickUp(p)) throw new Error('The voice is picked before the video is generated.');
+  const v = voiceId ? voice.voiceOf(String(voiceId)) : null;
+  if (voiceId && !v) throw new Error('Pick a voice from the list.');
+  const sc = json(p.script, null);
+  if (v && voice.unavailable(HYPIT_DIR)) throw new Error(voice.unavailable(HYPIT_DIR));
+  if (v && !voice.linesOf(sc).length) throw new Error('This shot list has no voice lines. Write it again to get some.');
+  run('UPDATE productions SET voice_id = ?, estimate_usd = ? WHERE id = ?', v?.id || null, sc ? estimate(sc, { voice: v?.id }).usd : p.estimate_usd, p.id);
 }
 
 // ---------------------------------------------------------------- iterate
@@ -779,7 +808,7 @@ The lock (capture, light, place, palette), every opening and every prompt follow
     });
     run(`UPDATE productions SET script = ?, script_status = 'done', script_error = NULL, estimate_usd = ? WHERE id = ?`,
       JSON.stringify({ ...sc, title: words.title || p.title, style: p.variant_note, playbook_version: playbook.version(), mode: modes.claude, written_at: new Date().toISOString() }),
-      estimate(sc).usd, p.id);
+      estimate(sc, { voice: p.voice_id }).usd, p.id);
   } catch (e) {
     log('script', p.id, e.message);
     run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ?`, e.message, p.id);
@@ -804,12 +833,14 @@ export function remove(id) {
   if (!p) return;
   if (['running', 'writing'].includes(p.status)) throw new Error('It is still being made.');
   for (const f of filesOf(p)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f)), { force: true });
-  fs.rmSync(path.join(HYPIT_DIR, 'productions', 'engine', `p${p.id}`), { recursive: true, force: true });
+  for (const d of [`p${p.id}`, `p${p.id}-voice`]) fs.rmSync(path.join(HYPIT_DIR, 'productions', 'engine', d), { recursive: true, force: true });
   run('DELETE FROM productions WHERE id = ?', p.id);
 }
 
-// The files that belong to a production: its outputs, the upload it was made from, its song file and a carousel's pictures.
-const filesOf = p => [p.upload, p.song_file, ...json(p.outputs, []).map(o => o.file), ...(json(p.slides, []) || []).map(s => s?.file)].filter(Boolean);
+// The files that belong to a production: its outputs, the upload it was made from, its song file, its voice lines and a
+// carousel's pictures.
+const filesOf = p => [p.upload, p.song_file, ...json(p.outputs, []).map(o => o.file), ...voice.filesOf(json(p.voice, null)),
+  ...(json(p.slides, []) || []).map(s => s?.file)].filter(Boolean);
 export function fileOf(p, name) {
   return filesOf(p).includes(path.basename(name)) ? path.join(UPLOAD_DIR, path.basename(name)) : null;
 }
