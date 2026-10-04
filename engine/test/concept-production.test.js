@@ -213,7 +213,7 @@ test('Gate 2 shows the finished video to the team and, through their own link, t
 test('the panel link opens only that one file, only while the round is open, and a wrong token gets a 404', async () => {
   const tok = one(`SELECT token FROM panel_members WHERE first_name = 'Iris'`).token;
   assert.equal((await get(`/p/not-a-token/concepts/${cid}/media`, null)).status, 404, 'a wrong token');
-  assert.equal((await get(`/p/${tok.slice(0, -1)}x/concepts/${cid}/media`, null)).status, 404, 'a token one letter off');
+  assert.equal((await get(`/p/${tok.slice(0, -1)}${tok.endsWith('x') ? 'y' : 'x'}/concepts/${cid}/media`, null)).status, 404, 'a token one letter off');
   assert.equal((await get(`/p/${tok}/concepts/${other}/media`, null)).status, 404, 'a concept with no video');
   assert.equal((await get(`/p/${tok}/concepts/${proposed}/media`, null)).status, 404, 'a concept not in the round');
   assert.equal((await get(`/p/${tok}/concepts/abc/media`, null)).status, 404);

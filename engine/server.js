@@ -8,6 +8,7 @@ import { sessionMiddleware, sharedPasswordOn } from './lib/auth.js';
 import { sealStoredTokens } from './lib/tiktok.js';
 import { core } from './routes/core.js';
 import { radar } from './routes/radar.js';
+import { cleanRouter } from './routes/clean.js';
 import { brand } from './routes/brand.js';
 import { sprints } from './routes/sprints.js';
 import { gates } from './routes/gates.js';
@@ -46,7 +47,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
-  app.use(core, radar, brand, sprints, gates, drops, carousels, productions, brandsRouter, skillTestsRouter, units, adsLibrary, vetto, admin);
+  app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, productions, brandsRouter, skillTestsRouter, units, adsLibrary, vetto, admin);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {
