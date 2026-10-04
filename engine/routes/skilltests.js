@@ -6,6 +6,7 @@ import { requireUser, requireAdmin } from '../lib/auth.js';
 import * as skilltests from '../lib/skilltests.js';
 import { ARMS, SETS, FAMILY_LABELS } from '../lib/skilltests.js';
 import { usd, secs } from '../lib/trace.js';
+import * as swaptest from '../lib/swaptest.js';
 
 export const skillTestsRouter = Router();
 const back = (res, url, msg, bad = false) => res.redirect(`${url}${url.includes('?') ? '&' : '?'}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
@@ -67,7 +68,7 @@ skillTestsRouter.get('/skill-tests/:id', requireUser, (req, res) => {
       <ul class="plain">${arms.map(a => html`<li><b>${ARMS[a].label}</b>: ${ARMS[a].help}.</li>`)}</ul>
       <p class="small muted">Every side gets the same rulebook, sprint, Radar saves, test evidence and base instructions, and the same model. Only the skill system changes. The copy check and the votes are applied the same way to every side.</p>
     </section>
-    ${t.status === 'pending' ? html`<section class="card"><p><b>Claude is writing:</b> ${t.stage || 'starting'}.</p><p class="small muted">The vote opens by itself when every side is written.</p></section>` : ''}
+    ${t.status === 'pending' ? html`<section class="card"><p><b>In progress:</b> ${t.stage || 'starting'}.</p><p class="small muted">The vote opens by itself when every side is written.</p></section>` : ''}
     ${t.status === 'error' ? html`<section class="card"><p class="bad-text">${t.error}</p>
       ${admin ? html`<form method="post" action="/skill-tests/${t.id}/delete"><button class="link danger">Delete this test</button></form>` : ''}</section>` : ''}
     ${t.status === 'voting' ? html`<section class="card"><div class="card-head"><h2>The vote</h2><span class="small muted">closes ${localTime(t.closes_at)}</span></div>
@@ -77,12 +78,14 @@ skillTestsRouter.get('/skill-tests/:id', requireUser, (req, res) => {
       ${admin ? html`<form method="post" action="/skill-tests/${t.id}/close"><button>Close the vote now</button></form>` : ''}</section>` : ''}
     ${t.status === 'closed' && r ? html`
       <section class="card"><h2>Result</h2>
-        <div class="table-wrap"><table class="tbl"><thead><tr><th>Side</th><th class="num">Items</th><th class="num">Votes</th><th class="num">"Yes"</th><th class="num">Copy flags</th><th class="num">ADC notes per item</th></tr></thead>
+        <div class="table-wrap"><table class="tbl"><thead><tr><th>Side</th><th class="num">Items</th><th class="num">Votes</th><th class="num">"Yes"</th><th class="num">Copy flags</th><th class="num">Only FeedMe</th><th class="num">ADC notes per item</th></tr></thead>
         <tbody>${r.byArm.map(a => html`<tr><td><b>${a.label}</b><br><span class="small muted">${a.help}</span></td><td class="num">${a.items}</td><td class="num">${a.votes}</td>
-          <td class="num"><b>${pct(a.share)}</b> <span class="small muted">${a.yes}/${a.votes}</span></td><td class="num">${a.flagged}/${a.items}</td><td class="num">${a.cited.toFixed(1)}</td></tr>`)}</tbody></table></div>
+          <td class="num"><b>${pct(a.share)}</b> <span class="small muted">${a.yes}/${a.votes}</span></td><td class="num">${a.flagged}/${a.items}</td>
+          <td class="num"><b>${pct(a.swap.share)}</b> <span class="small muted">${a.swap.ours}/${a.swap.clear}${a.swap.unclear ? `, ${a.swap.unclear} unclear` : ''}</span></td><td class="num">${a.cited.toFixed(1)}</td></tr>`)}</tbody></table></div>
         ${r.pairs.map(x => { const n = x.wins + x.losses; const cls = x.p !== null && x.p < 0.05 ? (x.wins > x.losses ? 'ok' : 'bad') : 'muted';
           return html`<div class="verdict ${cls}">${n + x.ties ? html`${x.wins} of ${n + x.ties} voters said yes more often to <b>${ARMS[x.a].label}</b>, ${x.losses} to ${ARMS[x.b].label}${x.ties ? `, ${x.ties} the same to both` : ''}.${x.p !== null ? ` Sign test p = ${x.p.toFixed(3)}.` : ''}` : `No voter has voted on both ${ARMS[x.a].label} and ${ARMS[x.b].label}.`}</div>`; })}
         <p class="small muted">Each voter counts once per pair of sides: did they say yes more often to one side? One person's many votes are still one person. The sign test gives how likely a split this uneven would be if neither side were better: under 0.05 is the usual bar, and with 8 voters a 7 to 1 split is p = 0.070. Copy flags are the deterministic copy check (generic words, dashes, dead openers and the rest). They follow the slip-box, so the side with the slip-box is expected to have fewer.</p>
+        <p class="small muted"><b>Only FeedMe</b> is the swap test: Claude judged every item in calls of its own, all sides mixed and none named, and asked whether another brand could post it unchanged (any food app, or any brand). FeedMe's name was hidden from it, since brand codes can be put on anything. A verdict without the quoted words that cause it is unclear and left out of the share. ${r.swapCost.n ? `The check took ${r.swapCost.n} call${r.swapCost.n > 1 ? 's' : ''}, ${usd(r.swapCost.total)}.` : ''}</p>
       </section>
       <section class="card"><h2>Best rated</h2>
         <div class="table-wrap"><table class="tbl"><thead><tr><th>Item</th><th>Side</th><th class="num">"Yes"</th></tr></thead>
@@ -92,7 +95,8 @@ skillTestsRouter.get('/skill-tests/:id', requireUser, (req, res) => {
       ${arms.map(a => { const its = r.items.filter(i => i.arm === a); return html`<details class="card add"><summary><b>${ARMS[a].label}</b>: all ${its.length} items</summary>
         <ul class="plain">${its.map(i => html`<li><b>${i.text}</b> <span class="small muted">${i.n ? `${pct(i.share)} yes of ${i.n}` : 'no votes'}${i.detail.angle ? ` · ${i.detail.angle}` : ''}</span>
           ${i.detail.message_link ? html`<span class="meta">${i.detail.message_link}</span>` : ''}
-          ${i.flags.length ? html`<span class="meta bad-text">${i.flags.join(', ')}</span>` : ''}</li>`)}</ul></details>`; })}` : ''}
+          ${i.flags.length ? html`<span class="meta bad-text">${i.flags.join(', ')}</span>` : ''}
+          ${i.swap_test ? html`<span class="meta">swap test: ${swaptest.badge(i.swap_test)}</span>` : ''}</li>`)}</ul></details>`; })}` : ''}
     ${r ? html`<section class="card"><h2>Cost and speed</h2>
       <div class="table-wrap"><table class="tbl"><thead><tr><th>Side</th><th class="num">Generations</th><th class="num">Time (median)</th><th class="num">Tokens in</th><th class="num">Tokens out</th><th class="num">Cost per generation</th></tr></thead>
       <tbody>${r.byArm.map(a => html`<tr><td>${a.label}</td><td class="num">${a.generations}</td><td class="num">${secs(a.ms)}</td><td class="num">${tokens(a.input)}</td><td class="num">${tokens(a.output)}</td><td class="num">${usd(a.cost)}</td></tr>`)}</tbody></table></div>

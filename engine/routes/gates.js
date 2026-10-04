@@ -1,11 +1,12 @@
 import { Router } from 'express';
 import { config } from '../lib/config.js';
-import { one, all, run, tx, token, snapshotBrand } from '../lib/db.js';
+import { one, all, run, tx, token, json, snapshotBrand } from '../lib/db.js';
 import { html, page, flash, statusLabel, LOGO, localTime } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { limit } from '../lib/ratelimit.js';
 import * as skilltests from '../lib/skilltests.js';
 import { itemCard } from './skilltests.js';
+import * as swaptest from '../lib/swaptest.js';
 
 export const gates = Router();
 const back = (res, url, msg, bad = false) => res.redirect(`${url}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
@@ -18,6 +19,12 @@ gates.get('/gates', requireUser, (req, res) => {
   const judged = all(`SELECT c.prescore, g.vote FROM gate_votes g JOIN concepts c ON c.id = g.concept_id
                       WHERE g.gate = 1 AND c.prescore IS NOT NULL ORDER BY g.id DESC LIMIT 50`);
   const agree = judged.filter(j => (j.prescore >= 4) === (j.vote === 1)).length;
+  // Does the swap test see what Dumitru sees? Of the last 50 judged concepts it checked: what it flagged, and what was rejected.
+  const swapped = all(`SELECT c.swap_test, g.vote FROM gate_votes g JOIN concepts c ON c.id = g.concept_id
+                       WHERE g.gate = 1 AND c.swap_test IS NOT NULL ORDER BY g.id DESC LIMIT 50`)
+    .map(j => ({ verdict: json(j.swap_test, {}).verdict, vote: j.vote })).filter(j => swaptest.VERDICTS.includes(j.verdict));
+  const flaggedSwap = swapped.filter(j => j.verdict !== 'ours');
+  const passedSwap = swapped.filter(j => j.verdict === 'ours');
   const rules = all('SELECT id, section FROM brand_rules ORDER BY position');
   const admin = req.user.role === 'admin';
   const undoable = admin ? lastUndoable(req.user.id) : null;
@@ -29,6 +36,8 @@ gates.get('/gates', requireUser, (req, res) => {
       Claude's score stays hidden until you vote, so it does not sway you.</p>
     ${judged.length ? html`<p class="small">Claude–Dumitru agreement: <b>${Math.round(agree / judged.length * 100)}%</b> over the last ${judged.length} concepts
       ${judged.length >= 50 && agree / judged.length >= 0.8 ? '(above the 80% bar: Claude may pre-filter)' : '(the bar for pre-filtering: 80% over 50 concepts)'}</p>` : ''}
+    ${swapped.length ? html`<p class="small">Swap test against your votes, over the last ${swapped.length} concepts it checked: of the ${flaggedSwap.length} it said another brand could post,
+      you rejected <b>${flaggedSwap.filter(j => !j.vote).length}</b>; of the ${passedSwap.length} it called only FeedMe, you rejected ${passedSwap.filter(j => !j.vote).length}.</p>` : ''}
     ${undoable ? html`<form method="post" action="/gates/1/undo" class="row small"><span class="muted">Last: ${undoable.vote ? '✓' : '✕'} "${undoable.hook}"</span><button class="small">Undo</button></form>` : ''}
     ${!c ? html`<section class="card"><p>Nothing to approve. Generate concepts in a <a href="/sprints">sprint</a>.</p></section>`
     : html`<section class="swipe-wrap">
@@ -73,7 +82,8 @@ gates.post('/gates/1/:id', requireUser, requireAdmin, (req, res, next) => {
     }
   });
   if (req.body.as_example) snapshotBrand(req.user.id);
-  const claudeSaid = c.prescore ? ` Claude had given it ${c.prescore}/5.` : '';
+  const swap = json(c.swap_test, null);
+  const claudeSaid = `${c.prescore ? ` Claude had given it ${c.prescore}/5.` : ''}${swap ? ` Swap test: ${swaptest.text(swap)}.` : ''}`;
   back(res, '/gates', (vote ? 'Passed. It goes to the panel.' : 'Rejected, with a reason.') + claudeSaid);
 });
 

@@ -9,6 +9,7 @@ import { html, raw, page, pageHead, flash, options, statusPill, statusLabel, pct
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { METRICS, evaluateSprint, latestMetrics, rate, currentRules, requiredSample, BASELINES } from '../lib/evaluate.js';
 import * as playbook from '../lib/playbook.js';
+import * as swaptest from '../lib/swaptest.js';
 import { lint, scriptIssues, LINE_MAX_WORDS } from '../lib/copylint.js';
 import { tagStats } from '../lib/learnings.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
@@ -168,10 +169,11 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
         <td class="concept-cell"><a href="/concepts/${c.id}">${c.hook}</a>
           <span class="meta">${[c.angle, tagLine(c)].filter(Boolean).join(' · ')}${c.parent_id ? ` · variation of #${c.parent_id}${c.changed ? `, changes ${json(c.changed, []).join(' + ')}` : ''}` : ''}</span>
           ${linkText(c) ? html`<span class="meta">${linkText(c)}</span>` : ''}
-          ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}</td>
+          ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}
+          ${!hidden && c.swap_test ? html`<span class="meta">swap test: ${swaptest.badge(json(c.swap_test, null))}</span>` : ''}</td>
         <td>${c.format}</td><td class="num">${hidden ? '–' : `${c.prescore}/5`}</td><td class="num">${hidden ? '–' : testsText(c)}</td>
         <td class="num">${c.g1 ? `${c.g1}/5` : '–'}</td><td>${statusPill(c.status)}</td></tr>`; })}</tbody></table></div>
-      <p class="small muted">Claude's pre-score and hook tests show only after Gate 1, so they do not sway the vote.</p>`
+      <p class="small muted">Claude's pre-score, hook tests and swap test show only after Gate 1, so they do not sway the vote. The swap test asks whether another brand could post the concept unchanged.</p>`
       : html`<div class="empty">No concepts yet. Lock the rules, then let Claude write 12 from the Core Message and the Radar.</div>`}
       <details><summary>Add a concept by hand</summary>
         <form method="post" action="/sprints/${s.id}/concepts" class="grid-form">
@@ -186,7 +188,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
     <section class="card" id="lines">
       <div class="card-head"><h2>Lines and slogans</h2>
         <form method="post" action="/sprints/${s.id}/lines"><button ${linesPending ? raw('disabled') : ''}>${linesPending ? 'Claude is writing…' : 'Write 12 lines'}</button></form></div>
-      <p class="small muted">Slogans for this sprint: campaign lines, end cards and caption openers, written with the slip-box (creative/4-create/create-lines.md). Copy flags come from the language check.</p>
+      <p class="small muted">Slogans for this sprint: campaign lines, end cards and caption openers, written with the slip-box (creative/4-create/create-lines.md). Copy flags come from the language check. The swap test says who else could post each line unchanged: any food app, any brand, or only FeedMe.</p>
       ${s.lines_status === 'error' ? html`<p class="bad-text">${s.lines_error}</p>` : ''}
       ${playbook.LINE_FAMILIES.map(f => {
         const list = lines.filter(l => l.family === f);
@@ -194,7 +196,8 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
           const flags = lint(l.text, { onScreen: f !== 'caption_opener', maxWords: LINE_MAX_WORDS[f] });
           return html`<li><b>${l.text}</b> <span class="small muted">${[l.angle && `for "${l.angle}"`, l.angle_type, l.hook_type && `${l.hook_type} hook`].filter(Boolean).join(' · ')}</span>
             ${linkText(l) ? html`<span class="meta">${linkText(l)}</span>` : ''}${l.why ? html`<span class="meta">${l.why}</span>` : ''}
-            ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}</li>`;
+            ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}
+            ${l.swap_test ? html`<span class="meta">swap test: ${swaptest.badge(json(l.swap_test, null))}</span>` : ''}</li>`;
         })}</ul>` : '';
       })}
       ${lines.length ? '' : html`<p class="muted">No lines yet.</p>`}
@@ -288,6 +291,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <dt>Hook tests</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : checksOf(c) ? `${testsText(c)}${failedTests(c).length ? ` · fails: ${failedTests(c).join(', ').replace(/_/g, ' ')}` : ''}` : '–'}</dd>
         ${c.parent_id ? html`<dt>Variation</dt><dd>of <a href="/concepts/${c.parent_id}">#${c.parent_id}</a>${c.changed ? ` · changes ${json(c.changed, []).join(' + ')}` : ''}${c.kept ? ` · keeps ${c.kept}` : ''}</dd>` : ''}
         <dt>Hook audit</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : auditText(c)}</dd>
+        <dt>Swap test</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : swaptest.badge(json(c.swap_test, null))}</dd>
         <dt>Copy check</dt><dd>${lint(c.hook, { onScreen: true }).join(', ') || 'clean'}</dd></dl>
     </section>
     <section class="card">

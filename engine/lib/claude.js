@@ -6,6 +6,7 @@ import * as kb from './knowledge.js';
 import * as anatomy from './anatomy.js';
 import * as playbook from './playbook.js';
 import * as trace from './trace.js';
+import * as swaptest from './swaptest.js';
 
 const SYSTEM = `You are the brand strategist for FeedMe (feedmeplzthanks), a swipe-based food delivery app for Gen Z students in Amsterdam.
 Fixed rules: never propose re-uploading another creator's clip, or using their music, characters or voice. Keep only the mechanism and remake it original.
@@ -402,6 +403,52 @@ ${linkSpec(sections)},${withPlaybook ? ` hook_type (one of: ${playbook.HOOK_TYPE
 angle_type (one of: ${playbook.ANGLE_TYPES.join(', ')}),` : ''} why (one sentence: what makes people repeat it)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the line is built on)' : ''}.`,
   { maxTokens: 6000, task: 'lines' });
   return (Array.isArray(r) ? r : r.lines || []).slice(0, per * fams.length).map(clean).filter(l => l.text);
+}
+
+// ---------------------------------------------------------------- the swap test (lib/swaptest.js)
+// Could another brand post this unchanged? Items are { kind: 'concept' | 'line', text, format, mechanism, family },
+// judged in numbered batches with nothing about who wrote them. Returns one cleaned verdict per item, in order,
+// or null where Claude gave none. A failed batch leaves its items unchecked: the check never costs the work it checks.
+const SWAP_BATCH = 20;
+const DEMO_SWAP = [
+  t => ({ verdict: 'ours', anchor: `[demo] ${t.replace(/^\[demo\]\s*/, '').split(/\s+/).slice(0, 3).join(' ')}` }),
+  t => ({ verdict: 'category', who: '[demo] another delivery app', words: t.split(/\s+/).slice(0, 3).join(' ') }),
+  t => ({ verdict: 'anyone', who: '[demo] a gym', words: t.split(/\s+/).slice(0, 2).join(' ') }),
+];
+export async function swapTest(items, brand) {
+  if (modes.claude === 'demo') return items.map((x, i) => swaptest.clean(DEMO_SWAP[i % DEMO_SWAP.length](String(x.text))));
+  const out = items.map(() => null);
+  for (let start = 0; start < items.length; start += SWAP_BATCH) {
+    const batch = items.slice(start, start + SWAP_BATCH);
+    const list = batch.map((x, i) => {
+      const kind = x.kind === 'line' ? `line, ${String(x.family || 'campaign').replace(/_/g, ' ')}` : `concept${x.format ? `, ${x.format}` : ''}`;
+      return `${i + 1}. [${kind}] "${swaptest.unbrand(x.text)}"${x.mechanism ? ` | mechanism: ${swaptest.unbrand(x.mechanism)}` : ''}`;
+    }).join('\n');
+    try {
+      const r = await ask(`FeedMe rulebook:
+${brand}
+
+THE SWAP TEST. Below are ${batch.length} pieces of copy. For each one, imagine FeedMe's name, logo, mascot, colours, typeface and slogan taken out and another brand's put in.
+Brand codes can be put on anything, so they do not make an idea ours: the situation, the idea and the words have to.
+Could another brand post it unchanged, and would it work as well for them?
+- "anyone": a brand outside food could post it (a bank, a gym, a phone network, a streaming service).
+- "category": another food delivery or restaurant app could post it, but a brand outside food could not.
+- "ours": only FeedMe could post it, because of what FeedMe is or does for these people.
+Be strict. Most generic copy fits more than one brand, and a "category" or "anyone" verdict is useful.
+Judge each item on its own. You are not told who wrote them or how. The brand's name is shown as [brand].
+
+${list}
+
+Return a JSON array with one object per item: n (its number), verdict ("ours", "category" or "anyone"),
+who (for "category" or "anyone": a brand that could post it unchanged), words (for "category" or "anyone": the exact words from the item that would work for that brand; a verdict without quoted words does not count),
+anchor (for "ours": the exact words that only FeedMe could say).`, { maxTokens: 4000, task: 'swap' });
+      for (const a of Array.isArray(r) ? r : r.items || []) {
+        const n = Number(a?.n);
+        if (Number.isInteger(n) && n >= 1 && n <= batch.length) out[start + n - 1] ??= swaptest.clean(a);
+      }
+    } catch (e) { console.log('[swap test]', e.message); }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- brands (lib/brands.js)

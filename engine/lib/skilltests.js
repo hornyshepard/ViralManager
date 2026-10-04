@@ -4,11 +4,12 @@
 // Voters see one item at a time, in their own order, with no side shown, and answer the Gate 2 question.
 // The sides are shown only once the vote is closed, like the pre-score before Gate 1.
 import crypto from 'node:crypto';
-import { db, one, all, run, tx, json } from './db.js';
+import { db, one, all, run, tx, json, addColumn, brandText } from './db.js';
 import * as claude from './claude.js';
 import * as jobs from './jobs.js';
 import * as trace from './trace.js';
 import { lint, LINE_MAX_WORDS } from './copylint.js';
+import * as swaptest from './swaptest.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS skill_tests (
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS skill_test_votes (
   vote INTEGER NOT NULL, reason TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
   UNIQUE (item_id, user_id), UNIQUE (item_id, panel_member_id)
 );`);
+addColumn('skill_test_items', 'swap_test', 'TEXT');   // the swap test's verdict (lib/swaptest.js); NULL = not checked
 const log = (...a) => console.log('[skills test]', ...a);
 
 export const ARMS = {
@@ -69,6 +71,8 @@ export async function generate(testId) {
       if (!list.length) throw new Error(`Claude wrote nothing for "${ARMS[arm].label}".`);
       tx(() => { for (const x of list) insertItem(testId, arm, r, t.task, x); });
     }
+    run('UPDATE skill_tests SET stage = ? WHERE id = ?', 'the swap test: could another brand post them?', testId);
+    await swapCheck(testId, t.sprint_id);
     run(`UPDATE skill_tests SET status = 'voting', stage = NULL, closes_at = datetime('now', ?) WHERE id = ?`, `+${t.hours} hours`, testId);
   } catch (e) {
     log(testId, e.message);
@@ -83,6 +87,21 @@ function insertItem(testId, arm, r, task, x) {
   const { kb_refs, text: _t, hook: _h, ...detail } = x;
   run(`INSERT INTO skill_test_items (test_id, arm, run, kind, text, detail, flags, kb_refs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     testId, arm, r, line ? 'line' : 'concept', text, JSON.stringify(detail), JSON.stringify(flags), JSON.stringify(kb_refs || []));
+}
+
+// The swap test on every item of a test, once all sides are written: one judge for all of them, the sides mixed in
+// a fixed shuffled order and nothing about who wrote what. Logged without a side, so each side's cost stays its own.
+// A failed check leaves the items unchecked and the vote opens anyway.
+async function swapCheck(testId, sprintId) {
+  const order = i => crypto.createHash('sha1').update(`swap:${testId}:${i.id}`).digest('hex');
+  const items = all('SELECT * FROM skill_test_items WHERE test_id = ?', testId).sort((a, b) => order(a).localeCompare(order(b)));
+  try {
+    const verdicts = await trace.context({ task: 'swap', sprint_id: sprintId, test_id: testId }, () => claude.swapTest(items.map(i => {
+      const d = json(i.detail, {});
+      return { kind: i.kind, text: i.text, format: d.format, mechanism: d.mechanism, family: d.family };
+    }), brandText()));
+    tx(() => items.forEach((i, k) => verdicts[k] && run('UPDATE skill_test_items SET swap_test = ? WHERE id = ?', JSON.stringify(verdicts[k]), i.id)));
+  } catch (e) { log(testId, 'swap test:', e.message); }
 }
 
 // Tests still generating when the app stopped cannot resume: they are marked, and can be deleted and run again.
@@ -150,7 +169,7 @@ export function results(testId) {
   const arms = json(t.arms, []);
   const items = all(`SELECT i.*, COUNT(v.id) n, COALESCE(SUM(v.vote), 0) yes FROM skill_test_items i
                      LEFT JOIN skill_test_votes v ON v.item_id = i.id WHERE i.test_id = ? GROUP BY i.id ORDER BY i.id`, testId)
-    .map(i => ({ ...i, detail: json(i.detail, {}), flags: json(i.flags, []), kb_refs: json(i.kb_refs, []), share: i.n ? i.yes / i.n : null }));
+    .map(i => ({ ...i, detail: json(i.detail, {}), flags: json(i.flags, []), kb_refs: json(i.kb_refs, []), swap_test: json(i.swap_test, null), share: i.n ? i.yes / i.n : null }));
   const votes = all(`SELECT v.*, i.arm FROM skill_test_votes v JOIN skill_test_items i ON i.id = v.item_id WHERE i.test_id = ?`, testId);
   const gen = trace.summary({ testId });
   const byArm = arms.map(arm => {
@@ -160,7 +179,7 @@ export function results(testId) {
     return {
       arm, ...ARMS[arm], items: its.length, votes: vs.length, yes: vs.filter(v => v.vote).length,
       share: vs.length ? vs.filter(v => v.vote).length / vs.length : null,
-      flagged: its.filter(i => i.flags.length).length,
+      flagged: its.filter(i => i.flags.length).length, swap: swaptest.rate(its.map(i => i.swap_test)),
       cited: its.length ? its.reduce((a, i) => a + i.kb_refs.length, 0) / its.length : 0,
       generations: g.reduce((a, x) => a + x.n, 0), ms: g[0]?.ms ?? null, cost: g[0]?.cost ?? null,
       input: g[0]?.input ?? null, output: g[0]?.output ?? null,
@@ -188,5 +207,7 @@ export function results(testId) {
     pairs.push({ a, b, wins, losses, ties, p: signTest(wins, losses) });
   }
   const top = items.filter(i => i.n).sort((x, y) => y.share - x.share || y.n - x.n).slice(0, 10);
-  return { test: t, arms, items, byArm, pairs, voters: voters.size, top, gen };
+  const judge = gen.filter(x => x.task === 'swap');
+  const swapCost = { n: judge.reduce((a, x) => a + x.n, 0), total: judge.some(x => x.total === null) ? null : judge.reduce((a, x) => a + x.total, 0) };
+  return { test: t, arms, items, byArm, pairs, voters: voters.size, top, gen, swapCost };
 }
