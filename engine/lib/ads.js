@@ -141,7 +141,7 @@ export function units() {
 
 // ---------------------------------------------------------------- what Claude reads
 const oneLine = t => String(t ?? '').replace(/\s*\n+\s*/g, ' / ').trim();
-const kindOf = x => (x.variant ? 'variant' : x.p.kind === 'generate' ? 'generated video' : x.p.kind === 'upload' ? `own ${x.p.upload_kind || 'footage'}` : x.p.kind);
+const kindOf = x => (x.variant ? 'variant' : x.p.kind === 'generate' ? 'generated video' : x.p.kind === 'upload' ? (x.p.upload_source === 'original' ? 'the original video with our words' : `own ${x.p.upload_kind || 'footage'}`) : x.p.kind);
 
 export function unitBrief(u) {
   const a = u.analysis || {};

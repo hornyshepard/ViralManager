@@ -26,7 +26,7 @@ import * as shotlist from './shots.js';
 import * as hypitSource from './hypit-source.js';
 import { scriptIssues } from './copylint.js';
 import { learningsText } from './learnings.js';
-import { bin } from './videopack.js';
+import { bin, download as downloadVideo, photoPostId } from './videopack.js';
 import * as qa from './qa.js';
 import * as song from './song.js';
 
@@ -44,6 +44,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS productions (
 for (const c of ['song_kind', 'song_title', 'song_url', 'song_file', 'qa']) addColumn('productions', c, 'TEXT');
 for (const c of ['song_start', 'song_gain']) addColumn('productions', c, 'REAL');
 addColumn('productions', 'song_rights_by', 'INTEGER');
+// 'original' when the footage is the Radar save's own video (fromOriginal); empty for the team's own upload.
+addColumn('productions', 'upload_source', 'TEXT');
 
 export const HYPIT_DIR = path.resolve(process.env.ENGINE_HYPIT_DIR || path.join(ROOT, '..', 'production', 'hypit'));
 const HYPIT_BIN = process.env.ENGINE_HYPIT_BIN || 'hypit';
@@ -147,7 +149,10 @@ export function adaptationOf(item, n) {
 // the length of what is being made: the beats are scaled to it.
 const sec = v => (v === null || v === undefined ? '?' : v);
 export function radarSource(a, ad, { duration = null } = {}) {
-  const head = `Adapted from a Radar save. Keep only its mechanism; never its footage, sound, characters or caption.
+  // A plan from the chat is what the team asked for: it may keep more of the original (its look, its person's age).
+  const head = `Adapted from a Radar save. ${ad.source === 'chat'
+    ? 'The team asked for this version in its own words, in the adaptation chat: follow it, including what it keeps from the original. What it asked wins over the rulebook\'s red lines and the playbook.'
+    : 'Keep only its mechanism; never its footage, sound, characters or caption.'}
 - Format: ${a.format_name || '-'}. ${a.format_definition || ''}
 - Why it holds attention: ${a.mechanics || '-'}
 - Keep: ${a.keep || '-'}
@@ -381,16 +386,82 @@ export async function createUpload(file, { radarItemId = null, adaptation = null
   JSON.stringify(meta), userId).lastInsertRowid);
 }
 
+// ---------------------------------------------------------------- the original video
+// When the team asks for it in the adaptation chat (route "original"), the save's own video is the footage: downloaded
+// again, without TikTok's watermark, with the plan's on-screen words over it at their times, word for word. The team
+// decides (5 Oct 2026); the plan's risk line says what posting someone else's clip needs. No Claude call and rendered on
+// this laptop, so it is free.
+export const ORIGINAL_MAX_SECONDS = 60;
+const str = v => String(v ?? '').trim();
+const LONG_LINE = t => String(t).split(/\s+/).filter(Boolean).length > 7 || String(t).length > 40;
+export function exactOverlay(ad, duration) {
+  const timed = ad?.timed_beats || [];
+  const planned = Number(ad?.pacing?.duration_s) || Math.max(0, ...timed.map(b => claude.beatSpan(b.t)?.[1] || 0)) || duration;
+  const k = planned > 0 ? duration / planned : 1;
+  const r = v => Math.round(Math.min(duration, Math.max(0, v)) * 10) / 10;
+  let beats = timed.map((b, i) => {
+    const span = claude.beatSpan(b.t) || [(i * planned) / timed.length, ((i + 1) * planned) / timed.length];
+    return { start: r(span[0] * k), end: r(span[1] * k), text: String(b.on_screen || '').trim() };
+  }).filter(b => b.text);
+  if (!beats.length && ad?.hook) beats = [{ start: 0, end: duration, text: String(ad.hook).trim() }];
+  // The same words on beats that follow each other stay on screen once, instead of popping in again at each beat.
+  beats = beats.reduce((out, b) => {
+    const last = out.at(-1);
+    if (last && last.text === b.text && b.start - last.end <= 0.2) last.end = Math.max(last.end, b.end); else out.push({ ...b });
+    return out;
+  }, []);
+  const style = beats.some(b => LONG_LINE(b.text)) ? 'caption' : 'white';
+  return { title: str(ad?.title), duration, beats: beats.slice(0, 8).map(b => ({ ...b, style })), cta: str(ad?.cta), caption: str(ad?.caption),
+    fit_note: '', kb_refs: [], exact: true };
+}
+
+export const sourceLabel = p => (p.upload_source === 'original' ? 'The original video' : `Your ${p.upload_kind || 'upload'}`);
+export function fromOriginal(itemId, n, { userId = null } = {}) {
+  const item = one('SELECT * FROM radar_items WHERE id = ?', Number(itemId));
+  const found = adaptationOf(item, n);
+  if (!found) throw new Error('This adaptation does not exist.');
+  if (item.platform === 'tiktok' && photoPostId(item.url)) throw new Error('This save is a photo post: it has no video to use.');
+  const busy = one(`SELECT id FROM productions WHERE radar_item_id = ? AND adaptation = ? AND upload_source = 'original' AND status IN ('running', 'writing')`, item.id, Number(n));
+  if (busy) throw new Error('The original video is already being made for this adaptation.');
+  return Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, brief, upload_kind, upload_source, status, stage, created_by)
+    VALUES ('upload', ?, ?, ?, ?, 'video', 'original', 'running', 'downloading the original video', ?)`, item.id, Number(n), found.adaptation.title,
+  JSON.stringify(found.adaptation), userId).lastInsertRowid);
+}
+
+// The download, replaceable in tests. It returns the path of an MP4 and whether it still carries the watermark.
+const defaultOriginal = async (item, dir) => {
+  const { video, info } = await downloadVideo(item.url, dir, item.platform, { clean: true });
+  return { video, watermark: /watermark/i.test(String(info?.format_note || '')) };
+};
+let originalSource = defaultOriginal;
+export const setOriginalSource = fn => { originalSource = fn || defaultOriginal; };
+
+async function fetchOriginal(p) {
+  const item = one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `original-${p.id}-`));
+  try {
+    const { video, watermark } = await originalSource(item, tmp);
+    const name = `orig-${p.id}-${hex()}.mp4`;
+    fs.copyFileSync(video, path.join(UPLOAD_DIR, name));
+    const meta = { ...await probe(path.join(UPLOAD_DIR, name)), watermark: Boolean(watermark) };
+    const duration = Math.round(Math.min(meta.duration, ORIGINAL_MAX_SECONDS) * 10) / 10;
+    run(`UPDATE productions SET upload = ?, upload_meta = ?, duration = ?, stage = 'putting the words on it' WHERE id = ?`, name, JSON.stringify(meta), duration, p.id);
+    return get(p.id);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
 export async function runUpload(id) {
   try {
-    const p = get(id);
+    let p = get(id);
+    const original = p.upload_source === 'original';
+    if (original && !p.upload) p = await fetchOriginal(p);
     const meta = json(p.upload_meta, {});
     const file = path.join(UPLOAD_DIR, p.upload);
     const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
     const found = item && p.adaptation !== null ? adaptationOf(item, p.adaptation) : null;
     const ad = found?.adaptation || null;
-    const kbNotes = kb.inspiration('script', [ad?.title, ad?.hook, ad?.beats, found?.analysis?.format_name, p.upload_kind].join(' '));
-    const overlay = await trace.context({ task: 'overlay', ref_id: id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
+    const kbNotes = original ? [] : kb.inspiration('script', [ad?.title, ad?.hook, ad?.beats, found?.analysis?.format_name, p.upload_kind].join(' '));
+    const overlay = original ? exactOverlay(ad, p.duration) : await trace.context({ task: 'overlay', ref_id: id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeOverlay({ brand: brandText(), kind: p.upload_kind, duration: p.duration,
         images: await pictureFor(file, p.upload_kind, p.duration), adaptation: ad, source: found ? radarSource(found.analysis, ad, { duration: p.duration }) : '',
