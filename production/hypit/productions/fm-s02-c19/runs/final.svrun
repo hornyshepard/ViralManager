@@ -1,7 +1,13 @@
 <?svml using="@hypit/run-markup@1"?>
 
-<!-- Step 2: the whole video. Reuse the accepted frames through Candidates before building. -->
+<!-- Step 2: the whole video, reusing the three first frames accepted from Build bld_20261004T154240089Z_6D84366943. -->
 <svrun version="1">
   <author source="../authors/main.svml"/>
   <target output="final.video"/>
+  <build-record id="kept-frame-1" build="bld_20261004T154240089Z_6D84366943" output="frame-1.image"/>
+  <build-record id="kept-frame-2" build="bld_20261004T154240089Z_6D84366943" output="frame-2.image"/>
+  <build-record id="kept-frame-3" build="bld_20261004T154240089Z_6D84366943" output="frame-3.image"/>
+  <satisfy output="frame-1.image" candidate="kept-frame-1"/>
+  <satisfy output="frame-2.image" candidate="kept-frame-2"/>
+  <satisfy output="frame-3.image" candidate="kept-frame-3"/>
 </svrun>
