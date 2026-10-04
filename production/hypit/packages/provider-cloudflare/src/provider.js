@@ -15,6 +15,10 @@
 // (use_virtual_avatar), which Cloudflare documents for image inputs showing people. Not yet confirmed
 // on a paid call with a person in the first frame.
 // Reference images travel as data: URIs, the only form both models accept.
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { canonicalize, defineEndpointPackage } from "@hypit/hypit/endpoint-kit";
 import { generationTypes, sealGeneratedImageSet, sealGeneratedVideoSet } from "@hypit/hypit/generation";
 
@@ -86,13 +90,36 @@ function resultUrl(body, kind) {
 
 const redact = s => String(s).replace(/https?:\/\/\S+/giu, "[url]").slice(0, 400);
 
+// A clip asked for with sound must carry an audio stream: the engine's Source selects each clip's default audio, and
+// Hypit stops the whole Build when a clip has none, after every clip was already paid for. So a clip that comes back
+// without sound gets a silent stereo track here, locally with ffmpeg, and the picture is copied untouched.
+// Without ffmpeg, or when the check fails, the clip is kept as it came.
+const sh = (cmd, args) => new Promise((resolve, reject) => execFile(cmd, args, { timeout: 120_000 }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
+export async function withAudioTrack(bytes) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "feedme-clip-"));
+  try {
+    const src = path.join(dir, "clip.mp4");
+    await fs.writeFile(src, bytes);
+    const streams = await sh("ffprobe", ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", src]);
+    if (String(streams).trim()) return { bytes, added: false };
+    const out = path.join(dir, "with-audio.mp4");
+    await sh("ffmpeg", ["-v", "error", "-y", "-i", src, "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+      "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-shortest", out]);
+    return { bytes: new Uint8Array(await fs.readFile(out)), added: true };
+  } catch {
+    return { bytes, added: false };
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
 export function createCloudflareProvider(options) {
   const { instance, pool, accountId, apiToken } = options;
   if (!/^[0-9a-f]{32}$/u.test(accountId)) throw new Error("Cloudflare accountId must be the 32-character account id");
   const fetcher = options.fetch ?? globalThis.fetch;
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run`;
 
-  async function run(context, model, input, kind, timeoutMs) {
+  async function run(context, model, input, kind, timeoutMs, { needsAudio = false } = {}) {
     const secret = context.credentials.apiToken?.secret;
     if (!secret) throw new Error("The Cloudflare API token is not available to this Endpoint");
     await context.reportProgress?.({ phase: `Generating with ${model} (one synchronous call, no retry)` });
@@ -123,7 +150,13 @@ export function createCloudflareProvider(options) {
     const mediaType = file.headers.get("content-type")?.split(";")[0]?.trim()
       || (kind === "video" ? "video/mp4" : "image/jpeg");
     if (!mediaType.startsWith(`${kind}/`)) throw new Error(`Cloudflare ${model} returned ${mediaType}, not a ${kind}`);
-    return context.resources.put(new Uint8Array(await file.arrayBuffer()), mediaType);
+    let bytes = new Uint8Array(await file.arrayBuffer());
+    if (needsAudio) {
+      const checked = await withAudioTrack(bytes);
+      if (checked.added) await context.reportProgress?.({ phase: "The clip came without sound: added a silent track" });
+      bytes = checked.bytes;
+    }
+    return context.resources.put(bytes, mediaType);
   }
 
   async function nano(context) {
@@ -148,7 +181,7 @@ export function createCloudflareProvider(options) {
       ...(lastFrame ? { last_frame_image: await dataUri(context, lastFrame.artifact) } : {}),
       ...(refs.length ? { reference_images: refs } : {}),
     };
-    const artifact = await run(context, model, input, "video", options.videoTimeoutMs ?? 600_000);
+    const artifact = await run(context, model, input, "video", options.videoTimeoutMs ?? 600_000, { needsAudio: input.generate_audio });
     return { value: { kind: "inline", value: canonicalize(sealGeneratedVideoSet({ videos: [artifact] })) } };
   };
 
