@@ -49,9 +49,9 @@ If open decision 1 goes to Hypit, stages 2 to 4 replace the video part of phase 
 - Stage 1, the swap test, is merged (#10).
 - Stage 2, the Hypit trial, is merged (#12). The first video cost about $1.49.
 - Stage 3, the shot list, is merged (#11).
-- Stages 4 and 7 are merged as **Productions** (#13), for Radar adaptations and uploaded footage and photos. Still open in them:
-  - Produce from a sprint concept's own page;
-  - Gate 2 showing the video.
+- Stages 4 and 7 are merged as **Productions** (#13), for Radar adaptations and uploaded footage and photos. Their two open items are built on branch `gate2-concept-produce`:
+  - "Make the video" on a sprint concept's own page;
+  - Gate 2 showing the video, served to the panel through their own link.
 - Stages 5 and 6 are not started. On 4 Oct 2026 they became phases 1 and 5 of [CONTENT-BRAIN.md](CONTENT-BRAIN.md), after skills test #1 found the lines written with skills more generic than those written without.
 - The `use_virtual_avatar` route for people in a first frame works: production #1 used it on 4 Oct 2026.
 

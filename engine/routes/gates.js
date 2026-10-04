@@ -7,6 +7,7 @@ import { limit } from '../lib/ratelimit.js';
 import * as skilltests from '../lib/skilltests.js';
 import { itemCard } from './skilltests.js';
 import * as swaptest from '../lib/swaptest.js';
+import * as conceptProduction from '../lib/concept-production.js';
 
 export const gates = Router();
 const back = (res, url, msg, bad = false) => res.redirect(`${url}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
@@ -134,6 +135,18 @@ function closeRound(roundId) {
   });
 }
 
+// The finished video or image of a concept (lib/concept-production.js), where it is voted on. The team sees it through the
+// production's own file route; a panel member through their link (/p/:token/concepts/:id/media).
+function mediaOf(shown, src) {
+  if (!shown) return '';
+  return html`${shown.kind === 'video' ? html`<video class="kit" src="${src}" width="1080" height="1920" controls playsinline preload="metadata"></video>`
+    : html`<img class="kit" src="${src}" width="1080" height="1920" alt="The finished picture">`}${shown.ai ? html`<p class="small muted">Made with AI.</p>` : ''}`;
+}
+const teamMedia = conceptId => {
+  const shown = conceptProduction.shownFile(conceptId);
+  return shown ? html`<details><summary class="small">See the ${shown.kind}</summary>${mediaOf(shown, `/productions/${shown.production.id}/file/${shown.n}`)}</details>` : '';
+};
+
 gates.get('/gates/panel', requireUser, (req, res) => {
   closeExpired();
   skilltests.closeExpired();
@@ -149,7 +162,7 @@ gates.get('/gates/panel', requireUser, (req, res) => {
     ${all(`SELECT id, closes_at FROM skill_tests WHERE status = 'voting'`).map(t => html`<p class="small">Skills test <a href="/skill-tests/${t.id}">#${t.id}</a> is open until ${localTime(t.closes_at)}: the members' links include its items, after any open concepts.</p>`)}
     <section class="card"><h2>Open a round</h2>
       ${ready.length ? html`<form method="post" action="/gates/panel/rounds" class="stack">
-        ${ready.map(c => html`<label class="check"><input type="checkbox" name="concept_ids" value="${c.id}" checked> <span>S${c.number} · ${c.hook}</span></label>`)}
+        ${ready.map(c => html`<label class="check"><input type="checkbox" name="concept_ids" value="${c.id}" checked> <span>S${c.number} · ${c.hook}${conceptProduction.shownFile(c.id) ? html` <span class="pill ok">video ready</span>` : ''}</span></label>`)}
         <details class="a-more"><summary>Round settings: closes after 24 h, passes with 60% yes</summary>
         <div class="grid-form"><label>Closes after (hours) <input name="hours" type="number" min="1" max="168" value="24"></label>
         <label>Passes with at least (% "yes") <input name="pass" type="number" min="1" max="100" value="60"></label></div></details>
@@ -162,7 +175,7 @@ gates.get('/gates/panel', requireUser, (req, res) => {
         <span class="pill ${r.status === 'open' ? 'warn' : 'ok'}">${r.status === 'open' ? `open until ${localTime(r.closes_at)}` : 'closed'}</span></div>
         ${r.status === 'open' && members.length ? html`<label class="small">Send each member their link ${copyField(html`<textarea class="copy" readonly rows="${Math.min(6, members.length)}">${links}</textarea>`)}</label>` : ''}
         ${cs.length ? html`<table class="tbl"><thead><tr><th>Hook</th><th>Votes</th><th>% yes</th><th>Status</th><th></th></tr></thead><tbody>
-        ${cs.map(c => { const t = tally(c.id); return html`<tr><td><a href="/concepts/${c.id}">${c.hook}</a></td><td>${t.yes}/${t.n}</td>
+        ${cs.map(c => { const t = tally(c.id); return html`<tr><td><a href="/concepts/${c.id}">${c.hook}</a>${teamMedia(c.id)}</td><td>${t.yes}/${t.n}</td>
           <td>${t.n ? Math.round(t.share * 100) : 0}%</td><td>${statusLabel(c.status)}</td>
           <td>${r.status === 'open' && !myVotes.has(c.id) ? html`<form method="post" action="/gates/2/${c.id}" class="row">
             <button name="vote" value="1" class="small">Yes</button><button name="vote" value="0" class="small">No</button></form>` : ''}</td></tr>`; })}
@@ -244,6 +257,7 @@ gates.get('/p/:token', (req, res) => {
   const m = one('SELECT * FROM panel_members WHERE token = ?', String(req.params.token));
   if (!m) return res.status(404).send(page(req, 'Invalid link', html`<section class="card narrow"><h1>This link is no longer valid.</h1></section>`, { bare: true }));
   const c = nextForMember(m);
+  const shown = c ? conceptProduction.shownFile(c.id) : null;
   const test = skilltests.nextItem({ memberId: m.id });
   const item = c ? null : test.item;
   const left = one(`SELECT COUNT(*) n FROM concepts c JOIN panel_rounds r ON r.id = c.round_id WHERE r.status = 'open' AND c.status = 'panel'
@@ -252,7 +266,8 @@ gates.get('/p/:token', (req, res) => {
     <section class="panel">
       <img src="${LOGO}" alt="" class="mascot">
       <p class="muted">Hi, ${m.first_name}. ${c || item ? `${left} left.` : ''}</p>
-      ${c ? html`<article class="swipe-card" data-swipe>
+      ${c ? html`${mediaOf(shown, `/p/${m.token}/concepts/${c.id}/media`)}
+        <article class="swipe-card" data-swipe>
           <p class="small muted">${c.format || ''}</p>
           <h1 class="hook">${c.hook}</h1>
           ${c.mechanism ? html`<p class="muted">${c.mechanism}</p>` : ''}
@@ -278,6 +293,18 @@ gates.get('/p/:token', (req, res) => {
         </form>`
       : html`<h1>Done, thank you!</h1><p class="muted">We'll let you know when the next round is up.</p>`}
     </section>`, { bare: true }));
+});
+
+// The one file the panel sees of a concept (lib/concept-production.js shownFile). Uploads are private and panel members have
+// no login, so their link opens it: read-only, only for a concept in an open round, and nothing else of the production.
+gates.get('/p/:token/concepts/:id/media', (req, res) => {
+  const m = one('SELECT id FROM panel_members WHERE token = ?', String(req.params.token));
+  const c = m && one(`SELECT c.id FROM concepts c JOIN panel_rounds r ON r.id = c.round_id
+                      WHERE c.id = ? AND c.status = 'panel' AND r.status = 'open' AND r.closes_at > datetime('now')`, Number(req.params.id));
+  const shown = c && conceptProduction.shownFile(c.id);
+  if (!shown) return res.status(404).end();
+  res.set('Cache-Control', 'private, no-cache');
+  res.sendFile(shown.file, { cacheControl: false });
 });
 
 // Counted per link, not per address: a panel voting together shares one Wi-Fi address, and a skills test can have 70+ items.
