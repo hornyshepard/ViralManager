@@ -188,6 +188,15 @@ export const traceFor = (task, inputs, extra = {}) => ({
 });
 const cited = list => list.flatMap(x => x.kb_refs || []);
 
+// The swap test (lib/swaptest.js) on rows just saved. It runs after the save, in a trace of its own (no skills side),
+// and a failure only leaves the rows unchecked.
+async function swapCheck(table, ids, items, sprintId) {
+  try {
+    const verdicts = await trace.context({ task: 'swap', sprint_id: sprintId }, () => claude.swapTest(items, brandText()));
+    tx(() => ids.forEach((id, i) => verdicts[i] && run(`UPDATE ${table} SET swap_test = ? WHERE id = ?`, JSON.stringify(verdicts[i]), id)));
+  } catch (e) { log('swap test', table, e.message); }
+}
+
 export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
   const sprint = one('SELECT * FROM sprints WHERE id = ?', sprintId);
   try {
@@ -202,19 +211,19 @@ export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
     if (!list.length) throw new Error('Claude did not propose any concept.');
     const v = brandVersion();
     const pv = playbook.version();
-    tx(() => {
-      for (const c of list) {
-        run(`INSERT INTO concepts (sprint_id, parent_id, angle, hook, mechanism, format, codes_used, radar_item_ids,
+    const ids = tx(() => {
+      const out = list.map(c => Number(run(`INSERT INTO concepts (sprint_id, parent_id, angle, hook, mechanism, format, codes_used, radar_item_ids,
              prescore, prescore_reason, brand_version, source, kb_refs, angle_type, hook_type, awareness_stage, hook_checks, changed,
              kept, playbook_version, hook_audit, message_link, rules_used) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           sprintId, parentId, c.angle, c.hook, c.mechanism, c.format, c.codes_used, JSON.stringify(c.radar_item_ids),
           c.prescore, c.prescore_reason, v, modes.claude === 'demo' ? 'demo' : 'claude', JSON.stringify(c.kb_refs || []),
           c.angle_type, c.hook_type, c.awareness_stage, c.hook_checks ? JSON.stringify(c.hook_checks) : null,
           c.changed.length ? JSON.stringify(c.changed) : null, c.kept || null, pv, c.hook_audit ? JSON.stringify(c.hook_audit) : null,
-          c.message_link || null, JSON.stringify(c.rules_used || []));
-      }
+          c.message_link || null, JSON.stringify(c.rules_used || [])).lastInsertRowid));
       run(`UPDATE sprints SET concepts_status = 'done', concepts_error = NULL WHERE id = ?`, sprintId);
+      return out;
     });
+    await swapCheck('concepts', ids, list.map(c => ({ kind: 'concept', text: c.hook, format: c.format, mechanism: c.mechanism })), sprintId);
   } catch (e) {
     log('concepts', sprintId, e.message);
     run(`UPDATE sprints SET concepts_status = 'error', concepts_error = ? WHERE id = ?`, e.message, sprintId);
@@ -250,14 +259,14 @@ export async function lines(sprintId, { count = 12 } = {}) {
     });
     if (!list.length) throw new Error('Claude did not write any line.');
     const pv = playbook.version();
-    tx(() => {
-      for (const l of list) {
-        run(`INSERT INTO campaign_lines (sprint_id, family, text, hook_type, angle_type, why, playbook_version, source, angle, message_link, rules_used, kb_refs)
+    const ids = tx(() => {
+      const out = list.map(l => Number(run(`INSERT INTO campaign_lines (sprint_id, family, text, hook_type, angle_type, why, playbook_version, source, angle, message_link, rules_used, kb_refs)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, sprintId, l.family, l.text, l.hook_type, l.angle_type, l.why, pv,
-          modes.claude === 'demo' ? 'demo' : 'claude', l.angle || null, l.message_link || null, JSON.stringify(l.rules_used || []), JSON.stringify(l.kb_refs || []));
-      }
+          modes.claude === 'demo' ? 'demo' : 'claude', l.angle || null, l.message_link || null, JSON.stringify(l.rules_used || []), JSON.stringify(l.kb_refs || [])).lastInsertRowid));
       run(`UPDATE sprints SET lines_status = 'done', lines_error = NULL WHERE id = ?`, sprintId);
+      return out;
     });
+    await swapCheck('campaign_lines', ids, list.map(l => ({ kind: 'line', text: l.text, family: l.family })), sprintId);
   } catch (e) {
     log('lines', sprintId, e.message);
     run(`UPDATE sprints SET lines_status = 'error', lines_error = ? WHERE id = ?`, e.message, sprintId);

@@ -169,13 +169,13 @@ The Engine builds on the ADC knowledge base, [hornyshepard/adc-knowledge-base](h
 ## The generation log: cost, speed and traces
 
 Every Claude answer is recorded in the `generations` table (`lib/trace.js`), before it is parsed, so a cut-off or refused answer counts too:
-- the task (concepts, iterate, lines, script, analysis, tensions, profile, compare), the sprint or item, and the skills side;
+- the task (concepts, iterate, lines, script, swap, analysis, tensions, profile, compare), the sprint or item, and the skills side;
 - the model, input and output tokens (output includes the thinking), the cost at Anthropic's list prices in US dollars, and the time, retries included;
 - the ADC notes offered and the ones Claude cited, and the slip-box notes and version in the prompt;
 - the prompt and the answer before cleaning.
 
 From the terminal, in `engine`:
-- `npm run gen:report` sums it up by task, skills side and model (median time, slowest, mean tokens and cost, total), then lists the last 15 generations. `-- --since 2026-10-05` keeps one period; `-- --test 3` keeps one skills test.
+- `npm run gen:report` sums it up by task, skills side and model (median time, slowest, mean tokens and cost, total). Then it gives the swap test by side (see "The swap test") and lists the last 15 generations. `-- --since 2026-10-05` keeps one period; `-- --test 3` keeps one skills test.
 - `npm run gen:show -- 42` prints one generation: tokens, cost, time, and the notes offered, with a tick on the ones cited. Add `--prompt` for the prompt and `--response` for the answer.
 
 Demo runs call no model, so they are not logged. Prices are in `lib/trace.js`; a model that is not listed gets no cost rather than a wrong one.
@@ -197,10 +197,28 @@ Every side gets the same rulebook, sprint, Radar saves, test evidence, base inst
   - "yes" per side;
   - items with copy flags per side;
   - ADC notes cited per item;
+  - **Only FeedMe:** the share of items the swap test says no other brand could post;
   - the best-rated items with their side;
   - cost and speed per side, from the generation log.
 - **Each voter counts once.** For each pair of sides, every voter either said yes more often to one side or the same to both. A sign test gives how likely that split would be by chance. One person's many votes are still one person.
 - **The test stays out of the sprint.** Test items do not enter the sprint's concepts, lines or Gate 1.
+
+## The swap test
+
+Could another brand post this unchanged? If it could, it is generic. The question comes from the quality gates of a content-strategy guide (see `../creative/SOURCES.md`). It runs on every concept, iteration and line Claude writes, and on every item of a skills test (`lib/swaptest.js`, `claude.swapTest`).
+
+- **A judge of its own.** A separate Claude call reads the copy, up to 20 items at a time, without the brief, the scores or who wrote it. FeedMe's name and handle are shown as `[brand]`: brand codes can be put on anything, so the idea itself has to be ours.
+- **Three verdicts:**
+  - **only FeedMe**, with the words only FeedMe could say;
+  - **any food app** could post it, e.g. another delivery app;
+  - **any brand** could post it, e.g. a bank or a gym.
+  Like the hook audit, a verdict that another brand could post it counts only with the quoted words; without them it is **unclear**.
+- **When it runs:** after the concepts or lines are saved, in a trace of its own (task `swap`, no skills side). A failed check leaves them unchecked and never loses the work. In a skills test, all sides go to the judge mixed, in a fixed shuffled order, before the vote opens.
+- **Where it shows:**
+  - concepts: hidden until Gate 1, like the pre-score; after the vote, in the confirmation, on the sprint page and on the concept;
+  - lines: at once;
+  - the Gate 1 page: how often Dumitru rejected what the swap test flagged, over the last 50 concepts it checked;
+  - the skills test result and `npm run gen:report`: the share per side.
 
 ## The "FeedMe Radar" iOS Shortcut
 
@@ -220,7 +238,7 @@ The two note systems do different jobs:
   - the rulebook sections it leans on, checked against the Brand brain.
 
   They show on the sprint page and the concept page, and the Core Message link also shows at Gate 1.
-- **Concepts** are tagged with `angle_type`, `hook_type`, `awareness_stage`, seven hook tests and a **hook audit**: the four ways a hook dies (delay, confusion, irrelevance, disinterest, from `create-hook-killers`), each flag quoting the words that cause it. A flag without quoted words does not count. Like the pre-score, the tests and the audit stay hidden until Gate 1. A copy check flags generic words, dashes, exclamation marks and hashtags in on-screen text, dead openers ("let me explain", "you won't believe"), an empty "POV:", a hollow "it's not X, it's Y" and bait ("read that again").
+- **Concepts** are tagged with `angle_type`, `hook_type`, `awareness_stage`, seven hook tests and a **hook audit**: the four ways a hook dies (delay, confusion, irrelevance, disinterest, from `create-hook-killers`), each flag quoting the words that cause it. A flag without quoted words does not count. Like the pre-score, the tests, the audit and the swap test (see "The swap test") stay hidden until Gate 1. A copy check flags generic words, dashes, exclamation marks and hashtags in on-screen text, dead openers ("let me explain", "you won't believe"), an empty "POV:", a hollow "it's not X, it's Y" and bait ("read that again").
 - **Iterate ×5** makes one variation per move: new hook type, new situation, new format, one awareness step, new territory. Each one records what it `changed` and what it `kept`. When the winner's hook audit flagged something, the variations that change the hook start by fixing it.
 - **Scripts** follow `create-story-beats`: beats turn on "but" and "so", and the last beat is written first.
 - **Write the script**, on a concept that passed Gate 1, gives:
@@ -247,7 +265,7 @@ It also checks permissions (Alina cannot run Gate 1 or make decisions), text esc
 
 It also covers the creative steps: tagged concepts, campaign lines, a script and its `campaign.json` export, variations that record what they changed, and the tag evidence on Learnings.
 
-Eight more suites:
+Nine more suites:
 - `test/creative.test.js` checks the slip-box notes and the code that enforces them:
   - every note has frontmatter, a source and working links;
   - the vocabularies in code match the notes;
@@ -262,7 +280,15 @@ Eight more suites:
   - the brief link, checked against the angles and the rulebook;
   - that the sides of a skills test differ only in the skill system;
   - the blind vote through panel links and in the app;
-  - the result: hidden until the vote closes, one count per voter, and the sign test.
+  - the swap test, given both sides mixed, without naming them;
+  - the result: hidden until the vote closes, one count per voter, the sign test, and the swap test per side.
+- `test/swap-test.test.js` checks the swap test:
+  - a verdict counts only with quoted words;
+  - FeedMe's name is hidden from the judge;
+  - the verdict stays hidden until Gate 1;
+  - a failed check keeps the work;
+  - batches and answer numbering;
+  - the totals in `npm run gen:report`.
 - `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.

@@ -33,6 +33,9 @@ globalThis.fetch = async (url, opts = {}) => {
   let answer;
   if (/lines for each family/.test(p)) answer = [line('campaign', 'Dinner, decided. Swipe.'), line('end_card', 'Swipe. Done. Eat.'), line('caption_opener', 'Anything is fine, said the group chat, 45 minutes ago.')];
   else if (/concepts for this Core Message/.test(p)) answer = [{ angle: 'Too tired to choose', hook: 'The group chat said anything', mechanism: 'm', format: 'Skit 9s', prescore: 4, prescore_reason: 'r', message_link: 'l', rules_used: ['Voice'], kb_refs: ['INS-0101'] }];
+  // the swap test: lines with "Swipe" are FeedMe's, the rest any food app's
+  else if (/THE SWAP TEST/.test(p)) answer = [...p.matchAll(/^(\d+)\. \[[^\]]+\] "([^"]*)"/gm)].map(([, n, text]) => (/swipe/i.test(text)
+    ? { n: Number(n), verdict: 'ours', anchor: 'Swipe' } : { n: Number(n), verdict: 'category', who: 'another delivery app', words: text.split(' ').slice(0, 2).join(' ') }));
   else if (/-second script/.test(p)) answer = { framework: 'pov', hook: 'h', beats: [{ start: 0.2, end: 2, text: 'h' }], prompt: 'p', caption: 'c', cta: 'Swipe.', kb_refs: ['STO-0101', 'CPY-9999'] };
   return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: USAGE }), { status: 200 });
 };
@@ -127,7 +130,7 @@ test('the skills test: only the skill system differs between the sides', async (
   await until(() => skilltests.get(tid).status !== 'pending');
   const t = skilltests.get(tid);
   assert.equal(t.status, 'voting', t.error || '');
-  assert.equal(prompts.length, 2);
+  assert.equal(prompts.length, 3, 'one generation per side, then one swap test for all of them');
   const [none, full] = ['none', 'full'].map(arm => prompts[all(`SELECT arm FROM generations WHERE test_id = ? ORDER BY id`, tid).findIndex(g => g.arm === arm)]);
   assert.doesNotMatch(none, /Creative playbook|KNOWLEDGE BASE|hook_type/);
   assert.match(full, /Creative playbook/);
@@ -139,6 +142,13 @@ test('the skills test: only the skill system differs between the sides', async (
   }
   const items = all('SELECT * FROM skill_test_items WHERE test_id = ?', tid);
   assert.equal(items.length, 6);
+  // the swap test judges both sides in one call, mixed, without naming them, and is logged without a side
+  const judge = prompts[2];
+  assert.match(judge, /THE SWAP TEST/);
+  assert.equal([...judge.matchAll(/^\d+\. \[line/gm)].length, 6);
+  assert.doesNotMatch(judge, /Without skills|With skills|Slip-box|Creative playbook|KNOWLEDGE BASE/);
+  assert.equal(one(`SELECT arm FROM generations WHERE test_id = ? AND task = 'swap'`, tid).arm, null);
+  assert.ok(items.every(i => JSON.parse(i.swap_test).verdict), 'every item has a verdict');
   assert.deepEqual([...new Set(items.map(i => i.arm))].sort(), ['full', 'none']);
   assert.deepEqual(JSON.parse(items.find(i => i.arm === 'none').kb_refs), []);
   const g = all('SELECT arm, kb_offered FROM generations WHERE test_id = ?', tid);
@@ -205,13 +215,18 @@ test('the vote is blind, the result shows only when it is closed, and each voter
   assert.equal(full.yes, 9);
   assert.equal(none.yes, 3);
   assert.equal(full.cited, 1, 'one offered note cited per item');
-  assert.equal(full.cost, 0.05);
+  assert.equal(full.cost, 0.05, 'the swap test\'s call is not in a side\'s cost');
+  assert.deepEqual([full.swap.ours, full.swap.clear, none.swap.ours, none.swap.clear], [2, 3, 2, 3]);
+  assert.deepEqual(r.swapCost, { n: 1, total: 0.05 });
   assert.deepEqual(r.pairs.map(p => [p.a, p.b, p.wins, p.losses, p.ties]), [['full', 'none', 2, 0, 2]]);
   assert.equal(r.voters, 4);
   const page = (await get(`/skill-tests/${tid}`)).text;
   assert.match(page, /2 of 4 voters said yes more often to <b>With skills<\/b>, 0 to Without skills, 2 the same to both\. Sign test p = 0\.500\./);
   assert.match(page, /75\.0%/);
   assert.match(page, /\$0\.050/);
+  assert.match(page, /<th class="num">Only FeedMe<\/th>/);
+  assert.match(page, /66\.7%/);
+  assert.match(page, /swap test: <span class="pill warn">any food app<\/span>/);
 
   // the vote is closed: new votes are refused
   assert.equal(skilltests.vote(r.items[0].id, { memberId: 1 }, true), false);
