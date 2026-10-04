@@ -325,7 +325,8 @@ changed (array of 1-2 of: ${playbook.ELEMENTS.join(', ')}), kept (what this vari
 // ---------------------------------------------------------------- scripts
 // A timed script in the shape of a campaign.json item (make_videos.py): on-screen beats, voice lines,
 // shots and a silent footage prompt. Timing and copy are checked in code (copylint.scriptIssues).
-// The shot list (lib/shots.js) adds the lock (cast, scene, food) and one prompt per shot, for videos made shot by shot.
+// The shot list (lib/shots.js) adds the lock (capture, light, cast, scene with its props, food) and per shot its opening,
+// direction and end state, for videos made shot by shot.
 export const SCRIPT_DURATIONS = [8, 10, 15];
 
 function cleanScript(r, d, kbNotes = []) {
@@ -355,14 +356,19 @@ export async function writeScript({ concept, brand, duration = 10, kbNotes = [],
       framework: 'setup-payoff', hook: first,
       beats: [{ start: 0.1, end: 2.4, text: first }, { start: 2.6, end: d - 2.2, text: rest.join(' ') || '[demo] payoff', style: 'coral' }],
       voice: [{ start: 0.4, end: 2.2, text: '[demo] spoken line' }],
-      locked: { cast: [{ name: 'Sam', look: '[demo] a man in his early twenties, curly dark hair, oversized grey hoodie' }, ...(mascot === false ? [] : [{ name: 'BLOB' }])],
-        scene: { place: '[demo] a student kitchen at night', light: 'one warm lamp', palette: 'cream walls, a coral mug' },
+      locked: { capture: 'handheld', light: '[demo] one warm desk lamp from camera-left',
+        cast: [{ name: 'Sam', look: '[demo] a man in his early twenties with curly dark hair and an oversized grey hoodie' }, ...(mascot === false ? [] : [{ name: 'BLOB' }])],
+        scene: { place: '[demo] a student kitchen at night', palette: 'cream walls, a coral mug', props: ['a coral mug', 'a phone charger cable', 'a folded tea towel'] },
         food: [{ name: 'fries', look: '[demo] a paper cone of thick-cut fries' }] },
       shots: [
-        { start: 0, end: 4, action: '[demo] Sam stares into a nearly empty fridge', camera: 'medium shot, static', emotion: 'bored', uses: ['Sam'],
-          prompt: '[demo] Sam stares into an open, nearly empty fridge, shoulders dropping' },
-        { start: 4, end: d, action: '[demo] the fries arrive; Sam grins', camera: 'close-up, slow push-in', emotion: 'delighted', uses: ['Sam', 'fries', ...(mascot === false ? [] : ['BLOB'])],
-          prompt: `[demo] A hand slides the cone of fries onto the counter; Sam turns, grins and grabs one${mascot === false ? '' : ' while BLOB peeks over the cone'}` },
+        { start: 0, end: 4, action: '[demo] Sam stares into a nearly empty fridge', camera: 'medium shot, static', emotion: 'bored, heavy eyelids, mouth flat',
+          opening: '[demo] Sam already stands at the open fridge, one hand on the door, seen from the counter at chest height', uses: ['Sam'],
+          prompt: '[demo] Sam stares into an open, nearly empty fridge, shoulders dropping slowly',
+          end_state: '[demo] Sam still at the open fridge, shoulders low, bored' },
+        { start: 4, end: d, action: '[demo] the fries arrive; Sam grins', camera: 'medium shot, slow push-in', emotion: 'delighted, eyes widen, a wide grin', uses: ['Sam', 'fries', ...(mascot === false ? [] : ['BLOB'])],
+          opening: `[demo] Sam turns toward the cone of fries on the counter, lit by the lamp${mascot === false ? '' : ', BLOB sitting on the counter beside the cone'}`,
+          prompt: `[demo] Sam leans in toward the cone of fries, grinning${mascot === false ? '' : ', BLOB peeking over the cone'}`,
+          end_state: '[demo] Sam close to the cone, grinning, the fridge closed behind him' },
       ],
       prompt: '[demo] Vertical 9:16, one continuous shot, silent action, no text, logos or phone screens.',
       caption: `${first} #FeedMe`, cta: 'Stop scrolling. Just eat.',
@@ -385,8 +391,8 @@ Write the ${d}-second script for this concept as a vertical 9:16 video. Keep the
 Return a JSON object with keys: framework (one of: ${playbook.FRAMEWORKS.join(', ')}), duration (${d}),
 hook (the first on-screen text; \\n for a line break), beats (array of {start, end, text, style: "white" or "coral"}: every on-screen text in order, not overlapping, seconds),
 voice (array of {start, end, text}: spoken lines, may be empty),
-locked (what looks the same in every shot: {cast: array of at most ${shotlist.MAX_CAST} {name, look}, scene: {place, light, palette}, food: array of at most ${shotlist.MAX_FOOD} {name, look}}; the mascot is named "${shotlist.MASCOT}" with no look, which comes from its reference sheet),
-shots (array of {start, end, action (what the camera sees, never text), camera (framing and movement), emotion (one or two words), uses (array of the locked names in this shot), prompt (this shot only, for the video model: who, by locked name, does what, in which framing; one action; no speech or music; do not repeat the looks, they are added from the lock)}: from 0 to the end in order, no gaps, each ${shotlist.SHOT_MIN}-${shotlist.SHOT_MAX} s),
+locked (what looks the same in every shot: {capture ("handheld": a phone in a hand, or "propped": a phone propped on a surface), light (the one light source and its direction, e.g. "the kitchen window on the left, soft daylight"), cast: array of at most ${shotlist.MAX_CAST} {name, look (a noun phrase a model can repeat: age range, build, hair, clothes, one detail)}, scene: {place, palette, props (array of 3-${shotlist.MAX_PROPS} ordinary objects in view, e.g. "a phone charger cable")}, food: array of at most ${shotlist.MAX_FOOD} {name, look}}; the mascot is named "${shotlist.MASCOT}" with no look, which comes from its reference sheet),
+shots (array of {start, end, action (what the camera sees, never text), opening (the first instant only, for the first frame: who, in which pose and framing, where, in which light; faces and food in the lower two thirds, the top third calm for captions), camera (the framing and exactly one move: ${shotlist.CAMERA_MOVES.join(', ')}; with one speed word: ${shotlist.SPEEDS.join(', ')}), emotion (the feeling and 2-4 visible cues: eyes, brows, mouth, hands), uses (array of the locked names in this shot), prompt (the motion only, at most 20 words: who, by locked name, does what, how much and how fast; one action, at most 2 in a shot under ${shotlist.SHORT_SHOT} s, never "then"; say what is there, never "no" plus an object; plain words, no "cinematic" or "stunning"; do not repeat the looks, they are in the first frame), end_state (the last instant: where each person and thing is, and how they feel)}: from 0 to the end in order, no gaps, each ${shotlist.SHOT_MIN}-${shotlist.SHOT_MAX} s),
 prompt (one paragraph for a single continuous take of the whole video, used when it is made in one take: vertical 9:16, framing, light; silent; no text, logos or phone screens; original adults, not celebrities),
 caption (the post caption, under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the script is built on)' : ''}.`,
   { maxTokens: 8000, task: 'script' });

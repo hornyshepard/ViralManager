@@ -17,6 +17,8 @@ import * as shotlist from '../lib/shots.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as jobs from '../lib/jobs.js';
 import { sprintSection } from './skilltests.js';
+import { lockView, shotDetail } from './productions.js';
+import { shotPrompt, framePrompt } from '../lib/hypit-source.js';
 
 export const sprints = Router();
 
@@ -280,6 +282,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
   const canTest = ['panel_ok', 'testing'].includes(c.status);
   const sc = json(c.script, null);
   const scIssues = sc ? scriptIssues(sc) : [];
+  const scRealism = sc ? shotlist.realism(sc) : [];
   const caption = sc?.caption || `${c.hook}\n\nFeed Me. Stop scrolling. Just eat.\n#FeedMe #FoodHumor`;
   res.send(page(req, 'Concept', html`
     ${flash(req)}
@@ -311,21 +314,19 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <p class="small muted">${sc.framework} · ${sc.duration} s · playbook ${sc.playbook_version || '–'}${sc.mode === 'demo' ? ' · demo' : ''}</p>
         <table class="tbl"><thead><tr><th>Time</th><th>On screen</th></tr></thead><tbody>${sc.beats.map(b => html`<tr><td>${b.start}–${b.end} s</td><td>${b.style === 'coral' ? html`<b>${b.text}</b>` : b.text}</td></tr>`)}</tbody></table>
         ${sc.voice.length ? html`<h3>Voice</h3><ul class="plain">${sc.voice.map(v => html`<li>${v.start}–${v.end} s · "${v.text}"</li>`)}</ul>` : ''}
-        ${sc.locked ? html`<h3>The same in every shot</h3><dl class="dl">
-          <dt>Cast</dt><dd>${sc.locked.cast.length ? sc.locked.cast.map((x, i) => html`${i ? html`<br>` : ''}<b>${x.name}</b>: ${x.look}`) : '–'}</dd>
-          <dt>Scene</dt><dd>${[sc.locked.scene.place, sc.locked.scene.light, sc.locked.scene.palette].filter(Boolean).join(' · ') || '–'}</dd>
-          <dt>Food</dt><dd>${sc.locked.food.length ? sc.locked.food.map((x, i) => html`${i ? html`<br>` : ''}<b>${x.name}</b>: ${x.look}`) : '–'}</dd></dl>` : ''}
+        ${sc.locked ? html`<h3>The same in every shot</h3>${lockView(sc.locked)}` : ''}
         ${sc.shots.length ? html`<h3>Shots</h3>${sc.locked
-          ? html`<table class="tbl"><thead><tr><th>Time</th><th>Shot</th><th>Voice</th></tr></thead><tbody>${sc.shots.map(v => html`<tr>
+          ? html`<table class="tbl"><thead><tr><th>Time</th><th>Shot</th><th>Voice</th></tr></thead><tbody>${sc.shots.map((v, i) => html`<tr>
             <td class="time">${v.start}–${v.end} s</td>
             <td class="concept-cell">${v.action}<span class="meta">${[v.camera, v.emotion].filter(Boolean).join(' · ')}</span>
-              <details><summary class="small">Prompt for the video model</summary><p class="small">${shotlist.compose(sc, v) || '–'}</p></details></td>
+              ${shotDetail(sc, v, i, sc.locked.cast.some(x => x.mascot))}</td>
             <td>${shotlist.voiceFor(sc, v).map(x => `"${x}"`).join(' ') || '–'}</td></tr>`)}</tbody></table>`
           : html`<ul class="plain">${sc.shots.map(v => html`<li>${v.start}–${v.end} s · ${v.action}</li>`)}</ul>`}` : ''}
         ${sc.locked && sc.shots.length ? html`<p class="small muted">Video to generate: ${sc.shots.reduce((a, v) => a + shotlist.billed(v), 0)} s for ${sc.shots.length} shot${sc.shots.length > 1 ? 's' : ''}. A video model renders at least ${shotlist.BILLED_MIN} s per shot, so a shorter shot is cut from a ${shotlist.BILLED_MIN} s clip and paid as one.</p>` : ''}
         <details><summary>Footage prompt for one continuous take (silent, no text in the picture)</summary><p>${sc.prompt}</p></details>
         <p><b>Caption:</b> ${sc.caption}</p><p><b>End card:</b> ${sc.cta}</p>
         ${scIssues.length ? html`<ul class="small bad-text">${scIssues.map(i => html`<li>${i}</li>`)}</ul>` : html`<p class="small">Timing and copy checks pass.</p>`}
+        ${scRealism.length ? html`<details><summary class="small">${scRealism.length} realism check${scRealism.length > 1 ? 's' : ''} before generating</summary><ul class="small muted">${scRealism.map(i => html`<li>${i}</li>`)}</ul></details>` : ''}
         <p class="row">${sc.locked ? html`<a class="button" href="/concepts/${c.id}/shots.json">Download the shot list</a>` : ''}
           ${sc.duration <= 10 ? html`<a class="button" href="/concepts/${c.id}/campaign.json">Download for make_videos.py</a>` : ''}</p>
         ${sc.duration > 10 ? html`<p class="small muted">A Runway take is at most 10 s, so a ${sc.duration} s script is not exported as one campaign item.${sc.locked ? ' The shot list makes it shot by shot.' : ''}</p>` : ''}
@@ -402,8 +403,9 @@ sprints.get('/concepts/:id/shots.json', requireUser, (req, res) => {
     id: exportId(s, c), title: String(c.hook).split('\n')[0].slice(0, 80), duration: sc.duration, hook: sc.hook, locked: sc.locked,
     billed_seconds: sc.shots.reduce((a, x) => a + shotlist.billed(x), 0),
     shots: sc.shots.map((x, i) => ({ n: i + 1, start: x.start, end: x.end, seconds: Math.round((x.end - x.start) * 10) / 10, billed_seconds: shotlist.billed(x),
-      action: x.action, camera: x.camera, emotion: x.emotion, uses: x.uses, prompt: shotlist.compose(sc, x), voice: shotlist.voiceFor(sc, x) })),
-    beats: sc.beats, voice: sc.voice, caption: sc.caption, cta: sc.cta, issues: scriptIssues(sc),
+      action: x.action, opening: x.opening, camera: x.camera, emotion: x.emotion, uses: x.uses, end_state: x.end_state,
+      frame_prompt: framePrompt(sc, x, { mascot: sc.locked.cast.some(c => c.mascot), index: i }), prompt: shotPrompt(sc, x), voice: shotlist.voiceFor(sc, x) })),
+    beats: sc.beats, voice: sc.voice, caption: sc.caption, cta: sc.cta, issues: scriptIssues(sc), realism: shotlist.realism(sc),
     provenance: { concept_id: c.id, framework: sc.framework, playbook_version: sc.playbook_version, brand_version: c.brand_version,
       written_at: sc.written_at, mode: sc.mode },
   };

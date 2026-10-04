@@ -189,7 +189,8 @@ export async function writeScript(id) {
   }
 }
 
-// What stops a paid generation (the shot list and the mascot choice), and what only warns (the copy checks).
+// What stops a paid generation (the shot list and the mascot choice), and what only warns: the copy checks, and the
+// realism checks of the shot list (lib/shots.js realism, creative/4-create/create-shot-realism.md).
 export function checks(p) {
   const sc = json(p.script, null);
   if (!sc) return { blocking: [], warnings: [] };
@@ -197,7 +198,7 @@ export function checks(p) {
   const blob = sc.locked?.cast?.some(c => c.mascot);
   if (!p.mascot && blob) blocking.push('BLOB appears though the mascot is off: write it again');
   if (p.mascot && sc.locked && !blob) blocking.push('the mascot is on but BLOB is in no shot: write it again');
-  const warnings = scriptIssues(sc).filter(x => !blocking.includes(x));
+  const warnings = [...scriptIssues(sc).filter(x => !blocking.includes(x)), ...shotlist.realism(sc)];
   return { blocking, warnings };
 }
 

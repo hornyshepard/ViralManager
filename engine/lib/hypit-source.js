@@ -8,7 +8,7 @@
 //   It renders on a 1080×1920 canvas: the 720p clips are scaled up and the words are typeset at full size.
 // - supplied: an uploaded video or photo gets the beats and the end card typeset over it, rendered locally (no charge).
 // Every value from Claude or a person is escaped here; the Source never carries a secret.
-import { billed, SOUND_RULE } from './shots.js';
+import { billed, compose, captureOf, lightOf, people, foods, MASCOT, SOUND_RULE } from './shots.js';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // Text as element content, broken into lines here, at spaces: Hypit's own wrapping can break inside a word ("decid / e")
@@ -28,31 +28,74 @@ export function wrap(text, max = 21) {
 const lines = (s, max) => wrap(s, max).map(esc).join('<typo:Break/>');
 const secs = v => `${Math.round(Number(v) * 10) / 10}s`;
 
-export const CAPTURE = 'A vertical frame from real iPhone footage: genuinely real rather than glossy, natural light, the background clearly visible with no depth-of-field blur.';
-export const MASCOT_LOOK = 'The character is BLOB, exactly as drawn on the attached reference sheet: a small bald featureless doodle with an enormous nearly round head, no neck, a narrow bean-shaped torso, noodle arms and legs without joints and soft mitten hands. Its body is filled flat off-white with no shading and outlined in one sketchy, slightly broken charcoal-black line; its eyes are large solid black almonds. BLOB stays a flat 2D drawing living inside the real photographed place, like a doodle come alive.';
-const SAME_WORLD = 'The second attached image is an earlier shot of this same video: keep the same people, clothes, place, light and palette.';
+export const CAPTURE = 'A vertical frame from real phone footage, real rather than glossy, with slightly uneven exposure, faint grain and deep focus, the background sharp. No stray people in the background.';
+export const MASCOT_LOOK = 'The character is BLOB, exactly as drawn on its reference sheet, a small bald featureless doodle with an enormous nearly round head, no neck, a narrow bean-shaped torso, noodle arms and legs without joints and soft mitten hands. Its body is filled flat off-white with no shading and outlined in one sketchy, slightly broken charcoal-black line; its eyes are large solid black almonds. BLOB stays a flat 2D drawing living inside the real photographed place, like a doodle come alive, and the place around it stays realistic and true to life, not illustrated or painted.';
+const BLANK = 'Any packaging, cup or bag is blank, with no label, no text and no markings.';
 const NO_TEXT = 'No text, no logos, no readable labels, no phone screens.';
 const VIDEO_RULES = `Vertical 9:16. ${SOUND_RULE} No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.`;
 // The clips' own sound sits at a moderate level, so a song or a TikTok sound can go on top.
 export const CLIP_GAIN = 0.7;
 export const CANVAS = { width: 1080, height: 1920 };
 
-const sceneText = lock => [lock?.scene?.place, lock?.scene?.light, lock?.scene?.palette && `palette ${lock.scene.palette}`].filter(Boolean).join('; ');
-const used = (lock, shot) => [...(lock?.cast || []), ...(lock?.food || [])].filter(x => shot.uses.includes(x.name) && !x.mascot);
-const looks = (lock, shot) => used(lock, shot).map(x => `${x.name}: ${x.look}.`).join(' ');
+// Plain sentences only: a "Label: value" line can come back drawn as text in the picture.
+const bare = s => String(s || '').trim().replace(/[.;,]+$/, '').replace(/:\s+/g, ', ');
+const sentence = s => { const t = bare(s); return t ? `${t}.` : ''; };
+const lower = s => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
+const and = xs => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0] || '');
 const hasPerson = (lock, shot) => (lock?.cast || []).some(x => !x.mascot && shot.uses.includes(x.name));
 
-// The still a shot opens on, and the motion that follows it.
-export function framePrompt(script, shot, { mascot, first }) {
-  return [CAPTURE, mascot && shot.uses.includes('BLOB') ? MASCOT_LOOK : '', first ? '' : SAME_WORLD,
-    `The opening moment of this shot: ${shot.prompt}`, looks(script.locked, shot),
-    sceneText(script.locked) && `Place: ${sceneText(script.locked)}.`, NO_TEXT].filter(Boolean).join('\n');
+// The images attached to a shot's first frame, in order: BLOB's sheet when BLOB is in the shot, then from shot 2 on the
+// first frame of shot 1 (the place, the light), then the first frame of the shot just before when the two share a
+// person or a dish, so a frame is chained on its neighbour and not only on the first. Nano Banana Pro takes up to 3.
+export function references(script, shot, { mascot, index }) {
+  const prev = index > 0 ? script.shots[index - 1] : null;
+  const out = [];
+  if (mascot && shot.uses.includes(MASCOT)) out.push({ image: 'blob-sheet', role: 'sheet' });
+  if (index === 1) out.push({ image: 'frame-1.image', role: 'previous' });
+  if (index > 1) {
+    const chained = prev.uses.some(u => u !== MASCOT && shot.uses.includes(u));
+    out.push({ image: 'frame-1.image', role: chained ? 'place' : 'world' });
+    if (chained) out.push({ image: `frame-${index}.image`, role: 'previous' });
+  }
+  return out;
 }
-export function shotPrompt(script, shot) {
-  return [shot.prompt.replace(/\s*$/, /[.!?]$/.test(shot.prompt.trim()) ? '' : '.'),
-    shot.uses.includes('BLOB') ? 'BLOB stays the flat 2D doodle from the first frame and moves like a drawn character.' : '',
-    looks(script.locked, shot), sceneText(script.locked) && `Place: ${sceneText(script.locked)}.`, VIDEO_RULES].filter(Boolean).join(' ');
+
+// What each attached image is for, by its number in the order it is attached.
+const ROLES = {
+  sheet: n => `Attached image ${n} is BLOB's reference sheet, one single character shown in 12 poses. Use only the drawing and draw exactly one BLOB; do not copy the sheet's props, symbols or grey background.`,
+  world: n => `Attached image ${n} is the first frame of shot 1 of this video. Keep its place, light and palette, and the same people and clothes.`,
+  place: n => `Attached image ${n} is the first frame of shot 1 of this video. Keep its place, light and palette.`,
+  previous: (n, index) => `Attached image ${n} is the first frame of shot ${index}, the shot just before this one. Keep the same ${index === 1 ? 'people, clothes, food, props, place, light and palette' : 'people, clothes, food and props'}.`,
+};
+const COMPOSITION = 'The upper third of the frame stays calm and plain, a wall, a ceiling or the sky, with room for captions; faces and food sit in the lower two thirds, slightly off-centre.';
+const FOOD = 'The food is at true size next to a hand, a fork or a glass, natural, not over-styled, with visible moisture, steam, caramelised edges or crumbs where they fit; close food is seen three-quarter from slightly above.';
+const HELD = { handheld: 'Seen from a phone held in one hand.', propped: 'Seen from a phone propped on a nearby surface, at its height.' };
+
+// The still a shot opens on: only its first instant, with the looks from the lock, the place, its everyday objects
+// and its one light. The motion that follows is the clip's prompt (shotPrompt), which leaves the looks to this frame.
+export function framePrompt(script, shot, { mascot, index }) {
+  const lock = script.locked;
+  const prev = index > 0 ? script.shots[index - 1] : null;
+  const props = lock?.scene?.props || [];
+  const end = bare(prev?.end_state);
+  const named = new Set((lock?.cast || []).concat(lock?.food || []).map(x => x.name));
+  return [CAPTURE, HELD[captureOf(lock?.capture)],
+    ...references(script, shot, { mascot, index }).map((r, k) => ROLES[r.role](k + 1, index)),
+    mascot && shot.uses.includes(MASCOT) ? MASCOT_LOOK : '',
+    shot.opening ? `The frame shows only the first instant of the shot. ${sentence(shot.opening)}`
+      : `The frame shows only the first instant of this action, as it starts. ${sentence(shot.prompt)}`,
+    end && `At the end of the shot before, ${named.has(end.split(/[\s,]/)[0]) ? end : lower(end)}.`,
+    ...people(lock, shot).map(x => `${x.name} is ${lower(bare(x.look))}.`),
+    ...foods(lock, shot).map(x => `The ${x.name.replace(/^the\s+/i, '')} ${/[^s]s$/i.test(x.name) ? 'are' : 'is'} ${lower(bare(x.look))}.`),
+    lock?.scene?.place && `The place is ${lower(bare(lock.scene.place))}.`,
+    props.length && `${upper(and(props.map(bare)))} ${props.length > 1 ? 'are' : 'is'} in view.`,
+    lock?.scene?.palette && `The palette is ${lower(bare(lock.scene.palette))}.`,
+    `The only light is ${lower(bare(lightOf(lock))) || 'one window or one lamp'}, with no fill light and a visible falloff.`,
+    COMPOSITION, foods(lock, shot).length ? FOOD : '', BLANK, NO_TEXT, 'Not studio, not commercial.'].filter(Boolean).join('\n');
 }
+// The motion after the first frame: the shot list's one prompt (lib/shots.js compose), with this model's fixed rules.
+export const shotPrompt = (script, shot) => compose(script, shot, { rules: VIDEO_RULES });
 
 // The words on screen: the beats, then the end card in the last 1.6 s. A beat that repeats the end card, or that
 // would run under it, is cut short or left out, so the two never overlap.
@@ -142,8 +185,8 @@ export function generatedSource(script, { mascot, assets, resolution = '720p' })
   if (mascot) parts.push(`  <asset:Image id="blob-sheet" src="${assets}/blob-sheet.png"/>`);
   shots.forEach((s, i) => {
     const n = i + 1;
-    const refs = [mascot && s.uses.includes('BLOB') ? '    <nano:Reference image={blob-sheet}/>' : '', i ? '    <nano:Reference image={frame-1.image}/>' : ''].filter(Boolean);
-    parts.push(`  <text:Value id="frame-${n}-prompt">${esc(framePrompt(script, s, { mascot, first: !i }))}</text:Value>
+    const refs = references(script, s, { mascot, index: i }).map(r => `    <nano:Reference image={${r.image}}/>`);
+    parts.push(`  <text:Value id="frame-${n}-prompt">${esc(framePrompt(script, s, { mascot, index: i }))}</text:Value>
   <nano:ProImage id="frame-${n}" prompt={frame-${n}-prompt} aspect-ratio="9:16" resolution="2K" output-format="jpg"${refs.length ? `>\n${refs.join('\n')}\n  </nano:ProImage>` : '/>'}
   <text:Value id="shot-${n}-prompt">${esc(shotPrompt(script, s))}</text:Value>
   <seedance:FrameVideo id="shot-${n}" model="mini" prompt={shot-${n}-prompt} duration="${billed(s)}" resolution="${resolution}" aspect-ratio="9:16"
