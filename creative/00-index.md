@@ -26,6 +26,7 @@ Capture → Explain → Question → Create → Refine → Connect
 | | [create-script-budget](4-create/create-script-budget.md) | Words per second, beat timing, safe zones. |
 | | [create-script-frameworks](4-create/create-script-frameworks.md) | Four script shapes and when to use each. |
 | | [create-story-beats](4-create/create-story-beats.md) | Beats turn on "but" and "so"; write the last beat first. |
+| | [create-formats](4-create/create-formats.md) | Three repeatable formats: talking object, "what happens if", listicle carousel. |
 | | [create-shot-list](4-create/create-shot-list.md) | Lock the capture, light, cast, scene and food, then one prompt per shot. |
 | | [create-shot-realism](4-create/create-shot-realism.md) | Write each shot so it looks filmed: one move, visible emotion, checks before money is spent. |
 | | [create-lines](4-create/create-lines.md) | Campaign lines, end cards and caption openers people repeat. |
