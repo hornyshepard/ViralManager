@@ -1,0 +1,101 @@
+{
+  "id": "fm-s02-c19",
+  "hook": "The fridge won't decide.\nYour thumb will.",
+  "duration": 10,
+  "locked": {
+    "cast": [
+      {
+        "name": "Robin",
+        "look": "mid-twenties, short dark hair, oversized college hoodie, barefoot"
+      },
+      {
+        "name": "BLOB",
+        "look": "the FeedMe mascot, on-model from its reference sheet",
+        "mascot": true
+      }
+    ],
+    "food": [
+      {
+        "name": "delivery bag",
+        "look": "sealed kraft-paper bag with a coral sticker, faint steam rising from the fold"
+      }
+    ],
+    "scene": {
+      "place": "shared student kitchen at night",
+      "light": "one warm overhead lamp, soft shadows",
+      "palette": "cream walls, ink cabinets, coral fridge magnet"
+    }
+  },
+  "shots": [
+    {
+      "n": 1,
+      "start": 0,
+      "end": 4,
+      "seconds": 4,
+      "action": "BLOB opens a real fridge and stares into it, shelves nearly bare, no reaction at all",
+      "camera": "medium shot, static",
+      "emotion": "deadpan",
+      "uses": [
+        "BLOB"
+      ],
+      "prompt": "Medium static shot: BLOB opens a fridge door in the kitchen, looks at the empty shelves inside, holds a flat, unimpressed expression for a beat, then closes the door halfway. BLOB is the FeedMe mascot, on-model from its reference sheet. Scene: shared student kitchen at night; one warm overhead lamp, soft shadows; palette cream walls, ink cabinets, coral fridge magnet. Vertical 9:16. Silent. No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.",
+      "voice": []
+    },
+    {
+      "n": 2,
+      "start": 4,
+      "end": 7,
+      "seconds": 3,
+      "action": "BLOB pulls out a phone, thumb swipes steadily, screen turned away from camera; Robin walks past in the background without reacting",
+      "camera": "close-up on hands, phone screen out of frame",
+      "emotion": "unbothered",
+      "uses": [
+        "Robin",
+        "BLOB"
+      ],
+      "prompt": "Close-up: BLOB's hand holds a phone tilted away from the lens, thumb swiping in a steady rhythm; in the soft background, Robin crosses the kitchen carrying a mug, glancing over without stopping, completely unbothered by the fridge or the swiping. Robin: mid-twenties, short dark hair, oversized college hoodie, barefoot. BLOB is the FeedMe mascot, on-model from its reference sheet. Scene: shared student kitchen at night; one warm overhead lamp, soft shadows; palette cream walls, ink cabinets, coral fridge magnet. Vertical 9:16. Silent. No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.",
+      "voice": []
+    },
+    {
+      "n": 3,
+      "start": 7,
+      "end": 10,
+      "seconds": 3,
+      "action": "a knock at the door, BLOB opens it to find the delivery bag already waiting, picks it up with mild surprise",
+      "camera": "medium shot, slow push-in",
+      "emotion": "mild surprise",
+      "uses": [
+        "BLOB",
+        "delivery bag"
+      ],
+      "prompt": "Medium shot, slow push-in: BLOB walks to the front door, opens it to reveal the delivery bag sitting on the mat with no one in sight, pauses with a small surprised tilt of the head, then picks the bag up and turns back toward the kitchen. BLOB is the FeedMe mascot, on-model from its reference sheet. delivery bag: sealed kraft-paper bag with a coral sticker, faint steam rising from the fold. Scene: shared student kitchen at night; one warm overhead lamp, soft shadows; palette cream walls, ink cabinets, coral fridge magnet. Vertical 9:16. Silent. No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.",
+      "voice": []
+    }
+  ],
+  "beats": [
+    {
+      "start": 0.1,
+      "end": 2.5,
+      "text": "The fridge won't decide.\nYour thumb will.",
+      "style": "white"
+    },
+    {
+      "start": 5,
+      "end": 7.5,
+      "text": "SWIPE. DECIDE. EAT.",
+      "style": "coral"
+    },
+    {
+      "start": 8.5,
+      "end": 10,
+      "text": "Stop scrolling. Just eat.",
+      "style": "white"
+    }
+  ],
+  "voice": [],
+  "caption": "02:47. fridge empty. thumb knows what to do. #feedmeplzthanks #fooddelivery",
+  "cta": "Stop scrolling. Just eat.",
+  "issues": [],
+  "single_take_prompt": "Vertical 9:16, one continuous take in a small student kitchen at night, lit by a single warm overhead lamp against cream walls and ink cabinets with a coral fridge magnet. An illustrated mascot character stands at an open fridge, shelves nearly empty, holding a flat expression; it then pulls a phone from its pocket, screen angled away from camera, thumb swiping steadily, while an original adult housemate crosses the background unbothered, carrying a mug. The mascot walks to the front door, opens it to find a sealed kraft-paper delivery bag with a coral sticker already waiting on the mat, pauses with mild surprise, then picks it up. Silent throughout, no on-screen text, logos or phone screens visible, natural handheld warmth, no celebrities, only original adult cast.",
+  "billed_seconds": 12
+}

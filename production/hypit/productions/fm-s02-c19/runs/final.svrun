@@ -1,0 +1,7 @@
+<?svml using="@hypit/run-markup@1"?>
+
+<!-- Step 2: the whole video. Reuse the accepted frames through Candidates before building. -->
+<svrun version="1">
+  <author source="../authors/main.svml"/>
+  <target output="final.video"/>
+</svrun>

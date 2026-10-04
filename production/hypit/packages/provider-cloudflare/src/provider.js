@@ -1,0 +1,178 @@
+// FeedMe's Cloudflare Workers AI Provider for Hypit: Nano Banana Pro images and Seedance 2.0 videos,
+// through the partner models at POST /accounts/{id}/ai/run (body { model, input }), paid from the
+// account's prepaid AI credits.
+//
+// The call is synchronous: Cloudflare answers when the media exists, with a short-lived URL that is
+// downloaded at once. There is no task id to poll, so a timeout leaves the remote outcome unknown and
+// the attempt fails; it is never retried here, so one shot is never billed twice. "Insufficient
+// balance" is reported as its own failure so a Build stops instead of hammering the account.
+//
+// Limits the service has and the shared Models do not (they are reported through `supports`, never
+// clamped): Nano Banana Pro takes at most 3 reference images, no "auto" ratio and returns JPEG only;
+// Seedance takes 4-12 s, 480p or 720p, at most 4 reference images, no reference video or audio here,
+// no web search, and has no per-reference person flag, so only references without a person are sent.
+// Reference images travel as data: URIs, the only form both models accept.
+import { canonicalize, defineEndpointPackage } from "@hypit/hypit/endpoint-kit";
+import { generationTypes, sealGeneratedImageSet, sealGeneratedVideoSet } from "@hypit/hypit/generation";
+
+export const providerModule = { name: "@feedme/provider-cloudflare", version: "1" };
+
+const NANO = { capability: { module: { name: "@hypit/nano-banana", version: "1" }, name: "nano-banana-pro" }, model: "google/nano-banana-pro" };
+const SEEDANCE = [
+  ["seedance-2-mini", "bytedance/seedance-2.0-mini", "https://developers.cloudflare.com/ai/models/bytedance/seedance-2.0-mini/", "$0.09 per second at 720p, $0.04 at 480p (text or image input)"],
+  ["seedance-2-fast", "bytedance/seedance-2.0-fast", "https://developers.cloudflare.com/ai/models/bytedance/seedance-2.0-fast/", "$0.12 per second at 720p, $0.06 at 480p (text or image input)"],
+  ["seedance-2", "bytedance/seedance-2.0", "https://developers.cloudflare.com/ai/models/bytedance/seedance-2.0/", "see the model page"],
+].map(([name, model, page, rate]) => ({ capability: { module: { name: "@hypit/seedance", version: "1" }, name }, model, page, rate }));
+
+const NANO_RATIOS = ["1:1", "3:2", "2:3", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"];
+const SEEDANCE_RATIOS = ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "9:21"];
+// Required by Cloudflare's Seedance schema; not author choices in the Model.
+const SEEDANCE_CONSTANTS = { fps: 24, camera_fixed: false, watermark: false, use_virtual_avatar: false };
+
+const ports = request => request.constraints.ports;
+const first = (p, name) => p[name]?.[0];
+const media = (p, name) => (p[name] || []).filter(v => v && typeof v === "object" && v.artifact);
+const pending = (request, name) => (request.pendingInputs || []).some(s => s.input === name);
+const unsupported = reason => ({ status: "unsupported", reason });
+const supported = { status: "supported" };
+
+function nanoSupport(request) {
+  const p = ports(request);
+  const refs = (p.images || []).length + (request.pendingInputs || []).filter(s => s.input === "images").length;
+  if (refs > 3) return unsupported(`Cloudflare's Nano Banana Pro takes at most 3 reference images, not ${refs}`);
+  const ratio = String(first(p, "aspectRatio") ?? "");
+  if (!NANO_RATIOS.includes(ratio)) return unsupported(`Cloudflare's Nano Banana Pro does not take the aspect ratio "${ratio}"`);
+  if (String(first(p, "outputFormat")) !== "jpg") return unsupported("Cloudflare's Nano Banana Pro returns JPEG only: request output-format=\"jpg\"");
+  return supported;
+}
+
+function seedanceSupport(request) {
+  const p = ports(request);
+  const duration = Number(first(p, "duration"));
+  if (!Number.isInteger(duration) || duration < 4 || duration > 12) return unsupported(`Cloudflare's Seedance renders 4-12 whole seconds, not ${first(p, "duration")}`);
+  const resolution = String(first(p, "resolution"));
+  if (!["480p", "720p"].includes(resolution)) return unsupported(`Cloudflare's Seedance renders 480p or 720p, not ${resolution}`);
+  const ratio = String(first(p, "aspectRatio") ?? "");
+  if (!SEEDANCE_RATIOS.includes(ratio)) return unsupported(`Cloudflare's Seedance does not take the aspect ratio "${ratio}"`);
+  if (first(p, "webSearch") === true) return unsupported("Cloudflare's Seedance has no web search");
+  for (const port of ["referenceVideo", "referenceAudio"]) {
+    if ((p[port] || []).length || pending(request, port)) return unsupported(`This Provider does not send ${port} to Cloudflare yet`);
+  }
+  const refs = (p.referenceImage || []).length + (request.pendingInputs || []).filter(s => s.input === "referenceImage").length;
+  if (refs > 4) return unsupported(`Cloudflare's Seedance takes at most 4 reference images, not ${refs}`);
+  const frames = (p.firstFrame || []).length || pending(request, "firstFrame");
+  if (refs && frames) return unsupported("Cloudflare's Seedance takes either a first frame or reference images, not both");
+  if ((p.lastFrame?.length || pending(request, "lastFrame")) && !frames) return unsupported("A last frame needs a first frame");
+  for (const port of ["referenceImage", "firstFrame", "lastFrame"]) {
+    if (media(p, port).some(v => v.fields?.personReference === true)) {
+      return unsupported(`Cloudflare's Seedance has no per-reference person flag, so this Provider sends only references without a person (${port} is marked person-reference="true")`);
+    }
+  }
+  return supported;
+}
+
+async function dataUri(context, artifact) {
+  const bytes = await context.resources.get(artifact.resource);
+  if (bytes === undefined) throw new Error("Reference media is unavailable");
+  return `data:${artifact.mediaType};base64,${Buffer.from(bytes).toString("base64")}`;
+}
+
+// The media URL in Cloudflare's answer: result.<kind>, nested once or twice depending on the model.
+function resultUrl(body, kind) {
+  for (const r of [body?.result?.result, body?.result, body]) {
+    const v = r?.[kind] ?? r?.[`${kind}s`]?.[0] ?? r?.url;
+    if (typeof v === "string" && /^https:\/\//u.test(v)) return v;
+  }
+  return undefined;
+}
+
+const redact = s => String(s).replace(/https?:\/\/\S+/giu, "[url]").slice(0, 400);
+
+export function createCloudflareProvider(options) {
+  const { instance, pool, accountId, apiToken } = options;
+  if (!/^[0-9a-f]{32}$/u.test(accountId)) throw new Error("Cloudflare accountId must be the 32-character account id");
+  const fetcher = options.fetch ?? globalThis.fetch;
+  const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run`;
+
+  async function run(context, model, input, kind, timeoutMs) {
+    const secret = context.credentials.apiToken?.secret;
+    if (!secret) throw new Error("The Cloudflare API token is not available to this Endpoint");
+    await context.reportProgress?.({ phase: `Generating with ${model} (one synchronous call, no retry)` });
+    let response;
+    try {
+      response = await fetcher(endpoint, {
+        method: "POST", headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
+        body: JSON.stringify({ model, input }), signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (e) {
+      throw new Error(`Cloudflare ${model}: no answer (${e.name === "TimeoutError" ? `timed out after ${Math.round(timeoutMs / 1000)} s; the remote outcome is unknown and may be billed` : e.message})`);
+    }
+    const text = await response.text();
+    let body;
+    try { body = JSON.parse(text); } catch { body = undefined; }
+    const errors = (body?.errors || []).map(e => e?.message || String(e)).join("; ") || (body ? "" : text);
+    if (/insufficient balance/iu.test(errors)) {
+      throw Object.assign(new Error("Cloudflare: insufficient balance on the AI Gateway. Top up before running again."), { code: "CLOUDFLARE_INSUFFICIENT_BALANCE" });
+    }
+    if (!response.ok || body?.success === false) {
+      throw new Error(`Cloudflare ${model} returned HTTP ${response.status}${errors ? `: ${redact(errors)}` : ""}`);
+    }
+    const url = resultUrl(body, kind);
+    if (!url) throw new Error(`Cloudflare ${model} answered without a ${kind} URL`);
+    await context.reportProgress?.({ phase: `Downloading the ${kind}` });
+    const file = await fetcher(url, { signal: AbortSignal.timeout(300_000) });
+    if (!file.ok) throw new Error(`Downloading the ${kind} returned HTTP ${file.status}`);
+    const mediaType = file.headers.get("content-type")?.split(";")[0]?.trim()
+      || (kind === "video" ? "video/mp4" : "image/jpeg");
+    if (!mediaType.startsWith(`${kind}/`)) throw new Error(`Cloudflare ${model} returned ${mediaType}, not a ${kind}`);
+    return context.resources.put(new Uint8Array(await file.arrayBuffer()), mediaType);
+  }
+
+  async function nano(context) {
+    const p = context.need.constraints.ports;
+    const refs = await Promise.all(media(p, "images").map(v => dataUri(context, v.artifact)));
+    const input = { prompt: String(first(p, "prompt")), aspect_ratio: String(first(p, "aspectRatio")),
+      image_size: String(first(p, "resolution")), output_format: "jpg", ...(refs.length ? { image_input: refs } : {}) };
+    const artifact = await run(context, NANO.model, input, "image", options.imageTimeoutMs ?? 300_000);
+    return { value: { kind: "inline", value: canonicalize(sealGeneratedImageSet({ images: [artifact] })) } };
+  }
+
+  const seedance = model => async context => {
+    const p = context.need.constraints.ports;
+    const [firstFrame] = media(p, "firstFrame");
+    const [lastFrame] = media(p, "lastFrame");
+    const refs = await Promise.all(media(p, "referenceImage").map(v => dataUri(context, v.artifact)));
+    const input = {
+      prompt: String(first(p, "prompt")), duration: Number(first(p, "duration")), resolution: String(first(p, "resolution")),
+      aspect_ratio: String(first(p, "aspectRatio")), generate_audio: first(p, "generateAudio") === true, ...SEEDANCE_CONSTANTS,
+      ...(firstFrame ? { image: await dataUri(context, firstFrame.artifact) } : {}),
+      ...(lastFrame ? { last_frame_image: await dataUri(context, lastFrame.artifact) } : {}),
+      ...(refs.length ? { reference_images: refs } : {}),
+    };
+    const artifact = await run(context, model, input, "video", options.videoTimeoutMs ?? 600_000);
+    return { value: { kind: "inline", value: canonicalize(sealGeneratedVideoSet({ videos: [artifact] })) } };
+  };
+
+  const rates = {
+    [NANO.model]: { page: "https://developers.cloudflare.com/ai/models/google/nano-banana-pro/", rate: "$2.00 per 1M input tokens, $120.00 per 1M output tokens (about $0.13-0.15 per 1K or 2K image)" },
+    ...Object.fromEntries(SEEDANCE.map(s => [s.model, { page: s.page, rate: s.rate }])),
+  };
+
+  return defineEndpointPackage({
+    module: providerModule, facet: "cloudflare", instance, pool,
+    credentials: { apiToken }, credentialInputs: { apiToken: { label: "Cloudflare API token (Workers AI)" } },
+    defaultConcurrency: options.concurrency ?? 1,
+    pricing: { kind: "page", url: "https://developers.cloudflare.com/ai/models/" },
+    // The rates as published on the model pages on 4 Oct 2026. Cloudflare has no rates API for these models.
+    async readPricing(context) {
+      const name = context.request.capability.name;
+      const model = name === NANO.capability.name ? NANO.model : SEEDANCE.find(s => s.capability.name === name)?.model;
+      const r = model ? rates[model] : undefined;
+      return r ? [{ source: r.page, data: canonicalize({ model, rate: r.rate, checked: "2026-10-04" }), summary: `${model}: ${r.rate}` }] : [];
+    },
+    capabilities: [
+      { capability: NANO.capability, returns: generationTypes.imageSet, lifecycle: "immediate", supports: nanoSupport, handler: nano },
+      ...SEEDANCE.map(s => ({ capability: s.capability, returns: generationTypes.videoSet, lifecycle: "immediate", supports: seedanceSupport, handler: seedance(s.model) })),
+    ],
+  });
+}
