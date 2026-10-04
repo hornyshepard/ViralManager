@@ -168,12 +168,19 @@ const HEAD = `<?svml using="@hypit/markup@1"?>
 `;
 
 // `audio` is the Track output that carries the sound, or nothing for a silent video.
-const FOOT = (audio) => `  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
+// `clean` adds a second render of the same timeline without the words track: the footage with its sound, exported as
+// "Footage without text" so a variant (lib/production.js, iterate) can put new words over it, rendered locally at no
+// charge. Both renders use the same clips, so the paid generation runs once.
+const FOOT = (audio, { clean = false } = {}) => `  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
     <film:Track source={shots.visual}/>
 ${audio ? `    <film:Track source={${audio}}/>\n` : ''}    <film:Track source={words.track}/>
   </film:Film>
   <render:Video id="final" composition={main.composition} timeline={program.timeline}/>
-</svml>
+${clean ? `  <film:Film id="clean-film" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
+    <film:Track source={shots.visual}/>
+${audio ? `    <film:Track source={${audio}}/>\n` : ''}  </film:Film>
+  <render:Video id="clean" composition={clean-film.composition} timeline={program.timeline}/>
+` : ''}</svml>
 `;
 
 // A shot list made into a video. `assets` is the path from the Source's folder to production/hypit/assets.
@@ -202,8 +209,8 @@ ${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot
   </media-track:Track>
   <audio:Track id="sound" timeline={program.timeline}>
 ${shots.map((s, i) => `    <audio:Item id="shot-${i + 1}-sound" source={shot-${i + 1}-media.media} start="${secs(s.start)}" end="${secs(s.end)}" playback="once" gain="${CLIP_GAIN}" fade-in="20ms" fade-out="20ms"/>`).join('\n')}
-  </audio:Track>`, textBlock(text, assets), FOOT('sound.audio'));
-  return { svml: parts.join('\n'), recipes: recipes({ width: CANVAS.width }) };
+  </audio:Track>`, textBlock(text, assets), FOOT('sound.audio', { clean: true }));
+  return { svml: parts.join('\n'), recipes: recipes({ width: CANVAS.width }), run: CLEAN_RUN };
 }
 
 // An uploaded video or photo with the words over it. `media` is { kind: 'video' | 'photo', src, width, height, duration }.
@@ -234,10 +241,14 @@ ${item}
   return { svml, recipes: recipes({ width: CANVAS.width }) };
 }
 
-export const RUN = `<?svml using="@hypit/run-markup@1"?>
+// A Run may declare several Targets (Hypit docs, production/runs.md). A generated video asks for both renders.
+const runOf = targets => `<?svml using="@hypit/run-markup@1"?>
 
 <svrun version="1">
   <author source="../authors/main.svml"/>
-  <target output="final.video"/>
+${targets.map(t => `  <target output="${t}"/>`).join('\n')}
 </svrun>
 `;
+export const RUN = runOf(['final.video']);
+export const CLEAN_OUTPUT = 'clean.video';
+export const CLEAN_RUN = runOf(['final.video', CLEAN_OUTPUT]);

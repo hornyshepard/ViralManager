@@ -666,6 +666,100 @@ cta (the end-card line, at most 5 words), caption (the post caption, under 150 c
   return cleanOverlay(r, duration, kbNotes);
 }
 
+// ---------------------------------------------------------------- variants of a finished piece (lib/production.js, iterate)
+// One thing changes and the rest stays (creative/5-refine/refine-iterate.md; system/CONTENT-BRAIN.md, phase 4: one
+// material build, many variants). The footage and the timing stay for every axis but style: a new style needs new
+// footage, so its variants become generated drafts with a shot list and an estimate. A variant is cleaned like an overlay:
+// its words within the footage, at most `maxBeats` beats, the end card in the last 1.6 s.
+export const VARIANT_AXES = {
+  caption: { label: 'Caption', free: true, hint: 'a new hook and new beats, same picture and timing',
+    brief: 'the words: a new hook and new beat texts. Keep the picture, the timing of every beat and the idea.' },
+  offer: { label: 'Offer', free: true, hint: 'the €5, €10 or €15 sign-up voucher on the end card and one beat',
+    brief: 'the offer: the end card and one beat carry the sign-up voucher given for that variant, with its call to action. Name exactly that value in euros and no other amount, never "up to". Claim only what the rulebook\'s Offer section says.' },
+  pain: { label: 'Pain point', free: true, hint: 'each leads with another pain point or false belief',
+    brief: 'the pain point: each variant leads with a different pain point or false belief from the rulebook\'s ICP and Audience sections, in the people\'s own words. variant_note names it.' },
+  tov: { label: 'Tone of voice', free: true, hint: 'each in another tone that still fits the Voice',
+    brief: 'the tone of voice: each variant says the same thing in a different tone that still fits the rulebook\'s Voice (for example lowercase meme, deadpan, hype, wholesome). variant_note names the tone.' },
+  style: { label: 'Style', free: false, hint: 'a new look needs new footage',
+    brief: 'the visual style of new footage: how it is filmed or drawn (for example a phone POV at night with the flash on, stop-motion on a table, BLOB as a doodle in a real place). variant_note describes the style in one plain sentence a shot list can follow; the words fit that style.' },
+};
+export const VOUCHERS = [5, 10, 15];
+export const VARIANTS_MAX = 5;
+
+// An amount in euros, also "up to €15", "10 euro" or "€7,50": an offer variant names only its own voucher.
+const AMOUNT = /(?:up\s+to\s+)?(?:€\s?\d+(?:[.,]\d{1,2})?|\b\d+(?:[.,]\d{1,2})?\s?(?:€|eur(?:os?)?\b))/gi;
+export const fixVoucher = (text, value) => String(text ?? '').replace(AMOUNT, `€${value}`);
+const names = (text, value) => new RegExp(`€${value}(?!\\d|[.,]\\d)`).test(String(text ?? ''));
+// What an offer variant misses: the voucher on the end card and on one beat. Shown on the variant; it never blocks.
+export function voucherIssues(v, value) {
+  return [!names(v.cta, value) && `the end card does not name the €${value} voucher`,
+    !v.beats.some(b => names(b.text, value)) && `no beat names the €${value} voucher`].filter(Boolean);
+}
+
+export function cleanVariant(r, { duration, maxBeats = 3, axis, voucher = null, kbNotes = [] }) {
+  const until = Math.max(0.6, duration - OVERLAY_END);
+  const t = v => Math.round(Math.min(until, Math.max(0, Number(v) || 0)) * 10) / 10;
+  const fix = s => (voucher ? fixVoucher(s, voucher) : String(s ?? ''));
+  const beats = arr(r?.beats, maxBeats).map(b => ({ start: t(b?.start), end: t(b?.end), text: str(fix(b?.text), 120).trim(), style: b?.style === 'coral' ? 'coral' : 'white' }))
+    .filter(b => b.text && b.end - b.start >= 0.5).sort((a, b) => a.start - b.start);
+  const v = { title: str(r?.title, 120).trim(), duration, beats, cta: str(fix(r?.cta), 60).trim(), caption: str(fix(r?.caption), 300).trim(),
+    variant_note: voucher ? `€${voucher} sign-up voucher` : str(r?.variant_note, 300).trim(), ...cleanAnchor(r), axis, voucher,
+    kb_refs: kbNotes.length ? validRefs(r?.kb_refs ?? (modes.claude === 'demo' ? [kbNotes[0].id] : []), kbNotes) : [] };
+  return { ...v, checks: voucher ? voucherIssues(v, voucher) : [] };
+}
+
+// `parent` is the finished piece's words { title, beats, cta, caption }; `vouchers` the value of each offer variant, in
+// order; `taken` what its other variants already use (a pain point, a tone or a style), when one variant is written again.
+// Returns one variant per position, in order; a variant with no words is null, so each keeps its place and its voucher.
+const DEMO_NOTES = {
+  pain: ['[demo] "choosing is part of the fun"', '[demo] the group chat never decides', '[demo] all delivery apps are the same', '[demo] endless menus', '[demo] the same three orders'],
+  tov: ['lowercase meme', 'deadpan', 'hype', 'wholesome', 'chaotic group chat'],
+  style: ['[demo] a phone POV at night with the flash on', '[demo] stop-motion on a kitchen table', '[demo] BLOB as a doodle in a real student kitchen', '[demo] a flash-lit photo dump', '[demo] one top-down shot of the table'],
+};
+export async function writeVariants({ brand, axis, count = 3, note = '', parent, kind = 'video', duration, images = [], adaptation = null, source = '', vouchers = [], taken = [], kbNotes = [], learnings = '' }) {
+  const spec = Object.hasOwn(VARIANT_AXES, axis) ? VARIANT_AXES[axis] : null;
+  if (!spec) throw new ClaudeError(`Unknown variant axis: ${axis}`);
+  const n = Math.min(VARIANTS_MAX, Math.max(1, Number(count) || 3));
+  const own = parent?.beats || [];
+  const maxBeats = Math.min(6, Math.max(3, own.length));
+  const until = Math.max(0.6, duration - OVERLAY_END);
+  const clean = list => (Array.isArray(list) ? list : list?.variants || []).slice(0, n)
+    .map((r, i) => cleanVariant(r, { duration, maxBeats, axis, voucher: axis === 'offer' ? vouchers[i] ?? VOUCHERS[i % VOUCHERS.length] : null, kbNotes }))
+    .map(v => (v.beats.length || v.cta ? v : null));
+  if (modes.claude === 'demo') {
+    const timing = own.length ? own : [{ start: 0.2, end: Math.min(3, until), style: 'white' }, { start: Math.min(3.2, until - 0.6), end: until, style: 'coral' }];
+    const notes = (DEMO_NOTES[axis] || []).filter(x => !taken.includes(x));
+    return clean(Array.from({ length: n }, (_, i) => {
+      const value = vouchers[i] ?? VOUCHERS[i % VOUCHERS.length];
+      const text = k => (axis === 'offer' && k === timing.length - 1 ? `[demo] €${value} when you sign up` : `[demo] ${spec.label.toLowerCase()} ${i + 1}: ${(own[k]?.text || 'swipe. eat.').replace(/^\[demo\]\s*/, '')}`);
+      return { title: `[demo] ${parent?.title?.replace(/^\[demo\]\s*/, '') || 'Variant'} · ${spec.label.toLowerCase()} ${i + 1}`,
+        beats: timing.map((b, k) => ({ start: b.start, end: b.end, style: b.style, text: text(k) })),
+        cta: axis === 'offer' ? `sign up, get €${value}` : parent?.cta || 'Stop scrolling. Just eat.',
+        caption: `[demo] variant ${i + 1}. #FeedMe`, variant_note: notes[i % Math.max(1, notes.length)] || '', anchor: '[demo] the swipe', anchor_words: '[demo] swipe' };
+    }));
+  }
+  const timed = own.map(b => `  ${b.start}-${b.end} s (${b.style === 'coral' ? 'coral' : 'white'}): "${b.text}"`).join('\n') || '  -';
+  const offer = axis === 'offer' ? `\nThe voucher of each variant, in order: ${Array.from({ length: n }, (_, i) => `variant ${i + 1}: €${vouchers[i] ?? VOUCHERS[i % VOUCHERS.length]}`).join(', ')}. Each names only its own value.` : '';
+  const r = await ask(`${RULEBOOK}
+${brand}
+
+${PLAYBOOK}
+${playbook.forTask('iterate')}
+
+${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${source ? `${source}\n\n` : ''}${adaptation ? `The adaptation it was made from: ${adaptation.title}: "${adaptation.hook}". Beats: ${adaptation.beats || '-'}. Why: ${adaptation.why || '-'}\n\n` : ''}A finished FeedMe ${kind} (${duration} s): "${parent?.title || '-'}". You see its footage above as ${kind === 'photo' ? 'a photo' : 'a sheet of frames, in time order'}, without its words.
+- Its words on screen, timed:
+${timed}
+- End card: "${parent?.cta || '-'}"
+- Caption: "${parent?.caption || '-'}"
+${kbBlock(kbNotes, 'the variants')}
+Write ${n} variant${n > 1 ? 's' : ''} of it. Each changes one thing, ${spec.brief}
+Everything else stays: ${axis === 'style' ? 'the idea and what made it work' : 'the footage, the idea and what made it work'}. The variants differ from each other, so each one tests something.${offer}${taken.length ? `\nIts other variants already use: ${taken.join('; ')}. Do not repeat them.` : ''}${note ? `\nA note from the team: ${note}` : ''}
+${ANCHOR_RULE}
+The words are typeset over the footage in the FeedMe codes; the last ${OVERLAY_END} s are the end card. Describe only what the footage shows.
+Return a JSON array of ${n} objects with keys: title (a short name for this variant), beats (array of 1-${maxBeats} {start, end, text, style: "white" or "coral"}: on-screen text in order, between 0 and ${until} s, the first starting by 1.0 s, at most 7 words each${axis === 'caption' || axis === 'style' ? '' : '; keep the timings above where they fit'}), cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), variant_note (${axis === 'offer' ? 'empty' : axis === 'caption' ? 'one short phrase: what the new hook tries' : 'see above'}), ${ANCHOR_SPEC}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the variant is built on)' : ''}.`, { maxTokens: 6000, images, task: 'iterate' });
+  return clean(r);
+}
+
 // ---------------------------------------------------------------- campaign lines
 // Slogans for a sprint: campaign lines, end cards and caption openers (creative/4-create/create-lines.md).
 // `playbook: false` leaves the slip-box out (the skills test): no writing rules and no tags.
