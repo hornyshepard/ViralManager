@@ -147,6 +147,11 @@ test('whole loop, end to end', async () => {
   assert.equal(item.duration, 10);
   assert.ok(item.beats.length >= 1 && item.beats[0].start <= 1);
   assert.equal(item.provenance.concept_id, concepts[0].id);
+  // the shot list: the lock and one composed prompt per shot (create-shot-list)
+  assert.match(conceptPage, /The same in every shot/);
+  const list = await (await fetch(`${base}/concepts/${concepts[0].id}/shots.json`, { headers: { cookie: A } })).json();
+  assert.deepEqual(list.shots.map(x => [x.start, x.end]), [[0, 4], [4, 10]]);
+  assert.match(list.shots[1].prompt, /BLOB is the FeedMe mascot, on-model from its reference sheet\./);
 
   // -------- Gate 2
   assert.match(errMsg(await post('/gates/panel/members', A, { first_name: 'No consent' })), /consent/);

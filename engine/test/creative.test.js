@@ -11,6 +11,7 @@ process.env.ENGINE_ENV_FILE = path.join(process.env.ENGINE_DATA_DIR, 'none.env')
 const pb = await import('../lib/playbook.js');
 const { lint, words, scriptIssues, BANNED, DEAD_OPENERS, BAIT } = await import('../lib/copylint.js');
 const { requiredSample } = await import('../lib/evaluate.js');
+const shotlist = await import('../lib/shots.js');
 
 const notes = pb.notes();
 const byId = Object.fromEntries(notes.map(n => [n.id, n]));
@@ -50,6 +51,7 @@ test('the vocabularies in code match the notes', () => {
   has('create-language-qa', BANNED.filter(w => !['game changer', 'mouthwatering'].includes(w)));
   has('create-language-qa', [...DEAD_OPENERS, ...BAIT]);
   has('create-hook-killers', pb.HOOK_KILLERS);
+  has('create-shot-list', [shotlist.MASCOT, `${shotlist.SHOT_MIN}–${shotlist.SHOT_MAX} s`, `**Cast**, at most ${shotlist.MAX_CAST}`, `**Food**, at most ${shotlist.MAX_FOOD}`, `at least ${shotlist.BILLED_MIN} s per shot`]);
   assert.equal(pb.pick(' Identity ', pb.HOOK_TYPES), 'identity');
   assert.equal(pb.pick('vibes', pb.HOOK_TYPES), null);
   const k = pb.hookChecks({ true: true, '3_second': true, extra: true });

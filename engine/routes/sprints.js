@@ -13,6 +13,7 @@ import * as swaptest from '../lib/swaptest.js';
 import { lint, scriptIssues, LINE_MAX_WORDS } from '../lib/copylint.js';
 import { tagStats } from '../lib/learnings.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
+import * as shotlist from '../lib/shots.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as jobs from '../lib/jobs.js';
 import { sprintSection } from './skilltests.js';
@@ -305,12 +306,25 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <p class="small muted">${sc.framework} · ${sc.duration} s · playbook ${sc.playbook_version || '–'}${sc.mode === 'demo' ? ' · demo' : ''}</p>
         <table class="tbl"><thead><tr><th>Time</th><th>On screen</th></tr></thead><tbody>${sc.beats.map(b => html`<tr><td>${b.start}–${b.end} s</td><td>${b.style === 'coral' ? html`<b>${b.text}</b>` : b.text}</td></tr>`)}</tbody></table>
         ${sc.voice.length ? html`<h3>Voice</h3><ul class="plain">${sc.voice.map(v => html`<li>${v.start}–${v.end} s · "${v.text}"</li>`)}</ul>` : ''}
-        ${sc.shots.length ? html`<h3>Shots</h3><ul class="plain">${sc.shots.map(v => html`<li>${v.start}–${v.end} s · ${v.action}</li>`)}</ul>` : ''}
-        <details><summary>Footage prompt (silent, no text in the picture)</summary><p>${sc.prompt}</p></details>
+        ${sc.locked ? html`<h3>The same in every shot</h3><dl class="dl">
+          <dt>Cast</dt><dd>${sc.locked.cast.length ? sc.locked.cast.map((x, i) => html`${i ? html`<br>` : ''}<b>${x.name}</b>: ${x.look}`) : '–'}</dd>
+          <dt>Scene</dt><dd>${[sc.locked.scene.place, sc.locked.scene.light, sc.locked.scene.palette].filter(Boolean).join(' · ') || '–'}</dd>
+          <dt>Food</dt><dd>${sc.locked.food.length ? sc.locked.food.map((x, i) => html`${i ? html`<br>` : ''}<b>${x.name}</b>: ${x.look}`) : '–'}</dd></dl>` : ''}
+        ${sc.shots.length ? html`<h3>Shots</h3>${sc.locked
+          ? html`<table class="tbl"><thead><tr><th>Time</th><th>Shot</th><th>Voice</th></tr></thead><tbody>${sc.shots.map(v => html`<tr>
+            <td class="time">${v.start}–${v.end} s</td>
+            <td class="concept-cell">${v.action}<span class="meta">${[v.camera, v.emotion].filter(Boolean).join(' · ')}</span>
+              <details><summary class="small">Prompt for the video model</summary><p class="small">${shotlist.compose(sc, v) || '–'}</p></details></td>
+            <td>${shotlist.voiceFor(sc, v).map(x => `"${x}"`).join(' ') || '–'}</td></tr>`)}</tbody></table>`
+          : html`<ul class="plain">${sc.shots.map(v => html`<li>${v.start}–${v.end} s · ${v.action}</li>`)}</ul>`}` : ''}
+        ${sc.locked && sc.shots.length ? html`<p class="small muted">Video to generate: ${sc.shots.reduce((a, v) => a + shotlist.billed(v), 0)} s for ${sc.shots.length} shot${sc.shots.length > 1 ? 's' : ''}. A video model renders at least ${shotlist.BILLED_MIN} s per shot, so a shorter shot is cut from a ${shotlist.BILLED_MIN} s clip and paid as one.</p>` : ''}
+        <details><summary>Footage prompt for one continuous take (silent, no text in the picture)</summary><p>${sc.prompt}</p></details>
         <p><b>Caption:</b> ${sc.caption}</p><p><b>End card:</b> ${sc.cta}</p>
         ${scIssues.length ? html`<ul class="small bad-text">${scIssues.map(i => html`<li>${i}</li>`)}</ul>` : html`<p class="small">Timing and copy checks pass.</p>`}
-        ${sc.duration <= 10 ? html`<p><a class="button" href="/concepts/${c.id}/campaign.json">Download for make_videos.py</a></p>`
-        : html`<p class="small muted">A Runway take is at most 10 s, so a ${sc.duration} s script needs two takes and is not exported as one campaign item.</p>`}` : ''}
+        <p class="row">${sc.locked ? html`<a class="button" href="/concepts/${c.id}/shots.json">Download the shot list</a>` : ''}
+          ${sc.duration <= 10 ? html`<a class="button" href="/concepts/${c.id}/campaign.json">Download for make_videos.py</a>` : ''}</p>
+        ${sc.duration > 10 ? html`<p class="small muted">A Runway take is at most 10 s, so a ${sc.duration} s script is not exported as one campaign item.${sc.locked ? ' The shot list makes it shot by shot.' : ''}</p>` : ''}
+        ${sc.shots.length && !sc.locked ? html`<p class="small muted">Written before the shot list existed: write the script again for the lock and one prompt per shot.</p>` : ''}` : ''}
     </section>
     <section class="card"><h2>Votes</h2>
       ${votes.length ? html`<ul class="plain">${votes.map(v => html`<li>Gate ${v.gate} · ${v.name || v.first_name || 'deleted member'}: ${v.vote ? 'YES' : 'NO'}${v.score ? ` · ${v.score}/5` : ''}${v.reason ? ` · "${v.reason}"` : ''}</li>`)}</ul>` : html`<p class="muted">No votes yet.</p>`}
@@ -353,6 +367,8 @@ sprints.post('/concepts/:id/script', requireUser, (req, res) => {
   res.redirect(`/concepts/${c.id}`);
 });
 
+const exportId = (s, c) => `fm-s${String(s.number).padStart(2, '0')}-c${c.id}`;
+
 // The script as one campaign.json item for make_videos.py (the ViralManager video pipeline).
 sprints.get('/concepts/:id/campaign.json', requireUser, (req, res) => {
   const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
@@ -361,13 +377,32 @@ sprints.get('/concepts/:id/campaign.json', requireUser, (req, res) => {
   const s = getSprint(c.sprint_id);
   const firstRadar = json(c.radar_item_ids, [])[0];
   const item = {
-    id: `fm-s${String(s.number).padStart(2, '0')}-c${c.id}`, title: String(c.hook).split('\n')[0].slice(0, 80),
+    id: exportId(s, c), title: String(c.hook).split('\n')[0].slice(0, 80),
     source_url: firstRadar ? one('SELECT url FROM radar_items WHERE id = ?', firstRadar)?.url || '' : '',
     idea: c.hook, duration: sc.duration, seed: 100000 + c.id, prompt: sc.prompt, hook: sc.hook,
     beats: sc.beats, voice: sc.voice, caption: sc.caption, cta: sc.cta,
     provenance: { concept_id: c.id, framework: sc.framework, playbook_version: sc.playbook_version, brand_version: c.brand_version, tags: tagLine(c) },
   };
   res.set('Content-Disposition', `attachment; filename="${item.id}.json"`).json(item);
+});
+
+// The shot list, for making the video shot by shot (Hypit, system/INTEGRATION-PLAN.md stages 2-4): the lock, each shot
+// with the prompt the video model gets and the voice spoken over it, the on-screen beats and the end card.
+sprints.get('/concepts/:id/shots.json', requireUser, (req, res) => {
+  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  const sc = c && json(c.script, null);
+  if (!sc?.locked) return res.status(404).send('No shot list yet: write the script again.');
+  const s = getSprint(c.sprint_id);
+  const list = {
+    id: exportId(s, c), title: String(c.hook).split('\n')[0].slice(0, 80), duration: sc.duration, hook: sc.hook, locked: sc.locked,
+    billed_seconds: sc.shots.reduce((a, x) => a + shotlist.billed(x), 0),
+    shots: sc.shots.map((x, i) => ({ n: i + 1, start: x.start, end: x.end, seconds: Math.round((x.end - x.start) * 10) / 10, billed_seconds: shotlist.billed(x),
+      action: x.action, camera: x.camera, emotion: x.emotion, uses: x.uses, prompt: shotlist.compose(sc, x), voice: shotlist.voiceFor(sc, x) })),
+    beats: sc.beats, voice: sc.voice, caption: sc.caption, cta: sc.cta, issues: scriptIssues(sc),
+    provenance: { concept_id: c.id, framework: sc.framework, playbook_version: sc.playbook_version, brand_version: c.brand_version,
+      written_at: sc.written_at, mode: sc.mode },
+  };
+  res.set('Content-Disposition', `attachment; filename="${list.id}-shots.json"`).json(list);
 });
 
 sprints.post('/concepts/:id/assets', requireUser, upload.single('file'), (req, res) => {
