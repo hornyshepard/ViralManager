@@ -252,7 +252,7 @@ export function issues(x) {
 }
 
 // ---------------------------------------------------------------- views (the Radar page and the production page)
-export const ROUTE_LABEL = { generate: 'AI footage', film: 'we film it', photo: 'our own photo' };
+export const ROUTE_LABEL = { generate: 'AI footage', film: 'we film it', photo: 'our own photo', original: 'the original video' };
 const USE_LABEL = { organic: 'organic', ad: 'ad', both: 'organic and ad' };
 const NEED_LABEL = { film: 'Film', send: 'Send', confirm: 'Confirm', decide: 'Decide' };
 const dash = v => (v === null || v === undefined || v === '' ? '–' : v);
