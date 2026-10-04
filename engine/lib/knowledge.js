@@ -1,7 +1,7 @@
 // The ADC knowledge base (github.com/hornyshepard/adc-knowledge-base): atomic Romanian notes on strategy,
 // insight, ideation, copy and channels, organised by skill. The Engine keeps a clone in data/knowledge,
 // pulls it every 6 hours (it keeps growing), indexes the notes, and hands the relevant ones to Claude when it
-// writes concepts and adaptations. Claude cites the ids it used (stored with the concept or the analysis), so every
+// writes concepts, adaptations, lines and scripts. Claude cites the ids it used (stored with what it wrote), so every
 // idea can be traced back to a note. Backend only: there is no page for it; `npm run kb:sync` pulls it by hand.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -127,11 +127,14 @@ export const tokens = s => deaccent(s).toLowerCase().split(/[^a-z0-9]+/).filter(
 
 // A shortlist per task, with a mix of skills (ideas, insight, copy, channel), not one book's worth of notes.
 // Word matching cannot tell an English task from a Romanian note, so Claude makes the final choice from the
-// shortlist and cites what it used. Concepts are campaigns (30 notes); adaptations re-make a saved video (15).
+// shortlist and cites what it used. Concepts are campaigns (30 notes); adaptations re-make a saved video (15);
+// lines are copy first (15); a script is a story told in shots (15).
 export const PURPOSES = {
   concepts: { 'creative-ideation': 6, 'consumer-insight': 5, copywriting: 5, 'social-influencer': 4, 'storytelling-content': 4,
     'brand-strategy': 3, 'art-direction': 2, 'creative-brief': 1 },
   adaptations: { 'creative-ideation': 4, copywriting: 4, 'storytelling-content': 3, 'social-influencer': 3, 'art-direction': 1 },
+  lines: { copywriting: 6, 'consumer-insight': 3, 'brand-strategy': 3, 'social-influencer': 2, 'creative-ideation': 1 },
+  script: { 'storytelling-content': 5, copywriting: 3, 'art-direction': 3, 'social-influencer': 2, 'creative-ideation': 2 },
 };
 const KIND_BONUS = { method: 0.3, framework: 0.25, principle: 0.25, checklist: 0.2, case: 0.15, concept: 0.05, debate: 0 };
 const STATUS_BONUS = { evergreen: 0.2, growing: 0.1, seed: 0 };

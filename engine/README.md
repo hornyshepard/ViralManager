@@ -161,10 +161,46 @@ Now and then Instagram refuses anonymous downloads, or the post is private, remo
 The Engine builds on the ADC knowledge base, [hornyshepard/adc-knowledge-base](https://github.com/hornyshepard/adc-knowledge-base): atomic notes in Romanian, one idea each, from advertising, brand, insight, ideation, copy and channel books, organised by skill. It works in the backend only: there is no page or menu item for it.
 
 - **Sync.** The base is cloned into `data/knowledge/` (outside git) and pulled every 6 hours, because it keeps growing. To pull it at once: `npm run kb:sync` in `engine`. A running app uses the new notes right away. The pull uses the laptop's GitHub login (`gh`), since the repo is private. At startup the terminal shows how many notes are indexed.
-- **Where Claude uses it.** For **sprint concepts**, Claude gets a shortlist of 30 notes: 6 ideation, 5 insight, 5 copywriting, 4 social, 4 storytelling, 3 brand, 2 art direction, 1 brief. For the **FeedMe adaptations** of a Radar save, it gets 15: 4 ideation, 4 copy, 3 storytelling, 3 social, 1 art direction. Within each skill, notes are ranked by how well they match the task (BM25 over title, idea, tags and application; Romanian endings match by stem), then by kind (methods and frameworks first) and maturity. Word matching cannot bridge an English task and a Romanian note, so Claude makes the final choice from the shortlist and ignores what does not fit.
-- **Traceable.** Claude lists the ids it used (`kb_refs`); ids it was not offered are dropped. They are stored with the concept (`concepts.kb_refs`) and in the Radar analysis (`analysis.kb_refs`), not shown in the interface.
+- **Where Claude uses it.** For **sprint concepts**, Claude gets a shortlist of 30 notes: 6 ideation, 5 insight, 5 copywriting, 4 social, 4 storytelling, 3 brand, 2 art direction, 1 brief. For the **FeedMe adaptations** of a Radar save, it gets 15: 4 ideation, 4 copy, 3 storytelling, 3 social, 1 art direction. For a sprint's **lines**, 15: 6 copywriting, 3 insight, 3 brand, 2 social, 1 ideation. For a **script**, 15: 5 storytelling, 3 copywriting, 3 art direction, 2 social, 2 ideation. Within each skill, notes are ranked by how well they match the task (BM25 over title, idea, tags and application; Romanian endings match by stem), then by kind (methods and frameworks first) and maturity. Word matching cannot bridge an English task and a Romanian note, so Claude makes the final choice from the shortlist and ignores what does not fit.
+- **Traceable.** Claude lists the ids it used (`kb_refs`); ids it was not offered are dropped. They are stored with the concept (`concepts.kb_refs`), the line (`campaign_lines.kb_refs`), the script (`script.kb_refs`) and the Radar analysis (`analysis.kb_refs`), not shown in the interface. The generation log keeps, for every call, the notes offered and the notes cited: `npm run gen:show -- <id>` prints them with their titles.
 
 `ENGINE_KB_SYNC=off` stops the pulls; `ENGINE_KB_REPO` and `ENGINE_KB_DIR` point to another repo or folder.
+
+## The generation log: cost, speed and traces
+
+Every Claude answer is recorded in the `generations` table (`lib/trace.js`), before it is parsed, so a cut-off or refused answer counts too:
+- the task (concepts, iterate, lines, script, analysis, tensions, profile, compare), the sprint or item, and the skills side;
+- the model, input and output tokens (output includes the thinking), the cost at Anthropic's list prices in US dollars, and the time, retries included;
+- the ADC notes offered and the ones Claude cited, and the slip-box notes and version in the prompt;
+- the prompt and the answer before cleaning.
+
+From the terminal, in `engine`:
+- `npm run gen:report` sums it up by task, skills side and model (median time, slowest, mean tokens and cost, total), then lists the last 15 generations. `-- --since 2026-10-05` keeps one period; `-- --test 3` keeps one skills test.
+- `npm run gen:show -- 42` prints one generation: tokens, cost, time, and the notes offered, with a tick on the ones cited. Add `--prompt` for the prompt and `--response` for the answer.
+
+Demo runs call no model, so they are not logged. Prices are in `lib/trace.js`; a model that is not listed gets no cost rather than a wrong one.
+
+Measured on 4 Oct 2026, on a copy of the database, with `claude-sonnet-5`, for 12 lines of sprint 2: about 80 s and $0.12 with the skills (13,300 tokens in, 9,500 out); 36 s and $0.05 without them (5,600 in, 3,900 out).
+
+## Skills test: with and without
+
+Does the skill system make the work better, and what does it cost? **Sprint → Skills test** writes the same sprint on two or three sides and lets the panel and the team vote blind (`lib/skilltests.js`):
+- **Without skills:** the rulebook, the sprint and the Radar only.
+- **Slip-box only** (optional third side): plus the team's writing rules.
+- **With skills:** plus the slip-box and the ADC knowledge base.
+
+Every side gets the same rulebook, sprint, Radar saves, test evidence, base instructions and model. Without the slip-box, Claude is not asked for tags, hook tests or a hook audit either.
+
+- **What to write:** 12 lines per side (about a minute each) or 12 concepts per side (2-3 minutes each), in 1-3 runs. The sides are written one at a time, and the vote opens by itself.
+- **The vote:** the Gate 2 question, "Would you send this to your group chat?". Panel members use their personal links: after any open concepts, they get the test's items. The team votes in the app. Each voter gets the items in an order of their own, and no page shows which side wrote an item.
+- **The result**, only once the vote is closed (by Dumitru, or when its time runs out):
+  - "yes" per side;
+  - items with copy flags per side;
+  - ADC notes cited per item;
+  - the best-rated items with their side;
+  - cost and speed per side, from the generation log.
+- **Each voter counts once.** For each pair of sides, every voter either said yes more often to one side or the same to both. A sign test gives how likely that split would be by chance. One person's many votes are still one person.
+- **The test stays out of the sprint.** Test items do not enter the sprint's concepts, lines or Gate 1.
 
 ## The "FeedMe Radar" iOS Shortcut
 
@@ -178,6 +214,12 @@ The two note systems do different jobs:
 - The ADC knowledge base (backend only, see "Knowledge base (ADC)") supplies principles. The engine picks notes by relevance, and Claude cites them in `kb_refs`.
 - The slip-box supplies the team's own rules. They always go in for the task, and their vocabularies are checked in code.
 
+- **Every concept and line is tied to the brief:**
+  - the sprint angle it serves, in the sprint's own words;
+  - one sentence on how it carries the Core Message;
+  - the rulebook sections it leans on, checked against the Brand brain.
+
+  They show on the sprint page and the concept page, and the Core Message link also shows at Gate 1.
 - **Concepts** are tagged with `angle_type`, `hook_type`, `awareness_stage`, seven hook tests and a **hook audit**: the four ways a hook dies (delay, confusion, irrelevance, disinterest, from `create-hook-killers`), each flag quoting the words that cause it. A flag without quoted words does not count. Like the pre-score, the tests and the audit stay hidden until Gate 1. A copy check flags generic words, dashes, exclamation marks and hashtags in on-screen text, dead openers ("let me explain", "you won't believe"), an empty "POV:", a hollow "it's not X, it's Y" and bait ("read that again").
 - **Iterate ×5** makes one variation per move: new hook type, new situation, new format, one awareness step, new territory. Each one records what it `changed` and what it `kept`. When the winner's hook audit flagged something, the variations that change the hook start by fixing it.
 - **Scripts** follow `create-story-beats`: beats turn on "but" and "so", and the last beat is written first.
@@ -205,7 +247,7 @@ It also checks permissions (Alina cannot run Gate 1 or make decisions), text esc
 
 It also covers the creative steps: tagged concepts, campaign lines, a script and its `campaign.json` export, variations that record what they changed, and the tag evidence on Learnings.
 
-Seven more suites:
+Eight more suites:
 - `test/creative.test.js` checks the slip-box notes and the code that enforces them:
   - every note has frontmatter, a source and working links;
   - the vocabularies in code match the notes;
@@ -214,6 +256,13 @@ Seven more suites:
 - `test/videopack.test.js` runs the real video pack (ffmpeg + Whisper) on a generated clip: one cut at 3 s, a tone under it, and no video file left behind.
 - `test/instagram.test.js` saves Instagram links (canonical link, duplicates), uploads a generated screen recording with typed numbers, and checks the analysis, the deleted recording, "Analyze again" and the restart recovery.
 - `test/brands.test.js` covers anatomy v2 next to v1 labels, account keys and the yt-dlp listing parser, the label mix, a profile citing only its own videos, a comparison citing only its accounts, the pages, and studies kept out of the Radar list.
+- `test/skills-test.test.js` covers:
+  - the generation log: tokens, cost, the notes offered and cited, and a cut-off answer counted as failed;
+  - the knowledge base in lines and scripts;
+  - the brief link, checked against the angles and the rulebook;
+  - that the sides of a skills test differ only in the skill system;
+  - the blind vote through panel links and in the app;
+  - the result: hidden until the vote closes, one count per voter, and the sign test.
 - `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.

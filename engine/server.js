@@ -12,7 +12,9 @@ import { sprints } from './routes/sprints.js';
 import { gates } from './routes/gates.js';
 import { drops } from './routes/drops.js';
 import { brandsRouter } from './routes/brands.js';
+import { skillTestsRouter } from './routes/skilltests.js';
 import * as brands from './lib/brands.js';
+import * as skilltests from './lib/skilltests.js';
 import * as kb from './lib/knowledge.js';
 import * as scheduler from './lib/scheduler.js';
 import * as jobs from './lib/jobs.js';
@@ -34,7 +36,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
-  app.use(core, radar, brand, sprints, gates, drops, brandsRouter);
+  app.use(core, radar, brand, sprints, gates, drops, brandsRouter, skillTestsRouter);
   app.use((req, res) => res.status(404).send('Page not found.'));
   app.use((err, req, res, next) => {
     console.error(err);
@@ -64,6 +66,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     console.log('');
     jobs.recoverInterrupted();
     brands.recover();
+    if (skilltests.recover()) console.log('[skills test] a test interrupted by the restart was marked as failed');
     try {
       const k = kb.status(), n = kb.index();
       console.log(`[knowledge] ${n} notes indexed from ${kb.KB_REPO}${k.lastSync ? `, last sync ${k.lastSync}` : ', not synced yet'}`);

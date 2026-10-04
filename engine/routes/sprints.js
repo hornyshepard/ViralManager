@@ -14,6 +14,7 @@ import { tagStats } from '../lib/learnings.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as jobs from '../lib/jobs.js';
+import { sprintSection } from './skilltests.js';
 
 export const sprints = Router();
 
@@ -50,6 +51,8 @@ const canScript = c => !['proposed', 'brand_no'].includes(c.status);
 const PIPELINE = [['Proposed', ['proposed']], ['Passed Gate 1', ['brand_ok']], ['With the panel', ['panel']],
   ['Passed the panel', ['panel_ok']], ['In test', ['testing']], ['Rejected', ['brand_no', 'panel_no']]];
 const LINE_LABELS = { campaign: 'Campaign lines', end_card: 'End cards', caption_opener: 'Caption openers' };
+// How a concept or a line ties back to the brief: how it carries the Core Message and the rulebook sections it leans on.
+const linkText = x => [x.message_link, json(x.rules_used, []).length && `leans on ${json(x.rules_used, []).join(', ')}`].filter(Boolean).join(' · ');
 
 // ---------------------------------------------------------------- list & create
 sprints.get('/sprints', requireUser, (req, res) => {
@@ -127,7 +130,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
       <ol class="pipeline">${PIPELINE.map(([label, st]) => { const n = concepts.filter(c => st.includes(c.status)).length;
         return html`<li class="${n ? 'has' : ''}"><b>${n}</b><span>${label}</span></li>`; })}</ol>
     </section>
-    <nav class="subnav" aria-label="Sections"><a href="#rules">Test rules</a><a href="#concepts">Concepts <span class="count">${concepts.length}</span></a><a href="#lines">Lines <span class="count">${lines.length}</span></a></nav>
+    <nav class="subnav" aria-label="Sections"><a href="#rules">Test rules</a><a href="#concepts">Concepts <span class="count">${concepts.length}</span></a><a href="#lines">Lines <span class="count">${lines.length}</span></a><a href="#skills-test">Skills test</a></nav>
 
     <section class="card ${locked ? 'locked' : ''}" id="rules">
       <div class="card-head"><h2>Test rules · v${rules.version}</h2>
@@ -164,6 +167,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
       <tbody>${concepts.map(c => { const flags = lint(c.hook, { onScreen: true }); const hidden = c.status === 'proposed'; return html`<tr>
         <td class="concept-cell"><a href="/concepts/${c.id}">${c.hook}</a>
           <span class="meta">${[c.angle, tagLine(c)].filter(Boolean).join(' · ')}${c.parent_id ? ` · variation of #${c.parent_id}${c.changed ? `, changes ${json(c.changed, []).join(' + ')}` : ''}` : ''}</span>
+          ${linkText(c) ? html`<span class="meta">${linkText(c)}</span>` : ''}
           ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}</td>
         <td>${c.format}</td><td class="num">${hidden ? '–' : `${c.prescore}/5`}</td><td class="num">${hidden ? '–' : testsText(c)}</td>
         <td class="num">${c.g1 ? `${c.g1}/5` : '–'}</td><td>${statusPill(c.status)}</td></tr>`; })}</tbody></table></div>
@@ -188,11 +192,14 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
         const list = lines.filter(l => l.family === f);
         return list.length ? html`<h3>${LINE_LABELS[f]}</h3><ul class="plain">${list.map(l => {
           const flags = lint(l.text, { onScreen: f !== 'caption_opener', maxWords: LINE_MAX_WORDS[f] });
-          return html`<li><b>${l.text}</b> <span class="small muted">${[l.angle_type, l.hook_type && `${l.hook_type} hook`].filter(Boolean).join(' · ')}${l.why ? ` · ${l.why}` : ''}</span>${flags.length ? html` <span class="small bad-text">· ${flags.join(', ')}</span>` : ''}</li>`;
+          return html`<li><b>${l.text}</b> <span class="small muted">${[l.angle && `for "${l.angle}"`, l.angle_type, l.hook_type && `${l.hook_type} hook`].filter(Boolean).join(' · ')}</span>
+            ${linkText(l) ? html`<span class="meta">${linkText(l)}</span>` : ''}${l.why ? html`<span class="meta">${l.why}</span>` : ''}
+            ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}</li>`;
         })}</ul>` : '';
       })}
       ${lines.length ? '' : html`<p class="muted">No lines yet.</p>`}
-    </section>`, { refresh: pending || linesPending ? 4 : 0 }));
+    </section>
+    ${sprintSection(s, admin)}`, { refresh: pending || linesPending ? 4 : 0 }));
 });
 
 sprints.post('/sprints/:id/rules', requireUser, requireAdmin, (req, res) => {
@@ -270,7 +277,10 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
     ${flash(req)}
     ${pageHead({ back: [`/sprints/${s.id}`, `Sprint ${s.number}`], title: c.hook, titleClass: 'hook', pill: statusPill(c.status) })}
     <section class="card">
-      <dl class="dl"><dt>Angle</dt><dd>${c.angle || '–'}</dd><dt>Mechanism</dt><dd>${c.mechanism || '–'}</dd>
+      <dl class="dl"><dt>Angle</dt><dd>${c.angle || '–'}</dd>
+        ${c.message_link ? html`<dt>Core Message link</dt><dd>${c.message_link}</dd>` : ''}
+        ${json(c.rules_used, []).length ? html`<dt>Rulebook</dt><dd>leans on ${json(c.rules_used, []).join(', ')}</dd>` : ''}
+        <dt>Mechanism</dt><dd>${c.mechanism || '–'}</dd>
         <dt>Format</dt><dd>${c.format || '–'}</dd><dt>Codes</dt><dd>${c.codes_used || '–'}</dd>
         <dt>Claude pre-score</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : c.prescore ? `${c.prescore}/5 · ${c.prescore_reason}` : '–'} <span class="small muted">(rulebook v${c.brand_version}, ${c.source})</span></dd>
         <dt>From the Radar</dt><dd>${radar.length ? radar.map(id => html`<a href="/radar/${id}">#${id}</a> `) : '–'}</dd>

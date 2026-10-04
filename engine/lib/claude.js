@@ -5,6 +5,7 @@ import * as videopack from './videopack.js';
 import * as kb from './knowledge.js';
 import * as anatomy from './anatomy.js';
 import * as playbook from './playbook.js';
+import * as trace from './trace.js';
 
 const SYSTEM = `You are the brand strategist for FeedMe (feedmeplzthanks), a swipe-based food delivery app for Gen Z students in Amsterdam.
 Fixed rules: never propose re-uploading another creator's clip, or using their music, characters or voice. Keep only the mechanism and remake it original.
@@ -17,13 +18,16 @@ Answer ONLY with valid JSON, no text around it.`;
 
 export class ClaudeError extends Error {}
 
-async function ask(prompt, { model = config.claude.model, maxTokens = 4000, images = [], timeoutMs = 180000 } = {}) {
+// Every answer is recorded in the generation log (lib/trace.js) with its tokens, cost and time, before it is parsed:
+// a cut-off or unreadable answer was paid for too.
+async function ask(prompt, { model = config.claude.model, maxTokens = 4000, images = [], timeoutMs = 180000, task = null } = {}) {
   const content = images.length
     ? [...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: i.data } })), { type: 'text', text: prompt }]
     : prompt;
   // Current models think before answering, and the thinking counts against max_tokens: leave room for both.
   const body = JSON.stringify({ model, max_tokens: Math.max(maxTokens, 16000), system: SYSTEM, messages: [{ role: 'user', content }] });
   // Retries when the API is busy or briefly down (429, 5xx, 529 overloaded, network errors).
+  const t0 = Date.now();
   let lastErr;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise(r => setTimeout(r, lastErr?.retryAfter || Number(process.env.CLAUDE_RETRY_MS || 2000) * 3 ** (attempt - 1)));
@@ -37,10 +41,12 @@ async function ask(prompt, { model = config.claude.model, maxTokens = 4000, imag
     } catch (e) { lastErr = new ClaudeError(`Claude: ${e.name === 'TimeoutError' ? `no answer in ${Math.round(timeoutMs / 60000)} minutes` : e.message}`); continue; }
     const d = await res.json().catch(() => ({}));
     if (res.ok) {
-      if (d.stop_reason === 'max_tokens') throw new ClaudeError('Claude: the answer was cut off (too long). Try again.');
-      if (d.stop_reason === 'refusal') throw new ClaudeError('Claude declined this request. Rephrase the brief and try again.');
       const text = (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-      return parseJson(text);
+      const id = trace.record({ task, model, usage: d.usage, ms: Date.now() - t0, attempts: attempt + 1, stop_reason: d.stop_reason, prompt, response: text, images: images.length });
+      const failed = e => { trace.fail(id, e.message); return e; };
+      if (d.stop_reason === 'max_tokens') throw failed(new ClaudeError('Claude: the answer was cut off (too long). Try again.'));
+      if (d.stop_reason === 'refusal') throw failed(new ClaudeError('Claude declined this request. Rephrase the brief and try again.'));
+      try { return parseJson(text); } catch (e) { throw failed(e); }
     }
     lastErr = new ClaudeError(`Claude: ${d.error?.message || `HTTP ${res.status}`}`);
     if (![429, 500, 502, 503, 504, 529].includes(res.status)) throw lastErr;
@@ -149,7 +155,7 @@ adaptations (array of exactly 3 FeedMe versions: {title, hook (in English, 5-12 
 note_check {verdict: "matches" | "partly" | "does not match", comment: does the video support the curator's note, and what the note missed},
 fit_score (1-5 against the rulebook), basis (what you actually used: frames, transcript, measurements, caption, note),
 kb_refs (array of knowledge-base ids used in the adaptations),
-${anatomy.spec()}`, { maxTokens: 4500, images });
+${anatomy.spec()}`, { maxTokens: 4500, images, task: 'analysis' });
   const a = cleanAnalysis(r);
   a.kb_refs = validRefs(a.kb_refs, kbNotes);
   return a;
@@ -177,7 +183,7 @@ ${list}
 Group them into 2-6 tensions: lived situations or pains that keep coming back and could become a Core Message.
 A tension is a lived problem ("the group chat never decides"), not a topic ("food").
 Return a JSON array of objects with keys: label (max 8 words), summary (1-2 sentences), item_ids (array of #id numbers), strength (how many saves support it).`,
-  { model: config.claude.synthModel, maxTokens: 3000 });
+  { model: config.claude.synthModel, maxTokens: 3000, task: 'tensions' });
   const valid = new Set(items.map(i => i.id));
   return (Array.isArray(r) ? r : r.tensions || []).map(t => ({
     label: str(t.label, 120), summary: str(t.summary),
@@ -205,12 +211,32 @@ function cleanTags(c, parent) {
   };
 }
 
-export async function generateConcepts({ sprint, rules, angles, brand, radar, parent, count = 12, learnings = '', kbNotes = [] }) {
+// How an output ties back to the brief: the sprint angle it serves, one sentence on how it carries the Core Message,
+// and the rulebook sections it leans on. The 1 Oct review asked for this link to be visible next to every concept and line.
+// The rulebook's section names are listed: with the slip-box in the prompt, Claude otherwise cites slip-box notes as "rules".
+const linkSpec = sections => `message_link (one sentence: how it carries the Core Message), rules_used (array of the FeedMe rulebook sections it leans on, each exactly one of: ${sections.join(' | ') || '-'}; never a creative playbook note)`;
+// An angle written with other case or spacing goes back to the sprint's own words; anything else is kept as Claude wrote it.
+const matchAngle = (v, angles) => { const s = str(v, 200).trim(); return angles.find(a => a.trim().toLowerCase() === s.toLowerCase()) || s; };
+// A rule may come back with words after its name ("Voice: lowercase, short"): the longest section name it starts with counts.
+const pickRules = (v, sections) => {
+  const match = x => {
+    const t = String(x).trim().toLowerCase();
+    return sections.filter(s => t === s.toLowerCase() || (t.startsWith(s.toLowerCase()) && /^[^\p{L}\p{N}]/u.test(t.slice(s.length))))
+      .sort((a, b) => b.length - a.length)[0];
+  };
+  return [...new Set(arr(v, 6).map(match).filter(Boolean))];
+};
+const cleanLink = (c, angles, sections) => ({ angle: matchAngle(c.angle, angles), message_link: str(c.message_link, 300), rules_used: pickRules(c.rules_used, sections) });
+
+// `playbook: false` leaves the slip-box out (the skills test, lib/skilltests.js): no writing rules, no tags, no hook tests.
+// Iterations always use it, because "Iterate ×5" is a slip-box move.
+export async function generateConcepts({ sprint, rules, angles, brand, radar, parent, count = 12, learnings = '', kbNotes = [], playbook: withPlaybook = true, sections = [] }) {
+  const usePlaybook = withPlaybook || Boolean(parent);
   if (modes.claude === 'demo') {
     const list = angles.length ? angles : ['General angle'];
     const { ANGLE_TYPES: A, HOOK_TYPES: H, HOOK_TESTS: T, ELEMENTS: E } = playbook;
     return Array.from({ length: count }, (_, i) => ({
-      angle: parent ? parent.angle : list[i % list.length],
+      ...cleanLink({ angle: parent ? parent.angle : list[i % list.length], message_link: `[demo] Carries "${sprint.core_message}" through this angle.`, rules_used: sections.slice(i % 3, i % 3 + 2) }, angles, sections),
       hook: parent ? `[demo] Variation ${i + 1}: ${parent.hook}` : `[demo] Hook ${i + 1} for "${list[i % list.length]}"`,
       mechanism: radar[i % Math.max(1, radar.length)]?.mechanism || 'Relatable pain',
       format: ['Skit 9s', 'POV on-screen text', 'Static', 'Poster'][i % 4],
@@ -219,12 +245,12 @@ export async function generateConcepts({ sprint, rules, angles, brand, radar, pa
       prescore: [5, 4, 4, 3, 2][i % 5],
       prescore_reason: '[demo] Test score, not a real evaluation.',
       kb_refs: kbNotes.length ? [kbNotes[i % kbNotes.length].id] : [],
-      ...cleanTags({
+      ...cleanTags(usePlaybook ? {
         angle_type: A[i % A.length], hook_type: H[i % H.length], awareness_stage: i % 3 ? 'problem-aware' : 'unaware',
         hook_checks: Object.fromEntries(T.map(t => [t, !(t === 'curiosity_gap' && i % 2)])),
         hook_audit: { disinterest: { flag: Boolean(i % 2), words: '[demo] Hook' } },
         changed: [E[i % E.length]], kept: '[demo] the tension and the mechanism',
-      }, parent),
+      } : {}, parent),
     }));
   }
   const ideas = radar.map(i => {
@@ -242,15 +268,13 @@ Winning concept: hook "${parent.hook}", mechanism "${parent.mechanism}", format 
   const flags = playbook.killerFlags(audit);
   return flags.length ? `\nIts hook audit flagged: ${flags.map(k => `${k} ("${audit[k].words}")`).join('; ')}. Fix those first, in the variations that change the hook.` : '';
 })()}`
-    : `Write ${count} concepts for this Core Message, spread across the given angles and at least 3 angle types.`;
+    : `Write ${count} concepts for this Core Message, spread across the given angles${usePlaybook ? ' and at least 3 angle types' : ''}.`;
+  const pb = usePlaybook ? `\nCreative playbook (how this team writes; follow it):\n${playbook.forTask(parent ? 'iterate' : 'concepts')}\n` : '';
   const r = await ask(`FeedMe rulebook:
 ${brand}
-
-Creative playbook (how this team writes; follow it):
-${playbook.forTask(parent ? 'iterate' : 'concepts')}
-
+${pb}
 What our own tests say so far:
-${learnings || 'No test evidence yet: follow the playbook.'}
+${learnings || (usePlaybook ? 'No test evidence yet: follow the playbook.' : 'No test evidence yet.')}
 
 Sprint ${sprint.number}
 Core Message: ${sprint.core_message}
@@ -263,19 +287,20 @@ ${ideas || '-'}
 ${kbBlock(kbNotes, 'the concepts')}
 ${task}
 For each concept give a 1-5 score against the rulebook (5 = definitely FeedMe) with the reason. Be honest: do not give everything a 5.
-Return a JSON array of objects with keys: angle, hook (exact on-screen text, in English), mechanism, format, codes_used (which brand codes it uses), radar_item_ids (array of #id used), prescore (1-5), prescore_reason,
-kb_refs (array of knowledge-base ids the concept is built on), ${TAGS_SPEC}${parent ? `,
+Return a JSON array of objects with keys: angle (one of the angles above, exactly as written), hook (exact on-screen text, in English), mechanism, format, codes_used (which brand codes it uses), radar_item_ids (array of #id used), prescore (1-5), prescore_reason,
+${linkSpec(sections)}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the concept is built on)' : ''}${usePlaybook ? `,\n${TAGS_SPEC}` : ''}${parent ? `,
 changed (array of 1-2 of: ${playbook.ELEMENTS.join(', ')}), kept (what this variation keeps from the winner)` : ''}.`,
   // 12 tagged concepts, each with hook tests and a hook audit, plus the thinking before them, run past 16k tokens.
-  { maxTokens: 32000, timeoutMs: 420000 });
+  { maxTokens: 32000, timeoutMs: 420000, task: parent ? 'iterate' : 'concepts' });
   const valid = new Set(radar.map(i => i.id));
   return (Array.isArray(r) ? r : r.concepts || []).slice(0, count).map(c => ({
-    angle: str(c.angle, 200), hook: str(c.hook, 400), mechanism: str(c.mechanism, 300),
+    ...cleanLink(c, angles, sections),
+    hook: str(c.hook, 400), mechanism: str(c.mechanism, 300),
     format: str(c.format, 120), codes_used: str(c.codes_used, 300),
     radar_item_ids: (c.radar_item_ids || []).map(Number).filter(id => valid.has(id)),
     prescore: clampScore(c.prescore), prescore_reason: str(c.prescore_reason, 600),
     kb_refs: validRefs(c.kb_refs, kbNotes),
-    ...cleanTags(c, parent),
+    ...cleanTags(usePlaybook ? c : {}, parent),
   })).filter(c => c.hook);
 }
 
@@ -284,7 +309,7 @@ changed (array of 1-2 of: ${playbook.ELEMENTS.join(', ')}), kept (what this vari
 // shots and a silent footage prompt. Timing and copy are checked in code (copylint.scriptIssues).
 export const SCRIPT_DURATIONS = [8, 10, 15];
 
-function cleanScript(r, d) {
+function cleanScript(r, d, kbNotes = []) {
   const t = v => Math.round(Math.min(d, Math.max(0, Number(v) || 0)) * 10) / 10;
   const timed = (list, f) => arr(list, 10).map(f).filter(x => x.end > x.start).sort((a, b) => a.start - b.start);
   const beats = timed(r.beats, b => ({ start: t(b.start), end: t(b.end), text: str(b.text, 120), style: b.style === 'coral' ? 'coral' : 'white' })).filter(b => b.text);
@@ -294,10 +319,11 @@ function cleanScript(r, d) {
     voice: timed(r.voice, v => ({ start: t(v.start), end: t(v.end), text: str(v.text, 200) })).filter(v => v.text),
     shots: timed(r.shots, s => ({ start: t(s.start), end: t(s.end), action: str(s.action, 400) })).filter(s => s.action),
     prompt: str(r.prompt, 1600), caption: str(r.caption, 300), cta: str(r.cta, 60),
+    kb_refs: kbNotes.length ? validRefs(r.kb_refs ?? (modes.claude === 'demo' ? [kbNotes[0].id] : []), kbNotes) : [],
   };
 }
 
-export async function writeScript({ concept, brand, duration = 10 }) {
+export async function writeScript({ concept, brand, duration = 10, kbNotes = [] }) {
   const d = SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : 10;
   if (modes.claude === 'demo') {
     const [first, ...rest] = String(concept.hook).split(/\n|(?<=[.?!:])\s+/);
@@ -308,7 +334,7 @@ export async function writeScript({ concept, brand, duration = 10 }) {
       shots: [{ start: 0, end: d, action: '[demo] one continuous take of the situation' }],
       prompt: '[demo] Vertical 9:16, one continuous shot, silent action, no text, logos or phone screens.',
       caption: `${first} #FeedMe`, cta: 'Stop scrolling. Just eat.',
-    }, d);
+    }, d, kbNotes);
   }
   const r = await ask(`FeedMe rulebook:
 ${brand}
@@ -322,55 +348,59 @@ Approved concept:
 - Mechanism: ${concept.mechanism || '-'}
 - Format: ${concept.format || '-'}
 - Brand codes: ${concept.codes_used || '-'}
-
+${kbBlock(kbNotes, 'the script (beats, story turns, the end card)')}
 Write the ${d}-second script for this concept as a vertical 9:16 video. Keep the hook as the first on-screen text.
 Return a JSON object with keys: framework (one of: ${playbook.FRAMEWORKS.join(', ')}), duration (${d}),
 hook (the first on-screen text; \\n for a line break), beats (array of {start, end, text, style: "white" or "coral"}: every on-screen text in order, not overlapping, seconds),
 voice (array of {start, end, text}: spoken lines, may be empty), shots (array of {start, end, action}: what the camera sees, never text),
 prompt (one paragraph for the video model: vertical 9:16, one continuous action, framing, light; silent; no text, logos or phone screens; original adults, not celebrities),
-caption (the post caption, under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words).`,
-  { maxTokens: 6000 });
-  return cleanScript(r, d);
+caption (the post caption, under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the script is built on)' : ''}.`,
+  { maxTokens: 6000, task: 'script' });
+  return cleanScript(r, d, kbNotes);
 }
 
 // ---------------------------------------------------------------- campaign lines
 // Slogans for a sprint: campaign lines, end cards and caption openers (creative/4-create/create-lines.md).
-export async function writeLines({ sprint, brand, radar = [], learnings = '', count = 12 }) {
+// `playbook: false` leaves the slip-box out (the skills test): no writing rules and no tags.
+export async function writeLines({ sprint, brand, radar = [], learnings = '', count = 12, kbNotes = [], playbook: withPlaybook = true, sections = [], angles = JSON.parse(sprint.angles || '[]') }) {
   const fams = playbook.LINE_FAMILIES;
   const clean = l => ({
     family: playbook.pick(l.family, fams) || 'campaign', text: str(l.text, 200),
-    hook_type: playbook.pick(l.hook_type, playbook.HOOK_TYPES), angle_type: playbook.pick(l.angle_type, playbook.ANGLE_TYPES),
-    why: str(l.why, 300),
+    ...cleanLink(l, angles, sections),
+    hook_type: withPlaybook ? playbook.pick(l.hook_type, playbook.HOOK_TYPES) : null,
+    angle_type: withPlaybook ? playbook.pick(l.angle_type, playbook.ANGLE_TYPES) : null,
+    why: str(l.why, 300), kb_refs: validRefs(l.kb_refs, kbNotes),
   });
   if (modes.claude === 'demo') {
     const demo = ['[demo] Stop debating. Just swipe.', '[demo] Fridge: empty. Opinions: none.', '[demo] Dinner, decided.'];
     return Array.from({ length: count }, (_, i) => clean({ family: fams[i % fams.length], text: demo[i % demo.length],
       hook_type: playbook.HOOK_TYPES[i % playbook.HOOK_TYPES.length], angle_type: playbook.ANGLE_TYPES[i % playbook.ANGLE_TYPES.length],
+      angle: angles[i % Math.max(1, angles.length)], message_link: `[demo] Says "${sprint.core_message}" in fewer words.`,
+      rules_used: sections.slice(i % 3, i % 3 + 2), kb_refs: kbNotes.length ? [kbNotes[i % kbNotes.length].id] : [],
       why: '[demo] Placeholder line.' }));
   }
   const phrases = radar.map(i => `#${i.id} | ${i.territory || '-'} | why: ${i.why || '-'} | caption: ${(i.title || '').slice(0, 160)}`).join('\n');
   const per = Math.max(1, Math.round(count / fams.length));
+  const pb = withPlaybook ? `\nCreative playbook (how this team writes; follow it):\n${playbook.forTask('lines')}\n` : '';
   const r = await ask(`FeedMe rulebook:
 ${brand}
-
-Creative playbook (how this team writes; follow it):
-${playbook.forTask('lines')}
-
+${pb}
 What our own tests say so far:
-${learnings || 'No test evidence yet: follow the playbook.'}
+${learnings || (withPlaybook ? 'No test evidence yet: follow the playbook.' : 'No test evidence yet.')}
 
 Sprint ${sprint.number}
 Core Message: ${sprint.core_message}
 Hypothesis: ${sprint.hypothesis}
-Angles: ${JSON.parse(sprint.angles || '[]').join(' | ') || '-'}
+Angles: ${angles.join(' | ') || '-'}
 
 Phrases real people used (Radar saves; build on their words, never copy a creator's caption as ours):
 ${phrases || '-'}
-
+${kbBlock(kbNotes, 'the lines')}
 Write ${per} lines for each family: ${fams.join(', ')}.
-Return a JSON array of objects with keys: family (one of: ${fams.join(', ')}), text, hook_type (one of: ${playbook.HOOK_TYPES.join(', ')}),
-angle_type (one of: ${playbook.ANGLE_TYPES.join(', ')}), why (one sentence: what makes people repeat it).`,
-  { maxTokens: 6000 });
+Return a JSON array of objects with keys: family (one of: ${fams.join(', ')}), text, angle (one of the angles above, exactly as written),
+${linkSpec(sections)},${withPlaybook ? ` hook_type (one of: ${playbook.HOOK_TYPES.join(', ')}),
+angle_type (one of: ${playbook.ANGLE_TYPES.join(', ')}),` : ''} why (one sentence: what makes people repeat it)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the line is built on)' : ''}.`,
+  { maxTokens: 6000, task: 'lines' });
   return (Array.isArray(r) ? r : r.lines || []).slice(0, per * fams.length).map(clean).filter(l => l.text);
 }
 
@@ -406,7 +436,7 @@ summary (2 sentences: who this account is and how it shows up),
 how_they_win (array of 3-6 {claim, ids (array of #id), evidence (the numbers or what is seen)}),
 playbook (array of 2-4 {structure (a short name), how_it_goes (the beats), feedme_version (how FeedMe could use the structure with its own situation and codes, never their footage, sound or characters), ids}),
 signature (what only this account does),
-never_do (what they never try: white space FeedMe could own).`, { model: config.claude.synthModel, maxTokens: 8000 });
+never_do (what they never try: white space FeedMe could own).`, { model: config.claude.synthModel, maxTokens: 8000, task: 'profile' });
   return {
     summary: str(r.summary, 500),
     how_they_win: arr(r.how_they_win, 6).map(x => ({ claim: str(x.claim, 300), ids: refs(x.ids), evidence: str(x.evidence, 300) })).filter(x => x.claim),
@@ -444,7 +474,7 @@ Return a JSON object with keys:
 shared (array of {pattern, accounts}: what several of them do),
 divergences (array of {topic, positions: array of {account, stance}}: where they deliberately differ),
 unique (array of {account, move}: what only one of them does),
-take (array of 2-4 {move, from (array of account keys), why_for_feedme}: the strongest moves for FeedMe, remade, never copied).`, { model: config.claude.synthModel, maxTokens: 6000 });
+take (array of 2-4 {move, from (array of account keys), why_for_feedme}: the strongest moves for FeedMe, remade, never copied).`, { model: config.claude.synthModel, maxTokens: 6000, task: 'compare' });
   return {
     shared: arr(r.shared, 8).map(x => ({ pattern: str(x.pattern, 300), accounts: ks(x.accounts) })).filter(x => x.pattern),
     divergences: arr(r.divergences, 6).map(x => ({ topic: str(x.topic, 200), positions: arr(x.positions, 4).map(p => ({ account: ks([p.account])[0] || '', stance: str(p.stance, 300) })).filter(p => p.account) })).filter(x => x.topic),
