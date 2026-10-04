@@ -166,9 +166,15 @@ test('only Dumitru generates, after ticking the estimate, within the monthly cap
   assert.match(svml, /<asset:Image id="blob-sheet" src="\.\.\/\.\.\/\.\.\/\.\.\/assets\/blob-sheet\.png"\/>/);
   assert.match(svml, /<seedance:FrameVideo id="shot-1" model="mini"/);
   assert.match(svml, /<nano:Reference image=\{blob-sheet\}\/>/);
+  assert.match(svml, /generate-audio="true"/, 'the clips bring their own sound');
+  assert.doesNotMatch(svml, /Silent/);
+  assert.match(svml, /<space:Canvas id="vertical" width="1080" height="1920"\/>/);
 
   const out = JSON.parse(done.outputs);
-  assert.equal(out[0].kind, 'video');
+  assert.deepEqual(out.map(o => o.kind), ['video', 'sheet'], 'the video and its contact sheet');
+  const checked = JSON.parse(done.qa).videos[out[0].file];
+  assert.equal(checked.checks.find(c => c.name === 'Size').note, '360×640: below 1080×1920, so text looks soft', 'the fake clip is small');
+  assert.equal(checked.checks.find(c => c.name === 'Sound').note, 'no sound track', 'a generated video is expected to have sound');
   const dl = await get(`/productions/${p.id}/file/0?download=1`, 2);
   assert.equal(dl.status, 200, 'anyone logged in can download');
   assert.match(dl.headers.get('content-disposition'), new RegExp(`attachment; filename="FeedMe-${p.id}-.+\\.mp4"`));
@@ -190,7 +196,8 @@ test('your own photo gets the words and the design: a video and a static, with n
   const overlay = JSON.parse(p.overlay);
   assert.ok(overlay.beats.length && overlay.cta);
   assert.ok(overlay.beats.every(b => b.end <= p.duration - 1.6), 'the words stop before the end card');
-  assert.deepEqual(JSON.parse(p.outputs).map(o => o.kind), ['video', 'image']);
+  assert.deepEqual(JSON.parse(p.outputs).map(o => o.kind), ['video', 'image', 'sheet']);
+  assert.equal(JSON.parse(p.qa).videos[JSON.parse(p.outputs)[0].file].checks.find(c => c.name === 'Sound').status, 'info', 'a photo has no sound of its own');
   assert.ok(fs.statSync(production.fileOf(p, JSON.parse(p.outputs)[1].file)).size > 0, 'the static was taken from the video');
   const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'authors', 'main.svml'), 'utf8');
   assert.match(svml, /<asset:Image id="upload" src="\.\.\/assets\/upload\.jpg"\/>/);
