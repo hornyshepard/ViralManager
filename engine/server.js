@@ -3,8 +3,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { ROOT, config, modes, redirectUri } from './lib/config.js';
-import './lib/db.js';
-import { sessionMiddleware } from './lib/auth.js';
+import { one } from './lib/db.js';
+import { sessionMiddleware, sharedPasswordOn } from './lib/auth.js';
+import { sealStoredTokens } from './lib/tiktok.js';
 import { core } from './routes/core.js';
 import { radar } from './routes/radar.js';
 import { cleanRouter } from './routes/clean.js';
@@ -21,6 +22,7 @@ import { skillTestsRouter } from './routes/skilltests.js';
 import { units } from './routes/units.js';
 import { adsLibrary } from './routes/library.js';
 import { vetto } from './routes/vetto.js';
+import { admin } from './routes/admin.js';
 import * as brands from './lib/brands.js';
 import * as skilltests from './lib/skilltests.js';
 import { notFound } from './lib/html.js';
@@ -31,7 +33,8 @@ import * as jobs from './lib/jobs.js';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 'loopback');
+  // Behind Caddy (or ngrok on the Mac) the client's address comes from X-Forwarded-For, which only a trusted proxy may set.
+  app.set('trust proxy', config.trustProxy);
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
     next();
@@ -46,7 +49,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
-  app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adsLibrary, vetto);
+  app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adsLibrary, vetto, admin);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {
@@ -61,7 +64,7 @@ export function createApp() {
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   const app = createApp();
   // Express 5 hands a listen error (such as a busy port) to this callback: say so instead of claiming to run.
-  app.listen(config.port, err => {
+  app.listen(config.port, config.host, err => {
     if (err) {
       console.error(`\nFeedMe Engine could not start: ${err.code === 'EADDRINUSE' ? `port ${config.port} is already in use. Another Engine is probably running; stop it first (Ctrl-C in its terminal tab).` : err.message}\n`);
       process.exit(1);
@@ -69,11 +72,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     const lan = Object.values(os.networkInterfaces()).flat().find(i => i?.family === 'IPv4' && !i.internal)?.address;
     console.log(`\nFeedMe Engine is running:`);
     console.log(`  local:        http://localhost:${config.port}`);
-    if (lan) console.log(`  on Wi-Fi:     http://${lan}:${config.port}`);
+    if (lan && !config.host) console.log(`  on Wi-Fi:     http://${lan}:${config.port}`);
     console.log(`  public URL:   ${config.baseUrl}`);
     console.log(`  TikTok: ${modes.tiktok} · Claude: ${modes.claude}`);
     if (modes.tiktok === 'real') console.log(`  Redirect URI to register in TikTok: ${redirectUri()}`);
-    if (!config.appPassword) console.log('  WARNING: APP_PASSWORD is missing from .env, so nobody can log in.');
+    if (!sharedPasswordOn() && !one('SELECT id FROM users WHERE password_hash IS NOT NULL LIMIT 1')) console.log('  WARNING: nobody can log in: set APP_PASSWORD in .env, or run npm run password -- Dumitru');
+    try { const m = sealStoredTokens(); if (m) console.log(`  ${m}`); } catch (e) { console.log(`  TikTok tokens: ${e.message}`); }
     console.log('');
     jobs.recoverInterrupted();
     brands.recover();

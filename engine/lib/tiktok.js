@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from './config.js';
 import { db, one, run, all } from './db.js';
+import * as secrets from './secrets.js';
 
 const API = 'https://open.tiktokapis.com';
 const VIDEO_FIELDS = 'id,title,video_description,create_time,cover_image_url,share_url,duration,view_count,like_count,comment_count,share_count';
@@ -13,7 +14,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS demo_videos (
   created_ms INTEGER NOT NULL
 )`);
 
+// The row as stored: with ENGINE_SECRET_KEY set, its tokens are sealed (lib/secrets.js) and only read where a call needs them.
 export const account = () => one('SELECT * FROM tiktok_accounts ORDER BY id DESC LIMIT 1');
+const ACCESS = 'tiktok.access_token';
+const REFRESH = 'tiktok.refresh_token';
 
 export class TikTokError extends Error {}
 
@@ -46,9 +50,27 @@ function saveTokens(t, extra = {}) {
   const now = Math.floor(Date.now() / 1000);
   run(`INSERT INTO tiktok_accounts (mode, open_id, display_name, avatar_url, access_token, refresh_token,
        expires_at, refresh_expires_at, scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    extra.mode || 'real', t.open_id, extra.display_name || null, extra.avatar_url || null, t.access_token,
-    t.refresh_token, now + Number(t.expires_in || 0), now + Number(t.refresh_expires_in || 0), t.scope || '');
+    extra.mode || 'real', t.open_id, extra.display_name || null, extra.avatar_url || null, secrets.seal(t.access_token, ACCESS),
+    secrets.seal(t.refresh_token, REFRESH), now + Number(t.expires_in || 0), now + Number(t.refresh_expires_in || 0), t.scope || '');
 }
+
+// Tokens written before ENGINE_SECRET_KEY was set are sealed at start-up. Without the key nothing changes and the
+// log says the tokens are in clear. Returns the line for the start-up log, or null when there is nothing to say.
+export function sealStoredTokens() {
+  const status = secrets.keyStatus();
+  if (status === 'invalid') return 'ENGINE_SECRET_KEY is set but is not 32 bytes in base64, so TikTok cannot be connected. Make one with: openssl rand -base64 32';
+  if (status === 'missing') return 'WARNING: ENGINE_SECRET_KEY is not set, so the TikTok tokens are stored in clear. Set it before the app is public (system/DEPLOY.md).';
+  let n = 0;
+  for (const r of all('SELECT id, access_token, refresh_token FROM tiktok_accounts')) {
+    const a = secrets.seal(r.access_token, ACCESS), b = secrets.seal(r.refresh_token, REFRESH);
+    if (a !== r.access_token || b !== r.refresh_token) { run('UPDATE tiktok_accounts SET access_token = ?, refresh_token = ? WHERE id = ?', a, b, r.id); n++; }
+  }
+  return n ? `TikTok tokens encrypted on ${n} account row${n === 1 ? '' : 's'} that were in clear.` : null;
+}
+
+// How many stored rows still hold a token in clear (for the doctor).
+export const tokensInClear = () => all('SELECT access_token, refresh_token FROM tiktok_accounts')
+  .filter(r => [r.access_token, r.refresh_token].some(v => v && !secrets.isSealed(v))).length;
 
 export async function exchangeCode(code) {
   const t = await call('/v2/oauth/token/', { form: {
@@ -67,14 +89,14 @@ async function accessToken() {
   if (!a) throw new TikTokError('No TikTok account connected.');
   if (a.mode === 'demo') return 'demo';
   const now = Math.floor(Date.now() / 1000);
-  if (a.expires_at - 60 > now) return a.access_token;
+  if (a.expires_at - 60 > now) return secrets.open(a.access_token, ACCESS);
   if (a.refresh_expires_at <= now) throw new TikTokError('The TikTok session expired. Connect the account again.');
   const t = await call('/v2/oauth/token/', { form: {
     client_key: config.tiktok.clientKey, client_secret: config.tiktok.clientSecret,
-    grant_type: 'refresh_token', refresh_token: a.refresh_token,
+    grant_type: 'refresh_token', refresh_token: secrets.open(a.refresh_token, REFRESH),
   } });
   run('UPDATE tiktok_accounts SET access_token = ?, refresh_token = ?, expires_at = ?, refresh_expires_at = ?, scope = ? WHERE id = ?',
-    t.access_token, t.refresh_token, now + Number(t.expires_in), now + Number(t.refresh_expires_in), t.scope || a.scope, a.id);
+    secrets.seal(t.access_token, ACCESS), secrets.seal(t.refresh_token, REFRESH), now + Number(t.expires_in), now + Number(t.refresh_expires_in), t.scope || a.scope, a.id);
   return t.access_token;
 }
 
@@ -83,7 +105,7 @@ export async function disconnect() {
   if (a && a.mode === 'real') {
     try {
       await call('/v2/oauth/revoke/', { form: {
-        client_key: config.tiktok.clientKey, client_secret: config.tiktok.clientSecret, token: a.access_token,
+        client_key: config.tiktok.clientKey, client_secret: config.tiktok.clientSecret, token: secrets.open(a.access_token, ACCESS),
       } });
     } catch { /* token may already be invalid; we still forget it */ }
   }

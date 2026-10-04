@@ -1,12 +1,14 @@
 // One command after a laptop restart: starts the app and, if PUBLIC_BASE_URL is an ngrok address, the tunnel.
 // Restarts the app if it crashes, and keeps the Mac from sleeping while it runs. Ctrl-C stops everything.
+// On a server, systemd starts the app instead (system/DEPLOY.md). Here the tunnel is optional: it starts only for an
+// ngrok address, and ENGINE_TUNNEL=off skips it; the stay-awake part runs on macOS only.
 import { spawn, execFileSync } from 'node:child_process';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const envFile = path.join(ROOT, '.env');
+const envFile = process.env.ENGINE_ENV_FILE || path.join(ROOT, '.env');
 if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 const base = process.env.PUBLIC_BASE_URL || '';
 const port = process.env.PORT || '8787';
@@ -28,7 +30,8 @@ function startApp(attempt = 0) {
 }
 
 function startTunnel() {
-  if (!/ngrok/.test(host)) { console.log('[tunnel] PUBLIC_BASE_URL is not an ngrok address; start your tunnel yourself.'); return; }
+  if (process.env.ENGINE_TUNNEL === 'off') { console.log('[tunnel] off (ENGINE_TUNNEL=off).'); return; }
+  if (!/ngrok/.test(host)) { console.log('[tunnel] none: PUBLIC_BASE_URL is not an ngrok address. On a server, Caddy serves it; on the Mac, start your tunnel yourself.'); return; }
   try { execFileSync('which', ['ngrok'], { stdio: 'ignore' }); } catch { console.log('[tunnel] ngrok is not installed.'); return; }
   const t = spawn('ngrok', ['http', port, `--url=${host}`, '--log=stdout', '--log-format=logfmt'], { env: process.env });
   children.push(t);

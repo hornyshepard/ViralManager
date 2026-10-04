@@ -14,7 +14,7 @@ import { cleanBox } from './clean.js';
 import { limit } from '../lib/ratelimit.js';
 import * as anatomy from '../lib/anatomy.js';
 import * as patterns from '../lib/patterns.js';
-import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor } from './productions.js';
+import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor, originalForm } from './productions.js';
 import { carouselsFor, startForm as carouselForm } from './carousels.js';
 import * as adapt from '../lib/adapt.js';
 import { UPLOAD_MAX_SECONDS } from '../lib/production.js';
@@ -270,8 +270,11 @@ const ownUploadForm = (itemId, n, x) => html`<form method="post" action="/produc
 function deepCard(i, x, n, latest, uploads) {
   const prod = latest[n];
   const generate = html`${productionLine(prod)}${!prod || ['draft', 'error'].includes(prod.status) ? developForm(i.id, n, x, prod) : html`<p class="small"><a href="/productions/${prod.id}">Open the production</a></p>`}`;
-  const own = html`${uploads.filter(p => p.adaptation === n).map(p => productionLine(p))}${ownUploadForm(i.id, n, x)}`;
+  const own = html`${uploads.filter(p => p.adaptation === n && p.upload_source !== 'original').map(p => productionLine(p))}${ownUploadForm(i.id, n, x)}`;
   const shoot = x.route === 'film' || x.route === 'photo';
+  // The team asked for the save's own video (the chat's route "original"): that comes first.
+  const original = x.route === 'original'
+    ? html`<h4>Make it from the original video</h4>${uploads.filter(p => p.adaptation === n && p.upload_source === 'original').map(p => productionLine(p))}${originalForm(i.id, n)}` : '';
   const slides = x.format === 'carousel'
     ? html`<h4>Make it as a carousel</h4>${carouselsFor(i.id).filter(p => p.adaptation === n).map(p => productionLine(p))}
       ${carouselForm(i.id, { adaptation: n, label: 'Make the carousel', primary: true })}
@@ -280,7 +283,8 @@ function deepCard(i, x, n, latest, uploads) {
     <h3>${n + 1}. ${x.title}</h3>
     <div class="tags">${adapt.tags(x)}</div>
     ${adapt.detailView(x)}
-    <div class="deep-actions">${slides ? html`${slides}<details><summary class="small">Or adapt a single photo or video</summary>${own}</details>` : shoot
+    <div class="deep-actions">${original ? html`${original}<details><summary class="small">Or adapt your own footage or photo</summary>${own}</details><details><summary class="small">Or make it with AI footage</summary>${generate}</details>`
+    : slides ? html`${slides}<details><summary class="small">Or adapt a single photo or video</summary>${own}</details>` : shoot
     ? html`<h4>Shot it? Adapt your footage or photo</h4>${own}<details><summary class="small">Or make it with AI footage</summary>${generate}</details>`
     : html`<h4>Make it with AI footage</h4>${generate}<details><summary class="small">Or adapt your own footage or photo</summary>${own}</details>`}</div>
   </article>`;
@@ -319,7 +323,7 @@ function chatView(i) {
   const lastPlan = [...list].reverse().find(m => m.plan)?.id;
   return html`<section class="card chat" id="chat">
     <h2>Adaptation chat</h2>
-    <p class="small muted">Say what you want: what, how, and from which material. For example: "our office lunch footage, BOFU, the €10 voucher, deadpan". Claude answers with a plan timed to the original and what it needs from you. Save a plan as an adaptation to write its shot list or adapt your footage. One Claude call per message.</p>
+    <p class="small muted">Say what you want: what, how, and from which material. For example: "our office lunch footage, BOFU, the €10 voucher, deadpan". Claude answers with a plan timed to the original and what it needs from you. You decide: it does what you ask, even against the rulebook's red lines, and names any risk in one line. Save a plan as an adaptation to write its shot list or adapt your footage. One Claude call per message.</p>
     ${list.length ? html`<ol class="chat-log">${list.map(m => messageView(i, m, m.id === lastPlan))}</ol>` : ''}
     ${busy ? html`<p class="warn-text small" role="status">Claude is writing the answer…</p>` : ''}
     ${i.chat_status === 'error' ? html`<div class="small"><p class="bad-text">${i.chat_error}</p><form method="post" action="/radar/${i.id}/chat/retry"><button>Ask for the answer again</button></form></div>` : ''}

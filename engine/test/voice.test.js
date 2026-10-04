@@ -70,6 +70,8 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
+  // Approving a spend needs Dumitru's own password; Alina keeps the shared one.
+  await (await import('../lib/auth.js')).setPassword(1, 'test-password-only');
   for (const uid of [1, 2]) {
     const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
@@ -171,12 +173,12 @@ test('the Sources: the voice build is Hypit\'s Voice Design; the video plays the
   assert.match(g.svml, /<pipeline:Normalize id="voice-1-media" source=\{voice-1-file\} video="none" audio="default" span-authority="audio" clock=\{clock\}\/>/);
   assert.match(g.svml, /<audio:Item id="voice-1-item" source=\{voice-1-media\.media\} start="12f" end="60f" playback="once" gain="1"/, 'on frames, at its place');
   // One area per spoken word: the whole group on screen, the word being said in coral; the group pops in once.
-  assert.match(g.svml, /<typo:Area id="cue-1-1" placement=\{caption-frame\} style=\{caption\} motion=\{pop\} start="15f" end="22f"><typo:P><typo:Span style=\{caption-now\}>You<\/typo:Span> asked us\.<\/typo:P><\/typo:Area>/);
-  assert.match(g.svml, /<typo:Area id="cue-1-2" placement=\{caption-frame\} style=\{caption\} start="22f" end="32f"><typo:P>You <typo:Span style=\{caption-now\}>asked<\/typo:Span> us\.<\/typo:P><\/typo:Area>/);
-  assert.match(g.svml, /<typo:Area id="cue-1-3" [^>]*start="32f" end="51f"><typo:P>You asked <typo:Span style=\{caption-now\}>us\.<\/typo:Span><\/typo:P>/);
-  assert.match(g.svml, /<typo:Style id="caption-now" recipe=\{look\.text\.caption\} font=\{barlow\}>[\s\S]*?<typo:Fill color="#FF5C5C"\/>/, 'FeedMe coral');
-  assert.match(g.svml, /<space:Frame id="caption-frame" within=\{vertical\} left="8%" top="62%" right="88%" bottom="74%"\/>/, 'inside the safe zone');
-  assert.match(g.recipes, /text\.caption \{ stack-order: 55; size: 80;/);
+  assert.match(g.svml, /<typo:Area id="cue-1-1" placement=\{spoken-frame\} style=\{spoken\} motion=\{pop\} start="15f" end="22f"><typo:P><typo:Span style=\{spoken-now\}>You<\/typo:Span> asked us\.<\/typo:P><\/typo:Area>/);
+  assert.match(g.svml, /<typo:Area id="cue-1-2" placement=\{spoken-frame\} style=\{spoken\} start="22f" end="32f"><typo:P>You <typo:Span style=\{spoken-now\}>asked<\/typo:Span> us\.<\/typo:P><\/typo:Area>/);
+  assert.match(g.svml, /<typo:Area id="cue-1-3" [^>]*start="32f" end="51f"><typo:P>You asked <typo:Span style=\{spoken-now\}>us\.<\/typo:Span><\/typo:P>/);
+  assert.match(g.svml, /<typo:Style id="spoken-now" recipe=\{look\.text\.spoken\} font=\{barlow\}>[\s\S]*?<typo:Fill color="#FF5C5C"\/>/, 'FeedMe coral');
+  assert.match(g.svml, /<space:Frame id="spoken-frame" within=\{vertical\} left="8%" top="62%" right="88%" bottom="74%"\/>/, 'inside the safe zone');
+  assert.match(g.recipes, /text\.spoken \{ stack-order: 55; size: 80;/);
   const film = g.svml.match(/<film:Film id="main"[\s\S]*?<\/film:Film>/)[0];
   for (const t of ['shots.visual', 'sound.audio', 'voice.audio', 'words.track', 'captions.track']) assert.ok(film.includes(`source={${t}}`), `the video has ${t}`);
   const clean = g.svml.match(/<film:Film id="clean-film"[\s\S]*?<\/film:Film>/)[0];
@@ -186,8 +188,8 @@ test('the Sources: the voice build is Hypit\'s Voice Design; the video plays the
   assert.match(g.svml, new RegExp(`id="shot-1-sound-clean" [^>]*gain="${src.CLIP_GAIN}"`));
 
   const plain = src.generatedSource(sc, { mascot: false, assets: '../a' });
-  assert.doesNotMatch(plain.svml, /voice-1|caption-|captions\.track|sound-clean/, 'a video without a voice is written as before');
-  assert.doesNotMatch(plain.recipes, /caption/);
+  assert.doesNotMatch(plain.svml, /voice-1|spoken-|captions\.track|sound-clean/, 'a video without a voice is written as before');
+  assert.doesNotMatch(plain.recipes, /spoken/);
   assert.match(plain.svml, new RegExp(`id="shot-1-sound" [^>]*gain="${src.CLIP_GAIN}"`));
 });
 
@@ -261,8 +263,8 @@ test('a video with a voice: the voice build first, then the video with the lines
   for (const n of [1, 2]) assert.ok(fs.existsSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'assets', `voice-${n}.mp3`)));
   assert.match(svml, /<asset:Audio id="voice-2-file" src="\.\.\/assets\/voice-2\.mp3"\/>/);
   assert.match(svml, /<audio:Item id="voice-1-item" [^>]*start="12f"/);
-  assert.match(svml, /<typo:Area id="cue-1-1" [^>]*><typo:P><typo:Span style=\{caption-now\}>You<\/typo:Span> asked the<\/typo:P>/);
-  assert.match(svml, /<typo:Span style=\{caption-now\}>mistake\.<\/typo:Span>/);
+  assert.match(svml, /<typo:Area id="cue-1-1" [^>]*><typo:P><typo:Span style=\{spoken-now\}>You<\/typo:Span> asked the<\/typo:P>/);
+  assert.match(svml, /<typo:Span style=\{spoken-now\}>mistake\.<\/typo:Span>/);
   assert.match(fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'recipes.svs'), 'utf8'), /text\.caption/);
 
   const page = (await get(`/productions/${id}`)).text;

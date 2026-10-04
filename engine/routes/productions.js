@@ -8,7 +8,7 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '../lib/html.js';
-import { requireUser, requireAdmin } from '../lib/auth.js';
+import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
 import * as production from '../lib/production.js';
 import * as shotlist from '../lib/shots.js';
@@ -51,7 +51,7 @@ export const statusPill = p => {
 const axisLabel = p => production.AXES[p.variant_axis]?.label || p.variant_axis || '';
 const kindLabel = p => (p.kind === 'variant' ? `Variant · ${axisLabel(p).toLowerCase()}`
   : p.kind === 'carousel' ? `Carousel · ${(json(p.slides, []) || []).length} slides`
-  : p.kind === 'generate' ? `Generated${p.mascot ? ' · with BLOB' : ' · no mascot'}${p.parent_id ? ' · style variant' : ''}` : `Your ${p.upload_kind}`);
+  : p.kind === 'generate' ? `Generated${p.mascot ? ' · with BLOB' : ' · no mascot'}${p.parent_id ? ' · style variant' : ''}` : production.sourceLabel(p));
 
 // The adaptation forms for one Radar save: write (or rewrite) the shot list with the mascot on or off.
 export function developForm(itemId, n, adaptation, last = null) {
@@ -356,15 +356,17 @@ productions.get('/productions/:id', requireUser, (req, res) => {
           This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} cap.</p>
         ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
         : !admin ? html`<p class="muted">Dumitru approves the spend and starts it.</p>`
+        : req.session.via !== 'own' ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
         : blocking.length ? html`<p class="muted">Fix the shot list first.</p>`
         : html`<form method="post" action="/productions/${p.id}/generate" class="stack">
             <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve spending about ${usd(est.usd)} from the Cloudflare credits</label>
             <button class="primary">Generate the video</button></form>`}
         <p class="small muted">No automatic retries: a failed shot is reported, and a new attempt pays again for what ran.</p></section>` : ''}` : html`
-      <section class="card"><h2>${p.kind === 'variant' ? 'The footage and the new words' : `Your ${p.upload_kind}`}</h2>
-        ${p.upload_kind === 'photo' ? html`<img class="kit" src="/productions/${p.id}/source" alt="">` : html`<video class="kit" src="/productions/${p.id}/source" controls playsinline preload="metadata"></video>`}
+      <section class="card"><h2>${p.kind === 'variant' ? 'The footage and the new words' : production.sourceLabel(p)}</h2>
+        ${p.upload_source === 'original' ? html`<p class="small muted">The Radar save's own video, downloaded again${json(p.upload_meta, {}).watermark ? html`. <span class="warn-text">TikTok gave only the file with its watermark.</span>` : ' without the TikTok watermark'}. The words are the plan's, word for word.</p>` : ''}
+        ${!p.upload ? '' : p.upload_kind === 'photo' ? html`<img class="kit" src="/productions/${p.id}/source" alt="">` : html`<video class="kit" src="/productions/${p.id}/source" controls playsinline preload="metadata"></video>`}
         ${overlay ? html`<h3>The words</h3><ul class="plain">${overlay.beats.map(b => html`<li>${b.start}–${b.end} s · <span class="${b.style === 'coral' ? 'coral-text' : ''}">${b.text}</span></li>`)}</ul>
-          <p><b>End card:</b> ${overlay.cta} · <b>Caption:</b> ${overlay.caption}</p>
+          <p>${overlay.cta ? html`<b>End card:</b> ${overlay.cta} · ` : ''}<b>Caption:</b> ${overlay.caption || '–'}</p>
           ${overlay.fit_note ? html`<p class="small warn-text">${overlay.fit_note}</p>` : ''}` : ''}
       </section>`}
     ${ad?.from === 'concept' ? conceptBrief(ad) : ad ? briefView(ad) : ''}
@@ -381,7 +383,19 @@ productions.post('/radar/:id/adaptations/:n/develop', requireUser, (req, res) =>
   } catch (e) { back(res, `/radar/${Number(req.params.id)}`, e.message, true); }
 });
 
-productions.post('/productions/:id/generate', requireUser, requireAdmin, (req, res) => {
+// The original route: the save's own video with the plan's words over it (lib/production.js fromOriginal). Free.
+export const originalForm = (itemId, n) => html`<form method="post" action="/radar/${itemId}/adaptations/${n}/original" class="stack">
+  <button class="primary">Make it from the original video</button>
+  <p class="small muted">Downloads the saved video again, without the TikTok watermark, and puts this plan's on-screen words over it, word for word, at their times. Rendered on this laptop, free.</p></form>`;
+productions.post('/radar/:id/adaptations/:n/original', requireUser, (req, res) => {
+  try {
+    const id = production.fromOriginal(Number(req.params.id), Number(req.params.n), { userId: req.user.id });
+    spawn(production.runUpload(id));
+    res.redirect(`/productions/${id}`);
+  } catch (e) { back(res, `/radar/${Number(req.params.id)}`, e.message, true); }
+});
+
+productions.post('/productions/:id/generate', requireUser, requireAdmin, requireOwnLogin, (req, res) => {
   const id = Number(req.params.id);
   if (req.body.confirm !== '1') return back(res, `/productions/${id}`, 'Tick the box to approve the spend.', true);
   try {

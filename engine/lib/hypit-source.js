@@ -104,14 +104,16 @@ export const shotPrompt = (script, shot) => compose(script, shot, { rules: VIDEO
 
 // The words on screen: the beats, then the end card in the last 1.6 s. A beat that repeats the end card, or that
 // would run under it, is cut short or left out, so the two never overlap.
+// Without an end card the words may run to the last frame. `caption` is TikTok's classic text (smaller, white with a
+// black outline) for a long line, such as the team's own caption over the original video (lib/production.js).
 export function textLayers(beats, cta, duration) {
-  const endAt = Math.max(0.5, duration - 1.6);
+  const endAt = cta ? Math.max(0.5, duration - 1.6) : duration;
   const out = [];
   for (const b of beats || []) {
     if (!b.text || (cta && b.text.trim().toLowerCase() === cta.trim().toLowerCase())) continue;
     const start = Math.max(0.1, Number(b.start) || 0);
     const end = Math.min(Number(b.end) || 0, endAt);
-    if (end - start >= 0.5) out.push({ start, end, text: b.text, style: b.style === 'coral' ? 'coral' : 'white' });
+    if (end - start >= 0.5) out.push({ start, end, text: b.text, style: ['coral', 'caption'].includes(b.style) ? b.style : 'white' });
   }
   return { beats: out, end: cta ? { start: endAt, end: duration, text: cta } : null };
 }
@@ -123,18 +125,22 @@ const RECIPES = `<?svml using="@hypit/svs@1"?>
   media.cover { stack-order: 0; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; }
   text.beat { stack-order: 50; size: SIZE; weight: 700; line-height: 1.02; tracking: 0.5; align: center; block-align: center; wrap: word; }
   text.end { stack-order: 60; size: END; weight: 700; line-height: 1.3; align: center; block-align: center; wrap: word; }
+  text.caption { stack-order: 50; size: CAPTION; weight: 700; line-height: 1.12; tracking: 0.3; align: center; block-align: center; wrap: word; }
 </sheet>
 `;
-const CAPTION_RECIPE = `  text.caption { stack-order: 55; size: CAPTION; weight: 700; line-height: 1.05; tracking: 0.5; align: center; block-align: center; wrap: word; }
+const SPOKEN_RECIPE = `  text.spoken { stack-order: 55; size: SPOKEN; weight: 700; line-height: 1.05; tracking: 0.5; align: center; block-align: center; wrap: word; }
 </sheet>`;
-// `captions` adds the recipe of the spoken-word captions (a video with a voice).
-export const recipes = ({ width, captions = false }) => (captions ? RECIPES.replace('</sheet>', CAPTION_RECIPE) : RECIPES)
-  .replace('SIZE', String(Math.round(width * 0.092))).replace('END', String(Math.round(width * 0.08))).replace('CAPTION', String(Math.round(width * 0.074)));
+// `captions` adds the recipe of the spoken-word captions (a video with a voice). They are named "spoken" so they never
+// clash with `caption`, TikTok's classic text for a long line over the original video.
+export const recipes = ({ width, captions = false }) => (captions ? RECIPES.replace('</sheet>', SPOKEN_RECIPE) : RECIPES)
+  .replace('SIZE', String(Math.round(width * 0.092))).replace('END', String(Math.round(width * 0.08)))
+  .replace('CAPTION', String(Math.round(width * 0.058))).replace('SPOKEN', String(Math.round(width * 0.074)));
 
 function textBlock({ beats, end }, assets) {
   return `  <asset:Font id="barlow" src="${assets}/fonts/BarlowCondensed-Bold.ttf" weight="700" style="normal"/>
   <space:Frame id="beat-frame" within={vertical} left="8%" top="16%" right="88%" bottom="36%"/>
   <space:Frame id="end-frame" within={vertical} left="8%" top="17%" right="88%" bottom="29%"/>
+  <space:Frame id="caption-frame" within={vertical} left="7%" top="12%" right="93%" bottom="40%"/>
   <typo:Style id="beat-white" recipe={look.text.beat} font={barlow}>
     <typo:Shadow color="#16100C99" x="0" y="4" blur="10"/>
     <typo:Stroke color="#16100C" width="6" placement="outside"/>
@@ -145,6 +151,10 @@ function textBlock({ beats, end }, assets) {
     <typo:Stroke color="#16100C" width="6" placement="outside"/>
     <typo:Fill color="#FF5C5C"/>
   </typo:Style>
+  <typo:Style id="beat-caption" recipe={look.text.caption} font={barlow}>
+    <typo:Stroke color="#000000" width="7" placement="outside"/>
+    <typo:Fill color="#FFFFFF"/>
+  </typo:Style>
   <typo:Style id="end-card" recipe={look.text.end} font={barlow}>
     <typo:Box target="line" continuity="isolated" color="#FCF1D4" padding="10 22" radius="14"/>
     <typo:Fill color="#16100C"/>
@@ -154,7 +164,7 @@ function textBlock({ beats, end }, assets) {
     <typo:ItemKeyframe at="5" scale="1" opacity="1"/>
   </typo:Motion>
   <typo:Track id="words" timeline={program.timeline}>
-${beats.map((b, i) => `    <typo:Area id="beat-${i + 1}" placement={beat-frame} style={beat-${b.style}} motion={pop} start="${secs(b.start)}" end="${secs(b.end)}"><typo:P>${lines(b.text, 21)}</typo:P></typo:Area>`).join('\n')}
+${beats.map((b, i) => `    <typo:Area id="beat-${i + 1}" placement={${b.style === 'caption' ? 'caption' : 'beat'}-frame} style={beat-${b.style}} motion={pop} start="${secs(b.start)}" end="${secs(b.end)}"><typo:P>${lines(b.text, b.style === 'caption' ? 30 : 21)}</typo:P></typo:Area>`).join('\n')}
 ${end ? `    <typo:Area id="end" placement={end-frame} style={end-card} motion={pop} start="${secs(end.start)}" end="${secs(end.end)}"><typo:P>${lines(end.text, 26)}</typo:P></typo:Area>` : ''}
   </typo:Track>`;
 }
@@ -233,16 +243,16 @@ function captionTrack(lines, end) {
     const from = Math.max(3, frame(i ? w.start : c.start));
     const to = Math.min(end, frame(i < c.words.length - 1 ? c.words[i + 1].start : c.end));
     if (to <= from) return null;
-    const words = c.words.map((x, j) => (j === i ? `<typo:Span style={caption-now}>${esc(x.text)}</typo:Span>` : esc(x.text))).join(' ');
-    return `    <typo:Area id="cue-${k + 1}-${i + 1}" placement={caption-frame} style={caption}${i ? '' : ' motion={pop}'} start="${from}f" end="${to}f"><typo:P>${words}</typo:P></typo:Area>`;
+    const words = c.words.map((x, j) => (j === i ? `<typo:Span style={spoken-now}>${esc(x.text)}</typo:Span>` : esc(x.text))).join(' ');
+    return `    <typo:Area id="cue-${k + 1}-${i + 1}" placement={spoken-frame} style={spoken}${i ? '' : ' motion={pop}'} start="${from}f" end="${to}f"><typo:P>${words}</typo:P></typo:Area>`;
   })).filter(Boolean);
-  return `  <space:Frame id="caption-frame" within={vertical} left="8%" top="62%" right="88%" bottom="74%"/>
-  <typo:Style id="caption" recipe={look.text.caption} font={barlow}>
+  return `  <space:Frame id="spoken-frame" within={vertical} left="8%" top="62%" right="88%" bottom="74%"/>
+  <typo:Style id="spoken" recipe={look.text.spoken} font={barlow}>
     <typo:Shadow color="#16100C99" x="0" y="3" blur="8"/>
     <typo:Stroke color="#16100C" width="5" placement="outside"/>
     <typo:Fill color="#FFFFFF"/>
   </typo:Style>
-  <typo:Style id="caption-now" recipe={look.text.caption} font={barlow}>
+  <typo:Style id="spoken-now" recipe={look.text.spoken} font={barlow}>
     <typo:Shadow color="#16100C99" x="0" y="3" blur="8"/>
     <typo:Stroke color="#16100C" width="5" placement="outside"/>
     <typo:Fill color="#FF5C5C"/>
