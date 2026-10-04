@@ -18,7 +18,8 @@ import * as shotlist from '../lib/shots.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as jobs from '../lib/jobs.js';
 import { sprintSection } from './skilltests.js';
-import { lockView, shotDetail } from './productions.js';
+import { lockView, shotDetail, produceForm, productionLine } from './productions.js';
+import * as conceptProduction from '../lib/concept-production.js';
 import { shotPrompt, framePrompt } from '../lib/hypit-source.js';
 
 export const sprints = Router();
@@ -302,6 +303,8 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
   const scIssues = sc ? scriptIssues(sc) : [];
   const scRealism = sc ? shotlist.realism(sc) : [];
   const caption = sc?.caption || `${c.hook}\n\nFeed Me. Stop scrolling. Just eat.\n#FeedMe #FoodHumor`;
+  const made = conceptProduction.latestFor(c.id);
+  const canMake = conceptProduction.canDevelop(c, made);
   res.send(page(req, 'Concept', html`
     ${flash(req)}
     ${pageHead({ back: [`/sprints/${s.id}`, `Sprint ${s.number}`], title: c.hook, titleClass: 'hook', pill: statusPill(c.status) })}
@@ -362,6 +365,13 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         ${sc.duration > 10 ? html`<p class="small muted">A Runway take is at most 10 s, so a ${sc.duration} s script is not exported as one campaign item.${sc.locked ? ' The shot list makes it shot by shot.' : ''}</p>` : ''}
         ${sc.shots.length && !sc.locked ? html`<p class="small muted">Written before the shot list existed: write the script again for the lock and one prompt per shot.</p>` : ''}` : ''}
     </section>` : ''}
+    ${conceptProduction.canProduce(c) || made ? html`<section class="card" id="video"><div class="card-head"><h2>Video</h2>
+        ${canMake ? produceForm(c.id, made, sc?.duration || 10) : ''}</div>
+      ${made ? productionLine(made) : ''}
+      ${made && !canMake ? html`<p class="small"><a href="/productions/${made.id}">Open the production</a></p>` : ''}
+      ${canMake ? html`<p class="small muted">Claude writes the shot list from this concept in one call. Its page then shows the estimate, and Dumitru approves the spend before anything is generated. BLOB is in it only when you tick it.</p>` : ''}
+      ${c.status === 'brand_ok' ? html`<p class="small muted">Make it before the panel round opens: the panel then votes on the video.</p>` : ''}
+    </section>` : ''}
     ${votes.length ? html`<section class="card"><h2>Votes</h2>
       <ul class="plain">${votes.map(v => html`<li>Gate ${v.gate} · ${v.name || v.first_name || 'deleted member'}: ${v.vote ? 'YES' : 'NO'}${v.score ? ` · ${v.score}/5` : ''}${v.reason ? ` · "${v.reason}"` : ''}</li>`)}</ul>
     </section>` : ''}
@@ -391,7 +401,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
           <label class="span2">Caption <textarea name="caption" rows="4">${caption}</textarea></label>
           <button class="primary">Start the variant</button></form>`}
       ${canTest ? html`<form method="post" action="/concepts/${c.id}/iterate"><button>Write 5 more ideas like this one</button></form>` : ''}
-    </section>`, { refresh: c.script_status === 'pending' ? 4 : 0 }));
+    </section>`, { refresh: c.script_status === 'pending' || made?.script_status === 'pending' ? 4 : 0 }));
 });
 
 sprints.post('/concepts/:id/script', requireUser, (req, res) => {
@@ -403,6 +413,17 @@ sprints.post('/concepts/:id/script', requireUser, (req, res) => {
     jobs.spawn(jobs.script(c.id, num(req.body.duration)));
   }
   res.redirect(`/concepts/${c.id}`);
+});
+
+// "Make the video" (lib/concept-production.js): a production with its own shot list, written in the background. Its page
+// takes over from there, as for a Radar adaptation: the estimate, Dumitru's approval and the build.
+sprints.post('/concepts/:id/produce', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const pid = conceptProduction.develop(id, { mascot: req.body.mascot === '1', duration: num(req.body.duration), userId: req.user.id });
+    jobs.spawn(conceptProduction.writeScript(pid));
+    res.redirect(`/productions/${pid}`);
+  } catch (e) { back(res, `/concepts/${id}`, e.message, true); }
 });
 
 const exportId = (s, c) => `fm-s${String(s.number).padStart(2, '0')}-c${c.id}`;

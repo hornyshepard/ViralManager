@@ -231,6 +231,10 @@ Could another brand post this unchanged? If it could, it is generic. The questio
   - The analysis gives 3 FeedMe adaptations, the strongest first. For each, Claude also says whether BLOB would carry it better than people (the "BLOB fits" label).
   - When a curator's save arrives, the strongest adaptation is written as a shot list at once (`ENGINE_AUTO_DEVELOP=off` turns this off). It is never done for account studies, duplicates or relabelling.
   - On the save's page, any adaptation can be written as a shot list with BLOB on or off, at 8, 10 or 15 s. Claude gets the save's format (keep, avoid, why it holds attention), the adaptation, the rulebook, the ADC notes and the Learnings. With the mascot off, BLOB appears nowhere; with it on, BLOB is in the cast.
+- **From a sprint concept** (`lib/concept-production.js`).
+  - A concept that passed Gate 1 has a **Video** card with **Make the video**: 8, 10 or 15 s, and a "with BLOB" box. It is never ticked for you; it keeps a person's earlier tick.
+  - It makes a generated production with the concept's id. One Claude call (`claude.writeScript`, the same as for a Radar shot list) writes the shot list in the background. Claude gets the concept, its sprint's Core Message, its anchor and the words of its script when one is written. Claims come only from the Offer section, and people on screen are never shown as customers.
+  - Then the production's page works as for a Radar adaptation: the estimate, Dumitru's approval and the build. The concept page shows the latest production line.
 - **Generate the video.**
   - The page shows the estimate: one Nano Banana Pro first frame per shot (about $0.14) and every shot's Seedance 2.0 Mini seconds at 720p ($0.09/s, at least 4 s a shot). Cloudflare lists no extra charge for the clips' own sound.
   - Only Dumitru starts it, after ticking the amount. The monthly cap (`ENGINE_PRODUCE_MONTHLY_USD`, default $30) blocks the button once this month's spend and running estimates would pass it.
@@ -240,6 +244,9 @@ Could another brand post this unchanged? If it could, it is generic. The questio
   - The video renders on a 1080×1920 canvas: the 720p clips are scaled up and the words are typeset at full size, as for uploads.
   - There are no automatic retries.
   - A restart does not stop a paid build: Hypit keeps making it. When the app starts again, it picks the build up by itself and exports the video when Hypit has finished it. If that does not work, the page shows **Pick up the video**. It costs nothing. "Generate the video" comes back only when Hypit reports that the build failed.
+- **Gate 2 shows the video.** When a concept in a panel round has a finished production, the panel votes on its video (with the song when it is mixed in) or its image.
+  - The team sees it on the Gate 2 page. A panel member sees it above the idea on their personal link.
+  - Uploads stay private. The link serves one file, read-only: only for a concept in an open round, and never the footage without text, the contact sheet or the song file. A wrong token gets a 404.
 - **Your own footage or photo.**
   - Upload a video (up to 15 s, its sound kept) or a photo, from a Radar save (with an adaptation) or from Productions.
   - Claude looks at it and writes 1-3 beats, the end card and the caption; it says when the picture cannot carry the chosen adaptation.
@@ -450,6 +457,14 @@ Twelve more suites:
   - a video keeping its sound;
   - text broken at spaces and escaped;
   - a restart picking up a paid build without a new one, the **Pick up the video** button, a failed build, and delete.
+- `test/concept-production.test.js` covers Make the video and Gate 2, with the same fake Hypit runner:
+  - the button only after Gate 1, and BLOB never ticked for you;
+  - the shot list from the concept, in the background, and the draft written again with or without BLOB;
+  - what Claude gets: the sprint, the anchor, the script's words and the two rules;
+  - the usual estimate, approval and build;
+  - the video at Gate 2 for the team and through a panel link, with seeking;
+  - a wrong token, another concept, a closed round: all 404;
+  - which file the panel sees.
 - `test/production-sound.test.js` covers sound and finish, with the same fake Hypit runner:
   - the Source asks Seedance for sound with no "Silent", puts the clips' sound in the Film and renders on a 1080×1920 canvas;
   - the checks and the contact sheet on a sharp video, and a video that opens on 2.5 s of black (a failure that does not block);
@@ -494,7 +509,8 @@ In `engine/data/`: the SQLite database (`engine.db`) and uploaded files (`upload
 The order to build the rest is in [system/INTEGRATION-PLAN.md](../system/INTEGRATION-PLAN.md).
 
 
-- **Videos come only from the Radar and from uploads.** Productions make them (see above); a sprint concept's script cannot be generated from its own page yet, and Gate 2 still shows text, not video. The old `make_videos.py` pipeline stays unavailable (`video_pipeline/` is missing).
+- **The old `make_videos.py` pipeline stays unavailable** (`video_pipeline/` is missing). Productions make the videos instead (see above).
+- **A concept's video is not in a content unit**, because units are per Radar save. To test it as a variant, download it and upload it as the concept's asset.
 - **Claude reads frames, not motion.** It sees contact sheets (up to 3 images per video), the transcript and the measurements, not the moving video. Fast animations between frames can be missed.
 - **Ad metrics** (TikTok Ads, Meta) are entered by hand. Organic metrics are pulled from TikTok automatically.
 - **It is not ready for the open internet.** Login is a shared password and the TikTok tokens are not encrypted. Before the FeedMe account and a real panel, it has to move to a server with individual logins.
