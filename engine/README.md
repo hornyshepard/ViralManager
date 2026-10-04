@@ -224,9 +224,15 @@ The two note systems do different jobs:
 - **Iterate ×5** makes one variation per move: new hook type, new situation, new format, one awareness step, new territory. Each one records what it `changed` and what it `kept`. When the winner's hook audit flagged something, the variations that change the hook start by fixing it.
 - **Scripts** follow `create-story-beats`: beats turn on "but" and "so", and the last beat is written first.
 - **Write the script**, on a concept that passed Gate 1, gives:
-  - a timed 8, 10 or 15 s script: on-screen beats, voice, shots and a silent footage prompt;
-  - timing and copy checks;
-  - for scripts up to 10 s, **Download for make_videos.py**: the script as a `campaign.json` item with provenance.
+  - a timed 8, 10 or 15 s script: on-screen beats, voice, shots and a silent footage prompt for one continuous take;
+  - **the shot list** (`create-shot-list`, `lib/shots.js`), so the video can be made shot by shot:
+    - the lock, what looks the same in every shot: at most 3 cast, one scene, at most 3 dishes;
+    - for every shot of 1.5–10 s: what the camera sees, the camera, the emotion, the locked names it uses and its direction for the video model.
+  - The code composes each shot's prompt: Claude's direction, the looks of what the shot uses (word for word from the lock), the scene and the fixed rules (9:16, silent, no text, logos or screens, no celebrities). The mascot is BLOB: Claude names it but does not describe it, because its look comes from the reference sheet. The voice lines are matched to shots by their timing.
+  - timing and copy checks, including the shot list: from 0 to the end, no gaps or overlaps, 1.5–10 s per shot, a prompt for each;
+  - **Download the shot list**: `shots.json` with the lock, every shot with its composed prompt and voice, the beats, the end card and any open issues. Production (system/INTEGRATION-PLAN.md, stages 2–4) starts from it;
+  - for scripts up to 10 s, **Download for make_videos.py**: the script as a `campaign.json` item with provenance, in the same shape as before.
+  - Scripts written before the shot list still show; writing them again adds the lock and the shot prompts.
 - **Write 12 lines**, on a sprint, gives campaign lines, end cards and caption openers.
 - **The test rules** show how many views each variant needs for the chosen bar, at 95% confidence and 80% power.
 - **Learnings** shows "What works, by tag": the share rate of organic variants with at least 500 views. The same table goes into the next concept generation.
@@ -245,9 +251,9 @@ npm test
 
 It also checks permissions (Alina cannot run Gate 1 or make decisions), text escaping, and that uploaded files stay private.
 
-It also covers the creative steps: tagged concepts, campaign lines, a script and its `campaign.json` export, variations that record what they changed, and the tag evidence on Learnings.
+It also covers the creative steps: tagged concepts, campaign lines, a script with its `campaign.json` export and shot list, variations that record what they changed, and the tag evidence on Learnings.
 
-Eight more suites:
+Nine more suites:
 - `test/creative.test.js` checks the slip-box notes and the code that enforces them:
   - every note has frontmatter, a source and working links;
   - the vocabularies in code match the notes;
@@ -263,6 +269,13 @@ Eight more suites:
   - that the sides of a skills test differ only in the skill system;
   - the blind vote through panel links and in the app;
   - the result: hidden until the vote closes, one count per voter, and the sign test.
+- `test/shot-list.test.js` covers the shot list:
+  - the lock: at most three cast, no duplicates, and BLOB's look from its reference sheet;
+  - the composed prompt per shot;
+  - the voice matched by timing;
+  - the shot checks;
+  - the concept page and `shots.json`, with `campaign.json` keeping its shape;
+  - scripts written before the shot list.
 - `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.

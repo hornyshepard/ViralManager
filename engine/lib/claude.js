@@ -6,6 +6,7 @@ import * as kb from './knowledge.js';
 import * as anatomy from './anatomy.js';
 import * as playbook from './playbook.js';
 import * as trace from './trace.js';
+import * as shotlist from './shots.js';
 
 const SYSTEM = `You are the brand strategist for FeedMe (feedmeplzthanks), a swipe-based food delivery app for Gen Z students in Amsterdam.
 Fixed rules: never propose re-uploading another creator's clip, or using their music, characters or voice. Keep only the mechanism and remake it original.
@@ -307,17 +308,19 @@ changed (array of 1-2 of: ${playbook.ELEMENTS.join(', ')}), kept (what this vari
 // ---------------------------------------------------------------- scripts
 // A timed script in the shape of a campaign.json item (make_videos.py): on-screen beats, voice lines,
 // shots and a silent footage prompt. Timing and copy are checked in code (copylint.scriptIssues).
+// The shot list (lib/shots.js) adds the lock (cast, scene, food) and one prompt per shot, for videos made shot by shot.
 export const SCRIPT_DURATIONS = [8, 10, 15];
 
 function cleanScript(r, d, kbNotes = []) {
   const t = v => Math.round(Math.min(d, Math.max(0, Number(v) || 0)) * 10) / 10;
+  const locked = shotlist.cleanLock(r.locked);
   const timed = (list, f) => arr(list, 10).map(f).filter(x => x.end > x.start).sort((a, b) => a.start - b.start);
   const beats = timed(r.beats, b => ({ start: t(b.start), end: t(b.end), text: str(b.text, 120), style: b.style === 'coral' ? 'coral' : 'white' })).filter(b => b.text);
   return {
     framework: playbook.pick(r.framework, playbook.FRAMEWORKS) || 'setup-payoff', duration: d,
     hook: str(r.hook, 160) || beats[0]?.text || '', beats,
     voice: timed(r.voice, v => ({ start: t(v.start), end: t(v.end), text: str(v.text, 200) })).filter(v => v.text),
-    shots: timed(r.shots, s => ({ start: t(s.start), end: t(s.end), action: str(s.action, 400) })).filter(s => s.action),
+    locked, shots: timed(r.shots, s => shotlist.cleanShot(s, t, locked)).filter(s => s.action || s.prompt),
     prompt: str(r.prompt, 1600), caption: str(r.caption, 300), cta: str(r.cta, 60),
     kb_refs: kbNotes.length ? validRefs(r.kb_refs ?? (modes.claude === 'demo' ? [kbNotes[0].id] : []), kbNotes) : [],
   };
@@ -331,7 +334,15 @@ export async function writeScript({ concept, brand, duration = 10, kbNotes = [] 
       framework: 'setup-payoff', hook: first,
       beats: [{ start: 0.1, end: 2.4, text: first }, { start: 2.6, end: d - 2.2, text: rest.join(' ') || '[demo] payoff', style: 'coral' }],
       voice: [{ start: 0.4, end: 2.2, text: '[demo] spoken line' }],
-      shots: [{ start: 0, end: d, action: '[demo] one continuous take of the situation' }],
+      locked: { cast: [{ name: 'Sam', look: '[demo] a man in his early twenties, curly dark hair, oversized grey hoodie' }, { name: 'BLOB' }],
+        scene: { place: '[demo] a student kitchen at night', light: 'one warm lamp', palette: 'cream walls, a coral mug' },
+        food: [{ name: 'fries', look: '[demo] a paper cone of thick-cut fries' }] },
+      shots: [
+        { start: 0, end: 4, action: '[demo] Sam stares into a nearly empty fridge', camera: 'medium shot, static', emotion: 'bored', uses: ['Sam'],
+          prompt: '[demo] Sam stares into an open, nearly empty fridge, shoulders dropping' },
+        { start: 4, end: d, action: '[demo] the fries arrive; Sam grins', camera: 'close-up, slow push-in', emotion: 'delighted', uses: ['Sam', 'fries', 'BLOB'],
+          prompt: '[demo] A hand slides the cone of fries onto the counter; Sam turns, grins and grabs one while BLOB peeks over the cone' },
+      ],
       prompt: '[demo] Vertical 9:16, one continuous shot, silent action, no text, logos or phone screens.',
       caption: `${first} #FeedMe`, cta: 'Stop scrolling. Just eat.',
     }, d, kbNotes);
@@ -352,10 +363,12 @@ ${kbBlock(kbNotes, 'the script (beats, story turns, the end card)')}
 Write the ${d}-second script for this concept as a vertical 9:16 video. Keep the hook as the first on-screen text.
 Return a JSON object with keys: framework (one of: ${playbook.FRAMEWORKS.join(', ')}), duration (${d}),
 hook (the first on-screen text; \\n for a line break), beats (array of {start, end, text, style: "white" or "coral"}: every on-screen text in order, not overlapping, seconds),
-voice (array of {start, end, text}: spoken lines, may be empty), shots (array of {start, end, action}: what the camera sees, never text),
-prompt (one paragraph for the video model: vertical 9:16, one continuous action, framing, light; silent; no text, logos or phone screens; original adults, not celebrities),
+voice (array of {start, end, text}: spoken lines, may be empty),
+locked (what looks the same in every shot: {cast: array of at most ${shotlist.MAX_CAST} {name, look}, scene: {place, light, palette}, food: array of at most ${shotlist.MAX_FOOD} {name, look}}; the mascot is named "${shotlist.MASCOT}" with no look, which comes from its reference sheet),
+shots (array of {start, end, action (what the camera sees, never text), camera (framing and movement), emotion (one or two words), uses (array of the locked names in this shot), prompt (this shot only, for the video model: who, by locked name, does what, in which framing; one action; silent; do not repeat the looks, they are added from the lock)}: from 0 to the end in order, no gaps, each ${shotlist.SHOT_MIN}-${shotlist.SHOT_MAX} s),
+prompt (one paragraph for a single continuous take of the whole video, used when it is made in one take: vertical 9:16, framing, light; silent; no text, logos or phone screens; original adults, not celebrities),
 caption (the post caption, under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the script is built on)' : ''}.`,
-  { maxTokens: 6000, task: 'script' });
+  { maxTokens: 8000, task: 'script' });
   return cleanScript(r, d, kbNotes);
 }
 

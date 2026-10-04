@@ -26,6 +26,7 @@ Capture → Explain → Question → Create → Refine → Connect
 | | [create-script-budget](4-create/create-script-budget.md) | Words per second, beat timing, safe zones. |
 | | [create-script-frameworks](4-create/create-script-frameworks.md) | Four script shapes and when to use each. |
 | | [create-story-beats](4-create/create-story-beats.md) | Beats turn on "but" and "so"; write the last beat first. |
+| | [create-shot-list](4-create/create-shot-list.md) | Lock the cast, scene and food, then one prompt per shot. |
 | | [create-lines](4-create/create-lines.md) | Campaign lines, end cards and caption openers people repeat. |
 | | [create-language-qa](4-create/create-language-qa.md) | Banned phrases and punctuation, checked in code. |
 | | [create-claims](4-create/create-claims.md) | Only verified features. No fake people, quotes or numbers. |
