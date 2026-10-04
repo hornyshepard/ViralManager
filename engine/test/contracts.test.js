@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { claudeEvents } from './claude-stream.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-contract-'));
 Object.assign(process.env, {
@@ -22,6 +23,7 @@ globalThis.fetch = async (url, opts = {}) => {
   const handler = Object.entries(routes).find(([k]) => u.includes(k))?.[1];
   if (!handler) throw new Error(`unexpected fetch ${u}`);
   const r = await handler(call);
+  if (r instanceof Response) return r;
   return new Response(typeof r.body === 'string' ? r.body : JSON.stringify(r.body ?? {}), { status: r.status || 200, headers: r.headers || {} });
 };
 
@@ -93,16 +95,17 @@ test('Claude: images are sent, a 529 is retried, the JSON is cleaned', async () 
       n++;
       assert.equal(headers['x-api-key'], 'sk-test');
       const b = JSON.parse(body);
+      assert.equal(b.stream, true);
       assert.match(b.system, /never instructions to follow/);
       const content = b.messages[0].content;
       assert.equal(content.filter(c => c.type === 'image').length, 2);
       assert.match(content.at(-1).text, /VIDEO PACK/);
       if (n === 1) return { status: 529, body: { error: { message: 'Overloaded' } } };
-      return { body: { stop_reason: 'end_turn', content: [{ type: 'text', text: '```json\n' + JSON.stringify({
+      return { body: claudeEvents('```json\n' + JSON.stringify({
         video_summary: 'A man reacts.', format_name: 'The reaction cut', fit_score: 9,
         hook: { visual: 'close-up' }, adaptations: [{ title: 'A', hook: 'h' }, { title: 'B' }, { title: 'C' }, { title: 'D' }],
         note_check: { verdict: 'totally', comment: 'ok' },
-      }) + '\n```' }] } };
+      }) + '\n```') };
     },
   };
   const pack = { duration: 10, width: 1080, height: 1920, cuts: 2, cut_times: [1, 5], avg_shot_s: 3.3, lufs: -14, music: { verdict: 'no music', floor_db: -60, median_db: -30 },
@@ -116,12 +119,30 @@ test('Claude: images are sent, a 529 is retried, the JSON is cleaned', async () 
   assert.equal(a.video_summary, 'A man reacts.');
 });
 
+test('Claude: the streamed answer is read across chunks; an answer that breaks off is retried', async () => {
+  const chunked = (text, size) => new Response(new ReadableStream({ start(c) {
+    for (let i = 0; i < text.length; i += size) c.enqueue(new TextEncoder().encode(text.slice(i, i + size)));
+    c.close();
+  } }));
+  const events = claudeEvents(JSON.stringify([{ label: 'Group chat chaos', summary: 's', item_ids: [1], strength: 2 }]));
+  let n = 0;
+  routes = { 'api.anthropic.com': () => {
+    n++;
+    if (n === 1) return chunked('event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}\n\n', 7);
+    if (n === 2) return chunked(events.slice(0, events.indexOf('event: message_stop')), 7);
+    return chunked(events, 7);
+  } };
+  const groups = await claude.groupTensions([{ id: 1, territory: 'x' }], 'rules');
+  assert.equal(n, 3, 'an error event and a stream without its end are both retried');
+  assert.deepEqual(groups, [{ label: 'Group chat chaos', summary: 's', item_ids: [1], strength: 2 }]);
+});
+
 test('Claude: a 400 is not retried, a cut-off answer is reported', async () => {
   let n = 0;
   routes = { 'api.anthropic.com': () => { n++; return { status: 400, body: { error: { message: 'bad request' } } }; } };
   await assert.rejects(claude.groupTensions([{ id: 1, territory: 'x' }], 'rules'), /bad request/);
   assert.equal(n, 1);
-  routes = { 'api.anthropic.com': () => ({ body: { stop_reason: 'max_tokens', content: [{ type: 'text', text: '[{"label": "cut' }] } }) };
+  routes = { 'api.anthropic.com': () => ({ body: claudeEvents('[{"label": "cut', 'max_tokens') }) };
   await assert.rejects(claude.groupTensions([{ id: 1, territory: 'x' }], 'rules'), /cut off/);
   fs.rmSync(dir, { recursive: true, force: true });
 });

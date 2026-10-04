@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { claudeEvents } from './claude-stream.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-kb-'));
 const kbDir = path.join(dir, 'kb');
@@ -63,7 +64,7 @@ globalThis.fetch = async (url, opts = {}) => {
   if (!String(url).includes('api.anthropic.com')) return realFetch(url, opts);
   lastPrompt = JSON.parse(opts.body).messages[0].content;
   lastPrompt = typeof lastPrompt === 'string' ? lastPrompt : lastPrompt.map(c => c.text || '').join('');
-  return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(claudeAnswer) }], stop_reason: 'end_turn' }), { status: 200 });
+  return new Response(claudeEvents(JSON.stringify(claudeAnswer)));
 };
 
 const kb = await import('../lib/knowledge.js');

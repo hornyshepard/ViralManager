@@ -22,31 +22,56 @@ async function ask(prompt, { model = config.claude.model, maxTokens = 4000, imag
     ? [...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: i.data } })), { type: 'text', text: prompt }]
     : prompt;
   // Current models think before answering, and the thinking counts against max_tokens: leave room for both.
-  const body = JSON.stringify({ model, max_tokens: Math.max(maxTokens, 16000), system: SYSTEM, messages: [{ role: 'user', content }] });
-  // Retries when the API is busy or briefly down (429, 5xx, 529 overloaded, network errors).
+  // 12 concepts took about 9,500 tokens of thinking plus 5,000 of JSON, so 16,000 was sometimes not enough.
+  // The answer is streamed: that long an answer takes 2-3 minutes, too long to wait for in one piece.
+  const body = JSON.stringify({ model, max_tokens: Math.max(maxTokens, 32000), stream: true, system: SYSTEM, messages: [{ role: 'user', content }] });
+  // Retries when the API is busy or briefly down (429, 5xx, 529 overloaded, network errors, an answer that breaks off).
   let lastErr;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise(r => setTimeout(r, lastErr?.retryAfter || Number(process.env.CLAUDE_RETRY_MS || 2000) * 3 ** (attempt - 1)));
-    let res;
+    let res, d;
     try {
       res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'x-api-key': config.claude.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body, signal: AbortSignal.timeout(180000),
+        body, signal: AbortSignal.timeout(600000),
       });
-    } catch (e) { lastErr = new ClaudeError(`Claude: ${e.name === 'TimeoutError' ? 'no answer in 3 minutes' : e.message}`); continue; }
-    const d = await res.json().catch(() => ({}));
-    if (res.ok) {
+      if (res.ok) d = await readStream(res);
+    } catch (e) {
+      lastErr = e instanceof ClaudeError ? e : new ClaudeError(`Claude: ${e.name === 'TimeoutError' ? 'no answer in 10 minutes' : e.message}`);
+      continue;
+    }
+    if (d) {
       if (d.stop_reason === 'max_tokens') throw new ClaudeError('Claude: the answer was cut off (too long). Try again.');
       if (d.stop_reason === 'refusal') throw new ClaudeError('Claude declined this request. Rephrase the brief and try again.');
-      const text = (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-      return parseJson(text);
+      return parseJson(d.text);
     }
-    lastErr = new ClaudeError(`Claude: ${d.error?.message || `HTTP ${res.status}`}`);
+    const e = await res.json().catch(() => ({}));
+    lastErr = new ClaudeError(`Claude: ${e.error?.message || `HTTP ${res.status}`}`);
     if (![429, 500, 502, 503, 504, 529].includes(res.status)) throw lastErr;
     lastErr.retryAfter = Number(res.headers.get('retry-after')) * 1000 || 0;
   }
   throw lastErr;
+}
+
+// Server-sent events: the text arrives in pieces, the stop reason at the end. Thinking blocks are skipped.
+async function readStream(res) {
+  const decoder = new TextDecoder();
+  let buf = '', text = '', stop_reason = null, done = false;
+  for await (const chunk of res.body) {
+    buf += decoder.decode(chunk, { stream: true });
+    for (let i; (i = buf.indexOf('\n\n')) >= 0; buf = buf.slice(i + 2)) {
+      const data = buf.slice(0, i).split('\n').find(l => l.startsWith('data:'));
+      if (!data) continue;
+      const ev = JSON.parse(data.slice(5));
+      if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') text += ev.delta.text;
+      else if (ev.type === 'message_delta') stop_reason = ev.delta?.stop_reason || stop_reason;
+      else if (ev.type === 'message_stop') done = true;
+      else if (ev.type === 'error') throw new ClaudeError(`Claude: ${ev.error?.message || 'the answer broke off'}`);
+    }
+  }
+  if (!done) throw new ClaudeError('Claude: the answer broke off before the end.');
+  return { text, stop_reason };
 }
 
 export function parseJson(text) {

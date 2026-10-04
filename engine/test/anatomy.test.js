@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { claudeEvents } from './claude-stream.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-anatomy-'));
 Object.assign(process.env, {
@@ -48,9 +49,9 @@ test('Claude labels the video without its numbers', async () => {
   globalThis.fetch = async (url, opts) => {
     const c = JSON.parse(opts.body).messages[0].content;
     prompt = typeof c === 'string' ? c : c.map(x => x.text || '').join('');
-    return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify({
+    return new Response(claudeEvents(JSON.stringify({
       format_name: 'f', fit_score: 4, structure: [{ t: '0-1s', block: 'Hook', what: 'w', job: 'j' }, { t: '1-3s', block: 'climax', what: 'w', job: 'j' }],
-      anatomy: { hook_type: { value: 'specificity', confidence: 0.8 } } }) }], stop_reason: 'end_turn' }), { status: 200 });
+      anatomy: { hook_type: { value: 'specificity', confidence: 0.8 } } })));
   };
   const was = { key: config.config.claude.apiKey, mode: config.modes.claude };
   config.config.claude.apiKey = 'sk-test'; config.modes.claude = 'real';

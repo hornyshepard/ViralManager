@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { claudeEvents } from './claude-stream.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-brands-'));
 Object.assign(process.env, {
@@ -77,7 +78,7 @@ test('a profile cites only the account\'s own videos; a comparison only the acco
   globalThis.fetch = async (url, opts) => {
     if (!String(url).includes('api.anthropic.com')) return realFetch(url, opts);
     prompt = JSON.parse(opts.body).messages[0].content;
-    return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(answers.shift()) }], stop_reason: 'end_turn' }), { status: 200 });
+    return new Response(claudeEvents(JSON.stringify(answers.shift())));
   };
   const was = { key: config.config.claude.apiKey, mode: config.modes.claude };
   config.config.claude.apiKey = 'sk-test'; config.modes.claude = 'real';
