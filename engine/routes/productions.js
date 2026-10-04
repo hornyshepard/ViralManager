@@ -14,7 +14,9 @@ import * as production from '../lib/production.js';
 import * as shotlist from '../lib/shots.js';
 import { framePrompt, shotPrompt } from '../lib/hypit-source.js';
 import * as song from '../lib/song.js';
+import * as swaptest from '../lib/swaptest.js';
 import { spawn } from '../lib/jobs.js';
+import { briefView } from '../lib/adapt.js';
 
 export const productions = Router();
 // Back to a page with a message; a #part of the address stays after the message.
@@ -43,14 +45,16 @@ export const statusPill = p => {
   const [label, cls] = p.status === 'draft' && p.script_status === 'pending' ? ['writing', 'warn'] : p.status === 'draft' && p.script_status === 'error' ? ['failed', 'bad'] : STATUS[p.status] || [p.status, 'muted'];
   return html`<span class="pill ${cls}">${label}</span>`;
 };
-const kindLabel = p => (p.kind === 'generate' ? `Generated${p.mascot ? ' · with BLOB' : ' · no mascot'}` : `Your ${p.upload_kind}`);
+const axisLabel = p => production.AXES[p.variant_axis]?.label || p.variant_axis || '';
+const kindLabel = p => (p.kind === 'variant' ? `Variant · ${axisLabel(p).toLowerCase()}`
+  : p.kind === 'generate' ? `Generated${p.mascot ? ' · with BLOB' : ' · no mascot'}${p.parent_id ? ' · style variant' : ''}` : `Your ${p.upload_kind}`);
 
 // The adaptation forms for one Radar save: write (or rewrite) the shot list with the mascot on or off.
 export function developForm(itemId, n, adaptation, last = null) {
   const mascot = last ? Boolean(last.mascot) : adaptation.mascot === true;
   return html`<form method="post" action="/radar/${itemId}/adaptations/${n}/develop" class="row small">
     <label class="check"><input type="checkbox" name="mascot" value="1" ${mascot ? raw('checked') : ''}> with BLOB</label>
-    <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || 10) ? raw('selected') : ''}>${d} s</option>`)}</select>
+    <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || production.defaultDuration(adaptation)) ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>${last ? 'Write the shot list again' : 'Write the shot list'}</button></form>`;
 }
 
@@ -114,8 +118,9 @@ function outputsView(p) {
   const out = json(p.outputs, []);
   if (!out.length) return '';
   return html`<section class="card"><h2>Result</h2>${tiktokSound(p)}<div class="cards">${out.map((o, k) => (o.kind === 'sheet' ? '' : html`<div class="card asset">
-    ${o.kind === 'video' ? html`<video src="/productions/${p.id}/file/${k}" width="1080" height="1920" controls playsinline preload="metadata"></video>` : html`<img src="/productions/${p.id}/file/${k}" alt="">`}
-    <p><a class="button" href="/productions/${p.id}/file/${k}?download=1">Download ${o.label.toLowerCase()}</a></p></div>`))}</div>
+    ${o.kind === 'video' || o.kind === 'footage' ? html`<video src="/productions/${p.id}/file/${k}" width="1080" height="1920" controls playsinline preload="metadata"></video>` : html`<img src="/productions/${p.id}/file/${k}" alt="">`}
+    <p><a class="button" href="/productions/${p.id}/file/${k}?download=1">Download ${o.label.toLowerCase()}</a></p>
+    ${o.kind === 'footage' ? html`<p class="small muted">The same video without the words: Iterate puts new words over it, at no charge.</p>` : ''}</div>`))}</div>
     ${p.song_kind === 'file' && !production.songVideo(p) && p.status === 'done' ? html`<p class="small muted">The song is not in this video yet: <a href="#song">mix it</a>.</p>` : ''}
     ${p.kind === 'generate' ? html`<p class="small muted">Made with AI: realistic generated footage carries the TikTok AI label when it is posted.</p>` : ''}</section>`;
 }
@@ -182,6 +187,76 @@ function songCard(p) {
   </section>`;
 }
 
+// Iterate (lib/production.js): variants of a finished piece along one axis, and the variants made so far.
+const making = v => ['running', 'writing'].includes(v.status) || v.script_status === 'pending';
+const songLine = v => (v.song_kind === 'tiktok' ? `TikTok sound: ${v.song_title}` : v.song_kind === 'file'
+  ? `${v.song_title}${production.songVideo(v) ? ', mixed in' : ', not mixed yet'}` : 'none yet');
+
+function variantTile(v) {
+  const out = json(v.outputs, []);
+  const base = out.findIndex(o => o.kind === 'video' && !o.song);
+  const mixed = out.findIndex(o => o.kind === 'video' && o.song);
+  const play = mixed >= 0 ? mixed : base;
+  const checked = base >= 0 ? json(v.qa, null)?.videos?.[out[base].file] : null;
+  const failed = v.status === 'error' || v.script_status === 'error';
+  return html`<div class="card asset">
+    ${play >= 0 ? html`<video src="/productions/${v.id}/file/${play}" width="1080" height="1920" controls playsinline preload="metadata"></video>` : ''}
+    <p><a href="/productions/${v.id}"><b>#${v.id}</b> ${v.title || 'Variant'}</a> ${statusPill(v)}</p>
+    <p class="small"><span class="pill">${axisLabel(v)}</span>${v.variant_note ? html` ${v.variant_note}` : ''}</p>
+    <p class="small">Swap test: ${v.swap_test ? swaptest.badge(json(v.swap_test, null)) : 'not checked yet'}</p>
+    ${v.kind === 'generate'
+    ? html`<p class="small">${v.script_status === 'done' ? html`Shot list ready: about <b>${usd(v.estimate_usd)}</b> to generate, once Dumitru approves.` : v.script_status === 'pending' ? 'Claude is writing it.' : ''}</p>`
+    : html`<p class="small">Checks: ${checked ? html`<span class="pill ${CHECK[checked.status]}">${checked.status}</span>` : '–'} · Song: ${songLine(v)}</p>`}
+    ${making(v) && v.stage ? html`<p class="small muted">${v.stage}</p>` : ''}
+    ${failed ? html`<p class="small bad-text">${v.error || v.script_error}</p>` : ''}
+    ${out.some(o => o.kind !== 'sheet') ? html`<p class="row small">${out.map((o, k) => (o.kind === 'sheet' ? '' : html`<a href="/productions/${v.id}/file/${k}?download=1">Download ${o.label.toLowerCase()}</a>`))}</p>` : ''}
+  </div>`;
+}
+
+function iterateCard(p) {
+  const kids = production.variantsOf(p.id);
+  if (p.status !== 'done' && !kids.length) return '';
+  const footage = production.footageOf(p);
+  const axes = Object.entries(production.AXES);
+  const first = axes.find(([, a]) => !a.free || footage)?.[0];
+  return html`<section class="card" id="iterate"><div class="card-head"><h2>Iterate${kids.length ? html` <span class="count">${kids.length}</span>` : ''}</h2></div>
+    <p class="small muted">Variants of this video that change one thing and keep what worked. They stay in the same content unit${p.radar_item_id ? html` (<a href="/radar/${p.radar_item_id}">Radar #${p.radar_item_id}</a>)` : ''}.</p>
+    ${p.status !== 'done' ? '' : kids.some(making) ? html`<p class="warn-text small">Variants are being made. The page updates by itself.</p>` : html`<form method="post" action="/productions/${p.id}/iterate" class="stack">
+      <fieldset class="rule"><legend>What changes</legend>
+        ${axes.map(([k, a]) => html`<label class="check"><input type="radio" name="axis" value="${k}" ${k === first ? raw('checked') : ''} ${a.free && !footage ? raw('disabled') : ''}>
+          <span><b>${a.label}</b>: ${a.hint}.<span class="meta">${a.free ? 'free, rendered here' : 'paid: shows an estimate first'}</span></span></label>`)}
+      </fieldset>
+      ${footage ? '' : production.footageBusy(p.id) ? html`<p class="small warn-text">Its footage without text is being made from its clips.</p>`
+        : production.canRebuildFootage(p) ? html`<p class="small warn-text">This video was made before its footage without text was kept.
+          <button class="link" formaction="/productions/${p.id}/footage" formmethod="post" formnovalidate>Make the footage without text</button> from its clips, free, then caption, offer, pain point and tone work too.</p>`
+        : html`<p class="small warn-text">This video was made before its footage without text was kept, so only a new style can vary it.</p>`}
+      <div class="grid-form">
+        <label>How many <select name="count">${Array.from({ length: production.VARIANTS_MAX }, (_, i) => html`<option value="${i + 1}" ${i === 2 ? raw('selected') : ''}>${i + 1}</option>`)}</select></label>
+        <label>Note (optional) <input name="note" maxlength="300" placeholder="e.g. lean on group ordering"></label>
+      </div>
+      <div class="form-actions"><button class="primary">Write the variants</button></div>
+      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test checks their hooks. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and Dumitru approves the spend before anything is generated.</p>
+    </form>`}
+    ${kids.length ? html`<div class="cards">${kids.map(variantTile)}</div>` : ''}
+  </section>`;
+}
+
+// On a variant's page: what it varies, its one change, the swap test on its hook, and "again" when it failed.
+function variantCard(p, parent, busy) {
+  if (!p.parent_id) return '';
+  const style = p.kind === 'generate';
+  const words = json(p.overlay, null);
+  const again = !busy && !production.canPickUp(p) && (style ? ['draft', 'error'].includes(p.status) : p.status === 'error');
+  const label = style ? 'Write the shot list again' : words ? 'Render it again' : 'Write it again';
+  return html`<section class="card"><p><b>Variant of ${parent ? html`<a href="/productions/${parent.id}">#${parent.id}</a>` : `#${p.parent_id}`} (${axisLabel(p).toLowerCase()})</b>${parent ? '' : ', a video that was deleted'}${p.variant_note ? html` · ${p.variant_note}` : ''}</p>
+    ${p.swap_test ? html`<p class="small">Swap test on its hook: ${swaptest.badge(json(p.swap_test, null))}</p>` : ''}
+    ${words?.checks?.length ? html`<ul class="small warn-text">${words.checks.map(c => html`<li>${c}</li>`)}</ul>` : ''}
+    <p class="small muted">${style ? 'A new style needs new footage, so this variant is a shot list: it shows its estimate and waits for Dumitru\'s approval before anything is paid.'
+    : 'New words over its parent\'s footage, rendered on this laptop at no charge.'}</p>
+    ${again ? html`<form method="post" action="/productions/${p.id}/again"><button>${label}</button></form>` : ''}
+  </section>`;
+}
+
 productions.get('/productions', requireUser, (req, res) => {
   const list = production.list();
   const ready = production.readiness();
@@ -198,7 +273,8 @@ productions.get('/productions', requireUser, (req, res) => {
     <section class="card"><h2>Adapt your own footage or photo</h2>${uploadForm()}</section>
     <section class="card"><div class="table-wrap"><table class="tbl"><thead><tr><th>Production</th><th>From</th><th>Status</th><th class="num">Cost</th><th>Files</th></tr></thead><tbody>
       ${list.map(p => html`<tr><td class="concept-cell"><a href="/productions/${p.id}">#${p.id} ${p.title || 'Untitled'}</a><span class="meta">${kindLabel(p)} · ${localTime(p.created_at)}${p.auto ? ' · written automatically' : ''}</span></td>
-        <td>${p.radar_item_id ? html`<a href="/radar/${p.radar_item_id}">Radar #${p.radar_item_id}</a>${p.adaptation !== null ? ` · adaptation ${p.adaptation + 1}` : ''}` : 'upload'}</td>
+        <td>${p.parent_id ? html`<a href="/productions/${p.parent_id}">Variant of #${p.parent_id}</a><span class="meta">${axisLabel(p)}</span>`
+    : p.radar_item_id ? html`<a href="/radar/${p.radar_item_id}">Radar #${p.radar_item_id}</a>${p.adaptation !== null ? ` · adaptation ${p.adaptation + 1}` : ''}` : 'upload'}</td>
         <td>${statusPill(p)}${p.stage ? html`<span class="meta">${p.stage}</span>` : ''}</td>
         <td class="num">${p.status === 'done' ? usd(p.cost_usd) : p.kind === 'generate' && p.estimate_usd !== null ? `~${usd(p.estimate_usd)}` : '–'}</td>
         <td>${json(p.outputs, []).map((o, k) => html`<a href="/productions/${p.id}/file/${k}?download=1">${o.label}</a> `)}</td></tr>`)}
@@ -219,10 +295,12 @@ productions.get('/productions/:id', requireUser, (req, res) => {
   const spent = production.monthSpent();
   const busy = ['running', 'writing'].includes(p.status) || p.script_status === 'pending';
   const waiting = production.canPickUp(p);
+  const parent = p.parent_id ? production.get(p.parent_id) : null;
   res.send(page(req, `Production #${p.id}`, html`
     ${flash(req)}
-    ${pageHead({ back: item ? [`/radar/${item.id}`, `Radar #${item.id}`] : ['/productions', 'Productions'], title: p.title || `Production #${p.id}`, pill: statusPill(p),
-      lead: `${kindLabel(p)} · ${p.duration} s${ad ? ` · "${ad.hook}"` : ''}` })}
+    ${pageHead({ back: parent ? [`/productions/${parent.id}`, `Production #${parent.id}`] : item ? [`/radar/${item.id}`, `Radar #${item.id}`] : ['/productions', 'Productions'],
+      title: p.title || `Production #${p.id}`, pill: statusPill(p), lead: `${kindLabel(p)} · ${p.duration} s${ad ? ` · "${ad.hook}"` : ''}` })}
+    ${variantCard(p, parent, busy)}
     ${p.status === 'error' || p.script_status === 'error' ? html`<section class="card"><p class="bad-text">${p.error || p.script_error}</p>
       ${waiting ? html`<p>The video was already paid for and Hypit keeps making it. Picking it up costs nothing; generating it again would pay again.</p>
         <form method="post" action="/productions/${p.id}/pick-up"><button class="primary">Pick up the video</button></form>` : ''}</section>` : ''}
@@ -231,10 +309,11 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         ? 'The engine checks it every few seconds and exports the video once Hypit has finished it. Nothing new is paid.'
         : 'A video takes about 2 minutes per shot: the first frames, then the clips one at a time, then a local render.'}</p>` : ''}</section>` : ''}
     ${outputsView(p)}
+    ${iterateCard(p)}
     ${checksView(p)}
     ${songCard(p)}
     ${p.kind === 'generate' ? html`
-      <section class="card"><div class="card-head"><h2>Shot list</h2>${item && ad && !busy && !waiting && p.status !== 'running' ? developForm(item.id, p.adaptation, ad, p) : ''}</div>
+      <section class="card"><div class="card-head"><h2>Shot list</h2>${item && ad && !p.parent_id && !busy && !waiting && p.status !== 'running' ? developForm(item.id, p.adaptation, ad, p) : ''}</div>
         ${sc ? shotListView(sc, Boolean(p.mascot)) : ''}
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
         ${warnings.length ? html`<details><summary class="small">${warnings.length} copy and realism check${warnings.length > 1 ? 's' : ''} (warnings: read them before generating)</summary><ul class="small muted">${warnings.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
@@ -249,16 +328,16 @@ productions.get('/productions/:id', requireUser, (req, res) => {
             <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve spending about ${usd(est.usd)} from the Cloudflare credits</label>
             <button class="primary">Generate the video</button></form>`}
         <p class="small muted">No automatic retries: a failed shot is reported, and a new attempt pays again for what ran.</p></section>` : ''}` : html`
-      <section class="card"><h2>Your ${p.upload_kind}</h2>
+      <section class="card"><h2>${p.kind === 'variant' ? 'The footage and the new words' : `Your ${p.upload_kind}`}</h2>
         ${p.upload_kind === 'photo' ? html`<img class="kit" src="/productions/${p.id}/source" alt="">` : html`<video class="kit" src="/productions/${p.id}/source" controls playsinline preload="metadata"></video>`}
         ${overlay ? html`<h3>The words</h3><ul class="plain">${overlay.beats.map(b => html`<li>${b.start}–${b.end} s · <span class="${b.style === 'coral' ? 'coral-text' : ''}">${b.text}</span></li>`)}</ul>
           <p><b>End card:</b> ${overlay.cta} · <b>Caption:</b> ${overlay.caption}</p>
           ${overlay.fit_note ? html`<p class="small warn-text">${overlay.fit_note}</p>` : ''}` : ''}
       </section>`}
-    ${ad ? html`<section class="card"><h2>The adaptation</h2><p><b>${ad.title}</b></p><p class="hook small-hook">${ad.hook}</p><p class="small">${ad.beats}</p><p class="small muted">${ad.why}</p></section>` : ''}
+    ${ad ? briefView(ad) : ''}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
       ${admin && !busy ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this production and its files</button></form>` : ''}</section>
-  `, { refresh: busy ? 5 : 0 }));
+  `, { refresh: busy || production.variantsBusy(p.id) ? 5 : 0 }));
 });
 
 productions.post('/radar/:id/adaptations/:n/develop', requireUser, (req, res) => {
@@ -322,6 +401,37 @@ productions.post('/productions/:id/mix', requireUser, async (req, res) => {
   } catch (e) { back(res, `/productions/${id}#song`, e.message, true); }
 });
 
+// Iterate: anyone logged in. One Claude call per batch; the free axes render here, style only writes shot lists.
+// Free: the clips come out of the video's own Hypit build and are cut together here.
+productions.post('/productions/:id/footage', requireUser, async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    await production.rebuildFootage(id);
+    back(res, `/productions/${id}#iterate`, 'The footage without text is ready: caption, offer, pain point and tone can vary it now.');
+  } catch (e) { back(res, `/productions/${id}#iterate`, e.message, true); }
+});
+
+productions.post('/productions/:id/iterate', requireUser, async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const axis = String(req.body.axis || '');
+    const ids = await production.createVariants(id, { axis, count: Number(req.body.count) || 3, userId: req.user.id });
+    spawn(production.runVariants(id, ids, { note: req.body.note }));
+    const n = ids.length === 1 ? 'one variant' : `${ids.length} variants`;
+    back(res, `/productions/${id}#iterate`, production.AXES[axis].free ? `Claude is writing ${n}. They render here at no charge; the page updates by itself.`
+      : `Claude is writing ${n} in new styles. Each becomes a shot list with its estimate, for Dumitru to approve.`);
+  } catch (e) { back(res, `/productions/${id}#iterate`, e.message, true); }
+});
+
+// A failed variant: rendered again (free) or written again on its own; a style variant writes its shot list again.
+productions.post('/productions/:id/again', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    spawn(production.retryVariant(id));
+    back(res, `/productions/${id}`, 'Started again. The page updates by itself.');
+  } catch (e) { back(res, `/productions/${id}`, e.message, true); }
+});
+
 productions.post('/productions/:id/delete', requireUser, requireAdmin, (req, res) => {
   try { production.remove(Number(req.params.id)); back(res, '/productions', 'Deleted.'); } catch (e) { back(res, `/productions/${Number(req.params.id)}`, e.message, true); }
 });
@@ -334,7 +444,7 @@ productions.get('/productions/:id/file/:n', requireUser, (req, res) => {
   if (!file || !fs.existsSync(file)) return res.status(404).end();
   if (req.query.download) {
     const slug = String(p.title || 'production').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'production';
-    const suffix = o.kind === 'image' ? '-static' : o.kind === 'sheet' ? '-contact-sheet' : o.song ? '-with-song' : '';
+    const suffix = o.kind === 'image' ? '-static' : o.kind === 'sheet' ? '-contact-sheet' : o.kind === 'footage' ? '-footage' : o.song ? '-with-song' : '';
     return res.download(file, `FeedMe-${p.id}-${slug}${suffix}${path.extname(o.file)}`);
   }
   res.sendFile(file);
@@ -355,7 +465,7 @@ productions.get('/productions/:id/source', requireUser, (req, res) => {
 // For the Radar page: the latest production for each adaptation of one save.
 export const latestByAdaptation = itemId => {
   const byN = {};
-  for (const p of all(`SELECT * FROM productions WHERE radar_item_id = ? AND kind = 'generate' ORDER BY id DESC`, itemId)) byN[p.adaptation] ??= p;
+  for (const p of all(`SELECT * FROM productions WHERE radar_item_id = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC`, itemId)) byN[p.adaptation] ??= p;
   return byN;
 };
 export const uploadsFor = itemId => all(`SELECT * FROM productions WHERE radar_item_id = ? AND kind = 'upload' ORDER BY id DESC`, itemId);

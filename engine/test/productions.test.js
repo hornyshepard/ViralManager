@@ -207,7 +207,7 @@ test('only Dumitru generates, after ticking the estimate, within the monthly cap
   assert.match(svml, /<space:Canvas id="vertical" width="1080" height="1920"\/>/);
 
   const out = JSON.parse(done.outputs);
-  assert.deepEqual(out.map(o => o.kind), ['video', 'sheet'], 'the video and its contact sheet');
+  assert.deepEqual(out.map(o => o.kind), ['video', 'footage', 'sheet'], 'the video, its footage without text and its contact sheet');
   const checked = JSON.parse(done.qa).videos[out[0].file];
   assert.equal(checked.checks.find(c => c.name === 'Size').note, '360×640: below 1080×1920, so text looks soft', 'the fake clip is small');
   assert.equal(checked.checks.find(c => c.name === 'Sound').note, 'no sound track', 'a generated video is expected to have sound');

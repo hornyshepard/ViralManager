@@ -11,6 +11,7 @@ import * as playbook from './playbook.js';
 import { learningsText } from './learnings.js';
 import * as trace from './trace.js';
 import * as production from './production.js';
+import * as adapt from './adapt.js';
 import { LINE_MAX_WORDS } from './copylint.js';
 
 const log = (...a) => console.log('[job]', ...a);
@@ -118,6 +119,9 @@ async function writeAnalysis(id, pack) {
     trace.finish({ kb_cited: out.kb_refs, items: out.adaptations.length });
     return out;
   });
+  // The adaptations written in detail or saved from the chat stay, at their index (lib/adapt.js).
+  const latest = one('SELECT analysis FROM radar_items WHERE id = ?', id);
+  a.adaptations = adapt.keepDeep(json(latest?.analysis, null), a.adaptations);
   run(`UPDATE radar_items SET analysis = ?, analysis_status = 'done', analysis_error = NULL, analysis_mode = ?, analysis_stage = NULL,
        status = CASE WHEN status = 'new' THEN 'analyzed' ELSE status END WHERE id = ?`, JSON.stringify(a), modes.claude, id);
   autoDevelop(id, a);
@@ -327,9 +331,10 @@ export function recoverInterrupted() {
   run(`UPDATE sprints SET lines_status = 'error', lines_error = 'Interrupted by a restart. Write them again.' WHERE lines_status = 'pending'`);
   run(`UPDATE concepts SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending'`);
   production.recover();
+  const adapted = adapt.recover();
   for (const r of radar) spawn(analyzeRadar(r.id));
   if (radar.length || t || c) log(`recovered after restart: ${radar.length} radar analyses queued, ${t} tension runs and ${c} concept runs reset`);
-  return { radar: radar.length, tensions: Number(t), concepts: Number(c) };
+  return { radar: radar.length, tensions: Number(t), concepts: Number(c), adapt: adapted };
 }
 
 // Fire-and-forget with error capture; returns the promise so tests can await it.

@@ -177,6 +177,235 @@ ${anatomy.spec()}`, { maxTokens: 4500, images, task: 'analysis' });
   return a;
 }
 
+// ---------------------------------------------------------------- radar: adapt in detail, and the adaptation chat (lib/adapt.js)
+// A save's adaptations in calls of their own (system/CONTENT-BRAIN.md, section 5). Claude reads the rulebook first, then
+// the whole analysis, the video pack and its frames, the original's pacing and sound, the curator's note, Learnings, the
+// slip-box notes for scripts, the ADC notes and the adaptations the save already has. Each adaptation rebuilds the
+// original's timed beats on FeedMe's words at the original's pace, names its anchor, funnel stage and use, and says what
+// the team films when it is not generated. adaptDeep writes 2-3 at a time; adaptChat answers the team's own request
+// with one plan and what it needs from them. The timed beats are kept in `timed_beats`; `beats` stays a one-line
+// summary, as older readers expect (the overlay prompt, the production page). ADAPT holds every value an adaptation
+// may take, under one name.
+export const ADAPT = { min: 2, max: 8, count: 3, funnel: ['TOFU', 'MOFU', 'BOFU'], uses: ['organic', 'ad', 'both'],
+  formats: ['video', 'photo', 'carousel'], routes: ['generate', 'film', 'photo'], needs: ['film', 'send', 'confirm', 'decide'] };
+// TikTok's name for a creator's own audio, in the languages the Radar sees: often their voice, never a song to reuse.
+const OWN_SOUND = /^\s*(original sound|origineel geluid|son original|sonido original|suono originale|originalton|som original)\b/i;
+const tenths = n => Math.round(n * 10) / 10;
+const adaptNum = (v, lo, hi) => { const n = Number(v); return v === null || v === undefined || v === '' || !Number.isFinite(n) ? null : tenths(Math.min(hi, Math.max(lo, n))); };
+
+// The original's pacing and sound, measured in its video pack: what an adaptation is matched to.
+export function originalPacing(pack) {
+  if (!pack || pack.failed) return null;
+  const d = adaptNum(pack.duration, 0, 3600) || null;
+  const words = adaptNum(pack.speech?.words, 0, 100000);
+  const song = pack.stats?.music ? String(pack.stats.music).slice(0, 200) : null;
+  return { duration_s: d, cuts: adaptNum(pack.cuts, 0, 10000), avg_shot_s: adaptNum(pack.avg_shot_s, 0, 3600), words,
+    words_per_second: d && words !== null ? tenths(words / d) : null, song, own_sound: song ? OWN_SOUND.test(song) : null };
+}
+export const pacingText = o => (o ? [o.duration_s !== null && `${o.duration_s} s`, o.cuts !== null && `${o.cuts} cut${o.cuts === 1 ? '' : 's'}`,
+  o.avg_shot_s !== null && `about ${o.avg_shot_s} s a shot`, o.words !== null && `${o.words} spoken word${o.words === 1 ? '' : 's'}`,
+  o.words_per_second !== null && `${o.words_per_second} words a second`].filter(Boolean).join(', ') : '');
+
+// Bad values are dropped, never guessed: an unknown funnel stage or use is null. An adaptation without a title, a hook
+// or timed beats is dropped whole. Only a route the team shoots keeps a film list.
+export function cleanDeep(x, original = null, kbNotes = []) {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+  let route = playbook.pick(x.route, ADAPT.routes);
+  const format = playbook.pick(x.format, ADAPT.formats);
+  if (route === 'film' && (format === 'photo' || format === 'carousel')) route = 'photo';
+  const timed = arr(x.beats, 8).filter(b => b && typeof b === 'object')
+    .map(b => ({ t: str(b.t, 20).trim(), role: str(b.role, 60).trim(), ours: str(b.ours, 300).trim(), on_screen: str(b.on_screen, 160).trim() }))
+    .filter(b => b.ours);
+  const s = typeof x.sound === 'string' ? { kind: 'ambience', name: x.sound } : x.sound || {};
+  const kind = playbook.pick(s.kind, ['tiktok', 'ambience']);
+  const name = str(s.name, 200).trim();
+  const note = str(s.note, 300).trim();
+  const sound = kind === 'tiktok' && (name || original?.song) ? { kind, name: name || original.song, note }
+    : name ? { kind: 'ambience', name, note } : null;
+  const film = route === 'film' || route === 'photo' ? arr(x.film_list, 12).filter(f => f && typeof f === 'object').map(f => ({
+    shot: str(f.shot, 200).trim(), framing: str(f.framing, 160).trim(), duration_s: adaptNum(f.duration_s, 0, 60),
+    who: str(f.who ?? f.who_props, 160).trim(), props: str(f.props, 200).trim(), tip: str(f.tip, 240).trim(),
+  })).filter(f => f.shot) : [];
+  const cuts = adaptNum(x.pacing?.cuts, 0, 99);
+  const out = {
+    title: str(x.title, 120).trim(), idea: str(x.idea, 300).trim(), ...cleanAnchor(x),
+    funnel: ADAPT.funnel.find(f => f === String(x.funnel ?? '').trim().toUpperCase()) || null, use: playbook.pick(x.use, ADAPT.uses),
+    format, route, hook: str(x.hook, 200).trim(),
+    beats: timed.map(b => `${b.role || b.t}: ${b.ours}`).join(' · ').slice(0, 600), timed_beats: timed,
+    caption: str(x.caption, 300).trim(), cta: str(x.cta, 60).trim(),
+    pacing: { duration_s: adaptNum(x.pacing?.duration_s, 1, 90), cuts: cuts === null ? null : Math.round(cuts), words_per_second: adaptNum(x.pacing?.words_per_second, 0, 6) },
+    sound, film_list: film, mascot: x.mascot === true, why: str(x.why, 400).trim(), risk: str(x.risk, 400).trim(),
+    kb_refs: validRefs(x.kb_refs, kbNotes), original,
+  };
+  return out.title && out.hook && timed.length ? out : null;
+}
+
+// "0-2s", "2–8 s", "8.5s-10s" → [start, end]; anything else → null.
+export const beatSpan = t => { const m = /^\s*(\d+(?:\.\d+)?)\s*s?\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)\s*s?\s*$/.exec(String(t || '')); return m && Number(m[2]) > Number(m[1]) ? [Number(m[1]), Number(m[2])] : null; };
+const nearestLength = (d, list) => list.reduce((b, x) => (Math.abs(x - d) < Math.abs(b - d) ? x : b), list[0]);
+
+// Demo adaptations: every field filled and marked, timed on the save's own structure, so the pages can be tested.
+function demoDeep(n, item, a, original, { from = 0, request = '' } = {}) {
+  const routes = ['generate', 'film', 'photo'];
+  const structure = a.structure?.length ? a.structure : [{ t: '0-2s', block: 'hook' }, { t: '2-6s', block: 'setup' }, { t: '6-9s', block: 'payoff' }];
+  const total = Math.max(...structure.map(b => beatSpan(b.t)?.[1] || 0), original?.duration_s || 0) || 10;
+  return Array.from({ length: n }, (_, j) => {
+    const i = from + j;
+    const route = request ? (/\b(footage|film|filmed|our own|photo)\b/i.test(request) ? 'film' : 'generate') : routes[i % routes.length];
+    const format = route === 'photo' ? (i % 2 ? 'carousel' : 'photo') : 'video';
+    const d = route === 'photo' ? 7 : route === 'generate' ? nearestLength(Math.min(total, 15), SCRIPT_DURATIONS) : Math.min(15, Math.max(5, Math.round(total)));
+    const k = d / total;
+    const beats = structure.map((b, m) => {
+      const sp = beatSpan(b.t);
+      return { t: sp ? `${tenths(sp[0] * k)}-${tenths(sp[1] * k)}s` : b.t, role: b.block || 'beat', ours: `[demo] ${b.block || 'beat'} of version ${i + 1}, on our own situation`,
+        on_screen: m === 0 ? `[demo] hook ${i + 1}: the group chat says anything` : m === structure.length - 1 ? '[demo] swipe. eat.' : '' };
+    });
+    return {
+      title: request ? `[demo] Your request: ${request.slice(0, 60)}` : `[demo] Version ${i + 1}: ${a.format_name || item.mechanism || 'the format'}`,
+      idea: `[demo] The original's mechanism on "${item.territory || 'Other'}", built on the swipe.`,
+      anchor: ['[demo] the swipe', '[demo] Surprise me', '[demo] the name play', '[demo] group ordering'][i % 4], anchor_words: '[demo] swipe',
+      funnel: request && /\bbofu\b/i.test(request) ? 'BOFU' : ADAPT.funnel[i % 3], use: ['organic', 'both', 'ad'][i % 3], format, route, beats,
+      hook: `[demo] hook ${i + 1}: the group chat says anything`, caption: '[demo] the thumb decides. #feedme', cta: 'just eat.',
+      pacing: { duration_s: d, cuts: Math.max(1, Math.round((original?.cuts ?? 3) * k)), words_per_second: original?.words_per_second ?? 0 },
+      sound: original?.song && !original.own_sound ? { kind: 'tiktok', name: original.song, note: '[demo] Add it in TikTok when posting; cut on its beats.' }
+        : { kind: 'ambience', name: '[demo] a quiet kitchen at night', note: '[demo] The original\'s sound is its creator\'s own audio.' },
+      film_list: route === 'generate' ? [] : [
+        { shot: '[demo] the phone on the table, the group chat open', framing: 'close-up, phone at chest height, vertical', duration_s: tenths(d / 2), who: 'Alina', props: 'a phone, two cold coffees', tip: '[demo] Daylight from a window, no flash.' },
+        { shot: '[demo] a thumb swipes a dish', framing: 'over the shoulder, vertical', duration_s: tenths(d / 2), who: 'Dumitru', props: 'the FeedMe app on the phone', tip: '[demo] Hold the phone still for 2 s at the end.' }],
+      mascot: route === 'generate' && i % 2 === 1, why: `[demo] Fits "${item.territory || 'Other'}" through the swipe.`, risk: '[demo] Without the swipe, any delivery app could post it.',
+    };
+  });
+}
+
+// What both calls read, in this order: the rulebook (it wins), the slip-box notes for scripts, Learnings, the save,
+// the analysis, the adaptations it already has, the original's pacing and sound, the video pack and the ADC notes.
+function adaptContext({ item, a, brand, pack, images, kbNotes, learnings, original }) {
+  const where = item.platform === 'instagram' ? 'Instagram' : 'TikTok';
+  const structure = (a.structure || []).map(b => `  ${b.t || '?'} · ${b.block || '-'} · ${b.what || '-'}${b.job ? ` (its job: ${b.job})` : ''}`).join('\n');
+  const existing = (a.adaptations || []).map((x, k) => `${k + 1}. ${x.title}: "${x.hook}"${x.route ? ` (${[x.route, x.format, x.funnel].filter(Boolean).join(', ')})` : ''}`).join('\n');
+  const pace = original
+    ? `THE ORIGINAL'S PACING (measured): ${pacingText(original)}.
+Its sound on ${where}: ${original.song ? `"${original.song}"${original.own_sound ? ' (an "original sound": the creator\'s own audio, often their voice)' : ' (a song)'}` : 'unknown'}.`
+    : "THE ORIGINAL'S PACING: not measured, because there is no video pack. Take it from the timed structure and say so in the risk.";
+  const seen = pack
+    ? `You CAN see the video through ${images.length} contact-sheet image(s), and you have its measurements and transcript below. You are not given its views, likes or shares, on purpose.\n\nVIDEO PACK\n${videopack.packBrief(pack, { blind: true })}`
+    : 'You have NOT seen the video, only the analysis and the data above.';
+  return `${RULEBOOK}
+${brand}
+
+${PLAYBOOK}
+${playbook.forTask('script')}
+
+What our own tests say so far:
+${learnings || 'No test evidence yet.'}
+
+A ${where} ${item.platform === 'instagram' ? 'post' : 'video'} saved by the brand's curator:
+- URL: ${item.url}
+- Creator: ${item.author_name || 'unknown'}
+- Caption / title: ${item.title || 'not available'}
+- Territory chosen by the curator: ${item.territory || '-'}
+- Mechanism chosen by the curator: ${item.mechanism || '-'}
+- Why it is "about us" (curator's note): ${item.why || '-'}
+
+THE ANALYSIS (an earlier reading of the video; the rulebook wins over it):
+- Format: ${a.format_name || '-'}. ${a.format_definition || ''}
+- What happens: ${a.video_summary || '-'}
+- Why it holds attention: ${a.mechanics || '-'}
+- Hook: visual: ${a.hook?.visual || '-'} | verbal: ${a.hook?.verbal || '-'} | on-screen text: ${a.hook?.on_screen_text || '-'} | why: ${a.hook?.why || '-'}
+- Timed structure of the original (time · beat · what happens):
+${structure || '  not recorded'}
+- Keep: ${a.keep || '-'}
+- Avoid: ${a.avoid || '-'}
+- Weak points: ${(a.weak_points || []).join(' | ') || '-'}
+
+THE ADAPTATIONS THIS SAVE ALREADY HAS (numbered as on its page):
+${existing || '-'}
+
+${pace}
+
+${seen}
+${kbBlock(kbNotes, 'the adaptations')}`;
+}
+
+const adaptRules = (maxSeconds, photoSeconds) => `- Never copy the original's footage, sound bites, characters, voice or caption words. Keep the mechanism and remake the rest.
+- Never present an AI-generated person as a real customer. A review, testimonial or "I tried it" piece is route film with real people from the team, never route generate.
+- Claims: only what the rulebook's Offer section and the playbook note "Only say what is true" allow. A voucher names its own value from the Offer section, never "up to".
+- On-screen text, hooks, captions and end cards are in English, in the rulebook's Voice (lowercase, meme style, when the Voice says so).
+- Time each version to its own length: one beat per beat of the original, in the same order and proportions. A generated video is ${SCRIPT_DURATIONS.join(', ')} s long; a filmed one at most ${maxSeconds} s; a photo becomes a ${photoSeconds} s video and a static.
+- Match the original's rhythm: about the same seconds per shot and words per second. When the original is longer than our version, compress the beats and keep the rhythm.
+- Sound: when the original's sound is a song, suggest it as the TikTok sound to add when posting, with the cuts on its beats. An "original sound" is the creator's own audio: suggest it only when it is music without their voice and the trend runs on it; otherwise suggest an ambience.
+- BLOB, the illustrated mascot, is generated: a BLOB version is route generate.
+${ANCHOR_RULE}`;
+
+const adaptKeys = kbNotes => `title (a short name), idea (one sentence: the FeedMe version), ${ANCHOR_SPEC},
+funnel ("TOFU", "MOFU" or "BOFU", as the rulebook's funnel section defines them), use ("organic", "ad" or "both"),
+format ("video", "photo" or "carousel"), route ("generate": AI footage made in the platform; "film": the team films it with a phone; "photo": the team takes the photo or photos),
+beats (array of {t (the time span in OUR version, e.g. "0-1.5s"), role (the job of the original's beat at that point: hook, setup, turn, payoff, end card…), ours (what happens in our version: what the camera sees, who does what), on_screen (the exact on-screen text; empty when there is none)}: one per beat of the original, in order),
+hook (the first on-screen text; its first line at most 8 words; \\n for a line break), caption (under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words),
+pacing {duration_s, cuts, words_per_second (0 when nobody speaks)}: our version's, matched to the original's,
+sound {kind ("tiktok": the original's song, added in TikTok when posting; or "ambience"), name (the song's name exactly as given above, or the ambience in a few words), note (one sentence: how it lands, or why no song)},
+film_list (for route film or photo, else an empty array: what the team shoots, in order, plain enough for someone with a phone: array of {shot, framing (e.g. "close-up, phone at chest height, vertical"), duration_s, who (who is in it), props, tip}),
+mascot (true when BLOB carries this version better than people),
+why (why it works for FeedMe: one or two sentences), risk (what could make it generic or off-brand)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the adaptation is built on)' : ''}`;
+
+const adaptInputs = ({ pack, count }) => {
+  const hasPack = pack && !pack.failed;
+  return { n: Math.min(ADAPT.max, Math.max(ADAPT.min, Math.round(Number(count)) || ADAPT.count)), pack: hasPack ? pack : null, original: originalPacing(hasPack ? pack : null) };
+};
+
+// 2-3 new adaptations (more when asked), the strongest first. "More ideas" calls it again: the ones the save
+// already has are in the prompt, so the new ones go further instead of repeating them.
+export async function adaptDeep({ item, analysis: a, brand, pack = null, images = [], kbNotes = [], learnings = '', count = ADAPT.count, maxSeconds = 15, photoSeconds = 7 }) {
+  const { n, pack: p, original } = adaptInputs({ pack, count });
+  const clean = list => (Array.isArray(list) ? list : list?.adaptations || []).slice(0, n).map(x => cleanDeep(x, original, kbNotes)).filter(Boolean);
+  if (modes.claude === 'demo') {
+    const from = (a.adaptations || []).filter(x => x.deep).length;
+    return clean(demoDeep(n, item, a, original, { from })).map(x => ({ ...x, kb_refs: kbNotes.slice(0, 1).map(k => k.id) }));
+  }
+  const r = await ask(`${adaptContext({ item, a, brand, pack: p, images, kbNotes, learnings, original })}
+Write ${n} new FeedMe adaptations of this ${item.platform === 'instagram' ? 'post' : 'video'}, the strongest first. Go further than the adaptations it already has: do not repeat their idea or hook. Each keeps the original's mechanism and its timed structure, rebuilt on FeedMe's own situation and words, at the original's pace.
+- Spread them: different funnel stages where the format allows, and at least one route film or photo the team can shoot with a phone, unless the format cannot be filmed by us.
+${adaptRules(maxSeconds, photoSeconds)}
+Return a JSON array of ${n} objects, the strongest first, with keys:
+${adaptKeys(kbNotes)}.`,
+  { maxTokens: Math.max(16000, 2500 * n + 8000), timeoutMs: 360000, images, task: 'adapt' });
+  return clean(r);
+}
+
+// The adaptation chat: the team says what they want (what, how, from which material) and Claude answers with one
+// plan for it, in the same fields as an adaptation, and what it needs from them to deliver it. `messages` are the
+// conversation, oldest first, each { role: 'user' | 'assistant', name, text, plan }; the last one is answered.
+const cleanNeeds = v => arr(v, 10).filter(x => x && typeof x === 'object')
+  .map(x => ({ kind: playbook.pick(x.kind, ADAPT.needs) || 'confirm', item: str(x.item, 300).trim() })).filter(x => x.item);
+export async function adaptChat({ item, analysis: a, brand, pack = null, images = [], kbNotes = [], learnings = '', messages = [], maxSeconds = 15, photoSeconds = 7 }) {
+  const { pack: p, original } = adaptInputs({ pack, count: 1 });
+  const last = [...messages].reverse().find(m => m.role === 'user');
+  const clean = r => {
+    const plan = r?.plan ? cleanDeep(r.plan, original, kbNotes) : null;
+    return { reply: str(r?.reply, 1500).trim() || (plan ? `Here is a plan: ${plan.title}.` : ''), plan, needs: cleanNeeds(r?.needs) };
+  };
+  if (modes.claude === 'demo') {
+    const [plan] = demoDeep(1, item, a, original, { from: (a.adaptations || []).length, request: String(last?.text || '') });
+    return clean({ reply: `[demo] A plan for "${String(last?.text || '').slice(0, 80)}": the original's beats on our own footage, at its pace.`, plan,
+      needs: [{ kind: 'film', item: '[demo] 10 s of the table from above, phone vertical, daylight' }, { kind: 'confirm', item: '[demo] the voucher for this ad: €5, €10 or €15' }] });
+  }
+  const said = m => (m.role === 'assistant'
+    ? `[Claude] ${m.text}${m.plan ? `\n  (its plan: "${m.plan.title}": ${m.plan.idea || m.plan.hook}; route ${m.plan.route || '-'}, ${m.plan.funnel || '-'}; beats: ${m.plan.beats || '-'})` : ''}`
+    : `[${m.name || 'team'}] ${m.text}`);
+  const r = await ask(`${adaptContext({ item, a, brand, pack: p, images, kbNotes, learnings, original })}
+THE TEAM'S CHAT about adapting this save (oldest first; answer the last message). The team decides what to make, but its requests come after the rulebook: when one breaks a red line or claims what the Offer section does not, say so in the reply and plan the closest version that keeps the rules. The team may refer to an adaptation above by its number.
+${messages.slice(-10).map(said).join('\n')}
+
+Answer the last message as the brand's strategist. Write ONE adaptation plan that does exactly what they asked, rebuilt on the original's timed structure. When something is missing, still give your best plan and list what you need. When they ask to change an earlier plan, return the whole plan again with the change.
+${adaptRules(maxSeconds, photoSeconds)}
+Return a JSON object with keys:
+reply (2-5 short sentences to the team: what you made and why, or the one question that blocks you; plain text, no markdown),
+plan (one adaptation, or null when nothing can be planned yet; an object with keys: ${adaptKeys(kbNotes)}),
+needs (array of what you need from the team to deliver this plan, each {kind ("film": footage or photos to shoot; "send": material to send, such as existing footage, a screenshot or a file; "confirm": a fact to confirm; "decide": a decision to take), item (one concrete line, e.g. "10 s of the lunch table from above, phone vertical")}; empty when nothing is missing).`,
+  { maxTokens: 16000, timeoutMs: 300000, images, task: 'adapt_chat' });
+  return clean(r);
+}
+
 // ---------------------------------------------------------------- tensions
 export async function groupTensions(items, brand) {
   if (modes.claude === 'demo') {
@@ -435,6 +664,100 @@ The words are typeset over it in the FeedMe codes; the last ${OVERLAY_END} s are
 Return a JSON object with keys: title (a short name for this post), beats (array of 1-3 {start, end, text, style: "white" or "coral"}: on-screen text in order, between 0 and ${Math.max(0.6, duration - OVERLAY_END)} s, the first starting by 1.0 s, at most 7 words each, never covering the end card),
 cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), fit_note (one sentence when the picture could not carry the adaptation, else empty)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the words are built on)' : ''}.`, { maxTokens: 4000, images, task: 'overlay' });
   return cleanOverlay(r, duration, kbNotes);
+}
+
+// ---------------------------------------------------------------- variants of a finished piece (lib/production.js, iterate)
+// One thing changes and the rest stays (creative/5-refine/refine-iterate.md; system/CONTENT-BRAIN.md, phase 4: one
+// material build, many variants). The footage and the timing stay for every axis but style: a new style needs new
+// footage, so its variants become generated drafts with a shot list and an estimate. A variant is cleaned like an overlay:
+// its words within the footage, at most `maxBeats` beats, the end card in the last 1.6 s.
+export const VARIANT_AXES = {
+  caption: { label: 'Caption', free: true, hint: 'a new hook and new beats, same picture and timing',
+    brief: 'the words: a new hook and new beat texts. Keep the picture, the timing of every beat and the idea.' },
+  offer: { label: 'Offer', free: true, hint: 'the €5, €10 or €15 sign-up voucher on the end card and one beat',
+    brief: 'the offer: the end card and one beat carry the sign-up voucher given for that variant, with its call to action. Name exactly that value in euros and no other amount, never "up to". Claim only what the rulebook\'s Offer section says.' },
+  pain: { label: 'Pain point', free: true, hint: 'each leads with another pain point or false belief',
+    brief: 'the pain point: each variant leads with a different pain point or false belief from the rulebook\'s ICP and Audience sections, in the people\'s own words. variant_note names it.' },
+  tov: { label: 'Tone of voice', free: true, hint: 'each in another tone that still fits the Voice',
+    brief: 'the tone of voice: each variant says the same thing in a different tone that still fits the rulebook\'s Voice (for example lowercase meme, deadpan, hype, wholesome). variant_note names the tone.' },
+  style: { label: 'Style', free: false, hint: 'a new look needs new footage',
+    brief: 'the visual style of new footage: how it is filmed or drawn (for example a phone POV at night with the flash on, stop-motion on a table, BLOB as a doodle in a real place). variant_note describes the style in one plain sentence a shot list can follow; the words fit that style.' },
+};
+export const VOUCHERS = [5, 10, 15];
+export const VARIANTS_MAX = 5;
+
+// An amount in euros, also "up to €15", "10 euro" or "€7,50": an offer variant names only its own voucher.
+const AMOUNT = /(?:up\s+to\s+)?(?:€\s?\d+(?:[.,]\d{1,2})?|\b\d+(?:[.,]\d{1,2})?\s?(?:€|eur(?:os?)?\b))/gi;
+export const fixVoucher = (text, value) => String(text ?? '').replace(AMOUNT, `€${value}`);
+const names = (text, value) => new RegExp(`€${value}(?!\\d|[.,]\\d)`).test(String(text ?? ''));
+// What an offer variant misses: the voucher on the end card and on one beat. Shown on the variant; it never blocks.
+export function voucherIssues(v, value) {
+  return [!names(v.cta, value) && `the end card does not name the €${value} voucher`,
+    !v.beats.some(b => names(b.text, value)) && `no beat names the €${value} voucher`].filter(Boolean);
+}
+
+export function cleanVariant(r, { duration, maxBeats = 3, axis, voucher = null, kbNotes = [] }) {
+  const until = Math.max(0.6, duration - OVERLAY_END);
+  const t = v => Math.round(Math.min(until, Math.max(0, Number(v) || 0)) * 10) / 10;
+  const fix = s => (voucher ? fixVoucher(s, voucher) : String(s ?? ''));
+  const beats = arr(r?.beats, maxBeats).map(b => ({ start: t(b?.start), end: t(b?.end), text: str(fix(b?.text), 120).trim(), style: b?.style === 'coral' ? 'coral' : 'white' }))
+    .filter(b => b.text && b.end - b.start >= 0.5).sort((a, b) => a.start - b.start);
+  const v = { title: str(r?.title, 120).trim(), duration, beats, cta: str(fix(r?.cta), 60).trim(), caption: str(fix(r?.caption), 300).trim(),
+    variant_note: voucher ? `€${voucher} sign-up voucher` : str(r?.variant_note, 300).trim(), ...cleanAnchor(r), axis, voucher,
+    kb_refs: kbNotes.length ? validRefs(r?.kb_refs ?? (modes.claude === 'demo' ? [kbNotes[0].id] : []), kbNotes) : [] };
+  return { ...v, checks: voucher ? voucherIssues(v, voucher) : [] };
+}
+
+// `parent` is the finished piece's words { title, beats, cta, caption }; `vouchers` the value of each offer variant, in
+// order; `taken` what its other variants already use (a pain point, a tone or a style), when one variant is written again.
+// Returns one variant per position, in order; a variant with no words is null, so each keeps its place and its voucher.
+const DEMO_NOTES = {
+  pain: ['[demo] "choosing is part of the fun"', '[demo] the group chat never decides', '[demo] all delivery apps are the same', '[demo] endless menus', '[demo] the same three orders'],
+  tov: ['lowercase meme', 'deadpan', 'hype', 'wholesome', 'chaotic group chat'],
+  style: ['[demo] a phone POV at night with the flash on', '[demo] stop-motion on a kitchen table', '[demo] BLOB as a doodle in a real student kitchen', '[demo] a flash-lit photo dump', '[demo] one top-down shot of the table'],
+};
+export async function writeVariants({ brand, axis, count = 3, note = '', parent, kind = 'video', duration, images = [], adaptation = null, source = '', vouchers = [], taken = [], kbNotes = [], learnings = '' }) {
+  const spec = Object.hasOwn(VARIANT_AXES, axis) ? VARIANT_AXES[axis] : null;
+  if (!spec) throw new ClaudeError(`Unknown variant axis: ${axis}`);
+  const n = Math.min(VARIANTS_MAX, Math.max(1, Number(count) || 3));
+  const own = parent?.beats || [];
+  const maxBeats = Math.min(6, Math.max(3, own.length));
+  const until = Math.max(0.6, duration - OVERLAY_END);
+  const clean = list => (Array.isArray(list) ? list : list?.variants || []).slice(0, n)
+    .map((r, i) => cleanVariant(r, { duration, maxBeats, axis, voucher: axis === 'offer' ? vouchers[i] ?? VOUCHERS[i % VOUCHERS.length] : null, kbNotes }))
+    .map(v => (v.beats.length || v.cta ? v : null));
+  if (modes.claude === 'demo') {
+    const timing = own.length ? own : [{ start: 0.2, end: Math.min(3, until), style: 'white' }, { start: Math.min(3.2, until - 0.6), end: until, style: 'coral' }];
+    const notes = (DEMO_NOTES[axis] || []).filter(x => !taken.includes(x));
+    return clean(Array.from({ length: n }, (_, i) => {
+      const value = vouchers[i] ?? VOUCHERS[i % VOUCHERS.length];
+      const text = k => (axis === 'offer' && k === timing.length - 1 ? `[demo] €${value} when you sign up` : `[demo] ${spec.label.toLowerCase()} ${i + 1}: ${(own[k]?.text || 'swipe. eat.').replace(/^\[demo\]\s*/, '')}`);
+      return { title: `[demo] ${parent?.title?.replace(/^\[demo\]\s*/, '') || 'Variant'} · ${spec.label.toLowerCase()} ${i + 1}`,
+        beats: timing.map((b, k) => ({ start: b.start, end: b.end, style: b.style, text: text(k) })),
+        cta: axis === 'offer' ? `sign up, get €${value}` : parent?.cta || 'Stop scrolling. Just eat.',
+        caption: `[demo] variant ${i + 1}. #FeedMe`, variant_note: notes[i % Math.max(1, notes.length)] || '', anchor: '[demo] the swipe', anchor_words: '[demo] swipe' };
+    }));
+  }
+  const timed = own.map(b => `  ${b.start}-${b.end} s (${b.style === 'coral' ? 'coral' : 'white'}): "${b.text}"`).join('\n') || '  -';
+  const offer = axis === 'offer' ? `\nThe voucher of each variant, in order: ${Array.from({ length: n }, (_, i) => `variant ${i + 1}: €${vouchers[i] ?? VOUCHERS[i % VOUCHERS.length]}`).join(', ')}. Each names only its own value.` : '';
+  const r = await ask(`${RULEBOOK}
+${brand}
+
+${PLAYBOOK}
+${playbook.forTask('iterate')}
+
+${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${source ? `${source}\n\n` : ''}${adaptation ? `The adaptation it was made from: ${adaptation.title}: "${adaptation.hook}". Beats: ${adaptation.beats || '-'}. Why: ${adaptation.why || '-'}\n\n` : ''}A finished FeedMe ${kind} (${duration} s): "${parent?.title || '-'}". You see its footage above as ${kind === 'photo' ? 'a photo' : 'a sheet of frames, in time order'}, without its words.
+- Its words on screen, timed:
+${timed}
+- End card: "${parent?.cta || '-'}"
+- Caption: "${parent?.caption || '-'}"
+${kbBlock(kbNotes, 'the variants')}
+Write ${n} variant${n > 1 ? 's' : ''} of it. Each changes one thing, ${spec.brief}
+Everything else stays: ${axis === 'style' ? 'the idea and what made it work' : 'the footage, the idea and what made it work'}. The variants differ from each other, so each one tests something.${offer}${taken.length ? `\nIts other variants already use: ${taken.join('; ')}. Do not repeat them.` : ''}${note ? `\nA note from the team: ${note}` : ''}
+${ANCHOR_RULE}
+The words are typeset over the footage in the FeedMe codes; the last ${OVERLAY_END} s are the end card. Describe only what the footage shows.
+Return a JSON array of ${n} objects with keys: title (a short name for this variant), beats (array of 1-${maxBeats} {start, end, text, style: "white" or "coral"}: on-screen text in order, between 0 and ${until} s, the first starting by 1.0 s, at most 7 words each${axis === 'caption' || axis === 'style' ? '' : '; keep the timings above where they fit'}), cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), variant_note (${axis === 'offer' ? 'empty' : axis === 'caption' ? 'one short phrase: what the new hook tries' : 'see above'}), ${ANCHOR_SPEC}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the variant is built on)' : ''}.`, { maxTokens: 6000, images, task: 'iterate' });
+  return clean(r);
 }
 
 // ---------------------------------------------------------------- campaign lines

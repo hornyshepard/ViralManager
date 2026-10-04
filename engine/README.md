@@ -255,6 +255,19 @@ Could another brand post this unchanged? If it could, it is generic. The questio
   - The page shows a short checklist per video: pass, warn or fail, with the reason. Black for 2 s or more, or for more than 10% of the video, fails. A still picture for 4 s, a silence of 2.5 s, loudness more than 4 LU from -14 LUFS, a true peak above -0.5 dB, a size under 1080×1920 or a wrong length warn. Silence counts only when the video should have sound: a photo has none of its own.
   - A **contact sheet** (6 frames: the hook, the cuts and evenly spaced frames, with their times under it) is saved as the output "Contact sheet".
   - A warning or a failure never blocks the video. It is shown.
+- **Iterate: variants of a finished video.** A finished production's page has an **Iterate** card. Pick what changes, how many (1 to 5, 3 by default) and an optional note. Each variant changes one thing and keeps what worked (`creative/5-refine/refine-iterate.md`).
+  - **The axes:**
+    - **caption**: a new hook and new beats, with the same picture and timing;
+    - **offer**: the end card and one beat carry the sign-up voucher, €5, €10 or €15. Each variant names only its own value, never "up to", and the values are spread over the batch. Another amount in Claude's answer is replaced by the variant's own; a missing voucher is shown as a warning;
+    - **pain point**: each variant leads with another pain point or false belief from the rulebook's ICP and Audience sections;
+    - **tone of voice**: each variant is in another tone that still fits the Voice, for example lowercase meme, deadpan, hype or wholesome;
+    - **style**: a new look needs new footage, so it is not rendered here.
+  - **One Claude call per batch** (`claude.writeVariants`, task `iterate`, about $0.05 to $0.10). Claude gets the rulebook first, the parent's words with their timing, its end card and caption, the adaptation, the axis and a sheet of frames of the footage. Then the swap test judges the variants' hooks once, and each variant shows its verdict.
+  - **Free axes** (caption, offer, pain point, tone) put the new words over the parent's own footage and render on this laptop, at no charge. For an upload that is its file. For a generated video it is its **Footage without text**: every generated video now asks Hypit for a second render of the same timeline without the words (the `clean` target). The clips are made once, so it costs nothing more. A video made before this gets it back with **Make the footage without text**: its clips are exported from its own Hypit build and cut together here on the shot list's timing, at 1080×1920. It costs nothing.
+  - **Style** becomes a generated draft per variant, with its shot list in that style and its estimate. Dumitru approves the spend like any generated video. The page says "paid: shows an estimate first".
+  - **A variant is a production of its own** (`kind = 'variant'`, or a generated draft for a style). It keeps its parent's Radar save and adaptation, so it belongs to the same content unit. It is checked like any video and gets the parent's song: the same TikTok sound, or the same song file mixed in. Its page says "Variant of #N (axis)", and the parent's page shows all its variants with the player, the axis, the note, the swap verdict, the checks, the song and the downloads.
+  - **Files:** each variant has its own link to the footage and the song file. Deleting the parent or a variant never takes the other's files.
+  - **A restart:** a variant being rendered by Hypit is picked up, like any build. One being written or waiting to render is marked. Its page then offers **Write it again** or **Render it again**; a style variant offers **Write the shot list again**.
 - **Everything stays in the platform.** The Productions list shows each production's source, status, cost and files. Each page shows the shot list or the words, the progress, the player and **Download** buttons with readable file names.
 - **Words on screen** are broken into lines at spaces in code, because Hypit's own wrapping can split a word ("decid / e").
 
@@ -305,6 +318,31 @@ A **content unit** is one Radar save and everything made from it: the original, 
 - For each unit, the 12 ads that fit it best go to Claude: the overlap of the unit's words with each ad's title, hook, categories and search, plus the strength of its proof (days run first, then the reach percentile; views for organic posts). At most 3 come from one brand. The brands' patterns (their most common hooks, angles and personas) come with them.
 - Claude learns their mechanism and never copies their words, footage or brand. Without a library, the page says so and the ads are written without it.
 - Check Spyglass's terms before automating the refresh.
+
+## Adapt in detail and the adaptation chat
+
+A Radar save is a content unit: analyse, adapt, produce. **Adapt in detail** (`lib/adapt.js`, `claude.adaptDeep`) writes adaptations in a Claude call of their own, after the analysis.
+
+- **What Claude reads**, in this order: the rulebook (it wins); the slip-box notes for scripts, with "Only say what is true"; Learnings; the save and the curator's note; the whole analysis (format, mechanics, the timed structure, the hook, keep and avoid); the adaptations the save already has; the original's pacing (length, cuts, seconds per shot, words per second) and its sound; the video pack without views, with the transcript and up to 3 contact sheets; the ADC notes.
+- **2-3 at a time.** "Adapt in detail" writes 2-3, the strongest first. **More ideas** writes 2-3 more, different from the ones before, only when someone clicks it.
+- **Each adaptation has:**
+  - title, idea, anchor, funnel stage (TOFU, MOFU or BOFU) and use (organic, ad or both);
+  - format (video, photo or carousel) and how it is made: AI footage, filmed by the team, or the team's photo;
+  - the beats, timed on the original's structure: the original beat's job, what happens in ours, the exact on-screen text;
+  - the hook, the caption and the end card;
+  - the pacing, matched to the original;
+  - the sound: the original's song as the TikTok sound to add when posting, or an ambience (a creator's own "original sound" is not reused);
+  - a film list for what the team shoots: the shot, framing, length, who, props and a tip, as a checklist for a phone;
+  - BLOB or not, why it works and the risk.
+- **Brand check.** The hooks get the swap test; what another brand could post gets one rewrite, kept only when it passes and keeps its length. Both versions show on the card, with the copy checks.
+- **Stored with the analysis.** New adaptations are appended to the save's adaptations, never replacing one, so a production keeps pointing to the same one. "Analyze again" and relabelling keep them at their index.
+- **The adaptation chat.** On the save's page, Dumitru or Alina say what they want: what, how, and from which material ("our office lunch footage, BOFU, the €10 voucher, deadpan").
+  - Claude answers with one plan in the same fields, and with what it needs from the team: what to film or send, facts to confirm, a decision.
+  - The team answers and Claude refines; it reads the last 10 messages and the adaptations by number.
+  - **Save as adaptation** appends the plan, so "Write the shot list" and the upload work on it. Its hook gets the swap test, without a rewrite: the team chose the words.
+- **Production gets the detail.** The shot list and the words over an upload get the timed beats, the on-screen texts, the pacing target, the sound and the anchor. The beats are scaled to the length being made. A card for filmed footage or a photo shows the upload first. The shot list length starts at the one closest to the pacing target.
+- **Jobs.** Both run in the background with a status on the save; the page updates by itself. A restart marks them interrupted, and the button works again. Adaptations already appended stay.
+- **Cost per click:** one Claude call, about $0.10-0.20 with the frames, plus a swap test of a few cents. A chat message is one call. A cap of 60 clicks an hour stops a runaway loop. Demo mode writes `[demo]` adaptations and answers with every field.
 
 ## The "FeedMe Radar" iOS Shortcut
 
@@ -417,6 +455,24 @@ Twelve more suites:
   - a TikTok sound, suggested from a save and said in the download area;
   - a song file: the rights tick, the file type, the start point, then a mix with sound of the video's length at about -14 LUFS, mixed again and removed;
   - a video without sound getting the song as its only sound.
+- `test/unit-iterate.test.js` covers Iterate, with the same fake Hypit runner:
+  - the clean target in a generated Source and its Run, and "Footage without text" among the outputs;
+  - caption variants of a generated video rendered over that footage, with the same timing and no paid node;
+  - tone, pain point and offer variants of an upload, with their notes, swap verdicts and the parent's song;
+  - the offer axis: one voucher per variant, only €5, €10 or €15, and no other amount;
+  - the prompt, with a faked Claude answer;
+  - a variant of a photo, with its static and the song file mixed in;
+  - style variants as drafts with an estimate and no build;
+  - a restart while variants are written or rendered, and "again";
+  - one batch at a time, and a deleted parent.
+- `test/unit-adapt.test.js` covers adapt in detail and the chat, with a simulated Claude:
+  - the prompt: the rulebook first, the timed structure, the pacing, the song, the frames, no views;
+  - the parse keeps every field and drops bad values and bad adaptations; demo mode fills every field;
+  - 2-3 by default, "More ideas" appends, nothing is replaced, and a new analysis keeps them;
+  - the swap test and the one rewrite; a failed job and the restart;
+  - the page: the beats, pacing, sound, film list and the upload first for filmed footage;
+  - the shot list and an upload getting the beats, timing, sound and anchor;
+  - a chat message, its plan and needs, the history in the next prompt, "Save as adaptation", then the shot list and an upload from it.
 - `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.
