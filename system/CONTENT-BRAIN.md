@@ -115,3 +115,21 @@ Phase 1 comes first. It answers the test result directly, it costs almost nothin
 4. **Songs.** Decided on 4 Oct 2026: a person picks a specific song for each video; generated music is only the fallback. Still open: is the FeedMe TikTok account a business account (Commercial Music Library only), and do we keep a small library of song files we have the rights to?
 5. **UGC.** The funnel's MOFU names UGC; `create-claims` bans AI people shown as customers. Recommended: real people's footage through uploads, never AI customers.
 6. **Vetto with several brands** needs a commercial Hypit license (section 3).
+
+## 8. Seven more repositories (4 Oct 2026, evening)
+
+Reviewed for realistic generation, efficient production and ads. What we may copy depends on the license. Copied text keeps its notice in `creative/LICENSES-THIRD-PARTY.md` and a row in `creative/SOURCES.md`.
+
+| Repository | License | What we take | Where |
+|---|---|---|---|
+| [Oumomo-AI/seedance-prompt-optimizer](https://github.com/Oumomo-AI/seedance-prompt-optimizer-by-oumomo) | CC0: copy freely, not the name | The slot order for a clip prompt; "do not guess, invent, redesign, beautify or alter unclear or unseen details"; living faces (blinking, micro-expressions); "no cinematic feeling, no studio polish" | Shot prompts (branch `shot-realism`) |
+| [gbeyrouti/seedance-prompting-claude-skill](https://github.com/gbeyrouti/seedance-prompting-claude-skill) | MIT | A numbered role for each reference image; negate defects, not visible objects; light in four parts; an end state per shot; the defect-to-fix table | Shot prompts; the checks before Gate 2 |
+| [Reviral-ai/awesome-ai-ugc-ad-prompts](https://github.com/Reviral-ai/awesome-ai-ugc-ad-prompts) | MIT | The reject list and the one-change-at-a-time retake ladder; phone motion (handheld, autofocus, real-time speed); room for captions in the frame; honest formats (hands-only demo, a reply to a real comment, a fair comparison) | Shot prompts; phase 4 formats |
+| [apimageorg/apimage-skills](https://github.com/apimageorg/apimage-skills) | MIT | Motion-only clip prompts; realism clauses; food that looks real and what renders badly; checking frames before paying for clips; edit a frame instead of making a new one | Shot prompts; phase 2 checks |
+| [novoads/agent-skills](https://github.com/novoads/agent-skills) | MIT | A safe paid-publishing contract (create ads paused, a dry run, read back, turn off Meta's automatic creative changes, EU DSA fields); about 12 static layouts; no "Label: value" lines in prompts; ad copy pools | Phase 4 ads; INTEGRATION-PLAN phases C and F |
+| [dijiclick/claude-ad-studio](https://github.com/dijiclick/claude-ad-studio) | None: ideas only | A realism check before any paid call; five hooks on one shared body; ad copy rules; finishing for Meta (-14 LUFS, no MP4 edit lists) | Phase 2 checks; phase 4 |
+| [xixihhhh/clipforge](https://github.com/xixihhhh/clipforge) | AGPL-3.0: ideas only, never its code | Checks on the finished video (black, frozen, silent, loudness) and a contact sheet; the song mix (ducking, -14 LUFS); a pacing skeleton from the original's cuts; captions timed to the voice | Phase 2 (branch `production-sound`); phase 3 |
+
+Left out everywhere: AI people shown as customers, testimonial and talking-avatar formats (`create-claims`), and any vendor's paid API that would skip our approval step.
+
+One warning: the novoads clone carries a `.claude/settings.json` with hooks that run at session start, and its README asks AI agents to run `setup.sh`. Never open it as a project; copy ideas only.
