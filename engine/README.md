@@ -228,7 +228,8 @@ The two note systems do different jobs:
   - **the shot list** (`create-shot-list`, `lib/shots.js`), so the video can be made shot by shot:
     - the lock, what looks the same in every shot: at most 3 cast, one scene, at most 3 dishes;
     - for every shot of 1.5–10 s: what the camera sees, the camera, the emotion, the locked names it uses and its direction for the video model.
-  - The code composes each shot's prompt: Claude's direction, the looks of what the shot uses (word for word from the lock), the scene and the fixed rules (9:16, silent, no text, logos or screens, no celebrities). The mascot is BLOB: Claude names it but does not describe it, because its look comes from the reference sheet. The voice lines are matched to shots by their timing.
+  - The code composes each shot's prompt: Claude's direction, the looks of what the shot uses (word for word from the lock), the scene and the fixed rules (9:16, silent, no text, logos or screens, no celebrities). The mascot is BLOB: Claude names it but does not describe it, because its look comes from the reference sheet. A locked name that a shot says (BLOB, a dish) counts as used even when Claude left it out, so its look is never missing. The voice lines are matched to shots by their timing.
+  - **Video to generate:** the seconds a video model bills. It renders at least 4 s per shot, so a shorter shot is cut from a 4 s clip and paid as one.
   - timing and copy checks, including the shot list: from 0 to the end, no gaps or overlaps, 1.5–10 s per shot, a prompt for each;
   - **Download the shot list**: `shots.json` with the lock, every shot with its composed prompt and voice, the beats, the end card and any open issues. Production (system/INTEGRATION-PLAN.md, stages 2–4) starts from it;
   - for scripts up to 10 s, **Download for make_videos.py**: the script as a `campaign.json` item with provenance, in the same shape as before.
@@ -270,7 +271,8 @@ Nine more suites:
   - the blind vote through panel links and in the app;
   - the result: hidden until the vote closes, one count per voter, and the sign test.
 - `test/shot-list.test.js` covers the shot list:
-  - the lock: at most three cast, no duplicates, and BLOB's look from its reference sheet;
+  - the lock: at most three people, no duplicates, and BLOB on top, with its look from the reference sheet, also when only a shot names it;
+  - the billed seconds;
   - the composed prompt per shot;
   - the voice matched by timing;
   - the shot checks;

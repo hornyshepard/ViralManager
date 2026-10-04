@@ -313,7 +313,7 @@ export const SCRIPT_DURATIONS = [8, 10, 15];
 
 function cleanScript(r, d, kbNotes = []) {
   const t = v => Math.round(Math.min(d, Math.max(0, Number(v) || 0)) * 10) / 10;
-  const locked = shotlist.cleanLock(r.locked);
+  const locked = shotlist.cleanLock(r.locked, r.shots);
   const timed = (list, f) => arr(list, 10).map(f).filter(x => x.end > x.start).sort((a, b) => a.start - b.start);
   const beats = timed(r.beats, b => ({ start: t(b.start), end: t(b.end), text: str(b.text, 120), style: b.style === 'coral' ? 'coral' : 'white' })).filter(b => b.text);
   return {

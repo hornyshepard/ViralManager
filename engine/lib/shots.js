@@ -7,7 +7,9 @@ export const MAX_CAST = 3;
 export const MAX_FOOD = 3;
 export const SHOT_MIN = 1.5;   // seconds
 export const SHOT_MAX = 10;    // the longest clip a video model makes in one request
+export const BILLED_MIN = 4;   // the shortest clip the video models render (Seedance 2.0, Veo 3.1): a shorter shot is cut from it
 export const MASCOT = 'BLOB';
+const MASCOT_LOOK = 'the FeedMe mascot, on-model from its reference sheet';
 // The same for every shot. Words on screen are typeset afterwards, never generated.
 export const RULES = 'Vertical 9:16. Silent. No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.';
 
@@ -19,28 +21,37 @@ const named = (v, n, look) => {
     .filter(x => x.name && !seen.has(x.name.toLowerCase()) && seen.add(x.name.toLowerCase())).slice(0, n);
 };
 
-// The lock: at most three cast and three dishes, one scene. The mascot's look comes from its reference sheet,
-// so only its name is kept and the code says so.
-export function cleanLock(v) {
+// A name counts as used in a shot when the shot's direction or action says it as a word.
+const mentions = (text, name) => new RegExp(`(^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu').test(text);
+
+// The lock: at most three people and three dishes, one scene. The mascot comes on top of the three, also when Claude
+// left it out of the cast but a shot names it. Its look comes from its reference sheet, so only its name is kept.
+export function cleanLock(v, shots = []) {
   if (!v || typeof v !== 'object') return null;
-  const cast = named(v.cast, MAX_CAST, 300).map(c => (c.name.toUpperCase() === MASCOT
-    ? { name: MASCOT, look: 'the FeedMe mascot, on-model from its reference sheet', mascot: true } : c));
+  const people = named((Array.isArray(v.cast) ? v.cast : []).filter(c => String(c?.name).trim().toUpperCase() !== MASCOT), MAX_CAST, 300);
+  const said = (Array.isArray(shots) ? shots : []).some(s => mentions(`${s?.prompt || ''} ${s?.action || ''}`, MASCOT)
+    || (Array.isArray(s?.uses) && s.uses.some(u => String(u).trim().toUpperCase() === MASCOT)));
+  const mascot = said || (Array.isArray(v.cast) && v.cast.some(c => String(c?.name).trim().toUpperCase() === MASCOT));
   return {
-    cast, food: named(v.food, MAX_FOOD, 200),
+    cast: mascot ? [...people, { name: MASCOT, look: MASCOT_LOOK, mascot: true }] : people, food: named(v.food, MAX_FOOD, 200),
     scene: { place: str(v.scene?.place, 200), light: str(v.scene?.light, 160), palette: str(v.scene?.palette, 160) },
   };
 }
 
 // One shot: its time, what the camera sees, the camera, the emotion, which locked names appear, and the direction
-// for the video model. Names outside the lock are dropped. `t` clamps a time to the video.
+// for the video model. Names outside the lock are dropped; locked names the shot says are added, in the lock's order,
+// so a look is never missing from a shot that shows it. `t` clamps a time to the video.
 export function cleanShot(s, t, lock) {
-  const names = new Map([...(lock?.cast || []), ...(lock?.food || [])].map(x => [x.name.toLowerCase(), x.name]));
-  return {
-    start: t(s.start), end: t(s.end), action: str(s.action, 400),
-    camera: str(s.camera, 160), emotion: str(s.emotion, 40), prompt: str(s.prompt, 900),
-    uses: [...new Set(list(s.uses, 6).map(x => names.get(String(x).trim().toLowerCase())).filter(Boolean))],
-  };
+  const locked = [...(lock?.cast || []), ...(lock?.food || [])];
+  const listed = new Set(list(s.uses, 6).map(x => String(x).trim().toLowerCase()));
+  const shot = { start: t(s.start), end: t(s.end), action: str(s.action, 400),
+    camera: str(s.camera, 160), emotion: str(s.emotion, 40), prompt: str(s.prompt, 900) };
+  shot.uses = locked.filter(x => listed.has(x.name.toLowerCase()) || mentions(`${shot.prompt} ${shot.action}`, x.name)).map(x => x.name);
+  return shot;
 }
+
+// The seconds a video model bills for a shot: whole seconds, never under its shortest clip.
+export const billed = shot => Math.max(BILLED_MIN, Math.ceil(shot.end - shot.start - 1e-9));
 
 // The voice lines spoken during a shot: those whose middle falls inside it.
 export const voiceFor = (script, shot) => (script.voice || [])

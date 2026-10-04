@@ -59,14 +59,28 @@ const sid = Number(run(`INSERT INTO sprints (number, core_message) VALUES (3, 'c
 run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (?, 1, 'share_rate', 0.2, 1000, 'k', '1 Organic / AI prototype')`, sid);
 const cid = Number(run(`INSERT INTO concepts (sprint_id, hook, source, status) VALUES (?, 'Fridge: empty.', 'claude', 'brand_ok')`, sid).lastInsertRowid);
 
-test('the lock: at most three cast, no duplicates, and the mascot\'s look comes from its reference sheet', () => {
+test('the lock: at most three people, no duplicates, and the mascot on top, with its look from the reference sheet', () => {
   const lock = shots.cleanLock(SCRIPT.locked);
-  assert.deepEqual(lock.cast.map(c => c.name), ['Sam', 'BLOB', 'Ana']);
-  assert.deepEqual(lock.cast[1], { name: 'BLOB', look: 'the FeedMe mascot, on-model from its reference sheet', mascot: true }, 'Claude\'s "green slime" is dropped');
+  assert.deepEqual(lock.cast.map(c => c.name), ['Sam', 'Ana', 'Bo', 'BLOB']);
+  assert.deepEqual(lock.cast[3], { name: 'BLOB', look: 'the FeedMe mascot, on-model from its reference sheet', mascot: true }, 'Claude\'s "green slime" is dropped');
   assert.equal(lock.scene.light, 'one warm lamp');
   assert.equal(shots.cleanLock(null), null);
   const t = v => Math.min(10, Math.max(0, Number(v) || 0));
-  assert.deepEqual(shots.cleanShot(SCRIPT.shots[0], t, lock).uses, ['fries', 'Sam', 'BLOB'], 'locked names only, in the lock\'s spelling');
+  assert.deepEqual(shots.cleanShot(SCRIPT.shots[0], t, lock).uses, ['Sam', 'BLOB', 'fries'], 'locked names only, in the lock\'s spelling and order');
+});
+
+test('a shot that names the mascot or a locked dish gets its look, even when Claude left it out', () => {
+  // Concept #19, 4 Oct 2026: BLOB acted in three shots but was in neither the cast nor any shot's "uses".
+  const raw = [{ start: 0, end: 2.5, prompt: 'BLOB opens the fridge and stares at the empty shelves', uses: [] },
+    { start: 2.5, end: 5, prompt: "Roomie's hand, a BLOBBY lamp", uses: [] }];
+  const lock = shots.cleanLock({ cast: [{ name: 'Roomie', look: 'messy bun' }], food: [{ name: 'empty shelves', look: 'a jar of pickles' }], scene: { place: 'k' } }, raw);
+  assert.deepEqual(lock.cast.map(c => c.name), ['Roomie', 'BLOB']);
+  const [a, b] = raw.map(s => shots.cleanShot(s, Number, lock));
+  assert.deepEqual(a.uses, ['BLOB', 'empty shelves']);
+  assert.deepEqual(b.uses, ['Roomie'], 'whole words only');
+  assert.match(shots.compose({ locked: lock }, a), /BLOB is the FeedMe mascot, on-model from its reference sheet\. empty shelves: a jar of pickles\./);
+  assert.equal(shots.cleanLock({ cast: [], scene: {} }, raw.slice(1)).cast.length, 0, 'no mascot when no shot names it');
+  assert.deepEqual([a, { start: 0, end: 6.2 }, { start: 0, end: 5 }].map(shots.billed), [4, 7, 5], 'whole seconds, at least 4');
 });
 
 test('each shot\'s prompt is composed in code: its direction, the looks it uses, the scene and the fixed rules', () => {
@@ -112,13 +126,15 @@ test('a written script carries the lock and one prompt per shot, on the page and
   assert.match(page, /Sam stares into a nearly empty fridge\. Sam: early twenties/);
   assert.match(page, /<td>&quot;Oh, fries\.&quot;<\/td>/);
   assert.match(page, /Download the shot list/);
+  assert.match(page, /Video to generate: 10 s for 2 shots/);
   assert.match(page, /Timing and copy checks pass/);
 
   const r = await get(`/concepts/${cid}/shots.json`);
   assert.match(r.headers.get('content-disposition'), /fm-s03-c\d+-shots\.json/);
   const list = JSON.parse(r.text);
   assert.equal(list.duration, 10);
-  assert.deepEqual(list.shots.map(s => [s.n, s.seconds, s.voice]), [[1, 4, ['Nothing. Again.']], [2, 6, ['Oh, fries.']]]);
+  assert.deepEqual(list.shots.map(s => [s.n, s.seconds, s.billed_seconds, s.voice]), [[1, 4, 4, ['Nothing. Again.']], [2, 6, 6, ['Oh, fries.']]]);
+  assert.equal(list.billed_seconds, 10);
   assert.ok(list.shots.every(s => s.prompt.endsWith(shots.RULES)));
   assert.deepEqual(list.issues, []);
   assert.equal(list.provenance.concept_id, cid);

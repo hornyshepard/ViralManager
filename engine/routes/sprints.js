@@ -313,6 +313,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
               <details><summary class="small">Prompt for the video model</summary><p class="small">${shotlist.compose(sc, v) || '–'}</p></details></td>
             <td>${shotlist.voiceFor(sc, v).map(x => `"${x}"`).join(' ') || '–'}</td></tr>`)}</tbody></table>`
           : html`<ul class="plain">${sc.shots.map(v => html`<li>${v.start}–${v.end} s · ${v.action}</li>`)}</ul>`}` : ''}
+        ${sc.locked && sc.shots.length ? html`<p class="small muted">Video to generate: ${sc.shots.reduce((a, v) => a + shotlist.billed(v), 0)} s for ${sc.shots.length} shot${sc.shots.length > 1 ? 's' : ''}. A video model renders at least ${shotlist.BILLED_MIN} s per shot, so a shorter shot is cut from a ${shotlist.BILLED_MIN} s clip and paid as one.</p>` : ''}
         <details><summary>Footage prompt for one continuous take (silent, no text in the picture)</summary><p>${sc.prompt}</p></details>
         <p><b>Caption:</b> ${sc.caption}</p><p><b>End card:</b> ${sc.cta}</p>
         ${scIssues.length ? html`<ul class="small bad-text">${scIssues.map(i => html`<li>${i}</li>`)}</ul>` : html`<p class="small">Timing and copy checks pass.</p>`}
@@ -390,7 +391,8 @@ sprints.get('/concepts/:id/shots.json', requireUser, (req, res) => {
   const s = getSprint(c.sprint_id);
   const list = {
     id: exportId(s, c), title: String(c.hook).split('\n')[0].slice(0, 80), duration: sc.duration, hook: sc.hook, locked: sc.locked,
-    shots: sc.shots.map((x, i) => ({ n: i + 1, start: x.start, end: x.end, seconds: Math.round((x.end - x.start) * 10) / 10,
+    billed_seconds: sc.shots.reduce((a, x) => a + shotlist.billed(x), 0),
+    shots: sc.shots.map((x, i) => ({ n: i + 1, start: x.start, end: x.end, seconds: Math.round((x.end - x.start) * 10) / 10, billed_seconds: shotlist.billed(x),
       action: x.action, camera: x.camera, emotion: x.emotion, uses: x.uses, prompt: shotlist.compose(sc, x), voice: shotlist.voiceFor(sc, x) })),
     beats: sc.beats, voice: sc.voice, caption: sc.caption, cta: sc.cta, issues: scriptIssues(sc),
     provenance: { concept_id: c.id, framework: sc.framework, playbook_version: sc.playbook_version, brand_version: c.brand_version,
