@@ -1,7 +1,8 @@
 // Video research pack for a Radar item, after the IG-Research pipeline:
 // download (yt-dlp) → hook + timeline contact sheets → cuts, loudness, music-under-voice → Whisper transcript
 // → the video's own stats and how far it sits above the creator's usual views.
-// Research only: frames and numbers are kept, the downloaded video and audio are deleted afterwards.
+// Research only: frames and numbers are kept, the downloaded video and audio are deleted afterwards (a copy to edit,
+// without the watermark, is lib/clean.js, and only when someone asks for it).
 // A TikTok photo post (a swipeable carousel of images over a sound) is read from its page instead: the slides become
 // contact sheets the same way, and the images and the sound are deleted afterwards too.
 import fs from 'node:fs';
@@ -33,7 +34,7 @@ export function toolStatus() {
   };
 }
 
-function sh(name, args, timeout = 120000) {
+export function sh(name, args, timeout = 120000) {
   return new Promise((resolve, reject) => {
     execFile(bin(name) || name, args, { timeout, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
@@ -203,7 +204,7 @@ async function creatorBaseline(stats) {
 // ---------------------------------------------------------------- TikTok photo posts
 // yt-dlp has no photo posts. Their page, asked for as a video link, still carries the post's data: the images (signed
 // links that expire, so they are downloaded at once), the caption, the sound and the numbers.
-const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
+export const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 export const SLIDES_MAX = 20;
 export const photoPostId = url => /\/photo\/(\d+)/.exec(String(url || ''))?.[1] || null;
 const isShortLink = url => /^https?:\/\/(vm|vt)\.tiktok\.com\/|^https?:\/\/(www\.)?tiktok\.com\/t\//i.test(String(url || ''));
