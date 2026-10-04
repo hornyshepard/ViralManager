@@ -525,6 +525,7 @@ ${out.css}</style></head><body class="l-${layout}">${out.body}</body></html>`;
 
 // ---------------------------------------------------------------- drawing
 const drawing = new Set();
+const SPARE = 200;
 export const busy = id => drawing.has(Number(id));
 // The checks run here, so the page can say at once what is missing; the drawing runs in the background (the promise).
 export function startDraw(id) {
@@ -550,9 +551,12 @@ async function draw(p, d) {
       run('UPDATE productions SET stage = ? WHERE id = ? AND status = ?', `drawing ${i + 1} of ${jobs.length}`, p.id, 'running');
       const page = path.join(tmp, `${j.layout}-${j.tag}.html`);
       fs.writeFileSync(page, pageHtml(d, j.layout, j.size));
-      const png = await carousel.shoot(page, path.join(tmp, `${j.layout}-${j.tag}.png`), [SIZES[j.size].w, SIZES[j.size].h], path.join(tmp, `profile-${i}`));
+      // Headless Chrome now and then paints a viewport some 80 px shorter than its window, leaving the bottom of the frame
+      // blank. The window is taller than the frame, and the frame is cut from its top.
+      const { w, h } = SIZES[j.size];
+      const png = await carousel.shoot(page, path.join(tmp, `${j.layout}-${j.tag}.png`), [w, h + SPARE], path.join(tmp, `profile-${i}`));
       const name = `stat-${p.id}-${j.layout}-${j.tag}-${crypto.randomBytes(6).toString('hex')}.jpg`;
-      await sh('ffmpeg', ['-v', 'error', '-y', '-i', png, '-q:v', '2', path.join(UPLOAD_DIR, name)]);
+      await sh('ffmpeg', ['-v', 'error', '-y', '-i', png, '-vf', `crop=${w}:${h}:0:0`, '-q:v', '2', path.join(UPLOAD_DIR, name)]);
       made.push({ kind: 'image', file: name, label: `${LAYOUTS[j.layout].name} ${j.size}`, mime: 'image/jpeg', layout: j.layout, ratio: j.size, suffix: `${j.layout}-${j.tag}` });
     }
     const outputs = [...made];
