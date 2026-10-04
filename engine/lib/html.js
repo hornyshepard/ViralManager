@@ -65,7 +65,7 @@ export const statusPill = s => html`<span class="pill ${STATUS[s]?.[1] || 'muted
 const NAV = [['radar', '/radar', 'Radar'], ['units', '/units', 'Content units'], ['sprints', '/sprints', 'Sprints'], ['gates', '/gates', 'Gates'],
   ['learnings', '/learnings', 'Learnings'], ['brand', '/brand', 'Brand brain']];
 const ACCOUNT = [['/connect', 'TikTok'], ['/help', 'Glossary'], ['/design', 'Design system']];
-const sectionOf = path => (/^\/radar/.test(path) ? 'radar' : /^\/(units|productions)/.test(path) ? 'units' : /^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
+const sectionOf = path => (/^\/radar/.test(path) ? 'radar' : /^\/(units|productions|library)/.test(path) ? 'units' : /^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
   : /^\/(learnings|drops)/.test(path) ? 'learnings' : /^\/brand(\/|$)/.test(path) ? 'brand' : /^\/(connect|design|help)/.test(path) ? 'account' : 'home');
 const CHEVRON = raw('<svg class="chev" width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3"/></svg>');
 
@@ -82,10 +82,12 @@ function menus(admin, g1) {
       ['/radar/tensions', 'Tensions', 'What people feel, grouped weekly.', 'flow'],
       ['/radar/patterns', 'Patterns', 'Labels and numbers, side by side.', 'tiles'],
       ['/radar/brands', 'Accounts', 'Studied accounts and comparisons.', 'ripple'],
+      ['/radar/download', 'Download', 'Any TikTok or Instagram video, without the watermark.', 'download'],
     ] },
     units: { kind: 'rows', items: [
       ['/units', 'Content units', 'Each Radar save and everything made from it.'],
       ['/productions', 'Productions', 'The videos and statics, with what they cost.'],
+      ['/library', 'Ads library', 'Winning ads to learn from, by pattern.'],
     ] },
     sprints: { kind: 'cards', items: [sprint, ['/sprints', 'All sprints', 'Core message, rules and concepts.']] },
     gates: admin ? { kind: 'rows', items: [
@@ -132,8 +134,8 @@ export function gateTabs() {
 }
 
 // Tabs for the pages of one section. Quiet, one row, scrolls on a phone.
-export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/tensions', 'Tensions'], ['/radar/patterns', 'Patterns'], ['/radar/brands', 'Accounts'], ['/radar/shortcut', 'iOS Shortcut']];
-export const UNIT_TABS = [['/units', 'Content units'], ['/productions', 'Productions']];
+export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/tensions', 'Tensions'], ['/radar/patterns', 'Patterns'], ['/radar/brands', 'Accounts'], ['/radar/download', 'Download'], ['/radar/shortcut', 'iOS Shortcut']];
+export const UNIT_TABS = [['/units', 'Content units'], ['/productions', 'Productions'], ['/library', 'Ads library']];
 export const LEARN_TABS = [['/learnings', 'Learnings'], ['/drops', 'Drops']];
 export const sprintTabs = s => [[`/sprints/${s.id}`, `Sprint ${s.number}`], [`/sprints/${s.id}/lab`, 'Lab']];
 export function tabs(list, path) {

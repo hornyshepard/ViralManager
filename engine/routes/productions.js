@@ -55,12 +55,25 @@ const kindLabel = p => (p.kind === 'variant' ? `Variant · ${axisLabel(p).toLowe
 
 // The adaptation forms for one Radar save: write (or rewrite) the shot list with the mascot on or off.
 export function developForm(itemId, n, adaptation, last = null) {
-  const mascot = last ? Boolean(last.mascot) : adaptation.mascot === true;
+  const mascot = last ? Boolean(last.mascot) : false;
   return html`<form method="post" action="/radar/${itemId}/adaptations/${n}/develop" class="row small">
-    <label class="check"><input type="checkbox" name="mascot" value="1" ${mascot ? raw('checked') : ''}> with BLOB</label>
+    <label class="check" title="Only when Dumitru or Alina said yes to BLOB in this piece"><input type="checkbox" name="mascot" value="1" ${mascot ? raw('checked') : ''}> with BLOB (only with Dumitru's or Alina's yes)</label>
     <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || production.defaultDuration(adaptation)) ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>${last ? 'Write the shot list again' : 'Write the shot list'}</button></form>`;
 }
+
+// The same for a sprint concept (lib/concept-production.js), on its page and its production's page. As above, BLOB is
+// never ticked for you; the box keeps a person's earlier tick.
+export function produceForm(conceptId, last = null, length = 10) {
+  return html`<form method="post" action="/concepts/${conceptId}/produce" class="row small">
+    <label class="check" title="Only when Dumitru or Alina said yes to BLOB in this piece"><input type="checkbox" name="mascot" value="1" ${last?.mascot ? raw('checked') : ''}> with BLOB (only with Dumitru's or Alina's yes)</label>
+    <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || length) ? raw('selected') : ''}>${d} s</option>`)}</select>
+    <button>${last ? 'Write the shot list again' : 'Make the video'}</button></form>`;
+}
+// What a concept's production, or its variant, was made from: the concept instead of an adaptation.
+const conceptBrief = c => html`<section class="card"><h2>The concept</h2><p class="hook small-hook">${c.hook}</p>
+  <p class="small">${[c.angle, c.format].filter(Boolean).join(' · ')}</p>${c.mechanism ? html`<p class="small muted">${c.mechanism}</p>` : ''}
+  <p class="small"><a href="/concepts/${c.concept_id}">Open the concept</a></p></section>`;
 
 export function uploadForm({ itemId = null, adaptations = [] } = {}) {
   return html`<form method="post" action="/productions/upload" enctype="multipart/form-data" class="grid-form">
@@ -289,7 +302,8 @@ productions.get('/productions', requireUser, (req, res) => {
     <section class="card"><div class="table-wrap"><table class="tbl"><thead><tr><th>Production</th><th>From</th><th>Status</th><th class="num">Cost</th><th>Files</th></tr></thead><tbody>
       ${list.map(p => html`<tr><td class="concept-cell"><a href="/productions/${p.id}">#${p.id} ${p.title || 'Untitled'}</a><span class="meta">${kindLabel(p)} · ${localTime(p.created_at)}${p.auto ? ' · written automatically' : ''}</span></td>
         <td>${p.parent_id ? html`<a href="/productions/${p.parent_id}">Variant of #${p.parent_id}</a><span class="meta">${axisLabel(p)}</span>`
-    : p.radar_item_id ? html`<a href="/radar/${p.radar_item_id}">Radar #${p.radar_item_id}</a>${p.adaptation !== null ? ` · adaptation ${p.adaptation + 1}` : ''}` : 'upload'}</td>
+    : p.radar_item_id ? html`<a href="/radar/${p.radar_item_id}">Radar #${p.radar_item_id}</a>${p.adaptation !== null ? ` · adaptation ${p.adaptation + 1}` : ''}`
+    : p.concept_id ? html`<a href="/concepts/${p.concept_id}">Concept #${p.concept_id}</a>` : 'upload'}</td>
         <td>${statusPill(p)}${p.stage ? html`<span class="meta">${p.stage}</span>` : ''}</td>
         <td class="num">${p.status === 'done' ? usd(p.cost_usd) : p.kind === 'generate' && p.estimate_usd !== null ? `~${usd(p.estimate_usd)}` : '–'}</td>
         <td>${json(p.outputs, []).map((o, k) => html`<a href="/productions/${p.id}/file/${k}?download=1">${o.label}</a> `)}</td></tr>`)}
@@ -313,7 +327,8 @@ productions.get('/productions/:id', requireUser, (req, res) => {
   const parent = p.parent_id ? production.get(p.parent_id) : null;
   res.send(page(req, `Production #${p.id}`, html`
     ${flash(req)}
-    ${pageHead({ back: parent ? [`/productions/${parent.id}`, `Production #${parent.id}`] : item ? [`/radar/${item.id}`, `Radar #${item.id}`] : ['/productions', 'Productions'],
+    ${pageHead({ back: parent ? [`/productions/${parent.id}`, `Production #${parent.id}`] : item ? [`/radar/${item.id}`, `Radar #${item.id}`]
+      : p.concept_id ? [`/concepts/${p.concept_id}`, `Concept #${p.concept_id}`] : ['/productions', 'Productions'],
       title: p.title || `Production #${p.id}`, pill: statusPill(p), lead: `${kindLabel(p)} · ${p.duration} s${ad ? ` · "${ad.hook}"` : ''}` })}
     ${variantCard(p, parent, busy)}
     ${p.status === 'error' || p.script_status === 'error' ? html`<section class="card"><p class="bad-text">${p.error || p.script_error}</p>
@@ -329,7 +344,8 @@ productions.get('/productions/:id', requireUser, (req, res) => {
     ${checksView(p)}
     ${songCard(p)}
     ${p.kind === 'generate' ? html`
-      <section class="card"><div class="card-head"><h2>Shot list</h2>${item && ad && !p.parent_id && !busy && !waiting && p.status !== 'running' ? developForm(item.id, p.adaptation, ad, p) : ''}</div>
+      <section class="card"><div class="card-head"><h2>Shot list</h2>${!p.parent_id && !busy && !waiting && p.status !== 'running'
+        ? (item && ad ? developForm(item.id, p.adaptation, ad, p) : p.concept_id ? produceForm(p.concept_id, p) : '') : ''}</div>
         ${sc ? shotListView(sc, Boolean(p.mascot)) : ''}
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
         ${warnings.length ? html`<details><summary class="small">${warnings.length} copy and realism check${warnings.length > 1 ? 's' : ''} (warnings: read them before generating)</summary><ul class="small muted">${warnings.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
@@ -351,7 +367,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
           <p><b>End card:</b> ${overlay.cta} · <b>Caption:</b> ${overlay.caption}</p>
           ${overlay.fit_note ? html`<p class="small warn-text">${overlay.fit_note}</p>` : ''}` : ''}
       </section>`}
-    ${ad ? briefView(ad) : ''}
+    ${ad?.from === 'concept' ? conceptBrief(ad) : ad ? briefView(ad) : ''}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
       ${admin && !busy ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this production and its files</button></form>` : ''}</section>
   `, { refresh: busy || production.variantsBusy(p.id) ? 5 : 0 }));

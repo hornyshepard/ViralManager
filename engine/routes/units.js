@@ -14,7 +14,10 @@ import { AD_FORMATS, AD_COUNT } from '../lib/claude.js';
 import { badge, anchorText } from '../lib/swaptest.js';
 import { statusPill } from './productions.js';
 import { labelText, ticked } from '../lib/ailabel.js';
+import { slideViewer, slideCount } from './carousels.js';
+import { cleanBox } from './clean.js';
 import { spawn } from '../lib/jobs.js';
+import { pinnedBlock } from './library.js';
 
 export const units = Router();
 // The unit pages' own styles (public/units.css), versioned per start like the main stylesheet.
@@ -42,12 +45,20 @@ const cost = p => (p.status === 'done' ? usd(p.cost_usd) : p.kind === 'generate'
 // The player, or the image, of a finished piece; a quiet box with the status otherwise. "#t=0.1" shows the first frame
 // before it plays, instead of a black box.
 function media(x, { big = false } = {}) {
+  // A carousel shows its first slide; a click opens every slide in a pop-up (routes/carousels.js slideViewer).
+  if (x.p.kind === 'carousel' && x.image !== null) {
+    return html`<button type="button" class="piece-cover" data-slides="slides-${x.id}" aria-label="Preview the ${slideCount(x.p)} slides">
+      <img class="${big ? 'show-media' : 'piece-media'} slides" src="/productions/${x.id}/file/${x.image}" width="1080" height="1440" alt="${x.title}" loading="lazy">
+      <span class="pill">${slideCount(x.p)} slides · preview</span></button>${slideViewer(x.p)}`;
+  }
   if (x.video !== null) return html`<video class="${big ? 'show-media' : 'piece-media'}" src="/productions/${x.id}/file/${x.video}#t=0.1" width="1080" height="1920" controls playsinline preload="metadata"></video>`;
   if (x.image !== null) return html`<img class="${big ? 'show-media' : 'piece-media'}" src="/productions/${x.id}/file/${x.image}" width="1080" height="1920" alt="${x.title}" loading="lazy">`;
   return html`<div class="piece-empty small muted">${x.p.status === 'done' ? 'No file' : x.p.stage || (x.p.script_status === 'pending' ? 'Claude is writing the shot list' : 'Not made yet')}</div>`;
 }
 
-const downloads = x => html`<div class="row downloads">${x.outputs.map((o, k) => html`<a class="button small" href="/productions/${x.id}/file/${k}?download=1">${o.kind === 'sheet' ? 'Contact sheet' : `Download ${String(o.label || o.kind).toLowerCase()}`}</a>`)}</div>`;
+// A carousel offers its preview, the zip and its videos, not one button per slide.
+const shown = x => x.outputs.map((o, k) => ({ ...o, k })).filter(o => x.p.kind !== 'carousel' || o.kind === 'zip' || o.kind === 'video');
+const downloads = x => html`<div class="row downloads">${x.p.kind === 'carousel' && x.image !== null ? html`<button type="button" class="button small" data-slides="slides-${x.id}">Preview slides</button>` : ''}${shown(x).map(({ k, ...o }) => html`<a class="button small" href="/productions/${x.id}/file/${k}?download=1">${o.kind === 'sheet' ? 'Contact sheet' : `Download ${String(o.label || o.kind).toLowerCase()}`}</a>`)}</div>`;
 
 function pieceCard(x) {
   return html`<article class="card piece ${x.variant ? 'variant' : ''}" id="piece-${x.id}">
@@ -57,7 +68,7 @@ function pieceCard(x) {
     ${x.note ? html`<p class="small"><b>${x.axis || 'Note'}:</b> ${x.note}</p>` : ''}
     ${x.hook ? html`<p class="hook small-hook">${x.hook}</p>` : ''}
     <dl class="dl small">
-      <dt>Checks</dt><dd>${qaPill(x.qa)}</dd>
+      ${x.p.kind === 'carousel' && !x.qa ? '' : html`<dt>Checks</dt><dd>${qaPill(x.qa)}</dd>`}
       <dt>Song</dt><dd>${song(x.p)}</dd>
       <dt>Cost</dt><dd>${cost(x.p)}</dd>
       <dt>AI label</dt><dd>${labelText(x.p, x.ai)}</dd>
@@ -126,7 +137,7 @@ function libraryLine(set = null) {
   const st = winning.status();
   if (st.error) return st.error;
   return st.count ? `Winning-ads library: ${plural(st.count, 'example')} from ${st.source}${st.collected_at ? `, collected ${localTime(st.collected_at)}` : ''}. The ${Math.min(st.count, ads.WINNING_LIMIT)} that fit this unit best go to Claude with the ads.`
-    : 'No winning-ads library yet: the ads build on the rulebook, this unit and the ADC notes only. It is filled from Spyglass with npm run ads:library.';
+    : 'No winning-ads library yet: the ads build on the rulebook, this unit and the ADC notes only. Import one on the Ads library page.';
 }
 
 function adSet(set, u) {
@@ -159,6 +170,7 @@ function adsSection(u, set, req) {
     <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : 'One Claude call, about $0.05-0.15, plus a swap check of the hooks.'}
       Claude reads the rulebook first (its Offer and Audience sections win), the claims note, the Learnings, the ADC notes, the winning ads that fit, the original and every piece of this unit. Nothing is published: copy what you use into TikTok Ads or Meta.</p>
     <p class="small">${libraryLine()}</p>
+    ${pinnedBlock(u)}
     ${busy ? html`<div class="flash-inline">Claude is writing ${plural(busy.count, 'ad suggestion')} (started ${localTime(busy.created_at)}). The page updates by itself.</div>` : ''}
     ${!busy && last?.status === 'error' ? html`<p class="bad-text">The last suggestion failed: ${last.error}</p>` : ''}
     ${set ? adSet(set, u) : busy ? '' : html`<p class="muted">No ad suggestions yet.</p>`}
@@ -176,8 +188,9 @@ function originalSection(u) {
   return html`<section class="card" id="original">
     <div class="card-head"><h2>The original</h2><a class="button" href="${i.url}" target="_blank" rel="noopener noreferrer">Open on ${platformName(i)}</a></div>
     <div class="${sheet ? 'pack' : ''}">
-      ${sheet ? html`<figure><img src="${sheet}" alt="Frames of the original" loading="lazy">
-        <figcaption class="small muted">Frames of the original, measured when it was saved${pack.duration ? `: ${pack.duration} s, ${plural(pack.cuts ?? 0, 'cut')}` : ''}.</figcaption></figure>` : ''}
+      ${sheet ? html`<div class="stack"><figure><img src="${sheet}" alt="Frames of the original" loading="lazy">
+        <figcaption class="small muted">Frames of the original, measured when it was saved${pack.duration ? `: ${pack.duration} s, ${plural(pack.cuts ?? 0, 'cut')}` : ''}.</figcaption></figure>
+        ${cleanBox(i, { back: 'unit' })}</div>` : cleanBox(i, { back: 'unit' })}
       <div>
         <dl class="dl">
           <dt>Creator</dt><dd>${i.author_name || '–'}</dd>

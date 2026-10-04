@@ -7,6 +7,7 @@ import './lib/db.js';
 import { sessionMiddleware } from './lib/auth.js';
 import { core } from './routes/core.js';
 import { radar } from './routes/radar.js';
+import { cleanRouter } from './routes/clean.js';
 import { brand } from './routes/brand.js';
 import { sprints } from './routes/sprints.js';
 import { gates } from './routes/gates.js';
@@ -18,6 +19,7 @@ import { carousels } from './routes/carousels.js';
 import { brandsRouter } from './routes/brands.js';
 import { skillTestsRouter } from './routes/skilltests.js';
 import { units } from './routes/units.js';
+import { adsLibrary } from './routes/library.js';
 import { vetto } from './routes/vetto.js';
 import * as brands from './lib/brands.js';
 import * as skilltests from './lib/skilltests.js';
@@ -44,7 +46,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
-  app.use(core, radar, brand, sprints, gates, drops, carousels, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, vetto);
+  app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adsLibrary, vetto);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

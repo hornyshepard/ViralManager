@@ -102,6 +102,8 @@ test('the Radar page offers every adaptation, with or without BLOB, and the uplo
   assert.match(page, /FeedMe adaptations/);
   assert.match(page, /<span class="pill">BLOB fits<\/span>/, 'the second demo adaptation suggests BLOB');
   assert.match(page, new RegExp(`action="/radar/${itemId}/adaptations/1/develop"`));
+  const form1 = page.split(`action="/radar/${itemId}/adaptations/1/develop"`)[1].split('</form>')[0];
+  assert.match(form1, /name="mascot" value="1"  ?>/, 'BLOB is never ticked for you, even when Claude says it fits');
   assert.match(page, /Write the shot list again/, 'the auto-written one can be rewritten');
   assert.match(page, /about \$\d+\.\d\d to generate/);
   assert.match(page, /Adapt your own footage or photo/);
@@ -115,6 +117,12 @@ test('the Radar page offers every adaptation, with or without BLOB, and the uplo
   assert.equal(p.duration, 8);
   assert.ok(JSON.parse(p.script).locked.cast.some(c => c.mascot), 'BLOB is in the cast when it is on');
   assert.deepEqual(production.checks(p).blocking, []);
+  // only a person's tick puts BLOB in: Claude's "BLOB fits" never does, nor an automatic shot list
+  const fits = Number(run(`INSERT INTO radar_items (url, platform, why, analysis, analysis_status) VALUES ('https://www.tiktok.com/@a/video/1', 'tiktok', 'w', ?, 'done')`,
+    JSON.stringify({ format_name: 'x', adaptations: [{ title: 't', hook: 'h', beats: 'b', why: 'w', mascot: true }] })).lastInsertRowid);
+  const auto = production.develop(fits, 0, { auto: true });
+  assert.equal(production.get(auto).mascot, 0, 'no BLOB without a yes');
+  production.remove(auto);
 });
 
 test('words are broken into lines at spaces, never inside a word', async () => {

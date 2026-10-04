@@ -4,6 +4,7 @@
 //   npm run ads:library -- show                             counts by brand, channel and category, and the strongest ads
 // An import checks every ad, keeps the same ad (same media link) once with its stronger record, and writes the file
 // atomically, so the app can stay running. The file stays in the data folder and never goes into git.
+// The Ads library page (/library) imports the same way, for the admin, from the browser.
 import fs from 'node:fs';
 import * as winning from '../lib/winning.js';
 
@@ -30,14 +31,17 @@ if (cmd === 'import') {
   if (!file || !fs.existsSync(file)) { console.error('Usage: npm run ads:library -- import <export.json> [--replace]'); process.exit(1); }
   let raw;
   try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { console.error(`Not valid JSON: ${e.message}`); process.exit(1); }
-  const given = Array.isArray(raw) ? raw.length : Array.isArray(raw?.items) ? raw.items.length : 0;
-  const valid = (Array.isArray(raw) ? raw : raw?.items || []).map(winning.cleanItem).filter(Boolean).length;
-  const before = flags.includes('--replace') ? winning.EMPTY : winning.load();
-  if (before.error) { console.error(`${before.error}. Fix or move the file, or import with --replace.`); process.exit(1); }
-  const lib = winning.normalize(raw, before);
-  winning.save(lib);
+  let r;
+  try {
+    r = winning.importExport(raw, { replace: flags.includes('--replace') });
+  } catch (e) {
+    console.error(e.code === 'BROKEN' ? `${e.message}. Fix or move the file, or import with --replace.` : e.message);
+    process.exit(1);
+  }
+  const { given, valid, before, lib, changes: c } = r;
   console.log(`Read ${given} ads: ${valid} valid${given > valid ? `, ${given - valid} dropped (no id, or no title or hook)` : ''}.`);
   console.log(`The library had ${before.items.length} and now has ${lib.items.length} (the same ad is kept once, with its stronger record).`);
+  console.log(`${c.added.length} added, ${c.updated.length} updated, ${c.unchanged.length} unchanged${c.kept.length ? `, ${c.kept.length} others kept` : ''}${c.removed.length ? `, ${c.removed.length} removed` : ''}.`);
   show(lib);
 } else if (cmd === 'show') {
   show();

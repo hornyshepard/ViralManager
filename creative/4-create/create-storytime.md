@@ -6,11 +6,11 @@ use:
 links: create-story-beats, create-claims, create-script-budget, create-lines
 source: the storytime format in stevenleon30/gossip-pipeline (no license file: ideas only, rewritten in our words); the FeedMe rules from the Brand brain and create-claims
 ---
-A storytime is led by a voice. Someone tells one friend a small story in 20–30 s, and the pictures follow the words. FeedMe arrives at the end as the punchline, and the last line is advice, not an order.
+A storytime is led by a voice. Someone tells one friend a small story in 20 to 30 s, and the pictures follow the words. FeedMe arrives at the end as the punchline, and the last line is advice, not an order.
 
 **The shape**
-- 0–3 s: the first line starts in the middle of the story.
-- 3–22 s: two or three turns, joined by "but" and "so" ([[create-story-beats]]).
+- 0 to 3 s: the first line starts in the middle of the story.
+- 3 to 22 s: two or three turns, joined by "but" and "so" ([[create-story-beats]]).
 - About 4 s: the punchline. FeedMe settles it with a verified feature ([[create-claims]]).
 - The last 3 s: the CTA as a friend's advice ("next time, let the group swipe"), never "download now".
 
