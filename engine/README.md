@@ -233,7 +233,8 @@ Could another brand post this unchanged? If it could, it is generic. The questio
   - Only Dumitru starts it, after ticking the amount. The monthly cap (`ENGINE_PRODUCE_MONTHLY_USD`, default $30) blocks the button once this month's spend and running estimates would pass it.
   - The engine writes a Hypit Source into `production/hypit/productions/engine/p<id>/` (`lib/hypit-source.js`) and runs `hypit build` in the background, so the page shows the live step. It then copies the MP4 into the uploads.
   - With BLOB, every first frame takes the reference sheet. Frames after the first also take the first frame, so the people and the place stay the same.
-  - There are no automatic retries. A restart keeps the Hypit build id, so a build that was still running can be found.
+  - There are no automatic retries.
+  - A restart does not stop a paid build: Hypit keeps making it. When the app starts again, it picks the build up by itself and exports the video when Hypit has finished it. If that does not work, the page shows **Pick up the video**. It costs nothing. "Generate the video" comes back only when Hypit reports that the build failed.
 - **Your own footage or photo.**
   - Upload a video (up to 15 s, its sound kept) or a photo, from a Radar save (with an adaptation) or from Productions.
   - Claude looks at it and writes 1-3 beats, the end card and the caption; it says when the picture cannot carry the chosen adaptation.
@@ -345,7 +346,7 @@ Eleven more suites:
   - a photo becoming a video and a static;
   - a video keeping its sound;
   - text broken at spaces and escaped;
-  - restart recovery and delete.
+  - a restart picking up a paid build without a new one, the **Pick up the video** button, a failed build, and delete.
 - `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.
