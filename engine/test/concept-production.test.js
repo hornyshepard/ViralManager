@@ -46,6 +46,8 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
+  // Approving a spend needs Dumitru's own password; Alina keeps the shared one.
+  await (await import('../lib/auth.js')).setPassword(1, 'test-password-only');
   for (const uid of [1, 2]) {
     const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];

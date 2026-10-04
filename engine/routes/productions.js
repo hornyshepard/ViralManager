@@ -8,7 +8,7 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '../lib/html.js';
-import { requireUser, requireAdmin } from '../lib/auth.js';
+import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
 import * as production from '../lib/production.js';
 import * as shotlist from '../lib/shots.js';
@@ -352,6 +352,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
           This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} cap.</p>
         ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
         : !admin ? html`<p class="muted">Dumitru approves the spend and starts it.</p>`
+        : req.session.via !== 'own' ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
         : blocking.length ? html`<p class="muted">Fix the shot list first.</p>`
         : html`<form method="post" action="/productions/${p.id}/generate" class="stack">
             <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve spending about ${usd(est.usd)} from the Cloudflare credits</label>
@@ -377,7 +378,7 @@ productions.post('/radar/:id/adaptations/:n/develop', requireUser, (req, res) =>
   } catch (e) { back(res, `/radar/${Number(req.params.id)}`, e.message, true); }
 });
 
-productions.post('/productions/:id/generate', requireUser, requireAdmin, (req, res) => {
+productions.post('/productions/:id/generate', requireUser, requireAdmin, requireOwnLogin, (req, res) => {
   const id = Number(req.params.id);
   if (req.body.confirm !== '1') return back(res, `/productions/${id}`, 'Tick the box to approve the spend.', true);
   try {

@@ -21,7 +21,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:8787 and log in as Dumitru or Alina with the password from `.env` (`APP_PASSWORD`). The `.env` file already exists with a generated password; you can change it.
+Open http://localhost:8787 and log in as Dumitru or Alina with your own password. Until you have one, the team's shared password from `.env` (`APP_PASSWORD`) still works, and the app asks you to set your own right after (see "Logins and passwords").
 
 The Home page has **The test flow, end to end**: a list of 14 steps. Each one ticks itself when you do it and links to where it is done.
 
@@ -31,6 +31,8 @@ The Home page has **The test flow, end to end**: a list of 14 steps. Each one ti
 cd engine
 npm run up
 ```
+
+On a server, systemd starts the app with `npm start` and Caddy gives it its https address: see [system/DEPLOY.md](../system/DEPLOY.md). `npm run up` also works there: it starts no tunnel unless `PUBLIC_BASE_URL` is an ngrok address (`ENGINE_TUNNEL=off` skips it anyway), and the stay-awake part runs on macOS only.
 
 ## Running by itself
 
@@ -44,11 +46,31 @@ The Home page shows when each of these last ran.
 
 ## Protection on the public address
 
-The tunnel makes the app reachable from the internet, so the public routes are limited:
-- 10 wrong passwords lock logins from that address for 15 minutes;
+The app is reachable from the internet, so the public routes are limited:
+- 5 wrong passwords for one person from one address lock that pair for 10 minutes; 20 from one address, whoever they try, lock the address for 15 minutes;
 - the Shortcut API allows 60 saves per minute;
 - a drop page takes 20 reservations per hour per address;
 - a panel link takes 200 votes per hour.
+
+Behind a proxy on the same machine (Caddy, or ngrok on the Mac) the limits count the visitor's address, not the proxy's (`ENGINE_TRUST_PROXY`, `loopback` by default). The login cookie is always HttpOnly and SameSite=Lax, and Secure when `PUBLIC_BASE_URL` is https. With `ENGINE_SECRET_KEY` set, the TikTok tokens are encrypted in the database (AES-256-GCM); tokens stored before it was set are encrypted at the next start. Without it the app works as before and the start-up log warns.
+
+## Logins and passwords
+
+- **Everyone has a password of their own**, stored as a scrypt hash with a salt of its own. **Account → Password** changes it; a new password logs that person out on every other device.
+- **Dumitru sets or resets** anyone's password on **Account → Users**. On the machine itself, `npm run password -- <name>` does the same, for the first login on a server or a forgotten password.
+- **The shared password** (`APP_PASSWORD`) still works for whoever has no password of their own yet, and the app asks them to set one right after. Once everyone has theirs, `ENGINE_SHARED_PASSWORD=off` turns it off.
+- **Approving a spend and the Users page need Dumitru's own password**, not the shared one.
+
+## On a server
+
+[system/DEPLOY.md](../system/DEPLOY.md) moves the engine from the Mac to Ubuntu 24.04: packages, Node, Hypit, the env names, copying the data, systemd, Caddy, TikTok's redirect URI, a daily backup and a first-day checklist.
+
+`npm run doctor` prints what the machine has and lacks: every tool with its version, the env names that are set or missing (never their values), whether the data folders are writable, Hypit's readiness, Chrome for carousels, Whisper, logins and the tokens. **Account → This machine** shows the same list to Dumitru.
+
+On Linux:
+- carousels are drawn by Google Chrome (`google-chrome-stable`) or a Chromium that is not a snap; `ENGINE_CHROME` points to another one;
+- Chrome runs without its sandbox only as root or with `ENGINE_CHROME_NO_SANDBOX=1`;
+- iPhone HEIC pictures are converted with `heif-convert` (`libheif-examples`) where macOS has `sips`; without either, the upload says to export a JPEG.
 
 ## From demo mode to your TikTok account
 
@@ -503,6 +525,13 @@ Twelve more suites:
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.
 - `test/unit-ads-showcase.test.js` checks the content unit page (variants under their parent), the showcase (finished pieces only, best first), the ads prompt (the rulebook first, the unit's pieces, the notes and the winning ads), the checks on vouchers, lengths and buttons, the stored swap verdicts, the job and its recovery after a restart, the library import, and that every page needs a login.
+- `test/server-ready.test.js` covers the move to a server:
+  - own passwords (scrypt, a salt each), the shared password only until a person has their own, and turning it off;
+  - the admin's own login for spending and for the Users page;
+  - login limits per address and person, counted on the visitor's address behind a proxy;
+  - the cookie's Secure, HttpOnly and SameSite flags;
+  - TikTok tokens sealed at rest, the start-up migration and the app without the key;
+  - the doctor, which never prints a value, `npm run password`, Chrome's sandbox rule, HEIC on Linux, and `npm run up` without ngrok.
 - `test/units.test.js` covers the statistics, TikTok upload chunking, parsing, escaping and the scheduler (a fixed clock: tensions once a week, a daily backup).
 
 ## TikTok App Review
@@ -511,7 +540,7 @@ When you are ready for Production (the FeedMe business account), follow `system/
 
 ## Where the data lives
 
-In `engine/data/`: the SQLite database (`engine.db`) and uploaded files (`uploads/`). The TikTok tokens are stored there too. The folder is in `.gitignore`. To reset everything: stop the app and delete `data/`.
+In `engine/data/`: the SQLite database (`engine.db`) and uploaded files (`uploads/`). The TikTok tokens are stored there too, encrypted when `ENGINE_SECRET_KEY` is set. The folder is in `.gitignore`. To reset everything: stop the app and delete `data/`.
 
 ## What it does not do yet
 
@@ -522,4 +551,4 @@ The order to build the rest is in [system/INTEGRATION-PLAN.md](../system/INTEGRA
 - **A concept's video is not in a content unit**, because units are per Radar save. To test it as a variant, download it and upload it as the concept's asset.
 - **Claude reads frames, not motion.** It sees contact sheets (up to 3 images per video), the transcript and the measurements, not the moving video. Fast animations between frames can be missed.
 - **Ad metrics** (TikTok Ads, Meta) are entered by hand. Organic metrics are pulled from TikTok automatically.
-- **It is not ready for the open internet.** Login is a shared password and the TikTok tokens are not encrypted. Before the FeedMe account and a real panel, it has to move to a server with individual logins.
+- **One machine.** Logins, encrypted tokens and Linux support are ready (system/DEPLOY.md), but the database is still SQLite on one server, and the video worker runs beside the app, not as a separate service.
