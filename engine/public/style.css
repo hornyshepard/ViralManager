@@ -83,6 +83,7 @@ body.app { min-height: 100vh; min-height: 100dvh; }
 .d-media i[data-art="tiles"] { background-image: var(--art-tiles); background-size: cover; background-position: center; }
 .d-media i[data-art="ripple"] { background-image: var(--art-ripple); background-size: 190%; background-position: 30% 40%; }
 .d-media i[data-art="flow"] { background-image: var(--art-flow); background-size: 170%; background-position: 20% 30%; }
+.d-media i[data-art="download"] { background-image: var(--art-rosette); background-size: 240%; background-position: 85% 80%; }
 
 /* Sprints: two art cards cut from the dark rosette (the current sprint with its next step, all sprints) */
 .p-cards { width: 446px; height: 230px; padding: 7px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
@@ -566,6 +567,12 @@ details.card[open] > summary { margin-bottom: var(--s4); }
 .r-side { position: sticky; top: calc(var(--bar-h) + var(--s5)); display: flex; flex-direction: column; gap: var(--s4); }
 .r-side .player { max-width: none; margin: 0; }
 .r-note { margin: 0; font: 300 var(--fs-xl)/1.3 var(--font-display); }
+/* Without the watermark (routes/clean.js): the files of a download, under the player or on the Download tab. */
+.clean-result { display: flex; flex-direction: column; gap: var(--s2); }
+.clean-result .player { margin: 0; }
+.clean-result p { margin: 0; }
+.clean-slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: var(--s2); }
+.clean-slides img { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: var(--r-sm); background: var(--ink); }
 .r-edit { border-top: 1px solid var(--line); padding-top: var(--s3); }
 .r-edit summary { margin: 0; }
 .r-edit form.stack { margin-top: var(--s4); }

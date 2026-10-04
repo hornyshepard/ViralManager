@@ -117,7 +117,7 @@ Without `ANTHROPIC_API_KEY` the pack is still built and shown, and the analysis 
 
 Packs run one at a time. They take about 15–30 seconds per video on this laptop.
 
-**What is kept:** frames (`data/radar/<id>/*.jpg`), the transcript and the numbers. The downloaded video file is deleted right after measuring, and nothing from it is ever used in our own content. The frames are visible only to logged-in team members.
+**What is kept:** frames (`data/radar/<id>/*.jpg`), the transcript and the numbers. The downloaded video file is deleted right after measuring, and nothing from it is ever used in our own content. The frames are visible only to logged-in team members. A copy to edit, without the watermark, is kept only when someone asks for it (see "Without the watermark").
 
 **Tools:** `brew install ffmpeg yt-dlp whisper-cpp`, plus the model in `data/models/ggml-small.bin` (from the whisper.cpp repository on Hugging Face). If the tools are missing, the Radar falls back to caption + note. `ENGINE_VIDEO_PACK=off` turns the pack off.
 
@@ -155,6 +155,18 @@ Instagram reels and posts are saved like TikToks (form, Shortcut, API): link, te
 Public reels are downloaded with yt-dlp like TikToks, **without a login**: no Instagram account, no cookies, no browser. The analysis starts on its own when the save arrives. Downloads run one at a time with a 4-second pause after each (`ENGINE_IG_PAUSE_MS`). Without a login Instagram gives likes and comments but not views, so there is no share rate or creator baseline for Instagram; Claude is told to judge reach by likes and comments.
 
 Now and then Instagram refuses anonymous downloads, or the post is private, removed or a photo. The save then waits (**Video not downloaded**) with the reason on its page. "Analyze again" later usually works; otherwise add a screen recording on the page, optionally with the numbers shown on the post (`12.3K` and `1,2M` are understood). The recording goes through the same pack: frames, cuts, music, transcript. Claude is told it is a screen recording, so it ignores the app's interface. The recording is deleted after measuring. A TikTok that would not download can be analyzed the same way. `ENGINE_INSTAGRAM_DOWNLOAD=off` turns Instagram downloads off (saves then wait for a recording).
+
+## Without the watermark
+
+A TikTok or Instagram video as a file to edit, with no watermark (`lib/clean.js`, `routes/clean.js`). Free: no service, no login.
+
+- **Where.** Every Radar save has **Download without watermark** under its player (and on its Content unit, under the frames). **Radar → Download** takes any TikTok or Instagram link, saved or not; a link that is already a Radar save gets the save's copy.
+- **How.** TikTok serves every video twice: a "download" copy with the moving logo and the @handle burned in, and the playback copies without them. yt-dlp marks the first one `watermarked`; only a clean copy is taken (`-f 'bv*[format_note!*=?watermark]+ba/b[format_note!*=?watermark]'`), in the best quality, often 1080p where the watermarked copy is 576p. If TikTok offers only the watermarked copy, the page says so instead of taking it. Instagram's files never carry a watermark (the logo comes only from the app's own Download button).
+- **What you get.** An MP4 (H.264 or HEVC as they came, HEVC tagged for Apple's apps; Instagram's VP9 turned into H.264, since QuickTime and iMovie do not open it) and the sound alone (M4A). A TikTok photo post gives its slides as the original images, the sound, and a ZIP with all of them, named `tiktok-<handle>-<id>`.
+- **Kept where.** `data/clean/`: a Radar save's copy (`radar-<id>.*`) until the save is deleted; a pasted link (`link-<hash>.*`) for a day. Nothing is downloaded until someone asks. One download per link at a time; at most 60 an hour.
+- **From the phone.** `POST /api/clean` with the personal token and `{ "url": "…" }` returns the file. Radar → Download shows how to build the Shortcut: share from TikTok or Instagram, and the video lands in Photos.
+
+Another creator's video is still theirs: use it as a reference, or ask them before posting their footage.
 
 ## Knowledge base (ADC)
 

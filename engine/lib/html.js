@@ -82,6 +82,7 @@ function menus(admin, g1) {
       ['/radar/tensions', 'Tensions', 'What people feel, grouped weekly.', 'flow'],
       ['/radar/patterns', 'Patterns', 'Labels and numbers, side by side.', 'tiles'],
       ['/radar/brands', 'Accounts', 'Studied accounts and comparisons.', 'ripple'],
+      ['/radar/download', 'Download', 'Any TikTok or Instagram video, without the watermark.', 'download'],
     ] },
     units: { kind: 'rows', items: [
       ['/units', 'Content units', 'Each Radar save and everything made from it.'],
@@ -132,7 +133,7 @@ export function gateTabs() {
 }
 
 // Tabs for the pages of one section. Quiet, one row, scrolls on a phone.
-export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/tensions', 'Tensions'], ['/radar/patterns', 'Patterns'], ['/radar/brands', 'Accounts'], ['/radar/shortcut', 'iOS Shortcut']];
+export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/tensions', 'Tensions'], ['/radar/patterns', 'Patterns'], ['/radar/brands', 'Accounts'], ['/radar/download', 'Download'], ['/radar/shortcut', 'iOS Shortcut']];
 export const UNIT_TABS = [['/units', 'Content units'], ['/productions', 'Productions']];
 export const LEARN_TABS = [['/learnings', 'Learnings'], ['/drops', 'Drops']];
 export const sprintTabs = s => [[`/sprints/${s.id}`, `Sprint ${s.number}`], [`/sprints/${s.id}/lab`, 'Lab']];

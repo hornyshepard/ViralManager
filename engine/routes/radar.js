@@ -9,6 +9,8 @@ import * as jobs from '../lib/jobs.js';
 import path from 'node:path';
 import fs from 'node:fs';
 import { PACK_DIR, toolStatus } from '../lib/videopack.js';
+import * as clean from '../lib/clean.js';
+import { cleanBox } from './clean.js';
 import { limit } from '../lib/ratelimit.js';
 import * as anatomy from '../lib/anatomy.js';
 import * as patterns from '../lib/patterns.js';
@@ -484,6 +486,7 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
         ${i.platform === 'instagram'
           ? html`<iframe class="player" src="${instagramEmbed(String(i.video_id).replace(/^ig:/, ''))}" allow="fullscreen" title="Instagram post"></iframe>`
           : i.video_id ? html`<iframe class="player" src="https://www.tiktok.com/player/v1/${i.video_id}" allow="fullscreen" title="TikTok video"></iframe>` : ''}
+        ${cleanBox(i)}
         <blockquote class="r-note">“${i.why}”</blockquote>
         ${i.duplicate_of ? html`<p class="small">This is the same video as <a href="/radar/${i.duplicate_of}">#${i.duplicate_of}</a>. Its note is kept; it counts once in tensions.</p>` : ''}
         ${i.title ? html`<p class="small muted clip">${i.title}</p>` : ''}
@@ -547,6 +550,7 @@ radar.post('/radar/:id/delete', requireUser, (req, res) => {
     run('DELETE FROM adapt_messages WHERE radar_item_id = ?', id);
     run('DELETE FROM radar_items WHERE id = ?', id);
   });
+  clean.remove(clean.radarKey(id));
   res.redirect('/radar?ok=Deleted');
 });
 

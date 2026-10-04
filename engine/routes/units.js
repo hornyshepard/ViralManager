@@ -14,6 +14,7 @@ import { AD_FORMATS, AD_COUNT } from '../lib/claude.js';
 import { badge, anchorText } from '../lib/swaptest.js';
 import { statusPill } from './productions.js';
 import { slideViewer, slideCount } from './carousels.js';
+import { cleanBox } from './clean.js';
 import { spawn } from '../lib/jobs.js';
 
 export const units = Router();
@@ -184,8 +185,9 @@ function originalSection(u) {
   return html`<section class="card" id="original">
     <div class="card-head"><h2>The original</h2><a class="button" href="${i.url}" target="_blank" rel="noopener noreferrer">Open on ${platformName(i)}</a></div>
     <div class="${sheet ? 'pack' : ''}">
-      ${sheet ? html`<figure><img src="${sheet}" alt="Frames of the original" loading="lazy">
-        <figcaption class="small muted">Frames of the original, measured when it was saved${pack.duration ? `: ${pack.duration} s, ${plural(pack.cuts ?? 0, 'cut')}` : ''}.</figcaption></figure>` : ''}
+      ${sheet ? html`<div class="stack"><figure><img src="${sheet}" alt="Frames of the original" loading="lazy">
+        <figcaption class="small muted">Frames of the original, measured when it was saved${pack.duration ? `: ${pack.duration} s, ${plural(pack.cuts ?? 0, 'cut')}` : ''}.</figcaption></figure>
+        ${cleanBox(i, { back: 'unit' })}</div>` : cleanBox(i, { back: 'unit' })}
       <div>
         <dl class="dl">
           <dt>Creator</dt><dd>${i.author_name || '–'}</dd>
