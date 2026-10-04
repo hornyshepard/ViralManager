@@ -140,19 +140,45 @@ export function adaptationOf(item, n) {
   const ad = a?.adaptations?.[Number(n)];
   return ad ? { analysis: a, adaptation: ad } : null;
 }
-const radarSource = (a, ad) => `Adapted from a Radar save. Keep only its mechanism; never its footage, sound, characters or caption.
+// What the shot list (writeScript) and the words over an upload (writeOverlay) learn about the save. An adaptation
+// written in detail (lib/adapt.js) also brings its timed beats on the original's structure, the on-screen texts, the
+// pacing target, the sound and its anchor, so the result follows the original's structure and timing. `duration` is
+// the length of what is being made: the beats are scaled to it.
+const sec = v => (v === null || v === undefined ? '?' : v);
+export function radarSource(a, ad, { duration = null } = {}) {
+  const head = `Adapted from a Radar save. Keep only its mechanism; never its footage, sound, characters or caption.
 - Format: ${a.format_name || '-'}. ${a.format_definition || ''}
 - Why it holds attention: ${a.mechanics || '-'}
 - Keep: ${a.keep || '-'}
-- Avoid: ${a.avoid || '-'}
-- The adaptation: "${ad.title}". Beats: ${ad.beats || '-'}. Why: ${ad.why || '-'}`;
+- Avoid: ${a.avoid || '-'}`;
+  if (!ad.deep || !ad.timed_beats?.length) return `${head}\n- The adaptation: "${ad.title}". Beats: ${ad.beats || '-'}. Why: ${ad.why || '-'}`;
+  const p = ad.pacing || {};
+  const o = ad.original;
+  const scale = duration && p.duration_s && Math.abs(duration - p.duration_s) >= 0.5 ? ` They were timed for ${p.duration_s} s; this one is ${duration} s: scale every time in the same proportions.` : '';
+  return `${head}
+- The adaptation: "${ad.title}". ${ad.idea || ''}
+- Its anchor (what only FeedMe has; keep it): ${ad.anchor || '-'}${ad.anchor_words ? ` ("${ad.anchor_words}")` : ''}
+- Funnel stage: ${ad.funnel || '-'}; use: ${ad.use || '-'}; format: ${ad.format || '-'}; made by: ${ad.route || '-'}.
+- Timed beats, rebuilt on the original's structure. Keep their order, their timing and the on-screen texts word for word.${scale}
+${ad.timed_beats.map(b => `  ${b.t || '?'} · ${b.role || '-'} · ${b.ours}${b.on_screen ? ` · on screen: "${b.on_screen}"` : ''}`).join('\n')}
+- Pacing target: ${sec(p.duration_s)} s, ${sec(p.cuts)} cuts, ${sec(p.words_per_second)} spoken words a second${o ? ` (the original: ${claude.pacingText(o)})` : ''}.
+- Sound: ${ad.sound ? `${ad.sound.kind === 'tiktok' ? `the TikTok sound "${ad.sound.name}", added when posting: leave room for it, no music in the video` : `ambience: ${ad.sound.name}`}${ad.sound.note ? `. ${ad.sound.note}` : ''}` : '-'}
+- Hook: ${ad.hook} | caption: ${ad.caption || '-'} | end card: ${ad.cta || '-'}
+- Why: ${ad.why || '-'}
+- Risk to avoid: ${ad.risk || '-'}${ad.film_list?.length ? `\n- What the team was asked to film: ${ad.film_list.map(f => `${f.shot}${f.duration_s ? ` (${f.duration_s} s)` : ''}`).join('; ')}` : ''}`;
+}
 
 // A shot list for one adaptation. The last draft for it is rewritten while nothing was made from it yet.
-export function develop(itemId, n, { mascot, duration = 10, userId = null, auto = false } = {}) {
+// Without a valid length, an adaptation written in detail gets the script length closest to its pacing target.
+export const defaultDuration = ad => {
+  const target = Number(ad?.pacing?.duration_s);
+  return target > 0 ? claude.SCRIPT_DURATIONS.reduce((b, x) => (Math.abs(x - target) < Math.abs(b - target) ? x : b)) : 10;
+};
+export function develop(itemId, n, { mascot, duration, userId = null, auto = false } = {}) {
   const item = one('SELECT * FROM radar_items WHERE id = ?', Number(itemId));
   const found = adaptationOf(item, n);
   if (!found) throw new Error('This adaptation does not exist.');
-  const d = claude.SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : 10;
+  const d = claude.SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : defaultDuration(found.adaptation);
   const m = mascot === undefined || mascot === null ? found.adaptation.mascot === true : Boolean(mascot);
   const last = one(`SELECT * FROM productions WHERE radar_item_id = ? AND adaptation = ? AND kind = 'generate' ORDER BY id DESC LIMIT 1`, item.id, Number(n));
   if (last && ['draft', 'error'].includes(last.status)) {
@@ -176,7 +202,7 @@ export async function writeScript(id) {
     const sc = await trace.context({ task: 'script', ref_id: item.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
-        source: radarSource(a, ad), learnings: learningsText() });
+        source: radarSource(a, ad, { duration: p.duration }), learnings: learningsText() });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });
@@ -355,7 +381,7 @@ export async function runUpload(id) {
     const overlay = await trace.context({ task: 'overlay', ref_id: id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeOverlay({ brand: brandText(), kind: p.upload_kind, duration: p.duration,
-        images: await pictureFor(file, p.upload_kind, p.duration), adaptation: ad, source: found ? radarSource(found.analysis, ad) : '',
+        images: await pictureFor(file, p.upload_kind, p.duration), adaptation: ad, source: found ? radarSource(found.analysis, ad, { duration: p.duration }) : '',
         kbNotes, learnings: learningsText() });
       trace.finish({ kb_cited: out.kb_refs, items: out.beats.length });
       return out;

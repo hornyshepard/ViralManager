@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { config } from '../lib/config.js';
 import { one, all, run, tx, json, TERRITORIES, MECHANISMS } from '../lib/db.js';
-import { html, raw, page, pageHead, flash, options, statusPill } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, options, statusPill, localTime } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
 import { detect, isRadarUrl, instagramEmbed, parseCount } from '../lib/platforms.js';
 import { upload } from './sprints.js';
@@ -13,6 +13,8 @@ import { limit } from '../lib/ratelimit.js';
 import * as anatomy from '../lib/anatomy.js';
 import * as patterns from '../lib/patterns.js';
 import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor } from './productions.js';
+import * as adapt from '../lib/adapt.js';
+import { UPLOAD_MAX_SECONDS } from '../lib/production.js';
 
 export const radar = Router();
 const RADAR_STATUSES = ['new', 'analyzed', 'used', 'archived'];
@@ -233,23 +235,98 @@ function labelsView(an) {
   })}</div>`;
 }
 
-// The adaptations, each with its shot list and video (routes/productions.js), and the upload form for your own footage.
+// The adaptations from the analysis, each with its shot list and video (routes/productions.js). The ones written in
+// detail or saved from the chat have their own section (deepView); the upload form for your own footage is below them.
 function adaptationsView(a, i) {
-  if (!a.adaptations?.length) return '';
+  const base = (a.adaptations || []).map((x, n) => ({ x, n })).filter(e => !e.x?.deep);
+  if (!base.length) return '';
   const latest = latestByAdaptation(i.id);
-  const uploads = uploadsFor(i.id);
   return html`<h3 id="adaptations">FeedMe adaptations</h3>
-    <p class="small muted">The strongest first, written from the Brand brain and the ADC notes. Write the shot list for one, with or without BLOB, then generate its video; or adapt your own footage or photo with it.</p>
-    <div class="cards">${a.adaptations.map((x, n) => html`<div class="card adaptation-card">
+    <p class="small muted">The strongest first, written from the Brand brain and the ADC notes. Write the shot list for one, with or without BLOB, then generate its video; or adapt your own footage or photo with it. "Adapt in detail" below writes fuller ones.</p>
+    <div class="cards">${base.map(({ x, n }) => html`<div class="card adaptation-card">
       <b>${n + 1}. ${x.title}</b> ${x.mascot ? html`<span class="pill">BLOB fits</span>` : ''}<p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p>
       ${productionLine(latest[n])}
       ${!latest[n] || ['draft', 'error'].includes(latest[n].status) ? developForm(i.id, n, x, latest[n]) : html`<p class="small"><a href="/productions/${latest[n].id}">Open the production</a></p>`}
-    </div>`)}</div>
-    ${uploads.length ? html`<h3>Your footage, adapted</h3>${uploads.map(p => productionLine(p))}` : ''}
-    <details class="card add"><summary><b>Adapt your own footage or photo</b></summary>${uploadForm({ itemId: i.id, adaptations: a.adaptations })}</details>`;
+    </div>`)}</div>`;
+}
+
+// Your own footage or photo for one adaptation: what the team shot from its film list.
+const ownUploadForm = (itemId, n, x) => html`<form method="post" action="/productions/upload" enctype="multipart/form-data" class="stack">
+  <input type="hidden" name="radar_item_id" value="${itemId}"><input type="hidden" name="adaptation" value="${n}">
+  <label>Your ${x.format === 'photo' || x.format === 'carousel' ? 'photo' : 'video or photo'} <input type="file" name="file" required accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"></label>
+  <button class="primary">Adapt it</button>
+  <p class="small muted">Claude writes the words on it from this adaptation's beats and timing; the FeedMe design goes over it and it renders on this laptop, at no charge. A video keeps up to ${UPLOAD_MAX_SECONDS} s.</p></form>`;
+
+// One adaptation written in detail. A version the team shoots puts the upload first; a generated one the shot list.
+function deepCard(i, x, n, latest, uploads) {
+  const prod = latest[n];
+  const generate = html`${productionLine(prod)}${!prod || ['draft', 'error'].includes(prod.status) ? developForm(i.id, n, x, prod) : html`<p class="small"><a href="/productions/${prod.id}">Open the production</a></p>`}`;
+  const own = html`${uploads.filter(p => p.adaptation === n).map(p => productionLine(p))}${ownUploadForm(i.id, n, x)}`;
+  const shoot = x.route === 'film' || x.route === 'photo';
+  return html`<article class="card adaptation-card deep" id="adaptation-${n + 1}">
+    <h3>${n + 1}. ${x.title}</h3>
+    <div class="tags">${adapt.tags(x)}</div>
+    ${adapt.detailView(x)}
+    <div class="deep-actions">${shoot
+    ? html`<h4>Shot it? Adapt your footage or photo</h4>${own}<details><summary class="small">Or make it with AI footage</summary>${generate}</details>`
+    : html`<h4>Make it with AI footage</h4>${generate}<details><summary class="small">Or adapt your own footage or photo</summary>${own}</details>`}</div>
+  </article>`;
+}
+
+function deepView(a, i) {
+  const deep = adapt.deepOf(a);
+  const latest = latestByAdaptation(i.id);
+  const uploads = uploadsFor(i.id);
+  const busy = i.adapt_status === 'pending';
+  return html`<section class="card" id="deep">
+    <h2>Adapted in detail</h2>
+    <p class="small muted">Each one rebuilds the original's timed beats on FeedMe's words and at its pace, from the Brand brain, the analysis, the frames, the transcript, Learnings, the slip-box and the ADC notes, and its hook gets the swap test. One Claude call and a swap test, about $0.15.</p>
+    ${deep.length ? html`<div class="deep-list">${deep.map(({ x, n }) => deepCard(i, x, n, latest, uploads))}</div>` : ''}
+    ${busy ? html`<p class="warn-text" role="status">Working on it: ${i.adapt_stage || 'queued'}…</p>` : ''}
+    ${i.adapt_status === 'error' ? html`<p class="bad-text small">${i.adapt_error}</p>` : ''}
+    <form method="post" action="/radar/${i.id}/adapt" class="row"><button class="${deep.length ? '' : 'primary'}" ${busy ? raw('disabled') : ''}>${deep.length ? 'More ideas' : 'Adapt in detail'}</button>
+      <span class="small muted">${deep.length ? 'Writes 2-3 more, different from the ones above.' : 'Writes 2-3 adaptations, the strongest first.'}</span></form>
+  </section>`;
+}
+
+// The adaptation chat: the team asks for exactly what it wants; Claude answers with a plan and what it needs.
+function messageView(i, m, open) {
+  if (m.role === 'user') return html`<li class="msg user"><span class="meta">${m.user_name || 'Someone'} · ${localTime(m.created_at)}</span><p>${m.text}</p></li>`;
+  return html`<li class="msg assistant"><span class="meta">Claude${m.mode === 'demo' ? ' (demo mode)' : ''} · ${localTime(m.created_at)}</span><p>${m.text}</p>
+    ${m.needs.length ? html`<h4>What I need from you</h4>${adapt.needsList(m.needs)}` : ''}
+    ${m.plan ? html`<details class="plan" ${open ? raw('open') : ''}><summary><b>The plan: ${m.plan.title}</b></summary><div class="tags">${adapt.tags(m.plan)}</div>${adapt.detailView(m.plan)}</details>
+      ${m.saved_as !== null ? html`<p class="small ok-text">Saved as <a href="#adaptation-${m.saved_as + 1}">adaptation ${m.saved_as + 1}</a>.</p>`
+      : html`<form method="post" action="/radar/${i.id}/chat/${m.id}/save"><button>Save as adaptation</button></form>`}` : ''}
+  </li>`;
+}
+
+function chatView(i) {
+  const list = adapt.messages(i.id);
+  const busy = i.chat_status === 'pending';
+  const lastPlan = [...list].reverse().find(m => m.plan)?.id;
+  return html`<section class="card chat" id="chat">
+    <h2>Adaptation chat</h2>
+    <p class="small muted">Say what you want: what, how, and from which material. For example: "our office lunch footage, BOFU, the €10 voucher, deadpan". Claude answers with a plan timed to the original and what it needs from you. Save a plan as an adaptation to write its shot list or adapt your footage. One Claude call per message.</p>
+    ${list.length ? html`<ol class="chat-log">${list.map(m => messageView(i, m, m.id === lastPlan))}</ol>` : ''}
+    ${busy ? html`<p class="warn-text small" role="status">Claude is writing the answer…</p>` : ''}
+    ${i.chat_status === 'error' ? html`<div class="small"><p class="bad-text">${i.chat_error}</p><form method="post" action="/radar/${i.id}/chat/retry"><button>Ask for the answer again</button></form></div>` : ''}
+    <form method="post" action="/radar/${i.id}/chat" class="stack chat-form">
+      <label>Your message <textarea name="text" rows="3" maxlength="${adapt.MESSAGE_MAX}" required data-draft="adapt-chat-${i.id}" placeholder="What should we make from this, how, and from which material?" ${busy ? raw('disabled') : ''}></textarea></label>
+      <button class="primary" ${busy ? raw('disabled') : ''}>Send</button></form>
+  </section>`;
+}
+
+// Everything made from your own footage for this save, and the form for footage that follows no adaptation in particular.
+function uploadsView(a, i) {
+  const uploads = uploadsFor(i.id);
+  return html`<section class="card">
+    ${uploads.length ? html`<h2>Your footage, adapted</h2>${uploads.map(p => productionLine(p))}` : ''}
+    <details class="add"><summary><b>Adapt your own footage or photo</b></summary>${uploadForm({ itemId: i.id, adaptations: a.adaptations || [] })}</details>
+  </section>`;
 }
 
 const productionsBusy = id => Boolean(one(`SELECT id FROM productions WHERE radar_item_id = ? AND (script_status = 'pending' OR status IN ('running', 'writing')) LIMIT 1`, id));
+const current = a => Boolean(a && a.format_name !== undefined);
 
 function analysisView(a, mode, i) {
   if (a.format_name === undefined) {
@@ -392,7 +469,9 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
       ${a ? analysisView(a, i.analysis_mode, i)
       : i.analysis_status === 'error' ? html`<p class="bad-text">${i.analysis_error}</p>`
       : i.analysis_status === 'waiting' ? html`<p class="muted">Waiting for the video (above).</p>` : html`<p class="muted">Analyzing…</p>`}
-    </section>`, { refresh: i.analysis_status === 'pending' || productionsBusy(i.id) ? 4 : 0 }));
+    </section>
+    ${current(a) ? html`${deepView(a, i)}${chatView(i)}${uploadsView(a, i)}` : ''}`,
+  { refresh: i.analysis_status === 'pending' || i.adapt_status === 'pending' || i.chat_status === 'pending' || productionsBusy(i.id) ? 4 : 0 }));
 });
 
 radar.post('/radar/:id', requireUser, (req, res, next) => {
@@ -422,9 +501,51 @@ radar.post('/radar/:id/delete', requireUser, (req, res) => {
         run('UPDATE radar_items SET duplicate_of = ?, pack = ? WHERE id = ?', d.id === heir.id ? null : heir.id, p ? JSON.stringify(p) : null, d.id);
       }
     } else fs.rmSync(dir, { recursive: true, force: true });
+    run('DELETE FROM adapt_messages WHERE radar_item_id = ?', id);
     run('DELETE FROM radar_items WHERE id = ?', id);
   });
   res.redirect('/radar?ok=Deleted');
+});
+
+// ---------------------------------------------------------------- adapt in detail and the adaptation chat (lib/adapt.js)
+const backTo = (res, id, part, msg, bad = false) => res.redirect(`/radar/${id}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}#${part}`);
+// Every click is a paid Claude call: a generous cap per hour stops a runaway loop, not the team.
+const adaptLimit = limit({ name: 'adapt', max: 60, windowMs: 60 * 60 * 1000, message: 'Too many adaptation requests this hour. Try again later.' });
+
+radar.post('/radar/:id/adapt', requireUser, adaptLimit, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    adapt.start(id);
+    jobs.spawn(adapt.runSet(id, { count: req.body.count }));
+    backTo(res, id, 'deep', 'Claude is writing 2-3 adaptations. The page updates by itself.');
+  } catch (e) { backTo(res, id, 'deep', e.message, true); }
+});
+
+radar.post('/radar/:id/chat', requireUser, adaptLimit, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    adapt.say(id, req.user.id, req.body.text);
+    jobs.spawn(adapt.answer(id));
+    res.redirect(`/radar/${id}#chat`);
+  } catch (e) { backTo(res, id, 'chat', e.message, true); }
+});
+
+radar.post('/radar/:id/chat/retry', requireUser, adaptLimit, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    adapt.retry(id);
+    jobs.spawn(adapt.answer(id));
+    res.redirect(`/radar/${id}#chat`);
+  } catch (e) { backTo(res, id, 'chat', e.message, true); }
+});
+
+radar.post('/radar/:id/chat/:mid/save', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const { n, set } = adapt.savePlan(id, Number(req.params.mid), req.user.id);
+    jobs.spawn(adapt.brandCheck(id, set, { rewrite: false }));
+    backTo(res, id, `adaptation-${n + 1}`, `Saved as adaptation ${n + 1}. Write its shot list or adapt your footage with it.`);
+  } catch (e) { backTo(res, id, 'chat', e.message, true); }
 });
 
 radar.post('/radar/:id/analyze', requireUser, (req, res) => {
