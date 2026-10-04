@@ -33,7 +33,8 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const titleOf = u => u.analysis.format_name || u.item.author_name || `Radar save #${u.id}`;
 const anchorLine = a => (a?.anchor ? anchorText(a) : '');
 const kindText = x => (x.variant ? `Variant${x.axis ? ` · ${x.axis}` : ''}`
-  : x.p.kind === 'generate' ? `Generated${x.p.mascot ? ' · with BLOB' : ''}` : x.p.kind === 'upload' ? `Your ${x.p.upload_kind || 'upload'}` : String(x.p.kind));
+  : x.p.kind === 'generate' ? `Generated${x.p.mascot ? ' · with BLOB' : ''}` : x.p.kind === 'upload' ? `Your ${x.p.upload_kind || 'upload'}`
+  : x.p.kind === 'carousel' ? `Carousel · ${x.outputs.filter(o => o.slide).length || (json(x.p.slides, []) || []).length} slides` : String(x.p.kind));
 const song = p => (p.song_kind === 'tiktok' ? `TikTok sound: ${p.song_title}` : p.song_kind === 'file' ? `Song file: ${p.song_title}` : 'No song yet');
 const cost = p => (p.status === 'done' ? usd(p.cost_usd) : p.kind === 'generate' && p.estimate_usd !== null && p.estimate_usd !== undefined ? `about ${usd(p.estimate_usd)}` : '–');
 

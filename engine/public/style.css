@@ -313,6 +313,20 @@ main .count { display: inline-flex; align-items: center; justify-content: center
 .pack figure { margin: 0; } .pack figure img { width: 100%; height: auto; border-radius: var(--r); display: block; }
 .pack .tbl th { white-space: nowrap; }
 img.timeline { width: 100%; max-width: 520px; border-radius: var(--r-sm); display: block; margin-bottom: var(--s2); }
+/* Carousels: one row per slide (picture, then its words and options), and the drawn slides in a grid. */
+.slides-edit { display: grid; gap: var(--s3); margin: var(--s3) 0; }
+.slide-edit { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: var(--s3); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r); }
+.slide-pic img, .slide-empty { width: 132px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--r-sm); background: var(--ink); display: block; }
+.slide-empty { display: grid; place-items: center; text-align: center; padding: var(--s2); background: var(--line); }
+.slide-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.slide-grid { list-style: none; padding: 0; margin: 0 0 var(--s3); display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s3); }
+.slide-grid li, .slide-grid figure { margin: 0; display: grid; gap: 4px; }
+.slide-grid img { width: 100%; height: auto; border-radius: var(--r-sm); background: var(--ink); display: block; }
+.slide-grid.ref { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); margin-top: var(--s3); }
+@media (max-width: 720px) {
+  .slide-edit { grid-template-columns: 1fr; } .slide-pic img, .slide-empty { width: 100%; max-width: 240px; }
+  .slide-opts { grid-template-columns: 1fr; }
+}
 
 /* ---------------------------------------------------------------- layout helpers */
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); } .row.between { justify-content: space-between; }

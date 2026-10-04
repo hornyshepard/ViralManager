@@ -41,12 +41,14 @@ const uploadSong = multer({
 
 const usd = x => (x === null || x === undefined ? '–' : `$${Number(x).toFixed(2)}`);
 const STATUS = { draft: ['shot list', 'muted'], writing: ['writing', 'warn'], running: ['in production', 'warn'], done: ['ready', 'ok'], error: ['failed', 'bad'] };
+const CAROUSEL = { draft: ['draft', 'muted'], running: ['drawing', 'warn'] };
 export const statusPill = p => {
-  const [label, cls] = p.status === 'draft' && p.script_status === 'pending' ? ['writing', 'warn'] : p.status === 'draft' && p.script_status === 'error' ? ['failed', 'bad'] : STATUS[p.status] || [p.status, 'muted'];
+  const [label, cls] = p.kind === 'carousel' && CAROUSEL[p.status] ? CAROUSEL[p.status] : p.status === 'draft' && p.script_status === 'pending' ? ['writing', 'warn'] : p.status === 'draft' && p.script_status === 'error' ? ['failed', 'bad'] : STATUS[p.status] || [p.status, 'muted'];
   return html`<span class="pill ${cls}">${label}</span>`;
 };
 const axisLabel = p => production.AXES[p.variant_axis]?.label || p.variant_axis || '';
 const kindLabel = p => (p.kind === 'variant' ? `Variant · ${axisLabel(p).toLowerCase()}`
+  : p.kind === 'carousel' ? `Carousel · ${(json(p.slides, []) || []).length} slides`
   : p.kind === 'generate' ? `Generated${p.mascot ? ' · with BLOB' : ' · no mascot'}${p.parent_id ? ' · style variant' : ''}` : `Your ${p.upload_kind}`);
 
 // The adaptation forms for one Radar save: write (or rewrite) the shot list with the mascot on or off.
@@ -71,7 +73,11 @@ export function uploadForm({ itemId = null, adaptations = [] } = {}) {
 // The latest production per adaptation, for the Radar page.
 export function productionLine(p) {
   if (!p) return '';
-  const out = json(p.outputs, []);
+  const out = json(p.outputs, []).map((o, k) => ({ ...o, k })).filter(o => p.kind !== 'carousel' || o.kind === 'zip');
+  if (p.kind === 'carousel') {
+    return html`<p class="small"><a href="/productions/${p.id}">#${p.id} · ${kindLabel(p)}</a> ${statusPill(p)}
+      ${out.map(o => html` · <a href="/productions/${p.id}/file/${o.k}?download=1">Download all slides</a>`)}</p>`;
+  }
   return html`<p class="small"><a href="/productions/${p.id}">#${p.id} · ${kindLabel(p)}</a> ${statusPill(p)}
     ${p.status === 'draft' && p.script_status === 'done' ? html` · about ${usd(p.estimate_usd)} to generate` : ''}
     ${out.map((o, k) => (o.kind === 'sheet' ? '' : html` · <a href="/productions/${p.id}/file/${k}?download=1">Download ${o.label.toLowerCase()}</a>`))}</p>`;
@@ -272,6 +278,12 @@ productions.get('/productions', requireUser, (req, res) => {
       ${ready.missing.length ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>` : ''}
     </section>
     <section class="card"><h2>Adapt your own footage or photo</h2>${uploadForm()}</section>
+    <section class="card"><h2>Make a carousel</h2>
+      <form method="post" action="/productions/carousel" class="grid-form">
+        <label>Name <input name="title" maxlength="120" placeholder="e.g. Unsolved group chat mysteries"></label>
+        <label>Slides <input name="count" type="number" min="1" max="35" value="6"></label>
+        <p class="small muted span2">A TikTok photo post: your pictures, your words on each slide in TikTok's text style, drawn on this laptop at no charge. A Radar photo post has its own "Remake it as a carousel" button.</p>
+        <div class="span2 form-actions"><button>Start the carousel</button></div></form></section>
     <section class="card"><div class="table-wrap"><table class="tbl"><thead><tr><th>Production</th><th>From</th><th>Status</th><th class="num">Cost</th><th>Files</th></tr></thead><tbody>
       ${list.map(p => html`<tr><td class="concept-cell"><a href="/productions/${p.id}">#${p.id} ${p.title || 'Untitled'}</a><span class="meta">${kindLabel(p)} · ${localTime(p.created_at)}${p.auto ? ' · written automatically' : ''}</span></td>
         <td>${p.parent_id ? html`<a href="/productions/${p.parent_id}">Variant of #${p.parent_id}</a><span class="meta">${axisLabel(p)}</span>`
@@ -445,7 +457,7 @@ productions.get('/productions/:id/file/:n', requireUser, (req, res) => {
   if (!file || !fs.existsSync(file)) return res.status(404).end();
   if (req.query.download) {
     const slug = String(p.title || 'production').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'production';
-    const suffix = o.kind === 'image' ? '-static' : o.kind === 'sheet' ? '-contact-sheet' : o.kind === 'footage' ? '-footage' : o.song ? '-with-song' : '';
+    const suffix = o.slide ? `-slide-${String(o.slide).padStart(2, '0')}` : o.kind === 'zip' ? '-slides' : o.kind === 'image' ? '-static' : o.kind === 'sheet' ? '-contact-sheet' : o.kind === 'footage' ? '-footage' : o.song ? '-with-song' : '';
     return res.download(file, `FeedMe-${p.id}-${slug}${suffix}${path.extname(o.file)}`);
   }
   res.sendFile(file);

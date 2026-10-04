@@ -1,0 +1,270 @@
+// Carousels: a TikTok photo post made in the platform, for a Radar photo post remade with FeedMe's own pictures
+// (system/CONTENT-BRAIN.md, phase 3). The team brings the pictures (its own, or free-to-use ones it has the rights to)
+// and the words for each slide. Each slide is drawn on this laptop by headless Chrome, in TikTok's classic text style
+// (white, black outline) over the picture, at 1080×1440 (3:4) or 1080×1920 (9:16). Free. The sound is a TikTok sound
+// added when posting. A carousel is a production of kind 'carousel'; its slides are a JSON list on the row.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn, execFile } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { UPLOAD_DIR } from './config.js';
+import { one, run, json, addColumn } from './db.js';
+import { bin } from './videopack.js';
+import * as production from './production.js';
+
+addColumn('productions', 'slides', 'TEXT');
+addColumn('productions', 'frame', 'TEXT');
+
+export const SLIDES_MAX = 35; // TikTok takes up to 35 pictures in a photo post
+export const FRAMES = { '3:4': [1080, 1440], '9:16': [1080, 1920] };
+export const FITS = { auto: 'Auto', fill: 'Fill the frame', fit: 'Whole picture' };
+export const PLACES = { middle: 'Middle', top: 'Top', bottom: 'Bottom' };
+const log = (...a) => console.log('[carousel]', ...a);
+
+const blank = () => ({ file: null, w: null, h: null, text: '', credit: '', ai: false, fit: 'auto', place: 'middle' });
+export const slidesOf = p => (json(p?.slides, []) || []).map(s => ({ ...blank(), ...s }));
+const frameOf = p => (FRAMES[p?.frame] ? p.frame : '3:4');
+const saveSlides = (id, slides) => run('UPDATE productions SET slides = ? WHERE id = ?', JSON.stringify(slides), id);
+// Any change after a render makes the carousel a draft again: the last render stays until the next one replaces it.
+const edited = id => run(`UPDATE productions SET status = 'draft', stage = NULL, error = NULL WHERE id = ? AND status IN ('done', 'error')`, id);
+
+function own(id) {
+  const p = production.get(id);
+  if (!p || p.kind !== 'carousel') throw new Error('This carousel does not exist.');
+  if (p.status === 'running') throw new Error('The slides are being drawn. Wait a few seconds.');
+  return p;
+}
+
+// ---------------------------------------------------------------- making one
+// From a Radar save: as many slides as its photo post had (up to the maximum), or the slides of an adaptation written
+// in detail as a carousel, with its on-screen words already in them. Without a save: `count` empty slides.
+export function create({ radarItemId = null, adaptation = null, count = null, title = '', userId = null } = {}) {
+  const item = radarItemId ? one('SELECT * FROM radar_items WHERE id = ?', Number(radarItemId)) : null;
+  if (radarItemId && !item) throw new Error('This save does not exist.');
+  const found = item && adaptation !== null && adaptation !== '' ? production.adaptationOf(item, adaptation) : null;
+  const pack = json(item?.pack, null);
+  const beats = found?.adaptation?.timed_beats || [];
+  const n = Math.min(SLIDES_MAX, Math.max(1, Math.round(Number(count)) || beats.length || (pack?.kind === 'photo' ? pack.slides_total : 0) || 6));
+  const slides = Array.from({ length: n }, (_, i) => ({ ...blank(), text: String(beats[i]?.on_screen || '').trim().slice(0, 300) }));
+  const name = String(title || '').trim().slice(0, 120) || found?.adaptation.title
+    || (json(item?.analysis, null)?.format_name ? `${json(item.analysis).format_name}, FeedMe version` : 'Carousel');
+  return Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, brief, slides, frame, status, created_by)
+    VALUES ('carousel', ?, ?, ?, ?, ?, '3:4', 'draft', ?)`, item?.id ?? null, found ? Number(adaptation) : null, name,
+  found ? JSON.stringify(found.adaptation) : null, JSON.stringify(slides), userId).lastInsertRowid);
+}
+
+// ---------------------------------------------------------------- pictures
+// A picture from the upload form: an iPhone HEIC becomes a JPEG (sips, on macOS), then its size is read.
+const sh = (cmd, args, timeout = 60000) => new Promise((resolve, reject) => execFile(bin(cmd) || cmd, args, { timeout },
+  (err, stdout, stderr) => (err ? reject(new Error(`${cmd} failed: ${String(stderr).trim().split('\n').pop()?.slice(0, 160) || err.message}`)) : resolve(stdout))));
+
+async function readPicture(file) {
+  let f = file.path;
+  if (/hei[cf]/i.test(file.mimetype) || /\.hei[cf]$/i.test(file.originalname || '')) {
+    if (!bin('sips')) throw new Error('A HEIC picture needs macOS to convert it: export it as JPEG.');
+    const jpg = f.replace(/\.[^.]+$/, '') + '.jpg';
+    await sh('sips', ['-s', 'format', 'jpeg', f, '--out', jpg]);
+    fs.rmSync(f, { force: true });
+    f = jpg;
+  }
+  const { width, height } = await production.probe(f);
+  return { file: path.basename(f), w: width, h: height };
+}
+const dropFile = name => { if (name) fs.rmSync(path.join(UPLOAD_DIR, path.basename(name)), { force: true }); };
+
+// Several pictures at once, in the order chosen: they fill the empty slides first, then come after the last one.
+export async function addPictures(id, files = []) {
+  const p = own(id);
+  const slides = slidesOf(p);
+  let placed = 0;
+  const refused = [];
+  for (const f of files) {
+    try {
+      const pic = await readPicture(f);
+      const k = slides.findIndex(s => !s.file);
+      if (k >= 0) Object.assign(slides[k], pic);
+      else if (slides.length < SLIDES_MAX) slides.push({ ...blank(), ...pic });
+      else { dropFile(pic.file); refused.push(`${f.originalname || 'a picture'}: a photo post takes ${SLIDES_MAX} pictures at most`); continue; }
+      placed++;
+    } catch (e) {
+      dropFile(f.filename || f.path);
+      refused.push(`${f.originalname || 'a picture'}: ${e.message}`);
+    }
+  }
+  saveSlides(p.id, slides);
+  if (placed) edited(p.id);
+  return { placed, refused };
+}
+
+export async function replacePicture(id, n, file) {
+  const p = own(id);
+  const slides = slidesOf(p);
+  if (!slides[n]) { dropFile(file?.filename); throw new Error('This slide does not exist.'); }
+  let pic;
+  try { pic = await readPicture(file); } catch (e) { dropFile(file.filename || file.path); throw e; }
+  dropFile(slides[n].file);
+  Object.assign(slides[n], pic);
+  saveSlides(p.id, slides);
+  edited(p.id);
+}
+
+// ---------------------------------------------------------------- words and order
+const clean = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
+// The whole form: each slide's words, credit, AI tick, fit and place, the frame and the title.
+export function save(id, body = {}) {
+  const p = own(id);
+  const slides = slidesOf(p).map((s, i) => ({ ...s,
+    text: clean(body[`text_${i}`] ?? s.text, 300), credit: clean(body[`credit_${i}`] ?? s.credit, 200),
+    ai: body[`text_${i}`] === undefined ? s.ai : body[`ai_${i}`] === '1',
+    fit: Object.hasOwn(FITS, body[`fit_${i}`]) ? body[`fit_${i}`] : s.fit,
+    place: Object.hasOwn(PLACES, body[`place_${i}`]) ? body[`place_${i}`] : s.place }));
+  const frame = FRAMES[body.frame] ? body.frame : frameOf(p);
+  run('UPDATE productions SET slides = ?, frame = ?, title = ? WHERE id = ?', JSON.stringify(slides), frame, clean(body.title, 120) || p.title, p.id);
+  edited(p.id);
+}
+
+export function move(id, n, dir) {
+  const p = own(id);
+  const slides = slidesOf(p);
+  const to = n + (dir === 'up' ? -1 : 1);
+  if (!slides[n] || !slides[to]) return;
+  [slides[n], slides[to]] = [slides[to], slides[n]];
+  saveSlides(p.id, slides);
+  edited(p.id);
+}
+
+export function remove(id, n) {
+  const p = own(id);
+  const slides = slidesOf(p);
+  if (!slides[n]) return;
+  if (slides.length === 1) throw new Error('A carousel keeps at least one slide.');
+  dropFile(slides[n].file);
+  slides.splice(n, 1);
+  saveSlides(p.id, slides);
+  edited(p.id);
+}
+
+export function addSlide(id) {
+  const p = own(id);
+  const slides = slidesOf(p);
+  if (slides.length >= SLIDES_MAX) throw new Error(`A photo post takes ${SLIDES_MAX} pictures at most.`);
+  slides.push(blank());
+  saveSlides(p.id, slides);
+  edited(p.id);
+}
+
+// ---------------------------------------------------------------- drawing
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// The picture fills the frame when its shape is close to the frame's (it loses at most a sliver), else it shows whole
+// on black, the way TikTok shows a wide picture in a photo post.
+export function fitOf(s, [w, h]) {
+  if (s.fit === 'fill' || s.fit === 'fit') return s.fit;
+  if (!s.w || !s.h) return 'fit';
+  return Math.abs((s.w / s.h) / (w / h) - 1) <= 0.15 ? 'fill' : 'fit';
+}
+// Text blocks are separated by an empty line. One block sits at the slide's place; two or more spread top to bottom.
+export function blocksOf(s) {
+  const blocks = String(s.text || '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
+  const at = blocks.length === 1 ? [{ top: 18, middle: 50, bottom: 80 }[s.place] || 50]
+    : blocks.map((_, i) => Math.round(15 + (70 * i) / (blocks.length - 1)));
+  const longest = Math.max(0, ...blocks.map(b => b.length));
+  const size = longest <= 40 ? 68 : longest <= 80 ? 60 : longest <= 140 ? 52 : 44;
+  return blocks.map((text, i) => ({ text, top: at[i], size }));
+}
+
+export function slideHtml(s, frame = '3:4', src = '') {
+  const [w, h] = FRAMES[frame] || FRAMES['3:4'];
+  const fit = fitOf(s, [w, h]) === 'fill' ? 'cover' : 'contain';
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;width:${w}px;height:${h}px;background:#000;overflow:hidden}
+img{position:absolute;inset:0;width:${w}px;height:${h}px;object-fit:${fit}}
+.t{position:absolute;left:6%;width:88%;text-align:center;transform:translateY(-50%);color:#fff;white-space:pre-line;overflow-wrap:break-word;
+font-family:"TikTok Sans","Proxima Nova","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:700;line-height:1.12;
+-webkit-text-stroke:9px #000;paint-order:stroke fill}
+</style></head><body>${src ? `<img src="${esc(src)}" alt="">` : ''}${blocksOf(s).map(b => `<div class="t" style="top:${b.top}%;font-size:${b.size}px">${esc(b.text)}</div>`).join('')}</body></html>`;
+}
+
+const CHROME = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium'];
+export const chromePath = () => (process.env.ENGINE_CHROME && fs.existsSync(process.env.ENGINE_CHROME) ? process.env.ENGINE_CHROME : null)
+  || CHROME.find(f => fs.existsSync(f)) || bin('google-chrome') || bin('chromium') || bin('chromium-browser');
+export const ready = () => Boolean(chromePath());
+
+// One screenshot of a local page. Chrome draws it on load, then does not always exit by itself, so the file is waited
+// for and the whole process group is stopped once its size stops changing. Each slide gets its own empty profile.
+function shoot(page, out, [w, h], profile) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(chromePath(), ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--no-first-run',
+      '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--mute-audio', `--user-data-dir=${profile}`,
+      `--window-size=${w},${h}`, `--screenshot=${out}`, pathToFileURL(page).href], { stdio: 'ignore', detached: true });
+    let last = -1;
+    const t0 = Date.now();
+    const stop = () => { clearInterval(timer); try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } };
+    const timer = setInterval(() => {
+      const size = fs.existsSync(out) ? fs.statSync(out).size : 0;
+      if (size > 0 && size === last) { stop(); resolve(out); } else if (Date.now() - t0 > 30000) { stop(); reject(new Error('Chrome did not draw the slide within 30 s.')); }
+      last = size;
+    }, 150);
+    child.on('error', e => { stop(); reject(new Error(`Chrome could not start: ${e.message}`)); });
+  });
+}
+
+const drawing = new Set();
+export const busy = id => drawing.has(Number(id));
+// Every slide is drawn, then they are put in one zip. Free, a second or two per slide. The checks run here, so the
+// page can say at once what is missing; the drawing runs in the background (the returned promise).
+export function startRender(id) {
+  const p = own(id);
+  const slides = slidesOf(p);
+  const missing = slides.map((s, i) => (s.file && fs.existsSync(path.join(UPLOAD_DIR, s.file)) ? null : i + 1)).filter(Boolean);
+  if (missing.length) throw new Error(`${missing.length === 1 ? 'Slide' : 'Slides'} ${missing.join(', ')} ${missing.length === 1 ? 'has' : 'have'} no picture yet.`);
+  if (!ready()) throw new Error('Drawing the slides needs Google Chrome on this machine.');
+  if (drawing.has(p.id)) throw new Error('The slides are already being drawn.');
+  drawing.add(p.id);
+  run(`UPDATE productions SET status = 'running', stage = 'drawing the slides', error = NULL WHERE id = ?`, p.id);
+  return draw(p, slides).catch(() => null);
+}
+
+async function draw(p, slides) {
+  const frame = frameOf(p);
+  const size = FRAMES[frame];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `carousel-${p.id}-`));
+  const made = [];
+  try {
+    for (const [i, s] of slides.entries()) {
+      run('UPDATE productions SET stage = ? WHERE id = ? AND status = ?', `drawing slide ${i + 1} of ${slides.length}`, p.id, 'running');
+      const page = path.join(tmp, `slide-${i + 1}.html`);
+      fs.writeFileSync(page, slideHtml(s, frame, pathToFileURL(path.join(UPLOAD_DIR, s.file)).href));
+      const png = await shoot(page, path.join(tmp, `slide-${i + 1}.png`), size, path.join(tmp, `profile-${i + 1}`));
+      const name = `car-${p.id}-${String(i + 1).padStart(2, '0')}-${crypto.randomBytes(6).toString('hex')}.jpg`;
+      await sh('ffmpeg', ['-v', 'error', '-y', '-i', png, '-q:v', '2', path.join(UPLOAD_DIR, name)]);
+      made.push({ kind: 'image', file: name, label: `Slide ${i + 1}`, mime: 'image/jpeg', slide: i + 1 });
+    }
+    const outputs = [...made];
+    if (bin('zip')) {
+      const dir = path.join(tmp, 'zip');
+      fs.mkdirSync(dir);
+      for (const o of made) fs.copyFileSync(path.join(UPLOAD_DIR, o.file), path.join(dir, `FeedMe-${p.id}-slide-${String(o.slide).padStart(2, '0')}.jpg`));
+      const zipName = `car-${p.id}-all-${crypto.randomBytes(6).toString('hex')}.zip`;
+      await sh('zip', ['-j', '-q', path.join(UPLOAD_DIR, zipName), ...fs.readdirSync(dir).sort().map(f => path.join(dir, f))]);
+      outputs.push({ kind: 'zip', file: zipName, label: 'All slides (zip)', mime: 'application/zip' });
+    }
+    for (const o of json(production.get(p.id).outputs, [])) dropFile(o.file);
+    run(`UPDATE productions SET status = 'done', stage = NULL, error = NULL, outputs = ?, cost_usd = 0, finished_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      JSON.stringify(outputs), p.id);
+    return outputs;
+  } catch (e) {
+    for (const o of made) dropFile(o.file);
+    log(p.id, e.message);
+    run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`, String(e.message).slice(0, 600), p.id);
+    throw e;
+  } finally {
+    drawing.delete(p.id);
+    // Chrome's helpers may still be closing their files for a moment.
+    setTimeout(() => fs.rmSync(tmp, { recursive: true, force: true }), 2000).unref();
+  }
+}
+
+export const credits = p => slidesOf(p).map((s, i) => (s.credit ? `Slide ${i + 1}: ${s.credit}` : null)).filter(Boolean);
+export const anyAi = p => slidesOf(p).some(s => s.ai);
