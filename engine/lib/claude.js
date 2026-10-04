@@ -21,14 +21,47 @@ Answer ONLY with valid JSON, no text around it.`;
 
 export class ClaudeError extends Error {}
 
+// Above 16k tokens the answer comes as a stream (server-sent events). Its headers arrive at once, so a long answer never
+// meets fetch's five-minute wait for headers, and the text is collected as it comes; thinking is skipped.
+// Found on 5 Oct 2026: "Adapt in detail" spent all 16k tokens thinking and was cut off twice, at about $0.20 each.
+const STREAM_ABOVE = 16000;
+export async function readStream(res) {
+  const out = { usage: {}, stop_reason: null, error: null };
+  let text = '';
+  let buf = '';
+  const decoder = new TextDecoder();
+  const take = raw => {
+    const data = raw.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('');
+    let e;
+    try { e = JSON.parse(data); } catch { return; }
+    if (e.type === 'message_start') out.usage = { ...e.message?.usage };
+    else if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') text += e.delta.text;
+    else if (e.type === 'message_delta') { out.stop_reason = e.delta?.stop_reason ?? out.stop_reason; out.usage = { ...out.usage, ...e.usage }; }
+    else if (e.type === 'error') out.error = e.error || { message: 'stream error' };
+  };
+  for await (const chunk of res.body) {
+    buf += decoder.decode(chunk, { stream: true }).replace(/\r\n/g, '\n');
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) { take(buf.slice(0, i)); buf = buf.slice(i + 2); }
+  }
+  if (buf.trim()) take(buf);
+  out.content = [{ type: 'text', text }];
+  return out;
+}
+
 // Every answer is recorded in the generation log (lib/trace.js) with its tokens, cost and time, before it is parsed:
 // a cut-off or unreadable answer was paid for too.
-async function ask(prompt, { model = config.claude.model, maxTokens = 4000, images = [], timeoutMs = 180000, task = null } = {}) {
+// `effort` (low | medium | high | xhigh | max) sets how much the model thinks before it answers; the model's own default
+// is high. Long, structured tasks with a big prompt run at medium, so the thinking leaves room for the answer.
+export async function ask(prompt, { model = config.claude.model, maxTokens = 4000, images = [], timeoutMs = 180000, task = null, effort = null } = {}) {
   const content = images.length
     ? [...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: i.data } })), { type: 'text', text: prompt }]
     : prompt;
   // Current models think before answering, and the thinking counts against max_tokens: leave room for both.
-  const body = JSON.stringify({ model, max_tokens: Math.max(maxTokens, 16000), system: SYSTEM, messages: [{ role: 'user', content }] });
+  const max = Math.max(maxTokens, 16000);
+  const stream = max > STREAM_ABOVE;
+  const body = JSON.stringify({ model, max_tokens: max, ...(stream ? { stream: true } : {}), ...(effort ? { output_config: { effort } } : {}),
+    system: SYSTEM, messages: [{ role: 'user', content }] });
   // Retries when the API is busy or briefly down (429, 5xx, 529 overloaded, network errors).
   const t0 = Date.now();
   let lastErr;
@@ -42,7 +75,18 @@ async function ask(prompt, { model = config.claude.model, maxTokens = 4000, imag
         body, signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (e) { lastErr = new ClaudeError(`Claude: ${e.name === 'TimeoutError' ? `no answer in ${Math.round(timeoutMs / 60000)} minutes` : e.message}`); continue; }
-    const d = await res.json().catch(() => ({}));
+    let d;
+    if (res.ok && /text\/event-stream/.test(res.headers.get('content-type') || '')) {
+      try { d = await readStream(res); } catch (e) {
+        // Cut off mid-answer: tokens may already be billed, so it is not sent again.
+        throw new ClaudeError(`Claude: the answer stopped halfway (${e.name === 'TimeoutError' || e.name === 'AbortError' ? `no end in ${Math.round(timeoutMs / 60000)} minutes` : e.message}). Try again.`);
+      }
+      if (d.error) {
+        lastErr = new ClaudeError(`Claude: ${d.error.message || d.error.type || 'the answer stopped halfway'}`);
+        if (d.error.type === 'overloaded_error' && !d.usage?.output_tokens) continue;
+        throw lastErr;
+      }
+    } else d = await res.json().catch(() => ({}));
     if (res.ok) {
       const text = (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
       const id = trace.record({ task, model, usage: d.usage, ms: Date.now() - t0, attempts: attempt + 1, stop_reason: d.stop_reason, prompt, response: text, images: images.length });
@@ -368,7 +412,7 @@ Write ${n} new FeedMe adaptations of this ${item.platform === 'instagram' ? 'pos
 ${adaptRules(maxSeconds, photoSeconds)}
 Return a JSON array of ${n} objects, the strongest first, with keys:
 ${adaptKeys(kbNotes)}.`,
-  { maxTokens: Math.max(16000, 2500 * n + 8000), timeoutMs: 360000, images, task: 'adapt' });
+  { maxTokens: 40000, effort: 'medium', timeoutMs: 600000, images, task: 'adapt' });
   return clean(r);
 }
 
@@ -402,7 +446,7 @@ Return a JSON object with keys:
 reply (2-5 short sentences to the team: what you made and why, or the one question that blocks you; plain text, no markdown),
 plan (one adaptation, or null when nothing can be planned yet; an object with keys: ${adaptKeys(kbNotes)}),
 needs (array of what you need from the team to deliver this plan, each {kind ("film": footage or photos to shoot; "send": material to send, such as existing footage, a screenshot or a file; "confirm": a fact to confirm; "decide": a decision to take), item (one concrete line, e.g. "10 s of the lunch table from above, phone vertical")}; empty when nothing is missing).`,
-  { maxTokens: 16000, timeoutMs: 300000, images, task: 'adapt_chat' });
+  { maxTokens: 32000, effort: 'medium', timeoutMs: 600000, images, task: 'adapt_chat' });
   return clean(r);
 }
 
@@ -756,7 +800,7 @@ Write ${n} variant${n > 1 ? 's' : ''} of it. Each changes one thing, ${spec.brie
 Everything else stays: ${axis === 'style' ? 'the idea and what made it work' : 'the footage, the idea and what made it work'}. The variants differ from each other, so each one tests something.${offer}${taken.length ? `\nIts other variants already use: ${taken.join('; ')}. Do not repeat them.` : ''}${note ? `\nA note from the team: ${note}` : ''}
 ${ANCHOR_RULE}
 The words are typeset over the footage in the FeedMe codes; the last ${OVERLAY_END} s are the end card. Describe only what the footage shows.
-Return a JSON array of ${n} objects with keys: title (a short name for this variant), beats (array of 1-${maxBeats} {start, end, text, style: "white" or "coral"}: on-screen text in order, between 0 and ${until} s, the first starting by 1.0 s, at most 7 words each${axis === 'caption' || axis === 'style' ? '' : '; keep the timings above where they fit'}), cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), variant_note (${axis === 'offer' ? 'empty' : axis === 'caption' ? 'one short phrase: what the new hook tries' : 'see above'}), ${ANCHOR_SPEC}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the variant is built on)' : ''}.`, { maxTokens: 6000, images, task: 'iterate' });
+Return a JSON array of ${n} objects with keys: title (a short name for this variant), beats (array of 1-${maxBeats} {start, end, text, style: "white" or "coral"}: on-screen text in order, between 0 and ${until} s, the first starting by 1.0 s, at most 7 words each${axis === 'caption' || axis === 'style' ? '' : '; keep the timings above where they fit'}), cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), variant_note (${axis === 'offer' ? 'empty' : axis === 'caption' ? 'one short phrase: what the new hook tries' : 'see above'}), ${ANCHOR_SPEC}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the variant is built on)' : ''}.`, { maxTokens: 24000, effort: 'medium', timeoutMs: 600000, images, task: 'iterate' });
   return clean(r);
 }
 
@@ -1064,7 +1108,7 @@ ai_footage (true when the creative uses AI-generated footage), ${ANCHOR_SPEC},
 test {variable (one of: ${AD_VARIABLES.join(', ')}), against (the number of the ad it is tested against, or "the organic post"), metric (one of: ${AD_METRICS.join(', ')}), kill_rule (when to stop it: a threshold and a number of days)}${winning.length ? `,
 based_on (array of 1-3 winning-ad ids it builds on, exactly as written), why_based (one line: the mechanism it takes from them)` : ''}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the ad is built on)' : ''}),
 plan {first (array of 2-3 ad numbers to launch first, as one split test), why (one sentence), order (the other ad numbers, in launch order)}.`,
-  { maxTokens: 12000, timeoutMs: 300000, task: 'ads' });
+  { maxTokens: 32000, effort: 'medium', timeoutMs: 600000, task: 'ads' });
   return cleanAds(r, opts);
 }
 

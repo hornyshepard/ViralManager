@@ -174,6 +174,8 @@ Every Claude answer is recorded in the `generations` table (`lib/trace.js`), bef
 - the ADC notes offered and the ones Claude cited, and the slip-box notes and version in the prompt;
 - the prompt and the answer before cleaning.
 
+**Long answers.** The model thinks before it answers, and the thinking counts against the answer's token limit. Calls that may need more than 16,000 tokens (adapt in detail, the adaptation chat, ad suggestions, variants) stream the answer, so it can be long without waiting five minutes for a reply, and they ask for **medium effort**, so the thinking leaves room for the answer. The other calls stay plain requests at the model's default effort. On 5 Oct 2026, before this, "Adapt in detail" spent all 16,000 tokens thinking and was cut off twice.
+
 From the terminal, in `engine`:
 - `npm run gen:report` sums it up by task, skills side and model (median time, slowest, mean tokens and cost, total). Then it gives the swap test by side (see "The swap test") and lists the last 15 generations. `-- --since 2026-10-05` keeps one period; `-- --test 3` keeps one skills test.
 - `npm run gen:show -- 42` prints one generation: tokens, cost, time, and the notes offered, with a tick on the ones cited. Add `--prompt` for the prompt and `--response` for the answer.
