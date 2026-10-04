@@ -12,8 +12,8 @@
 // Seedance takes 4-12 s, 480p or 720p, at most 4 reference images, no reference video or audio here,
 // and no web search. It has no per-reference person flag: when any image reference contains a person
 // (person-reference="true"), the request goes through ByteDance's virtual avatar route
-// (use_virtual_avatar), which Cloudflare documents for image inputs showing people. Not yet confirmed
-// on a paid call with a person in the first frame.
+// (use_virtual_avatar), which Cloudflare documents for image inputs showing people. Confirmed on a paid
+// call on 4 Oct 2026: engine production #1, two shots with a person in the first frame.
 // Reference images travel as data: URIs, the only form both models accept.
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
