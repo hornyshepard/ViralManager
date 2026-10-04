@@ -280,6 +280,31 @@ What it needs on the laptop:
 
 The pages say what is missing. `ENGINE_HYPIT_DIR` and `ENGINE_HYPIT_BIN` point elsewhere.
 
+## Adapt in detail and the adaptation chat
+
+A Radar save is a content unit: analyse, adapt, produce. **Adapt in detail** (`lib/adapt.js`, `claude.adaptDeep`) writes adaptations in a Claude call of their own, after the analysis.
+
+- **What Claude reads**, in this order: the rulebook (it wins); the slip-box notes for scripts, with "Only say what is true"; Learnings; the save and the curator's note; the whole analysis (format, mechanics, the timed structure, the hook, keep and avoid); the adaptations the save already has; the original's pacing (length, cuts, seconds per shot, words per second) and its sound; the video pack without views, with the transcript and up to 3 contact sheets; the ADC notes.
+- **2-3 at a time.** "Adapt in detail" writes 2-3, the strongest first. **More ideas** writes 2-3 more, different from the ones before, only when someone clicks it.
+- **Each adaptation has:**
+  - title, idea, anchor, funnel stage (TOFU, MOFU or BOFU) and use (organic, ad or both);
+  - format (video, photo or carousel) and how it is made: AI footage, filmed by the team, or the team's photo;
+  - the beats, timed on the original's structure: the original beat's job, what happens in ours, the exact on-screen text;
+  - the hook, the caption and the end card;
+  - the pacing, matched to the original;
+  - the sound: the original's song as the TikTok sound to add when posting, or an ambience (a creator's own "original sound" is not reused);
+  - a film list for what the team shoots: the shot, framing, length, who, props and a tip, as a checklist for a phone;
+  - BLOB or not, why it works and the risk.
+- **Brand check.** The hooks get the swap test; what another brand could post gets one rewrite, kept only when it passes and keeps its length. Both versions show on the card, with the copy checks.
+- **Stored with the analysis.** New adaptations are appended to the save's adaptations, never replacing one, so a production keeps pointing to the same one. "Analyze again" and relabelling keep them at their index.
+- **The adaptation chat.** On the save's page, Dumitru or Alina say what they want: what, how, and from which material ("our office lunch footage, BOFU, the €10 voucher, deadpan").
+  - Claude answers with one plan in the same fields, and with what it needs from the team: what to film or send, facts to confirm, a decision.
+  - The team answers and Claude refines; it reads the last 10 messages and the adaptations by number.
+  - **Save as adaptation** appends the plan, so "Write the shot list" and the upload work on it. Its hook gets the swap test, without a rewrite: the team chose the words.
+- **Production gets the detail.** The shot list and the words over an upload get the timed beats, the on-screen texts, the pacing target, the sound and the anchor. The beats are scaled to the length being made. A card for filmed footage or a photo shows the upload first. The shot list length starts at the one closest to the pacing target.
+- **Jobs.** Both run in the background with a status on the save; the page updates by itself. A restart marks them interrupted, and the button works again. Adaptations already appended stay.
+- **Cost per click:** one Claude call, about $0.10-0.20 with the frames, plus a swap test of a few cents. A chat message is one call. A cap of 60 clicks an hour stops a runaway loop. Demo mode writes `[demo]` adaptations and answers with every field.
+
 ## The "FeedMe Radar" iOS Shortcut
 
 The app's **Radar → iOS Shortcut** page has the exact steps, with your address and personal token already filled in. From TikTok: Share → More → FeedMe Radar. From Instagram: Share → Share to… → FeedMe Radar. Then pick the territory and write the "why".
@@ -401,6 +426,14 @@ Twelve more suites:
   - style variants as drafts with an estimate and no build;
   - a restart while variants are written or rendered, and "again";
   - one batch at a time, and a deleted parent.
+- `test/unit-adapt.test.js` covers adapt in detail and the chat, with a simulated Claude:
+  - the prompt: the rulebook first, the timed structure, the pacing, the song, the frames, no views;
+  - the parse keeps every field and drops bad values and bad adaptations; demo mode fills every field;
+  - 2-3 by default, "More ideas" appends, nothing is replaced, and a new analysis keeps them;
+  - the swap test and the one rewrite; a failed job and the restart;
+  - the page: the beats, pacing, sound, film list and the upload first for filmed footage;
+  - the shot list and an upload getting the beats, timing, sound and anchor;
+  - a chat message, its plan and needs, the history in the next prompt, "Save as adaptation", then the shot list and an upload from it.
 - `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.

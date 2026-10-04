@@ -16,6 +16,7 @@ import { framePrompt, shotPrompt } from '../lib/hypit-source.js';
 import * as song from '../lib/song.js';
 import * as swaptest from '../lib/swaptest.js';
 import { spawn } from '../lib/jobs.js';
+import { briefView } from '../lib/adapt.js';
 
 export const productions = Router();
 // Back to a page with a message; a #part of the address stays after the message.
@@ -53,7 +54,7 @@ export function developForm(itemId, n, adaptation, last = null) {
   const mascot = last ? Boolean(last.mascot) : adaptation.mascot === true;
   return html`<form method="post" action="/radar/${itemId}/adaptations/${n}/develop" class="row small">
     <label class="check"><input type="checkbox" name="mascot" value="1" ${mascot ? raw('checked') : ''}> with BLOB</label>
-    <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || 10) ? raw('selected') : ''}>${d} s</option>`)}</select>
+    <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || production.defaultDuration(adaptation)) ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>${last ? 'Write the shot list again' : 'Write the shot list'}</button></form>`;
 }
 
@@ -333,7 +334,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
           <p><b>End card:</b> ${overlay.cta} · <b>Caption:</b> ${overlay.caption}</p>
           ${overlay.fit_note ? html`<p class="small warn-text">${overlay.fit_note}</p>` : ''}` : ''}
       </section>`}
-    ${ad ? html`<section class="card"><h2>The adaptation</h2><p><b>${ad.title}</b></p><p class="hook small-hook">${ad.hook}</p><p class="small">${ad.beats}</p><p class="small muted">${ad.why}</p></section>` : ''}
+    ${ad ? briefView(ad) : ''}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
       ${admin && !busy ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this production and its files</button></form>` : ''}</section>
   `, { refresh: busy || production.variantsBusy(p.id) ? 5 : 0 }));

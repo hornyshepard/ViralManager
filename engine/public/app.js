@@ -65,3 +65,12 @@ if (gate1) {
     }
   });
 }
+
+// A message being written survives the page's own refresh (it reloads while a job runs): kept in this tab only,
+// and dropped once it is sent.
+document.querySelectorAll('textarea[data-draft]').forEach(el => {
+  const key = `draft:${el.dataset.draft}`;
+  try { if (!el.value && sessionStorage.getItem(key)) el.value = sessionStorage.getItem(key); } catch { /* storage blocked */ }
+  el.addEventListener('input', () => { try { sessionStorage.setItem(key, el.value); } catch { /* storage blocked */ } });
+  el.form?.addEventListener('submit', () => { try { sessionStorage.removeItem(key); } catch { /* storage blocked */ } });
+});
