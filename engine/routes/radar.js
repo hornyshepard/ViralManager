@@ -364,6 +364,7 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
   res.send(page(req, 'Radar', html`
     ${flash(req)}
     ${pageHead({ back: ['/radar', 'Radar'], title: i.author_name || `${platformName(i)} ${i.platform === 'instagram' ? 'post' : 'video'}`, pill: statusPill(i.status),
+      actions: html`<a class="button" href="/units/${i.id}">Content unit</a>`,
       lead: html`<a href="${i.url}" target="_blank" rel="noopener">${i.url}</a>` })}
     <section class="card">
       ${i.duplicate_of ? html`<p class="small">This is the same video as <a href="/radar/${i.duplicate_of}">#${i.duplicate_of}</a>. Its note is kept; it counts once in tensions.</p>` : ''}

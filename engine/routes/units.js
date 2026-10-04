@@ -1,0 +1,310 @@
+// Content units (lib/ads.js): one page per Radar save with the whole chain on it, from the original to the ads.
+// - /units: the saves that have adaptations or productions, newest first, with counts;
+// - /units/:id: the original, the adaptations, every piece and its variants with players and downloads, the ad suggestions;
+// - /units/:id?view=showcase: only the finished pieces, best first, with their hook and anchor, and the ads: for the team.
+// Files are served by the production routes (/productions/:id/file/:n) and the Radar's frames (/radar/:id/media/:file).
+import { Router } from 'express';
+import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
+import { requireUser } from '../lib/auth.js';
+import { json } from '../lib/db.js';
+import { modes } from '../lib/config.js';
+import * as ads from '../lib/ads.js';
+import * as winning from '../lib/winning.js';
+import { AD_FORMATS, AD_COUNT } from '../lib/claude.js';
+import { badge, anchorText } from '../lib/swaptest.js';
+import { statusPill } from './productions.js';
+import { spawn } from '../lib/jobs.js';
+
+export const units = Router();
+// The unit pages' own styles (public/units.css), versioned per start like the main stylesheet.
+const CSS_V = Date.now().toString(36);
+const css = raw(`<link rel="stylesheet" href="/static/units.css?v=${CSS_V}">`);
+const back = (res, url, msg, bad = false) => {
+  const [to, part] = url.split('#');
+  res.redirect(`${to}${to.includes('?') ? '&' : '?'}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}${part ? `#${part}` : ''}`);
+};
+
+const usd = x => (x === null || x === undefined ? '–' : `$${Number(x).toFixed(2)}`);
+const platformName = i => (i.platform === 'instagram' ? 'Instagram' : 'TikTok');
+const CHANNEL = { META_AD: 'Meta ad', TIKTOK: 'TikTok', INSTAGRAM: 'Instagram' };
+const QA = { pass: ['checks passed', 'ok'], warn: ['checks: warnings', 'warn'], fail: ['checks failed', 'bad'] };
+const qaPill = q => (q ? html`<span class="pill ${QA[q][1]}">${QA[q][0]}</span>` : html`<span class="pill muted">not checked</span>`);
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const titleOf = u => u.analysis.format_name || u.item.author_name || `Radar save #${u.id}`;
+const anchorLine = a => (a?.anchor ? anchorText(a) : '');
+const kindText = x => (x.variant ? `Variant${x.axis ? ` · ${x.axis}` : ''}`
+  : x.p.kind === 'generate' ? `Generated${x.p.mascot ? ' · with BLOB' : ''}` : x.p.kind === 'upload' ? `Your ${x.p.upload_kind || 'upload'}` : String(x.p.kind));
+const song = p => (p.song_kind === 'tiktok' ? `TikTok sound: ${p.song_title}` : p.song_kind === 'file' ? `Song file: ${p.song_title}` : 'No song yet');
+const cost = p => (p.status === 'done' ? usd(p.cost_usd) : p.kind === 'generate' && p.estimate_usd !== null && p.estimate_usd !== undefined ? `about ${usd(p.estimate_usd)}` : '–');
+
+// The player, or the image, of a finished piece; a quiet box with the status otherwise. "#t=0.1" shows the first frame
+// before it plays, instead of a black box.
+function media(x, { big = false } = {}) {
+  if (x.video !== null) return html`<video class="${big ? 'show-media' : 'piece-media'}" src="/productions/${x.id}/file/${x.video}#t=0.1" width="1080" height="1920" controls playsinline preload="metadata"></video>`;
+  if (x.image !== null) return html`<img class="${big ? 'show-media' : 'piece-media'}" src="/productions/${x.id}/file/${x.image}" width="1080" height="1920" alt="${x.title}" loading="lazy">`;
+  return html`<div class="piece-empty small muted">${x.p.status === 'done' ? 'No file' : x.p.stage || (x.p.script_status === 'pending' ? 'Claude is writing the shot list' : 'Not made yet')}</div>`;
+}
+
+const downloads = x => html`<div class="row downloads">${x.outputs.map((o, k) => html`<a class="button small" href="/productions/${x.id}/file/${k}?download=1">${o.kind === 'sheet' ? 'Contact sheet' : `Download ${String(o.label || o.kind).toLowerCase()}`}</a>`)}</div>`;
+
+function pieceCard(x) {
+  return html`<article class="card piece ${x.variant ? 'variant' : ''}" id="piece-${x.id}">
+    ${media(x)}
+    <div class="row between"><a class="piece-title" href="/productions/${x.id}">#${x.id} ${x.title}</a>${statusPill(x.p)}</div>
+    <p class="small muted">${kindText(x)}${x.variant && x.parent !== null ? html` of <a href="#piece-${x.parent}">#${x.parent}</a>` : ''}${x.adaptation ? ` · adaptation ${x.adaptation.n + 1}` : ''}</p>
+    ${x.note ? html`<p class="small"><b>${x.axis || 'Note'}:</b> ${x.note}</p>` : ''}
+    ${x.hook ? html`<p class="hook small-hook">${x.hook}</p>` : ''}
+    <dl class="dl small">
+      <dt>Checks</dt><dd>${qaPill(x.qa)}</dd>
+      <dt>Song</dt><dd>${song(x.p)}</dd>
+      <dt>Cost</dt><dd>${cost(x.p)}</dd>
+      <dt>AI label</dt><dd>${x.ai ? 'needed: realistic AI footage' : 'not needed'}</dd>
+      ${x.anchor?.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(x.anchor)}</dd>` : ''}
+    </dl>
+    ${x.outputs.length ? downloads(x) : ''}
+  </article>`;
+}
+
+// ---------------------------------------------------------------- the ads
+const BEFORE_LAUNCH = [
+  'Create every ad paused. Read it back in Ads Manager, then switch it on.',
+  'Turn off Meta\'s automatic creative enhancements (Advantage+ creative), so Meta does not change the words or the picture.',
+  'EU ads (DSA): name FeedMe as the beneficiary and the payer.',
+  'Turn on the AI label wherever a card says "AI label: yes".',
+  'Put the voucher\'s conditions in the primary text or on the end card once the Offer section lists them.',
+  'A Spark Ad boosts the organic post: post the piece on TikTok first, then use its post code.',
+];
+const AFTER_LAUNCH = [
+  'Equal daily budgets inside one split test, one variable per ad, and no change before the decision date.',
+  'A creative is tired when two of these hold for 3 days: CTR 20% under its first 7 days, frequency above 3, CPM up 30%, cost per result 30% over the target. First fix: a new hook on the same picture.',
+  'Budget: +20% only after 7 days at or under 70% of break-even; cut 30-50% after 5 days above it; pause at 2× for 3 days. Every move waits for an approval.',
+];
+
+const exampleView = w => html`<li class="example">
+  ${w.thumbnail_url ? html`<img src="${w.thumbnail_url}" alt="" width="54" height="96" loading="lazy" referrerpolicy="no-referrer">` : html`<span class="example-blank"></span>`}
+  <div><b>${w.brand || 'Unknown brand'}</b> <span class="small muted">${CHANNEL[w.channel] || w.channel}${w.format ? ` · ${w.format.toLowerCase()}` : ''}</span>
+    <span class="meta">${winning.proofText(w) || w.why_winner}</span>
+    ${w.hook || w.title ? html`<span class="meta">"${String(w.hook || w.title).slice(0, 160)}${String(w.hook || w.title).length > 160 ? '…' : ''}"</span>` : ''}
+    ${w.media_url ? html`<a class="small" href="${w.media_url}" target="_blank" rel="noopener noreferrer">Open the ad</a>` : ''}</div></li>`;
+
+const copyText = a => `${a.primary_text}\n\nHeadline: ${a.headline}\nButton: ${a.cta_button}`;
+
+function adCard(a, n, verdict, examples, u) {
+  const piece = a.creative.use === 'new' ? null : u.pieces.find(x => x.id === a.creative.use);
+  const based = a.based_on.map(id => examples.get(id)).filter(Boolean);
+  return html`<article class="card ad" id="ad-${n}">
+    <div class="row between"><b>Ad ${n}</b><span class="tags"><span class="pill ${a.funnel === 'BOFU' ? 'warn' : ''}">${a.funnel}</span><span class="pill">${a.objective}</span><span class="pill">${a.angle}</span></span></div>
+    <p class="small muted">${a.objection ? `Objection: ${a.objection}` : a.pain ? `Pain: ${a.pain}` : 'Answers no named objection or pain'}</p>
+    <p class="hook small-hook">${a.hook}</p>
+    <label class="small">Copy: click to select it
+      <textarea class="copy" readonly rows="5">${copyText(a)}</textarea></label>
+    <dl class="dl small">
+      <dt>Voucher</dt><dd>${a.voucher ? html`<span class="pill ok">€${a.voucher} sign-up voucher</span>` : 'none'}</dd>
+      <dt>Creative</dt><dd>${piece ? html`<a href="#piece-${piece.id}">#${piece.id} ${piece.title}</a>${piece.finished ? '' : ' (not finished yet)'}${a.creative.spark ? html` <span class="pill ok">Spark Ad</span>` : ''}`
+        : a.creative.use === 'new' ? html`new: ${a.creative.brief}` : html`#${a.creative.use} (no longer in this unit)`}</dd>
+      <dt>Formats</dt><dd>${AD_FORMATS.filter(f => (a.creative.formats || []).includes(f.ratio)).map(f => html`<b>${f.ratio}</b> ${f.placements}<br>`)}
+        ${a.creative.safe_zone ? html`<span class="muted">${a.creative.safe_zone}</span>` : ''}</dd>
+      <dt>AI label</dt><dd>${a.disclosure.ai_label ? html`<span class="pill warn">yes</span> AI-generated footage` : 'no'}</dd>
+      ${a.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(a)}</dd>` : ''}
+      <dt>Swap test</dt><dd>${badge(verdict)}</dd>
+      <dt>Test</dt><dd>${a.test.variable} against ${a.test.against}, equal budgets · ${a.test.metric}<br><span class="muted">Kill: ${a.test.kill_rule}</span></dd>
+    </dl>
+    ${based.length ? html`<div class="based"><p class="small"><b>Based on</b>${a.why_based ? `: ${a.why_based}` : ''}</p><ul class="examples">${based.map(exampleView)}</ul></div>`
+      : examples.size ? html`<p class="small muted">Based on no winning ad from the library.</p>` : ''}
+    ${a.issues.length ? html`<details><summary class="warn-text">${plural(a.issues.length, 'check')} to read</summary><ul class="small plain">${a.issues.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
+  </article>`;
+}
+
+function libraryLine(set = null) {
+  if (set) {
+    const n = (set.data.winning || []).length;
+    return n ? `Written with the ${plural(n, 'winning ad')} from the library that fit this unit best${set.data.library?.collected_at ? ` (library collected ${localTime(set.data.library.collected_at)})` : ''}.`
+      : 'Written without the winning-ads library: there was none yet.';
+  }
+  const st = winning.status();
+  if (st.error) return st.error;
+  return st.count ? `Winning-ads library: ${plural(st.count, 'example')} from ${st.source}${st.collected_at ? `, collected ${localTime(st.collected_at)}` : ''}. The ${Math.min(st.count, ads.WINNING_LIMIT)} that fit this unit best go to Claude with the ads.`
+    : 'No winning-ads library yet: the ads build on the rulebook, this unit and the ADC notes only. It is filled from Spyglass with npm run ads:library.';
+}
+
+function adSet(set, u) {
+  const list = set.data.ads || [];
+  const swap = json(set.swap, []);
+  const examples = new Map((set.data.winning || []).map(w => [w.id, w]));
+  const plan = set.data.plan || { first: [], order: [] };
+  const link = n => html`<a href="#ad-${n}">ad ${n}</a>`;
+  const join = l => l.map((n, k) => html`${k ? (k === l.length - 1 ? ' and ' : ', ') : ''}${link(n)}`);
+  return html`<div class="ad-plan">
+      <h3>Test plan</h3>
+      <p><b>Launch first, as one split test:</b> ${join(plan.first)}.${plan.why ? ` ${plan.why}` : ''}</p>
+      ${plan.order.length ? html`<p><b>Then, in this order:</b> ${plan.order.map((n, k) => html`${k ? ' → ' : ''}${link(n)}`)}.</p>` : ''}
+      <ul class="small plain">${AFTER_LAUNCH.map(x => html`<li>${x}</li>`)}</ul>
+      <details><summary>Before launch</summary><ul class="small plain">${BEFORE_LAUNCH.map(x => html`<li>${x}</li>`)}</ul></details>
+    </div>
+    <div class="ad-cards">${list.map((a, i) => adCard(a, i + 1, swap[i] || null, examples, u))}</div>
+    <p class="small muted">${libraryLine(set)} Written ${localTime(set.finished_at)}${set.mode === 'demo' ? ' in demo mode' : ''}.</p>`;
+}
+
+function adsSection(u, set, req) {
+  const busy = ads.pending(u.id);
+  const last = ads.lastRun(u.id);
+  const older = ads.history(u.id).filter(h => h.id !== set?.id);
+  return html`<section class="card" id="ads">
+    <div class="card-head"><h2>Ad suggestions</h2>
+      <form method="post" action="/units/${u.id}/ads" class="row">
+        <label class="inline">Ads <select name="count">${[4, 6, 8, 10].filter(n => n >= AD_COUNT.min && n <= AD_COUNT.max).map(n => html`<option value="${n}" ${n === ads.DEFAULT_COUNT ? raw('selected') : ''}>${n}</option>`)}</select></label>
+        <button class="primary" ${busy ? raw('disabled') : ''}>${set ? 'Suggest ads again' : 'Suggest ads'}</button></form></div>
+    <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : 'One Claude call, about $0.05-0.15, plus a swap check of the hooks.'}
+      Claude reads the rulebook first (its Offer and Audience sections win), the claims note, the Learnings, the ADC notes, the winning ads that fit, the original and every piece of this unit. Nothing is published: copy what you use into TikTok Ads or Meta.</p>
+    <p class="small">${libraryLine()}</p>
+    ${busy ? html`<div class="flash-inline">Claude is writing ${plural(busy.count, 'ad suggestion')} (started ${localTime(busy.created_at)}). The page updates by itself.</div>` : ''}
+    ${!busy && last?.status === 'error' ? html`<p class="bad-text">The last suggestion failed: ${last.error}</p>` : ''}
+    ${set ? adSet(set, u) : busy ? '' : html`<p class="muted">No ad suggestions yet.</p>`}
+    ${older.length ? html`<details><summary>Earlier suggestions (${older.length})</summary><ul class="small plain">${older.map(h => html`<li><a href="/units/${u.id}?set=${h.id}#ads">${localTime(h.finished_at)}</a> · ${plural(h.count, 'ad')}${h.mode === 'demo' ? ' · demo' : ''}</li>`)}</ul></details>` : ''}
+    ${req.query.set && set ? html`<p class="small"><a href="/units/${u.id}#ads">Back to the latest suggestions</a></p>` : ''}
+  </section>`;
+}
+
+// ---------------------------------------------------------------- the original and the adaptations
+function originalSection(u) {
+  const i = u.item;
+  const a = u.analysis;
+  const pack = u.pack && !u.pack.failed ? u.pack : null;
+  const sheet = pack?.sheets?.hook ? `/radar/${pack.from_item || i.id}/media/${pack.sheets.hook}` : null;
+  return html`<section class="card" id="original">
+    <div class="card-head"><h2>The original</h2><a class="button" href="${i.url}" target="_blank" rel="noopener noreferrer">Open on ${platformName(i)}</a></div>
+    <div class="${sheet ? 'pack' : ''}">
+      ${sheet ? html`<figure><img src="${sheet}" alt="Frames of the original" loading="lazy">
+        <figcaption class="small muted">Frames of the original, measured when it was saved${pack.duration ? `: ${pack.duration} s, ${plural(pack.cuts ?? 0, 'cut')}` : ''}.</figcaption></figure>` : ''}
+      <div>
+        <dl class="dl">
+          <dt>Creator</dt><dd>${i.author_name || '–'}</dd>
+          <dt>Curator's note</dt><dd class="why">"${i.why || '–'}"</dd>
+          <dt>Format</dt><dd>${a.format_name ? html`<b>${a.format_name}</b>${a.fit_score ? ` · fit ${a.fit_score}/5` : ''}<br><span class="muted">${a.format_definition || ''}</span>` : i.mechanism || '–'}</dd>
+          ${a.video_summary ? html`<dt>What happens</dt><dd>${a.video_summary}</dd>` : ''}
+          ${a.hook?.on_screen_text || a.hook?.visual ? html`<dt>Hook</dt><dd>${[a.hook.on_screen_text && `On screen: "${a.hook.on_screen_text}"`, a.hook.visual && `Visual: ${a.hook.visual}`].filter(Boolean).join(' · ')}</dd>` : ''}
+        </dl>
+        ${a.structure?.length ? html`<h3>Timed structure</h3><ol class="beats">${a.structure.map(b => html`<li><span class="pill">${b.t}</span> <b>${b.block}</b> ${b.what}${b.job ? html`<span class="meta">${b.job}</span>` : ''}</li>`)}</ol>` : ''}
+      </div>
+    </div>
+    ${!u.item.analysis ? html`<p class="muted">Not analyzed yet: <a href="/radar/${i.id}">open the Radar save</a>.</p>` : ''}
+  </section>`;
+}
+
+function adaptationsSection(u) {
+  const made = n => u.pieces.filter(x => x.adaptation?.n === n);
+  return html`<section class="card" id="adaptations">
+    <div class="card-head"><h2>Adaptations</h2><a class="button" href="/radar/${u.id}#adaptations">Write a shot list or adapt footage</a></div>
+    ${u.adaptations.length ? html`<div class="cards">${u.adaptations.map(a => html`<div class="card adaptation-card ${a.deep ? 'deep' : ''}">
+      <div class="row between"><b>${a.n + 1}. ${a.title}</b>${a.deep ? html`<span class="pill ok">deep</span>` : ''}</div>
+      ${a.funnel || a.use || a.route || a.mascot ? html`<div class="tags">${a.funnel ? html`<span class="pill">${ads.textOf(a.funnel)}</span>` : ''}${a.use ? html`<span class="pill">use: ${ads.textOf(a.use)}</span>` : ''}${a.route ? html`<span class="pill">route: ${ads.textOf(a.route)}</span>` : ''}${a.mascot ? html`<span class="pill">BLOB fits</span>` : ''}</div>` : ''}
+      <p class="hook small-hook">${a.hook}</p>
+      ${a.beats ? html`<p class="small">${ads.textOf(a.beats)}</p>` : ''}
+      ${ads.anchorOf(a)?.anchor ? html`<p class="small"><b>Anchor:</b> ${anchorLine(ads.anchorOf(a))}</p>` : ''}
+      ${a.why ? html`<p class="small muted">${a.why}</p>` : ''}
+      <p class="small">${made(a.n).length ? html`Made: ${made(a.n).map((x, k) => html`${k ? ', ' : ''}<a href="#piece-${x.id}">#${x.id}</a>`)}` : html`<span class="muted">Nothing made from it yet.</span>`}</p>
+    </div>`)}</div>` : html`<p class="muted">No adaptations yet.</p>`}
+  </section>`;
+}
+
+function piecesSection(u) {
+  const done = u.pieces.filter(x => x.finished).length;
+  return html`<section class="card" id="pieces">
+    <div class="card-head"><h2>Pieces</h2><span class="small muted">${done} of ${plural(u.pieces.length, 'piece')} finished</span></div>
+    ${u.families.length ? u.families.map(f => html`<div class="family">
+      ${f.variants.length ? html`<h3 class="family-head">#${f.root.id} ${f.root.title} <span class="small muted">and ${plural(f.variants.length, 'variant')}</span></h3>` : ''}
+      <div class="unit-grid">${[f.root, ...f.variants].map(pieceCard)}</div></div>`)
+    : html`<p class="muted">Nothing made yet. Write a shot list for an adaptation, or adapt your own footage, on <a href="/radar/${u.id}#adaptations">the Radar save</a>.</p>`}
+  </section>`;
+}
+
+// ---------------------------------------------------------------- pages
+units.get('/units', requireUser, (req, res) => {
+  const list = ads.units();
+  res.send(page(req, 'Content units', html`${css}
+    ${flash(req)}
+    ${pageHead({ title: 'Content units', lead: 'Each Radar save and everything made from it: the original, the adaptations, the pieces and their variants, and the ad suggestions. Newest save first.' })}
+    <div class="cards">${list.map(x => html`<a class="card item unit-item" href="/units/${x.id}">
+      <div class="row between"><b>${x.format || x.author || `Radar save #${x.id}`}</b><span class="small muted">#${x.id}</span></div>
+      ${x.why ? html`<p class="why clip">"${x.why}"</p>` : ''}
+      <div class="tags">
+        <span class="pill">${plural(x.adaptations, 'adaptation')}${x.deep ? ` · ${x.deep} deep` : ''}</span>
+        <span class="pill ${x.pieces ? '' : 'muted'}">${plural(x.pieces, 'piece')}${x.variants ? ` · ${plural(x.variants, 'variant')}` : ''}</span>
+        ${x.finished ? html`<span class="pill ok">${x.finished} finished</span>` : ''}
+        ${x.adSets ? html`<span class="pill warn">${plural(x.adSets, 'ad set')}</span>` : ''}
+      </div>
+      <span class="small muted">${[x.author, x.platform === 'instagram' ? 'Instagram' : 'TikTok', x.signal === 'study' ? 'account study' : null, `saved ${localTime(x.created_at)}`].filter(Boolean).join(' · ')}</span>
+    </a>`)}</div>
+    ${list.length ? '' : html`<p class="empty">No content unit yet. Save a video to the Radar: its analysis writes the first adaptations.</p>`}`));
+});
+
+units.get('/units/:id', requireUser, (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
+  const u = ads.unit(req.params.id);
+  if (!u) return res.status(404).send('Not found');
+  const asked = req.query.set ? ads.get(req.query.set) : null;
+  const row = asked && asked.radar_item_id === u.id && asked.status === 'done' ? asked : ads.latest(u.id);
+  const set = row ? { ...row, data: json(row.data, { ads: [] }) } : null;
+  if (req.query.view === 'showcase') return res.send(showcasePage(req, u, set));
+  const busy = Boolean(ads.pending(u.id)) || u.pieces.some(x => ['running', 'writing'].includes(x.p.status) || x.p.script_status === 'pending');
+  const i = u.item;
+  res.send(page(req, `Unit · ${titleOf(u)}`, html`${css}
+    ${flash(req)}
+    ${pageHead({ back: ['/units', 'Content units'], title: titleOf(u),
+      actions: html`<a class="button" href="/radar/${u.id}">Radar save</a><a class="button primary" href="/units/${u.id}?view=showcase">Showcase</a>`,
+      lead: `A ${platformName(i)} ${i.author_name ? `by ${i.author_name}, ` : ''}saved ${localTime(i.created_at)}: ${plural(u.adaptations.length, 'adaptation')}, ${plural(u.pieces.length, 'piece')}, ${set ? plural(set.data.ads?.length || 0, 'ad suggestion') : 'no ads yet'}.` })}
+    <nav class="subnav" aria-label="Sections"><a href="#original">Original</a><a href="#adaptations">Adaptations <span class="count">${u.adaptations.length}</span></a>
+      <a href="#pieces">Pieces <span class="count">${u.pieces.length}</span></a><a href="#ads">Ads <span class="count">${set?.data.ads?.length || 0}</span></a></nav>
+    <div class="unit">
+      ${originalSection(u)}
+      ${adaptationsSection(u)}
+      ${piecesSection(u)}
+      ${adsSection(u, set, req)}
+    </div>`, { refresh: busy ? 5 : 0 }));
+});
+
+// For the team: only what is finished, best first, big, with the hook and the anchor; then the ads. Inside the login.
+function showcasePage(req, u, set) {
+  const list = ads.showcase(u);
+  const i = u.item;
+  const plan = set?.data.plan;
+  return page(req, `Showcase · ${titleOf(u)}`, html`${css}<div class="showcase">
+    <header class="show-head">
+      <a class="crumb" href="/units/${u.id}">← The content unit</a>
+      <span class="eyebrow">FeedMe content unit</span>
+      <h1>${titleOf(u)}</h1>
+      <p class="lead">From a ${platformName(i)}${i.author_name ? ` by ${i.author_name}` : ''}: "${i.why || '–'}" <a href="${i.url}" target="_blank" rel="noopener noreferrer">See the original</a>.</p>
+      <p class="small muted">${plural(list.length, 'finished piece')}, best first${set ? ` · ${plural(set.data.ads?.length || 0, 'ad')} suggested` : ''}.</p>
+    </header>
+    ${list.length ? html`<section class="show-grid">${list.map(x => html`<figure class="show-piece" id="piece-${x.id}">
+      ${media(x, { big: true })}
+      <figcaption>
+        <div class="row between"><b>${x.title}</b><span class="tags"><span class="pill">${kindText(x)}</span>${qaPill(x.qa)}</span></div>
+        ${x.variant && x.note ? html`<p class="small muted">${x.axis || 'Variant'}: ${x.note}</p>` : ''}
+        ${x.hook ? html`<p class="hook">${x.hook}</p>` : ''}
+        ${x.anchor?.anchor ? html`<p class="small"><b>Anchor:</b> ${anchorLine(x.anchor)}</p>` : ''}
+        ${x.ai ? html`<p class="small muted">Made with AI: it carries the AI label when posted.</p>` : ''}
+      </figcaption></figure>`)}</section>`
+    : html`<p class="empty">No finished piece yet. The unit page shows what is being made.</p>`}
+    ${set?.data.ads?.length ? html`<section class="show-ads">
+      <h2>Ads to run</h2>
+      ${plan?.first?.length ? html`<p class="lead">First split test: ${plan.first.map(n => `ad ${n}`).join(' and ')}.${plan.why ? ` ${plan.why}` : ''}</p>` : ''}
+      <div class="ad-cards">${set.data.ads.map((a, k) => html`<article class="card ad compact">
+        <div class="row between"><b>Ad ${k + 1}</b><span class="tags"><span class="pill">${a.funnel}</span>${a.voucher ? html`<span class="pill ok">€${a.voucher}</span>` : ''}</span></div>
+        <p class="hook small-hook">${a.hook}</p>
+        <p>${a.primary_text}</p>
+        <div class="row between"><b>${a.headline}</b><span class="cta-chip">${a.cta_button}</span></div>
+        <p class="small muted">${a.creative.use === 'new' ? `New creative: ${a.creative.brief}` : `Runs on piece #${a.creative.use}${a.creative.spark ? ' as a Spark Ad' : ''}`} · tests the ${a.test.variable} on ${a.test.metric}</p>
+      </article>`)}</div></section>` : ''}
+  </div>`, { bare: true });
+}
+
+units.post('/units/:id/ads', requireUser, (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
+  const id = Number(req.params.id);
+  try {
+    const sid = ads.start(id, { count: req.body.count, userId: req.user.id });
+    spawn(ads.suggest(sid));
+    back(res, `/units/${id}#ads`, 'Writing the ad suggestions. The page updates by itself.');
+  } catch (e) { back(res, `/units/${id}#ads`, e.message, true); }
+});

@@ -267,6 +267,45 @@ What it needs on the laptop:
 
 The pages say what is missing. `ENGINE_HYPIT_DIR` and `ENGINE_HYPIT_BIN` point elsewhere.
 
+## Content units, showcase and ad suggestions
+
+A **content unit** is one Radar save and everything made from it: the original, its adaptations, every production and its variants, and the ads suggested for it (`lib/ads.js`, `routes/units.js`).
+
+- **Content units** (`/units`, under Outputs) lists the saves that have adaptations or productions, newest first, with counts. Account studies show only once something was made from them. Each Radar save links to its unit.
+- **The unit page** (`/units/<save id>`) shows the whole chain:
+  - the original: its link, the curator's note, the format, a short summary, the timed structure and the contact sheet of its frames;
+  - the adaptations, the deep ones marked, with their funnel, use, anchor and route when the Adapt step wrote them. Each links to the pieces made from it;
+  - every piece, with its player or image, kind, status, checks, song, cost and **Download** buttons. Variants sit under the piece they come from, with their axis and note;
+  - the ad suggestions.
+- **Showcase** (`/units/<save id>?view=showcase`) is a clean page for the team, inside the login. It shows only the finished pieces, best first (checks passed, then warnings, then not checked), with big players, the hook and the anchor under each, and the ads.
+- Fields from the Adapt and Iterate steps are read when they exist (`parent_id`, `variant_axis`, `variant_note` on a production). Units made before those steps still show.
+
+**Suggest ads** writes 6 ad concepts (4 to 10; `ENGINE_ADS_COUNT` sets the default). It runs in the background: the page shows that it is running and updates by itself. A restart marks a running one as interrupted, so the button works again.
+- **What Claude reads, in this order:**
+  - the rulebook, which comes first and wins: its Offer and Audience sections decide every claim, deal, objection and pain;
+  - the claims note (`creative/4-create/create-claims.md`) and the Learnings;
+  - the ADC notes for ads (strategy, performance, copy). Claude cites them, and the citations stay in the generation log, never on a page;
+  - the winning ads that fit the unit (below);
+  - the unit: the original's format, mechanics, hook and timed structure, the adaptations, and every piece and variant with its title, hook, axis, note and status.
+- **Each ad has:**
+  - the funnel stage (MOFU or BOFU), the objective (app installs, sign-ups or traffic), the angle, and the objection or pain from the rulebook it answers;
+  - the hook, the primary text (at most 125 characters, what shows before "see more"), the headline (at most 40) and a standard button (Download, Install now, Sign up, Order now or Learn more), with a copy block to paste;
+  - the voucher: €5, €10, €15 or none. An ad names only its own value;
+  - the creative: a piece of this unit (a finished organic piece first, boosted as a Spark Ad) or a new one with a one-line brief; the 9:16 (TikTok, Reels, Stories) and 4:5 (Meta feed) formats with their safe zones; whether it needs the AI label;
+  - the anchor, and the swap test's verdict on the hook (run once over all the hooks);
+  - the test: the one variable it isolates, what it is tested against, equal budgets, the metric (hook rate, CTR, cost per sign-up or cost per install) and a kill rule;
+  - the winning ads it is based on, with their picture, brand, days run or views, hook and a link, and why.
+- **Checked in code.** A voucher other than €5, €10 or €15 is removed; text longer than its placement is cut at a word; an unknown button becomes the standard one for the objective; a piece outside the unit becomes a new creative. Each card lists what to read before use: a competitor's name, another money value than the ad's own, "up to", a claim the Offer section does not verify (free delivery, a time, a price, "#1", a user count, a rating), anything that sounds like a review, an AI person in a brief, and the usual copy checks.
+- **The test plan** names the 2 or 3 ads to launch first as one split test and the order of the rest. The card adds the rules for after the launch (fatigue and budget, from `creative/5-refine/`) and a checklist for before it: create the ads paused, turn off Meta's automatic creative enhancements, set the EU DSA beneficiary and payer, and turn on the AI label where needed.
+- **Cost:** one Claude call, about $0.05 to $0.15, plus one swap check. In demo mode the ads are marked `[demo]` and nothing is paid. Nothing is published: the team copies what it uses into TikTok Ads or Meta.
+
+**The winning-ads library** (`lib/winning.js`) holds real ads that ran long or reached many people. It comes from Spyglass, which the team reads through Claude Code (the Spyglass MCP server); the engine cannot call it yet. A person refreshes it by hand, about weekly.
+- It is a file in the data folder, `data/winning-ads.json` (`ENGINE_WINNING_ADS` points elsewhere). It never goes into git.
+- `npm run ads:library -- import <export.json>` checks an export and merges it in. The same ad (same media link) is kept once, with its stronger record. `--replace` starts over; `npm run ads:library -- show` prints the counts by brand, channel and category and the strongest ads.
+- For each unit, the 12 ads that fit it best go to Claude: the overlap of the unit's words with each ad's title, hook, categories and search, plus the strength of its proof (days run first, then the reach percentile; views for organic posts). At most 3 come from one brand. The brands' patterns (their most common hooks, angles and personas) come with them.
+- Claude learns their mechanism and never copies their words, footage or brand. Without a library, the page says so and the ads are written without it.
+- Check Spyglass's terms before automating the refresh.
+
 ## The "FeedMe Radar" iOS Shortcut
 
 The app's **Radar → iOS Shortcut** page has the exact steps, with your address and personal token already filled in. From TikTok: Share → More → FeedMe Radar. From Instagram: Share → Share to… → FeedMe Radar. Then pick the territory and write the "why".
@@ -381,6 +420,7 @@ Twelve more suites:
 - `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.
+- `test/unit-ads-showcase.test.js` checks the content unit page (variants under their parent), the showcase (finished pieces only, best first), the ads prompt (the rulebook first, the unit's pieces, the notes and the winning ads), the checks on vouchers, lengths and buttons, the stored swap verdicts, the job and its recovery after a restart, the library import, and that every page needs a login.
 - `test/units.test.js` covers the statistics, TikTok upload chunking, parsing, escaping and the scheduler (a fixed clock: tensions once a week, a daily backup).
 
 ## TikTok App Review

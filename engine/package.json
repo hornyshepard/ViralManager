@@ -16,7 +16,8 @@
     "radar:relabel": "node scripts/radar-relabel.js",
     "brands:study": "node scripts/brands-study.js",
     "gen:report": "node scripts/generations.js",
-    "gen:show": "node scripts/generations.js show"
+    "gen:show": "node scripts/generations.js show",
+    "ads:library": "node scripts/ads-library.js"
   },
   "dependencies": {
     "express": "^5.2.1",
