@@ -266,5 +266,42 @@ async function draw(p, slides) {
   }
 }
 
+// ---------------------------------------------------------------- the video version
+// A TikTok photo post cannot take an uploaded sound file, so a carousel with the team's own song is posted as a
+// video: the drawn slides one after another, each for the same time, at 1080×1920 on black, then the song mixed in
+// (production.mixSong, as for any video). Free, here. Drawing the slides again drops the old video.
+export const SECONDS = [1.5, 2, 2.5, 3, 4];
+const videoing = new Set();
+export async function makeVideo(id, { seconds = 2.5 } = {}) {
+  const p = production.get(id);
+  if (!p || p.kind !== 'carousel') throw new Error('This carousel does not exist.');
+  const slides = json(p.outputs, []).filter(o => o.slide);
+  if (p.status !== 'done' || !slides.length) throw new Error('Draw the slides first.');
+  if (videoing.has(p.id)) throw new Error('The video is already being made.');
+  const each = SECONDS.includes(Number(seconds)) ? Number(seconds) : 2.5;
+  videoing.add(p.id);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `carousel-video-${p.id}-`));
+  try {
+    const list = path.join(tmp, 'list.txt');
+    // The concat demuxer needs the last picture twice, or it is shown for one frame only.
+    const lines = slides.map(o => `file '${path.join(UPLOAD_DIR, o.file)}'\nduration ${each}`);
+    fs.writeFileSync(list, [...lines, `file '${path.join(UPLOAD_DIR, slides.at(-1).file)}'`].join('\n'));
+    const name = `car-${p.id}-video-${crypto.randomBytes(6).toString('hex')}.mp4`;
+    await sh('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list,
+      '-vf', 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black,fps=30,format=yuv420p',
+      '-t', String(each * slides.length), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-movflags', '+faststart', path.join(UPLOAD_DIR, name)], 300000);
+    const now = production.get(p.id);
+    const kept = json(now.outputs, []).filter(o => o.kind !== 'video' || (dropFile(o.file), false));
+    run('UPDATE productions SET outputs = ?, duration = ? WHERE id = ?',
+      JSON.stringify([...kept, { kind: 'video', file: name, label: 'Video version', mime: 'video/mp4', seconds: each }]), each * slides.length, p.id);
+    if (now.song_kind === 'file' && now.song_file) await production.mixSong(p.id);
+    return name;
+  } finally {
+    videoing.delete(p.id);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+export const videoBusy = id => videoing.has(Number(id));
+
 export const credits = p => slidesOf(p).map((s, i) => (s.credit ? `Slide ${i + 1}: ${s.credit}` : null)).filter(Boolean);
 export const anyAi = p => slidesOf(p).some(s => s.ai);

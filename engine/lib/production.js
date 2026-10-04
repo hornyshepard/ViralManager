@@ -468,7 +468,6 @@ export async function setSong(id, { kind, title, url, start, gain, rights } = {}
   const p = get(id);
   if (!p) throw new Error('This production does not exist.');
   if (!song.KINDS.includes(kind)) throw new Error('Pick a TikTok sound, a song file or no song.');
-  if (p.kind === 'carousel' && kind === 'file') throw new Error('A photo post gets its sound in TikTok: pick a TikTok sound.');
   if (mixing.has(p.id)) throw new Error('The song is being mixed. Try again in a moment.');
   const text = v => String(v ?? '').trim().slice(0, 200);
   if (kind === 'tiktok') {

@@ -97,7 +97,7 @@ if (gate1) {
     const btn = note.querySelector('button');
     btn.addEventListener('click', () => location.reload());
     setInterval(() => {
-      const busy = touched || document.activeElement?.matches('input, textarea, select') || document.querySelector('.dd.open, .sheet.open');
+      const busy = touched || document.activeElement?.matches('input, textarea, select') || document.querySelector('.dd.open, .sheet.open, dialog[open]');
       if (!busy) return location.reload();
       note.querySelector('.t').textContent = 'Updates paused while you edit.';
       btn.hidden = false;
@@ -139,3 +139,51 @@ document.querySelectorAll('textarea[data-draft]').forEach(el => {
   el.addEventListener('input', () => { try { sessionStorage.setItem(key, el.value); } catch { /* storage blocked */ } });
   el.form?.addEventListener('submit', () => { try { sessionStorage.removeItem(key); } catch { /* storage blocked */ } });
 });
+
+// Carousel slides in a pop-up (routes/carousels.js slideViewer): swipe, the arrows or the keyboard; Escape or a click
+// outside closes it. The counter and "Download this one" follow the slide in view.
+{
+  let opener = null;
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-slides]');
+    const d = b && document.getElementById(b.dataset.slides);
+    if (!d?.showModal) return;
+    e.preventDefault();
+    opener = b;
+    d.showModal();
+    const track = d.querySelector('.sv-track');
+    track.scrollTo({ left: track.clientWidth * (Number(b.dataset.start) || 0), behavior: 'instant' });
+    track.focus({ preventScroll: true });
+  });
+  document.querySelectorAll('dialog.slideview').forEach(d => {
+    const track = d.querySelector('.sv-track');
+    const figs = [...track.children];
+    // While a step is still sliding, the next press counts from where it is going, not from where it is.
+    let aim = null, settle = 0;
+    const at = () => aim ?? Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+    const go = n => {
+      aim = Math.max(0, Math.min(figs.length - 1, n));
+      track.scrollTo({ left: track.clientWidth * aim, behavior: 'smooth' });
+      clearTimeout(settle);
+      settle = setTimeout(() => { aim = null; }, 450);
+    };
+    const sync = () => {
+      const i = Math.max(0, Math.min(figs.length - 1, Math.round(track.scrollLeft / Math.max(1, track.clientWidth))));
+      d.querySelector('.sv-count').textContent = `${i + 1} / ${figs.length}`;
+      d.querySelector('.sv-dl').href = figs[i].dataset.dl;
+      d.querySelector('.sv-prev').disabled = i === 0;
+      d.querySelector('.sv-next').disabled = i === figs.length - 1;
+    };
+    track.addEventListener('scroll', () => requestAnimationFrame(sync), { passive: true });
+    d.querySelector('.sv-prev').addEventListener('click', () => go(at() - 1));
+    d.querySelector('.sv-next').addEventListener('click', () => go(at() + 1));
+    d.querySelector('.sv-close').addEventListener('click', () => d.close());
+    d.addEventListener('click', e => { if (e.target === d) d.close(); });
+    d.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight') { e.preventDefault(); go(at() + 1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); go(at() - 1); }
+    });
+    d.addEventListener('close', () => { opener?.focus(); opener = null; });
+    sync();
+  });
+}

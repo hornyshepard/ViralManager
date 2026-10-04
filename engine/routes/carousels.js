@@ -11,6 +11,7 @@ import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as production from '../lib/production.js';
 import * as carousel from '../lib/carousel.js';
+import * as song from '../lib/song.js';
 import { spawn } from '../lib/jobs.js';
 import { statusPill } from './productions.js';
 
@@ -57,34 +58,89 @@ function slideRow(p, s, i, n, locked) {
     </div></li>`;
 }
 
+// The drawn slides in a pop-up, one at a time: swipe on a phone, arrows or the keyboard elsewhere (public/app.js).
+// `opener` gives the button or picture that opens it; data-start picks the slide it opens on.
+export function slideViewer(p) {
+  const out = json(p.outputs, []).map((o, k) => ({ ...o, k }));
+  const slides = out.filter(o => o.slide);
+  if (!slides.length) return '';
+  const zip = out.find(o => o.kind === 'zip');
+  return html`<dialog class="slideview" id="slides-${p.id}" aria-label="${p.title || 'Carousel'}: the slides">
+    <div class="sv-bar"><b class="sv-count" aria-live="polite">1 / ${slides.length}</b>
+      <span class="row">${zip ? html`<a class="button" href="/productions/${p.id}/file/${zip.k}?download=1">Download all</a>` : ''}
+        <a class="button sv-dl" href="/productions/${p.id}/file/${slides[0].k}?download=1">Download this one</a>
+        <button type="button" class="sv-close" aria-label="Close">×</button></span></div>
+    <div class="sv-track" tabindex="0">${slides.map((o, i) => html`<figure data-dl="/productions/${p.id}/file/${o.k}?download=1"><img src="/productions/${p.id}/file/${o.k}" alt="Slide ${i + 1}" loading="lazy"></figure>`)}</div>
+    <button type="button" class="sv-prev" aria-label="Previous slide">‹</button><button type="button" class="sv-next" aria-label="Next slide">›</button>
+  </dialog>`;
+}
+export const slideCount = p => json(p.outputs, []).filter(o => o.slide).length;
+
 function resultView(p) {
   const out = json(p.outputs, []).map((o, k) => ({ ...o, k }));
   if (!out.length) return '';
   const zip = out.find(o => o.kind === 'zip');
   const credits = carousel.credits(p);
-  const sound = p.song_kind === 'tiktok' ? p.song_title : null;
+  const own = p.song_kind === 'file' ? p.song_title : null;
+  const tiktok = p.song_kind === 'tiktok' ? p.song_title : null;
   return html`<section class="card" id="result"><div class="card-head"><h2>The slides${p.status === 'draft' ? html` <span class="pill warn">changed since: draw them again</span>` : ''}</h2>
-      ${zip ? html`<a class="button primary" href="/productions/${p.id}/file/${zip.k}?download=1">Download all slides</a>` : ''}</div>
-    <ol class="slide-grid">${out.filter(o => o.slide).map(o => html`<li><a href="/productions/${p.id}/file/${o.k}" target="_blank" rel="noopener"><img src="/productions/${p.id}/file/${o.k}" alt="${o.label}" loading="lazy"></a>
+      <span class="row"><button type="button" class="button" data-slides="slides-${p.id}">Preview</button>
+      ${zip ? html`<a class="button primary" href="/productions/${p.id}/file/${zip.k}?download=1">Download all slides</a>` : ''}</span></div>
+    <ol class="slide-grid">${out.filter(o => o.slide).map((o, i) => html`<li><button type="button" class="slide-open" data-slides="slides-${p.id}" data-start="${i}" aria-label="Open slide ${i + 1}"><img src="/productions/${p.id}/file/${o.k}" alt="${o.label}" loading="lazy"></button>
       <a class="small" href="/productions/${p.id}/file/${o.k}?download=1">${o.label}</a></li>`)}</ol>
+    ${slideViewer(p)}
     <ul class="small plain">
-      <li><b>Post it:</b> in TikTok, choose Photo, pick the slides in order${sound ? html`, then add the sound <b>${sound}</b>` : ', then add the sound'}.</li>
+      <li><b>Post it:</b> ${own ? html`with your own sound, post the <a href="#video">video version</a>; a TikTok photo post cannot take a sound file.`
+        : html`in TikTok, choose Photo, pick the slides in order${tiktok ? html`, then add the sound <b>${tiktok}</b>` : ', then add the sound'}.`}</li>
       ${carousel.anyAi(p) ? html`<li class="warn-text"><b>Turn on the AI label:</b> some pictures are AI-generated.</li>` : ''}
       ${credits.length ? html`<li><b>Credits for the caption:</b> ${credits.join(' · ')}</li>` : ''}
     </ul></section>`;
 }
 
+// The video version: the slides one after another, with the song file mixed in. For posting with the team's own sound.
+function videoCard(p) {
+  if (p.status !== 'done') return '';
+  const out = json(p.outputs, []).map((o, k) => ({ ...o, k }));
+  const videos = out.filter(o => o.kind === 'video');
+  const plain = videos.find(o => !o.song);
+  const busy = carousel.videoBusy(p.id);
+  return html`<section class="card" id="video"><h2>Video version</h2>
+    <p class="small muted">The slides one after another at 1080×1920${p.song_kind === 'file' ? html`, with your song <b>${p.song_title}</b> mixed in` : ', silent until you add your song below'}. Post it as a video when you use your own sound. Made here, free.</p>
+    ${videos.length ? html`<div class="cards">${videos.map(o => html`<div class="card asset"><video src="/productions/${p.id}/file/${o.k}#t=0.1" width="1080" height="1920" controls playsinline preload="metadata"></video>
+      <p><a class="button" href="/productions/${p.id}/file/${o.k}?download=1">Download ${o.label.toLowerCase()}</a></p></div>`)}</div>` : ''}
+    <form method="post" action="/productions/${p.id}/carousel/video" class="row">
+      <label class="inline">Each slide <select name="seconds">${carousel.SECONDS.map(x => html`<option value="${x}" ${x === (plain?.seconds || 2.5) ? raw('selected') : ''}>${x} s</option>`)}</select></label>
+      <button class="${videos.length ? '' : 'primary'}" ${busy ? raw('disabled') : ''}>${videos.length ? 'Make it again' : 'Make the video'}</button></form>
+  </section>`;
+}
+
+// The sound: the team's own song file (what it posts with), or a TikTok sound added when posting the photo post.
 function soundCard(p) {
-  const hint = p.song_kind === 'tiktok' ? null : production.suggestedSound(p);
-  const cur = p.song_kind === 'tiktok' ? { title: p.song_title, url: p.song_url } : hint || {};
+  const kind = p.song_kind || 'none';
+  const hint = kind === 'tiktok' ? null : production.suggestedSound(p);
+  const tiktok = kind === 'tiktok' ? { title: p.song_title, url: p.song_url } : hint || {};
   return html`<section class="card" id="song"><h2>Sound</h2>
+    ${kind === 'file' ? html`<p><b>Your song:</b> ${p.song_title}, from ${p.song_start || 0} s. ${song.levelOf(p.song_gain).label}.</p><audio controls preload="none" src="/productions/${p.id}/song"></audio>`
+    : kind === 'tiktok' ? html`<p><b>TikTok sound:</b> ${p.song_title}. Add it in TikTok when posting the photo post.</p>` : html`<p class="muted">No sound yet.</p>`}
     <form method="post" action="/productions/${p.id}/song" enctype="multipart/form-data" class="grid-form">
-      <input type="hidden" name="song_kind" value="tiktok">
-      ${hint ? html`<p class="small ok-text span2">Suggested from the Radar save: its own sound.</p>` : ''}
-      <label>TikTok sound <input name="song_title" value="${cur.title || ''}" maxlength="200" required></label>
-      <label>Link (optional) <input name="song_url" type="url" value="${cur.url || ''}" maxlength="500" placeholder="https://www.tiktok.com/music/…"></label>
-      <p class="small muted span2">A photo post plays its sound in TikTok: add it there when posting. A business account can only use TikTok's Commercial Music Library.</p>
-      <div class="span2 form-actions"><button>${p.song_kind === 'tiktok' ? 'Save the sound' : 'Use this sound'}</button></div></form></section>`;
+      <input type="hidden" name="song_kind" value="file">
+      <h3 class="span2">Your own song</h3>
+      <label>${kind === 'file' ? 'Another file (optional)' : 'File'}: mp3, m4a, wav or aac <input type="file" name="song" accept=".mp3,.m4a,.wav,.aac,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/aac" ${kind === 'file' ? '' : raw('required')}></label>
+      <label>Name (optional) <input name="song_title" value="${kind === 'file' ? p.song_title : ''}" maxlength="200"></label>
+      <label>Start in the song, in seconds <input name="song_start" type="number" min="0" step="0.1" value="${kind === 'file' ? p.song_start || 0 : 0}"></label>
+      <label>Level <select name="song_gain">${song.LEVELS.map(l => html`<option value="${l.gain}" ${kind === 'file' && song.levelOf(p.song_gain).gain === l.gain ? raw('selected') : ''}>${l.label}</option>`)}</select></label>
+      <label class="check span2"><input type="checkbox" name="rights" value="1" ${kind === 'file' ? '' : raw('required')}> We have the rights to use this song (ours, or free of copyright)</label>
+      <div class="span2 form-actions"><button class="primary">${kind === 'file' ? 'Save the song' : 'Use this song'}</button>
+        <span class="small muted">It goes into the video version when you make it.</span></div></form>
+    <details><summary class="small">Or a TikTok sound for the photo post</summary>
+      <form method="post" action="/productions/${p.id}/song" enctype="multipart/form-data" class="grid-form">
+        <input type="hidden" name="song_kind" value="tiktok">
+        ${hint ? html`<p class="small ok-text span2">Suggested from the Radar save: its own sound.</p>` : ''}
+        <label>TikTok sound <input name="song_title" value="${tiktok.title || ''}" maxlength="200" required></label>
+        <label>Link (optional) <input name="song_url" type="url" value="${tiktok.url || ''}" maxlength="500" placeholder="https://www.tiktok.com/music/…"></label>
+        <p class="small muted span2">Added in TikTok when posting. A business account can only use TikTok's Commercial Music Library.</p>
+        <div class="span2 form-actions"><button>${kind === 'tiktok' ? 'Save the sound' : 'Use this sound'}</button></div></form></details>
+  </section>`;
 }
 
 // The original photo post the carousel remakes, for reference: slide 1 and the others four to an image.
@@ -128,6 +184,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
         ${carousel.ready() ? '' : html`<span class="small bad-text">Drawing needs Google Chrome on this machine.</span>`}
       </div>
     </form>
+    ${videoCard(p)}
     ${soundCard(p)}
     ${originalView(item)}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.finished_at ? ` · last drawn ${localTime(p.finished_at)}` : ''}.
@@ -173,6 +230,16 @@ carousels.post('/productions/:id/carousel', requireUser, uploadPictures.any(), a
     for (const f of files) if (fs.existsSync(f.path) && !carousel.slidesOf(production.get(id)).some(s => s.file === path.basename(f.path))) fs.rmSync(f.path, { force: true });
     back(res, `/productions/${id}#slides`, [...notes, e.message].join('. '), true);
   }
+});
+
+// Free, ffmpeg here: a few seconds, so the page waits for it.
+carousels.post('/productions/:id/carousel/video', requireUser, async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    await carousel.makeVideo(id, { seconds: Number(req.body?.seconds) });
+    const p = production.get(id);
+    back(res, `/productions/${id}#video`, p.song_kind === 'file' ? 'The video version is ready, with your song.' : 'The video version is ready. Add your song to mix it in.');
+  } catch (e) { back(res, `/productions/${id}#video`, e.message, true); }
 });
 
 carousels.get('/productions/:id/carousel/picture/:n', requireUser, (req, res) => {

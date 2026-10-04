@@ -145,11 +145,41 @@ test('a Radar photo post becomes a carousel; pictures, words, order and the draw
   const dl = await get(`/productions/${id}/file/0?download=1`);
   assert.match(dl.headers.get('content-disposition'), /FeedMe-\d+-mysteries-slide-01\.jpg/);
 
-  // the sound is a TikTok sound; a song file is refused
-  r = await post(`/productions/${id}/song`, form({ song_kind: 'file', song_title: 'x', rights: '1' }));
-  assert.match(flashOf(r), /A photo post gets its sound in TikTok/);
+  // the slides open in a pop-up, on the carousel page and on the unit page, which offers no button per slide
+  assert.match(pageText, new RegExp(`<dialog class="slideview" id="slides-${id}"`));
+  assert.equal((pageText.split(`<dialog class="slideview" id="slides-${id}"`)[1].split('</dialog>')[0].match(/<figure /g) || []).length, 3);
+  assert.match(pageText, new RegExp(`data-slides="slides-${id}" data-start="2"`), 'a slide opens the pop-up on itself');
+  let unitPage = await (await get('/units/66')).text();
+  assert.match(unitPage, /class="piece-cover" data-slides="slides-\d+"/);
+  assert.match(unitPage, /3 slides · preview/);
+  assert.match(unitPage, /Preview slides/);
+  assert.doesNotMatch(unitPage, /Download slide 1/);
+  assert.doesNotMatch(unitPage, /not checked/, 'a carousel has no video checks to show');
+
+  // a TikTok sound for the photo post, or the team's own song in a video version
   await post(`/productions/${id}/song`, form({ song_kind: 'tiktok', song_title: 'original sound · Maker' }));
   assert.equal(production.get(id).song_kind, 'tiktok');
+  r = await post(`/productions/${id}/carousel/video`, { seconds: '2' });
+  assert.match(flashOf(r), /The video version is ready/);
+  let videos = JSON.parse(production.get(id).outputs).filter(o => o.kind === 'video');
+  assert.equal(videos.length, 1);
+  const v = path.join(UPLOAD_DIR, videos[0].file);
+  assert.equal(size(v), '1080,1920');
+  assert.ok(Math.abs(Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', v]).toString()) - 6) < 0.2, 'three slides of 2 s');
+  const tune = path.join(media, 'tune.mp3');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=12', '-q:a', '5', tune]);
+  r = await post(`/productions/${id}/song`, form({ song_kind: 'file', song_title: 'Our tune', rights: '1' }, [['song', tune, 'audio/mpeg']]));
+  assert.equal(production.get(id).song_kind, 'file', flashOf(r));
+  r = await post(`/productions/${id}/carousel/video`, { seconds: '2.5' });
+  assert.match(flashOf(r), /with your song/);
+  videos = JSON.parse(production.get(id).outputs).filter(o => o.kind === 'video');
+  assert.deepEqual(videos.map(o => o.label), ['Video version', 'Video with song'], 'the old video is replaced');
+  assert.ok(!fs.existsSync(v), 'and its file deleted');
+  const streams = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', path.join(UPLOAD_DIR, videos[1].file)]).toString();
+  assert.match(streams, /audio/);
+  assert.match(await (await get(`/productions/${id}`)).text(), /post the <a href="#video">video version<\/a>/);
+  unitPage = await (await get('/units/66')).text();
+  assert.match(unitPage, /Download video with song/);
   await assert.rejects(production.createVariants(id, { axis: 'caption' }), /changed slide by slide/);
 
   // an edit after drawing makes it a draft again; the unit and Radar pages show it
