@@ -12,10 +12,16 @@ source: AgriciDaniel/claude-ads creative guardrails (MIT); FeedMe verified featu
 - Surprise me
 - Desserts
 
+**Confirmed by Dumitru** (4 Oct 2026):
+- group ordering: everyone in the group swipes, and the group gets one order;
+- recommendations that adapt to the user over time;
+- FeedMe runs in the Netherlands;
+- the sign-up voucher, worth real money: €5, €10 or €15, depending on the ad. An ad names only its own value, never "up to", and shows its conditions once the rulebook's Offer section lists them.
+
 **Do not claim:**
-- delivery times, prices, discounts or free delivery;
+- delivery times, prices, free delivery, or any discount other than the sign-up voucher above;
 - restaurant names or a city-wide range;
-- "learns your taste" or AI personalisation;
+- "AI" as a feature: say what the recommendations do for the person, not how;
 - ratings, "#1", user counts.
 
 Any of these needs a source first. Add the source to this note when one exists.
