@@ -6,6 +6,9 @@
 //   Cloudflare Provider (production/hypit). The monthly cap blocks the click once this month's spend would pass it.
 // - upload: someone's own video or photo gets the words written for it (claude.writeOverlay) and the FeedMe design
 //   typeset over it, rendered locally with no charge. A photo also gives a 9:16 static.
+// Every finished video is checked on this laptop (lib/qa.js): black frames, a frozen picture, sound, loudness, size and
+// length, plus a contact sheet. A person picks the song (lib/song.js): a TikTok sound added when posting, or a song file
+// mixed in locally as a second video. Both are free.
 // Media is copied into the engine's uploads folder and downloaded from the production's page.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +16,7 @@ import crypto from 'node:crypto';
 import readline from 'node:readline';
 import { spawn, execFile } from 'node:child_process';
 import { ROOT, UPLOAD_DIR, modes } from './config.js';
-import { db, one, all, run, json, brandText } from './db.js';
+import { db, one, all, run, json, brandText, addColumn } from './db.js';
 import * as claude from './claude.js';
 import * as kb from './knowledge.js';
 import * as trace from './trace.js';
@@ -23,6 +26,8 @@ import * as hypitSource from './hypit-source.js';
 import { scriptIssues } from './copylint.js';
 import { learningsText } from './learnings.js';
 import { bin } from './videopack.js';
+import * as qa from './qa.js';
+import * as song from './song.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -33,12 +38,18 @@ db.exec(`CREATE TABLE IF NOT EXISTS productions (
   estimate_usd REAL, cost_usd REAL, created_by INTEGER, approved_by INTEGER, approved_at TEXT,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP, finished_at TEXT
 )`);
+// The song a person picked (lib/song.js): its kind ('none', 'tiktok' or 'file'), title, link, file, start point in the
+// song (seconds), level (dB) and who confirmed the rights to a file. qa holds the checks of the finished videos (lib/qa.js).
+for (const c of ['song_kind', 'song_title', 'song_url', 'song_file', 'qa']) addColumn('productions', c, 'TEXT');
+for (const c of ['song_start', 'song_gain']) addColumn('productions', c, 'REAL');
+addColumn('productions', 'song_rights_by', 'INTEGER');
 
 export const HYPIT_DIR = path.resolve(process.env.ENGINE_HYPIT_DIR || path.join(ROOT, '..', 'production', 'hypit'));
 const HYPIT_BIN = process.env.ENGINE_HYPIT_BIN || 'hypit';
 export const MONTHLY_CAP_USD = Number(process.env.ENGINE_PRODUCE_MONTHLY_USD ?? 30);
 // Published rates on 4 Oct 2026 (production/hypit/packages/provider-cloudflare): about $0.14 a 2K Nano Banana Pro image,
-// Seedance 2.0 Mini per second at 720p. Cloudflare bills from prepaid credits; this token cannot read the real spend.
+// Seedance 2.0 Mini per second at 720p. Its own sound (generate_audio) has no separate price on the model page (checked
+// 4 Oct 2026). Cloudflare bills from prepaid credits; this token cannot read the real spend.
 export const RATES = { image: 0.14, second: 0.09 };
 export const UPLOAD_MAX_SECONDS = 15;
 export const PHOTO_SECONDS = 7;
@@ -206,7 +217,7 @@ export function startGenerate(id, userId) {
   if (spent + est > MONTHLY_CAP_USD) {
     throw new Error(`This month's cap is $${MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent or running and this video needs about $${est.toFixed(2)}.`);
   }
-  run(`UPDATE productions SET status = 'running', stage = 'starting', error = NULL, outputs = '[]', build_id = NULL, estimate_usd = ?,
+  run(`UPDATE productions SET status = 'running', stage = 'starting', error = NULL, outputs = '[]', qa = NULL, build_id = NULL, estimate_usd = ?,
        approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, est, userId, id);
   return runGenerated(id);
 }
@@ -245,8 +256,14 @@ async function collect(p, buildId) {
 
 // What a production cost at published rates: a generated video its estimate, an upload nothing (rendered locally).
 const costOf = p => (p.kind === 'generate' ? p.estimate_usd : 0);
-const finish = (id, outputs, cost, buildId) => run(`UPDATE productions SET status = 'done', stage = NULL, error = NULL, outputs = ?, cost_usd = ?,
-  build_id = COALESCE(?, build_id), finished_at = CURRENT_TIMESTAMP WHERE id = ?`, JSON.stringify(outputs), cost, buildId, id);
+const save = (id, outputs, cost, buildId, checked) => run(`UPDATE productions SET status = 'done', stage = NULL, error = NULL, outputs = ?, qa = ?, cost_usd = ?,
+  build_id = COALESCE(?, build_id), finished_at = CURRENT_TIMESTAMP WHERE id = ?`, JSON.stringify(outputs), JSON.stringify(checked), cost, buildId, id);
+// Every finished video is checked before it is shown as ready. The checks never stop it: a failed check is recorded.
+async function finish(id, outputs, cost, buildId) {
+  run('UPDATE productions SET stage = ? WHERE id = ?', 'checking the video', id);
+  const checked = await checkVideos(get(id), outputs);
+  save(id, checked.outputs, cost, buildId, checked.qa);
+}
 const fail = (id, e) => { log(id, e.message); run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`, String(e.message).slice(0, 600), id); };
 
 async function runGenerated(id) {
@@ -255,7 +272,7 @@ async function runGenerated(id) {
     const sc = json(p.script);
     const project = writeProject(id, ({ assets }) => hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets }));
     const buildId = await buildVideo(id, project);
-    finish(id, await collect(get(id), buildId), costOf(p), buildId);
+    await finish(id, await collect(get(id), buildId), costOf(p), buildId);
   } catch (e) { fail(id, e); }
 }
 
@@ -278,7 +295,7 @@ export async function pickUp(id, { pollMs = PICKUP_POLL_MS, maxMs = PICKUP_MAX_M
       const s = await runner.status(p.build_id);
       if (s.done) {
         if (s.outcome !== 'complete') throw new Error(`Hypit build ${p.build_id} ended ${s.outcome || 'without a result'}. Generating it again pays again.`);
-        return finish(id, await collect(get(id), p.build_id), costOf(p), p.build_id);
+        return await finish(id, await collect(get(id), p.build_id), costOf(p), p.build_id);
       }
       if (Date.now() - t0 > maxMs) {
         return run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`,
@@ -350,8 +367,119 @@ export async function runUpload(id) {
       return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...meta }, overlay, { assets });
     });
     const buildId = await buildVideo(id, project);
-    finish(id, await collect(get(id), buildId), costOf(p), buildId);
+    await finish(id, await collect(get(id), buildId), costOf(p), buildId);
   } catch (e) { fail(id, e); }
+}
+
+// ---------------------------------------------------------------- checks and the song
+const hex = () => crypto.randomBytes(6).toString('hex');
+export const baseVideo = p => json(p?.outputs, []).find(o => o.kind === 'video' && !o.song) || null;
+export const songVideo = p => json(p?.outputs, []).find(o => o.kind === 'video' && o.song) || null;
+// What a video should have: the production's length, and sound unless it is made from a photo or a silent clip.
+const expectFor = (p, o) => ({ duration: Number(p.duration) || null,
+  sound: Boolean(o.song) || p.kind === 'generate' || (p.upload_kind === 'video' && json(p.upload_meta, {}).audio === true) });
+
+// Checks the videos among `outputs` (only the file `only` when given, keeping the earlier results) and makes the contact
+// sheet of the video without the song when there is none yet. Returns the outputs, with the sheet, and the qa record.
+async function checkVideos(p, outputs, { only = null } = {}) {
+  const before = only ? json(p.qa, {}) || {} : {};
+  const record = { videos: { ...(before.videos || {}) }, sheet: before.sheet || null };
+  let out = [...outputs];
+  try {
+    for (const o of out.filter(x => x.kind === 'video' && (!only || x.file === only))) {
+      const file = path.join(UPLOAD_DIR, o.file);
+      const result = await qa.check(file, expectFor(p, o));
+      record.videos[o.file] = { label: o.label, ...result };
+      if (!o.song && !record.sheet) {
+        const name = `prod-${p.id}-sheet-${hex()}.png`;
+        const stamps = await qa.contactSheet(file, path.join(UPLOAD_DIR, name), result.measured);
+        out = [...out.filter(x => x.kind !== 'sheet'), { kind: 'sheet', file: name, label: 'Contact sheet', mime: 'image/png' }];
+        record.sheet = { file: name, stamps };
+      }
+    }
+  } catch (e) {
+    log(p.id, 'checks', e.message);
+    record.error = `The checks could not run: ${e.message}`;
+  }
+  return { outputs: out, qa: record };
+}
+
+// What the Radar save says about its own sound (yt-dlp's track and artist, in the video pack), offered as the TikTok sound.
+export function suggestedSound(p) {
+  if (!p?.radar_item_id) return null;
+  const item = one('SELECT url, platform, pack FROM radar_items WHERE id = ?', p.radar_item_id);
+  const music = json(item?.pack, null)?.stats?.music;
+  return music ? { title: String(music).slice(0, 200), url: item.platform === 'tiktok' ? item.url : null } : null;
+}
+
+const mixing = new Set();
+const dropSongVideo = id => {
+  const p = get(id);
+  const old = songVideo(p);
+  if (!old) return;
+  const checked = json(p.qa, null);
+  if (checked?.videos) delete checked.videos[old.file];
+  run('UPDATE productions SET outputs = ?, qa = ? WHERE id = ?', JSON.stringify(json(p.outputs, []).filter(o => o.file !== old.file)),
+    checked ? JSON.stringify(checked) : null, id);
+  fs.rmSync(path.join(UPLOAD_DIR, path.basename(old.file)), { force: true });
+};
+
+// The song a person picked. `file` is an uploaded audio file (multer), already in the uploads folder.
+// A new song file, or another kind of song, removes the old file and the video mixed with it.
+export async function setSong(id, { kind, title, url, start, gain, rights } = {}, file = null, userId = null) {
+  const p = get(id);
+  if (!p) throw new Error('This production does not exist.');
+  if (!song.KINDS.includes(kind)) throw new Error('Pick a TikTok sound, a song file or no song.');
+  if (mixing.has(p.id)) throw new Error('The song is being mixed. Try again in a moment.');
+  const text = v => String(v ?? '').trim().slice(0, 200);
+  if (kind === 'tiktok') {
+    if (!text(title)) throw new Error('Write the name of the TikTok sound.');
+    if (text(url) && !song.cleanUrl(url)) throw new Error('The link must be a web address (https://…).');
+    run(`UPDATE productions SET song_kind = 'tiktok', song_title = ?, song_url = ?, song_file = NULL, song_start = NULL, song_gain = NULL,
+      song_rights_by = NULL WHERE id = ?`, text(title), song.cleanUrl(url), p.id);
+  } else if (kind === 'file') {
+    if (!file && !p.song_file) throw new Error('Choose the song file (mp3, m4a, wav or aac).');
+    if (file && !rights) throw new Error('Tick "We have the rights to use this song" first.');
+    const from = Math.max(0, Math.round((Number(start) || 0) * 10) / 10);
+    const level = song.levelOf(gain).gain;
+    const info = await song.audioInfo(path.join(UPLOAD_DIR, path.basename(file?.filename || p.song_file)));
+    if (!info.audio) throw new Error('This file has no sound in it.');
+    if (from >= info.duration - 0.5) throw new Error(`The song is ${info.duration.toFixed(1)} s long, so it cannot start at ${from} s.`);
+    const name = text(title) || (file ? text(path.parse(String(file.originalname || '')).name) : p.song_title) || 'Song';
+    run(`UPDATE productions SET song_kind = 'file', song_title = ?, song_url = NULL, song_file = ?, song_start = ?, song_gain = ?,
+      song_rights_by = ? WHERE id = ?`, name, file ? file.filename : p.song_file, from, level, file ? userId : p.song_rights_by, p.id);
+  } else {
+    run(`UPDATE productions SET song_kind = 'none', song_title = NULL, song_url = NULL, song_file = NULL, song_start = NULL, song_gain = NULL,
+      song_rights_by = NULL WHERE id = ?`, p.id);
+  }
+  if (p.song_file && (kind !== 'file' || file)) {
+    fs.rmSync(path.join(UPLOAD_DIR, path.basename(p.song_file)), { force: true });
+    dropSongVideo(p.id);
+  }
+}
+
+// "Video with song": the finished video with the song file mixed in on this laptop (ffmpeg, free), then checked.
+// The video without the song stays; mixing again replaces the earlier "Video with song".
+export async function mixSong(id) {
+  const p = get(id);
+  if (!p) throw new Error('This production does not exist.');
+  if (p.song_kind !== 'file' || !p.song_file) throw new Error('Add a song file first.');
+  const base = baseVideo(p);
+  if (p.status !== 'done' || !base) throw new Error('The video is not made yet.');
+  if (mixing.has(p.id)) throw new Error('The song is already being mixed.');
+  mixing.add(p.id);
+  try {
+    const name = `prod-${p.id}-song-${hex()}.mp4`;
+    await song.mix({ video: path.join(UPLOAD_DIR, base.file), song: path.join(UPLOAD_DIR, path.basename(p.song_file)),
+      start: p.song_start || 0, gain: p.song_gain || 0, to: path.join(UPLOAD_DIR, name) });
+    dropSongVideo(p.id);
+    const now = get(p.id);
+    const outputs = json(now.outputs, []);
+    outputs.splice(outputs.findIndex(o => o.file === base.file) + 1, 0, { kind: 'video', file: name, label: 'Video with song', mime: 'video/mp4', song: true });
+    const checked = await checkVideos(now, outputs, { only: name });
+    run('UPDATE productions SET outputs = ?, qa = ? WHERE id = ?', JSON.stringify(checked.outputs), JSON.stringify(checked.qa), p.id);
+    return name;
+  } finally { mixing.delete(p.id); }
 }
 
 // ---------------------------------------------------------------- housekeeping
@@ -371,13 +499,13 @@ export function remove(id) {
   const p = get(id);
   if (!p) return;
   if (['running', 'writing'].includes(p.status)) throw new Error('It is still being made.');
-  for (const f of [p.upload, ...json(p.outputs, []).map(o => o.file)].filter(Boolean)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f)), { force: true });
+  for (const f of [p.upload, p.song_file, ...json(p.outputs, []).map(o => o.file)].filter(Boolean)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f)), { force: true });
   fs.rmSync(path.join(HYPIT_DIR, 'productions', 'engine', `p${p.id}`), { recursive: true, force: true });
   run('DELETE FROM productions WHERE id = ?', p.id);
 }
 
-// A file that belongs to a production: its outputs, and the upload it was made from.
+// A file that belongs to a production: its outputs, the upload it was made from and its song file.
 export function fileOf(p, name) {
-  const files = [p.upload, ...json(p.outputs, []).map(o => o.file)].filter(Boolean);
+  const files = [p.upload, p.song_file, ...json(p.outputs, []).map(o => o.file)].filter(Boolean);
   return files.includes(path.basename(name)) ? path.join(UPLOAD_DIR, path.basename(name)) : null;
 }

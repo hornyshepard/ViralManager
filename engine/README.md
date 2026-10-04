@@ -229,10 +229,12 @@ Could another brand post this unchanged? If it could, it is generic. The questio
   - When a curator's save arrives, the strongest adaptation is written as a shot list at once (`ENGINE_AUTO_DEVELOP=off` turns this off). It is never done for account studies, duplicates or relabelling.
   - On the save's page, any adaptation can be written as a shot list with BLOB on or off, at 8, 10 or 15 s. Claude gets the save's format (keep, avoid, why it holds attention), the adaptation, the rulebook, the ADC notes and the Learnings. With the mascot off, BLOB appears nowhere; with it on, BLOB is in the cast.
 - **Generate the video.**
-  - The page shows the estimate: one Nano Banana Pro first frame per shot (about $0.14) and every shot's Seedance 2.0 Mini seconds at 720p ($0.09/s, at least 4 s a shot).
+  - The page shows the estimate: one Nano Banana Pro first frame per shot (about $0.14) and every shot's Seedance 2.0 Mini seconds at 720p ($0.09/s, at least 4 s a shot). Cloudflare lists no extra charge for the clips' own sound.
   - Only Dumitru starts it, after ticking the amount. The monthly cap (`ENGINE_PRODUCE_MONTHLY_USD`, default $30) blocks the button once this month's spend and running estimates would pass it.
   - The engine writes a Hypit Source into `production/hypit/productions/engine/p<id>/` (`lib/hypit-source.js`) and runs `hypit build` in the background, so the page shows the live step. It then copies the MP4 into the uploads.
   - With BLOB, every first frame takes the reference sheet. Frames after the first also take the first frame, so the people and the place stay the same.
+  - Each clip has its own sound from Seedance (`generate-audio`): the place and the food only, with no speech, no singing and no music. It plays at 0.7 under the words, so a song can go on top.
+  - The video renders on a 1080×1920 canvas: the 720p clips are scaled up and the words are typeset at full size, as for uploads.
   - There are no automatic retries.
   - A restart does not stop a paid build: Hypit keeps making it. When the app starts again, it picks the build up by itself and exports the video when Hypit has finished it. If that does not work, the page shows **Pick up the video**. It costs nothing. "Generate the video" comes back only when Hypit reports that the build failed.
 - **Your own footage or photo.**
@@ -240,11 +242,24 @@ Could another brand post this unchanged? If it could, it is generic. The questio
   - Claude looks at it and writes 1-3 beats, the end card and the caption; it says when the picture cannot carry the chosen adaptation.
   - Hypit puts the FeedMe design over it (Barlow Condensed; cream, ink and coral; the end card in the last 1.6 s) and renders it locally, with no charge.
   - A photo becomes a 7 s video with a slow push-in and a 9:16 static.
+- **The song.** A person picks a specific song on the production's **Song** card. Anyone logged in may set it. Generated music is only a later fallback.
+  - **TikTok sound:** its name and a link. The export keeps no music, only its own sound. The page and the download area say "Add this sound in TikTok when posting". A business account can only use TikTok's Commercial Music Library.
+  - For a Radar save, the card suggests the save's own sound: the track and artist that yt-dlp read into the video pack.
+  - **Song file:** an mp3, m4a, wav or aac (up to 500 MB), with a start point in the song and a level. The tick "We have the rights to use this song" is required.
+  - **Mix the song** makes a second output, "Video with song", on this laptop with ffmpeg, at no charge. The song starts at its start point, fades in over 0.3 s and out over 0.8 s, and is cut to the video's length. The picture is copied as it is.
+  - The level is "song on top" (the clip's own sound 10 dB under it) or "under a voice" (the song at about 0.18, and it dips while the clip's sound is loud). The mix is brought to about -14 LUFS, true peak -1.5 dB.
+  - The video without the song stays. Mixing again replaces the earlier "Video with song"; another song file or another kind of song deletes it.
+- **Checks after every export** (`lib/qa.js`), on this laptop with ffmpeg, at no charge. They run after every finished video: generated, uploaded, picked up and mixed with the song.
+  - One ffmpeg pass measures black frames, a picture that stands still, silence, loudness and true peak. ffprobe gives the size and the length.
+  - The page shows a short checklist per video: pass, warn or fail, with the reason. Black for 2 s or more, or for more than 10% of the video, fails. A still picture for 4 s, a silence of 2.5 s, loudness more than 4 LU from -14 LUFS, a true peak above -0.5 dB, a size under 1080×1920 or a wrong length warn. Silence counts only when the video should have sound: a photo has none of its own.
+  - A **contact sheet** (6 frames: the hook, the cuts and evenly spaced frames, with their times under it) is saved as the output "Contact sheet".
+  - A warning or a failure never blocks the video. It is shown.
 - **Everything stays in the platform.** The Productions list shows each production's source, status, cost and files. Each page shows the shot list or the words, the progress, the player and **Download** buttons with readable file names.
 - **Words on screen** are broken into lines at spaces in code, because Hypit's own wrapping can split a word ("decid / e").
 
 What it needs on the laptop:
 - the Hypit CLI;
+- ffmpeg and ffprobe, for uploads, the checks and the song mix;
 - in `production/hypit`: `npm install`, the local `hypit.runtime.json`, `hypit runtime use hypit.runtime.json` and `hypit runtime up`;
 - the brand font and BLOB's sheet in `production/hypit/assets/` (see `production/hypit/README.md`);
 - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `.env`.
@@ -277,7 +292,7 @@ The two note systems do different jobs:
   - **the shot list** (`create-shot-list`, `lib/shots.js`), so the video can be made shot by shot:
     - the lock, what looks the same in every shot: at most 3 cast, one scene, at most 3 dishes;
     - for every shot of 1.5–10 s: what the camera sees, the camera, the emotion, the locked names it uses and its direction for the video model.
-  - The code composes each shot's prompt: Claude's direction, the looks of what the shot uses (word for word from the lock), the scene and the fixed rules (9:16, silent, no text, logos or screens, no celebrities). The mascot is BLOB: Claude names it but does not describe it, because its look comes from the reference sheet. A locked name that a shot says (BLOB, a dish) counts as used even when Claude left it out, so its look is never missing. The voice lines are matched to shots by their timing.
+  - The code composes each shot's prompt: Claude's direction, the looks of what the shot uses (word for word from the lock), the scene and the fixed rules (9:16, natural sound of the place and the food only, no text, logos or screens, no celebrities). The mascot is BLOB: Claude names it but does not describe it, because its look comes from the reference sheet. A locked name that a shot says (BLOB, a dish) counts as used even when Claude left it out, so its look is never missing. The voice lines are matched to shots by their timing.
   - **Video to generate:** the seconds a video model bills. It renders at least 4 s per shot, so a shorter shot is cut from a 4 s clip and paid as one.
   - timing and copy checks, including the shot list: from 0 to the end, no gaps or overlaps, 1.5–10 s per shot, a prompt for each;
   - **Download the shot list**: `shots.json` with the lock, every shot with its composed prompt and voice, the beats, the end card and any open issues. Production (system/INTEGRATION-PLAN.md, stages 2–4) starts from it;
@@ -303,7 +318,7 @@ It also checks permissions (Alina cannot run Gate 1 or make decisions), text esc
 
 It also covers the creative steps: tagged concepts, campaign lines, a script with its `campaign.json` export and shot list, variations that record what they changed, and the tag evidence on Learnings.
 
-Eleven more suites:
+Twelve more suites:
 - `test/creative.test.js` checks the slip-box notes and the code that enforces them:
   - every note has frontmatter, a source and working links;
   - the vocabularies in code match the notes;
@@ -347,6 +362,13 @@ Eleven more suites:
   - a video keeping its sound;
   - text broken at spaces and escaped;
   - a restart picking up a paid build without a new one, the **Pick up the video** button, a failed build, and delete.
+- `test/production-sound.test.js` covers sound and finish, with the same fake Hypit runner:
+  - the Source asks Seedance for sound with no "Silent", puts the clips' sound in the Film and renders on a 1080×1920 canvas;
+  - the checks and the contact sheet on a sharp video, and a video that opens on 2.5 s of black (a failure that does not block);
+  - silence, a still picture and loudness read from ffmpeg's output;
+  - a TikTok sound, suggested from a save and said in the download area;
+  - a song file: the rights tick, the file type, the start point, then a mix with sound of the video's length at about -14 LUFS, mixed again and removed;
+  - a video without sound getting the song as its only sound.
 - `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.

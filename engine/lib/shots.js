@@ -11,7 +11,9 @@ export const BILLED_MIN = 4;   // the shortest clip the video models render (See
 export const MASCOT = 'BLOB';
 const MASCOT_LOOK = 'the FeedMe mascot, on-model from its reference sheet';
 // The same for every shot. Words on screen are typeset afterwards, never generated.
-export const RULES = 'Vertical 9:16. Silent. No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.';
+// The clip's own sound: the place and the food, never a voice or music (a person picks the song).
+export const SOUND_RULE = 'Natural sound of the place and the food only: no speech, no singing, no music.';
+export const RULES = `Vertical 9:16. ${SOUND_RULE} No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.`;
 
 const str = (v, n) => (v === null || v === undefined ? '' : String(v)).trim().slice(0, n);
 const list = (v, n) => (Array.isArray(v) ? v : []).slice(0, n);
