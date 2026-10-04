@@ -3,7 +3,7 @@ import { Router } from 'express';
 import path from 'node:path';
 import { UPLOAD_DIR, config } from '../lib/config.js';
 import { one, all, run, token } from '../lib/db.js';
-import { html, page, flash, options, LOGO } from '../lib/html.js';
+import { html, page, flash, options, LOGO, pageHead, tabs, LEARN_TABS, notFound, copyField } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { upload } from './sprints.js';
 import { limit } from '../lib/ratelimit.js';
@@ -16,17 +16,17 @@ drops.get('/drops', requireUser, (req, res) => {
                     JOIN concepts c ON c.id = d.concept_id ORDER BY d.id DESC`);
   res.send(page(req, 'Drops', html`
     ${flash(req)}
-    <h1>Drops · merch fake door</h1>
-    <p class="muted">"Reserve it for the party" pages for the winning lines. No money is taken; reservations show whether printing is worth it.</p>
+    ${pageHead({ title: 'Drops', lead: 'Reservation pages for merch with the winning lines. No money is taken; the reservations show whether printing is worth it.' })}
+    ${tabs(LEARN_TABS, req.path)}
     ${list.map(d => {
       const byUtm = all(`SELECT COALESCE(utm, 'direct') AS utm, COUNT(*) n FROM reservations WHERE drop_id = ? GROUP BY utm`, d.id);
       return html`<section class="card"><div class="card-head"><h2>${d.product}: "${d.headline}"</h2><span class="pill ${d.status === 'live' ? 'warn' : 'muted'}">${d.status}</span></div>
         <p><b>${d.n}</b> reservations · ${byUtm.map(u => `${u.utm}: ${u.n}`).join(' · ')}</p>
-        <p class="small">Public link: <input class="copy" readonly value="${config.baseUrl}/d/${d.slug}"></p>
+        <p class="small">Public link: ${copyField(html`<input class="copy" readonly value="${config.baseUrl}/d/${d.slug}">`)}</p>
         <p class="small muted">For an ad, append <code>?utm=v&lt;variant id&gt;</code>; reservations then count as results in the Lab.</p>
-        <form method="post" action="/drops/${d.id}/toggle"><button>${d.status === 'live' ? 'Stop the page' : 'Restart the page'}</button></form></section>`;
+        ${req.user.role === 'admin' ? html`<form method="post" action="/drops/${d.id}/toggle"><button>${d.status === 'live' ? 'Stop the page' : 'Restart the page'}</button></form>` : ''}</section>`;
     })}
-    ${list.length ? '' : html`<p class="muted">No drop yet. They are created from the Lab, with the "Graduate → merch" decision.</p>`}`));
+    ${list.length ? '' : html`<div class="empty"><p><b>No drops yet.</b></p><p>A drop is made from the Lab, when a winner gets the "Graduate → merch" decision.</p></div>`}`));
 });
 
 drops.get('/drops/new', requireUser, requireAdmin, (req, res) => {
@@ -66,7 +66,7 @@ drops.post('/drops/:id/toggle', requireUser, requireAdmin, (req, res) => {
 // ---------------------------------------------------------------- public page
 drops.get('/d/:slug', (req, res) => {
   const d = one('SELECT * FROM drops WHERE slug = ?', String(req.params.slug));
-  if (!d) return res.status(404).send('Not found');
+  if (!d) return res.status(404).send(notFound(req));
   const utm = String(req.query.utm || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40);
   const done = req.query.ok;
   res.send(page(req, d.headline, html`
@@ -92,12 +92,12 @@ drops.get('/d/:slug', (req, res) => {
 drops.get('/d/:slug/image', (req, res) => {
   const d = one('SELECT * FROM drops WHERE slug = ?', String(req.params.slug));
   if (!d?.image) return res.status(404).end();
-  res.sendFile(path.join(UPLOAD_DIR, path.basename(d.image)));
+  res.sendFile(path.basename(d.image), { root: UPLOAD_DIR });
 });
 
 drops.post('/d/:slug', limit({ name: 'reserve', max: 20, windowMs: 60 * 60 * 1000 }), (req, res) => {
   const d = one(`SELECT * FROM drops WHERE slug = ? AND status = 'live'`, String(req.params.slug));
-  if (!d) return res.status(404).send('Not found');
+  if (!d) return res.status(404).send(notFound(req));
   const email = String(req.body.email || '').trim().toLowerCase().slice(0, 120);
   if (req.body.website || !req.body.consent || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.redirect(`/d/${d.slug}`);
   const size = d.sizes.split(',').includes(req.body.size) ? req.body.size : null;

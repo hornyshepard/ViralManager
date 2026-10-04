@@ -1,44 +1,81 @@
-/* FeedMe Engine theme: the only file to change when the visual identity changes.
-   Components in style.css build on these tokens. */
-@font-face { font-family: Barlow; src: url(fonts/BarlowCondensed-Bold.ttf); font-weight: 700; font-display: swap; }
-@font-face { font-family: Barlow; src: url(fonts/BarlowCondensed-SemiBold.ttf); font-weight: 600; font-display: swap; }
+/* Vetto theme (beta): the only file to change when the visual identity changes.
+   Source: Figma STUDY → Prosus, frames 1410125693-1410125702.
+   - UI colours are neutral: #F3F3F3, #FFFFFF, #1E1E1E. The seven bright colours live only in gradients, shaders and art.
+   - Koh Santepheap Light is for statements, quotes and big titles; everything else is Helvetica Regular + Light.
+   Colours are written in OKLCH (hex in the comment). Status colours reuse the brand hues at L 50%, C .14 (≥ 5:1 on the background). */
 :root {
-  /* brand */
-  --cream: #fcf1d4; --ink: #16100c; --coral: #ff5c5c; --coral-hover: #ff4646;
-  --coral-text: #a82b28;                 /* coral for text and focus: 6.1:1 on cream (#ff5c5c is only 2.7:1) */
+  /* brand neutrals */
+  --paper: oklch(96.4% 0 0);               /* #F3F3F3 */
+  --white: oklch(100% 0 0);                /* #FFFFFF */
+  --ink: oklch(23.5% 0 0);                 /* #1E1E1E */
+  --night: oklch(17.8% 0 0);               /* #111111, dark frames */
+
+  /* brand spectrum: imagery only, never text or UI fills */
+  --v-red: oklch(63% 0.247 28.3);          /* #FC1D1D */
+  --v-orange: oklch(78.6% 0.15 60.5);      /* #FEA048 */
+  --v-yellow: oklch(89.2% 0.18 97.7);      /* #FCDB1D */
+  --v-green: oklch(86.7% 0.24 148.9);      /* #1DFC72 */
+  --v-cyan: oklch(84.3% 0.135 212.5);      /* #3CE2FF */
+  --v-indigo: oklch(48.3% 0.289 274.2);    /* #421DFC */
+  --v-pink: oklch(69.5% 0.239 347.7);      /* #FE48B7 */
+  --v-spectrum: var(--v-red), var(--v-orange), var(--v-yellow), var(--v-green), var(--v-cyan), var(--v-indigo), var(--v-pink);
+
+  /* art: the Figma compositions, exported with their shaders (no text). Imagery only. */
+  --art-rosette: url(/static/brand/art/rosette-light.webp);   /* seven petals behind fluted glass */
+  --art-rosette-night: url(/static/brand/art/rosette-dark.webp);
+  --art-flow: url(/static/brand/art/flow.webp);               /* soft blurred colour */
+  --art-ripple: url(/static/brand/art/ripple.webp);           /* concentric waves */
+  --art-tiles: url(/static/brand/art/tiles.webp);             /* nine glass tiles: red cyan green / yellow grey graphite / pink indigo orange */
 
   /* surfaces, lines, text */
-  --bg: var(--cream);
-  --surface: #fffaf0;                    /* cards */
-  --surface-2: #f7ecd2;                  /* table header, hover, quiet blocks */
-  --sunken: #f1e3c0;                     /* code, inputs read-only */
-  --line: #e8dcc0; --line-strong: #d6c6a2;
-  --text: var(--ink); --muted: #6f675a;
-  --on-ink: var(--cream); --on-ink-muted: rgba(252, 241, 212, .62);
+  --bg: var(--paper);
+  --surface: var(--white);                 /* cards */
+  --surface-2: oklch(97.8% 0 0);           /* table header, hover, quiet blocks */
+  --sunken: oklch(94% 0 0);                /* code, read-only inputs */
+  --line: oklch(23.5% 0 0 / .09);
+  --line-strong: oklch(23.5% 0 0 / .17);
+  --text: var(--ink);
+  --muted: oklch(50.3% 0 0);               /* #646464: 5.3:1 on paper */
+  --on-ink: var(--white); --on-ink-muted: oklch(100% 0 0 / .62);
 
-  /* states */
-  --ok: #0e7a55; --ok-bg: #dff3e8; --bad: #b3261e; --bad-bg: #fde4e1; --warn: #8a5a00; --warn-bg: #fdf0cf;
+  /* glass (header, dropdown, mobile sheet) */
+  --glass: oklch(100% 0 0 / .86);
+  --glass-bar: oklch(96.4% 0 0 / .8);
+  --hover: oklch(23.5% 0 0 / .05);
+
+  /* states: brand hue, L 50% / C .14 for text, L 95.5% / C .035 for the fill */
+  --ok: oklch(50% 0.14 148.9);   --ok-bg: oklch(95.5% 0.035 148.9);
+  --bad: oklch(50% 0.14 28.3);   --bad-bg: oklch(95.5% 0.035 28.3);
+  --warn: oklch(50% 0.14 60.5);  --warn-bg: oklch(95.5% 0.035 60.5);
+
+  /* the old accent names, mapped to the neutral UI (the brand keeps colour for imagery) */
+  --cream: var(--paper); --coral: var(--ink); --coral-hover: var(--night); --coral-text: var(--ink);
 
   /* type */
-  --font-display: Barlow, system-ui, sans-serif;
-  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --fs-xs: 12px; --fs-sm: 13px; --fs-base: 15px; --fs-md: 17px; --fs-lg: 20px; --fs-xl: 24px; --fs-2xl: 32px; --fs-3xl: 40px;
+  --font-display: "Koh Santepheap", "Iowan Old Style", Georgia, serif;   /* weight 300 only */
+  --font-body: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif; /* 400 regular, 300 light */
+  /* seven sizes and the statement size; nothing else (12 meta · 13 small · 15 body · 17 reading · 20 section · 28 title · 44 page) */
+  --fs-xs: 12px; --fs-sm: 13px; --fs-base: 15px; --fs-md: 17px; --fs-lg: 20px; --fs-xl: 28px; --fs-2xl: 28px; --fs-3xl: 44px; --fs-display: clamp(56px, 9vw, 128px);
+  --tracking-tight: -0.01em;
 
   /* space (4px grid) */
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px; --s16: 64px;
 
-  /* shape */
+  /* shape: soft, quiet; depth comes from lines and surface contrast, not shadows */
   --r-sm: 8px; --r: 12px; --r-lg: 16px; --r-xl: 22px; --r-pill: 999px;
   --r-card: var(--r-lg);
-  --shadow-1: 0 1px 2px rgba(22, 16, 12, .05);
-  --shadow-2: 0 2px 6px rgba(22, 16, 12, .06), 0 12px 32px rgba(22, 16, 12, .10);
-  --focus: 0 0 0 3px rgba(255, 92, 92, .45);
+  --shadow-1: none;
+  --shadow-2: 0 1px 2px oklch(23.5% 0 0 / .04), 0 18px 40px -18px oklch(23.5% 0 0 / .18);
+  --shadow-pop: 0 30px 70px -25px oklch(23.5% 0 0 / .28), 0 2px 10px oklch(23.5% 0 0 / .06);
+  --focus: 0 0 0 3px oklch(23.5% 0 0 / .16);
 
-  /* motion: quick, decelerating, and only transform and opacity */
+  /* motion: quick, decelerating, transform and opacity only */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --dur-1: 120ms; --dur-2: 200ms; --dur-3: 300ms;
+  --morph: 0.5s;
 
   /* layout */
-  --side-w: 232px; --content-max: 1120px;
+  --bar-h: 64px; --content-max: 1120px;
 }

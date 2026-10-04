@@ -8,6 +8,7 @@ import * as tiktok from '../lib/tiktok.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
 import { toolStatus } from '../lib/videopack.js';
+import { sprintNext, currentSprint } from '../lib/next.js';
 
 const guard = loginGuard();
 
@@ -18,8 +19,9 @@ core.get('/login', (req, res) => {
   const users = all('SELECT id, name, role FROM users ORDER BY id');
   const noPass = !config.appPassword;
   res.send(page(req, 'Log in', html`
-    <section class="card narrow">
-      <h1>FeedMe Engine</h1>
+    <section class="auth-card">
+      <h1 class="statement" data-kinetic>vetto</h1>
+      <p class="tagline">You decide, AI follows</p>
       ${noPass ? html`<div class="flash bad">Set <code>APP_PASSWORD</code> in the <code>.env</code> file and restart the app.</div>` : ''}
       ${flash(req)}
       <form method="post" action="/login" class="stack">
@@ -30,7 +32,7 @@ core.get('/login', (req, res) => {
         <input type="hidden" name="next" value="${req.query.next || '/'}">
         <button class="primary">Log in</button>
       </form>
-    </section>`, { bare: true }));
+    </section>`, { bare: true, auth: true }));
 });
 
 core.post('/login', (req, res) => {
@@ -91,43 +93,49 @@ function checklist() {
 core.get('/', requireUser, (req, res) => {
   const steps = checklist();
   const done = steps.filter(s => s[1]).length;
-  const next = steps.find(s => !s[1]);
-  const sprint = one('SELECT * FROM sprints ORDER BY id DESC LIMIT 1');
+  const admin = req.user.role === 'admin';
+  const sprint = currentSprint();
+  // The next step comes from the loop of the current sprint, for the person looking (Gate 1 is Dumitru's, Gate 2 is everyone's).
+  const next = sprintNext(sprint, admin);
   const counts = {
-    radar: one('SELECT COUNT(*) n FROM radar_items').n,
-    concepts: one('SELECT COUNT(*) n FROM concepts').n,
+    radar: one(`SELECT COUNT(*) n FROM radar_items WHERE signal != 'study'`).n,
+    concepts: sprint ? one('SELECT COUNT(*) n FROM concepts WHERE sprint_id = ?', sprint.id).n : 0,
     gate1: one(`SELECT COUNT(*) n FROM concepts c JOIN sprints s ON s.id = c.sprint_id WHERE c.status = 'proposed' AND s.status != 'closed'`).n,
   };
   res.send(page(req, 'Home', html`
     ${flash(req)}
-    ${pageHead({ title: `Hi, ${req.user.name}.`, lead: sprint ? html`Sprint ${sprint.number}: "${sprint.core_message}" · ${statusLabel(sprint.status)}` : 'No sprint yet.' })}
-    <section class="card next ${next ? '' : 'done'}">
-      ${next ? html`<div><span class="eyebrow">Next step · ${done + 1} of ${steps.length}</span><h2>${next[0]}</h2></div><a class="button primary" href="${next[2]}">Go there →</a>`
-      : html`<div><span class="eyebrow">${done} of ${steps.length} steps</span><h2>The whole flow has run.</h2><p class="muted">You can connect the FeedMe account.</p></div>`}
+    <section class="hero">
+      <div class="hero-art" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <h1 class="statement" data-kinetic="once">Taste is a veto</h1>
+        <p class="lead">Hi, ${req.user.name}. ${sprint ? html`<a href="/sprints/${sprint.id}">Sprint ${sprint.number}</a>: “${sprint.core_message}”` : 'No sprint yet.'}</p>
+      </div>
+      <div class="hero-next">
+        <div><span>Next</span><b>${next.label}</b><span>${next.why}</span></div>
+        ${next.busy ? '' : html`<a class="button primary" href="${next.href}">Go</a>`}
+      </div>
     </section>
-    <div class="stats">
-      <a class="stat" href="/radar"><b>${counts.radar}</b><span>in the Radar</span></a>
-      <a class="stat" href="/gates"><b>${counts.gate1}</b><span>waiting for Gate 1</span></a>
-      <a class="stat" href="/sprints"><b>${counts.concepts}</b><span>concepts</span></a>
+    <div class="kpis">
+      <a href="/radar"><b>${counts.radar}</b><span>videos in the Radar</span></a>
+      ${admin ? html`<a href="/gates"><b>${counts.gate1}</b><span>ideas waiting at Gate 1</span></a>` : html`<a href="/gates/panel"><b>${one(`SELECT COUNT(*) n FROM concepts WHERE status = 'panel'`).n}</b><span>ideas the panel is voting on</span></a>`}
+      ${sprint ? html`<a href="/sprints/${sprint.id}"><b>${counts.concepts}</b><span>ideas in sprint ${sprint.number}</span></a>` : html`<a href="/sprints"><b>0</b><span>sprints</span></a>`}
     </div>
-    <div class="grid2">
-    <section class="card">
-      <div class="card-head"><h2>The test flow, end to end</h2><span class="muted">${done} / ${steps.length}</span></div>
-      <div class="bar"><i style="${raw(`width:${Math.round(done / steps.length * 100)}%`)}"></i></div>
+    ${admin ? html`<details class="card steps">
+      <summary><span class="steps-title">System check: the test flow, end to end</span><span class="muted">${done === steps.length ? 'The whole flow has run' : `${done} of ${steps.length}`}</span>
+        <span class="bar"><i style="${raw(`width:${Math.round(done / steps.length * 100)}%`)}"></i></span></summary>
       <ol class="checklist">${steps.map(([label, ok, href]) => html`<li class="${ok ? 'ok' : ''}"><a href="${href}">${label}</a></li>`)}</ol>
-    </section>
+    </details>` : ''}
     ${(() => {
       const st = scheduler.status();
       const t = toolStatus();
       const when = d => (d ? d.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet');
-      return html`<section class="card"><div class="card-head"><h2>Running by itself</h2></div><ul class="jobs">
-        <li>TikTok metrics for live sprints: every 6 hours · last ${when(st.lastPull)}${st.lastPullError ? html` · <span class="bad-text">${st.lastPullError}</span>` : ''}</li>
-        <li>Tension grouping: Mondays from 08:00, when there are 3+ new saves · next ${when(st.nextTensions)}</li>
-        <li>Database backup: daily, last 14 kept · last ${st.lastBackup || 'not yet'}</li>
-        <li>Video research on new saves: ${t.enabled ? `on${t.transcribe ? ', with transcript' : ''}` : 'off (tools missing)'}</li>
+      return html`<section class="system" aria-label="Running by itself"><h2>Running by itself</h2><ul>
+        <li>TikTok metrics every 6 h · last ${when(st.lastPull)}${st.lastPullError ? html` · <span class="bad-text">${st.lastPullError}</span>` : ''}</li>
+        <li>Tensions on Mondays, with 3+ new saves · next ${when(st.nextTensions)}</li>
+        <li>Backup daily · last ${st.lastBackup || 'not yet'}</li>
+        <li>Video research ${t.enabled ? `on${t.transcribe ? ', with transcript' : ''}` : 'off (tools missing)'}</li>
       </ul></section>`;
-    })()}
-    </div>`));
+    })()}`));
 });
 
 // ---------------------------------------------------------------- TikTok connection
@@ -137,13 +145,13 @@ core.get('/connect', requireUser, (req, res) => {
   res.send(page(req, 'TikTok', html`
     ${flash(req)}
     ${wrongHost && modes.tiktok === 'real' ? html`<div class="flash bad">Open the app at <a href="${config.baseUrl}/connect">${config.baseUrl}</a>, not at the current address. Otherwise the app will not recognise you when TikTok sends you back.</div>` : ''}
-    ${pageHead({ title: 'TikTok account', lead: 'The account the Engine reads videos from and sends drafts to.' })}
+    ${pageHead({ title: 'TikTok', lead: 'The TikTok account Vetto reads videos from and sends drafts to.' })}
     <section class="card">
       ${a ? html`<div class="row account">${a.avatar_url ? html`<img src="${a.avatar_url}" alt="" class="avatar" referrerpolicy="no-referrer">` : ''}
         <p>Connected: <b>${a.display_name || a.open_id}</b> · mode <b>${a.mode}</b> · scope: <code>${a.scope}</code></p></div>
         <div class="row">
           <form method="post" action="/connect/test"><button>Test: read my latest videos</button></form>
-          <form method="post" action="/connect/disconnect"><button class="danger">Disconnect</button></form>
+          <form method="post" action="/connect/disconnect" onsubmit="return confirm('Disconnect TikTok? The tokens are deleted; you will need to connect again to send drafts or pull metrics.')"><button class="danger">Disconnect</button></form>
         </div>`
       : html`<p>No account connected.</p>`}
       <div class="row">

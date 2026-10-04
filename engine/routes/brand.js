@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { one, all, run, tx, snapshotBrand, brandVersion } from '../lib/db.js';
-import { html, page, flash, options } from '../lib/html.js';
+import { html, page, pageHead, flash, options } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 
 export const brand = Router();
@@ -12,24 +12,27 @@ brand.get('/brand', requireUser, (req, res) => {
   const admin = req.user.role === 'admin';
   res.send(page(req, 'Brand brain', html`
     ${flash(req)}
-    <div class="row between head"><h1>Brand brain</h1><span class="muted">version ${v}</span></div>
-    <p class="muted">The rulebook is the standard Dumitru judges against at Gate 1 and the one Claude scores against. Every save creates a new version; every Claude score records the version it used.</p>
-    <form method="post" action="/brand" class="stack">
-      ${rules.map(r => html`<fieldset class="card rule">
-        <div class="row between"><input name="section_${r.id}" value="${r.section}" class="title-input" ${admin ? '' : 'readonly'}>
-          <select name="status_${r.id}" ${admin ? '' : 'disabled'}>${options(STATUSES, r.status)}</select></div>
-        <label>What it means for FeedMe <textarea name="rule_${r.id}" rows="2" ${admin ? '' : 'readonly'}>${r.rule}</textarea></label>
-        <div class="grid2">
-          <label>YES, example <textarea name="yes_${r.id}" rows="2" ${admin ? '' : 'readonly'}>${r.yes_example}</textarea></label>
-          <label>NO, example <textarea name="no_${r.id}" rows="2" ${admin ? '' : 'readonly'}>${r.no_example}</textarea></label>
-        </div>
-      </fieldset>`)}
-      ${admin ? html`<fieldset class="card rule"><legend>New rule</legend>
-        <input name="new_section" placeholder="Section, e.g. Code: recurring format">
-        <textarea name="new_rule" rows="2" placeholder="What it means"></textarea></fieldset>
-        <button class="primary sticky">Save the rulebook (new version)</button>`
-      : html`<p class="muted">Only Dumitru edits the rulebook.</p>`}
-    </form>`));
+    ${pageHead({ title: 'Brand brain', pill: html`<span class="pill">version ${v}</span>`,
+      lead: 'The rulebook Dumitru judges against at Gate 1 and Claude scores against. Every save creates a new version.' })}
+    <div class="doc-layout">
+      <nav class="doc-toc" aria-label="Rules">${rules.map(r => html`<a href="#rule-${r.id}"><i class="st st-${String(r.status).replace(/\s+/g, '-')}" aria-hidden="true"></i>${r.section}</a>`)}</nav>
+      <form method="post" action="/brand" class="stack doc" data-dirty>
+        ${rules.map(r => html`<fieldset class="card rule" id="rule-${r.id}">
+          <div class="row between"><input name="section_${r.id}" value="${r.section}" class="title-input" aria-label="Section" ${admin ? '' : 'readonly'}>
+            <select name="status_${r.id}" aria-label="Status" ${admin ? '' : 'disabled'}>${options(STATUSES, r.status)}</select></div>
+          <label class="doc-main"><span class="sr-only">What it means for FeedMe</span><textarea name="rule_${r.id}" rows="2" ${admin ? '' : 'readonly'} placeholder="What it means for FeedMe">${r.rule}</textarea></label>
+          <div class="grid2 doc-examples">
+            <label><span>Yes</span><textarea name="yes_${r.id}" rows="1" ${admin ? '' : 'readonly'} placeholder="A yes example">${r.yes_example}</textarea></label>
+            <label><span>No</span><textarea name="no_${r.id}" rows="1" ${admin ? '' : 'readonly'} placeholder="A no example">${r.no_example}</textarea></label>
+          </div>
+        </fieldset>`)}
+        ${admin ? html`<details class="card add"><summary>Add a rule</summary><div class="stack">
+          <input name="new_section" placeholder="Section, e.g. Code: recurring format" aria-label="New section">
+          <textarea name="new_rule" rows="2" placeholder="What it means" aria-label="What it means"></textarea></div></details>
+          <div class="save-bar"><span>Unsaved changes</span><button class="primary">Save the rulebook (new version)</button></div>`
+        : html`<p class="muted">Only Dumitru edits the rulebook.</p>`}
+      </form>
+    </div>`));
 });
 
 brand.post('/brand', requireUser, requireAdmin, (req, res) => {

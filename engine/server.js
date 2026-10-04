@@ -12,7 +12,9 @@ import { sprints } from './routes/sprints.js';
 import { gates } from './routes/gates.js';
 import { drops } from './routes/drops.js';
 import { brandsRouter } from './routes/brands.js';
+import { vetto } from './routes/vetto.js';
 import * as brands from './lib/brands.js';
+import { notFound } from './lib/html.js';
 import * as kb from './lib/knowledge.js';
 import * as scheduler from './lib/scheduler.js';
 import * as jobs from './lib/jobs.js';
@@ -25,17 +27,19 @@ export function createApp() {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
     next();
   });
+  // Paper Shaders (Apache-2.0) is plain ESM with relative imports: the browser loads it straight from node_modules.
+  app.use('/static/vendor/shaders', express.static(path.join(ROOT, 'node_modules', '@paper-design', 'shaders', 'dist'), { maxAge: '1d' }));
   app.use('/static', express.static(path.join(ROOT, 'public'), { maxAge: '1h' }));
   // Domain verification files for the TikTok developer portal ("Verify URL properties"), served from the site root.
   app.get(/^\/(tiktok[\w-]+\.txt)$/, (req, res) => {
-    const file = path.join(ROOT, 'verify', path.basename(req.params[0]));
-    res.sendFile(file, err => { if (err) res.status(404).send('Page not found.'); });
+    res.sendFile(path.basename(req.params[0]), { root: path.join(ROOT, 'verify') }, err => { if (err) res.status(404).send('Page not found.'); });
   });
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
-  app.use(core, radar, brand, sprints, gates, drops, brandsRouter);
-  app.use((req, res) => res.status(404).send('Page not found.'));
+  app.use(core, radar, brand, sprints, gates, drops, brandsRouter, vetto);
+  // A missing page keeps the app around it, so there is always a way back.
+  app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {
     console.error(err);
     if (res.headersSent) return next(err);

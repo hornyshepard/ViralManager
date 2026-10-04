@@ -5,7 +5,8 @@ import crypto from 'node:crypto';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, run, tx, json, today, addDays, CHANNELS, RUNGS, OUTCOMES } from '../lib/db.js';
-import { html, raw, page, pageHead, flash, options, statusPill, statusLabel, pct, localTime } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, options, statusPill, statusLabel, pct, localTime, tabs, sprintTabs, nextBar, LEARN_TABS, notFound, copyField } from '../lib/html.js';
+import { sprintNext } from '../lib/next.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { METRICS, evaluateSprint, latestMetrics, rate, currentRules, requiredSample, BASELINES } from '../lib/evaluate.js';
 import * as playbook from '../lib/playbook.js';
@@ -57,19 +58,27 @@ sprints.get('/sprints', requireUser, (req, res) => {
                     (SELECT COUNT(*) FROM variants v WHERE v.sprint_id = s.id) AS nv FROM sprints s ORDER BY s.id DESC`);
   res.send(page(req, 'Sprints', html`
     ${flash(req)}
-    <div class="row between head"><h1>Sprints</h1><a class="button primary" href="/sprints/new">New sprint</a></div>
-    <div class="cards">${list.map(s => html`<a class="card item" href="/sprints/${s.id}">
+    ${pageHead({ title: 'Sprints', lead: 'A sprint tests one Core Message: ideas, two gates, a test, a decision.',
+      actions: req.user.role === 'admin' ? html`<a class="button primary" href="/sprints/new">New sprint</a>` : '' })}
+    <div class="cards">${list.map(s => { const n = sprintNext(s, req.user.role === 'admin'); return html`<a class="card item" href="/sprints/${s.id}">
       <div class="row between"><b>Sprint ${s.number}</b>${statusPill(s.status)}</div>
       <p class="clip">"${s.core_message}"</p>
-      <p class="small muted">${s.nc} concepts · ${s.nv} variants in test</p></a>`)}</div>
+      <p class="small muted">${s.nc} concepts · ${s.nv} variants in test</p>
+      <p class="small item-next">${s.status === 'closed' ? 'Closed' : html`Next: ${n.label}`}</p></a>`; })}</div>
     ${list.length ? '' : html`<p class="muted">No sprint yet. Start one from <a href="/radar/tensions">Tensions</a> or directly.</p>`}`));
 });
 
 sprints.get('/sprints/new', requireUser, requireAdmin, (req, res) => {
   const t = req.query.tension ? one('SELECT * FROM tensions WHERE id = ?', Number(req.query.tension)) : null;
+  // Start from a tension when there is one: pick it here instead of going back to the Radar.
+  const lastRun = one(`SELECT id FROM tension_runs WHERE status = 'done' ORDER BY id DESC LIMIT 1`);
+  const tensions = lastRun ? all('SELECT id, label, strength FROM tensions WHERE run_id = ? ORDER BY strength DESC', lastRun.id) : [];
   res.send(page(req, 'New sprint', html`
+    ${pageHead({ back: ['/sprints', 'All sprints'], title: 'New sprint', lead: 'One Core Message to test. Start from a tension the Radar found, or write your own.' })}
+    ${tensions.length ? html`<nav class="chips" aria-label="Start from a tension"><span class="small muted">Start from:</span>
+      ${tensions.map(x => html`<a href="/sprints/new?tension=${x.id}" class="${t?.id === x.id ? 'on' : ''}">${x.label} · ${x.strength}</a>`)}
+      ${t ? html`<a href="/sprints/new">None</a>` : ''}</nav>` : ''}
     <section class="card">
-      <h1>New sprint</h1>
       ${t ? html`<p class="muted">From the tension: <b>${t.label}</b>. ${t.summary}</p>` : ''}
       <form method="post" action="/sprints" class="stack">
         <input type="hidden" name="tension_id" value="${t?.id || ''}">
@@ -106,7 +115,7 @@ sprints.post('/sprints', requireUser, requireAdmin, (req, res) => {
 sprints.get('/sprints/:id', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const s = getSprint(req.params.id);
-  if (!s) return res.status(404).send('Not found');
+  if (!s) return res.status(404).send(notFound(req));
   const rules = currentRules(s.id);
   const versions = one('SELECT COUNT(*) n FROM test_rules WHERE sprint_id = ?', s.id).n;
   const concepts = all(`SELECT c.*, (SELECT score FROM gate_votes g WHERE g.concept_id = c.id AND g.gate = 1) AS g1 FROM concepts c WHERE sprint_id = ? ORDER BY c.id DESC`, s.id);
@@ -118,16 +127,17 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
   const sizes = (BASELINES[rules.primary_metric] || []).map(b => `${+(b * 100).toFixed(2)}% → ${requiredSample(b, rules.threshold_rel)?.toLocaleString('en') || '–'}`);
   res.send(page(req, `Sprint ${s.number}`, html`
     ${flash(req)}
-    ${pageHead({ back: ['/sprints', 'Sprints'], title: `Sprint ${s.number}`, pill: statusPill(s.status),
-      actions: html`<a class="button" href="/sprints/${s.id}/lab">Lab →</a>`, lead: `"${s.core_message}"` })}
+    ${pageHead({ back: ['/sprints', 'All sprints'], title: `Sprint ${s.number}`, pill: statusPill(s.status), lead: `"${s.core_message}"` })}
+    ${tabs(sprintTabs(s), req.path)}
+    ${nextBar(sprintNext(s, admin), req.path)}
     <section class="card">
-      <dl class="dl"><dt>Hypothesis</dt><dd>${s.hypothesis || '–'}</dd>
-        <dt>Angles</dt><dd class="tags">${json(s.angles, []).map(a => html`<span class="pill">${a}</span>`)}</dd>
+      <dl class="dl"><dt>Hypothesis</dt><dd><p class="clamp">${s.hypothesis || '–'}</p></dd>
+        <dt>Angles</dt><dd>${json(s.angles, []).join(' · ')}</dd>
         <dt>Budget</dt><dd>€${s.budget_cap}</dd></dl>
       <ol class="pipeline">${PIPELINE.map(([label, st]) => { const n = concepts.filter(c => st.includes(c.status)).length;
         return html`<li class="${n ? 'has' : ''}"><b>${n}</b><span>${label}</span></li>`; })}</ol>
     </section>
-    <nav class="subnav" aria-label="Sections"><a href="#rules">Test rules</a><a href="#concepts">Concepts <span class="count">${concepts.length}</span></a><a href="#lines">Lines <span class="count">${lines.length}</span></a></nav>
+    <nav class="subnav tabs" aria-label="Sections"><a href="#rules">Test rules</a><a href="#concepts">Concepts <span class="count">${concepts.length}</span></a><a href="#lines">Lines <span class="count">${lines.length}</span></a></nav>
 
     <section class="card ${locked ? 'locked' : ''}" id="rules">
       <div class="card-head"><h2>Test rules · v${rules.version}</h2>
@@ -147,29 +157,33 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
           <label>Rung <select name="rung">${options(RUNGS, rules.rung)}</select></label>
           <label>Decision date (the verdict is provisional until then) <input name="decide_on" type="date" value="${rules.decide_on || addDays(7)}"></label>
           <label>Kill rule <input name="kill_rule" value="${rules.kill_rule}" maxlength="400"></label>
-          <div class="span2 form-actions"><button>${locked ? 'Save as a new version' : 'Save the rules'}</button></div>
+          <div class="span2 form-actions">${locked ? html`<button>Save as a new version</button><button class="primary" name="lock" value="1">Save and lock it</button>`
+            : html`<button class="primary" name="lock" value="1">Save and lock the rules</button><button>Save without locking</button>`}</div>
         </form>`;
-        return locked ? html`<details><summary>Change the rules (creates a new, visible version)</summary>${form}</details>`
-          : html`${form}<form method="post" action="/sprints/${s.id}/lock"><button class="primary">Lock the rules and start the test</button></form>`;
+        return locked ? html`<details class="a-more"><summary>Change the rules (creates a new, visible version)</summary>${form}</details>`
+          : html`<p class="small muted">Check the rules, then lock them: the test starts and the Lab judges against them. A later change makes a new, visible version.</p>${form}`;
       })()}
       ${['hook_rate', 'ctr', 'conversion', 'save_rate'].includes(rules.primary_metric) ? html`<p class="small bad-text">${METRICS[rules.primary_metric].label} is not in TikTok's API for organic posts (it gives views, likes, comments and shares). For organic variants, enter ${METRICS[rules.primary_metric].help.replace(' / ', ' and ')} by hand from TikTok analytics, or pick share rate / like rate.</p>` : ''}
-      <p class="small muted">To detect +${Math.round(rules.threshold_rel * 100)}% at 95% confidence and 80% power, each variant needs about this many ${METRICS[rules.primary_metric].den}, by baseline ${METRICS[rules.primary_metric].label.toLowerCase()}: ${sizes.join(' · ')}. If a variant cannot reach it by the decision date, test a bigger difference or move the test to paid.</p>
+      <details class="a-more"><summary>How many ${METRICS[rules.primary_metric].den} each variant needs</summary><p class="small muted">To detect +${Math.round(rules.threshold_rel * 100)}% at 95% confidence and 80% power, each variant needs about this many ${METRICS[rules.primary_metric].den}, by baseline ${METRICS[rules.primary_metric].label.toLowerCase()}: ${sizes.join(' · ')}. If a variant cannot reach it by the decision date, test a bigger difference or move the test to paid.</p></details>
     </section>
 
     <section class="card" id="concepts">
       <div class="card-head"><h2>Concepts <span class="count">${concepts.length}</span></h2>
         <form method="post" action="/sprints/${s.id}/generate"><button class="primary" ${pending ? raw('disabled') : ''}>${pending ? 'Claude is writing…' : 'Generate 12 concepts'}</button></form></div>
       ${s.concepts_status === 'error' ? html`<p class="bad-text">${s.concepts_error}</p>` : ''}
-      ${concepts.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Concept</th><th>Format</th><th class="num">Pre-score</th><th class="num">Hook tests</th><th class="num">Gate 1</th><th>Status</th></tr></thead>
+      ${concepts.length ? (() => {
+        // Columns that would only show dashes stay out: scores appear after Gate 1, Gate 1 after a vote.
+        const scored = concepts.some(c => c.status !== 'proposed'), voted = concepts.some(c => c.g1);
+        return html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Concept</th><th>Format</th>${scored ? html`<th class="num">Pre-score</th><th class="num">Hook tests</th>` : ''}${voted ? html`<th class="num">Gate 1</th>` : ''}<th>Status</th></tr></thead>
       <tbody>${concepts.map(c => { const flags = lint(c.hook, { onScreen: true }); const hidden = c.status === 'proposed'; return html`<tr>
         <td class="concept-cell"><a href="/concepts/${c.id}">${c.hook}</a>
           <span class="meta">${[c.angle, tagLine(c)].filter(Boolean).join(' · ')}${c.parent_id ? ` · variation of #${c.parent_id}${c.changed ? `, changes ${json(c.changed, []).join(' + ')}` : ''}` : ''}</span>
           ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}</td>
-        <td>${c.format}</td><td class="num">${hidden ? '–' : `${c.prescore}/5`}</td><td class="num">${hidden ? '–' : testsText(c)}</td>
-        <td class="num">${c.g1 ? `${c.g1}/5` : '–'}</td><td>${statusPill(c.status)}</td></tr>`; })}</tbody></table></div>
-      <p class="small muted">Claude's pre-score and hook tests show only after Gate 1, so they do not sway the vote.</p>`
+        <td>${c.format}</td>${scored ? html`<td class="num">${hidden ? '–' : `${c.prescore}/5`}</td><td class="num">${hidden ? '–' : testsText(c)}</td>` : ''}
+        ${voted ? html`<td class="num">${c.g1 ? `${c.g1}/5` : '–'}</td>` : ''}<td>${statusPill(c.status)}</td></tr>`; })}</tbody></table></div>
+      <p class="small muted">Claude's pre-score and hook tests show only after Gate 1, so they do not sway the vote.</p>`; })()
       : html`<div class="empty">No concepts yet. Lock the rules, then let Claude write 12 from the Core Message and the Radar.</div>`}
-      <details><summary>Add a concept by hand</summary>
+      <details class="a-more"><summary>Add a concept by hand</summary>
         <form method="post" action="/sprints/${s.id}/concepts" class="grid-form">
           <label class="span2">Hook (the on-screen text) <input name="hook" required maxlength="400"></label>
           <label>Angle <select name="angle">${options(json(s.angles, []))}</select></label>
@@ -182,7 +196,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
     <section class="card" id="lines">
       <div class="card-head"><h2>Lines and slogans</h2>
         <form method="post" action="/sprints/${s.id}/lines"><button ${linesPending ? raw('disabled') : ''}>${linesPending ? 'Claude is writing…' : 'Write 12 lines'}</button></form></div>
-      <p class="small muted">Slogans for this sprint: campaign lines, end cards and caption openers, written with the slip-box (creative/4-create/create-lines.md). Copy flags come from the language check.</p>
+      <p class="small muted">Campaign lines, end cards and caption openers for this sprint. Copy flags come from the language check.</p>
       ${s.lines_status === 'error' ? html`<p class="bad-text">${s.lines_error}</p>` : ''}
       ${playbook.LINE_FAMILIES.map(f => {
         const list = lines.filter(l => l.family === f);
@@ -206,21 +220,25 @@ sprints.post('/sprints/:id/rules', requireUser, requireAdmin, (req, res) => {
   if (cur.locked_at) {
     run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung, decide_on)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, s.id, cur.version + 1, ...vals);
+    if (b.lock === '1') return lockRules(req, res, s);
     return back(res, `/sprints/${s.id}`, `New version (v${cur.version + 1}). Lock it for it to count.`);
   }
   run('UPDATE test_rules SET primary_metric = ?, threshold_rel = ?, min_sample = ?, kill_rule = ?, rung = ?, decide_on = ? WHERE id = ?', ...vals, cur.id);
+  // "Save and lock" saves what is in the form first, so edits are never lost to a separate Lock button.
+  if (b.lock === '1') return lockRules(req, res, s);
   back(res, `/sprints/${s.id}`, 'Rules saved');
 });
 
-sprints.post('/sprints/:id/lock', requireUser, requireAdmin, (req, res) => {
-  const s = getSprint(req.params.id);
+function lockRules(req, res, s) {
   if (!s.hypothesis.trim()) return back(res, `/sprints/${s.id}`, 'Write the hypothesis before locking.', true);
   const cur = currentRules(s.id);
   if (!cur.decide_on || cur.decide_on < today()) return back(res, `/sprints/${s.id}`, 'Set a decision date (today or later) before locking.', true);
   run(`UPDATE test_rules SET locked_at = datetime('now'), locked_by = ? WHERE id = ?`, req.user.id, cur.id);
   run(`UPDATE sprints SET status = 'live' WHERE id = ? AND status = 'draft'`, s.id);
-  back(res, `/sprints/${s.id}`, `Rules v${cur.version} are locked.`);
-});
+  back(res, `/sprints/${s.id}`, `Rules v${cur.version} are locked. Next: generate the concepts.`);
+}
+
+sprints.post('/sprints/:id/lock', requireUser, requireAdmin, (req, res) => lockRules(req, res, getSprint(req.params.id)));
 
 sprints.post('/sprints/:id/generate', requireUser, (req, res) => {
   const s = getSprint(req.params.id);
@@ -233,7 +251,7 @@ sprints.post('/sprints/:id/generate', requireUser, (req, res) => {
 
 sprints.post('/sprints/:id/lines', requireUser, (req, res) => {
   const s = getSprint(req.params.id);
-  if (!s) return res.status(404).send('Not found');
+  if (!s) return res.status(404).send(notFound(req));
   if (s.lines_status !== 'pending') {
     run(`UPDATE sprints SET lines_status = 'pending' WHERE id = ?`, s.id);
     jobs.spawn(jobs.lines(s.id));
@@ -254,7 +272,7 @@ sprints.post('/sprints/:id/concepts', requireUser, (req, res) => {
 // ---------------------------------------------------------------- concept
 sprints.get('/concepts/:id', requireUser, (req, res) => {
   const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
-  if (!c) return res.status(404).send('Not found');
+  if (!c) return res.status(404).send(notFound(req));
   const s = getSprint(c.sprint_id);
   const rules = currentRules(s.id);
   const votes = all(`SELECT g.*, u.name, p.first_name FROM gate_votes g LEFT JOIN users u ON u.id = g.user_id
@@ -269,18 +287,29 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
   res.send(page(req, 'Concept', html`
     ${flash(req)}
     ${pageHead({ back: [`/sprints/${s.id}`, `Sprint ${s.number}`], title: c.hook, titleClass: 'hook', pill: statusPill(c.status) })}
+    ${(() => {
+      // Where the concept is in the loop: one line instead of empty sections.
+      const order = ['proposed', 'brand_ok', 'panel_ok', 'testing', 'closed'];
+      const labels = ['Proposed', 'Gate 1', 'Panel', 'In test', 'Closed'];
+      const failed = c.status === 'brand_no' ? 1 : c.status === 'panel_no' ? 2 : -1;
+      const at = failed >= 0 ? failed : Math.max(0, order.indexOf(c.status === 'panel' ? 'brand_ok' : c.status));
+      return html`<ol class="stages">${labels.map((l, k) => html`<li class="${k < at || (k === at && failed < 0) ? 'done' : ''} ${k === at ? (failed >= 0 ? 'failed' : 'now') : ''}">${l}</li>`)}</ol>`;
+    })()}
+    ${canTest && !variants.length ? nextBar({ label: assets.length ? 'Start a variant' : 'Upload the video, then start a variant',
+      why: 'This concept passed both gates. A variant is the version that goes on TikTok or in an ad.', href: assets.length ? '#variants' : '#assets' }, req.path) : ''}
     <section class="card">
       <dl class="dl"><dt>Angle</dt><dd>${c.angle || '–'}</dd><dt>Mechanism</dt><dd>${c.mechanism || '–'}</dd>
-        <dt>Format</dt><dd>${c.format || '–'}</dd><dt>Codes</dt><dd>${c.codes_used || '–'}</dd>
-        <dt>Claude pre-score</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : c.prescore ? `${c.prescore}/5 · ${c.prescore_reason}` : '–'} <span class="small muted">(rulebook v${c.brand_version}, ${c.source})</span></dd>
-        <dt>From the Radar</dt><dd>${radar.length ? radar.map(id => html`<a href="/radar/${id}">#${id}</a> `) : '–'}</dd>
+        <dt>Format</dt><dd>${c.format || '–'}</dd>${c.codes_used ? html`<dt>Codes</dt><dd>${c.codes_used}</dd>` : ''}
+        ${radar.length ? html`<dt>From the Radar</dt><dd>${radar.map(id => html`<a href="/radar/${id}">#${id}</a> `)}</dd>` : ''}
         <dt>Tags</dt><dd>${tagLine(c) || '–'} ${c.playbook_version ? html`<span class="small muted">(playbook ${c.playbook_version})</span>` : ''}</dd>
-        <dt>Hook tests</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : checksOf(c) ? `${testsText(c)}${failedTests(c).length ? ` · fails: ${failedTests(c).join(', ').replace(/_/g, ' ')}` : ''}` : '–'}</dd>
         ${c.parent_id ? html`<dt>Variation</dt><dd>of <a href="/concepts/${c.parent_id}">#${c.parent_id}</a>${c.changed ? ` · changes ${json(c.changed, []).join(' + ')}` : ''}${c.kept ? ` · keeps ${c.kept}` : ''}</dd>` : ''}
-        <dt>Hook audit</dt><dd>${c.status === 'proposed' ? 'hidden until Gate 1' : auditText(c)}</dd>
-        <dt>Copy check</dt><dd>${lint(c.hook, { onScreen: true }).join(', ') || 'clean'}</dd></dl>
+        <dt>Copy check</dt><dd>${lint(c.hook, { onScreen: true }).join(', ') || 'clean'}</dd>
+        ${c.status === 'proposed' ? html`<dt>Hook audit</dt><dd>hidden until Gate 1, with Claude's pre-score and hook tests, so they do not sway the vote</dd>` : html`
+        <dt>Claude pre-score</dt><dd>${c.prescore ? `${c.prescore}/5 · ${c.prescore_reason}` : '–'} <span class="small muted">(rulebook v${c.brand_version}, ${c.source})</span></dd>
+        <dt>Hook tests</dt><dd>${checksOf(c) ? `${testsText(c)}${failedTests(c).length ? ` · fails: ${failedTests(c).join(', ').replace(/_/g, ' ')}` : ''}` : '–'}</dd>
+        <dt>Hook audit</dt><dd>${auditText(c)}</dd>`}</dl>
     </section>
-    <section class="card">
+    ${canScript(c) || sc ? html`<section class="card">
       <div class="card-head"><h2>Script</h2>
         ${canScript(c) ? html`<form method="post" action="/concepts/${c.id}/script" class="row">
           <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (sc?.duration || 10) ? raw('selected') : ''}>${d} s</option>`)}</select>
@@ -297,11 +326,13 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         ${scIssues.length ? html`<ul class="small bad-text">${scIssues.map(i => html`<li>${i}</li>`)}</ul>` : html`<p class="small">Timing and copy checks pass.</p>`}
         ${sc.duration <= 10 ? html`<p><a class="button" href="/concepts/${c.id}/campaign.json">Download for make_videos.py</a></p>`
         : html`<p class="small muted">A Runway take is at most 10 s, so a ${sc.duration} s script needs two takes and is not exported as one campaign item.</p>`}` : ''}
-    </section>
-    <section class="card"><h2>Votes</h2>
-      ${votes.length ? html`<ul class="plain">${votes.map(v => html`<li>Gate ${v.gate} · ${v.name || v.first_name || 'deleted member'}: ${v.vote ? 'YES' : 'NO'}${v.score ? ` · ${v.score}/5` : ''}${v.reason ? ` · "${v.reason}"` : ''}</li>`)}</ul>` : html`<p class="muted">No votes yet.</p>`}
-    </section>
-    <section class="card"><h2>Assets</h2>
+    </section>` : ''}
+    ${votes.length ? html`<section class="card"><h2>Votes</h2>
+      <ul class="plain">${votes.map(v => html`<li>Gate ${v.gate} · ${v.name || v.first_name || 'deleted member'}: ${v.vote ? 'YES' : 'NO'}${v.score ? ` · ${v.score}/5` : ''}${v.reason ? ` · "${v.reason}"` : ''}</li>`)}</ul>
+    </section>` : ''}
+    <section class="card" id="assets"><div class="card-head"><h2>Assets</h2><span class="muted small">${assets.length || ''}</span></div>
+      ${assets.length ? '' : html`<p class="muted small">No assets yet. ${canTest ? 'Upload the video or image this concept is tested with.' : 'They come after Gate 1 and the panel.'}</p>`}
+      <details class="a-more" ${canTest && !assets.length ? raw('open') : ''}><summary>Upload an asset</summary>
       <form method="post" action="/concepts/${c.id}/assets" enctype="multipart/form-data" class="grid-form">
         <label class="span2">File (mp4, mov, webm, jpg, png) <input type="file" name="file" required accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"></label>
         <label>Kind <select name="kind">${options(ASSET_KINDS)}</select></label>
@@ -309,28 +340,28 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <label>Cost (EUR) <input name="cost_eur" type="number" min="0" step="0.01" value="0"></label>
         <label class="check"><input type="checkbox" name="is_ai" value="1"> Made with AI (the AI label is required when posting)</label>
         <button>Upload</button>
-      </form>
+      </form></details>
       <div class="cards">${assets.map(a => html`<div class="card asset">
         ${a.mime?.startsWith('video/') ? html`<video src="/files/${a.filename}" controls playsinline preload="metadata"></video>` : html`<img src="/files/${a.filename}" alt="">`}
         <p class="small">#${a.id} · ${a.kind} · ${a.provider || '–'} · €${a.cost_eur}${a.is_ai ? ' · AI' : ''}</p></div>`)}</div>
     </section>
-    <section class="card"><h2>Variants in test</h2>
+    <section class="card" id="variants"><h2>Variants in test</h2>
       ${variants.map(v => html`<p><a href="/variants/${v.id}">${v.label}</a> · ${v.channel} ${v.publish_status ? html`· ${v.publish_status}` : ''}</p>`)}
       ${!rules.locked_at ? html`<p class="muted">The sprint rules are not locked yet, so no test can start.</p>`
       : !canTest ? html`<p class="muted">A concept enters a test only after Gate 1 and Gate 2 (status now: ${statusLabel(c.status)}).</p>`
       : html`<form method="post" action="/concepts/${c.id}/variants" class="grid-form">
           <label>Label <input name="label" required maxlength="80" value="${c.angle || 'Variant'} #${c.id}"></label>
           <label>Channel <select name="channel">${options(CHANNELS)}</select></label>
-          <label>Asset <select name="asset_id"><option value="">– no asset –</option>${assets.map(a => html`<option value="${a.id}">#${a.id} ${a.kind}</option>`)}</select></label>
+          <label>Asset <select name="asset_id">${assets.map((a, k) => html`<option value="${a.id}" ${k === 0 ? raw('selected') : ''}>#${a.id} ${a.kind}${k === 0 ? ' (newest)' : ''}</option>`)}<option value="">– no asset –</option></select></label>
           <label class="span2">Caption <textarea name="caption" rows="4">${caption}</textarea></label>
           <button class="primary">Start the variant</button></form>`}
-      ${canTest ? html`<form method="post" action="/concepts/${c.id}/iterate"><button>Generate 5 variations of this concept</button></form>` : ''}
+      ${canTest ? html`<form method="post" action="/concepts/${c.id}/iterate"><button>Write 5 more ideas like this one</button></form>` : ''}
     </section>`, { refresh: c.script_status === 'pending' ? 4 : 0 }));
 });
 
 sprints.post('/concepts/:id/script', requireUser, (req, res) => {
   const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
-  if (!c) return res.status(404).send('Not found');
+  if (!c) return res.status(404).send(notFound(req));
   if (!canScript(c)) return back(res, `/concepts/${c.id}`, 'A script is written once the concept passes Gate 1.', true);
   if (c.script_status !== 'pending') {
     run(`UPDATE concepts SET script_status = 'pending' WHERE id = ?`, c.id);
@@ -394,13 +425,13 @@ sprints.post('/concepts/:id/iterate', requireUser, (req, res) => {
   const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
   run(`UPDATE sprints SET concepts_status = 'pending' WHERE id = ?`, c.sprint_id);
   jobs.spawn(jobs.concepts(c.sprint_id, { parentId: c.id, count: 5 }));
-  res.redirect(`/sprints/${c.sprint_id}?ok=Claude is writing 5 variations. They go through Gate 1 like any new concept.`);
+  res.redirect(`/sprints/${c.sprint_id}?ok=Claude is writing 5 more ideas like this one. They go through Gate 1 like any new concept.`);
 });
 
 // ---------------------------------------------------------------- variant = publish kit + metrics
 sprints.get('/variants/:id', requireUser, async (req, res) => {
   const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
-  if (!v) return res.status(404).send('Not found');
+  if (!v) return res.status(404).send(notFound(req));
   const c = one('SELECT * FROM concepts WHERE id = ?', v.concept_id);
   const a = v.asset_id ? one('SELECT * FROM assets WHERE id = ?', v.asset_id) : null;
   const m = latestMetrics(v.id);
@@ -415,12 +446,10 @@ sprints.get('/variants/:id', requireUser, async (req, res) => {
     ${flash(req)}
     ${pageHead({ back: [`/sprints/${v.sprint_id}/lab`, 'Lab'], title: v.label, pill: html`<span class="pill">${v.channel}</span>`,
       actions: html`<a class="button" href="/concepts/${c.id}">Concept →</a>`, lead: c.hook })}
-    <section class="card">
-    </section>
     <section class="card"><h2>Posting kit</h2>
       ${a ? (isVideo ? html`<video src="/files/${a.filename}" controls playsinline class="kit"></video>` : html`<img src="/files/${a.filename}" alt="" class="kit">`) : html`<p class="muted">No asset.</p>`}
       ${a ? html`<p><a class="button" href="/files/${a.filename}" download="${a.original_name || a.filename}">Download the file</a></p>` : ''}
-      <label>Caption <textarea rows="5" readonly class="copy">${v.caption}${a?.is_ai ? '\n\n(Turn on the "AI-generated" label in TikTok before posting.)' : ''}</textarea></label>
+      <label>Caption ${copyField(html`<textarea rows="5" readonly class="copy">${v.caption}${a?.is_ai ? '\n\n(Turn on the "AI-generated" label in TikTok before posting.)' : ''}</textarea>`)}</label>
       ${a?.is_ai ? html`<p class="bad-text small">AI content: turn on the AI label in TikTok when posting.</p>` : ''}
       ${v.channel === 'TikTok organic' ? html`
         <h3>TikTok</h3>
@@ -451,7 +480,44 @@ sprints.get('/variants/:id', requireUser, async (req, res) => {
       </form>
       <p class="small">Share rate ${pct(rate(m, 'share_rate').value)} · Hook rate ${pct(rate(m, 'hook_rate').value)} · CTR ${pct(rate(m, 'ctr').value)} · Results ${m.results ?? '–'}</p>
       <p class="small muted">For a drop page, use the UTM <code>v${v.id}</code>: reservations count automatically as results here.</p>
-    </section>`));
+    </section>
+    ${(() => {
+      const assets = all('SELECT id, kind FROM assets WHERE concept_id = ? ORDER BY id DESC', c.id);
+      const posted = Boolean(v.publish_id || v.tiktok_video_id);
+      return html`<details class="card"><summary>Change or remove this variant</summary>
+        <form method="post" action="/variants/${v.id}/edit" class="grid-form">
+          <label>Label <input name="label" required maxlength="80" value="${v.label}"></label>
+          <label>Channel <select name="channel">${options(CHANNELS, v.channel)}</select></label>
+          <label class="span2">Asset <select name="asset_id">${assets.map(x => html`<option value="${x.id}" ${x.id === v.asset_id ? raw('selected') : ''}>#${x.id} ${x.kind}</option>`)}<option value="" ${v.asset_id ? '' : raw('selected')}>– no asset –</option></select></label>
+          <label class="span2">Caption <textarea name="caption" rows="4">${v.caption}</textarea></label>
+          <div class="span2 form-actions"><button>Save the changes</button></div>
+        </form>
+        ${posted ? html`<p class="small muted">This variant is already on TikTok, so it stays in the test. To leave it out, stop adding numbers: a variant without numbers is not compared.</p>`
+        : html`<form method="post" action="/variants/${v.id}/delete" onsubmit="return confirm('Remove this variant from the test? Its numbers are deleted too.')"><button class="danger">Remove from the test</button></form>`}
+      </details>`;
+    })()}`));
+});
+
+sprints.post('/variants/:id/edit', requireUser, (req, res) => {
+  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  if (!v) return res.status(404).send(notFound(req));
+  const asset = num(req.body.asset_id) ? one('SELECT id FROM assets WHERE id = ? AND concept_id = ?', num(req.body.asset_id), v.concept_id) : null;
+  run('UPDATE variants SET label = ?, channel = ?, asset_id = ?, caption = ? WHERE id = ?', String(req.body.label || v.label).slice(0, 80),
+    CHANNELS.includes(req.body.channel) ? req.body.channel : v.channel, asset?.id || null, String(req.body.caption ?? v.caption).slice(0, 2200), v.id);
+  back(res, `/variants/${v.id}`, 'Variant saved');
+});
+
+// Only a variant that never reached TikTok can be removed; its concept goes back to "passed the panel" when it has no other variant.
+sprints.post('/variants/:id/delete', requireUser, (req, res) => {
+  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  if (!v) return res.status(404).send(notFound(req));
+  if (v.publish_id || v.tiktok_video_id) return back(res, `/variants/${v.id}`, 'This variant is on TikTok, so it stays in the test.', true);
+  tx(() => {
+    run('DELETE FROM metric_snapshots WHERE variant_id = ?', v.id);
+    run('DELETE FROM variants WHERE id = ?', v.id);
+    if (!one('SELECT id FROM variants WHERE concept_id = ?', v.concept_id)) run(`UPDATE concepts SET status = 'panel_ok' WHERE id = ? AND status = 'testing'`, v.concept_id);
+  });
+  back(res, `/sprints/${v.sprint_id}/lab`, 'Variant removed from the test');
 });
 
 sprints.post('/variants/:id/publish', requireUser, async (req, res) => {
@@ -533,7 +599,7 @@ sprints.post('/variants/:id/metrics', requireUser, (req, res) => {
 // ---------------------------------------------------------------- lab
 sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
   const s = getSprint(req.params.id);
-  if (!s) return res.status(404).send('Not found');
+  if (!s) return res.status(404).send(notFound(req));
   const ev = evaluateSprint(s.id);
   const decisions = all('SELECT d.*, u.name, v.label FROM decisions d LEFT JOIN users u ON u.id = d.decided_by LEFT JOIN variants v ON v.id = d.variant_id WHERE d.sprint_id = ? ORDER BY d.id', s.id);
   const spend = one(`SELECT COALESCE(SUM(a.cost_eur), 0) AS e FROM assets a JOIN concepts k ON k.id = a.concept_id WHERE k.sprint_id = ?`, s.id).e
@@ -542,14 +608,22 @@ sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
   const verdictCls = { winner: 'ok', inconclusive: 'bad', insufficient: 'warn', baseline: 'warn' }[ev.status] || 'muted';
   res.send(page(req, `Lab · sprint ${s.number}`, html`
     ${flash(req)}
-    ${pageHead({ back: [`/sprints/${s.id}`, `Sprint ${s.number}`], title: 'Lab', pill: statusPill(s.status), lead: `"${s.core_message}"` })}
+    ${pageHead({ back: ['/sprints', 'All sprints'], title: 'Lab', pill: statusPill(s.status), lead: 'The test of this sprint: the numbers, the verdict under the locked rules, the decision.' })}
+    ${tabs(sprintTabs(s), req.path)}
+    ${!ev.rows.length && !decisions.length ? (() => {
+      // Nothing in test yet: say what comes first and link straight to it.
+      const ready = all(`SELECT id, hook FROM concepts WHERE sprint_id = ? AND status = 'panel_ok' ORDER BY id`, s.id);
+      return html`<section class="card empty-lab"><h2>No variant in test yet</h2>${ready.length
+        ? html`<p>These concepts passed both gates. Open one, upload its video and start a variant:</p><ul class="plain">${ready.map(c => html`<li><a href="/concepts/${c.id}">${c.hook}</a> →</li>`)}</ul>`
+        : html`<p class="muted">A concept reaches the test after Gate 1 and the panel (Gate 2).</p><a class="button" href="/gates">Go to the gates</a>`}</section>`;
+    })() : ''}
     <section class="card">
       ${ev.rules ? html`<p class="small">Rules v${ev.rules.version}, locked ${localTime(ev.rules.locked_at)}: <b>${ev.metric.label}</b> (${ev.metric.help}),
         wins with ≥ +${Math.round(ev.rules.threshold_rel * 100)}% and p &lt; 0.05, at least ${ev.rules.min_sample} in the denominator. Rung: ${ev.rules.rung}.</p>` : ''}
       ${ev.decide_on ? html`<p class="small"><b>Decision date: ${ev.decide_on}</b>${ev.provisional ? ` · until then every verdict is provisional` : ' · reached: the verdict counts'}</p>` : ''}
       <p class="small">Spent: €${spend.toFixed(2)} of €${s.budget_cap}${s.budget_cap && spend > s.budget_cap ? html` <b class="bad-text">· over budget</b>` : ''}</p>
     </section>
-    <section class="card">
+    ${!ev.rows.length && !decisions.length ? '' : html`<section class="card">
       <div class="card-head"><h2>Variants</h2><form method="post" action="/sprints/${s.id}/pull"><button>Pull the metrics from TikTok</button></form></div>
       <table class="tbl"><thead><tr><th>Variant</th><th>Channel</th><th>Views</th><th>Impressions</th><th>Shares</th><th>Share rate</th><th>Hook rate</th><th>CTR</th><th>Results</th><th>${ev.metric?.label || 'Metric'}</th></tr></thead>
       <tbody>${ev.rows.map(x => html`<tr class="${ev.winners?.includes(x.variant.id) ? 'win' : ''}">
@@ -564,7 +638,7 @@ sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
     </section>
     <section class="card"><h2>Decision</h2>
       ${decisions.map(d => html`<p><b>${d.outcome}</b>${json(d.evaluation, {})?.early ? html` <span class="pill warn">before the decision date</span>` : ''}${d.label ? ` · ${d.label}` : ''} · ${d.name} · ${localTime(d.created_at)}${d.note ? html`<br><span class="muted">${d.note}</span>` : ''}</p>`)}
-      ${admin && s.status !== 'closed' ? html`<form method="post" action="/sprints/${s.id}/decide" class="grid-form">
+      ${admin && s.status !== 'closed' ? html`<form method="post" action="/sprints/${s.id}/decide" class="grid-form" onsubmit="return confirm('Record this decision? It cannot be changed afterwards.')">
         <label>Decision <select name="outcome">${options(OUTCOMES, ev.status === 'winner' && !ev.provisional ? 'Iterate ×5' : 'Kill')}</select></label>
         <label>Variant <select name="variant_id"><option value="">–</option>${ev.rows.map(x => html`<option value="${x.variant.id}" ${!ev.provisional && ev.winner?.id === x.variant.id ? raw('selected') : ''}>${x.variant.label}</option>`)}</select></label>
         <label class="span2">Why (one sentence) <input name="note" maxlength="500" required></label>
@@ -572,13 +646,13 @@ sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
         <button class="primary">Record the decision</button></form>` : ''}
       ${!admin ? html`<p class="muted">Dumitru confirms the decision.</p>` : ''}
     </section>
-    <section class="card"><h2>Close the sprint</h2>
+    <section class="card" id="close"><h2>Close the sprint</h2>
       ${s.status === 'closed' ? html`<p><b>What we learned:</b> ${s.learning}</p>`
-      : admin ? html`<form method="post" action="/sprints/${s.id}/close" class="stack">
+      : admin ? html`<form method="post" action="/sprints/${s.id}/close" class="stack" onsubmit="return confirm('Close the sprint? A closed sprint cannot be reopened.')">
           <label>What we learned about the audience (one sentence, required) <textarea name="learning" rows="2" required maxlength="1000"></textarea></label>
           <button ${decisions.length ? '' : raw('disabled')}>Close the sprint</button>
           ${decisions.length ? '' : html`<p class="small muted">Make a decision first.</p>`}</form>` : ''}
-    </section>`));
+    </section>`}`));
 });
 
 sprints.post('/sprints/:id/pull', requireUser, async (req, res) => {
@@ -605,7 +679,7 @@ sprints.post('/sprints/:id/decide', requireUser, requireAdmin, (req, res) => {
   if (outcome === 'Iterate ×5') {
     run(`UPDATE sprints SET concepts_status = 'pending' WHERE id = ?`, s.id);
     jobs.spawn(jobs.concepts(s.id, { parentId: v.concept_id, count: 5 }));
-    return back(res, `/sprints/${s.id}`, 'Decision saved. Claude is writing 5 variations, which go through Gate 1.');
+    return back(res, `/sprints/${s.id}`, 'Decision saved. Claude is writing 5 more ideas like the winner; they go through Gate 1.');
   }
   if (outcome === 'Graduate → merch') return res.redirect(`/drops/new?concept=${v.concept_id}&variant=${v.id}`);
   back(res, `/sprints/${s.id}/lab`, 'Decision saved');
@@ -625,8 +699,8 @@ sprints.get('/learnings', requireUser, (req, res) => {
   const list = all(`SELECT * FROM sprints WHERE status = 'closed' ORDER BY closed_at DESC`);
   res.send(page(req, 'Learnings', html`
     ${flash(req)}
-    <h1>What we learned</h1>
-    <p class="muted">Over time, this history becomes the examples Claude learns your taste from.</p>
+    ${pageHead({ title: 'Learnings', lead: 'What each closed sprint taught, and what works by tag. Claude learns your taste from this history.' })}
+    ${tabs(LEARN_TABS, req.path)}
     <section class="card"><h2>What works, by tag</h2>
       <p class="small muted">Share rate of organic variants with at least 500 views, grouped by the concept's tags. Signal, not proof: organic reach is not controlled. This table goes into every new concept generation.</p>
       ${tagStats().length ? html`<table class="tbl"><thead><tr><th>Tag</th><th>Value</th><th class="num">Variants</th><th class="num">Views</th><th class="num">Share rate</th></tr></thead>
@@ -647,5 +721,5 @@ sprints.get('/learnings', requireUser, (req, res) => {
 sprints.get('/files/:name', requireUser, (req, res) => {
   const name = path.basename(req.params.name);
   if (!one('SELECT id FROM assets WHERE filename = ?', name) && !one('SELECT id FROM drops WHERE image = ?', name)) return res.status(404).end();
-  res.sendFile(path.join(UPLOAD_DIR, name));
+  res.sendFile(name, { root: UPLOAD_DIR });
 });
