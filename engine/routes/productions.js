@@ -17,6 +17,8 @@ import * as song from '../lib/song.js';
 import * as swaptest from '../lib/swaptest.js';
 import { spawn } from '../lib/jobs.js';
 import { briefView } from '../lib/adapt.js';
+import { voiceCard, voiceCost } from './voice.js';
+import { draftCard } from './posting.js';
 
 export const productions = Router();
 // Back to a page with a message; a #part of the address stays after the message.
@@ -317,7 +319,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
   const sc = json(p.script, null);
   const overlay = json(p.overlay, null);
   const { blocking, warnings } = production.checks(p);
-  const est = sc ? production.estimate(sc) : null;
+  const est = sc ? production.estimate(sc, { voice: p.voice_id }) : null;
   const ready = production.readiness();
   const spent = production.monthSpent();
   const busy = ['running', 'writing'].includes(p.status) || p.script_status === 'pending';
@@ -337,6 +339,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         ? 'The engine checks it every few seconds and exports the video once Hypit has finished it. Nothing new is paid.'
         : 'A video takes about 2 minutes per shot: the first frames, then the clips one at a time, then a local render.'}</p>` : ''}</section>` : ''}
     ${outputsView(p)}
+    ${draftCard(p)}
     ${iterateCard(p)}
     ${checksView(p)}
     ${songCard(p)}
@@ -347,8 +350,9 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
         ${warnings.length ? html`<details><summary class="small">${warnings.length} copy and realism check${warnings.length > 1 ? 's' : ''} (warnings: read them before generating)</summary><ul class="small muted">${warnings.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
       </section>
+      ${voiceCard(p, sc)}
       ${sc && ['draft', 'error'].includes(p.status) && !waiting && p.script_status === 'done' ? html`<section class="card"><h2>Generate the video</h2>
-        <p>About <b>${usd(est.usd)}</b> on Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video with its own sound (Seedance 2.0 Mini at 720p, ${usd(production.RATES.second)}/s; Cloudflare lists no extra charge for the sound; every shot is paid for at least ${shotlist.BILLED_MIN} s). It renders at 1080×1920.
+        <p>About <b>${usd(est.usd)}</b> on Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video with its own sound (Seedance 2.0 Mini at 720p, ${usd(production.RATES.second)}/s; Cloudflare lists no extra charge for the sound; every shot is paid for at least ${shotlist.BILLED_MIN} s)${est.characters ? html`, and a voice of ${est.characters} characters (${p.voice_id}, inworld/tts-2, ${voiceCost(est.voiceUsd)})` : ''}. It renders at 1080×1920.
           This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} cap.</p>
         ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
         : !admin ? html`<p class="muted">Dumitru approves the spend and starts it.</p>`

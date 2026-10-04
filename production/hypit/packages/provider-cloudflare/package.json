@@ -2,7 +2,7 @@
   "name": "@feedme/provider-cloudflare",
   "version": "0.1.0",
   "private": true,
-  "description": "Hypit Provider: Nano Banana Pro and Seedance 2.0 through Cloudflare Workers AI partner models",
+  "description": "Hypit Provider: Nano Banana Pro, Seedance 2.0 and inworld/tts-2 voice through Cloudflare Workers AI partner models",
   "type": "module",
   "hypit": { "activation": "./src/activation.js" },
   "exports": { ".": "./src/provider.js" },

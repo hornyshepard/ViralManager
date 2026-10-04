@@ -281,6 +281,14 @@ Could another brand post this unchanged? If it could, it is generic. The questio
 - **Gate 2 shows the video.** When a concept in a panel round has a finished production, the panel votes on its video (with the song when it is mixed in) or its image.
   - The team sees it on the Gate 2 page. A panel member sees it above the idea on their personal link.
   - Uploads stay private. The link serves one file, read-only: only for a concept in an open round, and never the footage without text, the contact sheet or the song file. A wrong token gets a 404.
+- **Voice with word captions** (`lib/voice.js`, `routes/voice.js`). Off until its first real test passes: `ENGINE_VOICE=on` turns it on (see "Voice" in `production/hypit/README.md`).
+  - A generated production's **Voice** card lists the shot list's voice lines. A person picks a voice from a short list of Inworld's preset voices; there is none by default. The estimate adds the voice: `inworld/tts-2` costs $0.000025 per character, so a meme's lines cost under a cent.
+  - "Generate" then makes the voice first, in its own small Hypit build (`p<id>-voice/`). Each line is exported and measured, then placed at its time in the shot list, never over the line before. A voice longer than the video stops here, before the video is paid for. A new attempt with the same lines and voice uses the voice again.
+  - The video build plays the lines over the shots, with the clips' own sound at 0.35 under them. The captions show at most 3 words at a time in the lower middle of the frame, the word being said in coral. They follow the word timings from the voice model, or, when it sends none, the words spread over the speech heard in the file. The page says which.
+  - The footage without text has neither the voice nor the captions, so a variant's new words still fit it.
+- **TikTok draft and the AI label** (`lib/ailabel.js`, `routes/posting.js`). A finished video's **TikTok draft** card sends it to the TikTok inbox (the video with the song, when one is mixed in).
+  - A TikTok draft cannot carry the AI label. For an AI-made piece (generated footage, a variant of it, a carousel with an AI slide), the card asks for the tick "I will turn on TikTok's AI label for this post". The server refuses without it.
+  - The card, the unit page and the showcase say who ticked it and when. A sprint variant's posting kit asks for the same tick when its asset was uploaded as "Made with AI".
 - **Your own footage or photo.**
   - Upload a video (up to 15 s, its sound kept) or a photo, from a Radar save (with an adaptation) or from Productions.
   - Claude looks at it and writes 1-3 beats, the end card and the caption; it says when the picture cannot carry the chosen adaptation.

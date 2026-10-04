@@ -50,14 +50,14 @@ export function qaOf(p) {
 }
 const QA_RANK = { pass: 0, warn: 1, null: 2, fail: 3 };
 
-// Generated footage is AI; an upload is not. A variant without its own source follows its parent; unknown counts as AI,
-// because the label is the safe side.
-function aiOf(p, byId, seen = new Set()) {
+// Generated footage is AI; an upload is not; a carousel is when one of its slides is ticked as AI. A variant renders on its
+// parent's footage, so it follows its parent. Unknown counts as AI, because the label is the safe side. An asset row
+// (its own is_ai tick) answers for itself. `byId` holds the productions a variant's parents are looked up in.
+export function aiOf(p, byId = new Map(), seen = new Set()) {
   if (p.is_ai !== undefined && p.is_ai !== null) return Boolean(p.is_ai);
   if (p.kind === 'generate') return true;
   if (p.kind === 'carousel') return (json(p.slides, []) || []).some(s => s?.ai);
-  if (p.kind === 'upload' || p.upload) return false;
-  if (json(p.script, null)?.shots?.length) return true;
+  if (p.kind === 'upload') return false;
   const parent = byId.get(p.parent_id ?? null);
   if (parent && !seen.has(parent.id)) { seen.add(p.id); return aiOf(parent, byId, seen); }
   return true;
