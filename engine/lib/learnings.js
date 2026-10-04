@@ -26,9 +26,9 @@ export function tagStats({ minViews = 500 } = {}) {
   return out;
 }
 
-// The table as prompt text for concept generation.
+// The table as prompt text for concept generation; empty without evidence (the prompt says so in its own words).
 export function learningsText(stats = tagStats()) {
-  if (!stats.length) return 'No test evidence yet: follow the playbook.';
+  if (!stats.length) return '';
   return stats.map(s => `- ${s.dimension} = ${s.value}: share rate ${(s.rate * 100).toFixed(2)}% over ${s.variants} variant${s.variants === 1 ? '' : 's'} (${s.views.toLocaleString('en')} views)`).join('\n')
     + '\nThis is organic signal, not proof: lean toward what works, keep testing the rest.';
 }

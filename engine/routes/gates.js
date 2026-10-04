@@ -4,6 +4,8 @@ import { one, all, run, tx, token, snapshotBrand } from '../lib/db.js';
 import { html, page, flash, statusLabel, LOGO, localTime } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { limit } from '../lib/ratelimit.js';
+import * as skilltests from '../lib/skilltests.js';
+import { itemCard } from './skilltests.js';
 
 export const gates = Router();
 const back = (res, url, msg, bad = false) => res.redirect(`${url}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
@@ -35,6 +37,7 @@ gates.get('/gates', requireUser, (req, res) => {
         <h2 class="hook">${c.hook}</h2>
         <p><b>Mechanism:</b> ${c.mechanism || '–'}</p>
         <p><b>Codes:</b> ${c.codes_used || '–'}</p>
+        ${c.message_link ? html`<p><b>Core Message link:</b> ${c.message_link}</p>` : ''}
         <p class="small muted">Core Message: "${c.core_message}"</p>
       </article>
       ${admin ? html`<form method="post" action="/gates/1/${c.id}" class="stack gate-form" id="gate1">
@@ -113,6 +116,7 @@ function closeRound(roundId) {
 
 gates.get('/gates/panel', requireUser, (req, res) => {
   closeExpired();
+  skilltests.closeExpired();
   const members = all('SELECT * FROM panel_members ORDER BY id');
   const ready = all(`SELECT c.*, s.number FROM concepts c JOIN sprints s ON s.id = c.sprint_id WHERE c.status = 'brand_ok' ORDER BY c.sprint_id, c.id`);
   const rounds = all('SELECT r.*, s.number FROM panel_rounds r JOIN sprints s ON s.id = r.sprint_id ORDER BY r.id DESC LIMIT 10');
@@ -132,6 +136,7 @@ gates.get('/gates/panel', requireUser, (req, res) => {
         <label class="check span2"><input type="checkbox" name="consent" value="1" required> This person agreed to vote and to us storing their first name and email.</label>
         <button>Add to the panel</button>
       </form>
+      ${all(`SELECT id, closes_at FROM skill_tests WHERE status = 'voting'`).map(t => html`<p class="small">Skills test <a href="/skill-tests/${t.id}">#${t.id}</a> is open until ${localTime(t.closes_at)}: these links include its items, after any open concepts.</p>`)}
     </section>
     <section class="card"><h2>Open a round</h2>
       ${ready.length ? html`<form method="post" action="/gates/panel/rounds" class="stack">
@@ -167,6 +172,7 @@ gates.post('/gates/panel/members', requireUser, (req, res) => {
 gates.post('/gates/panel/members/:id/delete', requireUser, (req, res) => {
   tx(() => {
     run('UPDATE gate_votes SET panel_member_id = NULL WHERE panel_member_id = ?', Number(req.params.id));
+    run('UPDATE skill_test_votes SET panel_member_id = NULL WHERE panel_member_id = ?', Number(req.params.id));
     run('DELETE FROM panel_members WHERE id = ?', Number(req.params.id));
   });
   back(res, '/gates/panel', "The person's data was deleted; their votes stay, anonymous.");
@@ -202,6 +208,7 @@ gates.post('/gates/2/:id', requireUser, (req, res) => {
 });
 
 // ---------------------------------------------------------------- public panel page
+// The personal link shows the open concepts first, then the items of an open skills test (lib/skilltests.js).
 function nextForMember(m) {
   return one(`SELECT c.* FROM concepts c JOIN panel_rounds r ON r.id = c.round_id
               WHERE r.status = 'open' AND c.status = 'panel'
@@ -214,12 +221,14 @@ gates.get('/p/:token', (req, res) => {
   const m = one('SELECT * FROM panel_members WHERE token = ?', String(req.params.token));
   if (!m) return res.status(404).send(page(req, 'Invalid link', html`<section class="card narrow"><h1>This link is no longer valid.</h1></section>`, { bare: true }));
   const c = nextForMember(m);
+  const test = skilltests.nextItem({ memberId: m.id });
+  const item = c ? null : test.item;
   const left = one(`SELECT COUNT(*) n FROM concepts c JOIN panel_rounds r ON r.id = c.round_id WHERE r.status = 'open' AND c.status = 'panel'
-                    AND c.id NOT IN (SELECT concept_id FROM gate_votes WHERE gate = 2 AND panel_member_id = ?)`, m.id).n;
+                    AND c.id NOT IN (SELECT concept_id FROM gate_votes WHERE gate = 2 AND panel_member_id = ?)`, m.id).n + test.left;
   res.send(page(req, 'FeedMe panel', html`
     <section class="panel">
       <img src="${LOGO}" alt="" class="mascot">
-      <p class="muted">Hi, ${m.first_name}. ${c ? `${left} left.` : ''}</p>
+      <p class="muted">Hi, ${m.first_name}. ${c || item ? `${left} left.` : ''}</p>
       ${c ? html`<article class="swipe-card" data-swipe>
           <p class="small muted">${c.format || ''}</p>
           <h1 class="hook">${c.hook}</h1>
@@ -234,13 +243,28 @@ gates.get('/p/:token', (req, res) => {
             <button class="yes" name="vote" value="1">Yes, I'd send it</button>
           </div>
         </form>`
+      : item ? html`${itemCard(item)}
+        <h2>Would you send this to your group chat?</h2>
+        <form method="post" action="/p/${m.token}/vote" class="stack">
+          <input type="hidden" name="item_id" value="${item.id}">
+          <input name="reason" maxlength="300" placeholder="Why? (optional)">
+          <div class="row swipe-buttons">
+            <button class="no" name="vote" value="0">No</button>
+            <button class="yes" name="vote" value="1">Yes, I'd send it</button>
+          </div>
+        </form>`
       : html`<h1>Done, thank you!</h1><p class="muted">We'll let you know when the next round is up.</p>`}
     </section>`, { bare: true }));
 });
 
-gates.post('/p/:token/vote', limit({ name: 'vote', max: 200, windowMs: 60 * 60 * 1000 }), (req, res) => {
+// Counted per link, not per address: a panel voting together shares one Wi-Fi address, and a skills test can have 70+ items.
+gates.post('/p/:token/vote', limit({ name: 'vote', max: 200, windowMs: 60 * 60 * 1000, key: req => `${req.ip}:${req.params.token}` }), (req, res) => {
   const m = one('SELECT * FROM panel_members WHERE token = ?', String(req.params.token));
   if (!m) return res.status(404).end();
+  if (req.body.item_id) {
+    skilltests.vote(req.body.item_id, { memberId: m.id }, req.body.vote === '1', req.body.reason);
+    return res.redirect(`/p/${m.token}`);
+  }
   const c = one(`SELECT c.* FROM concepts c JOIN panel_rounds r ON r.id = c.round_id WHERE c.id = ? AND r.status = 'open' AND c.status = 'panel'`, Number(req.body.concept_id));
   if (c) {
     run('INSERT OR IGNORE INTO gate_votes (concept_id, gate, panel_member_id, vote, reason) VALUES (?, 2, ?, ?, ?)',

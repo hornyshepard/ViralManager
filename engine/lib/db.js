@@ -122,6 +122,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS campaign_lines (
   hook_type TEXT, angle_type TEXT, why TEXT, playbook_version TEXT, source TEXT NOT NULL,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 )`);
+// How a concept or a line ties back to the brief: the angle it serves, how it carries the Core Message, the rules it leans on.
+for (const c of ['message_link', 'rules_used']) addColumn('concepts', c, 'TEXT');
+for (const c of ['angle', 'message_link', 'rules_used']) addColumn('campaign_lines', c, 'TEXT');
+addColumn('campaign_lines', 'kb_refs', "TEXT NOT NULL DEFAULT '[]'");
 
 // Local calendar date as YYYY-MM-DD (the decision date is a day, not a moment).
 export const today = (d = new Date()) => d.toLocaleDateString('sv-SE');
@@ -181,6 +185,9 @@ export function brandText() {
     return `- ${r.section}: ${r.rule}${ex ? ` (${ex})` : ''}`;
   }).join('\n');
 }
+
+// The rulebook's section names, in order, so Claude's "rules used" can be checked against them.
+export const brandSections = () => all('SELECT section FROM brand_rules GROUP BY section ORDER BY MIN(position)').map(r => r.section);
 
 export const TERRITORIES = ['Indecision: what do we eat?', 'Group chat chaos', '3am hunger', 'Student budget',
   'Same 3 orders', 'Food as mood / identity', 'Life in Amsterdam / NL', 'Exams and deadlines',
