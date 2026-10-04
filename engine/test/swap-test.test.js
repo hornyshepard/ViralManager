@@ -30,6 +30,8 @@ const items = p => [...p.matchAll(/^(\d+)\. \[[^\]]+\] "([^"]*)"/gm)].map(([, n,
 const judge = { answer: p => items(p).map(({ n, text }) => (/swipe/i.test(text) ? { n, verdict: 'ours', anchor: 'one swipe' }
   : /deliver/i.test(text) ? { n, verdict: 'category', who: 'Thuisbezorgd', words: '"Hungry? We deliver."' }
     : { n, verdict: 'anyone', who: 'a phone network', words: 'Life is better with friends' })), status: 200 };
+// The rewrite after a failed check (jobs.js rewriteGeneric). By default its versions fail again, so the originals stay.
+const rewriter = { answer: p => items(p).map(({ n, text }) => ({ n, text: `${text}, but louder`, anchor: 'none', anchor_words: '', changed: 'louder' })) };
 globalThis.fetch = async (url, opts = {}) => {
   if (!String(url).includes('api.anthropic.com')) return realFetch(url, opts);
   const p = JSON.parse(opts.body).messages[0].content;
@@ -38,7 +40,8 @@ globalThis.fetch = async (url, opts = {}) => {
   if (/THE SWAP TEST/.test(p)) {
     if (judge.status !== 200) return new Response(JSON.stringify({ error: { message: 'bad request' } }), { status: judge.status });
     answer = judge.answer(p);
-  } else if (/concepts for this Core Message/.test(p)) answer = CONCEPTS;
+  } else if (/failed the swap test/.test(p)) answer = rewriter.answer(p);
+  else if (/concepts for this Core Message/.test(p)) answer = CONCEPTS;
   else if (/lines for each family/.test(p)) answer = [{ family: 'campaign', text: 'Dinner, decided. Swipe.', angle: 'Too tired to choose', why: 'w' },
     { family: 'end_card', text: 'Life is better with friends', angle: 'Too tired to choose', why: 'w' }];
   return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: USAGE }), { status: 200 });
@@ -85,7 +88,7 @@ test('concepts are judged after they are saved, with FeedMe\'s name hidden, in a
   prompts.length = 0;
   await jobs.concepts(sid);
   assert.equal(one('SELECT concepts_status FROM sprints WHERE id = ?', sid).concepts_status, 'done');
-  assert.equal(prompts.length, 2, 'one generation, one swap test');
+  assert.equal(prompts.length, 4, 'one generation, one swap test, one rewrite of what failed, one swap test of the rewrites');
   const p = prompts[1];
   assert.match(p, /THE SWAP TEST/);
   assert.match(p, /^1\. \[concept, Skit 9s\] "\[brand\]: one swipe and the group chat goes quiet" \| mechanism: the \[brand\] swipe ends the debate$/m);
@@ -96,7 +99,17 @@ test('concepts are judged after they are saved, with FeedMe\'s name hidden, in a
   assert.deepEqual(verdict('concepts', `hook = 'Hungry? We deliver.'`), { verdict: 'category', who: 'Thuisbezorgd', words: 'Hungry? We deliver.', anchor: '' });
   assert.equal(verdict('concepts', `hook = 'Life is better with friends'`).verdict, 'anyone');
   const g = all(`SELECT task, arm, sprint_id FROM generations ORDER BY id`);
-  assert.deepEqual(g.map(x => [x.task, x.arm, x.sprint_id]), [['concepts', 'full', sid], ['swap', null, sid]]);
+  assert.deepEqual(g.map(x => [x.task, x.arm, x.sprint_id]), [['concepts', 'full', sid], ['swap', null, sid], ['rewrite', null, sid], ['swap', null, sid]]);
+
+  // only what failed goes back, once, with the words the judge quoted; a rewrite that fails again leaves the original
+  assert.match(prompts[2], /These pieces failed the swap test/);
+  assert.match(prompts[2], /^1\. \[concept hook for a Static, one on-screen hook\] "Hungry\? We deliver\." \| Thuisbezorgd could post it, because of: "Hungry\? We deliver\."$/m);
+  assert.doesNotMatch(prompts[2], /one swipe and the group chat/, 'what passed is not rewritten');
+  assert.match(prompts[3], /^1\. \[concept, Static\] "Hungry\? We deliver\., but louder"/m);
+  const record = JSON.parse(one(`SELECT swap_rewrite FROM concepts WHERE hook = 'Hungry? We deliver.'`).swap_rewrite);
+  assert.equal(record.kept, 'original');
+  assert.equal(record.to, 'Hungry? We deliver., but louder');
+  assert.equal(one(`SELECT swap_rewrite FROM concepts WHERE hook LIKE '%one swipe%'`).swap_rewrite, null);
 });
 
 test('the verdict stays hidden until the Gate 1 vote, then comes back with the vote and on the page', async () => {
@@ -163,4 +176,23 @@ test('npm run gen:report sums the swap test by side', () => {
   assert.match(out, /skills test, none\s+3\s+3\s+1\s+1\s+1\s+0\s+33\.3%/);
   assert.match(out, /skills test, full\s+4\s+3\s+2\s+0\s+0\s+1\s+100\.0%/);
   assert.match(out, /sprint concepts\s+3\s+3\s+1\s+1\s+1\s+0\s+33\.3%/);
+});
+
+test('a rewrite that only FeedMe could post replaces the text; both versions are kept and shown', async () => {
+  const was = rewriter.answer;
+  rewriter.answer = p => items(p).map(({ n, text }) => (text === 'Life is better with friends'
+    ? { n, text: 'One swipe. Friends agree.', anchor: 'the swipe', anchor_words: 'One swipe', changed: 'Built on the swipe.' }
+    : { n, text: `${text}, but louder`, anchor: '', anchor_words: '', changed: '' }));
+  run('DELETE FROM campaign_lines WHERE sprint_id = ?', sid);
+  await jobs.lines(sid);
+  rewriter.answer = was;
+  const l = one(`SELECT * FROM campaign_lines WHERE sprint_id = ? AND family = 'end_card'`, sid);
+  assert.equal(l.text, 'One swipe. Friends agree.');
+  assert.equal(l.anchor, 'the swipe');
+  assert.equal(JSON.parse(l.swap_test).verdict, 'ours');
+  const record = JSON.parse(l.swap_rewrite);
+  assert.equal(record.kept, 'rewrite');
+  assert.equal(record.from, 'Life is better with friends');
+  assert.equal(record.before.verdict, 'anyone');
+  assert.match(await get(`/sprints/${sid}`), /rewritten after the swap test, before: "Life is better with friends" · Built on the swipe\./);
 });

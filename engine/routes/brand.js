@@ -10,15 +10,19 @@ brand.get('/brand', requireUser, (req, res) => {
   const rules = all('SELECT * FROM brand_rules ORDER BY position');
   const v = brandVersion();
   const admin = req.user.role === 'admin';
+  const empty = rules.filter(r => !String(r.rule || '').trim());
   res.send(page(req, 'Brand brain', html`
     ${flash(req)}
     <div class="row between head"><h1>Brand brain</h1><span class="muted">version ${v}</span></div>
     <p class="muted">The rulebook is the standard Dumitru judges against at Gate 1 and the one Claude scores against. Every save creates a new version; every Claude score records the version it used.</p>
+    <p class="muted">It comes first in every prompt and wins when a slip-box note disagrees. Every concept and line names what only FeedMe has that it is built on, taken from here.</p>
+    ${empty.length ? html`<section class="card"><p><b>Not filled yet:</b> ${empty.map(r => r.section).join(', ')}.</p>
+      <p class="small muted">Claude does not see an empty section, so nothing can be built on it. Ads claim and offer only what the Offer sections say.</p></section>` : ''}
     <form method="post" action="/brand" class="stack">
       ${rules.map(r => html`<fieldset class="card rule">
         <div class="row between"><input name="section_${r.id}" value="${r.section}" class="title-input" ${admin ? '' : 'readonly'}>
           <select name="status_${r.id}" ${admin ? '' : 'disabled'}>${options(STATUSES, r.status)}</select></div>
-        <label>What it means for FeedMe <textarea name="rule_${r.id}" rows="2" ${admin ? '' : 'readonly'}>${r.rule}</textarea></label>
+        <label>What it means for FeedMe <textarea name="rule_${r.id}" rows="2" placeholder="${r.guide || ''}" ${admin ? '' : 'readonly'}>${r.rule}</textarea></label>
         <div class="grid2">
           <label>YES, example <textarea name="yes_${r.id}" rows="2" ${admin ? '' : 'readonly'}>${r.yes_example}</textarea></label>
           <label>NO, example <textarea name="no_${r.id}" rows="2" ${admin ? '' : 'readonly'}>${r.no_example}</textarea></label>

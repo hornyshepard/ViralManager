@@ -13,17 +13,19 @@ The hook is the first on-screen text. It must be:
 
 The spoken line can differ from it. Each concept has exactly one `hook_type`.
 
-| hook_type | Template | FeedMe example |
+| hook_type | Template | Shape for FeedMe (write your own words) |
 |---|---|---|
-| curiosity | a question or a gap the video closes | "Too tired to choose?" |
-| specificity | an exact time, place, object or number | "02:47. Fridge: empty." |
-| proof | something shown, not claimed | "I let Surprise me pick dinner for a week." |
-| urgency | a now-or-never moment, never a fake deal | "Kitchens close in 2 minutes." |
-| contrarian | the opposite of what people expect | "The group chat won't decide. Your thumb will." |
-| mechanism | how the thing works, in one move | "Swipe right on dinner." |
-| identity | the viewer recognises themself | "“Anything is fine.” The group chat, 45 minutes later." |
+| curiosity | a question or a gap the video closes | a question the viewer cannot answer yet; the FeedMe move answers it |
+| specificity | an exact time, place, object or number | one exact detail of the moment, stated flat, then the FeedMe turn |
+| proof | something shown, not claimed | a real test of a FeedMe feature, on screen |
+| urgency | a now-or-never moment, never a fake deal | a real deadline of the moment, or a live deal from the rulebook's Offer section |
+| contrarian | the opposite of what people expect | a belief the viewer holds, turned around by what FeedMe does |
+| mechanism | how the thing works, in one move | the one FeedMe action, as a verb |
+| identity | the viewer recognises themself | a habit or phrase they would tag a friend for, met by FeedMe |
 
 Rules:
+- The shapes are not lines. Never reuse words or situations from this slip-box: build each hook on the sprint's own material.
+- Every hook carries a FeedMe anchor from the rulebook: what the app does, the name play, BLOB, the common enemy. A hook any food app could post fails the swap test.
 - Specificity and identity are the strongest defaults for organic. They pass the 3-second test most often ([[create-hook-tests]]).
 - Mechanism and proof hooks need a viewer who already knows the problem ([[explain-awareness]]).
 - When iterating, the hook type is the first thing to change ([[refine-iterate]]).

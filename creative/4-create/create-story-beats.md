@@ -20,8 +20,8 @@ Beats are joined by "but" and "so", never by "and then". Every beat changes what
 
 **Talk to one person.** Read the script aloud as if to one friend. A line that sounds like an announcement is rewritten.
 
-Example (setup-payoff, 9 s; [[create-script-frameworks]]):
-- 0–2.5 s: "Me: I'm full."
-- 2.5–5 s, **but**: the dessert menu opens. "Also me:"
-- 5–7 s, **so**: "DIFFERENT STOMACH."
+The shape (setup-payoff, 9 s; [[create-script-frameworks]]). It is a shape, not a script: the words come from the sprint.
+- 0–2.5 s: the premise, in the viewer's own words.
+- 2.5–5 s, **but**: the turn, where FeedMe or one of its codes enters.
+- 5–7 s, **so**: the payoff, the biggest words on screen.
 - 7–9 s: the end card.

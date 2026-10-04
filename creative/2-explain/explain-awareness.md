@@ -10,17 +10,17 @@ Every concept is written for one awareness stage (`awareness_stage`).
 - Do not skip stages.
 - The more aware the viewer, the shorter and more direct the line.
 
-| Stage | The viewer… | Hook starts with | FeedMe appears | Example |
-|---|---|---|---|---|
-| unaware | does not see indecision as a problem | the lived moment | only on the end card | "Me: I'm full. Also me:" |
-| problem-aware | knows the 45-minute "what do we eat" pain | the pain, in their words | as the payoff | "“Anything is fine.” The group chat, 45 minutes later." |
-| solution-aware | knows apps can help pick food | the better way | as the way | "The group chat won't decide. Your thumb will." |
-| product-aware | has seen FeedMe | the feature | by name | "Too tired to choose? Tap Surprise me." |
-| most-aware | has the app | the action | as the CTA | "Desserts are open. Swipe." |
+| Stage | The viewer… | Hook starts with | FeedMe appears |
+|---|---|---|---|
+| unaware | does not see indecision as a problem | the lived moment | as a code from the start (BLOB, the swipe gesture, the name play), by name at the end |
+| problem-aware | knows the 45-minute "what do we eat" pain | the pain, in their words | as the payoff |
+| solution-aware | knows apps can help pick food | the better way | as the way |
+| product-aware | has seen FeedMe | the feature | by name |
+| most-aware | has the app | the action | as the CTA |
 
 Organic TikTok and Reels reach mostly **unaware** and **problem-aware** people:
 - lead with the situation;
-- keep the app out of the first two seconds.
+- keep the pitch out of the first two seconds, not FeedMe: a FeedMe code may be there from the first frame, so the situation reads as ours.
 
 Paid retargeting reaches **product-aware** people: name the feature and the action.
 

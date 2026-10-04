@@ -31,4 +31,6 @@ Any of these needs a source first. Add the source to this note when one exists.
 
 **Food on screen** is illustrative. Never present it as a specific restaurant's dish unless it is one.
 
-When unsure, write the situation, not the product: "02:47. Fridge: empty." makes no claim at all.
+When unsure, write the situation through a FeedMe anchor, not a claim: the moment, and what FeedMe does in it, with no number or promise.
+
+The rulebook's Offer section adds to the verified features above once it is filled. A claim in an ad comes only from there or from this list.

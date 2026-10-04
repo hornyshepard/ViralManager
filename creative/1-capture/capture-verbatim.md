@@ -22,6 +22,6 @@ How to use them:
 
 Never present a phrase as a FeedMe customer's words unless it really is one ([[create-claims]]).
 
-Example: the note "6 people say 'anything' and then refuse everything" becomes the hook "“Anything is fine.” The group chat, 45 minutes later."
+Example: a note where six people say the same word and then refuse everything becomes a hook that quotes that word exactly, next to what it costs the group, and what FeedMe does about it.
 
 Why it works: people share what sounds like their own group chat. A phrase they already say passes the say-it-out-loud test ([[create-hook-tests]]) by default.
