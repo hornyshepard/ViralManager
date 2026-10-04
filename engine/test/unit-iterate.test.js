@@ -27,11 +27,13 @@ const ff = (...args) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args]);
 // The finished video and the footage without text the fake Hypit hands back, a 6 s video someone uploads, a photo and a song.
 const finalClip = path.join(dir, 'final.mp4');
 const cleanClip = path.join(dir, 'clean.mp4');
+const silentClip = path.join(dir, 'silent.mp4');
 const upload = path.join(dir, 'upload.mp4');
 const photo = path.join(dir, 'photo.jpg');
 const songFile = path.join(dir, 'song.mp3');
 ff('-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '6', '-pix_fmt', 'yuv420p', '-shortest', finalClip);
 ff('-f', 'lavfi', '-i', 'testsrc2=size=360x640:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=330', '-t', '6', '-pix_fmt', 'yuv420p', '-shortest', cleanClip);
+ff('-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '5', '-pix_fmt', 'yuv420p', silentClip);
 ff('-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=550', '-t', '6', '-pix_fmt', 'yuv420p', '-shortest', upload);
 ff('-f', 'lavfi', '-i', 'testsrc=size=600x800', '-frames:v', '1', photo);
 ff('-f', 'lavfi', '-i', 'sine=frequency=220:duration=30', '-c:a', 'libmp3lame', '-b:a', '128k', songFile);
@@ -50,7 +52,7 @@ const statuses = {};
 production.setRunner({
   available: () => true,
   build: async ({ runFile, onBuild }) => { builds.push(runFile); const id = `bld_${builds.length}`; onBuild(id); return id; },
-  get: async ({ build, output, to }) => { gets.push({ build, output }); fs.copyFileSync(output === src.CLEAN_OUTPUT ? cleanClip : finalClip, to); return to; },
+  get: async ({ build, output, to }) => { gets.push({ build, output }); fs.copyFileSync(output === src.CLEAN_OUTPUT ? cleanClip : output === 'shot-2.video' ? silentClip : finalClip, to); return to; },
   status: async b => { const list = statuses[b]; if (!list) throw new Error(`Hypit cannot read build ${b}`); return list.length > 1 ? list.shift() : list[0]; },
 });
 
@@ -395,4 +397,26 @@ test('one batch at a time, from a finished video, on a known axis; a parent dele
   assert.ok(kids.every(v => fs.existsSync(path.join(UPLOAD_DIR, v.upload))), 'each variant keeps its own footage');
   const vpage = (await get(`/productions/${kids[0].id}`)).text;
   assert.match(vpage, new RegExp(`Variant of #${parent.id} \\(tone of voice\\)</b>, a video that was deleted`));
+});
+
+test('an older generated video gets its footage without text back from its clips, free; then the free axes open', async () => {
+  const script = { duration: 10, beats: [{ start: 0.2, end: 3, text: 'an old video', style: 'white' }], cta: 'just eat.', caption: 'c',
+    shots: [{ start: 0, end: 6 }, { start: 6, end: 10 }] };
+  const id = Number(run(`INSERT INTO productions (kind, status, script, script_status, build_id, outputs, estimate_usd, cost_usd, duration, title)
+    VALUES ('generate', 'done', ?, 'done', 'bld_old', ?, 1.18, 1.18, 10, 'Old video')`, JSON.stringify(script),
+  JSON.stringify([{ kind: 'video', file: 'old.mp4', label: 'Video 9:16', mime: 'video/mp4' }])).lastInsertRowid);
+  let page = await get(`/productions/${id}`);
+  assert.match(page.text, /Make the footage without text/);
+  assert.match(page.text, /name="axis" value="caption"\s+disabled/);
+  const before = gets.length;
+  assert.match(msg(await post(`/productions/${id}/footage`, {}, 2)), /footage without text is ready/);
+  assert.deepEqual(gets.slice(before).map(g => [g.build, g.output]), [['bld_old', 'shot-1.video'], ['bld_old', 'shot-2.video']], 'only the clips, from its own build; nothing new is built');
+  const file = production.footageOf(production.get(id));
+  const meta = await production.probe(path.join(UPLOAD_DIR, file));
+  assert.deepEqual([meta.width, meta.height, meta.audio], [1080, 1920, true], 'full size, with a sound track even where a clip was silent');
+  assert.ok(Math.abs(meta.duration - 10) < 0.3, `cut on the shot list's timing (${meta.duration} s)`);
+  page = await get(`/productions/${id}`);
+  assert.doesNotMatch(page.text, /Make the footage without text/);
+  assert.doesNotMatch(page.text, /name="axis" value="caption"\s+disabled/);
+  assert.match(msg(await post(`/productions/${id}/footage`, {})), /without its footage/);
 });

@@ -11,6 +11,7 @@
 // mixed in locally as a second video. Both are free.
 // Media is copied into the engine's uploads folder and downloaded from the production's page.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
@@ -518,6 +519,45 @@ export function footageOf(p) {
   if (p.kind === 'generate') return json(p.outputs, []).find(o => o.kind === 'footage')?.file || null;
   return p.upload || null;
 }
+// A generated video made before "Footage without text" was kept: its clips are still in its Hypit build, so they are
+// exported and cut together here on the shot list's timing, at 1080×1920, each with its own sound or silence. Free.
+const rebuilding = new Set();
+export const footageBusy = id => rebuilding.has(Number(id));
+export const canRebuildFootage = p => p?.kind === 'generate' && p.status === 'done' && Boolean(p.build_id) && !footageOf(p)
+  && (json(p.script, {}).shots || []).length > 0;
+export async function rebuildFootage(id) {
+  const p = get(id);
+  if (!canRebuildFootage(p)) throw new Error('Only a finished generated video without its footage can get it back.');
+  if (rebuilding.has(p.id)) throw new Error('Its footage is already being made.');
+  rebuilding.add(p.id);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `prod-${p.id}-clips-`));
+  try {
+    const parts = [];
+    for (const [i, s] of json(p.script, {}).shots.entries()) {
+      const clip = path.join(tmp, `shot-${i + 1}.mp4`);
+      await runner.get({ build: p.build_id, output: `shot-${i + 1}.video`, to: clip });
+      const sound = (await probe(clip)).audio;
+      const part = path.join(tmp, `part-${i + 1}.mp4`);
+      await sh('ffmpeg', ['-v', 'error', '-y', '-i', clip, ...(sound ? [] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo']),
+        '-t', String(Math.max(0.1, Number(s.end) - Number(s.start))),
+        '-vf', 'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1',
+        '-map', '0:v:0', '-map', sound ? '0:a:0' : '1:a:0', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-ac', '2', part], 300000);
+      parts.push(part);
+    }
+    const list = path.join(tmp, 'list.txt');
+    fs.writeFileSync(list, parts.map(f => `file '${f}'`).join('\n'));
+    const name = `prod-${p.id}-${crypto.randomBytes(6).toString('hex')}-footage.mp4`;
+    await sh('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', path.join(UPLOAD_DIR, name)], 300000);
+    const outputs = json(get(p.id).outputs, []);
+    outputs.push({ kind: 'footage', file: name, label: 'Footage without text', mime: 'video/mp4' });
+    run('UPDATE productions SET outputs = ? WHERE id = ?', JSON.stringify(outputs), p.id);
+    return name;
+  } finally {
+    rebuilding.delete(p.id);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 // The words a variant changes: a generated video's beats, end card and caption, or an upload's or a variant's overlay.
 export function wordsOf(p) {
   const w = json(p?.kind === 'generate' ? p.script : p?.overlay, null);

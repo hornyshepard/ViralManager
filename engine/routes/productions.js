@@ -225,7 +225,10 @@ function iterateCard(p) {
         ${axes.map(([k, a]) => html`<label class="check"><input type="radio" name="axis" value="${k}" ${k === first ? raw('checked') : ''} ${a.free && !footage ? raw('disabled') : ''}>
           <span><b>${a.label}</b>: ${a.hint}.<span class="meta">${a.free ? 'free, rendered here' : 'paid: shows an estimate first'}</span></span></label>`)}
       </fieldset>
-      ${footage ? '' : html`<p class="small warn-text">This video was made before its footage without text was kept, so only a new style can vary it.</p>`}
+      ${footage ? '' : production.footageBusy(p.id) ? html`<p class="small warn-text">Its footage without text is being made from its clips.</p>`
+        : production.canRebuildFootage(p) ? html`<p class="small warn-text">This video was made before its footage without text was kept.
+          <button class="link" formaction="/productions/${p.id}/footage" formmethod="post" formnovalidate>Make the footage without text</button> from its clips, free, then caption, offer, pain point and tone work too.</p>`
+        : html`<p class="small warn-text">This video was made before its footage without text was kept, so only a new style can vary it.</p>`}
       <div class="grid-form">
         <label>How many <select name="count">${Array.from({ length: production.VARIANTS_MAX }, (_, i) => html`<option value="${i + 1}" ${i === 2 ? raw('selected') : ''}>${i + 1}</option>`)}</select></label>
         <label>Note (optional) <input name="note" maxlength="300" placeholder="e.g. lean on group ordering"></label>
@@ -398,6 +401,15 @@ productions.post('/productions/:id/mix', requireUser, async (req, res) => {
 });
 
 // Iterate: anyone logged in. One Claude call per batch; the free axes render here, style only writes shot lists.
+// Free: the clips come out of the video's own Hypit build and are cut together here.
+productions.post('/productions/:id/footage', requireUser, async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    await production.rebuildFootage(id);
+    back(res, `/productions/${id}#iterate`, 'The footage without text is ready: caption, offer, pain point and tone can vary it now.');
+  } catch (e) { back(res, `/productions/${id}#iterate`, e.message, true); }
+});
+
 productions.post('/productions/:id/iterate', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {
