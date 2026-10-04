@@ -64,9 +64,10 @@ export const statusPill = s => html`<span class="pill ${STATUS[s]?.[1] || 'muted
 // The pages inside a section are tabs on its pages (Radar: saves, tensions, patterns...). Settings sit in the account menu.
 const NAV = [['radar', '/radar', 'Radar'], ['units', '/units', 'Content units'], ['sprints', '/sprints', 'Sprints'], ['gates', '/gates', 'Gates'],
   ['learnings', '/learnings', 'Learnings'], ['brand', '/brand', 'Brand brain']];
-const ACCOUNT = [['/connect', 'TikTok'], ['/help', 'Glossary'], ['/design', 'Design system']];
+const ACCOUNT = [['/connect', 'TikTok'], ['/account', 'Password'], ['/help', 'Glossary'], ['/design', 'Design system']];
+const ADMIN_ACCOUNT = [['/admin/users', 'Users'], ['/admin/doctor', 'This machine']];
 const sectionOf = path => (/^\/radar/.test(path) ? 'radar' : /^\/(units|productions|library)/.test(path) ? 'units' : /^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
-  : /^\/(learnings|drops)/.test(path) ? 'learnings' : /^\/brand(\/|$)/.test(path) ? 'brand' : /^\/(connect|design|help)/.test(path) ? 'account' : 'home');
+  : /^\/(learnings|drops)/.test(path) ? 'learnings' : /^\/brand(\/|$)/.test(path) ? 'brand' : /^\/(connect|design|help|account|admin)/.test(path) ? 'account' : 'home');
 const CHEVRON = raw('<svg class="chev" width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3"/></svg>');
 
 // Hover previews (after the Halden nav): with a mouse, a section's pages appear in one container that morphs between sections.
@@ -180,6 +181,7 @@ export function page(req, title, body, { refresh = 0, bare = false, auth = false
   const section = sectionOf(path);
   const navHref = (id, href) => (id === 'gates' && user && !admin ? '/gates/panel' : href);
   const menu = user && !bare && !auth && !landing ? menus(admin, admin ? waiting : 0) : {};
+  const account = admin ? [...ACCOUNT, ...ADMIN_ACCOUNT] : ACCOUNT;
   return String(html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -207,7 +209,7 @@ ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><m
       ${banner.length ? html`<a class="demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed."><i aria-hidden="true"></i>Demo</a>` : ''}
       ${!user ? '' : admin ? html`<a class="button primary cta" href="/sprints/new">New sprint</a>` : html`<a class="button primary cta" href="/radar?add=1">Save a video</a>`}
       ${user ? html`<details class="acct"><summary aria-label="Account">${avatar(user.name)}<span class="acct-name">${user.name}</span>${CHEVRON}</summary>
-        <div class="acct-menu">${ACCOUNT.map(([href, label]) => html`<a href="${href}">${label}</a>`)}
+        <div class="acct-menu">${account.map(([href, label]) => html`<a href="${href}">${label}</a>`)}
           <form method="post" action="/logout"><button class="link">Log out</button></form></div></details>` : ''}
       <button type="button" class="menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="sheet"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.5h12M2 10.5h12"/></svg></button>
     </div>
@@ -215,7 +217,7 @@ ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><m
   <div class="sheet" id="sheet">
     <a href="/" ${section === 'home' ? raw('aria-current="true"') : ''}>Home</a>
     ${NAV.map(([id, href, label]) => html`<a href="${navHref(id, href)}" ${section === id ? raw('aria-current="true"') : ''}>${label}${id === 'gates' && waiting ? ` · ${waiting}` : ''}</a>`)}
-    <h3>Account</h3>${ACCOUNT.map(([href, label]) => html`<a href="${href}">${label}</a>`)}
+    <h3>Account</h3>${account.map(([href, label]) => html`<a href="${href}">${label}</a>`)}
     ${user ? html`<form method="post" action="/logout" class="sheet-out">${avatar(user.name)}<span>${user.name}</span><button class="link">Log out</button></form>` : ''}
   </div>
 </header>

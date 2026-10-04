@@ -11,7 +11,9 @@ import { execFile } from 'node:child_process';
 import { DATA_DIR } from './config.js';
 
 export const PACK_DIR = path.join(DATA_DIR, 'radar');
-const MODEL = process.env.WHISPER_MODEL || path.join(DATA_DIR, 'models', 'ggml-small.bin');
+export const MODEL = process.env.WHISPER_MODEL || path.join(DATA_DIR, 'models', 'ggml-small.bin');
+// Looked in after PATH, which is short under launchd or systemd: Homebrew on a Mac, the usual places on Linux.
+// A folder that does not exist on this machine is simply skipped.
 const BIN_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'];
 
 export function bin(name) {
