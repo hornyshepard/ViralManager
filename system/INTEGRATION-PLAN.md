@@ -45,9 +45,9 @@ If open decision 1 goes to Hypit, stages 2 to 4 replace the video part of phase 
 
 | Stage | Build | Done when | Size |
 |---|---|---|---|
-| 0. Decide | Merge PR #8 (skills test, generation log), because every later stage is measured with it. Pick the providers: video (Seedance), voice (ElevenLabs), image (nano-banana, already used for the statics), and check what the generation key from the 1 Oct review covers. Settle the Hypit license (section 4). Download the PYNK zips only if their license allows | PR #8 is on `main` and the providers are chosen | S |
+| 0. Decide | Merge PR #8 (skills test, generation log), because every later stage is measured with it. Providers: decided on 4 Oct 2026, everything through the Cloudflare API (see "Generation through Cloudflare" below). Settle the Hypit license (section 4). Download the PYNK zips only if their license allows | Done on 4 Oct 2026: PR #8 is on `main` and the provider is Cloudflare | S |
 | 1. Swap test | One Claude check per concept and line: with FeedMe's name and codes taken out, could another brand run it? The flag quotes the generic words, like the hook audit, and stays hidden until Gate 1. The skills test counts it as a metric | Gate 1 shows the flag; `npm run gen:report` shows the pass rate with and without skills | S |
-| 2. Hypit trial | Outside the app. Install Hypit, take one approved script and write its SVML by hand with the `/hypit` skill: BLOB from the reference sheet, an ElevenLabs voice, captions in Barlow Condensed with cream, ink and coral, the food stickers as B-roll. Run `hypit plan`, then `hypit build`. Fix a FeedMe template with slots: hook, beats, voice, shots, end card | One 10 s video, with its real cost and time logged. It is also the generation demo the 1 Oct review asked for | S |
+| 2. Hypit trial | Outside the app. Install Hypit and write a project Provider for Cloudflare (below). Take one approved script's `shots.json` and write its SVML by hand with the `/hypit` skill: BLOB from the reference sheet, a voice from Cloudflare's partner models, captions in Barlow Condensed with cream, ink and coral, the food stickers as B-roll. Run `hypit plan`, then `hypit build`. Fix a FeedMe template with slots: hook, beats, voice, shots, end card | One 10 s video, with its real cost and time logged. It is also the generation demo the 1 Oct review asked for | S |
 | 3. Production-ready script | `writeScript` gives one video prompt per shot (duration, emotion, the exact voice line) instead of one prompt per script, after gossip-pipeline's visual director. A locked block names the character, the scene and the food, so BLOB stays on-model across shots, after The Ad Director. The `campaign.json` export keeps working | A script holds everything the template needs, with nothing written by hand | S |
 | 4. Produce | Phase B with Hypit as the worker: `engine/lib/production.js` and a `production_jobs` table. Code fills the template from the script; Claude only fills slots. `hypit plan` gives the cost, the sprint cap blocks, Dumitru approves, then `hypit build` runs as a job. The MP4 comes back as an asset with `is_ai`, the provider, `cost_eur` and the Hypit manifest as provenance. Iterate ×5 reuses the material that does not change. Gate 2 shows the video, served through the panel token because uploads are private. Demo mode without keys; jobs resume after a restart | From an approved script to a variant, the only manual step is the approval click | M |
 | 5. Brand brain sections | Two new sections. **Offer:** the vouchers, proof with numbers, objections with their answers, the CTA wording. **Audience:** who they are, their false beliefs, the market's myths, what we stand against. Brands → Study on the FeedMe account proposes voice rules as "to confirm". Concepts get the offer, proof and objection tags from anatomy v2, so Patterns and Learnings line up | Offer and Audience have no "to fill" left, and concepts cite them | S |
@@ -55,6 +55,20 @@ If open decision 1 goes to Hypit, stages 2 to 4 replace the video part of phase 
 | 7. Remake from the Radar | On a save, "Make it FeedMe" starts a template from the format analysis (beats, timing, structure), never from the clip. The clip is already deleted, and APP-SPEC §10 allows original remakes only | A Radar save reaches a production job without a written brief | M |
 
 **After stage 7** the loop runs inside the platform: save → concept → script → video → TikTok draft → metrics → decision. People still approve at the gates and on every spend, and post by hand if sandbox drafts fail. Phases C to F, several brands and individual logins stay outside it.
+
+### Generation through Cloudflare
+
+Decided on 4 Oct 2026. The keys are in `engine/.env` (`CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`), never in git. The account's catalog listing shows only `@cf/` models (images, voice, no video), but the partner models on [developers.cloudflare.com/ai/models](https://developers.cloudflare.com/ai/models/) run at the same `POST /accounts/{id}/ai/run` endpoint and are paid from prepaid credits (the statics' "insufficient balance").
+
+| Need | Model | Price on the model page, 4 Oct 2026 |
+|---|---|---|
+| Video, default | `bytedance/seedance-2.0-mini`: text or image to video, 9:16, 1-4 reference images, 4-12 s | $0.09 per second at 720p, $0.04 at 480p |
+| Video, better | `bytedance/seedance-2.0-fast`; `google/veo-3.1-fast` (4, 6 or 8 s) | $0.12; $0.08 per second at 720p ($0.10 with audio) |
+| Character kept across shots | `alibaba/hh1.1-r2v`: 1-9 reference images | $0.14 per second (from the research, not rechecked) |
+| Images, BLOB on-model | `google/nano-banana-pro`: up to 3 reference images, 9:16 | per image, as now for the statics |
+| Voice | `inworld/tts-2` (cues, word timings) or `elevenlabs/eleven-v3` | about $0.005-0.02 per 10 s voiceover |
+
+A 10 s video in two shots at 720p is about $0.90 of video, plus images and voice. Hypit has no Cloudflare provider: copy `examples/provider-package` from the Hypit repository, map Hypit's Seedance and Nano Banana requests to the Cloudflare model ids, and read the token from the environment. Call synchronously with a 10-minute timeout and no automatic retry, so a shot is never billed twice. Hypit's `plan` shows the rates but does not add up a total, so the engine adds it up (stage 4).
 
 ## 4. Verify before building
 
@@ -65,7 +79,7 @@ If open decision 1 goes to Hypit, stages 2 to 4 replace the video part of phase 
 - **The model.** `CLAUDE_MODEL=claude-sonnet-5` is valid but a generation behind; `claude-sonnet-5-5` is current. This is a choice, not a bug.
 - **Hypit license.** A modified Apache 2.0. FeedMe may use it for its own work, including commercial work. Running it for two or more outside brands, each with its own workspace, counts as a multi-tenant service and needs a commercial license from Hypit.AI. Hypit's name and logo stay in its CLI and run reports.
 - **Hypit maturity.** Version 0.2.17. It needs Node 22.15+, pnpm and headless Chromium. Pin the version. It has no Runway provider, so Seedance takes Runway's place.
-- **The generation key.** Which provider issued the key from the 1 Oct review? Does Hypit have a Provider for it, or do we write one?
+- **Cloudflare, still open.** How long a synchronous video call may stay open; whether a background job can be polled (the docs only describe a one-time webhook to a public HTTPS address); whether nano-banana-pro takes reference images as URLs or base64; how long result links live (download at once); the request size limit for reference images; the credit balance before paid runs.
 - **PYNK license.** The Notion page states none, and the skills come from a paid community (PYNK Society). Until it is clear, they are inspiration for our own notes and are never copied into the repository.
 
 ## 5. Open decisions
