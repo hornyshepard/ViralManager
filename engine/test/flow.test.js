@@ -134,7 +134,7 @@ test('whole loop, end to end', async () => {
   assert.match(okMsg(await post('/gates/1/undo', D)), /Undone/);
   assert.equal(one('SELECT status FROM concepts WHERE id = ?', concepts[4].id).status, 'proposed');
   assert.equal(one(`SELECT COUNT(*) n FROM concepts WHERE status = 'brand_ok'`).n, 4);
-  assert.match(one('SELECT no_example FROM brand_rules WHERE id = 16').no_example, /Hook 12/);
+  assert.doesNotMatch(one('SELECT no_example FROM brand_rules WHERE id = 16').no_example, /Hook 12/, 'demo text never goes into the rulebook');
 
   // -------- a script for an approved concept, exported for make_videos.py
   await post(`/concepts/${concepts[0].id}/script`, A, { duration: '10' });
@@ -147,6 +147,12 @@ test('whole loop, end to end', async () => {
   assert.equal(item.duration, 10);
   assert.ok(item.beats.length >= 1 && item.beats[0].start <= 1);
   assert.equal(item.provenance.concept_id, concepts[0].id);
+  // the shot list: the lock and one composed prompt per shot (create-shot-list)
+  assert.match(conceptPage, /The same in every shot/);
+  const list = await (await fetch(`${base}/concepts/${concepts[0].id}/shots.json`, { headers: { cookie: A } })).json();
+  assert.deepEqual(list.shots.map(x => [x.start, x.end]), [[0, 4], [4, 10]]);
+  assert.match(list.shots[1].prompt, /BLOB moves like a flat drawing/, 'the clip moves BLOB; its look is in the first frame');
+  assert.match(list.shots[1].frame_prompt, /The character is BLOB, exactly as drawn on its reference sheet/);
 
   // -------- Gate 2
   assert.match(errMsg(await post('/gates/panel/members', A, { first_name: 'No consent' })), /consent/);

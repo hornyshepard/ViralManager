@@ -11,9 +11,13 @@ import { brand } from './routes/brand.js';
 import { sprints } from './routes/sprints.js';
 import { gates } from './routes/gates.js';
 import { drops } from './routes/drops.js';
+import { productions } from './routes/productions.js';
 import { brandsRouter } from './routes/brands.js';
+import { skillTestsRouter } from './routes/skilltests.js';
+import { units } from './routes/units.js';
 import { vetto } from './routes/vetto.js';
 import * as brands from './lib/brands.js';
+import * as skilltests from './lib/skilltests.js';
 import { notFound } from './lib/html.js';
 import * as kb from './lib/knowledge.js';
 import * as scheduler from './lib/scheduler.js';
@@ -37,7 +41,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
-  app.use(core, radar, brand, sprints, gates, drops, brandsRouter, vetto);
+  app.use(core, radar, brand, sprints, gates, drops, productions, brandsRouter, skillTestsRouter, units, vetto);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {
@@ -68,6 +72,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     console.log('');
     jobs.recoverInterrupted();
     brands.recover();
+    if (skilltests.recover()) console.log('[skills test] a test interrupted by the restart was marked as failed');
     try {
       const k = kb.status(), n = kb.index();
       console.log(`[knowledge] ${n} notes indexed from ${kb.KB_REPO}${k.lastSync ? `, last sync ${k.lastSync}` : ', not synced yet'}`);

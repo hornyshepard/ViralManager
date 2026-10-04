@@ -59,11 +59,13 @@ const STATUS = {
 export const statusLabel = s => STATUS[s]?.[0] || s;
 export const statusPill = s => html`<span class="pill ${STATUS[s]?.[1] || 'muted'}">${statusLabel(s)}</span>`;
 
-// Five sections in the order of the loop, as plain links: one click to any of them, the current one marked.
+// The sections in the order of the work, as plain links: one click to any of them, the current one marked.
+// Radar and Content units are the content flow (save, adapt, make); Sprints, Gates and Learnings the tests.
 // The pages inside a section are tabs on its pages (Radar: saves, tensions, patterns...). Settings sit in the account menu.
-const NAV = [['radar', '/radar', 'Radar'], ['sprints', '/sprints', 'Sprints'], ['gates', '/gates', 'Gates'], ['learnings', '/learnings', 'Learnings'], ['brand', '/brand', 'Brand brain']];
+const NAV = [['radar', '/radar', 'Radar'], ['units', '/units', 'Content units'], ['sprints', '/sprints', 'Sprints'], ['gates', '/gates', 'Gates'],
+  ['learnings', '/learnings', 'Learnings'], ['brand', '/brand', 'Brand brain']];
 const ACCOUNT = [['/connect', 'TikTok'], ['/help', 'Glossary'], ['/design', 'Design system']];
-const sectionOf = path => (/^\/radar/.test(path) ? 'radar' : /^\/(sprints|concepts|variants)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
+const sectionOf = path => (/^\/radar/.test(path) ? 'radar' : /^\/(units|productions)/.test(path) ? 'units' : /^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
   : /^\/(learnings|drops)/.test(path) ? 'learnings' : /^\/brand(\/|$)/.test(path) ? 'brand' : /^\/(connect|design|help)/.test(path) ? 'account' : 'home');
 const CHEVRON = raw('<svg class="chev" width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3"/></svg>');
 
@@ -80,6 +82,10 @@ function menus(admin, g1) {
       ['/radar/tensions', 'Tensions', 'What people feel, grouped weekly.', 'flow'],
       ['/radar/patterns', 'Patterns', 'Labels and numbers, side by side.', 'tiles'],
       ['/radar/brands', 'Accounts', 'Studied accounts and comparisons.', 'ripple'],
+    ] },
+    units: { kind: 'rows', items: [
+      ['/units', 'Content units', 'Each Radar save and everything made from it.'],
+      ['/productions', 'Productions', 'The videos and statics, with what they cost.'],
     ] },
     sprints: { kind: 'cards', items: [sprint, ['/sprints', 'All sprints', 'Core message, rules and concepts.']] },
     gates: admin ? { kind: 'rows', items: [
@@ -127,6 +133,7 @@ export function gateTabs() {
 
 // Tabs for the pages of one section. Quiet, one row, scrolls on a phone.
 export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/tensions', 'Tensions'], ['/radar/patterns', 'Patterns'], ['/radar/brands', 'Accounts'], ['/radar/shortcut', 'iOS Shortcut']];
+export const UNIT_TABS = [['/units', 'Content units'], ['/productions', 'Productions']];
 export const LEARN_TABS = [['/learnings', 'Learnings'], ['/drops', 'Drops']];
 export const sprintTabs = s => [[`/sprints/${s.id}`, `Sprint ${s.number}`], [`/sprints/${s.id}/lab`, 'Lab']];
 export function tabs(list, path) {
@@ -185,7 +192,7 @@ ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscri
 <link rel="icon" href="/static/brand/monogram.svg" type="image/svg+xml">
 <link rel="modulepreload" href="/static/vetto-fx.js?v=${ASSET_V}">
 <script>document.documentElement.classList.add('fx');</script>
-</head><body class="${landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : 'app'}" data-section="${sectionOf(path)}">
+</head><body class="${landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : 'app'}">
 ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><main class="auth-main">${body}</main>`
   : bare ? html`<main class="bare">${body}</main>` : html`<header class="header" id="header">
   <div class="topbar">

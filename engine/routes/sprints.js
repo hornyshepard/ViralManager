@@ -10,11 +10,16 @@ import { sprintNext } from '../lib/next.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { METRICS, evaluateSprint, latestMetrics, rate, currentRules, requiredSample, BASELINES } from '../lib/evaluate.js';
 import * as playbook from '../lib/playbook.js';
+import * as swaptest from '../lib/swaptest.js';
 import { lint, scriptIssues, LINE_MAX_WORDS } from '../lib/copylint.js';
 import { tagStats } from '../lib/learnings.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
+import * as shotlist from '../lib/shots.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as jobs from '../lib/jobs.js';
+import { sprintSection } from './skilltests.js';
+import { lockView, shotDetail } from './productions.js';
+import { shotPrompt, framePrompt } from '../lib/hypit-source.js';
 
 export const sprints = Router();
 
@@ -51,6 +56,8 @@ const canScript = c => !['proposed', 'brand_no'].includes(c.status);
 const PIPELINE = [['Proposed', ['proposed']], ['Passed Gate 1', ['brand_ok']], ['With the panel', ['panel']],
   ['Passed the panel', ['panel_ok']], ['In test', ['testing']], ['Rejected', ['brand_no', 'panel_no']]];
 const LINE_LABELS = { campaign: 'Campaign lines', end_card: 'End cards', caption_opener: 'Caption openers' };
+// How a concept or a line ties back to the brief: how it carries the Core Message and the rulebook sections it leans on.
+const linkText = x => [x.message_link, json(x.rules_used, []).length && `leans on ${json(x.rules_used, []).join(', ')}`].filter(Boolean).join(' · ');
 
 // ---------------------------------------------------------------- list & create
 sprints.get('/sprints', requireUser, (req, res) => {
@@ -137,7 +144,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
       <ol class="pipeline">${PIPELINE.map(([label, st]) => { const n = concepts.filter(c => st.includes(c.status)).length;
         return html`<li class="${n ? 'has' : ''}"><b>${n}</b><span>${label}</span></li>`; })}</ol>
     </section>
-    <nav class="subnav tabs" aria-label="Sections"><a href="#rules">Test rules</a><a href="#concepts">Concepts <span class="count">${concepts.length}</span></a><a href="#lines">Lines <span class="count">${lines.length}</span></a></nav>
+    <nav class="subnav tabs" aria-label="Sections"><a href="#rules">Test rules</a><a href="#concepts">Concepts <span class="count">${concepts.length}</span></a><a href="#lines">Lines <span class="count">${lines.length}</span></a><a href="#skills-test">Skills test</a></nav>
 
     <section class="card ${locked ? 'locked' : ''}" id="rules">
       <div class="card-head"><h2>Test rules · v${rules.version}</h2>
@@ -178,10 +185,14 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
       <tbody>${concepts.map(c => { const flags = lint(c.hook, { onScreen: true }); const hidden = c.status === 'proposed'; return html`<tr>
         <td class="concept-cell"><a href="/concepts/${c.id}">${c.hook}</a>
           <span class="meta">${[c.angle, tagLine(c)].filter(Boolean).join(' · ')}${c.parent_id ? ` · variation of #${c.parent_id}${c.changed ? `, changes ${json(c.changed, []).join(' + ')}` : ''}` : ''}</span>
-          ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}</td>
+          ${linkText(c) ? html`<span class="meta">${linkText(c)}</span>` : ''}
+          ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}
+          ${c.anchor ? html`<span class="meta">anchor: ${swaptest.anchorText(c)}</span>` : ''}
+          ${!hidden && c.swap_test ? html`<span class="meta">swap test: ${swaptest.badge(json(c.swap_test, null))}</span>` : ''}
+          ${!hidden ? swaptest.rewriteNote(c.swap_rewrite) : ''}</td>
         <td>${c.format}</td>${scored ? html`<td class="num">${hidden ? '–' : `${c.prescore}/5`}</td><td class="num">${hidden ? '–' : testsText(c)}</td>` : ''}
         ${voted ? html`<td class="num">${c.g1 ? `${c.g1}/5` : '–'}</td>` : ''}<td>${statusPill(c.status)}</td></tr>`; })}</tbody></table></div>
-      <p class="small muted">Claude's pre-score and hook tests show only after Gate 1, so they do not sway the vote.</p>`; })()
+      <p class="small muted">Claude's pre-score, hook tests and swap test show only after Gate 1, so they do not sway the vote. The swap test asks whether another brand could post the concept unchanged.</p>`; })()
       : html`<div class="empty">No concepts yet. Lock the rules, then let Claude write 12 from the Core Message and the Radar.</div>`}
       <details class="a-more"><summary>Add a concept by hand</summary>
         <form method="post" action="/sprints/${s.id}/concepts" class="grid-form">
@@ -196,17 +207,23 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
     <section class="card" id="lines">
       <div class="card-head"><h2>Lines and slogans</h2>
         <form method="post" action="/sprints/${s.id}/lines"><button ${linesPending ? raw('disabled') : ''}>${linesPending ? 'Claude is writing…' : 'Write 12 lines'}</button></form></div>
-      <p class="small muted">Campaign lines, end cards and caption openers for this sprint. Copy flags come from the language check.</p>
+      <p class="small muted">Campaign lines, end cards and caption openers for this sprint. Copy flags come from the language check. The swap test says who else could post each line unchanged: any food app, any brand, or only FeedMe.</p>
       ${s.lines_status === 'error' ? html`<p class="bad-text">${s.lines_error}</p>` : ''}
       ${playbook.LINE_FAMILIES.map(f => {
         const list = lines.filter(l => l.family === f);
         return list.length ? html`<h3>${LINE_LABELS[f]}</h3><ul class="plain">${list.map(l => {
           const flags = lint(l.text, { onScreen: f !== 'caption_opener', maxWords: LINE_MAX_WORDS[f] });
-          return html`<li><b>${l.text}</b> <span class="small muted">${[l.angle_type, l.hook_type && `${l.hook_type} hook`].filter(Boolean).join(' · ')}${l.why ? ` · ${l.why}` : ''}</span>${flags.length ? html` <span class="small bad-text">· ${flags.join(', ')}</span>` : ''}</li>`;
+          return html`<li><b>${l.text}</b> <span class="small muted">${[l.angle && `for "${l.angle}"`, l.angle_type, l.hook_type && `${l.hook_type} hook`].filter(Boolean).join(' · ')}</span>
+            ${linkText(l) ? html`<span class="meta">${linkText(l)}</span>` : ''}${l.why ? html`<span class="meta">${l.why}</span>` : ''}
+            ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}
+            ${l.anchor ? html`<span class="meta">anchor: ${swaptest.anchorText(l)}</span>` : ''}
+            ${l.swap_test ? html`<span class="meta">swap test: ${swaptest.badge(json(l.swap_test, null))}</span>` : ''}
+            ${swaptest.rewriteNote(l.swap_rewrite)}</li>`;
         })}</ul>` : '';
       })}
       ${lines.length ? '' : html`<p class="muted">No lines yet.</p>`}
-    </section>`, { refresh: pending || linesPending ? 4 : 0 }));
+    </section>
+    ${sprintSection(s, admin)}`, { refresh: pending || linesPending ? 4 : 0 }));
 });
 
 sprints.post('/sprints/:id/rules', requireUser, requireAdmin, (req, res) => {
@@ -283,6 +300,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
   const canTest = ['panel_ok', 'testing'].includes(c.status);
   const sc = json(c.script, null);
   const scIssues = sc ? scriptIssues(sc) : [];
+  const scRealism = sc ? shotlist.realism(sc) : [];
   const caption = sc?.caption || `${c.hook}\n\nFeed Me. Stop scrolling. Just eat.\n#FeedMe #FoodHumor`;
   res.send(page(req, 'Concept', html`
     ${flash(req)}
@@ -298,16 +316,22 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
     ${canTest && !variants.length ? nextBar({ label: assets.length ? 'Start a variant' : 'Upload the video, then start a variant',
       why: 'This concept passed both gates. A variant is the version that goes on TikTok or in an ad.', href: assets.length ? '#variants' : '#assets' }, req.path) : ''}
     <section class="card">
-      <dl class="dl"><dt>Angle</dt><dd>${c.angle || '–'}</dd><dt>Mechanism</dt><dd>${c.mechanism || '–'}</dd>
+      <dl class="dl"><dt>Angle</dt><dd>${c.angle || '–'}</dd>
+        ${c.message_link ? html`<dt>Core Message link</dt><dd>${c.message_link}</dd>` : ''}
+        ${json(c.rules_used, []).length ? html`<dt>Rulebook</dt><dd>leans on ${json(c.rules_used, []).join(', ')}</dd>` : ''}
+        <dt>Mechanism</dt><dd>${c.mechanism || '–'}</dd>
         <dt>Format</dt><dd>${c.format || '–'}</dd>${c.codes_used ? html`<dt>Codes</dt><dd>${c.codes_used}</dd>` : ''}
+        ${swaptest.anchorText(c) ? html`<dt>Anchor</dt><dd>${swaptest.anchorText(c)}</dd>` : ''}
         ${radar.length ? html`<dt>From the Radar</dt><dd>${radar.map(id => html`<a href="/radar/${id}">#${id}</a> `)}</dd>` : ''}
         <dt>Tags</dt><dd>${tagLine(c) || '–'} ${c.playbook_version ? html`<span class="small muted">(playbook ${c.playbook_version})</span>` : ''}</dd>
         ${c.parent_id ? html`<dt>Variation</dt><dd>of <a href="/concepts/${c.parent_id}">#${c.parent_id}</a>${c.changed ? ` · changes ${json(c.changed, []).join(' + ')}` : ''}${c.kept ? ` · keeps ${c.kept}` : ''}</dd>` : ''}
         <dt>Copy check</dt><dd>${lint(c.hook, { onScreen: true }).join(', ') || 'clean'}</dd>
-        ${c.status === 'proposed' ? html`<dt>Hook audit</dt><dd>hidden until Gate 1, with Claude's pre-score and hook tests, so they do not sway the vote</dd>` : html`
+        ${c.status === 'proposed' ? html`<dt>Hook audit</dt><dd>hidden until Gate 1, with Claude's pre-score and hook tests, so they do not sway the vote</dd>
+        <dt>Swap test</dt><dd>hidden until Gate 1</dd>` : html`
         <dt>Claude pre-score</dt><dd>${c.prescore ? `${c.prescore}/5 · ${c.prescore_reason}` : '–'} <span class="small muted">(rulebook v${c.brand_version}, ${c.source})</span></dd>
         <dt>Hook tests</dt><dd>${checksOf(c) ? `${testsText(c)}${failedTests(c).length ? ` · fails: ${failedTests(c).join(', ').replace(/_/g, ' ')}` : ''}` : '–'}</dd>
-        <dt>Hook audit</dt><dd>${auditText(c)}</dd>`}</dl>
+        <dt>Hook audit</dt><dd>${auditText(c)}</dd>
+        <dt>Swap test</dt><dd>${swaptest.badge(json(c.swap_test, null))} ${swaptest.rewriteNote(c.swap_rewrite)}</dd>`}</dl>
     </section>
     ${canScript(c) || sc ? html`<section class="card">
       <div class="card-head"><h2>Script</h2>
@@ -320,12 +344,23 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <p class="small muted">${sc.framework} · ${sc.duration} s · playbook ${sc.playbook_version || '–'}${sc.mode === 'demo' ? ' · demo' : ''}</p>
         <table class="tbl"><thead><tr><th>Time</th><th>On screen</th></tr></thead><tbody>${sc.beats.map(b => html`<tr><td>${b.start}–${b.end} s</td><td>${b.style === 'coral' ? html`<b>${b.text}</b>` : b.text}</td></tr>`)}</tbody></table>
         ${sc.voice.length ? html`<h3>Voice</h3><ul class="plain">${sc.voice.map(v => html`<li>${v.start}–${v.end} s · "${v.text}"</li>`)}</ul>` : ''}
-        ${sc.shots.length ? html`<h3>Shots</h3><ul class="plain">${sc.shots.map(v => html`<li>${v.start}–${v.end} s · ${v.action}</li>`)}</ul>` : ''}
-        <details><summary>Footage prompt (silent, no text in the picture)</summary><p>${sc.prompt}</p></details>
+        ${sc.locked ? html`<h3>The same in every shot</h3>${lockView(sc.locked)}` : ''}
+        ${sc.shots.length ? html`<h3>Shots</h3>${sc.locked
+          ? html`<table class="tbl"><thead><tr><th>Time</th><th>Shot</th><th>Voice</th></tr></thead><tbody>${sc.shots.map((v, i) => html`<tr>
+            <td class="time">${v.start}–${v.end} s</td>
+            <td class="concept-cell">${v.action}<span class="meta">${[v.camera, v.emotion].filter(Boolean).join(' · ')}</span>
+              ${shotDetail(sc, v, i, sc.locked.cast.some(x => x.mascot))}</td>
+            <td>${shotlist.voiceFor(sc, v).map(x => `"${x}"`).join(' ') || '–'}</td></tr>`)}</tbody></table>`
+          : html`<ul class="plain">${sc.shots.map(v => html`<li>${v.start}–${v.end} s · ${v.action}</li>`)}</ul>`}` : ''}
+        ${sc.locked && sc.shots.length ? html`<p class="small muted">Video to generate: ${sc.shots.reduce((a, v) => a + shotlist.billed(v), 0)} s for ${sc.shots.length} shot${sc.shots.length > 1 ? 's' : ''}. A video model renders at least ${shotlist.BILLED_MIN} s per shot, so a shorter shot is cut from a ${shotlist.BILLED_MIN} s clip and paid as one.</p>` : ''}
+        <details><summary>Footage prompt for one continuous take (silent, no text in the picture)</summary><p>${sc.prompt}</p></details>
         <p><b>Caption:</b> ${sc.caption}</p><p><b>End card:</b> ${sc.cta}</p>
         ${scIssues.length ? html`<ul class="small bad-text">${scIssues.map(i => html`<li>${i}</li>`)}</ul>` : html`<p class="small">Timing and copy checks pass.</p>`}
-        ${sc.duration <= 10 ? html`<p><a class="button" href="/concepts/${c.id}/campaign.json">Download for make_videos.py</a></p>`
-        : html`<p class="small muted">A Runway take is at most 10 s, so a ${sc.duration} s script needs two takes and is not exported as one campaign item.</p>`}` : ''}
+        ${scRealism.length ? html`<details><summary class="small">${scRealism.length} realism check${scRealism.length > 1 ? 's' : ''} before generating</summary><ul class="small muted">${scRealism.map(i => html`<li>${i}</li>`)}</ul></details>` : ''}
+        <p class="row">${sc.locked ? html`<a class="button" href="/concepts/${c.id}/shots.json">Download the shot list</a>` : ''}
+          ${sc.duration <= 10 ? html`<a class="button" href="/concepts/${c.id}/campaign.json">Download for make_videos.py</a>` : ''}</p>
+        ${sc.duration > 10 ? html`<p class="small muted">A Runway take is at most 10 s, so a ${sc.duration} s script is not exported as one campaign item.${sc.locked ? ' The shot list makes it shot by shot.' : ''}</p>` : ''}
+        ${sc.shots.length && !sc.locked ? html`<p class="small muted">Written before the shot list existed: write the script again for the lock and one prompt per shot.</p>` : ''}` : ''}
     </section>` : ''}
     ${votes.length ? html`<section class="card"><h2>Votes</h2>
       <ul class="plain">${votes.map(v => html`<li>Gate ${v.gate} · ${v.name || v.first_name || 'deleted member'}: ${v.vote ? 'YES' : 'NO'}${v.score ? ` · ${v.score}/5` : ''}${v.reason ? ` · "${v.reason}"` : ''}</li>`)}</ul>
@@ -370,6 +405,8 @@ sprints.post('/concepts/:id/script', requireUser, (req, res) => {
   res.redirect(`/concepts/${c.id}`);
 });
 
+const exportId = (s, c) => `fm-s${String(s.number).padStart(2, '0')}-c${c.id}`;
+
 // The script as one campaign.json item for make_videos.py (the ViralManager video pipeline).
 sprints.get('/concepts/:id/campaign.json', requireUser, (req, res) => {
   const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
@@ -378,13 +415,33 @@ sprints.get('/concepts/:id/campaign.json', requireUser, (req, res) => {
   const s = getSprint(c.sprint_id);
   const firstRadar = json(c.radar_item_ids, [])[0];
   const item = {
-    id: `fm-s${String(s.number).padStart(2, '0')}-c${c.id}`, title: String(c.hook).split('\n')[0].slice(0, 80),
+    id: exportId(s, c), title: String(c.hook).split('\n')[0].slice(0, 80),
     source_url: firstRadar ? one('SELECT url FROM radar_items WHERE id = ?', firstRadar)?.url || '' : '',
     idea: c.hook, duration: sc.duration, seed: 100000 + c.id, prompt: sc.prompt, hook: sc.hook,
     beats: sc.beats, voice: sc.voice, caption: sc.caption, cta: sc.cta,
     provenance: { concept_id: c.id, framework: sc.framework, playbook_version: sc.playbook_version, brand_version: c.brand_version, tags: tagLine(c) },
   };
   res.set('Content-Disposition', `attachment; filename="${item.id}.json"`).json(item);
+});
+
+// The shot list, for making the video shot by shot (Hypit, system/INTEGRATION-PLAN.md stages 2-4): the lock, each shot
+// with the prompt the video model gets and the voice spoken over it, the on-screen beats and the end card.
+sprints.get('/concepts/:id/shots.json', requireUser, (req, res) => {
+  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  const sc = c && json(c.script, null);
+  if (!sc?.locked) return res.status(404).send('No shot list yet: write the script again.');
+  const s = getSprint(c.sprint_id);
+  const list = {
+    id: exportId(s, c), title: String(c.hook).split('\n')[0].slice(0, 80), duration: sc.duration, hook: sc.hook, locked: sc.locked,
+    billed_seconds: sc.shots.reduce((a, x) => a + shotlist.billed(x), 0),
+    shots: sc.shots.map((x, i) => ({ n: i + 1, start: x.start, end: x.end, seconds: Math.round((x.end - x.start) * 10) / 10, billed_seconds: shotlist.billed(x),
+      action: x.action, opening: x.opening, camera: x.camera, emotion: x.emotion, uses: x.uses, end_state: x.end_state,
+      frame_prompt: framePrompt(sc, x, { mascot: sc.locked.cast.some(c => c.mascot), index: i }), prompt: shotPrompt(sc, x), voice: shotlist.voiceFor(sc, x) })),
+    beats: sc.beats, voice: sc.voice, caption: sc.caption, cta: sc.cta, issues: scriptIssues(sc), realism: shotlist.realism(sc),
+    provenance: { concept_id: c.id, framework: sc.framework, playbook_version: sc.playbook_version, brand_version: c.brand_version,
+      written_at: sc.written_at, mode: sc.mode },
+  };
+  res.set('Content-Disposition', `attachment; filename="${list.id}-shots.json"`).json(list);
 });
 
 sprints.post('/concepts/:id/assets', requireUser, upload.single('file'), (req, res) => {

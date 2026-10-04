@@ -161,10 +161,190 @@ Now and then Instagram refuses anonymous downloads, or the post is private, remo
 The Engine builds on the ADC knowledge base, [hornyshepard/adc-knowledge-base](https://github.com/hornyshepard/adc-knowledge-base): atomic notes in Romanian, one idea each, from advertising, brand, insight, ideation, copy and channel books, organised by skill. It works in the backend only: there is no page or menu item for it.
 
 - **Sync.** The base is cloned into `data/knowledge/` (outside git) and pulled every 6 hours, because it keeps growing. To pull it at once: `npm run kb:sync` in `engine`. A running app uses the new notes right away. The pull uses the laptop's GitHub login (`gh`), since the repo is private. At startup the terminal shows how many notes are indexed.
-- **Where Claude uses it.** For **sprint concepts**, Claude gets a shortlist of 30 notes: 6 ideation, 5 insight, 5 copywriting, 4 social, 4 storytelling, 3 brand, 2 art direction, 1 brief. For the **FeedMe adaptations** of a Radar save, it gets 15: 4 ideation, 4 copy, 3 storytelling, 3 social, 1 art direction. Within each skill, notes are ranked by how well they match the task (BM25 over title, idea, tags and application; Romanian endings match by stem), then by kind (methods and frameworks first) and maturity. Word matching cannot bridge an English task and a Romanian note, so Claude makes the final choice from the shortlist and ignores what does not fit.
-- **Traceable.** Claude lists the ids it used (`kb_refs`); ids it was not offered are dropped. They are stored with the concept (`concepts.kb_refs`) and in the Radar analysis (`analysis.kb_refs`), not shown in the interface.
+- **Where Claude uses it.** For **sprint concepts**, Claude gets a shortlist of 30 notes: 6 ideation, 5 insight, 5 copywriting, 4 social, 4 storytelling, 3 brand, 2 art direction, 1 brief. For the **FeedMe adaptations** of a Radar save, it gets 15: 4 ideation, 4 copy, 3 storytelling, 3 social, 1 art direction. For a sprint's **lines**, 15: 6 copywriting, 3 insight, 3 brand, 2 social, 1 ideation. For a **script**, 15: 5 storytelling, 3 copywriting, 3 art direction, 2 social, 2 ideation. Within each skill, notes are ranked by how well they match the task (BM25 over title, idea, tags and application; Romanian endings match by stem), then by kind (methods and frameworks first) and maturity. Word matching cannot bridge an English task and a Romanian note, so Claude makes the final choice from the shortlist and ignores what does not fit.
+- **Traceable.** Claude lists the ids it used (`kb_refs`); ids it was not offered are dropped. They are stored with the concept (`concepts.kb_refs`), the line (`campaign_lines.kb_refs`), the script (`script.kb_refs`) and the Radar analysis (`analysis.kb_refs`), not shown in the interface. The generation log keeps, for every call, the notes offered and the notes cited: `npm run gen:show -- <id>` prints them with their titles.
 
 `ENGINE_KB_SYNC=off` stops the pulls; `ENGINE_KB_REPO` and `ENGINE_KB_DIR` point to another repo or folder.
+
+## The generation log: cost, speed and traces
+
+Every Claude answer is recorded in the `generations` table (`lib/trace.js`), before it is parsed, so a cut-off or refused answer counts too:
+- the task (concepts, iterate, lines, script, swap, analysis, tensions, profile, compare), the sprint or item, and the skills side;
+- the model, input and output tokens (output includes the thinking), the cost at Anthropic's list prices in US dollars, and the time, retries included;
+- the ADC notes offered and the ones Claude cited, and the slip-box notes and version in the prompt;
+- the prompt and the answer before cleaning.
+
+**Long answers.** The model thinks before it answers, and the thinking counts against the answer's token limit. Calls that may need more than 16,000 tokens (adapt in detail, the adaptation chat, ad suggestions, variants) stream the answer, so it can be long without waiting five minutes for a reply, and they ask for **medium effort**, so the thinking leaves room for the answer. The other calls stay plain requests at the model's default effort. On 5 Oct 2026, before this, "Adapt in detail" spent all 16,000 tokens thinking and was cut off twice.
+
+From the terminal, in `engine`:
+- `npm run gen:report` sums it up by task, skills side and model (median time, slowest, mean tokens and cost, total). Then it gives the swap test by side (see "The swap test") and lists the last 15 generations. `-- --since 2026-10-05` keeps one period; `-- --test 3` keeps one skills test.
+- `npm run gen:show -- 42` prints one generation: tokens, cost, time, and the notes offered, with a tick on the ones cited. Add `--prompt` for the prompt and `--response` for the answer.
+
+Demo runs call no model, so they are not logged. Prices are in `lib/trace.js`; a model that is not listed gets no cost rather than a wrong one.
+
+Measured on 4 Oct 2026, on a copy of the database, with `claude-sonnet-5`, for 12 lines of sprint 2: about 80 s and $0.12 with the skills (13,300 tokens in, 9,500 out); 36 s and $0.05 without them (5,600 in, 3,900 out).
+
+## Skills test: with and without
+
+Does the skill system make the work better, and what does it cost? **Sprint → Skills test** writes the same sprint on two or three sides and lets the panel and the team vote blind (`lib/skilltests.js`):
+- **Without skills:** the rulebook, the sprint and the Radar only.
+- **Slip-box only** (optional third side): plus the team's writing rules.
+- **With skills:** plus the slip-box and the ADC knowledge base.
+
+Every side gets the same rulebook, sprint, Radar saves, test evidence, base instructions and model. Without the slip-box, Claude is not asked for tags, hook tests or a hook audit either.
+
+- **What to write:** 12 lines per side (about a minute each) or 12 concepts per side (2-3 minutes each), in 1-3 runs. The sides are written one at a time, and the vote opens by itself.
+- **The vote:** the Gate 2 question, "Would you send this to your group chat?". Panel members use their personal links: after any open concepts, they get the test's items. The team votes in the app. Each voter gets the items in an order of their own, and no page shows which side wrote an item.
+- **The result**, only once the vote is closed (by Dumitru, or when its time runs out):
+  - "yes" per side;
+  - items with copy flags per side;
+  - ADC notes cited per item;
+  - **Only FeedMe:** the share of items the swap test says no other brand could post;
+  - the best-rated items with their side;
+  - cost and speed per side, from the generation log.
+- **Each voter counts once.** For each pair of sides, every voter either said yes more often to one side or the same to both. A sign test gives how likely that split would be by chance. One person's many votes are still one person.
+- **The test stays out of the sprint.** Test items do not enter the sprint's concepts, lines or Gate 1.
+
+## The swap test
+
+Could another brand post this unchanged? If it could, it is generic. The question comes from the quality gates of a content-strategy guide (see `../creative/SOURCES.md`). It runs on every concept, iteration and line Claude writes, and on every item of a skills test (`lib/swaptest.js`, `claude.swapTest`).
+
+- **A judge of its own.** A separate Claude call reads the copy, up to 20 items at a time, without the brief, the scores or who wrote it. FeedMe's name and handle are shown as `[brand]`: brand codes can be put on anything, so the idea itself has to be ours.
+- **Three verdicts:**
+  - **only FeedMe**, with the words only FeedMe could say;
+  - **any food app** could post it, e.g. another delivery app;
+  - **any brand** could post it, e.g. a bank or a gym.
+  Like the hook audit, a verdict that another brand could post it counts only with the quoted words; without them it is **unclear**.
+- **When it runs:** after the concepts or lines are saved, in a trace of its own (task `swap`, no skills side). A failed check leaves them unchecked and never loses the work. In a skills test, all sides go to the judge mixed, in a fixed shuffled order, before the vote opens.
+- **One rewrite.** In a sprint, every concept or line judged "any food app" or "any brand" goes back to Claude once, with the quoted words, to be rebuilt on a FeedMe anchor (task `rewrite`). The judge checks the new version. It replaces the original only when only FeedMe could post it; otherwise the original stays. Both versions are kept and shown after Gate 1. There is never a second rewrite. Skills tests skip this step, so their sides measure the writing alone.
+- **Where it shows:**
+  - concepts: hidden until Gate 1, like the pre-score; after the vote, in the confirmation, on the sprint page and on the concept;
+  - lines: at once;
+  - the Gate 1 page: how often Dumitru rejected what the swap test flagged, over the last 50 concepts it checked;
+  - the skills test result and `npm run gen:report`: the share per side.
+
+## Productions: adapt from the Radar, generate, download
+
+**Productions** (`lib/production.js`, `routes/productions.js`) is where the platform makes finished posts. Everything is written from what the system knows about FeedMe: the Brand brain, the ADC knowledge base, the slip-box and what our own tests say (Learnings).
+
+- **From a Radar save.**
+  - The analysis gives 3 FeedMe adaptations, the strongest first. For each, Claude also says whether BLOB would carry it better than people (the "BLOB fits" label).
+  - When a curator's save arrives, the strongest adaptation is written as a shot list at once (`ENGINE_AUTO_DEVELOP=off` turns this off). It is never done for account studies, duplicates or relabelling.
+  - On the save's page, any adaptation can be written as a shot list with BLOB on or off, at 8, 10 or 15 s. Claude gets the save's format (keep, avoid, why it holds attention), the adaptation, the rulebook, the ADC notes and the Learnings. With the mascot off, BLOB appears nowhere; with it on, BLOB is in the cast.
+- **Generate the video.**
+  - The page shows the estimate: one Nano Banana Pro first frame per shot (about $0.14) and every shot's Seedance 2.0 Mini seconds at 720p ($0.09/s, at least 4 s a shot). Cloudflare lists no extra charge for the clips' own sound.
+  - Only Dumitru starts it, after ticking the amount. The monthly cap (`ENGINE_PRODUCE_MONTHLY_USD`, default $30) blocks the button once this month's spend and running estimates would pass it.
+  - The engine writes a Hypit Source into `production/hypit/productions/engine/p<id>/` (`lib/hypit-source.js`) and runs `hypit build` in the background, so the page shows the live step. It then copies the MP4 into the uploads.
+  - With BLOB, every first frame takes the reference sheet. Frames after the first also take the first frame, so the people and the place stay the same.
+  - Each clip has its own sound from Seedance (`generate-audio`): the place and the food only, with no speech, no singing and no music. It plays at 0.7 under the words, so a song can go on top.
+  - The video renders on a 1080×1920 canvas: the 720p clips are scaled up and the words are typeset at full size, as for uploads.
+  - There are no automatic retries.
+  - A restart does not stop a paid build: Hypit keeps making it. When the app starts again, it picks the build up by itself and exports the video when Hypit has finished it. If that does not work, the page shows **Pick up the video**. It costs nothing. "Generate the video" comes back only when Hypit reports that the build failed.
+- **Your own footage or photo.**
+  - Upload a video (up to 15 s, its sound kept) or a photo, from a Radar save (with an adaptation) or from Productions.
+  - Claude looks at it and writes 1-3 beats, the end card and the caption; it says when the picture cannot carry the chosen adaptation.
+  - Hypit puts the FeedMe design over it (Barlow Condensed; cream, ink and coral; the end card in the last 1.6 s) and renders it locally, with no charge.
+  - A photo becomes a 7 s video with a slow push-in and a 9:16 static.
+- **The song.** A person picks a specific song on the production's **Song** card. Anyone logged in may set it. Generated music is only a later fallback.
+  - **TikTok sound:** its name and a link. The export keeps no music, only its own sound. The page and the download area say "Add this sound in TikTok when posting". A business account can only use TikTok's Commercial Music Library.
+  - For a Radar save, the card suggests the save's own sound: the track and artist that yt-dlp read into the video pack.
+  - **Song file:** an mp3, m4a, wav or aac (up to 500 MB), with a start point in the song and a level. The tick "We have the rights to use this song" is required.
+  - **Mix the song** makes a second output, "Video with song", on this laptop with ffmpeg, at no charge. The song starts at its start point, fades in over 0.3 s and out over 0.8 s, and is cut to the video's length. The picture is copied as it is.
+  - The level is "song on top" (the clip's own sound 10 dB under it) or "under a voice" (the song at about 0.18, and it dips while the clip's sound is loud). The mix is brought to about -14 LUFS, true peak -1.5 dB.
+  - The video without the song stays. Mixing again replaces the earlier "Video with song"; another song file or another kind of song deletes it.
+- **Checks after every export** (`lib/qa.js`), on this laptop with ffmpeg, at no charge. They run after every finished video: generated, uploaded, picked up and mixed with the song.
+  - One ffmpeg pass measures black frames, a picture that stands still, silence, loudness and true peak. ffprobe gives the size and the length.
+  - The page shows a short checklist per video: pass, warn or fail, with the reason. Black for 2 s or more, or for more than 10% of the video, fails. A still picture for 4 s, a silence of 2.5 s, loudness more than 4 LU from -14 LUFS, a true peak above -0.5 dB, a size under 1080×1920 or a wrong length warn. Silence counts only when the video should have sound: a photo has none of its own.
+  - A **contact sheet** (6 frames: the hook, the cuts and evenly spaced frames, with their times under it) is saved as the output "Contact sheet".
+  - A warning or a failure never blocks the video. It is shown.
+- **Iterate: variants of a finished video.** A finished production's page has an **Iterate** card. Pick what changes, how many (1 to 5, 3 by default) and an optional note. Each variant changes one thing and keeps what worked (`creative/5-refine/refine-iterate.md`).
+  - **The axes:**
+    - **caption**: a new hook and new beats, with the same picture and timing;
+    - **offer**: the end card and one beat carry the sign-up voucher, €5, €10 or €15. Each variant names only its own value, never "up to", and the values are spread over the batch. Another amount in Claude's answer is replaced by the variant's own; a missing voucher is shown as a warning;
+    - **pain point**: each variant leads with another pain point or false belief from the rulebook's ICP and Audience sections;
+    - **tone of voice**: each variant is in another tone that still fits the Voice, for example lowercase meme, deadpan, hype or wholesome;
+    - **style**: a new look needs new footage, so it is not rendered here.
+  - **One Claude call per batch** (`claude.writeVariants`, task `iterate`, about $0.05 to $0.10). Claude gets the rulebook first, the parent's words with their timing, its end card and caption, the adaptation, the axis and a sheet of frames of the footage. Then the swap test judges the variants' hooks once, and each variant shows its verdict.
+  - **Free axes** (caption, offer, pain point, tone) put the new words over the parent's own footage and render on this laptop, at no charge. For an upload that is its file. For a generated video it is its **Footage without text**: every generated video now asks Hypit for a second render of the same timeline without the words (the `clean` target). The clips are made once, so it costs nothing more. A video made before this gets it back with **Make the footage without text**: its clips are exported from its own Hypit build and cut together here on the shot list's timing, at 1080×1920. It costs nothing.
+  - **Style** becomes a generated draft per variant, with its shot list in that style and its estimate. Dumitru approves the spend like any generated video. The page says "paid: shows an estimate first".
+  - **A variant is a production of its own** (`kind = 'variant'`, or a generated draft for a style). It keeps its parent's Radar save and adaptation, so it belongs to the same content unit. It is checked like any video and gets the parent's song: the same TikTok sound, or the same song file mixed in. Its page says "Variant of #N (axis)", and the parent's page shows all its variants with the player, the axis, the note, the swap verdict, the checks, the song and the downloads.
+  - **Files:** each variant has its own link to the footage and the song file. Deleting the parent or a variant never takes the other's files.
+  - **A restart:** a variant being rendered by Hypit is picked up, like any build. One being written or waiting to render is marked. Its page then offers **Write it again** or **Render it again**; a style variant offers **Write the shot list again**.
+- **Everything stays in the platform.** The Productions list shows each production's source, status, cost and files. Each page shows the shot list or the words, the progress, the player and **Download** buttons with readable file names.
+- **Words on screen** are broken into lines at spaces in code, because Hypit's own wrapping can split a word ("decid / e").
+
+What it needs on the laptop:
+- the Hypit CLI;
+- ffmpeg and ffprobe, for uploads, the checks and the song mix;
+- in `production/hypit`: `npm install`, the local `hypit.runtime.json`, `hypit runtime use hypit.runtime.json` and `hypit runtime up`;
+- the brand font and BLOB's sheet in `production/hypit/assets/` (see `production/hypit/README.md`);
+- `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `.env`.
+
+The pages say what is missing. `ENGINE_HYPIT_DIR` and `ENGINE_HYPIT_BIN` point elsewhere.
+
+## Content units, showcase and ad suggestions
+
+A **content unit** is one Radar save and everything made from it: the original, its adaptations, every production and its variants, and the ads suggested for it (`lib/ads.js`, `routes/units.js`).
+
+- **Content units** (`/units`, under Outputs) lists the saves that have adaptations or productions, newest first, with counts. Account studies show only once something was made from them. Each Radar save links to its unit.
+- **The unit page** (`/units/<save id>`) shows the whole chain:
+  - the original: its link, the curator's note, the format, a short summary, the timed structure and the contact sheet of its frames;
+  - the adaptations, the deep ones marked, with their funnel, use, anchor and route when the Adapt step wrote them. Each links to the pieces made from it;
+  - every piece, with its player or image, kind, status, checks, song, cost and **Download** buttons. Variants sit under the piece they come from, with their axis and note;
+  - the ad suggestions.
+- **Showcase** (`/units/<save id>?view=showcase`) is a clean page for the team, inside the login. It shows only the finished pieces, best first (checks passed, then warnings, then not checked), with big players, the hook and the anchor under each, and the ads.
+- Fields from the Adapt and Iterate steps are read when they exist (`parent_id`, `variant_axis`, `variant_note` on a production). Units made before those steps still show.
+
+**Suggest ads** writes 6 ad concepts (4 to 10; `ENGINE_ADS_COUNT` sets the default). It runs in the background: the page shows that it is running and updates by itself. A restart marks a running one as interrupted, so the button works again.
+- **What Claude reads, in this order:**
+  - the rulebook, which comes first and wins: its Offer and Audience sections decide every claim, deal, objection and pain;
+  - the claims note (`creative/4-create/create-claims.md`) and the Learnings;
+  - the ADC notes for ads (strategy, performance, copy). Claude cites them, and the citations stay in the generation log, never on a page;
+  - the winning ads that fit the unit (below);
+  - the unit: the original's format, mechanics, hook and timed structure, the adaptations, and every piece and variant with its title, hook, axis, note and status.
+- **Each ad has:**
+  - the funnel stage (MOFU or BOFU), the objective (app installs, sign-ups or traffic), the angle, and the objection or pain from the rulebook it answers;
+  - the hook, the primary text (at most 125 characters, what shows before "see more"), the headline (at most 40) and a standard button (Download, Install now, Sign up, Order now or Learn more), with a copy block to paste;
+  - the voucher: €5, €10, €15 or none. An ad names only its own value;
+  - the creative: a piece of this unit (a finished organic piece first, boosted as a Spark Ad) or a new one with a one-line brief; the 9:16 (TikTok, Reels, Stories) and 4:5 (Meta feed) formats with their safe zones; whether it needs the AI label;
+  - the anchor, and the swap test's verdict on the hook (run once over all the hooks);
+  - the test: the one variable it isolates, what it is tested against, equal budgets, the metric (hook rate, CTR, cost per sign-up or cost per install) and a kill rule;
+  - the winning ads it is based on, with their picture, brand, days run or views, hook and a link, and why.
+- **Checked in code.** A voucher other than €5, €10 or €15 is removed; text longer than its placement is cut at a word; an unknown button becomes the standard one for the objective; a piece outside the unit becomes a new creative. Each card lists what to read before use: a competitor's name, another money value than the ad's own, "up to", a claim the Offer section does not verify (free delivery, a time, a price, "#1", a user count, a rating), anything that sounds like a review, an AI person in a brief, and the usual copy checks.
+- **The test plan** names the 2 or 3 ads to launch first as one split test and the order of the rest. The card adds the rules for after the launch (fatigue and budget, from `creative/5-refine/`) and a checklist for before it: create the ads paused, turn off Meta's automatic creative enhancements, set the EU DSA beneficiary and payer, and turn on the AI label where needed.
+- **Cost:** one Claude call, about $0.05 to $0.15, plus one swap check. In demo mode the ads are marked `[demo]` and nothing is paid. Nothing is published: the team copies what it uses into TikTok Ads or Meta.
+
+**The winning-ads library** (`lib/winning.js`) holds real ads that ran long or reached many people. It comes from Spyglass, which the team reads through Claude Code (the Spyglass MCP server); the engine cannot call it yet. A person refreshes it by hand, about weekly.
+- It is a file in the data folder, `data/winning-ads.json` (`ENGINE_WINNING_ADS` points elsewhere). It never goes into git.
+- `npm run ads:library -- import <export.json>` checks an export and merges it in. The same ad (same media link) is kept once, with its stronger record. `--replace` starts over; `npm run ads:library -- show` prints the counts by brand, channel and category and the strongest ads.
+- For each unit, the 12 ads that fit it best go to Claude: the overlap of the unit's words with each ad's title, hook, categories and search, plus the strength of its proof (days run first, then the reach percentile; views for organic posts). At most 3 come from one brand. The brands' patterns (their most common hooks, angles and personas) come with them.
+- Claude learns their mechanism and never copies their words, footage or brand. Without a library, the page says so and the ads are written without it.
+- Check Spyglass's terms before automating the refresh.
+
+## Adapt in detail and the adaptation chat
+
+A Radar save is a content unit: analyse, adapt, produce. **Adapt in detail** (`lib/adapt.js`, `claude.adaptDeep`) writes adaptations in a Claude call of their own, after the analysis.
+
+- **What Claude reads**, in this order: the rulebook (it wins); the slip-box notes for scripts, with "Only say what is true"; Learnings; the save and the curator's note; the whole analysis (format, mechanics, the timed structure, the hook, keep and avoid); the adaptations the save already has; the original's pacing (length, cuts, seconds per shot, words per second) and its sound; the video pack without views, with the transcript and up to 3 contact sheets; the ADC notes.
+- **2-3 at a time.** "Adapt in detail" writes 2-3, the strongest first. **More ideas** writes 2-3 more, different from the ones before, only when someone clicks it.
+- **Each adaptation has:**
+  - title, idea, anchor, funnel stage (TOFU, MOFU or BOFU) and use (organic, ad or both);
+  - format (video, photo or carousel) and how it is made: AI footage, filmed by the team, or the team's photo;
+  - the beats, timed on the original's structure: the original beat's job, what happens in ours, the exact on-screen text;
+  - the hook, the caption and the end card;
+  - the pacing, matched to the original;
+  - the sound: the original's song as the TikTok sound to add when posting, or an ambience (a creator's own "original sound" is not reused);
+  - a film list for what the team shoots: the shot, framing, length, who, props and a tip, as a checklist for a phone;
+  - BLOB or not, why it works and the risk.
+- **Brand check.** The hooks get the swap test; what another brand could post gets one rewrite, kept only when it passes and keeps its length. Both versions show on the card, with the copy checks.
+- **Stored with the analysis.** New adaptations are appended to the save's adaptations, never replacing one, so a production keeps pointing to the same one. "Analyze again" and relabelling keep them at their index.
+- **The adaptation chat.** On the save's page, Dumitru or Alina say what they want: what, how, and from which material ("our office lunch footage, BOFU, the €10 voucher, deadpan").
+  - Claude answers with one plan in the same fields, and with what it needs from the team: what to film or send, facts to confirm, a decision.
+  - The team answers and Claude refines; it reads the last 10 messages and the adaptations by number.
+  - **Save as adaptation** appends the plan, so "Write the shot list" and the upload work on it. Its hook gets the swap test, without a rewrite: the team chose the words.
+- **Production gets the detail.** The shot list and the words over an upload get the timed beats, the on-screen texts, the pacing target, the sound and the anchor. The beats are scaled to the length being made. A card for filmed footage or a photo shows the upload first. The shot list length starts at the one closest to the pacing target.
+- **Jobs.** Both run in the background with a status on the save; the page updates by itself. A restart marks them interrupted, and the button works again. Adaptations already appended stay.
+- **Cost per click:** one Claude call, about $0.10-0.20 with the frames, plus a swap test of a few cents. A chat message is one call. A cap of 60 clicks an hour stops a runaway loop. Demo mode writes `[demo]` adaptations and answers with every field.
 
 ## The "FeedMe Radar" iOS Shortcut
 
@@ -178,13 +358,32 @@ The two note systems do different jobs:
 - The ADC knowledge base (backend only, see "Knowledge base (ADC)") supplies principles. The engine picks notes by relevance, and Claude cites them in `kb_refs`.
 - The slip-box supplies the team's own rules. They always go in for the task, and their vocabularies are checked in code.
 
-- **Concepts** are tagged with `angle_type`, `hook_type`, `awareness_stage`, seven hook tests and a **hook audit**: the four ways a hook dies (delay, confusion, irrelevance, disinterest, from `create-hook-killers`), each flag quoting the words that cause it. A flag without quoted words does not count. Like the pre-score, the tests and the audit stay hidden until Gate 1. A copy check flags generic words, dashes, exclamation marks and hashtags in on-screen text, dead openers ("let me explain", "you won't believe"), an empty "POV:", a hollow "it's not X, it's Y" and bait ("read that again").
+- **Brand first** (`../system/CONTENT-BRAIN.md`, section 2). Skills test #1 found the lines written with the slip-box more generic than those without, because they copied its example lines. So:
+  - the rulebook comes first in every prompt and wins when a note disagrees;
+  - the slip-box gives shapes and methods, never lines to reuse;
+  - every concept and line names its **anchor**: what only FeedMe has that it is built on (what the app does, the name play, the mascot, the common enemy, an Offer feature), and the words that carry it. It shows on the sprint page, the concept page and at Gate 1;
+  - the Brand brain has empty **Offer** and **Audience** sections, each with a guide. An empty section never reaches a prompt, and the page lists what is still empty;
+  - demo text never goes into the rulebook from Gate 1, and any already there is removed at start.
+- **Every concept and line is tied to the brief:**
+  - the sprint angle it serves, in the sprint's own words;
+  - one sentence on how it carries the Core Message;
+  - the rulebook sections it leans on, checked against the Brand brain.
+
+  They show on the sprint page and the concept page, and the Core Message link also shows at Gate 1.
+- **Concepts** are tagged with `angle_type`, `hook_type`, `awareness_stage`, seven hook tests and a **hook audit**: the four ways a hook dies (delay, confusion, irrelevance, disinterest, from `create-hook-killers`), each flag quoting the words that cause it. A flag without quoted words does not count. Like the pre-score, the tests, the audit and the swap test (see "The swap test") stay hidden until Gate 1. A copy check flags generic words, dashes, exclamation marks and hashtags in on-screen text, dead openers ("let me explain", "you won't believe"), an empty "POV:", a hollow "it's not X, it's Y" and bait ("read that again").
 - **Iterate ×5** makes one variation per move: new hook type, new situation, new format, one awareness step, new territory. Each one records what it `changed` and what it `kept`. When the winner's hook audit flagged something, the variations that change the hook start by fixing it.
 - **Scripts** follow `create-story-beats`: beats turn on "but" and "so", and the last beat is written first.
 - **Write the script**, on a concept that passed Gate 1, gives:
-  - a timed 8, 10 or 15 s script: on-screen beats, voice, shots and a silent footage prompt;
-  - timing and copy checks;
-  - for scripts up to 10 s, **Download for make_videos.py**: the script as a `campaign.json` item with provenance.
+  - a timed 8, 10 or 15 s script: on-screen beats, voice, shots and a silent footage prompt for one continuous take;
+  - **the shot list** (`create-shot-list`, `lib/shots.js`), so the video can be made shot by shot:
+    - the lock, what looks the same in every shot: at most 3 cast, one scene, at most 3 dishes;
+    - for every shot of 1.5–10 s: what the camera sees, the camera, the emotion, the locked names it uses and its direction for the video model.
+  - The code composes each shot's prompt: Claude's direction, the looks of what the shot uses (word for word from the lock), the scene and the fixed rules (9:16, natural sound of the place and the food only, no text, logos or screens, no celebrities). The mascot is BLOB: Claude names it but does not describe it, because its look comes from the reference sheet. A locked name that a shot says (BLOB, a dish) counts as used even when Claude left it out, so its look is never missing. The voice lines are matched to shots by their timing.
+  - **Video to generate:** the seconds a video model bills. It renders at least 4 s per shot, so a shorter shot is cut from a 4 s clip and paid as one.
+  - timing and copy checks, including the shot list: from 0 to the end, no gaps or overlaps, 1.5–10 s per shot, a prompt for each;
+  - **Download the shot list**: `shots.json` with the lock, every shot with its composed prompt and voice, the beats, the end card and any open issues. Production (system/INTEGRATION-PLAN.md, stages 2–4) starts from it;
+  - for scripts up to 10 s, **Download for make_videos.py**: the script as a `campaign.json` item with provenance, in the same shape as before.
+  - Scripts written before the shot list still show; writing them again adds the lock and the shot prompts.
 - **Write 12 lines**, on a sprint, gives campaign lines, end cards and caption openers.
 - **The test rules** show how many views each variant needs for the chosen bar, at 95% confidence and 80% power.
 - **Learnings** shows "What works, by tag": the share rate of organic variants with at least 500 views. The same table goes into the next concept generation.
@@ -203,9 +402,9 @@ npm test
 
 It also checks permissions (Alina cannot run Gate 1 or make decisions), text escaping, and that uploaded files stay private.
 
-It also covers the creative steps: tagged concepts, campaign lines, a script and its `campaign.json` export, variations that record what they changed, and the tag evidence on Learnings.
+It also covers the creative steps: tagged concepts, campaign lines, a script with its `campaign.json` export and shot list, variations that record what they changed, and the tag evidence on Learnings.
 
-Seven more suites:
+Twelve more suites:
 - `test/creative.test.js` checks the slip-box notes and the code that enforces them:
   - every note has frontmatter, a source and working links;
   - the vocabularies in code match the notes;
@@ -214,9 +413,72 @@ Seven more suites:
 - `test/videopack.test.js` runs the real video pack (ffmpeg + Whisper) on a generated clip: one cut at 3 s, a tone under it, and no video file left behind.
 - `test/instagram.test.js` saves Instagram links (canonical link, duplicates), uploads a generated screen recording with typed numbers, and checks the analysis, the deleted recording, "Analyze again" and the restart recovery.
 - `test/brands.test.js` covers anatomy v2 next to v1 labels, account keys and the yt-dlp listing parser, the label mix, a profile citing only its own videos, a comparison citing only its accounts, the pages, and studies kept out of the Radar list.
+- `test/skills-test.test.js` covers:
+  - the generation log: tokens, cost, the notes offered and cited, and a cut-off answer counted as failed;
+  - the knowledge base in lines and scripts;
+  - the brief link, checked against the angles and the rulebook;
+  - that the sides of a skills test differ only in the skill system;
+  - the blind vote through panel links and in the app;
+  - the swap test, given both sides mixed, without naming them;
+  - the result: hidden until the vote closes, one count per voter, the sign test, and the swap test per side.
+- `test/swap-test.test.js` checks the swap test:
+  - a verdict counts only with quoted words;
+  - FeedMe's name is hidden from the judge;
+  - the verdict stays hidden until Gate 1;
+  - a failed check keeps the work;
+  - the one rewrite: only what failed goes back, a rewrite that fails again leaves the original, one that passes replaces it, and both show;
+  - batches and answer numbering;
+  - the totals in `npm run gen:report`.
+- `test/brand-first.test.js` checks the Offer and Audience sections (empty, kept out of prompts until filled), the demo text clean-up, the brand-first prompt headers and the anchor, and that the slip-box no longer holds the copied example lines.
+- `test/shot-list.test.js` covers the shot list:
+  - the lock: at most three people, no duplicates, and BLOB on top, with its look from the reference sheet, also when only a shot names it;
+  - the billed seconds;
+  - the composed prompt per shot;
+  - the voice matched by timing;
+  - the shot checks;
+  - the concept page and `shots.json`, with `campaign.json` keeping its shape;
+  - scripts written before the shot list.
+- `test/productions.test.js` uses demo Claude and a fake Hypit runner that hands back an MP4 made with ffmpeg. It covers:
+  - the shot list written automatically for a new save, but not for studies or relabelling;
+  - the Radar page's forms;
+  - BLOB on and off;
+  - the estimate and the monthly cap;
+  - generation by Dumitru only, after the tick;
+  - the written Hypit Source;
+  - the downloads;
+  - a photo becoming a video and a static;
+  - a video keeping its sound;
+  - text broken at spaces and escaped;
+  - a restart picking up a paid build without a new one, the **Pick up the video** button, a failed build, and delete.
+- `test/production-sound.test.js` covers sound and finish, with the same fake Hypit runner:
+  - the Source asks Seedance for sound with no "Silent", puts the clips' sound in the Film and renders on a 1080×1920 canvas;
+  - the checks and the contact sheet on a sharp video, and a video that opens on 2.5 s of black (a failure that does not block);
+  - silence, a still picture and loudness read from ffmpeg's output;
+  - a TikTok sound, suggested from a save and said in the download area;
+  - a song file: the rights tick, the file type, the start point, then a mix with sound of the video's length at about -14 LUFS, mixed again and removed;
+  - a video without sound getting the song as its only sound.
+- `test/unit-iterate.test.js` covers Iterate, with the same fake Hypit runner:
+  - the clean target in a generated Source and its Run, and "Footage without text" among the outputs;
+  - caption variants of a generated video rendered over that footage, with the same timing and no paid node;
+  - tone, pain point and offer variants of an upload, with their notes, swap verdicts and the parent's song;
+  - the offer axis: one voucher per variant, only €5, €10 or €15, and no other amount;
+  - the prompt, with a faked Claude answer;
+  - a variant of a photo, with its static and the song file mixed in;
+  - style variants as drafts with an estimate and no build;
+  - a restart while variants are written or rendered, and "again";
+  - one batch at a time, and a deleted parent.
+- `test/unit-adapt.test.js` covers adapt in detail and the chat, with a simulated Claude:
+  - the prompt: the rulebook first, the timed structure, the pacing, the song, the frames, no views;
+  - the parse keeps every field and drops bad values and bad adaptations; demo mode fills every field;
+  - 2-3 by default, "More ideas" appends, nothing is replaced, and a new analysis keeps them;
+  - the swap test and the one rewrite; a failed job and the restart;
+  - the page: the beats, pacing, sound, film list and the upload first for filmed footage;
+  - the shot list and an upload getting the beats, timing, sound and anchor;
+  - a chat message, its plan and needs, the history in the next prompt, "Save as adaptation", then the shot list and an upload from it.
 - `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.
+- `test/unit-ads-showcase.test.js` checks the content unit page (variants under their parent), the showcase (finished pieces only, best first), the ads prompt (the rulebook first, the unit's pieces, the notes and the winning ads), the checks on vouchers, lengths and buttons, the stored swap verdicts, the job and its recovery after a restart, the library import, and that every page needs a login.
 - `test/units.test.js` covers the statistics, TikTok upload chunking, parsing, escaping and the scheduler (a fixed clock: tensions once a week, a daily backup).
 
 ## TikTok App Review
@@ -232,7 +494,7 @@ In `engine/data/`: the SQLite database (`engine.db`) and uploaded files (`upload
 The order to build the rest is in [system/INTEGRATION-PLAN.md](../system/INTEGRATION-PLAN.md).
 
 
-- **It does not make videos.** The ViralManager pipeline cannot run on this laptop right now: its `video_pipeline/` folder and Python 3.14 are missing. Until then, assets are uploaded by hand (Runway, phone, Figma).
+- **Videos come only from the Radar and from uploads.** Productions make them (see above); a sprint concept's script cannot be generated from its own page yet, and Gate 2 still shows text, not video. The old `make_videos.py` pipeline stays unavailable (`video_pipeline/` is missing).
 - **Claude reads frames, not motion.** It sees contact sheets (up to 3 images per video), the transcript and the measurements, not the moving video. Fast animations between frames can be missed.
 - **Ad metrics** (TikTok Ads, Meta) are entered by hand. Organic metrics are pulled from TikTok automatically.
 - **It is not ready for the open internet.** Login is a shared password and the TikTok tokens are not encrypted. Before the FeedMe account and a real panel, it has to move to a server with individual logins.

@@ -11,7 +11,7 @@ export const PACK_DIR = path.join(DATA_DIR, 'radar');
 const MODEL = process.env.WHISPER_MODEL || path.join(DATA_DIR, 'models', 'ggml-small.bin');
 const BIN_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin'];
 
-function bin(name) {
+export function bin(name) {
   for (const d of (process.env.PATH || '').split(':').concat(BIN_DIRS)) {
     const p = path.join(d, name);
     if (d && fs.existsSync(p)) return p;

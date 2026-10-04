@@ -1,0 +1,95 @@
+// The trace behind every Claude answer: the task, the model, tokens, cost, time, and which notes went in and
+// which came back. A job opens a context (sprint, skills arm, the knowledge-base notes it offered, the slip-box notes
+// in the prompt); ask() records each answer into it, and the job adds what Claude cited once the answer is cleaned.
+// `npm run gen:report` sums it up and `npm run gen:show -- <id>` prints one generation with its prompt.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { db, one, all, run, json } from './db.js';
+
+db.exec(`CREATE TABLE IF NOT EXISTS generations (
+  id INTEGER PRIMARY KEY, task TEXT NOT NULL, arm TEXT, sprint_id INTEGER, ref_id INTEGER, test_id INTEGER,
+  model TEXT, stop_reason TEXT, error TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER,
+  cache_write_tokens INTEGER, cost_usd REAL, ms INTEGER, attempts INTEGER, images INTEGER NOT NULL DEFAULT 0,
+  kb_offered TEXT NOT NULL DEFAULT '[]', kb_cited TEXT NOT NULL DEFAULT '[]', playbook_version TEXT,
+  playbook_notes TEXT NOT NULL DEFAULT '[]', items INTEGER, prompt TEXT, response TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+)`);
+
+// USD per million tokens: input, output, cache read, cache write (5 minutes, 1.25 × input). Thinking is billed as output.
+// Anthropic list prices, September 2026. A model that is not listed gets no cost rather than a wrong one.
+export const PRICES = {
+  'claude-opus-5-5': [4, 20, 0.2, 5],
+  'claude-sonnet-5-5': [2, 10, 0.2, 2.5],
+  'claude-sonnet-5': [2, 10, 0.2, 2.5],
+};
+export function cost(model, u = {}) {
+  const p = PRICES[model];
+  if (!p) return null;
+  return ((u.input_tokens || 0) * p[0] + (u.output_tokens || 0) * p[1]
+    + (u.cache_read_input_tokens || 0) * p[2] + (u.cache_creation_input_tokens || 0) * p[3]) / 1e6;
+}
+
+const als = new AsyncLocalStorage();
+// Runs fn with a trace context: every answer recorded inside it carries these fields.
+export const context = (ctx, fn) => als.run({ ...ctx, ids: [] }, fn);
+
+// One answer from Claude, recorded by ask() before it is parsed. Returns the row id.
+export function record({ task, model, usage = {}, ms = null, attempts = 1, stop_reason = null, prompt = '', response = '', images = 0 }) {
+  const c = als.getStore() || {};
+  const id = Number(run(`INSERT INTO generations (task, arm, sprint_id, ref_id, test_id, model, stop_reason, input_tokens, output_tokens,
+      cache_read_tokens, cache_write_tokens, cost_usd, ms, attempts, images, kb_offered, playbook_version, playbook_notes, prompt, response)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  task || c.task || 'other', c.arm || null, c.sprint_id ?? null, c.ref_id ?? null, c.test_id ?? null, model, stop_reason,
+  usage.input_tokens ?? null, usage.output_tokens ?? null, usage.cache_read_input_tokens ?? null, usage.cache_creation_input_tokens ?? null,
+  cost(model, usage), ms, attempts, images, JSON.stringify(c.kb_offered || []), c.playbook_version || null,
+  JSON.stringify(c.playbook_notes || []), prompt, response).lastInsertRowid);
+  c.ids?.push(id);
+  return id;
+}
+
+// The answer was paid for but not usable (cut off, refused, not JSON).
+export const fail = (id, error) => run('UPDATE generations SET error = ? WHERE id = ?', String(error).slice(0, 300), id);
+
+// After the answer is cleaned: the notes Claude cited (only ids it was offered survive cleaning) and how many items it gave.
+export function finish({ kb_cited = [], items = null } = {}) {
+  for (const id of als.getStore()?.ids || []) {
+    run('UPDATE generations SET kb_cited = ?, items = ? WHERE id = ?', JSON.stringify([...new Set(kb_cited)]), items, id);
+  }
+}
+
+export const get = id => one('SELECT * FROM generations WHERE id = ?', id);
+export const recent = (n = 20) => all('SELECT * FROM generations ORDER BY id DESC LIMIT ?', n);
+
+export const median = xs => {
+  const s = xs.filter(x => x !== null && x !== undefined).sort((a, b) => a - b);
+  if (!s.length) return null;
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+const mean = xs => { const s = xs.filter(x => x !== null && x !== undefined); return s.length ? s.reduce((a, b) => a + b, 0) / s.length : null; };
+
+// Generations grouped by task, skills arm and model: how many, how long, how many tokens, what they cost.
+// Failed answers count in the cost (they were paid for) but not in the item and citation averages.
+export function summary({ testId = null, since = null } = {}) {
+  const where = [testId !== null && 'test_id = ?', since && 'created_at >= ?'].filter(Boolean);
+  const rows = all(`SELECT * FROM generations ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY id`,
+    ...[testId, since].filter(x => x !== null && x !== undefined));
+  const groups = new Map();
+  for (const r of rows) {
+    const k = `${r.task}|${r.arm || ''}|${r.model}`;
+    (groups.get(k) || groups.set(k, []).get(k)).push(r);
+  }
+  return [...groups.values()].map(list => {
+    const ok = list.filter(r => !r.error);
+    const costs = list.map(r => r.cost_usd);
+    return {
+      task: list[0].task, arm: list[0].arm, model: list[0].model, n: list.length, failed: list.length - ok.length,
+      ms: median(list.map(r => r.ms)), msMax: Math.max(...list.map(r => r.ms || 0)),
+      input: mean(list.map(r => r.input_tokens)), output: mean(list.map(r => r.output_tokens)),
+      cost: costs.some(c => c === null) ? null : mean(costs), total: costs.some(c => c === null) ? null : costs.reduce((a, b) => a + b, 0),
+      items: mean(ok.map(r => r.items)), offered: mean(ok.map(r => json(r.kb_offered, []).length)),
+      cited: mean(ok.map(r => json(r.kb_cited, []).length)),
+    };
+  }).sort((a, b) => a.task.localeCompare(b.task) || String(a.arm).localeCompare(String(b.arm)));
+}
+
+export const usd = x => (x === null || x === undefined ? '–' : x < 0.01 ? `$${x.toFixed(4)}` : `$${x.toFixed(3)}`);
+export const secs = ms => (ms === null || ms === undefined ? '–' : `${Math.round(ms / 1000)} s`);

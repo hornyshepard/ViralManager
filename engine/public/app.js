@@ -84,7 +84,11 @@ if (gate1) {
     const secs = Math.max(2, Number(meta.content) || 5);
     let touched = false;
     document.addEventListener('input', () => { touched = true; }, true);
-    document.addEventListener('toggle', e => { if (e.target.open) touched = true; }, true);
+    // Only a section someone opened counts: a page can load with one already open, and that is not editing.
+    let acted = false;
+    document.addEventListener('pointerdown', () => { acted = true; }, true);
+    document.addEventListener('keydown', () => { acted = true; }, true);
+    document.addEventListener('toggle', e => { if (acted && e.target.open) touched = true; }, true);
     const note = document.createElement('div');
     note.className = 'live-note';
     note.setAttribute('role', 'status');
@@ -127,3 +131,11 @@ document.querySelectorAll('form[data-busy]').forEach(f => f.addEventListener('su
   if (!f.querySelector('.busy-msg')) f.insertAdjacentHTML('beforeend', `<span class="busy-msg" role="status">${f.dataset.busy.replace(/[<&]/g, '')}</span>`);
 }));
 
+// A message being written survives the page's own refresh (it reloads while a job runs): kept in this tab only,
+// and dropped once it is sent.
+document.querySelectorAll('textarea[data-draft]').forEach(el => {
+  const key = `draft:${el.dataset.draft}`;
+  try { if (!el.value && sessionStorage.getItem(key)) el.value = sessionStorage.getItem(key); } catch { /* storage blocked */ }
+  el.addEventListener('input', () => { try { sessionStorage.setItem(key, el.value); } catch { /* storage blocked */ } });
+  el.form?.addEventListener('submit', () => { try { sessionStorage.removeItem(key); } catch { /* storage blocked */ } });
+});

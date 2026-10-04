@@ -52,6 +52,9 @@ export function forTask(task, dir = CREATIVE_DIR) {
     .map(n => `## ${n.title}\n${n.body.replace(/\[\[([^\]]+)\]\]/g, '$1')}`).join('\n\n');
 }
 
+// The ids of the notes a task receives, for the generation log (lib/trace.js).
+export const idsForTask = (task, dir = CREATIVE_DIR) => notes(dir).filter(n => n.use.includes(task)).map(n => n.id);
+
 // A short fingerprint of the whole slip-box; stored with everything Claude writes, like brand_version.
 export function version(dir = CREATIVE_DIR) {
   const h = crypto.createHash('sha256');

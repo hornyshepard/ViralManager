@@ -14,7 +14,10 @@
     "up": "node scripts/up.js",
     "kb:sync": "node scripts/kb-sync.js",
     "radar:relabel": "node scripts/radar-relabel.js",
-    "brands:study": "node scripts/brands-study.js"
+    "brands:study": "node scripts/brands-study.js",
+    "gen:report": "node scripts/generations.js",
+    "gen:show": "node scripts/generations.js show",
+    "ads:library": "node scripts/ads-library.js"
   },
   "dependencies": {
     "@paper-design/shaders": "^0.0.81",

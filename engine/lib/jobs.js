@@ -1,6 +1,6 @@
 // Background work. Each job records its status in the row it belongs to, so pages can show progress.
 import fs from 'node:fs';
-import { one, all, run, tx, brandText, brandVersion, json } from './db.js';
+import { one, all, run, tx, brandText, brandVersion, brandSections, json } from './db.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import { oembed } from './tiktok.js';
@@ -9,6 +9,10 @@ import { currentRules } from './evaluate.js';
 import * as kb from './knowledge.js';
 import * as playbook from './playbook.js';
 import { learningsText } from './learnings.js';
+import * as trace from './trace.js';
+import * as production from './production.js';
+import * as adapt from './adapt.js';
+import { LINE_MAX_WORDS } from './copylint.js';
 
 const log = (...a) => console.log('[job]', ...a);
 
@@ -110,9 +114,27 @@ export async function analyzeRadar(id) {
 async function writeAnalysis(id, pack) {
   const fresh = one('SELECT * FROM radar_items WHERE id = ?', id);
   const kbNotes = kb.inspiration('adaptations', [fresh.why, fresh.territory, fresh.mechanism, fresh.title, pack?.speech?.text?.slice(0, 600)].join(' '));
-  const a = await claude.analyzeRadarItem(fresh, brandText(), pack, videopack.packImages(id, pack), kbNotes);
+  const a = await trace.context({ task: 'analysis', ref_id: id, kb_offered: kbNotes.map(n => n.id) }, async () => {
+    const out = await claude.analyzeRadarItem(fresh, brandText(), pack, videopack.packImages(id, pack), kbNotes);
+    trace.finish({ kb_cited: out.kb_refs, items: out.adaptations.length });
+    return out;
+  });
+  // The adaptations written in detail or saved from the chat stay, at their index (lib/adapt.js).
+  const latest = one('SELECT analysis FROM radar_items WHERE id = ?', id);
+  a.adaptations = adapt.keepDeep(json(latest?.analysis, null), a.adaptations);
   run(`UPDATE radar_items SET analysis = ?, analysis_status = 'done', analysis_error = NULL, analysis_mode = ?, analysis_stage = NULL,
        status = CASE WHEN status = 'new' THEN 'analyzed' ELSE status END WHERE id = ?`, JSON.stringify(a), modes.claude, id);
+  autoDevelop(id, a);
+}
+
+// A new curator save arrives with its strongest adaptation already written as a shot list, ready to generate.
+// Only once per save (relabelling does not repeat it), never for account studies or duplicates; a video is never
+// generated without someone approving its cost. ENGINE_AUTO_DEVELOP=off turns it off.
+function autoDevelop(id, a) {
+  const item = one('SELECT signal, duplicate_of FROM radar_items WHERE id = ?', id);
+  if (process.env.ENGINE_AUTO_DEVELOP === 'off' || item.signal !== 'save' || item.duplicate_of || !a.adaptations?.length) return;
+  if (production.forItem(id).length) return;
+  spawn(production.writeScript(production.develop(id, 0, { auto: true })));
 }
 
 // Labels an analyzed save again with the current anatomy schema, from the pack it already has: no new download.
@@ -160,33 +182,96 @@ function sprintRadar(sprint) {
     : all(`SELECT * FROM radar_items WHERE signal = 'save' AND analysis_status = 'done' ORDER BY id DESC LIMIT 20`);
 }
 
+// What Claude gets for a sprint's concepts or lines. The skills test (lib/skilltests.js) switches the skill system off
+// with `skills`: the slip-box (playbook) and the ADC notes (kb). Everything else stays the same on both sides:
+// the rulebook, the sprint, the Radar saves and the test evidence.
+export const FULL = { playbook: true, kb: true };
+export function sprintInputs(sprint, { purpose = 'concepts', parent = null, skills = FULL } = {}) {
+  const tension = sprint.tension_id ? one('SELECT * FROM tensions WHERE id = ?', sprint.tension_id) : null;
+  const angles = json(sprint.angles, []);
+  const query = [sprint.core_message, sprint.hypothesis, angles.join(' '), tension?.label, tension?.summary, parent?.hook].join(' ');
+  return {
+    sprint, rules: currentRules(sprint.id), angles, brand: brandText(), sections: brandSections(), radar: sprintRadar(sprint), parent,
+    kbNotes: skills.kb ? kb.inspiration(purpose === 'lines' ? 'lines' : 'concepts', query) : [],
+    playbook: skills.playbook, learnings: learningsText(),
+  };
+}
+
+// The trace context for a generation: which notes went into the prompt.
+export const traceFor = (task, inputs, extra = {}) => ({
+  task, sprint_id: inputs.sprint?.id ?? null, kb_offered: inputs.kbNotes.map(n => n.id),
+  playbook_version: inputs.playbook ? playbook.version() : null,
+  playbook_notes: inputs.playbook ? playbook.idsForTask(task) : [], ...extra,
+});
+const cited = list => list.flatMap(x => x.kb_refs || []);
+const wordCount = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
+
+// The swap test (lib/swaptest.js) on rows just saved. It runs after the save, in a trace of its own (no skills side),
+// and a failure only leaves the rows unchecked. What another brand could post then gets one rewrite (rewriteGeneric).
+async function swapCheck(table, ids, items, sprintId, column) {
+  try {
+    const verdicts = await trace.context({ task: 'swap', sprint_id: sprintId }, () => claude.swapTest(items, brandText()));
+    tx(() => ids.forEach((id, i) => verdicts[i] && run(`UPDATE ${table} SET swap_test = ? WHERE id = ?`, JSON.stringify(verdicts[i]), id)));
+    await rewriteGeneric(table, column, items.map((x, i) => ({ ...x, id: ids[i], verdict: verdicts[i] })), sprintId);
+  } catch (e) { log('swap test', table, e.message); }
+}
+
+// Every item judged "any food app" or "any brand" is rewritten once on a FeedMe anchor and judged again. The rewrite
+// replaces the text only when the judge then says only FeedMe could post it; otherwise the original stays. Either way
+// `swap_rewrite` records both versions, so Gate 1 shows what changed. Never more than one rewrite: no loop, no runaway cost.
+async function rewriteGeneric(table, column, items, sprintId) {
+  const failed = items.filter(x => ['category', 'anyone'].includes(x.verdict?.verdict));
+  if (!failed.length) return;
+  const rewrites = await trace.context({ task: 'rewrite', sprint_id: sprintId }, () =>
+    claude.rewriteGeneric(failed.map(x => ({ ...x, words: x.verdict.words, who: x.verdict.who })), brandText()));
+  // A rewrite must keep the length: a line stays within its family's limit, a hook within a third more words (at least 8).
+  const fits = (x, r) => wordCount(r.text) <= (x.kind === 'line' ? LINE_MAX_WORDS[x.family] || 8 : Math.max(8, Math.ceil(wordCount(x.text) * 1.34)));
+  const tooLong = failed.map((x, i) => ({ ...x, rewrite: rewrites[i] })).filter(x => x.rewrite && !fits(x, x.rewrite));
+  if (tooLong.length) tx(() => tooLong.forEach(x => run(`UPDATE ${table} SET swap_rewrite = ? WHERE id = ?`,
+    JSON.stringify({ kept: 'original', reason: 'too long', from: x.text, to: x.rewrite.text, changed: x.rewrite.changed, before: x.verdict, after: null }), x.id)));
+  const tried = failed.map((x, i) => ({ ...x, rewrite: rewrites[i] })).filter(x => x.rewrite && fits(x, x.rewrite));
+  if (!tried.length) return;
+  const again = await trace.context({ task: 'swap', sprint_id: sprintId }, () =>
+    claude.swapTest(tried.map(x => ({ ...x, text: x.rewrite.text })), brandText()));
+  tx(() => tried.forEach((x, i) => {
+    const after = again[i] || null;
+    const kept = after?.verdict === 'ours' ? 'rewrite' : 'original';
+    const record = JSON.stringify({ kept, from: x.text, to: x.rewrite.text, changed: x.rewrite.changed, before: x.verdict, after });
+    if (kept === 'rewrite') {
+      run(`UPDATE ${table} SET ${column} = ?, anchor = ?, anchor_words = ?, swap_test = ?, swap_rewrite = ? WHERE id = ?`,
+        x.rewrite.text, x.rewrite.anchor, x.rewrite.anchor_words, JSON.stringify(after), record, x.id);
+    } else run(`UPDATE ${table} SET swap_rewrite = ? WHERE id = ?`, record, x.id);
+  }));
+  log('swap test', table, `${tried.length} rewritten, ${tried.filter((x, i) => again[i]?.verdict === 'ours').length} kept`);
+}
+
 export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
   const sprint = one('SELECT * FROM sprints WHERE id = ?', sprintId);
   try {
-    const tension = sprint.tension_id ? one('SELECT * FROM tensions WHERE id = ?', sprint.tension_id) : null;
-    const radar = sprintRadar(sprint);
     const parent = parentId ? one('SELECT * FROM concepts WHERE id = ?', parentId) : null;
-    const angles = json(sprint.angles, []);
-    const kbNotes = kb.inspiration('concepts', [sprint.core_message, sprint.hypothesis, angles.join(' '), tension?.label, tension?.summary, parent?.hook].join(' '));
-    const list = await claude.generateConcepts({
-      sprint, rules: currentRules(sprintId), angles, brand: brandText(), radar, parent, count, kbNotes,
-      learnings: learningsText(),
+    const inputs = sprintInputs(sprint, { parent });
+    const task = parent ? 'iterate' : 'concepts';
+    const list = await trace.context(traceFor(task, inputs, { arm: 'full' }), async () => {
+      const out = await claude.generateConcepts({ ...inputs, count });
+      trace.finish({ kb_cited: cited(out), items: out.length });
+      return out;
     });
     if (!list.length) throw new Error('Claude did not propose any concept.');
     const v = brandVersion();
     const pv = playbook.version();
-    tx(() => {
-      for (const c of list) {
-        run(`INSERT INTO concepts (sprint_id, parent_id, angle, hook, mechanism, format, codes_used, radar_item_ids,
+    const ids = tx(() => {
+      const out = list.map(c => Number(run(`INSERT INTO concepts (sprint_id, parent_id, angle, hook, mechanism, format, codes_used, radar_item_ids,
              prescore, prescore_reason, brand_version, source, kb_refs, angle_type, hook_type, awareness_stage, hook_checks, changed,
-             kept, playbook_version, hook_audit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             kept, playbook_version, hook_audit, message_link, rules_used, anchor, anchor_words) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           sprintId, parentId, c.angle, c.hook, c.mechanism, c.format, c.codes_used, JSON.stringify(c.radar_item_ids),
           c.prescore, c.prescore_reason, v, modes.claude === 'demo' ? 'demo' : 'claude', JSON.stringify(c.kb_refs || []),
           c.angle_type, c.hook_type, c.awareness_stage, c.hook_checks ? JSON.stringify(c.hook_checks) : null,
-          c.changed.length ? JSON.stringify(c.changed) : null, c.kept || null, pv, c.hook_audit ? JSON.stringify(c.hook_audit) : null);
-      }
+          c.changed.length ? JSON.stringify(c.changed) : null, c.kept || null, pv, c.hook_audit ? JSON.stringify(c.hook_audit) : null,
+          c.message_link || null, JSON.stringify(c.rules_used || []), c.anchor || null, c.anchor_words || null).lastInsertRowid));
       run(`UPDATE sprints SET concepts_status = 'done', concepts_error = NULL WHERE id = ?`, sprintId);
+      return out;
     });
+    await swapCheck('concepts', ids, list.map(c => ({ kind: 'concept', text: c.hook, format: c.format, mechanism: c.mechanism })), sprintId, 'hook');
   } catch (e) {
     log('concepts', sprintId, e.message);
     run(`UPDATE sprints SET concepts_status = 'error', concepts_error = ? WHERE id = ?`, e.message, sprintId);
@@ -196,7 +281,13 @@ export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
 export async function script(conceptId, duration) {
   try {
     const concept = one('SELECT * FROM concepts WHERE id = ?', conceptId);
-    const s = await claude.writeScript({ concept, brand: brandText(), duration });
+    const sprint = one('SELECT * FROM sprints WHERE id = ?', concept.sprint_id);
+    const kbNotes = kb.inspiration('script', [concept.hook, concept.angle, concept.mechanism, concept.format, sprint?.core_message].join(' '));
+    const s = await trace.context(traceFor('script', { sprint, kbNotes, playbook: true }, { arm: 'full', ref_id: conceptId }), async () => {
+      const out = await claude.writeScript({ concept, brand: brandText(), duration, kbNotes });
+      trace.finish({ kb_cited: out.kb_refs, items: out.beats.length });
+      return out;
+    });
     run(`UPDATE concepts SET script = ?, script_status = 'done', script_error = NULL WHERE id = ?`,
       JSON.stringify({ ...s, playbook_version: playbook.version(), mode: modes.claude, written_at: new Date().toISOString() }), conceptId);
   } catch (e) {
@@ -208,17 +299,23 @@ export async function script(conceptId, duration) {
 export async function lines(sprintId, { count = 12 } = {}) {
   const sprint = one('SELECT * FROM sprints WHERE id = ?', sprintId);
   try {
-    const list = await claude.writeLines({ sprint, brand: brandText(), radar: sprintRadar(sprint), learnings: learningsText(), count });
+    const inputs = sprintInputs(sprint, { purpose: 'lines' });
+    const list = await trace.context(traceFor('lines', inputs, { arm: 'full' }), async () => {
+      const out = await claude.writeLines({ ...inputs, count });
+      trace.finish({ kb_cited: cited(out), items: out.length });
+      return out;
+    });
     if (!list.length) throw new Error('Claude did not write any line.');
     const pv = playbook.version();
-    tx(() => {
-      for (const l of list) {
-        run(`INSERT INTO campaign_lines (sprint_id, family, text, hook_type, angle_type, why, playbook_version, source)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, sprintId, l.family, l.text, l.hook_type, l.angle_type, l.why, pv,
-          modes.claude === 'demo' ? 'demo' : 'claude');
-      }
+    const ids = tx(() => {
+      const out = list.map(l => Number(run(`INSERT INTO campaign_lines (sprint_id, family, text, hook_type, angle_type, why, playbook_version, source, angle, message_link, rules_used, kb_refs, anchor, anchor_words)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, sprintId, l.family, l.text, l.hook_type, l.angle_type, l.why, pv,
+          modes.claude === 'demo' ? 'demo' : 'claude', l.angle || null, l.message_link || null, JSON.stringify(l.rules_used || []), JSON.stringify(l.kb_refs || []),
+          l.anchor || null, l.anchor_words || null).lastInsertRowid));
       run(`UPDATE sprints SET lines_status = 'done', lines_error = NULL WHERE id = ?`, sprintId);
+      return out;
     });
+    await swapCheck('campaign_lines', ids, list.map(l => ({ kind: 'line', text: l.text, family: l.family })), sprintId, 'text');
   } catch (e) {
     log('lines', sprintId, e.message);
     run(`UPDATE sprints SET lines_status = 'error', lines_error = ? WHERE id = ?`, e.message, sprintId);
@@ -233,9 +330,11 @@ export function recoverInterrupted() {
   const c = run(`UPDATE sprints SET concepts_status = 'error', concepts_error = 'Interrupted by a restart. Generate again.' WHERE concepts_status = 'pending'`).changes;
   run(`UPDATE sprints SET lines_status = 'error', lines_error = 'Interrupted by a restart. Write them again.' WHERE lines_status = 'pending'`);
   run(`UPDATE concepts SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending'`);
+  production.recover();
+  const adapted = adapt.recover();
   for (const r of radar) spawn(analyzeRadar(r.id));
   if (radar.length || t || c) log(`recovered after restart: ${radar.length} radar analyses queued, ${t} tension runs and ${c} concept runs reset`);
-  return { radar: radar.length, tensions: Number(t), concepts: Number(c) };
+  return { radar: radar.length, tensions: Number(t), concepts: Number(c), adapt: adapted };
 }
 
 // Fire-and-forget with error capture; returns the promise so tests can await it.

@@ -10,17 +10,19 @@ brand.get('/brand', requireUser, (req, res) => {
   const rules = all('SELECT * FROM brand_rules ORDER BY position');
   const v = brandVersion();
   const admin = req.user.role === 'admin';
+  const empty = rules.filter(r => !String(r.rule || '').trim());
   res.send(page(req, 'Brand brain', html`
     ${flash(req)}
     ${pageHead({ title: 'Brand brain', pill: html`<span class="pill">version ${v}</span>`,
-      lead: 'The rulebook Dumitru judges against at Gate 1 and Claude scores against. Every save creates a new version.' })}
+      lead: 'The rulebook Dumitru judges against at Gate 1 and Claude scores against. It comes first in every prompt and wins when a note disagrees. Every save creates a new version.' })}
+    ${empty.length ? html`<div class="verdict warn">Not filled yet: ${empty.map(r => r.section).join(', ')}. <span class="small">Claude does not see an empty section, so nothing can be built on it. Ads claim and offer only what the Offer sections say.</span></div>` : ''}
     <div class="doc-layout">
       <nav class="doc-toc" aria-label="Rules">${rules.map(r => html`<a href="#rule-${r.id}"><i class="st st-${String(r.status).replace(/\s+/g, '-')}" aria-hidden="true"></i>${r.section}</a>`)}</nav>
       <form method="post" action="/brand" class="stack doc" data-dirty>
         ${rules.map(r => html`<fieldset class="card rule" id="rule-${r.id}">
           <div class="row between"><input name="section_${r.id}" value="${r.section}" class="title-input" aria-label="Section" ${admin ? '' : 'readonly'}>
             <select name="status_${r.id}" aria-label="Status" ${admin ? '' : 'disabled'}>${options(STATUSES, r.status)}</select></div>
-          <label class="doc-main"><span class="sr-only">What it means for FeedMe</span><textarea name="rule_${r.id}" rows="2" ${admin ? '' : 'readonly'} placeholder="What it means for FeedMe">${r.rule}</textarea></label>
+          <label class="doc-main"><span class="sr-only">What it means for FeedMe</span><textarea name="rule_${r.id}" rows="2" ${admin ? '' : 'readonly'} placeholder="${r.guide || 'What it means for FeedMe'}">${r.rule}</textarea></label>
           <div class="grid2 doc-examples">
             <label><span>Yes</span><textarea name="yes_${r.id}" rows="1" ${admin ? '' : 'readonly'} placeholder="A yes example">${r.yes_example}</textarea></label>
             <label><span>No</span><textarea name="no_${r.id}" rows="1" ${admin ? '' : 'readonly'} placeholder="A no example">${r.no_example}</textarea></label>

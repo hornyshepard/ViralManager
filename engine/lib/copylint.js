@@ -1,5 +1,6 @@
-// Deterministic copy checks from creative/4-create/create-language-qa.md, create-hook-killers.md and create-script-budget.md.
-// They flag; people decide. Nothing is rewritten automatically.
+// Deterministic copy checks from creative/4-create/create-language-qa.md, create-hook-killers.md and create-script-budget.md,
+// plus the shot list from create-shot-list.md. They flag; people decide. Nothing is rewritten automatically.
+import { issues as shotIssues } from './shots.js';
 
 export const BANNED = [
   'crucial', 'essential', 'leverage', 'unlock', 'elevate', 'journey', 'authentic', 'game-changer', 'game changer',
@@ -66,5 +67,6 @@ export function scriptIssues(s) {
   for (const x of lint(s.caption)) issues.push(`caption: ${x}`);
   if (((s.caption || '').match(/#\w+/g) || []).length > 3) issues.push('caption: more than 3 hashtags');
   for (const x of lint(s.cta, { onScreen: true, maxWords: 5 })) issues.push(`CTA: ${x}`);
+  issues.push(...shotIssues(s));   // the lock and the shot list (create-shot-list)
   return issues;
 }

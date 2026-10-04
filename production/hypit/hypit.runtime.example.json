@@ -1,0 +1,33 @@
+{
+  "format": "hypit.runtime-local@1",
+  "dataRoot": ".hypit/runtimes/local",
+  "credentials": {
+    "env": {
+      "use": "@hypit/credential-store-env"
+    }
+  },
+  "endpoints": {
+    "cloudflare.feedme": {
+      "use": "@feedme/provider-cloudflare",
+      "pool": "cloudflare-feedme",
+      "config": {
+        "accountId": "ACCOUNT_ID",
+        "apiToken": {
+          "store": "env",
+          "key": "CLOUDFLARE_API_TOKEN"
+        },
+        "concurrency": 1
+      }
+    },
+    "media.local": {
+      "use": "@hypit/provider-media-local"
+    },
+    "hyperframes.local": {
+      "use": "@hypit/provider-hyperframes-local"
+    }
+  },
+  "bindings": {
+    "@hypit/nano-banana@1#nano-banana-pro": "cloudflare.feedme",
+    "@hypit/seedance@1#seedance-2-mini": "cloudflare.feedme"
+  }
+}

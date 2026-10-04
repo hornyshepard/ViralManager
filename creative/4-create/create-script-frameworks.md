@@ -9,9 +9,9 @@ source: zubair-trabzada/ai-ads-claude ads-video frameworks (MIT); the setup-payo
 Pick the shape from the awareness stage ([[explain-awareness]]). The `framework` field names it.
 
 **setup-payoff** (unaware, problem-aware; 8–10 s). This is the FeedMe default.
-- 0–2.5 s: the premise, written on screen ("Me: I'm full.").
-- 2.5–5 s: the turn ("Also me:").
-- 5 s to 2 s before the end: the payoff, the biggest word on screen ("DIFFERENT STOMACH."), with a visual reaction.
+- 0–2.5 s: the premise, written on screen.
+- 2.5–5 s: the turn, where FeedMe or one of its codes enters.
+- 5 s to 2 s before the end: the payoff, the biggest words on screen, with a visual reaction.
 - The last 1.5–2 s: the end card.
 
 **pov** (problem-aware; 8–12 s)

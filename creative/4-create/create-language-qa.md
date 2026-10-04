@@ -23,14 +23,14 @@ Generic words make FeedMe sound like every other food ad. The engine flags them 
 
 **Punctuation:**
 - No em dash or en dash. Use a full stop, a colon or a comma.
-- No exclamation marks in on-screen text. Deadpan lands harder without them.
+- No exclamation marks in on-screen text. A flat line lands harder without them.
 - No emoji or hashtags in on-screen text. Hashtags belong in the caption, three at most.
 
 **Replace with:**
-- a time ("02:47");
-- a place ("your kitchen at 3am");
-- an object ("one cold pizza slice");
-- a number ("45 minutes");
-- a phrase people say ("anything is fine").
+- a time: an exact minute, not "late";
+- a place they know;
+- one ordinary object;
+- a count or a duration;
+- words people already say, taken from the Radar.
 
 **Food words:** describe what is on the plate (crispy, melting, still steaming), not how good it is.
