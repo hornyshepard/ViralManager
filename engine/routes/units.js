@@ -13,6 +13,7 @@ import * as winning from '../lib/winning.js';
 import { AD_FORMATS, AD_COUNT } from '../lib/claude.js';
 import { badge, anchorText } from '../lib/swaptest.js';
 import { statusPill } from './productions.js';
+import { slideViewer, slideCount } from './carousels.js';
 import { spawn } from '../lib/jobs.js';
 
 export const units = Router();
@@ -41,12 +42,20 @@ const cost = p => (p.status === 'done' ? usd(p.cost_usd) : p.kind === 'generate'
 // The player, or the image, of a finished piece; a quiet box with the status otherwise. "#t=0.1" shows the first frame
 // before it plays, instead of a black box.
 function media(x, { big = false } = {}) {
+  // A carousel shows its first slide; a click opens every slide in a pop-up (routes/carousels.js slideViewer).
+  if (x.p.kind === 'carousel' && x.image !== null) {
+    return html`<button type="button" class="piece-cover" data-slides="slides-${x.id}" aria-label="Preview the ${slideCount(x.p)} slides">
+      <img class="${big ? 'show-media' : 'piece-media'} slides" src="/productions/${x.id}/file/${x.image}" width="1080" height="1440" alt="${x.title}" loading="lazy">
+      <span class="pill">${slideCount(x.p)} slides · preview</span></button>${slideViewer(x.p)}`;
+  }
   if (x.video !== null) return html`<video class="${big ? 'show-media' : 'piece-media'}" src="/productions/${x.id}/file/${x.video}#t=0.1" width="1080" height="1920" controls playsinline preload="metadata"></video>`;
   if (x.image !== null) return html`<img class="${big ? 'show-media' : 'piece-media'}" src="/productions/${x.id}/file/${x.image}" width="1080" height="1920" alt="${x.title}" loading="lazy">`;
   return html`<div class="piece-empty small muted">${x.p.status === 'done' ? 'No file' : x.p.stage || (x.p.script_status === 'pending' ? 'Claude is writing the shot list' : 'Not made yet')}</div>`;
 }
 
-const downloads = x => html`<div class="row downloads">${x.outputs.map((o, k) => html`<a class="button small" href="/productions/${x.id}/file/${k}?download=1">${o.kind === 'sheet' ? 'Contact sheet' : `Download ${String(o.label || o.kind).toLowerCase()}`}</a>`)}</div>`;
+// A carousel offers its preview, the zip and its videos, not one button per slide.
+const shown = x => x.outputs.map((o, k) => ({ ...o, k })).filter(o => x.p.kind !== 'carousel' || o.kind === 'zip' || o.kind === 'video');
+const downloads = x => html`<div class="row downloads">${x.p.kind === 'carousel' && x.image !== null ? html`<button type="button" class="button small" data-slides="slides-${x.id}">Preview slides</button>` : ''}${shown(x).map(({ k, ...o }) => html`<a class="button small" href="/productions/${x.id}/file/${k}?download=1">${o.kind === 'sheet' ? 'Contact sheet' : `Download ${String(o.label || o.kind).toLowerCase()}`}</a>`)}</div>`;
 
 function pieceCard(x) {
   return html`<article class="card piece ${x.variant ? 'variant' : ''}" id="piece-${x.id}">
@@ -56,7 +65,7 @@ function pieceCard(x) {
     ${x.note ? html`<p class="small"><b>${x.axis || 'Note'}:</b> ${x.note}</p>` : ''}
     ${x.hook ? html`<p class="hook small-hook">${x.hook}</p>` : ''}
     <dl class="dl small">
-      <dt>Checks</dt><dd>${qaPill(x.qa)}</dd>
+      ${x.p.kind === 'carousel' && !x.qa ? '' : html`<dt>Checks</dt><dd>${qaPill(x.qa)}</dd>`}
       <dt>Song</dt><dd>${song(x.p)}</dd>
       <dt>Cost</dt><dd>${cost(x.p)}</dd>
       <dt>AI label</dt><dd>${x.ai ? 'needed: realistic AI footage' : 'not needed'}</dd>
