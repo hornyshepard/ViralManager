@@ -1,6 +1,6 @@
 // The generation log from the terminal: what each Claude task costs and how long it takes, and one generation in full.
 // Run from the engine folder:
-//   npm run gen:report                          every task, by task, skills side and model, then the last 15 generations
+//   npm run gen:report                          every task, by task, skills side and model, the swap test by side, then the last 15 generations
 //   npm run gen:report -- --since 2026-10-05    only from that day (UTC)
 //   npm run gen:report -- --test 3              one skills test
 //   npm run gen:show -- 42                      one generation: tokens, cost, time, the notes offered and the notes cited
@@ -8,6 +8,7 @@
 //   npm run gen:show -- 42 --response           the same, with Claude's answer before it was cleaned
 import * as trace from '../lib/trace.js';
 import * as kb from '../lib/knowledge.js';
+import * as swaptest from '../lib/swaptest.js';
 import { all, json } from '../lib/db.js';
 
 const args = process.argv.slice(2);
@@ -50,6 +51,27 @@ table(['task', 'side', 'model', 'runs', 'failed', 'time', 'slowest', 'tokens in'
     trace.usd(s.cost), trace.usd(s.total), s.items === null ? '–' : s.items.toFixed(1), s.offered === null ? '–' : s.offered.toFixed(0), s.cited === null ? '–' : s.cited.toFixed(1)]));
 const total = sum.reduce((a, s) => (a === null || s.total === null ? null : a + s.total), 0);
 console.log(`\nTotal: ${sum.reduce((a, s) => a + s.n, 0)} generations, ${trace.usd(total)} at list prices.`);
+
+// The swap test by side: skills-test items by the side that wrote them, and the sprints' own concepts and lines
+// (written with the skills). The share is of the clear verdicts; unclear ones are counted apart.
+const swapRows = [];
+const testItems = all(`SELECT i.arm, i.swap_test FROM skill_test_items i JOIN skill_tests t ON t.id = i.test_id
+                       WHERE 1 = 1 ${testId ? 'AND t.id = ?' : ''} ${since ? 'AND t.created_at >= ?' : ''}`, ...[testId, since].filter(Boolean));
+for (const arm of ['none', 'playbook', 'full']) {
+  const list = testItems.filter(i => i.arm === arm);
+  if (list.length) swapRows.push([`skills test, ${arm}`, list.length, swaptest.rate(list.map(i => json(i.swap_test, null)))]);
+}
+if (!testId) {
+  for (const [name, table] of [['sprint concepts', 'concepts'], ['sprint lines', 'campaign_lines']]) {
+    const list = all(`SELECT swap_test FROM ${table} WHERE source = 'claude' ${since ? 'AND created_at >= ?' : ''}`, ...(since ? [since] : []));
+    if (list.length) swapRows.push([name, list.length, swaptest.rate(list.map(i => json(i.swap_test, null)))]);
+  }
+}
+if (swapRows.some(([, , r]) => r.checked)) {
+  console.log('\nThe swap test: could another brand post it unchanged? (share of clear verdicts that only FeedMe could post)\n');
+  table(['written by', 'items', 'checked', 'only FeedMe', 'any food app', 'any brand', 'unclear', 'share'],
+    swapRows.map(([name, items, r]) => [name, items, r.checked, r.ours, r.category, r.anyone, r.unclear, r.share === null ? '–' : `${(r.share * 100).toFixed(1)}%`]));
+}
 
 const last = all(`SELECT * FROM generations ${testId ? 'WHERE test_id = ?' : ''} ORDER BY id DESC LIMIT 15`, ...(testId ? [testId] : []));
 console.log('\nLast generations (npm run gen:show -- <id> for one in full):\n');

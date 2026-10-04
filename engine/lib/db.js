@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS reservations (
 `);
 
 // Migrations for databases created before a column existed.
-function addColumn(table, column, type) {
+export function addColumn(table, column, type) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
   if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }
@@ -126,6 +126,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS campaign_lines (
 for (const c of ['message_link', 'rules_used']) addColumn('concepts', c, 'TEXT');
 for (const c of ['angle', 'message_link', 'rules_used']) addColumn('campaign_lines', c, 'TEXT');
 addColumn('campaign_lines', 'kb_refs', "TEXT NOT NULL DEFAULT '[]'");
+// The swap test (claude.swapTest): could another brand post it unchanged? NULL means not checked.
+for (const t of ['concepts', 'campaign_lines']) addColumn(t, 'swap_test', 'TEXT');
 
 // Local calendar date as YYYY-MM-DD (the decision date is a day, not a moment).
 export const today = (d = new Date()) => d.toLocaleDateString('sv-SE');
