@@ -92,7 +92,7 @@ Today the three adaptations are a small part of a big labelling call. The script
 - **Adaptation as its own step**, with the brand core, the anchor, Learnings and the swap test. Only saves from the curator get adaptations; studies do not.
 - **The script writer gets the timeline** and rebuilds the beats on our words, at the original's pace.
 - **A voice-led save** goes to the voiceover path; **an image save** is recomposed around FeedMe food or BLOB, never copied.
-- **Produce from a sprint concept's page**, and **Gate 2 shows the video**, both still open from stage 4.
+- **Produce from a sprint concept's page**, and **Gate 2 shows the video**, the two open items of stage 4, are built in [#30](https://github.com/hornyshepard/ViralManager/pull/30).
 - The Radar page claims the adaptations use "what our tests say". That is not true yet; phase 1 makes it true.
 
 ## 6. Phases

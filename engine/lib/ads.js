@@ -14,6 +14,7 @@ import * as trace from './trace.js';
 import * as playbook from './playbook.js';
 import * as production from './production.js';
 import * as winning from './winning.js';
+import * as library from './library.js';
 import { learningsText } from './learnings.js';
 import { lint } from './copylint.js';
 
@@ -174,7 +175,8 @@ const queryOf = u => [u.analysis?.format_name, u.analysis?.format_definition, u.
   u.item.territory, u.item.mechanism, u.item.why, ...u.adaptations.flatMap(x => [x.title, x.hook, textOf(x.funnel), textOf(x.use)]),
   ...u.pieces.map(x => x.hook), 'food delivery app order dinner sign up'].filter(Boolean).join(' ');
 
-export const winningFor = (u, lib = winning.load()) => winning.forUnit(lib, queryOf(u), { limit: WINNING_LIMIT });
+// The examples a person pinned to the unit on the Ads library page (lib/library.js) come first, then the ones that fit best.
+export const winningFor = (u, lib = winning.load()) => library.withPins(lib, u.id, winning.forUnit(lib, queryOf(u), { limit: WINNING_LIMIT }), WINNING_LIMIT);
 
 // The team's claims note (creative/4-create/create-claims.md), as Claude reads it.
 export const claimsNote = () => (playbook.notes().find(n => n.id === 'create-claims')?.body || '').replace(/\[\[([^\]]+)\]\]/g, '$1');

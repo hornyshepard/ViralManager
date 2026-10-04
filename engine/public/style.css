@@ -488,6 +488,7 @@ form.busy button { opacity: .6; pointer-events: none; }
 /* ---------------------------------------------------------------- public pages (panel vote, drop) */
 .panel, .drop { text-align: center; padding-top: var(--s6); }
 .panel .swipe-card, .drop form { text-align: left; }
+.panel .kit { margin-inline: auto; }
 .mascot { width: 64px; height: 64px; }
 .mock { width: 100%; max-width: 360px; border-radius: 18px; margin: var(--s3) auto; display: block; }
 .mock.placeholder { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; padding: 30px; background: var(--ink); color: var(--white);
