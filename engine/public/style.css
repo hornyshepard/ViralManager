@@ -185,7 +185,7 @@ img.timeline { width: 100%; max-width: 520px; border-radius: var(--r-sm); displa
 .form-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
 label.check { flex-direction: row; align-items: flex-start; gap: var(--s2); color: var(--text); font-weight: 400; }
-label.check input { margin-top: 3px; accent-color: var(--coral); }
+label.check input { flex: none; margin-top: 3px; accent-color: var(--coral); }
 input, select, textarea { width: 100%; min-width: 0; padding: 9px 12px; font: 16px/1.4 var(--font-body); color: var(--text); background: #fff;
   border: 1px solid var(--line-strong); border-radius: 10px; transition: border-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--coral-text); box-shadow: var(--focus); }

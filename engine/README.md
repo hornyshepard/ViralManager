@@ -255,6 +255,19 @@ Could another brand post this unchanged? If it could, it is generic. The questio
   - The page shows a short checklist per video: pass, warn or fail, with the reason. Black for 2 s or more, or for more than 10% of the video, fails. A still picture for 4 s, a silence of 2.5 s, loudness more than 4 LU from -14 LUFS, a true peak above -0.5 dB, a size under 1080×1920 or a wrong length warn. Silence counts only when the video should have sound: a photo has none of its own.
   - A **contact sheet** (6 frames: the hook, the cuts and evenly spaced frames, with their times under it) is saved as the output "Contact sheet".
   - A warning or a failure never blocks the video. It is shown.
+- **Iterate: variants of a finished video.** A finished production's page has an **Iterate** card. Pick what changes, how many (1 to 5, 3 by default) and an optional note. Each variant changes one thing and keeps what worked (`creative/5-refine/refine-iterate.md`).
+  - **The axes:**
+    - **caption**: a new hook and new beats, with the same picture and timing;
+    - **offer**: the end card and one beat carry the sign-up voucher, €5, €10 or €15. Each variant names only its own value, never "up to", and the values are spread over the batch. Another amount in Claude's answer is replaced by the variant's own; a missing voucher is shown as a warning;
+    - **pain point**: each variant leads with another pain point or false belief from the rulebook's ICP and Audience sections;
+    - **tone of voice**: each variant is in another tone that still fits the Voice, for example lowercase meme, deadpan, hype or wholesome;
+    - **style**: a new look needs new footage, so it is not rendered here.
+  - **One Claude call per batch** (`claude.writeVariants`, task `iterate`, about $0.05 to $0.10). Claude gets the rulebook first, the parent's words with their timing, its end card and caption, the adaptation, the axis and a sheet of frames of the footage. Then the swap test judges the variants' hooks once, and each variant shows its verdict.
+  - **Free axes** (caption, offer, pain point, tone) put the new words over the parent's own footage and render on this laptop, at no charge. For an upload that is its file. For a generated video it is its **Footage without text**: every generated video now asks Hypit for a second render of the same timeline without the words (the `clean` target). The clips are made once, so it costs nothing more. A video made before this has no such footage, so only a new style can vary it.
+  - **Style** becomes a generated draft per variant, with its shot list in that style and its estimate. Dumitru approves the spend like any generated video. The page says "paid: shows an estimate first".
+  - **A variant is a production of its own** (`kind = 'variant'`, or a generated draft for a style). It keeps its parent's Radar save and adaptation, so it belongs to the same content unit. It is checked like any video and gets the parent's song: the same TikTok sound, or the same song file mixed in. Its page says "Variant of #N (axis)", and the parent's page shows all its variants with the player, the axis, the note, the swap verdict, the checks, the song and the downloads.
+  - **Files:** each variant has its own link to the footage and the song file. Deleting the parent or a variant never takes the other's files.
+  - **A restart:** a variant being rendered by Hypit is picked up, like any build. One being written or waiting to render is marked. Its page then offers **Write it again** or **Render it again**; a style variant offers **Write the shot list again**.
 - **Everything stays in the platform.** The Productions list shows each production's source, status, cost and files. Each page shows the shot list or the words, the progress, the player and **Download** buttons with readable file names.
 - **Words on screen** are broken into lines at spaces in code, because Hypit's own wrapping can split a word ("decid / e").
 
@@ -378,6 +391,16 @@ Twelve more suites:
   - a TikTok sound, suggested from a save and said in the download area;
   - a song file: the rights tick, the file type, the start point, then a mix with sound of the video's length at about -14 LUFS, mixed again and removed;
   - a video without sound getting the song as its only sound.
+- `test/unit-iterate.test.js` covers Iterate, with the same fake Hypit runner:
+  - the clean target in a generated Source and its Run, and "Footage without text" among the outputs;
+  - caption variants of a generated video rendered over that footage, with the same timing and no paid node;
+  - tone, pain point and offer variants of an upload, with their notes, swap verdicts and the parent's song;
+  - the offer axis: one voucher per variant, only €5, €10 or €15, and no other amount;
+  - the prompt, with a faked Claude answer;
+  - a variant of a photo, with its static and the song file mixed in;
+  - style variants as drafts with an estimate and no build;
+  - a restart while variants are written or rendered, and "again";
+  - one batch at a time, and a deleted parent.
 - `test/hook-audit.test.js` checks that a killer counts only with quoted words, the new copy checks (and that an earned contrast passes), that an iteration starts from what the audit flagged, and that the audit stays hidden until Gate 1.
 - `test/anatomy.test.js` checks that the shared lists match the slip-box, that labels stay in the vocabulary, that Claude's prompt has no views, likes, shares or baseline, the Patterns medians and exclusions, and relabelling.
 - `test/knowledge.test.js` indexes a small fixture base, checks which notes a task gets, that Claude's citations are kept only for notes it was given, and that nothing of it shows in the interface.
