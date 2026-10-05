@@ -41,7 +41,7 @@ Related documents:
 - Linux support and `npm run doctor`;
 - [DEPLOY.md](DEPLOY.md) for Ubuntu 24.04.
 
-The database stays SQLite on that one server. `tiktok-ads.js` is not started.
+The database stays SQLite on that one server. `tiktok-ads.js` exists in plan-only mode: it builds the requests for an ad set's first split test as a dry run (all paused, with the ceiling, approver, idempotency key and rollback), maps ad reports into `metric_snapshots`, and sends nothing. The unit page shows the plan under Ads → "Ad plan (dry run)". What the docs confirm and what is still open is in [TIKTOK-ADS.md](TIKTOK-ADS.md).
 
 ## 3. Production with Hypit, and what the other sources add
 
@@ -93,8 +93,8 @@ A 10 s video in two shots at 720p is about $0.90 of video, plus images and voice
 
 ## 4. Verify before building
 
-- **TikTok write and Spark Ads endpoints.** `/tt_video/authorize/`, `/ad/create/` with `tiktok_item_id`, the budget and status updates, and the names of the video metrics in reports all come from general knowledge, not from code. Check them in the TikTok for Business docs.
-- **Post ids.** Does the Display API video `id` equal the `tiktok_item_id` that Spark Ads use?
+- **TikTok write and Spark Ads endpoints.** `/tt_video/authorize/`, `/ad/create/` with `tiktok_item_id`, the budget and status updates, and the names of the video metrics in reports all come from general knowledge, not from code. Check them in the TikTok for Business docs. Checked on 5 Oct 2026 in [TIKTOK-ADS.md](TIKTOK-ADS.md): `tiktok_item_id`, the identity types, the budgets and the metric names are confirmed; the `/tt_video/authorize/` path, paused creates and the status update paths are not.
+- **Post ids.** Does the Display API video `id` equal the `tiktok_item_id` that Spark Ads use? Not stated in the docs (TIKTOK-ADS.md section 7): check it with one posted video.
 - **Organic metrics.** Organic hook rate and completion need the Business account and `/business/video/list/`. Until then they come only from Spark Ads.
 - **Spyglass terms.** Check what the plan allows for automated use, and what data may be kept.
 - **The model.** `CLAUDE_MODEL=claude-sonnet-5` is valid but a generation behind; `claude-sonnet-5-5` is current. This is a choice, not a bug.
