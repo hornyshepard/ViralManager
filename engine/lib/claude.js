@@ -307,9 +307,15 @@ const regionBox = (over, regions) => {
   const x = tenths(Math.max(0, x0 - pad)), y = tenths(Math.max(0, y0 - pad));
   return { box: { x, y, w: tenths(Math.min(100, x1 + pad) - x), h: tenths(Math.min(100, y1 + pad) - y) }, over: found.map(r => r.id), found };
 };
+// A file that replaces something in the picture ("over") is that file's place: a second copy of it elsewhere is
+// dropped (5 Oct 2026, Radar #72: the reaction photo came back once over the player's photo and once as a card).
+export const oneCopy = list => {
+  const placed = new Set(list.filter(x => x.ref && x.over?.length).map(x => x.ref));
+  return list.filter(x => !x.ref || !placed.has(x.ref) || x.over?.length);
+};
 export function cleanMedia(v, material = [], regions = []) {
   const known = new Map(material.map(m => [String(m.ref).toUpperCase(), m]));
-  return arr(v, 12).filter(x => x && typeof x === 'object').map(x => {
+  return oneCopy(arr(v, 12).filter(x => x && typeof x === 'object').map(x => {
     const start = adaptNum(x.start, 0, 600) ?? 0;
     const end = adaptNum(x.end, 0, 600);
     const covered = x.over ? regionBox(x.over, regions) : null;
@@ -325,11 +331,11 @@ export function cleanMedia(v, material = [], regions = []) {
     }
     const m = known.get(String(x.ref ?? '').trim().toUpperCase());
     if (!m) return null;
-    return { ref: m.ref, kind: m.kind, name: str(m.name, 120), ...place,
+    return { ref: m.ref, kind: m.kind, name: str(m.name, 120), ...place, ...(covered ? { bg: covered.found[0].bg || '' } : {}),
       style: playbook.pick(x.style, MATERIAL.styles) || (m.meta?.alpha ? 'plain' : 'card'), from_s: m.kind === 'photo' ? 0 : adaptNum(x.from_s, 0, 3600) ?? 0,
       sound: m.kind === 'audio' ? true : m.kind === 'video' ? x.sound === true : false,
       volume: playbook.pick(x.volume, MATERIAL.volumes) || 'normal', note: str(x.note, 200).trim() };
-  }).filter(Boolean);
+  }).filter(Boolean));
 }
 
 // In the chat a plan may have no hook: the team can ask for a video with no words on screen (5 Oct 2026, Radar #69).
@@ -532,7 +538,7 @@ const CHAT_RULES = (maxSeconds) => `HOW YOU WORK IN THIS CHAT
   - still_at (route "original" only): when the team wants a picture, not a moving video ("just a picture", "static", "one image", "no slides", "everything at the same time"), set still_at to the second of the original whose picture fits best. The platform freezes the original there for its whole length, keeps the original's sound underneath, and also exports the picture.
   - "generate": AI footage made in the platform, when the team asks for it. "film" or "photo": the team shoots it, when they say they will.
 - On route "original" the original's picture is the template: keep its layout. What the team's version changes in it goes exactly where the original has it, covering it ("over" its green box): a new photo or reaction over the original's photo or person, new words over the original's words, unless the team names another place. "Next to X" means beside X in the picture, not in a corner of the screen.
-- Add nothing the team did not ask for in this chat: no extra logo, end text, slogan or card.
+- Add nothing the team did not ask for in this chat: no extra logo, end text, slogan or card. Each file goes in once, unless the team asks for more copies.
 - Words: the team's own words exactly as written (spelling, capitals, emoji). Words you write yourself are in English, in FeedMe's voice from the brand notes. On route "original", on_screen words are drawn as a big caption at the top of the frame, one beat after another; to put words at an exact place, or all at once, or to replace the original's words, use text items in media and leave on_screen empty.
 - Timing: keep the original's beats and pace. A generated video is ${SCRIPT_DURATIONS.join(', ')} s long, a filmed one at most ${maxSeconds} s, the original keeps its own length.
 - BLOB, the illustrated mascot, appears only when the team asks for BLOB. Otherwise mascot is false.`;

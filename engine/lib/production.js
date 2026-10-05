@@ -392,7 +392,8 @@ function layersOf(p, duration) {
     .map(l => ({ ...l, end: Math.min(l.end, duration) }))
     : material.layersFor(p.radar_item_id, found?.adaptation, duration, { still: stillOf(p) !== null });
   // On a still whose old words are painted out already (fetchOriginal), the new words need no box of their own.
-  const out = json(p.upload_meta, {})?.erased ? layers.map(l => (l.kind === 'text' ? { ...l, bg: '' } : l)) : layers;
+  const out = json(p.upload_meta, {})?.erased
+    ? layers.map(l => (l.kind === 'text' ? { ...l, bg: '' } : l.over?.length && l.style !== 'card' ? { ...l, bg: '', cleared: true } : l)) : layers;
   run('UPDATE productions SET layers = ? WHERE id = ?', out.length ? JSON.stringify(out) : null, p.id);
   return out;
 }
@@ -582,7 +583,8 @@ async function fetchOriginal(p) {
       await sh('ffmpeg', ['-v', 'error', '-y', '-ss', String(at), '-i', video, '-frames:v', '1', frameFile]);
       // The words being replaced are painted out in the frame itself, in their background's colour: a box drawn over the
       // video later comes out a shade off after the render's colour conversion.
-      const erase = (adaptationOf(item, p.adaptation)?.adaptation?.media || []).filter(m => m.kind === 'text' && m.bg && m.box);
+      // So is what a file replaces ("over"), so the file shows whole in its place.
+      const erase = (adaptationOf(item, p.adaptation)?.adaptation?.media || []).filter(m => m.box && ((m.kind === 'text' && m.bg) || (m.ref && m.over?.length && m.style !== 'card')));
       if (erase.length) {
         const scale = Math.max(1080 / source.width, 1920 / source.height);
         const ox = (source.width * scale - 1080) / 2;
@@ -594,7 +596,7 @@ async function fetchOriginal(p) {
           const x = Math.max(0, Math.floor(sx(m.box.x))); const y = Math.max(0, Math.floor(sy(m.box.y)));
           const w = Math.min(source.width - x, Math.ceil(sx(m.box.x + m.box.w)) - x); const h = Math.min(source.height - y, Math.ceil(sy(m.box.y + (m.box.h || 10))) - y);
           // The colour right around the old words, read from this frame: the plan's colour can be a shade off.
-          const colour = (await ringColour(frameFile, { x, y, w, h }, source)) || m.bg.replace('#', '');
+          const colour = (await ringColour(frameFile, { x, y, w, h }, source)) || String(m.bg || '#FFFFFF').replace('#', '');
           boxes.push(`drawbox=x=${x}:y=${y}:w=${w}:h=${h}:color=0x${colour}@1:t=fill`);
         }
         await sh('ffmpeg', ['-v', 'error', '-y', '-i', frameFile, '-vf', boxes.join(','), path.join(tmp, 'still-clean.png')]);

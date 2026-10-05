@@ -317,7 +317,8 @@ test('a picture with the original sound: the photo covers the one in the frame, 
   production.setOriginalSource(async (it, tmp) => {
     const v = path.join(tmp, 'video.mp4');
     // A white template with black words where R2 is (canvas 46.8-94.5% across, 19-24.5% down: 168-340, 121-157 here).
-    ff(['-f', 'lavfi', '-i', 'color=c=white:s=360x640:r=30', '-f', 'lavfi', '-i', 'sine=frequency=300', '-t', '7.2', '-vf', 'drawbox=x=170:y=124:w=168:h=30:c=black:t=fill',
+    // And a dark photo where R1 is (18.8-46.4% across, 11.1-38.3% down: 67-167, 71-245).
+    ff(['-f', 'lavfi', '-i', 'color=c=white:s=360x640:r=30', '-f', 'lavfi', '-i', 'sine=frequency=300', '-t', '7.2', '-vf', 'drawbox=x=170:y=124:w=168:h=30:c=black:t=fill,drawbox=x=75:y=80:w=80:h=150:c=0x203060:t=fill',
       '-pix_fmt', 'yuv420p', '-shortest', v]);
     return { video: v, watermark: false };
   });
@@ -336,6 +337,8 @@ test('a picture with the original sound: the photo covers the one in the frame, 
   // The old words are painted out in the frame itself, in the colour around them (canvas 763,418 is 254,139 in the 360×640 source).
   const pixel = [...execFileSync('ffmpeg', ['-v', 'error', '-ss', '1', '-i', path.join(UPLOAD_DIR, p.upload), '-frames:v', '1', '-vf', 'crop=2:2:254:138,format=rgb24', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'])];
   assert.ok(pixel.every(v => v >= 240), `painted out: ${pixel}`);
+  const under = [...execFileSync('ffmpeg', ['-v', 'error', '-ss', '1', '-i', path.join(UPLOAD_DIR, p.upload), '-frames:v', '1', '-vf', 'crop=2:2:110:150,format=rgb24', '-f', 'rawvideo', 'pipe:1'])];
+  assert.ok(under.every(v => v >= 240), `the photo it replaces is painted out too: ${under}`);
   assert.deepEqual(JSON.parse(p.outputs).map(o => o.label).filter(l => l !== 'Contact sheet'), ['Video 9:16', 'Static 9:16']);
   assert.deepEqual(JSON.parse(p.overlay).beats, [], 'the words are placed in the picture, not as a top caption');
   assert.deepEqual(JSON.parse(p.qa).videos[JSON.parse(p.outputs)[0].file].checks.find(c => c.name === 'Movement'), { name: 'Movement', status: 'pass', note: 'a still picture, as planned' });
@@ -343,7 +346,7 @@ test('a picture with the original sound: the photo covers the one in the frame, 
   assert.deepEqual(layers.map(l => [l.kind, l.start, l.end]), [['photo', 0, 7.2], ['text', 0, 7.2]], 'a picture shows everything at once');
   const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${p.id}`, 'authors', 'main.svml'), 'utf8');
   assert.match(svml, /<space:Frame id="layer-1-frame" within=\{vertical\} left="18\.8%" top="11\.1%" right="46\.4%" bottom="38\.3%"\/>/, 'exactly over the photo in the frame');
-  assert.match(svml, /<media-track:Item id="layer-1-item" image=\{layer-1\} extent=\{layer-1-extent\} frame=\{layer-1-frame\} start="0s" end="7\.2s" appearance=\{look\.media\.layer-fill\}\/>/, 'the photo fills the box it covers');
+  assert.match(svml, /<media-track:Item id="layer-1-item" image=\{layer-1\} extent=\{layer-1-extent\} frame=\{layer-1-frame\} start="0s" end="7\.2s" appearance=\{look\.media\.layer-fit\}\/>/, 'the photo shows whole in the place it takes');
   assert.doesNotMatch(svml, /layer-2-bg/, 'no box over the video: the frame is clean already');
   assert.match(svml, /<asset:Font id="layer-font" src="[^"]*\/fonts\/BarlowCondensed-Bold\.ttf"/);
   assert.match(svml, /<typo:Style id="layer-2-style" recipe=\{look\.text\.layer-2\} font=\{layer-font\}>\n {4}<typo:Fill color="#020202"\/>/);
@@ -353,7 +356,8 @@ test('a picture with the original sound: the photo covers the one in the frame, 
   const recipes = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${p.id}`, 'recipes.svs'), 'utf8');
   assert.match(recipes, /text\.layer-2 \{ stack-order: 45; size: \d+; weight: 700; line-height: 1\.02; tracking: 0\.3; align: start;/);
   assert.match(recipes, /media\.layer-patch \{ stack-order: 30; fit: stretch;/);
-  assert.match(recipes, /media\.layer-fill \{ stack-order: 20; fit: cover;/);
+  assert.match(recipes, /media\.layer-fit \{ stack-order: 35; fit: contain;/);
+  assert.deepEqual(JSON.parse(p.layers).map(l => [l.kind, Boolean(l.cleared)]), [['photo', true], ['text', false]]);
 
   page = (await get(`/radar/${itemId}`)).text;
   const from = page.indexOf(`id="msg-${answer.id}"`);
@@ -376,6 +380,19 @@ test('the regions of a picture: a photo block and its label found by colour; bar
   assert.deepEqual([found[1].box.x, found[1].box.y, found[1].ink], [46.8, 19, '#000000'], 'words of a line and two lines become one label');
   assert.match(found[1].bg, /^#F[D-F]F[D-F]F[D-F]$/, 'on white (as ffmpeg draws it)');
   assert.match(material.gridHtml('frame.jpg', found), /<rect x="19\.4%" y="11\.7%" width="26\.4%" height="26%" fill="none" stroke="#00C853"/);
+});
+
+test('a file placed over something in the picture is used once: a second copy elsewhere is dropped', async () => {
+  const c = await import('../lib/claude.js');
+  const over = { ref: 'M2', kind: 'photo', over: ['R1'], box: { x: 18.8, y: 11.1, w: 27.6, h: 27.2 }, start: 0, end: 9.1 };
+  const card = { ref: 'M2', kind: 'photo', box: { x: 46, y: 12, w: 20, h: null }, start: 0, end: 9.1 };
+  const words = { kind: 'text', text: 'you finding about the FeedMe App', over: ['R2'], box: { x: 46.2, y: 18.4, w: 48.9, h: 6.7 }, start: 0, end: 9.1 };
+  const other = { ref: 'M1', kind: 'photo', box: { x: 5, y: 60, w: 20 }, start: 0, end: 3 };
+  assert.deepEqual(c.oneCopy([words, over, card, other]), [words, over, other], 'Radar #72: the card copy goes, the rest stays');
+  assert.deepEqual(c.oneCopy([card, { ...card, start: 5 }]), [card, { ...card, start: 5 }], 'two copies the team placed freely both stay');
+  const cleaned = c.cleanMedia([{ ref: 'M1', over: 'R1' }, { ref: 'M1', box: { x: 50, y: 10, w: 20 } }],
+    [{ ref: 'M1', kind: 'photo', name: 'a.jpg', meta: {} }], [{ id: 'R1', kind: 'picture', box: { x: 10, y: 10, w: 20, h: 20 }, ink: null, bg: '#FFFFFF' }]);
+  assert.deepEqual(cleaned.map(x => x.over || null), [['R1']], 'and when a plan is cleaned');
 });
 
 test('deleting the save removes its material', async () => {
