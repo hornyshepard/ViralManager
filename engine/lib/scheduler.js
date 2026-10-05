@@ -17,13 +17,15 @@ const HOUR = 3600 * 1000;
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const KEEP_BACKUPS = 14;
 
+// The sprint variants under test, and every production whose TikTok post was linked on its page (lib/posted.js).
 export async function pullAllMetrics() {
   const { pullSprint } = await import('../routes/sprints.js');
+  const posted = await import('./posted.js');
   const sprints = all(`SELECT DISTINCT s.id FROM sprints s JOIN variants v ON v.sprint_id = s.id
                        WHERE s.status IN ('live', 'review') AND v.tiktok_video_id IS NOT NULL`);
   let n = 0;
   for (const s of sprints) n += await pullSprint(s.id);
-  return n;
+  return n + await posted.pullAll();
 }
 
 export function backup(now = new Date()) {
@@ -48,7 +50,7 @@ export async function tick(now = new Date()) {
   const lastPull = Number(get('last_metrics_pull') || 0);
   if (account() && ms - lastPull >= 6 * HOUR) {
     set('last_metrics_pull', String(ms));
-    try { log('metrics', await pullAllMetrics(), 'variants updated'); }
+    try { log('metrics', await pullAllMetrics(), 'variants and posts updated'); }
     catch (e) { set('last_metrics_error', e.message); log('metrics failed:', e.message); }
   }
   // tensions, once a week from Monday 08:00, only if there are new saves since the last run
