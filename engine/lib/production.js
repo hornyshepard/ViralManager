@@ -415,19 +415,22 @@ export function exactOverlay(ad, duration) {
   const planned = Number(ad?.pacing?.duration_s) || Math.max(0, ...timed.map(b => claude.beatSpan(b.t)?.[1] || 0)) || duration;
   const k = planned > 0 ? duration / planned : 1;
   const r = v => Math.round(Math.min(duration, Math.max(0, v)) * 10) / 10;
-  let beats = timed.map((b, i) => {
+  // A text stays on screen until a beat brings different words, or to the end: a beat with no words of its own keeps
+  // the last ones. Found on 5 Oct 2026: the chat put the caption on its 0.3 s hook beat only, and nothing was drawn.
+  const beats = [];
+  timed.forEach((b, i) => {
     const span = claude.beatSpan(b.t) || [(i * planned) / timed.length, ((i + 1) * planned) / timed.length];
-    return { start: r(span[0] * k), end: r(span[1] * k), text: String(b.on_screen || '').trim() };
-  }).filter(b => b.text);
-  if (!beats.length && ad?.hook) beats = [{ start: 0, end: duration, text: String(ad.hook).trim() }];
-  // The same words on beats that follow each other stay on screen once, instead of popping in again at each beat.
-  beats = beats.reduce((out, b) => {
-    const last = out.at(-1);
-    if (last && last.text === b.text && b.start - last.end <= 0.2) last.end = Math.max(last.end, b.end); else out.push({ ...b });
-    return out;
-  }, []);
-  const style = beats.some(b => LONG_LINE(b.text)) ? 'caption' : 'white';
-  return { title: str(ad?.title), duration, beats: beats.slice(0, 8).map(b => ({ ...b, style })), cta: str(ad?.cta), caption: str(ad?.caption),
+    const text = String(b.on_screen || '').trim();
+    const last = beats.at(-1);
+    if (!text || text === last?.text) return;
+    const start = r(span[0] * k);
+    if (last) last.end = start;
+    beats.push({ start, end: duration, text });
+  });
+  if (!beats.length && ad?.hook) beats.push({ start: 0, end: duration, text: String(ad.hook).trim() });
+  const kept = beats.filter(b => b.end - b.start > 0);
+  const style = kept.some(b => LONG_LINE(b.text)) ? 'caption' : 'white';
+  return { title: str(ad?.title), duration, beats: kept.slice(0, 8).map(b => ({ ...b, style })), cta: str(ad?.cta), caption: str(ad?.caption),
     fit_note: '', kb_refs: [], exact: true };
 }
 

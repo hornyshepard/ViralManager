@@ -495,11 +495,22 @@ test('asked for the exact video, the chat plans route "original"; it is made fro
   production.setOriginalSource(null);
 });
 
-test('the exact words: times scaled to the video, repeated words kept on screen once, short words in the FeedMe style', () => {
-  const ad = { title: 't', hook: 'h', cta: 'just eat.', pacing: { duration_s: 10 },
+test('the exact words: times scaled to the video, each text held until the next, short words in the FeedMe style', async () => {
+  const ad = { title: 't', hook: 'h', cta: '', pacing: { duration_s: 10 },
     timed_beats: [{ t: '0-2s', on_screen: 'the chat says anything' }, { t: '2-5s', on_screen: 'the chat says anything' }, { t: '5-8s', on_screen: '' }, { t: 'end', on_screen: 'swipe. eat.' }] };
-  const o = production.exactOverlay(ad, 5);
-  assert.deepEqual(o.beats, [{ start: 0, end: 2.5, text: 'the chat says anything', style: 'white' }, { start: 3.8, end: 5, text: 'swipe. eat.', style: 'white' }]);
-  assert.equal(o.cta, 'just eat.');
+  assert.deepEqual(production.exactOverlay(ad, 5).beats, [{ start: 0, end: 3.8, text: 'the chat says anything', style: 'white' }, { start: 3.8, end: 5, text: 'swipe. eat.', style: 'white' }]);
   assert.deepEqual(production.exactOverlay({ hook: 'only a hook' }, 6).beats, [{ start: 0, end: 6, text: 'only a hook', style: 'white' }]);
+  // Production #9 (5 Oct 2026): the caption on the 0.3 s hook beat only, then beats without words. It stays to the end.
+  const words = 'pov: What im doing at 3am while my order is coming to me hahahah thanks feedme';
+  const nine = { title: '3am', cta: '', pacing: { duration_s: 9.1 }, timed_beats: [{ t: '0-0.3s', on_screen: words }, { t: '0.3-3s', on_screen: '' },
+    { t: '3-5.3s', on_screen: '' }, { t: '5.3-7.87s', on_screen: '' }, { t: '7.87-9.1s', on_screen: '' }] };
+  const o = production.exactOverlay(nine, 9.1);
+  assert.deepEqual(o.beats, [{ start: 0, end: 9.1, text: words, style: 'caption' }]);
+  const { suppliedSource } = await import('../lib/hypit-source.js');
+  const media = { kind: 'video', src: '../assets/upload.mp4', width: 1080, height: 1920, duration: 9.1, audio: true };
+  assert.match(suppliedSource(media, o, { assets: 'a' }).svml, /<typo:Area id="beat-1" placement=\{caption-frame\}[^>]*start="0\.1s" end="9\.1s">/);
+  // No words at all: the video as it is, with no empty words track (Hypit refuses one).
+  const bare = suppliedSource(media, { ...o, beats: [] }, { assets: 'a' }).svml;
+  assert.doesNotMatch(bare, /typo:Track|words\.track/);
+  assert.match(bare, /<film:Track source=\{shots\.audio\}\/>/);
 });

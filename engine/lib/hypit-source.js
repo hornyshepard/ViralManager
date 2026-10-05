@@ -192,10 +192,10 @@ const HEAD = `<?svml using="@hypit/markup@1"?>
 // charge. Both renders use the same clips, so the paid generation runs once.
 // `voice` adds the voice and its captions to the final render only: the footage without text has neither, because a
 // variant's new words would not match them. Its own sound then comes from `cleanAudio`, at the usual level.
-const FOOT = (audio, { clean = false, voice = false, cleanAudio = audio } = {}) => `  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
+// `words` false leaves out the words track: Hypit refuses a typography track with nothing in it.
+const FOOT = (audio, { clean = false, voice = false, cleanAudio = audio, words = true } = {}) => `  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
     <film:Track source={shots.visual}/>
-${audio ? `    <film:Track source={${audio}}/>\n` : ''}${voice ? '    <film:Track source={voice.audio}/>\n' : ''}    <film:Track source={words.track}/>
-${voice ? '    <film:Track source={captions.track}/>\n' : ''}  </film:Film>
+${audio ? `    <film:Track source={${audio}}/>\n` : ''}${voice ? '    <film:Track source={voice.audio}/>\n' : ''}${words ? '    <film:Track source={words.track}/>\n' : ''}${voice ? '    <film:Track source={captions.track}/>\n' : ''}  </film:Film>
   <render:Video id="final" composition={main.composition} timeline={program.timeline}/>
 ${clean ? `  <film:Film id="clean-film" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
     <film:Track source={shots.visual}/>
@@ -306,6 +306,7 @@ ${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot
 export function suppliedSource(media, overlay, { assets }) {
   const duration = Number(overlay.duration);
   const text = textLayers(overlay.beats, overlay.cta, duration);
+  const words = Boolean(text.beats.length || text.end);
   const photo = media.kind === 'photo';
   const source = photo
     ? `  <asset:Image id="upload" src="${esc(media.src)}"/>
@@ -325,7 +326,7 @@ export function suppliedSource(media, overlay, { assets }) {
   <space:Frame id="full" within={vertical} left="0%" top="0%" right="100%" bottom="100%"/>
   <media-track:Track id="shots" timeline={program.timeline} canvas={vertical}>
 ${item}
-  </media-track:Track>`, textBlock(text, assets), FOOT(!photo && media.audio ? 'shots.audio' : null)].join('\n');
+  </media-track:Track>`, ...(words ? [textBlock(text, assets)] : []), FOOT(!photo && media.audio ? 'shots.audio' : null, { words })].join('\n');
   return { svml, recipes: recipes({ width: CANVAS.width }) };
 }
 
