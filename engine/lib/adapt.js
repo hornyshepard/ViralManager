@@ -126,7 +126,8 @@ export const fitsHook = (from, to) => wordCount(firstLine(to)) <= 8 && wordCount
 export async function brandCheck(id, set, { rewrite = true } = {}) {
   try {
     const list = deepOf(analysisOf(id)).filter(e => e.x.set === set).map(e => e.x);
-    if (!list.length) return;
+    // A plan with no words on screen (the team asked for none) has no hook to test.
+    if (!list.some(x => x.hook)) return;
     const items = list.map(x => ({ kind: 'concept', text: x.hook, format: x.format, mechanism: x.idea }));
     const verdicts = await trace.context({ task: 'swap', ref_id: id }, () => claude.swapTest(items, brandText()));
     updateSet(id, set, (x, k) => (verdicts[k] ? { ...x, swap_test: verdicts[k] } : x));

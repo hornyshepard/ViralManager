@@ -284,7 +284,8 @@ export function cleanMedia(v, material = []) {
   }).filter(Boolean);
 }
 
-export function cleanDeep(x, original = null, kbNotes = [], material = []) {
+// In the chat a plan may have no hook: the team can ask for a video with no words on screen (5 Oct 2026, Radar #69).
+export function cleanDeep(x, original = null, kbNotes = [], material = [], { chat = false } = {}) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
   let route = playbook.pick(x.route, ADAPT.routes);
   let format = playbook.pick(x.format, ADAPT.formats);
@@ -316,7 +317,7 @@ export function cleanDeep(x, original = null, kbNotes = [], material = []) {
   };
   const media = material.length ? cleanMedia(x.media, material) : [];
   if (media.length) out.media = media;
-  return out.title && out.hook && timed.length ? out : null;
+  return out.title && (out.hook || chat) && timed.length ? out : null;
 }
 
 // "0-2s", "2–8 s", "8.5s-10s" → [start, end]; anything else → null.
@@ -431,7 +432,7 @@ const adaptKeys = (kbNotes, { chat = false, material = false } = {}) => `title (
 funnel ("TOFU", "MOFU" or "BOFU", as the rulebook's funnel section defines them), use ("organic", "ad" or "both"),
 format ("video", "photo" or "carousel"), route ("generate": AI footage made in the platform; "film": the team films it with a phone; "photo": the team takes the photo or photos${chat ? '; "original": the saved video itself, with the on_screen words over it, only when the team asks for it' : ''}),
 beats (array of {t (the time span in OUR version, e.g. "0-1.5s"), role (the job of the original's beat at that point: hook, setup, turn, payoff, end card…), ours (what happens in our version: what the camera sees, who does what), on_screen (the exact on-screen text; empty when there is none)}: one per beat of the original, in order),
-hook (the first on-screen text; its first line at most 8 words${chat ? ", unless they are the team's own words" : ''}; \\n for a line break), caption (under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words),
+hook (the first on-screen text; its first line at most 8 words${chat ? ", unless they are the team's own words; empty when the team asked for no words on screen" : ''}; \\n for a line break), caption (under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words),
 pacing {duration_s, cuts, words_per_second (0 when nobody speaks)}: our version's, matched to the original's,
 sound {kind ("tiktok": the original's song, added in TikTok when posting; or "ambience"), name (the song's name exactly as given above, or the ambience in a few words), note (one sentence: how it lands, or why no song)},
 film_list (for route film or photo, else an empty array: what the team shoots, in order, plain enough for someone with a phone: array of {shot, framing (e.g. "close-up, phone at chest height, vertical"), duration_s, who (who is in it), props, tip}),
@@ -474,7 +475,7 @@ export async function adaptChat({ item, analysis: a, brand, pack = null, images 
   const { pack: p, original } = adaptInputs({ pack, count: 1 });
   const last = [...messages].reverse().find(m => m.role === 'user');
   const clean = r => {
-    const plan = r?.plan ? cleanDeep(r.plan, original, kbNotes, material) : null;
+    const plan = r?.plan ? cleanDeep(r.plan, original, kbNotes, material, { chat: true }) : null;
     return { reply: str(r?.reply, 1500).trim() || (plan ? `Here is a plan: ${plan.title}.` : ''), plan, needs: cleanNeeds(r?.needs) };
   };
   if (modes.claude === 'demo') {
@@ -501,7 +502,7 @@ ${materialBlock}
 Answer the last message as the brand's strategist. Write ONE adaptation plan that does exactly what they asked, rebuilt on the original's timed structure. When something is missing, still give your best plan and list what you need. When they ask to change an earlier plan, return the whole plan again with the change.
 ${adaptRules(maxSeconds, photoSeconds, { chat: true })}
 Return a JSON object with keys:
-reply (2-5 short sentences to the team: what you made, plus the one risk sentence when there is one, or the one question that blocks you; plain text, no markdown),
+reply (2-5 short sentences to the team: what you made, plus the one risk sentence when there is one, or the one question that blocks you; plain text, no markdown. You only write the plan: the team saves it and starts the video with a button, so never say it is rendering, sent or made),
 plan (one adaptation, or null when nothing can be planned yet; an object with keys: ${adaptKeys(kbNotes, { chat: true, material: material.length > 0 })}),
 needs (array of what you need from the team to deliver this plan, each {kind ("film": footage or photos to shoot; "send": material to send, such as existing footage, a screenshot or a file; "confirm": a fact to confirm; "decide": a decision to take), item (one concrete line, e.g. "10 s of the lunch table from above, phone vertical")}; empty when nothing is missing).`,
   { maxTokens: 32000, effort: 'medium', timeoutMs: 600000, images, task: 'adapt_chat' });

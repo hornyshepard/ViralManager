@@ -195,7 +195,7 @@ export function radarSource(a, ad, { duration = null } = {}) {
 ${ad.timed_beats.map(b => `  ${b.t || '?'} · ${b.role || '-'} · ${b.ours}${b.on_screen ? ` · on screen: "${b.on_screen}"` : ''}`).join('\n')}
 - Pacing target: ${sec(p.duration_s)} s, ${sec(p.cuts)} cuts, ${sec(p.words_per_second)} spoken words a second${o ? ` (the original: ${claude.pacingText(o)})` : ''}.
 - Sound: ${ad.sound ? `${ad.sound.kind === 'tiktok' ? `the TikTok sound "${ad.sound.name}", added when posting: leave room for it, no music in the video` : `ambience: ${ad.sound.name}`}${ad.sound.note ? `. ${ad.sound.note}` : ''}` : '-'}
-- Hook: ${ad.hook} | caption: ${ad.caption || '-'} | end card: ${ad.cta || '-'}
+- Hook: ${ad.hook || 'none: the team asked for no words on screen'} | caption: ${ad.caption || '-'} | end card: ${ad.cta || '-'}
 - Why: ${ad.why || '-'}
 - Risk to avoid: ${ad.risk || '-'}${ad.film_list?.length ? `\n- What the team was asked to film: ${ad.film_list.map(f => `${f.shot}${f.duration_s ? ` (${f.duration_s} s)` : ''}`).join('; ')}` : ''}`;
 }
