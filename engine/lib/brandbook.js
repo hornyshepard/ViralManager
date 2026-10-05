@@ -3,7 +3,7 @@
 // by chapter, with its pages. It is reference, never a rule: it is not in the rulebook, and no prompt gets it by default,
 // so it never steers how a save is analysed, adapted or produced. The platform takes from it only what a job needs:
 // - the drawings: lib/statics.js and lib/hypit-source.js take their colours (COLOURS), typefaces (FONTS) and the widths
-//   to break lines with (emWidth), and the statics sign with FACE;
+//   to break lines with (emWidth), and a static signs with FACE when a person ticks it;
 // - the adaptation chat gets kitText() only when the team's message asks about colours, fonts, the logo, the mascot or
 //   the brand book (asksForKit);
 // - people read it on /brand/book, and other tools fetch /brand/book.json.

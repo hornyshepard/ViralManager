@@ -28,8 +28,10 @@ test('the brand book is knowledge, not a rule: the rulebook and its prompts stay
   assert.equal(db.applyBrandBook, undefined, 'nothing writes the book into the rulebook');
   const sections = db.all('SELECT section FROM brand_rules').map(r => r.section);
   assert.ok(!sections.some(s => /brand book|Code: the face|Code: imagery|Code: layout|Code: merch|Code: name$|Product:/i.test(s)), 'no brand book section in the rulebook');
-  assert.equal(db.one(`SELECT rule FROM brand_rules WHERE section = 'Code: colours'`).rule, 'Cream #FCF1D4, ink #16100C, coral #FF5C5C (from the site).', 'the team\'s own row, untouched');
-  assert.doesNotMatch(db.brandText(), /Lilita|#FF2F89|A wink says plenty|feedmeplzthanks\.com|Say less\. Mean it/, 'no prompt gets the book through the rulebook');
+  // Two facts the team corrected from the book (Dumitru, 5 Oct 2026): short rows, the rest stays on the Brand book tab.
+  assert.match(db.one(`SELECT rule FROM brand_rules WHERE section = 'Code: colours'`).rule, /^Cream #FCF1D4, ink #16100C, pink #FF2F89 \(from the FeedMe brand book; the whole palette is on the Brand book tab\)\.$/);
+  assert.match(db.one(`SELECT rule FROM brand_rules WHERE section = 'Code: typeface'`).rule, /^Lilita One for headlines, Onest for text \(from the FeedMe brand book; see the Brand book tab\)\.$/);
+  assert.doesNotMatch(db.brandText(), /A wink says plenty|Say less\. Mean it|Phone down, dinner on|Big appetite|the brand's mark and monogram|FEEDME BRAND KIT/, 'no prompt gets the book through the rulebook');
 });
 
 test('the kit: colours, typefaces, the face as the monogram, the name and where the mascot lives; asked for in words', () => {
@@ -72,14 +74,19 @@ test('the Brand book tab shows the kit and the chapters; the rulebook tab says i
   } finally { server.close(); }
 });
 
-test('the statics: the brand book\'s pink, and the original face beside "Feed Me"; an old coral static is drawn on pink', () => {
+test('the statics: the brand book\'s pink; "Feed Me", with the original face only when ticked; an old coral static is drawn on pink', async () => {
   assert.deepEqual(statics.BRAND, { ink: '#16100C', cream: '#FCF1D4', pink: '#FF2F89' });
   assert.deepEqual(Object.keys(statics.COLOURS), ['cream', 'pink', 'ink']);
   assert.ok(fs.readFileSync(book.FACE.file, 'utf8').includes('fill="#FF5087"'), 'the face, with its tongue pink');
 
   fs.writeFileSync(path.join(UPLOAD_DIR, 'x.jpg'), 'x');
+  const plain = statics.designOf({ design: JSON.stringify({ words: { headline: 'dinner, decided', cta: 'Sign up' }, pictures: { main: { file: 'x.jpg', w: 10, h: 10 } } }) });
+  assert.equal(plain.face, false, 'the face is off until a person ticks it');
+  const unsigned = statics.pageHtml(plain, 'headline', '9:16');
+  assert.match(unsigned, /<span class="mark ">Feed Me<\/span>/);
+  assert.doesNotMatch(unsigned, /face\.svg/);
   const d = statics.designOf({ design: JSON.stringify({ words: { headline: 'dinner, decided', cta: 'Sign up', points: ['a', 'b', 'c'] },
-    pictures: { main: { file: 'x.jpg', w: 10, h: 10 } }, colour: 'coral' }) });
+    pictures: { main: { file: 'x.jpg', w: 10, h: 10 } }, colour: 'coral', face: true }) });
   assert.equal(d.colour, 'pink');
   const face = /<span class="face( tile)?"><img src="file:[^"]+\/public\/feedme\/face\.svg" alt=""><\/span>Feed Me<\/span>/;
   const photo = statics.pageHtml(d, 'headline', '9:16');
@@ -91,6 +98,14 @@ test('the statics: the brand book\'s pink, and the original face beside "Feed Me
   const minimal = statics.pageHtml(d, 'minimal', '1:1');
   assert.match(minimal, /body\{background:var\(--pink\)/);
   assert.match(minimal, /class="cta on-pink"/);
+
+  // The tick on the static's page: saved with the layouts, off when unticked.
+  const production = await import('../lib/production.js');
+  const id = await statics.create({ headline: 'dinner, decided' });
+  statics.save(id, { layouts_sent: '1', layout: ['minimal'], size: ['1:1'], face: '1' });
+  assert.equal(statics.designOf(production.get(id)).face, true);
+  statics.save(id, { layouts_sent: '1', layout: ['minimal'], size: ['1:1'] });
+  assert.equal(statics.designOf(production.get(id)).face, false);
 });
 
 test('the video words: the pink accent, with "coral" from older scripts still drawn in pink', () => {

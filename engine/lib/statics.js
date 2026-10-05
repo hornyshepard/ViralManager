@@ -2,7 +2,7 @@
 // layouts, never a vendor's). A static is a production of kind 'static'. Its words come from an ad suggestion
 // (lib/ads.js: hook, headline, button, voucher) or are typed; its picture is an upload or a still from a finished video.
 // A person picks the layouts and the sizes, edits the words, then draws them. Each layout is a small HTML page in the
-// FeedMe codes (lib/brandbook.js: Lilita One and Onest; ink, cream and pink; signed with the face), screenshotted by
+// FeedMe codes (lib/brandbook.js: Lilita One and Onest; ink, cream and pink; the face only when ticked), screenshotted by
 // headless Chrome like a carousel slide
 // (lib/carousel.js), at 1080×1920, 1080×1350 and 1080×1080, words inside each frame's safe zone. Free.
 // The rules hold here, not only in the prompt: an ad names only its own voucher, never "up to"; no made-up customers;
@@ -63,7 +63,7 @@ export const voucherLine = v => `€${v} voucher when you create your account in
 const blank = () => ({
   words: { headline: '', sub: '', cta: 'Download', voucher: null, big: '', points: ['', '', ''], before: 'Before', after: 'After' },
   comment: { handle: '', text: '', real: false }, pictures: { main: null, second: null, screen: null },
-  layouts: [], sizes: Object.keys(SIZES), colour: 'cream', mascot: false, no_ai_customer: false, ad: null,
+  layouts: [], sizes: Object.keys(SIZES), colour: 'cream', mascot: false, face: false, no_ai_customer: false, ad: null,
 });
 // A static saved before the brand book has the Minimal layout on 'coral': it is drawn on pink.
 export function designOf(p) {
@@ -255,6 +255,7 @@ export function save(id, body = {}) {
     d.layouts = listOf(body.layout ?? [], Object.keys(LAYOUTS));
     d.sizes = listOf(body.size ?? [], Object.keys(SIZES));
     d.mascot = body.mascot === '1';
+    d.face = body.face === '1';
     d.no_ai_customer = body.no_ai_customer === '1';
     for (const [slot, pic] of Object.entries(d.pictures)) if (pic && !pic.from) pic.ai = body[`ai_${slot}`] === '1';
   }
@@ -355,13 +356,13 @@ const cssUrl = file => pathToFileURL(file).href.replace(/['"()\\\s]/g, c => `%${
 const pic = (d, slot) => (d.pictures[slot] ? url(path.join(UPLOAD_DIR, path.basename(d.pictures[slot].file))) : '');
 const text = s => esc(s);
 
-// The parts every layout shares: the signature, the button, BLOB when ticked, and the voucher's meaning.
-// The signature is the brand book's face beside the everyday name (the rulebook's "Code: the face"): the face as it is on
-// a light ground (`ink`: the words are ink), and as the app icon, on a cream tile, over a photo or on ink, where its ink
-// would not show. The face is the original vector, never redrawn.
+// The parts every layout shares: the name, the button, BLOB when ticked, and the voucher's meaning.
+// The name is "Feed Me", typeset. A person can tick the face (the brand book's mark, lib/brandbook.js) to sign beside it:
+// as it is on a light ground (`ink`: the words are ink), and as the app icon, on a cream tile, over a photo or on ink,
+// where its ink would not show. It is the original vector, never redrawn, and never added unless ticked.
 function foot(d, f, { ink = false, pinkBg = false } = {}) {
   const w = d.words;
-  return `<div class="foot"><span class="mark ${ink ? 'ink' : ''}"><span class="face ${ink ? '' : 'tile'}"><img src="${url(FACE.file)}" alt=""></span>${text(NAME.everyday)}</span>${w.cta ? `<span class="cta ${pinkBg ? 'on-pink' : ''}">${text(w.cta)}</span>` : ''}
+  return `<div class="foot"><span class="mark ${ink ? 'ink' : ''}">${d.face ? `<span class="face ${ink ? '' : 'tile'}"><img src="${url(FACE.file)}" alt=""></span>` : ''}${text(NAME.everyday)}</span>${w.cta ? `<span class="cta ${pinkBg ? 'on-pink' : ''}">${text(w.cta)}</span>` : ''}
     ${d.mascot && f.blob ? '<i class="blob"></i>' : ''}</div>
     ${w.voucher ? `<p class="fine ${ink ? 'ink' : ''}">${text(voucherLine(w.voucher))}</p>` : ''}`;
 }

@@ -517,7 +517,7 @@ test('the exact words: times scaled to the video, each text held until the next,
 
 // ---------------------------------------------------------------- the brand book: knowledge, looked up when asked
 test('the brand book reaches the chat only when the team asks about colours, fonts, the logo or the mascot', async () => {
-  const kit = /FEEDME BRAND KIT|#FF2F89|Lilita One|A wink says plenty/;
+  const kit = /FEEDME BRAND KIT|the brand's mark and monogram|A wink says plenty/;
   assert.ok(calls.length > 5);
   for (const c of calls) assert.doesNotMatch(c.prompt, kit, `not in a ${c.task} that did not ask for it`);
   answers.chat = { reply: 'The end card in cream and ink, the voucher in pink, the face beside the name.', plan: null, needs: [] };
