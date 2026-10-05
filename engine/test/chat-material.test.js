@@ -316,7 +316,9 @@ test('a picture with the original sound: the photo covers the one in the frame, 
 
   production.setOriginalSource(async (it, tmp) => {
     const v = path.join(tmp, 'video.mp4');
-    ff(['-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=300', '-t', '7.2', '-pix_fmt', 'yuv420p', '-shortest', v]);
+    // A white template with black words where R2 is (canvas 46.8-94.5% across, 19-24.5% down: 168-340, 121-157 here).
+    ff(['-f', 'lavfi', '-i', 'color=c=white:s=360x640:r=30', '-f', 'lavfi', '-i', 'sine=frequency=300', '-t', '7.2', '-vf', 'drawbox=x=170:y=124:w=168:h=30:c=black:t=fill',
+      '-pix_fmt', 'yuv420p', '-shortest', v]);
     return { video: v, watermark: false };
   });
   const r = await post(`/radar/${itemId}/chat/${answer.id}/make`);
@@ -331,7 +333,7 @@ test('a picture with the original sound: the photo covers the one in the frame, 
 
   const meta = JSON.parse(p.upload_meta);
   assert.deepEqual([meta.still, meta.audio, meta.duration, meta.erased], [2.5, true, 7.2, true], 'the frame at 2.5 s, held 7.2 s, over the original sound');
-  // The old words are painted out in the frame itself, in their background's colour (canvas 763,418 is 254,139 in the 360×640 source).
+  // The old words are painted out in the frame itself, in the colour around them (canvas 763,418 is 254,139 in the 360×640 source).
   const pixel = [...execFileSync('ffmpeg', ['-v', 'error', '-ss', '1', '-i', path.join(UPLOAD_DIR, p.upload), '-frames:v', '1', '-vf', 'crop=2:2:254:138,format=rgb24', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'])];
   assert.ok(pixel.every(v => v >= 240), `painted out: ${pixel}`);
   assert.deepEqual(JSON.parse(p.outputs).map(o => o.label).filter(l => l !== 'Contact sheet'), ['Video 9:16', 'Static 9:16']);

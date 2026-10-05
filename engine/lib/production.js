@@ -533,6 +533,21 @@ const defaultOriginal = async (item, dir) => {
 let originalSource = defaultOriginal;
 export const setOriginalSource = fn => { originalSource = fn || defaultOriginal; };
 
+// The median colour of a thin band just outside a box of a picture (above and below it), as hex without "#".
+async function ringColour(file, b, size) {
+  const bands = [[b.y - 6, 4], [b.y + b.h + 2, 4]].filter(([y, h]) => y >= 0 && y + h <= size.height);
+  const px = [];
+  for (const [y, h] of bands) {
+    try {
+      const raw = await sh('ffmpeg', ['-v', 'error', '-i', file, '-vf', `crop=${Math.max(2, b.w)}:${h}:${b.x}:${y},format=rgb24`, '-f', 'rawvideo', 'pipe:1']);
+      for (let i = 0; i + 2 < raw.length; i += 3) px.push([raw[i], raw[i + 1], raw[i + 2]]);
+    } catch { /* a band outside the picture */ }
+  }
+  if (!px.length) return null;
+  const mid = k => px.map(c => c[k]).sort((a, b) => a - b)[Math.floor(px.length / 2)];
+  return [0, 1, 2].map(k => mid(k).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
 async function fetchOriginal(p) {
   const item = one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `original-${p.id}-`));
@@ -558,10 +573,14 @@ async function fetchOriginal(p) {
         const oy = (source.height * scale - 1920) / 2;
         const sx = v => ((v / 100) * 1080 + ox) / scale;
         const sy = v => ((v / 100) * 1920 + oy) / scale;
-        const boxes = erase.map(m => {
+        const boxes = [];
+        for (const m of erase) {
           const x = Math.max(0, Math.floor(sx(m.box.x))); const y = Math.max(0, Math.floor(sy(m.box.y)));
-          return `drawbox=x=${x}:y=${y}:w=${Math.ceil(sx(m.box.x + m.box.w)) - x}:h=${Math.ceil(sy(m.box.y + (m.box.h || 10))) - y}:color=0x${m.bg.replace('#', '')}@1:t=fill`;
-        });
+          const w = Math.min(source.width - x, Math.ceil(sx(m.box.x + m.box.w)) - x); const h = Math.min(source.height - y, Math.ceil(sy(m.box.y + (m.box.h || 10))) - y);
+          // The colour right around the old words, read from this frame: the plan's colour can be a shade off.
+          const colour = (await ringColour(frameFile, { x, y, w, h }, source)) || m.bg.replace('#', '');
+          boxes.push(`drawbox=x=${x}:y=${y}:w=${w}:h=${h}:color=0x${colour}@1:t=fill`);
+        }
         await sh('ffmpeg', ['-v', 'error', '-y', '-i', frameFile, '-vf', boxes.join(','), path.join(tmp, 'still-clean.png')]);
         fs.renameSync(path.join(tmp, 'still-clean.png'), frameFile);
       }
