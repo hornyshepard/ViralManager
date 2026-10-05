@@ -17,6 +17,8 @@ import { labelText, ticked } from '../lib/ailabel.js';
 import { sourceLabel } from '../lib/production.js';
 import { slideViewer, slideCount } from './carousels.js';
 import { cleanBox } from './clean.js';
+import { staticsButton } from './statics.js';
+import * as reframe from '../lib/reframe.js';
 import { spawn } from '../lib/jobs.js';
 import { pinnedBlock } from './library.js';
 
@@ -39,7 +41,8 @@ const titleOf = u => u.analysis.format_name || u.item.author_name || `Radar save
 const anchorLine = a => (a?.anchor ? anchorText(a) : '');
 const kindText = x => (x.variant ? `Variant${x.axis ? ` · ${x.axis}` : ''}`
   : x.p.kind === 'generate' ? `Generated${x.p.mascot ? ' · with BLOB' : ''}` : x.p.kind === 'upload' ? sourceLabel(x.p)
-  : x.p.kind === 'carousel' ? `Carousel · ${x.outputs.filter(o => o.slide).length || (json(x.p.slides, []) || []).length} slides` : String(x.p.kind));
+  : x.p.kind === 'carousel' ? `Carousel · ${x.outputs.filter(o => o.slide).length || (json(x.p.slides, []) || []).length} slides`
+  : x.p.kind === 'static' ? `Static ad · ${plural(x.outputs.filter(o => o.kind === 'image').length, 'image')}` : String(x.p.kind));
 const song = p => (p.song_kind === 'tiktok' ? `TikTok sound: ${p.song_title}` : p.song_kind === 'file' ? `Song file: ${p.song_title}` : 'No song yet');
 const cost = p => (p.status === 'done' ? usd(p.cost_usd) : p.kind === 'generate' && p.estimate_usd !== null && p.estimate_usd !== undefined ? `about ${usd(p.estimate_usd)}` : '–');
 
@@ -57,8 +60,9 @@ function media(x, { big = false } = {}) {
   return html`<div class="piece-empty small muted">${x.p.status === 'done' ? 'No file' : x.p.stage || (x.p.script_status === 'pending' ? 'Claude is writing the shot list' : 'Not made yet')}</div>`;
 }
 
-// A carousel offers its preview, the zip and its videos, not one button per slide.
-const shown = x => x.outputs.map((o, k) => ({ ...o, k })).filter(o => x.p.kind !== 'carousel' || o.kind === 'zip' || o.kind === 'video');
+// A carousel offers its preview, the zip and its videos, not one button per slide; a static, its zip (its page has each image).
+const shown = x => x.outputs.map((o, k) => ({ ...o, k })).filter(o => (x.p.kind !== 'carousel' || o.kind === 'zip' || o.kind === 'video')
+  && (x.p.kind !== 'static' || o.kind === 'zip'));
 const downloads = x => html`<div class="row downloads">${x.p.kind === 'carousel' && x.image !== null ? html`<button type="button" class="button small" data-slides="slides-${x.id}">Preview slides</button>` : ''}${shown(x).map(({ k, ...o }) => html`<a class="button small" href="/productions/${x.id}/file/${k}?download=1">${o.kind === 'sheet' ? 'Contact sheet' : `Download ${String(o.label || o.kind).toLowerCase()}`}</a>`)}</div>`;
 
 function pieceCard(x) {
@@ -76,6 +80,7 @@ function pieceCard(x) {
       ${x.anchor?.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(x.anchor)}</dd>` : ''}
     </dl>
     ${x.outputs.length ? downloads(x) : ''}
+    ${reframe.can(x.p) ? reframe.button(x.p, { back: `/units/${x.p.radar_item_id}#piece-${x.id}` }) : ''}
   </article>`;
 }
 
@@ -103,7 +108,7 @@ const exampleView = w => html`<li class="example">
 
 const copyText = a => `${a.primary_text}\n\nHeadline: ${a.headline}\nButton: ${a.cta_button}`;
 
-function adCard(a, n, verdict, examples, u) {
+function adCard(a, n, verdict, examples, u, setId) {
   const piece = a.creative.use === 'new' ? null : u.pieces.find(x => x.id === a.creative.use);
   const based = a.based_on.map(id => examples.get(id)).filter(Boolean);
   return html`<article class="card ad" id="ad-${n}">
@@ -126,6 +131,7 @@ function adCard(a, n, verdict, examples, u) {
     ${based.length ? html`<div class="based"><p class="small"><b>Based on</b>${a.why_based ? `: ${a.why_based}` : ''}</p><ul class="examples">${based.map(exampleView)}</ul></div>`
       : examples.size ? html`<p class="small muted">Based on no winning ad from the library.</p>` : ''}
     ${a.issues.length ? html`<details><summary class="warn-text">${plural(a.issues.length, 'check')} to read</summary><ul class="small plain">${a.issues.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
+    ${staticsButton(setId, n - 1)}
   </article>`;
 }
 
@@ -155,7 +161,7 @@ function adSet(set, u) {
       <ul class="small plain">${AFTER_LAUNCH.map(x => html`<li>${x}</li>`)}</ul>
       <details><summary>Before launch</summary><ul class="small plain">${BEFORE_LAUNCH.map(x => html`<li>${x}</li>`)}</ul></details>
     </div>
-    <div class="ad-cards">${list.map((a, i) => adCard(a, i + 1, swap[i] || null, examples, u))}</div>
+    <div class="ad-cards">${list.map((a, i) => adCard(a, i + 1, swap[i] || null, examples, u, set.id))}</div>
     <p class="small muted">${libraryLine(set)} Written ${localTime(set.finished_at)}${set.mode === 'demo' ? ' in demo mode' : ''}.</p>`;
 }
 

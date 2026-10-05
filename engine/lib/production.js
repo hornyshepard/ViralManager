@@ -502,7 +502,7 @@ const hex = () => crypto.randomBytes(6).toString('hex');
 export const baseVideo = p => json(p?.outputs, []).find(o => o.kind === 'video' && !o.song) || null;
 export const songVideo = p => json(p?.outputs, []).find(o => o.kind === 'video' && o.song) || null;
 // What a video should have: the production's length, and sound unless it is made from a photo or a silent clip.
-const expectFor = (p, o) => ({ duration: Number(p.duration) || null,
+export const expectFor = (p, o) => ({ duration: Number(p.duration) || null,
   sound: Boolean(o.song) || p.kind === 'generate' || (p.upload_kind === 'video' && json(p.upload_meta, {}).audio === true) });
 
 // Checks the videos among `outputs` (only the file `only` when given, keeping the earlier results) and makes the contact
@@ -908,10 +908,10 @@ export function remove(id) {
   run('DELETE FROM productions WHERE id = ?', p.id);
 }
 
-// The files that belong to a production: its outputs, the upload it was made from, its song file, its voice lines and a
-// carousel's pictures.
+// The files that belong to a production: its outputs, the upload it was made from, its song file, its voice lines, a
+// carousel's pictures and a static's pictures (lib/statics.js).
 const filesOf = p => [p.upload, p.song_file, ...json(p.outputs, []).map(o => o.file), ...voice.filesOf(json(p.voice, null)),
-  ...(json(p.slides, []) || []).map(s => s?.file)].filter(Boolean);
+  ...(json(p.slides, []) || []).map(s => s?.file), ...Object.values(json(p.design, null)?.pictures || {}).map(x => x?.file)].filter(Boolean);
 export function fileOf(p, name) {
   return filesOf(p).includes(path.basename(name)) ? path.join(UPLOAD_DIR, path.basename(name)) : null;
 }
