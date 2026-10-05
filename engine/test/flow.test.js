@@ -52,7 +52,7 @@ test('whole loop, end to end', async () => {
 
   // -------- TikTok (demo)
   await post('/connect/demo', D);
-  assert.match(okMsg(await post('/connect/test', D)), /Read 3 videos/);
+  assert.match(okMsg(await post('/connect/test', D)), /Demo account: read 3 videos/);
 
   // -------- Radar via the shortcut API
   const alina = one('SELECT * FROM users WHERE name = ?', 'Alina');

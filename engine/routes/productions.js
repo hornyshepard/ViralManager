@@ -405,7 +405,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
     ${outputsView(p)}
     ${layersCard(p)}
     ${reframe.card(p)}
-    ${draftCard(p)}
+    ${draftCard(p, req.user)}
     ${iterateCard(p)}
     ${checksView(p)}
     ${songCard(p)}

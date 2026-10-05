@@ -1,4 +1,5 @@
-// A production's own TikTok post, measured as a sprint variant is (routes/sprints.js pullSprint).
+// A production's own TikTok post, measured as a sprint variant is (routes/sprints.js pullSprint), with the token of the
+// account it is on (lib/tiktok-accounts.js).
 // A draft sent to the TikTok inbox (lib/ailabel.js sendProduction, lib/tiktok.js uploadDraft) only gets a publish_id.
 // TikTok gives the video id once a person posts the draft in the app, and the Display API reads only posts. So the
 // person pastes the post's link on the production's page; the id is taken from it, and the scheduler (lib/scheduler.js)
@@ -6,6 +7,7 @@
 // Reading the Display API is free. A short link from the app (vm.tiktok.com) is resolved by following its redirect.
 import { one, all, run, addColumn } from './db.js';
 import * as tiktok from './tiktok.js';
+import * as accounts from './tiktok-accounts.js';
 import * as production from './production.js';
 
 for (const c of ['tiktok_video_id', 'tiktok_share_url', 'tiktok_linked_at']) addColumn('productions', c, 'TEXT');
@@ -41,8 +43,9 @@ function saveSnapshot(productionId, vid) {
     productionId, vid.view_count ?? null, vid.like_count ?? null, vid.comment_count ?? null, vid.share_count ?? null);
 }
 
-// Links the post to the production. With a connected account the post must be on it, and its first numbers are pulled.
-// A new post replaces the earlier one and its numbers.
+// Links the post to the production. With accounts connected, the post must be on one of them (the draft's account is
+// asked first): that account becomes the piece's, and its first numbers are pulled. A new post replaces the earlier
+// one and its numbers.
 export async function link(id, text, { follow } = {}) {
   const p = production.get(id);
   if (!p) throw new Error('This production does not exist.');
@@ -50,38 +53,33 @@ export async function link(id, text, { follow } = {}) {
   const post = await postOf(text, { follow });
   const other = one('SELECT id FROM productions WHERE tiktok_video_id = ? AND id != ?', post.id, p.id);
   if (other) throw new Error(`This post is already linked to production #${other.id}.`);
-  let vid = null;
+  let found = { account: null, video: null };
   if (tiktok.account()) {
-    [vid] = await tiktok.queryVideos([post.id]);
-    if (!vid) throw new Error('That post is not on the connected TikTok account.');
+    found = await accounts.findPost(post.id, accounts.accountOf(p));
+    if (!found.video) throw new Error(`That post is not on a connected TikTok account.${found.errors.length ? ` ${found.errors.join(' · ')}` : ''}`);
   }
+  const vid = found.video;
   if (p.tiktok_video_id && p.tiktok_video_id !== post.id) run('DELETE FROM metric_snapshots WHERE production_id = ?', p.id);
-  run('UPDATE productions SET tiktok_video_id = ?, tiktok_share_url = ?, tiktok_linked_at = CURRENT_TIMESTAMP WHERE id = ?',
-    post.id, vid?.share_url || post.url, p.id);
+  run(`UPDATE productions SET tiktok_video_id = ?, tiktok_share_url = ?, tiktok_linked_at = CURRENT_TIMESTAMP,
+       tiktok_account_id = COALESCE(?, tiktok_account_id) WHERE id = ?`, post.id, vid?.share_url || post.url, found.account?.id || null, p.id);
   if (vid) saveSnapshot(p.id, vid);
-  return { id: post.id, measured: Boolean(vid) };
+  return { id: post.id, measured: Boolean(vid), account: found.account };
 }
 
-// Every linked production, 20 posts per Display API call (its limit). Returns how many got new numbers.
+// Every linked production, read with its own account, 20 posts per Display API call (its limit). Returns how many got
+// new numbers.
 export async function pullAll() {
-  const rows = all('SELECT id, tiktok_video_id FROM productions WHERE tiktok_video_id IS NOT NULL ORDER BY id');
-  let n = 0;
-  for (let i = 0; i < rows.length; i += 20) {
-    const part = rows.slice(i, i + 20);
-    const vids = await tiktok.queryVideos(part.map(r => r.tiktok_video_id));
-    for (const r of part) {
-      const vid = vids.find(x => String(x.id) === String(r.tiktok_video_id));
-      if (vid) { saveSnapshot(r.id, vid); n++; }
-    }
-  }
-  return n;
+  const rows = all('SELECT id, tiktok_video_id, tiktok_account_id FROM productions WHERE tiktok_video_id IS NOT NULL ORDER BY id');
+  return accounts.pullGrouped(rows, (r, vid) => saveSnapshot(r.id, vid));
 }
 
 export async function pullOne(id) {
   const p = production.get(id);
   if (!p?.tiktok_video_id) throw new Error('Link the TikTok post first.');
   if (!tiktok.account()) throw new Error('Connect the TikTok account first, on the TikTok page.');
-  const [vid] = await tiktok.queryVideos([p.tiktok_video_id]);
+  const acct = p.tiktok_account_id ? accounts.accountOf(p) : tiktok.account();
+  if (!acct) throw new Error(`This post is on ${accounts.accountLine(p)}. Connect that account again to pull its numbers.`);
+  const [vid] = await tiktok.queryVideos([p.tiktok_video_id], acct);
   if (!vid) throw new Error('TikTok did not return the post.');
   saveSnapshot(p.id, vid);
 }

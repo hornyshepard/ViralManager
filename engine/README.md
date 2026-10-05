@@ -102,9 +102,10 @@ The address changes every time the tunnel restarts. When it does, update it in `
    - **Terms of Service URL:** `<PUBLIC_BASE_URL>/legal/terms`
    - **Privacy Policy URL:** `<PUBLIC_BASE_URL>/legal/privacy`
    - **Scopes:** `user.info.basic`, `video.list`, `video.upload`
-4. Create a **Sandbox** and add your personal account as a **target user**. It can take up to an hour to show up.
+4. Create a **Sandbox** and add every account you want to connect (the FeedMe account, your own) as a **target user**. It can take up to an hour to show up.
 5. Copy the Client key and Client secret into `.env` (`TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`) and restart the app.
-6. On the app's **TikTok** page: **Disconnect** the demo account, then **Connect with TikTok**.
+6. On the app's **TikTok** page, press **Connect with TikTok**. TikTok connects the account logged in on tiktok.com in that browser; the demo account goes away.
+7. For another account: log out on tiktok.com, log in with it, then press **Connect another account**. The accounts stay connected side by side. Each draft goes to the account picked on the page (the sender's last one is preselected) and records who sent it; a linked post belongs to the account it is on, and its numbers are read with that account's token. The TikTok page lists each account with its drafts and posts. **Disconnect** removes one account's tokens; its pieces keep its name, and connecting it again picks them up.
 
 **What works in the sandbox:**
 - Login Kit and the Display API (your video list and each video's metrics).
