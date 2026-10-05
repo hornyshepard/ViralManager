@@ -257,6 +257,10 @@ Could another brand post this unchanged? If it could, it is generic. The questio
   - the Gate 1 page: how often Dumitru rejected what the swap test flagged, over the last 50 concepts it checked;
   - the skills test result and `npm run gen:report`: the share per side.
 
+## Brand brain proposals
+
+`../system/BRAND-BRAIN-PROPOSAL.md` (and the same content in `BRAND-BRAIN-PROPOSAL.json`) proposes text and YES and NO examples for the open rulebook rows. After Dumitru approves, `npm run brand:apply -- --db data/engine.db --approve <ids> --by Dumitru` writes them like the Brand brain's Save: approved rows get "ok", the others "to confirm", a backup goes to `data/backups/` first, and a new rulebook version is saved. `--dry-run` prints the plan; try it on a copy first. A row edited in the Brand brain after the proposal is skipped unless `--force`.
+
 ## Productions: adapt from the Radar, generate, download
 
 **Productions** (`lib/production.js`, `routes/productions.js`) is where the platform makes finished posts. Everything is written from what the system knows about FeedMe: the Brand brain, the ADC knowledge base, the slip-box and what our own tests say (Learnings).
