@@ -226,7 +226,7 @@ test('the ads prompt reads the rulebook first, then the claims, the notes, the w
   const at = s => { const k = p.indexOf(s); assert.ok(k >= 0, s); return k; };
   assert.ok(at('FeedMe rulebook') < at('How to claim') && at('How to claim') < at('ADVERTISING KNOWLEDGE BASE')
     && at('ADVERTISING KNOWLEDGE BASE') < at('WINNING ADS THAT WORK IN THIS MARKET') && at('WINNING ADS') < at('THE CONTENT UNIT'), 'the rulebook first, the unit after the layers');
-  assert.match(p, /Never fabricate/, 'the claims note');
+  assert.match(p, /\*\*Cautions\*\* \(check before you use it; the team decides\)/, 'the claims note');
   assert.match(p, /\[ADV-0001\] One ad answers one objection/);
   assert.match(p, /\[fx:snackly-1\] Snackly · META_AD · VIDEO · Day in the life :: "Too tired to choose dinner\?" :: hook "Long day, empty fridge, one swipe" :: ran 40 days/);
   assert.match(p, /Snackly ad angles: Tired after work, dinner decided \(12\)/);

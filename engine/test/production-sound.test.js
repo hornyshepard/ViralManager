@@ -203,11 +203,21 @@ test('a TikTok sound: title and link, said where the video is downloaded; the sa
   assert.equal(outputs(done).filter(o => o.kind === 'video').length, 1, 'no music is mixed for a TikTok sound');
 });
 
-test('a song file: the rights tick, the type, then "Mix the song" makes a video with the song at about -14 LUFS', async () => {
+test('a song file: the rights tick (optional, a warning without it), the type, then "Mix the song" makes a video with the song at about -14 LUFS', async () => {
+  // Without the rights tick the song is saved with a warning, nobody is named as confirming the rights, and the save is
+  // recorded as an override: the team decides.
+  const skip = await uploadVideo(upload);
+  const mp3 = { field: 'song', path: songFile, type: 'audio/mpeg', name: 'My Song.mp3' };
+  assert.equal(msg(await postForm(`/productions/${skip}/song`, { song_kind: 'file' }, mp3, 2)),
+    'The song is saved. The rights to this song are not ticked: check that you may use it before posting. You decide.');
+  assert.deepEqual([production.get(skip).song_kind, production.get(skip).song_rights_by], ['file', null]);
+  const o = one(`SELECT * FROM overrides WHERE kind = 'song_rights' AND ref_id = ?`, skip);
+  assert.equal(o.user_id, 2);
+  assert.match(o.note, /without the rights tick/);
+  assert.match((await get(`/productions/${skip}`)).text, /Rights not ticked: saved by Alina, /);
+
   const id = await uploadVideo(upload);
   const before = songFiles().length;
-  const mp3 = { field: 'song', path: songFile, type: 'audio/mpeg', name: 'My Song.mp3' };
-  assert.match(msg(await postForm(`/productions/${id}/song`, { song_kind: 'file' }, mp3, 2)), /Tick "We have the rights/);
   assert.match(msg(await postForm(`/productions/${id}/song`, { song_kind: 'file', rights: '1' }, { field: 'song', path: upload, type: 'text/plain', name: 'notes.txt' }, 2)), /not accepted/);
   assert.match(msg(await postForm(`/productions/${id}/song`, { song_kind: 'file', rights: '1', song_start: '29.8' }, mp3, 2)), /30\.0 s long, so it cannot start at 29\.8 s/);
   assert.equal(songFiles().length, before, 'refused files are deleted at once');

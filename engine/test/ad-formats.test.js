@@ -1,7 +1,8 @@
 // Ad formats (lib/reframe.js, lib/statics.js, routes/statics.js): the 4:5 and 1:1 versions of a finished video, made
 // with ffmpeg, and static ads drawn by headless Chrome from an ad suggestion or typed words. Checks the sizes, that the
 // blurred fill keeps a caption the crop cuts, the checks and download names, the words inside each frame's safe zone,
-// the voucher shown only as the ad's own value, the rules that stop a draw, the zip, and that deleting takes the files.
+// the voucher shown only as the ad's own value, the technical checks that stop a draw, the content cautions that only
+// warn ("Draw anyway", recorded as an override), the zip, and that deleting takes the files.
 // Claude runs in demo mode; nothing is paid. The Chrome tests are skipped where Chrome or ffmpeg is missing.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -153,7 +154,7 @@ test('a finished video gets 4:5 and 1:1 versions: the blurred fill keeps the cap
   assert.match(flashOf(await post(`/productions/${pieceId}/reframe`, { mode: 'stretch' })), /blurred fill or the centre crop/);
 });
 
-test('the words of a static: sizes, escaping, the voucher line and the checks that stop a draw', () => {
+test('the words of a static: sizes, escaping, the voucher line, the checks that stop a draw and the cautions that warn', () => {
   assert.equal(Object.keys(statics.LAYOUTS).length, 8);
   assert.deepEqual(Object.values(statics.SIZES).map(s => `${s.w}x${s.h}`), ['1080x1920', '1080x1350', '1080x1080']);
   const short = statics.fit('one swipe', 800, 600, { max: 300 });
@@ -175,19 +176,33 @@ test('the words of a static: sizes, escaping, the voucher line and the checks th
   assert.doesNotMatch(page.replace(/€10/g, ''), /€\s?\d|up to/i, 'only the ad\'s own value');
   assert.match(statics.pageHtml({ ...d, comment: { handle: 'jip.eats', text: 'how?', real: true } }, 'comment', '1:1'), /Reply to @jip\.eats's comment/);
 
-  const block = over => statics.checks({ ...d, layouts: ['minimal'], ...over, words: { ...d.words, headline: 'dinner, decided', ...over.words } }).blocking.join(' ');
+  const check = over => statics.checks({ ...d, layouts: ['minimal'], ...over, words: { ...d.words, headline: 'dinner, decided', ...over.words } });
+  const block = over => check(over).blocking.join(' ');
+  const warn = over => check(over).cautions.join(' ');
   assert.equal(block({}), '');
-  assert.match(block({ words: { sub: 'get €15 off' } }), /name €15, but this ad's voucher is €10/);
-  assert.match(block({ words: { voucher: null, big: '€10' }, layouts: ['number'] }), /has no voucher/);
-  assert.match(block({ words: { sub: 'up to €10' } }), /Take out "up to"/);
-  assert.equal(block({ words: { sub: 'dinner is up to you' } }), '', '"up to" without an amount is only words');
-  assert.match(block({ words: { headline: 'real customers love it' } }), /never make up customers/);
-  assert.match(block({ layouts: ['comment'], comment: { handle: 'a', text: 'b', real: false } }), /tick that the comment is real/);
+  assert.equal(warn({}), '');
+  // The content checks warn and never block: the team decides, with "Draw anyway".
+  const cautions = [
+    [{ words: { sub: 'get €15 off' } }, /name €15, but this ad's voucher is €10/],
+    [{ words: { voucher: null, big: '€10' }, layouts: ['number'] }, /has no voucher/],
+    [{ words: { sub: 'up to €10' } }, /say "up to"/],
+    [{ words: { headline: 'real customers love it' } }, /testimonial or a review/],
+    [{ layouts: ['comment'], comment: { handle: 'a', text: 'b', real: false } }, /Comment reply: the comment is not ticked as real/],
+    [{ pictures: { main: { file: 'x.jpg', ai: true } } }, /not ticked as showing no AI person as a customer/],
+    [{ layouts: ['comment'], comment: { handle: 'a', text: 'b', real: true }, pictures: { main: { file: 'x.jpg', ai: true } }, no_ai_customer: true }, /Comment reply: the photo is AI-made/],
+  ];
+  for (const [over, re] of cautions) {
+    assert.match(warn(over), re);
+    assert.doesNotMatch(block(over), re, `a caution never blocks: ${re}`);
+  }
+  assert.equal(warn({ words: { sub: 'dinner is up to you' } }), '', '"up to" without an amount is only words');
+  assert.equal(warn({ layouts: ['comment'], comment: { handle: 'a', text: 'b', real: true } }), '', 'a comment ticked as real');
+  assert.equal(warn({ pictures: { main: { file: 'x.jpg', ai: true } }, no_ai_customer: true }), '', 'an AI picture ticked as showing no AI customer');
+  // The technical checks still stop a draw.
   assert.match(block({ layouts: ['voucher'], words: { voucher: null } }), /Voucher badge needs a voucher/);
   assert.match(block({ layouts: ['split'] }), /needs the second photo/);
-  assert.match(block({ pictures: { main: { file: 'x.jpg', ai: true } } }), /shows no AI person as a customer/);
-  assert.match(block({ layouts: ['comment'], comment: { handle: 'a', text: 'b', real: true }, pictures: { main: { file: 'x.jpg', ai: true } }, no_ai_customer: true }),
-    /Comment reply: the photo is AI-made/);
+  assert.match(block({ layouts: [] }), /Pick at least one layout/);
+  assert.match(block({ pictures: { main: { file: 'gone.jpg' } } }), /file is missing/);
   assert.match(statics.checks({ ...d, layouts: ['minimal'], words: { ...d.words, headline: 'the cheapest dinner' } }).warnings.join(' '), /claims a price/);
 });
 
@@ -210,22 +225,31 @@ test('a static from an ad suggestion: a still, the words, the draw, the zip, and
   assert.equal(d.pictures.main.ai, false);
   const still = path.join(UPLOAD_DIR, d.pictures.main.file);
   assert.ok(box(still, 0, 0, 1080, 400).max < 200, 'no white caption in the still');
-  // another creator's video (the Radar original as a route) never gives an ad its picture
+  // another creator's video (the Radar original as a route) may give an ad its picture: the team decides, the checks warn
   const original = Number(run(`INSERT INTO productions (kind, radar_item_id, title, status, upload, upload_kind, upload_source, duration, outputs)
     VALUES ('upload', 77, 'The original', 'done', 'src-piece.mp4', 'video', 'original', 3, ?)`, JSON.stringify([{ kind: 'video', file: 'prod-piece.mp4', label: 'Video 9:16' }])).lastInsertRowid);
-  assert.equal(statics.stillSource(production.get(original)), null);
-  assert.ok(!statics.stillChoices(77).some(c => c.id === original));
+  assert.equal(statics.stillSource(production.get(original)).original, true);
+  assert.equal(statics.stillSource(production.get(pieceId)).original, false);
+  assert.ok(statics.stillChoices(77).some(c => c.id === original));
+  assert.match(statics.checks({ ...d, pictures: { ...d.pictures, main: { ...d.pictures.main, original: true } } }).cautions.join(' '), /still from another creator's video: check the rights first/);
+  assert.doesNotMatch(statics.checks(d).cautions.join(' '), /another creator/);
   run('DELETE FROM productions WHERE id = ?', original);
   const pageText = await (await get(`/productions/${id}`)).text();
   assert.match(pageText, /The ad's copy[\s\S]*Sign up and get a €10 voucher\./);
   assert.match(pageText, /Make a static|Draw/);
 
-  // a draw with another amount, or a comment that is not marked real, is refused at once
+  // a draw with another amount, or a comment that is not marked real, waits for the team to see the warning: the page
+  // shows it above the button, which becomes "Draw anyway"
   r = await post(`/productions/${id}/static`, form({ layouts_sent: '1', layout: ['minimal'], size: ['9:16'], sub: 'and €15 more', action: 'draw' }));
-  assert.match(flashOf(r), /name €15, but this ad's voucher is €10/);
+  assert.match(flashOf(r), /^Not drawn yet\. The words name €15, but this ad's voucher is €10[\s\S]*You decide: press "Draw anyway"/);
+  assert.notEqual(production.get(id).status, 'running');
+  let form1 = await (await get(`/productions/${id}`)).text();
+  assert.match(form1, /<ul class="small warn-text" id="warnings"><li>The words name €15, but this ad&#39;s voucher is €10/);
+  assert.match(form1, /<button class="primary" name="action" value="draw_anyway" >Draw anyway<\/button>/);
   r = await post(`/productions/${id}/static`, form({ layouts_sent: '1', layout: ['comment'], size: ['9:16'], sub: '', comment_handle: '@jip.eats', comment_text: 'how do i get it?', action: 'draw' }));
-  assert.match(flashOf(r), /tick that the comment is real/);
+  assert.match(flashOf(r), /Comment reply: the comment is not ticked as real/);
   assert.equal(statics.designOf(production.get(id)).comment.handle, 'jip.eats');
+  assert.equal(one(`SELECT COUNT(*) n FROM overrides WHERE kind = 'static_draw' AND ref_id = ?`, id).n, 0, 'nothing drawn, nothing overridden');
 
   // the draw: three layouts in three sizes, and the zip
   r = await post(`/productions/${id}/static`, form({ layouts_sent: '1', layout: ['voucher', 'minimal', 'comment'], size: ['9:16', '4:5', '1:1'], headline: 'nobody can pick dinner',
@@ -277,7 +301,7 @@ test('a static from an ad suggestion: a still, the words, the draw, the zip, and
   assert.ok(fs.existsSync(clip('src-piece.mp4')) && fs.existsSync(clip('prod-piece.mp4')));
 });
 
-test('a static from typed words: an AI picture needs its tick and the label; BLOB only when ticked', { skip: skipChrome }, async () => {
+test('a static from typed words: an AI picture without its tick warns, Draw anyway is recorded; BLOB only when ticked', { skip: skipChrome }, async () => {
   assert.match(await (await get('/productions')).text(), /Make a static ad/);
   let r = await post('/statics', form({ title: 'Typed', headline: 'one swipe, dinner picked', voucher: '' }, [['picture', photo, 'image/jpeg']]));
   const id = Number(/\/productions\/(\d+)/.exec(r.headers.get('location'))[1]);
@@ -286,11 +310,22 @@ test('a static from typed words: an AI picture needs its tick and the label; BLO
   assert.equal(d.pictures.main.w, 1200);
   assert.deepEqual(d.layouts, ['headline', 'minimal']);
 
-  // marked AI: the draw waits for the tick, and the unit-wide label follows
+  // marked AI: without the tick it warns first; "Draw anyway" draws it, and records who chose it and when
   r = await post(`/productions/${id}/static`, form({ layouts_sent: '1', layout: ['minimal'], size: ['1:1'], ai_main: '1', action: 'draw' }));
-  assert.match(flashOf(r), /shows no AI person as a customer/);
+  assert.match(flashOf(r), /Not drawn yet\. A picture is AI-made and not ticked as showing no AI person as a customer/);
   assert.equal(statics.designOf(production.get(id)).pictures.main.ai, true);
-  assert.match(await (await get(`/productions/${id}`)).text(), /The AI-made picture shows no AI person as a customer/);
+  const warned = await (await get(`/productions/${id}`)).text();
+  assert.match(warned, /The AI-made picture shows no AI person as a customer/);
+  assert.match(warned, />Draw anyway<\/button>/);
+  r = await post(`/productions/${id}/static`, form({ layouts_sent: '1', layout: ['minimal'], size: ['1:1'], ai_main: '1', action: 'draw_anyway' }));
+  assert.match(flashOf(r), /Drawing the statics/);
+  await until(() => production.get(id).status !== 'running');
+  assert.equal(production.get(id).status, 'done', production.get(id).error || '');
+  const o = one(`SELECT * FROM overrides WHERE kind = 'static_draw' AND ref_id = ?`, id);
+  assert.equal(o.user_id, 1, 'Dumitru drew it anyway');
+  assert.match(o.note, /no AI person as a customer/);
+  assert.ok(o.created_at);
+  assert.match(await (await get(`/productions/${id}`)).text(), /Last drawn past its warnings by Dumitru, /);
 
   const draw = async mascot => {
     const res = await post(`/productions/${id}/static`, form({ layouts_sent: '1', layout: ['minimal'], size: ['1:1'], ai_main: '1', no_ai_customer: '1',

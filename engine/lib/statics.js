@@ -5,9 +5,11 @@
 // FeedMe codes (lib/brandbook.js: Lilita One and Onest; ink, cream and pink; the face only when ticked), screenshotted by
 // headless Chrome like a carousel slide
 // (lib/carousel.js), at 1080×1920, 1080×1350 and 1080×1080, words inside each frame's safe zone. Free.
-// The rules hold here, not only in the prompt: an ad names only its own voucher, never "up to"; no made-up customers;
-// a comment reply only answers a real comment someone pasted; BLOB comes in only when a person ticks it; an AI picture
-// needs a tick that it shows no AI person as a customer, and it gets the AI label.
+// The team decides and always has a veto (Dumitru, 5 Oct 2026): the content checks warn, they never forbid. Another
+// amount than the voucher, "up to", words that read as a review, a comment reply not ticked as real or over an AI photo,
+// a still from another creator's video, and an AI picture without the "no AI customer" tick are cautions: the page shows them above the button, which becomes
+// "Draw anyway", and drawing past them is recorded (lib/overrides.js). What stays hard: BLOB comes in only when a person
+// ticks it, and the technical checks (a layout and a size, the words and pictures a layout needs, the files there).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,6 +24,7 @@ import { lint } from './copylint.js';
 import * as ads from './ads.js';
 import * as carousel from './carousel.js';
 import * as production from './production.js';
+import { recordOverride } from './overrides.js';
 import { COLOURS as BOOK, FACE, FONTS, NAME, emWidth } from './brandbook.js';
 
 // The static's design: words, pictures, layouts, sizes and options, as one JSON object on the row.
@@ -194,14 +197,15 @@ function onOriginal(p, seen = new Set()) {
   return false;
 }
 // What a still is taken from: the footage without words when there is one, so the static's words are not drawn over the
-// video's own; else the finished video. A photo upload gives its photo. Another creator's video never becomes an ad's
-// picture: the red line keeps their footage out of what we post.
+// video's own; else the finished video. A photo upload gives its photo. A still from another creator's video is the
+// team's call: it is marked `original`, and the checks add a caution to check the rights first.
 export function stillSource(p) {
-  if (p?.status !== 'done' || ['carousel', 'static'].includes(p.kind) || onOriginal(p)) return null;
+  if (p?.status !== 'done' || ['carousel', 'static'].includes(p.kind)) return null;
+  const original = onOriginal(p);
   const footage = production.footageOf(p);
-  if (footage && fs.existsSync(path.join(UPLOAD_DIR, footage))) return { file: footage, photo: p.upload_kind === 'photo' && footage === p.upload };
+  if (footage && fs.existsSync(path.join(UPLOAD_DIR, footage))) return { file: footage, photo: p.upload_kind === 'photo' && footage === p.upload, original };
   const video = production.baseVideo(p);
-  return video ? { file: video.file, photo: false } : null;
+  return video ? { file: video.file, photo: false, original } : null;
 }
 // The finished pieces a still can come from: this static's own content unit first, then the newest.
 export const stillChoices = radarId => all(`SELECT * FROM productions WHERE status = 'done' AND kind IN ('generate', 'upload', 'variant')
@@ -226,7 +230,7 @@ export async function takeStill(id, slot, { from, at = 1 } = {}) {
   const { width, height } = await production.probe(to);
   const d = designOf(production.get(p.id));
   dropFile(d.pictures[slot]?.file);
-  d.pictures[slot] = { file: name, w: width, h: height, ai: isAi(src), from: { production: src.id, at: t } };
+  d.pictures[slot] = { file: name, w: width, h: height, ai: isAi(src), ...(source.original ? { original: true } : {}), from: { production: src.id, at: t } };
   saveDesign(p.id, d);
   edited(p.id);
 }
@@ -274,9 +278,11 @@ function drawnWords(d) {
     .filter(Boolean).join('\n');
 }
 
-// What stops the draw, and what only warns. The money, the made-up customers, the comment and the AI person block.
+// What stops the draw, and what only warns. `blocking` is technical: nothing can be drawn without it. `cautions` are the
+// content risks the team may draw past with "Draw anyway" (recorded); `warnings` only inform, as an ad suggestion's do.
 export function checks(d) {
   const blocking = [];
+  const cautions = [];
   const warnings = [];
   const w = d.words;
   if (!d.layouts.length) blocking.push('Pick at least one layout.');
@@ -299,15 +305,16 @@ export function checks(d) {
   const comment = d.layouts.includes('comment') ? d.comment.text : '';
   const values = moneyIn(`${words}\n${comment}`);
   const other = values.filter(v => v !== w.voucher);
-  if (other.length) blocking.push(w.voucher ? `The words name €${other.join(' and €')}, but this ad's voucher is €${w.voucher}: an ad names only its own value.`
-    : `The words name €${other.join(' and €')}, but this static has no voucher: pick the voucher, or take the amount out.`);
-  if (/\bup to\s*€?\s*\d/i.test(words) || (values.length && /\bup to\b/i.test(words))) blocking.push('Take out "up to": an ad names only its own voucher value.');
-  if (ads.FAKE_PEOPLE.test(words)) blocking.push('The words sound like a testimonial or a review. We never make up customers: answer a real comment with the comment reply layout.');
+  if (other.length) cautions.push(w.voucher ? `The words name €${other.join(' and €')}, but this ad's voucher is €${w.voucher}: an ad usually names only its own value.`
+    : `The words name €${other.join(' and €')}, but this static has no voucher: check that the amount is live.`);
+  if (/\bup to\s*€?\s*\d/i.test(words) || (values.length && /\bup to\b/i.test(words))) cautions.push('The words say "up to": it can read as a promise the voucher does not keep.');
+  if (ads.FAKE_PEOPLE.test(words)) cautions.push('The words sound like a testimonial or a review: a made-up customer can mislead viewers. Check before you use it.');
   if (d.layouts.includes('comment')) {
-    if (!d.comment.real) blocking.push('Comment reply: tick that the comment is real and pasted as it was written.');
-    if (d.pictures.main?.ai) blocking.push('Comment reply: the photo is AI-made, and someone could take it for the person who commented. Use a real photo or none.');
+    if (!d.comment.real) cautions.push('Comment reply: the comment is not ticked as real. A made-up comment can mislead viewers.');
+    if (d.pictures.main?.ai) cautions.push('Comment reply: the photo is AI-made, and someone could take it for the person who commented.');
   }
-  if (anyAi(d) && !d.no_ai_customer) blocking.push('A picture is AI-made: tick that it shows no AI person as a customer.');
+  if (Object.values(d.pictures).some(x => x?.original)) cautions.push('A picture is a still from another creator\'s video: check the rights first.');
+  if (anyAi(d) && !d.no_ai_customer) cautions.push('A picture is AI-made and not ticked as showing no AI person as a customer: an AI person shown as a customer can mislead viewers.');
   // Claims and the rest only warn, like an ad suggestion's checks: a person decides.
   const offer = offerText().toLowerCase();
   for (const [re, what] of ads.CLAIMS) {
@@ -321,7 +328,7 @@ export function checks(d) {
   if (w.voucher && !/(voucher|€|deal|sign.?up|bonus)/i.test(all(`SELECT rule FROM brand_rules WHERE section = 'Offer: deals and call to action'`).map(r => r.rule).join(' '))) {
     warnings.push('The Offer section lists no deals yet: check that the voucher is live before the ad runs.');
   }
-  return { blocking, warnings };
+  return { blocking, cautions, warnings };
 }
 
 // ---------------------------------------------------------------- the layouts
@@ -545,15 +552,19 @@ const drawing = new Set();
 const SPARE = 200;
 export const busy = id => drawing.has(Number(id));
 // The checks run here, so the page can say at once what is missing; the drawing runs in the background (the promise).
-export function startDraw(id) {
+// With cautions, a plain "Draw" waits for the team to see them; "Draw anyway" (`anyway`) draws and records who chose it.
+export const ANYWAY = 'You decide: press "Draw anyway" to draw it as it is.';
+export function startDraw(id, { anyway = false, userId = null } = {}) {
   const p = own(id);
   const d = designOf(p);
-  const { blocking } = checks(d);
+  const { blocking, cautions } = checks(d);
   if (blocking.length) throw new Error(blocking.join(' '));
+  if (cautions.length && !anyway) throw new Error(`Not drawn yet. ${cautions.join(' ')} ${ANYWAY}`);
   if (d.mascot && !blobReady()) throw new Error('BLOB\'s reference sheet is missing: copy it to production/hypit/assets/blob-sheet.png, or untick BLOB.');
   if (!carousel.ready()) throw new Error('Drawing the statics needs Google Chrome on this machine.');
   if (drawing.has(p.id)) throw new Error('The statics are already being drawn.');
   drawing.add(p.id);
+  if (cautions.length) recordOverride({ kind: 'static_draw', refId: p.id, userId, note: cautions.join(' ') });
   run(`UPDATE productions SET status = 'running', stage = 'drawing the statics', error = NULL WHERE id = ?`, p.id);
   return draw(p, d).catch(() => null);
 }

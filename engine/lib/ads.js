@@ -151,7 +151,7 @@ export function unitBrief(u) {
   const a = u.analysis || {};
   const i = u.item;
   const out = [
-    `The original: a ${i.platform === 'instagram' ? 'Instagram post' : 'TikTok'} saved by the curator (Radar #${i.id}). Keep only its mechanism; never its footage, sound, people or words.`,
+    `The original: a ${i.platform === 'instagram' ? 'Instagram post' : 'TikTok'} saved by the curator (Radar #${i.id}). By default keep its mechanism and remake the rest (its footage, sound, people and words): reusing them needs the rights checked first.`,
     `- Curator's note: ${i.why || '-'}`,
     `- Format: ${a.format_name || i.mechanism || '-'}. ${a.format_definition || ''}`.trim(),
     `- Why it holds attention: ${a.mechanics || '-'}`,
@@ -208,9 +208,9 @@ export function review(ad) {
   if (other.length) issues.push(ad.voucher ? `names €${other.join(' and €')}, but its voucher is €${ad.voucher}: an ad names only its own value` : `names €${other.join(' and €')} but carries no voucher`);
   if (values.length && /\bup to\b/i.test(copy)) issues.push('says "up to": name only this ad\'s own value');
   for (const [re, what] of CLAIMS) if (re.test(copy)) issues.push(`claims ${what}, which the Offer section does not verify`);
-  if (FAKE_PEOPLE.test(copy)) issues.push('sounds like a testimonial or a review: never fabricate customers');
+  if (FAKE_PEOPLE.test(copy)) issues.push('sounds like a testimonial or a review: a made-up customer can mislead viewers, check before you use it');
   if (ad.creative.use === 'new' && /\b(ai|generated)\b/i.test(ad.creative.brief) && /\b(customer|person|people|user|woman|man|girl|guy)\b/i.test(ad.creative.brief)) {
-    issues.push('the brief puts an AI person in the ad: use real people\'s footage or BLOB');
+    issues.push('the brief puts an AI person in the ad: shown as a customer, it can mislead viewers. The team decides');
   }
   return issues;
 }

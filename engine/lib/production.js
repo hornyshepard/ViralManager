@@ -36,6 +36,7 @@ import * as spend from './spend.js';
 import * as swaptest from './swaptest.js';
 import * as endClip from './end-clip.js';
 import * as material from './material.js';
+import { recordOverride } from './overrides.js';
 import { FONTS } from './brandbook.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
@@ -179,8 +180,8 @@ const sec = v => (v === null || v === undefined ? '?' : v);
 export function radarSource(a, ad, { duration = null } = {}) {
   // A plan from the chat is what the team asked for: it may keep more of the original (its look, its person's age).
   const head = `Adapted from a Radar save. ${ad.source === 'chat'
-    ? 'The team asked for this version in its own words, in the adaptation chat: follow it, including what it keeps from the original. What it asked wins over the rulebook\'s red lines and the playbook.'
-    : 'Keep only its mechanism; never its footage, sound, characters or caption.'}
+    ? 'The team asked for this version in its own words, in the adaptation chat: follow it, including what it keeps from the original. What it asked wins over the rulebook\'s red lines and cautions, and the playbook.'
+    : 'By default keep its mechanism and remake the rest (its footage, sound, characters and caption), unless the adaptation says otherwise.'}
 - Format: ${a.format_name || '-'}. ${a.format_definition || ''}
 - Why it holds attention: ${a.mechanics || '-'}
 - Keep: ${a.keep || '-'}
@@ -625,12 +626,16 @@ const dropSongVideo = id => {
 
 // The song a person picked. `file` is an uploaded audio file (multer), already in the uploads folder.
 // A new song file, or another kind of song, removes the old file and the video mixed with it.
+// The rights tick is optional (the team decides, 5 Oct 2026): a new file without it is saved with SONG_WARNING,
+// song_rights_by stays empty, and the save is recorded as an override. Returns the warning, or null.
+export const SONG_WARNING = 'The rights to this song are not ticked: check that you may use it before posting. You decide.';
 export async function setSong(id, { kind, title, url, start, gain, rights } = {}, file = null, userId = null) {
   const p = get(id);
   if (!p) throw new Error('This production does not exist.');
   if (!song.KINDS.includes(kind)) throw new Error('Pick a TikTok sound, a song file or no song.');
   if (mixing.has(p.id)) throw new Error('The song is being mixed. Try again in a moment.');
   const text = v => String(v ?? '').trim().slice(0, 200);
+  let warning = null;
   if (kind === 'tiktok') {
     if (!text(title)) throw new Error('Write the name of the TikTok sound.');
     if (text(url) && !song.cleanUrl(url)) throw new Error('The link must be a web address (https://…).');
@@ -638,7 +643,6 @@ export async function setSong(id, { kind, title, url, start, gain, rights } = {}
       song_rights_by = NULL WHERE id = ?`, text(title), song.cleanUrl(url), p.id);
   } else if (kind === 'file') {
     if (!file && !p.song_file) throw new Error('Choose the song file (mp3, m4a, wav or aac).');
-    if (file && !rights) throw new Error('Tick "We have the rights to use this song" first.');
     const from = Math.max(0, Math.round((Number(start) || 0) * 10) / 10);
     const level = song.levelOf(gain).gain;
     const info = await song.audioInfo(path.join(UPLOAD_DIR, path.basename(file?.filename || p.song_file)));
@@ -646,7 +650,8 @@ export async function setSong(id, { kind, title, url, start, gain, rights } = {}
     if (from >= info.duration - 0.5) throw new Error(`The song is ${info.duration.toFixed(1)} s long, so it cannot start at ${from} s.`);
     const name = text(title) || (file ? text(path.parse(String(file.originalname || '')).name) : p.song_title) || 'Song';
     run(`UPDATE productions SET song_kind = 'file', song_title = ?, song_url = NULL, song_file = ?, song_start = ?, song_gain = ?,
-      song_rights_by = ? WHERE id = ?`, name, file ? file.filename : p.song_file, from, level, file ? userId : p.song_rights_by, p.id);
+      song_rights_by = ? WHERE id = ?`, name, file ? file.filename : p.song_file, from, level, file ? (rights ? userId : null) : p.song_rights_by, p.id);
+    if (file && !rights) warning = SONG_WARNING;
   } else {
     run(`UPDATE productions SET song_kind = 'none', song_title = NULL, song_url = NULL, song_file = NULL, song_start = NULL, song_gain = NULL,
       song_rights_by = NULL WHERE id = ?`, p.id);
@@ -655,6 +660,8 @@ export async function setSong(id, { kind, title, url, start, gain, rights } = {}
     fs.rmSync(path.join(UPLOAD_DIR, path.basename(p.song_file)), { force: true });
     dropSongVideo(p.id);
   }
+  if (warning) recordOverride({ kind: 'song_rights', refId: p.id, userId, note: `Song file "${text(title) || file?.originalname || 'Song'}" saved without the rights tick.` });
+  return warning;
 }
 
 // "Video with song": the finished video with the song file mixed in on this laptop (ffmpeg, free), then checked.

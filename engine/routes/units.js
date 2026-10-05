@@ -19,7 +19,7 @@ import * as tiktokAds from '../lib/tiktok-ads.js';
 import { AD_FORMATS, AD_COUNT } from '../lib/claude.js';
 import { badge, anchorText, rewriteNote } from '../lib/swaptest.js';
 import { statusPill } from './productions.js';
-import { labelText, ticked } from '../lib/ailabel.js';
+import { labelText, ticked, skipped } from '../lib/ailabel.js';
 import { sourceLabel } from '../lib/production.js';
 import { slideViewer, slideCount } from './carousels.js';
 import { cleanBox } from './clean.js';
@@ -425,7 +425,7 @@ function showcasePage(req, u, set) {
         ${x.variant && x.note ? html`<p class="small muted">${x.axis || 'Variant'}: ${x.note}</p>` : ''}
         ${x.hook ? html`<p class="hook">${x.hook}</p>` : ''}
         ${x.anchor?.anchor ? html`<p class="small"><b>Anchor:</b> ${anchorLine(x.anchor)}</p>` : ''}
-        ${x.ai ? html`<p class="small muted">Made with AI: it carries the AI label when posted${ticked(x.p) ? ` (${ticked(x.p)})` : ''}.</p>` : ''}
+        ${x.ai ? html`<p class="small muted">${skipped(x.p) ? `Made with AI: the AI label was not ticked (${skipped(x.p)}).` : `Made with AI: it carries the AI label when posted${ticked(x.p) ? ` (${ticked(x.p)})` : ''}.`}</p>` : ''}
       </figcaption></figure>`)}</section>`
     : html`<p class="empty">No finished piece yet. The unit page shows what is being made.</p>`}
     ${set?.data.ads?.length ? html`<section class="show-ads">
