@@ -1,5 +1,5 @@
 // Hypit Sources written by the engine (production/hypit, system/INTEGRATION-PLAN.md stages 2, 4 and 7).
-// Two shapes, both in the FeedMe codes (Barlow Condensed; cream, ink and coral; the end card last):
+// Two shapes, both in the FeedMe codes (Barlow Condensed; cream, ink and pink from lib/brandbook.js; the end card last):
 // - generated: a shot list (lib/shots.js) becomes one Nano Banana Pro first frame per shot and one Seedance 2.0 Mini
 //   clip that starts on it, all through Cloudflare. With the mascot on, every frame takes BLOB's reference sheet;
 //   frames after the first also take the first frame, so the cast and the room stay the same across shots.
@@ -9,10 +9,11 @@
 // - supplied: an uploaded video or photo gets the beats and the end card typeset over it, rendered locally (no charge).
 // - voice (lib/voice.js): a generated video's voice lines, made first in their own build through Hypit's Voice Design
 //   request, which the Cloudflare Provider sends to inworld/tts-2. The generated video then plays the exported lines
-//   over its shots and shows captions that follow the words, the word being said in coral.
+//   over its shots and shows captions that follow the words, the word being said in pink.
 // Every value from Claude or a person is escaped here; the Source never carries a secret.
 import { billed, compose, captureOf, lightOf, people, foods, MASCOT, SOUND_RULE } from './shots.js';
 import { cues, lineId, outputOf } from './voice.js';
+import { COLOURS } from './brandbook.js';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // Text as element content, broken into lines here, at spaces: Hypit's own wrapping can break inside a word ("decid / e")
@@ -113,7 +114,9 @@ export function textLayers(beats, cta, duration) {
     if (!b.text || (cta && b.text.trim().toLowerCase() === cta.trim().toLowerCase())) continue;
     const start = Math.max(0.1, Number(b.start) || 0);
     const end = Math.min(Number(b.end) || 0, endAt);
-    if (end - start >= 0.5) out.push({ start, end, text: b.text, style: ['coral', 'caption'].includes(b.style) ? b.style : 'white' });
+    // 'coral' is the accent's name from before the brand book, kept in saved scripts: it is drawn in pink.
+    const style = b.style === 'coral' ? 'pink' : b.style;
+    if (end - start >= 0.5) out.push({ start, end, text: b.text, style: ['pink', 'caption'].includes(style) ? style : 'white' });
   }
   return { beats: out, end: cta ? { start: endAt, end: duration, text: cta } : null };
 }
@@ -121,7 +124,7 @@ export function textLayers(beats, cta, duration) {
 const RECIPES = `<?svml using="@hypit/svs@1"?>
 
 <sheet version="1">
-  film.vertical { background: #16100C; }
+  film.vertical { background: ${COLOURS.ink}; }
   media.cover { stack-order: 0; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; }
   text.beat { stack-order: 50; size: SIZE; weight: 700; line-height: 1.02; tracking: 0.5; align: center; block-align: center; wrap: word; }
   text.end { stack-order: 60; size: END; weight: 700; line-height: 1.3; align: center; block-align: center; wrap: word; }
@@ -142,22 +145,22 @@ function textBlock({ beats, end }, assets) {
   <space:Frame id="end-frame" within={vertical} left="8%" top="17%" right="88%" bottom="29%"/>
   <space:Frame id="caption-frame" within={vertical} left="7%" top="12%" right="93%" bottom="40%"/>
   <typo:Style id="beat-white" recipe={look.text.beat} font={barlow}>
-    <typo:Shadow color="#16100C99" x="0" y="4" blur="10"/>
-    <typo:Stroke color="#16100C" width="6" placement="outside"/>
+    <typo:Shadow color="${COLOURS.ink}99" x="0" y="4" blur="10"/>
+    <typo:Stroke color="${COLOURS.ink}" width="6" placement="outside"/>
     <typo:Fill color="#FFFFFF"/>
   </typo:Style>
-  <typo:Style id="beat-coral" recipe={look.text.beat} font={barlow}>
-    <typo:Shadow color="#16100C99" x="0" y="4" blur="10"/>
-    <typo:Stroke color="#16100C" width="6" placement="outside"/>
-    <typo:Fill color="#FF5C5C"/>
+  <typo:Style id="beat-pink" recipe={look.text.beat} font={barlow}>
+    <typo:Shadow color="${COLOURS.ink}99" x="0" y="4" blur="10"/>
+    <typo:Stroke color="${COLOURS.ink}" width="6" placement="outside"/>
+    <typo:Fill color="${COLOURS.pink}"/>
   </typo:Style>
   <typo:Style id="beat-caption" recipe={look.text.caption} font={barlow}>
     <typo:Stroke color="#000000" width="7" placement="outside"/>
     <typo:Fill color="#FFFFFF"/>
   </typo:Style>
   <typo:Style id="end-card" recipe={look.text.end} font={barlow}>
-    <typo:Box target="line" continuity="isolated" color="#FCF1D4" padding="10 22" radius="14"/>
-    <typo:Fill color="#16100C"/>
+    <typo:Box target="line" continuity="isolated" color="${COLOURS.cream}" padding="10 22" radius="14"/>
+    <typo:Fill color="${COLOURS.ink}"/>
   </typo:Style>
   <typo:Motion id="pop">
     <typo:ItemKeyframe at="0" scale="0.9" opacity="0"/>
@@ -237,7 +240,7 @@ ${lines.map((l, i) => `    <audio:Item id="voice-${i + 1}-item" source={voice-${
 
 // The captions: a few spoken words at a time in the lower middle of the frame, inside the safe zone (create-script-budget:
 // 15-75% of the height, out of the right 12%). Each word has its own moment, with the whole group on screen and that word
-// in coral; the group pops in with its first word only.
+// in pink; the group pops in with its first word only.
 function captionTrack(lines, end) {
   const areas = cues(lines).flatMap((c, k) => c.words.map((w, i) => {
     const from = Math.max(3, frame(i ? w.start : c.start));
@@ -248,14 +251,14 @@ function captionTrack(lines, end) {
   })).filter(Boolean);
   return `  <space:Frame id="spoken-frame" within={vertical} left="8%" top="62%" right="88%" bottom="74%"/>
   <typo:Style id="spoken" recipe={look.text.spoken} font={barlow}>
-    <typo:Shadow color="#16100C99" x="0" y="3" blur="8"/>
-    <typo:Stroke color="#16100C" width="5" placement="outside"/>
+    <typo:Shadow color="${COLOURS.ink}99" x="0" y="3" blur="8"/>
+    <typo:Stroke color="${COLOURS.ink}" width="5" placement="outside"/>
     <typo:Fill color="#FFFFFF"/>
   </typo:Style>
   <typo:Style id="spoken-now" recipe={look.text.spoken} font={barlow}>
-    <typo:Shadow color="#16100C99" x="0" y="3" blur="8"/>
-    <typo:Stroke color="#16100C" width="5" placement="outside"/>
-    <typo:Fill color="#FF5C5C"/>
+    <typo:Shadow color="${COLOURS.ink}99" x="0" y="3" blur="8"/>
+    <typo:Stroke color="${COLOURS.ink}" width="5" placement="outside"/>
+    <typo:Fill color="${COLOURS.pink}"/>
   </typo:Style>
   <typo:Track id="captions" timeline={program.timeline}>
 ${areas.join('\n')}

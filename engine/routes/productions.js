@@ -132,7 +132,7 @@ function shotListView(sc, mascot) {
     ${lockView(sc.locked)}
     <table class="tbl"><thead><tr><th>Time</th><th>Shot</th><th>On screen</th></tr></thead><tbody>
       ${sc.shots.map((s, i) => html`<tr><td class="time">${s.start}–${s.end} s</td><td class="concept-cell">${s.action}<span class="meta">${[s.camera, s.emotion].filter(Boolean).join(' · ')}</span>${shotDetail(sc, s, i, mascot)}</td>
-        <td>${(sc.beats || []).filter(b => b.start < s.end && b.end > s.start).map(b => html`<span class="${b.style === 'coral' ? 'coral-text' : ''}">${b.text}</span> `)}</td></tr>`)}
+        <td>${(sc.beats || []).filter(b => b.start < s.end && b.end > s.start).map(b => html`<span class="${['pink', 'coral'].includes(b.style) ? 'coral-text' : ''}">${b.text}</span> `)}</td></tr>`)}
     </tbody></table>
     <p><b>End card:</b> ${sc.cta || '–'} · <b>Caption:</b> ${sc.caption || '–'}</p>`;
 }
@@ -377,7 +377,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
       <section class="card"><h2>${p.kind === 'variant' ? 'The footage and the new words' : production.sourceLabel(p)}</h2>
         ${p.upload_source === 'original' ? html`<p class="small muted">The Radar save's own video, downloaded again${json(p.upload_meta, {}).watermark ? html`. <span class="warn-text">TikTok gave only the file with its watermark.</span>` : ' without the TikTok watermark'}. The words are the plan's, word for word.</p>` : ''}
         ${!p.upload ? '' : p.upload_kind === 'photo' ? html`<img class="kit" src="/productions/${p.id}/source" alt="">` : html`<video class="kit" src="/productions/${p.id}/source" controls playsinline preload="metadata"></video>`}
-        ${overlay ? html`<h3>The words</h3><ul class="plain">${overlay.beats.map(b => html`<li>${b.start}–${b.end} s · <span class="${b.style === 'coral' ? 'coral-text' : ''}">${b.text}</span></li>`)}</ul>
+        ${overlay ? html`<h3>The words</h3><ul class="plain">${overlay.beats.map(b => html`<li>${b.start}–${b.end} s · <span class="${['pink', 'coral'].includes(b.style) ? 'coral-text' : ''}">${b.text}</span></li>`)}</ul>
           <p>${overlay.cta ? html`<b>End card:</b> ${overlay.cta} · ` : ''}<b>Caption:</b> ${overlay.caption || '–'}</p>
           ${overlay.fit_note ? html`<p class="small warn-text">${overlay.fit_note}</p>` : ''}` : ''}
       </section>`}

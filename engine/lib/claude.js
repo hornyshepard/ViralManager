@@ -541,7 +541,7 @@ export async function generateConcepts({ sprint, rules, angles, brand, radar, pa
       hook: parent ? `[demo] Variation ${i + 1}: ${parent.hook}` : `[demo] Hook ${i + 1} for "${list[i % list.length]}"`,
       mechanism: radar[i % Math.max(1, radar.length)]?.mechanism || 'Relatable pain',
       format: ['Skit 9s', 'POV on-screen text', 'Static', 'Poster'][i % 4],
-      codes_used: 'mascot, coral #FF5C5C',
+      codes_used: 'mascot, pink #FF2F89',
       anchor: ['[demo] the swipe', '[demo] Surprise me', '[demo] the name play'][i % 3], anchor_words: '[demo] swipe',
       radar_item_ids: radar.length ? [radar[i % radar.length].id] : [],
       prescore: [5, 4, 4, 3, 2][i % 5],
@@ -613,12 +613,14 @@ changed (array of 1-2 of: ${playbook.ELEMENTS.join(', ')}), kept (what this vari
 // The shot list (lib/shots.js) adds the lock (capture, light, cast, scene with its props, food) and per shot its opening,
 // direction and end state, for videos made shot by shot.
 export const SCRIPT_DURATIONS = [8, 10, 15];
+// A beat is white or in the brand's pink. 'coral', the accent's name before the brand book, still means pink.
+const accent = s => (s === 'pink' || s === 'coral' ? 'pink' : 'white');
 
 function cleanScript(r, d, kbNotes = []) {
   const t = v => Math.round(Math.min(d, Math.max(0, Number(v) || 0)) * 10) / 10;
   const locked = shotlist.cleanLock(r.locked, r.shots);
   const timed = (list, f) => arr(list, 10).map(f).filter(x => x.end > x.start).sort((a, b) => a.start - b.start);
-  const beats = timed(r.beats, b => ({ start: t(b.start), end: t(b.end), text: str(b.text, 120), style: b.style === 'coral' ? 'coral' : 'white' })).filter(b => b.text);
+  const beats = timed(r.beats, b => ({ start: t(b.start), end: t(b.end), text: str(b.text, 120), style: accent(b.style) })).filter(b => b.text);
   return {
     framework: playbook.pick(r.framework, playbook.FRAMEWORKS) || 'setup-payoff', duration: d,
     hook: str(r.hook, 160) || beats[0]?.text || '', beats,
@@ -639,7 +641,7 @@ export async function writeScript({ concept, brand, duration = 10, kbNotes = [],
     const [first, ...rest] = String(concept.hook).split(/\n|(?<=[.?!:])\s+/);
     return cleanScript({
       framework: 'setup-payoff', hook: first,
-      beats: [{ start: 0.1, end: 2.4, text: first }, { start: 2.6, end: d - 2.2, text: rest.join(' ') || '[demo] payoff', style: 'coral' }],
+      beats: [{ start: 0.1, end: 2.4, text: first }, { start: 2.6, end: d - 2.2, text: rest.join(' ') || '[demo] payoff', style: 'pink' }],
       voice: [{ start: 0.4, end: 2.2, text: '[demo] spoken line' }],
       locked: { capture: 'handheld', light: '[demo] one warm desk lamp from camera-left',
         cast: [{ name: 'Sam', look: '[demo] a man in his early twenties with curly dark hair and an oversized grey hoodie' }, ...(mascot === false ? [] : [{ name: 'BLOB' }])],
@@ -674,7 +676,7 @@ ${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${source ?
 ${kbBlock(kbNotes, 'the script (beats, story turns, the end card)')}
 Write the ${d}-second script for this concept as a vertical 9:16 video. Keep the hook as the first on-screen text.
 Return a JSON object with keys: framework (one of: ${playbook.FRAMEWORKS.join(', ')}), duration (${d}),
-hook (the first on-screen text; \\n for a line break), beats (array of {start, end, text, style: "white" or "coral"}: every on-screen text in order, not overlapping, seconds),
+hook (the first on-screen text; \\n for a line break), beats (array of {start, end, text, style: "white" or "pink"}: every on-screen text in order, not overlapping, seconds),
 voice (array of {start, end, text}: spoken lines, may be empty),
 locked (what looks the same in every shot: {capture ("handheld": a phone in a hand, or "propped": a phone propped on a surface), light (the one light source and its direction, e.g. "the kitchen window on the left, soft daylight"), cast: array of at most ${shotlist.MAX_CAST} {name, look (a noun phrase a model can repeat: age range, build, hair, clothes, one detail)}, scene: {place, palette, props (array of 3-${shotlist.MAX_PROPS} ordinary objects in view, e.g. "a phone charger cable")}, food: array of at most ${shotlist.MAX_FOOD} {name, look}}; the mascot is named "${shotlist.MASCOT}" with no look, which comes from its reference sheet),
 shots (array of {start, end, action (what the camera sees, never text), opening (the first instant only, for the first frame: who, in which pose and framing, where, in which light; faces and food in the lower two thirds, the top third calm for captions), camera (the framing and exactly one move: ${shotlist.CAMERA_MOVES.join(', ')}; with one speed word: ${shotlist.SPEEDS.join(', ')}), emotion (the feeling and 2-4 visible cues: eyes, brows, mouth, hands), uses (array of the locked names in this shot), prompt (the motion only, at most 20 words: who, by locked name, does what, how much and how fast; one action, at most 2 in a shot under ${shotlist.SHORT_SHOT} s, never "then"; say what is there, never "no" plus an object; plain words, no "cinematic" or "stunning"; do not repeat the looks, they are in the first frame), end_state (the last instant: where each person and thing is, and how they feel)}: from 0 to the end in order, no gaps, each ${shotlist.SHOT_MIN}-${shotlist.SHOT_MAX} s),
@@ -692,7 +694,7 @@ export const OVERLAY_END = 1.6;
 export function cleanOverlay(r, duration, kbNotes = []) {
   const until = Math.max(0.6, duration - OVERLAY_END);
   const t = v => Math.round(Math.min(until, Math.max(0, Number(v) || 0)) * 10) / 10;
-  const beats = arr(r.beats, 3).map(b => ({ start: t(b.start), end: t(b.end), text: str(b.text, 120), style: b.style === 'coral' ? 'coral' : 'white' }))
+  const beats = arr(r.beats, 3).map(b => ({ start: t(b.start), end: t(b.end), text: str(b.text, 120), style: accent(b.style) }))
     .filter(b => b.text && b.end - b.start >= 0.5).sort((a, b) => a.start - b.start);
   return {
     title: str(r.title, 120), duration, beats, cta: str(r.cta, 60), caption: str(r.caption, 300), fit_note: str(r.fit_note, 300),
@@ -704,7 +706,7 @@ export async function writeOverlay({ brand, kind, duration, images = [], adaptat
   if (modes.claude === 'demo') {
     return cleanOverlay({ title: `[demo] ${adaptation?.title || `Your ${kind}`}`,
       beats: [{ start: 0.2, end: Math.min(3, duration - 2), text: adaptation?.hook || '[demo] The fridge won\'t decide.' },
-        { start: Math.min(3.2, duration - 1.8), end: duration - 1.7, text: '[demo] SWIPE. EAT.', style: 'coral' }],
+        { start: Math.min(3.2, duration - 1.8), end: duration - 1.7, text: '[demo] SWIPE. EAT.', style: 'pink' }],
       cta: 'Stop scrolling. Just eat.', caption: '[demo] the thumb decides. #FeedMe' }, duration, kbNotes);
   }
   const r = await ask(`${RULEBOOK}
@@ -717,7 +719,7 @@ ${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${source ?
 ${kbBlock(kbNotes, 'the words on screen')}
 The team uploaded its own ${kind === 'photo' ? 'photo' : `video (${duration} s)`}; you see it ${kind === 'photo' ? 'above' : 'as a sheet of frames above, in time order'}.${transcript ? `\nWhat is said in it: ${transcript.slice(0, 600)}` : ''}
 The words are typeset over it in the FeedMe codes; the last ${OVERLAY_END} s are the end card. Describe only what you can see; do not promise anything the picture does not show.
-Return a JSON object with keys: title (a short name for this post), beats (array of 1-3 {start, end, text, style: "white" or "coral"}: on-screen text in order, between 0 and ${Math.max(0.6, duration - OVERLAY_END)} s, the first starting by 1.0 s, at most 7 words each, never covering the end card),
+Return a JSON object with keys: title (a short name for this post), beats (array of 1-3 {start, end, text, style: "white" or "pink"}: on-screen text in order, between 0 and ${Math.max(0.6, duration - OVERLAY_END)} s, the first starting by 1.0 s, at most 7 words each, never covering the end card),
 cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), fit_note (one sentence when the picture could not carry the adaptation, else empty)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the words are built on)' : ''}.`, { maxTokens: 4000, images, task: 'overlay' });
   return cleanOverlay(r, duration, kbNotes);
 }
@@ -756,7 +758,7 @@ export function cleanVariant(r, { duration, maxBeats = 3, axis, voucher = null, 
   const until = Math.max(0.6, duration - OVERLAY_END);
   const t = v => Math.round(Math.min(until, Math.max(0, Number(v) || 0)) * 10) / 10;
   const fix = s => (voucher ? fixVoucher(s, voucher) : String(s ?? ''));
-  const beats = arr(r?.beats, maxBeats).map(b => ({ start: t(b?.start), end: t(b?.end), text: str(fix(b?.text), 120).trim(), style: b?.style === 'coral' ? 'coral' : 'white' }))
+  const beats = arr(r?.beats, maxBeats).map(b => ({ start: t(b?.start), end: t(b?.end), text: str(fix(b?.text), 120).trim(), style: accent(b?.style) }))
     .filter(b => b.text && b.end - b.start >= 0.5).sort((a, b) => a.start - b.start);
   const v = { title: str(r?.title, 120).trim(), duration, beats, cta: str(fix(r?.cta), 60).trim(), caption: str(fix(r?.caption), 300).trim(),
     variant_note: voucher ? `€${voucher} sign-up voucher` : str(r?.variant_note, 300).trim(), ...cleanAnchor(r), axis, voucher,
@@ -783,7 +785,7 @@ export async function writeVariants({ brand, axis, count = 3, note = '', parent,
     .map((r, i) => cleanVariant(r, { duration, maxBeats, axis, voucher: axis === 'offer' ? vouchers[i] ?? VOUCHERS[i % VOUCHERS.length] : null, kbNotes }))
     .map(v => (v.beats.length || v.cta ? v : null));
   if (modes.claude === 'demo') {
-    const timing = own.length ? own : [{ start: 0.2, end: Math.min(3, until), style: 'white' }, { start: Math.min(3.2, until - 0.6), end: until, style: 'coral' }];
+    const timing = own.length ? own : [{ start: 0.2, end: Math.min(3, until), style: 'white' }, { start: Math.min(3.2, until - 0.6), end: until, style: 'pink' }];
     const notes = (DEMO_NOTES[axis] || []).filter(x => !taken.includes(x));
     return clean(Array.from({ length: n }, (_, i) => {
       const value = vouchers[i] ?? VOUCHERS[i % VOUCHERS.length];
@@ -794,7 +796,7 @@ export async function writeVariants({ brand, axis, count = 3, note = '', parent,
         caption: `[demo] variant ${i + 1}. #FeedMe`, variant_note: notes[i % Math.max(1, notes.length)] || '', anchor: '[demo] the swipe', anchor_words: '[demo] swipe' };
     }));
   }
-  const timed = own.map(b => `  ${b.start}-${b.end} s (${b.style === 'coral' ? 'coral' : 'white'}): "${b.text}"`).join('\n') || '  -';
+  const timed = own.map(b => `  ${b.start}-${b.end} s (${accent(b.style)}): "${b.text}"`).join('\n') || '  -';
   const offer = axis === 'offer' ? `\nThe voucher of each variant, in order: ${Array.from({ length: n }, (_, i) => `variant ${i + 1}: €${vouchers[i] ?? VOUCHERS[i % VOUCHERS.length]}`).join(', ')}. Each names only its own value.` : '';
   const r = await ask(`${RULEBOOK}
 ${brand}
@@ -812,7 +814,7 @@ Write ${n} variant${n > 1 ? 's' : ''} of it. Each changes one thing, ${spec.brie
 Everything else stays: ${axis === 'style' ? 'the idea and what made it work' : 'the footage, the idea and what made it work'}. The variants differ from each other, so each one tests something.${offer}${taken.length ? `\nIts other variants already use: ${taken.join('; ')}. Do not repeat them.` : ''}${note ? `\nA note from the team: ${note}` : ''}
 ${ANCHOR_RULE}
 The words are typeset over the footage in the FeedMe codes; the last ${OVERLAY_END} s are the end card. Describe only what the footage shows.
-Return a JSON array of ${n} objects with keys: title (a short name for this variant), beats (array of 1-${maxBeats} {start, end, text, style: "white" or "coral"}: on-screen text in order, between 0 and ${until} s, the first starting by 1.0 s, at most 7 words each${axis === 'caption' || axis === 'style' ? '' : '; keep the timings above where they fit'}), cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), variant_note (${axis === 'offer' ? 'empty' : axis === 'caption' ? 'one short phrase: what the new hook tries' : 'see above'}), ${ANCHOR_SPEC}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the variant is built on)' : ''}.`, { maxTokens: 24000, effort: 'medium', timeoutMs: 600000, images, task: 'iterate' });
+Return a JSON array of ${n} objects with keys: title (a short name for this variant), beats (array of 1-${maxBeats} {start, end, text, style: "white" or "pink"}: on-screen text in order, between 0 and ${until} s, the first starting by 1.0 s, at most 7 words each${axis === 'caption' || axis === 'style' ? '' : '; keep the timings above where they fit'}), cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), variant_note (${axis === 'offer' ? 'empty' : axis === 'caption' ? 'one short phrase: what the new hook tries' : 'see above'}), ${ANCHOR_SPEC}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the variant is built on)' : ''}.`, { maxTokens: 24000, effort: 'medium', timeoutMs: 600000, images, task: 'iterate' });
   return clean(r);
 }
 

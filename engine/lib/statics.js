@@ -2,7 +2,8 @@
 // layouts, never a vendor's). A static is a production of kind 'static'. Its words come from an ad suggestion
 // (lib/ads.js: hook, headline, button, voucher) or are typed; its picture is an upload or a still from a finished video.
 // A person picks the layouts and the sizes, edits the words, then draws them. Each layout is a small HTML page in the
-// FeedMe codes (Barlow Condensed; ink, cream and coral), screenshotted by headless Chrome like a carousel slide
+// FeedMe codes (lib/brandbook.js: ink, cream and pink, signed with the face; Barlow Condensed until the brand book's
+// Lilita One and Onest are installed), screenshotted by headless Chrome like a carousel slide
 // (lib/carousel.js), at 1080×1920, 1080×1350 and 1080×1080, words inside each frame's safe zone. Free.
 // The rules hold here, not only in the prompt: an ad names only its own voucher, never "up to"; no made-up customers;
 // a comment reply only answers a real comment someone pasted; BLOB comes in only when a person ticks it; an AI picture
@@ -21,14 +22,15 @@ import { lint } from './copylint.js';
 import * as ads from './ads.js';
 import * as carousel from './carousel.js';
 import * as production from './production.js';
+import { COLOURS as BOOK, FACE, NAME } from './brandbook.js';
 
 // The static's design: words, pictures, layouts, sizes and options, as one JSON object on the row.
 addColumn('productions', 'design', 'TEXT');
 const log = (...a) => console.log('[statics]', ...a);
 
-// FeedMe's colours from its site: PRODUCTION.md, the rulebook's "Code: colours" (lib/db.js), campaign.json and the
-// caption styles in lib/hypit-source.js all give cream #FCF1D4, ink #16100C and coral #FF5C5C.
-export const BRAND = { ink: '#16100C', cream: '#FCF1D4', coral: '#FF5C5C' };
+// FeedMe's colours from the brand book (lib/brandbook.js, the rulebook's "Code: colours"): the cream ground, the ink
+// structure and the pink impulse. Coral #FF5C5C, guessed from the site before the book, is gone.
+export const BRAND = { ink: BOOK.ink, cream: BOOK.cream, pink: BOOK.pink };
 const FONTS = path.join(ROOT, 'public', 'fonts');
 // BLOB's reference sheet (production/hypit/assets): 3 poses across, 4 down. The sticker is the last pose, the thumbs up.
 const blobSheet = () => path.join(production.HYPIT_DIR, 'assets', 'blob-sheet.png');
@@ -48,12 +50,12 @@ export const LAYOUTS = {
   split: { name: 'Before and after', hint: 'two photos, one above the other, a label on each and the headline between them', needs: ['headline', 'main', 'second'] },
   reasons: { name: 'Three reasons', hint: 'the headline and three numbered reasons on cream', needs: ['headline', 'points'] },
   number: { name: 'One big number', hint: 'one big number or short statement on ink, the headline under it', needs: ['big'] },
-  phone: { name: 'Phone', hint: 'a phone around an app screenshot, on coral', needs: ['headline', 'screen'] },
+  phone: { name: 'Phone', hint: 'a phone around an app screenshot, on pink', needs: ['headline', 'screen'] },
   comment: { name: 'Comment reply', hint: 'a real comment, pasted as it is, and our answer', needs: ['headline', 'comment'] },
   minimal: { name: 'Minimal', hint: 'a few words on a brand colour', needs: ['headline'] },
 };
 export const SLOTS = { main: 'Photo', second: 'Second photo (the "after")', screen: 'App screenshot' };
-export const COLOURS = { cream: 'Cream', coral: 'Coral', ink: 'Ink' };
+export const COLOURS = { cream: 'Cream', pink: 'Pink', ink: 'Ink' };
 export const VOUCHERS = [5, 10, 15];
 const MAX = { headline: 120, sub: 120, cta: 24, big: 16, point: 70, label: 24, comment: 220, handle: 30, title: 120 };
 // What a voucher means, said wherever it shows: given when the account is made in the app, usable at once.
@@ -64,11 +66,12 @@ const blank = () => ({
   comment: { handle: '', text: '', real: false }, pictures: { main: null, second: null, screen: null },
   layouts: [], sizes: Object.keys(SIZES), colour: 'cream', mascot: false, no_ai_customer: false, ad: null,
 });
+// A static saved before the brand book has the Minimal layout on 'coral': it is drawn on pink.
 export function designOf(p) {
   const d = json(p?.design, null) || {};
   const b = blank();
   return { ...b, ...d, words: { ...b.words, ...d.words, points: [0, 1, 2].map(i => d.words?.points?.[i] ?? '') },
-    comment: { ...b.comment, ...d.comment }, pictures: { ...b.pictures, ...d.pictures } };
+    comment: { ...b.comment, ...d.comment }, pictures: { ...b.pictures, ...d.pictures }, ...(d.colour === 'coral' ? { colour: 'pink' } : {}) };
 }
 const saveDesign = (id, d) => run('UPDATE productions SET design = ? WHERE id = ?', JSON.stringify(d), id);
 // Any change after a draw makes the static a draft again: the last images stay until the next draw replaces them.
@@ -354,11 +357,13 @@ const cssUrl = file => pathToFileURL(file).href.replace(/['"()\\\s]/g, c => `%${
 const pic = (d, slot) => (d.pictures[slot] ? url(path.join(UPLOAD_DIR, path.basename(d.pictures[slot].file))) : '');
 const text = s => esc(s);
 
-// The parts every layout shares: the wordmark, the button, BLOB when ticked, and the voucher's meaning.
-// The wordmark is typeset, as in production/statics: it is replaced by the real logo file once there is one.
-function foot(d, f, { ink = false, coralBg = false } = {}) {
+// The parts every layout shares: the signature, the button, BLOB when ticked, and the voucher's meaning.
+// The signature is the brand book's face beside the everyday name (the rulebook's "Code: the face"): the face as it is on
+// a light ground (`ink`: the words are ink), and as the app icon, on a cream tile, over a photo or on ink, where its ink
+// would not show. The face is the original vector, never redrawn.
+function foot(d, f, { ink = false, pinkBg = false } = {}) {
   const w = d.words;
-  return `<div class="foot"><span class="mark ${ink ? 'ink' : ''}">feed me</span>${w.cta ? `<span class="cta ${coralBg ? 'on-coral' : ''}">${text(w.cta)}</span>` : ''}
+  return `<div class="foot"><span class="mark ${ink ? 'ink' : ''}"><span class="face ${ink ? '' : 'tile'}"><img src="${url(FACE.file)}" alt=""></span>${text(NAME.everyday)}</span>${w.cta ? `<span class="cta ${pinkBg ? 'on-pink' : ''}">${text(w.cta)}</span>` : ''}
     ${d.mascot && f.blob ? '<i class="blob"></i>' : ''}</div>
     ${w.voucher ? `<p class="fine ${ink ? 'ink' : ''}">${text(voucherLine(w.voucher))}</p>` : ''}`;
 }
@@ -369,7 +374,7 @@ function pageCss(f, s) {
   const [top, right, bottom, left] = f.safe;
   return `@font-face{font-family:'Barlow Condensed';src:url('${cssUrl(path.join(FONTS, 'BarlowCondensed-Bold.ttf'))}') format('truetype');font-weight:700}
 @font-face{font-family:'Barlow Condensed';src:url('${cssUrl(path.join(FONTS, 'BarlowCondensed-SemiBold.ttf'))}') format('truetype');font-weight:600}
-:root{--ink:${BRAND.ink};--cream:${BRAND.cream};--coral:${BRAND.coral}}
+:root{--ink:${BRAND.ink};--cream:${BRAND.cream};--pink:${BRAND.pink}}
 *{box-sizing:border-box}
 html,body{margin:0;width:${f.w}px;height:${f.h}px;overflow:hidden;background:var(--ink)}
 body{position:relative;font-family:'Barlow Condensed',sans-serif;color:var(--cream);-webkit-font-smoothing:antialiased}
@@ -379,10 +384,14 @@ p,h1,h2{margin:0}
 h1{font-weight:700;line-height:${s.lh};text-wrap:balance;overflow-wrap:break-word;white-space:pre-line}
 .sub{font-weight:600;font-size:${s.sub}px;line-height:1.1;margin-top:${Math.round(s.sub * 0.45)}px}
 .foot{display:flex;flex-wrap:wrap;align-items:flex-end;gap:${Math.round(s.markH * 0.3)}px;margin-top:24px;min-height:${s.markH}px}
-.mark{font-weight:700;font-size:${s.mark}px;line-height:1;letter-spacing:-0.01em;padding-bottom:4px;white-space:nowrap}
+.mark{display:inline-flex;align-items:center;gap:${Math.round(s.mark * 0.3)}px;font-weight:700;font-size:${s.mark}px;line-height:1;letter-spacing:-0.01em;padding-bottom:4px;white-space:nowrap}
 .mark.ink{color:var(--ink)}
-.cta{background:var(--coral);color:var(--ink);font-weight:700;font-size:${s.cta}px;line-height:1;padding:${Math.round(s.cta * 0.28)}px ${Math.round(s.cta * 0.7)}px;border-radius:999px;margin-bottom:6px;white-space:nowrap}
-.cta.on-coral{background:var(--ink);color:var(--cream)}
+.face{display:block;flex:none;height:${Math.round(s.mark * 0.9)}px}
+.face img{display:block;height:100%;width:auto}
+.face.tile{width:${s.markH}px;height:${s.markH}px;padding:0 ${Math.round(s.markH * 0.17)}px;border-radius:${Math.round(s.markH * 0.24)}px;background:var(--cream);display:flex;align-items:center}
+.face.tile img{width:100%;height:auto}
+.cta{background:var(--pink);color:var(--ink);font-weight:700;font-size:${s.cta}px;line-height:1;padding:${Math.round(s.cta * 0.28)}px ${Math.round(s.cta * 0.7)}px;border-radius:999px;margin-bottom:6px;white-space:nowrap}
+.cta.on-pink{background:var(--ink);color:var(--cream)}
 .blob{margin-left:auto;width:${Math.round(s.blobH * 0.89)}px;height:${s.blobH}px;border-radius:24px;border:5px solid var(--ink);background-color:#E9EAE5;
 background-size:300% 400%;background-position:100% 100%;background-repeat:no-repeat;transform:rotate(4deg);flex:none${f.blob ? `;background-image:url('${f.blob}')` : ''}}
 .fine{font-weight:600;font-size:${s.fine}px;line-height:1.2;margin-top:14px;opacity:.92}
@@ -402,14 +411,14 @@ const LAYOUT_HTML = {
       body: `<img class="bg" src="${pic(d, 'main')}" alt=""><div class="scrim"></div><div class="safe"><div style="flex:1"></div>
         <h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1>${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}${foot(d, f)}</div>` };
   },
-  // The headline over the photo and a round coral badge with this ad's own voucher.
+  // The headline over the photo and a round pink badge with this ad's own voucher.
   voucher(d, f, s, box) {
     const v = d.words.voucher;
     const r = Math.round(Math.min(box.w * 0.46, box.h * 0.36));
     const h = fit(d.words.headline, box.w, box.h - r - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 40, { max: 130, min: 44, lh: s.lh });
     const fade = scrim(f, box, h.height + footH(d, s) + (d.words.sub ? s.sub * 2.4 : 0));
     return { css: `.scrim{position:absolute;inset:0;background:${fade}}
-.badge{align-self:flex-end;width:${r}px;height:${r}px;border-radius:50%;background:var(--coral);color:var(--ink);border:${Math.round(r * 0.035)}px solid var(--cream);
+.badge{align-self:flex-end;width:${r}px;height:${r}px;border-radius:50%;background:var(--pink);color:var(--ink);border:${Math.round(r * 0.035)}px solid var(--cream);
 display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;transform:rotate(-8deg);box-shadow:0 12px 40px rgba(22,16,12,.35);flex:none}
 .badge b{font-weight:700;font-size:${Math.round(r * 0.4)}px;line-height:.9}
 .badge span{font-weight:700;font-size:${Math.round(r * 0.13)}px;line-height:1;letter-spacing:.04em;text-transform:uppercase}
@@ -431,7 +440,7 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;tex
 .band{position:absolute;left:0;right:0;top:${bandTop}px;padding:${pad}px ${f.safe[1] + pad}px ${pad}px ${f.safe[3] + pad}px;background:var(--ink)}
 .tag{position:absolute;left:${f.safe[3]}px;font-weight:700;font-size:${label}px;line-height:1;padding:${Math.round(label * 0.25)}px ${Math.round(label * 0.5)}px;border-radius:12px}
 .tag.before{top:${bandTop - label * 1.5 - 24}px;background:var(--cream);color:var(--ink)}
-.tag.after{top:${bandTop + band + 24}px;background:var(--coral);color:var(--ink)}`,
+.tag.after{top:${bandTop + band + 24}px;background:var(--pink);color:var(--ink)}`,
     body: `<img class="half" style="top:0;height:${seam}px" src="${pic(d, 'main')}" alt=""><img class="half" style="top:${seam}px;height:${f.h - seam}px" src="${pic(d, 'second')}" alt="">
       <span class="tag before">${text(d.words.before)}</span><span class="tag after">${text(d.words.after)}</span>
       <div class="band"><h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1>${foot(d, f)}</div>` };
@@ -447,21 +456,21 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;tex
 .strip{position:absolute;left:0;right:0;bottom:0;top:${f.h - f.safe[2] + 40}px;width:100%;height:${f.safe[2] - 40}px;object-fit:cover;border-radius:36px 36px 0 0}
 ol{list-style:none;margin:${Math.round(s.sub * 0.8)}px 0 0;padding:0;display:grid;gap:28px}
 li{display:flex;align-items:center;gap:28px;font-weight:600;font-size:${size}px;line-height:1.05}
-li b{flex:none;width:${n}px;height:${n}px;border-radius:50%;background:var(--coral);color:var(--ink);display:grid;place-items:center;font-weight:700;font-size:${Math.round(n * 0.6)}px}`,
+li b{flex:none;width:${n}px;height:${n}px;border-radius:50%;background:var(--pink);color:var(--ink);display:grid;place-items:center;font-weight:700;font-size:${Math.round(n * 0.6)}px}`,
     body: `${photo ? `<img class="strip" src="${pic(d, 'main')}" alt="">` : ''}<div class="safe">
       <h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1>
       <ol>${d.words.points.map((t, i) => `<li><b>${i + 1}</b><span>${text(t)}</span></li>`).join('')}</ol><div style="flex:1"></div>${foot(d, f, { ink: true })}</div>` };
   },
-  // One big number or statement in coral on ink, the headline under it.
+  // One big number or statement in pink on ink, the headline under it.
   number(d, f, s, box) {
     const big = fit(d.words.big, box.w, box.h * 0.42, { max: 520, min: 80, lh: 0.88 });
     const h = d.words.headline ? fit(d.words.headline, box.w, box.h - big.height - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 60, { max: 120, min: 40, lh: s.lh }) : null;
-    return { css: `.big{font-weight:700;color:var(--coral);line-height:.88;font-size:${big.size}px;letter-spacing:-0.01em;white-space:pre-line}`,
+    return { css: `.big{font-weight:700;color:var(--pink);line-height:.88;font-size:${big.size}px;letter-spacing:-0.01em;white-space:pre-line}`,
       body: `<div class="safe"><div style="flex:1"></div><p class="big">${text(d.words.big)}</p>
         ${h ? `<h1 style="font-size:${h.size}px;margin-top:24px">${text(d.words.headline)}</h1>` : ''}${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}
         <div style="flex:1"></div>${foot(d, f)}</div>` };
   },
-  // A phone around the app screenshot, rising from the bottom edge, on coral. In 9:16 the words sit above it; in the feed
+  // A phone around the app screenshot, rising from the bottom edge, on pink. In 9:16 the words sit above it; in the feed
   // sizes, beside it, so the phone stays big.
   phone(d, f, s, box) {
     const tall = f.h === 1920;
@@ -472,7 +481,7 @@ li b{flex:none;width:${n}px;height:${n}px;border-radius:50%;background:var(--cor
     const ph = tall ? Math.round((f.h - phoneTop) * 1.12) : Math.round(side / 0.49);
     const pw = tall ? Math.round(Math.min(ph * 0.49, f.w * 0.62)) : side;
     const left = tall ? Math.round((f.w - pw) / 2) : f.w - f.safe[1] - pw;
-    return { css: `body{background:var(--coral);color:var(--ink)}
+    return { css: `body{background:var(--pink);color:var(--ink)}
 .phone{position:absolute;left:${left}px;top:${Math.round(phoneTop)}px;width:${pw}px;height:${ph}px;border-radius:${Math.round(pw * 0.14)}px;
 background:var(--ink);padding:${Math.round(pw * 0.035)}px;box-shadow:0 30px 80px rgba(22,16,12,.35)}
 .phone img{width:100%;height:100%;object-fit:cover;object-position:top;border-radius:${Math.round(pw * 0.11)}px;display:block;background:var(--cream)}
@@ -480,7 +489,7 @@ background:var(--ink);padding:${Math.round(pw * 0.035)}px;box-shadow:0 30px 80px
 .l-phone .safe{right:${f.safe[1] + (side ? side + 48 : 0)}px}`,
     body: `<div class="phone"><img src="${pic(d, d.pictures.screen ? 'screen' : 'main')}" alt=""><i></i></div><div class="safe">
       ${tall ? '' : '<div style="flex:1"></div>'}<h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1>${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}
-      ${tall ? '' : '<div style="flex:1"></div>'}${foot(d, f, { ink: true, coralBg: true })}</div>` };
+      ${tall ? '' : '<div style="flex:1"></div>'}${foot(d, f, { ink: true, pinkBg: true })}</div>` };
   },
   // A real comment as TikTok shows a reply ("Reply to @name's comment"), pasted as it was written, then our answer.
   comment(d, f, s, box) {
@@ -499,15 +508,15 @@ background:var(--ink);padding:${Math.round(pw * 0.035)}px;box-shadow:0 30px 80px
       <div class="reply"><small>Reply to @${text(c.handle)}'s comment</small><p>${text(c.text)}</p></div><div style="flex:1"></div>
       <h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1>${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}${foot(d, f, { ink: !photo })}</div>` };
   },
-  // A few words on one brand colour, with a coral mark under the headline.
+  // A few words on one brand colour, with a pink mark under the headline.
   minimal(d, f, s, box) {
     const bg = Object.hasOwn(COLOURS, d.colour) ? d.colour : 'cream';
     const fg = bg === 'ink' ? 'var(--cream)' : 'var(--ink)';
-    const accent = bg === 'coral' ? 'var(--ink)' : 'var(--coral)';
+    const accent = bg === 'pink' ? 'var(--ink)' : 'var(--pink)';
     const h = fit(d.words.headline, box.w, box.h * 0.6, { max: 190, min: 48, lh: s.lh });
     return { css: `body{background:var(--${bg});color:${fg}}.mark{color:${fg}}.rule{width:${Math.round(box.w * 0.18)}px;height:14px;border-radius:7px;background:${accent};margin-top:${Math.round(h.size * 0.3)}px}`,
       body: `<div class="safe"><div style="flex:1"></div><h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1><i class="rule"></i>
-        ${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}<div style="flex:1"></div>${foot(d, f, { ink: bg !== 'ink', coralBg: bg === 'coral' })}</div>` };
+        ${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}<div style="flex:1"></div>${foot(d, f, { ink: bg !== 'ink', pinkBg: bg === 'pink' })}</div>` };
   },
 };
 

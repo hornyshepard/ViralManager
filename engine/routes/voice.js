@@ -26,7 +26,7 @@ export function voiceCard(p, sc) {
   return html`<section class="card" id="voice"><h2>Voice</h2>
     ${lines.length ? html`<ul class="plain small">${lines.map(l => html`<li>${l.start}–${l.end} s · "${l.text}"</li>`)}</ul>`
     : html`<p class="muted">This shot list has no voice lines, so the video has no voice.</p>`}
-    ${made && p.status === 'done' ? html`<p>Spoken by <b>${made.voice_id}</b> (${made.model}), ${voice.timingText(made)}. The captions follow the words, the word being said in coral.</p>` : ''}
+    ${made && p.status === 'done' ? html`<p>Spoken by <b>${made.voice_id}</b> (${made.model}), ${voice.timingText(made)}. The captions follow the words, the word being said in pink.</p>` : ''}
     ${p.voice_id && !lines.length ? html`<p class="small warn-text">${p.voice_id} is picked, but there is nothing to say.</p>` : ''}
     ${open && lines.length ? html`
       ${off ? html`<p class="small muted">${off}</p>` : ''}
@@ -36,7 +36,7 @@ export function voiceCard(p, sc) {
           ${voice.VOICES.map(v => html`<option value="${v.id}" ${v.id === p.voice_id ? raw('selected') : ''}>${v.id}: ${v.note}</option>`)}</select></label>
         <button ${off && !p.voice_id ? raw('disabled') : ''}>Save the voice</button></form>
       <p class="small muted">The lines above, spoken over the shots by Cloudflare's ${voice.MODEL}: ${voice.characters(sc)} characters at $${voice.RATE} each, ${voiceCost(voice.cost(sc))}.
-        Captions follow the spoken words, a few at a time, the word being said in coral. The voice is made first; the video is paid for only when the voice fits its length.</p>` : ''}
+        Captions follow the spoken words, a few at a time, the word being said in pink. The voice is made first; the video is paid for only when the voice fits its length.</p>` : ''}
   </section>`;
 }
 
