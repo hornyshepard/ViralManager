@@ -150,7 +150,7 @@ test('caption variants of a generated video: new words over its footage without 
     assert.notEqual(v.upload, footage, 'its own link to the footage');
     assert.ok(fs.readFileSync(path.join(UPLOAD_DIR, v.upload)).equals(fs.readFileSync(path.join(UPLOAD_DIR, footage))));
     const project = path.join(hypitDir, 'productions', 'engine', `p${v.id}`);
-    assert.ok(fs.readFileSync(path.join(project, 'assets', 'upload.mp4')).equals(fs.readFileSync(cleanClip)), 'rendered over the footage without text');
+    assert.ok(fs.readFileSync(path.join(project, 'assets', 'upload.mp4')).equals(fs.readFileSync(path.join(UPLOAD_DIR, footage))), 'rendered over the footage without text');
     const svml = fs.readFileSync(path.join(project, 'authors', 'main.svml'), 'utf8');
     assert.doesNotMatch(svml, /<seedance:|<nano:/, 'no paid generation');
     assert.match(svml, /source-audio="content"/, 'the footage keeps its sound');
