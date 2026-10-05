@@ -1,5 +1,6 @@
 // Brand first (system/CONTENT-BRAIN.md, section 2): the rulebook comes first and wins, the slip-box gives methods
-// and no lines to copy, every concept and line names what only FeedMe has, and demo text never reaches the rulebook.
+// and no lines to copy, branding is a choice per piece (a concept or line names its anchor when it has one), and demo
+// text never reaches the rulebook.
 // Claude is simulated (real mode, fake answers), so the prompts can be read.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -49,7 +50,7 @@ test('demo text is taken out of the rulebook, and the rest of the example stays'
   assert.ok(db.brandVersion() > before, 'a new rulebook version is recorded');
 });
 
-test('the rulebook comes first and wins; the playbook gives methods; every piece names its anchor', async () => {
+test('the rulebook comes first and wins; the playbook gives methods; branding is a choice per piece, the anchor named when it has one', async () => {
   const sprint = { number: 2, core_message: 'The hardest part of food is choosing.', hypothesis: 'h', angles: '["a"]' };
   const concepts = await claude.generateConcepts({ sprint, rules: {}, angles: ['a'], brand: '- Voice: lowercase', radar: [], sections: ['Voice'] });
   const lines = await claude.writeLines({ sprint, brand: '- Voice: lowercase', sections: ['Voice'] });
@@ -59,8 +60,10 @@ test('the rulebook comes first and wins; the playbook gives methods; every piece
   for (const { prompt } of [c, l]) {
     assert.match(prompt, /^FeedMe rulebook \(the brand: it comes first, and it wins when anything below disagrees with it\):/);
     assert.match(prompt, /Use its methods, not its example lines: never reuse an example's words or situation\. When it disagrees with the rulebook, the rulebook wins\./);
-    assert.match(prompt, /Before writing each piece, pick its anchor/);
-    assert.match(prompt, /anchor \(what only FeedMe has that this piece is built on/);
+    assert.match(prompt, /Branding is a choice per piece: some pieces carry a FeedMe anchor, others are just relatable or funny, with little or no brand\. Both are fine; mix them\. Name the anchor when a piece has one\./);
+    assert.doesNotMatch(prompt, /Before writing each piece, pick its anchor|could post with its own name on it is not done/, 'no piece has to be branded');
+    assert.match(prompt, /anchor \(what only FeedMe has that this piece is built on, when it has one/);
+    assert.match(prompt, /"none: a human piece" when it carries no brand/);
   }
   assert.deepEqual([concepts[0].anchor, concepts[0].anchor_words], ['the swipe', 'Swipe']);
   assert.deepEqual([lines[0].anchor, lines[0].anchor_words], ['the name play', 'feed me pls']);

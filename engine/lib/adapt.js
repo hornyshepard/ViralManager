@@ -6,7 +6,8 @@
 //   sound files (lib/material.js): the plan places them on top of the footage, in `media`.
 // Both are appended to the save's analysis.adaptations, marked `deep`, so the shot list and the upload flow work on them
 // and productions that point to an earlier index keep pointing to the same adaptation. A new analysis keeps them.
-// New sets get the swap test on their hooks and one rewrite of what fails, like concepts (jobs.js rewriteGeneric).
+// New sets get the swap test on their hooks, like concepts: a measure of how branded each is, never a rewrite. A person
+// may click "Make it more FeedMe" on one (moreFeedMe below), and "Undo" brings the original back.
 import { db, one, all, run, tx, json, addColumn, brandText } from './db.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
@@ -118,14 +119,12 @@ export async function runSet(id, { count = claude.ADAPT.count } = {}) {
 }
 
 // ---------------------------------------------------------------- the swap test on a set's hooks
-// The judge sees each hook as a concept; what another brand could post gets one rewrite, kept only when the judge then
-// says only FeedMe could post it and it keeps the length (a first line of at most 8 words, at most a third longer).
-// Both versions are recorded in swap_rewrite. A failed check leaves the set unchecked: it never costs the work it checks.
+// The judge sees each hook as a concept and says how branded it is. Nothing is rewritten: branding is the team's choice
+// per piece. A failed check leaves the set unchecked: it never costs the work it checks.
 const wordCount = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
 const firstLine = t => String(t || '').split('\n')[0];
-export const fitsHook = (from, to) => wordCount(firstLine(to)) <= 8 && wordCount(to) <= Math.max(8, Math.ceil(wordCount(from) * 1.34));
 
-export async function brandCheck(id, set, { rewrite = true } = {}) {
+export async function brandCheck(id, set) {
   try {
     const list = deepOf(analysisOf(id)).filter(e => e.x.set === set).map(e => e.x);
     // A plan with no words on screen (the team asked for none) has no hook to test.
@@ -133,34 +132,38 @@ export async function brandCheck(id, set, { rewrite = true } = {}) {
     const items = list.map(x => ({ kind: 'concept', text: x.hook, format: x.format, mechanism: x.idea }));
     const verdicts = await trace.context({ task: 'swap', ref_id: id }, () => claude.swapTest(items, brandText()));
     updateSet(id, set, (x, k) => (verdicts[k] ? { ...x, swap_test: verdicts[k] } : x));
-    const failed = list.map((x, k) => ({ ...items[k], k, verdict: verdicts[k] })).filter(x => ['category', 'anyone'].includes(x.verdict?.verdict));
-    if (!rewrite || !failed.length) return;
-    const rewrites = await trace.context({ task: 'rewrite', ref_id: id }, () =>
-      claude.rewriteGeneric(failed.map(x => ({ ...x, words: x.verdict.words, who: x.verdict.who })), brandText()));
-    const withRewrite = failed.map((x, j) => ({ ...x, rewrite: rewrites[j] })).filter(x => x.rewrite);
-    const tried = withRewrite.filter(x => fitsHook(x.text, x.rewrite.text));
-    const records = new Map(withRewrite.filter(x => !tried.includes(x)).map(x => [x.k,
-      { kept: 'original', reason: 'too long', from: x.text, to: x.rewrite.text, changed: x.rewrite.changed, before: x.verdict, after: null }]));
-    const again = tried.length ? await trace.context({ task: 'swap', ref_id: id }, () =>
-      claude.swapTest(tried.map(x => ({ ...x, text: x.rewrite.text })), brandText())) : [];
-    const kept = new Map();
-    tried.forEach((x, j) => {
-      const after = again[j] || null;
-      const keep = after?.verdict === 'ours';
-      records.set(x.k, { kept: keep ? 'rewrite' : 'original', from: x.text, to: x.rewrite.text, changed: x.rewrite.changed, before: x.verdict, after });
-      if (keep) kept.set(x.k, { ...x.rewrite, after });
-    });
-    updateSet(id, set, (x, k) => {
-      if (!records.has(k)) return x;
-      const r = kept.get(k);
-      if (!r) return { ...x, swap_rewrite: records.get(k) };
-      // The first beat usually shows the hook: it changes with it.
-      const timed = (x.timed_beats || []).map((b, m) => (m === 0 && b.on_screen.trim().toLowerCase() === x.hook.trim().toLowerCase() ? { ...b, on_screen: r.text } : b));
-      return { ...x, hook: r.text, anchor: r.anchor || x.anchor, anchor_words: r.anchor_words || x.anchor_words, timed_beats: timed,
-        swap_test: r.after, swap_rewrite: records.get(k) };
-    });
-    log('swap test', id, `${tried.length} rewritten, ${kept.size} kept`);
   } catch (e) { log('swap test', id, e.message); }
+}
+
+// "Make it more FeedMe" on one adaptation: its hook is written again in one Claude call (claude.rewriteGeneric), and
+// the first beat changes with it when it shows the hook. The original stays in swap_rewrite, for "Undo".
+const withHook = (x, from, to) => ({ ...x, hook: to,
+  timed_beats: (x.timed_beats || []).map((b, m) => (m === 0 && b.on_screen.trim().toLowerCase() === from.trim().toLowerCase() ? { ...b, on_screen: to } : b)) });
+function adaptationAt(id, n) {
+  const a = analysisOf(id);
+  const x = a?.adaptations?.[Number(n)];
+  if (!x) throw new Error('This adaptation does not exist.');
+  return { a, x };
+}
+export async function moreFeedMe(id, n) {
+  const { x } = adaptationAt(id, n);
+  if (!x.hook) throw new Error('This plan has no words on screen to rewrite.');
+  if (swaptest.parseRecord(x.swap_rewrite)?.kept === 'rewrite') throw new Error('It was already made more FeedMe: undo it first.');
+  const r = await swaptest.moreFeedMe({ kind: 'concept', text: x.hook, format: x.format, anchor: x.anchor, anchor_words: x.anchor_words }, x.swap_test,
+    list => trace.context({ task: 'rewrite', ref_id: id }, () => claude.rewriteGeneric(list, brandText())));
+  // Read again: the analysis may have changed while Claude wrote.
+  const { a, x: now } = adaptationAt(id, n);
+  a.adaptations[Number(n)] = { ...withHook(now, now.hook, r.text), anchor: r.anchor || now.anchor, anchor_words: r.anchor_words || now.anchor_words,
+    swap_test: null, swap_rewrite: r.record };
+  writeAnalysis(id, a);
+}
+export function undoFeedMe(id, n) {
+  const { a, x } = adaptationAt(id, n);
+  const r = swaptest.parseRecord(x.swap_rewrite);
+  if (r?.kept !== 'rewrite') throw new Error('There is nothing to undo.');
+  a.adaptations[Number(n)] = { ...withHook(x, x.hook, r.from), anchor: r.anchor ?? x.anchor, anchor_words: r.anchor_words ?? x.anchor_words,
+    swap_test: r.before || null, swap_rewrite: null };
+  writeAnalysis(id, a);
 }
 
 // ---------------------------------------------------------------- the adaptation chat
@@ -303,8 +306,9 @@ const soundLine = s => (!s ? '–' : s.kind === 'tiktok'
   : html`<b>Ambience:</b> ${s.name}${s.note ? html` <span class="muted">${s.note}</span>` : ''}`);
 
 // Everything a deep adaptation says, in reading order: the idea and anchor, the timed beats, pacing against the original,
-// the sound, the words, the film list, why and the risk, then the brand checks.
-export function detailView(x, { checks = true } = {}) {
+// the sound, the words, the film list, why and the risk, then how branded it is and the copy checks.
+// `more` is the address of "Make it more FeedMe" for this adaptation, on the Radar page.
+export function detailView(x, { checks = true, more = null } = {}) {
   const o = x.original;
   const problems = checks ? issues(x) : [];
   return html`
@@ -323,8 +327,9 @@ export function detailView(x, { checks = true } = {}) {
     ${x.needs?.length ? html`<h4>Still needed from the team</h4>${needsList(x.needs)}` : ''}
     <p class="small"><b>Why it works:</b> ${dash(x.why)}</p>
     ${x.risk ? html`<p class="small warn-text"><b>Risk:</b> ${x.risk}</p>` : ''}
-    ${x.swap_test || x.swap_rewrite ? html`<p class="small"><b>Swap test:</b> ${swaptest.badge(x.swap_test)}${x.swap_rewrite ? swaptest.rewriteNote(x.swap_rewrite) : ''}</p>`
-    : x.deep && x.source !== 'chat' ? html`<p class="small muted">Swap test: not checked yet.</p>` : ''}
+    ${x.swap_test || x.swap_rewrite ? html`<p class="small"><b>${swaptest.LEAD}:</b> ${x.swap_test ? swaptest.badge(x.swap_test) : 'not checked'}${x.swap_rewrite ? swaptest.rewriteNote(x.swap_rewrite) : ''}</p>`
+    : x.deep && x.source !== 'chat' ? html`<p class="small muted">${swaptest.LEAD}: not checked yet.</p>` : ''}
+    ${more && x.hook && (x.swap_test || x.swap_rewrite) ? swaptest.moreButton(more, x.swap_rewrite, x.swap_test) : ''}
     ${problems.length ? html`<details><summary class="small">${problems.length} copy check${problems.length > 1 ? 's' : ''}</summary><ul class="small muted">${problems.map(p => html`<li>${p}</li>`)}</ul></details>` : ''}`;
 }
 

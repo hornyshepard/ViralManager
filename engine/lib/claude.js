@@ -154,20 +154,34 @@ export const teamBlock = t => (String(t || '').trim() ? `\n${TEAM_CHOICES}\n${St
 
 // Brand first (system/CONTENT-BRAIN.md, section 2). Skills test #1 found the lines written with the slip-box more generic
 // than those without: they copied its example lines, and its notes outweighed the rulebook. So the rulebook comes first
-// and wins, the playbook gives methods only, and every concept and line names what only FeedMe has before it is written.
-// The swap test's judge keeps its own wording, so its verdicts stay comparable across tests.
+// and wins, and the playbook gives methods only. The swap test's judge keeps its own wording, so its verdicts stay
+// comparable across tests.
+// Branding is a choice per piece (Dumitru, 5 Oct 2026: "Not all content needs to be branded. Not everything has to be
+// unique."): a piece may carry a FeedMe anchor, or be a relatable, human piece with little or no brand. The team decides.
 const RULEBOOK = 'FeedMe rulebook (the brand: it comes first, and it wins when anything below disagrees with it):';
 const PLAYBOOK = "Creative playbook (how this team writes). Use its methods, not its example lines: never reuse an example's words or situation. When it disagrees with the rulebook, the rulebook wins.";
-export const ANCHOR_SPEC = `anchor (what only FeedMe has that this piece is built on, taken from the rulebook: what the app does, a code that carries meaning such as the name play or the mascot, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors), anchor_words (the exact words, or the picture, in the piece that carry the anchor)`;
-const ANCHOR_RULE = 'Before writing each piece, pick its anchor. A piece another food app could post with its own name on it is not done: rewrite it before you return it.';
+export const ANCHOR_SPEC = `anchor (what only FeedMe has that this piece is built on, when it has one, taken from the rulebook: what the app does, a code that carries meaning such as the name play or the mascot, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none)`;
+const ANCHOR_RULE = 'Branding is a choice per piece: some pieces carry a FeedMe anchor, others are just relatable or funny, with little or no brand. Both are fine; mix them. Name the anchor when a piece has one.';
 const cleanAnchor = x => ({ anchor: str(x?.anchor, 160).trim(), anchor_words: str(x?.anchor_words, 200).trim() });
-// The anchor in the piece itself, for the shot list and the words over an upload. Found on 5 Oct 2026: production #7 had
-// nothing FeedMe in the frame, and the swap test said any brand could post it. BLOB is a code only when a person ticked it.
+// How branded a piece is, chosen by the team per piece (productions.branding). "Light" is the default.
+export const BRANDING = { human: 'Human, no brand', light: 'Light', branded: 'Branded' };
+export const BRANDING_HINT = { human: 'no FeedMe codes: a relatable, human piece', light: 'one FeedMe code where it fits, or none', branded: 'FeedMe is seen or said, through its real codes' };
+export const BRANDING_DEFAULT = 'light';
+export const brandingOf = v => (Object.hasOwn(BRANDING, String(v ?? '')) ? String(v) : BRANDING_DEFAULT);
+// An anchor that says there is none ("none: a human piece") is no anchor.
+const noAnchor = a => !a.anchor || /^none\b/i.test(a.anchor);
+// The anchor in the piece itself, for the shot list and the words over an upload, at the piece's branding level.
+// Found on 5 Oct 2026: production #7 had nothing FeedMe in the frame. That is fine for a human piece and wrong for a
+// branded one, so the team picks. BLOB is a code only when a person ticked it.
 export const BRAND_CODES = ['the name play "feed me pls, thanks"', 'the swipe gesture', 'Surprise me', 'group ordering', 'the end card "Stop scrolling. Just eat."'];
-export function anchorRule(anchor, { mascot = false } = {}) {
+export function anchorRule(anchor, { mascot = false, branding = BRANDING_DEFAULT } = {}) {
   const a = cleanAnchor(anchor);
   const codes = [...BRAND_CODES, ...(mascot ? ['BLOB'] : [])];
-  return `${a.anchor ? `Its anchor (what only FeedMe has): ${a.anchor}${a.anchor_words ? ` ("${a.anchor_words}")` : ''}.` : 'Pick its anchor from the rulebook first.'} The anchor must be seen or said within the piece, through FeedMe's real codes: ${codes.join(', ')}.`;
+  const level = brandingOf(branding);
+  const named = noAnchor(a) ? '' : `Its anchor (what only FeedMe has): ${a.anchor}${a.anchor_words ? ` ("${a.anchor_words}")` : ''}.`;
+  if (level === 'human') return `Branding: human, no brand. Make it a relatable, human piece about these people's lives: no FeedMe codes (${codes.join(', ')}), no app and no slogan. The end card may be a plain line, or empty.${mascot ? ' BLOB stays, since a person ticked it.' : ''}`;
+  if (level === 'branded') return `Branding: branded. ${named || 'Pick its anchor from the rulebook first.'} The anchor must be seen or said within the piece, through FeedMe's real codes: ${codes.join(', ')}.`;
+  return `Branding: light. ${named ? `${named} ` : ''}Use at most one FeedMe code, only where it fits naturally (${codes.join(', ')}); none is fine. The piece works first as a human, relatable piece.`;
 }
 
 export async function analyzeRadarItem(item, brand, pack = null, images = [], kbNotes = []) {
@@ -428,7 +442,11 @@ const adaptRules = (maxSeconds, photoSeconds, { chat = false } = {}) => `${chat
 - Time each version to its own length: one beat per beat of the original, in the same order and proportions. A generated video is ${SCRIPT_DURATIONS.join(', ')} s long; a filmed one at most ${maxSeconds} s;${chat ? " the original video keeps its own length;" : ''} a photo becomes a ${photoSeconds} s video and a static.
 - Match the original's rhythm: about the same seconds per shot and words per second. When the original is longer than our version, compress the beats and keep the rhythm.
 - Sound: when the original's sound is a song, suggest it as the TikTok sound to add when posting, with the cuts on its beats. An "original sound" is the creator's own audio: suggest it only when it is music without their voice and the trend runs on it; otherwise suggest an ambience.${chat ? ' On route "original" the video keeps its own sound: say so in sound.' : ''}
-${ANCHOR_RULE}`;
+${ADAPT_ANCHOR(chat)}`;
+// The anchor is optional in an adaptation: a version may be a human piece with no brand (Dumitru, 5 Oct 2026).
+const ADAPT_ANCHOR = chat => `- Branding is the team's choice per piece. The anchor is optional: a version may be a relatable, human piece with little or no brand, and then its anchor is "none: a human piece".${chat
+  ? ' When the team asks for a branded piece, build it on a FeedMe anchor and its real codes; when it asks for no brand, use none.'
+  : ' Mix them: not every version needs FeedMe in it.'}`;
 
 const MEDIA_SPEC = `media (the team's material on top of the footage, from THE TEAM'S MATERIAL above: array of {ref ("M1"…), start (seconds, in OUR version's timeline), end (seconds; a video or sound also stops when it runs out), position ("full", "center", "top", "bottom", "top-left", "top-right", "bottom-left" or "bottom-right"), size ("small", "medium" or "large"; ignored for "full"), style ("card": in a rounded card with a cream border; "plain": as it is, for a logo or sticker), from_s (where to start inside a video or sound file, in seconds; 0 for its start), sound (for a video: true to hear its own sound over the footage, false to mute it), volume ("low", "normal" or "high": a sound file, or a video with its sound on), note (a few words: what it does there)}; an empty array when no material is used)`;
 const adaptKeys = (kbNotes, { chat = false, material = false } = {}) => `title (a short name), idea (one sentence: the FeedMe version), ${ANCHOR_SPEC},
@@ -691,7 +709,9 @@ function cleanScript(r, d, kbNotes = []) {
 const mascotLine = m => (m === true ? '\nThe mascot BLOB is the main character: put it in the cast and in the shots.'
   : m === false ? '\nNo mascot: BLOB does not appear anywhere. Cast original adults, food and places only.' : '');
 // `anchor` is { anchor, anchor_words } from the adaptation, the concept or the variant's parent (lib/production.js anchorOf).
-export async function writeScript({ concept, brand, duration = 10, kbNotes = [], mascot = null, source = '', anchor = null, learnings = '' }) {
+// `branding` is the piece's level (BRANDING): it sets anchorRule, and with "human" the end card may be plain or empty.
+export async function writeScript({ concept, brand, duration = 10, kbNotes = [], mascot = null, source = '', anchor = null, learnings = '', branding = BRANDING_DEFAULT }) {
+  const level = brandingOf(branding);
   const d = SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : 10;
   if (modes.claude === 'demo') {
     const [first, ...rest] = String(concept.hook).split(/\n|(?<=[.?!:])\s+/);
@@ -714,7 +734,7 @@ export async function writeScript({ concept, brand, duration = 10, kbNotes = [],
           end_state: '[demo] Sam close to the cone, grinning, the fridge closed behind him' },
       ],
       prompt: '[demo] Vertical 9:16, one continuous shot, silent action, no text, logos or phone screens.',
-      caption: `${first} #FeedMe`, cta: 'Stop scrolling. Just eat.',
+      caption: level === 'human' ? first : `${first} #FeedMe`, cta: level === 'human' ? '' : 'Stop scrolling. Just eat.',
     }, d, kbNotes);
   }
   const r = await ask(`${RULEBOOK}
@@ -729,7 +749,7 @@ ${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${source ?
 - Mechanism: ${concept.mechanism || '-'}
 - Format: ${concept.format || '-'}
 - Brand codes: ${concept.codes_used || '-'}${mascotLine(mascot)}
-${anchorRule(anchor, { mascot: mascot === true })} The shots are AI footage and never show a phone screen or a logo: carry the anchor in the words on screen, a spoken line or an action.
+${anchorRule(anchor, { mascot: mascot === true, branding: level })} The shots are AI footage and never show a phone screen or a logo${level === 'human' ? '.' : ': carry any anchor in the words on screen, a spoken line or an action.'}
 ${kbBlock(kbNotes, 'the script (beats, story turns, the end card)')}
 Write the ${d}-second script for this concept as a vertical 9:16 video. Keep the hook as the first on-screen text.
 Return a JSON object with keys: framework (one of: ${playbook.FRAMEWORKS.join(', ')}), duration (${d}),
@@ -738,7 +758,7 @@ voice (array of {start, end, text}: spoken lines, may be empty),
 locked (what looks the same in every shot: {capture ("handheld": a phone in a hand, or "propped": a phone propped on a surface), light (the one light source and its direction, e.g. "the kitchen window on the left, soft daylight"), cast: array of at most ${shotlist.MAX_CAST} {name, look (a noun phrase a model can repeat: age range, build, hair, clothes, one detail)}, scene: {place, palette, props (array of 3-${shotlist.MAX_PROPS} ordinary objects in view, e.g. "a phone charger cable")}, food: array of at most ${shotlist.MAX_FOOD} {name, look}}; the mascot is named "${shotlist.MASCOT}" with no look, which comes from its reference sheet),
 shots (array of {start, end, action (what the camera sees, never text), opening (the first instant only, for the first frame: who, in which pose and framing, where, in which light; faces and food in the lower two thirds, the top third calm for captions), camera (the framing and exactly one move: ${shotlist.CAMERA_MOVES.join(', ')}; with one speed word: ${shotlist.SPEEDS.join(', ')}), emotion (the feeling and 2-4 visible cues: eyes, brows, mouth, hands), uses (array of the locked names in this shot), prompt (the motion only, at most 20 words: who, by locked name, does what, how much and how fast; one action, at most 2 in a shot under ${shotlist.SHORT_SHOT} s, never "then"; say what is there, never "no" plus an object; plain words, no "cinematic" or "stunning"; do not repeat the looks, they are in the first frame), end_state (the last instant: where each person and thing is, and how they feel)}: from 0 to the end in order, no gaps, each ${shotlist.SHOT_MIN}-${shotlist.SHOT_MAX} s),
 prompt (one paragraph for a single continuous take of the whole video, used when it is made in one take: vertical 9:16, framing, light; silent; no text, logos or phone screens; original adults, not celebrities),
-caption (the post caption, under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the script is built on)' : ''}.`,
+caption (the post caption, under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words${level === 'human' ? '; may be empty' : ''})${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the script is built on)' : ''}.`,
   { maxTokens: 8000, task: 'script' });
   return cleanScript(r, d, kbNotes);
 }
@@ -759,12 +779,13 @@ export function cleanOverlay(r, duration, kbNotes = []) {
   };
 }
 
-export async function writeOverlay({ brand, kind, duration, images = [], adaptation = null, source = '', transcript = '', anchor = null, kbNotes = [], learnings = '' }) {
+export async function writeOverlay({ brand, kind, duration, images = [], adaptation = null, source = '', transcript = '', anchor = null, kbNotes = [], learnings = '', branding = BRANDING_DEFAULT }) {
+  const level = brandingOf(branding);
   if (modes.claude === 'demo') {
     return cleanOverlay({ title: `[demo] ${adaptation?.title || `Your ${kind}`}`,
       beats: [{ start: 0.2, end: Math.min(3, duration - 2), text: adaptation?.hook || '[demo] The fridge won\'t decide.' },
-        { start: Math.min(3.2, duration - 1.8), end: duration - 1.7, text: '[demo] SWIPE. EAT.', style: 'pink' }],
-      cta: 'Stop scrolling. Just eat.', caption: '[demo] the thumb decides. #FeedMe' }, duration, kbNotes);
+        { start: Math.min(3.2, duration - 1.8), end: duration - 1.7, text: level === 'human' ? '[demo] same every night.' : '[demo] SWIPE. EAT.', style: 'pink' }],
+      cta: level === 'human' ? '' : 'Stop scrolling. Just eat.', caption: level === 'human' ? '[demo] the fridge decides.' : '[demo] the thumb decides. #FeedMe' }, duration, kbNotes);
   }
   const r = await ask(`${RULEBOOK}
 ${brand}
@@ -772,13 +793,13 @@ ${brand}
 ${PLAYBOOK}
 ${playbook.forTask('script')}
 
-${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${source ? `${source}\n\n` : ''}${adaptation ? `The adaptation to make with this ${kind}; carry its idea and keep its hook's words where they fit the picture:\n- ${adaptation.title}: "${adaptation.hook}"\n- Beats: ${adaptation.beats}\n- Why: ${adaptation.why}\nIf the picture cannot carry it, say so in fit_note and write the closest version it can carry.\n` : `No adaptation was chosen: find the FeedMe angle this ${kind} can carry.\n`}
+${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${source ? `${source}\n\n` : ''}${adaptation ? `The adaptation to make with this ${kind}; carry its idea and keep its hook's words where they fit the picture:\n- ${adaptation.title}: "${adaptation.hook}"\n- Beats: ${adaptation.beats}\n- Why: ${adaptation.why}\nIf the picture cannot carry it, say so in fit_note and write the closest version it can carry.\n` : `No adaptation was chosen: find the ${level === 'human' ? 'relatable, human' : 'FeedMe'} angle this ${kind} can carry.\n`}
 ${kbBlock(kbNotes, 'the words on screen')}
 The team uploaded its own ${kind === 'photo' ? 'photo' : `video (${duration} s)`}; you see it ${kind === 'photo' ? 'above' : 'as a sheet of frames above, in time order'}.${transcript ? `\nWhat is said in it: ${transcript.slice(0, 600)}` : ''}
 The words are typeset over it in the FeedMe codes; the last ${OVERLAY_END} s are the end card. Describe only what you can see; do not promise anything the picture does not show.
-${anchorRule(anchor)}
+${anchorRule(anchor, { branding: level })}
 Return a JSON object with keys: title (a short name for this post), beats (array of 1-3 {start, end, text, style: "white" or "pink"}: on-screen text in order, between 0 and ${Math.max(0.6, duration - OVERLAY_END)} s, the first starting by 1.0 s, at most 7 words each, never covering the end card),
-cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), fit_note (one sentence when the picture could not carry the adaptation, or one short line naming the risk when what was asked reuses another creator's footage or sound or shows an AI person as a real customer; else empty)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the words are built on)' : ''}.`, { maxTokens: 4000, images, task: 'overlay' });
+cta (the end-card line, at most 5 words${level === 'human' ? '; may be empty' : ''}), caption (the post caption, under 150 characters plus at most 3 hashtags), fit_note (one sentence when the picture could not carry the adaptation, or one short line naming the risk when what was asked reuses another creator's footage or sound or shows an AI person as a real customer; else empty)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the words are built on)' : ''}.`, { maxTokens: 4000, images, task: 'overlay' });
   return cleanOverlay(r, duration, kbNotes);
 }
 
@@ -879,7 +900,9 @@ const DEMO_NOTES = {
   tov: ['lowercase meme', 'deadpan', 'hype', 'wholesome', 'chaotic group chat'],
   style: ['[demo] a phone POV at night with the flash on', '[demo] stop-motion on a kitchen table', '[demo] BLOB as a doodle in a real student kitchen', '[demo] a flash-lit photo dump', '[demo] one top-down shot of the table'],
 };
-export async function writeVariants({ brand, axis, count = 3, note = '', parent, kind = 'video', duration, images = [], adaptation = null, source = '', vouchers = [], taken = [], kbNotes = [], learnings = '', teamChoices = '' }) {
+// `branding` is the parent's level (a variant inherits it), and `anchor` the parent's, when it has one.
+export async function writeVariants({ brand, axis, count = 3, note = '', parent, kind = 'video', duration, images = [], adaptation = null, source = '', vouchers = [], taken = [], kbNotes = [], learnings = '', teamChoices = '',
+  branding = BRANDING_DEFAULT, anchor = null }) {
   const spec = Object.hasOwn(VARIANT_AXES, axis) ? VARIANT_AXES[axis] : null;
   if (!spec) throw new ClaudeError(`Unknown variant axis: ${axis}`);
   const n = Math.min(VARIANTS_MAX, Math.max(1, Number(count) || 3));
@@ -923,7 +946,7 @@ ${timed}
 ${kbBlock(kbNotes, 'the variants')}
 Write ${n} variant${n > 1 ? 's' : ''} of it. Each changes one thing, ${spec.brief}
 Everything else stays: ${axis === 'style' ? 'the idea and what made it work' : 'the footage, the idea and what made it work'}. The variants differ from each other, so each one tests something.${offer}${taken.length ? `\nIts other variants already use: ${taken.join('; ')}. Do not repeat them.` : ''}${note ? `\nA note from the team: ${note}` : ''}
-${ANCHOR_RULE}
+${anchorRule(anchor, { branding })}
 The words are typeset over the footage in the FeedMe codes; the last ${OVERLAY_END} s are the end card. Describe only what the footage shows.
 Return a JSON array of ${n} objects with keys: title (a short name for this variant), ${plan
     ? 'offer_line (the words of that one beat: at most 7 words, naming its voucher, with the call to action; empty when no beat is free), cta (the end-card line, at most 5 words, naming its voucher), caption_line (the caption\'s one offer sentence, naming its voucher)'
@@ -1023,22 +1046,23 @@ anchor (for "ours": the exact words that only FeedMe could say).`, { maxTokens: 
   return out;
 }
 
-// ---------------------------------------------------------------- the rewrite after the swap test
-// What another brand could post goes back once, with the words the judge quoted, to be rebuilt on a FeedMe anchor
-// (system/CONTENT-BRAIN.md, layer 6). The idea, the job and the length stay. The judge then checks the new version,
-// and the caller keeps it only when only FeedMe could post it. Items are { kind, text, family, format, words, who }.
+// ---------------------------------------------------------------- "Make it more FeedMe"
+// The swap test measures; it never rewrites by itself (Dumitru, 5 Oct 2026). When the team asks for a piece to be more
+// FeedMe, its hook or line goes back once, with the words the judge quoted when there are any, to be rebuilt on a FeedMe
+// anchor (system/CONTENT-BRAIN.md, layer 6). The idea, the job and the length stay; the caller keeps the original for
+// "Undo". Items are { kind, text, family, format, words, who }.
 const DEMO_REWRITE = x => ({ text: `[demo] swipe: ${String(x.text).replace(/^\[demo\]\s*/, '').split(/\s+/).slice(0, 2).join(' ')}`, anchor: '[demo] the swipe', anchor_words: '[demo] swipe', changed: '[demo] Built on the swipe.' });
 export async function rewriteGeneric(items, brand) {
   const clean = r => (r && str(r.text, 400).trim() ? { text: str(r.text, 400).trim(), ...cleanAnchor(r), changed: str(r.changed, 300) } : null);
   if (modes.claude === 'demo') return items.map(x => clean(DEMO_REWRITE(x)));
   const list = items.map((x, i) => {
     const what = x.kind === 'line' ? `line, ${String(x.family || 'campaign').replace(/_/g, ' ')}, at most ${LINE_MAX_WORDS[x.family] || 8} words` : `concept hook${x.format ? ` for a ${x.format}` : ''}, one on-screen hook`;
-    return `${i + 1}. [${what}] "${x.text}" | ${x.who || 'another brand'} could post it, because of: "${x.words}"`;
+    return `${i + 1}. [${what}] "${x.text}"${x.words ? ` | ${x.who || 'another brand'} could post it, because of: "${x.words}"` : ''}`;
   }).join('\n');
   const r = await ask(`${RULEBOOK}
 ${brand}
 
-These pieces failed the swap test: another brand could post them unchanged. Rewrite each one so that only FeedMe could post it.
+The team asked to make these pieces more FeedMe ("Make it more FeedMe"). Rewrite each one so that only FeedMe could post it.
 - Keep its idea, its job and its length.
 - Rebuild the quoted words around a FeedMe anchor from the rulebook: what the app does, the name play, the mascot, the common enemy, or a feature from the Offer section. Putting the name or the logo on it is not enough.
 - Write in the rulebook's Voice. Claim nothing the rulebook does not.

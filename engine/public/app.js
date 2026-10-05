@@ -57,6 +57,14 @@ document.querySelectorAll('[data-swipe]').forEach(card => {
   card.addEventListener('pointercancel', end);
 });
 
+// "Add the brand end clip" follows the branding level until a person ticks or unticks it: ticked only for Branded.
+document.querySelectorAll('input[data-follows="branding"]').forEach(box => {
+  const level = box.form?.querySelector('select[name=branding]');
+  if (!level) return;
+  box.addEventListener('change', () => { box.dataset.touched = '1'; });
+  level.addEventListener('change', () => { if (!box.dataset.touched) box.checked = level.value === 'branded'; });
+});
+
 // Click on a read-only field selects it for copying.
 document.querySelectorAll('.copy').forEach(el => el.addEventListener('focus', () => el.select()));
 

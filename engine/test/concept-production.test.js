@@ -1,6 +1,6 @@
 // Produce from a sprint concept (lib/concept-production.js) and Gate 2 with the video (routes/gates.js).
-// "Make the video" on a concept's page writes a shot list from the concept, BLOB only when ticked; the production page's
-// estimate, approval and build take over. The panel then sees the finished video, through the member's own link.
+// "Make the video" on a concept's page writes a shot list from the concept, BLOB only when ticked, at the branding level
+// the team picks (light by default); the production page's estimate, approval and build take over. The panel then sees the finished video, through the member's own link.
 // Claude runs in demo mode; Hypit is replaced by a fake runner that hands back a small generated MP4 (ffmpeg).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -86,6 +86,7 @@ test('a concept gets "Make the video" once it passes Gate 1', async () => {
   assert.match(page, new RegExp(`<form method="post" action="/concepts/${cid}/produce"`));
   assert.match(page, /<input type="checkbox" name="mascot" value="1" > with BLOB \(only with Dumitru's or Alina's yes\)/, 'BLOB is never ticked for you');
   assert.match(page, /<option value="15" selected>15 s<\/option>/, 'the length of the script already written');
+  assert.match(page, /<select name="branding"><option value="human"[^>]*>Human, no brand<\/option><option value="light"[^>]*selected>Light<\/option><option value="branded"[^>]*>Branded<\/option><\/select>/, 'branding is picked per piece, light unless a person picks another');
   assert.match(page, />Make the video<\/button>/);
 });
 
@@ -101,6 +102,7 @@ test('"Make the video" writes a shot list from the concept, in the background, w
   assert.equal(p.radar_item_id, null);
   assert.equal(p.mascot, 0);
   assert.equal(p.duration, 10);
+  assert.deepEqual([p.branding, p.end_clip_on], ['light', 0], 'light by default, with no brand end clip');
   assert.equal(p.status, 'draft');
   assert.equal(p.title, 'The group chat has 12 opinions.');
   const brief = JSON.parse(p.brief);
@@ -129,10 +131,11 @@ test('"Make the video" writes a shot list from the concept, in the background, w
 });
 
 test('ticking BLOB rewrites the draft with BLOB; without the tick it is off again', async () => {
-  const r = await post(`/concepts/${cid}/produce`, { mascot: '1', duration: '8' });
+  const r = await post(`/concepts/${cid}/produce`, { mascot: '1', duration: '8', branding: 'branded' });
   assert.equal(Number(r.headers.get('location').split('/').pop()), pid, 'the draft is rewritten, not doubled');
   await until(() => production.get(pid).script_status === 'done');
   assert.equal(production.get(pid).mascot, 1);
+  assert.deepEqual([production.get(pid).branding, production.get(pid).end_clip_on], ['branded', 1], 'the level picked; a branded piece gets the end clip by default');
   assert.equal(production.get(pid).duration, 8);
   assert.ok(JSON.parse(production.get(pid).script).locked.cast.some(c => c.mascot), 'BLOB is in the cast when ticked');
   assert.match((await get(`/productions/${pid}`)).text, /name="mascot" value="1" checked> with BLOB/, 'the box keeps the person\'s tick');
@@ -145,6 +148,7 @@ test('ticking BLOB rewrites the draft with BLOB; without the tick it is off agai
   await post(`/concepts/${cid}/produce`, { duration: '10' });
   await until(() => production.get(pid).script_status === 'done');
   assert.equal(production.get(pid).mascot, 0, 'off again when the box is not ticked');
+  assert.deepEqual([production.get(pid).branding, production.get(pid).end_clip_on], ['light', 0], 'light again when none is picked');
   assert.ok(!JSON.parse(production.get(pid).script).locked.cast.some(c => c.mascot));
   assert.equal(one('SELECT COUNT(*) n FROM productions WHERE concept_id = ?', cid).n, 1);
 });
@@ -153,9 +157,9 @@ test('the shot list writer gets the concept, its sprint, its script and the rule
   const c = one('SELECT * FROM concepts WHERE id = ?', cid);
   const s = one('SELECT * FROM sprints WHERE id = ?', sprintId);
   const src = conceptProduction.conceptSource(c, s, { duration: 10 });
-  assert.match(src, /not from a Radar save/);
+  assert.match(src, /^Made from a sprint concept that passed Gate 1, not from a Radar save\. Keep its hook and its mechanism, and its anchor when it has one\./);
   assert.match(src, /Sprint 7's Core Message: "The group chat cannot decide\. FeedMe can\."\. Hypothesis: A swipe beats a vote/);
-  assert.match(src, /Its anchor \(what only FeedMe has; keep it\): the swipe \("just swipe"\)/);
+  assert.match(src, /Its anchor \(what only FeedMe has, when it has one\): the swipe \("just swipe"\)/);
   assert.match(src, /They were timed for 15 s; this one is 10 s/);
   assert.match(src, /0\.1-2\.4 s · on screen: "12 people\. 0 decisions\."/);
   assert.match(src, /0\.4-2\.2 s · spoken: "who is picking tonight"/);

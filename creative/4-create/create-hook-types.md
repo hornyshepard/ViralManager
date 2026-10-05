@@ -25,7 +25,7 @@ The spoken line can differ from it. Each concept has exactly one `hook_type`.
 
 Rules:
 - The shapes are not lines. Never reuse words or situations from this slip-box: build each hook on the sprint's own material.
-- Every hook carries a FeedMe anchor from the rulebook: what the app does, the name play, BLOB, the common enemy. A hook any food app could post fails the swap test.
+- A hook may carry a FeedMe anchor from the rulebook (what the app does, the name play, BLOB, the common enemy), or none: branding is a choice per piece. The swap test says how branded it is; it does not fail it.
 - Specificity and identity are the strongest defaults for organic. They pass the 3-second test most often ([[create-hook-tests]]).
 - Mechanism and proof hooks need a viewer who already knows the problem ([[explain-awareness]]).
 - When iterating, the hook type is the first thing to change ([[refine-iterate]]).

@@ -14,7 +14,7 @@ import { cleanBox } from './clean.js';
 import { limit } from '../lib/ratelimit.js';
 import * as anatomy from '../lib/anatomy.js';
 import * as patterns from '../lib/patterns.js';
-import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor, originalForm } from './productions.js';
+import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor, originalForm, brandingSelect } from './productions.js';
 import { carouselsFor, startForm as carouselForm } from './carousels.js';
 import * as adapt from '../lib/adapt.js';
 import * as material from '../lib/material.js';
@@ -266,6 +266,7 @@ function adaptationsView(a, i) {
 const ownUploadForm = (itemId, n, x) => html`<form method="post" action="/productions/upload" enctype="multipart/form-data" class="stack">
   <input type="hidden" name="radar_item_id" value="${itemId}"><input type="hidden" name="adaptation" value="${n}">
   <label>Your ${x.format === 'photo' || x.format === 'carousel' ? 'photo' : 'video or photo'} <input type="file" name="file" required accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"></label>
+  ${brandingSelect()}
   <button class="primary">Adapt it</button>
   <p class="small muted">Claude writes the words on it from this adaptation's beats and timing; the FeedMe design goes over it and it renders on this laptop, at no charge. A video keeps up to ${UPLOAD_MAX_SECONDS} s.</p></form>`;
 
@@ -285,7 +286,7 @@ function deepCard(i, x, n, latest, uploads) {
   return html`<article class="card adaptation-card deep" id="adaptation-${n + 1}">
     <h3>${n + 1}. ${x.title}</h3>
     <div class="tags">${adapt.tags(x)}</div>
-    ${adapt.detailView(x)}
+    ${adapt.detailView(x, { more: `/radar/${i.id}/adaptations/${n}/more-feedme` })}
     <div class="deep-actions">${original ? html`${original}<details><summary class="small">Or adapt your own footage or photo</summary>${own}</details><details><summary class="small">Or make it with AI footage</summary>${generate}</details>`
     : slides ? html`${slides}<details><summary class="small">Or adapt a single photo or video</summary>${own}</details>` : shoot
     ? html`<h4>Shot it? Adapt your footage or photo</h4>${own}<details><summary class="small">Or make it with AI footage</summary>${generate}</details>`
@@ -300,7 +301,7 @@ function deepView(a, i) {
   const busy = i.adapt_status === 'pending';
   return html`<section class="card" id="deep">
     <h2>Adapted in detail</h2>
-    <p class="small muted">Each one rebuilds the original's timed beats on FeedMe's words and at its pace, from the Brand brain, the analysis, the frames, the transcript, Learnings, the slip-box and the ADC notes, and its hook gets the swap test. One Claude call and a swap test, about $0.15.</p>
+    <p class="small muted">Each one rebuilds the original's timed beats on FeedMe's words and at its pace, from the Brand brain, the analysis, the frames, the transcript, Learnings, the slip-box and the ADC notes, and the swap test says how branded its hook is: a measure, not a judgement. One Claude call and a swap test, about $0.15.</p>
     ${deep.length ? html`<div class="deep-list">${deep.map(({ x, n }) => deepCard(i, x, n, latest, uploads))}</div>` : ''}
     ${busy ? html`<p class="warn-text" role="status">Working on it: ${i.adapt_stage || 'queued'}…</p>` : ''}
     ${i.adapt_status === 'error' ? html`<p class="bad-text small">${i.adapt_error}</p>` : ''}
@@ -629,9 +630,27 @@ radar.post('/radar/:id/chat/:mid/save', requireUser, (req, res) => {
   const id = Number(req.params.id);
   try {
     const { n, set } = adapt.savePlan(id, Number(req.params.mid), req.user.id);
-    jobs.spawn(adapt.brandCheck(id, set, { rewrite: false }));
+    jobs.spawn(adapt.brandCheck(id, set));
     backTo(res, id, `adaptation-${n + 1}`, `Saved as adaptation ${n + 1}. Write its shot list or adapt your footage with it.`);
   } catch (e) { backTo(res, id, 'chat', e.message, true); }
+});
+
+// "Make it more FeedMe" on one adaptation's hook: one Claude call, on request. It takes a few seconds, so the page waits.
+radar.post('/radar/:id/adaptations/:n/more-feedme', requireUser, adaptLimit, async (req, res) => {
+  const id = Number(req.params.id);
+  const n = Number(req.params.n);
+  try {
+    await adapt.moreFeedMe(id, n);
+    backTo(res, id, `adaptation-${n + 1}`, 'A more FeedMe hook is in. Undo brings the original back.');
+  } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }
+});
+radar.post('/radar/:id/adaptations/:n/more-feedme/undo', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const n = Number(req.params.n);
+  try {
+    adapt.undoFeedMe(id, n);
+    backTo(res, id, `adaptation-${n + 1}`, 'The original hook is back.');
+  } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }
 });
 
 radar.post('/radar/:id/analyze', requireUser, (req, res) => {

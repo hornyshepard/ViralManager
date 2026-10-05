@@ -1,8 +1,8 @@
 // The brand end clip (system/CONTENT-BRAIN.md, section 4): 2 to 4 seconds of the real FeedMe app on a phone, a swipe on a
-// dish, filmed by the team and uploaded once on the Brand brain page (routes/end-clip.js). Every generated video plays it
-// after its shots, under the end card (lib/hypit-source.js generatedSource), and so does its footage without text, which
-// its variants are rendered on. Found on 5 Oct 2026: production #7 had nothing FeedMe in the frame, and the swap test said
-// any brand could post it.
+// dish, filmed by the team and uploaded once on the Brand brain page (routes/end-clip.js). A generated video plays it after
+// its shots, under the end card (lib/hypit-source.js generatedSource), when its box is ticked (productions.end_clip_on: by
+// default only for a branded piece), and so does its footage without text, which its variants are rendered on. Branding
+// is the team's choice per piece (5 Oct 2026): a human piece may end with no brand at all.
 // It is real footage, not AI, so the rule against phone screens in generated shots still holds. It costs nothing, so the
 // estimate does not change.
 // It is added after the last shot, and the video gets longer by the clip: every paid second of the shot list still plays,

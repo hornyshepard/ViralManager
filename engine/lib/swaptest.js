@@ -1,6 +1,8 @@
 // The swap test, after the quality gates of the Content Strategist kit (creative/SOURCES.md): copy that another brand
 // could post unchanged is generic. Claude judges it in a call of its own (claude.swapTest), every item the same way and
 // without being told who wrote it or how, so the skills test can compare its sides on it.
+// It measures how branded a piece is; it does not judge it (Dumitru, 5 Oct 2026: "Not all content needs to be branded").
+// The pages show the verdict as "How branded", and nothing is rewritten unless a person clicks "Make it more FeedMe".
 // The judge reads FeedMe's name as [brand]: brand codes can be put on anything, so they do not make an idea ours.
 // Three verdicts: only FeedMe could post it, any food app could, any brand could. Like the hook audit, a "category" or
 // "anyone" verdict counts only with the quoted words that cause it; without them, or outside the list, it is "unclear".
@@ -9,7 +11,9 @@ import { pick } from './playbook.js';
 
 export const VERDICTS = ['ours', 'category', 'anyone'];
 export const LABELS = { ours: 'only FeedMe', category: 'any food app', anyone: 'any brand', unclear: 'unclear' };
-const PILL = { ours: 'ok', category: 'warn', anyone: 'bad', unclear: 'muted' };
+// Neutral colours: a piece any brand could post is not a problem, only a measure.
+const PILL = { ours: '', category: '', anyone: '', unclear: 'muted' };
+export const LEAD = 'How branded';
 
 const quoted = x => String(x ?? '').trim().replace(/^["“”']+|["“”']+$/g, '').slice(0, 160);
 
@@ -46,42 +50,31 @@ export function text(v) {
 // What only FeedMe has that a piece is built on (claude.js ANCHOR_SPEC), in a few words.
 export const anchorText = x => (x?.anchor ? `${x.anchor}${x.anchor_words ? ` ("${x.anchor_words}")` : ''}` : '');
 
-// The one rewrite after a failed swap test (jobs.js rewriteGeneric): which version was kept, and the other one.
+// "Make it more FeedMe" (moreFeedMe below): the version written on request, with the original one click away.
+export const parseRecord = record => (typeof record === 'string' ? (() => { try { return JSON.parse(record); } catch { return null; } })() : record || null);
 export const rewriteNote = record => {
-  const r = typeof record === 'string' ? (() => { try { return JSON.parse(record); } catch { return null; } })() : record;
-  if (!r) return '';
-  return r.kept === 'rewrite'
-    ? html`<span class="meta">rewritten after the swap test, before: "${r.from}"${r.changed ? html` · ${r.changed}` : ''}</span>`
-    : html`<span class="meta muted">a rewrite was tried and ${r.reason === 'too long' ? 'came back too long' : 'still failed the swap test'}: "${r.to}"</span>`;
+  const r = parseRecord(record);
+  if (!r || r.kept !== 'rewrite') return '';
+  return html`<span class="meta">${r.by === 'request' ? 'made more FeedMe on request' : 'rewritten after the swap test'}, before: "${r.from}"${r.changed ? html` · ${r.changed}` : ''}</span>`;
 };
 
-// The one rewrite on ads and variants (lib/ads.js, lib/production.js), as on concepts and adaptations (jobs.js, adapt.js):
-// the hooks any brand could post go back once, in one call for the batch, with the words the judge quoted; the judge
-// then checks the new versions once, and the better verdict stays. `items` are { kind, text, format }, `verdicts` theirs,
-// in order; `rewrite` and `judge` are claude.rewriteGeneric and claude.swapTest; `fits(from, to)` says whether a rewrite
-// keeps the length. Returns one record per item (null where nothing was tried), in the shape rewriteNote reads.
-const RANK = { anyone: 0, category: 1, ours: 2 };
-export async function rewriteOnce(items, verdicts, { rewrite, judge, fits = () => true, only = ['anyone'] }) {
-  const out = items.map(() => null);
-  const failed = items.map((x, k) => ({ ...x, k, verdict: verdicts[k] })).filter(x => only.includes(x.verdict?.verdict));
-  if (!failed.length) return out;
-  const rewrites = await rewrite(failed.map(x => ({ ...x, words: x.verdict.words, who: x.verdict.who })));
-  const tried = [];
-  failed.forEach((x, j) => {
-    const r = rewrites[j];
-    if (!r) return;
-    if (fits(x.text, r.text)) tried.push({ ...x, rewrite: r });
-    else out[x.k] = { kept: 'original', reason: 'too long', from: x.text, to: r.text, changed: r.changed, before: x.verdict, after: null };
-  });
-  const again = tried.length ? await judge(tried.map(x => ({ ...x, text: x.rewrite.text }))) : [];
-  tried.forEach((x, j) => {
-    const after = again[j] || null;
-    const better = after && RANK[after.verdict] > RANK[x.verdict.verdict];
-    out[x.k] = { kept: better ? 'rewrite' : 'original', from: x.text, to: x.rewrite.text, changed: x.rewrite.changed,
-      anchor: x.rewrite.anchor || '', anchor_words: x.rewrite.anchor_words || '', before: x.verdict, after };
-  });
-  return out;
+// On request only, and one Claude call: `item` is { kind, text, format or family, anchor, anchor_words }, `verdict` its
+// swap verdict (its quoted words help), `rewrite` claude.rewriteGeneric with the trace. Returns the new text and anchor,
+// and the record that keeps the original for "Undo" (swap_rewrite). The verdict was the original's: the caller clears it.
+export async function moreFeedMe(item, verdict, rewrite) {
+  const v = verdict?.verdict === 'ours' ? null : verdict;
+  const [r] = await rewrite([{ ...item, words: v?.words || '', who: v?.who || '' }]);
+  if (!r?.text) throw new Error('Claude wrote no new version. Try again.');
+  return { text: r.text, anchor: r.anchor, anchor_words: r.anchor_words,
+    record: { kept: 'rewrite', by: 'request', from: item.text, to: r.text, changed: r.changed || '', before: verdict || null,
+      anchor: item.anchor || '', anchor_words: item.anchor_words || '', at: new Date().toISOString() } };
 }
+export const MORE_COST = 'one Claude call, about $0.01-0.03';
+// The button where a verdict shows, and "Undo" once a version was written. `action` is the form's address; "/undo" is
+// added for the undo. Nothing shows while `busy`, nor on a piece only FeedMe could post.
+export const moreButton = (action, record, verdict = null, { busy = false } = {}) => (busy ? '' : parseRecord(record)?.kept === 'rewrite'
+  ? html`<form method="post" action="${action}/undo" class="row small more-feedme"><button class="link">Undo</button><span class="muted">back to "${parseRecord(record).from}"</span></form>`
+  : parseRecord(verdict)?.verdict === 'ours' ? '' : html`<form method="post" action="${action}" class="row small more-feedme"><button class="link">Make it more FeedMe</button><span class="muted">${MORE_COST}</span></form>`);
 
 // The verdict as a pill, with the quoted words, for a concept, a line or a test item.
 const pill = v => (v ? html`<span class="pill ${PILL[v.verdict]}">${LABELS[v.verdict]}</span>` : '–');

@@ -60,6 +60,16 @@ for (const c of ['voice_id', 'voice']) addColumn('productions', c, 'TEXT');
 addColumn('productions', 'upload_source', 'TEXT');
 // The brand end clip a generated video was made with (lib/end-clip.js): { file, duration }, or empty.
 addColumn('productions', 'end_clip', 'TEXT');
+// How branded the piece is, chosen by the team (claude.BRANDING: human, light or branded; empty means light), and whether
+// its video ends with the brand end clip (1 or 0; empty means: only when it is branded). Variants keep their parent's.
+addColumn('productions', 'branding', 'TEXT');
+addColumn('productions', 'end_clip_on', 'INTEGER');
+export const brandingOf = p => claude.brandingOf(p?.branding);
+export const wantsEndClip = p => (p?.end_clip_on === null || p?.end_clip_on === undefined ? brandingOf(p) === 'branded' : Boolean(p.end_clip_on));
+// A variant keeps its parent's choice; a video made before the choice existed kept the clip it was made with.
+const keptEndClip = p => ((p?.end_clip_on === null || p?.end_clip_on === undefined) && json(p?.end_clip, null) ? true : wantsEndClip(p));
+// The choice from a form: the box as ticked, or, when the form has none, the default for the level.
+export const endClipChoice = (ticked, branding) => (ticked === undefined || ticked === null ? claude.brandingOf(branding) === 'branded' : Boolean(ticked));
 // How long a production's video is: a generated one also plays the brand end clip after its shot list.
 export const lengthOf = p => Math.round(((Number(p?.duration) || 0) + (p?.kind === 'generate' ? Number(json(p.end_clip, null)?.duration) || 0 : 0)) * 10) / 10;
 // The piece's anchor (what only FeedMe has, claude.ANCHOR_SPEC): the first of `sources` that names one, for the shot
@@ -192,7 +202,7 @@ export function radarSource(a, ad, { duration = null } = {}) {
   const scale = duration && p.duration_s && Math.abs(duration - p.duration_s) >= 0.5 ? ` They were timed for ${p.duration_s} s; this one is ${duration} s: scale every time in the same proportions.` : '';
   return `${head}
 - The adaptation: "${ad.title}". ${ad.idea || ''}
-- Its anchor (what only FeedMe has; keep it): ${ad.anchor || '-'}${ad.anchor_words ? ` ("${ad.anchor_words}")` : ''}
+- Its anchor (what only FeedMe has, when it has one): ${ad.anchor || '-'}${ad.anchor_words ? ` ("${ad.anchor_words}")` : ''}
 - Funnel stage: ${ad.funnel || '-'}; use: ${ad.use || '-'}; format: ${ad.format || '-'}; made by: ${ad.route || '-'}.
 - Timed beats, rebuilt on the original's structure. Keep their order, their timing and the on-screen texts word for word.${scale}
 ${ad.timed_beats.map(b => `  ${b.t || '?'} · ${b.role || '-'} · ${b.ours}${b.on_screen ? ` · on screen: "${b.on_screen}"` : ''}`).join('\n')}
@@ -209,23 +219,26 @@ export const defaultDuration = ad => {
   const target = Number(ad?.pacing?.duration_s);
   return target > 0 ? claude.SCRIPT_DURATIONS.reduce((b, x) => (Math.abs(x - target) < Math.abs(b - target) ? x : b)) : 10;
 };
-export function develop(itemId, n, { mascot, duration, userId = null, auto = false } = {}) {
+// `branding` is the level the team picked (light when none), `endClip` whether the video ends with the brand end clip.
+export function develop(itemId, n, { mascot, duration, userId = null, auto = false, branding = null, endClip } = {}) {
   const item = one('SELECT * FROM radar_items WHERE id = ?', Number(itemId));
   const found = adaptationOf(item, n);
   if (!found) throw new Error('This adaptation does not exist.');
   const d = claude.SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : defaultDuration(found.adaptation);
   // BLOB only when a person ticks it (Dumitru's rule, 5 Oct 2026): never from Claude's "BLOB fits", never in an automatic shot list.
   const m = mascot === true;
+  const level = claude.brandingOf(branding);
+  const clip = endClipChoice(endClip, level) ? 1 : 0;
   const last = one(`SELECT * FROM productions WHERE radar_item_id = ? AND adaptation = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC LIMIT 1`, item.id, Number(n));
   if (last && ['draft', 'error'].includes(last.status)) {
     if (last.script_status === 'pending') throw new Error('Claude is already writing this shot list.');
-    run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ?`,
-      m ? 1 : 0, d, found.adaptation.title, JSON.stringify(found.adaptation), last.id);
+    run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, branding = ?, end_clip_on = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ?`,
+      m ? 1 : 0, d, found.adaptation.title, JSON.stringify(found.adaptation), level, clip, last.id);
     return last.id;
   }
-  return Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, brief, mascot, duration, auto, script_status, status, created_by)
-    VALUES ('generate', ?, ?, ?, ?, ?, ?, ?, 'pending', 'draft', ?)`, item.id, Number(n), found.adaptation.title,
-  JSON.stringify(found.adaptation), m ? 1 : 0, d, auto ? 1 : 0, userId).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, brief, mascot, duration, auto, branding, end_clip_on, script_status, status, created_by)
+    VALUES ('generate', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'draft', ?)`, item.id, Number(n), found.adaptation.title,
+  JSON.stringify(found.adaptation), m ? 1 : 0, d, auto ? 1 : 0, level, clip, userId).lastInsertRowid);
 }
 
 export async function writeScript(id) {
@@ -239,7 +252,7 @@ export async function writeScript(id) {
     const sc = await trace.context({ task: 'script', ref_id: item.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
-        source: radarSource(a, ad, { duration: p.duration }), anchor: anchorOf(ad), learnings: learningsText() });
+        source: radarSource(a, ad, { duration: p.duration }), anchor: anchorOf(ad), learnings: learningsText(), branding: brandingOf(p) });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });
@@ -265,7 +278,8 @@ export function checks(p) {
   return { blocking, warnings };
 }
 
-export function startGenerate(id, userId) {
+// `endClip` is the box on the generate form: whether this video ends with the brand end clip. Left out, the choice stays.
+export function startGenerate(id, userId, { endClip } = {}) {
   const p = get(id);
   if (!p || p.kind !== 'generate') throw new Error('Only a production from a shot list is generated.');
   if (p.status === 'running') throw new Error('It is already being made.');
@@ -282,6 +296,7 @@ export function startGenerate(id, userId) {
   if (spent + est > MONTHLY_CAP_USD) {
     throw new Error(`This month's cap is $${MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent or running and this video needs about $${est.toFixed(2)}.`);
   }
+  if (endClip !== undefined) run('UPDATE productions SET end_clip_on = ? WHERE id = ?', endClip ? 1 : 0, p.id);
   spend.keep(p);
   run(`UPDATE productions SET status = 'running', stage = 'starting', error = NULL, outputs = '[]', qa = NULL, build_id = NULL, estimate_usd = ?,
        approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, est, userId, id);
@@ -386,8 +401,9 @@ async function runGenerated(id) {
     const layers = layersOf(p, Number(sc.duration));
     const made = p.voice_id ? await voice.make(p, sc, { runner, uploadDir: UPLOAD_DIR,
       project: lines => writeProject(id, () => hypitSource.voiceSource(lines, p.voice_id), { name: `p${id}-voice` }).runFile }) : null;
-    // The brand end clip, when one is set, as the last shot: the project gets its own copy of the file.
-    const clip = endClip.current();
+    // The brand end clip, when one is set and the team ticked it for this video, as the last shot: the project gets its
+    // own copy of the file.
+    const clip = wantsEndClip(p) ? endClip.current() : null;
     run('UPDATE productions SET end_clip = ? WHERE id = ?', clip ? JSON.stringify({ file: clip.file, duration: clip.duration }) : null, id);
     const project = writeProject(id, ({ dir, assets }) => {
       const tail = clip && `end-clip${path.extname(clip.file)}`;
@@ -457,17 +473,17 @@ export async function pictureFor(file, kind, duration) {
   return [{ data: (await sh('ffmpeg', args)).toString('base64') }];
 }
 
-export async function createUpload(file, { radarItemId = null, adaptation = null, userId = null } = {}) {
+export async function createUpload(file, { radarItemId = null, adaptation = null, userId = null, branding = null } = {}) {
   const kind = String(file.mimetype).startsWith('image/') ? 'photo' : 'video';
   const meta = await probe(file.path);
   if (kind === 'video' && meta.duration < 3) throw new Error('The video is shorter than 3 seconds.');
   const duration = kind === 'photo' ? PHOTO_SECONDS : Math.round(Math.min(meta.duration, UPLOAD_MAX_SECONDS) * 10) / 10;
   const item = radarItemId ? one('SELECT * FROM radar_items WHERE id = ?', Number(radarItemId)) : null;
   const found = item && adaptation !== null && adaptation !== '' ? adaptationOf(item, adaptation) : null;
-  return Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, brief, duration, upload, upload_kind, upload_meta, status, stage, created_by)
-    VALUES ('upload', ?, ?, ?, ?, ?, ?, ?, ?, 'writing', 'writing the words', ?)`, item?.id ?? null, found ? Number(adaptation) : null,
+  return Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, brief, duration, upload, upload_kind, upload_meta, branding, status, stage, created_by)
+    VALUES ('upload', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'writing', 'writing the words', ?)`, item?.id ?? null, found ? Number(adaptation) : null,
   found?.adaptation.title || `Your ${kind}`, found ? JSON.stringify(found.adaptation) : null, duration, path.basename(file.path), kind,
-  JSON.stringify(meta), userId).lastInsertRowid);
+  JSON.stringify(meta), claude.brandingOf(branding), userId).lastInsertRowid);
 }
 
 // ---------------------------------------------------------------- the original video
@@ -552,7 +568,7 @@ export async function runUpload(id) {
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeOverlay({ brand: brandText(), kind: p.upload_kind, duration: p.duration,
         images: await pictureFor(file, p.upload_kind, p.duration), adaptation: ad, source: found ? radarSource(found.analysis, ad, { duration: p.duration }) : '',
-        anchor: anchorOf(ad), kbNotes, learnings: learningsText() });
+        anchor: anchorOf(ad), kbNotes, learnings: learningsText(), branding: brandingOf(p) });
       trace.finish({ kb_cited: out.kb_refs, items: out.beats.length });
       return out;
     });
@@ -704,8 +720,9 @@ export function setVoice(id, voiceId) {
 // ---------------------------------------------------------------- iterate
 // Variants of a finished piece along one axis (system/CONTENT-BRAIN.md, phase 4: one material build, many variants;
 // creative/5-refine/refine-iterate.md: change one thing, keep what won). One Claude call writes a batch
-// (claude.writeVariants, task iterate), then the swap test judges their hooks once; a hook any brand could post gets one
-// rewrite and one more check (tasks rewrite and swap), only when needed.
+// (claude.writeVariants, task iterate), then the swap test says how branded their hooks are. Nothing is rewritten by
+// itself: "Make it more FeedMe" on a variant (moreFeedMe below) is one call more, when a person clicks it.
+// A variant keeps its parent's branding level and its end clip choice.
 // - caption, offer, pain, tov: new words over the parent's own footage (an upload's file, or a generated video's
 //   "Footage without text"), rendered on this laptop at no charge, then checked and given the parent's song.
 // - style: a new look needs new footage. Each variant becomes a generated draft with its shot list and estimate, and
@@ -805,8 +822,9 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
   if (parent.status !== 'done') throw new Error('Variants are made from a finished video.');
   if (variantsBusy(parent.id)) throw new Error('Variants of this video are still being made. Wait for them to finish.');
   const n = Math.min(VARIANTS_MAX, Math.max(1, Math.round(Number(count)) || 3));
-  const insert = (cols, vals) => Number(run(`INSERT INTO productions (parent_id, variant_axis, radar_item_id, adaptation, brief, created_by, ${cols.join(', ')})
-    VALUES (?, ?, ?, ?, ?, ?, ${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation, parent.brief, userId, ...vals).lastInsertRowid);
+  const insert = (cols, vals) => Number(run(`INSERT INTO productions (parent_id, variant_axis, radar_item_id, adaptation, brief, branding, end_clip_on, created_by, ${cols.join(', ')})
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation, parent.brief,
+  brandingOf(parent), keptEndClip(parent) ? 1 : 0, userId, ...vals).lastInsertRowid);
   if (!spec.free) {
     const mascot = parent.kind === 'generate' ? parent.mascot : 0;
     return Array.from({ length: n }, () => insert(['kind', 'title', 'mascot', 'duration', 'script_status', 'status', 'layers', ...SONG],
@@ -825,23 +843,51 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
     axis === 'offer' ? `€${claude.VOUCHERS[i % claude.VOUCHERS.length]} sign-up voucher` : null, layers, ...songOf(parent)]));
 }
 
-// A hook any brand could post gets one rewrite for the batch (swaptest.rewriteOnce), kept when the judge then rates it
-// better. It keeps a beat's length: at most 7 words, or the hook's own count when that was longer. An offer variant keeps
-// its parent's hook word for word, so it is never rewritten.
-const wordCount = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
+// The hook is the first beat's words, else the end card, else the title.
 const withHook = (v, text) => (v.beats.length ? { ...v, beats: v.beats.map((b, m) => (m ? b : { ...b, text })) } : v.cta ? { ...v, cta: text } : { ...v, title: text });
-async function rewriteHooks(parent, axis, written, verdicts) {
-  if (axis === 'offer') return [];
-  try {
-    return await swaptest.rewriteOnce(written.map(v => ({ kind: 'concept', text: hookOf(v), format: 'video variant' })), verdicts, {
-      rewrite: list => trace.context({ task: 'rewrite', ref_id: parent.id }, () => claude.rewriteGeneric(list, brandText())),
-      judge: list => trace.context({ task: 'swap', ref_id: parent.id }, () => claude.swapTest(list, brandText())),
-      fits: (from, to) => wordCount(to) <= Math.max(7, wordCount(from)) });
-  } catch (e) { log('rewrite', parent.id, e.message); return []; }
+
+// "Make it more FeedMe" on one variant, when a person clicks it: its hook is written again in one Claude call, within a
+// beat's length (at most 7 words, or the hook's own count). A variant already rendered is rendered again with it, here and
+// free; a style variant's shot list keeps its timing and gets the new words. The original stays for "Undo". An offer
+// variant's hook is its parent's, word for word, so it has no button.
+const wordCount = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
+export const canMoreFeedMe = p => Boolean(p?.parent_id) && p.variant_axis !== 'offer' && Boolean(p.overlay) && !inProgress(p)
+  && (p.kind === 'variant' ? ['done', 'error'].includes(p.status) : ['draft', 'error'].includes(p.status) && !canPickUp(p));
+function setHook(p, text, anchor, swap) {
+  const words = withHook(json(p.overlay), text);
+  const sc = json(p.script, null);
+  const was = hookOf(json(p.overlay));
+  const script = sc?.beats?.length && sc.beats[0].text === was ? { ...sc, hook: text, beats: sc.beats.map((b, m) => (m ? b : { ...b, text })) } : sc;
+  run(`UPDATE productions SET overlay = ?, script = ?, swap_test = ?, swap_rewrite = ? WHERE id = ?`, JSON.stringify({ ...words, ...anchor }),
+    script ? JSON.stringify(script) : p.script, swap.swap_test, swap.swap_rewrite, p.id);
+  if (p.kind !== 'variant') return null;
+  run(`UPDATE productions SET status = 'running', stage = 'rendering', error = NULL WHERE id = ?`, p.id);
+  return renderVariant(p.id);
+}
+export async function moreFeedMe(id) {
+  const p = get(id);
+  if (!canMoreFeedMe(p)) throw new Error('Only a variant that is not being made gets a more FeedMe hook.');
+  if (swaptest.parseRecord(p.swap_rewrite)?.kept === 'rewrite') throw new Error('It was already made more FeedMe: undo it first.');
+  const words = json(p.overlay);
+  const from = hookOf(words);
+  const r = await swaptest.moreFeedMe({ kind: 'concept', text: from, format: 'video variant', anchor: words.anchor, anchor_words: words.anchor_words },
+    json(p.swap_test, null), list => trace.context({ task: 'rewrite', ref_id: p.id }, () => claude.rewriteGeneric(list, brandText())));
+  const text = String(r.text).split(/\s+/).filter(Boolean).slice(0, Math.max(7, wordCount(from))).join(' ');
+  const record = { ...r.record, to: text };
+  return { render: setHook(get(id), text, { anchor: r.anchor || words.anchor, anchor_words: r.anchor_words || words.anchor_words },
+    { swap_test: null, swap_rewrite: JSON.stringify(record) }) };
+}
+export function undoFeedMe(id) {
+  const p = get(id);
+  const r = swaptest.parseRecord(p?.swap_rewrite);
+  if (r?.kept !== 'rewrite') throw new Error('There is nothing to undo.');
+  if (!canMoreFeedMe(p)) throw new Error('Wait until it is made.');
+  const words = json(p.overlay);
+  return { render: setHook(p, r.from, { anchor: r.anchor ?? words.anchor, anchor_words: r.anchor_words ?? words.anchor_words },
+    { swap_test: r.before ? JSON.stringify(r.before) : null, swap_rewrite: null }) };
 }
 
-// One Claude call for the batch (`rows` are the variants to write), then one swap test over their hooks, and at most one
-// rewrite of the hooks any brand could post.
+// One Claude call for the batch (`rows` are the variants to write), then one swap test over their hooks: a measure only.
 async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const words = wordsOf(parent);
   const item = parent.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', parent.radar_item_id) : null;
@@ -856,22 +902,16 @@ async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const list = await trace.context({ task: 'iterate', ref_id: parent.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
     playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('iterate') }, async () => {
     const out = await claude.writeVariants({ brand: brandText(), axis, count: rows.length, note, parent: words, kind, duration: lengthOf(parent) || 10,
-      images, adaptation: ad, source: found ? radarSource(found.analysis, ad) : '', vouchers, taken, kbNotes, learnings: learningsText(), teamChoices: teamChoices() });
+      images, adaptation: ad, source: found ? radarSource(found.analysis, ad) : '', vouchers, taken, kbNotes, learnings: learningsText(), teamChoices: teamChoices(),
+      branding: brandingOf(parent), anchor: anchorOf(json(parent.overlay, null), json(parent.script, null), ad) });
     trace.finish({ kb_cited: out.filter(Boolean).flatMap(v => v.kb_refs), items: out.filter(Boolean).length });
     return out;
   });
   const written = list.filter(Boolean);
   const verdicts = written.length ? await trace.context({ task: 'swap', ref_id: parent.id },
     () => claude.swapTest(written.map(v => ({ kind: 'concept', text: hookOf(v) })), brandText())) : [];
-  const records = written.length ? await rewriteHooks(parent, axis, written, verdicts) : [];
   let k = 0;
-  return list.map(v => {
-    if (!v) return null;
-    const j = k++;
-    const r = records[j];
-    if (r?.kept !== 'rewrite') return { ...v, swap: verdicts[j] || null, swap_rewrite: r || null };
-    return { ...withHook(v, r.to), anchor: r.anchor || v.anchor, anchor_words: r.anchor_words || v.anchor_words, swap: r.after, swap_rewrite: r };
-  });
+  return list.map(v => (v ? { ...v, swap: verdicts[k++] || null, swap_rewrite: null } : null));
 }
 
 // The words of one variant, its note and its swap verdict. A free variant then waits for its turn to render.
@@ -983,7 +1023,7 @@ The lock (capture, light, place, palette), every opening and every prompt follow
     const sc = await trace.context({ task: 'script', ref_id: p.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot), source,
-        anchor: anchorOf(json(p.overlay, null), ad), learnings: learningsText() });
+        anchor: anchorOf(json(p.overlay, null), ad), learnings: learningsText(), branding: brandingOf(p) });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });

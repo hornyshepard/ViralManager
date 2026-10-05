@@ -18,7 +18,7 @@ import * as shotlist from '../lib/shots.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as jobs from '../lib/jobs.js';
 import { sprintSection } from './skilltests.js';
-import { lockView, shotDetail, produceForm, productionLine } from './productions.js';
+import { lockView, shotDetail, produceForm, productionLine, endClipOf } from './productions.js';
 import * as conceptProduction from '../lib/concept-production.js';
 import { shotPrompt, framePrompt } from '../lib/hypit-source.js';
 import * as ailabel from '../lib/ailabel.js';
@@ -190,11 +190,12 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
           ${linkText(c) ? html`<span class="meta">${linkText(c)}</span>` : ''}
           ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}
           ${c.anchor ? html`<span class="meta">anchor: ${swaptest.anchorText(c)}</span>` : ''}
-          ${!hidden && c.swap_test ? html`<span class="meta">swap test: ${swaptest.badge(json(c.swap_test, null))}</span>` : ''}
-          ${!hidden ? swaptest.rewriteNote(c.swap_rewrite) : ''}</td>
+          ${!hidden && c.swap_test ? html`<span class="meta">how branded: ${swaptest.badge(json(c.swap_test, null))}</span>` : ''}
+          ${!hidden ? swaptest.rewriteNote(c.swap_rewrite) : ''}
+          ${!hidden && (c.swap_test || c.swap_rewrite) ? swaptest.moreButton(`/concepts/${c.id}/more-feedme`, c.swap_rewrite, c.swap_test) : ''}</td>
         <td>${c.format}</td>${scored ? html`<td class="num">${hidden ? '–' : `${c.prescore}/5`}</td><td class="num">${hidden ? '–' : testsText(c)}</td>` : ''}
         ${voted ? html`<td class="num">${c.g1 ? `${c.g1}/5` : '–'}</td>` : ''}<td>${statusPill(c.status)}</td></tr>`; })}</tbody></table></div>
-      <p class="small muted">Claude's pre-score, hook tests and swap test show only after Gate 1, so they do not sway the vote. The swap test asks whether another brand could post the concept unchanged.</p>`; })()
+      <p class="small muted">Claude's pre-score, hook tests and swap test show only after Gate 1, so they do not sway the vote. How branded comes from the swap test: could another brand post it unchanged? It measures, it does not judge: branding is a choice per piece.</p>`; })()
       : html`<div class="empty">No concepts yet. Lock the rules, then let Claude write 12 from the Core Message and the Radar.</div>`}
       <details class="a-more"><summary>Add a concept by hand</summary>
         <form method="post" action="/sprints/${s.id}/concepts" class="grid-form">
@@ -209,7 +210,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
     <section class="card" id="lines">
       <div class="card-head"><h2>Lines and slogans</h2>
         <form method="post" action="/sprints/${s.id}/lines"><button ${linesPending ? raw('disabled') : ''}>${linesPending ? 'Claude is writing…' : 'Write 12 lines'}</button></form></div>
-      <p class="small muted">Campaign lines, end cards and caption openers for this sprint. Copy flags come from the language check. The swap test says who else could post each line unchanged: any food app, any brand, or only FeedMe.</p>
+      <p class="small muted">Campaign lines, end cards and caption openers for this sprint. Copy flags come from the language check. How branded comes from the swap test: who else could post each line unchanged, any food app, any brand, or only FeedMe. It measures, it does not judge.</p>
       ${s.lines_status === 'error' ? html`<p class="bad-text">${s.lines_error}</p>` : ''}
       ${playbook.LINE_FAMILIES.map(f => {
         const list = lines.filter(l => l.family === f);
@@ -219,8 +220,9 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
             ${linkText(l) ? html`<span class="meta">${linkText(l)}</span>` : ''}${l.why ? html`<span class="meta">${l.why}</span>` : ''}
             ${flags.length ? html`<span class="meta bad-text">${flags.join(', ')}</span>` : ''}
             ${l.anchor ? html`<span class="meta">anchor: ${swaptest.anchorText(l)}</span>` : ''}
-            ${l.swap_test ? html`<span class="meta">swap test: ${swaptest.badge(json(l.swap_test, null))}</span>` : ''}
-            ${swaptest.rewriteNote(l.swap_rewrite)}</li>`;
+            ${l.swap_test ? html`<span class="meta">how branded: ${swaptest.badge(json(l.swap_test, null))}</span>` : ''}
+            ${swaptest.rewriteNote(l.swap_rewrite)}
+            ${l.swap_test || l.swap_rewrite ? swaptest.moreButton(`/lines/${l.id}/more-feedme`, l.swap_rewrite, l.swap_test) : ''}</li>`;
         })}</ul>` : '';
       })}
       ${lines.length ? '' : html`<p class="muted">No lines yet.</p>`}
@@ -331,11 +333,12 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         ${c.parent_id ? html`<dt>Variation</dt><dd>of <a href="/concepts/${c.parent_id}">#${c.parent_id}</a>${c.changed ? ` · changes ${json(c.changed, []).join(' + ')}` : ''}${c.kept ? ` · keeps ${c.kept}` : ''}</dd>` : ''}
         <dt>Copy check</dt><dd>${lint(c.hook, { onScreen: true }).join(', ') || 'clean'}</dd>
         ${c.status === 'proposed' ? html`<dt>Hook audit</dt><dd>hidden until Gate 1, with Claude's pre-score and hook tests, so they do not sway the vote</dd>
-        <dt>Swap test</dt><dd>hidden until Gate 1</dd>` : html`
+        <dt>How branded</dt><dd>hidden until Gate 1</dd>` : html`
         <dt>Claude pre-score</dt><dd>${c.prescore ? `${c.prescore}/5 · ${c.prescore_reason}` : '–'} <span class="small muted">(rulebook v${c.brand_version}, ${c.source})</span></dd>
         <dt>Hook tests</dt><dd>${checksOf(c) ? `${testsText(c)}${failedTests(c).length ? ` · fails: ${failedTests(c).join(', ').replace(/_/g, ' ')}` : ''}` : '–'}</dd>
         <dt>Hook audit</dt><dd>${auditText(c)}</dd>
-        <dt>Swap test</dt><dd>${swaptest.badge(json(c.swap_test, null))} ${swaptest.rewriteNote(c.swap_rewrite)}</dd>`}</dl>
+        <dt>How branded</dt><dd>${swaptest.badge(json(c.swap_test, null))} ${swaptest.rewriteNote(c.swap_rewrite)}
+          ${c.swap_test || c.swap_rewrite ? swaptest.moreButton(`/concepts/${c.id}/more-feedme`, c.swap_rewrite, c.swap_test) : ''}</dd>`}</dl>
     </section>
     ${canScript(c) || sc ? html`<section class="card">
       <div class="card-head"><h2>Script</h2>
@@ -420,11 +423,29 @@ sprints.post('/concepts/:id/script', requireUser, (req, res) => {
 sprints.post('/concepts/:id/produce', requireUser, (req, res) => {
   const id = Number(req.params.id);
   try {
-    const pid = conceptProduction.develop(id, { mascot: req.body.mascot === '1', duration: num(req.body.duration), userId: req.user.id });
+    const pid = conceptProduction.develop(id, { mascot: req.body.mascot === '1', duration: num(req.body.duration), userId: req.user.id,
+      branding: req.body.branding, endClip: endClipOf(req.body) });
     jobs.spawn(conceptProduction.writeScript(pid));
     res.redirect(`/productions/${pid}`);
   } catch (e) { back(res, `/concepts/${id}`, e.message, true); }
 });
+
+// "Make it more FeedMe" on a concept's hook or a line (lib/jobs.js moreFeedMe): one Claude call, on request, and "Undo".
+// It takes a few seconds, so the page waits.
+const moreRoutes = (path, table, to) => {
+  sprints.post(`${path}/:id/more-feedme`, requireUser, async (req, res) => {
+    const row = one(`SELECT * FROM ${table} WHERE id = ?`, Number(req.params.id));
+    if (!row) return res.status(404).send('Not found');
+    try { await jobs.moreFeedMe(table, row.id); back(res, to(row), 'A more FeedMe version is in. Undo brings the original back.'); } catch (e) { back(res, to(row), e.message, true); }
+  });
+  sprints.post(`${path}/:id/more-feedme/undo`, requireUser, (req, res) => {
+    const row = one(`SELECT * FROM ${table} WHERE id = ?`, Number(req.params.id));
+    if (!row) return res.status(404).send('Not found');
+    try { jobs.undoFeedMe(table, row.id); back(res, to(row), 'The original is back.'); } catch (e) { back(res, to(row), e.message, true); }
+  });
+};
+moreRoutes('/concepts', 'concepts', c => `/concepts/${c.id}`);
+moreRoutes('/lines', 'campaign_lines', l => `/sprints/${l.sprint_id}`);
 
 const exportId = (s, c) => `fm-s${String(s.number).padStart(2, '0')}-c${c.id}`;
 

@@ -13,7 +13,7 @@ import { teamChoices } from './decisions.js';
 import * as trace from './trace.js';
 import * as production from './production.js';
 import * as adapt from './adapt.js';
-import { LINE_MAX_WORDS } from './copylint.js';
+import * as swaptest from './swaptest.js';
 
 const log = (...a) => console.log('[job]', ...a);
 
@@ -207,45 +207,37 @@ export const traceFor = (task, inputs, extra = {}) => ({
   playbook_notes: inputs.playbook ? playbook.idsForTask(task) : [], ...extra,
 });
 const cited = list => list.flatMap(x => x.kb_refs || []);
-const wordCount = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
 
 // The swap test (lib/swaptest.js) on rows just saved. It runs after the save, in a trace of its own (no skills side),
-// and a failure only leaves the rows unchecked. What another brand could post then gets one rewrite (rewriteGeneric).
-async function swapCheck(table, ids, items, sprintId, column) {
+// and a failure only leaves the rows unchecked. It measures how branded each one is: nothing is rewritten by itself.
+async function swapCheck(table, ids, items, sprintId) {
   try {
     const verdicts = await trace.context({ task: 'swap', sprint_id: sprintId }, () => claude.swapTest(items, brandText()));
     tx(() => ids.forEach((id, i) => verdicts[i] && run(`UPDATE ${table} SET swap_test = ? WHERE id = ?`, JSON.stringify(verdicts[i]), id)));
-    await rewriteGeneric(table, column, items.map((x, i) => ({ ...x, id: ids[i], verdict: verdicts[i] })), sprintId);
   } catch (e) { log('swap test', table, e.message); }
 }
 
-// Every item judged "any food app" or "any brand" is rewritten once on a FeedMe anchor and judged again. The rewrite
-// replaces the text only when the judge then says only FeedMe could post it; otherwise the original stays. Either way
-// `swap_rewrite` records both versions, so Gate 1 shows what changed. Never more than one rewrite: no loop, no runaway cost.
-async function rewriteGeneric(table, column, items, sprintId) {
-  const failed = items.filter(x => ['category', 'anyone'].includes(x.verdict?.verdict));
-  if (!failed.length) return;
-  const rewrites = await trace.context({ task: 'rewrite', sprint_id: sprintId }, () =>
-    claude.rewriteGeneric(failed.map(x => ({ ...x, words: x.verdict.words, who: x.verdict.who })), brandText()));
-  // A rewrite must keep the length: a line stays within its family's limit, a hook within a third more words (at least 8).
-  const fits = (x, r) => wordCount(r.text) <= (x.kind === 'line' ? LINE_MAX_WORDS[x.family] || 8 : Math.max(8, Math.ceil(wordCount(x.text) * 1.34)));
-  const tooLong = failed.map((x, i) => ({ ...x, rewrite: rewrites[i] })).filter(x => x.rewrite && !fits(x, x.rewrite));
-  if (tooLong.length) tx(() => tooLong.forEach(x => run(`UPDATE ${table} SET swap_rewrite = ? WHERE id = ?`,
-    JSON.stringify({ kept: 'original', reason: 'too long', from: x.text, to: x.rewrite.text, changed: x.rewrite.changed, before: x.verdict, after: null }), x.id)));
-  const tried = failed.map((x, i) => ({ ...x, rewrite: rewrites[i] })).filter(x => x.rewrite && fits(x, x.rewrite));
-  if (!tried.length) return;
-  const again = await trace.context({ task: 'swap', sprint_id: sprintId }, () =>
-    claude.swapTest(tried.map(x => ({ ...x, text: x.rewrite.text })), brandText()));
-  tx(() => tried.forEach((x, i) => {
-    const after = again[i] || null;
-    const kept = after?.verdict === 'ours' ? 'rewrite' : 'original';
-    const record = JSON.stringify({ kept, from: x.text, to: x.rewrite.text, changed: x.rewrite.changed, before: x.verdict, after });
-    if (kept === 'rewrite') {
-      run(`UPDATE ${table} SET ${column} = ?, anchor = ?, anchor_words = ?, swap_test = ?, swap_rewrite = ? WHERE id = ?`,
-        x.rewrite.text, x.rewrite.anchor, x.rewrite.anchor_words, JSON.stringify(after), record, x.id);
-    } else run(`UPDATE ${table} SET swap_rewrite = ? WHERE id = ?`, record, x.id);
-  }));
-  log('swap test', table, `${tried.length} rewritten, ${tried.filter((x, i) => again[i]?.verdict === 'ours').length} kept`);
+// "Make it more FeedMe" on one concept's hook or one line, when a person clicks it: one Claude call (claude.rewriteGeneric).
+// The new text replaces the old; swap_rewrite keeps the original, its anchor and its verdict, so "Undo" brings it back.
+const MORE = { concepts: { column: 'hook', item: c => ({ kind: 'concept', text: c.hook, format: c.format }) },
+  campaign_lines: { column: 'text', item: l => ({ kind: 'line', text: l.text, family: l.family }) } };
+export async function moreFeedMe(table, id) {
+  const spec = MORE[table];
+  const row = one(`SELECT * FROM ${table} WHERE id = ?`, Number(id));
+  if (!row) throw new Error('It does not exist.');
+  if (swaptest.parseRecord(row.swap_rewrite)?.kept === 'rewrite') throw new Error('It was already made more FeedMe: undo it first.');
+  const r = await swaptest.moreFeedMe({ ...spec.item(row), anchor: row.anchor, anchor_words: row.anchor_words }, json(row.swap_test, null),
+    list => trace.context({ task: 'rewrite', sprint_id: row.sprint_id }, () => claude.rewriteGeneric(list, brandText())));
+  run(`UPDATE ${table} SET ${spec.column} = ?, anchor = ?, anchor_words = ?, swap_test = NULL, swap_rewrite = ? WHERE id = ?`,
+    r.text, r.anchor || row.anchor, r.anchor_words || row.anchor_words, JSON.stringify(r.record), row.id);
+}
+export function undoFeedMe(table, id) {
+  const spec = MORE[table];
+  const row = one(`SELECT * FROM ${table} WHERE id = ?`, Number(id));
+  const r = swaptest.parseRecord(row?.swap_rewrite);
+  if (r?.kept !== 'rewrite') throw new Error('There is nothing to undo.');
+  run(`UPDATE ${table} SET ${spec.column} = ?, anchor = ?, anchor_words = ?, swap_test = ?, swap_rewrite = NULL WHERE id = ?`,
+    r.from, r.anchor ?? row.anchor, r.anchor_words ?? row.anchor_words, r.before ? JSON.stringify(r.before) : null, row.id);
 }
 
 export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
@@ -274,7 +266,7 @@ export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
       run(`UPDATE sprints SET concepts_status = 'done', concepts_error = NULL WHERE id = ?`, sprintId);
       return out;
     });
-    await swapCheck('concepts', ids, list.map(c => ({ kind: 'concept', text: c.hook, format: c.format, mechanism: c.mechanism })), sprintId, 'hook');
+    await swapCheck('concepts', ids, list.map(c => ({ kind: 'concept', text: c.hook, format: c.format, mechanism: c.mechanism })), sprintId);
   } catch (e) {
     log('concepts', sprintId, e.message);
     run(`UPDATE sprints SET concepts_status = 'error', concepts_error = ? WHERE id = ?`, e.message, sprintId);
@@ -318,7 +310,7 @@ export async function lines(sprintId, { count = 12 } = {}) {
       run(`UPDATE sprints SET lines_status = 'done', lines_error = NULL WHERE id = ?`, sprintId);
       return out;
     });
-    await swapCheck('campaign_lines', ids, list.map(l => ({ kind: 'line', text: l.text, family: l.family })), sprintId, 'text');
+    await swapCheck('campaign_lines', ids, list.map(l => ({ kind: 'line', text: l.text, family: l.family })), sprintId);
   } catch (e) {
     log('lines', sprintId, e.message);
     run(`UPDATE sprints SET lines_status = 'error', lines_error = ? WHERE id = ?`, e.message, sprintId);
