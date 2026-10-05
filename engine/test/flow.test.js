@@ -241,7 +241,12 @@ test('whole loop, end to end', async () => {
   fd.append('headline', 'Group chat: "anything". Also group chat: no.'); fd.append('sizes', 'S,M,L');
   await fetch(`${base}/drops`, { method: 'POST', body: fd, headers: { cookie: D }, redirect: 'manual' });
   const drop = one('SELECT * FROM drops LIMIT 1');
-  assert.match((await get(`/d/${drop.slug}?utm=v${v1}`)).text, /Reserve/);
+  const dropPage = (await get(`/d/${drop.slug}?utm=v${v1}`)).text;
+  assert.match(dropPage, /Reserve/);
+  assert.equal(drop.logo, 0);
+  assert.doesNotMatch(dropPage, /app-icon\.png|class="mascot"/, 'the logo only when ticked');
+  dbRun('UPDATE drops SET logo = 1 WHERE id = ?', drop.id);
+  assert.match((await get(`/d/${drop.slug}`)).text, /<img src="\/static\/feedme\/app-icon\.png" alt="FeedMe" class="mascot">/);
   await post(`/d/${drop.slug}`, null, { email: 'iris@example.com', size: 'M', consent: '1', utm: `v${v1}` });
   await post(`/d/${drop.slug}`, null, { email: 'iris@example.com', size: 'M', consent: '1', utm: `v${v1}` });
   await post(`/d/${drop.slug}`, null, { email: 'bot@example.com', size: 'M', consent: '1', utm: `v${v1}`, website: 'spam' });

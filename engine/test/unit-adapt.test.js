@@ -254,6 +254,7 @@ test('"Adapt in detail" appends 2-3 checked adaptations; "More ideas" appends mo
   assert.deepEqual([d3.hook, d3.swap_test.verdict, d3.swap_rewrite.kept, d3.swap_rewrite.reason], ['hook 3 the chat says anything', 'anyone', 'original', 'too long']);
   assert.equal(callsOf('rewrite').length, 1);
   assert.match(callsOf('rewrite')[0].prompt, /1\. \[concept hook for a video, one on-screen hook\] "hook 2 the chat says anything" \| Uber Eats could post it/);
+  assert.match(callsOf('rewrite')[0].prompt, /what the app does, the name play, the common enemy, or a feature from the Offer section\. Putting the name or the logo on it is not enough, and never add BLOB or the logo/);
 
   answers.adapt = [full(4), full(5, 'film')];
   assert.match(msg(await post(`/radar/${itemId}/adapt`)), /writing/);
@@ -554,6 +555,7 @@ test('the brand book reaches the chat only when the team asks about colours, fon
   assert.match(p, /FEEDME BRAND KIT: facts from FeedMe's brand book, here only because the team's last message asks[\s\S]*It is reference, not a rule: use only the part the team asked for/);
   assert.match(p, /cream #FCF1D4 \(the ground\), ink #16100C \(the structure\), pink #FF2F89/);
   assert.match(p, /The original vector is engine\/public\/feedme\/face\.svg/);
-  assert.match(p, /the brand book has none\. BLOB is the team's mascot, used only when a person asks for it or ticks it/);
+  assert.match(p, /the brand book has none\. BLOB is the team's mascot, separate from the face/);
+  assert.match(p, /Always optional, never required: the face \(the logo\) and BLOB/);
   assert.ok(p.indexOf('FEEDME BRAND KIT') > p.indexOf("THE TEAM'S CHAT"), 'after the team\'s request, never with the rulebook');
 });

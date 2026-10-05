@@ -139,7 +139,7 @@ function demoVideo(v) {
   const shareRate = 0.008 + (h % 32) / 1000;
   return {
     id: v.id, title: v.title, video_description: v.title, create_time: Math.floor(v.created_ms / 1000),
-    cover_image_url: '/static/mascot.png', share_url: `https://www.tiktok.com/@demo/video/${v.id}`, duration: 9,
+    cover_image_url: '/static/feedme/app-icon.png', share_url: `https://www.tiktok.com/@demo/video/${v.id}`, duration: 9,
     view_count: views, like_count: Math.round(views * 0.08), comment_count: Math.round(views * 0.01),
     share_count: Math.round(views * shareRate),
   };
