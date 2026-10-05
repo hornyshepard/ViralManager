@@ -9,6 +9,9 @@
 // - supplied: an uploaded video or photo gets the beats and the end card typeset over it, rendered locally (no charge).
 //   With the brand end clip set (lib/end-clip.js), the team's real footage of the app plays after the shots, under the
 //   end card: real, not AI, so the shots themselves still show no phone screen. It is in the footage without text too.
+// - layers (lib/material.js): the team's own photos, videos and sounds from the adaptation chat, on top of the footage
+//   of either shape. A picture sits in a card (or plain, for a logo) over the footage, under the words; a full-frame
+//   cut-in covers it only for its window; a sound mixes over the footage's own sound. The footage itself stays.
 // - voice (lib/voice.js): a generated video's voice lines, made first in their own build through Hypit's Voice Design
 //   request, which the Cloudflare Provider sends to inworld/tts-2. The generated video then plays the exported lines
 //   over its shots and shows captions that follow the words, the word being said in pink.
@@ -124,6 +127,13 @@ export function textLayers(beats, cta, duration) {
   return { beats: out, end: cta ? { start: endAt, end: duration, text: cta } : null };
 }
 
+// The team's material (layerParts): a full-frame cut-in over the footage, a card, or plain (a logo or a sticker).
+// All under the words (stack order 50 and up).
+const LAYER_LOOKS = {
+  full: 'stack-order: 10; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
+  card: 'stack-order: 20; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; clip: rounded; radius: 28; border-width: 6; border-color: #FCF1D4; shadows: "0 10 28 0 #00000066";',
+  plain: 'stack-order: 20; fit: contain; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
+};
 const RECIPES = `<?svml using="@hypit/svs@1"?>
 
 <sheet version="1">
@@ -131,6 +141,9 @@ const RECIPES = `<?svml using="@hypit/svs@1"?>
   media.cover { stack-order: 0; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; }
   text.beat { stack-order: 50; size: SIZE; weight: 700; line-height: 1.02; tracking: 0.5; align: center; block-align: center; wrap: word; }
   text.end { stack-order: 60; size: END; weight: 700; line-height: 1.3; align: center; block-align: center; wrap: word; }
+  media.layer-full { LAYER_FULL }
+  media.layer-card { LAYER_CARD }
+  media.layer-plain { LAYER_PLAIN }
   text.caption { stack-order: 50; size: CAPTION; weight: 700; line-height: 1.12; tracking: 0.3; align: center; block-align: center; wrap: word; }
 </sheet>
 `;
@@ -138,7 +151,10 @@ const SPOKEN_RECIPE = `  text.spoken { stack-order: 55; size: SPOKEN; weight: 70
 </sheet>`;
 // `captions` adds the recipe of the spoken-word captions (a video with a voice). They are named "spoken" so they never
 // clash with `caption`, TikTok's classic text for a long line over the original video.
-export const recipes = ({ width, captions = false }) => (captions ? RECIPES.replace('</sheet>', SPOKEN_RECIPE) : RECIPES)
+// `extra` are recipes of the layers that start inside their file (layerParts): Hypit takes a picture's trim in its Recipe.
+export const recipes = ({ width, captions = false, extra = [] }) => (captions ? RECIPES.replace('</sheet>', SPOKEN_RECIPE) : RECIPES)
+  .replace('</sheet>', `${extra.map(r => `  ${r}\n`).join('')}</sheet>`)
+  .replace('LAYER_FULL', LAYER_LOOKS.full).replace('LAYER_CARD', LAYER_LOOKS.card).replace('LAYER_PLAIN', LAYER_LOOKS.plain)
   .replace('SIZE', String(Math.round(width * 0.092))).replace('END', String(Math.round(width * 0.08)))
   .replace('CAPTION', String(Math.round(width * 0.058))).replace('SPOKEN', String(Math.round(width * 0.074)));
 
@@ -199,16 +215,86 @@ const HEAD = `<?svml using="@hypit/markup@1"?>
 // `voice` adds the voice and its captions to the final render only: the footage without text has neither, because a
 // variant's new words would not match them. Its own sound then comes from `cleanAudio`, at the usual level.
 // `words` false leaves out the words track: Hypit refuses a typography track with nothing in it.
-const FOOT = (audio, { clean = false, voice = false, cleanAudio = audio, words = true } = {}) => `  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
+// `layers` adds the team's material (layerParts): its pictures above the footage and its sound, in both renders.
+const FOOT = (audio, { clean = false, voice = false, cleanAudio = audio, words = true, layers = null } = {}) => {
+  const picture = layers?.visual ? '    <film:Track source={layers.visual}/>\n' : '';
+  const sound = layers?.sound ? '    <film:Track source={layer-sound.audio}/>\n' : '';
+  return `  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
     <film:Track source={shots.visual}/>
-${audio ? `    <film:Track source={${audio}}/>\n` : ''}${voice ? '    <film:Track source={voice.audio}/>\n' : ''}${words ? '    <film:Track source={words.track}/>\n' : ''}${voice ? '    <film:Track source={captions.track}/>\n' : ''}  </film:Film>
+${picture}${audio ? `    <film:Track source={${audio}}/>\n` : ''}${sound}${voice ? '    <film:Track source={voice.audio}/>\n' : ''}${words ? '    <film:Track source={words.track}/>\n' : ''}${voice ? '    <film:Track source={captions.track}/>\n' : ''}  </film:Film>
   <render:Video id="final" composition={main.composition} timeline={program.timeline}/>
 ${clean ? `  <film:Film id="clean-film" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
     <film:Track source={shots.visual}/>
-${cleanAudio ? `    <film:Track source={${cleanAudio}}/>\n` : ''}  </film:Film>
+${picture}${cleanAudio ? `    <film:Track source={${cleanAudio}}/>\n` : ''}${sound}  </film:Film>
   <render:Video id="clean" composition={clean-film.composition} timeline={program.timeline}/>
 ` : ''}</svml>
 `;
+};
+
+// ---------------------------------------------------------------- the team's material on top (lib/material.js)
+// Where a picture goes, in % of the canvas: its frame keeps the file's own proportions, `size` sets its width (at most
+// 42% of the height), and the position keeps clear of TikTok's buttons on the right (the right 14%) and its caption at
+// the bottom (below 76%). The words stay above every picture. "full" covers the frame for the layer's window.
+const LAYER_WIDTH = { small: 0.36, medium: 0.52, large: 0.76 };
+const LAYER_MAX_HEIGHT = 0.42;
+const pct = v => Math.round(v * 10) / 10;
+export function layerFrame(l, canvas = CANVAS) {
+  if (l.position === 'full') return { left: 0, top: 0, right: 100, bottom: 100 };
+  const aspect = l.width > 0 && l.height > 0 ? l.height / l.width : 1;
+  let w = (LAYER_WIDTH[l.size] || LAYER_WIDTH.medium) * canvas.width;
+  let h = w * aspect;
+  if (h > LAYER_MAX_HEIGHT * canvas.height) { w *= (LAYER_MAX_HEIGHT * canvas.height) / h; h = LAYER_MAX_HEIGHT * canvas.height; }
+  const W = (w / canvas.width) * 100;
+  const H = (h / canvas.height) * 100;
+  const [v, x] = l.position === 'center' ? ['center', 'center'] : l.position === 'top' || l.position === 'bottom' ? [l.position, 'center'] : String(l.position || 'center').split('-');
+  const left = Math.max(2, x === 'left' ? 6 : x === 'right' ? 86 - W : 50 - W / 2);
+  const top = Math.max(2, v === 'top' ? 7 : v === 'bottom' ? 76 - H : 56 - H / 2);
+  return { left: pct(left), top: pct(top), right: pct(Math.min(98, left + W)), bottom: pct(Math.min(98, top + H)) };
+}
+
+// The SVML of the layers: their assets, frames and the two tracks, "layers" (pictures) and "layer-sound". Each layer is
+// { kind: photo | video | audio, src, width, height, start, end, from, position, size, style, sound, gain }.
+// Placed after the Canvas and the Clock.
+export function layerParts(layers = []) {
+  if (!layers?.length) return null;
+  const defs = [];
+  const items = [];
+  const sounds = [];
+  const looks = [];
+  layers.forEach((l, i) => {
+    const id = `layer-${i + 1}`;
+    const span = Math.max(0.1, Number(l.end) - Number(l.start));
+    const from = Number(l.from) || 0;
+    if (l.kind === 'photo') {
+      defs.push(`  <asset:Image id="${id}" src="${esc(l.src)}"/>
+  <space:Extent id="${id}-extent" width="${Math.round(l.width) || 1080}" height="${Math.round(l.height) || 1080}"/>`);
+    } else if (l.kind === 'video') {
+      defs.push(`  <asset:Video id="${id}" src="${esc(l.src)}"/>
+  <pipeline:Normalize id="${id}-media" source={${id}} video="primary-moving" audio="${l.sound ? 'default' : 'none'}" span-authority="video" clock={clock}/>`);
+    } else {
+      defs.push(`  <asset:Audio id="${id}" src="${esc(l.src)}"/>
+  <pipeline:Normalize id="${id}-media" source={${id}} video="none" audio="default" span-authority="audio" clock={clock}/>`);
+    }
+    if (l.kind !== 'audio') {
+      const f = layerFrame(l);
+      let look = l.position === 'full' ? 'full' : l.style === 'plain' ? 'plain' : 'card';
+      if (l.kind === 'video' && from > 0) {
+        looks.push(`media.${id} { ${LAYER_LOOKS[look]} trim-start: ${frame(from)}; trim-end: ${Math.floor((from + span) * FPS)}; }`);
+        look = `${i + 1}`;
+      }
+      defs.push(`  <space:Frame id="${id}-frame" within={vertical} left="${f.left}%" top="${f.top}%" right="${f.right}%" bottom="${f.bottom}%"/>`);
+      items.push(`    <media-track:Item id="${id}-item" ${l.kind === 'photo' ? `image={${id}} extent={${id}-extent}` : `media={${id}-media.media}`} frame={${id}-frame} start="${secs(l.start)}" end="${secs(l.end)}" appearance={look.media.layer-${look}}/>`);
+    }
+    if (l.sound) {
+      const trim = from > 0 ? ` trim-start="${secs(from)}" trim-end="${secs(from + span)}"` : '';
+      sounds.push(`    <audio:Item id="${id}-sound" source={${id}-media.media} start="${secs(l.start)}" end="${secs(l.end)}" playback="once" gain="${Number(l.gain) || 0.7}"${trim} fade-in="20ms" fade-out="60ms"/>`);
+    }
+  });
+  const svml = [`  <!-- The team's material on top: ${layers.map(l => `${esc(l.ref || l.kind)} ${secs(l.start)}-${secs(l.end)}`).join(', ')}. -->`, ...defs,
+    items.length ? `  <media-track:Track id="layers" timeline={program.timeline} canvas={vertical}>\n${items.join('\n')}\n  </media-track:Track>` : '',
+    sounds.length ? `  <audio:Track id="layer-sound" timeline={program.timeline}>\n${sounds.join('\n')}\n  </audio:Track>` : ''].filter(Boolean).join('\n');
+  return { svml, visual: items.length > 0, sound: sounds.length > 0, recipes: looks };
+}
 
 // ---------------------------------------------------------------- voice and captions (lib/voice.js)
 // Captions and the voice are placed on frames (30 a second), since a spoken word can be shorter than 0.1 s.
@@ -275,7 +361,8 @@ export const totalLength = (script, endClip = null) => Math.round((Number(script
 // `voice` is { lines: [{ src, at, duration, words }] } (lib/voice.js make), or nothing for a video without a voice.
 // `endClip` is the brand end clip, { src, duration, audio } (lib/end-clip.js), or nothing. It is added after the last shot,
 // so every paid second still plays; the end card keeps the last 1.6 s, now over the clip.
-export function generatedSource(script, { mascot, assets, resolution = '720p', voice = null, endClip = null }) {
+// `layers` are the team's material on top (layerParts), in the final render and in the footage without text.
+export function generatedSource(script, { mascot, assets, resolution = '720p', voice = null, endClip = null, layers = [] }) {
   const shots = script.shots;
   const duration = Number(script.duration);
   const total = totalLength(script, endClip);
@@ -310,16 +397,18 @@ ${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot
     <media-track:Item id="end-clip-item" media={end-clip-media.media} frame={full} start="${secs(duration)}" end="${secs(total)}" appearance={look.media.cover}/>` : ''}
   </media-track:Track>
   ${sound('sound', spoken ? UNDER_VOICE_GAIN : CLIP_GAIN)}${spoken ? `\n  ${sound('sound-clean', CLIP_GAIN)}` : ''}`);
+  const layered = layerParts(layers);
+  if (layered) parts.push(layered.svml);
   if (spoken) parts.push(voiceTrack(voice.lines, end));
   parts.push(textBlock(text, assets));
   if (spoken) parts.push(captionTrack(voice.lines, end));
-  parts.push(FOOT('sound.audio', { clean: true, voice: spoken, cleanAudio: spoken ? 'sound-clean.audio' : 'sound.audio' }));
-  return { svml: parts.join('\n'), recipes: recipes({ width: CANVAS.width, captions: spoken }), run: CLEAN_RUN };
+  parts.push(FOOT('sound.audio', { clean: true, voice: spoken, cleanAudio: spoken ? 'sound-clean.audio' : 'sound.audio', layers: layered }));
+  return { svml: parts.join('\n'), recipes: recipes({ width: CANVAS.width, captions: spoken, extra: layered?.recipes }), run: CLEAN_RUN };
 }
 
 // An uploaded video or photo with the words over it. `media` is { kind: 'video' | 'photo', src, width, height, duration }.
-// A photo gets a slow push-in; a video keeps its own sound.
-export function suppliedSource(media, overlay, { assets }) {
+// A photo gets a slow push-in; a video keeps its own sound. `layers` are the team's material on top (layerParts).
+export function suppliedSource(media, overlay, { assets, layers = [] }) {
   const duration = Number(overlay.duration);
   const text = textLayers(overlay.beats, overlay.cta, duration);
   const words = Boolean(text.beats.length || text.end);
@@ -335,15 +424,17 @@ export function suppliedSource(media, overlay, { assets }) {
       <media-track:Sampling at="end" zoom="1.08"/>
     </media-track:Item>`
     : `    <media-track:Item id="upload-item" media={upload-media.media} frame={full} start="0s" end="${secs(duration)}" appearance={look.media.cover}${media.audio ? ' source-audio="content"' : ''}/>`;
-  const svml = [HEAD, `  <!-- ${esc(overlay.title || 'FeedMe adaptation')}: an uploaded ${photo ? 'photo' : 'video'}, ${duration} s. Written by the engine. -->`,
+  const layered = layerParts(layers);
+  const svml = [HEAD + (layered?.sound ? '  <import as="audio" from="@hypit/audio-track@1"/>\n' : ''), `  <!-- ${esc(overlay.title || 'FeedMe adaptation')}: an uploaded ${photo ? 'photo' : 'video'}, ${duration} s. Written by the engine. -->`,
     `  <time:Clock id="clock" frame-rate="30"/>
   <time:Timeline id="program" clock={clock} end="${secs(duration)}"/>`, source,
     `  <space:Canvas id="vertical" width="${CANVAS.width}" height="${CANVAS.height}"/>
   <space:Frame id="full" within={vertical} left="0%" top="0%" right="100%" bottom="100%"/>
   <media-track:Track id="shots" timeline={program.timeline} canvas={vertical}>
 ${item}
-  </media-track:Track>`, ...(words ? [textBlock(text, assets)] : []), FOOT(!photo && media.audio ? 'shots.audio' : null, { words })].join('\n');
-  return { svml, recipes: recipes({ width: CANVAS.width }) };
+  </media-track:Track>`, ...(layered ? [layered.svml] : []), ...(words ? [textBlock(text, assets)] : []),
+  FOOT(!photo && media.audio ? 'shots.audio' : null, { words, layers: layered })].join('\n');
+  return { svml, recipes: recipes({ width: CANVAS.width, extra: layered?.recipes }) };
 }
 
 // A Run may declare several Targets (Hypit docs, production/runs.md). A generated video asks for both renders.
