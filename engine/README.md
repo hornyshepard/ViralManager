@@ -276,6 +276,7 @@ Could another brand post this unchanged? If it could, it is generic. The questio
 - **Generate the video.**
   - The page shows the estimate: one Nano Banana Pro first frame per shot (about $0.14) and every shot's Seedance 2.0 Mini seconds at 720p ($0.09/s, at least 4 s a shot). Cloudflare lists no extra charge for the clips' own sound.
   - Only Dumitru starts it, after ticking the amount. The monthly cap (`ENGINE_PRODUCE_MONTHLY_USD`, default $30) blocks the button once this month's spend and running estimates would pass it.
+  - A paid build that started and then failed or was interrupted counts at its estimate (`lib/spend.js`): Cloudflare likely billed the shots that ran. /productions shows it as "may have been charged". It stays counted when the production is generated again or deleted. Picking a build up adds nothing.
   - The engine writes a Hypit Source into `production/hypit/productions/engine/p<id>/` (`lib/hypit-source.js`) and runs `hypit build` in the background, so the page shows the live step. It then copies the MP4 into the uploads.
   - With BLOB, every first frame takes the reference sheet. Frames after the first also take the first frame, so the people and the place stay the same.
   - Each clip has its own sound from Seedance (`generate-audio`): the place and the food only, with no speech, no singing and no music. It plays at 0.7 under the words, so a song can go on top.
@@ -294,6 +295,7 @@ Could another brand post this unchanged? If it could, it is generic. The questio
 - **TikTok draft and the AI label** (`lib/ailabel.js`, `routes/posting.js`). A finished video's **TikTok draft** card sends it to the TikTok inbox (the video with the song, when one is mixed in).
   - A TikTok draft cannot carry the AI label. For an AI-made piece (generated footage, a variant of it, a carousel with an AI slide), the card asks for the tick "I will turn on TikTok's AI label for this post". The server refuses without it.
   - The card, the unit page and the showcase say who ticked it and when. A sprint variant's posting kit asks for the same tick when its asset was uploaded as "Made with AI".
+  - A draft only has a publish_id: TikTok gives the video id once a person posts it. Then they paste the post's link on the card (the link, a short vm.tiktok.com link or the id). The scheduler pulls its views, likes, comments and shares into `metric_snapshots` every 6 hours (`lib/posted.js`), and the unit page shows views and share rate per piece. In demo mode the card has "Demo: post the draft".
 - **Your own footage or photo.**
   - Upload a video (up to 15 s, its sound kept) or a photo, from a Radar save (with an adaptation) or from Productions.
   - Claude looks at it and writes 1-3 beats, the end card and the caption; it says when the picture cannot carry the chosen adaptation.
@@ -306,6 +308,7 @@ Could another brand post this unchanged? If it could, it is generic. The questio
   - **Mix the song** makes a second output, "Video with song", on this laptop with ffmpeg, at no charge. The song starts at its start point, fades in over 0.3 s and out over 0.8 s, and is cut to the video's length. The picture is copied as it is.
   - The level is "song on top" (the clip's own sound 10 dB under it) or "under a voice" (the song at about 0.18, and it dips while the clip's sound is loud). The mix is brought to about -14 LUFS, true peak -1.5 dB.
   - The video without the song stays. Mixing again replaces the earlier "Video with song"; another song file or another kind of song deletes it.
+- **Loudness after every export** (`lib/loudness.js`). Every exported video and its footage without text are brought to -14 LUFS, true peak -1.5 dB, with two ffmpeg loudnorm passes on this laptop, at no charge. The picture is copied as it is. A video without sound or with a silent track is left as it is, and so is one already within 0.5 LU.
 - **Checks after every export** (`lib/qa.js`), on this laptop with ffmpeg, at no charge. They run after every finished video: generated, uploaded, picked up and mixed with the song.
   - One ffmpeg pass measures black frames, a picture that stands still, silence, loudness and true peak. ffprobe gives the size and the length.
   - The page shows a short checklist per video: pass, warn or fail, with the reason. Black for 2 s or more, or for more than 10% of the video, fails. A still picture for 4 s, a silence of 2.5 s, loudness more than 4 LU from -14 LUFS, a true peak above -0.5 dB, a size under 1080×1920 or a wrong length warn. Silence counts only when the video should have sound: a photo has none of its own.

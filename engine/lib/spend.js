@@ -1,0 +1,39 @@
+// What generation may have cost this calendar month (UTC), for the monthly cap (lib/production.js startGenerate) and
+// the /productions page. At published rates: this token cannot read the real spend, which is in the Cloudflare dashboard.
+// - a finished video: its cost; a running one: its estimate;
+// - a paid build that gave no video: it was approved and started (it has a Hypit build id), then failed or was
+//   interrupted. Cloudflare likely billed the shots that ran, so it counts at its estimate: "may have been charged".
+//   Picking it up adds nothing: it is the same build.
+// A production that is generated again, or deleted, would lose what its earlier build cost from the count, so that
+// amount is kept in spent_builds first.
+import { db, one, run } from './db.js';
+
+db.exec(`CREATE TABLE IF NOT EXISTS spent_builds (
+  id INTEGER PRIMARY KEY, production_id INTEGER, build_id TEXT, usd REAL NOT NULL, outcome TEXT NOT NULL,
+  approved_at TEXT, kept_at TEXT DEFAULT CURRENT_TIMESTAMP
+)`);
+
+const THIS_MONTH = "approved_at >= datetime('now', 'start of month')";
+// A generated production whose paid build ended without a video.
+export const mayBeCharged = p => p?.kind === 'generate' && p.status === 'error' && Boolean(p.build_id);
+
+// { total, charged }: everything counted, and the part from builds that gave no video.
+export function month() {
+  const p = one(`SELECT
+      COALESCE(SUM(CASE WHEN status = 'done' THEN cost_usd WHEN status = 'running' THEN estimate_usd ELSE 0 END), 0) AS made,
+      COALESCE(SUM(CASE WHEN status = 'error' AND build_id IS NOT NULL THEN estimate_usd ELSE 0 END), 0) AS charged
+    FROM productions WHERE kind = 'generate' AND ${THIS_MONTH}`);
+  const k = one(`SELECT COALESCE(SUM(CASE WHEN outcome = 'done' THEN usd ELSE 0 END), 0) AS made,
+      COALESCE(SUM(CASE WHEN outcome = 'done' THEN 0 ELSE usd END), 0) AS charged FROM spent_builds WHERE ${THIS_MONTH}`);
+  const r = x => Math.round(x * 100) / 100;
+  return { total: r(p.made + p.charged + k.made + k.charged), charged: r(p.charged + k.charged) };
+}
+
+// Before a production's row stops showing its last build (generated again, or deleted): keep what that build cost.
+export function keep(p) {
+  if (p?.kind !== 'generate') return;
+  const usd = p.status === 'done' ? p.cost_usd : mayBeCharged(p) ? p.estimate_usd : null;
+  if (!usd) return;
+  run('INSERT INTO spent_builds (production_id, build_id, usd, outcome, approved_at) VALUES (?, ?, ?, ?, ?)',
+    p.id, p.build_id, usd, p.status === 'done' ? 'done' : 'failed', p.approved_at);
+}

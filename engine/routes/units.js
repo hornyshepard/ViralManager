@@ -27,6 +27,7 @@ import { staticsButton } from './statics.js';
 import * as reframe from '../lib/reframe.js';
 import { spawn } from '../lib/jobs.js';
 import { pinnedBlock } from './library.js';
+import * as posted from '../lib/posted.js';
 
 export const units = Router();
 // The unit pages' own styles (public/units.css), versioned per start like the main stylesheet.
@@ -72,6 +73,12 @@ const shown = x => x.outputs.map((o, k) => ({ ...o, k })).filter(o => (x.p.kind 
   && (x.p.kind !== 'static' || o.kind === 'zip'));
 const downloads = x => html`<div class="row downloads">${x.p.kind === 'carousel' && x.image !== null ? html`<button type="button" class="button small" data-slides="slides-${x.id}">Preview slides</button>` : ''}${shown(x).map(({ k, ...o }) => html`<a class="button small" href="/productions/${x.id}/file/${k}?download=1">${o.kind === 'sheet' ? 'Contact sheet' : `Download ${String(o.label || o.kind).toLowerCase()}`}</a>`)}</div>`;
 
+// A posted piece's last numbers from TikTok (lib/posted.js): its views and its share rate.
+const tiktokLine = p => {
+  const m = posted.latest(p.id);
+  return html`${p.tiktok_share_url ? html`<a href="${p.tiktok_share_url}" target="_blank" rel="noopener noreferrer">posted</a>` : 'posted'} · ${posted.metricsText(m)}${m ? html`<span class="meta">${localTime(m.taken_at)}</span>` : ''}`;
+};
+
 function pieceCard(x, u) {
   return html`<article class="card piece ${x.variant ? 'variant' : ''}" id="piece-${x.id}">
     ${media(x)}
@@ -85,6 +92,7 @@ function pieceCard(x, u) {
       <dt>Cost</dt><dd>${cost(x.p)}</dd>
       <dt>AI label</dt><dd>${labelText(x.p, x.ai)}</dd>
       ${x.anchor?.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(x.anchor)}</dd>` : ''}
+      ${x.p.tiktok_video_id ? html`<dt>On TikTok</dt><dd>${tiktokLine(x.p)}</dd>` : ''}
     </dl>
     ${x.outputs.length ? downloads(x) : ''}
     ${reframe.can(x.p) ? reframe.button(x.p, { back: `/units/${u.id}#piece-${x.id}` }) : ''}

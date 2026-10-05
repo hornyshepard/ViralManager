@@ -30,6 +30,8 @@ import { bin, download as downloadVideo, photoPostId } from './videopack.js';
 import * as qa from './qa.js';
 import * as song from './song.js';
 import * as voice from './voice.js';
+import * as loudness from './loudness.js';
+import * as spend from './spend.js';
 import * as swaptest from './swaptest.js';
 import * as endClip from './end-clip.js';
 
@@ -152,9 +154,11 @@ export function estimate(script, { voice: voiceId = null } = {}) {
   return { images: shots.length, seconds, ...(voiceId ? { characters, voiceUsd: characters * voice.RATE } : {}),
     usd: Math.round((shots.length * RATES.image + seconds * RATES.second + characters * voice.RATE) * 100) / 100 };
 }
-// This calendar month (UTC): what finished productions cost plus what running ones are expected to cost.
-export const monthSpent = () => one(`SELECT COALESCE(SUM(CASE WHEN status = 'done' THEN cost_usd WHEN status = 'running' THEN estimate_usd ELSE 0 END), 0) AS s
-  FROM productions WHERE kind = 'generate' AND approved_at >= datetime('now', 'start of month')`).s;
+// This calendar month (UTC): what finished productions cost, what running ones are expected to cost, and what paid
+// builds that gave no video may have been charged (lib/spend.js). monthCharged is that last part.
+export const monthSpent = () => spend.month().total;
+export const monthCharged = () => spend.month().charged;
+export const { mayBeCharged } = spend;
 
 // ---------------------------------------------------------------- generate: a Radar adaptation → shot list → video
 export function adaptationOf(item, n) {
@@ -272,6 +276,7 @@ export function startGenerate(id, userId) {
   if (spent + est > MONTHLY_CAP_USD) {
     throw new Error(`This month's cap is $${MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent or running and this video needs about $${est.toFixed(2)}.`);
   }
+  spend.keep(p);
   run(`UPDATE productions SET status = 'running', stage = 'starting', error = NULL, outputs = '[]', qa = NULL, build_id = NULL, estimate_usd = ?,
        approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, est, userId, id);
   return runGenerated(id);
@@ -309,6 +314,7 @@ async function collect(p, buildId) {
       outputs.push({ kind: 'footage', file: clean, label: 'Footage without text', mime: 'video/mp4' });
     } catch (e) { log(p.id, 'no footage without text:', e.message); }
   }
+  await levelSound(p, outputs);
   if ((p.kind === 'upload' || p.kind === 'variant') && p.upload_kind === 'photo') {
     const beat = json(p.overlay, {}).beats?.[0];
     const at = beat ? (beat.start + beat.end) / 2 : 1;
@@ -317,6 +323,18 @@ async function collect(p, buildId) {
     outputs.push({ kind: 'image', file: still, label: 'Static 9:16', mime: 'image/png' });
   }
   return outputs;
+}
+
+// The video and its footage without text at TikTok's level, -14 LUFS (lib/loudness.js): free, the picture untouched.
+// It never stops the production: the file stays as exported when ffmpeg fails.
+async function levelSound(p, outputs) {
+  run('UPDATE productions SET stage = ? WHERE id = ?', `bringing the sound to ${loudness.TARGET.lufs} LUFS`, p.id);
+  for (const o of outputs.filter(x => x.kind === 'video' || x.kind === 'footage')) {
+    try {
+      const r = await loudness.normalize(path.join(UPLOAD_DIR, o.file));
+      if (!r.skipped) log(p.id, `${o.label}: sound from ${r.before} to ${loudness.TARGET.lufs} LUFS`);
+    } catch (e) { log(p.id, `${o.label}: the sound kept its level:`, e.message); }
+  }
 }
 
 // What a production cost at published rates: a generated video its estimate, an upload nothing (rendered locally).
@@ -699,6 +717,7 @@ export async function rebuildFootage(id) {
     fs.writeFileSync(list, parts.map(f => `file '${f}'`).join('\n'));
     const name = `prod-${p.id}-${crypto.randomBytes(6).toString('hex')}-footage.mp4`;
     await sh('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', path.join(UPLOAD_DIR, name)], 300000);
+    await loudness.normalize(path.join(UPLOAD_DIR, name)).catch(e => log(p.id, 'footage: the sound kept its level:', e.message));
     const outputs = json(get(p.id).outputs, []);
     outputs.push({ kind: 'footage', file: name, label: 'Footage without text', mime: 'video/mp4' });
     run('UPDATE productions SET outputs = ? WHERE id = ?', JSON.stringify(outputs), p.id);
@@ -951,6 +970,8 @@ export function remove(id) {
   const p = get(id);
   if (!p) return;
   if (['running', 'writing'].includes(p.status)) throw new Error('It is still being made.');
+  spend.keep(p);
+  run('DELETE FROM metric_snapshots WHERE production_id = ?', p.id);
   for (const f of filesOf(p)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f)), { force: true });
   for (const d of [`p${p.id}`, `p${p.id}-voice`]) fs.rmSync(path.join(HYPIT_DIR, 'productions', 'engine', d), { recursive: true, force: true });
   run('DELETE FROM productions WHERE id = ?', p.id);
