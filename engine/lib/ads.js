@@ -3,7 +3,8 @@
 // from the Adapt step marked), every production and its variants (the Iterate step), and the ads suggested for it.
 // Fields from the Adapt and Iterate steps (funnel, use, anchor, route on an adaptation; parent_id, variant_axis,
 // variant_note on a production) are read when they exist, so units made before those steps still show.
-// "Suggest ads" is one Claude call (task `ads`) and one swap check of the hooks (task `swap`), run in the background.
+// "Suggest ads" is one Claude call (task `ads`) and one swap check of the hooks (task `swap`), run in the background. A hook
+// any brand could post then gets one rewrite (task `rewrite`) and one more check: two calls more, only when needed.
 // Claude reads the rulebook first (Offer and Audience win), the claims note, the Learnings, the ADC notes, the winning ads
 // that fit the unit (lib/winning.js) and the unit itself. Nothing is published: the ads are suggestions to copy.
 import { modes } from './config.js';
@@ -15,6 +16,7 @@ import * as playbook from './playbook.js';
 import * as production from './production.js';
 import * as winning from './winning.js';
 import * as library from './library.js';
+import * as swaptest from './swaptest.js';
 import { learningsText } from './learnings.js';
 import { lint } from './copylint.js';
 
@@ -235,6 +237,27 @@ async function swapHooks(ads, radarId) {
   } catch (e) { log('swap test', radarId, e.message); return ads.map(() => null); }
 }
 
+// A hook any brand could post gets one rewrite (swaptest.rewriteOnce): one call for the set, then the judge once more,
+// and the better verdict stays. A rewrite keeps the ad's limits: at most 10 words and 100 characters. A failed rewrite
+// leaves the hooks as they were.
+const wordCount = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
+const fitsAd = (from, to) => wordCount(to) <= Math.max(10, wordCount(from)) && Array.from(String(to)).length <= claude.AD_LIMITS.hook;
+async function rewriteHooks(ads, swap, radarId) {
+  try {
+    const records = await swaptest.rewriteOnce(ads.map(a => ({ kind: 'concept', text: a.hook, format: `${a.funnel} ad` })), swap, {
+      rewrite: list => trace.context({ task: 'rewrite', ref_id: radarId }, () => claude.rewriteGeneric(list, brandText())),
+      judge: list => trace.context({ task: 'swap', ref_id: radarId }, () => claude.swapTest(list, brandText())), fits: fitsAd });
+    records.forEach((r, k) => {
+      if (!r) return;
+      const ad = ads[k];
+      ad.swap_rewrite = r;
+      if (r.kept !== 'rewrite') return;
+      Object.assign(ad, { hook: r.to, anchor: r.anchor || ad.anchor, anchor_words: r.anchor_words || ad.anchor_words, issues: ad.issues.filter(x => !/^hook cut/.test(x)) });
+      swap[k] = r.after;
+    });
+  } catch (e) { log('rewrite', radarId, e.message); }
+}
+
 export async function suggest(id) {
   const row = get(id);
   if (!row) return;
@@ -252,8 +275,9 @@ export async function suggest(id) {
       return r;
     });
     if (!out.ads.length) throw new Error('Claude did not suggest any ad.');
-    for (const ad of out.ads) ad.issues = [...ad.issues, ...review(ad)];
     const swap = await swapHooks(out.ads, u.id);
+    await rewriteHooks(out.ads, swap, u.id);
+    for (const ad of out.ads) ad.issues = [...ad.issues, ...review(ad)];
     // The examples offered are kept with the set, so its cards still show them after the library changes.
     const data = { ...out, winning: examples, library: { count: lib.items.length, source: lib.source, collected_at: lib.collected_at },
       written_at: new Date().toISOString() };

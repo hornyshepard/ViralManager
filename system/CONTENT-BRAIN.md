@@ -54,7 +54,7 @@ Every generation (concept, line, script, Radar adaptation, ad variant) reads the
 | 3 | **The job** | Channel (feed or ad), funnel stage (TOFU, MOFU, BOFU), format, length, aspect ratio | Channel on sprints; funnel stage, use and format on deep adaptations and ads (#20, #22) |
 | 4 | **Evidence** (L3) | The Radar format timeline, Learnings, competitor profiles from Brands → Study, Gate 1 "no" reasons, researched angles with their sources | Radar and Learnings only. Profiles and Gate 1 reasons feed nothing |
 | 5 | **Craft** (L1) | The slip-box and the ADC base, as methods and patterns, never as example lines to copy | Shapes instead of the copied example lines (#16) |
-| 6 | **Checks** | The swap test rejects and rewrites once; the hook audit; copylint; claims only from the Offer section | The swap test rewrites once in a sprint (#16); ad copy is checked against the Offer section (#22) |
+| 6 | **Checks** | The swap test rejects and rewrites once; the hook audit; copylint; claims only from the Offer section | The swap test rewrites once in a sprint (#16) and on ads and variants (#45); ad copy is checked against the Offer section (#22) |
 
 **One brain, two outputs.**
 

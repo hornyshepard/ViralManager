@@ -19,7 +19,7 @@ What is on `main`, by phase (section 2) and stage (section 3). PR numbers in bra
 |---|---|---|
 | A. Unblock | Replaced by Hypit (open decision 1). `video_pipeline/` does not come back; the concept page's "Download for make_videos.py" button is gone (#48) | The Claude key part (section 2) |
 | B. Produce, stages 2 to 4 | **Productions** (#13): a shot list, the estimate, the monthly cap, Dumitru's approval, then a Hypit build on Cloudflare (Seedance 2.0, nano-banana-pro). A build picks itself up after a restart (#14). Uploads of own footage and photos (#13); the original video with our words (#32). "Make the video" on a sprint concept's page (#30). The anchor in the frame and the brand end clip (#44) | The cost comes from fixed rates, not from `hypit plan` |
-| Stage 1. Swap test | Flags at Gate 1 (#10); rewrites once in a sprint (#16) | Nothing |
+| Stage 1. Swap test | Flags at Gate 1 (#10); rewrites once in a sprint (#16), and on ads and variants (#45) | Nothing |
 | Stage 3. Shot list | One prompt per shot and the lock (#11), realism checks (#18) | Nothing |
 | Stage 5. Brand brain sections | Offer and Audience sections (#16), confirmed on 4 Oct 2026. Proposals for the 19 rows still to confirm, and a script to apply them (#42) | Approve and apply the proposals; the voucher conditions |
 | Stage 6. Formats and images | Three format notes (#29); carousels (#26, #28); statics in 8 layouts and 4:5 and 1:1 versions of a video (#36) | Statics from generated images: today a static takes an upload or a still |

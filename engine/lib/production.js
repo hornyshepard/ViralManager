@@ -30,6 +30,7 @@ import { bin, download as downloadVideo, photoPostId } from './videopack.js';
 import * as qa from './qa.js';
 import * as song from './song.js';
 import * as voice from './voice.js';
+import * as swaptest from './swaptest.js';
 import * as endClip from './end-clip.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
@@ -646,7 +647,8 @@ export function setVoice(id, voiceId) {
 // ---------------------------------------------------------------- iterate
 // Variants of a finished piece along one axis (system/CONTENT-BRAIN.md, phase 4: one material build, many variants;
 // creative/5-refine/refine-iterate.md: change one thing, keep what won). One Claude call writes a batch
-// (claude.writeVariants, task iterate), then the swap test judges their hooks once.
+// (claude.writeVariants, task iterate), then the swap test judges their hooks once; a hook any brand could post gets one
+// rewrite and one more check (tasks rewrite and swap), only when needed.
 // - caption, offer, pain, tov: new words over the parent's own footage (an upload's file, or a generated video's
 //   "Footage without text"), rendered on this laptop at no charge, then checked and given the parent's song.
 // - style: a new look needs new footage. Each variant becomes a generated draft with its shot list and estimate, and
@@ -654,7 +656,7 @@ export function setVoice(id, voiceId) {
 // A variant keeps its parent's Radar save and adaptation, so it belongs to the same content unit. It has its own link to
 // the footage and the song file, so deleting the parent or a variant never takes the other's files.
 addColumn('productions', 'parent_id', 'INTEGER');
-for (const c of ['variant_axis', 'variant_note', 'swap_test']) addColumn('productions', c, 'TEXT');
+for (const c of ['variant_axis', 'variant_note', 'swap_test', 'swap_rewrite']) addColumn('productions', c, 'TEXT');
 export const AXES = claude.VARIANT_AXES;
 export const VARIANTS_MAX = claude.VARIANTS_MAX;
 
@@ -763,7 +765,23 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
     axis === 'offer' ? `€${claude.VOUCHERS[i % claude.VOUCHERS.length]} sign-up voucher` : null, ...songOf(parent)]));
 }
 
-// One Claude call for the batch (`rows` are the variants to write), then one swap test over their hooks.
+// A hook any brand could post gets one rewrite for the batch (swaptest.rewriteOnce), kept when the judge then rates it
+// better. It keeps a beat's length: at most 7 words, or the hook's own count when that was longer. An offer variant keeps
+// its parent's hook word for word, so it is never rewritten.
+const wordCount = t => String(t || '').trim().split(/\s+/).filter(Boolean).length;
+const withHook = (v, text) => (v.beats.length ? { ...v, beats: v.beats.map((b, m) => (m ? b : { ...b, text })) } : v.cta ? { ...v, cta: text } : { ...v, title: text });
+async function rewriteHooks(parent, axis, written, verdicts) {
+  if (axis === 'offer') return [];
+  try {
+    return await swaptest.rewriteOnce(written.map(v => ({ kind: 'concept', text: hookOf(v), format: 'video variant' })), verdicts, {
+      rewrite: list => trace.context({ task: 'rewrite', ref_id: parent.id }, () => claude.rewriteGeneric(list, brandText())),
+      judge: list => trace.context({ task: 'swap', ref_id: parent.id }, () => claude.swapTest(list, brandText())),
+      fits: (from, to) => wordCount(to) <= Math.max(7, wordCount(from)) });
+  } catch (e) { log('rewrite', parent.id, e.message); return []; }
+}
+
+// One Claude call for the batch (`rows` are the variants to write), then one swap test over their hooks, and at most one
+// rewrite of the hooks any brand could post.
 async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const words = wordsOf(parent);
   const item = parent.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', parent.radar_item_id) : null;
@@ -785,8 +803,15 @@ async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const written = list.filter(Boolean);
   const verdicts = written.length ? await trace.context({ task: 'swap', ref_id: parent.id },
     () => claude.swapTest(written.map(v => ({ kind: 'concept', text: hookOf(v) })), brandText())) : [];
+  const records = written.length ? await rewriteHooks(parent, axis, written, verdicts) : [];
   let k = 0;
-  return list.map(v => (v ? { ...v, swap: verdicts[k++] || null } : null));
+  return list.map(v => {
+    if (!v) return null;
+    const j = k++;
+    const r = records[j];
+    if (r?.kept !== 'rewrite') return { ...v, swap: verdicts[j] || null, swap_rewrite: r || null };
+    return { ...withHook(v, r.to), anchor: r.anchor || v.anchor, anchor_words: r.anchor_words || v.anchor_words, swap: r.after, swap_rewrite: r };
+  });
 }
 
 // The words of one variant, its note and its swap verdict. A free variant then waits for its turn to render.
@@ -794,8 +819,8 @@ function saveWords(id, v) {
   const p = get(id);
   const words = { title: v.title, duration: Number(p.duration), beats: v.beats, cta: v.cta, caption: v.caption, fit_note: '', kb_refs: v.kb_refs,
     anchor: v.anchor, anchor_words: v.anchor_words, checks: v.checks || [] };
-  run(`UPDATE productions SET overlay = ?, title = COALESCE(NULLIF(?, ''), title), variant_note = ?, swap_test = ?, status = ?, stage = ? WHERE id = ?`,
-    JSON.stringify(words), v.title, v.variant_note || p.variant_note, v.swap ? JSON.stringify(v.swap) : null,
+  run(`UPDATE productions SET overlay = ?, title = COALESCE(NULLIF(?, ''), title), variant_note = ?, swap_test = ?, swap_rewrite = ?, status = ?, stage = ? WHERE id = ?`,
+    JSON.stringify(words), v.title, v.variant_note || p.variant_note, v.swap ? JSON.stringify(v.swap) : null, v.swap_rewrite ? JSON.stringify(v.swap_rewrite) : null,
     p.kind === 'variant' ? 'running' : p.status, p.kind === 'variant' ? 'waiting to render' : null, id);
 }
 const failVariant = (id, e) => (get(id)?.kind === 'generate'
