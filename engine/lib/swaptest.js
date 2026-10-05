@@ -55,6 +55,34 @@ export const rewriteNote = record => {
     : html`<span class="meta muted">a rewrite was tried and ${r.reason === 'too long' ? 'came back too long' : 'still failed the swap test'}: "${r.to}"</span>`;
 };
 
+// The one rewrite on ads and variants (lib/ads.js, lib/production.js), as on concepts and adaptations (jobs.js, adapt.js):
+// the hooks any brand could post go back once, in one call for the batch, with the words the judge quoted; the judge
+// then checks the new versions once, and the better verdict stays. `items` are { kind, text, format }, `verdicts` theirs,
+// in order; `rewrite` and `judge` are claude.rewriteGeneric and claude.swapTest; `fits(from, to)` says whether a rewrite
+// keeps the length. Returns one record per item (null where nothing was tried), in the shape rewriteNote reads.
+const RANK = { anyone: 0, category: 1, ours: 2 };
+export async function rewriteOnce(items, verdicts, { rewrite, judge, fits = () => true, only = ['anyone'] }) {
+  const out = items.map(() => null);
+  const failed = items.map((x, k) => ({ ...x, k, verdict: verdicts[k] })).filter(x => only.includes(x.verdict?.verdict));
+  if (!failed.length) return out;
+  const rewrites = await rewrite(failed.map(x => ({ ...x, words: x.verdict.words, who: x.verdict.who })));
+  const tried = [];
+  failed.forEach((x, j) => {
+    const r = rewrites[j];
+    if (!r) return;
+    if (fits(x.text, r.text)) tried.push({ ...x, rewrite: r });
+    else out[x.k] = { kept: 'original', reason: 'too long', from: x.text, to: r.text, changed: r.changed, before: x.verdict, after: null };
+  });
+  const again = tried.length ? await judge(tried.map(x => ({ ...x, text: x.rewrite.text }))) : [];
+  tried.forEach((x, j) => {
+    const after = again[j] || null;
+    const better = after && RANK[after.verdict] > RANK[x.verdict.verdict];
+    out[x.k] = { kept: better ? 'rewrite' : 'original', from: x.text, to: x.rewrite.text, changed: x.rewrite.changed,
+      anchor: x.rewrite.anchor || '', anchor_words: x.rewrite.anchor_words || '', before: x.verdict, after };
+  });
+  return out;
+}
+
 // The verdict as a pill, with the quoted words, for a concept, a line or a test item.
 const pill = v => (v ? html`<span class="pill ${PILL[v.verdict]}">${LABELS[v.verdict]}</span>` : '–');
 export const badge = v => (!v ? '–' : v.verdict === 'ours'

@@ -11,7 +11,7 @@ import { modes } from '../lib/config.js';
 import * as ads from '../lib/ads.js';
 import * as winning from '../lib/winning.js';
 import { AD_FORMATS, AD_COUNT } from '../lib/claude.js';
-import { badge, anchorText } from '../lib/swaptest.js';
+import { badge, anchorText, rewriteNote } from '../lib/swaptest.js';
 import { statusPill } from './productions.js';
 import { labelText, ticked } from '../lib/ailabel.js';
 import { sourceLabel } from '../lib/production.js';
@@ -125,7 +125,7 @@ function adCard(a, n, verdict, examples, u, setId) {
         ${a.creative.safe_zone ? html`<span class="muted">${a.creative.safe_zone}</span>` : ''}</dd>
       <dt>AI label</dt><dd>${a.disclosure.ai_label ? html`<span class="pill warn">yes</span> AI-generated footage` : 'no'}</dd>
       ${a.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(a)}</dd>` : ''}
-      <dt>Swap test</dt><dd>${badge(verdict)}</dd>
+      <dt>Swap test</dt><dd>${badge(verdict)}${a.swap_rewrite ? html`<br>${rewriteNote(a.swap_rewrite)}` : ''}</dd>
       <dt>Test</dt><dd>${a.test.variable} against ${a.test.against}, equal budgets · ${a.test.metric}<br><span class="muted">Kill: ${a.test.kill_rule}</span></dd>
     </dl>
     ${based.length ? html`<div class="based"><p class="small"><b>Based on</b>${a.why_based ? `: ${a.why_based}` : ''}</p><ul class="examples">${based.map(exampleView)}</ul></div>`
@@ -174,7 +174,7 @@ function adsSection(u, set, req) {
       <form method="post" action="/units/${u.id}/ads" class="row">
         <label class="inline">Ads <select name="count">${[4, 6, 8, 10].filter(n => n >= AD_COUNT.min && n <= AD_COUNT.max).map(n => html`<option value="${n}" ${n === ads.DEFAULT_COUNT ? raw('selected') : ''}>${n}</option>`)}</select></label>
         <button class="primary" ${busy ? raw('disabled') : ''}>${set ? 'Suggest ads again' : 'Suggest ads'}</button></form></div>
-    <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : 'One Claude call, about $0.05-0.15, plus a swap check of the hooks.'}
+    <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : 'One Claude call, about $0.05-0.15, plus a swap check of the hooks. A hook any brand could post is rewritten once.'}
       Claude reads the rulebook first (its Offer and Audience sections win), the claims note, the Learnings, the ADC notes, the winning ads that fit, the original and every piece of this unit. Nothing is published: copy what you use into TikTok Ads or Meta.</p>
     <p class="small">${libraryLine()}</p>
     ${pinnedBlock(u)}
