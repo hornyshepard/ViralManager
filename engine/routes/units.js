@@ -13,7 +13,7 @@ import * as ads from '../lib/ads.js';
 import * as winning from '../lib/winning.js';
 import * as tiktokAds from '../lib/tiktok-ads.js';
 import { AD_FORMATS, AD_COUNT } from '../lib/claude.js';
-import { badge, anchorText } from '../lib/swaptest.js';
+import { badge, anchorText, rewriteNote } from '../lib/swaptest.js';
 import { statusPill } from './productions.js';
 import { labelText, ticked } from '../lib/ailabel.js';
 import { sourceLabel } from '../lib/production.js';
@@ -23,6 +23,7 @@ import { staticsButton } from './statics.js';
 import * as reframe from '../lib/reframe.js';
 import { spawn } from '../lib/jobs.js';
 import { pinnedBlock } from './library.js';
+import * as posted from '../lib/posted.js';
 
 export const units = Router();
 // The unit pages' own styles (public/units.css), versioned per start like the main stylesheet.
@@ -67,6 +68,12 @@ const shown = x => x.outputs.map((o, k) => ({ ...o, k })).filter(o => (x.p.kind 
   && (x.p.kind !== 'static' || o.kind === 'zip'));
 const downloads = x => html`<div class="row downloads">${x.p.kind === 'carousel' && x.image !== null ? html`<button type="button" class="button small" data-slides="slides-${x.id}">Preview slides</button>` : ''}${shown(x).map(({ k, ...o }) => html`<a class="button small" href="/productions/${x.id}/file/${k}?download=1">${o.kind === 'sheet' ? 'Contact sheet' : `Download ${String(o.label || o.kind).toLowerCase()}`}</a>`)}</div>`;
 
+// A posted piece's last numbers from TikTok (lib/posted.js): its views and its share rate.
+const tiktokLine = p => {
+  const m = posted.latest(p.id);
+  return html`${p.tiktok_share_url ? html`<a href="${p.tiktok_share_url}" target="_blank" rel="noopener noreferrer">posted</a>` : 'posted'} · ${posted.metricsText(m)}${m ? html`<span class="meta">${localTime(m.taken_at)}</span>` : ''}`;
+};
+
 function pieceCard(x) {
   return html`<article class="card piece ${x.variant ? 'variant' : ''}" id="piece-${x.id}">
     ${media(x)}
@@ -80,6 +87,7 @@ function pieceCard(x) {
       <dt>Cost</dt><dd>${cost(x.p)}</dd>
       <dt>AI label</dt><dd>${labelText(x.p, x.ai)}</dd>
       ${x.anchor?.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(x.anchor)}</dd>` : ''}
+      ${x.p.tiktok_video_id ? html`<dt>On TikTok</dt><dd>${tiktokLine(x.p)}</dd>` : ''}
     </dl>
     ${x.outputs.length ? downloads(x) : ''}
     ${reframe.can(x.p) ? reframe.button(x.p, { back: `/units/${x.p.radar_item_id}#piece-${x.id}` }) : ''}
@@ -127,7 +135,7 @@ function adCard(a, n, verdict, examples, u, setId) {
         ${a.creative.safe_zone ? html`<span class="muted">${a.creative.safe_zone}</span>` : ''}</dd>
       <dt>AI label</dt><dd>${a.disclosure.ai_label ? html`<span class="pill warn">yes</span> AI-generated footage` : 'no'}</dd>
       ${a.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(a)}</dd>` : ''}
-      <dt>Swap test</dt><dd>${badge(verdict)}</dd>
+      <dt>Swap test</dt><dd>${badge(verdict)}${a.swap_rewrite ? html`<br>${rewriteNote(a.swap_rewrite)}` : ''}</dd>
       <dt>Test</dt><dd>${a.test.variable} against ${a.test.against}, equal budgets · ${a.test.metric}<br><span class="muted">Kill: ${a.test.kill_rule}</span></dd>
     </dl>
     ${based.length ? html`<div class="based"><p class="small"><b>Based on</b>${a.why_based ? `: ${a.why_based}` : ''}</p><ul class="examples">${based.map(exampleView)}</ul></div>`
@@ -177,7 +185,7 @@ function adsSection(u, set, req) {
       <form method="post" action="/units/${u.id}/ads" class="row">
         <label class="inline">Ads <select name="count">${[4, 6, 8, 10].filter(n => n >= AD_COUNT.min && n <= AD_COUNT.max).map(n => html`<option value="${n}" ${n === ads.DEFAULT_COUNT ? raw('selected') : ''}>${n}</option>`)}</select></label>
         <button class="primary" ${busy ? raw('disabled') : ''}>${set ? 'Suggest ads again' : 'Suggest ads'}</button></form></div>
-    <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : 'One Claude call, about $0.05-0.15, plus a swap check of the hooks.'}
+    <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : 'One Claude call, about $0.05-0.15, plus a swap check of the hooks. A hook any brand could post is rewritten once.'}
       Claude reads the rulebook first (its Offer and Audience sections win), the claims note, the Learnings, the ADC notes, the winning ads that fit, the original and every piece of this unit. Nothing is published: copy what you use into TikTok Ads or Meta.</p>
     <p class="small">${libraryLine()}</p>
     ${pinnedBlock(u)}

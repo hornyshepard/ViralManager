@@ -1,10 +1,12 @@
 // A finished production to the TikTok drafts (lib/ailabel.js, lib/tiktok.js). An AI-made video needs the AI label tick,
 // in the form and again on the server; the page shows who ticked it and when.
+// Once it is posted, a person pastes the post's link, so its numbers are pulled from TikTok (lib/posted.js).
 import { Router } from 'express';
-import { html } from '../lib/html.js';
+import { html, raw, localTime } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as ailabel from '../lib/ailabel.js';
 import * as tiktok from '../lib/tiktok.js';
+import * as posted from '../lib/posted.js';
 
 export const posting = Router();
 const back = (res, url, msg, bad = false) => {
@@ -31,9 +33,27 @@ export function draftCard(p) {
         ${ai ? html`<label class="check"><input type="checkbox" name="ai_label" value="1" required> ${ailabel.TICK}</label>
           <p class="small muted">This video is AI-made. A TikTok draft cannot carry the AI label, so it is turned on in TikTok before posting.</p>` : ''}
         <div class="form-actions"><button class="primary">Send to TikTok drafts</button></div></form>`}
+    ${p.publish_id && acct?.mode === 'demo' && !p.tiktok_video_id && !posted.demoLink(p) ? html`<form method="post" action="/productions/${p.id}/tiktok/simulate#tiktok"><button>Demo: post the draft</button></form>` : ''}
     <p class="small">AI label: ${ailabel.labelText(p, ai)}.</p>
     ${p.publish_error ? html`<p class="bad-text small">${p.publish_error}</p>` : ''}
+    ${file ? postBlock(p, acct) : ''}
   </section>`;
+}
+
+// The post on TikTok: its link and its last numbers, or the field to paste the link once it is posted.
+function postBlock(p, acct) {
+  const m = p.tiktok_video_id ? posted.latest(p.id) : null;
+  const demo = posted.demoLink(p);
+  return html`<h3 id="tiktok-post">The post</h3>
+    ${p.tiktok_video_id ? html`<p class="small">Posted: ${p.tiktok_share_url ? html`<a href="${p.tiktok_share_url}" target="_blank" rel="noopener noreferrer">${p.tiktok_video_id}</a>` : p.tiktok_video_id}
+      · ${posted.metricsText(m)}${m ? ` · ${localTime(m.taken_at)}` : ''}</p>
+      ${acct ? html`<form method="post" action="/productions/${p.id}/tiktok/pull#tiktok"><button>Pull the numbers from TikTok</button></form>`
+    : html`<p class="small muted">Connect the account on the <a href="/connect">TikTok</a> page to pull its numbers.</p>`}`
+    : html`<p class="small">Once it is posted, paste the post's link here. TikTok gives the video id only after posting; then the engine pulls its views and shares every 6 hours.</p>`}
+    <form method="post" action="/productions/${p.id}/tiktok/link#tiktok" class="row">
+      <label class="inline">TikTok post link <input name="url" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@feedme/video/…" value="${p.tiktok_video_id ? '' : demo || ''}"></label>
+      <button ${p.tiktok_video_id ? '' : raw('class="primary"')}>${p.tiktok_video_id ? 'Change the post' : 'Link the post'}</button></form>
+    ${demo && !p.tiktok_video_id ? html`<p class="small muted">Demo: the draft is posted on the demo account, at the link above.</p>` : ''}`;
 }
 
 posting.post('/productions/:id/tiktok', requireUser, async (req, res) => {
@@ -47,4 +67,22 @@ posting.post('/productions/:id/tiktok', requireUser, async (req, res) => {
 posting.post('/productions/:id/tiktok/status', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try { back(res, `/productions/${id}#tiktok`, `Status: ${await ailabel.statusOf(id)}`); } catch (e) { back(res, `/productions/${id}#tiktok`, e.message, true); }
+});
+
+posting.post('/productions/:id/tiktok/link', requireUser, async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const r = await posted.link(id, req.body?.url);
+    back(res, `/productions/${id}#tiktok`, r.measured ? 'Linked. The first numbers were pulled.' : 'Linked. Connect the TikTok account to pull its numbers.');
+  } catch (e) { back(res, `/productions/${id}#tiktok`, e.message, true); }
+});
+
+posting.post('/productions/:id/tiktok/pull', requireUser, async (req, res) => {
+  const id = Number(req.params.id);
+  try { await posted.pullOne(id); back(res, `/productions/${id}#tiktok`, 'Numbers updated.'); } catch (e) { back(res, `/productions/${id}#tiktok`, e.message, true); }
+});
+
+posting.post('/productions/:id/tiktok/simulate', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  try { posted.simulate(id); back(res, `/productions/${id}#tiktok`, 'Demo: the draft is posted. Link the post below.'); } catch (e) { back(res, `/productions/${id}#tiktok`, e.message, true); }
 });

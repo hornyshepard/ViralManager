@@ -241,7 +241,7 @@ function variantTile(v) {
     ${play >= 0 ? html`<video src="/productions/${v.id}/file/${play}" width="1080" height="1920" controls playsinline preload="metadata"></video>` : ''}
     <p><a href="/productions/${v.id}"><b>#${v.id}</b> ${v.title || 'Variant'}</a> ${statusPill(v)}</p>
     <p class="small"><span class="pill">${axisLabel(v)}</span>${v.variant_note ? html` ${v.variant_note}` : ''}</p>
-    <p class="small">Swap test: ${v.swap_test ? swaptest.badge(json(v.swap_test, null)) : 'not checked yet'}</p>
+    <p class="small">Swap test: ${v.swap_test ? swaptest.badge(json(v.swap_test, null)) : 'not checked yet'}${v.swap_rewrite ? html`<br>${swaptest.rewriteNote(v.swap_rewrite)}` : ''}</p>
     ${v.kind === 'generate'
     ? html`<p class="small">${v.script_status === 'done' ? html`Shot list ready: about <b>${usd(v.estimate_usd)}</b> to generate, once Dumitru approves.` : v.script_status === 'pending' ? 'Claude is writing it.' : ''}</p>`
     : html`<p class="small">Checks: ${checked ? html`<span class="pill ${CHECK[checked.status]}">${checked.status}</span>` : '–'} · Song: ${songLine(v)}</p>`}
@@ -273,7 +273,7 @@ function iterateCard(p) {
         <label>Note (optional) <input name="note" maxlength="300" placeholder="e.g. lean on group ordering"></label>
       </div>
       <div class="form-actions"><button class="primary">Write the variants</button></div>
-      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test checks their hooks. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and Dumitru approves the spend before anything is generated.</p>
+      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test checks their hooks. A hook any brand could post is rewritten once. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and Dumitru approves the spend before anything is generated.</p>
     </form>`}
     ${kids.length ? html`<div class="cards">${kids.map(variantTile)}</div>` : ''}
   </section>`;
@@ -287,7 +287,7 @@ function variantCard(p, parent, busy) {
   const again = !busy && !production.canPickUp(p) && (style ? ['draft', 'error'].includes(p.status) : p.status === 'error');
   const label = style ? 'Write the shot list again' : words ? 'Render it again' : 'Write it again';
   return html`<section class="card"><p><b>Variant of ${parent ? html`<a href="/productions/${parent.id}">#${parent.id}</a>` : `#${p.parent_id}`} (${axisLabel(p).toLowerCase()})</b>${parent ? '' : ', a video that was deleted'}${p.variant_note ? html` · ${p.variant_note}` : ''}</p>
-    ${p.swap_test ? html`<p class="small">Swap test on its hook: ${swaptest.badge(json(p.swap_test, null))}</p>` : ''}
+    ${p.swap_test ? html`<p class="small">Swap test on its hook: ${swaptest.badge(json(p.swap_test, null))}${p.swap_rewrite ? html`<br>${swaptest.rewriteNote(p.swap_rewrite)}` : ''}</p>` : ''}
     ${words?.checks?.length ? html`<ul class="small warn-text">${words.checks.map(c => html`<li>${c}</li>`)}</ul>` : ''}
     <p class="small muted">${style ? 'A new style needs new footage, so this variant is a shot list: it shows its estimate and waits for Dumitru\'s approval before anything is paid.'
     : 'New words over its parent\'s footage, rendered on this laptop at no charge.'}</p>
@@ -299,12 +299,13 @@ productions.get('/productions', requireUser, (req, res) => {
   const list = production.list();
   const ready = production.readiness();
   const spent = production.monthSpent();
+  const charged = production.monthCharged();
   res.send(page(req, 'Productions', html`
     ${flash(req)}
     ${pageHead({ title: 'Productions', lead: 'Videos and statics made from the Radar\'s adaptations, or from your own footage and photos.' })}
     ${tabs(UNIT_TABS, req.path)}
     <section class="card"><div class="stats">
-      <div class="stat"><b>${usd(spent)}</b><span>generated this month, of the ${usd(production.MONTHLY_CAP_USD)} cap</span></div>
+      <div class="stat"><b>${usd(spent)}</b><span>generated this month, of the ${usd(production.MONTHLY_CAP_USD)} cap${charged ? `, with ${usd(charged)} that may have been charged for builds that gave no video` : ''}</span></div>
       <div class="stat"><b>${list.filter(p => p.status === 'done').length}</b><span>ready</span></div>
       <div class="stat"><b>${list.filter(p => ['running', 'writing'].includes(p.status)).length}</b><span>in production</span></div></div>
       ${ready.missing.length ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>` : ''}
@@ -331,7 +332,8 @@ productions.get('/productions', requireUser, (req, res) => {
     : p.radar_item_id ? html`<a href="/radar/${p.radar_item_id}">Radar #${p.radar_item_id}</a>${p.adaptation !== null ? ` · adaptation ${p.adaptation + 1}` : ''}`
     : p.concept_id ? html`<a href="/concepts/${p.concept_id}">Concept #${p.concept_id}</a>` : 'upload'}</td>
         <td>${statusPill(p)}${p.stage ? html`<span class="meta">${p.stage}</span>` : ''}</td>
-        <td class="num">${p.status === 'done' ? usd(p.cost_usd) : p.kind === 'generate' && p.estimate_usd !== null ? `~${usd(p.estimate_usd)}` : '–'}</td>
+        <td class="num">${p.status === 'done' ? usd(p.cost_usd) : production.mayBeCharged(p) ? html`~${usd(p.estimate_usd)}<span class="meta">may have been charged</span>`
+    : p.kind === 'generate' && p.estimate_usd !== null ? `~${usd(p.estimate_usd)}` : '–'}</td>
         <td>${json(p.outputs, []).map((o, k) => html`<a href="/productions/${p.id}/file/${k}?download=1">${o.label}</a> `)}</td></tr>`)}
     </tbody></table></div>${list.length ? '' : html`<p class="muted">Nothing made yet. Open a Radar save and write the shot list for one of its adaptations.</p>`}</section>`));
 });
@@ -358,6 +360,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
       title: p.title || `Production #${p.id}`, pill: statusPill(p), lead: `${kindLabel(p)} · ${p.duration} s${ad ? ` · "${ad.hook}"` : ''}` })}
     ${variantCard(p, parent, busy)}
     ${p.status === 'error' || p.script_status === 'error' ? html`<section class="card"><p class="bad-text">${p.error || p.script_error}</p>
+      ${production.mayBeCharged(p) ? html`<p class="small">About ${usd(p.estimate_usd)} may have been charged for this build: Cloudflare bills the shots that ran. It counts toward this month's cap.</p>` : ''}
       ${waiting ? html`<p>The video was already paid for and Hypit keeps making it. Picking it up costs nothing; generating it again would pay again.</p>
         <form method="post" action="/productions/${p.id}/pick-up"><button class="primary">Pick up the video</button></form>` : ''}</section>` : ''}
     ${busy ? html`<section class="card"><p><b>In progress:</b> ${p.script_status === 'pending' ? 'Claude is writing the shot list' : p.stage || 'starting'}.</p>

@@ -246,9 +246,9 @@ test('a static from an ad suggestion: a still, the words, the draw, the zip, and
   assert.ok(box(m, 0, 1260, 1080, 650).min > 200, 'nothing in the bottom 35%');
   assert.ok(box(m, 945, 0, 135, 1920).min > 200, 'nothing under the buttons on the right');
   assert.ok(box(file('minimal-1x1'), 0, 0, 1080, 56).min > 200, 'the 1:1 margin stays empty');
-  // the voucher badge, coral, top right of the safe zone; the comment card, white, near the top
+  // the voucher badge, pink, top right of the safe zone; the comment card, white, near the top
   const badge = box(file('voucher-4x5'), 600, 270, 40, 30);
-  assert.ok(badge.max < 170 && badge.min > 110, 'the coral badge (coral is about 141 in light)');
+  assert.ok(badge.max < 150 && badge.min > 95, 'the pink badge (the brand book\'s pink is about 119 in light)');
   assert.ok(box(file('comment-4x5'), 120, 100, 300, 60).max > 240, 'the white comment card');
   const listing = execFileSync('unzip', ['-l', path.join(UPLOAD_DIR, out[9].file)]).toString();
   assert.deepEqual(listing.match(/FeedMe-\d+-[\w-]+\.jpg/g).sort(), out.slice(0, 9).map(o => `FeedMe-${id}-${o.suffix}.jpg`).sort());

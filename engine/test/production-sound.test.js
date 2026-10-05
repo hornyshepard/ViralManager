@@ -120,7 +120,7 @@ test('every finished video is checked and gets a contact sheet; a warning never 
   const rec = JSON.parse(p.qa);
   assert.ok(rec.sheet.stamps.length >= 4 && rec.sheet.stamps[0].kind === 'hook');
   const c = rec.videos[out[0].file];
-  assert.equal(c.status, 'warn', 'the tone is quieter than -14 LUFS');
+  assert.equal(c.status, 'pass', 'the tone was quieter than -14 LUFS; its sound was brought to the level (lib/loudness.js)');
   const by = Object.fromEntries(c.checks.map(x => [x.name, x]));
   assert.equal(by.Size.status, 'pass');
   assert.equal(by.Size.note, '1080×1920');
@@ -128,8 +128,9 @@ test('every finished video is checked and gets a contact sheet; a warning never 
   assert.equal(by['Black frames'].status, 'pass');
   assert.equal(by.Movement.status, 'pass');
   assert.equal(by.Sound.status, 'pass');
-  assert.equal(by.Loudness.status, 'warn');
-  assert.match(by.Loudness.note, /LUFS, more than 4 LU from TikTok's -14/);
+  assert.equal(by.Loudness.status, 'pass');
+  assert.ok(Math.abs(c.measured.lufs + 14) <= 1, `${c.measured.lufs} LUFS`);
+  assert.ok(c.measured.peak <= -0.5, `true peak ${c.measured.peak}`);
 
   const page = (await get(`/productions/${id}`, 2)).text;
   assert.match(page, /<h2>Checks<\/h2>/);

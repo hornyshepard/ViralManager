@@ -172,7 +172,7 @@ test('the Sources: the voice build is Hypit\'s Voice Design; the video plays the
   assert.match(g.svml, /<asset:Audio id="voice-1-file" src="\.\.\/assets\/voice-1\.mp3"\/>/);
   assert.match(g.svml, /<pipeline:Normalize id="voice-1-media" source=\{voice-1-file\} video="none" audio="default" span-authority="audio" clock=\{clock\}\/>/);
   assert.match(g.svml, /<audio:Item id="voice-1-item" source=\{voice-1-media\.media\} start="12f" end="60f" playback="once" gain="1"/, 'on frames, at its place');
-  // One area per spoken word: the whole group on screen, the word being said in coral; the group pops in once.
+  // One area per spoken word: the whole group on screen, the word being said in pink; the group pops in once.
   assert.match(g.svml, /<typo:Area id="cue-1-1" placement=\{spoken-frame\} style=\{spoken\} motion=\{pop\} start="15f" end="22f"><typo:P><typo:Span style=\{spoken-now\}>You<\/typo:Span> asked us\.<\/typo:P><\/typo:Area>/);
   assert.match(g.svml, /<typo:Area id="cue-1-2" placement=\{spoken-frame\} style=\{spoken\} start="22f" end="32f"><typo:P>You <typo:Span style=\{spoken-now\}>asked<\/typo:Span> us\.<\/typo:P><\/typo:Area>/);
   assert.match(g.svml, /<typo:Area id="cue-1-3" [^>]*start="32f" end="51f"><typo:P>You asked <typo:Span style=\{spoken-now\}>us\.<\/typo:Span><\/typo:P>/);

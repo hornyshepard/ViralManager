@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS variants (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS metric_snapshots (
-  id INTEGER PRIMARY KEY, variant_id INTEGER NOT NULL REFERENCES variants(id), source TEXT NOT NULL,
+  id INTEGER PRIMARY KEY, variant_id INTEGER REFERENCES variants(id), production_id INTEGER, source TEXT NOT NULL,
   impressions INTEGER, views INTEGER, views_2s INTEGER, likes INTEGER, comments INTEGER, shares INTEGER,
   saves INTEGER, clicks INTEGER, results INTEGER, spend REAL, taken_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
@@ -131,6 +131,32 @@ addColumn('campaign_lines', 'kb_refs', "TEXT NOT NULL DEFAULT '[]'");
 for (const t of ['concepts', 'campaign_lines']) addColumn(t, 'swap_test', 'TEXT');
 // Brand first (system/CONTENT-BRAIN.md): what only FeedMe has that the piece is built on, and the one rewrite after a failed swap test.
 for (const t of ['concepts', 'campaign_lines']) for (const c of ['anchor', 'anchor_words', 'swap_rewrite']) addColumn(t, c, 'TEXT');
+
+// A production's own TikTok post is measured too (lib/posted.js): its snapshots carry production_id and no variant_id.
+// A table made before that had variant_id NOT NULL, so it is rebuilt once with the same rows (SQLite cannot drop NOT NULL).
+{
+  const cols = db.prepare('PRAGMA table_info(metric_snapshots)').all().map(c => c.name);
+  if (!cols.includes('production_id')) {
+    const keep = ['id', 'variant_id', 'source', 'impressions', 'views', 'views_2s', 'likes', 'comments', 'shares', 'saves', 'clicks',
+      'results', 'spend', 'taken_at'].filter(c => cols.includes(c)).join(', ');
+    db.exec('PRAGMA foreign_keys = OFF');
+    try {
+      db.exec(`BEGIN;
+        CREATE TABLE metric_snapshots_new (
+          id INTEGER PRIMARY KEY, variant_id INTEGER REFERENCES variants(id), production_id INTEGER, source TEXT NOT NULL,
+          impressions INTEGER, views INTEGER, views_2s INTEGER, likes INTEGER, comments INTEGER, shares INTEGER,
+          saves INTEGER, clicks INTEGER, results INTEGER, spend REAL, taken_at TEXT DEFAULT CURRENT_TIMESTAMP);
+        INSERT INTO metric_snapshots_new (${keep}) SELECT ${keep} FROM metric_snapshots;
+        DROP TABLE metric_snapshots;
+        ALTER TABLE metric_snapshots_new RENAME TO metric_snapshots;
+        COMMIT;`);
+    } catch (e) {
+      if (db.isTransaction) db.exec('ROLLBACK');
+      throw e;
+    } finally { db.exec('PRAGMA foreign_keys = ON'); }
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS metric_snapshots_production ON metric_snapshots (production_id)');
+}
 
 // Local calendar date as YYYY-MM-DD (the decision date is a day, not a moment).
 export const today = (d = new Date()) => d.toLocaleDateString('sv-SE');
