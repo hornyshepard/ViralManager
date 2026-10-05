@@ -434,6 +434,29 @@ test('the chat: a request gets a plan and what Claude needs; saved, it becomes a
   await until(() => ['done', 'error'].includes(production.get(uid).status));
 });
 
+// Radar #69, 5 Oct 2026: "no caption" gave a plan with no hook, and the chat dropped it; nothing could be saved or made.
+test('in the chat, a plan with no words on screen is kept and can be saved; the reply never claims it is rendering', async () => {
+  const noWords = full(11, 'generate', { hook: '', caption: '', cta: '',
+    beats: [{ t: '0-7s', role: 'hook', ours: 'a grid of FeedMe vans on a track', on_screen: '' }, { t: '7-15s', role: 'payoff', ours: 'the vans cruise down a road', on_screen: '' }] });
+  answers.chat = { reply: 'Locked: no words on screen.', plan: noWords, needs: [] };
+  await post(`/radar/${itemId}/chat`, { text: 'no caption, we add it in TikTok' });
+  await until(() => item().chat_status === 'done');
+  assert.match(callsOf('chat').at(-1).prompt, /empty when the team asked for no words on screen/);
+  assert.match(callsOf('chat').at(-1).prompt, /never say it is rendering, sent or made/);
+  const answer = adapt.messages(itemId).at(-1);
+  assert.equal(answer.plan?.title, 'Version 11', 'the plan is kept');
+  assert.equal(answer.plan.hook, '');
+  const swaps = callsOf('swap').length;
+  assert.match(msg(await post(`/radar/${itemId}/chat/${answer.id}/save`)), /Saved as adaptation \d+/);
+  const saved = adaptations().at(-1);
+  assert.deepEqual([saved.title, saved.hook, saved.timed_beats.length], ['Version 11', '', 2]);
+  await new Promise(r => setTimeout(r, 100));
+  assert.equal(callsOf('swap').length, swaps, 'no hook, no swap test');
+  // Outside the chat, Claude's own ideas still need a hook.
+  answers.adapt = { adaptations: [full(12, 'generate', { hook: '' })] };
+  assert.equal((await claude.adaptDeep({ item: item(), analysis: ANALYSIS, brand: 'b', pack: PACK, count: 1 })).length, 0);
+});
+
 test('a failed answer can be asked for again', async () => {
   answers.chat = 'nothing useful';
   await post(`/radar/${itemId}/chat`, { text: 'one more idea' });
