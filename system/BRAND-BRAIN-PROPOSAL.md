@@ -483,13 +483,13 @@ Needs from the team: Confirm BLOB is the final pick (the deck says "no final pic
 **Current text**
 
 ```text
-The personality lives in a mascot: the hungry working student (see Personality). Directions explored, no final pick yet: a drop-shaped character with headphones; a minimal stick figure with a full emotion set (confident, cool, tired, annoyed, joyful, thinking, surprised, sad, frustrated, shy, excited, skeptical, observing, angry, loving); a mouth creature in three styles (experimental, realistic lips, hybrid cartoon); a round blob face (A/B); hand-drawn emoji faces ("I'm excited", "I'm confused", "IDK", "I'm speechless"). Whichever wins needs a wide range of reactions, because it reacts to situations. (Source: FeedMe Brand deck.)
+The personality lives in a mascot: the hungry working student (see Personality). Directions explored, no final pick yet: a drop-shaped character with headphones; a minimal stick figure with a full emotion set (confident, cool, tired, annoyed, joyful, thinking, surprised, sad, frustrated, shy, excited, skeptical, observing, angry, loving); a mouth creature in three styles (experimental, realistic lips, hybrid cartoon); a round blob face (A/B); hand-drawn emoji faces ("I'm excited", "I'm confused", "IDK", "I'm speechless"). Whichever wins needs a wide range of reactions, because it reacts to situations. (Source: FeedMe Brand deck.) BLOB stays separate from the brand book's face (the logo). BLOB and the logo are always optional, never required: each goes into a piece only when Dumitru or Alina ask for it or tick it. (Decided 5 Oct 2026.)
 ```
 
 **Proposed text**
 
 ```text
-BLOB is the mascot: the hungry working student (see Personality), drawn as an illustration and kept on model with the reference sheet in production/statics. It reacts to the moment with its emotion set: tired, annoyed, thinking, shy, smug, excited, loving. It appears only when Dumitru or Alina said yes for that piece. It is never a realistic AI figure and never shown as a customer. The other directions from the deck (drop with headphones, stick figure, mouth creature, emoji faces) are parked. (Source: FeedMe Brand deck.)
+BLOB is the mascot: the hungry working student (see Personality), drawn as an illustration and kept on model with the reference sheet in production/statics. It reacts to the moment with its emotion set: tired, annoyed, thinking, shy, smug, excited, loving. It appears only when Dumitru or Alina said yes for that piece. It is never a realistic AI figure and never shown as a customer. The other directions from the deck (drop with headphones, stick figure, mouth creature, emoji faces) are parked. (Source: FeedMe Brand deck.) BLOB stays separate from the brand book's face (the logo). BLOB and the logo are always optional, never required: each goes into a piece only when Dumitru or Alina ask for it or tick it. (Decided 5 Oct 2026.)
 ```
 
 **YES**

@@ -66,7 +66,7 @@ export const voucherLine = v => `€${v} voucher when you create your account in
 const blank = () => ({
   words: { headline: '', sub: '', cta: 'Download', voucher: null, big: '', points: ['', '', ''], before: 'Before', after: 'After' },
   comment: { handle: '', text: '', real: false }, pictures: { main: null, second: null, screen: null },
-  layouts: [], sizes: Object.keys(SIZES), colour: 'cream', mascot: false, face: false, no_ai_customer: false, ad: null,
+  layouts: [], sizes: Object.keys(SIZES), colour: 'cream', mascot: false, wordmark: true, face: false, no_ai_customer: false, ad: null,
 });
 // A static saved before the brand book has the Minimal layout on 'coral': it is drawn on pink.
 export function designOf(p) {
@@ -259,6 +259,7 @@ export function save(id, body = {}) {
     d.layouts = listOf(body.layout ?? [], Object.keys(LAYOUTS));
     d.sizes = listOf(body.size ?? [], Object.keys(SIZES));
     d.mascot = body.mascot === '1';
+    d.wordmark = body.wordmark === '1';
     d.face = body.face === '1';
     d.no_ai_customer = body.no_ai_customer === '1';
     for (const [slot, pic] of Object.entries(d.pictures)) if (pic && !pic.from) pic.ai = body[`ai_${slot}`] === '1';
@@ -363,13 +364,15 @@ const cssUrl = file => pathToFileURL(file).href.replace(/['"()\\\s]/g, c => `%${
 const pic = (d, slot) => (d.pictures[slot] ? url(path.join(UPLOAD_DIR, path.basename(d.pictures[slot].file))) : '');
 const text = s => esc(s);
 
-// The parts every layout shares: the name, the button, BLOB when ticked, and the voucher's meaning.
-// The name is "Feed Me", typeset. A person can tick the face (the brand book's mark, lib/brandbook.js) to sign beside it:
-// as it is on a light ground (`ink`: the words are ink), and as the app icon, on a cream tile, over a photo or on ink,
-// where its ink would not show. It is the original vector, never redrawn, and never added unless ticked.
+// The parts every layout shares: the name, the face, BLOB and the button, and the voucher's meaning. The name, the face
+// and BLOB are each a person's tick, never required (Dumitru, 5 Oct 2026): "Feed Me" typeset is ticked by default, as
+// before; the face (the brand book's logo, lib/brandbook.js) and BLOB are not. The face shows as it is on a light ground
+// (`ink`: the words are ink), and as the app icon, on a cream tile, over a photo or on ink, where its ink would not show.
+// It is the original vector, never redrawn.
 function foot(d, f, { ink = false, pinkBg = false } = {}) {
   const w = d.words;
-  return `<div class="foot"><span class="mark ${ink ? 'ink' : ''}">${d.face ? `<span class="face ${ink ? '' : 'tile'}"><img src="${url(FACE.file)}" alt=""></span>` : ''}${text(NAME.everyday)}</span>${w.cta ? `<span class="cta ${pinkBg ? 'on-pink' : ''}">${text(w.cta)}</span>` : ''}
+  const mark = `${d.face ? `<span class="face ${ink ? '' : 'tile'}"><img src="${url(FACE.file)}" alt=""></span>` : ''}${d.wordmark ? text(NAME.everyday) : ''}`;
+  return `<div class="foot">${mark ? `<span class="mark ${ink ? 'ink' : ''}">${mark}</span>` : ''}${w.cta ? `<span class="cta ${pinkBg ? 'on-pink' : ''}">${text(w.cta)}</span>` : ''}
     ${d.mascot && f.blob ? '<i class="blob"></i>' : ''}</div>
     ${w.voucher ? `<p class="fine ${ink ? 'ink' : ''}">${text(voucherLine(w.voucher))}</p>` : ''}`;
 }

@@ -2,13 +2,15 @@
 import { Router } from 'express';
 import path from 'node:path';
 import { UPLOAD_DIR, config } from '../lib/config.js';
-import { one, all, run, token } from '../lib/db.js';
+import { one, all, run, token, addColumn } from '../lib/db.js';
 import { html, page, flash, options, LOGO, pageHead, tabs, LEARN_TABS, notFound, copyField } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { upload } from './sprints.js';
 import { limit } from '../lib/ratelimit.js';
 
 export const drops = Router();
+// The logo at the top of the public page, only when a person ticks it (Dumitru, 5 Oct 2026: the logo is never required).
+addColumn('drops', 'logo', 'INTEGER NOT NULL DEFAULT 0');
 const PRODUCTS = ['T-shirt', 'Hoodie', 'Cap', 'Tote bag', 'Poster'];
 
 drops.get('/drops', requireUser, (req, res) => {
@@ -41,6 +43,7 @@ drops.get('/drops/new', requireUser, requireAdmin, (req, res) => {
         <label>The line on the product <input name="headline" required maxlength="140" value="${c.hook}"></label>
         <label>Sizes (comma-separated) <input name="sizes" value="S,M,L,XL"></label>
         <label>Mockup (image, optional) <input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
+        <label class="check"><input type="checkbox" name="logo" value="1"> <span>Show the FeedMe logo (the face) at the top of the page</span></label>
         <button class="primary">Publish the reservation page</button>
       </form></section>`));
 });
@@ -49,10 +52,10 @@ drops.post('/drops', requireUser, requireAdmin, upload.single('image'), (req, re
   const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.body.concept_id));
   if (!c) return res.status(400).send('Concept not found');
   const slug = token(6).toLowerCase();
-  run('INSERT INTO drops (concept_id, slug, product, headline, image, sizes) VALUES (?, ?, ?, ?, ?, ?)', c.id, slug,
+  run('INSERT INTO drops (concept_id, slug, product, headline, image, sizes, logo) VALUES (?, ?, ?, ?, ?, ?, ?)', c.id, slug,
     PRODUCTS.includes(req.body.product) ? req.body.product : PRODUCTS[0], String(req.body.headline || c.hook).slice(0, 140),
     req.file?.mimetype?.startsWith('image/') ? req.file.filename : null,
-    String(req.body.sizes || 'S,M,L,XL').split(',').map(s => s.trim()).filter(Boolean).slice(0, 8).join(','));
+    String(req.body.sizes || 'S,M,L,XL').split(',').map(s => s.trim()).filter(Boolean).slice(0, 8).join(','), req.body.logo === '1' ? 1 : 0);
   const v = Number(req.body.variant_id) || null;
   const msg = v ? `The page is live. In the variant's ad, the link ends with ?utm=v${v}` : 'The page is live.';
   res.redirect(`/drops?ok=${encodeURIComponent(msg)}`);
@@ -71,7 +74,7 @@ drops.get('/d/:slug', (req, res) => {
   const done = req.query.ok;
   res.send(page(req, d.headline, html`
     <section class="drop">
-      <img src="${LOGO}" alt="" class="mascot">
+      ${d.logo ? html`<img src="${LOGO}" alt="FeedMe" class="mascot">` : ''}
       ${d.image ? html`<img src="/d/${d.slug}/image" alt="${d.product}" class="mock">` : html`<div class="mock placeholder"><span>${d.headline}</span></div>`}
       <h1>FeedMe ${d.product}: "${d.headline}"</h1>
       ${d.status !== 'live' ? html`<p>This drop is closed.</p>`

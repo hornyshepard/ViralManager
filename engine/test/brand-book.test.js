@@ -39,7 +39,15 @@ test('the kit: colours, typefaces, the face as the monogram, the name and where 
   assert.match(kit, /cream #FCF1D4 \(the ground\), ink #16100C \(the structure\), pink #FF2F89/);
   assert.match(kit, /Lilita One for display[\s\S]*Onest for reading/);
   assert.match(kit, /The face, the brand's mark and monogram[\s\S]*engine\/public\/feedme\/face\.svg/);
-  assert.match(kit, /The mascot: the brand book has none\. BLOB is the team's mascot, used only when a person asks for it or ticks it/);
+  assert.match(kit, /The mascot: the brand book has none\. BLOB is the team's mascot, separate from the face/);
+  assert.match(kit, /Always optional, never required: the face \(the logo\) and BLOB go into a piece only when a person asks for them or ticks them\./);
+  assert.equal(book.MASCOT.picture, undefined, 'no picture of BLOB is the face (production/brand/mascot.png is the app icon)');
+  // Prompts never offer BLOB or the logo by default (Dumitru, 5 Oct 2026).
+  assert.doesNotMatch(claude.ANCHOR_SPEC, /such as the name play or the mascot/);
+  assert.match(claude.ANCHOR_SPEC, /BLOB, the mascot, and the logo only when the team asked for them/);
+  assert.match(claude.VARIANT_AXES.style.brief, /BLOB, the mascot, only when the team's note asks for it/);
+  assert.doesNotMatch(claude.VARIANT_AXES.style.brief, /BLOB as a doodle/);
+  assert.match(claude.BRAND_CODES[0], /feed me plz, thanks/);
   assert.equal(book.CHAPTERS.length, 12);
   assert.ok(book.CHAPTERS.every(c => c.title && /^\d/.test(c.pages) && c.text.length > 100));
   const asks = ['fa end card-ul in culorile brandului', 'use the brand colours', 'ce font folosim?', 'pune logoul la final', 'with BLOB', 'the monogram on a tee', 'what does the brandbook say'];
@@ -67,10 +75,12 @@ test('the Brand book tab shows the kit and the chapters; the rulebook tab says i
     const j = await (await get('/brand/book.json')).json();
     assert.equal(j.colours.pink, '#FF2F89');
     assert.equal(j.fonts.display.url, '/static/fonts/LilitaOne-Regular.ttf');
-    assert.deepEqual([j.mascot.name, j.mascot.in_brand_book], ['BLOB', false]);
+    assert.deepEqual([j.mascot.name, j.mascot.in_brand_book, j.mascot.separate_from_face], ['BLOB', false, true]);
+    assert.match(j.face.rule, /^optional/);
+    assert.match(pageText, /BLOB is the team's own, separate from the face\. The face and BLOB are always optional/);
     assert.match(j.use, /Knowledge, not rules/);
     assert.equal((await fetch(`${base}/brand/book.json`, { redirect: 'manual' })).status, 302, 'a login is needed');
-    for (const f of ['/static/feedme/face.svg', '/static/fonts/LilitaOne-Regular.ttf', '/static/fonts/Onest-Variable.ttf']) assert.equal((await get(f)).status, 200, f);
+    for (const f of ['/static/feedme/face.svg', '/static/feedme/app-icon.png', '/static/fonts/LilitaOne-Regular.ttf', '/static/fonts/Onest-Variable.ttf']) assert.equal((await get(f)).status, 200, f);
   } finally { server.close(); }
 });
 
@@ -81,10 +91,13 @@ test('the statics: the brand book\'s pink; "Feed Me", with the original face onl
 
   fs.writeFileSync(path.join(UPLOAD_DIR, 'x.jpg'), 'x');
   const plain = statics.designOf({ design: JSON.stringify({ words: { headline: 'dinner, decided', cta: 'Sign up' }, pictures: { main: { file: 'x.jpg', w: 10, h: 10 } } }) });
-  assert.equal(plain.face, false, 'the face is off until a person ticks it');
+  assert.deepEqual([plain.face, plain.mascot, plain.wordmark], [false, false, true], 'the face and BLOB are off until ticked; the name is ticked, as before');
   const unsigned = statics.pageHtml(plain, 'headline', '9:16');
   assert.match(unsigned, /<span class="mark ">Feed Me<\/span>/);
   assert.doesNotMatch(unsigned, /face\.svg/);
+  const bare = statics.pageHtml({ ...plain, wordmark: false }, 'headline', '9:16');
+  assert.doesNotMatch(bare, /class="mark|Feed Me|face\.svg/, 'with the name unticked, no brand mark at all');
+  assert.match(bare, /<span class="cta ">Sign up<\/span>/);
   const d = statics.designOf({ design: JSON.stringify({ words: { headline: 'dinner, decided', cta: 'Sign up', points: ['a', 'b', 'c'] },
     pictures: { main: { file: 'x.jpg', w: 10, h: 10 } }, colour: 'coral', face: true }) });
   assert.equal(d.colour, 'pink');
@@ -102,10 +115,11 @@ test('the statics: the brand book\'s pink; "Feed Me", with the original face onl
   // The tick on the static's page: saved with the layouts, off when unticked.
   const production = await import('../lib/production.js');
   const id = await statics.create({ headline: 'dinner, decided' });
-  statics.save(id, { layouts_sent: '1', layout: ['minimal'], size: ['1:1'], face: '1' });
-  assert.equal(statics.designOf(production.get(id)).face, true);
+  assert.equal(statics.designOf(production.get(id)).wordmark, true);
+  statics.save(id, { layouts_sent: '1', layout: ['minimal'], size: ['1:1'], wordmark: '1', face: '1' });
+  assert.deepEqual([statics.designOf(production.get(id)).wordmark, statics.designOf(production.get(id)).face], [true, true]);
   statics.save(id, { layouts_sent: '1', layout: ['minimal'], size: ['1:1'] });
-  assert.equal(statics.designOf(production.get(id)).face, false);
+  assert.deepEqual([statics.designOf(production.get(id)).wordmark, statics.designOf(production.get(id)).face], [false, false]);
 });
 
 test('the video words: the pink accent, with "coral" from older scripts still drawn in pink', () => {

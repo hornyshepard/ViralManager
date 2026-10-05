@@ -193,7 +193,7 @@ brand.get('/brand/book', requireUser, (req, res) => {
           <a class="button" href="${book.FACE.url}" download="feedme-face.svg">Download the SVG</a></div></section>
       <section class="card"><h2>The name and the mascot</h2>
         <p>${book.NAME.everyday} every day; <b>${book.NAME.full}</b> in full; ${book.NAME.site}. The tagline: "${book.NAME.tagline}"</p>
-        <p class="muted">The brand book has no mascot. ${book.MASCOT.name} is the team's own and goes into a piece only when a person asks for it or ticks it.</p></section>
+        <p class="muted">The brand book has no mascot. ${book.MASCOT.name} is the team's own, separate from the face. The face and ${book.MASCOT.name} are always optional: each goes into a piece only when a person asks for it or ticks it.</p></section>
       <section class="card"><h2>What the book says</h2><p class="muted small">${book.SOURCE}. Reference for people, by chapter.</p>
         ${book.CHAPTERS.map(c => html`<details><summary><b>${c.title}</b> <span class="muted small">p. ${c.pages}</span></summary><p>${c.text}</p></details>`)}
         <p class="small muted">For other tools: <a href="/brand/book.json">/brand/book.json</a></p></section>
@@ -203,6 +203,6 @@ brand.get('/brand/book', requireUser, (req, res) => {
 brand.get('/brand/book.json', requireUser, (req, res) => {
   res.json({ source: book.SOURCE, use: 'Knowledge, not rules: take what a job needs (colours, fonts, the face, the name).',
     colours: book.COLOURS, fonts: Object.fromEntries(Object.entries(book.FONTS).map(([k, f]) => [k, { family: f.family, url: fontUrl(f) }])),
-    face: { url: book.FACE.url, ink: book.FACE.ink, tongue: book.FACE.tongue }, name: book.NAME,
-    mascot: { name: book.MASCOT.name, in_brand_book: book.MASCOT.inBook, rule: 'only when a person asks for it or ticks it' }, chapters: book.CHAPTERS });
+    face: { url: book.FACE.url, app_icon: book.FACE.appIcon, ink: book.FACE.ink, tongue: book.FACE.tongue, rule: 'optional: only when a person asks for it or ticks it' }, name: book.NAME,
+    mascot: { name: book.MASCOT.name, in_brand_book: book.MASCOT.inBook, separate_from_face: true, rule: 'optional: only when a person asks for it or ticks it' }, chapters: book.CHAPTERS });
 });
