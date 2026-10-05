@@ -162,6 +162,15 @@ test('the parse keeps the voucher to €5, €10, €15 or none, the copy to the
   assert.equal(c.disclosure.ai_label, true, 'an AI brief needs the label even when Claude says no');
   assert.deepEqual(plan, { first: [1, 3], why: '', order: [2] });
   for (const ad of list) assert.ok(claude.AD_CTAS.includes(ad.cta_button) && [null, ...claude.AD_VOUCHERS].includes(ad.voucher));
+
+  // A real run (5 Oct 2026) cited Spyglass ids without their "spy:" prefix: they are the same ads, kept as the library writes them.
+  const spy = { id: 'spy:dc2218d8-efa2-49d0-997d-1dfc132a6fbe' };
+  const { ads: [d] } = claude.cleanAds({ ads: [{ hook: 'h', primary_text: 'p', headline: 'h', cta_button: 'Sign up',
+    based_on: ['dc2218d8-efa2-49d0-997d-1dfc132a6fbe', '[spy:DC2218D8-efa2-49d0-997d-1dfc132a6fbe]', 'spy:not-in-the-library'], why_based: 'the dish first' }] },
+  { winning: [spy] });
+  assert.deepEqual(d.based_on, [spy.id]);
+  assert.equal(d.why_based, 'the dish first');
+  assert.ok(!d.issues.some(x => /cites no winning ad/.test(x)));
 });
 
 test('the winning-ads library: an import is checked and the same ad is kept once, with its stronger record', () => {
