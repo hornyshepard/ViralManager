@@ -148,19 +148,19 @@ test('the chat takes photos, videos and sound; Claude sees them and places them 
   const c = callsOf('chat').at(-1);
   assert.equal(c.images, 3, 'the video\'s contact sheet, then the logo and six frames of the clip; no image for a sound');
   assert.match(c.prompt, /\(attached with this message: M1 \(photo, "logo\.png"\), M2 \(video, "lunch\.mp4"\), M3 \(audio, "jingle\.mp3"\)\)/);
-  assert.match(c.prompt, /THE TEAM'S MATERIAL: files the team attached in this chat/);
+  assert.match(c.prompt, /THE TEAM'S FILES, numbered M1, M2… \("attached with this message" in the chat says which came when/);
   assert.match(c.prompt, /- M1 · photo · 400×200 · transparent background \(a logo or sticker\) · "logo\.png" \(attached image 2\)/);
   assert.match(c.prompt, /- M2 · video · 2 s, with sound · 640×360 · "lunch\.mp4" \(attached image 3: six frames of it\)/);
   assert.match(c.prompt, /- M3 · audio · 3 s · "jingle\.mp3"$/m);
-  assert.match(c.prompt, /It goes ON TOP of the footage the video is made from[^\n]*that footage always stays and keeps playing underneath/);
-  assert.match(c.prompt, /A sound file mixes over the footage's own sound and never replaces it/);
-  assert.match(c.prompt, /media \(the team's material on top of the footage, from THE TEAM'S MATERIAL above: array of \{ref \("M1"…\)/);
+  assert.match(c.prompt, /A sound file mixes over the original's own sound; nothing ever removes the picture underneath/);
+  assert.match(c.prompt, /media \(what goes on top of the picture, in order, the last drawn on top: an array of items, each either\n {2}a file: \{ref \("M1"…\), over or box,/);
+  assert.match(c.prompt, /or words: \{text \(exactly as they appear\), over or box, start, end, color/);
 
   const answer = adapt.messages(itemId).at(-1);
   assert.deepEqual(answer.plan.media, [
-    { ref: 'M1', kind: 'photo', name: 'logo.png', start: 0, end: 8, position: 'top-right', size: 'small', style: 'plain', from_s: 0, sound: false, volume: 'normal', note: '' },
-    { ref: 'M2', kind: 'video', name: 'lunch.mp4', start: 2, end: 6, position: 'bottom-left', size: 'medium', style: 'card', from_s: 0, sound: true, volume: 'low', note: 'our lunch' },
-    { ref: 'M3', kind: 'audio', name: 'jingle.mp3', start: 1, end: null, position: 'center', size: 'medium', style: 'card', from_s: 0.5, sound: true, volume: 'high', note: '' },
+    { ref: 'M1', kind: 'photo', name: 'logo.png', start: 0, end: 8, box: null, position: 'top-right', size: 'small', style: 'plain', from_s: 0, sound: false, volume: 'normal', note: '' },
+    { ref: 'M2', kind: 'video', name: 'lunch.mp4', start: 2, end: 6, box: null, position: 'bottom-left', size: 'medium', style: 'card', from_s: 0, sound: true, volume: 'low', note: 'our lunch' },
+    { ref: 'M3', kind: 'audio', name: 'jingle.mp3', start: 1, end: null, box: null, position: 'center', size: 'medium', style: 'card', from_s: 0.5, sound: true, volume: 'high', note: '' },
   ], 'known files only, by their number; a logo with transparency is plain; a sound is always heard');
 
   const page = (await get(`/radar/${itemId}`)).text;
@@ -169,7 +169,7 @@ test('the chat takes photos, videos and sound; Claude sees them and places them 
   assert.ok(page.includes(`<video src="${src(files[1])}" controls`));
   assert.ok(page.includes(`<audio src="${src(files[2])}" controls`));
   assert.match(page, /<span class="pill">M2<\/span> <span class="muted">video · 2 s · lunch\.mp4<\/span>/);
-  assert.match(page, /<h4>Your material on top<\/h4><ul class="plain media-list small"><li><span class="pill">M1<\/span> photo <span class="muted">"logo\.png"<\/span>\s+· 0–8 s · top right, small, plain/);
+  assert.match(page, /<h4>On top of the picture<\/h4><ul class="plain media-list small"><li><span class="pill">M1<\/span> photo <span class="muted">"logo\.png"<\/span>\s+· 0–8 s · top right, small, plain/);
   assert.match(page, /bottom left, medium, its sound low/);
   assert.match(page, /M3<\/span> audio[\s\S]*?· 1\+ s · sound, high · from 0\.5 s of the file/);
 
@@ -278,6 +278,104 @@ test('the layers: frames keep the file\'s proportions, out of TikTok\'s buttons;
   }
   assert.doesNotMatch(film('clean-film'), /words\.track/);
   assert.ok(svml.indexOf('<time:Clock') < svml.indexOf('id="layer-1"'), 'after the clock and the canvas');
+});
+
+// Alina's request on Radar #72 (5 Oct 2026): her photo over the player's photo in the chart, the top label replaced, as
+// one picture with the original's sound, made from the chat in one click.
+test('a picture with the original sound: the photo covers the one in the frame, the words are replaced, made in one click', async () => {
+  fs.copyFileSync(sheet, path.join(PACK_DIR, String(itemId), material.GRID_FILE));
+  const regions = [{ id: 'R1', kind: 'picture', box: { x: 19.4, y: 11.7, w: 26.4, h: 26 }, ink: null, bg: '#FEFEFE' },
+    { id: 'R2', kind: 'words or lines', box: { x: 46.8, y: 19, w: 47.7, h: 5.5 }, ink: '#020202', bg: '#FEFEFE' }];
+  fs.writeFileSync(path.join(PACK_DIR, String(itemId), 'grid.json'), JSON.stringify({ t: 3, regions }));
+  answers.chat = {
+    reply: 'Done: your photo replaces the player, the top spike now says it. Risk: using her likeness needs her permission. It stays one picture.',
+    plan: { ...PLAN, title: 'Event of life, FeedMe on top', media: [], still_at: 2.5,
+      beats: [{ t: '0-8s', role: 'hook', ours: 'the chart, all at once', on_screen: '' }],
+      media: [{ ref: 'M4', over: 'R1', style: 'plain', note: 'over the player' },
+        { text: 'YOU FINDING ABOUT THE FEEDME APP', over: ['r2'], align: 'left', note: 'the new top label' }] },
+    needs: [{ kind: 'confirm', item: 'Is M4 a team member? Confirm we can use their likeness in a brand post.' }, { kind: 'send', item: 'the logo file' }],
+  };
+  const sent = await say("take this photo and place it on top of the screen next to ''you finding about the FeedMe App'', just a picture with the same sound", [[lunch.replace('lunch.mp4', 'sheet.jpg'), 'image/jpeg']]);
+  assert.equal(new URL(sent.headers.get('location'), base).hash, '#chat', msg(sent));
+  await until(() => item().chat_status === 'done');
+  const c = callsOf('chat').at(-1);
+  assert.equal(c.images, 5, 'the contact sheet, the logo, the clip, the new photo, then the grid frame');
+  assert.match(c.prompt, /The grid frame: the LAST attached image is the original at 3 s exactly as the video's 9:16 frame, with lines every 5%/);
+  assert.match(c.prompt, /The green boxes R1, R2… are the things the platform found in the picture, measured exactly:\n {2}R1 · picture · 19\.4-45\.8% across, 11\.7-37\.7% down\n {2}R2 · words or lines · 46\.8-94\.5% across, 19-24\.5% down · #020202 on #FEFEFE/);
+  const answer = adapt.messages(itemId).at(-1);
+  assert.equal(answer.plan.still_at, 2.5);
+  assert.deepEqual(answer.plan.media[0].box, { x: 18.8, y: 11.1, w: 27.6, h: 27.2 }, 'the found box, a little larger');
+  assert.deepEqual(answer.plan.media[1], { kind: 'text', text: 'YOU FINDING ABOUT THE FEEDME APP', start: 0, end: null, box: { x: 46.2, y: 18.4, w: 48.9, h: 6.7 }, over: ['R2'],
+    position: 'center', size: 'medium', color: '#020202', bg: '#FEFEFE', align: 'left', outline: false, note: 'the new top label' }, 'the old words\' own colours');
+
+  let page = (await get(`/radar/${itemId}`)).text;
+  assert.match(page, /<span class="pill ok">a picture, with the original's sound<\/span>/);
+  assert.match(page, /<b>Picture:<\/b> the original frozen at 2\.5 s/);
+  assert.match(page, /<span class="pill">Words<\/span> <b>YOU FINDING ABOUT THE FEEDME APP<\/b> · 0\+ s · over R2 of the picture, over a #FEFEFE box/);
+  assert.ok(page.includes(`action="/radar/${itemId}/chat/${answer.id}/make"><button class="primary">Make it now</button>`));
+
+  production.setOriginalSource(async (it, tmp) => {
+    const v = path.join(tmp, 'video.mp4');
+    // A white template with black words where R2 is (canvas 46.8-94.5% across, 19-24.5% down: 168-340, 121-157 here).
+    ff(['-f', 'lavfi', '-i', 'color=c=white:s=360x640:r=30', '-f', 'lavfi', '-i', 'sine=frequency=300', '-t', '7.2', '-vf', 'drawbox=x=170:y=124:w=168:h=30:c=black:t=fill',
+      '-pix_fmt', 'yuv420p', '-shortest', v]);
+    return { video: v, watermark: false };
+  });
+  const r = await post(`/radar/${itemId}/chat/${answer.id}/make`);
+  assert.equal(new URL(r.headers.get('location'), base).hash, `#msg-${answer.id}`, msg(r));
+  assert.match(msg(r), /Making it now/);
+  const p0 = production.forItem(itemId)[0];
+  await until(() => ['done', 'error'].includes(production.get(p0.id).status), 20000);
+  const p = production.get(p0.id);
+  assert.equal(p.status, 'done', p.error || '');
+  production.setOriginalSource(null);
+  assert.equal(adapt.messages(itemId).at(-1).saved_as, p.adaptation, 'saved as an adaptation on the way');
+
+  const meta = JSON.parse(p.upload_meta);
+  assert.deepEqual([meta.still, meta.audio, meta.duration, meta.erased], [2.5, true, 7.2, true], 'the frame at 2.5 s, held 7.2 s, over the original sound');
+  // The old words are painted out in the frame itself, in the colour around them (canvas 763,418 is 254,139 in the 360×640 source).
+  const pixel = [...execFileSync('ffmpeg', ['-v', 'error', '-ss', '1', '-i', path.join(UPLOAD_DIR, p.upload), '-frames:v', '1', '-vf', 'crop=2:2:254:138,format=rgb24', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'])];
+  assert.ok(pixel.every(v => v >= 240), `painted out: ${pixel}`);
+  assert.deepEqual(JSON.parse(p.outputs).map(o => o.label).filter(l => l !== 'Contact sheet'), ['Video 9:16', 'Static 9:16']);
+  assert.deepEqual(JSON.parse(p.overlay).beats, [], 'the words are placed in the picture, not as a top caption');
+  assert.deepEqual(JSON.parse(p.qa).videos[JSON.parse(p.outputs)[0].file].checks.find(c => c.name === 'Movement'), { name: 'Movement', status: 'pass', note: 'a still picture, as planned' });
+  const layers = JSON.parse(p.layers);
+  assert.deepEqual(layers.map(l => [l.kind, l.start, l.end]), [['photo', 0, 7.2], ['text', 0, 7.2]], 'a picture shows everything at once');
+  const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${p.id}`, 'authors', 'main.svml'), 'utf8');
+  assert.match(svml, /<space:Frame id="layer-1-frame" within=\{vertical\} left="18\.8%" top="11\.1%" right="46\.4%" bottom="38\.3%"\/>/, 'exactly over the photo in the frame');
+  assert.match(svml, /<media-track:Item id="layer-1-item" image=\{layer-1\} extent=\{layer-1-extent\} frame=\{layer-1-frame\} start="0s" end="7\.2s" appearance=\{look\.media\.layer-fill\}\/>/, 'the photo fills the box it covers');
+  assert.doesNotMatch(svml, /layer-2-bg/, 'no box over the video: the frame is clean already');
+  assert.match(svml, /<asset:Font id="layer-font" src="[^"]*\/fonts\/BarlowCondensed-Bold\.ttf"/);
+  assert.match(svml, /<typo:Style id="layer-2-style" recipe=\{look\.text\.layer-2\} font=\{layer-font\}>\n {4}<typo:Fill color="#020202"\/>/);
+  assert.match(svml, /<typo:Area id="layer-2-words" placement=\{layer-2-frame\} style=\{layer-2-style\} start="0s" end="7\.2s"><typo:P>YOU FINDING ABOUT<typo:Break\/>THE FEEDME APP<\/typo:P><\/typo:Area>/, 'as big as the box allows, broken at a space');
+  assert.match(svml, /<film:Track source=\{layers\.visual\}\/>\n {4}<film:Track source=\{layer-words\.track\}\/>\n {4}<film:Track source=\{shots\.audio\}\/>/);
+  assert.doesNotMatch(svml, /source=\{words\.track\}|typo:Track id="words"/, 'no top caption');
+  const recipes = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${p.id}`, 'recipes.svs'), 'utf8');
+  assert.match(recipes, /text\.layer-2 \{ stack-order: 45; size: \d+; weight: 700; line-height: 1\.02; tracking: 0\.3; align: start;/);
+  assert.match(recipes, /media\.layer-patch \{ stack-order: 30; fit: stretch;/);
+  assert.match(recipes, /media\.layer-fill \{ stack-order: 20; fit: cover;/);
+
+  page = (await get(`/radar/${itemId}`)).text;
+  const from = page.indexOf(`id="msg-${answer.id}"`);
+  const msgHtml = page.slice(from, page.indexOf('</ol>', from));
+  assert.match(msgHtml, new RegExp(`<a href="/productions/${p.id}">#${p.id} · The original video</a>`), 'the result shows under the message');
+  assert.match(msgHtml, new RegExp(`<video src="/productions/${p.id}/file/0" controls`));
+  assert.match(msgHtml, /<img src="\/productions\/\d+\/file\/1" alt="The picture"/);
+  assert.match(msgHtml, />Make it again<\/button>/);
+});
+
+test('the regions of a picture: a photo block and its label found by colour; bars across the frame left out', () => {
+  const frame = path.join(dir, 'template.png');
+  ff(['-f', 'lavfi', '-i', 'color=c=white:s=1080x1920', '-frames:v', '1', '-vf',
+    ['drawbox=x=0:y=0:w=1080:h=150:c=black:t=fill', 'drawbox=x=210:y=225:w=285:h=500:c=0x2050C0:t=fill',
+      ...[0, 1, 2, 3].map(k => `drawbox=x=${505 + k * 120}:y=365:w=110:h=50:c=black:t=fill`), 'drawbox=x=505:y=425:w=300:h=45:c=black:t=fill'].join(','), frame]);
+  const raw = execFileSync('ffmpeg', ['-v', 'error', '-i', frame, '-vf', 'scale=216:384:flags=area', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { maxBuffer: 8 * 1024 * 1024 });
+  const found = material.findRegions(raw, 216, 384);
+  assert.deepEqual(found.map(r => [r.id, r.kind]), [['R1', 'picture'], ['R2', 'words or lines']], 'the black bar across the top is no thing');
+  assert.deepEqual(found[0].box, { x: 19.4, y: 11.7, w: 26.4, h: 26 });
+  assert.deepEqual([found[1].box.x, found[1].box.y, found[1].ink], [46.8, 19, '#000000'], 'words of a line and two lines become one label');
+  assert.match(found[1].bg, /^#F[D-F]F[D-F]F[D-F]$/, 'on white (as ffmpeg draws it)');
+  assert.match(material.gridHtml('frame.jpg', found), /<rect x="19\.4%" y="11\.7%" width="26\.4%" height="26%" fill="none" stroke="#00C853"/);
 });
 
 test('deleting the save removes its material', async () => {

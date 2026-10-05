@@ -7,6 +7,7 @@
 // Both are appended to the save's analysis.adaptations, marked `deep`, so the shot list and the upload flow work on them
 // and productions that point to an earlier index keep pointing to the same adaptation. A new analysis keeps them.
 // New sets get the swap test on their hooks and one rewrite of what fails, like concepts (jobs.js rewriteGeneric).
+import fs from 'node:fs';
 import { db, one, all, run, tx, json, addColumn, brandText } from './db.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
@@ -200,16 +201,19 @@ export async function answer(id) {
   try {
     const item = one('SELECT * FROM radar_items WHERE id = ?', id);
     if (!item) return;
-    const { a, pack, images, brand, learnings, teamChoices: choices } = inputs(item);
+    const { a, pack, images, brand, teamChoices: choices } = inputs(item);
     const history = messages(id).slice(-HISTORY).map(m => ({ role: m.role, name: m.user_name, text: m.text, plan: m.plan,
       files: m.files.map(f => `${f.ref} (${f.kind}, "${f.name}")`) }));
     const mat = await material.forClaude(id, images.length);
+    // A frame of the original with a grid and the things found in it, last: Claude covers them by id.
+    const grid = await material.gridFrame(item, { packDir: videopack.PACK_DIR });
+    const gridImages = grid ? [{ data: fs.readFileSync(grid.file).toString('base64') }] : [];
     const asked = [...history].reverse().find(m => m.role === 'user')?.text || '';
-    const kbNotes = kb.inspiration('adaptations', [asked, item.why, item.territory, a.format_name, a.mechanics].join(' '));
-    const r = await trace.context(traceFor('adapt_chat', id, kbNotes), async () => {
-      const out = await claude.adaptChat({ item, analysis: a, brand, pack, images: [...images, ...mat.images], kbNotes, learnings, teamChoices: choices, messages: history,
-        maxSeconds: UPLOAD_MAX_SECONDS, photoSeconds: PHOTO_SECONDS, material: mat.list, materialLines: mat.lines,
-        brandKit: brandbook.asksForKit(asked) ? brandbook.kitText() : '' });
+    // The chat is the team's editor: no slip-box or ADC notes, no Learnings (claude.adaptChat).
+    const r = await trace.context(traceFor('adapt_chat', id, []), async () => {
+      const out = await claude.adaptChat({ item, analysis: a, brand, pack, images: [...images, ...mat.images, ...gridImages], packImages: images.length,
+        teamChoices: choices, messages: history, maxSeconds: UPLOAD_MAX_SECONDS, photoSeconds: PHOTO_SECONDS, material: mat.list, materialLines: mat.lines,
+        grid: grid && { t: grid.t, regions: grid.regions || [] }, brandKit: brandbook.asksForKit(asked) ? brandbook.kitText() : '' });
       trace.finish({ kb_cited: out.plan?.kb_refs || [], items: out.plan ? 1 : 0 });
       return out;
     });
@@ -276,7 +280,7 @@ const pace = p => [p?.duration_s !== null && p?.duration_s !== undefined && `${p
 
 export const tags = x => html`${x.funnel ? html`<span class="pill">${x.funnel}</span>` : ''}${x.use ? html`<span class="pill">${USE_LABEL[x.use]}</span>` : ''}
   ${x.format || x.route ? html`<span class="pill ${x.route === 'generate' ? '' : 'ok'}">${[x.format, ROUTE_LABEL[x.route]].filter(Boolean).join(' · ')}</span>` : ''}
-  ${x.mascot ? html`<span class="pill">BLOB fits</span>` : ''}${x.source === 'chat' ? html`<span class="pill muted">from the chat</span>` : ''}
+  ${x.still_at !== undefined && x.still_at !== null ? html`<span class="pill ok">a picture, with the original's sound</span>` : ''}${x.mascot ? html`<span class="pill">BLOB fits</span>` : ''}${x.source === 'chat' ? html`<span class="pill muted">from the chat</span>` : ''}
   ${x.mode === 'demo' ? html`<span class="pill muted">demo</span>` : ''}`;
 
 export const beatsTable = timed => (timed?.length ? html`<div class="table-wrap"><table class="tbl beats">
@@ -294,9 +298,13 @@ export const needsList = needs => (needs?.length ? html`<ul class="plain needs">
 
 // The team's material on top of the footage (lib/material.js), as the plan places it.
 const PLACE = { full: 'full frame', center: 'centre', top: 'top', bottom: 'bottom', 'top-left': 'top left', 'top-right': 'top right', 'bottom-left': 'bottom left', 'bottom-right': 'bottom right' };
-export const mediaList = media => (media?.length ? html`<ul class="plain media-list small">${media.map(m => html`<li><span class="pill">${m.ref}</span> ${m.kind}${m.name ? html` <span class="muted">"${m.name}"</span>` : ''}
-  · ${m.start}${m.end !== null && m.end !== undefined ? `–${m.end}` : '+'} s · ${m.kind === 'audio' ? `sound, ${m.volume}` : `${PLACE[m.position] || m.position}${m.position === 'full' ? '' : `, ${m.size}${m.style === 'plain' ? ', plain' : ''}`}${m.kind === 'video' ? (m.sound ? `, its sound ${m.volume}` : ', muted') : ''}`}${m.from_s ? ` · from ${m.from_s} s of the file` : ''}
-  ${m.note ? html`<span class="meta">${m.note}</span>` : ''}</li>`)}</ul>` : '');
+const at = m => (m.over?.length ? `over ${m.over.join(' + ')} of the picture` : m.box ? `at ${m.box.x}% across, ${m.box.y}% down, ${m.box.w}% wide` : PLACE[m.position] || m.position);
+export const mediaList = media => (media?.length ? html`<ul class="plain media-list small">${media.map(m => (m.kind === 'text'
+  ? html`<li><span class="pill">Words</span> <b>${m.text}</b> · ${m.start}${m.end !== null && m.end !== undefined ? `–${m.end}` : '+'} s · ${at(m)}${m.bg ? `, over a ${m.bg} box` : ''}
+    ${m.note ? html`<span class="meta">${m.note}</span>` : ''}</li>`
+  : html`<li><span class="pill">${m.ref}</span> ${m.kind}${m.name ? html` <span class="muted">"${m.name}"</span>` : ''}
+  · ${m.start}${m.end !== null && m.end !== undefined ? `–${m.end}` : '+'} s · ${m.kind === 'audio' ? `sound, ${m.volume}` : `${at(m)}${m.position === 'full' && !m.box ? '' : `${m.box ? '' : `, ${m.size}`}${m.style === 'plain' ? ', plain' : ''}`}${m.kind === 'video' ? (m.sound ? `, its sound ${m.volume}` : ', muted') : ''}`}${m.from_s ? ` · from ${m.from_s} s of the file` : ''}
+  ${m.note ? html`<span class="meta">${m.note}</span>` : ''}</li>`))}</ul>` : '');
 
 const soundLine = s => (!s ? '–' : s.kind === 'tiktok'
   ? html`<b>TikTok sound:</b> ${s.name}. Add it in TikTok when posting; a business account can use only the Commercial Music Library.${s.note ? html` <span class="muted">${s.note}</span>` : ''}`
@@ -318,7 +326,8 @@ export function detailView(x, { checks = true } = {}) {
       <dt>Caption</dt><dd>${dash(x.caption)}</dd>
       <dt>End card</dt><dd>${dash(x.cta)}</dd>
     </dl>
-    ${x.media?.length ? html`<h4>Your material on top</h4>${mediaList(x.media)}<p class="small muted">On top of the footage, which stays underneath; the words stay above it.</p>` : ''}
+    ${x.still_at !== undefined && x.still_at !== null ? html`<p class="small"><b>Picture:</b> the original frozen at ${x.still_at} s, for its whole length, over its own sound; also exported as a PNG.</p>` : ''}
+    ${x.media?.length ? html`<h4>On top of the picture</h4>${mediaList(x.media)}<p class="small muted">The footage stays underneath; the top caption stays above it.</p>` : ''}
     ${x.film_list?.length ? html`<h4>What to shoot</h4>${filmList(x.film_list)}` : ''}
     ${x.needs?.length ? html`<h4>Still needed from the team</h4>${needsList(x.needs)}` : ''}
     <p class="small"><b>Why it works:</b> ${dash(x.why)}</p>
