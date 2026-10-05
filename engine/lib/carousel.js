@@ -190,7 +190,7 @@ export function slideHtml(s, frame = '3:4', src = '') {
   const [w, h] = FRAMES[frame] || FRAMES['3:4'];
   const fit = fitOf(s, [w, h]) === 'fill' ? 'cover' : 'contain';
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;width:${w}px;height:${h}px;background:#000;overflow:hidden}
+html,body{margin:0;width:${w}px;height:${h}px;background:#000;overflow:hidden}body{position:relative}
 img{position:absolute;inset:0;width:${w}px;height:${h}px;object-fit:${fit}}
 .t{position:absolute;left:6%;width:88%;text-align:center;transform:translateY(-50%);color:#fff;white-space:pre-line;overflow-wrap:break-word;
 font-family:"TikTok Sans","Proxima Nova","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:700;line-height:1.12;
@@ -233,6 +233,7 @@ export function shoot(page, out, [w, h], profile) {
   });
 }
 
+const SPARE = 160;
 const drawing = new Set();
 export const busy = id => drawing.has(Number(id));
 // Every slide is drawn, then they are put in one zip. Free, a second or two per slide. The checks run here, so the
@@ -259,9 +260,11 @@ async function draw(p, slides) {
       run('UPDATE productions SET stage = ? WHERE id = ? AND status = ?', `drawing slide ${i + 1} of ${slides.length}`, p.id, 'running');
       const page = path.join(tmp, `slide-${i + 1}.html`);
       fs.writeFileSync(page, slideHtml(s, frame, pathToFileURL(path.join(UPLOAD_DIR, s.file)).href));
-      const png = await shoot(page, path.join(tmp, `slide-${i + 1}.png`), size, path.join(tmp, `profile-${i + 1}`));
+      // Headless Chrome now and then leaves the last strip of the window blank, so the window is taller than the slide and
+      // the slide is cut from its top (as lib/statics.js does).
+      const png = await shoot(page, path.join(tmp, `slide-${i + 1}.png`), [size[0], size[1] + SPARE], path.join(tmp, `profile-${i + 1}`));
       const name = `car-${p.id}-${String(i + 1).padStart(2, '0')}-${crypto.randomBytes(6).toString('hex')}.jpg`;
-      await sh('ffmpeg', ['-v', 'error', '-y', '-i', png, '-q:v', '2', path.join(UPLOAD_DIR, name)]);
+      await sh('ffmpeg', ['-v', 'error', '-y', '-i', png, '-vf', `crop=${size[0]}:${size[1]}:0:0`, '-q:v', '2', path.join(UPLOAD_DIR, name)]);
       made.push({ kind: 'image', file: name, label: `Slide ${i + 1}`, mime: 'image/jpeg', slide: i + 1 });
     }
     const outputs = [...made];
