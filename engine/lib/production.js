@@ -26,6 +26,7 @@ import * as shotlist from './shots.js';
 import * as hypitSource from './hypit-source.js';
 import { scriptIssues } from './copylint.js';
 import { learningsText } from './learnings.js';
+import { teamChoices } from './decisions.js';
 import { bin, download as downloadVideo, photoPostId } from './videopack.js';
 import * as qa from './qa.js';
 import * as song from './song.js';
@@ -835,7 +836,7 @@ async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const list = await trace.context({ task: 'iterate', ref_id: parent.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
     playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('iterate') }, async () => {
     const out = await claude.writeVariants({ brand: brandText(), axis, count: rows.length, note, parent: words, kind, duration: lengthOf(parent) || 10,
-      images, adaptation: ad, source: found ? radarSource(found.analysis, ad) : '', vouchers, taken, kbNotes, learnings: learningsText() });
+      images, adaptation: ad, source: found ? radarSource(found.analysis, ad) : '', vouchers, taken, kbNotes, learnings: learningsText(), teamChoices: teamChoices() });
     trace.finish({ kb_cited: out.filter(Boolean).flatMap(v => v.kb_refs), items: out.filter(Boolean).length });
     return out;
   });
