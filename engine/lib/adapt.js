@@ -2,7 +2,8 @@
 // the analysis, and the adaptation chat where the team asks for exactly what it wants.
 // - "Adapt in detail" writes 2-3 adaptations (claude.adaptDeep); "More ideas" writes 2-3 more, only when someone clicks.
 // - The chat: Dumitru or Alina say what, how and from which material; Claude answers with one plan and what it needs
-//   from them (claude.adaptChat). A plan becomes an adaptation with one click.
+//   from them (claude.adaptChat). A plan becomes an adaptation with one click. A message can carry photos, videos and
+//   sound files (lib/material.js): the plan places them on top of the footage, in `media`.
 // Both are appended to the save's analysis.adaptations, marked `deep`, so the shot list and the upload flow work on them
 // and productions that point to an earlier index keep pointing to the same adaptation. A new analysis keeps them.
 // New sets get the swap test on their hooks and one rewrite of what fails, like concepts (jobs.js rewriteGeneric).
@@ -18,6 +19,7 @@ import { learningsText } from './learnings.js';
 import { lint } from './copylint.js';
 import { UPLOAD_MAX_SECONDS, PHOTO_SECONDS } from './production.js';
 import { html } from './html.js';
+import * as material from './material.js';
 
 for (const c of ['adapt_status', 'adapt_stage', 'adapt_error', 'chat_status', 'chat_error']) addColumn('radar_items', c, 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS adapt_messages (
@@ -159,13 +161,17 @@ export async function brandCheck(id, set, { rewrite = true } = {}) {
 }
 
 // ---------------------------------------------------------------- the adaptation chat
-export const messages = id => all(`SELECT m.*, u.name AS user_name FROM adapt_messages m LEFT JOIN users u ON u.id = m.user_id
-  WHERE m.radar_item_id = ? ORDER BY m.id`, id).map(m => ({ ...m, plan: json(m.plan, null), needs: json(m.needs, []) }));
+export const messages = id => {
+  const files = Map.groupBy(material.forItem(id), f => f.message_id);
+  return all(`SELECT m.*, u.name AS user_name FROM adapt_messages m LEFT JOIN users u ON u.id = m.user_id
+  WHERE m.radar_item_id = ? ORDER BY m.id`, id).map(m => ({ ...m, plan: json(m.plan, null), needs: json(m.needs, []), files: files.get(m.id) || [] }));
+};
 
-// A message from the team: stored, then answered in the background (answer). One answer at a time per save.
-export function say(id, userId, text) {
+// A message from the team, with its files (material.inspect rows): stored, then answered in the background (answer).
+// One answer at a time per save. When the message is refused, the caller deletes the files.
+export function say(id, userId, text, files = []) {
   const t = String(text ?? '').trim();
-  if (!t) throw new Error('Write what you want first.');
+  if (!t) throw new Error(files.length ? 'Write what to do with the files.' : 'Write what you want first.');
   if (t.length > MESSAGE_MAX) throw new Error(`Keep it under ${MESSAGE_MAX} characters.`);
   const i = one('SELECT analysis FROM radar_items WHERE id = ?', id);
   if (!i) throw new Error('This save does not exist.');
@@ -173,7 +179,9 @@ export function say(id, userId, text) {
   return tx(() => {
     const changed = run(`UPDATE radar_items SET chat_status = 'pending', chat_error = NULL WHERE id = ? AND COALESCE(chat_status, '') != 'pending'`, id).changes;
     if (!changed) throw new Error('Claude is still answering the last message.');
-    return Number(run(`INSERT INTO adapt_messages (radar_item_id, role, user_id, text) VALUES (?, 'user', ?, ?)`, id, userId, t).lastInsertRowid);
+    const mid = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, user_id, text) VALUES (?, 'user', ?, ?)`, id, userId, t).lastInsertRowid);
+    if (files.length) material.attach(id, mid, userId, files);
+    return mid;
   });
 }
 
@@ -190,12 +198,14 @@ export async function answer(id) {
     const item = one('SELECT * FROM radar_items WHERE id = ?', id);
     if (!item) return;
     const { a, pack, images, brand, learnings } = inputs(item);
-    const history = messages(id).slice(-HISTORY).map(m => ({ role: m.role, name: m.user_name, text: m.text, plan: m.plan }));
+    const history = messages(id).slice(-HISTORY).map(m => ({ role: m.role, name: m.user_name, text: m.text, plan: m.plan,
+      files: m.files.map(f => `${f.ref} (${f.kind}, "${f.name}")`) }));
+    const mat = await material.forClaude(id, images.length);
     const asked = [...history].reverse().find(m => m.role === 'user')?.text || '';
     const kbNotes = kb.inspiration('adaptations', [asked, item.why, item.territory, a.format_name, a.mechanics].join(' '));
     const r = await trace.context(traceFor('adapt_chat', id, kbNotes), async () => {
-      const out = await claude.adaptChat({ item, analysis: a, brand, pack, images, kbNotes, learnings, messages: history,
-        maxSeconds: UPLOAD_MAX_SECONDS, photoSeconds: PHOTO_SECONDS });
+      const out = await claude.adaptChat({ item, analysis: a, brand, pack, images: [...images, ...mat.images], kbNotes, learnings, messages: history,
+        maxSeconds: UPLOAD_MAX_SECONDS, photoSeconds: PHOTO_SECONDS, material: mat.list, materialLines: mat.lines });
       trace.finish({ kb_cited: out.plan?.kb_refs || [], items: out.plan ? 1 : 0 });
       return out;
     });
@@ -278,6 +288,12 @@ export const filmList = list => (list?.length ? html`<ol class="film-list">${lis
 export const needsList = needs => (needs?.length ? html`<ul class="plain needs">${needs.map(x => html`<li><label class="check"><input type="checkbox">
   <span><span class="pill ${x.kind === 'film' || x.kind === 'send' ? 'warn' : 'muted'}">${NEED_LABEL[x.kind] || x.kind}</span> ${x.item}</span></label></li>`)}</ul>` : '');
 
+// The team's material on top of the footage (lib/material.js), as the plan places it.
+const PLACE = { full: 'full frame', center: 'centre', top: 'top', bottom: 'bottom', 'top-left': 'top left', 'top-right': 'top right', 'bottom-left': 'bottom left', 'bottom-right': 'bottom right' };
+export const mediaList = media => (media?.length ? html`<ul class="plain media-list small">${media.map(m => html`<li><span class="pill">${m.ref}</span> ${m.kind}${m.name ? html` <span class="muted">"${m.name}"</span>` : ''}
+  · ${m.start}${m.end !== null && m.end !== undefined ? `–${m.end}` : '+'} s · ${m.kind === 'audio' ? `sound, ${m.volume}` : `${PLACE[m.position] || m.position}${m.position === 'full' ? '' : `, ${m.size}${m.style === 'plain' ? ', plain' : ''}`}${m.kind === 'video' ? (m.sound ? `, its sound ${m.volume}` : ', muted') : ''}`}${m.from_s ? ` · from ${m.from_s} s of the file` : ''}
+  ${m.note ? html`<span class="meta">${m.note}</span>` : ''}</li>`)}</ul>` : '');
+
 const soundLine = s => (!s ? '–' : s.kind === 'tiktok'
   ? html`<b>TikTok sound:</b> ${s.name}. Add it in TikTok when posting; a business account can use only the Commercial Music Library.${s.note ? html` <span class="muted">${s.note}</span>` : ''}`
   : html`<b>Ambience:</b> ${s.name}${s.note ? html` <span class="muted">${s.note}</span>` : ''}`);
@@ -298,6 +314,7 @@ export function detailView(x, { checks = true } = {}) {
       <dt>Caption</dt><dd>${dash(x.caption)}</dd>
       <dt>End card</dt><dd>${dash(x.cta)}</dd>
     </dl>
+    ${x.media?.length ? html`<h4>Your material on top</h4>${mediaList(x.media)}<p class="small muted">On top of the footage, which stays underneath; the words stay above it.</p>` : ''}
     ${x.film_list?.length ? html`<h4>What to shoot</h4>${filmList(x.film_list)}` : ''}
     ${x.needs?.length ? html`<h4>Still needed from the team</h4>${needsList(x.needs)}` : ''}
     <p class="small"><b>Why it works:</b> ${dash(x.why)}</p>

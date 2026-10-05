@@ -17,7 +17,10 @@ import * as patterns from '../lib/patterns.js';
 import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor, originalForm } from './productions.js';
 import { carouselsFor, startForm as carouselForm } from './carousels.js';
 import * as adapt from '../lib/adapt.js';
+import * as material from '../lib/material.js';
 import { UPLOAD_MAX_SECONDS } from '../lib/production.js';
+import { UPLOAD_DIR } from '../lib/config.js';
+import multer from 'multer';
 
 export const radar = Router();
 const RADAR_STATUSES = ['new', 'analyzed', 'used', 'archived'];
@@ -307,8 +310,15 @@ function deepView(a, i) {
 }
 
 // The adaptation chat: the team asks for exactly what it wants; Claude answers with a plan and what it needs.
+// The files sent with a message (lib/material.js), shown with their number, so the team can name them in the chat.
+const fileUrl = (i, f) => `/radar/${i.id}/material/${encodeURIComponent(f.file)}`;
+const fileView = (i, f) => html`<figure class="mat">
+  ${f.kind === 'photo' ? html`<a href="${fileUrl(i, f)}" target="_blank" rel="noopener"><img src="${fileUrl(i, f)}" alt="${f.ref}: ${f.name}" loading="lazy"></a>`
+  : f.kind === 'video' ? html`<video src="${fileUrl(i, f)}" controls preload="metadata" playsinline></video>` : html`<audio src="${fileUrl(i, f)}" controls preload="none"></audio>`}
+  <figcaption class="small"><span class="pill">${f.ref}</span> <span class="muted">${f.kind}${f.meta?.duration ? ` · ${f.meta.duration} s` : ''} · ${f.name}</span></figcaption></figure>`;
 function messageView(i, m, open) {
-  if (m.role === 'user') return html`<li class="msg user"><span class="meta">${m.user_name || 'Someone'} · ${localTime(m.created_at)}</span><p>${m.text}</p></li>`;
+  if (m.role === 'user') return html`<li class="msg user"><span class="meta">${m.user_name || 'Someone'} · ${localTime(m.created_at)}</span><p>${m.text}</p>
+    ${m.files?.length ? html`<div class="mat-list">${m.files.map(f => fileView(i, f))}</div>` : ''}</li>`;
   return html`<li class="msg assistant"><span class="meta">Claude${m.mode === 'demo' ? ' (demo mode)' : ''} · ${localTime(m.created_at)}</span><p>${m.text}</p>
     ${m.needs.length ? html`<h4>What I need from you</h4>${adapt.needsList(m.needs)}` : ''}
     ${m.plan ? html`<details class="plan" ${open ? raw('open') : ''}><summary><b>The plan: ${m.plan.title}</b></summary><div class="tags">${adapt.tags(m.plan)}</div>${adapt.detailView(m.plan)}</details>
@@ -324,11 +334,14 @@ function chatView(i) {
   return html`<section class="card chat" id="chat">
     <h2>Adaptation chat</h2>
     <p class="small muted">Say what you want: what, how, and from which material. For example: "our office lunch footage, BOFU, the €10 voucher, deadpan". Claude answers with a plan timed to the original and what it needs from you. You decide: it does what you ask, even against the rulebook's red lines, and names any risk in one line. Save a plan as an adaptation to write its shot list or adapt your footage. One Claude call per message.</p>
+    <p class="small muted">Add your own photos, videos or sound (up to ${material.FILES_MAX} files a message). Claude sees them and puts them on top of the footage where you say, for example "M1 in the bottom right from 2 s to 5 s, the sound low": the footage stays underneath and the words stay on top. Rendered on this laptop, free.</p>
     ${list.length ? html`<ol class="chat-log">${list.map(m => messageView(i, m, m.id === lastPlan))}</ol>` : ''}
     ${busy ? html`<p class="warn-text small" role="status">Claude is writing the answer…</p>` : ''}
     ${i.chat_status === 'error' ? html`<div class="small"><p class="bad-text">${i.chat_error}</p><form method="post" action="/radar/${i.id}/chat/retry"><button>Ask for the answer again</button></form></div>` : ''}
-    <form method="post" action="/radar/${i.id}/chat" class="stack chat-form">
+    <form method="post" action="/radar/${i.id}/chat" class="stack chat-form" enctype="multipart/form-data">
       <label>Your message <textarea name="text" rows="3" maxlength="${adapt.MESSAGE_MAX}" required data-draft="adapt-chat-${i.id}" placeholder="What should we make from this, how, and from which material?" ${busy ? raw('disabled') : ''}></textarea></label>
+      <label class="small">Your files (optional): photos, videos or sound, up to ${material.FILES_MAX}, ${material.FILE_MAX_MB} MB each
+        <input type="file" name="files" multiple accept="${material.ACCEPT}" ${busy ? raw('disabled') : ''}></label>
       <button class="primary" ${busy ? raw('disabled') : ''}>Send</button></form>
   </section>`;
 }
@@ -552,6 +565,7 @@ radar.post('/radar/:id/delete', requireUser, (req, res) => {
       }
     } else fs.rmSync(dir, { recursive: true, force: true });
     run('DELETE FROM adapt_messages WHERE radar_item_id = ?', id);
+    material.removeFor(id);
     run('DELETE FROM radar_items WHERE id = ?', id);
   });
   clean.remove(clean.radarKey(id));
@@ -572,13 +586,34 @@ radar.post('/radar/:id/adapt', requireUser, adaptLimit, (req, res) => {
   } catch (e) { backTo(res, id, 'deep', e.message, true); }
 });
 
-radar.post('/radar/:id/chat', requireUser, adaptLimit, (req, res) => {
+// The files of a chat message (lib/material.js): kept under a random name, checked before the message is stored.
+const chatFiles = multer({
+  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, file, cb) => cb(null, material.fileName(file)) }),
+  limits: { fileSize: material.FILE_MAX_MB * 1024 * 1024, files: material.FILES_MAX },
+  fileFilter: (req, file, cb) => { if (!material.kindOf(file)) (req.refused ||= []).push(file.originalname); cb(null, Boolean(material.kindOf(file))); },
+});
+const MULTER_ERRORS = { LIMIT_FILE_SIZE: `A file is larger than ${material.FILE_MAX_MB} MB.`, LIMIT_FILE_COUNT: `Send at most ${material.FILES_MAX} files with one message.` };
+const dropFiles = req => { for (const f of req.files || []) fs.rmSync(f.path, { force: true }); };
+
+radar.post('/radar/:id/chat', requireUser, adaptLimit, (req, res, next) => chatFiles.array('files', material.FILES_MAX)(req, res, err => {
+  if (!err) return next();
+  dropFiles(req);
+  backTo(res, Number(req.params.id), 'chat', MULTER_ERRORS[err.code] || err.message, true);
+}), async (req, res) => {
   const id = Number(req.params.id);
   try {
-    adapt.say(id, req.user.id, req.body.text);
+    if (req.refused?.length) throw new Error(`${req.refused.join(', ')}: send a photo (JPG, PNG, WebP), a video (MP4, MOV, WebM) or a sound (MP3, M4A, WAV, AAC).`);
+    const files = await material.inspect(req.files || []);
+    adapt.say(id, req.user.id, req.body.text, files);
     jobs.spawn(adapt.answer(id));
     res.redirect(`/radar/${id}#chat`);
-  } catch (e) { backTo(res, id, 'chat', e.message, true); }
+  } catch (e) { dropFiles(req); backTo(res, id, 'chat', e.message, true); }
+});
+
+radar.get('/radar/:id/material/:file', requireUser, (req, res) => {
+  const f = /^\d+$/.test(req.params.id) ? material.fileOf(Number(req.params.id), req.params.file) : null;
+  if (!f) return res.status(404).end();
+  res.type(f.mime || path.extname(f.file)).sendFile(path.basename(f.file), { root: UPLOAD_DIR }, err => { if (err && !res.headersSent) res.status(404).end(); });
 });
 
 radar.post('/radar/:id/chat/retry', requireUser, adaptLimit, (req, res) => {

@@ -293,6 +293,13 @@ main .count { display: inline-flex; align-items: center; justify-content: center
 .msg details.plan > summary { cursor: pointer; }
 .msg form { margin-top: var(--s3); }
 .chat-form textarea { resize: vertical; }
+.chat-form input[type="file"] { display: block; margin-top: var(--s1); max-width: 100%; }
+.mat-list { display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: var(--s3); }
+.mat { margin: 0; width: 180px; max-width: 100%; }
+.mat img, .mat video { display: block; width: 100%; max-height: 240px; object-fit: contain; background: var(--surface); border-radius: var(--r); border: 1px solid var(--line); }
+.mat audio { display: block; width: 100%; }
+.mat figcaption { margin-top: var(--s1); overflow-wrap: anywhere; }
+.media-list li { padding: var(--s1) 0; }
 .deep-actions form.row select { flex: 0 0 auto; width: auto; }
 .page-head .lead a { overflow-wrap: anywhere; }
 @media (max-width: 720px) {
