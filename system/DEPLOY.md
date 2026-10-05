@@ -190,6 +190,7 @@ Save `ENGINE_SECRET_KEY` in your password manager too. Without it the TikTok tok
 | `TIKTOK_SCOPES` | from the Mac | The scopes asked for |
 | `CLOUDFLARE_ACCOUNT_ID` | from the Mac | The Cloudflare account videos are billed to |
 | `CLOUDFLARE_API_TOKEN` | **the new token from step 1** | Paid videos, read by the Hypit worker |
+| `PIXABAY_API_KEY` | from the Mac | Free stock clips (lib/stock.js). Without it, the stock buttons say it is missing |
 | `ENGINE_TUNNEL` | `off` | No ngrok on a server, if anyone runs `npm run up` there |
 | `ENGINE_HYPIT_BIN` | only with pnpm | The full path of `hypit` |
 | `ENGINE_CHROME` | only if needed | Another Chrome for carousels |

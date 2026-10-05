@@ -14,7 +14,7 @@ import { cleanBox } from './clean.js';
 import { limit } from '../lib/ratelimit.js';
 import * as anatomy from '../lib/anatomy.js';
 import * as patterns from '../lib/patterns.js';
-import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor, originalForm } from './productions.js';
+import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor, originalForm, stockForm } from './productions.js';
 import { carouselsFor, startForm as carouselForm } from './carousels.js';
 import * as adapt from '../lib/adapt.js';
 import { UPLOAD_MAX_SECONDS } from '../lib/production.js';
@@ -250,14 +250,19 @@ function adaptationsView(a, i) {
   const base = (a.adaptations || []).map((x, n) => ({ x, n })).filter(e => !e.x?.deep);
   if (!base.length) return '';
   const latest = latestByAdaptation(i.id);
+  const uploads = uploadsFor(i.id);
   return html`<h3 id="adaptations">FeedMe adaptations</h3>
     <p class="small muted">The strongest first, written from the Brand brain and the ADC notes. Write the shot list for one, with or without BLOB, then generate its video; or adapt your own footage or photo with it. "Adapt in detail" below writes fuller ones.</p>
     <div class="cards">${base.map(({ x, n }) => html`<div class="card adaptation-card">
       <b>${n + 1}. ${x.title}</b> ${x.mascot ? html`<span class="pill">BLOB fits</span>` : ''}<p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p>
       ${productionLine(latest[n])}
       ${!latest[n] || ['draft', 'error'].includes(latest[n].status) ? developForm(i.id, n, x, latest[n]) : html`<p class="small"><a href="/productions/${latest[n].id}">Open the production</a></p>`}
+      <details><summary class="small">Or make it from stock clips, free</summary>${stockPart(i.id, n, uploads)}</details>
     </div>`)}</div>`;
 }
+
+// Free stock clips for one adaptation (lib/stock.js), with what was already made from them.
+const stockPart = (itemId, n, uploads) => html`${uploads.filter(p => p.adaptation === n && p.upload_source === 'stock').map(p => productionLine(p))}${stockForm(itemId, n)}`;
 
 // Your own footage or photo for one adaptation: what the team shot from its film list.
 const ownUploadForm = (itemId, n, x) => html`<form method="post" action="/productions/upload" enctype="multipart/form-data" class="stack">
@@ -270,7 +275,8 @@ const ownUploadForm = (itemId, n, x) => html`<form method="post" action="/produc
 function deepCard(i, x, n, latest, uploads) {
   const prod = latest[n];
   const generate = html`${productionLine(prod)}${!prod || ['draft', 'error'].includes(prod.status) ? developForm(i.id, n, x, prod) : html`<p class="small"><a href="/productions/${prod.id}">Open the production</a></p>`}`;
-  const own = html`${uploads.filter(p => p.adaptation === n && p.upload_source !== 'original').map(p => productionLine(p))}${ownUploadForm(i.id, n, x)}`;
+  const own = html`${uploads.filter(p => p.adaptation === n && !['original', 'stock'].includes(p.upload_source)).map(p => productionLine(p))}${ownUploadForm(i.id, n, x)}`;
+  const stock = html`<details><summary class="small">Or make it from stock clips, free</summary>${stockPart(i.id, n, uploads)}</details>`;
   const shoot = x.route === 'film' || x.route === 'photo';
   // The team asked for the save's own video (the chat's route "original"): that comes first.
   const original = x.route === 'original'
@@ -283,10 +289,10 @@ function deepCard(i, x, n, latest, uploads) {
     <h3>${n + 1}. ${x.title}</h3>
     <div class="tags">${adapt.tags(x)}</div>
     ${adapt.detailView(x)}
-    <div class="deep-actions">${original ? html`${original}<details><summary class="small">Or adapt your own footage or photo</summary>${own}</details><details><summary class="small">Or make it with AI footage</summary>${generate}</details>`
+    <div class="deep-actions">${original ? html`${original}<details><summary class="small">Or adapt your own footage or photo</summary>${own}</details><details><summary class="small">Or make it with AI footage</summary>${generate}</details>${stock}`
     : slides ? html`${slides}<details><summary class="small">Or adapt a single photo or video</summary>${own}</details>` : shoot
-    ? html`<h4>Shot it? Adapt your footage or photo</h4>${own}<details><summary class="small">Or make it with AI footage</summary>${generate}</details>`
-    : html`<h4>Make it with AI footage</h4>${generate}<details><summary class="small">Or adapt your own footage or photo</summary>${own}</details>`}</div>
+    ? html`<h4>Shot it? Adapt your footage or photo</h4>${own}<details><summary class="small">Or make it with AI footage</summary>${generate}</details>${stock}`
+    : html`<h4>Make it with AI footage</h4>${generate}<details><summary class="small">Or adapt your own footage or photo</summary>${own}</details>${stock}`}</div>
   </article>`;
 }
 

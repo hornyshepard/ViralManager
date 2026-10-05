@@ -722,6 +722,82 @@ cta (the end-card line, at most 5 words), caption (the post caption, under 150 c
   return cleanOverlay(r, duration, kbNotes);
 }
 
+// ---------------------------------------------------------------- stock clips (lib/stock.js)
+// Free footage for a plan: Claude splits it into moments and writes what each one shows, with short search terms; code
+// searches the stock library; Claude then looks at the clips found (three frames of each) for fit, logos and faces, and
+// picks the best second to start from. The free test of 5 Oct 2026 showed the library ignores long phrases (a search for
+// "food delivery at door" returned birds and the moon), so the terms are one or two plain English words.
+export const STOCK = { moments: 6, minMoment: 1.5, maxMoment: 4, terms: 3 };
+const TERM = /[^a-z0-9 ]+/g;
+export const stockTerm = t => str(t, 40).toLowerCase().replace(TERM, ' ').replace(/\b(feedme|feed me|blob|feedmeplzthanks)\b/g, ' ').replace(/\s+/g, ' ').trim()
+  .split(' ').slice(0, 3).join(' ');
+// Moments cover the whole length with no gap: the first starts at 0, each ends where the next starts, the last at the end.
+// One shorter than a second is merged into the one before it.
+export function cleanStockPlan(r, duration) {
+  const d = Number(duration) || 10;
+  const raw = arr(r?.moments, STOCK.moments + 2).map(m => ({ start: Math.min(d, Math.max(0, Number(m?.start) || 0)), shows: str(m?.shows, 200).trim(),
+    terms: [...new Set(arr(m?.terms, STOCK.terms + 2).map(stockTerm).filter(Boolean))].slice(0, STOCK.terms) }))
+    .filter(m => m.terms.length).sort((a, b) => a.start - b.start);
+  const out = [];
+  for (const m of raw) {
+    const last = out.at(-1);
+    if (last && m.start - last.start < 1) continue;
+    out.push({ ...m });
+  }
+  const list = out.slice(0, STOCK.moments);
+  while (list.length > 1 && d - list.at(-1).start < 1) list.pop();
+  if (!list.length) return [];
+  list[0].start = 0;
+  const r1 = v => Math.round(v * 10) / 10;
+  return list.map((m, i) => ({ ...m, start: r1(m.start), end: r1(i + 1 < list.length ? list[i + 1].start : d) }));
+}
+
+export async function planStock({ source, duration, words = null }) {
+  if (modes.claude === 'demo') {
+    const cuts = duration > 9 ? [0, duration * 0.3, duration * 0.6] : [0, duration / 2];
+    const demo = [['smartphone', 'phone hand'], ['fridge', 'kitchen'], ['french fries', 'burger']];
+    return cleanStockPlan({ moments: cuts.map((start, i) => ({ start, shows: `[demo] moment ${i + 1}`, terms: demo[i % demo.length] })) }, duration);
+  }
+  const r = await ask(`${source}
+
+${words?.beats?.length ? `The words on screen, already written (they stay): ${words.beats.map(b => `${b.start}-${b.end} s "${b.text}"`).join(' · ')}${words.cta ? ` · end card "${words.cta}"` : ''}\n\n` : ''}This piece is made from free stock video clips (Pixabay), cut together to ${duration} s at 9:16, with the words above typeset over them. Split it into moments and say what each clip must show.
+- 2 to ${STOCK.moments} moments, each ${STOCK.minMoment} to ${STOCK.maxMoment} s, in order, covering 0 to ${duration} s with no gaps. Keep the beats' times where they are given.
+- shows: ONE subject a stock library has many clips of, at most 8 words ("a hand opening an empty fridge", "fries in a paper cone"). Not a composed scene: no lighting, props or background details, which no stock clip matches. Rare things get a common stand-in (a takeout bag on a bed becomes "a burger close-up").
+- terms: ${STOCK.terms} searches, each ONE or TWO plain English words a stock library tags clips with. The first is the most exact (the subject, plus a setting word only when it matters: "empty fridge", "phone night"); the others are broader fallbacks ("refrigerator", "smartphone"). Never a phrase or a sentence: the library ignores long searches. No brand names, no FeedMe, no mascot.
+- What stock libraries have plenty of: food close-ups, cooking, fries, burgers, pizza, noodles, phones and hands, kitchens, fridges, city streets, canals, bikes, people eating, friends at a table.
+- Each moment's clip comes from a different stranger's camera, so the same person never appears twice: build a story on objects, food, hands and places, not on one character.
+- A person in a clip is a scene, never a customer who recommends FeedMe.
+Return a JSON object with key moments: array of {start (seconds), shows, terms (array of ${STOCK.terms} strings)}.`, { maxTokens: 3000, task: 'stock_plan', effort: 'low' });
+  return cleanStockPlan(r, duration);
+}
+
+// One verdict per clip: fit (0 = wrong, 3 = exactly what the moment needs), brands (logos, brand names or packaging text
+// that can be read; empty when none), face (a person who can be recognised) and best (which of the three frames is the
+// best place to start). `clips` is in the same order as `images`.
+export function cleanStockCheck(r, count) {
+  const byImage = new Map(arr(r?.clips, 100).map(c => [Number(c?.image), c]));
+  return Array.from({ length: count }, (_, i) => {
+    const c = byImage.get(i + 1);
+    if (!c) return null;
+    return { fit: Math.min(3, Math.max(0, Math.round(Number(c.fit) || 0))), brands: str(c.brands, 120).trim().replace(/^(none|no|-)$/i, ''),
+      face: c.face === true, best: [0, 1, 2].includes(Number(c.best)) ? Number(c.best) : 1, note: str(c.note, 160).trim() };
+  });
+}
+
+export async function checkStock({ clips, images }) {
+  if (modes.claude === 'demo') return clips.map((c, i) => ({ fit: i % 3 === 0 ? 3 : 2, brands: '', face: false, best: 1, note: '[demo] not checked' }));
+  const r = await ask(`Above are ${images.length} stock video clips, one image each. Each image shows three frames of the clip side by side, at the times given, cut to 9:16 as the video will show them.
+${clips.map((c, i) => `Image ${i + 1}: moment ${c.moment + 1} (${c.start}-${c.end} s) must show "${c.shows}"; frames at ${c.at.map(t => `${t} s`).join(', ')}.`).join('\n')}
+For each image say:
+- fit: 0 to 3, how well the clip shows what its moment needs (0 wrong subject, 3 exactly it). Judge what you see, not the search words.
+- brands: any logo, brand name or packaging text that can be read (for example "Nike shoes", "noodle cup label"); empty when none.
+- face: true when a person can be recognised.
+- best: 0, 1 or 2, the frame where the clip should start so the moment shows its subject best.
+- note: at most 12 words when something matters (blurry, dark, the subject leaves the frame); else empty.
+Return a JSON object with key clips: array of {image (its number), fit, brands, face, best, note}.`, { maxTokens: 6000, images, task: 'stock_check', effort: 'low' });
+  return cleanStockCheck(r, clips.length);
+}
+
 // ---------------------------------------------------------------- variants of a finished piece (lib/production.js, iterate)
 // One thing changes and the rest stays (creative/5-refine/refine-iterate.md; system/CONTENT-BRAIN.md, phase 4: one
 // material build, many variants). The footage and the timing stay for every axis but style: a new style needs new
