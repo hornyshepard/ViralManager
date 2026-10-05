@@ -31,6 +31,7 @@ import * as qa from './qa.js';
 import * as song from './song.js';
 import * as voice from './voice.js';
 import * as swaptest from './swaptest.js';
+import * as endClip from './end-clip.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -51,6 +52,16 @@ addColumn('productions', 'song_rights_by', 'INTEGER');
 for (const c of ['voice_id', 'voice']) addColumn('productions', c, 'TEXT');
 // 'original' when the footage is the Radar save's own video (fromOriginal); empty for the team's own upload.
 addColumn('productions', 'upload_source', 'TEXT');
+// The brand end clip a generated video was made with (lib/end-clip.js): { file, duration }, or empty.
+addColumn('productions', 'end_clip', 'TEXT');
+// How long a production's video is: a generated one also plays the brand end clip after its shot list.
+export const lengthOf = p => Math.round(((Number(p?.duration) || 0) + (p?.kind === 'generate' ? Number(json(p.end_clip, null)?.duration) || 0 : 0)) * 10) / 10;
+// The piece's anchor (what only FeedMe has, claude.ANCHOR_SPEC): the first of `sources` that names one, for the shot
+// list and the words over an upload.
+export function anchorOf(...sources) {
+  const x = sources.find(s => String(s?.anchor || '').trim());
+  return x ? { anchor: x.anchor, anchor_words: x.anchor_words || '' } : null;
+}
 
 export const HYPIT_DIR = path.resolve(process.env.ENGINE_HYPIT_DIR || path.join(ROOT, '..', 'production', 'hypit'));
 const HYPIT_BIN = process.env.ENGINE_HYPIT_BIN || 'hypit';
@@ -218,7 +229,7 @@ export async function writeScript(id) {
     const sc = await trace.context({ task: 'script', ref_id: item.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
-        source: radarSource(a, ad, { duration: p.duration }), learnings: learningsText() });
+        source: radarSource(a, ad, { duration: p.duration }), anchor: anchorOf(ad), learnings: learningsText() });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });
@@ -327,11 +338,19 @@ async function runGenerated(id) {
     const sc = json(p.script);
     const made = p.voice_id ? await voice.make(p, sc, { runner, uploadDir: UPLOAD_DIR,
       project: lines => writeProject(id, () => hypitSource.voiceSource(lines, p.voice_id), { name: `p${id}-voice` }).runFile }) : null;
-    const project = writeProject(id, ({ dir, assets }) => hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets,
-      voice: made && { lines: made.lines.map((l, i) => {
-        fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(dir, 'assets', `voice-${i + 1}.mp3`));
-        return { ...l, src: `../assets/voice-${i + 1}.mp3` };
-      }) } }));
+    // The brand end clip, when one is set, as the last shot: the project gets its own copy of the file.
+    const clip = endClip.current();
+    run('UPDATE productions SET end_clip = ? WHERE id = ?', clip ? JSON.stringify({ file: clip.file, duration: clip.duration }) : null, id);
+    const project = writeProject(id, ({ dir, assets }) => {
+      const tail = clip && `end-clip${path.extname(clip.file)}`;
+      if (tail) fs.copyFileSync(endClip.fileOf(clip), path.join(dir, 'assets', tail));
+      return hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets,
+        endClip: tail && { src: `../assets/${tail}`, duration: clip.duration, audio: clip.audio },
+        voice: made && { lines: made.lines.map((l, i) => {
+          fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(dir, 'assets', `voice-${i + 1}.mp3`));
+          return { ...l, src: `../assets/voice-${i + 1}.mp3` };
+        }) } });
+    });
     const buildId = await buildVideo(id, project);
     await finish(id, await collect(get(id), buildId), costOf(p), buildId);
   } catch (e) { fail(id, e); }
@@ -485,7 +504,7 @@ export async function runUpload(id) {
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeOverlay({ brand: brandText(), kind: p.upload_kind, duration: p.duration,
         images: await pictureFor(file, p.upload_kind, p.duration), adaptation: ad, source: found ? radarSource(found.analysis, ad, { duration: p.duration }) : '',
-        kbNotes, learnings: learningsText() });
+        anchor: anchorOf(ad), kbNotes, learnings: learningsText() });
       trace.finish({ kb_cited: out.kb_refs, items: out.beats.length });
       return out;
     });
@@ -506,7 +525,7 @@ const hex = () => crypto.randomBytes(6).toString('hex');
 export const baseVideo = p => json(p?.outputs, []).find(o => o.kind === 'video' && !o.song) || null;
 export const songVideo = p => json(p?.outputs, []).find(o => o.kind === 'video' && o.song) || null;
 // What a video should have: the production's length, and sound unless it is made from a photo or a silent clip.
-export const expectFor = (p, o) => ({ duration: Number(p.duration) || null,
+export const expectFor = (p, o) => ({ duration: lengthOf(p) || null,
   sound: Boolean(o.song) || p.kind === 'generate' || (p.upload_kind === 'video' && json(p.upload_meta, {}).audio === true) });
 
 // Checks the videos among `outputs` (only the file `only` when given, keeping the earlier results) and makes the contact
@@ -742,7 +761,7 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
   const meta = parent.kind === 'generate' ? await probe(path.join(UPLOAD_DIR, footage)) : json(parent.upload_meta, {});
   if (variantsBusy(parent.id)) throw new Error('Variants of this video are still being made. Wait for them to finish.');
   return Array.from({ length: n }, (_, i) => insert(['kind', 'title', 'duration', 'upload', 'upload_kind', 'upload_meta', 'status', 'stage', 'variant_note', ...SONG],
-  ['variant', parent.title, parent.duration, linkUpload(footage, 'src'), kind, JSON.stringify(meta), 'writing', 'Claude is writing the variants',
+  ['variant', parent.title, lengthOf(parent), linkUpload(footage, 'src'), kind, JSON.stringify(meta), 'writing', 'Claude is writing the variants',
     axis === 'offer' ? `€${claude.VOUCHERS[i % claude.VOUCHERS.length]} sign-up voucher` : null, ...songOf(parent)]));
 }
 
@@ -771,12 +790,12 @@ async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const own = footageOf(parent);
   const look = own || baseVideo(parent)?.file;
   const kind = own && parent.kind !== 'generate' ? parent.upload_kind : 'video';
-  const images = look ? await pictureFor(path.join(UPLOAD_DIR, path.basename(look)), kind, Number(parent.duration) || 10) : [];
+  const images = look ? await pictureFor(path.join(UPLOAD_DIR, path.basename(look)), kind, lengthOf(parent) || 10) : [];
   const vouchers = axis === 'offer' ? rows.map((r, i) => voucherOf(r) || claude.VOUCHERS[i % claude.VOUCHERS.length]) : [];
   const kbNotes = kb.inspiration('script', [words.title, ...words.beats.map(b => b.text), ad?.title, ad?.hook, AXES[axis].label].join(' '));
   const list = await trace.context({ task: 'iterate', ref_id: parent.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
     playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('iterate') }, async () => {
-    const out = await claude.writeVariants({ brand: brandText(), axis, count: rows.length, note, parent: words, kind, duration: Number(parent.duration) || 10,
+    const out = await claude.writeVariants({ brand: brandText(), axis, count: rows.length, note, parent: words, kind, duration: lengthOf(parent) || 10,
       images, adaptation: ad, source: found ? radarSource(found.analysis, ad) : '', vouchers, taken, kbNotes, learnings: learningsText() });
     trace.finish({ kb_cited: out.filter(Boolean).flatMap(v => v.kb_refs), items: out.filter(Boolean).length });
     return out;
@@ -901,7 +920,8 @@ The lock (capture, light, place, palette), every opening and every prompt follow
     const kbNotes = kb.inspiration('script', [concept.angle, concept.hook, p.variant_note].join(' '));
     const sc = await trace.context({ task: 'script', ref_id: p.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
-      const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot), source, learnings: learningsText() });
+      const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot), source,
+        anchor: anchorOf(json(p.overlay, null), ad), learnings: learningsText() });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });
