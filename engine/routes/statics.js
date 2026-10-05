@@ -128,6 +128,8 @@ function designForm(p, d) {
       <label>Colour of the Minimal layout <select name="colour">${Object.entries(statics.COLOURS).map(([k, l]) => html`<option value="${k}" ${d.colour === k ? raw('selected') : ''}>${l}</option>`)}</select></label>
       <label class="check"><input type="checkbox" name="mascot" value="1" ${d.mascot ? raw('checked') : ''} ${statics.blobReady() ? '' : raw('disabled')}>
         <span>Add BLOB${statics.blobReady() ? '' : html` <span class="small muted">(its reference sheet is not on this machine)</span>`}</span></label>
+      <label class="check"><input type="checkbox" name="wordmark" value="1" ${d.wordmark ? raw('checked') : ''}>
+        <span>Show the name "Feed Me"</span></label>
       <label class="check"><input type="checkbox" name="face" value="1" ${d.face ? raw('checked') : ''}>
         <span>Sign with the face <span class="small muted">(the brand book's wink, beside "Feed Me")</span></span></label>
       ${ai ? html`<label class="check span2"><input type="checkbox" name="no_ai_customer" value="1" ${d.no_ai_customer ? raw('checked') : ''}> The AI-made picture shows no AI person as a customer.</label>` : ''}

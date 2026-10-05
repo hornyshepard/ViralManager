@@ -107,7 +107,7 @@ test('the shot list prompt follows the branding level: a branded one names the a
   const off = prompts.at(-1);
   assert.match(off, /Branding: branded\. Its anchor \(what only FeedMe has\): group ordering \("one swipe each"\)\. The anchor must be seen or said within the piece/);
   for (const code of claude.BRAND_CODES) assert.ok(off.includes(code), `the codes include ${code}`);
-  assert.match(off, /"feed me pls, thanks"/);
+  assert.match(off, /"feed me plz, thanks"/);
   assert.match(off, /the end card "Stop scrolling\. Just eat\."/);
   assert.match(off, /never show a phone screen or a logo/, 'AI shots still show no screen');
   assert.doesNotMatch(off.split('The anchor must be seen')[1].split('\n')[0], /BLOB/, 'no BLOB among the codes without the tick');

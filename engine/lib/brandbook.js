@@ -19,7 +19,9 @@ export const COLOURS = {
   butter: '#F6E7C3', yellow: '#FFE22D', mint: '#6ED274', sky: '#4BC6FA', orange: '#FF9A38', lilac: '#C2A3FA', tagRed: '#CD2622',
 };
 // The face, the brand's signature (p. 5): the original vector, with its own ink and tongue pink. Never redrawn or recoloured.
-export const FACE = { file: path.join(ROOT, 'public', 'feedme', 'face.svg'), url: '/static/feedme/face.svg', ink: '#010101', tongue: '#FF5087', ratio: 88.05 / 61.35 };
+// appIcon is the face on its cream square, 512 px.
+export const FACE = { file: path.join(ROOT, 'public', 'feedme', 'face.svg'), url: '/static/feedme/face.svg', ink: '#010101', tongue: '#FF5087', ratio: 88.05 / 61.35,
+  appIcon: '/static/feedme/app-icon.png' };
 // Lilita One for display, Onest for reading (p. 10-11): from Google Fonts, under the SIL Open Font License
 // (public/fonts/*-OFL.txt). Lilita One has one weight. Onest is variable, 100 to 900, for Chrome (the statics);
 // Onest-Bold.ttf is its weight 700 cut as a static file with fontTools, for Hypit (the videos).
@@ -58,9 +60,10 @@ export function emWidth(text, font = 'display') {
 }
 export const NAME = { everyday: 'Feed Me', full: 'feedmeplzthanks', site: 'feedmeplzthanks.com', tagline: 'Stop scrolling. Just eat.' };
 
-// The mascot is not in the brand book. BLOB is the team's own, and goes into a piece only when a person asks for it or
-// ticks it (lib/statics.js, lib/shots.js).
-export const MASCOT = { name: 'BLOB', inBook: false, sheet: 'production/hypit/assets/blob-sheet.png', picture: 'production/brand/mascot.png' };
+// The mascot is not in the brand book. BLOB is the team's own and separate from the face (Dumitru, 5 Oct 2026). The face
+// and BLOB are always optional: each goes into a piece only when a person asks for it or ticks it.
+// (production/brand/mascot.png, despite its name, is the face as the app icon, kept for the old Python scripts.)
+export const MASCOT = { name: 'BLOB', inBook: false, sheet: 'production/hypit/assets/blob-sheet.png' };
 
 // What the book says, as reference for people (shown on /brand/book). Its own words, shortened; each names its pages.
 export const CHAPTERS = [
@@ -85,7 +88,8 @@ export function kitText() {
     `- Typefaces (p. 10-11): ${TYPE.display} for display (headlines, the name, totals), ${TYPE.reading} for reading (text, prices, labels). The platform has both and draws the statics and the video words with them.`,
     `- The face, the brand's mark and monogram (p. 5): one open eye, one wink, a smile and a pink tongue (ink ${FACE.ink}, tongue ${FACE.tongue}). The original vector is engine/public/feedme/face.svg; as the app icon it sits on a cream square. Use the file; never redraw or generate it.`,
     `- The name (p. 2): ${NAME.everyday} every day; ${NAME.full} in full (one word, lowercase, with "plz"); the site ${NAME.site}. The tagline: "${NAME.tagline}"`,
-    `- The mascot: the brand book has none. ${MASCOT.name} is the team's mascot, used only when a person asks for it or ticks it (reference sheet ${MASCOT.sheet}).`,
+    `- The mascot: the brand book has none. ${MASCOT.name} is the team's mascot, separate from the face (reference sheet ${MASCOT.sheet}).`,
+    '- Always optional, never required: the face (the logo) and BLOB go into a piece only when a person asks for them or ticks them.',
   ].join('\n');
 }
 

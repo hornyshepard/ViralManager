@@ -160,7 +160,7 @@ export const teamBlock = t => (String(t || '').trim() ? `\n${TEAM_CHOICES}\n${St
 // unique."): a piece may carry a FeedMe anchor, or be a relatable, human piece with little or no brand. The team decides.
 const RULEBOOK = 'FeedMe rulebook (the brand: it comes first, and it wins when anything below disagrees with it):';
 const PLAYBOOK = "Creative playbook (how this team writes). Use its methods, not its example lines: never reuse an example's words or situation. When it disagrees with the rulebook, the rulebook wins.";
-export const ANCHOR_SPEC = `anchor (what only FeedMe has that this piece is built on, when it has one, taken from the rulebook: what the app does, a code that carries meaning such as the name play or the mascot, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none)`;
+export const ANCHOR_SPEC = `anchor (what only FeedMe has that this piece is built on, when it has one, taken from the rulebook: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none)`;
 const ANCHOR_RULE = 'Branding is a choice per piece: some pieces carry a FeedMe anchor, others are just relatable or funny, with little or no brand. Both are fine; mix them. Name the anchor when a piece has one.';
 const cleanAnchor = x => ({ anchor: str(x?.anchor, 160).trim(), anchor_words: str(x?.anchor_words, 200).trim() });
 // How branded a piece is, chosen by the team per piece (productions.branding). "Light" is the default.
@@ -173,7 +173,7 @@ const noAnchor = a => !a.anchor || /^none\b/i.test(a.anchor);
 // The anchor in the piece itself, for the shot list and the words over an upload, at the piece's branding level.
 // Found on 5 Oct 2026: production #7 had nothing FeedMe in the frame. That is fine for a human piece and wrong for a
 // branded one, so the team picks. BLOB is a code only when a person ticked it.
-export const BRAND_CODES = ['the name play "feed me pls, thanks"', 'the swipe gesture', 'Surprise me', 'group ordering', 'the end card "Stop scrolling. Just eat."'];
+export const BRAND_CODES = ['the name play "feed me plz, thanks"', 'the swipe gesture', 'Surprise me', 'group ordering', 'the end card "Stop scrolling. Just eat."'];
 export function anchorRule(anchor, { mascot = false, branding = BRANDING_DEFAULT } = {}) {
   const a = cleanAnchor(anchor);
   const codes = [...BRAND_CODES, ...(mascot ? ['BLOB'] : [])];
@@ -818,7 +818,7 @@ export const VARIANT_AXES = {
   tov: { label: 'Tone of voice', free: true, hint: 'each in another tone that still fits the Voice',
     brief: 'the tone of voice: each variant says the same thing in a different tone that still fits the rulebook\'s Voice (for example lowercase meme, deadpan, hype, wholesome). variant_note names the tone.' },
   style: { label: 'Style', free: false, hint: 'a new look needs new footage',
-    brief: 'the visual style of new footage: how it is filmed or drawn (for example a phone POV at night with the flash on, stop-motion on a table, BLOB as a doodle in a real place). variant_note describes the style in one plain sentence a shot list can follow; the words fit that style.' },
+    brief: 'the visual style of new footage: how it is filmed or drawn (for example a phone POV at night with the flash on, stop-motion on a table, a doodle drawn over a real place). BLOB, the mascot, only when the team\'s note asks for it. variant_note describes the style in one plain sentence a shot list can follow; the words fit that style.' },
 };
 export const VOUCHERS = [5, 10, 15];
 export const VARIANTS_MAX = 5;
@@ -898,7 +898,7 @@ export function cleanOffer(r, { parent, duration, voucher, kbNotes = [] }) {
 const DEMO_NOTES = {
   pain: ['[demo] "choosing is part of the fun"', '[demo] the group chat never decides', '[demo] all delivery apps are the same', '[demo] endless menus', '[demo] the same three orders'],
   tov: ['lowercase meme', 'deadpan', 'hype', 'wholesome', 'chaotic group chat'],
-  style: ['[demo] a phone POV at night with the flash on', '[demo] stop-motion on a kitchen table', '[demo] BLOB as a doodle in a real student kitchen', '[demo] a flash-lit photo dump', '[demo] one top-down shot of the table'],
+  style: ['[demo] a phone POV at night with the flash on', '[demo] stop-motion on a kitchen table', '[demo] a doodle drawn over a real student kitchen', '[demo] a flash-lit photo dump', '[demo] one top-down shot of the table'],
 };
 // `branding` is the parent's level (a variant inherits it), and `anchor` the parent's, when it has one.
 export async function writeVariants({ brand, axis, count = 3, note = '', parent, kind = 'video', duration, images = [], adaptation = null, source = '', vouchers = [], taken = [], kbNotes = [], learnings = '', teamChoices = '',
@@ -1064,7 +1064,7 @@ ${brand}
 
 The team asked to make these pieces more FeedMe ("Make it more FeedMe"). Rewrite each one so that only FeedMe could post it.
 - Keep its idea, its job and its length.
-- Rebuild the quoted words around a FeedMe anchor from the rulebook: what the app does, the name play, the mascot, the common enemy, or a feature from the Offer section. Putting the name or the logo on it is not enough.
+- Rebuild the quoted words around a FeedMe anchor from the rulebook: what the app does, the name play, the common enemy, or a feature from the Offer section. Putting the name or the logo on it is not enough, and never add BLOB or the logo: a person decides when they appear.
 - Write in the rulebook's Voice. Claim nothing the rulebook does not.
 
 ${list}
@@ -1252,7 +1252,7 @@ MOFU (they know the problem: show FeedMe's answer) and BOFU (they know FeedMe: g
 - The only deal is the sign-up voucher, worth €5, €10 or €15. An ad names only its own value, never "up to" and never two values; an ad without a voucher names no money.
 - Never name a competitor: say "delivery apps". Attack the experience, never the people.
 - By default no AI-generated person shown as a customer, and no made-up testimonials, reviews or customer quotes: they can mislead viewers. When a piece of this unit already does it, the ad may use it: its checks warn, and the team decides.
-- The creative is a piece of this unit, by its id, when one fits: a finished one first, and boosting its organic post as a Spark Ad before a new upload. "new" only when no piece fits, with a one-line brief (real footage, a screen recording of the app, or BLOB).
+- The creative is a piece of this unit, by its id, when one fits: a finished one first, and boosting its organic post as a Spark Ad before a new upload. "new" only when no piece fits, with a one-line brief (real footage or a screen recording of the app; BLOB and the logo only when the team asked for them).
 - The copy is in the rulebook's Voice. hook: the first line on screen, at most 10 words, said out loud. primary_text: at most ${AD_LIMITS.primary_text} characters, the part shown before "see more", the point first. headline: at most ${AD_LIMITS.headline} characters. No hashtags, no exclamation marks, no dashes.
 - Each ad isolates one variable against one other ad of this set (or the organic post), with equal budgets. Ads on the same piece and body differ only in the hook: up to five hooks on one body.
 ${ANCHOR_RULE}

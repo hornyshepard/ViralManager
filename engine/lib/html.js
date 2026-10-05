@@ -5,9 +5,10 @@ import { ROOT } from './config.js';
 import { one, all } from './db.js';
 import { sprintNext, currentSprint } from './next.js';
 
-// The logo: a file dropped in public/brand/ (logo.svg or logo.png) replaces the mascot everywhere.
+// The logo on the panel and drop pages: FeedMe's face as the app icon (public/feedme/app-icon.png; it is the logo, not
+// BLOB), unless a file is dropped in public/brand/ (logo.svg or logo.png). A drop page shows it only when ticked.
 export const LOGO = ['logo.svg', 'logo.png'].map(f => path.join(ROOT, 'public', 'brand', f)).filter(f => fs.existsSync(f))
-  .map(f => `/static/brand/${path.basename(f)}`)[0] || '/static/mascot.png';
+  .map(f => `/static/brand/${path.basename(f)}`)[0] || '/static/feedme/app-icon.png';
 
 // Vetto marks, exported from Figma as outlined paths (fill = currentColor), inlined so they take the text colour.
 const brandSvg = f => { try { return fs.readFileSync(path.join(ROOT, 'public', 'brand', f), 'utf8').replace(/<svg /, '<svg aria-hidden="true" focusable="false" '); } catch { return ''; } };

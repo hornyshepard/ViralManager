@@ -279,6 +279,7 @@ test('"Make it more FeedMe" on an adaptation: one Claude call on request, with t
   assert.deepEqual(calls.slice(before).map(c => c.task), ['rewrite'], 'one call, and no swap test after it');
   const p = calls.at(-1).prompt;
   assert.match(p, /The team asked to make these pieces more FeedMe \("Make it more FeedMe"\)\. Rewrite each one so that only FeedMe could post it\./);
+  assert.match(p, /what the app does, the name play, the common enemy, or a feature from the Offer section\. Putting the name or the logo on it is not enough, and never add BLOB or the logo/);
   assert.match(p, /^1\. \[concept hook for a video, one on-screen hook\] "hook 2 the chat says anything" \| Uber Eats could post it, because of: "the chat says anything"$/m);
   assert.doesNotMatch(p, /^2\. \[/m);
   const now = adaptations()[n];
@@ -601,6 +602,7 @@ test('the brand book reaches the chat only when the team asks about colours, fon
   assert.match(p, /FEEDME BRAND KIT: facts from FeedMe's brand book, here only because the team's last message asks[\s\S]*It is reference, not a rule: use only the part the team asked for/);
   assert.match(p, /cream #FCF1D4 \(the ground\), ink #16100C \(the structure\), pink #FF2F89/);
   assert.match(p, /The original vector is engine\/public\/feedme\/face\.svg/);
-  assert.match(p, /the brand book has none\. BLOB is the team's mascot, used only when a person asks for it or ticks it/);
+  assert.match(p, /the brand book has none\. BLOB is the team's mascot, separate from the face/);
+  assert.match(p, /Always optional, never required: the face \(the logo\) and BLOB/);
   assert.ok(p.indexOf('FEEDME BRAND KIT') > p.indexOf("THE TEAM'S CHAT"), 'after the team\'s request, never with the rulebook');
 });

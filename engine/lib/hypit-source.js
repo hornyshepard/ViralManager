@@ -412,9 +412,11 @@ ${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot
   const layered = layerParts(layers);
   if (layered) parts.push(layered.svml);
   if (spoken) parts.push(voiceTrack(voice.lines, end));
-  parts.push(textBlock(text, assets));
+  // No words and no end card (the team asked for none): no words track, which Hypit would refuse empty.
+  const words = Boolean(text.beats.length || text.end);
+  if (words) parts.push(textBlock(text, assets));
   if (spoken) parts.push(captionTrack(voice.lines, end));
-  parts.push(FOOT('sound.audio', { clean: true, voice: spoken, cleanAudio: spoken ? 'sound-clean.audio' : 'sound.audio', layers: layered }));
+  parts.push(FOOT('sound.audio', { clean: true, voice: spoken, cleanAudio: spoken ? 'sound-clean.audio' : 'sound.audio', words, layers: layered }));
   return { svml: parts.join('\n'), recipes: recipes({ width: CANVAS.width, captions: spoken, extra: layered?.recipes }), run: CLEAN_RUN };
 }
 
