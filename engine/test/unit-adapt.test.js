@@ -508,7 +508,7 @@ test('asked for the exact video, the chat plans route "original"; it is made fro
   assert.deepEqual(o.beats, [{ start: 0, end: 7.2, text: words, style: 'caption' }], 'one caption, start to end, in TikTok\'s text style');
   assert.equal(o.cta, '', 'no end card unless the team asked for one');
   const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${pid}`, 'authors', 'main.svml'), 'utf8');
-  assert.match(svml, /placement=\{caption-frame\} style=\{beat-caption\} motion=\{pop\} start="0\.1s" end="7\.2s"><typo:P>pov: What im doing at 3am<typo:Break\/>while my order is coming to me<typo:Break\/>hahahah thanks feedme<\/typo:P>/);
+  assert.match(svml, /placement=\{caption-frame\} style=\{beat-caption\} motion=\{pop\} start="0\.1s" end="7\.2s"><typo:P>pov: What im doing at<typo:Break\/>3am while my order is<typo:Break\/>coming to me hahahah<typo:Break\/>thanks feedme<\/typo:P>/);
   assert.doesNotMatch(svml, /id="end"/);
   assert.match(svml, /source-audio="content"/, 'it keeps its own sound');
   page = (await get(`/productions/${pid}`)).text;
@@ -536,4 +536,20 @@ test('the exact words: times scaled to the video, each text held until the next,
   const bare = suppliedSource(media, { ...o, beats: [] }, { assets: 'a' }).svml;
   assert.doesNotMatch(bare, /typo:Track|words\.track/);
   assert.match(bare, /<film:Track source=\{shots\.audio\}\/>/);
+});
+
+// ---------------------------------------------------------------- the brand book: knowledge, looked up when asked
+test('the brand book reaches the chat only when the team asks about colours, fonts, the logo or the mascot', async () => {
+  const kit = /FEEDME BRAND KIT|the brand's mark and monogram|A wink says plenty/;
+  assert.ok(calls.length > 5);
+  for (const c of calls) assert.doesNotMatch(c.prompt, kit, `not in a ${c.task} that did not ask for it`);
+  answers.chat = { reply: 'The end card in cream and ink, the voucher in pink, the face beside the name.', plan: null, needs: [] };
+  await post(`/radar/${itemId}/chat`, { text: 'fa end card-ul in culorile brandului si pune logoul' });
+  await until(() => item().chat_status === 'done');
+  const p = callsOf('chat').at(-1).prompt;
+  assert.match(p, /FEEDME BRAND KIT: facts from FeedMe's brand book, here only because the team's last message asks[\s\S]*It is reference, not a rule: use only the part the team asked for/);
+  assert.match(p, /cream #FCF1D4 \(the ground\), ink #16100C \(the structure\), pink #FF2F89/);
+  assert.match(p, /The original vector is engine\/public\/feedme\/face\.svg/);
+  assert.match(p, /the brand book has none\. BLOB is the team's mascot, used only when a person asks for it or ticks it/);
+  assert.ok(p.indexOf('FEEDME BRAND KIT') > p.indexOf("THE TEAM'S CHAT"), 'after the team\'s request, never with the rulebook');
 });
