@@ -193,13 +193,10 @@ test('your own video: variants per axis in demo mode, with the swap verdicts, on
   assert.ok(tones.every(v => v.status === 'done' && v.song_kind === 'tiktok' && v.song_title === 'Espresso'));
   assert.ok(tones.every(v => v.radar_item_id === itemId && v.adaptation === 1 && v.upload_kind === 'video'));
   assert.equal(JSON.parse(tones[0].upload_meta).audio, true);
-  // The demo judge says any brand could post the third hook: it is rewritten once, judged again, and the better one stays.
-  assert.deepEqual(tones.map(v => JSON.parse(v.swap_test).verdict), ['ours', 'category', 'ours'], 'one swap test over the hooks, then one on the rewrite');
+  // The demo judge says any food app, then any brand, could post the second and third hooks: a measure, nothing is rewritten.
+  assert.deepEqual(tones.map(v => JSON.parse(v.swap_test).verdict), ['ours', 'category', 'anyone'], 'one swap test over the hooks');
   assert.equal(JSON.parse(tones[1].swap_test).words, JSON.parse(tones[1].overlay).beats[0].text.split(/\s+/).slice(0, 3).join(' '), 'judged on the hook');
-  assert.deepEqual(tones.map(v => v.swap_rewrite && JSON.parse(v.swap_rewrite).kept), [null, null, 'rewrite'], 'only the hook any brand could post');
-  const redo = JSON.parse(tones[2].swap_rewrite);
-  assert.equal(redo.before.verdict, 'anyone');
-  assert.equal(JSON.parse(tones[2].overlay).beats[0].text, redo.to, 'the new hook is the one on screen');
+  assert.deepEqual(tones.map(v => v.swap_rewrite), [null, null, null], 'never rewritten by itself');
 
   const pains = await iterate(id, 'pain', 2);
   assert.ok(pains.every(v => v.status === 'done' && v.variant_note && !v.variant_note.startsWith('€')));
@@ -210,9 +207,13 @@ test('your own video: variants per axis in demo mode, with the swap verdicts, on
   for (const v of [...tones, ...pains]) assert.match(card, new RegExp(`<a href="/productions/${v.id}"><b>#${v.id}</b>`));
   assert.match(card, /<span class="pill">Tone of voice<\/span> deadpan/);
   assert.match(card, /<span class="pill">Pain point<\/span>/);
-  assert.match(card, /<span class="pill ok">only FeedMe<\/span>/);
-  assert.match(card, /<span class="pill warn">any food app<\/span>/);
-  assert.match(card, /rewritten after the swap test, before: "/);
+  assert.match(card, /How branded: <span class="pill ">only FeedMe<\/span>/);
+  assert.match(card, /How branded: <span class="pill ">any food app<\/span>/);
+  assert.match(card, /How branded: <span class="pill ">any brand<\/span>/);
+  assert.doesNotMatch(card, /rewritten after the swap test/);
+  assert.ok(card.includes(`action="/productions/${tones[2].id}/more-feedme"`) && !card.includes(`action="/productions/${tones[0].id}/more-feedme"`),
+    '"Make it more FeedMe" where another brand could post it');
+  assert.match(card, /then the swap test says how branded their hooks are\. Variants keep this video's branding level \(Light\) and its end clip choice\./);
   assert.match(card, /Checks: <span class="pill (ok|warn|bad)">/);
   assert.match(card, /Song: TikTok sound: Espresso/);
   assert.match(card, /<video src="\/productions\/\d+\/file\/0"/);
@@ -220,7 +221,7 @@ test('your own video: variants per axis in demo mode, with the swap verdicts, on
   assert.match(card, /<span class="count">5<\/span>/);
   const vpage = (await get(`/productions/${tones[1].id}`)).text;
   assert.match(vpage, new RegExp(`Variant of <a href="/productions/${id}">#${id}</a> \\(tone of voice\\)</b> · deadpan`));
-  assert.match(vpage, /Swap test on its hook: <span class="pill warn">any food app<\/span>/);
+  assert.match(vpage, /How branded: <span class="pill ">any food app<\/span>/);
   assert.match(vpage, /Variant · tone of voice/);
   const list = (await get('/productions')).text;
   assert.match(list, new RegExp(`<a href="/productions/${id}">Variant of #${id}</a><span class="meta">Tone of voice</span>`));
@@ -309,6 +310,7 @@ async function stubbed(answer, fn) {
   const calls = [];
   modes.claude = 'real';
   globalThis.fetch = async (url, opts = {}) => {
+    if (!String(url).startsWith('https://api.anthropic.com/')) return realFetch(url, opts);
     const c = JSON.parse(opts.body).messages[0].content;
     const prompt = typeof c === 'string' ? c : c.at(-1).text;
     calls.push(prompt);
@@ -351,41 +353,62 @@ test('an offer variant changes only the voucher: the parent\'s hook and beats st
   assert.deepEqual(hook.checks, []);
 });
 
-test('a variant hook any brand could post is rewritten once, with the judge\'s words, then judged again; the better one stays', async () => {
-  const swaps = [];
+test('a variant hook any brand could post is judged, not rewritten; "Make it more FeedMe" rewrites it on request and renders it again, and Undo brings it back', async () => {
+  const REQ = /The team asked to make these pieces more FeedMe/;
   let ids;
   const calls = await stubbed(p => {
-    if (/THE SWAP TEST/.test(p)) {
-      swaps.push(p);
-      return judged(p).map(({ n, text }) => (/swipe/.test(text) ? { n, verdict: 'ours', anchor: 'swipe' } : { n, verdict: 'anyone', who: 'a spa', words: text.split(' ').slice(0, 3).join(' ') }));
-    }
-    if (/These pieces failed the swap test/.test(p)) {
-      return [{ n: 1, text: 'one swipe and the night is calm', anchor: 'the swipe', anchor_words: 'one swipe', changed: 'built on the swipe' },
-        { n: 2, text: 'treat yourself tonight, you earned it', changed: 'warmer' }];
-    }
+    if (/THE SWAP TEST/.test(p)) return judged(p).map(({ n, text }) => (/swipe/.test(text) ? { n, verdict: 'ours', anchor: 'swipe' } : { n, verdict: 'anyone', who: 'a spa', words: text.split(' ').slice(0, 3).join(' ') }));
     return ['a calm night in', 'treat yourself tonight', 'swipe and stop deciding'].map((text, i) => ({ title: `t${i + 1}`, beats: [{ start: 0.2, end: 2.6, text }],
       cta: 'just eat', caption: 'c', variant_note: `tone ${i + 1}`, anchor: 'the feed', anchor_words: 'feed' }));
   }, async () => {
     ids = await production.createVariants(parent.id, { axis: 'tov', count: 3 });
     await production.runVariants(parent.id, ids);
   });
-  assert.equal(calls.length, 4, 'the batch, the swap test, one rewrite for the batch, one more swap test');
-  const rewrite = calls.find(p => /These pieces failed the swap test/.test(p));
-  assert.match(rewrite, /1\. \[concept hook for a video variant, one on-screen hook\] "a calm night in" \| a spa could post it, because of: "a calm night"/);
-  assert.match(rewrite, /2\. \[[^\]]+\] "treat yourself tonight"/);
-  assert.doesNotMatch(rewrite, /swipe and stop deciding/, 'only the hooks any brand could post');
-  assert.deepEqual(judged(swaps[1]).map(x => x.text), ['one swipe and the night is calm', 'treat yourself tonight, you earned it'], 'the rewrites are judged again');
+  assert.equal(calls.length, 2, 'the batch and one swap test');
+  assert.ok(!calls.some(p => REQ.test(p)), 'no rewrite');
   const [a, b, c] = ids.map(production.get);
   for (const v of [a, b, c]) assert.equal(v.status, 'done', v.error || '');
-  const wa = JSON.parse(a.overlay);
-  assert.deepEqual([wa.beats[0].text, wa.anchor, JSON.parse(a.swap_test).verdict], ['one swipe and the night is calm', 'the swipe', 'ours'], 'better: the rewrite is kept');
-  assert.deepEqual([JSON.parse(a.swap_rewrite).kept, JSON.parse(a.swap_rewrite).from], ['rewrite', 'a calm night in']);
-  assert.deepEqual([JSON.parse(b.overlay).beats[0].text, JSON.parse(b.swap_test).verdict, JSON.parse(b.swap_rewrite).kept], ['treat yourself tonight', 'anyone', 'original'],
-    'no better: the first hook stays');
-  assert.equal(c.swap_rewrite, null);
-  assert.match((await get(`/productions/${a.id}`)).text, /Swap test on its hook: <span class="pill ok">only FeedMe<\/span>[\s\S]*rewritten after the swap test, before: "a calm night in" · built on the swipe/);
-  const card = (await get(`/productions/${parent.id}`)).text;
-  assert.match(card, /a rewrite was tried and still failed the swap test: "treat yourself tonight, you earned it"/);
+  assert.deepEqual([a, b, c].map(v => JSON.parse(v.overlay).beats[0].text), ['a calm night in', 'treat yourself tonight', 'swipe and stop deciding']);
+  assert.deepEqual([a, b, c].map(v => JSON.parse(v.swap_test).verdict), ['anyone', 'anyone', 'ours']);
+  assert.deepEqual([a, b, c].map(v => v.swap_rewrite), [null, null, null]);
+  let page = (await get(`/productions/${a.id}`)).text;
+  assert.match(page, /How branded: <span class="pill ">any brand<\/span> "a calm night"/);
+  assert.match(page, new RegExp(`action="/productions/${a.id}/more-feedme" class="row small more-feedme"><button class="link">Make it more FeedMe</button><span class="muted">one Claude call, about \\$0\\.01-0\\.03</span>`));
+
+  // On request: one Claude call with the judge's words, then a free render of the new words.
+  const buildsBefore = builds.length;
+  let r;
+  const asked = await stubbed(() => [{ n: 1, text: 'one swipe and the night is calm', anchor: 'the swipe', anchor_words: 'one swipe', changed: 'built on the swipe' }], async () => {
+    r = await post(`/productions/${a.id}/more-feedme`, {});
+  });
+  assert.match(msg(r), /A more FeedMe hook is in\. It renders again, free\. Undo brings the original back\./);
+  assert.equal(asked.length, 1, 'one call, no swap test after it');
+  assert.match(asked[0], REQ);
+  assert.match(asked[0], /1\. \[concept hook for a video variant, one on-screen hook\] "a calm night in" \| a spa could post it, because of: "a calm night"/);
+  await until(() => settled(production.get(a.id)));
+  let v = production.get(a.id);
+  assert.equal(v.status, 'done', v.error || '');
+  assert.equal(builds.length, buildsBefore + 1, 'rendered again');
+  const wa = JSON.parse(v.overlay);
+  assert.deepEqual([wa.beats[0].text, wa.anchor, wa.anchor_words, v.swap_test], ['one swipe and the night is calm', 'the swipe', 'one swipe', null]);
+  const { at, ...rec } = JSON.parse(v.swap_rewrite);
+  assert.deepEqual(rec, { kept: 'rewrite', by: 'request', from: 'a calm night in', to: 'one swipe and the night is calm', changed: 'built on the swipe',
+    before: JSON.parse(a.swap_test), anchor: 'the feed', anchor_words: 'feed' });
+  assert.ok(!Number.isNaN(Date.parse(at)));
+  const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${a.id}`, 'authors', 'main.svml'), 'utf8');
+  assert.ok(svml.includes('one swipe') && !svml.includes('a calm night'), 'the new words are in the Source');
+  page = (await get(`/productions/${a.id}`)).text;
+  assert.match(page, /How branded: not checked<br><span class="meta">made more FeedMe on request, before: "a calm night in" · built on the swipe<\/span>/);
+  assert.ok(page.includes(`action="/productions/${a.id}/more-feedme/undo"`));
+  assert.match(msg(await post(`/productions/${a.id}/more-feedme`, {})), /already made more FeedMe: undo it first/);
+
+  const u = await post(`/productions/${a.id}/more-feedme/undo`, {});
+  assert.match(msg(u), /The original hook is back\. It renders again, free\./);
+  await until(() => settled(production.get(a.id)));
+  v = production.get(a.id);
+  assert.equal(v.status, 'done', v.error || '');
+  assert.equal(builds.length, buildsBefore + 2);
+  assert.deepEqual([JSON.parse(v.overlay).beats[0].text, JSON.parse(v.overlay).anchor, v.swap_test, v.swap_rewrite], ['a calm night in', 'the feed', a.swap_test, null]);
 
   // An offer variant keeps its parent's hook word for word, so a hook any brand could post is judged but never rewritten.
   const offerCalls = await stubbed(p => (/THE SWAP TEST/.test(p) ? judged(p).map(({ n }) => ({ n, verdict: 'anyone', who: 'a bank', words: 'the' }))
@@ -395,6 +418,7 @@ test('a variant hook any brand could post is rewritten once, with the judge\'s w
   });
   assert.equal(offerCalls.length, 2, 'the batch and the swap test only');
   assert.equal(production.get(ids[0]).swap_rewrite, null);
+  assert.match(msg(await post(`/productions/${ids[0]}/more-feedme`, {})), /Only a variant that is not being made/, 'no "Make it more FeedMe" on an offer variant');
 });
 
 test('a variant of a photo is a video and a static; a song file goes with the variants and is mixed in', async () => {

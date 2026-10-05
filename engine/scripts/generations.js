@@ -68,7 +68,7 @@ if (!testId) {
   }
 }
 if (swapRows.some(([, , r]) => r.checked)) {
-  console.log('\nThe swap test: could another brand post it unchanged? (share of clear verdicts that only FeedMe could post)\n');
+  console.log('\nThe swap test: how branded is it? (share of clear verdicts that only FeedMe could post: a measure, not a goal)\n');
   table(['written by', 'items', 'checked', 'only FeedMe', 'any food app', 'any brand', 'unclear', 'share'],
     swapRows.map(([name, items, r]) => [name, items, r.checked, r.ours, r.category, r.anyone, r.unclear, r.share === null ? '–' : `${(r.share * 100).toFixed(1)}%`]));
 }

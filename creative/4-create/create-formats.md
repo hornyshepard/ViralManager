@@ -6,7 +6,7 @@ use: concepts, script
 links: create-angles, create-claims, create-script-frameworks, create-story-beats
 source: Ideas from the PYNK "Creative Formats" skill description (talking object, "what happens if"), no license, not downloaded; the listicle carousel from Radar save #66 (a "biggest mysteries in history" photo post), its mechanism only; rewritten for FeedMe
 ---
-A format is a shape the team can make again and again, so the audience learns it. Name it in the concept's `format` field. Each one keeps FeedMe's anchor in the last beat.
+A format is a shape the team can make again and again, so the audience learns it. Name it in the concept's `format` field. A branded one keeps FeedMe's anchor in the last beat; a human one may have none.
 
 **Talking object** (8 to 15 s, voice or on-screen words)
 - An everyday object speaks in the first person: the empty fridge, the phone in the group chat, the takeaway bag at 23:00.

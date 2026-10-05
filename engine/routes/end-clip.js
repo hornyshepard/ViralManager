@@ -1,5 +1,5 @@
-// The brand end clip on the Brand brain page (lib/end-clip.js): the team uploads its real clip of the app once, and every
-// generated video plays it after its shots. Anyone logged in may set it; a refused file is deleted at once.
+// The brand end clip on the Brand brain page (lib/end-clip.js): the team uploads its real clip of the app once, and a
+// generated video plays it after its shots when its box is ticked. Anyone logged in may set it; a refused file is deleted at once.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { Router } from 'express';
@@ -23,10 +23,10 @@ export function endClipCard() {
   const c = endClip.current();
   const by = c?.by ? one('SELECT name FROM users WHERE id = ?', c.by)?.name : null;
   return html`<section class="card" id="end-clip"><h2>Brand end clip</h2>
-    <p class="small muted">2 to 4 seconds of the real FeedMe app on a phone: a thumb swipes on a dish. Film it upright. Every generated video plays it after its shots, under the end card, at no charge. It is real footage, so the app can be seen; the AI shots never show a phone screen.</p>
+    <p class="small muted">2 to 4 seconds of the real FeedMe app on a phone: a thumb swipes on a dish. Film it upright. A generated video plays it after its shots, under the end card, at no charge, when its box "Add the brand end clip" is ticked: by default for a branded piece. It is real footage, so the app can be seen; the AI shots never show a phone screen.</p>
     ${c ? html`<video class="kit" src="/brand/end-clip" width="${c.width}" height="${c.height}" controls playsinline preload="metadata"></video>
       <p class="small">${c.duration} s · ${c.width}×${c.height} · ${c.audio ? 'with its own sound' : 'no sound'}${by ? ` · uploaded by ${by}` : ''}${c.at ? ` · ${localTime(c.at)}` : ''}</p>`
-    : html`<p class="warn-text">Not set yet: generated videos show nothing of the app.</p>`}
+    : html`<p class="muted">Not set yet.</p>`}
     <form method="post" action="/brand/end-clip" enctype="multipart/form-data" class="row">
       <label>${c ? 'Another clip' : 'The clip'}: mp4 or mov, vertical, ${endClip.LIMITS.min} to ${endClip.LIMITS.max} s <input type="file" name="clip" accept="video/mp4,video/quicktime,.mp4,.mov" required></label>
       <button class="primary">${c ? 'Replace the clip' : 'Use this clip'}</button></form>
@@ -48,7 +48,7 @@ endClipRoutes.post('/brand/end-clip', requireUser, uploadClip.single('clip'), as
     const bad = endClip.issues(meta);
     if (bad.length) throw new Error(bad.join(' '));
     endClip.save(req.file.filename, meta, req.user.id);
-    back(res, 'The brand end clip is saved. Every new generated video ends with it.');
+    back(res, 'The brand end clip is saved. A generated video ends with it when its box is ticked.');
   } catch (e) {
     if (req.file) fs.rmSync(req.file.path, { force: true });
     back(res, e.message, true);

@@ -7,8 +7,8 @@
 //   picks the song (a TikTok sound when posting, or a song file mixed in locally by lib/production.js).
 //   It renders on a 1080×1920 canvas: the 720p clips are scaled up and the words are typeset at full size.
 // - supplied: an uploaded video or photo gets the beats and the end card typeset over it, rendered locally (no charge).
-//   With the brand end clip set (lib/end-clip.js), the team's real footage of the app plays after the shots, under the
-//   end card: real, not AI, so the shots themselves still show no phone screen. It is in the footage without text too.
+//   With the brand end clip ticked for the video (lib/end-clip.js), the team's real footage of the app plays after the
+//   shots, under the end card: real, not AI, so the shots themselves still show no phone screen. It is in the footage without text too.
 // - layers (lib/material.js): the team's own photos, videos and sounds from the adaptation chat, on top of the footage
 //   of either shape. A picture sits in a card (or plain, for a logo) over the footage, under the words; a full-frame
 //   cut-in covers it only for its window; a sound mixes over the footage's own sound. The footage itself stays.

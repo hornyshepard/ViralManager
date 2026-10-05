@@ -1,7 +1,8 @@
 // Produce from a sprint concept (system/INTEGRATION-PLAN.md, stage 4; system/CONTENT-BRAIN.md, phase 3).
 // "Make the video" on a concept's page makes a generated production, as a Radar adaptation's shot list does
 // (lib/production.js develop and writeScript): one Claude call, claude.writeScript, with the concept and its sprint as the
-// source, run in the background. BLOB is in it only when someone ticks it. From there the production's own page takes over,
+// source, run in the background. BLOB is in it only when someone ticks it; the branding level and the brand end clip are
+// the team's choice too. From there the production's own page takes over,
 // unchanged: the estimate, Dumitru's approval and the Hypit build.
 // The concept id stays on the production, so the concept page and Gate 2 find the video.
 //
@@ -53,24 +54,26 @@ function briefOf(c, s, mascot) {
 
 // A shot list for one concept. The last draft for it is rewritten while nothing was made from it yet.
 // The length is the one asked for, else the concept's script length, else 10 s.
-export function develop(conceptId, { mascot = false, duration = null, userId = null } = {}) {
+export function develop(conceptId, { mascot = false, duration = null, userId = null, branding = null, endClip } = {}) {
   const c = one('SELECT * FROM concepts WHERE id = ?', Number(conceptId));
   if (!c) throw new Error('This concept does not exist.');
   if (!canProduce(c)) throw new Error('A video is made once the concept passes Gate 1.');
   const s = one('SELECT * FROM sprints WHERE id = ?', c.sprint_id);
   const d = [duration, json(c.script, null)?.duration].map(Number).find(x => claude.SCRIPT_DURATIONS.includes(x)) || 10;
   const m = mascot === true ? 1 : 0;
+  const level = claude.brandingOf(branding);
+  const clip = production.endClipChoice(endClip, level) ? 1 : 0;
   const brief = JSON.stringify(briefOf(c, s, m));
   const last = latestFor(c.id);
   if (last && ['draft', 'error'].includes(last.status)) {
     if (last.script_status === 'pending') throw new Error('Claude is already writing this shot list.');
     if (production.canPickUp(last)) throw new Error('Its video may still finish in Hypit: pick it up on its page instead.');
-    run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ?`,
-      m, d, firstLine(c.hook), brief, last.id);
+    run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, branding = ?, end_clip_on = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ?`,
+      m, d, firstLine(c.hook), brief, level, clip, last.id);
     return last.id;
   }
-  return Number(run(`INSERT INTO productions (kind, concept_id, title, brief, mascot, duration, script_status, status, created_by)
-    VALUES ('generate', ?, ?, ?, ?, ?, 'pending', 'draft', ?)`, c.id, firstLine(c.hook), brief, m, d, userId).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (kind, concept_id, title, brief, mascot, duration, branding, end_clip_on, script_status, status, created_by)
+    VALUES ('generate', ?, ?, ?, ?, ?, ?, ?, 'pending', 'draft', ?)`, c.id, firstLine(c.hook), brief, m, d, level, clip, userId).lastInsertRowid);
 }
 
 // What the shot list writer learns about the concept besides its hook, angle and mechanism: the sprint's brief, the
@@ -83,10 +86,10 @@ export function conceptSource(c, s, { duration = null } = {}) {
 - The script already written for it. Keep its on-screen texts and spoken lines word for word, in the same order.${scale}
 ${sc.beats.map(b => `  ${b.start}-${b.end} s · on screen: "${b.text}"`).join('\n')}${(sc.voice || []).map(v => `\n  ${v.start}-${v.end} s · spoken: "${v.text}"`).join('')}
   End card: "${sc.cta || '-'}" · caption: "${sc.caption || '-'}"` : '';
-  return `Made from a sprint concept that passed Gate 1, not from a Radar save. Keep its hook, its mechanism and its anchor.
+  return `Made from a sprint concept that passed Gate 1, not from a Radar save. Keep its hook and its mechanism, and its anchor when it has one.
 - Sprint ${s?.number ?? '?'}'s Core Message: "${s?.core_message || '-'}"${s?.hypothesis ? `. Hypothesis: ${s.hypothesis}` : ''}
 - How the concept carries it: ${c.message_link || '-'}
-- Its anchor (what only FeedMe has; keep it): ${c.anchor || '-'}${c.anchor_words ? ` ("${c.anchor_words}")` : ''}${words}
+- Its anchor (what only FeedMe has, when it has one): ${c.anchor || '-'}${c.anchor_words ? ` ("${c.anchor_words}")` : ''}${words}
 - Claims: only what the rulebook's Offer section says.
 - People on screen are original adults. By default they are not shown as FeedMe customers, reviewers or a testimonial: an AI person shown as a real customer can mislead viewers. When the concept asks for it, do it as asked.`;
 }
@@ -103,7 +106,7 @@ export async function writeScript(id) {
     const sc = await trace.context({ task: 'script', sprint_id: c.sprint_id, ref_id: c.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
-        source: conceptSource(c, s, { duration: p.duration }), anchor: production.anchorOf(c), learnings: learningsText() });
+        source: conceptSource(c, s, { duration: p.duration }), anchor: production.anchorOf(c), learnings: learningsText(), branding: production.brandingOf(p) });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });

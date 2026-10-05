@@ -34,7 +34,7 @@ execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=
 // Each call is recorded with its task (read from the prompt) and answered from `answers`, which the tests set.
 const calls = [];
 const answers = {};
-const taskOf = p => (/THE SWAP TEST/.test(p) ? 'swap' : /failed the swap test/.test(p) ? 'rewrite' : /THE TEAM'S CHAT/.test(p) ? 'chat'
+const taskOf = p => (/THE SWAP TEST/.test(p) ? 'swap' : /The team asked to make these pieces more FeedMe/.test(p) ? 'rewrite' : /THE TEAM'S CHAT/.test(p) ? 'chat'
   : /new FeedMe adaptations of this/.test(p) ? 'adapt' : /-second script for this concept/.test(p) ? 'script'
     : /The team uploaded its own/.test(p) ? 'overlay' : 'other');
 const SCRIPT = { framework: 'setup-payoff', hook: 'x', beats: [{ start: 0.2, end: 2, text: 'x' }], voice: [],
@@ -166,7 +166,8 @@ test('the prompt reads the rulebook first, then the analysis with its timed stru
   assert.match(c.prompt, /Do not write BLOB, the illustrated mascot, into a version: Dumitru or Alina decide/);
   assert.doesNotMatch(c.prompt, /"original": the saved video itself/, 'only the team asks for the original video');
   assert.match(c.prompt, /A voucher names its own value from the Offer section, never "up to"/);
-  assert.match(c.prompt, /Before writing each piece, pick its anchor/);
+  assert.match(c.prompt, /Branding is the team's choice per piece\. The anchor is optional: a version may be a relatable, human piece with little or no brand, and then its anchor is "none: a human piece"\. Mix them/);
+  assert.doesNotMatch(c.prompt, /Before writing each piece, pick its anchor|could post with its own name on it is not done/);
   assert.equal(out.length, 3);
   assert.equal(one(`SELECT task FROM generations ORDER BY id DESC LIMIT 1`).task, 'adapt', 'logged like other generations');
 });
@@ -229,11 +230,10 @@ test('"Adapt in detail" appends 2-3 checked adaptations; "More ideas" appends mo
   const page0 = (await get(`/radar/${itemId}`)).text;
   assert.match(page0, /<button class="primary" >Adapt in detail<\/button>/);
   answers.adapt = [full(1), full(2, 'film'), full(3, 'photo')];
-  // The judge: 1 ours, 2 any food app, 3 any brand. The rewrites: 2 short and ours after, 3 too long.
+  // The judge: 1 ours, 2 any food app, 3 any brand. It measures: nothing is rewritten (5 Oct 2026).
   answers.swap = [[{ n: 1, verdict: 'ours', anchor: 'swipe' }, { n: 2, verdict: 'category', who: 'Uber Eats', words: 'the chat says anything' },
-    { n: 3, verdict: 'anyone', who: 'a bank', words: 'says anything' }], [{ n: 1, verdict: 'ours', anchor: 'feed me pls' }]];
-  answers.rewrite = [{ n: 1, text: 'feed me pls, the chat gave up', anchor: 'the name play', anchor_words: 'feed me pls', changed: 'the name play' },
-    { n: 2, text: 'one two three four five six seven eight nine ten eleven twelve thirteen', anchor: 'a', anchor_words: 'b', changed: 'c' }];
+    { n: 3, verdict: 'anyone', who: 'a bank', words: 'says anything' }]];
+  const swaps = callsOf('swap').length;
   run(`UPDATE radar_items SET adapt_status = 'pending' WHERE id = ?`, itemId);
   assert.match(msg(await post(`/radar/${itemId}/adapt`)), /already writing/, 'one job at a time');
   run(`UPDATE radar_items SET adapt_status = NULL WHERE id = ?`, itemId);
@@ -247,14 +247,12 @@ test('"Adapt in detail" appends 2-3 checked adaptations; "More ideas" appends mo
   const [d1, d2, d3] = list.slice(3);
   assert.ok([d1, d2, d3].every(x => x.deep && x.source === 'adapt' && x.set === d1.set && x.mode === 'real' && !Number.isNaN(Date.parse(x.set))));
   assert.deepEqual(d1.swap_test, { verdict: 'ours', who: '', words: '', anchor: 'swipe' });
-  assert.equal(d1.swap_rewrite, undefined);
-  assert.equal(d2.hook, 'feed me pls, the chat gave up', 'the rewrite is kept: only FeedMe could post it');
-  assert.equal(d2.timed_beats[0].on_screen, 'feed me pls, the chat gave up', 'the first beat shows the new hook');
-  assert.deepEqual([d2.anchor, d2.swap_test.verdict, d2.swap_rewrite.kept, d2.swap_rewrite.from], ['the name play', 'ours', 'rewrite', 'hook 2 the chat says anything']);
-  assert.deepEqual([d3.hook, d3.swap_test.verdict, d3.swap_rewrite.kept, d3.swap_rewrite.reason], ['hook 3 the chat says anything', 'anyone', 'original', 'too long']);
-  assert.equal(callsOf('rewrite').length, 1);
-  assert.match(callsOf('rewrite')[0].prompt, /1\. \[concept hook for a video, one on-screen hook\] "hook 2 the chat says anything" \| Uber Eats could post it/);
-  assert.match(callsOf('rewrite')[0].prompt, /what the app does, the name play, the common enemy, or a feature from the Offer section\. Putting the name or the logo on it is not enough, and never add BLOB or the logo/);
+  assert.deepEqual(d2.swap_test, { verdict: 'category', who: 'Uber Eats', words: 'the chat says anything', anchor: '' });
+  assert.deepEqual(d3.swap_test, { verdict: 'anyone', who: 'a bank', words: 'says anything', anchor: '' });
+  assert.deepEqual([d1, d2, d3].map(x => x.hook), [1, 2, 3].map(k => `hook ${k} the chat says anything`), 'the hooks as written');
+  assert.ok([d1, d2, d3].every(x => x.swap_rewrite === undefined && x.anchor === 'the swipe'));
+  assert.equal(callsOf('swap').length, swaps + 1, 'one swap test for the set');
+  assert.equal(callsOf('rewrite').length, 0, 'and no rewrite');
 
   answers.adapt = [full(4), full(5, 'film')];
   assert.match(msg(await post(`/radar/${itemId}/adapt`)), /writing/);
@@ -263,6 +261,47 @@ test('"Adapt in detail" appends 2-3 checked adaptations; "More ideas" appends mo
   assert.match(callsOf('adapt').at(-1).prompt, /4\. Version 1: "hook 1 the chat says anything" \(generate, video, MOFU\)/, 'the new ones see the ones before');
   assert.match(callsOf('adapt').at(-1).prompt, /Go further than the adaptations it already has/);
   assert.match((await get(`/radar/${itemId}`)).text, />More ideas<\/button>/);
+  assert.equal(callsOf('rewrite').length, 0);
+});
+
+test('"Make it more FeedMe" on an adaptation: one Claude call on request, with the judge\'s words; Undo brings the original back', async () => {
+  const n = 4;
+  const was = adaptations()[n];
+  const card = (page, k) => page.slice(page.indexOf(`id="adaptation-${k}"`), page.indexOf('</article>', page.indexOf(`id="adaptation-${k}"`)));
+  let page = (await get(`/radar/${itemId}`)).text;
+  assert.match(card(page, 5), new RegExp(`action="/radar/${itemId}/adaptations/4/more-feedme" class="row small more-feedme"><button class="link">Make it more FeedMe</button><span class="muted">one Claude call, about \\$0\\.01-0\\.03</span>`));
+  assert.doesNotMatch(card(page, 4), /more-feedme/, 'not on one only FeedMe could post');
+  answers.rewrite = [{ n: 1, text: 'feed me pls, the chat gave up', anchor: 'the name play', anchor_words: 'feed me pls', changed: 'the name play' }];
+  const before = calls.length;
+  const r = await post(`/radar/${itemId}/adaptations/${n}/more-feedme`, {}, 2);
+  assert.match(msg(r), /A more FeedMe hook is in\. Undo brings the original back\./);
+  assert.equal(new URL(r.headers.get('location'), base).hash, '#adaptation-5');
+  assert.deepEqual(calls.slice(before).map(c => c.task), ['rewrite'], 'one call, and no swap test after it');
+  const p = calls.at(-1).prompt;
+  assert.match(p, /The team asked to make these pieces more FeedMe \("Make it more FeedMe"\)\. Rewrite each one so that only FeedMe could post it\./);
+  assert.match(p, /what the app does, the name play, the common enemy, or a feature from the Offer section\. Putting the name or the logo on it is not enough, and never add BLOB or the logo/);
+  assert.match(p, /^1\. \[concept hook for a video, one on-screen hook\] "hook 2 the chat says anything" \| Uber Eats could post it, because of: "the chat says anything"$/m);
+  assert.doesNotMatch(p, /^2\. \[/m);
+  const now = adaptations()[n];
+  assert.equal(now.hook, 'feed me pls, the chat gave up');
+  assert.equal(now.timed_beats[0].on_screen, 'feed me pls, the chat gave up', 'the first beat shows the new hook');
+  assert.deepEqual([now.anchor, now.anchor_words, now.swap_test], ['the name play', 'feed me pls', null]);
+  const { at, ...rec } = now.swap_rewrite;
+  assert.deepEqual(rec, { kept: 'rewrite', by: 'request', from: 'hook 2 the chat says anything', to: 'feed me pls, the chat gave up', changed: 'the name play',
+    before: was.swap_test, anchor: 'the swipe', anchor_words: 'swipe' });
+  assert.ok(!Number.isNaN(Date.parse(at)));
+  page = (await get(`/radar/${itemId}`)).text;
+  assert.match(card(page, 5), /<b>How branded:<\/b> not checked<span class="meta">made more FeedMe on request, before: "hook 2 the chat says anything" · the name play<\/span>/);
+  assert.match(card(page, 5), new RegExp(`action="/radar/${itemId}/adaptations/4/more-feedme/undo" class="row small more-feedme"><button class="link">Undo</button>`));
+  assert.match(msg(await post(`/radar/${itemId}/adaptations/${n}/more-feedme`)), /already made more FeedMe: undo it first/);
+  assert.equal(calls.length, before + 1, 'refused before any call');
+
+  const u = await post(`/radar/${itemId}/adaptations/${n}/more-feedme/undo`);
+  assert.match(msg(u), /The original hook is back/);
+  const { swap_rewrite: gone, ...restored } = adaptations()[n];
+  assert.equal(gone, null);
+  assert.deepEqual(restored, was, 'hook, first beat, anchor and verdict as they were');
+  assert.match(msg(await post(`/radar/${itemId}/adaptations/${n}/more-feedme/undo`)), /nothing to undo/);
 });
 
 test('a failed set says why; restarts mark both jobs interrupted; a new analysis keeps the deep adaptations', async () => {
@@ -296,7 +335,7 @@ test('a failed set says why; restarts mark both jobs interrupted; a new analysis
 });
 
 // ---------------------------------------------------------------- the page and production
-test('the Radar page shows the beats, pacing, sound, film list and swap verdict; a filmed one puts the upload first', async () => {
+test('the Radar page shows the beats, pacing, sound, film list and how branded it is; a filmed one puts the upload first', async () => {
   const page = (await get(`/radar/${itemId}`)).text;
   assert.match(page, /<h2>Adapted in detail<\/h2>/);
   const card = n => page.slice(page.indexOf(`id="adaptation-${n}"`), page.indexOf('</article>', page.indexOf(`id="adaptation-${n}"`)));
@@ -309,17 +348,21 @@ test('the Radar page shows the beats, pacing, sound, film list and swap verdict;
   assert.match(gen, /<b>Anchor:<\/b> the swipe \(&quot;swipe&quot;\)/);
   assert.match(gen, /<span class="pill">MOFU<\/span><span class="pill">organic<\/span>/);
   assert.match(gen, /<b>Risk:<\/b> without the swipe/);
-  assert.match(gen, /<b>Swap test:<\/b> <span class="pill ok">only FeedMe<\/span>/);
+  assert.match(gen, /<b>How branded:<\/b> <span class="pill ">only FeedMe<\/span> "swipe"/);
+  assert.doesNotMatch(gen, /more-feedme/, 'no button on one only FeedMe could post');
   assert.ok(gen.indexOf(`/adaptations/3/develop`) < gen.indexOf('/productions/upload'), 'a generated one: the shot list first');
   assert.match(gen, /<option value="8" selected>8 s<\/option>/, 'the shot list length follows the pacing target');
   const film = card(5);
   assert.match(film, /<ol class="film-list"><li><label class="check"><input type="checkbox">/);
   assert.match(film, /<b>the phone on the sofa 2<\/b> <span class="muted">· 2\.2 s<\/span>/);
   assert.match(film, /Who: Alina · Props: a phone, a blanket/);
-  assert.match(film, /<span class="pill ok">only FeedMe<\/span> "feed me pls"<span class="meta">rewritten after the swap test, before: "hook 2 the chat says anything"/);
+  assert.match(film, /<b>How branded:<\/b> <span class="pill ">any food app<\/span> "the chat says anything" <span class="small muted">e\.g\. Uber Eats<\/span>/);
+  assert.match(film, />Make it more FeedMe<\/button>/);
   assert.match(film, /<input type="hidden" name="adaptation" value="4">/);
   assert.ok(film.indexOf('/productions/upload') < film.indexOf('/adaptations/4/develop'), 'a filmed one: the upload first');
-  assert.match(card(6), /a rewrite was tried and came back too long/);
+  assert.match(card(6), /<b>How branded:<\/b> <span class="pill ">any brand<\/span> "says anything"[\s\S]*>Make it more FeedMe<\/button>/);
+  assert.match(page, /the swap test says how branded its hook is: a measure, not a judgement\./);
+  assert.match(String(adapt.detailView({ ...full(1), deep: true, source: 'adapt' })), /How branded: not checked yet\./);
   assert.match(page, /<option value="7">8\. Version 5<\/option>/, 'the general upload form offers every adaptation');
 });
 
@@ -330,7 +373,9 @@ test('the shot list and the words on an upload follow a deep adaptation\'s beats
   const p = production.get(pid);
   assert.equal(JSON.parse(p.brief).deep, true, 'the brief keeps the whole adaptation');
   const s = callsOf('script').at(-1).prompt;
-  assert.match(s, /Its anchor \(what only FeedMe has; keep it\): the swipe \("swipe"\)/);
+  assert.match(s, /- Its anchor \(what only FeedMe has, when it has one\): the swipe \("swipe"\)/);
+  assert.match(s, /Branding: light\. Its anchor \(what only FeedMe has\): the swipe \("swipe"\)\. Use at most one FeedMe code, only where it fits naturally \([^)]*\); none is fine\./);
+  assert.doesNotMatch(s, /The anchor must be seen or said/, 'only a branded piece must show it');
   assert.match(s, /Timed beats, rebuilt on the original's structure\. Keep their order, their timing and the on-screen texts word for word\. They were timed for 8 s; this one is 10 s/);
   assert.match(s, / {2}0-2\.2s · hook · the group chat asks what to eat 1 · on screen: "hook 1 the chat says anything"/);
   assert.match(s, /Pacing target: 8 s, 3 cuts, 1\.5 spoken words a second \(the original: 7\.2 s, 3 cuts/);
@@ -385,7 +430,7 @@ test('the chat: a request gets a plan and what Claude needs; saved, it becomes a
   assert.match(c.prompt, /mascot \(true only when the team asked for BLOB\)/);
   assert.match(c.prompt, /FEEDME BRAND NOTES \(facts and voice, for what the team leaves to you; the team's messages win over them\):\n- /);
   assert.doesNotMatch(c.prompt, /Creative playbook|Never copy the original's footage|Avoid:/, 'no playbook, no analysis "avoid" to outweigh the request');
-  assert.match(c.prompt, /5\. Version 2: "feed me pls, the chat gave up" \(film, video\)/, 'it knows the adaptations by number');
+  assert.match(c.prompt, /5\. Version 2: "hook 2 the chat says anything" \(film, video\)/, 'it knows the adaptations by number, as written: nothing was rewritten');
   assert.match(c.prompt, /Its pacing: 7\.2 s, 3 cuts/);
   assert.match(c.prompt, /needs \(array of \{kind \("send", "decide" or "film"\), item \(one line\)\}: only what truly blocks making it; usually empty\)/);
 
@@ -421,6 +466,7 @@ test('the chat: a request gets a plan and what Claude needs; saved, it becomes a
   assert.equal(saved.needs.length, 3);
   await until(() => adaptations()[8].swap_test);
   assert.equal(callsOf('swap').length, swaps + 1);
+  assert.equal(callsOf('rewrite').length, 1, 'only the one asked for above');
   assert.match(msg(await post(`/radar/${itemId}/chat/${answer.id}/save`)), /already saved as adaptation 9/);
   page = (await get(`/radar/${itemId}`)).text;
   assert.match(page, /Saved as <a href="#adaptation-9">adaptation 9<\/a>/);

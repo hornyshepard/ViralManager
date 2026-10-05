@@ -19,7 +19,7 @@ What makes a line repeatable:
 - **Rhythm.** Two beats or a parallel structure.
 - **Specific over clever.** A time, an object or a phrase people already say ([[capture-verbatim]]).
 - **Say it out loud.** If you would not text it to a friend, rewrite it.
-- **A FeedMe anchor, always**: the swipe, Surprise me, the name play ("feed me plz, thanks"), BLOB, the slogan's shape, or the common enemy. A line another food app could post with its own name is not done.
+- **A FeedMe anchor, when the line is meant to be branded**: the swipe, Surprise me, the name play ("feed me plz, thanks"), BLOB, the slogan's shape, or the common enemy. A relatable line with no brand is fine too: the team picks.
 - **The rulebook's Voice sets the tone.** Deadpan is one tone inside it, not the default.
 
 Shapes that fit FeedMe (shapes, not lines: write new words every time):

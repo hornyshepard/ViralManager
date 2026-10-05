@@ -226,7 +226,10 @@ test('the vote is blind, the result shows only when it is closed, and each voter
   assert.match(page, /\$0\.050/);
   assert.match(page, /<th class="num">Only FeedMe<\/th>/);
   assert.match(page, /66\.7%/);
-  assert.match(page, /swap test: <span class="pill warn">any food app<\/span>/);
+  // the swap test measures how branded each side writes; it does not judge, so its pills carry no colour
+  assert.match(page, /<b>Only FeedMe<\/b> is the swap test, a measure of how branded each side writes, not a goal: branding is a choice per piece, and a human piece with no brand is fine\./);
+  assert.match(page, /swap test: <span class="pill ">any food app<\/span>/);
+  assert.doesNotMatch(page, /class="pill (ok|warn|bad)">(only FeedMe|any food app|any brand)</);
 
   // the vote is closed: new votes are refused
   assert.equal(skilltests.vote(r.items[0].id, { memberId: 1 }, true), false);

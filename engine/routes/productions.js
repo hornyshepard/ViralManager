@@ -9,7 +9,7 @@ import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
-import { SCRIPT_DURATIONS } from '../lib/claude.js';
+import { SCRIPT_DURATIONS, BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';
 import * as endClip from '../lib/end-clip.js';
 import * as shotlist from '../lib/shots.js';
@@ -66,11 +66,26 @@ const kindLabel = p => (p.kind === 'variant' ? `Variant · ${axisLabel(p).toLowe
   : p.kind === 'static' ? `Static ad · ${json(p.outputs, []).filter(o => o.kind === 'image').length} images`
   : p.kind === 'generate' ? `Generated${p.mascot ? ' · with BLOB' : ' · no mascot'}${p.parent_id ? ' · style variant' : ''}` : production.sourceLabel(p));
 
-// The adaptation forms for one Radar save: write (or rewrite) the shot list with the mascot on or off.
+// How branded the piece is (claude.BRANDING), picked by the team per piece: "Light" unless a person picks another.
+export const brandingSelect = (value = null) => html`<label class="inline" title="Branding is a choice per piece">Branding <select name="branding">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
+// "Add the brand end clip": ticked by default only for a branded piece (public/app.js ticks it when Branded is picked).
+const endClipBox = (last = null) => {
+  const c = endClip.current();
+  if (!c) return '';
+  const on = last ? production.wantsEndClip(last) : false;
+  return html`<label class="check" title="The real app after the shots, at no charge"><input type="checkbox" name="end_clip" value="1" data-follows="branding" ${on ? raw('checked') : ''}> Add the brand end clip (${c.duration} s)</label>
+    <input type="hidden" name="end_clip_box" value="1">`;
+};
+// The box's value from a form: ticked or not when the form had it, else left to the level's default.
+export const endClipOf = body => (body.end_clip_box === '1' ? body.end_clip === '1' : undefined);
+
+// The adaptation forms for one Radar save: write (or rewrite) the shot list with the mascot on or off, its branding level
+// and the brand end clip.
 export function developForm(itemId, n, adaptation, last = null) {
   const mascot = last ? Boolean(last.mascot) : false;
   return html`<form method="post" action="/radar/${itemId}/adaptations/${n}/develop" class="row small">
     <label class="check" title="Only when Dumitru or Alina said yes to BLOB in this piece"><input type="checkbox" name="mascot" value="1" ${mascot ? raw('checked') : ''}> with BLOB (only with Dumitru's or Alina's yes)</label>
+    ${brandingSelect(last?.branding)}${endClipBox(last)}
     <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || production.defaultDuration(adaptation)) ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>${last ? 'Write the shot list again' : 'Write the shot list'}</button></form>`;
 }
@@ -80,6 +95,7 @@ export function developForm(itemId, n, adaptation, last = null) {
 export function produceForm(conceptId, last = null, length = 10) {
   return html`<form method="post" action="/concepts/${conceptId}/produce" class="row small">
     <label class="check" title="Only when Dumitru or Alina said yes to BLOB in this piece"><input type="checkbox" name="mascot" value="1" ${last?.mascot ? raw('checked') : ''}> with BLOB (only with Dumitru's or Alina's yes)</label>
+    ${brandingSelect(last?.branding)}${endClipBox(last)}
     <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || length) ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>${last ? 'Write the shot list again' : 'Make the video'}</button></form>`;
 }
@@ -93,6 +109,7 @@ export function uploadForm({ itemId = null, adaptations = [] } = {}) {
     ${itemId ? html`<input type="hidden" name="radar_item_id" value="${itemId}">` : ''}
     <label class="span2">Your video or photo (mp4, mov, webm, jpg, png) <input type="file" name="file" required accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"></label>
     ${adaptations.length ? html`<label class="span2">Adapt it as <select name="adaptation">${adaptations.map((a, n) => html`<option value="${n}">${n + 1}. ${a.title}</option>`)}<option value="">Let Claude find the angle</option></select></label>` : ''}
+    <div class="span2">${brandingSelect()}</div>
     <p class="small muted span2">Claude writes the words for it from the Brand brain, the ADC notes and the adaptation; the FeedMe design is put over it and rendered on this laptop, with no charge. A video keeps its own sound and up to ${production.UPLOAD_MAX_SECONDS} s; a photo becomes a ${production.PHOTO_SECONDS} s video and a 9:16 static.</p>
     <div class="span2 form-actions"><button class="primary">Adapt it</button></div>
   </form>`;
@@ -137,14 +154,17 @@ export function shotDetail(sc, s, i, mascot) {
 const tiktokSound = p => (p.song_kind === 'tiktok' ? html`<p class="warn-text"><b>Add this sound in TikTok when posting:</b>
   ${p.song_url ? html`<a href="${p.song_url}" target="_blank" rel="noopener noreferrer">${p.song_title}</a>` : p.song_title}. The export keeps no music, only its own sound.</p>` : '');
 
-// The brand end clip (lib/end-clip.js): the real app after the shots of a generated video, set on the Brand brain page.
-// Before the video is made it says what the next generation will use; after, what it was made with.
+// The brand end clip (lib/end-clip.js): the real app after the shots of a generated video, set on the Brand brain page,
+// added only when the team ticks it for this video. Before the video is made it says what the next generation will do;
+// after, what it was made with.
 function endClipLine(p) {
   const c = endClip.current();
   const link = html`<a href="/brand#end-clip">${c ? 'Change it on the Brand brain' : 'Set it on the Brand brain'}</a>`;
   if (['draft', 'error'].includes(p.status) && !production.canPickUp(p)) {
-    return c ? html`<p class="small"><b>Brand end clip:</b> included. ${c.duration} s of the real app play after the shots, under the end card, at no charge. The video will be ${Math.round((Number(p.duration) + c.duration) * 10) / 10} s. ${link}.</p>`
-      : html`<p class="small warn-text"><b>No brand end clip yet:</b> nothing in this video shows the app. ${link}.</p>`;
+    if (!c) return html`<p class="small muted"><b>No brand end clip yet.</b> ${link}.</p>`;
+    return production.wantsEndClip(p)
+      ? html`<p class="small"><b>Brand end clip:</b> ticked. ${c.duration} s of the real app play after the shots, under the end card, at no charge. The video will be ${Math.round((Number(p.duration) + c.duration) * 10) / 10} s. ${link}.</p>`
+      : html`<p class="small muted"><b>Brand end clip:</b> not added. The video will be ${p.duration} s. ${link}.</p>`;
   }
   const used = json(p.end_clip, null);
   return used ? html`<p class="small"><b>Brand end clip:</b> included as the last shot, ${used.duration} s of the real app under the end card. The video is ${production.lengthOf(p)} s. ${link}.</p>`
@@ -254,7 +274,8 @@ function variantTile(v) {
     ${play >= 0 ? html`<video src="/productions/${v.id}/file/${play}" width="1080" height="1920" controls playsinline preload="metadata"></video>` : ''}
     <p><a href="/productions/${v.id}"><b>#${v.id}</b> ${v.title || 'Variant'}</a> ${statusPill(v)}</p>
     <p class="small"><span class="pill">${axisLabel(v)}</span>${v.variant_note ? html` ${v.variant_note}` : ''}</p>
-    <p class="small">Swap test: ${v.swap_test ? swaptest.badge(json(v.swap_test, null)) : 'not checked yet'}${v.swap_rewrite ? html`<br>${swaptest.rewriteNote(v.swap_rewrite)}` : ''}</p>
+    <p class="small">${swaptest.LEAD}: ${v.swap_test ? swaptest.badge(json(v.swap_test, null)) : 'not checked'}${v.swap_rewrite ? html`<br>${swaptest.rewriteNote(v.swap_rewrite)}` : ''}</p>
+    ${production.canMoreFeedMe(v) && (v.swap_test || v.swap_rewrite) ? swaptest.moreButton(`/productions/${v.id}/more-feedme`, v.swap_rewrite, v.swap_test) : ''}
     ${v.kind === 'generate'
     ? html`<p class="small">${v.script_status === 'done' ? html`Shot list ready: about <b>${usd(v.estimate_usd)}</b> to generate, once Dumitru approves.` : v.script_status === 'pending' ? 'Claude is writing it.' : ''}</p>`
     : html`<p class="small">Checks: ${checked ? html`<span class="pill ${CHECK[checked.status]}">${checked.status}</span>` : '–'} · Song: ${songLine(v)}</p>`}
@@ -286,7 +307,7 @@ function iterateCard(p) {
         <label>Note (optional) <input name="note" maxlength="300" placeholder="e.g. lean on group ordering"></label>
       </div>
       <div class="form-actions"><button class="primary">Write the variants</button></div>
-      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test checks their hooks. A hook any brand could post is rewritten once. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and Dumitru approves the spend before anything is generated.</p>
+      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test says how branded their hooks are. Variants keep this video's branding level (${BRANDING[production.brandingOf(p)]}) and its end clip choice. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and Dumitru approves the spend before anything is generated.</p>
     </form>`}
     ${kids.length ? html`<div class="cards">${kids.map(variantTile)}</div>` : ''}
   </section>`;
@@ -300,7 +321,8 @@ function variantCard(p, parent, busy) {
   const again = !busy && !production.canPickUp(p) && (style ? ['draft', 'error'].includes(p.status) : p.status === 'error');
   const label = style ? 'Write the shot list again' : words ? 'Render it again' : 'Write it again';
   return html`<section class="card"><p><b>Variant of ${parent ? html`<a href="/productions/${parent.id}">#${parent.id}</a>` : `#${p.parent_id}`} (${axisLabel(p).toLowerCase()})</b>${parent ? '' : ', a video that was deleted'}${p.variant_note ? html` · ${p.variant_note}` : ''}</p>
-    ${p.swap_test ? html`<p class="small">Swap test on its hook: ${swaptest.badge(json(p.swap_test, null))}${p.swap_rewrite ? html`<br>${swaptest.rewriteNote(p.swap_rewrite)}` : ''}</p>` : ''}
+    ${p.swap_test || p.swap_rewrite ? html`<p class="small">${swaptest.LEAD}: ${p.swap_test ? swaptest.badge(json(p.swap_test, null)) : 'not checked'}${p.swap_rewrite ? html`<br>${swaptest.rewriteNote(p.swap_rewrite)}` : ''}</p>
+      ${production.canMoreFeedMe(p) ? swaptest.moreButton(`/productions/${p.id}/more-feedme`, p.swap_rewrite, p.swap_test) : ''}` : ''}
     ${words?.checks?.length ? html`<ul class="small warn-text">${words.checks.map(c => html`<li>${c}</li>`)}</ul>` : ''}
     <p class="small muted">${style ? 'A new style needs new footage, so this variant is a shot list: it shows its estimate and waits for Dumitru\'s approval before anything is paid.'
     : 'New words over its parent\'s footage, rendered on this laptop at no charge.'}</p>
@@ -370,7 +392,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
     ${flash(req)}
     ${pageHead({ back: parent ? [`/productions/${parent.id}`, `Production #${parent.id}`] : item ? [`/radar/${item.id}`, `Radar #${item.id}`]
       : p.concept_id ? [`/concepts/${p.concept_id}`, `Concept #${p.concept_id}`] : ['/productions', 'Productions'],
-      title: p.title || `Production #${p.id}`, pill: statusPill(p), lead: `${kindLabel(p)} · ${p.duration} s${ad ? ` · "${ad.hook}"` : ''}` })}
+      title: p.title || `Production #${p.id}`, pill: statusPill(p), lead: `${kindLabel(p)} · ${p.duration} s${['generate', 'upload', 'variant'].includes(p.kind) ? ` · branding: ${BRANDING[production.brandingOf(p)].toLowerCase()}` : ''}${ad ? ` · "${ad.hook}"` : ''}` })}
     ${variantCard(p, parent, busy)}
     ${p.status === 'error' || p.script_status === 'error' ? html`<section class="card"><p class="bad-text">${p.error || p.script_error}</p>
       ${production.mayBeCharged(p) ? html`<p class="small">About ${usd(p.estimate_usd)} may have been charged for this build: Cloudflare bills the shots that ran. It counts toward this month's cap.</p>` : ''}
@@ -404,6 +426,8 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         : req.session.via !== 'own' ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
         : blocking.length ? html`<p class="muted">Fix the shot list first.</p>`
         : html`<form method="post" action="/productions/${p.id}/generate" class="stack">
+            ${endClip.current() ? html`<label class="check"><input type="checkbox" name="end_clip" value="1" ${production.wantsEndClip(p) ? raw('checked') : ''}> Add the brand end clip (${endClip.current().duration} s, no extra charge)</label>
+              <input type="hidden" name="end_clip_box" value="1">` : ''}
             <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve spending about ${usd(est.usd)} from the Cloudflare credits</label>
             <button class="primary">Generate the video</button></form>`}
         <p class="small muted">No automatic retries: a failed shot is reported, and a new attempt pays again for what ran.</p></section>` : ''}` : html`
@@ -422,7 +446,8 @@ productions.get('/productions/:id', requireUser, (req, res) => {
 
 productions.post('/radar/:id/adaptations/:n/develop', requireUser, (req, res) => {
   try {
-    const id = production.develop(Number(req.params.id), Number(req.params.n), { mascot: req.body.mascot === '1', duration: Number(req.body.duration), userId: req.user.id });
+    const id = production.develop(Number(req.params.id), Number(req.params.n), { mascot: req.body.mascot === '1', duration: Number(req.body.duration), userId: req.user.id,
+      branding: req.body.branding, endClip: endClipOf(req.body) });
     spawn(production.writeScript(id));
     res.redirect(`/productions/${id}`);
   } catch (e) { back(res, `/radar/${Number(req.params.id)}`, e.message, true); }
@@ -444,7 +469,7 @@ productions.post('/productions/:id/generate', requireUser, requireAdmin, require
   const id = Number(req.params.id);
   if (req.body.confirm !== '1') return back(res, `/productions/${id}`, 'Tick the box to approve the spend.', true);
   try {
-    spawn(production.startGenerate(id, req.user.id));
+    spawn(production.startGenerate(id, req.user.id, { endClip: endClipOf(req.body) }));
     back(res, `/productions/${id}`, 'Started. The page updates by itself.');
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });
@@ -461,7 +486,8 @@ productions.post('/productions/upload', requireUser, uploadMedia.single('file'),
   const from = req.body.radar_item_id ? `/radar/${Number(req.body.radar_item_id)}` : '/productions';
   if (!req.file) return back(res, from, 'File missing or type not accepted.', true);
   try {
-    const id = await production.createUpload(req.file, { radarItemId: req.body.radar_item_id || null, adaptation: req.body.adaptation ?? null, userId: req.user.id });
+    const id = await production.createUpload(req.file, { radarItemId: req.body.radar_item_id || null, adaptation: req.body.adaptation ?? null, userId: req.user.id,
+      branding: req.body.branding });
     spawn(production.runUpload(id));
     res.redirect(`/productions/${id}`);
   } catch (e) {
@@ -522,6 +548,25 @@ productions.post('/productions/:id/again', requireUser, (req, res) => {
   try {
     spawn(production.retryVariant(id));
     back(res, `/productions/${id}`, 'Started again. The page updates by itself.');
+  } catch (e) { back(res, `/productions/${id}`, e.message, true); }
+});
+
+// "Make it more FeedMe" on a variant's hook (lib/production.js moreFeedMe): one Claude call, on request. A rendered variant
+// is rendered again with it, here and free; "Undo" brings the original back the same way.
+productions.post('/productions/:id/more-feedme', requireUser, async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const { render } = await production.moreFeedMe(id);
+    if (render) spawn(render);
+    back(res, `/productions/${id}`, `A more FeedMe hook is in.${render ? ' It renders again, free.' : ''} Undo brings the original back.`);
+  } catch (e) { back(res, `/productions/${id}`, e.message, true); }
+});
+productions.post('/productions/:id/more-feedme/undo', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const { render } = production.undoFeedMe(id);
+    if (render) spawn(render);
+    back(res, `/productions/${id}`, `The original hook is back.${render ? ' It renders again, free.' : ''}`);
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });
 

@@ -49,7 +49,7 @@ fs.writeFileSync(fixture, JSON.stringify(LIB));
 
 // Claude in real mode answers from these; every prompt is kept.
 const prompts = [];
-// `swap` may judge an item itself (null: the default below); `rewrite` answers the rewrite after the swap test.
+// `swap` may judge an item itself (null: the default below); `rewrite` answers "Make it more FeedMe".
 const answers = { ads: null, swap: null, rewrite: null };
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, opts = {}) => {
@@ -59,7 +59,7 @@ globalThis.fetch = async (url, opts = {}) => {
   const answer = /THE SWAP TEST/.test(p)
     ? [...p.matchAll(/^(\d+)\. \[[^\]]+\] "([^"]*)"/gm)].map(([, n, text]) => answers.swap?.(Number(n), text) || (/swipe/i.test(text) ? { n: Number(n), verdict: 'ours', anchor: 'one swipe' }
       : { n: Number(n), verdict: 'category', who: 'another delivery app', words: text.split(' ').slice(0, 3).join(' ') }))
-    : /These pieces failed the swap test/.test(p) ? answers.rewrite : answers.ads;
+    : /The team asked to make these pieces more FeedMe/.test(p) ? answers.rewrite : answers.ads;
   return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: { input_tokens: 9000, output_tokens: 4000 } }), { status: 200 });
 };
 
@@ -351,42 +351,77 @@ test('the showcase shows only the finished pieces, best first, and the ads', asy
   assert.match(text, /2 finished pieces, best first/);
 });
 
-test('a pinned example is marked in the prompt; a hook any brand could post is rewritten once and judged again, and the card says so', async () => {
+test('a pinned example is marked in the prompt; the swap check says how branded each hook is, and nothing is rewritten unless asked', async () => {
   assert.ok(library.pin(itemId, 'fx:bitebox-1'));
   const ad = (hook, extra = {}) => ({ funnel: 'MOFU', objective: 'app installs', angle: 'pain', pain: 'minutes of scrolling', hook, primary_text: 'Swipe real dishes nearby.',
     headline: 'Dinner, decided', cta_button: 'Download', voucher: null, creative: { use: P1 }, test: { variable: 'hook', against: 'the organic post', metric: 'hook rate' },
     based_on: ['fx:bitebox-1'], why_based: 'one line over simple footage', ...extra });
   answers.ads = { ads: [ad('one swipe. dinner picked.'), ad('long day? treat yourself'), ad('you deserve a break tonight')], plan: { first: [1, 2], order: [3] } };
   answers.swap = (n, text) => (/treat yourself|deserve a break/.test(text) && !/swipe/.test(text) ? { n, verdict: 'anyone', who: 'a spa', words: text.split(' ').slice(0, 2).join(' ') } : null);
-  answers.rewrite = [{ n: 1, text: 'long day? one swipe picks dinner', anchor: 'the swipe', anchor_words: 'one swipe', changed: 'built on the swipe' },
-    { n: 2, text: 'you deserve a break tonight, really', changed: 'warmer' }];
   const before = prompts.length;
   const sid = ads.start(itemId, { count: 3 });
-  try { await real(() => ads.suggest(sid)); } finally { answers.swap = null; answers.rewrite = null; library.unpin(itemId, 'fx:bitebox-1'); }
+  try { await real(() => ads.suggest(sid)); } finally { answers.swap = null; library.unpin(itemId, 'fx:bitebox-1'); }
   const row = ads.get(sid);
   assert.equal(row.status, 'done', row.error);
-  const [p, swap, rewrite, again, ...more] = prompts.slice(before);
-  assert.equal(more.length, 0, 'one rewrite for the set and one more swap test: two calls, only because a hook failed');
+  const [p, swap, ...more] = prompts.slice(before);
+  assert.equal(more.length, 0, 'the ads and one swap check: no rewrite');
   assert.match(p, /\[fx:bitebox-1\] \(pinned by the team: build at least one ad on it\) Bitebox · TIKTOK/, 'the pinned example, marked');
   assert.ok(p.indexOf('[fx:bitebox-1]') < p.indexOf('[fx:snackly-1]'), 'and first');
   assert.match(p, /\[fx:snackly-1\] Snackly · META_AD/, 'the others are not marked');
   assert.match(p, /Each example marked "pinned by the team" grounds at least one ad\./);
   assert.match(swap, /THE SWAP TEST/);
-  assert.match(rewrite, /1\. \[concept hook for a MOFU ad, one on-screen hook\] "long day\? treat yourself" \| a spa could post it, because of: "long day\?"/);
-  assert.match(rewrite, /2\. \[[^\]]+\] "you deserve a break tonight" \| a spa could post it, because of: "you deserve"/);
-  assert.doesNotMatch(rewrite, /one swipe\. dinner picked\./, 'only the hooks any brand could post');
-  assert.match(again, /1\. \[[^\]]+\] "long day\? one swipe picks dinner"\n2\. \[[^\]]+\] "you deserve a break tonight, really"/);
   const data = JSON.parse(row.data);
   const verdicts = JSON.parse(row.swap);
-  assert.deepEqual(data.ads.map(a => a.hook), ['one swipe. dinner picked.', 'long day? one swipe picks dinner', 'you deserve a break tonight'], 'the better one stays');
-  assert.deepEqual(verdicts.map(v => v.verdict), ['ours', 'ours', 'anyone']);
-  assert.deepEqual(data.ads.map(a => a.swap_rewrite?.kept ?? null), [null, 'rewrite', 'original']);
-  assert.deepEqual([data.ads[1].anchor, data.ads[1].anchor_words], ['the swipe', 'one swipe']);
+  assert.deepEqual(data.ads.map(a => a.hook), ['one swipe. dinner picked.', 'long day? treat yourself', 'you deserve a break tonight'], 'the hooks as written');
+  assert.deepEqual(verdicts.map(v => v.verdict), ['ours', 'anyone', 'anyone']);
+  assert.ok(data.ads.every(a => a.swap_rewrite === undefined));
   assert.equal(data.winning[0].pinned, true, 'the set keeps which example was pinned');
+  assert.ok(!one(`SELECT id FROM generations WHERE task = 'rewrite' AND ref_id = ?`, itemId));
+  const card = (page, n) => page.slice(page.indexOf(`id="ad-${n}"`), page.indexOf('</article>', page.indexOf(`id="ad-${n}"`)));
+  let page = (await real(() => get(`/units/${itemId}`))).text;
+  assert.match(page, /plus a swap check that says how branded each hook is\. Nothing is rewritten unless you click (&quot;|")Make it more FeedMe(&quot;|") on an ad\./);
+  assert.match(card(page, 1), /<dt>How branded<\/dt><dd><span class="pill ">only FeedMe<\/span> "one swipe"/);
+  assert.doesNotMatch(card(page, 1), /more-feedme/);
+  assert.match(card(page, 2), /<dt>How branded<\/dt><dd><span class="pill ">any brand<\/span> "long day\?"/);
+  assert.ok(card(page, 2).includes(`action="/units/${itemId}/ads/${sid}/1/more-feedme"`));
+
+  // "Make it more FeedMe" on ad 2: one Claude call, with the judge's words; "Undo" brings the original back.
+  answers.rewrite = [{ n: 1, text: 'long day? one swipe picks dinner', anchor: 'the swipe', anchor_words: 'one swipe', changed: 'built on the swipe' }];
+  const k = prompts.length;
+  const r = await real(() => post(`/units/${itemId}/ads/${sid}/1/more-feedme`));
+  assert.match(msg(r), /A more FeedMe hook is in/);
+  assert.match(r.headers.get('location'), new RegExp(`^/units/${itemId}\\?set=${sid}&ok=.*#ad-2$`));
+  const [rewrite, ...after] = prompts.slice(k);
+  assert.equal(after.length, 0, 'one call, no swap test after it');
+  assert.match(rewrite, /The team asked to make these pieces more FeedMe \("Make it more FeedMe"\)\. Rewrite each one so that only FeedMe could post it\./);
+  assert.match(rewrite, /1\. \[concept hook for a MOFU ad, one on-screen hook\] "long day\? treat yourself" \| a spa could post it, because of: "long day\?"/);
+  assert.doesNotMatch(rewrite, /^2\. \[/m, 'only the ad clicked');
+  let set = ads.get(sid);
+  let ad2 = JSON.parse(set.data).ads[1];
+  assert.deepEqual([ad2.hook, ad2.anchor, ad2.anchor_words], ['long day? one swipe picks dinner', 'the swipe', 'one swipe']);
+  const { at, ...rec } = ad2.swap_rewrite;
+  assert.deepEqual(rec, { kept: 'rewrite', by: 'request', from: 'long day? treat yourself', to: 'long day? one swipe picks dinner', changed: 'built on the swipe',
+    before: verdicts[1], anchor: '', anchor_words: '' });
+  assert.ok(!Number.isNaN(Date.parse(at)));
+  assert.deepEqual(JSON.parse(set.swap).map(v => v?.verdict ?? null), ['ours', null, 'anyone'], 'the verdict was the original\'s');
   assert.ok(one(`SELECT id FROM generations WHERE task = 'rewrite' AND ref_id = ?`, itemId));
-  const page = (await get(`/units/${itemId}`)).text;
-  assert.match(page, /rewritten after the swap test, before: "long day\? treat yourself" · built on the swipe/);
-  assert.match(page, /a rewrite was tried and still failed the swap test: "you deserve a break tonight, really"/);
+  page = (await get(`/units/${itemId}?set=${sid}`)).text;
+  assert.match(card(page, 2), /made more FeedMe on request, before: "long day\? treat yourself" · built on the swipe/);
+  assert.ok(card(page, 2).includes(`action="/units/${itemId}/ads/${sid}/1/more-feedme/undo"`));
+  assert.match(msg(await real(() => post(`/units/${itemId}/ads/${sid}/1/more-feedme`))), /already made more FeedMe: undo it first/);
+  // A long rewrite is cut to the ad's 100 characters.
+  answers.rewrite = [{ n: 1, text: `you deserve one swipe ${'and dinner '.repeat(20)}`, changed: 'longer' }];
+  await real(() => post(`/units/${itemId}/ads/${sid}/2/more-feedme`));
+  assert.equal(Array.from(JSON.parse(ads.get(sid).data).ads[2].hook).length, 100);
+  answers.rewrite = null;
+
+  const u = await post(`/units/${itemId}/ads/${sid}/1/more-feedme/undo`);
+  assert.match(msg(u), /The original hook is back/);
+  set = ads.get(sid);
+  ad2 = JSON.parse(set.data).ads[1];
+  assert.deepEqual([ad2.hook, ad2.anchor, ad2.anchor_words, ad2.swap_rewrite], ['long day? treat yourself', '', '', null]);
+  assert.deepEqual(JSON.parse(set.swap)[1], verdicts[1], 'its verdict is back');
+  assert.match(msg(await post(`/units/${itemId}/ads/${sid}/1/more-feedme/undo`)), /nothing to undo/);
 });
 
 test('a missing library says so, and the ads are written without it', async () => {
