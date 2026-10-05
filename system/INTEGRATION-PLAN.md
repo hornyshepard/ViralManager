@@ -18,16 +18,16 @@ What is on `main`, by phase (section 2) and stage (section 3). PR numbers in bra
 | Phase or stage | Done | Left |
 |---|---|---|
 | A. Unblock | Replaced by Hypit (open decision 1). `video_pipeline/` does not come back; the concept page's "Download for make_videos.py" button is gone (#PR) | The Claude key part (section 2) |
-| B. Produce, stages 2 to 4 | **Productions** (#13): a shot list, the estimate, the monthly cap, Dumitru's approval, then a Hypit build on Cloudflare (Seedance 2.0, nano-banana-pro). A build picks itself up after a restart (#14). Uploads of own footage and photos (#13); the original video with our words (#32). "Make the video" on a sprint concept's page (#30) | The cost comes from fixed rates, not from `hypit plan` |
+| B. Produce, stages 2 to 4 | **Productions** (#13): a shot list, the estimate, the monthly cap, Dumitru's approval, then a Hypit build on Cloudflare (Seedance 2.0, nano-banana-pro). A build picks itself up after a restart (#14). Uploads of own footage and photos (#13); the original video with our words (#32). "Make the video" on a sprint concept's page (#30). The anchor in the frame and the brand end clip (#44) | The cost comes from fixed rates, not from `hypit plan` |
 | Stage 1. Swap test | Flags at Gate 1 (#10); rewrites once in a sprint (#16) | Nothing |
 | Stage 3. Shot list | One prompt per shot and the lock (#11), realism checks (#18) | Nothing |
-| Stage 5. Brand brain sections | Offer and Audience sections (#16). The offer facts were confirmed on 4 Oct 2026 | The voucher conditions |
+| Stage 5. Brand brain sections | Offer and Audience sections (#16), confirmed on 4 Oct 2026. Proposals for the 19 rows still to confirm, and a script to apply them (#42) | Approve and apply the proposals; the voucher conditions |
 | Stage 6. Formats and images | Three format notes (#29); carousels (#26, #28); statics in 8 layouts and 4:5 and 1:1 versions of a video (#36) | Statics from generated images: today a static takes an upload or a still |
 | Stage 7. Remake from the Radar | A save's adaptation becomes a production (#13); adaptation as its own step (#20); variants (#21) | Nothing |
-| Content units | One per Radar save with the showcase and ad suggestions (#22); the ads library (#31); one per sprint concept with productions (#PR) | Ad suggestions for a concept's unit |
+| Content units | One per Radar save with the showcase and ad suggestions (#22); the ads library (#31); the ad plan as a dry run (#43); one per sprint concept with productions (#PR) | Ad suggestions for a concept's unit |
 | Gates | Gate 2 shows the video (#30). A concept waits while its video is being made (#PR) | Nothing |
 | Publish | TikTok drafts with the AI label tick (#35) | Spark Ads, Meta and Instagram |
-| C. TikTok Ads | The server part (#34): own logins, the admin's own login for every spend, TikTok tokens encrypted at rest, Linux, `npm run doctor`, [DEPLOY.md](DEPLOY.md) | `engine/lib/tiktok-ads.js`: ad reports and Spark Ads |
+| C. TikTok Ads | The server part (#34): own logins, the admin's own login for every spend, TikTok tokens encrypted at rest, Linux, `npm run doctor`, [DEPLOY.md](DEPLOY.md). `engine/lib/tiktok-ads.js` in plan-only mode: the dry-run plan and the report mapper, with the docs checked in [TIKTOK-ADS.md](TIKTOK-ADS.md) (#43) | Real calls: an approved TikTok Ads app, the server, and the paths TIKTOK-ADS.md could not confirm |
 | D. Monitor | Not started | `engine/lib/monitor.js` |
 | E. Spyglass scout | Winning ads from Spyglass in the ads library: `npm run ads:library` (#22) or an import on its page (#31) | The daily scan into the Radar |
 | F. Meta and Instagram | Not started. The Radar already takes Instagram saves | The Marketing API and Instagram publishing |
@@ -63,7 +63,7 @@ What is on `main`, by phase (section 2) and stage (section 3). PR numbers in bra
 - Linux support and `npm run doctor`;
 - [DEPLOY.md](DEPLOY.md) for Ubuntu 24.04.
 
-The database stays SQLite on that one server. `tiktok-ads.js` is not started.
+The database stays SQLite on that one server. `tiktok-ads.js` exists in plan-only mode: it builds the requests for an ad set's first split test as a dry run (all paused, with the ceiling, approver, idempotency key and rollback), maps ad reports into `metric_snapshots`, and sends nothing. The unit page shows the plan under Ads → "Ad plan (dry run)". What the docs confirm and what is still open is in [TIKTOK-ADS.md](TIKTOK-ADS.md).
 
 ## 3. Production with Hypit, and what the other sources add
 
@@ -115,8 +115,8 @@ A 10 s video in two shots at 720p is about $0.90 of video, plus images and voice
 
 ## 4. Verify before building
 
-- **TikTok write and Spark Ads endpoints.** `/tt_video/authorize/`, `/ad/create/` with `tiktok_item_id`, the budget and status updates, and the names of the video metrics in reports all come from general knowledge, not from code. Check them in the TikTok for Business docs.
-- **Post ids.** Does the Display API video `id` equal the `tiktok_item_id` that Spark Ads use?
+- **TikTok write and Spark Ads endpoints.** `/tt_video/authorize/`, `/ad/create/` with `tiktok_item_id`, the budget and status updates, and the names of the video metrics in reports all come from general knowledge, not from code. Check them in the TikTok for Business docs. Checked on 5 Oct 2026 in [TIKTOK-ADS.md](TIKTOK-ADS.md): `tiktok_item_id`, the identity types, the budgets and the metric names are confirmed; the `/tt_video/authorize/` path, paused creates and the status update paths are not.
+- **Post ids.** Does the Display API video `id` equal the `tiktok_item_id` that Spark Ads use? Not stated in the docs (TIKTOK-ADS.md section 7): check it with one posted video.
 - **Organic metrics.** Organic hook rate and completion need the Business account and `/business/video/list/`. Until then they come only from Spark Ads.
 - **Spyglass terms.** Check what the plan allows for automated use, and what data may be kept.
 - **The model.** `CLAUDE_MODEL=claude-sonnet-5` is valid but a generation behind; `claude-sonnet-5-5` is current. This is a choice, not a bug.

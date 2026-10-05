@@ -158,6 +158,14 @@ const PLAYBOOK = "Creative playbook (how this team writes). Use its methods, not
 export const ANCHOR_SPEC = `anchor (what only FeedMe has that this piece is built on, taken from the rulebook: what the app does, a code that carries meaning such as the name play or the mascot, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors), anchor_words (the exact words, or the picture, in the piece that carry the anchor)`;
 const ANCHOR_RULE = 'Before writing each piece, pick its anchor. A piece another food app could post with its own name on it is not done: rewrite it before you return it.';
 const cleanAnchor = x => ({ anchor: str(x?.anchor, 160).trim(), anchor_words: str(x?.anchor_words, 200).trim() });
+// The anchor in the piece itself, for the shot list and the words over an upload. Found on 5 Oct 2026: production #7 had
+// nothing FeedMe in the frame, and the swap test said any brand could post it. BLOB is a code only when a person ticked it.
+export const BRAND_CODES = ['the name play "feed me pls, thanks"', 'the swipe gesture', 'Surprise me', 'group ordering', 'the end card "Stop scrolling. Just eat."'];
+export function anchorRule(anchor, { mascot = false } = {}) {
+  const a = cleanAnchor(anchor);
+  const codes = [...BRAND_CODES, ...(mascot ? ['BLOB'] : [])];
+  return `${a.anchor ? `Its anchor (what only FeedMe has): ${a.anchor}${a.anchor_words ? ` ("${a.anchor_words}")` : ''}.` : 'Pick its anchor from the rulebook first.'} The anchor must be seen or said within the piece, through FeedMe's real codes: ${codes.join(', ')}.`;
+}
 
 export async function analyzeRadarItem(item, brand, pack = null, images = [], kbNotes = []) {
   const hasPack = pack && !pack.failed;
@@ -637,7 +645,8 @@ function cleanScript(r, d, kbNotes = []) {
 // cast, false keeps it out, null leaves it to the concept. `learnings` is what our own tests say (lib/learnings.js).
 const mascotLine = m => (m === true ? '\nThe mascot BLOB is the main character: put it in the cast and in the shots.'
   : m === false ? '\nNo mascot: BLOB does not appear anywhere. Cast original adults, food and places only.' : '');
-export async function writeScript({ concept, brand, duration = 10, kbNotes = [], mascot = null, source = '', learnings = '' }) {
+// `anchor` is { anchor, anchor_words } from the adaptation, the concept or the variant's parent (lib/production.js anchorOf).
+export async function writeScript({ concept, brand, duration = 10, kbNotes = [], mascot = null, source = '', anchor = null, learnings = '' }) {
   const d = SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : 10;
   if (modes.claude === 'demo') {
     const [first, ...rest] = String(concept.hook).split(/\n|(?<=[.?!:])\s+/);
@@ -675,6 +684,7 @@ ${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${source ?
 - Mechanism: ${concept.mechanism || '-'}
 - Format: ${concept.format || '-'}
 - Brand codes: ${concept.codes_used || '-'}${mascotLine(mascot)}
+${anchorRule(anchor, { mascot: mascot === true })} The shots are AI footage and never show a phone screen or a logo: carry the anchor in the words on screen, a spoken line or an action.
 ${kbBlock(kbNotes, 'the script (beats, story turns, the end card)')}
 Write the ${d}-second script for this concept as a vertical 9:16 video. Keep the hook as the first on-screen text.
 Return a JSON object with keys: framework (one of: ${playbook.FRAMEWORKS.join(', ')}), duration (${d}),
@@ -704,7 +714,7 @@ export function cleanOverlay(r, duration, kbNotes = []) {
   };
 }
 
-export async function writeOverlay({ brand, kind, duration, images = [], adaptation = null, source = '', transcript = '', kbNotes = [], learnings = '' }) {
+export async function writeOverlay({ brand, kind, duration, images = [], adaptation = null, source = '', transcript = '', anchor = null, kbNotes = [], learnings = '' }) {
   if (modes.claude === 'demo') {
     return cleanOverlay({ title: `[demo] ${adaptation?.title || `Your ${kind}`}`,
       beats: [{ start: 0.2, end: Math.min(3, duration - 2), text: adaptation?.hook || '[demo] The fridge won\'t decide.' },
@@ -721,6 +731,7 @@ ${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${source ?
 ${kbBlock(kbNotes, 'the words on screen')}
 The team uploaded its own ${kind === 'photo' ? 'photo' : `video (${duration} s)`}; you see it ${kind === 'photo' ? 'above' : 'as a sheet of frames above, in time order'}.${transcript ? `\nWhat is said in it: ${transcript.slice(0, 600)}` : ''}
 The words are typeset over it in the FeedMe codes; the last ${OVERLAY_END} s are the end card. Describe only what you can see; do not promise anything the picture does not show.
+${anchorRule(anchor)}
 Return a JSON object with keys: title (a short name for this post), beats (array of 1-3 {start, end, text, style: "white" or "coral"}: on-screen text in order, between 0 and ${Math.max(0.6, duration - OVERLAY_END)} s, the first starting by 1.0 s, at most 7 words each, never covering the end card),
 cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), fit_note (one sentence when the picture could not carry the adaptation, else empty)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the words are built on)' : ''}.`, { maxTokens: 4000, images, task: 'overlay' });
   return cleanOverlay(r, duration, kbNotes);

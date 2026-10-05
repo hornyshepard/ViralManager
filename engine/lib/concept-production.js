@@ -102,7 +102,7 @@ export async function writeScript(id) {
     const sc = await trace.context({ task: 'script', sprint_id: c.sprint_id, ref_id: c.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
-        source: conceptSource(c, s, { duration: p.duration }), learnings: learningsText() });
+        source: conceptSource(c, s, { duration: p.duration }), anchor: production.anchorOf(c), learnings: learningsText() });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });
