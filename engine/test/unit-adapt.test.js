@@ -485,7 +485,7 @@ test('asked for the exact video, the chat plans route "original"; it is made fro
   assert.deepEqual(o.beats, [{ start: 0, end: 7.2, text: words, style: 'caption' }], 'one caption, start to end, in TikTok\'s text style');
   assert.equal(o.cta, '', 'no end card unless the team asked for one');
   const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${pid}`, 'authors', 'main.svml'), 'utf8');
-  assert.match(svml, /placement=\{caption-frame\} style=\{beat-caption\} motion=\{pop\} start="0\.1s" end="7\.2s"><typo:P>pov: What im doing at 3am<typo:Break\/>while my order is coming to me<typo:Break\/>hahahah thanks feedme<\/typo:P>/);
+  assert.match(svml, /placement=\{caption-frame\} style=\{beat-caption\} motion=\{pop\} start="0\.1s" end="7\.2s"><typo:P>pov: What im doing at<typo:Break\/>3am while my order is<typo:Break\/>coming to me hahahah<typo:Break\/>thanks feedme<\/typo:P>/);
   assert.doesNotMatch(svml, /id="end"/);
   assert.match(svml, /source-audio="content"/, 'it keeps its own sound');
   page = (await get(`/productions/${pid}`)).text;

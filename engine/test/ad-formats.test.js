@@ -168,7 +168,9 @@ test('the words of a static: sizes, escaping, the voucher line and the checks th
   assert.match(page, /&lt;script&gt;/);
   assert.doesNotMatch(page, /<script>alert/);
   assert.match(page, /width:1080px;height:1350px/);
-  assert.match(page, /BarlowCondensed-Bold\.ttf/);
+  assert.match(page, /font-family:'Lilita One';src:url\('file:[^']+\/public\/fonts\/LilitaOne-Regular\.ttf'\)/);
+  assert.match(page, /font-family:'Onest';src:url\('file:[^']+\/public\/fonts\/Onest-Variable\.ttf'\)[^}]*font-weight:100 900/);
+  assert.doesNotMatch(page, /Barlow/);
   assert.match(page, /€10 voucher when you create your account in the app\. Activate it right away\./);
   assert.doesNotMatch(page.replace(/€10/g, ''), /€\s?\d|up to/i, 'only the ad\'s own value');
   assert.match(statics.pageHtml({ ...d, comment: { handle: 'jip.eats', text: 'how?', real: true } }, 'comment', '1:1'), /Reply to @jip\.eats's comment/);

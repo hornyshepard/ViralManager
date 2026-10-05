@@ -100,7 +100,7 @@ test('the video words: the pink accent, with "coral" from older scripts still dr
   assert.deepEqual(t.beats.map(b => b.style), ['pink', 'pink', 'white']);
   const { svml, recipes } = src.suppliedSource({ kind: 'photo', src: 'u.jpg', width: 600, height: 800 },
     { duration: 7, beats: [{ start: 0.5, end: 3, text: 'just swipe.', style: 'coral' }], cta: 'Stop scrolling. Just eat.' }, { assets: '../a' });
-  assert.match(svml, /<typo:Style id="beat-pink" recipe=\{look\.text\.beat\} font=\{barlow\}>[\s\S]*?<typo:Fill color="#FF2F89"\/>/);
+  assert.match(svml, /<typo:Style id="beat-pink" recipe=\{look\.text\.beat\} font=\{display\}>[\s\S]*?<typo:Fill color="#FF2F89"\/>/);
   assert.match(svml, /style=\{beat-pink\}/);
   assert.match(svml, /<typo:Box target="line" continuity="isolated" color="#FCF1D4"/);
   assert.doesNotMatch(svml + recipes, /coral|FF5C5C/i);
@@ -108,4 +108,31 @@ test('the video words: the pink accent, with "coral" from older scripts still dr
 
   const overlay = claude.cleanOverlay({ beats: [{ start: 0.2, end: 2, text: 'old', style: 'coral' }, { start: 2.2, end: 4, text: 'new', style: 'pink' }, { start: 4.2, end: 5, text: 'x', style: 'red' }] }, 8);
   assert.deepEqual(overlay.beats.map(b => b.style), ['pink', 'pink', 'white']);
+});
+
+test('the typefaces: Lilita One and Onest in the statics and the videos, copied to where Hypit looks for them', async () => {
+  for (const f of Object.values(book.FONTS)) assert.ok(fs.statSync(f.file).size > 20000, `${f.name} is in public/fonts`);
+  assert.ok(book.emWidth('the group chat', 'reading') > book.emWidth('the group chat'), 'Onest runs wider than Lilita One');
+  assert.ok(statics.fit('the group chat cannot pick dinner', 800, 400, { font: 'reading' }).size <= statics.fit('the group chat cannot pick dinner', 800, 400).size);
+
+  const page = statics.pageHtml(statics.designOf({ design: JSON.stringify({ words: { headline: 'dinner, decided', points: ['a', 'b', 'c'] } }) }), 'reasons', '4:5');
+  assert.match(page, /body\{[^}]*font-family:'Onest',sans-serif;font-weight:600;font-synthesis:none/);
+  assert.match(page, /h1,\.mark,\.cta,\.big,\.badge b,\.tag,li b\{font-family:'Lilita One',sans-serif;font-weight:400\}/);
+  assert.doesNotMatch(page, /Barlow|font-weight:700;line-height:\d/);
+
+  const { svml } = src.suppliedSource({ kind: 'photo', src: 'u.jpg', width: 600, height: 800 },
+    { duration: 7, beats: [{ start: 0.5, end: 3, text: 'just swipe.' }, { start: 3.2, end: 5, text: 'a long line in the classic style', style: 'caption' }], cta: 'Stop scrolling. Just eat.' }, { assets: '../a' });
+  assert.match(svml, /<asset:Font id="display" src="\.\.\/a\/fonts\/LilitaOne-Regular\.ttf" weight="400" style="normal"\/>/);
+  assert.match(svml, /<asset:Font id="reading" src="\.\.\/a\/fonts\/Onest-Bold\.ttf" weight="700" style="normal"\/>/);
+  assert.match(svml, /<typo:Style id="beat-caption" recipe=\{look\.text\.caption\} font=\{reading\}>/);
+  assert.match(svml, /<typo:Style id="end-card" recipe=\{look\.text\.end\} font=\{display\}>/);
+  assert.match(svml, /<typo:P>Stop scrolling\.<typo:Break\/>Just eat\.<\/typo:P>/, 'the tagline breaks after its first sentence');
+  assert.doesNotMatch(svml, /barlow|Barlow/);
+
+  const production = await import('../lib/production.js');
+  production.ensureFonts();
+  for (const f of Object.values(book.FONTS)) {
+    assert.equal(fs.statSync(path.join(production.HYPIT_DIR, 'assets', 'fonts', f.name)).size, fs.statSync(f.file).size, `${f.name} copied for Hypit`);
+  }
+  assert.equal(production.readiness().font, true);
 });

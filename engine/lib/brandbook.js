@@ -2,7 +2,8 @@
 // speaks and how it looks, as data. Two uses:
 // - the rulebook (lib/db.js, applyBrandBook): the book's rules become Brand brain sections, so every prompt that takes the
 //   rulebook knows them, and a person sees and edits them on /brand like any other rule;
-// - the drawings: lib/statics.js and lib/hypit-source.js take their colours from COLOURS, and the statics sign with FACE.
+// - the drawings: lib/statics.js and lib/hypit-source.js take their colours (COLOURS), typefaces (FONTS) and the widths
+//   to break lines with (emWidth) from here, and the statics sign with FACE.
 // Every section names the pages it comes from. Plain data: nothing here reads the database.
 import path from 'node:path';
 import { ROOT } from './config.js';
@@ -16,8 +17,42 @@ export const COLOURS = {
 };
 // The face, the brand's signature (p. 5): the original vector, with its own ink and tongue pink. Never redrawn or recoloured.
 export const FACE = { file: path.join(ROOT, 'public', 'feedme', 'face.svg'), url: '/static/feedme/face.svg', ink: '#010101', tongue: '#FF5087', ratio: 88.05 / 61.35 };
-// Lilita One for display, Onest for reading (p. 10-11). The drawings still use Barlow Condensed until these are installed.
-export const TYPE = { display: 'Lilita One', reading: 'Onest' };
+// Lilita One for display, Onest for reading (p. 10-11): from Google Fonts, under the SIL Open Font License
+// (public/fonts/*-OFL.txt). Lilita One has one weight. Onest is variable, 100 to 900, for Chrome (the statics);
+// Onest-Bold.ttf is its weight 700 cut as a static file with fontTools, for Hypit (the videos).
+const FONT_DIR = path.join(ROOT, 'public', 'fonts');
+export const FONTS = {
+  display: { family: 'Lilita One', name: 'LilitaOne-Regular.ttf', file: path.join(FONT_DIR, 'LilitaOne-Regular.ttf') },
+  reading: { family: 'Onest', name: 'Onest-Variable.ttf', file: path.join(FONT_DIR, 'Onest-Variable.ttf') },
+  readingBold: { family: 'Onest', name: 'Onest-Bold.ttf', file: path.join(FONT_DIR, 'Onest-Bold.ttf') },
+};
+export const TYPE = { display: FONTS.display.family, reading: FONTS.reading.family };
+// Advance widths in thousandths of an em, read from the font files with fontTools (Onest at weight 600): the characters
+// from space (U+0020) to tilde (U+007E), then a few others. The drawings measure their words with them, so a line is
+// broken before it runs out of its frame.
+const ADVANCE = {
+  display: [188, 287, 460, 833, 531, 798, 667, 301, 430, 422, 557, 602, 305, 525, 229, 573, 639, 406, 525, 528, 598, 524, 575, 500, 570, 565,
+    277, 277, 484, 580, 450, 584, 867, 655, 594, 561, 616, 493, 472, 621, 644, 429, 462, 620, 435, 907, 648, 696, 570, 706, 590, 531, 502, 628,
+    661, 953, 683, 615, 563, 385, 587, 385, 687, 636, 350, 517, 520, 424, 565, 486, 375, 516, 501, 273, 271, 531, 272, 788, 551, 513, 555, 511,
+    396, 450, 368, 544, 521, 752, 557, 537, 454, 362, 628, 362, 459],
+  reading: [278, 294, 394, 672, 661, 859, 704, 238, 338, 338, 446, 578, 288, 462, 272, 501, 662, 381, 562, 608, 635, 615, 623, 509, 624, 621,
+    274, 287, 578, 578, 578, 524, 990, 698, 669, 711, 727, 618, 602, 728, 737, 283, 576, 657, 587, 885, 758, 769, 646, 769, 679, 657, 586, 734,
+    704, 997, 643, 659, 611, 342, 501, 343, 578, 451, 593, 563, 617, 559, 618, 574, 378, 618, 600, 240, 263, 546, 240, 841, 600, 597, 617, 618,
+    386, 511, 368, 582, 550, 859, 545, 610, 513, 399, 276, 399, 578],
+};
+const OTHER = {
+  display: { '€': 574, '’': 314, '‘': 341, '“': 564, '”': 530, 'é': 486, 'è': 486, 'à': 517, 'ä': 517, 'ö': 513, 'ü': 544, 'ç': 424, '–': 469, '—': 789, '…': 909, '·': 309, '×': 610 },
+  reading: { '€': 709, '’': 283, '‘': 283, '“': 500, '”': 500, 'é': 574, 'è': 574, 'à': 563, 'ä': 563, 'ö': 597, 'ü': 582, 'ç': 559, '–': 601, '—': 797, '…': 740, '·': 273, '×': 578 },
+};
+// The width of a text in ems. A character outside the tables counts as wide: an emoji, or a letter from another script.
+export function emWidth(text, font = 'display') {
+  let w = 0;
+  for (const ch of String(text ?? '')) {
+    const c = ch.codePointAt(0);
+    w += c >= 0x20 && c <= 0x7e ? ADVANCE[font][c - 0x20] : OTHER[font][ch] ?? (c > 0x2000 ? 1000 : 650);
+  }
+  return w / 1000;
+}
 export const NAME = { everyday: 'Feed Me', full: 'feedmeplzthanks', site: 'feedmeplzthanks.com', tagline: 'Stop scrolling. Just eat.' };
 
 // The rulebook's first codes were guessed from the site. Each is rewritten from the book while it still holds its first

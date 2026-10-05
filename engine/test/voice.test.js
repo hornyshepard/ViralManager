@@ -176,7 +176,7 @@ test('the Sources: the voice build is Hypit\'s Voice Design; the video plays the
   assert.match(g.svml, /<typo:Area id="cue-1-1" placement=\{spoken-frame\} style=\{spoken\} motion=\{pop\} start="15f" end="22f"><typo:P><typo:Span style=\{spoken-now\}>You<\/typo:Span> asked us\.<\/typo:P><\/typo:Area>/);
   assert.match(g.svml, /<typo:Area id="cue-1-2" placement=\{spoken-frame\} style=\{spoken\} start="22f" end="32f"><typo:P>You <typo:Span style=\{spoken-now\}>asked<\/typo:Span> us\.<\/typo:P><\/typo:Area>/);
   assert.match(g.svml, /<typo:Area id="cue-1-3" [^>]*start="32f" end="51f"><typo:P>You asked <typo:Span style=\{spoken-now\}>us\.<\/typo:Span><\/typo:P>/);
-  assert.match(g.svml, /<typo:Style id="spoken-now" recipe=\{look\.text\.spoken\} font=\{barlow\}>[\s\S]*?<typo:Fill color="#FF2F89"\/>/, 'the brand book\'s pink');
+  assert.match(g.svml, /<typo:Style id="spoken-now" recipe=\{look\.text\.spoken\} font=\{display\}>[\s\S]*?<typo:Fill color="#FF2F89"\/>/, 'the brand book\'s pink');
   assert.match(g.svml, /<space:Frame id="spoken-frame" within=\{vertical\} left="8%" top="62%" right="88%" bottom="74%"\/>/, 'inside the safe zone');
   assert.match(g.recipes, /text\.spoken \{ stack-order: 55; size: 80;/);
   const film = g.svml.match(/<film:Film id="main"[\s\S]*?<\/film:Film>/)[0];

@@ -2,8 +2,8 @@
 // layouts, never a vendor's). A static is a production of kind 'static'. Its words come from an ad suggestion
 // (lib/ads.js: hook, headline, button, voucher) or are typed; its picture is an upload or a still from a finished video.
 // A person picks the layouts and the sizes, edits the words, then draws them. Each layout is a small HTML page in the
-// FeedMe codes (lib/brandbook.js: ink, cream and pink, signed with the face; Barlow Condensed until the brand book's
-// Lilita One and Onest are installed), screenshotted by headless Chrome like a carousel slide
+// FeedMe codes (lib/brandbook.js: Lilita One and Onest; ink, cream and pink; signed with the face), screenshotted by
+// headless Chrome like a carousel slide
 // (lib/carousel.js), at 1080×1920, 1080×1350 and 1080×1080, words inside each frame's safe zone. Free.
 // The rules hold here, not only in the prompt: an ad names only its own voucher, never "up to"; no made-up customers;
 // a comment reply only answers a real comment someone pasted; BLOB comes in only when a person ticks it; an AI picture
@@ -14,7 +14,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { ROOT, UPLOAD_DIR } from './config.js';
+import { UPLOAD_DIR } from './config.js';
 import { one, all, run, json, addColumn } from './db.js';
 import { esc } from './html.js';
 import { bin } from './videopack.js';
@@ -22,7 +22,7 @@ import { lint } from './copylint.js';
 import * as ads from './ads.js';
 import * as carousel from './carousel.js';
 import * as production from './production.js';
-import { COLOURS as BOOK, FACE, NAME } from './brandbook.js';
+import { COLOURS as BOOK, FACE, FONTS, NAME, emWidth } from './brandbook.js';
 
 // The static's design: words, pictures, layouts, sizes and options, as one JSON object on the row.
 addColumn('productions', 'design', 'TEXT');
@@ -31,7 +31,6 @@ const log = (...a) => console.log('[statics]', ...a);
 // FeedMe's colours from the brand book (lib/brandbook.js, the rulebook's "Code: colours"): the cream ground, the ink
 // structure and the pink impulse. Coral #FF5C5C, guessed from the site before the book, is gone.
 export const BRAND = { ink: BOOK.ink, cream: BOOK.cream, pink: BOOK.pink };
-const FONTS = path.join(ROOT, 'public', 'fonts');
 // BLOB's reference sheet (production/hypit/assets): 3 poses across, 4 down. The sticker is the last pose, the thumbs up.
 const blobSheet = () => path.join(production.HYPIT_DIR, 'assets', 'blob-sheet.png');
 export const blobReady = () => fs.existsSync(blobSheet());
@@ -325,13 +324,12 @@ export function checks(d) {
 }
 
 // ---------------------------------------------------------------- the layouts
-// Barlow Condensed Bold, measured in Chrome on this laptop: about 0.47 em per capital, 0.42 per small letter, 0.2 per
-// space. The headline's size is the biggest at which its estimated lines fit the box, with a little room to spare.
-const emOf = ch => (/[MWmw@%]/.test(ch) ? 0.69 : /[iIjl.,:;!'|]/.test(ch) ? 0.23 : ch === ' ' ? 0.2 : /[A-Z]/.test(ch) ? 0.48
-  : /[0-9€$]/.test(ch) ? 0.45 : /[a-z]/.test(ch) ? 0.43 : ch.codePointAt(0) > 0x2000 ? 1 : 0.5);
-const widthOf = s => [...s].reduce((a, c) => a + emOf(c), 0) * 1.05;
-export function fit(text, boxW, boxH, { max = 200, min = 24, lh = 1 } = {}) {
+// Words are measured with the typefaces' own widths (lib/brandbook.js emWidth): Lilita One for the headline and the big
+// number (`font: 'display'`), Onest for the reasons and the comment (`font: 'reading'`), with 5% to spare for kerning.
+// The size is the biggest at which the lines fit the box.
+export function fit(text, boxW, boxH, { max = 200, min = 24, lh = 1, font = 'display' } = {}) {
   const paras = String(text || '').split('\n').map(p => p.split(/\s+/).filter(Boolean));
+  const space = emWidth(' ', font);
   for (let s = max; s > min; s -= 2) {
     const room = boxW / s;
     let lines = 0;
@@ -340,9 +338,9 @@ export function fit(text, boxW, boxH, { max = 200, min = 24, lh = 1 } = {}) {
       let cur = 0;
       lines++;
       for (const word of words) {
-        const ww = widthOf(word);
+        const ww = emWidth(word, font) * 1.05;
         if (ww > room) { fits = false; break; }
-        if (cur && cur + 0.2 + ww > room) { lines++; cur = ww; } else cur += (cur ? 0.2 : 0) + ww;
+        if (cur && cur + space + ww > room) { lines++; cur = ww; } else cur += (cur ? space : 0) + ww;
       }
       if (!fits) break;
     }
@@ -372,29 +370,30 @@ const footH = (d, s) => (d.mascot ? s.blobH : s.markH) + 24 + (d.words.voucher ?
 
 function pageCss(f, s) {
   const [top, right, bottom, left] = f.safe;
-  return `@font-face{font-family:'Barlow Condensed';src:url('${cssUrl(path.join(FONTS, 'BarlowCondensed-Bold.ttf'))}') format('truetype');font-weight:700}
-@font-face{font-family:'Barlow Condensed';src:url('${cssUrl(path.join(FONTS, 'BarlowCondensed-SemiBold.ttf'))}') format('truetype');font-weight:600}
+  return `@font-face{font-family:'${FONTS.display.family}';src:url('${cssUrl(FONTS.display.file)}') format('truetype');font-weight:400}
+@font-face{font-family:'${FONTS.reading.family}';src:url('${cssUrl(FONTS.reading.file)}') format('truetype');font-weight:100 900}
 :root{--ink:${BRAND.ink};--cream:${BRAND.cream};--pink:${BRAND.pink}}
 *{box-sizing:border-box}
 html,body{margin:0;width:${f.w}px;height:${f.h}px;overflow:hidden;background:var(--ink)}
-body{position:relative;font-family:'Barlow Condensed',sans-serif;color:var(--cream);-webkit-font-smoothing:antialiased}
+body{position:relative;font-family:'${FONTS.reading.family}',sans-serif;font-weight:600;font-synthesis:none;color:var(--cream);-webkit-font-smoothing:antialiased}
+h1,.mark,.cta,.big,.badge b,.tag,li b{font-family:'${FONTS.display.family}',sans-serif;font-weight:400}
 p,h1,h2{margin:0}
 .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .safe{position:absolute;top:${top}px;right:${right}px;bottom:${bottom}px;left:${left}px;display:flex;flex-direction:column}
-h1{font-weight:700;line-height:${s.lh};text-wrap:balance;overflow-wrap:break-word;white-space:pre-line}
+h1{line-height:${s.lh};text-wrap:balance;overflow-wrap:break-word;white-space:pre-line}
 .sub{font-weight:600;font-size:${s.sub}px;line-height:1.1;margin-top:${Math.round(s.sub * 0.45)}px}
 .foot{display:flex;flex-wrap:wrap;align-items:flex-end;gap:${Math.round(s.markH * 0.3)}px;margin-top:24px;min-height:${s.markH}px}
-.mark{display:inline-flex;align-items:center;gap:${Math.round(s.mark * 0.3)}px;font-weight:700;font-size:${s.mark}px;line-height:1;letter-spacing:-0.01em;padding-bottom:4px;white-space:nowrap}
+.mark{display:inline-flex;align-items:center;gap:${Math.round(s.mark * 0.3)}px;font-size:${s.mark}px;line-height:1;padding-bottom:4px;white-space:nowrap}
 .mark.ink{color:var(--ink)}
 .face{display:block;flex:none;height:${Math.round(s.mark * 0.9)}px}
 .face img{display:block;height:100%;width:auto}
 .face.tile{width:${s.markH}px;height:${s.markH}px;padding:0 ${Math.round(s.markH * 0.17)}px;border-radius:${Math.round(s.markH * 0.24)}px;background:var(--cream);display:flex;align-items:center}
 .face.tile img{width:100%;height:auto}
-.cta{background:var(--pink);color:var(--ink);font-weight:700;font-size:${s.cta}px;line-height:1;padding:${Math.round(s.cta * 0.28)}px ${Math.round(s.cta * 0.7)}px;border-radius:999px;margin-bottom:6px;white-space:nowrap}
+.cta{background:var(--pink);color:var(--ink);font-size:${s.cta}px;line-height:1;padding:${Math.round(s.cta * 0.28)}px ${Math.round(s.cta * 0.7)}px;border-radius:999px;margin-bottom:6px;white-space:nowrap}
 .cta.on-pink{background:var(--ink);color:var(--cream)}
 .blob{margin-left:auto;width:${Math.round(s.blobH * 0.89)}px;height:${s.blobH}px;border-radius:24px;border:5px solid var(--ink);background-color:#E9EAE5;
 background-size:300% 400%;background-position:100% 100%;background-repeat:no-repeat;transform:rotate(4deg);flex:none${f.blob ? `;background-image:url('${f.blob}')` : ''}}
-.fine{font-weight:600;font-size:${s.fine}px;line-height:1.2;margin-top:14px;opacity:.92}
+.fine{font-weight:500;font-size:${s.fine}px;line-height:1.2;margin-top:14px;opacity:.92}
 .fine.ink{color:var(--ink)}`;
 }
 
@@ -420,8 +419,8 @@ const LAYOUT_HTML = {
     return { css: `.scrim{position:absolute;inset:0;background:${fade}}
 .badge{align-self:flex-end;width:${r}px;height:${r}px;border-radius:50%;background:var(--pink);color:var(--ink);border:${Math.round(r * 0.035)}px solid var(--cream);
 display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;transform:rotate(-8deg);box-shadow:0 12px 40px rgba(22,16,12,.35);flex:none}
-.badge b{font-weight:700;font-size:${Math.round(r * 0.4)}px;line-height:.9}
-.badge span{font-weight:700;font-size:${Math.round(r * 0.13)}px;line-height:1;letter-spacing:.04em;text-transform:uppercase}
+.badge b{font-size:${Math.round(r * 0.4)}px;line-height:.9}
+.badge span{font-weight:700;font-size:${Math.round(r * 0.11)}px;line-height:1;letter-spacing:.08em;text-transform:uppercase}
 .badge small{font-weight:600;font-size:${Math.round(r * 0.075)}px;line-height:1.1;margin-top:${Math.round(r * 0.04)}px;max-width:70%}`,
     body: `<img class="bg" src="${pic(d, 'main')}" alt=""><div class="scrim"></div><div class="safe">
       <div class="badge"><b>€${v}</b><span>voucher</span><small>when you create your account</small></div><div style="flex:1"></div>
@@ -438,7 +437,7 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;tex
     const label = Math.round(s.sub * 1.05);
     return { css: `.half{position:absolute;left:0;width:100%;object-fit:cover}
 .band{position:absolute;left:0;right:0;top:${bandTop}px;padding:${pad}px ${f.safe[1] + pad}px ${pad}px ${f.safe[3] + pad}px;background:var(--ink)}
-.tag{position:absolute;left:${f.safe[3]}px;font-weight:700;font-size:${label}px;line-height:1;padding:${Math.round(label * 0.25)}px ${Math.round(label * 0.5)}px;border-radius:12px}
+.tag{position:absolute;left:${f.safe[3]}px;font-size:${label}px;line-height:1;padding:${Math.round(label * 0.25)}px ${Math.round(label * 0.5)}px;border-radius:12px}
 .tag.before{top:${bandTop - label * 1.5 - 24}px;background:var(--cream);color:var(--ink)}
 .tag.after{top:${bandTop + band + 24}px;background:var(--pink);color:var(--ink)}`,
     body: `<img class="half" style="top:0;height:${seam}px" src="${pic(d, 'main')}" alt=""><img class="half" style="top:${seam}px;height:${f.h - seam}px" src="${pic(d, 'second')}" alt="">
@@ -448,15 +447,15 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;tex
   // The headline and three numbered reasons on cream; in 9:16 the photo fills the bottom, where no words go.
   reasons(d, f, s, box) {
     const n = Math.round(s.sub * 1.5);
-    const rows = d.words.points.map(t => fit(t, box.w - n - 28, (box.h * 0.42) / 3 - 24, { max: Math.round(s.sub * 1.9), min: 26, lh: 1.05 }));
+    const rows = d.words.points.map(t => fit(t, box.w - n - 28, (box.h * 0.42) / 3 - 24, { max: Math.round(s.sub * 1.9), min: 26, lh: 1.05, font: 'reading' }));
     const size = Math.min(...rows.map(r => r.size));
     const h = fit(d.words.headline, box.w, box.h - footH(d, s) - rows.reduce((a, r) => a + r.height + 28, 0) - 40, { max: 130, min: 40, lh: s.lh });
     const photo = f.h === 1920 && d.pictures.main;
     return { css: `body{background:var(--cream);color:var(--ink)}
 .strip{position:absolute;left:0;right:0;bottom:0;top:${f.h - f.safe[2] + 40}px;width:100%;height:${f.safe[2] - 40}px;object-fit:cover;border-radius:36px 36px 0 0}
 ol{list-style:none;margin:${Math.round(s.sub * 0.8)}px 0 0;padding:0;display:grid;gap:28px}
-li{display:flex;align-items:center;gap:28px;font-weight:600;font-size:${size}px;line-height:1.05}
-li b{flex:none;width:${n}px;height:${n}px;border-radius:50%;background:var(--pink);color:var(--ink);display:grid;place-items:center;font-weight:700;font-size:${Math.round(n * 0.6)}px}`,
+li{display:flex;align-items:center;gap:28px;font-weight:600;font-size:${size}px;line-height:1.05;text-wrap:pretty}
+li b{flex:none;width:${n}px;height:${n}px;border-radius:50%;background:var(--pink);color:var(--ink);display:grid;place-items:center;font-size:${Math.round(n * 0.6)}px}`,
     body: `${photo ? `<img class="strip" src="${pic(d, 'main')}" alt="">` : ''}<div class="safe">
       <h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1>
       <ol>${d.words.points.map((t, i) => `<li><b>${i + 1}</b><span>${text(t)}</span></li>`).join('')}</ol><div style="flex:1"></div>${foot(d, f, { ink: true })}</div>` };
@@ -465,7 +464,7 @@ li b{flex:none;width:${n}px;height:${n}px;border-radius:50%;background:var(--pin
   number(d, f, s, box) {
     const big = fit(d.words.big, box.w, box.h * 0.42, { max: 520, min: 80, lh: 0.88 });
     const h = d.words.headline ? fit(d.words.headline, box.w, box.h - big.height - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 60, { max: 120, min: 40, lh: s.lh }) : null;
-    return { css: `.big{font-weight:700;color:var(--pink);line-height:.88;font-size:${big.size}px;letter-spacing:-0.01em;white-space:pre-line}`,
+    return { css: `.big{color:var(--pink);line-height:.88;font-size:${big.size}px;white-space:pre-line}`,
       body: `<div class="safe"><div style="flex:1"></div><p class="big">${text(d.words.big)}</p>
         ${h ? `<h1 style="font-size:${h.size}px;margin-top:24px">${text(d.words.headline)}</h1>` : ''}${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}
         <div style="flex:1"></div>${foot(d, f)}</div>` };
@@ -494,7 +493,7 @@ background:var(--ink);padding:${Math.round(pw * 0.035)}px;box-shadow:0 30px 80px
   // A real comment as TikTok shows a reply ("Reply to @name's comment"), pasted as it was written, then our answer.
   comment(d, f, s, box) {
     const c = d.comment;
-    const cs = fit(c.text, box.w - 100, box.h * 0.26, { max: Math.round(s.sub * 1.5), min: 26, lh: 1.15 });
+    const cs = fit(c.text, box.w - 100, box.h * 0.26, { max: Math.round(s.sub * 1.5), min: 26, lh: 1.15, font: 'reading' });
     const head = Math.round(cs.size * 0.62);
     const card = cs.height + head * 1.4 + 80;
     const h = fit(d.words.headline, box.w, box.h - card - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 80, { max: 130, min: 40, lh: s.lh });

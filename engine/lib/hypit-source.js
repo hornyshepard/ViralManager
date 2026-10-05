@@ -1,5 +1,5 @@
 // Hypit Sources written by the engine (production/hypit, system/INTEGRATION-PLAN.md stages 2, 4 and 7).
-// Two shapes, both in the FeedMe codes (Barlow Condensed; cream, ink and pink from lib/brandbook.js; the end card last):
+// Two shapes, both in the FeedMe codes (lib/brandbook.js: Lilita One and Onest; cream, ink and pink; the end card last):
 // - generated: a shot list (lib/shots.js) becomes one Nano Banana Pro first frame per shot and one Seedance 2.0 Mini
 //   clip that starts on it, all through Cloudflare. With the mascot on, every frame takes BLOB's reference sheet;
 //   frames after the first also take the first frame, so the cast and the room stay the same across shots.
@@ -18,24 +18,31 @@
 // Every value from Claude or a person is escaped here; the Source never carries a secret.
 import { billed, compose, captureOf, lightOf, people, foods, MASCOT, SOUND_RULE } from './shots.js';
 import { cues, lineId, outputOf } from './voice.js';
-import { COLOURS } from './brandbook.js';
+import { COLOURS, FONTS, emWidth } from './brandbook.js';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // Text as element content, broken into lines here, at spaces: Hypit's own wrapping can break inside a word ("decid / e")
-// when a line is too long for its frame. A line holds about `max` characters of Barlow Condensed Bold at the beat size
-// (its glyphs average about 0.36 em, measured on the first renders, on 80% of the canvas width); a longer word keeps a line to itself.
-export function wrap(text, max = 21) {
+// when a line is too long for its frame. A line holds `room` ems of its typeface, measured with the font's own widths
+// (lib/brandbook.js emWidth): the frame's width over the text size, less room for the tracking and the outline. The beat
+// frame is 80% of the canvas at 9.2% type, the end card 80% at 8% inside its box, the caption 86% at 5.8% in Onest.
+// When the text needs more than one line and each of its sentences fits on one, it breaks after the sentences
+// ("Stop scrolling." / "Just eat."). A longer word keeps a line to itself.
+export const ROOM = { beat: 7.6, end: 8.8, caption: 12.4 };
+export function wrap(text, room = ROOM.beat, font = 'display') {
+  const fits = s => emWidth(s, font) <= room;
   return String(text ?? '').split(/\n+/).flatMap(para => {
+    const sentences = para.trim().split(/(?<=[.!?])\s+/);
+    if (!fits(para.trim()) && sentences.length > 1 && sentences.every(fits)) return sentences;
     const out = [];
     for (const w of para.trim().split(/\s+/).filter(Boolean)) {
       const last = out.length ? out[out.length - 1] : null;
-      if (last !== null && `${last} ${w}`.length <= max) out[out.length - 1] = `${last} ${w}`;
+      if (last !== null && fits(`${last} ${w}`)) out[out.length - 1] = `${last} ${w}`;
       else out.push(w);
     }
     return out;
   });
 }
-const lines = (s, max) => wrap(s, max).map(esc).join('<typo:Break/>');
+const lines = (s, room, font) => wrap(s, room, font).map(esc).join('<typo:Break/>');
 const secs = v => `${Math.round(Number(v) * 10) / 10}s`;
 
 export const CAPTURE = 'A vertical frame from real phone footage, real rather than glossy, with slightly uneven exposure, faint grain and deep focus, the background sharp. No stray people in the background.';
@@ -139,15 +146,15 @@ const RECIPES = `<?svml using="@hypit/svs@1"?>
 <sheet version="1">
   film.vertical { background: ${COLOURS.ink}; }
   media.cover { stack-order: 0; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; }
-  text.beat { stack-order: 50; size: SIZE; weight: 700; line-height: 1.02; tracking: 0.5; align: center; block-align: center; wrap: word; }
-  text.end { stack-order: 60; size: END; weight: 700; line-height: 1.3; align: center; block-align: center; wrap: word; }
+  text.beat { stack-order: 50; size: SIZE; weight: 400; line-height: 1.02; tracking: 0.5; align: center; block-align: center; wrap: word; }
+  text.end { stack-order: 60; size: END; weight: 400; line-height: 1.3; align: center; block-align: center; wrap: word; }
   media.layer-full { LAYER_FULL }
   media.layer-card { LAYER_CARD }
   media.layer-plain { LAYER_PLAIN }
   text.caption { stack-order: 50; size: CAPTION; weight: 700; line-height: 1.12; tracking: 0.3; align: center; block-align: center; wrap: word; }
 </sheet>
 `;
-const SPOKEN_RECIPE = `  text.spoken { stack-order: 55; size: SPOKEN; weight: 700; line-height: 1.05; tracking: 0.5; align: center; block-align: center; wrap: word; }
+const SPOKEN_RECIPE = `  text.spoken { stack-order: 55; size: SPOKEN; weight: 400; line-height: 1.05; tracking: 0.5; align: center; block-align: center; wrap: word; }
 </sheet>`;
 // `captions` adds the recipe of the spoken-word captions (a video with a voice). They are named "spoken" so they never
 // clash with `caption`, TikTok's classic text for a long line over the original video.
@@ -158,26 +165,31 @@ export const recipes = ({ width, captions = false, extra = [] }) => (captions ? 
   .replace('SIZE', String(Math.round(width * 0.092))).replace('END', String(Math.round(width * 0.08)))
   .replace('CAPTION', String(Math.round(width * 0.058))).replace('SPOKEN', String(Math.round(width * 0.074)));
 
+// The brand book's typefaces, from production/hypit/assets/fonts (lib/production.js copies them there from public/fonts):
+// Lilita One for the beats, the end card and the spoken words; Onest, bold, for a long caption line.
+const fontAssets = assets => `  <asset:Font id="display" src="${assets}/fonts/${FONTS.display.name}" weight="400" style="normal"/>
+  <asset:Font id="reading" src="${assets}/fonts/${FONTS.readingBold.name}" weight="700" style="normal"/>`;
+
 function textBlock({ beats, end }, assets) {
-  return `  <asset:Font id="barlow" src="${assets}/fonts/BarlowCondensed-Bold.ttf" weight="700" style="normal"/>
+  return `${fontAssets(assets)}
   <space:Frame id="beat-frame" within={vertical} left="8%" top="16%" right="88%" bottom="36%"/>
   <space:Frame id="end-frame" within={vertical} left="8%" top="17%" right="88%" bottom="29%"/>
   <space:Frame id="caption-frame" within={vertical} left="7%" top="12%" right="93%" bottom="40%"/>
-  <typo:Style id="beat-white" recipe={look.text.beat} font={barlow}>
+  <typo:Style id="beat-white" recipe={look.text.beat} font={display}>
     <typo:Shadow color="${COLOURS.ink}99" x="0" y="4" blur="10"/>
     <typo:Stroke color="${COLOURS.ink}" width="6" placement="outside"/>
     <typo:Fill color="#FFFFFF"/>
   </typo:Style>
-  <typo:Style id="beat-pink" recipe={look.text.beat} font={barlow}>
+  <typo:Style id="beat-pink" recipe={look.text.beat} font={display}>
     <typo:Shadow color="${COLOURS.ink}99" x="0" y="4" blur="10"/>
     <typo:Stroke color="${COLOURS.ink}" width="6" placement="outside"/>
     <typo:Fill color="${COLOURS.pink}"/>
   </typo:Style>
-  <typo:Style id="beat-caption" recipe={look.text.caption} font={barlow}>
+  <typo:Style id="beat-caption" recipe={look.text.caption} font={reading}>
     <typo:Stroke color="#000000" width="7" placement="outside"/>
     <typo:Fill color="#FFFFFF"/>
   </typo:Style>
-  <typo:Style id="end-card" recipe={look.text.end} font={barlow}>
+  <typo:Style id="end-card" recipe={look.text.end} font={display}>
     <typo:Box target="line" continuity="isolated" color="${COLOURS.cream}" padding="10 22" radius="14"/>
     <typo:Fill color="${COLOURS.ink}"/>
   </typo:Style>
@@ -186,8 +198,8 @@ function textBlock({ beats, end }, assets) {
     <typo:ItemKeyframe at="5" scale="1" opacity="1"/>
   </typo:Motion>
   <typo:Track id="words" timeline={program.timeline}>
-${beats.map((b, i) => `    <typo:Area id="beat-${i + 1}" placement={${b.style === 'caption' ? 'caption' : 'beat'}-frame} style={beat-${b.style}} motion={pop} start="${secs(b.start)}" end="${secs(b.end)}"><typo:P>${lines(b.text, b.style === 'caption' ? 30 : 21)}</typo:P></typo:Area>`).join('\n')}
-${end ? `    <typo:Area id="end" placement={end-frame} style={end-card} motion={pop} start="${secs(end.start)}" end="${secs(end.end)}"><typo:P>${lines(end.text, 26)}</typo:P></typo:Area>` : ''}
+${beats.map((b, i) => `    <typo:Area id="beat-${i + 1}" placement={${b.style === 'caption' ? 'caption' : 'beat'}-frame} style={beat-${b.style}} motion={pop} start="${secs(b.start)}" end="${secs(b.end)}"><typo:P>${b.style === 'caption' ? lines(b.text, ROOM.caption, 'reading') : lines(b.text, ROOM.beat)}</typo:P></typo:Area>`).join('\n')}
+${end ? `    <typo:Area id="end" placement={end-frame} style={end-card} motion={pop} start="${secs(end.start)}" end="${secs(end.end)}"><typo:P>${lines(end.text, ROOM.end)}</typo:P></typo:Area>` : ''}
   </typo:Track>`;
 }
 
@@ -339,12 +351,12 @@ function captionTrack(lines, end) {
     return `    <typo:Area id="cue-${k + 1}-${i + 1}" placement={spoken-frame} style={spoken}${i ? '' : ' motion={pop}'} start="${from}f" end="${to}f"><typo:P>${words}</typo:P></typo:Area>`;
   })).filter(Boolean);
   return `  <space:Frame id="spoken-frame" within={vertical} left="8%" top="62%" right="88%" bottom="74%"/>
-  <typo:Style id="spoken" recipe={look.text.spoken} font={barlow}>
+  <typo:Style id="spoken" recipe={look.text.spoken} font={display}>
     <typo:Shadow color="${COLOURS.ink}99" x="0" y="3" blur="8"/>
     <typo:Stroke color="${COLOURS.ink}" width="5" placement="outside"/>
     <typo:Fill color="#FFFFFF"/>
   </typo:Style>
-  <typo:Style id="spoken-now" recipe={look.text.spoken} font={barlow}>
+  <typo:Style id="spoken-now" recipe={look.text.spoken} font={display}>
     <typo:Shadow color="${COLOURS.ink}99" x="0" y="3" blur="8"/>
     <typo:Stroke color="${COLOURS.ink}" width="5" placement="outside"/>
     <typo:Fill color="${COLOURS.pink}"/>
