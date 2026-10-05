@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
 import { one, all } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, statusLabel } from '../lib/html.js';
-import { checkPassword, setSession, clearSession, requireUser } from '../lib/auth.js';
+import { verifyLogin, sessionFor, sharedPasswordOn, setSession, clearSession, requireUser } from '../lib/auth.js';
 import * as tiktok from '../lib/tiktok.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
@@ -17,32 +17,39 @@ export const core = Router();
 // ---------------------------------------------------------------- login
 core.get('/login', (req, res) => {
   const users = all('SELECT id, name, role FROM users ORDER BY id');
-  const noPass = !config.appPassword;
+  const shared = sharedPasswordOn();
+  const noPass = !shared && !one('SELECT id FROM users WHERE password_hash IS NOT NULL LIMIT 1');
   res.send(page(req, 'Log in', html`
     <section class="auth-card">
       <h1 class="statement" data-kinetic>vetto</h1>
       <p class="tagline">You decide, AI follows</p>
-      ${noPass ? html`<div class="flash bad">Set <code>APP_PASSWORD</code> in the <code>.env</code> file and restart the app.</div>` : ''}
+      ${noPass ? html`<div class="flash bad">Nobody can log in yet. Set <code>APP_PASSWORD</code> in the <code>.env</code> file and restart the app, or set a password on this machine with <code>npm run password -- Dumitru</code>.</div>` : ''}
       ${flash(req)}
       <form method="post" action="/login" class="stack">
         <label>Who are you
           <select name="uid">${users.map(u => html`<option value="${u.id}">${u.name}${u.role === 'admin' ? ' (brand)' : ''}</option>`)}</select>
         </label>
-        <label>App password <input type="password" name="password" autocomplete="current-password" required></label>
+        <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+        ${shared ? html`<p class="small muted">Your own password. Until you have one, the team's shared password still works.</p>` : ''}
         <input type="hidden" name="next" value="${req.query.next || '/'}">
         <button class="primary">Log in</button>
       </form>
     </section>`, { bare: true, auth: true }));
 });
 
-core.post('/login', (req, res) => {
-  if (guard.blocked(req)) return res.redirect('/login?err=Too many wrong passwords. Wait 15 minutes.');
-  const user = one('SELECT * FROM users WHERE id = ?', Number(req.body.uid));
-  if (!user || !checkPassword(req.body.password || '')) { guard.fail(req); return res.redirect('/login?err=Wrong password'); }
-  guard.clear(req);
-  setSession(req, res, { uid: user.id });
-  const next = String(req.body.next || '/');
-  res.redirect(next.startsWith('/') && !next.startsWith('//') ? next : '/');
+core.post('/login', async (req, res) => {
+  const uid = Number(req.body.uid);
+  const wait = guard.blocked(req, uid);
+  if (wait) return res.redirect(`/login?err=${encodeURIComponent(`Too many wrong passwords. Try again in ${Math.ceil(wait / 60)} minute${wait > 60 ? 's' : ''}.`)}`);
+  const user = one('SELECT * FROM users WHERE id = ?', uid);
+  const via = await verifyLogin(user, req.body.password || '');
+  if (!via) { guard.fail(req, uid); return res.redirect('/login?err=Wrong password'); }
+  guard.clear(req, uid);
+  setSession(req, res, sessionFor(user, via));
+  const asked = String(req.body.next || '/');
+  const next = /^\/(?![/\\])/.test(asked) ? asked : '/';   // a path here, never //host or /\host
+  // The shared password is for the move to own passwords: whoever uses it is asked to set their own first.
+  res.redirect(via === 'shared' ? `/account?next=${encodeURIComponent(next)}` : next);
 });
 
 core.post('/logout', (req, res) => { clearSession(res); res.redirect('/login'); });
@@ -200,7 +207,7 @@ core.get('/auth/tiktok/callback', requireUser, async (req, res) => {
   const { code, state, error, error_description: desc } = req.query;
   if (error) return res.redirect(`/connect?err=${encodeURIComponent(`TikTok: ${desc || error}`)}`);
   if (!state || state !== req.session.oauthState) return res.redirect('/connect?err=Invalid OAuth state. Try again.');
-  setSession(req, res, { uid: req.session.uid });
+  setSession(req, res, { uid: req.session.uid, via: req.session.via, sv: req.session.sv });
   try {
     await tiktok.exchangeCode(String(code));
     res.redirect('/connect?ok=TikTok account connected');

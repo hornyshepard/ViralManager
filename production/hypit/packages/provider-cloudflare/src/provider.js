@@ -1,6 +1,6 @@
-// FeedMe's Cloudflare Workers AI Provider for Hypit: Nano Banana Pro images and Seedance 2.0 videos,
-// through the partner models at POST /accounts/{id}/ai/run (body { model, input }), paid from the
-// account's prepaid AI credits.
+// FeedMe's Cloudflare Workers AI Provider for Hypit: Nano Banana Pro images, Seedance 2.0 videos and
+// inworld/tts-2 voice, through the partner models at POST /accounts/{id}/ai/run (body { model, input }),
+// paid from the account's prepaid AI credits. The voice answers Hypit's Voice Design request: see speech.js.
 //
 // The call is synchronous: Cloudflare answers when the media exists, with a short-lived URL that is
 // downloaded at once. There is no task id to poll, so a timeout leaves the remote outcome unknown and
@@ -15,12 +15,16 @@
 // (use_virtual_avatar), which Cloudflare documents for image inputs showing people. Confirmed on a paid
 // call on 4 Oct 2026: engine production #1, two shots with a person in the first frame.
 // Reference images travel as data: URIs, the only form both models accept.
+//
+// The voice is not confirmed by a paid call yet (engine/lib/voice.js keeps it off until ENGINE_VOICE=on); the test that
+// confirms it is in the project README.
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { canonicalize, defineEndpointPackage } from "@hypit/hypit/endpoint-kit";
-import { generationTypes, sealGeneratedImageSet, sealGeneratedVideoSet } from "@hypit/hypit/generation";
+import { generationTypes, sealGeneratedAudioSet, sealGeneratedImageSet, sealGeneratedVideoSet } from "@hypit/hypit/generation";
+import { SPEECH, inlineAudio, speechInput, speechSupport, tagWords, wordTimings } from "./speech.js";
 
 export const providerModule = { name: "@feedme/provider-cloudflare", version: "1" };
 
@@ -119,7 +123,8 @@ export function createCloudflareProvider(options) {
   const fetcher = options.fetch ?? globalThis.fetch;
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run`;
 
-  async function run(context, model, input, kind, timeoutMs, { needsAudio = false } = {}) {
+  // `finish(bytes, body, mediaType)` may rewrite the downloaded bytes, given Cloudflare's whole answer (the voice's word timings).
+  async function run(context, model, input, kind, timeoutMs, { needsAudio = false, finish } = {}) {
     const secret = context.credentials.apiToken?.secret;
     if (!secret) throw new Error("The Cloudflare API token is not available to this Endpoint");
     await context.reportProgress?.({ phase: `Generating with ${model} (one synchronous call, no retry)` });
@@ -143,19 +148,28 @@ export function createCloudflareProvider(options) {
       throw new Error(`Cloudflare ${model} returned HTTP ${response.status}${errors ? `: ${redact(errors)}` : ""}`);
     }
     const url = resultUrl(body, kind);
-    if (!url) throw new Error(`Cloudflare ${model} answered without a ${kind} URL`);
-    await context.reportProgress?.({ phase: `Downloading the ${kind}` });
-    const file = await fetcher(url, { signal: AbortSignal.timeout(300_000) });
-    if (!file.ok) throw new Error(`Downloading the ${kind} returned HTTP ${file.status}`);
-    const mediaType = file.headers.get("content-type")?.split(";")[0]?.trim()
-      || (kind === "video" ? "video/mp4" : "image/jpeg");
+    // The voice may come inline (base64) instead of as a URL; Cloudflare's output schema says a URL.
+    const inline = url || kind !== "audio" ? undefined : inlineAudio(body);
+    if (!url && !inline) throw new Error(`Cloudflare ${model} answered without a ${kind} URL`);
+    let bytes; let mediaType;
+    if (inline) ({ bytes, mediaType } = inline);
+    else {
+      await context.reportProgress?.({ phase: `Downloading the ${kind}` });
+      const file = await fetcher(url, { signal: AbortSignal.timeout(300_000) });
+      if (!file.ok) throw new Error(`Downloading the ${kind} returned HTTP ${file.status}`);
+      mediaType = file.headers.get("content-type")?.split(";")[0]?.trim()
+        || ({ video: "video/mp4", audio: "audio/mpeg" }[kind] ?? "image/jpeg");
+      bytes = new Uint8Array(await file.arrayBuffer());
+    }
+    // A generic type from the download host: the voice is asked for as MP3.
+    if (kind === "audio" && mediaType === "application/octet-stream") mediaType = "audio/mpeg";
     if (!mediaType.startsWith(`${kind}/`)) throw new Error(`Cloudflare ${model} returned ${mediaType}, not a ${kind}`);
-    let bytes = new Uint8Array(await file.arrayBuffer());
     if (needsAudio) {
       const checked = await withAudioTrack(bytes);
       if (checked.added) await context.reportProgress?.({ phase: "The clip came without sound: added a silent track" });
       bytes = checked.bytes;
     }
+    if (finish) bytes = await finish(bytes, body, mediaType);
     return context.resources.put(bytes, mediaType);
   }
 
@@ -185,7 +199,21 @@ export function createCloudflareProvider(options) {
     return { value: { kind: "inline", value: canonicalize(sealGeneratedVideoSet({ videos: [artifact] })) } };
   };
 
+  // Hypit's Voice Design request, spoken by inworld/tts-2 in the preset voice its description names (speech.js).
+  async function speak(context) {
+    const p = context.need.constraints.ports;
+    const artifact = await run(context, SPEECH.model, speechInput(p), "audio", options.speechTimeoutMs ?? 120_000, {
+      finish: async (bytes, body, mediaType) => {
+        const words = wordTimings(body);
+        await context.reportProgress?.({ phase: words ? `Word timings for ${words.length} words` : "No word timings in the answer" });
+        return tagWords(bytes, words, mediaType);
+      },
+    });
+    return { value: { kind: "inline", value: canonicalize(sealGeneratedAudioSet({ audios: [artifact] })) } };
+  }
+
   const rates = {
+    [SPEECH.model]: { page: SPEECH.page, rate: SPEECH.rate },
     [NANO.model]: { page: "https://developers.cloudflare.com/ai/models/google/nano-banana-pro/", rate: "$2.00 per 1M input tokens, $120.00 per 1M output tokens (about $0.13-0.15 per 1K or 2K image)" },
     ...Object.fromEntries(SEEDANCE.map(s => [s.model, { page: s.page, rate: s.rate }])),
   };
@@ -198,13 +226,15 @@ export function createCloudflareProvider(options) {
     // The rates as published on the model pages on 4 Oct 2026. Cloudflare has no rates API for these models.
     async readPricing(context) {
       const name = context.request.capability.name;
-      const model = name === NANO.capability.name ? NANO.model : SEEDANCE.find(s => s.capability.name === name)?.model;
+      const model = name === NANO.capability.name ? NANO.model : name === SPEECH.capability.name ? SPEECH.model
+        : SEEDANCE.find(s => s.capability.name === name)?.model;
       const r = model ? rates[model] : undefined;
       return r ? [{ source: r.page, data: canonicalize({ model, rate: r.rate, checked: "2026-10-04" }), summary: `${model}: ${r.rate}` }] : [];
     },
     capabilities: [
       { capability: NANO.capability, returns: generationTypes.imageSet, lifecycle: "immediate", supports: nanoSupport, handler: nano },
       ...SEEDANCE.map(s => ({ capability: s.capability, returns: generationTypes.videoSet, lifecycle: "immediate", supports: seedanceSupport, handler: seedance(s.model) })),
+      { capability: SPEECH.capability, returns: generationTypes.audioSet, lifecycle: "immediate", supports: speechSupport, handler: speak },
     ],
   });
 }

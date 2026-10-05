@@ -56,17 +56,28 @@ export function create({ radarItemId = null, adaptation = null, count = null, ti
 }
 
 // ---------------------------------------------------------------- pictures
-// A picture from the upload form: an iPhone HEIC becomes a JPEG (sips, on macOS), then its size is read. The statics
-// (lib/statics.js) read their pictures the same way.
+// A picture from the upload form: an iPhone HEIC becomes a JPEG (sips on macOS, heif-convert from libheif-examples on
+// Linux), then its size is read. The statics (lib/statics.js) read their pictures the same way.
 const sh = (cmd, args, timeout = 60000) => new Promise((resolve, reject) => execFile(bin(cmd) || cmd, args, { timeout },
   (err, stdout, stderr) => (err ? reject(new Error(`${cmd} failed: ${String(stderr).trim().split('\n').pop()?.slice(0, 160) || err.message}`)) : resolve(stdout))));
+
+export const HEIC_MISSING = 'This machine cannot convert HEIC pictures: it needs sips (macOS) or heif-convert (Linux: apt install libheif-examples). Export the picture as JPEG instead.';
+export const heicTool = (find = bin) => (find('sips') ? 'sips' : find('heif-convert') ? 'heif-convert' : null);
 
 export async function readPicture(file) {
   let f = file.path;
   if (/hei[cf]/i.test(file.mimetype) || /\.hei[cf]$/i.test(file.originalname || '')) {
-    if (!bin('sips')) throw new Error('A HEIC picture needs macOS to convert it: export it as JPEG.');
-    const jpg = f.replace(/\.[^.]+$/, '') + '.jpg';
-    await sh('sips', ['-s', 'format', 'jpeg', f, '--out', jpg]);
+    const tool = heicTool();
+    if (!tool) throw new Error(HEIC_MISSING);
+    const stem = f.replace(/\.[^.]+$/, '');
+    const jpg = `${stem}.jpg`;
+    await sh(tool, tool === 'sips' ? ['-s', 'format', 'jpeg', f, '--out', jpg] : ['-q', '92', f, jpg]);
+    if (tool === 'heif-convert') {
+      // It numbers the pictures of a file that holds several (name-1.jpg) and may write a depth map beside them.
+      const dir = path.dirname(f), base = path.basename(stem);
+      if (!fs.existsSync(jpg) && fs.existsSync(`${stem}-1.jpg`)) fs.renameSync(`${stem}-1.jpg`, jpg);
+      for (const x of fs.readdirSync(dir)) if (x.startsWith(`${base}-`)) fs.rmSync(path.join(dir, x), { force: true });
+    }
     fs.rmSync(f, { force: true });
     f = jpg;
   }
@@ -188,8 +199,18 @@ font-family:"TikTok Sans","Proxima Nova","Helvetica Neue",Helvetica,Arial,sans-s
 }
 
 const CHROME = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium'];
+const LINUX_CHROME = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser'];
+// Ubuntu's Chromium is a snap: it has a /tmp of its own and cannot read the slide pages written to ours, so it is
+// skipped (the doctor says so). Its /usr/bin/chromium-browser is a small script that starts the snap.
+const isSnap = p => { try { return fs.realpathSync(p).startsWith('/snap/') || (fs.statSync(p).size < 8192 && fs.readFileSync(p, 'utf8').includes('/snap/')); } catch { return false; } };
+export const snapChrome = () => LINUX_CHROME.map(n => bin(n)).find(p => p && isSnap(p)) || null;
 export const chromePath = () => (process.env.ENGINE_CHROME && fs.existsSync(process.env.ENGINE_CHROME) ? process.env.ENGINE_CHROME : null)
-  || CHROME.find(f => fs.existsSync(f)) || bin('google-chrome') || bin('chromium') || bin('chromium-browser');
+  || CHROME.find(f => fs.existsSync(f)) || LINUX_CHROME.map(n => bin(n)).find(p => p && !isSnap(p)) || null;
+// Chrome will not start as root with its sandbox on. The engine should run as its own user (system/DEPLOY.md); when it
+// runs as root anyway, or ENGINE_CHROME_NO_SANDBOX=1 says the host cannot give Chrome a sandbox (a container, or
+// Ubuntu 24.04 blocking the user namespaces a Chrome without an AppArmor profile needs), the sandbox is turned off.
+// Acceptable here only because Chrome opens nothing but the slide pages this engine wrote, never a website.
+export const noSandbox = (uid = process.getuid?.()) => uid === 0 || process.env.ENGINE_CHROME_NO_SANDBOX === '1';
 export const ready = () => Boolean(chromePath());
 
 // One screenshot of a local page. Chrome draws it on load, then does not always exit by itself, so the file is waited
@@ -197,7 +218,7 @@ export const ready = () => Boolean(chromePath());
 // The statics (lib/statics.js) are drawn the same way.
 export function shoot(page, out, [w, h], profile) {
   return new Promise((resolve, reject) => {
-    const child = spawn(chromePath(), ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--no-first-run',
+    const child = spawn(chromePath(), [...(noSandbox() ? ['--no-sandbox'] : []), '--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--no-first-run',
       '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--mute-audio', `--user-data-dir=${profile}`,
       `--window-size=${w},${h}`, `--screenshot=${out}`, pathToFileURL(page).href], { stdio: 'ignore', detached: true });
     let last = -1;

@@ -19,11 +19,20 @@ function persistentSecret() {
   return fs.readFileSync(file, 'utf8').trim();
 }
 
+// Express "trust proxy": which hops may set X-Forwarded-For. 'loopback' fits a proxy on the same machine (Caddy, or the
+// ngrok agent on the Mac); a number counts hops, anything else is a list of addresses or subnets.
+const trustProxy = v => (/^\d+$/.test(v) ? Number(v) : v);
+
 const env = process.env;
 export const config = {
   port: Number(env.PORT || 8787),
+  // Empty: every interface (the Mac answers on Wi-Fi). On a server: 127.0.0.1, so only the reverse proxy reaches the app.
+  host: env.ENGINE_HOST || undefined,
+  trustProxy: trustProxy(env.ENGINE_TRUST_PROXY || 'loopback'),
   baseUrl: (env.PUBLIC_BASE_URL || `http://localhost:${env.PORT || 8787}`).replace(/\/$/, ''),
+  // The team's shared password, for whoever has no password of their own yet. ENGINE_SHARED_PASSWORD=off ends it.
   appPassword: env.APP_PASSWORD || '',
+  sharedPassword: env.ENGINE_SHARED_PASSWORD !== 'off',
   sessionSecret: persistentSecret(),
   tiktok: {
     clientKey: env.TIKTOK_CLIENT_KEY || '',

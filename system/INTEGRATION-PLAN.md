@@ -34,6 +34,15 @@ Related documents:
 | E. Spyglass scout | The engine as an MCP client with its own OAuth login, like the TikTok login. A daily scan with fixed filters (NL, video, food) puts outliers into the Radar with `signal = spyglass` | New market creatives reach the Radar without anyone saving them | M |
 | F. Meta and Instagram | The Meta Marketing API (Insights, ads) and Instagram publishing. None of the external repositories covers this | The same loop runs on Reels | L |
 
+**Status on 5 Oct 2026:** the server part of phase C is built. It covers:
+- individual logins (scrypt), with the shared password only for the move;
+- the admin's own login for every spend;
+- TikTok tokens encrypted at rest;
+- Linux support and `npm run doctor`;
+- [DEPLOY.md](DEPLOY.md) for Ubuntu 24.04.
+
+The database stays SQLite on that one server. `tiktok-ads.js` is not started.
+
 ## 3. Production with Hypit, and what the other sources add
 
 On 4 Oct 2026 four external sources were reviewed for the platform:
