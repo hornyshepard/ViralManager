@@ -81,7 +81,7 @@ function checklist() {
   const lab = sid ? `${s}/lab` : s;
   return [
     ['TikTok account connected', !!tiktok.account(), '/connect'],
-    ['Rulebook has no "to fill" fields', c(`SELECT COUNT(*) n FROM brand_rules WHERE status = 'to fill'`) === 0, '/brand'],
+    ['Rulebook started (a working draft is enough)', c(`SELECT COUNT(*) n FROM brand_rules WHERE TRIM(rule) != ''`) > 0, '/brand'],
     ['3+ saves analyzed in the Radar', c(`SELECT COUNT(*) n FROM radar_items WHERE analysis_status = 'done'`) >= 3, '/radar'],
     ['Tensions grouped', c(`SELECT COUNT(*) n FROM tension_runs WHERE status = 'done'`) > 0, '/radar/tensions'],
     ['Sprint with locked rules', c(`SELECT COUNT(*) n FROM test_rules WHERE sprint_id = ? AND locked_at IS NOT NULL`, sid) > 0, s],

@@ -18,6 +18,7 @@ import * as winning from './winning.js';
 import * as library from './library.js';
 import * as swaptest from './swaptest.js';
 import { learningsText } from './learnings.js';
+import { teamChoices } from './decisions.js';
 import { lint } from './copylint.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS ad_suggestions (
@@ -269,7 +270,7 @@ export async function suggest(id) {
     const kbNotes = kb.inspiration('ads', queryOf(u), { slots: KB_SLOTS });
     const pieces = u.pieces.map(x => ({ id: x.id, finished: x.finished, ai: x.ai }));
     const out = await trace.context({ task: 'ads', ref_id: u.id, kb_offered: kbNotes.map(n => n.id) }, async () => {
-      const r = await claude.suggestAds({ brand: brandText(), unit: unitBrief(u), pieces, claims: claimsNote(), learnings: learningsText(),
+      const r = await claude.suggestAds({ brand: brandText(), unit: unitBrief(u), pieces, claims: claimsNote(), learnings: learningsText(), teamChoices: teamChoices(),
         kbNotes, winning: examples, patterns, count: row.count });
       trace.finish({ kb_cited: r.ads.flatMap(a => a.kb_refs), items: r.ads.length });
       return r;
