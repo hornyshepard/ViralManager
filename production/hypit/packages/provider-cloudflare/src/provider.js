@@ -26,6 +26,7 @@ import { canonicalize, defineEndpointPackage } from "@hypit/hypit/endpoint-kit";
 import { generationTypes, sealGeneratedAudioSet, sealGeneratedImageSet, sealGeneratedVideoSet } from "@hypit/hypit/generation";
 import { SPEECH, inlineAudio, speechInput, speechSupport, tagWords, wordTimings } from "./speech.js";
 import { nanoSupport, seedanceSupport } from "./support.js";
+import { longPost } from "./post.js";
 
 export const providerModule = { name: "@feedme/provider-cloudflare", version: "1" };
 
@@ -95,10 +96,12 @@ export function createCloudflareProvider(options) {
     await context.reportProgress?.({ phase: `Generating with ${model} (one synchronous call, no retry)` });
     let response;
     try {
-      response = await fetcher(endpoint, {
-        method: "POST", headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
-        body: JSON.stringify({ model, input }), signal: AbortSignal.timeout(timeoutMs),
-      });
+      const headers = { authorization: `Bearer ${secret}`, "content-type": "application/json" };
+      const body = JSON.stringify({ model, input });
+      // Not Node's fetch: it gives up after 300 s whatever the timeout (post.js). A test's own fetch is used as given.
+      response = options.fetch
+        ? await fetcher(endpoint, { method: "POST", headers, body, signal: AbortSignal.timeout(timeoutMs) })
+        : await longPost(endpoint, { headers, body, timeoutMs });
     } catch (e) {
       throw new Error(`Cloudflare ${model}: no answer (${e.name === "TimeoutError" ? `timed out after ${Math.round(timeoutMs / 1000)} s; the remote outcome is unknown and may be billed` : e.message})`);
     }
