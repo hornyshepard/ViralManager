@@ -141,6 +141,8 @@ const LAYER_LOOKS = {
   card: 'stack-order: 20; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; clip: rounded; radius: 28; border-width: 6; border-color: #FCF1D4; shadows: "0 10 28 0 #00000066";',
   plain: 'stack-order: 20; fit: contain; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
   fill: 'stack-order: 20; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
+  // A file in the place of something it replaces, whole (never cut), over that place painted out or covered by a patch.
+  fit: 'stack-order: 35; fit: contain; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
   // The square behind words that replace the original's: stretched over their box.
   patch: 'stack-order: 30; fit: stretch; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
 };
@@ -156,6 +158,7 @@ const RECIPES = `<?svml using="@hypit/svs@1"?>
   media.layer-plain { LAYER_PLAIN }
   media.layer-patch { LAYER_PATCH }
   media.layer-fill { LAYER_FILL }
+  media.layer-fit { LAYER_FIT }
   text.caption { stack-order: 50; size: CAPTION; weight: 700; line-height: 1.12; tracking: 0.3; align: center; block-align: center; wrap: word; }
 </sheet>
 `;
@@ -166,7 +169,7 @@ const SPOKEN_RECIPE = `  text.spoken { stack-order: 55; size: SPOKEN; weight: 40
 // `extra` are recipes of the layers that start inside their file (layerParts): Hypit takes a picture's trim in its Recipe.
 export const recipes = ({ width, captions = false, extra = [] }) => (captions ? RECIPES.replace('</sheet>', SPOKEN_RECIPE) : RECIPES)
   .replace('</sheet>', `${extra.map(r => `  ${r}\n`).join('')}</sheet>`)
-  .replace('LAYER_FULL', LAYER_LOOKS.full).replace('LAYER_CARD', LAYER_LOOKS.card).replace('LAYER_PLAIN', LAYER_LOOKS.plain).replace('LAYER_PATCH', LAYER_LOOKS.patch).replace('LAYER_FILL', LAYER_LOOKS.fill)
+  .replace('LAYER_FULL', LAYER_LOOKS.full).replace('LAYER_CARD', LAYER_LOOKS.card).replace('LAYER_PLAIN', LAYER_LOOKS.plain).replace('LAYER_PATCH', LAYER_LOOKS.patch).replace('LAYER_FILL', LAYER_LOOKS.fill).replace('LAYER_FIT', LAYER_LOOKS.fit)
   .replace('SIZE', String(Math.round(width * 0.092))).replace('END', String(Math.round(width * 0.08)))
   .replace('CAPTION', String(Math.round(width * 0.058))).replace('SPOKEN', String(Math.round(width * 0.074)));
 
@@ -354,8 +357,15 @@ ${l.outline ? '    <typo:Stroke color="#16100C" width="5" placement="outside"/>\
     }
     if (l.kind !== 'audio') {
       const f = layerFrame(l);
-      // A file over something in the picture fills its box (cropped), so nothing of the old one shows.
-      let look = l.position === 'full' && !l.box ? 'full' : l.style === 'card' ? 'card' : l.over?.length ? 'fill' : 'plain';
+      // A file over something in the picture takes its place: whole, over that place painted out in the frame (`cleared`)
+      // or covered by a patch of the picture's colour; without either, it fills the box (cropped), so nothing old shows.
+      const replaces = l.over?.length && l.style !== 'card';
+      if (replaces && l.bgSrc && !l.cleared) {
+        defs.push(`  <asset:Image id="${id}-bg" src="${esc(l.bgSrc)}"/>
+  <space:Extent id="${id}-bg-extent" width="64" height="64"/>`);
+        items.push(`    <media-track:Item id="${id}-bg-item" image={${id}-bg} extent={${id}-bg-extent} frame={${id}-frame} start="${secs(l.start)}" end="${secs(l.end)}" appearance={look.media.layer-patch}/>`);
+      }
+      let look = l.position === 'full' && !l.box ? 'full' : l.style === 'card' ? 'card' : replaces ? (l.cleared || l.bgSrc ? 'fit' : 'fill') : 'plain';
       if (l.kind === 'video' && from > 0) {
         looks.push(`media.${id} { ${LAYER_LOOKS[look]} trim-start: ${frame(from)}; trim-end: ${Math.floor((from + span) * FPS)}; }`);
         look = `${i + 1}`;

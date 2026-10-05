@@ -16,7 +16,7 @@ import { bin, photoPostId } from './videopack.js';
 import * as clean from './clean.js';
 import { db, one, all, run, json } from './db.js';
 import { probe, pictureFor } from './production.js';
-import { MATERIAL } from './claude.js';
+import { MATERIAL, oneCopy } from './claude.js';
 import * as song from './song.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS adapt_files (
@@ -140,7 +140,7 @@ export async function forClaude(itemId, offset = 0) {
 // word stays for the whole length: a picture shows everything at once.
 const place = m => ({ box: m.box || null, ...(m.over?.length ? { over: m.over } : {}), position: MATERIAL.positions.includes(m.position) ? m.position : 'center', size: MATERIAL.sizes.includes(m.size) ? m.size : 'medium' });
 export function layersFor(itemId, ad, duration, { still = false } = {}) {
-  const media = ad?.media || [];
+  const media = oneCopy(ad?.media || []);
   if (!itemId || !media.length || !(duration > 0)) return [];
   const files = new Map(forItem(itemId).map(f => [f.ref, f]));
   const planned = Number(ad?.pacing?.duration_s) || duration;
@@ -169,7 +169,7 @@ export function layersFor(itemId, ad, duration, { still = false } = {}) {
     if (!(end - start >= 0.3)) continue;
     const audible = f.kind === 'audio' || (f.kind === 'video' && f.meta.audio && m.sound === true);
     out.push({ ref: f.ref, kind: f.kind, file: path.basename(f.file), name: f.name, width: f.meta.width || null, height: f.meta.height || null,
-      length, start, end, from: tenths(from), ...place(m), style: MATERIAL.styles.includes(m.style) ? m.style : f.meta.alpha ? 'plain' : 'card',
+      length, start, end, from: tenths(from), ...place(m), bg: m.over?.length ? m.bg || '' : '', style: MATERIAL.styles.includes(m.style) ? m.style : f.meta.alpha ? 'plain' : 'card',
       sound: audible, gain: audible ? VOLUMES[m.volume] || VOLUMES.normal : 0 });
   }
   return out;
@@ -180,11 +180,14 @@ export function layersFor(itemId, ad, duration, { still = false } = {}) {
 const ffmpegColor = hex => `0x${String(hex).replace('#', '')}`;
 export function copyInto(layers, assetsDir) {
   return layers.map((l, i) => {
-    if (l.kind === 'text') {
+    if (l.kind === 'text' || (l.over?.length && l.bg && !l.cleared)) {
       if (!l.bg) return l;
       const name = `layer-${i + 1}-bg.png`;
       execFileSync(bin('ffmpeg') || 'ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=${ffmpegColor(l.bg)}:s=64x64`, '-frames:v', '1', path.join(assetsDir, name)], { timeout: 30000 });
-      return { ...l, bgSrc: `../assets/${name}` };
+      if (l.kind === 'text') return { ...l, bgSrc: `../assets/${name}` };
+      const file = `layer-${i + 1}${path.extname(l.file)}`;
+      fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(assetsDir, file));
+      return { ...l, bgSrc: `../assets/${name}`, src: `../assets/${file}` };
     }
     const name = `layer-${i + 1}${path.extname(l.file)}`;
     fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(assetsDir, name));
