@@ -26,14 +26,14 @@ source: AgriciDaniel/claude-ads creative guardrails (MIT); FeedMe verified featu
 
 Any of these needs a source first. Add the source to this note when one exists.
 
-**Never fabricate:**
-- testimonials, reviews, customer quotes or UGC;
-- numbers or statistics;
-- an AI-generated person presented as a real customer.
+**Cautions** (check before you use it; the team decides):
+- testimonials, reviews, customer quotes or UGC that no real person gave can mislead viewers;
+- numbers or statistics need a source;
+- an AI-generated person shown as a real customer can mislead viewers.
 
 **Labels and characters:**
 - Illustrated characters such as the BLOB doodle are fine.
-- Realistic AI footage carries the platform's AI label.
+- TikTok asks for its AI label on realistic AI footage. Check it before posting; the team decides.
 
 **Food on screen** is illustrative. Never present it as a specific restaurant's dish unless it is one.
 

@@ -26,7 +26,7 @@ export const formatName = f => FORMAT_NAMES[f] || (f ? f.charAt(0) + f.slice(1).
 export const PATTERN_NOTES = {
   'Day in the life': 'A moment from the viewer\'s own day: they see themselves before they see the brand.',
   Announcement: 'Something new or changed, said plainly: the news is the reason to stop.',
-  Testimonial: 'Someone like the viewer says it worked for them. For FeedMe: real people only, never an AI customer or a made-up review.',
+  Testimonial: 'Someone like the viewer says it worked for them. For FeedMe: real people by default. An AI customer or a made-up review can mislead viewers: check before you use it, the team decides.',
   Skit: 'A short scene with a turn: the product ends the joke.',
   Storytime: 'A story told in the first person: people stay to hear how it ends.',
   'Discount or Offer': 'The deal up front, for people who already know the product. For FeedMe: only the sign-up voucher in the Offer section.',

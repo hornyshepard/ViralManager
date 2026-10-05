@@ -349,7 +349,7 @@ function chatView(i) {
   const lastPlan = [...list].reverse().find(m => m.plan)?.id;
   return html`<section class="card chat" id="chat">
     <h2>Adaptation chat</h2>
-    <p class="small muted">Say what you want: what, how, and from which material. For example: "our office lunch footage, BOFU, the €10 voucher, deadpan". Claude answers with a plan timed to the original and what it needs from you. You decide: it does what you ask, even against the rulebook's red lines, and names any risk in one line. Save a plan as an adaptation to write its shot list or adapt your footage. One Claude call per message.</p>
+    <p class="small muted">Say what you want: what, how, and from which material. For example: "our office lunch footage, BOFU, the €10 voucher, deadpan". Claude answers with a plan timed to the original and what it needs from you. You decide: it does what you ask, even against the rulebook's red lines and cautions, and names any risk in one line. Save a plan as an adaptation to write its shot list or adapt your footage. One Claude call per message.</p>
     <p class="small muted">Add your own photos, videos or sound (up to ${material.FILES_MAX} files a message). Claude sees them and puts them on top of the footage where you say, for example "M1 in the bottom right from 2 s to 5 s, the sound low": the footage stays underneath and the words stay on top. Rendered on this laptop, free.</p>
     ${list.length ? html`<ol class="chat-log">${list.map(m => messageView(i, m, m.id === lastPlan))}</ol>` : ''}
     ${busy ? html`<p class="warn-text small" role="status">Claude is writing the answer…</p>` : ''}

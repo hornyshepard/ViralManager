@@ -9,6 +9,7 @@ import { currentRules } from './evaluate.js';
 import * as kb from './knowledge.js';
 import * as playbook from './playbook.js';
 import { learningsText } from './learnings.js';
+import { teamChoices } from './decisions.js';
 import * as trace from './trace.js';
 import * as production from './production.js';
 import * as adapt from './adapt.js';
@@ -186,7 +187,7 @@ function sprintRadar(sprint) {
 
 // What Claude gets for a sprint's concepts or lines. The skills test (lib/skilltests.js) switches the skill system off
 // with `skills`: the slip-box (playbook) and the ADC notes (kb). Everything else stays the same on both sides:
-// the rulebook, the sprint, the Radar saves and the test evidence.
+// the rulebook, the sprint, the Radar saves, the test evidence and the team's recent choices.
 export const FULL = { playbook: true, kb: true };
 export function sprintInputs(sprint, { purpose = 'concepts', parent = null, skills = FULL } = {}) {
   const tension = sprint.tension_id ? one('SELECT * FROM tensions WHERE id = ?', sprint.tension_id) : null;
@@ -195,7 +196,7 @@ export function sprintInputs(sprint, { purpose = 'concepts', parent = null, skil
   return {
     sprint, rules: currentRules(sprint.id), angles, brand: brandText(), sections: brandSections(), radar: sprintRadar(sprint), parent,
     kbNotes: skills.kb ? kb.inspiration(purpose === 'lines' ? 'lines' : 'concepts', query) : [],
-    playbook: skills.playbook, learnings: learningsText(),
+    playbook: skills.playbook, learnings: learningsText(), teamChoices: teamChoices(),
   };
 }
 

@@ -190,14 +190,17 @@ test('whole loop, end to end', async () => {
   const v3 = await mk(ids[2], 'Same 3', 'Meta Ads', null);
 
   // -------- drafts, simulated post, link, pull
-  // The assets were uploaded as "Made with AI": a draft goes only with the AI label tick, and the tick is recorded.
-  assert.match(errMsg(await post(`/variants/${v1}/publish`, A)), /AI label/);
-  assert.equal(one('SELECT publish_id FROM variants WHERE id = ?', v1).publish_id, null, 'refused on the server, nothing sent');
+  // The assets were uploaded as "Made with AI": the AI label tick is optional. Without it the draft still goes, with
+  // a warning, and the send is recorded as an override; with it, the tick is recorded.
+  assert.match(okMsg(await post(`/variants/${v1}/publish`, A)), /This looks AI-made: TikTok asks for its AI label on realistic AI content\. You decide\./);
+  assert.equal(one('SELECT ai_label_tick FROM variants WHERE id = ?', v1).ai_label_tick, 0, 'sent without the tick');
+  assert.ok(one(`SELECT id FROM overrides WHERE kind = 'variant_ai_label' AND ref_id = ?`, v1), 'the override, with who and when');
+  await post(`/variants/${v2}/publish`, A, { ai_label: '1' });
+  assert.equal(one('SELECT ai_label_tick FROM variants WHERE id = ?', v2).ai_label_tick, 1, 'ticked');
   for (const v of [v1, v2]) {
-    await post(`/variants/${v}/publish`, A, { ai_label: '1' });
     const pid = one('SELECT publish_id FROM variants WHERE id = ?', v).publish_id;
     assert.ok(pid);
-    assert.ok(one('SELECT ai_label_at FROM variants WHERE id = ?', v).ai_label_at, 'who ticked the AI label, and when');
+    assert.ok(one('SELECT ai_label_at FROM variants WHERE id = ?', v).ai_label_at, 'who sent it, and when');
     assert.match(okMsg(await post(`/variants/${v}/status`, A)), /SEND_TO_USER_INBOX/);
     await post(`/variants/${v}/simulate`, A);
     assert.match(okMsg(await post(`/variants/${v}/status`, A)), /PUBLISH_COMPLETE/);
@@ -238,7 +241,12 @@ test('whole loop, end to end', async () => {
   fd.append('headline', 'Group chat: "anything". Also group chat: no.'); fd.append('sizes', 'S,M,L');
   await fetch(`${base}/drops`, { method: 'POST', body: fd, headers: { cookie: D }, redirect: 'manual' });
   const drop = one('SELECT * FROM drops LIMIT 1');
-  assert.match((await get(`/d/${drop.slug}?utm=v${v1}`)).text, /Reserve/);
+  const dropPage = (await get(`/d/${drop.slug}?utm=v${v1}`)).text;
+  assert.match(dropPage, /Reserve/);
+  assert.equal(drop.logo, 0);
+  assert.doesNotMatch(dropPage, /app-icon\.png|class="mascot"/, 'the logo only when ticked');
+  dbRun('UPDATE drops SET logo = 1 WHERE id = ?', drop.id);
+  assert.match((await get(`/d/${drop.slug}`)).text, /<img src="\/static\/feedme\/app-icon\.png" alt="FeedMe" class="mascot">/);
   await post(`/d/${drop.slug}`, null, { email: 'iris@example.com', size: 'M', consent: '1', utm: `v${v1}` });
   await post(`/d/${drop.slug}`, null, { email: 'iris@example.com', size: 'M', consent: '1', utm: `v${v1}` });
   await post(`/d/${drop.slug}`, null, { email: 'bot@example.com', size: 'M', consent: '1', utm: `v${v1}`, website: 'spam' });

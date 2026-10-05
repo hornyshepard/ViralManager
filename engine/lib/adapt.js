@@ -17,10 +17,12 @@ import * as playbook from './playbook.js';
 import * as trace from './trace.js';
 import * as swaptest from './swaptest.js';
 import { learningsText } from './learnings.js';
+import { teamChoices } from './decisions.js';
 import { lint } from './copylint.js';
 import { UPLOAD_MAX_SECONDS, PHOTO_SECONDS } from './production.js';
 import { html } from './html.js';
 import * as material from './material.js';
+import * as brandbook from './brandbook.js';
 
 for (const c of ['adapt_status', 'adapt_stage', 'adapt_error', 'chat_status', 'chat_error']) addColumn('radar_items', c, 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS adapt_messages (
@@ -73,7 +75,7 @@ function inputs(item) {
   if (!a || a.format_name === undefined) throw new Error('Analyze the save first.');
   const pack = json(item.pack, null);
   const p = pack && !pack.failed ? pack : null;
-  return { a, pack: p, images: videopack.packImages(item.id, p), brand: brandText(), learnings: learningsText() };
+  return { a, pack: p, images: videopack.packImages(item.id, p), brand: brandText(), learnings: learningsText(), teamChoices: teamChoices() };
 }
 const traceFor = (task, id, kbNotes) => ({ task, ref_id: id, arm: 'full', kb_offered: kbNotes.map(n => n.id),
   playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') });
@@ -95,11 +97,11 @@ export async function runSet(id, { count = claude.ADAPT.count } = {}) {
   try {
     const item = one('SELECT * FROM radar_items WHERE id = ?', id);
     if (!item) return;
-    const { a, pack, images, brand, learnings } = inputs(item);
+    const { a, pack, images, brand, learnings, teamChoices: choices } = inputs(item);
     const kbNotes = kb.inspiration('adaptations', [item.why, item.territory, item.mechanism, item.title, a.format_name, a.mechanics, pack?.speech?.text?.slice(0, 600)].join(' '));
     stage('writing the adaptations');
     const list = await trace.context(traceFor('adapt', id, kbNotes), async () => {
-      const out = await claude.adaptDeep({ item, analysis: a, brand, pack, images, kbNotes, learnings, count,
+      const out = await claude.adaptDeep({ item, analysis: a, brand, pack, images, kbNotes, learnings, teamChoices: choices, count,
         maxSeconds: UPLOAD_MAX_SECONDS, photoSeconds: PHOTO_SECONDS });
       trace.finish({ kb_cited: out.flatMap(x => x.kb_refs), items: out.length });
       return out;
@@ -127,7 +129,8 @@ export const fitsHook = (from, to) => wordCount(firstLine(to)) <= 8 && wordCount
 export async function brandCheck(id, set, { rewrite = true } = {}) {
   try {
     const list = deepOf(analysisOf(id)).filter(e => e.x.set === set).map(e => e.x);
-    if (!list.length) return;
+    // A plan with no words on screen (the team asked for none) has no hook to test.
+    if (!list.some(x => x.hook)) return;
     const items = list.map(x => ({ kind: 'concept', text: x.hook, format: x.format, mechanism: x.idea }));
     const verdicts = await trace.context({ task: 'swap', ref_id: id }, () => claude.swapTest(items, brandText()));
     updateSet(id, set, (x, k) => (verdicts[k] ? { ...x, swap_test: verdicts[k] } : x));
@@ -198,17 +201,19 @@ export async function answer(id) {
   try {
     const item = one('SELECT * FROM radar_items WHERE id = ?', id);
     if (!item) return;
-    const { a, pack, images, brand } = inputs(item);
+    const { a, pack, images, brand, teamChoices: choices } = inputs(item);
     const history = messages(id).slice(-HISTORY).map(m => ({ role: m.role, name: m.user_name, text: m.text, plan: m.plan,
       files: m.files.map(f => `${f.ref} (${f.kind}, "${f.name}")`) }));
     const mat = await material.forClaude(id, images.length);
-    // A frame of the original with a 10% grid, last: Claude reads exact boxes from it.
+    // A frame of the original with a grid and the things found in it, last: Claude covers them by id.
     const grid = await material.gridFrame(item, { packDir: videopack.PACK_DIR });
     const gridImages = grid ? [{ data: fs.readFileSync(grid.file).toString('base64') }] : [];
+    const asked = [...history].reverse().find(m => m.role === 'user')?.text || '';
     // The chat is the team's editor: no slip-box or ADC notes, no Learnings (claude.adaptChat).
     const r = await trace.context(traceFor('adapt_chat', id, []), async () => {
       const out = await claude.adaptChat({ item, analysis: a, brand, pack, images: [...images, ...mat.images, ...gridImages], packImages: images.length,
-        messages: history, maxSeconds: UPLOAD_MAX_SECONDS, photoSeconds: PHOTO_SECONDS, material: mat.list, materialLines: mat.lines, grid: grid && { t: grid.t, regions: grid.regions || [] } });
+        teamChoices: choices, messages: history, maxSeconds: UPLOAD_MAX_SECONDS, photoSeconds: PHOTO_SECONDS, material: mat.list, materialLines: mat.lines,
+        grid: grid && { t: grid.t, regions: grid.regions || [] }, brandKit: brandbook.asksForKit(asked) ? brandbook.kitText() : '' });
       trace.finish({ kb_cited: out.plan?.kb_refs || [], items: out.plan ? 1 : 0 });
       return out;
     });

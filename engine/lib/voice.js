@@ -4,7 +4,7 @@
 // maps Hypit's Voice Design request to it. One small Hypit build makes the voice first, line by line; the engine
 // exports each line, reads where its words fall, and places the lines on the video's time without overlap. The video
 // build then lays the voice over the shots (the clips' own sound goes quieter under it) and writes the captions:
-// a few words at a time, the word being said in FeedMe coral.
+// a few words at a time, the word being said in FeedMe pink.
 // Where the words fall: the Provider asks Cloudflare for word timings and writes them into the audio file's comment
 // tag ("feedme-words:" and JSON). Cloudflare documents the request field but not the answer, so without them the words
 // are spread over the speech this laptop hears in the file (ffmpeg), by their length. The page says which it was.

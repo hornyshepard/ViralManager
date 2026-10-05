@@ -346,7 +346,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
       ${c.script_status === 'error' ? html`<p class="bad-text">${c.script_error}</p>` : ''}
       ${sc ? html`
         <p class="small muted">${sc.framework} · ${sc.duration} s · playbook ${sc.playbook_version || '–'}${sc.mode === 'demo' ? ' · demo' : ''}</p>
-        <table class="tbl"><thead><tr><th>Time</th><th>On screen</th></tr></thead><tbody>${sc.beats.map(b => html`<tr><td>${b.start}–${b.end} s</td><td>${b.style === 'coral' ? html`<b>${b.text}</b>` : b.text}</td></tr>`)}</tbody></table>
+        <table class="tbl"><thead><tr><th>Time</th><th>On screen</th></tr></thead><tbody>${sc.beats.map(b => html`<tr><td>${b.start}–${b.end} s</td><td>${['pink', 'coral'].includes(b.style) ? html`<b>${b.text}</b>` : b.text}</td></tr>`)}</tbody></table>
         ${sc.voice.length ? html`<h3>Voice</h3><ul class="plain">${sc.voice.map(v => html`<li>${v.start}–${v.end} s · "${v.text}"</li>`)}</ul>` : ''}
         ${sc.locked ? html`<h3>The same in every shot</h3>${lockView(sc.locked)}` : ''}
         ${sc.shots.length ? html`<h3>Shots</h3>${sc.locked
@@ -383,7 +383,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <label>Kind <select name="kind">${options(ASSET_KINDS)}</select></label>
         <label>Source <input name="provider" placeholder="Runway, phone, Figma…"></label>
         <label>Cost (EUR) <input name="cost_eur" type="number" min="0" step="0.01" value="0"></label>
-        <label class="check"><input type="checkbox" name="is_ai" value="1"> Made with AI (the AI label is required when posting)</label>
+        <label class="check"><input type="checkbox" name="is_ai" value="1"> Made with AI (TikTok asks for its AI label on realistic AI content)</label>
         <button>Upload</button>
       </form></details>
       <div class="cards">${assets.map(a => html`<div class="card asset">
@@ -535,12 +535,13 @@ sprints.get('/variants/:id', requireUser, async (req, res) => {
         ${!acct ? html`<p class="muted">Connect an account on the <a href="/connect">TikTok</a> page.</p>`
         : !isVideo ? html`<p class="muted">A draft needs a video asset.</p>`
         : html`<div class="row">
-            <form method="post" action="/variants/${v.id}/publish" class="row">${a.is_ai && !v.publish_id ? html`<label class="check"><input type="checkbox" name="ai_label" value="1" required> ${ailabel.TICK}</label>` : ''}<button class="primary" ${v.publish_id ? raw('disabled') : ''}>Send to TikTok drafts</button></form>
+            <form method="post" action="/variants/${v.id}/publish" class="row">${a.is_ai && !v.publish_id ? html`<label class="check"><input type="checkbox" name="ai_label" value="1"> ${ailabel.TICK}</label>` : ''}<button class="primary" ${v.publish_id ? raw('disabled') : ''}>Send to TikTok drafts</button></form>
             ${v.publish_id ? html`<form method="post" action="/variants/${v.id}/status"><button>Check the status</button></form>` : ''}
             ${v.publish_id && acct.mode === 'demo' ? html`<form method="post" action="/variants/${v.id}/simulate"><button>Demo: simulate posting from TikTok</button></form>` : ''}
           </div>`}
         ${v.publish_id ? html`<p class="small">Draft: <code>${v.publish_id}</code> · status: <b>${v.publish_status || '–'}</b></p>
           <p class="small muted">After the TikTok notification: open the draft, pick the sound (the Commercial Music Library on a business account), post. Then link the post here.</p>` : ''}
+        ${a?.is_ai && !v.publish_id ? html`<p class="small warn-text">${ailabel.WARNING}</p>` : ''}
         ${a?.is_ai ? html`<p class="small">AI label: ${ailabel.labelText(v, true)}.</p>` : ''}
         ${v.publish_error ? html`<p class="bad-text small">${v.publish_error}</p>` : ''}
         <p>${v.tiktok_video_id ? html`Linked to post <a href="${v.tiktok_share_url}" target="_blank" rel="noopener">${v.tiktok_video_id}</a> · ` : ''}
@@ -604,15 +605,17 @@ sprints.post('/variants/:id/publish', requireUser, async (req, res) => {
   const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
   const a = v.asset_id ? one('SELECT * FROM assets WHERE id = ?', v.asset_id) : null;
   if (!a?.mime?.startsWith('video/')) return back(res, `/variants/${v.id}`, 'A video asset is missing', true);
-  // An asset uploaded as "Made with AI" goes out only with the AI label tick (lib/ailabel.js).
+  // An asset uploaded as "Made with AI": the AI label tick is optional. Without it the draft still goes, with the
+  // warning, and the send is recorded as an override (lib/ailabel.js).
   const ai = ailabel.isAi(a);
-  if (ai && req.body?.ai_label !== '1') return back(res, `/variants/${v.id}`, ailabel.REFUSED, true);
+  const tick = req.body?.ai_label === '1';
   try {
     const c = one('SELECT hook FROM concepts WHERE id = ?', v.concept_id);
     const pid = await tiktok.uploadDraft(path.join(UPLOAD_DIR, a.filename), a.mime, c.hook);
     run(`UPDATE variants SET publish_id = ?, publish_status = 'PROCESSING_UPLOAD', publish_error = NULL WHERE id = ?`, pid, v.id);
-    if (ai) ailabel.record('variants', v.id, req.user.id);
-    back(res, `/variants/${v.id}`, 'Sent. Check the notification in TikTok (inbox).');
+    if (ai) ailabel.record('variants', v.id, req.user.id, tick);
+    const warning = ailabel.warning(ai, tick);
+    back(res, `/variants/${v.id}`, `Sent. Check the notification in TikTok (inbox).${warning ? ` ${warning} Sent without the tick: recorded.` : ''}`);
   } catch (e) {
     run('UPDATE variants SET publish_error = ? WHERE id = ?', e.message, v.id);
     back(res, `/variants/${v.id}`, e.message, true);

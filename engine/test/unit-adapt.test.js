@@ -160,7 +160,9 @@ test('the prompt reads the rulebook first, then the analysis with its timed stru
   assert.doesNotMatch(c.prompt, /823700|138200/, 'blind: no views or likes');
   assert.match(c.prompt, /1\. Base 1: "base one"/, 'the adaptations it already has');
   assert.match(c.prompt, /Write 3 new FeedMe adaptations/, '2-3 by default');
-  assert.match(c.prompt, /Never present an AI-generated person as a real customer/, 'Claude\'s own ideas keep the defaults');
+  assert.match(c.prompt, /Default: no AI-generated person presented as a real customer/, 'Claude\'s own ideas keep the defaults');
+  assert.match(c.prompt, /A version that shows an AI person as a customer names that risk in one short line in risk/, 'a caution, not a ban');
+  assert.doesNotMatch(c.prompt, /Never present an AI-generated person|Never copy the original's footage/);
   assert.match(c.prompt, /Do not write BLOB, the illustrated mascot, into a version: Dumitru or Alina decide/);
   assert.doesNotMatch(c.prompt, /"original": the saved video itself/, 'only the team asks for the original video');
   assert.match(c.prompt, /A voucher names its own value from the Offer section, never "up to"/);
@@ -252,6 +254,7 @@ test('"Adapt in detail" appends 2-3 checked adaptations; "More ideas" appends mo
   assert.deepEqual([d3.hook, d3.swap_test.verdict, d3.swap_rewrite.kept, d3.swap_rewrite.reason], ['hook 3 the chat says anything', 'anyone', 'original', 'too long']);
   assert.equal(callsOf('rewrite').length, 1);
   assert.match(callsOf('rewrite')[0].prompt, /1\. \[concept hook for a video, one on-screen hook\] "hook 2 the chat says anything" \| Uber Eats could post it/);
+  assert.match(callsOf('rewrite')[0].prompt, /what the app does, the name play, the common enemy, or a feature from the Offer section\. Putting the name or the logo on it is not enough, and never add BLOB or the logo/);
 
   answers.adapt = [full(4), full(5, 'film')];
   assert.match(msg(await post(`/radar/${itemId}/adapt`)), /writing/);
@@ -378,6 +381,7 @@ test('the chat: a request gets a plan and what Claude needs; saved, it becomes a
   assert.match(c.prompt, /"original": the saved video itself, its picture and its own sound, with the team's files and words on top/);
   assert.match(c.prompt, /still_at \(route "original" only\): when the team wants a picture, not a moving video/);
   assert.match(c.prompt, /BLOB, the illustrated mascot, appears only when the team asks for BLOB/);
+  assert.match(c.prompt, /- Caution: Reusing another creator's footage or audio: check the rights first\. The team decides\./, 'the brand notes have cautions, not red lines');
   assert.match(c.prompt, /mascot \(true only when the team asked for BLOB\)/);
   assert.match(c.prompt, /FEEDME BRAND NOTES \(facts and voice, for what the team leaves to you; the team's messages win over them\):\n- /);
   assert.doesNotMatch(c.prompt, /Creative playbook|Never copy the original's footage|Avoid:/, 'no playbook, no analysis "avoid" to outweigh the request');
@@ -435,6 +439,29 @@ test('the chat: a request gets a plan and what Claude needs; saved, it becomes a
   await until(() => ['done', 'error'].includes(production.get(uid).status));
 });
 
+// Radar #69, 5 Oct 2026: "no caption" gave a plan with no hook, and the chat dropped it; nothing could be saved or made.
+test('in the chat, a plan with no words on screen is kept and can be saved; the reply never claims it is rendering', async () => {
+  const noWords = full(11, 'generate', { hook: '', caption: '', cta: '',
+    beats: [{ t: '0-7s', role: 'hook', ours: 'a grid of FeedMe vans on a track', on_screen: '' }, { t: '7-15s', role: 'payoff', ours: 'the vans cruise down a road', on_screen: '' }] });
+  answers.chat = { reply: 'Locked: no words on screen.', plan: noWords, needs: [] };
+  await post(`/radar/${itemId}/chat`, { text: 'no caption, we add it in TikTok' });
+  await until(() => item().chat_status === 'done');
+  assert.match(callsOf('chat').at(-1).prompt, /empty when the team asked for no words on screen/);
+  assert.match(callsOf('chat').at(-1).prompt, /never say it is rendering, sent or made/);
+  const answer = adapt.messages(itemId).at(-1);
+  assert.equal(answer.plan?.title, 'Version 11', 'the plan is kept');
+  assert.equal(answer.plan.hook, '');
+  const swaps = callsOf('swap').length;
+  assert.match(msg(await post(`/radar/${itemId}/chat/${answer.id}/save`)), /Saved as adaptation \d+/);
+  const saved = adaptations().at(-1);
+  assert.deepEqual([saved.title, saved.hook, saved.timed_beats.length], ['Version 11', '', 2]);
+  await new Promise(r => setTimeout(r, 100));
+  assert.equal(callsOf('swap').length, swaps, 'no hook, no swap test');
+  // Outside the chat, Claude's own ideas still need a hook.
+  answers.adapt = { adaptations: [full(12, 'generate', { hook: '' })] };
+  assert.equal((await claude.adaptDeep({ item: item(), analysis: ANALYSIS, brand: 'b', pack: PACK, count: 1 })).length, 0);
+});
+
 test('a failed answer can be asked for again', async () => {
   answers.chat = 'nothing useful';
   await post(`/radar/${itemId}/chat`, { text: 'one more idea' });
@@ -486,7 +513,7 @@ test('asked for the exact video, the chat plans route "original"; it is made fro
   assert.deepEqual(o.beats, [{ start: 0, end: 7.2, text: words, style: 'caption' }], 'one caption, start to end, in TikTok\'s text style');
   assert.equal(o.cta, '', 'no end card unless the team asked for one');
   const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${pid}`, 'authors', 'main.svml'), 'utf8');
-  assert.match(svml, /placement=\{caption-frame\} style=\{beat-caption\} motion=\{pop\} start="0\.1s" end="7\.2s"><typo:P>pov: What im doing at 3am<typo:Break\/>while my order is coming to me<typo:Break\/>hahahah thanks feedme<\/typo:P>/);
+  assert.match(svml, /placement=\{caption-frame\} style=\{beat-caption\} motion=\{pop\} start="0\.1s" end="7\.2s"><typo:P>pov: What im doing at<typo:Break\/>3am while my order is<typo:Break\/>coming to me hahahah<typo:Break\/>thanks feedme<\/typo:P>/);
   assert.doesNotMatch(svml, /id="end"/);
   assert.match(svml, /source-audio="content"/, 'it keeps its own sound');
   page = (await get(`/productions/${pid}`)).text;
@@ -514,4 +541,21 @@ test('the exact words: times scaled to the video, each text held until the next,
   const bare = suppliedSource(media, { ...o, beats: [] }, { assets: 'a' }).svml;
   assert.doesNotMatch(bare, /typo:Track|words\.track/);
   assert.match(bare, /<film:Track source=\{shots\.audio\}\/>/);
+});
+
+// ---------------------------------------------------------------- the brand book: knowledge, looked up when asked
+test('the brand book reaches the chat only when the team asks about colours, fonts, the logo or the mascot', async () => {
+  const kit = /FEEDME BRAND KIT|the brand's mark and monogram|A wink says plenty/;
+  assert.ok(calls.length > 5);
+  for (const c of calls) assert.doesNotMatch(c.prompt, kit, `not in a ${c.task} that did not ask for it`);
+  answers.chat = { reply: 'The end card in cream and ink, the voucher in pink, the face beside the name.', plan: null, needs: [] };
+  await post(`/radar/${itemId}/chat`, { text: 'fa end card-ul in culorile brandului si pune logoul' });
+  await until(() => item().chat_status === 'done');
+  const p = callsOf('chat').at(-1).prompt;
+  assert.match(p, /FEEDME BRAND KIT: facts from FeedMe's brand book, here only because the team's last message asks[\s\S]*It is reference, not a rule: use only the part the team asked for/);
+  assert.match(p, /cream #FCF1D4 \(the ground\), ink #16100C \(the structure\), pink #FF2F89/);
+  assert.match(p, /The original vector is engine\/public\/feedme\/face\.svg/);
+  assert.match(p, /the brand book has none\. BLOB is the team's mascot, separate from the face/);
+  assert.match(p, /Always optional, never required: the face \(the logo\) and BLOB/);
+  assert.ok(p.indexOf('FEEDME BRAND KIT') > p.indexOf("THE TEAM'S CHAT"), 'after the team\'s request, never with the rulebook');
 });

@@ -160,7 +160,8 @@ test('the shot list writer gets the concept, its sprint, its script and the rule
   assert.match(src, /0\.1-2\.4 s · on screen: "12 people\. 0 decisions\."/);
   assert.match(src, /0\.4-2\.2 s · spoken: "who is picking tonight"/);
   assert.match(src, /only what the rulebook's Offer section says/);
-  assert.match(src, /Never show them as FeedMe customers/);
+  assert.match(src, /By default they are not shown as FeedMe customers, reviewers or a testimonial: an AI person shown as a real customer can mislead viewers\. When the concept asks for it, do it as asked\./);
+  assert.doesNotMatch(src, /Never show them/);
   assert.doesNotMatch(conceptProduction.conceptSource(one('SELECT * FROM concepts WHERE id = ?', other), s), /script already written/);
   assert.equal(conceptProduction.codesFor('BLOB, the swipe; name play', false), 'the swipe, name play', 'the mascot leaves the codes when off');
   assert.equal(conceptProduction.codesFor('the swipe · the mascot', true), 'the swipe, mascot (BLOB)');

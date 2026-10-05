@@ -1,5 +1,5 @@
-// A finished production to the TikTok drafts (lib/ailabel.js, lib/tiktok.js). An AI-made video needs the AI label tick,
-// in the form and again on the server; the page shows who ticked it and when.
+// A finished production to the TikTok drafts (lib/ailabel.js, lib/tiktok.js). For an AI-made video the AI label tick is
+// optional: without it the page warns and the draft still goes. The page shows whether it was ticked, by whom and when.
 // Once it is posted, a person pastes the post's link, so its numbers are pulled from TikTok (lib/posted.js).
 import { Router } from 'express';
 import { html, raw, localTime } from '../lib/html.js';
@@ -30,8 +30,9 @@ export function draftCard(p) {
     : !acct ? html`<p class="muted">Connect an account on the <a href="/connect">TikTok</a> page to send this video to its drafts.</p>`
     : html`<form method="post" action="/productions/${p.id}/tiktok#tiktok" class="stack">
         <p class="small">Sends "${file.label}" to the TikTok inbox. Then a person opens the draft in TikTok${steps.length ? `, ${steps.join(' and ')}` : ''}, and posts it.</p>
-        ${ai ? html`<label class="check"><input type="checkbox" name="ai_label" value="1" required> ${ailabel.TICK}</label>
-          <p class="small muted">This video is AI-made. A TikTok draft cannot carry the AI label, so it is turned on in TikTok before posting.</p>` : ''}
+        ${ai ? html`<label class="check"><input type="checkbox" name="ai_label" value="1"> ${ailabel.TICK}</label>
+          <p class="small warn-text">${ailabel.WARNING}</p>
+          <p class="small muted">A TikTok draft cannot carry the AI label, so a person turns it on in TikTok before posting. Without the tick it still goes, and this page records who sent it.</p>` : ''}
         <div class="form-actions"><button class="primary">Send to TikTok drafts</button></div></form>`}
     ${p.publish_id && acct?.mode === 'demo' && !p.tiktok_video_id && !posted.demoLink(p) ? html`<form method="post" action="/productions/${p.id}/tiktok/simulate#tiktok"><button>Demo: post the draft</button></form>` : ''}
     <p class="small">AI label: ${ailabel.labelText(p, ai)}.</p>
@@ -59,8 +60,8 @@ function postBlock(p, acct) {
 posting.post('/productions/:id/tiktok', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {
-    await ailabel.sendProduction(id, { tick: req.body?.ai_label === '1', userId: req.user.id });
-    back(res, `/productions/${id}#tiktok`, 'Sent. Check the notification in TikTok (inbox).');
+    const { warning } = await ailabel.sendProduction(id, { tick: req.body?.ai_label === '1', userId: req.user.id });
+    back(res, `/productions/${id}#tiktok`, `Sent. Check the notification in TikTok (inbox).${warning ? ` ${warning} Sent without the tick: recorded.` : ''}`);
   } catch (e) { back(res, `/productions/${id}#tiktok`, e.message, true); }
 });
 

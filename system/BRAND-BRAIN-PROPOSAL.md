@@ -1,11 +1,11 @@
 # Brand brain: proposals for the open rows
 
-Written on 5 Oct 2026, from rulebook version 7, for Dumitru and Alina to approve. Nothing here is in the live rulebook yet.
+Written on 5 Oct 2026, from rulebook version 7, for Dumitru and Alina to approve. Nothing here is in the live rulebook yet. The name play is spelled "plz", as Dumitru decided on 5 Oct 2026 (version 8).
 
 Why: the audit of 5 Oct 2026 found the brand material thin. 19 of 31 rows were "to confirm"; the recurring format was "to create"; only 4 rows had a YES example and 1 had a NO example. The swap test judged only 3 of 12 generated lines "only FeedMe".
 
 What is here:
-- a proposed text, a YES and a NO for each of the 19 rows "to confirm" and for the recurring format ("to create");
+- a proposed text, a YES and a NO for 17 of the 19 rows "to confirm" and for the recurring format ("to create"). Colours and typeface (rows 8 and 9) are not proposed: on 5 Oct 2026 Dumitru had them corrected from the FeedMe brand book;
 - YES and NO examples for the 7 Offer and Audience rows. Their text stays as confirmed ("ok");
 - the 4 "fixed" red lines and the final test are not touched.
 
@@ -16,7 +16,7 @@ Sources: the live rulebook; `system/CONTENT-BRAIN.md`; `system/APP-SPEC.md`; `br
 The swap test asks: could another brand post this unchanged? Its past verdicts show what passes:
 - "swipe" alone fails. The judge reads it as Tinder ("stop debating. just swipe.", "Swipe. Done.");
 - "02:47. fridge empty" and the group chat alone fail as any delivery app (UberEats, Thuisbezorgd);
-- these passed as "only FeedMe": the name play ("empty fridge, full app. feed me pls, thanks."); Surprise me ("can't decide? let surprise me choose", ad suggestion 1); group ordering ("group swipes, one order, done."); BLOB ("too tired to choose, so the blob chose for me."); the slogan.
+- these passed as "only FeedMe": the name play ("empty fridge, full app. feed me plz, thanks."); Surprise me ("can't decide? let surprise me choose", ad suggestion 1); group ordering ("group swipes, one order, done."); BLOB ("too tired to choose, so the blob chose for me."); the slogan.
 
 The judge sees FeedMe's name and handle as `[brand]`, so a YES cannot lean on the handle alone: the idea has to be ours.
 
@@ -63,10 +63,8 @@ Every YES also follows the Offer section: no prices, no delivery times, no resta
 | 22 | Content: test and scale | Text kept; a piece wins on the locked test rule, one variable at a time. | high |
 | 23 | Real life | Text kept; merch carries the name play, never the logo alone. | medium |
 | 7 | Code: mascot | BLOB is the mascot, illustrated, on model, only with a yes, never a customer. | medium |
-| 8 | Code: colours | Cream background, ink text, one coral accent per frame. | medium |
-| 9 | Code: typeface | Barlow Condensed: bold capitals for headlines, lowercase captions. | medium |
 | 10 | Code: slogan | The slogan as is; its shape once per sprint with a FeedMe Y, never "just swipe". | high |
-| 24 | Code: name play | The name play once per piece; "feed me pls, thanks" in copy, "feedmeplzthanks" as handle. | high |
+| 24 | Code: name play | The name play once per piece; "feed me plz, thanks" in copy, "feedmeplzthanks" as handle. | high |
 | 11 | Code: recurring format | Two weekly formats: "day N of surprise me" and "the group swipe". | low |
 | 15 | Red line | Laugh at situations, never at bodies, diets, accents, jobs or budgets. | high |
 | 25 | Offer: what only FeedMe does | Text unchanged; YES and NO added. | high |
@@ -132,7 +130,7 @@ A young, busy working student, always hungry for something new: new cuisines, ne
 **YES**
 
 ```text
-i don't read menus. i swipe dishes. feed me pls, thanks
+i don't read menus. i swipe dishes. feed me plz, thanks
 ```
 
 **NO**
@@ -222,7 +220,7 @@ We are fun and playful, not serious. Funny, fresh, joyful is how we want to be s
 **YES**
 
 ```text
-me: i'm not hungry. also me, 4 swipes later: feed me pls, thanks
+me: i'm not hungry. also me, 4 swipes later: feed me plz, thanks
 ```
 
 **NO**
@@ -250,7 +248,7 @@ We are friendly and accessible, not corporate or exclusive. We sound like a frie
 **YES**
 
 ```text
-ok group chat, everyone swipe. one order. feed me pls, thanks
+ok group chat, everyone swipe. one order. feed me plz, thanks
 ```
 
 **NO**
@@ -298,19 +296,19 @@ Needs from the team: Decision: meme voice with deadpan inside it (recommended), 
 **Current text**
 
 ```text
-User-native: it should feel like a Gen-Z intern made it, not like marketing. User-native communication is how we bring authenticity into an AI-slop content market, especially for memes and Gen-Z. Short, lowercase, in the language of memes and comments; the deck examples are in English. The name works as a phrase: "feed me pls, thanks". (Source: FeedMe Brand deck.) (Source: Funnel Matrix deck.)
+User-native: it should feel like a Gen-Z intern made it, not like marketing. User-native communication is how we bring authenticity into an AI-slop content market, especially for memes and Gen-Z. Short, lowercase, in the language of memes and comments; the deck examples are in English. The name works as a phrase: "feed me plz, thanks". (Source: FeedMe Brand deck.) (Source: Funnel Matrix deck.)
 ```
 
 **Proposed text**
 
 ```text
-User-native: it should feel like a Gen-Z intern made it, not like marketing. User-native communication is how we bring authenticity into an AI-slop content market, especially for memes and Gen-Z. Short, lowercase, in English, in the language of memes and comments. Deadpan is one tone inside this voice, for flat status-report jokes; it is never the default. The name works as a phrase: "feed me pls, thanks". Words we do not use: "craving", "delicious", "mouth-watering", "at your fingertips", "satisfy your hunger", and "download now" in the hook. (Source: FeedMe Brand deck.) (Source: Funnel Matrix deck.)
+User-native: it should feel like a Gen-Z intern made it, not like marketing. User-native communication is how we bring authenticity into an AI-slop content market, especially for memes and Gen-Z. Short, lowercase, in English, in the language of memes and comments. Deadpan is one tone inside this voice, for flat status-report jokes; it is never the default. The name works as a phrase: "feed me plz, thanks". Words we do not use: "craving", "delicious", "mouth-watering", "at your fingertips", "satisfy your hunger", and "download now" in the hook. (Source: FeedMe Brand deck.) (Source: Funnel Matrix deck.)
 ```
 
 **YES**
 
 ```text
-"ok, i got my feedmeplzthanks, now what should i do?" · "babe wth is michelin / just feed me pls, thanks" · "status: hungry. plan: none. surprise me: on it."
+"ok, i got my feedmeplzthanks, now what should i do?" · "babe wth is michelin / just feed me plz, thanks" · "status: hungry. plan: none. surprise me: on it."
 ```
 
 **NO**
@@ -338,7 +336,7 @@ TikTok-cringe, memes, trends and comments: we adapt what is already viral to get
 **YES**
 
 ```text
-"feed me hard pls thanks" on a pizza poster · a cringe trend remade with FeedMe attributes · "pov: you said 'i don't mind' and surprise me took that personally"
+"feed me hard plz thanks" on a pizza poster · a cringe trend remade with FeedMe attributes · "pov: you said 'i don't mind' and surprise me took that personally"
 ```
 
 **NO**
@@ -374,7 +372,7 @@ Out of bounds: diets and bodies; health claims; drunkenness as the punchline. (S
 **YES**
 
 ```text
-9 people in the group chat, 9 opinions. everyone swiped, one order. feed me pls, thanks
+9 people in the group chat, 9 opinions. everyone swiped, one order. feed me plz, thanks
 ```
 
 **NO**
@@ -467,7 +465,7 @@ Content + ads + real-life interaction. Collab with student associations: free vo
 **YES**
 
 ```text
-"will you feed me?" private party invite · "onlyfeedme" cap · t-shirt with a delivery-scooter photo and a QR code · a tote that says "feed me pls" on one side and "thanks" on the other
+"will you feed me?" private party invite · "onlyfeedme" cap · t-shirt with a delivery-scooter photo and a QR code · a tote that says "feed me plz" on one side and "thanks" on the other
 ```
 
 **NO**
@@ -485,13 +483,13 @@ Needs from the team: Confirm BLOB is the final pick (the deck says "no final pic
 **Current text**
 
 ```text
-The personality lives in a mascot: the hungry working student (see Personality). Directions explored, no final pick yet: a drop-shaped character with headphones; a minimal stick figure with a full emotion set (confident, cool, tired, annoyed, joyful, thinking, surprised, sad, frustrated, shy, excited, skeptical, observing, angry, loving); a mouth creature in three styles (experimental, realistic lips, hybrid cartoon); a round blob face (A/B); hand-drawn emoji faces ("I'm excited", "I'm confused", "IDK", "I'm speechless"). Whichever wins needs a wide range of reactions, because it reacts to situations. (Source: FeedMe Brand deck.)
+The personality lives in a mascot: the hungry working student (see Personality). Directions explored, no final pick yet: a drop-shaped character with headphones; a minimal stick figure with a full emotion set (confident, cool, tired, annoyed, joyful, thinking, surprised, sad, frustrated, shy, excited, skeptical, observing, angry, loving); a mouth creature in three styles (experimental, realistic lips, hybrid cartoon); a round blob face (A/B); hand-drawn emoji faces ("I'm excited", "I'm confused", "IDK", "I'm speechless"). Whichever wins needs a wide range of reactions, because it reacts to situations. (Source: FeedMe Brand deck.) BLOB stays separate from the brand book's face (the logo). BLOB and the logo are always optional, never required: each goes into a piece only when Dumitru or Alina ask for it or tick it. (Decided 5 Oct 2026.)
 ```
 
 **Proposed text**
 
 ```text
-BLOB is the mascot: the hungry working student (see Personality), drawn as an illustration and kept on model with the reference sheet in production/statics. It reacts to the moment with its emotion set: tired, annoyed, thinking, shy, smug, excited, loving. It appears only when Dumitru or Alina said yes for that piece. It is never a realistic AI figure and never shown as a customer. The other directions from the deck (drop with headphones, stick figure, mouth creature, emoji faces) are parked. (Source: FeedMe Brand deck.)
+BLOB is the mascot: the hungry working student (see Personality), drawn as an illustration and kept on model with the reference sheet in production/statics. It reacts to the moment with its emotion set: tired, annoyed, thinking, shy, smug, excited, loving. It appears only when Dumitru or Alina said yes for that piece. It is never a realistic AI figure and never shown as a customer. The other directions from the deck (drop with headphones, stick figure, mouth creature, emoji faces) are parked. (Source: FeedMe Brand deck.) BLOB stays separate from the brand book's face (the logo). BLOB and the logo are always optional, never required: each goes into a piece only when Dumitru or Alina ask for it or tick it. (Decided 5 Oct 2026.)
 ```
 
 **YES**
@@ -504,65 +502,6 @@ too tired to choose, so the blob chose for me.
 
 ```text
 A cartoon burger with a face saying "yum!" (Any food brand's mascot. It is not BLOB.)
-```
-
-### Row 8 · Code: colours
-
-Status now: to confirm. Confidence: medium.
-**Guess:** The hex values are from the site. The usage rule (one coral thing per frame) is a guess from the statics.
-
-**Current text**
-
-```text
-Cream #FCF1D4, ink #16100C, coral #FF5C5C (from the site).
-```
-
-**Proposed text**
-
-```text
-Cream #FCF1D4, ink #16100C, coral #FF5C5C (from the site). Cream is the background, ink the text, coral the one accent: the highlighted word, the spoken word in captions, the voucher value. One coral thing per frame. The food brings its own colour; we add no other brand colours.
-```
-
-**YES**
-
-```text
-a cream static, ink text "surprise me picked this", and only "this" in coral.
-```
-
-**NO**
-
-```text
-An orange or green banner with a white logo. (Those read as the big delivery apps' colours.)
-```
-
-### Row 9 · Code: typeface
-
-Status now: to confirm. Confidence: medium.
-Needs from the team: The weights the designers use, and the real logo file (the statics still use a typeset placeholder).
-**Guess:** Capitals for headlines and TikTok's own style for native posts are guesses from the current videos.
-
-**Current text**
-
-```text
-Barlow Condensed.
-```
-
-**Proposed text**
-
-```text
-Barlow Condensed. Headlines and end cards in bold capitals; captions and long text in lowercase or sentence case. Native TikTok posts may use TikTok's own text style; statics, end cards and ads always use Barlow Condensed.
-```
-
-**YES**
-
-```text
-end card: "STOP SCROLLING. JUST EAT." in Barlow Condensed bold, ink on cream.
-```
-
-**NO**
-
-```text
-A headline in a round, friendly default app font. (It looks like any app's onboarding screen and loses FeedMe's poster look.)
 ```
 
 ### Row 10 · Code: slogan
@@ -584,7 +523,7 @@ Status now: to confirm. Confidence: high.
 **YES**
 
 ```text
-stop scrolling. just feed me pls, thanks.
+stop scrolling. just feed me plz, thanks.
 ```
 
 **NO**
@@ -600,19 +539,19 @@ Status now: to confirm. Confidence: high.
 **Current text**
 
 ```text
-The name is the line. Posters, merch and captions play on "feed me pls, thanks". (Source: FeedMe Brand deck.) (Source: Funnel Matrix deck.)
+The name is the line. Posters, merch and captions play on "feed me plz, thanks". (Source: FeedMe Brand deck.) (Source: Funnel Matrix deck.)
 ```
 
 **Proposed text**
 
 ```text
-The name is the line. Posters, merch and captions play on "feed me pls, thanks". Use it once per piece: as the sign-off, the punchline or the caption's last words. Write "feed me pls, thanks" in copy and "feedmeplzthanks" for the handle and the app. (Source: FeedMe Brand deck.) (Source: Funnel Matrix deck.)
+The name is the line. Posters, merch and captions play on "feed me plz, thanks". Use it once per piece: as the sign-off, the punchline or the caption's last words. Write "feed me plz, thanks" in copy and "feedmeplzthanks" for the handle and the app. (Source: FeedMe Brand deck.) (Source: Funnel Matrix deck.)
 ```
 
 **YES**
 
 ```text
-"will you feed me?" · "feed me hard pls thanks" · "babe wth is michelin / just feed me pls, thanks" · anime poster "feed me pls" / "thanks!" · "onlyfeedme" · "food waiting music" playlist · "empty fridge, full app. feed me pls, thanks."
+"will you feed me?" · "feed me hard plz thanks" · "babe wth is michelin / just feed me plz, thanks" · anime poster "feed me plz" / "thanks!" · "onlyfeedme" · "food waiting music" playlist · "empty fridge, full app. feed me plz, thanks."
 ```
 
 **NO**
@@ -673,7 +612,7 @@ We laugh at situations, not at people: the scrolling, the fridge, the group chat
 **YES**
 
 ```text
-the group chat, 45 min into "anything is fine". everyone swiped. one order. feed me pls, thanks
+the group chat, 45 min into "anything is fine". everyone swiped. one order. feed me plz, thanks
 ```
 
 **NO**
@@ -727,7 +666,7 @@ Status now: ok. Confidence: high.
 **YES**
 
 ```text
-"i still won't know what i want." fair. surprise me picks. feed me pls, thanks
+"i still won't know what i want." fair. surprise me picks. feed me plz, thanks
 ```
 
 **NO**
@@ -781,7 +720,7 @@ Status now: ok. Confidence: high.
 **YES**
 
 ```text
-more choice is not better. one dish at a time, swipe or skip. feed me pls, thanks
+more choice is not better. one dish at a time, swipe or skip. feed me plz, thanks
 ```
 
 **NO**

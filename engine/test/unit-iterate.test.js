@@ -335,7 +335,7 @@ test('an offer variant changes only the voucher: the parent\'s hook and beats st
   out.forEach((v, i) => {
     const value = [5, 10, 15][i];
     assert.deepEqual(v.beats.slice(0, 2), parentWords.beats.slice(0, 2), 'the hook and the beat after it, word for word');
-    assert.deepEqual(v.beats[2], { start: 5.2, end: 8, text: `get €${value} when you sign up`, style: 'coral' }, 'the offer line on the last beat, at its time');
+    assert.deepEqual(v.beats[2], { start: 5.2, end: 8, text: `get €${value} when you sign up`, style: 'pink' }, 'the offer line on the last beat, at its time, in the brand pink');
     assert.equal(v.caption, `pov: dinner at full speed. get €${value} at sign-up. #feedme #amsterdam`, 'the caption with its offer line');
     assert.deepEqual([v.cta, v.offer_beat, v.variant_note, v.checks], [`sign up, get €${value}`, 3, `€${value} sign-up voucher`, []]);
   });

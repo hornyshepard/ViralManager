@@ -5,9 +5,10 @@ import { ROOT } from './config.js';
 import { one, all } from './db.js';
 import { sprintNext, currentSprint } from './next.js';
 
-// The logo: a file dropped in public/brand/ (logo.svg or logo.png) replaces the mascot everywhere.
+// The logo on the panel and drop pages: FeedMe's face as the app icon (public/feedme/app-icon.png; it is the logo, not
+// BLOB), unless a file is dropped in public/brand/ (logo.svg or logo.png). A drop page shows it only when ticked.
 export const LOGO = ['logo.svg', 'logo.png'].map(f => path.join(ROOT, 'public', 'brand', f)).filter(f => fs.existsSync(f))
-  .map(f => `/static/brand/${path.basename(f)}`)[0] || '/static/mascot.png';
+  .map(f => `/static/brand/${path.basename(f)}`)[0] || '/static/feedme/app-icon.png';
 
 // Vetto marks, exported from Figma as outlined paths (fill = currentColor), inlined so they take the text colour.
 const brandSvg = f => { try { return fs.readFileSync(path.join(ROOT, 'public', 'brand', f), 'utf8').replace(/<svg /, '<svg aria-hidden="true" focusable="false" '); } catch { return ''; } };
@@ -76,7 +77,7 @@ function menus(admin, g1) {
   const s = currentSprint();
   const sprint = s ? [`/sprints/${s.id}`, `Sprint ${s.number}`, s.status === 'closed' ? 'Closed. See what it taught.' : `Next: ${sprintNext(s, admin).label}`]
     : admin ? ['/sprints/new', 'New sprint', 'Start from a tension.'] : ['/learnings', 'Learnings', 'What each sprint taught.'];
-  const rules = all('SELECT id, section, status FROM brand_rules ORDER BY position LIMIT 7');
+  const rules = all('SELECT id, section FROM brand_rules ORDER BY position LIMIT 7');
   return {
     radar: { kind: 'media', items: [
       ['/radar', 'Saves', 'What the team saved from TikTok and Instagram.', 'rosette'],
@@ -99,7 +100,8 @@ function menus(admin, g1) {
       ['/learnings', 'Learnings', 'What each closed sprint taught.'],
       ['/drops', 'Drops', 'Merch reservations for the winners.'],
     ] },
-    brand: rules.length ? { kind: 'toc', items: rules.map(r => [`/brand#rule-${r.id}`, r.section, String(r.status).replace(/\s+/g, '-')]) } : null,
+    // The rules by name only: no status marker, so nothing reads as a row still to confirm or fill (5 Oct 2026).
+    brand: rules.length ? { kind: 'toc', items: rules.map(r => [`/brand#rule-${r.id}`, r.section]) } : null,
   };
 }
 function panel(id, m) {
@@ -110,7 +112,7 @@ function panel(id, m) {
   </div>`;
   if (m.kind === 'cards') return html`<div ${head}>${m.items.map(([href, label, desc], i) =>
     html`<a class="card-link" href="${href}"><i data-art="${i}" aria-hidden="true"></i><strong>${label}</strong><span>${desc}</span></a>`)}</div>`;
-  if (m.kind === 'toc') return html`<div ${head}>${m.items.map(([href, label, st]) => html`<a class="r-link" href="${href}"><i class="st st-${st}" aria-hidden="true"></i>${label}</a>`)}</div>`;
+  if (m.kind === 'toc') return html`<div ${head}>${m.items.map(([href, label]) => html`<a class="r-link" href="${href}">${label}</a>`)}</div>`;
   return html`<div ${head}>${m.items.map(([href, label, desc]) => html`<a class="d-item" href="${href}"><strong>${label}</strong><span>${desc}</span></a>`)}</div>`;
 }
 

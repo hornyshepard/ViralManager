@@ -1,8 +1,10 @@
 // The TikTok AI label (system/CONTENT-BRAIN.md section 4). A draft sent to the TikTok inbox (lib/tiktok.js, Content
 // Posting API) cannot carry the label, so a person turns it on in TikTok. Before an AI-made piece goes to the drafts,
-// that person ticks "I will turn on TikTok's AI label for this post", and the engine records who ticked it and when.
+// that person may tick "I will turn on TikTok's AI label for this post". The tick is optional (Dumitru, 5 Oct 2026: the
+// team decides, the machine warns): without it the page shows WARNING and the draft still goes. The engine records
+// whether it was ticked, who sent it and when, and a send without the tick is an override (lib/overrides.js).
 // AI-made is lib/ads.js aiOf: generated footage, a variant of it, a carousel with a slide ticked as AI, or an asset
-// uploaded with "Made with AI". The server refuses a draft without the tick; the form's `required` only helps.
+// uploaded with "Made with AI".
 // Two ways out: a finished production from its own page (routes/posting.js), and a sprint variant from its posting kit
 // (routes/sprints.js).
 import path from 'node:path';
@@ -12,13 +14,16 @@ import { localTime } from './html.js';
 import * as production from './production.js';
 import * as tiktok from './tiktok.js';
 import { aiOf } from './ads.js';
+import { recordOverride } from './overrides.js';
 
-for (const t of ['productions', 'variants']) { addColumn(t, 'ai_label_by', 'INTEGER'); addColumn(t, 'ai_label_at', 'TEXT'); }
+// ai_label_tick: 1 ticked, 0 sent without the tick, NULL not sent yet (a row ticked before the column existed has
+// ai_label_at and a NULL tick: it was ticked, since the tick was required then).
+for (const t of ['productions', 'variants']) { addColumn(t, 'ai_label_by', 'INTEGER'); addColumn(t, 'ai_label_at', 'TEXT'); addColumn(t, 'ai_label_tick', 'INTEGER'); }
 // A production's own TikTok draft, as a sprint variant has one.
 for (const c of ['publish_id', 'publish_status', 'publish_error']) addColumn('productions', c, 'TEXT');
 
 export const TICK = 'I will turn on TikTok\'s AI label for this post';
-export const REFUSED = `This is AI-made, and a TikTok draft cannot carry the AI label. Tick "${TICK}" to send it.`;
+export const WARNING = 'This looks AI-made: TikTok asks for its AI label on realistic AI content. You decide.';
 
 // A production's parents, for aiOf: a variant follows the piece it was made from.
 function parents(p) {
@@ -31,24 +36,31 @@ function parents(p) {
 }
 export const isAi = p => aiOf(p, parents(p));
 
-// The server's check: an AI-made piece goes out only with the tick.
-export function check(ai, tick) { if (ai && !tick) throw new Error(REFUSED); }
-// `table` is productions or variants.
-export const record = (table, id, userId) => run(`UPDATE ${table === 'variants' ? 'variants' : 'productions'} SET ai_label_by = ?, ai_label_at = CURRENT_TIMESTAMP WHERE id = ?`, userId, id);
-
-// Who ticked it and when, for the pages: "ticked by Alina, 5 Oct, 14:02", or null.
-export function ticked(row) {
-  if (!row?.ai_label_at) return null;
-  const name = row.ai_label_by ? one('SELECT name FROM users WHERE id = ?', row.ai_label_by)?.name : null;
-  return `ticked by ${name || 'someone'}, ${localTime(row.ai_label_at)}`;
+// The warning for an AI-made piece sent without the tick, or null. It never stops the draft.
+export const warning = (ai, tick) => (ai && !tick ? WARNING : null);
+// `table` is productions or variants. Whether it was ticked, who sent it and when; a send without the tick is an override.
+export function record(table, id, userId, tick = true) {
+  const t = table === 'variants' ? 'variants' : 'productions';
+  run(`UPDATE ${t} SET ai_label_by = ?, ai_label_at = CURRENT_TIMESTAMP, ai_label_tick = ? WHERE id = ?`, userId, tick ? 1 : 0, id);
+  if (!tick) recordOverride({ kind: t === 'variants' ? 'variant_ai_label' : 'ai_label', refId: id, userId, note: `Sent to the TikTok drafts without the AI label tick. ${WARNING}` });
 }
+
+const whoAt = row => `${(row.ai_label_by ? one('SELECT name FROM users WHERE id = ?', row.ai_label_by)?.name : null) || 'someone'}, ${localTime(row.ai_label_at)}`;
+// Who ticked it and when, for the pages: "ticked by Alina, 5 Oct, 14:02", or null.
+export const ticked = row => (row?.ai_label_at && row.ai_label_tick !== 0 ? `ticked by ${whoAt(row)}` : null);
+// Who sent it without the tick and when, or null.
+export const skipped = row => (row?.ai_label_at && row.ai_label_tick === 0 ? `sent without the tick by ${whoAt(row)}` : null);
 // The line on a piece's card: whether the label is needed, and whether someone has ticked it.
-export const labelText = (row, ai) => (!ai ? 'not needed' : ticked(row) ? `set in TikTok: ${ticked(row)}` : 'needed: realistic AI footage, not ticked yet');
+export const labelText = (row, ai) => (!ai ? 'not needed'
+  : ticked(row) ? `set in TikTok: ${ticked(row)}`
+  : skipped(row) ? `not ticked: ${skipped(row)}. The team decided`
+  : 'needed: realistic AI footage, not ticked yet');
 
 // ---------------------------------------------------------------- a production's draft
 // The video it sends: the one with the song file mixed in when there is one, else the video.
 export const draftFile = p => (p?.status === 'done' ? production.songVideo(p) || production.baseVideo(p) : null);
 
+// Returns the draft's publish id and the warning, when it went without the tick.
 export async function sendProduction(id, { tick = false, userId = null } = {}) {
   const p = production.get(id);
   if (!p) throw new Error('This production does not exist.');
@@ -56,13 +68,12 @@ export async function sendProduction(id, { tick = false, userId = null } = {}) {
   if (!file) throw new Error('Only a finished video goes to the TikTok drafts.');
   if (p.publish_id) throw new Error('This video is already in the TikTok drafts.');
   const ai = isAi(p);
-  check(ai, tick);
   if (!tiktok.account()) throw new Error('Connect a TikTok account first, on the TikTok page.');
   try {
     const pid = await tiktok.uploadDraft(path.join(UPLOAD_DIR, path.basename(file.file)), file.mime, p.title);
     run(`UPDATE productions SET publish_id = ?, publish_status = 'PROCESSING_UPLOAD', publish_error = NULL WHERE id = ?`, pid, p.id);
-    if (ai) record('productions', p.id, userId);
-    return pid;
+    if (ai) record('productions', p.id, userId, tick);
+    return { pid, warning: warning(ai, tick) };
   } catch (e) {
     run('UPDATE productions SET publish_error = ? WHERE id = ?', e.message, p.id);
     throw e;

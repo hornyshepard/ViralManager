@@ -1,6 +1,7 @@
-// The TikTok AI label tick (lib/ailabel.js, routes/posting.js): a draft cannot carry the label, so an AI-made piece goes
-// to the TikTok drafts only after a person ticks "I will turn on TikTok's AI label for this post". The server refuses
-// without the tick; the production page and the unit and showcase cards show who ticked it and when.
+// The TikTok AI label tick (lib/ailabel.js, routes/posting.js): a draft cannot carry the label, so a person may tick
+// "I will turn on TikTok's AI label for this post". The tick is optional: without it the page warns and the draft still
+// goes, and the send is recorded as an override. The production page and the unit and showcase cards show who ticked
+// it, or who sent it without the tick, and when.
 // TikTok runs in demo mode: the draft is recorded locally, nothing leaves the laptop.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -70,7 +71,7 @@ test('AI-made is generated footage, a variant of it, or a carousel with an AI sl
   assert.equal(aiOf({ is_ai: 0 }), false);
 });
 
-test('an AI-made video goes to the TikTok drafts only with the tick, refused on the server too', async () => {
+test('an AI-made video goes to the TikTok drafts with or without the tick: without it, a warning and a recorded override', async () => {
   let page = await get(`/productions/${generated}`);
   assert.match(page, /<h2>TikTok draft<\/h2>/);
   assert.match(page, /Connect an account on the <a href="\/connect">TikTok<\/a> page/);
@@ -78,20 +79,21 @@ test('an AI-made video goes to the TikTok drafts only with the tick, refused on 
   await post('/connect/demo');
 
   page = await get(`/productions/${generated}`);
-  assert.match(page, /<input type="checkbox" name="ai_label" value="1" required> I will turn on TikTok&#39;s AI label for this post/);
+  assert.match(page, /<input type="checkbox" name="ai_label" value="1"> I will turn on TikTok&#39;s AI label for this post/);
+  assert.doesNotMatch(page, /name="ai_label" value="1" required/, 'the tick is optional');
+  assert.match(page, /This looks AI-made: TikTok asks for its AI label on realistic AI content\. You decide\./);
   assert.match(page, /AI label: needed: realistic AI footage, not ticked yet\./);
 
+  // ticked: sent, and who ticked it is recorded
   const before = drafts();
-  assert.match(msg(await post(`/productions/${generated}/tiktok`)), /a TikTok draft cannot carry the AI label\. Tick "I will turn on TikTok's AI label for this post" to send it\./);
-  assert.equal(one('SELECT publish_id FROM productions WHERE id = ?', generated).publish_id, null);
-  assert.equal(drafts(), before, 'nothing reached TikTok');
-
-  assert.match(msg(await post(`/productions/${generated}/tiktok`, { ai_label: '1' }, 2)), /Sent/);
+  assert.match(msg(await post(`/productions/${generated}/tiktok`, { ai_label: '1' }, 2)), /^Sent\. Check the notification in TikTok \(inbox\)\.$/);
   const p = one('SELECT * FROM productions WHERE id = ?', generated);
   assert.match(p.publish_id, /^demo_pub_/);
   assert.equal(p.ai_label_by, 2, 'Alina ticked it');
+  assert.equal(p.ai_label_tick, 1);
   assert.ok(p.ai_label_at);
   assert.equal(drafts(), before + 1);
+  assert.equal(one(`SELECT COUNT(*) n FROM overrides WHERE kind = 'ai_label' AND ref_id = ?`, generated).n, 0, 'a ticked send is no override');
 
   page = await get(`/productions/${generated}`);
   assert.match(page, /AI label: set in TikTok: ticked by Alina, /);
@@ -99,7 +101,20 @@ test('an AI-made video goes to the TikTok drafts only with the tick, refused on 
   assert.match(msg(await post(`/productions/${generated}/tiktok/status`)), /SEND_TO_USER_INBOX/);
   assert.match(msg(await post(`/productions/${generated}/tiktok`, { ai_label: '1' })), /already in the TikTok drafts/);
 
-  assert.match(msg(await post(`/productions/${captionVariant}/tiktok`)), /cannot carry the AI label/, 'its variant needs the tick too');
+  // not ticked: it still goes, with the warning, and the override says who and when
+  const r = await post(`/productions/${captionVariant}/tiktok`);
+  assert.equal(new URL(r.headers.get('location'), base).searchParams.get('err'), null, 'never refused');
+  assert.match(msg(r), /^Sent\. .*This looks AI-made: TikTok asks for its AI label on realistic AI content\. You decide\. Sent without the tick: recorded\./);
+  const v = one('SELECT * FROM productions WHERE id = ?', captionVariant);
+  assert.match(v.publish_id, /^demo_pub_/);
+  assert.equal(v.ai_label_tick, 0, 'recorded as not ticked');
+  assert.equal(v.ai_label_by, 1);
+  assert.equal(drafts(), before + 2);
+  const o = one(`SELECT * FROM overrides WHERE kind = 'ai_label' AND ref_id = ?`, captionVariant);
+  assert.equal(o.user_id, 1, 'Dumitru sent it without the tick');
+  assert.ok(o.created_at);
+  assert.match(o.note, /without the AI label tick/);
+  assert.match(await get(`/productions/${captionVariant}`), /AI label: not ticked: sent without the tick by Dumitru, [^.]+\. The team decided\./);
 });
 
 test('real footage needs no tick; an unfinished piece does not go', async () => {
@@ -118,8 +133,9 @@ test('the unit and showcase cards say who ticked the label and when', async () =
   const unit = await get(`/units/${itemId}`);
   const card = id => unit.match(new RegExp(`<article class="card piece[^"]*" id="piece-${id}">[\\s\\S]*?</article>`))[0];
   assert.match(card(generated), /<dt>AI label<\/dt><dd>set in TikTok: ticked by Alina, [^<]+<\/dd>/);
-  assert.match(card(captionVariant), /<dt>AI label<\/dt><dd>needed: realistic AI footage, not ticked yet<\/dd>/);
+  assert.match(card(captionVariant), /<dt>AI label<\/dt><dd>not ticked: sent without the tick by Dumitru, [^<]+\. The team decided<\/dd>/);
   assert.match(card(upload), /<dt>AI label<\/dt><dd>not needed<\/dd>/);
   const show = await get(`/units/${itemId}?view=showcase`);
   assert.match(show.match(new RegExp(`id="piece-${generated}">[\\s\\S]*?</figure>`))[0], /Made with AI: it carries the AI label when posted \(ticked by Alina, [^)]+\)\./);
+  assert.match(show.match(new RegExp(`id="piece-${captionVariant}">[\\s\\S]*?</figure>`))[0], /Made with AI: the AI label was not ticked \(sent without the tick by Dumitru, [^)]+\)\./);
 });

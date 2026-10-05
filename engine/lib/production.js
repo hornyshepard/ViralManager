@@ -26,6 +26,7 @@ import * as shotlist from './shots.js';
 import * as hypitSource from './hypit-source.js';
 import { scriptIssues } from './copylint.js';
 import { learningsText } from './learnings.js';
+import { teamChoices } from './decisions.js';
 import { bin, download as downloadVideo, photoPostId } from './videopack.js';
 import * as qa from './qa.js';
 import * as song from './song.js';
@@ -36,6 +37,8 @@ import * as swaptest from './swaptest.js';
 import * as endClip from './end-clip.js';
 import * as material from './material.js';
 import * as clean from './clean.js';
+import { recordOverride } from './overrides.js';
+import { FONTS } from './brandbook.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -141,10 +144,10 @@ export function readiness() {
   const has = rel => fs.existsSync(path.join(HYPIT_DIR, rel));
   const hypit = runner.available();
   const profile = has('hypit.runtime.json');
-  const font = has('assets/fonts/BarlowCondensed-Bold.ttf');
+  const font = Object.values(FONTS).every(f => fs.existsSync(f.file));
   const cloudflare = Boolean(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID);
   const missing = [!hypit && 'the Hypit CLI (npm install --global @hypit/hypit)', !profile && 'production/hypit/hypit.runtime.json',
-    !font && 'production/hypit/assets/fonts/BarlowCondensed-Bold.ttf'].filter(Boolean);
+    !font && `the brand book's fonts in engine/public/fonts (${Object.values(FONTS).map(f => f.name).join(', ')})`].filter(Boolean);
   return { hypit, profile, font, cloudflare, sheet: has('assets/blob-sheet.png'), render: !missing.length, generate: !missing.length && cloudflare,
     missing: [...missing, ...(cloudflare ? [] : ['CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in engine/.env'])] };
 }
@@ -178,8 +181,8 @@ const sec = v => (v === null || v === undefined ? '?' : v);
 export function radarSource(a, ad, { duration = null } = {}) {
   // A plan from the chat is what the team asked for: it may keep more of the original (its look, its person's age).
   const head = `Adapted from a Radar save. ${ad.source === 'chat'
-    ? 'The team asked for this version in its own words, in the adaptation chat: follow it, including what it keeps from the original. What it asked wins over the rulebook\'s red lines and the playbook.'
-    : 'Keep only its mechanism; never its footage, sound, characters or caption.'}
+    ? 'The team asked for this version in its own words, in the adaptation chat: follow it, including what it keeps from the original. What it asked wins over the rulebook\'s red lines and cautions, and the playbook.'
+    : 'By default keep its mechanism and remake the rest (its footage, sound, characters and caption), unless the adaptation says otherwise.'}
 - Format: ${a.format_name || '-'}. ${a.format_definition || ''}
 - Why it holds attention: ${a.mechanics || '-'}
 - Keep: ${a.keep || '-'}
@@ -196,7 +199,7 @@ export function radarSource(a, ad, { duration = null } = {}) {
 ${ad.timed_beats.map(b => `  ${b.t || '?'} · ${b.role || '-'} · ${b.ours}${b.on_screen ? ` · on screen: "${b.on_screen}"` : ''}`).join('\n')}
 - Pacing target: ${sec(p.duration_s)} s, ${sec(p.cuts)} cuts, ${sec(p.words_per_second)} spoken words a second${o ? ` (the original: ${claude.pacingText(o)})` : ''}.
 - Sound: ${ad.sound ? `${ad.sound.kind === 'tiktok' ? `the TikTok sound "${ad.sound.name}", added when posting: leave room for it, no music in the video` : `ambience: ${ad.sound.name}`}${ad.sound.note ? `. ${ad.sound.note}` : ''}` : '-'}
-- Hook: ${ad.hook} | caption: ${ad.caption || '-'} | end card: ${ad.cta || '-'}
+- Hook: ${ad.hook || 'none: the team asked for no words on screen'} | caption: ${ad.caption || '-'} | end card: ${ad.cta || '-'}
 - Why: ${ad.why || '-'}
 - Risk to avoid: ${ad.risk || '-'}${ad.film_list?.length ? `\n- What the team was asked to film: ${ad.film_list.map(f => `${f.shot}${f.duration_s ? ` (${f.duration_s} s)` : ''}`).join('; ')}` : ''}`;
 }
@@ -287,11 +290,23 @@ export function startGenerate(id, userId) {
 }
 
 // ---------------------------------------------------------------- the Hypit project of one production
+// The brand book's typefaces (lib/brandbook.js) go from public/fonts to production/hypit/assets/fonts, where the Sources
+// look for them, so a new machine needs no copy by hand. A file already there with the same size is kept.
+export function ensureFonts() {
+  const dir = path.join(HYPIT_DIR, 'assets', 'fonts');
+  for (const f of Object.values(FONTS)) {
+    const to = path.join(dir, f.name);
+    if (fs.existsSync(to) && fs.statSync(to).size === fs.statSync(f.file).size) continue;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(f.file, to);
+  }
+}
 // `name` is the project's folder: p<id>, or p<id>-voice for its voice build (lib/voice.js).
 function writeProject(id, build, { name = `p${id}` } = {}) {
   const dir = path.join(HYPIT_DIR, 'productions', 'engine', name);
   fs.rmSync(dir, { recursive: true, force: true });
   for (const d of ['authors', 'runs', 'assets']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  ensureFonts();
   const assets = path.relative(path.join(dir, 'authors'), path.join(HYPIT_DIR, 'assets')).split(path.sep).join('/');
   const { svml, recipes, run: runSource } = build({ dir, assets });
   fs.writeFileSync(path.join(dir, 'authors', 'main.svml'), svml);
@@ -655,12 +670,16 @@ const dropSongVideo = id => {
 
 // The song a person picked. `file` is an uploaded audio file (multer), already in the uploads folder.
 // A new song file, or another kind of song, removes the old file and the video mixed with it.
+// The rights tick is optional (the team decides, 5 Oct 2026): a new file without it is saved with SONG_WARNING,
+// song_rights_by stays empty, and the save is recorded as an override. Returns the warning, or null.
+export const SONG_WARNING = 'The rights to this song are not ticked: check that you may use it before posting. You decide.';
 export async function setSong(id, { kind, title, url, start, gain, rights } = {}, file = null, userId = null) {
   const p = get(id);
   if (!p) throw new Error('This production does not exist.');
   if (!song.KINDS.includes(kind)) throw new Error('Pick a TikTok sound, a song file or no song.');
   if (mixing.has(p.id)) throw new Error('The song is being mixed. Try again in a moment.');
   const text = v => String(v ?? '').trim().slice(0, 200);
+  let warning = null;
   if (kind === 'tiktok') {
     if (!text(title)) throw new Error('Write the name of the TikTok sound.');
     if (text(url) && !song.cleanUrl(url)) throw new Error('The link must be a web address (https://…).');
@@ -668,7 +687,6 @@ export async function setSong(id, { kind, title, url, start, gain, rights } = {}
       song_rights_by = NULL WHERE id = ?`, text(title), song.cleanUrl(url), p.id);
   } else if (kind === 'file') {
     if (!file && !p.song_file) throw new Error('Choose the song file (mp3, m4a, wav or aac).');
-    if (file && !rights) throw new Error('Tick "We have the rights to use this song" first.');
     const from = Math.max(0, Math.round((Number(start) || 0) * 10) / 10);
     const level = song.levelOf(gain).gain;
     const info = await song.audioInfo(path.join(UPLOAD_DIR, path.basename(file?.filename || p.song_file)));
@@ -676,7 +694,8 @@ export async function setSong(id, { kind, title, url, start, gain, rights } = {}
     if (from >= info.duration - 0.5) throw new Error(`The song is ${info.duration.toFixed(1)} s long, so it cannot start at ${from} s.`);
     const name = text(title) || (file ? text(path.parse(String(file.originalname || '')).name) : p.song_title) || 'Song';
     run(`UPDATE productions SET song_kind = 'file', song_title = ?, song_url = NULL, song_file = ?, song_start = ?, song_gain = ?,
-      song_rights_by = ? WHERE id = ?`, name, file ? file.filename : p.song_file, from, level, file ? userId : p.song_rights_by, p.id);
+      song_rights_by = ? WHERE id = ?`, name, file ? file.filename : p.song_file, from, level, file ? (rights ? userId : null) : p.song_rights_by, p.id);
+    if (file && !rights) warning = SONG_WARNING;
   } else {
     run(`UPDATE productions SET song_kind = 'none', song_title = NULL, song_url = NULL, song_file = NULL, song_start = NULL, song_gain = NULL,
       song_rights_by = NULL WHERE id = ?`, p.id);
@@ -685,6 +704,8 @@ export async function setSong(id, { kind, title, url, start, gain, rights } = {}
     fs.rmSync(path.join(UPLOAD_DIR, path.basename(p.song_file)), { force: true });
     dropSongVideo(p.id);
   }
+  if (warning) recordOverride({ kind: 'song_rights', refId: p.id, userId, note: `Song file "${text(title) || file?.originalname || 'Song'}" saved without the rights tick.` });
+  return warning;
 }
 
 // "Video with song": the finished video with the song file mixed in on this laptop (ffmpeg, free), then checked.
@@ -879,7 +900,7 @@ async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const list = await trace.context({ task: 'iterate', ref_id: parent.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
     playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('iterate') }, async () => {
     const out = await claude.writeVariants({ brand: brandText(), axis, count: rows.length, note, parent: words, kind, duration: lengthOf(parent) || 10,
-      images, adaptation: ad, source: found ? radarSource(found.analysis, ad) : '', vouchers, taken, kbNotes, learnings: learningsText() });
+      images, adaptation: ad, source: found ? radarSource(found.analysis, ad) : '', vouchers, taken, kbNotes, learnings: learningsText(), teamChoices: teamChoices() });
     trace.finish({ kb_cited: out.filter(Boolean).flatMap(v => v.kb_refs), items: out.filter(Boolean).length });
     return out;
   });

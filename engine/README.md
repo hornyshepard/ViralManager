@@ -6,7 +6,7 @@ The web app that holds the whole system:
 - **Sprints**: the Core Message, locked rules and concepts.
 - **Gates**: swipe for Dumitru, a voting link for the panel.
 - **Lab**: metrics, verdict and decision.
-- **Drops**: merch reservation pages.
+- **Drops**: merch reservation pages. The logo (the face, `public/feedme/app-icon.png`) is at the top of a page only when ticked.
 - **Learnings**: what each sprint taught you.
 
 It runs locally, on the laptop. Without keys, TikTok and Claude run in **demo mode**: the same screens and steps, with simulated answers marked `[demo]`. That lets you test the whole flow before any TikTok approval.
@@ -299,7 +299,7 @@ Could another brand post this unchanged? If it could, it is generic. The questio
 - **Your own footage or photo.**
   - Upload a video (up to 15 s, its sound kept) or a photo, from a Radar save (with an adaptation) or from Productions.
   - Claude looks at it and writes 1-3 beats, the end card and the caption; it says when the picture cannot carry the chosen adaptation.
-  - Hypit puts the FeedMe design over it (Barlow Condensed; cream, ink and coral; the end card in the last 1.6 s) and renders it locally, with no charge.
+  - Hypit puts the FeedMe design over it (Lilita One and Onest; cream, ink and pink; the end card in the last 1.6 s) and renders it locally, with no charge.
   - A photo becomes a 7 s video with a slow push-in and a 9:16 static.
 - **The song.** A person picks a specific song on the production's **Song** card. Anyone logged in may set it. Generated music is only a later fallback.
   - **TikTok sound:** its name and a link. The export keeps no music, only its own sound. The page and the download area say "Add this sound in TikTok when posting". A business account can only use TikTok's Commercial Music Library.
@@ -334,7 +334,7 @@ What it needs on the laptop:
 - the Hypit CLI;
 - ffmpeg and ffprobe, for uploads, the checks and the song mix;
 - in `production/hypit`: `npm install`, the local `hypit.runtime.json`, `hypit runtime use hypit.runtime.json` and `hypit runtime up`;
-- the brand font and BLOB's sheet in `production/hypit/assets/` (see `production/hypit/README.md`);
+- BLOB's sheet in `production/hypit/assets/` (see `production/hypit/README.md`); the brand fonts are copied there by the engine;
 - `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in `.env`.
 
 The pages say what is missing. `ENGINE_HYPIT_DIR` and `ENGINE_HYPIT_BIN` point elsewhere.
@@ -400,7 +400,7 @@ Both are made on this laptop at no charge (`lib/reframe.js`, `lib/statics.js`, `
 - **Static ads.** A static is a production of kind `static`, with images and a zip, in the unit, the downloads and delete like any production.
   - **Make statics** on each ad card of a unit's ad suggestions takes the ad's hook as the headline, its headline as the line under it, its button and its voucher. When the ad runs on a finished piece, a still of that piece is taken at once, from its footage without words when there is one. **Make a static ad** on Productions starts from typed words and an optional photo; a video's **Ad formats** card starts from a still of it.
   - 8 layouts of our own: big headline over a photo, voucher badge, before and after, three reasons, one big number, a phone around an app screenshot, a reply to a real comment, and minimal words on a brand colour. Each in 9:16 (1080×1920), 4:5 (1080×1350) and 1:1 (1080×1080).
-  - The FeedMe codes: Barlow Condensed from `public/fonts`; ink #16100C, cream #FCF1D4 and coral #FF5C5C (the rulebook's "Code: colours", `PRODUCTION.md`, `campaign.json`, `lib/hypit-source.js`). The wordmark is typeset until there is a logo file.
+  - The FeedMe codes from the brand book (`lib/brandbook.js`): ink #16100C, cream #FCF1D4 and pink #FF2F89, with three ticks, none required: **Show the name "Feed Me"** (ticked by default), **Sign with the face** (the brand book's logo, off by default: as it is on a light ground, on its cream app-icon tile over a photo or on ink) and **Add BLOB** (off by default). BLOB stays separate from the face. The type is the book's: Lilita One for the headline, the big number, the name, the button and the labels on pictures; Onest for the line under the headline, the reasons, the comment and the voucher's meaning. Each is measured with its own widths.
   - **Safe zones:** in 9:16 the words stay out of the top 14% and the bottom 35%, and clear of the buttons on the right; 4:5 and 1:1 keep a margin of 72 and 64 px.
   - The person edits the words, picks the pictures (an upload, or a still from a finished video of ours: never from another creator's original), the layouts and the sizes, then **Draw**. Headless Chrome draws each one, like a carousel slide: a second or two each.
   - **What stops a draw:** another money value than the static's own voucher, "up to" with an amount, words that sound like a review or a testimonial, a comment reply without the tick that the comment is real, a comment reply over an AI-made photo, and an AI-made picture without the tick that it shows no AI person as a customer. A claim the Offer section does not list, a competitor's name and the usual copy checks only warn.
@@ -457,6 +457,13 @@ The two note systems do different jobs:
   - every concept and line names its **anchor**: what only FeedMe has that it is built on (what the app does, the name play, the mascot, the common enemy, an Offer feature), and the words that carry it. It shows on the sprint page, the concept page and at Gate 1;
   - the Brand brain has empty **Offer** and **Audience** sections, each with a guide. An empty section never reaches a prompt, and the page lists what is still empty;
   - demo text never goes into the rulebook from Gate 1, and any already there is removed at start.
+- **The brand book** (`lib/brandbook.js`): FeedMe's own brand book (feedmeplzthanks.com, printed 5 Oct 2026) as a **knowledge base, never a rule**.
+  - It holds the colours, the typefaces, the face (the brand's mark and monogram), the name and the tagline, where the mascot lives (BLOB is the team's, not the book's), and what the book says, chapter by chapter, with its pages.
+  - It is not in the rulebook, and no prompt gets it by default, so it never steers how a save is analysed, adapted or produced. The rulebook stays what the team writes.
+  - The platform takes from it only what a job needs. The drawings take the colours, fonts and face. The adaptation chat gets the kit's facts (`kitText`) only when the team's message asks about colours, fonts, the logo, the mascot or the brand book (`asksForKit`), as reference for that request.
+  - People read it on **Brand brain → Brand book** (`/brand/book`); other tools fetch `/brand/book.json`.
+  - The statics and the video words take their colours from it (cream, ink and the book's pink #FF2F89; coral is gone, and a saved "coral" beat or static is drawn in pink). The statics add the original face from the book (`public/feedme/face.svg`) beside "Feed Me" only when a person ticks **Sign with the face**.
+  - The typefaces: Lilita One for headlines, the name, buttons and the video words; Onest for the rest of the text (`public/fonts`, from Google Fonts, SIL Open Font License). Onest is variable for Chrome; `Onest-Bold.ttf` is its weight 700 as a static file for Hypit. Lines are broken with the fonts' own widths (`emWidth`), and a tagline too long for one line breaks after its first sentence ("Stop scrolling." / "Just eat."). Every video build copies the fonts to `production/hypit/assets/fonts`, so nothing is copied by hand.
 - **Every concept and line is tied to the brief:**
   - the sprint angle it serves, in the sprint's own words;
   - one sentence on how it carries the Core Message;

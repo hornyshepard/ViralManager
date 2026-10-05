@@ -74,7 +74,8 @@ export function develop(conceptId, { mascot = false, duration = null, userId = n
 }
 
 // What the shot list writer learns about the concept besides its hook, angle and mechanism: the sprint's brief, the
-// anchor, the script already written for it (its words, scaled to this length), and the two rules every video keeps.
+// anchor, the script already written for it (its words, scaled to this length), the claims line and the people caution
+// (the team decides: a caution, never a ban).
 export function conceptSource(c, s, { duration = null } = {}) {
   const sc = json(c.script, null);
   const scale = sc && duration && Number(sc.duration) !== Number(duration) ? ` They were timed for ${sc.duration} s; this one is ${duration} s: scale every time in the same proportions.` : '';
@@ -87,7 +88,7 @@ ${sc.beats.map(b => `  ${b.start}-${b.end} s · on screen: "${b.text}"`).join('\
 - How the concept carries it: ${c.message_link || '-'}
 - Its anchor (what only FeedMe has; keep it): ${c.anchor || '-'}${c.anchor_words ? ` ("${c.anchor_words}")` : ''}${words}
 - Claims: only what the rulebook's Offer section says.
-- People on screen are original adults. Never show them as FeedMe customers, reviewers or a testimonial.`;
+- People on screen are original adults. By default they are not shown as FeedMe customers, reviewers or a testimonial: an AI person shown as a real customer can mislead viewers. When the concept asks for it, do it as asked.`;
 }
 
 export async function writeScript(id) {
