@@ -514,3 +514,19 @@ test('the exact words: times scaled to the video, each text held until the next,
   assert.doesNotMatch(bare, /typo:Track|words\.track/);
   assert.match(bare, /<film:Track source=\{shots\.audio\}\/>/);
 });
+
+// ---------------------------------------------------------------- the brand book: knowledge, looked up when asked
+test('the brand book reaches the chat only when the team asks about colours, fonts, the logo or the mascot', async () => {
+  const kit = /FEEDME BRAND KIT|#FF2F89|Lilita One|A wink says plenty/;
+  assert.ok(calls.length > 5);
+  for (const c of calls) assert.doesNotMatch(c.prompt, kit, `not in a ${c.task} that did not ask for it`);
+  answers.chat = { reply: 'The end card in cream and ink, the voucher in pink, the face beside the name.', plan: null, needs: [] };
+  await post(`/radar/${itemId}/chat`, { text: 'fa end card-ul in culorile brandului si pune logoul' });
+  await until(() => item().chat_status === 'done');
+  const p = callsOf('chat').at(-1).prompt;
+  assert.match(p, /FEEDME BRAND KIT: facts from FeedMe's brand book, here only because the team's last message asks[\s\S]*It is reference, not a rule: use only the part the team asked for/);
+  assert.match(p, /cream #FCF1D4 \(the ground\), ink #16100C \(the structure\), pink #FF2F89/);
+  assert.match(p, /The original vector is engine\/public\/feedme\/face\.svg/);
+  assert.match(p, /the brand book has none\. BLOB is the team's mascot, used only when a person asks for it or ticks it/);
+  assert.ok(p.indexOf('FEEDME BRAND KIT') > p.indexOf("THE TEAM'S CHAT"), 'after the team\'s request, never with the rulebook');
+});

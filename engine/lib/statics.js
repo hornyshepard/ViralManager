@@ -28,8 +28,8 @@ import { COLOURS as BOOK, FACE, FONTS, NAME, emWidth } from './brandbook.js';
 addColumn('productions', 'design', 'TEXT');
 const log = (...a) => console.log('[statics]', ...a);
 
-// FeedMe's colours from the brand book (lib/brandbook.js, the rulebook's "Code: colours"): the cream ground, the ink
-// structure and the pink impulse. Coral #FF5C5C, guessed from the site before the book, is gone.
+// FeedMe's colours from the brand book (lib/brandbook.js): the cream ground, the ink structure and the pink impulse.
+// Coral #FF5C5C, guessed from the site before the book, is gone.
 export const BRAND = { ink: BOOK.ink, cream: BOOK.cream, pink: BOOK.pink };
 // BLOB's reference sheet (production/hypit/assets): 3 poses across, 4 down. The sticker is the last pose, the thumbs up.
 const blobSheet = () => path.join(production.HYPIT_DIR, 'assets', 'blob-sheet.png');

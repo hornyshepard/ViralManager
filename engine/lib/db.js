@@ -2,7 +2,6 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './config.js';
-import * as brandbook from './brandbook.js';
 
 export const db = new DatabaseSync(path.join(DATA_DIR, 'engine.db'));
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -179,8 +178,6 @@ if (!one('SELECT id FROM users LIMIT 1')) {
   run('INSERT INTO users (name, role, api_token) VALUES (?, ?, ?)', 'Alina', 'editor', token());
 }
 
-// The first rulebook. Its colours, typeface and slogan were guessed from the site; applyBrandBook (below) rewrites them
-// from the brand book.
 const SEED_RULES = [
   ['Trait 1', 'We are ___, not ___.', '', '', 'to fill'],
   ['Trait 2', 'We are ___, not ___.', '', '', 'to fill'],
@@ -232,39 +229,6 @@ export function tidyRulebook() {
   return { added: have.size ? missing.length : 0, cleaned: dirty.length };
 }
 tidyRulebook();
-
-// The FeedMe brand book (lib/brandbook.js), applied once per edition: the codes guessed from the site are rewritten while
-// they still hold their first text, and the book's sections are added next to the ones they belong with. A section a
-// person renames or rewrites later stays as they left it, because the edition is recorded in settings.
-db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
-export function applyBrandBook() {
-  if (!one('SELECT id FROM brand_rules LIMIT 1') || one(`SELECT value FROM settings WHERE key = 'brandbook'`)?.value === brandbook.SOURCE) return { rewritten: 0, added: 0 };
-  const out = tx(() => {
-    let rewritten = 0;
-    let added = 0;
-    for (const c of brandbook.CODES) {
-      const r = one('SELECT id, rule FROM brand_rules WHERE section = ? ORDER BY position LIMIT 1', c.section);
-      if (r && r.rule.trim() === c.was) {
-        run(`UPDATE brand_rules SET rule = ?, yes_example = ?, no_example = ?, status = 'ok' WHERE id = ?`, c.rule, c.yes, c.no, r.id);
-        rewritten++;
-      }
-    }
-    for (const s of brandbook.SECTIONS) {
-      if (one('SELECT id FROM brand_rules WHERE section = ?', s.section)) continue;
-      const anchor = s.after.map(a => one('SELECT MAX(position) AS p FROM brand_rules WHERE section = ?', a)?.p).find(p => p != null);
-      const pos = anchor != null ? anchor + 1 : s.fallback === 'start' ? one('SELECT MIN(position) AS p FROM brand_rules').p
-        : one('SELECT MAX(position) + 1 AS p FROM brand_rules').p;
-      run('UPDATE brand_rules SET position = position + 1 WHERE position >= ?', pos);
-      run('INSERT INTO brand_rules (position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?)', pos, s.section, s.rule, s.yes, s.no, s.status);
-      added++;
-    }
-    run(`INSERT INTO settings (key, value) VALUES ('brandbook', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, brandbook.SOURCE);
-    return { rewritten, added };
-  });
-  if (out.rewritten || out.added) snapshotBrand(null);
-  return out;
-}
-applyBrandBook();
 
 export function snapshotBrand(userId) {
   const rules = all('SELECT section, rule, yes_example, no_example, status FROM brand_rules ORDER BY position');

@@ -1,7 +1,7 @@
-// The FeedMe brand book (lib/brandbook.js): its rules reach the rulebook once, in the right places, and every prompt
-// that takes the rulebook; the codes guessed from the site are rewritten unless a person rewrote them first; the statics
-// and the video captions take the book's colours, and the statics sign with the original face.
-// Claude runs in demo mode; nothing is paid.
+// The FeedMe brand book (lib/brandbook.js) is a knowledge base, never a rule: it does not enter the rulebook or any
+// prompt by default, so it never steers how a save is adapted or produced. The drawings take its colours, typefaces and
+// the face; people read it on /brand/book; other tools fetch /brand/book.json. (The chat looks it up only when the team
+// asks: test/unit-adapt.test.js.) Claude runs in demo mode; nothing is paid.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -21,57 +21,55 @@ const statics = await import('../lib/statics.js');
 const src = await import('../lib/hypit-source.js');
 const claude = await import('../lib/claude.js');
 const { UPLOAD_DIR } = await import('../lib/config.js');
+const { createApp } = await import('../server.js');
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-const order = () => db.all('SELECT section FROM brand_rules ORDER BY position').map(r => r.section);
-const after1 = (list, a) => list[list.indexOf(a) + 1];
-
-test('the brand book reaches the rulebook once: the guessed codes rewritten, its sections next to the ones they belong with', () => {
-  const rows = new Map(db.all('SELECT * FROM brand_rules').map(r => [r.section, r]));
-  for (const c of book.CODES) {
-    assert.equal(rows.get(c.section).rule, c.rule, `${c.section} comes from the book`);
-    assert.equal(rows.get(c.section).status, 'ok');
-  }
-  for (const s of book.SECTIONS) assert.equal(rows.get(s.section)?.status, s.status, `${s.section} is added`);
-  assert.equal(rows.get('Product: the app in the brand book').status, 'to confirm', 'product claims wait for a check in the app');
-
-  const list = order();
-  assert.equal(list[0], 'Brand book: the promise', 'without a Positioning section, the promise opens the rulebook');
-  assert.equal(after1(list, 'Voice'), 'Voice: the brand book');
-  assert.equal(after1(list, 'Code: mascot'), 'Code: the face');
-  assert.equal(after1(list, 'Code: slogan'), 'Code: name');
-  assert.deepEqual(list.slice(list.indexOf('Code: name') + 1, list.indexOf('Code: name') + 6),
-    ['Code: layout', 'Code: capsules and illustration', 'Code: imagery', 'Code: merch', 'Code: recurring format']);
-  assert.equal(after1(list, 'Offer: what only FeedMe does'), 'Product: the app in the brand book');
-  assert.equal(new Set(db.all('SELECT position FROM brand_rules').map(r => r.position)).size, list.length, 'no two sections share a place');
-
-  // The Brand brain's form keeps 2000 characters of a rule and of each example.
-  for (const r of [...book.CODES, ...book.SECTIONS]) for (const v of [r.rule, r.yes, r.no]) assert.ok(v.length <= 2000, r.section);
-
-  const text = db.brandText();
-  assert.match(text, /- Code: colours: Paper\. Ink\. A little impulse\.[^\n]*pink #FF2F89/);
-  assert.match(text, /- Code: typeface: Two typefaces[^\n]*Lilita One[^\n]*Onest/);
-  assert.match(text, /- Code: the face: A wink says plenty\./);
-  assert.doesNotMatch(text.replace(/NO: Coral #FF5C5C/, ''), /FF5C5C|- Code: typeface: Barlow/);
-  assert.ok(db.brandSections().includes('Code: imagery'), 'a concept can name the book\'s sections as rules used');
-  assert.equal(db.one(`SELECT value FROM settings WHERE key = 'brandbook'`).value, book.SOURCE);
-  assert.deepEqual(db.applyBrandBook(), { rewritten: 0, added: 0 }, 'applied once');
+test('the brand book is knowledge, not a rule: the rulebook and its prompts stay as the team wrote them', () => {
+  assert.equal(db.applyBrandBook, undefined, 'nothing writes the book into the rulebook');
+  const sections = db.all('SELECT section FROM brand_rules').map(r => r.section);
+  assert.ok(!sections.some(s => /brand book|Code: the face|Code: imagery|Code: layout|Code: merch|Code: name$|Product:/i.test(s)), 'no brand book section in the rulebook');
+  assert.equal(db.one(`SELECT rule FROM brand_rules WHERE section = 'Code: colours'`).rule, 'Cream #FCF1D4, ink #16100C, coral #FF5C5C (from the site).', 'the team\'s own row, untouched');
+  assert.doesNotMatch(db.brandText(), /Lilita|#FF2F89|A wink says plenty|feedmeplzthanks\.com|Say less\. Mean it/, 'no prompt gets the book through the rulebook');
 });
 
-test('a person\'s own words win: a renamed section is not added again, a rewritten code is not replaced', () => {
-  db.run(`UPDATE brand_rules SET section = 'Code: our name' WHERE section = 'Code: name'`);
-  assert.deepEqual(db.applyBrandBook(), { rewritten: 0, added: 0 });
-  assert.ok(!order().includes('Code: name'));
+test('the kit: colours, typefaces, the face as the monogram, the name and where the mascot lives; asked for in words', () => {
+  const kit = book.kitText();
+  assert.match(kit, /cream #FCF1D4 \(the ground\), ink #16100C \(the structure\), pink #FF2F89/);
+  assert.match(kit, /Lilita One for display[\s\S]*Onest for reading/);
+  assert.match(kit, /The face, the brand's mark and monogram[\s\S]*engine\/public\/feedme\/face\.svg/);
+  assert.match(kit, /The mascot: the brand book has none\. BLOB is the team's mascot, used only when a person asks for it or ticks it/);
+  assert.equal(book.CHAPTERS.length, 12);
+  assert.ok(book.CHAPTERS.every(c => c.title && /^\d/.test(c.pages) && c.text.length > 100));
+  const asks = ['fa end card-ul in culorile brandului', 'use the brand colours', 'ce font folosim?', 'pune logoul la final', 'with BLOB', 'the monogram on a tee', 'what does the brandbook say'];
+  const not = ['make it funnier, like the original', 'schimbă hook-ul', 'fa un video amuzant cu un student', 'shorter, and no voice'];
+  for (const t of asks) assert.ok(book.asksForKit(t), t);
+  for (const t of not) assert.ok(!book.asksForKit(t), t);
+});
 
-  // A new edition of the book adds what is missing and rewrites only the codes still holding their first text.
-  db.run(`DELETE FROM settings WHERE key = 'brandbook'`);
-  db.run(`UPDATE brand_rules SET rule = 'Our own colours.' WHERE section = 'Code: colours'`);
-  db.run(`UPDATE brand_rules SET rule = ? WHERE section = 'Code: slogan'`, book.CODES.find(c => c.section === 'Code: slogan').was);
-  const before = db.brandVersion();
-  assert.deepEqual(db.applyBrandBook(), { rewritten: 1, added: 1 });
-  assert.equal(db.one(`SELECT rule FROM brand_rules WHERE section = 'Code: colours'`).rule, 'Our own colours.');
-  assert.match(db.one(`SELECT rule FROM brand_rules WHERE section = 'Code: slogan'`).rule, /exactly as written/);
-  assert.ok(db.brandVersion() > before, 'a new rulebook version is recorded');
+test('the Brand book tab shows the kit and the chapters; the rulebook tab says it steers the work', async () => {
+  const server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=2&password=test-password-only' });
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    const get = u => fetch(`${base}${u}`, { redirect: 'manual', headers: { cookie } });
+    const pageText = await (await get('/brand/book')).text();
+    assert.match(pageText, /<nav class="tabs" aria-label="Section"><a href="\/brand" ?>Rulebook<\/a><a href="\/brand\/book" aria-current="page">Brand book<\/a><\/nav>/);
+    assert.match(pageText, /It is not in the rulebook, so it never decides how a save is adapted or produced\./);
+    assert.match(pageText, /<b>Pink<\/b> #FF2F89/);
+    assert.match(pageText, /src="\/static\/feedme\/face\.svg"/);
+    assert.match(pageText, /src:url\('\/static\/fonts\/LilitaOne-Regular\.ttf'\)/);
+    assert.match(pageText, /<summary><b>Imagery<\/b> <span class="muted small">p\. 21-24, 36-37<\/span><\/summary>/);
+    assert.match(await (await get('/brand')).text(), /<a href="\/brand" aria-current="page">Rulebook<\/a><a href="\/brand\/book" ?>Brand book<\/a>/);
+    const j = await (await get('/brand/book.json')).json();
+    assert.equal(j.colours.pink, '#FF2F89');
+    assert.equal(j.fonts.display.url, '/static/fonts/LilitaOne-Regular.ttf');
+    assert.deepEqual([j.mascot.name, j.mascot.in_brand_book], ['BLOB', false]);
+    assert.match(j.use, /Knowledge, not rules/);
+    assert.equal((await fetch(`${base}/brand/book.json`, { redirect: 'manual' })).status, 302, 'a login is needed');
+    for (const f of ['/static/feedme/face.svg', '/static/fonts/LilitaOne-Regular.ttf', '/static/fonts/Onest-Variable.ttf']) assert.equal((await get(f)).status, 200, f);
+  } finally { server.close(); }
 });
 
 test('the statics: the brand book\'s pink, and the original face beside "Feed Me"; an old coral static is drawn on pink', () => {

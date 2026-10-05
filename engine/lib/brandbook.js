@@ -1,10 +1,13 @@
-// The FeedMe brand book (feedmeplzthanks.com/kitchen/pantry/print.html, printed 5 Oct 2026): what Feed Me is, how it
-// speaks and how it looks, as data. Two uses:
-// - the rulebook (lib/db.js, applyBrandBook): the book's rules become Brand brain sections, so every prompt that takes the
-//   rulebook knows them, and a person sees and edits them on /brand like any other rule;
+// The FeedMe brand book (feedmeplzthanks.com/kitchen/pantry/print.html, printed 5 Oct 2026) as a knowledge base: the
+// colours, the typefaces, the face (the brand's mark), the name, where the mascot lives, and what the book says, chapter
+// by chapter, with its pages. It is reference, never a rule: it is not in the rulebook, and no prompt gets it by default,
+// so it never steers how a save is analysed, adapted or produced. The platform takes from it only what a job needs:
 // - the drawings: lib/statics.js and lib/hypit-source.js take their colours (COLOURS), typefaces (FONTS) and the widths
-//   to break lines with (emWidth) from here, and the statics sign with FACE.
-// Every section names the pages it comes from. Plain data: nothing here reads the database.
+//   to break lines with (emWidth), and the statics sign with FACE;
+// - the adaptation chat gets kitText() only when the team's message asks about colours, fonts, the logo, the mascot or
+//   the brand book (asksForKit);
+// - people read it on /brand/book, and other tools fetch /brand/book.json.
+// Plain data: nothing here reads the database.
 import path from 'node:path';
 import { ROOT } from './config.js';
 
@@ -55,84 +58,37 @@ export function emWidth(text, font = 'display') {
 }
 export const NAME = { everyday: 'Feed Me', full: 'feedmeplzthanks', site: 'feedmeplzthanks.com', tagline: 'Stop scrolling. Just eat.' };
 
-// The rulebook's first codes were guessed from the site. Each is rewritten from the book while it still holds its first
-// text; a section a person has already rewritten is left alone.
-export const CODES = [
-  {
-    section: 'Code: colours', was: 'Cream #FCF1D4, ink #16100C, coral #FF5C5C (from the site).',
-    rule: 'Paper. Ink. A little impulse. The ground is cream #FCF1D4; ink #16100C gives everything its shape; pink #FF2F89 is the impulse that tells you where to go next (the button, the reason, the one word to notice); paper #FFFFF6 lifts a surface. The accents earn their place: butter #F6E7C3, yellow #FFE22D, mint #6ED274, sky #4BC6FA, orange #FF9A38, lilac #C2A3FA and tag red #CD2622, mixed for variety, rhythm and contrast across tags and stickers. A colour never stands for a cuisine or a craving. Yellow marks the arrival time on the recommendation card; butter is the flat fill of information. The face keeps its own ink #010101 and tongue pink #FF5087. Colour never explains an action on its own. (Source: FeedMe brand book, p. 5, 8-9, 17-18, 25, 30.)',
-    yes: 'Ink words on cream, one pink button.',
-    no: 'Coral #FF5C5C (a guess from the site, not a FeedMe colour) · a colour tied to a cuisine (sushi always blue)',
-  },
-  {
-    section: 'Code: typeface', was: 'Barlow Condensed.',
-    rule: 'Two typefaces, each with one job. Lilita One (display, regular 400) brings the confidence: headlines, dish names, totals and counts, as short confident statements with tight line spacing and room around the words. Onest (reading, variable 100-900) makes the conversation easy: 500 for text, bolder weights for prices and key details, and labels in Onest bold, uppercase, with a little tracking, never long passages. The main thought is set in Lilita One, the useful details in Onest. The wordmark is "Feed Me" in Lilita One beside the face. (Source: FeedMe brand book, p. 10-14.)',
-    yes: '"One good pick." in Lilita One; "€ 22,50" in bold Onest right under the dish name',
-    no: 'Barlow Condensed (not a FeedMe typeface) · a long paragraph in Lilita One · a third typeface',
-  },
-  {
-    section: 'Code: slogan', was: '"Stop scrolling. Just eat."',
-    rule: '"Stop scrolling. Just eat." is the promise, exactly as written: the same words, in the same order, with both full stops. Line breaks can follow the format. It stays the same on the cover, in campaigns and in the footer; product prompts can vary with the task. (Source: FeedMe brand book, p. 2, 4, 36.)',
-    yes: '"Stop scrolling." and "Just eat." on two lines',
-    no: '"Stop scrolling, just eat!" · "Just eat. Stop scrolling." · "Stop the scroll."',
-  },
+// The mascot is not in the brand book. BLOB is the team's own, and goes into a piece only when a person asks for it or
+// ticks it (lib/statics.js, lib/shots.js).
+export const MASCOT = { name: 'BLOB', inBook: false, sheet: 'production/hypit/assets/blob-sheet.png', picture: 'production/brand/mascot.png' };
+
+// What the book says, as reference for people (shown on /brand/book). Its own words, shortened; each names its pages.
+export const CHAPTERS = [
+  { title: 'The promise', pages: '1, 32-33', text: 'An appetite, not an assignment. You are hungry; you do not need another thing to figure out. Feed Me takes your mood, your taste and who is eating, and turns them into a pick worth getting excited about. It shortens the route from "I\'m hungry" to a meal you want: the recommendation is a head start, and the menu, the details and the ways to change the order stay within reach. Our job: fewer steps, with the choice still yours. Three principles: have a point of view (lead with the pick, give it space, let one idea carry the composition); make it feel human (a wink, a warm question, a satisfying press); keep the choice open.' },
+  { title: 'The name', pages: '2', text: 'Hungry, with manners. The everyday name is Feed Me: in conversation, in navigation and in the wordmark. The full name is feedmeplzthanks: one word, all lowercase, always spelled with "plz", joined, with no spaces or punctuation. "plzthanks" gives it the ease of a text to a friend: hungry, a little cheeky and grateful in advance. The site is feedmeplzthanks.com.' },
+  { title: 'The tagline', pages: '2, 4', text: '"Stop scrolling. Just eat." is the promise, exactly as written: the same words, in the same order, with both full stops; line breaks can follow the format. It stays the same on the cover, in campaigns and in the footer; product prompts can vary with the task.' },
+  { title: 'Voice', pages: '3-4, 28', text: 'Say less. Mean it. Warm enough to care, sure enough to choose. Speak plainly, ask like a person, and keep the joke out of the way when someone needs help. Sentence case, short sentences and familiar words; button labels start with an action. Around payment, addresses, allergies and account changes, clarity comes first. The app\'s own lines: "Hungry? We can fix that.", "Anything off the table?", "Picking your one.", "No dinner yet. Something went sideways." Product lets the food lead; marketing turns up the personality.' },
+  { title: 'The face', pages: '5-7, 36', text: 'A wink says plenty. The face is the brand\'s signature: one open eye, one wink, a smile and a pink tongue (ink #010101, tongue pink #FF5087). One face, two roles: the free-standing face signs the brand (the ground shows through), and the app icon puts it on a cream square on the home screen. The book asks for the original artwork, scaled as one piece, with room around it, never redrawn or lettered inside a generated picture. In motion it winks once, then rests. On wood or steel, the wink, smile and tongue are engraved.' },
+  { title: 'Colours', pages: '8-9, 30', text: 'Paper. Ink. A little impulse. Cream #FCF1D4 is the ground, ink #16100C the structure, pink #FF2F89 the impulse that says where to go next, paper #FFFFF6 the lift. The accents for tags and stickers: butter #F6E7C3, yellow #FFE22D, mint #6ED274, sky #4BC6FA, orange #FF9A38, lilac #C2A3FA, tag red #CD2622, mixed for variety; a colour does not stand for a cuisine or a craving. On the recommendation card, yellow marks the arrival time and pink the reason for the pick.' },
+  { title: 'Typefaces', pages: '10-14', text: 'Big appetite. Small talk. Lilita One (display, regular 400) brings the confidence: headlines, dish names, totals and counts, short statements with tight line spacing. Onest (reading, variable 100-900) makes the conversation easy: 500 for text, bolder weights for prices and key details, and labels in bold uppercase with a little tracking. The wordmark is "Feed Me" in Lilita One beside the face.' },
+  { title: 'Layout', pages: '13-14, 25-26, 28', text: 'Give the idea the floor: the thing to remember is the loudest thing on the page, the details are aligned, and it is signed Feed Me. The proposed campaign construction: one inset of 6% of the shorter side; the face and "Feed Me" at the top; the headline in Lilita One; the details in Onest; the name and the promise at the bottom. Marketing turns up the personality (bigger type, confident crops, a little tilt); product layouts stay straight. What can be pressed is raised (ink outline, hard offset shadow); information stays flat. Corners: 30 pt on deck cards, 24 pt on cards, 16 pt on controls.' },
+  { title: 'Capsules and illustration', pages: '15-19, 41', text: 'A craving with a body: a food name in Lilita One, a food illustration, a bold accent fill, an ink outline and a hard offset depth (56 pt high, a 21 pt label, 34 pt artwork, a 2 pt outline and 5 pt of depth). The app\'s cravings include Comfort food, Sushi, Munchies, Something light, Fresh & green, Indian, Turkish and Surprise me. In the app a tag is an action; as a sticker it is a souvenir of it. The original library holds 124 food illustrations (19 with motion), household pictures for partner, kid, guest and friend, and simple ink icons.' },
+  { title: 'Imagery', pages: '21-24, 36-37', text: 'Let the meal be the meal. Dish imagery answers "what am I getting?"; lifestyle imagery answers "what does this make possible?". In a recommendation, keep the dish, the portion and useful context, and keep generated imagery identified. In a campaign, the book looks for the human moment: a phone put down, a plate passed across, warm available light, ordinary surroundings. At the crop, leave room for hands and the plate\'s edge; never retouch a meal into a different promise. Its key art, "Phone down, dinner on", shows the phone face down, the meal arrived and someone passing a plate.' },
+  { title: 'Merch', pages: '38-41', text: 'Made to keep, made to use. The everyday tee: ecru cotton, a small wink on the chest, a back signature in Lilita One and Onest, a matte screen print in ink and tongue pink. Chopsticks: the name and the wink engraved into the upper shaft. Bottle opener: brushed steel with the wink recessed into the handle. Stickers: the app\'s capsules as one die-cut object. The book\'s merch pictures are generated studies, not samples.' },
+  { title: 'The app, in its captures', pages: '28-35', text: 'The book shows iOS captures: a warm welcome, a confident pick, room for everyone at the table, a household (partner, kid, guest, friend) and preferences ("Anything off the table?"). The recommendation card reads in one order: the food photo, a yellow arrival badge, a Menu chip, the dish name, the restaurant, a pink why-line, a dashed divider, and the total with its fee note. Left skips; right continues to review; the menu stays one tap away. The prices in the captures are examples. What an ad may claim is still decided by the rulebook\'s Offer sections.' },
 ];
 
-// New sections. `after` names the sections to place it after, the first one found; without any, it goes `fallback`
-// ('start' or 'end'). Status "ok": the book is FeedMe's own; the product section waits for a check in the app.
-export const SECTIONS = [
-  {
-    section: 'Brand book: the promise', after: ['Positioning'], fallback: 'start', status: 'ok',
-    rule: 'An appetite, not an assignment. You are hungry; you do not need another thing to figure out. Feed Me takes your mood, your taste and who is eating, and turns them into a pick worth getting excited about. It shortens the route from "I\'m hungry" to a meal you want: the recommendation is a head start, and the menu, the details and the ways to change the order stay within reach. Our job: fewer steps, with the choice still yours. Three principles: have a point of view (lead with the pick, give it space, let one idea carry the composition); make it feel human (a wink, a warm question, a satisfying press: personality lives in the details); keep the choice open (make the route simpler without narrowing what someone can do). (Source: FeedMe brand book, p. 1, 32-33.)',
-    yes: 'One good pick. Your kind of food.',
-    no: 'Saying the app decides for you (the choice stays yours) · a list of 40 restaurants to compare',
-  },
-  {
-    section: 'Voice: the brand book', after: ['Voice'], fallback: 'end', status: 'ok',
-    rule: 'Say less. Mean it. Warm enough to care, sure enough to choose. Speak plainly, ask like a person, and keep the joke out of the way when someone needs help. Sentence case, short sentences and familiar words, as someone speaking; button labels start with an action. When someone needs help, clarity comes first: name the problem and the next step, and skip the joke around payment, addresses, allergies and account changes. The app\'s own lines: "Hungry? We can fix that." (welcome: a feeling first, a promise second), "Anything off the table?" (preferences: a question, without the questionnaire), "Picking your one." (while we work: say what is happening), "No dinner yet. Something went sideways." (when it goes wrong). Product lets the food lead; marketing turns up the personality. (Source: FeedMe brand book, p. 3-4, 25, 27-28.)',
-    yes: 'Hungry? We can fix that. · Go on. Give it a press. · go on. shooo. · plz thanks',
-    no: 'A joke next to an allergy, a payment or an address · Title Case On Buttons · "Unlock your culinary journey"',
-  },
-  {
-    section: 'Code: the face', after: ['Code: mascot'], fallback: 'end', status: 'ok',
-    rule: 'A wink says plenty. Our face is our signature: one open eye, one wink, a smile and a pink tongue that says the food is going to be good. One face, two roles: the free-standing face signs the brand (let the ground show through), and the app icon gives it a place on the home screen. Ink #010101, tongue pink #FF5087. Use the original artwork (engine/public/feedme/face.svg), scaled as one piece: never redraw, recolour, crop or rearrange it, never have AI draw it, and keep nearby text and edges outside its clear space. A campaign signs off with the face and the name. It moves only as supplied: it winks once, then rests (blink, the tongue sweeps along the smile, settle), and respects reduced motion. On wood or steel, the wink, smile and tongue contour are engraved. (Source: FeedMe brand book, p. 5-7, 13, 36.)',
-    yes: 'The face beside "Feed Me" at the sign-off, on cream',
-    no: 'An AI-drawn smiley · the face recoloured · a winking emoji in its place · lettering or a logo generated inside a photo',
-  },
-  {
-    section: 'Code: name', after: ['Code: slogan'], fallback: 'end', status: 'ok',
-    rule: 'Hungry, with manners. In copy people see, the everyday name is Feed Me: in conversation, in navigation and in the wordmark. The full name is feedmeplzthanks: one word, all lowercase, always spelled with "plz", joined, with no spaces or punctuation. "plzthanks" gives it the ease of a text to a friend: hungry, a little cheeky and grateful in advance. The site is feedmeplzthanks.com. (Source: FeedMe brand book, p. 2.)',
-    yes: 'Feed Me · feedmeplzthanks · feedmeplzthanks.com',
-    no: 'FeedMe · Feedme · FeedMePlzThanks · feedmeplsthanks · "feed me plz thanks" written as the name',
-  },
-  {
-    section: 'Code: layout', after: ['Code: name play', 'Code: name'], fallback: 'end', status: 'ok',
-    rule: 'Give the idea the floor. Start with the thing someone should remember and make it the loudest thing on the page; align the supporting details, leave some air, and sign it Feed Me. A campaign piece: one inset of 6% of the shorter side, shared by the name, the headline and the sign-off; the face and "Feed Me" at the top; the headline in Lilita One (three lines in portrait); the details in Onest; the sign-off with the name and the promise (feedmeplzthanks.com). Line breaks change with the format; the words and their order do not. A headline can carry a whole layout: add a product screen or a food illustration only with a reason. Marketing turns up the personality (bigger type, confident crops, a little tilt); product layouts stay straight. Depth is a promise: what can be pressed is raised (ink outline, hard offset shadow) and sinks when pressed; information stays flat. Corners: 30 pt on deck cards, 24 pt on cards, 16 pt on controls. (Source: FeedMe brand book, p. 13-14, 25-26, 28.)',
-    yes: 'A cream poster: the face and Feed Me at the top, "Stop scrolling. Just eat." big, "One good pick. Your kind of food." and feedmeplzthanks.com at the bottom',
-    no: 'Three ideas fighting on one poster · a raised shadow on something that cannot be pressed',
-  },
-  {
-    section: 'Code: capsules and illustration', after: ['Code: layout'], fallback: 'end', status: 'ok',
-    rule: 'A craving with a body. The capsule is a recognisable part of the product: a food name in Lilita One, a food illustration, a bold fill from the accent palette, an ink outline and a hard offset depth (in the app: 56 pt high, a 21 pt label, 34 pt artwork, a 2 pt outline and 5 pt of depth). The app\'s cravings include Comfort food, Sushi, Munchies, Something light, Fresh & green, Indian, Turkish and Surprise me (ink, with a pink edge). Balance the colours of the group: the label and the illustration carry the meaning, the fill adds variety. In the app a tag is an action; as a sticker it is a souvenir of that action; a campaign needs its own idea before it needs a tag. The original library holds 124 food illustrations (19 with motion), household pictures for partner, kid, guest and friend, and functional icons in simple ink strokes. Use the originals, never redraw them, and pair an unfamiliar picture with words. (Source: FeedMe brand book, p. 15-19, 41.)',
-    yes: 'A row of capsules: Sushi on sky, Munchies on lilac, Surprise me on ink',
-    no: 'A capsule as the only idea of a campaign · an AI copy of the burger illustration',
-  },
-  {
-    section: 'Code: imagery', after: ['Code: capsules and illustration'], fallback: 'end', status: 'ok',
-    rule: 'Let the meal be the meal. Dish imagery answers "what am I getting?"; lifestyle imagery answers "what does this make possible?": give each its own brief. In a recommendation, stay informative: keep the dish, the portion and useful context, and keep generated or illustrative imagery identified. In a campaign, find the human moment: a phone put down, a plate passed across, warm available light, ordinary surroundings. At the crop, protect the subject: leave room for hands and the edge of the plate, put words on a quiet area or a separate paper panel, and keep the food recognisable at small sizes. Never retouch a meal into a different promise; let the meal feel worth being present for. The key scene, "Phone down, dinner on": the phone face down, the meal arrived, someone passing a plate, with "Stop scrolling. Just eat." big enough to read first and the face and the name signing off. The words and the face are typeset from the originals, never lettered inside a generated picture. (Source: FeedMe brand book, p. 21-24, 36-37.)',
-    yes: 'Friends at a kitchen table, a phone face down, a plate passed across, warm lamp light',
-    no: 'A glossy studio burger twice its real size · the slogan generated inside the photo · an AI picture shown as a real restaurant\'s dish',
-  },
-  {
-    section: 'Code: merch', after: ['Code: imagery'], fallback: 'end', status: 'ok',
-    rule: 'Made to keep, made to use: the identity belongs to the object. The everyday tee: ecru cotton, a small wink on the chest and a considered back signature (a Lilita One and Onest lockup), a matte screen print in ink and tongue pink. Chopsticks: the name and the wink engraved into the upper shaft, the eating end kept clear. Bottle opener: bare brushed steel, the wink recessed into the handle. Stickers: the app\'s capsules (name, food, outline and depth) as one die-cut object with a small quiet border. Cotton takes a screen print; wood and steel take an engraving, and the material gives the tone. The merch pictures in the book are generated studies, not samples: proof scale, depth and colour before a run. (Source: FeedMe brand book, p. 38-41.)',
-    yes: 'An ecru tee with a small chest wink and the name on the back',
-    no: 'A logo across the whole front · a sticker sheet made from screenshots instead of the original vectors',
-  },
-  {
-    section: 'Product: the app in the brand book', after: ['Offer: what only FeedMe does'], fallback: 'end', status: 'to confirm',
-    rule: 'What the brand book\'s iOS captures show. Check each in the app before an ad claims it: ads claim only what the Offer sections say. A warm welcome; a confident pick; room for everyone at the table; a household (partner, kid, guest, friend); preferences ("Anything off the table?"). The recommendation card answers, in one reading order, what it is, who makes it, why this one, when it arrives and what it costs: the food photo, a yellow arrival badge tilted 5°, a Menu chip, the dish name, the restaurant, a pink why-line, a dashed divider, and the total with its fee note. Left skips; right continues to review. The restaurant menu stays one tap away: browse, search, read the details and change the basket. The prices in the captures are examples, not live prices. (Source: FeedMe brand book, p. 28-35.)',
-    yes: '',
-    no: '',
-  },
-];
+// The facts a job may ask for, in a few lines: colours, typefaces, the face, the name and where the mascot lives.
+export function kitText() {
+  return [
+    `- Colours (brand book p. 8-9): cream ${COLOURS.cream} (the ground), ink ${COLOURS.ink} (the structure), pink ${COLOURS.pink} (the impulse: where to go next), paper ${COLOURS.paper}; accents for tags and stickers: butter ${COLOURS.butter}, yellow ${COLOURS.yellow}, mint ${COLOURS.mint}, sky ${COLOURS.sky}, orange ${COLOURS.orange}, lilac ${COLOURS.lilac}, tag red ${COLOURS.tagRed}.`,
+    `- Typefaces (p. 10-11): ${TYPE.display} for display (headlines, the name, totals), ${TYPE.reading} for reading (text, prices, labels). The platform has both and draws the statics and the video words with them.`,
+    `- The face, the brand's mark and monogram (p. 5): one open eye, one wink, a smile and a pink tongue (ink ${FACE.ink}, tongue ${FACE.tongue}). The original vector is engine/public/feedme/face.svg; as the app icon it sits on a cream square. Use the file; never redraw or generate it.`,
+    `- The name (p. 2): ${NAME.everyday} every day; ${NAME.full} in full (one word, lowercase, with "plz"); the site ${NAME.site}. The tagline: "${NAME.tagline}"`,
+    `- The mascot: the brand book has none. ${MASCOT.name} is the team's mascot, used only when a person asks for it or ticks it (reference sheet ${MASCOT.sheet}).`,
+  ].join('\n');
+}
+
+// Whether a message asks for something the kit holds (English or Romanian): colours, fonts, the logo, the face, the
+// mascot, merch or the brand book itself.
+export const asksForKit = text => /\b(colou?r\w*|palet\w*|hex|culo\w*|font\w*|typeface\w*|lilita|onest|logo\w*|monogra\w*|wink|mascot\w*|blob|brand ?book\w*|identit\w*|merch\w*|sticker\w*)\b/i.test(String(text || ''));

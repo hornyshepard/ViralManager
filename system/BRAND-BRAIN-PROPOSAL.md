@@ -4,8 +4,6 @@ Written on 5 Oct 2026, from rulebook version 7, for Dumitru and Alina to approve
 
 Why: the audit of 5 Oct 2026 found the brand material thin. 19 of 31 rows were "to confirm"; the recurring format was "to create"; only 4 rows had a YES example and 1 had a NO example. The swap test judged only 3 of 12 generated lines "only FeedMe".
 
-Rows 8, 9 and 10 (colours, typeface, slogan) now follow the FeedMe brand book (feedmeplzthanks.com, 5 Oct 2026), which replaced the guesses from the site. The engine also writes them at start (`engine/lib/brandbook.js`), with the brand book's own sections.
-
 What is here:
 - a proposed text, a YES and a NO for each of the 19 rows "to confirm" and for the recurring format ("to create");
 - YES and NO examples for the 7 Offer and Audience rows. Their text stays as confirmed ("ok");
@@ -510,8 +508,8 @@ A cartoon burger with a face saying "yum!" (Any food brand's mascot. It is not B
 
 ### Row 8 · Code: colours
 
-Status now: to confirm. Confidence: high.
-Why it changes: The FeedMe brand book (5 Oct 2026) gives the colours, so this replaces the earlier proposal, which was guessed from the site (coral #FF5C5C, "one coral thing per frame"). The engine writes the same text at start (lib/brandbook.js) while the row still holds its first text.
+Status now: to confirm. Confidence: medium.
+**Guess:** The hex values are from the site. The usage rule (one coral thing per frame) is a guess from the statics.
 
 **Current text**
 
@@ -522,25 +520,26 @@ Cream #FCF1D4, ink #16100C, coral #FF5C5C (from the site).
 **Proposed text**
 
 ```text
-Paper. Ink. A little impulse. The ground is cream #FCF1D4; ink #16100C gives everything its shape; pink #FF2F89 is the impulse that tells you where to go next (the button, the reason, the one word to notice); paper #FFFFF6 lifts a surface. The accents earn their place: butter #F6E7C3, yellow #FFE22D, mint #6ED274, sky #4BC6FA, orange #FF9A38, lilac #C2A3FA and tag red #CD2622, mixed for variety, rhythm and contrast across tags and stickers. A colour never stands for a cuisine or a craving. Yellow marks the arrival time on the recommendation card; butter is the flat fill of information. The face keeps its own ink #010101 and tongue pink #FF5087. Colour never explains an action on its own. (Source: FeedMe brand book, p. 5, 8-9, 17-18, 25, 30.)
+Cream #FCF1D4, ink #16100C, coral #FF5C5C (from the site). Cream is the background, ink the text, coral the one accent: the highlighted word, the spoken word in captions, the voucher value. One coral thing per frame. The food brings its own colour; we add no other brand colours.
 ```
 
 **YES**
 
 ```text
-Ink words on cream, one pink button.
+a cream static, ink text "surprise me picked this", and only "this" in coral.
 ```
 
 **NO**
 
 ```text
-Coral #FF5C5C (a guess from the site, not a FeedMe colour) · a colour tied to a cuisine (sushi always blue)
+An orange or green banner with a white logo. (Those read as the big delivery apps' colours.)
 ```
 
 ### Row 9 · Code: typeface
 
-Status now: to confirm. Confidence: high.
-Why it changes: The FeedMe brand book (5 Oct 2026) gives the typefaces, Lilita One and Onest, so this replaces the earlier proposal, which was guessed from the current videos (Barlow Condensed in capitals). The engine writes the same text at start (lib/brandbook.js) while the row still holds its first text. The drawings keep Barlow Condensed until the two font files are added.
+Status now: to confirm. Confidence: medium.
+Needs from the team: The weights the designers use, and the real logo file (the statics still use a typeset placeholder).
+**Guess:** Capitals for headlines and TikTok's own style for native posts are guesses from the current videos.
 
 **Current text**
 
@@ -551,25 +550,24 @@ Barlow Condensed.
 **Proposed text**
 
 ```text
-Two typefaces, each with one job. Lilita One (display, regular 400) brings the confidence: headlines, dish names, totals and counts, as short confident statements with tight line spacing and room around the words. Onest (reading, variable 100-900) makes the conversation easy: 500 for text, bolder weights for prices and key details, and labels in Onest bold, uppercase, with a little tracking, never long passages. The main thought is set in Lilita One, the useful details in Onest. The wordmark is "Feed Me" in Lilita One beside the face. (Source: FeedMe brand book, p. 10-14.)
+Barlow Condensed. Headlines and end cards in bold capitals; captions and long text in lowercase or sentence case. Native TikTok posts may use TikTok's own text style; statics, end cards and ads always use Barlow Condensed.
 ```
 
 **YES**
 
 ```text
-"One good pick." in Lilita One; "€ 22,50" in bold Onest right under the dish name
+end card: "STOP SCROLLING. JUST EAT." in Barlow Condensed bold, ink on cream.
 ```
 
 **NO**
 
 ```text
-Barlow Condensed (not a FeedMe typeface) · a long paragraph in Lilita One · a third typeface
+A headline in a round, friendly default app font. (It looks like any app's onboarding screen and loses FeedMe's poster look.)
 ```
 
 ### Row 10 · Code: slogan
 
 Status now: to confirm. Confidence: high.
-Why it changes: The FeedMe brand book (5 Oct 2026) keeps the promise exactly as written, so this replaces the earlier proposal, which reused its shape ("Stop X. Just Y.") and changed its words. The engine writes the same text at start (lib/brandbook.js) while the row still holds its first text.
 
 **Current text**
 
@@ -580,19 +578,19 @@ Why it changes: The FeedMe brand book (5 Oct 2026) keeps the promise exactly as 
 **Proposed text**
 
 ```text
-"Stop scrolling. Just eat." is the promise, exactly as written: the same words, in the same order, with both full stops. Line breaks can follow the format. It stays the same on the cover, in campaigns and in the footer; product prompts can vary with the task. (Source: FeedMe brand book, p. 2, 4, 36.)
+"Stop scrolling. Just eat." It stands as is on the bio and the end card. Its shape, "Stop X. Just Y.", may be reused once per sprint, with a FeedMe Y such as the name play or Surprise me. Never "just swipe" alone: the swap test reads it as a dating app.
 ```
 
 **YES**
 
 ```text
-"Stop scrolling." and "Just eat." on two lines
+stop scrolling. just feed me pls, thanks.
 ```
 
 **NO**
 
 ```text
-"Stop scrolling, just eat!" · "Just eat. Stop scrolling." · "Stop the scroll."
+"Stop waiting. Just order." (The shape with no FeedMe Y. Any delivery app could post it.)
 ```
 
 ### Row 24 · Code: name play
