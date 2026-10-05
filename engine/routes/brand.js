@@ -5,7 +5,8 @@
 import { Router } from 'express';
 import { one, all, run, tx, snapshotBrand, brandVersion } from '../lib/db.js';
 import { modes } from '../lib/config.js';
-import { html, raw, page, pageHead, flash } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, options, tabs } from '../lib/html.js';
+import * as book from '../lib/brandbook.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import * as proposals from '../lib/proposals.js';
 import * as decisions from '../lib/decisions.js';
@@ -59,6 +60,8 @@ function learningCard(admin) {
     ${!running && last?.status === 'done' ? html`<p class="small muted">The last try added ${last.added} suggestion${last.added === 1 ? '' : 's'}.</p>` : ''}
   </section>`;
 }
+// The rulebook steers the work; the brand book is knowledge to look up (lib/brandbook.js).
+const BRAND_TABS = [['/brand', 'Rulebook'], ['/brand/book', 'Brand book']];
 
 brand.get('/brand', requireUser, (req, res) => {
   const rules = all('SELECT * FROM brand_rules ORDER BY position');
@@ -73,6 +76,7 @@ brand.get('/brand', requireUser, (req, res) => {
   res.send(page(req, 'Brand brain', html`
     ${flash(req)}
     ${pageHead({ title: 'Brand brain', pill: html`<span class="pill">version ${v}</span>`, lead: LEAD })}
+    ${tabs(BRAND_TABS, req.path)}
     <p class="small muted">It comes first in every prompt. An empty section stays out of them. Every save keeps a version.</p>
     ${loadable ? html`<form method="post" action="/brand/proposals/load" class="row"><button>Load the 5 Oct proposals</button>
       <span class="small muted">The audit's suggested text and examples, shown under each rule for you to use, edit or dismiss. Free.</span></form>` : ''}
@@ -156,4 +160,49 @@ brand.post('/brand/suggest', requireUser, requireAdmin, (req, res) => {
     proposals.startSuggest(req.user.id);
     back(res, 'Claude is reading your choices. The suggestions appear under their rules.', false, '#learning');
   } catch (e) { back(res, e.message, true, '#learning'); }
+});
+
+// ---------------------------------------------------------------- the brand book (knowledge, not rules)
+const fontUrl = f => `/static/fonts/${f.name}`;
+const SWATCHES = [['cream', 'Cream', 'the ground'], ['ink', 'Ink', 'the structure'], ['pink', 'Pink', 'the impulse: where to go next'], ['paper', 'Paper', 'the lift'],
+  ['butter', 'Butter', 'accent'], ['yellow', 'Yellow', 'accent'], ['mint', 'Mint', 'accent'], ['sky', 'Sky', 'accent'], ['orange', 'Orange', 'accent'],
+  ['lilac', 'Lilac', 'accent'], ['tagRed', 'Tag red', 'accent']];
+
+brand.get('/brand/book', requireUser, (req, res) => {
+  res.send(page(req, 'Brand book', html`
+    ${pageHead({ title: 'Brand brain', lead: 'FeedMe\'s brand book as knowledge: its colours, typefaces, the face and what it says. The platform takes from it only what a job needs: the statics and the video words use its colours and fonts, and the adaptation chat looks it up when you ask about colours, fonts, the logo or the mascot. It is not in the rulebook, so it never decides how a save is adapted or produced.' })}
+    ${tabs(BRAND_TABS, req.path)}
+    <style>@font-face{font-family:'Lilita One';src:url('${fontUrl(book.FONTS.display)}') format('truetype');font-weight:400}
+@font-face{font-family:'Onest';src:url('${fontUrl(book.FONTS.reading)}') format('truetype');font-weight:100 900}
+.kit-swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:var(--s3)}
+.kit-swatches figure{margin:0}.kit-swatches i{display:block;height:64px;border-radius:12px;border:1px solid rgba(0,0,0,.08)}
+.kit-swatches figcaption{font-size:var(--fs-sm);margin-top:6px;line-height:1.35}
+.kit-type b{display:block;font-family:'Lilita One',sans-serif;font-weight:400;font-size:44px;line-height:1}
+.kit-type p{font-family:'Onest',sans-serif;font-weight:500;font-size:20px;margin:8px 0 0}
+.kit-face{display:flex;gap:var(--s5);align-items:center;flex-wrap:wrap}
+.kit-face span{display:grid;place-items:center;background:${book.COLOURS.cream};border-radius:16px;padding:18px 22px}
+.kit-face .icon{width:88px;height:88px;padding:0 16px;border-radius:22px}.kit-face img{display:block;width:100%;max-width:120px}</style>
+    <div class="stack">
+      <section class="card"><h2>Colours</h2><p class="muted small">Brand book p. 8-9. A colour does not stand for a cuisine or a craving.</p>
+        <div class="kit-swatches">${SWATCHES.map(([k, label, role]) => html`<figure><i style="background:${book.COLOURS[k]}"></i><figcaption><b>${label}</b> ${book.COLOURS[k]}<br><span class="muted">${role}</span></figcaption></figure>`)}</div></section>
+      <section class="card kit-type"><h2>Typefaces</h2><p class="muted small" style="font-family:inherit;font-size:var(--fs-sm)">Brand book p. 10-11. Both are in the platform (public/fonts, SIL Open Font License).</p>
+        <div class="grid2"><div><b>Big appetite.</b><p>${book.TYPE.display}: headlines, the name, totals.</p></div>
+          <div><b style="font-family:'Onest',sans-serif;font-weight:700;font-size:30px">Small talk.</b><p>${book.TYPE.reading}: text, prices, labels.</p></div></div></section>
+      <section class="card"><h2>The face</h2><p class="muted small">Brand book p. 5. The brand's mark and monogram: the free-standing face signs, and as the app icon it sits on a cream square. Use the file; never redraw or generate it.</p>
+        <div class="kit-face"><span><img src="${book.FACE.url}" alt="The Feed Me face"></span><span class="icon"><img src="${book.FACE.url}" alt="The Feed Me app icon"></span>
+          <a class="button" href="${book.FACE.url}" download="feedme-face.svg">Download the SVG</a></div></section>
+      <section class="card"><h2>The name and the mascot</h2>
+        <p>${book.NAME.everyday} every day; <b>${book.NAME.full}</b> in full; ${book.NAME.site}. The tagline: "${book.NAME.tagline}"</p>
+        <p class="muted">The brand book has no mascot. ${book.MASCOT.name} is the team's own and goes into a piece only when a person asks for it or ticks it.</p></section>
+      <section class="card"><h2>What the book says</h2><p class="muted small">${book.SOURCE}. Reference for people, by chapter.</p>
+        ${book.CHAPTERS.map(c => html`<details><summary><b>${c.title}</b> <span class="muted small">p. ${c.pages}</span></summary><p>${c.text}</p></details>`)}
+        <p class="small muted">For other tools: <a href="/brand/book.json">/brand/book.json</a></p></section>
+    </div>`));
+});
+
+brand.get('/brand/book.json', requireUser, (req, res) => {
+  res.json({ source: book.SOURCE, use: 'Knowledge, not rules: take what a job needs (colours, fonts, the face, the name).',
+    colours: book.COLOURS, fonts: Object.fromEntries(Object.entries(book.FONTS).map(([k, f]) => [k, { family: f.family, url: fontUrl(f) }])),
+    face: { url: book.FACE.url, ink: book.FACE.ink, tongue: book.FACE.tongue }, name: book.NAME,
+    mascot: { name: book.MASCOT.name, in_brand_book: book.MASCOT.inBook, rule: 'only when a person asks for it or ticks it' }, chapters: book.CHAPTERS });
 });

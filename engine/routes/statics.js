@@ -125,6 +125,8 @@ function designForm(p, d) {
       <label>Colour of the Minimal layout <select name="colour">${Object.entries(statics.COLOURS).map(([k, l]) => html`<option value="${k}" ${d.colour === k ? raw('selected') : ''}>${l}</option>`)}</select></label>
       <label class="check"><input type="checkbox" name="mascot" value="1" ${d.mascot ? raw('checked') : ''} ${statics.blobReady() ? '' : raw('disabled')}>
         <span>Add BLOB${statics.blobReady() ? '' : html` <span class="small muted">(its reference sheet is not on this machine)</span>`}</span></label>
+      <label class="check"><input type="checkbox" name="face" value="1" ${d.face ? raw('checked') : ''}>
+        <span>Sign with the face <span class="small muted">(the brand book's wink, beside "Feed Me")</span></span></label>
       ${ai ? html`<label class="check span2"><input type="checkbox" name="no_ai_customer" value="1" ${d.no_ai_customer ? raw('checked') : ''}> The AI-made picture shows no AI person as a customer.</label>` : ''}
     </div>
     <p class="small muted">In 9:16 the words stay out of the top 14% and the bottom 35%, and clear of the buttons on the right. 4:5 and 1:1 keep a margin.</p>

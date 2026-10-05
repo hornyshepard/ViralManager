@@ -158,7 +158,7 @@ function hypit() {
     item(r.hypit ? 'ok' : 'warn', 'Hypit CLI', r.hypit ? 'found' : 'missing', 'npm install --global @hypit/hypit@0.2.17'),
     item(r.profile ? 'ok' : 'warn', 'Runtime profile', r.profile ? 'production/hypit/hypit.runtime.json' : 'missing', 'Copy hypit.runtime.example.json to hypit.runtime.json and set the account id.'),
     item(provider ? 'ok' : 'warn', 'Cloudflare Provider', provider ? 'installed in production/hypit' : 'not installed', 'npm install in production/hypit'),
-    item(r.font ? 'ok' : 'warn', 'Brand font', r.font ? 'found' : 'missing', 'Copy production/hypit/assets from the Mac.'),
+    item(r.font ? 'ok' : 'warn', 'Brand fonts', r.font ? 'Lilita One and Onest, in engine/public/fonts' : 'missing', 'They are in the repository: pull it again.'),
     item(r.sheet ? 'ok' : 'info', 'BLOB reference sheet', r.sheet ? 'found' : 'missing (only for videos with the mascot)', 'Copy production/hypit/assets from the Mac.'),
     item(r.cloudflare ? 'ok' : 'warn', 'Cloudflare keys', r.cloudflare ? 'CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are set' : 'missing'),
     item(r.generate ? 'ok' : 'warn', 'Paid videos', r.generate ? 'ready' : `not ready: ${r.missing.join(', ')}`),

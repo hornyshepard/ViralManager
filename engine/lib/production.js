@@ -36,6 +36,7 @@ import * as spend from './spend.js';
 import * as swaptest from './swaptest.js';
 import * as endClip from './end-clip.js';
 import * as material from './material.js';
+import { FONTS } from './brandbook.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -141,10 +142,10 @@ export function readiness() {
   const has = rel => fs.existsSync(path.join(HYPIT_DIR, rel));
   const hypit = runner.available();
   const profile = has('hypit.runtime.json');
-  const font = has('assets/fonts/BarlowCondensed-Bold.ttf');
+  const font = Object.values(FONTS).every(f => fs.existsSync(f.file));
   const cloudflare = Boolean(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID);
   const missing = [!hypit && 'the Hypit CLI (npm install --global @hypit/hypit)', !profile && 'production/hypit/hypit.runtime.json',
-    !font && 'production/hypit/assets/fonts/BarlowCondensed-Bold.ttf'].filter(Boolean);
+    !font && `the brand book's fonts in engine/public/fonts (${Object.values(FONTS).map(f => f.name).join(', ')})`].filter(Boolean);
   return { hypit, profile, font, cloudflare, sheet: has('assets/blob-sheet.png'), render: !missing.length, generate: !missing.length && cloudflare,
     missing: [...missing, ...(cloudflare ? [] : ['CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in engine/.env'])] };
 }
@@ -196,7 +197,7 @@ export function radarSource(a, ad, { duration = null } = {}) {
 ${ad.timed_beats.map(b => `  ${b.t || '?'} · ${b.role || '-'} · ${b.ours}${b.on_screen ? ` · on screen: "${b.on_screen}"` : ''}`).join('\n')}
 - Pacing target: ${sec(p.duration_s)} s, ${sec(p.cuts)} cuts, ${sec(p.words_per_second)} spoken words a second${o ? ` (the original: ${claude.pacingText(o)})` : ''}.
 - Sound: ${ad.sound ? `${ad.sound.kind === 'tiktok' ? `the TikTok sound "${ad.sound.name}", added when posting: leave room for it, no music in the video` : `ambience: ${ad.sound.name}`}${ad.sound.note ? `. ${ad.sound.note}` : ''}` : '-'}
-- Hook: ${ad.hook} | caption: ${ad.caption || '-'} | end card: ${ad.cta || '-'}
+- Hook: ${ad.hook || 'none: the team asked for no words on screen'} | caption: ${ad.caption || '-'} | end card: ${ad.cta || '-'}
 - Why: ${ad.why || '-'}
 - Risk to avoid: ${ad.risk || '-'}${ad.film_list?.length ? `\n- What the team was asked to film: ${ad.film_list.map(f => `${f.shot}${f.duration_s ? ` (${f.duration_s} s)` : ''}`).join('; ')}` : ''}`;
 }
@@ -287,11 +288,23 @@ export function startGenerate(id, userId) {
 }
 
 // ---------------------------------------------------------------- the Hypit project of one production
+// The brand book's typefaces (lib/brandbook.js) go from public/fonts to production/hypit/assets/fonts, where the Sources
+// look for them, so a new machine needs no copy by hand. A file already there with the same size is kept.
+export function ensureFonts() {
+  const dir = path.join(HYPIT_DIR, 'assets', 'fonts');
+  for (const f of Object.values(FONTS)) {
+    const to = path.join(dir, f.name);
+    if (fs.existsSync(to) && fs.statSync(to).size === fs.statSync(f.file).size) continue;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(f.file, to);
+  }
+}
 // `name` is the project's folder: p<id>, or p<id>-voice for its voice build (lib/voice.js).
 function writeProject(id, build, { name = `p${id}` } = {}) {
   const dir = path.join(HYPIT_DIR, 'productions', 'engine', name);
   fs.rmSync(dir, { recursive: true, force: true });
   for (const d of ['authors', 'runs', 'assets']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  ensureFonts();
   const assets = path.relative(path.join(dir, 'authors'), path.join(HYPIT_DIR, 'assets')).split(path.sep).join('/');
   const { svml, recipes, run: runSource } = build({ dir, assets });
   fs.writeFileSync(path.join(dir, 'authors', 'main.svml'), svml);

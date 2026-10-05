@@ -88,7 +88,7 @@ On 4 Oct 2026 a generated video was silent, 720p, priced from fixed rates, and n
     - **a song file we have the rights to**, mixed in by Hypit (`audio-track`) with its gain, fades and start point, and cut on the beat.
     - **generated music**, only when nothing fits: `elevenlabs/music-v2` on Cloudflare costs $0.0025 per second, about $0.025 for 10 s, instrumental on request.
   - A few owned sound effects for the reveal and the end card.
-- **Voice and captions.** `inworld/tts-2` on Cloudflare costs $0.000025 per character, about $0.004 for 10 s. It returns word timings, so the captions follow the spoken words, with the current word in coral. The voice sets the timing of the shots.
+- **Voice and captions.** `inworld/tts-2` on Cloudflare costs $0.000025 per character, about $0.004 for 10 s. It returns word timings, so the captions follow the spoken words, with the current word in the brand book's pink. The voice sets the timing of the shots.
 - **Two steps and reuse.** First frames (about $0.14 each), then approval, then clips. A new version reuses everything that does not change, so a text change costs nothing and a new hook costs about $0.50.
 - **Finish.** Render at 1080×1920 so text is sharp. Use few transitions.
 - **FeedMe in the frame.** Production #7 (5 Oct 2026) showed nothing of FeedMe. Now the shot list and the words over an upload show or say their anchor through FeedMe's real codes, with BLOB only when ticked. A real 2 to 4 s clip of the app, the "Brand end clip" set on the Brand brain, ends every generated video under the end card and stays in the footage without text. It is free and adds its own length, so no paid second is cut. AI shots still show no phone screen.

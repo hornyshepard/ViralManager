@@ -21,6 +21,7 @@ import { lint } from './copylint.js';
 import { UPLOAD_MAX_SECONDS, PHOTO_SECONDS } from './production.js';
 import { html } from './html.js';
 import * as material from './material.js';
+import * as brandbook from './brandbook.js';
 
 for (const c of ['adapt_status', 'adapt_stage', 'adapt_error', 'chat_status', 'chat_error']) addColumn('radar_items', c, 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS adapt_messages (
@@ -127,7 +128,8 @@ export const fitsHook = (from, to) => wordCount(firstLine(to)) <= 8 && wordCount
 export async function brandCheck(id, set, { rewrite = true } = {}) {
   try {
     const list = deepOf(analysisOf(id)).filter(e => e.x.set === set).map(e => e.x);
-    if (!list.length) return;
+    // A plan with no words on screen (the team asked for none) has no hook to test.
+    if (!list.some(x => x.hook)) return;
     const items = list.map(x => ({ kind: 'concept', text: x.hook, format: x.format, mechanism: x.idea }));
     const verdicts = await trace.context({ task: 'swap', ref_id: id }, () => claude.swapTest(items, brandText()));
     updateSet(id, set, (x, k) => (verdicts[k] ? { ...x, swap_test: verdicts[k] } : x));
@@ -206,7 +208,8 @@ export async function answer(id) {
     const kbNotes = kb.inspiration('adaptations', [asked, item.why, item.territory, a.format_name, a.mechanics].join(' '));
     const r = await trace.context(traceFor('adapt_chat', id, kbNotes), async () => {
       const out = await claude.adaptChat({ item, analysis: a, brand, pack, images: [...images, ...mat.images], kbNotes, learnings, teamChoices: choices, messages: history,
-        maxSeconds: UPLOAD_MAX_SECONDS, photoSeconds: PHOTO_SECONDS, material: mat.list, materialLines: mat.lines });
+        maxSeconds: UPLOAD_MAX_SECONDS, photoSeconds: PHOTO_SECONDS, material: mat.list, materialLines: mat.lines,
+        brandKit: brandbook.asksForKit(asked) ? brandbook.kitText() : '' });
       trace.finish({ kb_cited: out.plan?.kb_refs || [], items: out.plan ? 1 : 0 });
       return out;
     });

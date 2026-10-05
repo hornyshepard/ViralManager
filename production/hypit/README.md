@@ -18,7 +18,7 @@ cd production/hypit
 npm install                                # installs the local Provider package
 cp hypit.runtime.example.json hypit.runtime.json   # then set accountId
 cp ~/Documents/blob-framework/ref/source-sheet.png assets/blob-sheet.png
-cp ../brand/fonts/BarlowCondensed-Bold.ttf ../brand/fonts/OFL.txt assets/fonts/
+# the brand fonts (Lilita One, Onest) are copied to assets/fonts by the engine at each build
 set -a && . ../../engine/.env && set +a     # the worker needs the Cloudflare key in its environment
 hypit runtime up                           # local render browser and media tools
 ```
