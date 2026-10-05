@@ -2,8 +2,10 @@ import { Router } from 'express';
 import { one, all, run, tx, snapshotBrand, brandVersion } from '../lib/db.js';
 import { html, page, pageHead, flash, options } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
+import { endClipCard, endClipRoutes } from './end-clip.js';
 
 export const brand = Router();
+brand.use(endClipRoutes);
 const STATUSES = ['to fill', 'to confirm', 'to create', 'fixed', 'ok'];
 
 brand.get('/brand', requireUser, (req, res) => {
@@ -34,7 +36,8 @@ brand.get('/brand', requireUser, (req, res) => {
           <div class="save-bar"><span>Unsaved changes</span><button class="primary">Save the rulebook (new version)</button></div>`
         : html`<p class="muted">Only Dumitru edits the rulebook.</p>`}
       </form>
-    </div>`));
+    </div>
+    ${endClipCard()}`));
 });
 
 brand.post('/brand', requireUser, requireAdmin, (req, res) => {

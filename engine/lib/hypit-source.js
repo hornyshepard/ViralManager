@@ -7,6 +7,8 @@
 //   picks the song (a TikTok sound when posting, or a song file mixed in locally by lib/production.js).
 //   It renders on a 1080×1920 canvas: the 720p clips are scaled up and the words are typeset at full size.
 // - supplied: an uploaded video or photo gets the beats and the end card typeset over it, rendered locally (no charge).
+//   With the brand end clip set (lib/end-clip.js), the team's real footage of the app plays after the shots, under the
+//   end card: real, not AI, so the shots themselves still show no phone screen. It is in the footage without text too.
 // - voice (lib/voice.js): a generated video's voice lines, made first in their own build through Hypit's Voice Design
 //   request, which the Cloudflare Provider sends to inworld/tts-2. The generated video then plays the exported lines
 //   over its shots and shows captions that follow the words, the word being said in pink.
@@ -37,6 +39,7 @@ export const CAPTURE = 'A vertical frame from real phone footage, real rather th
 export const MASCOT_LOOK = 'The character is BLOB, exactly as drawn on its reference sheet, a small bald featureless doodle with an enormous nearly round head, no neck, a narrow bean-shaped torso, noodle arms and legs without joints and soft mitten hands. Its body is filled flat off-white with no shading and outlined in one sketchy, slightly broken charcoal-black line; its eyes are large solid black almonds. BLOB stays a flat 2D drawing living inside the real photographed place, like a doodle come alive, and the place around it stays realistic and true to life, not illustrated or painted.';
 const BLANK = 'Any packaging, cup or bag is blank, with no label, no text and no markings.';
 const NO_TEXT = 'No text, no logos, no readable labels, no phone screens.';
+// The rules of every AI shot. The app on a phone is only ever the brand end clip, real footage (lib/end-clip.js).
 const VIDEO_RULES = `Vertical 9:16. ${SOUND_RULE} No text, captions, logos or phone screens in the picture. Any person is an original adult, not a celebrity.`;
 // The clips' own sound sits at a moderate level, so a song or a TikTok sound can go on top; under a voice it is quieter.
 export const CLIP_GAIN = 0.7;
@@ -265,19 +268,26 @@ ${areas.join('\n')}
   </typo:Track>`;
 }
 
+// The length of a generated video: its shot list, then the brand end clip when there is one.
+export const totalLength = (script, endClip = null) => Math.round((Number(script.duration) + (endClip ? Number(endClip.duration) : 0)) * 10) / 10;
+
 // A shot list made into a video. `assets` is the path from the Source's folder to production/hypit/assets.
 // `voice` is { lines: [{ src, at, duration, words }] } (lib/voice.js make), or nothing for a video without a voice.
-export function generatedSource(script, { mascot, assets, resolution = '720p', voice = null }) {
+// `endClip` is the brand end clip, { src, duration, audio } (lib/end-clip.js), or nothing. It is added after the last shot,
+// so every paid second still plays; the end card keeps the last 1.6 s, now over the clip.
+export function generatedSource(script, { mascot, assets, resolution = '720p', voice = null, endClip = null }) {
   const shots = script.shots;
   const duration = Number(script.duration);
-  const text = textLayers(script.beats, script.cta, duration);
+  const total = totalLength(script, endClip);
+  const text = textLayers(script.beats, script.cta, total);
   const spoken = Boolean(voice?.lines?.length);
-  const end = frame(duration);
-  // Each clip's own sound, cut to its shot.
+  const end = frame(total);
+  // Each clip's own sound, cut to its shot, and the end clip's own sound when it has one.
   const sound = (id, gain) => `<audio:Track id="${id}" timeline={program.timeline}>
-${shots.map((s, i) => `    <audio:Item id="shot-${i + 1}-${id}" source={shot-${i + 1}-media.media} start="${secs(s.start)}" end="${secs(s.end)}" playback="once" gain="${gain}" fade-in="20ms" fade-out="20ms"/>`).join('\n')}
+${shots.map((s, i) => `    <audio:Item id="shot-${i + 1}-${id}" source={shot-${i + 1}-media.media} start="${secs(s.start)}" end="${secs(s.end)}" playback="once" gain="${gain}" fade-in="20ms" fade-out="20ms"/>`).join('\n')}${endClip?.audio ? `
+    <audio:Item id="end-clip-${id}" source={end-clip-media.media} start="${secs(duration)}" end="${secs(total)}" playback="once" gain="${CLIP_GAIN}" fade-in="20ms" fade-out="40ms"/>` : ''}
   </audio:Track>`;
-  const parts = [HEAD + '  <import as="audio" from="@hypit/audio-track@1"/>\n', `  <!-- ${esc(script.title || 'FeedMe production')}: ${shots.length} shots, ${duration} s, mascot ${mascot ? 'on' : 'off'}${spoken ? `, a voice of ${voice.lines.length} line${voice.lines.length === 1 ? '' : 's'} with captions` : ''}. Written by the engine. -->`];
+  const parts = [HEAD + '  <import as="audio" from="@hypit/audio-track@1"/>\n', `  <!-- ${esc(script.title || 'FeedMe production')}: ${shots.length} shots, ${duration} s, mascot ${mascot ? 'on' : 'off'}${spoken ? `, a voice of ${voice.lines.length} line${voice.lines.length === 1 ? '' : 's'} with captions` : ''}${endClip ? `, then the brand end clip (${endClip.duration} s, real footage): ${total} s` : ''}. Written by the engine. -->`];
   if (mascot) parts.push(`  <asset:Image id="blob-sheet" src="${assets}/blob-sheet.png"/>`);
   shots.forEach((s, i) => {
     const n = i + 1;
@@ -289,12 +299,15 @@ ${shots.map((s, i) => `    <audio:Item id="shot-${i + 1}-${id}" source={shot-${i
     generate-audio="true" first-frame={frame-${n}.image} first-frame-person-reference="${hasPerson(script.locked, s)}"/>`);
   });
   parts.push(`  <time:Clock id="clock" frame-rate="30"/>
-  <time:Timeline id="program" clock={clock} end="${secs(duration)}"/>
-${shots.map((s, i) => `  <pipeline:Normalize id="shot-${i + 1}-media" source={shot-${i + 1}.video} video="primary-moving" audio="default" span-authority="video" clock={clock}/>`).join('\n')}
+  <time:Timeline id="program" clock={clock} end="${secs(total)}"/>
+${shots.map((s, i) => `  <pipeline:Normalize id="shot-${i + 1}-media" source={shot-${i + 1}.video} video="primary-moving" audio="default" span-authority="video" clock={clock}/>`).join('\n')}${endClip ? `
+  <asset:Video id="end-clip" src="${esc(endClip.src)}"/>
+  <pipeline:Normalize id="end-clip-media" source={end-clip} video="primary-moving" audio="${endClip.audio ? 'default' : 'none'}" span-authority="video" clock={clock}/>` : ''}
   <space:Canvas id="vertical" width="${CANVAS.width}" height="${CANVAS.height}"/>
   <space:Frame id="full" within={vertical} left="0%" top="0%" right="100%" bottom="100%"/>
   <media-track:Track id="shots" timeline={program.timeline} canvas={vertical}>
-${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot-${i + 1}-media.media} frame={full} start="${secs(s.start)}" end="${secs(s.end)}" appearance={look.media.cover}/>`).join('\n')}
+${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot-${i + 1}-media.media} frame={full} start="${secs(s.start)}" end="${secs(s.end)}" appearance={look.media.cover}/>`).join('\n')}${endClip ? `
+    <media-track:Item id="end-clip-item" media={end-clip-media.media} frame={full} start="${secs(duration)}" end="${secs(total)}" appearance={look.media.cover}/>` : ''}
   </media-track:Track>
   ${sound('sound', spoken ? UNDER_VOICE_GAIN : CLIP_GAIN)}${spoken ? `\n  ${sound('sound-clean', CLIP_GAIN)}` : ''}`);
   if (spoken) parts.push(voiceTrack(voice.lines, end));
