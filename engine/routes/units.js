@@ -1,17 +1,23 @@
 // Content units (lib/ads.js): one page per Radar save with the whole chain on it, from the original to the ads.
-// - /units: the saves that have adaptations or productions, newest first, with counts;
+// - /units: the saves that have adaptations or productions, newest first, with counts; above them, the sprint concepts
+//   with productions;
 // - /units/:id: the original, the adaptations, every piece and its variants with players and downloads, the ad suggestions;
-// - /units/:id?view=showcase: only the finished pieces, best first, with their hook and anchor, and the ads: for the team.
+// - /units/c<id>: the same for a sprint concept (lib/concept-production.js conceptUnit): the concept, its pieces and
+//   variants, without ad suggestions for now;
+// - /units/:id?view=showcase: only the finished pieces, best first, with their hook and anchor, and the ads: for the team;
+// - /units/:id/ad-plan: the TikTok Ads requests for the first split test, as a dry run (lib/tiktok-ads.js). Read-only.
 // Files are served by the production routes (/productions/:id/file/:n) and the Radar's frames (/radar/:id/media/:file).
 import { Router } from 'express';
-import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, statusLabel, UNIT_TABS } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { json } from '../lib/db.js';
 import { modes } from '../lib/config.js';
 import * as ads from '../lib/ads.js';
+import * as conceptProduction from '../lib/concept-production.js';
 import * as winning from '../lib/winning.js';
+import * as tiktokAds from '../lib/tiktok-ads.js';
 import { AD_FORMATS, AD_COUNT } from '../lib/claude.js';
-import { badge, anchorText } from '../lib/swaptest.js';
+import { badge, anchorText, rewriteNote } from '../lib/swaptest.js';
 import { statusPill } from './productions.js';
 import { labelText, ticked } from '../lib/ailabel.js';
 import { sourceLabel } from '../lib/production.js';
@@ -21,6 +27,7 @@ import { staticsButton } from './statics.js';
 import * as reframe from '../lib/reframe.js';
 import { spawn } from '../lib/jobs.js';
 import { pinnedBlock } from './library.js';
+import * as posted from '../lib/posted.js';
 
 export const units = Router();
 // The unit pages' own styles (public/units.css), versioned per start like the main stylesheet.
@@ -37,7 +44,8 @@ const CHANNEL = { META_AD: 'Meta ad', TIKTOK: 'TikTok', INSTAGRAM: 'Instagram' }
 const QA = { pass: ['checks passed', 'ok'], warn: ['checks: warnings', 'warn'], fail: ['checks failed', 'bad'] };
 const qaPill = q => (q ? html`<span class="pill ${QA[q][1]}">${QA[q][0]}</span>` : html`<span class="pill muted">not checked</span>`);
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const titleOf = u => u.analysis.format_name || u.item.author_name || `Radar save #${u.id}`;
+const firstLine = t => String(t || '').split('\n')[0].trim();
+const titleOf = u => (u.concept ? firstLine(u.concept.hook) || `Concept #${u.concept.id}` : u.analysis.format_name || u.item.author_name || `Radar save #${u.id}`);
 const anchorLine = a => (a?.anchor ? anchorText(a) : '');
 const kindText = x => (x.variant ? `Variant${x.axis ? ` · ${x.axis}` : ''}`
   : x.p.kind === 'generate' ? `Generated${x.p.mascot ? ' · with BLOB' : ''}` : x.p.kind === 'upload' ? sourceLabel(x.p)
@@ -65,7 +73,13 @@ const shown = x => x.outputs.map((o, k) => ({ ...o, k })).filter(o => (x.p.kind 
   && (x.p.kind !== 'static' || o.kind === 'zip'));
 const downloads = x => html`<div class="row downloads">${x.p.kind === 'carousel' && x.image !== null ? html`<button type="button" class="button small" data-slides="slides-${x.id}">Preview slides</button>` : ''}${shown(x).map(({ k, ...o }) => html`<a class="button small" href="/productions/${x.id}/file/${k}?download=1">${o.kind === 'sheet' ? 'Contact sheet' : `Download ${String(o.label || o.kind).toLowerCase()}`}</a>`)}</div>`;
 
-function pieceCard(x) {
+// A posted piece's last numbers from TikTok (lib/posted.js): its views and its share rate.
+const tiktokLine = p => {
+  const m = posted.latest(p.id);
+  return html`${p.tiktok_share_url ? html`<a href="${p.tiktok_share_url}" target="_blank" rel="noopener noreferrer">posted</a>` : 'posted'} · ${posted.metricsText(m)}${m ? html`<span class="meta">${localTime(m.taken_at)}</span>` : ''}`;
+};
+
+function pieceCard(x, u) {
   return html`<article class="card piece ${x.variant ? 'variant' : ''}" id="piece-${x.id}">
     ${media(x)}
     <div class="row between"><a class="piece-title" href="/productions/${x.id}">#${x.id} ${x.title}</a>${statusPill(x.p)}</div>
@@ -78,9 +92,10 @@ function pieceCard(x) {
       <dt>Cost</dt><dd>${cost(x.p)}</dd>
       <dt>AI label</dt><dd>${labelText(x.p, x.ai)}</dd>
       ${x.anchor?.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(x.anchor)}</dd>` : ''}
+      ${x.p.tiktok_video_id ? html`<dt>On TikTok</dt><dd>${tiktokLine(x.p)}</dd>` : ''}
     </dl>
     ${x.outputs.length ? downloads(x) : ''}
-    ${reframe.can(x.p) ? reframe.button(x.p, { back: `/units/${x.p.radar_item_id}#piece-${x.id}` }) : ''}
+    ${reframe.can(x.p) ? reframe.button(x.p, { back: `/units/${u.id}#piece-${x.id}` }) : ''}
   </article>`;
 }
 
@@ -125,7 +140,7 @@ function adCard(a, n, verdict, examples, u, setId) {
         ${a.creative.safe_zone ? html`<span class="muted">${a.creative.safe_zone}</span>` : ''}</dd>
       <dt>AI label</dt><dd>${a.disclosure.ai_label ? html`<span class="pill warn">yes</span> AI-generated footage` : 'no'}</dd>
       ${a.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(a)}</dd>` : ''}
-      <dt>Swap test</dt><dd>${badge(verdict)}</dd>
+      <dt>Swap test</dt><dd>${badge(verdict)}${a.swap_rewrite ? html`<br>${rewriteNote(a.swap_rewrite)}` : ''}</dd>
       <dt>Test</dt><dd>${a.test.variable} against ${a.test.against}, equal budgets · ${a.test.metric}<br><span class="muted">Kill: ${a.test.kill_rule}</span></dd>
     </dl>
     ${based.length ? html`<div class="based"><p class="small"><b>Based on</b>${a.why_based ? `: ${a.why_based}` : ''}</p><ul class="examples">${based.map(exampleView)}</ul></div>`
@@ -157,6 +172,7 @@ function adSet(set, u) {
   return html`<div class="ad-plan">
       <h3>Test plan</h3>
       <p><b>Launch first, as one split test:</b> ${join(plan.first)}.${plan.why ? ` ${plan.why}` : ''}</p>
+      ${plan.first.length ? html`<p class="small"><a class="button small" href="/units/${u.id}/ad-plan?set=${set.id}">Ad plan (dry run)</a> The TikTok Ads requests for this split test, all paused. Nothing is sent.</p>` : ''}
       ${plan.order.length ? html`<p><b>Then, in this order:</b> ${plan.order.map((n, k) => html`${k ? ' → ' : ''}${link(n)}`)}.</p>` : ''}
       <ul class="small plain">${AFTER_LAUNCH.map(x => html`<li>${x}</li>`)}</ul>
       <details><summary>Before launch</summary><ul class="small plain">${BEFORE_LAUNCH.map(x => html`<li>${x}</li>`)}</ul></details>
@@ -174,7 +190,7 @@ function adsSection(u, set, req) {
       <form method="post" action="/units/${u.id}/ads" class="row">
         <label class="inline">Ads <select name="count">${[4, 6, 8, 10].filter(n => n >= AD_COUNT.min && n <= AD_COUNT.max).map(n => html`<option value="${n}" ${n === ads.DEFAULT_COUNT ? raw('selected') : ''}>${n}</option>`)}</select></label>
         <button class="primary" ${busy ? raw('disabled') : ''}>${set ? 'Suggest ads again' : 'Suggest ads'}</button></form></div>
-    <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : 'One Claude call, about $0.05-0.15, plus a swap check of the hooks.'}
+    <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : 'One Claude call, about $0.05-0.15, plus a swap check of the hooks. A hook any brand could post is rewritten once.'}
       Claude reads the rulebook first (its Offer and Audience sections win), the claims note, the Learnings, the ADC notes, the winning ads that fit, the original and every piece of this unit. Nothing is published: copy what you use into TikTok Ads or Meta.</p>
     <p class="small">${libraryLine()}</p>
     ${pinnedBlock(u)}
@@ -235,18 +251,47 @@ function piecesSection(u) {
     <div class="card-head"><h2>Pieces</h2><span class="small muted">${done} of ${plural(u.pieces.length, 'piece')} finished</span></div>
     ${u.families.length ? u.families.map(f => html`<div class="family">
       ${f.variants.length ? html`<h3 class="family-head">#${f.root.id} ${f.root.title} <span class="small muted">and ${plural(f.variants.length, 'variant')}</span></h3>` : ''}
-      <div class="unit-grid">${[f.root, ...f.variants].map(pieceCard)}</div></div>`)
+      <div class="unit-grid">${[f.root, ...f.variants].map(x => pieceCard(x, u))}</div></div>`)
+    : u.concept ? html`<p class="muted">Nothing made yet. Make the video on <a href="/concepts/${u.concept.id}#video">the concept's page</a>.</p>`
     : html`<p class="muted">Nothing made yet. Write a shot list for an adaptation, or adapt your own footage, on <a href="/radar/${u.id}#adaptations">the Radar save</a>.</p>`}
+  </section>`;
+}
+
+// A sprint concept's unit shows the concept where a Radar save's shows the original and its adaptations.
+function conceptSection(u) {
+  const c = u.concept;
+  return html`<section class="card" id="concept">
+    <div class="card-head"><h2>The concept</h2><a class="button" href="/concepts/${c.id}">Open the concept</a></div>
+    <p class="hook small-hook">${c.hook}</p>
+    <dl class="dl">
+      <dt>Sprint</dt><dd>${u.sprint ? html`<a href="/sprints/${u.sprint.id}">Sprint ${u.sprint.number}</a>${u.sprint.core_message ? `: "${u.sprint.core_message}"` : ''}` : '–'}</dd>
+      <dt>Status</dt><dd>${statusLabel(c.status)}</dd>
+      <dt>Angle</dt><dd>${c.angle || '–'}</dd>
+      <dt>Mechanism</dt><dd>${c.mechanism || '–'}</dd>
+      <dt>Format</dt><dd>${c.format || '–'}</dd>
+      ${anchorText(c) ? html`<dt>Anchor</dt><dd>${anchorText(c)}</dd>` : ''}
+    </dl>
   </section>`;
 }
 
 // ---------------------------------------------------------------- pages
 units.get('/units', requireUser, (req, res) => {
   const list = ads.units();
+  const concepts = conceptProduction.conceptUnits();
   res.send(page(req, 'Content units', html`${css}
     ${flash(req)}
-    ${pageHead({ title: 'Content units', lead: 'Each Radar save and everything made from it: the original, the adaptations, the pieces and their variants, and the ad suggestions. Newest save first.' })}
+    ${pageHead({ title: 'Content units', lead: 'Each Radar save and everything made from it: the original, the adaptations, the pieces and their variants, and the ad suggestions. Newest save first. A sprint concept with a video is a unit too.' })}
     ${tabs(UNIT_TABS, req.path)}
+    ${concepts.length ? html`<h2>From sprint concepts</h2>
+    <div class="cards">${concepts.map(x => html`<a class="card item unit-item" href="/units/c${x.id}">
+      <div class="row between"><b>${firstLine(x.hook)}</b><span class="small muted">concept #${x.id}</span></div>
+      <div class="tags">
+        <span class="pill">${plural(x.pieces, 'piece')}${x.variants ? ` · ${plural(x.variants, 'variant')}` : ''}</span>
+        ${x.finished ? html`<span class="pill ok">${x.finished} finished</span>` : ''}
+      </div>
+      <span class="small muted">Sprint ${x.sprint} · ${statusLabel(x.status)} · written ${localTime(x.created_at)}</span>
+    </a>`)}</div>
+    ${list.length ? html`<h2>From Radar saves</h2>` : ''}` : ''}
     <div class="cards">${list.map(x => html`<a class="card item unit-item" href="/units/${x.id}">
       <div class="row between"><b>${x.format || x.author || `Radar save #${x.id}`}</b><span class="small muted">#${x.id}</span></div>
       ${x.why ? html`<p class="why clip">"${x.why}"</p>` : ''}
@@ -258,7 +303,7 @@ units.get('/units', requireUser, (req, res) => {
       </div>
       <span class="small muted">${[x.author, x.platform === 'instagram' ? 'Instagram' : 'TikTok', x.signal === 'study' ? 'account study' : null, `saved ${localTime(x.created_at)}`].filter(Boolean).join(' · ')}</span>
     </a>`)}</div>
-    ${list.length ? '' : html`<p class="empty">No content unit yet. Save a video to the Radar: its analysis writes the first adaptations.</p>`}`));
+    ${list.length || concepts.length ? '' : html`<p class="empty">No content unit yet. Save a video to the Radar: its analysis writes the first adaptations.</p>`}`));
 });
 
 units.get('/units/:id', requireUser, (req, res, next) => {
@@ -286,6 +331,79 @@ units.get('/units/:id', requireUser, (req, res, next) => {
     </div>`, { refresh: busy ? 5 : 0 }));
 });
 
+// A sprint concept's unit: the concept, then its pieces and variants. Ad suggestions are keyed by Radar save, so none here yet.
+units.get('/units/:id', requireUser, (req, res, next) => {
+  const m = /^c(\d+)$/.exec(req.params.id);
+  if (!m) return next();
+  const u = conceptProduction.conceptUnit(m[1]);
+  if (!u) return res.status(404).send('Not found');
+  if (req.query.view === 'showcase') return res.send(showcasePage(req, u, null));
+  const busy = u.pieces.some(x => ['running', 'writing'].includes(x.p.status) || x.p.script_status === 'pending');
+  const c = u.concept;
+  res.send(page(req, `Unit · ${titleOf(u)}`, html`${css}
+    ${flash(req)}
+    ${pageHead({ back: ['/units', 'Content units'], title: titleOf(u),
+      actions: html`<a class="button" href="/concepts/${c.id}">Concept</a><a class="button primary" href="/units/${u.id}?view=showcase">Showcase</a>`,
+      lead: `A sprint ${u.sprint?.number ?? '?'} concept (${statusLabel(c.status)}): ${plural(u.pieces.length, 'piece')}.` })}
+    <nav class="subnav" aria-label="Sections"><a href="#concept">Concept</a><a href="#pieces">Pieces <span class="count">${u.pieces.length}</span></a><a href="#ads">Ads</a></nav>
+    <div class="unit">
+      ${conceptSection(u)}
+      ${piecesSection(u)}
+      <section class="card" id="ads"><h2>Ad suggestions</h2>
+        <p class="muted">For now, ad suggestions are written in the content unit of a Radar save, not of a concept.</p></section>
+    </div>`, { refresh: busy ? 5 : 0 }));
+});
+
+// ---------------------------------------------------------------- the ad plan (dry run)
+// The requests lib/tiktok-ads.js would send for the set's first split test. Read-only: no form, no call, no spend.
+const STEPS = { find: 'Find first', authorize: 'Post codes', create: 'Create, paused', read: 'Read back', 'turn on': 'Turn on, after approval', rollback: 'Rollback' };
+const requestView = r => html`<li class="ad-request">
+  <p class="small"><b>${r.method} ${r.path}</b>${r.ad ? ` · ad ${r.ad}` : ''}${r.note ? html` <span class="muted">${r.note}</span>` : ''}</p>
+  <pre>${JSON.stringify(r.body ?? r.query, null, 2)}</pre>
+  ${r.check ? html`<p class="small warn-text">To check: ${r.check}.</p>` : ''}</li>`;
+const stepList = list => Object.entries(STEPS).map(([k, label]) => {
+  const rs = list.filter(r => r.step === k);
+  return rs.length ? html`<h3>${label}</h3><ol class="plain">${rs.map(requestView)}</ol>` : '';
+});
+
+units.get('/units/:id/ad-plan', requireUser, (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
+  const u = ads.unit(req.params.id);
+  if (!u) return res.status(404).send('Not found');
+  const asked = req.query.set ? ads.get(req.query.set) : null;
+  const row = asked && asked.radar_item_id === u.id && asked.status === 'done' ? asked : ads.latest(u.id);
+  const set = row ? { ...row, data: json(row.data, { ads: [] }) } : null;
+  const plan = set ? tiktokAds.build(u, set) : null;
+  const b = plan?.budget;
+  res.send(page(req, `Ad plan (dry run) · ${titleOf(u)}`, html`${css}
+    ${pageHead({ back: [`/units/${u.id}#ads`, titleOf(u)], title: 'Ad plan (dry run)', pill: html`<span class="pill warn">nothing is sent</span>`,
+      lead: 'The TikTok Ads requests for the first split test of this unit\'s ad set. Everything is created paused, read back, and turned on only after the admin approves. Real sending needs the server and an approved TikTok Ads app.' })}
+    ${!plan ? html`<p class="empty">No ad suggestions yet, so there is no split test to plan. <a href="/units/${u.id}#ads">Suggest ads</a> first.</p>` : html`
+    <section class="card">
+      <h2>The plan</h2>
+      <dl class="dl small">
+        <dt>Split test</dt><dd>${plan.test.ads.length ? plan.test.ads.map(n => `ad ${n}`).join(' and ') : 'none'}${plan.test.why ? ` · ${plan.test.why}` : ''}</dd>
+        <dt>Objective</dt><dd>${plan.objective} · identity ${plan.identity}</dd>
+        <dt>Budget</dt><dd>${b.currency} ${b.daily_per_ad_group} a day per ad group × ${plural(b.ad_groups, 'ad group')} × ${plural(b.days, 'day')}</dd>
+        <dt>Ceiling</dt><dd><b>${b.currency} ${b.ceiling}</b> (cap ${b.currency} ${b.cap}) ${b.within_cap ? html`<span class="pill ok">within the cap</span>` : html`<span class="pill bad">above the cap</span>`}</dd>
+        <dt>Before</dt><dd>${plan.before.note}</dd>
+        <dt>After</dt><dd>${plural(plan.after.campaigns, 'campaign')}, ${plural(plan.after.ad_groups, 'ad group')}, ${plural(plan.after.ads, 'ad')}, ${plan.after.status}. Once turned on: ${plan.after.after_turn_on}.</dd>
+        <dt>Approver</dt><dd>${plan.approver.name || 'an admin'} (${plan.approver.role}), logged in with their ${plan.approver.login}</dd>
+        <dt>Idempotency key</dt><dd><code>${plan.key}</code>, in the campaign name: <code>${plan.name}</code></dd>
+      </dl>
+      ${plan.blockers.length ? html`<h3>Blocked</h3><ul class="small plain">${plan.blockers.map(x => html`<li class="bad-text">${x}</li>`)}</ul>` : ''}
+      ${plan.skipped.length ? html`<h3>Left out</h3><ul class="small plain">${plan.skipped.map(x => html`<li>${x}</li>`)}</ul>` : ''}
+      ${plan.notes.length ? html`<ul class="small plain">${plan.notes.map(x => html`<li>${x}</li>`)}</ul>` : ''}
+      <details><summary>${plural(plan.checks.length, 'field')} to check in the docs before the first real call</summary><ul class="small plain">${plan.checks.map(x => html`<li>${x}</li>`)}</ul>
+        <p class="small muted">See system/TIKTOK-ADS.md.</p></details>
+    </section>
+    <section class="card" id="requests">
+      <h2>Requests</h2>
+      <p class="small muted">${raw('{{slots}}')} are filled at send time: ids TikTok returns, post codes, the app and the ad account.</p>
+      ${stepList([...plan.requests, ...plan.turn_on, ...plan.rollback])}
+    </section>`}`));
+});
+
 // For the team: only what is finished, best first, big, with the hook and the anchor; then the ads. Inside the login.
 function showcasePage(req, u, set) {
   const list = ads.showcase(u);
@@ -296,7 +414,8 @@ function showcasePage(req, u, set) {
       <a class="crumb" href="/units/${u.id}">← The content unit</a>
       <span class="eyebrow">FeedMe content unit</span>
       <h1>${titleOf(u)}</h1>
-      <p class="lead">From a ${platformName(i)}${i.author_name ? ` by ${i.author_name}` : ''}: "${i.why || '–'}" <a href="${i.url}" target="_blank" rel="noopener noreferrer">See the original</a>.</p>
+      ${u.concept ? html`<p class="lead">From a sprint ${u.sprint?.number ?? '?'} concept: "${u.concept.hook}" <a href="/concepts/${u.concept.id}">See the concept</a>.</p>`
+      : html`<p class="lead">From a ${platformName(i)}${i.author_name ? ` by ${i.author_name}` : ''}: "${i.why || '–'}" <a href="${i.url}" target="_blank" rel="noopener noreferrer">See the original</a>.</p>`}
       <p class="small muted">${plural(list.length, 'finished piece')}, best first${set ? ` · ${plural(set.data.ads?.length || 0, 'ad')} suggested` : ''}.</p>
     </header>
     ${list.length ? html`<section class="show-grid">${list.map(x => html`<figure class="show-piece" id="piece-${x.id}">

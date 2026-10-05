@@ -111,9 +111,11 @@ export async function analyzeRadar(id) {
 }
 
 // Claude's reading of a save, from its video pack (or the caption and the note only), written to the row.
+// An account study gets the same reading without adaptations (claude.analyzeRadarItem), so no ADC notes for them either.
 async function writeAnalysis(id, pack) {
   const fresh = one('SELECT * FROM radar_items WHERE id = ?', id);
-  const kbNotes = kb.inspiration('adaptations', [fresh.why, fresh.territory, fresh.mechanism, fresh.title, pack?.speech?.text?.slice(0, 600)].join(' '));
+  const kbNotes = fresh.signal === 'study' ? []
+    : kb.inspiration('adaptations', [fresh.why, fresh.territory, fresh.mechanism, fresh.title, pack?.speech?.text?.slice(0, 600)].join(' '));
   const a = await trace.context({ task: 'analysis', ref_id: id, kb_offered: kbNotes.map(n => n.id) }, async () => {
     const out = await claude.analyzeRadarItem(fresh, brandText(), pack, videopack.packImages(id, pack), kbNotes);
     trace.finish({ kb_cited: out.kb_refs, items: out.adaptations.length });

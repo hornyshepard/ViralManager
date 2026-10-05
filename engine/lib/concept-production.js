@@ -7,6 +7,10 @@
 //
 // Gate 2 votes on concepts. A concept maps to its productions through concept_id; a Radar adaptation never goes to the
 // panel, so a Radar production has none. The panel sees one file of the latest finished production (shownFile).
+// Gate 2 waits for the video (Dumitru, 5 Oct 2026): a concept whose video is still being made joins a round once it is done.
+//
+// A concept with productions is also a content unit of its own (conceptUnit, /units/c<id>), like a Radar save
+// (lib/ads.js unit): its videos, their variants and the showcase. Ad suggestions stay per Radar save for now.
 import fs from 'node:fs';
 import { one, all, run, json, brandText, addColumn } from './db.js';
 import { modes } from './config.js';
@@ -16,6 +20,7 @@ import * as trace from './trace.js';
 import * as playbook from './playbook.js';
 import { learningsText } from './learnings.js';
 import * as production from './production.js';
+import { pieceOf, families } from './ads.js';
 
 addColumn('productions', 'concept_id', 'INTEGER');
 
@@ -97,7 +102,7 @@ export async function writeScript(id) {
     const sc = await trace.context({ task: 'script', sprint_id: c.sprint_id, ref_id: c.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
-        source: conceptSource(c, s, { duration: p.duration }), learnings: learningsText() });
+        source: conceptSource(c, s, { duration: p.duration }), anchor: production.anchorOf(c), learnings: learningsText() });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });
@@ -110,6 +115,15 @@ export async function writeScript(id) {
   }
 }
 
+// The latest production while its video is still being made: Claude writes the shot list, the draft waits for Dumitru's
+// approval, the build runs (or may still finish in Hypit). Null when there is none, or it is finished or failed.
+export function videoInProduction(conceptId) {
+  const p = latestFor(conceptId);
+  const busy = p && (p.script_status === 'pending' || ['running', 'writing'].includes(p.status)
+    || (p.status === 'draft' && p.script_status === 'done') || production.canPickUp(p));
+  return busy ? p : null;
+}
+
 // What Gate 2 shows of a concept: one file of its latest finished production. The video with the song when the song is
 // mixed in, else the video, else the image. Never the footage without text, the contact sheet or the song file.
 export function shownFile(conceptId) {
@@ -120,4 +134,35 @@ export function shownFile(conceptId) {
   const file = n === undefined ? null : production.fileOf(p, out[n].file);
   if (!file || !fs.existsSync(file)) return null;
   return { production: p, n, file, kind: out[n].kind === 'image' ? 'image' : 'video', ai: p.kind === 'generate' };
+}
+
+// ---------------------------------------------------------------- the concept's content unit
+// A variant keeps only its parent_id (lib/production.js createVariants), so the unit follows parent_id down from the
+// productions that carry the concept id. `cid` is the concept a production belongs to.
+const FAMILY = `WITH RECURSIVE fam(id, cid) AS (SELECT id, concept_id FROM productions WHERE concept_id IS NOT NULL
+  UNION SELECT p.id, fam.cid FROM productions p JOIN fam ON p.parent_id = fam.id)`;
+const rowsFor = conceptId => all(`${FAMILY} SELECT p.* FROM fam JOIN productions p ON p.id = fam.id WHERE fam.cid = ? ORDER BY p.id DESC`, Number(conceptId));
+
+// The same shape as a Radar save's unit, with the concept and its sprint in place of the original and its adaptations.
+export function conceptUnit(conceptId) {
+  const c = one('SELECT * FROM concepts WHERE id = ?', Number(conceptId));
+  if (!c) return null;
+  const rows = rowsFor(c.id);
+  const byId = new Map(rows.map(p => [p.id, p]));
+  const pieces = rows.map(p => pieceOf(p, [], byId));
+  return { id: `c${c.id}`, concept: c, sprint: one('SELECT * FROM sprints WHERE id = ?', c.sprint_id), item: null, analysis: {}, adaptations: [],
+    pieces, families: families(pieces) };
+}
+
+// Every concept with productions, newest first, with counts like lib/ads.js units().
+export function conceptUnits() {
+  const by = Map.groupBy(all(`${FAMILY} SELECT p.id, p.kind, p.parent_id, p.status, p.outputs, fam.cid FROM fam JOIN productions p ON p.id = fam.id`), p => p.cid);
+  if (!by.size) return [];
+  return all(`SELECT c.id, c.hook, c.status, c.created_at, s.number FROM concepts c JOIN sprints s ON s.id = c.sprint_id
+    WHERE c.id IN (${[...by.keys()].map(() => '?').join(',')}) ORDER BY c.id DESC`, ...by.keys()).map(c => {
+    const ps = by.get(c.id);
+    return { id: c.id, hook: c.hook, status: c.status, sprint: c.number, created_at: c.created_at, pieces: ps.length,
+      variants: ps.filter(p => p.kind === 'variant' || (p.parent_id ?? null) !== null).length,
+      finished: ps.filter(p => p.status === 'done' && json(p.outputs, []).some(o => o.kind === 'video' || o.kind === 'image')).length };
+  });
 }

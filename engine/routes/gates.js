@@ -152,6 +152,8 @@ gates.get('/gates/panel', requireUser, (req, res) => {
   skilltests.closeExpired();
   const members = all('SELECT * FROM panel_members ORDER BY id');
   const ready = all(`SELECT c.*, s.number FROM concepts c JOIN sprints s ON s.id = c.sprint_id WHERE c.status = 'brand_ok' ORDER BY c.sprint_id, c.id`);
+  // Gate 2 waits for the video: the production of each concept whose video is still being made.
+  const making = new Map(ready.map(c => [c.id, conceptProduction.videoInProduction(c.id)]).filter(([, p]) => p));
   const rounds = all('SELECT r.*, s.number FROM panel_rounds r JOIN sprints s ON s.id = r.sprint_id ORDER BY r.id DESC LIMIT 10');
   const myVotes = new Set(all('SELECT concept_id FROM gate_votes WHERE gate = 2 AND user_id = ?', req.user.id).map(x => x.concept_id));
   const links = members.map(m => `${m.first_name}: ${config.baseUrl}/p/${m.token}`).join('\n');
@@ -162,7 +164,9 @@ gates.get('/gates/panel', requireUser, (req, res) => {
     ${all(`SELECT id, closes_at FROM skill_tests WHERE status = 'voting'`).map(t => html`<p class="small">Skills test <a href="/skill-tests/${t.id}">#${t.id}</a> is open until ${localTime(t.closes_at)}: the members' links include its items, after any open concepts.</p>`)}
     <section class="card"><h2>Open a round</h2>
       ${ready.length ? html`<form method="post" action="/gates/panel/rounds" class="stack">
-        ${ready.map(c => html`<label class="check"><input type="checkbox" name="concept_ids" value="${c.id}" checked> <span>S${c.number} · ${c.hook}${conceptProduction.shownFile(c.id) ? html` <span class="pill ok">video ready</span>` : ''}</span></label>`)}
+        ${ready.map(c => html`<label class="check"><input type="checkbox" name="concept_ids" value="${c.id}" ${making.has(c.id) ? raw('disabled') : raw('checked')}> <span>S${c.number} · ${c.hook}${making.has(c.id)
+          ? html` <a class="pill warn" href="/productions/${making.get(c.id).id}">video in production</a>` : conceptProduction.shownFile(c.id) ? html` <span class="pill ok">video ready</span>` : ''}</span></label>`)}
+        ${making.size ? html`<p class="small muted">A concept whose video is still being made joins a round once the video is finished.</p>` : ''}
         <details class="a-more"><summary>Round settings: closes after 24 h, passes with 60% yes</summary>
         <div class="grid-form"><label>Closes after (hours) <input name="hours" type="number" min="1" max="168" value="24"></label>
         <label>Passes with at least (% "yes") <input name="pass" type="number" min="1" max="100" value="60"></label></div></details>
@@ -216,8 +220,13 @@ gates.post('/gates/panel/members/:id/delete', requireUser, (req, res) => {
 
 gates.post('/gates/panel/rounds', requireUser, (req, res) => {
   const ids = [].concat(req.body.concept_ids || []).map(Number).filter(Boolean);
-  const cs = ids.map(id => one(`SELECT * FROM concepts WHERE id = ? AND status = 'brand_ok'`, id)).filter(Boolean);
-  if (!cs.length) return back(res, '/gates/panel', 'Choose at least one concept', true);
+  const asked = ids.map(id => one(`SELECT * FROM concepts WHERE id = ? AND status = 'brand_ok'`, id)).filter(Boolean);
+  // Gate 2 waits for the video: a concept whose video is still being made stays in the queue (lib/concept-production.js).
+  const busy = asked.filter(c => conceptProduction.videoInProduction(c.id));
+  const cs = asked.filter(c => !busy.includes(c));
+  const waiting = busy.length;
+  const wait = waiting ? ` ${waiting === 1 ? 'One concept waits for its video' : `${waiting} concepts wait for their videos`}.` : '';
+  if (!cs.length) return back(res, '/gates/panel', waiting ? `${waiting === 1 ? 'Its video is' : 'Their videos are'} still being made: a concept joins a round once its video is finished.` : 'Choose at least one concept', true);
   const hours = Math.min(168, Math.max(1, Number(req.body.hours) || 24));
   const pass = Math.min(1, Math.max(0.01, (Number(req.body.pass) || 60) / 100));
   // One round per sprint, so concepts from different sprints are never silently dropped.
@@ -228,7 +237,7 @@ gates.post('/gates/panel/rounds', requireUser, (req, res) => {
       for (const c of list) run(`UPDATE concepts SET status = 'panel', round_id = ? WHERE id = ?`, Number(r.lastInsertRowid), c.id);
     }
   });
-  back(res, '/gates/panel', bySprint.size > 1 ? `${bySprint.size} rounds are open, one per sprint. Copy the links below and send them to the panel.` : 'The round is open. Copy the links below and send them to the panel.');
+  back(res, '/gates/panel', (bySprint.size > 1 ? `${bySprint.size} rounds are open, one per sprint. Copy the links below and send them to the panel.` : 'The round is open. Copy the links below and send them to the panel.') + wait);
 });
 
 gates.post('/gates/panel/rounds/:id/close', requireUser, (req, res) => {

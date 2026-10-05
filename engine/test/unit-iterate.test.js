@@ -150,7 +150,7 @@ test('caption variants of a generated video: new words over its footage without 
     assert.notEqual(v.upload, footage, 'its own link to the footage');
     assert.ok(fs.readFileSync(path.join(UPLOAD_DIR, v.upload)).equals(fs.readFileSync(path.join(UPLOAD_DIR, footage))));
     const project = path.join(hypitDir, 'productions', 'engine', `p${v.id}`);
-    assert.ok(fs.readFileSync(path.join(project, 'assets', 'upload.mp4')).equals(fs.readFileSync(cleanClip)), 'rendered over the footage without text');
+    assert.ok(fs.readFileSync(path.join(project, 'assets', 'upload.mp4')).equals(fs.readFileSync(path.join(UPLOAD_DIR, footage))), 'rendered over the footage without text');
     const svml = fs.readFileSync(path.join(project, 'authors', 'main.svml'), 'utf8');
     assert.doesNotMatch(svml, /<seedance:|<nano:/, 'no paid generation');
     assert.match(svml, /source-audio="content"/, 'the footage keeps its sound');
@@ -193,8 +193,13 @@ test('your own video: variants per axis in demo mode, with the swap verdicts, on
   assert.ok(tones.every(v => v.status === 'done' && v.song_kind === 'tiktok' && v.song_title === 'Espresso'));
   assert.ok(tones.every(v => v.radar_item_id === itemId && v.adaptation === 1 && v.upload_kind === 'video'));
   assert.equal(JSON.parse(tones[0].upload_meta).audio, true);
-  assert.deepEqual(tones.map(v => JSON.parse(v.swap_test).verdict), ['ours', 'category', 'anyone'], 'one swap test over the hooks');
+  // The demo judge says any brand could post the third hook: it is rewritten once, judged again, and the better one stays.
+  assert.deepEqual(tones.map(v => JSON.parse(v.swap_test).verdict), ['ours', 'category', 'ours'], 'one swap test over the hooks, then one on the rewrite');
   assert.equal(JSON.parse(tones[1].swap_test).words, JSON.parse(tones[1].overlay).beats[0].text.split(/\s+/).slice(0, 3).join(' '), 'judged on the hook');
+  assert.deepEqual(tones.map(v => v.swap_rewrite && JSON.parse(v.swap_rewrite).kept), [null, null, 'rewrite'], 'only the hook any brand could post');
+  const redo = JSON.parse(tones[2].swap_rewrite);
+  assert.equal(redo.before.verdict, 'anyone');
+  assert.equal(JSON.parse(tones[2].overlay).beats[0].text, redo.to, 'the new hook is the one on screen');
 
   const pains = await iterate(id, 'pain', 2);
   assert.ok(pains.every(v => v.status === 'done' && v.variant_note && !v.variant_note.startsWith('€')));
@@ -207,7 +212,7 @@ test('your own video: variants per axis in demo mode, with the swap verdicts, on
   assert.match(card, /<span class="pill">Pain point<\/span>/);
   assert.match(card, /<span class="pill ok">only FeedMe<\/span>/);
   assert.match(card, /<span class="pill warn">any food app<\/span>/);
-  assert.match(card, /<span class="pill bad">any brand<\/span>/);
+  assert.match(card, /rewritten after the swap test, before: "/);
   assert.match(card, /Checks: <span class="pill (ok|warn|bad)">/);
   assert.match(card, /Song: TikTok sound: Espresso/);
   assert.match(card, /<video src="\/productions\/\d+\/file\/0"/);
@@ -232,6 +237,12 @@ test('the offer axis: one voucher per variant, €5, €10 or €15 spread over 
     assert.ok(words.beats.some(b => b.text.includes(`€${value}`)), 'and on one beat');
     assert.deepEqual(words.checks, []);
     assert.equal(v.status, 'done');
+    // Only the voucher changes: the parent's hook and beats stay word for word, and the offer line takes the last beat.
+    const own = JSON.parse(parent.overlay).beats;
+    assert.deepEqual(words.beats.slice(0, -1), own.slice(0, -1));
+    assert.deepEqual([words.beats.at(-1).start, words.beats.at(-1).end], [own.at(-1).start, own.at(-1).end]);
+    assert.match(words.beats.at(-1).text, new RegExp(`€${value} when you sign up`));
+    assert.equal(v.swap_rewrite, null, 'an offer variant\'s hook is its parent\'s: never rewritten');
   }
   // Whatever Claude writes, a variant names only its own voucher, never "up to", and says what is missing.
   const v = claude.cleanVariant({ title: 't', cta: 'up to €15 off', caption: 'get 10 euro', beats: [{ start: 0.2, end: 2, text: 'hungry?' }, { start: 2.2, end: 4, text: '€ 7,50 for you' }] },
@@ -254,8 +265,9 @@ test('the prompt: the rulebook first, the parent\'s words and timing, the axis, 
   globalThis.fetch = async (url, opts = {}) => {
     const body = JSON.parse(opts.body);
     calls.push(body.messages[0].content);
-    const answer = [1, 2].map(i => ({ title: `v${i}`, beats: [{ start: 0.2, end: 2.6, text: `hook ${i}, up to €15` }, { start: 2.8, end: 9, text: 'swipe it' }],
-      cta: 'sign up now', caption: 'c #FeedMe', variant_note: 'n', anchor: 'the swipe', anchor_words: 'swipe' }));
+    // Claude also sends new beats, as it did on 5 Oct 2026: they are ignored, and only the offer line is used.
+    const answer = [1, 2].map(i => ({ title: `v${i}`, offer_line: `sign up, up to €15 ${i}`, beats: [{ start: 0.2, end: 2.6, text: `10 pm, your order's at the door ${i}` }],
+      cta: 'sign up now', caption_line: 'get up to €15 when you sign up.', anchor: 'the swipe', anchor_words: 'swipe' }));
     if (calls.length > 1) answer[0] = { title: 'empty', beats: [], cta: '' };
     return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 10 } }), { status: 200 });
   };
@@ -272,16 +284,117 @@ test('the prompt: the rulebook first, the parent\'s words and timing, the axis, 
     assert.match(prompt, /variant 1: €10, variant 2: €15\. Each names only its own value\./);
     assert.match(prompt, /never "up to"/);
     assert.match(prompt, /anchor \(what only FeedMe has/);
-    assert.deepEqual(out.map(v => v.beats[0].text), ['hook 1, €10', 'hook 2, €15'], 'cleaned to its own value');
-    assert.equal(out[0].beats[1].end, 4.4, 'timing within the footage, before the end card');
+    assert.match(prompt, /Only the voucher changes\. The platform copies the words on screen above word for word, so do not write them/);
+    assert.match(prompt, /Your offer line becomes one new beat after the hook, at 3\.2-4\.4 s\./, 'a parent with only its hook gets a beat after it');
+    assert.match(prompt, /keys: title \(a short name for this variant\), offer_line \(the words of that one beat/);
+    assert.doesNotMatch(prompt, /beats \(array of/, 'Claude does not write the beats');
+    assert.deepEqual(out.map(v => v.beats.map(b => b.text)), [["the fridge won't decide", 'sign up, €10 1'], ["the fridge won't decide", 'sign up, €15 2']],
+      'the hook word for word, the offer line cleaned to its own value');
+    assert.deepEqual([out[0].beats[1].start, out[0].beats[1].end], [3.2, 4.4], 'timing within the footage, before the end card');
+    assert.equal(out[0].caption, 'cap get €10 when you sign up.');
+    assert.equal(out[0].offer_beat, 2);
     assert.deepEqual(out[0].checks, ['the end card does not name the €10 voucher']);
     const gap = await claude.writeVariants({ brand: '-', axis: 'offer', count: 2, duration: 6, parent: { title: 'F', beats: [] }, vouchers: [10, 15] });
     assert.equal(gap[0], null, 'a variant with no words keeps its place');
-    assert.equal(gap[1].beats[0].text, 'hook 2, €15', 'so the next keeps its own voucher');
+    assert.equal(gap[1].beats[0].text, 'sign up, €15 2', 'so the next keeps its own voucher');
   } finally {
     modes.claude = 'demo';
     globalThis.fetch = realFetch;
   }
+});
+
+// Claude's answers in real mode, from a stub: `answer(prompt)` gives the JSON. Every prompt is kept in `calls`.
+async function stubbed(answer, fn) {
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  modes.claude = 'real';
+  globalThis.fetch = async (url, opts = {}) => {
+    const c = JSON.parse(opts.body).messages[0].content;
+    const prompt = typeof c === 'string' ? c : c.at(-1).text;
+    calls.push(prompt);
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(answer(prompt)) }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 10 } }), { status: 200 });
+  };
+  try { await fn(); } finally { modes.claude = 'demo'; globalThis.fetch = realFetch; }
+  return calls;
+}
+// The judge's items, as "1. [concept] "text"".
+const judged = p => [...p.matchAll(/^(\d+)\. \[[^\]]+\] "([^"]*)"/gm)].map(([, n, text]) => ({ n: Number(n), text }));
+
+test('an offer variant changes only the voucher: the parent\'s hook and beats stay word for word, whatever Claude writes', async () => {
+  // The first real test (5 Oct 2026): the parent opened on "pov: your order just entered a street race", the variants on new words.
+  const parentWords = { title: 'Street race', cta: 'just eat.', caption: 'pov: dinner at full speed. #feedme #amsterdam', beats: [
+    { start: 0.2, end: 2.5, text: 'pov: your order just entered a street race', style: 'white' },
+    { start: 2.7, end: 5, text: 'the courier takes the last corner', style: 'white' },
+    { start: 5.2, end: 8, text: 'swipe. eat.', style: 'coral' }] };
+  let out;
+  const calls = await stubbed(() => [5, 10, 15].map(value => ({ title: `€${value}`, offer_line: `get €${value} when you sign up`, cta: `sign up, get €${value}`,
+    caption_line: `get €${value} at sign-up.`, beats: [{ start: 0.2, end: 2.5, text: "10 pm, your order's at the door" }], caption: 'a whole new caption' })), async () => {
+    out = await claude.writeVariants({ brand: '-', axis: 'offer', count: 3, duration: 10, parent: parentWords, vouchers: [5, 10, 15] });
+  });
+  assert.match(calls[0], /Your offer line replaces beat 3 only \("swipe\. eat\."\), at 5\.2-8 s/);
+  out.forEach((v, i) => {
+    const value = [5, 10, 15][i];
+    assert.deepEqual(v.beats.slice(0, 2), parentWords.beats.slice(0, 2), 'the hook and the beat after it, word for word');
+    assert.deepEqual(v.beats[2], { start: 5.2, end: 8, text: `get €${value} when you sign up`, style: 'coral' }, 'the offer line on the last beat, at its time');
+    assert.equal(v.caption, `pov: dinner at full speed. get €${value} at sign-up. #feedme #amsterdam`, 'the caption with its offer line');
+    assert.deepEqual([v.cta, v.offer_beat, v.variant_note, v.checks], [`sign up, get €${value}`, 3, `€${value} sign-up voucher`, []]);
+  });
+  // A beat after the hook that names an amount carries the offer: it is the one replaced.
+  const named = claude.cleanOffer({ offer_line: 'sign up: €15 for you', cta: 'sign up, get €15', caption_line: '' },
+    { parent: { ...parentWords, beats: [parentWords.beats[0], { start: 2.7, end: 5, text: '€10 off your first order' }, parentWords.beats[2]], caption: 'up to €10 off. #feedme' }, duration: 10, voucher: 15 });
+  assert.deepEqual(named.beats.map(b => b.text), ['pov: your order just entered a street race', 'sign up: €15 for you', 'swipe. eat.']);
+  assert.equal(named.caption, '€15 off. #feedme', 'an amount already in the caption becomes the voucher, never "up to"');
+  // A hook that names an amount keeps its words: only the amount becomes this variant's voucher, and no other beat changes.
+  const hook = claude.cleanOffer({ offer_line: 'a new line', cta: 'get €5' }, { parent: { beats: [{ start: 0.2, end: 3, text: '€10 off? pov: dinner races' }, { start: 3.2, end: 6, text: 'swipe. eat.' }] }, duration: 8, voucher: 5 });
+  assert.deepEqual(hook.beats.map(b => b.text), ['€5 off? pov: dinner races', 'swipe. eat.']);
+  assert.equal(hook.offer_beat, null);
+  assert.deepEqual(hook.checks, []);
+});
+
+test('a variant hook any brand could post is rewritten once, with the judge\'s words, then judged again; the better one stays', async () => {
+  const swaps = [];
+  let ids;
+  const calls = await stubbed(p => {
+    if (/THE SWAP TEST/.test(p)) {
+      swaps.push(p);
+      return judged(p).map(({ n, text }) => (/swipe/.test(text) ? { n, verdict: 'ours', anchor: 'swipe' } : { n, verdict: 'anyone', who: 'a spa', words: text.split(' ').slice(0, 3).join(' ') }));
+    }
+    if (/These pieces failed the swap test/.test(p)) {
+      return [{ n: 1, text: 'one swipe and the night is calm', anchor: 'the swipe', anchor_words: 'one swipe', changed: 'built on the swipe' },
+        { n: 2, text: 'treat yourself tonight, you earned it', changed: 'warmer' }];
+    }
+    return ['a calm night in', 'treat yourself tonight', 'swipe and stop deciding'].map((text, i) => ({ title: `t${i + 1}`, beats: [{ start: 0.2, end: 2.6, text }],
+      cta: 'just eat', caption: 'c', variant_note: `tone ${i + 1}`, anchor: 'the feed', anchor_words: 'feed' }));
+  }, async () => {
+    ids = await production.createVariants(parent.id, { axis: 'tov', count: 3 });
+    await production.runVariants(parent.id, ids);
+  });
+  assert.equal(calls.length, 4, 'the batch, the swap test, one rewrite for the batch, one more swap test');
+  const rewrite = calls.find(p => /These pieces failed the swap test/.test(p));
+  assert.match(rewrite, /1\. \[concept hook for a video variant, one on-screen hook\] "a calm night in" \| a spa could post it, because of: "a calm night"/);
+  assert.match(rewrite, /2\. \[[^\]]+\] "treat yourself tonight"/);
+  assert.doesNotMatch(rewrite, /swipe and stop deciding/, 'only the hooks any brand could post');
+  assert.deepEqual(judged(swaps[1]).map(x => x.text), ['one swipe and the night is calm', 'treat yourself tonight, you earned it'], 'the rewrites are judged again');
+  const [a, b, c] = ids.map(production.get);
+  for (const v of [a, b, c]) assert.equal(v.status, 'done', v.error || '');
+  const wa = JSON.parse(a.overlay);
+  assert.deepEqual([wa.beats[0].text, wa.anchor, JSON.parse(a.swap_test).verdict], ['one swipe and the night is calm', 'the swipe', 'ours'], 'better: the rewrite is kept');
+  assert.deepEqual([JSON.parse(a.swap_rewrite).kept, JSON.parse(a.swap_rewrite).from], ['rewrite', 'a calm night in']);
+  assert.deepEqual([JSON.parse(b.overlay).beats[0].text, JSON.parse(b.swap_test).verdict, JSON.parse(b.swap_rewrite).kept], ['treat yourself tonight', 'anyone', 'original'],
+    'no better: the first hook stays');
+  assert.equal(c.swap_rewrite, null);
+  assert.match((await get(`/productions/${a.id}`)).text, /Swap test on its hook: <span class="pill ok">only FeedMe<\/span>[\s\S]*rewritten after the swap test, before: "a calm night in" · built on the swipe/);
+  const card = (await get(`/productions/${parent.id}`)).text;
+  assert.match(card, /a rewrite was tried and still failed the swap test: "treat yourself tonight, you earned it"/);
+
+  // An offer variant keeps its parent's hook word for word, so a hook any brand could post is judged but never rewritten.
+  const offerCalls = await stubbed(p => (/THE SWAP TEST/.test(p) ? judged(p).map(({ n }) => ({ n, verdict: 'anyone', who: 'a bank', words: 'the' }))
+    : [{ title: 'o', offer_line: 'get €5 when you sign up', cta: 'sign up, get €5', caption_line: 'get €5.' }]), async () => {
+    ids = await production.createVariants(parent.id, { axis: 'offer', count: 1 });
+    await production.runVariants(parent.id, ids);
+  });
+  assert.equal(offerCalls.length, 2, 'the batch and the swap test only');
+  assert.equal(production.get(ids[0]).swap_rewrite, null);
 });
 
 test('a variant of a photo is a video and a static; a song file goes with the variants and is mixed in', async () => {

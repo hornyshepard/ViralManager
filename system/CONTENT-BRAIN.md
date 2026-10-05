@@ -8,6 +8,18 @@ Written on 4 Oct 2026, after skills test #1 and a review of four external source
 
 Goal: one content brain that writes for the organic feed and for ads, with excellent production and excellent remakes of Radar saves. It extends [INTEGRATION-PLAN.md](INTEGRATION-PLAN.md) section 3, stages 5 to 7.
 
+## Status on 5 Oct 2026
+
+What is on `main`, by phase (section 6). PR numbers in brackets.
+
+| Phase | Done | Left |
+|---|---|---|
+| 1. Brand first | The rulebook leads every prompt; the anchor on concepts, lines, adaptations and ads; the swap test rewrites once in a sprint; the slip-box carries shapes, not example lines; the audience from the ICP rows; no demo text in the rulebook; empty Offer and Audience sections (#16), confirmed on 4 Oct 2026. Proposals for the 19 rows still to confirm (#42), not applied yet | Approve and apply the proposals; skills test #4 on rulebook v7 (tests #2 and #3 ran on 4 Oct before Offer and Audience were filled) |
+| 2. Sound and finish | Seedance's own sound; the song field, a TikTok sound or a song file (#17); voice with word-timed captions, off until its first real test, and the AI label tick (#35); 1080×1920; local checks and a contact sheet (`engine/lib/qa.js`); the anchor in the frame and the brand end clip (#44) | The cost from `hypit plan`; the Claude vision checklist; generated music as the fallback; first frames approved before the clips |
+| 3. Radar remakes | The format timeline from the video pack; adaptation as its own step, whose timed beats and pacing go into the shot list (#20); routes to generate, film, photo or use the original video (#32); carousels for photo posts (#24, #26); "Make the video" on a concept and Gate 2 with the video (#30). Gate 2 waits while a concept's video is being made, and account studies get no adaptations (#48) | A voiceover route of its own for voice-led saves: today the voice is a choice on any generated video (#35) |
+| 4. Ads | Content units with ad suggestions, copy checks and the showcase (#22); variants on five axes (#21); the ads library (#31); 4:5 and 1:1 versions and statics in 8 layouts (#36). A concept with productions has a unit too (#48) | Ad suggestions for a concept's unit; Spark Ads, a dry-run plan for now (#43, INTEGRATION-PLAN phase C) |
+| 5. Formats and research | Notes for storytime, talking object and "what happens if" (#29) | Storytime at 20 to 30 s (scripts stop at 15 s); the research step; a locked style; a character sheet for people |
+
 ## 1. What the test showed
 
 Skills test #1 ran on sprint 2, on lines, with three sides of 12 lines each. The swap test asked of every line: could another brand post it unchanged?
@@ -37,12 +49,12 @@ Every generation (concept, line, script, Radar adaptation, ad variant) reads the
 
 | # | Layer | What it holds | Today |
 |---|---|---|---|
-| 1 | **Brand core** (L2) | Positioning; Voice with FeedMe's own phrases and banned phrases; **Offer** (verified features, proof, objections with answers, CTA wording); **Audience** (the three ICPs, their false beliefs, the market's myths, the common enemy); Codes (name play, swipe, Surprise me, BLOB, colours, slogan) | Partly. Offer and Audience are missing, most rows unconfirmed |
-| 2 | **The anchor** | Before writing, each piece names the one thing only FeedMe has: a feature, the name play, the enemy, a recurring format or BLOB | Missing |
-| 3 | **The job** | Channel (feed or ad), funnel stage (TOFU, MOFU, BOFU), format, length, aspect ratio | Channel only, on sprints |
+| 1 | **Brand core** (L2) | Positioning; Voice with FeedMe's own phrases and banned phrases; **Offer** (verified features, proof, objections with answers, CTA wording); **Audience** (the three ICPs, their false beliefs, the market's myths, the common enemy); Codes (name play, swipe, Surprise me, BLOB, colours, slogan) | Partly. Offer and Audience confirmed, with the voucher condition (rulebook v7) |
+| 2 | **The anchor** | Before writing, each piece names the one thing only FeedMe has: a feature, the name play, the enemy, a recurring format or BLOB | Built (#16): concepts, lines, adaptations and ads name it |
+| 3 | **The job** | Channel (feed or ad), funnel stage (TOFU, MOFU, BOFU), format, length, aspect ratio | Channel on sprints; funnel stage, use and format on deep adaptations and ads (#20, #22) |
 | 4 | **Evidence** (L3) | The Radar format timeline, Learnings, competitor profiles from Brands → Study, Gate 1 "no" reasons, researched angles with their sources | Radar and Learnings only. Profiles and Gate 1 reasons feed nothing |
-| 5 | **Craft** (L1) | The slip-box and the ADC base, as methods and patterns, never as example lines to copy | Too big, full of fixed examples |
-| 6 | **Checks** | The swap test rejects and rewrites once; the hook audit; copylint; claims only from the Offer section | The swap test only flags |
+| 5 | **Craft** (L1) | The slip-box and the ADC base, as methods and patterns, never as example lines to copy | Shapes instead of the copied example lines (#16) |
+| 6 | **Checks** | The swap test rejects and rewrites once; the hook audit; copylint; claims only from the Offer section | The swap test rewrites once in a sprint (#16) and on ads and variants (#45); ad copy is checked against the Offer section (#22) |
 
 **One brain, two outputs.**
 
@@ -67,7 +79,7 @@ Whatever a phase takes goes into [../creative/SOURCES.md](../creative/SOURCES.md
 
 ## 4. Production: what "excellent" means
 
-Today a generated video is silent, 720p, priced from fixed rates, and nobody checks it before Gate 2.
+On 4 Oct 2026 a generated video was silent, 720p, priced from fixed rates, and nobody checked it before Gate 2. Phase 2 built most of the list below; the status at the top says what is left.
 
 - **Sound.**
   - Seedance's own audio (`generate-audio`), limited to natural room and food sound, with no speech and no music. It has no listed extra price.
@@ -79,6 +91,7 @@ Today a generated video is silent, 720p, priced from fixed rates, and nobody che
 - **Voice and captions.** `inworld/tts-2` on Cloudflare costs $0.000025 per character, about $0.004 for 10 s. It returns word timings, so the captions follow the spoken words, with the current word in coral. The voice sets the timing of the shots.
 - **Two steps and reuse.** First frames (about $0.14 each), then approval, then clips. A new version reuses everything that does not change, so a text change costs nothing and a new hook costs about $0.50.
 - **Finish.** Render at 1080×1920 so text is sharp. Use few transitions.
+- **FeedMe in the frame.** Production #7 (5 Oct 2026) showed nothing of FeedMe. Now the shot list and the words over an upload show or say their anchor through FeedMe's real codes, with BLOB only when ticked. A real 2 to 4 s clip of the app, the "Brand end clip" set on the Brand brain, ends every generated video under the end card and stays in the footage without text. It is free and adds its own length, so no paid second is cut. AI shots still show no phone screen.
 - **Checks before Gate 2.** A contact sheet of the export and a Claude vision checklist: the text is readable, the text does not cover faces, BLOB is on model, there are no black frames, sound is present.
 - **Cost from `hypit plan --json`**, not from fixed rates, so reuse lowers the estimate and the monthly cap stays right.
 - **The TikTok AI label.** Drafts sent to the inbox cannot carry it, so the app asks for a tick ("AI label set") before a draft goes out.
@@ -86,14 +99,14 @@ Today a generated video is silent, 720p, priced from fixed rates, and nobody che
 
 ## 5. Radar remakes: what changes
 
-Today the three adaptations are a small part of a big labelling call. The script writer never sees the original's timed structure, hook text, transcript, pacing or length.
+On 4 Oct 2026 the three adaptations were a small part of a big labelling call, and the script writer never saw the original's timed structure, hook text, transcript, pacing or length. Phase 3 built the list below.
 
 - **A format timeline**, recorded while the clip still exists: beat roles, cut rhythm, the caption system, what the sound does, words per second, and the song when the save shows it. That song becomes the remake's suggested song, and the cuts can land on its beats.
-- **Adaptation as its own step**, with the brand core, the anchor, Learnings and the swap test. Only saves from the curator get adaptations; studies do not.
+- **Adaptation as its own step**, with the brand core, the anchor, Learnings and the swap test. Only saves from the curator get adaptations; studies do not (#48: an account study's analysis has none).
 - **The script writer gets the timeline** and rebuilds the beats on our words, at the original's pace.
 - **A voice-led save** goes to the voiceover path; **an image save** is recomposed around FeedMe food or BLOB, never copied.
 - **Produce from a sprint concept's page**, and **Gate 2 shows the video**, the two open items of stage 4, are built in [#30](https://github.com/hornyshepard/ViralManager/pull/30).
-- The Radar page claims the adaptations use "what our tests say". That is not true yet; phase 1 makes it true.
+- The Radar page no longer claims that the quick adaptations use "what our tests say". The deep ones ("Adapt in detail") read the Learnings.
 
 ## 6. Phases
 
