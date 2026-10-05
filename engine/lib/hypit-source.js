@@ -130,6 +130,9 @@ const LAYER_LOOKS = {
   full: 'stack-order: 10; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
   card: 'stack-order: 20; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; clip: rounded; radius: 28; border-width: 6; border-color: #FCF1D4; shadows: "0 10 28 0 #00000066";',
   plain: 'stack-order: 20; fit: contain; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
+  fill: 'stack-order: 20; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
+  // The square behind words that replace the original's: stretched over their box.
+  patch: 'stack-order: 30; fit: stretch; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
 };
 const RECIPES = `<?svml using="@hypit/svs@1"?>
 
@@ -141,6 +144,8 @@ const RECIPES = `<?svml using="@hypit/svs@1"?>
   media.layer-full { LAYER_FULL }
   media.layer-card { LAYER_CARD }
   media.layer-plain { LAYER_PLAIN }
+  media.layer-patch { LAYER_PATCH }
+  media.layer-fill { LAYER_FILL }
   text.caption { stack-order: 50; size: CAPTION; weight: 700; line-height: 1.12; tracking: 0.3; align: center; block-align: center; wrap: word; }
 </sheet>
 `;
@@ -151,7 +156,7 @@ const SPOKEN_RECIPE = `  text.spoken { stack-order: 55; size: SPOKEN; weight: 70
 // `extra` are recipes of the layers that start inside their file (layerParts): Hypit takes a picture's trim in its Recipe.
 export const recipes = ({ width, captions = false, extra = [] }) => (captions ? RECIPES.replace('</sheet>', SPOKEN_RECIPE) : RECIPES)
   .replace('</sheet>', `${extra.map(r => `  ${r}\n`).join('')}</sheet>`)
-  .replace('LAYER_FULL', LAYER_LOOKS.full).replace('LAYER_CARD', LAYER_LOOKS.card).replace('LAYER_PLAIN', LAYER_LOOKS.plain)
+  .replace('LAYER_FULL', LAYER_LOOKS.full).replace('LAYER_CARD', LAYER_LOOKS.card).replace('LAYER_PLAIN', LAYER_LOOKS.plain).replace('LAYER_PATCH', LAYER_LOOKS.patch).replace('LAYER_FILL', LAYER_LOOKS.fill)
   .replace('SIZE', String(Math.round(width * 0.092))).replace('END', String(Math.round(width * 0.08)))
   .replace('CAPTION', String(Math.round(width * 0.058))).replace('SPOKEN', String(Math.round(width * 0.074)));
 
@@ -214,8 +219,9 @@ const HEAD = `<?svml using="@hypit/markup@1"?>
 // `words` false leaves out the words track: Hypit refuses a typography track with nothing in it.
 // `layers` adds the team's material (layerParts): its pictures above the footage and its sound, in both renders.
 const FOOT = (audio, { clean = false, voice = false, cleanAudio = audio, words = true, layers = null } = {}) => {
-  const picture = layers?.visual ? '    <film:Track source={layers.visual}/>\n' : '';
+  let picture = layers?.visual ? '    <film:Track source={layers.visual}/>\n' : '';
   const sound = layers?.sound ? '    <film:Track source={layer-sound.audio}/>\n' : '';
+  if (layers?.words) picture += '    <film:Track source={layer-words.track}/>\n';
   return `  <film:Film id="main" canvas={vertical} timeline={program.timeline} appearance={look.film.vertical}>
     <film:Track source={shots.visual}/>
 ${picture}${audio ? `    <film:Track source={${audio}}/>\n` : ''}${sound}${voice ? '    <film:Track source={voice.audio}/>\n' : ''}${words ? '    <film:Track source={words.track}/>\n' : ''}${voice ? '    <film:Track source={captions.track}/>\n' : ''}  </film:Film>
@@ -235,9 +241,21 @@ ${picture}${cleanAudio ? `    <film:Track source={${cleanAudio}}/>\n` : ''}${sou
 const LAYER_WIDTH = { small: 0.36, medium: 0.52, large: 0.76 };
 const LAYER_MAX_HEIGHT = 0.42;
 const pct = v => Math.round(v * 10) / 10;
+// A `box` ({ x, y, w, h } in %, from the grid frame) places it exactly; without h, the file's proportions give it.
+// Words without a box get a band a tenth of the height.
 export function layerFrame(l, canvas = CANVAS) {
-  if (l.position === 'full') return { left: 0, top: 0, right: 100, bottom: 100 };
   const aspect = l.width > 0 && l.height > 0 ? l.height / l.width : 1;
+  if (l.box) {
+    const { x, y, w } = l.box;
+    const h = l.box.h || (l.kind === 'text' ? 10 : w * aspect * (canvas.width / canvas.height));
+    return { left: pct(x), top: pct(y), right: pct(Math.min(100, x + w)), bottom: pct(Math.min(100, y + h)) };
+  }
+  if (l.position === 'full') return { left: 0, top: 0, right: 100, bottom: 100 };
+  if (l.kind === 'text') {
+    const f = layerFrame({ ...l, kind: 'photo', width: 10, height: 1 }, canvas);
+    const mid = (f.top + f.bottom) / 2;
+    return { ...f, top: pct(Math.max(0, mid - 5)), bottom: pct(Math.min(100, mid + 5)) };
+  }
   let w = (LAYER_WIDTH[l.size] || LAYER_WIDTH.medium) * canvas.width;
   let h = w * aspect;
   if (h > LAYER_MAX_HEIGHT * canvas.height) { w *= (LAYER_MAX_HEIGHT * canvas.height) / h; h = LAYER_MAX_HEIGHT * canvas.height; }
@@ -249,19 +267,54 @@ export function layerFrame(l, canvas = CANVAS) {
   return { left: pct(left), top: pct(top), right: pct(Math.min(98, left + W)), bottom: pct(Math.min(98, top + H)) };
 }
 
-// The SVML of the layers: their assets, frames and the two tracks, "layers" (pictures) and "layer-sound". Each layer is
-// { kind: photo | video | audio, src, width, height, start, end, from, position, size, style, sound, gain }.
-// Placed after the Canvas and the Clock.
-export function layerParts(layers = []) {
+// The largest size at which words fill their box without breaking a word: Barlow Condensed Bold, about 0.47 em a
+// capital and 0.42 em a small letter, as measured in Chrome (lib/statics.js fit).
+export function textFit(text, wPx, hPx) {
+  const t = String(text || '');
+  const em = t.replace(/[^A-Z]/g, '').length > t.replace(/[^a-z]/g, '').length ? 0.47 : 0.42;
+  const longest = Math.max(1, ...t.split(/\s+/).map(w => w.length));
+  for (let size = Math.min(220, Math.floor(hPx)); size > 16; size -= 2) {
+    const max = Math.floor(wPx / (size * em));
+    if (max < longest) continue;
+    const rows = wrap(t, max);
+    if (rows.length * size * 1.04 <= hPx) return { size, max };
+  }
+  return { size: 16, max: Math.max(longest, Math.floor(wPx / (16 * em))) };
+}
+
+// The SVML of the layers: their assets, frames and the tracks "layers" (pictures), "layer-words" and "layer-sound".
+// Each layer is { kind: photo | video | audio | text, src, width, height, start, end, from, box, position, size, style,
+// sound, gain }; words also have text, color, bg (with bgSrc, the square of that colour), align and outline.
+// Placed after the Canvas and the Clock. `assets` is the path to production/hypit/assets, for the font.
+export function layerParts(layers = [], { assets = '' } = {}) {
   if (!layers?.length) return null;
   const defs = [];
   const items = [];
   const sounds = [];
   const looks = [];
+  const words = [];
   layers.forEach((l, i) => {
     const id = `layer-${i + 1}`;
     const span = Math.max(0.1, Number(l.end) - Number(l.start));
     const from = Number(l.from) || 0;
+    if (l.kind === 'text') {
+      const f = layerFrame(l);
+      defs.push(`  <space:Frame id="${id}-frame" within={vertical} left="${f.left}%" top="${f.top}%" right="${f.right}%" bottom="${f.bottom}%"/>`);
+      if (l.bgSrc) {
+        defs.push(`  <asset:Image id="${id}-bg" src="${esc(l.bgSrc)}"/>
+  <space:Extent id="${id}-bg-extent" width="64" height="64"/>`);
+        items.push(`    <media-track:Item id="${id}-bg-item" image={${id}-bg} extent={${id}-bg-extent} frame={${id}-frame} start="${secs(l.start)}" end="${secs(l.end)}" appearance={look.media.layer-patch}/>`);
+      }
+      const fit = textFit(l.text, ((f.right - f.left) / 100) * CANVAS.width * 0.96, ((f.bottom - f.top) / 100) * CANVAS.height * 0.94);
+      // Hypit names the sides by the flow of the text: start (left), center, end (right).
+      const align = { left: 'start', right: 'end' }[l.align] || 'center';
+      looks.push(`text.${id} { stack-order: 45; size: ${fit.size}; weight: 700; line-height: 1.02; tracking: 0.3; align: ${align}; block-align: center; wrap: word; }`);
+      defs.push(`  <typo:Style id="${id}-style" recipe={look.text.${id}} font={layer-font}>
+${l.outline ? '    <typo:Stroke color="#16100C" width="5" placement="outside"/>\n' : ''}    <typo:Fill color="${esc(l.color || '#FFFFFF')}"/>
+  </typo:Style>`);
+      words.push(`    <typo:Area id="${id}-words" placement={${id}-frame} style={${id}-style} start="${secs(l.start)}" end="${secs(l.end)}"><typo:P>${lines(l.text, fit.max)}</typo:P></typo:Area>`);
+      return;
+    }
     if (l.kind === 'photo') {
       defs.push(`  <asset:Image id="${id}" src="${esc(l.src)}"/>
   <space:Extent id="${id}-extent" width="${Math.round(l.width) || 1080}" height="${Math.round(l.height) || 1080}"/>`);
@@ -274,7 +327,8 @@ export function layerParts(layers = []) {
     }
     if (l.kind !== 'audio') {
       const f = layerFrame(l);
-      let look = l.position === 'full' ? 'full' : l.style === 'plain' ? 'plain' : 'card';
+      // A file over something in the picture fills its box (cropped), so nothing of the old one shows.
+      let look = l.position === 'full' && !l.box ? 'full' : l.style === 'card' ? 'card' : l.over?.length ? 'fill' : 'plain';
       if (l.kind === 'video' && from > 0) {
         looks.push(`media.${id} { ${LAYER_LOOKS[look]} trim-start: ${frame(from)}; trim-end: ${Math.floor((from + span) * FPS)}; }`);
         look = `${i + 1}`;
@@ -287,10 +341,12 @@ export function layerParts(layers = []) {
       sounds.push(`    <audio:Item id="${id}-sound" source={${id}-media.media} start="${secs(l.start)}" end="${secs(l.end)}" playback="once" gain="${Number(l.gain) || 0.7}"${trim} fade-in="20ms" fade-out="60ms"/>`);
     }
   });
-  const svml = [`  <!-- The team's material on top: ${layers.map(l => `${esc(l.ref || l.kind)} ${secs(l.start)}-${secs(l.end)}`).join(', ')}. -->`, ...defs,
+  const svml = [`  <!-- The team's material on top: ${layers.map(l => `${esc(l.ref || (l.kind === 'text' ? `"${l.text}"` : l.kind))} ${secs(l.start)}-${secs(l.end)}`).join(', ')}. -->`,
+    words.length ? `  <asset:Font id="layer-font" src="${assets}/fonts/BarlowCondensed-Bold.ttf" weight="700" style="normal"/>` : '', ...defs,
     items.length ? `  <media-track:Track id="layers" timeline={program.timeline} canvas={vertical}>\n${items.join('\n')}\n  </media-track:Track>` : '',
+    words.length ? `  <typo:Track id="layer-words" timeline={program.timeline}>\n${words.join('\n')}\n  </typo:Track>` : '',
     sounds.length ? `  <audio:Track id="layer-sound" timeline={program.timeline}>\n${sounds.join('\n')}\n  </audio:Track>` : ''].filter(Boolean).join('\n');
-  return { svml, visual: items.length > 0, sound: sounds.length > 0, recipes: looks };
+  return { svml, visual: items.length > 0, words: words.length > 0, sound: sounds.length > 0, recipes: looks };
 }
 
 // ---------------------------------------------------------------- voice and captions (lib/voice.js)
@@ -394,7 +450,7 @@ ${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot
     <media-track:Item id="end-clip-item" media={end-clip-media.media} frame={full} start="${secs(duration)}" end="${secs(total)}" appearance={look.media.cover}/>` : ''}
   </media-track:Track>
   ${sound('sound', spoken ? UNDER_VOICE_GAIN : CLIP_GAIN)}${spoken ? `\n  ${sound('sound-clean', CLIP_GAIN)}` : ''}`);
-  const layered = layerParts(layers);
+  const layered = layerParts(layers, { assets });
   if (layered) parts.push(layered.svml);
   if (spoken) parts.push(voiceTrack(voice.lines, end));
   parts.push(textBlock(text, assets));
@@ -421,7 +477,7 @@ export function suppliedSource(media, overlay, { assets, layers = [] }) {
       <media-track:Sampling at="end" zoom="1.08"/>
     </media-track:Item>`
     : `    <media-track:Item id="upload-item" media={upload-media.media} frame={full} start="0s" end="${secs(duration)}" appearance={look.media.cover}${media.audio ? ' source-audio="content"' : ''}/>`;
-  const layered = layerParts(layers);
+  const layered = layerParts(layers, { assets });
   const svml = [HEAD + (layered?.sound ? '  <import as="audio" from="@hypit/audio-track@1"/>\n' : ''), `  <!-- ${esc(overlay.title || 'FeedMe adaptation')}: an uploaded ${photo ? 'photo' : 'video'}, ${duration} s. Written by the engine. -->`,
     `  <time:Clock id="clock" frame-rate="30"/>
   <time:Timeline id="program" clock={clock} end="${secs(duration)}"/>`, source,

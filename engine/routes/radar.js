@@ -19,6 +19,7 @@ import { carouselsFor, startForm as carouselForm } from './carousels.js';
 import * as adapt from '../lib/adapt.js';
 import * as material from '../lib/material.js';
 import { UPLOAD_MAX_SECONDS } from '../lib/production.js';
+import * as production from '../lib/production.js';
 import { UPLOAD_DIR } from '../lib/config.js';
 import multer from 'multer';
 
@@ -316,14 +317,29 @@ const fileView = (i, f) => html`<figure class="mat">
   ${f.kind === 'photo' ? html`<a href="${fileUrl(i, f)}" target="_blank" rel="noopener"><img src="${fileUrl(i, f)}" alt="${f.ref}: ${f.name}" loading="lazy"></a>`
   : f.kind === 'video' ? html`<video src="${fileUrl(i, f)}" controls preload="metadata" playsinline></video>` : html`<audio src="${fileUrl(i, f)}" controls preload="none"></audio>`}
   <figcaption class="small"><span class="pill">${f.ref}</span> <span class="muted">${f.kind}${f.meta?.duration ? ` · ${f.meta.duration} s` : ''} · ${f.name}</span></figcaption></figure>`;
+// What was made from a plan in the chat ("Make it now"), newest first, with the result to look at right here.
+function madeFrom(i, m) {
+  if (m.saved_as === null) return '';
+  const list = uploadsFor(i.id).filter(p => p.adaptation === m.saved_as && p.upload_source === 'original').slice(0, 2);
+  return list.map(p => {
+    const out = JSON.parse(p.outputs || '[]');
+    const video = out.findIndex(o => o.kind === 'video' && !o.song);
+    const image = out.findIndex(o => o.kind === 'image');
+    return html`<div class="made">${productionLine(p)}${p.status === 'done' ? html`<div class="made-preview">
+      ${video >= 0 ? html`<video src="/productions/${p.id}/file/${video}" controls playsinline preload="metadata"></video>` : ''}
+      ${image >= 0 ? html`<a href="/productions/${p.id}/file/${image}" target="_blank" rel="noopener"><img src="/productions/${p.id}/file/${image}" alt="The picture" loading="lazy"></a>` : ''}</div>` : ''}</div>`;
+  });
+}
 function messageView(i, m, open) {
   if (m.role === 'user') return html`<li class="msg user"><span class="meta">${m.user_name || 'Someone'} · ${localTime(m.created_at)}</span><p>${m.text}</p>
     ${m.files?.length ? html`<div class="mat-list">${m.files.map(f => fileView(i, f))}</div>` : ''}</li>`;
-  return html`<li class="msg assistant"><span class="meta">Claude${m.mode === 'demo' ? ' (demo mode)' : ''} · ${localTime(m.created_at)}</span><p>${m.text}</p>
+  return html`<li class="msg assistant" id="msg-${m.id}"><span class="meta">Claude${m.mode === 'demo' ? ' (demo mode)' : ''} · ${localTime(m.created_at)}</span><p>${m.text}</p>
     ${m.needs.length ? html`<h4>What I need from you</h4>${adapt.needsList(m.needs)}` : ''}
     ${m.plan ? html`<details class="plan" ${open ? raw('open') : ''}><summary><b>The plan: ${m.plan.title}</b></summary><div class="tags">${adapt.tags(m.plan)}</div>${adapt.detailView(m.plan)}</details>
-      ${m.saved_as !== null ? html`<p class="small ok-text">Saved as <a href="#adaptation-${m.saved_as + 1}">adaptation ${m.saved_as + 1}</a>.</p>`
-      : html`<form method="post" action="/radar/${i.id}/chat/${m.id}/save"><button>Save as adaptation</button></form>`}` : ''}
+      <div class="row msg-actions">${m.plan.route === 'original' ? html`<form method="post" action="/radar/${i.id}/chat/${m.id}/make"><button class="primary">${m.saved_as !== null && madeFrom(i, m).length ? 'Make it again' : 'Make it now'}</button></form>` : ''}
+      ${m.saved_as !== null ? html`<span class="small ok-text">Saved as <a href="#adaptation-${m.saved_as + 1}">adaptation ${m.saved_as + 1}</a>.</span>`
+      : html`<form method="post" action="/radar/${i.id}/chat/${m.id}/save"><button>Save as adaptation</button></form>`}</div>
+      ${madeFrom(i, m)}` : ''}
   </li>`;
 }
 
@@ -623,6 +639,26 @@ radar.post('/radar/:id/chat/retry', requireUser, adaptLimit, (req, res) => {
     jobs.spawn(adapt.answer(id));
     res.redirect(`/radar/${id}#chat`);
   } catch (e) { backTo(res, id, 'chat', e.message, true); }
+});
+
+// "Make it now": the plan is saved as an adaptation (once) and made from the original video at once, free. The result
+// shows under the message, so the team can ask for a change and make it again.
+radar.post('/radar/:id/chat/:mid/make', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const mid = Number(req.params.mid);
+  try {
+    const m = adapt.messages(id).find(x => x.id === mid);
+    if (m?.plan?.route !== 'original') throw new Error('Only a plan on the original video is made from here. Save it as an adaptation and make it from its card.');
+    let n = m.saved_as;
+    if (n === null) {
+      const saved = adapt.savePlan(id, mid, req.user.id);
+      n = saved.n;
+      jobs.spawn(adapt.brandCheck(id, saved.set, { rewrite: false }));
+    }
+    const pid = production.fromOriginal(id, n, { userId: req.user.id });
+    jobs.spawn(production.runUpload(pid));
+    res.redirect(`/radar/${id}?ok=${encodeURIComponent('Making it now: it shows under the message in a minute.')}#msg-${mid}`);
+  } catch (e) { res.redirect(`/radar/${id}?err=${encodeURIComponent(e.message)}#msg-${mid}`); }
 });
 
 radar.post('/radar/:id/chat/:mid/save', requireUser, (req, res) => {

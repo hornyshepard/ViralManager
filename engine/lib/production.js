@@ -35,6 +35,7 @@ import * as spend from './spend.js';
 import * as swaptest from './swaptest.js';
 import * as endClip from './end-clip.js';
 import * as material from './material.js';
+import * as clean from './clean.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -318,9 +319,9 @@ async function collect(p, buildId) {
     } catch (e) { log(p.id, 'no footage without text:', e.message); }
   }
   await levelSound(p, outputs);
-  if ((p.kind === 'upload' || p.kind === 'variant') && p.upload_kind === 'photo') {
+  if ((p.kind === 'upload' || p.kind === 'variant') && (p.upload_kind === 'photo' || stillOf(p) !== null)) {
     const beat = json(p.overlay, {}).beats?.[0];
-    const at = beat ? (beat.start + beat.end) / 2 : 1;
+    const at = stillOf(p) !== null ? Math.max(0, (Number(p.duration) || 1) / 2) : beat ? (beat.start + beat.end) / 2 : 1;
     const still = `prod-${p.id}-${crypto.randomBytes(6).toString('hex')}.png`;
     await sh('ffmpeg', ['-v', 'error', '-y', '-ss', String(at), '-i', path.join(UPLOAD_DIR, name), '-frames:v', '1', path.join(UPLOAD_DIR, still)]);
     outputs.push({ kind: 'image', file: still, label: 'Static 9:16', mime: 'image/png' });
@@ -354,13 +355,16 @@ const fail = (id, e) => { log(id, e.message); run(`UPDATE productions SET status
 
 // The team's material on top (lib/material.js): placed from the production's adaptation, timed to its length, and
 // recorded on the production. A variant keeps the layers its parent had. Files that are gone are left out.
+const stillOf = p => { const t = json(p?.upload_meta, {})?.still; return typeof t === 'number' ? t : null; };
 function layersOf(p, duration) {
   const found = p.radar_item_id && p.adaptation !== null && !p.parent_id ? adaptationOf(one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id), p.adaptation) : null;
-  const layers = p.parent_id ? (json(p.layers, []) || []).filter(l => l.start < duration - 0.3 && fs.existsSync(path.join(UPLOAD_DIR, path.basename(l.file))))
+  const layers = p.parent_id ? (json(p.layers, []) || []).filter(l => l.start < duration - 0.3 && (!l.file || fs.existsSync(path.join(UPLOAD_DIR, path.basename(l.file)))))
     .map(l => ({ ...l, end: Math.min(l.end, duration) }))
-    : material.layersFor(p.radar_item_id, found?.adaptation, duration);
-  run('UPDATE productions SET layers = ? WHERE id = ?', layers.length ? JSON.stringify(layers) : null, p.id);
-  return layers;
+    : material.layersFor(p.radar_item_id, found?.adaptation, duration, { still: stillOf(p) !== null });
+  // On a still whose old words are painted out already (fetchOriginal), the new words need no box of their own.
+  const out = json(p.upload_meta, {})?.erased ? layers.map(l => (l.kind === 'text' ? { ...l, bg: '' } : l)) : layers;
+  run('UPDATE productions SET layers = ? WHERE id = ?', out.length ? JSON.stringify(out) : null, p.id);
+  return out;
 }
 
 // With a voice, its own small build comes first (lib/voice.js make), and the video plays the exported lines.
@@ -501,7 +505,13 @@ export function fromOriginal(itemId, n, { userId = null } = {}) {
 }
 
 // The download, replaceable in tests. It returns the path of an MP4 and whether it still carries the watermark.
+// The save's clean copy (lib/clean.js) when it has one or can get one, kept with the save; else a fresh download.
 const defaultOriginal = async (item, dir) => {
+  try {
+    const m = await clean.get(clean.radarKey(item.id), item.url, item.platform);
+    const v = m.files.find(f => f.mime === 'video/mp4');
+    if (v) return { video: path.join(clean.CLEAN_DIR, v.file), watermark: false };
+  } catch (e) { log('clean copy of', item.id, e.message); }
   const { video, info } = await downloadVideo(item.url, dir, item.platform, { clean: true });
   return { video, watermark: /watermark/i.test(String(info?.format_note || '')) };
 };
@@ -514,8 +524,40 @@ async function fetchOriginal(p) {
   try {
     const { video, watermark } = await originalSource(item, tmp);
     const name = `orig-${p.id}-${hex()}.mp4`;
-    fs.copyFileSync(video, path.join(UPLOAD_DIR, name));
-    const meta = { ...await probe(path.join(UPLOAD_DIR, name)), watermark: Boolean(watermark) };
+    const still = adaptationOf(item, p.adaptation)?.adaptation?.still_at;
+    let meta;
+    if (typeof still === 'number') {
+      // A picture, not the moving video (the plan's still_at): the original's frame at that second, held for its whole
+      // length over its own sound.
+      const source = await probe(video);
+      const length = Math.min(source.duration, ORIGINAL_MAX_SECONDS);
+      const at = Math.max(0, Math.min(still, length - 0.1));
+      const frameFile = path.join(tmp, 'still.png');
+      await sh('ffmpeg', ['-v', 'error', '-y', '-ss', String(at), '-i', video, '-frames:v', '1', frameFile]);
+      // The words being replaced are painted out in the frame itself, in their background's colour: a box drawn over the
+      // video later comes out a shade off after the render's colour conversion.
+      const erase = (adaptationOf(item, p.adaptation)?.adaptation?.media || []).filter(m => m.kind === 'text' && m.bg && m.box);
+      if (erase.length) {
+        const scale = Math.max(1080 / source.width, 1920 / source.height);
+        const ox = (source.width * scale - 1080) / 2;
+        const oy = (source.height * scale - 1920) / 2;
+        const sx = v => ((v / 100) * 1080 + ox) / scale;
+        const sy = v => ((v / 100) * 1920 + oy) / scale;
+        const boxes = erase.map(m => {
+          const x = Math.max(0, Math.floor(sx(m.box.x))); const y = Math.max(0, Math.floor(sy(m.box.y)));
+          return `drawbox=x=${x}:y=${y}:w=${Math.ceil(sx(m.box.x + m.box.w)) - x}:h=${Math.ceil(sy(m.box.y + (m.box.h || 10))) - y}:color=0x${m.bg.replace('#', '')}@1:t=fill`;
+        });
+        await sh('ffmpeg', ['-v', 'error', '-y', '-i', frameFile, '-vf', boxes.join(','), path.join(tmp, 'still-clean.png')]);
+        fs.renameSync(path.join(tmp, 'still-clean.png'), frameFile);
+      }
+      await sh('ffmpeg', ['-v', 'error', '-y', '-loop', '1', '-framerate', '30', '-t', String(length), '-i', frameFile, ...(source.audio ? ['-i', video, '-map', '0:v', '-map', '1:a:0'] : []),
+        '-t', String(length), '-c:v', 'libx264', '-tune', 'stillimage', '-pix_fmt', 'yuv420p', '-r', '30', ...(source.audio ? ['-c:a', 'aac', '-b:a', '192k'] : []),
+        '-movflags', '+faststart', path.join(UPLOAD_DIR, name)], 300000);
+      meta = { ...await probe(path.join(UPLOAD_DIR, name)), watermark: Boolean(watermark), still: at, ...(erase.length ? { erased: true } : {}) };
+    } else {
+      fs.copyFileSync(video, path.join(UPLOAD_DIR, name));
+      meta = { ...await probe(path.join(UPLOAD_DIR, name)), watermark: Boolean(watermark) };
+    }
     const duration = Math.round(Math.min(meta.duration, ORIGINAL_MAX_SECONDS) * 10) / 10;
     run(`UPDATE productions SET upload = ?, upload_meta = ?, duration = ?, stage = 'putting the words on it' WHERE id = ?`, name, JSON.stringify(meta), duration, p.id);
     return get(p.id);
@@ -533,7 +575,9 @@ export async function runUpload(id) {
     const found = item && p.adaptation !== null ? adaptationOf(item, p.adaptation) : null;
     const ad = found?.adaptation || null;
     const kbNotes = original ? [] : kb.inspiration('script', [ad?.title, ad?.hook, ad?.beats, found?.analysis?.format_name, p.upload_kind].join(' '));
-    const overlay = original ? exactOverlay(ad, p.duration) : await trace.context({ task: 'overlay', ref_id: id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
+    // On a picture whose words are placed in it (text items), the top caption would repeat them.
+    const placedWords = (ad?.media || []).some(m => m.kind === 'text');
+    const overlay = original ? (stillOf(p) !== null && placedWords ? { ...exactOverlay(ad, p.duration), beats: [] } : exactOverlay(ad, p.duration)) : await trace.context({ task: 'overlay', ref_id: id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeOverlay({ brand: brandText(), kind: p.upload_kind, duration: p.duration,
         images: await pictureFor(file, p.upload_kind, p.duration), adaptation: ad, source: found ? radarSource(found.analysis, ad, { duration: p.duration }) : '',
@@ -561,7 +605,7 @@ const hex = () => crypto.randomBytes(6).toString('hex');
 export const baseVideo = p => json(p?.outputs, []).find(o => o.kind === 'video' && !o.song) || null;
 export const songVideo = p => json(p?.outputs, []).find(o => o.kind === 'video' && o.song) || null;
 // What a video should have: the production's length, and sound unless it is made from a photo or a silent clip.
-export const expectFor = (p, o) => ({ duration: lengthOf(p) || null,
+export const expectFor = (p, o) => ({ duration: lengthOf(p) || null, still: stillOf(p) !== null,
   sound: Boolean(o.song) || p.kind === 'generate' || (p.upload_kind === 'video' && json(p.upload_meta, {}).audio === true) || (json(p.layers, []) || []).some(l => l.sound) });
 
 // Checks the videos among `outputs` (only the file `only` when given, keeping the earlier results) and makes the contact

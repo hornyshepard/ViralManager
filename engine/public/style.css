@@ -300,6 +300,11 @@ main .count { display: inline-flex; align-items: center; justify-content: center
 .mat audio { display: block; width: 100%; }
 .mat figcaption { margin-top: var(--s1); overflow-wrap: anywhere; }
 .media-list li { padding: var(--s1) 0; }
+.msg-actions { display: flex; gap: var(--s3); align-items: center; flex-wrap: wrap; margin-top: var(--s3); }
+.msg-actions form { margin: 0; }
+.made { margin-top: var(--s3); }
+.made-preview { display: flex; flex-wrap: wrap; gap: var(--s3); margin-top: var(--s2); }
+.made-preview video, .made-preview img { display: block; width: 200px; max-width: 100%; aspect-ratio: 9 / 16; object-fit: contain; background: var(--surface-2); border-radius: var(--r); border: 1px solid var(--line); }
 .deep-actions form.row select { flex: 0 0 auto; width: auto; }
 .page-head .lead a { overflow-wrap: anywhere; }
 @media (max-width: 720px) {
