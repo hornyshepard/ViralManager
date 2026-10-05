@@ -30,6 +30,7 @@ import { bin, download as downloadVideo, photoPostId } from './videopack.js';
 import * as qa from './qa.js';
 import * as song from './song.js';
 import * as voice from './voice.js';
+import * as material from './material.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -50,6 +51,8 @@ addColumn('productions', 'song_rights_by', 'INTEGER');
 for (const c of ['voice_id', 'voice']) addColumn('productions', c, 'TEXT');
 // 'original' when the footage is the Radar save's own video (fromOriginal); empty for the team's own upload.
 addColumn('productions', 'upload_source', 'TEXT');
+// The team's material from the adaptation chat, as placed on top of the footage (lib/material.js layersFor).
+addColumn('productions', 'layers', 'TEXT');
 
 export const HYPIT_DIR = path.resolve(process.env.ENGINE_HYPIT_DIR || path.join(ROOT, '..', 'production', 'hypit'));
 const HYPIT_BIN = process.env.ENGINE_HYPIT_BIN || 'hypit';
@@ -319,15 +322,27 @@ async function finish(id, outputs, cost, buildId) {
 }
 const fail = (id, e) => { log(id, e.message); run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`, String(e.message).slice(0, 600), id); };
 
+// The team's material on top (lib/material.js): placed from the production's adaptation, timed to its length, and
+// recorded on the production. A variant keeps the layers its parent had. Files that are gone are left out.
+function layersOf(p, duration) {
+  const found = p.radar_item_id && p.adaptation !== null && !p.parent_id ? adaptationOf(one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id), p.adaptation) : null;
+  const layers = p.parent_id ? (json(p.layers, []) || []).filter(l => l.start < duration - 0.3 && fs.existsSync(path.join(UPLOAD_DIR, path.basename(l.file))))
+    .map(l => ({ ...l, end: Math.min(l.end, duration) }))
+    : material.layersFor(p.radar_item_id, found?.adaptation, duration);
+  run('UPDATE productions SET layers = ? WHERE id = ?', layers.length ? JSON.stringify(layers) : null, p.id);
+  return layers;
+}
+
 // With a voice, its own small build comes first (lib/voice.js make), and the video plays the exported lines.
 async function runGenerated(id) {
   try {
     const p = get(id);
     const sc = json(p.script);
+    const layers = layersOf(p, Number(sc.duration));
     const made = p.voice_id ? await voice.make(p, sc, { runner, uploadDir: UPLOAD_DIR,
       project: lines => writeProject(id, () => hypitSource.voiceSource(lines, p.voice_id), { name: `p${id}-voice` }).runFile }) : null;
     const project = writeProject(id, ({ dir, assets }) => hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets,
-      voice: made && { lines: made.lines.map((l, i) => {
+      layers: material.copyInto(layers, path.join(dir, 'assets')), voice: made && { lines: made.lines.map((l, i) => {
         fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(dir, 'assets', `voice-${i + 1}.mp3`));
         return { ...l, src: `../assets/voice-${i + 1}.mp3` };
       }) } }));
@@ -382,7 +397,7 @@ export async function probe(file) {
 }
 
 // What Claude sees: the photo, or six frames of the video on one sheet.
-async function pictureFor(file, kind, duration) {
+export async function pictureFor(file, kind, duration) {
   const args = kind === 'photo'
     ? ['-v', 'error', '-i', file, '-vf', 'scale=w=1024:h=1024:force_original_aspect_ratio=decrease', '-frames:v', '1', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1']
     : ['-v', 'error', '-i', file, '-vf', `fps=${(6 / Math.max(1, duration)).toFixed(4)},scale=320:-2,tile=3x2`, '-frames:v', '1', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'];
@@ -491,9 +506,12 @@ export async function runUpload(id) {
     run(`UPDATE productions SET overlay = ?, title = COALESCE(NULLIF(?, ''), title), status = 'running', stage = 'rendering' WHERE id = ?`,
       JSON.stringify(overlay), ad ? '' : overlay.title, id);
     const ext = path.extname(p.upload) || (p.upload_kind === 'photo' ? '.jpg' : '.mp4');
+    const layers = layersOf(p, Number(p.duration));
+    if (layers.length) run('UPDATE productions SET stage = ? WHERE id = ?', `rendering, with ${layers.length} of your file${layers.length === 1 ? '' : 's'} on top`, id);
     const project = writeProject(id, ({ dir, assets }) => {
       fs.copyFileSync(file, path.join(dir, 'assets', `upload${ext}`));
-      return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...meta }, overlay, { assets });
+      return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...meta }, overlay,
+        { assets, layers: material.copyInto(layers, path.join(dir, 'assets')) });
     });
     const buildId = await buildVideo(id, project);
     await finish(id, await collect(get(id), buildId), costOf(p), buildId);
@@ -506,7 +524,7 @@ export const baseVideo = p => json(p?.outputs, []).find(o => o.kind === 'video' 
 export const songVideo = p => json(p?.outputs, []).find(o => o.kind === 'video' && o.song) || null;
 // What a video should have: the production's length, and sound unless it is made from a photo or a silent clip.
 export const expectFor = (p, o) => ({ duration: Number(p.duration) || null,
-  sound: Boolean(o.song) || p.kind === 'generate' || (p.upload_kind === 'video' && json(p.upload_meta, {}).audio === true) });
+  sound: Boolean(o.song) || p.kind === 'generate' || (p.upload_kind === 'video' && json(p.upload_meta, {}).audio === true) || (json(p.layers, []) || []).some(l => l.sound) });
 
 // Checks the videos among `outputs` (only the file `only` when given, keeping the earlier results) and makes the contact
 // sheet of the video without the song when there is none yet. Returns the outputs, with the sheet, and the qa record.
@@ -730,8 +748,8 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
     VALUES (?, ?, ?, ?, ?, ?, ${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation, parent.brief, userId, ...vals).lastInsertRowid);
   if (!spec.free) {
     const mascot = parent.kind === 'generate' ? parent.mascot : 0;
-    return Array.from({ length: n }, () => insert(['kind', 'title', 'mascot', 'duration', 'script_status', 'status', ...SONG],
-      ['generate', parent.title, mascot, nearestDuration(Number(parent.duration) || 10), 'pending', 'draft', ...songOf(parent)]));
+    return Array.from({ length: n }, () => insert(['kind', 'title', 'mascot', 'duration', 'script_status', 'status', 'layers', ...SONG],
+      ['generate', parent.title, mascot, nearestDuration(Number(parent.duration) || 10), 'pending', 'draft', parent.layers, ...songOf(parent)]));
   }
   const footage = footageOf(parent);
   if (!footage && parent.kind === 'generate') throw new Error('This video was made before its footage without text was kept, so only a new style can vary it.');
@@ -739,9 +757,11 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
   const kind = parent.kind === 'generate' ? 'video' : parent.upload_kind;
   const meta = parent.kind === 'generate' ? await probe(path.join(UPLOAD_DIR, footage)) : json(parent.upload_meta, {});
   if (variantsBusy(parent.id)) throw new Error('Variants of this video are still being made. Wait for them to finish.');
-  return Array.from({ length: n }, (_, i) => insert(['kind', 'title', 'duration', 'upload', 'upload_kind', 'upload_meta', 'status', 'stage', 'variant_note', ...SONG],
+  // A generated video's footage without text already shows the team's material; an upload's own file does not.
+  const layers = parent.kind === 'generate' ? null : parent.layers;
+  return Array.from({ length: n }, (_, i) => insert(['kind', 'title', 'duration', 'upload', 'upload_kind', 'upload_meta', 'status', 'stage', 'variant_note', 'layers', ...SONG],
   ['variant', parent.title, parent.duration, linkUpload(footage, 'src'), kind, JSON.stringify(meta), 'writing', 'Claude is writing the variants',
-    axis === 'offer' ? `€${claude.VOUCHERS[i % claude.VOUCHERS.length]} sign-up voucher` : null, ...songOf(parent)]));
+    axis === 'offer' ? `€${claude.VOUCHERS[i % claude.VOUCHERS.length]} sign-up voucher` : null, layers, ...songOf(parent)]));
 }
 
 // One Claude call for the batch (`rows` are the variants to write), then one swap test over their hooks.
@@ -789,9 +809,11 @@ async function renderVariant(id) {
     const p = get(id);
     run(`UPDATE productions SET status = 'running', stage = 'rendering', error = NULL WHERE id = ?`, id);
     const ext = path.extname(p.upload) || (p.upload_kind === 'photo' ? '.jpg' : '.mp4');
+    const layers = layersOf(p, Number(p.duration));
     const project = writeProject(id, ({ dir, assets }) => {
       fs.copyFileSync(path.join(UPLOAD_DIR, p.upload), path.join(dir, 'assets', `upload${ext}`));
-      return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...json(p.upload_meta, {}) }, json(p.overlay), { assets });
+      return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...json(p.upload_meta, {}) }, json(p.overlay),
+        { assets, layers: material.copyInto(layers, path.join(dir, 'assets')) });
     });
     const buildId = await buildVideo(id, project);
     const outputs = await collect(get(id), buildId);

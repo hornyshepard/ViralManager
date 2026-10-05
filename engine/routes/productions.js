@@ -16,7 +16,7 @@ import { framePrompt, shotPrompt } from '../lib/hypit-source.js';
 import * as song from '../lib/song.js';
 import * as swaptest from '../lib/swaptest.js';
 import { spawn } from '../lib/jobs.js';
-import { briefView } from '../lib/adapt.js';
+import { briefView, mediaList } from '../lib/adapt.js';
 import * as reframe from '../lib/reframe.js';
 import { voiceCard, voiceCost } from './voice.js';
 import { draftCard } from './posting.js';
@@ -43,6 +43,15 @@ const uploadSong = multer({
 });
 
 const usd = x => (x === null || x === undefined ? '–' : `$${Number(x).toFixed(2)}`);
+// The team's material from the adaptation chat, as it was placed on this video (lib/material.js layersFor).
+const volumeOf = g => (g <= 0.35 ? 'low' : g >= 1 ? 'high' : 'normal');
+function layersCard(p) {
+  const layers = json(p.layers, []) || [];
+  if (!layers.length) return '';
+  return html`<section class="card"><h2>Your material on top</h2>
+    ${mediaList(layers.map(l => ({ ...l, from_s: l.from, volume: volumeOf(l.gain) })))}
+    <p class="small muted">From the adaptation chat, on top of the footage, which stays underneath; the words stay above it.${p.kind === 'generate' ? ' The footage without text keeps it too, so its variants show it.' : ''}</p></section>`;
+}
 const STATUS = { draft: ['shot list', 'muted'], writing: ['writing', 'warn'], running: ['in production', 'warn'], done: ['ready', 'ok'], error: ['failed', 'bad'] };
 const CAROUSEL = { draft: ['draft', 'muted'], running: ['drawing', 'warn'] };
 export const statusPill = p => {
@@ -350,6 +359,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         ? 'The engine checks it every few seconds and exports the video once Hypit has finished it. Nothing new is paid.'
         : 'A video takes about 2 minutes per shot: the first frames, then the clips one at a time, then a local render.'}</p>` : ''}</section>` : ''}
     ${outputsView(p)}
+    ${layersCard(p)}
     ${reframe.card(p)}
     ${draftCard(p)}
     ${iterateCard(p)}
