@@ -83,10 +83,18 @@ function own(id) {
   return p;
 }
 
-// The Offer section's own lines (the rulebook, "Offer: what only FeedMe does"): the reasons a static may give.
+// The Offer section's own lines (the rulebook, "Offer: what only FeedMe does"): the reasons a static may give. The section
+// is prose, so it is cut into sentences; the rulebook's own notes ("(Confirmed, 4 Oct 2026.)", "(to confirm) ...") and a
+// leading label ("Group ordering: ") never reach a picture, and the lines about the section itself (where, how ads compare)
+// are left out. Fewer than three is fine: the person writes the rest.
 export function offerLines() {
   const r = one(`SELECT rule FROM brand_rules WHERE section = 'Offer: what only FeedMe does'`);
-  return String(r?.rule || '').split(/\n|;/).map(l => l.replace(/^\s*[-•*\d.)]+\s*/, '').trim()).filter(l => l && l.length <= MAX.point);
+  return String(r?.rule || '').replace(/\((?:confirmed|verified)[^)]*\)/gi, '').split(/\n|;|(?<=[.!?])\s+/)
+    .map(l => l.replace(/^\s*[-•*\d.)]+\s*/, '').trim())
+    .filter(l => l && !/\(to confirm\)/i.test(l) && !/^(where|in ads|since)\b/i.test(l) && !/\bother delivery apps\b/i.test(l))
+    .map(l => l.replace(/^[A-Z][\w ]{0,30}:\s+/, ''))
+    .map(l => l[0].toUpperCase() + l.slice(1))
+    .filter(l => l.length <= MAX.point);
 }
 const offerText = () => all(`SELECT rule FROM brand_rules WHERE section LIKE 'Offer%'`).map(r => r.rule).join('\n');
 
