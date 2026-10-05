@@ -178,6 +178,17 @@ if (!one('SELECT id FROM users LIMIT 1')) {
   run('INSERT INTO users (name, role, api_token) VALUES (?, ?, ?)', 'Alina', 'editor', token());
 }
 
+// The team decides and always has a veto (Dumitru, 5 Oct 2026): the machine warns, it never forbids. Three rows were
+// seeded as fixed red lines, went into every prompt, and on 4 Oct made the adaptation chat refuse a clip the team asked
+// for. They are cautions now: [the seed's red line, the caution that replaces it].
+export const CAUTIONS = [
+  ['No footage or audio from other creators. We keep the mechanism and remake it original.',
+    'Reusing another creator\'s footage or audio: check the rights first. The team decides.'],
+  ['We never present an AI-generated person as a real customer.',
+    'An AI-generated person shown as a real customer can mislead viewers. The team decides.'],
+  ['Realistic AI content gets the TikTok AI label.',
+    'TikTok asks for its AI label on realistic AI content. The team decides.'],
+];
 const SEED_RULES = [
   ['Trait 1', 'We are ___, not ___.', '', '', 'to fill'],
   ['Trait 2', 'We are ___, not ___.', '', '', 'to fill'],
@@ -190,9 +201,7 @@ const SEED_RULES = [
   ['Code: typeface', 'Barlow Condensed.', '', '', 'to confirm'],
   ['Code: slogan', '"Stop scrolling. Just eat."', '', '', 'to confirm'],
   ['Code: recurring format', '1–2 named formats that come back every week.', '', '', 'to create'],
-  ['Red line', 'No footage or audio from other creators. We keep the mechanism and remake it original.', '', '', 'fixed'],
-  ['Red line', 'We never present an AI-generated person as a real customer.', '', '', 'fixed'],
-  ['Red line', 'Realistic AI content gets the TikTok AI label.', '', '', 'fixed'],
+  ...[0, 1, 2].map(i => ['Caution', CAUTIONS[i][1], '', '', 'to confirm']),
   ['Red line', 'We laugh at situations, not at people.', '', '', 'to confirm'],
   ['Final test', 'Would you send this to your group chat without feeling used by a brand?', '', '', 'fixed'],
 ];
@@ -229,6 +238,18 @@ export function tidyRulebook() {
   return { added: have.size ? missing.length : 0, cleaned: dirty.length };
 }
 tidyRulebook();
+
+// Once, for a rulebook seeded before 5 Oct 2026: a red line still word for word as seeded, and still 'fixed', becomes
+// its caution, 'to confirm'. A row the team has edited is left as it is. A new rulebook version records the change.
+export function softenRedLines() {
+  let changed = 0;
+  for (const [was, now] of CAUTIONS) {
+    changed += Number(run(`UPDATE brand_rules SET section = 'Caution', rule = ?, status = 'to confirm' WHERE section = 'Red line' AND rule = ? AND status = 'fixed'`, now, was).changes);
+  }
+  if (changed) snapshotBrand(null);
+  return changed;
+}
+softenRedLines();
 
 export function snapshotBrand(userId) {
   const rules = all('SELECT section, rule, yes_example, no_example, status FROM brand_rules ORDER BY position');

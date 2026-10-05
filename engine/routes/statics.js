@@ -14,6 +14,7 @@ import * as production from '../lib/production.js';
 import * as statics from '../lib/statics.js';
 import * as reframe from '../lib/reframe.js';
 import * as carousel from '../lib/carousel.js';
+import * as overrides from '../lib/overrides.js';
 import { spawn } from '../lib/jobs.js';
 import { statusPill } from './productions.js';
 
@@ -48,7 +49,7 @@ function pictureRow(p, d, slot, choices, locked) {
     <div class="slide-pic">${pic ? html`<img src="${thumb(p, slot)}" alt="${statics.SLOTS[slot]}" loading="lazy">` : html`<div class="slide-empty small muted">No picture yet</div>`}</div>
     <div class="stack">
       <div class="row between"><b>${statics.SLOTS[slot]}</b>${pic ? html`<button class="link danger small" name="action" value="remove:${slot}" ${locked ? raw('disabled') : ''}>Remove</button>` : ''}</div>
-      ${pic?.from ? html`<p class="small">A still from <a href="/productions/${pic.from.production}">#${pic.from.production}${from?.title ? ` ${from.title}` : ''}</a> at ${pic.from.at} s${pic.ai ? html` · <span class="warn-text">AI-made footage</span>` : ''}.</p>`
+      ${pic?.from ? html`<p class="small">A still from <a href="/productions/${pic.from.production}">#${pic.from.production}${from?.title ? ` ${from.title}` : ''}</a> at ${pic.from.at} s${pic.ai ? html` · <span class="warn-text">AI-made footage</span>` : ''}${pic.original ? html` · <span class="warn-text">another creator's video</span>` : ''}.</p>`
       : pic ? html`<label class="check small"><input type="checkbox" name="ai_${slot}" value="1" ${pic.ai ? raw('checked') : ''}> AI-generated picture</label>` : ''}
       <div class="grid-form slide-opts">
         <label>${pic ? 'Another picture' : 'Upload a picture'} <input type="file" name="picture_${slot}" accept="image/jpeg,image/png,image/webp,image/heic,.heic"></label>
@@ -86,7 +87,9 @@ const adCopy = (p, d) => (d.ad ? html`<section class="card"><h2>The ad's copy</h
 function designForm(p, d) {
   const w = d.words;
   const locked = p.status === 'running';
-  const { blocking, warnings } = statics.checks(d);
+  const { blocking, cautions, warnings } = statics.checks(d);
+  const anyway = cautions.length > 0;
+  const past = overrides.last('static_draw', p.id);
   const choices = statics.stillChoices(p.radar_item_id);
   const ai = statics.anyAi(d);
   return html`<form method="post" action="/productions/${p.id}/static" enctype="multipart/form-data" class="card stack" id="design">
@@ -103,18 +106,18 @@ function designForm(p, d) {
       <label>Label on the first photo (Before and after) <input name="before" value="${w.before}" maxlength="24"></label>
       <label>Label on the second photo <input name="after" value="${w.after}" maxlength="24"></label>
     </div>
-    <p class="small muted">${w.voucher ? `With a voucher, every image says: "${statics.voucherLine(w.voucher)}" ` : ''}An ad names only its own voucher value, never "up to".</p>
+    <p class="small muted">${w.voucher ? `With a voucher, every image says: "${statics.voucherLine(w.voucher)}" ` : ''}The checks warn when the words name another amount or "up to". You decide.</p>
 
     <h2>Comment reply</h2>
     <div class="grid-form">
       <label>Their handle <input name="comment_handle" value="${d.comment.handle}" maxlength="30" placeholder="e.g. jip.eats"></label>
       <label class="span2">The comment, pasted as it was written <textarea name="comment_text" rows="2" maxlength="220">${d.comment.text}</textarea></label>
-      <label class="check span2"><input type="checkbox" name="comment_real" value="1" ${d.comment.real ? raw('checked') : ''}> This is a real comment someone left on our post. We never write one ourselves.</label>
+      <label class="check span2"><input type="checkbox" name="comment_real" value="1" ${d.comment.real ? raw('checked') : ''}> This is a real comment someone left on our post, pasted as it was written.</label>
     </div>
 
     <h2>Pictures</h2>
     <ol class="plain slides-edit">${Object.keys(statics.SLOTS).map(slot => pictureRow(p, d, slot, choices, locked))}</ol>
-    <p class="small muted">Use only pictures that are ours or free to use. No AI person shown as a customer. A still comes from the video's footage without words when there is one.</p>
+    <p class="small muted">Check that a picture is ours or free to use. An AI person shown as a customer can mislead viewers: the team decides. A still comes from the video's footage without words when there is one.</p>
 
     <h2>Layouts and sizes</h2>
     <div class="grid-form">${Object.entries(statics.LAYOUTS).map(([k, l]) => html`<label class="check"><input type="checkbox" name="layout" value="${k}" ${d.layouts.includes(k) ? raw('checked') : ''}>
@@ -130,9 +133,11 @@ function designForm(p, d) {
     <p class="small muted">In 9:16 the words stay out of the top 14% and the bottom 35%, and clear of the buttons on the right. 4:5 and 1:1 keep a margin.</p>
 
     ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
-    ${warnings.length ? html`<ul class="small warn-text">${warnings.map(x => html`<li>${x}</li>`)}</ul>` : ''}
+    ${cautions.length || warnings.length ? html`<ul class="small warn-text" id="warnings">${[...cautions, ...warnings].map(x => html`<li>${x}</li>`)}</ul>` : ''}
+    ${anyway ? html`<p class="small">These are warnings, not rules: the team decides. "Draw anyway" draws it as it is and records who chose it.</p>` : ''}
+    ${past ? html`<p class="small muted">Last drawn past its warnings by ${overrides.byLine(past)}.</p>` : ''}
     <div class="form-actions row">
-      <button class="primary" name="action" value="draw" ${locked ? raw('disabled') : ''}>Draw</button>
+      <button class="primary" name="action" value="${anyway ? 'draw_anyway' : 'draw'}" ${locked ? raw('disabled') : ''}>${anyway ? 'Draw anyway' : 'Draw'}</button>
       <button name="action" value="save" ${locked ? raw('disabled') : ''}>Save</button>
       ${carousel.ready() ? html`<span class="small muted">${d.layouts.length * d.sizes.length} image${d.layouts.length * d.sizes.length === 1 ? '' : 's'}, about a second or two each, free.</span>`
       : html`<span class="small bad-text">Drawing needs Google Chrome on this machine.</span>`}
@@ -194,8 +199,8 @@ adFormats.post('/productions/:id/static', requireUser, uploadPictures.any(), asy
     else if (act === 'still') {
       await statics.takeStill(id, slot, { from: Number(req.body[`still_from_${slot}`]), at: req.body[`still_at_${slot}`] });
       notes.push('The still is taken');
-    } else if (act === 'draw') {
-      spawn(statics.startDraw(id));
+    } else if (act === 'draw' || act === 'draw_anyway') {
+      spawn(statics.startDraw(id, { anyway: act === 'draw_anyway', userId: req.user.id }));
       return back(res, `/productions/${id}`, [...notes, 'Drawing the statics. The page updates by itself.'].join('. '));
     }
     back(res, `/productions/${id}#design`, [...notes, 'Saved.'].join('. '));

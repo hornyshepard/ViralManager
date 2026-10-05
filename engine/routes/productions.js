@@ -16,6 +16,7 @@ import * as shotlist from '../lib/shots.js';
 import { framePrompt, shotPrompt } from '../lib/hypit-source.js';
 import * as song from '../lib/song.js';
 import * as swaptest from '../lib/swaptest.js';
+import * as overrides from '../lib/overrides.js';
 import { spawn } from '../lib/jobs.js';
 import { briefView, mediaList } from '../lib/adapt.js';
 import * as reframe from '../lib/reframe.js';
@@ -199,9 +200,11 @@ function songCard(p) {
   const tiktok = kind === 'tiktok' ? { title: p.song_title, url: p.song_url } : hint || {};
   const mixed = production.songVideo(p);
   const by = p.song_rights_by ? one('SELECT name FROM users WHERE id = ?', p.song_rights_by)?.name : null;
+  const songSkip = !by && kind === 'file' ? overrides.last('song_rights', p.id) : null;
   return html`<section class="card" id="song"><h2>Song</h2>
     ${kind === 'tiktok' ? tiktokSound(p)
     : kind === 'file' ? html`<p><b>Song file:</b> ${p.song_title}, from ${p.song_start || 0} s. ${song.levelOf(p.song_gain).label}.${by ? ` Rights confirmed by ${by}.` : ''}</p>
+      ${!by && songSkip ? html`<p class="small warn-text">Rights not ticked: saved by ${overrides.byLine(songSkip)}. Check that you may use it before posting.</p>` : ''}
       <audio controls preload="none" src="/productions/${p.id}/song"></audio>
       ${p.status === 'done' && production.baseVideo(p) ? html`<form method="post" action="/productions/${p.id}/mix" class="row">
           <button class="primary">${mixed ? 'Mix the song again' : 'Mix the song'}</button>
@@ -225,7 +228,8 @@ function songCard(p) {
         <label>Name (optional) <input name="song_title" value="${kind === 'file' ? p.song_title : ''}" maxlength="200"></label>
         <label>Start in the song, in seconds <input name="song_start" type="number" min="0" step="0.1" value="${kind === 'file' ? p.song_start || 0 : 0}"></label>
         <label>Level <select name="song_gain">${song.LEVELS.map(l => html`<option value="${l.gain}" ${kind === 'file' && song.levelOf(p.song_gain).gain === l.gain ? raw('selected') : ''}>${l.label}</option>`)}</select></label>
-        <label class="check"><input type="checkbox" name="rights" value="1" ${kind === 'file' ? '' : raw('required')}> We have the rights to use this song</label>
+        <label class="check"><input type="checkbox" name="rights" value="1"> We have the rights to use this song</label>
+        <p class="small muted">Optional: without the tick the song is saved with a warning, and the page records who saved it.</p>
         <button>${kind === 'file' ? 'Save the song file' : 'Use this song file'}</button>
       </form>
     </div>
@@ -466,14 +470,15 @@ productions.post('/productions/upload', requireUser, uploadMedia.single('file'),
   }
 });
 
-// The song: anyone logged in may set it. A file needs the rights tick; a refused or failed file is deleted at once.
+// The song: anyone logged in may set it. The rights tick is optional (a warning without it); a refused or failed file is
+// deleted at once.
 productions.post('/productions/:id/song', requireUser, uploadSong.single('song'), async (req, res) => {
   const id = Number(req.params.id);
   try {
     if (req.songRefused) throw new Error('That file type is not accepted: use mp3, m4a, wav or aac.');
-    await production.setSong(id, { kind: req.body.song_kind, title: req.body.song_title, url: req.body.song_url, start: req.body.song_start,
+    const warning = await production.setSong(id, { kind: req.body.song_kind, title: req.body.song_title, url: req.body.song_url, start: req.body.song_start,
       gain: req.body.song_gain, rights: req.body.rights === '1' }, req.file || null, req.user.id);
-    back(res, `/productions/${id}#song`, req.body.song_kind === 'none' ? 'The song is removed.' : 'The song is saved.');
+    back(res, `/productions/${id}#song`, req.body.song_kind === 'none' ? 'The song is removed.' : `The song is saved.${warning ? ` ${warning}` : ''}`);
   } catch (e) {
     if (req.file) fs.rmSync(req.file.path, { force: true });
     back(res, `/productions/${id}#song`, e.message, true);

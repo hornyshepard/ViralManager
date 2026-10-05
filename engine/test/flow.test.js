@@ -190,14 +190,17 @@ test('whole loop, end to end', async () => {
   const v3 = await mk(ids[2], 'Same 3', 'Meta Ads', null);
 
   // -------- drafts, simulated post, link, pull
-  // The assets were uploaded as "Made with AI": a draft goes only with the AI label tick, and the tick is recorded.
-  assert.match(errMsg(await post(`/variants/${v1}/publish`, A)), /AI label/);
-  assert.equal(one('SELECT publish_id FROM variants WHERE id = ?', v1).publish_id, null, 'refused on the server, nothing sent');
+  // The assets were uploaded as "Made with AI": the AI label tick is optional. Without it the draft still goes, with
+  // a warning, and the send is recorded as an override; with it, the tick is recorded.
+  assert.match(okMsg(await post(`/variants/${v1}/publish`, A)), /This looks AI-made: TikTok asks for its AI label on realistic AI content\. You decide\./);
+  assert.equal(one('SELECT ai_label_tick FROM variants WHERE id = ?', v1).ai_label_tick, 0, 'sent without the tick');
+  assert.ok(one(`SELECT id FROM overrides WHERE kind = 'variant_ai_label' AND ref_id = ?`, v1), 'the override, with who and when');
+  await post(`/variants/${v2}/publish`, A, { ai_label: '1' });
+  assert.equal(one('SELECT ai_label_tick FROM variants WHERE id = ?', v2).ai_label_tick, 1, 'ticked');
   for (const v of [v1, v2]) {
-    await post(`/variants/${v}/publish`, A, { ai_label: '1' });
     const pid = one('SELECT publish_id FROM variants WHERE id = ?', v).publish_id;
     assert.ok(pid);
-    assert.ok(one('SELECT ai_label_at FROM variants WHERE id = ?', v).ai_label_at, 'who ticked the AI label, and when');
+    assert.ok(one('SELECT ai_label_at FROM variants WHERE id = ?', v).ai_label_at, 'who sent it, and when');
     assert.match(okMsg(await post(`/variants/${v}/status`, A)), /SEND_TO_USER_INBOX/);
     await post(`/variants/${v}/simulate`, A);
     assert.match(okMsg(await post(`/variants/${v}/status`, A)), /PUBLISH_COMPLETE/);

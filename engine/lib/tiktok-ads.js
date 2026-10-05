@@ -84,7 +84,7 @@ export function build(u, set, opts = {}) {
     const post = postIdOf(piece.p);
     if (!post) blockers.push(`Ad ${n}: piece #${piece.id} has no TikTok post id yet. Post it, then store its id.`);
     if (!a.creative.spark) notes.push(`Ad ${n} was not marked Spark by Claude; it is planned as a Spark Ad (open decision 2).`);
-    if (piece.ai) notes.push(`Ad ${n}: piece #${piece.id} is AI-made. Its post must carry TikTok's AI label.`);
+    if (piece.ai) notes.push(`Ad ${n}: piece #${piece.id} is AI-made. TikTok asks for its AI label on realistic AI content.`);
     ads.push({ n, a, piece, post });
   }
   if (!first.length) blockers.push('The ad set has no first split test.');

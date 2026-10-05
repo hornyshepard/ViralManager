@@ -129,7 +129,7 @@ function soundCard(p) {
       <label>Name (optional) <input name="song_title" value="${kind === 'file' ? p.song_title : ''}" maxlength="200"></label>
       <label>Start in the song, in seconds <input name="song_start" type="number" min="0" step="0.1" value="${kind === 'file' ? p.song_start || 0 : 0}"></label>
       <label>Level <select name="song_gain">${song.LEVELS.map(l => html`<option value="${l.gain}" ${kind === 'file' && song.levelOf(p.song_gain).gain === l.gain ? raw('selected') : ''}>${l.label}</option>`)}</select></label>
-      <label class="check span2"><input type="checkbox" name="rights" value="1" ${kind === 'file' ? '' : raw('required')}> We have the rights to use this song (ours, or free of copyright)</label>
+      <label class="check span2"><input type="checkbox" name="rights" value="1"> We have the rights to use this song (ours, or free of copyright). Optional: without it, a warning.</label>
       <div class="span2 form-actions"><button class="primary">${kind === 'file' ? 'Save the song' : 'Use this song'}</button>
         <span class="small muted">It goes into the video version when you make it.</span></div></form>
     <details><summary class="small">Or a TikTok sound for the photo post</summary>
