@@ -169,6 +169,8 @@ export function anchorRule(anchor, { mascot = false } = {}) {
 
 export async function analyzeRadarItem(item, brand, pack = null, images = [], kbNotes = []) {
   const hasPack = pack && !pack.failed;
+  // An account study (Brands → Study) is read for its format only: adaptations come from the curator's saves.
+  const study = item.signal === 'study';
   if (modes.claude === 'demo') {
     const facts = hasPack
       ? `${pack.duration}s, ${pack.cuts} cuts (${pack.avg_shot_s}s per shot), ${pack.music?.verdict || 'no audio'}, ${pack.speech?.words ?? 0} spoken words${pack.creator ? `, ${pack.creator.outlier}x the creator's median views` : ''}`
@@ -182,7 +184,7 @@ export async function analyzeRadarItem(item, brand, pack = null, images = [], kb
       keep: '[demo] The setup → payoff structure and the rhythm.',
       avoid: "[demo] The creator's footage, sound and voice.",
       weak_points: ['[demo] –'],
-      adaptations: [
+      adaptations: study ? [] : [
         { title: '[demo] FeedMe version', hook: '[demo] POV: the group chat says "anything"', beats: '[demo] setup · twist · FeedMe end card', why: `[demo] Fits "${item.territory || 'Other'}".`, mascot: false },
         { title: '[demo] BLOB version', hook: '[demo] BLOB stares at an empty fridge', beats: '[demo] fridge · swipe · food arrives', why: '[demo] The mascot carries the deadpan.', mascot: true },
       ],
@@ -204,7 +206,7 @@ export async function analyzeRadarItem(item, brand, pack = null, images = [], kb
   const r = await ask(`${RULEBOOK}
 ${brand}
 
-A ${item.platform === 'instagram' ? 'Instagram post' : 'TikTok'} saved by the brand's curator:
+A ${item.platform === 'instagram' ? 'Instagram post' : 'TikTok'} ${study ? 'from an account the team studies, not saved by the curator' : "saved by the brand's curator"}:
 - URL: ${item.url}
 - Creator: ${item.author_name || 'unknown'}
 - Caption / title: ${item.title || 'not available'}
@@ -220,13 +222,15 @@ format_name (short, memorable name for the format), format_definition (2-3 sente
 mechanics (why it holds attention, which loop it opens, which emotion, what the viewer does at the end),
 hook {visual, verbal, on_screen_text (exact text visible in the first seconds), why}, structure (array of {t, block (one of: ${anatomy.BEATS.join(', ')}), what, job}, 3-6 beats with real timings),
 keep (what we keep in an original remake), avoid (what we must not take: footage, sound, voice, characters), weak_points (array),
-adaptations (array of exactly 3 FeedMe versions, the strongest first: {title, hook (in English, 5-12 words, sounds spoken), beats (3-5 beats), why, mascot (true when BLOB, the illustrated mascot, would carry this version better than people; false when people, food or places should)}),
+adaptations (${study ? 'an empty array: this is an account study, read for its format only'
+  : 'array of exactly 3 FeedMe versions, the strongest first: {title, hook (in English, 5-12 words, sounds spoken), beats (3-5 beats), why, mascot (true when BLOB, the illustrated mascot, would carry this version better than people; false when people, food or places should)}'}),
 note_check {verdict: "matches" | "partly" | "does not match", comment: does the video support the curator's note, and what the note missed},
 fit_score (1-5 against the rulebook), basis (what you actually used: frames, transcript, measurements, caption, note),
 kb_refs (array of knowledge-base ids used in the adaptations),
 ${anatomy.spec()}`, { maxTokens: 4500, images, task: 'analysis' });
   const a = cleanAnalysis(r);
   a.kb_refs = validRefs(a.kb_refs, kbNotes);
+  if (study) a.adaptations = [];
   return a;
 }
 

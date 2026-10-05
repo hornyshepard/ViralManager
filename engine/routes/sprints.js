@@ -361,17 +361,16 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <p><b>Caption:</b> ${sc.caption}</p><p><b>End card:</b> ${sc.cta}</p>
         ${scIssues.length ? html`<ul class="small bad-text">${scIssues.map(i => html`<li>${i}</li>`)}</ul>` : html`<p class="small">Timing and copy checks pass.</p>`}
         ${scRealism.length ? html`<details><summary class="small">${scRealism.length} realism check${scRealism.length > 1 ? 's' : ''} before generating</summary><ul class="small muted">${scRealism.map(i => html`<li>${i}</li>`)}</ul></details>` : ''}
-        <p class="row">${sc.locked ? html`<a class="button" href="/concepts/${c.id}/shots.json">Download the shot list</a>` : ''}
-          ${sc.duration <= 10 ? html`<a class="button" href="/concepts/${c.id}/campaign.json">Download for make_videos.py</a>` : ''}</p>
-        ${sc.duration > 10 ? html`<p class="small muted">A Runway take is at most 10 s, so a ${sc.duration} s script is not exported as one campaign item.${sc.locked ? ' The shot list makes it shot by shot.' : ''}</p>` : ''}
+        ${sc.locked ? html`<p class="row"><a class="button" href="/concepts/${c.id}/shots.json">Download the shot list</a></p>` : ''}
         ${sc.shots.length && !sc.locked ? html`<p class="small muted">Written before the shot list existed: write the script again for the lock and one prompt per shot.</p>` : ''}` : ''}
     </section>` : ''}
     ${conceptProduction.canProduce(c) || made ? html`<section class="card" id="video"><div class="card-head"><h2>Video</h2>
         ${canMake ? produceForm(c.id, made, sc?.duration || 10) : ''}</div>
       ${made ? productionLine(made) : ''}
       ${made && !canMake ? html`<p class="small"><a href="/productions/${made.id}">Open the production</a></p>` : ''}
+      ${made ? html`<p class="small"><a href="/units/c${c.id}">Its content unit</a>: every piece made from this concept, its variants and the showcase.</p>` : ''}
       ${canMake ? html`<p class="small muted">Claude writes the shot list from this concept in one call. Its page then shows the estimate, and Dumitru approves the spend before anything is generated. BLOB is in it only when you tick it.</p>` : ''}
-      ${c.status === 'brand_ok' ? html`<p class="small muted">Make it before the panel round opens: the panel then votes on the video.</p>` : ''}
+      ${c.status === 'brand_ok' ? html`<p class="small muted">Make it before the panel round opens: the panel then votes on the video. While the video is being made, the concept waits for it.</p>` : ''}
     </section>` : ''}
     ${votes.length ? html`<section class="card"><h2>Votes</h2>
       <ul class="plain">${votes.map(v => html`<li>Gate ${v.gate} · ${v.name || v.first_name || 'deleted member'}: ${v.vote ? 'YES' : 'NO'}${v.score ? ` · ${v.score}/5` : ''}${v.reason ? ` · "${v.reason}"` : ''}</li>`)}</ul>
@@ -429,7 +428,8 @@ sprints.post('/concepts/:id/produce', requireUser, (req, res) => {
 
 const exportId = (s, c) => `fm-s${String(s.number).padStart(2, '0')}-c${c.id}`;
 
-// The script as one campaign.json item for make_videos.py (the ViralManager video pipeline).
+// The script as one campaign.json item, in the shape of the old make_videos.py pipeline. Its button is gone (video_pipeline/
+// is not in the repository): "Make the video" above makes the video. The download stays for scripts that read the shape.
 sprints.get('/concepts/:id/campaign.json', requireUser, (req, res) => {
   const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
   const sc = c && json(c.script, null);
