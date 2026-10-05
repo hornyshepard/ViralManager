@@ -1,7 +1,8 @@
 // Content units (lib/ads.js): one page per Radar save with the whole chain on it, from the original to the ads.
 // - /units: the saves that have adaptations or productions, newest first, with counts;
 // - /units/:id: the original, the adaptations, every piece and its variants with players and downloads, the ad suggestions;
-// - /units/:id?view=showcase: only the finished pieces, best first, with their hook and anchor, and the ads: for the team.
+// - /units/:id?view=showcase: only the finished pieces, best first, with their hook and anchor, and the ads: for the team;
+// - /units/:id/ad-plan: the TikTok Ads requests for the first split test, as a dry run (lib/tiktok-ads.js). Read-only.
 // Files are served by the production routes (/productions/:id/file/:n) and the Radar's frames (/radar/:id/media/:file).
 import { Router } from 'express';
 import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '../lib/html.js';
@@ -10,8 +11,9 @@ import { json } from '../lib/db.js';
 import { modes } from '../lib/config.js';
 import * as ads from '../lib/ads.js';
 import * as winning from '../lib/winning.js';
+import * as tiktokAds from '../lib/tiktok-ads.js';
 import { AD_FORMATS, AD_COUNT } from '../lib/claude.js';
-import { badge, anchorText } from '../lib/swaptest.js';
+import { badge, anchorText, rewriteNote } from '../lib/swaptest.js';
 import { statusPill } from './productions.js';
 import { labelText, ticked } from '../lib/ailabel.js';
 import { sourceLabel } from '../lib/production.js';
@@ -133,7 +135,7 @@ function adCard(a, n, verdict, examples, u, setId) {
         ${a.creative.safe_zone ? html`<span class="muted">${a.creative.safe_zone}</span>` : ''}</dd>
       <dt>AI label</dt><dd>${a.disclosure.ai_label ? html`<span class="pill warn">yes</span> AI-generated footage` : 'no'}</dd>
       ${a.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(a)}</dd>` : ''}
-      <dt>Swap test</dt><dd>${badge(verdict)}</dd>
+      <dt>Swap test</dt><dd>${badge(verdict)}${a.swap_rewrite ? html`<br>${rewriteNote(a.swap_rewrite)}` : ''}</dd>
       <dt>Test</dt><dd>${a.test.variable} against ${a.test.against}, equal budgets · ${a.test.metric}<br><span class="muted">Kill: ${a.test.kill_rule}</span></dd>
     </dl>
     ${based.length ? html`<div class="based"><p class="small"><b>Based on</b>${a.why_based ? `: ${a.why_based}` : ''}</p><ul class="examples">${based.map(exampleView)}</ul></div>`
@@ -165,6 +167,7 @@ function adSet(set, u) {
   return html`<div class="ad-plan">
       <h3>Test plan</h3>
       <p><b>Launch first, as one split test:</b> ${join(plan.first)}.${plan.why ? ` ${plan.why}` : ''}</p>
+      ${plan.first.length ? html`<p class="small"><a class="button small" href="/units/${u.id}/ad-plan?set=${set.id}">Ad plan (dry run)</a> The TikTok Ads requests for this split test, all paused. Nothing is sent.</p>` : ''}
       ${plan.order.length ? html`<p><b>Then, in this order:</b> ${plan.order.map((n, k) => html`${k ? ' → ' : ''}${link(n)}`)}.</p>` : ''}
       <ul class="small plain">${AFTER_LAUNCH.map(x => html`<li>${x}</li>`)}</ul>
       <details><summary>Before launch</summary><ul class="small plain">${BEFORE_LAUNCH.map(x => html`<li>${x}</li>`)}</ul></details>
@@ -182,7 +185,7 @@ function adsSection(u, set, req) {
       <form method="post" action="/units/${u.id}/ads" class="row">
         <label class="inline">Ads <select name="count">${[4, 6, 8, 10].filter(n => n >= AD_COUNT.min && n <= AD_COUNT.max).map(n => html`<option value="${n}" ${n === ads.DEFAULT_COUNT ? raw('selected') : ''}>${n}</option>`)}</select></label>
         <button class="primary" ${busy ? raw('disabled') : ''}>${set ? 'Suggest ads again' : 'Suggest ads'}</button></form></div>
-    <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : 'One Claude call, about $0.05-0.15, plus a swap check of the hooks.'}
+    <p class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: the ads are placeholders, at no cost.' : 'One Claude call, about $0.05-0.15, plus a swap check of the hooks. A hook any brand could post is rewritten once.'}
       Claude reads the rulebook first (its Offer and Audience sections win), the claims note, the Learnings, the ADC notes, the winning ads that fit, the original and every piece of this unit. Nothing is published: copy what you use into TikTok Ads or Meta.</p>
     <p class="small">${libraryLine()}</p>
     ${pinnedBlock(u)}
@@ -292,6 +295,56 @@ units.get('/units/:id', requireUser, (req, res, next) => {
       ${piecesSection(u)}
       ${adsSection(u, set, req)}
     </div>`, { refresh: busy ? 5 : 0 }));
+});
+
+// ---------------------------------------------------------------- the ad plan (dry run)
+// The requests lib/tiktok-ads.js would send for the set's first split test. Read-only: no form, no call, no spend.
+const STEPS = { find: 'Find first', authorize: 'Post codes', create: 'Create, paused', read: 'Read back', 'turn on': 'Turn on, after approval', rollback: 'Rollback' };
+const requestView = r => html`<li class="ad-request">
+  <p class="small"><b>${r.method} ${r.path}</b>${r.ad ? ` · ad ${r.ad}` : ''}${r.note ? html` <span class="muted">${r.note}</span>` : ''}</p>
+  <pre>${JSON.stringify(r.body ?? r.query, null, 2)}</pre>
+  ${r.check ? html`<p class="small warn-text">To check: ${r.check}.</p>` : ''}</li>`;
+const stepList = list => Object.entries(STEPS).map(([k, label]) => {
+  const rs = list.filter(r => r.step === k);
+  return rs.length ? html`<h3>${label}</h3><ol class="plain">${rs.map(requestView)}</ol>` : '';
+});
+
+units.get('/units/:id/ad-plan', requireUser, (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
+  const u = ads.unit(req.params.id);
+  if (!u) return res.status(404).send('Not found');
+  const asked = req.query.set ? ads.get(req.query.set) : null;
+  const row = asked && asked.radar_item_id === u.id && asked.status === 'done' ? asked : ads.latest(u.id);
+  const set = row ? { ...row, data: json(row.data, { ads: [] }) } : null;
+  const plan = set ? tiktokAds.build(u, set) : null;
+  const b = plan?.budget;
+  res.send(page(req, `Ad plan (dry run) · ${titleOf(u)}`, html`${css}
+    ${pageHead({ back: [`/units/${u.id}#ads`, titleOf(u)], title: 'Ad plan (dry run)', pill: html`<span class="pill warn">nothing is sent</span>`,
+      lead: 'The TikTok Ads requests for the first split test of this unit\'s ad set. Everything is created paused, read back, and turned on only after the admin approves. Real sending needs the server and an approved TikTok Ads app.' })}
+    ${!plan ? html`<p class="empty">No ad suggestions yet, so there is no split test to plan. <a href="/units/${u.id}#ads">Suggest ads</a> first.</p>` : html`
+    <section class="card">
+      <h2>The plan</h2>
+      <dl class="dl small">
+        <dt>Split test</dt><dd>${plan.test.ads.length ? plan.test.ads.map(n => `ad ${n}`).join(' and ') : 'none'}${plan.test.why ? ` · ${plan.test.why}` : ''}</dd>
+        <dt>Objective</dt><dd>${plan.objective} · identity ${plan.identity}</dd>
+        <dt>Budget</dt><dd>${b.currency} ${b.daily_per_ad_group} a day per ad group × ${plural(b.ad_groups, 'ad group')} × ${plural(b.days, 'day')}</dd>
+        <dt>Ceiling</dt><dd><b>${b.currency} ${b.ceiling}</b> (cap ${b.currency} ${b.cap}) ${b.within_cap ? html`<span class="pill ok">within the cap</span>` : html`<span class="pill bad">above the cap</span>`}</dd>
+        <dt>Before</dt><dd>${plan.before.note}</dd>
+        <dt>After</dt><dd>${plural(plan.after.campaigns, 'campaign')}, ${plural(plan.after.ad_groups, 'ad group')}, ${plural(plan.after.ads, 'ad')}, ${plan.after.status}. Once turned on: ${plan.after.after_turn_on}.</dd>
+        <dt>Approver</dt><dd>${plan.approver.name || 'an admin'} (${plan.approver.role}), logged in with their ${plan.approver.login}</dd>
+        <dt>Idempotency key</dt><dd><code>${plan.key}</code>, in the campaign name: <code>${plan.name}</code></dd>
+      </dl>
+      ${plan.blockers.length ? html`<h3>Blocked</h3><ul class="small plain">${plan.blockers.map(x => html`<li class="bad-text">${x}</li>`)}</ul>` : ''}
+      ${plan.skipped.length ? html`<h3>Left out</h3><ul class="small plain">${plan.skipped.map(x => html`<li>${x}</li>`)}</ul>` : ''}
+      ${plan.notes.length ? html`<ul class="small plain">${plan.notes.map(x => html`<li>${x}</li>`)}</ul>` : ''}
+      <details><summary>${plural(plan.checks.length, 'field')} to check in the docs before the first real call</summary><ul class="small plain">${plan.checks.map(x => html`<li>${x}</li>`)}</ul>
+        <p class="small muted">See system/TIKTOK-ADS.md.</p></details>
+    </section>
+    <section class="card" id="requests">
+      <h2>Requests</h2>
+      <p class="small muted">${raw('{{slots}}')} are filled at send time: ids TikTok returns, post codes, the app and the ad account.</p>
+      ${stepList([...plan.requests, ...plan.turn_on, ...plan.rollback])}
+    </section>`}`));
 });
 
 // For the team: only what is finished, best first, big, with the hook and the anchor; then the ads. Inside the login.

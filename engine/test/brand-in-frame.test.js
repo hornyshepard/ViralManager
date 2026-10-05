@@ -1,0 +1,246 @@
+// FeedMe in the frame (5 Oct 2026: production #7 had nothing FeedMe in it, and the swap test said any brand could post it).
+// The anchor reaches the shot list and the words over an upload as a rule, and the brand end clip (lib/end-clip.js), the
+// team's real footage of the app, ends every generated video and its footage without text.
+// Claude is simulated (real mode, a stubbed fetch); Hypit is a fake runner, so nothing is paid.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-frame-'));
+const hypitDir = path.join(dir, 'hypit');
+for (const f of ['hypit.runtime.json', 'assets/fonts/BarlowCondensed-Bold.ttf']) {
+  fs.mkdirSync(path.dirname(path.join(hypitDir, f)), { recursive: true });
+  fs.writeFileSync(path.join(hypitDir, f), 'x');
+}
+Object.assign(process.env, {
+  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
+  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '30', APP_PASSWORD: 'test-password-only',
+  ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
+  CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+});
+
+// Clips made locally: the brand end clip and the files it must refuse.
+const make = (name, size, seconds, audio = false) => {
+  const file = path.join(dir, name);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `testsrc=size=${size}:rate=30`, ...(audio ? ['-f', 'lavfi', '-i', 'sine=frequency=440'] : []),
+    '-t', String(seconds), '-pix_fmt', 'yuv420p', ...(audio ? ['-shortest'] : []), file]);
+  return file;
+};
+const endClipFile = make('swipe.mp4', '360x640', 3, true);
+const movClip = make('swipe.mov', '360x640', 2);
+const wideClip = make('wide.mp4', '640x360', 3);
+const longClip = make('long.mp4', '360x640', 8);
+const shortClip = make('short.mp4', '360x640', 0.5);
+
+// A shot list Claude could write: two shots over 10 s, no BLOB.
+const SCRIPT = {
+  framework: 'setup-payoff', hook: 'Five people. One order.', duration: 10,
+  beats: [{ start: 0.2, end: 3.6, text: 'Five people. One order.' }, { start: 4, end: 8, text: 'One swipe each.', style: 'coral' }],
+  voice: [],
+  locked: { capture: 'handheld', light: 'one warm lamp from camera-left',
+    cast: [{ name: 'Sam', look: 'a man in his early twenties with curly dark hair and a grey hoodie' }],
+    scene: { place: 'a student kitchen at night', palette: 'cream walls, a coral mug', props: ['a coral mug', 'a charger cable', 'a tea towel'] },
+    food: [{ name: 'fries', look: 'a paper cone of thick-cut fries' }] },
+  shots: [
+    { start: 0, end: 4, action: 'Sam waits at the counter', camera: 'medium shot, static', emotion: 'bored, eyes half shut', uses: ['Sam'],
+      opening: 'Sam leans on the counter, seen at chest height', prompt: 'Sam drums his fingers on the counter, slowly', end_state: 'Sam still at the counter' },
+    { start: 4, end: 10, action: 'the fries arrive; Sam grins', camera: 'medium shot, slow push-in', emotion: 'delighted, a wide grin', uses: ['Sam', 'fries'],
+      opening: 'Sam turns to the cone of fries on the counter', prompt: 'Sam leans in toward the fries, grinning', end_state: 'Sam close to the fries' },
+  ],
+  prompt: 'Vertical 9:16, one continuous take.', caption: 'One swipe each. #FeedMe', cta: 'Stop scrolling. Just eat.',
+};
+const OVERLAY = { title: 'Group order', beats: [{ start: 0.3, end: 2.5, text: 'One swipe each.' }], cta: 'Stop scrolling. Just eat.', caption: 'One swipe each. #FeedMe', fit_note: '' };
+const realFetch = globalThis.fetch;
+const prompts = [];
+const textOf = c => (typeof c === 'string' ? c : c.find(x => x.type === 'text').text);
+globalThis.fetch = async (url, opts = {}) => {
+  if (!String(url).includes('api.anthropic.com')) return realFetch(url, opts);
+  const prompt = textOf(JSON.parse(opts.body).messages[0].content);
+  prompts.push(prompt);
+  const reply = /The team uploaded its own/.test(prompt) ? OVERLAY : SCRIPT;
+  return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(reply) }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200 });
+};
+
+const claude = await import('../lib/claude.js');
+const src = await import('../lib/hypit-source.js');
+const production = await import('../lib/production.js');
+const conceptProduction = await import('../lib/concept-production.js');
+const endClip = await import('../lib/end-clip.js');
+const { createApp } = await import('../server.js');
+const { run } = await import('../lib/db.js');
+const { UPLOAD_DIR } = await import('../lib/config.js');
+
+const builds = [];
+production.setRunner({
+  available: () => true,
+  build: async ({ runFile, onBuild }) => { builds.push(runFile); onBuild('bld_frame_1'); return 'bld_frame_1'; },
+  get: async ({ to }) => { fs.copyFileSync(endClipFile, to); return to; },
+  status: async () => ({ done: true, outcome: 'complete' }),
+});
+
+let server, base, cookie;
+before(async () => {
+  server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  const r = await realFetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+  cookie = r.headers.get('set-cookie').split(';')[0];
+});
+after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+const get = async u => { const r = await realFetch(base + u, { headers: { cookie } }); return { status: r.status, text: await r.text() }; };
+const postClip = (file, type, name = path.basename(file)) => {
+  const fd = new FormData();
+  fd.append('clip', new Blob([fs.readFileSync(file)], { type }), name);
+  return realFetch(`${base}/brand/end-clip`, { method: 'POST', redirect: 'manual', headers: { cookie }, body: fd });
+};
+const msg = r => { const q = new URL(r.headers.get('location'), base).searchParams; return { ok: q.get('ok'), err: q.get('err') }; };
+
+// ---------------------------------------------------------------- the anchor
+test('the shot list prompt names the anchor and FeedMe\'s real codes; BLOB is one only when ticked', async () => {
+  const anchor = { anchor: 'group ordering', anchor_words: 'one swipe each' };
+  await claude.writeScript({ concept: { hook: 'Five people. One order.' }, brand: 'rulebook', mascot: false, anchor });
+  const off = prompts.at(-1);
+  assert.match(off, /Its anchor \(what only FeedMe has\): group ordering \("one swipe each"\)\. The anchor must be seen or said within the piece/);
+  for (const code of claude.BRAND_CODES) assert.ok(off.includes(code), `the codes include ${code}`);
+  assert.match(off, /"feed me pls, thanks"/);
+  assert.match(off, /the end card "Stop scrolling\. Just eat\."/);
+  assert.match(off, /never show a phone screen or a logo/, 'AI shots still show no screen');
+  assert.doesNotMatch(off.split('The anchor must be seen')[1].split('\n')[0], /BLOB/, 'no BLOB among the codes without the tick');
+
+  await claude.writeScript({ concept: { hook: 'x' }, brand: 'rulebook', mascot: true, anchor });
+  assert.match(prompts.at(-1).split('The anchor must be seen')[1].split('\n')[0], /Just eat\.", BLOB\./, 'BLOB is a code once a person ticked it');
+  assert.match(claude.anchorRule(null), /^Pick its anchor from the rulebook first\./, 'without an anchor, Claude picks one first');
+});
+
+test('the words over an upload get the anchor rule too, without BLOB', async () => {
+  await claude.writeOverlay({ brand: 'rulebook', kind: 'video', duration: 6, anchor: { anchor: 'Surprise me', anchor_words: 'tap Surprise me' } });
+  const p = prompts.at(-1);
+  assert.match(p, /The team uploaded its own video/);
+  assert.match(p, /Its anchor \(what only FeedMe has\): Surprise me \("tap Surprise me"\)\. The anchor must be seen or said within the piece/);
+  assert.doesNotMatch(p.split('The anchor must be seen')[1].split('\n')[0], /BLOB/);
+});
+
+let conceptProd;
+test('a concept\'s and a Radar adaptation\'s anchors reach the shot list; a variant takes its own, then its parent\'s', async () => {
+  const sid = Number(run(`INSERT INTO sprints (number, core_message) VALUES (4, 'Ordering together is easy')`).lastInsertRowid);
+  const cid = Number(run(`INSERT INTO concepts (sprint_id, hook, source, status, anchor, anchor_words) VALUES (?, 'Five people. One order.', 'claude', 'brand_ok', 'group ordering', 'one swipe each')`, sid).lastInsertRowid);
+  conceptProd = conceptProduction.develop(cid, { duration: 10 });
+  await conceptProduction.writeScript(conceptProd);
+  assert.equal(production.get(conceptProd).script_status, 'done', production.get(conceptProd).script_error || '');
+  assert.match(prompts.at(-1), /Its anchor \(what only FeedMe has\): group ordering \("one swipe each"\)\. The anchor must be seen/);
+
+  const analysis = { format_name: 'POV', mechanics: 'a turn', adaptations: [{ title: 'The swipe', hook: 'Swipe. Eat.', beats: 'b', why: 'w', deep: true,
+    timed_beats: [{ t: '0-3s', role: 'hook', ours: 'a thumb swipes', on_screen: 'Swipe. Eat.' }], pacing: { duration_s: 10 }, anchor: 'the swipe', anchor_words: 'one swipe' }] };
+  const item = Number(run(`INSERT INTO radar_items (url, platform, analysis, analysis_status) VALUES ('https://www.tiktok.com/@a/video/1', 'tiktok', ?, 'done')`, JSON.stringify(analysis)).lastInsertRowid);
+  const radarProd = production.develop(item, 0, {});
+  await production.writeScript(radarProd);
+  assert.equal(production.get(radarProd).script_status, 'done', production.get(radarProd).script_error || '');
+  assert.match(prompts.at(-1), /Its anchor \(what only FeedMe has\): the swipe \("one swipe"\)\. The anchor must be seen/, 'a rule, not only the source text');
+
+  assert.deepEqual(production.anchorOf({ anchor: ' ' }, { anchor: 'group ordering', anchor_words: 'one swipe each' }), { anchor: 'group ordering', anchor_words: 'one swipe each' });
+  assert.deepEqual(production.anchorOf({ anchor: 'the swipe' }, { anchor: 'group ordering' }), { anchor: 'the swipe', anchor_words: '' });
+  assert.equal(production.anchorOf(null, {}), null);
+});
+
+// ---------------------------------------------------------------- the brand end clip in the Source
+const SC = { ...SCRIPT, title: 'Group order' };
+const items = svml => svml.split('<media-track:Track id="shots"')[1].split('</media-track:Track>')[0];
+test('the Source plays the brand end clip after the shots and under the end card, in the footage without text too; not without one', () => {
+  const plain = src.generatedSource(SC, { mascot: false, assets: '../../assets' }).svml;
+  assert.doesNotMatch(plain, /end-clip/, 'no clip when none is set');
+  assert.match(plain, /<time:Timeline id="program" clock=\{clock\} end="10s"\/>/);
+  assert.match(plain, /<typo:Area id="end" [^>]*start="8.4s" end="10s"/);
+
+  const clip = { src: '../assets/end-clip.mp4', duration: 3, audio: true };
+  const { svml, run: runFile } = src.generatedSource(SC, { mascot: false, assets: '../../assets', endClip: clip });
+  assert.match(svml, /<asset:Video id="end-clip" src="\.\.\/assets\/end-clip\.mp4"\/>/);
+  assert.match(svml, /<pipeline:Normalize id="end-clip-media" source=\{end-clip\} video="primary-moving" audio="default"/);
+  assert.match(items(svml), /<media-track:Item id="end-clip-item" media=\{end-clip-media\.media\} frame=\{full\} start="10s" end="13s"/, 'the last shot, on the shots track');
+  assert.match(items(svml).trim().split('\n').at(-1), /end-clip-item/, 'after every generated shot');
+  assert.match(svml, /<time:Timeline id="program" clock=\{clock\} end="13s"\/>/);
+  assert.match(svml, /<typo:Area id="end" [^>]*start="11.4s" end="13s"/, 'the end card keeps the last 1.6 s, over the clip');
+  assert.match(svml, /<typo:Area id="beat-2" [^>]*start="4s" end="8s"/, 'the beats keep their times');
+  assert.match(svml, /<audio:Item id="end-clip-sound" source=\{end-clip-media\.media\} start="10s" end="13s"/, 'its own sound');
+  const clean = svml.split('<film:Film id="clean-film"')[1];
+  assert.match(clean, /<film:Track source=\{shots\.visual\}\/>/, 'the footage without text has the shots track, so the clip too');
+  assert.match(runFile, /clean\.video/);
+  assert.equal((svml.match(/<seedance:FrameVideo/g) || []).length, 2, 'the clip is not generated');
+  assert.match(src.shotPrompt(SC, SC.shots[1]), /logos or phone screens/, 'the AI shots still show no phone screen');
+
+  const silent = src.generatedSource(SC, { mascot: false, assets: '../../assets', endClip: { ...clip, audio: false } }).svml;
+  assert.match(silent, /id="end-clip-media" source=\{end-clip\} video="primary-moving" audio="none"/);
+  assert.doesNotMatch(silent, /end-clip-sound/);
+});
+
+test('the length: the shot list, then the clip; the clip is free, so the estimate does not change', () => {
+  assert.equal(src.totalLength(SC), 10);
+  assert.equal(src.totalLength(SC, { duration: 2.5 }), 12.5);
+  assert.equal(endClip.seconds(3), 3);
+  assert.equal(endClip.seconds(2.9999), 2.9, 'never past its last frame');
+  assert.equal(endClip.seconds(3.04), 3);
+  assert.equal(production.lengthOf({ kind: 'generate', duration: 10, end_clip: JSON.stringify({ duration: 3 }) }), 13);
+  assert.equal(production.lengthOf({ kind: 'generate', duration: 10, end_clip: null }), 10);
+  assert.equal(production.lengthOf({ kind: 'upload', duration: 7 }), 7);
+  assert.equal(production.expectFor({ kind: 'generate', duration: 10, end_clip: JSON.stringify({ duration: 3 }) }, {}).duration, 13, 'the checks expect the longer video');
+  const est = production.estimate(SC);
+  assert.deepEqual([est.images, est.seconds], [2, 10]);
+});
+
+// ---------------------------------------------------------------- the upload on the Brand brain
+test('the Brand brain takes the clip: mp4 or mov, 1 to 6 s, vertical; the production page says whether it is set', async () => {
+  assert.match((await get(`/productions/${conceptProd}`)).text, /No brand end clip yet:<\/b> nothing in this video shows the app\. <a href="\/brand#end-clip">Set it on the Brand brain<\/a>/);
+  const page = (await get('/brand')).text;
+  assert.match(page, /id="end-clip"><h2>Brand end clip<\/h2>/);
+  assert.match(page, /Not set yet/);
+
+  for (const [file, type, why, name] of [[wideClip, 'video/mp4', /not vertical/], [longClip, 'video/mp4', /8 s long: the clip is 1 to 6 s/],
+    [shortClip, 'video/mp4', /0\.5 s long: the clip is 1 to 6 s/], [endClipFile, 'video/webm', /use mp4 or mov/, 'swipe.webm']]) {
+    const before = fs.readdirSync(UPLOAD_DIR).length;
+    const r = await postClip(file, type, name);
+    assert.equal(r.status, 302);
+    assert.match(msg(r).err || '', why);
+    assert.equal(fs.readdirSync(UPLOAD_DIR).length, before, 'a refused file is deleted at once');
+    assert.equal(endClip.current(), null);
+  }
+
+  const mov = await postClip(movClip, 'video/quicktime');
+  assert.match(msg(mov).ok || '', /saved/);
+  const first = endClip.current();
+  assert.match(first.file, /^endclip-.+\.mov$/);
+  const r = await postClip(endClipFile, 'video/mp4');
+  assert.match(msg(r).ok || '', /saved/);
+  const c = endClip.current();
+  assert.deepEqual([path.extname(c.file), c.duration, c.width, c.height, c.audio, c.by], ['.mp4', 3, 360, 640, true, 1]);
+  assert.ok(!fs.existsSync(path.join(UPLOAD_DIR, first.file)), 'the clip it replaces is deleted');
+  assert.equal((await realFetch(`${base}/brand/end-clip`, { headers: { cookie } })).status, 200);
+  assert.match((await get('/brand')).text, /<video class="kit" src="\/brand\/end-clip"/);
+  assert.match((await get(`/productions/${conceptProd}`)).text, /Brand end clip:<\/b> included\. 3 s of the real app play after the shots, under the end card, at no charge\. The video will be 13 s\./);
+});
+
+test('a generated video ends with the clip and its footage keeps it, at the same estimate; its variants are as long', async () => {
+  const before = production.get(conceptProd);
+  assert.equal(before.estimate_usd, production.estimate(JSON.parse(before.script)).usd, 'the estimate counts only the generated shots');
+  await production.startGenerate(conceptProd, 1);
+  const p = production.get(conceptProd);
+  assert.equal(p.status, 'done', p.error || '');
+  assert.equal(p.cost_usd, before.estimate_usd, 'the clip costs nothing');
+  assert.deepEqual(JSON.parse(p.end_clip), { file: endClip.current().file, duration: 3 });
+  assert.equal(production.lengthOf(p), 13);
+  const project = path.join(hypitDir, 'productions', 'engine', `p${p.id}`);
+  assert.ok(fs.existsSync(path.join(project, 'assets', 'end-clip.mp4')), 'the project has its own copy of the clip');
+  const svml = fs.readFileSync(path.join(project, 'authors', 'main.svml'), 'utf8');
+  assert.match(svml, /<media-track:Item id="end-clip-item" [^>]*start="10s" end="13s"/);
+  assert.ok(JSON.parse(p.outputs).some(o => o.kind === 'footage'), 'the footage without text is kept');
+  assert.match((await get(`/productions/${p.id}`)).text, /Brand end clip:<\/b> included as the last shot, 3 s of the real app under the end card\. The video is 13 s\./);
+
+  const [v] = await production.createVariants(p.id, { axis: 'caption', count: 1, userId: 1 });
+  assert.equal(production.get(v).duration, 13, 'a variant over the footage keeps the clip at its end');
+
+  const r = await realFetch(`${base}/brand/end-clip/remove`, { method: 'POST', redirect: 'manual', headers: { cookie } });
+  assert.match(msg(r).ok || '', /removed/);
+  assert.equal(endClip.current(), null);
+  assert.match((await get(`/productions/${p.id}`)).text, /included as the last shot/, 'a video already made keeps saying what it was made with');
+});

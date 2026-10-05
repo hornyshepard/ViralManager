@@ -137,9 +137,10 @@ export function pinMap() {
 }
 
 // The examples that ground a unit's ad suggestions: the pinned ones first (a person chose them), then the ones that fit
-// best (`found`, from winning.forUnit), up to `limit`. The brands' patterns follow the same order.
+// best (`found`, from winning.forUnit), up to `limit`. The brands' patterns follow the same order. A pinned example is
+// marked `pinned`, so the ads prompt asks for at least one ad on it (claude.js winningLine).
 export function withPins(lib, radarId, found, limit) {
-  const pinned = pins(radarId, lib).map(p => p.example).slice(0, limit);
+  const pinned = pins(radarId, lib).map(p => ({ ...p.example, pinned: true })).slice(0, limit);
   if (!pinned.length) return found;
   const ids = new Set(pinned.map(x => x.id));
   const items = [...pinned, ...found.items.filter(x => !ids.has(x.id))].slice(0, limit);

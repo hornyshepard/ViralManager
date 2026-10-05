@@ -11,6 +11,7 @@ import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '..
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
 import * as production from '../lib/production.js';
+import * as endClip from '../lib/end-clip.js';
 import * as shotlist from '../lib/shots.js';
 import { framePrompt, shotPrompt } from '../lib/hypit-source.js';
 import * as song from '../lib/song.js';
@@ -126,6 +127,20 @@ export function shotDetail(sc, s, i, mascot) {
 const tiktokSound = p => (p.song_kind === 'tiktok' ? html`<p class="warn-text"><b>Add this sound in TikTok when posting:</b>
   ${p.song_url ? html`<a href="${p.song_url}" target="_blank" rel="noopener noreferrer">${p.song_title}</a>` : p.song_title}. The export keeps no music, only its own sound.</p>` : '');
 
+// The brand end clip (lib/end-clip.js): the real app after the shots of a generated video, set on the Brand brain page.
+// Before the video is made it says what the next generation will use; after, what it was made with.
+function endClipLine(p) {
+  const c = endClip.current();
+  const link = html`<a href="/brand#end-clip">${c ? 'Change it on the Brand brain' : 'Set it on the Brand brain'}</a>`;
+  if (['draft', 'error'].includes(p.status) && !production.canPickUp(p)) {
+    return c ? html`<p class="small"><b>Brand end clip:</b> included. ${c.duration} s of the real app play after the shots, under the end card, at no charge. The video will be ${Math.round((Number(p.duration) + c.duration) * 10) / 10} s. ${link}.</p>`
+      : html`<p class="small warn-text"><b>No brand end clip yet:</b> nothing in this video shows the app. ${link}.</p>`;
+  }
+  const used = json(p.end_clip, null);
+  return used ? html`<p class="small"><b>Brand end clip:</b> included as the last shot, ${used.duration} s of the real app under the end card. The video is ${production.lengthOf(p)} s. ${link}.</p>`
+    : html`<p class="small muted">Made without the brand end clip. ${link}.</p>`;
+}
+
 function shotListView(sc, mascot) {
   if (!sc?.locked) return html`<p class="muted">No shot list yet.</p>`;
   return html`
@@ -226,7 +241,7 @@ function variantTile(v) {
     ${play >= 0 ? html`<video src="/productions/${v.id}/file/${play}" width="1080" height="1920" controls playsinline preload="metadata"></video>` : ''}
     <p><a href="/productions/${v.id}"><b>#${v.id}</b> ${v.title || 'Variant'}</a> ${statusPill(v)}</p>
     <p class="small"><span class="pill">${axisLabel(v)}</span>${v.variant_note ? html` ${v.variant_note}` : ''}</p>
-    <p class="small">Swap test: ${v.swap_test ? swaptest.badge(json(v.swap_test, null)) : 'not checked yet'}</p>
+    <p class="small">Swap test: ${v.swap_test ? swaptest.badge(json(v.swap_test, null)) : 'not checked yet'}${v.swap_rewrite ? html`<br>${swaptest.rewriteNote(v.swap_rewrite)}` : ''}</p>
     ${v.kind === 'generate'
     ? html`<p class="small">${v.script_status === 'done' ? html`Shot list ready: about <b>${usd(v.estimate_usd)}</b> to generate, once Dumitru approves.` : v.script_status === 'pending' ? 'Claude is writing it.' : ''}</p>`
     : html`<p class="small">Checks: ${checked ? html`<span class="pill ${CHECK[checked.status]}">${checked.status}</span>` : '–'} · Song: ${songLine(v)}</p>`}
@@ -258,7 +273,7 @@ function iterateCard(p) {
         <label>Note (optional) <input name="note" maxlength="300" placeholder="e.g. lean on group ordering"></label>
       </div>
       <div class="form-actions"><button class="primary">Write the variants</button></div>
-      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test checks their hooks. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and Dumitru approves the spend before anything is generated.</p>
+      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test checks their hooks. A hook any brand could post is rewritten once. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and Dumitru approves the spend before anything is generated.</p>
     </form>`}
     ${kids.length ? html`<div class="cards">${kids.map(variantTile)}</div>` : ''}
   </section>`;
@@ -272,7 +287,7 @@ function variantCard(p, parent, busy) {
   const again = !busy && !production.canPickUp(p) && (style ? ['draft', 'error'].includes(p.status) : p.status === 'error');
   const label = style ? 'Write the shot list again' : words ? 'Render it again' : 'Write it again';
   return html`<section class="card"><p><b>Variant of ${parent ? html`<a href="/productions/${parent.id}">#${parent.id}</a>` : `#${p.parent_id}`} (${axisLabel(p).toLowerCase()})</b>${parent ? '' : ', a video that was deleted'}${p.variant_note ? html` · ${p.variant_note}` : ''}</p>
-    ${p.swap_test ? html`<p class="small">Swap test on its hook: ${swaptest.badge(json(p.swap_test, null))}</p>` : ''}
+    ${p.swap_test ? html`<p class="small">Swap test on its hook: ${swaptest.badge(json(p.swap_test, null))}${p.swap_rewrite ? html`<br>${swaptest.rewriteNote(p.swap_rewrite)}` : ''}</p>` : ''}
     ${words?.checks?.length ? html`<ul class="small warn-text">${words.checks.map(c => html`<li>${c}</li>`)}</ul>` : ''}
     <p class="small muted">${style ? 'A new style needs new footage, so this variant is a shot list: it shows its estimate and waits for Dumitru\'s approval before anything is paid.'
     : 'New words over its parent\'s footage, rendered on this laptop at no charge.'}</p>
@@ -362,6 +377,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
       <section class="card"><div class="card-head"><h2>Shot list</h2>${!p.parent_id && !busy && !waiting && p.status !== 'running'
         ? (item && ad ? developForm(item.id, p.adaptation, ad, p) : p.concept_id ? produceForm(p.concept_id, p) : '') : ''}</div>
         ${sc ? shotListView(sc, Boolean(p.mascot)) : ''}
+        ${endClipLine(p)}
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
         ${warnings.length ? html`<details><summary class="small">${warnings.length} copy and realism check${warnings.length > 1 ? 's' : ''} (warnings: read them before generating)</summary><ul class="small muted">${warnings.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
       </section>
