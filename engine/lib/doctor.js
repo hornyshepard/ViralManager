@@ -31,6 +31,7 @@ export const ENV = [
   ['TIKTOK_CLIENT_SECRET', 'keys', 'TikTok Login Kit secret.'],
   ['CLOUDFLARE_API_TOKEN', 'keys', 'Paid video generation through Hypit\'s Cloudflare Provider. The Hypit worker needs it in its own environment.'],
   ['CLOUDFLARE_ACCOUNT_ID', 'keys', 'The Cloudflare account the videos are billed to.'],
+  ['PIXABAY_API_KEY', 'keys', 'Free stock clips for a plan\'s moments (lib/stock.js). Free at pixabay.com/api/docs.'],
   ['PORT', 'optional', 'The app\'s port (8787).'],
   ['ENGINE_TRUST_PROXY', 'optional', 'Which proxy may set the client address (loopback: Caddy or ngrok on the same machine).'],
   ['ENGINE_TUNNEL', 'optional', '"off" stops npm run up from starting ngrok.'],

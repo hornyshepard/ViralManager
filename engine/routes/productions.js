@@ -11,6 +11,7 @@ import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '..
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
 import * as production from '../lib/production.js';
+import * as stock from '../lib/stock.js';
 import * as shotlist from '../lib/shots.js';
 import { framePrompt, shotPrompt } from '../lib/hypit-source.js';
 import * as song from '../lib/song.js';
@@ -45,8 +46,9 @@ const uploadSong = multer({
 const usd = x => (x === null || x === undefined ? '–' : `$${Number(x).toFixed(2)}`);
 const STATUS = { draft: ['shot list', 'muted'], writing: ['writing', 'warn'], running: ['in production', 'warn'], done: ['ready', 'ok'], error: ['failed', 'bad'] };
 const CAROUSEL = { draft: ['draft', 'muted'], running: ['drawing', 'warn'] };
+const STOCK_STATUS = { draft: ['pick the clips', 'warn'], writing: ['finding clips', 'warn'] };
 export const statusPill = p => {
-  const [label, cls] = ['carousel', 'static'].includes(p.kind) && CAROUSEL[p.status] ? CAROUSEL[p.status] : p.status === 'draft' && p.script_status === 'pending' ? ['writing', 'warn'] : p.status === 'draft' && p.script_status === 'error' ? ['failed', 'bad'] : STATUS[p.status] || [p.status, 'muted'];
+  const [label, cls] = ['carousel', 'static'].includes(p.kind) && CAROUSEL[p.status] ? CAROUSEL[p.status] : p.upload_source === 'stock' && STOCK_STATUS[p.status] ? STOCK_STATUS[p.status] : p.status === 'draft' && p.script_status === 'pending' ? ['writing', 'warn'] : p.status === 'draft' && p.script_status === 'error' ? ['failed', 'bad'] : STATUS[p.status] || [p.status, 'muted'];
   return html`<span class="pill ${cls}">${label}</span>`;
 };
 const axisLabel = p => production.AXES[p.variant_axis]?.label || p.variant_axis || '';
@@ -85,6 +87,80 @@ export function uploadForm({ itemId = null, adaptations = [] } = {}) {
     <p class="small muted span2">Claude writes the words for it from the Brand brain, the ADC notes and the adaptation; the FeedMe design is put over it and rendered on this laptop, with no charge. A video keeps its own sound and up to ${production.UPLOAD_MAX_SECONDS} s; a photo becomes a ${production.PHOTO_SECONDS} s video and a 9:16 static.</p>
     <div class="span2 form-actions"><button class="primary">Adapt it</button></div>
   </form>`;
+}
+
+// ---------------------------------------------------------------- stock clips (lib/stock.js)
+const STOCK_COST = 'Two short Claude calls, about $0.05; the clips and the render are free';
+const stockMissing = html`<p class="small muted">Needs a free Pixabay key: PIXABAY_API_KEY in engine/.env (pixabay.com/api/docs, once logged in).</p>`;
+export function stockForm(itemId, n) {
+  if (!stock.configured()) return stockMissing;
+  return html`<form method="post" action="/radar/${itemId}/adaptations/${n}/stock" class="stack">
+    <button>Find stock clips</button>
+    <p class="small muted">Claude splits the plan into moments and finds free Pixabay clips for each, checked for fit, logos and faces; you pick one per moment and the words go over them on this laptop. ${STOCK_COST}.</p></form>`;
+}
+const FIT = ['wrong subject', 'weak fit', 'good fit', 'exact fit'];
+const QUALITY = { portrait: 'vertical', '4k': '4K, cut to vertical', soft: 'HD, cut to vertical, softer' };
+const wordsDuring = (st, m) => (st.words?.beats || []).filter(b => b.start < m.end && b.end > m.start).map(b => b.text);
+function stockClip(c, i, k, chosen) {
+  const ck = c.check;
+  return html`<label class="stock-clip">
+    <input type="radio" name="pick_${i}" value="${k}" ${chosen ? raw('checked') : ''} required>
+    <video src="${stock.previewUrl(c)}" ${stock.thumbUrl(c) ? raw(`poster="${stock.thumbUrl(c)}"`) : ''} muted loop playsinline controls preload="metadata"></video>
+    <span class="small">${ck ? FIT[ck.fit] : 'not checked'}${chosen ? ' · Claude\'s pick' : ''}</span>
+    <span class="meta">${QUALITY[c.quality] || c.quality} · ${c.duration} s · <a href="${c.page}" target="_blank" rel="noopener">by ${c.by || 'Pixabay'}</a></span>
+    ${ck?.brands ? html`<span class="small warn-text">Logo: ${ck.brands}</span>` : ''}
+    ${ck?.face ? html`<span class="small muted">A recognisable person: a scene, never a customer</span>` : ''}
+    ${ck?.note ? html`<span class="small muted">${ck.note}</span>` : ''}
+  </label>`;
+}
+function stockPick(p) {
+  const st = stock.stockOf(p);
+  if (!st) return '';
+  const busy = ['running', 'writing'].includes(p.status);
+  const moments = st.moments || [];
+  if (!moments.length) {
+    return busy ? '' : html`<section class="card" id="stock"><h2>Stock clips</h2><p>No moments planned yet.</p>
+      <form method="post" action="/productions/${p.id}/stock/search"><button class="primary">Plan and search again</button></form></section>`;
+  }
+  const ready = moments.every(m => m.candidates?.length);
+  return html`<section class="card" id="stock">
+    <h2>Pick the clips</h2>
+    <p class="small muted">One clip per moment. Claude's pick is ticked: it looked at three frames of each clip for fit, logos and faces, and chose the second to start from. Change anything, then make the video.</p>
+    <form method="post" action="/productions/${p.id}/stock/make">
+      ${moments.map((m, i) => {
+        const words = wordsDuring(st, m);
+        return html`<fieldset class="stock-moment"><legend><b>${i + 1}. ${m.start}–${m.end} s</b> · ${m.shows}</legend>
+          ${words.length ? html`<p class="small">On screen: ${words.map(w => html`<q>${w}</q> `)}</p>` : ''}
+          ${m.note ? html`<p class="small warn-text">${m.note}</p>` : ''}
+          ${m.candidates?.length ? html`<div class="stock-grid">${m.candidates.map((c, k) => stockClip(c, i, k, k === m.choice))}</div>` : ''}
+          <div class="row small stock-tools">
+            ${m.candidates?.length ? html`<label>Start the clip at <input type="number" name="start_${i}" min="0" step="0.1" value="${m.start_at || 0}"> s</label>` : ''}
+            <input name="term" form="stock-search-${i}" maxlength="40" placeholder="other words, e.g. ${m.terms?.[0] || 'fridge'}" aria-label="Other words for moment ${i + 1}">
+            <button form="stock-search-${i}" ${busy ? raw('disabled') : ''}>Search again</button></div>
+          <p class="meta">Searched: ${m.term_used || (m.terms || []).join(', ')}</p>
+        </fieldset>`;
+      })}
+      <div class="form-actions"><button class="primary" ${busy || !ready ? raw('disabled') : ''}>Make the video</button>
+        <span class="small muted">${ready ? 'Downloads the picked clips, cuts each to its moment and puts the words over them on this laptop. Free.' : 'Every moment needs a clip: search again where none was found.'}</span></div>
+    </form>
+    ${moments.map((m, i) => html`<form id="stock-search-${i}" method="post" action="/productions/${p.id}/stock/search" hidden><input type="hidden" name="moment" value="${i}"></form>`)}
+    <p class="small muted">Clips from <a href="${stock.PROVIDER.url}" target="_blank" rel="noopener">Pixabay</a>: free to use, in ads too, with no credit needed. A person in a clip is a scene, never a customer who recommends FeedMe.</p>
+    <form method="post" action="/productions/${p.id}/stock/search" class="row small"><button ${busy ? raw('disabled') : ''}>Plan the moments again</button><span class="muted">New moments and new clips. ${STOCK_COST}.</span></form>
+  </section>`;
+}
+// Where a finished video's clips come from.
+const stockCredits = p => {
+  const list = stock.credits(p);
+  return list.length ? html`<h3>The clips</h3><ul class="plain small">${list.map(x => html`<li>${x.start}–${x.end} s · <a href="${x.clip.page}" target="_blank" rel="noopener">${x.clip.term || 'clip'} by ${x.clip.by || 'Pixabay'}</a> on Pixabay</li>`)}</ul>` : '';
+};
+// On a production with a shot list: the same words over stock clips instead of AI footage.
+function stockInstead(p, sc) {
+  if (p.kind !== 'generate' || !sc?.shots?.length) return '';
+  const made = all(`SELECT * FROM productions WHERE upload_source = 'stock' AND json_extract(stock, '$.of') = ? ORDER BY id DESC`, p.id);
+  return html`<section class="card"><h2>Or make it from stock clips</h2>
+    <p class="small muted">The same words over free Pixabay clips instead of AI footage: Claude plans what each moment shows and checks the clips, and you pick them. ${STOCK_COST}. Works best for food, objects, places and phones; a story with one person needs AI or your own footage.</p>
+    ${made.map(x => productionLine(x))}
+    ${stock.configured() ? html`<form method="post" action="/productions/${p.id}/stock"><button>Find stock clips</button></form>` : stockMissing}</section>`;
 }
 
 // The latest production per adaptation, for the Radar page.
@@ -336,6 +412,8 @@ productions.get('/productions/:id', requireUser, (req, res) => {
   const busy = ['running', 'writing'].includes(p.status) || p.script_status === 'pending';
   const waiting = production.canPickUp(p);
   const parent = p.parent_id ? production.get(p.parent_id) : null;
+  // Stock clips not made into a video yet: picking them is the next step, so it comes first and the song waits.
+  const picking = p.upload_source === 'stock' && !p.upload;
   res.send(page(req, `Production #${p.id}`, html`
     ${flash(req)}
     ${pageHead({ back: parent ? [`/productions/${parent.id}`, `Production #${parent.id}`] : item ? [`/radar/${item.id}`, `Radar #${item.id}`]
@@ -349,12 +427,13 @@ productions.get('/productions/:id', requireUser, (req, res) => {
       ${p.build_id ? html`<p class="small muted">Hypit build ${p.build_id}. ${/^(picking up|Hypit is still making it)/.test(p.stage || '')
         ? 'The engine checks it every few seconds and exports the video once Hypit has finished it. Nothing new is paid.'
         : 'A video takes about 2 minutes per shot: the first frames, then the clips one at a time, then a local render.'}</p>` : ''}</section>` : ''}
+    ${picking ? stockPick(p) : ''}
     ${outputsView(p)}
     ${reframe.card(p)}
     ${draftCard(p)}
     ${iterateCard(p)}
     ${checksView(p)}
-    ${songCard(p)}
+    ${picking ? '' : songCard(p)}
     ${p.kind === 'generate' ? html`
       <section class="card"><div class="card-head"><h2>Shot list</h2>${!p.parent_id && !busy && !waiting && p.status !== 'running'
         ? (item && ad ? developForm(item.id, p.adaptation, ad, p) : p.concept_id ? produceForm(p.concept_id, p) : '') : ''}</div>
@@ -373,13 +452,15 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         : html`<form method="post" action="/productions/${p.id}/generate" class="stack">
             <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve spending about ${usd(est.usd)} from the Cloudflare credits</label>
             <button class="primary">Generate the video</button></form>`}
-        <p class="small muted">No automatic retries: a failed shot is reported, and a new attempt pays again for what ran.</p></section>` : ''}` : html`
+        <p class="small muted">No automatic retries: a failed shot is reported, and a new attempt pays again for what ran.</p></section>` : ''}
+      ${stockInstead(p, sc)}` : picking ? '' : html`
       <section class="card"><h2>${p.kind === 'variant' ? 'The footage and the new words' : production.sourceLabel(p)}</h2>
         ${p.upload_source === 'original' ? html`<p class="small muted">The Radar save's own video, downloaded again${json(p.upload_meta, {}).watermark ? html`. <span class="warn-text">TikTok gave only the file with its watermark.</span>` : ' without the TikTok watermark'}. The words are the plan's, word for word.</p>` : ''}
         ${!p.upload ? '' : p.upload_kind === 'photo' ? html`<img class="kit" src="/productions/${p.id}/source" alt="">` : html`<video class="kit" src="/productions/${p.id}/source" controls playsinline preload="metadata"></video>`}
         ${overlay ? html`<h3>The words</h3><ul class="plain">${overlay.beats.map(b => html`<li>${b.start}–${b.end} s · <span class="${b.style === 'coral' ? 'coral-text' : ''}">${b.text}</span></li>`)}</ul>
           <p>${overlay.cta ? html`<b>End card:</b> ${overlay.cta} · ` : ''}<b>Caption:</b> ${overlay.caption || '–'}</p>
           ${overlay.fit_note ? html`<p class="small warn-text">${overlay.fit_note}</p>` : ''}` : ''}
+        ${p.upload_source === 'stock' ? stockCredits(p) : ''}
       </section>`}
     ${ad?.from === 'concept' ? conceptBrief(ad) : ad ? briefView(ad) : ''}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
@@ -405,6 +486,49 @@ productions.post('/radar/:id/adaptations/:n/original', requireUser, (req, res) =
     spawn(production.runUpload(id));
     res.redirect(`/productions/${id}`);
   } catch (e) { back(res, `/radar/${Number(req.params.id)}`, e.message, true); }
+});
+
+// Stock clips (lib/stock.js): from an adaptation or from a shot list, then a search again, then the video. Free but for
+// two short Claude calls.
+productions.post('/radar/:id/adaptations/:n/stock', requireUser, (req, res) => {
+  try {
+    const id = stock.fromAdaptation(Number(req.params.id), Number(req.params.n), { userId: req.user.id });
+    spawn(stock.runSearch(id));
+    res.redirect(`/productions/${id}`);
+  } catch (e) { back(res, `/radar/${Number(req.params.id)}`, e.message, true); }
+});
+productions.post('/productions/:id/stock', requireUser, (req, res) => {
+  try {
+    const id = stock.fromProduction(Number(req.params.id), { userId: req.user.id });
+    spawn(stock.runSearch(id));
+    res.redirect(`/productions/${id}`);
+  } catch (e) { back(res, `/productions/${Number(req.params.id)}`, e.message, true); }
+});
+productions.post('/productions/:id/stock/search', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    spawn(stock.startSearch(id, req.body.moment ?? null, String(req.body.term || '')));
+    back(res, `/productions/${id}#stock`, 'Searching. The page updates by itself.');
+  } catch (e) { back(res, `/productions/${id}`, e.message, true); }
+});
+productions.post('/productions/:id/stock/make', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const picks = {};
+  const starts = {};
+  for (const [k, v] of Object.entries(req.body || {})) {
+    const m = /^(pick|start)_(\d+)$/.exec(k);
+    if (m) (m[1] === 'pick' ? picks : starts)[Number(m[2])] = v;
+  }
+  try {
+    spawn(stock.startMake(id, picks, starts));
+    back(res, `/productions/${id}`, 'Making the video. The page updates by itself.');
+  } catch (e) { back(res, `/productions/${id}#stock`, e.message, true); }
+});
+// A clip's preview and thumbnail, downloaded from Pixabay into data/stock (their API asks for no hotlinking).
+productions.get('/stock/:file', requireUser, (req, res) => {
+  const file = stock.fileOf(req.params.file);
+  if (!file) return res.status(404).end();
+  res.sendFile(file);
 });
 
 productions.post('/productions/:id/generate', requireUser, requireAdmin, requireOwnLogin, (req, res) => {

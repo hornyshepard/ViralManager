@@ -48,7 +48,8 @@ addColumn('productions', 'song_rights_by', 'INTEGER');
 // The voice a person picked for a generated video (lib/voice.js; none by default), and the voice as made: its lines,
 // files and word timings.
 for (const c of ['voice_id', 'voice']) addColumn('productions', c, 'TEXT');
-// 'original' when the footage is the Radar save's own video (fromOriginal); empty for the team's own upload.
+// 'original' when the footage is the Radar save's own video (fromOriginal), 'stock' when it is cut from stock clips
+// (lib/stock.js); empty for the team's own upload.
 addColumn('productions', 'upload_source', 'TEXT');
 
 export const HYPIT_DIR = path.resolve(process.env.ENGINE_HYPIT_DIR || path.join(ROOT, '..', 'production', 'hypit'));
@@ -434,7 +435,7 @@ export function exactOverlay(ad, duration) {
     fit_note: '', kb_refs: [], exact: true };
 }
 
-export const sourceLabel = p => (p.upload_source === 'original' ? 'The original video' : `Your ${p.upload_kind || 'upload'}`);
+export const sourceLabel = p => (p.upload_source === 'original' ? 'The original video' : p.upload_source === 'stock' ? 'Stock clips' : `Your ${p.upload_kind || 'upload'}`);
 export function fromOriginal(itemId, n, { userId = null } = {}) {
   const item = one('SELECT * FROM radar_items WHERE id = ?', Number(itemId));
   const found = adaptationOf(item, n);
@@ -479,8 +480,10 @@ export async function runUpload(id) {
     const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
     const found = item && p.adaptation !== null ? adaptationOf(item, p.adaptation) : null;
     const ad = found?.adaptation || null;
-    const kbNotes = original ? [] : kb.inspiration('script', [ad?.title, ad?.hook, ad?.beats, found?.analysis?.format_name, p.upload_kind].join(' '));
-    const overlay = original ? exactOverlay(ad, p.duration) : await trace.context({ task: 'overlay', ref_id: id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
+    // Stock clips (lib/stock.js) carry the words they were found for: a plan's own, or the shot list's they replace.
+    const given = p.upload_source === 'stock' ? json(p.stock, null)?.words : null;
+    const kbNotes = original || given ? [] : kb.inspiration('script', [ad?.title, ad?.hook, ad?.beats, found?.analysis?.format_name, p.upload_kind].join(' '));
+    const overlay = original ? exactOverlay(ad, p.duration) : given ? { ...given, duration: p.duration } : await trace.context({ task: 'overlay', ref_id: id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeOverlay({ brand: brandText(), kind: p.upload_kind, duration: p.duration,
         images: await pictureFor(file, p.upload_kind, p.duration), adaptation: ad, source: found ? radarSource(found.analysis, ad, { duration: p.duration }) : '',

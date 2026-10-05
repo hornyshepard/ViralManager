@@ -133,3 +133,26 @@ Reviewed for realistic generation, efficient production and ads. What we may cop
 Left out everywhere: AI people shown as customers, testimonial and talking-avatar formats (`create-claims`), and any vendor's paid API that would skip our approval step.
 
 One warning: the novoads clone carries a `.claude/settings.json` with hooks that run at session start, and its README asks AI agents to run `setup.sh`. Never open it as a project; copy ideas only.
+
+## 9. Stock clips (5 Oct 2026)
+
+[harry0703/MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo) (MIT) makes a video from a topic: a script, stock clips matched to it, voice, subtitles and music. We took one idea from it and copied no code: **free stock footage, searched moment by moment**. It is a third source of footage, next to AI footage and the team's own.
+
+- **The free test, 5 Oct 2026.** Productions #2, #4 and #6 were remade with Pixabay clips at $0.
+  - It worked for food close-ups, a fridge, a phone and Amsterdam.
+  - It failed for a food delivery, and for one person across moments: each clip comes from a stranger's camera.
+  - Long searches return nonsense, so searches are one or two words, and a clip's tags must carry every word.
+  - Other brands show up (shoes, packaging), so every clip gets a logo check.
+- **Built as `engine/lib/stock.js`.**
+  - Claude splits the plan into moments and searches (`planStock`).
+  - Pixabay is searched, and the searches are cached for 24 h.
+  - Claude checks three frames of each clip for fit, logos and recognisable faces, and picks the second to start from (`checkStock`).
+  - A person picks one clip per moment. The footage becomes an upload-like production, so the words, song, checks and free variants work as for the team's own footage.
+  - It costs two short Claude calls, about $0.02-0.05. The first real run cost $0.023.
+- **Pexels** paused new API keys in October 2026. The search sits behind one function, so it can be added later.
+- **Not taken from MoneyPrinterTurbo:**
+  - its renderer: Hypit keeps the FeedMe look;
+  - its bundled fonts (proprietary);
+  - its free Edge voice (an unofficial Microsoft endpoint);
+  - its publishing.
+- **Rules that stay:** a person in a stock clip is a scene, never a customer who recommends FeedMe (Pixabay's license and `create-claims`). Stock footage is generic, so the words carry the brand and pass the swap test.
