@@ -136,12 +136,13 @@ test('whole loop, end to end', async () => {
   assert.equal(one(`SELECT COUNT(*) n FROM concepts WHERE status = 'brand_ok'`).n, 4);
   assert.doesNotMatch(one('SELECT no_example FROM brand_rules WHERE id = 16').no_example, /Hook 12/, 'demo text never goes into the rulebook');
 
-  // -------- a script for an approved concept, exported for make_videos.py
+  // -------- a script for an approved concept; its campaign.json keeps the old shape, with no button (video_pipeline/ is gone)
   await post(`/concepts/${concepts[0].id}/script`, A, { duration: '10' });
   await waitFor(() => one('SELECT script_status s FROM concepts WHERE id = ?', concepts[0].id).s === 'done');
   const conceptPage = (await get(`/concepts/${concepts[0].id}`, A)).text;
   assert.match(conceptPage, /setup-payoff · 10 s/);
-  assert.match(conceptPage, /Download for make_videos.py/);
+  assert.doesNotMatch(conceptPage, /make_videos|campaign\.json/, 'no button for the old pipeline');
+  assert.match(conceptPage, />Make the video<\/button>/, 'the video is made here instead');
   const item = await (await fetch(`${base}/concepts/${concepts[0].id}/campaign.json`, { headers: { cookie: A } })).json();
   assert.match(item.id, /^fm-s\d{2}-c\d+$/);
   assert.equal(item.duration, 10);

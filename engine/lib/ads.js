@@ -64,7 +64,7 @@ export function aiOf(p, byId = new Map(), seen = new Set()) {
   return true;
 }
 
-function pieceOf(p, adaptations, byId) {
+export function pieceOf(p, adaptations, byId) {
   const out = json(p.outputs, []);
   const at = f => { const k = out.findIndex(f); return k >= 0 ? k : null; };
   const video = at(o => o.kind === 'video' && o.song) ?? at(o => o.kind === 'video');
@@ -86,7 +86,7 @@ function pieceOf(p, adaptations, byId) {
 
 // Variants grouped under the piece they come from (the first ancestor in this unit), oldest variant first.
 // A variant whose parent is not in the unit stands on its own. Families are newest first.
-function families(pieces) {
+export function families(pieces) {
   const byId = new Map(pieces.map(x => [x.id, x]));
   const rootOf = x => {
     let cur = x;

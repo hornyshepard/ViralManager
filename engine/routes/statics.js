@@ -23,7 +23,7 @@ const back = (res, url, msg, bad = false) => {
   res.redirect(`${to}${to.includes('?') ? '&' : '?'}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}${part ? `#${part}` : ''}`);
 };
 // Where a form may send the person back to: a page of this app, never another site.
-const local = (v, fallback) => (/^\/(units|productions)\/\d+(#[\w-]+)?$/.test(String(v || '')) ? String(v) : fallback);
+const local = (v, fallback) => (/^\/(units\/c?\d+|productions\/\d+)(#[\w-]+)?$/.test(String(v || '')) ? String(v) : fallback);
 
 const PICTURES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'image/heif': '.heif' };
 const pictureExt = f => PICTURES[f.mimetype] || (/\.(hei[cf])$/i.exec(f.originalname || '')?.[0].toLowerCase() ?? '');

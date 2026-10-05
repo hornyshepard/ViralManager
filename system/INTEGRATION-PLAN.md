@@ -1,6 +1,6 @@
 # Integration plan: the full loop
 
-Status on 1 Oct 2026, after the creative slip-box and the ADC knowledge base landed. Section 3 (production with Hypit and four external sources) was added on 4 Oct 2026.
+Status on 5 Oct 2026: see "Status on 5 Oct 2026" below. First written on 1 Oct 2026, after the creative slip-box and the ADC knowledge base landed. Section 3 (production with Hypit and four external sources) was added on 4 Oct 2026.
 
 Goal: one loop from analysis to iteration, creation, publishing and back. The machine does the work, and people click at the gates (APP-SPEC principle 1).
 
@@ -8,7 +8,29 @@ Related documents:
 - [APP-SPEC.md](APP-SPEC.md): what the app is;
 - [AUDIT.md](AUDIT.md): what was checked and fixed;
 - [../creative/SOURCES.md](../creative/SOURCES.md): what was taken from which external repository;
-- [CONTENT-BRAIN.md](CONTENT-BRAIN.md): one content brain for the feed and for ads, and the phases after skills test #1.
+- [CONTENT-BRAIN.md](CONTENT-BRAIN.md): one content brain for the feed and for ads, and the phases after skills test #1;
+- [DEPLOY.md](DEPLOY.md): how to run the engine on a server.
+
+## Status on 5 Oct 2026
+
+What is on `main`, by phase (section 2) and stage (section 3). PR numbers in brackets.
+
+| Phase or stage | Done | Left |
+|---|---|---|
+| A. Unblock | Replaced by Hypit (open decision 1). `video_pipeline/` does not come back; the concept page's "Download for make_videos.py" button is gone (#PR) | The Claude key part (section 2) |
+| B. Produce, stages 2 to 4 | **Productions** (#13): a shot list, the estimate, the monthly cap, Dumitru's approval, then a Hypit build on Cloudflare (Seedance 2.0, nano-banana-pro). A build picks itself up after a restart (#14). Uploads of own footage and photos (#13); the original video with our words (#32). "Make the video" on a sprint concept's page (#30) | The cost comes from fixed rates, not from `hypit plan` |
+| Stage 1. Swap test | Flags at Gate 1 (#10); rewrites once in a sprint (#16) | Nothing |
+| Stage 3. Shot list | One prompt per shot and the lock (#11), realism checks (#18) | Nothing |
+| Stage 5. Brand brain sections | Offer and Audience sections (#16). The offer facts were confirmed on 4 Oct 2026 | The voucher conditions |
+| Stage 6. Formats and images | Three format notes (#29); carousels (#26, #28); statics in 8 layouts and 4:5 and 1:1 versions of a video (#36) | Statics from generated images: today a static takes an upload or a still |
+| Stage 7. Remake from the Radar | A save's adaptation becomes a production (#13); adaptation as its own step (#20); variants (#21) | Nothing |
+| Content units | One per Radar save with the showcase and ad suggestions (#22); the ads library (#31); one per sprint concept with productions (#PR) | Ad suggestions for a concept's unit |
+| Gates | Gate 2 shows the video (#30). A concept waits while its video is being made (#PR) | Nothing |
+| Publish | TikTok drafts with the AI label tick (#35) | Spark Ads, Meta and Instagram |
+| C. TikTok Ads | The server part (#34): own logins, the admin's own login for every spend, TikTok tokens encrypted at rest, Linux, `npm run doctor`, [DEPLOY.md](DEPLOY.md) | `engine/lib/tiktok-ads.js`: ad reports and Spark Ads |
+| D. Monitor | Not started | `engine/lib/monitor.js` |
+| E. Spyglass scout | Winning ads from Spyglass in the ads library: `npm run ads:library` (#22) or an import on its page (#31) | The daily scan into the Radar |
+| F. Meta and Instagram | Not started. The Radar already takes Instagram saves | The Marketing API and Instagram publishing |
 
 ## 1. The loop today
 
@@ -16,9 +38,9 @@ Related documents:
 |---|---|---|---|---|
 | 1 | Capture | Radar saves (Shortcut, form, API); video pack (frames, cuts, audio, Whisper); format analysis with ADC notes | `engine/routes/radar.js`, `engine/lib/videopack.js`, `engine/lib/knowledge.js` | An automatic Spyglass scan into the Radar; comments as a source of verbatim phrases |
 | 2 | Question | Tensions, sprints, locked rules, decision date, sample size per variant | `engine/lib/evaluate.js`, `creative/3-question/` | A correction when one channel has 3 or more variants (AUDIT 2.3 #7) |
-| 3 | Create | Tagged concepts with hook tests and ADC citations; Iterate ×5 with changed/kept; timed scripts; campaign lines; static ads | `engine/lib/claude.js`, `engine/lib/playbook.js`, `creative/4-create/`, `production/statics/` | Video production: `video_pipeline/` is missing, so `make_videos.py` cannot run, and there is no **Produce** button (section 3) |
-| 4 | Gates | Gate 1 (swipe), Gate 2 (panel link) | `engine/routes/gates.js` | Nothing |
-| 5 | Publish | TikTok organic through Content Posting API drafts | `engine/lib/tiktok.js` | Spark Ads, Meta and Instagram, names and UTMs applied automatically |
+| 3 | Create | Tagged concepts with hook tests and ADC citations; Iterate ×5 with changed/kept; timed scripts and shot lists; campaign lines. **Productions**: generated videos (Hypit), own footage and photos, the original video with our words, carousels, statics, 4:5 and 1:1 versions, variants. Content units with the showcase and ad suggestions | `engine/lib/claude.js`, `engine/lib/playbook.js`, `engine/lib/production.js`, `engine/lib/ads.js`, `creative/4-create/` | The cost from `hypit plan`; statics from generated images |
+| 4 | Gates | Gate 1 (swipe), Gate 2 (panel link) with the concept's video; a concept waits while its video is being made | `engine/routes/gates.js`, `engine/lib/concept-production.js` | Nothing |
+| 5 | Publish | TikTok organic through Content Posting API drafts, with the AI label tick | `engine/lib/tiktok.js`, `engine/lib/ailabel.js` | Spark Ads, Meta and Instagram, names and UTMs applied automatically |
 | 6 | Measure | Display API every 6 h (views, likes, comments, shares); everything else entered by hand | `engine/lib/scheduler.js` | Ad reports, so hook rate, CTR and spend fill in themselves |
 | 7 | Decide | One verdict per channel, provisional until the decision date | `engine/lib/evaluate.js` | A monitor for fatigue and budget that proposes draft plans |
 | ↺ | Learn | Share rate by tag, fed into the next concepts; closed sprints on Learnings | `engine/lib/learnings.js`, `creative/6-connect/` | Sprint notes in `creative/6-connect/learnings/` are written by hand |
@@ -27,14 +49,14 @@ Related documents:
 
 | Phase | Build | Done when | Size |
 |---|---|---|---|
-| A. Unblock | Bring back `video_pipeline/` (Runway, ElevenLabs, edit, Gemini review). Add the Claude key, then run concepts, scripts and lines live once and watch them | `make_videos.py status` runs; one sprint gets live concepts, a script and lines | S |
-| B. Produce | `engine/lib/production.js` and a `production_jobs` table. A script becomes a campaign item, the estimated cost is checked against the sprint cap, the `make_videos.py` worker runs, and the MP4 comes back as an asset with its provenance | From an approved script to a video asset with no manual step | M |
+| A. Unblock | Hypit replaced `video_pipeline/` and `make_videos.py` (section 3). The rest stays: add the Claude key, then run concepts, scripts and lines live once and watch them | One sprint gets live concepts, a script and lines | S |
+| B. Produce | Built as **Productions** with Hypit as the worker (section 3, stage 4): `engine/lib/production.js` and the `productions` table. A shot list gets an estimate, the monthly cap blocks, Dumitru approves, Hypit builds, and the MP4 comes back with its checks and provenance | Done: from a shot list to a checked video, the only manual step is the approval click | M |
 | C. TikTok Ads | First move to a server (AUDIT §3 #4): individual logins and encrypted tokens. Then `engine/lib/tiktok-ads.js`: port the six reads of `tiktok-ads-mcp`, pull ad reports into `metric_snapshots` (`source = tiktok_ads`), and boost a winning organic post as Spark Ads with equal budgets | The top 2 organic posts run as a paid split test; hook rate and CTR appear by themselves | L |
 | D. Monitor | `engine/lib/monitor.js` implements `creative/5-refine/refine-fatigue.md` and `refine-budget.md`. Every move is a draft plan: before and after, ceiling, approver, idempotency key, rollback. No automatic retry on create calls | The monitor proposes "cut 30%" or "new hook on the same picture", and one click applies it | M |
 | E. Spyglass scout | The engine as an MCP client with its own OAuth login, like the TikTok login. A daily scan with fixed filters (NL, video, food) puts outliers into the Radar with `signal = spyglass` | New market creatives reach the Radar without anyone saving them | M |
 | F. Meta and Instagram | The Meta Marketing API (Insights, ads) and Instagram publishing. None of the external repositories covers this | The same loop runs on Reels | L |
 
-**Status on 5 Oct 2026:** the server part of phase C is built. It covers:
+**Phase C on 5 Oct 2026:** the server part is built (#34). It covers:
 - individual logins (scrypt), with the shared password only for the move;
 - the admin's own login for every spend;
 - TikTok tokens encrypted at rest;
@@ -51,7 +73,7 @@ On 4 Oct 2026 four external sources were reviewed for the platform:
 - "How To Turn Your AI Into A World-Class Content Strategist", a PDF that sells the Marketing Agent Kit: positioning, voice and offer files, SOPs, quality gates. The Brand brain, the slip-box, the ADC base and the copy checks already cover most of it. **Take the Offer and Audience sections and the swap test.**
 - The PYNK "Claude Creative Skill Library" (Notion): nine Claude Code skills that write image and video prompts. **Take the ideas:** lock the character, scene and product before the shot list (The Ad Director), 40 static ad templates (Ad Generator), the talking object and "what happens if" formats (Creative Formats).
 
-If open decision 1 goes to Hypit, stages 2 to 4 replace the video part of phase A and the `make_videos.py` worker of phase B. The Claude key part of phase A stays. Whatever a stage takes from these sources goes into [../creative/SOURCES.md](../creative/SOURCES.md).
+Open decision 1 went to Hypit: stages 2 to 4 replaced the video part of phase A and the `make_videos.py` worker of phase B. The Claude key part of phase A stays. Whatever a stage takes from these sources goes into [../creative/SOURCES.md](../creative/SOURCES.md).
 
 **Status on 4 Oct 2026:**
 - Stage 0 is done.
@@ -70,7 +92,7 @@ If open decision 1 goes to Hypit, stages 2 to 4 replace the video part of phase 
 | 1. Swap test | One Claude check per concept and line: with FeedMe's name and codes taken out, could another brand run it? The flag quotes the generic words, like the hook audit, and stays hidden until Gate 1. The skills test counts it as a metric | Gate 1 shows the flag; `npm run gen:report` shows the pass rate with and without skills | S |
 | 2. Hypit trial | Outside the app. Install Hypit and write a project Provider for Cloudflare (below). Take one approved script's `shots.json` and write its SVML by hand with the `/hypit` skill: BLOB from the reference sheet, a voice from Cloudflare's partner models, captions in Barlow Condensed with cream, ink and coral, the food stickers as B-roll. Run `hypit plan`, then `hypit build`. Fix a FeedMe template with slots: hook, beats, voice, shots, end card | One 10 s video, with its real cost and time logged. It is also the generation demo the 1 Oct review asked for | S |
 | 3. Production-ready script | `writeScript` gives one video prompt per shot (duration, emotion, the exact voice line) instead of one prompt per script, after gossip-pipeline's visual director. A locked block names the character, the scene and the food, so BLOB stays on-model across shots, after The Ad Director. The `campaign.json` export keeps working | A script holds everything the template needs, with nothing written by hand | S |
-| 4. Produce | Phase B with Hypit as the worker: `engine/lib/production.js` and a `production_jobs` table. Code fills the template from the script; Claude only fills slots. `hypit plan` gives the cost, the sprint cap blocks, Dumitru approves, then `hypit build` runs as a job. The MP4 comes back as an asset with `is_ai`, the provider, `cost_eur` and the Hypit manifest as provenance. Iterate ×5 reuses the material that does not change. Gate 2 shows the video, served through the panel token because uploads are private. Demo mode without keys; jobs resume after a restart | From an approved script to a variant, the only manual step is the approval click | M |
+| 4. Produce | Phase B with Hypit as the worker: `engine/lib/production.js` and the `productions` table (built in #13). Code fills the template from the script; Claude only fills slots. `hypit plan` gives the cost, the sprint cap blocks, Dumitru approves, then `hypit build` runs as a job. The MP4 comes back as an asset with `is_ai`, the provider, `cost_eur` and the Hypit manifest as provenance. Iterate ×5 reuses the material that does not change. Gate 2 shows the video, served through the panel token because uploads are private. Demo mode without keys; jobs resume after a restart | From an approved script to a variant, the only manual step is the approval click | M |
 | 5. Brand brain sections | Two new sections. **Offer:** the vouchers, proof with numbers, objections with their answers, the CTA wording. **Audience:** who they are, their false beliefs, the market's myths, what we stand against. Brands → Study on the FeedMe account proposes voice rules as "to confirm". Concepts get the offer, proof and objection tags from anatomy v2, so Patterns and Learnings line up | Offer and Audience have no "to fill" left, and concepts cite them | S |
 | 6. Formats and images | Slip-box notes for storytime (from gossip-pipeline), talking object and "what happens if". Produce also makes statics through Hypit's image providers. The PYNK static templates (offer, testimonial, us versus them, before and after) only if their license allows | A sprint can pick the new formats, and a static comes out of Produce | S |
 | 7. Remake from the Radar | On a save, "Make it FeedMe" starts a template from the format analysis (beats, timing, structure), never from the clip. The clip is already deleted, and APP-SPEC §10 allows original remakes only | A Radar save reaches a production job without a written brief | M |
@@ -105,7 +127,7 @@ A 10 s video in two shots at 720p is about $0.90 of video, plus images and voice
 
 ## 5. Open decisions
 
-1. `video_pipeline/`: bring back the original, rewrite it, or use Hypit (section 3)? Hypit is recommended: it shows the cost before any spend, reuses material across variants, and is maintained outside this repository.
+1. `video_pipeline/`: decided on 4 Oct 2026, Hypit (section 3). It is built as Productions.
 2. Paid: TikTok Spark Ads first, Meta later? Recommended, because Spark Ads boost the organic posts we already test.
 3. Autonomy: keep the approval click on Produce and on every spend. After the evaluator reaches 80% agreement with Gate 1, allow automatic moves only when they reduce risk (pause, cut).
 4. Server: move before phase C, or run phases A and B on the laptop first?

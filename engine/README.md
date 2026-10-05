@@ -162,7 +162,7 @@ Saves analyzed before the anatomy show **Label them** on Patterns: one Claude ca
 
 **Radar → Brands** groups every analysed video by the account that posted it (the profile link the analysis stored).
 
-- **Study a TikTok account.** The last 6, 12, 20 or 30 videos of an account are listed with yt-dlp (no download for the list), then each new one is downloaded, measured and analysed like a save: about a minute and one Claude call each, video file deleted after. Studied videos have `signal = 'study'`: they are hidden from the Radar list and stay out of Tensions and of the concepts' inspiration, which keep to the curator's saves. Instagram accounts cannot be listed without a logged-in session.
+- **Study a TikTok account.** The last 6, 12, 20 or 30 videos of an account are listed with yt-dlp (no download for the list), then each new one is downloaded, measured and analysed like a save: about a minute and one Claude call each, video file deleted after. Studied videos have `signal = 'study'`: they are hidden from the Radar list and stay out of Tensions and of the concepts' inspiration, which keep to the curator's saves. Their analysis has no adaptations: only the curator's saves get them. Instagram accounts cannot be listed without a logged-in session.
 - **An account's page** shows its numbers (median × creator median and share rate, with sample sizes), the **label mix** (how often each label appears), its videos and its **profile**.
 - **The profile** (one Claude call, the synthesis model) is written from the account's analysed videos only: a summary, **how they win** (3-6 claims, each citing the #ids it rests on), a **playbook** of 2-4 structures with a FeedMe version (remade with our own situations and codes, never their footage, sound or characters), what **only they do**, and what they **never do** (white space). Ids outside the account are dropped. Under 5 videos the profile is marked thin. The page says when videos arrived after the profile was written.
 - **Compare** 2-4 accounts with profiles: what they share, where they split, what only one does, and what FeedMe takes. Account keys outside the comparison are dropped.
@@ -281,6 +281,7 @@ Could another brand post this unchanged? If it could, it is generic. The questio
 - **Gate 2 shows the video.** When a concept in a panel round has a finished production, the panel votes on its video (with the song when it is mixed in) or its image.
   - The team sees it on the Gate 2 page. A panel member sees it above the idea on their personal link.
   - Uploads stay private. The link serves one file, read-only: only for a concept in an open round, and never the footage without text, the contact sheet or the song file. A wrong token gets a 404.
+  - **Gate 2 waits for the video** (decided on 5 Oct 2026). While a concept's video is being made (Claude writes the shot list, the draft waits for approval, or the build runs), the round form shows "video in production" and the concept cannot join a round. A concept with no production can, as before.
 - **Voice with word captions** (`lib/voice.js`, `routes/voice.js`). Off until its first real test passes: `ENGINE_VOICE=on` turns it on (see "Voice" in `production/hypit/README.md`).
   - A generated production's **Voice** card lists the shot list's voice lines. A person picks a voice from a short list of Inworld's preset voices; there is none by default. The estimate adds the voice: `inworld/tts-2` costs $0.000025 per character, so a meme's lines cost under a cent.
   - "Generate" then makes the voice first, in its own small Hypit build (`p<id>-voice/`). Each line is exported and measured, then placed at its time in the shot list, never over the line before. A voice longer than the video stops here, before the video is paid for. A new attempt with the same lines and voice uses the voice again.
@@ -336,6 +337,7 @@ The pages say what is missing. `ENGINE_HYPIT_DIR` and `ENGINE_HYPIT_BIN` point e
 A **content unit** is one Radar save and everything made from it: the original, its adaptations, every production and its variants, and the ads suggested for it (`lib/ads.js`, `routes/units.js`).
 
 - **Content units** (`/units`, under Outputs) lists the saves that have adaptations or productions, newest first, with counts. Account studies show only once something was made from them. Each Radar save links to its unit.
+- **A sprint concept with productions is a unit too** (`/units/c<concept id>`, `lib/concept-production.js` conceptUnit), listed first under "From sprint concepts". Its page shows the concept, its pieces and their variants, and its showcase. Ad suggestions are written for Radar saves only, for now. The concept's page links to it.
 - **The unit page** (`/units/<save id>`) shows the whole chain:
   - the original: its link, the curator's note, the format, a short summary, the timed structure and the contact sheet of its frames;
   - the adaptations, the deep ones marked, with their funnel, use, anchor and route when the Adapt step wrote them. Each links to the pieces made from it;
@@ -460,7 +462,7 @@ The two note systems do different jobs:
   - **Video to generate:** the seconds a video model bills. It renders at least 4 s per shot, so a shorter shot is cut from a 4 s clip and paid as one.
   - timing and copy checks, including the shot list: from 0 to the end, no gaps or overlaps, 1.5–10 s per shot, a prompt for each;
   - **Download the shot list**: `shots.json` with the lock, every shot with its composed prompt and voice, the beats, the end card and any open issues. Production (system/INTEGRATION-PLAN.md, stages 2–4) starts from it;
-  - for scripts up to 10 s, **Download for make_videos.py**: the script as a `campaign.json` item with provenance, in the same shape as before.
+  - `/concepts/<id>/campaign.json` still gives the script in the old `make_videos.py` shape, with no button: **Make the video** makes the video.
   - Scripts written before the shot list still show; writing them again adds the lock and the shot prompts.
 - **Write 12 lines**, on a sprint, gives campaign lines, end cards and caption openers.
 - **The test rules** show how many views each variant needs for the chosen bar, at 95% confidence and 80% power.
@@ -528,6 +530,7 @@ Twelve more suites:
   - a video keeping its sound;
   - text broken at spaces and escaped;
   - a restart picking up a paid build without a new one, the **Pick up the video** button, a failed build, and delete.
+- `test/concept-units.test.js` covers a concept's content unit (its pieces, variants found through `parent_id`, the showcase), Gate 2 waiting for a video still being made, and account studies analysed without adaptations.
 - `test/concept-production.test.js` covers Make the video and Gate 2, with the same fake Hypit runner:
   - the button only after Gate 1, and BLOB never ticked for you;
   - the shot list from the concept, in the background, and the draft written again with or without BLOB;
@@ -589,7 +592,7 @@ The order to build the rest is in [system/INTEGRATION-PLAN.md](../system/INTEGRA
 
 
 - **The old `make_videos.py` pipeline stays unavailable** (`video_pipeline/` is missing). Productions make the videos instead (see above).
-- **A concept's video is not in a content unit**, because units are per Radar save. To test it as a variant, download it and upload it as the concept's asset.
+- **A concept's unit has no ad suggestions**, because they are keyed by Radar save. To test a concept's video as a variant, download it and upload it as the concept's asset.
 - **Claude reads frames, not motion.** It sees contact sheets (up to 3 images per video), the transcript and the measurements, not the moving video. Fast animations between frames can be missed.
 - **Ad metrics** (TikTok Ads, Meta) are entered by hand. Organic metrics are pulled from TikTok automatically.
 - **One machine.** Logins, encrypted tokens and Linux support are ready (system/DEPLOY.md), but the database is still SQLite on one server, and the video worker runs beside the app, not as a separate service.
