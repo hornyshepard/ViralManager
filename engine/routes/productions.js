@@ -11,6 +11,7 @@ import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '..
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS } from '../lib/claude.js';
 import * as production from '../lib/production.js';
+import * as endClip from '../lib/end-clip.js';
 import * as shotlist from '../lib/shots.js';
 import { framePrompt, shotPrompt } from '../lib/hypit-source.js';
 import * as song from '../lib/song.js';
@@ -125,6 +126,20 @@ export function shotDetail(sc, s, i, mascot) {
 // The TikTok sound to add when posting, said where the video is downloaded.
 const tiktokSound = p => (p.song_kind === 'tiktok' ? html`<p class="warn-text"><b>Add this sound in TikTok when posting:</b>
   ${p.song_url ? html`<a href="${p.song_url}" target="_blank" rel="noopener noreferrer">${p.song_title}</a>` : p.song_title}. The export keeps no music, only its own sound.</p>` : '');
+
+// The brand end clip (lib/end-clip.js): the real app after the shots of a generated video, set on the Brand brain page.
+// Before the video is made it says what the next generation will use; after, what it was made with.
+function endClipLine(p) {
+  const c = endClip.current();
+  const link = html`<a href="/brand#end-clip">${c ? 'Change it on the Brand brain' : 'Set it on the Brand brain'}</a>`;
+  if (['draft', 'error'].includes(p.status) && !production.canPickUp(p)) {
+    return c ? html`<p class="small"><b>Brand end clip:</b> included. ${c.duration} s of the real app play after the shots, under the end card, at no charge. The video will be ${Math.round((Number(p.duration) + c.duration) * 10) / 10} s. ${link}.</p>`
+      : html`<p class="small warn-text"><b>No brand end clip yet:</b> nothing in this video shows the app. ${link}.</p>`;
+  }
+  const used = json(p.end_clip, null);
+  return used ? html`<p class="small"><b>Brand end clip:</b> included as the last shot, ${used.duration} s of the real app under the end card. The video is ${production.lengthOf(p)} s. ${link}.</p>`
+    : html`<p class="small muted">Made without the brand end clip. ${link}.</p>`;
+}
 
 function shotListView(sc, mascot) {
   if (!sc?.locked) return html`<p class="muted">No shot list yet.</p>`;
@@ -359,6 +374,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
       <section class="card"><div class="card-head"><h2>Shot list</h2>${!p.parent_id && !busy && !waiting && p.status !== 'running'
         ? (item && ad ? developForm(item.id, p.adaptation, ad, p) : p.concept_id ? produceForm(p.concept_id, p) : '') : ''}</div>
         ${sc ? shotListView(sc, Boolean(p.mascot)) : ''}
+        ${endClipLine(p)}
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
         ${warnings.length ? html`<details><summary class="small">${warnings.length} copy and realism check${warnings.length > 1 ? 's' : ''} (warnings: read them before generating)</summary><ul class="small muted">${warnings.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
       </section>
