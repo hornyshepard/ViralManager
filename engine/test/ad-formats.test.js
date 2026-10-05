@@ -304,3 +304,17 @@ test('a static from typed words: an AI picture needs its tick and the label; BLO
   assert.match(await (await get(`/productions/${id}`)).text(), /Turn on the AI label/);
   assert.equal(one('SELECT design FROM productions WHERE id = ?', id).design.includes('"mascot":true'), true);
 });
+
+test('the reasons taken from the Offer section never carry the rulebook\'s own notes', () => {
+  const before = one(`SELECT rule FROM brand_rules WHERE section = 'Offer: what only FeedMe does'`)?.rule;
+  run(`UPDATE brand_rules SET rule = ? WHERE section = 'Offer: what only FeedMe does'`, [
+    'You choose food by swiping real dishes nearby, not by scrolling restaurant lists and menus: swipe what you love, skip the rest. Surprise me picks a dish for you when nobody can decide. (Verified on feedmeplzthanks.com, September 2026.)',
+    'The difference in one line: other delivery apps start from restaurants and menus; FeedMe starts from the dish, and choosing feels like a game.',
+    'Group ordering: everyone in the group swipes, and the group gets one order. (Confirmed, 4 Oct 2026.)',
+    'Where: the Netherlands. (Confirmed, 4 Oct 2026.) (to confirm) Since when, and in which cities first.',
+    'In ads we compare with "delivery apps", never with a competitor by name.'].join('\n'));
+  try {
+    assert.deepEqual(statics.offerLines(), ['Surprise me picks a dish for you when nobody can decide.',
+      'FeedMe starts from the dish, and choosing feels like a game.', 'Everyone in the group swipes, and the group gets one order.']);
+  } finally { run(`UPDATE brand_rules SET rule = ? WHERE section = 'Offer: what only FeedMe does'`, before ?? ''); }
+});
