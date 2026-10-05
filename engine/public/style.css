@@ -551,8 +551,8 @@ details.card[open] > summary { margin-bottom: var(--s4); }
 .doc-toc { position: sticky; top: calc(var(--bar-h) + var(--s5)); display: flex; flex-direction: column; gap: 2px; }
 .doc-toc a { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--muted); text-decoration: none; }
 .doc-toc a:hover { background: var(--hover); color: var(--ink); }
-.st { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
-.st-ok, .st-fixed { background: var(--ok); } .st-to-confirm { background: var(--warn); } .st-to-fill, .st-to-create { background: oklch(63% 0.247 28.3 / .7); }
+.doc .suggestion { gap: var(--s2); margin-top: var(--s2); padding: var(--s3) var(--s4); border-radius: var(--r-sm); background: var(--surface-2); }
+.doc .suggestion p { margin: 0; }
 .doc fieldset.card.rule { gap: var(--s2); padding: var(--s5) var(--s6); }
 .doc fieldset.rule > .row.between > select { border-color: transparent; background: var(--surface-2); }
 .doc textarea { field-sizing: content; resize: none; overflow: hidden; border-color: transparent; background: transparent; padding: 6px 8px; margin-left: -8px; width: calc(100% + 8px); }

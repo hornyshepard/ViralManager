@@ -346,7 +346,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
       ${c.script_status === 'error' ? html`<p class="bad-text">${c.script_error}</p>` : ''}
       ${sc ? html`
         <p class="small muted">${sc.framework} · ${sc.duration} s · playbook ${sc.playbook_version || '–'}${sc.mode === 'demo' ? ' · demo' : ''}</p>
-        <table class="tbl"><thead><tr><th>Time</th><th>On screen</th></tr></thead><tbody>${sc.beats.map(b => html`<tr><td>${b.start}–${b.end} s</td><td>${b.style === 'coral' ? html`<b>${b.text}</b>` : b.text}</td></tr>`)}</tbody></table>
+        <table class="tbl"><thead><tr><th>Time</th><th>On screen</th></tr></thead><tbody>${sc.beats.map(b => html`<tr><td>${b.start}–${b.end} s</td><td>${['pink', 'coral'].includes(b.style) ? html`<b>${b.text}</b>` : b.text}</td></tr>`)}</tbody></table>
         ${sc.voice.length ? html`<h3>Voice</h3><ul class="plain">${sc.voice.map(v => html`<li>${v.start}–${v.end} s · "${v.text}"</li>`)}</ul>` : ''}
         ${sc.locked ? html`<h3>The same in every shot</h3>${lockView(sc.locked)}` : ''}
         ${sc.shots.length ? html`<h3>Shots</h3>${sc.locked

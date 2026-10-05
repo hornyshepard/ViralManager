@@ -169,7 +169,9 @@ test('the words of a static: sizes, escaping, the voucher line, the checks that 
   assert.match(page, /&lt;script&gt;/);
   assert.doesNotMatch(page, /<script>alert/);
   assert.match(page, /width:1080px;height:1350px/);
-  assert.match(page, /BarlowCondensed-Bold\.ttf/);
+  assert.match(page, /font-family:'Lilita One';src:url\('file:[^']+\/public\/fonts\/LilitaOne-Regular\.ttf'\)/);
+  assert.match(page, /font-family:'Onest';src:url\('file:[^']+\/public\/fonts\/Onest-Variable\.ttf'\)[^}]*font-weight:100 900/);
+  assert.doesNotMatch(page, /Barlow/);
   assert.match(page, /€10 voucher when you create your account in the app\. Activate it right away\./);
   assert.doesNotMatch(page.replace(/€10/g, ''), /€\s?\d|up to/i, 'only the ad\'s own value');
   assert.match(statics.pageHtml({ ...d, comment: { handle: 'jip.eats', text: 'how?', real: true } }, 'comment', '1:1'), /Reply to @jip\.eats's comment/);
@@ -270,9 +272,9 @@ test('a static from an ad suggestion: a still, the words, the draw, the zip, and
   assert.ok(box(m, 0, 1260, 1080, 650).min > 200, 'nothing in the bottom 35%');
   assert.ok(box(m, 945, 0, 135, 1920).min > 200, 'nothing under the buttons on the right');
   assert.ok(box(file('minimal-1x1'), 0, 0, 1080, 56).min > 200, 'the 1:1 margin stays empty');
-  // the voucher badge, coral, top right of the safe zone; the comment card, white, near the top
+  // the voucher badge, pink, top right of the safe zone; the comment card, white, near the top
   const badge = box(file('voucher-4x5'), 600, 270, 40, 30);
-  assert.ok(badge.max < 170 && badge.min > 110, 'the coral badge (coral is about 141 in light)');
+  assert.ok(badge.max < 150 && badge.min > 95, 'the pink badge (the brand book\'s pink is about 119 in light)');
   assert.ok(box(file('comment-4x5'), 120, 100, 300, 60).max > 240, 'the white comment card');
   const listing = execFileSync('unzip', ['-l', path.join(UPLOAD_DIR, out[9].file)]).toString();
   assert.deepEqual(listing.match(/FeedMe-\d+-[\w-]+\.jpg/g).sort(), out.slice(0, 9).map(o => `FeedMe-${id}-${o.suffix}.jpg`).sort());

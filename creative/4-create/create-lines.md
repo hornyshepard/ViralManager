@@ -19,7 +19,7 @@ What makes a line repeatable:
 - **Rhythm.** Two beats or a parallel structure.
 - **Specific over clever.** A time, an object or a phrase people already say ([[capture-verbatim]]).
 - **Say it out loud.** If you would not text it to a friend, rewrite it.
-- **A FeedMe anchor, always**: the swipe, Surprise me, the name play ("feed me pls, thanks"), BLOB, the slogan's shape, or the common enemy. A line another food app could post with its own name is not done.
+- **A FeedMe anchor, always**: the swipe, Surprise me, the name play ("feed me plz, thanks"), BLOB, the slogan's shape, or the common enemy. A line another food app could post with its own name is not done.
 - **The rulebook's Voice sets the tone.** Deadpan is one tone inside it, not the default.
 
 Shapes that fit FeedMe (shapes, not lines: write new words every time):
@@ -27,7 +27,7 @@ Shapes that fit FeedMe (shapes, not lines: write new words every time):
 - a status report: two short facts, the second one the FeedMe turn;
 - me / also me: a contradiction people live, settled by FeedMe;
 - turn the problem: what fails without FeedMe, then the FeedMe action that works;
-- the name play: a line that only works because the app is called "feed me pls, thanks";
+- the name play: a line that only works because the app is called "feed me plz, thanks";
 - honest and short: what FeedMe can and cannot do.
 
 Every line passes [[create-language-qa]] and the "true" test: no claim beyond the verified features.

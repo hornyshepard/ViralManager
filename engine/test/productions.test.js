@@ -131,11 +131,13 @@ test('words are broken into lines at spaces, never inside a word', async () => {
   const src = await import('../lib/hypit-source.js');
   assert.deepEqual(src.wrap("it's just extra garlic sauce"), ["it's just extra", 'garlic sauce']);
   assert.deepEqual(src.wrap("The fridge won't decide.\nYour thumb will."), ["The fridge won't", 'decide.', 'Your thumb will.']);
-  assert.deepEqual(src.wrap('SWIPE. DECIDE. EAT.'), ['SWIPE. DECIDE. EAT.']);
+  assert.deepEqual(src.wrap('SWIPE. DECIDE.'), ['SWIPE. DECIDE.'], 'what fits stays on one line');
+  assert.deepEqual(src.wrap('SWIPE. DECIDE. EAT.'), ['SWIPE.', 'DECIDE.', 'EAT.'], 'too long for one line: a line per sentence');
+  assert.deepEqual(src.wrap('Stop scrolling. Just eat.', src.ROOM.end), ['Stop scrolling.', 'Just eat.'], 'the tagline breaks after its first sentence');
   assert.deepEqual(src.wrap('an extraordinarilylongwordthatcannotbreak here'), ['an', 'extraordinarilylongwordthatcannotbreak', 'here']);
   const { svml } = src.suppliedSource({ kind: 'photo', src: '../assets/upload.jpg', width: 600, height: 800 },
     { duration: 7, beats: [{ start: 0.2, end: 3, text: 'Fish & <chips> "now"' }], cta: 'Just eat.' }, { assets: '../a' });
-  assert.match(svml, /<typo:P>Fish &amp; &lt;chips&gt; &quot;now&quot;<\/typo:P>/, 'text is escaped');
+  assert.match(svml, /<typo:P>Fish &amp; &lt;chips&gt;<typo:Break\/>&quot;now&quot;<\/typo:P>/, 'text is escaped');
   const t = src.textLayers([{ start: 0, end: 6.5, text: 'a' }, { start: 6, end: 7, text: 'b' }, { start: 1, end: 2, text: 'Just eat.' }], 'Just eat.', 7);
   assert.deepEqual(t.beats.map(b => [b.start, b.end, b.text]), [[0.1, 5.4, 'a']], 'beats stop before the end card; the end card is not repeated');
   assert.deepEqual(t.end, { start: 5.4, end: 7, text: 'Just eat.' });

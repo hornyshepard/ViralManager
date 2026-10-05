@@ -1,0 +1,150 @@
+// Proposals for the Brand brain (5 Oct 2026: the brand is found over time, and people decide). The system proposes a
+// change to one rule, or a new section; a person uses it, edits it in the rule's form, or dismisses it. Nothing
+// reaches the rulebook without that click, and a used proposal is "to confirm" (Trying): only a person's own edit
+// makes a rule "ok". Proposals come from the audit of 5 Oct 2026 (system/BRAND-BRAIN-PROPOSAL.json, loaded with a
+// button) or from the team's own choices (lib/decisions.js, one Claude call a person starts).
+import fs from 'node:fs';
+import path from 'node:path';
+import { ROOT, modes } from './config.js';
+import { db, one, all, run, tx, snapshotBrand } from './db.js';
+import * as claude from './claude.js';
+import * as trace from './trace.js';
+import { teamChoices } from './decisions.js';
+
+db.exec(`CREATE TABLE IF NOT EXISTS brand_proposals (
+  id INTEGER PRIMARY KEY, rule_id INTEGER, section TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '',
+  yes_example TEXT NOT NULL DEFAULT '', no_example TEXT NOT NULL DEFAULT '', why TEXT, evidence TEXT, source TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending', created_at TEXT DEFAULT CURRENT_TIMESTAMP, decided_by INTEGER, decided_at TEXT
+)`);
+
+export const AUDIT_SOURCE = 'audit, 5 Oct 2026';
+export const LEARNED_SOURCE = 'learned from your choices';
+export const AUDIT_FILE = path.resolve(ROOT, '..', 'system', 'BRAND-BRAIN-PROPOSAL.json');
+export const SUGGEST_MAX = claude.SUGGEST_MAX;
+const MAX = 2000; // the Save route's limit for the text and each example
+const clean = (v, n = MAX) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, n);
+const log = (...a) => console.log('[proposals]', ...a);
+
+// One proposal for a rule (ruleId) or for a new section (section only). Returns its id.
+export function propose({ ruleId = null, section = '', text = '', yes = '', no = '', why = '', evidence = '', source }) {
+  const rule = ruleId ? one('SELECT id, section FROM brand_rules WHERE id = ?', Number(ruleId)) : null;
+  if (ruleId && !rule) throw new Error('This rule does not exist.');
+  const name = rule?.section || clean(section, 120);
+  if (!name) throw new Error('A proposal needs a rule or a section.');
+  const [t, y, n] = [clean(text), clean(yes), clean(no)];
+  if (!t && !y && !n) throw new Error('A proposal needs a text or an example.');
+  if (!clean(source, 80)) throw new Error('Say where the proposal comes from.');
+  return Number(run(`INSERT INTO brand_proposals (rule_id, section, text, yes_example, no_example, why, evidence, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    rule?.id ?? null, name, t, y, n, clean(why, 1000), clean(evidence, 1000), clean(source, 80)).lastInsertRowid);
+}
+
+export const get = id => one('SELECT * FROM brand_proposals WHERE id = ?', Number(id));
+export const pending = () => all(`SELECT * FROM brand_proposals WHERE status = 'pending' ORDER BY id`);
+// The pending proposals by rule id; a new section's proposals are under null.
+export const pendingByRule = () => Map.groupBy(pending(), p => p.rule_id);
+export const recent = (limit = 10) => all(`SELECT * FROM brand_proposals WHERE status != 'pending' ORDER BY decided_at DESC, id DESC LIMIT ?`, limit);
+
+function open(id) {
+  const p = get(id);
+  if (!p) throw new Error('This proposal does not exist.');
+  if (p.status !== 'pending') throw new Error(`This proposal was already ${p.status === 'used' ? 'used' : 'dismissed'}.`);
+  return p;
+}
+
+// "Use": the proposal goes into its rule (an empty text or example keeps the rule's own), as "to confirm" (Trying),
+// and the rulebook gets a new version, as Save does. A proposal for a new section adds it at the end.
+export function use(id, userId = null) {
+  return tx(() => {
+    const p = open(id);
+    if ([p.text, p.yes_example, p.no_example].some(v => v.includes('[demo]'))) throw new Error('Demo text never goes into the rulebook.');
+    let ruleId = p.rule_id;
+    const rule = ruleId ? one('SELECT * FROM brand_rules WHERE id = ?', ruleId) : null;
+    if (ruleId && !rule) throw new Error('Its rule was removed. Dismiss it.');
+    if (rule) {
+      run(`UPDATE brand_rules SET rule = ?, yes_example = ?, no_example = ?, status = 'to confirm' WHERE id = ?`,
+        p.text || rule.rule, p.yes_example || rule.yes_example, p.no_example || rule.no_example, rule.id);
+    } else {
+      const pos = one('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM brand_rules').p;
+      ruleId = Number(run(`INSERT INTO brand_rules (position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, 'to confirm')`,
+        pos, p.section, p.text, p.yes_example, p.no_example).lastInsertRowid);
+    }
+    run(`UPDATE brand_proposals SET status = 'used', rule_id = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?`, ruleId, userId, p.id);
+    return { ruleId, version: snapshotBrand(userId) };
+  });
+}
+
+export function dismiss(id, userId = null) {
+  const p = open(id);
+  run(`UPDATE brand_proposals SET status = 'dismissed', decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?`, userId, p.id);
+}
+
+// After "Edit", a person saved the rule's form with the proposal's words in it: the proposal is used, by their edit.
+export function editedIn(id, userId = null) {
+  run(`UPDATE brand_proposals SET status = 'used', decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'`, userId, Number(id));
+}
+
+// ---------------------------------------------------------------- the audit of 5 Oct 2026
+// Loaded once, when a person clicks "Load the 5 Oct proposals". A button rather than a start-up import: nothing is
+// written to the live database without someone asking, a fresh or test database stays empty, and it is the same click
+// on every machine. A row matches its rule by id and section, or by section; rows that match nothing are skipped.
+export const auditLoaded = () => Boolean(one('SELECT id FROM brand_proposals WHERE source = ? LIMIT 1', AUDIT_SOURCE));
+export const auditAvailable = (file = AUDIT_FILE) => fs.existsSync(file) && !auditLoaded();
+
+export function loadAudit(file = AUDIT_FILE) {
+  if (auditLoaded()) return { added: 0, skipped: 0, already: true };
+  const rows = JSON.parse(fs.readFileSync(file, 'utf8')).rows || [];
+  let added = 0, skipped = 0;
+  tx(() => {
+    for (const r of rows) {
+      const rule = one('SELECT * FROM brand_rules WHERE id = ? AND section = ?', Number(r.id), String(r.section))
+        || one('SELECT * FROM brand_rules WHERE section = ? ORDER BY position LIMIT 1', String(r.section));
+      const text = r.rule == null || r.rule === rule?.rule ? '' : r.rule;
+      const yes = r.yes && r.yes !== rule?.yes_example ? r.yes : '';
+      const no = r.no && r.no !== rule?.no_example ? r.no : '';
+      if (!rule || (!text && !yes && !no)) { skipped++; continue; }
+      const why = [r.note, r.guess && `A guess: ${r.guess}`, r.needs && `Still open: ${r.needs}`].filter(Boolean).join(' ');
+      propose({ ruleId: rule.id, text, yes, no, why, evidence: `From the Brand deck and the facts confirmed on 4 and 5 Oct 2026. Confidence: ${r.confidence || 'not given'}.`, source: AUDIT_SOURCE });
+      added++;
+    }
+  });
+  return { added, skipped, already: false };
+}
+
+// ---------------------------------------------------------------- "Suggest updates from our choices"
+// One Claude call (claude.suggestBrandUpdates) on the rulebook and what the team chose (decisions.teamChoices).
+// Up to five proposals, each with its evidence. A person starts it and sees the cost first: nothing runs by itself.
+export const SUGGEST_COST = 'about $0.05';
+let job = null;          // the running call, one at a time
+let last = null;         // { status, error, added, at } of the last run, until the next restart
+export const suggestState = () => ({ running: Boolean(job), last });
+
+export function startSuggest(userId = null) {
+  if (job) throw new Error('Claude is already reading your choices.');
+  const choices = teamChoices({ limit: 6 });
+  if (!choices) throw new Error('No choices to learn from yet. Develop, post or judge a few pieces first.');
+  job = suggest(choices, userId).finally(() => { job = null; });
+  return job;
+}
+
+export async function suggest(choices = teamChoices({ limit: 6 }), userId = null) {
+  try {
+    const rules = all('SELECT id, section, rule, yes_example, no_example, status FROM brand_rules ORDER BY position');
+    const decided = recent(12).map(p => ({ section: p.section, text: p.text || p.yes_example || p.no_example, status: p.status }));
+    const out = await trace.context({ task: 'brand_suggest', ref_id: null }, () => claude.suggestBrandUpdates({ rules, teamChoices: choices, decided }));
+    const ids = new Set(rules.map(r => r.id));
+    let added = 0;
+    for (const s of out.slice(0, SUGGEST_MAX)) {
+      try {
+        propose({ ruleId: ids.has(s.rule_id) ? s.rule_id : null, section: s.section, text: s.text, yes: s.yes, no: s.no, why: s.why,
+          evidence: s.evidence, source: LEARNED_SOURCE });
+        added++;
+      } catch (e) { log('skipped a suggestion:', e.message); }
+    }
+    last = { status: 'done', added, at: new Date().toISOString(), mode: modes.claude };
+    return added;
+  } catch (e) {
+    log('suggest', e.message);
+    last = { status: 'error', error: String(e.message).slice(0, 300), at: new Date().toISOString() };
+    return 0;
+  }
+}
