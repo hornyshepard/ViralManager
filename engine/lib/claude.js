@@ -986,6 +986,9 @@ export function voucherOf(v) {
 export function cleanAds(r, { count = AD_COUNT.default, pieces = [], winning = [], kbNotes = [] } = {}) {
   const byId = new Map(pieces.map(p => [Number(p.id), p]));
   const examples = new Set(winning.map(w => String(w.id)));
+  // Claude sometimes cites an id without its "spy:" prefix or its brackets: matched on the bare id, kept as written in the library.
+  const bare = x => String(x).trim().replace(/^\[|\]$/g, '').replace(/^spy:/i, '').toLowerCase();
+  const exampleOf = new Map([...examples].map(x => [bare(x), x]));
   const kept = [];
   arr(Array.isArray(r) ? r : r?.ads, count).forEach((a, i) => {
     const hook = fitText(a?.hook, AD_LIMITS.hook);
@@ -1017,7 +1020,7 @@ export function cleanAds(r, { count = AD_COUNT.default, pieces = [], winning = [
     const t = a.test && typeof a.test === 'object' ? a.test : {};
     const variable = playbook.pick(t.variable, AD_VARIABLES) || 'hook';
     const metric = pickCase(t.metric, AD_METRICS) || (variable === 'offer' ? 'cost per sign-up' : ['angle', 'cta', 'awareness'].includes(variable) ? 'CTR' : 'hook rate');
-    const based = [...new Set(arr(a.based_on, 6).map(x => String(x).trim().replace(/^\[|\]$/g, '')).filter(x => examples.has(x)))].slice(0, 3);
+    const based = [...new Set(arr(a.based_on, 6).map(x => exampleOf.get(bare(x))).filter(Boolean))].slice(0, 3);
     if (examples.size && !based.length) issues.push('cites no winning ad from the library');
     kept.push([i + 1, {
       funnel, objective, angle: pickCase(a.angle, AD_ANGLES) || (voucher ? 'offer' : objection ? 'objection' : 'pain'), objection, pain,
