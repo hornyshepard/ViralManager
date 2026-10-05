@@ -104,6 +104,10 @@ test('the clips ask Seedance for their own sound, never speech or music, and ren
   assert.match(svml, /<space:Canvas id="vertical" width="1080" height="1920"\/>/);
   assert.match(svml, /resolution="720p"/, 'Seedance still renders 720p; the canvas scales it up');
   assert.match(recipes, /text\.beat \{[^}]*size: 99;/, 'the words are sized for a width of 1080');
+  // Radar #69, 5 Oct 2026: no words and no end card. Hypit refuses an empty words track, so there is none.
+  const bare = src.generatedSource({ ...script, beats: [], cta: '' }, { mascot: false, assets: '../a' }).svml;
+  assert.doesNotMatch(bare, /typo:Track|words\.track|asset:Font/);
+  assert.match(bare, /<render:Video id="final"[\s\S]*<render:Video id="clean"/, 'still the video and its footage without text');
   const photo = src.suppliedSource({ kind: 'photo', src: 'u.jpg', width: 600, height: 800 }, { duration: 7, beats: [], cta: 'x' }, { assets: '../a' });
   assert.doesNotMatch(photo.svml, /<film:Track source=\{(shots|sound)\.audio\}/, 'a photo has no sound track');
 });
