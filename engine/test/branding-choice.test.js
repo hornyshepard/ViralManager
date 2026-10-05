@@ -162,11 +162,9 @@ test('the adaptation prompts make the anchor optional, and the team\'s chat can 
   await claude.adaptDeep({ item: { url: 'u', platform: 'tiktok' }, analysis: a, brand: 'rulebook' }).catch(() => []);
   await claude.adaptChat({ item: { url: 'u', platform: 'tiktok' }, analysis: a, brand: 'rulebook', messages: [{ role: 'user', name: 'Alina', text: 'no brand at all' }] }).catch(() => null);
   const [deep, chat] = prompts.slice(from);
-  for (const p of [deep, chat]) {
-    assert.match(p, /The anchor is optional: a version may be a relatable, human piece with little or no brand, and then its anchor is "none: a human piece"/);
-    assert.doesNotMatch(p, /is not done: rewrite it/);
-  }
-  assert.match(chat, /When the team asks for a branded piece, build it on a FeedMe anchor and its real codes; when it asks for no brand, use none\./);
+  assert.match(deep, /The anchor is optional: a version may be a relatable, human piece with little or no brand, and then its anchor is "none: a human piece"/);
+  // The chat is a short editor prompt (#55): the team's words win, and nothing in it asks for an anchor.
+  for (const p of [deep, chat]) assert.doesNotMatch(p, /is not done: rewrite it|Before writing each piece, pick its anchor/);
 });
 
 test('the level is stored per production from the shot-list forms and the upload; light by default', async () => {

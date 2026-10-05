@@ -69,7 +69,9 @@ export function judge(m, expect) {
   else add('Black frames', black >= TARGET.black || black > m.duration * TARGET.blackShare ? 'fail' : 'warn', `black at ${span(m.black)}`);
 
   const frozen = m.freeze.filter(([s, e]) => e - s >= TARGET.freeze);
-  add('Movement', frozen.length ? 'warn' : 'pass', frozen.length ? `the picture stands still at ${span(frozen)}` : 'no frozen stretch');
+  // A picture the team asked for (a still of the original) stands still on purpose.
+  if (expect.still) add('Movement', 'pass', 'a still picture, as planned');
+  else add('Movement', frozen.length ? 'warn' : 'pass', frozen.length ? `the picture stands still at ${span(frozen)}` : 'no frozen stretch');
 
   if (!expect.sound && !m.audio) add('Sound', 'info', 'none: the source has no sound of its own; a song adds it');
   else if (!m.audio) add('Sound', 'warn', 'no sound track');
