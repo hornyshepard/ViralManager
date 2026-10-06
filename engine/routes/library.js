@@ -12,6 +12,8 @@ import { requireUser, requireAdmin } from '../lib/auth.js';
 import * as winning from '../lib/winning.js';
 import * as library from '../lib/library.js';
 import * as ads from '../lib/ads.js';
+import { adaptedMap } from '../lib/library-adapt.js';
+import { adaptView } from './ad-video.js';
 
 export const adsLibrary = Router();
 // The page's own styles (public/library.css), versioned per start like the unit pages'.
@@ -97,6 +99,7 @@ function card(x, ctx) {
       <div class="ex-actions">
         ${x.media_url ? html`<a class="button small" href="${x.media_url}" target="_blank" rel="noopener noreferrer">Open the original</a>` : ''}
         ${use(x, ctx.pins.get(x.id) || new Set(), ctx)}
+        ${adaptView(x, ctx.adapted, ctx.here)}
       </div>
     </div>
   </article>`;
@@ -218,7 +221,7 @@ adsLibrary.get('/library', requireUser, (req, res) => {
   const shown = all ? list : list.slice(0, SHOW);
   const units = ads.units().filter(u => u.adaptations).map(u => ({ id: u.id, name: `#${u.id} ${u.format || u.author || 'Radar save'}` }));
   const pins = library.pinMap();
-  const ctx = { link, here: link(), unit, units, names: new Map(units.map(u => [u.id, u.name])), pins };
+  const ctx = { link, here: link(), unit, units, names: new Map(units.map(u => [u.id, u.name])), pins, adapted: adaptedMap() };
   const active = Boolean(f.q || f.channel || f.pattern || f.format || f.funnel);
   const clear = link({ q: '', channel: '', pattern: '', format: '', funnel: '', all: '' });
   const last = library.lastImport();

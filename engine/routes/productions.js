@@ -99,6 +99,19 @@ export function produceForm(conceptId, last = null, length = 10) {
     <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || length) ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>${last ? 'Write the shot list again' : 'Make the video'}</button></form>`;
 }
+// A video ad's shot list (lib/ad-video.js), written again from its ad suggestion.
+const adScriptForm = p => html`<form method="post" action="/units/${p.radar_item_id}/ads/${p.ad_set_id}/${p.ad_n}/video" class="row small">
+  <label class="check" title="Only when Dumitru or Alina said yes to BLOB in this piece"><input type="checkbox" name="mascot" value="1" ${p.mascot ? raw('checked') : ''}> with BLOB (only with Dumitru's or Alina's yes)</label>
+  ${brandingSelect(p.branding)}${endClipBox(p)}
+  <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === p.duration ? raw('selected') : ''}>${d} s</option>`)}</select>
+  <button>Write the shot list again</button></form>`;
+// What a video ad was made from: the ad suggestion, with a link back to its card.
+const isAd = p => p.ad_set_id !== null && p.ad_set_id !== undefined;
+const adLink = p => `/units/${p.radar_item_id}?set=${p.ad_set_id}#ad-${Number(p.ad_n) + 1}`;
+const adBrief = (p, a) => html`<section class="card"><h2>The ad</h2><p class="hook small-hook">${a.hook}</p>
+  <p class="small">${a.primary_text}</p><p class="small"><b>${a.headline}</b> · button: ${a.cta_button}${a.voucher ? ` · €${a.voucher} sign-up voucher` : ''}</p>
+  <p class="small muted">${[a.funnel, a.angle, a.objection ? `objection: ${a.objection}` : a.pain ? `pain: ${a.pain}` : ''].filter(Boolean).join(' · ')}</p>
+  <p class="small"><a href="/units/${p.radar_item_id}?set=${a.set}#ad-${Number(a.n) + 1}">Open the ad</a></p></section>`;
 // What a concept's production, or its variant, was made from: the concept instead of an adaptation.
 const conceptBrief = c => html`<section class="card"><h2>The concept</h2><p class="hook small-hook">${c.hook}</p>
   <p class="small">${[c.angle, c.format].filter(Boolean).join(' · ')}</p>${c.mechanism ? html`<p class="small muted">${c.mechanism}</p>` : ''}
@@ -390,7 +403,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
   const parent = p.parent_id ? production.get(p.parent_id) : null;
   res.send(page(req, `Production #${p.id}`, html`
     ${flash(req)}
-    ${pageHead({ back: parent ? [`/productions/${parent.id}`, `Production #${parent.id}`] : item ? [`/radar/${item.id}`, `Radar #${item.id}`]
+    ${pageHead({ back: parent ? [`/productions/${parent.id}`, `Production #${parent.id}`] : isAd(p) ? [adLink(p), `Ad ${Number(p.ad_n) + 1}`] : item ? [`/radar/${item.id}`, `Radar #${item.id}`]
       : p.concept_id ? [`/concepts/${p.concept_id}`, `Concept #${p.concept_id}`] : ['/productions', 'Productions'],
       title: p.title || `Production #${p.id}`, pill: statusPill(p), lead: `${kindLabel(p)} · ${p.duration} s${['generate', 'upload', 'variant'].includes(p.kind) ? ` · branding: ${BRANDING[production.brandingOf(p)].toLowerCase()}` : ''}${ad ? ` · "${ad.hook}"` : ''}` })}
     ${variantCard(p, parent, busy)}
@@ -411,7 +424,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
     ${songCard(p)}
     ${p.kind === 'generate' ? html`
       <section class="card"><div class="card-head"><h2>Shot list</h2>${!p.parent_id && !busy && !waiting && p.status !== 'running'
-        ? (item && ad ? developForm(item.id, p.adaptation, ad, p) : p.concept_id ? produceForm(p.concept_id, p) : '') : ''}</div>
+        ? (isAd(p) ? adScriptForm(p) : item && ad ? developForm(item.id, p.adaptation, ad, p) : p.concept_id ? produceForm(p.concept_id, p) : '') : ''}</div>
         ${sc ? shotListView(sc, Boolean(p.mascot)) : ''}
         ${endClipLine(p)}
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
@@ -438,7 +451,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
           <p>${overlay.cta ? html`<b>End card:</b> ${overlay.cta} · ` : ''}<b>Caption:</b> ${overlay.caption || '–'}</p>
           ${overlay.fit_note ? html`<p class="small warn-text">${overlay.fit_note}</p>` : ''}` : ''}
       </section>`}
-    ${ad?.from === 'concept' ? conceptBrief(ad) : ad ? briefView(ad) : ''}
+    ${ad?.from === 'concept' ? conceptBrief(ad) : ad?.from === 'ad' ? adBrief(p, ad) : ad ? briefView(ad) : ''}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
       ${admin && !busy ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this production and its files</button></form>` : ''}</section>
   `, { refresh: busy || production.variantsBusy(p.id) ? 5 : 0 }));

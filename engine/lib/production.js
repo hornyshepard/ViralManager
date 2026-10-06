@@ -908,6 +908,23 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
     axis === 'offer' ? `€${claude.VOUCHERS[i % claude.VOUCHERS.length]} sign-up voucher` : null, layers, ...songOf(parent)]));
 }
 
+// A free variant whose words are given, not written by Claude (lib/ad-video.js: an ad's hook and button over a finished
+// piece's footage without text). The row is ready to render; renderVariant renders it here, at no charge.
+export async function givenVariant(parentId, words, { axis = 'ad', note = null, userId = null } = {}) {
+  const parent = get(parentId);
+  if (!parent || parent.status !== 'done' || ['carousel', 'static'].includes(parent.kind)) throw new Error('A video ad is made from a finished video.');
+  const footage = footageOf(parent);
+  if (!footage && parent.kind === 'generate') throw new Error('This video was made before its footage without text was kept: make a new video for this ad.');
+  if (!footage || !fs.existsSync(path.join(UPLOAD_DIR, footage))) throw new Error('The footage of this video is missing.');
+  const meta = parent.kind === 'generate' ? await probe(path.join(UPLOAD_DIR, footage)) : json(parent.upload_meta, {});
+  const cols = ['parent_id', 'variant_axis', 'radar_item_id', 'adaptation', 'brief', 'branding', 'end_clip_on', 'created_by', 'kind', 'title', 'duration',
+    'upload', 'upload_kind', 'upload_meta', 'overlay', 'status', 'stage', 'variant_note', 'layers', ...SONG];
+  return Number(run(`INSERT INTO productions (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation,
+    parent.brief, brandingOf(parent), keptEndClip(parent) ? 1 : 0, userId, 'variant', words.title || parent.title, lengthOf(parent), linkUpload(footage, 'src'),
+    parent.kind === 'generate' ? 'video' : parent.upload_kind, JSON.stringify(meta), JSON.stringify({ ...words, duration: lengthOf(parent) }), 'running', 'waiting to render',
+    note, parent.kind === 'generate' ? null : parent.layers, ...songOf(parent)).lastInsertRowid);
+}
+
 // The hook is the first beat's words, else the end card, else the title.
 const withHook = (v, text) => (v.beats.length ? { ...v, beats: v.beats.map((b, m) => (m ? b : { ...b, text })) } : v.cta ? { ...v, cta: text } : { ...v, title: text });
 
@@ -993,7 +1010,7 @@ const failVariant = (id, e) => (get(id)?.kind === 'generate'
   : fail(id, e));
 
 // The new words over the variant's own link to the footage, through the same Source as an upload: local and free.
-async function renderVariant(id) {
+export async function renderVariant(id) {
   try {
     const p = get(id);
     run(`UPDATE productions SET status = 'running', stage = 'rendering', error = NULL WHERE id = ?`, id);
