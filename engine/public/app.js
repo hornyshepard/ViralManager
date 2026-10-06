@@ -80,6 +80,34 @@ document.querySelectorAll('form[data-sum]').forEach(form => {
   });
 });
 
+// Part by part (lib/parts.js): a note shows only when its part says "My direction", the quick choices fill all four, and
+// the button stays off until every part has a direction and every "My direction" has words. The server checks the same.
+document.querySelectorAll('form[data-parts]').forEach(form => {
+  const go = form.querySelector('[data-parts-go]');
+  const off = go?.disabled;
+  const sets = [...form.querySelectorAll('fieldset[data-part]')];
+  const sync = () => {
+    let ready = true;
+    for (const f of sets) {
+      const choice = f.querySelector('input[type="radio"]:checked')?.value;
+      const note = f.querySelector('[data-note]');
+      const box = note?.querySelector('textarea');
+      if (note) note.hidden = choice !== 'mine';
+      if (box) box.required = choice === 'mine';
+      if (!choice || (choice === 'mine' && !box?.value.trim())) ready = false;
+    }
+    if (go && !off) go.disabled = !ready;
+  };
+  form.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+    const set = JSON.parse(b.dataset.preset);
+    for (const f of sets) { const r = f.querySelector(`input[type="radio"][value="${set[f.dataset.part]}"]`); if (r) r.checked = true; }
+    sync();
+  }));
+  form.addEventListener('change', sync);
+  form.addEventListener('input', sync);
+  sync();
+});
+
 // Gate 1: a "no" needs a reason. Ask for it here instead of bouncing through the server.
 const gate1 = document.getElementById('gate1');
 if (gate1) {

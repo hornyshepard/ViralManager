@@ -91,6 +91,6 @@ adMaking.post('/library/adapt', requireUser, adaptLimit, (req, res) => {
   try {
     const r = libraryAdapt.adapt(String(req.body.example ?? ''), { userId: req.user.id });
     res.redirect(`/radar/${r.id}?ok=${encodeURIComponent(r.duplicate ? `Already in the Radar as #${r.id}.`
-      : `Saved to the Radar${r.media ? '' : ' from the ad\'s words'}. The analysis is starting; then "Adapt in detail" writes the ad versions.`)}`);
+      : `Saved to the Radar${r.media ? '' : ' from the ad\'s picture and words'}. The analysis is starting and reads its 4 parts; then you choose a direction for each.`)}`);
   } catch (e) { back(res, to, e.message, true); }
 });

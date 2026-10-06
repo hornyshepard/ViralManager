@@ -64,6 +64,9 @@ const prompts = [];
 const realFetch = globalThis.fetch;
 const textOf = c => (typeof c === 'string' ? c : c.find(x => x.type === 'text').text);
 globalThis.fetch = async (url, opts = {}) => {
+  // The library's example pictures: one is a real picture ad, the rest are not reachable.
+  if (String(url).startsWith('https://example.com/')) return /\/ads\/noshwave\.jpg$/.test(url)
+    ? new Response(Buffer.from('a jpeg'), { headers: { 'content-type': 'image/jpeg' } }) : new Response('', { status: 404 });
   if (!String(url).includes('api.anthropic.com')) return realFetch(url, opts);
   const p = textOf(JSON.parse(opts.body).messages[0].content);
   prompts.push(p);
@@ -78,6 +81,7 @@ const claude = await import('../lib/claude.js');
 const statics = await import('../lib/statics.js');
 const { createApp } = await import('../server.js');
 const { one, all, run, json } = await import('../lib/db.js');
+const { pictureFile } = await import('../lib/videopack.js');
 const { UPLOAD_DIR, modes, config } = await import('../lib/config.js');
 
 production.setRunner({
@@ -240,7 +244,7 @@ test('"Make an ad from this" on a finished piece: a video ad with a Download end
 test('"Adapt this ad" makes a library save from a TikTok post, a direct video or the words only, and links both ways', async () => {
   let lib = await get('/library');
   assert.match(lib.text, /id="ex-fx:snackly-tt"[\s\S]*?action="\/library\/adapt"[\s\S]*?Adapt this ad[\s\S]*?Claude is in demo mode: no cost\./);
-  assert.match(lib.text, /id="ex-fx:noshwave-img"[\s\S]*?Adapt this ad[\s\S]*?No video to download: it reads the ad(?:'|&#39;)s words only\./);
+  assert.match(lib.text, /id="ex-fx:noshwave-img"[\s\S]*?Adapt this ad[\s\S]*?No video to download: it reads the ad(?:'|&#39;)s picture and words\./);
   modes.claude = 'real';
   assert.match(libraryAdapt.costLine(LIB.items[0]), /one Claude call, about \$0\.08/);
   modes.claude = 'demo';
@@ -251,10 +255,11 @@ test('"Adapt this ad" makes a library save from a TikTok post, a direct video or
   let item = one('SELECT * FROM radar_items WHERE id = ?', id);
   assert.deepEqual([item.signal, item.platform, item.library_id], ['library', 'tiktok', 'fx:snackly-tt']);
   assert.equal(item.url, 'https://www.tiktok.com/@snackly/video/7000000000000000001');
-  assert.match(item.why, /^Adapted from the ads library: Snackly\. A winning ad \(ran 30 days[^)]*\): write ad versions, use "ad", funnel MOFU or BOFU\./);
+  assert.match(item.why, /^Adapted from the ads library: Snackly\. A winning ad \(ran 30 days[^)]*\): adapt it as a FeedMe ad, part by part: style, layout, copy, strategy\./);
   await until(() => one('SELECT analysis_status FROM radar_items WHERE id = ?', id).analysis_status === 'done');
   item = one('SELECT * FROM radar_items WHERE id = ?', id);
-  assert.ok(json(item.analysis).adaptations.length, 'the normal analysis ran');
+  assert.ok(json(item.analysis).parts?.strategy, 'the normal analysis ran, with its four parts');
+  assert.deepEqual(json(item.analysis).adaptations, [], 'nothing is adapted before the team gives its directions');
   assert.equal(all('SELECT id FROM productions WHERE radar_item_id = ?', id).length, 0, 'no automatic shot list: the analysis is the only paid call');
   // a second click gives the same save back
   assert.match(decodeURIComponent((await post('/library/adapt', { example: 'fx:snackly-tt' })).headers.get('location')), new RegExp(`^/radar/${id}\\?ok=Already in the Radar as #${id}\\.`));
@@ -266,7 +271,12 @@ test('"Adapt this ad" makes a library save from a TikTok post, a direct video or
   await until(() => one('SELECT analysis_status FROM radar_items WHERE id = ?', img).analysis_status === 'done');
   const pic = one('SELECT * FROM radar_items WHERE id = ?', img);
   assert.deepEqual([pic.platform, pic.url, pic.thumbnail_url, pic.title, pic.pack], ['web', 'https://example.com/ads/noshwave.jpg', 'https://example.com/thumbs/noshwave.webp', 'Your first order, sorted', null]);
-  assert.ok(json(pic.analysis).adaptations.length, 'the analysis works from the caption');
+  assert.ok(json(pic.analysis).parts, 'the analysis works from the caption and the picture');
+  assert.equal(pictureFile(img), 'picture.jpg', 'the ad\'s own picture is kept with the save');
+  const own = await get(`/radar/${img}`);
+  assert.match(own.text, new RegExp(`<img class="player-pic" src="/radar/${img}/media/picture.jpg" alt="The ad's picture">`));
+  assert.match(own.text, /<option value="photo" selected>A picture<\/option>[\s\S]*<option value="ad" selected>an ad<\/option>/, 'a picture ad makes a picture, as an ad, by default');
+  assert.equal((await get(`/radar/${img}/media/picture.jpg`)).status, 200);
 
   // the library card links to the save, and the unit page back to the library
   lib = await get('/library');
@@ -278,19 +288,17 @@ test('"Adapt this ad" makes a library save from a TikTok post, a direct video or
   assert.match(msg(await post('/library/adapt', { example: 'fx:gone' })), /not in the library any more/);
 });
 
-test('the analysis and "Adapt in detail" prompts of a library save ask for ad versions', async () => {
+test('the analysis and the parts prompts of a library save say it is a winning ad, adapted part by part', async () => {
   const item = one('SELECT * FROM radar_items WHERE library_id = ?', 'fx:noshwave-img');
   const from = prompts.length;
   await real(async () => {
     await claude.analyzeRadarItem(item, 'rulebook').catch(() => {});
-    await claude.adaptDeep({ item, analysis: json(item.analysis), brand: 'rulebook' }).catch(() => {});
+    await claude.readParts({ item, analysis: json(item.analysis) }).catch(() => {});
   });
-  const [analysis, deep] = prompts.slice(from);
-  for (const p of [analysis, deep]) {
-    assert.match(p, /A winning ad from the team's Ads library \(a video or picture from the web\), saved to be adapted as FeedMe ads\. Write ad versions: use "ad", funnel MOFU or BOFU/);
-    assert.match(p, /Adapted from the ads library: Noshwave/);
-  }
-  assert.match(deep, /every version is an ad, use "ad", funnel "MOFU" or "BOFU"/);
+  const [analysis, read] = prompts.slice(from);
+  for (const p of [analysis, read]) assert.match(p, /A winning ad from the team's Ads library \(a video or picture from the web\), saved to be adapted as FeedMe ads, part by part/);
+  assert.match(analysis, /Adapted from the ads library: Noshwave/);
+  assert.match(read, /The curator's note: Adapted from the ads library: Noshwave/);
   const save = one('SELECT * FROM radar_items WHERE signal = ? LIMIT 1', 'save');
   await real(() => claude.analyzeRadarItem(save, 'rulebook').catch(() => {}));
   assert.doesNotMatch(prompts.at(-1), /Ads library/, 'a curator\'s save reads as before');

@@ -57,7 +57,6 @@ export const ENV = [
   ['ENGINE_HYPIT_BIN', 'optional', 'The Hypit command, when it is not on PATH.'],
   ['ENGINE_PRODUCE_MONTHLY_USD', 'optional', 'The monthly cap on paid videos (30).'],
   ['ENGINE_PICKUP_POLL_MS', 'optional', 'How often a picked-up Hypit build is checked.'],
-  ['ENGINE_AUTO_DEVELOP', 'optional', '"off" stops writing a shot list when a save arrives.'],
   ['ENGINE_ADS_COUNT', 'optional', 'How many ad suggestions are written.'],
   ['ENGINE_WINNING_ADS', 'optional', 'Another winning ads library file (data/winning-ads.json).'],
   ['ENGINE_CREATIVE_DIR', 'optional', 'Another creative slip-box folder (creative/).'],

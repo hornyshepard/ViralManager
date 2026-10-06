@@ -1,6 +1,6 @@
-// Adapt in detail and the adaptation chat (lib/adapt.js, claude.adaptDeep and claude.adaptChat, routes/radar.js):
-// a Radar save's adaptations written from everything the system knows, appended and never replacing, checked with the
-// swap test, shown on the save's page, and used by the shot list and by uploaded footage.
+// Adapting a save part by part and the adaptation chat (lib/parts.js, lib/adapt.js, claude.adaptChat, routes/radar.js):
+// the original's four parts, a direction for every part before anything is adapted, plans appended and never replacing,
+// checked with the swap test, shown on the save's page, and used by the shot list and by uploaded footage.
 // Claude is simulated (real mode, fake answers), so the prompts can be read; a few steps switch to demo mode.
 // Hypit is replaced by a fake runner that hands back a small generated MP4 (ffmpeg).
 import { test, before, after } from 'node:test';
@@ -35,7 +35,7 @@ execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=
 const calls = [];
 const answers = {};
 const taskOf = p => (/THE SWAP TEST/.test(p) ? 'swap' : /The team asked to make these pieces more FeedMe/.test(p) ? 'rewrite' : /THE TEAM'S CHAT/.test(p) ? 'chat'
-  : /new FeedMe adaptations of this/.test(p) ? 'adapt' : /-second script for this concept/.test(p) ? 'script'
+  : /Return a JSON object with one key:\nparts \(/.test(p) ? 'parts' : /-second script for this concept/.test(p) ? 'script'
     : /The team uploaded its own/.test(p) ? 'overlay' : 'other');
 const SCRIPT = { framework: 'setup-payoff', hook: 'x', beats: [{ start: 0.2, end: 2, text: 'x' }], voice: [],
   locked: { capture: 'handheld', light: 'a window on the left', cast: [{ name: 'Sam', look: 'a man in his twenties in a grey hoodie' }],
@@ -64,6 +64,7 @@ const { one, run } = db;
 const { modes } = await import('../lib/config.js');
 const claude = await import('../lib/claude.js');
 const adapt = await import('../lib/adapt.js');
+const parts = await import('../lib/parts.js');
 const production = await import('../lib/production.js');
 const jobs = await import('../lib/jobs.js');
 const { PACK_DIR } = await import('../lib/videopack.js');
@@ -139,49 +140,114 @@ const item = () => one('SELECT * FROM radar_items WHERE id = ?', itemId);
 const adaptations = () => JSON.parse(item().analysis).adaptations;
 
 // ---------------------------------------------------------------- the prompt and the parse
-test('the prompt reads the rulebook first, then the analysis with its timed structure, the pacing, the song and the frames', async () => {
-  answers.adapt = [full(1), full(2, 'film'), full(3, 'photo')];
-  const before = calls.length;
-  const out = await claude.adaptDeep({ item: item(), analysis: ANALYSIS, brand: db.brandText(), pack: PACK, images: [{ data: 'aGk=' }], learnings: '- hook type = curiosity: share rate 1.20%' });
-  const c = calls[before];
-  assert.equal(c.task, 'adapt');
-  assert.equal(c.images, 1, 'the contact sheet goes with the prompt');
-  assert.match(c.prompt, /^FeedMe rulebook \(the brand: it comes first, and it wins when anything below disagrees with it\):\n- /);
-  const at = s => c.prompt.indexOf(s);
-  assert.ok(at('- Voice: lowercase, meme style') < at('Creative playbook') && at('Creative playbook') < at('THE ANALYSIS') && at('THE ANALYSIS') < at('VIDEO PACK'), 'rulebook, playbook, analysis, pack');
-  assert.match(c.prompt, /## Only say what is true/, 'the slip-box notes for scripts, with the claims note');
-  assert.match(c.prompt, /- hook type = curiosity: share rate 1\.20%/, 'Learnings');
-  assert.match(c.prompt, /Why it is "about us" \(curator's note\): the tiny trigger is us choosing dinner/);
-  assert.match(c.prompt, / {2}0-2s · hook · reads the comment \(its job: stop the scroll\)\n {2}2-5s · turn · the slow collapse/);
-  assert.match(c.prompt, /on-screen text: me after one hate comment/);
-  assert.match(c.prompt, /THE ORIGINAL'S PACING \(measured\): 7\.2 s, 3 cuts, about 2\.4 s a shot, 12 spoken words, 1\.7 words a second\./);
-  assert.match(c.prompt, /Its sound on TikTok: "Wonderful, Wonderful · Johnny Mathis" \(a song\)/);
-  assert.match(c.prompt, /\[0\.5-3s\] okay so somebody said my bread looks sad/, 'the transcript');
+const READING = {
+  style: { summary: 'A real phone video in a dim kitchen.', look: 'live video', palette: 'warm yellow light', mood: 'dramatic', lettering: 'white bold sans, top third', production: 'one phone' },
+  layout: { summary: 'One face, the words on top.', frame: 'a 9:16 video', composition: 'the face centred, the words in the top third', sequence: 'the comment 0-2 s, the collapse 2-5 s, the floor 5-7 s' },
+  copy: { summary: 'One line on screen.', hook: 'me after one hate comment', lines: [], cta: '', caption: 'me after one hate comment', voice: 'lowercase meme, first person' },
+  strategy: { summary: 'Recognition, no product.', goal: 'engagement', audience: 'young people online', pain: 'a tiny trigger, a huge reaction', sells: 'nothing: a human piece', output: 'organic, TOFU' },
+};
+const DIRECTIONS = { p_style: 'keep', p_layout: 'keep', p_copy: 'mine', n_copy: 'say "dinner, decided" and the €10 voucher', p_strategy: 'vetto', format: 'video', use: 'ad' };
+
+// ---------------------------------------------------------------- the four parts
+test('the parts: read on a click, shown with three choices each, and nothing is adapted before all four have a direction', async () => {
+  let page = (await get(`/radar/${itemId}`)).text;
+  assert.match(page, /<h2>Adapt it part by part<\/h2>/);
+  assert.match(page, new RegExp(`action="/radar/${itemId}/parts/read"[^>]*>\\s*<button class="primary" >Read the 4 parts</button><span class="small muted">One Claude call, about \\$0\\.05\\.</span>`));
+  assert.doesNotMatch(page, /Adapt in detail|More ideas/, 'Claude no longer adapts a save by itself');
+  assert.match(msg(await post(`/radar/${itemId}/parts`, DIRECTIONS)), /Read the 4 parts of the original first/);
+
+  answers.parts = { parts: READING };
+  const r = await post(`/radar/${itemId}/parts/read`, {}, 2);
+  assert.match(msg(r), /reading the 4 parts/);
+  await until(() => item().parts_status === 'done');
+  const c = callsOf('parts').at(-1);
+  assert.equal(c.images, 1, 'Claude sees the contact sheet');
+  assert.match(c.prompt, /saved by the brand's curator:\n- URL: https:\/\/www\.tiktok\.com\/@a\/video\/1/);
+  assert.match(c.prompt, /- Hook: visual: a face at the phone \| verbal: - \| on-screen text: me after one hate comment/);
+  assert.match(c.prompt, /parts \(the original read in the four parts the team adapts one by one; describe what is there, never judge it and never write a FeedMe version\)/);
   assert.doesNotMatch(c.prompt, /823700|138200/, 'blind: no views or likes');
-  assert.match(c.prompt, /1\. Base 1: "base one"/, 'the adaptations it already has');
-  assert.match(c.prompt, /Write 3 new FeedMe adaptations/, '2-3 by default');
-  assert.match(c.prompt, /Default: no AI-generated person presented as a real customer/, 'Claude\'s own ideas keep the defaults');
-  assert.match(c.prompt, /A version that shows an AI person as a customer names that risk in one short line in risk/, 'a caution, not a ban');
-  assert.doesNotMatch(c.prompt, /Never present an AI-generated person|Never copy the original's footage/);
-  assert.match(c.prompt, /Do not write BLOB, the illustrated mascot, into a version: Dumitru or Alina decide/);
-  assert.doesNotMatch(c.prompt, /"original": the saved video itself/, 'only the team asks for the original video');
-  assert.match(c.prompt, /A voucher names its own value from the Offer section, never "up to"/);
-  assert.match(c.prompt, /Branding is the team's choice per piece\. The anchor is optional: a version may be a relatable, human piece with little or no brand, and then its anchor is "none: a human piece"\. Mix them/);
-  assert.doesNotMatch(c.prompt, /Before writing each piece, pick its anchor|could post with its own name on it is not done/);
-  assert.equal(out.length, 3);
-  assert.equal(one(`SELECT task FROM generations ORDER BY id DESC LIMIT 1`).task, 'adapt', 'logged like other generations');
+  assert.deepEqual(JSON.parse(item().analysis).parts, READING);
+  assert.deepEqual(adaptations(), ANALYSIS.adaptations, 'reading the parts adapts nothing');
+
+  page = (await get(`/radar/${itemId}`)).text;
+  const card = page.slice(page.indexOf('id="parts"'), page.indexOf('</section>', page.indexOf('id="parts"')));
+  for (const label of ['Style', 'Layout', 'Copy', 'Strategy']) assert.match(card, new RegExp(`<h4>${label}</h4>`));
+  assert.match(card, /<dt>Colours and light<\/dt><dd>warm yellow light<\/dd>/);
+  assert.match(card, /<dt>Sells<\/dt><dd>nothing: a human piece<\/dd>/);
+  for (const part of ['style', 'layout', 'copy', 'strategy']) {
+    for (const c of ['keep', 'vetto', 'mine']) assert.match(card, new RegExp(`<input type="radio" name="p_${part}" value="${c}" required>`), `${part}: ${c}, none ticked`);
+    assert.match(card, new RegExp(`<label class="part-note" data-note="${part}" hidden>`));
+  }
+  assert.match(card, /data-preset="\{&quot;style&quot;:&quot;vetto&quot;,&quot;layout&quot;:&quot;keep&quot;,&quot;copy&quot;:&quot;keep&quot;,&quot;strategy&quot;:&quot;keep&quot;\}">Only a new style<\/button>/);
+  assert.match(card, />Vetto proposes everything<\/button>/);
+  assert.match(card, /<option value="video" selected>A video<\/option>/, 'the original\'s own format by default');
+  assert.match(card, /<option value="organic" selected>organic<\/option>/);
+  assert.match(card, /<button class="primary" data-parts-go >Write the plan<\/button>/);
+
+  const { p_strategy: _, ...three } = DIRECTIONS;
+  assert.match(msg(await post(`/radar/${itemId}/parts`, three)), /Choose a direction for every part first: Strategy\./);
+  assert.match(msg(await post(`/radar/${itemId}/parts`, { ...DIRECTIONS, n_copy: '  ' })), /Write your direction for Copy\./);
+  assert.equal(adapt.messages(itemId).length, 0, 'nothing is asked before every part has a direction');
 });
 
-test('the parse keeps every field and drops bad values and bad adaptations', async () => {
-  answers.adapt = { adaptations: [
-    full(1, 'film'),
-    full(2, 'generate', { funnel: 'top', use: 'viral', format: 'reel', route: 'generate', sound: { kind: 'tiktok' } }),
-    full(3, 'film', { format: 'carousel' }),
-    full(4, 'generate', { hook: '' }),
-    full(5, 'generate', { beats: 'hook · turn · payoff' }),
-    'not an object',
-  ] };
-  const out = await claude.adaptDeep({ item: item(), analysis: ANALYSIS, brand: 'b', pack: PACK, count: 8 });
+test('the parts keep their own fields; directions are checked; the message reads plainly', () => {
+  assert.equal(parts.clean(null), null);
+  assert.equal(parts.clean({ style: 'a string', layout: {} }), null, 'nothing about any part');
+  const c = parts.clean({ style: { summary: '  warm \n light ', look: 3, extra: 'dropped' }, copy: { lines: ['one', '', 5, ...Array(20).fill('x')] } });
+  assert.deepEqual(c.style, { summary: 'warm light', look: '3', palette: '', mood: '', lettering: '', production: '' });
+  assert.equal(c.copy.lines.length, 12, 'at most 12 lines');
+  assert.deepEqual(c.copy.lines.slice(0, 2), ['one', '5']);
+  assert.deepEqual(Object.keys(c), ['style', 'layout', 'copy', 'strategy']);
+  const d = parts.directionsOf({ p_style: 'vetto', p_layout: 'keep', p_copy: 'keep', p_strategy: 'mine', n_strategy: ' students, group ordering ', n_style: 'ignored', format: 'gif', use: 'x' });
+  assert.deepEqual(d, { style: { choice: 'vetto', note: '' }, layout: { choice: 'keep', note: '' }, copy: { choice: 'keep', note: '' },
+    strategy: { choice: 'mine', note: 'students, group ordering' }, format: 'video', use: 'organic' }, 'a note only for "My direction"; unknown values fall back');
+  assert.throws(() => parts.directionsOf({ p_style: 'maybe' }), /Choose a direction for every part first: Style, Layout, Copy, Strategy\./);
+  assert.equal(parts.summaryLine(d), 'Style: Vetto proposes · Layout: kept · Copy: kept · Strategy: your direction · A video, organic');
+  assert.ok(parts.proposes(d));
+  assert.ok(!parts.proposes({ ...d, style: { choice: 'keep' } }));
+  assert.deepEqual(parts.defaultsOf({ platform: 'tiktok', signal: 'save' }, { kind: 'photo', slides_total: 4 }), { format: 'carousel', use: 'organic' });
+});
+
+test('the directions become one chat message; the plan follows them, and the parts Vetto proposes get the playbook', async () => {
+  answers.chat = { reply: 'The original with your words over its words.', plan: full(7, 'original', { use: 'ad', funnel: 'BOFU' }), needs: [] };
+  const r = await post(`/radar/${itemId}/parts`, DIRECTIONS, 2);
+  assert.equal(new URL(r.headers.get('location'), base).hash, '#chat');
+  await until(() => item().chat_status === 'done');
+  const [asked, answered] = adapt.messages(itemId);
+  assert.equal(asked.text, 'Adapt it part by part.\n- Style: keep it exactly as in the original\n- Layout: keep it exactly as in the original\n- Copy: my direction: say "dinner, decided" and the €10 voucher\n- Strategy: Vetto proposes: FeedMe\'s own version of this part, doing the same job as the original\'s\nMake: a video, as an ad.');
+  assert.deepEqual(asked.parts, { style: { choice: 'keep', note: '' }, layout: { choice: 'keep', note: '' }, copy: { choice: 'mine', note: 'say "dinner, decided" and the €10 voucher' },
+    strategy: { choice: 'vetto', note: '' }, format: 'video', use: 'ad' });
+  assert.equal(answered.plan.route, 'original');
+  const p = callsOf('chat').at(-1).prompt;
+  assert.match(p, /THE ORIGINAL IN FOUR PARTS \(read from it; the team adapts it part by part\):\n- Style: A real phone video in a dim kitchen\. Look: live video; Colours and light: warm yellow light/);
+  assert.match(p, /- Copy: One line on screen\. Hook: "me after one hate comment"/);
+  assert.match(p, /WHEN THE TEAM ADAPTS IT PART BY PART/);
+  assert.match(p, /Never change a part the team keeps\./);
+  assert.match(p, /Style and layout both kept: route "original": the original's own picture and sound stay/, 'its video can carry the plan');
+  assert.match(p, /FOR THE PARTS VETTO PROPOSES \(only those; the team's directions win over this\):\nCreative playbook/);
+  assert.match(p, /What our own tests say so far:/);
+  const page = (await get(`/radar/${itemId}`)).text;
+  assert.match(page, /<p><b>Part by part<\/b><\/p><ul class="plain small parts-said"><li><b>Style:<\/b> kept<\/li><li><b>Layout:<\/b> kept<\/li><li><b>Copy:<\/b> your direction: “say &quot;dinner, decided&quot; and the €10 voucher”<\/li><li><b>Strategy:<\/b> Vetto proposes<\/li><\/ul>/);
+
+  // In the team's own words, without directions: no playbook, as before.
+  answers.chat = { reply: 'ok', plan: full(8, 'film'), needs: [] };
+  await post(`/radar/${itemId}/chat`, { text: 'our own footage instead' });
+  await until(() => item().chat_status === 'done');
+  const own = callsOf('chat').at(-1).prompt;
+  assert.doesNotMatch(own, /FOR THE PARTS VETTO PROPOSES/);
+  assert.match(own, /THE ORIGINAL IN FOUR PARTS/, 'the parts stay in view');
+  // A picture ad with no video to use: a kept style and layout are copied into a new picture.
+  await claude.adaptChat({ item: item(), analysis: { ...ANALYSIS, parts: READING }, brand: 'b', messages: [{ role: 'user', text: 'x' }], reading: READING, own: false,
+    directions: { style: { choice: 'keep' }, layout: { choice: 'keep' }, copy: { choice: 'keep' }, strategy: { choice: 'keep' }, format: 'photo', use: 'ad' } });
+  assert.match(callsOf('chat').at(-1).prompt, /the original's own file cannot be used here, so make a new picture with its look and its layout/);
+  run('DELETE FROM adapt_messages WHERE radar_item_id = ?', itemId);
+});
+
+test('the parse keeps every field and drops bad values and bad plans', async () => {
+  const original = claude.originalPacing(PACK);
+  const clean = x => claude.cleanDeep(x, original, []);
+  const out = [full(1, 'film'), full(2, 'generate', { funnel: 'top', use: 'viral', format: 'reel', route: 'generate', sound: { kind: 'tiktok' } }),
+    full(3, 'film', { format: 'carousel' }), full(4, 'generate', { hook: '' }), full(5, 'generate', { beats: 'hook · turn · payoff' }), 'not an object'].map(clean).filter(Boolean);
   assert.equal(out.length, 3, 'no hook, beats as text and a string are dropped');
   const [a, b, c] = out;
   for (const k of ['title', 'idea', 'anchor', 'anchor_words', 'funnel', 'use', 'format', 'route', 'hook', 'beats', 'timed_beats', 'caption', 'cta', 'pacing', 'sound', 'film_list', 'mascot', 'why', 'risk', 'kb_refs', 'original']) assert.ok(k in a, k);
@@ -197,71 +263,55 @@ test('the parse keeps every field and drops bad values and bad adaptations', asy
   assert.equal(adapt.issues(a).length, 0, 'clean copy');
   assert.deepEqual(adapt.issues({ ...a, hook: 'one two three four five six seven eight nine', caption: `${'x'.repeat(151)} #a #b #c #d` }),
     ['hook: 9 words on the first line (at most 8)', 'caption: 151 characters (at most 150 plus hashtags)', 'caption: 4 hashtags (at most 3)']);
-  assert.match(callsOf('adapt').at(-1).prompt, /Write 8 new FeedMe adaptations/, 'at most 8 when asked for more');
-  await claude.adaptDeep({ item: item(), analysis: ANALYSIS, brand: 'b', pack: PACK, count: 1 });
-  assert.match(callsOf('adapt').at(-1).prompt, /Write 2 new FeedMe adaptations/, 'at least 2');
   assert.equal(claude.originalPacing({ failed: true }), null);
   assert.equal(claude.originalPacing({ ...PACK, stats: { music: 'origineel geluid · Thuisbezorgd.nl' } }).own_sound, true, 'a creator\'s own sound is not a song');
 });
 
-test('demo mode writes clearly marked adaptations with every field', async () => {
+test('demo mode reads clearly marked parts and writes a plan that follows the directions', async () => {
   modes.claude = 'demo';
   try {
-    const out = await claude.adaptDeep({ item: item(), analysis: ANALYSIS, brand: 'b', pack: PACK });
-    assert.equal(out.length, 3);
-    assert.deepEqual(out.map(x => x.route), ['generate', 'film', 'photo']);
-    for (const x of out) {
-      assert.match(x.title, /^\[demo\]/);
-      assert.ok(x.anchor && x.funnel && x.use && x.format && x.hook && x.caption && x.cta && x.why && x.risk && x.sound && x.pacing.duration_s);
-      assert.equal(x.timed_beats.length, 3, 'one beat per beat of the original');
-      assert.equal(x.film_list.length > 0, x.route !== 'generate');
-    }
-    assert.equal(out[0].pacing.duration_s, 8, 'a generated video takes the script length closest to the original');
-    assert.equal(out[0].timed_beats[2].t, '5.6-8s', 'beats scaled from 7.2 s to 8 s');
+    const reading = await claude.readParts({ item: item(), analysis: ANALYSIS, pack: PACK });
+    assert.match(reading.style.summary, /^\[demo\]/);
+    assert.ok(reading.layout.frame && reading.copy.hook && reading.strategy.goal);
     const chat = await claude.adaptChat({ item: item(), analysis: ANALYSIS, brand: 'b', pack: PACK, messages: [{ role: 'user', text: 'our own footage, BOFU' }] });
     assert.match(chat.reply, /^\[demo\]/);
     assert.deepEqual([chat.plan.route, chat.plan.funnel], ['film', 'BOFU']);
     assert.deepEqual(chat.needs, [], 'the chat asks nothing it can do without');
+    const d = (style, layout, format) => ({ style: { choice: style }, layout: { choice: layout }, copy: { choice: 'vetto' }, strategy: { choice: 'keep' }, format, use: 'ad' });
+    const kept = await claude.adaptChat({ item: item(), analysis: ANALYSIS, brand: 'b', pack: PACK, messages: [{ role: 'user', text: 'Adapt it part by part.' }], directions: d('keep', 'keep', 'photo') });
+    assert.deepEqual([kept.plan.route, kept.plan.still_at, kept.plan.use], ['original', 1, 'ad'], 'style and layout kept: the original, as a picture');
+    const fresh = await claude.adaptChat({ item: item(), analysis: ANALYSIS, brand: 'b', pack: PACK, messages: [{ role: 'user', text: 'Adapt it part by part.' }], directions: d('vetto', 'keep', 'video') });
+    assert.equal(fresh.plan.route, 'generate', 'a new style: new footage');
+    const noVideo = await claude.adaptChat({ item: item(), analysis: ANALYSIS, brand: 'b', messages: [{ role: 'user', text: 'Adapt it part by part.' }], directions: d('keep', 'keep', 'video'), own: false });
+    assert.equal(noVideo.plan.route, 'generate', 'no video to use: a new picture with its look');
   } finally { modes.claude = 'real'; }
 });
 
-// ---------------------------------------------------------------- adapt in detail, "More ideas", the swap test
-test('"Adapt in detail" appends 2-3 checked adaptations; "More ideas" appends more; nothing is replaced', async () => {
-  const page0 = (await get(`/radar/${itemId}`)).text;
-  assert.match(page0, /<button class="primary" >Adapt in detail<\/button>/);
-  answers.adapt = [full(1), full(2, 'film'), full(3, 'photo')];
+// ---------------------------------------------------------------- older detailed adaptations, "Make it more FeedMe", the swap test
+// The adaptations "Adapt in detail" wrote before 6 Oct 2026 stay at their index, and work like saved plans.
+test('older detailed adaptations are appended once, checked by the swap test, and nothing is replaced', async () => {
   // The judge: 1 ours, 2 any food app, 3 any brand. It measures: nothing is rewritten (5 Oct 2026).
   answers.swap = [[{ n: 1, verdict: 'ours', anchor: 'swipe' }, { n: 2, verdict: 'category', who: 'Uber Eats', words: 'the chat says anything' },
     { n: 3, verdict: 'anyone', who: 'a bank', words: 'says anything' }]];
   const swaps = callsOf('swap').length;
-  run(`UPDATE radar_items SET adapt_status = 'pending' WHERE id = ?`, itemId);
-  assert.match(msg(await post(`/radar/${itemId}/adapt`)), /already writing/, 'one job at a time');
-  run(`UPDATE radar_items SET adapt_status = NULL WHERE id = ?`, itemId);
-  const r = await post(`/radar/${itemId}/adapt`, {}, 2);
-  assert.match(msg(r), /writing 2-3 adaptations/, 'Alina can start it');
-  assert.equal(new URL(r.headers.get('location'), base).hash, '#deep');
-  await until(() => item().adapt_status === 'done');
+  const set = new Date().toISOString();
+  const original = claude.originalPacing(PACK);
+  const older = [full(1), full(2, 'film'), full(3, 'photo')].map(x => ({ ...claude.cleanDeep(x, original, []), deep: true, source: 'adapt', set, mode: 'real' }));
+  assert.deepEqual(adapt.append(itemId, older), [3, 4, 5]);
+  await adapt.brandCheck(itemId, set);
   const list = adaptations();
   assert.equal(list.length, 6);
   assert.deepEqual(list.slice(0, 3), ANALYSIS.adaptations, 'the earlier ones stay where they were');
   const [d1, d2, d3] = list.slice(3);
-  assert.ok([d1, d2, d3].every(x => x.deep && x.source === 'adapt' && x.set === d1.set && x.mode === 'real' && !Number.isNaN(Date.parse(x.set))));
   assert.deepEqual(d1.swap_test, { verdict: 'ours', who: '', words: '', anchor: 'swipe' });
   assert.deepEqual(d2.swap_test, { verdict: 'category', who: 'Uber Eats', words: 'the chat says anything', anchor: '' });
   assert.deepEqual(d3.swap_test, { verdict: 'anyone', who: 'a bank', words: 'says anything', anchor: '' });
-  assert.deepEqual([d1, d2, d3].map(x => x.hook), [1, 2, 3].map(k => `hook ${k} the chat says anything`), 'the hooks as written');
-  assert.ok([d1, d2, d3].every(x => x.swap_rewrite === undefined && x.anchor === 'the swipe'));
   assert.equal(callsOf('swap').length, swaps + 1, 'one swap test for the set');
   assert.equal(callsOf('rewrite').length, 0, 'and no rewrite');
-
-  answers.adapt = [full(4), full(5, 'film')];
-  assert.match(msg(await post(`/radar/${itemId}/adapt`)), /writing/);
-  await until(() => item().adapt_status === 'done' && adaptations().length === 8);
-  assert.deepEqual(adaptations().slice(0, 6), list, '"More ideas" appends; productions pointing to an index keep it');
-  assert.match(callsOf('adapt').at(-1).prompt, /4\. Version 1: "hook 1 the chat says anything" \(generate, video, MOFU\)/, 'the new ones see the ones before');
-  assert.match(callsOf('adapt').at(-1).prompt, /Go further than the adaptations it already has/);
-  assert.match((await get(`/radar/${itemId}`)).text, />More ideas<\/button>/);
-  assert.equal(callsOf('rewrite').length, 0);
+  const more = new Date(Date.now() + 1000).toISOString();
+  adapt.append(itemId, [full(4), full(5, 'film')].map(x => ({ ...claude.cleanDeep(x, original, []), deep: true, source: 'adapt', set: more, mode: 'real' })));
+  await adapt.brandCheck(itemId, more);
+  assert.deepEqual(adaptations().slice(0, 6), list, 'appended; productions pointing to an index keep it');
 });
 
 test('"Make it more FeedMe" on an adaptation: one Claude call on request, with the judge\'s words; Undo brings the original back', async () => {
@@ -304,40 +354,37 @@ test('"Make it more FeedMe" on an adaptation: one Claude call on request, with t
   assert.match(msg(await post(`/radar/${itemId}/adaptations/${n}/more-feedme/undo`)), /nothing to undo/);
 });
 
-test('a failed set says why; restarts mark both jobs interrupted; a new analysis keeps the deep adaptations', async () => {
-  answers.adapt = 'not json at all';
-  await post(`/radar/${itemId}/adapt`);
-  await until(() => item().adapt_status === 'error');
-  assert.match(item().adapt_error, /did not return valid JSON/);
+test('a failed reading says why; restarts mark the jobs interrupted; a new analysis keeps the parts\' adaptations', async () => {
+  answers.parts = 'not json at all';
+  await post(`/radar/${itemId}/parts/read`);
+  await until(() => item().parts_status === 'error');
+  assert.match(item().parts_error, /did not return valid JSON/);
   assert.equal(adaptations().length, 8, 'nothing is lost');
   assert.match((await get(`/radar/${itemId}`)).text, /did not return valid JSON/);
 
-  run(`UPDATE radar_items SET adapt_status = 'pending', chat_status = 'pending' WHERE id = ?`, itemId);
+  run(`UPDATE radar_items SET parts_status = 'pending', chat_status = 'pending' WHERE id = ?`, itemId);
   assert.equal(jobs.recoverInterrupted().adapt, 2);
-  assert.deepEqual([item().adapt_status, item().chat_status], ['error', 'error']);
-  assert.match(item().adapt_error, /Interrupted by a restart/);
-  run(`UPDATE radar_items SET chat_status = NULL WHERE id = ?`, itemId);
+  assert.deepEqual([item().parts_status, item().chat_status], ['error', 'error']);
+  assert.match(item().parts_error, /Interrupted by a restart/);
+  run(`UPDATE radar_items SET chat_status = NULL, parts_status = NULL, parts_error = NULL WHERE id = ?`, itemId);
 
   const before = adaptations();
   modes.claude = 'demo';
   try { await jobs.relabelRadar(itemId); } finally { modes.claude = 'real'; }
-  const now = adaptations();
-  assert.match(now[0].title, /^\[demo\]/, 'the analysis is new');
-  assert.equal(now.length, 8);
-  assert.deepEqual(now.slice(3), before.slice(3), 'the deep ones stay at their index');
+  const a = JSON.parse(item().analysis);
+  assert.match(a.parts.style.summary, /^\[demo\]/, 'the analysis is new, with its parts');
+  assert.deepEqual(a.adaptations, before, 'every adaptation stays at its index: a new analysis writes none');
   assert.deepEqual(adapt.keepDeep({ adaptations: [{ t: 'a' }, { t: 'b', deep: true }] }, [{ t: 'x' }, { t: 'y' }, { t: 'z' }]),
     [{ t: 'x' }, { t: 'b', deep: true }, { t: 'y' }, { t: 'z' }]);
   assert.deepEqual(adapt.keepDeep({ adaptations: [{ t: 'a' }] }, [{ t: 'x' }]), [{ t: 'x' }]);
-  // Back to the fixture's base adaptations, for the pages below.
-  const a = JSON.parse(item().analysis);
-  a.adaptations = [...ANALYSIS.adaptations, ...now.slice(3)];
-  run('UPDATE radar_items SET analysis = ? WHERE id = ?', JSON.stringify(a), itemId);
+  // Back to the fixture's analysis, for the pages below.
+  run('UPDATE radar_items SET analysis = ? WHERE id = ?', JSON.stringify({ ...ANALYSIS, parts: READING, adaptations: before }), itemId);
 });
 
 // ---------------------------------------------------------------- the page and production
 test('the Radar page shows the beats, pacing, sound, film list and how branded it is; a filmed one puts the upload first', async () => {
   const page = (await get(`/radar/${itemId}`)).text;
-  assert.match(page, /<h2>Adapted in detail<\/h2>/);
+  assert.match(page, /<h2>Adaptations<\/h2>/);
   const card = n => page.slice(page.indexOf(`id="adaptation-${n}"`), page.indexOf('</article>', page.indexOf(`id="adaptation-${n}"`)));
   const gen = card(4);
   assert.match(gen, /<table class="tbl beats">/);
@@ -361,7 +408,7 @@ test('the Radar page shows the beats, pacing, sound, film list and how branded i
   assert.match(film, /<input type="hidden" name="adaptation" value="4">/);
   assert.ok(film.indexOf('/productions/upload') < film.indexOf('/adaptations/4/develop'), 'a filmed one: the upload first');
   assert.match(card(6), /<b>How branded:<\/b> <span class="pill ">any brand<\/span> "says anything"[\s\S]*>Make it more FeedMe<\/button>/);
-  assert.match(page, /the swap test says how branded its hook is: a measure, not a judgement\./);
+  assert.match(page, /The swap test says how branded each hook is; it never rewrites\./);
   assert.match(String(adapt.detailView({ ...full(1), deep: true, source: 'adapt' })), /How branded: not checked yet\./);
   assert.match(page, /<option value="7">8\. Version 5<\/option>/, 'the general upload form offers every adaptation');
 });
@@ -503,9 +550,8 @@ test('in the chat, a plan with no words on screen is kept and can be saved; the 
   assert.deepEqual([saved.title, saved.hook, saved.timed_beats.length], ['Version 11', '', 2]);
   await new Promise(r => setTimeout(r, 100));
   assert.equal(callsOf('swap').length, swaps, 'no hook, no swap test');
-  // Outside the chat, Claude's own ideas still need a hook.
-  answers.adapt = { adaptations: [full(12, 'generate', { hook: '' })] };
-  assert.equal((await claude.adaptDeep({ item: item(), analysis: ANALYSIS, brand: 'b', pack: PACK, count: 1 })).length, 0);
+  // Outside the chat, a plan still needs a hook.
+  assert.equal(claude.cleanDeep(full(12, 'generate', { hook: '' }), null, []), null);
 });
 
 test('a failed answer can be asked for again', async () => {

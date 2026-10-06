@@ -75,7 +75,7 @@ test('a streamed answer that still hits the limit, or an error in the stream, is
 
 test('the long calls use the stream and medium effort', () => {
   const src = fs.readFileSync(new URL('../lib/claude.js', import.meta.url), 'utf8');
-  for (const task of ['adapt', 'adapt_chat', 'ads', 'iterate']) {
+  for (const task of ['adapt_chat', 'ads', 'iterate']) {
     const call = new RegExp(`\\{ maxTokens: (\\d+), effort: 'medium', timeoutMs: 600000,[^}]*task: '${task}' \\}`).exec(src);
     assert.ok(call, `${task} asks for medium effort with ten minutes`);
     assert.ok(Number(call[1]) > 16000, `${task} streams`);

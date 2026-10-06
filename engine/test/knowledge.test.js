@@ -101,11 +101,10 @@ test('Claude gets the notes and cites them; unknown ids are dropped', async () =
   assert.match(lastPrompt, /\[IDE-0101\] Ideea bună vine dintr-o tensiune trăită/);
   assert.deepEqual(list[0].kb_refs, ['IDE-0101']);
 
-  claudeAnswer = { format_name: 'f', fit_score: 4, adaptations: [{ title: 't', hook: 'h', beats: 'b', why: 'w' }], kb_refs: ['CPY-0101', 'AIM-0101'] };
-  const a = await claude.analyzeRadarItem({ url: 'u', why: 'w' }, '-', null, [], kb.inspiration('adaptations', 'hook'));
-  assert.deepEqual(a.kb_refs, ['CPY-0101'], 'only notes that were offered count');
-  // without notes the prompt has no knowledge-base block
-  await claude.analyzeRadarItem({ url: 'u', why: 'w' }, '-', null, [], []);
+  // The analysis writes no adaptations (6 Oct 2026), so it gets no notes and cites none.
+  claudeAnswer = { format_name: 'f', fit_score: 4, kb_refs: ['CPY-0101'] };
+  const a = await claude.analyzeRadarItem({ url: 'u', why: 'w' }, '-', null, []);
+  assert.deepEqual(a.kb_refs, []);
   assert.doesNotMatch(lastPrompt, /KNOWLEDGE BASE/);
 });
 

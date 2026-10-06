@@ -108,6 +108,24 @@ On 4 Oct 2026 the three adaptations were a small part of a big labelling call, a
 - **Produce from a sprint concept's page**, and **Gate 2 shows the video**, the two open items of stage 4, are built in [#30](https://github.com/hornyshepard/ViralManager/pull/30).
 - The Radar page no longer claims that the quick adaptations use "what our tests say". The deep ones ("Adapt in detail") read the Learnings.
 
+**Part by part (6 Oct 2026, Dumitru).** Every ad or piece has four parts:
+- **Style:** the art direction.
+- **Layout:** the visual structure.
+- **Copy:** the words.
+- **Strategy:** the goal, the audience, the pain point, what it sells and the output.
+
+One adaptation may change only the style, another only the message. So:
+- The analysis reads the four parts from the original. It writes no FeedMe versions any more, and there is no automatic shot list.
+- A picture ad from the Ads library is read from its own picture.
+- On the save's page, the team gives every part a direction: "Keep it", "Vetto proposes" or "My direction". The team also says what to make: a video, a picture or a carousel, organic or as an ad.
+- Nothing is adapted before all four parts have a direction.
+- The directions go to the adaptation chat as one message, and Claude answers with a plan:
+  - a kept part is never changed;
+  - when the style and the layout are both kept, the plan is made from the original's own video;
+  - only the parts Vetto proposes get the playbook and Learnings.
+- "Adapt in detail" is gone. The adaptations it wrote stay where they are.
+- "Adapt several, part by part" on /radar sends one set of directions to the ticked saves.
+
 ## 6. Phases
 
 | Phase | Build | Done when | Size |
