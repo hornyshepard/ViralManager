@@ -179,8 +179,8 @@ test('your own video: variants per axis in demo mode, with the swap verdicts, on
 
   let page = (await get(`/productions/${id}`, 2)).text;
   assert.match(page, /<h2>Iterate<\/h2>/);
-  for (const k of ['caption', 'offer', 'pain', 'tov', 'style']) assert.match(page, new RegExp(`name="axis" value="${k}"`));
-  assert.equal(page.match(/free, rendered here/g).length, 4);
+  for (const k of ['caption', 'hook', 'offer', 'pain', 'tov', 'style']) assert.match(page, new RegExp(`name="axis" value="${k}"`));
+  assert.equal(page.match(/free, rendered here/g).length, 5);
   assert.equal(page.match(/paid: shows an estimate first/g).length, 1);
   assert.match(page, /<option value="5"\s*>5<\/option><\/select>/, 'up to 5');
   assert.match(page, /<option value="3" selected>3<\/option>/, '3 by default');

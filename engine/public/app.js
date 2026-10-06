@@ -68,6 +68,18 @@ document.querySelectorAll('input[data-follows="branding"]').forEach(box => {
 // Click on a read-only field selects it for copying.
 document.querySelectorAll('.copy').forEach(el => el.addEventListener('focus', () => el.select()));
 
+// A list of ticks with prices (data-usd): the total of the ticked ones, next to the button, before it is pressed.
+document.querySelectorAll('form[data-sum]').forEach(form => {
+  const line = form.querySelector('[data-sum-line]');
+  if (!line) return;
+  const empty = line.textContent;
+  form.addEventListener('change', () => {
+    const ticked = [...form.querySelectorAll('input[type="checkbox"][data-usd]:checked')];
+    const usd = ticked.reduce((a, b) => a + Number(b.dataset.usd || 0), 0);
+    line.textContent = ticked.length ? `${ticked.length} ticked, about $${usd.toFixed(2)}. ${empty}` : empty;
+  });
+});
+
 // Gate 1: a "no" needs a reason. Ask for it here instead of bouncing through the server.
 const gate1 = document.getElementById('gate1');
 if (gate1) {

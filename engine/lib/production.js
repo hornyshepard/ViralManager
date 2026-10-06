@@ -148,6 +148,8 @@ export const defaultRunner = {
 };
 let runner = defaultRunner;
 export const setRunner = r => { runner = r || defaultRunner; };
+// The runner in use, for the other paid builds: one AI picture (lib/pictures.js).
+export const currentRunner = () => runner;
 
 // What the machine has, so the pages can say why a button is off instead of failing later.
 export function readiness() {

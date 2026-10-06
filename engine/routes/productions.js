@@ -22,6 +22,8 @@ import { briefView, mediaList } from '../lib/adapt.js';
 import * as reframe from '../lib/reframe.js';
 import { voiceCard, voiceCost } from './voice.js';
 import { draftCard } from './posting.js';
+import { readySection, hooksForm } from './batch.js';
+import { active as queueActive } from '../lib/batch.js';
 
 export const productions = Router();
 // Back to a page with a message; a #part of the address stays after the message.
@@ -295,6 +297,7 @@ function variantTile(v) {
     ${making(v) && v.stage ? html`<p class="small muted">${v.stage}</p>` : ''}
     ${failed ? html`<p class="small bad-text">${v.error || v.script_error}</p>` : ''}
     ${out.some(o => o.kind !== 'sheet') ? html`<p class="row small">${out.map((o, k) => (o.kind === 'sheet' ? '' : html`<a href="/productions/${v.id}/file/${k}?download=1">Download ${o.label.toLowerCase()}</a>`))}</p>` : ''}
+    ${hooksForm(v, { small: true })}
   </div>`;
 }
 
@@ -306,6 +309,7 @@ function iterateCard(p) {
   const first = axes.find(([, a]) => !a.free || footage)?.[0];
   return html`<section class="card" id="iterate"><div class="card-head"><h2>Iterate${kids.length ? html` <span class="count">${kids.length}</span>` : ''}</h2></div>
     <p class="small muted">Variants of this video that change one thing and keep what worked. They stay in the same content unit${p.radar_item_id ? html` (<a href="/radar/${p.radar_item_id}">Radar #${p.radar_item_id}</a>)` : ''}.</p>
+    ${hooksForm(p)}
     ${p.status !== 'done' ? '' : kids.some(making) ? html`<p class="warn-text small">Variants are being made. The page updates by itself.</p>` : html`<form method="post" action="/productions/${p.id}/iterate" class="stack">
       <fieldset class="rule"><legend>What changes</legend>
         ${axes.map(([k, a]) => html`<label class="check"><input type="radio" name="axis" value="${k}" ${k === first ? raw('checked') : ''} ${a.free && !footage ? raw('disabled') : ''}>
@@ -358,6 +362,7 @@ productions.get('/productions', requireUser, (req, res) => {
       <div class="stat"><b>${list.filter(p => ['running', 'writing'].includes(p.status)).length}</b><span>in production</span></div></div>
       ${ready.missing.length ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>` : ''}
     </section>
+    ${readySection(req)}
     <section class="card"><h2>Adapt your own footage or photo</h2>${uploadForm()}</section>
     <section class="card"><h2>Make a carousel</h2>
       <form method="post" action="/productions/carousel" class="grid-form">
@@ -383,7 +388,7 @@ productions.get('/productions', requireUser, (req, res) => {
         <td class="num">${p.status === 'done' ? usd(p.cost_usd) : production.mayBeCharged(p) ? html`~${usd(p.estimate_usd)}<span class="meta">may have been charged</span>`
     : p.kind === 'generate' && p.estimate_usd !== null ? `~${usd(p.estimate_usd)}` : '–'}</td>
         <td>${json(p.outputs, []).map((o, k) => html`<a href="/productions/${p.id}/file/${k}?download=1">${o.label}</a> `)}</td></tr>`)}
-    </tbody></table></div>${list.length ? '' : html`<p class="muted">Nothing made yet. Open a Radar save and write the shot list for one of its adaptations.</p>`}</section>`));
+    </tbody></table></div>${list.length ? '' : html`<p class="muted">Nothing made yet. Open a Radar save and write the shot list for one of its adaptations.</p>`}</section>`, { refresh: queueActive() ? 5 : 0 }));
 });
 
 productions.get('/productions/:id', requireUser, (req, res) => {

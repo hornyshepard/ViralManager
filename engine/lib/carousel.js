@@ -117,7 +117,34 @@ export async function replacePicture(id, n, file) {
   let pic;
   try { pic = await readPicture(file); } catch (e) { dropFile(file.filename || file.path); throw e; }
   dropFile(slides[n].file);
-  Object.assign(slides[n], pic);
+  Object.assign(slides[n], pic, slides[n].generated ? { generated: null, ai: false } : {});
+  saveSlides(p.id, slides);
+  edited(p.id);
+}
+
+// An AI picture made in the platform (lib/pictures.js) is meant for one slide, which may move while it is made: the
+// slide gets a key of its own, kept through moves. The picture fills that slide, replacing what was there, and stays
+// marked AI. A slide removed meanwhile gets its picture back as a new last slide, so nothing paid is lost.
+export function slideKey(id, n) {
+  const p = production.get(id);
+  const slides = p?.kind === 'carousel' ? slidesOf(p) : [];
+  if (!slides[n]) throw new Error('This slide does not exist.');
+  slides[n].key ||= crypto.randomBytes(6).toString('hex');
+  saveSlides(p.id, slides);
+  return slides[n].key;
+}
+export function setGenerated(id, key, pic) {
+  const p = production.get(id);
+  if (p?.kind !== 'carousel') throw new Error('This carousel does not exist.');
+  const slides = slidesOf(p);
+  let s = slides.find(x => x.key === key);
+  if (!s) {
+    if (slides.length >= SLIDES_MAX) throw new Error('The slide was removed and the carousel is full.');
+    s = { ...blank(), key };
+    slides.push(s);
+  }
+  if (s.file !== pic.file) dropFile(s.file);
+  Object.assign(s, pic, { ai: true });
   saveSlides(p.id, slides);
   edited(p.id);
 }
@@ -129,7 +156,7 @@ export function save(id, body = {}) {
   const p = own(id);
   const slides = slidesOf(p).map((s, i) => ({ ...s,
     text: clean(body[`text_${i}`] ?? s.text, 300), credit: clean(body[`credit_${i}`] ?? s.credit, 200),
-    ai: body[`text_${i}`] === undefined ? s.ai : body[`ai_${i}`] === '1',
+    ai: s.generated ? true : body[`text_${i}`] === undefined ? s.ai : body[`ai_${i}`] === '1',
     fit: Object.hasOwn(FITS, body[`fit_${i}`]) ? body[`fit_${i}`] : s.fit,
     place: Object.hasOwn(PLACES, body[`place_${i}`]) ? body[`place_${i}`] : s.place }));
   const frame = FRAMES[body.frame] ? body.frame : frameOf(p);

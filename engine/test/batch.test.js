@@ -1,0 +1,341 @@
+// Batches and one-click variants (lib/batch.js, lib/static-variants.js, routes/batch.js, the hook axis in claude.js):
+// generate the ticked drafts one after another under the monthly cap, adapt several Radar saves two at a time, "Try 5
+// hooks" on a finished piece, and "5 headlines" on a finished static. Claude runs in demo mode or answers from a stub;
+// Hypit is a fake runner that hands back a clip made with ffmpeg. Nothing here is paid.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-batch-'));
+const hypitDir = path.join(dir, 'hypit');
+for (const f of ['hypit.runtime.json', 'assets/blob-sheet.png']) {
+  fs.mkdirSync(path.dirname(path.join(hypitDir, f)), { recursive: true });
+  fs.writeFileSync(path.join(hypitDir, f), 'x');
+}
+Object.assign(process.env, {
+  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
+  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_AUTO_DEVELOP: 'off', ENGINE_PRODUCE_MONTHLY_USD: '3', ENGINE_CREATOR_BASELINE: 'off',
+  APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: '', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
+  CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+});
+
+const ff = (...args) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args]);
+const clip = path.join(dir, 'clip.mp4');
+ff('-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '4', '-pix_fmt', 'yuv420p', '-shortest', clip);
+
+const production = await import('../lib/production.js');
+const batch = await import('../lib/batch.js');
+const adapt = await import('../lib/adapt.js');
+const claude = await import('../lib/claude.js');
+const statics = await import('../lib/statics.js');
+const carousel = await import('../lib/carousel.js');
+const jobs = await import('../lib/jobs.js');
+const { modes, UPLOAD_DIR } = await import('../lib/config.js');
+const { createApp } = await import('../server.js');
+const { one, all, run } = await import('../lib/db.js');
+
+// The fake Hypit: each build waits a moment, so two at once would show.
+const started = [];
+let inFlight = 0;
+let mostAtOnce = 0;
+production.setRunner({
+  available: () => true,
+  build: async ({ runFile, onBuild }) => {
+    inFlight++; mostAtOnce = Math.max(mostAtOnce, inFlight);
+    started.push(runFile);
+    onBuild(`bld_${started.length}`);
+    await new Promise(r => setTimeout(r, 40));
+    inFlight--;
+    return `bld_${started.length}`;
+  },
+  get: async ({ to }) => { fs.copyFileSync(clip, to); return to; },
+  status: async () => ({ done: true, outcome: 'complete' }),
+});
+
+let server, base, sharedStatus;
+const cookies = {};
+const login = async uid => (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+  body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+before(async () => {
+  server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  // Dumitru with the shared password first, then with his own: only the own login approves a spend.
+  const shared = await login(1);
+  sharedStatus = (await fetch(`${base}/batch/generate`, { method: 'POST', redirect: 'manual', headers: { cookie: shared, 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'id=1' })).status;
+  await (await import('../lib/auth.js')).setPassword(1, 'test-password-only');
+  for (const uid of [1, 2]) cookies[uid] = await login(uid);
+});
+after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+const get = async (u, uid = 1) => { const r = await fetch(base + u, { headers: { cookie: cookies[uid] } }); return { status: r.status, text: await r.text() }; };
+const post = (u, body, cookie = cookies[1]) => fetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams(body).toString() });
+const until = async (fn, ms = 20000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 20)); } };
+const msg = r => { const u = new URL(r.headers.get('location'), base); return u.searchParams.get('err') || u.searchParams.get('ok') || ''; };
+const save = () => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', 'save')`,
+  `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`).lastInsertRowid);
+const ids = list => list.map(id => ['id', String(id)]);
+
+// Three drafts with their shot lists written: two from one save, one from another, one of them human.
+const drafts = [];
+test('setup: three drafts are ready to generate', async () => {
+  const a = save();
+  const b = save();
+  await jobs.analyzeRadar(a);
+  await jobs.analyzeRadar(b);
+  for (const [item, n, branding] of [[a, 0, 'human'], [a, 1, null], [b, 0, null]]) {
+    const id = production.develop(item, n, { branding });
+    await production.writeScript(id);
+    drafts.push(id);
+  }
+  assert.deepEqual(batch.readyDrafts().map(p => p.id), drafts, 'the oldest first');
+  for (const id of drafts) assert.equal(batch.notReady(production.get(id)), null);
+});
+
+test('the ready list shows each draft with a tick, its estimate, its branding and a link', async () => {
+  const page = (await get('/productions')).text;
+  assert.match(page, /Ready to generate <span class="count">3<\/span>/);
+  for (const id of drafts) {
+    assert.match(page, new RegExp(`name="id" value="${id}" data-usd="${batch.costOf(production.get(id))}"`));
+    assert.match(page, new RegExp(`href="/productions/${id}"`));
+  }
+  assert.match(page, /<td>Human, no brand<\/td>/);
+  assert.match(page, /Generate the ticked ones/);
+  assert.doesNotMatch((await get('/productions', 2)).text, /<button class="primary">Generate the ticked ones/, 'Alina sees the list, Dumitru starts it');
+});
+
+test('the batch needs the admin\'s own login', async () => {
+  assert.equal((await post('/batch/generate', ids(drafts), cookies[2])).status, 403, 'not for an editor');
+  assert.equal(sharedStatus, 403, 'not with the shared password');
+});
+
+test('the total comes first: the videos, the sum and this month against the cap; nothing starts', async () => {
+  const each = drafts.map(id => batch.costOf(production.get(id)));
+  const sum = Math.round(each.reduce((x, y) => x + y, 0) * 100) / 100;
+  const r = await post('/batch/generate', ids(drafts));
+  assert.equal(r.status, 200);
+  const page = await r.text();
+  assert.match(page, new RegExp(`3 videos, about \\$${sum.toFixed(2).replace('.', '\\.')}; this month \\$0\\.00 of the \\$3 cap`));
+  assert.match(page, /I approve spending about/);
+  assert.equal(started.length, 0, 'nothing starts before the approval');
+  const t = batch.generateTotal(drafts);
+  assert.equal(t.count, 3);
+  assert.equal(t.usd, sum);
+  assert.ok(t.fit < 3, 'the $3 cap has no room for all three');
+  if (t.fit < t.count) assert.match(page, /The cap leaves room for/);
+  const noTick = await post('/batch/generate', [...ids(drafts), ['confirm', '1']]);
+  assert.match(msg(noTick), /Tick the box to approve the spend/);
+});
+
+test('they start one after another, in the order ticked, and the one that would pass the cap waits and says so', async () => {
+  const order = [drafts[2], drafts[0], drafts[1]];
+  const t = batch.generateTotal(order);
+  const r = await post('/batch/generate', [...ids(order), ['confirm', '1'], ['approve', '1']]);
+  assert.equal(r.status, 302);
+  assert.match(msg(r), /3 videos in the queue/);
+  assert.match((await get('/productions')).text, /Generate queue/);
+  await batch.idle();
+  assert.equal(mostAtOnce, 1, 'never two Hypit builds at once');
+  const made = order.slice(0, t.fit);
+  assert.deepEqual(started.map(f => Number(/p(\d+)/.exec(f)[1])), made, 'in the order given');
+  for (const id of made) assert.equal(production.get(id).status, 'done');
+  const held = order[t.fit];
+  assert.equal(production.get(held).status, 'draft', 'it was not started');
+  const job = batch.jobs().find(j => j.id === held);
+  assert.equal(job.state, 'held');
+  assert.match(job.note, /^Waits: it needs about \$\d+\.\d\d and this month is at \$\d+\.\d\d of the \$3 cap\.$/);
+  assert.match(production.get(held).queue_note, /^Waits:/);
+  assert.match((await get('/productions')).text, /waits for the cap/);
+  assert.ok(production.monthSpent() <= production.MONTHLY_CAP_USD, 'the cap holds');
+
+  // After a restart, what waited is marked and never started by itself.
+  batch.recover();
+  assert.equal(batch.jobs().length, 0);
+  assert.equal(production.get(held).queue_note, batch.RESTARTED);
+  assert.equal(production.get(held).status, 'draft');
+  assert.match((await get('/productions')).text, /was not started: the app restarted/);
+});
+
+test('"Try 5 hooks" on a finished piece: five free variants, only the first beat changes, the branding stays', async () => {
+  const piece = production.get(drafts[0]);
+  assert.equal(piece.status, 'done', 'made in the batch above');
+  assert.equal(piece.branding, 'human');
+  const page = (await get(`/productions/${piece.id}`)).text;
+  assert.match(page, /<input type="hidden" name="axis" value="hook"><input type="hidden" name="count" value="5">/);
+  assert.match(page, /Try 5 hooks/);
+  const r = await post(`/productions/${piece.id}/iterate`, { axis: 'hook', count: '5' }, cookies[2]);
+  assert.equal(r.status, 302, 'anyone logged in: one Claude call, renders free');
+  await until(() => production.variantsOf(piece.id).length === 5 && production.variantsOf(piece.id).every(v => v.status === 'done'));
+  const words = production.wordsOf(piece);
+  for (const v of production.variantsOf(piece.id)) {
+    assert.equal(v.variant_axis, 'hook');
+    assert.equal(v.kind, 'variant');
+    assert.equal(v.branding, piece.branding, 'the parent\'s branding level');
+    const o = JSON.parse(v.overlay);
+    assert.equal(o.beats.length, words.beats.length);
+    assert.notEqual(o.beats[0].text, words.beats[0].text, 'a new opening line');
+    assert.equal(o.beats[0].start, words.beats[0].start);
+    assert.equal(o.beats[0].end, words.beats[0].end);
+    assert.deepEqual(o.beats.slice(1).map(b => b.text), words.beats.slice(1).map(b => b.text), 'every other beat word for word');
+    assert.equal(o.cta, words.cta);
+    assert.equal(o.caption, words.caption);
+  }
+  assert.equal(new Set(production.variantsOf(piece.id).map(v => JSON.parse(v.overlay).beats[0].text)).size, 5, 'five different hooks');
+});
+
+// Claude's answer in real mode, from a stub; every prompt is kept.
+async function stubbed(answer, fn) {
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  modes.claude = 'real';
+  globalThis.fetch = async (url, opts = {}) => {
+    if (!String(url).startsWith('https://api.anthropic.com/')) return realFetch(url, opts);
+    const c = JSON.parse(opts.body).messages[0].content;
+    const prompt = typeof c === 'string' ? c : c.at(-1).text;
+    calls.push(prompt);
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(answer(prompt)) }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 10 } }), { status: 200 });
+  };
+  try { await fn(); } finally { modes.claude = 'demo'; globalThis.fetch = realFetch; }
+  return calls;
+}
+
+test('the hook axis changes only beat 1, whatever Claude writes, and keeps the branding level in the prompt', async () => {
+  const parent = { title: 'Street race', cta: 'just eat.', caption: 'pov: dinner at full speed. #feedme', beats: [
+    { start: 0.2, end: 2.5, text: 'pov: your order just entered a street race', style: 'white' },
+    { start: 2.7, end: 5, text: 'the courier takes the last corner', style: 'white' },
+    { start: 5.2, end: 8, text: 'swipe. eat.', style: 'pink' }] };
+  let out;
+  const calls = await stubbed(() => [
+    { title: 'q', hook: 'who decides dinner tonight?', variant_note: 'a question', beats: [{ start: 0, end: 9, text: 'new beats are ignored' }], cta: 'new end card', caption: 'new caption' },
+    { title: 'long', hook: 'one two three four five six seven eight nine ten eleven', variant_note: 'too long' },
+    { title: 'same', hook: 'POV: your order just entered a street race' },
+    { title: 'empty', hook: '' },
+    { title: 'n', hook: '3 people, 0 answers', variant_note: 'a number' }], async () => {
+    out = await claude.writeVariants({ brand: '- Voice: lowercase', axis: 'hook', count: 5, duration: 10, parent, branding: 'human' });
+  });
+  assert.equal(out.length, 5);
+  assert.equal(out[2], null, 'the same hook again is no variant');
+  assert.equal(out[3], null, 'nor an empty one');
+  for (const v of [out[0], out[1], out[4]]) {
+    assert.equal(v.axis, 'hook');
+    assert.deepEqual(v.beats.slice(1), parent.beats.slice(1), 'beats 2 and 3 word for word, at their times');
+    assert.equal(v.beats[0].start, 0.2);
+    assert.equal(v.beats[0].end, 2.5);
+    assert.equal(v.cta, parent.cta);
+    assert.equal(v.caption, parent.caption);
+  }
+  assert.equal(out[0].beats[0].text, 'who decides dinner tonight?');
+  assert.equal(out[1].beats[0].text.split(' ').length, 8, 'within the first beat\'s own length: its 8 words');
+  assert.equal(out[0].variant_note, 'a question');
+  assert.match(calls[0], /Only the opening line changes/);
+  assert.match(calls[0], /Branding: human, no brand/);
+  assert.match(calls[0], /hook \(the new opening line: at most 8 words\)/);
+  // A piece with no words on screen gets the line as its first beat.
+  const bare = claude.cleanHook({ hook: 'nobody picks' }, { parent: { beats: [], cta: '', caption: 'c' }, duration: 8 });
+  assert.deepEqual(bare.beats, [{ start: 0.2, end: 3, text: 'nobody picks', style: 'white' }]);
+});
+
+test('Adapt in detail on the Radar list: a button per save, the total first, two at a time', async () => {
+  const list = Array.from({ length: 5 }, () => Number(run(`INSERT INTO radar_items (url, platform, why, signal, analysis, analysis_status) VALUES (?, 'tiktok', 'w', 'save', ?, 'done')`,
+    `https://www.tiktok.com/@b/video/${Math.floor(Math.random() * 1e12)}`, JSON.stringify({ format_name: 'Relatable pain', adaptations: [] })).lastInsertRowid));
+  const page = (await get('/radar')).text;
+  assert.match(page, /Ready to adapt in detail/);
+  for (const id of list) assert.match(page, new RegExp(`<button name="only" value="${id}" class="small">Adapt in detail · about \\$0\\.16</button>`));
+  const r = await post('/batch/adapt', ids(list), cookies[2]);
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /5 saves × about \$0\.16 = \$0\.80/);
+  assert.equal(batch.adaptLine(5), '5 saves × about $0.16 = $0.80');
+  assert.ok(list.every(id => one('SELECT adapt_status FROM radar_items WHERE id = ?', id).adapt_status === null), 'nothing starts before the click');
+
+  let now = 0;
+  let most = 0;
+  const order = [];
+  batch.setAdaptRunner(async id => {
+    now++; most = Math.max(most, now); order.push(id);
+    assert.equal(one('SELECT adapt_status FROM radar_items WHERE id = ?', id).adapt_status, 'pending');
+    await new Promise(res => setTimeout(res, 30));
+    run(`UPDATE radar_items SET adapt_status = 'done' WHERE id = ?`, id);
+    now--;
+  });
+  try {
+    const go = await post('/batch/adapt', [...ids(list), ['confirm', '1']], cookies[2]);
+    assert.match(msg(go), /for 5 saves, 2 at a time/);
+    await until(() => list.every(id => one('SELECT adapt_status FROM radar_items WHERE id = ?', id).adapt_status === 'done'));
+    assert.equal(most, 2, 'two at a time, never more');
+    assert.deepEqual(order, list);
+    // A second batch while one runs shares the same two turns.
+    const again = batch.startAdapt(list.slice(0, 3));
+    const more = batch.startAdapt(list.slice(3));
+    await Promise.all([again.done, more.done]);
+    assert.equal(most, 2);
+    assert.deepEqual(batch.startAdapt([999999]).refused.map(x => x.id), [999999]);
+  } finally { batch.setAdaptRunner(null); }
+});
+
+test('a save whose last try was cut off (#64, #67) shows Adapt in detail again, and it works', async () => {
+  const id = save();
+  await jobs.analyzeRadar(id);
+  run(`UPDATE radar_items SET adapt_status = 'error', adapt_error = 'Claude: the answer was cut off (too long). Try again.' WHERE id = ?`, id);
+  assert.ok(batch.canAdapt(one('SELECT * FROM radar_items WHERE id = ?', id)));
+  const list = (await get('/radar')).text;
+  assert.match(list, new RegExp(`<button name="only" value="${id}" class="small">Adapt in detail`));
+  assert.match(list, /The last try failed \(Claude: the answer was cut off \(too long\)\. Try again\.\)\. Adapt it again\./);
+  const own = (await get(`/radar/${id}`)).text.split('id="deep"')[1];
+  assert.match(own, /<button class="primary" >Adapt in detail<\/button>|<button class="primary">Adapt in detail<\/button>/, 'the save\'s own button is on');
+  const r = await post('/batch/adapt', { only: String(id) }, cookies[2]);
+  assert.equal(r.status, 302);
+  await until(() => one('SELECT adapt_status FROM radar_items WHERE id = ?', id).adapt_status === 'done');
+  assert.ok(adapt.deepOf(JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', id).analysis)).length >= 2);
+  assert.equal(one('SELECT adapt_error FROM radar_items WHERE id = ?', id).adapt_error, null);
+  assert.ok(!batch.canAdapt(one('SELECT * FROM radar_items WHERE id = ?', id)), 'adapted: it leaves the list');
+});
+
+test('"5 headlines" on a finished static: five new statics, same picture, layouts and sizes, grouped as its variants', async () => {
+  const pic = `stat-pic-test-${Date.now()}.jpg`;
+  ff('-f', 'lavfi', '-i', 'color=c=0x806040:s=600x800', '-frames:v', '1', path.join(UPLOAD_DIR, pic));
+  const id = await statics.create({ title: 'Group order', headline: 'Dinner for the group, sorted', voucher: 10 });
+  const d = statics.designOf(production.get(id));
+  Object.assign(d, { layouts: ['headline'], sizes: ['1:1'], pictures: { ...d.pictures, main: { file: pic, w: 600, h: 800, ai: false, from: null } } });
+  run(`UPDATE productions SET design = ?, status = 'done', outputs = '[]' WHERE id = ?`, JSON.stringify(d), id);
+  assert.match((await get(`/productions/${id}`)).text, /<button>5 headlines<\/button>/);
+
+  const r = await post(`/productions/${id}/headlines`, {}, cookies[2]);
+  assert.equal(r.status, 302);
+  assert.match(msg(r), /5 new headlines/);
+  const kids = all(`SELECT * FROM productions WHERE parent_id = ? ORDER BY id`, id);
+  assert.equal(kids.length, 5);
+  const heads = new Set();
+  for (const k of kids) {
+    assert.equal(k.kind, 'static');
+    assert.equal(k.variant_axis, 'headline');
+    assert.equal(k.radar_item_id, null);
+    const kd = statics.designOf(k);
+    assert.deepEqual(kd.layouts, d.layouts);
+    assert.deepEqual(kd.sizes, d.sizes);
+    assert.equal(kd.words.voucher, 10);
+    assert.equal(kd.words.sub, d.words.sub);
+    assert.notEqual(kd.words.headline, d.words.headline);
+    heads.add(kd.words.headline);
+    assert.notEqual(kd.pictures.main.file, pic, 'its own link to the picture');
+    assert.deepEqual(fs.readFileSync(path.join(UPLOAD_DIR, kd.pictures.main.file)), fs.readFileSync(path.join(UPLOAD_DIR, pic)), 'the same picture');
+  }
+  assert.equal(heads.size, 5);
+  if (carousel.ready()) {
+    await until(() => all(`SELECT status FROM productions WHERE parent_id = ?`, id).every(k => k.status === 'done'), 120000);
+    for (const k of all(`SELECT * FROM productions WHERE parent_id = ?`, id)) assert.equal(JSON.parse(k.outputs).filter(o => o.kind === 'image').length, 1);
+  } else {
+    await until(() => all(`SELECT error FROM productions WHERE parent_id = ?`, id).every(k => /Chrome/.test(k.error || '')));
+  }
+  const page = (await get(`/productions/${id}`)).text;
+  assert.match(page, /Headlines <span class="count">5<\/span>/);
+  for (const k of kids) assert.match(page, new RegExp(`href="/productions/${k.id}"`));
+  assert.match((await get(`/productions/${kids[0].id}`)).text, new RegExp(`A headline variant of <a href="/productions/${id}">`));
+  // Deleting a variant takes only its own link: the original keeps its picture.
+  production.remove(kids[0].id);
+  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, pic)));
+});
