@@ -3,18 +3,23 @@
 // Once it is posted, a person pastes the post's link, so its numbers are pulled from TikTok (lib/posted.js).
 // FeedMe's downloads per day (lib/downloads.js): typed on /downloads, and summed against the month's target.
 import { Router } from 'express';
-import { html, raw, localTime, page, pageHead, flash } from '../lib/html.js';
+import { html, raw, localTime, page, pageHead, flash, copyField } from '../lib/html.js';
+import { json } from '../lib/db.js';
 import { requireUser } from '../lib/auth.js';
 import * as ailabel from '../lib/ailabel.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as posted from '../lib/posted.js';
 import * as downloads from '../lib/downloads.js';
+import * as production from '../lib/production.js';
 
 export const posting = Router();
 const back = (res, url, msg, bad = false) => {
   const [to, part] = url.split('#');
   res.redirect(`${to}${to.includes('?') ? '&' : '?'}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}${part ? `#${part}` : ''}`);
 };
+
+// After a send or a link from the page to post from, back to that piece there; else back to the production's card.
+const backTo = (req, id) => (req.body?.back === 'queue' ? `/to-post#piece-${id}` : `/productions/${id}#tiktok`);
 
 // What a person adds in TikTok before posting: the AI label, and the TikTok sound when one is picked.
 const inTikTok = (p, ai) => [ai && 'turns on the AI label', p.song_kind === 'tiktok' && `adds the sound "${p.song_title}"`].filter(Boolean);
@@ -26,7 +31,7 @@ export function draftCard(p) {
   const ai = ailabel.isAi(p);
   const acct = tiktok.account();
   const steps = inTikTok(p, ai);
-  return html`<section class="card" id="tiktok"><h2>TikTok draft</h2>
+  return html`<section class="card" id="tiktok"><div class="card-head"><h2>TikTok draft</h2><a class="small" href="/to-post">See everything to post today</a></div>
     ${p.publish_id ? html`<p class="small">Draft: <code>${p.publish_id}</code> · status: <b>${p.publish_status || '–'}</b></p>
       <form method="post" action="/productions/${p.id}/tiktok/status#tiktok"><button>Check the status</button></form>`
     : !acct ? html`<p class="muted">Connect an account on the <a href="/connect">TikTok</a> page to send this video to its drafts.</p>`
@@ -63,8 +68,8 @@ posting.post('/productions/:id/tiktok', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {
     const { warning } = await ailabel.sendProduction(id, { tick: req.body?.ai_label === '1', userId: req.user.id });
-    back(res, `/productions/${id}#tiktok`, `Sent. Check the notification in TikTok (inbox).${warning ? ` ${warning} Sent without the tick: recorded.` : ''}`);
-  } catch (e) { back(res, `/productions/${id}#tiktok`, e.message, true); }
+    back(res, backTo(req, id), `Sent. Check the notification in TikTok (inbox).${warning ? ` ${warning} Sent without the tick: recorded.` : ''}`);
+  } catch (e) { back(res, backTo(req, id), e.message, true); }
 });
 
 posting.post('/productions/:id/tiktok/status', requireUser, async (req, res) => {
@@ -151,4 +156,131 @@ posting.post('/downloads', requireUser, (req, res) => {
 posting.post('/downloads/:day/delete', requireUser, (req, res) => {
   const ok = DAY.test(req.params.day) && downloads.remove(req.params.day);
   back(res, '/downloads#downloads', ok ? `Removed: ${downloads.dayLabel(req.params.day)}.` : 'That day had no numbers.', !ok);
+});
+
+// ---------------------------------------------------------------- to post today
+// Every finished piece with no post yet (lib/posted.js toPost), with what a person needs to post it: the file, the
+// caption to copy, the AI label and the sound to add, the TikTok draft for a video, and the field for the post's link.
+// Posting stays with a person: nothing here posts. Below, the posts of the last 7 days and their numbers.
+const AIM = '5-10';
+const NUMBERS_DUE_H = 48;
+const hoursSince = s => (s ? (Date.now() - Date.parse(`${String(s).replace(' ', 'T')}${String(s).includes('Z') ? '' : 'Z'}`)) / 3.6e6 : null);
+const KIND = { generate: 'Generated video', upload: 'Video', variant: 'Variant', carousel: 'Carousel', static: 'Static' };
+
+// The file to post: the video (with its song when mixed in), the slides' zip for a carousel, the statics' zip.
+function filesOf(p) {
+  const out = json(p.outputs, []).map((o, k) => ({ ...o, k }));
+  const video = ailabel.draftFile(p);
+  const v = video ? out.find(o => o.file === video.file) : null;
+  const image = out.find(o => o.kind === 'image' && (o.slide === 1 || o.ratio === '9:16' || p.kind === 'upload')) || out.find(o => o.kind === 'image');
+  return { video: v, image, zip: out.find(o => o.kind === 'zip') || null };
+}
+
+// What to add in the app before posting. A TikTok sound is added there; a mixed song is in the file already.
+function soundLine(p, f) {
+  if (p.song_kind === 'tiktok') return html`<b>Sound:</b> add ${p.song_url ? html`<a href="${p.song_url}" target="_blank" rel="noopener noreferrer">"${p.song_title}"</a>` : html`"${p.song_title}"`} in the app.`;
+  if (p.song_kind === 'file') return production.songVideo(p) ? html`<b>Sound:</b> the song "${p.song_title}" is in the file.`
+    : html`<b>Sound:</b> the song is picked but not mixed in yet: <a href="/productions/${p.id}#song">mix it</a>.`;
+  if (f.video && production.expectFor(p, f.video).sound) return html`<b>Sound:</b> the video keeps its own sound.`;
+  const s = production.suggestedSound(p);
+  return html`<b>Sound:</b> none picked. ${s ? html`The original's sound: ${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">"${s.title}"</a>` : `"${s.title}"`}. ` : ''}A person picks one in the app.`;
+}
+
+function queueCard(x, acct) {
+  const { p, ai, route, voucher } = x;
+  const f = filesOf(p);
+  const caption = posted.captionOf(p);
+  const demo = posted.demoLink(p);
+  const dl = (o, label) => html`<a class="button small" href="/productions/${p.id}/file/${o.k}?download=1">${label}</a>`;
+  return html`<article class="card piece" id="piece-${p.id}">
+    ${f.video ? html`<video class="piece-media" src="/productions/${p.id}/file/${f.video.k}#t=0.1" width="1080" height="1920" controls playsinline preload="metadata"></video>`
+    : f.image ? html`<a href="/productions/${p.id}"><img class="piece-media ${p.kind === 'carousel' ? 'slides' : ''}" src="/productions/${p.id}/file/${f.image.k}" width="1080" height="1920" alt="${p.title || ''}" loading="lazy"></a>`
+    : html`<div class="piece-empty small muted">No file</div>`}
+    <a class="piece-title" href="/productions/${p.id}">#${p.id} ${p.title || 'Untitled'}</a>
+    <p class="small muted">${[KIND[p.kind] || p.kind, posted.ROUTES[route], voucher ? 'voucher' : '', p.publish_id ? 'in the TikTok drafts' : ''].filter(Boolean).join(' · ')}</p>
+    ${caption ? html`<label>Caption ${copyField(html`<textarea class="copy" rows="3" readonly>${caption}</textarea>`)}</label>`
+    : html`<p class="small warn-text">No caption written for this piece: write one when posting.</p>`}
+    <ul class="small plain">
+      <li><b>AI label:</b> ${ai ? html`turn it on. TikTok: More options, AI-generated content. Instagram: Advanced settings, AI label.${ailabel.ticked(p) ? ` (${ailabel.ticked(p)})` : ''}` : 'not needed.'}</li>
+      <li>${soundLine(p, f)}</li>
+      ${route === 'original' ? html`<li class="warn-text">Built on another creator's video: the rule for these is not decided yet. Post your own material first.</li>` : ''}
+      ${voucher ? html`<li>Voucher: keep these to 1-2 posts; the rest go on organic interest.</li>` : ''}
+    </ul>
+    <div class="row downloads">${f.video ? dl(f.video, 'Download the video') : ''}${f.zip ? dl(f.zip, p.kind === 'carousel' ? 'Download the slides' : 'Download the statics') : ''}</div>
+    ${!f.video ? '' : p.publish_id && p.publish_status === 'FAILED' ? html`<p class="small bad-text">The TikTok draft failed${p.publish_error ? `: ${p.publish_error}` : ''}. Download the video and post it by hand.</p>`
+    : p.publish_id ? html`<p class="small">In the TikTok drafts: open the draft in TikTok, post it, then paste its link below.</p>`
+    : !acct ? html`<p class="small muted"><a href="/connect">Connect TikTok</a> to send it to the drafts, or download it and post it by hand.</p>`
+    : html`<form method="post" action="/productions/${p.id}/tiktok" class="stack"><input type="hidden" name="back" value="queue">
+        ${ai ? html`<label class="check"><input type="checkbox" name="ai_label" value="1"> ${ailabel.TICK}</label>` : ''}
+        <button class="primary">Send to TikTok drafts</button></form>`}
+    <form method="post" action="/to-post/${p.id}/posted" class="stack">
+      <label>Posted? Paste the post's link <input name="url" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@feedme/video/… or instagram.com/reel/…" value="${demo || ''}"></label>
+      <details><summary class="small">Numbers, for Instagram or a post made by hand (optional)</summary>
+        <div class="grid-form metrics">${Object.entries(posted.NUMBERS).map(([k, label]) => html`<label>${label}<input name="${k}" inputmode="numeric" maxlength="12"></label>`)}</div></details>
+      <button>Mark as posted</button>
+    </form>
+  </article>`;
+}
+
+// A post's numbers, or how long it has waited for them.
+function numbersCell(x) {
+  if (x.numbers) {
+    const m = x.numbers;
+    return html`${posted.metricsText(m)}${m.likes !== null && m.likes !== undefined ? ` · ${Number(m.likes).toLocaleString('en')} likes` : ''}<span class="meta">${m.source.startsWith('typed') ? 'typed' : 'from TikTok'}, ${localTime(m.taken_at)}</span>`;
+  }
+  const h = hoursSince(x.posted_at);
+  return html`<span class="${h !== null && h >= NUMBERS_DUE_H ? 'warn-text' : 'muted'}">no numbers yet${h !== null ? ` · up ${Math.floor(h)} h` : ''}</span>`;
+}
+
+posting.get('/to-post', requireUser, (req, res) => {
+  const queue = posted.toPost();
+  const recent = posted.recent();
+  const acct = tiktok.account();
+  const late = recent.filter(x => !x.numbers && hoursSince(x.posted_at) >= NUMBERS_DUE_H).length;
+  const today = posted.postedToday();
+  res.send(page(req, 'To post today', html`${flash(req)}
+    <link rel="stylesheet" href="/static/units.css">
+    ${pageHead({ title: 'To post today', lead: 'Every finished piece that is not posted yet, in the order to post it: your own material first, then AI-made, then vouchers, then pieces built on another creator\'s video. Posting stays with a person: nothing here posts.' })}
+    <div class="stats">
+      <div class="stat"><b>${today}</b><span>posted today, of the ${AIM} a day</span></div>
+      <div class="stat"><b>${queue.length}</b><span>${queue.length === 1 ? 'piece' : 'pieces'} waiting</span></div>
+      <div class="stat"><b>${late}</b><span>${late === 1 ? 'post' : 'posts'} with no numbers after ${NUMBERS_DUE_H} h</span></div>
+    </div>
+    ${downloadsCard()}
+    <section class="card unit" id="queue"><div class="card-head"><h2>Waiting</h2><span class="small muted">TikTok keeps at most 5 drafts waiting per 24 h. Past that, download the file and post it by hand.</span></div>
+      ${queue.length ? html`<div class="unit-grid">${queue.map(x => queueCard(x, acct))}</div>`
+      : html`<div class="empty"><p><b>Nothing waiting.</b></p><p>Every finished piece is posted.</p></div>`}
+    </section>
+    <section class="card" id="posted"><h2>Posted in the last 7 days</h2>
+      ${recent.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Piece</th><th>Where</th><th>Numbers</th><th></th></tr></thead><tbody>
+        ${recent.map(x => html`<tr><td><a href="/productions/${x.production_id}">#${x.production_id} ${x.title || 'Untitled'}</a><span class="meta">${localTime(x.posted_at)}</span></td>
+          <td>${x.url ? html`<a href="${x.url}" target="_blank" rel="noopener noreferrer">${posted.PLATFORMS[x.platform]}</a>` : posted.PLATFORMS[x.platform]}</td>
+          <td>${numbersCell(x)}</td>
+          <td>${x.manual_id || !acct ? html`<details><summary class="small">Type numbers</summary>
+              <form method="post" action="/to-post/${x.production_id}/numbers" class="grid-form metrics"><input type="hidden" name="platform" value="${x.platform}">
+                ${Object.entries(posted.NUMBERS).map(([k, label]) => html`<label>${label}<input name="${k}" inputmode="numeric" maxlength="12"></label>`)}
+                <button>Save</button></form></details>` : html`<span class="small muted">pulled every 6 h</span>`}
+            ${x.manual_id ? html`<form method="post" action="/to-post/posts/${x.manual_id}/remove" onsubmit="return confirm('Not posted after all? The piece goes back to the queue.')"><button class="link small">Not posted</button></form>` : ''}</td></tr>`)}
+      </tbody></table></div>` : html`<p class="muted">Nothing posted in the last 7 days.</p>`}
+    </section>`));
+});
+
+posting.post('/to-post/:id/posted', requireUser, async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const r = await posted.markPosted(id, req.body?.url, { userId: req.user.id, numbers: req.body || {} });
+    back(res, '/to-post#posted', `#${id} is posted on ${posted.PLATFORMS[r.platform]}.${r.measured ? ' The first numbers were pulled.' : r.typed ? ' The numbers are saved.' : ' Type its numbers within 48 h.'}`);
+  } catch (e) { back(res, `/to-post#piece-${id}`, e.message, true); }
+});
+
+posting.post('/to-post/:id/numbers', requireUser, (req, res) => {
+  try {
+    const saved = posted.typeNumbers(req.params.id, req.body?.platform, req.body || {});
+    back(res, '/to-post#posted', saved ? 'Numbers saved.' : 'Type at least one number.', !saved);
+  } catch (e) { back(res, '/to-post#posted', e.message, true); }
+});
+
+posting.post('/to-post/posts/:postId/remove', requireUser, (req, res) => {
+  const m = posted.unmark(req.params.postId);
+  back(res, m ? `/to-post#piece-${m.production_id}` : '/to-post', m ? `#${m.production_id} is back in the queue.` : 'That post was already removed.', !m);
 });
