@@ -17,6 +17,7 @@ import * as patterns from '../lib/patterns.js';
 import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor, originalForm, brandingSelect } from './productions.js';
 import { carouselsFor, startForm as carouselForm } from './carousels.js';
 import * as adapt from '../lib/adapt.js';
+import { adaptSection } from './batch.js';
 import * as material from '../lib/material.js';
 import { UPLOAD_MAX_SECONDS } from '../lib/production.js';
 import * as production from '../lib/production.js';
@@ -80,6 +81,7 @@ radar.get('/radar', requireUser, (req, res) => {
         <div class="span2 form-actions"><button class="primary">Save to the Radar</button></div>
       </form>
     </details>
+    ${adaptSection(items)}
     <div class="chips">
       <a href="/radar" class="${!t ? 'on' : ''}">All</a>
       ${counts.map(c => html`<a href="/radar?t=${encodeURIComponent(c.territory)}" class="${t === c.territory ? 'on' : ''}">${c.territory} · ${c.n}</a>`)}
@@ -305,7 +307,7 @@ function deepView(a, i) {
     <p class="small muted">Each one rebuilds the original's timed beats on FeedMe's words and at its pace, from the Brand brain, the analysis, the frames, the transcript, Learnings, the slip-box and the ADC notes, and the swap test says how branded its hook is: a measure, not a judgement. One Claude call and a swap test, about $0.15.</p>
     ${deep.length ? html`<div class="deep-list">${deep.map(({ x, n }) => deepCard(i, x, n, latest, uploads))}</div>` : ''}
     ${busy ? html`<p class="warn-text" role="status">Working on it: ${i.adapt_stage || 'queued'}…</p>` : ''}
-    ${i.adapt_status === 'error' ? html`<p class="bad-text small">${i.adapt_error}</p>` : ''}
+    ${i.adapt_status === 'error' ? html`<p class="warn-text small">The last try failed: ${i.adapt_error} You can adapt it again.</p>` : ''}
     <form method="post" action="/radar/${i.id}/adapt" class="row"><button class="${deep.length ? '' : 'primary'}" ${busy ? raw('disabled') : ''}>${deep.length ? 'More ideas' : 'Adapt in detail'}</button>
       <span class="small muted">${deep.length ? 'Writes 2-3 more, different from the ones above.' : 'Writes 2-3 adaptations, the strongest first.'}</span></form>
   </section>`;

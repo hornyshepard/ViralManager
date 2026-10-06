@@ -901,6 +901,8 @@ cta (the end-card line, at most 5 words${level === 'human' ? '; may be empty' : 
 export const VARIANT_AXES = {
   caption: { label: 'Caption', free: true, hint: 'a new hook and new beats, same picture and timing',
     brief: 'the words: a new hook and new beat texts. Keep the picture, the timing of every beat and the idea.' },
+  hook: { label: 'Hook', free: true, hint: 'a new opening line on the first beat; every other beat, the end card and the caption stay word for word',
+    brief: 'the hook: only the first beat\'s words, the opening line. Each variant tries a different kind of hook (a question, a confession, a POV, a number, a bold claim).' },
   offer: { label: 'Offer', free: true, hint: 'the €5, €10 or €15 sign-up voucher on the end card and one beat; the hook and the other beats stay word for word',
     brief: 'the offer: the end card and one beat carry the sign-up voucher given for that variant, with its call to action. Name exactly that value in euros and no other amount, never "up to". Claim only what the rulebook\'s Offer section says.' },
   pain: { label: 'Pain point', free: true, hint: 'each leads with another pain point or false belief',
@@ -981,6 +983,23 @@ export function cleanOffer(r, { parent, duration, voucher, kbNotes = [] }) {
   return { ...v, checks: voucherIssues(v, voucher) };
 }
 
+// A hook variant changes only the opening line ("Try 5 hooks", 6 Oct 2026). Like an offer variant, its beats are the
+// parent's, copied here word for word, and Claude writes only the new first beat; the end card and the caption stay too.
+// A parent with no words on screen gets the line as a new first beat, when there is room before the end card.
+const wordsIn = t => String(t ?? '').trim().split(/\s+/).filter(Boolean);
+export function cleanHook(r, { parent, duration, kbNotes = [] }) {
+  const until = Math.max(0.6, duration - OVERLAY_END);
+  const { beats: own } = offerPlan(parent, duration);
+  const was = own[0]?.text || '';
+  const line = wordsIn(str(r?.hook, 120)).slice(0, Math.max(7, wordsIn(was).length)).join(' ');
+  const beats = own.length ? own.map((b, k) => (k ? b : { ...b, text: line }))
+    : line && until - 0.2 >= 0.5 ? [{ start: 0.2, end: Math.round(Math.min(until, 3) * 10) / 10, text: line, style: 'white' }] : [];
+  return { title: str(r?.title, 120).trim(), duration, beats: line ? beats : [], cta: str(parent?.cta, 60).trim(), caption: str(parent?.caption, 300).trim(),
+    variant_note: str(r?.variant_note, 300).trim(), ...cleanAnchor(r), axis: 'hook', voucher: null, checks: [],
+    changed: Boolean(line) && line.toLowerCase() !== was.toLowerCase(),
+    kb_refs: kbNotes.length ? validRefs(r?.kb_refs ?? (modes.claude === 'demo' ? [kbNotes[0].id] : []), kbNotes) : [] };
+}
+
 // `parent` is the finished piece's words { title, beats, cta, caption }; `vouchers` the value of each offer variant, in
 // order; `taken` what its other variants already use (a pain point, a tone or a style), when one variant is written again.
 // Returns one variant per position, in order; a variant with no words is null, so each keeps its place and its voucher.
@@ -1001,13 +1020,17 @@ export async function writeVariants({ brand, axis, count = 3, note = '', parent,
   const until = Math.max(0.6, duration - OVERLAY_END);
   const voucherAt = i => vouchers[i] ?? VOUCHERS[i % VOUCHERS.length];
   const clean = list => (Array.isArray(list) ? list : list?.variants || []).slice(0, n)
-    .map((r, i) => (axis === 'offer' ? cleanOffer(r, { parent, duration, voucher: voucherAt(i), kbNotes }) : cleanVariant(r, { duration, maxBeats, axis, voucher: null, kbNotes })))
-    .map(v => ((axis === 'offer' ? v.offer_beat || v.cta : v.beats.length || v.cta) ? v : null));
+    .map((r, i) => (axis === 'offer' ? cleanOffer(r, { parent, duration, voucher: voucherAt(i), kbNotes }) : axis === 'hook' ? cleanHook(r, { parent, duration, kbNotes })
+      : cleanVariant(r, { duration, maxBeats, axis, voucher: null, kbNotes })))
+    .map(v => ((axis === 'offer' ? v.offer_beat || v.cta : axis === 'hook' ? v.changed : v.beats.length || v.cta) ? v : null));
   if (modes.claude === 'demo') {
     const timing = own.length ? own : [{ start: 0.2, end: Math.min(3, until), style: 'white' }, { start: Math.min(3.2, until - 0.6), end: until, style: 'pink' }];
     const notes = (DEMO_NOTES[axis] || []).filter(x => !taken.includes(x));
     const name = i => `[demo] ${parent?.title?.replace(/^\[demo\]\s*/, '') || 'Variant'} · ${spec.label.toLowerCase()} ${i + 1}`;
-    return clean(Array.from({ length: n }, (_, i) => (axis === 'offer'
+    return clean(Array.from({ length: n }, (_, i) => (axis === 'hook'
+      ? { title: name(i), hook: `[demo] hook ${i + 1}: ${['who decides tonight?', 'i lied about dinner', 'pov: nobody picks', '3 people, 0 answers', 'the fridge is lying'][i % 5]}`,
+        variant_note: ['a question', 'a confession', 'a POV', 'a number', 'a bold claim'][i % 5], anchor: '[demo] the swipe', anchor_words: '[demo] swipe' }
+      : axis === 'offer'
       ? { title: name(i), offer_line: `[demo] €${voucherAt(i)} when you sign up`, cta: `sign up, get €${voucherAt(i)}`, caption_line: `[demo] €${voucherAt(i)} off when you sign up.`,
         anchor: '[demo] the sign-up voucher', anchor_words: `€${voucherAt(i)}` }
       : { title: name(i), beats: timing.map((b, k) => ({ start: b.start, end: b.end, style: b.style,
@@ -1022,6 +1045,10 @@ export async function writeVariants({ brand, axis, count = 3, note = '', parent,
 Only the voucher changes. The platform copies the words on screen above word for word, so do not write them: the hook and every other beat stay. ${!slot ? 'No beat is free for an offer line, so leave offer_line empty: the end card and the caption carry the voucher.'
     : slot.add ? `Your offer line becomes one new beat after the hook, at ${slot.start}-${slot.end} s.` : `Your offer line replaces beat ${slot.at + 1} only ("${plan.beats[slot.at].text}"), at ${plan.beats[slot.at].start}-${plan.beats[slot.at].end} s, and follows the beats before it.`}
 The caption stays too, except its offer line: write that one sentence, and it replaces the caption's sentence that names an amount, or goes before the hashtags.` : '';
+  const hookMax = Math.max(7, wordsIn(own[0]?.text).length);
+  const hook = axis === 'hook' ? `\nOnly the opening line changes. The platform copies every other beat, the end card and the caption word for word, so do not write them. ${own[0]
+    ? `The first beat now says "${own[0].text}" at ${own[0].start}-${own[0].end} s: each new line fits that time and leads into the next words ("${own[1]?.text || parent?.cta || '-'}").`
+    : 'The piece has no words on screen yet: each line becomes its first beat, from 0.2 s.'}` : '';
   const r = await ask(`${RULEBOOK}
 ${brand}
 
@@ -1035,12 +1062,43 @@ ${timed}
 - Caption: "${parent?.caption || '-'}"
 ${kbBlock(kbNotes, 'the variants')}
 Write ${n} variant${n > 1 ? 's' : ''} of it. Each changes one thing, ${spec.brief}
-Everything else stays: ${axis === 'style' ? 'the idea and what made it work' : 'the footage, the idea and what made it work'}. The variants differ from each other, so each one tests something.${offer}${taken.length ? `\nIts other variants already use: ${taken.join('; ')}. Do not repeat them.` : ''}${note ? `\nA note from the team: ${note}` : ''}
+Everything else stays: ${axis === 'style' ? 'the idea and what made it work' : 'the footage, the idea and what made it work'}. The variants differ from each other, so each one tests something.${offer}${hook}${taken.length ? `\nIts other variants already use: ${taken.join('; ')}. Do not repeat them.` : ''}${note ? `\nA note from the team: ${note}` : ''}
 ${anchorRule(anchor, { branding })}
 The words are typeset over the footage in the FeedMe codes; the last ${OVERLAY_END} s are the end card. Describe only what the footage shows.
-Return a JSON array of ${n} objects with keys: title (a short name for this variant), ${plan
+Return a JSON array of ${n} objects with keys: title (a short name for this variant), ${axis === 'hook'
+    ? `hook (the new opening line: at most ${hookMax} words), variant_note (one short phrase: what kind of hook it tries)`
+    : plan
     ? 'offer_line (the words of that one beat: at most 7 words, naming its voucher, with the call to action; empty when no beat is free), cta (the end-card line, at most 5 words, naming its voucher), caption_line (the caption\'s one offer sentence, naming its voucher)'
     : `beats (array of 1-${maxBeats} {start, end, text, style: "white" or "pink"}: on-screen text in order, between 0 and ${until} s, the first starting by 1.0 s, at most 7 words each${axis === 'caption' || axis === 'style' ? '' : '; keep the timings above where they fit'}), cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), variant_note (${axis === 'caption' ? 'one short phrase: what the new hook tries' : 'see above'})`}, ${ANCHOR_SPEC}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the variant is built on)' : ''}.`, { maxTokens: 24000, effort: 'medium', timeoutMs: 600000, images, task: 'iterate' });
+  return clean(r);
+}
+
+// ---------------------------------------------------------------- headlines for a static (lib/static-variants.js)
+// "5 headlines" on a finished static: one call writes new headlines from its ad words and the brand. Each is drawn as a
+// new static with the same picture, layouts and sizes, so only the headline changes.
+export const HEADLINE_WORDS = 8;
+export async function writeHeadlines({ brand, words = {}, ad = null, count = 5 }) {
+  const n = Math.min(VARIANTS_MAX, Math.max(1, Number(count) || 5));
+  const clean = list => (Array.isArray(list) ? list : list?.headlines || []).slice(0, n)
+    .map(h => ({ headline: str(typeof h === 'string' ? h : h?.headline, 120).replace(/\s+/g, ' ').trim(), angle: str(h?.angle, 120).trim() }))
+    .filter(h => h.headline && h.headline.toLowerCase() !== String(words.headline || '').trim().toLowerCase());
+  if (modes.claude === 'demo') {
+    return clean(Array.from({ length: n }, (_, i) => ({ headline: `[demo] ${['Dinner, decided.', 'One swipe. Done.', 'Nobody picks? You do.', 'The group chat gave up.', 'Hungry? Swipe.'][i % 5]}`,
+      angle: ['short', 'the swipe', 'a question', 'the group chat', 'the impulse'][i % 5] })));
+  }
+  const v = Number(words.voucher) || null;
+  const r = await ask(`${RULEBOOK}
+${brand}
+
+A finished FeedMe static ad. Its words now:
+- Headline (the big words): "${words.headline || '-'}"
+- Line under it: "${words.sub || '-'}"
+- Button: "${words.cta || '-'}"
+- Voucher: ${v ? `the €${v} sign-up voucher` : 'none'}${ad?.primary_text ? `\n- The ad's text next to it: "${str(ad.primary_text, 600)}"` : ''}
+Write ${n} new headlines for the same picture and layouts. Only the headline changes; each tries a different angle, so each one tests something.
+Each is at most ${HEADLINE_WORDS} words, reads at a glance on a phone, and fits the line under it and the button. ${v ? `Name no amount but €${v}, and never "up to".` : 'Name no amount.'} Claim only what the rulebook's Offer section says. No made-up reviews or customers.
+${anchorRule(null, { branding: BRANDING_DEFAULT })}
+Return a JSON array of ${n} objects with keys: headline, angle (one short phrase: what it tries).`, { maxTokens: 4000, task: 'headlines' });
   return clean(r);
 }
 
