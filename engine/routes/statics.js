@@ -17,6 +17,8 @@ import * as carousel from '../lib/carousel.js';
 import * as overrides from '../lib/overrides.js';
 import { spawn } from '../lib/jobs.js';
 import { statusPill } from './productions.js';
+import { headlinesCard } from './batch.js';
+import { busy as headlinesBusy } from '../lib/static-variants.js';
 
 export const adFormats = Router();
 const back = (res, url, msg, bad = false) => {
@@ -161,11 +163,12 @@ adFormats.get('/productions/:id', requireUser, (req, res, next) => {
     ${running ? html`<section class="card"><p class="warn-text" role="status"><b>Drawing:</b> ${p.stage || 'starting'}…</p></section>` : ''}
     ${p.status === 'error' && p.error ? html`<section class="card"><p class="bad-text">${p.error}</p></section>` : ''}
     ${resultView(p, d)}
+    ${headlinesCard(p)}
     ${adCopy(p, d)}
     ${designForm(p, d)}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.finished_at ? ` · last drawn ${localTime(p.finished_at)}` : ''}.
       ${req.user.role === 'admin' && !running ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this static and its files</button></form>` : ''}</section>
-  `, { refresh: running ? 2 : 0 }));
+  `, { refresh: running || headlinesBusy(p.id) ? 2 : 0 }));
 });
 
 // ---------------------------------------------------------------- actions

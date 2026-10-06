@@ -13,6 +13,7 @@ import { teamChoices } from './decisions.js';
 import * as trace from './trace.js';
 import * as production from './production.js';
 import * as adapt from './adapt.js';
+import * as batch from './batch.js';
 import * as swaptest from './swaptest.js';
 
 const log = (...a) => console.log('[job]', ...a);
@@ -326,6 +327,7 @@ export function recoverInterrupted() {
   run(`UPDATE sprints SET lines_status = 'error', lines_error = 'Interrupted by a restart. Write them again.' WHERE lines_status = 'pending'`);
   run(`UPDATE concepts SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending'`);
   production.recover();
+  batch.recover();
   const adapted = adapt.recover();
   for (const r of radar) spawn(analyzeRadar(r.id));
   if (radar.length || t || c) log(`recovered after restart: ${radar.length} radar analyses queued, ${t} tension runs and ${c} concept runs reset`);
