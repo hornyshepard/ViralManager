@@ -45,6 +45,13 @@ const jobs = await import('../lib/jobs.js');
 const { modes, UPLOAD_DIR } = await import('../lib/config.js');
 const { createApp } = await import('../server.js');
 const { one, all, run } = await import('../lib/db.js');
+// An older save keeps the adaptations its analysis wrote before 6 Oct 2026; new ones are adapted part by part.
+const OLD_ADAPTATIONS = [
+  { title: '[demo] FeedMe version', hook: '[demo] POV: the group chat says "anything"', beats: '[demo] setup · twist · FeedMe end card', why: '[demo] Fits.', mascot: false },
+  { title: '[demo] BLOB version', hook: '[demo] BLOB stares at an empty fridge', beats: '[demo] fridge · swipe · food arrives', why: '[demo] The mascot carries the deadpan.', mascot: true },
+];
+const withOldAdaptations = id => run('UPDATE radar_items SET analysis = ? WHERE id = ?',
+  JSON.stringify({ ...JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', id).analysis), adaptations: OLD_ADAPTATIONS }), id);
 
 const builds = [];
 const gets = [];
@@ -116,6 +123,7 @@ test('a generated video asks Hypit for its footage without text too: a second re
 
   itemId = Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES ('https://www.tiktok.com/@a/video/1', 'tiktok', 'Group chat chaos', 'the group chat never decides', 'save')`).lastInsertRowid);
   await jobs.analyzeRadar(itemId);
+  withOldAdaptations(itemId);
   const r = await post(`/radar/${itemId}/adaptations/0/develop`, { duration: '8' });
   const id = Number(r.headers.get('location').split('/').pop());
   await until(() => production.get(id).script_status === 'done');

@@ -77,26 +77,36 @@ const msg = r => decodeURIComponent(new URL(r.headers.get('location'), base).sea
 const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?)`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, signal).lastInsertRowid);
 
+// The demo analysis's two adaptations from before 6 Oct 2026, when the analysis still wrote them: older saves keep theirs.
+const OLD_ADAPTATIONS = [
+  { title: '[demo] FeedMe version', hook: '[demo] POV: the group chat says "anything"', beats: '[demo] setup · twist · FeedMe end card', why: '[demo] Fits.', mascot: false },
+  { title: '[demo] BLOB version', hook: '[demo] BLOB stares at an empty fridge', beats: '[demo] fridge · swipe · food arrives', why: '[demo] The mascot carries the deadpan.', mascot: true },
+];
 let itemId;
-test('a new save arrives with its strongest adaptation written as a shot list; studies do not', async () => {
+test('a new save is analysed with its four parts and nothing is adapted by itself; an older save keeps its adaptations', async () => {
   itemId = save();
   await jobs.analyzeRadar(itemId);
-  await until(() => one('SELECT script_status FROM productions WHERE radar_item_id = ?', itemId)?.script_status === 'done');
-  const p = one('SELECT * FROM productions WHERE radar_item_id = ?', itemId);
+  const a = JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', itemId).analysis);
+  assert.deepEqual(a.adaptations, [], 'the analysis writes no FeedMe versions');
+  assert.ok(a.parts.style.summary && a.parts.layout.frame && a.parts.copy.hook && a.parts.strategy.goal, 'it reads the four parts');
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(one('SELECT COUNT(*) n FROM productions WHERE radar_item_id = ?', itemId).n, 0, 'no shot list is written by itself');
+
+  run('UPDATE radar_items SET analysis = ? WHERE id = ?', JSON.stringify({ ...a, adaptations: OLD_ADAPTATIONS }), itemId);
+  const pid = production.develop(itemId, 0, { userId: 1 });
+  await production.writeScript(pid);
+  const p = production.get(pid);
   assert.equal(p.adaptation, 0);
-  assert.equal(p.auto, 1);
-  assert.equal(p.mascot, 0, 'the first demo adaptation says people, not BLOB');
+  assert.equal(p.mascot, 0);
   assert.equal(p.status, 'draft');
   const sc = JSON.parse(p.script);
   assert.ok(sc.locked && sc.shots.length);
   assert.ok(!sc.locked.cast.some(c => c.mascot), 'no mascot when it is off');
   assert.equal(p.estimate_usd, production.estimate(sc).usd);
 
-  await jobs.relabelRadar(itemId);
-  assert.equal(one('SELECT COUNT(*) n FROM productions WHERE radar_item_id = ?', itemId).n, 1, 'relabelling does not write another');
   const study = save('study');
   await jobs.analyzeRadar(study);
-  assert.equal(one('SELECT COUNT(*) n FROM productions WHERE radar_item_id = ?', study).n, 0, 'account studies are not developed');
+  assert.equal(JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', study).analysis).parts, null, 'an account study is read for its format only');
 });
 
 test('the Radar page offers every adaptation, with or without BLOB, and the upload', async () => {

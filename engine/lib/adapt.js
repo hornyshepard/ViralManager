@@ -1,19 +1,21 @@
-// Adapt in detail (system/CONTENT-BRAIN.md, section 5): a Radar save's adaptations, written in calls of their own after
-// the analysis, and the adaptation chat where the team asks for exactly what it wants.
-// - "Adapt in detail" writes 2-3 adaptations (claude.adaptDeep); "More ideas" writes 2-3 more, only when someone clicks.
-// - The chat: Dumitru or Alina say what, how and from which material; Claude answers with one plan and what it needs
-//   from them (claude.adaptChat). A plan becomes an adaptation with one click. A message can carry photos, videos and
-//   sound files (lib/material.js): the plan places them on top of the footage, in `media`.
-// Both are appended to the save's analysis.adaptations, marked `deep`, so the shot list and the upload flow work on them
-// and productions that point to an earlier index keep pointing to the same adaptation. A new analysis keeps them.
-// New sets get the swap test on their hooks, like concepts: a measure of how branded each is, never a rewrite. A person
-// may click "Make it more FeedMe" on one (moreFeedMe below), and "Undo" brings the original back.
+// Adapting a Radar save (system/CONTENT-BRAIN.md, section 5): part by part, in the adaptation chat. Nothing is adapted
+// before a person says how (Dumitru, 6 Oct 2026).
+// - The four parts (lib/parts.js): the analysis reads the original's style, layout, copy and strategy; a save analysed
+//   before that gets them with "Read the 4 parts" (readParts). The team gives a direction for every part and says what
+//   to make; sayParts turns that into one chat message, and Claude answers it with a plan (claude.adaptChat).
+// - The chat: Dumitru or Alina may also say what, how and from which material in their own words. A plan becomes an
+//   adaptation with one click. A message can carry photos, videos and sound files (lib/material.js): the plan places
+//   them on top of the footage, in `media`.
+// Plans saved from the chat are appended to the save's analysis.adaptations, marked `deep`, so the shot list and the
+// upload flow work on them and productions that point to an earlier index keep pointing to the same adaptation. A new
+// analysis keeps them, and so do the adaptations the older "Adapt in detail" wrote. A saved plan gets the swap test on
+// its hook: a measure of how branded it is, never a rewrite. A person may click "Make it more FeedMe" on one
+// (moreFeedMe below), and "Undo" brings the original back.
 import fs from 'node:fs';
 import { db, one, all, run, tx, json, addColumn, brandText } from './db.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import * as videopack from './videopack.js';
-import * as kb from './knowledge.js';
 import * as playbook from './playbook.js';
 import * as trace from './trace.js';
 import * as swaptest from './swaptest.js';
@@ -24,12 +26,15 @@ import { UPLOAD_MAX_SECONDS, PHOTO_SECONDS } from './production.js';
 import { html } from './html.js';
 import * as material from './material.js';
 import * as brandbook from './brandbook.js';
+import * as parts from './parts.js';
 
-for (const c of ['adapt_status', 'adapt_stage', 'adapt_error', 'chat_status', 'chat_error']) addColumn('radar_items', c, 'TEXT');
+for (const c of ['adapt_status', 'adapt_stage', 'adapt_error', 'chat_status', 'chat_error', 'parts_status', 'parts_error']) addColumn('radar_items', c, 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS adapt_messages (
   id INTEGER PRIMARY KEY, radar_item_id INTEGER NOT NULL, role TEXT NOT NULL, user_id INTEGER, text TEXT NOT NULL DEFAULT '',
   plan TEXT, needs TEXT, mode TEXT, saved_as INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP
 )`);
+// The directions a message gave part by part (lib/parts.js directionsOf), or NULL for a message in the team's own words.
+addColumn('adapt_messages', 'parts', 'TEXT');
 
 const log = (...a) => console.log('[adapt]', ...a);
 export const MESSAGE_MAX = 2000;
@@ -76,48 +81,55 @@ function inputs(item) {
   if (!a || a.format_name === undefined) throw new Error('Analyze the save first.');
   const pack = json(item.pack, null);
   const p = pack && !pack.failed ? pack : null;
-  return { a, pack: p, images: videopack.packImages(item.id, p), brand: brandText(), learnings: learningsText(), teamChoices: teamChoices() };
+  // Without a video: the ad's own picture, when the analysis saved one (videopack.savePicture).
+  const images = p ? videopack.packImages(item.id, p) : videopack.pictureImages(item.id);
+  return { a, pack: p, images, brand: brandText(), learnings: learningsText(), teamChoices: teamChoices() };
 }
 const traceFor = (task, id, kbNotes) => ({ task, ref_id: id, arm: 'full', kb_offered: kbNotes.map(n => n.id),
   playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') });
 
-// ---------------------------------------------------------------- adapt in detail and "More ideas"
-// Marks the job as started, or says why it cannot start. Any logged-in person may start it: one Claude call and a swap test.
-export function start(id) {
-  const i = one('SELECT analysis, analysis_status, adapt_status FROM radar_items WHERE id = ?', id);
+// ---------------------------------------------------------------- the four parts
+// A save analysed before the analysis read its parts: one Claude call over its frames, on a person's click.
+export const readingOf = item => json(item?.analysis, null)?.parts || null;
+export function startRead(id) {
+  const i = one('SELECT signal, analysis, analysis_status, parts_status FROM radar_items WHERE id = ?', id);
   if (!i) throw new Error('This save does not exist.');
+  if (i.signal === 'study') throw new Error('An account study is read for its format only.');
   if (i.analysis_status === 'pending') throw new Error('Wait for the analysis to finish.');
   if (json(i.analysis, null)?.format_name === undefined) throw new Error('Analyze the save first.');
-  const changed = run(`UPDATE radar_items SET adapt_status = 'pending', adapt_stage = 'queued', adapt_error = NULL
-    WHERE id = ? AND COALESCE(adapt_status, '') != 'pending'`, id).changes;
-  if (!changed) throw new Error('Claude is already writing adaptations for this save.');
+  const changed = run(`UPDATE radar_items SET parts_status = 'pending', parts_error = NULL WHERE id = ? AND COALESCE(parts_status, '') != 'pending'`, id).changes;
+  if (!changed) throw new Error('Claude is already reading the parts of this save.');
 }
-
-export async function runSet(id, { count = claude.ADAPT.count } = {}) {
-  const stage = s => run('UPDATE radar_items SET adapt_stage = ? WHERE id = ?', s, id);
+export async function readParts(id) {
   try {
     const item = one('SELECT * FROM radar_items WHERE id = ?', id);
     if (!item) return;
-    const { a, pack, images, brand, learnings, teamChoices: choices } = inputs(item);
-    const kbNotes = kb.inspiration('adaptations', [item.why, item.territory, item.mechanism, item.title, a.format_name, a.mechanics, pack?.speech?.text?.slice(0, 600)].join(' '));
-    stage('writing the adaptations');
-    const list = await trace.context(traceFor('adapt', id, kbNotes), async () => {
-      const out = await claude.adaptDeep({ item, analysis: a, brand, pack, images, kbNotes, learnings, teamChoices: choices, count,
-        maxSeconds: UPLOAD_MAX_SECONDS, photoSeconds: PHOTO_SECONDS });
-      trace.finish({ kb_cited: out.flatMap(x => x.kb_refs), items: out.length });
-      return out;
-    });
-    if (!list.length) throw new Error('Claude did not write any adaptation.');
-    const set = new Date().toISOString();
-    append(id, list.map(x => ({ ...x, deep: true, source: 'adapt', set, mode: modes.claude })));
-    stage('the swap test on the hooks');
-    await brandCheck(id, set);
-    run(`UPDATE radar_items SET adapt_status = 'done', adapt_stage = NULL, adapt_error = NULL WHERE id = ?`, id);
+    const { a, pack, images } = inputs(item);
+    const reading = await trace.context({ task: 'parts', ref_id: id }, () => claude.readParts({ item, analysis: a, pack, images }));
+    if (!reading) throw new Error('Claude did not read the parts. Try again.');
+    // Read again: the analysis may have changed while Claude read.
+    const now = analysisOf(id);
+    if (now) writeAnalysis(id, { ...now, parts: reading });
+    run(`UPDATE radar_items SET parts_status = 'done', parts_error = NULL WHERE id = ?`, id);
   } catch (e) {
-    log('set', id, e.message);
-    run(`UPDATE radar_items SET adapt_status = 'error', adapt_stage = NULL, adapt_error = ? WHERE id = ?`, String(e.message).slice(0, 600), id);
+    log('parts', id, e.message);
+    run(`UPDATE radar_items SET parts_status = 'error', parts_error = ? WHERE id = ?`, String(e.message).slice(0, 600), id);
   }
 }
+
+// The team's directions for every part, as one chat message (claude.adaptChat answers it). Throws, in the team's words,
+// when a part has no direction or the save's parts are not read yet.
+export const sayParts = (id, userId, body = {}) => sayDirections(id, userId, parts.directionsOf(body));
+export function sayDirections(id, userId, d) {
+  const i = one('SELECT analysis FROM radar_items WHERE id = ?', id);
+  if (!i) throw new Error('This save does not exist.');
+  if (!readingOf(i)) throw new Error('Read the 4 parts of the original first.');
+  return say(id, userId, parts.requestText(d), [], { directions: d });
+}
+
+// One original's own file can carry the plan (route "original"): a video the platform downloads. A photo post or a
+// picture ad from the web cannot.
+export const ownUsable = (item, pack = json(item?.pack, null)) => Boolean(pack && !pack.failed && pack.kind !== 'photo');
 
 // ---------------------------------------------------------------- the swap test on a set's hooks
 // The judge sees each hook as a concept and says how branded it is. Nothing is rewritten: branding is the team's choice
@@ -171,12 +183,13 @@ export function undoFeedMe(id, n) {
 export const messages = id => {
   const files = Map.groupBy(material.forItem(id), f => f.message_id);
   return all(`SELECT m.*, u.name AS user_name FROM adapt_messages m LEFT JOIN users u ON u.id = m.user_id
-  WHERE m.radar_item_id = ? ORDER BY m.id`, id).map(m => ({ ...m, plan: json(m.plan, null), needs: json(m.needs, []), files: files.get(m.id) || [] }));
+  WHERE m.radar_item_id = ? ORDER BY m.id`, id).map(m => ({ ...m, plan: json(m.plan, null), needs: json(m.needs, []), parts: json(m.parts, null), files: files.get(m.id) || [] }));
 };
 
 // A message from the team, with its files (material.inspect rows): stored, then answered in the background (answer).
-// One answer at a time per save. When the message is refused, the caller deletes the files.
-export function say(id, userId, text, files = []) {
+// One answer at a time per save. When the message is refused, the caller deletes the files. `directions` are the parts
+// directions the message was written from (sayParts).
+export function say(id, userId, text, files = [], { directions = null } = {}) {
   const t = String(text ?? '').trim();
   if (!t) throw new Error(files.length ? 'Write what to do with the files.' : 'Write what you want first.');
   if (t.length > MESSAGE_MAX) throw new Error(`Keep it under ${MESSAGE_MAX} characters.`);
@@ -186,7 +199,8 @@ export function say(id, userId, text, files = []) {
   return tx(() => {
     const changed = run(`UPDATE radar_items SET chat_status = 'pending', chat_error = NULL WHERE id = ? AND COALESCE(chat_status, '') != 'pending'`, id).changes;
     if (!changed) throw new Error('Claude is still answering the last message.');
-    const mid = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, user_id, text) VALUES (?, 'user', ?, ?)`, id, userId, t).lastInsertRowid);
+    const mid = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, user_id, text, parts) VALUES (?, 'user', ?, ?, ?)`, id, userId, t,
+      directions ? JSON.stringify(directions) : null).lastInsertRowid);
     if (files.length) material.attach(id, mid, userId, files);
     return mid;
   });
@@ -211,12 +225,16 @@ export async function answer(id) {
     // A frame of the original with a grid and the things found in it, last: Claude covers them by id.
     const grid = await material.gridFrame(item, { packDir: videopack.PACK_DIR });
     const gridImages = grid ? [{ data: fs.readFileSync(grid.file).toString('base64') }] : [];
-    const asked = [...history].reverse().find(m => m.role === 'user')?.text || '';
-    // The chat is the team's editor: no slip-box or ADC notes, no Learnings (claude.adaptChat).
+    const lastAsk = [...messages(id)].reverse().find(m => m.role === 'user');
+    const asked = lastAsk?.text || '';
+    // The directions of the last message, when it was written part by part: the parts Vetto proposes get the playbook
+    // and Learnings. Otherwise the chat is the team's editor: no slip-box or ADC notes, no Learnings (claude.adaptChat).
+    const directions = lastAsk?.parts || null;
     const r = await trace.context(traceFor('adapt_chat', id, []), async () => {
       const out = await claude.adaptChat({ item, analysis: a, brand, pack, images: [...images, ...mat.images, ...gridImages], packImages: images.length,
         teamChoices: choices, messages: history, maxSeconds: UPLOAD_MAX_SECONDS, photoSeconds: PHOTO_SECONDS, material: mat.list, materialLines: mat.lines,
-        grid: grid && { t: grid.t, regions: grid.regions || [] }, brandKit: brandbook.asksForKit(asked) ? brandbook.kitText() : '' });
+        grid: grid && { t: grid.t, regions: grid.regions || [] }, brandKit: brandbook.asksForKit(asked) ? brandbook.kitText() : '',
+        reading: a.parts || null, directions, own: ownUsable(item, pack), learnings: parts.proposes(directions) ? learningsText() : '' });
       trace.finish({ kb_cited: out.plan?.kb_refs || [], items: out.plan ? 1 : 0 });
       return out;
     });
@@ -249,9 +267,9 @@ export function savePlan(id, messageId, userId) {
 // ---------------------------------------------------------------- housekeeping
 // Jobs live in memory: a restart marks them interrupted so their buttons work again. Adaptations already appended stay.
 export function recover() {
-  const s = run(`UPDATE radar_items SET adapt_status = 'error', adapt_stage = NULL, adapt_error = 'Interrupted by a restart. Click it again.' WHERE adapt_status = 'pending'`).changes;
   const c = run(`UPDATE radar_items SET chat_status = 'error', chat_error = 'Interrupted by a restart. Ask for the answer again.' WHERE chat_status = 'pending'`).changes;
-  return Number(s) + Number(c);
+  const p = run(`UPDATE radar_items SET parts_status = 'error', parts_error = 'Interrupted by a restart. Read them again.' WHERE parts_status = 'pending'`).changes;
+  return Number(c) + Number(p);
 }
 
 // ---------------------------------------------------------------- copy checks (create-language-qa, create-hook-killers)

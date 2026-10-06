@@ -111,7 +111,7 @@ test('Claude: images are sent, a 529 is retried, the JSON is cleaned', async () 
     [{ data: 'aaaa' }, { data: 'bbbb' }]);
   assert.equal(n, 2, 'retried once after 529');
   assert.equal(a.fit_score, 5, 'score clamped to 1-5');
-  assert.equal(a.adaptations.length, 3, 'at most 3 adaptations');
+  assert.deepEqual(a.adaptations, [], 'the analysis writes no adaptations, whatever Claude returns');
   assert.equal(a.note_check.verdict, 'partly', 'unknown verdicts fall back to partly');
   assert.equal(a.video_summary, 'A man reacts.');
 });

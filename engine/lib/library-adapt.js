@@ -1,12 +1,11 @@
-// "Adapt this ad" on the Ads library (routes/library.js): a winning ad becomes a Radar save, so the normal analysis and
-// "Adapt in detail" (lib/adapt.js) read it with the same depth as a curator's save.
+// "Adapt this ad" on the Ads library (routes/library.js): a winning ad becomes a Radar save, so the normal analysis reads
+// it with the same depth as a curator's save, with its four parts, and the team adapts it part by part (lib/parts.js).
 // - A TikTok or Instagram post: saved as that post, and its video pack is measured as usual.
 // - A direct video link (.mp4, .webm, .mov) the video pack can download: platform 'web', measured the same way.
 // - Anything else: the save keeps the ad's words and thumbnail only, and the analysis works from the caption, as it does
 //   today without a pack.
-// The save's signal is 'library' and its note says where it comes from and asks for ad versions (use "ad", funnel MOFU or
-// BOFU); the prompts read both (claude.js). It never gets the automatic shot list a curator's save gets, so the analysis is
-// the only paid call (about $0.08), and only on the click. The save keeps the library id (library_id): the card links to
+// The save's signal is 'library' and its note says where it comes from; the prompts read both (claude.js), and its
+// adaptations are ads by default. The analysis is the only paid call (about $0.08), and only on the click. The save keeps the library id (library_id): the card links to
 // it, and the unit page links back.
 import { one, all, run, addColumn } from './db.js';
 import { modes } from './config.js';
@@ -28,12 +27,12 @@ export function sourceOf(x) {
 
 export const noteOf = x => {
   const proof = winning.proofText(x);
-  return `Adapted from the ads library: ${x.brand || 'an unknown brand'}. A winning ad${proof ? ` (${proof})` : ''}: write ad versions, use "ad", funnel MOFU or BOFU. Take its mechanism, never its words, footage, people or brand.`.slice(0, 500);
+  return `Adapted from the ads library: ${x.brand || 'an unknown brand'}. A winning ad${proof ? ` (${proof})` : ''}: adapt it as a FeedMe ad, part by part: style, layout, copy, strategy.`.slice(0, 500);
 };
 const captionOf = x => [...new Set([x.title, x.hook].filter(Boolean))].join(' / ').slice(0, 300) || null;
 
 // The cost line next to the button.
-export const costLine = x => `${modes.claude === 'demo' ? 'Claude is in demo mode: no cost.' : `The analysis is one Claude call, about $${ANALYSIS_USD.toFixed(2)}.`}${sourceOf(x).media ? '' : ' No video to download: it reads the ad\'s words only.'}`;
+export const costLine = x => `${modes.claude === 'demo' ? 'Claude is in demo mode: no cost.' : `The analysis is one Claude call, about $${ANALYSIS_USD.toFixed(2)}.`}${sourceOf(x).media ? '' : ' No video to download: it reads the ad\'s picture and words.'}`;
 
 // The save for one library example, made once. An example already adapted, or a post already in the Radar, gives that
 // save back (`duplicate`); the existing save is linked to the example when it had no link.

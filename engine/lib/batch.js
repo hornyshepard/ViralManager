@@ -6,11 +6,13 @@
 //   that would pass it waits there, says so, and the ones behind it wait too.
 //   The queue lives in memory. A draft waiting in it is marked on its row (queue_note), so a restart can say what was
 //   not started instead of starting it by itself. A build already started is picked up by production.recover.
-// - Adapt the ticked saves: "Adapt in detail" for several Radar saves (lib/adapt.js start and runSet), at most
-//   ADAPT_AT_ONCE at a time, so Claude's rate limits are respected. A save whose last try failed can be adapted again.
-import { all, run, json, addColumn } from './db.js';
+// - Adapt the ticked saves, part by part: the same directions for every part (lib/parts.js) for several Radar saves.
+//   Each save gets them as a chat message and Claude answers with a plan (lib/adapt.js), at most ADAPT_AT_ONCE at a
+//   time, so Claude's rate limits are respected. A save whose parts are not read yet is read first.
+import { one, all, run, json, addColumn } from './db.js';
 import * as production from './production.js';
 import * as adapt from './adapt.js';
+import * as parts from './parts.js';
 
 const log = (...a) => console.log('[batch]', ...a);
 const round = x => Math.round(x * 100) / 100;
@@ -124,36 +126,54 @@ export function recover() {
 // A note left by a restart goes once the draft is ticked again or made.
 export const noteOf = p => (p?.queue_note && p.queue_note !== QUEUED && !inQueue(p.id) ? p.queue_note : '');
 
-// ---------------------------------------------------------------- adapt the ticked saves
-// One Claude call and a swap test per save: about $0.16 (6 Oct 2026, with the streaming answer).
-export const ADAPT_USD = 0.16;
+// ---------------------------------------------------------------- adapt the ticked saves, part by part
+// One chat answer per save (adapt_chat in the generation log), and one more call when its parts are not read yet.
+export const ADAPT_USD = parts.PLAN_USD;
 export const ADAPT_AT_ONCE = 2;
 export const ADAPT_MAX = 20;
 const analysed = i => json(i.analysis, null)?.format_name !== undefined;
-// A save that is analysed, has no detailed adaptations yet and is not being adapted. A failed last try does not count:
-// "the answer was cut off" from before the streaming fix (#64, #67) can be adapted again.
-export const canAdapt = i => Boolean(i) && i.signal !== 'study' && i.analysis_status !== 'pending' && analysed(i)
-  && !adapt.deepOf(json(i.analysis, null)).length && i.adapt_status !== 'pending';
-export const adaptable = (items = all(`SELECT * FROM radar_items WHERE signal != 'study' ORDER BY id DESC LIMIT 200`)) => items.filter(canAdapt);
-export const adaptTotal = n => ({ count: n, each: ADAPT_USD, usd: round(n * ADAPT_USD) });
-export const adaptLine = n => `${n} save${n === 1 ? '' : 's'} × about $${ADAPT_USD.toFixed(2)} = $${adaptTotal(n).usd.toFixed(2)}`;
+// A save that is analysed and has nothing adapted yet: no plan saved, no chat started, nothing being read or answered.
+const chatted = () => new Set(all('SELECT DISTINCT radar_item_id AS id FROM adapt_messages').map(r => r.id));
+export const canAdapt = (i, asked = chatted()) => Boolean(i) && i.signal !== 'study' && i.analysis_status !== 'pending' && analysed(i)
+  && !adapt.deepOf(json(i.analysis, null)).length && !asked.has(i.id) && i.chat_status !== 'pending' && i.parts_status !== 'pending';
+export const adaptable = (items = all(`SELECT * FROM radar_items WHERE signal != 'study' ORDER BY id DESC LIMIT 200`)) => {
+  const asked = chatted();
+  return items.filter(i => canAdapt(i, asked));
+};
+export const adaptCostOf = i => round(ADAPT_USD + (adapt.readingOf(i) ? 0 : parts.READ_USD));
+export const adaptTotal = items => ({ count: items.length, usd: round(items.reduce((t, i) => t + adaptCostOf(i), 0)) });
+export const adaptLine = items => `${items.length} save${items.length === 1 ? '' : 's'}, about $${adaptTotal(items).usd.toFixed(2)} in all`;
 
-// Claude's turns: at most ADAPT_AT_ONCE sets are written at a time, whatever starts them.
+// Claude's turns: at most ADAPT_AT_ONCE saves are answered at a time, whatever starts them.
 let busy = 0;
 const turns = [];
 const take = () => new Promise(resolve => { if (busy < ADAPT_AT_ONCE) { busy++; resolve(); } else turns.push(resolve); });
 const give = () => { const t = turns.shift(); if (t) t(); else busy--; };
-let writeSet = id => adapt.runSet(id);
-export const setAdaptRunner = fn => { writeSet = fn || (id => adapt.runSet(id)); };
+// A save without its parts is read first, then asked; then the chat answers.
+const defaultRunner = async (id, userId, d) => {
+  if (!adapt.readingOf(one('SELECT analysis FROM radar_items WHERE id = ?', id))) {
+    await adapt.readParts(id);
+    adapt.sayDirections(id, userId, d);
+  }
+  await adapt.answer(id);
+};
+let writeSet = defaultRunner;
+export const setAdaptRunner = fn => { writeSet = fn || defaultRunner; };
 
-// Marks each save as queued (adapt.start), then writes them in turn. Returns the ones started, the ones refused with
-// why, and the promise of the work.
-export function startAdapt(ids) {
+// Gives each save the directions (or starts reading its parts), then answers them in turn. Returns the ones started,
+// the ones refused with why, and the promise of the work.
+export function startAdapt(ids, userId, d) {
   const started = [];
   const refused = [];
+  const asked = chatted();
   for (const id of [...new Set(ids.map(Number))].slice(0, ADAPT_MAX)) {
-    try { adapt.start(id); started.push(id); } catch (e) { refused.push({ id, why: e.message }); }
+    try {
+      const i = one('SELECT * FROM radar_items WHERE id = ?', id);
+      if (!canAdapt(i, asked)) throw new Error('it is not ready to adapt, or it is adapted already');
+      if (adapt.readingOf(i)) adapt.sayDirections(id, userId, d); else adapt.startRead(id);
+      started.push(id);
+    } catch (e) { refused.push({ id, why: e.message }); }
   }
-  const done = Promise.all(started.map(id => take().then(() => writeSet(id)).catch(e => log('adapt', id, e.message)).finally(give)));
+  const done = Promise.all(started.map(id => take().then(() => writeSet(id, userId, d)).catch(e => log('adapt', id, e.message)).finally(give)));
   return { started, refused, done };
 }

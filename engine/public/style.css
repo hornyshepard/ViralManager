@@ -269,6 +269,22 @@ main .count { display: inline-flex; align-items: center; justify-content: center
 
 /* adapt in detail and the adaptation chat (lib/adapt.js) */
 .deep-list { display: flex; flex-direction: column; gap: var(--s4); margin: 0 0 var(--s4); }
+/* Part by part (lib/parts.js): the original's four parts, then a direction for each */
+.parts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--s3); margin: var(--s3) 0 var(--s4); }
+.parts-grid .part { padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); min-width: 0; }
+.parts-grid .part h4 { margin: 0 0 var(--s1); }
+.parts-grid .part p { margin: 0 0 var(--s2); }
+.parts-grid .dl { margin: 0; overflow-wrap: anywhere; }
+.parts-presets { flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.parts-choices { display: flex; flex-direction: column; gap: var(--s2); }
+.part-choice { margin: 0; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r); }
+.part-choice legend { padding: 0 var(--s1); }
+.part-choice .row { flex-wrap: wrap; gap: var(--s2) var(--s4); }
+.part-note { display: block; margin-top: var(--s2); }
+.part-note[hidden] { display: none; }
+.part-note textarea { width: 100%; }
+.parts-output { flex-wrap: wrap; gap: var(--s3); }
+.parts-said { margin: 0 0 var(--s2); }
 .adaptation-card.deep { margin: 0; }
 .adaptation-card.deep h3 { margin: 0 0 var(--s2); }
 .adaptation-card h4, .chat h4 { margin: var(--s4) 0 var(--s2); font: 600 var(--fs-xs)/1.3 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -322,6 +338,7 @@ main .count { display: inline-flex; align-items: center; justify-content: center
 }
 .asset video, .asset img, .kit { width: 100%; height: auto; max-width: 320px; border-radius: var(--r); background: var(--ink); display: block; margin-bottom: var(--s2); }
 .player { width: 100%; max-width: 330px; aspect-ratio: 9 / 16; border: 0; border-radius: var(--r); background: var(--ink); margin: var(--s2) 0; }
+.player-pic { display: block; width: 100%; max-width: 330px; height: auto; border-radius: var(--r); margin: var(--s2) 0; }
 .pack { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: var(--s4); align-items: start; }
 .pack figure { margin: 0; } .pack figure img { width: 100%; height: auto; border-radius: var(--r); display: block; }
 .pack .tbl th { white-space: nowrap; }

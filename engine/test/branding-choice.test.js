@@ -156,15 +156,13 @@ test('the three branding levels change the prompts of the shot list, the words o
   assert.match(claude.anchorRule({ anchor: 'none: a human piece' }, { branding: 'branded' }), /Pick its anchor from the rulebook first/, '"none" is no anchor');
 });
 
-test('the adaptation prompts make the anchor optional, and the team\'s chat can ask for either', async () => {
+test('the adaptation chat asks for no anchor: the team\'s words decide how branded a piece is', async () => {
   const from = prompts.length;
   const a = { format_name: 'POV', structure: [{ t: '0-2s', block: 'hook', what: 'x' }], adaptations: [] };
-  await claude.adaptDeep({ item: { url: 'u', platform: 'tiktok' }, analysis: a, brand: 'rulebook' }).catch(() => []);
   await claude.adaptChat({ item: { url: 'u', platform: 'tiktok' }, analysis: a, brand: 'rulebook', messages: [{ role: 'user', name: 'Alina', text: 'no brand at all' }] }).catch(() => null);
-  const [deep, chat] = prompts.slice(from);
-  assert.match(deep, /The anchor is optional: a version may be a relatable, human piece with little or no brand, and then its anchor is "none: a human piece"/);
+  const [chat] = prompts.slice(from);
   // The chat is a short editor prompt (#55): the team's words win, and nothing in it asks for an anchor.
-  for (const p of [deep, chat]) assert.doesNotMatch(p, /is not done: rewrite it|Before writing each piece, pick its anchor/);
+  assert.doesNotMatch(chat, /is not done: rewrite it|Before writing each piece, pick its anchor/);
 });
 
 test('the level is stored per production from the shot-list forms and the upload; light by default', async () => {

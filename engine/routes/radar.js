@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { config } from '../lib/config.js';
+import { config, modes } from '../lib/config.js';
 import { one, all, run, tx, json, TERRITORIES, MECHANISMS } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, options, statusPill, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
@@ -8,7 +8,8 @@ import { upload } from './sprints.js';
 import * as jobs from '../lib/jobs.js';
 import path from 'node:path';
 import fs from 'node:fs';
-import { PACK_DIR, toolStatus } from '../lib/videopack.js';
+import { PACK_DIR, PICTURE_FILE, toolStatus, pictureFile } from '../lib/videopack.js';
+import * as parts from '../lib/parts.js';
 import * as clean from '../lib/clean.js';
 import { cleanBox } from './clean.js';
 import { limit } from '../lib/ratelimit.js';
@@ -257,7 +258,7 @@ function adaptationsView(a, i) {
   if (!base.length) return '';
   const latest = latestByAdaptation(i.id);
   return html`<h3 id="adaptations">FeedMe adaptations</h3>
-    <p class="small muted">The strongest first, written from the Brand brain and the ADC notes. Write the shot list for one, with or without BLOB, then generate its video; or adapt your own footage or photo with it. "Adapt in detail" below writes fuller ones.</p>
+    <p class="small muted">Written by an earlier analysis. Write the shot list for one, with or without BLOB, then generate its video; or adapt your own footage or photo with it. New ones come part by part, below.</p>
     <div class="cards">${base.map(({ x, n }) => html`<div class="card adaptation-card">
       <b>${n + 1}. ${x.title}</b> ${x.mascot ? html`<span class="pill">BLOB fits</span>` : ''}<p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p>
       ${productionLine(latest[n])}
@@ -297,19 +298,43 @@ function deepCard(i, x, n, latest, uploads) {
   </article>`;
 }
 
+// The plans saved from the chat, and the adaptations the older "Adapt in detail" wrote, each with what makes it.
 function deepView(a, i) {
   const deep = adapt.deepOf(a);
+  if (!deep.length) return '';
   const latest = latestByAdaptation(i.id);
   const uploads = uploadsFor(i.id);
-  const busy = i.adapt_status === 'pending';
   return html`<section class="card" id="deep">
-    <h2>Adapted in detail</h2>
-    <p class="small muted">Each one rebuilds the original's timed beats on FeedMe's words and at its pace, from the Brand brain, the analysis, the frames, the transcript, Learnings, the slip-box and the ADC notes, and the swap test says how branded its hook is: a measure, not a judgement. One Claude call and a swap test, about $0.15.</p>
-    ${deep.length ? html`<div class="deep-list">${deep.map(({ x, n }) => deepCard(i, x, n, latest, uploads))}</div>` : ''}
-    ${busy ? html`<p class="warn-text" role="status">Working on it: ${i.adapt_stage || 'queued'}…</p>` : ''}
-    ${i.adapt_status === 'error' ? html`<p class="warn-text small">The last try failed: ${i.adapt_error} You can adapt it again.</p>` : ''}
-    <form method="post" action="/radar/${i.id}/adapt" class="row"><button class="${deep.length ? '' : 'primary'}" ${busy ? raw('disabled') : ''}>${deep.length ? 'More ideas' : 'Adapt in detail'}</button>
-      <span class="small muted">${deep.length ? 'Writes 2-3 more, different from the ones above.' : 'Writes 2-3 adaptations, the strongest first.'}</span></form>
+    <h2>Adaptations</h2>
+    <p class="small muted">The plans you saved from the chat, timed to the original. The swap test says how branded each hook is; it never rewrites. Make each one below.</p>
+    <div class="deep-list">${deep.map(({ x, n }) => deepCard(i, x, n, latest, uploads))}</div>
+  </section>`;
+}
+
+// Adapt it part by part (lib/parts.js): the original's four parts, then a direction for each. Nothing is adapted before
+// all four have one (Dumitru, 6 Oct 2026). The directions go to the chat below as one message; Claude answers with a plan.
+const costOf = usd => (modes.claude === 'demo' ? 'Claude is in demo mode: no cost.' : `One Claude call, about $${usd.toFixed(2)}.`);
+function partsView(a, i) {
+  if (i.signal === 'study') return '';
+  const reading = a.parts;
+  const readingNow = i.parts_status === 'pending';
+  const readForm = (label, primary) => html`<form method="post" action="/radar/${i.id}/parts/read" class="row" data-busy="Reading the parts…">
+    <button class="${primary ? 'primary' : 'small'}" ${readingNow ? raw('disabled') : ''}>${label}</button><span class="small muted">${costOf(parts.READ_USD)}</span></form>`;
+  const status = html`${readingNow ? html`<p class="warn-text small" role="status">Claude is reading the 4 parts…</p>` : ''}
+    ${i.parts_status === 'error' ? html`<p class="bad-text small">${i.parts_error}</p>` : ''}`;
+  if (!reading) return html`<section class="card" id="parts"><h2>Adapt it part by part</h2>
+    <p class="small muted">Every piece has four parts: style, layout, copy and strategy. Read them from the original first; then you choose, for each part, what to keep and what to change.</p>
+    ${status}${readingNow ? '' : readForm('Read the 4 parts', true)}</section>`;
+  const busy = i.chat_status === 'pending';
+  return html`<section class="card" id="parts"><h2>Adapt it part by part</h2>
+    <p class="small muted">The original, in its four parts. Choose a direction for every part: keep it, let Vetto propose FeedMe's version, or write your own. Nothing is adapted before all four have one. The plan comes in the chat below, where you can still change anything.</p>
+    ${parts.readingView(reading)}
+    <form method="post" action="/radar/${i.id}/parts" class="stack parts-form" data-parts>
+      ${parts.directionsFields({ defaults: parts.defaultsOf(i, json(i.pack, null)), prefix: `parts-${i.id}` })}
+      <div class="row"><button class="primary" data-parts-go ${busy ? raw('disabled') : ''}>Write the plan</button>
+        <span class="small muted" data-parts-line>${busy ? 'Claude is still answering the last message in the chat.' : costOf(parts.PLAN_USD)}</span></div>
+    </form>
+    ${status}<details class="small"><summary>Read the parts again</summary>${readForm('Read them again', false)}</details>
   </section>`;
 }
 
@@ -333,8 +358,11 @@ function madeFrom(i, m) {
       ${image >= 0 ? html`<a href="/productions/${p.id}/file/${image}" target="_blank" rel="noopener"><img src="/productions/${p.id}/file/${image}" alt="The picture" loading="lazy"></a>` : ''}</div>` : ''}</div>`;
   });
 }
+// A message written part by part: each part's direction, then what to make.
+const partsMessage = d => html`<p><b>Part by part</b></p><ul class="plain small parts-said">${parts.KEYS.map(k => html`<li><b>${parts.PARTS[k].label}:</b> ${parts.SHORT[d[k]?.choice] || '–'}${d[k]?.note ? html`: “${d[k].note}”` : ''}</li>`)}</ul>
+  <p class="small">Make: ${(parts.FORMATS[d.format] || '').toLowerCase()}, as ${parts.USES[d.use] || ''}.</p>`;
 function messageView(i, m, open) {
-  if (m.role === 'user') return html`<li class="msg user"><span class="meta">${m.user_name || 'Someone'} · ${localTime(m.created_at)}</span><p>${m.text}</p>
+  if (m.role === 'user') return html`<li class="msg user"><span class="meta">${m.user_name || 'Someone'} · ${localTime(m.created_at)}</span>${m.parts ? partsMessage(m.parts) : html`<p>${m.text}</p>`}
     ${m.files?.length ? html`<div class="mat-list">${m.files.map(f => fileView(i, f))}</div>` : ''}</li>`;
   return html`<li class="msg assistant" id="msg-${m.id}"><span class="meta">Claude${m.mode === 'demo' ? ' (demo mode)' : ''} · ${localTime(m.created_at)}</span><p>${m.text}</p>
     ${m.needs.length ? html`<h4>What I need from you</h4>${adapt.needsList(m.needs)}` : ''}
@@ -501,7 +529,7 @@ radar.post('/radar/:id/upload', requireUser, upload.single('video'), (req, res) 
 
 radar.get('/radar/:id/media/:file', requireUser, (req, res) => {
   const file = path.basename(req.params.file);
-  if (!/^\d+$/.test(req.params.id) || !/^(sheet|s_\d{2})\.jpg$/.test(file)) return res.status(404).end();
+  if (!/^\d+$/.test(req.params.id) || !(/^(sheet|s_\d{2})\.jpg$/.test(file) || PICTURE_FILE.test(file))) return res.status(404).end();
   // `root` keeps send's dotfile check on the file name only (a checkout under a dot-folder, like .claude/, would otherwise 404).
   res.sendFile(file, { root: path.join(PACK_DIR, req.params.id) }, err => { if (err) res.status(404).end(); });
 });
@@ -521,7 +549,8 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
       <aside class="r-side">
         ${i.platform === 'instagram'
           ? html`<iframe class="player" src="${instagramEmbed(String(i.video_id).replace(/^ig:/, ''))}" allow="fullscreen" title="Instagram post"></iframe>`
-          : i.video_id ? html`<iframe class="player" src="https://www.tiktok.com/player/v1/${i.video_id}" allow="fullscreen" title="TikTok video"></iframe>` : ''}
+          : i.video_id ? html`<iframe class="player" src="https://www.tiktok.com/player/v1/${i.video_id}" allow="fullscreen" title="TikTok video"></iframe>`
+          : pictureFile(i.id) ? html`<img class="player-pic" src="/radar/${i.id}/media/${pictureFile(i.id)}" alt="The ad's picture">` : ''}
         ${cleanBox(i)}
         <blockquote class="r-note">“${i.why}”</blockquote>
         ${i.duplicate_of ? html`<p class="small">This is the same video as <a href="/radar/${i.duplicate_of}">#${i.duplicate_of}</a>. Its note is kept; it counts once in tensions.</p>` : ''}
@@ -545,7 +574,7 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
           : i.analysis_status === 'error' ? html`<p class="bad-text">${i.analysis_error}</p>`
           : i.analysis_status === 'waiting' ? html`<p class="muted">Waiting for the video (below).</p>` : html`<p class="muted">Analyzing…</p>`}
         </section>
-        ${current(a) ? html`${deepView(a, i)}${chatView(i)}${uploadsView(a, i)}` : ''}
+        ${current(a) ? html`${partsView(a, i)}${deepView(a, i)}${chatView(i)}${uploadsView(a, i)}` : ''}
         <section class="card">
           <h2>What's inside the video</h2>
           ${packView(i, json(i.pack, null))}
@@ -553,7 +582,7 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
         </section>
       </div>
     </div>`,
-  { refresh: i.analysis_status === 'pending' || i.adapt_status === 'pending' || i.chat_status === 'pending' || productionsBusy(i.id) ? 4 : 0 }));
+  { refresh: i.analysis_status === 'pending' || i.parts_status === 'pending' || i.chat_status === 'pending' || productionsBusy(i.id) ? 4 : 0 }));
 });
 
 radar.post('/radar/:id', requireUser, (req, res, next) => {
@@ -591,18 +620,29 @@ radar.post('/radar/:id/delete', requireUser, (req, res) => {
   res.redirect('/radar?ok=Deleted');
 });
 
-// ---------------------------------------------------------------- adapt in detail and the adaptation chat (lib/adapt.js)
+// ---------------------------------------------------------------- part by part and the adaptation chat (lib/adapt.js)
 const backTo = (res, id, part, msg, bad = false) => res.redirect(`/radar/${id}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}#${part}`);
 // Every click is a paid Claude call: a generous cap per hour stops a runaway loop, not the team.
 const adaptLimit = limit({ name: 'adapt', max: 60, windowMs: 60 * 60 * 1000, message: 'Too many adaptation requests this hour. Try again later.' });
 
-radar.post('/radar/:id/adapt', requireUser, adaptLimit, (req, res) => {
+// "Read the 4 parts": for a save analysed before the analysis read them. One Claude call.
+radar.post('/radar/:id/parts/read', requireUser, adaptLimit, (req, res) => {
   const id = Number(req.params.id);
   try {
-    adapt.start(id);
-    jobs.spawn(adapt.runSet(id, { count: req.body.count }));
-    backTo(res, id, 'deep', 'Claude is writing 2-3 adaptations. The page updates by itself.');
-  } catch (e) { backTo(res, id, 'deep', e.message, true); }
+    adapt.startRead(id);
+    jobs.spawn(adapt.readParts(id));
+    backTo(res, id, 'parts', 'Claude is reading the 4 parts. The page updates by itself.');
+  } catch (e) { backTo(res, id, 'parts', e.message, true); }
+});
+
+// The directions for every part: one chat message, answered with a plan in the chat.
+radar.post('/radar/:id/parts', requireUser, adaptLimit, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    adapt.sayParts(id, req.user.id, req.body);
+    jobs.spawn(adapt.answer(id));
+    res.redirect(`/radar/${id}?ok=${encodeURIComponent('Claude is writing the plan from your directions. It comes in the chat.')}#chat`);
+  } catch (e) { backTo(res, id, 'parts', e.message, true); }
 });
 
 // The files of a chat message (lib/material.js): kept under a random name, checked before the message is stored.

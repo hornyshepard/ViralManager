@@ -207,11 +207,10 @@ test('the main prompts carry the team choices as preference, filled by their cal
   const analysis = { format_name: 'POV', adaptations: [] };
   await claude.generateConcepts({ sprint, rules: {}, angles: ['a'], brand: '- Voice: lowercase', radar: [], teamChoices: t });
   await claude.writeLines({ sprint, brand: '- Voice: lowercase', teamChoices: t });
-  await claude.adaptDeep({ item, analysis, brand: '- Voice: lowercase', teamChoices: t });
   await claude.adaptChat({ item, analysis, brand: '- Voice: lowercase', teamChoices: t, messages: [{ role: 'user', name: 'Dumitru', text: 'make it' }] });
   await claude.suggestAds({ brand: '- Voice: lowercase', unit: 'a unit', teamChoices: t });
   await claude.writeVariants({ brand: '- Voice: lowercase', axis: 'caption', parent: { title: 'p', beats: [{ start: 0.2, end: 2, text: 'x' }] }, duration: 10, teamChoices: t });
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 5);
   for (const p of calls) {
     assert.ok(p.includes(`RECENT TEAM CHOICES (follow their direction; these are preferences, not rules):\n${t}`));
     assert.ok(p.indexOf('RECENT TEAM CHOICES') > p.indexOf('FeedMe rulebook'), 'after the rulebook, which still comes first');

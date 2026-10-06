@@ -80,6 +80,14 @@ const msg = r => { const u = new URL(r.headers.get('location'), base); return u.
 const save = () => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', 'save')`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`).lastInsertRowid);
 const ids = list => list.map(id => ['id', String(id)]);
+// An older save keeps the adaptations its analysis wrote before 6 Oct 2026; new ones are adapted part by part.
+const OLD_ADAPTATIONS = [
+  { title: '[demo] FeedMe version', hook: '[demo] POV: the group chat says "anything"', beats: '[demo] setup · twist · FeedMe end card', why: '[demo] Fits.', mascot: false },
+  { title: '[demo] BLOB version', hook: '[demo] BLOB stares at an empty fridge', beats: '[demo] fridge · swipe · food arrives', why: '[demo] The mascot carries the deadpan.', mascot: true },
+];
+const withOldAdaptations = id => run('UPDATE radar_items SET analysis = ? WHERE id = ?',
+  JSON.stringify({ ...JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', id).analysis), adaptations: OLD_ADAPTATIONS }), id);
+const DIRECTIONS = [['p_style', 'keep'], ['p_layout', 'keep'], ['p_copy', 'mine'], ['n_copy', 'say the €10 voucher'], ['p_strategy', 'vetto'], ['format', 'video'], ['use', 'ad']];
 
 // Three drafts with their shot lists written: two from one save, one from another, one of them human.
 const drafts = [];
@@ -88,6 +96,8 @@ test('setup: three drafts are ready to generate', async () => {
   const b = save();
   await jobs.analyzeRadar(a);
   await jobs.analyzeRadar(b);
+  withOldAdaptations(a);
+  withOldAdaptations(b);
   for (const [item, n, branding] of [[a, 0, 'human'], [a, 1, null], [b, 0, null]]) {
     const id = production.develop(item, n, { branding });
     await production.writeScript(id);
@@ -240,58 +250,69 @@ test('the hook axis changes only beat 1, whatever Claude writes, and keeps the b
   assert.deepEqual(bare.beats, [{ start: 0.2, end: 3, text: 'nobody picks', style: 'white' }]);
 });
 
-test('Adapt in detail on the Radar list: a button per save, the total first, two at a time', async () => {
-  const list = Array.from({ length: 5 }, () => Number(run(`INSERT INTO radar_items (url, platform, why, signal, analysis, analysis_status) VALUES (?, 'tiktok', 'w', 'save', ?, 'done')`,
-    `https://www.tiktok.com/@b/video/${Math.floor(Math.random() * 1e12)}`, JSON.stringify({ format_name: 'Relatable pain', adaptations: [] })).lastInsertRowid));
+test('Adapt several, part by part, on the Radar list: one set of directions, the total first, two at a time', async () => {
+  const reading = JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', drafts.length && production.get(drafts[0]).radar_item_id).analysis).parts;
+  const list = Array.from({ length: 5 }, (_, k) => Number(run(`INSERT INTO radar_items (url, platform, why, signal, analysis, analysis_status) VALUES (?, 'tiktok', 'w', 'save', ?, 'done')`,
+    `https://www.tiktok.com/@b/video/${Math.floor(Math.random() * 1e12)}`, JSON.stringify({ format_name: 'Relatable pain', adaptations: [], parts: k < 4 ? reading : null })).lastInsertRowid));
   const page = (await get('/radar')).text;
-  assert.match(page, /Ready to adapt in detail/);
-  for (const id of list) assert.match(page, new RegExp(`<button name="only" value="${id}" class="small">Adapt in detail · about \\$0\\.16</button>`));
-  const r = await post('/batch/adapt', ids(list), cookies[2]);
+  assert.match(page, /Adapt several, part by part/);
+  for (const id of list.slice(0, 4)) assert.match(page, new RegExp(`value="${id}" data-usd="0.07"`));
+  assert.match(page, new RegExp(`value="${list[4]}" data-usd="0.12"`), 'a save whose parts are not read yet costs one more call');
+  assert.match(page, /name="p_style" value="keep"/);
+  assert.doesNotMatch(page, /Adapt in detail/);
+
+  assert.match(msg(await post('/batch/adapt', ids(list), cookies[2])), /Choose a direction for every part first: Style, Layout, Copy, Strategy/);
+  assert.match(msg(await post('/batch/adapt', [...ids(list), ['p_style', 'keep'], ['p_layout', 'keep'], ['p_copy', 'mine'], ['p_strategy', 'keep']], cookies[2])), /Write your direction for Copy/);
+  const r = await post('/batch/adapt', [...ids(list), ...DIRECTIONS], cookies[2]);
   assert.equal(r.status, 200);
-  assert.match(await r.text(), /5 saves × about \$0\.16 = \$0\.80/);
-  assert.equal(batch.adaptLine(5), '5 saves × about $0.16 = $0.80');
-  assert.ok(list.every(id => one('SELECT adapt_status FROM radar_items WHERE id = ?', id).adapt_status === null), 'nothing starts before the click');
+  const confirm = await r.text();
+  assert.match(confirm, /5 saves, about \$0\.40 in all/);
+  assert.match(confirm, /Style: kept · Layout: kept · Copy: your direction · Strategy: Vetto proposes · A video, an ad/);
+  assert.match(confirm, /name="n_copy" value="say the €10 voucher"/, 'the directions go with the confirm');
+  assert.equal(one(`SELECT COUNT(*) n FROM adapt_messages WHERE radar_item_id IN (${list.join(',')})`).n, 0, 'nothing starts before the click');
 
   let now = 0;
   let most = 0;
   const order = [];
-  batch.setAdaptRunner(async id => {
+  batch.setAdaptRunner(async (id, userId, d) => {
     now++; most = Math.max(most, now); order.push(id);
-    assert.equal(one('SELECT adapt_status FROM radar_items WHERE id = ?', id).adapt_status, 'pending');
+    const row = one('SELECT chat_status, parts_status FROM radar_items WHERE id = ?', id);
+    assert.equal(id === list[4] ? row.parts_status : row.chat_status, 'pending', 'asked, or its parts are being read first');
+    assert.equal(d.copy.note, 'say the €10 voucher');
+    assert.equal(userId, 2);
     await new Promise(res => setTimeout(res, 30));
-    run(`UPDATE radar_items SET adapt_status = 'done' WHERE id = ?`, id);
+    run(`UPDATE radar_items SET chat_status = 'done', parts_status = 'done' WHERE id = ?`, id);
     now--;
   });
   try {
-    const go = await post('/batch/adapt', [...ids(list), ['confirm', '1']], cookies[2]);
-    assert.match(msg(go), /for 5 saves, 2 at a time/);
-    await until(() => list.every(id => one('SELECT adapt_status FROM radar_items WHERE id = ?', id).adapt_status === 'done'));
+    const go = await post('/batch/adapt', [...ids(list), ...DIRECTIONS, ['confirm', '1']], cookies[2]);
+    assert.match(msg(go), /a plan for 5 saves, 2 at a time/);
+    await until(() => list.every(id => one('SELECT chat_status FROM radar_items WHERE id = ?', id).chat_status === 'done'));
     assert.equal(most, 2, 'two at a time, never more');
     assert.deepEqual(order, list);
-    // A second batch while one runs shares the same two turns.
-    const again = batch.startAdapt(list.slice(0, 3));
-    const more = batch.startAdapt(list.slice(3));
-    await Promise.all([again.done, more.done]);
-    assert.equal(most, 2);
-    assert.deepEqual(batch.startAdapt([999999]).refused.map(x => x.id), [999999]);
+    const said = one('SELECT text, parts FROM adapt_messages WHERE radar_item_id = ? AND role = \'user\'', list[0]);
+    assert.match(said.text, /^Adapt it part by part\.\n- Style: keep it exactly as in the original\n- Layout: keep it exactly as in the original\n- Copy: my direction: say the €10 voucher\n- Strategy: Vetto proposes/);
+    assert.match(said.text, /Make: a video, as an ad\.$/);
+    assert.equal(JSON.parse(said.parts).strategy.choice, 'vetto');
+    assert.ok(list.slice(0, 4).every(id => !batch.canAdapt(one('SELECT * FROM radar_items WHERE id = ?', id))), 'asked: they leave the list');
+    assert.deepEqual(batch.startAdapt([999999], 2, {}).refused.map(x => x.id), [999999]);
   } finally { batch.setAdaptRunner(null); }
 });
 
-test('a save whose last try was cut off (#64, #67) shows Adapt in detail again, and it works', async () => {
+test('a save adapted from the list gets its plan in its own chat; one without its parts is read first', async () => {
   const id = save();
   await jobs.analyzeRadar(id);
-  run(`UPDATE radar_items SET adapt_status = 'error', adapt_error = 'Claude: the answer was cut off (too long). Try again.' WHERE id = ?`, id);
+  const a = JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', id).analysis);
+  run('UPDATE radar_items SET analysis = ? WHERE id = ?', JSON.stringify({ ...a, parts: null }), id);
   assert.ok(batch.canAdapt(one('SELECT * FROM radar_items WHERE id = ?', id)));
-  const list = (await get('/radar')).text;
-  assert.match(list, new RegExp(`<button name="only" value="${id}" class="small">Adapt in detail`));
-  assert.match(list, /The last try failed \(Claude: the answer was cut off \(too long\)\. Try again\.\)\. Adapt it again\./);
-  const own = (await get(`/radar/${id}`)).text.split('id="deep"')[1];
-  assert.match(own, /<button class="primary" >Adapt in detail<\/button>|<button class="primary">Adapt in detail<\/button>/, 'the save\'s own button is on');
-  const r = await post('/batch/adapt', { only: String(id) }, cookies[2]);
+  const r = await post('/batch/adapt', [['id', String(id)], ...DIRECTIONS, ['confirm', '1']], cookies[2]);
   assert.equal(r.status, 302);
-  await until(() => one('SELECT adapt_status FROM radar_items WHERE id = ?', id).adapt_status === 'done');
-  assert.ok(adapt.deepOf(JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', id).analysis)).length >= 2);
-  assert.equal(one('SELECT adapt_error FROM radar_items WHERE id = ?', id).adapt_error, null);
+  await until(() => one('SELECT chat_status FROM radar_items WHERE id = ?', id).chat_status === 'done');
+  assert.ok(JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', id).analysis).parts?.style, 'its parts were read first');
+  const answer = one('SELECT plan FROM adapt_messages WHERE radar_item_id = ? AND role = \'assistant\'', id);
+  const plan = JSON.parse(answer.plan);
+  assert.equal(plan.route, 'generate', 'style and layout kept, but no video file to use: a new picture with its look');
+  assert.equal(plan.use, 'ad');
   assert.ok(!batch.canAdapt(one('SELECT * FROM radar_items WHERE id = ?', id)), 'adapted: it leaves the list');
 });
 

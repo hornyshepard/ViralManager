@@ -1,5 +1,5 @@
 // Batches (lib/batch.js) and the one-click variants: "Ready to generate" and the generate queue on /productions,
-// "Ready to adapt in detail" on /radar, "Try 5 hooks" on a finished piece, and "5 headlines" on a finished static
+// "Adapt several, part by part" on /radar, "Try 5 hooks" on a finished piece, and "5 headlines" on a finished static
 // (lib/static-variants.js). Every batch shows its total first and needs a click.
 import { Router } from 'express';
 import { json } from '../lib/db.js';
@@ -11,6 +11,7 @@ import { spawn } from '../lib/jobs.js';
 import * as production from '../lib/production.js';
 import * as batch from '../lib/batch.js';
 import * as headlines from '../lib/static-variants.js';
+import * as parts from '../lib/parts.js';
 
 export const batchRouter = Router();
 const back = (res, url, msg, bad = false) => {
@@ -92,21 +93,23 @@ batchRouter.post('/batch/generate/clear', requireUser, requireAdmin, (req, res) 
   back(res, '/productions', n ? `${plural(n, 'draft')} taken out of the queue. Nothing was spent on them.` : 'The list is cleared.');
 });
 
-// ---------------------------------------------------------------- /radar: ready to adapt in detail
+// ---------------------------------------------------------------- /radar: adapt several, part by part
+// The same directions for every part (lib/parts.js) for the ticked saves; each gets a plan in its own chat.
 export function adaptSection(items) {
   const list = batch.adaptable(items);
   if (!list.length) return '';
   // Open when short; a long list stays folded so the Radar's own cards come first.
-  return html`<details class="card" id="adapt" ${list.length <= 8 ? raw('open') : ''}><summary><b>Ready to adapt in detail</b> <span class="muted">· ${plural(list.length, 'analysed save')} with no detailed adaptations yet, about ${usd(batch.ADAPT_USD)} each</span></summary>
-    <form method="post" action="/batch/adapt" class="stack" data-sum>
+  return html`<details class="card" id="adapt" ${list.length <= 8 ? raw('open') : ''}><summary><b>Adapt several, part by part</b> <span class="muted">· ${plural(list.length, 'analysed save')} with nothing adapted yet</span></summary>
+    <p class="small muted">Tick the saves, then choose one direction for each part. Every ticked save gets them in its own chat, and Claude writes a plan for each. Open a save to see its four parts first.</p>
+    <form method="post" action="/batch/adapt" class="stack" data-sum data-parts>
       <div class="table-wrap"><table class="tbl"><tbody>${list.map(i => {
         const a = json(i.analysis, {});
-        return html`<tr><td><input type="checkbox" name="id" value="${i.id}" data-usd="${batch.ADAPT_USD}" aria-label="Tick #${i.id}"></td>
-          <td class="concept-cell"><a href="/radar/${i.id}">#${i.id} ${i.author_name || (i.platform === 'instagram' ? 'Instagram' : 'TikTok')}</a><span class="meta">${[a.format_name, i.territory].filter(Boolean).join(' · ') || '–'}</span>
-            ${i.adapt_status === 'error' ? html`<span class="meta warn-text">The last try failed (${i.adapt_error || 'no answer'}). Adapt it again.</span>` : ''}</td>
-          <td class="num"><button name="only" value="${i.id}" class="small">Adapt in detail · about ${usd(batch.ADAPT_USD)}</button></td></tr>`;
+        return html`<tr><td><input type="checkbox" name="id" value="${i.id}" data-usd="${batch.adaptCostOf(i)}" aria-label="Tick #${i.id}"></td>
+          <td class="concept-cell"><a href="/radar/${i.id}#parts">#${i.id} ${i.author_name || (i.platform === 'instagram' ? 'Instagram' : 'TikTok')}</a><span class="meta">${[a.format_name, i.territory].filter(Boolean).join(' · ') || '–'}${a.parts ? '' : ' · its parts are read first'}</span></td>
+          <td class="num small muted">about ${usd(batch.adaptCostOf(i))}</td></tr>`;
       })}</tbody></table></div>
-      <div class="form-actions row"><button class="primary">Adapt the ticked ones</button><span class="small muted" data-sum-line>The total comes first. ${batch.ADAPT_AT_ONCE} are written at a time.</span></div>
+      ${parts.directionsFields({ prefix: 'parts-batch' })}
+      <div class="form-actions row"><button class="primary" data-parts-go>Adapt the ticked ones</button><span class="small muted" data-sum-line>The total comes first. ${batch.ADAPT_AT_ONCE} are written at a time.</span></div>
     </form></details>`;
 }
 
@@ -115,30 +118,31 @@ const adaptLimit = limit({ name: 'adapt-batch', max: 30, windowMs: 60 * 60 * 100
 const adaptStarted = (res, r) => {
   const why = r.refused.map(s => `#${s.id}: ${s.why}`).join('; ');
   if (!r.started.length) return back(res, '/radar#adapt', `Nothing started. ${why}`, true);
-  back(res, '/radar', `Claude is writing the adaptations for ${plural(r.started.length, 'save')}, ${batch.ADAPT_AT_ONCE} at a time. Each save's page shows them when they are done.${why ? ` Not started: ${why}.` : ''}`);
+  back(res, '/radar', `Claude is writing a plan for ${plural(r.started.length, 'save')}, ${batch.ADAPT_AT_ONCE} at a time. Each plan comes in its save's chat.${why ? ` Not started: ${why}.` : ''}`);
 };
+// The directions again, on the confirm page.
+const hiddenDirections = d => html`${parts.KEYS.map(k => html`<input type="hidden" name="p_${k}" value="${d[k].choice}">${d[k].note ? html`<input type="hidden" name="n_${k}" value="${d[k].note}">` : ''}`)}
+  <input type="hidden" name="format" value="${d.format}"><input type="hidden" name="use" value="${d.use}">`;
 batchRouter.post('/batch/adapt', requireUser, adaptLimit, (req, res) => {
-  // The button on one row: its price is on it, so the click starts it, as on the save's own page.
-  if (req.body.only) {
-    const r = batch.startAdapt([Number(req.body.only)]);
-    spawn(r.done);
-    return adaptStarted(res, r);
-  }
-  const ok = new Set(batch.adaptable().map(i => i.id));
+  const ready = batch.adaptable();
+  const ok = new Set(ready.map(i => i.id));
   const ids = idsOf(req.body).filter(id => ok.has(id));
   if (!ids.length) return back(res, '/radar#adapt', 'Tick at least one save that is ready to adapt.', true);
+  let d;
+  try { d = parts.directionsOf(req.body); } catch (e) { return back(res, '/radar#adapt', e.message, true); }
   const list = ids.slice(0, batch.ADAPT_MAX);
   if (req.body.confirm !== '1') {
-    const items = batch.adaptable().filter(i => list.includes(i.id));
+    const items = ready.filter(i => list.includes(i.id));
     return res.send(page(req, 'Adapt the ticked ones', html`
-      ${pageHead({ back: ['/radar', 'Radar'], title: 'Adapt the ticked ones', lead: batch.adaptLine(list.length) })}
-      <section class="card"><ol class="small">${items.map(i => html`<li><a href="/radar/${i.id}">#${i.id} ${i.author_name || 'Save'}</a> · ${json(i.analysis, {}).format_name || '–'}</li>`)}</ol>
+      ${pageHead({ back: ['/radar', 'Radar'], title: 'Adapt the ticked ones', lead: batch.adaptLine(items) })}
+      <section class="card"><p class="small"><b>The directions:</b> ${parts.summaryLine(d)}</p>
+        <ol class="small">${items.map(i => html`<li><a href="/radar/${i.id}#parts">#${i.id} ${i.author_name || 'Save'}</a> · ${json(i.analysis, {}).format_name || '–'} · about ${usd(batch.adaptCostOf(i))}</li>`)}</ol>
         ${ids.length > list.length ? html`<p class="warn-text small">At most ${batch.ADAPT_MAX} at once: the first ${batch.ADAPT_MAX} ticked.</p>` : ''}
-        <form method="post" action="/batch/adapt" class="row">${hidden(list)}<input type="hidden" name="confirm" value="1">
-          <button class="primary">Start: about ${usd(batch.adaptTotal(list.length).usd)}</button><a href="/radar#adapt">Back</a></form>
-        <p class="small muted">Each is one Claude call and a swap test. ${batch.ADAPT_AT_ONCE} are written at a time, so Claude's rate limits hold.</p></section>`));
+        <form method="post" action="/batch/adapt" class="row">${hidden(list)}${hiddenDirections(d)}<input type="hidden" name="confirm" value="1">
+          <button class="primary">Start: about ${usd(batch.adaptTotal(items).usd)}</button><a href="/radar#adapt">Back</a></form>
+        <p class="small muted">Each is one Claude call, and one more for a save whose parts are not read yet. ${batch.ADAPT_AT_ONCE} are written at a time, so Claude's rate limits hold.</p></section>`));
   }
-  const r = batch.startAdapt(list);
+  const r = batch.startAdapt(list, req.user.id, d);
   spawn(r.done);
   adaptStarted(res, r);
 });
