@@ -550,6 +550,7 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
         ${i.platform === 'instagram'
           ? html`<iframe class="player" src="${instagramEmbed(String(i.video_id).replace(/^ig:/, ''))}" allow="fullscreen" title="Instagram post"></iframe>`
           : i.video_id ? html`<iframe class="player" src="https://www.tiktok.com/player/v1/${i.video_id}" allow="fullscreen" title="TikTok video"></iframe>`
+          : i.platform === 'web' && /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(i.url) ? html`<video class="player" src="${i.url}" controls playsinline preload="metadata"></video>`
           : pictureFile(i.id) ? html`<img class="player-pic" src="/radar/${i.id}/media/${pictureFile(i.id)}" alt="The ad's picture">` : ''}
         ${cleanBox(i)}
         <blockquote class="r-note">“${i.why}”</blockquote>
