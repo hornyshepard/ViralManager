@@ -33,8 +33,10 @@ export async function analyzeRadar(id) {
   const stage = s => run('UPDATE radar_items SET analysis_stage = ? WHERE id = ?', s, id);
   const recording = item.recording && fs.existsSync(item.recording) ? item.recording : null;
   const instagram = item.platform === 'instagram';
+  // 'web': a winning ad from the Ads library (lib/library-adapt.js), downloaded only when its link is a video file.
+  const web = item.platform === 'web';
   try {
-    if (!instagram) {
+    if (!instagram && !web) {
       stage('reading the TikTok page');
       const meta = await oembed(item.url);
       run(`UPDATE radar_items SET title = COALESCE(?, title), author_name = COALESCE(?, author_name),
@@ -91,10 +93,10 @@ export async function analyzeRadar(id) {
         run(`UPDATE radar_items SET analysis_status = 'waiting', analysis_stage = NULL, analysis_error = NULL WHERE id = ?`, id);
         return;
       }
-    } else if (videopack.toolStatus().enabled) {
+    } else if (videopack.toolStatus().enabled && (!web || /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(item.url))) {
       stage('waiting for the video queue');
       try {
-        pack = await serial(() => videopack.buildPack(id, item.url, stage));
+        pack = await serial(() => videopack.buildPack(id, item.url, stage, { platform: web ? 'web' : 'tiktok' }));
         run('UPDATE radar_items SET pack = ?, video_id = COALESCE(video_id, ?) WHERE id = ?', JSON.stringify(pack), pack?.stats?.id || null, id);
         if (!original) markDuplicate();
       } catch (e) {

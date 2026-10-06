@@ -40,6 +40,8 @@ video.ex-media { object-fit: cover; background: var(--ink); }
 .ex-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s1); }
 .ex-actions .button.small { min-height: 30px; padding: 6px 12px; font-size: var(--fs-sm); }
 .ex-actions form { margin: 0; }
+.ex-adapt { flex-basis: 100%; align-items: center; gap: var(--s2); }
+.ex-adapted { flex-basis: 100%; margin: 0; }
 .ex-pin button.on { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
 .ex-use { flex-basis: 100%; }
 .ex-use > summary { margin-top: var(--s1); }

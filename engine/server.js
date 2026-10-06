@@ -22,6 +22,7 @@ import { brandsRouter } from './routes/brands.js';
 import { skillTestsRouter } from './routes/skilltests.js';
 import { units } from './routes/units.js';
 import { adsLibrary } from './routes/library.js';
+import { adMaking } from './routes/ad-video.js';
 import { vetto } from './routes/vetto.js';
 import { admin } from './routes/admin.js';
 import { batchRouter } from './routes/batch.js';
@@ -51,7 +52,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
-  app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adsLibrary, vetto, admin);
+  app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, vetto, admin);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

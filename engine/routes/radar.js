@@ -30,7 +30,7 @@ const RADAR_STATUSES = ['new', 'analyzed', 'used', 'archived'];
 const igAuto = () => toolStatus().enabled && process.env.ENGINE_INSTAGRAM_DOWNLOAD !== 'off';
 const savedMessage = r => (r.duplicate ? 'Already in the Radar'
   : r.platform === 'instagram' && !igAuto() ? 'Saved. For the video analysis, add a screen recording on its page.' : 'Saved to the Radar');
-const platformName = i => (i.platform === 'instagram' ? 'Instagram' : 'TikTok');
+const platformName = i => (i.platform === 'instagram' ? 'Instagram' : i.platform === 'web' ? 'the web' : 'TikTok');
 
 function addItem({ url, territory, mechanism, why, signal }, userId) {
   const found = String(url || '').trim().split(/\s+/).find(isRadarUrl);

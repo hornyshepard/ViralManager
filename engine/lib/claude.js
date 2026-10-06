@@ -223,7 +223,7 @@ export async function analyzeRadarItem(item, brand, pack = null, images = [], kb
   const r = await ask(`${RULEBOOK}
 ${brand}
 
-A ${item.platform === 'instagram' ? 'Instagram post' : 'TikTok'} ${study ? 'from an account the team studies, not saved by the curator' : "saved by the brand's curator"}:
+${item.signal === 'library' ? libraryHead(item) : `A ${item.platform === 'instagram' ? 'Instagram post' : 'TikTok'} ${study ? 'from an account the team studies, not saved by the curator' : "saved by the brand's curator"}`}:
 - URL: ${item.url}
 - Creator: ${item.author_name || 'unknown'}
 - Caption / title: ${item.title || 'not available'}
@@ -418,6 +418,8 @@ function demoDeep(n, item, a, original, { from = 0, request = '' } = {}) {
 
 // What both calls read, in this order: the rulebook (it wins), the slip-box notes for scripts, Learnings, the save,
 // the analysis, the adaptations it already has, the original's pacing and sound, the video pack and the ADC notes.
+// A winning ad from the team's Ads library (lib/library-adapt.js), saved to be adapted: its versions are ads.
+const libraryHead = item => `A winning ad from the team's Ads library (${item.platform === 'instagram' ? 'an Instagram post' : item.platform === 'web' ? 'a video or picture from the web' : 'a TikTok'}), saved to be adapted as FeedMe ads. Write ad versions: use "ad", funnel MOFU or BOFU`;
 function adaptContext({ item, a, brand, pack, images, kbNotes, learnings, original, teamChoices = '' }) {
   const where = item.platform === 'instagram' ? 'Instagram' : 'TikTok';
   const structure = (a.structure || []).map(b => `  ${b.t || '?'} · ${b.block || '-'} · ${b.what || '-'}${b.job ? ` (its job: ${b.job})` : ''}`).join('\n');
@@ -438,7 +440,7 @@ ${playbook.forTask('script')}
 What our own tests say so far:
 ${learnings || 'No test evidence yet.'}
 ${teamBlock(teamChoices)}
-A ${where} ${item.platform === 'instagram' ? 'post' : 'video'} saved by the brand's curator:
+${item.signal === 'library' ? libraryHead(item) : `A ${where} ${item.platform === 'instagram' ? 'post' : 'video'} saved by the brand's curator`}:
 - URL: ${item.url}
 - Creator: ${item.author_name || 'unknown'}
 - Caption / title: ${item.title || 'not available'}
@@ -510,7 +512,7 @@ export async function adaptDeep({ item, analysis: a, brand, pack = null, images 
   const r = await ask(`${adaptContext({ item, a, brand, pack: p, images, kbNotes, learnings, original, teamChoices })}
 Write ${n} new FeedMe adaptations of this ${item.platform === 'instagram' ? 'post' : 'video'}, the strongest first. Go further than the adaptations it already has: do not repeat their idea or hook. Each keeps the original's mechanism and its timed structure, rebuilt on FeedMe's own situation and words, at the original's pace.
 - Spread them: different funnel stages where the format allows, and at least one route film or photo the team can shoot with a phone, unless the format cannot be filmed by us.
-${adaptRules(maxSeconds, photoSeconds)}
+${item.signal === 'library' ? '- It is a winning ad: every version is an ad, use "ad", funnel "MOFU" or "BOFU".\n' : ''}${adaptRules(maxSeconds, photoSeconds)}
 Return a JSON array of ${n} objects, the strongest first, with keys:
 ${adaptKeys(kbNotes)}.`,
   { maxTokens: 40000, effort: 'medium', timeoutMs: 600000, images, task: 'adapt' });
