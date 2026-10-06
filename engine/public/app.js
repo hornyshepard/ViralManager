@@ -162,6 +162,31 @@ if (gate1) {
   }
 }
 
+// Phone menu (under 860 px): the button opens and closes the sheet. A tap outside it, Escape, or Tab past its last
+// link closes it. While it is open, a light veil covers the page (the header's ::after), so a tap there only closes.
+{
+  const header = document.getElementById('header');
+  const btn = document.getElementById('menu-btn');
+  const sheet = document.getElementById('sheet');
+  if (header && btn && sheet) {
+    const isOpen = () => sheet.classList.contains('open');
+    const set = open => {
+      sheet.classList.toggle('open', open);
+      header.classList.toggle('menu-open', open);
+      btn.setAttribute('aria-expanded', String(open));
+      btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+    };
+    btn.addEventListener('click', () => set(!isOpen()));
+    // On the header, not the document: iOS Safari only sends a tap's click to an element that listens for it, and the
+    // veil belongs to the header. With the veil up, every tap outside the sheet lands in the header.
+    header.addEventListener('click', e => { if (isOpen() && !sheet.contains(e.target) && !btn.contains(e.target)) set(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { set(false); btn.focus(); } });
+    sheet.addEventListener('focusout', e => { if (isOpen() && e.relatedTarget && !sheet.contains(e.relatedTarget) && e.relatedTarget !== btn) set(false); });
+    matchMedia('(max-width: 860px)').addEventListener('change', e => { if (!e.matches) set(false); });
+    addEventListener('pageshow', () => set(false)); // coming back with the Back button must not find it still open
+  }
+}
+
 // A fold animates when someone opens it, not when a page loads with it already open.
 document.addEventListener('click', e => {
   const d = e.target.closest('summary')?.parentElement;

@@ -213,7 +213,7 @@ ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><m
       ${user ? html`<details class="acct"><summary aria-label="Account">${avatar(user.name)}<span class="acct-name">${user.name}</span>${CHEVRON}</summary>
         <div class="acct-menu">${account.map(([href, label]) => html`<a href="${href}">${label}</a>`)}
           <form method="post" action="/logout"><button class="link">Log out</button></form></div></details>` : ''}
-      <button type="button" class="menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="sheet"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.5h12M2 10.5h12"/></svg></button>
+      <button type="button" class="menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="sheet"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="l1" d="M2 5.5h12"/><path class="l2" d="M2 10.5h12"/></svg></button>
     </div>
   </div>
   <div class="sheet" id="sheet">

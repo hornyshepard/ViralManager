@@ -975,20 +975,27 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 @media (max-width: 860px) {
   .topbar { grid-template-columns: 1fr auto; }
   .desktop-nav, .who, .acct { display: none; }
-  .menu-btn { display: inline-flex; width: 40px; min-height: 36px; padding: 0; border: 1px solid var(--line); background: var(--white); }
-  .menu-btn svg { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; }
+  /* the menu button: a 44 px target whose two lines turn into an X while the sheet is open */
+  .menu-btn { display: inline-flex; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 1px solid var(--line); background: var(--white); }
+  .menu-btn svg { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; overflow: visible; }
+  .menu-btn path { transform-box: fill-box; transform-origin: center; transition: transform .35s var(--ease); }
+  .menu-btn[aria-expanded="true"] .l1 { transform: translateY(2.5px) rotate(45deg); }
+  .menu-btn[aria-expanded="true"] .l2 { transform: translateY(-2.5px) rotate(-45deg); }
+  /* a light veil over the page while the sheet is open: a tap on it only closes the menu (app.js) */
+  .header::after { content: ''; position: fixed; inset: 0; z-index: -2; background: oklch(23.5% 0 0 / .12); opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+  .header.menu-open::after { opacity: 1; pointer-events: auto; cursor: pointer; }
   .cta.primary { min-height: 36px; padding: 0 14px; font-size: 13px; }
   .sheet { display: block; position: absolute; top: calc(var(--bar-h) + 4px); left: 12px; right: 12px; padding: 10px; border-radius: var(--r-lg);
     background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow-pop);
     backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
-    max-height: calc(100svh - 90px); overflow: auto; opacity: 0; visibility: hidden; transform: translateY(-6px) scale(.98); transform-origin: 50% 0;
+    max-height: calc(100svh - 90px); overflow: auto; overscroll-behavior: contain; opacity: 0; visibility: hidden; transform: translateY(-6px) scale(.98); transform-origin: 50% 0;
     transition: opacity .3s ease, transform .45s var(--ease), visibility 0s linear .45s; }
   .sheet.open { opacity: 1; visibility: visible; transform: none; transition: opacity .3s ease, transform .45s var(--ease), visibility 0s; }
   .sheet h3 { margin: 10px 12px 6px; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
-  .sheet a { display: block; padding: 10px 12px; border-radius: 9px; font-size: 15px; text-decoration: none; }
+  .sheet a { display: flex; align-items: center; min-height: 44px; padding: 10px 12px; border-radius: 9px; font-size: 15px; text-decoration: none; }
   .sheet a[aria-current] { background: var(--hover); }
   .sheet-out { margin: 6px 0 0; padding: 10px 12px 2px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: var(--s2); color: var(--muted); font-size: var(--fs-sm); }
-  .sheet-out button { margin-left: auto; }
+  .sheet-out button { margin-left: auto; min-height: 44px; padding: 0 12px; }
   .demo { padding: 6px var(--s4); }
   main { padding: var(--s6) var(--s4) 88px; }
   .subnav { position: static; }
