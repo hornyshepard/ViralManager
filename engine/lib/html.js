@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './config.js';
 import { one, all } from './db.js';
-import { sprintNext, currentSprint } from './next.js';
 
 // The logo on the panel and drop pages: FeedMe's face as the app icon (public/feedme/app-icon.png; it is the logo, not
 // BLOB), unless a file is dropped in public/brand/ (logo.svg or logo.png). A drop page shows it only when ticked.
@@ -60,23 +59,26 @@ const STATUS = {
 export const statusLabel = s => STATUS[s]?.[0] || s;
 export const statusPill = s => html`<span class="pill ${STATUS[s]?.[1] || 'muted'}">${statusLabel(s)}</span>`;
 
-// The sections in the order of the work, as plain links: one click to any of them, the current one marked.
-// Radar and Content units are the content flow (save, adapt, make); Sprints, Gates and Learnings the tests.
+// The sections of the content flow, as plain links: one click to any of them, the current one marked.
+// Radar and Content units are the flow (save, adapt, make); Brand brain is what they draw on.
 // The pages inside a section are tabs on its pages (Radar: saves, tensions, patterns...). Settings sit in the account menu.
-const NAV = [['radar', '/radar', 'Radar'], ['units', '/units', 'Content units'], ['sprints', '/sprints', 'Sprints'], ['gates', '/gates', 'Gates'],
-  ['learnings', '/learnings', 'Learnings'], ['brand', '/brand', 'Brand brain']];
+const NAV = [['radar', '/radar', 'Radar'], ['units', '/units', 'Content units'], ['brand', '/brand', 'Brand brain']];
+// The sprint tests are not part of the content flow: Sprints, Gates, Learnings and Drops sit in one folded "Tests" menu
+// after it (6 Oct 2026). Anyone but Dumitru votes at Gate 2, so their Gates link opens the panel.
+const TESTS = admin => [['sprints', '/sprints', 'Sprints', 'Core message, rules and concepts.'],
+  ['gates', admin ? '/gates' : '/gates/panel', 'Gates', admin ? 'Does it sound like FeedMe? Gate 1 and 2.' : 'The panel votes on what passed.'],
+  ['learnings', '/learnings', 'Learnings', 'What each closed sprint taught.'], ['drops', '/drops', 'Drops', 'Merch reservations for the winners.']];
 const ACCOUNT = [['/connect', 'TikTok'], ['/account', 'Password'], ['/help', 'Glossary'], ['/design', 'Design system']];
 const ADMIN_ACCOUNT = [['/admin/users', 'Users'], ['/admin/doctor', 'This machine']];
-const sectionOf = path => (/^\/radar/.test(path) ? 'radar' : /^\/(units|productions|library)/.test(path) ? 'units' : /^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
-  : /^\/(learnings|drops)/.test(path) ? 'learnings' : /^\/brand(\/|$)/.test(path) ? 'brand' : /^\/(connect|design|help|account|admin)/.test(path) ? 'account' : 'home');
+const testOf = path => (/^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
+  : /^\/learnings/.test(path) ? 'learnings' : /^\/drops/.test(path) ? 'drops' : null);
+const sectionOf = path => (testOf(path) ? 'tests' : /^\/radar/.test(path) ? 'radar' : /^\/(units|productions|library)/.test(path) ? 'units'
+  : /^\/brand(\/|$)/.test(path) ? 'brand' : /^\/(connect|design|help|account|admin)/.test(path) ? 'account' : 'home');
 const CHEVRON = raw('<svg class="chev" width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3"/></svg>');
 
 // Hover previews (after the Halden nav): with a mouse, a section's pages appear in one container that morphs between sections.
 // Only a shortcut: the section links still open their page on click, and every page in a preview is also a tab on that section.
-function menus(admin, g1) {
-  const s = currentSprint();
-  const sprint = s ? [`/sprints/${s.id}`, `Sprint ${s.number}`, s.status === 'closed' ? 'Closed. See what it taught.' : `Next: ${sprintNext(s, admin).label}`]
-    : admin ? ['/sprints/new', 'New sprint', 'Start from a tension.'] : ['/learnings', 'Learnings', 'What each sprint taught.'];
+function menus() {
   const rules = all('SELECT id, section FROM brand_rules ORDER BY position LIMIT 7');
   return {
     radar: { kind: 'media', items: [
@@ -91,15 +93,6 @@ function menus(admin, g1) {
       ['/productions', 'Productions', 'The videos and statics, with what they cost.'],
       ['/library', 'Ads library', 'Winning ads to learn from, by pattern.'],
     ] },
-    sprints: { kind: 'cards', items: [sprint, ['/sprints', 'All sprints', 'Core message, rules and concepts.']] },
-    gates: admin ? { kind: 'rows', items: [
-      ['/gates', 'Gate 1', g1 ? `${g1} waiting. Does it sound like FeedMe?` : 'Does it sound like FeedMe?'],
-      ['/gates/panel', 'Gate 2', 'The panel votes on what passed.'],
-    ] } : null,
-    learnings: { kind: 'rows', items: [
-      ['/learnings', 'Learnings', 'What each closed sprint taught.'],
-      ['/drops', 'Drops', 'Merch reservations for the winners.'],
-    ] },
     // The rules by name only: no status marker, so nothing reads as a row still to confirm or fill (5 Oct 2026).
     brand: rules.length ? { kind: 'toc', items: rules.map(r => [`/brand#rule-${r.id}`, r.section]) } : null,
   };
@@ -110,8 +103,6 @@ function panel(id, m) {
     <div class="d-list">${m.items.map(([href, label, desc], i) => html`<a class="d-item ${i === 0 ? 'is-active' : ''}" data-img="${i}" href="${href}"><strong>${label}</strong><span>${desc}</span></a>`)}</div>
     <div class="d-media" aria-hidden="true">${m.items.map(([, , , art], i) => html`<i class="${i === 0 ? 'is-active' : ''}" data-img="${i}" data-art="${art}"></i>`)}</div>
   </div>`;
-  if (m.kind === 'cards') return html`<div ${head}>${m.items.map(([href, label, desc], i) =>
-    html`<a class="card-link" href="${href}"><i data-art="${i}" aria-hidden="true"></i><strong>${label}</strong><span>${desc}</span></a>`)}</div>`;
   if (m.kind === 'toc') return html`<div ${head}>${m.items.map(([href, label]) => html`<a class="r-link" href="${href}">${label}</a>`)}</div>`;
   return html`<div ${head}>${m.items.map(([href, label, desc]) => html`<a class="d-item" href="${href}"><strong>${label}</strong><span>${desc}</span></a>`)}</div>`;
 }
@@ -176,13 +167,11 @@ export function page(req, title, body, { refresh = 0, bare = false, auth = false
   ].filter(Boolean);
   const path = req.path;
   const ASSET_V = assetV();
-  // What waits for this person at the gates: Gate 1 for Dumitru, their own Gate 2 votes for anyone else.
   const admin = user?.role === 'admin';
-  const waiting = !user ? 0 : admin ? one(`SELECT COUNT(*) n FROM concepts c JOIN sprints s ON s.id = c.sprint_id WHERE c.status = 'proposed' AND s.status != 'closed'`).n
-    : one(`SELECT COUNT(*) n FROM concepts c WHERE c.status = 'panel' AND NOT EXISTS (SELECT 1 FROM gate_votes g WHERE g.concept_id = c.id AND g.gate = 2 AND g.user_id = ?)`, user.id).n;
   const section = sectionOf(path);
-  const navHref = (id, href) => (id === 'gates' && user && !admin ? '/gates/panel' : href);
-  const menu = user && !bare && !auth && !landing ? menus(admin, admin ? waiting : 0) : {};
+  const test = testOf(path);
+  const tests = TESTS(admin);
+  const menu = user && !bare && !auth && !landing ? menus() : {};
   const account = admin ? [...ACCOUNT, ...ADMIN_ACCOUNT] : ACCOUNT;
   return String(html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -204,12 +193,14 @@ ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><m
   <div class="topbar">
     <a class="logo" href="/" aria-label="Vetto, home">${raw(WORDMARK)}</a>
     <nav class="desktop-nav" aria-label="Main">
-      <ul class="links">${NAV.map(([id, href, label]) => html`<li><a class="nav-link ${section === id ? 'on' : ''}" href="${navHref(id, href)}" ${menu[id] ? raw(`data-menu="${id}"`) : ''} ${section === id ? raw('aria-current="true"') : ''}>${label}${id === 'gates' && waiting ? html`<span class="count" aria-label="${waiting} waiting">${waiting}</span>` : ''}</a></li>`)}</ul>
+      <ul class="links">${NAV.map(([id, href, label]) => html`<li><a class="nav-link ${section === id ? 'on' : ''}" href="${href}" ${menu[id] ? raw(`data-menu="${id}"`) : ''} ${section === id ? raw('aria-current="true"') : ''}>${label}</a></li>`)}
+        <li><details class="nav-more"><summary class="nav-link ${section === 'tests' ? 'on' : ''}">Tests${CHEVRON}</summary>
+          <div class="nav-more-menu"><p>The sprint tests. Not part of the content flow.</p>${tests.map(([id, href, label, desc]) => html`<a href="${href}" ${test === id ? raw('aria-current="page"') : ''}><strong>${label}</strong><span>${desc}</span></a>`)}</div></details></li></ul>
       <div class="dd" id="dd">${NAV.filter(([id]) => menu[id]).map(([id]) => panel(id, menu[id]))}</div>
     </nav>
     <div class="actions">
       ${banner.length ? html`<a class="demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed."><i aria-hidden="true"></i>Demo</a>` : ''}
-      ${!user ? '' : admin ? html`<a class="button primary cta" href="/sprints/new">New sprint</a>` : html`<a class="button primary cta" href="/radar?add=1">Save a video</a>`}
+      ${user ? html`<a class="button primary cta" href="/radar?add=1">Save a video</a>` : ''}
       ${user ? html`<details class="acct"><summary aria-label="Account">${avatar(user.name)}<span class="acct-name">${user.name}</span>${CHEVRON}</summary>
         <div class="acct-menu">${account.map(([href, label]) => html`<a href="${href}">${label}</a>`)}
           <form method="post" action="/logout"><button class="link">Log out</button></form></div></details>` : ''}
@@ -218,7 +209,8 @@ ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><m
   </div>
   <div class="sheet" id="sheet">
     <a href="/" ${section === 'home' ? raw('aria-current="true"') : ''}>Home</a>
-    ${NAV.map(([id, href, label]) => html`<a href="${navHref(id, href)}" ${section === id ? raw('aria-current="true"') : ''}>${label}${id === 'gates' && waiting ? ` · ${waiting}` : ''}</a>`)}
+    ${NAV.map(([id, href, label]) => html`<a href="${href}" ${section === id ? raw('aria-current="true"') : ''}>${label}</a>`)}
+    <details class="sheet-more" ${section === 'tests' ? raw('open') : ''}><summary>Tests${CHEVRON}</summary>${tests.map(([id, href, label]) => html`<a href="${href}" ${test === id ? raw('aria-current="true"') : ''}>${label}</a>`)}</details>
     <h3>Account</h3>${account.map(([href, label]) => html`<a href="${href}">${label}</a>`)}
     ${user ? html`<form method="post" action="/logout" class="sheet-out">${avatar(user.name)}<span>${user.name}</span><button class="link">Log out</button></form>` : ''}
   </div>

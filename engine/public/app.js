@@ -153,14 +153,13 @@ if (gate1) {
   }
 }
 
-// The account menu closes on a click elsewhere or on Escape.
-{
-  const acct = document.querySelector('details.acct');
-  if (acct) {
-    document.addEventListener('click', e => { if (acct.open && !acct.contains(e.target)) acct.open = false; });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && acct.open) { acct.open = false; acct.querySelector('summary').focus(); } });
-  }
-}
+// The account menu and the Tests menu close on a click elsewhere or on Escape. A section's hover preview
+// (vetto-fx.js) closes the Tests menu, so the two never show at once.
+document.querySelectorAll('details.acct, details.nav-more').forEach(d => {
+  document.addEventListener('click', e => { if (d.open && !d.contains(e.target)) d.open = false; });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && d.open) { d.open = false; d.querySelector('summary').focus(); } });
+  if (d.matches('.nav-more')) document.querySelectorAll('.desktop-nav [data-menu]').forEach(l => l.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') d.open = false; }));
+});
 
 // A fold animates when someone opens it, not when a page loads with it already open.
 document.addEventListener('click', e => {

@@ -46,7 +46,6 @@ body.app { min-height: 100vh; min-height: 100dvh; }
 .nav-link { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 8px 2px; font-size: var(--fs-base); color: var(--muted); text-decoration: none; transition: color .2s ease; }
 .nav-link.on { color: var(--ink); }
 .nav-link.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--v-spectrum)); }
-.nav-link .count { font: 500 var(--fs-xs)/1 var(--font-body); padding: 3px 6px; border-radius: var(--r-pill); background: oklch(23.5% 0 0 / .08); color: var(--ink); }
 
 /* the hover preview: one container that morphs x, width and height between sections (after the Halden nav) */
 .dd { --x: 0px; --w: 400px; --h: 300px; --s: .97;
@@ -85,18 +84,28 @@ body.app { min-height: 100vh; min-height: 100dvh; }
 .d-media i[data-art="flow"] { background-image: var(--art-flow); background-size: 170%; background-position: 20% 30%; }
 .d-media i[data-art="download"] { background-image: var(--art-rosette); background-size: 240%; background-position: 85% 80%; }
 
-/* Sprints: two art cards cut from the dark rosette (the current sprint with its next step, all sprints) */
-.p-cards { width: 446px; height: 230px; padding: 7px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
-.card-link { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; padding: 14px; border-radius: 10px; color: var(--white) !important; }
-.card-link i { position: absolute; inset: 0; z-index: -2; background: var(--night) url(/static/brand/art/rosette-dark.webp) no-repeat; background-size: 300%;
-  transition: transform .9s var(--ease), filter .5s; }
-.card-link i[data-art="0"] { background-position: 8% 10%; }
-.card-link i[data-art="1"] { background-position: 95% 95%; }
-.card-link::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, oklch(17.8% 0 0 / .88) 0%, oklch(17.8% 0 0 / .35) 38%, oklch(17.8% 0 0 / 0) 60%); }
-.card-link strong { font-size: 15.5px; font-weight: 400; margin-bottom: 5px; }
-.card-link span { font-size: 13px; line-height: 1.42; color: var(--on-ink-muted); }
+/* Tests: Sprints, Gates, Learnings and Drops in one folded menu after the flow. It opens on a click or a tap, like the
+   account menu (app.js closes it on a click elsewhere or Escape); on a phone it is a fold in the sheet. */
+.nav-more { position: relative; }
+.nav-more > summary { margin: 0; font-weight: 400; cursor: pointer; }
+.nav-more > summary::before, .sheet-more > summary::before { display: none; }
+.nav-more[open] > summary { color: var(--ink); }
+.nav-more[open] .chev, .sheet-more[open] .chev { transform: rotate(180deg); }
+.nav-more-menu { position: absolute; top: calc(100% + 14px); left: -20px; z-index: 30; width: 300px; display: flex; flex-direction: column; gap: 2px; padding: 8px;
+  border-radius: var(--r-lg); background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow-pop);
+  backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); animation: pop .18s var(--ease-out); }
+.nav-more-menu p { margin: 6px 12px 4px; font-size: var(--fs-xs); color: var(--muted); }
+.nav-more-menu a { display: flex; flex-direction: column; justify-content: center; min-height: 60px; padding: 8px 12px; border-radius: 10px; color: var(--ink); text-decoration: none; transition: background-color .25s; }
+.nav-more-menu a strong { font-size: 15px; font-weight: 400; margin-bottom: 3px; }
+.nav-more-menu a span { font-size: 13px; line-height: 1.42; color: var(--muted); }
+.nav-more-menu a[aria-current], .nav-more-menu a:focus-visible { background: var(--hover); }
+@media (max-width: 860px) {
+  .sheet-more > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin: 0; padding: 10px 12px; border-radius: 9px; font-size: 15px; font-weight: 400; color: var(--text); }
+  .sheet .sheet-more a { padding-left: 24px; color: var(--muted); }
+  .sheet .sheet-more a[aria-current] { color: var(--ink); }
+}
 
-/* Gates and Learnings: rows with a line each. Brand brain: its rules, with their status dots. */
+/* Content units: rows with a line each. Brand brain: its rules, by name. */
 .p-rows { width: 300px; }
 .p-rows .d-item { flex: none; min-height: 64px; }
 .p-toc { width: 260px; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
@@ -953,7 +962,7 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
   .r-card:hover { box-shadow: var(--shadow-2); transform: translateY(-1px); }
   .nav-link:hover, .nav-link[aria-expanded="true"] { color: var(--ink); }
   .d-item:hover, .r-link:hover { background: var(--hover); }
-  .card-link:hover i { transform: scale(1.05); filter: brightness(1.08); }
+  .nav-more-menu a:hover { background: var(--hover); }
   .flow:hover > .flow-line { inset: 0; width: 100%; height: 100%; opacity: 1; }
   .flow:hover > .flow-line rect { animation: dash-flow 1s linear infinite; }
   .flow:hover { background: transparent; border-color: transparent; }
