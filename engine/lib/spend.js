@@ -17,6 +17,11 @@ const THIS_MONTH = "approved_at >= datetime('now', 'start of month')";
 // A generated production whose paid build ended without a video.
 export const mayBeCharged = p => p?.kind === 'generate' && p.status === 'error' && Boolean(p.build_id);
 
+// Other paid work counted under the same cap: the AI pictures (lib/pictures.js). Each source gives this month's
+// { made, charged }, charged being what may have been billed for a picture that never came.
+const others = [];
+export const countAlso = fn => { others.push(fn); };
+
 // { total, charged }: everything counted, and the part from builds that gave no video.
 export function month() {
   const p = one(`SELECT
@@ -25,8 +30,9 @@ export function month() {
     FROM productions WHERE kind = 'generate' AND ${THIS_MONTH}`);
   const k = one(`SELECT COALESCE(SUM(CASE WHEN outcome = 'done' THEN usd ELSE 0 END), 0) AS made,
       COALESCE(SUM(CASE WHEN outcome = 'done' THEN 0 ELSE usd END), 0) AS charged FROM spent_builds WHERE ${THIS_MONTH}`);
+  const o = others.map(fn => fn()).reduce((a, x) => ({ made: a.made + x.made, charged: a.charged + x.charged }), { made: 0, charged: 0 });
   const r = x => Math.round(x * 100) / 100;
-  return { total: r(p.made + p.charged + k.made + k.charged), charged: r(p.charged + k.charged) };
+  return { total: r(p.made + p.charged + k.made + k.charged + o.made + o.charged), charged: r(p.charged + k.charged + o.charged) };
 }
 
 // Before a production's row stops showing its last build (generated again, or deleted): keep what that build cost.

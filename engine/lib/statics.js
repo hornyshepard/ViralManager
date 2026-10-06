@@ -171,6 +171,18 @@ export async function setPicture(id, slot, file, { ai = false } = {}) {
   edited(p.id);
 }
 
+// A picture made with AI in the platform (lib/pictures.js) fills the slot and replaces what was there. It stays marked
+// AI: no tick can take that off. `pic` is { file, w, h, generated }.
+export function setGenerated(id, slot, pic) {
+  const p = production.get(id);
+  if (p?.kind !== 'static' || !Object.hasOwn(SLOTS, slot)) throw new Error('This picture slot does not exist.');
+  const d = designOf(p);
+  if (d.pictures[slot]?.file !== pic.file) dropFile(d.pictures[slot]?.file);
+  d.pictures[slot] = { ...pic, ai: true, from: null };
+  saveDesign(p.id, d);
+  edited(p.id);
+}
+
 export function removePicture(id, slot) {
   const p = own(id);
   const d = designOf(p);
@@ -262,7 +274,7 @@ export function save(id, body = {}) {
     d.wordmark = body.wordmark === '1';
     d.face = body.face === '1';
     d.no_ai_customer = body.no_ai_customer === '1';
-    for (const [slot, pic] of Object.entries(d.pictures)) if (pic && !pic.from) pic.ai = body[`ai_${slot}`] === '1';
+    for (const [slot, pic] of Object.entries(d.pictures)) if (pic && !pic.from && !pic.generated) pic.ai = body[`ai_${slot}`] === '1';
   }
   if (Object.hasOwn(COLOURS, body.colour)) d.colour = body.colour;
   run('UPDATE productions SET design = ?, title = ? WHERE id = ?', JSON.stringify(d), clean(body.title, MAX.title) || p.title, p.id);
