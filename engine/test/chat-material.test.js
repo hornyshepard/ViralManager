@@ -228,7 +228,7 @@ test('made from the original video: the files go on top, timed to its length; th
   assert.match(svml, /<import as="audio" from="@hypit\/audio-track@1"\/>/);
   assert.match(svml, /<media-track:Item id="upload-item" media=\{upload-media\.media\} frame=\{full\} start="0s" end="7\.2s" appearance=\{look\.media\.cover\} source-audio="content"\/>/, 'the footage stays, with its sound');
   assert.match(svml, /<asset:Image id="layer-1" src="\.\.\/assets\/layer-1\.png"\/>\n {2}<space:Extent id="layer-1-extent" width="400" height="200"\/>/);
-  assert.match(svml, /<space:Frame id="layer-1-frame" within=\{vertical\} left="50%" top="7%" right="86%" bottom="17\.1%"\/>/, 'top right, clear of TikTok\'s buttons');
+  assert.match(svml, /<space:Frame id="layer-1-frame" within=\{vertical\} left="50%" top="11%" right="86%" bottom="21\.1%"\/>/, 'top right, clear of TikTok\'s header and buttons');
   assert.match(svml, /<media-track:Item id="layer-1-item" image=\{layer-1\} extent=\{layer-1-extent\} frame=\{layer-1-frame\} start="0s" end="7\.2s" appearance=\{look\.media\.layer-plain\}\/>/);
   assert.match(svml, /<pipeline:Normalize id="layer-2-media" source=\{layer-2\} video="primary-moving" audio="default"/);
   assert.match(svml, /<media-track:Item id="layer-2-item" media=\{layer-2-media\.media\} frame=\{layer-2-frame\} start="1\.8s" end="3\.8s" appearance=\{look\.media\.layer-card-tiktok-classic\}\/>/, 'a card with a white border, not the brand\'s cream');
@@ -257,7 +257,7 @@ test('the layers: frames keep the file\'s proportions, out of TikTok\'s buttons;
   assert.deepEqual(at('full', 'small', 640, 360), { left: 0, top: 0, right: 100, bottom: 100 });
   assert.deepEqual(at('bottom-right', 'medium', 640, 360), { left: 34, top: 59.5, right: 86, bottom: 76 });
   assert.deepEqual(at('center', 'large', 1080, 1920), { left: 29, top: 35, right: 71, bottom: 77 }, 'a tall file is held to 42% of the height');
-  assert.deepEqual(at('top-left', 'small', 0, 0), { left: 6, top: 7, right: 42, bottom: 27.3 }, 'no size known: square');
+  assert.deepEqual(at('top-left', 'small', 0, 0), { left: 6, top: 11, right: 42, bottom: 31.3 }, 'no size known: square, below TikTok\'s header');
   const trim = hypitSource.layerParts([{ kind: 'video', src: 'x.mp4', width: 640, height: 360, start: 1, end: 3, from: 2, position: 'full', size: 'small', style: 'card', sound: false }]);
   assert.match(trim.svml, /frame=\{layer-1-frame\} start="1s" end="3s" appearance=\{look\.media\.layer-1\}\/>/, 'Hypit takes a picture\'s trim in its Recipe');
   assert.deepEqual(trim.recipes, ['media.layer-1 { stack-order: 10; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; trim-start: 60; trim-end: 120; }']);
