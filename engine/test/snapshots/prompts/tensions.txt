@@ -1,0 +1,53 @@
+### request 1 of 1
+model: claude-opus-5-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe rulebook:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+The curator's saves from the last weeks:
+#21 | territory: Group chat chaos | format: Silent chat | why: us | caption: when nobody picks
+#22 | territory: - | format: POV | why: - | caption: 
+
+Group them into 2-6 tensions: lived situations or pains that keep coming back and could become a Core Message.
+A tension is a lived problem ("the group chat never decides"), not a topic ("food").
+Return a JSON array of objects with keys: label (max 8 words), summary (1-2 sentences), item_ids (array of #id numbers), strength (how many saves support it).
+=== result ===
+[
+  {
+    "label": "The chat never decides",
+    "summary": "Every night.",
+    "item_ids": [
+      21,
+      22
+    ],
+    "strength": 3
+  }
+]
+=== demo result ===
+[
+  {
+    "label": "[demo] Group chat chaos",
+    "summary": "[demo] 1 saves on this theme.",
+    "item_ids": [
+      21
+    ],
+    "strength": 1
+  },
+  {
+    "label": "[demo] Other",
+    "summary": "[demo] 1 saves on this theme.",
+    "item_ids": [
+      22
+    ],
+    "strength": 1
+  }
+]

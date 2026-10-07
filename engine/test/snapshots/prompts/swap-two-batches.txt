@@ -1,0 +1,258 @@
+### request 1 of 2
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe rulebook:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+THE SWAP TEST. Below are 20 pieces of copy. For each one, imagine FeedMe's name, logo, mascot, colours, typeface and slogan taken out and another brand's put in.
+Brand codes can be put on anything, so they do not make an idea ours: the situation, the idea and the words have to.
+Could another brand post it unchanged, and would it work as well for them?
+- "anyone": a brand outside food could post it (a bank, a gym, a phone network, a streaming service).
+- "category": another food delivery or restaurant app could post it, but a brand outside food could not.
+- "ours": only FeedMe could post it, because of what FeedMe is or does for these people.
+Be strict. Most generic copy fits more than one brand, and a "category" or "anyone" verdict is useful.
+Judge each item on its own. You are not told who wrote them or how. The brand's name is shown as [brand].
+
+1. [concept, Static] "[brand] line 1: [brand] plz thanks" | mechanism: Relatable pain at [brand]
+2. [line, end card] "[brand] line 2: [brand] plz thanks"
+3. [concept, Static] "[brand] line 3: [brand] plz thanks"
+4. [line, end card] "[brand] line 4: [brand] plz thanks" | mechanism: Relatable pain at [brand]
+5. [concept, Static] "[brand] line 5: [brand] plz thanks"
+6. [line, end card] "[brand] line 6: [brand] plz thanks"
+7. [concept, Static] "[brand] line 7: [brand] plz thanks" | mechanism: Relatable pain at [brand]
+8. [line, end card] "[brand] line 8: [brand] plz thanks"
+9. [concept, Static] "[brand] line 9: [brand] plz thanks"
+10. [line, end card] "[brand] line 10: [brand] plz thanks" | mechanism: Relatable pain at [brand]
+11. [concept, Static] "[brand] line 11: [brand] plz thanks"
+12. [line, end card] "[brand] line 12: [brand] plz thanks"
+13. [concept, Static] "[brand] line 13: [brand] plz thanks" | mechanism: Relatable pain at [brand]
+14. [line, end card] "[brand] line 14: [brand] plz thanks"
+15. [concept, Static] "[brand] line 15: [brand] plz thanks"
+16. [line, end card] "[brand] line 16: [brand] plz thanks" | mechanism: Relatable pain at [brand]
+17. [concept, Static] "[brand] line 17: [brand] plz thanks"
+18. [line, end card] "[brand] line 18: [brand] plz thanks"
+19. [concept, Static] "[brand] line 19: [brand] plz thanks" | mechanism: Relatable pain at [brand]
+20. [line, end card] "[brand] line 20: [brand] plz thanks"
+
+Return a JSON array with one object per item: n (its number), verdict ("ours", "category" or "anyone"),
+who (for "category" or "anyone": a brand that could post it unchanged), words (for "category" or "anyone": the exact words from the item that would work for that brand; a verdict without quoted words does not count),
+anchor (for "ours": the exact words that only FeedMe could say).
+### request 2 of 2
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe rulebook:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+THE SWAP TEST. Below are 2 pieces of copy. For each one, imagine FeedMe's name, logo, mascot, colours, typeface and slogan taken out and another brand's put in.
+Brand codes can be put on anything, so they do not make an idea ours: the situation, the idea and the words have to.
+Could another brand post it unchanged, and would it work as well for them?
+- "anyone": a brand outside food could post it (a bank, a gym, a phone network, a streaming service).
+- "category": another food delivery or restaurant app could post it, but a brand outside food could not.
+- "ours": only FeedMe could post it, because of what FeedMe is or does for these people.
+Be strict. Most generic copy fits more than one brand, and a "category" or "anyone" verdict is useful.
+Judge each item on its own. You are not told who wrote them or how. The brand's name is shown as [brand].
+
+1. [concept, Static] "[brand] line 21: [brand] plz thanks"
+2. [line, end card] "[brand] line 22: [brand] plz thanks" | mechanism: Relatable pain at [brand]
+
+Return a JSON array with one object per item: n (its number), verdict ("ours", "category" or "anyone"),
+who (for "category" or "anyone": a brand that could post it unchanged), words (for "category" or "anyone": the exact words from the item that would work for that brand; a verdict without quoted words does not count),
+anchor (for "ours": the exact words that only FeedMe could say).
+=== result ===
+[
+  {
+    "verdict": "ours",
+    "who": "",
+    "words": "",
+    "anchor": "feed me plz"
+  },
+  {
+    "verdict": "category",
+    "who": "another app",
+    "words": "line 2",
+    "anchor": ""
+  },
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  null,
+  {
+    "verdict": "anyone",
+    "who": "a gym",
+    "words": "line 21",
+    "anchor": ""
+  },
+  {
+    "verdict": "unclear",
+    "who": "",
+    "words": "",
+    "anchor": ""
+  }
+]
+=== demo result ===
+[
+  {
+    "verdict": "ours",
+    "who": "",
+    "words": "",
+    "anchor": "[demo] FeedMe line 1:"
+  },
+  {
+    "verdict": "category",
+    "who": "[demo] another delivery app",
+    "words": "FeedMe line 2:",
+    "anchor": ""
+  },
+  {
+    "verdict": "anyone",
+    "who": "[demo] a gym",
+    "words": "FeedMe line",
+    "anchor": ""
+  },
+  {
+    "verdict": "ours",
+    "who": "",
+    "words": "",
+    "anchor": "[demo] FeedMe line 4:"
+  },
+  {
+    "verdict": "category",
+    "who": "[demo] another delivery app",
+    "words": "FeedMe line 5:",
+    "anchor": ""
+  },
+  {
+    "verdict": "anyone",
+    "who": "[demo] a gym",
+    "words": "FeedMe line",
+    "anchor": ""
+  },
+  {
+    "verdict": "ours",
+    "who": "",
+    "words": "",
+    "anchor": "[demo] FeedMe line 7:"
+  },
+  {
+    "verdict": "category",
+    "who": "[demo] another delivery app",
+    "words": "FeedMe line 8:",
+    "anchor": ""
+  },
+  {
+    "verdict": "anyone",
+    "who": "[demo] a gym",
+    "words": "FeedMe line",
+    "anchor": ""
+  },
+  {
+    "verdict": "ours",
+    "who": "",
+    "words": "",
+    "anchor": "[demo] FeedMe line 10:"
+  },
+  {
+    "verdict": "category",
+    "who": "[demo] another delivery app",
+    "words": "FeedMe line 11:",
+    "anchor": ""
+  },
+  {
+    "verdict": "anyone",
+    "who": "[demo] a gym",
+    "words": "FeedMe line",
+    "anchor": ""
+  },
+  {
+    "verdict": "ours",
+    "who": "",
+    "words": "",
+    "anchor": "[demo] FeedMe line 13:"
+  },
+  {
+    "verdict": "category",
+    "who": "[demo] another delivery app",
+    "words": "FeedMe line 14:",
+    "anchor": ""
+  },
+  {
+    "verdict": "anyone",
+    "who": "[demo] a gym",
+    "words": "FeedMe line",
+    "anchor": ""
+  },
+  {
+    "verdict": "ours",
+    "who": "",
+    "words": "",
+    "anchor": "[demo] FeedMe line 16:"
+  },
+  {
+    "verdict": "category",
+    "who": "[demo] another delivery app",
+    "words": "FeedMe line 17:",
+    "anchor": ""
+  },
+  {
+    "verdict": "anyone",
+    "who": "[demo] a gym",
+    "words": "FeedMe line",
+    "anchor": ""
+  },
+  {
+    "verdict": "ours",
+    "who": "",
+    "words": "",
+    "anchor": "[demo] FeedMe line 19:"
+  },
+  {
+    "verdict": "category",
+    "who": "[demo] another delivery app",
+    "words": "FeedMe line 20:",
+    "anchor": ""
+  },
+  {
+    "verdict": "anyone",
+    "who": "[demo] a gym",
+    "words": "FeedMe line",
+    "anchor": ""
+  },
+  {
+    "verdict": "ours",
+    "who": "",
+    "words": "",
+    "anchor": "[demo] FeedMe line 22:"
+  }
+]

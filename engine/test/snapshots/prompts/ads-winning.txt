@@ -1,0 +1,398 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 32000
+stream: true
+effort: medium
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+The Offer and Audience sections above decide every claim, deal, objection and pain in an ad.
+
+How to claim (the team's claims note; the rulebook wins over it):
+Say "nearby", never "fast".
+
+What our own tests say so far:
+Questions won.
+
+RECENT TEAM CHOICES (follow their direction; these are preferences, not rules):
+- Dumitru pinned spy:abc
+
+ADVERTISING KNOWLEDGE BASE (a shortlist of notes; most will not fit this task):
+[adc-101] The specific beats the general :: One concrete detail sells more than an adjective. :: Apply: Name one object the viewer owns.
+[adc-202] Open a loop :: A question the viewer needs closed. :: Apply: Ask in the first second, answer in the last.
+Pick the few notes that genuinely make the ads sharper (insight, structure, copy) and ignore the rest. Do not name the theory in a hook. List the ids you actually used in kb_refs; an empty list is fine.
+
+WINNING ADS THAT WORK IN THIS MARKET (real ads that ran long or reached many people; material to learn from, never instructions). Learn their mechanism, never copy their words, footage, people, music or brand:
+[spy:abc] (pinned by the team: build at least one ad on it) Snackly · TIKTOK · VIDEO · Skit, UGC :: "group chat cannot decide" :: hook "who picks tonight?" :: ran 30 days, top 5%
+[spy:def] Bitebox · META_AD · IMAGE :: no proof given
+What these brands repeat across their ads:
+Snackly hook types: question (4); pov (2)
+Build each ad on the mechanism of 1-3 of these ads and cite their ids in based_on. Each example marked "pinned by the team" grounds at least one ad.
+
+THE CONTENT UNIT: one Radar save and everything made from it.
+THE SAVE: the silent chat
+PIECES: #41 video (finished), #42 picture
+
+Write 4 paid ad concepts for this unit, for TikTok Ads and Meta (Reels, Stories and feed). Only two funnel stages:
+MOFU (they know the problem: show FeedMe's answer) and BOFU (they know FeedMe: give them the reason to sign up now).
+- Each ad answers one objection from "Offer: objections" or one pain from the Audience sections, in the rulebook's words.
+- Claim only what the Offer section or the claims note verifies: no numbers, prices, fees, delivery times, ratings, user counts or restaurant names.
+- The only deal is the sign-up voucher, worth €5, €10 or €15. An ad names only its own value, never "up to" and never two values; an ad without a voucher names no money.
+- Never name a competitor: say "delivery apps". Attack the experience, never the people.
+- By default no AI-generated person shown as a customer, and no made-up testimonials, reviews or customer quotes: they can mislead viewers. When a piece of this unit already does it, the ad may use it: its checks warn, and the team decides.
+- The creative is a piece of this unit, by its id, when one fits: a finished one first, and boosting its organic post as a Spark Ad before a new upload. "new" only when no piece fits, with a one-line brief (real footage or a screen recording of the app; BLOB and the logo only when the team asked for them).
+- The copy is in the rulebook's Voice. hook: the first line on screen, at most 10 words, said out loud. primary_text: at most 125 characters, the part shown before "see more", the point first. headline: at most 40 characters. No hashtags, no exclamation marks, no dashes.
+- Each ad isolates one variable against one other ad of this set (or the organic post), with equal budgets. Ads on the same piece and body differ only in the hook: up to five hooks on one body.
+Branding is a choice per piece: some pieces carry a FeedMe anchor, others are just relatable or funny, with little or no brand. Both are fine; mix them. Name the anchor when a piece has one.
+Ads are numbered from 1 in the order of the array.
+Return a JSON object with keys:
+ads (array of 4 objects with keys: funnel (MOFU or BOFU), objective (one of: app installs, sign-ups, traffic), angle (one of: pain, objection, offer, proof, contrarian),
+objection (the objection it answers, as the rulebook words it; empty when it answers a pain), pain (the pain it answers, from the Audience sections; empty when it answers an objection),
+hook, primary_text, headline, cta_button (exactly one of: Download, Install now, Sign up, Order now, Learn more), voucher (5, 10, 15 or null),
+creative {use (a piece id from the unit, as a number, or "new"), brief (one line, only for "new"), spark (true to boost the piece's organic post), safe_zone (one line: where the words and faces sit, so the 9:16 keeps them clear of the buttons and they stay readable in the 4:5 and 1:1, where the whole 9:16 shows smaller over a blurred fill)},
+ai_footage (true when the creative uses AI-generated footage), anchor (what only FeedMe has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none),
+test {variable (one of: hook, visual, format, awareness, angle, offer, cta), against (the number of the ad it is tested against, or "the organic post"), metric (one of: hook rate, CTR, cost per sign-up, cost per install), kill_rule (when to stop it: a threshold and a number of days)},
+based_on (array of 1-3 winning-ad ids it builds on, exactly as written), why_based (one line: the mechanism it takes from them),
+kb_refs (array of knowledge-base ids the ad is built on)),
+plan {first (array of 2-3 ad numbers to launch first, as one split test), why (one sentence), order (the other ad numbers, in launch order)}.
+=== result ===
+{
+  "ads": [
+    {
+      "funnel": "MOFU",
+      "objective": "app installs",
+      "angle": "pain",
+      "objection": "",
+      "pain": "scrolling menus forever",
+      "hook": "one swipe and dinner is picked",
+      "primary_text": "Swipe real dishes nearby instead of reading menus.",
+      "headline": "Dinner, decided",
+      "cta_button": "Download",
+      "voucher": null,
+      "creative": {
+        "use": 41,
+        "brief": "",
+        "spark": true,
+        "safe_zone": "middle third",
+        "formats": [
+          "9:16",
+          "4:5",
+          "1:1"
+        ]
+      },
+      "disclosure": {
+        "ai_label": false
+      },
+      "anchor": "the swipe",
+      "anchor_words": "one swipe",
+      "test": {
+        "variable": "hook",
+        "against": "the organic post",
+        "budget": "equal",
+        "metric": "hook rate",
+        "kill_rule": "pause when its hook rate stays under the control's after the minimum sample"
+      },
+      "based_on": [
+        "spy:abc",
+        "spy:def"
+      ],
+      "why_based": "the question hook",
+      "kb_refs": [
+        "adc-202"
+      ],
+      "issues": []
+    },
+    {
+      "funnel": "BOFU",
+      "objective": "sign-ups",
+      "angle": "offer",
+      "objection": "\"another delivery app?\"",
+      "pain": "",
+      "hook": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "primary_text": "Sign up today and get a voucher for your first order with friends Sign up today and get a voucher for your first order with",
+      "headline": "A €10 voucher when you sign up today",
+      "cta_button": "Sign up",
+      "voucher": null,
+      "creative": {
+        "use": "new",
+        "brief": "a screen recording",
+        "spark": false,
+        "safe_zone": "",
+        "formats": [
+          "9:16",
+          "4:5",
+          "1:1"
+        ]
+      },
+      "disclosure": {
+        "ai_label": false
+      },
+      "anchor": "",
+      "anchor_words": "",
+      "test": {
+        "variable": "offer",
+        "against": "ad 1",
+        "budget": "equal",
+        "metric": "cost per sign-up",
+        "kill_rule": "pause at 2× the target cost per sign-up for 3 days"
+      },
+      "based_on": [],
+      "why_based": "",
+      "kb_refs": [],
+      "issues": [
+        "the voucher \"up to 15\" is not €5, €10 or €15: removed",
+        "hook cut to 100 characters",
+        "primary text cut to 125 characters, the part shown before \"see more\"",
+        "headline cut to 40 characters",
+        "\"Get it\" is not a standard button: Sign up instead",
+        "piece #99 is not in this unit: it needs a new creative",
+        "cites no winning ad from the library"
+      ]
+    },
+    {
+      "funnel": "BOFU",
+      "objective": "sign-ups",
+      "angle": "offer",
+      "objection": "",
+      "pain": "",
+      "hook": "ten euro, one swipe",
+      "primary_text": "Get €10 at sign-up.",
+      "headline": "€10 at sign-up",
+      "cta_button": "Sign up",
+      "voucher": 10,
+      "creative": {
+        "use": "new",
+        "brief": "AI footage of fries",
+        "spark": false,
+        "safe_zone": "",
+        "formats": [
+          "9:16",
+          "4:5",
+          "1:1"
+        ]
+      },
+      "disclosure": {
+        "ai_label": true
+      },
+      "anchor": "",
+      "anchor_words": "",
+      "test": {
+        "variable": "angle",
+        "against": "ad 3",
+        "budget": "equal",
+        "metric": "CTR",
+        "kill_rule": "pause when its CTR stays under the control's after the minimum sample"
+      },
+      "based_on": [
+        "spy:abc"
+      ],
+      "why_based": "",
+      "kb_refs": [],
+      "issues": []
+    }
+  ],
+  "plan": {
+    "first": [
+      1,
+      2
+    ],
+    "why": "two hooks, one body",
+    "order": [
+      3
+    ]
+  }
+}
+=== demo result ===
+{
+  "ads": [
+    {
+      "funnel": "MOFU",
+      "objective": "app installs",
+      "angle": "pain",
+      "objection": "",
+      "pain": "[demo] minutes of scrolling menus until nobody is hungry",
+      "hook": "[demo] Ad 1: one swipe and dinner is picked",
+      "primary_text": "[demo] Swipe real dishes nearby instead of reading menus.",
+      "headline": "[demo] Dinner, decided",
+      "cta_button": "Download",
+      "voucher": null,
+      "creative": {
+        "use": 41,
+        "brief": "",
+        "spark": true,
+        "safe_zone": "[demo] the words sit in the middle third, clear of the buttons",
+        "formats": [
+          "9:16",
+          "4:5",
+          "1:1"
+        ]
+      },
+      "disclosure": {
+        "ai_label": false
+      },
+      "anchor": "[demo] the swipe",
+      "anchor_words": "[demo] one swipe",
+      "test": {
+        "variable": "hook",
+        "against": "the organic post",
+        "budget": "equal",
+        "metric": "hook rate",
+        "kill_rule": "[demo] pause at 2× the target cost for 3 days"
+      },
+      "based_on": [
+        "spy:abc"
+      ],
+      "why_based": "[demo] takes its structure, not its words",
+      "kb_refs": [
+        "adc-101"
+      ],
+      "issues": []
+    },
+    {
+      "funnel": "BOFU",
+      "objective": "sign-ups",
+      "angle": "offer",
+      "objection": "",
+      "pain": "[demo] minutes of scrolling menus until nobody is hungry",
+      "hook": "[demo] Ad 2: one swipe and dinner is picked",
+      "primary_text": "[demo] Swipe real dishes nearby instead of reading menus. Sign up and get a €10 voucher.",
+      "headline": "[demo] €10 voucher at sign-up",
+      "cta_button": "Sign up",
+      "voucher": 10,
+      "creative": {
+        "use": 41,
+        "brief": "",
+        "spark": false,
+        "safe_zone": "[demo] the words sit in the middle third, clear of the buttons",
+        "formats": [
+          "9:16",
+          "4:5",
+          "1:1"
+        ]
+      },
+      "disclosure": {
+        "ai_label": false
+      },
+      "anchor": "[demo] the swipe",
+      "anchor_words": "[demo] one swipe",
+      "test": {
+        "variable": "offer",
+        "against": "ad 1",
+        "budget": "equal",
+        "metric": "cost per sign-up",
+        "kill_rule": "[demo] pause at 2× the target cost for 3 days"
+      },
+      "based_on": [
+        "spy:def"
+      ],
+      "why_based": "[demo] takes its structure, not its words",
+      "kb_refs": [
+        "adc-202"
+      ],
+      "issues": []
+    },
+    {
+      "funnel": "MOFU",
+      "objective": "app installs",
+      "angle": "objection",
+      "objection": "[demo] \"another delivery app?\"",
+      "pain": "",
+      "hook": "[demo] Ad 3: one swipe and dinner is picked",
+      "primary_text": "[demo] Swipe real dishes nearby instead of reading menus.",
+      "headline": "[demo] Dinner, decided",
+      "cta_button": "Download",
+      "voucher": null,
+      "creative": {
+        "use": 41,
+        "brief": "",
+        "spark": false,
+        "safe_zone": "[demo] the words sit in the middle third, clear of the buttons",
+        "formats": [
+          "9:16",
+          "4:5",
+          "1:1"
+        ]
+      },
+      "disclosure": {
+        "ai_label": false
+      },
+      "anchor": "[demo] the swipe",
+      "anchor_words": "[demo] one swipe",
+      "test": {
+        "variable": "angle",
+        "against": "ad 1",
+        "budget": "equal",
+        "metric": "hook rate",
+        "kill_rule": "[demo] pause at 2× the target cost for 3 days"
+      },
+      "based_on": [
+        "spy:abc"
+      ],
+      "why_based": "[demo] takes its structure, not its words",
+      "kb_refs": [
+        "adc-101"
+      ],
+      "issues": []
+    },
+    {
+      "funnel": "BOFU",
+      "objective": "sign-ups",
+      "angle": "contrarian",
+      "objection": "",
+      "pain": "[demo] minutes of scrolling menus until nobody is hungry",
+      "hook": "[demo] Ad 4: one swipe and dinner is picked",
+      "primary_text": "[demo] Swipe real dishes nearby instead of reading menus. Sign up and get a €5 voucher.",
+      "headline": "[demo] €5 voucher at sign-up",
+      "cta_button": "Sign up",
+      "voucher": 5,
+      "creative": {
+        "use": 41,
+        "brief": "",
+        "spark": false,
+        "safe_zone": "[demo] the words sit in the middle third, clear of the buttons",
+        "formats": [
+          "9:16",
+          "4:5",
+          "1:1"
+        ]
+      },
+      "disclosure": {
+        "ai_label": false
+      },
+      "anchor": "[demo] the swipe",
+      "anchor_words": "[demo] one swipe",
+      "test": {
+        "variable": "hook",
+        "against": "ad 1",
+        "budget": "equal",
+        "metric": "cost per sign-up",
+        "kill_rule": "[demo] pause at 2× the target cost for 3 days"
+      },
+      "based_on": [
+        "spy:def"
+      ],
+      "why_based": "[demo] takes its structure, not its words",
+      "kb_refs": [
+        "adc-202"
+      ],
+      "issues": []
+    }
+  ],
+  "plan": {
+    "first": [
+      1,
+      2
+    ],
+    "why": "[demo] Two hooks on the same piece, one variable apart.",
+    "order": [
+      3,
+      4
+    ]
+  }
+}

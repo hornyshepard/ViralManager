@@ -1,0 +1,26 @@
+# Prompts: one file per owner
+
+`lib/claude.js` was one file of 1,519 lines with every prompt in it. Since 7 Oct 2026 it is a facade: it re-exports
+the same names, and the code lives here. Each agent changes only its own file, so two PRs no longer meet in one file.
+
+| File | Owner | What is in it |
+|---|---|---|
+| `../claude/client.js` | vetto-ops | The API client: `ask`, the stream, retries, effort, the generation log (`lib/trace.js`). |
+| `shared.js` | shared (announce first) | The system prompt, the text helpers, the knowledge-base block, team choices, the branding levels, the video lengths, the sign-up vouchers, the ad formats. |
+| `brand.js` | vetto-brand | How the brand enters every prompt (`RULEBOOK`, `PLAYBOOK`, the anchor, `anchorRule`), the swap test, "Make it more FeedMe", account profiles and comparisons, the brand brain's suggestions. |
+| `radar-adapt.js` | vetto-flow | The Radar analysis, the four parts, the adaptation chat and its plans. |
+| `production.js` | vetto-production | The shot list, the words over the team's footage and photos, the variants, the headlines of a static. |
+| `ads.js` | vetto-ads | The paid ad suggestions, their checks, the winning ads from the library. |
+| `legacy-sprints.js` | none (vetto-lead decides) | The sprint tests: tensions, concepts, iterations, campaign lines. |
+
+Each prompt's demo answer sits next to it, in the same file.
+
+## How to change a prompt
+1. Change it in your own file. Import from `shared.js`, `brand.js` and `../claude/client.js`; do not copy their text.
+2. A change to `shared.js` or `brand.js` reaches other agents' prompts: write it on your board first, and on theirs.
+3. Run `npm test`. `test/prompts-snapshot.test.js` keeps every prompt exactly as sent, in `test/snapshots/prompts/`.
+   When you meant to change a prompt, run `npm run test:snapshots` and read the diff of `test/snapshots/` before you
+   commit. The diff goes in the PR, so the prompt change is reviewed like code.
+4. A new prompt gets a case in `test/prompts-snapshot.test.js`.
+
+New code may import from these files directly. `lib/claude.js` keeps the old names, so older imports keep working.

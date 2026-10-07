@@ -1,0 +1,101 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+What our own tests say so far:
+No test evidence yet.
+
+Sprint 2
+Core Message: Dinner, decided in one swipe.
+Hypothesis: A swipe beats a menu.
+Angles: one angle
+
+Phrases real people used (Radar saves; build on their words, never copy a creator's caption as ours):
+-
+
+Write 1 lines for each family: campaign, end_card, caption_opener.
+Branding is a choice per piece: some pieces carry a FeedMe anchor, others are just relatable or funny, with little or no brand. Both are fine; mix them. Name the anchor when a piece has one.
+Return a JSON array of objects with keys: family (one of: campaign, end_card, caption_opener), text, anchor (what only FeedMe has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none), angle (one of the angles above, exactly as written),
+message_link (one sentence: how it carries the Core Message), rules_used (array of the FeedMe rulebook sections it leans on, each exactly one of: -; never a creative playbook note), why (one sentence: what makes people repeat it).
+=== result ===
+[
+  {
+    "family": "end_card",
+    "text": "swipe. eat.",
+    "angle": "menus take forever",
+    "message_link": "in two words",
+    "rules_used": [],
+    "hook_type": null,
+    "angle_type": null,
+    "why": "short",
+    "kb_refs": [],
+    "anchor": "the swipe",
+    "anchor_words": "swipe"
+  },
+  {
+    "family": "campaign",
+    "text": "Dinner, decided.",
+    "angle": "",
+    "message_link": "",
+    "rules_used": [],
+    "hook_type": null,
+    "angle_type": null,
+    "why": "",
+    "kb_refs": [],
+    "anchor": "",
+    "anchor_words": ""
+  }
+]
+=== demo result ===
+[
+  {
+    "family": "campaign",
+    "text": "[demo] Stop debating. Just swipe.",
+    "angle": "one angle",
+    "message_link": "[demo] Says \"Dinner, decided in one swipe.\" in fewer words.",
+    "rules_used": [],
+    "hook_type": null,
+    "angle_type": null,
+    "why": "[demo] Placeholder line.",
+    "kb_refs": [],
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe"
+  },
+  {
+    "family": "end_card",
+    "text": "[demo] Fridge: empty. Opinions: none.",
+    "angle": "one angle",
+    "message_link": "[demo] Says \"Dinner, decided in one swipe.\" in fewer words.",
+    "rules_used": [],
+    "hook_type": null,
+    "angle_type": null,
+    "why": "[demo] Placeholder line.",
+    "kb_refs": [],
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe"
+  },
+  {
+    "family": "caption_opener",
+    "text": "[demo] Dinner, decided.",
+    "angle": "one angle",
+    "message_link": "[demo] Says \"Dinner, decided in one swipe.\" in fewer words.",
+    "rules_used": [],
+    "hook_type": null,
+    "angle_type": null,
+    "why": "[demo] Placeholder line.",
+    "kb_refs": [],
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe"
+  }
+]

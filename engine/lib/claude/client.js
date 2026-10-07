@@ -1,0 +1,99 @@
+// The Claude API client: one request, its stream, retries, the effort, and the generation log (lib/trace.js).
+// Every prompt builder (lib/prompts/*.js) calls ask(). The system prompt is in lib/prompts/shared.js. Owner: vetto-ops.
+import { config } from '../config.js';
+import * as trace from '../trace.js';
+import { SYSTEM } from '../prompts/shared.js';
+
+export class ClaudeError extends Error {}
+
+// Above 16k tokens the answer comes as a stream (server-sent events). Its headers arrive at once, so a long answer never
+// meets fetch's five-minute wait for headers, and the text is collected as it comes; thinking is skipped.
+// Found on 5 Oct 2026: "Adapt in detail" spent all 16k tokens thinking and was cut off twice, at about $0.20 each.
+const STREAM_ABOVE = 16000;
+export async function readStream(res) {
+  const out = { usage: {}, stop_reason: null, error: null };
+  let text = '';
+  let buf = '';
+  const decoder = new TextDecoder();
+  const take = raw => {
+    const data = raw.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('');
+    let e;
+    try { e = JSON.parse(data); } catch { return; }
+    if (e.type === 'message_start') out.usage = { ...e.message?.usage };
+    else if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') text += e.delta.text;
+    else if (e.type === 'message_delta') { out.stop_reason = e.delta?.stop_reason ?? out.stop_reason; out.usage = { ...out.usage, ...e.usage }; }
+    else if (e.type === 'error') out.error = e.error || { message: 'stream error' };
+  };
+  for await (const chunk of res.body) {
+    buf += decoder.decode(chunk, { stream: true }).replace(/\r\n/g, '\n');
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) { take(buf.slice(0, i)); buf = buf.slice(i + 2); }
+  }
+  if (buf.trim()) take(buf);
+  out.content = [{ type: 'text', text }];
+  return out;
+}
+
+// Every answer is recorded in the generation log (lib/trace.js) with its tokens, cost and time, before it is parsed:
+// a cut-off or unreadable answer was paid for too.
+// `effort` (low | medium | high | xhigh | max) sets how much the model thinks before it answers; the model's own default
+// is high. Long, structured tasks with a big prompt run at medium, so the thinking leaves room for the answer.
+export async function ask(prompt, { model = config.claude.model, maxTokens = 4000, images = [], timeoutMs = 180000, task = null, effort = null } = {}) {
+  const content = images.length
+    ? [...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.media_type || 'image/jpeg', data: i.data } })), { type: 'text', text: prompt }]
+    : prompt;
+  // Current models think before answering, and the thinking counts against max_tokens: leave room for both.
+  const max = Math.max(maxTokens, 16000);
+  const stream = max > STREAM_ABOVE;
+  const body = JSON.stringify({ model, max_tokens: max, ...(stream ? { stream: true } : {}), ...(effort ? { output_config: { effort } } : {}),
+    system: SYSTEM, messages: [{ role: 'user', content }] });
+  // Retries when the API is busy or briefly down (429, 5xx, 529 overloaded, network errors).
+  const t0 = Date.now();
+  let lastErr;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise(r => setTimeout(r, lastErr?.retryAfter || Number(process.env.CLAUDE_RETRY_MS || 2000) * 3 ** (attempt - 1)));
+    let res;
+    try {
+      res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': config.claude.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body, signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (e) { lastErr = new ClaudeError(`Claude: ${e.name === 'TimeoutError' ? `no answer in ${Math.round(timeoutMs / 60000)} minutes` : e.message}`); continue; }
+    let d;
+    if (res.ok && /text\/event-stream/.test(res.headers.get('content-type') || '')) {
+      try { d = await readStream(res); } catch (e) {
+        // Cut off mid-answer: tokens may already be billed, so it is not sent again.
+        throw new ClaudeError(`Claude: the answer stopped halfway (${e.name === 'TimeoutError' || e.name === 'AbortError' ? `no end in ${Math.round(timeoutMs / 60000)} minutes` : e.message}). Try again.`);
+      }
+      if (d.error) {
+        lastErr = new ClaudeError(`Claude: ${d.error.message || d.error.type || 'the answer stopped halfway'}`);
+        if (d.error.type === 'overloaded_error' && !d.usage?.output_tokens) continue;
+        throw lastErr;
+      }
+    } else d = await res.json().catch(() => ({}));
+    if (res.ok) {
+      const text = (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+      const id = trace.record({ task, model, usage: d.usage, ms: Date.now() - t0, attempts: attempt + 1, stop_reason: d.stop_reason, prompt, response: text, images: images.length });
+      const failed = e => { trace.fail(id, e.message); return e; };
+      if (d.stop_reason === 'max_tokens') throw failed(new ClaudeError('Claude: the answer was cut off (too long). Try again.'));
+      if (d.stop_reason === 'refusal') throw failed(new ClaudeError('Claude declined this request. Rephrase the brief and try again.'));
+      try { return parseJson(text); } catch (e) { throw failed(e); }
+    }
+    lastErr = new ClaudeError(`Claude: ${d.error?.message || `HTTP ${res.status}`}`);
+    if (![429, 500, 502, 503, 504, 529].includes(res.status)) throw lastErr;
+    lastErr.retryAfter = Number(res.headers.get('retry-after')) * 1000 || 0;
+  }
+  throw lastErr;
+}
+
+export function parseJson(text) {
+  const t = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  try { return JSON.parse(t); } catch { /* fall through */ }
+  const start = t.search(/[[{]/);
+  const end = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'));
+  if (start >= 0 && end > start) {
+    try { return JSON.parse(t.slice(start, end + 1)); } catch { /* fall through */ }
+  }
+  throw new ClaudeError('Claude did not return valid JSON.');
+}

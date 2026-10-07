@@ -1,0 +1,338 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: image/jpeg
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+A winning ad from the team's Ads library (a video or picture from the web), saved to be adapted as FeedMe ads, part by part:
+- URL: https://cdn.example.com/ads/bitebox.jpg
+- Creator: maker
+- Caption / title: Your first order, sorted
+- Territory chosen by the curator: Group chat chaos
+- Mechanism chosen by the curator: Relatable pain
+- Why it is "about us" (curator's note): the group chat never decides
+
+You CAN see the ad itself: the attached picture. Describe what you see in it; the rest comes from its words above. You are not given its numbers, on purpose.
+
+Return a JSON object with these keys:
+video_summary (what actually happens in the video, second by second where you can, 2-4 sentences),
+format_name (short, memorable name for the format), format_definition (2-3 sentences so someone can repeat it),
+mechanics (why it holds attention, which loop it opens, which emotion, what the viewer does at the end),
+hook {visual, verbal, on_screen_text (exact text visible in the first seconds), why}, structure (array of {t, block (one of: hook, setup, escalation, twist, payoff, cta, other), what, job}, 3-6 beats with real timings),
+keep (what a remake could keep), avoid (what reuses the creator's own footage, sound, voice or characters: a warning, the team decides), weak_points (array),
+parts (the original read in the four parts the team adapts one by one; describe what is there, never judge it and never write a FeedMe version): {
+  style {summary (one sentence), look (photo, live video, illustration, 3D, screen recording, text only…), palette (the main colours and the light), mood, lettering (the type on screen: weight, case, colour, where), production (how it was made: one phone, UGC, studio, montage, animation…)},
+  layout {summary, frame (the aspect and kind: a 9:16 video, a 1:1 picture, a carousel of N slides…), composition (where the person, the product, the words and the logo sit), sequence (the order of the shots or slides with rough times, in one line)},
+  copy {summary, hook (the first words seen or heard, exactly, in their language), lines (array: the other lines on screen, exactly, in order, at most 12), cta (the end line or button, exactly, or ""), caption (the post caption, shortened, or ""), voice (the tone and who speaks, e.g. "lowercase meme, first person")},
+  strategy {summary, goal (what it is for: awareness, engagement, installs, sign-ups, orders…), audience (who it speaks to), pain (the pain point or the desire it uses), sells (what it pushes: a product, a feature, an offer; "nothing: a human piece" when nothing), output (organic or an ad, and its funnel stage: TOFU, MOFU or BOFU)}
+},
+note_check {verdict: "matches" | "partly" | "does not match", comment: does the video support the curator's note, and what the note missed},
+fit_score (1-5 against the rulebook), basis (what you actually used: frames, transcript, measurements, caption, note),
+anatomy: an object with one entry per dimension, each {value, confidence (0-1, how sure you are)}. Use "unclear" when the video does not show enough; do not guess.
+- hook_type: Why the first second makes you keep watching (the first on-screen text or line). One of: curiosity (a question or a gap the video closes); specificity (an exact time, place, object or number); proof (something shown, not claimed); urgency (a now-or-never moment); contrarian (the opposite of what people expect); mechanism (how the thing works, in one move); identity (the viewer recognises themself); or unclear.
+- angle_type: The emotional door the video walks through. One of: pain (a moment that hurts a little); desire (something they want right now); proof (something they can see is real); identity ("this is so me / so us"); contrarian (a belief turned around); urgency (a reason that is about now); or unclear.
+- awareness_stage: Who it is written for (Schwartz). One of: unaware (does not see the problem; the lived moment only); problem-aware (knows the pain; the pain in their words); solution-aware (knows a kind of solution exists; the better way); product-aware (knows the product; the feature); most-aware (already a user; the action); or unclear.
+- framework: The shape of the whole video. One of: setup-payoff (a setup, then a payoff that flips it); pov (a POV situation the viewer lives); problem-solution-proof (a problem, the fix, then proof); hook-demo-cta (a hook, a product demo, an ask); other (a clear shape outside these (list, reaction, story, trend template)); or unclear.
+- opening: The surface form of the first 1-3 seconds (what it is, not why it works). One of: question (asks a question); statement (states a claim or observation); pov_text (on-screen "POV:" or "me when" text); dialogue (people talking or a quoted line); visual_action (an action or image without words); reaction (someone reacting); text_overlay (on-screen text carries it while nobody speaks); or unclear.
+- emotion: The feeling the video asks for most explicitly (not how viewers actually felt). One of: amusement (humour, entertainment); recognition ("same", relief at being seen); craving (appetite, food you want now); aspiration (a better self or life); surprise (an unexpected reveal); concern (worry, risk, loss); neutral (mostly informative); or unclear.
+- humor: The main comic device, if any. One of: none (not trying to be funny); exaggeration (a relatable thing blown up); irony (saying the opposite of what is meant); absurd (escalation past logic); self_deprecation (laughing at oneself); physical (bodies, faces, slapstick); wordplay (a pun or play on words); twist (the last beat flips the setup); or unclear.
+- payoff: How the video resolves. One of: twist (an unexpected turn); punchline (a closing joke); reveal (something shown at the end); resolution (the problem gets solved); loop (the end runs back into the start); none (no clear payoff); or unclear.
+- cta: The explicit ask, spoken or on screen (not the caption). One of: none (no explicit ask); follow (follow or subscribe); engage (like, save or share); comment (comment or reply); tag_friend (tag or send to a friend); visit (link, profile or download); order (buy, order or book); multiple (several asks); or unclear.
+- brand_role: Where the brand sits in the video. One of: no_brand (no brand at all); hero (the product is the protagonist); in_scene (the product is in the scene, not the subject); end_card (the brand appears only at the end); creator_partner (a creator speaks for the brand (paid or gifted)); brand_voice (the brand account talks in its own voice, often about culture, not the product); or unclear.
+- offer: The commercial offer, if any (FeedMe runs none; competitors do). One of: none (no offer); discount (a price cut, code or % off); free_delivery (free or cheaper delivery); bundle (a combo, meal deal or multi-buy); new_item (a new or limited product); giveaway (a contest, freebie or sample); loyalty (points, a membership or a pass); or unclear.
+- proof: How it supports what it says (the support offered, not whether it is true). One of: none (no support offered); demo (the product shown doing its job); testimonial (a customer or creator vouches for it); numbers (a number: minutes, price, rating, users); comparison (set against an alternative); authority (an expert, press, award or famous name); social (a crowd: everyone uses it, sold out, trending); or unclear.
+- objection: The doubt it answers, if any. One of: none (no doubt addressed); price (it costs too much); time (it takes too long or is a hassle); quality (is it good, fresh, real); trust (is it safe, honest, reliable); choice (too many options, cannot decide); fit (is it for someone like me); or unclear.
+- production: How it was made. One of: phone_lofi (one phone, little editing); talking_head (a person talking to camera); edited_montage (many cuts, music, effects); animation (animation or illustration); screen_recording (a recorded screen or app); ugc_style (made to look like a customer video); studio (lit, staged, high production); or unclear.
+=== result ===
+{
+  "format_name": "The silent group chat",
+  "format_definition": "A question to friends, then silence, then a solo decision.",
+  "mechanics": "Recognition, then a small win.",
+  "hook": {
+    "visual": "a phone with the chat open",
+    "verbal": "okay what are we eating",
+    "on_screen_text": "me asking the group chat",
+    "why": "everyone knows it"
+  },
+  "structure": [
+    {
+      "t": "0-2s",
+      "block": "hook",
+      "what": "the question",
+      "job": "stop the scroll"
+    },
+    {
+      "t": "2-6s",
+      "block": "setup",
+      "what": "silence",
+      "job": "tension"
+    },
+    {
+      "t": "6-9.4s",
+      "block": "payoff",
+      "what": "she orders",
+      "job": "release"
+    },
+    {
+      "t": "9s",
+      "block": "other",
+      "what": "x",
+      "job": "y"
+    }
+  ],
+  "anatomy": {
+    "version": "radar-anatomy-v2",
+    "labels": {
+      "hook_type": {
+        "value": "identity",
+        "confidence": 0.8
+      },
+      "angle_type": {
+        "value": "unclear",
+        "confidence": 0
+      },
+      "awareness_stage": {
+        "value": "unclear",
+        "confidence": 0
+      },
+      "framework": {
+        "value": "unclear",
+        "confidence": 0
+      },
+      "opening": {
+        "value": "unclear",
+        "confidence": 0
+      },
+      "emotion": {
+        "value": "amusement",
+        "confidence": 0.7
+      },
+      "humor": {
+        "value": "unclear",
+        "confidence": 0
+      },
+      "payoff": {
+        "value": "unclear",
+        "confidence": 0
+      },
+      "cta": {
+        "value": "unclear",
+        "confidence": 0
+      },
+      "brand_role": {
+        "value": "unclear",
+        "confidence": 0
+      },
+      "offer": {
+        "value": "unclear",
+        "confidence": 0
+      },
+      "proof": {
+        "value": "unclear",
+        "confidence": 0
+      },
+      "objection": {
+        "value": "unclear",
+        "confidence": 0
+      },
+      "production": {
+        "value": "unclear",
+        "confidence": 0
+      }
+    },
+    "review": true
+  },
+  "keep": "the silence",
+  "avoid": "the creator's voice",
+  "weak_points": [
+    "slow middle"
+  ],
+  "adaptations": [],
+  "parts": {
+    "style": {
+      "summary": "Phone video.",
+      "look": "live video",
+      "palette": "warm",
+      "mood": "tired",
+      "lettering": "white sans",
+      "production": "one phone"
+    },
+    "layout": {
+      "summary": "Centred.",
+      "frame": "9:16 video",
+      "composition": "person centred",
+      "sequence": "0-2 hook, 2-6 wait, 6-9 order"
+    },
+    "copy": {
+      "summary": "A question.",
+      "hook": "me asking the group chat",
+      "lines": [
+        "anything is fine"
+      ],
+      "cta": "",
+      "caption": "every night",
+      "voice": "lowercase"
+    },
+    "strategy": {
+      "summary": "Recognition.",
+      "goal": "engagement",
+      "audience": "students",
+      "pain": "nobody decides",
+      "sells": "nothing",
+      "output": "organic, TOFU"
+    }
+  },
+  "fit_score": 5,
+  "basis": "frames, transcript",
+  "video_summary": "A student asks the group chat what to eat; nobody answers; she orders alone.",
+  "performance": "",
+  "kb_refs": [],
+  "note_check": null
+}
+=== demo result ===
+{
+  "format_name": "[demo] Relatable pain format",
+  "format_definition": "[demo] Placeholder definition. Measured: no video pack.",
+  "mechanics": "[demo] Opens a loop in the first second and closes it at the end.",
+  "hook": {
+    "visual": "[demo] –",
+    "verbal": "[demo] –",
+    "on_screen_text": "[demo] –",
+    "why": "[demo] –"
+  },
+  "structure": [
+    {
+      "t": "0-2s",
+      "block": "hook",
+      "what": "[demo] setup",
+      "job": "stop the scroll"
+    },
+    {
+      "t": "2-8s",
+      "block": "payoff",
+      "what": "[demo] payoff",
+      "job": "release"
+    }
+  ],
+  "anatomy": {
+    "version": "radar-anatomy-v2",
+    "labels": {
+      "hook_type": {
+        "value": "proof",
+        "confidence": 0.9
+      },
+      "angle_type": {
+        "value": "contrarian",
+        "confidence": 0.9
+      },
+      "awareness_stage": {
+        "value": "problem-aware",
+        "confidence": 0.9
+      },
+      "framework": {
+        "value": "problem-solution-proof",
+        "confidence": 0.9
+      },
+      "opening": {
+        "value": "text_overlay",
+        "confidence": 0.9
+      },
+      "emotion": {
+        "value": "amusement",
+        "confidence": 0.9
+      },
+      "humor": {
+        "value": "twist",
+        "confidence": 0.9
+      },
+      "payoff": {
+        "value": "loop",
+        "confidence": 0.9
+      },
+      "cta": {
+        "value": "follow",
+        "confidence": 0.9
+      },
+      "brand_role": {
+        "value": "no_brand",
+        "confidence": 0.9
+      },
+      "offer": {
+        "value": "giveaway",
+        "confidence": 0.9
+      },
+      "proof": {
+        "value": "social",
+        "confidence": 0.9
+      },
+      "objection": {
+        "value": "none",
+        "confidence": 0.9
+      },
+      "production": {
+        "value": "talking_head",
+        "confidence": 0.9
+      }
+    },
+    "review": false
+  },
+  "keep": "[demo] The setup → payoff structure and the rhythm.",
+  "avoid": "[demo] The creator's footage, sound and voice.",
+  "weak_points": [
+    "[demo] –"
+  ],
+  "adaptations": [],
+  "parts": {
+    "style": {
+      "summary": "[demo] A real phone video in warm kitchen light.",
+      "look": "[demo] live video",
+      "palette": "[demo] warm yellow light, white walls",
+      "mood": "[demo] tired, then relieved",
+      "lettering": "[demo] white bold sans, lowercase, top third",
+      "production": "[demo] one phone, UGC"
+    },
+    "layout": {
+      "summary": "[demo] One person in the middle, the words on top.",
+      "frame": "[demo] a 9:16 video",
+      "composition": "[demo] the person centred, the words in the top third, no logo",
+      "sequence": "[demo] the setup 0-2 s, the turn 2-6 s, the payoff 6-9 s"
+    },
+    "copy": {
+      "summary": "[demo] A POV line, then a reply.",
+      "hook": "[demo] Your first order, sorted",
+      "lines": [
+        "[demo] \"anything is fine\"",
+        "[demo] \"not that\""
+      ],
+      "cta": "",
+      "caption": "[demo] the group chat, every night",
+      "voice": "[demo] lowercase meme, first person"
+    },
+    "strategy": {
+      "summary": "[demo] Recognition: the viewer sees their own evening.",
+      "goal": "[demo] engagement",
+      "audience": "[demo] students and young workers in a group chat",
+      "pain": "[demo] nobody decides what to eat",
+      "sells": "[demo] a sign-up offer",
+      "output": "[demo] an ad, BOFU"
+    }
+  },
+  "fit_score": 4,
+  "basis": "demo",
+  "video_summary": "",
+  "performance": "",
+  "kb_refs": [],
+  "note_check": {
+    "verdict": "partly",
+    "comment": "[demo] Claude has not compared the note with the video yet."
+  }
+}
