@@ -18,9 +18,7 @@ for (const f of ['hypit.runtime.json', 'assets/fonts/BarlowCondensed-Bold.ttf'])
   fs.writeFileSync(path.join(hypitDir, f), 'x');
 }
 Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '30', APP_PASSWORD: 'test-password-only',
-  ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
+  ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '30', ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5',
   CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
 });
 

@@ -9,11 +9,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-photo-'));
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_KB_SYNC: 'off', ENGINE_CREATOR_BASELINE: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: '', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '',
-  PUBLIC_BASE_URL: 'http://localhost:0', WHISPER_MODEL: path.join(dir, 'no-model.bin'),
-});
+// The video pack is on here (test/setup.js turns it off): TikTok is simulated, so nothing is downloaded.
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_VIDEO_PACK: 'on', WHISPER_MODEL: path.join(dir, 'no-model.bin') });
 
 const vp = await import('../lib/videopack.js');
 const ready = vp.toolStatus().enabled;

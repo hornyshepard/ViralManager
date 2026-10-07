@@ -18,10 +18,8 @@ for (const [f, body] of [['hypit.runtime.json', profile(true)], ['assets/fonts/B
   fs.writeFileSync(path.join(hypitDir, f), body);
 }
 Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '30', APP_PASSWORD: 'test-password-only',
-  ANTHROPIC_API_KEY: '', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
-  CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', ENGINE_VOICE: '',
+  ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '30', CLOUDFLARE_API_TOKEN: 'test-token',
+  CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', ENGINE_VOICE: '',
 });
 
 const speech = await import('../../production/hypit/packages/provider-cloudflare/src/speech.js');

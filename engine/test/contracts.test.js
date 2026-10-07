@@ -8,8 +8,7 @@ import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-contract-'));
 Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off',
-  TIKTOK_CLIENT_KEY: 'ck_test', TIKTOK_CLIENT_SECRET: 'cs_test', ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5',
+  ENGINE_DATA_DIR: dir, TIKTOK_CLIENT_KEY: 'ck_test', TIKTOK_CLIENT_SECRET: 'cs_test', ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5',
   PUBLIC_BASE_URL: 'https://engine.example.test',
 });
 

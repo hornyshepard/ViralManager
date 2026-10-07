@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "test": "node --test test/",
+    "test": "node --test --import ./test/setup.js test/",
+    "test:one": "node --test --import ./test/setup.js",
     "up": "node scripts/up.js",
     "kb:sync": "node scripts/kb-sync.js",
     "radar:relabel": "node scripts/radar-relabel.js",

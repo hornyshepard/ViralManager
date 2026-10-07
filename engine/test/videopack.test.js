@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-pack-'));
 process.env.ENGINE_DATA_DIR = dir;
-process.env.ENGINE_ENV_FILE = path.join(dir, 'none.env');
+process.env.ENGINE_VIDEO_PACK = 'on';   // test/setup.js turns it off; this test runs it on a local clip
 const realModel = path.resolve(import.meta.dirname, '..', 'data', 'models', 'ggml-small.bin');
 if (fs.existsSync(realModel)) process.env.WHISPER_MODEL = realModel;
 const vp = await import('../lib/videopack.js');

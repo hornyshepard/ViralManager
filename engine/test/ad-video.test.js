@@ -18,11 +18,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-ad-video-'));
 const hypitDir = path.join(dir, 'hypit');
 fs.mkdirSync(path.join(hypitDir, 'assets'), { recursive: true });
 fs.writeFileSync(path.join(hypitDir, 'hypit.runtime.json'), '{}');
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_CREATOR_BASELINE: 'off', ENGINE_AUTO_DEVELOP: 'off', APP_PASSWORD: 'test-password-only',
-  ANTHROPIC_API_KEY: '', CLAUDE_RETRY_MS: '5', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: hypitDir, CLAUDE_RETRY_MS: '5' });
 
 // A 2 s 9:16 clip with sound stands in for what Hypit would hand back, and for the piece's own footage.
 const clip = path.join(dir, 'clip.mp4');

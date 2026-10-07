@@ -7,11 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-clean-'));
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_INSTAGRAM_DOWNLOAD: 'off', ENGINE_VIDEO_PACK: 'off',
-  APP_PASSWORD: 'test-password-only', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', ANTHROPIC_API_KEY: '',
-  PUBLIC_BASE_URL: 'http://localhost:0',
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_INSTAGRAM_DOWNLOAD: 'off' });
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
 const clean = await import('../lib/clean.js');

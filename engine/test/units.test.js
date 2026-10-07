@@ -5,8 +5,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 process.env.ENGINE_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-unit-'));
-process.env.ENGINE_ENV_FILE = path.join(process.env.ENGINE_DATA_DIR, 'none.env');
-process.env.ENGINE_KB_SYNC = 'off';    // the scheduler tick would otherwise pull the knowledge base from GitHub
 const { twoProportionP } = await import('../lib/evaluate.js');
 const { chunkPlan, parseUrl, isTikTokUrl } = await import('../lib/tiktok.js');
 const { parseJson } = await import('../lib/claude.js');
