@@ -160,11 +160,13 @@ export const teamBlock = t => (String(t || '').trim() ? `\n${TEAM_CHOICES}\n${St
 // comparable across tests.
 // Branding is a choice per piece (Dumitru, 5 Oct 2026: "Not all content needs to be branded. Not everything has to be
 // unique."): a piece may carry a FeedMe anchor, or be a relatable, human piece with little or no brand. The team decides.
-// The rulebook is a working draft (6 Oct 2026): each row carries its status (lib/db.js brandText), so a hypothesis is a
-// leaning, not a law. It still comes first: the playbook and the notes below never outrank it.
-export const RULEBOOK = 'FeedMe rulebook (the brand, a working draft that comes first, before anything below. [agreed]: the team agreed it for now, so keep it. [trying]: a hypothesis, so lean on it, and explore past it when the piece or the team asks for it):';
-const PLAYBOOK = "Creative playbook (how this team writes). Use its methods, not its example lines: never reuse an example's words or situation. When it disagrees with the rulebook, the rulebook wins.";
-export const ANCHOR_SPEC = `anchor (what only FeedMe has that this piece is built on, when it has one, taken from the rulebook: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none)`;
+// No rules for content, only precedents (Dumitru, 7 Oct 2026): the team always tests and tries, and Vetto builds
+// precedents from what was tried and how it went. A precedent can be followed, adapted or broken; breaking one is an
+// experiment, not a mistake. So each entry carries its strength (lib/db.js brandText), and only the team's own guardrail
+// on BLOB and the logo is fixed. The brand brain still comes before the playbook and the notes.
+export const RULEBOOK = 'FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:';
+const PLAYBOOK = "Creative playbook (how this team writes): methods to borrow. Write new words and situations rather than its example lines. Where it and the brand brain differ, the brand brain's precedents come first.";
+export const ANCHOR_SPEC = `anchor (what only FeedMe has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none)`;
 const ANCHOR_RULE = 'Branding is a choice per piece: some pieces carry a FeedMe anchor, others are just relatable or funny, with little or no brand. Both are fine; mix them. Name the anchor when a piece has one.';
 const cleanAnchor = x => ({ anchor: str(x?.anchor, 160).trim(), anchor_words: str(x?.anchor_words, 200).trim() });
 // How branded a piece is, chosen by the team per piece (productions.branding). "Light" is the default.
@@ -172,8 +174,9 @@ export const BRANDING = { human: 'Human, no brand', light: 'Light', branded: 'Br
 export const BRANDING_HINT = { human: 'no FeedMe codes: a relatable, human piece', light: 'one FeedMe code where it fits, or none', branded: 'FeedMe is seen or said, through its real codes' };
 export const BRANDING_DEFAULT = 'light';
 export const brandingOf = v => (Object.hasOwn(BRANDING, String(v ?? '')) ? String(v) : BRANDING_DEFAULT);
-// Whether a prompt gets the brand look (the rulebook's colours and typeface): a branded piece, or a campaign ad unless the
-// team made it human (the 90/10 rule, Dumitru, 7 Oct 2026: most pieces look hand-made, in the platforms' own fonts).
+// Whether a prompt gets the brand look (the brand brain's colours and typeface) as a starting point: a branded piece, or a
+// campaign ad unless the team made it human (the 90/10 rule, Dumitru, 7 Oct 2026: most pieces look hand-made, in the
+// platforms' own fonts).
 export const wantsBrandLook = (branding, { campaign = false } = {}) => (campaign ? brandingOf(branding) !== 'human' : brandingOf(branding) === 'branded');
 // The same for a production: an ad video belongs to an ad set, so it is a campaign ad.
 export const brandLookFor = p => wantsBrandLook(p?.branding, { campaign: Boolean(p?.ad_set_id) });
@@ -189,7 +192,7 @@ export function anchorRule(anchor, { mascot = false, branding = BRANDING_DEFAULT
   const level = brandingOf(branding);
   const named = noAnchor(a) ? '' : `Its anchor (what only FeedMe has): ${a.anchor}${a.anchor_words ? ` ("${a.anchor_words}")` : ''}.`;
   if (level === 'human') return `Branding: human, no brand. Make it a relatable, human piece about these people's lives: no FeedMe codes (${codes.join(', ')}), no app and no slogan. The end card may be a plain line, or empty.${mascot ? ' BLOB stays, since a person ticked it.' : ''}`;
-  if (level === 'branded') return `Branding: branded. ${named || 'Pick its anchor from the rulebook first.'} The anchor must be seen or said within the piece, through FeedMe's real codes: ${codes.join(', ')}.`;
+  if (level === 'branded') return `Branding: branded. ${named || 'Pick its anchor from the brand brain first.'} Show or say the anchor within the piece, through FeedMe's real codes: ${codes.join(', ')}.`;
   return `Branding: light. ${named ? `${named} ` : ''}Use at most one FeedMe code, only where it fits naturally (${codes.join(', ')}); none is fine. The piece works first as a human, relatable piece.`;
 }
 

@@ -422,7 +422,7 @@ test('the shot list and the words on an upload follow a deep adaptation\'s beats
   const s = callsOf('script').at(-1).prompt;
   assert.match(s, /- Its anchor \(what only FeedMe has, when it has one\): the swipe \("swipe"\)/);
   assert.match(s, /Branding: light\. Its anchor \(what only FeedMe has\): the swipe \("swipe"\)\. Use at most one FeedMe code, only where it fits naturally \([^)]*\); none is fine\./);
-  assert.doesNotMatch(s, /The anchor must be seen or said/, 'only a branded piece must show it');
+  assert.doesNotMatch(s, /Show or say the anchor within the piece/, 'only a branded piece shows it');
   assert.match(s, /Timed beats, rebuilt on the original's structure\. Keep their order, their timing and the on-screen texts word for word\. They were timed for 8 s; this one is 10 s/);
   assert.match(s, / {2}0-2\.2s · hook · the group chat asks what to eat 1 · on screen: "hook 1 the chat says anything"/);
   assert.match(s, /Pacing target: 8 s, 3 cuts, 1\.5 spoken words a second \(the original: 7\.2 s, 3 cuts/);
@@ -473,7 +473,7 @@ test('the chat: a request gets a plan and what Claude needs; saved, it becomes a
   assert.match(c.prompt, /"original": the saved video itself, its picture and its own sound, with the team's files and words on top/);
   assert.match(c.prompt, /still_at \(route "original" only\): when the team wants a picture, not a moving video/);
   assert.match(c.prompt, /BLOB, the illustrated mascot, appears only when the team asks for BLOB/);
-  assert.match(c.prompt, /- \[trying\] Caution: Reusing another creator's footage or audio: check the rights first\. The team decides\./, 'the brand notes have cautions, not red lines');
+  assert.match(c.prompt, /- \[experiment\] Caution: Reusing another creator's footage or audio: check the rights first\. The team decides\./, 'the brand notes have cautions, not red lines');
   assert.doesNotMatch(c.prompt, /Code: colours|Code: typeface/, 'the chat gets no brand look by default (the 90/10 rule)');
   assert.match(c.prompt, /mascot \(true only when the team asked for BLOB\)/);
   assert.match(c.prompt, /FEEDME BRAND NOTES \(facts and voice, for what the team leaves to you; the team's messages win over them\):\n- /);

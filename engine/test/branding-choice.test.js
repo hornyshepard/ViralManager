@@ -147,13 +147,13 @@ test('the three branding levels change the prompts of the shot list, the words o
   }
   for (const p of said.human) {
     assert.match(p, /Branding: human, no brand\. Make it a relatable, human piece/);
-    assert.doesNotMatch(p, /The anchor must be seen or said/);
+    assert.doesNotMatch(p, /Show or say the anchor within the piece/);
   }
   assert.match(said.human[0], /cta \(the end-card line, at most 5 words; may be empty\)/, 'a human piece may end without an end card');
   for (const p of said.light) assert.match(p, /Branding: light\. Its anchor \(what only FeedMe has\): group ordering \("one swipe each"\)\. Use at most one FeedMe code, only where it fits naturally .*none is fine/);
-  for (const p of said.branded) assert.match(p, /Branding: branded\. Its anchor .* The anchor must be seen or said within the piece, through FeedMe's real codes/);
+  for (const p of said.branded) assert.match(p, /Branding: branded\. Its anchor .* Show or say the anchor within the piece, through FeedMe's real codes/);
   assert.equal(claude.anchorRule(null), claude.anchorRule(null, { branding: 'light' }), 'light is the default');
-  assert.match(claude.anchorRule({ anchor: 'none: a human piece' }, { branding: 'branded' }), /Pick its anchor from the rulebook first/, '"none" is no anchor');
+  assert.match(claude.anchorRule({ anchor: 'none: a human piece' }, { branding: 'branded' }), /Pick its anchor from the brand brain first/, '"none" is no anchor');
 });
 
 test('the adaptation chat asks for no anchor: the team\'s words decide how branded a piece is', async () => {
@@ -181,17 +181,17 @@ test('the level is stored per production from the shot-list forms and the upload
 });
 
 // The 90/10 rule (Dumitru, 7 Oct 2026): most pieces look hand-made, so FeedMe's colours and typeface reach a shot list's
-// prompt only at the branded level. The rules arrive with their status.
-test('the brand look reaches the shot list only for a branded piece; the rules carry their status', async () => {
+// prompt only at the branded level. The brand brain's entries arrive as precedents, with their strength.
+test('the brand look reaches the shot list only for a branded piece; the entries carry their strength', async () => {
   const light = production.develop(itemId, 0, {});
   await production.writeScript(light);
   assert.doesNotMatch(prompts.at(-1), /Code: colours|Code: typeface|#FF2F89|Lilita One for headlines/, 'light: no brand look');
-  assert.match(prompts.at(-1), /^- \[agreed\] Final test: /m);
+  assert.match(prompts.at(-1), /^- \[strong precedent\] Final test: /m);
   run(`UPDATE productions SET status = 'done' WHERE id = ?`, light);
   const branded = production.develop(itemId, 0, { branding: 'branded' });
   await production.writeScript(branded);
-  assert.match(prompts.at(-1), /^- \[agreed\] Code: colours: Cream #FCF1D4, ink #16100C, pink #FF2F89/m);
-  assert.match(prompts.at(-1), /^- \[agreed\] Code: typeface: Lilita One for headlines/m);
+  assert.match(prompts.at(-1), /^- \[strong precedent\] Code: colours: Cream #FCF1D4, ink #16100C, pink #FF2F89/m);
+  assert.match(prompts.at(-1), /^- \[strong precedent\] Code: typeface: Lilita One for headlines/m);
   run(`UPDATE productions SET status = 'done' WHERE id = ?`, branded);
 });
 

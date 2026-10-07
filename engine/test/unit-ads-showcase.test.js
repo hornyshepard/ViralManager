@@ -221,11 +221,11 @@ test('the ads prompt reads the rulebook first, then the claims, the notes, the w
   assert.equal(row.status, 'done', row.error);
   const [p, swap] = prompts.slice(before);
   assert.ok(p.startsWith(`${claude.RULEBOOK}\n`), 'the rulebook comes first');
-  assert.match(p, /- \[trying\] Offer: objections: "do i need another account\?"/);
-  assert.match(p, /- \[agreed\] Code: colours: Cream #FCF1D4/, 'a campaign ad wears the brand look (the 90/10 rule)');
+  assert.match(p, /- \[open\] Offer: objections: "do i need another account\?"/);
+  assert.match(p, /- \[strong precedent\] Code: colours: Cream #FCF1D4/, 'a campaign ad wears the brand look (the 90/10 rule)');
   assert.match(p, /The Offer and Audience sections above decide every claim/);
   const at = s => { const k = p.indexOf(s); assert.ok(k >= 0, s); return k; };
-  assert.ok(at('FeedMe rulebook') < at('How to claim') && at('How to claim') < at('ADVERTISING KNOWLEDGE BASE')
+  assert.ok(at('FeedMe brand brain') < at('How to claim') && at('How to claim') < at('ADVERTISING KNOWLEDGE BASE')
     && at('ADVERTISING KNOWLEDGE BASE') < at('WINNING ADS THAT WORK IN THIS MARKET') && at('WINNING ADS') < at('THE CONTENT UNIT'), 'the rulebook first, the unit after the layers');
   assert.match(p, /\*\*Cautions\*\* \(check before you use it; the team decides\)/, 'the claims note');
   assert.match(p, /\[ADV-0001\] One ad answers one objection/);
