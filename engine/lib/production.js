@@ -38,7 +38,7 @@ import * as endClip from './end-clip.js';
 import * as material from './material.js';
 import * as clean from './clean.js';
 import { recordOverride } from './overrides.js';
-import { FONT_FILES, lookFor } from './text-looks.js';
+import { FONT_FILES, isLook, pieceLook } from './text-looks.js';
 import * as layout from './layout.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
@@ -66,6 +66,16 @@ addColumn('productions', 'end_clip', 'TEXT');
 // its video ends with the brand end clip (1 or 0; empty means: only when it is branded). Variants keep their parent's.
 addColumn('productions', 'branding', 'TEXT');
 addColumn('productions', 'end_clip_on', 'INTEGER');
+// The text look the team picked for the piece (lib/text-looks.js, POST /productions/:id/look; lib/look-choice.js); empty
+// means its branding's default. `looks` keeps the looks picked for texts that are not stored with their own words: the
+// team's words over the footage, { layer: { "<n>": look } }, numbered from 1 as on the page. Variants keep their parent's.
+addColumn('productions', 'look', 'TEXT');
+addColumn('productions', 'looks', 'TEXT');
+export { pieceLook };
+export const withLayerLooks = (p, layers) => {
+  const picked = json(p?.looks, {})?.layer || {};
+  return layers.map((l, i) => (l.kind === 'text' && isLook(picked[i + 1]) ? { ...l, look: picked[i + 1] } : l));
+};
 export const brandingOf = p => claude.brandingOf(p?.branding);
 export const wantsEndClip = p => (p?.end_clip_on === null || p?.end_clip_on === undefined ? brandingOf(p) === 'branded' : Boolean(p.end_clip_on));
 // A variant keeps its parent's choice; a video made before the choice existed kept the clip it was made with.
@@ -420,9 +430,9 @@ export async function layoutCheck(p) {
   const duration = p.kind === 'generate' ? (p.status === 'done' ? lengthOf(p) : hypitSource.totalLength(sc, clip)) : Number(p.duration) || 0;
   const words = p.kind === 'generate' ? hypitSource.textLayers(sc.beats, sc.cta, duration) : hypitSource.textLayers(overlay.beats, overlay.cta, duration);
   let layers = [];
-  try { layers = p.layers ? json(p.layers, []) || [] : plannedLayers(p, Number(p.kind === 'generate' ? sc.duration : duration)); } catch { layers = []; }
+  try { layers = withLayerLooks(p, p.layers ? json(p.layers, []) || [] : plannedLayers(p, Number(p.kind === 'generate' ? sc.duration : duration))); } catch { layers = []; }
   const shots = p.kind === 'generate' ? (sc.shots || []).map(s => ({ start: s.start, end: s.end, usd: shotlist.billed(s) * RATES.second + RATES.image })) : [];
-  const plan = layout.planOf({ beats: words.beats, end: words.end, layers, shots, look: lookFor(brandingOf(p)) });
+  const plan = layout.planOf({ beats: words.beats, end: words.end, layers, shots, look: pieceLook(p) });
 
   const faces = [];
   if (layout.canFindFaces()) {
@@ -469,8 +479,8 @@ async function runGenerated(id) {
     const project = writeProject(id, ({ dir, assets }) => {
       const tail = clip && `end-clip${path.extname(clip.file)}`;
       if (tail) fs.copyFileSync(endClip.fileOf(clip), path.join(dir, 'assets', tail));
-      return hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p),
-        endClip: tail && { src: `../assets/${tail}`, duration: clip.duration, audio: clip.audio }, layers: material.copyInto(layers, path.join(dir, 'assets')),
+      return hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p), look: pieceLook(p),
+        endClip: tail && { src: `../assets/${tail}`, duration: clip.duration, audio: clip.audio }, layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')),
         voice: made && { lines: made.lines.map((l, i) => {
           fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(dir, 'assets', `voice-${i + 1}.mp3`));
           return { ...l, src: `../assets/voice-${i + 1}.mp3` };
@@ -701,7 +711,7 @@ export async function runUpload(id) {
     const project = writeProject(id, ({ dir, assets }) => {
       fs.copyFileSync(file, path.join(dir, 'assets', `upload${ext}`));
       return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...meta }, overlay,
-        { assets, branding: brandingOf(p), layers: material.copyInto(layers, path.join(dir, 'assets')) });
+        { assets, branding: brandingOf(p), look: pieceLook(p), layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')) });
     });
     const buildId = await buildVideo(id, project);
     await finish(id, await collect(get(id), buildId), costOf(p), buildId);
@@ -943,9 +953,9 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
   if (parent.status !== 'done') throw new Error('Variants are made from a finished video.');
   if (variantsBusy(parent.id)) throw new Error('Variants of this video are still being made. Wait for them to finish.');
   const n = Math.min(VARIANTS_MAX, Math.max(1, Math.round(Number(count)) || 3));
-  const insert = (cols, vals) => Number(run(`INSERT INTO productions (parent_id, variant_axis, radar_item_id, adaptation, brief, branding, end_clip_on, created_by, ${cols.join(', ')})
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation, parent.brief,
-  brandingOf(parent), keptEndClip(parent) ? 1 : 0, userId, ...vals).lastInsertRowid);
+  const insert = (cols, vals) => Number(run(`INSERT INTO productions (parent_id, variant_axis, radar_item_id, adaptation, brief, branding, end_clip_on, look, looks, created_by, ${cols.join(', ')})
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation, parent.brief,
+  brandingOf(parent), keptEndClip(parent) ? 1 : 0, parent.look ?? null, parent.looks ?? null, userId, ...vals).lastInsertRowid);
   if (!spec.free) {
     const mascot = parent.kind === 'generate' ? parent.mascot : 0;
     return Array.from({ length: n }, () => insert(['kind', 'title', 'mascot', 'duration', 'script_status', 'status', 'layers', ...SONG],
@@ -973,10 +983,10 @@ export async function givenVariant(parentId, words, { axis = 'ad', note = null, 
   if (!footage && parent.kind === 'generate') throw new Error('This video was made before its footage without text was kept: make a new video for this ad.');
   if (!footage || !fs.existsSync(path.join(UPLOAD_DIR, footage))) throw new Error('The footage of this video is missing.');
   const meta = parent.kind === 'generate' ? await probe(path.join(UPLOAD_DIR, footage)) : json(parent.upload_meta, {});
-  const cols = ['parent_id', 'variant_axis', 'radar_item_id', 'adaptation', 'brief', 'branding', 'end_clip_on', 'created_by', 'kind', 'title', 'duration',
+  const cols = ['parent_id', 'variant_axis', 'radar_item_id', 'adaptation', 'brief', 'branding', 'end_clip_on', 'look', 'looks', 'created_by', 'kind', 'title', 'duration',
     'upload', 'upload_kind', 'upload_meta', 'overlay', 'status', 'stage', 'variant_note', 'layers', ...SONG];
   return Number(run(`INSERT INTO productions (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation,
-    parent.brief, brandingOf(parent), keptEndClip(parent) ? 1 : 0, userId, 'variant', words.title || parent.title, lengthOf(parent), linkUpload(footage, 'src'),
+    parent.brief, brandingOf(parent), keptEndClip(parent) ? 1 : 0, parent.look ?? null, parent.looks ?? null, userId, 'variant', words.title || parent.title, lengthOf(parent), linkUpload(footage, 'src'),
     parent.kind === 'generate' ? 'video' : parent.upload_kind, JSON.stringify(meta), JSON.stringify({ ...words, duration: lengthOf(parent) }), 'running', 'waiting to render',
     note, parent.kind === 'generate' ? null : parent.layers, ...songOf(parent)).lastInsertRowid);
 }
@@ -1075,7 +1085,7 @@ export async function renderVariant(id) {
     const project = writeProject(id, ({ dir, assets }) => {
       fs.copyFileSync(path.join(UPLOAD_DIR, p.upload), path.join(dir, 'assets', `upload${ext}`));
       return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...json(p.upload_meta, {}) }, json(p.overlay),
-        { assets, branding: brandingOf(p), layers: material.copyInto(layers, path.join(dir, 'assets')) });
+        { assets, branding: brandingOf(p), look: pieceLook(p), layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')) });
     });
     const buildId = await buildVideo(id, project);
     const outputs = await collect(get(id), buildId);
@@ -1171,6 +1181,71 @@ The lock (capture, light, place, palette), every opening and every prompt follow
   } catch (e) {
     log('script', p.id, e.message);
     run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ?`, e.message, p.id);
+  }
+}
+
+// ---------------------------------------------------------------- a new text look, rendered again here (free)
+// After the team picks another look (lib/look-choice.js), a finished video is rendered again on this laptop, at no charge:
+// - an upload or a variant over its own file, with its words and its layers, as when it was made ("own");
+// - a generated video over its footage without text ("footage"), in a project of its own, so its paid clips are not made
+//   again and its build stays the one that paid for them. The footage already shows the team's material.
+// A generated video with a voice (its footage has none), or without its footage, keeps the look for its next build.
+export function restyleRoute(p) {
+  if (!p || inProgress(p) || canPickUp(p)) return null;
+  const there = f => Boolean(f) && fs.existsSync(path.join(UPLOAD_DIR, path.basename(f)));
+  if (['upload', 'variant'].includes(p.kind)) return ['done', 'error'].includes(p.status) && p.overlay && there(p.upload) ? 'own' : null;
+  if (p.kind === 'generate') return p.status === 'done' && !p.voice_id && json(p.script, null)?.beats && there(footageOf(p)) ? 'footage' : null;
+  return null;
+}
+export async function restyle(id) {
+  const p = get(id);
+  const route = restyleRoute(p);
+  if (!route) throw new Error('This piece cannot be rendered again here.');
+  const before = json(p.outputs, []);
+  run(`UPDATE productions SET status = 'running', stage = 'rendering the new look', error = NULL WHERE id = ?`, id);
+  try {
+    let outputs;
+    if (route === 'own') {
+      const ext = path.extname(p.upload) || (p.upload_kind === 'photo' ? '.jpg' : '.mp4');
+      // The material it was made with stays as it was: only the look changes.
+      const recorded = (json(p.layers, null) || []).filter(l => !l.file || fs.existsSync(path.join(UPLOAD_DIR, path.basename(l.file))));
+      const layers = p.layers ? recorded : layersOf(p, Number(p.duration));
+      const project = writeProject(id, ({ dir, assets }) => {
+        fs.copyFileSync(path.join(UPLOAD_DIR, path.basename(p.upload)), path.join(dir, 'assets', `upload${ext}`));
+        return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...json(p.upload_meta, {}) }, json(p.overlay),
+          { assets, look: pieceLook(p), layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')) });
+      });
+      const buildId = await buildVideo(id, project);
+      outputs = await collect(get(id), buildId);
+      await finish(id, outputs, 0, buildId);
+    } else {
+      const footage = path.join(UPLOAD_DIR, path.basename(footageOf(p)));
+      const meta = await probe(footage);
+      const sc = json(p.script);
+      const project = writeProject(id, ({ dir, assets }) => {
+        fs.copyFileSync(footage, path.join(dir, 'assets', 'footage.mp4'));
+        return hypitSource.suppliedSource({ kind: 'video', src: '../assets/footage.mp4', ...meta }, { title: sc.title, duration: lengthOf(p), beats: sc.beats, cta: sc.cta },
+          { assets, look: pieceLook(p) });
+      }, { name: `p${id}-look` });
+      const buildId = await runner.build({ runFile: project.runFile, onBuild: () => {}, onProgress: st => run('UPDATE productions SET stage = ? WHERE id = ?', st, id) });
+      const name = `prod-${id}-${hex()}.mp4`;
+      run('UPDATE productions SET stage = ? WHERE id = ?', 'exporting the video', id);
+      await runner.get({ build: buildId, output: 'final.video', to: path.join(UPLOAD_DIR, name) });
+      const video = { kind: 'video', file: name, label: 'Video 9:16', mime: 'video/mp4' };
+      await levelSound(p, [video]);
+      // The new video takes the place of every video made with the old words (with the song, 4:5 and 1:1); the footage stays.
+      outputs = [video, ...before.filter(o => o.kind !== 'video')];
+      await finish(id, outputs, p.cost_usd, null);
+    }
+    const kept = new Set([p.upload, ...json(get(id).outputs, []).map(o => o.file)].filter(Boolean).map(f => path.basename(f)));
+    for (const o of before) if (!kept.has(path.basename(o.file))) fs.rmSync(path.join(UPLOAD_DIR, path.basename(o.file)), { force: true });
+    if (p.song_kind === 'file' && p.song_file) await mixSong(id).catch(e => log(id, 'song', e.message));
+  } catch (e) {
+    // A paid video stays as it was, ready, with the reason kept for its page; an upload or a variant can be tried again.
+    if (route === 'footage') {
+      log(id, 'new look:', e.message);
+      run(`UPDATE productions SET status = 'done', stage = NULL, error = ? WHERE id = ?`, `The new look could not be rendered: ${String(e.message).slice(0, 500)}`, id);
+    } else fail(id, e);
   }
 }
 

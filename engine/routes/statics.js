@@ -18,7 +18,8 @@ import * as overrides from '../lib/overrides.js';
 import * as pictures from '../lib/pictures.js';
 import { generateBox, requestOf, confirmed, TICK } from './pictures.js';
 import { spawn } from '../lib/jobs.js';
-import { statusPill } from './productions.js';
+import { statusPill, lookPicker } from './productions.js';
+import { isLook, look as lookNamed } from '../lib/text-looks.js';
 import { headlinesCard } from './batch.js';
 import { busy as headlinesBusy } from '../lib/static-variants.js';
 
@@ -172,6 +173,8 @@ adFormats.get('/productions/:id', requireUser, (req, res, next) => {
     ${resultView(p, d)}
     ${headlinesCard(p)}
     ${adCopy(p, d)}
+    <section class="card" id="look"><div class="card-head"><h2>Text look</h2>${lookPicker(p, { current: isLook(p.look) ? p.look : null, fallback: 'brand' })}</div>
+      <p class="small muted">Now: <b>${isLook(p.look) ? lookNamed(p.look).label : 'the layouts\' brand type'}</b>. A TikTok or Instagram look draws the headline, the big number and the line under it like native text, for example over your photo. Drawn statics are drawn again, free.</p></section>
     ${designForm(req, p, d)}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.finished_at ? ` · last drawn ${localTime(p.finished_at)}` : ''}.
       ${req.user.role === 'admin' && !running ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this static and its files</button></form>` : ''}</section>

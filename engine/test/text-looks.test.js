@@ -95,7 +95,7 @@ test('words over the original: TikTok Sans by default, the meme face only for a 
 test('carousel slides are drawn with the real TikTok Sans file, the brand typeface only when Branded', () => {
   const page = carousel.slideHtml({ text: 'pov: you said "anything"', w: 1080, h: 1440 }, '3:4', 'file:///x.jpg');
   assert.match(page, /@font-face\{font-family:'TikTok Sans';src:url\('file:[^']+\/public\/fonts\/TikTokSans-Bold\.ttf'\) format\('truetype'\);font-weight:700\}/);
-  assert.match(page, /font-family:'TikTok Sans',sans-serif;font-weight:700;font-synthesis:none/);
+  assert.match(page, /font-family:'TikTok Sans','Noto Color Emoji',sans-serif;font-weight:700;font-style:normal;font-synthesis:none/);
   assert.match(page, /color:#FFFFFF;[\s\S]*-webkit-text-stroke:9px #000000/);
   assert.doesNotMatch(page, /Helvetica|Proxima/, 'no system font to fall back to');
   const branded = carousel.slideHtml({ text: 'x' }, '3:4', '', looks.lookFor('branded'));

@@ -15,7 +15,8 @@ import * as song from '../lib/song.js';
 import * as pictures from '../lib/pictures.js';
 import { generateBox, batchBox, requestOf, confirmed, TICK } from './pictures.js';
 import { spawn } from '../lib/jobs.js';
-import { statusPill } from './productions.js';
+import { statusPill, lookPicker } from './productions.js';
+import { isLook, pieceLook, look as lookNamed } from '../lib/text-looks.js';
 
 export const carousels = Router();
 const back = (res, url, msg, bad = false) => {
@@ -61,6 +62,7 @@ function slideRow(req, p, s, i, n, locked) {
         <label>Picture <select name="fit_${i}">${Object.entries(carousel.FITS).map(([k, l]) => html`<option value="${k}" ${s.fit === k ? raw('selected') : ''}>${l}</option>`)}</select></label>
         <label>Words at <select name="place_${i}">${Object.entries(carousel.PLACES).map(([k, l]) => html`<option value="${k}" ${s.place === k ? raw('selected') : ''}>${l}</option>`)}</select></label>
         <label>Credit (if the license asks) <input name="credit_${i}" maxlength="200" value="${s.credit}" placeholder="e.g. Photo: Jane Doe, CC BY 4.0"></label>
+        ${lookPicker(p, { target: `slide:${i + 1}`, current: isLook(s.look) ? s.look : null, name: `look_${i}` })}
       </div>
       ${s.generated ? html`<p class="small"><span class="warn-text">AI-made</span> with ${s.generated.model}${s.generated.mode === 'edit' ? ', changed' : ''}${s.generated.note ? `: ${s.generated.note}` : ''}.</p>`
       : html`<label class="check small"><input type="checkbox" name="ai_${i}" value="1" ${s.ai ? raw('checked') : ''}> AI-generated picture</label>`}
@@ -179,6 +181,8 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
     ${running ? html`<section class="card"><p class="warn-text" role="status"><b>Drawing:</b> ${p.stage || 'starting'}…</p></section>` : ''}
     ${p.status === 'error' && p.error ? html`<section class="card"><p class="bad-text">${p.error}</p></section>` : ''}
     ${resultView(p)}
+    <section class="card" id="look"><div class="card-head"><h2>Text look</h2>${lookPicker(p, { current: isLook(p.look) ? p.look : null, fallback: pieceLook({ ...p, look: null }), back: `/productions/${p.id}#look` })}</div>
+      <p class="small muted">Now: <b>${lookNamed(pieceLook(p)).label}</b>, on every slide without a look of its own. A new look draws the slides again, free, once each has its picture.</p></section>
     <form method="post" action="/productions/${p.id}/carousel" enctype="multipart/form-data" class="card stack" id="slides">
       <div class="card-head"><h2>Slides</h2><span class="small muted">${empty ? `${empty} without a picture` : 'every slide has its picture'}</span></div>
       <div class="grid-form">
@@ -188,7 +192,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
       </div>
       <ol class="plain slides-edit">${slides.map((s, i) => slideRow(req, p, s, i, slides.length, running))}</ol>
       ${batchBox(req, p, { empty: emptyToGenerate(p).length, action: `/productions/${p.id}/carousel/generate#generate-all` })}
-      <p class="small muted">The words are drawn in TikTok's classic style: white, black outline, centred. An empty line starts a second block; two or more blocks spread from top to bottom. On 9:16, keep words out of the bottom fifth, where TikTok shows the caption. Use only pictures that are yours or free to use, and no real person shown as a customer.</p>
+      <p class="small muted">The words are drawn in the text look above (TikTok Classic unless you pick another), centred; a slide can take a look of its own. An empty line starts a second block; two or more blocks spread from top to bottom. On 9:16, keep words out of the bottom fifth, where TikTok shows the caption. Use only pictures that are yours or free to use, and no real person shown as a customer.</p>
       <div class="form-actions row">
         <button class="primary" name="action" value="render" ${running ? raw('disabled') : ''}>Save and draw the slides</button>
         <button name="action" value="save" ${running ? raw('disabled') : ''}>Save</button>
