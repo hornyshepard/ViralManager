@@ -25,6 +25,7 @@ import * as ads from './ads.js';
 import * as carousel from './carousel.js';
 import * as production from './production.js';
 import { recordOverride } from './overrides.js';
+import * as textcheck from './textcheck.js';
 import { COLOURS as BOOK, FACE, FONTS, NAME, emWidth } from './brandbook.js';
 
 // The static's design: words, pictures, layouts, sizes and options, as one JSON object on the row.
@@ -338,6 +339,8 @@ export function checks(d) {
   if (rival) warnings.push(`It names a competitor ("${rival}"): say "delivery apps".`);
   for (const x of lint(w.headline, { onScreen: true })) warnings.push(`Headline: ${x}.`);
   for (const x of lint(w.sub, { onScreen: true })) warnings.push(`Line under it: ${x}.`);
+  // Grammar, spelling, the name and (on an ad) the voice, on every word drawn (lib/textcheck.js). It only warns.
+  for (const x of textcheck.screenTextWarnings(textcheck.itemsOfStatic(d), { campaign: Boolean(d.ad) })) warnings.push(textcheck.line(x));
   if (w.voucher && !/(voucher|€|deal|sign.?up|bonus)/i.test(all(`SELECT rule FROM brand_rules WHERE section = 'Offer: deals and call to action'`).map(r => r.rule).join(' '))) {
     warnings.push('The Offer section lists no deals yet: check that the voucher is live before the ad runs.');
   }

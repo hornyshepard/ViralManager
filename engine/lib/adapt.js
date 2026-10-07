@@ -27,6 +27,7 @@ import { html } from './html.js';
 import * as material from './material.js';
 import * as brandbook from './brandbook.js';
 import * as parts from './parts.js';
+import * as textcheck from './textcheck.js';
 
 for (const c of ['adapt_status', 'adapt_stage', 'adapt_error', 'chat_status', 'chat_error', 'parts_status', 'parts_error']) addColumn('radar_items', c, 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS adapt_messages (
@@ -287,6 +288,8 @@ export function issues(x) {
   for (const i of lint(x.caption)) out.push(`caption: ${i}`);
   if (x.cta) for (const i of lint(x.cta, { onScreen: true, maxWords: 5 })) out.push(`end card: ${i}`);
   if ((x.route === 'film' || x.route === 'photo') && !x.film_list?.length) out.push('no film list for a version the team shoots');
+  // Grammar, spelling and the name on every word on screen (lib/textcheck.js); the hook's length is checked above.
+  for (const w of textcheck.screenTextWarnings(textcheck.itemsOfAdaptation(x), { skip: ['length'] })) out.push(textcheck.line(w));
   return out;
 }
 
