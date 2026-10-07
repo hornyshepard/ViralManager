@@ -58,7 +58,7 @@ test('the seeded red lines become cautions, once, only where they are still as s
 
   // The prompts read them as cautions the team decides on.
   const text = db.brandText();
-  assert.match(text, /- Caution: Reusing another creator's footage or audio: check the rights first\. The team decides\./);
+  assert.match(text, /- \[trying\] Caution: Reusing another creator's footage or audio: check the rights first\. The team decides\./);
   assert.doesNotMatch(text, /- Red line: No footage or audio from other creators/);
 
   // Once: a second run changes nothing and adds no version.

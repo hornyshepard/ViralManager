@@ -180,6 +180,21 @@ test('the level is stored per production from the shot-list forms and the upload
   run(`UPDATE productions SET status = 'done' WHERE id = ?`, human);
 });
 
+// The 90/10 rule (Dumitru, 7 Oct 2026): most pieces look hand-made, so FeedMe's colours and typeface reach a shot list's
+// prompt only at the branded level. The rules arrive with their status.
+test('the brand look reaches the shot list only for a branded piece; the rules carry their status', async () => {
+  const light = production.develop(itemId, 0, {});
+  await production.writeScript(light);
+  assert.doesNotMatch(prompts.at(-1), /Code: colours|Code: typeface|#FF2F89|Lilita One for headlines/, 'light: no brand look');
+  assert.match(prompts.at(-1), /^- \[agreed\] Final test: /m);
+  run(`UPDATE productions SET status = 'done' WHERE id = ?`, light);
+  const branded = production.develop(itemId, 0, { branding: 'branded' });
+  await production.writeScript(branded);
+  assert.match(prompts.at(-1), /^- \[agreed\] Code: colours: Cream #FCF1D4, ink #16100C, pink #FF2F89/m);
+  assert.match(prompts.at(-1), /^- \[agreed\] Code: typeface: Lilita One for headlines/m);
+  run(`UPDATE productions SET status = 'done' WHERE id = ?`, branded);
+});
+
 // ---------------------------------------------------------------- the brand end clip, per video
 test('the end clip box is ticked by default only for a branded piece', async () => {
   fs.copyFileSync(clipFile, path.join(UPLOAD_DIR, 'endclip-test.mp4'));

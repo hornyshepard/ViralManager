@@ -254,7 +254,7 @@ export async function writeScript(id) {
     const kbNotes = kb.inspiration('script', [ad.title, ad.hook, ad.beats, a.format_name, a.mechanics].join(' '));
     const sc = await trace.context({ task: 'script', ref_id: item.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
-      const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
+      const out = await claude.writeScript({ concept, brand: brandText({ look: claude.brandLookFor(p) }), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
         source: radarSource(a, ad, { duration: p.duration }), anchor: anchorOf(ad), learnings: learningsText(), branding: brandingOf(p) });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
@@ -633,7 +633,7 @@ export async function runUpload(id) {
     const placedWords = (ad?.media || []).some(m => m.kind === 'text');
     const overlay = original ? (stillOf(p) !== null && placedWords ? { ...exactOverlay(ad, p.duration), beats: [] } : exactOverlay(ad, p.duration)) : await trace.context({ task: 'overlay', ref_id: id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
-      const out = await claude.writeOverlay({ brand: brandText(), kind: p.upload_kind, duration: p.duration,
+      const out = await claude.writeOverlay({ brand: brandText({ look: claude.brandLookFor(p) }), kind: p.upload_kind, duration: p.duration,
         images: await pictureFor(file, p.upload_kind, p.duration), adaptation: ad, source: found ? radarSource(found.analysis, ad, { duration: p.duration }) : '',
         anchor: anchorOf(ad), kbNotes, learnings: learningsText(), branding: brandingOf(p) });
       trace.finish({ kb_cited: out.kb_refs, items: out.beats.length });
@@ -985,7 +985,7 @@ async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const kbNotes = kb.inspiration('script', [words.title, ...words.beats.map(b => b.text), ad?.title, ad?.hook, AXES[axis].label].join(' '));
   const list = await trace.context({ task: 'iterate', ref_id: parent.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
     playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('iterate') }, async () => {
-    const out = await claude.writeVariants({ brand: brandText(), axis, count: rows.length, note, parent: words, kind, duration: lengthOf(parent) || 10,
+    const out = await claude.writeVariants({ brand: brandText({ look: claude.brandLookFor(parent) }), axis, count: rows.length, note, parent: words, kind, duration: lengthOf(parent) || 10,
       images, adaptation: ad, source: found ? radarSource(found.analysis, ad) : '', vouchers, taken, kbNotes, learnings: learningsText(), teamChoices: teamChoices(),
       branding: brandingOf(parent), anchor: anchorOf(json(parent.overlay, null), json(parent.script, null), ad) });
     trace.finish({ kb_cited: out.filter(Boolean).flatMap(v => v.kb_refs), items: out.filter(Boolean).length });
@@ -1106,7 +1106,7 @@ The lock (capture, light, place, palette), every opening and every prompt follow
     const kbNotes = kb.inspiration('script', [concept.angle, concept.hook, p.variant_note].join(' '));
     const sc = await trace.context({ task: 'script', ref_id: p.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
-      const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot), source,
+      const out = await claude.writeScript({ concept, brand: brandText({ look: claude.wantsBrandLook(p.branding, { campaign: Boolean(parent?.ad_set_id) }) }), duration: p.duration, kbNotes, mascot: Boolean(p.mascot), source,
         anchor: anchorOf(json(p.overlay, null), ad), learnings: learningsText(), branding: brandingOf(p) });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;

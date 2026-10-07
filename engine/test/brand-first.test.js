@@ -37,7 +37,7 @@ test('the Offer and Audience sections are added empty, with a guide, and stay ou
   assert.doesNotMatch(db.brandText(), /Offer:|Audience:/);
   assert.ok(!db.brandSections().includes('Offer: proof'));
   db.run(`UPDATE brand_rules SET rule = 'Students first, then young professionals.' WHERE section = 'Audience: myths'`);
-  assert.match(db.brandText(), /- Audience: myths: Students first/);
+  assert.match(db.brandText(), /- \[trying\] Audience: myths: Students first/);
   assert.deepEqual(db.tidyRulebook(), { added: 0, cleaned: 0 }, 'added once only');
 });
 
@@ -50,6 +50,35 @@ test('demo text is taken out of the rulebook, and the rest of the example stays'
   assert.ok(db.brandVersion() > before, 'a new rulebook version is recorded');
 });
 
+// The rulebook is a working draft (6 Oct 2026) and the 90/10 rule (7 Oct 2026): rows carry their status, an empty seed
+// row says nothing, and the colours and the typeface reach only the prompts of pieces that wear the brand look.
+test('each rule reaches the prompts with its status; a blank seed row stays out; the brand look only when asked for', () => {
+  const text = db.brandText();
+  assert.match(text, /^- \[agreed\] Final test: Would you send this to your group chat/m, '"fixed" is agreed for now');
+  assert.match(text, /^- \[trying\] Code: slogan: "Stop scrolling\. Just eat\."/m, '"to confirm" is a hypothesis');
+  assert.match(text, /^- \[trying\] Code: recurring format: /m, '"to create" too');
+  assert.doesNotMatch(text, /Trait 1|We are ___/, 'a row still holding the seed\'s blank says nothing yet');
+  assert.ok(text.split('\n').every(l => /^- \[(agreed|trying)\] /.test(l)), 'every row has its status');
+  assert.doesNotMatch(text, /Code: colours|Code: typeface|#FF2F89|Lilita One/, 'no brand look by default');
+  const look = db.brandText({ look: true });
+  assert.match(look, /^- \[agreed\] Code: colours: Cream #FCF1D4, ink #16100C, pink #FF2F89/m);
+  assert.match(look, /^- \[agreed\] Code: typeface: Lilita One for headlines, Onest for text/m);
+  db.run(`UPDATE brand_rules SET status = 'to confirm' WHERE section = 'Code: typeface'`);
+  assert.match(db.brandText({ look: true }), /^- \[trying\] Code: typeface: /m, 'the status is read, not assumed');
+  db.run(`UPDATE brand_rules SET status = 'ok' WHERE section = 'Code: typeface'`);
+  db.run(`UPDATE brand_rules SET rule = 'We are a group chat, not a menu.' WHERE section = 'Trait 1'`);
+  assert.match(db.brandText(), /^- \[trying\] Trait 1: We are a group chat, not a menu\./m, 'once written, it goes in');
+});
+
+test('who wears the brand look: a branded piece, or a campaign ad unless the team made it human', () => {
+  assert.deepEqual(['human', 'light', 'branded', null, 'nonsense'].map(b => claude.wantsBrandLook(b)), [false, false, true, false, false]);
+  assert.deepEqual(['human', 'light', 'branded', null].map(b => claude.wantsBrandLook(b, { campaign: true })), [false, true, true, true]);
+  assert.equal(claude.brandLookFor({ branding: 'light', ad_set_id: null }), false, 'an organic piece');
+  assert.equal(claude.brandLookFor({ branding: 'light', ad_set_id: 3 }), true, 'an ad video of a set');
+  assert.equal(claude.brandLookFor({ branding: 'human', ad_set_id: 3 }), false, 'the team made it human');
+  assert.equal(claude.brandLookFor(null), false);
+});
+
 test('the rulebook comes first and wins; the playbook gives methods; branding is a choice per piece, the anchor named when it has one', async () => {
   const sprint = { number: 2, core_message: 'The hardest part of food is choosing.', hypothesis: 'h', angles: '["a"]' };
   const concepts = await claude.generateConcepts({ sprint, rules: {}, angles: ['a'], brand: '- Voice: lowercase', radar: [], sections: ['Voice'] });
@@ -58,7 +87,8 @@ test('the rulebook comes first and wins; the playbook gives methods; branding is
   assert.doesNotMatch(c.system, /students in Amsterdam/, 'the audience comes from the ICP section');
   assert.match(c.system, /ICP section/);
   for (const { prompt } of [c, l]) {
-    assert.match(prompt, /^FeedMe rulebook \(the brand: it comes first, and it wins when anything below disagrees with it\):/);
+    assert.ok(prompt.startsWith(`${claude.RULEBOOK}\n`), 'the rulebook comes first');
+    assert.match(prompt, /\[agreed\]: the team agreed it for now, so keep it\. \[trying\]: a hypothesis, so lean on it, and explore past it/);
     assert.match(prompt, /Use its methods, not its example lines: never reuse an example's words or situation\. When it disagrees with the rulebook, the rulebook wins\./);
     assert.match(prompt, /Branding is a choice per piece: some pieces carry a FeedMe anchor, others are just relatable or funny, with little or no brand\. Both are fine; mix them\. Name the anchor when a piece has one\./);
     assert.doesNotMatch(prompt, /Before writing each piece, pick its anchor|could post with its own name on it is not done/, 'no piece has to be branded');

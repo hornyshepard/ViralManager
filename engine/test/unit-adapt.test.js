@@ -473,7 +473,8 @@ test('the chat: a request gets a plan and what Claude needs; saved, it becomes a
   assert.match(c.prompt, /"original": the saved video itself, its picture and its own sound, with the team's files and words on top/);
   assert.match(c.prompt, /still_at \(route "original" only\): when the team wants a picture, not a moving video/);
   assert.match(c.prompt, /BLOB, the illustrated mascot, appears only when the team asks for BLOB/);
-  assert.match(c.prompt, /- Caution: Reusing another creator's footage or audio: check the rights first\. The team decides\./, 'the brand notes have cautions, not red lines');
+  assert.match(c.prompt, /- \[trying\] Caution: Reusing another creator's footage or audio: check the rights first\. The team decides\./, 'the brand notes have cautions, not red lines');
+  assert.doesNotMatch(c.prompt, /Code: colours|Code: typeface/, 'the chat gets no brand look by default (the 90/10 rule)');
   assert.match(c.prompt, /mascot \(true only when the team asked for BLOB\)/);
   assert.match(c.prompt, /FEEDME BRAND NOTES \(facts and voice, for what the team leaves to you; the team's messages win over them\):\n- /);
   assert.doesNotMatch(c.prompt, /Creative playbook|Never copy the original's footage|Avoid:/, 'no playbook, no analysis "avoid" to outweigh the request');
