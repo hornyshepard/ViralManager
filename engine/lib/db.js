@@ -259,11 +259,19 @@ export function snapshotBrand(userId) {
 export const brandVersion = () => one('SELECT MAX(id) AS v FROM brand_versions').v;
 
 // Sections with no text yet (a new Offer or Audience section) stay out of the prompts and out of "rules used".
-export function brandText() {
-  return all(`SELECT * FROM brand_rules WHERE TRIM(rule) != '' ORDER BY position`).map(r => {
-    const ex = [r.yes_example && `YES: ${r.yes_example}`, r.no_example && `NO: ${r.no_example}`].filter(Boolean).join(' | ');
-    return `- ${r.section}: ${r.rule}${ex ? ` (${ex})` : ''}`;
-  }).join('\n');
+// The brand brain holds precedents, not rules (Dumitru, 7 Oct 2026), so each row reaches a prompt with its strength:
+// [strong precedent] (ok, fixed: "Agreed for now"), [experiment] (to confirm: "Trying") or [open] (to fill, to create).
+// A row still holding the seed's blank ("We are ___, not ___.") says nothing yet and stays out. The colours and the
+// typeface go only into prompts for a piece that wears the brand look, `look` (branded pieces and campaign ads: the 90/10
+// rule, 7 Oct 2026); the rest look hand-made.
+export const LOOK_SECTIONS = /^Code: (colou?rs?|typefaces?|fonts?)$/i;
+const STRENGTH = { ok: 'strong precedent', fixed: 'strong precedent', 'to confirm': 'experiment' };
+export function brandText({ look = false } = {}) {
+  return all(`SELECT * FROM brand_rules WHERE TRIM(rule) != '' ORDER BY position`)
+    .filter(r => !r.rule.includes('___') && (look || !LOOK_SECTIONS.test(r.section.trim()))).map(r => {
+      const ex = [r.yes_example && `YES: ${r.yes_example}`, r.no_example && `NO: ${r.no_example}`].filter(Boolean).join(' | ');
+      return `- [${STRENGTH[r.status] || 'open'}] ${r.section}: ${r.rule}${ex ? ` (${ex})` : ''}`;
+    }).join('\n');
 }
 
 // The rulebook's section names, in order, so Claude's "rules used" can be checked against them.

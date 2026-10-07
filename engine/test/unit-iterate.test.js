@@ -286,7 +286,7 @@ test('the prompt: the rulebook first, the parent\'s words and timing, the axis, 
     const [content] = calls;
     assert.equal(content[0].type, 'image', 'Claude sees the footage');
     const prompt = content.at(-1).text;
-    assert.match(prompt, /^FeedMe rulebook \(the brand: it comes first/);
+    assert.ok(prompt.startsWith(claude.RULEBOOK), 'the rulebook comes first');
     assert.ok(prompt.indexOf('- Voice: lowercase meme language') < prompt.indexOf('Creative playbook'), 'the rulebook before the playbook');
     assert.match(prompt, /0\.2-3 s \(white\): "the fridge won't decide"/);
     assert.match(prompt, /Write 2 variants of it\. Each changes one thing, the offer: the end card and one beat carry the sign-up voucher/);

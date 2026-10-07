@@ -213,7 +213,7 @@ test('the main prompts carry the team choices as preference, filled by their cal
   assert.equal(calls.length, 5);
   for (const p of calls) {
     assert.ok(p.includes(`RECENT TEAM CHOICES (follow their direction; these are preferences, not rules):\n${t}`));
-    assert.ok(p.indexOf('RECENT TEAM CHOICES') > p.indexOf('FeedMe rulebook'), 'after the rulebook, which still comes first');
+    assert.ok(p.indexOf('RECENT TEAM CHOICES') > p.indexOf('FeedMe brand brain'), 'after the brand brain, which still comes first');
   }
   calls.length = 0;
   await claude.writeLines({ sprint, brand: '- Voice: lowercase' });

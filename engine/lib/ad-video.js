@@ -107,7 +107,7 @@ export async function writeScript(id) {
     const kbNotes = kb.inspiration('script', [ad.hook, ad.primary_text, ad.headline, ad.creative?.brief, ad.angle].join(' '));
     const sc = await trace.context({ task: 'script', ref_id: set.radar_item_id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
-      const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
+      const out = await claude.writeScript({ concept, brand: brandText({ look: claude.brandLookFor(p) }), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
         source: adSource(ad, { examples: data.winning || [], unit: u }), anchor: production.anchorOf(ad), learnings: learningsText(), branding: production.brandingOf(p) });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
