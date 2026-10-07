@@ -8,11 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-nav-'));
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off', ENGINE_CREATOR_BASELINE: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_AUTO_DEVELOP: 'off', APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: '', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '',
-  PUBLIC_BASE_URL: 'http://localhost:0',
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 
 const { createApp } = await import('../server.js');
 const { run } = await import('../lib/db.js');

@@ -51,11 +51,7 @@ put('20-skills/copywriting/notes/CPY-0101-hookul-in-trei-secunde.md', zettel('CP
 put('20-skills/ai-marketing/notes/AIM-0101-chatbot.md', zettel('AIM-0101', 'ai-marketing', 'concept', 'Chatbotul predă unui om', 'Escaladare.', 'Definește pragul.'));
 put('10-sources/SRC-001-carte.md', '---\nid: SRC-001\ntitle: O carte\ntype: source\n---\n\n# O carte\n');
 
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off',
-  ENGINE_KB_DIR: kbDir, ENGINE_KB_SYNC: 'off', APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5',
-  TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_KB_DIR: kbDir, ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5' });
 // Claude is simulated; requests to the test server go through.
 const realFetch = globalThis.fetch;
 let claudeAnswer = null, lastPrompt = '';

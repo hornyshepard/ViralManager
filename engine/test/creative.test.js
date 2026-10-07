@@ -7,7 +7,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 process.env.ENGINE_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-creative-'));
-process.env.ENGINE_ENV_FILE = path.join(process.env.ENGINE_DATA_DIR, 'none.env');
 const pb = await import('../lib/playbook.js');
 const { lint, words, scriptIssues, BANNED, DEAD_OPENERS, BAIT } = await import('../lib/copylint.js');
 const { requiredSample } = await import('../lib/evaluate.js');

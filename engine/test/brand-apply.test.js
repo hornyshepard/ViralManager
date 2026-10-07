@@ -12,10 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = path.resolve(HERE, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-brand-apply-'));
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'),
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 const { one, all, run, snapshotBrand, brandVersion } = await import('../lib/db.js');
 const ba = await import('../scripts/brand-apply.js');
 

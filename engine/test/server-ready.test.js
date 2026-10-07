@@ -13,9 +13,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-server-'));
 const KEY = crypto.randomBytes(32).toString('base64');
 const SHARED = 'shared-password-for-tests';
 Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), APP_PASSWORD: SHARED, PUBLIC_BASE_URL: 'https://engine.example.test', ENGINE_SECRET_KEY: KEY,
-  TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', ANTHROPIC_API_KEY: '', ENGINE_SHARED_PASSWORD: '', ENGINE_CHROME_NO_SANDBOX: '',
+  ENGINE_DATA_DIR: dir, APP_PASSWORD: SHARED, PUBLIC_BASE_URL: 'https://engine.example.test', ENGINE_SECRET_KEY: KEY, ENGINE_SHARED_PASSWORD: '',
+  ENGINE_CHROME_NO_SANDBOX: '',
 });
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
