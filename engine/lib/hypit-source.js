@@ -94,7 +94,7 @@ export function references(script, shot, { mascot, index }) {
 export const personFlag = (script, shot, { mascot, index }) => hasPerson(script.locked, shot)
   || references(script, shot, { mascot, index }).some(r => r.person);
 
-// What each attached image is for, by its number in the order it is attached. A shot without a person is never told to
+// What each attached image is for, by its number in the order it is attached. A shot without a person is not told to
 // keep "the same people".
 const ROLES = {
   sheet: n => `Attached image ${n} is BLOB's reference sheet, one single character shown in 12 poses. Use only the drawing and draw exactly one BLOB; do not copy the sheet's props, symbols or grey background.`,
@@ -104,7 +104,7 @@ const ROLES = {
 };
 const COMPOSITION = 'The upper third of the frame stays calm and plain, a wall, a ceiling or the sky, with room for captions; faces and food sit in the lower two thirds, slightly off-centre.';
 const FOOD = 'The food is at true size next to a hand, a fork or a glass, natural, not over-styled, with visible moisture, steam, caramelised edges or crumbs where they fit; close food is seen three-quarter from slightly above.';
-// How the phone films. Never "seen from a phone held in one hand": the image model then draws the phone, or its frame,
+// How the phone films. Not "seen from a phone held in one hand": the image model then draws the phone, or its frame,
 // into the picture.
 const HELD = { handheld: 'Filmed handheld on a phone; the phone itself is not in the picture.', propped: 'Filmed on a phone propped on a nearby surface, at its height; the phone itself is not in the picture.' };
 // The people in a still look like people, not models (the team's verdict, 6 Oct 2026: generated people read "so AI").

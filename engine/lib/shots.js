@@ -117,7 +117,7 @@ export function feeling(names, emotion) {
   const [first, ...cues] = parts;
   const word = /^(a|an|the|his|her|their)\s/i.test(first) ? null : first;
   const said = word ? `${and(names)} ${names.length > 1 ? 'look' : 'looks'} ${word}` : `${and(names)} ${names.length > 1 ? 'show' : 'shows'} ${first}`;
-  return `${said}${cues.length ? `; ${cues.join(', ')}` : ''}. The reaction stays small and natural, never acted or posed.`;
+  return `${said}${cues.length ? `; ${cues.join(', ')}` : ''}. The reaction stays small and natural, not acted or posed.`;
 }
 
 // The prompt the video model gets for one shot, in a fixed slot order: the subject and its motion, the scene, the

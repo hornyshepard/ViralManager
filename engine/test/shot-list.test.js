@@ -124,13 +124,13 @@ test('one prompt builder: the page, shots.json and Seedance get the same clip pr
     + 'Everything else stays still; people, clothes, food, place and light stay exactly as in the first frame. Do not guess, invent, redesign, beautify or alter unclear or unseen details. '
     + 'Medium shot, static, handheld phone held still, slight sway, normal autofocus. '
     + 'The only light is a warm desk lamp from camera-left. '
-    + 'Sam looks bored; heavy eyelids, mouth flat. The reaction stays small and natural, never acted or posed. '
+    + 'Sam looks bored; heavy eyelids, mouth flat. The reaction stays small and natural, not acted or posed. '
     + 'Natural blinking, micro-expressions, subtle facial motion; no frozen stare, mannequin-like stillness or beauty filter. '
     + 'Real-time speed; no slow motion, cinematic feeling, film lighting, studio polish, drift, deformation or flicker. ' + shots.RULES);
   const third = shots.compose(sc, sc.shots[2]);
   assert.match(third, /^Sam leans in toward the fries, grinning\. /, 'only the opening shot says the action is already underway');
   assert.match(third, /Medium shot, slow push-in, handheld phone, slight sway, normal autofocus\./, 'the camera field reaches the model');
-  assert.match(third, /Sam looks delighted; eyes widen, a wide grin\. The reaction stays small and natural, never acted or posed\./, 'the feeling, then its cues as their own clause, asked small');
+  assert.match(third, /Sam looks delighted; eyes widen, a wide grin\. The reaction stays small and natural, not acted or posed\./, 'the feeling, then its cues as their own clause, asked small');
   assert.match(third, /no slow motion, cinematic feeling, film lighting, studio polish, beautified food, drift/, 'food in the shot: not beautified');
   assert.equal(shots.compose({ ...sc, locked: null }, sc.shots[0]), '');
 });
@@ -355,9 +355,9 @@ test('a shot without a person never takes a frame with a person, and a frame wit
 });
 
 test('the emotion reads as a sentence, its cues as their own clause, asked small and natural', () => {
-  assert.equal(shots.feeling(['Sam'], 'delighted, eyes widen, a wide grin'), 'Sam looks delighted; eyes widen, a wide grin. The reaction stays small and natural, never acted or posed.');
-  assert.equal(shots.feeling(['Sam'], 'bored: heavy eyelids'), 'Sam looks bored; heavy eyelids. The reaction stays small and natural, never acted or posed.');
-  assert.equal(shots.feeling(['Sam', 'Mila'], 'relieved.'), 'Sam and Mila look relieved. The reaction stays small and natural, never acted or posed.');
-  assert.equal(shots.feeling(['Sam'], 'a small smile'), 'Sam shows a small smile. The reaction stays small and natural, never acted or posed.', 'never "looks a small smile"');
+  assert.equal(shots.feeling(['Sam'], 'delighted, eyes widen, a wide grin'), 'Sam looks delighted; eyes widen, a wide grin. The reaction stays small and natural, not acted or posed.');
+  assert.equal(shots.feeling(['Sam'], 'bored: heavy eyelids'), 'Sam looks bored; heavy eyelids. The reaction stays small and natural, not acted or posed.');
+  assert.equal(shots.feeling(['Sam', 'Mila'], 'relieved.'), 'Sam and Mila look relieved. The reaction stays small and natural, not acted or posed.');
+  assert.equal(shots.feeling(['Sam'], 'a small smile'), 'Sam shows a small smile. The reaction stays small and natural, not acted or posed.', 'never "looks a small smile"');
   assert.equal(shots.feeling(['Sam'], ''), '');
 });
