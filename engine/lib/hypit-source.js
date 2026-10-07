@@ -59,6 +59,13 @@ const VIDEO_RULES = `Vertical 9:16. ${SOUND_RULE} No text, captions, logos or ph
 export const CLIP_GAIN = 0.7;
 export const UNDER_VOICE_GAIN = 0.35;
 export const CANVAS = { width: 1080, height: 1920 };
+// Where the words go, in % of the canvas: the beats, the end card, a long caption line and the spoken captions. The
+// layout pre-flight (lib/layout.js) measures the words inside these same frames.
+export const FRAMES = {
+  beat: { left: 8, top: 16, right: 88, bottom: 36 }, end: { left: 8, top: 17, right: 88, bottom: 29 },
+  caption: { left: 7, top: 12, right: 93, bottom: 40 }, spoken: { left: 8, top: 62, right: 88, bottom: 74 },
+};
+const frameSvml = (id, f) => `  <space:Frame id="${id}" within={vertical} left="${f.left}%" top="${f.top}%" right="${f.right}%" bottom="${f.bottom}%"/>`;
 
 // Plain sentences only: a "Label: value" line can come back drawn as text in the picture.
 const bare = s => String(s || '').trim().replace(/[.;,]+$/, '').replace(/:\s+/g, ', ');
@@ -218,9 +225,9 @@ function textBlock({ beats, end }, assets, look = 'tiktok-classic') {
   };
   const E = LOOKS[piece].end;
   const svml = `${faces.map(f => faceAsset(f, assets)).join('\n')}
-  <space:Frame id="beat-frame" within={vertical} left="8%" top="16%" right="88%" bottom="36%"/>
-  <space:Frame id="end-frame" within={vertical} left="8%" top="17%" right="88%" bottom="29%"/>
-  <space:Frame id="caption-frame" within={vertical} left="7%" top="12%" right="93%" bottom="40%"/>
+${frameSvml('beat-frame', FRAMES.beat)}
+${frameSvml('end-frame', FRAMES.end)}
+${frameSvml('caption-frame', FRAMES.caption)}
 ${used.map(lookStyles).join('\n')}
 ${pops ? `${POP}\n` : ''}  <typo:Track id="words" timeline={program.timeline}>
 ${beats.map(area).join('\n')}
@@ -272,8 +279,9 @@ ${picture}${cleanAudio ? `    <film:Track source={${cleanAudio}}/>\n` : ''}${sou
 
 // ---------------------------------------------------------------- the team's material on top (lib/material.js)
 // Where a picture goes, in % of the canvas: its frame keeps the file's own proportions, `size` sets its width (at most
-// 42% of the height), and the position keeps clear of TikTok's buttons on the right (the right 14%) and its caption at
-// the bottom (below 76%). The words stay above every picture. "full" covers the frame for the layer's window.
+// 42% of the height), and the position keeps clear of TikTok's header at the top (the top 10%: a top picture starts at 11%),
+// its buttons on the right (the right 14%) and its caption at the bottom (below 76%). The words stay above every picture.
+// "full" covers the frame for the layer's window.
 const LAYER_WIDTH = { small: 0.36, medium: 0.52, large: 0.76 };
 const LAYER_MAX_HEIGHT = 0.42;
 const pct = v => Math.round(v * 10) / 10;
@@ -299,7 +307,7 @@ export function layerFrame(l, canvas = CANVAS) {
   const H = (h / canvas.height) * 100;
   const [v, x] = l.position === 'center' ? ['center', 'center'] : l.position === 'top' || l.position === 'bottom' ? [l.position, 'center'] : String(l.position || 'center').split('-');
   const left = Math.max(2, x === 'left' ? 6 : x === 'right' ? 86 - W : 50 - W / 2);
-  const top = Math.max(2, v === 'top' ? 7 : v === 'bottom' ? 76 - H : 56 - H / 2);
+  const top = Math.max(2, v === 'top' ? 11 : v === 'bottom' ? 76 - H : 56 - H / 2);
   return { left: pct(left), top: pct(top), right: pct(Math.min(98, left + W)), bottom: pct(Math.min(98, top + H)) };
 }
 
@@ -471,7 +479,7 @@ function captionTrack(lines, end, { look = 'tiktok-classic', assets = '', declar
   const style = (id, fill) => `  <typo:Style id="${named(k, id)}" recipe={look.text.${named(k, 'spoken')}} font={${S.face}}>
 ${shadowOf(S.shadow)}${strokeOf(S.stroke)}    <typo:Fill color="${fill}"/>
   </typo:Style>`;
-  return `${declared.includes(S.face) ? '' : `${faceAsset(S.face, assets)}\n`}${pop && !declared.includes('pop') ? `${POP}\n` : ''}  <space:Frame id="spoken-frame" within={vertical} left="8%" top="62%" right="88%" bottom="74%"/>
+  return `${declared.includes(S.face) ? '' : `${faceAsset(S.face, assets)}\n`}${pop && !declared.includes('pop') ? `${POP}\n` : ''}${frameSvml('spoken-frame', FRAMES.spoken)}
 ${style('spoken', S.fill)}
 ${style('spoken-now', S.now)}
   <typo:Track id="captions" timeline={program.timeline}>

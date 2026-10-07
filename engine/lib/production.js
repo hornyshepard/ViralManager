@@ -38,7 +38,8 @@ import * as endClip from './end-clip.js';
 import * as material from './material.js';
 import * as clean from './clean.js';
 import { recordOverride } from './overrides.js';
-import { FONT_FILES } from './text-looks.js';
+import { FONT_FILES, lookFor } from './text-looks.js';
+import * as layout from './layout.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -389,16 +390,68 @@ const fail = (id, e) => { log(id, e.message); run(`UPDATE productions SET status
 // The team's material on top (lib/material.js): placed from the production's adaptation, timed to its length, and
 // recorded on the production. A variant keeps the layers its parent had. Files that are gone are left out.
 const stillOf = p => { const t = json(p?.upload_meta, {})?.still; return typeof t === 'number' ? t : null; };
-function layersOf(p, duration) {
+// plannedLayers reads them without recording them (the layout pre-flight, before a build).
+function plannedLayers(p, duration) {
   const found = p.radar_item_id && p.adaptation !== null && !p.parent_id ? adaptationOf(one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id), p.adaptation) : null;
   const layers = p.parent_id ? (json(p.layers, []) || []).filter(l => l.start < duration - 0.3 && (!l.file || fs.existsSync(path.join(UPLOAD_DIR, path.basename(l.file)))))
     .map(l => ({ ...l, end: Math.min(l.end, duration) }))
     : material.layersFor(p.radar_item_id, found?.adaptation, duration, { still: stillOf(p) !== null });
   // On a still whose old words are painted out already (fetchOriginal), the new words need no box of their own.
-  const out = json(p.upload_meta, {})?.erased
+  return json(p.upload_meta, {})?.erased
     ? layers.map(l => (l.kind === 'text' ? { ...l, bg: '' } : l.over?.length && l.style !== 'card' ? { ...l, bg: '', cleared: true } : l)) : layers;
+}
+function layersOf(p, duration) {
+  const out = plannedLayers(p, duration);
   run('UPDATE productions SET layers = ? WHERE id = ?', out.length ? JSON.stringify(out) : null, p.id);
   return out;
+}
+
+// ---------------------------------------------------------------- the layout pre-flight (lib/layout.js)
+// Where the words and the team's pictures land on a video piece, before any paid build and on its page: technical hints
+// with a fix each, never a block. Faces are looked for in the footage the words go over (the upload, the original, the
+// footage without text of a generated video once it exists) at each text's middle, and in the team's photos.
+const MAX_FACE_LOOKS = 8;
+export async function layoutCheck(p) {
+  if (!p || !['generate', 'upload', 'variant'].includes(p.kind)) return [];
+  const sc = p.kind === 'generate' ? json(p.script, null) : null;
+  const overlay = p.kind === 'generate' ? null : json(p.overlay, null);
+  if (p.kind === 'generate' ? !sc?.locked : !overlay) return [];
+  const clip = p.kind === 'generate' && p.status !== 'done' && wantsEndClip(p) ? endClip.current() : null;
+  const duration = p.kind === 'generate' ? (p.status === 'done' ? lengthOf(p) : hypitSource.totalLength(sc, clip)) : Number(p.duration) || 0;
+  const words = p.kind === 'generate' ? hypitSource.textLayers(sc.beats, sc.cta, duration) : hypitSource.textLayers(overlay.beats, overlay.cta, duration);
+  let layers = [];
+  try { layers = p.layers ? json(p.layers, []) || [] : plannedLayers(p, Number(p.kind === 'generate' ? sc.duration : duration)); } catch { layers = []; }
+  const shots = p.kind === 'generate' ? (sc.shots || []).map(s => ({ start: s.start, end: s.end, usd: shotlist.billed(s) * RATES.second + RATES.image })) : [];
+  const plan = layout.planOf({ beats: words.beats, end: words.end, layers, shots, look: lookFor(brandingOf(p)) });
+
+  const faces = [];
+  if (layout.canFindFaces()) {
+    const meta = json(p.upload_meta, {}) || {};
+    const kept = json(p.outputs, []).find(o => o.kind === 'footage');
+    const footage = p.upload ? path.join(UPLOAD_DIR, path.basename(p.upload)) : kept ? path.join(UPLOAD_DIR, kept.file) : null;
+    const size = p.upload ? { w: meta.width, h: meta.height } : { w: hypitSource.CANVAS.width, h: hypitSource.CANVAS.height };
+    const full = { left: 0, top: 0, right: 100, bottom: 100 };
+    if (footage && (p.upload_kind === 'photo' || stillOf(p) !== null)) {
+      // One picture for the whole piece: a photo, or a still of the original.
+      const found = p.upload_kind === 'photo' ? await layout.facesIn(footage) : await layout.facesIn(footage, { at: 0 });
+      for (const f of found) faces.push({ box: layout.placeFace(f, size, full), start: 0, end: duration, where: 'the picture' });
+    } else if (footage) {
+      // Moving footage: the frame in the middle of each text, for that text's time.
+      const at = t => Math.round(((t.start + t.end) / 2) * 2) / 2;
+      for (const time of [...new Set(plan.texts.map(at))].slice(0, MAX_FACE_LOOKS)) {
+        const found = await layout.facesIn(footage, { at: time });
+        for (const t of plan.texts.filter(x => at(x) === time)) {
+          for (const f of found) faces.push({ box: layout.placeFace(f, size, full), start: t.start, end: t.end, where: 'the footage' });
+        }
+      }
+    }
+    for (const pic of plan.pictures.filter(x => x.kind === 'photo' && x.file).slice(0, MAX_FACE_LOOKS)) {
+      for (const f of await layout.facesIn(path.join(UPLOAD_DIR, path.basename(pic.file)))) {
+        faces.push({ box: layout.placeFace(f, { w: pic.width, h: pic.height }, pic.box, ['plain', 'fit'].includes(pic.style) ? 'contain' : 'cover'), start: pic.start, end: pic.end, where: pic.label });
+      }
+    }
+  }
+  return layout.check(plan, { faces });
 }
 
 // With a voice, its own small build comes first (lib/voice.js make), and the video plays the exported lines.

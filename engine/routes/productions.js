@@ -20,6 +20,7 @@ import * as overrides from '../lib/overrides.js';
 import { spawn } from '../lib/jobs.js';
 import { briefView, mediaList } from '../lib/adapt.js';
 import * as reframe from '../lib/reframe.js';
+import { canFindFaces } from '../lib/layout.js';
 import { voiceCard, voiceCost } from './voice.js';
 import { draftCard } from './posting.js';
 import { readySection, hooksForm } from './batch.js';
@@ -210,6 +211,19 @@ function outputsView(p) {
 
 // The checks of the finished videos (lib/qa.js), with the contact sheet. They never block anything.
 const CHECK = { pass: 'ok', warn: 'warn', fail: 'bad', info: 'muted' };
+// The layout pre-flight (lib/layout.js): technical hints on where the words and pictures land, each with a fix. They
+// never stop anything: the team fixes them or uses the piece as it is.
+function layoutView(p, hints) {
+  const paid = p.kind === 'generate' && p.status !== 'done';
+  return html`<section class="card" id="layout"><div class="card-head"><h2>Layout check</h2>
+    <span class="pill ${hints.length ? 'warn' : 'ok'}">${hints.length ? `${hints.length} hint${hints.length > 1 ? 's' : ''}` : 'clear'}</span></div>
+    ${hints.length ? html`<p class="small muted">Where the words and pictures land${paid ? ', checked before anything is paid' : ''}. These are technical hints: fix them${paid ? ' in the shot list' : ' and make it again'}, or use it as it is. You decide.</p>
+      <ul class="small">${hints.map(h => html`<li>${h.what} <span class="muted">Fix: ${h.fix}</span></li>`)}</ul>`
+    : html`<p class="small muted">The words and pictures sit clear of TikTok's header, caption and buttons, of each other${canFindFaces() ? ' and of faces' : ''}.</p>`}
+    ${canFindFaces() ? '' : html`<p class="small muted">Faces are looked for on macOS only (Vision); this machine skips that part.</p>`}
+  </section>`;
+}
+
 function checksView(p) {
   const rec = json(p.qa, null);
   if (!rec) return '';
@@ -391,9 +405,10 @@ productions.get('/productions', requireUser, (req, res) => {
     </tbody></table></div>${list.length ? '' : html`<p class="muted">Nothing made yet. Open a Radar save and write the shot list for one of its adaptations.</p>`}</section>`, { refresh: queueActive() ? 5 : 0 }));
 });
 
-productions.get('/productions/:id', requireUser, (req, res) => {
+productions.get('/productions/:id', requireUser, async (req, res) => {
   const p = production.get(req.params.id);
   if (!p) return res.status(404).send('Not found');
+  const hints = await production.layoutCheck(p).catch(() => []);
   const admin = req.user.role === 'admin';
   const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
   const ad = json(p.brief, null);
@@ -435,6 +450,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
         ${warnings.length ? html`<details><summary class="small">${warnings.length} copy and realism check${warnings.length > 1 ? 's' : ''} (warnings: read them before generating)</summary><ul class="small muted">${warnings.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
       </section>
+      ${sc?.locked ? layoutView(p, hints) : ''}
       ${voiceCard(p, sc)}
       ${sc && ['draft', 'error'].includes(p.status) && !waiting && p.script_status === 'done' ? html`<section class="card"><h2>Generate the video</h2>
         <p>About <b>${usd(est.usd)}</b> on Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video with its own sound (Seedance 2.0 Mini at 720p, ${usd(production.RATES.second)}/s; Cloudflare lists no extra charge for the sound; every shot is paid for at least ${shotlist.BILLED_MIN} s)${est.characters ? html`, and a voice of ${est.characters} characters (${p.voice_id}, inworld/tts-2, ${voiceCost(est.voiceUsd)})` : ''}. It renders at 1080×1920.
@@ -446,7 +462,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         : html`<form method="post" action="/productions/${p.id}/generate" class="stack">
             ${endClip.current() ? html`<label class="check"><input type="checkbox" name="end_clip" value="1" ${production.wantsEndClip(p) ? raw('checked') : ''}> Add the brand end clip (${endClip.current().duration} s, no extra charge)</label>
               <input type="hidden" name="end_clip_box" value="1">` : ''}
-            <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve spending about ${usd(est.usd)} from the Cloudflare credits</label>
+            <label class="check"><input type="checkbox" name="confirm" value="1" required> ${hints.length ? html`Use anyway, with the ${hints.length} layout hint${hints.length > 1 ? 's' : ''} above: ` : ''}I approve spending about ${usd(est.usd)} from the Cloudflare credits</label>
             <button class="primary">Generate the video</button></form>`}
         <p class="small muted">No automatic retries: a failed shot is reported, and a new attempt pays again for what ran.</p></section>` : ''}` : html`
       <section class="card"><h2>${p.kind === 'variant' ? 'The footage and the new words' : production.sourceLabel(p)}</h2>
@@ -455,7 +471,8 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         ${overlay ? html`<h3>The words</h3><ul class="plain">${overlay.beats.map(b => html`<li>${b.start}–${b.end} s · <span class="${['pink', 'coral'].includes(b.style) ? 'coral-text' : ''}">${b.text}</span></li>`)}</ul>
           <p>${overlay.cta ? html`<b>End card:</b> ${overlay.cta} · ` : ''}<b>Caption:</b> ${overlay.caption || '–'}</p>
           ${overlay.fit_note ? html`<p class="small warn-text">${overlay.fit_note}</p>` : ''}` : ''}
-      </section>`}
+      </section>
+      ${overlay && ['upload', 'variant'].includes(p.kind) ? layoutView(p, hints) : ''}`}
     ${ad?.from === 'concept' ? conceptBrief(ad) : ad?.from === 'ad' ? adBrief(p, ad) : ad ? briefView(ad) : ''}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
       ${admin && !busy ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this production and its files</button></form>` : ''}</section>
