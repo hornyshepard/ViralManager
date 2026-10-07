@@ -62,34 +62,53 @@ const sentence = s => { const t = bare(s); return t ? `${t}.` : ''; };
 const lower = s => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
 const and = xs => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0] || '');
-const hasPerson = (lock, shot) => (lock?.cast || []).some(x => !x.mascot && shot.uses.includes(x.name));
+export const hasPerson = (lock, shot) => (lock?.cast || []).some(x => !x.mascot && (shot?.uses || []).includes(x.name));
 
 // The images attached to a shot's first frame, in order: BLOB's sheet when BLOB is in the shot, then from shot 2 on the
 // first frame of shot 1 (the place, the light), then the first frame of the shot just before when the two share a
 // person or a dish, so a frame is chained on its neighbour and not only on the first. Nano Banana Pro takes up to 3.
+// A frame that shows a person is attached only to a shot that shows a person: the image model copies people from its
+// references, and a face in a first frame sent to Seedance without the person flag is refused as private information
+// (production #25, 6 Oct 2026: shot 4, "an empty pale background", took frame 1 as "world", with "the same people").
+// Each reference says whether its frame shows a person (`person`), so the flag can follow it (personFlag).
 export function references(script, shot, { mascot, index }) {
+  const lock = script.locked;
   const prev = index > 0 ? script.shots[index - 1] : null;
+  const first = script.shots[0];
+  const person = hasPerson(lock, shot);
+  const fits = from => person || !hasPerson(lock, from);
   const out = [];
-  if (mascot && shot.uses.includes(MASCOT)) out.push({ image: 'blob-sheet', role: 'sheet' });
-  if (index === 1) out.push({ image: 'frame-1.image', role: 'previous' });
+  if (mascot && shot.uses.includes(MASCOT)) out.push({ image: 'blob-sheet', role: 'sheet', person: false });
+  if (index === 1 && fits(first)) out.push({ image: 'frame-1.image', role: 'previous', person: hasPerson(lock, first) });
   if (index > 1) {
     const chained = prev.uses.some(u => u !== MASCOT && shot.uses.includes(u));
-    out.push({ image: 'frame-1.image', role: chained ? 'place' : 'world' });
-    if (chained) out.push({ image: `frame-${index}.image`, role: 'previous' });
+    if (fits(first)) out.push({ image: 'frame-1.image', role: chained || !person ? 'place' : 'world', person: hasPerson(lock, first) });
+    if (chained && fits(prev)) out.push({ image: `frame-${index}.image`, role: 'previous', person: hasPerson(lock, prev) });
   }
   return out;
 }
 
-// What each attached image is for, by its number in the order it is attached.
+// Seedance's person flag for a shot's first frame: on when the shot shows a locked person, or when any frame it was drawn
+// from shows one. A frame that may show a person never goes without it (the Provider then takes ByteDance's virtual
+// avatar route, which accepts a generated face).
+export const personFlag = (script, shot, { mascot, index }) => hasPerson(script.locked, shot)
+  || references(script, shot, { mascot, index }).some(r => r.person);
+
+// What each attached image is for, by its number in the order it is attached. A shot without a person is never told to
+// keep "the same people".
 const ROLES = {
   sheet: n => `Attached image ${n} is BLOB's reference sheet, one single character shown in 12 poses. Use only the drawing and draw exactly one BLOB; do not copy the sheet's props, symbols or grey background.`,
   world: n => `Attached image ${n} is the first frame of shot 1 of this video. Keep its place, light and palette, and the same people and clothes.`,
   place: n => `Attached image ${n} is the first frame of shot 1 of this video. Keep its place, light and palette.`,
-  previous: (n, index) => `Attached image ${n} is the first frame of shot ${index}, the shot just before this one. Keep the same ${index === 1 ? 'people, clothes, food, props, place, light and palette' : 'people, clothes, food and props'}.`,
+  previous: (n, index, person) => `Attached image ${n} is the first frame of shot ${index}, the shot just before this one. Keep the same ${[person && 'people, clothes', 'food', 'props', index === 1 && 'place, light', index === 1 && 'palette'].filter(Boolean).join(', ').replace(/, ([^,]+)$/, ' and $1')}.`,
 };
 const COMPOSITION = 'The upper third of the frame stays calm and plain, a wall, a ceiling or the sky, with room for captions; faces and food sit in the lower two thirds, slightly off-centre.';
 const FOOD = 'The food is at true size next to a hand, a fork or a glass, natural, not over-styled, with visible moisture, steam, caramelised edges or crumbs where they fit; close food is seen three-quarter from slightly above.';
-const HELD = { handheld: 'Seen from a phone held in one hand.', propped: 'Seen from a phone propped on a nearby surface, at its height.' };
+// How the phone films. Never "seen from a phone held in one hand": the image model then draws the phone, or its frame,
+// into the picture.
+const HELD = { handheld: 'Filmed handheld on a phone; the phone itself is not in the picture.', propped: 'Filmed on a phone propped on a nearby surface, at its height; the phone itself is not in the picture.' };
+// The people in a still look like people, not models (the team's verdict, 6 Oct 2026: generated people read "so AI").
+export const ORDINARY = 'Everyone looks ordinary, with real skin texture, pores and small flaws, not model-like, not retouched.';
 
 // The still a shot opens on: only its first instant, with the looks from the lock, the place, its everyday objects
 // and its one light. The motion that follows is the clip's prompt (shotPrompt), which leaves the looks to this frame.
@@ -100,12 +119,13 @@ export function framePrompt(script, shot, { mascot, index }) {
   const end = bare(prev?.end_state);
   const named = new Set((lock?.cast || []).concat(lock?.food || []).map(x => x.name));
   return [CAPTURE, HELD[captureOf(lock?.capture)],
-    ...references(script, shot, { mascot, index }).map((r, k) => ROLES[r.role](k + 1, index)),
+    ...references(script, shot, { mascot, index }).map((r, k) => ROLES[r.role](k + 1, index, r.person && hasPerson(lock, shot))),
     mascot && shot.uses.includes(MASCOT) ? MASCOT_LOOK : '',
     shot.opening ? `The frame shows only the first instant of the shot. ${sentence(shot.opening)}`
       : `The frame shows only the first instant of this action, as it starts. ${sentence(shot.prompt)}`,
     end && `At the end of the shot before, ${named.has(end.split(/[\s,]/)[0]) ? end : lower(end)}.`,
     ...people(lock, shot).map(x => `${x.name} is ${lower(bare(x.look))}.`),
+    people(lock, shot).length ? ORDINARY : '',
     ...foods(lock, shot).map(x => `The ${x.name.replace(/^the\s+/i, '')} ${/[^s]s$/i.test(x.name) ? 'are' : 'is'} ${lower(bare(x.look))}.`),
     lock?.scene?.place && `The place is ${lower(bare(lock.scene.place))}.`,
     props.length && `${upper(and(props.map(bare)))} ${props.length > 1 ? 'are' : 'is'} in view.`,
@@ -473,7 +493,7 @@ ${shots.map((s, i) => `    <audio:Item id="shot-${i + 1}-${id}" source={shot-${i
   <nano:ProImage id="frame-${n}" prompt={frame-${n}-prompt} aspect-ratio="9:16" resolution="2K" output-format="jpg"${refs.length ? `>\n${refs.join('\n')}\n  </nano:ProImage>` : '/>'}
   <text:Value id="shot-${n}-prompt">${esc(shotPrompt(script, s))}</text:Value>
   <seedance:FrameVideo id="shot-${n}" model="mini" prompt={shot-${n}-prompt} duration="${billed(s)}" resolution="${resolution}" aspect-ratio="9:16"
-    generate-audio="true" first-frame={frame-${n}.image} first-frame-person-reference="${hasPerson(script.locked, s)}"/>`);
+    generate-audio="true" first-frame={frame-${n}.image} first-frame-person-reference="${personFlag(script, s, { mascot, index: i })}"/>`);
   });
   parts.push(`  <time:Clock id="clock" frame-rate="30"/>
   <time:Timeline id="program" clock={clock} end="${secs(total)}"/>
