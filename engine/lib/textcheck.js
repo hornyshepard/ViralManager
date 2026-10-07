@@ -11,7 +11,7 @@
 // previews) only the local checks run. Caught on real pieces: "let surprise me choose" (static #14) and "you finding
 // about the FeedMe App" (the words over the picture of #21 and #23).
 import crypto from 'node:crypto';
-import { db, one, all, run, json } from './db.js';
+import { db, one, all, run, json, strengthOf } from './db.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import * as trace from './trace.js';
@@ -160,7 +160,8 @@ const FULL_NAME = NAME.full;   // feedmeplzthanks: one word, lowercase, with "pl
 
 // How a piece is written: its casing (most lines start in lowercase, or with a capital), the name's spellings, the hook's
 // first-line length, and whether a line is in Title Case. A button, a big number and the tagline do not count.
-function styleOf(items) {
+// lib/precedents.js reads the same, so the Brand brain's voice evidence and these hints always count alike.
+export function styleOf(items) {
   const lines = items.filter(x => !['cta', 'big'].includes(x.role) && x.text.toLowerCase() !== NAME.tagline.toLowerCase())
     .map(x => x.text.replace(/^[^\p{L}]+/u, '')).filter(t => t && !/^I\b/.test(t) && !nameMentions(t).some(n => t.startsWith(n.s)));
   const lower = lines.filter(t => /^\p{Ll}/u.test(t)).length;
@@ -191,8 +192,10 @@ export function precedents() {
     .filter(x => x.casing || x.names.length || x.hookWords !== null);
   // The brand brain's Voice entry, with its strength: a precedent too, when nothing is posted yet.
   const v = one(`SELECT rule, status FROM brand_rules WHERE section = 'Voice'`);
-  const lean = /\blower-?case\b/i.test(v?.rule || '') ? 'lowercase' : /\bsentence case\b/i.test(v?.rule || '') ? 'capital' : null;
-  return { basis, pieces, voice: { lean, strength: ['ok', 'fixed'].includes(v?.status) ? 'a strong precedent' : v?.status === 'to confirm' ? 'an experiment' : 'open' } };
+  // A Voice entry the team marked "didn't work" leans nowhere.
+  const strength = strengthOf(v?.status);
+  const lean = strength === 'didnt_work' ? null : /\blower-?case\b/i.test(v?.rule || '') ? 'lowercase' : /\bsentence case\b/i.test(v?.rule || '') ? 'capital' : null;
+  return { basis, pieces, voice: { lean, strength: { strong: 'a strong precedent', experiment: 'an experiment' }[strength] || 'open' } };
 }
 
 const CASING = { lowercase: 'lowercase', capital: 'a capital' };

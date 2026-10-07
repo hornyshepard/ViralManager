@@ -1,12 +1,14 @@
 // Proposals for the Brand brain (5 Oct 2026: the brand is found over time, and people decide). The system proposes a
-// change to one rule, or a new section; a person uses it, edits it in the rule's form, or dismisses it. Nothing
-// reaches the rulebook without that click, and a used proposal is "to confirm" (Trying): only a person's own edit
-// makes a rule "ok". Proposals come from the audit of 5 Oct 2026 (system/BRAND-BRAIN-PROPOSAL.json, loaded with a
-// button) or from the team's own choices (lib/decisions.js, one Claude call a person starts).
+// change to one precedent (a brand brain entry), or a new one; a person uses it, edits it in the entry's form, or
+// dismisses it. Nothing reaches the brand brain without that click, and a used proposal is "to confirm" (an experiment):
+// only a person's own edit makes an entry a strong precedent. How each one was decided (decided_how: use, edit, dismiss)
+// is the team's reaction, shown with the entry as evidence (lib/precedents.js). Proposals came from the audit of 5 Oct
+// 2026 (system/BRAND-BRAIN-PROPOSAL.json, loaded on the live brand brain) and come from the team's own choices
+// (lib/decisions.js, one Claude call a person starts).
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, modes } from './config.js';
-import { db, one, all, run, tx, snapshotBrand } from './db.js';
+import { db, one, all, run, tx, snapshotBrand, addColumn } from './db.js';
 import * as claude from './claude.js';
 import * as trace from './trace.js';
 import { teamChoices } from './decisions.js';
@@ -16,6 +18,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS brand_proposals (
   yes_example TEXT NOT NULL DEFAULT '', no_example TEXT NOT NULL DEFAULT '', why TEXT, evidence TEXT, source TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending', created_at TEXT DEFAULT CURRENT_TIMESTAMP, decided_by INTEGER, decided_at TEXT
 )`);
+// How a person decided it: 'use' (as proposed), 'edit' (their own words, saved in the entry's form) or 'dismiss'.
+addColumn('brand_proposals', 'decided_how', 'TEXT');
 
 export const AUDIT_SOURCE = 'audit, 5 Oct 2026';
 export const LEARNED_SOURCE = 'learned from your choices';
@@ -51,12 +55,12 @@ function open(id) {
   return p;
 }
 
-// "Use": the proposal goes into its rule (an empty text or example keeps the rule's own), as "to confirm" (Trying),
-// and the rulebook gets a new version, as Save does. A proposal for a new section adds it at the end.
+// "Use": the proposal goes into its entry (an empty text or example keeps the entry's own), as "to confirm" (an
+// experiment), and the brand brain gets a new version, as Save does. A proposal for a new section adds it at the end.
 export function use(id, userId = null) {
   return tx(() => {
     const p = open(id);
-    if ([p.text, p.yes_example, p.no_example].some(v => v.includes('[demo]'))) throw new Error('Demo text never goes into the rulebook.');
+    if ([p.text, p.yes_example, p.no_example].some(v => v.includes('[demo]'))) throw new Error('Demo text never goes into the brand brain.');
     let ruleId = p.rule_id;
     const rule = ruleId ? one('SELECT * FROM brand_rules WHERE id = ?', ruleId) : null;
     if (ruleId && !rule) throw new Error('Its rule was removed. Dismiss it.');
@@ -68,27 +72,26 @@ export function use(id, userId = null) {
       ruleId = Number(run(`INSERT INTO brand_rules (position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, 'to confirm')`,
         pos, p.section, p.text, p.yes_example, p.no_example).lastInsertRowid);
     }
-    run(`UPDATE brand_proposals SET status = 'used', rule_id = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?`, ruleId, userId, p.id);
+    run(`UPDATE brand_proposals SET status = 'used', decided_how = 'use', rule_id = ?, decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?`, ruleId, userId, p.id);
     return { ruleId, version: snapshotBrand(userId) };
   });
 }
 
 export function dismiss(id, userId = null) {
   const p = open(id);
-  run(`UPDATE brand_proposals SET status = 'dismissed', decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?`, userId, p.id);
+  run(`UPDATE brand_proposals SET status = 'dismissed', decided_how = 'dismiss', decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?`, userId, p.id);
 }
 
-// After "Edit", a person saved the rule's form with the proposal's words in it: the proposal is used, by their edit.
+// After "Edit", a person saved the entry's form with the proposal's words in it: the proposal is used, by their edit.
 export function editedIn(id, userId = null) {
-  run(`UPDATE brand_proposals SET status = 'used', decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'`, userId, Number(id));
+  run(`UPDATE brand_proposals SET status = 'used', decided_how = 'edit', decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'`, userId, Number(id));
 }
 
 // ---------------------------------------------------------------- the audit of 5 Oct 2026
-// Loaded once, when a person clicks "Load the 5 Oct proposals". A button rather than a start-up import: nothing is
-// written to the live database without someone asking, a fresh or test database stays empty, and it is the same click
-// on every machine. A row matches its rule by id and section, or by section; rows that match nothing are skipped.
+// Loaded once on the live brand brain (5 Oct 2026). Its button is gone (7 Oct 2026): the audit was FeedMe's, for that
+// day, and a fresh database stays empty. loadAudit stays for code that needs it (the tests). A row matches its entry by
+// id and section, or by section; rows that match nothing are skipped.
 export const auditLoaded = () => Boolean(one('SELECT id FROM brand_proposals WHERE source = ? LIMIT 1', AUDIT_SOURCE));
-export const auditAvailable = (file = AUDIT_FILE) => fs.existsSync(file) && !auditLoaded();
 
 export function loadAudit(file = AUDIT_FILE) {
   if (auditLoaded()) return { added: 0, skipped: 0, already: true };

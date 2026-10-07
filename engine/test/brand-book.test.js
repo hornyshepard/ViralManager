@@ -56,7 +56,7 @@ test('the kit: colours, typefaces, the face as the monogram, the name and where 
   for (const t of not) assert.ok(!book.asksForKit(t), t);
 });
 
-test('the Brand book tab shows the kit and the chapters; the rulebook tab says it steers the work', async () => {
+test('the Brand book tab shows the kit and the chapters, next to the Precedents tab', async () => {
   const server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   try {
@@ -65,13 +65,13 @@ test('the Brand book tab shows the kit and the chapters; the rulebook tab says i
     const cookie = r.headers.get('set-cookie').split(';')[0];
     const get = u => fetch(`${base}${u}`, { redirect: 'manual', headers: { cookie } });
     const pageText = await (await get('/brand/book')).text();
-    assert.match(pageText, /<nav class="tabs" aria-label="Section"><a href="\/brand" ?>Rulebook<\/a><a href="\/brand\/book" aria-current="page">Brand book<\/a><\/nav>/);
-    assert.match(pageText, /It is not in the rulebook, so it never decides how a save is adapted or produced\./);
+    assert.match(pageText, /<nav class="tabs" aria-label="Section"><a href="\/brand" ?>Precedents<\/a><a href="\/brand\/book" aria-current="page">Brand book<\/a><\/nav>/);
+    assert.match(pageText, /It is not a precedent, so it never decides how a save is adapted or produced\./);
     assert.match(pageText, /<b>Pink<\/b> #FF2F89/);
     assert.match(pageText, /src="\/static\/feedme\/face\.svg"/);
     assert.match(pageText, /src:url\('\/static\/fonts\/LilitaOne-Regular\.ttf'\)/);
     assert.match(pageText, /<summary><b>Imagery<\/b> <span class="muted small">p\. 21-24, 36-37<\/span><\/summary>/);
-    assert.match(await (await get('/brand')).text(), /<a href="\/brand" aria-current="page">Rulebook<\/a><a href="\/brand\/book" ?>Brand book<\/a>/);
+    assert.match(await (await get('/brand')).text(), /<a href="\/brand" aria-current="page">Precedents<\/a><a href="\/brand\/book" ?>Brand book<\/a>/);
     const j = await (await get('/brand/book.json')).json();
     assert.equal(j.colours.pink, '#FF2F89');
     assert.equal(j.fonts.display.url, '/static/fonts/LilitaOne-Regular.ttf');

@@ -1,7 +1,8 @@
-// The living Brand brain (5 Oct 2026: the brand is found over time; people decide and always have a veto):
-// every rule is a working draft ("Trying" or "Agreed for now"), suggestions wait under their rule to be used, edited
-// or dismissed (lib/proposals.js), and what the team chose (lib/decisions.js) reaches the prompts as preference and
-// becomes suggestions only when a person clicks. Claude is simulated (real mode, fake answers), so the prompts can be read.
+// The living Brand brain (5 Oct 2026: the brand is found over time; people decide and always have a veto; 7 Oct: no
+// rules, only precedents): every entry has a strength (Strong precedent, Experiment, Open, Didn't work), suggestions wait
+// under their entry to be used, edited or dismissed (lib/proposals.js), and what the team chose (lib/decisions.js) reaches
+// the prompts as preference and becomes suggestions only when a person clicks. Claude is simulated (real mode, fake
+// answers), so the prompts can be read.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -39,7 +40,7 @@ const { createApp } = await import('../server.js');
 const proposals = await import('../lib/proposals.js');
 const decisions = await import('../lib/decisions.js');
 const jobs = await import('../lib/jobs.js');
-const { ruleLabel, LEAD } = await import('../routes/brand.js');
+const { strengthLabel, LEAD } = await import('../routes/brand.js');
 
 let server, base;
 const cookies = {};
@@ -58,25 +59,28 @@ const post = (u, body = {}, uid = 1) => fetch(base + u, { method: 'POST', redire
 const waitFor = async (fn, ms = 3000) => { const t = Date.now(); while (!fn()) { if (Date.now() - t > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 20)); } };
 const ruleOf = section => one('SELECT * FROM brand_rules WHERE section = ? ORDER BY position LIMIT 1', section);
 
-test('the labels: every rule is Trying or Agreed for now, and the database keeps its values', async () => {
-  assert.deepEqual(['to confirm', 'to fill', 'to create', 'ok', 'fixed'].map(ruleLabel), ['Trying', 'Trying', 'Trying', 'Agreed for now', 'Agreed for now']);
+test('the labels: every entry shows its strength, in the prompts\' words, and the database keeps its values', async () => {
+  assert.deepEqual(['to confirm', 'to fill', 'to create', 'ok', 'fixed', 'did not work', ''].map(strengthLabel),
+    ['Experiment', 'Open', 'Open', 'Strong precedent', 'Strong precedent', "Didn't work", 'Open']);
   const page = (await get('/brand')).text;
   assert.ok(page.includes(LEAD), 'the plain line at the top');
-  assert.match(page, /<option value="to fill" selected>Trying<\/option>/, 'a "to fill" row keeps its value');
-  assert.match(page, /<option value="fixed" selected>Agreed for now<\/option>/, 'a "fixed" row keeps its value');
+  assert.match(page, /<option value="to fill" selected>Open<\/option>/, 'a "to fill" row keeps its value');
+  assert.match(page, /<option value="fixed" selected>Strong precedent<\/option>/, 'a "fixed" row keeps its value');
+  assert.match(page, /<option value="did not work" >Didn&#39;t work<\/option>/, 'a precedent can be marked as one that did not work');
   assert.doesNotMatch(page, /st-to-confirm|st-to-fill|st-to-create|Not filled yet/, 'nothing pushes to confirm or fill');
   assert.doesNotMatch(page, />to confirm<|>to fill<|>to create</);
+  assert.doesNotMatch(page, /Trying|Agreed for now|rulebook|Rulebook|Add a rule\b/, 'precedents, not rules');
+  assert.match(page, /<a href="\/brand" aria-current="page">Precedents<\/a><a href="\/brand\/book" ?>Brand book<\/a>/, 'one name: the Brand brain, with its Precedents tab');
   const home = (await get('/')).text;
   assert.doesNotMatch(home, /no "to fill"|st-to-/);
 });
 
-test('the 5 Oct proposals load once, with a button, and match their rules', async () => {
+test('the 5 Oct proposals: no button any more; loadAudit loads them once and matches their entries', async () => {
   assert.equal(one('SELECT COUNT(*) n FROM brand_proposals').n, 0, 'nothing is loaded at start-up');
-  assert.match((await get('/brand')).text, /Load the 5 Oct proposals/);
-  assert.equal((await post('/brand/proposals/load', {}, 2)).status, 403, 'only Dumitru loads them');
+  assert.doesNotMatch((await get('/brand')).text, /Load the 5 Oct proposals|proposals\/load/, 'the old button is gone');
+  assert.equal((await post('/brand/proposals/load')).status, 404, 'and so is its route');
   const rows = JSON.parse(fs.readFileSync(proposals.AUDIT_FILE, 'utf8')).rows;
-  const r = await post('/brand/proposals/load');
-  assert.match(decodeURIComponent(r.headers.get('location')), /Loaded \d+ suggestions/);
+  assert.ok(proposals.loadAudit().added > 10);
   const loaded = all('SELECT * FROM brand_proposals');
   assert.ok(loaded.length > 10);
   assert.ok(loaded.every(p => p.source === proposals.AUDIT_SOURCE && p.status === 'pending' && p.rule_id));
@@ -90,7 +94,7 @@ test('the 5 Oct proposals load once, with a button, and match their rules', asyn
   assert.doesNotMatch((await get('/brand')).text, /Load the 5 Oct proposals/);
 });
 
-test('a suggestion shows under its rule; Use writes it as Trying with a new version, never "ok"', async () => {
+test('a suggestion shows under its entry; Use writes it as an experiment with a new version, never "ok"', async () => {
   const rule = ruleOf('Offer: proof');
   run(`UPDATE brand_rules SET rule = 'Real numbers only.', status = 'ok' WHERE id = ?`, rule.id);
   const p = proposals.pending().find(x => x.rule_id === rule.id);
@@ -102,7 +106,7 @@ test('a suggestion shows under its rule; Use writes it as Trying with a new vers
   assert.doesNotMatch((await get('/brand', 2)).text, /value="use"/, 'only Dumitru decides');
   const v = db.brandVersion();
   const r = await post(`/brand/proposals/${p.id}`, { do: 'use' });
-  assert.match(decodeURIComponent(r.headers.get('location')), /as Trying/);
+  assert.match(decodeURIComponent(r.headers.get('location')), /as an experiment/);
   const after = one('SELECT * FROM brand_rules WHERE id = ?', rule.id);
   assert.equal(after.status, 'to confirm', 'an "ok" rule is Trying again: a proposal never sets "ok"');
   assert.equal(after.rule, 'Real numbers only.', 'an empty proposed text keeps the rule');
@@ -148,7 +152,7 @@ test('Dismiss marks it dismissed and leaves the rule as it was', async () => {
   assert.throws(() => proposals.dismiss(p.id), /already dismissed/);
   assert.throws(() => proposals.propose({ ruleId: rule.id, source: 'test' }), /a text or an example/);
   const demo = proposals.propose({ ruleId: rule.id, yes: '[demo] a line', source: 'test' });
-  assert.throws(() => proposals.use(demo), /Demo text never goes into the rulebook/);
+  assert.throws(() => proposals.use(demo), /Demo text never goes into the brand brain/);
 });
 
 // ---------------------------------------------------------------- what the team chose
@@ -255,7 +259,7 @@ test('"What we\'re learning" lists the patterns with links, and the suggest butt
   assert.deepEqual({ ...one('SELECT * FROM brand_rules WHERE id = ?', voice.id) }, before, 'nothing changes until a person uses one');
   const after = (await get('/brand')).text;
   assert.match(after, /who decides lunch today\?/);
-  assert.match(after, /Suggested new sections/);
+  assert.match(after, /Suggested new precedents/);
   assert.match(after, /The last try added 4 suggestions\./);
 });
 
