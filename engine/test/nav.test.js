@@ -1,5 +1,6 @@
-// The main menu (lib/html.js): the bar shows the content flow; the sprint tests (Sprints, Gates, Learnings, Drops)
-// sit in one folded "Tests" menu; the bar carries no count; everyone gets the same "Save a video" button.
+// The main menu (lib/html.js): the bar shows the content flow in its order (Radar, Content units, To post today,
+// Downloads), then Brand brain; the sprint tests (Sprints, Gates, Learnings, Drops) sit in one folded "Tests" menu; the
+// bar carries no count; everyone gets the same "Save a video" button.
 // The phone sheet has the same links, with Tests as a fold that is open only on a test page. Nothing is paid.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,7 +44,7 @@ after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); 
 test('the bar shows the content flow, and the sprint tests sit under one folded "Tests" menu', async () => {
   for (const cookie of [admin, editor]) {
     const nav = bar(await get('/radar', cookie));
-    assert.deepEqual([...nav.matchAll(/<a class="nav-link[^"]*" href="([^"]+)"/g)].map(m => m[1]), ['/radar', '/units', '/brand']);
+    assert.deepEqual([...nav.matchAll(/<a class="nav-link[^"]*" href="([^"]+)"/g)].map(m => m[1]), ['/radar', '/units', '/to-post', '/downloads', '/brand']);
     const more = nav.match(/<details class="nav-more">([\s\S]*?)<\/details>/);
     assert.ok(more, 'a "Tests" menu in the bar');
     assert.match(more[1], /<summary class="nav-link ">Tests/, 'folded and not marked on a flow page');
@@ -75,4 +76,20 @@ test('on a test page, Tests is marked, its page is current, and the phone fold i
   assert.match(header(await get('/sprints', admin)), /<a href="\/sprints" aria-current="page"><strong>Sprints<\/strong>/);
   // Off the tests, the fold stays closed.
   assert.match(header(await get('/units', admin)), /<details class="sheet-more"\s*><summary>Tests/);
+});
+
+test('To post today and Downloads are in the bar and the phone sheet, marked on their own pages', async () => {
+  for (const cookie of [admin, editor]) {
+    const h = header(await get('/to-post', cookie));
+    assert.match(bar(h), /<a class="nav-link on" href="\/to-post"\s*aria-current="true">To post today<\/a>/);
+    assert.match(bar(h), /<a class="nav-link " href="\/downloads"\s*>Downloads<\/a>/);
+    const sheet = h.match(/<div class="sheet" id="sheet">[\s\S]*?<details/)[0];
+    assert.deepEqual(hrefs(sheet), ['/', '/radar', '/units', '/to-post', '/downloads', '/brand']);
+    assert.match(sheet, /<a href="\/to-post" aria-current="true">To post today<\/a>/);
+    const d = header(await get('/downloads', cookie));
+    assert.match(bar(d), /<a class="nav-link on" href="\/downloads"\s*aria-current="true">Downloads<\/a>/);
+    assert.match(d, /<a href="\/downloads" aria-current="true">Downloads<\/a>/);
+  }
+  // Elsewhere neither is marked.
+  assert.doesNotMatch(header(await get('/radar', admin)), /href="\/(to-post|downloads)"\s*aria-current/);
 });
