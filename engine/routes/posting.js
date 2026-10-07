@@ -1,12 +1,14 @@
 // A finished production to the TikTok drafts (lib/ailabel.js, lib/tiktok.js). For an AI-made video the AI label tick is
 // optional: without it the page warns and the draft still goes. The page shows whether it was ticked, by whom and when.
 // Once it is posted, a person pastes the post's link, so its numbers are pulled from TikTok (lib/posted.js).
+// FeedMe's downloads per day (lib/downloads.js): typed on /downloads, and summed against the month's target.
 import { Router } from 'express';
-import { html, raw, localTime } from '../lib/html.js';
+import { html, raw, localTime, page, pageHead, flash } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as ailabel from '../lib/ailabel.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as posted from '../lib/posted.js';
+import * as downloads from '../lib/downloads.js';
 
 export const posting = Router();
 const back = (res, url, msg, bad = false) => {
@@ -86,4 +88,67 @@ posting.post('/productions/:id/tiktok/pull', requireUser, async (req, res) => {
 posting.post('/productions/:id/tiktok/simulate', requireUser, (req, res) => {
   const id = Number(req.params.id);
   try { posted.simulate(id); back(res, `/productions/${id}#tiktok`, 'Demo: the draft is posted. Link the post below.'); } catch (e) { back(res, `/productions/${id}#tiktok`, e.message, true); }
+});
+
+// ---------------------------------------------------------------- downloads per day
+const n = x => Number(x || 0).toLocaleString('en-GB');
+const plural = (k, one, many) => `${n(k)} ${k === 1 ? one : many}`;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+// Where the month stands against the target (lib/downloads.js summary), with the past days still to type.
+export function downloadsCard(s = downloads.summary(), { form = false } = {}) {
+  const day = downloads.dayLabel;
+  const done = s.left === 0;
+  return html`<section class="card" id="downloads"><div class="card-head"><h2>${form ? 'This month' : 'Downloads'}</h2>${form ? '' : html`<a class="button" href="/downloads#type">Type a day</a>`}</div>
+    <div class="stats">
+      <div class="stat"><b>${n(s.total)}</b><span>of ${n(s.target)}, counted from ${day(s.from)}</span></div>
+      <div class="stat"><b>${s.daysLeft}</b><span>${s.daysLeft === 1 ? 'day' : 'days'} left until ${day(s.until)}${s.todayIn ? ', from tomorrow' : ', today included'}</span></div>
+      <div class="stat"><b>${done ? 'Done' : n(s.perDay)}</b><span>${done ? 'the target is reached' : 'downloads a day needed from now'}</span></div>
+    </div>
+    <p class="small">${s.last ? `Last day typed: ${day(s.last.day)}, ${plural(s.last.downloads, 'download', 'downloads')}.` : 'No day typed yet.'}${s.pace !== null && !done ? ` At the average so far (${n(s.average)} a day): about ${n(s.pace)} by ${day(s.until)}.` : ''}${s.signups || s.vouchers ? ` Sign-ups: ${n(s.signups)} · vouchers used: ${n(s.vouchers)}.` : ''}</p>
+    ${s.missing.length ? html`<p class="small warn-text">No numbers yet for ${s.missing.map((d, i) => html`${i ? ', ' : ''}<a href="/downloads?day=${d}#type">${day(d)}</a>`)}.</p>` : ''}
+    ${s.todayIn ? '' : html`<p class="small muted">Today's downloads are typed in the evening, at 18:00.</p>`}
+  </section>`;
+}
+
+posting.get('/downloads', requireUser, (req, res) => {
+  const s = downloads.summary();
+  const pick = DAY.test(String(req.query.day || '')) ? String(req.query.day) : s.today;
+  const row = downloads.get(pick);
+  const rows = downloads.list();
+  const val = k => (row && row[k] !== null && row[k] !== undefined ? row[k] : '');
+  res.send(page(req, 'Downloads', html`${flash(req)}
+    ${pageHead({ title: 'Downloads', lead: `FeedMe's downloads, one day at a time, read from App Store Connect or FeedMe's data. The month is judged on them: ${n(s.target)} by ${downloads.dayLabel(s.until)}.` })}
+    ${downloadsCard(s, { form: true })}
+    <section class="card" id="type"><h2>${row ? `Change ${downloads.dayLabel(pick)}` : 'Type a day'}</h2>
+      <form method="post" action="/downloads" class="grid-form metrics">
+        <label>Day <input type="date" name="day" required value="${pick}" max="${s.today}"></label>
+        ${Object.entries(downloads.FIELDS).map(([k, label]) => html`<label>${label}<input name="${k}" inputmode="numeric" maxlength="12" ${k === 'downloads' ? raw('required') : ''} value="${val(k)}" placeholder="${k === 'downloads' ? '0' : 'unknown'}"></label>`)}
+        <label>From <select name="source"><option value="">–</option>${Object.entries(downloads.SOURCES).map(([k, label]) => html`<option value="${k}" ${row?.source === k ? raw('selected') : ''}>${label}</option>`)}</select></label>
+        <label class="span2">Note <input name="note" maxlength="200" value="${val('note')}" placeholder="e.g. first campaign live"></label>
+        <div class="form-actions"><button class="primary">Save the day</button></div>
+      </form>
+      <p class="small muted">Downloads are required. Leave another number empty when you do not know it, so it does not count as 0. A day typed again replaces that day.</p>
+    </section>
+    <section class="card"><h2>Days typed</h2>
+      ${rows.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Day</th>${Object.values(downloads.FIELDS).map(l => html`<th class="num">${l}</th>`)}<th>From</th><th>Typed by</th><th></th></tr></thead><tbody>
+        ${rows.map(r => html`<tr><td><a href="/downloads?day=${r.day}#type">${downloads.dayLabel(r.day)}</a>${r.note ? html`<span class="meta">${r.note}</span>` : ''}</td>
+          ${Object.keys(downloads.FIELDS).map(k => html`<td class="num">${r[k] === null ? '–' : n(r[k])}</td>`)}
+          <td>${downloads.SOURCES[r.source] || '–'}</td><td>${r.entered_by_name || '–'}<span class="meta">${localTime(r.entered_at)}</span></td>
+          <td><form method="post" action="/downloads/${r.day}/delete" onsubmit="return confirm('Remove the numbers of this day?')"><button class="link">Remove</button></form></td></tr>`)}
+      </tbody></table></div>` : html`<p class="muted">No day typed yet.</p>`}
+    </section>`));
+});
+
+posting.post('/downloads', requireUser, (req, res) => {
+  const day = String(req.body?.day || '');
+  try {
+    const r = downloads.save(req.body || {}, req.user.id);
+    back(res, '/downloads#downloads', `${r.replaced ? 'Changed' : 'Saved'}: ${downloads.dayLabel(r.day)}, ${plural(r.downloads, 'download', 'downloads')}.`);
+  } catch (e) { back(res, `/downloads${DAY.test(day) ? `?day=${day}` : ''}#type`, e.message, true); }
+});
+
+posting.post('/downloads/:day/delete', requireUser, (req, res) => {
+  const ok = DAY.test(req.params.day) && downloads.remove(req.params.day);
+  back(res, '/downloads#downloads', ok ? `Removed: ${downloads.dayLabel(req.params.day)}.` : 'That day had no numbers.', !ok);
 });
