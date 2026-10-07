@@ -259,3 +259,212 @@ document.querySelectorAll('textarea[data-draft]').forEach(el => {
     sync();
   });
 }
+
+// The look picker (lookBar in lib/html.js): a click on a chip, or its key, applies a text look. The choice goes in the
+// background and only the preview changes: the page's elements with data-look-preview and an id are swapped for the
+// ones in the page the server answers with. A message says the new look and can undo it (Undo, or Cmd/Ctrl+Z while it
+// shows). Keys never fire while typing in a field, with Cmd, Ctrl or Alt held, or with a menu or a pop-up open.
+// Several bars on a page: the keys go to the bar in focus, or to the bar of the data-look-scope in focus, else to the
+// last one used. A burst of keys sends only the last look; the next choice waits for the one being sent.
+{
+  const bars = [...document.querySelectorAll('form[data-look-bar]')];
+  if (bars.length && window.fetch && window.DOMParser) {
+    const chipsOf = bar => [...bar.querySelectorAll('.look-chip')];
+    const chipOf = (bar, id) => chipsOf(bar).find(c => c.value === id);
+    const press = (bar, id) => chipsOf(bar).forEach(c => c.setAttribute('aria-pressed', String(c.value === id)));
+    const state = new Map(bars.map(b => [b, { server: b.dataset.current, want: b.dataset.current, busy: false, again: false, timer: 0 }]));
+    const shown = el => el.getClientRects().length > 0;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    // Which bar the keys go to. With more than one, the others' keys fade (data-keys, style.css).
+    let last = bars.find(shown) || bars[0];
+    const barIn = el => el?.closest?.('form[data-look-bar]') || el?.closest?.('[data-look-scope]')?.querySelector('form[data-look-bar]') || null;
+    const mark = bar => { last = bar; if (bars.length > 1) bars.forEach(b => { b.dataset.keys = b === bar ? 'on' : 'off'; }); };
+    mark(last);
+    const follow = e => { const b = barIn(e.target); if (b) mark(b); };
+    document.addEventListener('focusin', follow);
+    document.addEventListener('pointerdown', follow);
+    const keyBar = () => {
+      const b = barIn(document.activeElement) || last;
+      return b && shown(b) ? b : bars.find(shown) || null;
+    };
+
+    // A chip out of view in a phone's sideways row scrolls into it, without moving the page.
+    const reveal = (bar, chip) => {
+      const row = bar.querySelector('.look-row');
+      if (!row || row.scrollWidth <= row.clientWidth) return;
+      const r = row.getBoundingClientRect(), c = chip.getBoundingClientRect();
+      if (c.left < r.left + 8 || c.right > r.right - 32) row.scrollLeft += c.left - r.left - (r.width - c.width) / 2;
+    };
+
+    // The message: one for the page, at the bottom. It stays 5 s, or while the pointer or the focus is on it.
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+    const toast = document.createElement('div');
+    toast.className = 'look-toast';
+    toast.setAttribute('role', 'status');
+    toast.innerHTML = `<span class="t"></span><button type="button" hidden>Undo<kbd>${mac ? '⌘Z' : 'Ctrl Z'}</kbd></button>`;
+    document.body.append(toast);
+    const line = toast.querySelector('.t'), undoBtn = toast.querySelector('button');
+    let hideTimer = 0, undo = null, held = false;
+    const hide = () => { toast.classList.remove('show'); undo = null; undoBtn.hidden = true; };
+    const later = ms => { clearTimeout(hideTimer); if (!held) hideTimer = setTimeout(hide, ms); };
+    const say = (text, { note = '', back = null, stay = false, bad = false } = {}) => {
+      line.textContent = text;
+      if (note) { const g = document.createElement('span'); g.className = 'g'; g.textContent = ` · ${note}`; line.append(g); }
+      toast.classList.toggle('bad', bad);
+      undo = back;
+      undoBtn.hidden = !back;
+      toast.classList.add('show');
+      if (stay) clearTimeout(hideTimer); else later(bad ? 8000 : 5000);
+    };
+    undoBtn.addEventListener('click', () => undo?.());
+    toast.addEventListener('pointerenter', () => { held = true; clearTimeout(hideTimer); });
+    toast.addEventListener('pointerleave', () => { held = false; later(2500); });
+    toast.addEventListener('focusin', () => { held = true; clearTimeout(hideTimer); });
+    toast.addEventListener('focusout', () => { held = false; later(2500); });
+    const named = (bar, id) => {
+      const c = chipOf(bar, id);
+      const where = bar.dataset.target === 'piece' ? '' : bar.querySelector('.look-head span')?.textContent || '';
+      return { text: `Look: ${c?.dataset.label || id}`, note: [c?.dataset.group, where].filter(Boolean).join(' · ') };
+    };
+
+    // The preview: swapped for the server's own, so what shows is what was saved.
+    const previews = () => [...document.querySelectorAll('[data-look-preview][id]')];
+    const setBusy = on => previews().forEach(p => (on ? p.setAttribute('aria-busy', 'true') : p.removeAttribute('aria-busy')));
+    const parse = text => new DOMParser().parseFromString(text, 'text/html');
+    const getPage = async () => parse(await (await fetch(location.href, { credentials: 'same-origin', headers: { Accept: 'text/html' } })).text());
+    const swap = (doc, busyStill) => {
+      let n = 0;
+      for (const el of previews()) {
+        const fresh = doc.getElementById(el.id);
+        if (!fresh?.hasAttribute('data-look-preview')) continue;
+        const node = document.importNode(fresh, true);
+        if (busyStill) node.setAttribute('aria-busy', 'true');
+        el.replaceWith(node);
+        n++;
+      }
+      // The bars follow the server too (another tab may have changed a look), unless a choice is on its way.
+      doc.querySelectorAll('form[data-look-bar]').forEach(f => {
+        const b = bars.find(x => x.dataset.target === f.dataset.target && x.getAttribute('action') === f.getAttribute('action'));
+        const s = b && state.get(b);
+        if (!s || s.busy || s.want !== s.server || !f.dataset.current || f.dataset.current === s.server) return;
+        s.server = s.want = b.dataset.current = f.dataset.current;
+        press(b, s.server);
+      });
+      return n;
+    };
+    const working = doc => doc.querySelector('meta[name="vetto-refresh"]');
+    const refresh = async (res, bar) => {
+      if (!previews().length) return;
+      let doc = parse(await res.text());
+      if (!swap(doc, working(doc))) {
+        doc = await getPage();
+        if (!swap(doc, working(doc))) { location.reload(); return; }
+      }
+      // A look that needs a new render: the page says it is working; follow it, quietly, until the preview is ready.
+      for (let i = 0; i < 60 && working(doc) && !state.get(bar).again; i++) {
+        say(named(bar, state.get(bar).server).text, { note: 'updating the preview…', stay: true });
+        await sleep(Math.max(2, Number(working(doc).content) || 5) * 1000);
+        doc = await getPage();
+        swap(doc, working(doc));
+      }
+    };
+
+    const send = async bar => {
+      const s = state.get(bar);
+      if (s.busy) { s.again = true; return; }
+      if (s.want === s.server) return;
+      const id = s.want, prev = s.server;
+      s.busy = true;
+      bar.setAttribute('aria-busy', 'true');
+      setBusy(true);
+      try {
+        const res = await fetch(bar.action, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'text/html' },
+          body: new URLSearchParams({ look: id, target: bar.dataset.target }) });
+        const url = new URL(res.url || bar.action, location.href);
+        if (url.pathname === '/login') { location.href = url.href; return; } // signed out meanwhile
+        const err = url.searchParams.get('err');
+        if (!res.ok || err) throw new Error(err || 'The look was not saved. Try again.');
+        s.server = bar.dataset.current = id;
+        await refresh(res, bar);
+        const { text, note } = named(bar, id);
+        if (!s.again) say(text, { note, back: prev && chipOf(bar, prev) ? () => choose(bar, prev, 0) : null });
+      } catch (e) {
+        s.want = s.server;
+        press(bar, s.server);
+        say(e instanceof TypeError ? 'No connection: the look was not saved.' : e.message, { bad: true });
+      } finally {
+        s.busy = false;
+        bar.removeAttribute('aria-busy');
+        setBusy(false);
+        if (s.again) { s.again = false; send(bar); }
+      }
+    };
+    // The chip answers at once; the send waits a moment after a key, so a run of keys sends only the last look.
+    const choose = (bar, id, wait) => {
+      const s = state.get(bar), chip = chipOf(bar, id);
+      if (!s || !chip) return;
+      press(bar, id);
+      // When the focus is in this bar, it follows the choice, so one chip is ringed, not two.
+      if (bar.contains(document.activeElement) && document.activeElement !== chip) chip.focus({ preventScroll: true });
+      reveal(bar, chip);
+      s.want = id;
+      mark(bar);
+      clearTimeout(s.timer);
+      s.timer = setTimeout(() => send(bar), wait);
+    };
+
+    bars.forEach(bar => {
+      const chips = chipsOf(bar);
+      // One tab stop per bar, on the chosen chip; ← → Home End move along the chips, Enter or Space applies.
+      const rove = chip => chips.forEach(c => { c.tabIndex = c === chip ? 0 : -1; });
+      const on = chips.find(c => c.getAttribute('aria-pressed') === 'true');
+      rove(on || chips[0]);
+      if (on) reveal(bar, on);
+      // A sideways row fades at an edge only while there are more chips past it.
+      const row = bar.querySelector('.look-row');
+      const ends = () => {
+        const max = row.scrollWidth - row.clientWidth;
+        row.dataset.more = [row.scrollLeft > 4 && 'left', row.scrollLeft < max - 4 && 'right'].filter(Boolean).join(' ');
+      };
+      if (row) { ends(); row.addEventListener('scroll', ends, { passive: true }); addEventListener('resize', ends); }
+      bar.addEventListener('focusin', e => { if (chips.includes(e.target)) rove(e.target); });
+      bar.querySelector('[role="toolbar"]')?.addEventListener('keydown', e => {
+        const i = chips.indexOf(document.activeElement);
+        const to = i < 0 ? undefined : { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: chips.length - 1 }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        const c = chips[Math.max(0, Math.min(chips.length - 1, to))];
+        c.focus({ preventScroll: true });
+        reveal(bar, c);
+        c.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
+      bar.addEventListener('submit', e => {
+        const chip = e.submitter?.closest?.('.look-chip');
+        if (!chip) return;
+        e.preventDefault();
+        choose(bar, chip.value, 0);
+      });
+    });
+
+    const typing = el => Boolean(el?.closest?.('textarea, select, [contenteditable]:not([contenteditable="false"])')
+      || (el?.matches?.('input') && !/^(checkbox|radio|button|submit|reset|range|color|file|image)$/.test(el.type)));
+    document.addEventListener('keydown', e => {
+      if (e.defaultPrevented || e.isComposing || typing(e.target)) return;
+      if (document.querySelector('dialog[open], .sheet.open, details.acct[open], details.nav-more[open], .dd.open')) return;
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        if (undo && toast.classList.contains('show')) { e.preventDefault(); undo(); }
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.key.length !== 1) return;
+      const bar = keyBar();
+      const chip = bar?.querySelector(`.look-chip[data-key="${CSS.escape(e.key.toLowerCase())}"]`);
+      if (!chip) return;
+      e.preventDefault();
+      const k = chip.querySelector('kbd');
+      k?.classList.add('on');
+      setTimeout(() => k?.classList.remove('on'), 160);
+      choose(bar, chip.value, 250);
+    });
+  }
+}

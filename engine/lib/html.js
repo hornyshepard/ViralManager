@@ -13,8 +13,12 @@ export const LOGO = ['logo.svg', 'logo.png'].map(f => path.join(ROOT, 'public', 
 const brandSvg = f => { try { return fs.readFileSync(path.join(ROOT, 'public', 'brand', f), 'utf8').replace(/<svg /, '<svg aria-hidden="true" focusable="false" '); } catch { return ''; } };
 const WORDMARK = brandSvg('wordmark.svg');
 
+// The text looks' typefaces (@font-face rules, written with the looks' registry in lib/text-looks.js). Linked on every
+// page once the file exists, so a look picker (lookBar below) draws each name in its own font.
+const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
+
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
-const ASSETS = ['theme.css', 'style.css', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
+const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
 const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
@@ -148,6 +152,105 @@ export function nextBar(n, path = '') {
     ${n.busy ? '' : html`<a class="button ${here ? '' : 'primary'}" href="${n.href}">${here ? 'Show me' : 'Go'}</a>`}</div>`;
 }
 
+// ---------------------------------------------------------------- look picker
+// The look picker (production plan, step 1.8): one chip per text look, its name drawn in the look's own typeface and
+// paint (fill, outline, box, shadow), with its key. One click or one key applies the look to the target, like the font
+// row in Instagram's and TikTok's text editors. TikTok's looks come first, then Instagram's; Brand is last and quieter
+// (the 90/10 starting point, 7 Oct 2026: most pieces look hand-made, the brand look is for campaigns and Branded pieces).
+// - looks: the registry of lib/text-looks.js, an array or an object by id. An entry is
+//   { id, label, group: 'tiktok' | 'instagram' | 'brand', key, font: { family, weight, style }, fill, stroke, box, shadow }.
+//   stroke { color, width }, box { color, opacity, radius } and shadow { color, x, y, blur } are in the video's pixels
+//   (words about 72 px high); a colour alone is accepted for each. `glow` { color, blur } draws a neon light.
+// - current: the look the target has now. action: where the choice is posted, as { look, target }.
+// - target: 'piece', 'beat:<n>', 'layer:<n>' or 'slide:<n>'. where: the target's name in the head, when the default
+//   ("whole piece", "beat 2", "text 1 on the original", "slide 3") does not fit.
+// Keys: one letter or digit each, without a modifier, shown on the chip; a key used twice works for the first look only.
+// Without JavaScript the bar is a plain form: a chip posts its look and the page comes back. With it (public/app.js),
+// the choice goes in the background and only the preview is refreshed: the page's elements with data-look-preview and
+// an id are swapped for the new page's. A wrapper with data-look-scope (a beat's row, a slide's card) sends the keys to
+// its own bar after a click or focus inside it; otherwise they go to the last bar used, or the first on the page.
+// The bar takes the full width of its column (it is a CSS container): under 600 px it becomes one sideways row.
+const LOOK_GROUPS = new Map([['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['brand', 'Brand']]);
+const lookGroup = l => String(l.group || /^(tiktok|instagram|brand)\b/i.exec(l.id)?.[1] || 'other').toLowerCase();
+const CSS_COLOUR = /^(#[0-9a-f]{3,8}|(?:rgba?|hsla?|oklch|oklab)\([0-9.,%\s/+-]+\)|[a-z]{3,20})$/i;
+const colourOf = c => (typeof c === 'string' && CSS_COLOUR.test(c.trim()) ? c.trim() : null);
+// A size in the video's pixels as ems of the chip's words: words on screen are about 72 px high (lib/text-looks.js).
+const emOf = (px, base, lo, hi) => `${Math.min(hi, Math.max(lo, (Number(px) || 0) / base)).toFixed(3)}em`;
+// Light words with no box get a darker stage behind the chip's name, dark words a light one, so every look reads.
+function lightColour(c) {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i.exec(c)?.[1];
+  if (!hex) return !/^(black|rgba?\(\s*0\s*,\s*0\s*,\s*0)/i.test(c);
+  const full = hex.length === 3 ? [...hex].map(x => x + x).join('') : hex;
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.35;
+}
+// A look's paint as CSS variables for .look-text (public/style.css), and the stage its name sits on.
+export function lookPaint(l = {}) {
+  const p = l.font || !l.beat ? l : { ...l.beat, ...l }; // an older entry keeps its words' paint in `beat`
+  const font = l.font || {};
+  const out = [];
+  const family = String(font.family || '').replace(/[^\w .-]/g, '').trim();
+  if (family) out.push(`--lf:'${family}', system-ui, sans-serif`);
+  if (Number(font.weight)) out.push(`--lw:${Math.round(Number(font.weight))}`);
+  if (font.style === 'italic') out.push('--ls:italic');
+  if (l.upper || l.case === 'upper' || font.transform === 'uppercase') out.push('--lt:uppercase');
+  const fill = colourOf(p.fill) || '#FFFFFF';
+  out.push(`--lc:${fill}`);
+  const stroke = typeof p.stroke === 'string' ? { color: p.stroke, width: 5 } : p.stroke;
+  // An outline is drawn behind the letters (paint-order), so the stroke is twice the outline it shows.
+  if (colourOf(stroke?.color)) out.push(`--lsc:${colourOf(stroke.color)}`, `--lsw:${emOf((Number(stroke.width) || 5) * 2, 72, 0.06, 0.26)}`);
+  const box = typeof p.box === 'string' ? { color: p.box } : p.box;
+  const boxColour = colourOf(box?.color);
+  if (boxColour) {
+    const a = Number(box.opacity ?? box.alpha);
+    out.push(`--lbg:${a > 0 && a < 1 ? `color-mix(in srgb, ${boxColour} ${Math.round(a * 100)}%, transparent)` : boxColour}`);
+    if (box.radius !== undefined) out.push(`--lbr:${emOf(box.radius, 72, 0, 0.6)}`);
+  }
+  const shadows = [];
+  const shadow = typeof p.shadow === 'string' ? { color: p.shadow, y: 3, blur: 8 } : p.shadow;
+  if (colourOf(shadow?.color)) shadows.push(`${emOf(shadow.x, 48, -0.2, 0.2)} ${emOf(shadow.y ?? 3, 48, -0.2, 0.2)} ${emOf(shadow.blur ?? 8, 48, 0, 0.5)} ${colourOf(shadow.color)}`);
+  const glow = typeof p.glow === 'string' ? { color: p.glow, blur: 18 } : p.glow;
+  if (colourOf(glow?.color)) shadows.push(`0 0 ${emOf(glow.blur ?? 18, 72, 0.08, 0.5)} ${colourOf(glow.color)}`, `0 0 ${emOf((glow.blur ?? 18) * 2.4, 72, 0.16, 0.9)} ${colourOf(glow.color)}`);
+  if (shadows.length) out.push(`--lsh:${shadows.join(', ')}`);
+  return { style: out.join(';'), stage: boxColour || lightColour(fill) ? 'dark' : 'light' };
+}
+// Words drawn in a look, for a preview built in HTML (the chips use it too).
+export const lookText = (l, text, cls = '') => html`<span class="look-text ${cls}" style="${lookPaint(l).style}">${text}</span>`;
+const targetName = t => {
+  const [kind, n] = String(t).split(':');
+  if (kind === 'piece' || !n) return kind === 'piece' ? 'whole piece' : kind;
+  return kind === 'layer' ? `text ${n} on the original` : `${kind} ${n}`;
+};
+export function lookBar({ looks, current, action, target = 'piece', title = 'Text look', where } = {}) {
+  const list = (Array.isArray(looks) ? looks : Object.entries(looks || {}).map(([id, l]) => ({ id, ...l }))).filter(l => l?.id && l.label);
+  if (!list.length) return '';
+  const others = [...new Set(list.map(lookGroup))].filter(g => !LOOK_GROUPS.has(g));
+  const groups = ['tiktok', 'instagram', ...others, 'brand'].map(g => [g, LOOK_GROUPS.get(g) || g[0].toUpperCase() + g.slice(1), list.filter(l => lookGroup(l) === g)])
+    .filter(([, , ls]) => ls.length);
+  const now = list.find(l => l.id === current)?.id || '';
+  const here = where || targetName(target);
+  const used = new Set();
+  const chip = (l, name) => {
+    const k = String(l.key ?? '').toLowerCase();
+    const key = /^[a-z0-9]$/.test(k) && !used.has(k) ? k : '';
+    if (key) used.add(key);
+    const label = String(l.label).replace(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+`, 'i'), '');
+    const { style, stage } = lookPaint(l);
+    return html`<button type="submit" name="look" value="${l.id}" class="look-chip" data-stage="${stage}" aria-pressed="${l.id === now ? 'true' : 'false'}" data-label="${label}" data-group="${name}"
+      ${key ? html`data-key="${key}" aria-keyshortcuts="${key.toUpperCase()}"` : ''} title="${label === name ? name : `${name} ${label}`}${key ? ` · key ${key.toUpperCase()}` : ''}">
+      <span class="look-text" style="${style}">${label}</span>${key ? html`<kbd aria-hidden="true">${key.toUpperCase()}</kbd>` : ''}</button>`;
+  };
+  return html`<form class="look-bar" method="post" action="${action}" data-look-bar data-target="${target}" data-current="${now}">
+    <input type="hidden" name="target" value="${target}">
+    <p class="look-head"><b>${title}</b><span>${here}</span></p>
+    <div class="look-row" role="toolbar" aria-label="${title}, ${here}">${groups.map(([g, name, ls]) => html`
+      <div class="look-group ${g === 'brand' ? 'quiet' : ''}" role="group" aria-label="${g === 'brand' ? 'Brand, for campaigns' : name}">
+        <span class="look-group-name" aria-hidden="true">${name}${g === 'brand' ? html`<small>campaigns</small>` : ''}</span>
+        <div class="look-chips">${ls.map(l => chip(l, name))}</div></div>`)}
+    </div>
+  </form>`;
+}
+
 // Page header: optional back link, title, status, actions on the right, and a lead line.
 export function pageHead({ back, title, pill = '', actions = '', lead = '', titleClass = '' }) {
   return html`<header class="page-head">
@@ -184,6 +287,7 @@ ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscri
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300;400&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">
 <link rel="stylesheet" href="/static/style.css?v=${ASSET_V}">
+${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css?v=${ASSET_V}">`) : ''}
 <link rel="icon" href="/static/brand/monogram.svg" type="image/svg+xml">
 <link rel="modulepreload" href="/static/vetto-fx.js?v=${ASSET_V}">
 <script>document.documentElement.classList.add('fx');</script>
