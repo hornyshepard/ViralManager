@@ -116,7 +116,8 @@ export function framePrompt(script, shot, { mascot, index }) {
   const lock = script.locked;
   const prev = index > 0 ? script.shots[index - 1] : null;
   const props = lock?.scene?.props || [];
-  const end = bare(prev?.end_state);
+  // The shot before ends with its people; a shot without a person does not hear about them, or the model draws them in.
+  const end = hasPerson(lock, shot) || !hasPerson(lock, prev) ? bare(prev?.end_state) : '';
   const named = new Set((lock?.cast || []).concat(lock?.food || []).map(x => x.name));
   return [CAPTURE, HELD[captureOf(lock?.capture)],
     ...references(script, shot, { mascot, index }).map((r, k) => ROLES[r.role](k + 1, index, r.person && hasPerson(lock, shot))),

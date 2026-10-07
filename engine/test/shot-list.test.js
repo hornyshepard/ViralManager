@@ -180,7 +180,8 @@ test('the frame shows the opening instant, continues from the shot before, and f
   const two = src.framePrompt(sc, sc.shots[1], { mascot: true, index: 1 });
   assert.match(two, /The frame shows only the first instant of the shot\. The cone of fries on the counter, BLOB beside it\./);
   assert.doesNotMatch(two, /sniffs/, 'the motion is the clip\'s, not the frame\'s');
-  assert.match(two, /At the end of the shot before, Sam at the open fridge, shoulders low, bored\./, 'the end state feeds the next first frame');
+  assert.doesNotMatch(two, /shot before,|Sam/, 'shot 2 shows no person: the end of shot 1, with Sam, stays out of it');
+  assert.match(src.framePrompt(sc, sc.shots[2], { mascot: true, index: 2 }), /At the end of the shot before, BLOB next to the cone, eyes on the fries\./, 'the end state feeds the next first frame');
   assert.doesNotMatch(src.framePrompt(sc, sc.shots[0], { mascot: true, index: 0 }), /shot before/);
   const old = { ...sc, shots: sc.shots.map(({ opening, end_state, ...s }) => s) };
   const fallback = src.framePrompt(old, old.shots[1], { mascot: true, index: 1 });
@@ -323,8 +324,10 @@ test('a shot without a person never takes a frame with a person, and a frame wit
     shots: [shot(0, 2.2, ['Lena'], 'Lena steps onto the sidewalk'), shot(2.2, 4.4, ['Lena'], 'Lena mid-stride'), shot(4.4, 7.2, ['Lena'], 'Lena further along'),
       shot(7.2, 10, [], 'A plain pale backdrop, soft even light')] };
   assert.deepEqual(src.references(sc, sc.shots[3], { mascot: false, index: 3 }), [], 'shot 4 takes no frame of Lena');
-  const four = src.framePrompt(sc, sc.shots[3], { mascot: false, index: 3 });
-  assert.doesNotMatch(four, /Attached image|same people|real skin texture/);
+  const withEnd = { ...sc, shots: sc.shots.map((s, i) => (i === 2 ? { ...s, end_state: 'Lena standing still, facing camera' } : s)) };
+  const four = src.framePrompt(withEnd, withEnd.shots[3], { mascot: false, index: 3 });
+  assert.doesNotMatch(four, /Attached image|same people|real skin texture|Lena/, 'not even the end of the shot before, which names Lena');
+  assert.match(src.framePrompt(withEnd, withEnd.shots[2], { mascot: false, index: 2 }), /Lena/);
   assert.equal(src.personFlag(sc, sc.shots[3], { mascot: false, index: 3 }), false);
   const { svml } = src.generatedSource(sc, { mascot: false, assets: '../a' });
   assert.deepEqual([...svml.matchAll(/first-frame-person-reference="(\w+)"/g)].map(m => m[1]), ['true', 'true', 'true', 'false']);
