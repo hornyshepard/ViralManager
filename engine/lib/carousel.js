@@ -13,7 +13,7 @@ import { UPLOAD_DIR } from './config.js';
 import { one, run, json, addColumn } from './db.js';
 import { bin } from './videopack.js';
 import * as production from './production.js';
-import { FACES, LOOKS, DEFAULT_LOOK, lookOf, lookFor } from './text-looks.js';
+import { DEFAULT_LOOK, isLook, look as lookNamed, pieceLook, fontFaceCss, paintCss, boxCss, emojiHtml, hasEmoji, EMOJI_CSS } from './text-looks.js';
 
 addColumn('productions', 'slides', 'TEXT');
 addColumn('productions', 'frame', 'TEXT');
@@ -24,6 +24,7 @@ export const FITS = { auto: 'Auto', fill: 'Fill the frame', fit: 'Whole picture'
 export const PLACES = { middle: 'Middle', top: 'Top', bottom: 'Bottom' };
 const log = (...a) => console.log('[carousel]', ...a);
 
+// `look` is the slide's own text look (lib/text-looks.js), when the team picked one for it; else the carousel's.
 const blank = () => ({ file: null, w: null, h: null, text: '', credit: '', ai: false, fit: 'auto', place: 'middle' });
 export const slidesOf = p => (json(p?.slides, []) || []).map(s => ({ ...blank(), ...s }));
 const frameOf = p => (FRAMES[p?.frame] ? p.frame : '3:4');
@@ -159,11 +160,24 @@ export function save(id, body = {}) {
     text: clean(body[`text_${i}`] ?? s.text, 300), credit: clean(body[`credit_${i}`] ?? s.credit, 200),
     ai: s.generated ? true : body[`text_${i}`] === undefined ? s.ai : body[`ai_${i}`] === '1',
     fit: Object.hasOwn(FITS, body[`fit_${i}`]) ? body[`fit_${i}`] : s.fit,
-    place: Object.hasOwn(PLACES, body[`place_${i}`]) ? body[`place_${i}`] : s.place }));
+    place: Object.hasOwn(PLACES, body[`place_${i}`]) ? body[`place_${i}`] : s.place,
+    look: body[`look_${i}`] === undefined ? s.look : isLook(body[`look_${i}`]) ? body[`look_${i}`] : undefined }));
   const frame = FRAMES[body.frame] ? body.frame : frameOf(p);
   run('UPDATE productions SET slides = ?, frame = ?, title = ? WHERE id = ?', JSON.stringify(slides), frame, clean(body.title, 120) || p.title, p.id);
   edited(p.id);
 }
+
+// One slide's text look (lib/look-choice.js); nothing goes back to the carousel's own look.
+export function setSlideLook(id, n, look = null) {
+  const p = own(id);
+  const slides = slidesOf(p);
+  if (!slides[n]) throw new Error('This slide does not exist.');
+  if (isLook(look)) slides[n].look = look; else delete slides[n].look;
+  saveSlides(p.id, slides);
+  edited(p.id);
+}
+// Whether every slide has its picture, so the slides can be drawn now.
+export const drawable = p => p?.kind === 'carousel' && p.status !== 'running' && ready() && slidesOf(p).every(s => s.file && fs.existsSync(path.join(UPLOAD_DIR, s.file)));
 
 export function move(id, n, dir) {
   const p = own(id);
@@ -214,23 +228,30 @@ export function blocksOf(s) {
   return blocks.map((text, i) => ({ text, top: at[i], size }));
 }
 
-// The words are in the carousel's text look (lib/text-looks.js): by default TikTok Classic, in TikTok Sans itself (the
-// file in public/fonts, so Chrome does not fall back to Helvetica); the brand look (Lilita One) by default when the
-// carousel is "Branded". The outline is painted under the letters, as TikTok draws it.
+// The words are in the slide's text look (lib/text-looks.js): the slide's own when the team picked one, else the
+// carousel's, by default TikTok Classic in TikTok Sans itself (the file in public/fonts, so Chrome does not fall back to
+// Helvetica); the brand look (Lilita One) by default when the carousel is "Branded". The outline is painted under the
+// letters, as TikTok draws it; a look with a box puts each line on it; emoji are drawn in Noto Color Emoji, without the
+// outline. A native look's face sets its size against TikTok Sans (a script runs larger, a monospace smaller).
 const cssUrl = file => pathToFileURL(file).href.replace(/['"()\\\s]/g, c => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
+const fontUrl = f => cssUrl(f.file);
 export function slideHtml(s, frame = '3:4', src = '', look = DEFAULT_LOOK) {
   const [w, h] = FRAMES[frame] || FRAMES['3:4'];
   const fit = fitOf(s, [w, h]) === 'fill' ? 'cover' : 'contain';
-  const L = LOOKS[lookOf(look)].slide;
-  const face = FACES[L.face];
+  const L = lookNamed(isLook(s.look) ? s.look : look);
+  const part = L.slide;
+  const scale = L.group === 'brand' ? 1 : part.size / 0.067;
+  const blocks = blocksOf(s).map(b => ({ ...b, size: Math.round(b.size * scale) }));
+  const size = blocks[0]?.size || 68;
+  const emoji = hasEmoji(s.text);
+  const words = t => (part.box ? `<span class="bx">${emojiHtml(t)}</span>` : emojiHtml(t));
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-@font-face{font-family:'${face.family}';src:url('${cssUrl(face.file)}') format('truetype');font-weight:${face.weight}}
+${fontFaceCss([part.face, ...(emoji ? ['emoji'] : [])], fontUrl)}
 html,body{margin:0;width:${w}px;height:${h}px;background:#000;overflow:hidden}body{position:relative}
 img{position:absolute;inset:0;width:${w}px;height:${h}px;object-fit:${fit}}
-.t{position:absolute;left:6%;width:88%;text-align:center;transform:translateY(-50%);color:${L.fill};white-space:pre-line;overflow-wrap:break-word;
-font-family:'${face.family}',sans-serif;font-weight:${face.weight};font-synthesis:none;line-height:1.12;
--webkit-text-stroke:9px ${L.stroke};paint-order:stroke fill}
-</style></head><body>${src ? `<img src="${esc(src)}" alt="">` : ''}${blocksOf(s).map(b => `<div class="t" style="top:${b.top}%;font-size:${b.size}px">${esc(b.text)}</div>`).join('')}</body></html>`;
+.t{position:absolute;left:6%;width:88%;text-align:center;transform:translateY(-50%);white-space:pre-line;overflow-wrap:break-word;line-height:${part.lineHeight || 1.12};
+${paintCss(part, size)}}
+${part.box ? `.bx{${boxCss(part, size)}}\n` : ''}${emoji ? `${EMOJI_CSS}\n` : ''}</style></head><body>${src ? `<img src="${esc(src)}" alt="">` : ''}${blocks.map(b => `<div class="t" style="top:${b.top}%;font-size:${b.size}px">${words(b.text)}</div>`).join('')}</body></html>`;
 }
 
 const CHROME = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium'];
@@ -294,7 +315,7 @@ async function draw(p, slides) {
     for (const [i, s] of slides.entries()) {
       run('UPDATE productions SET stage = ? WHERE id = ? AND status = ?', `drawing slide ${i + 1} of ${slides.length}`, p.id, 'running');
       const page = path.join(tmp, `slide-${i + 1}.html`);
-      fs.writeFileSync(page, slideHtml(s, frame, pathToFileURL(path.join(UPLOAD_DIR, s.file)).href, lookFor(p.branding)));
+      fs.writeFileSync(page, slideHtml(s, frame, pathToFileURL(path.join(UPLOAD_DIR, s.file)).href, pieceLook(p)));
       // Headless Chrome now and then leaves the last strip of the window blank, so the window is taller than the slide and
       // the slide is cut from its top (as lib/statics.js does).
       const png = await shoot(page, path.join(tmp, `slide-${i + 1}.png`), [size[0], size[1] + SPARE], path.join(tmp, `profile-${i + 1}`));

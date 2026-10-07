@@ -1,7 +1,9 @@
 // Hypit Sources written by the engine (production/hypit, system/INTEGRATION-PLAN.md stages 2, 4 and 7).
 // The words are drawn in a text look (lib/text-looks.js): TikTok Classic is the default and starting point (TikTok Sans,
 // white, black outline), the brand look (Lilita One, the pink accent, the cream end card) the default for a piece marked
-// "Branded" (Dumitru, 7 Oct 2026); any piece can take any look. Two shapes, both with the end card last:
+// "Branded" (Dumitru, 7 Oct 2026); any piece, and any beat or text in it, can take any look of the font kit (TikTok's and
+// Instagram's styles, the GRWM presets), with one of TikTok's backgrounds. Emoji are drawn in Noto Color Emoji. Two shapes,
+// both with the end card last:
 // - generated: a shot list (lib/shots.js) becomes one Nano Banana Pro first frame per shot and one Seedance 2.0 Mini
 //   clip that starts on it, all through Cloudflare. With the mascot on, every frame takes BLOB's reference sheet;
 //   frames after the first also take the first frame, so the cast and the room stay the same across shots.
@@ -21,7 +23,7 @@
 import { billed, compose, captureOf, lightOf, people, foods, MASCOT, SOUND_RULE } from './shots.js';
 import { cues, lineId, outputOf } from './voice.js';
 import { COLOURS } from './brandbook.js';
-import { FACES, LOOKS, lookOf, lookFor, widthOf, layerFont } from './text-looks.js';
+import { FACES, LOOKS, DEFAULT_LOOK, isLook, lookOf, lookFor, look as lookNamed, svmlName, widthOf, layerFont, emojiRuns, hasEmoji } from './text-looks.js';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // Text as element content, broken into lines here, at spaces: Hypit's own wrapping can break inside a word ("decid / e")
@@ -46,7 +48,10 @@ export function wrap(text, room = ROOM.beat, font = 'display') {
     return out;
   });
 }
-const lines = (s, room, font) => wrap(s, room, font).map(esc).join('<typo:Break/>');
+// Emoji are drawn in Noto Color Emoji (lib/text-looks.js FACES.emoji): each run of them is a Span in the emoji Style
+// `emoji`, so the outline and the glow stay on the letters, as the apps draw them, and no machine needs an emoji font.
+const rich = (line, emoji) => (emoji ? emojiRuns(line).map(r => (r.emoji ? `<typo:Span style={${emoji}}>${esc(r.text)}</typo:Span>` : esc(r.text))).join('') : esc(line));
+const lines = (s, room, font, emoji = null) => wrap(s, room, font).map(l => rich(l, emoji)).join('<typo:Break/>');
 const secs = v => `${Math.round(Number(v) * 10) / 10}s`;
 
 export const CAPTURE = 'A vertical frame from real phone footage, real rather than glossy, with slightly uneven exposure, faint grain and deep focus, the background sharp. No stray people in the background.';
@@ -162,7 +167,7 @@ export function textLayers(beats, cta, duration) {
     const end = Math.min(Number(b.end) || 0, endAt);
     // 'coral' is the accent's name from before the brand book, kept in saved scripts: it is drawn in pink.
     const style = b.style === 'coral' ? 'pink' : b.style;
-    if (end - start >= 0.5) out.push({ start, end, text: b.text, style: ['pink', 'caption'].includes(style) ? style : 'white', ...(Object.hasOwn(LOOKS, String(b.look ?? '')) ? { look: b.look } : {}) });
+    if (end - start >= 0.5) out.push({ start, end, text: b.text, style: ['pink', 'caption'].includes(style) ? style : 'white', ...(isLook(b.look) ? { look: String(b.look) } : {}) });
   }
   return { beats: out, end: cta ? { start: endAt, end: duration, text: cta } : null };
 }
@@ -173,11 +178,12 @@ export function textLayers(beats, cta, duration) {
 const CARD = border => `stack-order: 20; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; clip: rounded; radius: 28; border-width: 6; border-color: ${border}; shadows: "0 10 28 0 #00000066";`;
 // A look's names for its Styles and Recipes: the brand look keeps the names every Source had before the looks ("beat-white",
 // "text.beat", "layer-card"); another look adds its own name ("tiktok-classic-beat-white", "layer-card-tiktok-classic").
-const named = (look, name) => (look === 'brand' ? name : `${look}-${name}`);
-const cardLook = look => (look === 'brand' ? 'card' : `card-${look}`);
+const named = (look, name) => (look === 'brand' ? name : `${svmlName(look)}-${name}`);
+// Every native look borders a card in white, the brand look in cream: two card recipes, as before the font kit.
+const cardLook = look => (String(look).split('@')[0] === 'brand' ? 'card' : 'card-tiktok-classic');
 const LAYER_LOOKS = {
   full: 'stack-order: 10; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
-  ...Object.fromEntries(Object.entries(LOOKS).map(([k, L]) => [cardLook(k), CARD(L.card)])),
+  'card-tiktok-classic': CARD(lookNamed(DEFAULT_LOOK).card), card: CARD(lookNamed('brand').card),
   plain: 'stack-order: 20; fit: contain; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
   fill: 'stack-order: 20; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
   // A file in the place of something it replaces, whole (never cut), over that place painted out or covered by a patch.
@@ -188,47 +194,55 @@ const LAYER_LOOKS = {
 // Every look's text Recipes, sized for the canvas width: the beat, the end card, the long caption line and, with a voice,
 // the spoken words. The weight is the face's own: Hypit draws with the exact face it is given.
 const textRecipe = (name, order, part, width) => `text.${name} { stack-order: ${order}; size: ${Math.round(width * part.size)}; weight: ${FACES[part.face].weight}; line-height: ${part.lineHeight};${part.tracking === undefined ? '' : ` tracking: ${part.tracking};`} align: center; block-align: center; wrap: word; }`;
-const textRecipes = (width, captions) => Object.entries(LOOKS).flatMap(([k, L]) => [textRecipe(named(k, 'beat'), 50, L.beat, width),
-  textRecipe(named(k, 'end'), 60, L.end, width), textRecipe(named(k, 'caption'), 50, L.caption, width),
-  ...(captions ? [textRecipe(named(k, 'spoken'), 55, L.spoken, width)] : [])]);
+// Only the looks the Source uses get recipes (`looks`); TikTok Classic and the brand look are always there, as before.
+const textRecipes = (width, captions, looks) => [...new Set([DEFAULT_LOOK, 'brand', ...looks.map(lookOf)])].flatMap(k => {
+  const L = lookNamed(k);
+  return [textRecipe(named(k, 'beat'), 50, L.beat, width), textRecipe(named(k, 'end'), 60, L.end, width), textRecipe(named(k, 'caption'), 50, L.caption, width),
+    ...(captions ? [textRecipe(named(k, 'spoken'), 55, L.spoken, width)] : [])];
+});
 // `captions` adds the recipes of the spoken-word captions (a video with a voice). They are named "spoken" so they never
 // clash with `caption`, TikTok's classic text for a long line over the original video.
 // `extra` are recipes of the layers that start inside their file (layerParts): Hypit takes a picture's trim in its Recipe.
-export const recipes = ({ width, captions = false, extra = [] }) => `<?svml using="@hypit/svs@1"?>
+export const recipes = ({ width, captions = false, extra = [], looks = [] }) => `<?svml using="@hypit/svs@1"?>
 
 <sheet version="1">
   film.vertical { background: ${COLOURS.ink}; }
   media.cover { stack-order: 0; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; }
-${[...textRecipes(width, captions), ...Object.entries(LAYER_LOOKS).map(([k, v]) => `media.layer-${k} { ${v} }`), ...extra].map(r => `  ${r}\n`).join('')}</sheet>
+${[...textRecipes(width, captions, looks), ...Object.entries(LAYER_LOOKS).map(([k, v]) => `media.layer-${k} { ${v} }`), ...extra].map(r => `  ${r}\n`).join('')}</sheet>
 `;
 
 // The faces the looks use, from production/hypit/assets/fonts (lib/production.js copies them there from public/fonts),
-// each declared once under its id: "native" (TikTok Sans Bold), "display" (Lilita One), "reading" (Onest Bold).
-const faceAsset = (id, assets) => `  <asset:Font id="${id}" src="${assets}/fonts/${FACES[id].name}" weight="${FACES[id].weight}" style="normal"/>`;
+// each declared once under its id in lib/text-looks.js FACES: "native" (TikTok Sans Bold), "display" (Lilita One), "reading"
+// (Onest Bold), "grwm" (Sansita Black Italic), "emoji" (Noto Color Emoji) and the rest of the font kit, with its real style.
+const faceAsset = (id, assets, as = id) => `  <asset:Font id="${as}" src="${assets}/fonts/${FACES[id].name}" weight="${FACES[id].weight}" style="${FACES[id].style}"/>`;
 const strokeOf = s => (s ? `    <typo:Stroke color="${s.color}" width="${s.width}" placement="outside"/>\n` : '');
 const shadowOf = s => (s ? `    <typo:Shadow color="${s.color}" x="0" y="${s.y}" blur="${s.blur}"/>\n` : '');
+// A variable face drawn at a set axis (Dancing Script at weight 700): its axes, first in the Style.
+const axesOf = faceId => Object.entries(FACES[faceId]?.axes || {}).map(([tag, v]) => `    <typo:Axis tag="${tag}" value="${v}"/>\n`).join('');
+const glowOf = g => (g || []).map(x => `    <typo:Glow color="${x.color}" blur="${x.blur}"${x.spread ? ` spread="${x.spread}"` : ''}/>\n`).join('');
+const boxOf = b => (b ? `    <typo:Box target="line" continuity="${b.continuity || 'isolated'}" color="${b.color}" padding="${b.padding}" radius="${b.radius}"/>\n` : '');
+// A part's whole paint, in the order Hypit paints it: the box behind, the glow, the shadow, the outline, then the letters.
+const paintOf = (part, fill = part.fill) => `${axesOf(part.face)}${boxOf(part.box)}${glowOf(part.glow)}${shadowOf(part.shadow)}${strokeOf(part.stroke)}    <typo:Fill color="${fill}"/>`;
+// The Style of the emoji inside a part: the part's size, Noto Color Emoji, no outline.
+const emojiStyle = (id, recipe, font = 'emoji') => `  <typo:Style id="${id}" recipe={look.text.${recipe}} font={${font}}>
+    <typo:Fill color="#FFFFFF"/>
+  </typo:Style>`;
 const motionOf = part => (part.motion ? ` motion={${part.motion}}` : '');
 const POP = `  <typo:Motion id="pop">
     <typo:ItemKeyframe at="0" scale="0.9" opacity="0"/>
     <typo:ItemKeyframe at="5" scale="1" opacity="1"/>
   </typo:Motion>`;
-// One look's Styles: the beat in white and in its accent, the long caption line and the end card.
-function lookStyles(look) {
-  const L = LOOKS[look];
-  const beat = fill => `${shadowOf(L.beat.shadow)}${strokeOf(L.beat.stroke)}    <typo:Fill color="${fill}"/>`;
-  return `  <typo:Style id="${named(look, 'beat-white')}" recipe={look.text.${named(look, 'beat')}} font={${L.beat.face}}>
-${beat(L.beat.fill)}
-  </typo:Style>
-  <typo:Style id="${named(look, 'beat-pink')}" recipe={look.text.${named(look, 'beat')}} font={${L.beat.face}}>
-${beat(L.beat.accent)}
-  </typo:Style>
-  <typo:Style id="${named(look, 'beat-caption')}" recipe={look.text.${named(look, 'caption')}} font={${L.caption.face}}>
-${strokeOf(L.caption.stroke)}    <typo:Fill color="${L.caption.fill}"/>
-  </typo:Style>
-  <typo:Style id="${named(look, 'end-card')}" recipe={look.text.${named(look, 'end')}} font={${L.end.face}}>
-    <typo:Box target="line" continuity="isolated" color="${L.end.box.color}" padding="${L.end.box.padding}" radius="${L.end.box.radius}"/>
-    <typo:Fill color="${L.end.fill}"/>
+// One look's Styles: the beat in white and in its accent, the long caption line and the end card; with `emoji`, the Styles
+// of the emoji in each of them.
+function lookStyles(look, emoji = false) {
+  const L = lookNamed(look);
+  const style = (id, recipe, part, fill) => `  <typo:Style id="${named(look, id)}" recipe={look.text.${named(look, recipe)}} font={${part.face}}>
+${paintOf(part, fill)}
   </typo:Style>`;
+  return [style('beat-white', 'beat', L.beat, L.beat.fill), style('beat-pink', 'beat', L.beat, L.beat.accent), style('beat-caption', 'caption', L.caption, L.caption.fill),
+    style('end-card', 'end', L.end, L.end.fill),
+    ...(emoji ? [emojiStyle(named(look, 'beat-emoji'), named(look, 'beat')), emojiStyle(named(look, 'caption-emoji'), named(look, 'caption')),
+      emojiStyle(named(look, 'end-emoji'), named(look, 'end'))] : [])].join('\n');
 }
 
 // The words track, in the piece's `look`; a beat that names its own look keeps it. TikTok Classic shows each text plainly,
@@ -237,25 +251,29 @@ function textBlock({ beats, end }, assets, look = 'tiktok-classic') {
   const piece = lookOf(look);
   const lookOfBeat = b => lookOf(b.look ?? piece);
   const used = [...new Set([...beats.map(lookOfBeat), ...(end ? [piece] : [])])];
-  const faces = [...new Set(used.flatMap(k => [LOOKS[k].beat.face, LOOKS[k].caption.face, LOOKS[k].end.face]))];
-  const pops = used.some(k => [LOOKS[k].beat.motion, LOOKS[k].end.motion].includes('pop'));
+  const emoji = [...beats.map(b => b.text), end?.text].some(hasEmoji);
+  const faces = [...new Set([...used.flatMap(k => [lookNamed(k).beat.face, lookNamed(k).caption.face, lookNamed(k).end.face]), ...(emoji ? ['emoji'] : [])])];
+  const pops = used.some(k => [lookNamed(k).beat.motion, lookNamed(k).end.motion].includes('pop'));
   const area = (b, i) => {
     const k = lookOfBeat(b);
-    const part = b.style === 'caption' ? LOOKS[k].caption : LOOKS[k].beat;
-    return `    <typo:Area id="beat-${i + 1}" placement={${b.style === 'caption' ? 'caption' : 'beat'}-frame} style={${named(k, `beat-${b.style}`)}}${motionOf(LOOKS[k].beat)} start="${secs(b.start)}" end="${secs(b.end)}"><typo:P>${lines(b.text, part.room, part.face)}</typo:P></typo:Area>`;
+    const L = lookNamed(k);
+    const part = b.style === 'caption' ? L.caption : L.beat;
+    return `    <typo:Area id="beat-${i + 1}" placement={${b.style === 'caption' ? 'caption' : 'beat'}-frame} style={${named(k, `beat-${b.style}`)}}${motionOf(L.beat)} start="${secs(b.start)}" end="${secs(b.end)}"><typo:P>${lines(b.text, part.room, part.face, emoji && named(k, b.style === 'caption' ? 'caption-emoji' : 'beat-emoji'))}</typo:P></typo:Area>`;
   };
-  const E = LOOKS[piece].end;
+  const E = lookNamed(piece).end;
   const svml = `${faces.map(f => faceAsset(f, assets)).join('\n')}
 ${frameSvml('beat-frame', FRAMES.beat)}
 ${frameSvml('end-frame', FRAMES.end)}
 ${frameSvml('caption-frame', FRAMES.caption)}
-${used.map(lookStyles).join('\n')}
+${used.map(k => lookStyles(k, emoji)).join('\n')}
 ${pops ? `${POP}\n` : ''}  <typo:Track id="words" timeline={program.timeline}>
 ${beats.map(area).join('\n')}
-${end ? `    <typo:Area id="end" placement={end-frame} style={${named(piece, 'end-card')}}${motionOf(E)} start="${secs(end.start)}" end="${secs(end.end)}"><typo:P>${lines(end.text, E.room, E.face)}</typo:P></typo:Area>` : ''}
+${end ? `    <typo:Area id="end" placement={end-frame} style={${named(piece, 'end-card')}}${motionOf(E)} start="${secs(end.start)}" end="${secs(end.end)}"><typo:P>${lines(end.text, E.room, E.face, emoji && named(piece, 'end-emoji'))}</typo:P></typo:Area>` : ''}
   </typo:Track>`;
   return { svml, declared: [...faces, ...(pops ? ['pop'] : [])] };
 }
+// The looks a Source draws its words in, for its recipes: the piece's, the beats' own and the layers'.
+const looksOf = (text, look, layers = []) => [lookOf(look), ...text.beats.map(b => lookOf(b.look ?? look)), ...(layers || []).filter(l => l.kind === 'text' && l.look).map(l => lookOf(l.look))];
 
 const HEAD = `<?svml using="@hypit/markup@1"?>
 
@@ -349,11 +367,11 @@ const wrapChars = (text, max) => String(text ?? '').split(/\n+/).flatMap(para =>
 // Each layer face's line spacing and tracking, as in its Recipe.
 const LAYER_TYPE = { native: { lineHeight: 1.08, tracking: 0 }, meme: { lineHeight: 1.02, tracking: 0.3 } };
 // The largest size at which the words fill their box without breaking a word, and their lines at that size.
-export function textFit(text, wPx, hPx, face = 'meme') {
+export function textFit(text, wPx, hPx, face = 'meme', { lineHeight = LAYER_TYPE.native.lineHeight } = {}) {
   const t = String(text || '');
   if (face !== 'meme') {
     const longest = Math.max(0.5, ...t.split(/\s+/).map(w => widthOf(w, face)));
-    const lh = LAYER_TYPE.native.lineHeight + 0.02;
+    const lh = lineHeight + 0.02;
     for (let size = Math.min(220, Math.floor(hPx)); size > 16; size -= 2) {
       if (wPx / size < longest) continue;
       const rows = wrap(t, wPx / size, face);
@@ -377,7 +395,16 @@ export function textFit(text, wPx, hPx, face = 'meme') {
 // sound, gain }; words also have text, color, bg (with bgSrc, the square of that colour), align, outline and font.
 // Placed after the Canvas and the Clock. `assets` is the path to production/hypit/assets, for the fonts; `look` is the
 // piece's text look, for the border of a card.
-const LAYER_FONT_ID = { native: 'layer-font', meme: 'layer-meme-font' };
+const LAYER_FONT_ID = { native: 'layer-font', meme: 'layer-meme-font', emoji: 'layer-emoji-font' };
+const layerFontId = face => LAYER_FONT_ID[face] || `layer-${face}-font`;
+// A look's part at another size: its outline, shadow, glow and box keep their share of the letters.
+function scaled(part, sizePx) {
+  const k = sizePx / (part.size * CANVAS.width);
+  const n = v => Math.max(1, Math.round(v * k));
+  return { ...part, stroke: part.stroke && { ...part.stroke, width: n(part.stroke.width) }, shadow: part.shadow && { ...part.shadow, y: n(part.shadow.y), blur: n(part.shadow.blur) },
+    glow: part.glow && part.glow.map(g => ({ ...g, blur: n(g.blur), ...(g.spread ? { spread: n(g.spread) } : {}) })),
+    box: part.box && { ...part.box, padding: String(part.box.padding).split(/\s+/).map(v => n(Number(v))).join(' '), radius: n(part.box.radius || 0) } };
+}
 export function layerParts(layers = [], { assets = '', look: textLook = 'tiktok-classic' } = {}) {
   if (!layers?.length) return null;
   const defs = [];
@@ -398,16 +425,22 @@ export function layerParts(layers = [], { assets = '', look: textLook = 'tiktok-
   <space:Extent id="${id}-bg-extent" width="64" height="64"/>`);
         items.push(`    <media-track:Item id="${id}-bg-item" image={${id}-bg} extent={${id}-bg-extent} frame={${id}-frame} start="${secs(l.start)}" end="${secs(l.end)}" appearance={look.media.layer-patch}/>`);
       }
-      const face = layerFont(l);
+      // A look picked for these words (POST /productions/:id/look, "layer:<n>") gives them its face and paint; without one they
+      // keep the original's lettering, colour and outline.
+      const picked = isLook(l.look) ? lookNamed(l.look).beat : null;
+      const face = picked ? picked.face : layerFont(l);
       faces.add(face);
-      const fit = textFit(l.text, ((f.right - f.left) / 100) * CANVAS.width * 0.96, ((f.bottom - f.top) / 100) * CANVAS.height * 0.94, face);
+      const lh = picked ? picked.lineHeight : LAYER_TYPE[face].lineHeight;
+      const fit = textFit(l.text, ((f.right - f.left) / 100) * CANVAS.width * 0.96, ((f.bottom - f.top) / 100) * CANVAS.height * 0.94, face, { lineHeight: lh });
       // Hypit names the sides by the flow of the text: start (left), center, end (right).
       const align = { left: 'start', right: 'end' }[l.align] || 'center';
-      looks.push(`text.${id} { stack-order: 45; size: ${fit.size}; weight: 700; line-height: ${LAYER_TYPE[face].lineHeight}; tracking: ${LAYER_TYPE[face].tracking}; align: ${align}; block-align: center; wrap: word; }`);
-      defs.push(`  <typo:Style id="${id}-style" recipe={look.text.${id}} font={${LAYER_FONT_ID[face]}}>
-${l.outline ? '    <typo:Stroke color="#000000" width="5" placement="outside"/>\n' : ''}    <typo:Fill color="${esc(l.color || '#FFFFFF')}"/>
-  </typo:Style>`);
-      words.push(`    <typo:Area id="${id}-words" placement={${id}-frame} style={${id}-style} start="${secs(l.start)}" end="${secs(l.end)}"><typo:P>${fit.rows.map(esc).join('<typo:Break/>')}</typo:P></typo:Area>`);
+      const emoji = hasEmoji(l.text);
+      if (emoji) faces.add('emoji');
+      looks.push(`text.${id} { stack-order: 45; size: ${fit.size}; weight: ${picked ? FACES[face].weight : 700}; line-height: ${lh}; tracking: ${picked ? 0 : LAYER_TYPE[face].tracking}; align: ${align}; block-align: center; wrap: word; }`);
+      defs.push(`  <typo:Style id="${id}-style" recipe={look.text.${id}} font={${layerFontId(face)}}>
+${picked ? paintOf(scaled(picked, fit.size)) : `${l.outline ? '    <typo:Stroke color="#000000" width="5" placement="outside"/>\n' : ''}    <typo:Fill color="${esc(l.color || '#FFFFFF')}"/>`}
+  </typo:Style>${emoji ? `\n${emojiStyle(`${id}-emoji`, id, layerFontId('emoji'))}` : ''}`);
+      words.push(`    <typo:Area id="${id}-words" placement={${id}-frame} style={${id}-style} start="${secs(l.start)}" end="${secs(l.end)}"><typo:P>${fit.rows.map(r => rich(r, emoji && `${id}-emoji`)).join('<typo:Break/>')}</typo:P></typo:Area>`);
       return;
     }
     if (l.kind === 'photo') {
@@ -444,7 +477,7 @@ ${l.outline ? '    <typo:Stroke color="#000000" width="5" placement="outside"/>\
     }
   });
   const svml = [`  <!-- The team's material on top: ${layers.map(l => `${esc(l.ref || (l.kind === 'text' ? `"${l.text}"` : l.kind))} ${secs(l.start)}-${secs(l.end)}`).join(', ')}. -->`,
-    ...[...faces].map(face => `  <asset:Font id="${LAYER_FONT_ID[face]}" src="${assets}/fonts/${FACES[face].name}" weight="${FACES[face].weight}" style="normal"/>`), ...defs,
+    ...[...faces].map(face => faceAsset(face, assets, layerFontId(face))), ...defs,
     items.length ? `  <media-track:Track id="layers" timeline={program.timeline} canvas={vertical}>\n${items.join('\n')}\n  </media-track:Track>` : '',
     words.length ? `  <typo:Track id="layer-words" timeline={program.timeline}>\n${words.join('\n')}\n  </typo:Track>` : '',
     sounds.length ? `  <audio:Track id="layer-sound" timeline={program.timeline}>\n${sounds.join('\n')}\n  </audio:Track>` : ''].filter(Boolean).join('\n');
@@ -488,8 +521,8 @@ ${lines.map((l, i) => `    <audio:Item id="voice-${i + 1}-item" source={voice-${
 // Classic, like TikTok's own captions). `declared` are the faces (and "pop") the words track declared already.
 function captionTrack(lines, end, { look = 'tiktok-classic', assets = '', declared = [] } = {}) {
   const k = lookOf(look);
-  const S = LOOKS[k].spoken;
-  const pop = LOOKS[k].beat.motion === 'pop';
+  const S = lookNamed(k).spoken;
+  const pop = lookNamed(k).beat.motion === 'pop';
   const areas = cues(lines).flatMap((c, n) => c.words.map((w, i) => {
     const from = Math.max(3, frame(i ? w.start : c.start));
     const to = Math.min(end, frame(i < c.words.length - 1 ? c.words[i + 1].start : c.end));
@@ -498,7 +531,7 @@ function captionTrack(lines, end, { look = 'tiktok-classic', assets = '', declar
     return `    <typo:Area id="cue-${n + 1}-${i + 1}" placement={spoken-frame} style={${named(k, 'spoken')}}${i || !pop ? '' : ' motion={pop}'} start="${from}f" end="${to}f"><typo:P>${words}</typo:P></typo:Area>`;
   })).filter(Boolean);
   const style = (id, fill) => `  <typo:Style id="${named(k, id)}" recipe={look.text.${named(k, 'spoken')}} font={${S.face}}>
-${shadowOf(S.shadow)}${strokeOf(S.stroke)}    <typo:Fill color="${fill}"/>
+${paintOf(S, fill)}
   </typo:Style>`;
   return `${declared.includes(S.face) ? '' : `${faceAsset(S.face, assets)}\n`}${pop && !declared.includes('pop') ? `${POP}\n` : ''}${frameSvml('spoken-frame', FRAMES.spoken)}
 ${style('spoken', S.fill)}
@@ -562,7 +595,7 @@ ${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot
   if (block) parts.push(block.svml);
   if (spoken) parts.push(captionTrack(voice.lines, end, { look, assets, declared: block?.declared || [] }));
   parts.push(FOOT('sound.audio', { clean: true, voice: spoken, cleanAudio: spoken ? 'sound-clean.audio' : 'sound.audio', words, layers: layered }));
-  return { svml: parts.join('\n'), recipes: recipes({ width: CANVAS.width, captions: spoken, extra: layered?.recipes }), run: CLEAN_RUN };
+  return { svml: parts.join('\n'), recipes: recipes({ width: CANVAS.width, captions: spoken, extra: layered?.recipes, looks: looksOf(text, look, layers) }), run: CLEAN_RUN };
 }
 
 // An uploaded video or photo with the words over it. `media` is { kind: 'video' | 'photo', src, width, height, duration }.
@@ -594,7 +627,7 @@ export function suppliedSource(media, overlay, { assets, layers = [], branding =
 ${item}
   </media-track:Track>`, ...(layered ? [layered.svml] : []), ...(words ? [textBlock(text, assets, look).svml] : []),
   FOOT(!photo && media.audio ? 'shots.audio' : null, { words, layers: layered })].join('\n');
-  return { svml, recipes: recipes({ width: CANVAS.width, extra: layered?.recipes }) };
+  return { svml, recipes: recipes({ width: CANVAS.width, extra: layered?.recipes, looks: looksOf(text, look, layers) }) };
 }
 
 // A Run may declare several Targets (Hypit docs, production/runs.md). A generated video asks for both renders.

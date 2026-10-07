@@ -15,7 +15,8 @@ import * as song from '../lib/song.js';
 import * as pictures from '../lib/pictures.js';
 import { generateBox, batchBox, requestOf, confirmed, TICK } from './pictures.js';
 import { spawn } from '../lib/jobs.js';
-import { statusPill } from './productions.js';
+import { statusPill, lookPicker } from './productions.js';
+import { isLook, pieceLook, look as lookNamed } from '../lib/text-looks.js';
 
 export const carousels = Router();
 const back = (res, url, msg, bad = false) => {
@@ -94,7 +95,7 @@ function resultView(p) {
   const credits = carousel.credits(p);
   const own = p.song_kind === 'file' ? p.song_title : null;
   const tiktok = p.song_kind === 'tiktok' ? p.song_title : null;
-  return html`<section class="card" id="result"><div class="card-head"><h2>The slides${p.status === 'draft' ? html` <span class="pill warn">changed since: draw them again</span>` : ''}</h2>
+  return html`<section class="card" id="result" data-look-preview><div class="card-head"><h2>The slides${p.status === 'draft' ? html` <span class="pill warn">changed since: draw them again</span>` : ''}</h2>
       <span class="row"><button type="button" class="button" data-slides="slides-${p.id}">Preview</button>
       ${zip ? html`<a class="button primary" href="/productions/${p.id}/file/${zip.k}?download=1">Download all slides</a>` : ''}</span></div>
     <ol class="slide-grid">${out.filter(o => o.slide).map((o, i) => html`<li><button type="button" class="slide-open" data-slides="slides-${p.id}" data-start="${i}" aria-label="Open slide ${i + 1}"><img src="/productions/${p.id}/file/${o.k}" alt="${o.label}" loading="lazy"></button>
@@ -179,6 +180,11 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
     ${running ? html`<section class="card"><p class="warn-text" role="status"><b>Drawing:</b> ${p.stage || 'starting'}…</p></section>` : ''}
     ${p.status === 'error' && p.error ? html`<section class="card"><p class="bad-text">${p.error}</p></section>` : ''}
     ${resultView(p)}
+    <section class="card stack" id="look"><h2>Text look</h2>${lookPicker(p, { current: isLook(p.look) ? p.look : null, fallback: pieceLook({ ...p, look: null }), back: `/productions/${p.id}#look` })}
+      <p class="small muted" id="look-now" data-look-preview>Now: <b>${lookNamed(pieceLook(p)).label}</b>, on every slide without a look of its own. A new look draws the slides again, free, once each has its picture.</p>
+      <details><summary class="small">A look for one slide (${slides.length})</summary><ul class="plain stack">
+        ${slides.map((s, i) => html`<li class="stack"><span class="small">Slide ${i + 1}${s.text ? html` · ${s.text.slice(0, 80)}` : ''}</span>${lookPicker(p, { target: `slide:${i + 1}`, current: isLook(s.look) ? s.look : null, fallback: pieceLook(p), back: `/productions/${p.id}#look` })}</li>`)}
+      </ul></details></section>
     <form method="post" action="/productions/${p.id}/carousel" enctype="multipart/form-data" class="card stack" id="slides">
       <div class="card-head"><h2>Slides</h2><span class="small muted">${empty ? `${empty} without a picture` : 'every slide has its picture'}</span></div>
       <div class="grid-form">
@@ -188,7 +194,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
       </div>
       <ol class="plain slides-edit">${slides.map((s, i) => slideRow(req, p, s, i, slides.length, running))}</ol>
       ${batchBox(req, p, { empty: emptyToGenerate(p).length, action: `/productions/${p.id}/carousel/generate#generate-all` })}
-      <p class="small muted">The words are drawn in TikTok's classic style: white, black outline, centred. An empty line starts a second block; two or more blocks spread from top to bottom. On 9:16, keep words out of the bottom fifth, where TikTok shows the caption. Use only pictures that are yours or free to use, and no real person shown as a customer.</p>
+      <p class="small muted">The words are drawn in the text look above (TikTok Classic unless you pick another), centred; a slide can take a look of its own (above). An empty line starts a second block; two or more blocks spread from top to bottom. On 9:16, keep words out of the bottom fifth, where TikTok shows the caption. Use only pictures that are yours or free to use, and no real person shown as a customer.</p>
       <div class="form-actions row">
         <button class="primary" name="action" value="render" ${running ? raw('disabled') : ''}>Save and draw the slides</button>
         <button name="action" value="save" ${running ? raw('disabled') : ''}>Save</button>

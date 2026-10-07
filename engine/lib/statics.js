@@ -5,6 +5,8 @@
 // FeedMe codes (lib/brandbook.js: Lilita One and Onest; ink, cream and pink; the face only when ticked), screenshotted by
 // headless Chrome like a carousel slide
 // (lib/carousel.js), at 1080×1920, 1080×1350 and 1080×1080, words inside each frame's safe zone. Free.
+// A text look picked for the static (POST /productions/:id/look, lib/text-looks.js) draws the headline, the big number and
+// the line under it in that look, such as TikTok Classic over the photo; without one, the layouts keep the brand book's.
 // The team decides and always has a veto (Dumitru, 5 Oct 2026): the content checks warn, they never forbid. Another
 // amount than the voucher, "up to", words that read as a review, a comment reply not ticked as real or over an AI photo,
 // a still from another creator's video, and an AI picture without the "no AI customer" tick are cautions: the page shows them above the button, which becomes
@@ -27,6 +29,7 @@ import * as production from './production.js';
 import { recordOverride } from './overrides.js';
 import * as textcheck from './textcheck.js';
 import { COLOURS as BOOK, FACE, FONTS, NAME, emWidth } from './brandbook.js';
+import { isLook, light, look as lookNamed, widthOf, fontFaceCss, paintCss, boxCss, emojiHtml, hasEmoji, EMOJI_CSS } from './text-looks.js';
 
 // The static's design: words, pictures, layouts, sizes and options, as one JSON object on the row.
 addColumn('productions', 'design', 'TEXT');
@@ -353,12 +356,16 @@ export function checks(d) {
 }
 
 // ---------------------------------------------------------------- the layouts
-// Words are measured with the typefaces' own widths (lib/brandbook.js emWidth): Lilita One for the headline and the big
+// Words are measured with the typefaces' own widths (lib/brandbook.js emWidth, lib/text-looks.js widthOf for a look's face):
+// Lilita One for the headline and the big
 // number (`font: 'display'`), Onest for the reasons and the comment (`font: 'reading'`), with 5% to spare for kerning.
 // The size is the biggest at which the lines fit the box.
-export function fit(text, boxW, boxH, { max = 200, min = 24, lh = 1, font = 'display' } = {}) {
+// `cap` keeps a native look's headline near the size the apps draw their text at.
+export function fit(text, boxW, boxH, { max = 200, min = 24, lh = 1, font = 'display', cap = null } = {}) {
+  if (cap) max = Math.min(max, cap);
   const paras = String(text || '').split('\n').map(p => p.split(/\s+/).filter(Boolean));
-  const space = emWidth(' ', font);
+  const measure = t => (font === 'display' || font === 'reading' ? emWidth(t, font) : widthOf(t, font));
+  const space = measure(' ');
   for (let s = max; s > min; s -= 2) {
     const room = boxW / s;
     let lines = 0;
@@ -367,7 +374,7 @@ export function fit(text, boxW, boxH, { max = 200, min = 24, lh = 1, font = 'dis
       let cur = 0;
       lines++;
       for (const word of words) {
-        const ww = emWidth(word, font) * 1.05;
+        const ww = measure(word) * 1.05;
         if (ww > room) { fits = false; break; }
         if (cur && cur + space + ww > room) { lines++; cur = ww; } else cur += (cur ? space : 0) + ww;
       }
@@ -382,7 +389,8 @@ const url = file => esc(pathToFileURL(file).href);
 // A file in CSS (the fonts, BLOB's sheet): no quote, bracket or space left that could end the url('…').
 const cssUrl = file => pathToFileURL(file).href.replace(/['"()\\\s]/g, c => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
 const pic = (d, slot) => (d.pictures[slot] ? url(path.join(UPLOAD_DIR, path.basename(d.pictures[slot].file))) : '');
-const text = s => esc(s);
+// Emoji are drawn in Noto Color Emoji (lib/text-looks.js emojiHtml), so every machine has them.
+const text = s => emojiHtml(s);
 
 // The parts every layout shares: the name, the face, BLOB and the button, and the voucher's meaning. The name, the face
 // and BLOB are each a person's tick, never required (Dumitru, 5 Oct 2026): "Feed Me" typeset is ticked by default, as
@@ -435,17 +443,17 @@ const scaleOf = f => (f.h === 1920 ? { lh: 0.95, sub: 44, mark: 60, markH: 70, c
 const LAYOUT_HTML = {
   // Big words over the photo, at the bottom of the safe zone, on a dark fade so they read on any picture.
   headline(d, f, s, box) {
-    const h = fit(d.words.headline, box.w, box.h * (f.h === 1920 ? 0.6 : 0.5) - (d.words.sub ? s.sub * 2.4 : 0), { max: 150, min: 48, lh: s.lh });
+    const h = fit(d.words.headline, box.w, box.h * (f.h === 1920 ? 0.6 : 0.5) - (d.words.sub ? s.sub * 2.4 : 0), { max: 150, min: 48, lh: s.lh, font: s.face, cap: s.cap });
     const fade = scrim(f, box, h.height + footH(d, s) + (d.words.sub ? s.sub * 2.4 : 0));
     return { css: `.scrim{position:absolute;inset:0;background:${fade}}`,
       body: `<img class="bg" src="${pic(d, 'main')}" alt=""><div class="scrim"></div><div class="safe"><div style="flex:1"></div>
-        <h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1>${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}${foot(d, f)}</div>` };
+        <h1 style="font-size:${h.size}px">${s.hl(d.words.headline)}</h1>${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}${foot(d, f)}</div>` };
   },
   // The headline over the photo and a round pink badge with this ad's own voucher.
   voucher(d, f, s, box) {
     const v = d.words.voucher;
     const r = Math.round(Math.min(box.w * 0.46, box.h * 0.36));
-    const h = fit(d.words.headline, box.w, box.h - r - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 40, { max: 130, min: 44, lh: s.lh });
+    const h = fit(d.words.headline, box.w, box.h - r - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 40, { max: 130, min: 44, lh: s.lh, font: s.face, cap: s.cap });
     const fade = scrim(f, box, h.height + footH(d, s) + (d.words.sub ? s.sub * 2.4 : 0));
     return { css: `.scrim{position:absolute;inset:0;background:${fade}}
 .badge{align-self:flex-end;width:${r}px;height:${r}px;border-radius:50%;background:var(--pink);color:var(--ink);border:${Math.round(r * 0.035)}px solid var(--cream);
@@ -455,13 +463,13 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;tex
 .badge small{font-weight:600;font-size:${Math.round(r * 0.075)}px;line-height:1.1;margin-top:${Math.round(r * 0.04)}px;max-width:70%}`,
     body: `<img class="bg" src="${pic(d, 'main')}" alt=""><div class="scrim"></div><div class="safe">
       <div class="badge"><b>€${v}</b><span>voucher</span><small>when you create your account</small></div><div style="flex:1"></div>
-      <h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1>${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}${foot(d, f)}</div>` };
+      <h1 style="font-size:${h.size}px">${s.hl(d.words.headline)}</h1>${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}${foot(d, f)}</div>` };
   },
   // Two photos, one above the other, split in the middle of the safe zone; the headline on an ink band across the seam.
   split(d, f, s, box) {
     const [top] = f.safe;
     const pad = 32;
-    const h = fit(d.words.headline, box.w - pad * 2, box.h * (f.h === 1920 ? 0.3 : 0.22), { max: 110, min: 40, lh: s.lh });
+    const h = fit(d.words.headline, box.w - pad * 2, box.h * (f.h === 1920 ? 0.3 : 0.22), { max: 110, min: 40, lh: s.lh, font: s.face, cap: s.cap });
     const band = h.height + footH(d, s) + pad * 2 + 10;
     const seam = Math.round(top + box.h / 2);
     const bandTop = Math.round(seam - band / 2);
@@ -473,14 +481,14 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;tex
 .tag.after{top:${bandTop + band + 24}px;background:var(--pink);color:var(--ink)}`,
     body: `<img class="half" style="top:0;height:${seam}px" src="${pic(d, 'main')}" alt=""><img class="half" style="top:${seam}px;height:${f.h - seam}px" src="${pic(d, 'second')}" alt="">
       <span class="tag before">${text(d.words.before)}</span><span class="tag after">${text(d.words.after)}</span>
-      <div class="band"><h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1>${foot(d, f)}</div>` };
+      <div class="band"><h1 style="font-size:${h.size}px">${s.hl(d.words.headline)}</h1>${foot(d, f)}</div>` };
   },
   // The headline and three numbered reasons on cream; in 9:16 the photo fills the bottom, where no words go.
   reasons(d, f, s, box) {
     const n = Math.round(s.sub * 1.5);
     const rows = d.words.points.map(t => fit(t, box.w - n - 28, (box.h * 0.42) / 3 - 24, { max: Math.round(s.sub * 1.9), min: 26, lh: 1.05, font: 'reading' }));
     const size = Math.min(...rows.map(r => r.size));
-    const h = fit(d.words.headline, box.w, box.h - footH(d, s) - rows.reduce((a, r) => a + r.height + 28, 0) - 40, { max: 130, min: 40, lh: s.lh });
+    const h = fit(d.words.headline, box.w, box.h - footH(d, s) - rows.reduce((a, r) => a + r.height + 28, 0) - 40, { max: 130, min: 40, lh: s.lh, font: s.face, cap: s.cap });
     const photo = f.h === 1920 && d.pictures.main;
     return { css: `body{background:var(--cream);color:var(--ink)}
 .strip{position:absolute;left:0;right:0;bottom:0;top:${f.h - f.safe[2] + 40}px;width:100%;height:${f.safe[2] - 40}px;object-fit:cover;border-radius:36px 36px 0 0}
@@ -488,16 +496,16 @@ ol{list-style:none;margin:${Math.round(s.sub * 0.8)}px 0 0;padding:0;display:gri
 li{display:flex;align-items:center;gap:28px;font-weight:600;font-size:${size}px;line-height:1.05;text-wrap:pretty}
 li b{flex:none;width:${n}px;height:${n}px;border-radius:50%;background:var(--pink);color:var(--ink);display:grid;place-items:center;font-size:${Math.round(n * 0.6)}px}`,
     body: `${photo ? `<img class="strip" src="${pic(d, 'main')}" alt="">` : ''}<div class="safe">
-      <h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1>
+      <h1 style="font-size:${h.size}px">${s.hl(d.words.headline)}</h1>
       <ol>${d.words.points.map((t, i) => `<li><b>${i + 1}</b><span>${text(t)}</span></li>`).join('')}</ol><div style="flex:1"></div>${foot(d, f, { ink: true })}</div>` };
   },
   // One big number or statement in pink on ink, the headline under it.
   number(d, f, s, box) {
-    const big = fit(d.words.big, box.w, box.h * 0.42, { max: 520, min: 80, lh: 0.88 });
-    const h = d.words.headline ? fit(d.words.headline, box.w, box.h - big.height - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 60, { max: 120, min: 40, lh: s.lh }) : null;
+    const big = fit(d.words.big, box.w, box.h * 0.42, { max: 520, min: 80, lh: 0.88, font: s.face });
+    const h = d.words.headline ? fit(d.words.headline, box.w, box.h - big.height - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 60, { max: 120, min: 40, lh: s.lh, font: s.face, cap: s.cap }) : null;
     return { css: `.big{color:var(--pink);line-height:.88;font-size:${big.size}px;white-space:pre-line}`,
-      body: `<div class="safe"><div style="flex:1"></div><p class="big">${text(d.words.big)}</p>
-        ${h ? `<h1 style="font-size:${h.size}px;margin-top:24px">${text(d.words.headline)}</h1>` : ''}${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}
+      body: `<div class="safe"><div style="flex:1"></div><p class="big">${s.hl(d.words.big)}</p>
+        ${h ? `<h1 style="font-size:${h.size}px;margin-top:24px">${s.hl(d.words.headline)}</h1>` : ''}${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}
         <div style="flex:1"></div>${foot(d, f)}</div>` };
   },
   // A phone around the app screenshot, rising from the bottom edge, on pink. In 9:16 the words sit above it; in the feed
@@ -506,7 +514,7 @@ li b{flex:none;width:${n}px;height:${n}px;border-radius:50%;background:var(--pin
     const tall = f.h === 1920;
     const side = tall ? 0 : Math.round(Math.min(box.w * 0.48, (f.h - f.safe[0]) * 0.9 * 0.49));
     const textW = box.w - (side ? side + 48 : 0);
-    const h = fit(d.words.headline, textW, box.h * (tall ? 0.26 : 0.5), { max: 120, min: 40, lh: s.lh });
+    const h = fit(d.words.headline, textW, box.h * (tall ? 0.26 : 0.5), { max: 120, min: 40, lh: s.lh, font: s.face, cap: s.cap });
     const phoneTop = tall ? f.safe[0] + h.height + (d.words.sub ? s.sub * 2.4 : 0) + footH(d, s) + 40 : f.h - Math.round((side / 0.49) * 0.86);
     const ph = tall ? Math.round((f.h - phoneTop) * 1.12) : Math.round(side / 0.49);
     const pw = tall ? Math.round(Math.min(ph * 0.49, f.w * 0.62)) : side;
@@ -518,7 +526,7 @@ background:var(--ink);padding:${Math.round(pw * 0.035)}px;box-shadow:0 30px 80px
 .phone i{position:absolute;top:${Math.round(pw * 0.06)}px;left:50%;transform:translateX(-50%);width:${Math.round(pw * 0.3)}px;height:${Math.round(pw * 0.085)}px;border-radius:999px;background:var(--ink)}
 .l-phone .safe{right:${f.safe[1] + (side ? side + 48 : 0)}px}`,
     body: `<div class="phone"><img src="${pic(d, d.pictures.screen ? 'screen' : 'main')}" alt=""><i></i></div><div class="safe">
-      ${tall ? '' : '<div style="flex:1"></div>'}<h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1>${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}
+      ${tall ? '' : '<div style="flex:1"></div>'}<h1 style="font-size:${h.size}px">${s.hl(d.words.headline)}</h1>${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}
       ${tall ? '' : '<div style="flex:1"></div>'}${foot(d, f, { ink: true, pinkBg: true })}</div>` };
   },
   // A real comment as TikTok shows a reply ("Reply to @name's comment"), pasted as it was written, then our answer.
@@ -527,7 +535,7 @@ background:var(--ink);padding:${Math.round(pw * 0.035)}px;box-shadow:0 30px 80px
     const cs = fit(c.text, box.w - 100, box.h * 0.26, { max: Math.round(s.sub * 1.5), min: 26, lh: 1.15, font: 'reading' });
     const head = Math.round(cs.size * 0.62);
     const card = cs.height + head * 1.4 + 80;
-    const h = fit(d.words.headline, box.w, box.h - card - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 80, { max: 130, min: 40, lh: s.lh });
+    const h = fit(d.words.headline, box.w, box.h - card - footH(d, s) - (d.words.sub ? s.sub * 2.4 : 0) - 80, { max: 130, min: 40, lh: s.lh, font: s.face, cap: s.cap });
     const photo = Boolean(d.pictures.main);
     const fade = scrim(f, box, h.height + footH(d, s) + (d.words.sub ? s.sub * 2.4 : 0));
     return { css: `${photo ? '' : 'body{background:var(--cream);color:var(--ink)}'}.scrim{position:absolute;inset:0;background:${fade},linear-gradient(rgba(22,16,12,.3),rgba(22,16,12,.3))}
@@ -536,16 +544,16 @@ background:var(--ink);padding:${Math.round(pw * 0.035)}px;box-shadow:0 30px 80px
 .reply p{font-weight:600;font-size:${cs.size}px;line-height:1.15;white-space:pre-line}`,
     body: `${photo ? `<img class="bg" src="${pic(d, 'main')}" alt=""><div class="scrim"></div>` : ''}<div class="safe">
       <div class="reply"><small>Reply to @${text(c.handle)}'s comment</small><p>${text(c.text)}</p></div><div style="flex:1"></div>
-      <h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1>${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}${foot(d, f, { ink: !photo })}</div>` };
+      <h1 style="font-size:${h.size}px">${s.hl(d.words.headline)}</h1>${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}${foot(d, f, { ink: !photo })}</div>` };
   },
   // A few words on one brand colour, with a pink mark under the headline.
   minimal(d, f, s, box) {
     const bg = Object.hasOwn(COLOURS, d.colour) ? d.colour : 'cream';
     const fg = bg === 'ink' ? 'var(--cream)' : 'var(--ink)';
     const accent = bg === 'pink' ? 'var(--ink)' : 'var(--pink)';
-    const h = fit(d.words.headline, box.w, box.h * 0.6, { max: 190, min: 48, lh: s.lh });
+    const h = fit(d.words.headline, box.w, box.h * 0.6, { max: 190, min: 48, lh: s.lh, font: s.face, cap: s.cap });
     return { css: `body{background:var(--${bg});color:${fg}}.mark{color:${fg}}.rule{width:${Math.round(box.w * 0.18)}px;height:14px;border-radius:7px;background:${accent};margin-top:${Math.round(h.size * 0.3)}px}`,
-      body: `<div class="safe"><div style="flex:1"></div><h1 style="font-size:${h.size}px">${text(d.words.headline)}</h1><i class="rule"></i>
+      body: `<div class="safe"><div style="flex:1"></div><h1 style="font-size:${h.size}px">${s.hl(d.words.headline)}</h1><i class="rule"></i>
         ${d.words.sub ? `<p class="sub">${text(d.words.sub)}</p>` : ''}<div style="flex:1"></div>${foot(d, f, { ink: bg !== 'ink', pinkBg: bg === 'pink' })}</div>` };
   },
 };
@@ -560,14 +568,22 @@ function scrim(f, box, wordsH) {
 }
 
 // One layout in one size, as a page Chrome can draw.
-export function pageHtml(d, layout, size) {
+// `look` is the text look picked for the static, or nothing for the brand book's type. With a look, its face sets the
+// headline's size and its paint (outline, shadow, glow, a box behind each line) is drawn in ems, at any size.
+export function pageHtml(d, layout, size, look = null) {
   const f = SIZES[size];
-  const s = scaleOf(f);
+  // The brand look is the layouts' own type (Lilita One and Onest in the brand colours): nothing to change.
+  const L = isLook(look) && lookNamed(look).group !== 'brand' ? lookNamed(look).slide : null;
+  // A native look's headline stays near the size the apps draw it at (1.4 times its size in a video), not a poster's.
+  const s = { ...scaleOf(f), face: L ? L.face : 'display', cap: L && lookNamed(look).group !== 'brand' ? Math.round(L.size * 1080 * 1.4) : null,
+    hl: t => (L?.box ? `<span class="bx">${text(t)}</span>` : text(t)) };
   const box = { w: f.w - f.safe[1] - f.safe[3], h: f.h - f.safe[0] - f.safe[2] };
   const frame = { ...f, blob: d.mascot && blobReady() ? cssUrl(blobSheet()) : '' };
   const out = LAYOUT_HTML[layout](d, frame, s, box);
+  const emoji = hasEmoji(`${drawnWords(d)}\n${d.comment?.text || ''}`);
+  const faces = [...(L ? [L.face] : []), ...(emoji ? ['emoji'] : [])];
   return `<!doctype html><html><head><meta charset="utf-8"><style>${pageCss(frame, s)}
-${out.css}</style></head><body class="l-${layout}">${out.body}</body></html>`;
+${faces.length ? `${fontFaceCss(faces, x => cssUrl(x.file))}\n` : ''}${L ? `h1,.big,.sub{${paintCss(L, null)};line-height:${L.lineHeight}}\n.sub{-webkit-text-stroke-width:0;text-shadow:none${L.box ? `;color:${light(L.box.color) ? L.box.color.slice(0, 7) : '#FFFFFF'}` : ''}}\n` : ''}${L?.box ? `.bx{${boxCss(L, null)}}\nh1,.big{line-height:1.34;margin-bottom:0.2em}\n` : ''}${emoji ? `${EMOJI_CSS}\n` : ''}${out.css}</style></head><body class="l-${layout}">${out.body}</body></html>`;
 }
 
 // ---------------------------------------------------------------- drawing
@@ -601,7 +617,7 @@ async function draw(p, d) {
     for (const [i, j] of jobs.entries()) {
       run('UPDATE productions SET stage = ? WHERE id = ? AND status = ?', `drawing ${i + 1} of ${jobs.length}`, p.id, 'running');
       const page = path.join(tmp, `${j.layout}-${j.tag}.html`);
-      fs.writeFileSync(page, pageHtml(d, j.layout, j.size));
+      fs.writeFileSync(page, pageHtml(d, j.layout, j.size, isLook(p.look) ? p.look : null));
       // Headless Chrome now and then paints a viewport some 80 px shorter than its window, leaving the bottom of the frame
       // blank. The window is taller than the frame, and the frame is cut from its top.
       const { w, h } = SIZES[j.size];

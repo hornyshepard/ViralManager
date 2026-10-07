@@ -79,7 +79,8 @@ test('the targets are named in the head; the registry may also be an object by i
   assert.match(bar({ target: 'layer:1' }), /<span>text 1 on the original<\/span>/);
   assert.match(bar({ target: 'slide:3', where: 'the cover' }), /<span>the cover<\/span>[\s\S]*aria-label="Text look, the cover"/);
   const today = String(lookBar({ looks: LOOKS, current: 'tiktok-classic', action: '/x', target: 'piece' }));
-  assert.deepEqual(chips(today).map(c => c.id), ['tiktok-classic', 'brand']);
+  const ids = chips(today).map(c => c.id);
+  assert.deepEqual([ids[0], ids.at(-1), ids.length], ['tiktok-classic', 'brand', Object.keys(LOOKS).length], 'every look, TikTok Classic first, the brand look last');
   assert.match(today, /value="brand"[\s\S]*?--lc:#FFFFFF;--lsc:/, 'an older entry is drawn from its words\' paint');
   assert.equal(String(lookBar({ looks: [], action: '/x' })), '');
 });

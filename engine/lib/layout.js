@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { FRAMES, CANVAS, wrap, layerFrame } from './hypit-source.js';
-import { LOOKS, lookOf, widthOf } from './text-looks.js';
+import { lookOf, look as lookNamed, widthOf } from './text-looks.js';
 import { bin } from './videopack.js';
 
 export const ZONES = { top: 10, bottom: 78, right: 86, rightFrom: 33 };
@@ -50,13 +50,13 @@ export function textBox(text, frame, part, { padX = 0, padY = 0 } = {}) {
 export function planOf({ beats = [], end = null, layers = [], shots = [], look = 'tiktok-classic' } = {}) {
   const piece = lookOf(look);
   const texts = beats.map((b, i) => {
-    const L = LOOKS[lookOf(b.look ?? piece)];
+    const L = lookNamed(b.look ?? piece);
     const caption = b.style === 'caption';
     return { label: `beat ${i + 1}`, n: i + 1, kind: 'beat', text: b.text, start: b.start, end: b.end,
       box: textBox(b.text, caption ? FRAMES.caption : FRAMES.beat, caption ? L.caption : L.beat) };
   });
   if (end) {
-    const E = LOOKS[piece].end;
+    const E = lookNamed(piece).end;
     const [px, py] = String(E.box?.padding || '0 0').split(/\s+/).map(Number);
     texts.push({ label: 'the end line', kind: 'end', text: end.text, start: end.start, end: end.end, box: textBox(end.text, FRAMES.end, E, { padX: px || 0, padY: py || 0 }) });
   }
