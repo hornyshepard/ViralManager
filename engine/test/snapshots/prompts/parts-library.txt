@@ -1,0 +1,102 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+A winning ad from the team's Ads library (a video or picture from the web), saved to be adapted as FeedMe ads, part by part:
+- URL: https://cdn.example.com/ads/bitebox.jpg
+- Creator: maker
+- Caption / title: Your first order, sorted
+- The curator's note: the group chat never decides
+
+AN EARLIER READING OF IT:
+- Format: -. 
+- What happens: -
+- Hook: visual: - | verbal: - | on-screen text: -
+- Timed structure (time · beat · what happens):
+  not recorded
+
+You have NOT seen it, only the words above. Mark what you infer with "inferred:".
+
+Return a JSON object with one key:
+parts (the original read in the four parts the team adapts one by one; describe what is there, never judge it and never write a FeedMe version): {
+  style {summary (one sentence), look (photo, live video, illustration, 3D, screen recording, text only…), palette (the main colours and the light), mood, lettering (the type on screen: weight, case, colour, where), production (how it was made: one phone, UGC, studio, montage, animation…)},
+  layout {summary, frame (the aspect and kind: a 9:16 video, a 1:1 picture, a carousel of N slides…), composition (where the person, the product, the words and the logo sit), sequence (the order of the shots or slides with rough times, in one line)},
+  copy {summary, hook (the first words seen or heard, exactly, in their language), lines (array: the other lines on screen, exactly, in order, at most 12), cta (the end line or button, exactly, or ""), caption (the post caption, shortened, or ""), voice (the tone and who speaks, e.g. "lowercase meme, first person")},
+  strategy {summary, goal (what it is for: awareness, engagement, installs, sign-ups, orders…), audience (who it speaks to), pain (the pain point or the desire it uses), sells (what it pushes: a product, a feature, an offer; "nothing: a human piece" when nothing), output (organic or an ad, and its funnel stage: TOFU, MOFU or BOFU)}
+}
+=== result ===
+{
+  "style": {
+    "summary": "Phone video.",
+    "look": "live video",
+    "palette": "warm",
+    "mood": "tired",
+    "lettering": "white sans",
+    "production": "one phone"
+  },
+  "layout": {
+    "summary": "Centred.",
+    "frame": "9:16 video",
+    "composition": "person centred",
+    "sequence": "0-2 hook, 2-6 wait, 6-9 order"
+  },
+  "copy": {
+    "summary": "A question.",
+    "hook": "me asking the group chat",
+    "lines": [
+      "anything is fine"
+    ],
+    "cta": "",
+    "caption": "every night",
+    "voice": "lowercase"
+  },
+  "strategy": {
+    "summary": "Recognition.",
+    "goal": "engagement",
+    "audience": "students",
+    "pain": "nobody decides",
+    "sells": "nothing",
+    "output": "organic, TOFU"
+  }
+}
+=== demo result ===
+{
+  "style": {
+    "summary": "[demo] A real phone video in warm kitchen light.",
+    "look": "[demo] live video",
+    "palette": "[demo] warm yellow light, white walls",
+    "mood": "[demo] tired, then relieved",
+    "lettering": "[demo] white bold sans, lowercase, top third",
+    "production": "[demo] one phone, UGC"
+  },
+  "layout": {
+    "summary": "[demo] One person in the middle, the words on top.",
+    "frame": "[demo] a 9:16 video",
+    "composition": "[demo] the person centred, the words in the top third, no logo",
+    "sequence": "[demo] the setup 0-2 s, the turn 2-6 s, the payoff 6-9 s"
+  },
+  "copy": {
+    "summary": "[demo] A POV line, then a reply.",
+    "hook": "[demo] Your first order, sorted",
+    "lines": [
+      "[demo] \"anything is fine\"",
+      "[demo] \"not that\""
+    ],
+    "cta": "",
+    "caption": "[demo] the group chat, every night",
+    "voice": "[demo] lowercase meme, first person"
+  },
+  "strategy": {
+    "summary": "[demo] Recognition: the viewer sees their own evening.",
+    "goal": "[demo] engagement",
+    "audience": "[demo] students and young workers in a group chat",
+    "pain": "[demo] nobody decides what to eat",
+    "sells": "[demo] a sign-up offer",
+    "output": "[demo] an ad, BOFU"
+  }
+}

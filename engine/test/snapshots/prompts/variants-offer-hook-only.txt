@@ -1,0 +1,177 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 24000
+stream: true
+effort: medium
+images: image/jpeg, image/png
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+Creative playbook (how this team writes): methods to borrow. Write new words and situations rather than its example lines. Where it and the brand brain differ, the brand brain's precedents come first.
+## One turn per piece
+Setup, one turn, payoff. The end card closes the loop.
+
+## Hooks that stop the thumb
+Name one thing the viewer owns. See fx-beats for the turn.
+
+What our own tests say so far:
+Questions won.
+
+RECENT TEAM CHOICES (follow their direction; these are preferences, not rules):
+- Alina picked the deadpan one
+
+From a Radar save.
+
+The adaptation it was made from: Silent chat: "the group chat went quiet". Beats: hook · silence · swipe. Why: it is every night
+
+A finished FeedMe video (10 s): "One line". You see its footage above as a sheet of frames, in time order, without its words.
+- Its words on screen, timed:
+  0.2-2.5 s (white): "nobody picks dinner"
+- End card: "just eat."
+- Caption: "every night #food"
+
+ADVERTISING KNOWLEDGE BASE (a shortlist of notes; most will not fit this task):
+[adc-101] The specific beats the general :: One concrete detail sells more than an adjective. :: Apply: Name one object the viewer owns.
+[adc-202] Open a loop :: A question the viewer needs closed. :: Apply: Ask in the first second, answer in the last.
+Pick the few notes that genuinely make the variants sharper (insight, structure, copy) and ignore the rest. Do not name the theory in a hook. List the ids you actually used in kb_refs; an empty list is fine.
+
+Write 2 variants of it. Each changes one thing, the offer: the end card and one beat carry the sign-up voucher given for that variant, with its call to action. Name exactly that value in euros and no other amount, never "up to". Claim only what the rulebook's Offer section says.
+Everything else stays: the footage, the idea and what made it work. The variants differ from each other, so each one tests something.
+The voucher of each variant, in order: variant 1: €15, variant 2: €10. Each names only its own value.
+Only the voucher changes. The platform copies the words on screen above word for word, so do not write them: the hook and every other beat stay. Your offer line becomes one new beat after the hook, at 2.7-8.4 s.
+The caption stays too, except its offer line: write that one sentence, and it replaces the caption's sentence that names an amount, or goes before the hashtags.
+Branding: light. Its anchor (what only FeedMe has): the swipe. Use at most one FeedMe code, only where it fits naturally (the name play "feed me plz, thanks", the swipe gesture, Surprise me, group ordering, the end card "Stop scrolling. Just eat."); none is fine. The piece works first as a human, relatable piece.
+The words are typeset over the footage in the FeedMe codes; the last 1.6 s are the end card. Describe only what the footage shows.
+Return a JSON array of 2 objects with keys: title (a short name for this variant), offer_line (the words of that one beat: at most 7 words, naming its voucher, with the call to action; empty when no beat is free), cta (the end-card line, at most 5 words, naming its voucher), caption_line (the caption's one offer sentence, naming its voucher), anchor (what only FeedMe has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none),
+kb_refs (array of knowledge-base ids the variant is built on).
+=== result ===
+[
+  {
+    "title": "o1",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 2.5,
+        "text": "nobody picks dinner",
+        "style": "white"
+      },
+      {
+        "start": 2.7,
+        "end": 8.4,
+        "text": "get €15 at sign-up",
+        "style": "pink"
+      }
+    ],
+    "cta": "get €15",
+    "caption": "every night #food",
+    "variant_note": "€15 sign-up voucher",
+    "anchor": "",
+    "anchor_words": "",
+    "axis": "offer",
+    "voucher": 15,
+    "offer_beat": 2,
+    "kb_refs": [],
+    "checks": []
+  },
+  {
+    "title": "o2",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 2.5,
+        "text": "nobody picks dinner",
+        "style": "white"
+      },
+      {
+        "start": 2.7,
+        "end": 8.4,
+        "text": "x",
+        "style": "pink"
+      }
+    ],
+    "cta": "y",
+    "caption": "every night #food",
+    "variant_note": "€10 sign-up voucher",
+    "anchor": "",
+    "anchor_words": "",
+    "axis": "offer",
+    "voucher": 10,
+    "offer_beat": 2,
+    "kb_refs": [],
+    "checks": [
+      "the end card does not name the €10 voucher",
+      "no beat names the €10 voucher"
+    ]
+  }
+]
+=== demo result ===
+[
+  {
+    "title": "[demo] One line · offer 1",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 2.5,
+        "text": "nobody picks dinner",
+        "style": "white"
+      },
+      {
+        "start": 2.7,
+        "end": 8.4,
+        "text": "[demo] €15 when you sign up",
+        "style": "pink"
+      }
+    ],
+    "cta": "sign up, get €15",
+    "caption": "every night [demo] €15 off when you sign up. #food",
+    "variant_note": "€15 sign-up voucher",
+    "anchor": "[demo] the sign-up voucher",
+    "anchor_words": "€15",
+    "axis": "offer",
+    "voucher": 15,
+    "offer_beat": 2,
+    "kb_refs": [
+      "adc-101"
+    ],
+    "checks": []
+  },
+  {
+    "title": "[demo] One line · offer 2",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 2.5,
+        "text": "nobody picks dinner",
+        "style": "white"
+      },
+      {
+        "start": 2.7,
+        "end": 8.4,
+        "text": "[demo] €10 when you sign up",
+        "style": "pink"
+      }
+    ],
+    "cta": "sign up, get €10",
+    "caption": "every night [demo] €10 off when you sign up. #food",
+    "variant_note": "€10 sign-up voucher",
+    "anchor": "[demo] the sign-up voucher",
+    "anchor_words": "€10",
+    "axis": "offer",
+    "voucher": 10,
+    "offer_beat": 2,
+    "kb_refs": [
+      "adc-101"
+    ],
+    "checks": []
+  }
+]

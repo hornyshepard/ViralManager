@@ -12,6 +12,7 @@
     "dev": "node --watch server.js",
     "test": "node --test --import ./test/setup.js test/",
     "test:one": "node --test --import ./test/setup.js",
+    "test:snapshots": "UPDATE_SNAPSHOTS=1 node --test --import ./test/setup.js test/prompts-snapshot.test.js",
     "up": "node scripts/up.js",
     "kb:sync": "node scripts/kb-sync.js",
     "radar:relabel": "node scripts/radar-relabel.js",

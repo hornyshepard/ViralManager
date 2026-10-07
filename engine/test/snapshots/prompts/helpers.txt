@@ -1,0 +1,236 @@
+{
+  "teamBlock": [
+    "",
+    "\nRECENT TEAM CHOICES (follow their direction; these are preferences, not rules):\n- kept it\n"
+  ],
+  "anchorRule": [
+    "Branding: human, no brand. Make it a relatable, human piece about these people's lives: no FeedMe codes (the name play \"feed me plz, thanks\", the swipe gesture, Surprise me, group ordering, the end card \"Stop scrolling. Just eat.\", BLOB), no app and no slogan. The end card may be a plain line, or empty. BLOB stays, since a person ticked it.",
+    "Branding: human, no brand. Make it a relatable, human piece about these people's lives: no FeedMe codes (the name play \"feed me plz, thanks\", the swipe gesture, Surprise me, group ordering, the end card \"Stop scrolling. Just eat.\"), no app and no slogan. The end card may be a plain line, or empty.",
+    "Branding: light. Its anchor (what only FeedMe has): the swipe (\"swipe\"). Use at most one FeedMe code, only where it fits naturally (the name play \"feed me plz, thanks\", the swipe gesture, Surprise me, group ordering, the end card \"Stop scrolling. Just eat.\", BLOB); none is fine. The piece works first as a human, relatable piece.",
+    "Branding: light. Use at most one FeedMe code, only where it fits naturally (the name play \"feed me plz, thanks\", the swipe gesture, Surprise me, group ordering, the end card \"Stop scrolling. Just eat.\"); none is fine. The piece works first as a human, relatable piece.",
+    "Branding: branded. Its anchor (what only FeedMe has): the swipe (\"swipe\"). Show or say the anchor within the piece, through FeedMe's real codes: the name play \"feed me plz, thanks\", the swipe gesture, Surprise me, group ordering, the end card \"Stop scrolling. Just eat.\", BLOB.",
+    "Branding: branded. Pick its anchor from the brand brain first. Show or say the anchor within the piece, through FeedMe's real codes: the name play \"feed me plz, thanks\", the swipe gesture, Surprise me, group ordering, the end card \"Stop scrolling. Just eat.\".",
+    "Branding: light. Its anchor (what only FeedMe has): the swipe (\"swipe\"). Use at most one FeedMe code, only where it fits naturally (the name play \"feed me plz, thanks\", the swipe gesture, Surprise me, group ordering, the end card \"Stop scrolling. Just eat.\", BLOB); none is fine. The piece works first as a human, relatable piece.",
+    "Branding: light. Use at most one FeedMe code, only where it fits naturally (the name play \"feed me plz, thanks\", the swipe gesture, Surprise me, group ordering, the end card \"Stop scrolling. Just eat.\"); none is fine. The piece works first as a human, relatable piece."
+  ],
+  "brandingOf": [
+    "light",
+    "light",
+    "human",
+    "branded",
+    "light"
+  ],
+  "wantsBrandLook": [
+    true,
+    false,
+    false,
+    true
+  ],
+  "brandLookFor": [
+    true,
+    false,
+    false
+  ],
+  "originalPacing": [
+    {
+      "duration_s": 9.4,
+      "cuts": 3,
+      "avg_shot_s": 2.4,
+      "words": 14,
+      "words_per_second": 1.5,
+      "song": "Espresso - Sabrina Carpenter",
+      "own_sound": false
+    },
+    {
+      "duration_s": 9.4,
+      "cuts": 3,
+      "avg_shot_s": 2.4,
+      "words": null,
+      "words_per_second": null,
+      "song": "original sound - maker",
+      "own_sound": true
+    },
+    null
+  ],
+  "pacingText": [
+    "9.4 s, 3 cuts, about 2.4 s a shot, 14 spoken words, 1.5 words a second",
+    "",
+    "3 s, 1 cut, 1 spoken word"
+  ],
+  "cleanMedia": [
+    {
+      "ref": "M1",
+      "kind": "photo",
+      "name": "reaction.jpg",
+      "start": 0,
+      "end": null,
+      "box": {
+        "x": 9.4,
+        "y": 19.4,
+        "w": 51.2,
+        "h": 31.2
+      },
+      "over": [
+        "R1"
+      ],
+      "position": "center",
+      "size": "medium",
+      "bg": "",
+      "style": "plain",
+      "from_s": 0,
+      "sound": false,
+      "volume": "normal",
+      "note": ""
+    },
+    {
+      "ref": "M2",
+      "kind": "video",
+      "name": "swipe.mp4",
+      "start": 2,
+      "end": null,
+      "box": {
+        "x": 70,
+        "y": 70,
+        "w": 30,
+        "h": null
+      },
+      "position": "center",
+      "size": "medium",
+      "style": "card",
+      "from_s": 0,
+      "sound": true,
+      "volume": "normal",
+      "note": ""
+    },
+    {
+      "kind": "text",
+      "text": "SIGN UP",
+      "start": 0,
+      "end": null,
+      "box": {
+        "x": 4.4,
+        "y": 7.4,
+        "w": 61.2,
+        "h": 7.2
+      },
+      "over": [
+        "R2"
+      ],
+      "position": "center",
+      "size": "medium",
+      "color": "#FFFFFF",
+      "bg": "#000000",
+      "align": "center",
+      "outline": false,
+      "note": ""
+    }
+  ],
+  "oneCopy": [
+    {
+      "ref": "M1",
+      "over": [
+        "R1"
+      ]
+    },
+    {
+      "ref": "M2"
+    },
+    {
+      "text": "x"
+    }
+  ],
+  "cleanDeep": [
+    null,
+    null,
+    null,
+    null
+  ],
+  "beatSpan": [
+    [
+      0,
+      2
+    ],
+    [
+      2,
+      8
+    ],
+    [
+      8.5,
+      10
+    ],
+    [
+      3,
+      5
+    ],
+    null,
+    null
+  ],
+  "fixVoucher": "€10, or €10, or €10 and €10",
+  "voucherIssues": [
+    "no beat names the €10 voucher"
+  ],
+  "offerSlot": [
+    {
+      "at": 0,
+      "add": true,
+      "start": 0.2,
+      "end": 8,
+      "style": "pink"
+    },
+    {
+      "at": 1,
+      "add": false
+    },
+    {
+      "at": 1,
+      "add": true,
+      "start": 2.7,
+      "end": 8,
+      "style": "pink"
+    },
+    null
+  ],
+  "offerCaption": [
+    "nobody answered. €5 at sign-up. #feedme #food",
+    "no amount here. Get €5. #a",
+    "x"
+  ],
+  "cleanOverlay": {
+    "title": "t",
+    "duration": 6,
+    "beats": [
+      {
+        "start": 0,
+        "end": 4.4,
+        "text": "w",
+        "style": "pink"
+      }
+    ],
+    "cta": "c",
+    "caption": "",
+    "fit_note": "",
+    "kb_refs": []
+  },
+  "voucherOf": [
+    5,
+    10,
+    15,
+    15,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+  ],
+  "parseJson": [
+    {
+      "a": 1
+    },
+    [
+      1,
+      2
+    ]
+  ]
+}

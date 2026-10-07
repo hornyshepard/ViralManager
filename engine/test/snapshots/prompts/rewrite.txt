@@ -1,0 +1,57 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+The team asked to make these pieces more FeedMe ("Make it more FeedMe"). Rewrite each one so that only FeedMe could post it.
+- Keep its idea, its job and its length.
+- Rebuild the quoted words around a FeedMe anchor from the rulebook: what the app does, the name play, the common enemy, or a feature from the Offer section. Putting the name or the logo on it is not enough, and never add BLOB or the logo: a person decides when they appear.
+- Write in the rulebook's Voice. Claim nothing the rulebook does not.
+
+1. [line, end card, at most 5 words] "Dinner, decided." | any food app could post it, because of: "Dinner"
+2. [concept hook for a Static, one on-screen hook] "pov: hungry"
+3. [line, odd family, at most 8 words] "x"
+
+Return a JSON array with one object per piece: n (its number), text (the new version), anchor (what only FeedMe has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none), changed (one sentence: what you changed).
+=== result ===
+[
+  null,
+  {
+    "text": "pov: you swiped",
+    "anchor": "the swipe",
+    "anchor_words": "swiped",
+    "changed": "built on the swipe"
+  },
+  null
+]
+=== demo result ===
+[
+  {
+    "text": "[demo] swipe: Dinner, decided.",
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe",
+    "changed": "[demo] Built on the swipe."
+  },
+  {
+    "text": "[demo] swipe: pov: hungry",
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe",
+    "changed": "[demo] Built on the swipe."
+  },
+  {
+    "text": "[demo] swipe: x",
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe",
+    "changed": "[demo] Built on the swipe."
+  }
+]

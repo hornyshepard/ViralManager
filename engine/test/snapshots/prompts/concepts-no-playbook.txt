@@ -1,0 +1,104 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 32000
+stream: true
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+What our own tests say so far:
+No test evidence yet.
+
+Sprint 2
+Core Message: Dinner, decided in one swipe.
+Hypothesis: A swipe beats a menu.
+Angles (pains) to test: -
+Primary test metric: -
+
+Formats from the Radar you may use (take the mechanism and remake it; reusing a clip needs its rights checked first):
+-
+
+Write 2 concepts for this Core Message, spread across the given angles.
+Branding is a choice per piece: some pieces carry a FeedMe anchor, others are just relatable or funny, with little or no brand. Both are fine; mix them. Name the anchor when a piece has one.
+For each concept give a 1-5 score against the rulebook (5 = definitely FeedMe) with the reason. Be honest: do not give everything a 5.
+Return a JSON array of objects with keys: angle (one of the angles above, exactly as written), hook (exact on-screen text, in English), mechanism, format, codes_used (which brand codes it uses), anchor (what only FeedMe has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none), radar_item_ids (array of #id used), prescore (1-5), prescore_reason,
+message_link (one sentence: how it carries the Core Message), rules_used (array of the FeedMe rulebook sections it leans on, each exactly one of: -; never a creative playbook note).
+=== result ===
+[
+  {
+    "angle": "THE GROUP CHAT NEVER DECIDES",
+    "message_link": "decided in one swipe",
+    "rules_used": [],
+    "hook": "five people, one order",
+    "mechanism": "Relatable pain",
+    "format": "Skit 9s",
+    "codes_used": "the swipe",
+    "anchor": "the swipe",
+    "anchor_words": "swipe",
+    "radar_item_ids": [],
+    "prescore": 5,
+    "prescore_reason": "very FeedMe",
+    "kb_refs": [],
+    "angle_type": null,
+    "hook_type": null,
+    "awareness_stage": null,
+    "hook_checks": null,
+    "hook_audit": null,
+    "changed": [],
+    "kept": ""
+  }
+]
+=== demo result ===
+[
+  {
+    "angle": "General angle",
+    "message_link": "[demo] Carries \"Dinner, decided in one swipe.\" through this angle.",
+    "rules_used": [],
+    "hook": "[demo] Hook 1 for \"General angle\"",
+    "mechanism": "Relatable pain",
+    "format": "Skit 9s",
+    "codes_used": "mascot, pink #FF2F89",
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe",
+    "radar_item_ids": [],
+    "prescore": 5,
+    "prescore_reason": "[demo] Test score, not a real evaluation.",
+    "kb_refs": [],
+    "angle_type": null,
+    "hook_type": null,
+    "awareness_stage": null,
+    "hook_checks": null,
+    "hook_audit": null,
+    "changed": [],
+    "kept": ""
+  },
+  {
+    "angle": "General angle",
+    "message_link": "[demo] Carries \"Dinner, decided in one swipe.\" through this angle.",
+    "rules_used": [],
+    "hook": "[demo] Hook 2 for \"General angle\"",
+    "mechanism": "Relatable pain",
+    "format": "POV on-screen text",
+    "codes_used": "mascot, pink #FF2F89",
+    "anchor": "[demo] Surprise me",
+    "anchor_words": "[demo] swipe",
+    "radar_item_ids": [],
+    "prescore": 4,
+    "prescore_reason": "[demo] Test score, not a real evaluation.",
+    "kb_refs": [],
+    "angle_type": null,
+    "hook_type": null,
+    "awareness_stage": null,
+    "hook_checks": null,
+    "hook_audit": null,
+    "changed": [],
+    "kept": ""
+  }
+]

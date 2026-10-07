@@ -1,0 +1,295 @@
+// Prompt snapshots: every prompt builder of lib/claude.js, called with fixed fixtures, once with Claude simulated (real
+// mode, fetch stubbed, so the exact request is read) and once in demo mode. Each case's file in test/snapshots/prompts/
+// holds the model and options, the exact system and user text, the cleaned answer and the demo answer. A prompt change
+// shows up as a diff of these files, so it is reviewed like code. Nothing here is paid: no request leaves the process.
+// After an intended prompt change: `npm run test:snapshots`, then read the diff of test/snapshots/ before committing.
+// The creative playbook comes from test/fixtures/creative, so an edit to creative/ does not touch these files.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const FIXTURES = path.join(import.meta.dirname, 'fixtures');
+const SNAP_DIR = path.join(import.meta.dirname, 'snapshots', 'prompts');
+const UPDATE = process.env.UPDATE_SNAPSHOTS === '1';
+Object.assign(process.env, { ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5', ENGINE_CREATIVE_DIR: path.join(FIXTURES, 'creative') });
+
+// Claude, simulated: each request is kept, and the answers are handed out in order.
+const requests = [];
+const answers = [];
+globalThis.fetch = async (url, opts = {}) => {
+  requests.push(JSON.parse(opts.body));
+  const answer = answers.length ? answers.shift() : {};
+  return new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50 } }),
+    { status: 200, headers: { 'content-type': 'application/json' } });
+};
+
+const claude = await import('../lib/claude.js');
+const { modes } = await import('../lib/config.js');
+after(() => { modes.claude = 'real'; });
+
+// ---------------------------------------------------------------- fixtures
+const BRAND = `- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.`;
+const KB = [
+  { id: 'adc-101', title: 'The specific beats the general', idea: 'One concrete detail sells more than an adjective.', application: 'Intro line.\n- Name one object the viewer owns.' },
+  { id: 'adc-202', title: 'Open a loop', idea: 'A question the viewer needs closed.', application: '1. Ask in the first second, answer in the last.' },
+];
+const IMG = [{ media_type: 'image/jpeg', data: 'AAAA' }, { media_type: 'image/png', data: 'BBBB' }];
+const PACK = {
+  duration: 9.4, width: 1080, height: 1920, cuts: 3, cut_times: [2.1, 4.8, 7.2], avg_shot_s: 2.4, lufs: -16.2, platform: 'tiktok',
+  music: { verdict: 'music under speech', floor_db: -40, median_db: -22 },
+  stats: { views: 120000, likes: 9000, comments: 120, shares: 800, share_rate: 0.0067, music: 'Espresso - Sabrina Carpenter', description: 'when the group chat says anything #food' },
+  creator: { median_views: 20000, sample: 30, outlier: 6 },
+  sheets: { stamps: [0, 0.5, 1, 1.5, 3, 4.5, 6, 7.5], timeline: [] },
+  speech: { language: 'en', words: 14, segments: [{ from: 0.2, to: 2, text: 'okay what are we eating' }, { from: 2.4, to: 4.6, text: 'anything is fine' }] },
+};
+const OWN_PACK = { ...PACK, stats: { ...PACK.stats, music: 'original sound - maker' }, speech: null };
+const ITEM = { id: 7, url: 'https://www.tiktok.com/@maker/video/7000000000000000007', platform: 'tiktok', author_name: 'maker', title: 'when the group chat says anything',
+  territory: 'Group chat chaos', mechanism: 'Relatable pain', why: 'the group chat never decides', signal: 'save' };
+const STUDY = { ...ITEM, id: 8, signal: 'study' };
+const LIBRARY = { ...ITEM, id: 9, platform: 'web', signal: 'library', url: 'https://cdn.example.com/ads/bitebox.jpg', title: 'Your first order, sorted' };
+const IG = { ...ITEM, id: 10, platform: 'instagram', url: 'https://www.instagram.com/reel/abc/' };
+const ANALYSIS_ANSWER = {
+  video_summary: 'A student asks the group chat what to eat; nobody answers; she orders alone.', format_name: 'The silent group chat',
+  format_definition: 'A question to friends, then silence, then a solo decision.', mechanics: 'Recognition, then a small win.',
+  hook: { visual: 'a phone with the chat open', verbal: 'okay what are we eating', on_screen_text: 'me asking the group chat', why: 'everyone knows it' },
+  structure: [{ t: '0-2s', block: 'hook', what: 'the question', job: 'stop the scroll' }, { t: '2-6s', block: 'setup', what: 'silence', job: 'tension' },
+    { t: '6-9.4s', block: 'payoff', what: 'she orders', job: 'release' }, { t: '9s', block: 'not-a-beat', what: 'x', job: 'y' }],
+  keep: 'the silence', avoid: "the creator's voice", weak_points: ['slow middle'],
+  parts: { style: { summary: 'Phone video.', look: 'live video', palette: 'warm', mood: 'tired', lettering: 'white sans', production: 'one phone' },
+    layout: { summary: 'Centred.', frame: '9:16 video', composition: 'person centred', sequence: '0-2 hook, 2-6 wait, 6-9 order' },
+    copy: { summary: 'A question.', hook: 'me asking the group chat', lines: ['anything is fine'], cta: '', caption: 'every night', voice: 'lowercase' },
+    strategy: { summary: 'Recognition.', goal: 'engagement', audience: 'students', pain: 'nobody decides', sells: 'nothing', output: 'organic, TOFU' } },
+  note_check: { verdict: 'matches', comment: 'The note is right.' }, fit_score: 7, basis: 'frames, transcript',
+  anatomy: { hook_type: { value: 'identity', confidence: 0.8 }, emotion: { value: 'amusement', confidence: 0.7 } },
+  adaptations: [{ title: 'ignored', hook: 'ignored' }], kb_refs: ['adc-101'],
+};
+const ANALYSIS = { ...ANALYSIS_ANSWER, adaptations: [{ title: 'Silent chat', hook: 'the group chat went quiet', route: 'film', format: 'video' }] };
+const DIRECTIONS = { style: { choice: 'keep', note: '' }, layout: { choice: 'keep', note: '' }, copy: { choice: 'mine', note: 'say the €10 voucher' },
+  strategy: { choice: 'vetto', note: '' }, format: 'photo', use: 'ad' };
+const MATERIAL = [{ ref: 'M1', kind: 'photo', name: 'reaction.jpg', meta: { alpha: false } }, { ref: 'M2', kind: 'video', name: 'swipe.mp4', meta: {} },
+  { ref: 'M3', kind: 'audio', name: 'laugh.mp3', meta: {} }];
+const GRID = { t: 1.5, regions: [{ id: 'R1', kind: 'picture', box: { x: 10, y: 20, w: 50, h: 30 } }, { id: 'R2', kind: 'text', box: { x: 5, y: 8, w: 60, h: 6 }, ink: '#FFFFFF', bg: '#000000' }] };
+const PLAN = { picture: [{ id: 'R1', what: 'the photo' }], title: 'Our silent chat', idea: 'the same silence, our voucher', anchor: 'the sign-up voucher', anchor_words: '€10',
+  route: 'original', still_at: 1.5, format: 'photo', hook: '', caption: 'nobody answered. €10 did.', cta: '',
+  beats: [{ t: '0-2s', role: 'hook', ours: 'the chat, silent', on_screen: '' }, { t: '2-9s', role: 'payoff', ours: 'the voucher', on_screen: 'sign up, get €10' }],
+  pacing: { duration_s: 9.4, cuts: 3.4, words_per_second: 1.5 }, sound: { kind: 'tiktok', name: '', note: 'its own sound' }, film_list: [{ shot: 'not kept on original' }],
+  mascot: false, funnel: 'bofu', use: 'ad', why: 'the team asked', risk: '',
+  media: [{ ref: 'M1', over: 'R1', start: 0, style: 'plain' }, { ref: 'm2', box: { x: 70, y: 70, w: 40 }, start: 2, end: 1, sound: true, volume: 'loud' },
+    { text: 'SIGN UP', over: ['R2'], start: 0 }, { ref: 'M9' }, { ref: 'M1', position: 'top', size: 'huge' }] };
+const SPRINT = { number: 2, core_message: 'Dinner, decided in one swipe.', hypothesis: 'A swipe beats a menu.', angles: JSON.stringify(['the group chat never decides', 'menus take forever']) };
+const ANGLES = JSON.parse(SPRINT.angles);
+const SECTIONS = ['Voice', 'Voice: hooks', 'Red line', 'ICP'];
+const RADAR = [
+  { id: 21, territory: 'Group chat chaos', mechanism: 'Relatable pain', why: 'it is us', title: 'when nobody picks', analysis: JSON.stringify({ format_name: 'Silent chat', format_definition: 'A question, silence.', keep: 'the silence', adaptations: [{ hook: 'the chat went quiet' }] }),
+    pack: JSON.stringify({ avg_shot_s: 2.1, creator: { outlier: 4.5 }, stats: { share_rate: 0.012 } }) },
+  { id: 22, territory: 'Fridge', mechanism: 'POV', why: 'the empty fridge', title: 'pov: the fridge again', analysis: null, pack: null },
+];
+const CONCEPT = { hook: 'Five people.\nOne order.', angle: 'the group chat never decides', angle_type: 'pain', hook_type: 'identity', awareness_stage: 'problem-aware',
+  mechanism: 'Relatable pain', format: 'Skit 9s', codes_used: 'the swipe' };
+const SCRIPT_ANSWER = {
+  framework: 'pov', duration: 99, hook: 'Five people.\nOne order.',
+  beats: [{ start: 0.2, end: 3.6, text: 'Five people. One order.' }, { start: 4, end: 8, text: 'Nobody decides.', style: 'coral' }, { start: 9, end: 8, text: 'dropped' }],
+  voice: [{ start: 0.4, end: 2.2, text: 'okay who is choosing' }],
+  locked: { capture: 'handheld', light: 'one warm lamp from camera-left', cast: [{ name: 'Sam', look: 'a man in his early twenties, curly dark hair, a grey hoodie' }],
+    scene: { place: 'a student kitchen at night', palette: 'cream walls', props: ['a mug', 'a charger cable', 'a tea towel'] }, food: [{ name: 'fries', look: 'a paper cone of fries' }] },
+  shots: [{ start: 0, end: 4, action: 'Sam waits', camera: 'medium shot, static', emotion: 'bored', uses: ['Sam'], opening: 'Sam at the counter', prompt: 'Sam drums his fingers', end_state: 'Sam at the counter' },
+    { start: 4, end: 10, action: 'the fries arrive', camera: 'close-up, slow push-in', emotion: 'delighted', uses: ['Sam', 'fries'], opening: 'the cone', prompt: 'Sam leans in to the fries', end_state: 'Sam grins' }],
+  prompt: 'Vertical 9:16, one continuous take.', caption: 'nobody decides. #FeedMe', cta: 'Stop scrolling. Just eat.', kb_refs: ['adc-101', 'not-offered'],
+};
+const PARENT = { title: 'The silent chat', beats: [{ start: 0.2, end: 3, text: 'me asking the group chat' }, { start: 3.2, end: 6, text: 'up to €15 off tonight', style: 'pink' },
+  { start: 6.2, end: 8, text: 'just swipe' }], cta: 'Stop scrolling. Just eat.', caption: 'nobody answered. Get 10 euro off. #feedme #food' };
+const HOOK_ONLY = { title: 'One line', beats: [{ start: 0.2, end: 2.5, text: 'nobody picks dinner' }], cta: 'just eat.', caption: 'every night #food' };
+const ADAPTATION = { title: 'Silent chat', hook: 'the group chat went quiet', beats: 'hook · silence · swipe', why: 'it is every night' };
+const PIECES = [{ id: 41, finished: true, ai: false }, { id: 42, finished: false, ai: true }];
+const WINNING = [
+  { id: 'spy:abc', brand: 'Snackly', channel: 'TIKTOK', format: 'VIDEO', categories: ['Skit', 'UGC'], title: 'group chat cannot decide', hook: 'who picks tonight?', why_winner: 'ran 30 days, top 5%', pinned: true },
+  { id: 'spy:def', brand: 'Bitebox', channel: 'META_AD', format: 'IMAGE', categories: [], title: '', why_winner: '' },
+];
+const PATTERNS = [{ brand: 'Snackly', type: 'HOOK_TYPE', groups: [{ name: 'question', count: 4 }, { name: 'pov', count: 2 }] }];
+const ADS_ANSWER = { ads: [
+  { funnel: 'mofu', objective: 'App installs', angle: 'Pain', pain: 'scrolling menus forever', hook: 'one swipe and dinner is picked', primary_text: 'Swipe real dishes nearby instead of reading menus.',
+    headline: 'Dinner, decided', cta_button: 'download', voucher: null, creative: { use: '#41', spark: true, safe_zone: 'middle third' }, ai_footage: false,
+    anchor: 'the swipe', anchor_words: 'one swipe', test: { variable: 'hook', against: 'the organic post', metric: 'hook rate' }, based_on: ['abc', '[spy:def]', 'spy:zzz'], why_based: 'the question hook', kb_refs: ['adc-202'] },
+  { funnel: 'BOFU', objective: 'sign-ups', angle: 'offer', objection: '"another delivery app?"', hook: 'x'.repeat(130), primary_text: `${'Sign up today and get a voucher for your first order with friends '.repeat(3)}`,
+    headline: 'A €10 voucher when you sign up today, really', cta_button: 'Get it', voucher: 'up to 15', creative: { use: '99', brief: 'a screen recording' },
+    test: { variable: 'offer', against: '1' }, based_on: [] },
+  { hook: '', primary_text: 'dropped: no hook' },
+  { funnel: 'BOFU', hook: 'ten euro, one swipe', primary_text: 'Get €10 at sign-up.', headline: '€10 at sign-up', voucher: '10', creative: { use: 'new', brief: 'AI footage of fries' },
+    test: { variable: 'angle', against: 'ad 4' }, based_on: ['spy:abc'] },
+], plan: { first: [3, 1], why: 'two hooks, one body', order: [9, 2] } };
+
+// ---------------------------------------------------------------- the snapshot
+const show = v => JSON.stringify(v, null, 2);
+// The system prompt is the same for every call: it is kept once, in system.txt, and each request names it. A call with
+// another system prompt shows it in full.
+const SYSTEM_FILE = path.join(SNAP_DIR, 'system.txt');
+let system = !UPDATE && fs.existsSync(SYSTEM_FILE) ? fs.readFileSync(SYSTEM_FILE, 'utf8').replace(/\n$/, '') : null;
+function requestText(body) {
+  system ??= body.system;
+  const msg = body.messages?.[0]?.content;
+  const blocks = Array.isArray(msg) ? msg : [{ type: 'text', text: msg }];
+  const images = blocks.filter(b => b.type === 'image').map(b => b.source.media_type);
+  const text = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n');
+  return [`model: ${body.model}`, `max_tokens: ${body.max_tokens}`, `stream: ${body.stream === true}`, `effort: ${body.output_config?.effort || '-'}`,
+    `images: ${images.length ? images.join(', ') : '-'}`, '=== system ===', body.system === system ? '(the system prompt in system.txt)' : body.system, '=== user ===', text].join('\n');
+}
+
+async function capture(run, replies = []) {
+  requests.length = 0;
+  answers.length = 0;
+  answers.push(...replies);
+  modes.claude = 'real';
+  const real = await run();
+  const sent = requests.splice(0);
+  modes.claude = 'demo';
+  const demo = await run();
+  modes.claude = 'real';
+  assert.equal(requests.length, 0, 'demo mode sends nothing');
+  return [...sent.map((b, i) => `### request ${i + 1} of ${sent.length}\n${requestText(b)}`), '=== result ===', show(real), '=== demo result ===', show(demo)].join('\n') + '\n';
+}
+
+function matches(name, text) {
+  const file = path.join(SNAP_DIR, `${name}.txt`);
+  if (UPDATE) { fs.mkdirSync(SNAP_DIR, { recursive: true }); fs.writeFileSync(file, text); return; }
+  assert.ok(fs.existsSync(file), `no snapshot for "${name}": run npm run test:snapshots and review the new file`);
+  const want = fs.readFileSync(file, 'utf8');
+  if (want === text) return;
+  const a = want.split('\n'), b = text.split('\n');
+  const at = a.findIndex((l, i) => l !== b[i]);
+  assert.fail(`${name}: the prompt changed at line ${at + 1}.\n  was: ${a[at]}\n  now: ${b[at]}\nIf the change is intended, run npm run test:snapshots and review the diff.`);
+}
+
+const cases = [];
+const snap = (name, run, replies) => cases.push([name, run, replies]);
+
+// radar: the analysis, the parts, the adaptation chat (vetto-flow)
+snap('analysis-tiktok-pack', () => claude.analyzeRadarItem(ITEM, BRAND, PACK, IMG), [ANALYSIS_ANSWER]);
+snap('analysis-study', () => claude.analyzeRadarItem(STUDY, BRAND, null, []), [ANALYSIS_ANSWER]);
+snap('analysis-library-picture', () => claude.analyzeRadarItem(LIBRARY, BRAND, null, IMG.slice(0, 1)), [{ ...ANALYSIS_ANSWER, note_check: null }]);
+snap('parts-pack', () => claude.readParts({ item: IG, analysis: ANALYSIS, pack: PACK, images: IMG }), [{ parts: ANALYSIS_ANSWER.parts }]);
+snap('parts-library', () => claude.readParts({ item: LIBRARY, analysis: { structure: [] }, pack: null, images: [] }), [ANALYSIS_ANSWER.parts]);
+snap('adapt-chat-simple', () => claude.adaptChat({ item: ITEM, analysis: ANALYSIS, brand: BRAND, pack: OWN_PACK, images: IMG,
+  messages: [{ role: 'user', name: 'Alina', text: 'make it with our own footage, no words on screen' }] }),
+[{ reply: '', plan: { ...PLAN, route: 'film', media: [], film_list: [{ shot: 'the phone on the table', framing: 'close-up', duration_s: 3, who_props: 'Alina', tip: 'daylight' }, { framing: 'no shot' }] },
+  needs: [{ kind: 'film', item: 'the table shot' }, { kind: 'odd', item: 'a decision' }, { item: '' }] }]);
+snap('adapt-chat-full', () => claude.adaptChat({ item: IG, analysis: ANALYSIS, brand: BRAND, pack: PACK, images: [...IMG, IMG[0]], kbNotes: KB, learnings: 'Lowercase hooks did better.',
+  teamChoices: '- Dumitru kept the silent version', maxSeconds: 12, photoSeconds: 7, material: MATERIAL, materialLines: ['M1 · photo · reaction.jpg', 'M2 · video · swipe.mp4 (4 s)', 'M3 · audio · laugh.mp3'],
+  grid: GRID, packImages: 2, brandKit: 'pink #FF2F89, Lilita One', reading: ANALYSIS_ANSWER.parts, directions: DIRECTIONS, own: false,
+  messages: [{ role: 'user', name: 'Dumitru', text: 'Adapt it part by part.', files: ['M1'] }, { role: 'assistant', text: 'Here is the plan.', plan: { title: 'Old plan', idea: 'old', route: 'original', still_at: 1, beats: 'hook: x', media: [{ ref: 'M1' }, { text: 'HI' }] } },
+    { role: 'user', name: 'Alina', text: 'put "SIGN UP" over the label and make it "just a picture"' }] }), [{ reply: 'Made it.', plan: PLAN, needs: [] }]);
+
+// production: scripts, words over uploads, variants, headlines (vetto-production)
+snap('script-concept', () => claude.writeScript({ concept: CONCEPT, brand: BRAND, duration: 10, kbNotes: KB, mascot: null, anchor: { anchor: 'the swipe', anchor_words: 'one swipe' }, learnings: 'Short hooks won.' }), [SCRIPT_ANSWER]);
+snap('script-source-mascot-branded', () => claude.writeScript({ concept: CONCEPT, brand: BRAND, duration: 15, mascot: true, source: 'From a Radar save: the silent group chat.', anchor: null, branding: 'branded' }),
+  [{ ...SCRIPT_ANSWER, shots: [...SCRIPT_ANSWER.shots, { start: 10, end: 15, action: 'BLOB waves', uses: ['BLOB'] }] }]);
+snap('script-human-no-mascot', () => claude.writeScript({ concept: { hook: 'nobody picks' }, brand: BRAND, duration: 7, mascot: false, branding: 'human', anchor: { anchor: 'none: a human piece' } }), [{ ...SCRIPT_ANSWER, cta: '' }]);
+snap('overlay-video-adaptation', () => claude.writeOverlay({ brand: BRAND, kind: 'video', duration: 9, images: IMG, adaptation: ADAPTATION, source: 'From a Radar save.', transcript: 'okay what are we eating',
+  anchor: { anchor: 'the swipe', anchor_words: 'swipe' }, kbNotes: KB, learnings: 'Lowercase won.', branding: 'light' }),
+[{ title: 'Silent chat', beats: [{ start: 0.2, end: 3, text: 'the group chat went quiet' }, { start: 3.2, end: 8.5, text: 'swipe. eat.', style: 'pink' }, { start: 5, end: 5.2, text: 'too short' }, { start: 6, end: 7, text: 'four' }],
+  cta: 'just eat.', caption: 'quiet. #FeedMe', fit_note: '', kb_refs: ['adc-202'] }]);
+snap('overlay-photo-human', () => claude.writeOverlay({ brand: BRAND, kind: 'photo', duration: 7, images: IMG.slice(0, 1), branding: 'human' }),
+  [{ title: 'Fridge', beats: [{ start: 0.1, end: 2.5, text: 'the fridge, again' }], cta: '', caption: 'again.', fit_note: '' }]);
+const variant = (axis, extra = {}, parent = PARENT) => () => claude.writeVariants({ brand: BRAND, axis, count: 3, parent, kind: 'video', duration: 10, images: IMG, adaptation: ADAPTATION,
+  source: 'From a Radar save.', vouchers: [10, 5], kbNotes: KB, learnings: 'Questions won.', teamChoices: '- Alina picked the deadpan one', branding: 'light', anchor: { anchor: 'the swipe' }, ...extra });
+const BEATS_ANSWER = n => Array.from({ length: n }, (_, i) => ({ title: `v${i + 1}`, beats: [{ start: 0.2, end: 3, text: `new hook ${i + 1}` }, { start: 3.2, end: 8.6, text: `€15 or 20 euro ${i + 1}`, style: 'pink' }],
+  cta: `get €${i + 5}`, caption: `variant ${i + 1} up to €15`, variant_note: `note ${i + 1}`, anchor: 'the swipe', anchor_words: 'swipe', kb_refs: ['adc-101'] }));
+snap('variants-caption', variant('caption'), [BEATS_ANSWER(3)]);
+snap('variants-hook', variant('hook'), [{ variants: [{ title: 'h1', hook: 'who decides dinner tonight in this chat of five', variant_note: 'a question' }, { title: 'h2', hook: 'me asking the group chat' }, { title: 'h3', hook: '' }] }]);
+snap('variants-hook-no-words', variant('hook', { count: 2 }, { title: 'No words', beats: [], cta: '', caption: 'c' }), [[{ title: 'h1', hook: 'the chat went quiet' }, { title: 'h2', hook: 'pov: nobody picks' }]]);
+snap('variants-offer', variant('offer'), [[{ title: 'o1', offer_line: 'up to €15 when you sign up', cta: 'sign up, get 10 euro', caption_line: '€10 off when you sign up.' },
+  { title: 'o2', offer_line: '', cta: '', caption_line: '' }, { title: 'o3', offer_line: 'get €15', cta: 'get €15', caption_line: 'Get €15.' }]]);
+snap('variants-offer-hook-only', variant('offer', { count: 2, vouchers: [15] }, HOOK_ONLY), [[{ title: 'o1', offer_line: 'get €15 at sign-up', cta: 'get €15' }, { title: 'o2', offer_line: 'x', cta: 'y' }]]);
+snap('variants-pain', variant('pain', { taken: ['the group chat never decides'], note: 'try the menu pain' }), [BEATS_ANSWER(2)]);
+snap('variants-tov', variant('tov', { count: 5 }), [BEATS_ANSWER(5)]);
+snap('variants-style', variant('style', { count: 1, kind: 'photo' }), [BEATS_ANSWER(1)]);
+snap('headlines-voucher', () => claude.writeHeadlines({ brand: BRAND, words: { headline: 'Dinner, decided', sub: 'one swipe', cta: 'Sign up', voucher: 10 }, ad: { primary_text: 'Swipe dishes nearby.' }, count: 3 }),
+  [['Dinner, decided', { headline: '  One   swipe. Done. ', angle: 'short' }, { headline: 'Nobody picks? You do.' }, { headline: '' }]]);
+snap('headlines-none', () => claude.writeHeadlines({ brand: BRAND, words: { headline: 'Hungry?' }, count: 9 }), [{ headlines: [{ headline: 'Swipe.', angle: 'a' }] }]);
+
+// ads (vetto-ads)
+snap('ads-winning', () => claude.suggestAds({ brand: BRAND, unit: 'THE SAVE: the silent chat\nPIECES: #41 video (finished), #42 picture', pieces: PIECES, claims: 'Say "nearby", never "fast".',
+  learnings: 'Questions won.', teamChoices: '- Dumitru pinned spy:abc', kbNotes: KB, winning: WINNING, patterns: PATTERNS, count: 4 }), [ADS_ANSWER]);
+snap('ads-no-library', () => claude.suggestAds({ brand: BRAND, unit: 'THE SAVE: fridge', count: 20 }), [ADS_ANSWER.ads]);
+
+// brand: swap test, more FeedMe, account profiles, the brand brain learns (vetto-brand)
+const SWAP_ITEMS = Array.from({ length: 22 }, (_, i) => ({ kind: i % 2 ? 'line' : 'concept', text: `FeedMe line ${i + 1}: feed me plz thanks`, family: i % 2 ? 'end_card' : undefined,
+  format: i % 2 ? undefined : 'Static', mechanism: i % 3 ? '' : 'Relatable pain at Feed Me' }));
+snap('swap-two-batches', () => claude.swapTest(SWAP_ITEMS, BRAND), [
+  [{ n: 1, verdict: 'ours', anchor: 'feed me plz' }, { n: 2, verdict: 'category', who: 'another app', words: 'line 2' }, { n: 2, verdict: 'anyone' }, { n: 21, verdict: 'ours' }, { n: 'x' }],
+  { items: [{ n: 1, verdict: 'anyone', who: 'a gym', words: 'line 21' }, { n: 2, verdict: 'nonsense' }] }]);
+snap('rewrite', () => claude.rewriteGeneric([{ kind: 'line', text: 'Dinner, decided.', family: 'end_card', words: 'Dinner', who: 'any food app' }, { kind: 'concept', text: 'pov: hungry', format: 'Static' },
+  { kind: 'line', text: 'x', family: 'odd_family' }], BRAND), [[{ n: 2, text: 'pov: you swiped', anchor: 'the swipe', anchor_words: 'swiped', changed: 'built on the swipe' }, { n: 1, text: '' }, { n: 2, text: 'second answer ignored' }]]);
+const ACCT = { key: 'tiktok:snackly', name: 'Snackly', platform: 'tiktok', handle: 'snackly', ids: [11, 12, 13] };
+snap('brand-profile', () => claude.brandProfile(ACCT, ['#11 | skit | "who picks?" | hook question | 40k views', '#12 | pov | "me again" | - | -'], { hook_type: [['question', 2], ['pov', 1]] }, BRAND),
+  [{ summary: 'A skit account.', how_they_win: [{ claim: 'Questions first.', ids: [11, '#12', '99'], evidence: '40k' }, { claim: '' }], playbook: [{ structure: 'Q then A', how_it_goes: 'ask, wait, answer', feedme_version: 'the chat', ids: ['13'] }],
+    signature: 'deadpan', never_do: 'no product shots' }]);
+snap('brand-compare', () => claude.compareBrands([{ key: 'tiktok:snackly', name: 'Snackly', profile: { summary: 's', how_they_win: [{ claim: 'q' }], playbook: [{ structure: 'Q', how_it_goes: 'a' }], signature: 'd', never_do: 'n', confidence: 'thin' },
+  mix: { hook_type: [['question', 2], ['pov', 1], ['list', 1], ['x', 1]] } }, { key: 'tiktok:bitebox', name: 'Bitebox', profile: {}, mix: {} }], BRAND),
+[{ shared: [{ pattern: 'questions', accounts: ['tiktok:snackly', 'tiktok:nobody'] }], divergences: [{ topic: 'tone', positions: [{ account: 'tiktok:bitebox', stance: 'loud' }, { account: 'zz', stance: 'x' }] }],
+  unique: [{ account: 'tiktok:snackly', move: 'deadpan' }, { account: 'zz', move: 'y' }], take: [{ move: 'the question hook', from: ['tiktok:snackly'], why_for_feedme: 'the chat' }] }]);
+snap('brand-suggest', () => claude.suggestBrandUpdates({ rules: [{ id: 3, section: 'Voice', rule: 'lowercase, short', status: 'ok', yes_example: 'the fridge is lying', no_example: '' }, { id: 4, section: 'Hooks', rule: '', status: 'trying' }],
+  teamChoices: '- Alina kept "the fridge is lying"\n- Dumitru changed "Discover" to "swipe"', decided: [{ status: 'dismissed', section: 'Voice', text: 'Use emoji' }] }),
+[[{ rule_id: 3, section: 'Voice', text: '', yes: 'swipe. eat.', no: '', why: 'kept twice', evidence: 'Alina kept it' }, { rule_id: 99, section: '', text: 'x', evidence: 'y' }, { rule_id: null, section: 'Moments', no: 'Discover food (any app)', evidence: 'Dumitru changed it' }]]);
+
+// legacy sprints: tensions, concepts, iterations, campaign lines
+snap('tensions', () => claude.groupTensions([{ id: 21, territory: 'Group chat chaos', analysis: RADAR[0].analysis, why: 'us', title: 'when nobody picks' }, { id: 22, territory: null, mechanism: 'POV', analysis: null, why: '', title: '' }], BRAND),
+  [{ tensions: [{ label: 'The chat never decides', summary: 'Every night.', item_ids: [21, '22', 99], strength: 0 }, { label: '', summary: 'dropped' }] }]);
+const CONCEPTS_ANSWER = [{ angle: 'THE GROUP CHAT NEVER DECIDES', hook: 'five people, one order', mechanism: 'Relatable pain', format: 'Skit 9s', codes_used: 'the swipe', anchor: 'the swipe', anchor_words: 'swipe',
+  radar_item_ids: [21, 99], prescore: 9, prescore_reason: 'very FeedMe', message_link: 'decided in one swipe', rules_used: ['Voice: hooks, short', 'voice', 'Playbook note'], kb_refs: ['adc-101'],
+  angle_type: 'Pain', hook_type: 'identity', awareness_stage: 'problem-aware', hook_checks: { '3_second': true, specific: 'yes' }, hook_audit: { delay: { flag: true, words: '"five people"' }, confusion: { flag: true } },
+  changed: ['hook', 'visual', 'format'], kept: 'the tension' }, { hook: '' }];
+snap('concepts', () => claude.generateConcepts({ sprint: SPRINT, rules: { primary_metric: 'share rate' }, angles: ANGLES, brand: BRAND, radar: RADAR, count: 3, learnings: 'Questions won.', teamChoices: '- kept the chat', kbNotes: KB, sections: SECTIONS }), [CONCEPTS_ANSWER]);
+snap('concepts-no-playbook', () => claude.generateConcepts({ sprint: SPRINT, rules: null, angles: [], brand: BRAND, radar: [], count: 2, playbook: false }), [{ concepts: CONCEPTS_ANSWER }]);
+snap('iterate', () => claude.generateConcepts({ sprint: SPRINT, rules: { primary_metric: 'hook rate' }, angles: ANGLES, brand: BRAND, radar: RADAR, count: 5, kbNotes: [], sections: SECTIONS, playbook: false,
+  parent: { hook: 'five people, one order', mechanism: 'Relatable pain', format: 'Skit 9s', angle: ANGLES[0], angle_type: 'pain', hook_type: 'identity', awareness_stage: 'problem-aware',
+    hook_audit: JSON.stringify({ delay: { flag: true, words: 'five people' }, confusion: { flag: false, words: '' } }) } }), [CONCEPTS_ANSWER]);
+const LINES_ANSWER = [{ family: 'End_card', text: 'swipe. eat.', angle: 'menus take forever', message_link: 'in two words', rules_used: ['Voice'], hook_type: 'mechanism', angle_type: 'desire', why: 'short', kb_refs: ['adc-202', 'x'],
+  anchor: 'the swipe', anchor_words: 'swipe' }, { family: 'nope', text: 'Dinner, decided.' }, { text: '' }];
+snap('lines', () => claude.writeLines({ sprint: SPRINT, brand: BRAND, radar: RADAR, learnings: 'Short won.', teamChoices: '- kept swipe. eat.', count: 6, kbNotes: KB, sections: SECTIONS }), [LINES_ANSWER]);
+snap('lines-no-playbook', () => claude.writeLines({ sprint: SPRINT, brand: BRAND, count: 3, playbook: false, angles: ['one angle'] }), [{ lines: LINES_ANSWER }]);
+
+for (const [name, run, replies] of cases) test(`prompt snapshot: ${name}`, async () => matches(name, await capture(run, replies)));
+test('prompt snapshot: the system prompt', () => {
+  assert.ok(system, 'a request was made');
+  matches('system', `${system}\n`);
+});
+
+// The names lib/claude.js exports, with every constant's value: the facade must keep all of them, unchanged.
+test('prompt snapshot: the exports of lib/claude.js and their constants', () => {
+  const lines = Object.keys(claude).sort().map(k => {
+    const v = claude[k];
+    return typeof v === 'function' ? `${k}: function` : `${k}: ${JSON.stringify(v)}`;
+  });
+  matches('exports', `${lines.join('\n')}\n`);
+});
+
+// The small helpers other files call, on fixed inputs.
+test('prompt snapshot: the helpers', () => {
+  const out = {
+    teamBlock: [claude.teamBlock(''), claude.teamBlock('  - kept it  ')],
+    anchorRule: ['human', 'light', 'branded', 'odd'].flatMap(b => [claude.anchorRule({ anchor: 'the swipe', anchor_words: 'swipe' }, { branding: b, mascot: true }), claude.anchorRule(null, { branding: b })]),
+    brandingOf: [undefined, null, 'human', 'branded', 'x'].map(v => claude.brandingOf(v)),
+    wantsBrandLook: [['branded'], ['light'], ['human', { campaign: true }], ['light', { campaign: true }]].map(a => claude.wantsBrandLook(...a)),
+    brandLookFor: [{ branding: 'light', ad_set_id: 3 }, { branding: 'human', ad_set_id: 3 }, null].map(p => claude.brandLookFor(p)),
+    originalPacing: [claude.originalPacing(PACK), claude.originalPacing(OWN_PACK), claude.originalPacing({ failed: true })],
+    pacingText: [claude.pacingText(claude.originalPacing(PACK)), claude.pacingText(null), claude.pacingText({ duration_s: 3, cuts: 1, avg_shot_s: null, words: 1, words_per_second: null })],
+    cleanMedia: claude.cleanMedia(PLAN.media, MATERIAL, GRID.regions),
+    oneCopy: claude.oneCopy([{ ref: 'M1', over: ['R1'] }, { ref: 'M1' }, { ref: 'M2' }, { text: 'x' }]),
+    cleanDeep: [claude.cleanDeep(PLAN, claude.originalPacing(PACK), KB, MATERIAL, { regions: GRID.regions }), claude.cleanDeep({ ...PLAN, hook: '' }, null, [], [], {}), claude.cleanDeep([]),
+      claude.cleanDeep({ ...PLAN, route: 'film', format: 'carousel', sound: 'rain on a window', kb_refs: ['adc-101', 'zz'] }, null, KB)],
+    beatSpan: ['0-2s', '2–8 s', '8.5s-10s', '3 to 5', '5-2s', 'x'].map(claude.beatSpan),
+    fixVoucher: claude.fixVoucher('up to €15, or 10 euro, or €7,50 and 20€', 10),
+    voucherIssues: claude.voucherIssues({ cta: 'get €10', beats: [{ text: '€100 off' }] }, 10),
+    offerSlot: [claude.offerSlot([], 8), claude.offerSlot(PARENT.beats, 8), claude.offerSlot(HOOK_ONLY.beats, 8), claude.offerSlot([{ start: 0, end: 7.5, text: 'a' }], 8)],
+    offerCaption: [claude.offerCaption(PARENT.caption, '€5 at sign-up.'), claude.offerCaption('no amount here. #a', 'Get €5.'), claude.offerCaption('x', '')],
+    cleanOverlay: claude.cleanOverlay({ title: 't', beats: [{ start: -1, end: 99, text: 'w', style: 'coral' }], cta: 'c' }, 6, KB),
+    voucherOf: [5, '10', '€15', '15 euros', 'up to 15', 20, null, 'none', '0', false, ''].map(claude.voucherOf),
+    parseJson: [claude.parseJson('```json\n{"a":1}\n```'), claude.parseJson('Here: [1, 2] done')],
+  };
+  assert.throws(() => claude.parseJson('no json'), claude.ClaudeError);
+  matches('helpers', `${show(out)}\n`);
+});

@@ -1,0 +1,51 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+A finished FeedMe static ad. Its words now:
+- Headline (the big words): "Dinner, decided"
+- Line under it: "one swipe"
+- Button: "Sign up"
+- Voucher: the €10 sign-up voucher
+- The ad's text next to it: "Swipe dishes nearby."
+Write 3 new headlines for the same picture and layouts. Only the headline changes; each tries a different angle, so each one tests something.
+Each is at most 8 words, reads at a glance on a phone, and fits the line under it and the button. Name no amount but €10, and never "up to". Claim only what the rulebook's Offer section says. No made-up reviews or customers.
+Branding: light. Use at most one FeedMe code, only where it fits naturally (the name play "feed me plz, thanks", the swipe gesture, Surprise me, group ordering, the end card "Stop scrolling. Just eat."); none is fine. The piece works first as a human, relatable piece.
+Return a JSON array of 3 objects with keys: headline, angle (one short phrase: what it tries).
+=== result ===
+[
+  {
+    "headline": "One swipe. Done.",
+    "angle": "short"
+  },
+  {
+    "headline": "Nobody picks? You do.",
+    "angle": ""
+  }
+]
+=== demo result ===
+[
+  {
+    "headline": "[demo] Dinner, decided.",
+    "angle": "short"
+  },
+  {
+    "headline": "[demo] One swipe. Done.",
+    "angle": "the swipe"
+  },
+  {
+    "headline": "[demo] Nobody picks? You do.",
+    "angle": "a question"
+  }
+]
