@@ -168,7 +168,7 @@ test('the Sources: the voice build is Hypit\'s Voice Design; the video plays the
   const sc = await script();
   const lines = [{ src: '../assets/voice-1.mp3', at: 0.4, duration: 1.6,
     words: [{ text: 'You', start: 0.5, end: 0.7 }, { text: 'asked', start: 0.72, end: 1 }, { text: 'us.', start: 1.05, end: 1.4 }] }];
-  const g = src.generatedSource(sc, { mascot: false, assets: '../a', voice: { lines } });
+  const g = src.generatedSource(sc, { mascot: false, assets: '../a', voice: { lines }, branding: 'branded' });
   assert.match(g.svml, /<asset:Audio id="voice-1-file" src="\.\.\/assets\/voice-1\.mp3"\/>/);
   assert.match(g.svml, /<pipeline:Normalize id="voice-1-media" source=\{voice-1-file\} video="none" audio="default" span-authority="audio" clock=\{clock\}\/>/);
   assert.match(g.svml, /<audio:Item id="voice-1-item" source=\{voice-1-media\.media\} start="12f" end="60f" playback="once" gain="1"/, 'on frames, at its place');
@@ -186,6 +186,13 @@ test('the Sources: the voice build is Hypit\'s Voice Design; the video plays the
   assert.match(clean, /source=\{sound-clean\.audio\}/);
   assert.match(g.svml, new RegExp(`id="shot-1-sound" [^>]*gain="${src.UNDER_VOICE_GAIN}"`), 'the clips are quieter under the voice');
   assert.match(g.svml, new RegExp(`id="shot-1-sound-clean" [^>]*gain="${src.CLIP_GAIN}"`));
+
+  // Not Branded: TikTok Classic captions, in TikTok Sans, white with a black outline, without a pop or a pink word.
+  const native = src.generatedSource(sc, { mascot: false, assets: '../a', voice: { lines } });
+  assert.match(native.svml, /<typo:Area id="cue-1-1" placement=\{spoken-frame\} style=\{tiktok-classic-spoken\} start="15f" end="22f"><typo:P><typo:Span style=\{tiktok-classic-spoken-now\}>You<\/typo:Span> asked us\.<\/typo:P><\/typo:Area>/);
+  assert.match(native.svml, /<typo:Style id="tiktok-classic-spoken-now" recipe=\{look\.text\.tiktok-classic-spoken\} font=\{native\}>\n {4}<typo:Stroke color="#000000" width="5" placement="outside"\/>\n {4}<typo:Fill color="#FFFFFF"\/>/);
+  assert.doesNotMatch(native.svml, /#FF2F89|motion=\{pop\}|LilitaOne/);
+  assert.match(native.recipes, /text\.tiktok-classic-spoken \{ stack-order: 55; size: 69; weight: 700;/);
 
   const plain = src.generatedSource(sc, { mascot: false, assets: '../a' });
   assert.doesNotMatch(plain.svml, /voice-1|spoken-|captions\.track|sound-clean/, 'a video without a voice is written as before');
@@ -263,8 +270,8 @@ test('a video with a voice: the voice build first, then the video with the lines
   for (const n of [1, 2]) assert.ok(fs.existsSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'assets', `voice-${n}.mp3`)));
   assert.match(svml, /<asset:Audio id="voice-2-file" src="\.\.\/assets\/voice-2\.mp3"\/>/);
   assert.match(svml, /<audio:Item id="voice-1-item" [^>]*start="12f"/);
-  assert.match(svml, /<typo:Area id="cue-1-1" [^>]*><typo:P><typo:Span style=\{spoken-now\}>You<\/typo:Span> asked the<\/typo:P>/);
-  assert.match(svml, /<typo:Span style=\{spoken-now\}>mistake\.<\/typo:Span>/);
+  assert.match(svml, /<typo:Area id="cue-1-1" [^>]*><typo:P><typo:Span style=\{tiktok-classic-spoken-now\}>You<\/typo:Span> asked the<\/typo:P>/);
+  assert.match(svml, /<typo:Span style=\{tiktok-classic-spoken-now\}>mistake\.<\/typo:Span>/);
   assert.match(fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'recipes.svs'), 'utf8'), /text\.caption/);
 
   const page = (await get(`/productions/${id}`)).text;

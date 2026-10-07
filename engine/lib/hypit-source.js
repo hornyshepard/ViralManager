@@ -1,5 +1,7 @@
 // Hypit Sources written by the engine (production/hypit, system/INTEGRATION-PLAN.md stages 2, 4 and 7).
-// Two shapes, both in the FeedMe codes (lib/brandbook.js: Lilita One and Onest; cream, ink and pink; the end card last):
+// The words are drawn in a text look (lib/text-looks.js): TikTok Classic is the default and starting point (TikTok Sans,
+// white, black outline), the brand look (Lilita One, the pink accent, the cream end card) the default for a piece marked
+// "Branded" (Dumitru, 7 Oct 2026); any piece can take any look. Two shapes, both with the end card last:
 // - generated: a shot list (lib/shots.js) becomes one Nano Banana Pro first frame per shot and one Seedance 2.0 Mini
 //   clip that starts on it, all through Cloudflare. With the mascot on, every frame takes BLOB's reference sheet;
 //   frames after the first also take the first frame, so the cast and the room stay the same across shots.
@@ -14,22 +16,24 @@
 //   cut-in covers it only for its window; a sound mixes over the footage's own sound. The footage itself stays.
 // - voice (lib/voice.js): a generated video's voice lines, made first in their own build through Hypit's Voice Design
 //   request, which the Cloudflare Provider sends to inworld/tts-2. The generated video then plays the exported lines
-//   over its shots and shows captions that follow the words, the word being said in pink.
+//   over its shots and shows captions that follow the words (the word being said in pink in the brand look).
 // Every value from Claude or a person is escaped here; the Source never carries a secret.
 import { billed, compose, captureOf, lightOf, people, foods, MASCOT, SOUND_RULE } from './shots.js';
 import { cues, lineId, outputOf } from './voice.js';
-import { COLOURS, FONTS, emWidth } from './brandbook.js';
+import { COLOURS } from './brandbook.js';
+import { FACES, LOOKS, lookOf, lookFor, widthOf, layerFont } from './text-looks.js';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // Text as element content, broken into lines here, at spaces: Hypit's own wrapping can break inside a word ("decid / e")
 // when a line is too long for its frame. A line holds `room` ems of its typeface, measured with the font's own widths
-// (lib/brandbook.js emWidth): the frame's width over the text size, less room for the tracking and the outline. The beat
-// frame is 80% of the canvas at 9.2% type, the end card 80% at 8% inside its box, the caption 86% at 5.8% in Onest.
+// (lib/text-looks.js widthOf): the frame's width over the text size, less room for the tracking and the outline. Each look
+// has its own rooms (lib/text-looks.js LOOKS); ROOM are the brand look's: the beat frame is 80% of the canvas at 9.2% type,
+// the end card 80% at 8% inside its box, the caption 86% at 5.8% in Onest.
 // When the text needs more than one line and each of its sentences fits on one, it breaks after the sentences
 // ("Stop scrolling." / "Just eat."). A longer word keeps a line to itself.
-export const ROOM = { beat: 7.6, end: 8.8, caption: 12.4 };
+export const ROOM = { beat: LOOKS.brand.beat.room, end: LOOKS.brand.end.room, caption: LOOKS.brand.caption.room };
 export function wrap(text, room = ROOM.beat, font = 'display') {
-  const fits = s => emWidth(s, font) <= room;
+  const fits = s => widthOf(s, font) <= room;
   return String(text ?? '').split(/\n+/).flatMap(para => {
     const sentences = para.trim().split(/(?<=[.!?])\s+/);
     if (!fits(para.trim()) && sentences.length > 1 && sentences.every(fits)) return sentences;
@@ -120,6 +124,7 @@ export const shotPrompt = (script, shot) => compose(script, shot, { rules: VIDEO
 // would run under it, is cut short or left out, so the two never overlap.
 // Without an end card the words may run to the last frame. `caption` is TikTok's classic text (smaller, white with a
 // black outline) for a long line, such as the team's own caption over the original video (lib/production.js).
+// A beat that names its own look (lib/text-looks.js LOOKS) keeps it; the others take the piece's look (textBlock).
 export function textLayers(beats, cta, duration) {
   const endAt = cta ? Math.max(0.5, duration - 1.6) : duration;
   const out = [];
@@ -129,16 +134,22 @@ export function textLayers(beats, cta, duration) {
     const end = Math.min(Number(b.end) || 0, endAt);
     // 'coral' is the accent's name from before the brand book, kept in saved scripts: it is drawn in pink.
     const style = b.style === 'coral' ? 'pink' : b.style;
-    if (end - start >= 0.5) out.push({ start, end, text: b.text, style: ['pink', 'caption'].includes(style) ? style : 'white' });
+    if (end - start >= 0.5) out.push({ start, end, text: b.text, style: ['pink', 'caption'].includes(style) ? style : 'white', ...(Object.hasOwn(LOOKS, String(b.look ?? '')) ? { look: b.look } : {}) });
   }
   return { beats: out, end: cta ? { start: endAt, end: duration, text: cta } : null };
 }
 
 // The team's material (layerParts): a full-frame cut-in over the footage, a card, or plain (a logo or a sticker).
-// All under the words (stack order 50 and up).
+// All under the words (stack order 50 and up). A card's border takes the piece's look: cream in the brand look, white in
+// the native one.
+const CARD = border => `stack-order: 20; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; clip: rounded; radius: 28; border-width: 6; border-color: ${border}; shadows: "0 10 28 0 #00000066";`;
+// A look's names for its Styles and Recipes: the brand look keeps the names every Source had before the looks ("beat-white",
+// "text.beat", "layer-card"); another look adds its own name ("tiktok-classic-beat-white", "layer-card-tiktok-classic").
+const named = (look, name) => (look === 'brand' ? name : `${look}-${name}`);
+const cardLook = look => (look === 'brand' ? 'card' : `card-${look}`);
 const LAYER_LOOKS = {
   full: 'stack-order: 10; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
-  card: 'stack-order: 20; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; clip: rounded; radius: 28; border-width: 6; border-color: #FCF1D4; shadows: "0 10 28 0 #00000066";',
+  ...Object.fromEntries(Object.entries(LOOKS).map(([k, L]) => [cardLook(k), CARD(L.card)])),
   plain: 'stack-order: 20; fit: contain; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
   fill: 'stack-order: 20; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
   // A file in the place of something it replaces, whole (never cut), over that place painted out or covered by a patch.
@@ -146,69 +157,76 @@ const LAYER_LOOKS = {
   // The square behind words that replace the original's: stretched over their box.
   patch: 'stack-order: 30; fit: stretch; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
 };
-const RECIPES = `<?svml using="@hypit/svs@1"?>
+// Every look's text Recipes, sized for the canvas width: the beat, the end card, the long caption line and, with a voice,
+// the spoken words. The weight is the face's own: Hypit draws with the exact face it is given.
+const textRecipe = (name, order, part, width) => `text.${name} { stack-order: ${order}; size: ${Math.round(width * part.size)}; weight: ${FACES[part.face].weight}; line-height: ${part.lineHeight};${part.tracking === undefined ? '' : ` tracking: ${part.tracking};`} align: center; block-align: center; wrap: word; }`;
+const textRecipes = (width, captions) => Object.entries(LOOKS).flatMap(([k, L]) => [textRecipe(named(k, 'beat'), 50, L.beat, width),
+  textRecipe(named(k, 'end'), 60, L.end, width), textRecipe(named(k, 'caption'), 50, L.caption, width),
+  ...(captions ? [textRecipe(named(k, 'spoken'), 55, L.spoken, width)] : [])]);
+// `captions` adds the recipes of the spoken-word captions (a video with a voice). They are named "spoken" so they never
+// clash with `caption`, TikTok's classic text for a long line over the original video.
+// `extra` are recipes of the layers that start inside their file (layerParts): Hypit takes a picture's trim in its Recipe.
+export const recipes = ({ width, captions = false, extra = [] }) => `<?svml using="@hypit/svs@1"?>
 
 <sheet version="1">
   film.vertical { background: ${COLOURS.ink}; }
   media.cover { stack-order: 0; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; }
-  text.beat { stack-order: 50; size: SIZE; weight: 400; line-height: 1.02; tracking: 0.5; align: center; block-align: center; wrap: word; }
-  text.end { stack-order: 60; size: END; weight: 400; line-height: 1.3; align: center; block-align: center; wrap: word; }
-  media.layer-full { LAYER_FULL }
-  media.layer-card { LAYER_CARD }
-  media.layer-plain { LAYER_PLAIN }
-  media.layer-patch { LAYER_PATCH }
-  media.layer-fill { LAYER_FILL }
-  media.layer-fit { LAYER_FIT }
-  text.caption { stack-order: 50; size: CAPTION; weight: 700; line-height: 1.12; tracking: 0.3; align: center; block-align: center; wrap: word; }
-</sheet>
+${[...textRecipes(width, captions), ...Object.entries(LAYER_LOOKS).map(([k, v]) => `media.layer-${k} { ${v} }`), ...extra].map(r => `  ${r}\n`).join('')}</sheet>
 `;
-const SPOKEN_RECIPE = `  text.spoken { stack-order: 55; size: SPOKEN; weight: 400; line-height: 1.05; tracking: 0.5; align: center; block-align: center; wrap: word; }
-</sheet>`;
-// `captions` adds the recipe of the spoken-word captions (a video with a voice). They are named "spoken" so they never
-// clash with `caption`, TikTok's classic text for a long line over the original video.
-// `extra` are recipes of the layers that start inside their file (layerParts): Hypit takes a picture's trim in its Recipe.
-export const recipes = ({ width, captions = false, extra = [] }) => (captions ? RECIPES.replace('</sheet>', SPOKEN_RECIPE) : RECIPES)
-  .replace('</sheet>', `${extra.map(r => `  ${r}\n`).join('')}</sheet>`)
-  .replace('LAYER_FULL', LAYER_LOOKS.full).replace('LAYER_CARD', LAYER_LOOKS.card).replace('LAYER_PLAIN', LAYER_LOOKS.plain).replace('LAYER_PATCH', LAYER_LOOKS.patch).replace('LAYER_FILL', LAYER_LOOKS.fill).replace('LAYER_FIT', LAYER_LOOKS.fit)
-  .replace('SIZE', String(Math.round(width * 0.092))).replace('END', String(Math.round(width * 0.08)))
-  .replace('CAPTION', String(Math.round(width * 0.058))).replace('SPOKEN', String(Math.round(width * 0.074)));
 
-// The brand book's typefaces, from production/hypit/assets/fonts (lib/production.js copies them there from public/fonts):
-// Lilita One for the beats, the end card and the spoken words; Onest, bold, for a long caption line.
-const fontAssets = assets => `  <asset:Font id="display" src="${assets}/fonts/${FONTS.display.name}" weight="400" style="normal"/>
-  <asset:Font id="reading" src="${assets}/fonts/${FONTS.readingBold.name}" weight="700" style="normal"/>`;
+// The faces the looks use, from production/hypit/assets/fonts (lib/production.js copies them there from public/fonts),
+// each declared once under its id: "native" (TikTok Sans Bold), "display" (Lilita One), "reading" (Onest Bold).
+const faceAsset = (id, assets) => `  <asset:Font id="${id}" src="${assets}/fonts/${FACES[id].name}" weight="${FACES[id].weight}" style="normal"/>`;
+const strokeOf = s => (s ? `    <typo:Stroke color="${s.color}" width="${s.width}" placement="outside"/>\n` : '');
+const shadowOf = s => (s ? `    <typo:Shadow color="${s.color}" x="0" y="${s.y}" blur="${s.blur}"/>\n` : '');
+const motionOf = part => (part.motion ? ` motion={${part.motion}}` : '');
+const POP = `  <typo:Motion id="pop">
+    <typo:ItemKeyframe at="0" scale="0.9" opacity="0"/>
+    <typo:ItemKeyframe at="5" scale="1" opacity="1"/>
+  </typo:Motion>`;
+// One look's Styles: the beat in white and in its accent, the long caption line and the end card.
+function lookStyles(look) {
+  const L = LOOKS[look];
+  const beat = fill => `${shadowOf(L.beat.shadow)}${strokeOf(L.beat.stroke)}    <typo:Fill color="${fill}"/>`;
+  return `  <typo:Style id="${named(look, 'beat-white')}" recipe={look.text.${named(look, 'beat')}} font={${L.beat.face}}>
+${beat(L.beat.fill)}
+  </typo:Style>
+  <typo:Style id="${named(look, 'beat-pink')}" recipe={look.text.${named(look, 'beat')}} font={${L.beat.face}}>
+${beat(L.beat.accent)}
+  </typo:Style>
+  <typo:Style id="${named(look, 'beat-caption')}" recipe={look.text.${named(look, 'caption')}} font={${L.caption.face}}>
+${strokeOf(L.caption.stroke)}    <typo:Fill color="${L.caption.fill}"/>
+  </typo:Style>
+  <typo:Style id="${named(look, 'end-card')}" recipe={look.text.${named(look, 'end')}} font={${L.end.face}}>
+    <typo:Box target="line" continuity="isolated" color="${L.end.box.color}" padding="${L.end.box.padding}" radius="${L.end.box.radius}"/>
+    <typo:Fill color="${L.end.fill}"/>
+  </typo:Style>`;
+}
 
-function textBlock({ beats, end }, assets) {
-  return `${fontAssets(assets)}
+// The words track, in the piece's `look`; a beat that names its own look keeps it. TikTok Classic shows each text plainly,
+// as TikTok does; the brand look pops it in. `declared` lists the faces (and "pop") it declares, for the spoken captions.
+function textBlock({ beats, end }, assets, look = 'tiktok-classic') {
+  const piece = lookOf(look);
+  const lookOfBeat = b => lookOf(b.look ?? piece);
+  const used = [...new Set([...beats.map(lookOfBeat), ...(end ? [piece] : [])])];
+  const faces = [...new Set(used.flatMap(k => [LOOKS[k].beat.face, LOOKS[k].caption.face, LOOKS[k].end.face]))];
+  const pops = used.some(k => [LOOKS[k].beat.motion, LOOKS[k].end.motion].includes('pop'));
+  const area = (b, i) => {
+    const k = lookOfBeat(b);
+    const part = b.style === 'caption' ? LOOKS[k].caption : LOOKS[k].beat;
+    return `    <typo:Area id="beat-${i + 1}" placement={${b.style === 'caption' ? 'caption' : 'beat'}-frame} style={${named(k, `beat-${b.style}`)}}${motionOf(LOOKS[k].beat)} start="${secs(b.start)}" end="${secs(b.end)}"><typo:P>${lines(b.text, part.room, part.face)}</typo:P></typo:Area>`;
+  };
+  const E = LOOKS[piece].end;
+  const svml = `${faces.map(f => faceAsset(f, assets)).join('\n')}
   <space:Frame id="beat-frame" within={vertical} left="8%" top="16%" right="88%" bottom="36%"/>
   <space:Frame id="end-frame" within={vertical} left="8%" top="17%" right="88%" bottom="29%"/>
   <space:Frame id="caption-frame" within={vertical} left="7%" top="12%" right="93%" bottom="40%"/>
-  <typo:Style id="beat-white" recipe={look.text.beat} font={display}>
-    <typo:Shadow color="${COLOURS.ink}99" x="0" y="4" blur="10"/>
-    <typo:Stroke color="${COLOURS.ink}" width="6" placement="outside"/>
-    <typo:Fill color="#FFFFFF"/>
-  </typo:Style>
-  <typo:Style id="beat-pink" recipe={look.text.beat} font={display}>
-    <typo:Shadow color="${COLOURS.ink}99" x="0" y="4" blur="10"/>
-    <typo:Stroke color="${COLOURS.ink}" width="6" placement="outside"/>
-    <typo:Fill color="${COLOURS.pink}"/>
-  </typo:Style>
-  <typo:Style id="beat-caption" recipe={look.text.caption} font={reading}>
-    <typo:Stroke color="#000000" width="7" placement="outside"/>
-    <typo:Fill color="#FFFFFF"/>
-  </typo:Style>
-  <typo:Style id="end-card" recipe={look.text.end} font={display}>
-    <typo:Box target="line" continuity="isolated" color="${COLOURS.cream}" padding="10 22" radius="14"/>
-    <typo:Fill color="${COLOURS.ink}"/>
-  </typo:Style>
-  <typo:Motion id="pop">
-    <typo:ItemKeyframe at="0" scale="0.9" opacity="0"/>
-    <typo:ItemKeyframe at="5" scale="1" opacity="1"/>
-  </typo:Motion>
-  <typo:Track id="words" timeline={program.timeline}>
-${beats.map((b, i) => `    <typo:Area id="beat-${i + 1}" placement={${b.style === 'caption' ? 'caption' : 'beat'}-frame} style={beat-${b.style}} motion={pop} start="${secs(b.start)}" end="${secs(b.end)}"><typo:P>${b.style === 'caption' ? lines(b.text, ROOM.caption, 'reading') : lines(b.text, ROOM.beat)}</typo:P></typo:Area>`).join('\n')}
-${end ? `    <typo:Area id="end" placement={end-frame} style={end-card} motion={pop} start="${secs(end.start)}" end="${secs(end.end)}"><typo:P>${lines(end.text, ROOM.end)}</typo:P></typo:Area>` : ''}
+${used.map(lookStyles).join('\n')}
+${pops ? `${POP}\n` : ''}  <typo:Track id="words" timeline={program.timeline}>
+${beats.map(area).join('\n')}
+${end ? `    <typo:Area id="end" placement={end-frame} style={${named(piece, 'end-card')}}${motionOf(E)} start="${secs(end.start)}" end="${secs(end.end)}"><typo:P>${lines(end.text, E.room, E.face)}</typo:P></typo:Area>` : ''}
   </typo:Track>`;
+  return { svml, declared: [...faces, ...(pops ? ['pop'] : [])] };
 }
 
 const HEAD = `<?svml using="@hypit/markup@1"?>
@@ -285,10 +303,11 @@ export function layerFrame(l, canvas = CANVAS) {
   return { left: pct(left), top: pct(top), right: pct(Math.min(98, left + W)), bottom: pct(Math.min(98, top + H)) };
 }
 
-// Words that replace words in the original's picture are in Barlow Condensed Bold, the condensed bold of most meme
-// templates, not in the brand's typefaces: they should look like the words they replace. It has no width table in
-// lib/brandbook.js, so lines are counted in characters, at about 0.47 em a capital and 0.42 em a small letter, as
-// measured in Chrome (lib/statics.js fit).
+// Words that replace words in the original's picture should look like the words they replace, not like the brand: they
+// are in TikTok Sans Bold, the native text, unless the original's words are clearly a meme caption (lib/text-looks.js
+// layerFont), which keeps Barlow Condensed Bold, the condensed bold of meme templates. Barlow has no width table, so its
+// lines are counted in characters, at about 0.47 em a capital and 0.42 em a small letter, as measured in Chrome
+// (lib/statics.js fit); TikTok Sans is measured with its own widths.
 const wrapChars = (text, max) => String(text ?? '').split(/\n+/).flatMap(para => {
   const out = [];
   for (const w of para.trim().split(/\s+/).filter(Boolean)) {
@@ -298,31 +317,46 @@ const wrapChars = (text, max) => String(text ?? '').split(/\n+/).flatMap(para =>
   }
   return out;
 });
-// The largest size at which the words fill their box without breaking a word.
-export function textFit(text, wPx, hPx) {
+// Each layer face's line spacing and tracking, as in its Recipe.
+const LAYER_TYPE = { native: { lineHeight: 1.08, tracking: 0 }, meme: { lineHeight: 1.02, tracking: 0.3 } };
+// The largest size at which the words fill their box without breaking a word, and their lines at that size.
+export function textFit(text, wPx, hPx, face = 'meme') {
   const t = String(text || '');
+  if (face !== 'meme') {
+    const longest = Math.max(0.5, ...t.split(/\s+/).map(w => widthOf(w, face)));
+    const lh = LAYER_TYPE.native.lineHeight + 0.02;
+    for (let size = Math.min(220, Math.floor(hPx)); size > 16; size -= 2) {
+      if (wPx / size < longest) continue;
+      const rows = wrap(t, wPx / size, face);
+      if (rows.length * size * lh <= hPx) return { size, rows };
+    }
+    return { size: 16, rows: wrap(t, Math.max(longest, wPx / 16), face) };
+  }
   const em = t.replace(/[^A-Z]/g, '').length > t.replace(/[^a-z]/g, '').length ? 0.47 : 0.42;
   const longest = Math.max(1, ...t.split(/\s+/).map(w => w.length));
   for (let size = Math.min(220, Math.floor(hPx)); size > 16; size -= 2) {
     const max = Math.floor(wPx / (size * em));
     if (max < longest) continue;
     const rows = wrapChars(t, max);
-    if (rows.length * size * 1.04 <= hPx) return { size, max };
+    if (rows.length * size * 1.04 <= hPx) return { size, rows };
   }
-  return { size: 16, max: Math.max(longest, Math.floor(wPx / (16 * em))) };
+  return { size: 16, rows: wrapChars(t, Math.max(longest, Math.floor(wPx / (16 * em)))) };
 }
 
 // The SVML of the layers: their assets, frames and the tracks "layers" (pictures), "layer-words" and "layer-sound".
 // Each layer is { kind: photo | video | audio | text, src, width, height, start, end, from, box, position, size, style,
-// sound, gain }; words also have text, color, bg (with bgSrc, the square of that colour), align and outline.
-// Placed after the Canvas and the Clock. `assets` is the path to production/hypit/assets, for the font.
-export function layerParts(layers = [], { assets = '' } = {}) {
+// sound, gain }; words also have text, color, bg (with bgSrc, the square of that colour), align, outline and font.
+// Placed after the Canvas and the Clock. `assets` is the path to production/hypit/assets, for the fonts; `look` is the
+// piece's text look, for the border of a card.
+const LAYER_FONT_ID = { native: 'layer-font', meme: 'layer-meme-font' };
+export function layerParts(layers = [], { assets = '', look: textLook = 'tiktok-classic' } = {}) {
   if (!layers?.length) return null;
   const defs = [];
   const items = [];
   const sounds = [];
   const looks = [];
   const words = [];
+  const faces = new Set();
   layers.forEach((l, i) => {
     const id = `layer-${i + 1}`;
     const span = Math.max(0.1, Number(l.end) - Number(l.start));
@@ -335,14 +369,16 @@ export function layerParts(layers = [], { assets = '' } = {}) {
   <space:Extent id="${id}-bg-extent" width="64" height="64"/>`);
         items.push(`    <media-track:Item id="${id}-bg-item" image={${id}-bg} extent={${id}-bg-extent} frame={${id}-frame} start="${secs(l.start)}" end="${secs(l.end)}" appearance={look.media.layer-patch}/>`);
       }
-      const fit = textFit(l.text, ((f.right - f.left) / 100) * CANVAS.width * 0.96, ((f.bottom - f.top) / 100) * CANVAS.height * 0.94);
+      const face = layerFont(l);
+      faces.add(face);
+      const fit = textFit(l.text, ((f.right - f.left) / 100) * CANVAS.width * 0.96, ((f.bottom - f.top) / 100) * CANVAS.height * 0.94, face);
       // Hypit names the sides by the flow of the text: start (left), center, end (right).
       const align = { left: 'start', right: 'end' }[l.align] || 'center';
-      looks.push(`text.${id} { stack-order: 45; size: ${fit.size}; weight: 700; line-height: 1.02; tracking: 0.3; align: ${align}; block-align: center; wrap: word; }`);
-      defs.push(`  <typo:Style id="${id}-style" recipe={look.text.${id}} font={layer-font}>
-${l.outline ? '    <typo:Stroke color="#16100C" width="5" placement="outside"/>\n' : ''}    <typo:Fill color="${esc(l.color || '#FFFFFF')}"/>
+      looks.push(`text.${id} { stack-order: 45; size: ${fit.size}; weight: 700; line-height: ${LAYER_TYPE[face].lineHeight}; tracking: ${LAYER_TYPE[face].tracking}; align: ${align}; block-align: center; wrap: word; }`);
+      defs.push(`  <typo:Style id="${id}-style" recipe={look.text.${id}} font={${LAYER_FONT_ID[face]}}>
+${l.outline ? '    <typo:Stroke color="#000000" width="5" placement="outside"/>\n' : ''}    <typo:Fill color="${esc(l.color || '#FFFFFF')}"/>
   </typo:Style>`);
-      words.push(`    <typo:Area id="${id}-words" placement={${id}-frame} style={${id}-style} start="${secs(l.start)}" end="${secs(l.end)}"><typo:P>${wrapChars(l.text, fit.max).map(esc).join('<typo:Break/>')}</typo:P></typo:Area>`);
+      words.push(`    <typo:Area id="${id}-words" placement={${id}-frame} style={${id}-style} start="${secs(l.start)}" end="${secs(l.end)}"><typo:P>${fit.rows.map(esc).join('<typo:Break/>')}</typo:P></typo:Area>`);
       return;
     }
     if (l.kind === 'photo') {
@@ -365,7 +401,7 @@ ${l.outline ? '    <typo:Stroke color="#16100C" width="5" placement="outside"/>\
   <space:Extent id="${id}-bg-extent" width="64" height="64"/>`);
         items.push(`    <media-track:Item id="${id}-bg-item" image={${id}-bg} extent={${id}-bg-extent} frame={${id}-frame} start="${secs(l.start)}" end="${secs(l.end)}" appearance={look.media.layer-patch}/>`);
       }
-      let look = l.position === 'full' && !l.box ? 'full' : l.style === 'card' ? 'card' : replaces ? (l.cleared || l.bgSrc ? 'fit' : 'fill') : 'plain';
+      let look = l.position === 'full' && !l.box ? 'full' : l.style === 'card' ? cardLook(lookOf(textLook)) : replaces ? (l.cleared || l.bgSrc ? 'fit' : 'fill') : 'plain';
       if (l.kind === 'video' && from > 0) {
         looks.push(`media.${id} { ${LAYER_LOOKS[look]} trim-start: ${frame(from)}; trim-end: ${Math.floor((from + span) * FPS)}; }`);
         look = `${i + 1}`;
@@ -379,7 +415,7 @@ ${l.outline ? '    <typo:Stroke color="#16100C" width="5" placement="outside"/>\
     }
   });
   const svml = [`  <!-- The team's material on top: ${layers.map(l => `${esc(l.ref || (l.kind === 'text' ? `"${l.text}"` : l.kind))} ${secs(l.start)}-${secs(l.end)}`).join(', ')}. -->`,
-    words.length ? `  <asset:Font id="layer-font" src="${assets}/fonts/BarlowCondensed-Bold.ttf" weight="700" style="normal"/>` : '', ...defs,
+    ...[...faces].map(face => `  <asset:Font id="${LAYER_FONT_ID[face]}" src="${assets}/fonts/${FACES[face].name}" weight="${FACES[face].weight}" style="normal"/>`), ...defs,
     items.length ? `  <media-track:Track id="layers" timeline={program.timeline} canvas={vertical}>\n${items.join('\n')}\n  </media-track:Track>` : '',
     words.length ? `  <typo:Track id="layer-words" timeline={program.timeline}>\n${words.join('\n')}\n  </typo:Track>` : '',
     sounds.length ? `  <audio:Track id="layer-sound" timeline={program.timeline}>\n${sounds.join('\n')}\n  </audio:Track>` : ''].filter(Boolean).join('\n');
@@ -419,26 +455,25 @@ ${lines.map((l, i) => `    <audio:Item id="voice-${i + 1}-item" source={voice-${
 
 // The captions: a few spoken words at a time in the lower middle of the frame, inside the safe zone (create-script-budget:
 // 15-75% of the height, out of the right 12%). Each word has its own moment, with the whole group on screen and that word
-// in pink; the group pops in with its first word only.
-function captionTrack(lines, end) {
-  const areas = cues(lines).flatMap((c, k) => c.words.map((w, i) => {
+// in the look's `now` paint (pink in the brand look, which pops the group in with its first word; plain in TikTok
+// Classic, like TikTok's own captions). `declared` are the faces (and "pop") the words track declared already.
+function captionTrack(lines, end, { look = 'tiktok-classic', assets = '', declared = [] } = {}) {
+  const k = lookOf(look);
+  const S = LOOKS[k].spoken;
+  const pop = LOOKS[k].beat.motion === 'pop';
+  const areas = cues(lines).flatMap((c, n) => c.words.map((w, i) => {
     const from = Math.max(3, frame(i ? w.start : c.start));
     const to = Math.min(end, frame(i < c.words.length - 1 ? c.words[i + 1].start : c.end));
     if (to <= from) return null;
-    const words = c.words.map((x, j) => (j === i ? `<typo:Span style={spoken-now}>${esc(x.text)}</typo:Span>` : esc(x.text))).join(' ');
-    return `    <typo:Area id="cue-${k + 1}-${i + 1}" placement={spoken-frame} style={spoken}${i ? '' : ' motion={pop}'} start="${from}f" end="${to}f"><typo:P>${words}</typo:P></typo:Area>`;
+    const words = c.words.map((x, j) => (j === i ? `<typo:Span style={${named(k, 'spoken-now')}}>${esc(x.text)}</typo:Span>` : esc(x.text))).join(' ');
+    return `    <typo:Area id="cue-${n + 1}-${i + 1}" placement={spoken-frame} style={${named(k, 'spoken')}}${i || !pop ? '' : ' motion={pop}'} start="${from}f" end="${to}f"><typo:P>${words}</typo:P></typo:Area>`;
   })).filter(Boolean);
-  return `  <space:Frame id="spoken-frame" within={vertical} left="8%" top="62%" right="88%" bottom="74%"/>
-  <typo:Style id="spoken" recipe={look.text.spoken} font={display}>
-    <typo:Shadow color="${COLOURS.ink}99" x="0" y="3" blur="8"/>
-    <typo:Stroke color="${COLOURS.ink}" width="5" placement="outside"/>
-    <typo:Fill color="#FFFFFF"/>
-  </typo:Style>
-  <typo:Style id="spoken-now" recipe={look.text.spoken} font={display}>
-    <typo:Shadow color="${COLOURS.ink}99" x="0" y="3" blur="8"/>
-    <typo:Stroke color="${COLOURS.ink}" width="5" placement="outside"/>
-    <typo:Fill color="${COLOURS.pink}"/>
-  </typo:Style>
+  const style = (id, fill) => `  <typo:Style id="${named(k, id)}" recipe={look.text.${named(k, 'spoken')}} font={${S.face}}>
+${shadowOf(S.shadow)}${strokeOf(S.stroke)}    <typo:Fill color="${fill}"/>
+  </typo:Style>`;
+  return `${declared.includes(S.face) ? '' : `${faceAsset(S.face, assets)}\n`}${pop && !declared.includes('pop') ? `${POP}\n` : ''}  <space:Frame id="spoken-frame" within={vertical} left="8%" top="62%" right="88%" bottom="74%"/>
+${style('spoken', S.fill)}
+${style('spoken-now', S.now)}
   <typo:Track id="captions" timeline={program.timeline}>
 ${areas.join('\n')}
   </typo:Track>`;
@@ -452,7 +487,9 @@ export const totalLength = (script, endClip = null) => Math.round((Number(script
 // `endClip` is the brand end clip, { src, duration, audio } (lib/end-clip.js), or nothing. It is added after the last shot,
 // so every paid second still plays; the end card keeps the last 1.6 s, now over the clip.
 // `layers` are the team's material on top (layerParts), in the final render and in the footage without text.
-export function generatedSource(script, { mascot, assets, resolution = '720p', voice = null, endClip = null, layers = [] }) {
+// `branding` is the piece's level (lib/claude.js BRANDING): it picks the text look (lib/text-looks.js lookFor), TikTok
+// Classic unless the piece is "Branded"; `look` names one directly.
+export function generatedSource(script, { mascot, assets, resolution = '720p', voice = null, endClip = null, layers = [], branding = null, look = lookFor(branding) }) {
   const shots = script.shots;
   const duration = Number(script.duration);
   const total = totalLength(script, endClip);
@@ -487,20 +524,22 @@ ${shots.map((s, i) => `    <media-track:Item id="shot-${i + 1}-item" media={shot
     <media-track:Item id="end-clip-item" media={end-clip-media.media} frame={full} start="${secs(duration)}" end="${secs(total)}" appearance={look.media.cover}/>` : ''}
   </media-track:Track>
   ${sound('sound', spoken ? UNDER_VOICE_GAIN : CLIP_GAIN)}${spoken ? `\n  ${sound('sound-clean', CLIP_GAIN)}` : ''}`);
-  const layered = layerParts(layers, { assets });
+  const layered = layerParts(layers, { assets, look });
   if (layered) parts.push(layered.svml);
   if (spoken) parts.push(voiceTrack(voice.lines, end));
   // No words and no end card (the team asked for none): no words track, which Hypit would refuse empty.
   const words = Boolean(text.beats.length || text.end);
-  if (words) parts.push(textBlock(text, assets));
-  if (spoken) parts.push(captionTrack(voice.lines, end));
+  const block = words ? textBlock(text, assets, look) : null;
+  if (block) parts.push(block.svml);
+  if (spoken) parts.push(captionTrack(voice.lines, end, { look, assets, declared: block?.declared || [] }));
   parts.push(FOOT('sound.audio', { clean: true, voice: spoken, cleanAudio: spoken ? 'sound-clean.audio' : 'sound.audio', words, layers: layered }));
   return { svml: parts.join('\n'), recipes: recipes({ width: CANVAS.width, captions: spoken, extra: layered?.recipes }), run: CLEAN_RUN };
 }
 
 // An uploaded video or photo with the words over it. `media` is { kind: 'video' | 'photo', src, width, height, duration }.
 // A photo gets a slow push-in; a video keeps its own sound. `layers` are the team's material on top (layerParts).
-export function suppliedSource(media, overlay, { assets, layers = [] }) {
+// `branding` and `look` pick the text look, as for a generated video.
+export function suppliedSource(media, overlay, { assets, layers = [], branding = null, look = lookFor(branding) }) {
   const duration = Number(overlay.duration);
   const text = textLayers(overlay.beats, overlay.cta, duration);
   const words = Boolean(text.beats.length || text.end);
@@ -516,7 +555,7 @@ export function suppliedSource(media, overlay, { assets, layers = [] }) {
       <media-track:Sampling at="end" zoom="1.08"/>
     </media-track:Item>`
     : `    <media-track:Item id="upload-item" media={upload-media.media} frame={full} start="0s" end="${secs(duration)}" appearance={look.media.cover}${media.audio ? ' source-audio="content"' : ''}/>`;
-  const layered = layerParts(layers, { assets });
+  const layered = layerParts(layers, { assets, look });
   const svml = [HEAD + (layered?.sound ? '  <import as="audio" from="@hypit/audio-track@1"/>\n' : ''), `  <!-- ${esc(overlay.title || 'FeedMe adaptation')}: an uploaded ${photo ? 'photo' : 'video'}, ${duration} s. Written by the engine. -->`,
     `  <time:Clock id="clock" frame-rate="30"/>
   <time:Timeline id="program" clock={clock} end="${secs(duration)}"/>`, source,
@@ -524,7 +563,7 @@ export function suppliedSource(media, overlay, { assets, layers = [] }) {
   <space:Frame id="full" within={vertical} left="0%" top="0%" right="100%" bottom="100%"/>
   <media-track:Track id="shots" timeline={program.timeline} canvas={vertical}>
 ${item}
-  </media-track:Track>`, ...(layered ? [layered.svml] : []), ...(words ? [textBlock(text, assets)] : []),
+  </media-track:Track>`, ...(layered ? [layered.svml] : []), ...(words ? [textBlock(text, assets, look).svml] : []),
   FOOT(!photo && media.audio ? 'shots.audio' : null, { words, layers: layered })].join('\n');
   return { svml, recipes: recipes({ width: CANVAS.width, extra: layered?.recipes }) };
 }

@@ -38,7 +38,7 @@ import * as endClip from './end-clip.js';
 import * as material from './material.js';
 import * as clean from './clean.js';
 import { recordOverride } from './overrides.js';
-import { FONTS } from './brandbook.js';
+import { FONT_FILES } from './text-looks.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -156,10 +156,10 @@ export function readiness() {
   const has = rel => fs.existsSync(path.join(HYPIT_DIR, rel));
   const hypit = runner.available();
   const profile = has('hypit.runtime.json');
-  const font = Object.values(FONTS).every(f => fs.existsSync(f.file));
+  const font = FONT_FILES.every(f => fs.existsSync(f.file));
   const cloudflare = Boolean(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID);
   const missing = [!hypit && 'the Hypit CLI (npm install --global @hypit/hypit)', !profile && 'production/hypit/hypit.runtime.json',
-    !font && `the brand book's fonts in engine/public/fonts (${Object.values(FONTS).map(f => f.name).join(', ')})`].filter(Boolean);
+    !font && `the fonts in engine/public/fonts (${FONT_FILES.map(f => f.name).join(', ')})`].filter(Boolean);
   return { hypit, profile, font, cloudflare, sheet: has('assets/blob-sheet.png'), render: !missing.length, generate: !missing.length && cloudflare,
     missing: [...missing, ...(cloudflare ? [] : ['CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in engine/.env'])] };
 }
@@ -307,11 +307,12 @@ export function startGenerate(id, userId, { endClip } = {}) {
 }
 
 // ---------------------------------------------------------------- the Hypit project of one production
-// The brand book's typefaces (lib/brandbook.js) go from public/fonts to production/hypit/assets/fonts, where the Sources
-// look for them, so a new machine needs no copy by hand. A file already there with the same size is kept.
+// The typefaces of the text looks (lib/text-looks.js: TikTok Sans and the brand book's two) go from public/fonts to
+// production/hypit/assets/fonts, where the Sources look for them, so a new machine needs no copy by hand. A file already
+// there with the same size is kept.
 export function ensureFonts() {
   const dir = path.join(HYPIT_DIR, 'assets', 'fonts');
-  for (const f of Object.values(FONTS)) {
+  for (const f of FONT_FILES) {
     const to = path.join(dir, f.name);
     if (fs.existsSync(to) && fs.statSync(to).size === fs.statSync(f.file).size) continue;
     fs.mkdirSync(dir, { recursive: true });
@@ -415,7 +416,7 @@ async function runGenerated(id) {
     const project = writeProject(id, ({ dir, assets }) => {
       const tail = clip && `end-clip${path.extname(clip.file)}`;
       if (tail) fs.copyFileSync(endClip.fileOf(clip), path.join(dir, 'assets', tail));
-      return hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets,
+      return hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p),
         endClip: tail && { src: `../assets/${tail}`, duration: clip.duration, audio: clip.audio }, layers: material.copyInto(layers, path.join(dir, 'assets')),
         voice: made && { lines: made.lines.map((l, i) => {
           fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(dir, 'assets', `voice-${i + 1}.mp3`));
@@ -647,7 +648,7 @@ export async function runUpload(id) {
     const project = writeProject(id, ({ dir, assets }) => {
       fs.copyFileSync(file, path.join(dir, 'assets', `upload${ext}`));
       return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...meta }, overlay,
-        { assets, layers: material.copyInto(layers, path.join(dir, 'assets')) });
+        { assets, branding: brandingOf(p), layers: material.copyInto(layers, path.join(dir, 'assets')) });
     });
     const buildId = await buildVideo(id, project);
     await finish(id, await collect(get(id), buildId), costOf(p), buildId);
@@ -1021,7 +1022,7 @@ export async function renderVariant(id) {
     const project = writeProject(id, ({ dir, assets }) => {
       fs.copyFileSync(path.join(UPLOAD_DIR, p.upload), path.join(dir, 'assets', `upload${ext}`));
       return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...json(p.upload_meta, {}) }, json(p.overlay),
-        { assets, layers: material.copyInto(layers, path.join(dir, 'assets')) });
+        { assets, branding: brandingOf(p), layers: material.copyInto(layers, path.join(dir, 'assets')) });
     });
     const buildId = await buildVideo(id, project);
     const outputs = await collect(get(id), buildId);
