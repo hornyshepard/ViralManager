@@ -24,9 +24,10 @@ p { margin: 0 0 var(--s3); }
 code, pre { font: var(--fs-sm)/1.5 ui-monospace, Menlo, monospace; background: var(--sunken); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
 pre { padding: var(--s3); white-space: pre-wrap; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-[id] { scroll-margin-top: var(--s6); }
+/* a link to a part of a page (#piece-12, #type) lands below the sticky bar, not under it */
+[id] { scroll-margin-top: calc(var(--bar-h) + var(--s4)); }
 
-/* ---------------------------------------------------------------- shell: a glass top bar with five section links */
+/* ---------------------------------------------------------------- shell: a glass top bar with the flow's links */
 body.app { min-height: 100vh; min-height: 100dvh; }
 /* the bar's glass sits on a pseudo-element: a backdrop-filter on .header itself would stop the account menu's own blur from reaching the page */
 .header { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--line); }
