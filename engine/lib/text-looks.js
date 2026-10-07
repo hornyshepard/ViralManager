@@ -142,7 +142,7 @@ const tt = (key, id, label, more) => native({ id, label, group: 'tiktok', key, .
 const ig = (key, id, label, more) => native({ id, label, group: 'instagram', key, ...more });
 
 export const LOOKS = {
-  // TikTok's in-app styles. Classic is TikTok Sans itself; the four others are the closest free faces (PR #77 table).
+  // TikTok's in-app styles. Classic is TikTok Sans itself; the four others are the closest free faces (the table in PR #82).
   'tiktok-classic': {
     id: 'tiktok-classic', label: 'TikTok Classic', group: 'tiktok', key: '1', preset: true, why: 'TikTok Sans is TikTok\'s own typeface, under the OFL.',
     face: 'native', size: 0.067, lineHeight: 1.12, fill: '#FFFFFF', stroke: { color: '#000000', width: 5 }, shadow: null, glow: null, box: null, outline: '#000000',
