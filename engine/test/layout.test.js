@@ -156,5 +156,7 @@ test('the re-levelling script says what it would change, changes nothing without
   assert.equal(rec.label, 'Video 9:16');
   assert.ok(Math.abs(rec.measured.lufs + 14) <= 1, `checked again at ${rec.measured.lufs} LUFS`);
   assert.equal(rec.checks.find(c => c.name === 'Loudness').status, 'pass');
-  assert.match((await relevel({ ids: [id], log: () => {} })).kept[0].why, /^already at -1[34]/, 'a second run keeps it');
+  assert.match((await relevel({ ids: [id], log: () => {} })).kept[0].why, /^already at -1[345]/, 'a second run keeps it');
+  const again = await relevel({ apply: true, ids: [id], log: () => {}, today: '2026-10-09' });
+  assert.equal(again.changed.length, 0, 'and changes nothing');
 });
