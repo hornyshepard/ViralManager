@@ -99,12 +99,9 @@ test('the prompt leaves a calm band for the words, draws no text, follows the br
   assert.match(p, /Any food is real food at true size/);
   assert.match(p, /original adult, not a celebrity.*never posed as a customer/);
   assert.match(p, /Not studio, not commercial\./);
-  assert.match(p, /Nothing in it points to a brand/);
+  assert.match(p, /Nothing in it points to a brand: an everyday moment as it is, in the colours the place really has\./);
   assert.doesNotMatch(p, /BLOB|#FF2F89/i, 'a human picture: no brand colour, no BLOB');
-
-  assert.match(pictures.promptFor({ branding: 'light' }), /At most one quiet touch of FeedMe's bright pink \(#FF2F89\)/);
   assert.match(pictures.promptFor({ branding: 'branded' }), /FeedMe's colours are clearly in the picture: a warm cream \(#FCF1D4\).*Still no logo and no name\./);
-  assert.match(pictures.promptFor({}), /At most one quiet touch/, 'light when the team picked nothing');
 
   const blob = pictures.promptFor({ blob: true, refs: ['upload', 'sheet'] });
   assert.match(blob, /Attached image 1 is one of the team's own pictures/);
@@ -115,6 +112,52 @@ test('the prompt leaves a calm band for the words, draws no text, follows the br
   const edit = pictures.promptFor({ change: 'Make it evening: one lamp on', refs: ['current'] });
   assert.match(edit, /Attached image 1 is the picture to change\.\nChange only this: make it evening, one lamp on\. Keep everything else as it is/);
   assert.deepEqual(pictures.notes('a stunning cinematic sofa'), ['"stunning" says nothing visible; name what is seen', '"cinematic" pulls the picture toward an advert']);
+});
+
+// The 90/10 starting point (Dumitru, 7 Oct 2026): a human or light picture keeps the place's own colours; FeedMe's
+// colours start in only for a branded piece or a campaign ad (claude.wantsBrandLook, as for the shot list's words).
+test('FeedMe\'s colours start in a picture only for a branded piece or a campaign ad; human and light keep the place\'s own colours', async () => {
+  const NATIVE = /Nothing in it points to a brand: an everyday moment as it is, in the colours the place really has\./;
+  const TOUCH = /At most one quiet touch of FeedMe's bright pink \(#FF2F89\) in one prop/;
+  const FULL = /FeedMe's colours are clearly in the picture: a warm cream \(#FCF1D4\) and a deep ink brown \(#16100C\)/;
+  for (const branding of ['human', 'light', null, 'nonsense']) {
+    const p = pictures.promptFor({ branding });
+    assert.match(p, NATIVE, `${branding}: the place's own colours`);
+    assert.doesNotMatch(p, /#FF2F89|#FCF1D4|#16100C|FeedMe's/, `${branding}: no brand colour`);
+  }
+  assert.match(pictures.promptFor({ branding: 'branded' }), FULL);
+  assert.match(pictures.promptFor({ branding: 'light', campaign: true }), TOUCH, 'a light campaign ad starts from one touch of pink');
+  assert.match(pictures.promptFor({ campaign: true }), TOUCH, 'light is the level when the team picked none');
+  assert.match(pictures.promptFor({ branding: 'branded', campaign: true }), FULL);
+  assert.match(pictures.promptFor({ branding: 'human', campaign: true }), NATIVE, 'a campaign ad the team made human stays native');
+  assert.deepEqual(['human', 'light', 'branded'].map(b => [pictures.lookOf(b), pictures.lookOf(b, { campaign: true })]),
+    [['native', 'native'], ['native', 'light'], ['branded', 'branded']]);
+
+  // Through the jobs: a typed static is no campaign ad; a static made from an ad suggestion is, and so is an ad set's video.
+  reset();
+  const typed = await statics.create({ headline: 'Dinner, decided' });
+  assert.equal(pictures.isCampaign(production.get(typed)), false);
+  await (await pictures.start(typed, [{ target: 'main' }], { userId: 1 })).done;
+  assert.match(fake.builds.at(-1).svml, NATIVE);
+  assert.doesNotMatch(fake.builds.at(-1).svml, /#FF2F89/, 'the static is light by default: no pink in its picture');
+
+  const set = Number(run(`INSERT INTO ad_suggestions (radar_item_id, status, data) VALUES (0, 'done', ?)`,
+    JSON.stringify({ ads: [{ hook: 'Dinner in one swipe', headline: 'Six people, one order', cta_button: 'Download', funnel: 'TOFU', primary_text: 'x' }] })).lastInsertRowid);
+  const ad = await statics.create({ setId: set, n: 0 });
+  assert.equal(pictures.isCampaign(production.get(ad)), true);
+  await (await pictures.start(ad, [{ target: 'main' }], { userId: 1 })).done;
+  assert.match(fake.builds.at(-1).svml, TOUCH, 'a campaign ad starts from FeedMe\'s colours');
+  await (await pictures.start(ad, [{ target: 'main', branding: 'human' }], { userId: 1 })).done;
+  assert.match(fake.builds.at(-1).svml, NATIVE, 'the team picks human for this picture: native');
+  assert.equal(pictures.isCampaign({ kind: 'generate', ad_set_id: set }), true);
+  assert.equal(pictures.isCampaign({ kind: 'carousel', ad_set_id: null }), false);
+
+  // The page says where the colours start, by the piece.
+  const q = "(&#39;|')";
+  assert.match(await get(`/productions/${ad}`), new RegExp(`This is a campaign ad, so its picture starts from FeedMe${q}s colours: one touch of pink at Light, the palette at Branded; Human keeps the place${q}s own colours\\.`));
+  assert.match(await get(`/productions/${typed}`), new RegExp(`Human and Light pictures keep the place${q}s own colours; Branded starts from FeedMe${q}s colours\\.`));
+  run('DELETE FROM ad_suggestions WHERE id = ?', set);
+  reset();
 });
 
 test('the Source is one Nano Banana Pro image at 2K with its references, its words escaped, and a Run for picture.image', () => {
