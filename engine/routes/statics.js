@@ -95,7 +95,7 @@ const adCopy = (p, d) => (d.ad ? html`<section class="card"><h2>The ad's copy</h
 function designForm(req, p, d) {
   const w = d.words;
   const locked = p.status === 'running';
-  const { blocking, cautions, warnings } = statics.checks(d);
+  const { blocking, cautions, warnings, notes } = statics.checks(d);
   const anyway = cautions.length > 0;
   const past = overrides.last('static_draw', p.id);
   const choices = statics.stillChoices(p.radar_item_id);
@@ -146,6 +146,7 @@ function designForm(req, p, d) {
 
     ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
     ${cautions.length || warnings.length ? html`<ul class="small warn-text" id="warnings">${[...cautions, ...warnings].map(x => html`<li>${x}</li>`)}</ul>` : ''}
+    ${notes.length ? html`<ul class="small muted" id="precedents">${notes.map(x => html`<li>${x}</li>`)}</ul>` : ''}
     ${anyway ? html`<p class="small">These are warnings, not rules: the team decides. "Draw anyway" draws it as it is and records who chose it.</p>` : ''}
     ${past ? html`<p class="small muted">Last drawn past its warnings by ${overrides.byLine(past)}.</p>` : ''}
     <div class="form-actions row">
