@@ -233,10 +233,15 @@ test('POST /productions/:id/look on an upload: saved, then rendered again here i
   await settle(id);
   assert.equal(production.get(id).look, 'tiktok-serif@box');
   const html = await page(`/productions/${id}`);
-  assert.match(html, /<section class="card" id="look">/);
+  assert.match(html, /<section class="card stack" id="look">/);
   assert.match(html, /class="look-picker" data-look-picker data-action="\/productions\/\d+\/look" data-target="piece" data-current="tiktok-serif@box"/);
-  assert.match(html, /data-target="beat:1"/);
-  assert.match(html, /<option value="tiktok-serif" selected>5 · TikTok Serif<\/option>/);
+  // vetto-design's picker (lookBar, lib/html.js) with the kit's looks and keys, and beside it the background for the look in use.
+  assert.match(html, /<form class="look-bar" method="post" action="\/productions\/\d+\/look" data-look-bar data-target="piece" data-current="tiktok-serif">/);
+  assert.match(html, /<button type="submit" name="look" value="tiktok-serif" class="look-chip"[^>]*aria-pressed="true"[^>]*data-key="5"/);
+  assert.match(html, /<form method="post" action="\/productions\/\d+\/look" class="row small look-bg"><input type="hidden" name="target" value="piece"><input type="hidden" name="look" value="tiktok-serif">/);
+  assert.match(html, /<option value="box" selected>Box<\/option>/);
+  assert.match(html, /data-look-bar data-target="beat:1"/);
+  assert.match(html, /<section class="card" id="result" data-look-preview>/, 'the picker swaps the result in when it changes');
 });
 
 test('a finished generated video takes a new look over its footage without text: its paid build is kept, nothing is paid again', async () => {
@@ -276,7 +281,9 @@ test('a carousel: a slide keeps its own look, which moves with it; the pages hav
   assert.equal(production.get(id).look, 'tiktok-classic@box');
   const html = await page(`/productions/${id}`);
   assert.match(html, /data-look-picker data-action="\/productions\/\d+\/look" data-target="piece"/);
-  assert.match(html, /data-target="slide:2" data-current="ig-meme"><label class="inline">Text look <select name="look_1">/);
+  assert.match(html, /<form class="look-bar" method="post" action="\/productions\/\d+\/look" data-look-bar data-target="slide:2" data-current="ig-meme">/);
+  const slidesForm = html.slice(html.indexOf(`<form method="post" action="/productions/${id}/carousel"`), html.indexOf('</form>', html.indexOf(`action="/productions/${id}/carousel"`)));
+  assert.doesNotMatch(slidesForm.slice(5), /<form/, 'no picker inside the slides form: a picker is a form of its own');
 
   const st = await statics.create({ title: 'static look', headline: 'dinner in one swipe' });
   const s = await (await pick(st, { look: 'ig-classic', target: 'piece' })).json();

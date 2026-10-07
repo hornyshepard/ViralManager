@@ -53,26 +53,31 @@ const uploadSong = multer({
 const usd = x => (x === null || x === undefined ? '–' : `$${Number(x).toFixed(2)}`);
 
 // ---------------------------------------------------------------- the text look picker (lib/text-looks.js)
-// Where the look picker goes: a container named "look-picker" that carries the address, the target and the current look,
-// for the picker component and its shortcuts (vetto-design: lookBar in lib/html.js, keys in public/app.js). Until that
-// component exists, a plain select posts the choice (POST /productions/:id/look, below). Inside another form (a carousel's
-// slides), the select is that form's field `name` and is saved with it.
+// Where the look picker goes: a container named "look-picker" that carries the address, the target and the current look.
+// It holds vetto-design's picker (lookBar in lib/html.js, its keys in public/app.js) with the looks of lib/text-looks.js,
+// and beside it TikTok's backgrounds for the look in use; without lookBar, a plain select posts the choice (POST
+// /productions/:id/look, below). Inside another form (a carousel's slides) a picker cannot be a form of its own, so the
+// select is that form's field `name` and is saved with it.
 const optionsOf = current => Object.entries(GROUPS).map(([g, label]) => html`<optgroup label="${label}">${Object.values(LOOKS).filter(L => L.group === g)
   .map(L => html`<option value="${L.id}" ${String(current).split('@')[0] === L.id ? raw('selected') : ''}>${L.key} · ${L.label}${L.preset ? ' (preset)' : ''}</option>`)}</optgroup>`);
 export function lookPicker(p, { target = 'piece', current = null, fallback = null, name = null, back = null } = {}) {
   const action = `/productions/${p.id}/look`;
   const shown = current || fallback || '';
-  if (typeof htmlKit.lookBar === 'function') {
-    return html`<div class="look-picker" data-look-picker data-action="${action}" data-target="${target}" data-current="${shown}">${raw(String(htmlKit.lookBar({ looks: pickerLooks(), current: shown, action, target })))}</div>`;
-  }
   const bg = String(current || '').split('@')[1] || '';
+  const bgSelect = html`<label class="inline">Background <select name="bg"><option value="">As the look</option>${Object.entries(BACKGROUNDS).map(([k, l]) => html`<option value="${k}" ${bg === k ? raw('selected') : ''}>${l}</option>`)}</select></label>`;
+  if (typeof htmlKit.lookBar === 'function' && !name) {
+    const base = String(shown).split('@')[0];
+    return html`<div class="look-picker" data-look-picker data-action="${action}" data-target="${target}" data-current="${shown}">${raw(String(htmlKit.lookBar({ looks: pickerLooks(), current: base, action, target })))}
+      ${base ? html`<form method="post" action="${action}" class="row small look-bg"><input type="hidden" name="target" value="${target}"><input type="hidden" name="look" value="${base}">${back ? html`<input type="hidden" name="back" value="${back}">` : ''}
+        ${bgSelect}<button>Use it</button></form>` : ''}</div>`;
+  }
   const select = (field, label) => html`<label class="inline">${label} <select name="${field}"><option value="">${target === 'piece' ? `Default (${lookNamed(fallback).label})` : 'As the piece'}</option>${optionsOf(current)}</select></label>`;
   if (name) return html`<div class="look-picker" data-look-picker data-action="${action}" data-target="${target}" data-current="${shown}">${select(name, 'Text look')}</div>`;
   return html`<div class="look-picker" data-look-picker data-action="${action}" data-target="${target}" data-current="${shown}">
     <form method="post" action="${action}" class="row small">
       <input type="hidden" name="target" value="${target}">${back ? html`<input type="hidden" name="back" value="${back}">` : ''}
       ${select('look', target === 'piece' ? 'Text look' : 'Look')}
-      <label class="inline">Background <select name="bg"><option value="">As the look</option>${Object.entries(BACKGROUNDS).map(([k, l]) => html`<option value="${k}" ${bg === k ? raw('selected') : ''}>${l}</option>`)}</select></label>
+      ${bgSelect}
       <button>Use it</button></form></div>`;
 }
 // The look card on a video's page: the piece's look, and each beat's and each text's over the footage.
@@ -83,14 +88,14 @@ function lookCard(p) {
   const layers = (json(p.layers, []) || []).map((l, i) => ({ ...l, n: i + 1 })).filter(l => l.kind === 'text');
   const picked = json(p.looks, {})?.layer || {};
   const route = production.restyleRoute(p);
-  return html`<section class="card" id="look"><div class="card-head"><h2>Text look</h2>${lookPicker(p, { current: isLook(p.look) ? p.look : null, fallback: pieceLook({ ...p, look: null }) })}</div>
-    <p class="small muted">Now: <b>${lookNamed(pieceLook(p)).label}</b>. ${p.status === 'running' ? 'It is being rendered now; the page updates by itself.'
+  return html`<section class="card stack" id="look"><h2>Text look</h2>${lookPicker(p, { current: isLook(p.look) ? p.look : null, fallback: pieceLook({ ...p, look: null }) })}
+    <p class="small muted" id="look-now" data-look-preview>Now: <b>${lookNamed(pieceLook(p)).label}</b>. ${p.status === 'running' ? 'It is being rendered now; the page updates by itself.'
       : route ? `A new look renders again on this laptop, free${route === 'footage' ? ', over the footage without text' : ''}.` : p.kind === 'generate' && p.status !== 'done' ? 'A new look is used when the video is made.' : 'A new look is used the next time it is rendered.'}
       TikTok and Instagram looks by default; the brand look for Branded pieces and campaigns. Keys 1-8 TikTok, letters Instagram, 0 brand.</p>
     ${p.status === 'done' && p.error && /new look/.test(p.error) ? html`<p class="small warn-text">${p.error}</p>` : ''}
     ${beats.length || layers.length ? html`<details><summary class="small">A look for one text (${beats.length + layers.length})</summary><ul class="plain stack">
-      ${beats.map((b, i) => html`<li class="row between"><span class="small">Beat ${i + 1} · ${b.text}</span>${lookPicker(p, { target: `beat:${i + 1}`, current: isLook(b.look) ? b.look : null })}</li>`)}
-      ${layers.map(l => html`<li class="row between"><span class="small">Text ${l.n} over the footage · ${l.text}</span>${lookPicker(p, { target: `layer:${l.n}`, current: isLook(picked[l.n]) ? picked[l.n] : null })}</li>`)}
+      ${beats.map((b, i) => html`<li class="stack"><span class="small">Beat ${i + 1} · ${b.text}</span>${lookPicker(p, { target: `beat:${i + 1}`, current: isLook(b.look) ? b.look : null, fallback: pieceLook(p) })}</li>`)}
+      ${layers.map(l => html`<li class="stack"><span class="small">Text ${l.n} over the footage · ${l.text}</span>${lookPicker(p, { target: `layer:${l.n}`, current: isLook(picked[l.n]) ? picked[l.n] : null, fallback: pieceLook(p) })}</li>`)}
     </ul></details>` : ''}</section>`;
 }
 // The team's material from the adaptation chat, as it was placed on this video (lib/material.js layersFor).
@@ -246,7 +251,7 @@ function shotListView(sc, mascot) {
 function outputsView(p) {
   const out = json(p.outputs, []);
   if (!out.length) return '';
-  return html`<section class="card"><h2>Result</h2>${tiktokSound(p)}<div class="cards">${out.map((o, k) => (o.kind === 'sheet' ? '' : html`<div class="card asset">
+  return html`<section class="card" id="result" data-look-preview><h2>Result</h2>${tiktokSound(p)}<div class="cards">${out.map((o, k) => (o.kind === 'sheet' ? '' : html`<div class="card asset">
     ${o.kind === 'video' || o.kind === 'footage' ? html`<video src="/productions/${p.id}/file/${k}" width="1080" height="${reframe.FORMATS[o.ratio]?.[1] || 1920}" controls playsinline preload="metadata"></video>` : html`<img src="/productions/${p.id}/file/${k}" alt="">`}
     <p><a class="button" href="/productions/${p.id}/file/${k}?download=1">Download ${o.label.toLowerCase()}</a></p>
     ${o.kind === 'footage' ? html`<p class="small muted">The same video without the words: Iterate puts new words over it, at no charge.</p>` : ''}</div>`))}</div>

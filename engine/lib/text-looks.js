@@ -265,12 +265,13 @@ export const svmlName = id => String(id).replace('@', '--');
 export const KEYS = Object.fromEntries(Object.values(LOOKS).map(L => [L.key, L.id]));
 // The backgrounds in the order TikTok's "A" button cycles them, for a picker that cycles too.
 export const BACKGROUND_ORDER = Object.keys(BACKGROUNDS);
-// What the look picker shows (lib/html.js lookBar, public/app.js shortcuts): each look with its key, group, face and paint.
+// What the look picker shows (lib/html.js lookBar, public/app.js shortcuts): each look with its key, group, face and paint
+// (its widest glow, as lookPaint takes one).
 export const pickerLooks = () => Object.values(LOOKS).map(L => {
   const f = FACES[L.face];
   return { id: L.id, label: L.label, group: L.group, key: L.key, preset: Boolean(L.preset),
     font: { family: f.css, file: `/static/fonts/${f.name}`, weight: f.weight, style: f.style, ...(f.axes ? { axes: f.axes } : {}) },
-    fill: L.fill, stroke: L.stroke || null, box: L.box || null, shadow: L.shadow || null, glow: L.glow || null, licence: `/static/fonts/${f.licence}` };
+    fill: L.fill, stroke: L.stroke || null, box: L.box || null, shadow: L.shadow || null, glow: L.glow?.[0] || null, licence: `/static/fonts/${f.licence}` };
 });
 
 // ---------------------------------------------------------------- drawing with Chrome (carousels and statics)

@@ -76,7 +76,7 @@ function resultView(p, d) {
   if (!out.length) return '';
   const zip = out.find(o => o.kind === 'zip');
   const layouts = Object.keys(statics.LAYOUTS).filter(l => out.some(o => o.layout === l));
-  return html`<section class="card" id="result"><div class="card-head"><h2>The statics${p.status === 'draft' ? html` <span class="pill warn">changed since: draw them again</span>` : ''}</h2>
+  return html`<section class="card" id="result" data-look-preview><div class="card-head"><h2>The statics${p.status === 'draft' ? html` <span class="pill warn">changed since: draw them again</span>` : ''}</h2>
       ${zip ? html`<a class="button primary" href="/productions/${p.id}/file/${zip.k}?download=1">Download all (zip)</a>` : ''}</div>
     ${layouts.map(l => html`<h3>${statics.LAYOUTS[l].name}</h3><ol class="slide-grid">${out.filter(o => o.layout === l).map(o => html`<li>
       <a href="/productions/${p.id}/file/${o.k}" target="_blank" rel="noopener"><img src="/productions/${p.id}/file/${o.k}" alt="${o.label}" loading="lazy"></a>
@@ -173,8 +173,8 @@ adFormats.get('/productions/:id', requireUser, (req, res, next) => {
     ${resultView(p, d)}
     ${headlinesCard(p)}
     ${adCopy(p, d)}
-    <section class="card" id="look"><div class="card-head"><h2>Text look</h2>${lookPicker(p, { current: isLook(p.look) ? p.look : null, fallback: 'brand' })}</div>
-      <p class="small muted">Now: <b>${isLook(p.look) ? lookNamed(p.look).label : 'the layouts\' brand type'}</b>. A TikTok or Instagram look draws the headline, the big number and the line under it like native text, for example over your photo. Drawn statics are drawn again, free.</p></section>
+    <section class="card stack" id="look"><h2>Text look</h2>${lookPicker(p, { current: isLook(p.look) ? p.look : null, fallback: 'brand' })}
+      <p class="small muted" id="look-now" data-look-preview>Now: <b>${isLook(p.look) ? lookNamed(p.look).label : 'the layouts\' brand type'}</b>. A TikTok or Instagram look draws the headline, the big number and the line under it like native text, for example over your photo. Drawn statics are drawn again, free.</p></section>
     ${designForm(req, p, d)}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.finished_at ? ` · last drawn ${localTime(p.finished_at)}` : ''}.
       ${req.user.role === 'admin' && !running ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this static and its files</button></form>` : ''}</section>
