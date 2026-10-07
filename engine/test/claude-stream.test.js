@@ -70,7 +70,9 @@ test('a streamed answer that still hits the limit, or an error in the stream, is
 });
 
 test('the long calls use the stream and medium effort', () => {
-  const src = fs.readFileSync(new URL('../lib/claude.js', import.meta.url), 'utf8');
+  // The prompts live in lib/prompts/ since lib/claude.js was split (7 Oct 2026).
+  const dir = new URL('../lib/prompts/', import.meta.url);
+  const src = fs.readdirSync(dir).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(new URL(f, dir), 'utf8')).join('\n');
   for (const task of ['adapt_chat', 'ads', 'iterate']) {
     const call = new RegExp(`\\{ maxTokens: (\\d+), effort: 'medium', timeoutMs: 600000,[^}]*task: '${task}' \\}`).exec(src);
     assert.ok(call, `${task} asks for medium effort with ten minutes`);
