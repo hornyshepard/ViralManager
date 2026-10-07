@@ -1,6 +1,7 @@
-// The on-screen text check (lib/textcheck.js, Phase 0 step 0.1): the local checks catch the real misses of 6-7 Oct 2026,
-// stay quiet on native meme writing, check the brand voice only on branded pieces and campaign ads (the 90/10 rule),
-// read one voice setting, and show in the static's checks and an adaptation's copy checks. They only warn.
+// The on-screen text check (lib/textcheck.js, Phase 0 step 0.1). Real mistakes are warnings with a suggested fix: it
+// catches the real misses of 6-7 Oct 2026 and stays quiet on native meme writing. The voice (casing, the name's spelling,
+// the hook's length, Title Case) is never a mistake: for content there are no rules, only precedents (Dumitru, 7 Oct
+// 2026), so it comes as information, with the evidence of what the team posted or finished. Nothing blocks.
 // Claude runs in demo mode (blank key): only the local checks run and nothing is paid.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,8 +22,8 @@ const adapt = await import('../lib/adapt.js');
 const db = await import('../lib/db.js');
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-// The live rulebook's Voice row, as it stood on 7 Oct 2026 (shortened).
-db.run(`UPDATE brand_rules SET rule = ? WHERE section = 'Voice'`,
+// The brand brain's Voice entry, as it stood on 7 Oct 2026 (shortened), still being tried.
+db.run(`UPDATE brand_rules SET rule = ?, status = 'to confirm' WHERE section = 'Voice'`,
   'User-native: it should feel like a Gen-Z intern made it, not like marketing. Short, lowercase, in the language of memes and comments.');
 
 // Static #14 (ad set 1, ad 4), as it was saved.
@@ -32,21 +33,25 @@ comment: { handle: '', text: '', real: false }, pictures: { main: null, second: 
 sizes: ['9:16', '4:5', '1:1'], colour: 'cream', mascot: false, no_ai_customer: false, ad: { set: 1, n: 4, funnel: 'BOFU' } };
 // #21 and #23: the words the plan placed over the original (radar save 72, adaptation 4), and the production's layer.
 const LAYER = { kind: 'text', text: 'you finding about the FeedMe App', start: 0, end: 9.1, box: { x: 46.2, y: 18.4, w: 48.9, h: 6.7 }, over: ['R2'] };
+const RULE_WORDS = /\b(must|should|wrong|violat\w*|rule|not allowed|never)\b/i;
+const seen = [];
+const check = (items, ctx = {}) => { const r = tc.localCheck(items, ctx); seen.push(...r.hints); return r; };
 
 test('it catches the real misses: "let surprise me choose" (#14) and "you finding about the FeedMe App" (#21, #23)', () => {
-  const [head] = tc.localCheck(tc.itemsOfStatic(STATIC_14), {});
+  const [head] = check(tc.itemsOfStatic(STATIC_14)).warnings;
   assert.equal(head.where, 'Headline');
   assert.match(head.issues[0], /"surprise me" is the app's feature: in the middle of a sentence it needs quotes/);
   assert.equal(head.fix, 'can\'t decide? let "surprise me" choose');
 
   for (const items of [tc.itemsOfLayers([LAYER, { kind: 'photo', ref: 'M2' }]), tc.itemsOfAdaptation({ hook: '', cta: '', media: [LAYER] })]) {
-    const [w] = tc.localCheck(items, {});
+    const { warnings: [w], hints } = check(items);
     assert.equal(w.where, 'Words over the picture');
     assert.deepEqual(w.issues, ['"finding about" is missing "out"', '"App" has a capital in the middle of a sentence']);
     assert.equal(w.fix, 'you finding out about the FeedMe app', 'every fix adds up to one suggested text');
     assert.equal(w.source, 'local');
+    assert.deepEqual(hints, [], 'the name as written is fine');
   }
-  assert.equal(tc.line(tc.localCheck(tc.itemsOfLayers([LAYER]), {})[0]),
+  assert.equal(tc.line(check(tc.itemsOfLayers([LAYER])).warnings[0]),
     'Words over the picture: "finding about" is missing "out"; "App" has a capital in the middle of a sentence. Suggested: “you finding out about the FeedMe app”');
 });
 
@@ -55,75 +60,96 @@ test('native writing passes: lowercase, slang, fragments, meme grammar, the name
     'feed me plz, thanks', 'babe wth is michelin / just feed me plz, thanks', 'go on, surprise me', 'surprise me, get €10', 'let "surprise me" choose',
     'Surprise me picks for you', "we're at Mila's in Amsterdam", 'ok but who is ordering', 'nobody:\nme at 3am:', 'FeedMe picks. You eat.',
     'stop scrolling. just eat.', 'the fridge won\'t decide either'];
-  for (const text of clean) assert.deepEqual(tc.localCheck([{ text, role: 'beat', where: 'Beat 1' }], {}), [], text);
+  for (const text of clean) assert.deepEqual(check([{ text, role: 'beat', where: 'Beat 1' }]), { warnings: [], hints: [] }, text);
 });
 
-test('broken patterns, doubled words, Title Case and the name, each with a fix', () => {
-  const one = (text, role = 'beat') => tc.localCheck([{ text, role, where: 'Beat 1' }], {})[0];
-  assert.equal(one('this is more better then cooking').fix, 'this is better than cooking');
-  assert.equal(one('the the fridge is empty again').fix, 'the fridge is empty again');
-  assert.equal(one('order a app , then wait').fix, 'order an app, then wait');
-  assert.equal(one('it let me to choose in one swipe').fix, 'it let me choose in one swipe');
-  assert.equal(one('could of ordered sooner').fix, 'could have ordered sooner');
-  assert.equal(one('Find Out About The App Today').fix, 'Find out about the app today');
-  assert.equal(one('Get Feed Me On Your Phone').fix, 'Get Feed Me on your phone', 'the name keeps its capitals');
-  assert.equal(one('Feedme does it for you').fix, 'FeedMe does it for you');
-  assert.equal(one('download feedmeplsthanks').fix, 'download feedmeplzthanks');
-  const long = one('one two three four five six seven eight nine', 'hook');
-  assert.match(long.issues[0], /^9 words on the first line; the guideline is at most 8/);
-  assert.equal(long.fix, null, 'a length has no automatic fix');
-  assert.deepEqual(tc.localCheck([{ text: 'one two three four five six seven eight nine', role: 'hook' }], { skip: ['length'] }), []);
-  assert.deepEqual(tc.localCheck([{ text: 'one two three four five six seven eight nine', role: 'beat' }], {}), [], 'only a hook or headline');
+test('real mistakes, each with a suggested fix', () => {
+  const fix = text => check([{ text, role: 'beat', where: 'Beat 1' }]).warnings[0]?.fix;
+  assert.equal(fix('this is more better then cooking'), 'this is better than cooking');
+  assert.equal(fix('the the fridge is empty again'), 'the fridge is empty again');
+  assert.equal(fix('order a app , then wait'), 'order an app, then wait');
+  assert.equal(fix('it let me to choose in one swipe'), 'it let me choose in one swipe');
+  assert.equal(fix('could of ordered sooner'), 'could have ordered sooner');
 });
 
-test('the name is checked only where it is named, and one spelling per piece is asked for', () => {
-  assert.deepEqual(tc.localCheck([{ text: 'dinner, decided', role: 'hook', where: 'Hook' }], {}), [], 'no name, nothing to check');
-  const two = tc.localCheck([{ text: 'FeedMe picks dinner', role: 'hook', where: 'Hook' }, { text: 'Feed Me. Just eat.', role: 'end_card', where: 'End card' }], {});
-  assert.deepEqual(two.map(w => [w.where, w.issues[0]]), [['The piece', 'the name is written 2 ways in this piece ("FeedMe", "Feed Me"): pick one']]);
-  assert.deepEqual(tc.localCheck([{ text: 'FEEDME', role: 'big' }, { text: 'feedme picks dinner', role: 'hook' }], {}), [], 'capitals as a style are not a second spelling');
+test('the voice is a precedent, never a mistake: Title Case, the name, the hook\'s length come as information', () => {
+  const one = (text, role = 'hook', ctx = {}) => check([{ text, role, where: 'Hook' }], ctx);
+  for (const text of ['Find Out About The App Today', 'Feedme does it for you', 'download feedmeplsthanks', 'one two three four five six seven eight nine']) {
+    assert.deepEqual(one(text).warnings, [], `${text}: no warning`);
+  }
+  assert.equal(tc.line(one('Find Out About The App Today').hints[0]), 'Precedent: A line is in Title Case. So far: 0 of 0 finished pieces used it.');
+  assert.match(one('Feedme does it for you').hints[0].issues[0], /^The name is written "Feedme" here\. Nothing to compare yet: the brand book writes "Feed Me", the brand brain "FeedMe"$/);
+  assert.match(one('download feedmeplsthanks').hints[0].issues[0], /^The full name is written "feedmeplsthanks"; the brand book writes "feedmeplzthanks"$/);
+  assert.match(one('one two three four five six seven eight nine').hints[0].issues[0], /^The hook has 9 words on its first line\. Starting point: 3 to 8 \(the creative notes\)$/);
+  assert.deepEqual(one('one two three four five six seven eight nine', 'hook', { skip: ['length'] }).hints, []);
+  assert.deepEqual(one('one two three four five six seven eight nine', 'beat').hints, [], 'only a hook or a headline');
+  const two = check([{ text: 'FeedMe picks dinner', role: 'hook' }, { text: 'Feed Me. Just eat.', role: 'end_card' }]);
+  assert.match(two.hints[0].issues[0], /^The name is written 2 ways in this piece \("FeedMe", "Feed Me"\)\./);
+  assert.deepEqual(check([{ text: 'FEEDME', role: 'big' }, { text: 'feedme picks dinner', role: 'hook' }]).hints, [], 'capitals as a style are not a second spelling');
 });
 
-test('the brand voice only on a branded piece or a campaign ad; an organic piece keeps its own voice', () => {
-  const organic = tc.localCheck(tc.itemsOfStatic({ ...STATIC_14, ad: null }), {});
-  assert.deepEqual(organic.map(w => w.where), ['Headline'], 'organic: grammar only');
-  const ad = tc.localCheck(tc.itemsOfStatic(STATIC_14), { campaign: true });
-  assert.deepEqual(ad.map(w => w.where), ['Headline', 'The piece']);
-  assert.equal(ad[1].issues[0], 'Reason 1, Reason 2, Reason 3 start with a capital, and the voice says lowercase (a working hypothesis: keep them if they read better)');
-  assert.ok(!ad[1].issues[0].includes('Button'), 'a button keeps its capital');
-  assert.deepEqual(tc.localCheck(tc.itemsOfStatic(STATIC_14), { campaign: true, branding: 'human' }).map(w => w.where), ['Headline'], 'a campaign ad the team made human');
-  assert.deepEqual(tc.localCheck([{ text: 'Dinner, decided.', role: 'hook' }], { branding: 'branded' }).map(w => w.where), ['The piece']);
-  assert.deepEqual(tc.localCheck([{ text: 'Dinner, decided.', role: 'hook' }], { branding: 'light' }), []);
-  assert.deepEqual(tc.localCheck([{ text: 'Stop scrolling. Just eat.', role: 'end_card' }], { branding: 'branded' }), [], 'the tagline stays as the brand book writes it');
+test('casing: a hint on branded pieces and campaign ads only, from the brand brain until there is evidence', () => {
+  assert.deepEqual(check(tc.itemsOfStatic({ ...STATIC_14, ad: null })).hints, [], 'organic: its own voice');
+  const [h] = check(tc.itemsOfStatic(STATIC_14), { campaign: true }).hints;
+  assert.equal(tc.line(h), 'Precedent: This piece starts its lines with a capital. The brand brain\'s Voice entry (an experiment) leans lowercase; nothing finished yet to compare.');
+  assert.deepEqual(check(tc.itemsOfStatic(STATIC_14), { campaign: true, branding: 'human' }).hints, [], 'a campaign ad the team made human');
+  assert.deepEqual(check([{ text: 'Stop scrolling. Just eat.', role: 'end_card' }], { branding: 'branded' }).hints, [], 'the tagline as the brand book writes it');
+  assert.deepEqual(check([{ text: 'dinner, decided', role: 'hook' }], { branding: 'branded' }).hints, [], 'the same as the lean: nothing to say');
 });
 
-test('one voice setting: the rulebook\'s Voice row by default, the team\'s decision when it is saved', () => {
-  assert.deepEqual(tc.voiceSetting(), { casing: 'lowercase', hookMaxWords: 8, name: null, source: 'rulebook',
-    text: 'User-native: it should feel like a Gen-Z intern made it, not like marketing. Short, lowercase, in the language of memes and comments.' });
-  db.run(`INSERT INTO settings (key, value) VALUES ('voice', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    JSON.stringify({ casing: 'sentence', hookMaxWords: 7, name: 'Feed Me' }));
-  const v = tc.voiceSetting();
-  assert.deepEqual([v.casing, v.hookMaxWords, v.name, v.source], ['sentence', 7, 'Feed Me', 'setting']);
-  assert.equal(tc.localCheck([{ text: 'FeedMe picks dinner', role: 'beat', where: 'Beat 1' }], {})[0].fix, 'Feed Me picks dinner', 'the decided spelling');
-  assert.match(tc.localCheck([{ text: 'dinner, decided', role: 'hook' }], { branding: 'branded' })[0].issues[0], /in lowercase, and the voice says sentence case/);
-  assert.match(tc.localCheck([{ text: 'one two three four five six seven eight', role: 'hook' }], {})[0].issues[0], /at most 7/);
-  db.run(`DELETE FROM settings WHERE key = 'voice'`);
+test('it shows where text is checked today: mistakes as warnings, precedents as notes; nothing blocks', () => {
+  const c = statics.checks(STATIC_14);
+  assert.ok(c.warnings.includes('Headline: "surprise me" is the app\'s feature: in the middle of a sentence it needs quotes, or it reads as broken English. Suggested: “can\'t decide? let "surprise me" choose”'));
+  assert.ok(!c.warnings.some(w => /^Precedent:/.test(w)), 'no precedent among the warnings');
+  assert.ok(c.notes.some(n => /^Precedent: This piece starts its lines with a capital\./.test(n)), 'a campaign ad: the casing, as a note');
+  assert.ok(!c.blocking.some(w => /surprise me|Precedent/.test(w)) && !c.cautions.some(w => /surprise me|Precedent/.test(w)), 'nothing to draw past');
+  const issues = adapt.issues({ hook: 'the graph doesn\'t lie', caption: 'the graph doesn\'t lie', media: [LAYER], timed_beats: [{ on_screen: '' }] });
+  assert.deepEqual(issues, ['Words over the picture: "finding about" is missing "out"; "App" has a capital in the middle of a sentence. Suggested: “you finding out about the FeedMe app”']);
+  assert.deepEqual(adapt.issues({ hook: 'Feedme Picks Dinner For You Today', caption: 'c', timed_beats: [] }), [], 'the copy checks list mistakes only');
+});
+
+test('the evidence: what the team finished, then what it posted, with the views', () => {
+  db.addColumn('productions', 'tiktok_video_id', 'TEXT');   // added by the posting modules in the app
+  const add = (words, extra = {}) => Number(db.run(`INSERT INTO productions (kind, title, status, overlay, tiktok_video_id) VALUES ('upload', 't', 'done', ?, ?)`,
+    JSON.stringify({ beats: words.map(text => ({ text })) }), extra.video ?? null).lastInsertRowid);
+  add(['when the group chat cant pick', 'feedme picks']);
+  add(['3am and the fridge is empty', 'feedme does it']);
+  add(['Dinner Decided For You Tonight', 'Feed Me']);
+  let p = tc.precedents();
+  assert.deepEqual([p.basis, p.pieces.length, p.voice], ['finished', 3, { lean: 'lowercase', strength: 'an experiment' }]);
+  const [casing] = check(tc.itemsOfStatic(STATIC_14), { campaign: true }).hints;
+  assert.equal(casing.issues[0], 'This piece starts its lines with a capital. So far: 2 of 3 finished pieces started with lowercase. Following it or trying this is the team\'s call');
+  assert.equal(check([{ text: 'Feed Me picks dinner', role: 'hook' }]).hints[0].issues[0],
+    'The name is written "Feed Me" here. So far: "feedme" in 2 finished pieces, "Feed Me" in 1 finished piece');
+  assert.match(check([{ text: 'Find Out About The App Today', role: 'beat' }]).hints[0].issues[0], /So far: 1 of 3 finished pieces used it$/);
+
+  // Once something is posted, only the posted pieces count, with their best views.
+  const posted = add(['Dinner, decided.', 'Sign up and eat'], { video: 'v1' });
+  db.run(`INSERT INTO metric_snapshots (production_id, source, views) VALUES (?, 'tiktok', 1200), (?, 'tiktok', 5400)`, posted, posted);
+  p = tc.precedents();
+  assert.deepEqual([p.basis, p.pieces.length, p.pieces[0].views], ['posted', 1, 5400]);
+  assert.deepEqual(check([{ text: 'dinner, decided', role: 'hook' }], { branding: 'branded' }).hints.map(h => h.issues[0]),
+    ['This piece starts its lines with lowercase. So far: 1 of 1 posted pieces started with a capital (a capital: best 5,400 views). Following it or trying this is the team\'s call']);
+  const long = check([{ text: 'one two three four five six seven eight nine', role: 'hook' }]).hints[0].issues[0];
+  assert.equal(long, 'The hook has 9 words on its first line. Starting point: 3 to 8 (the creative notes); posted hooks so far: 2 words in the middle, the best-viewed had 2');
+});
+
+test('a hint is information: no rule words, no fix pushed', () => {
+  assert.ok(seen.length >= 10);
+  for (const h of seen) {
+    assert.equal(h.source, 'precedent');
+    assert.equal(h.fix, null);
+    assert.doesNotMatch(h.issues[0], RULE_WORDS, h.issues[0]);
+  }
 });
 
 test('demo mode: the check runs locally and says the proofread is off; nothing is paid', async () => {
   const r = await tc.checkScreenText(tc.itemsOfLayers([LAYER]), { ref: 21 });
   assert.equal(r.proofread, 'off');
   assert.equal(r.warnings[0].fix, 'you finding out about the FeedMe app');
+  assert.ok(Array.isArray(r.hints));
   assert.equal(db.one(`SELECT COUNT(*) n FROM generations WHERE task = 'proofread'`).n, 0);
-  assert.deepEqual(await tc.checkScreenText([], {}), { warnings: [], proofread: 'off' });
-});
-
-test('it shows where text is checked today, as warnings that never block', () => {
-  const c = statics.checks(STATIC_14);
-  assert.ok(c.warnings.includes('Headline: "surprise me" is the app\'s feature: in the middle of a sentence it needs quotes, or it reads as broken English. Suggested: “can\'t decide? let "surprise me" choose”'));
-  assert.ok(c.warnings.some(w => /^The piece: Reason 1, Reason 2, Reason 3 start with a capital/.test(w)), 'a campaign ad: the voice too');
-  assert.ok(!c.blocking.some(w => /surprise me/.test(w)) && !c.cautions.some(w => /surprise me/.test(w)), 'a warning only: nothing to draw past');
-  const issues = adapt.issues({ hook: 'the graph doesn\'t lie', caption: 'the graph doesn\'t lie', media: [LAYER], timed_beats: [{ on_screen: '' }] });
-  assert.deepEqual(issues, ['Words over the picture: "finding about" is missing "out"; "App" has a capital in the middle of a sentence. Suggested: “you finding out about the FeedMe app”']);
+  assert.deepEqual(await tc.checkScreenText([], {}), { warnings: [], hints: [], proofread: 'off' });
 });
 
 test('the item builders read every surface: a video\'s words, its layers, a carousel, a static\'s drawn words', () => {

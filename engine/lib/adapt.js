@@ -288,8 +288,8 @@ export function issues(x) {
   for (const i of lint(x.caption)) out.push(`caption: ${i}`);
   if (x.cta) for (const i of lint(x.cta, { onScreen: true, maxWords: 5 })) out.push(`end card: ${i}`);
   if ((x.route === 'film' || x.route === 'photo') && !x.film_list?.length) out.push('no film list for a version the team shoots');
-  // Grammar, spelling and the name on every word on screen (lib/textcheck.js); the hook's length is checked above.
-  for (const w of textcheck.screenTextWarnings(textcheck.itemsOfAdaptation(x), { skip: ['length'] })) out.push(textcheck.line(w));
+  // Typos and grammar on every word on screen (lib/textcheck.js): mistakes only, each with a suggested fix.
+  for (const w of textcheck.screenText(textcheck.itemsOfAdaptation(x), { hints: false }).warnings) out.push(textcheck.line(w));
   return out;
 }
 

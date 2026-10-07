@@ -293,11 +293,13 @@ function drawnWords(d) {
 }
 
 // What stops the draw, and what only warns. `blocking` is technical: nothing can be drawn without it. `cautions` are the
-// content risks the team may draw past with "Draw anyway" (recorded); `warnings` only inform, as an ad suggestion's do.
+// content risks the team may draw past with "Draw anyway" (recorded); `warnings` only inform, as an ad suggestion's do;
+// `notes` are precedents, shown as plain information.
 export function checks(d) {
   const blocking = [];
   const cautions = [];
   const warnings = [];
+  const notes = [];
   const w = d.words;
   if (!d.layouts.length) blocking.push('Pick at least one layout.');
   if (!d.sizes.length) blocking.push('Pick at least one size.');
@@ -339,12 +341,15 @@ export function checks(d) {
   if (rival) warnings.push(`It names a competitor ("${rival}"): say "delivery apps".`);
   for (const x of lint(w.headline, { onScreen: true })) warnings.push(`Headline: ${x}.`);
   for (const x of lint(w.sub, { onScreen: true })) warnings.push(`Line under it: ${x}.`);
-  // Grammar, spelling, the name and (on an ad) the voice, on every word drawn (lib/textcheck.js). It only warns.
-  for (const x of textcheck.screenTextWarnings(textcheck.itemsOfStatic(d), { campaign: Boolean(d.ad) })) warnings.push(textcheck.line(x));
+  // Typos and grammar on every word drawn (lib/textcheck.js), as warnings with a fix; the precedents (casing, the name,
+  // the headline's length) as notes, information only.
+  const onScreen = textcheck.screenText(textcheck.itemsOfStatic(d), { campaign: Boolean(d.ad) });
+  for (const x of onScreen.warnings) warnings.push(textcheck.line(x));
+  notes.push(...onScreen.hints.map(textcheck.line));
   if (w.voucher && !/(voucher|€|deal|sign.?up|bonus)/i.test(all(`SELECT rule FROM brand_rules WHERE section = 'Offer: deals and call to action'`).map(r => r.rule).join(' '))) {
     warnings.push('The Offer section lists no deals yet: check that the voucher is live before the ad runs.');
   }
-  return { blocking, cautions, warnings };
+  return { blocking, cautions, warnings, notes };
 }
 
 // ---------------------------------------------------------------- the layouts
