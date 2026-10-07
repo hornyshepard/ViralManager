@@ -1,7 +1,7 @@
 // Carousels: a TikTok photo post made in the platform, for a Radar photo post remade with FeedMe's own pictures
 // (system/CONTENT-BRAIN.md, phase 3). The team brings the pictures (its own, or free-to-use ones it has the rights to)
 // and the words for each slide. Each slide is drawn on this laptop by headless Chrome, in TikTok's classic text style
-// (white, black outline) over the picture, at 1080×1440 (3:4) or 1080×1920 (9:16). Free. The sound is a TikTok sound
+// (TikTok Sans, white, black outline; lib/text-looks.js) over the picture, at 1080×1440 (3:4) or 1080×1920 (9:16). Free. The sound is a TikTok sound
 // added when posting. A carousel is a production of kind 'carousel'; its slides are a JSON list on the row.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,6 +13,7 @@ import { UPLOAD_DIR } from './config.js';
 import { one, run, json, addColumn } from './db.js';
 import { bin } from './videopack.js';
 import * as production from './production.js';
+import { FACES, LOOKS, DEFAULT_LOOK, lookOf, lookFor } from './text-looks.js';
 
 addColumn('productions', 'slides', 'TEXT');
 addColumn('productions', 'frame', 'TEXT');
@@ -213,15 +214,22 @@ export function blocksOf(s) {
   return blocks.map((text, i) => ({ text, top: at[i], size }));
 }
 
-export function slideHtml(s, frame = '3:4', src = '') {
+// The words are in the carousel's text look (lib/text-looks.js): by default TikTok Classic, in TikTok Sans itself (the
+// file in public/fonts, so Chrome does not fall back to Helvetica); the brand look (Lilita One) by default when the
+// carousel is "Branded". The outline is painted under the letters, as TikTok draws it.
+const cssUrl = file => pathToFileURL(file).href.replace(/['"()\\\s]/g, c => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
+export function slideHtml(s, frame = '3:4', src = '', look = DEFAULT_LOOK) {
   const [w, h] = FRAMES[frame] || FRAMES['3:4'];
   const fit = fitOf(s, [w, h]) === 'fill' ? 'cover' : 'contain';
+  const L = LOOKS[lookOf(look)].slide;
+  const face = FACES[L.face];
   return `<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:'${face.family}';src:url('${cssUrl(face.file)}') format('truetype');font-weight:${face.weight}}
 html,body{margin:0;width:${w}px;height:${h}px;background:#000;overflow:hidden}body{position:relative}
 img{position:absolute;inset:0;width:${w}px;height:${h}px;object-fit:${fit}}
-.t{position:absolute;left:6%;width:88%;text-align:center;transform:translateY(-50%);color:#fff;white-space:pre-line;overflow-wrap:break-word;
-font-family:"TikTok Sans","Proxima Nova","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:700;line-height:1.12;
--webkit-text-stroke:9px #000;paint-order:stroke fill}
+.t{position:absolute;left:6%;width:88%;text-align:center;transform:translateY(-50%);color:${L.fill};white-space:pre-line;overflow-wrap:break-word;
+font-family:'${face.family}',sans-serif;font-weight:${face.weight};font-synthesis:none;line-height:1.12;
+-webkit-text-stroke:9px ${L.stroke};paint-order:stroke fill}
 </style></head><body>${src ? `<img src="${esc(src)}" alt="">` : ''}${blocksOf(s).map(b => `<div class="t" style="top:${b.top}%;font-size:${b.size}px">${esc(b.text)}</div>`).join('')}</body></html>`;
 }
 
@@ -286,7 +294,7 @@ async function draw(p, slides) {
     for (const [i, s] of slides.entries()) {
       run('UPDATE productions SET stage = ? WHERE id = ? AND status = ?', `drawing slide ${i + 1} of ${slides.length}`, p.id, 'running');
       const page = path.join(tmp, `slide-${i + 1}.html`);
-      fs.writeFileSync(page, slideHtml(s, frame, pathToFileURL(path.join(UPLOAD_DIR, s.file)).href));
+      fs.writeFileSync(page, slideHtml(s, frame, pathToFileURL(path.join(UPLOAD_DIR, s.file)).href, lookFor(p.branding)));
       // Headless Chrome now and then leaves the last strip of the window blank, so the window is taller than the slide and
       // the slide is cut from its top (as lib/statics.js does).
       const png = await shoot(page, path.join(tmp, `slide-${i + 1}.png`), [size[0], size[1] + SPARE], path.join(tmp, `profile-${i + 1}`));

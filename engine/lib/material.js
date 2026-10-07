@@ -18,6 +18,7 @@ import { db, one, all, run, json } from './db.js';
 import { probe, pictureFor } from './production.js';
 import { MATERIAL, oneCopy } from './claude.js';
 import * as song from './song.js';
+import { LAYER_FONTS } from './text-looks.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS adapt_files (
   id INTEGER PRIMARY KEY, radar_item_id INTEGER NOT NULL, message_id INTEGER, n INTEGER NOT NULL, kind TEXT NOT NULL,
@@ -157,7 +158,7 @@ export function layersFor(itemId, ad, duration, { still = false } = {}) {
     if (m.kind === 'text') {
       const [start, end] = span(m);
       if (end - start >= 0.3 && String(m.text || '').trim()) out.push({ kind: 'text', text: String(m.text).trim(), start, end, ...place(m),
-        color: m.color || '#FFFFFF', bg: m.bg || '', align: m.align || 'center', outline: m.outline === true });
+        color: m.color || '#FFFFFF', bg: m.bg || '', align: m.align || 'center', outline: m.outline === true, ...(LAYER_FONTS.includes(m.font) ? { font: m.font } : {}) });
       continue;
     }
     const f = files.get(m.ref);

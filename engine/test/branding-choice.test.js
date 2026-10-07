@@ -213,6 +213,26 @@ test('the end clip is in the video only when ticked; the length and the page fol
   assert.equal(made.false.p.end_clip, null, 'nothing recorded when not ticked');
 });
 
+test('the words start from the level: TikTok Classic on a human or light piece, the brand look when Branded', async () => {
+  const svmlOf = async branding => {
+    const id = production.develop(itemId, 0, { branding, endClip: false });
+    await production.writeScript(id);
+    await production.startGenerate(id, 1);
+    run(`UPDATE productions SET status = 'done' WHERE id = ?`, id);
+    return fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'authors', 'main.svml'), 'utf8');
+  };
+  for (const level of ['human', 'light']) {
+    const svml = await svmlOf(level);
+    assert.match(svml, /font=\{native\}/, level);
+    assert.match(svml, /style=\{tiktok-classic-beat-pink\}/, `${level}: the "pink" beat is drawn in TikTok Classic`);
+    assert.doesNotMatch(svml, /LilitaOne|#FF2F89|motion=\{pop\}/, `${level}: no brand typeface, pink or pop`);
+  }
+  const branded = await svmlOf('branded');
+  assert.match(branded, /<asset:Font id="display" [^>]*LilitaOne-Regular\.ttf/);
+  assert.match(branded, /style=\{beat-pink\} motion=\{pop\}/);
+  assert.ok(fs.existsSync(path.join(hypitDir, 'assets', 'fonts', 'TikTokSans-Bold.ttf')), 'TikTok Sans is copied for Hypit');
+});
+
 test('the generate form saves the tick; a concept\'s "Make the video" takes the level and the box', async () => {
   const id = production.develop(itemId, 0, { branding: 'branded' });
   assert.equal(production.get(id).end_clip_on, 1, 'branded: ticked by default');
