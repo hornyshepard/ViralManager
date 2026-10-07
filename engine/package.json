@@ -22,6 +22,7 @@
     "ads:library": "node scripts/ads-library.js",
     "doctor": "node scripts/doctor.js",
     "brand:apply": "node scripts/brand-apply.js",
+    "precedents:sync": "node scripts/precedents.js",
     "password": "node scripts/password.js"
   },
   "dependencies": {
