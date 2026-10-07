@@ -4,7 +4,7 @@ import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from '../lib/config.js';
-import { html, raw, page, pageHead, flash, copyField } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, copyField, lookBar, lookText } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 
 export const vetto = Router();
@@ -16,6 +16,54 @@ const SPINNER = raw(`<svg class="spinner" viewBox="0 0 24 24" aria-hidden="true"
   <g fill="none" transform="translate(1.5 1.625)"><path fill="url(#sp1)" d="M8.749.021a1.5 1.5 0 0 1 .497 2.958A7.5 7.5 0 0 0 3 10.375a7.5 7.5 0 0 0 7.5 7.5v3c-5.799 0-10.5-4.7-10.5-10.5C0 5.23 3.726.865 8.749.021"/>
   <path fill="url(#sp2)" d="M15.392 2.673a1.5 1.5 0 0 1 2.119-.115A10.48 10.48 0 0 1 21 10.375c0 5.8-4.701 10.5-10.5 10.5v-3a7.5 7.5 0 0 0 5.007-13.084a1.5 1.5 0 0 1-.115-2.118"/></g></svg>`);
 const BARS = raw(`<span class="bars" role="img" aria-label="Loading">${Array.from({ length: 12 }, (_, n) => `<i style="--n:${n}"></i>`).join('')}</span>`);
+
+// The look picker on a small fixture, until the font kit's registry lands in lib/text-looks.js (production plan, step 1.8).
+// Same shape as its entries. The key map: digits for TikTok's looks, an initial for Instagram's, 0 for Brand.
+// TikTok Sans and Lilita One are the engine's own files (public/fonts); Courier Prime, Caveat and DM Serif Display come
+// from Google Fonts (SIL Open Font License), for this page only.
+const LOOK_FIXTURE = [
+  { id: 'tiktok-classic', label: 'TikTok Classic', group: 'tiktok', key: '1', font: { family: 'TikTok Sans', weight: 700 }, fill: '#FFFFFF', stroke: { color: '#000000', width: 5 } },
+  { id: 'tiktok-typewriter', label: 'TikTok Typewriter', group: 'tiktok', key: '2', font: { family: 'Courier Prime', weight: 700 }, fill: '#FFFFFF', box: { color: '#000000', opacity: 0.55, radius: 10 } },
+  { id: 'tiktok-handwriting', label: 'TikTok Handwriting', group: 'tiktok', key: '3', font: { family: 'Caveat', weight: 700 }, fill: '#FFFFFF', shadow: { color: 'rgba(0,0,0,.55)', y: 2, blur: 6 } },
+  { id: 'tiktok-neon', label: 'TikTok Neon', group: 'tiktok', key: '4', font: { family: 'Caveat', weight: 700 }, fill: '#FFFFFF', glow: { color: '#2FD4FF', blur: 16 } },
+  { id: 'tiktok-serif', label: 'TikTok Serif', group: 'tiktok', key: '5', font: { family: 'DM Serif Display', weight: 400 }, fill: '#FFFFFF', shadow: { color: 'rgba(0,0,0,.5)', y: 3, blur: 10 } },
+  { id: 'instagram-classic', label: 'Instagram Classic', group: 'instagram', key: 'c', font: { family: 'TikTok Sans', weight: 700 }, fill: '#FFFFFF', shadow: { color: 'rgba(0,0,0,.35)', y: 2, blur: 8 } },
+  { id: 'instagram-strong', label: 'Instagram Strong', group: 'instagram', key: 's', font: { family: 'TikTok Sans', weight: 700 }, upper: true, fill: '#111111', box: { color: '#FFFFFF', radius: 6 } },
+  { id: 'instagram-typewriter', label: 'Instagram Typewriter', group: 'instagram', key: 't', font: { family: 'Courier Prime', weight: 700 }, fill: '#FFFFFF', shadow: { color: 'rgba(0,0,0,.45)', y: 2, blur: 6 } },
+  { id: 'brand', label: 'Brand', group: 'brand', key: '0', font: { family: 'Lilita One', weight: 400 }, fill: '#FFFFFF', stroke: { color: '#1E1E1E', width: 6 }, shadow: { color: 'rgba(30,30,30,.6)', y: 4, blur: 10 } },
+];
+const LOOK_FONTS = raw(`<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Courier+Prime:wght@700&family=DM+Serif+Display&display=swap">
+<style>@font-face { font-family: 'TikTok Sans'; src: url(/static/fonts/TikTokSans-Bold.ttf) format('truetype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Lilita One'; src: url(/static/fonts/LilitaOne-Regular.ttf) format('truetype'); font-weight: 400; font-display: swap; }</style>`);
+// What each person last picked on this page, by target. Kept in memory: a demo, gone on restart.
+const LOOK_TARGETS = ['piece', 'beat:1'];
+const demoLooks = new Map();
+const lookById = id => LOOK_FIXTURE.find(l => l.id === id);
+function looksDemo(req) {
+  const mine = demoLooks.get(req.user.id) || {};
+  const piece = lookById(mine.piece) || LOOK_FIXTURE[0];
+  const hook = lookById(mine['beat:1']) || piece;
+  return html`<section class="card ds" id="looks">${LOOK_FONTS}
+    <div class="card-head"><h2>Text looks</h2><span class="muted small">The look picker: one key per look</span></div>
+    <p class="small muted">Tap or click a look. On a keyboard, press its key anywhere on the page except while typing: digits for TikTok, an initial for Instagram, 0 for Brand. Only the preview changes, and the message that comes up can undo it. The looks here are a small sample until the font kit lands.</p>
+    <div class="ds-looks">
+      <figure class="look-demo" id="look-preview" data-look-preview aria-label="Preview">
+        <div class="look-frame">
+          <p class="ld-hook">${lookText(hook, 'when the group chat can\'t pick dinner')}</p>
+          <p class="ld-beat">${lookText(piece, 'so the app picks for all five of us')}</p>
+          <p class="ld-end">${lookText(piece, 'FeedMe · link in bio')}</p>
+        </div>
+        <figcaption class="small muted">${piece.label}${hook !== piece ? html` · the hook in ${hook.label}` : ''}</figcaption>
+      </figure>
+      <div class="ds-looks-bars">
+        ${lookBar({ looks: LOOK_FIXTURE, current: piece.id, action: '/design/look', target: 'piece' })}
+        <details class="look-one" data-look-scope ${mine['beat:1'] ? raw('open') : ''}><summary>One text only: the hook</summary>
+          ${lookBar({ looks: LOOK_FIXTURE, current: hook.id, action: '/design/look', target: 'beat:1', where: 'the hook only' })}
+          <p class="small muted">Click in here first: the keys then change the hook only.</p></details>
+      </div>
+    </div>
+  </section>`;
+}
 
 const NEUTRALS = [['paper', '#F3F3F3', 'oklch(96.4% 0 0)', 'Background'], ['white', '#FFFFFF', 'oklch(100% 0 0)', 'Cards, fields'], ['ink', '#1E1E1E', 'oklch(23.5% 0 0)', 'Text, primary'], ['night', '#111111', 'oklch(17.8% 0 0)', 'Dark frames'], ['muted', '#646464', 'oklch(50.3% 0 0)', 'Secondary text, 5.3:1']];
 const SPECTRUM = [['red', '#FC1D1D'], ['orange', '#FEA048'], ['yellow', '#FCDB1D'], ['green', '#1DFC72'], ['cyan', '#3CE2FF'], ['indigo', '#421DFC'], ['pink', '#FE48B7']];
@@ -107,6 +155,8 @@ vetto.get('/design', requireUser, (req, res) => {
       <p class="row small muted"><kbd data-key="ArrowLeft">←</kbd> no <kbd data-key="ArrowRight">→</kbd> yes <kbd data-key="Escape">esc</kbd> close menu. Press them.</p>
     </section>
 
+    ${looksDemo(req)}
+
     <section class="card ds">
       <div class="card-head"><h2>Feedback</h2></div>
       <div class="row">${SPECTRUM.map(([n]) => html`<span class="badge ${n}">${n}</span>`)}<span class="badge neutral">neutral</span></div>
@@ -127,6 +177,16 @@ vetto.get('/design', requireUser, (req, res) => {
 
     <p class="small muted">Sources: Figma STUDY → Prosus · Halden nav spec · componentry kinetic-text-reveal · LiquidMetalButton on Paper Shaders · spell-ui (all but tilt card; landing-only pieces live on <a href="/welcome">/welcome</a>).</p>
   `));
+});
+
+// The look picker's demo: the same answer a production page gives (back to the page, with a message), so the picker's
+// background send and preview refresh are tried here end to end.
+vetto.post('/design/look', requireUser, (req, res) => {
+  const look = lookById(String(req.body?.look || ''));
+  const target = String(req.body?.target || '');
+  if (!look || !LOOK_TARGETS.includes(target)) return res.redirect(`/design?err=${encodeURIComponent('That look or text is not in the sample.')}#looks`);
+  demoLooks.set(req.user.id, { ...demoLooks.get(req.user.id), [target]: look.id });
+  res.redirect(`/design?ok=${encodeURIComponent(`Look: ${look.label}`)}#looks`);
 });
 
 // ---------------------------------------------------------------- /help: the words Vetto uses, in plain English
