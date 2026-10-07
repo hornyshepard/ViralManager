@@ -2,13 +2,13 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
 import { one, all } from '../lib/db.js';
-import { html, raw, page, pageHead, flash, statusLabel } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
 import { verifyLogin, sessionFor, sharedPasswordOn, setSession, clearSession, requireUser } from '../lib/auth.js';
 import * as tiktok from '../lib/tiktok.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
 import { toolStatus } from '../lib/videopack.js';
-import { sprintNext, currentSprint } from '../lib/next.js';
+import { sprintNext, currentSprint, contentFlow, flowNext, goal, attentionKind, POST_QUEUE } from '../lib/next.js';
 
 const guard = loginGuard();
 
@@ -97,41 +97,74 @@ function checklist() {
   ];
 }
 
-core.get('/', requireUser, (req, res) => {
+const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+const usd = x => `$${Number(x || 0).toFixed(2)}`;
+const ATTENTION_PILL = { pickup: 'warn', error: 'bad', cap: 'warn', waits: 'warn', stuck: 'warn', fix: 'warn' };
+// The month's goal under the greeting. The downloads take their place here once vetto-publish records them.
+const goalLine = g => (g.daysLeft < 0 ? ''
+  : g.downloads === null ? `${plural(g.daysLeft, 'day')} left to reach ${g.target.toLocaleString('en-GB')} FeedMe downloads.`
+  : `${g.downloads.toLocaleString('en-GB')} of ${g.target.toLocaleString('en-GB')} FeedMe downloads, ${plural(g.daysLeft, 'day')} left.`);
+
+// The sprint loop, folded at the bottom for Dumitru: the tests are off Home's main path (6 Oct 2026).
+function testsCard() {
   const steps = checklist();
   const done = steps.filter(s => s[1]).length;
-  const admin = req.user.role === 'admin';
   const sprint = currentSprint();
-  // The next step comes from the loop of the current sprint, for the person looking (Gate 1 is Dumitru's, Gate 2 is everyone's).
-  const next = sprintNext(sprint, admin);
-  const counts = {
-    radar: one(`SELECT COUNT(*) n FROM radar_items WHERE signal != 'study'`).n,
-    concepts: sprint ? one('SELECT COUNT(*) n FROM concepts WHERE sprint_id = ?', sprint.id).n : 0,
-    gate1: one(`SELECT COUNT(*) n FROM concepts c JOIN sprints s ON s.id = c.sprint_id WHERE c.status = 'proposed' AND s.status != 'closed'`).n,
-  };
+  const sn = sprint && sprintNext(sprint, true);
+  return html`<details class="card steps" id="tests">
+    <summary><span class="steps-title">Tests: sprints and gates</span><span class="muted">${done === steps.length ? 'The whole flow has run' : `${done} of ${steps.length}`}</span>
+      <span class="bar"><i style="${raw(`width:${Math.round(done / steps.length * 100)}%`)}"></i></span></summary>
+    ${sprint ? html`<p class="small">Sprint ${sprint.number}: “${sprint.core_message}” · next in the sprint: <a href="${sn.href}">${sn.label}</a></p>` : ''}
+    <ol class="checklist">${steps.map(([label, ok, href]) => html`<li class="${ok ? 'ok' : ''}"><a href="${href}">${label}</a></li>`)}</ol>
+  </details>`;
+}
+
+// Home: the content flow, from a Radar save to a post (lib/next.js). The next step for the person looking; the saves,
+// the ready pieces and the posts; where the work waits between a save and a piece; what needs attention.
+core.get('/', requireUser, async (req, res) => {
+  const admin = req.user.role === 'admin';
+  const f = await contentFlow();
+  const next = flowNext(f, admin);
+  const inDrafts = f.ready.filter(x => x.inDrafts).length;
+  const plans = [...f.waiting, ...f.toMake].sort((a, b) => a.at - b.at);
+  const since = ms => (ms ? ` · since ${localTime(new Date(ms).toISOString())}` : '');
   res.send(page(req, 'Home', html`
     ${flash(req)}
     <section class="hero">
       <div class="hero-art" aria-hidden="true"></div>
       <div class="hero-copy">
         <h1 class="statement" data-kinetic="once">Taste is a veto</h1>
-        <p class="lead">Hi, ${req.user.name}. ${sprint ? html`<a href="/sprints/${sprint.id}">Sprint ${sprint.number}</a>: “${sprint.core_message}”` : 'No sprint yet.'}</p>
+        <p class="lead">Hi, ${req.user.name}. ${goalLine(goal())}</p>
       </div>
       <div class="hero-next">
         <div><span>Next</span><b>${next.label}</b><span>${next.why}</span></div>
-        ${next.busy ? '' : html`<a class="button primary" href="${next.href}">Go</a>`}
+        <a class="button primary" href="${next.href}">Go</a>
       </div>
     </section>
     <div class="kpis">
-      <a href="/radar"><b>${counts.radar}</b><span>videos in the Radar</span></a>
-      ${admin ? html`<a href="/gates"><b>${counts.gate1}</b><span>ideas waiting at Gate 1</span></a>` : html`<a href="/gates/panel"><b>${one(`SELECT COUNT(*) n FROM concepts WHERE status = 'panel'`).n}</b><span>ideas the panel is voting on</span></a>`}
-      ${sprint ? html`<a href="/sprints/${sprint.id}"><b>${counts.concepts}</b><span>ideas in sprint ${sprint.number}</span></a>` : html`<a href="/sprints"><b>0</b><span>sprints</span></a>`}
+      <a href="/radar"><b>${f.saves}</b><span>saves in the Radar</span></a>
+      <a href="${POST_QUEUE}"><b>${f.ready.length}</b><span>ready to post${inDrafts ? `, ${inDrafts} in TikTok drafts` : ''}</span></a>
+      <a href="${POST_QUEUE}"><b>${f.posted}</b><span>posted</span></a>
     </div>
-    ${admin ? html`<details class="card steps">
-      <summary><span class="steps-title">System check: the test flow, end to end</span><span class="muted">${done === steps.length ? 'The whole flow has run' : `${done} of ${steps.length}`}</span>
-        <span class="bar"><i style="${raw(`width:${Math.round(done / steps.length * 100)}%`)}"></i></span></summary>
-      <ol class="checklist">${steps.map(([label, ok, href]) => html`<li class="${ok ? 'ok' : ''}"><a href="${href}">${label}</a></li>`)}</ol>
-    </details>` : ''}
+    <section class="card" id="flow">
+      <div class="card-head"><h2>Where the work waits</h2><span class="small muted">between a save and a piece</span></div>
+      <div class="stats">
+        <a class="stat" href="/radar#adapt"><b>${f.toAdapt.length}</b><span>${f.toAdapt.length === 1 ? 'save' : 'saves'} to adapt</span></a>
+        <a class="stat" href="${plans.length ? '#plans' : '/units'}"><b>${f.waiting.length}</b><span>${f.waiting.length === 1 ? 'plan waits' : 'plans wait'} for footage or photos</span></a>
+        <a class="stat" href="${plans.length ? '#plans' : '/units'}"><b>${f.toMake.length}</b><span>${f.toMake.length === 1 ? 'plan' : 'plans'} ready to make</span></a>
+        <a class="stat" href="/productions#ready"><b>${f.drafts.list.length}</b><span>${f.drafts.list.length === 1 ? 'draft' : 'drafts'} ${admin ? 'to approve' : 'wait for Dumitru'}${f.drafts.list.length ? `, about ${usd(f.drafts.usd)}` : ''}</span></a>
+      </div>
+      ${plans.length ? html`<ul class="jobs" id="plans">${plans.map(x => html`<li><span class="pill ${x.material ? 'warn' : 'ok'}">${x.material ? 'Needs material' : 'Ready to make'}</span>
+        <a href="${x.href}">${x.title}</a>${x.saved ? '' : html` <span class="pill muted">not saved yet</span>`}
+        <span class="meta">${x.save.name} · ${x.material ? x.what : 'Make it from its page.'}</span></li>`)}</ul>` : ''}
+    </section>
+    <section class="card" id="attention">
+      <div class="card-head"><h2>Needs attention${f.attention.length ? html` <span class="count">${f.attention.length}</span>` : ''}</h2></div>
+      ${f.attention.length ? html`<ul class="jobs">${f.attention.map(x => html`<li><span class="pill ${ATTENTION_PILL[x.kind] || 'muted'}">${attentionKind(x.kind)}</span>
+        <a href="${x.href}">${x.label}</a><span class="meta">${x.why}${x.kind === 'cap' ? '' : since(x.at)}</span></li>`)}</ul>`
+      : html`<p class="muted">Nothing is stuck: no errors, no paid video waiting, nothing stopped by the cap.</p>`}
+    </section>
+    ${admin ? testsCard() : ''}
     ${(() => {
       const st = scheduler.status();
       const t = toolStatus();
