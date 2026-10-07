@@ -60,9 +60,11 @@ export const statusLabel = s => STATUS[s]?.[0] || s;
 export const statusPill = s => html`<span class="pill ${STATUS[s]?.[1] || 'muted'}">${statusLabel(s)}</span>`;
 
 // The sections of the content flow, as plain links: one click to any of them, the current one marked.
-// Radar and Content units are the flow (save, adapt, make); Brand brain is what they draw on.
+// Radar, Content units, To post today and Downloads are the flow in its order (save, make, post, count); Brand brain is
+// what they draw on. To post today and Downloads (routes/posting.js) are single pages, so they have no hover preview.
 // The pages inside a section are tabs on its pages (Radar: saves, tensions, patterns...). Settings sit in the account menu.
-const NAV = [['radar', '/radar', 'Radar'], ['units', '/units', 'Content units'], ['brand', '/brand', 'Brand brain']];
+const NAV = [['radar', '/radar', 'Radar'], ['units', '/units', 'Content units'], ['post', '/to-post', 'To post today'],
+  ['downloads', '/downloads', 'Downloads'], ['brand', '/brand', 'Brand brain']];
 // The sprint tests are not part of the content flow: Sprints, Gates, Learnings and Drops sit in one folded "Tests" menu
 // after it (6 Oct 2026). Anyone but Dumitru votes at Gate 2, so their Gates link opens the panel.
 const TESTS = admin => [['sprints', '/sprints', 'Sprints', 'Core message, rules and concepts.'],
@@ -73,6 +75,7 @@ const ADMIN_ACCOUNT = [['/admin/users', 'Users'], ['/admin/doctor', 'This machin
 const testOf = path => (/^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
   : /^\/learnings/.test(path) ? 'learnings' : /^\/drops/.test(path) ? 'drops' : null);
 const sectionOf = path => (testOf(path) ? 'tests' : /^\/radar/.test(path) ? 'radar' : /^\/(units|productions|library)/.test(path) ? 'units'
+  : /^\/to-post(\/|$)/.test(path) ? 'post' : /^\/downloads(\/|$)/.test(path) ? 'downloads'
   : /^\/brand(\/|$)/.test(path) ? 'brand' : /^\/(connect|design|help|account|admin)/.test(path) ? 'account' : 'home');
 const CHEVRON = raw('<svg class="chev" width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3"/></svg>');
 

@@ -161,7 +161,7 @@ document.querySelectorAll('details.acct, details.nav-more').forEach(d => {
   if (d.matches('.nav-more')) document.querySelectorAll('.desktop-nav [data-menu]').forEach(l => l.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') d.open = false; }));
 });
 
-// Phone menu (under 860 px): the button opens and closes the sheet. A tap outside it, Escape, or Tab past its last
+// Phone and tablet menu (under 1024 px): the button opens and closes the sheet. A tap outside it, Escape, or Tab past its last
 // link closes it. While it is open, a light veil covers the page (the header's ::after), so a tap there only closes.
 {
   const header = document.getElementById('header');
@@ -181,7 +181,7 @@ document.querySelectorAll('details.acct, details.nav-more').forEach(d => {
     header.addEventListener('click', e => { if (isOpen() && !sheet.contains(e.target) && !btn.contains(e.target)) set(false); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { set(false); btn.focus(); } });
     sheet.addEventListener('focusout', e => { if (isOpen() && e.relatedTarget && !sheet.contains(e.relatedTarget) && e.relatedTarget !== btn) set(false); });
-    matchMedia('(max-width: 860px)').addEventListener('change', e => { if (!e.matches) set(false); });
+    matchMedia('(max-width: 1023px)').addEventListener('change', e => { if (!e.matches) set(false); });
     addEventListener('pageshow', () => set(false)); // coming back with the Back button must not find it still open
   }
 }
