@@ -2,12 +2,14 @@
 // (lib/carousel.js), so the team can make statics and slides without a shoot. It goes the way the generated videos'
 // first frames go (lib/hypit-source.js): a small Hypit Source, built by Hypit, which sends it to the FeedMe Cloudflare
 // Provider (production/hypit/packages/provider-cloudflare). The engine never calls Cloudflare: Hypit holds the token.
-// - The prompt is written here with the realism rules (creative/4-create/create-shot-realism.md): a phone photo, one
+// - The prompt is written here with the realism notes (creative/4-create/create-shot-realism.md): a phone photo, one
 //   natural light, real food at true size, people as original adults never shown as customers, no text at all, and a calm
 //   band where the words go, so they read. The words are typeset afterwards, as always.
 // - Its inputs: what the slot or slide is for, the words that go on it (the band they need), the branding level the
-//   team picks, the team's short description, and at most one reference: one of the piece's own pictures or a frame of
-//   a finished piece. BLOB's sheet only when a person ticks BLOB for this picture.
+//   team picks, whether the piece is a campaign ad, the team's short description, and at most one reference: one of the
+//   piece's own pictures or a frame of a finished piece. BLOB's sheet only when a person ticks BLOB for this picture.
+// - FeedMe's colours start in the picture only for a branded piece or a campaign ad (BRAND_LOOK below); a human or light
+//   picture keeps the place's own colours.
 // - "Change this picture" is Nano Banana Pro's edit: the current picture goes in as the first reference, with a short
 //   instruction, instead of a new picture. It costs the same.
 // Every picture is paid (production.RATES.image, about $0.14 at 2K): Dumitru approves each one (or one batch) with its
@@ -24,7 +26,7 @@ import * as production from './production.js';
 import * as spend from './spend.js';
 import * as statics from './statics.js';
 import * as carousel from './carousel.js';
-import { brandingOf } from './claude.js';
+import { brandingOf, wantsBrandLook } from './claude.js';
 import { COLOURS } from './brandbook.js';
 import { MASCOT_LOOK } from './hypit-source.js';
 import { FILLER, POLISH } from './shots.js';
@@ -86,13 +88,25 @@ const PEOPLE = 'Any person is an original adult, not a celebrity, ordinary-looki
 const BLANK = 'Any packaging, cup or bag is blank, with no label, no text and no markings.';
 export const NO_TEXT = 'No text anywhere: no words, no letters, no numbers, no logos, no readable labels, no signs, no phone screens, no watermark.';
 const NOT_AD = 'Not studio, not commercial.';
-// How branded the picture is, as the team picks (claude.BRANDING). The colours come from the brand book only here, when
-// the job needs them. The name and the face are never drawn: they are typeset afterwards, when a person ticks them.
+// How branded the picture looks. The 90/10 starting point (Dumitru, 7 Oct 2026): most pieces look made by a person, so a
+// human or light picture is an everyday phone photo in the colours the place really has, with nothing of FeedMe in it.
+// FeedMe's colours come from the brand book only for a branded piece or a campaign ad (claude.wantsBrandLook, as for
+// the shot list's words), as a starting point: a light campaign ad starts from one quiet touch of pink, a branded piece
+// from the whole palette. The team picks the level per picture. The name and the face are not drawn: they are typeset
+// afterwards, when a person ticks them.
 export const BRAND_LOOK = {
-  human: 'Nothing in it points to a brand: an everyday moment as it is.',
+  native: 'Nothing in it points to a brand: an everyday moment as it is, in the colours the place really has.',
   light: `At most one quiet touch of FeedMe's bright pink (${COLOURS.pink}) in one prop, such as a napkin or a cup, or none.`,
   branded: `FeedMe's colours are clearly in the picture: a warm cream (${COLOURS.cream}) and a deep ink brown (${COLOURS.ink}), with bright pink (${COLOURS.pink}) in one or two props, such as a cup, a napkin or a bag. Still no logo and no name.`,
 };
+// Which of the looks above a picture starts from: its branding level, and whether the piece is a campaign ad.
+export function lookOf(branding, { campaign = false } = {}) {
+  const level = brandingOf(branding);
+  if (!wantsBrandLook(level, { campaign })) return 'native';
+  return level === 'branded' ? 'branded' : 'light';
+}
+// A campaign ad: a video made for an ad set (lib/ad-video.js), or a static made from an ad suggestion (lib/statics.js).
+export const isCampaign = p => (p?.ad_set_id !== null && p?.ad_set_id !== undefined) || (p?.kind === 'static' && Boolean(statics.designOf(p).ad));
 // What each attached image is for, by its number in the order it is attached.
 const ROLES = {
   current: n => `Attached image ${n} is the picture to change.`,
@@ -112,9 +126,9 @@ export function roomFor(words, where, extra = '') {
     `About ${n} word${n === 1 ? '' : 's'} are typeset on it afterwards, ${where}: keep that part calm and plain, a wall, a table top or a soft shadow, with nothing important in it.`, extra].filter(Boolean).join(' ');
 }
 
-// The whole prompt. `refs` are the attached images' roles in order; `change` makes it an edit of the first one.
-export function promptFor({ purpose = '', note = '', room = '', branding = null, refs = [], blob = false, change = '', aspect = '4:5' } = {}) {
-  const level = brandingOf(branding);
+// The whole prompt. `refs` are the attached images' roles in order; `change` makes it an edit of the first one;
+// `campaign` says the piece is a campaign ad, which starts from FeedMe's colours unless the team made it human.
+export function promptFor({ purpose = '', note = '', room = '', branding = null, campaign = false, refs = [], blob = false, change = '', aspect = '4:5' } = {}) {
   const edit = Boolean(String(change || '').trim());
   return [
     `${SHAPE[aspect] || SHAPE['4:5']}. ${PHOTO}`,
@@ -124,7 +138,7 @@ export function promptFor({ purpose = '', note = '', room = '', branding = null,
       : note ? `It shows this: ${lower(plain(note))}.` : 'It shows an everyday moment with food, at home, at work or out with friends.',
     blob ? MASCOT_LOOK : '',
     room,
-    LIGHT, FOOD, PEOPLE, BRAND_LOOK[level], BLANK, NO_TEXT, NOT_AD,
+    LIGHT, FOOD, PEOPLE, BRAND_LOOK[lookOf(branding, { campaign })], BLANK, NO_TEXT, NOT_AD,
   ].filter(Boolean).join('\n');
 }
 
@@ -177,7 +191,7 @@ function staticSpec(p, slot) {
   const words = [d.words.headline, d.words.sub].filter(Boolean).join('\n');
   const where = slot === 'second' ? 'across the top of the picture, on a dark band' : 'in the lower half of the frame, over a dark fade';
   return { aspect, purpose: `It is ${STATIC_SLOTS[slot]}`, room: roomFor(words, where, crop), current: d.pictures[slot]?.file || null,
-    label: statics.SLOTS[slot], branding: production.brandingOf(p) };
+    label: statics.SLOTS[slot], branding: production.brandingOf(p), campaign: isCampaign(p) };
 }
 // A carousel slide: its words in TikTok's classic style, at the slide's place or spread from top to bottom.
 function slideSpec(p, n) {
@@ -190,7 +204,7 @@ function slideSpec(p, n) {
   const where = blocks.length > 1 ? `in ${blocks.length} bands from the top to the bottom, in white with a black outline` : `${band}, in white with a black outline`;
   const tiktok = frame === '9:16' ? 'TikTok shows its caption over the bottom fifth: keep it free of anything important.' : '';
   return { aspect: frame, purpose: `It is slide ${n + 1} of ${slides.length} of a TikTok photo post${n === 0 ? ', the one that stops the scroll' : ''}`,
-    room: roomFor(s.text, where, tiktok), current: s.file || null, label: `Slide ${n + 1}`, branding: production.brandingOf(p) };
+    room: roomFor(s.text, where, tiktok), current: s.file || null, label: `Slide ${n + 1}`, branding: production.brandingOf(p), campaign: isCampaign(p) };
 }
 
 // ---------------------------------------------------------------- references
@@ -304,7 +318,7 @@ async function writeProject(p, id, s) {
     fs.copyFileSync(path.join(production.HYPIT_DIR, 'assets', 'blob-sheet.png'), to);
     refs.push({ file: to, role: 'sheet' });
   }
-  const prompt = promptFor({ purpose: s.purpose, note: s.note, room: s.room, branding: s.branding ?? null, refs: refs.map(r => r.role), blob: Boolean(s.blob), change: s.change, aspect: s.aspect });
+  const prompt = promptFor({ purpose: s.purpose, note: s.note, room: s.room, branding: s.branding ?? null, campaign: Boolean(s.campaign), refs: refs.map(r => r.role), blob: Boolean(s.blob), change: s.change, aspect: s.aspect });
   const src = pictureSource({ prompt, aspect: s.aspect, title: `${p.title || `#${p.id}`}, ${s.label}`, refs: refs.map(r => ({ src: `../assets/${path.basename(r.file)}` })) });
   fs.writeFileSync(path.join(dir, 'authors', 'main.svml'), src.svml);
   fs.writeFileSync(path.join(dir, 'runs', 'picture.svrun'), src.run);

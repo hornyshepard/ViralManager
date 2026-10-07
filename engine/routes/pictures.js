@@ -9,6 +9,10 @@ import * as pictures from '../lib/pictures.js';
 const usd = x => `$${Number(x).toFixed(2)}`;
 const brandingSelect = (name, value) => html`<label>Branding <select name="${name}">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
 const month = () => `This month: ${usd(production.monthSpent())} of the ${usd(production.MONTHLY_CAP_USD)} cap.`;
+// Where FeedMe's colours start (lib/pictures.js BRAND_LOOK): the 90/10 starting point, said where the level is picked.
+const coloursNote = p => (pictures.isCampaign(p)
+  ? 'This is a campaign ad, so its picture starts from FeedMe\'s colours: one touch of pink at Light, the palette at Branded; Human keeps the place\'s own colours.'
+  : 'Human and Light pictures keep the place\'s own colours; Branded starts from FeedMe\'s colours.');
 
 // Who may approve the spend, and whether this machine can make it: null when the buttons can show.
 function blocker(req) {
@@ -41,7 +45,7 @@ export function generateBox(req, p, { key, current = null, choices = [], last = 
           <button formaction="${action}" name="action" value="generate:${key}" ${busy ? raw('disabled') : ''}>${current ? 'Generate it again' : 'Generate the picture'}</button>
           ${current ? html`<button formaction="${action}" name="action" value="edit:${key}" ${busy ? raw('disabled') : ''}>Change this picture</button>` : ''}
         </div>`}
-      <p class="small muted">${pictures.COST}, at 2K, made through Hypit and Cloudflare. ${current ? 'Generating again or changing it replaces this picture and pays again. ' : ''}It comes back marked AI, with no text in it: the words are drawn on top. ${month()}</p>
+      <p class="small muted">${pictures.COST}, at 2K, made through Hypit and Cloudflare. ${current ? 'Generating again or changing it replaces this picture and pays again. ' : ''}It comes back marked AI, with no text in it: the words are drawn on top. ${coloursNote(p)} ${month()}</p>
     </div></details>`;
 }
 
@@ -57,7 +61,7 @@ export function batchBox(req, p, { empty, action }) {
     </div>
     ${stop || html`<label class="check"><input type="checkbox" name="gen_confirm_all" value="1"> I approve spending ${b.text} from the Cloudflare credits</label>
       <div class="form-actions"><button formaction="${action}" name="action" value="all">Generate pictures for every empty slide (${b.text})</button></div>`}
-    <p class="small muted">${b.text}, ${pictures.MODEL} at 2K, one after another. Each slide's own words decide where its picture stays calm. ${month()}</p></div>`;
+    <p class="small muted">${b.text}, ${pictures.MODEL} at 2K, one after another. Each slide's own words decide where its picture stays calm. ${coloursNote(p)} ${month()}</p></div>`;
 }
 
 // What the form asked for one slot or slide: `edit` sends what to change, and the current picture goes as reference 1.
