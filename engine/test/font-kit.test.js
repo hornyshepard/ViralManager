@@ -160,7 +160,7 @@ test('a carousel slide in a look: its face and paint, a box behind each line, em
   const pageHtml = carousel.slideHtml({ text: 'GRWM ✨Makeup Tutorial✨', look: 'pink-outline' }, '9:16', 'file:///x.jpg', 'tiktok-classic');
   assert.match(pageHtml, /@font-face\{font-family:'Sansita';src:url\('file:[^']+\/Sansita-BlackItalic\.ttf'\) format\('truetype'\);font-weight:900;font-style:italic\}/);
   assert.match(pageHtml, /@font-face\{font-family:'Noto Color Emoji';src:url\('file:[^']+\/NotoColorEmoji-COLRv1\.woff2'\) format\('woff2'\)/);
-  assert.match(pageHtml, /color:#F7D7E9;-webkit-text-stroke:\d+px #CF5F9C;paint-order:stroke fill/);
+  assert.match(pageHtml, /color:#F7D7E9;-webkit-text-stroke:\d+px #FFFFFF;paint-order:stroke fill/, 'pink with a white outline (Dumitru, 7 Oct)');
   assert.match(pageHtml, /GRWM <span class="emj">✨<\/span>Makeup Tutorial<span class="emj">✨<\/span>/);
   assert.match(pageHtml, /\.emj\{font-family:'Noto Color Emoji';[^}]*-webkit-text-stroke:0;text-shadow:none\}/);
   const boxed = carousel.slideHtml({ text: 'highlight' }, '3:4', '', 'tiktok-classic@box');
@@ -178,7 +178,7 @@ test('a static in a look: the headline, the big number and the line under it; wi
   assert.doesNotMatch(branded, /TikTok Sans|Sansita/);
   const native = statics.pageHtml(d, 'minimal', '9:16', 'tiktok-classic');
   assert.match(native, /@font-face\{font-family:'TikTok Sans';src:url\('file:[^']+\/TikTokSans-Bold\.ttf'\)/);
-  assert.match(native, /h1,\.big,\.sub\{font-family:'TikTok Sans','Noto Color Emoji',sans-serif;[^}]*-webkit-text-stroke:0\.138em #000000/);
+  assert.match(native, /h1,\.big,\.sub\{font-family:'TikTok Sans','Noto Color Emoji',sans-serif;[^}]*-webkit-text-stroke:0\.221em #000000/);
   assert.match(native, /dinner in one swipe <span class="emj">🍕<\/span>/);
   const box = statics.pageHtml(d, 'headline', '9:16', 'ig-classic@box');
   assert.match(box, /<h1 style="font-size:\d+px"><span class="bx">dinner in one swipe/);

@@ -188,7 +188,7 @@ test('the Sources: the voice build is Hypit\'s Voice Design; the video plays the
   // Not Branded: TikTok Classic captions, in TikTok Sans, white with a black outline, without a pop or a pink word.
   const native = src.generatedSource(sc, { mascot: false, assets: '../a', voice: { lines } });
   assert.match(native.svml, /<typo:Area id="cue-1-1" placement=\{spoken-frame\} style=\{tiktok-classic-spoken\} start="15f" end="22f"><typo:P><typo:Span style=\{tiktok-classic-spoken-now\}>You<\/typo:Span> asked us\.<\/typo:P><\/typo:Area>/);
-  assert.match(native.svml, /<typo:Style id="tiktok-classic-spoken-now" recipe=\{look\.text\.tiktok-classic-spoken\} font=\{native\}>\n {4}<typo:Stroke color="#000000" width="5" placement="outside"\/>\n {4}<typo:Fill color="#FFFFFF"\/>/);
+  assert.match(native.svml, /<typo:Style id="tiktok-classic-spoken-now" recipe=\{look\.text\.tiktok-classic-spoken\} font=\{native\}>\n {4}<typo:Stroke color="#000000" width="8" placement="outside"\/>\n {4}<typo:Fill color="#FFFFFF"\/>/);
   assert.doesNotMatch(native.svml, /#FF2F89|motion=\{pop\}|LilitaOne/);
   assert.match(native.recipes, /text\.tiktok-classic-spoken \{ stack-order: 55; size: 69; weight: 700;/);
 

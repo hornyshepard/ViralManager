@@ -144,14 +144,16 @@ const ig = (key, id, label, more) => native({ id, label, group: 'instagram', key
 export const LOOKS = {
   // TikTok's in-app styles. Classic is TikTok Sans itself; the four others are the closest free faces (the table in PR #82).
   'tiktok-classic': {
+    // The outline is about a ninth of the letter size (8 px at 72 px), as thick as in Dumitru's "get ready with me in
+    // silence" example (his pick, 7 Oct 2026); the counters of e, a and o stay open, on carousels and statics too.
     id: 'tiktok-classic', label: 'TikTok Classic', group: 'tiktok', key: '1', preset: true, why: 'TikTok Sans is TikTok\'s own typeface, under the OFL.',
-    face: 'native', size: 0.067, lineHeight: 1.12, fill: '#FFFFFF', stroke: { color: '#000000', width: 5 }, shadow: null, glow: null, box: null, outline: '#000000',
-    beat: { face: 'native', size: 0.067, room: 10.4, lineHeight: 1.12, tracking: 0, fill: '#FFFFFF', accent: '#FFFFFF', stroke: { color: '#000000', width: 5 }, shadow: null, motion: null },
-    caption: { face: 'native', size: 0.058, room: 12.4, lineHeight: 1.12, tracking: 0, fill: '#FFFFFF', stroke: { color: '#000000', width: 5 } },
+    face: 'native', size: 0.067, lineHeight: 1.12, fill: '#FFFFFF', stroke: { color: '#000000', width: 8 }, shadow: null, glow: null, box: null, outline: '#000000',
+    beat: { face: 'native', size: 0.067, room: 10.4, lineHeight: 1.12, tracking: 0, fill: '#FFFFFF', accent: '#FFFFFF', stroke: { color: '#000000', width: 8 }, shadow: null, motion: null },
+    caption: { face: 'native', size: 0.058, room: 12.4, lineHeight: 1.12, tracking: 0, fill: '#FFFFFF', stroke: { color: '#000000', width: 7 } },
     end: { face: 'native', size: 0.062, room: 10.8, lineHeight: 1.3, fill: '#000000', box: { color: '#FFFFFF', padding: '8 18', radius: 12 }, motion: null },
-    spoken: { face: 'native', size: 0.064, lineHeight: 1.1, tracking: 0, fill: '#FFFFFF', now: '#FFFFFF', stroke: { color: '#000000', width: 5 }, shadow: null },
+    spoken: { face: 'native', size: 0.064, lineHeight: 1.1, tracking: 0, fill: '#FFFFFF', now: '#FFFFFF', stroke: { color: '#000000', width: 8 }, shadow: null },
     card: '#FFFFFF',
-    slide: { face: 'native', size: 0.067, lineHeight: 1.12, fill: '#FFFFFF', stroke: { color: '#000000', width: 5 } },
+    slide: { face: 'native', size: 0.067, lineHeight: 1.12, fill: '#FFFFFF', stroke: { color: '#000000', width: 8 } },
   },
   'tiktok-typewriter': tt('2', 'tiktok-typewriter', 'TikTok Typewriter', { face: 'typewriter', size: 0.058, lineHeight: 1.18, shadow: SOFT,
     why: 'TikTok\'s Typewriter is a bold monospaced slab; Courier Prime Bold has the same build (compared with a screenshot of TikTok\'s text tool).' }),
@@ -168,9 +170,9 @@ export const LOOKS = {
     why: 'The "GRWM secret event" example: a heavy, soft italic; Sansita Black Italic matched it letter by letter.' }),
   'thin-serif': tt('7', 'thin-serif', 'Thin serif', { preset: true, face: 'thin', size: 0.078, lineHeight: 1.2, shadow: { color: '#00000059', y: 1, blur: 4 },
     why: 'The "Grwm trying new makeup" example: a light book serif; Source Serif 4 Light (Source Serif is also Instagram\'s Literature).' }),
-  'pink-outline': tt('8', 'pink-outline', 'Pink outline ✨', { preset: true, face: 'grwm', size: 0.066, lineHeight: 1.15, fill: '#F7D7E9',
-    stroke: { color: '#CF5F9C', width: 4 },
-    why: 'The "GRWM ✨Makeup Tutorial✨" example: TikTok\'s light pink (#F7D7E9) in Sansita Black Italic, with the deeper pink outline the example has.' }),
+  'pink-outline': tt('8', 'pink-outline', 'Pink, white outline ✨', { preset: true, face: 'grwm', size: 0.066, lineHeight: 1.15, fill: '#F7D7E9',
+    stroke: { color: '#FFFFFF', width: 3 },
+    why: 'The "GRWM ✨Makeup Tutorial✨" example: TikTok\'s light pink (#F7D7E9) in Sansita Black Italic, with a white outline, as TikTok\'s outline mode draws it (Dumitru\'s pick, 7 Oct 2026).' }),
   // Instagram's 14 styles, from the "Instagram fonts matched in Canva" list, each compared with Instagram's own sample.
   'ig-modern': ig('o', 'ig-modern', 'Instagram Modern', { face: 'modern', size: 0.072,
     why: 'Modern is a condensed grotesque (Canva: Decalotype, not free); Instrument Sans Condensed Medium has its narrow forms.' }),
