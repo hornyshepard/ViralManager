@@ -18,9 +18,9 @@ import { openPlans, isPosted, at } from './next.js';
 import { BRANDING } from './claude.js';
 import { look as lookNamed, pieceLook } from './text-looks.js';
 
-// The one-line suggestions the analysis writes. "Idea" is the save on this page, so they need another word:
-// vetto-brand picks it (review of B, #7). Until then this neutral one, in one place.
-export const ONE_LINER = { one: 'suggestion', many: 'suggestions' }; // PROVISIONAL: vetto-brand names it
+// The one-line ways to adapt a save that the analysis writes are "spins" (vetto-brand, 8 Oct 2026; review of B, #7):
+// "Idea" is only the place, a save and everything made from it.
+export const ONE_LINER = { one: 'spin', many: 'spins' };
 // A save with nothing planned or made is "older" after this many days: it folds under the active ones.
 export const OLDER_DAYS = 7;
 
@@ -91,7 +91,7 @@ function stateOf(i, ctx) {
   return { key, label, tone, counts: c, last, older };
 }
 
-// The Ideas page: every save with something on it beyond the save (a suggestion, a plan, a piece), newest activity
+// The Ideas page: every save with something on it beyond the save (a spin, a plan, a piece), newest activity
 // first. A save with nothing yet stays in the Radar, where it is adapted; an account study shows once a piece is made.
 export function list() {
   const ctx = load();
