@@ -15,7 +15,7 @@ import * as song from '../lib/song.js';
 import * as pictures from '../lib/pictures.js';
 import { generateBox, batchBox, requestOf, confirmed, TICK } from './pictures.js';
 import { spawn } from '../lib/jobs.js';
-import { statusPill, lookPicker } from './productions.js';
+import { statusPill, lookPicker, textView } from './productions.js';
 import { isLook, pieceLook, look as lookNamed } from '../lib/text-looks.js';
 
 export const carousels = Router();
@@ -202,6 +202,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
         ${carousel.ready() ? '' : html`<span class="small bad-text">Drawing needs Google Chrome on this machine.</span>`}
       </div>
     </form>
+    ${textView(p)}
     ${videoCard(p)}
     ${soundCard(p)}
     ${originalView(item)}
