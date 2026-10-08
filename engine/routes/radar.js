@@ -741,6 +741,10 @@ radar.post('/radar/:id/chat/retry', requireUser, adaptLimit, (req, res) => {
 radar.post('/radar/:id/chat/:mid/make', requireUser, (req, res) => {
   const id = Number(req.params.id);
   const mid = Number(req.params.mid);
+  // From an idea's page (routes/ideas.js) the answer goes back there; only that page's own address is taken.
+  const idea = String(req.body?.back || '') === `/ideas/${id}`;
+  const done = (msg, bad = false) => res.redirect(idea ? `/ideas/${id}?tab=pieces&${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`
+    : `/radar/${id}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}#msg-${mid}`);
   try {
     const m = adapt.messages(id).find(x => x.id === mid);
     if (m?.plan?.route !== 'original') throw new Error('Only a plan on the original video is made from here. Save it as an adaptation and make it from its card.');
@@ -756,8 +760,8 @@ radar.post('/radar/:id/chat/:mid/make', requireUser, (req, res) => {
     const pid = production.fromOriginal(id, n, { userId: req.user.id });
     if (account || req.body?.branding) plans.applyTo(pid, account?.id, { look: start.look, branding: start.branding });
     jobs.spawn(production.runUpload(pid));
-    res.redirect(`/radar/${id}?ok=${encodeURIComponent(`Making it now${account ? ` for ${account.name}` : ''}: it shows under the message in a minute.`)}#msg-${mid}`);
-  } catch (e) { res.redirect(`/radar/${id}?err=${encodeURIComponent(e.message)}#msg-${mid}`); }
+    done(`Making it now${account ? ` for ${account.name}` : ''}: it shows ${idea ? 'here' : 'under the message'} in a minute.`);
+  } catch (e) { done(e.message, true); }
 });
 
 radar.post('/radar/:id/chat/:mid/save', requireUser, (req, res) => {
