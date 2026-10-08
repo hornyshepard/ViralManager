@@ -167,7 +167,7 @@ test('"Make it" for a plan on the original: the account first, with today\'s pac
   assert.match(page, /<b>Meme<\/b><small class="short">0 of 3 posted today · 3 short<\/small>/);
   assert.match(page, /<span class="pill tint">Suggested<\/span>/);
   assert.match(page, /Plan: Repost with our words/);
-  assert.match(await get(`/ideas/${chatSave}?tab=plan`), /1 suggestion from the analysis, not planned/);
+  assert.match(await get(`/ideas/${chatSave}?tab=plan`), /1 spin from the analysis, not planned/);
   // The make answers on the idea's page (here a plan that is not on the original is refused, so nothing renders).
   run(`UPDATE adapt_messages SET plan = ? WHERE id = ?`, JSON.stringify({ title: 'Repost with our words', route: 'film' }), mid);
   assert.match(await post(`/radar/${chatSave}/chat/${mid}/make`, { back: `/ideas/${chatSave}` }), new RegExp(`^/ideas/${chatSave}\\?tab=pieces&err=`));
