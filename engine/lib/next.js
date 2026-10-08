@@ -130,7 +130,8 @@ export async function contentFlow({ now = Date.now() } = {}) {
   const batch = await import('./batch.js');
   const posted = await import('./posted.js');
   const { deepOf } = await import('./adapt.js');
-  const items = all(`SELECT * FROM radar_items WHERE signal != 'study' ORDER BY id`);
+  // An archived save is put away (lib/radar-archive.js): not counted, not to adapt, its errors not asked about.
+  const items = all(`SELECT * FROM radar_items WHERE signal != 'study' AND status != 'archived' ORDER BY id`);
   const prods = all('SELECT * FROM productions ORDER BY id');
 
   const plans = openPlans(items, prods, a => deepOf(a));
