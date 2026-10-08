@@ -18,6 +18,7 @@ import * as downloads from '../lib/downloads.js';
 import * as production from '../lib/production.js';
 import * as social from '../lib/social-accounts.js';
 import * as accountNumbers from '../lib/account-numbers.js';
+import * as plans from '../lib/account-plans.js';
 
 export const posting = Router();
 const back = (res, url, msg, bad = false) => {
@@ -399,13 +400,14 @@ function accountStrip(base, pick, list, paces, all, { waitingWord = 'waiting' } 
 }
 
 // The account's plan, Alina's card of five (vetto-flow, lib/account-plans.js FIELDS), when something is written.
-const PLAN = [['audience', 'For whom'], ['testing', 'What we test'], ['formats', 'Formats'], ['measure', 'How we measure']];
+// Folded under the tiles; written and changed on the plan page.
 function planCard(a) {
-  const plan = json(a.plan, {}) || {};
-  if (!PLAN.some(([k]) => plan[k])) return '';
+  const c = plans.get(a.id);
+  if (!c || !plans.written(c)) return '';
+  const value = f => (f.number ? (a.daily_target ? `${a.daily_target} a day` : '') : c.plan[f.key] || '');
   return html`<details class="card q-plan"><summary><b>${a.name}: the plan</b></summary><dl>
-    ${PLAN.filter(([k]) => plan[k]).map(([k, label]) => html`<dt>${label}</dt><dd>${plan[k]}</dd>`)}
-    ${a.daily_target ? html`<dt>How often</dt><dd>${a.daily_target} a day</dd>` : ''}</dl></details>`;
+    ${plans.FIELDS.filter(f => value(f)).map(f => html`<dt>${f.label}</dt><dd>${value(f)}</dd>`)}</dl>
+    <p class="small"><a href="/account-plans#account-${a.id}">Change the plan</a></p></details>`;
 }
 
 // The one next step: the first piece of the first account still short of today's aim, else the first piece. Null with
@@ -687,7 +689,7 @@ posting.get('/to-post/accounts', requireUser, (req, res) => {
           <td>${a.archived_at ? 'archived' : social.howText(a)}</td>
           <td class="num">${todayBy.get(a.id) || 0}${a.daily_target ? ` / ${a.daily_target}` : ''}</td>
           <td>${a.ct ? html`<code>${a.ct}</code>` : '–'}</td>
-          <td><details><summary class="small">Change</summary>
+          <td>${a.archived_at ? '' : html`<a class="small" href="/account-plans#account-${a.id}">Plan</a>`}<details><summary class="small">Change</summary>
               <form method="post" action="/to-post/accounts/${a.id}" class="grid-form">${accountFields(a)}${a.platform === 'tiktok' ? apiSelect(a) : ''}
                 <div class="form-actions span2"><button class="primary">Save</button></div></form></details>
             <form method="post" action="/to-post/accounts/${a.id}/${a.archived_at ? 'restore' : 'archive'}" ${a.archived_at ? '' : raw(`onsubmit="return confirm('Archive this account? Its pieces and posts keep its name; it leaves the choices.')"`)}><button class="link small">${a.archived_at ? 'Restore' : 'Archive'}</button></form></td></tr>`)}

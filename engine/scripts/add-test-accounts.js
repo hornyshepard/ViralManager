@@ -7,7 +7,9 @@
 // Run from the engine folder, by vetto-ops, after the merge and with Dumitru's yes:
 //   node scripts/add-test-accounts.js --dry-run     lists what would be added or linked; changes nothing
 //   node scripts/add-test-accounts.js --apply       makes a backup of the database, then adds them
-// An account that is already there (same name, TikTok) is left as it is, so running it twice adds nothing.
+// An account that is already there (same name, TikTok) is left as it is, so running it twice adds nothing. One exception:
+// the 3 new names were added on live (8 Oct, 13:59) before an account could be marked provisional; an account of the
+// test whose mark was never set (provisional NULL) gets it. One unticked on the Accounts page (0) stays as it is.
 // Without --apply nothing is written. Free: no TikTok call, no Claude call.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,19 +47,21 @@ console.log(`Database: ${path.join(DATA_DIR, 'engine.db')}`);
 const plan = TEST_ACCOUNTS.map(t => {
   const have = existing(t.name);
   const api = t.api ? apiNamed(t.api) : null;
-  return { t, have, api, link: api && (!have || !have.tiktok_account_id) && !social.forApi(api.id) };
+  return { t, have, api, link: api && (!have || !have.tiktok_account_id) && !social.forApi(api.id),
+    mark: Boolean(t.provisional && have && (have.provisional === null || have.provisional === undefined)) };
 });
-for (const { t, have, api, link } of plan) {
+for (const { t, have, api, link, mark } of plan) {
   const how = t.api ? (api ? `linked to the connected TikTok account "${api.display_name}" (#${api.id})` : `posted by hand: no connected TikTok account called "${t.api}"`) : 'posted by hand';
-  console.log(`  ${t.name.padEnd(8)} ${have ? `already there (#${have.id})${link ? `, ${how}` : ''}` : `to add · ct ${t.ct} · ${t.daily_target} a day · ${how}`}`);
+  console.log(`  ${t.name.padEnd(8)} ${have ? `already there (#${have.id})${link ? `, ${how}` : ''}${mark ? ', to mark as a provisional name' : ''}` : `to add · ct ${t.ct} · ${t.daily_target} a day · ${how}${t.provisional ? ' · provisional name' : ''}`}`);
 }
-const todo = plan.filter(x => !x.have || x.link);
+const todo = plan.filter(x => !x.have || x.link || x.mark);
 if (!apply) { console.log(`\nDry run: nothing changed. ${todo.length ? 'Add --apply to add them (a backup is made first).' : 'Nothing to add.'}`); process.exit(0); }
 if (!todo.length) { console.log('Nothing to add.'); process.exit(0); }
 console.log(`\nBackup: ${backup('test-accounts')}`);
-for (const { t, have, api, link } of todo) {
+for (const { t, have, api, link, mark } of todo) {
   const id = have ? have.id : social.add({ name: t.name, platform: 'tiktok', ct: t.ct, daily_target: t.daily_target, provisional: t.provisional ? '1' : '0' });
   if (link) social.linkApi(id, api.id);
-  console.log(`  ${have ? 'Linked' : 'Added'}: ${t.name} (#${id})`);
+  if (mark) social.update(id, { provisional: '1' });
+  console.log(`  ${have ? [link && 'Linked', mark && 'Marked provisional'].filter(Boolean).join(', ') : 'Added'}: ${t.name} (#${id})`);
 }
-console.log('Done. Rename them on To post → Accounts once the names are chosen.');
+console.log('Done. Rename them on Posting → Accounts once the names are chosen, and untick "provisional".');
