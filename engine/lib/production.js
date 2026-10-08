@@ -37,9 +37,12 @@ import * as swaptest from './swaptest.js';
 import * as endClip from './end-clip.js';
 import * as material from './material.js';
 import * as clean from './clean.js';
+import * as precedents from './precedents.js';
+import { FACES, look as lookNamed } from './text-looks.js';
 import { recordOverride } from './overrides.js';
 import { FONT_FILES, isLook, pieceLook } from './text-looks.js';
 import * as layout from './layout.js';
+import * as textcheck from './textcheck.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -549,8 +552,11 @@ async function levelSound(p, outputs) {
 
 // What a production cost at published rates: a generated video its estimate, an upload nothing (rendered locally).
 const costOf = p => (p.kind === 'generate' ? p.estimate_usd : 0);
-const save = (id, outputs, cost, buildId, checked) => run(`UPDATE productions SET status = 'done', stage = NULL, error = NULL, outputs = ?, qa = ?, cost_usd = ?,
+const save = (id, outputs, cost, buildId, checked) => {
+  run(`UPDATE productions SET status = 'done', stage = NULL, error = NULL, outputs = ?, qa = ?, cost_usd = ?,
   build_id = COALESCE(?, build_id), finished_at = CURRENT_TIMESTAMP WHERE id = ?`, JSON.stringify(outputs), JSON.stringify(checked), cost, buildId, id);
+  recordPrecedents(id);
+};
 // Every finished video is checked before it is shown as ready. The checks never stop it: a failed check is recorded.
 async function finish(id, outputs, cost, buildId) {
   run('UPDATE productions SET stage = ? WHERE id = ?', 'checking the video', id);
@@ -987,12 +993,31 @@ export const songVideo = p => json(p?.outputs, []).find(o => o.kind === 'video' 
 export const expectFor = (p, o) => ({ duration: lengthOf(p) || null, still: stillOf(p) !== null,
   sound: Boolean(o.song) || p.kind === 'generate' || (p.upload_kind === 'video' && json(p.upload_meta, {}).audio === true) || (json(p.layers, []) || []).some(l => l.sound) });
 
+// ---------------------------------------------------------------- the words on screen (lib/textcheck.js, vetto-brand's)
+// Mistakes, each with a suggested fix, and precedents as information: hints, never a block. A page reads them without
+// waiting (screenTextOf: the local checks, plus Claude's proofread once it is known for these exact words; when it is not,
+// textcheck starts it once in the background, cached by the words). Every render checks the words it drew the same way
+// and keeps the answer with its checks (qa.text), so the page shows what the video was made with. A render never waits
+// for Claude.
+const textCtx = p => ({ branding: p.branding, campaign: Boolean(p.ad_set_id), ref: p.id });
+export const screenTextOf = p => textcheck.screenText(textcheck.itemsOfProduction(p), textCtx(p));
+function checkText(p) {
+  try {
+    const t = screenTextOf(p);
+    return { warnings: t.warnings, hints: t.hints, at: new Date().toISOString() };
+  } catch (e) {
+    log(p.id, 'text check', e.message);
+    return { error: e.message };
+  }
+}
+
 // Checks the videos among `outputs` (only the file `only` when given, keeping the earlier results) and makes the contact
 // sheet of the video without the song when there is none yet. Returns the outputs, with the sheet, and the qa record.
 async function checkVideos(p, outputs, { only = null } = {}) {
   const before = only ? json(p.qa, {}) || {} : {};
-  const record = { videos: { ...(before.videos || {}) }, sheet: before.sheet || null };
+  const record = { videos: { ...(before.videos || {}) }, sheet: before.sheet || null, ...(before.text ? { text: before.text } : {}) };
   let out = [...outputs];
+  if (!only) record.text = checkText(p);
   try {
     for (const o of out.filter(x => x.kind === 'video' && (!only || x.file === only))) {
       const file = path.join(UPLOAD_DIR, o.file);
@@ -1508,6 +1533,59 @@ export async function restyle(id) {
       run(`UPDATE productions SET status = 'done', stage = NULL, error = ? WHERE id = ?`, `The new look could not be rendered: ${String(e.message).slice(0, 500)}`, id);
     } else fail(id, e);
   }
+}
+
+// ---------------------------------------------------------------- the precedents a piece makes (lib/precedents.js)
+// Every finished piece records what it was made with, as evidence for the Brand brain's precedents (step 1.1, vetto-brand):
+// its text look and that look's font, its branding level, its recipe and its format (its voice is read from its words by
+// precedents.recordPiece). A look or a branding level the team picked counts as their choice; the default one as what
+// Vetto read from the piece. Recording a piece again replaces its values, so a new render or a new look never counts twice. It never stops
+// a piece: a failure is logged.
+// The recipes until the recipe register (PLAN-PRODUCTIE 1.3) names them: the route the piece was made by.
+export function recipeOf(p) {
+  if (!p) return null;
+  if (p.kind === 'carousel') return 'carousel';
+  if (p.kind === 'static') return json(p.design, null)?.words?.voucher ? 'voucher' : 'static';
+  if (p.kind === 'variant' || (p.parent_id && p.kind !== 'generate')) return recipeOf(get(p.parent_id)) || 'team-footage';
+  if (p.kind === 'generate') return p.ad_set_id ? 'ad-video' : 'ai-video';
+  if (p.kind === 'upload') return p.upload_source === 'original' ? 'meme-on-original' : 'team-footage';
+  return null;
+}
+export function formatOf(p) {
+  if (!p) return null;
+  if (p.kind === 'carousel') return `carousel ${p.frame || '3:4'}`;
+  if (p.kind === 'static') return 'static';
+  return 'video 9:16';
+}
+export function recordPrecedents(id) {
+  try {
+    const p = get(id);
+    if (!p || p.status !== 'done') return null;
+    const look = pieceLook(p);
+    const font = FACES[lookNamed(look).beat.face]?.family || null;
+    const picked = isLook(p.look);
+    // A level the team set is their choice (recordPiece takes it from the piece); a piece without one is light, the default.
+    const out = precedents.recordPiece(p, { recipe: recipeOf(p), format: formatOf(p), ...(picked ? { look, font } : {}), ...(p.mascot ? { mascot: 'BLOB' } : {}) });
+    const read = (kind, value) => { out[kind] = precedents.record({ kind, value, piece: p.id, source: 'pieces' }); };
+    if (!picked) { read('look', look); if (font) read('font', font); }
+    if (!p.branding) read('branding', claude.brandingOf(p.branding));
+    return out;
+  } catch (e) {
+    log(id, 'precedents:', e.message);
+    return null;
+  }
+}
+// Once, for the pieces finished before this: the same record for each of them. Safe to run again (it replaces). Run by
+// hand only, never by itself; `dryRun` says what it would record. Returns { pieces, recipes: { recipe: count } }.
+export function recordAllPrecedents({ dryRun = false } = {}) {
+  const done = all(`SELECT * FROM productions WHERE status = 'done' ORDER BY id`);
+  const recipes = {};
+  for (const p of done) {
+    const r = recipeOf(p);
+    recipes[r] = (recipes[r] || 0) + 1;
+    if (!dryRun) recordPrecedents(p.id);
+  }
+  return { pieces: done.length, recipes };
 }
 
 // ---------------------------------------------------------------- housekeeping

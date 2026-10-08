@@ -49,6 +49,7 @@ export const ENV = [
   ['ENGINE_INSTAGRAM_DOWNLOAD', 'optional', '"off" stops Instagram downloads.'],
   ['ENGINE_IG_PAUSE_MS', 'optional', 'The pause after each Instagram download (4000).'],
   ['ENGINE_CREATOR_BASELINE', 'optional', '"off" skips the creator\'s usual views.'],
+  ['ENGINE_COMPRESSION', 'optional', '"off" sends pages and files uncompressed (gzip and Brotli are on by default).'],
   ['ENGINE_OEMBED', 'optional', '"off" skips TikTok\'s public oEmbed lookups.'],
   ['ENGINE_KB_SYNC', 'optional', '"off" stops pulling the ADC knowledge base.'],
   ['ENGINE_KB_REPO', 'optional', 'Another knowledge base repository.'],

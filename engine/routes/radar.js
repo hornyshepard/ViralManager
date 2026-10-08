@@ -22,14 +22,19 @@ import { adaptSection } from './batch.js';
 import * as material from '../lib/material.js';
 import { UPLOAD_MAX_SECONDS } from '../lib/production.js';
 import * as production from '../lib/production.js';
+import * as shelf from '../lib/radar-archive.js';
 import { UPLOAD_DIR } from '../lib/config.js';
 import multer from 'multer';
+import { footageRouter } from './footage.js';
 
 export const radar = Router();
-const RADAR_STATUSES = ['new', 'analyzed', 'used', 'archived'];
+// The team's own raw clips come in here too, without a save (routes/footage.js).
+radar.use(footageRouter);
+// The statuses a person picks in "Edit the save". Archived has its own button and its Restore (lib/radar-archive.js).
+const RADAR_STATUSES = ['new', 'analyzed', 'used'];
 // Public Instagram reels download like TikToks; this is off only without the video tools or with ENGINE_INSTAGRAM_DOWNLOAD=off.
 const igAuto = () => toolStatus().enabled && process.env.ENGINE_INSTAGRAM_DOWNLOAD !== 'off';
-const savedMessage = r => (r.duplicate ? 'Already in the Radar'
+const savedMessage = r => (r.restored ? 'Already in the Radar. It was archived: it is back in the list.' : r.duplicate ? 'Already in the Radar'
   : r.platform === 'instagram' && !igAuto() ? 'Saved. For the video analysis, add a screen recording on its page.' : 'Saved to the Radar');
 const platformName = i => (i.platform === 'instagram' ? 'Instagram' : i.platform === 'web' ? 'the web' : 'TikTok');
 
@@ -37,8 +42,9 @@ function addItem({ url, territory, mechanism, why, signal }, userId) {
   const found = String(url || '').trim().split(/\s+/).find(isRadarUrl);
   if (!found) throw new Error('That link is not a TikTok video or an Instagram post.');
   const where = detect(found);
-  const dup = one('SELECT id FROM radar_items WHERE url = ?', where.url);
-  if (dup) return { id: dup.id, duplicate: true, platform: where.platform };
+  const dup = one('SELECT id, status FROM radar_items WHERE url = ?', where.url);
+  // Saved again after it was archived: the team wants it, so it comes back.
+  if (dup) return { id: dup.id, duplicate: true, restored: shelf.restore(dup.id).length > 0, platform: where.platform };
   const r = run(`INSERT INTO radar_items (url, platform, video_id, territory, mechanism, why, signal, saved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     where.url, where.platform, where.platform === 'instagram' ? where.id : null,
     TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
@@ -60,18 +66,37 @@ radar.post('/api/radar', limit({ name: 'api', max: 60, windowMs: 60 * 1000 }), a
 });
 
 // ---------------------------------------------------------------- list
+// The archived saves, each with Restore. Put away, never deleted (lib/radar-archive.js).
+function archivedView(req) {
+  const list = shelf.archived();
+  return html`${flash(req)}
+    ${pageHead({ back: ['/radar', 'Radar'], title: 'Archived saves', lead: 'Put away, not deleted: they are out of the saves to adapt, the Radar\'s list and Home\'s numbers. Restore one to bring it back.' })}
+    ${tabs(RADAR_TABS, '/radar')}
+    <section class="card" id="archived">${list.length ? html`<div class="table-wrap"><table class="tbl"><tbody>${list.map(i => {
+      const a = json(i.analysis, {});
+      return html`<tr><td class="concept-cell"><a href="/radar/${i.id}">#${i.id} ${i.author_name || platformName(i)}</a>
+          <span class="meta">${[a.format_name, i.territory, `saved ${localTime(i.created_at)}`, `archived ${localTime(i.archived_at)}`].filter(Boolean).join(' · ')}</span></td>
+        <td class="num"><form method="post" action="/radar/${i.id}/restore"><input type="hidden" name="back" value="list"><button class="small">Restore</button></form></td></tr>`;
+    })}</tbody></table></div>` : html`<p class="muted">Nothing is archived.</p>`}</section>`;
+}
+
 radar.get('/radar', requireUser, (req, res) => {
   const t = req.query.t;
+  // The archived saves (lib/radar-archive.js) wait under their own chip, with Restore; the other lists leave them out.
+  const shelved = req.query.archived === '1';
+  if (shelved) return res.send(page(req, 'Archived saves', archivedView(req)));
   const items = t
-    ? all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE territory = ? AND r.signal != 'study' ORDER BY r.id DESC`, t)
-    : all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE r.signal != 'study' ORDER BY r.id DESC LIMIT 200`);
+    ? all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE territory = ? AND r.signal != 'study' AND r.${shelf.NOT_ARCHIVED} ORDER BY r.id DESC`, t)
+    : all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE r.signal != 'study' AND r.${shelf.NOT_ARCHIVED} ORDER BY r.id DESC LIMIT 200`);
   const pending = items.some(i => i.analysis_status === 'pending');
-  const counts = all(`SELECT territory, COUNT(*) n FROM radar_items WHERE territory IS NOT NULL GROUP BY territory ORDER BY n DESC`);
+  const counts = all(`SELECT territory, COUNT(*) n FROM radar_items WHERE territory IS NOT NULL AND ${shelf.NOT_ARCHIVED} GROUP BY territory ORDER BY n DESC`);
+  const nArchived = shelf.archivedCount();
   res.send(page(req, 'Radar', html`
     ${flash(req)}
     ${pageHead({ title: 'Radar', lead: (() => { const t = toolStatus(); return t.enabled
       ? `What the team saved. Each video is measured: hook frames, cuts, music${t.transcribe ? ', transcript' : ''}, creator baseline.`
-      : 'What the team saved. Video analysis is off: install ffmpeg and yt-dlp to measure the videos themselves.'; })() })}
+      : 'What the team saved. Video analysis is off: install ffmpeg and yt-dlp to measure the videos themselves.'; })(),
+      actions: html`<a class="button" href="/footage">Send footage</a>` })}
     ${tabs(RADAR_TABS, req.path)}
     <details class="card add" id="save" ${items.length && !req.query.add ? '' : raw('open')}><summary>Save a video <span class="muted">· paste a TikTok or Instagram link (the iOS Shortcut does it from the share sheet)</span></summary>
       <form method="post" action="/radar" class="grid-form">
@@ -86,6 +111,7 @@ radar.get('/radar', requireUser, (req, res) => {
     <div class="chips">
       <a href="/radar" class="${!t ? 'on' : ''}">All</a>
       ${counts.map(c => html`<a href="/radar?t=${encodeURIComponent(c.territory)}" class="${t === c.territory ? 'on' : ''}">${c.territory} · ${c.n}</a>`)}
+      ${nArchived ? html`<a href="/radar?archived=1">Archived · ${nArchived}</a>` : ''}
     </div>
     <div class="r-grid">${items.map((i, n) => {
       const a = json(i.analysis, {});
@@ -115,7 +141,7 @@ radar.post('/radar', requireUser, (req, res) => {
   try {
     const r = addItem(req.body, req.user.id);
     res.redirect(r.duplicate || r.platform !== 'instagram' || igAuto()
-      ? `/radar?ok=${encodeURIComponent(r.duplicate ? 'Already in the Radar' : 'Saved. The analysis is starting.')}`
+      ? `/radar?ok=${encodeURIComponent(r.duplicate ? savedMessage(r) : 'Saved. The analysis is starting.')}`
       : `/radar/${r.id}?ok=${encodeURIComponent(savedMessage(r))}`);
   } catch (e) { res.redirect(`/radar?err=${encodeURIComponent(e.message)}`); }
 });
@@ -140,6 +166,7 @@ radar.get('/radar/shortcut', requireUser, (req, res) => {
         <li><b>Get Dictionary Value</b> "message" → <b>Show Notification</b>.</li>
       </ol>
       <p class="muted">The token above is personal (${req.user.name}). Do not share it: whoever has it can add to the Radar.</p>
+      <p>Your own clips, from Photos: the <a href="/footage#shortcut">"Vetto Footage" Shortcut</a>.</p>
       <h2>Quick test from the terminal</h2>
       <pre>curl -X POST ${endpoint} -H "Authorization: Bearer ${req.user.api_token}" -H "Content-Type: application/json" -d '{"url":"https://www.tiktok.com/@creator/video/123","territory":"Group chat chaos","why":"test"}'</pre>
     </section>`));
@@ -545,6 +572,8 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
       actions: html`<a class="button" href="/units/${i.id}">Content unit</a>`,
       lead: html`${i.territory || 'No territory'}${i.mechanism ? ` · ${i.mechanism}` : ''} · <a href="${i.url}" target="_blank" rel="noopener">Open on ${platformName(i)} ↗</a>` })}
     ${i.analysis_status === 'pending' ? html`<div class="flash ok">Working on it: ${i.analysis_stage || 'queued'}…</div>` : ''}
+    ${shelf.isArchived(i) ? html`<section class="card" id="shelf"><div class="card-head"><p>Archived${i.archived_at ? ` on ${localTime(i.archived_at)}` : ''}: it is out of the saves to adapt, the Radar's list and Home's numbers. Nothing was deleted.</p>
+      <form method="post" action="/radar/${i.id}/restore"><button class="primary">Restore</button></form></div></section>` : ''}
     <div class="r-detail">
       <aside class="r-side">
         ${i.platform === 'instagram'
@@ -564,6 +593,8 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
             <label>Status <select name="status">${options(RADAR_STATUSES, i.status)}</select></label>
             <button>Save</button>
           </form>
+          ${shelf.isArchived(i) ? '' : html`<form method="post" action="/radar/${i.id}/archive"><button class="link small">Archive this save</button>
+            <span class="meta">Out of the lists and Home's numbers, kept, and restored in one click.</span></form>`}
           <form method="post" action="/radar/${i.id}/delete" onsubmit="return confirm('Delete this save and its frames?')"><button class="link danger small">Delete this save</button></form>
         </details>
       </aside>
@@ -589,10 +620,28 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
 radar.post('/radar/:id', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const { territory, mechanism, why, status } = req.body;
+  // An archived save stays archived when its note is edited: Restore brings it back.
+  const was = one('SELECT status FROM radar_items WHERE id = ?', Number(req.params.id));
   run('UPDATE radar_items SET territory = ?, mechanism = ?, why = ?, status = ? WHERE id = ?',
     TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
-    String(why || '').slice(0, 500), RADAR_STATUSES.includes(status) ? status : 'new', Number(req.params.id));
+    String(why || '').slice(0, 500), shelf.isArchived(was) ? shelf.ARCHIVED : RADAR_STATUSES.includes(status) ? status : 'new', Number(req.params.id));
   res.redirect(`/radar/${req.params.id}?ok=Saved`);
+});
+
+// Archive a save, or bring it back (lib/radar-archive.js). Nothing is deleted.
+radar.post('/radar/:id/archive', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const done = shelf.archive(id, req.user.id).length > 0;
+  res.redirect(done ? `/radar?ok=${encodeURIComponent(`#${id} is archived. It waits under Archived, where Restore brings it back.`)}`
+    : `/radar/${id}?err=${encodeURIComponent('That save is archived already, or it does not exist.')}`);
+});
+radar.post('/radar/:id/restore', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const done = shelf.restore(id).length > 0;
+  const msg = done ? `#${id} is back in the Radar.` : 'That save is not archived.';
+  res.redirect(req.body?.back === 'list' && shelf.archivedCount()
+    ? `/radar?archived=1&${done ? 'ok' : 'err'}=${encodeURIComponent(msg)}`
+    : `/radar/${id}?${done ? 'ok' : 'err'}=${encodeURIComponent(msg)}`);
 });
 
 // Delete a save (test data, a wrong link). If another save is the same video, it inherits the frames.

@@ -143,10 +143,11 @@ export const ADAPT_AT_ONCE = 2;
 export const ADAPT_MAX = 20;
 const analysed = i => json(i.analysis, null)?.format_name !== undefined;
 // A save that is analysed and has nothing adapted yet: no plan saved, no chat started, nothing being read or answered.
+// An archived save (lib/radar-archive.js) is put away: it is not to adapt until it is restored.
 const chatted = () => new Set(all('SELECT DISTINCT radar_item_id AS id FROM adapt_messages').map(r => r.id));
-export const canAdapt = (i, asked = chatted()) => Boolean(i) && i.signal !== 'study' && i.analysis_status !== 'pending' && analysed(i)
+export const canAdapt = (i, asked = chatted()) => Boolean(i) && i.signal !== 'study' && i.status !== 'archived' && i.analysis_status !== 'pending' && analysed(i)
   && !adapt.deepOf(json(i.analysis, null)).length && !asked.has(i.id) && i.chat_status !== 'pending' && i.parts_status !== 'pending';
-export const adaptable = (items = all(`SELECT * FROM radar_items WHERE signal != 'study' ORDER BY id DESC LIMIT 200`)) => {
+export const adaptable = (items = all(`SELECT * FROM radar_items WHERE signal != 'study' AND status != 'archived' ORDER BY id DESC LIMIT 200`)) => {
   const asked = chatted();
   return items.filter(i => canAdapt(i, asked));
 };

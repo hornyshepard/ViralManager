@@ -1,9 +1,11 @@
 // TikTok integration. Real mode uses the official Login Kit, Display API and Content Posting API (upload to drafts).
 // Demo mode simulates the same calls so the whole flow can be tested before any app approval.
+// Several accounts can be connected at once (the FeedMe account and a person's own, lib/tiktok-accounts.js). Every call
+// takes the account it acts for: a row, its id, or nothing for the first connected account.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from './config.js';
-import { db, one, run, all } from './db.js';
+import { db, one, run, all, addColumn } from './db.js';
 import * as secrets from './secrets.js';
 
 const API = 'https://open.tiktokapis.com';
@@ -14,12 +16,31 @@ db.exec(`CREATE TABLE IF NOT EXISTS demo_videos (
   created_ms INTEGER NOT NULL
 )`);
 
-// The row as stored: with ENGINE_SECRET_KEY set, its tokens are sealed (lib/secrets.js) and only read where a call needs them.
-export const account = () => one('SELECT * FROM tiktok_accounts ORDER BY id DESC LIMIT 1');
+// Who connected the account. A disconnected account keeps its row without tokens, so its drafts and posts still name
+// it, and connecting it again picks them up.
+addColumn('tiktok_accounts', 'added_by', 'INTEGER');
+addColumn('tiktok_accounts', 'disconnected_at', 'TEXT');
+
+// The rows as stored: with ENGINE_SECRET_KEY set, their tokens are sealed (lib/secrets.js) and only read where a call needs them.
+// Every connected account, oldest first.
+export const accounts = () => all('SELECT * FROM tiktok_accounts WHERE disconnected_at IS NULL ORDER BY id');
+// The first connected account, or null: the default where nothing names one, and the mode (demo or real) of the page.
+export const account = () => one('SELECT * FROM tiktok_accounts WHERE disconnected_at IS NULL ORDER BY id LIMIT 1') || null;
+// A connected account by its id, or null.
+export const accountById = id => (id ? one('SELECT * FROM tiktok_accounts WHERE id = ? AND disconnected_at IS NULL', Number(id)) || null : null);
+// Any account row by its id, connected or not, for its name on a page.
+export const knownAccount = id => (id ? one('SELECT * FROM tiktok_accounts WHERE id = ?', Number(id)) || null : null);
 const ACCESS = 'tiktok.access_token';
 const REFRESH = 'tiktok.refresh_token';
 
 export class TikTokError extends Error {}
+
+// The account a call acts for: a row, an id, or nothing for the first connected account.
+function resolve(which) {
+  const a = which && typeof which === 'object' ? accountById(which.id) : which ? accountById(which) : account();
+  if (!a) throw new TikTokError(which ? 'That TikTok account is no longer connected. Connect it again on the TikTok page.' : 'No TikTok account connected.');
+  return a;
+}
 
 async function call(path, { method = 'POST', body, token, form } = {}) {
   const headers = {};
@@ -46,12 +67,22 @@ export function authorizeUrl(state) {
   return `https://www.tiktok.com/v2/auth/authorize/?${q}`;
 }
 
+// A new row, or the same TikTok user's row again (connected before, or still connected): its tokens are replaced and
+// it is connected again. Returns the row's id.
 function saveTokens(t, extra = {}) {
   const now = Math.floor(Date.now() / 1000);
-  run(`INSERT INTO tiktok_accounts (mode, open_id, display_name, avatar_url, access_token, refresh_token,
-       expires_at, refresh_expires_at, scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    extra.mode || 'real', t.open_id, extra.display_name || null, extra.avatar_url || null, secrets.seal(t.access_token, ACCESS),
-    secrets.seal(t.refresh_token, REFRESH), now + Number(t.expires_in || 0), now + Number(t.refresh_expires_in || 0), t.scope || '');
+  const mode = extra.mode || 'real';
+  const same = t.open_id ? one('SELECT id FROM tiktok_accounts WHERE open_id = ? AND mode = ? ORDER BY id DESC LIMIT 1', t.open_id, mode) : null;
+  const tokens = [secrets.seal(t.access_token, ACCESS), secrets.seal(t.refresh_token, REFRESH),
+    now + Number(t.expires_in || 0), now + Number(t.refresh_expires_in || 0), t.scope || ''];
+  if (same) {
+    run(`UPDATE tiktok_accounts SET access_token = ?, refresh_token = ?, expires_at = ?, refresh_expires_at = ?, scope = ?,
+         disconnected_at = NULL, connected_at = CURRENT_TIMESTAMP, added_by = COALESCE(?, added_by) WHERE id = ?`, ...tokens, extra.userId || null, same.id);
+    return same.id;
+  }
+  return Number(run(`INSERT INTO tiktok_accounts (mode, open_id, display_name, avatar_url, access_token, refresh_token,
+       expires_at, refresh_expires_at, scope, added_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    mode, t.open_id, extra.display_name || null, extra.avatar_url || null, ...tokens, extra.userId || null).lastInsertRowid);
 }
 
 // Tokens written before ENGINE_SECRET_KEY was set are sealed at start-up. Without the key nothing changes and the
@@ -61,7 +92,7 @@ export function sealStoredTokens() {
   if (status === 'invalid') return 'ENGINE_SECRET_KEY is set but is not 32 bytes in base64, so TikTok cannot be connected. Make one with: openssl rand -base64 32';
   if (status === 'missing') return 'WARNING: ENGINE_SECRET_KEY is not set, so the TikTok tokens are stored in clear. Set it before the app is public (system/DEPLOY.md).';
   let n = 0;
-  for (const r of all('SELECT id, access_token, refresh_token FROM tiktok_accounts')) {
+  for (const r of all('SELECT id, access_token, refresh_token FROM tiktok_accounts WHERE disconnected_at IS NULL')) {
     const a = secrets.seal(r.access_token, ACCESS), b = secrets.seal(r.refresh_token, REFRESH);
     if (a !== r.access_token || b !== r.refresh_token) { run('UPDATE tiktok_accounts SET access_token = ?, refresh_token = ? WHERE id = ?', a, b, r.id); n++; }
   }
@@ -72,21 +103,24 @@ export function sealStoredTokens() {
 export const tokensInClear = () => all('SELECT access_token, refresh_token FROM tiktok_accounts')
   .filter(r => [r.access_token, r.refresh_token].some(v => v && !secrets.isSealed(v))).length;
 
-export async function exchangeCode(code) {
+// TikTok connects the account logged in on tiktok.com in this browser. A real account replaces the demo one; the other
+// real accounts stay connected. Returns the account's row.
+export async function exchangeCode(code, { userId = null } = {}) {
   const t = await call('/v2/oauth/token/', { form: {
     client_key: config.tiktok.clientKey, client_secret: config.tiktok.clientSecret, code,
     grant_type: 'authorization_code', redirect_uri: redirectUri(),
   } });
-  saveTokens(t);
+  run(`DELETE FROM tiktok_accounts WHERE mode = 'demo'`);
+  const id = saveTokens(t, { userId });
   try {
-    const u = await userInfo();
-    run('UPDATE tiktok_accounts SET display_name = ?, avatar_url = ? WHERE id = ?', u.display_name, u.avatar_url, account().id);
+    const u = await userInfo(id);
+    run('UPDATE tiktok_accounts SET display_name = ?, avatar_url = ? WHERE id = ?', u.display_name, u.avatar_url, id);
   } catch { /* name is cosmetic */ }
+  return accountById(id);
 }
 
-async function accessToken() {
-  const a = account();
-  if (!a) throw new TikTokError('No TikTok account connected.');
+async function accessToken(which) {
+  const a = resolve(which);
   if (a.mode === 'demo') return 'demo';
   const now = Math.floor(Date.now() / 1000);
   if (a.expires_at - 60 > now) return secrets.open(a.access_token, ACCESS);
@@ -100,16 +134,18 @@ async function accessToken() {
   return t.access_token;
 }
 
-export async function disconnect() {
-  const a = account();
-  if (a && a.mode === 'real') {
-    try {
-      await call('/v2/oauth/revoke/', { form: {
-        client_key: config.tiktok.clientKey, client_secret: config.tiktok.clientSecret, token: secrets.open(a.access_token, ACCESS),
-      } });
-    } catch { /* token may already be invalid; we still forget it */ }
-  }
-  run('DELETE FROM tiktok_accounts');
+// One account: its tokens are revoked and deleted; the row stays, so its drafts and posts still name it. The demo
+// account is removed. The other accounts stay connected.
+export async function disconnect(which) {
+  const a = which && typeof which === 'object' ? accountById(which.id) : which ? accountById(which) : account();
+  if (!a) return;
+  if (a.mode === 'demo') return run('DELETE FROM tiktok_accounts WHERE id = ?', a.id);
+  try {
+    await call('/v2/oauth/revoke/', { form: {
+      client_key: config.tiktok.clientKey, client_secret: config.tiktok.clientSecret, token: secrets.open(a.access_token, ACCESS),
+    } });
+  } catch { /* token may already be invalid; we still forget it */ }
+  run(`UPDATE tiktok_accounts SET access_token = NULL, refresh_token = NULL, disconnected_at = CURRENT_TIMESTAMP WHERE id = ?`, a.id);
 }
 
 export function connectDemo() {
@@ -125,8 +161,8 @@ export function connectDemo() {
 }
 
 // ---------------------------------------------------------------- Display API
-export async function userInfo() {
-  const token = await accessToken();
+export async function userInfo(which) {
+  const token = await accessToken(which);
   if (token === 'demo') return { open_id: 'demo-open-id', display_name: 'Demo account', avatar_url: '' };
   const d = await call('/v2/user/info/?fields=open_id,union_id,avatar_url,display_name', { method: 'GET', token });
   return d.data.user;
@@ -145,8 +181,8 @@ function demoVideo(v) {
   };
 }
 
-export async function listVideos() {
-  const token = await accessToken();
+export async function listVideos(which) {
+  const token = await accessToken(which);
   if (token === 'demo') {
     return all('SELECT * FROM demo_videos WHERE posted = 1 ORDER BY created_ms DESC LIMIT 20').map(demoVideo);
   }
@@ -154,9 +190,9 @@ export async function listVideos() {
   return d.data.videos || [];
 }
 
-export async function queryVideos(ids) {
+export async function queryVideos(ids, which) {
   if (!ids.length) return [];
-  const token = await accessToken();
+  const token = await accessToken(which);
   if (token === 'demo') {
     return ids.map(id => one('SELECT * FROM demo_videos WHERE id = ?', id)).filter(Boolean).map(demoVideo);
   }
@@ -174,8 +210,8 @@ export function chunkPlan(size) {
   return { chunkSize, count: Math.floor(size / chunkSize) };
 }
 
-export async function uploadDraft(filePath, mime, title) {
-  const token = await accessToken();
+export async function uploadDraft(filePath, mime, title, which) {
+  const token = await accessToken(which);
   const size = fs.statSync(filePath).size;
   if (token === 'demo') {
     const publishId = `demo_pub_${crypto.randomBytes(6).toString('hex')}`;
@@ -205,8 +241,8 @@ export async function uploadDraft(filePath, mime, title) {
   return publishId;
 }
 
-export async function publishStatus(publishId) {
-  const token = await accessToken();
+export async function publishStatus(publishId, which) {
+  const token = await accessToken(which);
   if (token === 'demo') {
     const v = one('SELECT * FROM demo_videos WHERE publish_id = ?', publishId);
     if (!v) return { status: 'FAILED', fail_reason: 'unknown' };

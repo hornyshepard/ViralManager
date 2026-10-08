@@ -75,7 +75,7 @@ function openPlans(items, prods, deepOf) {
   return out.sort((a, b) => a.at - b.at);
 }
 
-const KIND = { pickup: 'Free pick-up', error: 'Error', cap: 'Cap', waits: 'Waits', stuck: 'Stuck', fix: 'Fix' };
+const KIND = { pickup: 'Free pick-up', footage: 'Footage', error: 'Error', cap: 'Cap', waits: 'Waits', stuck: 'Stuck', fix: 'Fix' };
 export const attentionKind = k => KIND[k] || k;
 const short = t => { const s = firstLine(t); return s.length > 160 ? `${s.slice(0, 157)}…` : s; };
 // An error in a few readable words: a provider's refusal by its code (Cloudflare's JSON is long), else its first line.
@@ -136,8 +136,10 @@ export async function contentFlow({ now = Date.now() } = {}) {
   const production = await import('./production.js');
   const batch = await import('./batch.js');
   const posted = await import('./posted.js');
+  const footage = await import('./footage.js');
   const { deepOf } = await import('./adapt.js');
-  const items = all(`SELECT * FROM radar_items WHERE signal != 'study' ORDER BY id`);
+  // An archived save is put away (lib/radar-archive.js): not counted, not to adapt, its errors not asked about.
+  const items = all(`SELECT * FROM radar_items WHERE signal != 'study' AND status != 'archived' ORDER BY id`);
   const prods = all('SELECT * FROM productions ORDER BY id');
 
   const plans = openPlans(items, prods, a => deepOf(a));
@@ -164,7 +166,16 @@ export async function contentFlow({ now = Date.now() } = {}) {
       why: `${usd(spent)} of the ${usd(cap)} cap is spent or running; ${over.length === 1 ? 'it needs' : 'the cheapest needs'} about ${usd(Math.min(...over.map(d => d.usd)))}. They wait for next month or a higher cap.`,
       href: '/productions#ready' });
   }
-  const ORDER = ['pickup', 'stuck', 'error', 'fix', 'waits', 'cap'];
+  // The team's raw clips from the phone (lib/footage.js) wait for a person to edit them: one line per person who sent
+  // them, with the newest note. Sending them was free; nothing moves until someone makes a piece or sets a clip aside.
+  const clips = footage.waiting();
+  for (const [sender, sends] of Map.groupBy(clips.sends, s => s.sender)) {
+    const n = sends.reduce((t, s) => t + s.clips.length, 0);
+    const note = sends.findLast(s => s.note)?.note;
+    list.push({ kind: 'footage', label: `Edit for ${footage.FOR}: ${plural(n, 'clip')} from ${sender}`, href: `/footage#send-${sends[0].batch}`, at: at(sends[0].at),
+      why: note ? `“${short(note)}”` : 'Make a piece from each, download them, or set them aside.' });
+  }
+  const ORDER = ['pickup', 'footage', 'stuck', 'error', 'fix', 'waits', 'cap'];
   list.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.at - a.at);
 
   return {
@@ -176,6 +187,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
     ready: ready.map(p => ({ id: p.id, title: firstLine(p.title) || `Production #${p.id}`, inDrafts: Boolean(p.publish_id) })),
     posted: prods.filter(p => p.status === 'done' && isPosted(p, marked)).length,
     attention: list,
+    footage: { clips: clips.clips, sends: clips.sends.map(s => ({ batch: s.batch, sender: s.sender, n: s.clips.length, at: at(s.at) })) },
     cap: { spent, cap },
   };
 }
@@ -188,12 +200,19 @@ export function flowNext(f, admin = true) {
   if (admin && yes.length) return { label: `Look at the pictures · ${yes.length}`, why: `${yes[0].label}. The clips are paid only after your yes.`, href: yes[0].href };
   const pick = f.attention.find(x => x.kind === 'pickup');
   if (pick) return { label: 'Pick up a paid video', why: `${pick.label}. Free.`, href: pick.href };
+  // Alina films, Dumitru edits for Dublura (PLAN-CONTURI): the clips are his next step, not the sender's.
+  if (admin && f.footage?.clips) {
+    const from = [...new Set(f.footage.sends.map(s => s.sender))].join(' and ');
+    return { label: `Edit for Dublura · ${plural(f.footage.clips, 'clip')}`, why: `From ${from}. Make a piece from each, or download them.`, href: '/footage#waiting' };
+  }
   if (admin && f.drafts.list.length) {
     return { label: `Approve the drafts · ${f.drafts.list.length}`, why: `About ${usd(f.drafts.usd)} in all. Nothing is spent until you approve; archive the ones you do not want.`, href: '/productions#ready' };
   }
   if (f.toMake.length) return { label: `Make “${f.toMake[0].title}”`, why: `${plural(f.toMake.length, 'plan')} ready to make, oldest first.`, href: f.toMake[0].href };
   if (f.waiting.length) return { label: `Film or send for “${f.waiting[0].title}”`, why: f.waiting[0].what, href: f.waiting[0].href };
-  if (f.attention.length) return { label: `Fix what needs attention · ${f.attention.length}`, why: f.attention[0].label, href: '/#attention' };
+  // The footage is Dumitru's to edit: for the others it is not a thing to fix.
+  const fix = f.attention.filter(x => admin || x.kind !== 'footage');
+  if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: '/#attention' };
   if (f.toAdapt.length) return { label: `Adapt a save · ${f.toAdapt.length} waiting`, why: 'Give each of its 4 parts a direction, and Claude writes the plan.', href: `/radar/${f.toAdapt[0].id}#parts` };
   return { label: 'Save a video to the Radar', why: 'Every piece starts from a save.', href: '/radar?add=1' };
 }

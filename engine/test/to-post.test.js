@@ -91,6 +91,7 @@ test('the page: each piece with its caption, AI label, sound, draft button and l
   assert.match(card(own), /<b>Sound:<\/b> add <a href="https:\/\/www\.tiktok\.com\/music\/invisible-1"[^>]*>"Invisible · Julius Dreisig"<\/a> in the app\./);
   assert.match(card(own), /<b>AI label:<\/b> not needed\./);
   assert.match(card(own), /<input type="hidden" name="back" value="queue">/);
+  assert.match(card(own), /To <b>Demo account<\/b>/, 'the account the draft goes to');
   assert.match(card(ai), /<b>AI label:<\/b> turn it on\./);
   assert.match(card(ai), /I will turn on TikTok&#39;s AI label for this post/);
   assert.match(card(cut), /Voucher: keep these to 1-2 posts/);
@@ -111,7 +112,7 @@ test('a draft sent from the page comes back to the piece there', async () => {
   const r = await post(`/productions/${own}/tiktok`, { back: 'queue' });
   assert.equal(where(r).pathname, '/to-post');
   assert.equal(where(r).hash, `#piece-${own}`);
-  assert.match(msg(r), /^Sent\./);
+  assert.match(msg(r), /^Sent to Demo account\./, 'the account it went to (#58)');
   assert.match(production.get(own).publish_id, /^demo_pub_/);
   const fromPage = await post(`/productions/${ai}/tiktok`, {});
   assert.equal(`${where(fromPage).pathname}${where(fromPage).hash}`, `/productions/${ai}#tiktok`, 'from the production page, back there');

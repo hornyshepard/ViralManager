@@ -6,6 +6,7 @@ import { ROOT, config, modes, redirectUri } from './lib/config.js';
 import { one } from './lib/db.js';
 import { sessionMiddleware, sharedPasswordOn } from './lib/auth.js';
 import { sealStoredTokens } from './lib/tiktok.js';
+import { compression } from './lib/compress.js';
 import { core } from './routes/core.js';
 import { radar } from './routes/radar.js';
 import { cleanRouter } from './routes/clean.js';
@@ -28,10 +29,20 @@ import { admin } from './routes/admin.js';
 import { batchRouter } from './routes/batch.js';
 import * as brands from './lib/brands.js';
 import * as skilltests from './lib/skilltests.js';
-import { notFound } from './lib/html.js';
+import { notFound, appErrors } from './lib/html.js';
 import * as kb from './lib/knowledge.js';
 import * as scheduler from './lib/scheduler.js';
 import * as jobs from './lib/jobs.js';
+
+// A file linked as /static/x.css?v=<version> is kept by the browser for a year, with no check at all. That is safe only if
+// the version changes with the file. html.js builds it from the newest asset's mtime. units.css and library.* use the
+// server's start time instead, so a file edited after the start (no restart for CSS) keeps the short cache until the
+// next restart, and a design edit still shows on the next reload. Files without ?v= keep the 1 h of before.
+const STARTED = Date.now() - process.uptime() * 1000;
+export function immutableWhenVersioned(res, file, stat) {
+  const v = res.req?.query?.v;
+  if (typeof v === 'string' && v && stat.mtimeMs <= STARTED) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+}
 
 export function createApp() {
   const app = express();
@@ -42,9 +53,11 @@ export function createApp() {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY' });
     next();
   });
+  // First, so every answer below it (pages, JSON, CSS, JS) is compressed when the browser can read it. See lib/compress.js.
+  if (config.compression) app.use(compression());
   // Paper Shaders (Apache-2.0) is plain ESM with relative imports: the browser loads it straight from node_modules.
   app.use('/static/vendor/shaders', express.static(path.join(ROOT, 'node_modules', '@paper-design', 'shaders', 'dist'), { maxAge: '1d' }));
-  app.use('/static', express.static(path.join(ROOT, 'public'), { maxAge: '1h' }));
+  app.use('/static', express.static(path.join(ROOT, 'public'), { maxAge: '1h', setHeaders: immutableWhenVersioned }));
   // Domain verification files for the TikTok developer portal ("Verify URL properties"), served from the site root.
   app.get(/^\/(tiktok[\w-]+\.txt)$/, (req, res) => {
     res.sendFile(path.basename(req.params[0]), { root: path.join(ROOT, 'verify') }, err => { if (err) res.status(404).send('Page not found.'); });
@@ -52,6 +65,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
+  app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
   app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, vetto, admin);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
