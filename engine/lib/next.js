@@ -294,7 +294,7 @@ export function needsYou(f, { admin = true, pull = null, evening = false } = {})
     rows.push({ kind: x.kind, chip, tone, glyph, name, what: ['pickup', 'error', 'fix'].includes(x.kind) ? '' : what, why, code: x.code || null, href: x.href, button, at: x.at });
   }
   for (const x of f.waiting) {
-    rows.push({ kind: 'material', chip: 'Needs footage', tone: 'warn', glyph: 'upload', name: x.title, what: '', why: `${x.save.name} · ${x.what}`, href: x.href, button: 'Upload', at: x.at });
+    rows.push({ kind: 'material', chip: 'Needs footage', tone: 'warn', glyph: 'upload', name: x.title, what: '', why: `#${x.save.id} ${x.save.name} · ${x.what}`, href: x.href, button: 'Upload', at: x.at });   // the save's # (review of B, #20)
   }
   return rows;
 }
