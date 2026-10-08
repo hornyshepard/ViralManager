@@ -1,0 +1,227 @@
+/* Posting (routes/posting.js: To post · Posted · Numbers), after Option B of 8 Oct 2026.
+   Page-only styles, on the tokens of theme.css and nothing else. When the B system lands in style.css (vetto-design),
+   these move there as components: the account strip (a segmented track of tiles), the row with one action and a "…"
+   menu, the pop-up menu, the "i" tip, the Next card and the bar for several at once.
+   Selected = white and raised on a quiet track, like the tabs; never a black ring. One Spectrum button per screen. */
+
+.posting-tabs .n { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.posting-tabs a { display: inline-flex; align-items: center; }
+@media (pointer: coarse), (max-width: 720px) { .posting-tabs a { min-height: 44px; padding: 0 16px; } }
+
+/* "i": a short line on the page, the rest in a tip that opens on a click (Popover API: Esc and a click outside close it) */
+.q-info { position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; min-height: 22px; padding: 0; margin-left: 2px;
+  vertical-align: 2px; border-radius: 50%; border: 1px solid var(--line-strong); background: transparent; color: var(--muted);
+  font: italic 400 12px/1 Georgia, serif; }
+.q-info::after { content: ""; position: absolute; inset: -11px; }
+.q-info:hover { color: var(--ink); border-color: var(--muted); }
+.q-tip { position: fixed; inset: auto; margin: 0; max-width: min(320px, calc(100vw - 32px)); padding: var(--s2) var(--s3); border: 0;
+  border-radius: var(--r); background: var(--white); color: var(--ink); box-shadow: var(--shadow-pop); font: 400 var(--fs-sm)/1.45 var(--font-body); }
+
+/* ---------- the accounts: one tile each, on a quiet track ---------- */
+.at-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 4px; padding: 4px; margin: 0 0 var(--s6);
+  border-radius: var(--r-lg); background: oklch(23.5% 0 0 / .045); }
+.at { display: grid; grid-template-rows: auto auto 4px auto; gap: 6px; min-width: 0; padding: var(--s3) var(--s4); border-radius: var(--r);
+  color: var(--ink); text-decoration: none; transition: background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out); }
+.at:hover { background: oklch(100% 0 0 / .55); }
+/* chosen: white and raised; with the B system (theme.css --ring-selected, vetto-design #96) its indigo ring */
+.at[aria-current] { background: var(--white); box-shadow: var(--ring-selected, 0 1px 2px oklch(23.5% 0 0 / .08), 0 0 0 1px var(--line)); }
+.at:focus-visible { outline-offset: -2px; }
+.at-who { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.av { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line); font: 500 12px/1 var(--font-body); color: var(--ink); }
+.at-name { display: grid; min-width: 0; }
+.at-name b, .at-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-name b { font-weight: 500; font-size: var(--fs-sm); }
+.at-sub { font-size: var(--fs-xs); color: var(--muted); }
+.at-today { font-size: var(--fs-sm); color: var(--muted); }
+.at-today b { font-size: var(--fs-lg); font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ticks { display: flex; gap: 3px; height: 4px; }
+.ticks i { flex: 1; border-radius: 2px; background: var(--line-strong); }
+.ticks i.on { background: var(--ok); }
+.at-q { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.at-q.short { color: var(--warn); }
+.pill.prov { font-weight: 400; padding: 1px 7px; vertical-align: 1px; }
+.at-sub .pill.prov { padding: 0 6px; margin-right: 2px; vertical-align: 0; }
+
+/* ---------- the next step ---------- */
+.q-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s4); padding: var(--s5) var(--s6); }
+.q-next > div { flex: 1 1 320px; min-width: 0; }
+.q-next .eyebrow { margin: 0; font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.q-next h2 { margin: 4px 0 0; font: 500 var(--fs-lg)/1.3 var(--font-body); }
+.q-next p.small { margin: 4px 0 0; max-width: 60ch; }
+
+/* ---------- the account's plan (written by Alina, on the plan page) ---------- */
+.q-plan { padding: var(--s3) var(--s5); }
+.q-plan summary { font-size: var(--fs-sm); cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.q-plan dl { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: var(--s1) var(--s4); margin: var(--s2) 0 0; font-size: var(--fs-sm); }
+.q-plan dt { color: var(--muted); } .q-plan dd { margin: 0; max-width: 65ch; }
+
+/* ---------- the queue: one group per account, one row per piece ---------- */
+.q-tools { display: none; justify-content: flex-end; margin: 0 0 var(--s2); }
+.q-group + .q-group { margin-top: var(--s8); }
+.q-group-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); margin: 0 0 var(--s2); }
+.q-group-h h2 { margin: 0; font: 500 var(--fs-md)/1.3 var(--font-body); }
+/* one account picked: its tile above already names it, so its heading is there for screen readers only */
+.q-groups.solo .q-group-h { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.q-row.picked { background: linear-gradient(var(--hover), var(--hover)); box-shadow: 0 0 0 var(--s4) var(--hover); clip-path: inset(0 calc(-1 * var(--s4))); }
+.q-list { list-style: none; margin: 0; padding: 0 var(--s4); }
+.q-row { display: grid; grid-template-columns: 44px 40px minmax(0, 1fr) auto; gap: 0 var(--s3); align-items: center; padding: var(--s3) 0; scroll-margin-top: 96px; }
+.q-row + .q-row { border-top: 1px solid var(--line); }
+#posted .q-row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+.q-tick { display: grid; place-items: center; width: 44px; height: 44px; margin: 0; border-radius: var(--r-sm); cursor: pointer; }
+.q-tick:hover { background: var(--hover); }
+.q-tick input { margin: 0 !important; }
+.q-pic { display: block; width: 40px; aspect-ratio: 9 / 16; border-radius: var(--r-sm); overflow: hidden; background: var(--sunken); }
+.q-pic img, .q-pic video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.q-nopic { display: block; width: 100%; height: 100%; }
+.q-main { position: relative; min-width: 0; }
+/* the title's link covers the row's words, so the piece opens from anywhere on them (and the target is large) */
+.q-title a::before { content: ""; position: absolute; inset: -6px 0; border-radius: var(--r-sm); }
+.q-title a:focus-visible { outline: none; }
+.q-title a:focus-visible::before { outline: 2px solid var(--ink); outline-offset: 2px; }
+.q-main p { margin: 0; }
+.q-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: var(--fs-base); }
+.q-title a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); text-decoration: none; font-weight: 500; }
+.q-title a:hover { text-decoration: underline; }
+.q-id { flex: none; color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.q-cap { margin-top: 2px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--muted); max-width: 70ch; }
+.q-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--s2); margin-top: 6px !important; font-size: var(--fs-sm); color: var(--muted); }
+.q-facts .meta { display: inline; margin: 0 0 0 6px; }
+.q-acts { display: flex; align-items: center; gap: 4px; }
+.q-acts .button, .q-acts button { min-height: 40px; }
+.q-more { width: 40px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.q-more:hover { background: var(--hover); color: var(--ink); }
+.q-more svg { fill: currentColor; }
+.on-touch { display: none; }
+
+/* what opens under a row: everything needed to post it */
+.q-kit { display: none; grid-column: 1 / -1; margin: var(--s3) 0 var(--s2); padding: var(--s4); border-radius: var(--r); background: var(--surface-2); }
+.q-row:target .q-kit, .q-row.open .q-kit { display: block; }
+html.fx .q-row:target:not(.open):not(.closed) .q-kit { display: block; }
+html.fx .q-row.closed .q-kit { display: none; }
+.q-kit > * + * { margin-top: var(--s3); }
+.q-kit .plain { margin-bottom: 0; }
+.q-kit form { margin-bottom: 0; }
+
+/* empty and small notes */
+.q-empty { display: grid; justify-items: start; gap: var(--s2); padding: var(--s8) var(--s6); }
+.q-empty h3, .q-empty p { margin: 0; }
+.q-none-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s4) 0 0; }
+.q-limit { margin: var(--s5) 0 0; }
+.q-alert { margin: 0 0 var(--s4); padding: var(--s2) var(--s4); border-radius: var(--r); background: var(--warn-bg); color: var(--warn); font-size: var(--fs-sm); }
+
+/* ---------- pop-up menus: next to their button on a laptop, a sheet at the thumb on a phone ---------- */
+.q-menu { position: fixed; inset: auto; margin: 0; min-width: 240px; max-width: min(340px, calc(100vw - 32px)); max-height: min(70vh, 520px); overflow: auto;
+  padding: var(--s2); border: 0; border-radius: var(--r); background: var(--white); color: var(--ink); box-shadow: var(--shadow-pop); }
+.q-menu form { margin: 0; }
+.q-menu-head { margin: 0; padding: var(--s1) var(--s2) var(--s2); font-size: var(--fs-xs); color: var(--muted); }
+.q-menu-item { display: grid; grid-template-columns: 28px minmax(0, 1fr); align-items: center; gap: var(--s3); width: 100%; min-height: 48px; padding: var(--s1) var(--s2);
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); font: inherit; text-align: left; text-decoration: none; white-space: normal; cursor: pointer; }
+.q-menu-item:hover, .q-menu-item:focus-visible { background: var(--hover); outline-offset: -2px; }
+.q-menu-item:active { transform: none; }
+.q-menu-item b { display: block; font-weight: 500; font-size: var(--fs-sm); }
+.q-menu-item small { display: block; font-size: var(--fs-xs); color: var(--muted); }
+.q-menu-item .av { width: 28px; height: 28px; }
+
+/* ---------- several pieces at once ---------- */
+.bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin: var(--s5) 0 0; padding: var(--s2) var(--s2) var(--s2) var(--s4);
+  border-radius: var(--r-lg); background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow-2);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.bulk-top { display: flex; align-items: center; gap: var(--s3); margin: 0 auto 0 0; }
+.bulk-bar .bulk-n { font-weight: 500; font-variant-numeric: tabular-nums; }
+.bulk-acts { display: flex; gap: var(--s2); }
+html.fx .bulk-bar { position: sticky; bottom: calc(var(--s4) + env(safe-area-inset-bottom, 0px)); z-index: 30; }
+html.fx .bulk-bar:not(.on) { display: none; }
+/* the question before several drafts go */
+.q-dialog { width: min(440px, calc(100vw - 32px)); padding: var(--s6); border: 0; border-radius: var(--r-lg); background: var(--white); color: var(--ink); box-shadow: var(--shadow-pop); }
+.q-dialog::backdrop { background: oklch(23.5% 0 0 / .18); }
+.q-dialog h2 { margin: 0 0 var(--s3); font: 500 var(--fs-lg)/1.3 var(--font-body); }
+.q-dialog p { margin: 0 0 var(--s3); }
+.q-dialog .form-actions { align-items: center; margin-top: var(--s4); }
+.q-dialog [hidden] { display: none; }
+
+/* ---------- Numbers: one card per post, account and the app, three fields in a row; the downloads in one line ---------- */
+.n-form { display: grid; gap: var(--s3); }
+.n-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+.n-head h2 { margin: 0; font: 500 var(--fs-lg)/1.3 var(--font-body); }
+.n-day { flex-direction: row; align-items: center; gap: var(--s2); font-weight: 400; }
+.n-day input { width: auto; padding: 8px 10px; }
+.n-sub { margin: var(--s3) 0 0; font: 500 var(--fs-sm)/1.4 var(--font-body); color: var(--muted); }
+.n-card { position: relative; display: grid; grid-template-columns: minmax(180px, 1.2fr) repeat(3, minmax(0, 1fr)); gap: var(--s3); align-items: end;
+  margin: 0; padding: var(--s4) var(--s5); border: 0; min-width: 0; }
+.n-card.n-app { grid-template-columns: minmax(180px, 1.2fr) minmax(0, 1fr) minmax(0, 2fr); }
+.n-who { display: flex; align-items: center; gap: var(--s3); align-self: center; min-width: 0; }
+.n-who > span:last-child { min-width: 0; }
+.n-pic { width: 28px; flex: none; }
+.n-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.n-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
+.n-field { gap: 4px; font-weight: 400; }
+.n-field small { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+.n-field input { min-height: 44px; font-variant-numeric: tabular-nums; }
+.n-field input::placeholder { color: oklch(62% 0 0); }
+.n-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s2); }
+.n-dl { margin-top: var(--s6); }
+.n-dl .n-head { margin-bottom: var(--s3); }
+.n-figs { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); margin: 0; color: var(--muted); }
+.n-figs b { font: 500 var(--fs-xl)/1.1 var(--font-body); color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.dl-missing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s3) 0 0; }
+.n-back { margin: 0 0 var(--s4); font-size: var(--fs-sm); }
+.n-back a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* ---------- phone ---------- */
+@media (max-width: 720px) {
+  .at-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: var(--s5); }
+  /* All: one row, the name on the left, the day and the queue on the right */
+  .at-strip > .at:first-child { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto;
+    grid-template-areas: "who today" "who q"; align-items: center; column-gap: var(--s3); }
+  .at-strip > .at:first-child .at-who { grid-area: who; }
+  .at-strip > .at:first-child .at-today { grid-area: today; justify-self: end; white-space: nowrap; }
+  .at-strip > .at:first-child .at-q { grid-area: q; justify-self: end; white-space: nowrap; }
+  .at-strip > .at:first-child .at-sub, .at-strip > .at:first-child .ticks { display: none; }
+  .at { grid-template-rows: auto auto auto; gap: 2px; padding: var(--s2) var(--s3); min-height: 44px; }
+  .at .ticks { display: none; }
+  .at .av { width: 24px; height: 24px; }
+  .at-today b { font-size: var(--fs-base); }
+  .q-next { padding: var(--s4); }
+  .q-next > .button { width: 100%; }
+  .q-plan dl { grid-template-columns: minmax(0, 1fr); gap: 0; } .q-plan dd + dt { margin-top: var(--s2); }
+  .q-list { padding: 0 var(--s3); }
+  .q-row { grid-template-columns: 40px minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: start; }
+  .q-row .q-tick { display: none; }
+  .q-tools { display: flex; }
+  .selecting .q-row { grid-template-columns: 44px 40px minmax(0, 1fr); }
+  .selecting .q-row .q-tick { display: grid; margin-top: 12px; }
+  .q-acts { grid-column: 2 / -1; }
+  .selecting .q-acts { grid-column: 3 / -1; }
+  .q-acts > .button { flex: 1; min-height: 44px; }
+  .q-acts .q-more { width: 44px; min-height: 44px; }
+  .posting .button, .posting button:not(.q-info):not(.link), .page-head-actions .button { min-height: 44px; }
+  .on-touch { display: inline; }
+  /* the title and the caption take two lines here, so the part that tells two pieces apart stays */
+  .q-title a, .q-cap { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .q-kit { padding: var(--s3); }
+  .q-menu { left: var(--s2) !important; right: var(--s2) !important; top: auto !important; bottom: calc(var(--s2) + env(safe-area-inset-bottom, 0px)) !important;
+    width: auto; max-width: none; border-radius: var(--r-lg); }
+  .bulk-bar { display: grid; gap: 0; padding: 0 0 var(--s2); overflow: hidden; }
+  .bulk-top { justify-content: space-between; margin: 0; padding: 0 var(--s1) 0 var(--s4); }
+  /* every action in view (none hidden behind a scroll): two side by side, the drafts under them */
+  .bulk-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 var(--s3); }
+  .bulk-acts > [data-ask] { grid-column: 1 / -1; order: 3; }
+  .bulk-acts > button { padding: 0 var(--s2); }
+  .bulk-bar button, .bulk-bar [data-clear] { min-height: 44px; }
+  .bulk-bar [data-clear] { padding: 0 var(--s3); }
+  .q-dialog { padding: var(--s5); }
+  .q-dialog .form-actions button { min-height: 44px; }
+  #posted .q-row { grid-template-columns: 40px minmax(0, 1fr); }
+  .n-card, .n-card.n-app { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); padding: var(--s3) var(--s4); }
+  .n-card .n-who { grid-column: 1 / -1; }
+  .n-card.n-app .n-field { grid-column: span 2; }
+  .n-foot .primary { width: 100%; }
+  .posting input:not([type=checkbox]):not([type=hidden]), .posting select { min-height: 44px; }
+}
+@media (min-width: 721px) and (max-width: 1023px) {
+  .n-card, .n-card.n-app { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .n-card .n-who { grid-column: 1 / -1; }
+}
+@media (pointer: coarse) { .q-tick input { width: 22px; height: 22px; } }
+html:not(.fx) .q-tools { display: none !important; }

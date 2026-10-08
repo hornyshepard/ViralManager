@@ -163,22 +163,44 @@ test('the queue knows each piece\'s account; a draft sent before picks up the ac
   production.remove(drafted);
 });
 
-test('the page: grouped by account with its pace; a piece for an account posted by hand has no draft button', async () => {
+// Posting (Option B, 8 Oct 2026): the accounts on top with today's pace, one queue per account, one row per piece.
+const tileOf = (page, key, base = '/to-post') => page.split('<a class="at" ').find(t => t.startsWith(`href="${base}?account=${key}"`))?.split('</a>')[0] || '';
+const groupOf = (page, id) => page.split('<section class="q-group"').find(g => g.startsWith(` id="account-${id}"`)) || '';
+const rowOf = (page, id) => (page.split('<li class="q-row"').find(c => c.startsWith(` id="piece-${id}"`)) || '').split('</ul></section>')[0];
+
+test('the page: the accounts on top with their pace, the queue per account; a piece for an account posted by hand has no draft button', async () => {
   const forAlina = make({ title: 'Alina at the gym', account_id: alina });
-  const page = await get('/to-post');
+  social.update(dublura, { provisional: ['0', '1'] });
+  let page = await get('/to-post?account=all');
   assert.match(page, /<a class="button" href="\/to-post\/accounts">Accounts<\/a>/);
-  assert.match(page, /<a href="#account-\d+">Meme · 1\/3 today<\/a>/);
-  assert.match(page, /<a href="#account-none">No account yet · 1 waiting<\/a>/);
-  const group = id => { const from = page.indexOf(`<div class="account-group" id="account-${id}"`); const to = page.indexOf('<div class="account-group"', from + 1); return page.slice(from, to < 0 ? undefined : to); };
-  assert.match(group(alina), /posted by hand · 0 of 2 today/);
-  assert.match(group(alina), new RegExp(`id="piece-${forAlina}"`));
-  const card = page.slice(page.indexOf(`id="piece-${forAlina}"`), page.indexOf('</article>', page.indexOf(`id="piece-${forAlina}"`)));
+  assert.match(tileOf(page, 'all'), /aria-current="page"/);
+  assert.match(tileOf(page, meme), /<b>1<\/b> of 3 posted today/, 'the pace says what it counts');
+  assert.match(tileOf(page, alina), /<b>0<\/b> of 2 posted today[\s\S]*1 waiting · 1 short/, 'short: what waits cannot reach today\'s aim');
+  assert.match(tileOf(page, dublura), /<b>Dublura<\/b><span class="at-sub"><span class="pill prov">provisional<\/span><\/span>/, "a name not chosen yet says so; a handle, once known, takes its place");
+  assert.doesNotMatch(tileOf(page, meme), /provisional/);
+  assert.match(groupOf(page, alina), /TikTok · posted by hand/);
+  assert.match(groupOf(page, alina), new RegExp(`id="piece-${forAlina}"`));
+  const card = rowOf(page, forAlina);
   assert.doesNotMatch(card, /Send to TikTok drafts/);
   assert.match(card, /Alina is posted by hand: download the video and post it in TikTok/);
   assert.match(card, new RegExp(`<option value="${alina}" selected>Alina \\(@alina\\.eats\\) · TikTok, by hand</option>`));
-  assert.match(card, new RegExp(`formaction="/to-post/${forAlina}/account"`));
-  assert.match(group('none'), new RegExp(`id="piece-${plain}"`));
-  assert.match(page, /<span class="meta">Meme<\/span>/, 'the posts of the week say their account');
+  assert.match(card, new RegExp(`<form method="post" action="/to-post/${forAlina}/account">`), 'Move to…, in a pop-up');
+  assert.match(groupOf(page, 'none'), new RegExp(`id="piece-${plain}"`));
+  assert.match(rowOf(page, plain), new RegExp(`<button type="button" class="button " popovertarget="move-${plain}">Move to…</button>`), 'no account yet: its one action is to pick one');
+  assert.match(page, new RegExp(`<h2 id="next-h">Share #${forAlina} on Alina</h2>`), 'the next step: the first account still short of its aim');
+
+  // One account picked: only its queue, and the page opens there next time, for this person.
+  page = await get(`/to-post?account=${alina}`);
+  assert.equal(social.lastPick(2), String(alina));
+  page = await get('/to-post');
+  assert.match(tileOf(page, alina), /aria-current="page"/);
+  assert.equal(groupOf(page, meme), '', 'the other accounts\' pieces are not shown');
+  assert.match(page, /1 piece has no account yet. <a class="button small" href="\/to-post\?account=all#account-none">Show them<\/a>/);
+  assert.equal(social.lastPick(1), 'all', 'another person keeps their own');
+  await get('/to-post?account=all');
+
+  // The posts of the week, with their account, on Posted.
+  assert.match(await get('/to-post/posted?account=all'), /<p class="q-cap">Meme · TikTok · /);
 
   // Only set the account: the piece moves to that group.
   let r = await post(`/to-post/${plain}/account`, { account: String(dublura) });
@@ -191,13 +213,70 @@ test('the page: grouped by account with its pace; a piece for an account posted 
   r = await post(`/to-post/${forAlina}/posted`, { url: 'https://www.tiktok.com/@nobody/video/7412345678901232001' });
   assert.match(msg(r), /@nobody is not one of the accounts/);
   r = await post(`/to-post/${forAlina}/posted`, { url: 'https://www.tiktok.com/@alina.eats/video/7412345678901232001', account: String(alina) });
-  assert.match(msg(r), new RegExp(`#${forAlina} is posted on Alina \\(TikTok\\)\\. Type its numbers within 48 h\\.`));
+  assert.match(msg(r), new RegExp(`#${forAlina} is posted on Alina \\(TikTok\\)\\. Type its numbers tonight, at 21:00\\.`));
+});
+
+test('several pieces at once: moved, sent to the drafts, marked as posted; the link comes later, on Posted', async () => {
+  const a = make({ title: 'Bulk one' }), b = make({ title: 'Bulk two' }), c = make({ title: 'Bulk three', account_id: meme });
+  const bulk = (body, ids) => post('/to-post/bulk', [...ids.map(id => ['ids', String(id)]), ...Object.entries(body)]);
+  assert.match(msg(await bulk({ do: 'posted' }, [])), /Tick one piece or more first/);
+
+  // Moved: both to FeedMe, whose drafts go through the API.
+  let r = await bulk({ do: `move:${feedme}` }, [a, b]);
+  assert.equal(msg(r), `Moved to FeedMe: #${a}, #${b}.`);
+  assert.deepEqual([production.get(a).account_id, production.get(b).account_id], [feedme, feedme]);
+  assert.match(msg(await bulk({ do: 'move:99999' }, [a])), /Pick one of the accounts/);
+
+  // Sent to the drafts: FeedMe's go; Meme is posted by hand, so its piece stays, and says why.
+  r = await bulk({ do: 'drafts', ai_label: '1' }, [a, c]);
+  assert.equal(msg(r), `Sent to the TikTok drafts: #${a}. Check the notifications in TikTok. Not done: #${c}: Meme is posted by hand.`);
+  assert.match(production.get(a).publish_id, /^demo_pub_/);
+  assert.equal(production.get(c).publish_id, null);
+
+  // Marked as posted, with no link yet: kept on each piece's account; one with no account is refused.
+  const none = make({ title: 'Bulk, no account' });
+  r = await bulk({ do: 'posted' }, [b, c, none]);
+  assert.equal(msg(r), `Marked as posted: #${b}, #${c}. Paste their links on Posted once they are up. Not done: #${none}: it has no account yet: move it to one first.`);
+  const kept = id => one('SELECT * FROM manual_posts WHERE production_id = ?', id);
+  assert.deepEqual([kept(b).platform, kept(b).url, kept(b).account_id], ['tiktok', null, feedme]);
+  assert.equal(kept(c).account_id, meme);
+  assert.ok(!posted.toPost().some(x => [b, c].includes(x.p.id)), 'they leave the queue');
+  assert.throws(() => posted.markWithoutLink(b), /it is posted already/);
+
+  // On Posted: no link yet, so its action is to add it.
+  const page = await get('/to-post/posted?account=all');
+  assert.match(page, /2 posts have no link yet/);
+  assert.match(page, new RegExp(`<form method="post" action="/to-post/posts/${kept(c).id}/link"`));
+
+  // The link of a post made by hand is kept on its row; on FeedMe (the API) the video is linked and pulled instead.
+  r = await post(`/to-post/posts/${kept(c).id}/link`, { url: 'https://www.instagram.com/reel/NOTTIKTOK/' });
+  assert.match(msg(r), /This post is marked on TikTok: paste its TikTok link/);
+  r = await post(`/to-post/posts/${kept(c).id}/link`, { url: 'https://www.tiktok.com/@meme.food/video/7412345678901239001' });
+  assert.equal(msg(r), `#${c} has its link on Meme.`);
+  assert.deepEqual([kept(c).post_id, kept(c).url], ['7412345678901239001', 'https://www.tiktok.com/@meme.food/video/7412345678901239001']);
+  assert.match(msg(await post(`/to-post/posts/${kept(b).id}/link`, { url: 'https://www.tiktok.com/@meme.food/video/7412345678901239001' })), /@meme\.food is Meme|already linked/);
+  posted.simulate(a);
+  const bPost = kept(b).id;
+  run('UPDATE productions SET publish_id = ? WHERE id = ?', production.get(a).publish_id, b);
+  r = await post(`/to-post/posts/${bPost}/link`, { url: posted.demoLink(production.get(b)).replace('@demo', '@feedme') });
+  assert.match(msg(r), new RegExp(`#${b} has its link on FeedMe\\. The first numbers were pulled\\.`));
+  assert.ok(!kept(b), 'linked through the API: no longer a post kept by hand');
+  assert.ok(production.get(b).tiktok_video_id);
+  for (const id of [a, b, c, none]) { run('DELETE FROM manual_posts WHERE production_id = ?', id); production.remove(id); }
 });
 
 test('the Accounts page: add, change, link, archive and restore', async () => {
   let page = await get('/to-post/accounts');
   assert.match(page, /<h1[^>]*>Accounts<\/h1>/);
   assert.match(page, /<code>meme<\/code>/);
+  assert.match(page, new RegExp(`<a class="small" href="/account-plans#account-${meme}">Plan</a>`), 'each account\'s plan, one click away');
+  // Alina's plan, written on the plan page, folded under the tiles when her account is picked on Posting.
+  const plans = await import('../lib/account-plans.js');
+  plans.save(alina, { audience: 'Students like Alina', testing: 'Does a real person bring more trust?', per_day: '2' }, 2);
+  const solo = await get(`/to-post?account=${alina}`);
+  assert.match(solo, /<details class="card q-plan"><summary><b>Alina: the plan<\/b><\/summary><dl>\s*<dt>For whom<\/dt><dd>Students like Alina<\/dd><dt>What we test<\/dt><dd>Does a real person bring more trust\?<\/dd><dt>How often<\/dt><dd>2 a day<\/dd><\/dl>/);
+  assert.match(solo, new RegExp(`<a href="/account-plans#account-${alina}">Change the plan</a>`));
+  await get('/to-post?account=all');
   let r = await post('/to-post/accounts', { name: 'Test UGC', platform: 'tiktok', handle: '@ugc.test', daily_target: '1' });
   assert.match(msg(r), /Test UGC is added/);
   const id = Number(where(r).hash.replace('#account-', ''));
@@ -213,8 +292,12 @@ test('the Accounts page: add, change, link, archive and restore', async () => {
   r = await post(`/to-post/accounts/${id}/restore`, {});
   assert.match(msg(r), /UGC is back/);
   assert.ok(social.list().some(a => a.id === id));
-  page = await get('/to-post');
-  assert.match(page, /UGC · 0 today/, 'no posts a day set: just the count');
+  page = await get('/to-post?account=all');
+  assert.match(tileOf(page, id), /<b>0<\/b> posted today/, 'no posts a day set: just the count');
+  r = await post(`/to-post/accounts/${id}`, [['name', 'UGC'], ['provisional', '0'], ['provisional', '1']]);
+  assert.equal(social.get(id).provisional, 1, 'the tick: the name is provisional');
+  r = await post(`/to-post/accounts/${id}`, [['name', 'UGC'], ['provisional', '0']]);
+  assert.equal(social.get(id).provisional, 0);
 });
 
 test('the script adds the 4 test accounts: --dry-run changes nothing, --apply adds them once, FeedMe linked', () => {
@@ -235,12 +318,24 @@ test('the script adds the 4 test accounts: --dry-run changes nothing, --apply ad
     assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM social_accounts').get().n, 0);
     out = runScript('--apply');
     assert.match(out, /Backup: .*engine-before-test-accounts-/);
-    const rows = sqlite.prepare('SELECT name, ct, daily_target, tiktok_account_id FROM social_accounts ORDER BY position').all();
-    assert.deepEqual(rows.map(x => [x.name, x.ct, x.daily_target, Boolean(x.tiktok_account_id)]),
-      [['FeedMe', 'feedme', 1, true], ['Dublura', 'dublura', 2, false], ['Meme', 'meme', 3, false], ['Alina', 'alina', 2, false]]);
+    const rows = sqlite.prepare('SELECT name, ct, daily_target, tiktok_account_id, provisional FROM social_accounts ORDER BY position').all();
+    assert.deepEqual(rows.map(x => [x.name, x.ct, x.daily_target, Boolean(x.tiktok_account_id), x.provisional]),
+      [['FeedMe', 'feedme', 1, true, 0], ['Dublura', 'dublura', 2, false, 1], ['Meme', 'meme', 3, false, 1], ['Alina', 'alina', 2, false, 1]]);
     out = runScript('--apply');
     assert.match(out, /Nothing to add/);
     assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM social_accounts').get().n, 4);
+    // As on live (8 Oct, 13:59): the accounts were added before a name could be marked provisional. A mark never set
+    // (NULL) is set; one taken off on the Accounts page (0) stays off.
+    sqlite.prepare(`UPDATE social_accounts SET provisional = NULL WHERE name IN ('FeedMe', 'Meme', 'Alina')`).run();
+    sqlite.prepare(`UPDATE social_accounts SET provisional = 0 WHERE name = 'Dublura'`).run();
+    out = runScript('--dry-run');
+    assert.match(out, /Meme\s+already there \(#\d+\), to mark as a provisional name/);
+    assert.doesNotMatch(out, /(FeedMe|Dublura)\s+already there \(#\d+\), to mark/);
+    out = runScript('--apply');
+    assert.match(out, /Marked provisional: Meme/);
+    assert.deepEqual(sqlite.prepare('SELECT name, provisional FROM social_accounts ORDER BY position').all().map(x => [x.name, x.provisional]),
+      [['FeedMe', null], ['Dublura', 0], ['Meme', 1], ['Alina', 1]]);
+    assert.match(runScript('--apply'), /Nothing to add/);
     sqlite.close();
   } finally { fs.rmSync(other, { recursive: true, force: true }); }
 });

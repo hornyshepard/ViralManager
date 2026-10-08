@@ -4,8 +4,9 @@ import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from '../lib/config.js';
-import { html, raw, page, pageHead, flash, copyField, lookBar, lookText, working, errorText } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, copyField, lookBar, lookText, working, errorText, info, chip, stepBar, undoToast } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
+import { all } from '../lib/db.js';
 
 export const vetto = Router();
 
@@ -87,23 +88,26 @@ vetto.get('/design', requireUser, (req, res) => {
     <section class="card ds">
       <div class="card-head"><h2>Colour</h2><span class="muted small">The UI is neutral. Colour lives in imagery.</span></div>
       <div class="ds-swatches">${NEUTRALS.map(([name, hex, ok, use]) => html`<div class="ds-sw"><i style="${raw(`background:var(--${name === 'muted' ? 'muted' : name})`)}"></i><b>${name}</b><span>${hex} · ${ok}</span><span>${use}</span></div>`)}</div>
-      <h3>Spectrum: gradients, shaders and art only</h3>
+      <h3>Spectrum: art, the page's one primary action and the menu's current line. Nowhere else</h3>
       <div class="ds-spectrum">${SPECTRUM.map(([n, hex]) => html`<div><i style="${raw(`background:var(--v-${n})`)}"></i><span>${n} ${hex}</span></div>`)}</div>
-      <div class="bar ds-bar"><i style="width:100%"></i></div>
-      <h3>States</h3>
-      <div class="row"><span class="pill ok">passed Gate 1</span><span class="pill warn">in test</span><span class="pill bad">failed the panel</span><span class="pill">draft</span></div>
+      <h3>Data: one solid colour on one scale (#6475bb, 4.4:1 on white)</h3>
+      <div class="bar ds-bar"><i style="width:62%"></i></div>
+      <h3>Indigo: Vetto points at this (a suggestion, a count, the focus ring, a tick, the chosen one)</h3>
+      <div class="row">${chip('tint', 'Suggested')}<input type="checkbox" checked aria-label="A tick"><a class="button" href="#">Tab to me</a></div>
+      <h3>States: a dot and a word, never colour alone</h3>
+      <div class="row">${chip('ok', '5 ready')}${chip('warn', 'Needs footage')}${chip('bad', 'Failed')}${chip('', 'Draft')}</div>
     </section>
 
     <section class="card ds">
-      <div class="card-head"><h2>Type</h2><span class="muted small">Koh Santepheap Light for statements and big titles; Helvetica Regular and Light for the rest</span></div>
+      <div class="card-head"><h2>Type</h2><span class="muted small">Six sizes, two weights (400, 500). Koh Santepheap Light only for page titles and statements, never for numbers</span></div>
       <p class="statement ds-display">Taste is a veto</p>
-      <p class="ds-h1">Page title · Koh Santepheap Light 44</p>
-      <h2>Section title · Helvetica 24</h2>
-      <h3>Card title · Helvetica 17</h3>
-      <p class="lead">Lead · Helvetica Light 20. You decide, AI follows.</p>
-      <p>Body · Helvetica 15. Vetto reads the videos the team saves, learns the brand rules, and drafts concepts against them. People approve at every gate.</p>
-      <p class="small muted">Small · 13, muted 5.3:1 on the background</p>
-      <p class="stat-sample"><b>63</b> numbers · Helvetica Light, tabular</p>
+      <p class="stat-sample"><b>63</b> 40 / 44 · a figure, Helvetica, tabular in columns</p>
+      <h1>28 / 36 · Page title</h1>
+      <h2>20 / 28 · Section, medium</h2>
+      <p>16 / 24 · Body and the titles of rows. Vetto reads the videos the team saves, learns the brand, and drafts pieces against it. People decide at every step.</p>
+      <p class="small">14 / 20 · Secondary text, buttons, labels</p>
+      <p class="meta">12 / 16 · Meta, chips, captions; muted is 5.3:1 on the background</p>
+      <h3>Space: an 8 px grid · Corners: 12 surfaces, 8 thumbnails, a pill on controls</h3>
     </section>
 
     <section class="card ds">
@@ -129,7 +133,6 @@ vetto.get('/design', requireUser, (req, res) => {
       <div class="row ds-row">
         <a class="button primary" href="/sprints/new">New sprint</a>
         <button type="button">Secondary · flow on hover</button>
-        <button type="button" class="rich">Rich</button>
         <button type="button" class="danger">Delete</button>
         <button type="button" class="small">Small</button>
         <button type="button" class="link">Link</button>
@@ -171,6 +174,18 @@ vetto.get('/design', requireUser, (req, res) => {
       <a class="button" href="/design?ok=Saved. A success message is a toast.">Show a toast</a>
       <h3>Avatar</h3>
       <p class="row"><span data-avatar="Dumitru">Dumitru</span> <span data-avatar="Alina">Alina</span> <span data-avatar="Oliver">Oliver</span></p>
+    </section>
+
+    <section class="card ds">
+      <div class="card-head"><h2>Components</h2><span class="muted small">Option B, shared by every page (lib/html.js, public/fx/)</span></div>
+      <h3>"i": a short explanation, on the Popover API ${info('ds', 'What this is', 'At most 25 words. Esc or a click elsewhere closes it; the keyboard reaches it.')}</h3>
+      <h3>Steps in words: the current one is named by what is happening</h3>
+      ${stepBar(['Saved', 'Planned', 'Making', 'To post', 'Results'], 2, 'Where this idea is')}
+      <h3>Rank by: a choice of a few views</h3>
+      <nav class="seg" aria-label="Rank by (example)"><a href="#" aria-current="true">vs. usual</a><a href="#">Shared</a><a href="#">Views</a><a href="#">Table</a></nav>
+      <h3>Undo, with the seconds counting</h3>
+      <p class="small muted">Full width on a phone, above the bottom bar; “6 s” never wraps. <a href="/design?undo=1">Show it</a>.</p>
+      ${req.query.undo ? undoToast({ text: 'Archived #72 Bigger-Than-Life Chart', action: '/design' }) : ''}
     </section>
 
     <section class="card ds">
@@ -232,6 +247,24 @@ const GLOSSARY = [
     ['Demo mode', 'Without API keys, TikTok and Claude give simulated answers marked [demo]. Nothing is posted or billed.'],
   ]],
 ];
+// ⌘K (public/fx/cmdk.js, lib/html.js): the saves (an idea's page) and the pieces, newest first, to find by #, name or
+// title. Loaded on the first open of the search, so no page carries the list. Read only.
+vetto.get('/search.json', requireUser, (req, res) => {
+  const saves = all(`SELECT id, author_name, title, platform, CASE WHEN json_valid(analysis) THEN json_extract(analysis, '$.format_name') END AS fmt
+    FROM radar_items WHERE archived_at IS NULL AND duplicate_of IS NULL ORDER BY id DESC LIMIT 400`);
+  const pieces = all('SELECT id, title, kind, radar_item_id FROM productions ORDER BY id DESC LIMIT 400');
+  const clip = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  res.set('Cache-Control', 'no-store').json({
+    saves: saves.map(x => ({ href: `/units/${x.id}`, n: `#${x.id}`, title: clip(x.fmt || x.title || x.author_name) || `Save #${x.id}`,
+      sub: [clip(x.author_name), x.platform === 'instagram' ? 'Instagram' : x.platform === 'web' ? 'Web' : 'TikTok'].filter(Boolean).join(' · ') })),
+    pieces: pieces.map(x => ({ href: `/productions/${x.id}`, n: `Piece ${x.id}`, title: clip(x.title) || `Piece ${x.id}`,
+      sub: [x.kind, x.radar_item_id ? `from #${x.radar_item_id}` : ''].filter(Boolean).join(' · ') })),
+  });
+});
+
+// The Undo demo on /design: nothing to undo, it only comes back with a toast.
+vetto.post('/design', requireUser, (req, res) => res.redirect('/design?ok=Undone. This was a demo: nothing changed.'));
+
 vetto.get('/help', requireUser, (req, res) => {
   res.send(page(req, 'Glossary', html`
     ${pageHead({ title: 'Glossary', lead: 'The words Vetto uses, in plain English.' })}

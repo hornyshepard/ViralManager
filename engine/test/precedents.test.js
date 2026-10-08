@@ -41,7 +41,7 @@ before(async () => {
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 const get = async (u, uid = 1) => { const r = await fetch(base + u, { headers: { cookie: cookies[uid] } }); return { status: r.status, text: await r.text() }; };
 const post = (u, body = {}, uid = 1) => fetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie: cookies[uid], 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
-const block = (page, id) => { const at = page.indexOf(`id="${id}"`); return page.slice(at, page.indexOf('</fieldset>', at)); };
+const block = (page, id) => { const at = page.indexOf(`id="${id}"`); return page.slice(at, page.indexOf('</article>', at)); };
 
 // A finished piece with these words (the first is the hook), as the app stores an upload's words.
 const piece = (words, { status = 'done', branding = null } = {}) => Number(run(`INSERT INTO productions (kind, title, status, overlay, branding) VALUES ('upload', ?, ?, ?, ?)`,
@@ -162,26 +162,27 @@ test('a person\'s own record for a piece stays: the reading of the words leaves 
 
 test('the Brand brain: the evidence under Voice, "What the pieces show" with links, and strengths Dumitru sets', async () => {
   const page = (await get('/brand')).text;
-  assert.match(page, /<h2>What the pieces show<\/h2>/);
-  assert.match(page, /<a href="#from-pieces">What the pieces show<\/a>/, 'in the contents');
-  const pieces = page.slice(page.indexOf('id="from-pieces"'), page.indexOf('</section>', page.indexOf('id="from-pieces"')));
-  assert.match(pieces, /id="pieces-casing"><h3>How the lines start<\/h3><p class="small">4 of 5 finished pieces started their lines in lowercase, 1 with a capital\.<\/p>/);
-  assert.match(pieces, /<b>lowercase<\/b> <span class="small muted">tried on 4 finished pieces<\/span>/, 'tried on N pieces');
+  assert.match(page, /<h2 id="h-shows">What our pieces show<\/h2>/);
+  assert.match(page, /<a href="\/brand\?g=shows" data-g="shows" aria-current="true">\s*<span class="t">What our pieces show<\/span>/, 'first in the groups, and open first');
+  const pieces = page.slice(page.indexOf('id="g-shows"'), page.indexOf('</section>', page.indexOf('id="g-shows"')));
+  assert.match(pieces, /id="pieces-casing">\s*<details><summary><span class="what">How the lines start<\/span><span class="val"><b>Lowercase<\/b> <span>· 4 of 5 pieces<\/span><\/span><\/summary>/,
+    'one line: the thing, the value on most pieces, the figure');
+  assert.match(pieces, /Read from every finished piece\./);
   for (const id of [ids.a, ids.b, ids.d, ids.e]) assert.ok(pieces.includes(`<a href="/productions/${id}"`), `#${id} links to its piece`);
   assert.match(pieces, /lowercase hooks had twice the share rate in week 41/, 'a note from the results');
   const lower = P.evidenceFor('casing').values.find(v => v.value === 'lowercase');
   assert.match(pieces, new RegExp(`<select name="pstrength_${lower.id}" aria-label="Strength of lowercase"><option value="strong" >Strong precedent</option><option value="experiment" selected>Experiment</option>`));
   const voice = one(`SELECT id FROM brand_rules WHERE section = 'Voice'`).id;
   const v = block(page, `rule-${voice}`);
-  assert.match(v, /<b>How the lines start\.<\/b> 4 of 5 finished pieces started their lines in lowercase, 1 with a capital\. <a href="#pieces-casing">The pieces<\/a>/);
-  assert.match(v, /<b>Hook length\.<\/b> Finished hooks: 6 words in the middle \(4 to 12\), on 5 pieces\./);
-  assert.match(v, /<p class="small muted prec-meta">Since \d+ \w+/, 'since when it is in the brand brain');
-  assert.doesNotMatch(block(page, `rule-${one(`SELECT id FROM brand_rules WHERE section = 'Humour'`).id}`), /prec-evidence/, 'no evidence box where the pieces add nothing');
+  assert.match(v, /<b>How the lines start:<\/b> 4 of 5 finished pieces started their lines in lowercase, 1 with a capital\. <a href="\/brand\?g=shows#pieces-casing">The pieces<\/a>/);
+  assert.match(v, /<b>Hook length:<\/b> Finished hooks: 6 words in the middle \(4 to 12\), on 5 pieces\./);
+  assert.match(v, /<div class="bb-note">Since \d+ \w+\./, 'since when it is in the brand brain, under the "i"');
+  assert.doesNotMatch(block(page, `rule-${one(`SELECT id FROM brand_rules WHERE section = 'Humour'`).id}`), /bb-proof/, 'no evidence line where the pieces add nothing');
 
   // A person sets the strength; Alina sees it, Dumitru sets it.
   const editor = (await get('/brand', 2)).text;
   assert.doesNotMatch(editor, /name="pstrength_/);
-  assert.match(editor, /<b>lowercase<\/b>[\s\S]*?<span class="pill">Experiment<\/span>/);
+  assert.match(editor, /<b>Lowercase<\/b>[\s\S]*?<span class="bb-pill">Experiment<\/span>/);
   assert.equal((await post('/brand', { [`pstrength_${lower.id}`]: 'strong' }, 2)).status, 403);
   const r = await post('/brand', { [`pstrength_${lower.id}`]: 'strong', pstrength_99999: 'strong', [`pstrength_${lower.id + 1}`]: 'nonsense' });
   assert.equal(r.status, 302);
@@ -204,7 +205,7 @@ test('the suggestions\' reactions (used, edited, dismissed) show under their ent
   const e = P.entries().find(x => x.ruleId === voice);
   assert.deepEqual(e.reactions, { used: 1, edited: 1, dismissed: 1 });
   assert.equal(e.source, 'proposal');
-  assert.match(block((await get('/brand')).text, `rule-${voice}`), /suggestions: 1 used, 1 edited, 1 dismissed/);
+  assert.match(block((await get('/brand')).text, `rule-${voice}`), /Suggestions: 1 used, 1 edited, 1 dismissed\./);
 });
 
 test('once anything is posted, the posted pieces count, with their links and numbers', () => {

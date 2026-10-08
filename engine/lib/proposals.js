@@ -7,6 +7,7 @@
 // (lib/decisions.js, one Claude call a person starts).
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { ROOT, modes } from './config.js';
 import { db, one, all, run, tx, snapshotBrand, addColumn } from './db.js';
 import * as claude from './claude.js';
@@ -20,6 +21,16 @@ db.exec(`CREATE TABLE IF NOT EXISTS brand_proposals (
 )`);
 // How a person decided it: 'use' (as proposed), 'edit' (their own words, saved in the entry's form) or 'dismiss'.
 addColumn('brand_proposals', 'decided_how', 'TEXT');
+// What it changes: the entry (NULL) or its short summary for the page ('summary', Option B, 8 Oct 2026). A summary is
+// display only: brand_rules.summary never reaches a prompt (db.brandText reads the full text) or a version, and
+// summary_of keeps a fingerprint of the text it summed up, so the page can say when the text changed after it.
+addColumn('brand_proposals', 'kind', 'TEXT');
+addColumn('brand_rules', 'summary', 'TEXT');
+addColumn('brand_rules', 'summary_of', 'TEXT');
+export const SUMMARY_MAX = 20; // words
+export const SUMMARIES_FILE = path.resolve(ROOT, '..', 'system', 'BRAND-BRAIN-SUMMARIES.json');
+export const textSig = s => crypto.createHash('sha1').update(String(s ?? '').replace(/\s+/g, ' ').trim()).digest('hex').slice(0, 12);
+const wordCount = s => String(s ?? '').trim().split(/\s+/).filter(Boolean).length;
 
 export const AUDIT_SOURCE = 'audit, 5 Oct 2026';
 export const LEARNED_SOURCE = 'learned from your choices';
@@ -30,7 +41,8 @@ const clean = (v, n = MAX) => String(v ?? '').replace(/\r\n/g, '\n').trim().slic
 const log = (...a) => console.log('[proposals]', ...a);
 
 // One proposal for a rule (ruleId) or for a new section (section only). Returns its id.
-export function propose({ ruleId = null, section = '', text = '', yes = '', no = '', why = '', evidence = '', source }) {
+// kind 'summary': a short line for the page (text only, 20 words or fewer), for an entry that exists.
+export function propose({ ruleId = null, section = '', text = '', yes = '', no = '', why = '', evidence = '', source, kind = null }) {
   const rule = ruleId ? one('SELECT id, section FROM brand_rules WHERE id = ?', Number(ruleId)) : null;
   if (ruleId && !rule) throw new Error('This rule does not exist.');
   const name = rule?.section || clean(section, 120);
@@ -38,15 +50,18 @@ export function propose({ ruleId = null, section = '', text = '', yes = '', no =
   const [t, y, n] = [clean(text), clean(yes), clean(no)];
   if (!t && !y && !n) throw new Error('A proposal needs a text or an example.');
   if (!clean(source, 80)) throw new Error('Say where the proposal comes from.');
-  return Number(run(`INSERT INTO brand_proposals (rule_id, section, text, yes_example, no_example, why, evidence, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    rule?.id ?? null, name, t, y, n, clean(why, 1000), clean(evidence, 1000), clean(source, 80)).lastInsertRowid);
+  if (kind && kind !== 'summary') throw new Error('A proposal changes an entry or its summary.');
+  if (kind === 'summary' && (!rule || !t || y || n)) throw new Error('A summary is a text for an entry that exists.');
+  if (kind === 'summary' && wordCount(t) > SUMMARY_MAX) throw new Error(`A summary has ${SUMMARY_MAX} words or fewer.`);
+  return Number(run(`INSERT INTO brand_proposals (rule_id, section, text, yes_example, no_example, why, evidence, source, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    rule?.id ?? null, name, t, y, n, clean(why, 1000), clean(evidence, 1000), clean(source, 80), kind).lastInsertRowid);
 }
 
 export const get = id => one('SELECT * FROM brand_proposals WHERE id = ?', Number(id));
 export const pending = () => all(`SELECT * FROM brand_proposals WHERE status = 'pending' ORDER BY id`);
 // The pending proposals by rule id; a new section's proposals are under null.
 export const pendingByRule = () => Map.groupBy(pending(), p => p.rule_id);
-export const recent = (limit = 10) => all(`SELECT * FROM brand_proposals WHERE status != 'pending' ORDER BY decided_at DESC, id DESC LIMIT ?`, limit);
+export const recent = (limit = 10) => all(`SELECT * FROM brand_proposals WHERE status != 'pending' AND kind IS NULL ORDER BY decided_at DESC, id DESC LIMIT ?`, limit);
 
 function open(id) {
   const p = get(id);
@@ -61,6 +76,14 @@ export function use(id, userId = null) {
   return tx(() => {
     const p = open(id);
     if ([p.text, p.yes_example, p.no_example].some(v => v.includes('[demo]'))) throw new Error('Demo text never goes into the brand brain.');
+    // A summary goes on the page only: the entry, its strength and the versions stay as they are.
+    if (p.kind === 'summary') {
+      const rule = one('SELECT * FROM brand_rules WHERE id = ?', p.rule_id);
+      if (!rule) throw new Error('Its rule was removed. Dismiss it.');
+      setSummary(rule.id, p.text);
+      run(`UPDATE brand_proposals SET status = 'used', decided_how = 'use', decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?`, userId, p.id);
+      return { ruleId: rule.id, version: null, kind: 'summary' };
+    }
     let ruleId = p.rule_id;
     const rule = ruleId ? one('SELECT * FROM brand_rules WHERE id = ?', ruleId) : null;
     if (ruleId && !rule) throw new Error('Its rule was removed. Dismiss it.');
@@ -81,6 +104,17 @@ export function dismiss(id, userId = null) {
   const p = open(id);
   run(`UPDATE brand_proposals SET status = 'dismissed', decided_how = 'dismiss', decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?`, userId, p.id);
 }
+
+// An entry's summary for the page, set by a person (Use, or their own words in the entry's form); empty removes it.
+export function setSummary(ruleId, text) {
+  const rule = one('SELECT rule FROM brand_rules WHERE id = ?', Number(ruleId));
+  if (!rule) throw new Error('This rule does not exist.');
+  const t = clean(text, 400);
+  if (wordCount(t) > SUMMARY_MAX) throw new Error(`A summary has ${SUMMARY_MAX} words or fewer.`);
+  run('UPDATE brand_rules SET summary = ?, summary_of = ? WHERE id = ?', t || null, t ? textSig(rule.rule) : null, Number(ruleId));
+}
+// A summary is out of date once its entry's text changed after it was set.
+export const summaryStale = r => Boolean(r?.summary && r.summary_of && r.summary_of !== textSig(r.rule));
 
 // After "Edit", a person saved the entry's form with the proposal's words in it: the proposal is used, by their edit.
 export function editedIn(id, userId = null) {

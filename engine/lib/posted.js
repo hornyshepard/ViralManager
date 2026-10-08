@@ -204,25 +204,69 @@ export async function markPosted(id, text, { userId = null, numbers = {}, follow
   if (!p) throw new Error('This production does not exist.');
   if (p.status !== 'done') throw new Error('Only a finished piece is posted.');
   const n = numbersOf(numbers);
-  const typed = String(text || '').trim();
-  const full = /^((www|m)\.)?instagram\.com\//i.test(typed) ? `https://${typed}` : typed;
-  const ig = detect(full);
-  let platform = 'tiktok', measured = false, post;
-  if (ig?.platform === 'instagram') {
-    platform = 'instagram';
-    post = { id: ig.shortcode, url: ig.url };
-  } else {
-    if (!/tiktok\.com\//i.test(typed) && !/^\d{15,25}$/.test(typed)) throw new Error('Paste the link of the post, from TikTok or Instagram.');
-    post = await postOf(typed, { follow });
-  }
-  const { account, note } = social.forPost({ chosen: accountId, url: platform === 'instagram' ? full : post.url || typed, platform });
+  const { typed, platform, post, where } = await parsePost(text, { follow });
+  let measured = false;
+  const { account, note } = social.forPost({ chosen: accountId, url: where, platform });
   // With no account added yet (account null), a TikTok video goes through link() as before.
-  if (platform === 'tiktok' && isVideo(p) && (!account || social.isLinked(account))) {
-    measured = (await link(p.id, typed, { follow, accountId: account?.id })).measured;
-  } else keep(p, platform, post.id, post.url, userId, account?.id);
+  if (pulled(p, platform, account)) measured = (await link(p.id, typed, { follow, accountId: account?.id })).measured;
+  else keep(p, platform, post.id, post.url, userId, account?.id);
   const has = Object.values(n).some(v => v !== null);
   if (has) saveNumbers(p.id, platform, n);
   return { platform, measured, typed: has, account, note };
+}
+// A pasted link: its platform, the post's id and the link to keep, and the address its @handle is read from.
+async function parsePost(text, { follow } = {}) {
+  const typed = String(text || '').trim();
+  const full = /^((www|m)\.)?instagram\.com\//i.test(typed) ? `https://${typed}` : typed;
+  const ig = detect(full);
+  if (ig?.platform === 'instagram') return { typed, platform: 'instagram', post: { id: ig.shortcode, url: ig.url }, where: full };
+  if (!/tiktok\.com\//i.test(typed) && !/^\d{15,25}$/.test(typed)) throw new Error('Paste the link of the post, from TikTok or Instagram.');
+  const post = await postOf(typed, { follow });
+  return { typed, platform: 'tiktok', post, where: post.url || typed };
+}
+// A TikTok video on an account connected through the API (or before any account exists) is linked, so its numbers are
+// pulled; everything else is kept as a post made by hand.
+const pulled = (p, platform, account) => platform === 'tiktok' && isVideo(p) && (!account || social.isLinked(account));
+
+// "Mark as posted" before the link is at hand (several pieces at once, from the queue on Posting): the post is kept on
+// its account's platform with no link yet. Its numbers are typed that evening, and its link is added on Posted.
+// The account is the one given, else the piece's. With accounts in use, a piece with none is refused.
+// Returns { account, platform }.
+export function markWithoutLink(id, { userId = null, accountId = null } = {}) {
+  const p = production.get(id);
+  if (!p) throw new Error('This production does not exist.');
+  if (p.status !== 'done') throw new Error('it is not finished yet.');
+  if (p.tiktok_video_id || one('SELECT id FROM manual_posts WHERE production_id = ?', p.id)) throw new Error('it is posted already.');
+  const account = accountId ? social.get(accountId) : social.pieceAccount(p);
+  if (account?.archived_at) throw new Error(`it is for ${account.name}, which is archived.`);
+  if (!account && social.list().length) throw new Error('it has no account yet: move it to one first.');
+  const platform = account?.platform || 'tiktok';
+  run('INSERT INTO manual_posts (production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, NULL, NULL, ?, ?)',
+    p.id, platform, userId, account?.id || null);
+  if (account) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ?', account.id, p.id);
+  return { account, platform };
+}
+
+// The link of a post kept by hand, added later (or changed). On a TikTok video whose account is connected through the
+// API, the post is linked like any other (link(): its numbers are pulled from then on) and the row kept by hand goes.
+// Returns { measured, account, note, productionId }.
+export async function addLink(postId, text, { follow } = {}) {
+  const m = one('SELECT * FROM manual_posts WHERE id = ?', Number(postId));
+  if (!m) throw new Error('That post was removed.');
+  const p = production.get(m.production_id);
+  if (!p) throw new Error('This production does not exist.');
+  const { typed, platform, post, where } = await parsePost(text, { follow });
+  if (platform !== m.platform) throw new Error(`This post is marked on ${PLATFORMS[m.platform]}: paste its ${PLATFORMS[m.platform]} link.`);
+  const { account, note } = social.forPost({ chosen: m.account_id, url: where, platform });
+  if (pulled(p, platform, account)) {
+    const r = await link(p.id, typed, { follow, accountId: account?.id });
+    run('DELETE FROM manual_posts WHERE id = ?', m.id);
+    return { measured: r.measured, account, note, productionId: p.id };
+  }
+  const other = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND id != ?', platform, post.id, m.id);
+  if (other) throw new Error(`This post is already linked to production #${other.production_id}.`);
+  run('UPDATE manual_posts SET post_id = ?, url = ?, account_id = COALESCE(?, account_id) WHERE id = ?', post.id, post.url, account?.id || null, m.id);
+  return { measured: false, account, note, productionId: p.id };
 }
 function keep(p, platform, postId, url, userId, accountId = null) {
   const other = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND production_id != ?', platform, postId, p.id);

@@ -1,6 +1,7 @@
-// Tonight's numbers (routes/posting.js /to-post/tonight, lib/account-numbers.js): Views, Likes and Shares of the posts
-// typed by hand, and Followers, Link clicks and Vouchers of each account for the day, on one page with one Save. A
-// number that cannot be read saves nothing at all. TikTok runs in demo mode: no network, nothing paid.
+// Tonight's numbers, the Numbers tab of Posting (routes/posting.js /to-post/tonight, lib/account-numbers.js): Views,
+// Likes and Shares of the posts typed by hand, Followers, Link clicks and Vouchers of each account for the day, and the
+// app's downloads of the day, on one page with one Save. A number that cannot be read saves nothing at all. TikTok runs
+// in demo mode: no network, nothing paid.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,6 +14,8 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(d
 const social = await import('../lib/social-accounts.js');
 const posted = await import('../lib/posted.js');
 const numbers = await import('../lib/account-numbers.js');
+const downloads = await import('../lib/downloads.js');
+const { dayRanges } = await import('../routes/posting.js');
 const tiktok = await import('../lib/tiktok.js');
 const { createApp } = await import('../server.js');
 const { one, all, run, today } = await import('../lib/db.js');
@@ -46,15 +49,22 @@ before(async () => {
 
 test('the page: each post typed by hand with its last numbers in grey, then each account for the day', async () => {
   const page = await get('/to-post/tonight');
-  assert.match(page, /<h1[^>]*>Tonight&#39;s numbers<\/h1>|<h1[^>]*>Tonight's numbers<\/h1>/);
+  assert.match(page, /<h1[^>]*>Posting<\/h1>/);
+  assert.match(page, /<a href="\/to-post\/tonight" aria-current="page">Numbers<\/a>/, 'the Numbers tab of Posting');
   assert.match(page, new RegExp(`name="post-${memePost}-tiktok-views"`));
   assert.match(page, new RegExp(`name="post-${igPost}-instagram-views"[^>]*placeholder="300"`), 'the last number in grey');
-  assert.match(page, /TikTok · Meme · posted /);
+  assert.match(page, /Meme · TikTok · posted /);
+  assert.match(page, new RegExp(`<h2>Tonight · ${new Date(`${today()}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}</h2>`));
+  assert.match(page, /<span>Followers <small>total<\/small><\/span>/, 'what each number counts');
+  assert.match(page, /<span>Link clicks <small>today<\/small><\/span>/);
+  assert.match(page, /name="app_downloads"/, 'the app\'s downloads of the day, on the same form');
+  assert.match(page, /<h2 id="dl-h">Downloads this month<\/h2>/);
+  assert.equal([...page.matchAll(/<button class="primary">/g)].length, 1, 'one Spectrum button on Numbers: Save');
   assert.match(page, new RegExp(`name="acct-${meme}-followers"`));
   assert.match(page, new RegExp(`name="acct-${alina}-link_clicks"`));
   assert.match(page, /@alina\.eats · Instagram · nothing typed yet/);
   assert.match(page, new RegExp(`<input type="date" name="day" value="${today()}"`));
-  assert.match(await get('/to-post'), /<a class="button" href="\/to-post\/tonight">Tonight&#39;s numbers<\/a>|<a class="button" href="\/to-post\/tonight">Tonight's numbers<\/a>/);
+  assert.match(await get('/to-post'), /<a href="\/to-post\/tonight" >Numbers<\/a>/, 'one click from To post');
 });
 
 test('one Save: the posts\' numbers and the accounts\' day; empty fields save nothing', async () => {
@@ -112,4 +122,27 @@ test('the grey hint is each number\'s last known value, even when the last time 
   const page = await get('/to-post/tonight');
   assert.match(page, new RegExp(`name="post-${memePost}-tiktok-views"[^>]*placeholder="1,200"`));
   assert.match(page, new RegExp(`name="post-${memePost}-tiktok-likes"[^>]*placeholder="90"`));
+});
+
+test('the app downloads of the day, typed with the rest; the other numbers of the day stay', async () => {
+  downloads.save({ day: today(), downloads: '10', store_visits: '300', signups: '4', source: 'asc', note: 'from the queue' }, 2);
+  let r = await post('/to-post/tonight', { day: today(), app_downloads: '52' });
+  assert.equal(msg(r), 'Saved: the downloads.');
+  const d = downloads.get(today());
+  assert.deepEqual([d.downloads, d.store_visits, d.signups, d.vouchers, d.source, d.note], [52, 300, 4, null, 'asc', 'from the queue']);
+  r = await post('/to-post/tonight', { day: today(), app_downloads: '', [`acct-${meme}-vouchers`]: '3' });
+  assert.equal(msg(r), 'Saved: 1 account.');
+  assert.equal(downloads.get(today()).downloads, 52, 'empty leaves the day as it is');
+  r = await post('/to-post/tonight', { day: today(), app_downloads: 'many' });
+  assert.equal(r.status, 400);
+  assert.match(await r.text(), /Downloads: type a whole number/);
+  assert.match(await get('/to-post/tonight'), /name="app_downloads" inputmode="numeric" maxlength="12" value="52"/);
+  downloads.remove(today());
+});
+
+test('the days still to type, as ranges', () => {
+  assert.equal(dayRanges(['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-05']), '1-3 Oct, 5 Oct');
+  assert.equal(dayRanges(['2026-10-07', '2026-10-06', '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05']), '1-7 Oct');
+  assert.equal(dayRanges(['2026-09-30', '2026-10-01']), '30 Sept-1 Oct'.replace('Sept', new Date('2026-09-30T12:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })));
+  assert.equal(dayRanges([]), '');
 });

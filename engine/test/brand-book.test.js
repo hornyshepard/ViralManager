@@ -52,7 +52,7 @@ test('the kit: colours, typefaces, the face as the monogram, the name and where 
   for (const t of not) assert.ok(!book.asksForKit(t), t);
 });
 
-test('the Brand book tab shows the kit and the chapters, next to the Precedents tab', async () => {
+test('the Brand book shows the kit and the chapters, one link from the Brand brain', async () => {
   const server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   try {
@@ -61,13 +61,13 @@ test('the Brand book tab shows the kit and the chapters, next to the Precedents 
     const cookie = r.headers.get('set-cookie').split(';')[0];
     const get = u => fetch(`${base}${u}`, { redirect: 'manual', headers: { cookie } });
     const pageText = await (await get('/brand/book')).text();
-    assert.match(pageText, /<nav class="tabs" aria-label="Section"><a href="\/brand" ?>Precedents<\/a><a href="\/brand\/book" aria-current="page">Brand book<\/a><\/nav>/);
-    assert.match(pageText, /It is not a precedent, so it never decides how a save is adapted or produced\./);
+    assert.match(pageText, /<a class="crumb" href="\/brand">← Brand brain<\/a>/, 'a way back to the Brand brain');
+    assert.match(pageText, /Knowledge, not a precedent: a job takes only what it needs\./);
     assert.match(pageText, /<b>Pink<\/b> #FF2F89/);
     assert.match(pageText, /src="\/static\/feedme\/face\.svg"/);
     assert.match(pageText, /src:url\('\/static\/fonts\/LilitaOne-Regular\.ttf'\)/);
     assert.match(pageText, /<summary><b>Imagery<\/b> <span class="muted small">p\. 21-24, 36-37<\/span><\/summary>/);
-    assert.match(await (await get('/brand')).text(), /<a href="\/brand" aria-current="page">Precedents<\/a><a href="\/brand\/book" ?>Brand book<\/a>/);
+    assert.match(await (await get('/brand')).text(), /<a class="button" href="\/brand\/book">Brand book<\/a>/, 'one link from the Brand brain');
     const j = await (await get('/brand/book.json')).json();
     assert.equal(j.colours.pink, '#FF2F89');
     assert.equal(j.fonts.display.url, '/static/fonts/LilitaOne-Regular.ttf');
