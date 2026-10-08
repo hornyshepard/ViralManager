@@ -191,7 +191,7 @@ html.vt .header::before { background: var(--paper); }
 .tabs a { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--g1); font: var(--t-14); color: var(--muted); text-decoration: none; white-space: nowrap;
   transition: color var(--dur-1) var(--ease-out); }
 .tabs a[aria-current] { color: var(--ink); }
-.tabs a[aria-current]::after { content: ''; position: absolute; left: var(--g1); right: var(--g1); bottom: 0; height: 2px; border-radius: 2px; background: var(--ink); }
+.tabs a[aria-current]::after { content: ''; position: absolute; left: var(--g1); right: var(--g1); bottom: 0; height: 2px; border-radius: 2px; background: var(--selected); }
 
 /* phone: a sheet under the bar */
 .sheet { display: none; }
@@ -581,7 +581,7 @@ form.busy button { opacity: .6; pointer-events: none; }
 .look-row { display: flex; flex-direction: column; gap: var(--s3); }
 .look-group { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: start; gap: var(--s3); }
 .look-group-name { display: flex; flex-direction: column; justify-content: center; min-height: 40px; font-size: var(--fs-xs); line-height: 1.25; color: var(--muted); }
-.look-group-name small { font-size: inherit; opacity: .75; }
+.look-group-name small { font-size: inherit; }
 .look-chips { display: flex; flex-wrap: wrap; gap: 10px; }
 /* The stage: a dim, faintly coloured frame (the Figma flow art under a graphite veil), its crop a little different on
    each chip, like stills from different videos. */
@@ -599,8 +599,8 @@ form.busy button { opacity: .6; pointer-events: none; }
 .look-chip kbd { min-width: 22px; height: 22px; padding: 0 6px; border: 0; box-shadow: none; font-size: 11px; color: inherit; background: oklch(100% 0 0 / .16); }
 .look-chip[data-stage="light"] kbd { background: oklch(23.5% 0 0 / .07); }
 .look-chip kbd.on { background: oklch(100% 0 0 / .3); }
-/* chosen: an ink ring with a little air, so it reads apart from the focus ring (further out) */
-.look-chip[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink); }
+/* chosen: an indigo ring with a little air (--ring-selected), so it reads apart from the focus ring (further out) */
+.look-chip[aria-pressed="true"] { box-shadow: var(--ring-selected); }
 .look-chip:focus-visible { outline-offset: 5px; }
 /* Brand: last and quieter until it is the one chosen */
 .look-group.quiet .look-chip:not([aria-pressed="true"]) { opacity: .6; transition: opacity var(--dur-2) ease; }
@@ -691,7 +691,7 @@ body:has(> .live-note:not([hidden])) .look-toast { bottom: calc(68px + env(safe-
   color: var(--ink); text-decoration: none; transition: box-shadow var(--dur-2) ease, transform var(--dur-2) var(--ease-out); }
 .r-thumb { position: relative; width: 84px; aspect-ratio: 240 / 426; border-radius: 10px; background: var(--sunken) no-repeat 33.33% 0 / 405% auto; overflow: hidden; }
 .r-thumb.art { background: var(--paper) var(--art-tiles) no-repeat; background-size: 300%; }
-.r-tag { position: absolute; left: 6px; top: 6px; padding: 2px 6px; border-radius: 5px; font-size: var(--fs-xs); color: var(--white); background: oklch(0% 0 0 / .45); }
+.r-tag { position: absolute; left: 6px; top: 6px; padding: 2px 6px; border-radius: 5px; font-size: var(--fs-xs); color: var(--white); background: oklch(0% 0 0 / .62); }
 .r-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 2px 4px 2px 0; }
 .r-who { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); font-size: var(--fs-sm); }
 .r-who b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -897,6 +897,7 @@ html:not(.fx) .copy-btn { display: none; }
   transition: opacity .2s, transform .2s, filter .2s; }
 .copy-btn .i-check, .copy-btn.done .i-copy { opacity: 0; transform: scale(.7); filter: blur(2px); }
 .copy-btn.done .i-check { opacity: 1; transform: none; filter: none; color: var(--ok); }
+@media (pointer: coarse) { .copy-btn { width: 44px; min-height: 44px; } }
 
 /* Every other tick box (a table's row ticks, a form's options): the same 18px box and, ticked, a solid indigo box with a
    white tick, drawn with the page instead of the browser's blue (Option B: ticks are indigo; no Spectrum, no black). */
@@ -957,7 +958,7 @@ kbd.on { transform: translateY(1px); box-shadow: none; background: var(--sunken)
 .swatches input { position: absolute; opacity: 0; pointer-events: none; }
 .swatches label { display: block; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; background: var(--c); box-shadow: inset 0 0 0 1px oklch(0% 0 0 / .08);
   transition: box-shadow .15s; }
-.swatches input:checked + label { box-shadow: 0 0 0 2px var(--white), 0 0 0 3.5px var(--ink); }
+.swatches input:checked + label { box-shadow: var(--ring-selected); }
 .swatches input:focus-visible + label { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
 
 /* badge: tinted labels, one per brand hue (fill L 95.5% / C .035, text L 50% / C .14) */
@@ -1199,6 +1200,7 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 @media (max-width: 720px) {
   .hook { font-size: var(--fs-xl); }
   .auth-card .statement { font-size: 72px; }
+  .card { padding: var(--g2); } /* 16 inside a card on a phone */
   .grid-form, .grid2 { grid-template-columns: 1fr; } .grid-form .span2 { grid-column: auto; }
   .grid-form.metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid3 { gap: var(--s2); }

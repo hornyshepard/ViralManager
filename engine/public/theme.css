@@ -61,6 +61,9 @@
   /* "Vetto points at this": a suggestion's tint, the count badge, the focus ring, a tick */
   --tint: oklch(97.4% 0.014 274); --tint-ink: oklch(42% 0.17 274); --tint-line: oklch(48.3% 0.289 274.2 / .16);
   --focus-ring: var(--v-indigo);
+  /* the chosen one (a tab, a chip, a look, an account): indigo, never black (review of B, #9) */
+  --selected: var(--v-indigo);
+  --ring-selected: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--selected);
   --focus: 0 0 0 3px oklch(48.3% 0.289 274.2 / .18);   /* a field's focus glow */
 
   /* data: one solid colour on one scale (validated with the dataviz palette script, 4.4:1 on white), a hairline for 1× */
