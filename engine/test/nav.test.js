@@ -66,6 +66,12 @@ test('each page marks its place, in the bar and at the bottom', async () => {
   }
   assert.match(topnav(await get('/units', admin)), /<a class="nav-link on" href="\/units" aria-current="page">/);
   assert.match(topnav(await get('/units/999999', admin)), /<a class="nav-link on" href="\/units" aria-current="true">/);
+  // Ideas' own addresses (routes/ideas.js): the list and an idea's page mark Ideas too.
+  for (const page of ['/ideas', '/ideas?show=ready', '/ideas/999999']) {
+    const t = await get(page, admin);
+    assert.deepEqual(current(topnav(t)), ['/units'], `${page} marks Ideas in the bar`);
+    assert.deepEqual(current(tabbar(t)), ['/units'], `${page} marks Ideas at the bottom`);
+  }
   // a test page or a setting is not a place: nothing is marked
   for (const page of ['/sprints', '/learnings', '/help']) assert.deepEqual(current(topnav(await get(page, admin))), [], page);
 });

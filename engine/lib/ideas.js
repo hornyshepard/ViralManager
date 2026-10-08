@@ -1,0 +1,246 @@
+// Ideas (Option B, 8 Oct 2026): one idea is one save and everything made from it, the plan, the pieces, the ads and
+// the results. The old "Content units" (routes/units.js, /units/:id) stay as they are; this file only reads.
+// - list(): every save in use, with a poster, one state chip and where it came from (the Ideas page);
+// - idea(): one save on its page: the path (Saved · Planned · Made · Posted · Results), the plans, the pieces, the
+//   results, and the one next step, read from the data.
+// One number per thing, shared with the page it links to: "ready" is posted.toPost()'s set (done, not posted), "to
+// approve" is batch.readyDrafts() plus pictures that wait for a yes, a plan "needs footage" as on Now (next.openPlans).
+import { one, all, json } from './db.js';
+import * as production from './production.js';
+import * as batch from './batch.js';
+import * as posted from './posted.js';
+import * as ads from './ads.js';
+import * as social from './social-accounts.js';
+import * as plans from './account-plans.js';
+import { deepOf, ROUTE_LABEL } from './adapt.js';
+import { pictureFile } from './videopack.js';
+import { openPlans, isPosted, at } from './next.js';
+import { BRANDING } from './claude.js';
+import { look as lookNamed, pieceLook } from './text-looks.js';
+
+// The one-line ways to adapt a save that the analysis writes are "spins" (vetto-brand, 8 Oct 2026; review of B, #7):
+// "Idea" is only the place, a save and everything made from it.
+export const ONE_LINER = { one: 'spin', many: 'spins' };
+// A save with nothing planned or made is "older" after this many days: it folds under the active ones.
+export const OLDER_DAYS = 7;
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const firstLine = t => String(t || '').split('\n')[0].trim();
+const day = s => (at(s) ? new Date(at(s)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
+const PLATFORM = { instagram: 'Instagram', web: 'Web', tiktok: 'TikTok' };
+
+// The stages, in the order of the filter. A save has exactly one: what it waits on, closest to a post first.
+export const STAGES = {
+  ready: 'Ready', making: 'Making', approve: 'To approve', footage: 'Needs footage', failed: 'Failed', fix: 'Needs a fix',
+  posted: 'Posted', plan: 'Planned', new: 'New',
+};
+export const FILTERS = [['active', 'Active'], ['footage', 'Needs footage'], ['approve', 'To approve'], ['ready', 'Ready'], ['posted', 'Posted']];
+
+// A save's poster: the middle frame of its contact sheet (lib/videopack.js: a 4x3 grid of 240x426 cells, 4 px apart),
+// cropped in CSS; a photo post's sheet is its first slide, shown whole. An ads-library save shows its picture.
+export function posterOf(i, pack = json(i?.pack, null)) {
+  if (pack && !pack.failed && pack.sheets?.hook) {
+    return { src: `/radar/${pack.from_item || i.id}/media/${pack.sheets.hook}`, cell: !['photo', 'slides'].includes(pack.kind) };
+  }
+  const pic = pictureFile(i.id);
+  return pic ? { src: `/radar/${i.id}/media/${pic}`, cell: false } : null;
+}
+
+export const titleOf = (i, a = json(i?.analysis, null) || {}) => firstLine(a.format_name) || firstLine(i.title) || i.author_name || `Save #${i.id}`;
+export const sourceOf = i => [i.author_name, i.signal === 'library' ? 'Ads library' : PLATFORM[i.platform] || 'TikTok', day(i.created_at)].filter(Boolean).join(' · ');
+
+// A piece rendering now (or its shot list being written): "Making" is only ever this (review of B, #19).
+const rendering = p => ['running', 'writing'].includes(p.status) || p.script_status === 'pending';
+const replaced = (p, ps) => ps.some(q => q.id > p.id && q.status === 'done' && q.kind === p.kind && (q.adaptation ?? null) === (p.adaptation ?? null));
+
+// What the whole page needs once: the saves, their pieces, the posts made by hand, the drafts that can be approved.
+function load() {
+  const items = all(`SELECT * FROM radar_items WHERE status != 'archived' ORDER BY id DESC`);
+  const prods = all('SELECT * FROM productions WHERE radar_item_id IS NOT NULL ORDER BY id');
+  const marked = new Set(all('SELECT DISTINCT production_id AS id FROM manual_posts').map(r => r.id));
+  const approvable = new Set(batch.readyDrafts().map(p => p.id));
+  const open = Map.groupBy(openPlans(items, prods, a => deepOf(a)), x => x.save.id);
+  return { items, bySave: Map.groupBy(prods, p => p.radar_item_id), marked, approvable, open };
+}
+
+// One save's counts and stage.
+function stateOf(i, ctx) {
+  const a = json(i.analysis, null) || {};
+  const ps = ctx.bySave.get(i.id) || [];
+  const done = ps.filter(p => p.status === 'done');
+  const ready = done.filter(p => !isPosted(p, ctx.marked));
+  const postedN = done.length - ready.length;
+  const approve = ps.filter(p => p.status === 'pictures' || ctx.approvable.has(p.id));
+  const open = ctx.open.get(i.id) || [];
+  const deep = deepOf(a).length;
+  const oneLiners = (a.adaptations || []).filter(x => !x?.deep).length;
+  const failed = ps.filter(p => p.status === 'error' && !replaced(p, ps));
+  const fix = ps.filter(p => p.kind === 'generate' && p.status === 'draft' && (p.script_status === 'error'
+    || (p.script_status === 'done' && !ctx.approvable.has(p.id))));
+  const c = { pieces: ps.length, ready: ready.length, posted: postedN, approve: approve.length, deep, oneLiners,
+    open: open.length, footage: open.filter(x => x.material).length, failed: failed.length, fix: fix.length };
+  const key = c.ready ? 'ready' : ps.some(rendering) ? 'making' : c.approve ? 'approve' : c.footage ? 'footage'
+    : c.failed ? 'failed' : c.fix ? 'fix' : c.posted ? 'posted' : c.open || deep || ps.length ? 'plan' : 'new';
+  const label = key === 'ready' ? `${c.ready} ready` : key === 'plan' && (c.open || deep) ? plural(c.open || deep, 'plan')
+    : key === 'new' ? (i.analysis_status === 'pending' ? 'Reading it' : oneLiners ? plural(oneLiners, ONE_LINER.one, ONE_LINER.many) : 'New')
+    : STAGES[key];
+  const tone = { ready: 'ok', posted: 'ok', approve: 'warn', footage: 'warn', fix: 'warn', failed: 'bad' }[key] || '';
+  // The last thing that happened to it: the save, a piece, a plan.
+  const last = Math.max(at(i.created_at), ...ps.map(p => Math.max(at(p.created_at), at(p.finished_at))), ...open.map(x => x.at));
+  const older = key === 'new' && Date.now() - at(i.created_at) > OLDER_DAYS * 86400000;
+  return { key, label, tone, counts: c, last, older };
+}
+
+// The Ideas page: every save with something on it beyond the save (a spin, a plan, a piece), newest activity
+// first. A save with nothing yet stays in the Radar, where it is adapted; an account study shows once a piece is made.
+export function list() {
+  const ctx = load();
+  return ctx.items.map(i => ({ i, s: stateOf(i, ctx) }))
+    .filter(({ i, s }) => s.counts.pieces || (i.signal !== 'study' && (s.counts.deep || s.counts.open || s.counts.oneLiners)))
+    .map(({ i, s }) => ({ id: i.id, title: titleOf(i), source: sourceOf(i), poster: posterOf(i), ...s }))
+    .sort((x, y) => y.last - x.last || y.id - x.id);
+}
+
+// The counts on the filter, from the same list the grid shows, so a chip and its filter always agree.
+export function filterCounts(rows) {
+  const active = rows.filter(r => !r.older);
+  return Object.fromEntries(FILTERS.map(([k]) => [k, k === 'active' ? active.length : rows.filter(r => r.key === k).length]));
+}
+export const shown = (rows, filter) => (filter === 'active' ? rows.filter(r => !r.older) : rows.filter(r => r.key === filter));
+
+// ---------------------------------------------------------------- one idea
+const SHORT_BRANDING = { human: 'Human', light: 'Light', branded: 'Branded' };
+// "TikTok Classic · Human · 7 s": how a piece looks and how long it is, read from the piece (review of B, #12).
+export function settingsOf(p) {
+  const out = json(p.outputs, []);
+  const len = p.kind === 'carousel' ? plural(out.filter(o => o.slide).length || (json(p.slides, []) || []).length, 'slide')
+    : p.kind === 'static' ? 'Static' : Number(p.duration) > 0 ? `${Math.round(Number(p.duration))} s` : '';
+  const brand = SHORT_BRANDING[production.brandingOf(p)] || '';
+  return [p.kind === 'carousel' || p.kind === 'static' ? '' : lookNamed(pieceLook(p)).label, brand, len].filter(Boolean).join(' · ');
+}
+
+// A piece's chip, in the glossary's words.
+export function pieceState(p, { ready, posted: wasPosted, approvable }) {
+  if (wasPosted) return { label: 'Posted', tone: 'ok' };
+  if (ready) return { label: p.publish_id ? 'In TikTok drafts' : 'Ready', tone: 'ok' };
+  if (p.status === 'pictures') return { label: 'Pictures to approve', tone: 'warn' };
+  if (rendering(p)) return { label: 'Making', tone: '' };
+  if (approvable) return { label: `To approve · $${batch.costOf(p).toFixed(2)}`, tone: 'warn' };
+  if (p.status === 'error') return { label: 'Failed', tone: 'bad' };
+  if (p.status === 'draft') return { label: p.script_status === 'error' ? 'Needs a fix' : 'Not made yet', tone: p.script_status === 'error' ? 'warn' : '' };
+  return { label: p.status, tone: '' };
+}
+
+// The steps, in words. The step it is on is named by what happens there ("To post"), never shown as done (review #8).
+const STEPS = [['saved', 'Saved', 'Save'], ['planned', 'Planned', 'To plan'], ['made', 'Made', 'To make'], ['posted', 'Posted', 'To post'], ['results', 'Results', 'To measure']];
+export function pathOf(c, hasNumbers) {
+  const done = { saved: true, planned: c.deep > 0 || c.open > 0 || c.pieces > 0, made: c.ready + c.posted > 0, posted: c.posted > 0, results: hasNumbers };
+  const now = STEPS.findIndex(([k]) => !done[k]);
+  return STEPS.map(([k, doneLabel, nowLabel], n) => ({ key: k, label: n === now ? nowLabel : doneLabel, state: done[k] ? 'done' : n === now ? 'now' : 'later' }));
+}
+
+// The accounts to make a piece for, each with today's pace: posted today, waiting in To post, still short. The one
+// shortest today is suggested (the decision of 8 Oct: the account is chosen at "Make it"); else the person's last one.
+export function accountsToday(userId = null) {
+  const list = social.list();
+  if (!list.length) return [];
+  const today = posted.postedTodayBy();
+  const waiting = new Map();
+  for (const x of posted.toPost()) if (x.account) waiting.set(x.account.id, (waiting.get(x.account.id) || 0) + 1);
+  const rows = list.map(a => {
+    const target = Number(a.daily_target) || 0;
+    const t = today.get(a.id) || 0;
+    const w = waiting.get(a.id) || 0;
+    return { account: a, target, today: t, waiting: w, short: Math.max(0, target - t - w), starts: plans.settingsLine(plans.startsFrom(a.id)) };
+  });
+  const most = Math.max(...rows.map(r => r.short));
+  const last = userId ? all('SELECT account_id id FROM productions WHERE created_by = ? AND account_id IS NOT NULL ORDER BY id DESC LIMIT 1', userId)[0]?.id : null;
+  const pick = most > 0 ? rows.find(r => r.short === most) : rows.find(r => r.account.id === last) || null;
+  return rows.map(r => ({ ...r, suggested: r === pick }));
+}
+
+// The plans of a save: the ones saved (adapt.deepOf) and the last one in the chat while it is not saved. Each says how
+// it is made, what it needs, what was made from it, and the chat message that makes it for free when it is built on
+// the original video (POST /radar/:id/chat/:mid/make, with the account).
+function plansOf(i, a, ps, open) {
+  const msgs = all(`SELECT id, saved_as, plan, created_at FROM adapt_messages WHERE radar_item_id = ? AND role = 'assistant' AND plan IS NOT NULL ORDER BY id`, i.id);
+  const savedMsg = new Map(msgs.filter(m => m.saved_as !== null).map(m => [m.saved_as, m.id]));
+  const out = deepOf(a).map(({ x, n }) => {
+    const o = open.find(p => p.saved && p.n === n);
+    return { key: `a${n}`, n, title: firstLine(x.title) || `Plan ${n + 1}`, route: x.route || '', how: ROUTE_LABEL[x.route] || '', goal: x.funnel || '',
+      open: Boolean(o), material: Boolean(o?.material), what: o?.what || '', made: ps.filter(p => p.adaptation === n),
+      mid: x.route === 'original' ? savedMsg.get(n) ?? null : null, href: `/radar/${i.id}#adaptation-${n + 1}` };
+  });
+  const chat = open.find(p => !p.saved);
+  if (chat) {
+    const m = msgs.findLast(x => x.saved_as === null);
+    const x = json(m?.plan, null) || {};
+    out.push({ key: `m${m?.id}`, n: null, title: chat.title, route: chat.route, how: ROUTE_LABEL[chat.route] || '', goal: x.funnel || '', open: true,
+      material: chat.material, what: chat.what, made: [], mid: chat.route === 'original' ? m?.id ?? null : null, href: chat.href, unsaved: true });
+  }
+  return out;
+}
+
+export function idea(id) {
+  const ctx = load();
+  const i = ctx.items.find(x => x.id === Number(id));
+  if (!i) return null;
+  const a = json(i.analysis, null) || {};
+  const state = stateOf(i, ctx);
+  const u = ads.unit(i.id);
+  const ps = ctx.bySave.get(i.id) || [];
+  const pieces = u.pieces.map(x => {
+    const done = x.p.status === 'done';
+    const wasPosted = done && isPosted(x.p, ctx.marked);
+    const numbers = wasPosted ? posted.latest(x.id) || posted.latest(x.id, 'instagram') : null;
+    return { ...x, account: social.pieceAccount(x.p), settings: settingsOf(x.p), posted: wasPosted, ready: done && !wasPosted, numbers,
+      state: pieceState(x.p, { ready: done && !wasPosted, posted: wasPosted, approvable: ctx.approvable.has(x.id) }) };
+  }).sort((x, y) => Number(y.ready) - Number(x.ready) || y.id - x.id);
+  const planList = plansOf(i, a, ps, ctx.open.get(i.id) || []);
+  const results = pieces.filter(x => x.posted);
+  const hasNumbers = results.some(x => x.numbers);
+  const adSets = one(`SELECT COUNT(*) n FROM ad_suggestions WHERE radar_item_id = ? AND status = 'done'`, i.id).n;
+  return { i, a, pack: json(i.pack, null), title: titleOf(i, a), source: sourceOf(i), poster: posterOf(i), ...state,
+    pieces, plans: planList, results, hasNumbers, adSets, oneLiners: state.counts.oneLiners, path: pathOf(state.counts, hasNumbers) };
+}
+
+// The one next step on an idea's page, from the data, closest to a post first. { label, why, href | make, button }.
+// Approving a spend and the pictures' yes are Dumitru's (admin); the others see who has it.
+export function nextFor(d, { admin = true } = {}) {
+  const ready = d.pieces.filter(x => x.ready);
+  if (ready.length) {
+    const x = ready[0];
+    return { label: `Post #${x.id}${ready.length > 1 ? ` and ${ready.length - 1} more` : ''}`, why: `${firstLine(x.title)}${x.account ? `, for ${x.account.name}` : ''}. It is in the queue.`,
+      href: '/to-post', button: 'Open the queue' };
+  }
+  const pics = d.pieces.find(x => x.p.status === 'pictures');
+  if (pics && admin) return { label: `Look at the pictures of #${pics.id}`, why: 'The clips are paid only after your yes.', href: `/productions/${pics.id}#pictures`, button: 'Look' };
+  const making = d.pieces.find(x => rendering(x.p));
+  if (making) return { label: `#${making.id} is being made`, why: 'It shows here when it is done. Nothing to do.', href: `/productions/${making.id}`, button: 'Open it', quiet: true };
+  const approve = d.pieces.find(x => x.state.label.startsWith('To approve'));
+  if (approve) {
+    return admin ? { label: `Approve #${approve.id}`, why: `${firstLine(approve.title)}. ${approve.state.label.split(' · ')[1]} once you approve; nothing is spent before.`, href: `/productions/${approve.id}`, button: 'Review' }
+      : { label: `#${approve.id} waits for Dumitru`, why: 'It costs money, so he approves it. Nothing to do here.', href: `/productions/${approve.id}`, button: 'Open it', quiet: true };
+  }
+  const toMake = d.plans.find(p => p.open && !p.material);
+  if (toMake) {
+    return toMake.mid ? { label: `Make “${toMake.title}”`, why: 'From the original video, with our words. Free, made on the laptop.', make: toMake, button: 'Make it' }
+      : { label: `Make “${toMake.title}”`, why: `${toMake.how ? `${toMake.how[0].toUpperCase()}${toMake.how.slice(1)}. ` : ''}Its page has the ways to make it.`, href: toMake.href, button: 'Open the plan' };
+  }
+  const footage = d.plans.find(p => p.open && p.material);
+  if (footage) return { label: `Film or send for “${footage.title}”`, why: footage.what, href: footage.href, button: 'Upload' };
+  const failed = d.pieces.find(x => x.state.tone === 'bad' || x.state.label === 'Needs a fix');
+  if (failed) return { label: `Fix #${failed.id}`, why: `${firstLine(failed.title)}: ${failed.state.label.toLowerCase()}.`, href: `/productions/${failed.id}`, button: 'Fix' };
+  const best = d.results.filter(x => x.numbers).sort((x, y) => (y.numbers.views || 0) - (x.numbers.views || 0))[0];
+  if (best) {
+    const plan = d.plans.find(p => p.n !== null && p.n === best.p.adaptation);
+    return { label: 'Make another like this', why: `#${best.id} did best here: ${posted.metricsText(best.numbers)}. Same recipe, one thing changes.`,
+      ...(plan?.mid ? { make: plan } : { href: plan?.href || `/radar/${d.i.id}#chat` }), button: 'Make another' };
+  }
+  if (d.i.analysis_status === 'pending') return { label: 'Vetto is reading the video', why: 'It takes about a minute. The page shows it when it is done.', href: `/radar/${d.i.id}`, button: 'Open the save', quiet: true };
+  if (['error', 'waiting'].includes(d.i.analysis_status)) {
+    return { label: d.i.analysis_status === 'waiting' ? 'Add a screen recording' : 'Read it again', why: d.i.analysis_status === 'waiting' ? 'The video did not download. A screen recording works.' : 'The analysis stopped.', href: `/radar/${d.i.id}`, button: 'Open the save' };
+  }
+  if (d.counts.posted) return { label: 'Add its numbers', why: 'Views and vouchers, per account, in the evening.', href: '/to-post/tonight', button: 'Add numbers' };
+  return { label: 'Plan it part by part', why: `Give each of its 4 parts a direction; Claude writes the plan (about $${batch.adaptCostOf(d.i).toFixed(2)}).`, href: `/radar/${d.i.id}#parts`, button: 'Plan it' };
+}

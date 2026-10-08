@@ -102,7 +102,7 @@ const ACCOUNT = admin => [['/connect', 'TikTok'], ['/radar/shortcut', 'iOS Short
 const testOf = path => (/^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
   : /^\/learnings/.test(path) ? 'learnings' : /^\/drops/.test(path) ? 'drops' : null);
 export const placeOf = path => (testOf(path) ? null : /^\/(radar|footage|batch)(\/|$)/.test(path) ? 'radar'
-  : /^\/(units|productions|library|statics|carousels)(\/|$)/.test(path) ? 'ideas'
+  : /^\/(units|ideas|productions|library|statics|carousels)(\/|$)/.test(path) ? 'ideas'
   : /^\/(to-post|downloads)(\/|$)/.test(path) ? 'posting' : /^\/brand(\/|$)/.test(path) ? 'brand'
   : path === '/' ? 'now' : null);
 // The ⌘K list before anything is typed: the places, the Radar tabs, what can be started. Saves and pieces come from
