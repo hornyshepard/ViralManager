@@ -17,10 +17,8 @@ for (const f of ['hypit.runtime.json', 'assets/fonts/BarlowCondensed-Bold.ttf', 
   fs.writeFileSync(path.join(hypitDir, f), 'x');
 }
 Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_AUTO_DEVELOP: 'off', APP_PASSWORD: 'test-password-only',
-  ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5', CLAUDE_MODEL: 'claude-sonnet-5', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '',
-  PUBLIC_BASE_URL: 'http://localhost:0', CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '',
+  ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: hypitDir, ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5', CLAUDE_MODEL: 'claude-sonnet-5',
+  CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '',
 });
 
 const ff = args => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args]);
@@ -228,10 +226,10 @@ test('made from the original video: the files go on top, timed to its length; th
   assert.match(svml, /<import as="audio" from="@hypit\/audio-track@1"\/>/);
   assert.match(svml, /<media-track:Item id="upload-item" media=\{upload-media\.media\} frame=\{full\} start="0s" end="7\.2s" appearance=\{look\.media\.cover\} source-audio="content"\/>/, 'the footage stays, with its sound');
   assert.match(svml, /<asset:Image id="layer-1" src="\.\.\/assets\/layer-1\.png"\/>\n {2}<space:Extent id="layer-1-extent" width="400" height="200"\/>/);
-  assert.match(svml, /<space:Frame id="layer-1-frame" within=\{vertical\} left="50%" top="7%" right="86%" bottom="17\.1%"\/>/, 'top right, clear of TikTok\'s buttons');
+  assert.match(svml, /<space:Frame id="layer-1-frame" within=\{vertical\} left="50%" top="11%" right="86%" bottom="21\.1%"\/>/, 'top right, clear of TikTok\'s header and buttons');
   assert.match(svml, /<media-track:Item id="layer-1-item" image=\{layer-1\} extent=\{layer-1-extent\} frame=\{layer-1-frame\} start="0s" end="7\.2s" appearance=\{look\.media\.layer-plain\}\/>/);
   assert.match(svml, /<pipeline:Normalize id="layer-2-media" source=\{layer-2\} video="primary-moving" audio="default"/);
-  assert.match(svml, /<media-track:Item id="layer-2-item" media=\{layer-2-media\.media\} frame=\{layer-2-frame\} start="1\.8s" end="3\.8s" appearance=\{look\.media\.layer-card\}\/>/);
+  assert.match(svml, /<media-track:Item id="layer-2-item" media=\{layer-2-media\.media\} frame=\{layer-2-frame\} start="1\.8s" end="3\.8s" appearance=\{look\.media\.layer-card-tiktok-classic\}\/>/, 'a card with a white border, not the brand\'s cream');
   assert.match(svml, /<audio:Item id="layer-2-sound" source=\{layer-2-media\.media\} start="1\.8s" end="3\.8s" playback="once" gain="0\.35" fade-in/);
   assert.match(svml, /<pipeline:Normalize id="layer-3-media" source=\{layer-3\} video="none" audio="default" span-authority="audio" clock=\{clock\}\/>/);
   assert.match(svml, /<audio:Item id="layer-3-sound" source=\{layer-3-media\.media\} start="0\.9s" end="3\.4s" playback="once" gain="1" trim-start="0\.5s" trim-end="3s"/);
@@ -239,7 +237,7 @@ test('made from the original video: the files go on top, timed to its length; th
   assert.match(svml, /<film:Track source=\{shots\.visual\}\/>\n {4}<film:Track source=\{layers\.visual\}\/>\n {4}<film:Track source=\{shots\.audio\}\/>\n {4}<film:Track source=\{layer-sound\.audio\}\/>\n {4}<film:Track source=\{words\.track\}\/>/);
   assert.ok(svml.indexOf('id="layers"') < svml.indexOf('<typo:Track id="words"'), 'the words come after the material');
   const recipes = fs.readFileSync(path.join(project, 'recipes.svs'), 'utf8');
-  assert.match(recipes, /media\.layer-card \{ stack-order: 20;[^}]*clip: rounded/);
+  assert.match(recipes, /media\.layer-card-tiktok-classic \{ stack-order: 20;[^}]*clip: rounded; radius: 28; border-width: 6; border-color: #FFFFFF;/);
   assert.match(recipes, /text\.beat \{ stack-order: 50;/, 'the words draw above the material');
 
   const page = (await get(`/productions/${pid}`)).text;
@@ -257,7 +255,7 @@ test('the layers: frames keep the file\'s proportions, out of TikTok\'s buttons;
   assert.deepEqual(at('full', 'small', 640, 360), { left: 0, top: 0, right: 100, bottom: 100 });
   assert.deepEqual(at('bottom-right', 'medium', 640, 360), { left: 34, top: 59.5, right: 86, bottom: 76 });
   assert.deepEqual(at('center', 'large', 1080, 1920), { left: 29, top: 35, right: 71, bottom: 77 }, 'a tall file is held to 42% of the height');
-  assert.deepEqual(at('top-left', 'small', 0, 0), { left: 6, top: 7, right: 42, bottom: 27.3 }, 'no size known: square');
+  assert.deepEqual(at('top-left', 'small', 0, 0), { left: 6, top: 11, right: 42, bottom: 31.3 }, 'no size known: square, below TikTok\'s header');
   const trim = hypitSource.layerParts([{ kind: 'video', src: 'x.mp4', width: 640, height: 360, start: 1, end: 3, from: 2, position: 'full', size: 'small', style: 'card', sound: false }]);
   assert.match(trim.svml, /frame=\{layer-1-frame\} start="1s" end="3s" appearance=\{look\.media\.layer-1\}\/>/, 'Hypit takes a picture\'s trim in its Recipe');
   assert.deepEqual(trim.recipes, ['media.layer-1 { stack-order: 10; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; trim-start: 60; trim-end: 120; }']);
@@ -348,13 +346,14 @@ test('a picture with the original sound: the photo covers the one in the frame, 
   assert.match(svml, /<space:Frame id="layer-1-frame" within=\{vertical\} left="18\.8%" top="11\.1%" right="46\.4%" bottom="38\.3%"\/>/, 'exactly over the photo in the frame');
   assert.match(svml, /<media-track:Item id="layer-1-item" image=\{layer-1\} extent=\{layer-1-extent\} frame=\{layer-1-frame\} start="0s" end="7\.2s" appearance=\{look\.media\.layer-fit\}\/>/, 'the photo shows whole in the place it takes');
   assert.doesNotMatch(svml, /layer-2-bg/, 'no box over the video: the frame is clean already');
-  assert.match(svml, /<asset:Font id="layer-font" src="[^"]*\/fonts\/BarlowCondensed-Bold\.ttf"/);
+  assert.match(svml, /<asset:Font id="layer-font" src="[^"]*\/fonts\/TikTokSans-Bold\.ttf" weight="700" style="normal"\/>/, 'the native typeface, not Barlow');
+  assert.doesNotMatch(svml, /BarlowCondensed/);
   assert.match(svml, /<typo:Style id="layer-2-style" recipe=\{look\.text\.layer-2\} font=\{layer-font\}>\n {4}<typo:Fill color="#020202"\/>/);
   assert.match(svml, /<typo:Area id="layer-2-words" placement=\{layer-2-frame\} style=\{layer-2-style\} start="0s" end="7\.2s"><typo:P>YOU FINDING ABOUT<typo:Break\/>THE FEEDME APP<\/typo:P><\/typo:Area>/, 'as big as the box allows, broken at a space');
   assert.match(svml, /<film:Track source=\{layers\.visual\}\/>\n {4}<film:Track source=\{layer-words\.track\}\/>\n {4}<film:Track source=\{shots\.audio\}\/>/);
   assert.doesNotMatch(svml, /source=\{words\.track\}|typo:Track id="words"/, 'no top caption');
   const recipes = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${p.id}`, 'recipes.svs'), 'utf8');
-  assert.match(recipes, /text\.layer-2 \{ stack-order: 45; size: \d+; weight: 700; line-height: 1\.02; tracking: 0\.3; align: start;/);
+  assert.match(recipes, /text\.layer-2 \{ stack-order: 45; size: \d+; weight: 700; line-height: 1\.08; tracking: 0; align: start;/);
   assert.match(recipes, /media\.layer-patch \{ stack-order: 30; fit: stretch;/);
   assert.match(recipes, /media\.layer-fit \{ stack-order: 35; fit: contain;/);
   assert.deepEqual(JSON.parse(p.layers).map(l => [l.kind, Boolean(l.cleared)]), [['photo', true], ['text', false]]);

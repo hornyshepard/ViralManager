@@ -15,9 +15,7 @@ put('20-skills/consumer-insight/notes/INS-0101.md', zettel('INS-0101', 'consumer
 put('20-skills/storytelling-content/notes/STO-0101.md', zettel('STO-0101', 'storytelling-content', 'Finalul se scrie primul'));
 
 Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off',
-  ENGINE_KB_DIR: kbDir, ENGINE_KB_SYNC: 'off', APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5',
-  CLAUDE_MODEL: 'claude-sonnet-5', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
+  ENGINE_DATA_DIR: dir, ENGINE_KB_DIR: kbDir, ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5', CLAUDE_MODEL: 'claude-sonnet-5',
 });
 
 // Claude answers by task; every prompt is kept so the test can read what each side received.

@@ -73,8 +73,12 @@ export function judge(m, expect) {
   if (expect.still) add('Movement', 'pass', 'a still picture, as planned');
   else add('Movement', frozen.length ? 'warn' : 'pass', frozen.length ? `the picture stands still at ${span(frozen)}` : 'no frozen stretch');
 
-  if (!expect.sound && !m.audio) add('Sound', 'info', 'none: the source has no sound of its own; a song adds it');
-  else if (!m.audio) add('Sound', 'warn', 'no sound track');
+  // A piece made from a photo has no sound of its own: Hypit may still write a silent track, which is expected, not a
+  // problem (it showed as "the sound track is silent" on every photo piece before 7 Oct 2026).
+  if (!expect.sound) {
+    const quiet = !m.audio || (m.silence.length && total(m.silence) >= m.duration - 0.2);
+    add('Sound', 'info', quiet ? 'none, as expected: the source has no sound of its own; a song or a TikTok sound adds it' : `present${m.silence.length ? `, silent at ${span(m.silence)}` : ''}`);
+  } else if (!m.audio) add('Sound', 'warn', 'no sound track');
   else if (m.silence.length && total(m.silence) >= m.duration - 0.2) add('Sound', 'warn', 'the sound track is silent');
   else add('Sound', m.silence.length ? 'warn' : 'pass', m.silence.length ? `silent at ${span(m.silence)}` : 'present all the way');
 

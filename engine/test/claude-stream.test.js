@@ -7,11 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-stream-'));
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5',
-  CLAUDE_MODEL: 'claude-sonnet-5', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5', CLAUDE_MODEL: 'claude-sonnet-5' });
 
 const sent = [];
 let reply = null;
@@ -74,8 +70,10 @@ test('a streamed answer that still hits the limit, or an error in the stream, is
 });
 
 test('the long calls use the stream and medium effort', () => {
-  const src = fs.readFileSync(new URL('../lib/claude.js', import.meta.url), 'utf8');
-  for (const task of ['adapt', 'adapt_chat', 'ads', 'iterate']) {
+  // The prompts live in lib/prompts/ since lib/claude.js was split (7 Oct 2026).
+  const dir = new URL('../lib/prompts/', import.meta.url);
+  const src = fs.readdirSync(dir).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(new URL(f, dir), 'utf8')).join('\n');
+  for (const task of ['adapt_chat', 'ads', 'iterate']) {
     const call = new RegExp(`\\{ maxTokens: (\\d+), effort: 'medium', timeoutMs: 600000,[^}]*task: '${task}' \\}`).exec(src);
     assert.ok(call, `${task} asks for medium effort with ten minutes`);
     assert.ok(Number(call[1]) > 16000, `${task} streams`);

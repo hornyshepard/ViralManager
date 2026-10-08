@@ -25,6 +25,8 @@ import path from "node:path";
 import { canonicalize, defineEndpointPackage } from "@hypit/hypit/endpoint-kit";
 import { generationTypes, sealGeneratedAudioSet, sealGeneratedImageSet, sealGeneratedVideoSet } from "@hypit/hypit/generation";
 import { SPEECH, inlineAudio, speechInput, speechSupport, tagWords, wordTimings } from "./speech.js";
+import { nanoSupport, seedanceSupport } from "./support.js";
+import { longPost } from "./post.js";
 
 export const providerModule = { name: "@feedme/provider-cloudflare", version: "1" };
 
@@ -35,47 +37,11 @@ const SEEDANCE = [
   ["seedance-2", "bytedance/seedance-2.0", "https://developers.cloudflare.com/ai/models/bytedance/seedance-2.0/", "see the model page"],
 ].map(([name, model, page, rate]) => ({ capability: { module: { name: "@hypit/seedance", version: "1" }, name }, model, page, rate }));
 
-const NANO_RATIOS = ["1:1", "3:2", "2:3", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"];
-const SEEDANCE_RATIOS = ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "9:21"];
 // Required by Cloudflare's Seedance schema; not author choices in the Model.
 const SEEDANCE_CONSTANTS = { fps: 24, camera_fixed: false, watermark: false };
 
-const ports = request => request.constraints.ports;
 const first = (p, name) => p[name]?.[0];
 const media = (p, name) => (p[name] || []).filter(v => v && typeof v === "object" && v.artifact);
-const pending = (request, name) => (request.pendingInputs || []).some(s => s.input === name);
-const unsupported = reason => ({ status: "unsupported", reason });
-const supported = { status: "supported" };
-
-function nanoSupport(request) {
-  const p = ports(request);
-  const refs = (p.images || []).length + (request.pendingInputs || []).filter(s => s.input === "images").length;
-  if (refs > 3) return unsupported(`Cloudflare's Nano Banana Pro takes at most 3 reference images, not ${refs}`);
-  const ratio = String(first(p, "aspectRatio") ?? "");
-  if (!NANO_RATIOS.includes(ratio)) return unsupported(`Cloudflare's Nano Banana Pro does not take the aspect ratio "${ratio}"`);
-  if (String(first(p, "outputFormat")) !== "jpg") return unsupported("Cloudflare's Nano Banana Pro returns JPEG only: request output-format=\"jpg\"");
-  return supported;
-}
-
-function seedanceSupport(request) {
-  const p = ports(request);
-  const duration = Number(first(p, "duration"));
-  if (!Number.isInteger(duration) || duration < 4 || duration > 12) return unsupported(`Cloudflare's Seedance renders 4-12 whole seconds, not ${first(p, "duration")}`);
-  const resolution = String(first(p, "resolution"));
-  if (!["480p", "720p"].includes(resolution)) return unsupported(`Cloudflare's Seedance renders 480p or 720p, not ${resolution}`);
-  const ratio = String(first(p, "aspectRatio") ?? "");
-  if (!SEEDANCE_RATIOS.includes(ratio)) return unsupported(`Cloudflare's Seedance does not take the aspect ratio "${ratio}"`);
-  if (first(p, "webSearch") === true) return unsupported("Cloudflare's Seedance has no web search");
-  for (const port of ["referenceVideo", "referenceAudio"]) {
-    if ((p[port] || []).length || pending(request, port)) return unsupported(`This Provider does not send ${port} to Cloudflare yet`);
-  }
-  const refs = (p.referenceImage || []).length + (request.pendingInputs || []).filter(s => s.input === "referenceImage").length;
-  if (refs > 4) return unsupported(`Cloudflare's Seedance takes at most 4 reference images, not ${refs}`);
-  const frames = (p.firstFrame || []).length || pending(request, "firstFrame");
-  if (refs && frames) return unsupported("Cloudflare's Seedance takes either a first frame or reference images, not both");
-  if ((p.lastFrame?.length || pending(request, "lastFrame")) && !frames) return unsupported("A last frame needs a first frame");
-  return supported;
-}
 
 async function dataUri(context, artifact) {
   const bytes = await context.resources.get(artifact.resource);
@@ -130,10 +96,12 @@ export function createCloudflareProvider(options) {
     await context.reportProgress?.({ phase: `Generating with ${model} (one synchronous call, no retry)` });
     let response;
     try {
-      response = await fetcher(endpoint, {
-        method: "POST", headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
-        body: JSON.stringify({ model, input }), signal: AbortSignal.timeout(timeoutMs),
-      });
+      const headers = { authorization: `Bearer ${secret}`, "content-type": "application/json" };
+      const body = JSON.stringify({ model, input });
+      // Not Node's fetch: it gives up after 300 s whatever the timeout (post.js). A test's own fetch is used as given.
+      response = options.fetch
+        ? await fetcher(endpoint, { method: "POST", headers, body, signal: AbortSignal.timeout(timeoutMs) })
+        : await longPost(endpoint, { headers, body, timeoutMs });
     } catch (e) {
       throw new Error(`Cloudflare ${model}: no answer (${e.name === "TimeoutError" ? `timed out after ${Math.round(timeoutMs / 1000)} s; the remote outcome is unknown and may be billed` : e.message})`);
     }

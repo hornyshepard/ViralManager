@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { config } from '../lib/config.js';
+import { config, modes } from '../lib/config.js';
 import { one, all, run, tx, json, TERRITORIES, MECHANISMS } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, options, statusPill, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
@@ -8,7 +8,8 @@ import { upload } from './sprints.js';
 import * as jobs from '../lib/jobs.js';
 import path from 'node:path';
 import fs from 'node:fs';
-import { PACK_DIR, toolStatus } from '../lib/videopack.js';
+import { PACK_DIR, PICTURE_FILE, toolStatus, pictureFile } from '../lib/videopack.js';
+import * as parts from '../lib/parts.js';
 import * as clean from '../lib/clean.js';
 import { cleanBox } from './clean.js';
 import { limit } from '../lib/ratelimit.js';
@@ -17,26 +18,30 @@ import * as patterns from '../lib/patterns.js';
 import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor, originalForm, brandingSelect } from './productions.js';
 import { carouselsFor, startForm as carouselForm } from './carousels.js';
 import * as adapt from '../lib/adapt.js';
+import { adaptSection } from './batch.js';
 import * as material from '../lib/material.js';
 import { UPLOAD_MAX_SECONDS } from '../lib/production.js';
 import * as production from '../lib/production.js';
+import * as shelf from '../lib/radar-archive.js';
 import { UPLOAD_DIR } from '../lib/config.js';
 import multer from 'multer';
 
 export const radar = Router();
-const RADAR_STATUSES = ['new', 'analyzed', 'used', 'archived'];
+// The statuses a person picks in "Edit the save". Archived has its own button and its Restore (lib/radar-archive.js).
+const RADAR_STATUSES = ['new', 'analyzed', 'used'];
 // Public Instagram reels download like TikToks; this is off only without the video tools or with ENGINE_INSTAGRAM_DOWNLOAD=off.
 const igAuto = () => toolStatus().enabled && process.env.ENGINE_INSTAGRAM_DOWNLOAD !== 'off';
-const savedMessage = r => (r.duplicate ? 'Already in the Radar'
+const savedMessage = r => (r.restored ? 'Already in the Radar. It was archived: it is back in the list.' : r.duplicate ? 'Already in the Radar'
   : r.platform === 'instagram' && !igAuto() ? 'Saved. For the video analysis, add a screen recording on its page.' : 'Saved to the Radar');
-const platformName = i => (i.platform === 'instagram' ? 'Instagram' : 'TikTok');
+const platformName = i => (i.platform === 'instagram' ? 'Instagram' : i.platform === 'web' ? 'the web' : 'TikTok');
 
 function addItem({ url, territory, mechanism, why, signal }, userId) {
   const found = String(url || '').trim().split(/\s+/).find(isRadarUrl);
   if (!found) throw new Error('That link is not a TikTok video or an Instagram post.');
   const where = detect(found);
-  const dup = one('SELECT id FROM radar_items WHERE url = ?', where.url);
-  if (dup) return { id: dup.id, duplicate: true, platform: where.platform };
+  const dup = one('SELECT id, status FROM radar_items WHERE url = ?', where.url);
+  // Saved again after it was archived: the team wants it, so it comes back.
+  if (dup) return { id: dup.id, duplicate: true, restored: shelf.restore(dup.id).length > 0, platform: where.platform };
   const r = run(`INSERT INTO radar_items (url, platform, video_id, territory, mechanism, why, signal, saved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     where.url, where.platform, where.platform === 'instagram' ? where.id : null,
     TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
@@ -58,13 +63,31 @@ radar.post('/api/radar', limit({ name: 'api', max: 60, windowMs: 60 * 1000 }), a
 });
 
 // ---------------------------------------------------------------- list
+// The archived saves, each with Restore. Put away, never deleted (lib/radar-archive.js).
+function archivedView(req) {
+  const list = shelf.archived();
+  return html`${flash(req)}
+    ${pageHead({ back: ['/radar', 'Radar'], title: 'Archived saves', lead: 'Put away, not deleted: they are out of the saves to adapt, the Radar\'s list and Home\'s numbers. Restore one to bring it back.' })}
+    ${tabs(RADAR_TABS, '/radar')}
+    <section class="card" id="archived">${list.length ? html`<div class="table-wrap"><table class="tbl"><tbody>${list.map(i => {
+      const a = json(i.analysis, {});
+      return html`<tr><td class="concept-cell"><a href="/radar/${i.id}">#${i.id} ${i.author_name || platformName(i)}</a>
+          <span class="meta">${[a.format_name, i.territory, `saved ${localTime(i.created_at)}`, `archived ${localTime(i.archived_at)}`].filter(Boolean).join(' · ')}</span></td>
+        <td class="num"><form method="post" action="/radar/${i.id}/restore"><input type="hidden" name="back" value="list"><button class="small">Restore</button></form></td></tr>`;
+    })}</tbody></table></div>` : html`<p class="muted">Nothing is archived.</p>`}</section>`;
+}
+
 radar.get('/radar', requireUser, (req, res) => {
   const t = req.query.t;
+  // The archived saves (lib/radar-archive.js) wait under their own chip, with Restore; the other lists leave them out.
+  const shelved = req.query.archived === '1';
+  if (shelved) return res.send(page(req, 'Archived saves', archivedView(req)));
   const items = t
-    ? all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE territory = ? AND r.signal != 'study' ORDER BY r.id DESC`, t)
-    : all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE r.signal != 'study' ORDER BY r.id DESC LIMIT 200`);
+    ? all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE territory = ? AND r.signal != 'study' AND r.${shelf.NOT_ARCHIVED} ORDER BY r.id DESC`, t)
+    : all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE r.signal != 'study' AND r.${shelf.NOT_ARCHIVED} ORDER BY r.id DESC LIMIT 200`);
   const pending = items.some(i => i.analysis_status === 'pending');
-  const counts = all(`SELECT territory, COUNT(*) n FROM radar_items WHERE territory IS NOT NULL GROUP BY territory ORDER BY n DESC`);
+  const counts = all(`SELECT territory, COUNT(*) n FROM radar_items WHERE territory IS NOT NULL AND ${shelf.NOT_ARCHIVED} GROUP BY territory ORDER BY n DESC`);
+  const nArchived = shelf.archivedCount();
   res.send(page(req, 'Radar', html`
     ${flash(req)}
     ${pageHead({ title: 'Radar', lead: (() => { const t = toolStatus(); return t.enabled
@@ -74,15 +97,17 @@ radar.get('/radar', requireUser, (req, res) => {
     <details class="card add" id="save" ${items.length && !req.query.add ? '' : raw('open')}><summary>Save a video <span class="muted">· paste a TikTok or Instagram link (the iOS Shortcut does it from the share sheet)</span></summary>
       <form method="post" action="/radar" class="grid-form">
         <label class="span2">TikTok or Instagram link <input name="url" type="url" ${req.query.add ? raw('autofocus') : ''} placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
-        <label>Territory <select name="territory"><option value="">–</option>${options(TERRITORIES)}</select></label>
-        <label>Mechanism <select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
-        <label class="span2">Why it is "about us" (one sentence) <input name="why" maxlength="500" required></label>
+        <label>Territory <span class="meta">The everyday moment it is about, such as 3am hunger.</span><select name="territory"><option value="">–</option>${options(TERRITORIES)}</select></label>
+        <label>Mechanism <span class="meta">What makes it work, such as a POV or a before / after.</span><select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
+        <label class="span2">Why it is "about us" (optional) <span class="meta">One sentence. Leave it empty when the video says it.</span><input name="why" maxlength="500"></label>
         <div class="span2 form-actions"><button class="primary">Save to the Radar</button></div>
       </form>
     </details>
+    ${adaptSection(items)}
     <div class="chips">
       <a href="/radar" class="${!t ? 'on' : ''}">All</a>
       ${counts.map(c => html`<a href="/radar?t=${encodeURIComponent(c.territory)}" class="${t === c.territory ? 'on' : ''}">${c.territory} · ${c.n}</a>`)}
+      ${nArchived ? html`<a href="/radar?archived=1">Archived · ${nArchived}</a>` : ''}
     </div>
     <div class="r-grid">${items.map((i, n) => {
       const a = json(i.analysis, {});
@@ -93,7 +118,7 @@ radar.get('/radar', requireUser, (req, res) => {
           ${i.platform === 'instagram' ? html`<span class="r-tag">IG</span>` : ''}</span>
         <span class="r-body">
           <span class="r-who"><b>${i.author_name || platformName(i)}</b>${i.status !== 'analyzed' || i.analysis_status === 'pending' ? statusPill(i.analysis_status === 'pending' ? 'new' : i.status) : ''}</span>
-          <span class="r-why">“${i.why}”</span>
+          ${i.why ? html`<span class="r-why">“${i.why}”</span>` : ''}
           ${i.analysis_status === 'done' ? html`<span class="r-format">${a.format_name || a.comic_mechanism || '–'}</span>` : ''}
           <span class="r-meta">${[p?.kind === 'photo' ? `photo post · ${p.slides_total} slide${p.slides_total === 1 ? '' : 's'}` : '', p?.creator ? `${p.creator.outlier}× creator` : '', p?.stats?.share_rate !== null && p?.stats?.share_rate !== undefined ? `${(p.stats.share_rate * 100).toFixed(2)}% shares` : '', i.territory || ''].filter(Boolean).join(' · ')}</span>
           ${i.duplicate_of ? html`<span class="r-meta">Same video as #${i.duplicate_of}: counted once in tensions.</span>` : ''}
@@ -112,7 +137,7 @@ radar.post('/radar', requireUser, (req, res) => {
   try {
     const r = addItem(req.body, req.user.id);
     res.redirect(r.duplicate || r.platform !== 'instagram' || igAuto()
-      ? `/radar?ok=${encodeURIComponent(r.duplicate ? 'Already in the Radar' : 'Saved. The analysis is starting.')}`
+      ? `/radar?ok=${encodeURIComponent(r.duplicate ? savedMessage(r) : 'Saved. The analysis is starting.')}`
       : `/radar/${r.id}?ok=${encodeURIComponent(savedMessage(r))}`);
   } catch (e) { res.redirect(`/radar?err=${encodeURIComponent(e.message)}`); }
 });
@@ -255,7 +280,7 @@ function adaptationsView(a, i) {
   if (!base.length) return '';
   const latest = latestByAdaptation(i.id);
   return html`<h3 id="adaptations">FeedMe adaptations</h3>
-    <p class="small muted">The strongest first, written from the Brand brain and the ADC notes. Write the shot list for one, with or without BLOB, then generate its video; or adapt your own footage or photo with it. "Adapt in detail" below writes fuller ones.</p>
+    <p class="small muted">Written by an earlier analysis. Write the shot list for one, with or without BLOB, then generate its video; or adapt your own footage or photo with it. New ones come part by part, below.</p>
     <div class="cards">${base.map(({ x, n }) => html`<div class="card adaptation-card">
       <b>${n + 1}. ${x.title}</b> ${x.mascot ? html`<span class="pill">BLOB fits</span>` : ''}<p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p>
       ${productionLine(latest[n])}
@@ -295,19 +320,43 @@ function deepCard(i, x, n, latest, uploads) {
   </article>`;
 }
 
+// The plans saved from the chat, and the adaptations the older "Adapt in detail" wrote, each with what makes it.
 function deepView(a, i) {
   const deep = adapt.deepOf(a);
+  if (!deep.length) return '';
   const latest = latestByAdaptation(i.id);
   const uploads = uploadsFor(i.id);
-  const busy = i.adapt_status === 'pending';
   return html`<section class="card" id="deep">
-    <h2>Adapted in detail</h2>
-    <p class="small muted">Each one rebuilds the original's timed beats on FeedMe's words and at its pace, from the Brand brain, the analysis, the frames, the transcript, Learnings, the slip-box and the ADC notes, and the swap test says how branded its hook is: a measure, not a judgement. One Claude call and a swap test, about $0.15.</p>
-    ${deep.length ? html`<div class="deep-list">${deep.map(({ x, n }) => deepCard(i, x, n, latest, uploads))}</div>` : ''}
-    ${busy ? html`<p class="warn-text" role="status">Working on it: ${i.adapt_stage || 'queued'}…</p>` : ''}
-    ${i.adapt_status === 'error' ? html`<p class="bad-text small">${i.adapt_error}</p>` : ''}
-    <form method="post" action="/radar/${i.id}/adapt" class="row"><button class="${deep.length ? '' : 'primary'}" ${busy ? raw('disabled') : ''}>${deep.length ? 'More ideas' : 'Adapt in detail'}</button>
-      <span class="small muted">${deep.length ? 'Writes 2-3 more, different from the ones above.' : 'Writes 2-3 adaptations, the strongest first.'}</span></form>
+    <h2>Adaptations</h2>
+    <p class="small muted">The plans you saved from the chat, timed to the original. The swap test says how branded each hook is; it never rewrites. Make each one below.</p>
+    <div class="deep-list">${deep.map(({ x, n }) => deepCard(i, x, n, latest, uploads))}</div>
+  </section>`;
+}
+
+// Adapt it part by part (lib/parts.js): the original's four parts, then a direction for each. Nothing is adapted before
+// all four have one (Dumitru, 6 Oct 2026). The directions go to the chat below as one message; Claude answers with a plan.
+const costOf = usd => (modes.claude === 'demo' ? 'Claude is in demo mode: no cost.' : `One Claude call, about $${usd.toFixed(2)}.`);
+function partsView(a, i) {
+  if (i.signal === 'study') return '';
+  const reading = a.parts;
+  const readingNow = i.parts_status === 'pending';
+  const readForm = (label, primary) => html`<form method="post" action="/radar/${i.id}/parts/read" class="row" data-busy="Reading the parts…">
+    <button class="${primary ? 'primary' : 'small'}" ${readingNow ? raw('disabled') : ''}>${label}</button><span class="small muted">${costOf(parts.READ_USD)}</span></form>`;
+  const status = html`${readingNow ? html`<p class="warn-text small" role="status">Claude is reading the 4 parts…</p>` : ''}
+    ${i.parts_status === 'error' ? html`<p class="bad-text small">${i.parts_error}</p>` : ''}`;
+  if (!reading) return html`<section class="card" id="parts"><h2>Adapt it part by part</h2>
+    <p class="small muted">Every piece has four parts: style, layout, copy and strategy. Read them from the original first; then you choose, for each part, what to keep and what to change.</p>
+    ${status}${readingNow ? '' : readForm('Read the 4 parts', true)}</section>`;
+  const busy = i.chat_status === 'pending';
+  return html`<section class="card" id="parts"><h2>Adapt it part by part</h2>
+    <p class="small muted">The original, in its four parts. Choose a direction for every part: keep it, let Vetto propose FeedMe's version, or write your own. Nothing is adapted before all four have one. The plan comes in the chat below, where you can still change anything.</p>
+    ${parts.readingView(reading)}
+    <form method="post" action="/radar/${i.id}/parts" class="stack parts-form" data-parts>
+      ${parts.directionsFields({ defaults: parts.defaultsOf(i, json(i.pack, null)), prefix: `parts-${i.id}` })}
+      <div class="row"><button class="primary" data-parts-go ${busy ? raw('disabled') : ''}>Write the plan</button>
+        <span class="small muted" data-parts-line>${busy ? 'Claude is still answering the last message in the chat.' : costOf(parts.PLAN_USD)}</span></div>
+    </form>
+    ${status}<details class="small"><summary>Read the parts again</summary>${readForm('Read them again', false)}</details>
   </section>`;
 }
 
@@ -331,8 +380,11 @@ function madeFrom(i, m) {
       ${image >= 0 ? html`<a href="/productions/${p.id}/file/${image}" target="_blank" rel="noopener"><img src="/productions/${p.id}/file/${image}" alt="The picture" loading="lazy"></a>` : ''}</div>` : ''}</div>`;
   });
 }
+// A message written part by part: each part's direction, then what to make.
+const partsMessage = d => html`<p><b>Part by part</b></p><ul class="plain small parts-said">${parts.KEYS.map(k => html`<li><b>${parts.PARTS[k].label}:</b> ${parts.SHORT[d[k]?.choice] || '–'}${d[k]?.note ? html`: “${d[k].note}”` : ''}</li>`)}</ul>
+  <p class="small">Make: ${(parts.FORMATS[d.format] || '').toLowerCase()}, as ${parts.USES[d.use] || ''}.</p>`;
 function messageView(i, m, open) {
-  if (m.role === 'user') return html`<li class="msg user"><span class="meta">${m.user_name || 'Someone'} · ${localTime(m.created_at)}</span><p>${m.text}</p>
+  if (m.role === 'user') return html`<li class="msg user"><span class="meta">${m.user_name || 'Someone'} · ${localTime(m.created_at)}</span>${m.parts ? partsMessage(m.parts) : html`<p>${m.text}</p>`}
     ${m.files?.length ? html`<div class="mat-list">${m.files.map(f => fileView(i, f))}</div>` : ''}</li>`;
   return html`<li class="msg assistant" id="msg-${m.id}"><span class="meta">Claude${m.mode === 'demo' ? ' (demo mode)' : ''} · ${localTime(m.created_at)}</span><p>${m.text}</p>
     ${m.needs.length ? html`<h4>What I need from you</h4>${adapt.needsList(m.needs)}` : ''}
@@ -499,7 +551,7 @@ radar.post('/radar/:id/upload', requireUser, upload.single('video'), (req, res) 
 
 radar.get('/radar/:id/media/:file', requireUser, (req, res) => {
   const file = path.basename(req.params.file);
-  if (!/^\d+$/.test(req.params.id) || !/^(sheet|s_\d{2})\.jpg$/.test(file)) return res.status(404).end();
+  if (!/^\d+$/.test(req.params.id) || !(/^(sheet|s_\d{2})\.jpg$/.test(file) || PICTURE_FILE.test(file))) return res.status(404).end();
   // `root` keeps send's dotfile check on the file name only (a checkout under a dot-folder, like .claude/, would otherwise 404).
   res.sendFile(file, { root: path.join(PACK_DIR, req.params.id) }, err => { if (err) res.status(404).end(); });
 });
@@ -515,23 +567,29 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
       actions: html`<a class="button" href="/units/${i.id}">Content unit</a>`,
       lead: html`${i.territory || 'No territory'}${i.mechanism ? ` · ${i.mechanism}` : ''} · <a href="${i.url}" target="_blank" rel="noopener">Open on ${platformName(i)} ↗</a>` })}
     ${i.analysis_status === 'pending' ? html`<div class="flash ok">Working on it: ${i.analysis_stage || 'queued'}…</div>` : ''}
+    ${shelf.isArchived(i) ? html`<section class="card" id="shelf"><div class="card-head"><p>Archived${i.archived_at ? ` on ${localTime(i.archived_at)}` : ''}: it is out of the saves to adapt, the Radar's list and Home's numbers. Nothing was deleted.</p>
+      <form method="post" action="/radar/${i.id}/restore"><button class="primary">Restore</button></form></div></section>` : ''}
     <div class="r-detail">
       <aside class="r-side">
         ${i.platform === 'instagram'
           ? html`<iframe class="player" src="${instagramEmbed(String(i.video_id).replace(/^ig:/, ''))}" allow="fullscreen" title="Instagram post"></iframe>`
-          : i.video_id ? html`<iframe class="player" src="https://www.tiktok.com/player/v1/${i.video_id}" allow="fullscreen" title="TikTok video"></iframe>` : ''}
+          : i.video_id ? html`<iframe class="player" src="https://www.tiktok.com/player/v1/${i.video_id}" allow="fullscreen" title="TikTok video"></iframe>`
+          : i.platform === 'web' && /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(i.url) ? html`<video class="player" src="${i.url}" controls playsinline preload="metadata"></video>`
+          : pictureFile(i.id) ? html`<img class="player-pic" src="/radar/${i.id}/media/${pictureFile(i.id)}" alt="The ad's picture">` : ''}
         ${cleanBox(i)}
-        <blockquote class="r-note">“${i.why}”</blockquote>
+        ${i.why ? html`<blockquote class="r-note">“${i.why}”</blockquote>` : ''}
         ${i.duplicate_of ? html`<p class="small">This is the same video as <a href="/radar/${i.duplicate_of}">#${i.duplicate_of}</a>. Its note is kept; it counts once in tensions.</p>` : ''}
         ${i.title ? html`<p class="small muted clip">${i.title}</p>` : ''}
         <details class="r-edit"><summary>Edit the save</summary>
           <form method="post" action="/radar/${i.id}" class="stack">
             <label>Territory <select name="territory"><option value="">–</option>${options(TERRITORIES, i.territory)}</select></label>
             <label>Mechanism <select name="mechanism"><option value="">–</option>${options(MECHANISMS, i.mechanism)}</select></label>
-            <label>Why <input name="why" value="${i.why}" maxlength="500"></label>
+            <label>Why it is "about us" (optional) <input name="why" value="${i.why || ''}" maxlength="500"></label>
             <label>Status <select name="status">${options(RADAR_STATUSES, i.status)}</select></label>
             <button>Save</button>
           </form>
+          ${shelf.isArchived(i) ? '' : html`<form method="post" action="/radar/${i.id}/archive"><button class="link small">Archive this save</button>
+            <span class="meta">Out of the lists and Home's numbers, kept, and restored in one click.</span></form>`}
           <form method="post" action="/radar/${i.id}/delete" onsubmit="return confirm('Delete this save and its frames?')"><button class="link danger small">Delete this save</button></form>
         </details>
       </aside>
@@ -543,7 +601,7 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
           : i.analysis_status === 'error' ? html`<p class="bad-text">${i.analysis_error}</p>`
           : i.analysis_status === 'waiting' ? html`<p class="muted">Waiting for the video (below).</p>` : html`<p class="muted">Analyzing…</p>`}
         </section>
-        ${current(a) ? html`${deepView(a, i)}${chatView(i)}${uploadsView(a, i)}` : ''}
+        ${current(a) ? html`${partsView(a, i)}${deepView(a, i)}${chatView(i)}${uploadsView(a, i)}` : ''}
         <section class="card">
           <h2>What's inside the video</h2>
           ${packView(i, json(i.pack, null))}
@@ -551,16 +609,34 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
         </section>
       </div>
     </div>`,
-  { refresh: i.analysis_status === 'pending' || i.adapt_status === 'pending' || i.chat_status === 'pending' || productionsBusy(i.id) ? 4 : 0 }));
+  { refresh: i.analysis_status === 'pending' || i.parts_status === 'pending' || i.chat_status === 'pending' || productionsBusy(i.id) ? 4 : 0 }));
 });
 
 radar.post('/radar/:id', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const { territory, mechanism, why, status } = req.body;
+  // An archived save stays archived when its note is edited: Restore brings it back.
+  const was = one('SELECT status FROM radar_items WHERE id = ?', Number(req.params.id));
   run('UPDATE radar_items SET territory = ?, mechanism = ?, why = ?, status = ? WHERE id = ?',
     TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
-    String(why || '').slice(0, 500), RADAR_STATUSES.includes(status) ? status : 'new', Number(req.params.id));
+    String(why || '').slice(0, 500), shelf.isArchived(was) ? shelf.ARCHIVED : RADAR_STATUSES.includes(status) ? status : 'new', Number(req.params.id));
   res.redirect(`/radar/${req.params.id}?ok=Saved`);
+});
+
+// Archive a save, or bring it back (lib/radar-archive.js). Nothing is deleted.
+radar.post('/radar/:id/archive', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const done = shelf.archive(id, req.user.id).length > 0;
+  res.redirect(done ? `/radar?ok=${encodeURIComponent(`#${id} is archived. It waits under Archived, where Restore brings it back.`)}`
+    : `/radar/${id}?err=${encodeURIComponent('That save is archived already, or it does not exist.')}`);
+});
+radar.post('/radar/:id/restore', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const done = shelf.restore(id).length > 0;
+  const msg = done ? `#${id} is back in the Radar.` : 'That save is not archived.';
+  res.redirect(req.body?.back === 'list' && shelf.archivedCount()
+    ? `/radar?archived=1&${done ? 'ok' : 'err'}=${encodeURIComponent(msg)}`
+    : `/radar/${id}?${done ? 'ok' : 'err'}=${encodeURIComponent(msg)}`);
 });
 
 // Delete a save (test data, a wrong link). If another save is the same video, it inherits the frames.
@@ -589,18 +665,29 @@ radar.post('/radar/:id/delete', requireUser, (req, res) => {
   res.redirect('/radar?ok=Deleted');
 });
 
-// ---------------------------------------------------------------- adapt in detail and the adaptation chat (lib/adapt.js)
+// ---------------------------------------------------------------- part by part and the adaptation chat (lib/adapt.js)
 const backTo = (res, id, part, msg, bad = false) => res.redirect(`/radar/${id}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}#${part}`);
 // Every click is a paid Claude call: a generous cap per hour stops a runaway loop, not the team.
 const adaptLimit = limit({ name: 'adapt', max: 60, windowMs: 60 * 60 * 1000, message: 'Too many adaptation requests this hour. Try again later.' });
 
-radar.post('/radar/:id/adapt', requireUser, adaptLimit, (req, res) => {
+// "Read the 4 parts": for a save analysed before the analysis read them. One Claude call.
+radar.post('/radar/:id/parts/read', requireUser, adaptLimit, (req, res) => {
   const id = Number(req.params.id);
   try {
-    adapt.start(id);
-    jobs.spawn(adapt.runSet(id, { count: req.body.count }));
-    backTo(res, id, 'deep', 'Claude is writing 2-3 adaptations. The page updates by itself.');
-  } catch (e) { backTo(res, id, 'deep', e.message, true); }
+    adapt.startRead(id);
+    jobs.spawn(adapt.readParts(id));
+    backTo(res, id, 'parts', 'Claude is reading the 4 parts. The page updates by itself.');
+  } catch (e) { backTo(res, id, 'parts', e.message, true); }
+});
+
+// The directions for every part: one chat message, answered with a plan in the chat.
+radar.post('/radar/:id/parts', requireUser, adaptLimit, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    adapt.sayParts(id, req.user.id, req.body);
+    jobs.spawn(adapt.answer(id));
+    res.redirect(`/radar/${id}?ok=${encodeURIComponent('Claude is writing the plan from your directions. It comes in the chat.')}#chat`);
+  } catch (e) { backTo(res, id, 'parts', e.message, true); }
 });
 
 // The files of a chat message (lib/material.js): kept under a random name, checked before the message is stored.

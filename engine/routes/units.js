@@ -10,7 +10,7 @@
 import { Router } from 'express';
 import { html, raw, page, pageHead, flash, localTime, tabs, statusLabel, UNIT_TABS } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
-import { json } from '../lib/db.js';
+import { json, all } from '../lib/db.js';
 import { modes } from '../lib/config.js';
 import * as ads from '../lib/ads.js';
 import * as conceptProduction from '../lib/concept-production.js';
@@ -28,6 +28,7 @@ import * as reframe from '../lib/reframe.js';
 import { spawn } from '../lib/jobs.js';
 import { pinnedBlock } from './library.js';
 import * as posted from '../lib/posted.js';
+import { videoAdForm, makeAdForm } from './ad-video.js';
 
 export const units = Router();
 // The unit pages' own styles (public/units.css), versioned per start like the main stylesheet.
@@ -39,7 +40,7 @@ const back = (res, url, msg, bad = false) => {
 };
 
 const usd = x => (x === null || x === undefined ? '–' : `$${Number(x).toFixed(2)}`);
-const platformName = i => (i.platform === 'instagram' ? 'Instagram' : 'TikTok');
+const platformName = i => (i.platform === 'instagram' ? 'Instagram' : i.platform === 'web' ? 'web video' : 'TikTok');
 const CHANNEL = { META_AD: 'Meta ad', TIKTOK: 'TikTok', INSTAGRAM: 'Instagram' };
 const QA = { pass: ['checks passed', 'ok'], warn: ['checks: warnings', 'warn'], fail: ['checks failed', 'bad'] };
 const qaPill = q => (q ? html`<span class="pill ${QA[q][1]}">${QA[q][0]}</span>` : html`<span class="pill muted">not checked</span>`);
@@ -96,6 +97,7 @@ function pieceCard(x, u) {
     </dl>
     ${x.outputs.length ? downloads(x) : ''}
     ${reframe.can(x.p) ? reframe.button(x.p, { back: `/units/${u.id}#piece-${x.id}` }) : ''}
+    ${reframe.can(x.p) ? makeAdForm(x.p, `/units/${u.id}#piece-${x.id}`) : ''}
   </article>`;
 }
 
@@ -123,6 +125,14 @@ const exampleView = w => html`<li class="example">
 
 const copyText = a => `${a.primary_text}\n\nHeadline: ${a.headline}\nButton: ${a.cta_button}`;
 
+// What was made from one ad (lib/ad-video.js and lib/statics.js): its video, with the 4:5 and 1:1, and its statics.
+const madeFor = (u, setId, i) => u.pieces.filter(x => (x.p.ad_set_id === setId && x.p.ad_n === i)
+  || (x.p.kind === 'static' && json(x.p.design, null)?.ad?.set === setId && json(x.p.design, null)?.ad?.n === i));
+const madeView = list => (list.length ? html`<div class="ad-made"><p class="small"><b>Made from this ad</b></p>
+  <div class="ad-made-grid">${list.map(x => html`<div class="ad-made-item" id="ad-piece-${x.id}">${media(x)}
+    <p class="small"><a href="/productions/${x.id}">#${x.id} ${kindText(x)}</a> ${statusPill(x.p)}${x.p.kind === 'generate' && x.p.status === 'draft' && x.p.script_status === 'done' ? ` · about ${usd(x.p.estimate_usd)} to generate` : ''}</p>
+    ${x.outputs.length ? downloads(x) : ''}</div>`)}</div></div>` : '');
+
 function adCard(a, n, verdict, examples, u, setId) {
   const piece = a.creative.use === 'new' ? null : u.pieces.find(x => x.id === a.creative.use);
   const based = a.based_on.map(id => examples.get(id)).filter(Boolean);
@@ -147,6 +157,8 @@ function adCard(a, n, verdict, examples, u, setId) {
     ${based.length ? html`<div class="based"><p class="small"><b>Based on</b>${a.why_based ? `: ${a.why_based}` : ''}</p><ul class="examples">${based.map(exampleView)}</ul></div>`
       : examples.size ? html`<p class="small muted">Based on no winning ad from the library.</p>` : ''}
     ${a.issues.length ? html`<details><summary class="warn-text">${plural(a.issues.length, 'check')} to read</summary><ul class="small plain">${a.issues.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
+    ${madeView(madeFor(u, setId, n - 1))}
+    ${videoAdForm(u.id, setId, n - 1, a, piece)}
     ${staticsButton(setId, n - 1)}
   </article>`;
 }
@@ -210,7 +222,7 @@ function originalSection(u) {
   const pack = u.pack && !u.pack.failed ? u.pack : null;
   const sheet = pack?.sheets?.hook ? `/radar/${pack.from_item || i.id}/media/${pack.sheets.hook}` : null;
   return html`<section class="card" id="original">
-    <div class="card-head"><h2>The original</h2><a class="button" href="${i.url}" target="_blank" rel="noopener noreferrer">Open on ${platformName(i)}</a></div>
+    <div class="card-head"><h2>The original</h2><a class="button" href="${i.url}" target="_blank" rel="noopener noreferrer">${i.platform === 'web' ? 'Open the original' : `Open on ${platformName(i)}`}</a></div>
     <div class="${sheet ? 'pack' : ''}">
       ${sheet ? html`<div class="stack"><figure><img src="${sheet}" alt="Frames of the original" loading="lazy">
         <figcaption class="small muted">Frames of the original, measured when it was saved${pack.duration ? `: ${pack.duration} s, ${plural(pack.cuts ?? 0, 'cut')}` : ''}.</figcaption></figure>
@@ -218,7 +230,8 @@ function originalSection(u) {
       <div>
         <dl class="dl">
           <dt>Creator</dt><dd>${i.author_name || '–'}</dd>
-          <dt>Curator's note</dt><dd class="why">"${i.why || '–'}"</dd>
+          <dt>${i.signal === 'library' ? 'Note' : 'Curator\'s note'}</dt><dd class="why">"${i.why || '–'}"</dd>
+          ${i.library_id ? html`<dt>From</dt><dd>a winning ad in <a href="/library?all=1#ex-${i.library_id}">the Ads library</a></dd>` : ''}
           <dt>Format</dt><dd>${a.format_name ? html`<b>${a.format_name}</b>${a.fit_score ? ` · fit ${a.fit_score}/5` : ''}<br><span class="muted">${a.format_definition || ''}</span>` : i.mechanism || '–'}</dd>
           ${a.video_summary ? html`<dt>What happens</dt><dd>${a.video_summary}</dd>` : ''}
           ${a.hook?.on_screen_text || a.hook?.visual ? html`<dt>Hook</dt><dd>${[a.hook.on_screen_text && `On screen: "${a.hook.on_screen_text}"`, a.hook.visual && `Visual: ${a.hook.visual}`].filter(Boolean).join(' · ')}</dd>` : ''}
@@ -277,7 +290,9 @@ function conceptSection(u) {
 
 // ---------------------------------------------------------------- pages
 units.get('/units', requireUser, (req, res) => {
-  const list = ads.units();
+  // An archived save (lib/radar-archive.js) is put away: it is not listed as a unit until it is restored.
+  const shelved = new Set(all(`SELECT id FROM radar_items WHERE status = 'archived'`).map(r => r.id));
+  const list = ads.units().filter(u => !shelved.has(u.id));
   const concepts = conceptProduction.conceptUnits();
   res.send(page(req, 'Content units', html`${css}
     ${flash(req)}

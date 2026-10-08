@@ -9,11 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-concept-units-'));
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_AUTO_DEVELOP: 'off', APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: '', CLAUDE_RETRY_MS: '5',
-  TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, CLAUDE_RETRY_MS: '5' });
 
 const conceptProduction = await import('../lib/concept-production.js');
 const ads = await import('../lib/ads.js');
@@ -146,7 +142,7 @@ test('Gate 2 waits for the video: a concept whose video is being made cannot joi
   assert.equal(status(waiting), 'panel');
 });
 
-test('an account study gets its analysis without adaptations; a curator save gets them', async () => {
+test('an account study gets its analysis without the four parts; a curator save gets them; neither gets adaptations', async () => {
   const add = signal => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES (?, 'tiktok', 'Group chat chaos', ?, ?)`,
     `https://www.tiktok.com/@acct/video/${Math.floor(Math.random() * 1e12)}`, signal === 'study' ? 'Account study: @acct' : 'the group chat never decides', signal).lastInsertRowid);
   const saveId = add('save');
@@ -154,8 +150,10 @@ test('an account study gets its analysis without adaptations; a curator save get
   await jobs.analyzeRadar(saveId);
   await jobs.analyzeRadar(studyId);
   const [saved, studied] = [saveId, studyId].map(id => JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', id).analysis));
-  assert.ok(saved.adaptations.length >= 2, 'a curator save gets its adaptations');
+  assert.deepEqual(saved.adaptations, [], 'the team adapts a save part by part: the analysis writes none');
+  assert.ok(saved.parts?.style, 'a curator save gets its four parts');
   assert.deepEqual(studied.adaptations, [], 'a study gets none');
+  assert.equal(studied.parts, null, 'nor its parts: it is read for its format only');
   assert.ok(studied.format_name && studied.structure.length && studied.anatomy?.labels, 'the rest of the analysis stays');
   assert.equal(one('SELECT analysis_status s FROM radar_items WHERE id = ?', studyId).s, 'done');
   assert.doesNotMatch((await get(`/radar/${studyId}`)).text, /FeedMe adaptations/);
@@ -176,11 +174,11 @@ test('an account study gets its analysis without adaptations; a curator save get
     const save = await claude.analyzeRadarItem({ url: 'u', why: 'w', signal: 'save' }, '-', null, [], []);
     assert.deepEqual(study.adaptations, []);
     assert.equal(study.format_name, 'The calm flex');
-    assert.equal(save.adaptations.length, 1);
+    assert.deepEqual(save.adaptations, [], 'any Claude writes anyway are dropped');
     assert.match(prompts[0], /from an account the team studies, not saved by the curator/);
-    assert.match(prompts[0], /adaptations \(an empty array: this is an account study/);
-    assert.doesNotMatch(prompts[0], /exactly 3 FeedMe versions/);
+    assert.doesNotMatch(prompts[0], /parts \(the original read in the four parts/);
     assert.match(prompts[1], /saved by the brand's curator/);
-    assert.match(prompts[1], /adaptations \(array of exactly 3 FeedMe versions, the strongest first: \{title, hook/);
+    assert.match(prompts[1], /parts \(the original read in the four parts the team adapts one by one/);
+    for (const p of prompts) assert.doesNotMatch(p, /FeedMe versions|adaptations \(/, 'the analysis asks for no adaptations');
   } finally { globalThis.fetch = realFetch; config.config.claude.apiKey = was.key; config.modes.claude = was.mode; }
 });

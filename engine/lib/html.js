@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './config.js';
 import { one, all } from './db.js';
-import { sprintNext, currentSprint } from './next.js';
 
 // The logo on the panel and drop pages: FeedMe's face as the app icon (public/feedme/app-icon.png; it is the logo, not
 // BLOB), unless a file is dropped in public/brand/ (logo.svg or logo.png). A drop page shows it only when ticked.
@@ -14,8 +13,12 @@ export const LOGO = ['logo.svg', 'logo.png'].map(f => path.join(ROOT, 'public', 
 const brandSvg = f => { try { return fs.readFileSync(path.join(ROOT, 'public', 'brand', f), 'utf8').replace(/<svg /, '<svg aria-hidden="true" focusable="false" '); } catch { return ''; } };
 const WORDMARK = brandSvg('wordmark.svg');
 
+// The text looks' typefaces (@font-face rules, written with the looks' registry in lib/text-looks.js). Linked on every
+// page once the file exists, so a look picker (lookBar below) draws each name in its own font.
+const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
+
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
-const ASSETS = ['theme.css', 'style.css', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
+const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
 const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
@@ -60,23 +63,29 @@ const STATUS = {
 export const statusLabel = s => STATUS[s]?.[0] || s;
 export const statusPill = s => html`<span class="pill ${STATUS[s]?.[1] || 'muted'}">${statusLabel(s)}</span>`;
 
-// The sections in the order of the work, as plain links: one click to any of them, the current one marked.
-// Radar and Content units are the content flow (save, adapt, make); Sprints, Gates and Learnings the tests.
+// The sections of the content flow, as plain links: one click to any of them, the current one marked.
+// Radar, Content units, To post today and Downloads are the flow in its order (save, make, post, count); Brand brain is
+// what they draw on. To post today and Downloads (routes/posting.js) are single pages, so they have no hover preview.
 // The pages inside a section are tabs on its pages (Radar: saves, tensions, patterns...). Settings sit in the account menu.
-const NAV = [['radar', '/radar', 'Radar'], ['units', '/units', 'Content units'], ['sprints', '/sprints', 'Sprints'], ['gates', '/gates', 'Gates'],
-  ['learnings', '/learnings', 'Learnings'], ['brand', '/brand', 'Brand brain']];
+const NAV = [['radar', '/radar', 'Radar'], ['units', '/units', 'Content units'], ['post', '/to-post', 'To post today'],
+  ['downloads', '/downloads', 'Downloads'], ['brand', '/brand', 'Brand brain']];
+// The sprint tests are not part of the content flow: Sprints, Gates, Learnings and Drops sit in one folded "Tests" menu
+// after it (6 Oct 2026). Anyone but Dumitru votes at Gate 2, so their Gates link opens the panel.
+const TESTS = admin => [['sprints', '/sprints', 'Sprints', 'Core message, rules and concepts.'],
+  ['gates', admin ? '/gates' : '/gates/panel', 'Gates', admin ? 'Does it sound like FeedMe? Gate 1 and 2.' : 'The panel votes on what passed.'],
+  ['learnings', '/learnings', 'Learnings', 'What each closed sprint taught.'], ['drops', '/drops', 'Drops', 'Merch reservations for the winners.']];
 const ACCOUNT = [['/connect', 'TikTok'], ['/account', 'Password'], ['/help', 'Glossary'], ['/design', 'Design system']];
 const ADMIN_ACCOUNT = [['/admin/users', 'Users'], ['/admin/doctor', 'This machine']];
-const sectionOf = path => (/^\/radar/.test(path) ? 'radar' : /^\/(units|productions|library)/.test(path) ? 'units' : /^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
-  : /^\/(learnings|drops)/.test(path) ? 'learnings' : /^\/brand(\/|$)/.test(path) ? 'brand' : /^\/(connect|design|help|account|admin)/.test(path) ? 'account' : 'home');
+const testOf = path => (/^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
+  : /^\/learnings/.test(path) ? 'learnings' : /^\/drops/.test(path) ? 'drops' : null);
+const sectionOf = path => (testOf(path) ? 'tests' : /^\/radar/.test(path) ? 'radar' : /^\/(units|productions|library)/.test(path) ? 'units'
+  : /^\/to-post(\/|$)/.test(path) ? 'post' : /^\/downloads(\/|$)/.test(path) ? 'downloads'
+  : /^\/brand(\/|$)/.test(path) ? 'brand' : /^\/(connect|design|help|account|admin)/.test(path) ? 'account' : 'home');
 const CHEVRON = raw('<svg class="chev" width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3"/></svg>');
 
 // Hover previews (after the Halden nav): with a mouse, a section's pages appear in one container that morphs between sections.
 // Only a shortcut: the section links still open their page on click, and every page in a preview is also a tab on that section.
-function menus(admin, g1) {
-  const s = currentSprint();
-  const sprint = s ? [`/sprints/${s.id}`, `Sprint ${s.number}`, s.status === 'closed' ? 'Closed. See what it taught.' : `Next: ${sprintNext(s, admin).label}`]
-    : admin ? ['/sprints/new', 'New sprint', 'Start from a tension.'] : ['/learnings', 'Learnings', 'What each sprint taught.'];
+function menus() {
   const rules = all('SELECT id, section FROM brand_rules ORDER BY position LIMIT 7');
   return {
     radar: { kind: 'media', items: [
@@ -91,15 +100,6 @@ function menus(admin, g1) {
       ['/productions', 'Productions', 'The videos and statics, with what they cost.'],
       ['/library', 'Ads library', 'Winning ads to learn from, by pattern.'],
     ] },
-    sprints: { kind: 'cards', items: [sprint, ['/sprints', 'All sprints', 'Core message, rules and concepts.']] },
-    gates: admin ? { kind: 'rows', items: [
-      ['/gates', 'Gate 1', g1 ? `${g1} waiting. Does it sound like FeedMe?` : 'Does it sound like FeedMe?'],
-      ['/gates/panel', 'Gate 2', 'The panel votes on what passed.'],
-    ] } : null,
-    learnings: { kind: 'rows', items: [
-      ['/learnings', 'Learnings', 'What each closed sprint taught.'],
-      ['/drops', 'Drops', 'Merch reservations for the winners.'],
-    ] },
     // The rules by name only: no status marker, so nothing reads as a row still to confirm or fill (5 Oct 2026).
     brand: rules.length ? { kind: 'toc', items: rules.map(r => [`/brand#rule-${r.id}`, r.section]) } : null,
   };
@@ -110,8 +110,6 @@ function panel(id, m) {
     <div class="d-list">${m.items.map(([href, label, desc], i) => html`<a class="d-item ${i === 0 ? 'is-active' : ''}" data-img="${i}" href="${href}"><strong>${label}</strong><span>${desc}</span></a>`)}</div>
     <div class="d-media" aria-hidden="true">${m.items.map(([, , , art], i) => html`<i class="${i === 0 ? 'is-active' : ''}" data-img="${i}" data-art="${art}"></i>`)}</div>
   </div>`;
-  if (m.kind === 'cards') return html`<div ${head}>${m.items.map(([href, label, desc], i) =>
-    html`<a class="card-link" href="${href}"><i data-art="${i}" aria-hidden="true"></i><strong>${label}</strong><span>${desc}</span></a>`)}</div>`;
   if (m.kind === 'toc') return html`<div ${head}>${m.items.map(([href, label]) => html`<a class="r-link" href="${href}">${label}</a>`)}</div>`;
   return html`<div ${head}>${m.items.map(([href, label, desc]) => html`<a class="d-item" href="${href}"><strong>${label}</strong><span>${desc}</span></a>`)}</div>`;
 }
@@ -157,6 +155,105 @@ export function nextBar(n, path = '') {
     ${n.busy ? '' : html`<a class="button ${here ? '' : 'primary'}" href="${n.href}">${here ? 'Show me' : 'Go'}</a>`}</div>`;
 }
 
+// ---------------------------------------------------------------- look picker
+// The look picker (production plan, step 1.8): one chip per text look, its name drawn in the look's own typeface and
+// paint (fill, outline, box, shadow), with its key. One click or one key applies the look to the target, like the font
+// row in Instagram's and TikTok's text editors. TikTok's looks come first, then Instagram's; Brand is last and quieter
+// (the 90/10 starting point, 7 Oct 2026: most pieces look hand-made, the brand look is for campaigns and Branded pieces).
+// - looks: the registry of lib/text-looks.js, an array or an object by id. An entry is
+//   { id, label, group: 'tiktok' | 'instagram' | 'brand', key, font: { family, weight, style }, fill, stroke, box, shadow }.
+//   stroke { color, width }, box { color, opacity, radius } and shadow { color, x, y, blur } are in the video's pixels
+//   (words about 72 px high); a colour alone is accepted for each. `glow` { color, blur } draws a neon light.
+// - current: the look the target has now. action: where the choice is posted, as { look, target }.
+// - target: 'piece', 'beat:<n>', 'layer:<n>' or 'slide:<n>'. where: the target's name in the head, when the default
+//   ("whole piece", "beat 2", "text 1 on the original", "slide 3") does not fit.
+// Keys: one letter or digit each, without a modifier, shown on the chip; a key used twice works for the first look only.
+// Without JavaScript the bar is a plain form: a chip posts its look and the page comes back. With it (public/app.js),
+// the choice goes in the background and only the preview is refreshed: the page's elements with data-look-preview and
+// an id are swapped for the new page's. A wrapper with data-look-scope (a beat's row, a slide's card) sends the keys to
+// its own bar after a click or focus inside it; otherwise they go to the last bar used, or the first on the page.
+// The bar takes the full width of its column (it is a CSS container): under 600 px it becomes one sideways row.
+const LOOK_GROUPS = new Map([['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['brand', 'Brand']]);
+const lookGroup = l => String(l.group || /^(tiktok|instagram|brand)\b/i.exec(l.id)?.[1] || 'other').toLowerCase();
+const CSS_COLOUR = /^(#[0-9a-f]{3,8}|(?:rgba?|hsla?|oklch|oklab)\([0-9.,%\s/+-]+\)|[a-z]{3,20})$/i;
+const colourOf = c => (typeof c === 'string' && CSS_COLOUR.test(c.trim()) ? c.trim() : null);
+// A size in the video's pixels as ems of the chip's words: words on screen are about 72 px high (lib/text-looks.js).
+const emOf = (px, base, lo, hi) => `${Math.min(hi, Math.max(lo, (Number(px) || 0) / base)).toFixed(3)}em`;
+// Light words with no box get a darker stage behind the chip's name, dark words a light one, so every look reads.
+function lightColour(c) {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i.exec(c)?.[1];
+  if (!hex) return !/^(black|rgba?\(\s*0\s*,\s*0\s*,\s*0)/i.test(c);
+  const full = hex.length === 3 ? [...hex].map(x => x + x).join('') : hex;
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.35;
+}
+// A look's paint as CSS variables for .look-text (public/style.css), and the stage its name sits on.
+export function lookPaint(l = {}) {
+  const p = l.font || !l.beat ? l : { ...l.beat, ...l }; // an older entry keeps its words' paint in `beat`
+  const font = l.font || {};
+  const out = [];
+  const family = String(font.family || '').replace(/[^\w .-]/g, '').trim();
+  if (family) out.push(`--lf:'${family}', system-ui, sans-serif`);
+  if (Number(font.weight)) out.push(`--lw:${Math.round(Number(font.weight))}`);
+  if (font.style === 'italic') out.push('--ls:italic');
+  if (l.upper || l.case === 'upper' || font.transform === 'uppercase') out.push('--lt:uppercase');
+  const fill = colourOf(p.fill) || '#FFFFFF';
+  out.push(`--lc:${fill}`);
+  const stroke = typeof p.stroke === 'string' ? { color: p.stroke, width: 5 } : p.stroke;
+  // An outline is drawn behind the letters (paint-order), so the stroke is twice the outline it shows.
+  if (colourOf(stroke?.color)) out.push(`--lsc:${colourOf(stroke.color)}`, `--lsw:${emOf((Number(stroke.width) || 5) * 2, 72, 0.06, 0.26)}`);
+  const box = typeof p.box === 'string' ? { color: p.box } : p.box;
+  const boxColour = colourOf(box?.color);
+  if (boxColour) {
+    const a = Number(box.opacity ?? box.alpha);
+    out.push(`--lbg:${a > 0 && a < 1 ? `color-mix(in srgb, ${boxColour} ${Math.round(a * 100)}%, transparent)` : boxColour}`);
+    if (box.radius !== undefined) out.push(`--lbr:${emOf(box.radius, 72, 0, 0.6)}`);
+  }
+  const shadows = [];
+  const shadow = typeof p.shadow === 'string' ? { color: p.shadow, y: 3, blur: 8 } : p.shadow;
+  if (colourOf(shadow?.color)) shadows.push(`${emOf(shadow.x, 48, -0.2, 0.2)} ${emOf(shadow.y ?? 3, 48, -0.2, 0.2)} ${emOf(shadow.blur ?? 8, 48, 0, 0.5)} ${colourOf(shadow.color)}`);
+  const glow = typeof p.glow === 'string' ? { color: p.glow, blur: 18 } : p.glow;
+  if (colourOf(glow?.color)) shadows.push(`0 0 ${emOf(glow.blur ?? 18, 72, 0.08, 0.5)} ${colourOf(glow.color)}`, `0 0 ${emOf((glow.blur ?? 18) * 2.4, 72, 0.16, 0.9)} ${colourOf(glow.color)}`);
+  if (shadows.length) out.push(`--lsh:${shadows.join(', ')}`);
+  return { style: out.join(';'), stage: boxColour || lightColour(fill) ? 'dark' : 'light' };
+}
+// Words drawn in a look, for a preview built in HTML (the chips use it too).
+export const lookText = (l, text, cls = '') => html`<span class="look-text ${cls}" style="${lookPaint(l).style}">${text}</span>`;
+const targetName = t => {
+  const [kind, n] = String(t).split(':');
+  if (kind === 'piece' || !n) return kind === 'piece' ? 'whole piece' : kind;
+  return kind === 'layer' ? `text ${n} on the original` : `${kind} ${n}`;
+};
+export function lookBar({ looks, current, action, target = 'piece', title = 'Text look', where } = {}) {
+  const list = (Array.isArray(looks) ? looks : Object.entries(looks || {}).map(([id, l]) => ({ id, ...l }))).filter(l => l?.id && l.label);
+  if (!list.length) return '';
+  const others = [...new Set(list.map(lookGroup))].filter(g => !LOOK_GROUPS.has(g));
+  const groups = ['tiktok', 'instagram', ...others, 'brand'].map(g => [g, LOOK_GROUPS.get(g) || g[0].toUpperCase() + g.slice(1), list.filter(l => lookGroup(l) === g)])
+    .filter(([, , ls]) => ls.length);
+  const now = list.find(l => l.id === current)?.id || '';
+  const here = where || targetName(target);
+  const used = new Set();
+  const chip = (l, name) => {
+    const k = String(l.key ?? '').toLowerCase();
+    const key = /^[a-z0-9]$/.test(k) && !used.has(k) ? k : '';
+    if (key) used.add(key);
+    const label = String(l.label).replace(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+`, 'i'), '');
+    const { style, stage } = lookPaint(l);
+    return html`<button type="submit" name="look" value="${l.id}" class="look-chip" data-stage="${stage}" aria-pressed="${l.id === now ? 'true' : 'false'}" data-label="${label}" data-group="${name}"
+      ${key ? html`data-key="${key}" aria-keyshortcuts="${key.toUpperCase()}"` : ''} title="${label === name ? name : `${name} ${label}`}${key ? ` · key ${key.toUpperCase()}` : ''}">
+      <span class="look-text" style="${style}">${label}</span>${key ? html`<kbd aria-hidden="true">${key.toUpperCase()}</kbd>` : ''}</button>`;
+  };
+  return html`<form class="look-bar" method="post" action="${action}" data-look-bar data-target="${target}" data-current="${now}">
+    <input type="hidden" name="target" value="${target}">
+    <p class="look-head"><b>${title}</b><span>${here}</span></p>
+    <div class="look-row" role="toolbar" aria-label="${title}, ${here}">${groups.map(([g, name, ls]) => html`
+      <div class="look-group ${g === 'brand' ? 'quiet' : ''}" role="group" aria-label="${g === 'brand' ? 'Brand, for campaigns' : name}">
+        <span class="look-group-name" aria-hidden="true">${name}${g === 'brand' ? html`<small>campaigns</small>` : ''}</span>
+        <div class="look-chips">${ls.map(l => chip(l, name))}</div></div>`)}
+    </div>
+  </form>`;
+}
+
 // Page header: optional back link, title, status, actions on the right, and a lead line.
 export function pageHead({ back, title, pill = '', actions = '', lead = '', titleClass = '' }) {
   return html`<header class="page-head">
@@ -176,13 +273,11 @@ export function page(req, title, body, { refresh = 0, bare = false, auth = false
   ].filter(Boolean);
   const path = req.path;
   const ASSET_V = assetV();
-  // What waits for this person at the gates: Gate 1 for Dumitru, their own Gate 2 votes for anyone else.
   const admin = user?.role === 'admin';
-  const waiting = !user ? 0 : admin ? one(`SELECT COUNT(*) n FROM concepts c JOIN sprints s ON s.id = c.sprint_id WHERE c.status = 'proposed' AND s.status != 'closed'`).n
-    : one(`SELECT COUNT(*) n FROM concepts c WHERE c.status = 'panel' AND NOT EXISTS (SELECT 1 FROM gate_votes g WHERE g.concept_id = c.id AND g.gate = 2 AND g.user_id = ?)`, user.id).n;
   const section = sectionOf(path);
-  const navHref = (id, href) => (id === 'gates' && user && !admin ? '/gates/panel' : href);
-  const menu = user && !bare && !auth && !landing ? menus(admin, admin ? waiting : 0) : {};
+  const test = testOf(path);
+  const tests = TESTS(admin);
+  const menu = user && !bare && !auth && !landing ? menus() : {};
   const account = admin ? [...ACCOUNT, ...ADMIN_ACCOUNT] : ACCOUNT;
   return String(html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -195,6 +290,7 @@ ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscri
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300;400&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">
 <link rel="stylesheet" href="/static/style.css?v=${ASSET_V}">
+${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css?v=${ASSET_V}">`) : ''}
 <link rel="icon" href="/static/brand/monogram.svg" type="image/svg+xml">
 <link rel="modulepreload" href="/static/vetto-fx.js?v=${ASSET_V}">
 <script>document.documentElement.classList.add('fx');</script>
@@ -204,21 +300,24 @@ ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><m
   <div class="topbar">
     <a class="logo" href="/" aria-label="Vetto, home">${raw(WORDMARK)}</a>
     <nav class="desktop-nav" aria-label="Main">
-      <ul class="links">${NAV.map(([id, href, label]) => html`<li><a class="nav-link ${section === id ? 'on' : ''}" href="${navHref(id, href)}" ${menu[id] ? raw(`data-menu="${id}"`) : ''} ${section === id ? raw('aria-current="true"') : ''}>${label}${id === 'gates' && waiting ? html`<span class="count" aria-label="${waiting} waiting">${waiting}</span>` : ''}</a></li>`)}</ul>
+      <ul class="links">${NAV.map(([id, href, label]) => html`<li><a class="nav-link ${section === id ? 'on' : ''}" href="${href}" ${menu[id] ? raw(`data-menu="${id}"`) : ''} ${section === id ? raw('aria-current="true"') : ''}>${label}</a></li>`)}
+        <li><details class="nav-more"><summary class="nav-link ${section === 'tests' ? 'on' : ''}">Tests${CHEVRON}</summary>
+          <div class="nav-more-menu"><p>The sprint tests. Not part of the content flow.</p>${tests.map(([id, href, label, desc]) => html`<a href="${href}" ${test === id ? raw('aria-current="page"') : ''}><strong>${label}</strong><span>${desc}</span></a>`)}</div></details></li></ul>
       <div class="dd" id="dd">${NAV.filter(([id]) => menu[id]).map(([id]) => panel(id, menu[id]))}</div>
     </nav>
     <div class="actions">
       ${banner.length ? html`<a class="demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed."><i aria-hidden="true"></i>Demo</a>` : ''}
-      ${!user ? '' : admin ? html`<a class="button primary cta" href="/sprints/new">New sprint</a>` : html`<a class="button primary cta" href="/radar?add=1">Save a video</a>`}
+      ${user ? html`<a class="button primary cta" href="/radar?add=1">Save a video</a>` : ''}
       ${user ? html`<details class="acct"><summary aria-label="Account">${avatar(user.name)}<span class="acct-name">${user.name}</span>${CHEVRON}</summary>
         <div class="acct-menu">${account.map(([href, label]) => html`<a href="${href}">${label}</a>`)}
           <form method="post" action="/logout"><button class="link">Log out</button></form></div></details>` : ''}
-      <button type="button" class="menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="sheet"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.5h12M2 10.5h12"/></svg></button>
+      <button type="button" class="menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="sheet"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="l1" d="M2 5.5h12"/><path class="l2" d="M2 10.5h12"/></svg></button>
     </div>
   </div>
   <div class="sheet" id="sheet">
     <a href="/" ${section === 'home' ? raw('aria-current="true"') : ''}>Home</a>
-    ${NAV.map(([id, href, label]) => html`<a href="${navHref(id, href)}" ${section === id ? raw('aria-current="true"') : ''}>${label}${id === 'gates' && waiting ? ` · ${waiting}` : ''}</a>`)}
+    ${NAV.map(([id, href, label]) => html`<a href="${href}" ${section === id ? raw('aria-current="true"') : ''}>${label}</a>`)}
+    <details class="sheet-more" ${section === 'tests' ? raw('open') : ''}><summary>Tests${CHEVRON}</summary>${tests.map(([id, href, label]) => html`<a href="${href}" ${test === id ? raw('aria-current="true"') : ''}>${label}</a>`)}</details>
     <h3>Account</h3>${account.map(([href, label]) => html`<a href="${href}">${label}</a>`)}
     ${user ? html`<form method="post" action="/logout" class="sheet-out">${avatar(user.name)}<span>${user.name}</span><button class="link">Log out</button></form>` : ''}
   </div>

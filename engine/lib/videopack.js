@@ -372,6 +372,47 @@ export function packImages(itemId, pack, max = pack?.kind === 'photo' ? 1 + Math
     .map(f => ({ name: path.basename(f), data: fs.readFileSync(f).toString('base64') }));
 }
 
+// A picture ad from the Ads library (platform 'web') has no video to measure: its own picture is saved with the save
+// once, at the analysis, so the analysis and the chat see its style and layout, and the save's page shows it.
+const PICTURE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+export const PICTURE_MAX = 5 * 1024 * 1024;
+export const PICTURE_FILE = /^picture\.(jpg|png|webp|gif)$/;
+export const pictureFile = itemId => {
+  const dir = path.join(PACK_DIR, String(itemId));
+  return fs.existsSync(dir) ? fs.readdirSync(dir).find(f => PICTURE_FILE.test(f)) || null : null;
+};
+// The picture's type from its first bytes: some image servers say only "binary/octet-stream".
+export const sniffPicture = buf => (buf[0] === 0xff && buf[1] === 0xd8 ? 'image/jpeg'
+  : buf.subarray(0, 4).toString('latin1') === '\x89PNG' ? 'image/png'
+    : buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp'
+      : buf.subarray(0, 4).toString('latin1') === 'GIF8' ? 'image/gif' : null);
+export async function savePicture(itemId, urls = []) {
+  if (pictureFile(itemId)) return true;
+  for (const url of urls.filter(u => /^https?:\/\//i.test(u || ''))) {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+      if (!r.ok) continue;
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (!buf.length || buf.length > PICTURE_MAX) continue;
+      const said = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      const type = sniffPicture(buf) || (PICTURE_TYPES[said] ? said : null);
+      if (!type) continue;
+      const dir = path.join(PACK_DIR, String(itemId));
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, `picture.${PICTURE_TYPES[type]}`), buf);
+      return true;
+    } catch (e) { console.log('[videopack] picture', itemId, e.message); }
+  }
+  return false;
+}
+export function pictureImages(itemId) {
+  const f = pictureFile(itemId);
+  if (!f) return [];
+  const ext = f.split('.').pop();
+  return [{ name: f, data: fs.readFileSync(path.join(PACK_DIR, String(itemId), f)).toString('base64'),
+    media_type: Object.keys(PICTURE_TYPES).find(t => PICTURE_TYPES[t] === ext) }];
+}
+
 // blind: without the video's numbers (views, likes, shares, creator baseline), for labelling the video itself.
 export function packBrief(pack, { blind = false } = {}) {
   if (!pack) return 'No video pack: only the caption and the curator note are available.';

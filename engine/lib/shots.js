@@ -107,6 +107,19 @@ function cameraLine(lock, shot) {
   return `${upper(cam ? `${cam}, ${how}` : how)}.`;
 }
 
+// The emotion as the video model reads it: the feeling, then its cues as their own clause, then how big it is. The field
+// is "the feeling, then a cue or two" ("delighted, eyes widen, a wide grin", or "bored: heavy eyelids"); written into one
+// "looks" sentence it read "Sam looks delighted, eyes widen, a wide grin." Real people react a little, so the reaction is
+// asked small and natural (generated people read "so AI" to the team when they acted, 6 Oct 2026).
+export function feeling(names, emotion) {
+  const parts = String(emotion || '').trim().replace(/[.;]+$/, '').split(/\s*[:,;]\s*/).map(x => x.trim()).filter(Boolean);
+  if (!parts.length) return '';
+  const [first, ...cues] = parts;
+  const word = /^(a|an|the|his|her|their)\s/i.test(first) ? null : first;
+  const said = word ? `${and(names)} ${names.length > 1 ? 'look' : 'looks'} ${word}` : `${and(names)} ${names.length > 1 ? 'show' : 'shows'} ${first}`;
+  return `${said}${cues.length ? `; ${cues.join(', ')}` : ''}. The reaction stays small and natural, not acted or posed.`;
+}
+
 // The prompt the video model gets for one shot, in a fixed slot order: the subject and its motion, the scene, the
 // camera, the light, the emotion, then the constraints. Every clip starts on its own first frame (lib/hypit-source.js),
 // so the prompt describes the motion only: the looks are in the first frame, and saying them again makes the model
@@ -119,7 +132,6 @@ export function compose(script, shot, { rules = RULES } = {}) {
   const blob = shot.uses.includes(MASCOT);
   const food = foods(lock, shot).length > 0;
   const feels = cast.length ? cast.map(x => x.name) : blob ? [MASCOT] : [];
-  const emotion = String(shot.emotion || '').trim().replace(/[.;]+$/, '').replace(/:\s+/g, ', ');
   const light = lightOf(lock).replace(/[.;]+$/, '');
   return [
     isFirst(shot) && 'The action is already underway at the first frame.',
@@ -128,7 +140,7 @@ export function compose(script, shot, { rules = RULES } = {}) {
     'Everything else stays still; people, clothes, food, place and light stay exactly as in the first frame. Do not guess, invent, redesign, beautify or alter unclear or unseen details.',
     cameraLine(lock, shot),
     light && `The only light is ${light}.`,
-    feels.length && emotion && `${and(feels)} ${feels.length > 1 ? 'look' : 'looks'} ${emotion}.`,
+    feels.length && feeling(feels, shot.emotion),
     cast.length && 'Natural blinking, micro-expressions, subtle facial motion; no frozen stare, mannequin-like stillness or beauty filter.',
     `Real-time speed; no slow motion, cinematic feeling, film lighting, studio polish${food ? ', beautified food' : ''}, drift, deformation or flicker.`,
     rules,
@@ -169,6 +181,9 @@ const NEGATABLE = new Set(['text', 'texts', 'caption', 'captions', 'subtitle', '
   'speech', 'dialogue', 'drift', 'deformation', 'flicker', 'flickering', 'warping', 'warp', 'jitter', 'cut', 'cuts', 'slow',
   'slow-motion', 'filter', 'movement', 'motion', 'longer', 'more', 'fill']);
 const BACKREF = /\b(as before|as earlier|like before|from the (last|previous|earlier) shot|the same (man|woman|person|guy|girl|boy|character|friend|couple|people|one))\b/i;
+// Someone in a shot without a locked person: their face would reach Seedance in the first frame without the person flag
+// (lib/hypit-source.js personFlag), which it refuses as private information (production #25, 6 Oct 2026).
+const SOMEONE = /\b(man|men|woman|women|person|people|guy|guys|girl|girls|boy|boys|friends?|couple|someone|somebody|face|faces|kid|kids|child|children|roommates?|flatmates?|colleagues?|waiter|waitress|courier|crowd)\b/i;
 const CHAIN = /\b(and then|then|followed by)\b/i;
 const LABEL = /(^|[.!?]\s+)([A-Z][\w' -]{0,24}):\s/;
 const CLOSE = /\b(close[- ]?up|macro|insert|extreme close)\b/i;
@@ -238,6 +253,8 @@ export function realism(script) {
     for (const f of found(POLISH, text)) out.push(`${n}: "${f}" pulls the picture toward an advert`);
     const back = text.match(BACKREF);
     if (back) out.push(`${n}: "${back[0]}": repeat the locked name word for word`);
+    const someone = !people(lock, s).length && unquoted(direction).match(SOMEONE);
+    if (someone) out.push(`${n}: names "${someone[0]}" but no locked person; a face in its first frame would go to Seedance without the person flag and be refused. Add them to the cast and the shot, or leave them out`);
     const label = [s.prompt, s.opening, s.end_state].map(x => String(x || '').match(LABEL)).find(Boolean);
     if (label) out.push(`${n}: "${label[2]}:" reads as a label, which a model can draw as text; write a sentence`);
     for (const neg of negations([direction, s.end_state].filter(Boolean).join('. '))) out.push(`${n}: "${neg}" names something visible; describe what is there instead`);

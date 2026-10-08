@@ -8,11 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-ig-'));
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_INSTAGRAM_DOWNLOAD: 'off',
-  APP_PASSWORD: 'test-password-only', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', ANTHROPIC_API_KEY: '',
-  PUBLIC_BASE_URL: 'http://localhost:0',
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_INSTAGRAM_DOWNLOAD: 'off' });
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
 const { toolStatus, downloadError } = await import('../lib/videopack.js');

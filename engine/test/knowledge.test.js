@@ -51,11 +51,7 @@ put('20-skills/copywriting/notes/CPY-0101-hookul-in-trei-secunde.md', zettel('CP
 put('20-skills/ai-marketing/notes/AIM-0101-chatbot.md', zettel('AIM-0101', 'ai-marketing', 'concept', 'Chatbotul predă unui om', 'Escaladare.', 'Definește pragul.'));
 put('10-sources/SRC-001-carte.md', '---\nid: SRC-001\ntitle: O carte\ntype: source\n---\n\n# O carte\n');
 
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off',
-  ENGINE_KB_DIR: kbDir, ENGINE_KB_SYNC: 'off', APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5',
-  TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_KB_DIR: kbDir, ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5' });
 // Claude is simulated; requests to the test server go through.
 const realFetch = globalThis.fetch;
 let claudeAnswer = null, lastPrompt = '';
@@ -101,11 +97,10 @@ test('Claude gets the notes and cites them; unknown ids are dropped', async () =
   assert.match(lastPrompt, /\[IDE-0101\] Ideea bună vine dintr-o tensiune trăită/);
   assert.deepEqual(list[0].kb_refs, ['IDE-0101']);
 
-  claudeAnswer = { format_name: 'f', fit_score: 4, adaptations: [{ title: 't', hook: 'h', beats: 'b', why: 'w' }], kb_refs: ['CPY-0101', 'AIM-0101'] };
-  const a = await claude.analyzeRadarItem({ url: 'u', why: 'w' }, '-', null, [], kb.inspiration('adaptations', 'hook'));
-  assert.deepEqual(a.kb_refs, ['CPY-0101'], 'only notes that were offered count');
-  // without notes the prompt has no knowledge-base block
-  await claude.analyzeRadarItem({ url: 'u', why: 'w' }, '-', null, [], []);
+  // The analysis writes no adaptations (6 Oct 2026), so it gets no notes and cites none.
+  claudeAnswer = { format_name: 'f', fit_score: 4, kb_refs: ['CPY-0101'] };
+  const a = await claude.analyzeRadarItem({ url: 'u', why: 'w' }, '-', null, []);
+  assert.deepEqual(a.kb_refs, []);
   assert.doesNotMatch(lastPrompt, /KNOWLEDGE BASE/);
 });
 

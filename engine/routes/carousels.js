@@ -8,12 +8,15 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
-import { requireUser } from '../lib/auth.js';
+import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import * as production from '../lib/production.js';
 import * as carousel from '../lib/carousel.js';
 import * as song from '../lib/song.js';
+import * as pictures from '../lib/pictures.js';
+import { generateBox, batchBox, requestOf, confirmed, TICK } from './pictures.js';
 import { spawn } from '../lib/jobs.js';
-import { statusPill } from './productions.js';
+import { statusPill, lookPicker } from './productions.js';
+import { isLook, pieceLook, look as lookNamed } from '../lib/text-looks.js';
 
 export const carousels = Router();
 const back = (res, url, msg, bad = false) => {
@@ -29,6 +32,12 @@ const uploadPictures = multer({
   fileFilter: (req, f, cb) => { const ok = Boolean(pictureExt(f)); if (!ok) req.refused = (req.refused || 0) + 1; cb(null, ok); },
 });
 
+// The slides without a picture and without one on its way: what "Generate pictures for every empty slide" makes.
+const emptyToGenerate = p => {
+  const busy = new Set(pictures.activeFor(p.id).map(j => j.target));
+  return carousel.slidesOf(p).map((s, i) => (!s.file && !(s.key && busy.has(s.key)) ? i : null)).filter(i => i !== null);
+};
+
 export const carouselsFor = itemId => all(`SELECT * FROM productions WHERE radar_item_id = ? AND kind = 'carousel' ORDER BY id DESC`, itemId);
 
 // On the Radar page: "Remake it as a carousel", for a save, or for one adaptation written as a carousel.
@@ -37,7 +46,7 @@ export const startForm = (itemId, { adaptation = null, count = null, label = 'Re
   ${count ? html`<input type="hidden" name="count" value="${count}">` : ''}<button class="${primary ? 'primary' : ''}">${label}</button></form>`;
 
 // ---------------------------------------------------------------- the page
-function slideRow(p, s, i, n, locked) {
+function slideRow(req, p, s, i, n, locked) {
   return html`<li class="slide-edit" id="slide-${i + 1}">
     <div class="slide-pic">${s.file ? html`<img src="/productions/${p.id}/carousel/picture/${i}" alt="Slide ${i + 1}" loading="lazy">`
       : html`<div class="slide-empty small muted">No picture yet</div>`}</div>
@@ -54,7 +63,10 @@ function slideRow(p, s, i, n, locked) {
         <label>Words at <select name="place_${i}">${Object.entries(carousel.PLACES).map(([k, l]) => html`<option value="${k}" ${s.place === k ? raw('selected') : ''}>${l}</option>`)}</select></label>
         <label>Credit (if the license asks) <input name="credit_${i}" maxlength="200" value="${s.credit}" placeholder="e.g. Photo: Jane Doe, CC BY 4.0"></label>
       </div>
-      <label class="check small"><input type="checkbox" name="ai_${i}" value="1" ${s.ai ? raw('checked') : ''}> AI-generated picture</label>
+      ${s.generated ? html`<p class="small"><span class="warn-text">AI-made</span> with ${s.generated.model}${s.generated.mode === 'edit' ? ', changed' : ''}${s.generated.note ? `: ${s.generated.note}` : ''}.</p>`
+      : html`<label class="check small"><input type="checkbox" name="ai_${i}" value="1" ${s.ai ? raw('checked') : ''}> AI-generated picture</label>`}
+      ${generateBox(req, p, { key: i, current: s.file || null, choices: pictures.referenceChoices(p, i), last: s.key ? pictures.lastFor(p.id, s.key) : null,
+        action: `/productions/${p.id}/carousel/generate#slide-${i + 1}` })}
     </div></li>`;
 }
 
@@ -83,7 +95,7 @@ function resultView(p) {
   const credits = carousel.credits(p);
   const own = p.song_kind === 'file' ? p.song_title : null;
   const tiktok = p.song_kind === 'tiktok' ? p.song_title : null;
-  return html`<section class="card" id="result"><div class="card-head"><h2>The slides${p.status === 'draft' ? html` <span class="pill warn">changed since: draw them again</span>` : ''}</h2>
+  return html`<section class="card" id="result" data-look-preview><div class="card-head"><h2>The slides${p.status === 'draft' ? html` <span class="pill warn">changed since: draw them again</span>` : ''}</h2>
       <span class="row"><button type="button" class="button" data-slides="slides-${p.id}">Preview</button>
       ${zip ? html`<a class="button primary" href="/productions/${p.id}/file/${zip.k}?download=1">Download all slides</a>` : ''}</span></div>
     <ol class="slide-grid">${out.filter(o => o.slide).map((o, i) => html`<li><button type="button" class="slide-open" data-slides="slides-${p.id}" data-start="${i}" aria-label="Open slide ${i + 1}"><img src="/productions/${p.id}/file/${o.k}" alt="${o.label}" loading="lazy"></button>
@@ -168,6 +180,11 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
     ${running ? html`<section class="card"><p class="warn-text" role="status"><b>Drawing:</b> ${p.stage || 'starting'}…</p></section>` : ''}
     ${p.status === 'error' && p.error ? html`<section class="card"><p class="bad-text">${p.error}</p></section>` : ''}
     ${resultView(p)}
+    <section class="card stack" id="look"><h2>Text look</h2>${lookPicker(p, { current: isLook(p.look) ? p.look : null, fallback: pieceLook({ ...p, look: null }), back: `/productions/${p.id}#look` })}
+      <p class="small muted" id="look-now" data-look-preview>Now: <b>${lookNamed(pieceLook(p)).label}</b>, on every slide without a look of its own. A new look draws the slides again, free, once each has its picture.</p>
+      <details><summary class="small">A look for one slide (${slides.length})</summary><ul class="plain stack">
+        ${slides.map((s, i) => html`<li class="stack"><span class="small">Slide ${i + 1}${s.text ? html` · ${s.text.slice(0, 80)}` : ''}</span>${lookPicker(p, { target: `slide:${i + 1}`, current: isLook(s.look) ? s.look : null, fallback: pieceLook(p), back: `/productions/${p.id}#look` })}</li>`)}
+      </ul></details></section>
     <form method="post" action="/productions/${p.id}/carousel" enctype="multipart/form-data" class="card stack" id="slides">
       <div class="card-head"><h2>Slides</h2><span class="small muted">${empty ? `${empty} without a picture` : 'every slide has its picture'}</span></div>
       <div class="grid-form">
@@ -175,8 +192,9 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
         <label>Frame <select name="frame">${Object.keys(carousel.FRAMES).map(f => html`<option value="${f}" ${(p.frame || '3:4') === f ? raw('selected') : ''}>${f === '3:4' ? '3:4 (1080×1440), like most photo posts' : '9:16 (1080×1920), full screen'}</option>`)}</select></label>
         <label class="span2">Add pictures, in order (they fill the empty slides first) <input type="file" name="pictures" multiple accept="image/jpeg,image/png,image/webp,image/heic,.heic"></label>
       </div>
-      <ol class="plain slides-edit">${slides.map((s, i) => slideRow(p, s, i, slides.length, running))}</ol>
-      <p class="small muted">The words are drawn in TikTok's classic style: white, black outline, centred. An empty line starts a second block; two or more blocks spread from top to bottom. On 9:16, keep words out of the bottom fifth, where TikTok shows the caption. Use only pictures that are yours or free to use, and no real person shown as a customer.</p>
+      <ol class="plain slides-edit">${slides.map((s, i) => slideRow(req, p, s, i, slides.length, running))}</ol>
+      ${batchBox(req, p, { empty: emptyToGenerate(p).length, action: `/productions/${p.id}/carousel/generate#generate-all` })}
+      <p class="small muted">The words are drawn in the text look above (TikTok Classic unless you pick another), centred; a slide can take a look of its own (above). An empty line starts a second block; two or more blocks spread from top to bottom. On 9:16, keep words out of the bottom fifth, where TikTok shows the caption. Use only pictures that are yours or free to use, and no real person shown as a customer.</p>
       <div class="form-actions row">
         <button class="primary" name="action" value="render" ${running ? raw('disabled') : ''}>Save and draw the slides</button>
         <button name="action" value="save" ${running ? raw('disabled') : ''}>Save</button>
@@ -189,7 +207,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
     ${originalView(item)}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.finished_at ? ` · last drawn ${localTime(p.finished_at)}` : ''}.
       ${req.user.role === 'admin' && !running ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this carousel and its files</button></form>` : ''}</section>
-  `, { refresh: running ? 2 : 0 }));
+  `, { refresh: running ? 2 : pictures.busy(p.id) ? 3 : 0 }));
 });
 
 // ---------------------------------------------------------------- actions
@@ -202,21 +220,30 @@ carousels.post('/productions/carousel', requireUser, (req, res) => {
   } catch (e) { back(res, from, e.message, true); }
 });
 
+// The words and options of the form, and its new pictures. `notes` gets what happened.
+async function saveForm(id, req, notes) {
+  const files = req.files || [];
+  carousel.save(id, req.body);
+  for (const f of files.filter(x => /^picture_\d+$/.test(x.fieldname))) await carousel.replacePicture(id, Number(f.fieldname.slice(8)), f);
+  const added = files.filter(x => x.fieldname === 'pictures');
+  if (added.length) {
+    const r = await carousel.addPictures(id, added);
+    notes.push(`${r.placed} picture${r.placed === 1 ? '' : 's'} added`, ...r.refused);
+  }
+  for (const f of files.filter(x => x.fieldname !== 'pictures' && !/^picture_\d+$/.test(x.fieldname))) fs.rmSync(f.path, { force: true });
+  if (req.refused) notes.push(`${req.refused} file${req.refused === 1 ? ' was' : 's were'} not a picture (jpg, png, webp or heic)`);
+}
+const dropUnkept = (id, files) => {
+  for (const f of files) if (fs.existsSync(f.path) && !carousel.slidesOf(production.get(id)).some(s => s.file === path.basename(f.path))) fs.rmSync(f.path, { force: true });
+};
+
 // The whole form: words and options, new pictures, then the button's own action (move, remove, add, draw).
 carousels.post('/productions/:id/carousel', requireUser, uploadPictures.any(), async (req, res) => {
   const id = Number(req.params.id);
   const files = req.files || [];
   const notes = [];
   try {
-    carousel.save(id, req.body);
-    for (const f of files.filter(x => /^picture_\d+$/.test(x.fieldname))) await carousel.replacePicture(id, Number(f.fieldname.slice(8)), f);
-    const added = files.filter(x => x.fieldname === 'pictures');
-    if (added.length) {
-      const r = await carousel.addPictures(id, added);
-      notes.push(`${r.placed} picture${r.placed === 1 ? '' : 's'} added`, ...r.refused);
-    }
-    for (const f of files.filter(x => x.fieldname !== 'pictures' && !/^picture_\d+$/.test(x.fieldname))) fs.rmSync(f.path, { force: true });
-    if (req.refused) notes.push(`${req.refused} file${req.refused === 1 ? ' was' : 's were'} not a picture (jpg, png, webp or heic)`);
+    await saveForm(id, req, notes);
     const [act, n] = String(req.body.action || 'save').split(':');
     if (act === 'up' || act === 'down') carousel.move(id, Number(n), act);
     else if (act === 'remove') carousel.remove(id, Number(n));
@@ -227,8 +254,36 @@ carousels.post('/productions/:id/carousel', requireUser, uploadPictures.any(), a
     }
     back(res, `/productions/${id}#slides`, [...notes, 'Saved.'].join('. '));
   } catch (e) {
-    for (const f of files) if (fs.existsSync(f.path) && !carousel.slidesOf(production.get(id)).some(s => s.file === path.basename(f.path))) fs.rmSync(f.path, { force: true });
+    dropUnkept(id, files);
     back(res, `/productions/${id}#slides`, [...notes, e.message].join('. '), true);
+  }
+});
+
+// "Generate the picture" or "Change this picture" for one slide, or a picture for every empty slide (lib/pictures.js):
+// paid, so only Dumitru, with his own password, and with the box ticked. The form is saved first, so typed words are
+// kept and each prompt reads its slide's words.
+carousels.post('/productions/:id/carousel/generate', requireUser, requireAdmin, requireOwnLogin, uploadPictures.any(), async (req, res) => {
+  const id = Number(req.params.id);
+  const files = req.files || [];
+  const notes = [];
+  const [act, n] = String(req.body.action || '').split(':');
+  const to = act === 'all' ? `/productions/${id}#generate-all` : `/productions/${id}#slide-${Number(n) + 1}`;
+  try {
+    if (production.get(id)?.kind !== 'carousel') throw new Error('This carousel does not exist.');
+    await saveForm(id, req, notes);
+    if (!confirmed(req.body, act === 'all' ? 'all' : n)) throw new Error(TICK);
+    const fallback = { note: String(req.body.gen_note_all || '').trim() };
+    const asked = act === 'all'
+      ? emptyToGenerate(production.get(id)).map(i => ({ ...requestOf(req.body, i, { fallback }), branding: req.body.gen_branding_all || null }))
+      : [requestOf(req.body, Number(n), { edit: act === 'edit' })];
+    if (!asked.length) throw new Error('Every slide has its picture already.');
+    const started = await pictures.start(id, asked, { userId: req.user.id });
+    spawn(started.done);
+    const what = act === 'all' ? `Generating ${pictures.batch(asked.length).text}` : `${act === 'edit' ? 'Changing' : 'Generating'} the picture (${pictures.COST})`;
+    back(res, to, [...notes, `${what}. The page updates by itself`, ...new Set(asked.flatMap(r => pictures.notes(r.change || r.note)))].join('. '));
+  } catch (e) {
+    if (production.get(id)) dropUnkept(id, files);
+    back(res, to, [...notes, e.message].join('. '), true);
   }
 });
 

@@ -18,9 +18,7 @@ for (const f of ['hypit.runtime.json', 'assets/fonts/BarlowCondensed-Bold.ttf'])
   fs.writeFileSync(path.join(hypitDir, f), 'x');
 }
 Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '30', APP_PASSWORD: 'test-password-only',
-  ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
+  ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '30', ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5',
   CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
 });
 
@@ -105,16 +103,16 @@ test('the shot list prompt follows the branding level: a branded one names the a
   const anchor = { anchor: 'group ordering', anchor_words: 'one swipe each' };
   await claude.writeScript({ concept: { hook: 'Five people. One order.' }, brand: 'rulebook', mascot: false, anchor, branding: 'branded' });
   const off = prompts.at(-1);
-  assert.match(off, /Branding: branded\. Its anchor \(what only FeedMe has\): group ordering \("one swipe each"\)\. The anchor must be seen or said within the piece/);
+  assert.match(off, /Branding: branded\. Its anchor \(what only FeedMe has\): group ordering \("one swipe each"\)\. Show or say the anchor within the piece/);
   for (const code of claude.BRAND_CODES) assert.ok(off.includes(code), `the codes include ${code}`);
   assert.match(off, /"feed me plz, thanks"/);
   assert.match(off, /the end card "Stop scrolling\. Just eat\."/);
   assert.match(off, /never show a phone screen or a logo/, 'AI shots still show no screen');
-  assert.doesNotMatch(off.split('The anchor must be seen')[1].split('\n')[0], /BLOB/, 'no BLOB among the codes without the tick');
+  assert.doesNotMatch(off.split('Show or say the anchor')[1].split('\n')[0], /BLOB/, 'no BLOB among the codes without the tick');
 
   await claude.writeScript({ concept: { hook: 'x' }, brand: 'rulebook', mascot: true, anchor, branding: 'branded' });
-  assert.match(prompts.at(-1).split('The anchor must be seen')[1].split('\n')[0], /Just eat\.", BLOB\./, 'BLOB is a code once a person ticked it');
-  assert.match(claude.anchorRule(null, { branding: 'branded' }), /^Branding: branded\. Pick its anchor from the rulebook first\./, 'a branded piece without an anchor: Claude picks one first');
+  assert.match(prompts.at(-1).split('Show or say the anchor')[1].split('\n')[0], /Just eat\.", BLOB\./, 'BLOB is a code once a person ticked it');
+  assert.match(claude.anchorRule(null, { branding: 'branded' }), /^Branding: branded\. Pick its anchor from the brand brain first\./, 'a branded piece without an anchor: Claude picks one first');
   assert.match(claude.anchorRule({ anchor: 'none: a human piece' }, { branding: 'branded' }), /^Branding: branded\. Pick its anchor/, '"none" is no anchor');
 
   // Light is the default: at most one code, where it fits, and none is fine.
@@ -122,7 +120,7 @@ test('the shot list prompt follows the branding level: a branded one names the a
   const light = prompts.at(-1);
   assert.match(light, /Branding: light\. Its anchor \(what only FeedMe has\): group ordering \("one swipe each"\)\. Use at most one FeedMe code, only where it fits naturally \(the name play/);
   assert.match(light, /; none is fine\./);
-  assert.doesNotMatch(light, /The anchor must be seen/, 'a light piece need not show the anchor');
+  assert.doesNotMatch(light, /Show or say the anchor/, 'a light piece need not show the anchor');
   assert.match(light, /never show a phone screen or a logo/);
   assert.equal(claude.BRANDING_DEFAULT, 'light');
   assert.equal(claude.brandingOf('nonsense'), 'light');
@@ -133,7 +131,7 @@ test('the shot list prompt follows the branding level: a branded one names the a
   await claude.writeScript({ concept: { hook: 'x' }, brand: 'rulebook', mascot: false, anchor, branding: 'human' });
   const human = prompts.at(-1);
   assert.match(human, /Branding: human, no brand\. Make it a relatable, human piece about these people's lives: no FeedMe codes \(the name play/);
-  assert.doesNotMatch(human, /Its anchor \(what only FeedMe has\)|The anchor must be seen/);
+  assert.doesNotMatch(human, /Its anchor \(what only FeedMe has\)|Show or say the anchor/);
   assert.match(human, /never show a phone screen or a logo\./);
   assert.match(human, /cta \(the end-card line, at most 5 words; may be empty\)/);
 
@@ -161,8 +159,8 @@ test('the words over an upload get the anchor rule too, at its level, without BL
 
   await claude.writeOverlay({ brand: 'rulebook', kind: 'video', duration: 6, anchor, branding: 'branded' });
   const b = prompts.at(-1);
-  assert.match(b, /Branding: branded\. Its anchor \(what only FeedMe has\): Surprise me \("tap Surprise me"\)\. The anchor must be seen or said within the piece/);
-  assert.doesNotMatch(b.split('The anchor must be seen')[1].split('\n')[0], /BLOB/);
+  assert.match(b, /Branding: branded\. Its anchor \(what only FeedMe has\): Surprise me \("tap Surprise me"\)\. Show or say the anchor within the piece/);
+  assert.doesNotMatch(b.split('Show or say the anchor')[1].split('\n')[0], /BLOB/);
 });
 
 let conceptProd;
@@ -174,7 +172,7 @@ test('a concept\'s and a Radar adaptation\'s anchors reach the shot list at the 
   assert.deepEqual([production.get(conceptProd).branding, production.get(conceptProd).end_clip_on], ['branded', 1], 'a branded piece gets the end clip ticked by default');
   await conceptProduction.writeScript(conceptProd);
   assert.equal(production.get(conceptProd).script_status, 'done', production.get(conceptProd).script_error || '');
-  assert.match(prompts.at(-1), /Branding: branded\. Its anchor \(what only FeedMe has\): group ordering \("one swipe each"\)\. The anchor must be seen/);
+  assert.match(prompts.at(-1), /Branding: branded\. Its anchor \(what only FeedMe has\): group ordering \("one swipe each"\)\. Show or say the anchor/);
 
   const analysis = { format_name: 'POV', mechanics: 'a turn', adaptations: [{ title: 'The swipe', hook: 'Swipe. Eat.', beats: 'b', why: 'w', deep: true,
     timed_beats: [{ t: '0-3s', role: 'hook', ours: 'a thumb swipes', on_screen: 'Swipe. Eat.' }], pacing: { duration_s: 10 }, anchor: 'the swipe', anchor_words: 'one swipe' }] };

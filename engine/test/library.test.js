@@ -11,9 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-library-'));
 const ENV = {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off', ENGINE_CREATOR_BASELINE: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_AUTO_DEVELOP: 'off', APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: '', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '',
-  PUBLIC_BASE_URL: 'http://localhost:0',
+  ENGINE_DATA_DIR: dir,
 };
 Object.assign(process.env, ENV);
 
@@ -89,7 +87,7 @@ const upload = (data, { cookie = admin, replace = false, name = 'export.json' } 
 const msg = r => { const u = new URL(r.headers.get('location'), base); return u.searchParams.get('err') || u.searchParams.get('ok') || ''; };
 const isErr = r => new URL(r.headers.get('location'), base).searchParams.has('err');
 // The example cards on a page, in order.
-const cards = page => [...page.matchAll(/<article class="card ex" id="ex-([^"]+)">/g)].map(m => m[1]);
+const cards = page => [...page.matchAll(/<article class="card ex" id="ex-([^"]+)"/g)].map(m => m[1]);
 const cardOf = (page, id) => page.split('<article class="card ex"').find(c => c.startsWith(` id="ex-${id}"`)) || '';
 const strongest = ids => [...ids].sort((a, b) => library.byStrength(...[a, b].map(id => winning.load().items.find(x => x.id === id))));
 
@@ -192,7 +190,7 @@ test('the import needs the admin, uses the same check as the script, and says wh
   assert.equal(winning.load(libFile).items.length, 7);
 });
 
-test('every example is a card with its picture, proof, hook, format, pattern and why it works, strongest first', async () => {
+test('every example is a tile of the ad itself, with its proof, hook, format, pattern and why it works, strongest first', async () => {
   const { text } = await get('/library');
   const ids = cards(text);
   assert.equal(ids.length, 7);
@@ -202,7 +200,12 @@ test('every example is a card with its picture, proof, hook, format, pattern and
   assert.match(text, /All 7 examples, strongest first/);
 
   const snack = cardOf(text, 'fx:snackly-1');
+  assert.ok(snack.startsWith(` id="ex-fx:snackly-1" data-kind="video" data-src="${media('snackly-1')}" data-embed="" data-poster="${thumb('snackly-1')}">`), 'the viewer plays it from these');
+  assert.match(snack, /<a class="ex-open" href="#ex-fx:snackly-1" data-open aria-label="Watch the ad from Snackly">/, 'a click opens it on this page, not the file');
   assert.ok(snack.includes(`<img src="${thumb('snackly-1')}"`) && snack.includes('loading="lazy"'));
+  assert.match(snack, /<i class="ex-play" aria-hidden="true"><\/i>/);
+  assert.match(snack, /<p class="ex-line">Long day, empty fridge, one swipe<\/p>/);
+  assert.match(snack, /<p class="ex-chips">ran 40 days · reach: top 4%<\/p>/);
   assert.ok(snack.includes(`href="${media('snackly-1')}" target="_blank" rel="noopener noreferrer">Open the original`));
   assert.match(snack, /<b class="ex-brand">Snackly<\/b>/);
   assert.match(snack, /<span class="pill">Meta ad<\/span><span class="pill">Video<\/span><span class="pill">MOFU<\/span>/);
@@ -217,11 +220,16 @@ test('every example is a card with its picture, proof, hook, format, pattern and
   assert.match(bite, /One line of text over simple footage/);
   assert.match(bite, /<span class="meta">1\.2M views, organic outlier<\/span>/);
   assert.match(cardOf(text, 'fx:noshwave-1'), /For FeedMe: only the sign-up voucher in the Offer section\./);
-  // No thumbnail: the video, the image itself, or a quiet box.
-  assert.ok(cardOf(text, 'fx:stretchly-1').includes(`<video class="ex-media" src="${media('stretchly-1')}#t=0.1"`));
+  // No thumbnail: the video's first frame, the image itself, or a quiet box.
+  assert.ok(cardOf(text, 'fx:stretchly-1').includes(`<video src="${media('stretchly-1')}#t=0.1" preload="metadata" muted playsinline tabindex="-1"></video>`));
   assert.ok(cardOf(text, 'fx:noshwave-1').includes('<img src="https://example.com/media/noshwave-1.jpg"'));
-  assert.match(cardOf(text, 'fx:crumbs-1'), /<div class="ex-media ex-blank" aria-hidden="true"><span>Carousel<\/span><\/div>/);
+  assert.match(cardOf(text, 'fx:noshwave-1'), /data-kind="image" data-src="https:\/\/example\.com\/media\/noshwave-1\.jpg"/);
+  assert.match(cardOf(text, 'fx:noshwave-1'), /aria-label="View the ad from Noshwave"/);
+  assert.match(cardOf(text, 'fx:crumbs-1'), /data-kind="none"[\s\S]*<span class="ex-blank">Carousel<\/span>/);
   assert.doesNotMatch(cardOf(text, 'fx:crumbs-1'), /Open the original/);
+  // One viewer for the page, and its script.
+  assert.equal(text.match(/<dialog class="adview" id="adview"/g).length, 1);
+  assert.match(text, /<script src="\/static\/library\.js\?v=\w+" defer><\/script>/);
 
   // The patterns, each with its examples, and what a brand repeats.
   assert.match(text, /<section class="card" id="patterns">/);

@@ -1,0 +1,84 @@
+### request 1 of 1
+model: claude-opus-5-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe rulebook:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+An account in FeedMe's Radar: Snackly (tiktok @snackly), 3 analysed video(s).
+Each video: #id | format | hook | labels (given without seeing the numbers) | numbers (when known).
+#11 | skit | "who picks?" | hook question | 40k views
+#12 | pov | "me again" | - | -
+
+How often each label appears:
+hook_type: question 2, pov 1
+
+Write this account's profile from these videos only. Every claim cites the #ids it rests on and, where it helps, their numbers. Describe what they do, not what you assume about their strategy. With fewer than 5 videos, say plainly that the profile is thin.
+Return a JSON object with keys:
+summary (2 sentences: who this account is and how it shows up),
+how_they_win (array of 3-6 {claim, ids (array of #id), evidence (the numbers or what is seen)}),
+playbook (array of 2-4 {structure (a short name), how_it_goes (the beats), feedme_version (how FeedMe could use the structure with its own situation and codes, never their footage, sound or characters), ids}),
+signature (what only this account does),
+never_do (what they never try: white space FeedMe could own).
+=== result ===
+{
+  "summary": "A skit account.",
+  "how_they_win": [
+    {
+      "claim": "Questions first.",
+      "ids": [
+        11,
+        12
+      ],
+      "evidence": "40k"
+    }
+  ],
+  "playbook": [
+    {
+      "structure": "Q then A",
+      "how_it_goes": "ask, wait, answer",
+      "feedme_version": "the chat",
+      "ids": [
+        13
+      ]
+    }
+  ],
+  "signature": "deadpan",
+  "never_do": "no product shots",
+  "confidence": "thin"
+}
+=== demo result ===
+{
+  "summary": "[demo] Snackly on tiktok, 3 video(s) analysed.",
+  "how_they_win": [
+    {
+      "claim": "[demo] Opens on a relatable moment.",
+      "ids": [
+        11,
+        12
+      ],
+      "evidence": "[demo] –"
+    }
+  ],
+  "playbook": [
+    {
+      "structure": "[demo] Setup → twist",
+      "how_it_goes": "[demo] premise, turn, payoff",
+      "feedme_version": "[demo] the group chat version",
+      "ids": [
+        11
+      ]
+    }
+  ],
+  "signature": "[demo] –",
+  "never_do": "[demo] –",
+  "confidence": "thin"
+}

@@ -38,7 +38,8 @@ import * as endClip from './end-clip.js';
 import * as material from './material.js';
 import * as clean from './clean.js';
 import { recordOverride } from './overrides.js';
-import { FONTS } from './brandbook.js';
+import { FONT_FILES, isLook, pieceLook } from './text-looks.js';
+import * as layout from './layout.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -65,6 +66,16 @@ addColumn('productions', 'end_clip', 'TEXT');
 // its video ends with the brand end clip (1 or 0; empty means: only when it is branded). Variants keep their parent's.
 addColumn('productions', 'branding', 'TEXT');
 addColumn('productions', 'end_clip_on', 'INTEGER');
+// The text look the team picked for the piece (lib/text-looks.js, POST /productions/:id/look; lib/look-choice.js); empty
+// means its branding's default. `looks` keeps the looks picked for texts that are not stored with their own words: the
+// team's words over the footage, { layer: { "<n>": look } }, numbered from 1 as on the page. Variants keep their parent's.
+addColumn('productions', 'look', 'TEXT');
+addColumn('productions', 'looks', 'TEXT');
+export { pieceLook };
+export const withLayerLooks = (p, layers) => {
+  const picked = json(p?.looks, {})?.layer || {};
+  return layers.map((l, i) => (l.kind === 'text' && isLook(picked[i + 1]) ? { ...l, look: picked[i + 1] } : l));
+};
 export const brandingOf = p => claude.brandingOf(p?.branding);
 export const wantsEndClip = p => (p?.end_clip_on === null || p?.end_clip_on === undefined ? brandingOf(p) === 'branded' : Boolean(p.end_clip_on));
 // A variant keeps its parent's choice; a video made before the choice existed kept the clip it was made with.
@@ -148,16 +159,18 @@ export const defaultRunner = {
 };
 let runner = defaultRunner;
 export const setRunner = r => { runner = r || defaultRunner; };
+// The runner in use, for the other paid builds: one AI picture (lib/pictures.js).
+export const currentRunner = () => runner;
 
 // What the machine has, so the pages can say why a button is off instead of failing later.
 export function readiness() {
   const has = rel => fs.existsSync(path.join(HYPIT_DIR, rel));
   const hypit = runner.available();
   const profile = has('hypit.runtime.json');
-  const font = Object.values(FONTS).every(f => fs.existsSync(f.file));
+  const font = FONT_FILES.every(f => fs.existsSync(f.file));
   const cloudflare = Boolean(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID);
   const missing = [!hypit && 'the Hypit CLI (npm install --global @hypit/hypit)', !profile && 'production/hypit/hypit.runtime.json',
-    !font && `the brand book's fonts in engine/public/fonts (${Object.values(FONTS).map(f => f.name).join(', ')})`].filter(Boolean);
+    !font && `the fonts in engine/public/fonts (${FONT_FILES.map(f => f.name).join(', ')})`].filter(Boolean);
   return { hypit, profile, font, cloudflare, sheet: has('assets/blob-sheet.png'), render: !missing.length, generate: !missing.length && cloudflare,
     missing: [...missing, ...(cloudflare ? [] : ['CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in engine/.env'])] };
 }
@@ -252,7 +265,7 @@ export async function writeScript(id) {
     const kbNotes = kb.inspiration('script', [ad.title, ad.hook, ad.beats, a.format_name, a.mechanics].join(' '));
     const sc = await trace.context({ task: 'script', ref_id: item.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
-      const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
+      const out = await claude.writeScript({ concept, brand: brandText({ look: claude.brandLookFor(p) }), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
         source: radarSource(a, ad, { duration: p.duration }), anchor: anchorOf(ad), learnings: learningsText(), branding: brandingOf(p) });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
@@ -305,11 +318,12 @@ export function startGenerate(id, userId, { endClip } = {}) {
 }
 
 // ---------------------------------------------------------------- the Hypit project of one production
-// The brand book's typefaces (lib/brandbook.js) go from public/fonts to production/hypit/assets/fonts, where the Sources
-// look for them, so a new machine needs no copy by hand. A file already there with the same size is kept.
+// The typefaces of the text looks (lib/text-looks.js: TikTok Sans and the brand book's two) go from public/fonts to
+// production/hypit/assets/fonts, where the Sources look for them, so a new machine needs no copy by hand. A file already
+// there with the same size is kept.
 export function ensureFonts() {
   const dir = path.join(HYPIT_DIR, 'assets', 'fonts');
-  for (const f of Object.values(FONTS)) {
+  for (const f of FONT_FILES) {
     const to = path.join(dir, f.name);
     if (fs.existsSync(to) && fs.statSync(to).size === fs.statSync(f.file).size) continue;
     fs.mkdirSync(dir, { recursive: true });
@@ -386,16 +400,68 @@ const fail = (id, e) => { log(id, e.message); run(`UPDATE productions SET status
 // The team's material on top (lib/material.js): placed from the production's adaptation, timed to its length, and
 // recorded on the production. A variant keeps the layers its parent had. Files that are gone are left out.
 const stillOf = p => { const t = json(p?.upload_meta, {})?.still; return typeof t === 'number' ? t : null; };
-function layersOf(p, duration) {
+// plannedLayers reads them without recording them (the layout pre-flight, before a build).
+function plannedLayers(p, duration) {
   const found = p.radar_item_id && p.adaptation !== null && !p.parent_id ? adaptationOf(one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id), p.adaptation) : null;
   const layers = p.parent_id ? (json(p.layers, []) || []).filter(l => l.start < duration - 0.3 && (!l.file || fs.existsSync(path.join(UPLOAD_DIR, path.basename(l.file)))))
     .map(l => ({ ...l, end: Math.min(l.end, duration) }))
     : material.layersFor(p.radar_item_id, found?.adaptation, duration, { still: stillOf(p) !== null });
   // On a still whose old words are painted out already (fetchOriginal), the new words need no box of their own.
-  const out = json(p.upload_meta, {})?.erased
+  return json(p.upload_meta, {})?.erased
     ? layers.map(l => (l.kind === 'text' ? { ...l, bg: '' } : l.over?.length && l.style !== 'card' ? { ...l, bg: '', cleared: true } : l)) : layers;
+}
+function layersOf(p, duration) {
+  const out = plannedLayers(p, duration);
   run('UPDATE productions SET layers = ? WHERE id = ?', out.length ? JSON.stringify(out) : null, p.id);
   return out;
+}
+
+// ---------------------------------------------------------------- the layout pre-flight (lib/layout.js)
+// Where the words and the team's pictures land on a video piece, before any paid build and on its page: technical hints
+// with a fix each, never a block. Faces are looked for in the footage the words go over (the upload, the original, the
+// footage without text of a generated video once it exists) at each text's middle, and in the team's photos.
+const MAX_FACE_LOOKS = 8;
+export async function layoutCheck(p) {
+  if (!p || !['generate', 'upload', 'variant'].includes(p.kind)) return [];
+  const sc = p.kind === 'generate' ? json(p.script, null) : null;
+  const overlay = p.kind === 'generate' ? null : json(p.overlay, null);
+  if (p.kind === 'generate' ? !sc?.locked : !overlay) return [];
+  const clip = p.kind === 'generate' && p.status !== 'done' && wantsEndClip(p) ? endClip.current() : null;
+  const duration = p.kind === 'generate' ? (p.status === 'done' ? lengthOf(p) : hypitSource.totalLength(sc, clip)) : Number(p.duration) || 0;
+  const words = p.kind === 'generate' ? hypitSource.textLayers(sc.beats, sc.cta, duration) : hypitSource.textLayers(overlay.beats, overlay.cta, duration);
+  let layers = [];
+  try { layers = withLayerLooks(p, p.layers ? json(p.layers, []) || [] : plannedLayers(p, Number(p.kind === 'generate' ? sc.duration : duration))); } catch { layers = []; }
+  const shots = p.kind === 'generate' ? (sc.shots || []).map(s => ({ start: s.start, end: s.end, usd: shotlist.billed(s) * RATES.second + RATES.image })) : [];
+  const plan = layout.planOf({ beats: words.beats, end: words.end, layers, shots, look: pieceLook(p) });
+
+  const faces = [];
+  if (layout.canFindFaces()) {
+    const meta = json(p.upload_meta, {}) || {};
+    const kept = json(p.outputs, []).find(o => o.kind === 'footage');
+    const footage = p.upload ? path.join(UPLOAD_DIR, path.basename(p.upload)) : kept ? path.join(UPLOAD_DIR, kept.file) : null;
+    const size = p.upload ? { w: meta.width, h: meta.height } : { w: hypitSource.CANVAS.width, h: hypitSource.CANVAS.height };
+    const full = { left: 0, top: 0, right: 100, bottom: 100 };
+    if (footage && (p.upload_kind === 'photo' || stillOf(p) !== null)) {
+      // One picture for the whole piece: a photo, or a still of the original.
+      const found = p.upload_kind === 'photo' ? await layout.facesIn(footage) : await layout.facesIn(footage, { at: 0 });
+      for (const f of found) faces.push({ box: layout.placeFace(f, size, full), start: 0, end: duration, where: 'the picture' });
+    } else if (footage) {
+      // Moving footage: the frame in the middle of each text, for that text's time.
+      const at = t => Math.round(((t.start + t.end) / 2) * 2) / 2;
+      for (const time of [...new Set(plan.texts.map(at))].slice(0, MAX_FACE_LOOKS)) {
+        const found = await layout.facesIn(footage, { at: time });
+        for (const t of plan.texts.filter(x => at(x) === time)) {
+          for (const f of found) faces.push({ box: layout.placeFace(f, size, full), start: t.start, end: t.end, where: 'the footage' });
+        }
+      }
+    }
+    for (const pic of plan.pictures.filter(x => x.kind === 'photo' && x.file).slice(0, MAX_FACE_LOOKS)) {
+      for (const f of await layout.facesIn(path.join(UPLOAD_DIR, path.basename(pic.file)))) {
+        faces.push({ box: layout.placeFace(f, { w: pic.width, h: pic.height }, pic.box, ['plain', 'fit'].includes(pic.style) ? 'contain' : 'cover'), start: pic.start, end: pic.end, where: pic.label });
+      }
+    }
+  }
+  return layout.check(plan, { faces });
 }
 
 // With a voice, its own small build comes first (lib/voice.js make), and the video plays the exported lines.
@@ -413,8 +479,8 @@ async function runGenerated(id) {
     const project = writeProject(id, ({ dir, assets }) => {
       const tail = clip && `end-clip${path.extname(clip.file)}`;
       if (tail) fs.copyFileSync(endClip.fileOf(clip), path.join(dir, 'assets', tail));
-      return hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets,
-        endClip: tail && { src: `../assets/${tail}`, duration: clip.duration, audio: clip.audio }, layers: material.copyInto(layers, path.join(dir, 'assets')),
+      return hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p), look: pieceLook(p),
+        endClip: tail && { src: `../assets/${tail}`, duration: clip.duration, audio: clip.audio }, layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')),
         voice: made && { lines: made.lines.map((l, i) => {
           fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(dir, 'assets', `voice-${i + 1}.mp3`));
           return { ...l, src: `../assets/voice-${i + 1}.mp3` };
@@ -631,7 +697,7 @@ export async function runUpload(id) {
     const placedWords = (ad?.media || []).some(m => m.kind === 'text');
     const overlay = original ? (stillOf(p) !== null && placedWords ? { ...exactOverlay(ad, p.duration), beats: [] } : exactOverlay(ad, p.duration)) : await trace.context({ task: 'overlay', ref_id: id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
-      const out = await claude.writeOverlay({ brand: brandText(), kind: p.upload_kind, duration: p.duration,
+      const out = await claude.writeOverlay({ brand: brandText({ look: claude.brandLookFor(p) }), kind: p.upload_kind, duration: p.duration,
         images: await pictureFor(file, p.upload_kind, p.duration), adaptation: ad, source: found ? radarSource(found.analysis, ad, { duration: p.duration }) : '',
         anchor: anchorOf(ad), kbNotes, learnings: learningsText(), branding: brandingOf(p) });
       trace.finish({ kb_cited: out.kb_refs, items: out.beats.length });
@@ -645,7 +711,7 @@ export async function runUpload(id) {
     const project = writeProject(id, ({ dir, assets }) => {
       fs.copyFileSync(file, path.join(dir, 'assets', `upload${ext}`));
       return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...meta }, overlay,
-        { assets, layers: material.copyInto(layers, path.join(dir, 'assets')) });
+        { assets, branding: brandingOf(p), look: pieceLook(p), layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')) });
     });
     const buildId = await buildVideo(id, project);
     await finish(id, await collect(get(id), buildId), costOf(p), buildId);
@@ -887,9 +953,9 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
   if (parent.status !== 'done') throw new Error('Variants are made from a finished video.');
   if (variantsBusy(parent.id)) throw new Error('Variants of this video are still being made. Wait for them to finish.');
   const n = Math.min(VARIANTS_MAX, Math.max(1, Math.round(Number(count)) || 3));
-  const insert = (cols, vals) => Number(run(`INSERT INTO productions (parent_id, variant_axis, radar_item_id, adaptation, brief, branding, end_clip_on, created_by, ${cols.join(', ')})
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation, parent.brief,
-  brandingOf(parent), keptEndClip(parent) ? 1 : 0, userId, ...vals).lastInsertRowid);
+  const insert = (cols, vals) => Number(run(`INSERT INTO productions (parent_id, variant_axis, radar_item_id, adaptation, brief, branding, end_clip_on, look, looks, created_by, ${cols.join(', ')})
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation, parent.brief,
+  brandingOf(parent), keptEndClip(parent) ? 1 : 0, parent.look ?? null, parent.looks ?? null, userId, ...vals).lastInsertRowid);
   if (!spec.free) {
     const mascot = parent.kind === 'generate' ? parent.mascot : 0;
     return Array.from({ length: n }, () => insert(['kind', 'title', 'mascot', 'duration', 'script_status', 'status', 'layers', ...SONG],
@@ -906,6 +972,23 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
   return Array.from({ length: n }, (_, i) => insert(['kind', 'title', 'duration', 'upload', 'upload_kind', 'upload_meta', 'status', 'stage', 'variant_note', 'layers', ...SONG],
   ['variant', parent.title, lengthOf(parent), linkUpload(footage, 'src'), kind, JSON.stringify(meta), 'writing', 'Claude is writing the variants',
     axis === 'offer' ? `€${claude.VOUCHERS[i % claude.VOUCHERS.length]} sign-up voucher` : null, layers, ...songOf(parent)]));
+}
+
+// A free variant whose words are given, not written by Claude (lib/ad-video.js: an ad's hook and button over a finished
+// piece's footage without text). The row is ready to render; renderVariant renders it here, at no charge.
+export async function givenVariant(parentId, words, { axis = 'ad', note = null, userId = null } = {}) {
+  const parent = get(parentId);
+  if (!parent || parent.status !== 'done' || ['carousel', 'static'].includes(parent.kind)) throw new Error('A video ad is made from a finished video.');
+  const footage = footageOf(parent);
+  if (!footage && parent.kind === 'generate') throw new Error('This video was made before its footage without text was kept: make a new video for this ad.');
+  if (!footage || !fs.existsSync(path.join(UPLOAD_DIR, footage))) throw new Error('The footage of this video is missing.');
+  const meta = parent.kind === 'generate' ? await probe(path.join(UPLOAD_DIR, footage)) : json(parent.upload_meta, {});
+  const cols = ['parent_id', 'variant_axis', 'radar_item_id', 'adaptation', 'brief', 'branding', 'end_clip_on', 'look', 'looks', 'created_by', 'kind', 'title', 'duration',
+    'upload', 'upload_kind', 'upload_meta', 'overlay', 'status', 'stage', 'variant_note', 'layers', ...SONG];
+  return Number(run(`INSERT INTO productions (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation,
+    parent.brief, brandingOf(parent), keptEndClip(parent) ? 1 : 0, parent.look ?? null, parent.looks ?? null, userId, 'variant', words.title || parent.title, lengthOf(parent), linkUpload(footage, 'src'),
+    parent.kind === 'generate' ? 'video' : parent.upload_kind, JSON.stringify(meta), JSON.stringify({ ...words, duration: lengthOf(parent) }), 'running', 'waiting to render',
+    note, parent.kind === 'generate' ? null : parent.layers, ...songOf(parent)).lastInsertRowid);
 }
 
 // The hook is the first beat's words, else the end card, else the title.
@@ -966,7 +1049,7 @@ async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const kbNotes = kb.inspiration('script', [words.title, ...words.beats.map(b => b.text), ad?.title, ad?.hook, AXES[axis].label].join(' '));
   const list = await trace.context({ task: 'iterate', ref_id: parent.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
     playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('iterate') }, async () => {
-    const out = await claude.writeVariants({ brand: brandText(), axis, count: rows.length, note, parent: words, kind, duration: lengthOf(parent) || 10,
+    const out = await claude.writeVariants({ brand: brandText({ look: claude.brandLookFor(parent) }), axis, count: rows.length, note, parent: words, kind, duration: lengthOf(parent) || 10,
       images, adaptation: ad, source: found ? radarSource(found.analysis, ad) : '', vouchers, taken, kbNotes, learnings: learningsText(), teamChoices: teamChoices(),
       branding: brandingOf(parent), anchor: anchorOf(json(parent.overlay, null), json(parent.script, null), ad) });
     trace.finish({ kb_cited: out.filter(Boolean).flatMap(v => v.kb_refs), items: out.filter(Boolean).length });
@@ -993,7 +1076,7 @@ const failVariant = (id, e) => (get(id)?.kind === 'generate'
   : fail(id, e));
 
 // The new words over the variant's own link to the footage, through the same Source as an upload: local and free.
-async function renderVariant(id) {
+export async function renderVariant(id) {
   try {
     const p = get(id);
     run(`UPDATE productions SET status = 'running', stage = 'rendering', error = NULL WHERE id = ?`, id);
@@ -1002,7 +1085,7 @@ async function renderVariant(id) {
     const project = writeProject(id, ({ dir, assets }) => {
       fs.copyFileSync(path.join(UPLOAD_DIR, p.upload), path.join(dir, 'assets', `upload${ext}`));
       return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...json(p.upload_meta, {}) }, json(p.overlay),
-        { assets, layers: material.copyInto(layers, path.join(dir, 'assets')) });
+        { assets, branding: brandingOf(p), look: pieceLook(p), layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')) });
     });
     const buildId = await buildVideo(id, project);
     const outputs = await collect(get(id), buildId);
@@ -1087,7 +1170,7 @@ The lock (capture, light, place, palette), every opening and every prompt follow
     const kbNotes = kb.inspiration('script', [concept.angle, concept.hook, p.variant_note].join(' '));
     const sc = await trace.context({ task: 'script', ref_id: p.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
-      const out = await claude.writeScript({ concept, brand: brandText(), duration: p.duration, kbNotes, mascot: Boolean(p.mascot), source,
+      const out = await claude.writeScript({ concept, brand: brandText({ look: claude.wantsBrandLook(p.branding, { campaign: Boolean(parent?.ad_set_id) }) }), duration: p.duration, kbNotes, mascot: Boolean(p.mascot), source,
         anchor: anchorOf(json(p.overlay, null), ad), learnings: learningsText(), branding: brandingOf(p) });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
@@ -1098,6 +1181,71 @@ The lock (capture, light, place, palette), every opening and every prompt follow
   } catch (e) {
     log('script', p.id, e.message);
     run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ?`, e.message, p.id);
+  }
+}
+
+// ---------------------------------------------------------------- a new text look, rendered again here (free)
+// After the team picks another look (lib/look-choice.js), a finished video is rendered again on this laptop, at no charge:
+// - an upload or a variant over its own file, with its words and its layers, as when it was made ("own");
+// - a generated video over its footage without text ("footage"), in a project of its own, so its paid clips are not made
+//   again and its build stays the one that paid for them. The footage already shows the team's material.
+// A generated video with a voice (its footage has none), or without its footage, keeps the look for its next build.
+export function restyleRoute(p) {
+  if (!p || inProgress(p) || canPickUp(p)) return null;
+  const there = f => Boolean(f) && fs.existsSync(path.join(UPLOAD_DIR, path.basename(f)));
+  if (['upload', 'variant'].includes(p.kind)) return ['done', 'error'].includes(p.status) && p.overlay && there(p.upload) ? 'own' : null;
+  if (p.kind === 'generate') return p.status === 'done' && !p.voice_id && json(p.script, null)?.beats && there(footageOf(p)) ? 'footage' : null;
+  return null;
+}
+export async function restyle(id) {
+  const p = get(id);
+  const route = restyleRoute(p);
+  if (!route) throw new Error('This piece cannot be rendered again here.');
+  const before = json(p.outputs, []);
+  run(`UPDATE productions SET status = 'running', stage = 'rendering the new look', error = NULL WHERE id = ?`, id);
+  try {
+    let outputs;
+    if (route === 'own') {
+      const ext = path.extname(p.upload) || (p.upload_kind === 'photo' ? '.jpg' : '.mp4');
+      // The material it was made with stays as it was: only the look changes.
+      const recorded = (json(p.layers, null) || []).filter(l => !l.file || fs.existsSync(path.join(UPLOAD_DIR, path.basename(l.file))));
+      const layers = p.layers ? recorded : layersOf(p, Number(p.duration));
+      const project = writeProject(id, ({ dir, assets }) => {
+        fs.copyFileSync(path.join(UPLOAD_DIR, path.basename(p.upload)), path.join(dir, 'assets', `upload${ext}`));
+        return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...json(p.upload_meta, {}) }, json(p.overlay),
+          { assets, look: pieceLook(p), layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')) });
+      });
+      const buildId = await buildVideo(id, project);
+      outputs = await collect(get(id), buildId);
+      await finish(id, outputs, 0, buildId);
+    } else {
+      const footage = path.join(UPLOAD_DIR, path.basename(footageOf(p)));
+      const meta = await probe(footage);
+      const sc = json(p.script);
+      const project = writeProject(id, ({ dir, assets }) => {
+        fs.copyFileSync(footage, path.join(dir, 'assets', 'footage.mp4'));
+        return hypitSource.suppliedSource({ kind: 'video', src: '../assets/footage.mp4', ...meta }, { title: sc.title, duration: lengthOf(p), beats: sc.beats, cta: sc.cta },
+          { assets, look: pieceLook(p) });
+      }, { name: `p${id}-look` });
+      const buildId = await runner.build({ runFile: project.runFile, onBuild: () => {}, onProgress: st => run('UPDATE productions SET stage = ? WHERE id = ?', st, id) });
+      const name = `prod-${id}-${hex()}.mp4`;
+      run('UPDATE productions SET stage = ? WHERE id = ?', 'exporting the video', id);
+      await runner.get({ build: buildId, output: 'final.video', to: path.join(UPLOAD_DIR, name) });
+      const video = { kind: 'video', file: name, label: 'Video 9:16', mime: 'video/mp4' };
+      await levelSound(p, [video]);
+      // The new video takes the place of every video made with the old words (with the song, 4:5 and 1:1); the footage stays.
+      outputs = [video, ...before.filter(o => o.kind !== 'video')];
+      await finish(id, outputs, p.cost_usd, null);
+    }
+    const kept = new Set([p.upload, ...json(get(id).outputs, []).map(o => o.file)].filter(Boolean).map(f => path.basename(f)));
+    for (const o of before) if (!kept.has(path.basename(o.file))) fs.rmSync(path.join(UPLOAD_DIR, path.basename(o.file)), { force: true });
+    if (p.song_kind === 'file' && p.song_file) await mixSong(id).catch(e => log(id, 'song', e.message));
+  } catch (e) {
+    // A paid video stays as it was, ready, with the reason kept for its page; an upload or a variant can be tried again.
+    if (route === 'footage') {
+      log(id, 'new look:', e.message);
+      run(`UPDATE productions SET status = 'done', stage = NULL, error = ? WHERE id = ?`, `The new look could not be rendered: ${String(e.message).slice(0, 500)}`, id);
+    } else fail(id, e);
   }
 }
 

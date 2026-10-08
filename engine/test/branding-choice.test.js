@@ -17,10 +17,8 @@ for (const f of ['hypit.runtime.json', 'assets/fonts/BarlowCondensed-Bold.ttf'])
   fs.writeFileSync(path.join(hypitDir, f), 'x');
 }
 Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '30', ENGINE_AUTO_DEVELOP: 'off',
-  APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '',
-  PUBLIC_BASE_URL: 'http://localhost:0', CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+  ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '30', ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5',
+  CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
 });
 
 const clipFile = path.join(dir, 'swipe.mp4');
@@ -147,24 +145,22 @@ test('the three branding levels change the prompts of the shot list, the words o
   }
   for (const p of said.human) {
     assert.match(p, /Branding: human, no brand\. Make it a relatable, human piece/);
-    assert.doesNotMatch(p, /The anchor must be seen or said/);
+    assert.doesNotMatch(p, /Show or say the anchor within the piece/);
   }
   assert.match(said.human[0], /cta \(the end-card line, at most 5 words; may be empty\)/, 'a human piece may end without an end card');
   for (const p of said.light) assert.match(p, /Branding: light\. Its anchor \(what only FeedMe has\): group ordering \("one swipe each"\)\. Use at most one FeedMe code, only where it fits naturally .*none is fine/);
-  for (const p of said.branded) assert.match(p, /Branding: branded\. Its anchor .* The anchor must be seen or said within the piece, through FeedMe's real codes/);
+  for (const p of said.branded) assert.match(p, /Branding: branded\. Its anchor .* Show or say the anchor within the piece, through FeedMe's real codes/);
   assert.equal(claude.anchorRule(null), claude.anchorRule(null, { branding: 'light' }), 'light is the default');
-  assert.match(claude.anchorRule({ anchor: 'none: a human piece' }, { branding: 'branded' }), /Pick its anchor from the rulebook first/, '"none" is no anchor');
+  assert.match(claude.anchorRule({ anchor: 'none: a human piece' }, { branding: 'branded' }), /Pick its anchor from the brand brain first/, '"none" is no anchor');
 });
 
-test('the adaptation prompts make the anchor optional, and the team\'s chat can ask for either', async () => {
+test('the adaptation chat asks for no anchor: the team\'s words decide how branded a piece is', async () => {
   const from = prompts.length;
   const a = { format_name: 'POV', structure: [{ t: '0-2s', block: 'hook', what: 'x' }], adaptations: [] };
-  await claude.adaptDeep({ item: { url: 'u', platform: 'tiktok' }, analysis: a, brand: 'rulebook' }).catch(() => []);
   await claude.adaptChat({ item: { url: 'u', platform: 'tiktok' }, analysis: a, brand: 'rulebook', messages: [{ role: 'user', name: 'Alina', text: 'no brand at all' }] }).catch(() => null);
-  const [deep, chat] = prompts.slice(from);
-  assert.match(deep, /The anchor is optional: a version may be a relatable, human piece with little or no brand, and then its anchor is "none: a human piece"/);
+  const [chat] = prompts.slice(from);
   // The chat is a short editor prompt (#55): the team's words win, and nothing in it asks for an anchor.
-  for (const p of [deep, chat]) assert.doesNotMatch(p, /is not done: rewrite it|Before writing each piece, pick its anchor/);
+  assert.doesNotMatch(chat, /is not done: rewrite it|Before writing each piece, pick its anchor/);
 });
 
 test('the level is stored per production from the shot-list forms and the upload; light by default', async () => {
@@ -180,6 +176,21 @@ test('the level is stored per production from the shot-list forms and the upload
   assert.match(prompts.at(-1), /Branding: human, no brand/);
   assert.match(await get(`/productions/${human}`), /branding: human, no brand/);
   run(`UPDATE productions SET status = 'done' WHERE id = ?`, human);
+});
+
+// The 90/10 rule (Dumitru, 7 Oct 2026): most pieces look hand-made, so FeedMe's colours and typeface reach a shot list's
+// prompt only at the branded level. The brand brain's entries arrive as precedents, with their strength.
+test('the brand look reaches the shot list only for a branded piece; the entries carry their strength', async () => {
+  const light = production.develop(itemId, 0, {});
+  await production.writeScript(light);
+  assert.doesNotMatch(prompts.at(-1), /Code: colours|Code: typeface|#FF2F89|Lilita One for headlines/, 'light: no brand look');
+  assert.match(prompts.at(-1), /^- \[strong precedent\] Final test: /m);
+  run(`UPDATE productions SET status = 'done' WHERE id = ?`, light);
+  const branded = production.develop(itemId, 0, { branding: 'branded' });
+  await production.writeScript(branded);
+  assert.match(prompts.at(-1), /^- \[strong precedent\] Code: colours: Cream #FCF1D4, ink #16100C, pink #FF2F89/m);
+  assert.match(prompts.at(-1), /^- \[strong precedent\] Code: typeface: Lilita One for headlines/m);
+  run(`UPDATE productions SET status = 'done' WHERE id = ?`, branded);
 });
 
 // ---------------------------------------------------------------- the brand end clip, per video
@@ -213,6 +224,26 @@ test('the end clip is in the video only when ticked; the length and the page fol
   assert.doesNotMatch(made.false.svml, /end-clip/);
   assert.deepEqual([production.lengthOf(made.true.p), production.lengthOf(made.false.p)], [13, 10]);
   assert.equal(made.false.p.end_clip, null, 'nothing recorded when not ticked');
+});
+
+test('the words start from the level: TikTok Classic on a human or light piece, the brand look when Branded', async () => {
+  const svmlOf = async branding => {
+    const id = production.develop(itemId, 0, { branding, endClip: false });
+    await production.writeScript(id);
+    await production.startGenerate(id, 1);
+    run(`UPDATE productions SET status = 'done' WHERE id = ?`, id);
+    return fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'authors', 'main.svml'), 'utf8');
+  };
+  for (const level of ['human', 'light']) {
+    const svml = await svmlOf(level);
+    assert.match(svml, /font=\{native\}/, level);
+    assert.match(svml, /style=\{tiktok-classic-beat-pink\}/, `${level}: the "pink" beat is drawn in TikTok Classic`);
+    assert.doesNotMatch(svml, /LilitaOne|#FF2F89|motion=\{pop\}/, `${level}: no brand typeface, pink or pop`);
+  }
+  const branded = await svmlOf('branded');
+  assert.match(branded, /<asset:Font id="display" [^>]*LilitaOne-Regular\.ttf/);
+  assert.match(branded, /style=\{beat-pink\} motion=\{pop\}/);
+  assert.ok(fs.existsSync(path.join(hypitDir, 'assets', 'fonts', 'TikTokSans-Bold.ttf')), 'TikTok Sans is copied for Hypit');
 });
 
 test('the generate form saves the tick; a concept\'s "Make the video" takes the level and the box', async () => {

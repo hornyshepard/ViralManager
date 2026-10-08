@@ -1,0 +1,58 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe's rulebook is a working draft: the team finds the brand's voice, moments and messages over time, and the team decides every change. Each rule, with its id and whether the team is still trying it or agreed for now:
+#3 Voice [agreed for now]: lowercase, short | YES: the fridge is lying
+#4 Hooks [trying]: (empty)
+
+RECENT TEAM CHOICES (follow their direction; these are preferences, not rules):
+- Alina kept "the fridge is lying"
+- Dumitru changed "Discover" to "swipe"
+
+Proposals the team already used or dismissed (do not propose a dismissed one again):
+- dismissed: Voice: Use emoji
+
+Propose at most 5 updates to the rulebook that follow what the team chose, the clearest first. Only propose what their choices show: a direction they keep taking, a reason they gave at Gate 1, words they changed, what did well when posted. Fewer is better than weak. Do not touch a rule their choices say nothing about.
+- Change a rule's text only where the choices show it; otherwise propose only a YES or NO example from their own words.
+- A YES carries one of FeedMe's own codes from the rulebook; a NO is a line any delivery app could post, with the reason in parentheses.
+- Keep the rulebook's voice: short, plain sentences, no long dashes.
+Return a JSON array of objects with keys: rule_id (the id of the rule it changes, or null for a new section), section (the rule's section, or the new section's name), text (the whole new text of the rule, or empty to keep it), yes (a YES example, or empty), no (a NO example, or empty), why (one sentence: what changes and why), evidence (the choices it rests on, quoted from the list above).
+=== result ===
+[
+  {
+    "rule_id": 3,
+    "section": "Voice",
+    "text": "",
+    "yes": "swipe. eat.",
+    "no": "",
+    "why": "kept twice",
+    "evidence": "Alina kept it"
+  },
+  {
+    "rule_id": null,
+    "section": "Moments",
+    "text": "",
+    "yes": "",
+    "no": "Discover food (any app)",
+    "why": "",
+    "evidence": "Dumitru changed it"
+  }
+]
+=== demo result ===
+[
+  {
+    "rule_id": 3,
+    "section": "",
+    "text": "",
+    "yes": "[demo] a line the team kept",
+    "no": "[demo] a line the team changed",
+    "why": "[demo] Placeholder: no real suggestion in demo mode.",
+    "evidence": "[demo] - Alina kept \"the fridge is lying\""
+  }
+]

@@ -9,14 +9,19 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { json } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
-import { requireUser } from '../lib/auth.js';
+import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import * as production from '../lib/production.js';
 import * as statics from '../lib/statics.js';
 import * as reframe from '../lib/reframe.js';
 import * as carousel from '../lib/carousel.js';
 import * as overrides from '../lib/overrides.js';
+import * as pictures from '../lib/pictures.js';
+import { generateBox, requestOf, confirmed, TICK } from './pictures.js';
 import { spawn } from '../lib/jobs.js';
-import { statusPill } from './productions.js';
+import { statusPill, lookPicker } from './productions.js';
+import { isLook, look as lookNamed } from '../lib/text-looks.js';
+import { headlinesCard } from './batch.js';
+import { busy as headlinesBusy } from '../lib/static-variants.js';
 
 export const adFormats = Router();
 const back = (res, url, msg, bad = false) => {
@@ -42,7 +47,7 @@ export const staticsButton = (setId, n) => html`<form method="post" action="/sta
 
 // ---------------------------------------------------------------- the static's page
 const thumb = (p, slot) => `/productions/${p.id}/static/picture/${slot}`;
-function pictureRow(p, d, slot, choices, locked) {
+function pictureRow(req, p, d, slot, choices, locked) {
   const pic = d.pictures[slot];
   const from = pic?.from ? choices.find(c => c.id === pic.from.production) || production.get(pic.from.production) : null;
   return html`<li class="slide-edit" id="picture-${slot}">
@@ -50,6 +55,7 @@ function pictureRow(p, d, slot, choices, locked) {
     <div class="stack">
       <div class="row between"><b>${statics.SLOTS[slot]}</b>${pic ? html`<button class="link danger small" name="action" value="remove:${slot}" ${locked ? raw('disabled') : ''}>Remove</button>` : ''}</div>
       ${pic?.from ? html`<p class="small">A still from <a href="/productions/${pic.from.production}">#${pic.from.production}${from?.title ? ` ${from.title}` : ''}</a> at ${pic.from.at} s${pic.ai ? html` · <span class="warn-text">AI-made footage</span>` : ''}${pic.original ? html` · <span class="warn-text">another creator's video</span>` : ''}.</p>`
+      : pic?.generated ? html`<p class="small"><span class="warn-text">AI-made</span> with ${pic.generated.model}${pic.generated.mode === 'edit' ? ', changed' : ''}${pic.generated.note ? `: ${pic.generated.note}` : ''}.</p>`
       : pic ? html`<label class="check small"><input type="checkbox" name="ai_${slot}" value="1" ${pic.ai ? raw('checked') : ''}> AI-generated picture</label>` : ''}
       <div class="grid-form slide-opts">
         <label>${pic ? 'Another picture' : 'Upload a picture'} <input type="file" name="picture_${slot}" accept="image/jpeg,image/png,image/webp,image/heic,.heic"></label>
@@ -59,6 +65,9 @@ function pictureRow(p, d, slot, choices, locked) {
           <div class="form-actions"><button name="action" value="still:${slot}" ${locked ? raw('disabled') : ''}>Take the still</button></div></div>`
         : html`<p class="small muted">No finished video to take a still from yet.</p>`}
       </div>
+      ${pictures.canStatic(slot) ? generateBox(req, p, { key: slot, current: pic?.file || null, choices: pictures.referenceChoices(p, slot),
+        last: pictures.lastFor(p.id, slot), action: `/productions/${p.id}/static/generate#picture-${slot}` })
+      : html`<p class="small muted">An app screenshot is never generated: it must show the real app.</p>`}
     </div></li>`;
 }
 
@@ -67,7 +76,7 @@ function resultView(p, d) {
   if (!out.length) return '';
   const zip = out.find(o => o.kind === 'zip');
   const layouts = Object.keys(statics.LAYOUTS).filter(l => out.some(o => o.layout === l));
-  return html`<section class="card" id="result"><div class="card-head"><h2>The statics${p.status === 'draft' ? html` <span class="pill warn">changed since: draw them again</span>` : ''}</h2>
+  return html`<section class="card" id="result" data-look-preview><div class="card-head"><h2>The statics${p.status === 'draft' ? html` <span class="pill warn">changed since: draw them again</span>` : ''}</h2>
       ${zip ? html`<a class="button primary" href="/productions/${p.id}/file/${zip.k}?download=1">Download all (zip)</a>` : ''}</div>
     ${layouts.map(l => html`<h3>${statics.LAYOUTS[l].name}</h3><ol class="slide-grid">${out.filter(o => o.layout === l).map(o => html`<li>
       <a href="/productions/${p.id}/file/${o.k}" target="_blank" rel="noopener"><img src="/productions/${p.id}/file/${o.k}" alt="${o.label}" loading="lazy"></a>
@@ -84,10 +93,10 @@ const adCopy = (p, d) => (d.ad ? html`<section class="card"><h2>The ad's copy</h
   <p class="small muted">From ${p.radar_item_id ? html`<a href="/units/${p.radar_item_id}?set=${d.ad.set}#ad-${d.ad.n + 1}">ad ${d.ad.n + 1}</a>` : `ad ${d.ad.n + 1}`}${d.ad.funnel ? ` (${d.ad.funnel})` : ''}. Paste it next to the image.</p>
   <textarea class="copy" readonly rows="4">${d.ad.primary_text || ''}\n\nHeadline: ${d.ad.headline || ''}\nButton: ${d.ad.cta_button || ''}</textarea></section>` : '');
 
-function designForm(p, d) {
+function designForm(req, p, d) {
   const w = d.words;
   const locked = p.status === 'running';
-  const { blocking, cautions, warnings } = statics.checks(d);
+  const { blocking, cautions, warnings, notes } = statics.checks(d);
   const anyway = cautions.length > 0;
   const past = overrides.last('static_draw', p.id);
   const choices = statics.stillChoices(p.radar_item_id);
@@ -116,7 +125,7 @@ function designForm(p, d) {
     </div>
 
     <h2>Pictures</h2>
-    <ol class="plain slides-edit">${Object.keys(statics.SLOTS).map(slot => pictureRow(p, d, slot, choices, locked))}</ol>
+    <ol class="plain slides-edit">${Object.keys(statics.SLOTS).map(slot => pictureRow(req, p, d, slot, choices, locked))}</ol>
     <p class="small muted">Check that a picture is ours or free to use. An AI person shown as a customer can mislead viewers: the team decides. A still comes from the video's footage without words when there is one.</p>
 
     <h2>Layouts and sizes</h2>
@@ -138,6 +147,7 @@ function designForm(p, d) {
 
     ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
     ${cautions.length || warnings.length ? html`<ul class="small warn-text" id="warnings">${[...cautions, ...warnings].map(x => html`<li>${x}</li>`)}</ul>` : ''}
+    ${notes.length ? html`<ul class="small muted" id="precedents">${notes.map(x => html`<li>${x}</li>`)}</ul>` : ''}
     ${anyway ? html`<p class="small">These are warnings, not rules: the team decides. "Draw anyway" draws it as it is and records who chose it.</p>` : ''}
     ${past ? html`<p class="small muted">Last drawn past its warnings by ${overrides.byLine(past)}.</p>` : ''}
     <div class="form-actions row">
@@ -161,11 +171,14 @@ adFormats.get('/productions/:id', requireUser, (req, res, next) => {
     ${running ? html`<section class="card"><p class="warn-text" role="status"><b>Drawing:</b> ${p.stage || 'starting'}…</p></section>` : ''}
     ${p.status === 'error' && p.error ? html`<section class="card"><p class="bad-text">${p.error}</p></section>` : ''}
     ${resultView(p, d)}
+    ${headlinesCard(p)}
     ${adCopy(p, d)}
-    ${designForm(p, d)}
+    <section class="card stack" id="look"><h2>Text look</h2>${lookPicker(p, { current: isLook(p.look) ? p.look : null, fallback: 'brand' })}
+      <p class="small muted" id="look-now" data-look-preview>Now: <b>${isLook(p.look) ? lookNamed(p.look).label : 'the layouts\' brand type'}</b>. A TikTok or Instagram look draws the headline, the big number and the line under it like native text, for example over your photo. Drawn statics are drawn again, free.</p></section>
+    ${designForm(req, p, d)}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.finished_at ? ` · last drawn ${localTime(p.finished_at)}` : ''}.
       ${req.user.role === 'admin' && !running ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this static and its files</button></form>` : ''}</section>
-  `, { refresh: running ? 2 : 0 }));
+  `, { refresh: running || headlinesBusy(p.id) ? 2 : pictures.busy(p.id) ? 3 : 0 }));
 });
 
 // ---------------------------------------------------------------- actions
@@ -184,20 +197,29 @@ adFormats.post('/statics', requireUser, uploadPictures.single('picture'), async 
   }
 });
 
+// The words and choices of the form, and its new pictures. `notes` gets what happened.
+async function saveForm(id, req, notes) {
+  statics.save(id, req.body);
+  for (const f of req.files || []) {
+    const slot = /^picture_(\w+)$/.exec(f.fieldname)?.[1];
+    if (!slot || !Object.hasOwn(statics.SLOTS, slot)) { fs.rmSync(f.path, { force: true }); continue; }
+    await statics.setPicture(id, slot, f, { ai: req.body[`ai_${slot}`] === '1' });
+    notes.push(`${statics.SLOTS[slot]} added`);
+  }
+  if (req.refused) notes.push(`${req.refused} file${req.refused === 1 ? ' was' : 's were'} not a picture (jpg, png, webp or heic)`);
+}
+const dropUnkept = (id, files) => {
+  const kept = Object.values(statics.designOf(production.get(id)).pictures).map(x => x?.file);
+  for (const f of files) if (fs.existsSync(f.path) && !kept.includes(path.basename(f.path))) fs.rmSync(f.path, { force: true });
+};
+
 // The whole form: words and choices, new pictures, then the button's own action (remove, still, draw).
 adFormats.post('/productions/:id/static', requireUser, uploadPictures.any(), async (req, res) => {
   const id = Number(req.params.id);
   const files = req.files || [];
   const notes = [];
   try {
-    statics.save(id, req.body);
-    for (const f of files) {
-      const slot = /^picture_(\w+)$/.exec(f.fieldname)?.[1];
-      if (!slot || !Object.hasOwn(statics.SLOTS, slot)) { fs.rmSync(f.path, { force: true }); continue; }
-      await statics.setPicture(id, slot, f, { ai: req.body[`ai_${slot}`] === '1' });
-      notes.push(`${statics.SLOTS[slot]} added`);
-    }
-    if (req.refused) notes.push(`${req.refused} file${req.refused === 1 ? ' was' : 's were'} not a picture (jpg, png, webp or heic)`);
+    await saveForm(id, req, notes);
     const [act, slot] = String(req.body.action || 'save').split(':');
     if (act === 'remove') statics.removePicture(id, slot);
     else if (act === 'still') {
@@ -209,9 +231,30 @@ adFormats.post('/productions/:id/static', requireUser, uploadPictures.any(), asy
     }
     back(res, `/productions/${id}#design`, [...notes, 'Saved.'].join('. '));
   } catch (e) {
-    const kept = Object.values(statics.designOf(production.get(id)).pictures).map(x => x?.file);
-    for (const f of files) if (fs.existsSync(f.path) && !kept.includes(path.basename(f.path))) fs.rmSync(f.path, { force: true });
+    dropUnkept(id, files);
     back(res, `/productions/${id}#design`, [...notes, e.message].join('. '), true);
+  }
+});
+
+// "Generate the picture" or "Change this picture" for one slot (lib/pictures.js): paid, so only Dumitru, with his own
+// password, and with the box ticked. The form is saved first, so typed words are kept and the prompt reads them.
+adFormats.post('/productions/:id/static/generate', requireUser, requireAdmin, requireOwnLogin, uploadPictures.any(), async (req, res) => {
+  const id = Number(req.params.id);
+  const files = req.files || [];
+  const notes = [];
+  const [act, slot] = String(req.body.action || '').split(':');
+  const to = `/productions/${id}#picture-${Object.hasOwn(statics.SLOTS, slot) ? slot : 'main'}`;
+  try {
+    if (production.get(id)?.kind !== 'static') throw new Error('This static does not exist.');
+    await saveForm(id, req, notes);
+    if (!confirmed(req.body, slot)) throw new Error(TICK);
+    const r = requestOf(req.body, slot, { edit: act === 'edit' });
+    const started = await pictures.start(id, [r], { userId: req.user.id });
+    spawn(started.done);
+    back(res, to, [...notes, `${act === 'edit' ? 'Changing' : 'Generating'} the picture (${pictures.COST}). The page updates by itself`, ...pictures.notes(r.change || r.note)].join('. '));
+  } catch (e) {
+    if (production.get(id)) dropUnkept(id, files);
+    back(res, to, [...notes, e.message].join('. '), true);
   }
 });
 

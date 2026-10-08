@@ -1,0 +1,222 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 24000
+stream: true
+effort: medium
+images: image/jpeg, image/png
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+Creative playbook (how this team writes): methods to borrow. Write new words and situations rather than its example lines. Where it and the brand brain differ, the brand brain's precedents come first.
+## One turn per piece
+Setup, one turn, payoff. The end card closes the loop.
+
+## Hooks that stop the thumb
+Name one thing the viewer owns. See fx-beats for the turn.
+
+What our own tests say so far:
+Questions won.
+
+RECENT TEAM CHOICES (follow their direction; these are preferences, not rules):
+- Alina picked the deadpan one
+
+From a Radar save.
+
+The adaptation it was made from: Silent chat: "the group chat went quiet". Beats: hook · silence · swipe. Why: it is every night
+
+A finished FeedMe video (10 s): "The silent chat". You see its footage above as a sheet of frames, in time order, without its words.
+- Its words on screen, timed:
+  0.2-3 s (white): "me asking the group chat"
+  3.2-6 s (pink): "up to €15 off tonight"
+  6.2-8 s (white): "just swipe"
+- End card: "Stop scrolling. Just eat."
+- Caption: "nobody answered. Get 10 euro off. #feedme #food"
+
+ADVERTISING KNOWLEDGE BASE (a shortlist of notes; most will not fit this task):
+[adc-101] The specific beats the general :: One concrete detail sells more than an adjective. :: Apply: Name one object the viewer owns.
+[adc-202] Open a loop :: A question the viewer needs closed. :: Apply: Ask in the first second, answer in the last.
+Pick the few notes that genuinely make the variants sharper (insight, structure, copy) and ignore the rest. Do not name the theory in a hook. List the ids you actually used in kb_refs; an empty list is fine.
+
+Write 3 variants of it. Each changes one thing, the pain point: each variant leads with a different pain point or false belief from the rulebook's ICP and Audience sections, in the people's own words. variant_note names it.
+Everything else stays: the footage, the idea and what made it work. The variants differ from each other, so each one tests something.
+Its other variants already use: the group chat never decides. Do not repeat them.
+A note from the team: try the menu pain
+Branding: light. Its anchor (what only FeedMe has): the swipe. Use at most one FeedMe code, only where it fits naturally (the name play "feed me plz, thanks", the swipe gesture, Surprise me, group ordering, the end card "Stop scrolling. Just eat."); none is fine. The piece works first as a human, relatable piece.
+The words are typeset over the footage in the FeedMe codes; the last 1.6 s are the end card. Describe only what the footage shows.
+Return a JSON array of 3 objects with keys: title (a short name for this variant), beats (array of 1-3 {start, end, text, style: "white" or "pink"}: on-screen text in order, between 0 and 8.4 s, the first starting by 1.0 s, at most 7 words each; keep the timings above where they fit), cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), variant_note (see above), anchor (what only FeedMe has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none),
+kb_refs (array of knowledge-base ids the variant is built on).
+=== result ===
+[
+  {
+    "title": "v1",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 3,
+        "text": "new hook 1",
+        "style": "white"
+      },
+      {
+        "start": 3.2,
+        "end": 8.4,
+        "text": "€15 or 20 euro 1",
+        "style": "pink"
+      }
+    ],
+    "cta": "get €5",
+    "caption": "variant 1 up to €15",
+    "variant_note": "note 1",
+    "anchor": "the swipe",
+    "anchor_words": "swipe",
+    "axis": "pain",
+    "voucher": null,
+    "kb_refs": [
+      "adc-101"
+    ],
+    "checks": []
+  },
+  {
+    "title": "v2",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 3,
+        "text": "new hook 2",
+        "style": "white"
+      },
+      {
+        "start": 3.2,
+        "end": 8.4,
+        "text": "€15 or 20 euro 2",
+        "style": "pink"
+      }
+    ],
+    "cta": "get €6",
+    "caption": "variant 2 up to €15",
+    "variant_note": "note 2",
+    "anchor": "the swipe",
+    "anchor_words": "swipe",
+    "axis": "pain",
+    "voucher": null,
+    "kb_refs": [
+      "adc-101"
+    ],
+    "checks": []
+  }
+]
+=== demo result ===
+[
+  {
+    "title": "[demo] The silent chat · pain point 1",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 3,
+        "text": "[demo] pain point 1: me asking the group chat",
+        "style": "white"
+      },
+      {
+        "start": 3.2,
+        "end": 6,
+        "text": "[demo] pain point 1: up to €15 off tonight",
+        "style": "pink"
+      },
+      {
+        "start": 6.2,
+        "end": 8,
+        "text": "[demo] pain point 1: just swipe",
+        "style": "white"
+      }
+    ],
+    "cta": "Stop scrolling. Just eat.",
+    "caption": "[demo] variant 1. #FeedMe",
+    "variant_note": "[demo] \"choosing is part of the fun\"",
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe",
+    "axis": "pain",
+    "voucher": null,
+    "kb_refs": [
+      "adc-101"
+    ],
+    "checks": []
+  },
+  {
+    "title": "[demo] The silent chat · pain point 2",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 3,
+        "text": "[demo] pain point 2: me asking the group chat",
+        "style": "white"
+      },
+      {
+        "start": 3.2,
+        "end": 6,
+        "text": "[demo] pain point 2: up to €15 off tonight",
+        "style": "pink"
+      },
+      {
+        "start": 6.2,
+        "end": 8,
+        "text": "[demo] pain point 2: just swipe",
+        "style": "white"
+      }
+    ],
+    "cta": "Stop scrolling. Just eat.",
+    "caption": "[demo] variant 2. #FeedMe",
+    "variant_note": "[demo] the group chat never decides",
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe",
+    "axis": "pain",
+    "voucher": null,
+    "kb_refs": [
+      "adc-101"
+    ],
+    "checks": []
+  },
+  {
+    "title": "[demo] The silent chat · pain point 3",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 3,
+        "text": "[demo] pain point 3: me asking the group chat",
+        "style": "white"
+      },
+      {
+        "start": 3.2,
+        "end": 6,
+        "text": "[demo] pain point 3: up to €15 off tonight",
+        "style": "pink"
+      },
+      {
+        "start": 6.2,
+        "end": 8,
+        "text": "[demo] pain point 3: just swipe",
+        "style": "white"
+      }
+    ],
+    "cta": "Stop scrolling. Just eat.",
+    "caption": "[demo] variant 3. #FeedMe",
+    "variant_note": "[demo] all delivery apps are the same",
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe",
+    "axis": "pain",
+    "voucher": null,
+    "kb_refs": [
+      "adc-101"
+    ],
+    "checks": []
+  }
+]

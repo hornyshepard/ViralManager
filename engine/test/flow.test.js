@@ -8,11 +8,7 @@ import path from 'node:path';
 const keep = process.env.ENGINE_KEEP_TEST_DATA;
 const dir = keep || fs.mkdtempSync(path.join(os.tmpdir(), 'engine-test-'));
 fs.mkdirSync(dir, { recursive: true });
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off',
-  APP_PASSWORD: 'test-password-only', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', ANTHROPIC_API_KEY: '',
-  PUBLIC_BASE_URL: 'http://localhost:0',
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 const { createApp } = await import('../server.js');
 const { one, all } = await import('../lib/db.js');
 const { latestMetrics } = await import('../lib/evaluate.js');

@@ -7,6 +7,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
+import * as htmlKit from '../lib/html.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS, BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
@@ -20,8 +21,13 @@ import * as overrides from '../lib/overrides.js';
 import { spawn } from '../lib/jobs.js';
 import { briefView, mediaList } from '../lib/adapt.js';
 import * as reframe from '../lib/reframe.js';
+import { canFindFaces } from '../lib/layout.js';
 import { voiceCard, voiceCost } from './voice.js';
 import { draftCard } from './posting.js';
+import { readySection, hooksForm } from './batch.js';
+import { active as queueActive } from '../lib/batch.js';
+import * as lookChoice from '../lib/look-choice.js';
+import { LOOKS, GROUPS, BACKGROUNDS, pickerLooks, pieceLook, isLook, look as lookNamed } from '../lib/text-looks.js';
 
 export const productions = Router();
 // Back to a page with a message; a #part of the address stays after the message.
@@ -45,6 +51,53 @@ const uploadSong = multer({
 });
 
 const usd = x => (x === null || x === undefined ? '–' : `$${Number(x).toFixed(2)}`);
+
+// ---------------------------------------------------------------- the text look picker (lib/text-looks.js)
+// Where the look picker goes: a container named "look-picker" that carries the address, the target and the current look.
+// It holds vetto-design's picker (lookBar in lib/html.js, its keys in public/app.js) with the looks of lib/text-looks.js,
+// and beside it TikTok's backgrounds for the look in use; without lookBar, a plain select posts the choice (POST
+// /productions/:id/look, below). Inside another form (a carousel's slides) a picker cannot be a form of its own, so the
+// select is that form's field `name` and is saved with it.
+const optionsOf = current => Object.entries(GROUPS).map(([g, label]) => html`<optgroup label="${label}">${Object.values(LOOKS).filter(L => L.group === g)
+  .map(L => html`<option value="${L.id}" ${String(current).split('@')[0] === L.id ? raw('selected') : ''}>${L.key} · ${L.label}${L.preset ? ' (preset)' : ''}</option>`)}</optgroup>`);
+export function lookPicker(p, { target = 'piece', current = null, fallback = null, name = null, back = null } = {}) {
+  const action = `/productions/${p.id}/look`;
+  const shown = current || fallback || '';
+  const bg = String(current || '').split('@')[1] || '';
+  const bgSelect = html`<label class="inline">Background <select name="bg"><option value="">As the look</option>${Object.entries(BACKGROUNDS).map(([k, l]) => html`<option value="${k}" ${bg === k ? raw('selected') : ''}>${l}</option>`)}</select></label>`;
+  if (typeof htmlKit.lookBar === 'function' && !name) {
+    const base = String(shown).split('@')[0];
+    return html`<div class="look-picker" data-look-picker data-action="${action}" data-target="${target}" data-current="${shown}">${raw(String(htmlKit.lookBar({ looks: pickerLooks(), current: base, action, target })))}
+      ${base ? html`<form method="post" action="${action}" class="row small look-bg"><input type="hidden" name="target" value="${target}"><input type="hidden" name="look" value="${base}">${back ? html`<input type="hidden" name="back" value="${back}">` : ''}
+        ${bgSelect}<button>Use it</button></form>` : ''}</div>`;
+  }
+  const select = (field, label) => html`<label class="inline">${label} <select name="${field}"><option value="">${target === 'piece' ? `Default (${lookNamed(fallback).label})` : 'As the piece'}</option>${optionsOf(current)}</select></label>`;
+  if (name) return html`<div class="look-picker" data-look-picker data-action="${action}" data-target="${target}" data-current="${shown}">${select(name, 'Text look')}</div>`;
+  return html`<div class="look-picker" data-look-picker data-action="${action}" data-target="${target}" data-current="${shown}">
+    <form method="post" action="${action}" class="row small">
+      <input type="hidden" name="target" value="${target}">${back ? html`<input type="hidden" name="back" value="${back}">` : ''}
+      ${select('look', target === 'piece' ? 'Text look' : 'Look')}
+      ${bgSelect}
+      <button>Use it</button></form></div>`;
+}
+// The look card on a video's page: the piece's look, and each beat's and each text's over the footage.
+function lookCard(p) {
+  if (!['generate', 'upload', 'variant'].includes(p.kind)) return '';
+  const words = json(p.kind === 'generate' ? p.script : p.overlay, null);
+  const beats = words?.beats || [];
+  const layers = (json(p.layers, []) || []).map((l, i) => ({ ...l, n: i + 1 })).filter(l => l.kind === 'text');
+  const picked = json(p.looks, {})?.layer || {};
+  const route = production.restyleRoute(p);
+  return html`<section class="card stack" id="look"><h2>Text look</h2>${lookPicker(p, { current: isLook(p.look) ? p.look : null, fallback: pieceLook({ ...p, look: null }) })}
+    <p class="small muted" id="look-now" data-look-preview>Now: <b>${lookNamed(pieceLook(p)).label}</b>. ${p.status === 'running' ? 'It is being rendered now; the page updates by itself.'
+      : route ? `A new look renders again on this laptop, free${route === 'footage' ? ', over the footage without text' : ''}.` : p.kind === 'generate' && p.status !== 'done' ? 'A new look is used when the video is made.' : 'A new look is used the next time it is rendered.'}
+      TikTok and Instagram looks by default; the brand look for Branded pieces and campaigns. Keys 1-8 TikTok, letters Instagram, 0 brand.</p>
+    ${p.status === 'done' && p.error && /new look/.test(p.error) ? html`<p class="small warn-text">${p.error}</p>` : ''}
+    ${beats.length || layers.length ? html`<details><summary class="small">A look for one text (${beats.length + layers.length})</summary><ul class="plain stack">
+      ${beats.map((b, i) => html`<li class="stack"><span class="small">Beat ${i + 1} · ${b.text}</span>${lookPicker(p, { target: `beat:${i + 1}`, current: isLook(b.look) ? b.look : null, fallback: pieceLook(p) })}</li>`)}
+      ${layers.map(l => html`<li class="stack"><span class="small">Text ${l.n} over the footage · ${l.text}</span>${lookPicker(p, { target: `layer:${l.n}`, current: isLook(picked[l.n]) ? picked[l.n] : null, fallback: pieceLook(p) })}</li>`)}
+    </ul></details>` : ''}</section>`;
+}
 // The team's material from the adaptation chat, as it was placed on this video (lib/material.js layersFor).
 const volumeOf = g => (g <= 0.35 ? 'low' : g >= 1 ? 'high' : 'normal');
 function layersCard(p) {
@@ -99,6 +152,19 @@ export function produceForm(conceptId, last = null, length = 10) {
     <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || length) ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>${last ? 'Write the shot list again' : 'Make the video'}</button></form>`;
 }
+// A video ad's shot list (lib/ad-video.js), written again from its ad suggestion.
+const adScriptForm = p => html`<form method="post" action="/units/${p.radar_item_id}/ads/${p.ad_set_id}/${p.ad_n}/video" class="row small">
+  <label class="check" title="Only when Dumitru or Alina said yes to BLOB in this piece"><input type="checkbox" name="mascot" value="1" ${p.mascot ? raw('checked') : ''}> with BLOB (only with Dumitru's or Alina's yes)</label>
+  ${brandingSelect(p.branding)}${endClipBox(p)}
+  <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === p.duration ? raw('selected') : ''}>${d} s</option>`)}</select>
+  <button>Write the shot list again</button></form>`;
+// What a video ad was made from: the ad suggestion, with a link back to its card.
+const isAd = p => p.ad_set_id !== null && p.ad_set_id !== undefined;
+const adLink = p => `/units/${p.radar_item_id}?set=${p.ad_set_id}#ad-${Number(p.ad_n) + 1}`;
+const adBrief = (p, a) => html`<section class="card"><h2>The ad</h2><p class="hook small-hook">${a.hook}</p>
+  <p class="small">${a.primary_text}</p><p class="small"><b>${a.headline}</b> · button: ${a.cta_button}${a.voucher ? ` · €${a.voucher} sign-up voucher` : ''}</p>
+  <p class="small muted">${[a.funnel, a.angle, a.objection ? `objection: ${a.objection}` : a.pain ? `pain: ${a.pain}` : ''].filter(Boolean).join(' · ')}</p>
+  <p class="small"><a href="/units/${p.radar_item_id}?set=${a.set}#ad-${Number(a.n) + 1}">Open the ad</a></p></section>`;
 // What a concept's production, or its variant, was made from: the concept instead of an adaptation.
 const conceptBrief = c => html`<section class="card"><h2>The concept</h2><p class="hook small-hook">${c.hook}</p>
   <p class="small">${[c.angle, c.format].filter(Boolean).join(' · ')}</p>${c.mechanism ? html`<p class="small muted">${c.mechanism}</p>` : ''}
@@ -185,7 +251,7 @@ function shotListView(sc, mascot) {
 function outputsView(p) {
   const out = json(p.outputs, []);
   if (!out.length) return '';
-  return html`<section class="card"><h2>Result</h2>${tiktokSound(p)}<div class="cards">${out.map((o, k) => (o.kind === 'sheet' ? '' : html`<div class="card asset">
+  return html`<section class="card" id="result" data-look-preview><h2>Result</h2>${tiktokSound(p)}<div class="cards">${out.map((o, k) => (o.kind === 'sheet' ? '' : html`<div class="card asset">
     ${o.kind === 'video' || o.kind === 'footage' ? html`<video src="/productions/${p.id}/file/${k}" width="1080" height="${reframe.FORMATS[o.ratio]?.[1] || 1920}" controls playsinline preload="metadata"></video>` : html`<img src="/productions/${p.id}/file/${k}" alt="">`}
     <p><a class="button" href="/productions/${p.id}/file/${k}?download=1">Download ${o.label.toLowerCase()}</a></p>
     ${o.kind === 'footage' ? html`<p class="small muted">The same video without the words: Iterate puts new words over it, at no charge.</p>` : ''}</div>`))}</div>
@@ -195,6 +261,19 @@ function outputsView(p) {
 
 // The checks of the finished videos (lib/qa.js), with the contact sheet. They never block anything.
 const CHECK = { pass: 'ok', warn: 'warn', fail: 'bad', info: 'muted' };
+// The layout pre-flight (lib/layout.js): technical hints on where the words and pictures land, each with a fix. They
+// never stop anything: the team fixes them or uses the piece as it is.
+function layoutView(p, hints) {
+  const paid = p.kind === 'generate' && p.status !== 'done';
+  return html`<section class="card" id="layout"><div class="card-head"><h2>Layout check</h2>
+    <span class="pill ${hints.length ? 'warn' : 'ok'}">${hints.length ? `${hints.length} hint${hints.length > 1 ? 's' : ''}` : 'clear'}</span></div>
+    ${hints.length ? html`<p class="small muted">Where the words and pictures land${paid ? ', checked before anything is paid' : ''}. These are technical hints: fix them${paid ? ' in the shot list' : ' and make it again'}, or use it as it is. You decide.</p>
+      <ul class="small">${hints.map(h => html`<li>${h.what} <span class="muted">Fix: ${h.fix}</span></li>`)}</ul>`
+    : html`<p class="small muted">The words and pictures sit clear of TikTok's header, caption and buttons, of each other${canFindFaces() ? ' and of faces' : ''}.</p>`}
+    ${canFindFaces() ? '' : html`<p class="small muted">Faces are looked for on macOS only (Vision); this machine skips that part.</p>`}
+  </section>`;
+}
+
 function checksView(p) {
   const rec = json(p.qa, null);
   if (!rec) return '';
@@ -282,6 +361,7 @@ function variantTile(v) {
     ${making(v) && v.stage ? html`<p class="small muted">${v.stage}</p>` : ''}
     ${failed ? html`<p class="small bad-text">${v.error || v.script_error}</p>` : ''}
     ${out.some(o => o.kind !== 'sheet') ? html`<p class="row small">${out.map((o, k) => (o.kind === 'sheet' ? '' : html`<a href="/productions/${v.id}/file/${k}?download=1">Download ${o.label.toLowerCase()}</a>`))}</p>` : ''}
+    ${hooksForm(v, { small: true })}
   </div>`;
 }
 
@@ -293,6 +373,7 @@ function iterateCard(p) {
   const first = axes.find(([, a]) => !a.free || footage)?.[0];
   return html`<section class="card" id="iterate"><div class="card-head"><h2>Iterate${kids.length ? html` <span class="count">${kids.length}</span>` : ''}</h2></div>
     <p class="small muted">Variants of this video that change one thing and keep what worked. They stay in the same content unit${p.radar_item_id ? html` (<a href="/radar/${p.radar_item_id}">Radar #${p.radar_item_id}</a>)` : ''}.</p>
+    ${hooksForm(p)}
     ${p.status !== 'done' ? '' : kids.some(making) ? html`<p class="warn-text small">Variants are being made. The page updates by itself.</p>` : html`<form method="post" action="/productions/${p.id}/iterate" class="stack">
       <fieldset class="rule"><legend>What changes</legend>
         ${axes.map(([k, a]) => html`<label class="check"><input type="radio" name="axis" value="${k}" ${k === first ? raw('checked') : ''} ${a.free && !footage ? raw('disabled') : ''}>
@@ -345,6 +426,7 @@ productions.get('/productions', requireUser, (req, res) => {
       <div class="stat"><b>${list.filter(p => ['running', 'writing'].includes(p.status)).length}</b><span>in production</span></div></div>
       ${ready.missing.length ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>` : ''}
     </section>
+    ${readySection(req)}
     <section class="card"><h2>Adapt your own footage or photo</h2>${uploadForm()}</section>
     <section class="card"><h2>Make a carousel</h2>
       <form method="post" action="/productions/carousel" class="grid-form">
@@ -370,12 +452,13 @@ productions.get('/productions', requireUser, (req, res) => {
         <td class="num">${p.status === 'done' ? usd(p.cost_usd) : production.mayBeCharged(p) ? html`~${usd(p.estimate_usd)}<span class="meta">may have been charged</span>`
     : p.kind === 'generate' && p.estimate_usd !== null ? `~${usd(p.estimate_usd)}` : '–'}</td>
         <td>${json(p.outputs, []).map((o, k) => html`<a href="/productions/${p.id}/file/${k}?download=1">${o.label}</a> `)}</td></tr>`)}
-    </tbody></table></div>${list.length ? '' : html`<p class="muted">Nothing made yet. Open a Radar save and write the shot list for one of its adaptations.</p>`}</section>`));
+    </tbody></table></div>${list.length ? '' : html`<p class="muted">Nothing made yet. Open a Radar save and write the shot list for one of its adaptations.</p>`}</section>`, { refresh: queueActive() ? 5 : 0 }));
 });
 
-productions.get('/productions/:id', requireUser, (req, res) => {
+productions.get('/productions/:id', requireUser, async (req, res) => {
   const p = production.get(req.params.id);
   if (!p) return res.status(404).send('Not found');
+  const hints = await production.layoutCheck(p).catch(() => []);
   const admin = req.user.role === 'admin';
   const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
   const ad = json(p.brief, null);
@@ -390,7 +473,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
   const parent = p.parent_id ? production.get(p.parent_id) : null;
   res.send(page(req, `Production #${p.id}`, html`
     ${flash(req)}
-    ${pageHead({ back: parent ? [`/productions/${parent.id}`, `Production #${parent.id}`] : item ? [`/radar/${item.id}`, `Radar #${item.id}`]
+    ${pageHead({ back: parent ? [`/productions/${parent.id}`, `Production #${parent.id}`] : isAd(p) ? [adLink(p), `Ad ${Number(p.ad_n) + 1}`] : item ? [`/radar/${item.id}`, `Radar #${item.id}`]
       : p.concept_id ? [`/concepts/${p.concept_id}`, `Concept #${p.concept_id}`] : ['/productions', 'Productions'],
       title: p.title || `Production #${p.id}`, pill: statusPill(p), lead: `${kindLabel(p)} · ${p.duration} s${['generate', 'upload', 'variant'].includes(p.kind) ? ` · branding: ${BRANDING[production.brandingOf(p)].toLowerCase()}` : ''}${ad ? ` · "${ad.hook}"` : ''}` })}
     ${variantCard(p, parent, busy)}
@@ -403,6 +486,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         ? 'The engine checks it every few seconds and exports the video once Hypit has finished it. Nothing new is paid.'
         : 'A video takes about 2 minutes per shot: the first frames, then the clips one at a time, then a local render.'}</p>` : ''}</section>` : ''}
     ${outputsView(p)}
+    ${lookCard(p)}
     ${layersCard(p)}
     ${reframe.card(p)}
     ${draftCard(p, req.user)}
@@ -411,12 +495,13 @@ productions.get('/productions/:id', requireUser, (req, res) => {
     ${songCard(p)}
     ${p.kind === 'generate' ? html`
       <section class="card"><div class="card-head"><h2>Shot list</h2>${!p.parent_id && !busy && !waiting && p.status !== 'running'
-        ? (item && ad ? developForm(item.id, p.adaptation, ad, p) : p.concept_id ? produceForm(p.concept_id, p) : '') : ''}</div>
+        ? (isAd(p) ? adScriptForm(p) : item && ad ? developForm(item.id, p.adaptation, ad, p) : p.concept_id ? produceForm(p.concept_id, p) : '') : ''}</div>
         ${sc ? shotListView(sc, Boolean(p.mascot)) : ''}
         ${endClipLine(p)}
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
         ${warnings.length ? html`<details><summary class="small">${warnings.length} copy and realism check${warnings.length > 1 ? 's' : ''} (warnings: read them before generating)</summary><ul class="small muted">${warnings.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
       </section>
+      ${sc?.locked ? layoutView(p, hints) : ''}
       ${voiceCard(p, sc)}
       ${sc && ['draft', 'error'].includes(p.status) && !waiting && p.script_status === 'done' ? html`<section class="card"><h2>Generate the video</h2>
         <p>About <b>${usd(est.usd)}</b> on Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video with its own sound (Seedance 2.0 Mini at 720p, ${usd(production.RATES.second)}/s; Cloudflare lists no extra charge for the sound; every shot is paid for at least ${shotlist.BILLED_MIN} s)${est.characters ? html`, and a voice of ${est.characters} characters (${p.voice_id}, inworld/tts-2, ${voiceCost(est.voiceUsd)})` : ''}. It renders at 1080×1920.
@@ -428,7 +513,7 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         : html`<form method="post" action="/productions/${p.id}/generate" class="stack">
             ${endClip.current() ? html`<label class="check"><input type="checkbox" name="end_clip" value="1" ${production.wantsEndClip(p) ? raw('checked') : ''}> Add the brand end clip (${endClip.current().duration} s, no extra charge)</label>
               <input type="hidden" name="end_clip_box" value="1">` : ''}
-            <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve spending about ${usd(est.usd)} from the Cloudflare credits</label>
+            <label class="check"><input type="checkbox" name="confirm" value="1" required> ${hints.length ? html`Use anyway, with the ${hints.length} layout hint${hints.length > 1 ? 's' : ''} above: ` : ''}I approve spending about ${usd(est.usd)} from the Cloudflare credits</label>
             <button class="primary">Generate the video</button></form>`}
         <p class="small muted">No automatic retries: a failed shot is reported, and a new attempt pays again for what ran.</p></section>` : ''}` : html`
       <section class="card"><h2>${p.kind === 'variant' ? 'The footage and the new words' : production.sourceLabel(p)}</h2>
@@ -437,8 +522,9 @@ productions.get('/productions/:id', requireUser, (req, res) => {
         ${overlay ? html`<h3>The words</h3><ul class="plain">${overlay.beats.map(b => html`<li>${b.start}–${b.end} s · <span class="${['pink', 'coral'].includes(b.style) ? 'coral-text' : ''}">${b.text}</span></li>`)}</ul>
           <p>${overlay.cta ? html`<b>End card:</b> ${overlay.cta} · ` : ''}<b>Caption:</b> ${overlay.caption || '–'}</p>
           ${overlay.fit_note ? html`<p class="small warn-text">${overlay.fit_note}</p>` : ''}` : ''}
-      </section>`}
-    ${ad?.from === 'concept' ? conceptBrief(ad) : ad ? briefView(ad) : ''}
+      </section>
+      ${overlay && ['upload', 'variant'].includes(p.kind) ? layoutView(p, hints) : ''}`}
+    ${ad?.from === 'concept' ? conceptBrief(ad) : ad?.from === 'ad' ? adBrief(p, ad) : ad ? briefView(ad) : ''}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
       ${admin && !busy ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this production and its files</button></form>` : ''}</section>
   `, { refresh: busy || production.variantsBusy(p.id) ? 5 : 0 }));
@@ -568,6 +654,25 @@ productions.post('/productions/:id/more-feedme/undo', requireUser, (req, res) =>
     if (render) spawn(render);
     back(res, `/productions/${id}`, `The original hook is back.${render ? ' It renders again, free.' : ''}`);
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
+});
+
+// A text look for the piece or one of its texts (lib/look-choice.js): { look, target, bg }. Saved at once, and drawn or
+// rendered again here, free, where the piece's route is local. JSON for the picker's fetch, else back to the page.
+const lookBack = (v, id) => (/^\/productions\/\d+(#[\w-]+)?$/.test(String(v || '')) ? String(v) : `/productions/${id}#look`);
+productions.post('/productions/:id/look', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  const asJson = req.xhr || /application\/json/.test(req.get('accept') || '') || req.is('application/json');
+  const base = String(req.body.look ?? '');
+  const look = base && req.body.bg && Object.hasOwn(BACKGROUNDS, String(req.body.bg)) ? `${base.split('@')[0]}@${req.body.bg}` : base;
+  try {
+    const r = lookChoice.setLook(id, { look, target: req.body.target || 'piece' });
+    if (r.render) spawn(r.render);
+    if (asJson) return res.json({ ok: true, look: r.look, target: r.target, rendering: Boolean(r.render), message: r.message });
+    back(res, lookBack(req.body.back, id), r.message);
+  } catch (e) {
+    if (asJson) return res.status(400).json({ ok: false, error: e.message });
+    back(res, lookBack(req.body.back, id), e.message, true);
+  }
 });
 
 productions.post('/productions/:id/delete', requireUser, requireAdmin, (req, res) => {

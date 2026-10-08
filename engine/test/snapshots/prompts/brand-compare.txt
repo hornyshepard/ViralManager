@@ -1,0 +1,119 @@
+### request 1 of 1
+model: claude-opus-5-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe rulebook:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+Profiles of accounts in FeedMe's Radar:
+ACCOUNT tiktok:snackly (Snackly)
+summary: s
+how they win: q
+playbook: Q: a
+signature: d · never do: n · evidence: thin
+label mix: hook_type question×2/pov×1/list×1
+
+ACCOUNT tiktok:bitebox (Bitebox)
+summary: -
+how they win: -
+playbook: -
+signature: - · never do: - · evidence: -
+label mix: 
+
+Compare them for FeedMe. Use the account keys exactly as given. Say where a profile's evidence is thin.
+Return a JSON object with keys:
+shared (array of {pattern, accounts}: what several of them do),
+divergences (array of {topic, positions: array of {account, stance}}: where they deliberately differ),
+unique (array of {account, move}: what only one of them does),
+take (array of 2-4 {move, from (array of account keys), why_for_feedme}: the strongest moves for FeedMe, remade, never copied).
+=== result ===
+{
+  "shared": [
+    {
+      "pattern": "questions",
+      "accounts": [
+        "tiktok:snackly"
+      ]
+    }
+  ],
+  "divergences": [
+    {
+      "topic": "tone",
+      "positions": [
+        {
+          "account": "tiktok:bitebox",
+          "stance": "loud"
+        }
+      ]
+    }
+  ],
+  "unique": [
+    {
+      "account": "tiktok:snackly",
+      "move": "deadpan"
+    }
+  ],
+  "take": [
+    {
+      "move": "the question hook",
+      "from": [
+        "tiktok:snackly"
+      ],
+      "why_for_feedme": "the chat"
+    }
+  ]
+}
+=== demo result ===
+{
+  "shared": [
+    {
+      "pattern": "[demo] relatable openings",
+      "accounts": [
+        "tiktok:snackly",
+        "tiktok:bitebox"
+      ]
+    }
+  ],
+  "divergences": [
+    {
+      "topic": "[demo] where the brand sits",
+      "positions": [
+        {
+          "account": "tiktok:snackly",
+          "stance": "[demo] –"
+        },
+        {
+          "account": "tiktok:bitebox",
+          "stance": "[demo] –"
+        }
+      ]
+    }
+  ],
+  "unique": [
+    {
+      "account": "tiktok:snackly",
+      "move": "[demo] –"
+    },
+    {
+      "account": "tiktok:bitebox",
+      "move": "[demo] –"
+    }
+  ],
+  "take": [
+    {
+      "move": "[demo] the setup → twist shape",
+      "from": [
+        "tiktok:snackly"
+      ],
+      "why_for_feedme": "[demo] –"
+    }
+  ]
+}

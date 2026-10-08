@@ -1,0 +1,378 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 32000
+stream: true
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+Creative playbook (how this team writes): methods to borrow. Write new words and situations rather than its example lines. Where it and the brand brain differ, the brand brain's precedents come first.
+## One turn per piece
+Setup, one turn, payoff. The end card closes the loop.
+
+## Hooks that stop the thumb
+Name one thing the viewer owns. See fx-beats for the turn.
+
+What our own tests say so far:
+No test evidence yet: follow the playbook.
+
+Sprint 2
+Core Message: Dinner, decided in one swipe.
+Hypothesis: A swipe beats a menu.
+Angles (pains) to test: the group chat never decides | menus take forever
+Primary test metric: hook rate
+
+Formats from the Radar you may use (take the mechanism and remake it; reusing a clip needs its rights checked first):
+#21 | Group chat chaos | format: Silent chat — A question, silence. | keep: the silence | why: it is us | performance: 4.5x creator median, share rate 1.20%, 2.1s per shot | earlier adaptation ideas: the chat went quiet
+#22 | Fridge | format: POV —  | keep: - | why: the empty fridge
+
+Write 5 variations of the winning concept below, one per move of "Iterate ×5" in the playbook, in order.
+Each variation changes one element (two at most) and keeps what made the winner work.
+Winning concept: hook "five people, one order", mechanism "Relatable pain", format "Skit 9s", angle "the group chat never decides" (pain), hook type identity, awareness problem-aware.
+Its hook audit flagged: delay ("five people"). Fix those first, in the variations that change the hook.
+Branding is a choice per piece: some pieces carry a FeedMe anchor, others are just relatable or funny, with little or no brand. Both are fine; mix them. Name the anchor when a piece has one.
+For each concept give a 1-5 score against the rulebook (5 = definitely FeedMe) with the reason. Be honest: do not give everything a 5.
+Return a JSON array of objects with keys: angle (one of the angles above, exactly as written), hook (exact on-screen text, in English), mechanism, format, codes_used (which brand codes it uses), anchor (what only FeedMe has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none), radar_item_ids (array of #id used), prescore (1-5), prescore_reason,
+message_link (one sentence: how it carries the Core Message), rules_used (array of the FeedMe rulebook sections it leans on, each exactly one of: Voice | Voice: hooks | Red line | ICP; never a creative playbook note),
+angle_type (one of: pain, desire, proof, identity, contrarian, urgency), hook_type (one of: curiosity, specificity, proof, urgency, contrarian, mechanism, identity),
+awareness_stage (one of: unaware, problem-aware, solution-aware, product-aware, most-aware), hook_checks (an object with true or false for each of: 3_second, specific, relevant, curiosity_gap, true, platform_fit, say_it_out_loud; be strict, a false is useful),
+hook_audit (the four hook killers: an object with each of delay, confusion, irrelevance, disinterest as {flag: true when the hook dies that way, words: the exact words from the hook that cause it, empty when it passes}; a flag without quoted words does not count),
+changed (array of 1-2 of: hook, situation, format, visual, awareness, territory), kept (what this variation keeps from the winner).
+=== result ===
+[
+  {
+    "angle": "the group chat never decides",
+    "message_link": "decided in one swipe",
+    "rules_used": [
+      "Voice: hooks",
+      "Voice"
+    ],
+    "hook": "five people, one order",
+    "mechanism": "Relatable pain",
+    "format": "Skit 9s",
+    "codes_used": "the swipe",
+    "anchor": "the swipe",
+    "anchor_words": "swipe",
+    "radar_item_ids": [
+      21
+    ],
+    "prescore": 5,
+    "prescore_reason": "very FeedMe",
+    "kb_refs": [],
+    "angle_type": "pain",
+    "hook_type": "identity",
+    "awareness_stage": "problem-aware",
+    "hook_checks": {
+      "3_second": true,
+      "specific": false,
+      "relevant": false,
+      "curiosity_gap": false,
+      "true": false,
+      "platform_fit": false,
+      "say_it_out_loud": false
+    },
+    "hook_audit": {
+      "delay": {
+        "flag": true,
+        "words": "five people"
+      },
+      "confusion": {
+        "flag": false,
+        "words": ""
+      },
+      "irrelevance": {
+        "flag": false,
+        "words": ""
+      },
+      "disinterest": {
+        "flag": false,
+        "words": ""
+      }
+    },
+    "changed": [
+      "hook",
+      "visual"
+    ],
+    "kept": "the tension"
+  }
+]
+=== demo result ===
+[
+  {
+    "angle": "the group chat never decides",
+    "message_link": "[demo] Carries \"Dinner, decided in one swipe.\" through this angle.",
+    "rules_used": [
+      "Voice",
+      "Voice: hooks"
+    ],
+    "hook": "[demo] Variation 1: five people, one order",
+    "mechanism": "Relatable pain",
+    "format": "Skit 9s",
+    "codes_used": "mascot, pink #FF2F89",
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe",
+    "radar_item_ids": [
+      21
+    ],
+    "prescore": 5,
+    "prescore_reason": "[demo] Test score, not a real evaluation.",
+    "kb_refs": [],
+    "angle_type": "pain",
+    "hook_type": "curiosity",
+    "awareness_stage": "unaware",
+    "hook_checks": {
+      "3_second": true,
+      "specific": true,
+      "relevant": true,
+      "curiosity_gap": true,
+      "true": true,
+      "platform_fit": true,
+      "say_it_out_loud": true
+    },
+    "hook_audit": {
+      "delay": {
+        "flag": false,
+        "words": ""
+      },
+      "confusion": {
+        "flag": false,
+        "words": ""
+      },
+      "irrelevance": {
+        "flag": false,
+        "words": ""
+      },
+      "disinterest": {
+        "flag": false,
+        "words": ""
+      }
+    },
+    "changed": [
+      "hook"
+    ],
+    "kept": "[demo] the tension and the mechanism"
+  },
+  {
+    "angle": "the group chat never decides",
+    "message_link": "[demo] Carries \"Dinner, decided in one swipe.\" through this angle.",
+    "rules_used": [
+      "Voice: hooks",
+      "Red line"
+    ],
+    "hook": "[demo] Variation 2: five people, one order",
+    "mechanism": "POV",
+    "format": "POV on-screen text",
+    "codes_used": "mascot, pink #FF2F89",
+    "anchor": "[demo] Surprise me",
+    "anchor_words": "[demo] swipe",
+    "radar_item_ids": [
+      22
+    ],
+    "prescore": 4,
+    "prescore_reason": "[demo] Test score, not a real evaluation.",
+    "kb_refs": [],
+    "angle_type": "desire",
+    "hook_type": "specificity",
+    "awareness_stage": "problem-aware",
+    "hook_checks": {
+      "3_second": true,
+      "specific": true,
+      "relevant": true,
+      "curiosity_gap": false,
+      "true": true,
+      "platform_fit": true,
+      "say_it_out_loud": true
+    },
+    "hook_audit": {
+      "delay": {
+        "flag": false,
+        "words": ""
+      },
+      "confusion": {
+        "flag": false,
+        "words": ""
+      },
+      "irrelevance": {
+        "flag": false,
+        "words": ""
+      },
+      "disinterest": {
+        "flag": true,
+        "words": "[demo] Hook"
+      }
+    },
+    "changed": [
+      "situation"
+    ],
+    "kept": "[demo] the tension and the mechanism"
+  },
+  {
+    "angle": "the group chat never decides",
+    "message_link": "[demo] Carries \"Dinner, decided in one swipe.\" through this angle.",
+    "rules_used": [
+      "Red line",
+      "ICP"
+    ],
+    "hook": "[demo] Variation 3: five people, one order",
+    "mechanism": "Relatable pain",
+    "format": "Static",
+    "codes_used": "mascot, pink #FF2F89",
+    "anchor": "[demo] the name play",
+    "anchor_words": "[demo] swipe",
+    "radar_item_ids": [
+      21
+    ],
+    "prescore": 4,
+    "prescore_reason": "[demo] Test score, not a real evaluation.",
+    "kb_refs": [],
+    "angle_type": "proof",
+    "hook_type": "proof",
+    "awareness_stage": "problem-aware",
+    "hook_checks": {
+      "3_second": true,
+      "specific": true,
+      "relevant": true,
+      "curiosity_gap": true,
+      "true": true,
+      "platform_fit": true,
+      "say_it_out_loud": true
+    },
+    "hook_audit": {
+      "delay": {
+        "flag": false,
+        "words": ""
+      },
+      "confusion": {
+        "flag": false,
+        "words": ""
+      },
+      "irrelevance": {
+        "flag": false,
+        "words": ""
+      },
+      "disinterest": {
+        "flag": false,
+        "words": ""
+      }
+    },
+    "changed": [
+      "format"
+    ],
+    "kept": "[demo] the tension and the mechanism"
+  },
+  {
+    "angle": "the group chat never decides",
+    "message_link": "[demo] Carries \"Dinner, decided in one swipe.\" through this angle.",
+    "rules_used": [
+      "Voice",
+      "Voice: hooks"
+    ],
+    "hook": "[demo] Variation 4: five people, one order",
+    "mechanism": "POV",
+    "format": "Poster",
+    "codes_used": "mascot, pink #FF2F89",
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe",
+    "radar_item_ids": [
+      22
+    ],
+    "prescore": 3,
+    "prescore_reason": "[demo] Test score, not a real evaluation.",
+    "kb_refs": [],
+    "angle_type": "identity",
+    "hook_type": "urgency",
+    "awareness_stage": "unaware",
+    "hook_checks": {
+      "3_second": true,
+      "specific": true,
+      "relevant": true,
+      "curiosity_gap": false,
+      "true": true,
+      "platform_fit": true,
+      "say_it_out_loud": true
+    },
+    "hook_audit": {
+      "delay": {
+        "flag": false,
+        "words": ""
+      },
+      "confusion": {
+        "flag": false,
+        "words": ""
+      },
+      "irrelevance": {
+        "flag": false,
+        "words": ""
+      },
+      "disinterest": {
+        "flag": true,
+        "words": "[demo] Hook"
+      }
+    },
+    "changed": [
+      "visual"
+    ],
+    "kept": "[demo] the tension and the mechanism"
+  },
+  {
+    "angle": "the group chat never decides",
+    "message_link": "[demo] Carries \"Dinner, decided in one swipe.\" through this angle.",
+    "rules_used": [
+      "Voice: hooks",
+      "Red line"
+    ],
+    "hook": "[demo] Variation 5: five people, one order",
+    "mechanism": "Relatable pain",
+    "format": "Skit 9s",
+    "codes_used": "mascot, pink #FF2F89",
+    "anchor": "[demo] Surprise me",
+    "anchor_words": "[demo] swipe",
+    "radar_item_ids": [
+      21
+    ],
+    "prescore": 2,
+    "prescore_reason": "[demo] Test score, not a real evaluation.",
+    "kb_refs": [],
+    "angle_type": "contrarian",
+    "hook_type": "contrarian",
+    "awareness_stage": "problem-aware",
+    "hook_checks": {
+      "3_second": true,
+      "specific": true,
+      "relevant": true,
+      "curiosity_gap": true,
+      "true": true,
+      "platform_fit": true,
+      "say_it_out_loud": true
+    },
+    "hook_audit": {
+      "delay": {
+        "flag": false,
+        "words": ""
+      },
+      "confusion": {
+        "flag": false,
+        "words": ""
+      },
+      "irrelevance": {
+        "flag": false,
+        "words": ""
+      },
+      "disinterest": {
+        "flag": false,
+        "words": ""
+      }
+    },
+    "changed": [
+      "awareness"
+    ],
+    "kept": "[demo] the tension and the mechanism"
+  }
+]

@@ -1,0 +1,148 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 24000
+stream: true
+effort: medium
+images: image/jpeg, image/png
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+Creative playbook (how this team writes): methods to borrow. Write new words and situations rather than its example lines. Where it and the brand brain differ, the brand brain's precedents come first.
+## One turn per piece
+Setup, one turn, payoff. The end card closes the loop.
+
+## Hooks that stop the thumb
+Name one thing the viewer owns. See fx-beats for the turn.
+
+What our own tests say so far:
+Questions won.
+
+RECENT TEAM CHOICES (follow their direction; these are preferences, not rules):
+- Alina picked the deadpan one
+
+From a Radar save.
+
+The adaptation it was made from: Silent chat: "the group chat went quiet". Beats: hook · silence · swipe. Why: it is every night
+
+A finished FeedMe video (10 s): "No words". You see its footage above as a sheet of frames, in time order, without its words.
+- Its words on screen, timed:
+  -
+- End card: "-"
+- Caption: "c"
+
+ADVERTISING KNOWLEDGE BASE (a shortlist of notes; most will not fit this task):
+[adc-101] The specific beats the general :: One concrete detail sells more than an adjective. :: Apply: Name one object the viewer owns.
+[adc-202] Open a loop :: A question the viewer needs closed. :: Apply: Ask in the first second, answer in the last.
+Pick the few notes that genuinely make the variants sharper (insight, structure, copy) and ignore the rest. Do not name the theory in a hook. List the ids you actually used in kb_refs; an empty list is fine.
+
+Write 2 variants of it. Each changes one thing, the hook: only the first beat's words, the opening line. Each variant tries a different kind of hook (a question, a confession, a POV, a number, a bold claim).
+Everything else stays: the footage, the idea and what made it work. The variants differ from each other, so each one tests something.
+Only the opening line changes. The platform copies every other beat, the end card and the caption word for word, so do not write them. The piece has no words on screen yet: each line becomes its first beat, from 0.2 s.
+Branding: light. Its anchor (what only FeedMe has): the swipe. Use at most one FeedMe code, only where it fits naturally (the name play "feed me plz, thanks", the swipe gesture, Surprise me, group ordering, the end card "Stop scrolling. Just eat."); none is fine. The piece works first as a human, relatable piece.
+The words are typeset over the footage in the FeedMe codes; the last 1.6 s are the end card. Describe only what the footage shows.
+Return a JSON array of 2 objects with keys: title (a short name for this variant), hook (the new opening line: at most 7 words), variant_note (one short phrase: what kind of hook it tries), anchor (what only FeedMe has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none),
+kb_refs (array of knowledge-base ids the variant is built on).
+=== result ===
+[
+  {
+    "title": "h1",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 3,
+        "text": "the chat went quiet",
+        "style": "white"
+      }
+    ],
+    "cta": "",
+    "caption": "c",
+    "variant_note": "",
+    "anchor": "",
+    "anchor_words": "",
+    "axis": "hook",
+    "voucher": null,
+    "checks": [],
+    "changed": true,
+    "kb_refs": []
+  },
+  {
+    "title": "h2",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 3,
+        "text": "pov: nobody picks",
+        "style": "white"
+      }
+    ],
+    "cta": "",
+    "caption": "c",
+    "variant_note": "",
+    "anchor": "",
+    "anchor_words": "",
+    "axis": "hook",
+    "voucher": null,
+    "checks": [],
+    "changed": true,
+    "kb_refs": []
+  }
+]
+=== demo result ===
+[
+  {
+    "title": "[demo] No words · hook 1",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 3,
+        "text": "[demo] hook 1: who decides tonight?",
+        "style": "white"
+      }
+    ],
+    "cta": "",
+    "caption": "c",
+    "variant_note": "a question",
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe",
+    "axis": "hook",
+    "voucher": null,
+    "checks": [],
+    "changed": true,
+    "kb_refs": [
+      "adc-101"
+    ]
+  },
+  {
+    "title": "[demo] No words · hook 2",
+    "duration": 10,
+    "beats": [
+      {
+        "start": 0.2,
+        "end": 3,
+        "text": "[demo] hook 2: i lied about dinner",
+        "style": "white"
+      }
+    ],
+    "cta": "",
+    "caption": "c",
+    "variant_note": "a confession",
+    "anchor": "[demo] the swipe",
+    "anchor_words": "[demo] swipe",
+    "axis": "hook",
+    "voucher": null,
+    "checks": [],
+    "changed": true,
+    "kb_refs": [
+      "adc-101"
+    ]
+  }
+]

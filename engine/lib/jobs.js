@@ -13,6 +13,7 @@ import { teamChoices } from './decisions.js';
 import * as trace from './trace.js';
 import * as production from './production.js';
 import * as adapt from './adapt.js';
+import * as batch from './batch.js';
 import * as swaptest from './swaptest.js';
 
 const log = (...a) => console.log('[job]', ...a);
@@ -32,8 +33,10 @@ export async function analyzeRadar(id) {
   const stage = s => run('UPDATE radar_items SET analysis_stage = ? WHERE id = ?', s, id);
   const recording = item.recording && fs.existsSync(item.recording) ? item.recording : null;
   const instagram = item.platform === 'instagram';
+  // 'web': a winning ad from the Ads library (lib/library-adapt.js), downloaded only when its link is a video file.
+  const web = item.platform === 'web';
   try {
-    if (!instagram) {
+    if (!instagram && !web) {
       stage('reading the TikTok page');
       const meta = await oembed(item.url);
       run(`UPDATE radar_items SET title = COALESCE(?, title), author_name = COALESCE(?, author_name),
@@ -90,10 +93,10 @@ export async function analyzeRadar(id) {
         run(`UPDATE radar_items SET analysis_status = 'waiting', analysis_stage = NULL, analysis_error = NULL WHERE id = ?`, id);
         return;
       }
-    } else if (videopack.toolStatus().enabled) {
+    } else if (videopack.toolStatus().enabled && (!web || /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(item.url))) {
       stage('waiting for the video queue');
       try {
-        pack = await serial(() => videopack.buildPack(id, item.url, stage));
+        pack = await serial(() => videopack.buildPack(id, item.url, stage, { platform: web ? 'web' : 'tiktok' }));
         run('UPDATE radar_items SET pack = ?, video_id = COALESCE(video_id, ?) WHERE id = ?', JSON.stringify(pack), pack?.stats?.id || null, id);
         if (!original) markDuplicate();
       } catch (e) {
@@ -111,33 +114,20 @@ export async function analyzeRadar(id) {
   }
 }
 
-// Claude's reading of a save, from its video pack (or the caption and the note only), written to the row.
-// An account study gets the same reading without adaptations (claude.analyzeRadarItem), so no ADC notes for them either.
+// Claude's reading of a save, from its video pack (or the caption and the note only), written to the row, with its four
+// parts (lib/parts.js). It writes no adaptations: the team adapts a save part by part (claude.analyzeRadarItem).
 async function writeAnalysis(id, pack) {
   const fresh = one('SELECT * FROM radar_items WHERE id = ?', id);
-  const kbNotes = fresh.signal === 'study' ? []
-    : kb.inspiration('adaptations', [fresh.why, fresh.territory, fresh.mechanism, fresh.title, pack?.speech?.text?.slice(0, 600)].join(' '));
-  const a = await trace.context({ task: 'analysis', ref_id: id, kb_offered: kbNotes.map(n => n.id) }, async () => {
-    const out = await claude.analyzeRadarItem(fresh, brandText(), pack, videopack.packImages(id, pack), kbNotes);
-    trace.finish({ kb_cited: out.kb_refs, items: out.adaptations.length });
-    return out;
-  });
+  let images = videopack.packImages(id, pack);
+  // A picture ad from the Ads library: its own picture, saved with the save, instead of a video's frames.
+  const picture = fresh.platform === 'web' && !/\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(fresh.url);
+  if (!images.length && picture && await videopack.savePicture(id, [fresh.url, fresh.thumbnail_url])) images = videopack.pictureImages(id);
+  const a = await trace.context({ task: 'analysis', ref_id: id }, () => claude.analyzeRadarItem(fresh, brandText(), pack, images));
   // The adaptations written in detail or saved from the chat stay, at their index (lib/adapt.js).
   const latest = one('SELECT analysis FROM radar_items WHERE id = ?', id);
   a.adaptations = adapt.keepDeep(json(latest?.analysis, null), a.adaptations);
   run(`UPDATE radar_items SET analysis = ?, analysis_status = 'done', analysis_error = NULL, analysis_mode = ?, analysis_stage = NULL,
        status = CASE WHEN status = 'new' THEN 'analyzed' ELSE status END WHERE id = ?`, JSON.stringify(a), modes.claude, id);
-  autoDevelop(id, a);
-}
-
-// A new curator save arrives with its strongest adaptation already written as a shot list, ready to generate.
-// Only once per save (relabelling does not repeat it), never for account studies or duplicates; a video is never
-// generated without someone approving its cost. ENGINE_AUTO_DEVELOP=off turns it off.
-function autoDevelop(id, a) {
-  const item = one('SELECT signal, duplicate_of FROM radar_items WHERE id = ?', id);
-  if (process.env.ENGINE_AUTO_DEVELOP === 'off' || item.signal !== 'save' || item.duplicate_of || !a.adaptations?.length) return;
-  if (production.forItem(id).length) return;
-  spawn(production.writeScript(production.develop(id, 0, { auto: true })));
 }
 
 // Labels an analyzed save again with the current anatomy schema, from the pack it already has: no new download.
@@ -326,6 +316,7 @@ export function recoverInterrupted() {
   run(`UPDATE sprints SET lines_status = 'error', lines_error = 'Interrupted by a restart. Write them again.' WHERE lines_status = 'pending'`);
   run(`UPDATE concepts SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending'`);
   production.recover();
+  batch.recover();
   const adapted = adapt.recover();
   for (const r of radar) spawn(analyzeRadar(r.id));
   if (radar.length || t || c) log(`recovered after restart: ${radar.length} radar analyses queued, ${t} tension runs and ${c} concept runs reset`);

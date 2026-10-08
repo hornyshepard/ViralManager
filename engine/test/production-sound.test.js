@@ -15,12 +15,7 @@ for (const f of ['hypit.runtime.json', 'assets/fonts/BarlowCondensed-Bold.ttf', 
   fs.mkdirSync(path.dirname(path.join(hypitDir, f)), { recursive: true });
   fs.writeFileSync(path.join(hypitDir, f), 'x');
 }
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_AUTO_DEVELOP: 'off', APP_PASSWORD: 'test-password-only',
-  ANTHROPIC_API_KEY: '', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
-  CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '',
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: hypitDir, CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '' });
 
 const ff = (...args) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args]);
 const probe = file => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', file]));
@@ -166,6 +161,11 @@ test('the checks read silence, a frozen picture and loudness', () => {
   assert.equal(qa.judge({ ...m, freeze: [], silence: [], lufs: -14.3, peak: -0.2 }, { duration: 10, sound: true }).checks.at(-1).note,
     '-14.3 LUFS; true peak -0.2 dBFS: it may clip');
   assert.equal(qa.judge({ ...m, audio: false, freeze: [], silence: [] }, { duration: 10, sound: false }).status, 'pass', 'a photo is not expected to have sound');
+  // A photo piece whose render has a silent sound track: expected, so information, not a warning (step 0.7).
+  const photo = qa.judge({ ...m, freeze: [] }, { duration: 10, sound: false, still: true });
+  assert.equal(photo.status, 'pass');
+  assert.deepEqual(photo.checks.find(c => c.name === 'Sound'), { name: 'Sound', status: 'info', note: 'none, as expected: the source has no sound of its own; a song or a TikTok sound adds it' });
+  assert.equal(qa.judge({ ...m, freeze: [], silence: [[0, 4]] }, { duration: 10, sound: false }).checks.find(c => c.name === 'Sound').status, 'info');
   assert.equal(qa.judge({ ...m, audio: false, freeze: [], silence: [] }, { duration: 10, sound: true }).checks.find(c => c.name === 'Sound').note, 'no sound track');
   const measured = qa.parseMeasure('[blackdetect] black_start:0 black_end:0.6 black_duration:0.6\n[silencedetect] silence_start: 4\n', 9);
   assert.deepEqual(measured.black, [[0, 0.6]]);

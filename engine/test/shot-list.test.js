@@ -8,11 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-shots-'));
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5',
-  CLAUDE_MODEL: 'claude-sonnet-5', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5', CLAUDE_MODEL: 'claude-sonnet-5' });
 
 const SCRIPT = {
   framework: 'setup-payoff', hook: 'Fridge: empty.', duration: 10,
@@ -124,13 +120,13 @@ test('one prompt builder: the page, shots.json and Seedance get the same clip pr
     + 'Everything else stays still; people, clothes, food, place and light stay exactly as in the first frame. Do not guess, invent, redesign, beautify or alter unclear or unseen details. '
     + 'Medium shot, static, handheld phone held still, slight sway, normal autofocus. '
     + 'The only light is a warm desk lamp from camera-left. '
-    + 'Sam looks bored, heavy eyelids, mouth flat. '
+    + 'Sam looks bored; heavy eyelids, mouth flat. The reaction stays small and natural, not acted or posed. '
     + 'Natural blinking, micro-expressions, subtle facial motion; no frozen stare, mannequin-like stillness or beauty filter. '
     + 'Real-time speed; no slow motion, cinematic feeling, film lighting, studio polish, drift, deformation or flicker. ' + shots.RULES);
   const third = shots.compose(sc, sc.shots[2]);
   assert.match(third, /^Sam leans in toward the fries, grinning\. /, 'only the opening shot says the action is already underway');
   assert.match(third, /Medium shot, slow push-in, handheld phone, slight sway, normal autofocus\./, 'the camera field reaches the model');
-  assert.match(third, /Sam looks delighted, eyes widen, a wide grin\./, 'the emotion field reaches the model as visible cues');
+  assert.match(third, /Sam looks delighted; eyes widen, a wide grin\. The reaction stays small and natural, not acted or posed\./, 'the feeling, then its cues as their own clause, asked small');
   assert.match(third, /no slow motion, cinematic feeling, film lighting, studio polish, beautified food, drift/, 'food in the shot: not beautified');
   assert.equal(shots.compose({ ...sc, locked: null }, sc.shots[0]), '');
 });
@@ -156,10 +152,13 @@ test('image to video: the clip describes the motion only; the looks, the place a
   assert.doesNotMatch(one, /fries/, 'only what the shot uses');
   assert.match(two, /The fries are a paper cone of thick-cut fries\./);
   assert.match(two, /The food is at true size next to a hand, a fork or a glass, natural, not over-styled/);
-  assert.match(three, /Seen from a phone held in one hand\./);
+  assert.match(three, /Filmed handheld on a phone; the phone itself is not in the picture\./, 'never "a phone held in one hand", which drew the phone in');
+  assert.doesNotMatch(three, /held in one hand/);
+  assert.match(one, /Everyone looks ordinary, with real skin texture, pores and small flaws, not model-like, not retouched\./, 'a person in the still: ordinary-looking');
+  assert.doesNotMatch(two, /real skin texture/, 'no person in the shot, no people line');
   const propped = { ...sc, locked: { ...sc.locked, capture: 'propped' } };
   assert.match(shots.compose(propped, sc.shots[0]), /Medium shot, static, phone propped on a surface, camera locked, no movement\./, 'nothing moves: say so');
-  assert.match(src.framePrompt(propped, sc.shots[0], { mascot: true, index: 0 }), /Seen from a phone propped on a nearby surface/);
+  assert.match(src.framePrompt(propped, sc.shots[0], { mascot: true, index: 0 }), /Filmed on a phone propped on a nearby surface, at its height; the phone itself is not in the picture\./);
 });
 
 test('face lines only when a person is in the shot; BLOB stays a drawing in a real place', () => {
@@ -168,7 +167,7 @@ test('face lines only when a person is in the shot; BLOB stays a drawing in a re
   assert.match(sam, /Natural blinking, micro-expressions, subtle facial motion; no frozen stare, mannequin-like stillness or beauty filter\./);
   assert.doesNotMatch(blob, /blinking|beauty filter/, 'BLOB and the fries: no face lines');
   assert.match(blob, /BLOB moves like a flat drawing; the background stays realistic and true to life, not illustrated or painted\./);
-  assert.match(blob, /BLOB looks curious, eyes wide\./, 'with no person, the emotion is BLOB\'s');
+  assert.match(blob, /BLOB looks curious; eyes wide\. The reaction stays small and natural/, 'with no person, the emotion is BLOB\'s');
   assert.doesNotMatch(sam, /BLOB|illustrated/);
 });
 
@@ -177,7 +176,8 @@ test('the frame shows the opening instant, continues from the shot before, and f
   const two = src.framePrompt(sc, sc.shots[1], { mascot: true, index: 1 });
   assert.match(two, /The frame shows only the first instant of the shot\. The cone of fries on the counter, BLOB beside it\./);
   assert.doesNotMatch(two, /sniffs/, 'the motion is the clip\'s, not the frame\'s');
-  assert.match(two, /At the end of the shot before, Sam at the open fridge, shoulders low, bored\./, 'the end state feeds the next first frame');
+  assert.doesNotMatch(two, /shot before,|Sam/, 'shot 2 shows no person: the end of shot 1, with Sam, stays out of it');
+  assert.match(src.framePrompt(sc, sc.shots[2], { mascot: true, index: 2 }), /At the end of the shot before, BLOB next to the cone, eyes on the fries\./, 'the end state feeds the next first frame');
   assert.doesNotMatch(src.framePrompt(sc, sc.shots[0], { mascot: true, index: 0 }), /shot before/);
   const old = { ...sc, shots: sc.shots.map(({ opening, end_state, ...s }) => s) };
   const fallback = src.framePrompt(old, old.shots[1], { mascot: true, index: 1 });
@@ -188,23 +188,25 @@ test('the frame shows the opening instant, continues from the shot before, and f
 test('attached images are numbered by their real order, with and without BLOB', () => {
   const sc = fresh();
   const refs = sc.shots.map((s, i) => src.references(sc, s, { mascot: true, index: i }).map(r => r.image));
-  assert.deepEqual(refs, [[], ['blob-sheet', 'frame-1.image'], ['frame-1.image', 'frame-2.image']],
-    'shot 3 shares the fries with shot 2, so it is chained on shot 2\'s frame as well as on the first');
+  assert.deepEqual(refs, [[], ['blob-sheet'], ['frame-1.image', 'frame-2.image']],
+    'shot 2 shows no person, so it never takes frame 1, where Sam is; shot 3 shares the fries with shot 2, so it is chained on shot 2\'s frame as well as on the first');
   const [one, two, three] = sc.shots.map((s, i) => src.framePrompt(sc, s, { mascot: true, index: i }));
   assert.doesNotMatch(one, /Attached image/);
   assert.match(two, /Attached image 1 is BLOB's reference sheet, one single character shown in 12 poses\. Use only the drawing and draw exactly one BLOB; do not copy the sheet's props, symbols or grey background\./);
-  assert.match(two, /Attached image 2 is the first frame of shot 1, the shot just before this one\./);
+  assert.doesNotMatch(two, /Attached image 2|the same people/, 'no person in shot 2: no frame with a person, and never "the same people"');
   // The bug of 4 Oct 2026: a later shot without BLOB has one attachment, but the prompt spoke of "the second attached image".
   assert.match(three, /Attached image 1 is the first frame of shot 1 of this video\. Keep its place, light and palette\./);
-  assert.match(three, /Attached image 2 is the first frame of shot 2, the shot just before this one\. Keep the same people, clothes, food and props\./);
+  assert.match(three, /Attached image 2 is the first frame of shot 2, the shot just before this one\. Keep the same food and props\./, 'shot 2 has no person to keep');
   assert.doesNotMatch(three, /second attached image|Attached image 3|reference sheet/);
   const off = { ...sc, shots: [sc.shots[0], { ...sc.shots[1], uses: ['fries'] }, { ...sc.shots[2], uses: ['Sam'] }] };
   assert.deepEqual(off.shots.map((s, i) => src.references(off, s, { mascot: false, index: i }).map(r => `${r.image} ${r.role}`)),
-    [[], ['frame-1.image previous'], ['frame-1.image world']], 'mascot off, nothing shared with the shot before: the first frame only');
+    [[], [], ['frame-1.image world']], 'mascot off: the fries alone take no frame with Sam; Sam again takes the first frame with its people');
   assert.match(src.framePrompt(off, off.shots[2], { mascot: false, index: 2 }), /Attached image 1 is the first frame of shot 1 of this video\. Keep its place, light and palette, and the same people and clothes\./);
   const { svml } = src.generatedSource(sc, { mascot: true, assets: '../a' });
   assert.match(svml, /<nano:ProImage id="frame-3"[^>]*>\n    <nano:Reference image=\{frame-1\.image\}\/>\n    <nano:Reference image=\{frame-2\.image\}\/>\n  <\/nano:ProImage>/);
-  assert.match(svml, /<nano:ProImage id="frame-2"[^>]*>\n    <nano:Reference image=\{blob-sheet\}\/>\n    <nano:Reference image=\{frame-1\.image\}\/>/);
+  assert.match(svml, /<nano:ProImage id="frame-2"[^>]*>\n    <nano:Reference image=\{blob-sheet\}\/>\n  <\/nano:ProImage>/);
+  // Seedance's person flag: on for the shots with Sam, off for BLOB and the fries.
+  assert.deepEqual([...svml.matchAll(/first-frame-person-reference="(\w+)"/g)].map(m => m[1]), ['true', 'false', 'true']);
   assert.match(svml, /<nano:ProImage id="frame-1" [^>]*\/>/, 'shot 1 without BLOB: no attachment');
 });
 
@@ -306,4 +308,52 @@ test('a script from before the shot list still shows, with a hint, and has no sh
   assert.match(page, /write the script again for the lock and one prompt per shot/);
   assert.doesNotMatch(page, /Download the shot list/);
   assert.equal((await get(`/concepts/${cid}/shots.json`)).status, 404);
+});
+
+// Production #25 (6 Oct 2026): shot 4, "a plain pale backdrop", had no person, but took frame 1 as "world" with "the same
+// people and clothes". The image model drew Lena in, and Seedance refused the first frame (PrivacyInformation): a face
+// sent without the person flag.
+test('a shot without a person never takes a frame with a person, and a frame with a person never goes without the flag', () => {
+  const lena = { name: 'Lena', look: 'a woman in her mid-twenties with a dark bob and a beige blazer' };
+  const shot = (start, end, uses, opening) => ({ start, end, uses, opening, prompt: opening, camera: 'medium shot, static', emotion: uses.length ? 'calm' : '' });
+  const sc = { duration: 10, locked: { capture: 'handheld', light: 'overcast daylight', cast: [lena], food: [], scene: { place: 'a city sidewalk', palette: 'grey', props: [] } },
+    shots: [shot(0, 2.2, ['Lena'], 'Lena steps onto the sidewalk'), shot(2.2, 4.4, ['Lena'], 'Lena mid-stride'), shot(4.4, 7.2, ['Lena'], 'Lena further along'),
+      shot(7.2, 10, [], 'A plain pale backdrop, soft even light')] };
+  assert.deepEqual(src.references(sc, sc.shots[3], { mascot: false, index: 3 }), [], 'shot 4 takes no frame of Lena');
+  const withEnd = { ...sc, shots: sc.shots.map((s, i) => (i === 2 ? { ...s, end_state: 'Lena standing still, facing camera' } : s)) };
+  const four = src.framePrompt(withEnd, withEnd.shots[3], { mascot: false, index: 3 });
+  assert.doesNotMatch(four, /Attached image|same people|real skin texture|Lena/, 'not even the end of the shot before, which names Lena');
+  assert.match(src.framePrompt(withEnd, withEnd.shots[2], { mascot: false, index: 2 }), /Lena/);
+  assert.equal(src.personFlag(sc, sc.shots[3], { mascot: false, index: 3 }), false);
+  const { svml } = src.generatedSource(sc, { mascot: false, assets: '../a' });
+  assert.deepEqual([...svml.matchAll(/first-frame-person-reference="(\w+)"/g)].map(m => m[1]), ['true', 'true', 'true', 'false']);
+  assert.match(svml, /<nano:ProImage id="frame-4" [^>]*\/>/, 'frame 4 has no reference at all');
+
+  // Every mix of shots with and without a person, and with or without a shared dish: no shot without a person is drawn
+  // from a frame with one, and the flag is on whenever any frame it comes from shows a person.
+  const fries = { name: 'fries', look: 'a paper cone of fries' };
+  for (let mask = 0; mask < 81; mask++) {
+    const kinds = [0, 1, 2, 3].map(k => Math.floor(mask / 3 ** k) % 3);   // 0: Lena, 1: the fries, 2: Lena and the fries
+    const mix = { ...sc, locked: { ...sc.locked, food: [fries] }, shots: kinds.map((k, i) => shot(i * 2.5, (i + 1) * 2.5, [['Lena'], ['fries'], ['Lena', 'fries']][k], 'x')) };
+    for (const [i, s] of mix.shots.entries()) {
+      const refs = src.references(mix, s, { mascot: false, index: i });
+      const person = src.hasPerson(mix.locked, s);
+      if (!person) assert.ok(refs.every(r => !r.person), `mix ${kinds.join('')}, shot ${i + 1}: no frame with a person`);
+      if (!person) assert.doesNotMatch(src.framePrompt(mix, s, { mascot: false, index: i }), /same people/);
+      assert.equal(src.personFlag(mix, s, { mascot: false, index: i }), person || refs.some(r => r.person));
+    }
+  }
+
+  // Someone named in a shot without a locked person: a warning before any money is spent.
+  const named = { ...sc, shots: [...sc.shots.slice(0, 3), { ...sc.shots[3], opening: 'A man waits at the crossing', prompt: 'A man waits at the crossing' }] };
+  assert.ok(shots.realism(named).includes('shot 4: names "man" but no locked person; a face in its first frame would go to Seedance without the person flag and be refused. Add them to the cast and the shot, or leave them out'));
+  assert.ok(!shots.realism(sc).some(w => /no locked person/.test(w)), 'an empty backdrop is fine');
+});
+
+test('the emotion reads as a sentence, its cues as their own clause, asked small and natural', () => {
+  assert.equal(shots.feeling(['Sam'], 'delighted, eyes widen, a wide grin'), 'Sam looks delighted; eyes widen, a wide grin. The reaction stays small and natural, not acted or posed.');
+  assert.equal(shots.feeling(['Sam'], 'bored: heavy eyelids'), 'Sam looks bored; heavy eyelids. The reaction stays small and natural, not acted or posed.');
+  assert.equal(shots.feeling(['Sam', 'Mila'], 'relieved.'), 'Sam and Mila look relieved. The reaction stays small and natural, not acted or posed.');
+  assert.equal(shots.feeling(['Sam'], 'a small smile'), 'Sam shows a small smile. The reaction stays small and natural, not acted or posed.', 'never "looks a small smile"');
+  assert.equal(shots.feeling(['Sam'], ''), '');
 });

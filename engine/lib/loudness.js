@@ -37,14 +37,23 @@ export function parseFirstPass(stderr) {
 const hasAudio = async file => JSON.parse((await sh('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', file])).stdout)
   .streams?.some(s => s.codec_type === 'audio');
 
-// Brings `file` to the target in place. Returns { skipped: reason } or { before, peak } (the measured LUFS and true peak).
-export async function normalize(file) {
+// The first pass alone: { skipped: reason } when the file is left as it is, else { m } with the numbers the second pass
+// needs. scripts/relevel.js reads it to say what it would change, without changing anything.
+export async function measure(file) {
   if (!await hasAudio(file)) return { skipped: 'no sound track' };
   const { stderr } = await sh('ffmpeg', ['-nostdin', '-hide_banner', '-i', file, '-map', '0:a:0', '-af', filter(':print_format=json'), '-f', 'null', '-']);
   const m = parseFirstPass(stderr);
   if (!m || Number.isNaN(m.i)) return { skipped: 'the sound could not be measured' };
   if (!(m.i >= SILENT_LUFS)) return { skipped: 'the sound track is silent' };
   if (Math.abs(m.i - TARGET.lufs) <= CLOSE_LU && m.tp <= TARGET.truePeak) return { skipped: `already at ${m.i} LUFS`, before: m.i, peak: m.tp };
+  return { m };
+}
+
+// Brings `file` to the target in place. Returns { skipped: reason } or { before, peak } (the measured LUFS and true peak).
+export async function normalize(file) {
+  const first = await measure(file);
+  if (first.skipped) return first;
+  const { m } = first;
   const tmp = path.join(path.dirname(file), `.loud-${path.basename(file)}`);
   try {
     await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', file, '-map', '0:v?', '-map', '0:a:0', '-map_metadata', '0',

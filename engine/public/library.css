@@ -16,36 +16,73 @@
 .lib-count { margin: 0 0 var(--s3); }
 .lib-more { margin: 0 0 var(--s6); text-align: center; }
 
-/* ---------------------------------------------------------------- cards: the picture on the left, the reading on the right */
-.ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: var(--s3); margin: 0 0 var(--s6); }
-.card.ex { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: var(--s4); align-items: start; margin: 0; padding: var(--s4); overflow-wrap: anywhere; }
+/* ---------------------------------------------------------------- the gallery: the ad itself first, a short line under it */
+.ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: var(--s4) var(--s3); align-items: start; margin: 0 0 var(--s6); }
+.card.ex { display: flex; flex-direction: column; gap: var(--s2); margin: 0; padding: var(--s2); overflow-wrap: anywhere; }
 .card.ex:target { box-shadow: 0 0 0 2px var(--ink); }
-.ex-media { position: relative; display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; border-radius: var(--r-sm); overflow: hidden; background: var(--surface-2); }
-.ex-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
-video.ex-media { object-fit: cover; background: var(--ink); }
-.ex-play { position: absolute; right: 6px; bottom: 6px; width: 24px; height: 24px; border-radius: 50%; background: oklch(100% 0 0 / .86); }
-.ex-play::after { content: ''; position: absolute; left: 9px; top: 7px; border-left: 8px solid var(--ink); border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
-.ex-blank { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--line-strong); color: var(--muted); font-size: var(--fs-xs); }
-.ex-body { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
-.ex-body p { margin: 0; }
+.ex-open { display: block; border-radius: var(--r-sm); text-decoration: none; cursor: zoom-in; }
+.ex-open:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ex-frame { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; border-radius: var(--r-sm); background: var(--night); }
+.ex-frame img, .ex-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.ex-frame .ex-live { opacity: 0; transition: opacity .2s ease; }
+.ex-frame .ex-live.on { opacity: 1; }
+.ex-play { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; border-radius: 50%; background: oklch(100% 0 0 / .86);
+  box-shadow: 0 4px 16px oklch(0% 0 0 / .25); transition: opacity .2s ease; pointer-events: none; }
+.ex-play::after { content: ''; position: absolute; left: 17px; top: 13px; border-left: 14px solid var(--ink); border-top: 9px solid transparent; border-bottom: 9px solid transparent; }
+.ex-open:hover .ex-play { opacity: 0; }
+.ex-blank { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--surface-2); border: 1px dashed var(--line-strong);
+  border-radius: var(--r-sm); color: var(--muted); font-size: var(--fs-xs); }
+.ex-sum { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 4px 4px; }
+.ex-sum p { margin: 0; }
 .ex-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px var(--s2); }
-.ex-brand { font-size: var(--fs-md); }
+.ex-sum .ex-top b { font-size: var(--fs-sm); }
+.ex-sum .pill { font-size: var(--fs-xs); }
+.ex-line { font-size: var(--fs-sm); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ex-chips { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.ex-marks { display: flex; flex-wrap: wrap; gap: 4px; }
+.ex-pin button.on { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.ex-sum .ex-pin button { width: 100%; }
+
+/* The detail: in the viewer beside the ad; on the page, under the tile, only when scripts are off. */
+.fx .ex-grid .ex-detail { display: none; }
+.ex-detail { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.ex-detail p { margin: 0; }
+.ex-brand { font-size: var(--fs-lg); }
 .ex-title { font-weight: 500; }
-.ex-hook { font: 300 var(--fs-md)/1.35 var(--font-display); }
+.ex-hook { font: 300 var(--fs-lg)/1.3 var(--font-display); }
 .ex-proof { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .ex-proof li { padding: 2px 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .ex-dl { display: block; margin: 0; }
 .ex-dl dt { margin-top: var(--s2); font-size: var(--fs-xs); }
 .ex-dl dd { margin: 2px 0 0; }
-.ex-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s1); }
-.ex-actions .button.small { min-height: 30px; padding: 6px 12px; font-size: var(--fs-sm); }
+.ex-actions { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s3); margin-top: var(--s1); padding-top: var(--s3); border-top: 1px solid var(--line); }
 .ex-actions form { margin: 0; }
-.ex-pin button.on { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
-.ex-use { flex-basis: 100%; }
-.ex-use > summary { margin-top: var(--s1); }
+.ex-adapt { align-items: center; gap: var(--s2); }
+.ex-adapted { margin: 0; }
+.ex-use { align-self: stretch; }
 .ex-use form { margin: var(--s2) 0 0; }
 .ex-use select { flex: 1 1 180px; width: auto; padding: 8px 10px; font-size: var(--fs-sm); }
 .ex-use p { margin: var(--s2) 0 0; }
+.ex-file { color: var(--muted); }
+
+/* ---------------------------------------------------------------- the viewer: the ad large on the left, its detail on the right */
+dialog.adview { width: min(96vw, 1120px); max-width: 96vw; height: min(92dvh, 900px); max-height: 92dvh; padding: 0; border: 0; border-radius: var(--r-lg);
+  background: var(--surface); color: var(--text); overflow: hidden; box-shadow: var(--shadow-pop); }
+dialog.adview[open] { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: minmax(0, 1fr); }
+dialog.adview::backdrop { background: rgba(0, 0, 0, .72); }
+.av-stage { position: relative; display: grid; place-items: center; min-height: 0; height: 100%; overflow: hidden; background: #0b0b0b; }
+.av-stage video, .av-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+.av-stage iframe { position: absolute; inset: 0; margin: auto; width: min(100%, 420px); height: 100%; border: 0; background: #0b0b0b; }
+.av-none { color: #fff; opacity: .7; }
+.av-info { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s6) var(--s5) var(--s5); }
+.av-info .ex-detail > .ex-top:first-child { padding-right: 40px; }
+.av-close { position: absolute; top: 12px; right: 12px; z-index: 2; width: 36px; height: 36px; border: 0; border-radius: 50%;
+  background: var(--surface-2); color: var(--text); font-size: 22px; line-height: 1; cursor: pointer; }
+.av-prev, .av-next { position: absolute; top: 50%; z-index: 2; translate: 0 -50%; width: 44px; height: 44px; border: 0; border-radius: 50%;
+  background: rgba(0, 0, 0, .5); color: #fff; font-size: 28px; line-height: 1; cursor: pointer; }
+.av-prev { left: 12px; }
+.av-next { right: calc(380px + 12px); }
+.av-prev:disabled, .av-next:disabled { opacity: 0; pointer-events: none; }
 
 /* ---------------------------------------------------------------- patterns */
 .pt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--s3); margin: 0 0 var(--s4); }
@@ -79,7 +116,13 @@ video.ex-media { object-fit: cover; background: var(--ink); }
 .pin-actions form { margin: 0; }
 
 @media (max-width: 720px) {
-  .card.ex { grid-template-columns: 88px minmax(0, 1fr); gap: var(--s3); padding: var(--s3); }
+  .ex-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s2); }
+  dialog.adview { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  dialog.adview[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 58dvh) minmax(0, 1fr); }
+  .av-info { padding: var(--s4); }
+  .av-close { background: rgba(255, 255, 255, .18); color: #fff; }
+  .av-next { right: 12px; }
+  .av-prev, .av-next { top: 29dvh; width: 38px; height: 38px; font-size: 24px; }
   .lib-filters input[type=search] { flex-basis: 100%; }
   .lib-filters select { flex: 1 1 calc(50% - var(--s2)); }
   .lib-unit .row { width: 100%; }

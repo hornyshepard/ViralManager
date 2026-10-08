@@ -9,11 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-brand-book-'));
-Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), APP_PASSWORD: 'test-password-only',
-  ANTHROPIC_API_KEY: '', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
-});
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(dir, 'hypit') });
 
 const db = await import('../lib/db.js');
 const book = await import('../lib/brandbook.js');
@@ -56,7 +52,7 @@ test('the kit: colours, typefaces, the face as the monogram, the name and where 
   for (const t of not) assert.ok(!book.asksForKit(t), t);
 });
 
-test('the Brand book tab shows the kit and the chapters; the rulebook tab says it steers the work', async () => {
+test('the Brand book tab shows the kit and the chapters, next to the Precedents tab', async () => {
   const server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   try {
@@ -65,13 +61,13 @@ test('the Brand book tab shows the kit and the chapters; the rulebook tab says i
     const cookie = r.headers.get('set-cookie').split(';')[0];
     const get = u => fetch(`${base}${u}`, { redirect: 'manual', headers: { cookie } });
     const pageText = await (await get('/brand/book')).text();
-    assert.match(pageText, /<nav class="tabs" aria-label="Section"><a href="\/brand" ?>Rulebook<\/a><a href="\/brand\/book" aria-current="page">Brand book<\/a><\/nav>/);
-    assert.match(pageText, /It is not in the rulebook, so it never decides how a save is adapted or produced\./);
+    assert.match(pageText, /<nav class="tabs" aria-label="Section"><a href="\/brand" ?>Precedents<\/a><a href="\/brand\/book" aria-current="page">Brand book<\/a><\/nav>/);
+    assert.match(pageText, /It is not a precedent, so it never decides how a save is adapted or produced\./);
     assert.match(pageText, /<b>Pink<\/b> #FF2F89/);
     assert.match(pageText, /src="\/static\/feedme\/face\.svg"/);
     assert.match(pageText, /src:url\('\/static\/fonts\/LilitaOne-Regular\.ttf'\)/);
     assert.match(pageText, /<summary><b>Imagery<\/b> <span class="muted small">p\. 21-24, 36-37<\/span><\/summary>/);
-    assert.match(await (await get('/brand')).text(), /<a href="\/brand" aria-current="page">Rulebook<\/a><a href="\/brand\/book" ?>Brand book<\/a>/);
+    assert.match(await (await get('/brand')).text(), /<a href="\/brand" aria-current="page">Precedents<\/a><a href="\/brand\/book" ?>Brand book<\/a>/);
     const j = await (await get('/brand/book.json')).json();
     assert.equal(j.colours.pink, '#FF2F89');
     assert.equal(j.fonts.display.url, '/static/fonts/LilitaOne-Regular.ttf');
@@ -122,11 +118,11 @@ test('the statics: the brand book\'s pink; "Feed Me", with the original face onl
   assert.deepEqual([statics.designOf(production.get(id)).wordmark, statics.designOf(production.get(id)).face], [false, false]);
 });
 
-test('the video words: the pink accent, with "coral" from older scripts still drawn in pink', () => {
+test('the video words: the pink accent in the brand look, with "coral" from older scripts still drawn in pink', () => {
   const t = src.textLayers([{ start: 0.2, end: 2, text: 'a', style: 'coral' }, { start: 2.2, end: 4, text: 'b', style: 'pink' }, { start: 4.2, end: 5, text: 'c' }], '', 5);
   assert.deepEqual(t.beats.map(b => b.style), ['pink', 'pink', 'white']);
   const { svml, recipes } = src.suppliedSource({ kind: 'photo', src: 'u.jpg', width: 600, height: 800 },
-    { duration: 7, beats: [{ start: 0.5, end: 3, text: 'just swipe.', style: 'coral' }], cta: 'Stop scrolling. Just eat.' }, { assets: '../a' });
+    { duration: 7, beats: [{ start: 0.5, end: 3, text: 'just swipe.', style: 'coral' }], cta: 'Stop scrolling. Just eat.' }, { assets: '../a', branding: 'branded' });
   assert.match(svml, /<typo:Style id="beat-pink" recipe=\{look\.text\.beat\} font=\{display\}>[\s\S]*?<typo:Fill color="#FF2F89"\/>/);
   assert.match(svml, /style=\{beat-pink\}/);
   assert.match(svml, /<typo:Box target="line" continuity="isolated" color="#FCF1D4"/);
@@ -137,7 +133,7 @@ test('the video words: the pink accent, with "coral" from older scripts still dr
   assert.deepEqual(overlay.beats.map(b => b.style), ['pink', 'pink', 'white']);
 });
 
-test('the typefaces: Lilita One and Onest in the statics and the videos, copied to where Hypit looks for them', async () => {
+test('the typefaces: Lilita One and Onest in the statics and the Branded videos, copied to where Hypit looks for them', async () => {
   for (const f of Object.values(book.FONTS)) assert.ok(fs.statSync(f.file).size > 20000, `${f.name} is in public/fonts`);
   assert.ok(book.emWidth('the group chat', 'reading') > book.emWidth('the group chat'), 'Onest runs wider than Lilita One');
   assert.ok(statics.fit('the group chat cannot pick dinner', 800, 400, { font: 'reading' }).size <= statics.fit('the group chat cannot pick dinner', 800, 400).size);
@@ -148,7 +144,7 @@ test('the typefaces: Lilita One and Onest in the statics and the videos, copied 
   assert.doesNotMatch(page, /Barlow|font-weight:700;line-height:\d/);
 
   const { svml } = src.suppliedSource({ kind: 'photo', src: 'u.jpg', width: 600, height: 800 },
-    { duration: 7, beats: [{ start: 0.5, end: 3, text: 'just swipe.' }, { start: 3.2, end: 5, text: 'a long line in the classic style', style: 'caption' }], cta: 'Stop scrolling. Just eat.' }, { assets: '../a' });
+    { duration: 7, beats: [{ start: 0.5, end: 3, text: 'just swipe.' }, { start: 3.2, end: 5, text: 'a long line in the classic style', style: 'caption' }], cta: 'Stop scrolling. Just eat.' }, { assets: '../a', branding: 'branded' });
   assert.match(svml, /<asset:Font id="display" src="\.\.\/a\/fonts\/LilitaOne-Regular\.ttf" weight="400" style="normal"\/>/);
   assert.match(svml, /<asset:Font id="reading" src="\.\.\/a\/fonts\/Onest-Bold\.ttf" weight="700" style="normal"\/>/);
   assert.match(svml, /<typo:Style id="beat-caption" recipe=\{look\.text\.caption\} font=\{reading\}>/);

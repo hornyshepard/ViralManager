@@ -1,10 +1,12 @@
 // The Ads library (lib/library.js, lib/winning.js): the team's winning ads from Spyglass, to browse and to use.
-// - /library: every example as a card (its picture, proof, hook, format, pattern and why it works), with filters and a
-//   search, strongest first; the patterns with their examples; when the library was collected and how old it is;
+// - /library: a gallery of the ads themselves, strongest first, with filters and a search. A click opens the ad in the
+//   viewer on this page (public/library.js): the video plays, the picture shows whole, and beside it are its proof,
+//   hook, pattern, why it works and what to do with it. Nothing is downloaded. Also the patterns with their examples,
+//   and when the library was collected and how old it is;
 // - /library?unit=<id>: the same, with one click to pin an example to that content unit (its unit page links here);
 // - POST /library/pin and /library/unpin: a unit's pinned examples ground its ad suggestions first (lib/ads.js);
 // - POST /library/import: the admin uploads a JSON export, checked and merged as `npm run ads:library -- import` does.
-// The examples teach a mechanism only: never their words, footage, people, music or brand.
+// The team adapts an example part by part (lib/parts.js): what it keeps of the original is the team's choice.
 import { Router } from 'express';
 import multer from 'multer';
 import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '../lib/html.js';
@@ -12,11 +14,15 @@ import { requireUser, requireAdmin } from '../lib/auth.js';
 import * as winning from '../lib/winning.js';
 import * as library from '../lib/library.js';
 import * as ads from '../lib/ads.js';
+import { adaptedMap } from '../lib/library-adapt.js';
+import { adaptView } from './ad-video.js';
+import { detect, instagramEmbed } from '../lib/platforms.js';
 
 export const adsLibrary = Router();
 // The page's own styles (public/library.css), versioned per start like the unit pages'.
 const CSS_V = Date.now().toString(36);
 const css = raw(`<link rel="stylesheet" href="/static/library.css?v=${CSS_V}">`);
+const script = raw(`<script src="/static/library.js?v=${CSS_V}" defer></script>`);
 const back = (res, url, msg, bad = false) => {
   const [to, part] = url.split('#');
   res.redirect(`${to}${to.includes('?') ? '&' : '?'}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}${part ? `#${part}` : ''}`);
@@ -50,15 +56,24 @@ function why(x) {
   return { mechanism: x.mechanism || notes.join(' '), note: x.why_winner && x.why_winner !== winning.proofText(x) ? x.why_winner : '' };
 }
 
-// The picture: the thumbnail (a link to the original), else the video or the image itself, else a quiet box.
-function media(x) {
-  if (x.thumbnail_url) {
-    return html`<a class="ex-media" href="${x.media_url || x.thumbnail_url}" target="_blank" rel="noopener noreferrer" aria-label="Open the original">
-      <img src="${x.thumbnail_url}" alt="" width="270" height="480" loading="lazy" decoding="async" referrerpolicy="no-referrer">${VIDEO.test(x.media_url) ? html`<i class="ex-play" aria-hidden="true"></i>` : ''}</a>`;
-  }
-  if (VIDEO.test(x.media_url)) return html`<video class="ex-media" src="${x.media_url}#t=0.1" width="270" height="480" preload="metadata" muted playsinline controls></video>`;
-  if (IMAGE.test(x.media_url)) return html`<a class="ex-media" href="${x.media_url}" target="_blank" rel="noopener noreferrer" aria-label="Open the original"><img src="${x.media_url}" alt="" width="270" height="480" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>`;
-  return html`<div class="ex-media ex-blank" aria-hidden="true"><span>${library.formatName(x.format)}</span></div>`;
+// What the viewer shows (public/library.js): a video file plays, a TikTok or Instagram post plays in its own player,
+// a picture shows whole. The card keeps it in data attributes, so nothing loads before a click.
+function creative(x) {
+  const post = detect(x.media_url);
+  if (post?.platform === 'tiktok' && post.id) return { kind: 'embed', embed: `https://www.tiktok.com/player/v1/${post.id}`, poster: x.thumbnail_url };
+  if (post?.platform === 'instagram') return { kind: 'embed', embed: instagramEmbed(post.shortcode), poster: x.thumbnail_url };
+  if (VIDEO.test(x.media_url)) return { kind: 'video', src: x.media_url, poster: x.thumbnail_url };
+  if (IMAGE.test(x.media_url) || x.thumbnail_url) return { kind: 'image', src: IMAGE.test(x.media_url) ? x.media_url : x.thumbnail_url, poster: x.thumbnail_url || x.media_url };
+  return { kind: 'none' };
+}
+
+// The tile: the ad's own picture, whole, in a frame of one size, so the grid never jumps while pictures load.
+function tile(x, c) {
+  const verb = c.kind === 'video' || c.kind === 'embed' ? 'Watch' : 'View';
+  return html`<a class="ex-open" href="#ex-${x.id}" data-open aria-label="${verb} the ad from ${x.brand || 'an unknown brand'}">
+    <span class="ex-frame">${c.poster ? html`<img src="${c.poster}" alt="" width="400" height="500" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+    : c.kind === 'video' ? html`<video src="${c.src}#t=0.1" preload="metadata" muted playsinline tabindex="-1"></video>`
+      : html`<span class="ex-blank">${library.formatName(x.format)}</span>`}${c.kind === 'video' || c.kind === 'embed' ? html`<i class="ex-play" aria-hidden="true"></i>` : ''}</span></a>`;
 }
 
 // "Use for a content unit": with a unit chosen (?unit=), one click pins or unpins; otherwise pick the unit here.
@@ -80,27 +95,50 @@ function use(x, pinnedTo, ctx) {
   </details>`;
 }
 
+// One ad: the tile and a short line under it; everything else is in its detail, which the viewer shows beside the ad
+// (and the page shows under it when scripts are off).
 function card(x, ctx) {
   const w = why(x);
-  return html`<article class="card ex" id="ex-${x.id}">
-    ${media(x)}
-    <div class="ex-body">
+  const c = creative(x);
+  const pinned = ctx.pins.get(x.id) || new Set();
+  const adapted = ctx.adapted.get(x.id);
+  const chips = proof(x);
+  return html`<article class="card ex" id="ex-${x.id}" data-kind="${c.kind}" data-src="${c.src || ''}" data-embed="${c.embed || ''}" data-poster="${c.poster || ''}">
+    ${tile(x, c)}
+    <div class="ex-sum">
+      <div class="ex-top"><b>${x.brand || 'Unknown brand'}</b><span class="pill">${library.channelName(x.channel)}</span></div>
+      ${x.hook || x.title ? html`<p class="ex-line">${x.hook || x.title}</p>` : ''}
+      ${chips.length ? html`<p class="ex-chips">${chips.slice(0, 2).join(' · ')}</p>` : ''}
+      ${adapted || pinned.size ? html`<p class="ex-marks">${adapted ? html`<span class="pill ok">Adapted</span>` : ''}${pinned.size ? html`<span class="pill">Pinned${pinned.size > 1 ? ` · ${pinned.size}` : ''}</span>` : ''}</p>` : ''}
+      ${ctx.unit ? use(x, pinned, ctx) : ''}
+    </div>
+    <div class="ex-detail">
       <div class="ex-top"><b class="ex-brand">${x.brand || 'Unknown brand'}</b>
         <span class="tags"><span class="pill">${library.channelName(x.channel)}</span><span class="pill">${library.formatName(x.format)}</span>${x.funnel ? html`<span class="pill">${x.funnel}</span>` : ''}</span></div>
       ${x.title && x.title !== x.hook ? html`<p class="ex-title">${x.title}</p>` : ''}
       ${x.hook ? html`<p class="ex-hook">"${x.hook}"</p>` : ''}
-      <ul class="ex-proof">${proof(x).map(t => html`<li>${t}</li>`)}</ul>
+      <ul class="ex-proof">${chips.map(t => html`<li>${t}</li>`)}</ul>
       ${x.categories.length || w.mechanism || w.note ? html`<dl class="dl small ex-dl">
-        ${x.categories.length ? html`<dt>Pattern</dt><dd>${x.categories.map((c, k) => html`${k ? ', ' : ''}<a href="${ctx.link({ pattern: c, all: '' })}#examples">${c}</a>`)}</dd>` : ''}
+        ${x.categories.length ? html`<dt>Pattern</dt><dd>${x.categories.map((cat, k) => html`${k ? ', ' : ''}<a href="${ctx.link({ pattern: cat, all: '' })}#examples">${cat}</a>`)}</dd>` : ''}
         ${w.mechanism || w.note ? html`<dt>Why it works</dt><dd>${w.mechanism}${w.note ? html`<span class="meta">${w.note}</span>` : ''}</dd>` : ''}
       </dl>` : ''}
       <div class="ex-actions">
-        ${x.media_url ? html`<a class="button small" href="${x.media_url}" target="_blank" rel="noopener noreferrer">Open the original</a>` : ''}
-        ${use(x, ctx.pins.get(x.id) || new Set(), ctx)}
+        ${adaptView(x, ctx.adapted, ctx.here)}
+        ${ctx.unit ? '' : use(x, pinned, ctx)}
+        ${x.media_url ? html`<a class="small ex-file" href="${x.media_url}" target="_blank" rel="noopener noreferrer">Open the original</a>` : ''}
       </div>
     </div>
   </article>`;
 }
+
+// The viewer: one for the page, filled by public/library.js with the ad that was clicked.
+const viewer = html`<dialog class="adview" id="adview" aria-label="The ad">
+  <div class="av-stage" data-stage></div>
+  <div class="av-info" data-info></div>
+  <button type="button" class="av-close" data-close aria-label="Close">×</button>
+  <button type="button" class="av-prev" data-prev aria-label="The ad before">‹</button>
+  <button type="button" class="av-next" data-next aria-label="The next ad">›</button>
+</dialog>`;
 
 // When it was collected, how old it is, and what it is.
 function about(lib, last, admin) {
@@ -218,7 +256,7 @@ adsLibrary.get('/library', requireUser, (req, res) => {
   const shown = all ? list : list.slice(0, SHOW);
   const units = ads.units().filter(u => u.adaptations).map(u => ({ id: u.id, name: `#${u.id} ${u.format || u.author || 'Radar save'}` }));
   const pins = library.pinMap();
-  const ctx = { link, here: link(), unit, units, names: new Map(units.map(u => [u.id, u.name])), pins };
+  const ctx = { link, here: link(), unit, units, names: new Map(units.map(u => [u.id, u.name])), pins, adapted: adaptedMap() };
   const active = Boolean(f.q || f.channel || f.pattern || f.format || f.funnel);
   const clear = link({ q: '', channel: '', pattern: '', format: '', funnel: '', all: '' });
   const last = library.lastImport();
@@ -227,7 +265,7 @@ adsLibrary.get('/library', requireUser, (req, res) => {
 
   res.send(page(req, 'Ads library', html`${css}
     ${req.query.import === '1' ? '' : flash(req)}
-    ${pageHead({ title: 'Ads library', lead: 'Winning ads from Spyglass: ads that ran long or reached many people. Learn how they work, then use one for a content unit. Never copy their words, footage, people or brand.' })}
+    ${pageHead({ title: 'Ads library', lead: 'Winning ads from Spyglass: ads that ran long or reached many people. Click one to watch it here, then adapt it part by part or use it for a content unit.' })}
     ${tabs(UNIT_TABS, req.path)}
     ${unit ? html`<section class="card lib-unit">
       <div><span class="eyebrow">Pinning examples to</span><a class="lib-unit-name" href="/units/${unit.id}#pins">${unit.name}</a>
@@ -242,7 +280,7 @@ adsLibrary.get('/library', requireUser, (req, res) => {
       <section id="examples" class="lib-examples">
         ${filters(f, fac, unit)}
         <p class="small muted lib-count">${list.length === lib.items.length ? `All ${plural(lib.items.length, 'example')}` : `${list.length} of ${plural(lib.items.length, 'example')}`}, strongest first: the longest run and the widest reach, or the most views.${active ? html` <a href="${clear}#examples">Clear the filters</a>` : ''}</p>
-        ${shown.length ? html`<div class="ex-grid">${shown.map(x => card(x, ctx))}</div>`
+        ${shown.length ? html`<div class="ex-grid">${shown.map(x => card(x, ctx))}</div>${viewer}${script}`
           : html`<div class="empty"><p><b>No example matches these filters.</b></p><a class="button" href="${clear}#examples">Clear the filters</a></div>`}
         ${list.length > shown.length ? html`<p class="lib-more"><a class="button" href="${link({ all: '1' })}#examples">Show all ${list.length}</a></p>` : ''}
       </section>
@@ -307,7 +345,7 @@ function pinView(p, unitId) {
       <span class="meta">${winning.proofText(w) || w.why_winner}</span>
       ${text ? html`<span class="meta">"${clip(text, 160)}"</span>` : ''}
       ${p.inLibrary ? '' : html`<span class="meta">No longer in the library: the copy kept with the pin is used.</span>`}
-      <span class="pin-actions">${w.media_url ? html`<a class="small" href="${w.media_url}" target="_blank" rel="noopener noreferrer">Open the original</a>` : ''}
+      <span class="pin-actions">${p.inLibrary ? html`<a class="small" href="/library?all=1#ex-${w.id}">Watch it</a>` : w.media_url ? html`<a class="small" href="${w.media_url}" target="_blank" rel="noopener noreferrer">Open the original</a>` : ''}
         <form method="post" action="/library/unpin"><input type="hidden" name="unit" value="${unitId}"><input type="hidden" name="example" value="${w.id}"><input type="hidden" name="back" value="/units/${unitId}#pins"><button class="small">Unpin</button></form></span>
     </div></li>`;
 }

@@ -17,10 +17,8 @@ for (const f of ['hypit.runtime.json', 'assets/fonts/BarlowCondensed-Bold.ttf', 
   fs.writeFileSync(path.join(hypitDir, f), 'x');
 }
 Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_AUTO_DEVELOP: 'off', ENGINE_PICKUP_POLL_MS: '20',
-  APP_PASSWORD: 'test-password-only', ANTHROPIC_API_KEY: '', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
-  CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+  ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: hypitDir, ENGINE_PICKUP_POLL_MS: '20', CLOUDFLARE_API_TOKEN: 'test-token',
+  CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
 });
 
 const ff = (...args) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...args]);
@@ -45,6 +43,13 @@ const jobs = await import('../lib/jobs.js');
 const { modes, UPLOAD_DIR } = await import('../lib/config.js');
 const { createApp } = await import('../server.js');
 const { one, all, run } = await import('../lib/db.js');
+// An older save keeps the adaptations its analysis wrote before 6 Oct 2026; new ones are adapted part by part.
+const OLD_ADAPTATIONS = [
+  { title: '[demo] FeedMe version', hook: '[demo] POV: the group chat says "anything"', beats: '[demo] setup · twist · FeedMe end card', why: '[demo] Fits.', mascot: false },
+  { title: '[demo] BLOB version', hook: '[demo] BLOB stares at an empty fridge', beats: '[demo] fridge · swipe · food arrives', why: '[demo] The mascot carries the deadpan.', mascot: true },
+];
+const withOldAdaptations = id => run('UPDATE radar_items SET analysis = ? WHERE id = ?',
+  JSON.stringify({ ...JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', id).analysis), adaptations: OLD_ADAPTATIONS }), id);
 
 const builds = [];
 const gets = [];
@@ -116,6 +121,7 @@ test('a generated video asks Hypit for its footage without text too: a second re
 
   itemId = Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES ('https://www.tiktok.com/@a/video/1', 'tiktok', 'Group chat chaos', 'the group chat never decides', 'save')`).lastInsertRowid);
   await jobs.analyzeRadar(itemId);
+  withOldAdaptations(itemId);
   const r = await post(`/radar/${itemId}/adaptations/0/develop`, { duration: '8' });
   const id = Number(r.headers.get('location').split('/').pop());
   await until(() => production.get(id).script_status === 'done');
@@ -179,8 +185,8 @@ test('your own video: variants per axis in demo mode, with the swap verdicts, on
 
   let page = (await get(`/productions/${id}`, 2)).text;
   assert.match(page, /<h2>Iterate<\/h2>/);
-  for (const k of ['caption', 'offer', 'pain', 'tov', 'style']) assert.match(page, new RegExp(`name="axis" value="${k}"`));
-  assert.equal(page.match(/free, rendered here/g).length, 4);
+  for (const k of ['caption', 'hook', 'offer', 'pain', 'tov', 'style']) assert.match(page, new RegExp(`name="axis" value="${k}"`));
+  assert.equal(page.match(/free, rendered here/g).length, 5);
   assert.equal(page.match(/paid: shows an estimate first/g).length, 1);
   assert.match(page, /<option value="5"\s*>5<\/option><\/select>/, 'up to 5');
   assert.match(page, /<option value="3" selected>3<\/option>/, '3 by default');
@@ -278,7 +284,7 @@ test('the prompt: the rulebook first, the parent\'s words and timing, the axis, 
     const [content] = calls;
     assert.equal(content[0].type, 'image', 'Claude sees the footage');
     const prompt = content.at(-1).text;
-    assert.match(prompt, /^FeedMe rulebook \(the brand: it comes first/);
+    assert.ok(prompt.startsWith(claude.RULEBOOK), 'the rulebook comes first');
     assert.ok(prompt.indexOf('- Voice: lowercase meme language') < prompt.indexOf('Creative playbook'), 'the rulebook before the playbook');
     assert.match(prompt, /0\.2-3 s \(white\): "the fridge won't decide"/);
     assert.match(prompt, /Write 2 variants of it\. Each changes one thing, the offer: the end card and one beat carry the sign-up voucher/);

@@ -15,10 +15,8 @@ for (const f of ['hypit.runtime.json', 'assets/fonts/BarlowCondensed-Bold.ttf', 
   fs.writeFileSync(path.join(hypitDir, f), 'x');
 }
 Object.assign(process.env, {
-  ENGINE_DATA_DIR: dir, ENGINE_ENV_FILE: path.join(dir, 'none.env'), ENGINE_OEMBED: 'off', ENGINE_VIDEO_PACK: 'off', ENGINE_KB_SYNC: 'off',
-  ENGINE_KB_DIR: path.join(dir, 'kb'), ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '3', ENGINE_PICKUP_POLL_MS: '20', APP_PASSWORD: 'test-password-only',
-  ANTHROPIC_API_KEY: '', TIKTOK_CLIENT_KEY: '', TIKTOK_CLIENT_SECRET: '', PUBLIC_BASE_URL: 'http://localhost:0',
-  CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+  ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: hypitDir, ENGINE_PRODUCE_MONTHLY_USD: '3', ENGINE_PICKUP_POLL_MS: '20', CLOUDFLARE_API_TOKEN: 'test-token',
+  CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
 });
 
 // A 2 s 9:16 clip and a photo, made locally, stand in for what Hypit and a person would supply.
@@ -77,26 +75,36 @@ const msg = r => decodeURIComponent(new URL(r.headers.get('location'), base).sea
 const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?)`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, signal).lastInsertRowid);
 
+// The demo analysis's two adaptations from before 6 Oct 2026, when the analysis still wrote them: older saves keep theirs.
+const OLD_ADAPTATIONS = [
+  { title: '[demo] FeedMe version', hook: '[demo] POV: the group chat says "anything"', beats: '[demo] setup · twist · FeedMe end card', why: '[demo] Fits.', mascot: false },
+  { title: '[demo] BLOB version', hook: '[demo] BLOB stares at an empty fridge', beats: '[demo] fridge · swipe · food arrives', why: '[demo] The mascot carries the deadpan.', mascot: true },
+];
 let itemId;
-test('a new save arrives with its strongest adaptation written as a shot list; studies do not', async () => {
+test('a new save is analysed with its four parts and nothing is adapted by itself; an older save keeps its adaptations', async () => {
   itemId = save();
   await jobs.analyzeRadar(itemId);
-  await until(() => one('SELECT script_status FROM productions WHERE radar_item_id = ?', itemId)?.script_status === 'done');
-  const p = one('SELECT * FROM productions WHERE radar_item_id = ?', itemId);
+  const a = JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', itemId).analysis);
+  assert.deepEqual(a.adaptations, [], 'the analysis writes no FeedMe versions');
+  assert.ok(a.parts.style.summary && a.parts.layout.frame && a.parts.copy.hook && a.parts.strategy.goal, 'it reads the four parts');
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(one('SELECT COUNT(*) n FROM productions WHERE radar_item_id = ?', itemId).n, 0, 'no shot list is written by itself');
+
+  run('UPDATE radar_items SET analysis = ? WHERE id = ?', JSON.stringify({ ...a, adaptations: OLD_ADAPTATIONS }), itemId);
+  const pid = production.develop(itemId, 0, { userId: 1 });
+  await production.writeScript(pid);
+  const p = production.get(pid);
   assert.equal(p.adaptation, 0);
-  assert.equal(p.auto, 1);
-  assert.equal(p.mascot, 0, 'the first demo adaptation says people, not BLOB');
+  assert.equal(p.mascot, 0);
   assert.equal(p.status, 'draft');
   const sc = JSON.parse(p.script);
   assert.ok(sc.locked && sc.shots.length);
   assert.ok(!sc.locked.cast.some(c => c.mascot), 'no mascot when it is off');
   assert.equal(p.estimate_usd, production.estimate(sc).usd);
 
-  await jobs.relabelRadar(itemId);
-  assert.equal(one('SELECT COUNT(*) n FROM productions WHERE radar_item_id = ?', itemId).n, 1, 'relabelling does not write another');
   const study = save('study');
   await jobs.analyzeRadar(study);
-  assert.equal(one('SELECT COUNT(*) n FROM productions WHERE radar_item_id = ?', study).n, 0, 'account studies are not developed');
+  assert.equal(JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', study).analysis).parts, null, 'an account study is read for its format only');
 });
 
 test('the Radar page offers every adaptation, with or without BLOB, and the upload', async () => {
@@ -137,7 +145,7 @@ test('words are broken into lines at spaces, never inside a word', async () => {
   assert.deepEqual(src.wrap('an extraordinarilylongwordthatcannotbreak here'), ['an', 'extraordinarilylongwordthatcannotbreak', 'here']);
   const { svml } = src.suppliedSource({ kind: 'photo', src: '../assets/upload.jpg', width: 600, height: 800 },
     { duration: 7, beats: [{ start: 0.2, end: 3, text: 'Fish & <chips> "now"' }], cta: 'Just eat.' }, { assets: '../a' });
-  assert.match(svml, /<typo:P>Fish &amp; &lt;chips&gt;<typo:Break\/>&quot;now&quot;<\/typo:P>/, 'text is escaped');
+  assert.match(svml, /<typo:P>Fish &amp; &lt;chips&gt;(<typo:Break\/>| )&quot;now&quot;<\/typo:P>/, 'text is escaped');
   const t = src.textLayers([{ start: 0, end: 6.5, text: 'a' }, { start: 6, end: 7, text: 'b' }, { start: 1, end: 2, text: 'Just eat.' }], 'Just eat.', 7);
   assert.deepEqual(t.beats.map(b => [b.start, b.end, b.text]), [[0.1, 5.4, 'a']], 'beats stop before the end card; the end card is not repeated');
   assert.deepEqual(t.end, { start: 5.4, end: 7, text: 'Just eat.' });
