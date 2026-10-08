@@ -104,6 +104,13 @@ function attention({ items, prods, production, batch, now }) {
   const replaced = p => p.radar_item_id && prods.some(q => q.id > p.id && q.status === 'done' && q.kind === p.kind
     && q.radar_item_id === p.radar_item_id && (q.adaptation ?? null) === (p.adaptation ?? null));
   for (const p of prods) {
+    // A generated video in two steps (lib/production.js 1.5): its pictures are made and wait for Dumitru's yes before
+    // its clips are paid. Nothing moves until then.
+    if (p.status === 'pictures') {
+      out.push({ kind: 'waits', yes: true, label: `${title(p)}: its pictures wait for a yes`, href: `/productions/${p.id}#pictures`, at: at(p.approved_at || p.created_at),
+        why: `Look at them, then make the clips (about ${usd(p.estimate_usd)}), or redo the pictures. Nothing more is paid until then.` });
+      continue;
+    }
     if (production.canPickUp(p)) {
       add('pickup', `${title(p)}: its video may be ready in Hypit`, 'Picking it up is free: it reads the build that was paid for and exports the video.', `/productions/${p.id}`, p.approved_at || p.created_at);
       continue;
@@ -176,6 +183,9 @@ export async function contentFlow({ now = Date.now() } = {}) {
 // The one step for the person looking, closest to a post first. Approving a spend is Dumitru's (admin).
 export function flowNext(f, admin = true) {
   if (f.ready.length) return { label: `Post the ready pieces · ${f.ready.length}`, why: 'They are made and checked. Downloads come from posts.', href: POST_QUEUE };
+  // Pictures that wait for a yes: the closest a generated video gets to done without Dumitru. The clips cost money.
+  const yes = f.attention.filter(x => x.yes);
+  if (admin && yes.length) return { label: `Look at the pictures · ${yes.length}`, why: `${yes[0].label}. The clips are paid only after your yes.`, href: yes[0].href };
   const pick = f.attention.find(x => x.kind === 'pickup');
   if (pick) return { label: 'Pick up a paid video', why: `${pick.label}. Free.`, href: pick.href };
   if (admin && f.drafts.list.length) {

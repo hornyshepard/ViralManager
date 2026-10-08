@@ -130,6 +130,11 @@ test('the total comes first: the videos, the sum and this month against the cap;
   const page = await r.text();
   assert.match(page, new RegExp(`3 videos, about \\$${sum.toFixed(2).replace('.', '\\.')}; this month \\$0\\.00 of the \\$3 cap`));
   assert.match(page, /I approve spending about/);
+  // In two steps: only the pictures now, the clips after each video's yes (lib/production.js 1.5).
+  const steps = drafts.map(id => batch.stepsOf(production.get(id)));
+  for (const [k, s] of steps.entries()) assert.equal(Math.round((s.pictures + s.clips) * 100) / 100, each[k]);
+  const sumOf = key => `\\$${(Math.round(steps.reduce((a, s) => a + s[key], 0) * 100) / 100).toFixed(2).replace('.', '\\.')}`;
+  assert.match(page, new RegExp(`Now only the pictures are made: about ${sumOf('pictures')}\\. Each video then waits for a yes on its pictures, on its own page; its clips \\(about ${sumOf('clips')} in all\\) are paid only after that yes\\.`));
   assert.equal(started.length, 0, 'nothing starts before the approval');
   const t = batch.generateTotal(drafts);
   assert.equal(t.count, 3);
@@ -153,6 +158,16 @@ test('they start one after another, in the order ticked, and the one that would 
   assert.deepEqual(started.map(f => Number(/p(\d+)/.exec(f)[1])), made, 'in the order given');
   // Each makes its pictures and waits for a yes before its clips (test/two-step.test.js).
   for (const id of made) assert.equal(production.get(id).status, 'pictures');
+  // The queue says so, not "It did not finish"; Home lists each for a yes, and it is Dumitru's next step.
+  for (const id of made) assert.deepEqual(['state', 'note'].map(k => batch.jobs().find(j => j.id === id)[k]), ['pictures', 'Its pictures wait for a yes: the clips are paid only after it.']);
+  assert.match((await get('/productions')).text, /<span class="pill ok">pictures ready<\/span>/);
+  const next = await import('../lib/next.js');
+  const f = await next.contentFlow();
+  const waiting = f.attention.filter(x => x.yes);
+  assert.deepEqual(waiting.map(x => x.href).sort(), made.map(id => `/productions/${id}#pictures`).sort());
+  assert.match(waiting[0].label, /^#\d+ .*: its pictures wait for a yes$/);
+  assert.match(waiting[0].why, /^Look at them, then make the clips \(about \$\d+\.\d\d\), or redo the pictures\. Nothing more is paid until then\.$/);
+  if (!f.ready.length) assert.equal(next.flowNext(f, true).label, `Look at the pictures · ${made.length}`);
   const held = order[t.fit];
   assert.equal(production.get(held).status, 'draft', 'it was not started');
   const job = batch.jobs().find(j => j.id === held);
