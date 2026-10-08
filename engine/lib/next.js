@@ -75,7 +75,7 @@ function openPlans(items, prods, deepOf) {
   return out.sort((a, b) => a.at - b.at);
 }
 
-const KIND = { pickup: 'Free pick-up', footage: 'Footage', error: 'Error', cap: 'Cap', waits: 'Waits', stuck: 'Stuck', fix: 'Fix' };
+const KIND = { pickup: 'Free pick-up', footage: 'Footage', plan: 'Plan', error: 'Error', cap: 'Cap', waits: 'Waits', stuck: 'Stuck', fix: 'Fix' };
 export const attentionKind = k => KIND[k] || k;
 const short = t => { const s = firstLine(t); return s.length > 160 ? `${s.slice(0, 157)}…` : s; };
 // An error in a few readable words: a provider's refusal by its code (Cloudflare's JSON is long), else its first line.
@@ -168,7 +168,15 @@ export async function contentFlow({ now = Date.now() } = {}) {
     list.push({ kind: 'footage', label: `Edit for ${footage.FOR}: ${plural(n, 'clip')} from ${sender}`, href: `/footage#send-${sends[0].batch}`, at: at(sends[0].at),
       why: note ? `“${short(note)}”` : 'Make a piece from each, download them, or set them aside.' });
   }
-  const ORDER = ['pickup', 'footage', 'stuck', 'error', 'fix', 'waits', 'cap'];
+  // An account with no plan card yet (lib/account-plans.js): Alina writes one per account; its pieces start from it.
+  const social = await import('./social-accounts.js');
+  const cards = await import('./account-plans.js');
+  const unplanned = social.list().filter(a => !cards.written(cards.get(a.id)));
+  if (unplanned.length) {
+    list.push({ kind: 'plan', label: `Account plans: ${plural(unplanned.length, 'account')} without a card`, href: '/account-plans', at: 0,
+      why: 'For whom, what it tests, formats, how often, how we measure. A piece for the account starts from it.' });
+  }
+  const ORDER = ['pickup', 'footage', 'plan', 'stuck', 'error', 'fix', 'waits', 'cap'];
   list.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.at - a.at);
 
   return {

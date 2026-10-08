@@ -14,6 +14,8 @@ import { spawn } from '../lib/jobs.js';
 import * as footage from '../lib/footage.js';
 import * as production from '../lib/production.js';
 import { brandingSelect, statusPill } from './productions.js';
+import { accountFields, pickedAccount, accountLine } from './account-plans.js';
+import * as plans from '../lib/account-plans.js';
 
 export const footageRouter = Router();
 
@@ -39,7 +41,7 @@ const back = (res, msg, bad = false, at = '') => res.redirect(`/footage?${bad ? 
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 // ---------------------------------------------------------------- the page
-function clipCard(f) {
+function clipCard(f, req) {
   const long = f.kind === 'video' && Number(f.meta.duration) > production.UPLOAD_MAX_SECONDS;
   const media = f.kind === 'video'
     ? html`<video class="piece-media" src="/footage/${f.id}/file" ${f.poster ? raw(`poster="/footage/${f.id}/poster"`) : ''} controls playsinline preload="metadata"width="${f.meta.width || 1080}" height="${f.meta.height || 1920}"></video>`
@@ -51,13 +53,14 @@ function clipCard(f) {
     <p class="small muted">${footage.describe(f)}</p>
     ${f.status === 'new' ? html`
       <form method="post" action="/footage/${f.id}/make" class="stack" data-busy="Starting the piece…">
-        ${brandingSelect('human')}
+        ${accountFields(req.user.id, { prefer: 'twin' }) || brandingSelect('human')}
         <button class="primary">Make a piece</button>
         <p class="small muted">Claude writes the words (about $0.05), then it renders here.${long ? ` The piece keeps the first ${production.UPLOAD_MAX_SECONDS} s.` : ''}</p>
       </form>
       <div class="row"><a class="button small" href="/footage/${f.id}/file?download=1">Download</a>
         <form method="post" action="/footage/${f.id}/aside"><button class="small" title="Edited elsewhere, or not wanted. It is kept.">Set aside</button></form></div>`
     : f.status === 'used' ? html`<p class="small">${p ? html`<a href="/productions/${p.id}">Piece #${p.id}</a> ${statusPill(p)}` : html`Piece #${f.production_id}, since removed.`}</p>
+      ${p?.account_id ? html`<p class="small">${accountLine(p)}</p>` : ''}
       <a class="button small" href="/footage/${f.id}/file?download=1">Download</a>`
     : html`<p class="small muted">Set aside ${localTime(f.done_at)}.</p>
       <form method="post" action="/footage/${f.id}/back"><button class="small">Bring it back</button></form>`}
@@ -99,7 +102,7 @@ footageRouter.get('/footage', requireUser, (req, res) => {
   const toEdit = editor ? html`<section id="waiting">
       <h2>To edit for ${footage.FOR}${n ? html` <span class="count">${n}</span>` : ''}</h2>
       ${waiting.length ? waiting.map(s => html`<section class="card unit" id="send-${s.batch}">${sendHead(s)}
-        <div class="unit-grid">${s.clips.map(clipCard)}</div></section>`)
+        <div class="unit-grid">${s.clips.map(f => clipCard(f, req))}</div></section>`)
       : html`<div class="card empty"><p><b>Nothing to edit.</b></p><p>Clips sent from the phone show up here.</p></div>`}
     </section>`
     : html`<section class="card" id="waiting"><div class="card-head"><h2>Waiting for Dumitru${n ? html` <span class="count">${n}</span>` : ''}</h2></div>
@@ -111,7 +114,7 @@ footageRouter.get('/footage', requireUser, (req, res) => {
     ${pageHead({ back: ['/radar', 'Radar'], title: 'Footage', lead: `Raw clips from the phone. Dumitru edits them for ${footage.FOR}. Sending is free: no save, no Claude.` })}
     ${editor ? html`${toEdit}${sendCard}` : html`${sendCard}${toEdit}`}
     ${editor && done.length ? html`<section id="done"><h2>Done in the last 14 days</h2>${done.map(s => html`<section class="card unit">${sendHead(s)}
-        <div class="unit-grid">${s.clips.map(clipCard)}</div></section>`)}</section>` : ''}
+        <div class="unit-grid">${s.clips.map(f => clipCard(f, req))}</div></section>`)}</section>` : ''}
     ${shortcutHelp(req)}`));
 });
 
@@ -155,7 +158,11 @@ footageRouter.get('/footage/:id/poster', requireUser, (req, res) => {
 footageRouter.post('/footage/:id/make', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {
-    const pid = await footage.makePiece(id, { userId: req.user.id, branding: req.body?.branding });
+    // The account first (it may be gone), then the piece, in the account's starting settings unless the form changed them.
+    const account = pickedAccount(req.body);
+    const start = plans.forNewPiece(account?.id, req.body);
+    const pid = await footage.makePiece(id, { userId: req.user.id, branding: start.branding });
+    plans.applyTo(pid, account?.id, { look: start.look });
     spawn(production.runUpload(pid));
     res.redirect(`/productions/${pid}?ok=${encodeURIComponent('Claude is writing the words, then it renders. The page updates by itself.')}`);
   } catch (e) { back(res, e.message, true, `clip-${id}`); }
