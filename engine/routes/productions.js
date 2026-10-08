@@ -170,12 +170,12 @@ const adBrief = (p, a) => html`<section class="card"><h2>The ad</h2><p class="ho
   <p class="small">${a.primary_text}</p><p class="small"><b>${a.headline}</b> · button: ${a.cta_button}${a.voucher ? ` · €${a.voucher} sign-up voucher` : ''}</p>
   <p class="small muted">${[a.funnel, a.angle, a.objection ? `objection: ${a.objection}` : a.pain ? `pain: ${a.pain}` : ''].filter(Boolean).join(' · ')}</p>
   <p class="small"><a href="/units/${p.radar_item_id}?set=${a.set}#ad-${Number(a.n) + 1}">Open the ad</a></p></section>`;
-// What a concept's production, or its variant, was made from: the concept instead of an adaptation.
 // A meme of the daily batch (lib/memes.js): its moment and format, and the way back to the batch, where Use / Skip and its
 // clip are decided.
 const memeBrief = (p, m) => html`<section class="card"><h2>The meme</h2><p class="hook small-hook">${m.hook || p.title}</p>
   <p class="small">${[m.situation, m.format].filter(Boolean).join(' · ')}</p>
   <p class="small"><a href="/memes${p.account_id ? `?account=${p.account_id}` : ''}#meme-${p.id}">Today's memes</a>: Use / Skip and its clip are decided there, on the meme budget.</p></section>`;
+// What a concept's production, or its variant, was made from: the concept instead of an adaptation.
 const conceptBrief = c => html`<section class="card"><h2>The concept</h2><p class="hook small-hook">${c.hook}</p>
   <p class="small">${[c.angle, c.format].filter(Boolean).join(' · ')}</p>${c.mechanism ? html`<p class="small muted">${c.mechanism}</p>` : ''}
   <p class="small"><a href="/concepts/${c.concept_id}">Open the concept</a></p></section>`;
