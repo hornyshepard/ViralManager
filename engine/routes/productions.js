@@ -24,6 +24,8 @@ import * as reframe from '../lib/reframe.js';
 import { canFindFaces } from '../lib/layout.js';
 import { voiceCard, voiceCost } from './voice.js';
 import { draftCard } from './posting.js';
+import { accountFields, pickedAccount, accountLine } from './account-plans.js';
+import * as plans from '../lib/account-plans.js';
 import { readySection, hooksForm } from './batch.js';
 import { active as queueActive } from '../lib/batch.js';
 import * as lookChoice from '../lib/look-choice.js';
@@ -133,12 +135,13 @@ const endClipBox = (last = null) => {
 export const endClipOf = body => (body.end_clip_box === '1' ? body.end_clip === '1' : undefined);
 
 // The adaptation forms for one Radar save: write (or rewrite) the shot list with the mascot on or off, its branding level
-// and the brand end clip.
-export function developForm(itemId, n, adaptation, last = null) {
+// and the brand end clip. A new shot list is made for an account (routes/account-plans.js accountFields, when there are
+// accounts): it starts from that account's branding and look. A shot list written again keeps the account it has.
+export function developForm(itemId, n, adaptation, last = null, userId = null) {
   const mascot = last ? Boolean(last.mascot) : false;
   return html`<form method="post" action="/radar/${itemId}/adaptations/${n}/develop" class="row small">
     <label class="check" title="Only when Dumitru or Alina said yes to BLOB in this piece"><input type="checkbox" name="mascot" value="1" ${mascot ? raw('checked') : ''}> with BLOB (only with Dumitru's or Alina's yes)</label>
-    ${brandingSelect(last?.branding)}${endClipBox(last)}
+    ${(!last && accountFields(userId)) || brandingSelect(last?.branding)}${endClipBox(last)}
     <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || production.defaultDuration(adaptation)) ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>${last ? 'Write the shot list again' : 'Write the shot list'}</button></form>`;
 }
@@ -170,13 +173,14 @@ const conceptBrief = c => html`<section class="card"><h2>The concept</h2><p clas
   <p class="small">${[c.angle, c.format].filter(Boolean).join(' · ')}</p>${c.mechanism ? html`<p class="small muted">${c.mechanism}</p>` : ''}
   <p class="small"><a href="/concepts/${c.concept_id}">Open the concept</a></p></section>`;
 
-export function uploadForm({ itemId = null, adaptations = [] } = {}) {
+// "Adapt it": the team's own video or photo, made for an account when there are accounts (its branding, look and length).
+export function uploadForm({ itemId = null, adaptations = [], userId = null } = {}) {
   return html`<form method="post" action="/productions/upload" enctype="multipart/form-data" class="grid-form">
     ${itemId ? html`<input type="hidden" name="radar_item_id" value="${itemId}">` : ''}
     <label class="span2">Your video or photo (mp4, mov, webm, jpg, png) <input type="file" name="file" required accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"></label>
     ${adaptations.length ? html`<label class="span2">Adapt it as <select name="adaptation">${adaptations.map((a, n) => html`<option value="${n}">${n + 1}. ${a.title}</option>`)}<option value="">Let Claude find the angle</option></select></label>` : ''}
-    <div class="span2">${brandingSelect()}</div>
-    <p class="small muted span2">Claude writes the words for it from the Brand brain, the ADC notes and the adaptation; the FeedMe design is put over it and rendered on this laptop, with no charge. A video keeps its own sound and up to ${production.UPLOAD_MAX_SECONDS} s; a photo becomes a ${production.PHOTO_SECONDS} s video and a 9:16 static.</p>
+    <div class="span2 stack">${accountFields(userId) || brandingSelect()}</div>
+    <p class="small muted span2">Claude writes the words for it from the Brand brain, the ADC notes and the adaptation; the FeedMe design is put over it and rendered on this laptop, with no charge. A video keeps its own sound and up to ${production.UPLOAD_MAX_SECONDS} s, or its account's length, up to ${production.UPLOAD_LONGEST_SECONDS} s; a photo becomes a ${production.PHOTO_SECONDS} s video and a 9:16 static.</p>
     <div class="span2 form-actions"><button class="primary">Adapt it</button></div>
   </form>`;
 }
@@ -486,11 +490,12 @@ productions.get('/productions', requireUser, (req, res) => {
       ${ready.missing.length ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>` : ''}
     </section>
     ${readySection(req)}
-    <section class="card"><h2>Adapt your own footage or photo</h2>${uploadForm()}</section>
+    <section class="card"><h2>Adapt your own footage or photo</h2>${uploadForm({ userId: req.user.id })}</section>
     <section class="card"><h2>Make a carousel</h2>
       <form method="post" action="/productions/carousel" class="grid-form">
         <label>Name <input name="title" maxlength="120" placeholder="e.g. Unsolved group chat mysteries"></label>
         <label>Slides <input name="count" type="number" min="1" max="35" value="6"></label>
+        ${accountFields(req.user.id) ? html`<div class="span2 stack">${accountFields(req.user.id)}</div>` : ''}
         <p class="small muted span2">A TikTok photo post: your pictures, your words on each slide in TikTok's text style, drawn on this laptop at no charge. A Radar photo post has its own "Remake it as a carousel" button.</p>
         <div class="span2 form-actions"><button>Start the carousel</button></div></form></section>
     <section class="card"><h2>Make a static ad</h2>
@@ -538,6 +543,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
     ${pageHead({ back: parent ? [`/productions/${parent.id}`, `Production #${parent.id}`] : isAd(p) ? [adLink(p), `Ad ${Number(p.ad_n) + 1}`] : item ? [`/radar/${item.id}`, `Radar #${item.id}`]
       : p.concept_id ? [`/concepts/${p.concept_id}`, `Concept #${p.concept_id}`] : ['/productions', 'Productions'],
       title: p.title || `Production #${p.id}`, pill: statusPill(p), lead: `${kindLabel(p)} · ${p.duration} s${['generate', 'upload', 'variant'].includes(p.kind) ? ` · branding: ${BRANDING[production.brandingOf(p)].toLowerCase()}` : ''}${ad ? ` · "${ad.hook}"` : ''}` })}
+    ${p.account_id ? html`<p class="small piece-account">For ${accountLine(p)}</p>` : ''}
     ${variantCard(p, parent, busy)}
     ${p.status === 'error' || p.script_status === 'error' ? html`<section class="card"><p class="bad-text">${p.error || p.script_error}</p>
       ${production.mayBeCharged(p) ? html`<p class="small">About ${usd(p.estimate_usd)} may have been charged for this build: Cloudflare bills the shots that ran. It counts toward this month's cap.</p>` : ''}
@@ -559,7 +565,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
     ${songCard(p)}
     ${p.kind === 'generate' ? html`
       <section class="card"><div class="card-head"><h2>Shot list</h2>${!p.parent_id && !busy && !waiting && p.status !== 'running'
-        ? (isAd(p) ? adScriptForm(p) : item && ad ? developForm(item.id, p.adaptation, ad, p) : p.concept_id ? produceForm(p.concept_id, p) : '') : ''}</div>
+        ? (isAd(p) ? adScriptForm(p) : item && ad ? developForm(item.id, p.adaptation, ad, p, req.user.id) : p.concept_id ? produceForm(p.concept_id, p) : '') : ''}</div>
         ${sc ? shotListView(sc, Boolean(p.mascot)) : ''}
         ${endClipLine(p)}
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
@@ -595,12 +601,16 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
   `, { refresh: busy || production.variantsBusy(p.id) ? 5 : 0 }));
 });
 
+// The account first (it may be gone), then the shot list, in the account's starting settings unless the form changed them.
 productions.post('/radar/:id/adaptations/:n/develop', requireUser, (req, res) => {
   try {
+    const account = pickedAccount(req.body);
+    const start = plans.forNewPiece(account?.id, req.body);
     const id = production.develop(Number(req.params.id), Number(req.params.n), { mascot: req.body.mascot === '1', duration: Number(req.body.duration), userId: req.user.id,
-      branding: req.body.branding, endClip: endClipOf(req.body) });
+      branding: start.branding, endClip: endClipOf(req.body) });
+    if (account) plans.applyTo(id, account.id, { look: start.look });
     spawn(production.writeScript(id));
-    res.redirect(`/productions/${id}`);
+    res.redirect(`/productions/${id}${account ? `?ok=${encodeURIComponent(`Writing the shot list for ${account.name}.`)}` : ''}`);
   } catch (e) { back(res, `/radar/${Number(req.params.id)}`, e.message, true); }
 });
 
@@ -661,10 +671,14 @@ productions.post('/productions/upload', requireUser, uploadMedia.single('file'),
   const from = req.body.radar_item_id ? `/radar/${Number(req.body.radar_item_id)}` : '/productions';
   if (!req.file) return back(res, from, 'File missing or type not accepted.', true);
   try {
+    // The account first (it may be gone): the piece starts from its branding, look and length, unless the form changed them.
+    const account = pickedAccount(req.body);
+    const start = plans.forNewPiece(account?.id, req.body);
     const id = await production.createUpload(req.file, { radarItemId: req.body.radar_item_id || null, adaptation: req.body.adaptation ?? null, userId: req.user.id,
-      branding: req.body.branding });
+      branding: start.branding, maxSeconds: account ? start.seconds : null });
+    if (account) plans.applyTo(id, account.id, { look: start.look });
     spawn(production.runUpload(id));
-    res.redirect(`/productions/${id}`);
+    res.redirect(`/productions/${id}${account ? `?ok=${encodeURIComponent(`Making it for ${account.name}. Claude is writing the words, then it renders.`)}` : ''}`);
   } catch (e) {
     fs.rmSync(req.file.path, { force: true });
     back(res, from, e.message, true);
