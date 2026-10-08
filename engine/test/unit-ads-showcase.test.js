@@ -327,11 +327,10 @@ test('the unit page shows the original, the adaptations and every piece, with th
   assert.match(text, /Winning-ads library: 7 examples from Spyglass \(test fixture\)/);
   // The Radar save links to its unit; the list shows the saves with something in them.
   assert.ok((await get(`/radar/${itemId}`)).text.includes(`href="/units/${itemId}"`));
+  // The list (Ideas, routes/ideas.js): one state chip per save, the counts are on its page.
   const list = (await get('/units')).text;
   assert.ok(list.includes(`href="/units/${itemId}"`));
-  assert.match(list, /3 adaptations · 1 deep/);
-  assert.match(list, /4 pieces · 2 variants/);
-  assert.match(list, /2 finished/);
+  assert.match(list, new RegExp(`href="/units/${itemId}">[\\s\\S]*?<span class="pill ok">\\d+ ready</span>`));
   assert.ok(!list.includes(`href="/units/${studyId}"`) && !list.includes(`href="/units/${emptyId}"`), 'no study without pieces, no empty save');
   assert.equal((await get('/units/99999')).status, 404);
 });

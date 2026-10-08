@@ -49,7 +49,7 @@ const materialOf = x => {
 // The plans that wait to become a piece. A plan is a saved adaptation (adapt.deepOf) or, while it is not saved yet, the
 // last plan in a save's chat. It is open until a piece is made from it, or until a newer piece is made from the same
 // save: the team went another way, and the plan stays on the save's page.
-function openPlans(items, prods, deepOf) {
+export function openPlans(items, prods, deepOf) {
   const bySave = Map.groupBy(prods.filter(p => p.radar_item_id), p => p.radar_item_id);
   const lastMsg = new Map(all(`SELECT m.* FROM adapt_messages m WHERE m.role = 'assistant' AND m.plan IS NOT NULL
     AND m.id = (SELECT MAX(x.id) FROM adapt_messages x WHERE x.radar_item_id = m.radar_item_id AND x.role = 'assistant' AND x.plan IS NOT NULL)`)

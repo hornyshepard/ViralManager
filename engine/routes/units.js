@@ -8,7 +8,7 @@
 // - /units/:id/ad-plan: the TikTok Ads requests for the first split test, as a dry run (lib/tiktok-ads.js). Read-only.
 // Files are served by the production routes (/productions/:id/file/:n) and the Radar's frames (/radar/:id/media/:file).
 import { Router } from 'express';
-import { html, raw, page, pageHead, flash, localTime, tabs, statusLabel, UNIT_TABS } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, statusLabel } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { json, all } from '../lib/db.js';
 import { modes } from '../lib/config.js';
@@ -30,10 +30,13 @@ import { pinnedBlock } from './library.js';
 import * as posted from '../lib/posted.js';
 import { videoAdForm, makeAdForm } from './ad-video.js';
 import { accountPlans, accountLine } from './account-plans.js';
+import { ideasRouter } from './ideas.js';
 
 export const units = Router();
 // The account plans: what each account is for, and what its pieces start from (routes/account-plans.js).
 units.use(accountPlans);
+// Ideas (routes/ideas.js, Option B): the list at /ideas and /units, and one page per idea at /ideas/:id.
+units.use(ideasRouter);
 // The unit pages' own styles (public/units.css), versioned per start like the main stylesheet.
 const CSS_V = Date.now().toString(36);
 const css = raw(`<link rel="stylesheet" href="/static/units.css?v=${CSS_V}">`);
@@ -293,39 +296,6 @@ function conceptSection(u) {
 }
 
 // ---------------------------------------------------------------- pages
-units.get('/units', requireUser, (req, res) => {
-  // An archived save (lib/radar-archive.js) is put away: it is not listed as a unit until it is restored.
-  const shelved = new Set(all(`SELECT id FROM radar_items WHERE status = 'archived'`).map(r => r.id));
-  const list = ads.units().filter(u => !shelved.has(u.id));
-  const concepts = conceptProduction.conceptUnits();
-  res.send(page(req, 'Content units', html`${css}
-    ${flash(req)}
-    ${pageHead({ title: 'Content units', lead: 'Each Radar save and everything made from it: the original, the adaptations, the pieces and their variants, and the ad suggestions. Newest save first. A sprint concept with a video is a unit too.' })}
-    ${tabs(UNIT_TABS, req.path)}
-    ${concepts.length ? html`<h2>From sprint concepts</h2>
-    <div class="cards">${concepts.map(x => html`<a class="card item unit-item" href="/units/c${x.id}">
-      <div class="row between"><b>${firstLine(x.hook)}</b><span class="small muted">concept #${x.id}</span></div>
-      <div class="tags">
-        <span class="pill">${plural(x.pieces, 'piece')}${x.variants ? ` · ${plural(x.variants, 'variant')}` : ''}</span>
-        ${x.finished ? html`<span class="pill ok">${x.finished} finished</span>` : ''}
-      </div>
-      <span class="small muted">Sprint ${x.sprint} · ${statusLabel(x.status)} · written ${localTime(x.created_at)}</span>
-    </a>`)}</div>
-    ${list.length ? html`<h2>From Radar saves</h2>` : ''}` : ''}
-    <div class="cards">${list.map(x => html`<a class="card item unit-item" href="/units/${x.id}">
-      <div class="row between"><b>${x.format || x.author || `Radar save #${x.id}`}</b><span class="small muted">#${x.id}</span></div>
-      ${x.why ? html`<p class="why clip">"${x.why}"</p>` : ''}
-      <div class="tags">
-        <span class="pill">${plural(x.adaptations, 'adaptation')}${x.deep ? ` · ${x.deep} deep` : ''}</span>
-        <span class="pill ${x.pieces ? '' : 'muted'}">${plural(x.pieces, 'piece')}${x.variants ? ` · ${plural(x.variants, 'variant')}` : ''}</span>
-        ${x.finished ? html`<span class="pill ok">${x.finished} finished</span>` : ''}
-        ${x.adSets ? html`<span class="pill warn">${plural(x.adSets, 'ad set')}</span>` : ''}
-      </div>
-      <span class="small muted">${[x.author, x.platform === 'instagram' ? 'Instagram' : 'TikTok', x.signal === 'study' ? 'account study' : null, `saved ${localTime(x.created_at)}`].filter(Boolean).join(' · ')}</span>
-    </a>`)}</div>
-    ${list.length || concepts.length ? '' : html`<p class="empty">No content unit yet. Save a video to the Radar: its analysis writes the first adaptations.</p>`}`));
-});
-
 units.get('/units/:id', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const u = ads.unit(req.params.id);

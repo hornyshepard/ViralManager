@@ -71,11 +71,11 @@ test('a concept with productions is a content unit: its pieces, their variants a
   assert.ok(!ads.unit(radar).pieces.some(x => [root, v1, v2].includes(x.id)), "a Radar save's unit keeps to its own pieces");
   assert.deepEqual(conceptProduction.conceptUnits().map(x => [x.id, x.pieces, x.variants, x.finished]), [[cid, 3, 2, 2]], 'only concepts with productions');
 
+  // Ideas (routes/ideas.js) lists the saves; the sprint concepts with pieces fold under "From the tests".
   const list = (await get('/units')).text;
-  assert.match(list, /<h2>From sprint concepts<\/h2>/);
+  assert.match(list, /<summary>From the tests · 1<\/summary>/);
   assert.match(list, new RegExp(`href="/units/c${cid}"`));
-  assert.match(list, /3 pieces · 2 variants/);
-  assert.match(list, /<h2>From Radar saves<\/h2>/);
+  assert.match(list, /sprint 9 · 3 pieces/);
   assert.match(list, new RegExp(`href="/units/${radar}"`));
   assert.doesNotMatch(list, new RegExp(`href="/units/c${empty}"`));
 
