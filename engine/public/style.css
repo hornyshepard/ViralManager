@@ -159,7 +159,11 @@ body.app { min-height: 100vh; min-height: 100dvh; }
 /* Page changes (View Transitions, same-origin navigations): the page crossfades while the bar stays still. Chrome, Edge
    and Safari 18.2+; other browsers change pages as before. Off with reduced motion (below). */
 @view-transition { navigation: auto; }
-.header { view-transition-name: vetto-bar; }
+/* The bar is named only while a change runs (html.vt, set by the page head on pageswap and pagereveal, lib/html.js).
+   Never at rest: a named element is a backdrop root, so the bar's glass and its menus would stop blurring the page and
+   the text under the bar would show through (8 Oct 2026). While named, its glass is opaque paper. */
+html.vt .header { view-transition-name: vetto-bar; }
+html.vt .header::before { background: var(--paper); }
 ::view-transition-group(*) { animation-duration: var(--dur-page); animation-timing-function: var(--ease-out); }
 ::view-transition-old(root) { animation: vt-out var(--dur-2) var(--ease-out) both; }
 ::view-transition-new(root) { animation: vt-in var(--dur-page) var(--ease-out) both; }

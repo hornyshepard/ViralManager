@@ -293,7 +293,11 @@ ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscri
 ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css?v=${ASSET_V}">`) : ''}
 <link rel="icon" href="/static/brand/monogram.svg" type="image/svg+xml">
 <link rel="modulepreload" href="/static/vetto-fx.js?v=${ASSET_V}">
-<script>document.documentElement.classList.add('fx');</script>
+<script>{const r=document.documentElement;r.classList.add('fx');
+/* A page change keeps the bar still (View Transitions, style.css). The bar is named only while a change runs (html.vt):
+   a named element stops the glass under it from blurring the page. Set here, in the head, so it is in time for pagereveal. */
+const vt=e=>{if(!e.viewTransition)return;r.classList.add('vt');e.viewTransition.finished.finally(()=>r.classList.remove('vt'));};
+addEventListener('pageswap',vt);addEventListener('pagereveal',vt);addEventListener('pageshow',e=>{if(e.persisted)r.classList.remove('vt');});}</script>
 </head><body class="${landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : 'app'}">
 ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><main class="auth-main">${body}</main>`
   : bare ? html`<main class="bare">${body}</main>` : html`<header class="header" id="header">

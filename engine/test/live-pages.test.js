@@ -53,6 +53,17 @@ test('no script reloads a page on a timer any more; swap.js names its source and
   assert.match(swap, /prefers-reduced-motion/);
 });
 
+// 8 Oct 2026: with the bar named at rest, its glass stopped blurring and the page's text showed through it on scroll.
+test('the bar is named for a page change only while the change runs, never at rest', () => {
+  const css = ['theme.css', 'style.css', 'units.css', 'library.css'].map(pub).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const named = [...css.matchAll(/([^{}]+)\{[^}]*view-transition-name:\s*(?!none\b)[\w-]+/g)].flatMap(m => m[1].split(',')).map(s => s.trim());
+  assert.ok(named.length, 'the bar has a name during a change');
+  for (const s of named) assert.match(s, /^html\.vt\s/, `"${s}" is named at rest: a named element is a backdrop root, the glass under it stops blurring`);
+  const html = page(req, 'Radar', '<p>x</p>');
+  const head = html.slice(0, html.indexOf('</head>'));
+  for (const ev of ['pageswap', 'pagereveal']) assert.match(head, new RegExp(`addEventListener\\('${ev}',vt\\)`), `html.vt is set on ${ev}, in the head`);
+});
+
 test('motion tokens, page transitions, and reduced motion turns the transitions off', () => {
   const theme = pub('theme.css'), style = pub('style.css');
   for (const t of ['--dur-1', '--dur-2', '--dur-3', '--dur-4', '--dur-page', '--ease-out']) assert.match(theme, new RegExp(`${t}:`));
