@@ -9,7 +9,7 @@ import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-system-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: dir });
-const { page, avatar } = await import('../lib/html.js');
+const { page, avatar, info, chip, stepBar, undoToast } = await import('../lib/html.js');
 const { ROOT } = await import('../lib/config.js');
 
 const pub = f => fs.readFileSync(path.join(ROOT, 'public', f), 'utf8');
@@ -66,4 +66,20 @@ test('"Skip to content" is the first stop, and the avatar is an initial', () => 
   assert.match(body, /^<body[^>]*>\s*<a class="skip" href="#main">Skip to content<\/a>/);
   assert.match(body, /<main id="main" tabindex="-1">/);
   assert.equal(String(avatar('alina')), '<span class="avatar-g" aria-hidden="true">A</span>');
+});
+
+test('the shared components: "i", a state chip, steps in words, Undo with a countdown', () => {
+  assert.equal(String(info('x', 'What x means', 'Short.')), '<button type="button" class="info" popovertarget="tip-x" aria-label="What x means">i</button><div popover id="tip-x" class="tip" role="tooltip">Short.</div>');
+  assert.equal(String(chip('ok', '5 ready')), '<span class="pill ok">5 ready</span>');
+  assert.equal(String(chip('green', 'x')), '<span class="pill ">x</span>', 'only the known states');
+  const steps = String(stepBar(['Saved', 'Planned', 'Making', 'To post'], 2));
+  assert.match(steps, /<li class="done" ><span>Saved<\/span><span class="sr-only"> \(done\)<\/span><\/li>/);
+  assert.match(steps, /<li class="now" aria-current="step"><span>Making<\/span><\/li><li class="" ><span>To post<\/span><\/li>/);
+  const u = String(undoToast({ text: 'Archived #72', action: '/radar/72/restore', fields: { back: '/radar' } }));
+  assert.match(u, /^<div class="undo-toast" role="status" data-undo data-seconds="6">/);
+  assert.match(u, /<form method="post" action="\/radar\/72\/restore"><input type="hidden" name="back" value="\/radar"><button class="quiet">Undo<\/button><\/form>/);
+  const css = strip(pub('style.css'));
+  assert.match(css, /\.undo-toast \.count \{[^}]*white-space: nowrap;/, '"6 s" never wraps');
+  assert.match(css, /@media \(max-width: 767px\) \{ \.undo-toast \{ left: var\(--g2\); right: var\(--g2\);/, 'full width on a phone');
+  assert.match(pub('fx/undo.js').slice(0, 300), /Source: .*\(MIT/);
 });

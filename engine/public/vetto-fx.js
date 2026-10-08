@@ -237,16 +237,13 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   };
   if (window.VettoSwap) window.VettoSwap.prepare(shape); else shape(document);
 
-  // fallback-avatar: a colour pair from the name's hash, taken from the brand spectrum.
-  const SPECTRUM = ['--v-red', '--v-orange', '--v-yellow', '--v-green', '--v-cyan', '--v-indigo', '--v-pink'];
-  const hash = s => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
-  // The account's avatar is rendered by the server (avatar in lib/html.js); this is for the design page's examples.
+  // The avatar: the initial on a neutral disc (Option B). The account's avatar is rendered by the server (avatar in
+  // lib/html.js); this is for the design page's examples.
   document.querySelectorAll('[data-avatar]').forEach(el => {
-    const name = el.dataset.avatar || el.textContent.trim(), h = hash(name);
+    const name = el.dataset.avatar || el.textContent.trim();
     const a = document.createElement('span');
     a.className = 'avatar-g'; a.setAttribute('aria-hidden', 'true'); a.setAttribute('data-fx', '');
-    a.style.setProperty('--a1', `var(${SPECTRUM[h % 7]})`);
-    a.style.setProperty('--a2', `var(${SPECTRUM[(h >>> 3) % 7 === h % 7 ? (h + 3) % 7 : (h >>> 3) % 7]})`);
+    a.textContent = [...name.trim()][0]?.toUpperCase() || '?';
     el.before(a);
   });
 

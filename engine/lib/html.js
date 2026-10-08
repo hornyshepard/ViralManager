@@ -18,7 +18,7 @@ const WORDMARK = brandSvg('wordmark.svg');
 const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
 
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
-const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/swap.js', 'fx/cmdk.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
+const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
 const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
@@ -332,9 +332,33 @@ ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , s
 <script src="/static/fx/swap.js?v=${ASSET_V}" defer></script>
 <script src="/static/app.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/cmdk.js?v=${ASSET_V}" defer></script>
+<script src="/static/fx/undo.js?v=${ASSET_V}" defer></script>
 <script type="module" src="/static/vetto-fx.js?v=${ASSET_V}"></script>
 </body></html>`);
 }
+
+// ---------------------------------------------------------------- shared components (Option B, 8 Oct 2026)
+// "i": a short explanation next to a word, on the native Popover API (after Watermelon tooltip-animated, MIT): the
+// button opens it, Esc and a click elsewhere close it; app.js places it by its button. At most 25 words (vetto-brand §2).
+// id: unique on the page. label: what the button says to a screen reader ("What vs. usual means").
+export const info = (id, label, text) => html`<button type="button" class="info" popovertarget="tip-${id}" aria-label="${label}">i</button><div popover id="tip-${id}" class="tip" role="tooltip">${text}</div>`;
+
+// A state chip: always a dot and a word, never colour alone. state: 'ok' (done, ready), 'warn' (needs something),
+// 'bad' (stopped), 'tint' (Vetto suggests), or '' (neutral).
+export const chip = (state, word) => html`<span class="pill ${['ok', 'warn', 'bad', 'tint'].includes(state) ? state : ''}">${word}</span>`;
+
+// Steps in words, with a bar under each (after Watermelon step-indicator, MIT). The current step is named by what is
+// happening now ("To post", not "Posted"), so it never reads as done (review of B, #8). steps: ['Saved', 'Planned', …];
+// current: the index of the step under way (the ones before it are done).
+export const stepBar = (steps, current, label = 'Steps') => html`<ol class="stepbar" aria-label="${label}">${steps.map((s, i) =>
+  html`<li class="${i < current ? 'done' : i === current ? 'now' : ''}" ${i === current ? raw('aria-current="step"') : ''}><span>${s}</span>${i < current ? html`<span class="sr-only"> (done)</span>` : ''}</li>`)}</ol>`;
+
+// Undo, with the seconds counting down (after Watermelon timed-undo-action, MIT): a light toast at the bottom (full
+// width on a phone, above the bottom bar), the message, "6 s", and a real Undo button that posts to `action`. It
+// leaves by itself at 0 (public/fx/undo.js); without JavaScript it stays, and Undo still works.
+export const undoToast = ({ text, action, fields = {}, seconds = 6 }) => html`<div class="undo-toast" role="status" data-undo data-seconds="${Math.max(3, Math.min(30, Number(seconds) || 6))}">
+  <span class="t">${text}</span><span class="count" aria-hidden="true"></span>
+  <form method="post" action="${action}">${Object.entries(fields).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<button class="quiet">Undo</button></form></div>`;
 
 // ---------------------------------------------------------------- "Vetto is working"
 // The one waiting state of the app: a breathing dot, what Vetto is doing now (the step), how long it has been at it
