@@ -25,6 +25,8 @@
 
 /* ---------- an entry: not a card; a line above it */
 .bb-entry { position: relative; display: grid; gap: var(--s3); padding: var(--s6) 0; border-top: 1px solid var(--line); }
+/* a link to an entry or a suggestion (#rule-12, #proposal-3) lands below the sticky bars, not under them */
+.bb-entry, .bb-sugg { scroll-margin-top: calc(var(--bar-h) + var(--s4)); }
 .bb-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .bb-head h3 { margin: 0 var(--s1) 0 0; font-size: var(--fs-lg); font-weight: 500; letter-spacing: 0; }
 
@@ -165,6 +167,7 @@
     background: var(--bg); border-bottom: 1px solid var(--line);
     -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
   .bb-groups::-webkit-scrollbar { display: none; }
+  .bb-entry, .bb-sugg { scroll-margin-top: calc(var(--bar-h) + 80px); }
   .bb-groups a { flex: none; min-height: 44px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
   .bb-groups a:last-child { margin-right: 48px; }
   .bb-groups .n, .bb-groups hr { display: none; }
