@@ -112,7 +112,11 @@ export const MONTHLY_CAP_USD = Number(process.env.ENGINE_PRODUCE_MONTHLY_USD ?? 
 // Seedance 2.0 Mini per second at 720p. Its own sound (generate_audio) has no separate price on the model page (checked
 // 4 Oct 2026). Cloudflare bills from prepaid credits; this token cannot read the real spend.
 export const RATES = { image: 0.14, second: 0.09 };
+// How much of an uploaded video a piece keeps: 15 s unless its maker asks for more (createUpload's maxSeconds, such as an
+// account's length: Dublura 30 s, the person on camera 60 s), up to UPLOAD_LONGEST_SECONDS.
 export const UPLOAD_MAX_SECONDS = 15;
+export const UPLOAD_LONGEST_SECONDS = 60;
+export const uploadSeconds = s => (Number(s) > 0 ? Math.min(UPLOAD_LONGEST_SECONDS, Math.max(3, Number(s))) : UPLOAD_MAX_SECONDS);
 export const PHOTO_SECONDS = 7;
 const log = (...a) => console.log('[production]', ...a);
 
@@ -811,11 +815,12 @@ export async function pictureFor(file, kind, duration) {
   return [{ data: (await sh('ffmpeg', args)).toString('base64') }];
 }
 
-export async function createUpload(file, { radarItemId = null, adaptation = null, userId = null, branding = null } = {}) {
+// `maxSeconds` is how much of a video the piece keeps (uploadSeconds: 15 s when it is not given, at most 60 s).
+export async function createUpload(file, { radarItemId = null, adaptation = null, userId = null, branding = null, maxSeconds = null } = {}) {
   const kind = String(file.mimetype).startsWith('image/') ? 'photo' : 'video';
   const meta = await probe(file.path);
   if (kind === 'video' && meta.duration < 3) throw new Error('The video is shorter than 3 seconds.');
-  const duration = kind === 'photo' ? PHOTO_SECONDS : Math.round(Math.min(meta.duration, UPLOAD_MAX_SECONDS) * 10) / 10;
+  const duration = kind === 'photo' ? PHOTO_SECONDS : Math.round(Math.min(meta.duration, uploadSeconds(maxSeconds)) * 10) / 10;
   const item = radarItemId ? one('SELECT * FROM radar_items WHERE id = ?', Number(radarItemId)) : null;
   const found = item && adaptation !== null && adaptation !== '' ? adaptationOf(item, adaptation) : null;
   return Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, brief, duration, upload, upload_kind, upload_meta, branding, status, stage, created_by)
