@@ -68,7 +68,8 @@ test('the labels: every entry shows its strength, in the prompts\' words, and th
   assert.doesNotMatch(page, /st-to-confirm|st-to-fill|st-to-create|Not filled yet/, 'nothing pushes to confirm or fill');
   assert.doesNotMatch(page, />to confirm<|>to fill<|>to create</);
   assert.doesNotMatch(page, /Trying|Agreed for now|rulebook|Rulebook|Add a rule\b/, 'precedents, not rules');
-  assert.match(page, /<a href="\/brand" aria-current="page">Precedents<\/a><a href="\/brand\/book" ?>Brand book<\/a>/, 'one name: the Brand brain, with its Precedents tab');
+  assert.match(page, /<h1 class="">Brand brain<\/h1>/, 'one name: the Brand brain');
+  assert.match(page, /<a class="button" href="\/brand\/book">Brand book<\/a>/, 'and the Brand book one link away');
   const home = (await get('/')).text;
   assert.doesNotMatch(home, /no "to fill"|st-to-/);
 });
@@ -97,7 +98,7 @@ test('a suggestion shows under its entry; Use writes it as an experiment with a 
   run(`UPDATE brand_rules SET rule = 'Real numbers only.', status = 'ok' WHERE id = ?`, rule.id);
   const p = proposals.pending().find(x => x.rule_id === rule.id);
   const page = (await get('/brand')).text;
-  const block = page.slice(page.indexOf(`id="rule-${rule.id}"`), page.indexOf('</fieldset>', page.indexOf(`id="rule-${rule.id}"`)));
+  const block = page.slice(page.indexOf(`id="rule-${rule.id}"`), page.indexOf('</article>', page.indexOf(`id="rule-${rule.id}"`)));
   assert.ok(block.includes('Suggested') && block.includes(`form="proposal-${p.id}" name="do" value="use"`) && block.includes(`/brand?edit=${p.id}`)
     && block.includes('value="dismiss"'), 'Use, Edit and Dismiss under the rule');
   assert.ok(page.includes(`<form id="proposal-${p.id}" method="post" action="/brand/proposals/${p.id}" hidden></form>`));

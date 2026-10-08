@@ -1,21 +1,27 @@
 // The Brand brain: the brand's precedents (Dumitru, 7 Oct 2026: for content there are no rules, only precedents; 5 Oct:
 // the brand is found over time, and people decide). Every entry has a strength (Strong precedent, Experiment, Open,
-// Didn't work), the words the prompts use too, and any of them can change at any time. Under each entry: when it came in
-// and last changed, how the team took the suggestions made for it, and, where the pieces add to it, what they show
-// (lib/precedents.js); then the suggestions waiting to be used, edited or dismissed (lib/proposals.js). "What the pieces
-// show" is what was tried on the finished and posted pieces, each with its pieces and a strength the team sets;
-// "What we're learning" (lib/decisions.js) shows what the team chose, and one paid click turns it into suggestions.
-// One name (proposed 7 Oct 2026; Dumitru can change it): the page is the Brand brain, and its two tabs are Precedents
-// (which was "Rulebook") and Brand book (FeedMe's own book, as knowledge).
+// Didn't work), the words the prompts use too, and any of them can change at any time.
+// Read, not edited (Option B, 8 Oct 2026; vetto-brand text.md §4): 8 groups with plain names, one on screen; each entry
+// reads as plain text with "Edit" in place; the Audience's persons as small cards; Yes and No on one line each, a No's
+// reason as a label; where an entry comes from, when it changed and how its suggestions went sit under an "i"; empty
+// examples stay out. Names and text are display only (lib/brandview.js): the database and the prompts keep every word.
+// Under an entry: what the pieces show for it (lib/precedents.js), then the suggestions waiting to be used, edited or
+// dismissed (lib/proposals.js). "What our pieces show" is what was tried on the finished and posted pieces, one line per
+// thing, with a strength the team sets; "What we're learning" (lib/decisions.js) shows what the team chose, and one paid
+// click turns it into suggestions.
+// One name (proposed 7 Oct 2026; Dumitru can change it): the page is the Brand brain; FeedMe's own book is the Brand book.
+import fs from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
 import { one, all, run, tx, snapshotBrand, brandVersion, strengthOf } from '../lib/db.js';
-import { modes } from '../lib/config.js';
-import { html, raw, page, pageHead, flash, tabs } from '../lib/html.js';
+import { modes, ROOT } from '../lib/config.js';
+import { html, raw, page, pageHead, flash } from '../lib/html.js';
 import * as book from '../lib/brandbook.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import * as proposals from '../lib/proposals.js';
 import * as decisions from '../lib/decisions.js';
 import * as precedents from '../lib/precedents.js';
+import * as view from '../lib/brandview.js';
 import { endClipCard, endClipRoutes } from './end-clip.js';
 
 export const brand = Router();
@@ -27,16 +33,41 @@ const STRONG = ['ok', 'fixed'];
 const OPEN = ['to fill', 'to create'];
 export const strengthLabel = status => precedents.STRENGTH_LABELS[strengthOf(status)];
 export const LEAD = 'Precedents, not rules: what we tried, on which pieces, and how it went. Follow one, adapt it, or break it to try something new. Vetto suggests updates from your choices and results; nothing changes without you.';
-const back = (res, msg, bad = false, at = '') => res.redirect(`/brand?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}${at}`);
 const day = s => (s ? new Date(`${String(s).replace(' ', 'T')}${String(s).includes('Z') ? '' : 'Z'}`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
 const fmt = n => Number(n).toLocaleString('en');
+const groupParam = g => (view.GROUP_IDS.includes(String(g)) ? String(g) : '');
+const back = (res, msg, { bad = false, g = '', at = '' } = {}) =>
+  res.redirect(`/brand?${g ? `g=${g}&` : ''}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}${at}`);
+const groupOfRule = id => { const r = id ? one('SELECT section, rule FROM brand_rules WHERE id = ?', Number(id)) : null; return r ? view.place(r.section, r.rule).group : ''; };
+// The page's own look and its small script (group switching, the strength menus, the "i" notes). Versioned per start.
+// To move into style.css with the visual system (vetto-design): the tint, the "i", the pill.
+// The version follows the files, so a browser that keeps them (?v= is cached for good) picks up an edit at once.
+const OWN = ['brand.css', 'brand.js'].map(f => path.join(ROOT, 'public', f));
+const ownV = () => Math.max(...OWN.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
+const assets = () => { const v = ownV(); return raw(`<link rel="stylesheet" href="/static/brand.css?v=${v}"><script src="/static/brand.js?v=${v}" defer></script>`); };
+
+// ---------------------------------------------------------------- small parts
+// An "i": a short note one tap away (minimal; the shared "i" is vetto-design's).
+const info = (label, body) => (body ? html`<details class="bb-i"><summary aria-label="${label}"><span aria-hidden="true">i</span></summary><div class="bb-note">${body}</div></details>` : '');
+const CHECK = raw('<svg class="bb-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>');
 
 // The four strengths; each keeps the row's own status when it already is one of its kind.
-function strengthSelect(r, admin) {
+function strengthOptions(r) {
   const now = strengthOf(r.status);
   const value = { strong: STRONG.includes(r.status) ? r.status : 'ok', experiment: 'to confirm', open: OPEN.includes(r.status) ? r.status : 'to fill', didnt_work: 'did not work' };
-  return html`<select name="status_${r.id}" aria-label="Strength" ${admin ? '' : raw('disabled')}>${precedents.STRENGTH_ORDER.map(k =>
-    html`<option value="${value[k]}" ${k === now ? raw('selected') : ''}>${precedents.STRENGTH_LABELS[k]}</option>`)}</select>`;
+  return precedents.STRENGTH_ORDER.map(k => html`<option value="${value[k]}" ${k === now ? raw('selected') : ''}>${precedents.STRENGTH_LABELS[k]}</option>`);
+}
+// Dumitru changes a strength in one step (the script sends it on change; without it, "Set"); Alina sees the word.
+function ruleStrength(r, name, admin, g) {
+  if (!admin) return html`<span class="bb-pill">${strengthLabel(r.status)}</span>`;
+  return html`<form method="post" action="/brand/rules/${r.id}/strength" class="bb-strength"><input type="hidden" name="g" value="${g}">
+    <select name="status" aria-label="Strength of ${name}">${strengthOptions(r)}</select><button class="small bb-set">Set</button></form>`;
+}
+function pieceStrength(v, admin) {
+  if (!admin) return html`<span class="bb-pill">${v.strengthLabel}</span>`;
+  return html`<form method="post" action="/brand" class="bb-strength"><input type="hidden" name="g" value="shows">
+    <select name="pstrength_${v.id}" aria-label="Strength of ${v.label}">${precedents.STRENGTH_ORDER.map(k =>
+    html`<option value="${k}" ${k === v.strength ? raw('selected') : ''}>${precedents.STRENGTH_LABELS[k]}</option>`)}</select><button class="small bb-set">Set</button></form>`;
 }
 
 function suggestion(p, admin, ruleId) {
@@ -54,125 +85,171 @@ function suggestion(p, admin, ruleId) {
   </div>`;
 }
 
-// ---------------------------------------------------------------- the evidence
-// The pieces a precedent was tried on, as links; then their posts.
-const MAX_LINKS = 12;
-const pieceLinks = list => html`<span class="prec-pieces">${list.slice(0, MAX_LINKS).map(x => html` <a href="${x.href}" title="${x.title}">#${x.id}</a>`)}${list.length > MAX_LINKS ? ` +${list.length - MAX_LINKS}` : ''}</span>`;
+// ---------------------------------------------------------------- an entry, read
+const LONG = 45; // words: a longer text shows its first lines, with "Read all"
+const readAll = n => html`<details class="bb-more"><summary><span class="o">Read all · ${n} words</span><span class="c">Show less</span></summary></details>`;
+function textBlock(body) {
+  const n = view.words(body);
+  const ps = view.paragraphs(body).map(p => html`<p>${p}</p>`);
+  return n > LONG ? html`<div class="bb-text" data-long>${ps}</div>${readAll(n)}` : html`<div class="bb-text">${ps}</div>`;
+}
+const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
+// The Audience: one small card per person, their own words in it.
+const peopleBlock = p => html`<div class="bb-people">${p.people.map(x => html`<div class="bb-person">
+    <p class="who"><span class="av" aria-hidden="true">${x.name[0]}</span><span><b>${x.name}, ${x.age}</b><span>${[cap(x.role), x.channel].filter(Boolean).join(' · ')}</span></span></p>
+    <dl>${x.fields.map(f => html`<dt>${f.label}</dt><dd>${f.value}</dd>`)}</dl></div>`)}</div>
+  ${p.rest.length ? html`<div class="bb-text">${p.rest.map(l => html`<p>${l}</p>`)}</div>` : ''}`;
+// Yes and No, one line each (the whole line on a tap); a No's reason as a label.
+export const exampleRow = (k, x, cls = '') => html`<p class="${cls}"><span class="k">${k}</span><span class="clip" tabindex="0">${x.text}</span>${x.tag
+  ? html`<span class="bb-tag">${x.tag}<span class="sr-only">: ${x.reason}</span></span>` : ''}</p>`;
+function examples(r) {
+  const rows = [];
+  if (r.yes_example?.trim()) rows.push(exampleRow('Yes', { text: r.yes_example.trim() }));
+  if (r.no_example?.trim()) rows.push(exampleRow('No', view.example(r.no_example)));
+  return rows.length ? html`<div class="bb-yn">${rows}</div>` : '';
+}
+// What the pieces show for this entry, one line each, with a way to the pieces.
+const proof = list => list.map(ev => html`<p class="bb-proof">${CHECK}<span><b>${ev.label}:</b> ${ev.summary} <a href="/brand?g=shows#pieces-${ev.kind}">The pieces</a></span></p>`);
+// Under the "i": where it comes from, since when it is here, its last change, how its suggestions went.
+function aboutEntry(e, from) {
+  const took = e ? Object.entries(e.reactions).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`) : [];
+  return [from.length && `From: ${from.join(', ')}.`, e?.since && `Since ${day(e.since)}.`,
+    e?.changed && e.changedVersion !== e.sinceVersion && `Last changed ${day(e.changed)} (version ${e.changedVersion}).`,
+    took.length && `Suggestions: ${took.join(', ')}.`].filter(Boolean).join(' ');
+}
+
+function entryRead(r, ctx) {
+  const { admin, byRule, open } = ctx;
+  const g = r.place.group;
+  const { body, from } = view.splitSource(r.rule);
+  const e = byRule.get(r.id);
+  const name = r.place.name;
+  const ppl = /^icp\b/i.test(r.section) ? view.people(body) : null;
+  return html`<article class="bb-entry" id="rule-${r.id}">
+    <div class="bb-head"><h3>${name}</h3>${ruleStrength(r, name, admin, g)}
+      ${info(`About ${name}`, aboutEntry(e, from))}
+      ${admin ? html`<a class="button small bb-edit-btn" href="/brand?g=${g}&amp;entry=${r.id}#rule-${r.id}" aria-label="Edit ${name}">Edit</a>` : ''}</div>
+    ${!body ? html`<p class="muted">Nothing written yet.</p>` : ppl ? peopleBlock(ppl) : textBlock(body)}
+    ${examples(r)}
+    ${e?.evidence?.length ? proof(e.evidence) : ''}
+    ${(open.get(r.id) || []).map(p => suggestion(p, admin, r.id))}
+  </article>`;
+}
+
+// Edit in place: the entry becomes its form; Save makes a new version. With a suggestion (?edit=), its words are in it.
+function entryEdit(r, ctx, from = null) {
+  const v = (key, col) => (from && from[key] ? from[key] : r[col]);
+  const name = r.place.name;
+  return html`<form method="post" action="/brand" class="bb-entry bb-edit" id="rule-${r.id}" data-dirty>
+    <input type="hidden" name="g" value="${r.place.group}">
+    ${from ? html`<input type="hidden" name="from_proposal" value="${from.id}"><p class="bb-editing">The suggestion's words are in. Saving uses it.</p>` : ''}
+    <div class="bb-fields"><label>Name${name !== r.section ? html` <span class="muted">· shows as ${name}</span>` : ''}<input name="section_${r.id}" value="${r.section}" maxlength="120"></label>
+      <label>Strength<select name="status_${r.id}">${strengthOptions(r)}</select></label></div>
+    <label>What it means<textarea name="rule_${r.id}" rows="6" placeholder="${r.guide || 'What it means for FeedMe'}">${v('text', 'rule')}</textarea></label>
+    <div class="grid2"><label>Yes<textarea name="yes_${r.id}" rows="2" placeholder="A yes example">${v('yes_example', 'yes_example')}</textarea></label>
+      <label>No<textarea name="no_${r.id}" rows="2" placeholder="A no example">${v('no_example', 'no_example')}</textarea></label></div>
+    <div class="row"><button class="primary">Save</button><a class="button" href="/brand?g=${r.place.group}#rule-${r.id}">Cancel</a></div>
+  </form>`;
+}
+
+// ---------------------------------------------------------------- what our pieces show
+const pieceLinks = list => (list.length ? html`<span class="bb-pieces">${list.slice(0, 12).map(x => html` <a href="${x.href}" title="${x.title}">#${x.id}</a>`)}${list.length > 12 ? ` +${list.length - 12}` : ''}</span>` : '');
 function postLinks(list) {
   const posts = [...new Set(list.flatMap(x => x.posts))];
-  return posts.length ? html`<span class="prec-pieces">${posts.slice(0, 6).map((u, i) => html` <a href="${u}" target="_blank" rel="noopener">post ${i + 1} ↗</a>`)}</span>` : '';
+  return posts.length ? html`<span class="bb-pieces">${posts.slice(0, 6).map((u, i) => html` <a href="${u}" target="_blank" rel="noopener">post ${i + 1} ↗</a>`)}</span>` : '';
 }
-// "tried on 10 finished pieces, best 1,200 views, and 2 more not posted yet"
-function triedOn(v, basis) {
-  const more = v.others ? `, and ${v.others} more not ${basis} yet` : '';
-  return `${v.count ? `tried on ${v.count} ${basis} piece${v.count === 1 ? '' : 's'}` : 'not on a piece yet'}${v.bestViews !== null ? `, best ${fmt(v.bestViews)} views` : ''}${more}`;
-}
-
-// Under an entry: since when it is in the brand brain, its last change, and how the team took the suggestions for it.
-function entryMeta(e) {
-  const took = Object.entries(e.reactions).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`);
-  const bits = [e.since && `Since ${day(e.since)}`, e.changed && e.changedVersion !== e.sinceVersion && `last changed ${day(e.changed)} (version ${e.changedVersion})`,
-    took.length && `suggestions: ${took.join(', ')}`].filter(Boolean);
-  return bits.length ? html`<p class="small muted prec-meta">${bits.join(' · ')}</p>` : '';
-}
-// Under an entry the pieces add to (Voice: how the lines start, the name, the hook): what they show, with a link down.
-const entryEvidence = list => (list.length ? html`<div class="prec-evidence small">${list.map(ev =>
-  html`<p><b>${ev.label}.</b> ${ev.summary} <a href="#pieces-${ev.kind}">The pieces</a></p>`)}</div>` : '');
-
-function valueStrength(v, admin) {
-  if (!admin) return html`<span class="pill">${v.strengthLabel}</span>`;
-  return html`<select name="pstrength_${v.id}" aria-label="Strength of ${v.label}">${precedents.STRENGTH_ORDER.map(k =>
-    html`<option value="${k}" ${k === v.strength ? raw('selected') : ''}>${precedents.STRENGTH_LABELS[k]}</option>`)}</select>`;
-}
-
-function piecesCard(o, admin) {
-  return html`<section class="card" id="from-pieces"><h2>What the pieces show</h2>
-    <p class="small muted">Vetto reads every finished piece: how its lines start, how it writes the name, how long its hook is. Production adds the look, the font, the branding level and the recipe; posting adds the links and the numbers. Each one starts as an experiment, and you set how strong it is.</p>
-    ${o.kinds.length ? o.kinds.map(ev => html`<div class="prec-kind" id="pieces-${ev.kind}"><h3>${ev.label}</h3><p class="small">${ev.summary}</p>
-      <ul class="prec-values">${ev.values.map(v => html`<li>
-        <span><b>${v.label}</b> <span class="small muted">${triedOn(v, ev.basis)}</span>${pieceLinks(v.pieces)}${postLinks(v.pieces)}
-          ${v.notes.map(n => html`<span class="small muted prec-note">“${n.note || n.reaction}” (${n.source}, ${day(n.at)})</span>`)}</span>
-        ${valueStrength(v, admin)}</li>`)}</ul></div>`)
-      : html`<p class="muted">Nothing yet. It fills in as pieces are finished and posted.</p>`}
-  </section>`;
+const notes = v => v.notes.map(n => html`<p class="small muted">“${n.note || n.reaction}” (${n.source}, ${day(n.at)})</p>`);
+function showsGroup(o, admin) {
+  const rows = view.shows(o.kinds);
+  return html`<p class="bb-lede">Read from every ${o.basis} piece. You set how strong each one is.</p>
+    ${rows.length ? html`<ol class="bb-shows">${rows.map(x => html`<li id="pieces-${x.kind}">
+      <details><summary><span class="what">${x.what}</span><span class="val"><b>${x.value}</b> <span>· ${x.count} of ${x.total} pieces${x.median !== null ? ` · median ${x.median}` : ''}${x.bestViews !== null ? ` · best ${fmt(x.bestViews)} views` : ''}</span></span></summary>
+        <div class="bb-shows-more">
+          <p class="small">On:${pieceLinks(x.top.pieces)}${postLinks(x.top.pieces)}${x.top.others ? html` <span class="muted">and ${x.top.others} more not ${x.basis} yet</span>` : ''}</p>${notes(x.top)}
+          ${x.others.length ? html`<p class="small muted">Also tried:</p><ul class="bb-also">${x.others.map(v => html`<li><span><b>${v.label}</b> <span class="muted">· ${v.count} piece${v.count === 1 ? '' : 's'}</span>${pieceLinks(v.pieces)}</span>${pieceStrength(v, admin)}</li>`)}</ul>` : ''}
+        </div></details>
+      ${pieceStrength(x.top, admin)}</li>`)}</ol>`
+    : html`<p class="muted">Nothing yet. It fills in as pieces are finished and posted.</p>`}
+    ${learningCard(admin)}`;
 }
 
 function learningCard(admin) {
   const lines = decisions.learning();
   const { running, last } = proposals.suggestState();
-  return html`<section class="card" id="learning">
-    <h2>What we're learning</h2>
+  return html`<section class="bb-learning" id="learning">
+    <h3>What we're learning</h3>
     ${lines.length ? html`<ul class="plain small">${lines.map(l => html`<li>${l.href ? html`<a href="${l.href}">${l.text}</a>` : l.text}</li>`)}</ul>`
-    : html`<p class="muted">Nothing yet. It fills in as you develop, judge and post pieces.</p>`}
+    : html`<p class="muted small">Nothing yet. It fills in as you develop, judge and post pieces.</p>`}
     ${admin ? html`<form method="post" action="/brand/suggest" class="row">
       <button ${running ? raw('disabled') : ''}>Suggest updates from our choices</button>
-      <span class="small muted">${modes.claude === 'demo' ? 'Claude is in demo mode: a placeholder, at no cost.' : `One Claude call, ${proposals.SUGGEST_COST}.`} Up to ${proposals.SUGGEST_MAX} suggestions, each with what it is based on. Nothing changes until you use one.</span></form>` : ''}
+      <span class="small muted">${modes.claude === 'demo' ? 'Test mode: a placeholder, at no cost.' : `One Claude call, ${proposals.SUGGEST_COST}.`}</span>
+      ${info('About suggestions', `Up to ${proposals.SUGGEST_MAX} suggestions, each with what it is based on. Nothing changes until you use one.`)}</form>` : ''}
     ${running ? html`<p class="warn-text" role="status">Claude is reading your choices. The page updates by itself.</p>` : ''}
     ${!running && last?.status === 'error' ? html`<p class="bad-text small">The last try failed: ${last.error}</p>` : ''}
     ${!running && last?.status === 'done' ? html`<p class="small muted">The last try added ${last.added} suggestion${last.added === 1 ? '' : 's'}.</p>` : ''}
   </section>`;
 }
-// The precedents steer the work; the brand book is knowledge to look up (lib/brandbook.js).
-const BRAND_TABS = [['/brand', 'Precedents'], ['/brand/book', 'Brand book']];
-// The evidence's own look. The last line lets an entry's name shrink: at its default width it pushed the page wider than
-// a phone (found on 7 Oct 2026 at 375 px).
-const STYLE = raw(`<style>.prec-meta{margin:0}.prec-evidence{display:flex;flex-direction:column;gap:4px;padding:8px 12px;border-radius:var(--r-sm);background:var(--surface-2)}
-.prec-evidence p{margin:0}.prec-kind h3{margin:var(--s4) 0 2px;font-size:var(--fs-md)}.prec-kind>p{margin:0}
-.prec-values{list-style:none;padding:0;margin:var(--s2) 0 0;display:flex;flex-direction:column;gap:6px}
-.prec-values li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:6px var(--s3);padding:8px 12px;border-radius:var(--r-sm);background:var(--surface-2)}
-.prec-values li>span:first-child{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.prec-pieces a{white-space:nowrap}.prec-note{display:block}
-.prec-values select{width:auto;flex:0 0 auto;margin-left:auto;padding:4px 8px;font-size:var(--fs-sm);border-color:transparent;background:var(--surface)}
-.doc fieldset.rule>.row.between>.title-input{min-width:0;flex:1 1 0;width:0}</style>`);
 
+// ---------------------------------------------------------------- the page
 brand.get('/brand', requireUser, (req, res) => {
-  const rules = all('SELECT * FROM brand_rules ORDER BY position');
-  const v = brandVersion();
   const admin = req.user.role === 'admin';
+  const rules = all('SELECT * FROM brand_rules ORDER BY position').map(r => ({ ...r, place: view.place(r.section, r.rule) }));
   const open = proposals.pendingByRule();
-  const editing = admin && req.query.edit ? proposals.get(req.query.edit) : null;
-  const edit = editing?.status === 'pending' ? editing : null;
-  const field = (r, key, col) => (edit && edit.rule_id === r.id && edit[key] ? edit[key] : r[col]);
-  const fresh = open.get(null) || [];
   const o = precedents.overview();
   const byRule = new Map(o.entries.map(e => [e.ruleId, e]));
+  // Editing: one entry (?entry=), or a suggestion's words in its entry (?edit=, a suggestion's id).
+  const asked = admin && req.query.edit ? proposals.get(req.query.edit) : null;
+  const from = asked?.status === 'pending' ? asked : null;
+  const editing = admin ? rules.find(r => r.id === (from ? from.rule_id : Number(req.query.entry))) || null : null;
+  const fresh = (open.get(null) || []).map(p => ({ p, group: view.place(p.section, p.text).group }));
+  const g = editing?.place.group || (from && from.rule_id === null ? view.place(from.section, from.text).group : '')
+    || groupParam(req.query.g) || (o.kinds.length ? 'shows' : 'are');
+  // Alina reads: an entry with nothing written stays out for her.
+  const byGroup = new Map(view.GROUPS.map(x => [x.id, []]));
+  for (const r of rules.filter(x => admin || x.rule.trim()).sort((a, b) => a.place.rank - b.place.rank || a.position - b.position)) byGroup.get(r.place.group).push(r);
+  const waiting = new Set([...rules.filter(r => open.get(r.id)?.length).map(r => r.place.group), ...fresh.map(x => x.group)]);
+  const groups = view.GROUPS.filter(x => x.id !== 'more' || byGroup.get('more').length || fresh.some(f => f.group === 'more'));
+  const count = id => (id === 'shows' ? o.kinds.filter(k => k.values.length).length : byGroup.get(id).length);
+  const ctx = { admin, byRule, open };
+  const v = brandVersion();
+
+  const section = gr => html`<section class="bb-group" id="g-${gr.id}" data-group="${gr.id}" aria-labelledby="h-${gr.id}" ${gr.id === g ? '' : raw('hidden')}>
+    <div class="bb-group-h"><h2 id="h-${gr.id}">${gr.name}</h2>${gr.id === 'shows' ? '' : html`<span class="bb-meta">${count(gr.id)} entr${count(gr.id) === 1 ? 'y' : 'ies'}</span>`}</div>
+    ${gr.id === 'shows' ? showsGroup(o, admin) : html`<p class="bb-lede">${gr.lede}</p>
+      ${byGroup.get(gr.id).length ? byGroup.get(gr.id).map(r => (editing?.id === r.id ? entryEdit(r, ctx, from) : entryRead(r, ctx))) : html`<p class="muted">Nothing here yet.</p>`}`}
+    ${fresh.some(f => f.group === gr.id) ? html`<div class="bb-new" id="${fresh[0].group === gr.id ? 'rule-new' : `new-${gr.id}`}"><h3>Suggested new precedents</h3>
+      ${fresh.filter(f => f.group === gr.id).map(({ p }) => html`<h4>${p.section}</h4>${suggestion(p, admin, null)}`)}</div>` : ''}
+    ${gr.id === 'look' ? endClipCard() : ''}
+  </section>`;
+
   res.send(page(req, 'Brand brain', html`
-    ${STYLE}
+    ${assets()}
     ${flash(req)}
-    ${pageHead({ title: 'Brand brain', pill: html`<span class="pill">version ${v}</span>`, lead: LEAD })}
-    ${tabs(BRAND_TABS, req.path)}
-    <p class="small muted">Each entry reaches the prompts with its strength; an empty one stays out. Every save keeps a version.</p>
-    <div class="doc-layout">
-      <nav class="doc-toc" aria-label="Precedents"><a href="#from-pieces">What the pieces show</a>${rules.map(r => html`<a href="#rule-${r.id}">${r.section}</a>`)}</nav>
-      <form method="post" action="/brand" class="stack doc ${edit ? 'dirty' : ''}" data-dirty>
-        ${edit ? html`<input type="hidden" name="from_proposal" value="${edit.id}">` : ''}
-        ${piecesCard(o, admin)}
-        ${rules.map(r => html`<fieldset class="card rule" id="rule-${r.id}">
-          <div class="row between"><input name="section_${r.id}" value="${r.section}" class="title-input" aria-label="Name" ${admin ? '' : 'readonly'}>
-            ${strengthSelect(r, admin)}</div>
-          <label class="doc-main"><span class="sr-only">What it means for FeedMe</span><textarea name="rule_${r.id}" rows="2" ${admin ? '' : 'readonly'} placeholder="${r.guide || 'What it means for FeedMe'}">${field(r, 'text', 'rule')}</textarea></label>
-          <div class="grid2 doc-examples">
-            <label><span>Yes</span><textarea name="yes_${r.id}" rows="1" ${admin ? '' : 'readonly'} placeholder="A yes example">${field(r, 'yes_example', 'yes_example')}</textarea></label>
-            <label><span>No</span><textarea name="no_${r.id}" rows="1" ${admin ? '' : 'readonly'} placeholder="A no example">${field(r, 'no_example', 'no_example')}</textarea></label>
-          </div>
-          ${byRule.has(r.id) ? html`${entryEvidence(byRule.get(r.id).evidence)}${entryMeta(byRule.get(r.id))}` : ''}
-          ${(open.get(r.id) || []).filter(p => p.id !== edit?.id).map(p => suggestion(p, admin, r.id))}
-        </fieldset>`)}
-        ${fresh.length ? html`<section class="card" id="rule-new"><h2>Suggested new precedents</h2>
-          ${fresh.map(p => html`<h3>${p.section}</h3>${suggestion(p, admin, null)}`)}</section>` : ''}
-        ${admin ? html`<details class="card add" ${edit && edit.rule_id === null ? raw('open') : ''}><summary>Add a precedent</summary><div class="stack">
-          <input name="new_section" placeholder="Name, e.g. Code: recurring format" aria-label="New precedent's name" value="${edit && edit.rule_id === null ? edit.section : ''}">
-          <textarea name="new_rule" rows="2" placeholder="What it means" aria-label="What it means">${edit && edit.rule_id === null ? edit.text : ''}</textarea></div></details>
-          <div class="save-bar"><span>Unsaved changes</span><button class="primary">Save a new version</button></div>`
-        : html`<p class="muted">Only Dumitru edits the brand brain.</p>`}
-      </form>
-      ${admin ? proposals.pending().map(p => html`<form id="proposal-${p.id}" method="post" action="/brand/proposals/${p.id}" hidden></form>`) : ''}
+    ${pageHead({ title: 'Brand brain', pill: info('What is the brand brain?', `${LEAD} Every save keeps a version (now ${v}); an empty entry stays out of the AI.${admin ? '' : ' Dumitru edits this page.'}`),
+      actions: html`<a class="button" href="/brand/book">Brand book</a>` })}
+    <div class="bb-layout">
+      <nav class="bb-groups" aria-label="Brand brain groups">${groups.map((gr, i) => html`${i === 1 ? raw('<hr>') : ''}<a href="/brand?g=${gr.id}" data-g="${gr.id}" ${gr.id === g ? raw('aria-current="true"') : ''}>
+        <span class="t">${gr.name}</span>${admin && waiting.has(gr.id) ? html`<span class="dot" title="Suggestions waiting"><span class="sr-only">, suggestions waiting</span></span>` : ''}<span class="n">${count(gr.id)}</span></a>`)}</nav>
+      <div class="bb-content">
+        ${groups.map(section)}
+        ${admin ? html`<details class="bb-add" ${from && from.rule_id === null ? raw('open') : ''}><summary>Add a precedent</summary>
+          <form method="post" action="/brand" class="stack" data-dirty><input type="hidden" name="g" value="${g}">
+            <input name="new_section" placeholder="Name, e.g. Code: recurring format" aria-label="New precedent's name" value="${from && from.rule_id === null ? from.section : ''}">
+            <textarea name="new_rule" rows="3" placeholder="What it means" aria-label="What it means">${from && from.rule_id === null ? from.text : ''}</textarea>
+            ${from && from.rule_id === null ? html`<input type="hidden" name="from_proposal" value="${from.id}">` : ''}
+            <button class="primary">Add</button></form></details>` : ''}
+      </div>
     </div>
-    ${learningCard(admin)}
-    ${endClipCard()}`, { refresh: proposals.suggestState().running ? 5 : 0 }));
+    ${admin ? proposals.pending().map(p => html`<form id="proposal-${p.id}" method="post" action="/brand/proposals/${p.id}" hidden></form>`) : ''}`,
+  { refresh: proposals.suggestState().running ? 5 : 0 }));
 });
 
+// Save: the entries in the form (one, after Edit), the pieces' strengths, a new precedent. A new version only when an
+// entry changed.
 brand.post('/brand', requireUser, requireAdmin, (req, res) => {
   const b = req.body;
+  const saved = [];
+  let added = null;
   tx(() => {
     for (const r of all('SELECT id FROM brand_rules')) {
       if (b[`section_${r.id}`] === undefined) continue;
@@ -180,6 +257,7 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
         String(b[`section_${r.id}`]).slice(0, 120), String(b[`rule_${r.id}`] || '').slice(0, 2000),
         String(b[`yes_${r.id}`] || '').slice(0, 2000), String(b[`no_${r.id}`] || '').slice(0, 2000),
         STATUSES.includes(b[`status_${r.id}`]) ? b[`status_${r.id}`] : 'to fill', r.id);
+      saved.push(r.id);
     }
     // The strengths of the pieces' precedents, set by this person.
     for (const [k, s] of Object.entries(b)) {
@@ -188,38 +266,53 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
     }
     if (b.new_section?.trim()) {
       const pos = one('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM brand_rules').p;
-      run('INSERT INTO brand_rules (position, section, rule, status) VALUES (?, ?, ?, ?)', pos,
-        b.new_section.trim().slice(0, 120), String(b.new_rule || '').slice(0, 2000), 'to fill');
+      added = Number(run('INSERT INTO brand_rules (position, section, rule, status) VALUES (?, ?, ?, ?)', pos,
+        b.new_section.trim().slice(0, 120), String(b.new_rule || '').slice(0, 2000), 'to fill').lastInsertRowid);
     }
     // Saved after "Edit": the suggestion is used, through this person's own edit.
     if (b.from_proposal) proposals.editedIn(b.from_proposal, req.user.id);
   });
-  const v = snapshotBrand(req.user.id);
-  res.redirect(`/brand?ok=${encodeURIComponent(`Saved as version ${v}`)}`);
+  const one1 = saved.length === 1 ? saved[0] : added;
+  const g = one1 ? groupOfRule(one1) : groupParam(b.g);
+  const at = one1 ? `#rule-${one1}` : '';
+  if (!saved.length && !added) return back(res, 'Saved.', { g: g || 'shows', at });
+  back(res, `Saved as version ${snapshotBrand(req.user.id)}`, { g, at });
+});
+
+// One entry's strength, from its menu on the page.
+brand.post('/brand/rules/:id/strength', requireUser, requireAdmin, (req, res, next) => {
+  const r = /^\d+$/.test(req.params.id) ? one('SELECT * FROM brand_rules WHERE id = ?', Number(req.params.id)) : null;
+  if (!r) return next();
+  const g = view.place(r.section, r.rule).group;
+  if (!STATUSES.includes(req.body.status)) return back(res, 'Choose a strength.', { bad: true, g, at: `#rule-${r.id}` });
+  if (req.body.status === r.status) return back(res, 'Saved.', { g, at: `#rule-${r.id}` });
+  run('UPDATE brand_rules SET status = ? WHERE id = ?', req.body.status, r.id);
+  back(res, `${view.place(r.section, r.rule).name}: ${strengthLabel(req.body.status)}. Saved as version ${snapshotBrand(req.user.id)}`, { g, at: `#rule-${r.id}` });
 });
 
 brand.post('/brand/proposals/:id', requireUser, requireAdmin, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const p = proposals.get(req.params.id);
+  const g = p ? (p.rule_id ? groupOfRule(p.rule_id) : view.place(p.section, p.text).group) : '';
   const at = p ? `#rule-${p.rule_id ?? 'new'}` : '';
   try {
     if (req.body.do === 'use') {
       const r = proposals.use(req.params.id, req.user.id);
-      return back(res, `Used. It is in the brand brain as an experiment (version ${r.version}).`, false, `#rule-${r.ruleId}`);
+      return back(res, `Used. It is in the brand brain as an experiment (version ${r.version}).`, { g: groupOfRule(r.ruleId), at: `#rule-${r.ruleId}` });
     }
     if (req.body.do === 'dismiss') {
       proposals.dismiss(req.params.id, req.user.id);
-      return back(res, 'Dismissed.', false, at);
+      return back(res, 'Dismissed.', { g, at });
     }
-    back(res, 'Choose Use, Edit or Dismiss.', true, at);
-  } catch (e) { back(res, e.message, true, at); }
+    back(res, 'Choose Use, Edit or Dismiss.', { bad: true, g, at });
+  } catch (e) { back(res, e.message, { bad: true, g, at }); }
 });
 
 brand.post('/brand/suggest', requireUser, requireAdmin, (req, res) => {
   try {
     proposals.startSuggest(req.user.id);
-    back(res, 'Claude is reading your choices. The suggestions appear under their precedents.', false, '#learning');
-  } catch (e) { back(res, e.message, true, '#learning'); }
+    back(res, 'Claude is reading your choices. The suggestions appear under their precedents.', { g: 'shows', at: '#learning' });
+  } catch (e) { back(res, e.message, { bad: true, g: 'shows', at: '#learning' }); }
 });
 
 // ---------------------------------------------------------------- the brand book (knowledge, not rules)
@@ -230,8 +323,7 @@ const SWATCHES = [['cream', 'Cream', 'the ground'], ['ink', 'Ink', 'the structur
 
 brand.get('/brand/book', requireUser, (req, res) => {
   res.send(page(req, 'Brand book', html`
-    ${pageHead({ title: 'Brand brain', lead: 'FeedMe\'s brand book as knowledge: its colours, typefaces, the face and what it says. The platform takes from it only what a job needs: branded pieces and campaign ads take its colours and fonts, and the adaptation chat looks it up when you ask about colours, fonts, the logo or the mascot. It is not a precedent, so it never decides how a save is adapted or produced.' })}
-    ${tabs(BRAND_TABS, req.path)}
+    ${pageHead({ back: ['/brand', 'Brand brain'], title: 'Brand book', lead: 'FeedMe\'s own book: colours, typefaces, the face. Knowledge, not a precedent: a job takes only what it needs.' })}
     <style>@font-face{font-family:'Lilita One';src:url('${fontUrl(book.FONTS.display)}') format('truetype');font-weight:400}
 @font-face{font-family:'Onest';src:url('${fontUrl(book.FONTS.reading)}') format('truetype');font-weight:100 900}
 .kit-swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:var(--s3)}
