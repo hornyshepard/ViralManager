@@ -139,7 +139,7 @@ memesRouter.get('/memes', requireUser, (req, res) => {
   res.send(page(req, 'Today\'s memes', html`${flash(req)}
     <style>${raw(MEME_CSS)}</style>
     ${pageHead({ back: ['/to-post', 'To post'], title: 'Today\'s memes', pill: t.account ? html`<span class="pill">${t.account.name}${t.account.handle ? ` · @${t.account.handle}` : ''}</span>` : '',
-      lead: t.account ? `${t.made} of ${t.pace} made today.` : '' })}
+      lead: !t.account ? '' : t.made <= t.pace ? `${t.made} of ${t.pace} made today.` : `${t.made} made today; the pace is ${t.pace} a day.` })}
     ${!t.account ? html`<section class="card"><p>${t.why}</p><p class="small"><a href="/to-post/accounts">Accounts</a></p></section>` : html`
       ${b && memes.open(b) ? batchSection(b, req, t) : ''}
       <section class="card">${budgetLine(t.budget)}</section>
@@ -193,40 +193,42 @@ export function memeCard(accountId) {
 }
 
 // ---------------------------------------------------------------- styles and the button's live label
-// Phone first: on a phone the memes sit in one row that scrolls sideways (one picture and a half in view), with the yes
-// in a bar at the bottom; from 700 px they are a grid. The words take the look's paint (lib/text-looks.js paintCss) at
-// the size they have in the video, 6.7% of its width.
+// In Option B's system (theme.css, PR #96): the 8 px grid (--g*), the six type sizes (--t-*), corners 12 / 8 / pill, the
+// one data colour for the budget bar, and the chosen state in indigo (--selected), never ink. Phone first: on a phone the
+// memes sit in one row that scrolls sideways (one picture and a bit of the next in view); from 700 px they are a grid.
+// The words take the look's paint (lib/text-looks.js paintCss) at the size they have in the video, 6.7% of its width.
+// vetto-design may move these rules into style.css.
 const MEME_CSS = `
 .meme-budget p { margin: 0; }
-.meme-meter { height: 8px; border-radius: var(--r-pill); background: var(--sunken); overflow: hidden; margin: var(--s2) 0 0; }
-.meme-meter i { display: block; height: 100%; background: var(--ink); border-radius: inherit; }
-.meme-costs { margin: var(--s3) 0; display: grid; gap: var(--s2); }
-.meme-costs div { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); gap: var(--s2); align-items: baseline; }
-.meme-costs dt { font-weight: 600; font-variant-numeric: tabular-nums; }
-.meme-costs dd { margin: 0; color: var(--muted); }
-.meme-go { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s2) var(--s3); }
-.meme-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s4); }
-.meme { display: grid; gap: var(--s2); align-content: start; }
+.meme-meter { height: 8px; border-radius: var(--r-pill); background: var(--sunken); overflow: hidden; margin: var(--g1) 0 0; }
+.meme-meter i { display: block; height: 100%; background: var(--data); border-radius: inherit; }
+.meme-costs { margin: var(--g2) 0; display: grid; gap: var(--g1); }
+.meme-costs div { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: var(--g1); align-items: baseline; }
+.meme-costs dt { font: var(--t-16); font-weight: 500; font-variant-numeric: tabular-nums; }
+.meme-costs dd { margin: 0; font: var(--t-14); color: var(--muted); }
+.meme-go { display: flex; flex-wrap: wrap; align-items: end; gap: var(--g1) var(--g2); }
+.meme-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--g3) var(--g2); }
+.meme { display: grid; gap: var(--g1); align-content: start; }
 .meme-pic { position: relative; margin: 0; aspect-ratio: 9 / 16; border-radius: var(--r-sm); overflow: hidden; background: var(--sunken); container-type: inline-size; }
 .meme-pic img, .meme-pic video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .meme-words { position: absolute; left: 8%; right: 12%; top: 16%; bottom: 64%; display: flex; align-items: center; justify-content: center; text-align: center;
   font-size: 6.7cqw; line-height: 1.12; overflow-wrap: anywhere; pointer-events: none; }
-.meme-blank { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--s3); text-align: center; }
-.meme-body { display: grid; gap: 4px; }
+.meme-blank { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--g2); text-align: center; }
+.meme-body { display: grid; gap: var(--g-half); }
 .meme-body p { margin: 0; }
-.meme-head { display: flex; align-items: center; gap: var(--s2); }
-.use-skip { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
-.use-skip label { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--s2);
-  border: 1px solid var(--line-strong); border-radius: var(--r-sm); cursor: pointer; text-align: center; }
+.meme-head { display: flex; align-items: center; gap: var(--g1); }
+.use-skip { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--g1); }
+.use-skip label { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--g1);
+  border: 1px solid var(--line-strong); border-radius: var(--r-pill); font: var(--t-14); font-weight: 500; cursor: pointer; text-align: center; }
 .use-skip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.use-skip label:has(input:checked) { border-color: var(--ink); background: var(--ink); color: var(--on-ink); font-weight: 600; }
-.use-skip label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.meme-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s4); }
-.meme-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
-.meme-card h3 { margin: 0 0 4px; }
+.use-skip label:has(input:checked) { border-color: var(--selected); box-shadow: var(--ring-selected); color: var(--selected); }
+.use-skip label:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
+.meme-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2); margin-top: var(--g3); }
+.meme-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--g2); }
+.meme-card h3 { margin: 0 0 var(--g-half); }
 @media (max-width: 699px) {
   .meme-grid { grid-auto-flow: column; grid-auto-columns: min(74%, calc(56svh * 9 / 16)); grid-template-columns: none; overflow-x: auto;
-    scroll-snap-type: x mandatory; gap: var(--s3); padding-bottom: var(--s2); }
+    scroll-snap-type: x mandatory; gap: var(--g2); padding-bottom: var(--g1); }
   .meme { scroll-snap-align: start; }
   .meme-bar .primary, .meme-go .primary { width: 100%; }
 }`;
