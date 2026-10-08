@@ -46,7 +46,8 @@ before(async () => {
 
 test('the page: each post typed by hand with its last numbers in grey, then each account for the day', async () => {
   const page = await get('/to-post/tonight');
-  assert.match(page, /<h1[^>]*>Tonight&#39;s numbers<\/h1>|<h1[^>]*>Tonight's numbers<\/h1>/);
+  assert.match(page, /<h1[^>]*>Posting<\/h1>/);
+  assert.match(page, /<a href="\/to-post\/tonight" aria-current="page">Numbers<\/a>/, 'the Numbers tab of Posting');
   assert.match(page, new RegExp(`name="post-${memePost}-tiktok-views"`));
   assert.match(page, new RegExp(`name="post-${igPost}-instagram-views"[^>]*placeholder="300"`), 'the last number in grey');
   assert.match(page, /TikTok · Meme · posted /);
@@ -54,7 +55,7 @@ test('the page: each post typed by hand with its last numbers in grey, then each
   assert.match(page, new RegExp(`name="acct-${alina}-link_clicks"`));
   assert.match(page, /@alina\.eats · Instagram · nothing typed yet/);
   assert.match(page, new RegExp(`<input type="date" name="day" value="${today()}"`));
-  assert.match(await get('/to-post'), /<a class="button" href="\/to-post\/tonight">Tonight&#39;s numbers<\/a>|<a class="button" href="\/to-post\/tonight">Tonight's numbers<\/a>/);
+  assert.match(await get('/to-post'), /<a href="\/to-post\/tonight" >Numbers<\/a>/, 'one click from To post');
 });
 
 test('one Save: the posts\' numbers and the accounts\' day; empty fields save nothing', async () => {

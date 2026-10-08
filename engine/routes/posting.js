@@ -3,10 +3,13 @@
 // Once it is posted, a person pastes the post's link, so its numbers are pulled from TikTok (lib/posted.js).
 // With several TikTok accounts connected, the person picks the one the draft goes to (lib/tiktok-accounts.js).
 // FeedMe's downloads per day (lib/downloads.js): typed on /downloads, and summed against the month's target.
+import fs from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
 import { html, raw, localTime, page, pageHead, flash, copyField } from '../lib/html.js';
 import { one, json, tx, today as todayIs } from '../lib/db.js';
 import { requireUser } from '../lib/auth.js';
+import { ROOT } from '../lib/config.js';
 import * as ailabel from '../lib/ailabel.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as accounts from '../lib/tiktok-accounts.js';
@@ -133,7 +136,7 @@ export function downloadsCard(s = downloads.summary(), { form = false } = {}) {
     </div>
     <p class="small">${s.last ? `Last day typed: ${day(s.last.day)}, ${plural(s.last.downloads, 'download', 'downloads')}.` : 'No day typed yet.'}${s.pace !== null && !done ? ` At the average so far (${n(s.average)} a day): about ${n(s.pace)} by ${day(s.until)}.` : ''}${s.signups || s.vouchers ? ` Sign-ups: ${n(s.signups)} · vouchers used: ${n(s.vouchers)}.` : ''}</p>
     ${s.missing.length ? html`<p class="small warn-text">No numbers yet for ${s.missing.map((d, i) => html`${i ? ', ' : ''}<a href="/downloads?day=${d}#type">${day(d)}</a>`)}.</p>` : ''}
-    ${s.todayIn ? '' : html`<p class="small muted">Today's downloads are typed in the evening, at 18:00.</p>`}
+    ${s.todayIn ? '' : html`<p class="small muted">Today's downloads are typed tonight, at 21:00.</p>`}
   </section>`;
 }
 
@@ -179,14 +182,24 @@ posting.post('/downloads/:day/delete', requireUser, (req, res) => {
   back(res, '/downloads#downloads', ok ? `Removed: ${downloads.dayLabel(req.params.day)}.` : 'That day had no numbers.', !ok);
 });
 
-// ---------------------------------------------------------------- to post today
-// Every finished piece with no post yet (lib/posted.js toPost), with what a person needs to post it: the file, the
-// caption to copy, the AI label and the sound to add, the TikTok draft for a video, and the field for the post's link.
-// Posting stays with a person: nothing here posts. Below, the posts of the last 7 days and their numbers.
+// ---------------------------------------------------------------- Posting: To post · Posted · Numbers
+// One place to post from (Option B, 8 Oct 2026), with three tabs: To post (the queue), Posted (the last 7 days and
+// their numbers) and Numbers (tonight's numbers and the downloads). The old addresses stay: /to-post is To post,
+// /to-post/tonight is Numbers, /downloads is the downloads day by day, and /posting opens To post.
+// On To post and Posted the accounts sit on top, each with today's pace. The page opens on the account each person
+// picked last (lib/social-accounts.js lastPick), with "All accounts" one click away. One next step, one primary button.
+// Every finished piece with no post yet (lib/posted.js toPost) is a row: its poster, title, caption and one action.
+// The rest (the caption to copy, the AI label and the sound to add, the TikTok draft, the link once it is posted) opens
+// under the row, and in its "…" menu. Several pieces at once: Mark as posted, Send to TikTok drafts, Move to.
+// Posting stays with a person: nothing here posts. Page-only styles and script: public/posting.css, public/posting.js.
 const AIM = '5-10';
 const NUMBERS_DUE_H = 48;
 const hoursSince = s => (s ? (Date.now() - Date.parse(`${String(s).replace(' ', 'T')}${String(s).includes('Z') ? '' : 'Z'}`)) / 3.6e6 : null);
-const KIND = { generate: 'Generated video', upload: 'Video', variant: 'Variant', carousel: 'Carousel', static: 'Static' };
+const KIND = { generate: 'Video', upload: 'Video', variant: 'Variant', carousel: 'Carousel', static: 'Static' };
+const ROUTE_SHORT = { own: 'own material', ai: 'AI-made', original: 'on another creator\'s video' };
+const TABS = [['/to-post', 'To post'], ['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers']];
+const version = f => { try { return fs.statSync(path.join(ROOT, 'public', f)).mtimeMs.toString(36).replace('.', ''); } catch { return '0'; } };
+const initial = name => [...String(name || '?').trim()][0]?.toUpperCase() || '?';
 
 // The file to post: the video (with its song when mixed in), the slides' zip for a carousel, the statics' zip.
 function filesOf(p) {
@@ -206,9 +219,14 @@ function soundLine(p, f) {
   const s = production.suggestedSound(p);
   return html`<b>Sound:</b> none picked. ${s ? html`The original's sound: ${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">"${s.title}"</a>` : `"${s.title}"`}. ` : ''}A person picks one in the app.`;
 }
+// Whether a person still has to add a sound in the app: a TikTok sound, or none at all on a silent video.
+const needsSound = (p, f) => p.song_kind === 'tiktok' || (!p.song_kind && Boolean(f.video) && !production.expectFor(p, f.video).sound);
 
 // The accounts to pick from, the piece's preselected: "Meme (@meme.feed) · TikTok, by hand".
 const accountOptions = (list, current) => html`<option value="">–</option>${list.map(a => html`<option value="${a.id}" ${a.id === current?.id ? raw('selected') : ''}>${social.label(a)} · ${social.PLATFORMS[a.platform]}${a.platform === 'tiktok' && !social.isLinked(a) ? ', by hand' : ''}</option>`)}`;
+// An account's name, marked the same way everywhere while it is not chosen yet.
+const nameOf = a => (a ? html`${a.name}${a.provisional ? html` <span class="pill prov">provisional</span>` : ''}` : 'No account yet');
+const avatarOf = a => html`<span class="av" aria-hidden="true">${a ? initial(a.name) : '?'}</span>`;
 
 // The TikTok draft of a video: sent to the piece's account when it is connected through the API. A piece for an
 // account posted by hand, or for an Instagram account, has no draft: its file is downloaded and posted in the app.
@@ -219,25 +237,82 @@ function draftPart(p, f, ai, acct, userId, own) {
   const api = social.apiOf(own);
   if (own && !api) return html`<p class="small muted">${own.name} ${own.platform === 'tiktok' ? 'is posted by hand: download the video and post it in TikTok' : `is on ${social.PLATFORMS[own.platform]}: download the video and post it there`}.</p>`;
   if (!acct) return html`<p class="small muted"><a href="/connect">Connect TikTok</a> to send it to the drafts, or download it and post it by hand.</p>`;
-  return html`<form method="post" action="/productions/${p.id}/tiktok" class="stack"><input type="hidden" name="back" value="queue">
+  return html`<form method="post" action="/productions/${p.id}/tiktok" class="stack" id="draft-${p.id}"><input type="hidden" name="back" value="queue">
     ${ai ? html`<label class="check"><input type="checkbox" name="ai_label" value="1"> ${ailabel.TICK}</label>` : ''}
-    <div class="form-actions">${accountPicker(userId, api?.id)}<button class="primary">Send to TikTok drafts</button></div></form>`;
+    <div class="form-actions">${accountPicker(userId, api?.id)}<button>Send to TikTok drafts</button></div></form>`;
+}
+// Can this piece go to the TikTok drafts from here: a video, not sent yet, on an account connected through the API
+// (or, with no account, while TikTok is connected).
+const draftable = (x, f, acct) => Boolean(f.video && !x.p.publish_id && acct && (!x.account || social.isLinked(x.account)));
+
+// The piece's poster: its first picture, else the video's first frame.
+function poster(p, f) {
+  if (f.image) return html`<img src="/productions/${p.id}/file/${f.image.k}" alt="" width="40" height="71" loading="lazy">`;
+  if (f.video) return html`<video src="/productions/${p.id}/file/${f.video.k}#t=0.1" muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" width="40" height="71"></video>`;
+  return html`<span class="q-nopic" aria-hidden="true"></span>`;
 }
 
-function queueCard(x, acct, userId = null, choices = []) {
+// What the row says about the piece in one line: the kind and where it comes from, then what to do in the app.
+function rowFacts(x, f) {
+  const { p, ai, route, voucher } = x;
+  const draftFailed = p.publish_id && p.publish_status === 'FAILED';
+  const slides = p.kind === 'carousel' ? json(p.outputs, []).filter(o => o.kind === 'image').length : 0;
+  return html`<p class="q-facts"><span>${KIND[p.kind] || p.kind}${slides ? ` · ${slides} slides` : ''} · ${ROUTE_SHORT[route]}</span>
+    ${draftFailed ? html`<span class="pill bad">Draft failed</span>` : p.publish_id ? html`<span class="pill ok">In TikTok drafts</span>` : ''}
+    ${ai ? html`<span class="pill warn" title="Turn on the AI label in the app when posting">Needs AI label</span>` : ''}
+    ${needsSound(p, f) ? html`<span class="pill" title="Add the sound in the app when posting">Add the sound</span>` : ''}
+    ${voucher ? html`<span class="pill">Voucher</span>` : ''}</p>`;
+}
+
+// The one action of a row, and what the "…" menu holds. `kind` is what the main button does: share (a video), paste
+// (a video in the drafts), download (slides or statics) or move (a piece with no account yet).
+function mainAction(x, f, { choices, next = false } = {}) {
+  const { p } = x;
+  const own = x.account && !x.account.archived_at ? x.account : null;
+  if (!own && choices.length) return { kind: 'move', label: 'Move to…' };
+  if (p.publish_id && p.publish_status !== 'FAILED' && f.video) return { kind: 'paste', label: 'Paste link' };
+  if (f.video) return { kind: 'share', label: `Share${next ? ` to ${social.PLATFORMS[own?.platform || 'tiktok']}` : ''}`, on: social.PLATFORMS[own?.platform || 'tiktok'] };
+  return { kind: 'download', label: 'Download' };
+}
+function actionButton(x, f, act, { primary = false } = {}) {
+  const { p } = x;
+  const cls = `button ${primary ? 'primary' : ''}`;
+  if (act.kind === 'move') return html`<button type="button" class="${cls}" popovertarget="move-${p.id}">${act.label}</button>`;
+  const file = act.kind === 'share' ? f.video : act.kind === 'download' ? f.zip || f.image : null;
+  return html`<a class="${cls}" href="#piece-${p.id}" role="button" aria-controls="kit-${p.id}" aria-expanded="false" data-act="${act.kind}" data-piece="${p.id}"
+    ${file ? html`data-file="/productions/${p.id}/file/${file.k}" data-name="feedme-${p.id}${path.extname(file.file || '') || ''}" data-type="${file.mime || ''}"` : ''}
+    ${act.kind === 'download' && file ? html`data-download="/productions/${p.id}/file/${file.k}?download=1"` : ''}>${act.label}${act.kind === 'share' && !primary ? html`<span class="on-touch"> to ${act.on}</span>` : ''}</a>`;
+}
+
+// Move a piece to an account: one button per account, in a pop-up (the row's main action when it has none yet).
+const moveMenu = (p, choices, current) => html`<div popover id="move-${p.id}" class="q-menu" aria-label="Move #${p.id} to">
+  <p class="q-menu-head">Move #${p.id} to</p>
+  <form method="post" action="/to-post/${p.id}/account">${choices.filter(a => a.id !== current?.id).map(a => html`<button name="account" value="${a.id}" class="q-menu-item">${avatarOf(a)}<span><b>${a.name}</b><small>${social.howText(a)}</small></span></button>`)}
+    ${current ? html`<button name="account" value="" class="q-menu-item quiet"><span class="av" aria-hidden="true">–</span><span><b>No account</b><small>Back to "No account yet"</small></span></button>` : ''}</form></div>`;
+
+function moreMenu(x, f, acct, choices) {
+  const { p } = x;
+  const own = x.account && !x.account.archived_at ? x.account : null;
+  const dl = f.video || f.zip;
+  return html`<div popover id="more-${p.id}" class="q-menu" aria-label="More for #${p.id}">
+    ${draftable(x, f, acct) ? html`<a class="q-menu-item" href="#piece-${p.id}" data-open="${p.id}" data-focus="draft-${p.id}"><span class="av" aria-hidden="true">↗</span><span><b>Send to TikTok drafts</b><small>Up to 5 waiting a day</small></span></a>` : ''}
+    ${dl ? html`<a class="q-menu-item" href="/productions/${p.id}/file/${dl.k}?download=1"><span class="av" aria-hidden="true">↓</span><span><b>Download</b><small>${f.video ? 'The video' : p.kind === 'carousel' ? 'The slides' : 'The statics'}, to post by hand</small></span></a>` : ''}
+    <a class="q-menu-item" href="#piece-${p.id}" data-open="${p.id}" data-focus="link-${p.id}"><span class="av" aria-hidden="true">✓</span><span><b>Mark as posted</b><small>Then paste its link</small></span></a>
+    ${choices.length ? html`<button type="button" class="q-menu-item" popovertarget="move-${p.id}"><span class="av" aria-hidden="true">→</span><span><b>Move to…</b><small>${own ? `Now ${own.name}` : 'No account yet'}</small></span></button>` : ''}
+    <a class="q-menu-item" href="/productions/${p.id}"><span class="av" aria-hidden="true">#</span><span><b>Open the piece</b><small>Its page, its versions</small></span></a>
+  </div>`;
+}
+
+// Everything a person needs to post the piece, under its row: the caption to copy, what to add in the app, the
+// files, the TikTok draft, and the field for the post's link.
+function kit(x, f, acct, userId, choices) {
   const { p, ai, route, voucher } = x;
   const own = x.account && !x.account.archived_at ? x.account : null;
-  const f = filesOf(p);
   const caption = posted.captionOf(p);
   const demo = posted.demoLink(p);
   const dl = (o, label) => html`<a class="button small" href="/productions/${p.id}/file/${o.k}?download=1">${label}</a>`;
-  return html`<article class="card piece" id="piece-${p.id}">
-    ${f.video ? html`<video class="piece-media" src="/productions/${p.id}/file/${f.video.k}#t=0.1" width="1080" height="1920" controls playsinline preload="metadata"></video>`
-    : f.image ? html`<a href="/productions/${p.id}"><img class="piece-media ${p.kind === 'carousel' ? 'slides' : ''}" src="/productions/${p.id}/file/${f.image.k}" width="1080" height="1920" alt="${p.title || ''}" loading="lazy"></a>`
-    : html`<div class="piece-empty small muted">No file</div>`}
-    <a class="piece-title" href="/productions/${p.id}">#${p.id} ${p.title || 'Untitled'}</a>
-    <p class="small muted">${[KIND[p.kind] || p.kind, posted.ROUTES[route], voucher ? 'voucher' : '', p.publish_id ? 'in the TikTok drafts' : ''].filter(Boolean).join(' · ')}</p>
-    ${caption ? html`<label>Caption ${copyField(html`<textarea class="copy" rows="3" readonly>${caption}</textarea>`)}</label>`
+  return html`<div class="q-kit" id="kit-${p.id}">
+    ${caption ? html`<label>Caption ${copyField(html`<textarea class="copy" rows="3" readonly data-caption="${p.id}">${caption}</textarea>`)}</label>`
     : html`<p class="small warn-text">No caption written for this piece: write one when posting.</p>`}
     <ul class="small plain">
       <li><b>AI label:</b> ${ai ? html`turn it on. TikTok: More options, AI-generated content. Instagram: Advanced settings, AI label.${ailabel.ticked(p) ? ` (${ailabel.ticked(p)})` : ''}` : 'not needed.'}</li>
@@ -249,73 +324,219 @@ function queueCard(x, acct, userId = null, choices = []) {
     ${draftPart(p, f, ai, acct, userId, own)}
     <form method="post" action="/to-post/${p.id}/posted" class="stack">
       ${choices.length ? html`<label>Account <select name="account">${accountOptions(choices, own)}</select></label>` : ''}
-      <label>Posted? Paste the post's link <input name="url" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@feedme/video/… or instagram.com/reel/…" value="${demo || ''}"></label>
+      <label>Posted? Paste the link <input name="url" id="link-${p.id}" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@feedme/video/… or instagram.com/reel/…" value="${demo || ''}"></label>
       <details><summary class="small">Numbers, for Instagram or a post made by hand (optional)</summary>
         <div class="grid-form metrics">${Object.entries(posted.NUMBERS).map(([k, label]) => html`<label>${label}<input name="${k}" inputmode="numeric" maxlength="12"></label>`)}</div></details>
-      <div class="form-actions"><button>Mark as posted</button>${choices.length ? html`<button class="link small" formaction="/to-post/${p.id}/account" formnovalidate>Only set the account</button>` : ''}</div>
+      <div class="form-actions"><button>Mark as posted</button></div>
     </form>
-  </article>`;
+  </div>`;
 }
 
-// The queue in one group per account (in the order of the Accounts page), then the pieces with no account yet. Each
-// group says the account's pace today against the posts a day it aims for.
-function queueGroups(queue, choices, todayBy) {
+function queueRow(x, acct, userId, choices) {
+  const { p } = x;
+  const f = filesOf(p);
+  const caption = posted.captionOf(p);
+  const act = mainAction(x, f, { choices });
+  const own = x.account && !x.account.archived_at ? x.account : null;
+  return html`<li class="q-row" id="piece-${p.id}" data-piece="${p.id}" data-ai="${x.ai ? '1' : ''}" data-video="${draftable(x, f, acct) ? '1' : ''}">
+    <label class="q-tick"><input type="checkbox" name="ids" value="${p.id}" form="bulk" aria-label="Select #${p.id}"></label>
+    <span class="q-pic">${poster(p, f)}</span>
+    <div class="q-main">
+      <p class="q-title"><span class="q-id">#${p.id}</span> <a href="/productions/${p.id}" title="${p.title || 'Untitled'}">${p.title || 'Untitled'}</a></p>
+      ${caption ? html`<p class="q-cap" title="${caption}">${caption}</p>` : html`<p class="q-cap muted">No caption yet: write one when posting.</p>`}
+      ${rowFacts(x, f)}
+    </div>
+    <div class="q-acts">${actionButton(x, f, act)}<button type="button" class="q-more" popovertarget="more-${p.id}" aria-label="More for #${p.id}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg></button></div>
+    ${kit(x, f, acct, userId, choices)}
+    ${moreMenu(x, f, acct, choices)}
+    ${choices.length ? moveMenu(p, choices, own) : ''}
+  </li>`;
+}
+
+// Today's pace of an account (or of all of them): what is posted, of what the plan aims for, and what waits. "Short"
+// when what waits cannot reach today's aim.
+function paceOf(today, target, waiting) {
+  const due = target ? Math.max(0, target - today) : 0;
+  return { today, target, waiting, short: Math.max(0, due - waiting) };
+}
+const pacedText = ({ today, target }) => (target ? html`<b>${today}</b> of ${target} posted today` : html`<b>${today}</b> posted today`);
+const ticks = ({ today, target }) => html`<span class="ticks" aria-hidden="true">${Array.from({ length: Math.min(target || 0, 12) }, (_, i) => html`<i class="${i < today ? 'on' : ''}"></i>`)}</span>`;
+
+// The accounts on top: All, then each account, with today's pace and the queue. A link each, so it works without
+// JavaScript, and the pick is remembered for the person.
+function accountStrip(base, pick, list, paces, all, { waitingWord = 'waiting' } = {}) {
+  const tile = (key, a, pc, name, sub) => html`<a class="at" href="${base}?account=${key}" ${pick === key ? raw('aria-current="page"') : ''}>
+    <span class="at-who">${a ? avatarOf(a) : html`<span class="av" aria-hidden="true">∑</span>`}<span class="at-name"><b>${name}</b><span class="at-sub">${sub}</span></span></span>
+    <span class="at-today">${pacedText(pc)}</span>${ticks(pc)}
+    <span class="at-q ${pc.short ? 'short' : ''}">${pc.waiting} ${waitingWord}${pc.short ? ` · ${pc.short} short` : ''}</span></a>`;
+  return html`<nav class="at-strip" aria-label="Accounts">
+    ${tile('all', null, all, 'All accounts', `${list.length} ${list.length === 1 ? 'account' : 'accounts'}`)}
+    ${list.map(a => tile(String(a.id), a, paces.get(a.id), a.name, html`${a.provisional ? html`<span class="pill prov">provisional</span>` : ''}${a.handle ? ` @${a.handle}` : a.provisional ? '' : social.isLinked(a) ? 'TikTok, connected' : 'no handle yet'}`))}
+  </nav>`;
+}
+
+// The account's plan, Alina's card of five (vetto-flow, lib/account-plans.js FIELDS), when something is written.
+const PLAN = [['audience', 'For whom'], ['testing', 'What we test'], ['formats', 'Formats'], ['measure', 'How we measure']];
+function planCard(a) {
+  const plan = json(a.plan, {}) || {};
+  if (!PLAN.some(([k]) => plan[k])) return '';
+  return html`<details class="card q-plan"><summary><b>${a.name}: the plan</b></summary><dl>
+    ${PLAN.filter(([k]) => plan[k]).map(([k, label]) => html`<dt>${label}</dt><dd>${plan[k]}</dd>`)}
+    ${a.daily_target ? html`<dt>How often</dt><dd>${a.daily_target} a day</dd>` : ''}</dl></details>`;
+}
+
+// The one next step: the first piece of the first account still short of today's aim, else the first piece. Null with
+// nothing to post.
+function nextOf(items, list, paces) {
+  const withAccount = items.filter(x => x.account);
+  for (const a of list) {
+    const first = withAccount.find(x => x.account.id === a.id);
+    const pc = paces.get(a.id);
+    if (first && pc?.target && pc.today < pc.target) return first;
+  }
+  return withAccount[0] || items[0] || null;
+}
+function nextCard(x, acct, choices) {
+  if (!x) return '';
+  const { p, route, ai, voucher } = x;
+  const f = filesOf(p);
+  const act = mainAction(x, f, { choices, next: true });
+  const on = x.account ? x.account.name : null;
+  const title = act.kind === 'move' ? `Pick an account for #${p.id}`
+    : act.kind === 'paste' ? `Post #${p.id} from the TikTok drafts${on ? ` on ${on}` : ''}`
+    : act.kind === 'share' ? `Share #${p.id}${on ? ` on ${on}` : ''}` : `Post #${p.id}${on ? ` on ${on}` : ''}`;
+  const why = [act.kind === 'paste' ? 'Then paste its link here.' : act.kind === 'move' ? 'Made before the accounts: say where it goes.'
+    : route === 'own' ? 'Own material goes first.' : route === 'original' ? 'Built on another creator\'s video.' : 'AI-made.',
+  ai && act.kind !== 'move' ? 'Turn on the AI label.' : '', voucher ? 'A voucher post.' : '',
+  p.song_kind === 'tiktok' ? `TikTok sound: ${p.song_title}.` : ''].filter(Boolean).join(' ');
+  return html`<section class="card q-next" aria-labelledby="next-h"><div><p class="eyebrow">Next</p><h2 id="next-h">${title}</h2><p class="small muted">${why}</p></div>
+    ${actionButton(x, f, act, { primary: true })}</section>`;
+}
+
+// The queue in one group per account (in the order of the Accounts page), then the pieces with no account yet.
+function queueGroups(queue, choices) {
   const ids = new Set(choices.map(a => a.id));
   const groups = choices.map(a => ({ a, items: queue.filter(x => x.account?.id === a.id) }));
   const none = queue.filter(x => !ids.has(x.account?.id));
-  return [...groups, ...(none.length ? [{ a: null, items: none }] : [])].map(({ a, items }) => ({ a, items, today: todayBy.get(a ? a.id : null) || 0 }));
+  return [...groups, ...(none.length ? [{ a: null, items: none }] : [])];
 }
-const paceText = (n, target) => (target ? `${n} of ${target} today` : `${n} today`);
 
-// A post's numbers, or how long it has waited for them.
-function numbersCell(x) {
-  if (x.numbers) {
-    const m = x.numbers;
-    return html`${posted.metricsText(m)}${m.likes !== null && m.likes !== undefined ? ` · ${Number(m.likes).toLocaleString('en')} likes` : ''}<span class="meta">${m.source.startsWith('typed') ? 'typed' : 'from TikTok'}, ${localTime(m.taken_at)}</span>`;
+// The pick of this request: ?account= (remembered), else the person's last one.
+function pickOf(req, list) {
+  const q = req.query.account;
+  if (q !== undefined) {
+    const v = String(q);
+    const ok = v === 'all' || list.some(a => String(a.id) === v);
+    if (ok) social.rememberPick(req.user?.id, v);
+    return ok ? v : 'all';
   }
-  const h = hoursSince(x.posted_at);
-  return html`<span class="${h !== null && h >= NUMBERS_DUE_H ? 'warn-text' : 'muted'}">no numbers yet${h !== null ? ` · up ${Math.floor(h)} h` : ''}</span>`;
+  const last = social.lastPick(req.user?.id);
+  return last === 'all' || list.some(a => String(a.id) === last) ? last : 'all';
 }
+
+// The page around each tab: the title, the lede of the tab, the tabs with their counts, then the tab.
+function postingPage(req, tab, body, { lead, counts = {}, refresh = 0 } = {}) {
+  return page(req, 'Posting', html`${flash(req)}
+    <link rel="stylesheet" href="/static/units.css">
+    <link rel="stylesheet" href="/static/posting.css?v=${version('posting.css')}">
+    ${pageHead({ title: 'Posting', actions: html`<a class="button" href="/to-post/accounts">Accounts</a>`, lead })}
+    <nav class="tabs posting-tabs" aria-label="Posting">${TABS.map(([href, label]) => html`<a href="${href}" ${tab === href ? raw('aria-current="page"') : ''}>${label}${counts[href] !== undefined ? html`<span class="n">${counts[href]}</span>` : ''}</a>`)}</nav>
+    <div class="posting" data-tab="${tab}">${body}</div>
+    <script src="/static/posting.js?v=${version('posting.js')}" defer></script>`, { refresh });
+}
+// A tab's lede: one short line, and the rest behind an "i" (a pop-up, so it never pushes the page down).
+const ledeOf = (line, more) => html`${line} <button type="button" class="q-info" popovertarget="tip-lede" aria-label="More about this">i</button><span popover id="tip-lede" class="q-tip">${more}</span>`;
+const tabCounts = (queue, recent) => ({ '/to-post': queue.length, '/to-post/posted': recent.length });
+
+// The paces of every account and of all of them together.
+function pacesOf(list, queue) {
+  const todayBy = posted.postedTodayBy();
+  const paces = new Map(list.map(a => [a.id, paceOf(todayBy.get(a.id) || 0, a.daily_target, queue.filter(x => x.account?.id === a.id).length)]));
+  const sum = k => list.reduce((n, a) => n + (paces.get(a.id)[k] || 0), 0);
+  const all = { today: posted.postedToday(), target: sum('target') || null, waiting: queue.length, short: sum('short') };
+  return { paces, all };
+}
+
+posting.get('/posting', requireUser, (req, res) => res.redirect(`/to-post${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`));
 
 posting.get('/to-post', requireUser, (req, res) => {
   const queue = posted.toPost();
   const recent = posted.recent();
   const acct = tiktok.account();
-  const late = recent.filter(x => !x.numbers && hoursSince(x.posted_at) >= NUMBERS_DUE_H).length;
-  const today = posted.postedToday();
   const choices = social.list();
-  const groups = choices.length ? queueGroups(queue, choices, posted.postedTodayBy()) : [];
-  const card = x => queueCard(x, acct, req.user?.id, choices);
-  const nameOf = id => social.get(id)?.name;
-  res.send(page(req, 'To post today', html`${flash(req)}
-    <link rel="stylesheet" href="/static/units.css">
-    ${pageHead({ title: 'To post today', actions: html`<a class="button" href="/to-post/accounts">Accounts</a>`, lead: 'Every finished piece that is not posted yet, in the order to post it: your own material first, then AI-made, then vouchers, then pieces built on another creator\'s video. Posting stays with a person: nothing here posts.' })}
-    <div class="stats">
-      <div class="stat"><b>${today}</b><span>posted today, of the ${AIM} a day</span></div>
-      <div class="stat"><b>${queue.length}</b><span>${queue.length === 1 ? 'piece' : 'pieces'} waiting</span></div>
-      <div class="stat"><b>${late}</b><span>${late === 1 ? 'post' : 'posts'} with no numbers after ${NUMBERS_DUE_H} h</span></div>
-    </div>
-    ${groups.length ? html`<nav class="chips" aria-label="Accounts">${groups.map(g => html`<a href="#account-${g.a ? g.a.id : 'none'}">${g.a ? g.a.name : 'No account yet'} · ${g.a ? `${g.today}${g.a.daily_target ? `/${g.a.daily_target}` : ''} today` : `${g.items.length} waiting`}</a>`)}</nav>` : ''}
-    ${downloadsCard()}
-    <section class="card unit" id="queue"><div class="card-head"><h2>Waiting</h2><span class="small muted">TikTok keeps at most 5 drafts waiting per 24 h. Past that, download the file and post it by hand.</span></div>
-      ${!queue.length ? html`<div class="empty"><p><b>Nothing waiting.</b></p><p>Every finished piece is posted.</p></div>`
-      : groups.length ? groups.map(g => html`<div class="account-group" id="account-${g.a ? g.a.id : 'none'}">
-          <h3>${g.a ? g.a.name : 'No account yet'} <span class="small muted">${g.a ? `${[g.a.handle && `@${g.a.handle}`, social.howText(g.a), paceText(g.today, g.a.daily_target)].filter(Boolean).join(' · ')}` : 'pick the account on each piece, or when you mark it as posted'}</span></h3>
-          ${g.items.length ? html`<div class="unit-grid">${g.items.map(card)}</div>` : html`<p class="small muted">Nothing waiting for ${g.a.name}.</p>`}</div>`)
-      : html`<div class="unit-grid">${queue.map(card)}</div>`}
-    </section>
-    <section class="card" id="posted"><div class="card-head"><h2>Posted in the last 7 days</h2><a class="button" href="/to-post/tonight">Tonight's numbers</a></div>
-      ${recent.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Piece</th><th>Where</th><th>Numbers</th><th></th></tr></thead><tbody>
-        ${recent.map(x => html`<tr><td><a href="/productions/${x.production_id}">#${x.production_id} ${x.title || 'Untitled'}</a><span class="meta">${localTime(x.posted_at)}</span></td>
-          <td>${x.url ? html`<a href="${x.url}" target="_blank" rel="noopener noreferrer">${posted.PLATFORMS[x.platform]}</a>` : posted.PLATFORMS[x.platform]}${nameOf(x.account_id) ? html`<span class="meta">${nameOf(x.account_id)}</span>` : ''}</td>
-          <td>${numbersCell(x)}</td>
-          <td>${x.manual_id || !acct ? html`<details><summary class="small">Type numbers</summary>
-              <form method="post" action="/to-post/${x.production_id}/numbers" class="grid-form metrics"><input type="hidden" name="platform" value="${x.platform}">
-                ${Object.entries(posted.NUMBERS).map(([k, label]) => html`<label>${label}<input name="${k}" inputmode="numeric" maxlength="12"></label>`)}
-                <button>Save</button></form></details>` : html`<span class="small muted">pulled every 6 h</span>`}
-            ${x.manual_id ? html`<form method="post" action="/to-post/posts/${x.manual_id}/remove" onsubmit="return confirm('Not posted after all? The piece goes back to the queue.')"><button class="link small">Not posted</button></form>` : ''}</td></tr>`)}
-      </tbody></table></div>` : html`<p class="muted">Nothing posted in the last 7 days.</p>`}
-    </section>`));
+  const pick = choices.length ? pickOf(req, choices) : 'all';
+  const { paces, all } = pacesOf(choices, queue);
+  const shown = pick === 'all' ? queue : queue.filter(x => String(x.account?.id) === pick);
+  const picked = pick === 'all' ? null : social.get(pick);
+  const none = queue.filter(x => !x.account || x.account.archived_at).length;
+  const row = x => queueRow(x, acct, req.user?.id, choices);
+  const groups = choices.length ? queueGroups(shown, choices).filter(g => g.items.length) : [{ a: null, items: shown, flat: true }];
+  const empty = picked ? html`<div class="card q-empty" role="status"><h3>Nothing waiting for ${picked.name}</h3>
+      <p class="muted">${paces.get(picked.id)?.target ? `It aims for ${picked.daily_target} a day. ` : ''}The next piece for it comes from a save with a plan.</p><a class="button" href="/units">Open the saves</a></div>`
+    : html`<div class="card q-empty" role="status"><h3>Nothing to post</h3><p class="muted">Every finished piece is posted. The next one comes from a save with a plan.</p><a class="button" href="/units">Open the saves</a></div>`;
+  res.send(postingPage(req, '/to-post', html`
+    ${choices.length ? accountStrip('/to-post', pick, choices, paces, all) : html`<div class="stats"><div class="stat"><b>${posted.postedToday()}</b><span>posted today, of the ${AIM} a day</span></div></div>`}
+    ${shown.length ? nextCard(nextOf(shown, choices, paces), acct, choices) : ''}
+    ${picked ? planCard(picked) : ''}
+    ${!shown.length ? empty : html`<div class="q-groups ${picked ? 'solo' : ''}" id="queue"><div class="q-tools"><button type="button" class="button small" data-select aria-pressed="false">Select</button></div>${groups.map(g => html`<section class="q-group" id="account-${g.a ? g.a.id : 'none'}" aria-labelledby="g-${g.a ? g.a.id : 'none'}">
+        ${g.flat ? '' : html`<div class="q-group-h">${avatarOf(g.a)}<h2 id="g-${g.a ? g.a.id : 'none'}">${g.a ? nameOf(g.a) : 'No account yet'}</h2>
+          <span class="small muted">${g.a ? social.howText(g.a) : `Pick an account for ${g.items.length === 1 ? 'this one' : `these ${g.items.length}`}`}</span></div>`}
+        <ul class="card q-list">${g.items.map(row)}</ul></section>`)}</div>`}
+    ${picked && none ? html`<p class="small muted q-none-note">${none} ${none === 1 ? 'piece has' : 'pieces have'} no account yet. <a class="button small" href="/to-post?account=all#account-none">Show them</a></p>` : ''}
+    ${shown.length ? bulkBar(choices, acct) : ''}
+    <p class="small muted q-limit">TikTok keeps at most 5 drafts waiting per 24 h. Past that, download the file and post it by hand.</p>`,
+  { lead: ledeOf('Ready pieces, in posting order. Nothing posts by itself.', 'Own material first, then AI-made, then vouchers, then remakes of other creators\' videos. Each account keeps its own order.'), counts: tabCounts(queue, recent) }));
+});
+
+// The bar for several pieces at once, shown once one is ticked. Without JavaScript it stays under the queue.
+// Sending to the TikTok drafts asks first (a short dialog: how many, the 5-a-day limit, the AI label tick for the
+// AI-made ones). Without JavaScript the button sends them straight away, without the tick, as a single send does.
+const bulkBar = (choices, acct) => html`<form id="bulk" method="post" action="/to-post/bulk" class="bulk-bar" aria-label="Selected pieces">
+  <p class="bulk-top"><b class="bulk-n" aria-live="polite">Tick pieces to act on several at once</b><button type="button" class="link small" data-clear>Clear</button></p>
+  <div class="bulk-acts">
+    <button name="do" value="posted">Mark as posted</button>
+    ${acct ? html`<button name="do" value="drafts" data-ask="bulk-drafts">Send to TikTok drafts</button>` : ''}
+    ${choices.length ? html`<button type="button" popovertarget="bulk-move">Move to…</button>` : ''}
+  </div>
+  ${choices.length ? html`<div popover id="bulk-move" class="q-menu" aria-label="Move the selected pieces to"><p class="q-menu-head">Move the selected pieces to</p>
+    ${choices.map(a => html`<button name="do" value="move:${a.id}" class="q-menu-item">${avatarOf(a)}<span><b>${a.name}</b><small>${social.howText(a)}</small></span></button>`)}</div>` : ''}
+  ${acct ? html`<dialog id="bulk-drafts" class="q-dialog" aria-labelledby="bulk-drafts-h"><h2 id="bulk-drafts-h">Send to the TikTok drafts?</h2>
+    <p class="small" data-ask-n></p>
+    <p class="small muted">TikTok keeps at most 5 drafts waiting per 24 h. A video on an account posted by hand is skipped.</p>
+    <label class="check small bulk-ai"><input type="checkbox" name="ai_label" value="1"> ${ailabel.TICK.replace(' for this post', '')} on the AI-made ones</label>
+    <div class="form-actions"><button name="do" value="drafts" class="q-send">Send</button><button type="button" class="link" data-close>Cancel</button></div></dialog>` : ''}
+</form>`;
+
+// Several pieces at once: marked as posted (their links come later, on Posted), sent to the TikTok drafts, or moved to
+// an account. Each piece is tried on its own; what could not be done is said, piece by piece.
+posting.post('/to-post/bulk', requireUser, async (req, res) => {
+  const ids = [...new Set([req.body?.ids].flat().map(Number).filter(n => Number.isInteger(n) && n > 0))];
+  const act = String(req.body?.do || '');
+  if (!ids.length) return back(res, '/to-post', 'Tick one piece or more first.', true);
+  const done = [], failed = [];
+  const tryEach = async fn => { for (const id of ids) { try { await fn(id); done.push(id); } catch (e) { failed.push(`#${id}: ${e.message}`); } } };
+  const list = xs => xs.map(id => `#${id}`).join(', ');
+  let said = '';
+  if (act.startsWith('move:')) {
+    const a = social.get(act.slice(5));
+    if (!a || a.archived_at) return back(res, '/to-post', 'Pick one of the accounts.', true);
+    await tryEach(id => { if (!production.get(id)) throw new Error('it does not exist.'); social.setPiece(id, a.id); });
+    said = `Moved to ${a.name}: ${list(done)}.`;
+  } else if (act === 'posted') {
+    await tryEach(id => posted.markWithoutLink(id, { userId: req.user.id }));
+    said = `Marked as posted: ${list(done)}. Paste their links on Posted once they are up.`;
+  } else if (act === 'drafts') {
+    await tryEach(async id => {
+      const p = production.get(id);
+      if (!p) throw new Error('it does not exist.');
+      const own = social.pieceAccount(p);
+      if (own && !social.isLinked(own)) throw new Error(`${own.name} is posted by hand.`);
+      await ailabel.sendProduction(id, { tick: req.body?.ai_label === '1', userId: req.user.id, accountId: social.apiOf(own)?.id || null });
+    });
+    said = `Sent to the TikTok drafts: ${list(done)}. Check the notifications in TikTok.`;
+  } else return back(res, '/to-post', 'Pick what to do with them.', true);
+  const msg = [done.length ? said : '', failed.length ? `Not done: ${failed.join(' · ')}` : ''].filter(Boolean).join(' ');
+  back(res, '/to-post', msg, !done.length);
 });
 
 posting.post('/to-post/:id/posted', requireUser, async (req, res) => {
@@ -323,11 +544,11 @@ posting.post('/to-post/:id/posted', requireUser, async (req, res) => {
   try {
     const r = await posted.markPosted(id, req.body?.url, { userId: req.user.id, numbers: req.body || {}, accountId: Number(req.body?.account) || null });
     const where = r.account ? `${r.account.name} (${posted.PLATFORMS[r.platform]})` : posted.PLATFORMS[r.platform];
-    back(res, '/to-post#posted', `#${id} is posted on ${where}.${r.note ? ` ${r.note}` : ''}${r.measured ? ' The first numbers were pulled.' : r.typed ? ' The numbers are saved.' : ' Type its numbers within 48 h.'}`);
+    back(res, '/to-post/posted', `#${id} is posted on ${where}.${r.note ? ` ${r.note}` : ''}${r.measured ? ' The first numbers were pulled.' : r.typed ? ' The numbers are saved.' : ' Type its numbers tonight, at 21:00.'}`);
   } catch (e) { back(res, `/to-post#piece-${id}`, e.message, true); }
 });
 
-// The account a piece is for, set from the queue (vetto-flow sets it at "Make it"); "–" clears it.
+// The account a piece is for, set from the queue (vetto-flow sets it at "Make it"); empty clears it.
 posting.post('/to-post/:id/account', requireUser, (req, res) => {
   const id = Number(req.params.id);
   try {
@@ -337,16 +558,86 @@ posting.post('/to-post/:id/account', requireUser, (req, res) => {
   } catch (e) { back(res, `/to-post#piece-${id}`, e.message, true); }
 });
 
+// ---------------------------------------------------------------- Posted
+// The posts of the last 7 days, newest first, each with its numbers or how long it has waited for them, and its link
+// (a post marked without one gets it here).
+function postedRow(x, acct, accountsById) {
+  const p = production.get(x.production_id);
+  const f = p ? filesOf(p) : { video: null, image: null, zip: null };
+  const a = accountsById.get(x.account_id) || social.get(x.account_id);
+  const typed = Boolean(x.manual_id) || !acct;
+  const h = hoursSince(x.posted_at);
+  const late = !x.numbers && h !== null && h >= NUMBERS_DUE_H;
+  const m = x.numbers;
+  const key = `${x.production_id}-${x.platform}`;
+  const numbers = m ? html`${posted.metricsText(m)}${m.likes !== null && m.likes !== undefined ? ` · ${Number(m.likes).toLocaleString('en')} likes` : ''}<span class="meta">${m.source.startsWith('typed') ? 'typed' : 'from TikTok'}, ${localTime(m.taken_at)}</span>`
+    : html`<span class="${late ? 'warn-text' : 'muted'}">No numbers yet${h !== null ? ` · up ${Math.floor(h)} h` : ''}</span>`;
+  const main = !x.url && x.manual_id ? html`<a class="button" href="#post-${key}" role="button" aria-controls="pkit-${key}" aria-expanded="false" data-act="open">Add link</a>`
+    : !m && typed ? html`<a class="button" href="/to-post/tonight#post-${key}">Add numbers</a>`
+    : x.url ? html`<a class="button" href="${x.url}" target="_blank" rel="noopener noreferrer">Open post</a>` : '';
+  return html`<li class="q-row" id="post-${key}">
+    <span class="q-pic">${p ? poster(p, f) : html`<span class="q-nopic" aria-hidden="true"></span>`}</span>
+    <div class="q-main">
+      <p class="q-title"><span class="q-id">#${x.production_id}</span> <a href="/productions/${x.production_id}" title="${x.title || 'Untitled'}">${x.title || 'Untitled'}</a></p>
+      <p class="q-cap">${[a?.name, posted.PLATFORMS[x.platform], localTime(x.posted_at)].filter(Boolean).join(' · ')}${x.url ? '' : ' · no link yet'}</p>
+      <p class="q-facts">${numbers}</p>
+    </div>
+    <div class="q-acts">${main}<button type="button" class="q-more" popovertarget="pmore-${key}" aria-label="More for #${x.production_id}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg></button></div>
+    <div class="q-kit" id="pkit-${key}">
+      ${x.manual_id ? html`<form method="post" action="/to-post/posts/${x.manual_id}/link" class="stack"><label>${x.url ? 'Change the link' : 'The post\'s link'} <input name="url" id="plink-${key}" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@…/video/… or instagram.com/reel/…"></label>
+        <div class="form-actions"><button>${x.url ? 'Change the link' : 'Add the link'}</button></div></form>` : ''}
+      ${typed ? html`<form method="post" action="/to-post/${x.production_id}/numbers" class="grid-form metrics" id="pnum-${key}"><input type="hidden" name="platform" value="${x.platform}">
+          ${Object.entries(posted.NUMBERS).map(([k, label]) => html`<label>${label}<input name="${k}" inputmode="numeric" maxlength="12"></label>`)}
+          <button>Save the numbers</button></form>` : html`<p class="small muted">Its numbers come from TikTok every 6 hours.</p>`}
+    </div>
+    <div popover id="pmore-${key}" class="q-menu" aria-label="More for #${x.production_id}">
+      ${x.manual_id ? html`<a class="q-menu-item" href="#post-${key}" data-open="post-${key}" data-focus="plink-${key}"><span class="av" aria-hidden="true">↗</span><span><b>${x.url ? 'Change the link' : 'Add the link'}</b><small>So its numbers can be found</small></span></a>` : ''}
+      ${typed ? html`<a class="q-menu-item" href="#post-${key}" data-open="post-${key}" data-focus="pnum-${key}"><span class="av" aria-hidden="true">#</span><span><b>Type its numbers</b><small>From the app</small></span></a>` : ''}
+      <a class="q-menu-item" href="/productions/${x.production_id}"><span class="av" aria-hidden="true">→</span><span><b>Open the piece</b><small>Its page, its versions</small></span></a>
+      ${x.manual_id ? html`<form method="post" action="/to-post/posts/${x.manual_id}/remove" onsubmit="return confirm('Not posted after all? The piece goes back to the queue.')"><button class="q-menu-item"><span class="av" aria-hidden="true">↺</span><span><b>Not posted</b><small>Back to the queue</small></span></button></form>` : ''}
+    </div>
+  </li>`;
+}
+
+posting.get('/to-post/posted', requireUser, (req, res) => {
+  const queue = posted.toPost();
+  const recent = posted.recent();
+  const acct = tiktok.account();
+  const choices = social.list();
+  const pick = choices.length ? pickOf(req, choices) : 'all';
+  const shown = pick === 'all' ? recent : recent.filter(x => String(x.account_id) === pick);
+  const late = shown.filter(x => !x.numbers && hoursSince(x.posted_at) >= NUMBERS_DUE_H).length;
+  const noLink = shown.filter(x => x.manual_id && !x.url).length;
+  const byId = new Map(social.list({ archived: true }).map(a => [a.id, a]));
+  const { paces, all } = pacesOf(choices, queue);
+  const postedBy = new Map(choices.map(a => [a.id, recent.filter(x => x.account_id === a.id).length]));
+  for (const a of choices) paces.set(a.id, { ...paces.get(a.id), waiting: postedBy.get(a.id), short: 0 });
+  res.send(postingPage(req, '/to-post/posted', html`
+    ${choices.length ? accountStrip('/to-post/posted', pick, choices, paces, { ...all, waiting: recent.length, short: 0 }, { waitingWord: 'this week' }) : ''}
+    ${late || noLink ? html`<p class="q-alert" role="status">${[late && `${late} ${late === 1 ? 'post has' : 'posts have'} no numbers after ${NUMBERS_DUE_H} h`, noLink && `${noLink} ${noLink === 1 ? 'post has' : 'posts have'} no link yet`].filter(Boolean).join(' · ')}.</p>` : ''}
+    ${shown.length ? html`<ul class="card q-list" id="posted">${shown.map(x => postedRow(x, acct, byId))}</ul>`
+    : html`<div class="card q-empty" role="status"><h3>Nothing posted in the last 7 days</h3><p class="muted">Posted pieces show here with their views and shares, per account.</p></div>`}`,
+  { lead: ledeOf('The last 7 days and their numbers.', 'TikTok numbers come by themselves every 6 hours. The others are typed tonight, at 21:00, on Numbers.'), counts: tabCounts(queue, recent) }));
+});
+
 posting.post('/to-post/:id/numbers', requireUser, (req, res) => {
   try {
     const saved = posted.typeNumbers(req.params.id, req.body?.platform, req.body || {});
-    back(res, '/to-post#posted', saved ? 'Numbers saved.' : 'Type at least one number.', !saved);
-  } catch (e) { back(res, '/to-post#posted', e.message, true); }
+    back(res, '/to-post/posted', saved ? 'Numbers saved.' : 'Type at least one number.', !saved);
+  } catch (e) { back(res, '/to-post/posted', e.message, true); }
+});
+
+// The link of a post marked without one (or a new link for it).
+posting.post('/to-post/posts/:postId/link', requireUser, async (req, res) => {
+  try {
+    const r = await posted.addLink(req.params.postId, req.body?.url);
+    back(res, '/to-post/posted', `#${r.productionId} has its link${r.account ? ` on ${r.account.name}` : ''}.${r.note ? ` ${r.note}` : ''}${r.measured ? ' The first numbers were pulled.' : ''}`);
+  } catch (e) { back(res, '/to-post/posted', e.message, true); }
 });
 
 posting.post('/to-post/posts/:postId/remove', requireUser, (req, res) => {
   const m = posted.unmark(req.params.postId);
-  back(res, m ? `/to-post#piece-${m.production_id}` : '/to-post', m ? `#${m.production_id} is back in the queue.` : 'That post was already removed.', !m);
+  back(res, m ? `/to-post#piece-${m.production_id}` : '/to-post/posted', m ? `#${m.production_id} is back in the queue.` : 'That post was already removed.', !m);
 });
 
 // ---------------------------------------------------------------- accounts
@@ -356,7 +647,8 @@ const accountFields = (a = {}) => html`
   <label>Name <input name="name" required maxlength="40" value="${a.name || ''}" placeholder="Meme"></label>
   <label>Handle <input name="handle" maxlength="31" value="${a.handle ? `@${a.handle}` : ''}" placeholder="@ (from the first post's link)"></label>
   <label>Posts a day <input name="daily_target" inputmode="numeric" maxlength="2" value="${a.daily_target ?? ''}" placeholder="e.g. 2"></label>
-  <label>App Store code (ct) <input name="ct" maxlength="40" value="${a.ct || ''}" placeholder="e.g. meme"></label>`;
+  <label>App Store code (ct) <input name="ct" maxlength="40" value="${a.ct || ''}" placeholder="e.g. meme"></label>
+  <label class="check span2"><input type="hidden" name="provisional" value="0"><input type="checkbox" name="provisional" value="1" ${a.provisional ? raw('checked') : ''}> The name is provisional: not chosen yet</label>`;
 
 posting.get('/to-post/accounts', requireUser, (req, res) => {
   const rows = social.list({ archived: true });
@@ -365,10 +657,10 @@ posting.get('/to-post/accounts', requireUser, (req, res) => {
   const apiSelect = a => html`<label class="span2">TikTok connection <select name="tiktok_account_id"><option value="">None: posted by hand</option>
     ${apis.map(x => html`<option value="${x.id}" ${x.id === a.tiktok_account_id ? raw('selected') : ''}>${accounts.label(x)}</option>`)}</select></label>`;
   res.send(page(req, 'Accounts', html`${flash(req)}
-    ${pageHead({ back: ['/to-post', 'To post today'], title: 'Accounts', lead: 'The accounts the pieces are posted on. An account needs no TikTok connection: its posts are marked on To post today and their numbers typed. A TikTok account connected on the TikTok page can be linked here, so its drafts go there and its numbers are pulled.' })}
+    ${pageHead({ back: ['/to-post', 'Posting'], title: 'Accounts', lead: 'The accounts the pieces are posted on. An account needs no TikTok connection: its posts are marked on Posting and their numbers typed. A TikTok account connected on the TikTok page can be linked here, so its drafts go there and its numbers are pulled.' })}
     <section class="card" id="accounts"><h2>Accounts</h2>
       ${rows.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Account</th><th>Where</th><th class="num">Today</th><th>ct</th><th></th></tr></thead><tbody>
-        ${rows.map(a => html`<tr id="account-${a.id}" class="${a.archived_at ? 'muted' : ''}"><td><b>${a.name}</b><span class="meta">${a.handle ? `@${a.handle}` : 'no handle yet'}</span></td>
+        ${rows.map(a => html`<tr id="account-${a.id}" class="${a.archived_at ? 'muted' : ''}"><td><b>${a.name}</b>${a.provisional ? html` <span class="pill">provisional</span>` : ''}<span class="meta">${a.handle ? `@${a.handle}` : 'no handle yet'}</span></td>
           <td>${a.archived_at ? 'archived' : social.howText(a)}</td>
           <td class="num">${todayBy.get(a.id) || 0}${a.daily_target ? ` / ${a.daily_target}` : ''}</td>
           <td>${a.ct ? html`<code>${a.ct}</code>` : '–'}</td>
@@ -384,7 +676,7 @@ posting.get('/to-post/accounts', requireUser, (req, res) => {
         <label>Platform <select name="platform">${Object.entries(social.PLATFORMS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select></label>
         <div class="form-actions span2"><button class="primary">Add the account</button></div>
       </form>
-      <p class="small muted">The handle can stay empty: the first post marked with a link from this account fills it in. Posts a day is the pace shown on To post today; the account's plan will set it later.</p>
+      <p class="small muted">The handle can stay empty: the first post marked with a link from this account fills it in. Posts a day is the pace shown on Posting; the account's plan can set it too.</p>
     </section>`));
 });
 
@@ -432,14 +724,13 @@ function tonightPage(req, { values = {}, error = '' } = {}) {
   const accs = social.list();
   const val = (k, fallback = '') => (values[k] !== undefined ? values[k] : fallback);
   const field = (name, label, hint, value = '') => html`<label>${label}<input name="${name}" inputmode="numeric" maxlength="12" value="${val(name, value)}" placeholder="${hint || ''}"></label>`;
-  return page(req, 'Tonight\'s numbers', html`${flash(req)}${error ? html`<div class="flash bad">${error}</div>` : ''}
-    ${pageHead({ back: ['/to-post', 'To post today'], title: 'Tonight\'s numbers', lead: 'The day\'s numbers, read from the apps, in one go: each post typed by hand, then each account. Grey is the last number typed. Leave a field empty when you do not know it.' })}
+  return postingPage(req, '/to-post/tonight', html`${error ? html`<div class="flash bad" role="alert">${error}</div>` : ''}
     <form method="post" action="/to-post/tonight" class="stack">
       <section class="card" id="posts"><h2>Posts</h2>
         ${posts.length ? posts.map(x => {
           const m = x.numbers;
           const known = posted.lastKnown(x.production_id, x.platform);
-          return html`<div class="tonight-row"><p><a href="/productions/${x.production_id}">#${x.production_id} ${x.title || 'Untitled'}</a>
+          return html`<div class="tonight-row" id="post-${x.production_id}-${x.platform}"><p><a href="/productions/${x.production_id}">#${x.production_id} ${x.title || 'Untitled'}</a>
             <span class="small muted">${[posted.PLATFORMS[x.platform], social.get(x.account_id)?.name, `posted ${localTime(x.posted_at)}`, m ? `last typed ${localTime(m.taken_at)}` : 'no numbers yet'].filter(Boolean).join(' · ')}</span></p>
             <div class="grid-form metrics" style="${THREE}">${Object.entries(POST_FIELDS).map(([k, label]) => field(`${postKey(x)}${k}`, label, fmt(known?.[k])))}</div></div>`;
         }) : html`<p class="muted">No post made by hand in the last 7 days. TikTok posts linked through the API are pulled every 6 hours.</p>`}
@@ -453,7 +744,8 @@ function tonightPage(req, { values = {}, error = '' } = {}) {
         }) : html`<p class="muted">No account yet: add them on <a href="/to-post/accounts">Accounts</a>.</p>`}
       </section>
       <div class="form-actions"><button class="primary">Save tonight's numbers</button></div>
-    </form>`);
+    </form>
+    ${downloadsCard()}`, { lead: ledeOf('Tonight\'s numbers, in one go. Empty is not 0.', 'Type them at 21:00, from each app: each post typed by hand, then each account. Grey is the last number typed. A day typed again replaces that day.'), counts: tabCounts(posted.toPost(), posted.recent()) });
 }
 
 posting.get('/to-post/tonight', requireUser, (req, res) => res.send(tonightPage(req, { values: { day: req.query.day } })));

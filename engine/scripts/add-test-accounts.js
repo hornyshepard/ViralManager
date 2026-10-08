@@ -1,5 +1,5 @@
 // Adds the 4 TikTok accounts of October's test (Dumitru and Alina, 8 Oct 2026): FeedMe, which exists and is connected,
-// and 3 new ones whose names are not chosen yet, so they are provisional and can be renamed on To post → Accounts.
+// and 3 new ones whose names are not chosen yet, so they are marked provisional and can be renamed on Posting → Accounts.
 // Each has its App Store campaign code (ct) for the link in bio, and the posts a day of the plan's starting pace
 // (PLAN-CONTURI.md: FeedMe 1, Dublura 1-2, Meme 2-3, Alina 1-2; the higher number is the aim). The handles stay empty:
 // the first post marked with a link from each account fills it in. FeedMe is linked to the connected TikTok account
@@ -18,9 +18,9 @@ import * as tiktok from '../lib/tiktok.js';
 
 const TEST_ACCOUNTS = [
   { name: 'FeedMe', ct: 'feedme', daily_target: 1, api: 'FeedMe' },
-  { name: 'Dublura', ct: 'dublura', daily_target: 2 },
-  { name: 'Meme', ct: 'meme', daily_target: 3 },
-  { name: 'Alina', ct: 'alina', daily_target: 2 },
+  { name: 'Dublura', ct: 'dublura', daily_target: 2, provisional: true },
+  { name: 'Meme', ct: 'meme', daily_target: 3, provisional: true },
+  { name: 'Alina', ct: 'alina', daily_target: 2, provisional: true },
 ];
 
 const args = process.argv.slice(2);
@@ -56,7 +56,7 @@ if (!apply) { console.log(`\nDry run: nothing changed. ${todo.length ? 'Add --ap
 if (!todo.length) { console.log('Nothing to add.'); process.exit(0); }
 console.log(`\nBackup: ${backup('test-accounts')}`);
 for (const { t, have, api, link } of todo) {
-  const id = have ? have.id : social.add({ name: t.name, platform: 'tiktok', ct: t.ct, daily_target: t.daily_target });
+  const id = have ? have.id : social.add({ name: t.name, platform: 'tiktok', ct: t.ct, daily_target: t.daily_target, provisional: t.provisional ? '1' : '0' });
   if (link) social.linkApi(id, api.id);
   console.log(`  ${have ? 'Linked' : 'Added'}: ${t.name} (#${id})`);
 }

@@ -26,6 +26,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS social_accounts (
   created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, archived_at TEXT)`);
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS social_accounts_handle ON social_accounts (platform, handle) WHERE handle IS NOT NULL');
 addColumn('productions', 'account_id', 'INTEGER');
+// A name not chosen yet (Dublura, Meme and Alina of the October test): every page marks it the same way, "provisional",
+// until someone unticks it on the Accounts page.
+addColumn('social_accounts', 'provisional', 'INTEGER');
+// The account each person last picked on Posting (routes/posting.js): the page opens there, "All" is one click away.
+// `pick` is an account's id, "all", or "none" (the pieces with no account yet).
+db.exec('CREATE TABLE IF NOT EXISTS social_account_picks (user_id INTEGER PRIMARY KEY, pick TEXT NOT NULL, at TEXT DEFAULT CURRENT_TIMESTAMP)');
 
 export const PLATFORMS = { tiktok: 'TikTok', instagram: 'Instagram' };
 const aPlatform = p => `${p === 'instagram' ? 'an' : 'a'} ${PLATFORMS[p] || p}`;
@@ -97,6 +103,8 @@ function fieldsOf(body, { partial = false } = {}) {
     if (ct && !/^[a-z0-9_-]{1,40}$/.test(ct)) throw new Error('The campaign code (ct) has only letters, digits, "-" and "_".');
     out.ct = ct || null;
   }
+  // A tick box: the form sends a hidden "0" before it, so the last value wins.
+  if (!partial || has('provisional')) out.provisional = [body.provisional].flat().pop() === '1' || body.provisional === true ? 1 : 0;
   return out;
 }
 
@@ -116,8 +124,8 @@ export function add(body = {}, userId = null) {
   const f = fieldsOf(body);
   checkFree(f);
   const pos = one('SELECT COALESCE(MAX(position), 0) + 1 AS n FROM social_accounts').n;
-  return Number(run(`INSERT INTO social_accounts (name, platform, handle, daily_target, ct, position, created_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?)`, f.name, f.platform, f.handle, f.daily_target, f.ct, pos, userId).lastInsertRowid);
+  return Number(run(`INSERT INTO social_accounts (name, platform, handle, daily_target, ct, provisional, position, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, f.name, f.platform, f.handle, f.daily_target, f.ct, f.provisional, pos, userId).lastInsertRowid);
 }
 
 // The fields sent are changed (name, handle, posts a day, ct); the platform stays.
@@ -149,6 +157,20 @@ export function linkApi(id, tiktokAccountId) {
 // Archived: out of the lists and the choices; its pieces and posts keep its name. Restore brings it back.
 export const archive = id => run('UPDATE social_accounts SET archived_at = CURRENT_TIMESTAMP WHERE id = ? AND archived_at IS NULL', Number(id)).changes > 0;
 export const restore = id => run('UPDATE social_accounts SET archived_at = NULL WHERE id = ?', Number(id)).changes > 0;
+
+// The account a person last picked on Posting: an active account's id (as a string), "none", or "all" (the default,
+// also when the account picked last was archived since).
+export function lastPick(userId) {
+  const p = userId ? one('SELECT pick FROM social_account_picks WHERE user_id = ?', Number(userId))?.pick : null;
+  if (p === 'none') return 'none';
+  const a = /^\d+$/.test(String(p || '')) ? get(p) : null;
+  return a && !a.archived_at ? String(a.id) : 'all';
+}
+export function rememberPick(userId, pick) {
+  if (!userId) return;
+  run(`INSERT INTO social_account_picks (user_id, pick, at) VALUES (?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT (user_id) DO UPDATE SET pick = excluded.pick, at = excluded.at`, Number(userId), String(pick));
+}
 
 // The account a piece is made for (vetto-flow sets it at "Make it"; /to-post sets it too). Null clears it.
 export function setPiece(productionId, accountId) {
