@@ -17,6 +17,8 @@ import { generateBox, batchBox, requestOf, confirmed, TICK } from './pictures.js
 import { spawn } from '../lib/jobs.js';
 import { statusPill, lookPicker, textView } from './productions.js';
 import { isLook, pieceLook, look as lookNamed } from '../lib/text-looks.js';
+import { pickedAccount, accountLine } from './account-plans.js';
+import * as plans from '../lib/account-plans.js';
 
 export const carousels = Router();
 const back = (res, url, msg, bad = false) => {
@@ -177,6 +179,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
     ${flash(req)}
     ${pageHead({ back: item ? [`/radar/${item.id}`, `Radar #${item.id}`] : ['/productions', 'Productions'], title: p.title || `Carousel #${p.id}`, pill: statusPill(p),
       lead: `Carousel · ${slides.length} slides · ${p.frame || '3:4'} · drawn on this laptop, free` })}
+    ${p.account_id ? html`<p class="small piece-account">For ${accountLine(p)}</p>` : ''}
     ${running ? html`<section class="card"><p class="warn-text" role="status"><b>Drawing:</b> ${p.stage || 'starting'}…</p></section>` : ''}
     ${p.status === 'error' && p.error ? html`<section class="card"><p class="bad-text">${p.error}</p></section>` : ''}
     ${resultView(p)}
@@ -215,9 +218,13 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
 carousels.post('/productions/carousel', requireUser, (req, res) => {
   const from = req.body.radar_item_id ? `/radar/${Number(req.body.radar_item_id)}` : '/productions';
   try {
+    // Made for an account when the form names one: it keeps the account and starts in its look and branding.
+    const account = pickedAccount(req.body);
+    const start = plans.forNewPiece(account?.id, req.body);
     const id = carousel.create({ radarItemId: req.body.radar_item_id || null, adaptation: req.body.adaptation ?? null, count: req.body.count,
       title: req.body.title, userId: req.user.id });
-    back(res, `/productions/${id}`, 'Add the pictures and the words, then draw the slides.');
+    if (account) plans.applyTo(id, account.id, { look: start.look, branding: start.branding });
+    back(res, `/productions/${id}`, `${account ? `For ${account.name}. ` : ''}Add the pictures and the words, then draw the slides.`);
   } catch (e) { back(res, from, e.message, true); }
 });
 
