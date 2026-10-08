@@ -15,6 +15,7 @@ ol.beats li:last-child { border-bottom: 0; }
 .piece p { margin: 0; }
 .piece.variant { border-top: 2px solid var(--line-strong); }
 .piece-title { font-weight: 500; text-decoration: none; }
+@media (pointer: coarse) { .piece-title { display: inline-flex; align-items: center; min-height: 44px; } }
 .piece-media { width: 100%; height: auto; aspect-ratio: 9 / 16; object-fit: contain; border-radius: var(--r); background: var(--sunken); display: block; }
 .piece-cover { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: var(--r); }
 .piece-cover .pill { position: absolute; left: var(--s2); bottom: var(--s2); background: rgba(0, 0, 0, .72); color: #fff; }

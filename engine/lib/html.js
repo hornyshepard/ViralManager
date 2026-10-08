@@ -18,7 +18,7 @@ const WORDMARK = brandSvg('wordmark.svg');
 const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
 
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
-const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/swap.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
+const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/swap.js', 'fx/cmdk.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
 const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
@@ -63,56 +63,57 @@ const STATUS = {
 export const statusLabel = s => STATUS[s]?.[0] || s;
 export const statusPill = s => html`<span class="pill ${STATUS[s]?.[1] || 'muted'}">${statusLabel(s)}</span>`;
 
-// The sections of the content flow, as plain links: one click to any of them, the current one marked.
-// Radar, Content units, To post today and Downloads are the flow in its order (save, make, post, count); Brand brain is
-// what they draw on. To post today and Downloads (routes/posting.js) are single pages, so they have no hover preview.
-// The pages inside a section are tabs on its pages (Radar: saves, tensions, patterns...). Settings sit in the account menu.
-const NAV = [['radar', '/radar', 'Radar'], ['units', '/units', 'Content units'], ['post', '/to-post', 'To post today'],
-  ['downloads', '/downloads', 'Downloads'], ['brand', '/brand', 'Brand brain']];
-// The sprint tests are not part of the content flow: Sprints, Gates, Learnings and Drops sit in one folded "Tests" menu
-// after it (6 Oct 2026). Anyone but Dumitru votes at Gate 2, so their Gates link opens the panel.
+// The menu (Option B, approved 8 Oct 2026): five places, in the order of the work. Now is what needs you today; Radar
+// what the team saved; Ideas each save and everything made from it (the old "Content units"); Posting what is ready to
+// post and the numbers (To post today, Downloads); Brand brain what they all draw on. The old addresses stay: only the
+// words and the links changed. The pages inside a place are tabs on its pages (Radar: Saves · Patterns · Feelings ·
+// Accounts). "+ Create" starts something new; search (⌘K) jumps to any page, save or piece; settings and the sprint
+// tests sit in the account menu. On a phone and a tablet (under 1024 px) the five places are a bar at the bottom.
+const ICON_PATHS = {
+  now: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  radar: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/>',
+  ideas: '<path d="M9 17.5h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.6.9.6 1.4v.3h6v-.3c0-.5.2-1 .6-1.4A6 6 0 0 0 12 3Z"/>',
+  posting: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
+  brand: '<path d="M12 3.5l2.1 5.4 5.4 2.1-5.4 2.1L12 18.5l-2.1-5.4L4.5 11l5.4-2.1Z"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  film: '<rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 3.5v17M16 3.5v17M4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4"/>',
+  download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/>',
+  chart: '<path d="M5 19V5M5 19h14M9 15v-3M13 15V9M17 15v-6"/>',
+  user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+};
+// One drawn set on a 24 px grid; CSS sets the stroke, so 20 px and 16 px both read as 1.5 px.
+export const icon = (name, cls = '') => raw(`<svg class="ico${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICON_PATHS[name] || ''}</svg>`);
+const PLACES = [['now', '/', 'Now', 'Now'], ['radar', '/radar', 'Radar', 'Radar'], ['ideas', '/units', 'Ideas', 'Ideas'],
+  ['posting', '/to-post', 'Posting', 'Posting'], ['brand', '/brand', 'Brand brain', 'Brand']];
+// "+ Create": the three ways something new starts. Drop footage is Alina's own clips, straight to editing (#91).
+const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Instagram link'],
+  ['/footage', 'film', 'Drop footage', 'Your own clips, straight to editing'],
+  ['/radar/download', 'download', 'Download a video', 'Without the watermark']];
+// The sprint tests are not part of the content flow: Sprints, Gates, Learnings and Drops sit in the account menu
+// (Dumitru, 7 Oct 2026). Anyone but Dumitru votes at Gate 2, so their Gates link opens the panel.
 const TESTS = admin => [['sprints', '/sprints', 'Sprints', 'Core message, rules and concepts.'],
   ['gates', admin ? '/gates' : '/gates/panel', 'Gates', admin ? 'Does it sound like FeedMe? Gate 1 and 2.' : 'The panel votes on what passed.'],
   ['learnings', '/learnings', 'Learnings', 'What each closed sprint taught.'], ['drops', '/drops', 'Drops', 'Merch reservations for the winners.']];
-const ACCOUNT = [['/connect', 'TikTok'], ['/account', 'Password'], ['/help', 'Glossary'], ['/design', 'Design system']];
-const ADMIN_ACCOUNT = [['/admin/users', 'Users'], ['/admin/doctor', 'This machine']];
+const ACCOUNT = admin => [['/connect', 'TikTok'], ['/radar/shortcut', 'iOS Shortcut'], ['/account', 'Password'], ['/help', 'Glossary'],
+  ...(admin ? [['/design', 'Design system'], ['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
 const testOf = path => (/^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
   : /^\/learnings/.test(path) ? 'learnings' : /^\/drops/.test(path) ? 'drops' : null);
-const sectionOf = path => (testOf(path) ? 'tests' : /^\/radar/.test(path) ? 'radar' : /^\/(units|productions|library)/.test(path) ? 'units'
-  : /^\/to-post(\/|$)/.test(path) ? 'post' : /^\/downloads(\/|$)/.test(path) ? 'downloads'
-  : /^\/brand(\/|$)/.test(path) ? 'brand' : /^\/(connect|design|help|account|admin)/.test(path) ? 'account' : 'home');
+export const placeOf = path => (testOf(path) ? null : /^\/(radar|footage|batch)(\/|$)/.test(path) ? 'radar'
+  : /^\/(units|productions|library|statics|carousels)(\/|$)/.test(path) ? 'ideas'
+  : /^\/(to-post|downloads)(\/|$)/.test(path) ? 'posting' : /^\/brand(\/|$)/.test(path) ? 'brand'
+  : path === '/' ? 'now' : null);
+// The ⌘K list before anything is typed: the places, the Radar tabs, what can be started. Saves and pieces come from
+// /search.json on the first open (routes/vetto.js), so the page itself stays light.
+const JUMPS = [
+  ['Go to', [...PLACES.map(([id, href, label]) => [href, id, label, '']),
+    ['/radar/patterns', 'radar', 'Radar · Patterns', ''], ['/radar/tensions', 'radar', 'Radar · Feelings', ''], ['/radar/brands', 'radar', 'Radar · Accounts', ''],
+    ['/to-post/accounts', 'posting', 'Posting · Accounts', ''], ['/downloads', 'posting', 'Posting · Downloads', ''], ['/help', 'user', 'Glossary', '']]],
+  ['Do', [...CREATE, ['/to-post/tonight', 'chart', 'Type tonight’s numbers', 'Views, followers and vouchers, per account']]],
+];
 const CHEVRON = raw('<svg class="chev" width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3"/></svg>');
-
-// Hover previews (after the Halden nav): with a mouse, a section's pages appear in one container that morphs between sections.
-// Only a shortcut: the section links still open their page on click, and every page in a preview is also a tab on that section.
-function menus() {
-  const rules = all('SELECT id, section FROM brand_rules ORDER BY position LIMIT 7');
-  return {
-    radar: { kind: 'media', items: [
-      ['/radar', 'Saves', 'What the team saved from TikTok and Instagram.', 'rosette'],
-      ['/radar/tensions', 'Tensions', 'What people feel, grouped weekly.', 'flow'],
-      ['/radar/patterns', 'Patterns', 'Labels and numbers, side by side.', 'tiles'],
-      ['/radar/brands', 'Accounts', 'Studied accounts and comparisons.', 'ripple'],
-      ['/radar/download', 'Download', 'Any TikTok or Instagram video, without the watermark.', 'download'],
-    ] },
-    units: { kind: 'rows', items: [
-      ['/units', 'Content units', 'Each Radar save and everything made from it.'],
-      ['/productions', 'Productions', 'The videos and statics, with what they cost.'],
-      ['/library', 'Ads library', 'Winning ads to learn from, by pattern.'],
-    ] },
-    // The rules by name only: no status marker, so nothing reads as a row still to confirm or fill (5 Oct 2026).
-    brand: rules.length ? { kind: 'toc', items: rules.map(r => [`/brand#rule-${r.id}`, r.section]) } : null,
-  };
-}
-function panel(id, m) {
-  const head = html`class="dd-panel p-${m.kind}" id="p-${id}" data-panel="${id}"`;
-  if (m.kind === 'media') return html`<div ${head}>
-    <div class="d-list">${m.items.map(([href, label, desc], i) => html`<a class="d-item ${i === 0 ? 'is-active' : ''}" data-img="${i}" href="${href}"><strong>${label}</strong><span>${desc}</span></a>`)}</div>
-    <div class="d-media" aria-hidden="true">${m.items.map(([, , , art], i) => html`<i class="${i === 0 ? 'is-active' : ''}" data-img="${i}" data-art="${art}"></i>`)}</div>
-  </div>`;
-  if (m.kind === 'toc') return html`<div ${head}>${m.items.map(([href, label]) => html`<a class="r-link" href="${href}">${label}</a>`)}</div>`;
-  return html`<div ${head}>${m.items.map(([href, label, desc]) => html`<a class="d-item" href="${href}"><strong>${label}</strong><span>${desc}</span></a>`)}</div>`;
-}
 
 // A person's avatar: the initial on a neutral disc (Option B: identity by name and letter, never by colour).
 // Rendered with the page, so the bar never shifts.
@@ -135,7 +136,7 @@ export function gateTabs() {
 
 // Tabs for the pages of one section. Quiet, one row, scrolls on a phone.
 export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/tensions', 'Tensions'], ['/radar/patterns', 'Patterns'], ['/radar/brands', 'Accounts'], ['/radar/download', 'Download'], ['/radar/shortcut', 'iOS Shortcut']];
-export const UNIT_TABS = [['/units', 'Content units'], ['/productions', 'Productions'], ['/library', 'Ads library']];
+export const UNIT_TABS = [['/units', 'Ideas'], ['/productions', 'Productions'], ['/library', 'Ads library']];
 export const LEARN_TABS = [['/learnings', 'Learnings'], ['/drops', 'Drops']];
 export const sprintTabs = s => [[`/sprints/${s.id}`, `Sprint ${s.number}`], [`/sprints/${s.id}/lab`, 'Lab']];
 export function tabs(list, path) {
@@ -273,11 +274,11 @@ export function page(req, title, body, { refresh = 0, bare = false, auth = false
   const path = req.path;
   const ASSET_V = assetV();
   const admin = user?.role === 'admin';
-  const section = sectionOf(path);
+  const place = placeOf(path);
   const test = testOf(path);
   const tests = TESTS(admin);
-  const menu = user && !bare && !auth && !landing ? menus() : {};
-  const account = admin ? [...ACCOUNT, ...ADMIN_ACCOUNT] : ACCOUNT;
+  const account = ACCOUNT(admin);
+  const here = href => (path === href ? raw('aria-current="page"') : '');
   return String(html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -302,33 +303,34 @@ ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><m
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
 <header class="header" id="header">
   <div class="topbar">
-    <a class="logo" href="/" aria-label="Vetto, home">${raw(WORDMARK)}</a>
-    <nav class="desktop-nav" aria-label="Main">
-      <ul class="links">${NAV.map(([id, href, label]) => html`<li><a class="nav-link ${section === id ? 'on' : ''}" href="${href}" ${menu[id] ? raw(`data-menu="${id}"`) : ''} ${section === id ? raw('aria-current="true"') : ''}>${label}</a></li>`)}
-        <li><details class="nav-more"><summary class="nav-link ${section === 'tests' ? 'on' : ''}">Tests${CHEVRON}</summary>
-          <div class="nav-more-menu"><p>The sprint tests. Not part of the content flow.</p>${tests.map(([id, href, label, desc]) => html`<a href="${href}" ${test === id ? raw('aria-current="page"') : ''}><strong>${label}</strong><span>${desc}</span></a>`)}</div></details></li></ul>
-      <div class="dd" id="dd">${NAV.filter(([id]) => menu[id]).map(([id]) => panel(id, menu[id]))}</div>
-    </nav>
+    <a class="logo" href="/" aria-label="Vetto, go to Now">${raw(WORDMARK)}</a>
+    <nav class="topnav" aria-label="Main">${PLACES.map(([id, href, label]) => html`<a class="nav-link ${place === id ? 'on' : ''}" href="${href}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${icon(id, 's16')}<span>${label}</span></a>`)}</nav>
     <div class="actions">
       ${banner.length ? html`<a class="demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed."><i aria-hidden="true"></i>Demo</a>` : ''}
-      ${user ? html`<a class="button primary cta" href="/radar?add=1">Save a video</a>` : ''}
-      ${user ? html`<details class="acct"><summary aria-label="Account">${avatar(user.name)}<span class="acct-name">${user.name}</span>${CHEVRON}</summary>
-        <div class="acct-menu">${account.map(([href, label]) => html`<a href="${href}">${label}</a>`)}
+      ${user ? html`<button type="button" class="quiet search-btn" data-cmdk aria-label="Search, or go to a page, a save or a piece" aria-keyshortcuts="Meta+K Control+K" aria-haspopup="dialog">${icon('search')}<span>Search</span><kbd aria-hidden="true">⌘K</kbd></button>
+      <details class="menu create"><summary class="button" aria-label="Create">${icon('plus')}<span>Create</span></summary>
+        <div class="menu-pop">${CREATE.map(([href, ico, label, sub]) => html`<a href="${href}" ${here(href)}>${icon(ico)}<span><b>${label}</b><small>${sub}</small></span></a>`)}</div></details>
+      <details class="menu acct"><summary aria-label="Account: ${user.name}. Tests and settings are here">${avatar(user.name)}<span class="acct-name">${user.name}</span>${CHEVRON}</summary>
+        <div class="menu-pop acct-menu">
+          <p class="menu-h">Tests <small>Not part of the content flow</small></p>
+          ${tests.map(([id, href, label]) => html`<a href="${href}" ${test === id ? raw('aria-current="page"') : ''}>${label}</a>`)}
+          <hr>${account.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
           <form method="post" action="/logout"><button class="link">Log out</button></form></div></details>` : ''}
-      <button type="button" class="menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="sheet"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path class="l1" d="M2 5.5h12"/><path class="l2" d="M2 10.5h12"/></svg></button>
     </div>
   </div>
-  <div class="sheet" id="sheet">
-    <a href="/" ${section === 'home' ? raw('aria-current="true"') : ''}>Home</a>
-    ${NAV.map(([id, href, label]) => html`<a href="${href}" ${section === id ? raw('aria-current="true"') : ''}>${label}</a>`)}
-    <details class="sheet-more" ${section === 'tests' ? raw('open') : ''}><summary>Tests${CHEVRON}</summary>${tests.map(([id, href, label]) => html`<a href="${href}" ${test === id ? raw('aria-current="true"') : ''}>${label}</a>`)}</details>
-    <h3>Account</h3>${account.map(([href, label]) => html`<a href="${href}">${label}</a>`)}
-    ${user ? html`<form method="post" action="/logout" class="sheet-out">${avatar(user.name)}<span>${user.name}</span><button class="link">Log out</button></form>` : ''}
-  </div>
 </header>
-<main id="main" tabindex="-1">${body}</main>`}
+<main id="main" tabindex="-1">${body}</main>
+${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , short]) => html`<a href="${href}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${icon(id)}<span>${short}</span></a>`)}</nav>
+<dialog class="cmdk" id="cmdk" aria-label="Search and commands">
+  <div class="q">${icon('search')}<input type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search pages, saves, pieces or commands" placeholder="Search, #72, or a command…" autocomplete="off" spellcheck="false">
+    <button type="button" class="quiet icon" data-close aria-label="Close">${icon('x')}</button></div>
+  <div class="list" id="cmdk-list" role="listbox" aria-label="Results">${JUMPS.map(([group, rows]) => html`<p class="grp" role="presentation">${group}</p>${rows.map(([href, ico, label, sub]) => html`<a class="opt" role="option" href="${href}" data-text="${label.toLowerCase()} ${sub.toLowerCase()}"><span class="gl">${icon(ico)}</span><span class="t">${label}</span><span class="sub">${sub}</span></a>`)}`)}</div>
+  <p class="none" role="status" hidden></p>
+  <p class="foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></p>
+</dialog>` : ''}`}
 <script src="/static/fx/swap.js?v=${ASSET_V}" defer></script>
 <script src="/static/app.js?v=${ASSET_V}" defer></script>
+<script src="/static/fx/cmdk.js?v=${ASSET_V}" defer></script>
 <script type="module" src="/static/vetto-fx.js?v=${ASSET_V}"></script>
 </body></html>`);
 }

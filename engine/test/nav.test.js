@@ -1,7 +1,7 @@
-// The main menu (lib/html.js): the bar shows the content flow in its order (Radar, Content units, To post today,
-// Downloads), then Brand brain; the sprint tests (Sprints, Gates, Learnings, Drops) sit in one folded "Tests" menu; the
-// bar carries no count; everyone gets the same "Save a video" button.
-// The phone sheet has the same links, with Tests as a fold that is open only on a test page. Nothing is paid.
+// The menu (lib/html.js, Option B, 8 Oct 2026): five places in the order of the work (Now, Radar, Ideas, Posting, Brand
+// brain), the current one marked; "+ Create" with Save a video, Drop footage and Download a video; search (⌘K) as a
+// native dialog; the sprint tests and the settings in the account menu; the same five places in a bar at the bottom
+// under 1024 px. The old addresses stay. No count on the bar. Nothing is paid.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,16 +13,20 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 
 const { createApp } = await import('../server.js');
 const { run } = await import('../lib/db.js');
+const { ROOT } = await import('../lib/config.js');
 
 let server, base, admin, editor;
 const login = async uid => {
   const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
   return r.headers.get('set-cookie').split(';')[0];
 };
-const get = async (u, cookie) => (await fetch(base + u, { redirect: 'manual', headers: { cookie } })).text();
+const get = async (u, cookie) => (await fetch(base + u, { redirect: 'manual', headers: { cookie, accept: 'text/html' } })).text();
 const header = t => t.match(/<header class="header"[\s\S]*?<\/header>/)[0];
-const bar = t => t.match(/<nav class="desktop-nav"[\s\S]*?<\/nav>/)[0];
+const topnav = t => t.match(/<nav class="topnav"[\s\S]*?<\/nav>/)[0];
+const tabbar = t => t.match(/<nav class="tabbar"[\s\S]*?<\/nav>/)[0];
 const hrefs = s => [...s.matchAll(/<a [^>]*?href="([^"]+)"/g)].map(m => m[1]);
+const words = s => [...s.matchAll(/<span>([^<]+)<\/span><\/a>/g)].map(m => m[1]);
+const current = s => [...s.matchAll(/<a [^>]*href="([^"]+)"[^>]*aria-current="(?:page|true)"/g)].map(m => m[1]);
 
 before(async () => {
   server = createApp().listen(0);
@@ -34,58 +38,94 @@ before(async () => {
   const sid = Number(run(`INSERT INTO sprints (number, core_message, status) VALUES (1, 'Dinner without the debate', 'testing')`).lastInsertRowid);
   run(`INSERT INTO concepts (sprint_id, hook, source, status) VALUES (?, 'Five people. One order.', 'claude', 'proposed')`, sid);
   run(`INSERT INTO concepts (sprint_id, hook, source, status) VALUES (?, 'One swipe each.', 'claude', 'panel')`, sid);
+  run(`INSERT INTO radar_items (url, author_name, title, analysis, analysis_status) VALUES ('https://www.tiktok.com/@a/video/1', 'polyphony_digital', 'a dinner video', '{"format_name":"Bigger-Than-Life Chart"}', 'done')`);
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-test('the bar shows the content flow, and the sprint tests sit under one folded "Tests" menu', async () => {
+test('five places, in the order of the work, with the new words; the old addresses', async () => {
   for (const cookie of [admin, editor]) {
-    const nav = bar(await get('/radar', cookie));
-    assert.deepEqual([...nav.matchAll(/<a class="nav-link[^"]*" href="([^"]+)"/g)].map(m => m[1]), ['/radar', '/units', '/to-post', '/downloads', '/brand']);
-    const more = nav.match(/<details class="nav-more">([\s\S]*?)<\/details>/);
-    assert.ok(more, 'a "Tests" menu in the bar');
-    assert.match(more[1], /<summary class="nav-link ">Tests/, 'folded and not marked on a flow page');
-    assert.deepEqual(hrefs(more[1]).map(h => h.replace('/gates/panel', '/gates')), ['/sprints', '/gates', '/learnings', '/drops']);
+    const t = await get('/radar', cookie);
+    assert.deepEqual(hrefs(topnav(t)), ['/', '/radar', '/units', '/to-post', '/brand']);
+    assert.deepEqual(words(topnav(t)), ['Now', 'Radar', 'Ideas', 'Posting', 'Brand brain']);
+    assert.deepEqual(hrefs(tabbar(t)), ['/', '/radar', '/units', '/to-post', '/brand']);
+    assert.deepEqual(words(tabbar(t)), ['Now', 'Radar', 'Ideas', 'Posting', 'Brand']);
+    for (const old of ['Content units', 'To post today', '>Downloads<', 'Save a video</a>', 'class="nav-more"', 'menu-btn', 'class="sheet"']) {
+      assert.ok(!header(t).includes(old), `the bar no longer has ${old}`);
+    }
   }
 });
 
-test('no count on the bar, and the same "Save a video" button for everyone', async () => {
+test('each page marks its place, in the bar and at the bottom', async () => {
+  const cases = [['/', '/'], ['/radar/patterns', '/radar'], ['/footage', '/radar'], ['/units', '/units'], ['/productions', '/units'], ['/library', '/units'],
+    ['/to-post', '/to-post'], ['/downloads', '/to-post'], ['/brand', '/brand']];
+  for (const [page, place] of cases) {
+    const t = await get(page, admin);
+    assert.ok(t.includes('<nav class="topnav"'), `${page} has the bar: ${t.slice(0, 200)}`);
+    assert.deepEqual(current(topnav(t)), [place], `${page} marks ${place} in the bar`);
+    assert.deepEqual(current(tabbar(t)), [place], `${page} marks ${place} at the bottom`);
+  }
+  assert.match(topnav(await get('/units', admin)), /<a class="nav-link on" href="\/units" aria-current="page">/);
+  assert.match(topnav(await get('/units/999999', admin)), /<a class="nav-link on" href="\/units" aria-current="true">/);
+  // a test page or a setting is not a place: nothing is marked
+  for (const page of ['/sprints', '/learnings', '/help']) assert.deepEqual(current(topnav(await get(page, admin))), [], page);
+});
+
+test('"+ Create": save a video, drop footage, download a video', async () => {
   for (const cookie of [admin, editor]) {
     const h = header(await get('/', cookie));
-    assert.doesNotMatch(h, /class="count"/);
-    assert.doesNotMatch(h, /Gates · \d/);
-    assert.match(h, /<a class="button primary cta" href="\/radar\?add=1">Save a video<\/a>/);
-    assert.doesNotMatch(h, /New sprint/);
+    const create = h.match(/<details class="menu create">([\s\S]*?)<\/details>/);
+    assert.ok(create, 'a Create menu in the bar');
+    assert.deepEqual(hrefs(create[1]), ['/radar?add=1', '/footage', '/radar/download']);
+    assert.match(create[1], /<b>Save a video<\/b>[\s\S]*<b>Drop footage<\/b>[\s\S]*<b>Download a video<\/b>/);
+    assert.doesNotMatch(create[1], /primary/, 'a secondary button: the page keeps its one primary');
   }
 });
 
-test('Gates opens Gate 1 for Dumitru and the panel (Gate 2) for anyone else', async () => {
-  assert.match(bar(await get('/radar', admin)), /<a href="\/gates" ><strong>Gates<\/strong>/);
-  assert.match(bar(await get('/radar', editor)), /<a href="\/gates\/panel" ><strong>Gates<\/strong>/);
-  assert.match(header(await get('/radar', editor)), /<details class="sheet-more"\s*><summary>Tests[\s\S]*?<a href="\/gates\/panel"\s*>Gates<\/a>/);
+test('the account menu holds the tests and the settings; Gates opens the panel for anyone but Dumitru', async () => {
+  const acct = t => header(t).match(/<details class="menu acct">([\s\S]*?)<\/details>/)[1];
+  const a = acct(await get('/radar', admin));
+  assert.deepEqual(hrefs(a), ['/sprints', '/gates', '/learnings', '/drops', '/connect', '/radar/shortcut', '/account', '/help', '/design', '/admin/users', '/admin/doctor']);
+  assert.match(a, /<form method="post" action="\/logout">/);
+  const e = acct(await get('/radar', editor));
+  assert.deepEqual(hrefs(e), ['/sprints', '/gates/panel', '/learnings', '/drops', '/connect', '/radar/shortcut', '/account', '/help'], 'no design system or admin pages for Alina');
+  // on a test page, its link is current
+  assert.match(acct(await get('/learnings', admin)), /<a href="\/learnings" aria-current="page">Learnings<\/a>/);
 });
 
-test('on a test page, Tests is marked, its page is current, and the phone fold is open', async () => {
-  const h = header(await get('/learnings', admin));
-  assert.match(h, /<summary class="nav-link on">Tests/);
-  assert.match(h, /<a href="\/learnings" aria-current="page"><strong>Learnings<\/strong>/);
-  assert.match(h, /<details class="sheet-more" open><summary>Tests[\s\S]*?<a href="\/learnings" aria-current="true">Learnings<\/a>/);
-  assert.match(header(await get('/sprints', admin)), /<a href="\/sprints" aria-current="page"><strong>Sprints<\/strong>/);
-  // Off the tests, the fold stays closed.
-  assert.match(header(await get('/units', admin)), /<details class="sheet-more"\s*><summary>Tests/);
-});
-
-test('To post today and Downloads are in the bar and the phone sheet, marked on their own pages', async () => {
+test('no count on the bar', async () => {
   for (const cookie of [admin, editor]) {
-    const h = header(await get('/to-post', cookie));
-    assert.match(bar(h), /<a class="nav-link on" href="\/to-post"\s*aria-current="true">To post today<\/a>/);
-    assert.match(bar(h), /<a class="nav-link " href="\/downloads"\s*>Downloads<\/a>/);
-    const sheet = h.match(/<div class="sheet" id="sheet">[\s\S]*?<details/)[0];
-    assert.deepEqual(hrefs(sheet), ['/', '/radar', '/units', '/to-post', '/downloads', '/brand']);
-    assert.match(sheet, /<a href="\/to-post" aria-current="true">To post today<\/a>/);
-    const d = header(await get('/downloads', cookie));
-    assert.match(bar(d), /<a class="nav-link on" href="\/downloads"\s*aria-current="true">Downloads<\/a>/);
-    assert.match(d, /<a href="\/downloads" aria-current="true">Downloads<\/a>/);
+    const t = await get('/', cookie);
+    assert.doesNotMatch(header(t), /class="count"|Gates · \d/);
+    assert.doesNotMatch(tabbar(t).replace(/<svg[\s\S]*?<\/svg>/g, ''), /\d|badge/);
   }
-  // Elsewhere neither is marked.
-  assert.doesNotMatch(header(await get('/radar', admin)), /href="\/(to-post|downloads)"\s*aria-current/);
+});
+
+test('search: a native dialog with the places and the commands; saves and pieces from /search.json', async () => {
+  const t = await get('/radar', editor);
+  assert.match(header(t), /<button type="button" class="quiet search-btn" data-cmdk [^>]*aria-keyshortcuts="Meta\+K Control\+K"/);
+  const dlg = t.match(/<dialog class="cmdk" id="cmdk"[\s\S]*?<\/dialog>/)[0];
+  assert.match(dlg, /role="combobox"/);
+  for (const href of ['/', '/radar', '/units', '/to-post', '/brand', '/radar/patterns', '/footage', '/to-post/tonight']) assert.ok(hrefs(dlg).includes(href), href);
+  assert.match(dlg, /Radar · Patterns/);
+  assert.match(t, /<script src="\/static\/fx\/cmdk\.js\?v=\w+" defer><\/script>/);
+  const r = await fetch(`${base}/search.json`, { headers: { cookie: editor } });
+  assert.equal(r.status, 200);
+  const d = await r.json();
+  assert.deepEqual(d.saves[0], { href: d.saves[0].href, n: d.saves[0].n, title: 'Bigger-Than-Life Chart', sub: 'polyphony_digital · TikTok' });
+  assert.match(d.saves[0].href, /^\/units\/\d+$/);
+  assert.ok(Array.isArray(d.pieces));
+  // not for someone logged out
+  assert.notEqual((await fetch(`${base}/search.json`, { redirect: 'manual' })).status, 200);
+  const js = fs.readFileSync(path.join(ROOT, 'public', 'fx', 'cmdk.js'), 'utf8');
+  assert.match(js.slice(0, 400), /Source: .*\(MIT/);
+  assert.match(js, /Nothing for/);
+});
+
+test('the bar at every width: the five places at the bottom under 1024 px, never no menu', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
+  const at1023 = css.slice(css.indexOf('@media (max-width: 1023px) {\n  body.app { --dock'));
+  assert.match(at1023, /^@media \(max-width: 1023px\) \{\n  body\.app \{ --dock: var\(--tab-h\); \}\n  \.topnav \{ display: none; \}/);
+  assert.match(at1023, /\.tabbar \{ position: fixed;[^}]*display: grid;/);
+  // floating layers sit above the bottom bar
+  assert.match(css, /\.live-note \{ position: fixed; left: 50%; bottom: var\(--float-bottom\);/);
 });
