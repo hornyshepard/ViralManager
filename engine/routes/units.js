@@ -10,7 +10,7 @@
 import { Router } from 'express';
 import { html, raw, page, pageHead, flash, localTime, tabs, statusLabel, UNIT_TABS } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
-import { json } from '../lib/db.js';
+import { json, all } from '../lib/db.js';
 import { modes } from '../lib/config.js';
 import * as ads from '../lib/ads.js';
 import * as conceptProduction from '../lib/concept-production.js';
@@ -290,7 +290,9 @@ function conceptSection(u) {
 
 // ---------------------------------------------------------------- pages
 units.get('/units', requireUser, (req, res) => {
-  const list = ads.units();
+  // An archived save (lib/radar-archive.js) is put away: it is not listed as a unit until it is restored.
+  const shelved = new Set(all(`SELECT id FROM radar_items WHERE status = 'archived'`).map(r => r.id));
+  const list = ads.units().filter(u => !shelved.has(u.id));
   const concepts = conceptProduction.conceptUnits();
   res.send(page(req, 'Content units', html`${css}
     ${flash(req)}
