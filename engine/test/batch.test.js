@@ -151,7 +151,8 @@ test('they start one after another, in the order ticked, and the one that would 
   assert.equal(mostAtOnce, 1, 'never two Hypit builds at once');
   const made = order.slice(0, t.fit);
   assert.deepEqual(started.map(f => Number(/p(\d+)/.exec(f)[1])), made, 'in the order given');
-  for (const id of made) assert.equal(production.get(id).status, 'done');
+  // Each makes its pictures and waits for a yes before its clips (test/two-step.test.js).
+  for (const id of made) assert.equal(production.get(id).status, 'pictures');
   const held = order[t.fit];
   assert.equal(production.get(held).status, 'draft', 'it was not started');
   const job = batch.jobs().find(j => j.id === held);
@@ -170,8 +171,9 @@ test('they start one after another, in the order ticked, and the one that would 
 });
 
 test('"Try 5 hooks" on a finished piece: five free variants, only the first beat changes, the branding stays', async () => {
+  await production.approveClips(drafts[0], 1);
   const piece = production.get(drafts[0]);
-  assert.equal(piece.status, 'done', 'made in the batch above');
+  assert.equal(piece.status, 'done', 'its pictures made in the batch above, then its clips');
   assert.equal(piece.branding, 'human');
   const page = (await get(`/productions/${piece.id}`)).text;
   assert.match(page, /<input type="hidden" name="axis" value="hook"><input type="hidden" name="count" value="5">/);
