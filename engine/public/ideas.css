@@ -105,10 +105,9 @@
 .fb-tabs a[aria-current]::after { content: ""; position: absolute; left: var(--g1); right: var(--g1); bottom: -1px; height: 2px; border-radius: 2px; background: var(--selected); }
 .fb-tabs .n { color: var(--muted); margin-left: var(--g-half); font-variant-numeric: tabular-nums; }
 .fb-pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: var(--g4) var(--g3); }
-.fb-piece { display: grid; gap: var(--g1); align-content: start; min-width: 0; }
-.fb-piece > a:first-child { display: block; border-radius: var(--r); }
-.fb-piece-title { font: 500 14px/20px var(--font-body); min-height: 40px; color: inherit; text-decoration: none; } /* clamped: no padding on it (review #5) */
-.fb-piece-title:hover { text-decoration: underline; }
+.fb-piece { display: grid; gap: var(--g1); align-content: start; min-width: 0; color: inherit; text-decoration: none; border-radius: var(--r); }
+.fb-piece-title { font: 500 14px/20px var(--font-body); min-height: 40px; } /* clamped: no padding on it (review #5) */
+@media (hover: hover) { .fb-piece:hover .fb-piece-title { text-decoration: underline; } }
 .fb-piece .pill { justify-self: start; }
 .fb-set { font: var(--t-12); color: var(--muted); overflow-wrap: anywhere; }
 .fb-acct { display: inline-flex; align-items: center; gap: var(--g1); font: var(--t-14); }
@@ -145,7 +144,7 @@
 .fb-sheet legend { font: 500 14px/20px var(--font-body); margin-bottom: var(--g1); padding: 0; }
 .fb-opts input { position: absolute; opacity: 0; pointer-events: none; }
 .fb-opts label { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--g2); align-items: center; min-height: 48px; padding: var(--g1) var(--g2);
-  border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; font: var(--t-14); }
+  border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; font: var(--t-14); color: var(--ink); }
 .fb-opts label:hover { background: var(--surface-2); }
 .fb-opts input:checked + label { box-shadow: inset 0 0 0 2px var(--selected); background: var(--tint); }
 .fb-opts input:focus-visible + label { outline: 2px solid var(--selected); outline-offset: 2px; }

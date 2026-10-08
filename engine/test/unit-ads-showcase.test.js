@@ -329,9 +329,9 @@ test('the unit page shows the original, the adaptations and every piece, with th
   assert.ok((await get(`/radar/${itemId}`)).text.includes(`href="/units/${itemId}"`));
   // The list (Ideas, routes/ideas.js): one state chip per save, the counts are on its page.
   const list = (await get('/units')).text;
-  assert.ok(list.includes(`href="/units/${itemId}"`));
-  assert.match(list, new RegExp(`href="/units/${itemId}">[\\s\\S]*?<span class="pill ok">\\d+ ready</span>`));
-  assert.ok(!list.includes(`href="/units/${studyId}"`) && !list.includes(`href="/units/${emptyId}"`), 'no study without pieces, no empty save');
+  assert.ok(list.includes(`href="/ideas/${itemId}"`));
+  assert.match(list, new RegExp(`href="/ideas/${itemId}">[\\s\\S]*?<span class="pill ok">\\d+ ready</span>`));
+  assert.ok(!list.includes(`href="/ideas/${studyId}"`) && !list.includes(`href="/ideas/${emptyId}"`), 'no study without pieces, no empty save');
   assert.equal((await get('/units/99999')).status, 404);
 });
 

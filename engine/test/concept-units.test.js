@@ -76,7 +76,7 @@ test('a concept with productions is a content unit: its pieces, their variants a
   assert.match(list, /<summary>From the tests · 1<\/summary>/);
   assert.match(list, new RegExp(`href="/units/c${cid}"`));
   assert.match(list, /sprint 9 · 3 pieces/);
-  assert.match(list, new RegExp(`href="/units/${radar}"`));
+  assert.match(list, new RegExp(`href="/ideas/${radar}"`));
   assert.doesNotMatch(list, new RegExp(`href="/units/c${empty}"`));
 
   const page = await get(`/units/c${cid}`);

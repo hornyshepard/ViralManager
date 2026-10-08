@@ -120,13 +120,13 @@ export function settingsOf(p) {
 }
 
 // A piece's chip, in the glossary's words.
-export function pieceState(p, { ready, posted: wasPosted, approvable }) {
+export function pieceState(p, { ready, posted: wasPosted, approvable, redone = null }) {
   if (wasPosted) return { label: 'Posted', tone: 'ok' };
   if (ready) return { label: p.publish_id ? 'In TikTok drafts' : 'Ready', tone: 'ok' };
   if (p.status === 'pictures') return { label: 'Pictures to approve', tone: 'warn' };
   if (rendering(p)) return { label: 'Making', tone: '' };
   if (approvable) return { label: `To approve · $${batch.costOf(p).toFixed(2)}`, tone: 'warn' };
-  if (p.status === 'error') return { label: 'Failed', tone: 'bad' };
+  if (p.status === 'error') return redone ? { label: `Redone as #${redone}`, tone: '' } : { label: 'Failed', tone: 'bad' };
   if (p.status === 'draft') return { label: p.script_status === 'error' ? 'Needs a fix' : 'Not made yet', tone: p.script_status === 'error' ? 'warn' : '' };
   return { label: p.status, tone: '' };
 }
@@ -194,8 +194,16 @@ export function idea(id) {
     const wasPosted = done && isPosted(x.p, ctx.marked);
     const numbers = wasPosted ? posted.latest(x.id) || posted.latest(x.id, 'instagram') : null;
     return { ...x, account: social.pieceAccount(x.p), settings: settingsOf(x.p), posted: wasPosted, ready: done && !wasPosted, numbers,
-      state: pieceState(x.p, { ready: done && !wasPosted, posted: wasPosted, approvable: ctx.approvable.has(x.id) }) };
+      state: pieceState(x.p, { ready: done && !wasPosted, posted: wasPosted, approvable: ctx.approvable.has(x.id),
+        redone: x.p.status === 'error' ? ps.find(q => q.id > x.id && q.status === 'done' && q.kind === x.p.kind && (q.adaptation ?? null) === (x.p.adaptation ?? null))?.id ?? null : null }) };
   }).sort((x, y) => Number(y.ready) - Number(x.ready) || y.id - x.id);
+  // Pieces of one plan often share a title and differ only in its end ("… (single graphic, M1 reaction)"). Cut to two
+  // lines, they would all read the same (review of B, #15): the part in brackets goes on its own line.
+  const base = t => /^(.*?)\s*\(([^()]+)\)\s*$/.exec(firstLine(t));
+  for (const x of pieces) {
+    const m = base(x.title);
+    if (m && pieces.some(y => y !== x && base(y.title)?.[1] === m[1])) Object.assign(x, { shortTitle: m[1], variantOf: m[2] });
+  }
   const planList = plansOf(i, a, ps, ctx.open.get(i.id) || []);
   const results = pieces.filter(x => x.posted);
   const hasNumbers = results.some(x => x.numbers);

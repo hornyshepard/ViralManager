@@ -42,7 +42,7 @@ const piece = (fields = {}) => {
   const f = { kind: 'upload', status: 'done', outputs: JSON.stringify([{ kind: 'video', file: 'x.mp4' }]), ...fields };
   return Number(run(`INSERT INTO productions (${Object.keys(f).join(', ')}) VALUES (${Object.keys(f).map(() => '?').join(', ')})`, ...Object.values(f)).lastInsertRowid);
 };
-const card = (page, id) => new RegExp(`href="/units/${id}">[\\s\\S]*?</a></li>`).exec(page)?.[0] || '';
+const card = (page, id) => new RegExp(`href="/ideas/${id}">[\\s\\S]*?</a></li>`).exec(page)?.[0] || '';
 
 let ready, footage, approve, posted, fix, older, study, empty;
 test('each save has one stage: what it waits on, closest to a post first', () => {
@@ -86,14 +86,14 @@ test('the page: a card per idea, one chip, the filter counts are the chips\' cou
   assert.deepEqual(counts, { active: 5, footage: 1, approve: 1, ready: 1, posted: 1 });
   assert.match(page, /<a href="\/ideas" aria-current="page">Active/);
   const only = await get('/ideas?show=footage');
-  assert.ok(only.includes(`href="/units/${footage}"`) && !only.includes(`href="/units/${ready}"`));
+  assert.ok(only.includes(`href="/ideas/${footage}"`) && !only.includes(`href="/ideas/${ready}"`));
   assert.match(await get('/ideas?show=nothing'), /aria-current="page">Active/, 'an unknown filter is Active');
-  assert.match(await get('/ideas?show=posted', 2), new RegExp(`href="/units/${posted}"`));
+  assert.match(await get('/ideas?show=posted', 2), new RegExp(`href="/ideas/${posted}"`));
   // The page's own content only: the menu around it marks the place by its address.
   const main = html => html.slice(html.indexOf('<div class="fb fb-ideas">'), html.indexOf('<div popover id="tip-ideas"'));
   assert.equal(main(await get('/units')), main(await get('/ideas')), '/units stays, showing the same list');
   run(`UPDATE radar_items SET status = 'archived' WHERE id = ?`, footage);
-  assert.ok(!(await get('/ideas')).includes(`href="/units/${footage}"`), 'an archived save is not an idea');
+  assert.ok(!(await get('/ideas')).includes(`href="/ideas/${footage}"`), 'an archived save is not an idea');
   run(`UPDATE radar_items SET status = 'analyzed' WHERE id = ?`, footage);
 });
 
@@ -103,7 +103,7 @@ test('older saves fold into one row; Dumitru archives them with one click and Un
   assert.match(page, /<b>1 older save<\/b>/);
   assert.match(page, /<form method="post" action="\/ideas\/archive-older"><button>Archive 1<\/button><\/form>/);
   assert.doesNotMatch(await get('/ideas', 2), /archive-older/, 'Alina sees them, the archiving is Dumitru\'s');
-  assert.match(await get('/ideas?older=1'), new RegExp(`id="older"[\\s\\S]*>Hide<[\\s\\S]*href="/units/${older}"`));
+  assert.match(await get('/ideas?older=1'), new RegExp(`id="older"[\\s\\S]*>Hide<[\\s\\S]*href="/ideas/${older}"`));
   assert.match(await post('/ideas/archive-older', {}, 2), /err=/);
   const to = await post('/ideas/archive-older');
   assert.equal(to, `/ideas?undo=${older}`);
@@ -121,6 +121,71 @@ test('a filter with nothing in it says so and points somewhere useful', async ()
   assert.match(page, /<a href="\/ideas\?show=posted" aria-current="page">Posted <span class="n">0/);
 });
 
-test('the Ideas page needs a login', async () => {
-  for (const url of ['/ideas', '/units']) assert.equal((await fetch(base + url, { redirect: 'manual' })).status, 302);
+// ---------------------------------------------------------------- one idea
+const section = (page, cls) => new RegExp(`<[a-z]+ class="[^"]*${cls}[^"]*"[\\s\\S]*?</(?:section|ol|nav)>`).exec(page)?.[0] || '';
+
+test('an idea\'s page: the path names the step it is on, and the next step comes from the data', async () => {
+  run(`UPDATE productions SET duration = 7 WHERE radar_item_id = ?`, ready);
+  const page = await get(`/ideas/${ready}`);
+  assert.match(page, /<h1>Bigger-Than-Life Chart<\/h1>/);
+  const pathHtml = section(page, 'fb-path');
+  assert.deepEqual([...pathHtml.matchAll(/<li class="(\w+)"[^>]*>(?:<span class="sr-only">Done: <\/span>)?([^<]+)</g)].map(m => [m[1], m[2]]),
+    [['done', 'Saved'], ['done', 'Planned'], ['done', 'Made'], ['now', 'To post'], ['later', 'Results']], 'never "Posted" before a post (review #8)');
+  assert.match(pathHtml, /<li class="now" aria-current="step">To post/);
+  const nextHtml = section(page, 'fb-next');
+  assert.match(nextHtml, /<h2 id="h-next">Post #\d+ and 1 more<\/h2>/);
+  assert.match(nextHtml, /<a class="button primary" href="\/to-post">Open the queue<\/a>/);
+  assert.match(page, new RegExp(`<a href="/ideas/${ready}\\?tab=pieces" aria-current="page">Pieces<span class="n">2</span>`), 'it opens on the tab of its step');
+  assert.match(page, /TikTok Classic · Light · 7 s/, 'the length is read from the piece (review #12)');
+  assert.equal((page.match(/class="fb-piece"/g) || []).length, 2, 'one link per piece');
+  for (const tab of ['original', 'plan', 'ads', 'results']) assert.match(await get(`/ideas/${ready}?tab=${tab}`), new RegExp(`tab=${tab}" aria-current="page"`));
+  assert.equal((await fetch(`${base}/ideas/99999`, { headers: { cookie: cookies[1] } })).status, 404);
+});
+
+test('a plan that needs footage asks for it; the pictures\' yes is Dumitru\'s', async () => {
+  const f = await get(`/ideas/${footage}`);
+  assert.match(section(f, 'fb-path'), /<li class="now" aria-current="step">To make/);
+  assert.match(section(f, 'fb-next'), /Film or send for “Group chat to one swipe”/);
+  assert.match(f, /tab=plan" aria-current="page"/);
+  assert.match(section(await get(`/ideas/${approve}`), 'fb-next'), /Look at the pictures of #\d+/);
+  assert.doesNotMatch(section(await get(`/ideas/${approve}`, 2), 'fb-next'), /Look at the pictures/, 'Alina does not get Dumitru\'s yes as her step');
+});
+
+let chatSave, mid;
+test('"Make it" for a plan on the original: the account first, with today\'s pace; it comes back to the idea', async () => {
+  chatSave = save({ format: 'Original repost', oneLiners: 1 });
+  mid = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, text, plan) VALUES (?, 'assistant', 'Here is a plan', ?)`, chatSave,
+    JSON.stringify({ title: 'Repost with our words', route: 'original', funnel: 'TOFU' })).lastInsertRowid);
+  let page = await get(`/ideas/${chatSave}`);
+  assert.match(section(page, 'fb-next'), new RegExp(`Make “Repost with our words”[\\s\\S]*href="/ideas/${chatSave}\\?tab=plan&(?:amp;)?make=m${mid}#make" data-open-make="m${mid}">Make it`));
+  assert.match(page, new RegExp(`<form method="post" action="/radar/${chatSave}/chat/${mid}/make">\\s*<input type="hidden" name="back" value="/ideas/${chatSave}">`));
+  assert.match(page, /No account yet: the piece is made without one/);
+  const social = await import('../lib/social-accounts.js');
+  const meme = social.add({ name: 'Meme', platform: 'tiktok', daily_target: 3 });
+  social.add({ name: 'FeedMe', platform: 'tiktok', daily_target: 1 });
+  page = await get(`/ideas/${chatSave}`);
+  assert.match(page, new RegExp(`<input type="radio" name="account" value="${meme}" id="mk-${meme}" checked>`), 'the account shortest today is suggested');
+  assert.match(page, /<b>Meme<\/b><small class="short">0 of 3 posted today · 3 short<\/small>/);
+  assert.match(page, /<span class="pill tint">Suggested<\/span>/);
+  assert.match(page, /Plan: Repost with our words/);
+  assert.match(await get(`/ideas/${chatSave}?tab=plan`), /1 spin from the analysis, not planned/);
+  // The make answers on the idea's page (here a plan that is not on the original is refused, so nothing renders).
+  run(`UPDATE adapt_messages SET plan = ? WHERE id = ?`, JSON.stringify({ title: 'Repost with our words', route: 'film' }), mid);
+  assert.match(await post(`/radar/${chatSave}/chat/${mid}/make`, { back: `/ideas/${chatSave}` }), new RegExp(`^/ideas/${chatSave}\\?tab=pieces&err=`));
+  assert.match(await post(`/radar/${chatSave}/chat/${mid}/make`, { back: '//elsewhere.example' }), new RegExp(`^/radar/${chatSave}\\?err=.*#msg-${mid}$`), 'any other address goes back to the save');
+});
+
+test('results: a posted piece with numbers shows them, and "Make another like this" sits next to them', async () => {
+  const p = one('SELECT id FROM productions WHERE radar_item_id = ?', posted).id;
+  run(`INSERT INTO manual_posts (production_id, platform, url, posted_at) VALUES (?, 'instagram', 'https://www.instagram.com/reel/abc', CURRENT_TIMESTAMP)`, p);
+  run(`INSERT INTO metric_snapshots (production_id, source, views, likes, shares) VALUES (?, 'typed:instagram', 12400, 900, 104)`, p);
+  const page = await get(`/ideas/${posted}?tab=results`);
+  assert.match(page, /<dt>Views<\/dt><dd>12\.4K<\/dd>/);
+  assert.match(page, />Make another like this</);
+  assert.match(section(page, 'fb-path'), /<span class="sr-only">Done: <\/span>Results/);
+  assert.match(section(page, 'fb-next'), /Make another like this/);
+});
+
+test('the Ideas pages need a login', async () => {
+  for (const url of ['/ideas', '/units', `/ideas/${ready}`]) assert.equal((await fetch(base + url, { redirect: 'manual' })).status, 302);
 });
