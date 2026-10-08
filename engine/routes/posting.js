@@ -135,8 +135,30 @@ export function downloadsCard(s = downloads.summary(), { form = false } = {}) {
       <div class="stat"><b>${done ? 'Done' : n(s.perDay)}</b><span>${done ? 'the target is reached' : 'downloads a day needed from now'}</span></div>
     </div>
     <p class="small">${s.last ? `Last day typed: ${day(s.last.day)}, ${plural(s.last.downloads, 'download', 'downloads')}.` : 'No day typed yet.'}${s.pace !== null && !done ? ` At the average so far (${n(s.average)} a day): about ${n(s.pace)} by ${day(s.until)}.` : ''}${s.signups || s.vouchers ? ` Sign-ups: ${n(s.signups)} · vouchers used: ${n(s.vouchers)}.` : ''}</p>
-    ${s.missing.length ? html`<p class="small warn-text">No numbers yet for ${s.missing.map((d, i) => html`${i ? ', ' : ''}<a href="/downloads?day=${d}#type">${day(d)}</a>`)}.</p>` : ''}
+    ${s.missing.length ? missingLine(s) : ''}
     ${s.todayIn ? '' : html`<p class="small muted">Today's downloads are typed tonight, at 21:00.</p>`}
+  </section>`;
+}
+
+// Days in a row as one range: "1-7 Oct", "1-3 Oct, 5 Oct", "30 Sep-2 Oct".
+export function dayRanges(days) {
+  const runs = [];
+  for (const d of [...days].sort()) {
+    const last = runs[runs.length - 1];
+    if (last && downloads.daysBetween(last[1], d) === 1) last[1] = d; else runs.push([d, d]);
+  }
+  return runs.map(([a, b]) => (a === b ? downloads.dayLabel(a) : `${a.slice(0, 7) === b.slice(0, 7) ? Number(a.slice(8)) : downloads.dayLabel(a)}-${downloads.dayLabel(b)}`)).join(', ');
+}
+// The past days with no downloads typed yet, and one button to type the first of them.
+const missingLine = s => html`<p class="small warn-text dl-missing"><span>Missing: ${dayRanges(s.missing)}</span><a class="button" href="/downloads?day=${s.missing[0]}#type">Add</a></p>`;
+
+// The month's downloads in one line, for Numbers: "0 of 1,500 · 24 days left · 63 a day needed", and what is missing.
+function downloadsLine(s = downloads.summary()) {
+  const done = s.left === 0;
+  return html`<section class="card n-dl" id="downloads" aria-labelledby="dl-h">
+    <div class="n-head"><h2 id="dl-h">Downloads this month</h2><a class="button" href="/downloads">All days</a></div>
+    <p class="n-figs"><span><b>${n(s.total)}</b> of ${n(s.target)}</span><span><b>${s.daysLeft}</b> ${s.daysLeft === 1 ? 'day' : 'days'} left</span><span>${done ? html`<b>Done</b>` : html`<b>${n(s.perDay)}</b> a day needed`}</span></p>
+    ${s.missing.length ? missingLine(s) : ''}
   </section>`;
 }
 
@@ -146,8 +168,8 @@ posting.get('/downloads', requireUser, (req, res) => {
   const row = downloads.get(pick);
   const rows = downloads.list();
   const val = k => (row && row[k] !== null && row[k] !== undefined ? row[k] : '');
-  res.send(page(req, 'Downloads', html`${flash(req)}
-    ${pageHead({ title: 'Downloads', lead: `FeedMe's downloads, one day at a time, read from App Store Connect or FeedMe's data. The month is judged on them: ${n(s.target)} by ${downloads.dayLabel(s.until)}.` })}
+  res.send(postingPage(req, '/to-post/tonight', html`
+    <p class="n-back"><a href="/to-post/tonight">← Tonight's numbers</a></p>
     ${downloadsCard(s, { form: true })}
     <section class="card" id="type"><h2>${row ? `Change ${downloads.dayLabel(pick)}` : 'Type a day'}</h2>
       <form method="post" action="/downloads" class="grid-form metrics">
@@ -157,7 +179,7 @@ posting.get('/downloads', requireUser, (req, res) => {
         <label class="span2">Note <input name="note" maxlength="200" value="${val('note')}" placeholder="e.g. first campaign live"></label>
         <div class="form-actions"><button class="primary">Save the day</button></div>
       </form>
-      <p class="small muted">Downloads are required. Leave another number empty when you do not know it, so it does not count as 0. A day typed again replaces that day.</p>
+      <p class="small muted">Only downloads are required. Leave unknowns empty: empty is not 0. Typing a day again replaces it.</p>
     </section>
     <section class="card"><h2>Days typed</h2>
       ${rows.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Day</th>${Object.values(downloads.FIELDS).map(l => html`<th class="num">${l}</th>`)}<th>From</th><th>Typed by</th><th></th></tr></thead><tbody>
@@ -166,7 +188,8 @@ posting.get('/downloads', requireUser, (req, res) => {
           <td>${downloads.SOURCES[r.source] || '–'}</td><td>${r.entered_by_name || '–'}<span class="meta">${localTime(r.entered_at)}</span></td>
           <td><form method="post" action="/downloads/${r.day}/delete" onsubmit="return confirm('Remove the numbers of this day?')"><button class="link">Remove</button></form></td></tr>`)}
       </tbody></table></div>` : html`<p class="muted">No day typed yet.</p>`}
-    </section>`));
+    </section>`, { lead: ledeOf(`Downloads, one number a day. Goal: ${n(s.target)} by ${downloads.dayLabel(s.until)}.`, 'From App Store Connect or FeedMe\'s data. The month is judged on them. Today\'s number is typed tonight, at 21:00, with the other numbers.'),
+    counts: tabCounts(posted.toPost(), posted.recent()) }));
 });
 
 posting.post('/downloads', requireUser, (req, res) => {
@@ -706,46 +729,62 @@ const shelve = act => (req, res) => {
 posting.post('/to-post/accounts/:id/archive', requireUser, shelve('archive'));
 posting.post('/to-post/accounts/:id/restore', requireUser, shelve('restore'));
 
-// ---------------------------------------------------------------- tonight's numbers
-// The evening's numbers in one screen and one Save (PLAN-CONTURI.md, "seara, 21:00, 2 minutes"): Views, Likes and
-// Shares of each post whose numbers are typed (made by hand, or with no TikTok connection), then Followers, Link clicks
-// and Vouchers of each account for the day. Last numbers stay in grey in the fields. An empty field is unknown, never 0,
-// and saves nothing. One number that cannot be read saves nothing at all, and the page keeps what was typed.
+// ---------------------------------------------------------------- Numbers: tonight's numbers
+// The evening's numbers in one screen and one Save (the plan of 8 Oct: "seara, 21:00, 2 minutes"), the Numbers tab of
+// Posting: Views, Likes and Shares of each post whose numbers are typed (made by hand, or with no TikTok connection),
+// then Followers, Link clicks and Vouchers of each account for the day, then the FeedMe app's downloads of the day
+// (lib/downloads.js; its other numbers stay as they were). Under it, the month's downloads in one line.
+// Last numbers stay in grey in the fields. An empty field is unknown, never 0, and saves nothing. One number that cannot
+// be read saves nothing at all, and the page keeps what was typed.
 const POST_FIELDS = { views: 'Views', likes: 'Likes', shares: 'Shares' };
+// What each account number counts, said next to it.
+const ACCOUNT_SAYS = { followers: 'total', link_clicks: 'today', vouchers: 'today' };
 const fmt = v => (v === null || v === undefined ? '' : Number(v).toLocaleString('en'));
 const typedPosts = () => { const api = Boolean(tiktok.account()); return posted.recent().filter(x => x.manual_id || !api); };
 const postKey = x => `post-${x.production_id}-${x.platform}-`;
-// Three numbers side by side, on the phone too (the shared .metrics grid has 5 columns, 2 on a phone).
-const THREE = 'grid-template-columns: repeat(3, minmax(0, 1fr))';
+const weekday = day => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+// The downloads typed for the last day before `day`, for the grey hint.
+const downloadsBefore = day => downloads.list().find(r => r.day < day) || null;
 
 function tonightPage(req, { values = {}, error = '' } = {}) {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(String(values.day || '')) ? values.day : todayIs();
   const posts = typedPosts();
   const accs = social.list();
   const val = (k, fallback = '') => (values[k] !== undefined ? values[k] : fallback);
-  const field = (name, label, hint, value = '') => html`<label>${label}<input name="${name}" inputmode="numeric" maxlength="12" value="${val(name, value)}" placeholder="${hint || ''}"></label>`;
+  const field = (name, label, hint, value = '', says = '') => html`<label class="n-field"><span>${label}${says ? html` <small>${says}</small>` : ''}</span><input name="${name}" inputmode="numeric" maxlength="12" value="${val(name, value)}" placeholder="${hint || '–'}"></label>`;
+  const dl = downloads.get(day);
+  const dlBefore = downloadsBefore(day);
   return postingPage(req, '/to-post/tonight', html`${error ? html`<div class="flash bad" role="alert">${error}</div>` : ''}
-    <form method="post" action="/to-post/tonight" class="stack">
-      <section class="card" id="posts"><h2>Posts</h2>
-        ${posts.length ? posts.map(x => {
+    <form method="post" action="/to-post/tonight" class="n-form">
+      <div class="n-head"><h2>${day === todayIs() ? 'Tonight · ' : ''}${weekday(day)}</h2>
+        <label class="n-day">Day <input type="date" name="day" value="${day}" max="${todayIs()}"></label></div>
+      ${posts.length ? html`<h3 class="n-sub">Posts made by hand</h3>
+        ${posts.map(x => {
           const m = x.numbers;
           const known = posted.lastKnown(x.production_id, x.platform);
-          return html`<div class="tonight-row" id="post-${x.production_id}-${x.platform}"><p><a href="/productions/${x.production_id}">#${x.production_id} ${x.title || 'Untitled'}</a>
-            <span class="small muted">${[posted.PLATFORMS[x.platform], social.get(x.account_id)?.name, `posted ${localTime(x.posted_at)}`, m ? `last typed ${localTime(m.taken_at)}` : 'no numbers yet'].filter(Boolean).join(' · ')}</span></p>
-            <div class="grid-form metrics" style="${THREE}">${Object.entries(POST_FIELDS).map(([k, label]) => field(`${postKey(x)}${k}`, label, fmt(known?.[k])))}</div></div>`;
-        }) : html`<p class="muted">No post made by hand in the last 7 days. TikTok posts linked through the API are pulled every 6 hours.</p>`}
-      </section>
-      <section class="card" id="accounts"><div class="card-head"><h2>Accounts</h2><label class="inline">Day <input type="date" name="day" value="${day}" max="${todayIs()}"></label></div>
-        ${accs.length ? accs.map(a => {
-          const now = accountNumbers.get(a.id, day);
-          const last = accountNumbers.before(a.id, day);
-          return html`<div class="tonight-row"><p><b>${a.name}</b> <span class="small muted">${[a.handle && `@${a.handle}`, social.PLATFORMS[a.platform], now ? `typed ${localTime(now.entered_at)}` : last ? `last typed for ${last.day}` : 'nothing typed yet'].filter(Boolean).join(' · ')}</span></p>
-            <div class="grid-form metrics" style="${THREE}">${Object.entries(accountNumbers.FIELDS).map(([k, label]) => field(`acct-${a.id}-${k}`, label, fmt(last?.[k]), now?.[k] ?? ''))}</div></div>`;
-        }) : html`<p class="muted">No account yet: add them on <a href="/to-post/accounts">Accounts</a>.</p>`}
-      </section>
-      <div class="form-actions"><button class="primary">Save tonight's numbers</button></div>
+          const a = social.get(x.account_id);
+          const p = production.get(x.production_id);
+          return html`<fieldset class="card n-card" id="post-${x.production_id}-${x.platform}"><legend class="sr-only">#${x.production_id} ${x.title || 'Untitled'}</legend>
+            <span class="n-who"><span class="q-pic n-pic">${p ? poster(p, filesOf(p)) : ''}</span><span><b title="${x.title || 'Untitled'}"><span class="q-id">#${x.production_id}</span> ${x.title || 'Untitled'}</b>
+            <span class="n-meta">${[a?.name, posted.PLATFORMS[x.platform], `posted ${localTime(x.posted_at)}`, m ? `typed ${localTime(m.taken_at)}` : 'no numbers yet'].filter(Boolean).join(' · ')}</span></span></span>
+            ${Object.entries(POST_FIELDS).map(([k, label]) => field(`${postKey(x)}${k}`, label, fmt(known?.[k])))}</fieldset>`;
+        })}` : ''}
+      <h3 class="n-sub">Accounts</h3>
+      ${accs.length ? accs.map(a => {
+        const now = accountNumbers.get(a.id, day);
+        const last = accountNumbers.before(a.id, day);
+        return html`<fieldset class="card n-card"><legend class="sr-only">${a.name}</legend>
+          <span class="n-who"><span class="av" aria-hidden="true">${initial(a.name)}</span><span><b>${a.name}${a.provisional ? html` <span class="pill prov">provisional</span>` : ''}</b>
+          <span class="n-meta">${[a.handle && `@${a.handle}`, a.platform !== 'tiktok' && social.PLATFORMS[a.platform], now ? `typed ${localTime(now.entered_at)}` : last ? `last typed ${downloads.dayLabel(last.day)}` : 'nothing typed yet'].filter(Boolean).join(' · ')}</span></span></span>
+          ${Object.entries(accountNumbers.FIELDS).map(([k, label]) => field(`acct-${a.id}-${k}`, label, fmt(last?.[k]), now?.[k] ?? '', ACCOUNT_SAYS[k]))}</fieldset>`;
+      }) : html`<p class="muted">No account yet: add them on <a href="/to-post/accounts">Accounts</a>.</p>`}
+      <fieldset class="card n-card n-app"><legend class="sr-only">FeedMe app</legend>
+        <span class="n-who"><span class="av" aria-hidden="true">↓</span><span><b>FeedMe app</b>
+        <span class="n-meta">${dl ? `typed ${localTime(dl.entered_at)}` : 'from App Store Connect or FeedMe\'s data'}</span></span></span>
+        ${field('app_downloads', 'Downloads', fmt(dlBefore?.downloads), dl?.downloads ?? '', 'today')}</fieldset>
+      <div class="n-foot"><span class="small muted">Only fill in what you know. Empty is not 0.</span><button class="primary">Save tonight's numbers</button></div>
     </form>
-    ${downloadsCard()}`, { lead: ledeOf('Tonight\'s numbers, in one go. Empty is not 0.', 'Type them at 21:00, from each app: each post typed by hand, then each account. Grey is the last number typed. A day typed again replaces that day.'), counts: tabCounts(posted.toPost(), posted.recent()) });
+    ${downloadsLine()}`, { lead: ledeOf('Tonight\'s numbers, in one go, at 21:00.', 'From each app: the posts made by hand, then each account, then the app\'s downloads. Grey is the last number typed. A day typed again replaces that day.'), counts: tabCounts(posted.toPost(), posted.recent()) });
 }
 
 posting.get('/to-post/tonight', requireUser, (req, res) => res.send(tonightPage(req, { values: { day: req.query.day } })));
@@ -755,7 +794,7 @@ posting.post('/to-post/tonight', requireUser, (req, res) => {
   const day = String(body.day || todayIs());
   try {
     const result = tx(() => {
-      let posts = 0, accs = 0;
+      let posts = 0, accs = 0, app = 0;
       for (const x of typedPosts()) {
         const n = Object.fromEntries(Object.keys(POST_FIELDS).map(k => [k, body[`${postKey(x)}${k}`]]));
         if (posted.typeNumbers(x.production_id, x.platform, n)) posts++;
@@ -769,9 +808,18 @@ posting.post('/to-post/tonight', requireUser, (req, res) => {
         accountNumbers.save(a.id, day, n, req.user.id);
         accs++;
       }
-      return { posts, accs };
+      // The day's downloads: typed here, the day's other numbers (visits, sign-ups, vouchers used, the note) kept.
+      // Empty leaves the day as it is; a day is removed on Downloads.
+      if (String(body.app_downloads ?? '').trim() !== '') {
+        const prev = downloads.get(day) || {};
+        const keep = k => (prev[k] === null || prev[k] === undefined ? '' : String(prev[k]));
+        downloads.save({ day, downloads: body.app_downloads, store_visits: keep('store_visits'), signups: keep('signups'), vouchers: keep('vouchers'), source: prev.source || '', note: prev.note || '' }, req.user.id);
+        app = 1;
+      }
+      return { posts, accs, app };
     });
-    const said = [result.posts && `${result.posts} ${result.posts === 1 ? 'post' : 'posts'}`, result.accs && `${result.accs} ${result.accs === 1 ? 'account' : 'accounts'}`].filter(Boolean);
-    back(res, `/to-post/tonight?day=${encodeURIComponent(day)}`, said.length ? `Saved: ${said.join(' and ')}.` : 'Nothing typed, so nothing saved.', !said.length);
+    const said = [result.posts && `${result.posts} ${result.posts === 1 ? 'post' : 'posts'}`, result.accs && `${result.accs} ${result.accs === 1 ? 'account' : 'accounts'}`, result.app && 'the downloads'].filter(Boolean);
+    const list = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0];
+    back(res, `/to-post/tonight?day=${encodeURIComponent(day)}`, said.length ? `Saved: ${list}.` : 'Nothing typed, so nothing saved.', !said.length);
   } catch (e) { res.status(400).send(tonightPage(req, { values: body, error: `${e.message} Nothing was saved; fix it and save again.` })); }
 });
