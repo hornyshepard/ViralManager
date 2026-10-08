@@ -210,8 +210,8 @@ export function flowNext(f, admin = true) {
   }
   if (f.toMake.length) return { label: `Make “${f.toMake[0].title}”`, why: `${plural(f.toMake.length, 'plan')} ready to make, oldest first.`, href: f.toMake[0].href };
   if (f.waiting.length) return { label: `Film or send for “${f.waiting[0].title}”`, why: f.waiting[0].what, href: f.waiting[0].href };
-  // The footage is Dumitru's to edit: for the others it is not a thing to fix.
-  const fix = f.attention.filter(x => admin || x.kind !== 'footage');
+  // The footage is Dumitru's to edit, and the yes on pictures his to give: for the others they are not things to fix.
+  const fix = f.attention.filter(x => admin || (x.kind !== 'footage' && !x.yes));
   if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: '/#attention' };
   if (f.toAdapt.length) return { label: `Adapt a save · ${f.toAdapt.length} waiting`, why: 'Give each of its 4 parts a direction, and Claude writes the plan.', href: `/radar/${f.toAdapt[0].id}#parts` };
   return { label: 'Save a video to the Radar', why: 'Every piece starts from a save.', href: '/radar?add=1' };

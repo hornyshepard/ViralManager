@@ -168,6 +168,7 @@ test('they start one after another, in the order ticked, and the one that would 
   assert.match(waiting[0].label, /^#\d+ .*: its pictures wait for a yes$/);
   assert.match(waiting[0].why, /^Look at them, then make the clips \(about \$\d+\.\d\d\), or redo the pictures\. Nothing more is paid until then\.$/);
   if (!f.ready.length) assert.equal(next.flowNext(f, true).label, `Look at the pictures · ${made.length}`);
+  assert.doesNotMatch(next.flowNext(f, false).why, /pictures wait for a yes/, 'the yes is Dumitru\'s');
   const held = order[t.fit];
   assert.equal(production.get(held).status, 'draft', 'it was not started');
   const job = batch.jobs().find(j => j.id === held);
