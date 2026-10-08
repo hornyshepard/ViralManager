@@ -205,7 +205,7 @@ function soundLine(p, f) {
   return html`<b>Sound:</b> none picked. ${s ? html`The original's sound: ${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">"${s.title}"</a>` : `"${s.title}"`}. ` : ''}A person picks one in the app.`;
 }
 
-function queueCard(x, acct) {
+function queueCard(x, acct, userId = null) {
   const { p, ai, route, voucher } = x;
   const f = filesOf(p);
   const caption = posted.captionOf(p);
@@ -231,7 +231,7 @@ function queueCard(x, acct) {
     : !acct ? html`<p class="small muted"><a href="/connect">Connect TikTok</a> to send it to the drafts, or download it and post it by hand.</p>`
     : html`<form method="post" action="/productions/${p.id}/tiktok" class="stack"><input type="hidden" name="back" value="queue">
         ${ai ? html`<label class="check"><input type="checkbox" name="ai_label" value="1"> ${ailabel.TICK}</label>` : ''}
-        <button class="primary">Send to TikTok drafts</button></form>`}
+        <div class="form-actions">${accountPicker(userId)}<button class="primary">Send to TikTok drafts</button></div></form>`}
     <form method="post" action="/to-post/${p.id}/posted" class="stack">
       <label>Posted? Paste the post's link <input name="url" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@feedme/video/… or instagram.com/reel/…" value="${demo || ''}"></label>
       <details><summary class="small">Numbers, for Instagram or a post made by hand (optional)</summary>
@@ -267,7 +267,7 @@ posting.get('/to-post', requireUser, (req, res) => {
     </div>
     ${downloadsCard()}
     <section class="card unit" id="queue"><div class="card-head"><h2>Waiting</h2><span class="small muted">TikTok keeps at most 5 drafts waiting per 24 h. Past that, download the file and post it by hand.</span></div>
-      ${queue.length ? html`<div class="unit-grid">${queue.map(x => queueCard(x, acct))}</div>`
+      ${queue.length ? html`<div class="unit-grid">${queue.map(x => queueCard(x, acct, req.user?.id))}</div>`
       : html`<div class="empty"><p><b>Nothing waiting.</b></p><p>Every finished piece is posted.</p></div>`}
     </section>
     <section class="card" id="posted"><h2>Posted in the last 7 days</h2>
