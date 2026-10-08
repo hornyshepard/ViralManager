@@ -27,6 +27,8 @@ import * as shelf from '../lib/radar-archive.js';
 import { UPLOAD_DIR } from '../lib/config.js';
 import multer from 'multer';
 import { footageRouter } from './footage.js';
+import { accountFields, pickedAccount } from './account-plans.js';
+import * as plans from '../lib/account-plans.js';
 
 export const radar = Router();
 // The team's own raw clips come in here too, without a save (routes/footage.js).
@@ -349,20 +351,20 @@ function madeFrom(i, m) {
 // A message written part by part: each part's direction, then what to make.
 const partsMessage = d => html`<p><b>Part by part</b></p><ul class="plain small parts-said">${parts.KEYS.map(k => html`<li><b>${parts.PARTS[k].label}:</b> ${parts.SHORT[d[k]?.choice] || '–'}${d[k]?.note ? html`: “${d[k].note}”` : ''}</li>`)}</ul>
   <p class="small">Make: ${(parts.FORMATS[d.format] || '').toLowerCase()}, as ${parts.USES[d.use] || ''}.</p>`;
-function messageView(i, m, open) {
+function messageView(i, m, open, userId = null) {
   if (m.role === 'user') return html`<li class="msg user"><span class="meta">${m.user_name || 'Someone'} · ${localTime(m.created_at)}</span>${m.parts ? partsMessage(m.parts) : html`<p>${m.text}</p>`}
     ${m.files?.length ? html`<div class="mat-list">${m.files.map(f => fileView(i, f))}</div>` : ''}</li>`;
   return html`<li class="msg assistant" id="msg-${m.id}"><span class="meta">Claude${m.mode === 'demo' ? ' (demo mode)' : ''} · ${localTime(m.created_at)}</span><p>${m.text}</p>
     ${m.needs.length ? html`<h4>What I need from you</h4>${adapt.needsList(m.needs)}` : ''}
     ${m.plan ? html`<details class="plan" ${open ? raw('open') : ''}><summary><b>The plan: ${m.plan.title}</b></summary><div class="tags">${adapt.tags(m.plan)}</div>${adapt.detailView(m.plan)}</details>
-      <div class="row msg-actions">${m.plan.route === 'original' ? html`<form method="post" action="/radar/${i.id}/chat/${m.id}/make"><button class="primary">${m.saved_as !== null && madeFrom(i, m).length ? 'Make it again' : 'Make it now'}</button></form>` : ''}
+      <div class="row msg-actions">${m.plan.route === 'original' ? html`<form method="post" action="/radar/${i.id}/chat/${m.id}/make">${accountFields(userId)}<button class="primary">${m.saved_as !== null && madeFrom(i, m).length ? 'Make it again' : 'Make it now'}</button></form>` : ''}
       ${m.saved_as !== null ? html`<span class="small ok-text">Saved as <a href="#adaptation-${m.saved_as + 1}">adaptation ${m.saved_as + 1}</a>.</span>`
       : html`<form method="post" action="/radar/${i.id}/chat/${m.id}/save"><button>Save as adaptation</button></form>`}</div>
       ${madeFrom(i, m)}` : ''}
   </li>`;
 }
 
-function chatView(i) {
+function chatView(i, userId = null) {
   const list = adapt.messages(i.id);
   const busy = i.chat_status === 'pending';
   const lastPlan = [...list].reverse().find(m => m.plan)?.id;
@@ -370,7 +372,7 @@ function chatView(i) {
     <h2>Adaptation chat</h2>
     <p class="small muted">Say what you want: what, how, and from which material. For example: "our office lunch footage, BOFU, the €10 voucher, deadpan". Claude answers with a plan timed to the original and what it needs from you. You decide: it does what you ask, even against the rulebook's red lines and cautions, and names any risk in one line. Save a plan as an adaptation to write its shot list or adapt your footage. One Claude call per message.</p>
     <p class="small muted">Add your own photos, videos or sound (up to ${material.FILES_MAX} files a message). Claude sees them and puts them on top of the footage where you say, for example "M1 in the bottom right from 2 s to 5 s, the sound low": the footage stays underneath and the words stay on top. Rendered on this laptop, free.</p>
-    ${list.length ? html`<ol class="chat-log">${list.map(m => messageView(i, m, m.id === lastPlan))}</ol>` : ''}
+    ${list.length ? html`<ol class="chat-log">${list.map(m => messageView(i, m, m.id === lastPlan, userId))}</ol>` : ''}
     ${busy ? html`<p class="warn-text small" role="status">Claude is writing the answer…</p>` : ''}
     ${i.chat_status === 'error' ? html`<div class="small"><p class="bad-text">${i.chat_error}</p><form method="post" action="/radar/${i.id}/chat/retry"><button>Ask for the answer again</button></form></div>` : ''}
     <form method="post" action="/radar/${i.id}/chat" class="stack chat-form" enctype="multipart/form-data">
@@ -567,7 +569,7 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
           : i.analysis_status === 'error' ? html`<p class="bad-text">${i.analysis_error}</p>`
           : i.analysis_status === 'waiting' ? html`<p class="muted">Waiting for the video (below).</p>` : html`<p class="muted">Analyzing…</p>`}
         </section>
-        ${current(a) ? html`${partsView(a, i)}${deepView(a, i)}${chatView(i)}${uploadsView(a, i)}` : ''}
+        ${current(a) ? html`${partsView(a, i)}${deepView(a, i)}${chatView(i, req.user.id)}${uploadsView(a, i)}` : ''}
         <section class="card">
           <h2>What's inside the video</h2>
           ${packView(i, json(i.pack, null))}
@@ -709,9 +711,13 @@ radar.post('/radar/:id/chat/:mid/make', requireUser, (req, res) => {
       n = saved.n;
       jobs.spawn(adapt.brandCheck(id, saved.set, { rewrite: false }));
     }
+    // The account is chosen here and stays on the piece (lib/account-plans.js): its look and branding, unless changed.
+    const account = pickedAccount(req.body);
+    const start = plans.forNewPiece(account?.id, req.body);
     const pid = production.fromOriginal(id, n, { userId: req.user.id });
+    if (account || req.body?.branding) plans.applyTo(pid, account?.id, { look: start.look, branding: start.branding });
     jobs.spawn(production.runUpload(pid));
-    res.redirect(`/radar/${id}?ok=${encodeURIComponent('Making it now: it shows under the message in a minute.')}#msg-${mid}`);
+    res.redirect(`/radar/${id}?ok=${encodeURIComponent(`Making it now${account ? ` for ${account.name}` : ''}: it shows under the message in a minute.`)}#msg-${mid}`);
   } catch (e) { res.redirect(`/radar/${id}?err=${encodeURIComponent(e.message)}#msg-${mid}`); }
 });
 

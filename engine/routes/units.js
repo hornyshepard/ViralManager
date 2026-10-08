@@ -29,8 +29,11 @@ import { spawn } from '../lib/jobs.js';
 import { pinnedBlock } from './library.js';
 import * as posted from '../lib/posted.js';
 import { videoAdForm, makeAdForm } from './ad-video.js';
+import { accountPlans, accountLine } from './account-plans.js';
 
 export const units = Router();
+// The account plans: what each account is for, and what its pieces start from (routes/account-plans.js).
+units.use(accountPlans);
 // The unit pages' own styles (public/units.css), versioned per start like the main stylesheet.
 const CSS_V = Date.now().toString(36);
 const css = raw(`<link rel="stylesheet" href="/static/units.css?v=${CSS_V}">`);
@@ -89,6 +92,7 @@ function pieceCard(x, u) {
     ${x.hook ? html`<p class="hook small-hook">${x.hook}</p>` : ''}
     <dl class="dl small">
       ${x.p.kind === 'carousel' && !x.qa ? '' : html`<dt>Checks</dt><dd>${qaPill(x.qa)}</dd>`}
+      ${x.p.account_id ? html`<dt>Account</dt><dd>${accountLine(x.p)}</dd>` : ''}
       <dt>Song</dt><dd>${song(x.p)}</dd>
       <dt>Cost</dt><dd>${cost(x.p)}</dd>
       <dt>AI label</dt><dd>${labelText(x.p, x.ai)}</dd>
