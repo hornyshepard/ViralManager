@@ -164,7 +164,7 @@ footageRouter.post('/footage/:id/make', requireUser, async (req, res) => {
     const pid = await footage.makePiece(id, { userId: req.user.id, branding: start.branding });
     plans.applyTo(pid, account?.id, { look: start.look });
     spawn(production.runUpload(pid));
-    res.redirect(`/productions/${pid}?ok=${encodeURIComponent('Claude is writing the words, then it renders. The page updates by itself.')}`);
+    res.redirect(`/productions/${pid}?ok=${encodeURIComponent(`${account ? `Making it for ${account.name}. ` : ''}Claude is writing the words, then it renders. The page updates by itself.`)}`);
   } catch (e) { back(res, e.message, true, `clip-${id}`); }
 });
 

@@ -756,7 +756,7 @@ radar.post('/radar/:id/chat/:mid/make', requireUser, (req, res) => {
     const pid = production.fromOriginal(id, n, { userId: req.user.id });
     if (account || req.body?.branding) plans.applyTo(pid, account?.id, { look: start.look, branding: start.branding });
     jobs.spawn(production.runUpload(pid));
-    res.redirect(`/radar/${id}?ok=${encodeURIComponent('Making it now: it shows under the message in a minute.')}#msg-${mid}`);
+    res.redirect(`/radar/${id}?ok=${encodeURIComponent(`Making it now${account ? ` for ${account.name}` : ''}: it shows under the message in a minute.`)}#msg-${mid}`);
   } catch (e) { res.redirect(`/radar/${id}?err=${encodeURIComponent(e.message)}#msg-${mid}`); }
 });
 

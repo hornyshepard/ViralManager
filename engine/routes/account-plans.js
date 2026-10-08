@@ -73,7 +73,7 @@ function card(c, today) {
   const value = k => (k === 'per_day' ? a.daily_target ?? '' : plan[k] ?? '');
   return html`<section class="card" id="account-${a.id}">
     <div class="card-head"><h2>${social.label(a)}</h2><span class="pill ${n === plans.FIELDS.length ? 'ok' : n ? 'warn' : 'muted'}">${n} of ${plans.FIELDS.length} written</span></div>
-    ${n ? html`<dl class="dl small">${plans.FIELDS.filter(f => value(f.key) !== '').map(f => html`<dt>${f.label}</dt><dd>${f.number ? `${value(f.key)} a day · ${today.get(a.id) || 0} today` : value(f.key)}</dd>`)}</dl>` : ''}
+    ${n ? html`<dl class="dl small">${plans.FIELDS.filter(f => value(f.key) !== '').map(f => html`<dt>${f.label}</dt><dd>${f.number ? `${value(f.key)} a day · ${today.get(a.id) || 0} posted today` : value(f.key)}</dd>`)}</dl>` : ''}
     <p class="small"><b>A new piece starts from:</b> ${plans.settingsLine(s)}. <span class="muted">A starting point: any piece can change it.</span></p>
     ${plan.at ? html`<p class="small muted">Written${by ? ` by ${by}` : ''}, ${localTime(plan.at)}.</p>` : ''}
     <details ${plans.written(c) ? '' : raw('open')}><summary class="small">${plans.written(c) ? 'Edit the plan' : 'Write the plan'}</summary>

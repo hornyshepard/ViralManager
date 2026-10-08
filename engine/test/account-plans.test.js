@@ -103,7 +103,7 @@ test('Alina writes the card: the starter fills the settings and the pace; what s
   assert.equal(social.get(meme).daily_target, 3, 'a refused form changes nothing');
   const page = await get('/account-plans', ALINA);
   assert.match(page, /<h2>Meme \(@meme\.feed\)<\/h2><span class="pill ok">5 of 5 written<\/span>/);
-  assert.match(page, /<dt>How often<\/dt><dd>3 a day · 0 today<\/dd>/);
+  assert.match(page, /<dt>How often<\/dt><dd>3 a day · 0 posted today<\/dd>/);
   assert.match(page, /A new piece starts from:<\/b> Human, no brand · TikTok Classic · 30 s\./);
   assert.equal((await next.contentFlow()).attention.filter(x => x.kind === 'plan').length, 0, 'every account has a card');
 });
@@ -115,6 +115,7 @@ test('footage: "Make a piece" is for Dublura first, starts in its settings, and 
   assert.match(page, /<option value="">As the account<\/option>/);
 
   const to = await post(`/footage/${clip}/make`, { account: String(dublura), branding: '' });
+  assert.match(to, /\?ok=Making it for Dublura\. Claude is writing the words/, 'the toast names the account chosen');
   const pid = Number(/^\/productions\/(\d+)\?/.exec(to)?.[1]);
   const p = production.get(pid);
   assert.deepEqual([p.account_id, p.branding, p.look], [dublura, 'human', 'tiktok-classic']);
@@ -144,11 +145,11 @@ test('"Make it now" in the chat takes the account too; the card counts today\'s 
   production.setOriginalSource(async () => { throw new Error('no download in tests'); });
   const page = await get(`/radar/${id}`);
   assert.match(page, new RegExp(`action="/radar/${id}/chat/${mid}/make"><label>For the account <select name="account">`));
-  assert.match(await post(`/radar/${id}/chat/${mid}/make`, { account: String(meme), branding: '' }), /ok=Making it now/);
+  assert.match(await post(`/radar/${id}/chat/${mid}/make`, { account: String(meme), branding: '' }), /ok=Making it now for Meme: it shows under the message in a minute\./, 'the toast names the account chosen');
   const p = production.forItem(id)[0];
   assert.deepEqual([p.account_id, p.branding, p.look], [meme, 'light', 'tiktok-classic'], 'Meme\'s start: Light, by hand');
   for (let i = 0; i < 100 && ['writing', 'running'].includes(production.get(p.id).status); i++) await new Promise(r => setTimeout(r, 50));
   // A post marked today on Meme: its card says 1 today.
   run(`INSERT INTO manual_posts (production_id, platform, url, posted_at, account_id) VALUES (?, 'tiktok', 'https://www.tiktok.com/@meme.feed/photo/1', CURRENT_TIMESTAMP, ?)`, p.id, meme);
-  assert.match(await get('/account-plans'), /<dt>How often<\/dt><dd>3 a day · 1 today<\/dd>/);
+  assert.match(await get('/account-plans'), /<dt>How often<\/dt><dd>3 a day · 1 posted today<\/dd>/);
 });
