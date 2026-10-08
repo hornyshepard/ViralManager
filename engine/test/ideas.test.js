@@ -63,7 +63,7 @@ test('each save has one stage: what it waits on, closest to a post first', () =>
 
   const rows = new Map(ideas.list().map(r => [r.id, r]));
   assert.deepEqual([ready, footage, approve, posted, fix, older].map(id => [rows.get(id).key, rows.get(id).label]), [
-    ['ready', '2 ready'], ['footage', 'Needs footage'], ['approve', 'To approve'], ['posted', 'Posted'], ['fix', 'Needs a fix'], ['new', '3 suggestions']]);
+    ['ready', '2 ready'], ['footage', 'Needs footage'], ['approve', 'To approve'], ['posted', 'Posted'], ['fix', 'Needs a fix'], ['new', '3 spins']]);
   assert.ok(!rows.has(study) && !rows.has(empty), 'an account study with no piece and a save with nothing on it stay in the Radar');
   assert.equal(rows.get(older).older, true);
   assert.equal(rows.get(ready).older, false);
