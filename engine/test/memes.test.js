@@ -150,8 +150,8 @@ test('the cost is said before; only the pictures are made; then a grid with Use 
   const c = memes.costs(3);
   assert.equal(c.pictures, r2(3 * PIC));
   assert.equal(c.clips, r2(3 * CLIP));
-  assert.match(page, new RegExp(`3 pictures × \\$${PIC.toFixed(2)} = \\$${c.pictures.toFixed(2)}`), 'the pictures, now');
-  assert.match(page, new RegExp(`\\$${CLIP.toFixed(2)} each \\(\\$${c.clips.toFixed(2)} if you keep all 3\\)`), 'the clips, after the yes');
+  assert.match(page, new RegExp(`<dt data-meme-now>\\$${c.now.toFixed(2)}</dt><dd data-meme-pics>now · 3 pictures at \\$${PIC.toFixed(2)}</dd>`), 'the pictures, now');
+  assert.match(page, new RegExp(`<dt>\\$${CLIP.toFixed(2)}</dt><dd>an 8-second clip, after your yes, only for the memes you keep</dd>`), 'the clips, after the yes');
   assert.match(page, /Meme budget:<\/b> \$0\.00 of \$5 this month/, 'the month on the meme budget, real figures');
   assert.match(page, new RegExp(`Start · 3 memes · \\$${c.now.toFixed(2)} now`));
   assert.doesNotMatch(page, /\$X|\$Y/, 'no placeholder');
@@ -188,7 +188,7 @@ test('the cost is said before; only the pictures are made; then a grid with Use 
   const grid = (await get(`/memes?account=${meme}`)).text;
   assert.equal(grid.match(/name="c\d+" value="use"/g).length, 3, 'Use on each picture');
   assert.equal(grid.match(/name="c\d+" value="skip"/g).length, 3, 'Skip on each picture');
-  assert.match(grid, new RegExp(`Use · clip \\$${CLIP.toFixed(2)}`));
+  assert.match(grid, new RegExp(`Use · \\$${CLIP.toFixed(2)}`));
   assert.match(grid, /class="meme-words"/, 'the words over the picture, in the look');
   assert.doesNotMatch(grid, /Start · \d meme/, 'no new batch while this one waits');
   assert.match(msg(await post('/memes/start', { account: meme, n: 1 })), /still has pictures to choose/);

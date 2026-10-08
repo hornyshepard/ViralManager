@@ -145,7 +145,10 @@ export function today(accountId = null) {
   const account = accountFor(accountId);
   const b = budget();
   if (!account) return { account: null, budget: b, why: 'There is no meme account yet: an account with the campaign code "meme" (To post → Accounts).' };
-  const n = perDay(account);
+  // The batch starts at what is left of today's pace (3 a day, 2 made: 1), or a whole day's pace once it is met.
+  const made = madeToday(account.id);
+  const pace = perDay(account);
+  const n = made > 0 && made < pace ? pace - made : pace;
   const batch = latest(account.id);
   const fits = fitIn(b.left);
   const ready = production.readiness();
@@ -153,7 +156,7 @@ export function today(accountId = null) {
     : activeBatch() ? 'A batch is being written or started now.'
     : open(batch) ? 'Today\'s batch still has pictures to choose or clips being made.'
     : !fits ? `Nothing fits in the meme budget this month: ${budgetText(b)}.` : null;
-  return { account, n, costs: costs(Math.min(n, fits || n)), wanted: costs(n), budget: b, fits, batch, canStart: !why, why, made: madeToday(account.id) };
+  return { account, n, pace, costs: costs(Math.min(n, fits || n)), wanted: costs(n), budget: b, fits, batch, canStart: !why, why, made };
 }
 
 // ---------------------------------------------------------------- 1. start

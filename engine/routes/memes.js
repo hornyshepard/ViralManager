@@ -35,7 +35,7 @@ const pct = b => Math.min(100, Math.round((b.total / (b.cap || 1)) * 100));
 function budgetLine(b) {
   return html`<div class="meme-budget"><p><b>Meme budget:</b> ${memes.budgetText(b)} · <span class="muted">${usd(b.left)} left</span></p>
     <div class="meme-meter" role="img" aria-label="${pct(b)}% of the meme budget used"><i style="width:${pct(b)}%"></i></div>
-    ${b.reserved ? html`<p class="small muted">${usd(b.reserved)} of it is held for clips that wait for a yes or are on their way.</p>` : ''}</div>`;
+    ${b.reserved ? html`<p class="small muted">${usd(b.reserved)} of it is held for what is still to come, not spent yet.</p>` : ''}</div>`;
 }
 
 // What the next batch costs, before anything is spent, and the button that starts it.
@@ -46,12 +46,12 @@ function startForm(t, req) {
   const n = fits && fits < t.n ? fits : t.n;
   const k = memes.costs(n);
   const options = Array.from({ length: memes.MAX }, (_, i) => i + 1);
+  const pics = x => `now · ${x.n} picture${x.n === 1 ? '' : 's'} at ${usd(x.picture)}${x.writing ? `, and the writing, about ${usd(x.writing)}` : ''}`;
   return html`<section class="card meme-start" id="start"><h2>Start today's memes</h2>
-    <p>Vetto writes ${n} food meme${n === 1 ? '' : 's'} for ${t.account.name}: no person on camera, TikTok's own text, no brand colours, made with AI (the AI label goes on when you post).</p>
-    <ul class="meme-costs">
-      <li><b>Now:</b> ${k.n} picture${k.n === 1 ? '' : 's'} × ${usd(k.picture)} = ${usd(k.pictures)}${k.writing ? html`, and the writing, about ${usd(k.writing)}` : ''}.</li>
-      <li><b>After your yes:</b> a ${memes.SECONDS} s clip for each meme you keep, ${usd(k.clip)} each (${usd(k.clips)} if you keep all ${k.n}).</li>
-      <li class="muted">The clips are held in the budget until you choose, so the month can always finish what it starts.</li></ul>
+    <p class="small muted">Food memes for ${t.account.name}: no person on camera, TikTok's own text, no brand colours. Made with AI: the AI label goes on when you post.</p>
+    <dl class="meme-costs">
+      <div><dt data-meme-now>${usd(k.now)}</dt><dd data-meme-pics>${pics(k)}</dd></div>
+      <div><dt>${usd(k.clip)}</dt><dd>${/^(8|11|18)$/.test(String(memes.SECONDS)) ? 'an' : 'a'} ${memes.SECONDS}-second clip, after your yes, only for the memes you keep</dd></div></dl>
     ${fits < t.n ? html`<p class="warn-text small">${t.n} memes with their clips would cost about ${usd(c.total)}, and the budget has ${usd(t.budget.left)} left: ${fits ? `enough for ${fits}.` : 'not enough for one. It starts again on the 1st.'}</p>` : ''}
     ${!t.canStart ? html`<p class="muted">${t.why}</p>`
     : blocked === 'own' ? ownNote(pageOf(t.account))
@@ -60,9 +60,10 @@ function startForm(t, req) {
         <input type="hidden" name="account" value="${t.account.id}"><input type="hidden" name="shown" value="${k.now.toFixed(2)}">
         <label class="inline">How many <select name="n" data-meme-n>${options.filter(i => i <= Math.max(fits, 1)).map(i => {
           const x = memes.costs(i);
-          return html`<option value="${i}" data-now="${x.now.toFixed(2)}" ${i === n ? raw('selected') : ''}>${i}</option>`;
+          return html`<option value="${i}" data-now="${x.now.toFixed(2)}" data-pics="${pics(x)}" ${i === n ? raw('selected') : ''}>${i}</option>`;
         })}</select></label>
-        <button class="primary" data-meme-label="Start · {n} meme{s} · {usd} now">Start · ${n} meme${n === 1 ? '' : 's'} · ${usd(k.now)} now</button></form>`}
+        <button class="primary" data-meme-label="Start · {n} meme{s} · {usd} now">Start · ${n} meme${n === 1 ? '' : 's'} · ${usd(k.now)} now</button></form>
+      <p class="small muted">Their clips are held in the budget until you choose, so the month can always finish what it starts.</p>`}
   </section>`;
 }
 
@@ -91,12 +92,12 @@ function memeTile(p, { maker }) {
       : pic ? html`<img src="/productions/${p.id}/pictures/1" width="${pic.width || 1080}" height="${pic.height || 1920}" alt="The picture of meme #${p.id}" loading="lazy">${wordsOver(p, sc)}`
       : html`<div class="meme-blank">${p.state === 'making' ? working({ step: p.stage || 'making the picture', label: 'Vetto is making it' }) : html`<p>${(sc?.beats || [])[0]?.text || p.title}</p>`}</div>`}</figure>
     <div class="meme-body">
-      <p class="meme-head"><a href="/productions/${p.id}">#${p.id}</a> <span class="pill ${cls}">${label}</span></p>
+      <p class="meme-head"><a href="/productions/${p.id}">#${p.id}</a>${p.state === 'choose' ? '' : html` <span class="pill ${cls}">${label}</span>`}</p>
       ${then ? html`<p class="small">Then: ${then.text}</p>` : ''}
       ${faces ? html`<p class="small warn-text">The picture seems to show a face: the clip may be refused or look AI. Skip it, or use it anyway.</p>` : ''}
       ${p.state === 'choose' ? html`<fieldset class="use-skip" ${maker ? '' : raw('disabled')}><legend class="sr-only">Meme #${p.id}</legend>
-        <label><input type="radio" name="c${p.id}" value="use" data-meme-choice data-usd="${memes.clipCost(p).toFixed(2)}" required> Use · clip ${usd(memes.clipCost(p))}</label>
-        <label><input type="radio" name="c${p.id}" value="skip" data-meme-choice data-usd="0"> Skip</label></fieldset>` : ''}
+        <label><input type="radio" name="c${p.id}" value="use" data-meme-choice data-usd="${memes.clipCost(p).toFixed(2)}" required aria-label="Use: make its clip, ${usd(memes.clipCost(p))}"> Use · ${usd(memes.clipCost(p))}</label>
+        <label><input type="radio" name="c${p.id}" value="skip" data-meme-choice data-usd="0" aria-label="Skip: no clip"> Skip</label></fieldset>` : ''}
       ${p.state === 'making' && p.step === 'clips' ? html`<p class="small muted">Making its clip: ${p.stage || 'starting'}.</p>` : ''}
       ${p.state === 'queued' ? html`<p class="small muted">Use: its clip is next, after the one being made.</p>` : ''}
       ${p.state === 'skipped' ? html`<p class="small muted">Its picture cost ${usd(p.paid_usd || 0)}; no clip.</p>` : ''}
@@ -113,7 +114,8 @@ function batchSection(b, req, t) {
   const maker = !noSpend(req);
   const choosing = b.pieces.filter(p => p.state === 'choose');
   const when = localTime(b.created_at);
-  return html`<section class="card meme-batch" id="batch-${b.id}"><div class="card-head"><h2>${b.status === 'error' ? 'The last batch' : 'Today\'s memes'}</h2>
+  const title = b.status === 'error' ? 'The last batch' : choosing.length ? 'Use or skip' : memes.busy(b) ? 'Being made' : 'The last batch';
+  return html`<section class="card meme-batch" id="batch-${b.id}"><div class="card-head"><h2>${title}</h2>
       <span class="small muted">Batch #${b.id} · ${b.n} asked · ${when}${b.write_usd ? ` · writing ${usd(b.write_usd)}` : ''}</span></div>
     ${b.status === 'writing' ? working({ step: b.stage || 'writing the memes', since: b.created_at, label: 'Vetto is writing the memes' }) : ''}
     ${b.status === 'starting' ? working({ step: b.stage || 'making the pictures', since: b.created_at, label: 'Vetto is making the pictures' }) : ''}
@@ -137,11 +139,11 @@ memesRouter.get('/memes', requireUser, (req, res) => {
   res.send(page(req, 'Today\'s memes', html`${flash(req)}
     <style>${raw(MEME_CSS)}</style>
     ${pageHead({ back: ['/to-post', 'To post'], title: 'Today\'s memes', pill: t.account ? html`<span class="pill">${t.account.name}${t.account.handle ? ` · @${t.account.handle}` : ''}</span>` : '',
-      lead: t.account ? html`${t.made} of ${t.n} made today. Pictures first; clips only for the ones you keep.` : '' })}
+      lead: t.account ? `${t.made} of ${t.pace} made today.` : '' })}
     ${!t.account ? html`<section class="card"><p>${t.why}</p><p class="small"><a href="/to-post/accounts">Accounts</a></p></section>` : html`
+      ${b && memes.open(b) ? batchSection(b, req, t) : ''}
       <section class="card">${budgetLine(t.budget)}</section>
-      ${b && memes.open(b) ? '' : startForm(t, req)}
-      ${batchSection(b, req, t)}`}
+      ${b && memes.open(b) ? '' : html`${startForm(t, req)}${batchSection(b, req, t)}`}`}
     <script>${raw(MEME_JS)}</script>`, { refresh: live ? 5 : 0 }));
 });
 
@@ -186,7 +188,7 @@ export function memeCard(accountId) {
     : b && memes.busy(b) ? html`<a class="button" href="${pageOf(t.account)}">Being made · see it</a>`
     : t.canStart ? html`<a class="button primary" href="${pageOf(t.account)}#start">Start · ${t.costs.n} meme${t.costs.n === 1 ? '' : 's'} · ${usd(t.costs.now)} now</a>`
     : html`<a class="button" href="${pageOf(t.account)}">Open</a>`;
-  return html`<div class="card meme-card"><div><h3>Today's memes · ${t.made} of ${t.n}</h3>
+  return html`<div class="card meme-card"><div><h3>Today's memes · ${t.made} of ${t.pace}</h3>
     <p class="small muted">Pictures first; clips only after your yes, ${usd(memes.clipUsd())} each. Meme budget: ${memes.budgetText(t.budget)}.</p></div>${next}</div>`;
 }
 
@@ -198,8 +200,11 @@ const MEME_CSS = `
 .meme-budget p { margin: 0; }
 .meme-meter { height: 8px; border-radius: var(--r-pill); background: var(--sunken); overflow: hidden; margin: var(--s2) 0 0; }
 .meme-meter i { display: block; height: 100%; background: var(--ink); border-radius: inherit; }
-.meme-costs { margin: var(--s2) 0 var(--s3); padding-left: 1.1em; display: grid; gap: 4px; }
-.meme-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.meme-costs { margin: var(--s3) 0; display: grid; gap: var(--s2); }
+.meme-costs div { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); gap: var(--s2); align-items: baseline; }
+.meme-costs dt { font-weight: 600; font-variant-numeric: tabular-nums; }
+.meme-costs dd { margin: 0; color: var(--muted); }
+.meme-go { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s2) var(--s3); }
 .meme-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--s4); }
 .meme { display: grid; gap: var(--s2); align-content: start; }
 .meme-pic { position: relative; margin: 0; aspect-ratio: 9 / 16; border-radius: var(--r-sm); overflow: hidden; background: var(--sunken); container-type: inline-size; }
@@ -211,18 +216,18 @@ const MEME_CSS = `
 .meme-body p { margin: 0; }
 .meme-head { display: flex; align-items: center; gap: var(--s2); }
 .use-skip { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
-.use-skip label { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); cursor: pointer; }
-.use-skip label:has(input:checked) { border-color: var(--ink); background: var(--hover); font-weight: 600; }
-.use-skip input { margin: 0; }
+.use-skip label { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: center; min-height: 44px; padding: 0 var(--s2);
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm); cursor: pointer; text-align: center; }
+.use-skip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.use-skip label:has(input:checked) { border-color: var(--ink); background: var(--ink); color: var(--on-ink); font-weight: 600; }
+.use-skip label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .meme-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s4); }
 .meme-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
 .meme-card h3 { margin: 0 0 4px; }
 @media (max-width: 699px) {
-  .meme-grid { grid-auto-flow: column; grid-auto-columns: 66%; grid-template-columns: none; overflow-x: auto; scroll-snap-type: x mandatory;
-    margin: 0 calc(-1 * var(--s4)); padding: 0 var(--s4) var(--s2); scroll-padding: 0 var(--s4); }
+  .meme-grid { grid-auto-flow: column; grid-auto-columns: min(74%, calc(56svh * 9 / 16)); grid-template-columns: none; overflow-x: auto;
+    scroll-snap-type: x mandatory; gap: var(--s3); padding-bottom: var(--s2); }
   .meme { scroll-snap-align: start; }
-  .meme-bar { position: sticky; bottom: calc(var(--s2) + env(safe-area-inset-bottom)); z-index: 2; background: var(--surface); padding: var(--s3);
-    border-radius: var(--r-card); box-shadow: 0 6px 24px -8px rgb(0 0 0 / .25); }
   .meme-bar .primary, .meme-go .primary { width: 100%; }
 }`;
 // The cost on the buttons follows the choices: "Make 2 clips · $1.44", "Start · 4 memes · $0.66 now". The server checks the
@@ -235,6 +240,9 @@ const MEME_JS = `(() => {
     if (n) {
       const f = n.form, o = n.selectedOptions[0], b = f.querySelector('button.primary'), k = Number(n.value);
       f.querySelector('[name=shown]').value = o.dataset.now;
+      const card = f.closest('.meme-start');
+      card.querySelector('[data-meme-now]').textContent = money(Number(o.dataset.now));
+      card.querySelector('[data-meme-pics]').textContent = o.dataset.pics;
       b.textContent = b.dataset.memeLabel.replace('{n}', k).replace('{s}', k === 1 ? '' : 's').replace('{usd}', money(Number(o.dataset.now)));
       return;
     }
