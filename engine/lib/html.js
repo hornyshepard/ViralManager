@@ -135,7 +135,8 @@ export function gateTabs() {
 }
 
 // Tabs for the pages of one section. Quiet, one row, scrolls on a phone.
-export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/tensions', 'Tensions'], ['/radar/patterns', 'Patterns'], ['/radar/brands', 'Accounts'], ['/radar/download', 'Download'], ['/radar/shortcut', 'iOS Shortcut']];
+// Radar: four places to read (vetto-brand's words, 8 Oct 2026). Download is in "+ Create"; the iOS Shortcut in the account menu.
+export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts']];
 export const UNIT_TABS = [['/units', 'Ideas'], ['/productions', 'Productions'], ['/library', 'Ads library']];
 export const LEARN_TABS = [['/learnings', 'Learnings'], ['/drops', 'Drops']];
 export const sprintTabs = s => [[`/sprints/${s.id}`, `Sprint ${s.number}`], [`/sprints/${s.id}/lab`, 'Lab']];

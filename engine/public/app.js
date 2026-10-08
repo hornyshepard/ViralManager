@@ -147,6 +147,18 @@ if (gate1) {
   addEventListener('pageshow', () => menus.forEach(d => { d.open = false; })); // back with the Back button: nothing left open
 }
 
+// "i" and other popovers (.tip, Popover API): the browser opens and closes them; here they are placed next to their
+// button, inside the screen (below it, or above when there is no room). Without this script they open in the middle.
+document.addEventListener('toggle', e => {
+  const tip = e.target;
+  if (e.newState !== 'open' || !tip.matches?.('.tip[popover]')) return;
+  const btn = document.querySelector(`[popovertarget="${CSS.escape(tip.id)}"]`);
+  if (!btn) return;
+  const r = btn.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = `${Math.max(16, Math.min(r.left, innerWidth - w - 16))}px`;
+  tip.style.top = `${r.bottom + 8 + h > innerHeight - 16 ? Math.max(16, r.top - h - 8) : r.bottom + 8}px`;
+}, true);
+
 // A fold animates when someone opens it, not when a page loads with it already open.
 document.addEventListener('click', e => {
   const d = e.target.closest('summary')?.parentElement;
