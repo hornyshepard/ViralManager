@@ -83,9 +83,10 @@ function diffRow(x) {
 }
 function suggestionCard(p, rule) {
   const name = rule ? rule.place.name : p.section;
-  const where = rule ? view.groupOf(rule.place.group)?.name : 'New precedent';
+  const summary = p.kind === 'summary';
+  const where = summary ? 'Summary for the page' : rule ? view.groupOf(rule.place.group)?.name : 'New precedent';
   const rows = view.suggestionDiff(p, rule);
-  const why = [p.why, p.evidence && `Based on: ${p.evidence}`].filter(Boolean).join(' ');
+  const why = [p.why, p.evidence && `Based on: ${p.evidence}`, summary && 'It shows above the full text; the AI still reads the full text.'].filter(Boolean).join(' ');
   return html`<article class="bb-sugg" id="proposal-${p.id}">
     <div class="s-head"><h3>${rule ? html`<a href="/brand?g=${rule.place.group}#rule-${rule.id}">${name}</a>` : name}</h3><span class="muted">${where}</span></div>
     <div class="s-from"><span>${view.suggestionSource(p)}</span>${info('Why Vetto suggests it', why)}</div>
@@ -104,11 +105,14 @@ const suggestLine = (list, admin) => (admin && list.length ? html`<p class="bb-s
 // ---------------------------------------------------------------- an entry, read
 const LONG = 45; // words: a longer text shows its first lines, with "Read all"
 const readAll = n => html`<details class="bb-more"><summary><span class="o">Read all · ${n} words</span><span class="c">Show less</span></summary></details>`;
-function textBlock(body) {
+function textBlock(body, summed = false) {
   const n = view.words(body);
   const ps = view.paragraphs(body).map(p => html`<p>${p}</p>`);
+  if (summed) return html`<div class="bb-text" data-folded>${ps}</div>${readAll(n)}`;
   return n > LONG ? html`<div class="bb-text" data-long>${ps}</div>${readAll(n)}` : html`<div class="bb-text">${ps}</div>`;
 }
+// A summary Dumitru used (or wrote): one line on top; the full text one tap away. Said when the text changed after it.
+const summaryLine = r => (r.summary ? html`<p class="bb-summary">${r.summary}${proposals.summaryStale(r) ? html` <span class="bb-tag">may be out of date</span>` : ''}</p>` : '');
 const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
 // The Audience: one small card per person, their own words in it.
 const peopleBlock = p => html`<div class="bb-people">${p.people.map(x => html`<div class="bb-person">
@@ -145,7 +149,8 @@ function entryRead(r, ctx) {
     <div class="bb-head"><h3>${name}</h3>${ruleStrength(r, name, admin, g)}
       ${info(`About ${name}`, aboutEntry(e, from))}
       ${admin ? html`<a class="button small bb-edit-btn" href="/brand?g=${g}&amp;entry=${r.id}#rule-${r.id}" aria-label="Edit ${name}">Edit</a>` : ''}</div>
-    ${!body ? html`<p class="muted">Nothing written yet.</p>` : ppl ? peopleBlock(ppl) : textBlock(body)}
+    ${summaryLine(r)}
+    ${!body ? html`<p class="muted">Nothing written yet.</p>` : ppl ? peopleBlock(ppl) : textBlock(body, Boolean(r.summary))}
     ${examples(r)}
     ${e?.evidence?.length ? proof(e.evidence) : ''}
     ${suggestLine(open.get(r.id) || [], admin)}
@@ -154,16 +159,19 @@ function entryRead(r, ctx) {
 
 // Edit in place: the entry becomes its form; Save makes a new version. With a suggestion (?edit=), its words are in it.
 function entryEdit(r, ctx, from = null) {
-  const v = (key, col) => (from && from[key] ? from[key] : r[col]);
+  const sum = from?.kind === 'summary';
+  const v = (key, col) => (from && !sum && from[key] ? from[key] : r[col]);
   const name = r.place.name;
   return html`<form method="post" action="/brand" class="bb-entry bb-edit" id="rule-${r.id}" data-dirty>
     <input type="hidden" name="g" value="${r.place.group}">
-    ${from ? html`<input type="hidden" name="from_proposal" value="${from.id}"><p class="bb-editing">The suggestion's words are in. Saving uses it.</p>` : ''}
+    ${from ? html`<input type="hidden" name="from_proposal" value="${from.id}"><p class="bb-editing">The suggestion's words are in${sum ? ', in the summary' : ''}. Saving uses it.</p>` : ''}
     <div class="bb-fields"><label>Name${name !== r.section ? html` <span class="muted">· shows as ${name}</span>` : ''}<input name="section_${r.id}" value="${r.section}" maxlength="120"></label>
       <label>Strength<select name="status_${r.id}">${strengthOptions(r)}</select></label></div>
     <label>What it means<textarea name="rule_${r.id}" rows="6" placeholder="${r.guide || 'What it means for FeedMe'}">${v('text', 'rule')}</textarea></label>
     <div class="grid2"><label>Yes<textarea name="yes_${r.id}" rows="2" placeholder="A yes example">${v('yes_example', 'yes_example')}</textarea></label>
       <label>No<textarea name="no_${r.id}" rows="2" placeholder="A no example">${v('no_example', 'no_example')}</textarea></label></div>
+    <label>Summary for the page <span class="muted">· up to ${proposals.SUMMARY_MAX} words; the AI reads the full text</span>
+      <input name="summary_${r.id}" value="${sum ? from.text : r.summary || ''}" maxlength="400"></label>
     <div class="row"><button class="primary">Save</button><a class="button" href="/brand?g=${r.place.group}#rule-${r.id}">Cancel</a></div>
   </form>`;
 }
@@ -213,9 +221,12 @@ function reviewOrder(list, rules = all('SELECT * FROM brand_rules ORDER BY posit
   const cmp = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
   return list.map(p => ({ p, k: key(p) })).sort((a, b) => cmp(a.k, b.k)).map(x => x.p);
 }
-// Where to go after a suggestion is decided: the next one in Review, or the entry when none is left.
-function afterDecided(res, msg, ruleId) {
-  const next = reviewOrder(proposals.pending())[0];
+// Where to go after a suggestion is decided: the one after it in Review (before: the order as it was), then the first
+// one left, or the entry when none is left.
+function afterDecided(res, msg, ruleId, decided = null, before = []) {
+  const rest = reviewOrder(proposals.pending());
+  const at = before.findIndex(x => x.id === Number(decided));
+  const next = rest.find(x => before.findIndex(y => y.id === x.id) > at) || rest[0];
   if (next) return back(res, msg, { g: 'review', at: `#proposal-${next.id}` });
   back(res, msg, { g: groupOfRule(ruleId), at: ruleId ? `#rule-${ruleId}` : '' });
 }
@@ -286,6 +297,9 @@ brand.get('/brand', requireUser, (req, res) => {
 brand.post('/brand', requireUser, requireAdmin, (req, res) => {
   const b = req.body;
   const saved = [];
+  const before = b.from_proposal ? reviewOrder(proposals.pending()) : [];
+  const long = Object.entries(b).find(([k, v]) => /^summary_\d+$/.test(k) && view.words(v) > proposals.SUMMARY_MAX);
+  if (long) return back(res, `A summary has ${proposals.SUMMARY_MAX} words or fewer.`, { bad: true, g: groupOfRule(long[0].slice(8)), at: `#rule-${long[0].slice(8)}` });
   let added = null;
   tx(() => {
     for (const r of all('SELECT id FROM brand_rules')) {
@@ -294,6 +308,7 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
         String(b[`section_${r.id}`]).slice(0, 120), String(b[`rule_${r.id}`] || '').slice(0, 2000),
         String(b[`yes_${r.id}`] || '').slice(0, 2000), String(b[`no_${r.id}`] || '').slice(0, 2000),
         STATUSES.includes(b[`status_${r.id}`]) ? b[`status_${r.id}`] : 'to fill', r.id);
+      if (b[`summary_${r.id}`] !== undefined) proposals.setSummary(r.id, b[`summary_${r.id}`]);
       saved.push(r.id);
     }
     // The strengths of the pieces' precedents, set by this person.
@@ -310,7 +325,7 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
     if (b.from_proposal) proposals.editedIn(b.from_proposal, req.user.id);
   });
   const one1 = saved.length === 1 ? saved[0] : added;
-  if (b.from_proposal && (saved.length || added)) return afterDecided(res, `Saved as version ${snapshotBrand(req.user.id)}`, one1);
+  if (b.from_proposal && (saved.length || added)) return afterDecided(res, `Saved as version ${snapshotBrand(req.user.id)}`, one1, b.from_proposal, before);
   const g = one1 ? groupOfRule(one1) : groupParam(b.g);
   const at = one1 ? `#rule-${one1}` : '';
   if (!saved.length && !added) return back(res, 'Saved.', { g: g || 'shows', at });
@@ -333,14 +348,16 @@ brand.post('/brand/proposals/:id', requireUser, requireAdmin, (req, res, next) =
   const p = proposals.get(req.params.id);
   const g = p ? (p.rule_id ? groupOfRule(p.rule_id) : view.place(p.section, p.text).group) : '';
   const at = p ? `#rule-${p.rule_id ?? 'new'}` : '';
+  const before = reviewOrder(proposals.pending());
   try {
     if (req.body.do === 'use') {
       const r = proposals.use(req.params.id, req.user.id);
-      return afterDecided(res, `Used. It is in the brand brain as an experiment (version ${r.version}).`, r.ruleId);
+      return afterDecided(res, r.kind === 'summary' ? 'Used. The summary is on the page; the AI still reads the full text.'
+        : `Used. It is in the brand brain as an experiment (version ${r.version}).`, r.ruleId, p.id, before);
     }
     if (req.body.do === 'dismiss') {
       proposals.dismiss(req.params.id, req.user.id);
-      return afterDecided(res, 'Dismissed.', p.rule_id);
+      return afterDecided(res, 'Dismissed.', p.rule_id, p.id, before);
     }
     back(res, 'Choose Use, Edit or Dismiss.', { bad: true, g, at });
   } catch (e) { back(res, e.message, { bad: true, g, at }); }

@@ -225,12 +225,15 @@ export function diffExample(label, before, after) {
 }
 // Everything a suggestion changes in its entry (the entry's text, Yes and No), in that order.
 export function suggestionDiff(p, rule = null) {
+  // A summary for the page: the new line, or how it differs from the one there now.
+  if (p.kind === 'summary') return norm(rule?.summary) ? diffExample('', rule.summary, p.text).map(({ label, ...x }) => x) : [{ op: 'add', text: norm(p.text) }];
   const text = norm(p.text) && norm(p.text) !== norm(rule?.rule) ? diffText(rule?.rule || '', p.text) : [];
   return [...text, ...diffExample('Yes', rule?.yes_example, p.yes_example), ...diffExample('No', rule?.no_example, p.no_example)];
 }
 // The suggestion's own label: where it comes from and how sure, in a few words.
 export function suggestionSource(p) {
-  const from = /^audit, 5 Oct/i.test(p.source) ? 'Brand deck review, 5 Oct' : /learned from your choices/i.test(p.source) ? 'From your choices' : p.source;
+  const from = /^audit, 5 Oct/i.test(p.source) ? 'Brand deck review, 5 Oct' : /learned from your choices/i.test(p.source) ? 'From your choices'
+    : p.source.replace(/^vetto-[a-z]+, (\d+ \w+)( \d{4})?$/i, 'Vetto, $1');
   const sure = /Confidence:\s*(high|medium|low)/i.exec(p.evidence || '')?.[1];
   return [from, sure && `${sure[0].toUpperCase()}${sure.slice(1).toLowerCase()} confidence`].filter(Boolean).join(' · ');
 }
