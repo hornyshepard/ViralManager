@@ -227,7 +227,8 @@ export function flowNext(f, admin = true) {
   // The footage is Dumitru's to edit, and the yes on pictures his to give: for the others they are not things to fix.
   const fix = f.attention.filter(x => admin || (x.kind !== 'footage' && !x.yes));
   if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: '/#attention', button: 'See them' };
-  if (f.toAdapt.length) return { label: `Adapt a save · ${f.toAdapt.length} waiting`, why: 'Give each of its 4 parts a direction, and Claude writes the plan.', href: `/radar/${f.toAdapt[0].id}#parts`, button: 'Adapt it' };
+  // Remixes first (lib/remix.js): nothing is adapted 1:1. The parts stay one tab away, on the idea's Plan tab.
+  if (f.toAdapt.length) return { label: `Remix a save · ${f.toAdapt.length} waiting`, why: '3 ways to make it ours: the brand, an odd mix, the audience. Pick one, and Vetto writes its plan.', href: `/ideas/${f.toAdapt[0].id}?tab=plan#remix`, button: 'Remix it' };
   return { label: 'Save a video to the Radar', why: 'Every piece starts from a save.', href: '/radar?add=1', button: 'Save a video' };
 }
 

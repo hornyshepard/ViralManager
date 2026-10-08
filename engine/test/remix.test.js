@@ -144,6 +144,8 @@ test('the idea page: Next is "Remix it" (the one primary, with its cost); the Pl
   assert.match(tab, /Three ways to make this trend ours, never a copy: the brand, an odd mix, the audience\./);
   assert.equal((tab.match(/class="[^"]*\bprimary\b[^"]*"/g) || []).length, 1, 'one primary button: the Next card\'s; the section does not repeat it');
   assert.match(tab, /No plan yet\. Use a remix, or <a href="\/radar\/\d+#parts">plan it part by part<\/a> yourself\./);
+  // From the save's own page, the remixes are one link away.
+  assert.match(await get(`/radar/${itemId}`), new RegExp(`<a href="/ideas/${itemId}\\?tab=plan#remix">Or let Vetto remix it</a>: 3 ways to make it ours`));
 });
 
 test('"Remix it": one call, text only, with the trend, the brand, the audience, the far saves and the date; three cards come back', async () => {
