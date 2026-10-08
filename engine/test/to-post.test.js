@@ -78,16 +78,30 @@ test('the caption to copy: a video\'s words, a variant\'s, a static\'s ad text, 
   assert.equal(posted.captionOf(production.get(carousel)), '');
 });
 
-test('the page: each piece with its caption, AI label, sound, draft button and link field; the downloads above', async () => {
+test('the page: each piece a row with one action; under it its caption, AI label, sound, draft button and link field', async () => {
   tiktok.connectDemo();
   const page = await get('/to-post');
-  assert.match(page, /<h1[^>]*>To post today<\/h1>/);
-  assert.match(page, /of 1,500, counted from 1 Oct/, 'the downloads summary');
-  assert.match(page, /posted today, of the 5-10 a day/);
-  const order = [...page.matchAll(/id="piece-(\d+)"/g)].map(m => Number(m[1]));
+  assert.match(page, /<h1[^>]*>Posting<\/h1>/);
+  assert.match(page, /<nav class="tabs posting-tabs" aria-label="Posting"><a href="\/to-post" aria-current="page">To post<span class="n">7<\/span><\/a><a href="\/to-post\/posted" >Posted<span class="n">0<\/span><\/a><a href="\/to-post\/tonight" >Numbers<\/a><\/nav>/);
+  assert.doesNotMatch(page, /of 1,500, counted from 1 Oct/, 'the downloads are on Numbers now');
+  assert.match(page, /posted today, of the 5-10 a day/, 'no account yet: the pace of the whole day');
+  const order = [...page.matchAll(/class="q-row" id="piece-(\d+)"/g)].map(m => Number(m[1]));
   assert.deepEqual(order, [own, carousel, ai, cut, statik, drafted, original]);
-  const card = id => page.slice(page.indexOf(`id="piece-${id}"`), page.indexOf('</article>', page.indexOf(`id="piece-${id}"`)));
-  assert.match(card(own), /<textarea class="copy" rows="3" readonly>when the group finally stops arguing about dinner<\/textarea>/);
+  const card = id => page.split('<li class="q-row"').find(c => c.startsWith(` id="piece-${id}"`)).split('</ul></section>')[0];
+  // One next step, with the only Spectrum button of the page: the first piece, shared.
+  assert.match(page, new RegExp(`<h2 id="next-h">Share #${own}</h2>`));
+  assert.equal([...page.matchAll(/class="button primary"/g)].length, 1, 'one primary button on the page (the bar\'s "Save a video" aside)');
+  // The row: its action, then the rest in its menu.
+  assert.match(card(own), new RegExp(`<a class="button " href="#piece-${own}" role="button" aria-controls="kit-${own}" aria-expanded="false" data-act="share"`));
+  assert.match(card(own), /<span class="pill" title="Add the sound in the app when posting">Add the sound<\/span>/);
+  assert.match(card(ai), /<span class="pill warn"[^>]*>Needs AI label<\/span>/);
+  assert.match(card(carousel), /data-act="download"/);
+  assert.match(card(drafted), /data-act="paste"[^>]*>Paste link</);
+  assert.match(card(drafted), /<span class="pill ok">In TikTok drafts<\/span>/);
+  assert.match(card(own), new RegExp(`<div popover id="more-${own}" class="q-menu"`));
+  assert.match(card(own), /<b>Send to TikTok drafts<\/b>/, 'a video not sent yet can go to the drafts from its menu');
+  assert.doesNotMatch(card(drafted), /<b>Send to TikTok drafts<\/b>/);
+  assert.match(card(own), new RegExp(`<textarea class="copy" rows="3" readonly data-caption="${own}">when the group finally stops arguing about dinner</textarea>`));
   assert.match(card(own), /<b>Sound:<\/b> add <a href="https:\/\/www\.tiktok\.com\/music\/invisible-1"[^>]*>"Invisible · Julius Dreisig"<\/a> in the app\./);
   assert.match(card(own), /<b>AI label:<\/b> not needed\./);
   assert.match(card(own), /<input type="hidden" name="back" value="queue">/);
@@ -102,7 +116,9 @@ test('the page: each piece with its caption, AI label, sound, draft button and l
   assert.match(card(drafted), /In the TikTok drafts: open the draft in TikTok, post it/);
   assert.doesNotMatch(card(drafted), /Send to TikTok drafts/);
   for (const id of order) assert.match(card(id), new RegExp(`action="/to-post/${id}/posted"`));
-  assert.match(page, /Nothing posted in the last 7 days\./);
+  assert.match(page, /<form id="bulk" method="post" action="\/to-post\/bulk"/, 'the bar for several pieces at once');
+  assert.match(await get('/to-post/posted'), /Nothing posted in the last 7 days/);
+  assert.equal((await fetch(`${base}/posting?account=all`, { headers: { cookie }, redirect: 'manual' })).headers.get('location'), '/to-post?account=all');
 
   const prod = await get(`/productions/${own}`);
   assert.match(prod, /<a class="small" href="\/to-post">See everything to post today<\/a>/);
@@ -123,6 +139,7 @@ test('mark as posted: a TikTok video is linked and measured, an Instagram post a
   const link = posted.demoLink(production.get(own));
   let r = await post(`/to-post/${own}/posted`, { url: link });
   assert.match(msg(r), /is posted on TikTok\. The first numbers were pulled\./);
+  assert.equal(where(r).pathname, '/to-post/posted', 'a post marked: to Posted, where it is now');
   assert.equal(production.get(own).tiktok_video_id, link.split('/').pop());
 
   r = await post(`/to-post/${carousel}/posted`, { url: 'instagram.com/p/DEMOcar8/?igsh=abc', views: '1.2K', likes: '80', saves: '' });
@@ -134,7 +151,7 @@ test('mark as posted: a TikTok video is linked and measured, an Instagram post a
   assert.equal(posted.latest(carousel), null, 'no TikTok numbers for it');
 
   r = await post(`/to-post/${statik}/posted`, { url: 'https://www.tiktok.com/@feedme/photo/7412345678901234599' });
-  assert.match(msg(r), /is posted on TikTok\. Type its numbers within 48 h\./);
+  assert.match(msg(r), /is posted on TikTok\. Type its numbers tonight, at 21:00\./);
   assert.equal(one('SELECT platform FROM manual_posts WHERE production_id = ?', statik).platform, 'tiktok');
   assert.equal(production.get(statik).tiktok_video_id, null, 'a photo post is kept by hand, not pulled');
 
@@ -157,15 +174,15 @@ test('numbers typed later, the posts of the week, and a post marked by mistake',
 
   const week = posted.recent();
   assert.deepEqual(week.map(x => x.production_id).sort(), [own, carousel, statik].sort());
-  const page = await get('/to-post');
+  const page = await get('/to-post/posted');
   assert.match(page, /1,200 views · 80 likes<span class="meta">typed, /);
-  assert.match(page, /pulled every 6 h/, 'a linked TikTok video is pulled, not typed');
-  assert.match(page, /<b>0<\/b><span>posts with no numbers after 48 h/);
+  assert.match(page, /Its numbers come from TikTok every 6 hours\./, 'a linked TikTok video is pulled, not typed');
+  assert.doesNotMatch(page, /no numbers after 48 h/);
 
   // Not posted after all: the post and its typed numbers go, and the piece is back in the queue.
   run(`UPDATE manual_posts SET posted_at = datetime('now', '-3 days') WHERE production_id = ?`, statik);
   run(`DELETE FROM metric_snapshots WHERE production_id = ?`, statik);
-  assert.match(await get('/to-post'), /<b>1<\/b><span>post with no numbers after 48 h/);
+  assert.match(await get('/to-post/posted'), /1 post has no numbers after 48 h/);
   const m = one('SELECT id FROM manual_posts WHERE production_id = ?', carousel);
   const r = await post(`/to-post/posts/${m.id}/remove`, {});
   assert.match(msg(r), new RegExp(`#${carousel} is back in the queue`));

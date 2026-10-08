@@ -109,8 +109,8 @@ test('pages: labels on a save, the Patterns table, and relabelling old analyses'
   assert.match(detail, /href="\/radar\/patterns\?d=hook_type"/);
   assert.match(await get('/radar'), /href="\/radar\/patterns"/);
 
-  const page = await get('/radar/patterns?d=hook_type&age=0');
-  assert.match(page, /3 saves in the table/);
+  const page = await get('/radar/patterns?d=hook_type&age=0&r=table');
+  assert.match(page, /<b>3<\/b> saves/);
   assert.match(page, /<table class="tbl">/);
   assert.match(page, /n=0/, 'no video pack: unknown numbers, shown as unknown');
 

@@ -72,6 +72,23 @@ export const DIMENSIONS = {
     animation: 'animation or illustration', screen_recording: 'a recorded screen or app', ugc_style: 'made to look like a customer video',
     studio: 'lit, staged, high production' }),
 };
+// What the pages show (vetto-brand's words, 8 Oct 2026): a short name and a short question per dimension, in three
+// groups, for Radar → Patterns' "Group by". Display only: the prompts keep DIMENSIONS above.
+export const GROUPS = [
+  ['The video', ['opening', 'hook_type', 'framework', 'payoff', 'humor', 'production']],
+  ['The viewer', ['angle_type', 'emotion', 'awareness_stage', 'objection']],
+  ['The brand', ['brand_role', 'cta', 'offer', 'proof']],
+];
+const SHOWN = {
+  opening: ['First seconds', 'What you see in the first 1-3 seconds'], hook_type: ['Hook', 'Why people keep watching after the first second'],
+  framework: ['Shape', 'How the whole video is built'], payoff: ['Ending', 'How it lands'], humor: ['Joke type', 'The main comic device, if any'],
+  production: ['Made with', 'Phone, studio, animation…'], angle_type: ['Way in', 'A pain, a wish, “so me”…'], emotion: ['Feeling', 'The feeling it asks for'],
+  awareness_stage: ['Who it’s for', 'From “doesn’t see the problem” to “already a user”'], objection: ['Doubt it answers', 'The doubt it answers, if any'],
+  brand_role: ['Where the brand is', 'Where the brand sits in the video'], cta: ['The ask', 'What it asks you to do'], offer: ['Offer', 'The commercial offer, if any'],
+  proof: ['Proof', 'How it backs up what it says'],
+};
+export const shown = k => ({ name: SHOWN[k]?.[0] || DIMENSIONS[k]?.label || k, question: SHOWN[k]?.[1] || DIMENSIONS[k]?.question || '' });
+
 // Beats in the timed structure use these roles.
 export const BEATS = ['hook', 'setup', 'escalation', 'twist', 'payoff', 'cta', 'other'];
 

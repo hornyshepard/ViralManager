@@ -7,8 +7,9 @@
   }
 }
 
-// On a phone the sections are a scrolling strip: bring the current one into view.
-document.querySelector('.nav a.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+// A section's tabs scroll sideways on a phone: bring the current one into view.
+// Only sideways: the page itself does not move (a page opened at #section stays there).
+{ const t = document.querySelector('.tabs a[aria-current]'); const n = t?.parentElement; if (n && n.scrollWidth > n.clientWidth) n.scrollLeft = Math.max(0, t.offsetLeft - n.offsetLeft - (n.clientWidth - t.offsetWidth) / 2); }
 
 // Swipe cards: drag right = yes, left = no. Buttons stay the accessible path and switch instantly.
 // A vote counts on distance (35% of the card) or on a quick flick (> 0.11 px/ms); one finger only;
@@ -133,38 +134,30 @@ if (gate1) {
 // A page with work in progress (an analysis, Claude writing) updates in place while it runs, without a reload, and
 // keeps what is being typed, the open folds and a playing video: public/fx/swap.js.
 
-// The account menu and the Tests menu close on a click elsewhere or on Escape. A section's hover preview
-// (vetto-fx.js) closes the Tests menu, so the two never show at once.
-document.querySelectorAll('details.acct, details.nav-more').forEach(d => {
-  document.addEventListener('click', e => { if (d.open && !d.contains(e.target)) d.open = false; });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && d.open) { d.open = false; d.querySelector('summary').focus(); } });
-  if (d.matches('.nav-more')) document.querySelectorAll('.desktop-nav [data-menu]').forEach(l => l.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') d.open = false; }));
-});
-
-// Phone and tablet menu (under 1024 px): the button opens and closes the sheet. A tap outside it, Escape, or Tab past its last
-// link closes it. While it is open, a light veil covers the page (the header's ::after), so a tap there only closes.
+// The menus in the bar ("+ Create", the account with Tests and settings) close on a click elsewhere, on Escape, or when
+// the other one opens: one open at a time. They are <details>, so they work without this script too.
 {
-  const header = document.getElementById('header');
-  const btn = document.getElementById('menu-btn');
-  const sheet = document.getElementById('sheet');
-  if (header && btn && sheet) {
-    const isOpen = () => sheet.classList.contains('open');
-    const set = open => {
-      sheet.classList.toggle('open', open);
-      header.classList.toggle('menu-open', open);
-      btn.setAttribute('aria-expanded', String(open));
-      btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
-    };
-    btn.addEventListener('click', () => set(!isOpen()));
-    // On the header, not the document: iOS Safari only sends a tap's click to an element that listens for it, and the
-    // veil belongs to the header. With the veil up, every tap outside the sheet lands in the header.
-    header.addEventListener('click', e => { if (isOpen() && !sheet.contains(e.target) && !btn.contains(e.target)) set(false); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { set(false); btn.focus(); } });
-    sheet.addEventListener('focusout', e => { if (isOpen() && e.relatedTarget && !sheet.contains(e.relatedTarget) && e.relatedTarget !== btn) set(false); });
-    matchMedia('(max-width: 1023px)').addEventListener('change', e => { if (!e.matches) set(false); });
-    addEventListener('pageshow', () => set(false)); // coming back with the Back button must not find it still open
-  }
+  const menus = [...document.querySelectorAll('.header details.menu')];
+  menus.forEach(d => {
+    d.addEventListener('toggle', () => { if (d.open) menus.forEach(o => { if (o !== d) o.open = false; }); });
+    d.addEventListener('focusout', e => { if (d.open && e.relatedTarget && !d.contains(e.relatedTarget)) d.open = false; });
+  });
+  document.addEventListener('click', e => menus.forEach(d => { if (d.open && !d.contains(e.target)) d.open = false; }));
+  document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const d = menus.find(m => m.open); if (d) { d.open = false; d.querySelector('summary').focus(); } });
+  addEventListener('pageshow', () => menus.forEach(d => { d.open = false; })); // back with the Back button: nothing left open
 }
+
+// "i" and other popovers (.tip, Popover API): the browser opens and closes them; here they are placed next to their
+// button, inside the screen (below it, or above when there is no room). Without this script they open in the middle.
+document.addEventListener('toggle', e => {
+  const tip = e.target;
+  if (e.newState !== 'open' || !tip.matches?.('.tip[popover]')) return;
+  const btn = document.querySelector(`[popovertarget="${CSS.escape(tip.id)}"]`);
+  if (!btn) return;
+  const r = btn.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = `${Math.max(16, Math.min(r.left, innerWidth - w - 16))}px`;
+  tip.style.top = `${r.bottom + 8 + h > innerHeight - 16 ? Math.max(16, r.top - h - 8) : r.bottom + 8}px`;
+}, true);
 
 // A fold animates when someone opens it, not when a page loads with it already open.
 document.addEventListener('click', e => {
