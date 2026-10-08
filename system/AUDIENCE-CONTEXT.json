@@ -1,7 +1,7 @@
 {
   "about": "Audience context sheets (the creative strategist Marino asked for, 8 Oct 2026). One per audience: the three persons of the Audience entry and the public of each of the four October accounts. Guesses to test, not facts. scripts/audience-context.js adds each one to the Brand brain as a suggestion; Dumitru uses, edits or dismisses it. Only a used sheet reaches a prompt, through lib/audience.js contextFor().",
   "source": "vetto-brand, 8 Oct 2026",
-  "why": "A context maker for an audience far from us: what they watch, hear and say, so an idea is built for them. A guess to test with Alina and with results.",
+  "why": "A context maker for an audience far from us: what they watch, hear and say, so a piece is made for them. A guess to test with Alina and with results.",
   "rows": [
     {
       "section": "Audience context: Jane",
