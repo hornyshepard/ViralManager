@@ -1,0 +1,13 @@
+{
+  "about": "Short summaries (20 words or fewer) for the Brand brain page, one per long entry. vetto-brand, 8 Oct 2026 (propunere-2026-10-08/brand/text.md, 4.2). They are suggestions: each reaches the page only when Dumitru uses or edits it, one at a time. A summary is display only: the prompts keep reading the full text.",
+  "source": "vetto-brand, 8 Oct 2026",
+  "rows": [
+    { "section": "Positioning", "summary": "A delivery app in the Netherlands: you swipe dishes, not menus. Choosing food should be fun." },
+    { "section": "Personality: the brand as a person", "summary": "A busy, always-hungry working student: the friend who decides where the group eats." },
+    { "section": "Big idea", "summary": "Our enemy: boring, soulless delivery apps. FeedMe brings the fun." },
+    { "section": "ICP: who we talk to", "summary": "Three young people who want good food fast, without losing time choosing." },
+    { "section": "Voice", "summary": "Sounds like a Gen-Z intern made it: short, lowercase, in meme and comment language." },
+    { "section": "Territories", "summary": "Four life moments: choosing, office lunch, group orders, life in NL." },
+    { "section": "Content: test and scale", "summary": "Try many formats, read the results every 3 days, and put ad money only on what won." }
+  ]
+}

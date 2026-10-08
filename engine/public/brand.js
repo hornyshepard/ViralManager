@@ -14,11 +14,9 @@
     const a = nav.querySelector('[aria-current]');
     if (!a || nav.scrollWidth <= nav.clientWidth) return;
     const left = a.getBoundingClientRect().left - nav.getBoundingClientRect().left;
-    if (left < 0 || left + a.offsetWidth > nav.clientWidth - 40) nav.scrollLeft = Math.max(0, nav.scrollLeft + left - (nav.clientWidth - a.offsetWidth) / 2);
+    // The current group starts the row (B review #44: no chip cut at the left); the right end fades into "more".
+    if (left < 0 || left + a.offsetWidth > nav.clientWidth - 40) nav.scrollLeft = Math.max(0, nav.scrollLeft + left);
   };
-  // Scrolled sideways: both ends fade, so a cut chip reads as "more this way".
-  const ends = () => nav.classList.toggle('bb-scrolled', nav.scrollLeft > 4);
-  nav.addEventListener('scroll', ends, { passive: true });
   const show = (id, { push = true } = {}) => {
     if (!groups.some(s => s.dataset.group === id)) return false;
     const swap = () => {
@@ -51,8 +49,7 @@
   follow();
   addEventListener('hashchange', follow);
   keepInView();
-  ends();
-  addEventListener('load', () => requestAnimationFrame(() => { keepInView(); ends(); }), { once: true }); // the page's styles may land after this script
+  addEventListener('load', () => requestAnimationFrame(keepInView), { once: true }); // the page's styles may land after this script
 
   // A strength saves as soon as it is picked.
   document.addEventListener('change', e => {
