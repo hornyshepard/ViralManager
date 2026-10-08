@@ -240,12 +240,13 @@
 .fb-earlier .fb-remix-grid { margin-top: var(--g2); }
 .fb-earlier .fb-note { margin-top: var(--g3); }
 .fb-wait { padding: var(--g3); }
+.fb-remixes button:not(.info), .fb-remixes .button { min-height: 44px; } /* a tap target of 44 px, on every screen */
 
 @media (pointer: coarse) { .fb-seg a { min-height: 44px; } }
 @media (max-width: 1023px) { .fb-remix-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1023px) { .fb-layout { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--g4); } }
 @media (max-width: 767px) {
-  .fb .button, .fb button:not(.fb-i), .fb select { min-height: 44px; }
+  .fb .button, .fb button:not(.fb-i):not(.info), .fb select { min-height: 44px; }
   .fb-list details summary, .fb-quiet-link a { display: inline-flex; align-items: center; min-height: 44px; }
   .fb-head { margin-bottom: var(--g3); }
   .fb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--g3) var(--g2); }

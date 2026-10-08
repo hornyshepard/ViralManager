@@ -270,8 +270,8 @@ export function nextFor(d, { admin = true } = {}) {
   const usd = `about $${remix.REMIX_USD.toFixed(2)}`;
   if (d.i.signal !== 'study' && d.a.format_name !== undefined) {
     if (s?.status === 'pending') return { label: 'Vetto is writing 3 remixes', why: 'About half a minute. They show on the Plan tab.', href: `/ideas/${d.i.id}?tab=plan#remix`, button: 'Open them', quiet: true };
-    if (s?.status === 'done') {
-      return { label: `Pick one of ${s.remixes.length === 1 ? 'the remixes' : `${s.remixes.length} remixes`}`, why: 'Each keeps the trend and makes it ours another way. Use one, and Vetto writes its plan.',
+    if (s?.status === 'done' && s.remixes.length) {
+      return { label: s.remixes.length === 1 ? 'Use the remix' : `Pick one of ${s.remixes.length} remixes`, why: 'Each keeps the trend and makes it ours another way. Use one, and Vetto writes its plan.',
         href: `/ideas/${d.i.id}?tab=plan#remix`, button: 'See the remixes' };
     }
     if (!s) return { label: 'Remix it', why: `3 ways to make this trend ours: the brand, an odd mix, the audience. ${usd[0].toUpperCase()}${usd.slice(1)}.`, post: `/ideas/${d.i.id}/remix`, button: 'Remix it' };
