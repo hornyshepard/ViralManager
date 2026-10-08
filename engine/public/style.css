@@ -710,7 +710,9 @@ abbr[title] { text-decoration: underline dotted var(--line-strong); text-underli
 .filters select { width: auto; flex: 0 1 auto; padding: 7px 10px; font-size: var(--fs-sm); border-color: var(--line); }
 .fx .js-hide { display: none; }
 .compare-row { margin-top: var(--s4); }
-details.card > summary { margin: 0; font-size: var(--fs-lg); font-weight: 400; }
+/* a folded card's head: the title, then its quiet line, which wraps under it on a phone (never one word per line) */
+details.card > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--g1); margin: 0; font: var(--t-20); }
+details.card > summary > .muted { font: var(--t-14); }
 details.card[open] > summary { margin-bottom: var(--s4); }
 
 /* ---------------------------------------------------------------- sprint */
