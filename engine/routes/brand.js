@@ -22,6 +22,7 @@ import * as proposals from '../lib/proposals.js';
 import * as decisions from '../lib/decisions.js';
 import * as precedents from '../lib/precedents.js';
 import * as view from '../lib/brandview.js';
+import * as audience from '../lib/audience.js';
 import { endClipCard, endClipRoutes } from './end-clip.js';
 
 export const brand = Router();
@@ -82,15 +83,17 @@ function diffRow(x) {
   return html`<p class="${x.op}"><span class="sr-only">${SR[x.op]}</span>${k}<span>${words}${x.tag ? html` <span class="bb-tag">${x.tag}<span class="sr-only">: ${x.reason}</span></span>` : ''}</span></p>`;
 }
 function suggestionCard(p, rule) {
-  const name = rule ? rule.place.name : p.section;
+  const fresh = rule ? null : view.place(p.section, p.text);
+  const name = rule ? rule.place.name : fresh.name;
   const summary = p.kind === 'summary';
-  const where = summary ? 'Summary for the page' : rule ? view.groupOf(rule.place.group)?.name : 'New precedent';
+  const where = summary ? 'Summary for the page' : rule ? view.groupOf(rule.place.group)?.name
+    : fresh.group === 'more' ? 'New precedent' : `New precedent · ${view.groupOf(fresh.group).name}`;
   const rows = view.suggestionDiff(p, rule);
   const why = [p.why, p.evidence && `Based on: ${p.evidence}`, summary && 'It shows above the full text; the AI still reads the full text.'].filter(Boolean).join(' ');
   return html`<article class="bb-sugg" id="proposal-${p.id}">
     <div class="s-head"><h3>${rule ? html`<a href="/brand?g=${rule.place.group}#rule-${rule.id}">${name}</a>` : name}</h3><span class="muted">${where}</span></div>
     <div class="s-from"><span>${view.suggestionSource(p)}</span>${info('Why Vetto suggests it', why)}</div>
-    <div class="bb-diff">${rows.length ? rows.map(diffRow) : html`<p class="muted">Nothing to change: it says what the entry says.</p>`}</div>
+    <div class="bb-diff${rows.some(x => x.label && !['Yes', 'No'].includes(x.label)) ? ' wide' : ''}">${rows.length ? rows.map(diffRow) : html`<p class="muted">Nothing to change: it says what the entry says.</p>`}</div>
     <form method="post" action="/brand/proposals/${p.id}" class="s-acts">
       <button class="primary" name="do" value="use">Use</button>
       <a class="button" href="/brand?edit=${p.id}#rule-${p.rule_id ?? 'new'}">Edit</a>
@@ -119,6 +122,18 @@ const peopleBlock = p => html`<div class="bb-people">${p.people.map(x => html`<d
     <p class="who"><span class="av" aria-hidden="true">${x.name[0]}</span><span><b>${x.name}, ${x.age}</b><span>${[cap(x.role), x.channel].filter(Boolean).join(' · ')}</span></span></p>
     <dl>${x.fields.map(f => html`<dt>${f.label}</dt><dd>${f.value}</dd>`)}</dl></div>`)}</div>
   ${p.rest.length ? html`<div class="bb-text">${p.rest.map(l => html`<p>${l}</p>`)}</div>` : ''}`;
+// An audience's context (lib/audience.js): one row per field, the first three on view, the rest under "Read all";
+// the saves it names link to them.
+const CONTEXT_SHOWN = 3;
+const withSaves = t => String(t).split(/(#\d+\b)/).map(x => (/^#\d+$/.test(x) ? html`<a href="/radar/${x.slice(1)}">${x}</a>` : x));
+function contextBlock(body) {
+  const s = audience.parse(body);
+  const rows = audience.FIELDS.filter(([k]) => s.fields[k]).map(([k, label]) => html`<dt>${label}</dt><dd>${k === 'saves' ? withSaves(s.fields[k]) : s.fields[k]}</dd>`);
+  const more = rows.slice(CONTEXT_SHOWN);
+  return html`<dl class="bb-ctx">${rows.slice(0, CONTEXT_SHOWN)}</dl>
+    ${s.rest.length ? html`<div class="bb-text">${s.rest.map(l => html`<p>${l}</p>`)}</div>` : ''}
+    ${more.length ? html`<dl class="bb-ctx" data-folded>${more}</dl>${readAll(view.words(body))}` : ''}`;
+}
 // Yes and No, one line each (the whole line on a tap); a No's reason as a label.
 export const exampleRow = (k, x, cls = '') => html`<p class="${cls}"><span class="k">${k}</span><span class="clip" tabindex="0">${x.text}</span>${x.tag
   ? html`<span class="bb-tag">${x.tag}<span class="sr-only">: ${x.reason}</span></span>` : ''}</p>`;
@@ -145,12 +160,13 @@ function entryRead(r, ctx) {
   const e = byRule.get(r.id);
   const name = r.place.name;
   const ppl = /^icp\b/i.test(r.section) ? view.people(body) : null;
+  const sheet = audience.isContext(r.section) && Object.keys(audience.parse(body).fields).length;
   return html`<article class="bb-entry" id="rule-${r.id}">
     <div class="bb-head"><h3>${name}</h3>${ruleStrength(r, name, admin, g)}
       ${info(`About ${name}`, aboutEntry(e, from))}
       ${admin ? html`<a class="button small bb-edit-btn" href="/brand?g=${g}&amp;entry=${r.id}#rule-${r.id}" aria-label="Edit ${name}">Edit</a>` : ''}</div>
     ${summaryLine(r)}
-    ${!body ? html`<p class="muted">Nothing written yet.</p>` : ppl ? peopleBlock(ppl) : textBlock(body, Boolean(r.summary))}
+    ${!body ? html`<p class="muted">Nothing written yet.</p>` : ppl ? peopleBlock(ppl) : sheet ? contextBlock(body) : textBlock(body, Boolean(r.summary))}
     ${examples(r)}
     ${e?.evidence?.length ? proof(e.evidence) : ''}
     ${suggestLine(open.get(r.id) || [], admin)}
@@ -287,6 +303,8 @@ brand.get('/brand', requireUser, (req, res) => {
           <form method="post" action="/brand" class="stack" data-dirty><input type="hidden" name="g" value="${g}">
             <input name="new_section" placeholder="Name, e.g. Code: recurring format" aria-label="New precedent's name" value="${from && from.rule_id === null ? from.section : ''}">
             <textarea name="new_rule" rows="3" placeholder="What it means" aria-label="What it means">${from && from.rule_id === null ? from.text : ''}</textarea>
+            <div class="grid2"><textarea name="new_yes" rows="2" placeholder="A yes example" aria-label="Yes">${from && from.rule_id === null ? from.yes_example : ''}</textarea>
+              <textarea name="new_no" rows="2" placeholder="A no example" aria-label="No">${from && from.rule_id === null ? from.no_example : ''}</textarea></div>
             ${from && from.rule_id === null ? html`<input type="hidden" name="from_proposal" value="${from.id}">` : ''}
             <button class="primary">Add</button></form></details>` : ''}
       </div>
@@ -321,8 +339,10 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
     }
     if (b.new_section?.trim()) {
       const pos = one('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM brand_rules').p;
-      added = Number(run('INSERT INTO brand_rules (position, section, rule, status) VALUES (?, ?, ?, ?)', pos,
-        b.new_section.trim().slice(0, 120), String(b.new_rule || '').slice(0, 2000), 'to fill').lastInsertRowid);
+      // From a suggestion it is an experiment, as Use makes it; a new one of a person's own starts open.
+      added = Number(run('INSERT INTO brand_rules (position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?)', pos,
+        b.new_section.trim().slice(0, 120), String(b.new_rule || '').slice(0, 2000), String(b.new_yes || '').slice(0, 2000),
+        String(b.new_no || '').slice(0, 2000), b.from_proposal ? 'to confirm' : 'to fill').lastInsertRowid);
     }
     // Saved after "Edit": the suggestion is used, through this person's own edit.
     if (b.from_proposal) proposals.editedIn(b.from_proposal, req.user.id);
