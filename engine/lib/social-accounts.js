@@ -158,20 +158,6 @@ export function linkApi(id, tiktokAccountId) {
 export const archive = id => run('UPDATE social_accounts SET archived_at = CURRENT_TIMESTAMP WHERE id = ? AND archived_at IS NULL', Number(id)).changes > 0;
 export const restore = id => run('UPDATE social_accounts SET archived_at = NULL WHERE id = ?', Number(id)).changes > 0;
 
-// The account a person last picked on Posting: an active account's id (as a string), "none", or "all" (the default,
-// also when the account picked last was archived since).
-export function lastPick(userId) {
-  const p = userId ? one('SELECT pick FROM social_account_picks WHERE user_id = ?', Number(userId))?.pick : null;
-  if (p === 'none') return 'none';
-  const a = /^\d+$/.test(String(p || '')) ? get(p) : null;
-  return a && !a.archived_at ? String(a.id) : 'all';
-}
-export function rememberPick(userId, pick) {
-  if (!userId) return;
-  run(`INSERT INTO social_account_picks (user_id, pick, at) VALUES (?, ?, CURRENT_TIMESTAMP)
-    ON CONFLICT (user_id) DO UPDATE SET pick = excluded.pick, at = excluded.at`, Number(userId), String(pick));
-}
-
 // The account a piece is made for (vetto-flow sets it at "Make it"; /to-post sets it too). Null clears it.
 export function setPiece(productionId, accountId) {
   const a = accountId ? get(accountId) : null;
@@ -201,4 +187,18 @@ export function forPost({ chosen = null, url = '', platform = 'tiktok' } = {}) {
   }
   if (!list().length) return { account: null, note: '' };
   throw new Error(handle ? `@${handle} is not one of the accounts. Pick the account, or add it on the Accounts page.` : 'Pick the account it is posted on.');
+}
+
+// The account a person last picked on Posting (routes/posting.js): an active account's id (as a string), "none", or
+// "all" (the default, also when the account picked last was archived since).
+export function lastPick(userId) {
+  const p = userId ? one('SELECT pick FROM social_account_picks WHERE user_id = ?', Number(userId))?.pick : null;
+  if (p === 'none') return 'none';
+  const a = /^\d+$/.test(String(p || '')) ? get(p) : null;
+  return a && !a.archived_at ? String(a.id) : 'all';
+}
+export function rememberPick(userId, pick) {
+  if (!userId) return;
+  run(`INSERT INTO social_account_picks (user_id, pick, at) VALUES (?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT (user_id) DO UPDATE SET pick = excluded.pick, at = excluded.at`, Number(userId), String(pick));
 }
