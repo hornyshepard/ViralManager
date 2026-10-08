@@ -89,7 +89,8 @@ test('the page: a card per idea, one chip, the filter counts are the chips\' cou
   assert.ok(only.includes(`href="/ideas/${footage}"`) && !only.includes(`href="/ideas/${ready}"`));
   assert.match(await get('/ideas?show=nothing'), /aria-current="page">Active/, 'an unknown filter is Active');
   assert.match(await get('/ideas?show=posted', 2), new RegExp(`href="/ideas/${posted}"`));
-  const main = html => html.slice(html.indexOf('<div class="fb fb-ideas">'));
+  // The page's own content only: the menu around it marks the place by its address.
+  const main = html => html.slice(html.indexOf('<div class="fb fb-ideas">'), html.indexOf('<div popover id="tip-ideas"'));
   assert.equal(main(await get('/units')), main(await get('/ideas')), '/units stays, showing the same list');
   run(`UPDATE radar_items SET status = 'archived' WHERE id = ?`, footage);
   assert.ok(!(await get('/ideas')).includes(`href="/ideas/${footage}"`), 'an archived save is not an idea');
