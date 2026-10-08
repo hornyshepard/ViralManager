@@ -2,7 +2,7 @@
 // - The content flow (Home, 6 Oct 2026): a Radar save becomes a plan, the plan a piece, the piece a post. contentFlow
 //   counts what waits at each step and what needs attention; flowNext picks the one step for Dumitru or Alina.
 // - The sprint loop (the tests): sprintNext and currentSprint, on the sprint pages and in their menu. Off Home's main path.
-import { one, all, json, today } from './db.js';
+import { one, all, json } from './db.js';
 
 const count = (sql, ...args) => one(sql, ...args).n;
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
@@ -16,20 +16,25 @@ export const at = s => {
 };
 
 // ---------------------------------------------------------------- the month's goal
-// The proof for FeedMe (ECHIPA.md): 1,500 downloads by 31 Oct 2026. Downloads are not recorded in the platform yet:
-// vetto-publish adds the daily table, and `downloads` reads it then. After the date the line goes.
-export const GOAL = { downloads: 1500, by: '2026-10-31' };
-export function goal(now = new Date()) {
-  const daysLeft = Math.round((Date.parse(GOAL.by) - Date.parse(today(now))) / 86400000);
-  return { target: GOAL.downloads, by: GOAL.by, daysLeft, downloads: null };
+// The proof for FeedMe (ECHIPA.md): 1,500 downloads by 31 Oct 2026, typed day by day on /downloads (lib/downloads.js).
+// One line under the greeting, from downloads.summary(): the total so far once a day is typed, else the days left.
+// After the month the line goes.
+export function goalLine(s) {
+  if (s.today > s.until) return '';
+  const n = x => Number(x).toLocaleString('en-GB');
+  return s.days ? `${n(s.total)} of ${n(s.target)} FeedMe downloads, ${plural(s.daysLeft, 'day')} left.`
+    : `${plural(s.daysLeft, 'day')} left to reach ${n(s.target)} FeedMe downloads.`;
 }
 
 // ---------------------------------------------------------------- the content flow
-// Where the ready pieces go to be posted. vetto-publish's "To post today" queue takes this place once it is live.
-export const POST_QUEUE = '/productions';
-// A piece is posted once its post is linked (lib/posted.js). One place, so a "marked as posted" for Instagram joins here.
-export const isPosted = p => Boolean(p?.tiktok_video_id);
-const hasMedia = p => json(p.outputs, []).some(o => o.kind === 'video' || o.kind === 'image');
+// Where the ready pieces go to be posted: vetto-publish's "To post today" (routes/posting.js).
+export const POST_QUEUE = '/to-post';
+// A piece is posted once its TikTok post is linked (lib/posted.js link), or once a person marked it as posted with the
+// post's link: on Instagram, or a carousel or a static as a TikTok photo post (manual_posts, lib/posted.js markPosted).
+// `marked` is the set of pieces with a post made by hand (markedPosts).
+export const isPosted = (p, marked = new Set()) => Boolean(p?.tiktok_video_id) || marked.has(p?.id);
+// The table is lib/posted.js's: contentFlow loads that file first.
+const markedPosts = () => new Set(all('SELECT DISTINCT production_id AS id FROM manual_posts').map(r => r.id));
 // A plan waits for the team when it is shot by the team (route film or photo), or asks them to film or send something.
 export const needsMaterial = x => ['film', 'photo'].includes(x?.route) || (x?.needs || []).some(k => k?.kind === 'film' || k?.kind === 'send');
 // What a waiting plan needs, in a few words.
@@ -123,6 +128,7 @@ function attention({ items, prods, production, batch, now }) {
 export async function contentFlow({ now = Date.now() } = {}) {
   const production = await import('./production.js');
   const batch = await import('./batch.js');
+  const posted = await import('./posted.js');
   const { deepOf } = await import('./adapt.js');
   const items = all(`SELECT * FROM radar_items WHERE signal != 'study' ORDER BY id`);
   const prods = all('SELECT * FROM productions ORDER BY id');
@@ -131,8 +137,10 @@ export async function contentFlow({ now = Date.now() } = {}) {
   // Drafts whose shot list is written and passes its checks, not in the generate queue: Dumitru approves them. The same
   // list as "Ready to generate" on /productions.
   const approvable = batch.readyDrafts().map(p => ({ id: p.id, title: firstLine(p.title) || `Production #${p.id}`, usd: batch.costOf(p) }));
-  const pieces = prods.filter(p => p.status === 'done' && hasMedia(p));
-  const ready = pieces.filter(p => !isPosted(p));
+  // The finished pieces with no post yet: the same list, in the same order, as "To post today" (posted.toPost), so the
+  // two numbers always match. A piece marked as posted by hand is posted.
+  const ready = posted.toPost().map(x => x.p);
+  const marked = markedPosts();
 
   const list = attention({ items, prods, production, batch, now });
   // Drafts with a shot list that does not pass its checks: they cannot be approved until it is written again.
@@ -159,7 +167,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
     toMake: plans.filter(x => !x.material),
     drafts: { list: approvable, usd: Math.round(approvable.reduce((t, d) => t + d.usd, 0) * 100) / 100 },
     ready: ready.map(p => ({ id: p.id, title: firstLine(p.title) || `Production #${p.id}`, inDrafts: Boolean(p.publish_id) })),
-    posted: pieces.filter(isPosted).length,
+    posted: prods.filter(p => p.status === 'done' && isPosted(p, marked)).length,
     attention: list,
     cap: { spent, cap },
   };

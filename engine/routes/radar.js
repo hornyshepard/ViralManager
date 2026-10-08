@@ -76,9 +76,9 @@ radar.get('/radar', requireUser, (req, res) => {
     <details class="card add" id="save" ${items.length && !req.query.add ? '' : raw('open')}><summary>Save a video <span class="muted">· paste a TikTok or Instagram link (the iOS Shortcut does it from the share sheet)</span></summary>
       <form method="post" action="/radar" class="grid-form">
         <label class="span2">TikTok or Instagram link <input name="url" type="url" ${req.query.add ? raw('autofocus') : ''} placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
-        <label>Territory <select name="territory"><option value="">–</option>${options(TERRITORIES)}</select></label>
-        <label>Mechanism <select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
-        <label class="span2">Why it is "about us" (one sentence) <input name="why" maxlength="500" required></label>
+        <label>Territory <span class="meta">The everyday moment it is about, such as 3am hunger.</span><select name="territory"><option value="">–</option>${options(TERRITORIES)}</select></label>
+        <label>Mechanism <span class="meta">What makes it work, such as a POV or a before / after.</span><select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
+        <label class="span2">Why it is "about us" (optional) <span class="meta">One sentence. Leave it empty when the video says it.</span><input name="why" maxlength="500"></label>
         <div class="span2 form-actions"><button class="primary">Save to the Radar</button></div>
       </form>
     </details>
@@ -96,7 +96,7 @@ radar.get('/radar', requireUser, (req, res) => {
           ${i.platform === 'instagram' ? html`<span class="r-tag">IG</span>` : ''}</span>
         <span class="r-body">
           <span class="r-who"><b>${i.author_name || platformName(i)}</b>${i.status !== 'analyzed' || i.analysis_status === 'pending' ? statusPill(i.analysis_status === 'pending' ? 'new' : i.status) : ''}</span>
-          <span class="r-why">“${i.why}”</span>
+          ${i.why ? html`<span class="r-why">“${i.why}”</span>` : ''}
           ${i.analysis_status === 'done' ? html`<span class="r-format">${a.format_name || a.comic_mechanism || '–'}</span>` : ''}
           <span class="r-meta">${[p?.kind === 'photo' ? `photo post · ${p.slides_total} slide${p.slides_total === 1 ? '' : 's'}` : '', p?.creator ? `${p.creator.outlier}× creator` : '', p?.stats?.share_rate !== null && p?.stats?.share_rate !== undefined ? `${(p.stats.share_rate * 100).toFixed(2)}% shares` : '', i.territory || ''].filter(Boolean).join(' · ')}</span>
           ${i.duplicate_of ? html`<span class="r-meta">Same video as #${i.duplicate_of}: counted once in tensions.</span>` : ''}
@@ -553,14 +553,14 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
           : i.platform === 'web' && /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(i.url) ? html`<video class="player" src="${i.url}" controls playsinline preload="metadata"></video>`
           : pictureFile(i.id) ? html`<img class="player-pic" src="/radar/${i.id}/media/${pictureFile(i.id)}" alt="The ad's picture">` : ''}
         ${cleanBox(i)}
-        <blockquote class="r-note">“${i.why}”</blockquote>
+        ${i.why ? html`<blockquote class="r-note">“${i.why}”</blockquote>` : ''}
         ${i.duplicate_of ? html`<p class="small">This is the same video as <a href="/radar/${i.duplicate_of}">#${i.duplicate_of}</a>. Its note is kept; it counts once in tensions.</p>` : ''}
         ${i.title ? html`<p class="small muted clip">${i.title}</p>` : ''}
         <details class="r-edit"><summary>Edit the save</summary>
           <form method="post" action="/radar/${i.id}" class="stack">
             <label>Territory <select name="territory"><option value="">–</option>${options(TERRITORIES, i.territory)}</select></label>
             <label>Mechanism <select name="mechanism"><option value="">–</option>${options(MECHANISMS, i.mechanism)}</select></label>
-            <label>Why <input name="why" value="${i.why}" maxlength="500"></label>
+            <label>Why it is "about us" (optional) <input name="why" value="${i.why || ''}" maxlength="500"></label>
             <label>Status <select name="status">${options(RADAR_STATUSES, i.status)}</select></label>
             <button>Save</button>
           </form>
