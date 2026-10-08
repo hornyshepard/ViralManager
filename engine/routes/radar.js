@@ -15,6 +15,7 @@ import { cleanBox } from './clean.js';
 import { limit } from '../lib/ratelimit.js';
 import * as anatomy from '../lib/anatomy.js';
 import * as patterns from '../lib/patterns.js';
+import { patternsPage } from './patterns-view.js';
 import { developForm, productionLine, uploadForm, latestByAdaptation, uploadsFor, originalForm, brandingSelect } from './productions.js';
 import { carouselsFor, startForm as carouselForm } from './carousels.js';
 import * as adapt from '../lib/adapt.js';
@@ -203,11 +204,6 @@ radar.post('/radar/tensions', requireUser, (req, res) => {
 });
 
 // ---------------------------------------------------------------- patterns (before /radar/:id)
-const x = s => (s.median === null ? '–' : `${s.median.toFixed(1)}×`);
-// Paid reach makes tiny share rates (190 shares on 7.4M views): show them, not 0.00%.
-const pc = s => (s.median === null ? '–' : s.median > 0 && s.median < 0.0001 ? `${(s.median * 100).toPrecision(2)}%` : `${(s.median * 100).toFixed(2)}%`);
-const num = s => (s.median === null ? '–' : Math.round(s.median).toLocaleString('en-GB'));
-const cell = (s, f) => html`<td class="num">${f(s)}<span class="n">n=${s.n}</span></td>`;
 
 radar.get('/radar/patterns', requireUser, (req, res) => {
   const dims = Object.keys(anatomy.DIMENSIONS);
@@ -218,45 +214,10 @@ radar.get('/radar/patterns', requireUser, (req, res) => {
   const source = ['all', 'save', 'study'].includes(req.query.s) ? req.query.s : 'all';
   const list = patterns.rows();
   const g = patterns.group(list, d, { platform, source, minAgeDays: age, minConfidence: conf === 'sure' ? anatomy.REVIEW_BELOW : 0 });
-  const def = anatomy.DIMENSIONS[d];
   const outdated = patterns.outdated(list);
   const older = patterns.older(list);
-  const link = o => `/radar/patterns?${new URLSearchParams({ d, p: platform, s: source, age, conf, ...o })}`;
-  const left = [[g.excluded.duplicate, 'duplicates'], [g.excluded.unlabeled, 'not labeled yet'], [g.excluded.older, 'labeled before this dimension existed'],
-    [g.excluded.young, `younger than ${age} days`], [g.excluded.unsure, conf === 'sure' ? 'unclear or unsure' : 'unclear'],
-    [g.excluded.platform, 'other platform'], [g.excluded.source, source === 'save' ? 'from account studies' : 'curator saves']].filter(([n]) => n);
-  res.send(page(req, 'Patterns', html`
-    ${pageHead({ title: 'Patterns', lead: 'The saves grouped by one label, with their numbers. Medians describe this sample, not what made a video work.' })}
-    ${tabs(RADAR_TABS, req.path)}
-    ${flash(req)}
-    <div class="chips one-line">${dims.map(k => html`<a class="${k === d ? 'on' : ''}" href="${link({ d: k })}">${anatomy.DIMENSIONS[k].label}</a>`)}</div>
-    <form method="get" action="/radar/patterns" class="row filters" data-auto>
-      <input type="hidden" name="d" value="${d}">
-      <select name="p">${[['all', 'TikTok and Instagram'], ['tiktok', 'TikTok'], ['instagram', 'Instagram']].map(([v, l]) => html`<option value="${v}" ${v === platform ? raw('selected') : ''}>${l}</option>`)}</select>
-      <select name="s">${[['all', 'Saves and account studies'], ['save', 'Curator saves only'], ['study', 'Account studies only']].map(([v, l]) => html`<option value="${v}" ${v === source ? raw('selected') : ''}>${l}</option>`)}</select>
-      <select name="age">${[[0, 'Any age'], [7, 'Older than 7 days'], [30, 'Older than 30 days']].map(([v, l]) => html`<option value="${v}" ${v === age ? raw('selected') : ''}>${l}</option>`)}</select>
-      <select name="conf">${[['all', 'All labels'], ['sure', `Only confident labels (${Math.round(anatomy.REVIEW_BELOW * 100)}%+)`]].map(([v, l]) => html`<option value="${v}" ${v === conf ? raw('selected') : ''}>${l}</option>`)}</select>
-      <button class="js-hide">Apply</button>
-    </form>
-    ${outdated.length ? html`<section class="card"><form method="post" action="/radar/patterns/relabel" class="row between">
-      <span>${outdated.length} analyzed save${outdated.length === 1 ? ' has' : 's have'} no labels from the current schema yet. Labelling reuses the frames already measured: one Claude call each, no new download.</span>
-      <button class="primary">Label them</button></form></section>` : ''}
-    ${older.length && anatomy.ADDED_V2.includes(d) ? html`<section class="card"><form method="post" action="/radar/patterns/relabel?scope=older" class="row between">
-      <span>${older.length} save${older.length === 1 ? ' was' : 's were'} labeled before offer, proof and objection existed. Labelling them again adds the three (one Claude call each, from the frames already measured).</span>
-      <button>Add them</button></form></section>` : ''}
-    <section class="card">
-      <h2>${def.label} <span class="small muted">· ${def.question}</span></h2>
-      <p class="small">${g.all.n} save${g.all.n === 1 ? '' : 's'} in the table · all of them: ${x(g.all.outlier)} the creator's median (n=${g.all.outlier.n}),
-        share rate ${pc(g.all.shareRate)} (n=${g.all.shareRate.n})${left.length ? ` · left out: ${left.map(([n, why]) => `${n} ${why}`).join(', ')}` : ''}${g.ageUnknown ? ` · ${g.ageUnknown} with an unknown date` : ''}.</p>
-      ${g.groups.length ? html`<table class="tbl"><thead><tr><th>${def.label}</th><th class="num">Saves</th><th class="num"><abbr title="The video's views divided by the median views of the creator's last 30 videos. 10× = ten times their usual.">× creator median</abbr></th><th class="num"><abbr title="Shares divided by views.">Share rate</abbr></th><th class="num">Views</th><th class="num">Likes</th><th>Examples</th></tr></thead>
-        <tbody>${g.groups.map(row => html`<tr>
-          <td><b>${anatomy.label(row.value)}</b><br><span class="small muted">${def.values[row.value]}</span></td>
-          <td class="num">${row.n}</td>${cell(row.outlier, x)}${cell(row.shareRate, pc)}${cell(row.views, num)}${cell(row.likes, num)}
-          <td class="small">${row.items.slice(0, 3).map(i => html`<a href="/radar/${i.id}">#${i.id}${i.author ? ` ${i.author}` : ''}</a><br>`)}${row.items.length > 3 ? html`<span class="muted">+${row.items.length - 3} more</span>` : ''}</td>
-        </tr>`)}</tbody></table>`
-      : html`<p class="muted">No labeled saves match these filters yet.</p>`}
-      <p class="small muted">"× creator median": the video's views over the median of the creator's last 30 videos (TikTok). Instagram gives no views without a login, so its saves count under Likes only. n is how many saves a number rests on; a group of 1-2 saves is an anecdote, not a pattern. Claude gives the labels without seeing the numbers. A dash means unknown, never zero.</p>
-    </section>`));
+  // The page itself (Option B): routes/patterns-view.js (vetto-design).
+  res.send(page(req, 'Patterns', patternsPage(req, { d, platform, source, age, conf, g, outdated, older })));
 });
 
 radar.post('/radar/patterns/relabel', requireUser, (req, res) => {
