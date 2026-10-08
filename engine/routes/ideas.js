@@ -150,7 +150,8 @@ function piecesTab(d) {
   // One link per piece (one Tab stop), the whole card: picture, title, chip, account, settings.
   return html`<ul class="fb-pieces">${d.pieces.map(x => html`<li><a class="fb-piece" href="/productions/${x.id}">
     ${pieceView(x)}
-    <span class="fb-piece-title fb-clip2" title="${x.title}">${x.title}</span>
+    <span class="fb-piece-title fb-clip2" title="${x.title}">${x.shortTitle || x.title}</span>
+    ${x.variantOf ? html`<span class="fb-set fb-clip" title="${x.variantOf}">${x.variantOf}</span>` : ''}
     ${pill(x.state)}
     ${x.account ? html`<span class="fb-acct"><span class="fb-av" aria-hidden="true">${x.account.name.slice(0, 1).toUpperCase()}</span>${x.account.name}</span>` : ''}
     <span class="fb-set">${x.settings}</span></a></li>`)}</ul>`;

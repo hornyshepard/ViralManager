@@ -197,6 +197,13 @@ export function idea(id) {
       state: pieceState(x.p, { ready: done && !wasPosted, posted: wasPosted, approvable: ctx.approvable.has(x.id),
         redone: x.p.status === 'error' ? ps.find(q => q.id > x.id && q.status === 'done' && q.kind === x.p.kind && (q.adaptation ?? null) === (x.p.adaptation ?? null))?.id ?? null : null }) };
   }).sort((x, y) => Number(y.ready) - Number(x.ready) || y.id - x.id);
+  // Pieces of one plan often share a title and differ only in its end ("… (single graphic, M1 reaction)"). Cut to two
+  // lines, they would all read the same (review of B, #15): the part in brackets goes on its own line.
+  const base = t => /^(.*?)\s*\(([^()]+)\)\s*$/.exec(firstLine(t));
+  for (const x of pieces) {
+    const m = base(x.title);
+    if (m && pieces.some(y => y !== x && base(y.title)?.[1] === m[1])) Object.assign(x, { shortTitle: m[1], variantOf: m[2] });
+  }
   const planList = plansOf(i, a, ps, ctx.open.get(i.id) || []);
   const results = pieces.filter(x => x.posted);
   const hasNumbers = results.some(x => x.numbers);

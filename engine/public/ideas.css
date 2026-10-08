@@ -152,7 +152,7 @@
 .fb-sheet legend { font: 500 14px/20px var(--font-body); margin-bottom: var(--g1); padding: 0; }
 .fb-opts input { position: absolute; opacity: 0; pointer-events: none; }
 .fb-opts label { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--g2); align-items: center; min-height: 48px; padding: var(--g1) var(--g2);
-  border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; font: var(--t-14); }
+  border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; font: var(--t-14); color: var(--ink); }
 .fb-opts label:hover { background: var(--surface-2); }
 .fb-opts input:checked + label { box-shadow: inset 0 0 0 2px var(--selected); background: var(--tint); }
 .fb-opts input:focus-visible + label { outline: 2px solid var(--selected); outline-offset: 2px; }
