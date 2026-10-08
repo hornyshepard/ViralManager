@@ -70,20 +70,36 @@ function pieceStrength(v, admin) {
     html`<option value="${k}" ${k === v.strength ? raw('selected') : ''}>${precedents.STRENGTH_LABELS[k]}</option>`)}</select><button class="small bb-set">Set</button></form>`;
 }
 
-function suggestion(p, admin, ruleId) {
-  return html`<div class="suggestion stack" id="proposal-${p.id}-view">
-    <p class="small"><span class="pill">Suggested</span> <span class="muted">${p.source}</span></p>
-    ${p.text ? html`<p>${p.text}</p>` : html`<p class="small muted">Keeps the text. Adds examples.</p>`}
-    ${p.yes_example || p.no_example ? html`<dl class="dl small">${p.yes_example ? html`<dt>Yes</dt><dd>${p.yes_example}</dd>` : ''}${p.no_example ? html`<dt>No</dt><dd>${p.no_example}</dd>` : ''}</dl>` : ''}
-    ${p.why ? html`<p class="small muted">${p.why}</p>` : ''}
-    ${p.evidence ? html`<p class="small muted">Based on: ${p.evidence}</p>` : ''}
-    ${admin ? html`<div class="row">
-      <button type="submit" form="proposal-${p.id}" name="do" value="use">Use</button>
-      <a class="button" href="/brand?edit=${p.id}#rule-${ruleId ?? 'new'}">Edit</a>
-      <button type="submit" form="proposal-${p.id}" name="do" value="dismiss" class="link">Dismiss</button>
-    </div>` : ''}
-  </div>`;
+// ---------------------------------------------------------------- a suggestion, as a difference
+// Only what it adds (green) or takes out (struck); what stays folds into one "…" line. Use still writes the whole text
+// (lib/proposals.js), Edit puts the whole text in the entry's form, Dismiss leaves the entry as it is.
+const SR = { add: 'Added: ', del: 'Taken out: ', ctx: 'Unchanged: ' };
+const wordParts = parts => parts.map(q => (q.op === 'eq' ? `${q.text} ` : q.op === 'add' ? html`<ins>${q.text}</ins> ` : html`<del>${q.text}</del> `));
+function diffRow(x) {
+  const k = x.label ? html`<span class="k">${x.label}</span>` : '';
+  if (x.op === 'chg') return html`<p class="chg"><span class="sr-only">Changed: </span>${k}<span>${wordParts(x.parts)}</span></p>`;
+  const words = x.op === 'add' ? html`<ins>${x.text}</ins>` : x.op === 'del' ? html`<del>${x.text}</del>` : x.text;
+  return html`<p class="${x.op}"><span class="sr-only">${SR[x.op]}</span>${k}<span>${words}${x.tag ? html` <span class="bb-tag">${x.tag}<span class="sr-only">: ${x.reason}</span></span>` : ''}</span></p>`;
 }
+function suggestionCard(p, rule) {
+  const name = rule ? rule.place.name : p.section;
+  const where = rule ? view.groupOf(rule.place.group)?.name : 'New precedent';
+  const rows = view.suggestionDiff(p, rule);
+  const why = [p.why, p.evidence && `Based on: ${p.evidence}`].filter(Boolean).join(' ');
+  return html`<article class="bb-sugg" id="proposal-${p.id}">
+    <div class="s-head"><h3>${rule ? html`<a href="/brand?g=${rule.place.group}#rule-${rule.id}">${name}</a>` : name}</h3><span class="muted">${where}</span></div>
+    <div class="s-from"><span>${view.suggestionSource(p)}</span>${info('Why Vetto suggests it', why)}</div>
+    <div class="bb-diff">${rows.length ? rows.map(diffRow) : html`<p class="muted">Nothing to change: it says what the entry says.</p>`}</div>
+    <form method="post" action="/brand/proposals/${p.id}" class="s-acts">
+      <button class="primary" name="do" value="use">Use</button>
+      <a class="button" href="/brand?edit=${p.id}#rule-${p.rule_id ?? 'new'}">Edit</a>
+      <button name="do" value="dismiss">Dismiss</button>
+    </form>
+  </article>`;
+}
+// Under an entry: one line, the suggestions are in Review.
+const suggestLine = (list, admin) => (admin && list.length ? html`<p class="bb-sugg-line"><span class="dot" aria-hidden="true"></span>${list.length} suggestion${list.length === 1 ? '' : 's'}
+  <a href="/brand?g=review#proposal-${list[0].id}">Review</a></p>` : '');
 
 // ---------------------------------------------------------------- an entry, read
 const LONG = 45; // words: a longer text shows its first lines, with "Read all"
@@ -132,7 +148,7 @@ function entryRead(r, ctx) {
     ${!body ? html`<p class="muted">Nothing written yet.</p>` : ppl ? peopleBlock(ppl) : textBlock(body)}
     ${examples(r)}
     ${e?.evidence?.length ? proof(e.evidence) : ''}
-    ${(open.get(r.id) || []).map(p => suggestion(p, admin, r.id))}
+    ${suggestLine(open.get(r.id) || [], admin)}
   </article>`;
 }
 
@@ -190,6 +206,20 @@ function learningCard(admin) {
   </section>`;
 }
 
+// The suggestions in the order of the page: by group, then by entry; a new precedent by the group its name goes to.
+function reviewOrder(list, rules = all('SELECT * FROM brand_rules ORDER BY position').map(r => ({ ...r, place: view.place(r.section, r.rule) }))) {
+  const byId = new Map(rules.map(r => [r.id, r]));
+  const key = p => { const r = byId.get(p.rule_id); const pl = r ? r.place : view.place(p.section, p.text); return [view.GROUP_IDS.indexOf(pl.group), pl.rank, r ? r.position : 1e9, p.id]; };
+  const cmp = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+  return list.map(p => ({ p, k: key(p) })).sort((a, b) => cmp(a.k, b.k)).map(x => x.p);
+}
+// Where to go after a suggestion is decided: the next one in Review, or the entry when none is left.
+function afterDecided(res, msg, ruleId) {
+  const next = reviewOrder(proposals.pending())[0];
+  if (next) return back(res, msg, { g: 'review', at: `#proposal-${next.id}` });
+  back(res, msg, { g: groupOfRule(ruleId), at: ruleId ? `#rule-${ruleId}` : '' });
+}
+
 // ---------------------------------------------------------------- the page
 brand.get('/brand', requireUser, (req, res) => {
   const admin = req.user.role === 'admin';
@@ -202,13 +232,14 @@ brand.get('/brand', requireUser, (req, res) => {
   const from = asked?.status === 'pending' ? asked : null;
   const editing = admin ? rules.find(r => r.id === (from ? from.rule_id : Number(req.query.entry))) || null : null;
   const fresh = (open.get(null) || []).map(p => ({ p, group: view.place(p.section, p.text).group }));
+  const pending = admin ? reviewOrder(proposals.pending(), rules) : [];
   const g = editing?.place.group || (from && from.rule_id === null ? view.place(from.section, from.text).group : '')
-    || groupParam(req.query.g) || (o.kinds.length ? 'shows' : 'are');
+    || (req.query.g === 'review' && pending.length ? 'review' : '') || groupParam(req.query.g) || (o.kinds.length ? 'shows' : 'are');
   // Alina reads: an entry with nothing written stays out for her.
   const byGroup = new Map(view.GROUPS.map(x => [x.id, []]));
   for (const r of rules.filter(x => admin || x.rule.trim()).sort((a, b) => a.place.rank - b.place.rank || a.position - b.position)) byGroup.get(r.place.group).push(r);
   const waiting = new Set([...rules.filter(r => open.get(r.id)?.length).map(r => r.place.group), ...fresh.map(x => x.group)]);
-  const groups = view.GROUPS.filter(x => x.id !== 'more' || byGroup.get('more').length || fresh.some(f => f.group === 'more'));
+  const groups = view.GROUPS.filter(x => x.id !== 'more' || byGroup.get('more').length);
   const count = id => (id === 'shows' ? o.kinds.filter(k => k.values.length).length : byGroup.get(id).length);
   const ctx = { admin, byRule, open };
   const v = brandVersion();
@@ -217,9 +248,13 @@ brand.get('/brand', requireUser, (req, res) => {
     <div class="bb-group-h"><h2 id="h-${gr.id}">${gr.name}</h2>${gr.id === 'shows' ? '' : html`<span class="bb-meta">${count(gr.id)} entr${count(gr.id) === 1 ? 'y' : 'ies'}</span>`}</div>
     ${gr.id === 'shows' ? showsGroup(o, admin) : html`<p class="bb-lede">${gr.lede}</p>
       ${byGroup.get(gr.id).length ? byGroup.get(gr.id).map(r => (editing?.id === r.id ? entryEdit(r, ctx, from) : entryRead(r, ctx))) : html`<p class="muted">Nothing here yet.</p>`}`}
-    ${fresh.some(f => f.group === gr.id) ? html`<div class="bb-new" id="${fresh[0].group === gr.id ? 'rule-new' : `new-${gr.id}`}"><h3>Suggested new precedents</h3>
-      ${fresh.filter(f => f.group === gr.id).map(({ p }) => html`<h4>${p.section}</h4>${suggestion(p, admin, null)}`)}</div>` : ''}
     ${gr.id === 'look' ? endClipCard() : ''}
+  </section>`;
+  // Review: every suggestion as a difference, one after another, in the order of the page.
+  const review = () => html`<section class="bb-group" id="g-review" data-group="review" aria-labelledby="h-review" ${g === 'review' ? '' : raw('hidden')}>
+    <div class="bb-group-h"><h2 id="h-review">Suggestions</h2><span class="bb-meta">${pending.length} waiting</span></div>
+    <p class="bb-lede">Only what changes: green is added, struck is taken out. Use writes the whole text.</p>
+    ${pending.map(p => suggestionCard(p, rules.find(r => r.id === p.rule_id) || null))}
   </section>`;
 
   res.send(page(req, 'Brand brain', html`
@@ -227,10 +262,12 @@ brand.get('/brand', requireUser, (req, res) => {
     ${flash(req)}
     ${pageHead({ title: 'Brand brain', pill: info('What is the brand brain?', `${LEAD} Every save keeps a version (now ${v}); an empty entry stays out of the AI.${admin ? '' : ' Dumitru edits this page.'}`),
       actions: html`<a class="button" href="/brand/book">Brand book</a>` })}
+    ${pending.length && g !== 'review' ? html`<div class="bb-review"><p><b>${pending.length} suggestion${pending.length === 1 ? '' : 's'}</b></p><a class="button primary" href="/brand?g=review">Review</a></div>` : ''}
     <div class="bb-layout">
-      <nav class="bb-groups" aria-label="Brand brain groups">${groups.map((gr, i) => html`${i === 1 ? raw('<hr>') : ''}<a href="/brand?g=${gr.id}" data-g="${gr.id}" ${gr.id === g ? raw('aria-current="true"') : ''}>
+      <nav class="bb-groups" aria-label="Brand brain groups">${pending.length ? html`<a href="/brand?g=review" data-g="review" ${g === 'review' ? raw('aria-current="true"') : ''}><span class="t">Suggestions</span><span class="dot" aria-hidden="true"></span><span class="n">${pending.length}</span></a><hr>` : ''}${groups.map((gr, i) => html`${i === 1 ? raw('<hr>') : ''}<a href="/brand?g=${gr.id}" data-g="${gr.id}" ${gr.id === g ? raw('aria-current="true"') : ''}>
         <span class="t">${gr.name}</span>${admin && waiting.has(gr.id) ? html`<span class="dot" title="Suggestions waiting"><span class="sr-only">, suggestions waiting</span></span>` : ''}<span class="n">${count(gr.id)}</span></a>`)}</nav>
       <div class="bb-content">
+        ${pending.length ? review() : ''}
         ${groups.map(section)}
         ${admin ? html`<details class="bb-add" ${from && from.rule_id === null ? raw('open') : ''}><summary>Add a precedent</summary>
           <form method="post" action="/brand" class="stack" data-dirty><input type="hidden" name="g" value="${g}">
@@ -240,7 +277,7 @@ brand.get('/brand', requireUser, (req, res) => {
             <button class="primary">Add</button></form></details>` : ''}
       </div>
     </div>
-    ${admin ? proposals.pending().map(p => html`<form id="proposal-${p.id}" method="post" action="/brand/proposals/${p.id}" hidden></form>`) : ''}`,
+    `,
   { refresh: proposals.suggestState().running ? 5 : 0 }));
 });
 
@@ -273,6 +310,7 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
     if (b.from_proposal) proposals.editedIn(b.from_proposal, req.user.id);
   });
   const one1 = saved.length === 1 ? saved[0] : added;
+  if (b.from_proposal && (saved.length || added)) return afterDecided(res, `Saved as version ${snapshotBrand(req.user.id)}`, one1);
   const g = one1 ? groupOfRule(one1) : groupParam(b.g);
   const at = one1 ? `#rule-${one1}` : '';
   if (!saved.length && !added) return back(res, 'Saved.', { g: g || 'shows', at });
@@ -298,11 +336,11 @@ brand.post('/brand/proposals/:id', requireUser, requireAdmin, (req, res, next) =
   try {
     if (req.body.do === 'use') {
       const r = proposals.use(req.params.id, req.user.id);
-      return back(res, `Used. It is in the brand brain as an experiment (version ${r.version}).`, { g: groupOfRule(r.ruleId), at: `#rule-${r.ruleId}` });
+      return afterDecided(res, `Used. It is in the brand brain as an experiment (version ${r.version}).`, r.ruleId);
     }
     if (req.body.do === 'dismiss') {
       proposals.dismiss(req.params.id, req.user.id);
-      return back(res, 'Dismissed.', { g, at });
+      return afterDecided(res, 'Dismissed.', p.rule_id);
     }
     back(res, 'Choose Use, Edit or Dismiss.', { bad: true, g, at });
   } catch (e) { back(res, e.message, { bad: true, g, at }); }
