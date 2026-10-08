@@ -158,6 +158,10 @@ export function linkApi(id, tiktokAccountId) {
 export const archive = id => run('UPDATE social_accounts SET archived_at = CURRENT_TIMESTAMP WHERE id = ? AND archived_at IS NULL', Number(id)).changes > 0;
 export const restore = id => run('UPDATE social_accounts SET archived_at = NULL WHERE id = ?', Number(id)).changes > 0;
 
+// The account's starting settings and its plan card (vetto-flow, lib/account-plans.js), as JSON; null clears them.
+export const setDefaults = (id, obj) => run('UPDATE social_accounts SET defaults = ? WHERE id = ?', obj ? JSON.stringify(obj) : null, Number(id)).changes > 0;
+export const setPlan = (id, obj) => run('UPDATE social_accounts SET plan = ? WHERE id = ?', obj ? JSON.stringify(obj) : null, Number(id)).changes > 0;
+
 // The account a piece is made for (vetto-flow sets it at "Make it"; /to-post sets it too). Null clears it.
 export function setPiece(productionId, accountId) {
   const a = accountId ? get(accountId) : null;
