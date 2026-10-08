@@ -228,8 +228,9 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
       input.replaceWith(box); box.append(input);
       box.insertAdjacentHTML('beforeend', svg('', '<path pathLength="1" d="M 0 4.5 L 3.182 8 L 10 0" transform="translate(5 6)"/>', '0 0 20 20'));
     });
-    // shimmer-text on "…" status lines (Analyzing…, Grouping…, writing…).
-    root.querySelectorAll('main p.muted, main span.muted, main td, [data-shimmer]').forEach(el => {
+    // shimmer-text, only where a page asks for it (data-shimmer, the design page). It no longer runs on every "…" line:
+    // a page with ten pending rows was ten sweeping lines. The one loop for "working" is the breathing dot (8 Oct 2026).
+    root.querySelectorAll('[data-shimmer]').forEach(el => {
       if (el.children.length || !/…\s*$/.test(el.textContent)) return;
       el.classList.add('shimmer');
     });

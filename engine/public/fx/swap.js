@@ -259,9 +259,14 @@
       } finally { busy = false; }
     }
     document.addEventListener('visibilitychange', () => { if (!document.hidden && waiting) { waiting = false; tick(); } });
+    // The note names the step the page shows ("Vetto is working", working() in lib/html.js), when it shows one.
+    const busyLine = () => {
+      const step = document.querySelector('main [data-working][data-step]')?.dataset.step;
+      return step ? `Vetto is working · ${step}` : 'Vetto is working. This page updates by itself.';
+    };
     function update() {
       const on = Boolean(metaOf(document));
-      if (on && !working) { working = true; fails = 0; say('Vetto is working. This page updates by itself.'); emit(); }
+      if (on && !working) { working = true; fails = 0; say(busyLine()); emit(); }
       else if (!on && working) {
         working = false; clearTimeout(timer);
         // A file rendered again keeps its address, so a video that is not playing loads it again (one that plays, or
@@ -270,7 +275,7 @@
         say('Done. The page is up to date.', { tone: 'done', hideIn: 2600 });
         emit();
       }
-      else if (on && fails === 0 && note.dataset.tone !== 'work') say('Vetto is working. This page updates by itself.');
+      else if (on && fails === 0 && (note.dataset.tone !== 'work' || noteText.textContent !== busyLine())) say(busyLine());
       if (working) schedule();
     }
     return { update, get working() { return working; }, now: () => { schedule(0); } };

@@ -177,13 +177,32 @@ document.addEventListener('click', e => {
 // Toasts that carry instructions stay until closed.
 document.addEventListener('click', e => e.target.closest?.('.flash-x')?.closest('.flash')?.remove());
 
-// A form that takes a while (studying an account) says so while the page waits, and cannot be sent twice.
+// A form that takes a while (studying an account, an upload) says so while the page waits, and cannot be sent twice:
+// the same "Vetto is working" line as everywhere (the breathing dot), with the seconds counting. An upload says so
+// without being marked.
 document.addEventListener('submit', e => {
   const f = e.target;
-  if (!f.matches?.('form[data-busy]')) return;
+  if (!f.matches?.('form[data-busy], form[enctype="multipart/form-data"]')) return;
+  if (f.classList.contains('busy')) { e.preventDefault(); return; }
   f.classList.add('busy');
-  if (!f.querySelector('.busy-msg')) f.insertAdjacentHTML('beforeend', `<span class="busy-msg" role="status" data-fx>${f.dataset.busy.replace(/[<&]/g, '')}</span>`);
+  const say = (f.dataset.busy || (f.querySelector('input[type="file"]')?.files?.length ? 'Uploading… keep this page open.' : 'Working…')).replace(/[<&]/g, '');
+  f.querySelector('.busy-msg')?.remove();
+  f.insertAdjacentHTML('beforeend', `<span class="busy-msg working" role="status" data-fx><span class="dot" aria-hidden="true"></span><span>${say}</span><span class="since" aria-hidden="true"></span></span>`);
+  const since = f.querySelector('.busy-msg .since'), t0 = Date.now();
+  const tick = () => { if (!since.isConnected) return; const s = Math.round((Date.now() - t0) / 1000); since.textContent = s >= 3 ? ` · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : ''; setTimeout(tick, 1000); };
+  tick();
 });
+// Back on a page from the browser's cache: a form sent from it can be sent again.
+addEventListener('pageshow', e => { if (e.persisted) document.querySelectorAll('form.busy').forEach(f => { f.classList.remove('busy'); f.querySelector('.busy-msg')?.remove(); }); });
+// "Vetto is working" (working() in lib/html.js): the time since the step started counts on the page, once a second.
+setInterval(() => document.querySelectorAll('[data-working][data-since]').forEach(w => {
+  const t = Date.parse(w.dataset.since), out = w.querySelector('.since');
+  if (!out || Number.isNaN(t)) return;
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  out.textContent = ` · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}), 1000);
+// The way back on an error page (lib/html.js errorPage).
+document.addEventListener('click', e => { if (e.target.closest?.('[data-back]')) history.length > 1 ? history.back() : location.assign('/'); });
 
 // A message being written survives a reload or leaving the page: kept in this tab only, and dropped once it is sent.
 // A restored draft counts as typed, so a live update keeps it (public/fx/swap.js).
