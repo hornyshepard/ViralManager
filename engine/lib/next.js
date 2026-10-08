@@ -186,7 +186,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
   const unplanned = social.list().filter(a => !cards.written(cards.get(a.id)));
   if (unplanned.length) {
     list.push({ kind: 'plan', label: `Account plans: ${plural(unplanned.length, 'account')} without a card`, href: '/account-plans', at: 0,
-      why: 'For whom, what it tests, formats, how often, how we measure. A piece for the account starts from it.' });
+      why: 'For whom, what it tests, how often. A piece for the account starts from it.' });
   }
   const ORDER = ['pickup', 'footage', 'plan', 'stuck', 'error', 'fix', 'waits', 'cap'];
   list.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.at - a.at);
@@ -288,7 +288,10 @@ export function needsYou(f, { admin = true, pull = null, evening = false } = {})
     if (!admin && (x.yes || x.kind === 'footage' || x.kind === 'cap')) continue;
     const [chip, tone, glyph, button] = ROW[x.yes ? 'yes' : x.kind] || ['', '', 'alert', 'Open'];
     const [name, what] = splitLabel(x.label);
-    rows.push({ kind: x.kind, chip, tone, glyph, name, what, why: x.why, code: x.code || null, href: x.href, button, at: x.at });
+    // The detail in a few words (vetto-brand text.md §5.1): the chip already says what kind of thing it is.
+    const why = x.kind === 'pickup' ? 'Paid video may be ready. Fetching is free.'
+      : x.kind === 'fix' ? readable(String(x.why).replace(/^Fix the shot list first:\s*/i, '')) : x.why;
+    rows.push({ kind: x.kind, chip, tone, glyph, name, what: ['pickup', 'error', 'fix'].includes(x.kind) ? '' : what, why, code: x.code || null, href: x.href, button, at: x.at });
   }
   for (const x of f.waiting) {
     rows.push({ kind: 'material', chip: 'Needs footage', tone: 'warn', glyph: 'upload', name: x.title, what: '', why: `${x.save.name} · ${x.what}`, href: x.href, button: 'Upload', at: x.at });

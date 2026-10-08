@@ -106,11 +106,11 @@ test('Home: Dumitru\'s next step is to edit them for Dublura; for Alina it is no
   assert.equal(line.why, '“dorm lunch, 3 takes”');
   assert.match(line.href, /^\/footage#send-[0-9a-f]+$/);
   assert.equal(next.attentionKind('footage'), 'Footage');
-  assert.deepEqual(next.flowNext(f, true), { label: 'Edit for Dublura · 3 clips', why: 'From Alina. Make a piece from each, or download them.', href: '/footage#waiting' });
+  assert.deepEqual(next.flowNext(f, true), { label: 'Edit for Dublura · 3 clips', why: 'From Alina. Make a piece from each, or download them.', href: '/footage#waiting', button: 'Edit' });
   assert.doesNotMatch(next.flowNext(f, false).label, /Dublura|attention/);
   const home = await (await get('/')).text();
   assert.match(home, /Edit for Dublura · 3 clips/);
-  assert.match(home, /href="\/footage#send-[0-9a-f]+">Edit for Dublura: 3 clips from Alina<\/a>/);
+  assert.match(home, /<b class="fb-clip" title="Edit for Dublura">Edit for Dublura<\/b>[\s\S]*?3 clips from Alina\.[\s\S]*?<a class="button" href="\/footage#send-[0-9a-f]+">Edit<\/a>/, 'a row on Now, with its one action');
 });
 
 test('the page: each clip plays, downloads under its own name and offers a piece; the long one says what a piece keeps', async () => {

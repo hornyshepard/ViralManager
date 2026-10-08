@@ -1,17 +1,18 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
-import { one, all } from '../lib/db.js';
-import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
+import { one, all, today } from '../lib/db.js';
+import { html, page, pageHead, flash, localTime } from '../lib/html.js';
 import { verifyLogin, sessionFor, sharedPasswordOn, setSession, clearSession, requireUser } from '../lib/auth.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as accounts from '../lib/tiktok-accounts.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
-import { toolStatus } from '../lib/videopack.js';
-import { sprintNext, currentSprint, contentFlow, flowNext, goalLine, attentionKind, POST_QUEUE } from '../lib/next.js';
-import * as downloads from '../lib/downloads.js';
-import { downloadsCard } from './posting.js';
+import { contentFlow, flowNext, goalOf, needsYou, daysText, POST_QUEUE } from '../lib/next.js';
+import * as posted from '../lib/posted.js';
+import * as numbers from '../lib/account-numbers.js';
+import { accountsToday, mediaOf } from '../lib/ideas.js';
+import { ideasCss, icon, pieceView } from './ideas.js';
 
 const guard = loginGuard();
 
@@ -100,83 +101,95 @@ function checklist() {
   ];
 }
 
-const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 const usd = x => `$${Number(x || 0).toFixed(2)}`;
-const ATTENTION_PILL = { pickup: 'warn', error: 'bad', cap: 'warn', waits: 'warn', stuck: 'warn', fix: 'warn' };
+// The sprint tests are off Now's path (6 Oct 2026; the menu moves them to the account menu): one quiet line for Dumitru,
+// "Tests · 5 of 14", from this checklist.
 
-// The sprint loop, folded at the bottom for Dumitru: the tests are off Home's main path (6 Oct 2026).
-function testsCard() {
-  const steps = checklist();
-  const done = steps.filter(s => s[1]).length;
-  const sprint = currentSprint();
-  const sn = sprint && sprintNext(sprint, true);
-  return html`<details class="card steps" id="tests">
-    <summary><span class="steps-title">Tests: sprints and gates</span><span class="muted">${done === steps.length ? 'The whole flow has run' : `${done} of ${steps.length}`}</span>
-      <span class="bar"><i style="${raw(`width:${Math.round(done / steps.length * 100)}%`)}"></i></span></summary>
-    ${sprint ? html`<p class="small">Sprint ${sprint.number}: “${sprint.core_message}” · next in the sprint: <a href="${sn.href}">${sn.label}</a></p>` : ''}
-    <ol class="checklist">${steps.map(([label, ok, href]) => html`<li class="${ok ? 'ok' : ''}"><a href="${href}">${label}</a></li>`)}</ol>
-  </details>`;
+// ---------------------------------------------------------------- Now (was Home; Option B, 8 Oct 2026)
+// One next step (a single primary button), the day on each account, what needs a person (one action per row), the
+// month's target from today, and where the work is. Different for Dumitru and Alina: the spend, the pictures' yes and
+// the footage to edit are his; the plan cards and the footage to film show for both. Every number is read from the
+// list its link opens (lib/next.js contentFlow), so a count and its page agree; nothing is a placeholder.
+const fmt = n => Number(n).toLocaleString('en-GB');
+const dayOf = ms => (ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
+const dateLine = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const EVENING = 21;   // the numbers are typed at 21:00 (PLAN-CONTURI; review of B, #11: one evening time)
+
+function goalCard(g) {
+  if (g.over) return '';
+  const pct = x => `${Math.max(0, Math.min(100, Math.round(x * 1000) / 10))}%`;
+  const from = new Date(`${g.from}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return html`<section class="card fb-goal" aria-labelledby="h-goal">
+    <div class="top"><h2 id="h-goal">${g.label}</h2><button class="fb-i" type="button" popovertarget="tip-goal" aria-label="About this number">i</button></div>
+    <p class="fig"><b>${fmt(g.total)}</b><span class="fb-muted">of ${fmt(g.target)}</span></p>
+    <div class="fb-meter" role="img" aria-label="${fmt(g.total)} of ${fmt(g.target)} ${g.unit}.${g.pace > 0 ? ` Where we should be today: ${pct(g.pace)}.` : ''}"><i style="width:${pct(g.done)}"></i>${g.pace > 0 ? html`<span class="pace" style="left:${pct(g.pace)}" title="Where we should be today"></span>` : ''}</div>
+    <p class="pace-line">${g.started ? '' : html`From ${from} · `}<b>${g.daysLeft}</b> ${g.daysLeft === 1 ? 'day' : 'days'} left · <b>${fmt(g.perDay)}</b> a day</p>
+    <div class="miss">${g.missing.length ? html`<span>Missing: ${daysText(g.missing)}</span><a class="button" href="/downloads">Add</a>`
+      : html`<span>${g.todayIn ? 'Today is typed.' : `Today's number, from ${EVENING}:00`}</span><a class="button" href="/downloads">Add</a>`}</div>
+  </section>
+  <div popover id="tip-goal" class="fb-tip">${g.kind === 'vouchers' ? `Vouchers used, counted from ${from}` : `Counted from ${from}`}, from the numbers typed on Downloads. The line marks where we should be today.</div>`;
 }
 
-// Home: the content flow, from a Radar save to a post (lib/next.js). The next step for the person looking; the saves,
-// the ready pieces and the posts; where the work waits between a save and a piece; what needs attention.
 core.get('/', requireUser, async (req, res) => {
   const admin = req.user.role === 'admin';
+  const now = new Date();
   const f = await contentFlow();
-  const next = flowNext(f, admin);
-  const month = downloads.summary();
-  const inDrafts = f.ready.filter(x => x.inDrafts).length;
-  const plans = [...f.waiting, ...f.toMake].sort((a, b) => a.at - b.at);
-  const since = ms => (ms ? ` · since ${localTime(new Date(ms).toISOString())}` : '');
-  res.send(page(req, 'Home', html`
+  const step = flowNext(f, admin);
+  const goal = await goalOf({ now });
+  const st = scheduler.status();
+  // The day on each account (posts today against its pace), the person's own account first.
+  const days = accountsToday(req.user.id).filter(r => r.target).sort((a, b) => Number(b.account.name === req.user.name) - Number(a.account.name === req.user.name));
+  const typed = days.length && days.every(r => numbers.get(r.account.id, today(now)));
+  const evening = now.getHours() >= EVENING && days.length > 0 && !typed;
+  const pull = st.lastPullError ? { error: st.lastPullError, at: st.lastPull ? st.lastPull.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null } : null;
+  const rows = needsYou(f, { admin, pull, evening });
+  const strip = posted.toPost().slice(0, 5).map(x => mediaOf(x.p));
+  const more = f.ready.length - strip.length;
+  const pipe = [
+    [f.toAdapt.length, 'to adapt', '/radar#adapt'],
+    [f.waiting.length, f.waiting.length === 1 ? 'needs footage' : 'need footage', '/ideas?show=footage'],
+    [f.toMake.length, 'ready to make', f.toMake[0]?.href || '/ideas'],
+    [f.drafts.list.length, `${admin ? 'to approve' : 'with Dumitru'}${f.drafts.list.length ? ` · ${usd(f.drafts.usd)}` : ''}`, '/productions#ready'],
+    [f.ready.length, 'ready to post', POST_QUEUE],
+    [f.posted, 'posted', `${POST_QUEUE}#posted`],
+  ];
+  const tests = admin ? checklist() : null;
+  res.send(page(req, 'Now', html`${ideasCss()}<div class="fb fb-now">
     ${flash(req)}
-    <section class="hero">
-      <div class="hero-art" aria-hidden="true"></div>
-      <div class="hero-copy">
-        <h1 class="statement" data-kinetic="once">Taste is a veto</h1>
-        <p class="lead">Hi, ${req.user.name}. ${goalLine(month)}</p>
+    <div class="fb-hello"><h1>Hi, ${req.user.name}.</h1><span class="fb-meta">${dateLine(now)}</span></div>
+    <div class="fb-layout">
+      <div class="fb-main">
+        <section class="card fb-now-next" aria-labelledby="h-next">
+          <div class="row">
+            <div style="min-width:0"><p class="fb-eyebrow">Next</p><h2 id="h-next">${step.label}</h2><p class="why">${step.why}</p></div>
+            <a class="button primary" href="${step.href}">${step.button}</a>
+          </div>
+          ${f.ready.length && step.href === POST_QUEUE ? html`<div class="fb-strip" aria-label="The ready pieces, first ${strip.length} of ${f.ready.length}">
+            ${strip.map(x => pieceView(x, { small: true, id: false }))}${more > 0 ? html`<span class="more" aria-label="and ${more} more">+${more}</span>` : ''}</div>` : ''}
+          ${days.length ? html`<dl class="fb-today" aria-label="Posted today, per account">${days.map(r => html`<div><dt>${r.account.name}</dt>
+            <dd class="${r.today < r.target ? '' : 'done'}"><b>${r.today}</b> of ${r.target} posted today</dd></div>`)}</dl>` : ''}
+        </section>
+        <section id="attention" aria-labelledby="h-you">
+          <div class="fb-sec-head"><h2 id="h-you">Needs you${rows.length ? html` <span class="fb-count">${rows.length}</span>` : ''}</h2></div>
+          ${rows.length ? html`<ul class="card fb-list">${rows.map(x => html`<li>
+            <span class="fb-glyph ${x.tone}">${icon(x.glyph)}</span>
+            <div style="min-width:0"><div class="t"><b class="fb-clip" title="${x.name}">${x.name}</b><span class="pill ${x.tone}">${x.chip}</span></div>
+              <p class="d fb-clip2" title="${x.why}">${x.what ? `${x.what[0].toUpperCase()}${x.what.slice(1)}. ` : ''}${x.why}${x.at ? html` <span class="when">· ${dayOf(x.at)}</span>` : ''}</p>
+              ${x.code ? html`<details><summary>Details</summary><code>${x.code}</code></details>` : ''}</div>
+            <a class="button" href="${x.href}">${x.button}</a></li>`)}</ul>`
+          : html`<div class="card fb-ok" role="status"><span class="fb-glyph">${icon('check')}</span><p>Nothing needs you.</p></div>`}
+        </section>
       </div>
-      <div class="hero-next">
-        <div><span>Next</span><b>${next.label}</b><span>${next.why}</span></div>
-        <a class="button primary" href="${next.href}">Go</a>
-      </div>
-    </section>
-    <div class="kpis">
-      <a href="/radar"><b>${f.saves}</b><span>saves in the Radar</span></a>
-      <a href="${POST_QUEUE}"><b>${f.ready.length}</b><span>ready to post${inDrafts ? `, ${inDrafts} in TikTok drafts` : ''}</span></a>
-      <a href="${POST_QUEUE}#posted"><b>${f.posted}</b><span>posted</span></a>
+      <aside class="fb-side">
+        ${goalCard(goal)}
+        <section aria-labelledby="h-flow">
+          <div class="fb-sec-head"><h2 id="h-flow">In progress</h2></div>
+          <ol class="card fb-pipe">${pipe.map(([n, label, href]) => html`<li class="${n ? '' : 'zero'}"><a href="${href}"><b>${n}</b><span>${label}</span>${icon('chev', true)}</a></li>`)}</ol>
+        </section>
+        ${tests ? html`<p class="fb-quiet-link"><a href="/sprints">Tests · ${tests.filter(s => s[1]).length} of ${tests.length}</a></p>` : ''}
+      </aside>
     </div>
-    ${month.today > month.until ? '' : downloadsCard(month)}
-    <section class="card" id="flow">
-      <div class="card-head"><h2>Where the work waits</h2><span class="small muted">between a save and a piece</span></div>
-      <div class="stats">
-        <a class="stat" href="/radar#adapt"><b>${f.toAdapt.length}</b><span>${f.toAdapt.length === 1 ? 'save' : 'saves'} to adapt</span></a>
-        <a class="stat" href="${plans.length ? '#plans' : '/units'}"><b>${f.waiting.length}</b><span>${f.waiting.length === 1 ? 'plan waits' : 'plans wait'} for footage or photos</span></a>
-        <a class="stat" href="${plans.length ? '#plans' : '/units'}"><b>${f.toMake.length}</b><span>${f.toMake.length === 1 ? 'plan' : 'plans'} ready to make</span></a>
-        <a class="stat" href="/productions#ready"><b>${f.drafts.list.length}</b><span>${f.drafts.list.length === 1 ? 'draft' : 'drafts'} ${admin ? 'to approve' : 'wait for Dumitru'}${f.drafts.list.length ? `, about ${usd(f.drafts.usd)}` : ''}</span></a>
-      </div>
-      ${plans.length ? html`<ul class="jobs" id="plans">${plans.map(x => html`<li><span class="pill ${x.material ? 'warn' : 'ok'}">${x.material ? 'Needs material' : 'Ready to make'}</span>
-        <a href="${x.href}">${x.title}</a>${x.saved ? '' : html` <span class="pill muted">not saved yet</span>`}
-        <span class="meta">${x.save.name} · ${x.material ? x.what : 'Make it from its page.'}</span></li>`)}</ul>` : ''}
-    </section>
-    <section class="card" id="attention">
-      <div class="card-head"><h2>Needs attention${f.attention.length ? html` <span class="count">${f.attention.length}</span>` : ''}</h2></div>
-      ${f.attention.length ? html`<ul class="jobs">${f.attention.map(x => html`<li><span class="pill ${ATTENTION_PILL[x.kind] || 'muted'}">${attentionKind(x.kind)}</span>
-        <a href="${x.href}">${x.label}</a><span class="meta">${x.why}${x.kind === 'cap' ? '' : since(x.at)}</span></li>`)}</ul>`
-      : html`<p class="muted">Nothing is stuck: no errors, no paid video waiting, nothing stopped by the cap.</p>`}
-    </section>
-    ${admin ? testsCard() : ''}
-    ${(() => {
-      const st = scheduler.status();
-      const t = toolStatus();
-      const when = d => (d ? d.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet');
-      return html`<section class="system" aria-label="Running by itself"><h2>Running by itself</h2><ul>
-        <li>TikTok metrics every 6 h · last ${when(st.lastPull)}${st.lastPullError ? html` · <span class="bad-text">${st.lastPullError}</span>` : ''}</li>
-        <li>Tensions on Mondays, with 3+ new saves · next ${when(st.nextTensions)}</li>
-        <li>Backup daily · last ${st.lastBackup || 'not yet'}</li>
-        <li>Video research ${t.enabled ? `on${t.transcribe ? ', with transcript' : ''}` : 'off (tools missing)'}</li>
-      </ul></section>`;
-    })()}`));
+  </div>`));
 });
 
 // ---------------------------------------------------------------- TikTok connection
