@@ -4,7 +4,7 @@
 // their numbers in words. "Table" shows every number with the n it rests on (the chart's twin, for a screen reader and
 // for anyone who wants the detail). One "Group by", the filters folded under "Filters"; a changed filter shows as a chip
 // that removes it. The words are vetto-brand's (propunere-2026-10-08/brand/text.md §5.3).
-import { html, raw, pageHead, flash, tabs, RADAR_TABS } from '../lib/html.js';
+import { html, raw, pageHead, flash, tabs, RADAR_TABS, info } from '../lib/html.js';
 import { all, json } from '../lib/db.js';
 import * as anatomy from '../lib/anatomy.js';
 
@@ -55,7 +55,6 @@ const INFO = { // "i": at most 25 words each (vetto-brand §2)
   usual: 'Views compared with the creator’s last 30 videos: 2× is double. Instagram shows no views without a login.',
   few: 'A pattern needs at least 5 saves with numbers. Below that it is a hint, not a pattern.',
 };
-const info = (id, label, text) => html`<button type="button" class="info" popovertarget="tip-${id}" aria-label="${label}">i</button><div popover id="tip-${id}" class="tip" role="tooltip">${text}</div>`;
 
 export function patternsPage(req, { d, platform, source, age, conf, g, outdated, older }) {
   const shown = anatomy.shown(d);

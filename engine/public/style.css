@@ -1143,7 +1143,7 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 .info::after { content: ''; position: absolute; inset: -10px; } /* a 44 px tap area around a 24 px mark */
 .info:active { transform: none; background: var(--hover); }
 .tip { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(300px, calc(100vw - 32px)); padding: var(--g1) var(--g2) 10px; border: 0; border-radius: var(--r);
-  background: var(--white); color: var(--ink); box-shadow: var(--shadow-pop), var(--card-ring); font: var(--t-14); text-align: left; }
+  background: var(--white); color: var(--ink); box-shadow: var(--shadow-pop), var(--card-ring); font: var(--t-14); text-align: left; text-wrap: pretty; }
 .tip:popover-open { animation: pop var(--dur-2) var(--ease-out); }
 /* A choice of a few views (Rank by): one row of words, the chosen one on a white thumb. Links, so it works without JS. */
 .seg { display: inline-flex; gap: 2px; max-width: 100%; padding: var(--g-half); overflow-x: auto; scrollbar-width: none; border-radius: var(--r-pill); background: var(--sunken); }
@@ -1261,6 +1261,32 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
   .pt-table td::before { content: attr(data-h); display: block; font: var(--t-12); color: var(--muted); }
   .pt-table td[data-h="Examples"] { grid-column: 1 / -1; }
 }
+
+/* ---------------------------------------------------------------- Undo with a countdown (undoToast() in lib/html.js, public/fx/undo.js)
+   A light pill at the bottom, centred; on a phone it takes the full width above the bottom bar (review of B, #1).
+   The words may wrap; "6 s" never does. */
+.undo-toast { position: fixed; z-index: 47; left: 50%; translate: -50% 0; bottom: var(--float-bottom); display: flex; align-items: center; gap: var(--g2);
+  width: max-content; max-width: min(560px, calc(100vw - 32px)); min-height: 52px; padding: var(--g-half) var(--g-half) var(--g-half) var(--g2); border-radius: var(--r-pill);
+  background: var(--glass); box-shadow: var(--shadow-pop), var(--card-ring); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  font: var(--t-14); color: var(--ink); animation: undo-in var(--dur-3) var(--ease-out); transition: opacity var(--dur-2) ease; }
+.undo-toast .t { flex: 1; min-width: 0; }
+.undo-toast .count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.undo-toast .count:empty { display: none; }
+.undo-toast form { margin: 0; flex: none; }
+.undo-toast button { min-height: 44px; color: var(--ink); }
+.undo-toast.leave { opacity: 0; }
+@media (max-width: 767px) { .undo-toast { left: var(--g2); right: var(--g2); translate: none; width: auto; max-width: none; border-radius: var(--r); } }
+
+/* ---------------------------------------------------------------- steps in words, a bar under each (stepBar() in lib/html.js; .steps is Home's checklist)
+   Done: a quiet grey bar. Now: the indigo bar and the word in ink (never black bars, never Spectrum). Next: a faint bar. */
+.stepbar { display: flex; gap: var(--g-half); margin: 0 0 var(--g3); padding: 0; list-style: none; }
+.stepbar li { flex: 1; min-width: 0; display: flex; flex-direction: column-reverse; gap: var(--g1); font: var(--t-12); color: var(--muted); }
+.stepbar li::before { content: ''; height: 4px; border-radius: 2px; background: var(--sunken); }
+.stepbar li.done::before { background: oklch(72% 0 0); }
+.stepbar li.now { color: var(--ink); font-weight: 500; }
+.stepbar li.now::before { background: var(--selected); }
+.stepbar li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes undo-in { from { opacity: 0; } }
 
 /* ---------------------------------------------------------------- hover: only for a real pointer (a tap must not leave a stuck state) */
 @media (hover: hover) and (pointer: fine) {
