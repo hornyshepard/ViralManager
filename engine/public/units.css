@@ -15,7 +15,7 @@ ol.beats li:last-child { border-bottom: 0; }
 .piece p { margin: 0; }
 .piece.variant { border-top: 2px solid var(--line-strong); }
 .piece-title { font-weight: 600; text-decoration: none; }
-.piece-media { width: 100%; height: auto; aspect-ratio: 9 / 16; object-fit: contain; border-radius: var(--r); background: var(--ink); display: block; }
+.piece-media { width: 100%; height: auto; aspect-ratio: 9 / 16; object-fit: contain; border-radius: var(--r); background: var(--sunken); display: block; }
 .piece-cover { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: var(--r); }
 .piece-cover .pill { position: absolute; left: var(--s2); bottom: var(--s2); background: rgba(0, 0, 0, .72); color: #fff; }
 .piece-media.slides, .show-media.slides { aspect-ratio: 3 / 4; object-fit: cover; }
@@ -59,7 +59,7 @@ main.bare:has(> .showcase) { max-width: var(--content-max); padding: var(--s6) v
 .show-head .lead { color: var(--muted); max-width: 72ch; }
 .show-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--s6); margin: 0 0 var(--s8); }
 .show-piece { margin: 0; display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
-.show-media { width: 100%; height: auto; max-height: 82vh; aspect-ratio: 9 / 16; object-fit: contain; border-radius: var(--r-lg); background: var(--ink); display: block; }
+.show-media { width: 100%; height: auto; max-height: 82vh; aspect-ratio: 9 / 16; object-fit: contain; border-radius: var(--r-lg); background: var(--sunken); display: block; }
 .show-piece .hook { margin: var(--s2) 0; }
 .show-piece figcaption p { margin: 0 0 var(--s2); }
 .show-ads h2 { font-size: var(--fs-2xl); }

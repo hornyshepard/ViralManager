@@ -70,5 +70,5 @@ test('motion tokens, page transitions, and reduced motion turns the transitions 
   assert.match(style, /@view-transition \{ navigation: auto; \}/);
   const reduced = style.slice(style.indexOf('@media (prefers-reduced-motion: reduce)'));
   assert.match(reduced, /@view-transition \{ navigation: none; \}/);
-  assert.match(reduced, /\.live-note \.dot \{ animation: none; \}/);
+  assert.match(reduced, /\.live-note \.dot[^{]*\{ animation: none; \}/);
 });

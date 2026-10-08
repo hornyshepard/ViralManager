@@ -4,7 +4,7 @@ import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from '../lib/config.js';
-import { html, raw, page, pageHead, flash, copyField, lookBar, lookText } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, copyField, lookBar, lookText, working, errorText } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 
 export const vetto = Router();
@@ -114,7 +114,7 @@ vetto.get('/design', requireUser, (req, res) => {
         <dt>Words stagger<br><span class="small">spell-ui</span></dt><dd><p class="lead" data-words>The last ten percent is always yours.</p></dd>
         <dt>Highlighted text<br><span class="small">spell-ui</span></dt><dd><p class="lead">Taste is a <span class="hl"><span>veto</span></span>, not a vote.</p></dd>
         <dt>Special text<br><span class="small">spell-ui · scramble</span></dt><dd><p class="lead"><span data-scramble="28">SPRINT-0002</span> · <span data-scramble="28">GATE-1</span></p></dd>
-        <dt>Shimmer<br><span class="small">spell-ui · status lines</span></dt><dd><p class="muted">Claude is reading the 12 analysed videos…</p></dd>
+        <dt>Shimmer<br><span class="small">spell-ui · status lines</span></dt><dd><p class="muted" data-shimmer>Claude is reading the 12 analysed videos…</p></dd>
       </dl>
     </section>
 
@@ -162,8 +162,12 @@ vetto.get('/design', requireUser, (req, res) => {
       <div class="row">${SPECTRUM.map(([n]) => html`<span class="badge ${n}">${n}</span>`)}<span class="badge neutral">neutral</span></div>
       <h3>Loading</h3>
       <div class="row ds-load">${SPINNER} ${BARS} <span class="muted small">Spinner and bars · spell-ui</span></div>
+      <h3>Vetto is working</h3>
+      <p class="small muted">The one waiting state: what Vetto does now, for how long, and what it costs. The note at the bottom of a working page says the same step.</p>
+      ${working({ step: 'writing the shot list', since: new Date(Date.now() - 42e3), cost: 0.4 })}
       <h3>Messages</h3>
       <div class="flash bad" role="alert">Wrong password. Errors stay in the page.</div>
+      <div class="flash bad" role="alert">${errorText('Seedance refused the input image for shot 4: InputImageSensitiveContentDetected.PrivacyInformation')}</div>
       <a class="button" href="/design?ok=Saved. A success message is a toast.">Show a toast</a>
       <h3>Avatar</h3>
       <p class="row"><span data-avatar="Dumitru">Dumitru</span> <span data-avatar="Alina">Alina</span> <span data-avatar="Oliver">Oliver</span></p>

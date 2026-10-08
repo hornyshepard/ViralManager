@@ -333,13 +333,78 @@ ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><m
 </body></html>`);
 }
 
+// ---------------------------------------------------------------- "Vetto is working"
+// The one waiting state of the app: a breathing dot, what Vetto is doing now (the step), how long it has been at it
+// (counted on the page from `since`, a date or an SQLite time) and what it costs, when it costs something. A page
+// that shows it also passes { refresh } to page(), so it updates in place (public/fx/swap.js) and the note at the
+// bottom names the same step.
+export function working({ step = '', since = null, cost = null, label = 'Vetto is working' } = {}) {
+  const t = since ? new Date(String(since).replace(' ', 'T') + (/[zZ]|[+-]\d\d:?\d\d$/.test(String(since)) ? '' : String(since).includes(' ') ? 'Z' : '')) : null;
+  const iso = t && !Number.isNaN(t.getTime()) ? t.toISOString() : '';
+  const usd = Number(cost);
+  return html`<p class="working" role="status" data-working data-step="${step}" ${iso ? html`data-since="${iso}"` : ''}><span class="dot" aria-hidden="true"></span>
+    <b>${label}</b>${step ? html`<span>· ${step}</span>` : ''}<span class="since"></span>${usd > 0 ? html`<span>· about $${usd.toFixed(2)}</span>` : ''}</p>`;
+}
+
+// ---------------------------------------------------------------- errors in plain words
+// An error message often carries a provider's code, an id or a JSON answer. The words stay on the surface; the
+// technical part goes under "Details", for whoever has to look into it.
+const TECH = String.raw`\{[\s\S]*\}|\b[A-Z][A-Za-z]+(?:\.[A-Z][A-Za-z]+)+\b|\b[A-Z][A-Z0-9]*_[A-Z0-9_]{2,}\b|\b[a-z][a-z0-9]*_[a-z0-9_]{3,}\w*|https?:\/\/\S+|\b[0-9a-f]{12,}\b|\b(?:HTTP|status) ?\d{3}\b`;
+export function plainError(message) {
+  const raw = String(message ?? '').trim();
+  if (!new RegExp(TECH).test(raw)) return { text: raw, details: '' };
+  let text = raw.replace(/\([^()]*\)/g, m => (new RegExp(TECH).test(m) ? '' : m)).replace(new RegExp(TECH, 'g'), '')
+    .replace(/["'`“”‘’]\s*["'`“”‘’]/g, '').replace(/\s+([.,;:!?])/g, '$1').replace(/[:,;]\s*(?=[.,;:!?]|$)/g, '').replace(/\s{2,}/g, ' ').trim();
+  if (text.length < 12 || !/[a-z]{3}/i.test(text)) text = 'Something went wrong. Nothing was changed: try again.';
+  if (!/[.!?…]$/.test(text)) text += '.';
+  return { text, details: raw };
+}
+export const errorText = message => {
+  const { text, details } = plainError(message);
+  return html`${text}${details ? html`<details class="flash-details"><summary>Details</summary><code>${details}</code></details>` : ''}`;
+};
+
 // A missing record still gets the app around it, with a way back.
 export const notFound = req => page(req, 'Not found', html`<div class="empty"><p><b>This page does not exist.</b></p>
   <p>The link may be old, or the item was deleted.</p><a class="button" href="${req.user ? '/' : '/login'}">${req.user ? 'Back to Home' : 'Log in'}</a></div>`, { bare: !req.user });
+
+// 403, 404, 413 and 500 in the app's own frame, in plain words, with a way back. The server's own sentence is kept when
+// it says something ("Only Dumitru (brand) can do this."); its technical part goes under Details.
+const ERRORS = {
+  403: ['Not for this account', 'This account cannot open this page or do this.'],
+  404: ['Not found', 'This page does not exist. The link may be old, or the item was deleted.'],
+  413: ['File too large', 'The file is too large to upload here.'],
+  500: ['Something went wrong', 'Vetto could not finish this. Nothing was lost: go back and try again.'],
+};
+export function errorPage(req, status, message = '') {
+  const [title, lead] = ERRORS[status] || ERRORS[500];
+  const said = String(message || '').trim();
+  const own = said && !/^(not found|page not found\.?|forbidden|internal error\b.*)$/i.test(said);
+  const when = new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return page(req, title, html`<div class="empty error-page"><p class="error-code">${status}</p><h1>${title}</h1>
+    ${own ? html`<div class="error-says">${errorText(said)}</div>` : html`<p>${lead}</p>`}
+    ${status >= 500 ? html`<details class="flash-details"><summary>Details</summary><code>Error ${status} at ${when}. The full error is in the terminal.</code></details>` : ''}
+    <p class="row"><a class="button" href="${req.user ? '/' : '/login'}">${req.user ? 'Back to Home' : 'Log in'}</a>${req.user ? html`<button type="button" class="link" data-back>Go back</button>` : ''}</p></div>`, { bare: !req.user });
+}
+// Middleware: a plain-text 403, 404, 413 or 500 sent to a browser page (the routes send short sentences) comes back in
+// the app's frame. Anything else (JSON, files, a page already in HTML) passes as it is.
+export function appErrors(req, res, next) {
+  const send = res.send.bind(res);
+  res.send = body => {
+    const plain = typeof body === 'string' && !/^\s*</.test(body) && !/json|javascript|csv|xml/.test(String(res.get('Content-Type') || ''));
+    if ([403, 404, 413, 500].includes(res.statusCode) && plain && /text\/html/.test(req.get('accept') || '')) {
+      res.send = send;
+      res.type('html');
+      return send(errorPage(req, res.statusCode, body));
+    }
+    return send(body);
+  };
+  next();
+}
 
 export function flash(req) {
   const m = req.query.ok ? ['ok', req.query.ok] : req.query.err ? ['bad', req.query.err] : null;
   // A short "Saved" leaves by itself; a message with instructions or numbers stays until it is closed.
   const stays = m && m[0] === 'ok' && (String(m[1]).length > 48 || /\d/.test(m[1]));
-  return m ? html`<div class="flash ${m[0]} ${stays ? 'stays' : ''}" role="${m[0] === 'bad' ? 'alert' : 'status'}">${m[1]}${stays ? html`<button type="button" class="flash-x" aria-label="Close">×</button>` : ''}</div>` : '';
+  return m ? html`<div class="flash ${m[0]} ${stays ? 'stays' : ''}" role="${m[0] === 'bad' ? 'alert' : 'status'}">${m[0] === 'bad' ? errorText(m[1]) : m[1]}${stays ? html`<button type="button" class="flash-x" aria-label="Close">×</button>` : ''}</div>` : '';
 }
