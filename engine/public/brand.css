@@ -93,6 +93,8 @@
 .bb-review { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin: 0 0 var(--s6); padding: var(--s3) var(--s3) var(--s3) var(--s5);
   border-radius: var(--r); background: var(--bb-tint); box-shadow: inset 0 0 0 1px var(--bb-tint-line); }
 .bb-review p { margin: 0; color: var(--bb-tint-ink); }
+.bb-wait { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s5); font-size: var(--fs-sm); color: var(--muted); }
+.bb-wait .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--v-indigo); }
 .bb-sugg-line { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: var(--fs-sm); color: var(--bb-tint-ink); }
 .bb-sugg-line a { color: inherit; }
 .bb-sugg-line .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--v-indigo); }
