@@ -132,6 +132,109 @@ export function example(text) {
   return m ? { text: m[1], reason: m[2].trim(), tag: reasonTag(m[2]) } : { text: t, reason: '', tag: '' };
 }
 
+// ---------------------------------------------------------------- a suggestion, as a difference
+// Use still writes the whole text (lib/proposals.js); the page shows only what changes. Sentences that stay fold into
+// one "…" line before a change; a sentence that changes a little shows only its changed words; green is added, struck is
+// taken out. Rows: { op: 'ctx' | 'add' | 'del' | 'chg', text } and, for 'chg', parts: [{ op: 'eq' | 'add' | 'del', text }].
+const norm = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+// A line's sentences: a break after . ! ? … before a capital, a quote or a bracket, never inside quotes ("Stop scrolling.
+// Just eat." is one); a source note in brackets is a sentence of its own.
+const NOTE = /^\((?:Source|Confirmed|Verified|Decided)\b/;
+function splitLine(line) {
+  const out = [];
+  let start = 0, quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"') quoted = !quoted; else if (c === '“') quoted = true; else if (c === '”') quoted = false;
+    if (quoted || c !== ' ' || i === start) continue;
+    const before = line.slice(start, i), after = line.slice(i + 1);
+    if ((/[.!?…]["”')]*$/.test(before) && /^["“'(\p{Lu}\d]/u.test(after)) || NOTE.test(after)) { out.push(before); start = i + 1; }
+  }
+  out.push(line.slice(start));
+  return out;
+}
+export const sentences = text => paragraphs(text).flatMap(splitLine).map(norm).filter(Boolean);
+// The longest common run of two lists (by equal), as ops in order.
+function lcs(a, b, eq = (x, y) => x === y) {
+  const n = a.length, m = b.length;
+  const t = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i][j] = eq(a[i], b[j]) ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const ops = [];
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (eq(a[i], b[j])) { ops.push({ op: 'eq', a: a[i], b: b[j] }); i++; j++; } else if (t[i + 1][j] >= t[i][j + 1]) ops.push({ op: 'del', a: a[i++] }); else ops.push({ op: 'add', b: b[j++] });
+  }
+  while (i < n) ops.push({ op: 'del', a: a[i++] });
+  while (j < m) ops.push({ op: 'add', b: b[j++] });
+  return ops;
+}
+const wordsOf = s => norm(s).split(' ').filter(Boolean);
+const bare = w => w.toLowerCase().replace(/[^\p{L}\p{N}€$%]/gu, '');
+// How alike two sentences are: the share of the shorter one's words found in the other.
+function alike(x, y) {
+  const a = new Set(wordsOf(x).map(bare).filter(Boolean)), b = new Set(wordsOf(y).map(bare).filter(Boolean));
+  if (!a.size || !b.size) return 0;
+  let both = 0;
+  for (const w of a) if (b.has(w)) both++;
+  return both / Math.min(a.size, b.size);
+}
+// Word by word, for two alike sentences: runs of equal, taken out and added words.
+export function wordDiff(x, y) {
+  const parts = [];
+  for (const o of lcs(wordsOf(x), wordsOf(y))) {
+    const op = o.op, text = o.op === 'add' ? o.b : o.a;
+    const last = parts.at(-1);
+    if (last?.op === op) last.text += ` ${text}`; else parts.push({ op, text });
+  }
+  return parts;
+}
+// Two sentences of about the same length (a long one rewritten into short ones is taken out, then added).
+const near = (x, y) => { const [a, b] = [wordsOf(x).length, wordsOf(y).length]; return Math.min(a, b) / Math.max(a, b) >= 0.4; };
+const tail = (s, n = 8) => { const w = wordsOf(s); return w.length > n ? `…${w.slice(-n).join(' ')}` : s; };
+export function diffText(before, after) {
+  const ops = lcs(sentences(before), sentences(after));
+  const rows = [];
+  let lastEq = null, shown = false;
+  for (let k = 0; k < ops.length;) {
+    // The line before a change is the last sentence that stays (a source note says nothing about where we are).
+    if (ops[k].op === 'eq') { if (!NOTE.test(ops[k].a)) { lastEq = ops[k].a; shown = false; } k++; continue; }
+    const dels = [], adds = [];
+    while (k < ops.length && ops[k].op !== 'eq') { const o = ops[k++]; if (o.op === 'del') dels.push(o.a); else adds.push(o.b); }
+    if (lastEq && !shown) rows.push({ op: 'ctx', text: tail(lastEq) });
+    shown = true;
+    // A taken-out sentence that is close to an added one is one changed sentence: added index → taken-out index.
+    const pairOf = new Map();
+    dels.forEach((d, di) => {
+      let best = -1, score = 0.6;
+      adds.forEach((a, ai) => { if (!pairOf.has(ai) && near(d, a)) { const s = alike(d, a); if (s >= score) { best = ai; score = s; } } });
+      if (best >= 0) pairOf.set(best, di);
+    });
+    const paired = new Set(pairOf.values());
+    dels.forEach((d, di) => { if (!paired.has(di)) rows.push({ op: 'del', text: d }); });
+    adds.forEach((a, ai) => rows.push(pairOf.has(ai) ? { op: 'chg', text: a, parts: wordDiff(dels[pairOf.get(ai)], a) } : { op: 'add', text: a }));
+  }
+  return rows;
+}
+// An example (Yes or No) as rows: nothing when it stays; a changed one word by word when close, else out and in.
+export function diffExample(label, before, after) {
+  const [b, a] = [norm(before), norm(after)];
+  if (!a || a === b) return [];
+  if (!b) return [{ op: 'add', label, ...example(a) }];
+  if (alike(b, a) >= 0.6) return [{ op: 'chg', label, text: a, parts: wordDiff(b, a) }];
+  return [{ op: 'del', label, text: b }, { op: 'add', label, ...example(a) }];
+}
+// Everything a suggestion changes in its entry (the entry's text, Yes and No), in that order.
+export function suggestionDiff(p, rule = null) {
+  const text = norm(p.text) && norm(p.text) !== norm(rule?.rule) ? diffText(rule?.rule || '', p.text) : [];
+  return [...text, ...diffExample('Yes', rule?.yes_example, p.yes_example), ...diffExample('No', rule?.no_example, p.no_example)];
+}
+// The suggestion's own label: where it comes from and how sure, in a few words.
+export function suggestionSource(p) {
+  const from = /^audit, 5 Oct/i.test(p.source) ? 'Brand deck review, 5 Oct' : /learned from your choices/i.test(p.source) ? 'From your choices' : p.source;
+  const sure = /Confidence:\s*(high|medium|low)/i.exec(p.evidence || '')?.[1];
+  return [from, sure && `${sure[0].toUpperCase()}${sure.slice(1).toLowerCase()} confidence`].filter(Boolean).join(' · ');
+}
+
 // ---------------------------------------------------------------- what the pieces show, at a glance
 const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
