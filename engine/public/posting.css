@@ -23,7 +23,8 @@
 .at { display: grid; grid-template-rows: auto auto 4px auto; gap: 6px; min-width: 0; padding: var(--s3) var(--s4); border-radius: var(--r);
   color: var(--ink); text-decoration: none; transition: background-color var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out); }
 .at:hover { background: oklch(100% 0 0 / .55); }
-.at[aria-current] { background: var(--white); box-shadow: 0 1px 2px oklch(23.5% 0 0 / .08), 0 0 0 1px var(--line); }
+/* chosen: white and raised; with the B system (theme.css --ring-selected, vetto-design #96) its indigo ring */
+.at[aria-current] { background: var(--white); box-shadow: var(--ring-selected, 0 1px 2px oklch(23.5% 0 0 / .08), 0 0 0 1px var(--line)); }
 .at:focus-visible { outline-offset: -2px; }
 .at-who { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .av { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--sunken);
@@ -170,9 +171,13 @@ html.fx .bulk-bar:not(.on) { display: none; }
 /* ---------- phone ---------- */
 @media (max-width: 720px) {
   .at-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: var(--s5); }
-  .at-strip > .at:first-child { grid-column: 1 / -1; grid-template-columns: auto auto 1fr; grid-template-rows: none; align-items: center; column-gap: var(--s3); }
-  .at-strip > .at:first-child .at-q { justify-self: end; }
-  .at-strip > .at:first-child .ticks { display: none; }
+  /* All: one row, the name on the left, the day and the queue on the right */
+  .at-strip > .at:first-child { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto;
+    grid-template-areas: "who today" "who q"; align-items: center; column-gap: var(--s3); }
+  .at-strip > .at:first-child .at-who { grid-area: who; }
+  .at-strip > .at:first-child .at-today { grid-area: today; justify-self: end; white-space: nowrap; }
+  .at-strip > .at:first-child .at-q { grid-area: q; justify-self: end; white-space: nowrap; }
+  .at-strip > .at:first-child .at-sub, .at-strip > .at:first-child .ticks { display: none; }
   .at { grid-template-rows: auto auto auto; gap: 2px; padding: var(--s2) var(--s3); min-height: 44px; }
   .at .ticks { display: none; }
   .at .av { width: 24px; height: 24px; }
