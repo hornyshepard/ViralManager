@@ -335,6 +335,7 @@ async function draw(p, slides) {
     for (const o of json(production.get(p.id).outputs, [])) dropFile(o.file);
     run(`UPDATE productions SET status = 'done', stage = NULL, error = NULL, outputs = ?, cost_usd = 0, finished_at = CURRENT_TIMESTAMP WHERE id = ?`,
       JSON.stringify(outputs), p.id);
+    production.recordPrecedents(p.id);
     return outputs;
   } catch (e) {
     for (const o of made) dropFile(o.file);
