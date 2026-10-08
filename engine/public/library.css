@@ -19,7 +19,7 @@
 /* ---------------------------------------------------------------- the gallery: the ad itself first, a short line under it */
 .ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: var(--s4) var(--s3); align-items: start; margin: 0 0 var(--s6); }
 .card.ex { display: flex; flex-direction: column; gap: var(--s2); margin: 0; padding: var(--s2); overflow-wrap: anywhere; }
-.card.ex:target { box-shadow: 0 0 0 2px var(--ink); }
+.card.ex:target { box-shadow: 0 0 0 2px var(--focus-ring); }
 .ex-open { display: block; border-radius: var(--r-sm); text-decoration: none; cursor: zoom-in; }
 .ex-open:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .ex-frame { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; border-radius: var(--r-sm); background: var(--sunken); }
