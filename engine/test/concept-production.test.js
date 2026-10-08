@@ -174,11 +174,15 @@ test('the existing estimate, approval and build take over on the production page
   assert.equal((await post(`/productions/${pid}/generate`, { confirm: '1' }, 2)).status, 403, 'only Dumitru approves the spend');
   builds.length = 0;
   assert.match(msg(await post(`/productions/${pid}/generate`, { confirm: '1' })), /Started/);
+  // The pictures first, then the clips after a yes (test/two-step.test.js).
+  await until(() => ['pictures', 'error'].includes(production.get(pid).status));
+  assert.equal(production.get(pid).status, 'pictures', production.get(pid).error || '');
+  assert.match(msg(await post(`/productions/${pid}/clips`, { confirm: '1' })), /Making the clips/);
   await until(() => ['done', 'error'].includes(production.get(pid).status));
   const p = production.get(pid);
   assert.equal(p.status, 'done', p.error || '');
-  assert.equal(p.cost_usd, p.estimate_usd);
-  assert.equal(builds[0], path.join('productions', 'engine', `p${pid}`, 'runs', 'final.svrun'));
+  assert.equal(p.cost_usd, production.estimate(JSON.parse(p.script)).usd);
+  assert.equal(builds[1], path.join('productions', 'engine', `p${pid}`, 'runs', 'final.svrun'));
   assert.deepEqual(JSON.parse(p.outputs).map(o => o.kind), ['video', 'footage', 'sheet']);
 
   const page = (await get(`/concepts/${cid}`)).text;

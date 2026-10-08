@@ -126,6 +126,10 @@ test('a generated video asks Hypit for its footage without text too: a second re
   const id = Number(r.headers.get('location').split('/').pop());
   await until(() => production.get(id).script_status === 'done');
   assert.match(msg(await post(`/productions/${id}/generate`, { confirm: '1' })), /Started/);
+  // The pictures first, then the clips after a yes (test/two-step.test.js).
+  await until(() => settled(production.get(id)));
+  assert.equal(production.get(id).status, 'pictures', production.get(id).error || '');
+  assert.match(msg(await post(`/productions/${id}/clips`, { confirm: '1' })), /Making the clips/);
   await until(() => settled(production.get(id)));
   generated = production.get(id);
   assert.equal(generated.status, 'done', generated.error || '');

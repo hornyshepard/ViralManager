@@ -92,6 +92,15 @@ export function anchorOf(...sources) {
 }
 // The team's material from the adaptation chat, as placed on top of the footage (lib/material.js layersFor).
 addColumn('productions', 'layers', 'TEXT');
+// The build in two steps (PLAN-PRODUCTIE.md 1.5, the section "the build in two steps" below). `step` is 'pictures' or
+// 'clips' while a generated video is made that way, empty for a video made in one build before it. `pictures` are the
+// first frames waiting for the team's yes: { build, at, frames: [{ n, file, width, height, faces }], hints }. `paid` is every
+// paid picture and clip a build gave back, by its Hypit output: { build, key, uses, usd }, so no later build pays for it
+// again; `paid_usd` what they cost at published rates. `attempts` keeps every build's outcome and why it failed.
+for (const c of ['step', 'pictures', 'paid', 'attempts']) addColumn('productions', c, 'TEXT');
+addColumn('productions', 'paid_usd', 'REAL');
+// A shot list is written again in place while nothing was made from it: a draft, a failure, or pictures waiting for a yes.
+export const REWRITABLE = ['draft', 'error', 'pictures'];
 
 export const HYPIT_DIR = path.resolve(process.env.ENGINE_HYPIT_DIR || path.join(ROOT, '..', 'production', 'hypit'));
 const HYPIT_BIN = process.env.ENGINE_HYPIT_BIN || 'hypit';
@@ -156,6 +165,21 @@ export const defaultRunner = {
       resolve({ done: b.work.state === 'done', outcome: b.work.outcome || null, phase: b.commands?.[0]?.progress?.phase || null });
     });
   }),
+  // The files a finished build holds, complete or failed, by output name (frame-1.image, shot-2.video, ...): read from its
+  // Result in the project's own repository (.hypit/results/<day>/<build>/result.json). Reads only, so it costs nothing.
+  outputs: async build => {
+    const root = path.join(HYPIT_DIR, '.hypit', 'results');
+    const day = /^bld_(\d{4})(\d{2})(\d{2})T/.exec(build || '');
+    let days = [];
+    try { days = fs.readdirSync(root); } catch { return []; }
+    for (const d of [...(day ? [`${day[1]}-${day[2]}-${day[3]}`] : []), ...days]) {
+      const file = path.join(root, d, String(build), 'result.json');
+      if (!fs.existsSync(file)) continue;
+      const outputs = JSON.parse(fs.readFileSync(file, 'utf8')).outputs || {};
+      return Object.entries(outputs).filter(([, o]) => o?.value?.kind === 'build-file').map(([name]) => name);
+    }
+    return [];
+  },
 };
 let runner = defaultRunner;
 export const setRunner = r => { runner = r || defaultRunner; };
@@ -244,8 +268,11 @@ export function develop(itemId, n, { mascot, duration, userId = null, auto = fal
   const level = claude.brandingOf(branding);
   const clip = endClipChoice(endClip, level) ? 1 : 0;
   const last = one(`SELECT * FROM productions WHERE radar_item_id = ? AND adaptation = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC LIMIT 1`, item.id, Number(n));
-  if (last && ['draft', 'error'].includes(last.status)) {
+  if (last && REWRITABLE.includes(last.status)) {
     if (last.script_status === 'pending') throw new Error('Claude is already writing this shot list.');
+    // A failed paid build stops counting from this row once it is a draft again: its cost is kept first. The pictures and
+    // clips it paid for stay recorded, so the next build takes those whose prompts did not change.
+    spend.keep(last);
     run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, branding = ?, end_clip_on = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ?`,
       m ? 1 : 0, d, found.adaptation.title, JSON.stringify(found.adaptation), level, clip, last.id);
     return last.id;
@@ -292,29 +319,163 @@ export function checks(p) {
   return { blocking, warnings };
 }
 
+// ---------------------------------------------------------------- the build in two steps (PLAN-PRODUCTIE.md 1.5)
+// A generated video is paid for in two steps, with the team's yes in between, so no AI piece leaves without its pictures
+// being seen first:
+// A. the pictures (startGenerate, or redoPictures): one first frame per shot, Nano Banana Pro. They come back to the page
+//    with their checks (a face in a picture whose shot has no person, the words over a face) and what the clips will cost.
+//    The piece then waits ('pictures'), in the database and across restarts, until the team says yes or asks for new
+//    pictures. Nothing more is paid while it waits.
+// B. the clips (approveClips, the yes): Seedance on the pictures that were seen, then the local render, as before.
+// Nothing is paid twice. Every paid picture and clip a build gives back, finished or failed, is recorded with the request
+// it answered (`paid`, hypit-source.js requests). The next build, whether a retry, a pick-up after a restart or step B,
+// takes each one whose request did not change from the build that made it (hypit-source.js stepRun), and Hypit sends no
+// request for it. A clip is taken only with the very picture it started from.
+// A video made in one build before this (its `step` empty) is left as it was: its page, its pick-up and its cost.
+const usdOf = r => Math.round((r.kind === 'image' ? RATES.image : (Number(r.seconds) || 0) * RATES.second) * 100) / 100;
+const sum = xs => Math.round(xs.reduce((a, x) => a + x, 0) * 100) / 100;
+// The paid requests of a piece's shot list, as its Source sends them (the frames and clips do not depend on the words,
+// the layers, the voice or the end clip).
+export function paidRequests(p) {
+  const sc = json(p?.script, null);
+  if (!sc?.shots?.length) return [];
+  return hypitSource.requests(hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets: '' }).svml);
+}
+// What the next build makes and what it takes. A request is taken when a build already gave back the same request
+// (same key) made from the same pictures; `redo` makes every picture again (the team asked for new ones), and so every
+// clip. { kept: { output: build }, make: [request], usd: { pictures, clips } }: what is left to pay, picture by picture.
+export function stepPlan(p, { redo = false } = {}) {
+  const paid = json(p?.paid, {}) || {};
+  const kept = {};
+  const make = [];
+  for (const r of paidRequests(p)) {
+    const rec = paid[r.name];
+    const same = rec && rec.key === r.key && !(redo && r.kind === 'image') && r.deps.every(d => kept[d] && kept[d] === rec.uses?.[d]);
+    if (same) kept[r.name] = rec.build;
+    else make.push(r);
+  }
+  return { kept, make, usd: { pictures: sum(make.filter(r => r.kind === 'image').map(usdOf)), clips: sum(make.filter(r => r.kind === 'video').map(usdOf)) } };
+}
+const keepList = kept => Object.entries(kept).map(([output, build]) => ({ output, build }));
+// What the clips of a piece add up to, paid or not, for the page: seconds and dollars.
+export const clipsOf = p => { const v = paidRequests(p).filter(r => r.kind === 'video'); return { count: v.length, seconds: sum(v.map(r => r.seconds)) }; };
+
+// Every build's outcome, kept on the piece (the newest last): which step, which Hypit build, and why it failed.
+const ATTEMPTS_KEPT = 20;
+export const attemptsOf = p => json(p?.attempts, []) || [];
+function logAttempt(id, entry) {
+  const list = [...attemptsOf(get(id)), { at: new Date().toISOString(), ...entry }].slice(-ATTEMPTS_KEPT);
+  run('UPDATE productions SET attempts = ? WHERE id = ?', JSON.stringify(list), id);
+}
+
+// What a build gave back, finished or failed: each paid picture and clip it made itself (not one its Run took from an
+// earlier build) is recorded with its request, while the build's Source and Run are still on disk. `count` adds what
+// came back to what the piece paid and takes it off the step's estimate, which then keeps only what may have been charged
+// for nothing when the build fails.
+// A complete build gave back everything its Run demanded: the pictures it targets (step A), or every request it was not
+// handed (a video). A failed one gave back what its Result holds (runner.outputs).
+async function absorb(id, build, { count = true, complete = false } = {}) {
+  if (!build) return 0;
+  const dir = path.join(HYPIT_DIR, 'productions', 'engine', `p${id}`);
+  const read = f => { try { return fs.readFileSync(path.join(dir, f), 'utf8'); } catch { return ''; } };
+  const runText = read(path.join('runs', 'final.svrun')) || read(path.join('runs', 'pictures.svrun'));
+  const handed = Object.fromEntries([...runText.matchAll(/<build-record [^>]*build="([^"]+)" output="([^"]+)"/g)].map(m => [m[2], m[1]]));
+  const requested = hypitSource.requests(read(path.join('authors', 'main.svml')));
+  const targets = [...runText.matchAll(/<target output="([^"]+)"/g)].map(m => m[1]).filter(t => requested.some(r => r.name === t));
+  let names = [];
+  if (complete) names = targets.length ? targets : requested.map(r => r.name);
+  else {
+    try { names = await runner.outputs(build); } catch (e) { log(id, 'cannot read what build', build, 'gave back:', e.message); }
+  }
+  const p = get(id);
+  const paid = json(p.paid, {}) || {};
+  const came = [];
+  for (const r of requested) {
+    if (handed[r.name] || !names.includes(r.name) || paid[r.name]?.build === build) continue;
+    paid[r.name] = { build, key: r.key, uses: Object.fromEntries(r.deps.map(d => [d, handed[d] || build])), usd: usdOf(r) };
+    came.push(usdOf(r));
+  }
+  const usd = count ? sum(came) : 0;
+  run(`UPDATE productions SET paid = ?, paid_usd = ROUND(COALESCE(paid_usd, 0) + ?, 2), estimate_usd = MAX(0, ROUND(COALESCE(estimate_usd, 0) - ?, 2))
+    WHERE id = ?`, JSON.stringify(paid), usd, usd, id);
+  if (came.length) log(id, `build ${build} gave back ${came.length} paid output${came.length === 1 ? '' : 's'}${count ? ` ($${usd.toFixed(2)})` : ''}`);
+  return usd;
+}
+// A paid step that failed: what came back is recorded and counted as paid (absorb), and the rest of its estimate is what
+// may have been charged without a result.
+async function failStep(id, e, build) {
+  await absorb(id, build).catch(x => log(id, 'absorb', x.message));
+  fail(id, e);
+}
+
+// The month's spend counts the clips held for pictures waiting for a yes (lib/spend.js), a piece's own among them: its own
+// are left out when it asks for them.
+function canSpend(usd, what, p = null) {
+  const spent = Math.round((monthSpent() - (p?.status === 'pictures' ? Number(p.estimate_usd) || 0 : 0)) * 100) / 100;
+  if (spent + usd > MONTHLY_CAP_USD + 1e-9) {
+    throw new Error(`This month's cap is $${MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent, running or held for clips, and ${what} needs about $${usd.toFixed(2)}.`);
+  }
+}
+function readyToPay(p) {
+  const ready = readiness();
+  if (!ready.generate) throw new Error(`Generation is not set up on this machine: ${ready.missing.join(', ')}.`);
+  if (p.mascot && !ready.sheet) throw new Error('BLOB\'s reference sheet is missing: copy it to production/hypit/assets/blob-sheet.png.');
+  if (p.voice_id && voice.unavailable(HYPIT_DIR)) throw new Error(`${voice.unavailable(HYPIT_DIR)} Pick "No voice" to generate it without one.`);
+}
+
+// Step A, from "Generate the video": the pictures. The cap is checked for the whole video (pictures and clips), so no
+// picture is paid for a video that could not be finished this month. A video that failed before keeps what it paid for.
 // `endClip` is the box on the generate form: whether this video ends with the brand end clip. Left out, the choice stays.
 export function startGenerate(id, userId, { endClip } = {}) {
   const p = get(id);
   if (!p || p.kind !== 'generate') throw new Error('Only a production from a shot list is generated.');
   if (p.status === 'running') throw new Error('It is already being made.');
   if (p.status === 'done') throw new Error('It is already made. Write the shot list again for a new version.');
+  if (p.status === 'pictures') throw new Error('Its pictures are waiting for a yes: make the clips, or redo the pictures.');
   if (p.script_status !== 'done') throw new Error('Write the shot list first.');
   const { blocking } = checks(p);
   if (blocking.length) throw new Error(`Fix the shot list first: ${blocking.join('; ')}.`);
-  const ready = readiness();
-  if (!ready.generate) throw new Error(`Generation is not set up on this machine: ${ready.missing.join(', ')}.`);
-  if (p.mascot && !ready.sheet) throw new Error('BLOB\'s reference sheet is missing: copy it to production/hypit/assets/blob-sheet.png.');
-  if (p.voice_id && voice.unavailable(HYPIT_DIR)) throw new Error(`${voice.unavailable(HYPIT_DIR)} Pick "No voice" to generate it without one.`);
-  const est = estimate(json(p.script), { voice: p.voice_id }).usd;
-  const spent = monthSpent();
-  if (spent + est > MONTHLY_CAP_USD) {
-    throw new Error(`This month's cap is $${MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent or running and this video needs about $${est.toFixed(2)}.`);
-  }
+  readyToPay(p);
+  const plan = stepPlan(p);
+  const voiceUsd = estimate(json(p.script), { voice: p.voice_id }).voiceUsd || 0;
+  canSpend(sum([plan.usd.pictures, plan.usd.clips, voiceUsd]), 'this video');
   if (endClip !== undefined) run('UPDATE productions SET end_clip_on = ? WHERE id = ?', endClip ? 1 : 0, p.id);
   spend.keep(p);
-  run(`UPDATE productions SET status = 'running', stage = 'starting', error = NULL, outputs = '[]', qa = NULL, build_id = NULL, estimate_usd = ?,
-       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, est, userId, id);
-  return runGenerated(id);
+  // A build from before the two steps that failed: what it gave back is taken too (absorbed before its files are rewritten).
+  const legacy = p.status === 'error' && p.build_id && !p.step && !attemptsOf(p).some(a => a.build === p.build_id) ? p.build_id : null;
+  if (legacy) logAttempt(id, { build: legacy, step: null, outcome: 'failed', error: String(p.error || '').slice(0, 600) });
+  run(`UPDATE productions SET status = 'running', step = 'pictures', stage = 'starting', error = NULL, outputs = '[]', qa = NULL, build_id = NULL, estimate_usd = ?,
+       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, plan.usd.pictures, userId, id);
+  return runPictures(id, { legacy });
+}
+
+// "Redo these pictures": every picture again, at its price; the clips are still to come after a new yes.
+export function redoPictures(id, userId) {
+  const p = get(id);
+  if (!p || p.kind !== 'generate') throw new Error('Only a production from a shot list has pictures.');
+  if (p.status !== 'pictures') throw new Error(p.status === 'running' ? 'It is already being made.' : 'There are no pictures waiting for a yes.');
+  readyToPay(p);
+  const plan = stepPlan(p, { redo: true });
+  canSpend(sum([plan.usd.pictures, plan.usd.clips]), 'new pictures and their clips', p);
+  run(`UPDATE productions SET status = 'running', step = 'pictures', stage = 'starting', error = NULL, build_id = NULL, estimate_usd = ?,
+       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, plan.usd.pictures, userId, id);
+  return runPictures(id, { redo: true });
+}
+
+// Step B, the yes: "Looks good, make the clips". Only on the pictures that were seen: a picture the plan would make again
+// (the shot list changed since) sends the team back to step A.
+export function approveClips(id, userId) {
+  const p = get(id);
+  if (!p || p.kind !== 'generate') throw new Error('Only a production from a shot list has clips.');
+  if (p.status !== 'pictures') throw new Error(p.status === 'running' ? 'It is already being made.' : 'There are no pictures waiting for a yes: make the pictures first.');
+  readyToPay(p);
+  const plan = stepPlan(p);
+  if (plan.make.some(r => r.kind === 'image')) throw new Error('The shot list changed since these pictures were made: make the pictures again first.');
+  const usd = sum([plan.usd.clips, estimate(json(p.script), { voice: p.voice_id }).voiceUsd || 0]);
+  canSpend(usd, 'the clips', p);
+  run(`UPDATE productions SET status = 'running', step = 'clips', stage = 'starting', error = NULL, outputs = '[]', qa = NULL, build_id = NULL, estimate_usd = ?,
+       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, usd, userId, id);
+  return runClips(id);
 }
 
 // ---------------------------------------------------------------- the Hypit project of one production
@@ -330,8 +491,9 @@ export function ensureFonts() {
     fs.copyFileSync(f.file, to);
   }
 }
-// `name` is the project's folder: p<id>, or p<id>-voice for its voice build (lib/voice.js).
-function writeProject(id, build, { name = `p${id}` } = {}) {
+// `name` is the project's folder: p<id>, or p<id>-voice for its voice build (lib/voice.js). `runName` is its Run: final,
+// or pictures for the first step of a generated video.
+function writeProject(id, build, { name = `p${id}`, runName = 'final' } = {}) {
   const dir = path.join(HYPIT_DIR, 'productions', 'engine', name);
   fs.rmSync(dir, { recursive: true, force: true });
   for (const d of ['authors', 'runs', 'assets']) fs.mkdirSync(path.join(dir, d), { recursive: true });
@@ -340,8 +502,8 @@ function writeProject(id, build, { name = `p${id}` } = {}) {
   const { svml, recipes, run: runSource } = build({ dir, assets });
   fs.writeFileSync(path.join(dir, 'authors', 'main.svml'), svml);
   if (recipes) fs.writeFileSync(path.join(dir, 'recipes.svs'), recipes);
-  fs.writeFileSync(path.join(dir, 'runs', 'final.svrun'), runSource || hypitSource.RUN);
-  return { dir, runFile: path.relative(HYPIT_DIR, path.join(dir, 'runs', 'final.svrun')) };
+  fs.writeFileSync(path.join(dir, 'runs', `${runName}.svrun`), runSource || hypitSource.RUN);
+  return { dir, runFile: path.relative(HYPIT_DIR, path.join(dir, 'runs', `${runName}.svrun`)) };
 }
 
 const buildVideo = (id, project) => runner.build({ runFile: project.runFile,
@@ -394,8 +556,15 @@ async function finish(id, outputs, cost, buildId) {
   run('UPDATE productions SET stage = ? WHERE id = ?', 'checking the video', id);
   const checked = await checkVideos(get(id), outputs);
   save(id, checked.outputs, cost, buildId, checked.qa);
+  if (buildId) logAttempt(id, { build: buildId, step: get(id).step || null, outcome: 'done', usd: cost });
 }
-const fail = (id, e) => { log(id, e.message); run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`, String(e.message).slice(0, 600), id); };
+// The reason stays in the piece's attempts when the next try clears `error` (vetto-flow's request, 7 Oct 2026).
+const fail = (id, e) => {
+  log(id, e.message);
+  const p = get(id);
+  run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`, String(e.message).slice(0, 600), id);
+  if (p) logAttempt(id, { build: p.build_id || null, step: p.step || null, outcome: 'failed', error: String(e.message).slice(0, 600) });
+};
 
 // The team's material on top (lib/material.js): placed from the production's adaptation, timed to its length, and
 // recorded on the production. A variant keeps the layers its parent had. Files that are gone are left out.
@@ -454,6 +623,16 @@ export async function layoutCheck(p) {
           for (const f of found) faces.push({ box: layout.placeFace(f, size, full), start: t.start, end: t.end, where: 'the footage' });
         }
       }
+    } else if (p.kind === 'generate' && json(p.pictures, null)?.frames?.length) {
+      // Before the clips (the build in two steps): the first frame of the shot under the middle of each text, with the
+      // faces found in it when it came back. A clip opens on that frame, so this is where its faces start.
+      const frames = json(p.pictures, null).frames;
+      for (const t of plan.texts) {
+        const mid = (t.start + t.end) / 2;
+        const i = (sc.shots || []).findIndex(s => mid >= s.start && mid < s.end);
+        const f = frames.find(x => x.n === i + 1);
+        for (const face of f?.faces || []) faces.push({ box: layout.placeFace(face, { w: f.width, h: f.height }, full), start: t.start, end: t.end, where: `picture ${f.n}` });
+      }
     }
     for (const pic of plan.pictures.filter(x => x.kind === 'photo' && x.file).slice(0, MAX_FACE_LOOKS)) {
       for (const f of await layout.facesIn(path.join(UPLOAD_DIR, path.basename(pic.file)))) {
@@ -464,8 +643,72 @@ export async function layoutCheck(p) {
   return layout.check(plan, { faces });
 }
 
-// With a voice, its own small build comes first (lib/voice.js make), and the video plays the exported lines.
-async function runGenerated(id) {
+// Step A: the pictures that are not paid for yet, in their own build; the others are taken from the builds that made them.
+// `legacy` is a one-build video's failed build, whose pictures and clips are taken too (its cost was kept before).
+async function runPictures(id, { redo = false, legacy = null } = {}) {
+  let buildId = null;
+  let came = 0;
+  try {
+    if (legacy) await absorb(id, legacy, { count: false });
+    const p = get(id);
+    const sc = json(p.script);
+    const plan = stepPlan(p, { redo });
+    const targets = plan.make.filter(r => r.kind === 'image').map(r => r.name);
+    if (targets.length) {
+      run('UPDATE productions SET stage = ? WHERE id = ?', `making ${targets.length} picture${targets.length === 1 ? '' : 's'}`, id);
+      const project = writeProject(id, ({ assets }) => ({ ...hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p), look: pieceLook(p) }),
+        run: hypitSource.stepRun(targets, keepList(plan.kept)) }), { runName: 'pictures' });
+      buildId = await buildVideo(id, project);
+      came = await absorb(id, buildId, { complete: true });
+    }
+    await afterPictures(id, buildId, came);
+  } catch (e) { await failStep(id, e, buildId || get(id)?.build_id); }
+}
+
+// The pictures, back from Hypit: exported to the uploads, checked, and shown on the page, where the piece waits for a yes.
+// A picture taken from an earlier build is exported from that build. Free: it copies files and looks for faces here.
+async function afterPictures(id, buildId, came = 0) {
+  const p = get(id);
+  const sc = json(p.script);
+  const plan = stepPlan(p);
+  const missing = plan.make.filter(r => r.kind === 'image');
+  if (missing.length) throw new Error(`Hypit gave back no ${missing.map(r => r.name.replace('.image', '')).join(', ')}.${buildId ? ` See build ${buildId}.` : ''}`);
+  run('UPDATE productions SET stage = ? WHERE id = ?', 'bringing the pictures in', id);
+  const frames = [];
+  for (const r of paidRequests(p).filter(x => x.kind === 'image')) {
+    const name = `prod-${id}-picture-${r.n}-${hex()}.jpg`;
+    await runner.get({ build: plan.kept[r.name], output: r.name, to: path.join(UPLOAD_DIR, name) });
+    let size = {};
+    try { const m = await probe(path.join(UPLOAD_DIR, name)); size = { width: m.width, height: m.height }; } catch { /* a picture ffprobe cannot read: no faces */ }
+    frames.push({ n: r.n, file: name, build: plan.kept[r.name], ...size, faces: size.width ? await layout.facesIn(path.join(UPLOAD_DIR, name)) : [] });
+  }
+  for (const f of json(p.pictures, null)?.frames || []) if (!frames.some(x => x.file === f.file)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f.file)), { force: true });
+  const record = { build: buildId, at: new Date().toISOString(), frames, hints: pictureHints(p, sc, frames) };
+  logAttempt(id, { build: buildId, step: 'pictures', outcome: 'done', usd: came });
+  run(`UPDATE productions SET status = 'pictures', step = 'pictures', stage = NULL, error = NULL, build_id = COALESCE(?, build_id), pictures = ?, estimate_usd = ? WHERE id = ?`,
+    buildId, JSON.stringify(record), plan.usd.clips, id);
+}
+
+// What the pictures say before the clips are paid: technical hints with a fix each, never a block. A face in a picture whose
+// shot has no person goes to Seedance without the person flag, which it may refuse as a real person (production #25,
+// 6 Oct 2026); the words over a face are the layout check's (layoutCheck reads these pictures).
+export function pictureHints(p, sc, frames) {
+  const hints = [];
+  for (const f of frames) {
+    const shot = sc.shots[f.n - 1];
+    if (!shot || !f.faces?.length) continue;
+    if (!hypitSource.personFlag(sc, shot, { mascot: Boolean(p.mascot), index: f.n - 1 })) {
+      hints.push({ picture: f.n, what: `Picture ${f.n} seems to show a face, but shot ${f.n} has no person in the shot list: Seedance may refuse a face sent without the person flag.`,
+        fix: 'Redo the pictures, or give the shot a person in the shot list.' });
+    }
+  }
+  return hints;
+}
+
+// Step B: the clips on the pictures that were seen, then the render. With a voice, its own small build comes first
+// (lib/voice.js make), and the video plays the exported lines.
+async function runClips(id) {
+  let buildId = null;
   try {
     const p = get(id);
     const sc = json(p.script);
@@ -476,20 +719,28 @@ async function runGenerated(id) {
     // own copy of the file.
     const clip = wantsEndClip(p) ? endClip.current() : null;
     run('UPDATE productions SET end_clip = ? WHERE id = ?', clip ? JSON.stringify({ file: clip.file, duration: clip.duration }) : null, id);
+    const plan = stepPlan(p);
+    if (plan.make.some(r => r.kind === 'image')) throw new Error('A picture is missing since the yes: make the pictures again.');
+    const todo = plan.make.length;
+    const keptClips = Object.keys(plan.kept).filter(k => k.startsWith('shot-')).length;
+    run('UPDATE productions SET stage = ? WHERE id = ?', `making ${todo} clip${todo === 1 ? '' : 's'}${keptClips ? `, ${keptClips} kept from an earlier build` : ''}`, id);
     const project = writeProject(id, ({ dir, assets }) => {
       const tail = clip && `end-clip${path.extname(clip.file)}`;
       if (tail) fs.copyFileSync(endClip.fileOf(clip), path.join(dir, 'assets', tail));
-      return hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p), look: pieceLook(p),
+      return { ...hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p), look: pieceLook(p),
         endClip: tail && { src: `../assets/${tail}`, duration: clip.duration, audio: clip.audio }, layers: material.copyInto(withLayerLooks(p, layers), path.join(dir, 'assets')),
         voice: made && { lines: made.lines.map((l, i) => {
           fs.copyFileSync(path.join(UPLOAD_DIR, l.file), path.join(dir, 'assets', `voice-${i + 1}.mp3`));
           return { ...l, src: `../assets/voice-${i + 1}.mp3` };
-        }) } });
+        }) } }), run: hypitSource.stepRun(hypitSource.FINAL_TARGETS, keepList(plan.kept)) };
     });
-    const buildId = await buildVideo(id, project);
-    await finish(id, await collect(get(id), buildId), costOf(p), buildId);
-  } catch (e) { fail(id, e); }
+    buildId = await buildVideo(id, project);
+    await absorb(id, buildId, { complete: true });
+    await finish(id, await collect(get(id), buildId), paidOf(get(id)), buildId);
+  } catch (e) { await failStep(id, e, buildId || get(id)?.build_id); }
 }
+// What a two-step video cost: every paid picture and clip that came back for it, the redone pictures too.
+const paidOf = p => Math.round((Number(p.paid_usd) || 0) * 100) / 100;
 
 // ---------------------------------------------------------------- picking up a build that outlived the app
 // A Hypit build runs in Hypit's own Runtime, so a restart of the app does not stop it, and it has been paid for.
@@ -509,7 +760,17 @@ export async function pickUp(id, { pollMs = PICKUP_POLL_MS, maxMs = PICKUP_MAX_M
     for (;;) {
       const s = await runner.status(p.build_id);
       if (s.done) {
-        if (s.outcome !== 'complete') throw new Error(`Hypit build ${p.build_id} ended ${s.outcome || 'without a result'}. Generating it again pays again.`);
+        // A step of a video in two steps: what the build gave back is recorded first, then its pictures go to the page,
+        // or its video is collected. A video made in one build is collected as before.
+        if (s.outcome !== 'complete') {
+          if (p.step) await absorb(id, p.build_id).catch(e => log(id, 'absorb', e.message));
+          throw new Error(`Hypit build ${p.build_id} ended ${s.outcome || 'without a result'}. ${p.step ? 'Starting it again takes what it finished and pays only for the rest.' : 'Generating it again pays again.'}`);
+        }
+        if (p.step === 'pictures') return await afterPictures(id, p.build_id, await absorb(id, p.build_id, { complete: true }));
+        if (p.step === 'clips') {
+          await absorb(id, p.build_id, { complete: true });
+          return await finish(id, await collect(get(id), p.build_id), paidOf(get(id)), p.build_id);
+        }
         return await finish(id, await collect(get(id), p.build_id), costOf(p), p.build_id);
       }
       if (Date.now() - t0 > maxMs) {
@@ -1266,7 +1527,7 @@ export function remove(id) {
   const p = get(id);
   if (!p) return;
   if (['running', 'writing'].includes(p.status)) throw new Error('It is still being made.');
-  spend.keep(p);
+  spend.keep(p, { deleting: true });
   run('DELETE FROM metric_snapshots WHERE production_id = ?', p.id);
   for (const f of filesOf(p)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f)), { force: true });
   for (const d of [`p${p.id}`, `p${p.id}-voice`]) fs.rmSync(path.join(HYPIT_DIR, 'productions', 'engine', d), { recursive: true, force: true });
@@ -1276,7 +1537,13 @@ export function remove(id) {
 // The files that belong to a production: its outputs, the upload it was made from, its song file, its voice lines, a
 // carousel's pictures and a static's pictures (lib/statics.js).
 const filesOf = p => [p.upload, p.song_file, ...json(p.outputs, []).map(o => o.file), ...voice.filesOf(json(p.voice, null)),
-  ...(json(p.slides, []) || []).map(s => s?.file), ...Object.values(json(p.design, null)?.pictures || {}).map(x => x?.file)].filter(Boolean);
+  ...(json(p.slides, []) || []).map(s => s?.file), ...Object.values(json(p.design, null)?.pictures || {}).map(x => x?.file),
+  ...(json(p.pictures, null)?.frames || []).map(f => f?.file)].filter(Boolean);
+// The picture `n` of a video in two steps (its first frame), for the page.
+export function pictureOf(p, n) {
+  const f = (json(p?.pictures, null)?.frames || []).find(x => x.n === Number(n));
+  return f ? fileOf(p, f.file) : null;
+}
 export function fileOf(p, name) {
   return filesOf(p).includes(path.basename(name)) ? path.join(UPLOAD_DIR, path.basename(name)) : null;
 }
