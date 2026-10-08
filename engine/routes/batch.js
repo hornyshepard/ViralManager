@@ -26,7 +26,7 @@ const hidden = ids => ids.map(id => html`<input type="hidden" name="id" value="$
 export const generateLine = t => `${plural(t.count, 'video')}, about ${usd(t.usd)}; this month ${usd(t.spent)} of the $${t.cap} cap`;
 
 // ---------------------------------------------------------------- /productions: ready to generate, and the queue
-const STATE = { waiting: ['waiting', 'muted'], running: ['being made', 'warn'], done: ['made', 'ok'], failed: ['failed', 'bad'], held: ['waits for the cap', 'warn'], skipped: ['not started', 'muted'] };
+const STATE = { waiting: ['waiting', 'muted'], running: ['being made', 'warn'], done: ['made', 'ok'], pictures: ['pictures ready', 'ok'], failed: ['failed', 'bad'], held: ['waits for the cap', 'warn'], skipped: ['not started', 'muted'] };
 function queueCard(admin) {
   const q = batch.jobs();
   if (!q.length) return '';
@@ -75,6 +75,7 @@ function generateConfirm(req, res, ids) {
       <form method="post" action="/batch/generate" class="stack">${hidden(t.list.map(p => p.id))}<input type="hidden" name="confirm" value="1">
         <label class="check"><input type="checkbox" name="approve" value="1" required> I approve spending about ${usd(t.usd)} from the Cloudflare credits</label>
         <div class="form-actions row"><button class="primary">Start them, one after another</button><a href="/productions#ready">Back</a></div></form>
+      <p class="small">${(() => { const s = t.list.map(batch.stepsOf); const sum = k => usd(s.reduce((a, x) => a + x[k], 0)); return `Now only the pictures are made: about ${sum('pictures')}. Each video then waits for a yes on its pictures, on its own page; its clips (about ${sum('clips')} in all) are paid only after that yes.`; })()}</p>
       <p class="small muted">Hypit makes one video at a time, about 2 minutes per shot. Each is checked against the cap before it starts. No automatic retries: a failed one is reported.</p></section>`));
 }
 
