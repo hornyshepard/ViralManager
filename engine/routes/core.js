@@ -8,7 +8,9 @@ import * as tiktok from '../lib/tiktok.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
 import { toolStatus } from '../lib/videopack.js';
-import { sprintNext, currentSprint, contentFlow, flowNext, goal, attentionKind, POST_QUEUE } from '../lib/next.js';
+import { sprintNext, currentSprint, contentFlow, flowNext, goalLine, attentionKind, POST_QUEUE } from '../lib/next.js';
+import * as downloads from '../lib/downloads.js';
+import { downloadsCard } from './posting.js';
 
 const guard = loginGuard();
 
@@ -100,10 +102,6 @@ function checklist() {
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 const usd = x => `$${Number(x || 0).toFixed(2)}`;
 const ATTENTION_PILL = { pickup: 'warn', error: 'bad', cap: 'warn', waits: 'warn', stuck: 'warn', fix: 'warn' };
-// The month's goal under the greeting. The downloads take their place here once vetto-publish records them.
-const goalLine = g => (g.daysLeft < 0 ? ''
-  : g.downloads === null ? `${plural(g.daysLeft, 'day')} left to reach ${g.target.toLocaleString('en-GB')} FeedMe downloads.`
-  : `${g.downloads.toLocaleString('en-GB')} of ${g.target.toLocaleString('en-GB')} FeedMe downloads, ${plural(g.daysLeft, 'day')} left.`);
 
 // The sprint loop, folded at the bottom for Dumitru: the tests are off Home's main path (6 Oct 2026).
 function testsCard() {
@@ -125,6 +123,7 @@ core.get('/', requireUser, async (req, res) => {
   const admin = req.user.role === 'admin';
   const f = await contentFlow();
   const next = flowNext(f, admin);
+  const month = downloads.summary();
   const inDrafts = f.ready.filter(x => x.inDrafts).length;
   const plans = [...f.waiting, ...f.toMake].sort((a, b) => a.at - b.at);
   const since = ms => (ms ? ` · since ${localTime(new Date(ms).toISOString())}` : '');
@@ -134,7 +133,7 @@ core.get('/', requireUser, async (req, res) => {
       <div class="hero-art" aria-hidden="true"></div>
       <div class="hero-copy">
         <h1 class="statement" data-kinetic="once">Taste is a veto</h1>
-        <p class="lead">Hi, ${req.user.name}. ${goalLine(goal())}</p>
+        <p class="lead">Hi, ${req.user.name}. ${goalLine(month)}</p>
       </div>
       <div class="hero-next">
         <div><span>Next</span><b>${next.label}</b><span>${next.why}</span></div>
@@ -144,8 +143,9 @@ core.get('/', requireUser, async (req, res) => {
     <div class="kpis">
       <a href="/radar"><b>${f.saves}</b><span>saves in the Radar</span></a>
       <a href="${POST_QUEUE}"><b>${f.ready.length}</b><span>ready to post${inDrafts ? `, ${inDrafts} in TikTok drafts` : ''}</span></a>
-      <a href="${POST_QUEUE}"><b>${f.posted}</b><span>posted</span></a>
+      <a href="${POST_QUEUE}#posted"><b>${f.posted}</b><span>posted</span></a>
     </div>
+    ${month.today > month.until ? '' : downloadsCard(month)}
     <section class="card" id="flow">
       <div class="card-head"><h2>Where the work waits</h2><span class="small muted">between a save and a piece</span></div>
       <div class="stats">

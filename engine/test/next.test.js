@@ -18,6 +18,8 @@ const jobs = await import('../lib/jobs.js');
 const production = await import('../lib/production.js');
 const batch = await import('../lib/batch.js');
 const adapt = await import('../lib/adapt.js');
+const posted = await import('../lib/posted.js');
+const downloads = await import('../lib/downloads.js');
 
 let server, base;
 const cookies = {};
@@ -117,21 +119,26 @@ test('a draft waits for Dumitru\'s approval with its estimate; Alina is not aske
 });
 
 let ready;
-test('ready pieces come first for both; a linked post moves a piece to posted', async () => {
+test('ready pieces come first for both, the same list as "To post today"; a linked or marked post moves a piece to posted', async () => {
   ready = piece({ title: 'Group chat relief' });
-  piece({ title: 'Made, no file', outputs: '[]' });
+  const slides = piece({ kind: 'carousel', title: 'Five orders, one chat', outputs: JSON.stringify([{ kind: 'image', file: 's1.png', slide: 1 }]) });
   let f = await next.contentFlow();
-  assert.deepEqual(f.ready.map(x => x.id), [ready], 'a piece is ready when it has a video or an image');
+  assert.deepEqual(f.ready.map(x => x.id), posted.toPost().map(x => x.p.id), 'the same pieces, in the same order, as /to-post');
+  assert.deepEqual(f.ready.map(x => x.id).sort(), [ready, slides].sort());
   for (const admin of [true, false]) {
     const n = next.flowNext(f, admin);
-    assert.equal(n.label, 'Post the ready pieces · 1');
-    assert.equal(n.href, next.POST_QUEUE);
+    assert.equal(n.label, 'Post the ready pieces · 2');
+    assert.equal(n.href, '/to-post', 'the queue to post from, not /productions');
   }
   run(`UPDATE productions SET publish_id = 'v_inbox_1' WHERE id = ?`, ready);
-  assert.equal((await next.contentFlow()).ready[0].inDrafts, true, 'in the TikTok drafts is not posted yet');
+  assert.equal((await next.contentFlow()).ready.find(x => x.id === ready).inDrafts, true, 'in the TikTok drafts is not posted yet');
   run(`UPDATE productions SET tiktok_video_id = '7550000000000000001' WHERE id = ?`, ready);
   f = await next.contentFlow();
-  assert.deepEqual([f.ready.length, f.posted], [0, 1]);
+  assert.deepEqual([f.ready.map(x => x.id), f.posted], [[slides], 1]);
+  // The carousel, posted by hand on Instagram and marked on /to-post: no longer ready, counted as posted.
+  await posted.markPosted(slides, 'https://www.instagram.com/p/DPabc123xyz/');
+  f = await next.contentFlow();
+  assert.deepEqual([f.ready.length, f.posted], [0, 2], 'a piece marked as posted by hand is posted');
 });
 
 test('needs attention: a free pick-up first, errors in plain words, a replaced error and a dead column left out', async () => {
@@ -197,8 +204,12 @@ test('Home: the flow for Dumitru, with the sprints folded at the bottom; the sam
   assert.match(d, /not saved yet/);
   assert.doesNotMatch(heroNext(d), /Lock the test rules|Sprint|Gate/, 'the next step is the content flow');
   assert.match(d, /<details class="card steps" id="tests">[\s\S]*Lock the test rules[\s\S]*<\/details>/, 'the sprint is folded in the tests');
-  const g = next.goal();
-  if (g.daysLeft >= 0) assert.match(d, /left to reach 1,500 FeedMe downloads\./);
+  const m = downloads.summary();
+  if (m.today <= m.until) {
+    assert.match(d, /left to reach 1,500 FeedMe downloads\./, 'no day typed yet: the days left');
+    assert.match(d, /<section class="card" id="downloads">[\s\S]*of 1,500, counted from 1 Oct/, 'the downloads card of /to-post');
+    assert.match(d, new RegExp(`href="/to-post"><b>${posted.toPost().length}</b><span>ready to post`), 'the same number as /to-post');
+  }
 
   const a = await home(2);
   assert.match(a, /draft wait for Dumitru, about \$/);
@@ -207,10 +218,40 @@ test('Home: the flow for Dumitru, with the sprints folded at the bottom; the sam
   assert.match(a, /id="attention"/);
 });
 
-test('the goal: days left to 31 Oct 2026, then nothing', () => {
-  assert.deepEqual(next.goal(new Date(2026, 9, 6, 12)), { target: 1500, by: '2026-10-31', daysLeft: 25, downloads: null });
-  assert.equal(next.goal(new Date(2026, 9, 31, 9)).daysLeft, 0);
-  assert.ok(next.goal(new Date(2026, 10, 2)).daysLeft < 0);
+test('the goal line: the days left until a day is typed, then the total; nothing after the month', () => {
+  const at = (day, rows = 0) => next.goalLine({ ...downloads.summary({ now: new Date(`${day}T12:00:00`) }), days: rows, total: rows ? 412 : 0 });
+  assert.equal(at('2026-10-08'), '24 days left to reach 1,500 FeedMe downloads.');
+  assert.equal(at('2026-10-08', 3), '412 of 1,500 FeedMe downloads, 24 days left.');
+  assert.equal(at('2026-10-31'), '1 day left to reach 1,500 FeedMe downloads.');
+  assert.equal(at('2026-11-02'), '');
+});
+
+test('Home reads the downloads typed on /downloads', async () => {
+  downloads.save({ day: '2026-10-01', downloads: '52' }, 1, { now: new Date('2026-10-08T12:00:00') });
+  const d = await home(1);
+  const m = downloads.summary();
+  if (m.today <= m.until) {
+    assert.match(d, /52 of 1,500 FeedMe downloads, \d+ days? left\./);
+    assert.match(d, /Last day typed: 1 Oct, 52 downloads\./);
+  }
+  downloads.remove('2026-10-01');
+});
+
+test('a save without "why it is about us": the field is optional, and no empty quotes are shown', async () => {
+  const form = (await (await fetch(`${base}/radar?add=1`, { headers: { cookie: cookies[2] } })).text())
+    .match(/<form method="post" action="\/radar" class="grid-form">[\s\S]*?<\/form>/)[0];
+  assert.doesNotMatch(form, /name="why"[^>]*required/);
+  assert.match(form, /Territory <span class="meta">The everyday moment/);
+  assert.match(form, /Mechanism <span class="meta">What makes it work/);
+  const url = `https://www.tiktok.com/@b/video/${Math.floor(Math.random() * 1e12)}`;
+  const r = await fetch(`${base}/radar`, { method: 'POST', redirect: 'manual', body: new URLSearchParams({ url, territory: '3am hunger' }),
+    headers: { cookie: cookies[2], 'content-type': 'application/x-www-form-urlencoded' } });
+  assert.match(r.headers.get('location'), /ok=Saved/);
+  const id = one('SELECT id FROM radar_items WHERE url = ?', url).id;
+  assert.equal(one('SELECT why FROM radar_items WHERE id = ?', id).why, '');
+  const p = await (await fetch(`${base}/radar/${id}`, { headers: { cookie: cookies[2] } })).text();
+  assert.doesNotMatch(p, /<blockquote class="r-note">“”/);
+  assert.doesNotMatch(await (await fetch(`${base}/radar`, { headers: { cookie: cookies[2] } })).text(), /<span class="r-why">“”<\/span>/);
 });
 
 test('readable errors and timestamps', () => {
