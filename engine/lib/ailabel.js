@@ -6,13 +6,14 @@
 // AI-made is lib/ads.js aiOf: generated footage, a variant of it, a carousel with a slide ticked as AI, or an asset
 // uploaded with "Made with AI".
 // Two ways out: a finished production from its own page (routes/posting.js), and a sprint variant from its posting kit
-// (routes/sprints.js).
+// (routes/sprints.js). Either goes to the TikTok account a person picks (lib/tiktok-accounts.js).
 import path from 'node:path';
 import { UPLOAD_DIR } from './config.js';
 import { one, run, addColumn } from './db.js';
 import { localTime } from './html.js';
 import * as production from './production.js';
 import * as tiktok from './tiktok.js';
+import * as accounts from './tiktok-accounts.js';
 import { aiOf } from './ads.js';
 import { recordOverride } from './overrides.js';
 
@@ -60,20 +61,21 @@ export const labelText = (row, ai) => (!ai ? 'not needed'
 // The video it sends: the one with the song file mixed in when there is one, else the video.
 export const draftFile = p => (p?.status === 'done' ? production.songVideo(p) || production.baseVideo(p) : null);
 
-// Returns the draft's publish id and the warning, when it went without the tick.
-export async function sendProduction(id, { tick = false, userId = null } = {}) {
+// `accountId` is the TikTok account picked on the page; without it, the sender's default (lib/tiktok-accounts.js).
+// Returns the draft's publish id, the account it went to, and the warning, when it went without the tick.
+export async function sendProduction(id, { tick = false, userId = null, accountId = null } = {}) {
   const p = production.get(id);
   if (!p) throw new Error('This production does not exist.');
   const file = draftFile(p);
   if (!file) throw new Error('Only a finished video goes to the TikTok drafts.');
   if (p.publish_id) throw new Error('This video is already in the TikTok drafts.');
   const ai = isAi(p);
-  if (!tiktok.account()) throw new Error('Connect a TikTok account first, on the TikTok page.');
+  const account = accounts.chosen(accountId, userId);
   try {
-    const pid = await tiktok.uploadDraft(path.join(UPLOAD_DIR, path.basename(file.file)), file.mime, p.title);
-    run(`UPDATE productions SET publish_id = ?, publish_status = 'PROCESSING_UPLOAD', publish_error = NULL WHERE id = ?`, pid, p.id);
+    const pid = await tiktok.uploadDraft(path.join(UPLOAD_DIR, path.basename(file.file)), file.mime, p.title, account);
+    accounts.recordSend('productions', p.id, { publishId: pid, accountId: account.id, userId });
     if (ai) record('productions', p.id, userId, tick);
-    return { pid, warning: warning(ai, tick) };
+    return { pid, account, warning: warning(ai, tick) };
   } catch (e) {
     run('UPDATE productions SET publish_error = ? WHERE id = ?', e.message, p.id);
     throw e;
@@ -83,7 +85,7 @@ export async function sendProduction(id, { tick = false, userId = null } = {}) {
 export async function statusOf(id) {
   const p = production.get(id);
   if (!p?.publish_id) throw new Error('This video is not in the TikTok drafts.');
-  const st = await tiktok.publishStatus(p.publish_id);
+  const st = await accounts.statusOf('productions', p);
   run('UPDATE productions SET publish_status = ?, publish_error = ? WHERE id = ?', st.status, st.fail_reason || null, p.id);
   return st.status;
 }

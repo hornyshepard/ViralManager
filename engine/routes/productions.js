@@ -553,7 +553,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
     ${lookCard(p)}
     ${layersCard(p)}
     ${reframe.card(p)}
-    ${draftCard(p)}
+    ${draftCard(p, req.user)}
     ${iterateCard(p)}
     ${checksView(p)}
     ${songCard(p)}

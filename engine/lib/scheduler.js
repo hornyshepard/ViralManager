@@ -17,15 +17,20 @@ const HOUR = 3600 * 1000;
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const KEEP_BACKUPS = 14;
 
-// The sprint variants under test, and every production whose TikTok post was linked on its page (lib/posted.js).
+// The sprint variants under test, and every production whose TikTok post was linked on its page (lib/posted.js),
+// each read with the account it is on. One account failing does not stop the rest: the errors are thrown at the end.
 export async function pullAllMetrics() {
   const { pullSprint } = await import('../routes/sprints.js');
   const posted = await import('./posted.js');
   const sprints = all(`SELECT DISTINCT s.id FROM sprints s JOIN variants v ON v.sprint_id = s.id
                        WHERE s.status IN ('live', 'review') AND v.tiktok_video_id IS NOT NULL`);
   let n = 0;
-  for (const s of sprints) n += await pullSprint(s.id);
-  return n + await posted.pullAll();
+  const errors = [];
+  const step = async f => { try { n += await f(); } catch (e) { n += e.saved || 0; errors.push(e.message); } };
+  for (const s of sprints) await step(() => pullSprint(s.id));
+  await step(() => posted.pullAll());
+  if (errors.length) throw Object.assign(new Error([...new Set(errors)].join(' · ')), { saved: n });
+  return n;
 }
 
 export function backup(now = new Date()) {

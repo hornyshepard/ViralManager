@@ -82,7 +82,7 @@ test('an AI-made video goes to the TikTok drafts with or without the tick: witho
 
   // ticked: sent, and who ticked it is recorded
   const before = drafts();
-  assert.match(msg(await post(`/productions/${generated}/tiktok`, { ai_label: '1' }, 2)), /^Sent\. Check the notification in TikTok \(inbox\)\.$/);
+  assert.match(msg(await post(`/productions/${generated}/tiktok`, { ai_label: '1' }, 2)), /^Sent to Demo account\. Check the notification in TikTok \(inbox\)\.$/);
   const p = one('SELECT * FROM productions WHERE id = ?', generated);
   assert.match(p.publish_id, /^demo_pub_/);
   assert.equal(p.ai_label_by, 2, 'Alina ticked it');
@@ -100,7 +100,7 @@ test('an AI-made video goes to the TikTok drafts with or without the tick: witho
   // not ticked: it still goes, with the warning, and the override says who and when
   const r = await post(`/productions/${captionVariant}/tiktok`);
   assert.equal(new URL(r.headers.get('location'), base).searchParams.get('err'), null, 'never refused');
-  assert.match(msg(r), /^Sent\. .*This looks AI-made: TikTok asks for its AI label on realistic AI content\. You decide\. Sent without the tick: recorded\./);
+  assert.match(msg(r), /^Sent to Demo account\. .*This looks AI-made: TikTok asks for its AI label on realistic AI content\. You decide\. Sent without the tick: recorded\./);
   const v = one('SELECT * FROM productions WHERE id = ?', captionVariant);
   assert.match(v.publish_id, /^demo_pub_/);
   assert.equal(v.ai_label_tick, 0, 'recorded as not ticked');

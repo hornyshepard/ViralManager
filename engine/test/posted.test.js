@@ -100,7 +100,7 @@ test('demo: the draft is posted, its link pasted, and its views and share rate s
   assert.doesNotMatch(page, /Demo: post the draft/);
 
   assert.match(msg(await post(`/productions/${id}/tiktok/link`, { url: 'not a link' })), /Paste the link of the TikTok post/);
-  assert.match(msg(await post(`/productions/${id}/tiktok/link`, { url: 'https://www.tiktok.com/@demo/video/123456789012345678' })), /not on the connected TikTok account/);
+  assert.match(msg(await post(`/productions/${id}/tiktok/link`, { url: 'https://www.tiktok.com/@demo/video/123456789012345678' })), /not on a connected TikTok account/);
   assert.match(msg(await post(`/productions/${id}/tiktok/link`, { url: `${link}?is_from_webapp=1` })), /Linked\. The first numbers were pulled\./);
   const p = production.get(id);
   assert.equal(p.tiktok_video_id, link.split('/').pop());
@@ -165,7 +165,7 @@ test('real mode: the Display API is read 20 posts at a time; a post must be on t
     assert.equal(posted.latest(rows[0]).share_rate, 0.025);
     assert.equal(posted.metricsText(posted.latest(rows[0])), '1,000 views · share rate 2.50%');
     const fresh = finished('Not on the account');
-    await assert.rejects(posted.link(fresh, 'https://www.tiktok.com/@someone/video/7499999999999999999'), /not on the connected TikTok account/);
+    await assert.rejects(posted.link(fresh, 'https://www.tiktok.com/@someone/video/7499999999999999999'), /not on a connected TikTok account/);
     assert.equal(production.get(fresh).tiktok_video_id, null);
   } finally { globalThis.fetch = realFetch; }
 });

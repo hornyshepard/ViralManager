@@ -22,6 +22,8 @@ import { lockView, shotDetail, produceForm, productionLine, endClipOf } from './
 import * as conceptProduction from '../lib/concept-production.js';
 import { shotPrompt, framePrompt } from '../lib/hypit-source.js';
 import * as ailabel from '../lib/ailabel.js';
+import * as accounts from '../lib/tiktok-accounts.js';
+import { accountPicker, sentLine } from './posting.js';
 
 export const sprints = Router();
 
@@ -536,9 +538,16 @@ sprints.get('/variants/:id', requireUser, async (req, res) => {
   const a = v.asset_id ? one('SELECT * FROM assets WHERE id = ?', v.asset_id) : null;
   const m = latestMetrics(v.id);
   const acct = tiktok.account();
+  // The picker lists the latest posts of every connected account, the variant's own account first.
   let videos = [];
   let videosErr = '';
-  if (req.query.pick && acct) { try { videos = await tiktok.listVideos(); } catch (e) { videosErr = e.message; } }
+  if (req.query.pick && acct) {
+    const own = accounts.accountOf(v);
+    const list = tiktok.accounts().sort((x, y) => (y.id === own?.id) - (x.id === own?.id));
+    for (const acc of list) {
+      try { videos.push(...(await tiktok.listVideos(acc)).map(x => ({ ...x, account: acc }))); } catch (e) { videosErr += `${accounts.label(acc)}: ${e.message} `; }
+    }
+  }
   const isVideo = a?.mime?.startsWith('video/');
   const fields = [['impressions', 'Impressions'], ['views', 'Views'], ['views_2s', '2s views'], ['likes', 'Likes'], ['comments', 'Comments'],
     ['shares', 'Shares'], ['saves', 'Saves'], ['clicks', 'Clicks'], ['results', 'Results'], ['spend', 'Spend EUR']];
@@ -556,21 +565,21 @@ sprints.get('/variants/:id', requireUser, async (req, res) => {
         ${!acct ? html`<p class="muted">Connect an account on the <a href="/connect">TikTok</a> page.</p>`
         : !isVideo ? html`<p class="muted">A draft needs a video asset.</p>`
         : html`<div class="row">
-            <form method="post" action="/variants/${v.id}/publish" class="row">${a.is_ai && !v.publish_id ? html`<label class="check"><input type="checkbox" name="ai_label" value="1"> ${ailabel.TICK}</label>` : ''}<button class="primary" ${v.publish_id ? raw('disabled') : ''}>Send to TikTok drafts</button></form>
+            <form method="post" action="/variants/${v.id}/publish" class="row">${v.publish_id ? '' : accountPicker(req.user?.id)}${a.is_ai && !v.publish_id ? html`<label class="check"><input type="checkbox" name="ai_label" value="1"> ${ailabel.TICK}</label>` : ''}<button class="primary" ${v.publish_id ? raw('disabled') : ''}>Send to TikTok drafts</button></form>
             ${v.publish_id ? html`<form method="post" action="/variants/${v.id}/status"><button>Check the status</button></form>` : ''}
             ${v.publish_id && acct.mode === 'demo' ? html`<form method="post" action="/variants/${v.id}/simulate"><button>Demo: simulate posting from TikTok</button></form>` : ''}
           </div>`}
-        ${v.publish_id ? html`<p class="small">Draft: <code>${v.publish_id}</code> · status: <b>${v.publish_status || '–'}</b></p>
+        ${v.publish_id ? html`<p class="small">Draft: <code>${v.publish_id}</code> · status: <b>${v.publish_status || '–'}</b>${sentLine(v)}</p>
           <p class="small muted">After the TikTok notification: open the draft, pick the sound (the Commercial Music Library on a business account), post. Then link the post here.</p>` : ''}
         ${a?.is_ai && !v.publish_id ? html`<p class="small warn-text">${ailabel.WARNING}</p>` : ''}
         ${a?.is_ai ? html`<p class="small">AI label: ${ailabel.labelText(v, true)}.</p>` : ''}
         ${v.publish_error ? html`<p class="bad-text small">${v.publish_error}</p>` : ''}
-        <p>${v.tiktok_video_id ? html`Linked to post <a href="${v.tiktok_share_url}" target="_blank" rel="noopener">${v.tiktok_video_id}</a> · ` : ''}
+        <p>${v.tiktok_video_id ? html`Linked to post <a href="${v.tiktok_share_url}" target="_blank" rel="noopener">${v.tiktok_video_id}</a>${accounts.accountLine(v) ? ` on ${accounts.accountLine(v)}` : ''} · ` : ''}
           <a class="button" href="/variants/${v.id}?pick=1">${v.tiktok_video_id ? 'Change the post' : 'Link to the TikTok post'}</a></p>
         ${videosErr ? html`<p class="bad-text">${videosErr}</p>` : ''}
         ${videos.length ? html`<form method="post" action="/variants/${v.id}/link" class="stack">
-          ${videos.map(x => html`<label class="check"><input type="radio" name="video_id" value="${x.id}" required>
-            <span>${(x.title || x.video_description || x.id).slice(0, 80)} · ${new Date((x.create_time || 0) * 1000).toLocaleString('en-GB')} · ${x.view_count ?? '?'} views</span></label>`)}
+          ${videos.map(x => html`<label class="check"><input type="radio" name="video_id" value="${x.account.id}:${x.id}" required>
+            <span>${tiktok.accounts().length > 1 ? html`<b>${accounts.label(x.account)}</b> · ` : ''}${(x.title || x.video_description || x.id).slice(0, 80)} · ${new Date((x.create_time || 0) * 1000).toLocaleString('en-GB')} · ${x.view_count ?? '?'} views</span></label>`)}
           <button>Link</button></form>` : ''}
         ${v.tiktok_video_id ? html`<form method="post" action="/variants/${v.id}/pull"><button>Pull the metrics from TikTok</button></form>` : ''}` : ''}
     </section>
@@ -631,12 +640,14 @@ sprints.post('/variants/:id/publish', requireUser, async (req, res) => {
   const ai = ailabel.isAi(a);
   const tick = req.body?.ai_label === '1';
   try {
+    if (v.publish_id) return back(res, `/variants/${v.id}`, 'This variant is already in the TikTok drafts.', true);
+    const account = accounts.chosen(Number(req.body?.account) || null, req.user.id);
     const c = one('SELECT hook FROM concepts WHERE id = ?', v.concept_id);
-    const pid = await tiktok.uploadDraft(path.join(UPLOAD_DIR, a.filename), a.mime, c.hook);
-    run(`UPDATE variants SET publish_id = ?, publish_status = 'PROCESSING_UPLOAD', publish_error = NULL WHERE id = ?`, pid, v.id);
+    const pid = await tiktok.uploadDraft(path.join(UPLOAD_DIR, a.filename), a.mime, c.hook, account);
+    accounts.recordSend('variants', v.id, { publishId: pid, accountId: account.id, userId: req.user.id });
     if (ai) ailabel.record('variants', v.id, req.user.id, tick);
     const warning = ailabel.warning(ai, tick);
-    back(res, `/variants/${v.id}`, `Sent. Check the notification in TikTok (inbox).${warning ? ` ${warning} Sent without the tick: recorded.` : ''}`);
+    back(res, `/variants/${v.id}`, `Sent to ${accounts.label(account)}. Check the notification in TikTok (inbox).${warning ? ` ${warning} Sent without the tick: recorded.` : ''}`);
   } catch (e) {
     run('UPDATE variants SET publish_error = ? WHERE id = ?', e.message, v.id);
     back(res, `/variants/${v.id}`, e.message, true);
@@ -646,7 +657,7 @@ sprints.post('/variants/:id/publish', requireUser, async (req, res) => {
 sprints.post('/variants/:id/status', requireUser, async (req, res) => {
   const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
   try {
-    const st = await tiktok.publishStatus(v.publish_id);
+    const st = await accounts.statusOf('variants', v);
     run('UPDATE variants SET publish_status = ?, publish_error = ? WHERE id = ?', st.status, st.fail_reason || null, v.id);
     back(res, `/variants/${v.id}`, `Status: ${st.status}`);
   } catch (e) { back(res, `/variants/${v.id}`, e.message, true); }
@@ -662,9 +673,13 @@ sprints.post('/variants/:id/simulate', requireUser, (req, res) => {
 sprints.post('/variants/:id/link', requireUser, async (req, res) => {
   const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
   try {
-    const [vid] = await tiktok.queryVideos([String(req.body.video_id)]);
-    if (!vid) return back(res, `/variants/${v.id}`, 'That video is not on the connected account', true);
-    run('UPDATE variants SET tiktok_video_id = ?, tiktok_share_url = ? WHERE id = ?', vid.id, vid.share_url || null, v.id);
+    // "account id:video id" from the picker; a bare video id is looked for on every connected account.
+    const [accountId, videoId] = String(req.body.video_id || '').includes(':') ? String(req.body.video_id).split(':') : [null, String(req.body.video_id || '')];
+    const preferred = tiktok.accountById(accountId) || accounts.accountOf(v);
+    const found = await accounts.findPost(videoId, preferred);
+    const vid = found.video;
+    if (!vid) return back(res, `/variants/${v.id}`, 'That video is not on a connected TikTok account', true);
+    run('UPDATE variants SET tiktok_video_id = ?, tiktok_share_url = ?, tiktok_account_id = ? WHERE id = ?', vid.id, vid.share_url || null, found.account.id, v.id);
     saveTikTokSnapshot(v.id, vid);
     back(res, `/variants/${v.id}`, 'Linked. The first metrics were pulled.');
   } catch (e) { back(res, `/variants/${v.id}`, e.message, true); }
@@ -675,21 +690,18 @@ function saveTikTokSnapshot(variantId, vid) {
     variantId, vid.view_count ?? null, vid.like_count ?? null, vid.comment_count ?? null, vid.share_count ?? null);
 }
 
+// Each variant's post is read with the token of the account it is on (lib/tiktok-accounts.js).
 export async function pullSprint(sprintId) {
-  const vs = all('SELECT * FROM variants WHERE sprint_id = ? AND tiktok_video_id IS NOT NULL', sprintId);
-  const vids = await tiktok.queryVideos(vs.map(v => v.tiktok_video_id));
-  let n = 0;
-  for (const v of vs) {
-    const vid = vids.find(x => String(x.id) === String(v.tiktok_video_id));
-    if (vid) { saveTikTokSnapshot(v.id, vid); n++; }
-  }
-  return n;
+  const vs = all('SELECT id, tiktok_video_id, tiktok_account_id FROM variants WHERE sprint_id = ? AND tiktok_video_id IS NOT NULL', sprintId);
+  return accounts.pullGrouped(vs, (v, vid) => saveTikTokSnapshot(v.id, vid));
 }
 
 sprints.post('/variants/:id/pull', requireUser, async (req, res) => {
   const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
   try {
-    const [vid] = await tiktok.queryVideos([v.tiktok_video_id]);
+    const acct = v.tiktok_account_id ? accounts.accountOf(v) : tiktok.account();
+    if (!acct) return back(res, `/variants/${v.id}`, `This post is on ${accounts.accountLine(v)}. Connect that account again to pull its metrics.`, true);
+    const [vid] = await tiktok.queryVideos([v.tiktok_video_id], acct);
     if (vid) saveTikTokSnapshot(v.id, vid);
     back(res, `/variants/${v.id}`, vid ? 'Metrics updated' : 'TikTok did not return the video', !vid);
   } catch (e) { back(res, `/variants/${v.id}`, e.message, true); }

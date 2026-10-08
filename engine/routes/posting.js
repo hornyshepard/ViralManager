@@ -1,13 +1,15 @@
 // A finished production to the TikTok drafts (lib/ailabel.js, lib/tiktok.js). For an AI-made video the AI label tick is
 // optional: without it the page warns and the draft still goes. The page shows whether it was ticked, by whom and when.
 // Once it is posted, a person pastes the post's link, so its numbers are pulled from TikTok (lib/posted.js).
+// With several TikTok accounts connected, the person picks the one the draft goes to (lib/tiktok-accounts.js).
 // FeedMe's downloads per day (lib/downloads.js): typed on /downloads, and summed against the month's target.
 import { Router } from 'express';
 import { html, raw, localTime, page, pageHead, flash, copyField } from '../lib/html.js';
-import { json } from '../lib/db.js';
+import { one, json } from '../lib/db.js';
 import { requireUser } from '../lib/auth.js';
 import * as ailabel from '../lib/ailabel.js';
 import * as tiktok from '../lib/tiktok.js';
+import * as accounts from '../lib/tiktok-accounts.js';
 import * as posted from '../lib/posted.js';
 import * as downloads from '../lib/downloads.js';
 import * as production from '../lib/production.js';
@@ -24,15 +26,32 @@ const backTo = (req, id) => (req.body?.back === 'queue' ? `/to-post#piece-${id}`
 // What a person adds in TikTok before posting: the AI label, and the TikTok sound when one is picked.
 const inTikTok = (p, ai) => [ai && 'turns on the AI label', p.song_kind === 'tiktok' && `adds the sound "${p.song_title}"`].filter(Boolean);
 
+// The TikTok account a draft goes to: a choice when several are connected (the sender's last one first), its name
+// when there is one. Inside a send form, as the field "account".
+export function accountPicker(userId) {
+  const list = tiktok.accounts();
+  if (!list.length) return '';
+  const pick = accounts.defaultFor(userId);
+  if (list.length === 1) return html`<input type="hidden" name="account" value="${list[0].id}"><span class="small">To <b>${accounts.label(list[0])}</b></span>`;
+  return html`<label class="inline">To the TikTok account <select name="account">${list.map(a => html`<option value="${a.id}" ${a.id === pick?.id ? raw('selected') : ''}>${accounts.label(a)}</option>`)}</select></label>`;
+}
+
+// " · to FeedMe · sent by Alina, 5 Oct, 14:02" for a sent draft (a production or a variant row), or ''.
+export function sentLine(row) {
+  const to = accounts.accountLine(row);
+  const by = row?.publish_by ? one('SELECT name FROM users WHERE id = ?', row.publish_by)?.name : null;
+  return [to && ` · to ${to}`, (by || row?.publish_at) && ` · sent${by ? ` by ${by}` : ''}${row.publish_at ? `, ${localTime(row.publish_at)}` : ''}`].filter(Boolean).join('');
+}
+
 // On a production's page, once its video is made.
-export function draftCard(p) {
+export function draftCard(p, user = null) {
   const file = ailabel.draftFile(p);
   if (!file && !p.publish_id) return '';
   const ai = ailabel.isAi(p);
   const acct = tiktok.account();
   const steps = inTikTok(p, ai);
   return html`<section class="card" id="tiktok"><div class="card-head"><h2>TikTok draft</h2><a class="small" href="/to-post">See everything to post today</a></div>
-    ${p.publish_id ? html`<p class="small">Draft: <code>${p.publish_id}</code> · status: <b>${p.publish_status || '–'}</b></p>
+    ${p.publish_id ? html`<p class="small">Draft: <code>${p.publish_id}</code> · status: <b>${p.publish_status || '–'}</b>${sentLine(p)}</p>
       <form method="post" action="/productions/${p.id}/tiktok/status#tiktok"><button>Check the status</button></form>`
     : !acct ? html`<p class="muted">Connect an account on the <a href="/connect">TikTok</a> page to send this video to its drafts.</p>`
     : html`<form method="post" action="/productions/${p.id}/tiktok#tiktok" class="stack">
@@ -40,7 +59,7 @@ export function draftCard(p) {
         ${ai ? html`<label class="check"><input type="checkbox" name="ai_label" value="1"> ${ailabel.TICK}</label>
           <p class="small warn-text">${ailabel.WARNING}</p>
           <p class="small muted">A TikTok draft cannot carry the AI label, so a person turns it on in TikTok before posting. Without the tick it still goes, and this page records who sent it.</p>` : ''}
-        <div class="form-actions"><button class="primary">Send to TikTok drafts</button></div></form>`}
+        <div class="form-actions">${accountPicker(user?.id)}<button class="primary">Send to TikTok drafts</button></div></form>`}
     ${p.publish_id && acct?.mode === 'demo' && !p.tiktok_video_id && !posted.demoLink(p) ? html`<form method="post" action="/productions/${p.id}/tiktok/simulate#tiktok"><button>Demo: post the draft</button></form>` : ''}
     <p class="small">AI label: ${ailabel.labelText(p, ai)}.</p>
     ${p.publish_error ? html`<p class="bad-text small">${p.publish_error}</p>` : ''}
@@ -54,7 +73,7 @@ function postBlock(p, acct) {
   const demo = posted.demoLink(p);
   return html`<h3 id="tiktok-post">The post</h3>
     ${p.tiktok_video_id ? html`<p class="small">Posted: ${p.tiktok_share_url ? html`<a href="${p.tiktok_share_url}" target="_blank" rel="noopener noreferrer">${p.tiktok_video_id}</a>` : p.tiktok_video_id}
-      · ${posted.metricsText(m)}${m ? ` · ${localTime(m.taken_at)}` : ''}</p>
+      ${accounts.accountLine(p) ? ` on ${accounts.accountLine(p)}` : ''} · ${posted.metricsText(m)}${m ? ` · ${localTime(m.taken_at)}` : ''}</p>
       ${acct ? html`<form method="post" action="/productions/${p.id}/tiktok/pull#tiktok"><button>Pull the numbers from TikTok</button></form>`
     : html`<p class="small muted">Connect the account on the <a href="/connect">TikTok</a> page to pull its numbers.</p>`}`
     : html`<p class="small">Once it is posted, paste the post's link here. TikTok gives the video id only after posting; then the engine pulls its views and shares every 6 hours.</p>`}
@@ -67,8 +86,8 @@ function postBlock(p, acct) {
 posting.post('/productions/:id/tiktok', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {
-    const { warning } = await ailabel.sendProduction(id, { tick: req.body?.ai_label === '1', userId: req.user.id });
-    back(res, backTo(req, id), `Sent. Check the notification in TikTok (inbox).${warning ? ` ${warning} Sent without the tick: recorded.` : ''}`);
+    const { warning, account } = await ailabel.sendProduction(id, { tick: req.body?.ai_label === '1', userId: req.user.id, accountId: Number(req.body?.account) || null });
+    back(res, backTo(req, id), `Sent to ${accounts.label(account)}. Check the notification in TikTok (inbox).${warning ? ` ${warning} Sent without the tick: recorded.` : ''}`);
   } catch (e) { back(res, backTo(req, id), e.message, true); }
 });
 
@@ -186,7 +205,7 @@ function soundLine(p, f) {
   return html`<b>Sound:</b> none picked. ${s ? html`The original's sound: ${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">"${s.title}"</a>` : `"${s.title}"`}. ` : ''}A person picks one in the app.`;
 }
 
-function queueCard(x, acct) {
+function queueCard(x, acct, userId = null) {
   const { p, ai, route, voucher } = x;
   const f = filesOf(p);
   const caption = posted.captionOf(p);
@@ -212,7 +231,7 @@ function queueCard(x, acct) {
     : !acct ? html`<p class="small muted"><a href="/connect">Connect TikTok</a> to send it to the drafts, or download it and post it by hand.</p>`
     : html`<form method="post" action="/productions/${p.id}/tiktok" class="stack"><input type="hidden" name="back" value="queue">
         ${ai ? html`<label class="check"><input type="checkbox" name="ai_label" value="1"> ${ailabel.TICK}</label>` : ''}
-        <button class="primary">Send to TikTok drafts</button></form>`}
+        <div class="form-actions">${accountPicker(userId)}<button class="primary">Send to TikTok drafts</button></div></form>`}
     <form method="post" action="/to-post/${p.id}/posted" class="stack">
       <label>Posted? Paste the post's link <input name="url" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@feedme/video/… or instagram.com/reel/…" value="${demo || ''}"></label>
       <details><summary class="small">Numbers, for Instagram or a post made by hand (optional)</summary>
@@ -248,7 +267,7 @@ posting.get('/to-post', requireUser, (req, res) => {
     </div>
     ${downloadsCard()}
     <section class="card unit" id="queue"><div class="card-head"><h2>Waiting</h2><span class="small muted">TikTok keeps at most 5 drafts waiting per 24 h. Past that, download the file and post it by hand.</span></div>
-      ${queue.length ? html`<div class="unit-grid">${queue.map(x => queueCard(x, acct))}</div>`
+      ${queue.length ? html`<div class="unit-grid">${queue.map(x => queueCard(x, acct, req.user?.id))}</div>`
       : html`<div class="empty"><p><b>Nothing waiting.</b></p><p>Every finished piece is posted.</p></div>`}
     </section>
     <section class="card" id="posted"><h2>Posted in the last 7 days</h2>

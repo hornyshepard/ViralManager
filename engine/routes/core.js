@@ -5,6 +5,7 @@ import { one, all } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
 import { verifyLogin, sessionFor, sharedPasswordOn, setSession, clearSession, requireUser } from '../lib/auth.js';
 import * as tiktok from '../lib/tiktok.js';
+import * as accounts from '../lib/tiktok-accounts.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
 import { toolStatus } from '../lib/videopack.js';
@@ -179,27 +180,52 @@ core.get('/', requireUser, async (req, res) => {
 });
 
 // ---------------------------------------------------------------- TikTok connection
+// Several accounts at once (lib/tiktok-accounts.js): each with its drafts and posts, who sent them, and the last views.
+const pieceLine = x => {
+  const what = x.tiktok_video_id
+    ? html`${x.tiktok_share_url ? html`<a href="${x.tiktok_share_url}" target="_blank" rel="noopener noreferrer">posted</a>` : 'posted'}${x.views === null || x.views === undefined ? '' : ` · ${Number(x.views).toLocaleString('en')} views`}`
+    : html`draft · ${x.publish_status || '–'}`;
+  const sent = x.sent_by || x.publish_at ? ` · sent${x.sent_by ? ` by ${x.sent_by}` : ''}${x.publish_at ? `, ${localTime(x.publish_at)}` : ''}` : '';
+  return html`<li><a href="${x.kind === 'variant' ? `/variants/${x.id}` : `/productions/${x.id}`}">${x.kind === 'variant' ? 'Variant' : 'Production'} #${x.id}</a> ${x.title} · ${what}${sent}</li>`;
+};
+
+function accountCard(a) {
+  const pieces = accounts.piecesOf(a.id);
+  const by = a.added_by ? one('SELECT name FROM users WHERE id = ?', a.added_by)?.name : null;
+  return html`<section class="card">
+    <div class="row account">${a.avatar_url ? html`<img src="${a.avatar_url}" alt="" class="avatar" referrerpolicy="no-referrer">` : ''}
+      <p><b>${accounts.label(a)}</b> · mode <b>${a.mode}</b> · scope: <code>${a.scope}</code><br>
+        <span class="small muted">Connected${by ? ` by ${by}` : ''}, ${localTime(a.connected_at)}</span></p></div>
+    <div class="row">
+      <form method="post" action="/connect/test"><input type="hidden" name="account" value="${a.id}"><button>Test: read the latest videos</button></form>
+      <form method="post" action="/connect/disconnect" onsubmit="return confirm(${JSON.stringify(`Disconnect ${accounts.label(a)}? Its tokens are deleted. Its drafts and posts stay here, but their numbers stop until it is connected again.`)})"><input type="hidden" name="account" value="${a.id}"><button class="danger">Disconnect</button></form>
+    </div>
+    <h3>Drafts and posts</h3>
+    ${pieces.length ? html`<ul class="small">${pieces.map(pieceLine)}</ul>` : html`<p class="small muted">Nothing sent to this account yet.</p>`}
+  </section>`;
+}
+
 core.get('/connect', requireUser, (req, res) => {
-  const a = tiktok.account();
+  const list = tiktok.accounts();
+  const real = list.some(a => a.mode === 'real');
+  const before = accounts.piecesOf(null);
   const wrongHost = req.get('host') !== new URL(config.baseUrl).host;
   res.send(page(req, 'TikTok', html`
     ${flash(req)}
     ${wrongHost && modes.tiktok === 'real' ? html`<div class="flash bad">Open the app at <a href="${config.baseUrl}/connect">${config.baseUrl}</a>, not at the current address. Otherwise the app will not recognise you when TikTok sends you back.</div>` : ''}
-    ${pageHead({ title: 'TikTok', lead: 'The TikTok account Vetto reads videos from and sends drafts to.' })}
+    ${pageHead({ title: 'TikTok', lead: 'The TikTok accounts Vetto sends drafts to and reads posts from. Each keeps its own drafts, posts and numbers.' })}
+    ${list.length ? list.map(accountCard) : html`<section class="card"><p>No account connected.</p></section>`}
+    ${before.length ? html`<section class="card"><h2>Sent before accounts were kept</h2>
+      <p class="small muted">These went to the account connected at the time. "Check the status" on a draft finds its account among the connected ones.</p>
+      <ul class="small">${before.map(pieceLine)}</ul></section>` : ''}
     <section class="card">
-      ${a ? html`<div class="row account">${a.avatar_url ? html`<img src="${a.avatar_url}" alt="" class="avatar" referrerpolicy="no-referrer">` : ''}
-        <p>Connected: <b>${a.display_name || a.open_id}</b> · mode <b>${a.mode}</b> · scope: <code>${a.scope}</code></p></div>
-        <div class="row">
-          <form method="post" action="/connect/test"><button>Test: read my latest videos</button></form>
-          <form method="post" action="/connect/disconnect" onsubmit="return confirm('Disconnect TikTok? The tokens are deleted; you will need to connect again to send drafts or pull metrics.')"><button class="danger">Disconnect</button></form>
-        </div>`
-      : html`<p>No account connected.</p>`}
       <div class="row">
         ${modes.tiktok === 'real'
-          ? html`<a class="button ${a ? '' : 'primary'}" href="/auth/tiktok/start">${a ? 'Reconnect with TikTok' : 'Connect with TikTok'}</a>`
+          ? html`<a class="button ${list.length ? '' : 'primary'}" href="/auth/tiktok/start">${list.length ? 'Connect another account' : 'Connect with TikTok'}</a>`
           : html`<p class="muted"><code>TIKTOK_CLIENT_KEY</code> and <code>TIKTOK_CLIENT_SECRET</code> are missing from <code>.env</code>, so the real connection is not available.</p>`}
-        ${a?.mode === 'real' ? '' : html`<form method="post" action="/connect/demo"><button>Connect a demo account</button></form>`}
+        ${real ? '' : html`<form method="post" action="/connect/demo"><button>Connect a demo account</button></form>`}
       </div>
+      ${modes.tiktok === 'real' ? html`<p class="small muted">TikTok connects the account you are logged into on tiktok.com in this browser. To add another one, log out there, log in with it, then press the button. Connecting an account that is already here only renews it.</p>` : ''}
     </section>
     <section class="card prose">
       <h2>What you need in TikTok for Developers</h2>
@@ -208,7 +234,7 @@ core.get('/connect', requireUser, (req, res) => {
         <li>Redirect URI: <code>${redirectUri()}</code> (it must start with https; see the README).</li>
         <li>Terms of Service: <code>${config.baseUrl}/legal/terms</code> · Privacy Policy: <code>${config.baseUrl}/legal/privacy</code></li>
         <li>Scopes: <code>${config.tiktok.scopes}</code></li>
-        <li>In the Sandbox, add your personal account as a target user, then press "Connect with TikTok".</li>
+        <li>In the Sandbox, add every account you want to connect as a target user, then press "Connect with TikTok" for each.</li>
       </ol>
       <p class="muted">Demo mode simulates the same calls (video list, draft, status), so you can test the flow before any approval.</p>
     </section>`));
@@ -216,16 +242,21 @@ core.get('/connect', requireUser, (req, res) => {
 
 core.post('/connect/demo', requireUser, (req, res) => { tiktok.connectDemo(); res.redirect('/connect?ok=Demo account connected'); });
 
+// `account` is the account's id; without it, the first connected account.
 core.post('/connect/disconnect', requireUser, async (req, res) => {
-  await tiktok.disconnect();
-  res.redirect('/connect?ok=Disconnected. The tokens were deleted.');
+  const a = req.body?.account ? tiktok.accountById(req.body.account) : tiktok.account();
+  if (!a) return res.redirect('/connect?err=That account is not connected.');
+  await tiktok.disconnect(a);
+  res.redirect(`/connect?ok=${encodeURIComponent(`${accounts.label(a)} disconnected. Its tokens were deleted.`)}`);
 });
 
 core.post('/connect/test', requireUser, async (req, res) => {
   try {
-    const vids = await tiktok.listVideos();
+    const a = req.body?.account ? tiktok.accountById(req.body.account) : tiktok.account();
+    if (!a) throw new Error('That account is not connected.');
+    const vids = await tiktok.listVideos(a);
     const names = vids.slice(0, 3).map(v => `${(v.title || v.video_description || v.id).slice(0, 40)} (${v.view_count ?? '?'} views)`).join(' · ');
-    res.redirect(`/connect?ok=${encodeURIComponent(`Read ${vids.length} videos. ${names}`)}`);
+    res.redirect(`/connect?ok=${encodeURIComponent(`${accounts.label(a)}: read ${vids.length} videos. ${names}`)}`);
   } catch (e) { res.redirect(`/connect?err=${encodeURIComponent(e.message)}`); }
 });
 
@@ -242,7 +273,7 @@ core.get('/auth/tiktok/callback', requireUser, async (req, res) => {
   if (!state || state !== req.session.oauthState) return res.redirect('/connect?err=Invalid OAuth state. Try again.');
   setSession(req, res, { uid: req.session.uid, via: req.session.via, sv: req.session.sv });
   try {
-    await tiktok.exchangeCode(String(code));
-    res.redirect('/connect?ok=TikTok account connected');
+    const a = await tiktok.exchangeCode(String(code), { userId: req.user.id });
+    res.redirect(`/connect?ok=${encodeURIComponent(`${accounts.label(a)} connected`)}`);
   } catch (e) { res.redirect(`/connect?err=${encodeURIComponent(e.message)}`); }
 });
