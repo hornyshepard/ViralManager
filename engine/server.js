@@ -54,7 +54,7 @@ export function createApp() {
     next();
   });
   // First, so every answer below it (pages, JSON, CSS, JS) is compressed when the browser can read it. See lib/compress.js.
-  app.use(compression());
+  if (config.compression) app.use(compression());
   // Paper Shaders (Apache-2.0) is plain ESM with relative imports: the browser loads it straight from node_modules.
   app.use('/static/vendor/shaders', express.static(path.join(ROOT, 'node_modules', '@paper-design', 'shaders', 'dist'), { maxAge: '1d' }));
   app.use('/static', express.static(path.join(ROOT, 'public'), { maxAge: '1h', setHeaders: immutableWhenVersioned }));

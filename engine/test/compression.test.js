@@ -15,6 +15,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-compress-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: path.join(dir, 'data') });
 const { createApp, immutableWhenVersioned } = await import('../server.js');
 const { compression, pickEncoding, compressibleType } = await import('../lib/compress.js');
+const { config } = await import('../lib/config.js');
 
 // The client does no decoding: what comes back is what crossed the wire.
 function wire(base, url, { enc, headers = {}, method = 'GET', send } = {}) {
@@ -318,6 +319,19 @@ test('the real app: a fetch() like the browser\'s (pages, JSON, CSS) gets the de
   // A 304 for a page or file the browser already holds (a fetch() adds no-cache when it sends If-None-Match, so this one is by hand).
   const first = await wire(real.base, '/static/style.css?v=1', { enc: 'br' });
   assert.equal((await wire(real.base, '/static/style.css?v=1', { enc: 'br', headers: { 'if-none-match': first.headers.etag } })).status, 304);
+});
+
+test('ENGINE_COMPRESSION=off is the way back: nothing is compressed, the rest works as before', async () => {
+  config.compression = false;
+  const off = await listen(createApp());
+  config.compression = true;
+  try {
+    const css = await wire(off.base, '/static/style.css?v=1', { enc: 'gzip, br' });
+    assert.equal(css.headers['content-encoding'], undefined);
+    assert.equal(css.headers.vary, undefined);
+    assert.deepEqual(css.body, fs.readFileSync(new URL('../public/style.css', import.meta.url)));
+    assert.equal((await wire(off.base, '/login', { enc: 'br' })).headers['content-encoding'], undefined);
+  } finally { off.server.close(); }
 });
 
 test('cache: immutable for a file with ?v=, the old hour for one without, nothing longer than before for the rest', async () => {

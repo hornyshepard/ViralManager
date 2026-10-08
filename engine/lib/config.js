@@ -45,6 +45,8 @@ export const config = {
     synthModel: env.CLAUDE_SYNTH_MODEL || 'claude-opus-5-5',
   },
   oembed: env.ENGINE_OEMBED !== 'off',
+  // "off" sends pages and files uncompressed: the way back from lib/compress.js without a code change (needs a restart).
+  compression: env.ENGINE_COMPRESSION !== 'off',
 };
 
 export const modes = {
