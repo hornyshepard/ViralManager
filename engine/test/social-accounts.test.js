@@ -269,6 +269,14 @@ test('the Accounts page: add, change, link, archive and restore', async () => {
   let page = await get('/to-post/accounts');
   assert.match(page, /<h1[^>]*>Accounts<\/h1>/);
   assert.match(page, /<code>meme<\/code>/);
+  assert.match(page, new RegExp(`<a class="small" href="/account-plans#account-${meme}">Plan</a>`), 'each account\'s plan, one click away');
+  // Alina's plan, written on the plan page, folded under the tiles when her account is picked on Posting.
+  const plans = await import('../lib/account-plans.js');
+  plans.save(alina, { audience: 'Students like Alina', testing: 'Does a real person bring more trust?', per_day: '2' }, 2);
+  const solo = await get(`/to-post?account=${alina}`);
+  assert.match(solo, /<details class="card q-plan"><summary><b>Alina: the plan<\/b><\/summary><dl>\s*<dt>For whom<\/dt><dd>Students like Alina<\/dd><dt>What we test<\/dt><dd>Does a real person bring more trust\?<\/dd><dt>How often<\/dt><dd>2 a day<\/dd><\/dl>/);
+  assert.match(solo, new RegExp(`<a href="/account-plans#account-${alina}">Change the plan</a>`));
+  await get('/to-post?account=all');
   let r = await post('/to-post/accounts', { name: 'Test UGC', platform: 'tiktok', handle: '@ugc.test', daily_target: '1' });
   assert.match(msg(r), /Test UGC is added/);
   const id = Number(where(r).hash.replace('#account-', ''));
@@ -316,6 +324,18 @@ test('the script adds the 4 test accounts: --dry-run changes nothing, --apply ad
     out = runScript('--apply');
     assert.match(out, /Nothing to add/);
     assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM social_accounts').get().n, 4);
+    // As on live (8 Oct, 13:59): the accounts were added before a name could be marked provisional. A mark never set
+    // (NULL) is set; one taken off on the Accounts page (0) stays off.
+    sqlite.prepare(`UPDATE social_accounts SET provisional = NULL WHERE name IN ('FeedMe', 'Meme', 'Alina')`).run();
+    sqlite.prepare(`UPDATE social_accounts SET provisional = 0 WHERE name = 'Dublura'`).run();
+    out = runScript('--dry-run');
+    assert.match(out, /Meme\s+already there \(#\d+\), to mark as a provisional name/);
+    assert.doesNotMatch(out, /(FeedMe|Dublura)\s+already there \(#\d+\), to mark/);
+    out = runScript('--apply');
+    assert.match(out, /Marked provisional: Meme/);
+    assert.deepEqual(sqlite.prepare('SELECT name, provisional FROM social_accounts ORDER BY position').all().map(x => [x.name, x.provisional]),
+      [['FeedMe', null], ['Dublura', 0], ['Meme', 1], ['Alina', 1]]);
+    assert.match(runScript('--apply'), /Nothing to add/);
     sqlite.close();
   } finally { fs.rmSync(other, { recursive: true, force: true }); }
 });
