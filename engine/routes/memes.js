@@ -118,7 +118,7 @@ function batchSection(b, req, t) {
   return html`<section class="card meme-batch" id="batch-${b.id}"><div class="card-head"><h2>${title}</h2>
       <span class="small muted">Batch #${b.id} · ${b.n} asked · ${when}${b.write_usd ? ` · writing ${usd(b.write_usd)}` : ''}</span></div>
     ${b.status === 'writing' ? working({ step: b.stage || 'writing the memes', since: b.created_at, label: 'Vetto is writing the memes' }) : ''}
-    ${b.status === 'starting' ? working({ step: b.stage || 'making the pictures', since: b.created_at, label: 'Vetto is making the pictures' }) : ''}
+    ${b.status === 'starting' && !b.pieces.length ? working({ step: b.stage || 'making the pictures', since: b.created_at, label: 'Vetto is making the pictures' }) : ''}
     ${b.status === 'error' ? html`<p class="bad-text">${b.error}</p>` : ''}
     ${b.pieces.length ? html`<form method="post" action="/memes/${b.id}/choose" class="meme-form" data-meme-form>
       <ol class="meme-grid">${b.pieces.map(p => memeTile(p, { maker }))}</ol>
