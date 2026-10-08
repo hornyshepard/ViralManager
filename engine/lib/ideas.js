@@ -17,6 +17,7 @@ import { pictureFile } from './videopack.js';
 import { openPlans, isPosted, at } from './next.js';
 import { BRANDING } from './claude.js';
 import { look as lookNamed, pieceLook } from './text-looks.js';
+import * as remix from './remix.js';
 
 // The one-line ways to adapt a save that the analysis writes are "spins" (vetto-brand, 8 Oct 2026; review of B, #7):
 // "Idea" is only the place, a save and everything made from it.
@@ -215,8 +216,11 @@ export function idea(id) {
   const results = pieces.filter(x => x.posted);
   const hasNumbers = results.some(x => x.numbers);
   const adSets = one(`SELECT COUNT(*) n FROM ad_suggestions WHERE radar_item_id = ? AND status = 'done'`, i.id).n;
+  // The remixes (lib/remix.js): the newest set on the Plan tab, the earlier ones folded under it.
+  const remixSets = remix.sets(i.id);
   return { i, a, pack: json(i.pack, null), title: titleOf(i, a), source: sourceOf(i), poster: posterOf(i), ...state,
-    pieces, plans: planList, results, hasNumbers, adSets, oneLiners: state.counts.oneLiners, path: pathOf(state.counts, hasNumbers) };
+    pieces, plans: planList, results, hasNumbers, adSets, oneLiners: state.counts.oneLiners, path: pathOf(state.counts, hasNumbers),
+    remix: remixSets[0] || null, remixSets };
 }
 
 // The one next step on an idea's page, from the data, closest to a post first. { label, why, href | make, button }.
@@ -257,5 +261,21 @@ export function nextFor(d, { admin = true } = {}) {
     return { label: d.i.analysis_status === 'waiting' ? 'Add a screen recording' : 'Read it again', why: d.i.analysis_status === 'waiting' ? 'The video did not download. A screen recording works.' : 'The analysis stopped.', href: `/radar/${d.i.id}`, button: 'Open the save' };
   }
   if (d.counts.posted) return { label: 'Add its numbers', why: 'Views and vouchers, per account, in the evening.', href: '/to-post/tonight', button: 'Add numbers' };
+  // The plan being written, or stopped: never a silent wait.
+  if (d.i.chat_status === 'pending') return { label: 'Vetto is writing the plan', why: 'It shows on the Plan tab in about a minute. Nothing to do.', href: `/ideas/${d.i.id}?tab=plan`, button: 'Open the plans', quiet: true };
+  if (d.i.chat_status === 'error') return { label: 'The plan stopped', why: d.i.chat_error || 'Claude did not answer.', href: `/radar/${d.i.id}#chat`, button: 'Ask again' };
+  // Not planned yet: three remixes first, so nothing is adapted 1:1 (lib/remix.js). An account study is read for its
+  // format only, so it keeps the parts.
+  const s = d.remix;
+  const usd = `about $${remix.REMIX_USD.toFixed(2)}`;
+  if (d.i.signal !== 'study' && d.a.format_name !== undefined) {
+    if (s?.status === 'pending') return { label: 'Vetto is writing 3 remixes', why: 'About half a minute. They show on the Plan tab.', href: `/ideas/${d.i.id}?tab=plan#remix`, button: 'Open them', quiet: true };
+    if (s?.status === 'done') {
+      return { label: `Pick one of ${s.remixes.length === 1 ? 'the remixes' : `${s.remixes.length} remixes`}`, why: 'Each keeps the trend and makes it ours another way. Use one, and Vetto writes its plan.',
+        href: `/ideas/${d.i.id}?tab=plan#remix`, button: 'See the remixes' };
+    }
+    if (!s) return { label: 'Remix it', why: `3 ways to make this trend ours: the brand, an odd mix, the audience. ${usd[0].toUpperCase()}${usd.slice(1)}.`, post: `/ideas/${d.i.id}/remix`, button: 'Remix it' };
+    if (s.status === 'error') return { label: 'The remixes stopped', why: `${s.error} Again: ${usd}.`, post: `/ideas/${d.i.id}/remix`, button: 'Try again' };
+  }
   return { label: 'Plan it part by part', why: `Give each of its 4 parts a direction; Claude writes the plan (about $${batch.adaptCostOf(d.i).toFixed(2)}).`, href: `/radar/${d.i.id}#parts`, button: 'Plan it' };
 }

@@ -1,0 +1,165 @@
+// Remixes (Marino, head creative, and Dumitru, 8 Oct 2026: "da, începe"): Vetto never adapts a saved trend 1:1. It
+// writes three remixes, each on its own axis, and the team picks one.
+// - The brand: the trend's structure plus FeedMe's angle and story (the brand brain's notes).
+// - An odd mix: the trend's structure plus a reference from far away (another sector, culture, meme; or another save).
+// - The audience: from the audience's context (vetto-brand's lib/audience.js contextFor, once it exists; until then the
+//   ICP in the brand notes and the accounts' "For whom").
+// Each says what it keeps from the trend, what is new, for whom and why now. "Use" sends it to the adaptation chat as the
+// team's message (lib/adapt.js say), and the plan Claude writes for it saves itself; "Make it" stays as it is. "Try
+// again" writes three new ones from a note of the team's. One Claude call per set, on a person's click, cost shown.
+import { db, one, all, run, tx, json, brandText } from './db.js';
+import { modes } from './config.js';
+import * as trace from './trace.js';
+import * as adapt from './adapt.js';
+import * as social from './social-accounts.js';
+import { teamChoices } from './decisions.js';
+import { writeRemixes, REMIX_AXES, REMIX_ORDER } from './prompts/radar-adapt.js';
+
+db.exec(`CREATE TABLE IF NOT EXISTS remix_sets (
+  id INTEGER PRIMARY KEY, radar_item_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', error TEXT,
+  note TEXT NOT NULL DEFAULT '', account_id INTEGER, remixes TEXT, used TEXT NOT NULL DEFAULT '[]', mode TEXT,
+  created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS remix_sets_item ON remix_sets (radar_item_id, id);`);
+
+const log = (...a) => console.log('[remix]', ...a);
+export { REMIX_AXES, REMIX_ORDER };
+// One set of three, text only (no frames): an estimate until the generation log has 'remix' answers to average.
+export const REMIX_USD = 0.05;
+export const NOTE_MAX = 400;
+// Other saves offered for the odd mix: at most this many, two per author, the newest first.
+export const REFERENCES = 8;
+
+const parse = s => (s ? { ...s, remixes: json(s.remixes, []) || [], used: json(s.used, []) || [] } : null);
+// A save's sets, newest first; the newest is the one the page shows, the earlier ones fold under it.
+export const sets = id => all('SELECT * FROM remix_sets WHERE radar_item_id = ? ORDER BY id DESC', Number(id)).map(parse);
+export const latest = id => parse(one('SELECT * FROM remix_sets WHERE radar_item_id = ? ORDER BY id DESC LIMIT 1', Number(id)));
+export const get = setId => parse(one('SELECT * FROM remix_sets WHERE id = ?', Number(setId)));
+
+// ---------------------------------------------------------------- what Claude gets
+const firstLine = t => String(t || '').split('\n')[0].trim();
+const firstSentence = t => (/^.*?[.!?](?=\s|$)/.exec(String(t || '').trim())?.[0] || String(t || '').trim()).slice(0, 160);
+const label = (a, dim) => a?.anatomy?.labels?.[dim]?.value || null;
+
+// Other saves for the odd mix: a different shape or feeling from this one, at most two per author, newest first.
+// Archived saves are put away, so they are not offered.
+export function references(item, n = REFERENCES) {
+  const a = json(item.analysis, null) || {};
+  const mine = ['framework', 'emotion', 'humor'].map(d => label(a, d));
+  const per = new Map();
+  const out = [];
+  for (const r of all(`SELECT id, author_name, analysis FROM radar_items WHERE id != ? AND status != 'archived' AND analysis IS NOT NULL ORDER BY id DESC LIMIT 300`, item.id)) {
+    if (out.length >= n) break;
+    const x = json(r.analysis, null) || {};
+    if (!firstLine(x.format_name)) continue;
+    const theirs = ['framework', 'emotion', 'humor'].map(d => label(x, d));
+    if (mine.every(Boolean) && theirs.every((v, k) => v === mine[k])) continue;
+    const who = r.author_name || '';
+    if ((per.get(who) || 0) >= 2) continue;
+    per.set(who, (per.get(who) || 0) + 1);
+    out.push({ id: r.id, author: who, format: firstLine(x.format_name), line: firstSentence(x.format_definition) });
+  }
+  return out;
+}
+
+// The audience's context in words. vetto-brand's sheet (lib/audience.js contextFor) when it is there; it may answer
+// with text or with { summary, likes, language, examples }. Until then: the accounts' "For whom", and the prompt
+// points Claude at the ICP and Audience notes, which are in the brand notes already.
+const listText = v => (Array.isArray(v) ? v.map(x => (x && typeof x === 'object' ? x.title || x.text || x.name || '' : x)).filter(Boolean).join('; ')
+  : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}: ${listText(x)}`).join('; ') : String(v ?? ''));
+export function sheetText(c) {
+  if (!c) return '';
+  if (typeof c === 'string') return c.trim().slice(0, 2000);
+  if (typeof c !== 'object') return '';
+  const lines = [c.summary && `- In short: ${c.summary}`, c.likes && `- What they like: ${listText(c.likes)}`, c.language && `- How they talk: ${listText(c.language)}`,
+    c.examples && `- From the Radar: ${listText(c.examples)}`].filter(Boolean);
+  return lines.join('\n').slice(0, 2000);
+}
+async function sheetFor(accountId) {
+  try {
+    const m = await import('./audience.js');
+    return typeof m.contextFor === 'function' ? sheetText(await m.contextFor({ accountId: accountId ?? null, persona: null })) : '';
+  } catch { return ''; }
+}
+export async function audienceFor(accountId = null) {
+  const sheet = await sheetFor(accountId);
+  if (sheet) return { text: sheet, source: 'sheet' };
+  const cards = social.list().map(a => [a.name, String(json(a.plan, {})?.audience || '').trim()]).filter(([, w]) => w);
+  return { text: [`No audience sheet yet: start from the ICP and Audience notes in the brand notes above.`,
+    ...cards.map(([n, w]) => `- ${n} account, for whom: ${w}`)].join('\n'), source: cards.length ? 'cards' : 'icp' };
+}
+
+const today = () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+// ---------------------------------------------------------------- the set
+// "Remix it" / "Try again": a new set, written in the background (run). One at a time per save. Throws in the team's
+// words. `accountId` is the account the next piece likely goes on (the one Make it suggests), for the audience axis.
+export function start(id, userId, { note = '', accountId = null } = {}) {
+  const i = one('SELECT id, signal, analysis, analysis_status, status FROM radar_items WHERE id = ?', Number(id));
+  if (!i) throw new Error('This save does not exist.');
+  if (i.signal === 'study') throw new Error('An account study is read for its format only.');
+  if (i.status === 'archived') throw new Error('This save is archived. Bring it back first.');
+  if (i.analysis_status === 'pending') throw new Error('Wait for the analysis to finish.');
+  if (json(i.analysis, null)?.format_name === undefined) throw new Error('Analyze the save first.');
+  const n = String(note ?? '').trim();
+  if (n.length > NOTE_MAX) throw new Error(`Keep the note under ${NOTE_MAX} characters.`);
+  return tx(() => {
+    if (one(`SELECT id FROM remix_sets WHERE radar_item_id = ? AND status = 'pending'`, i.id)) throw new Error('Vetto is still writing the last remixes.');
+    return Number(run('INSERT INTO remix_sets (radar_item_id, note, account_id, created_by) VALUES (?, ?, ?, ?)', i.id, n, social.get(accountId)?.id ?? null, userId ?? null).lastInsertRowid);
+  });
+}
+
+// Writes the set: one Claude call. The set before it goes in too, so "Try again" moves on from it.
+export async function write(setId, { crowd = '' } = {}) {
+  const s = get(setId);
+  if (!s || s.status !== 'pending') return;
+  try {
+    const item = one('SELECT * FROM radar_items WHERE id = ?', s.radar_item_id);
+    if (!item) throw new Error('This save does not exist.');
+    const a = json(item.analysis, null) || {};
+    const pack = json(item.pack, null);
+    const before = one(`SELECT remixes FROM remix_sets WHERE radar_item_id = ? AND id < ? AND status = 'done' ORDER BY id DESC LIMIT 1`, item.id, s.id);
+    const account = social.get(s.account_id);
+    const audience = await audienceFor(account?.id ?? null);
+    const remixes = await trace.context({ task: 'remix', ref_id: item.id }, () => writeRemixes({ item, analysis: a, brand: brandText(), pack: pack && !pack.failed ? pack : null,
+      audience: audience.text, account: account?.name || null, references: references(item), note: s.note, earlier: json(before?.remixes, []) || [],
+      teamChoices: teamChoices(), crowd, today: today() }));
+    if (!remixes.length) throw new Error('Claude wrote no remix. Try again.');
+    run(`UPDATE remix_sets SET status = 'done', error = NULL, remixes = ?, mode = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?`, JSON.stringify(remixes), modes.claude, s.id);
+  } catch (e) {
+    log(s.radar_item_id, e.message);
+    run(`UPDATE remix_sets SET status = 'error', error = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?`, String(e.message).slice(0, 600), s.id);
+  }
+}
+
+// What "Use" says in the chat: the team's message, so Claude writes the plan for exactly this remix.
+export const useText = x => [`Make this remix (${REMIX_AXES[x.axis]?.label.toLowerCase() || x.axis}): ${x.title}.`,
+  `- Keep from the trend: ${x.keeps}`, `- What is new: ${x.twist}`, x.for_whom && `- For: ${x.for_whom}`, x.why_now && `- Why now: ${x.why_now}`,
+  x.hook && `- Hook: "${x.hook}"`, "Keep the trend's structure, beats and pace; the new part is what makes it ours."].filter(Boolean).join('\n');
+
+// "Use" on remix `k` of a set: a chat message the caller has answered (adapt.answer). Returns the message id.
+export function use(id, setId, k, userId) {
+  const s = get(setId);
+  if (!s || s.radar_item_id !== Number(id)) throw new Error('These remixes are not this save\'s.');
+  if (s.status !== 'done') throw new Error('These remixes are not written yet.');
+  const n = Number(k);
+  const x = Number.isInteger(n) ? s.remixes[n] : null;
+  if (!x) throw new Error('This remix does not exist.');
+  // say() refuses while Claude answers another message, and keeps its own transaction.
+  const mid = adapt.say(id, userId, useText(x), [], { remix: { set: s.id, k: n, axis: x.axis } });
+  run('UPDATE remix_sets SET used = ? WHERE id = ?', JSON.stringify([...(get(s.id).used || []), { k: n, mid, by: userId ?? null }]), s.id);
+  return mid;
+}
+
+// The plan each used remix got: the chat's answer after its message, once saved ({ k → { n, mid } }).
+export function plansOf(s) {
+  const out = new Map();
+  for (const u of s?.used || []) {
+    const m = one(`SELECT id, saved_as FROM adapt_messages WHERE radar_item_id = ? AND role = 'assistant' AND id > ? ORDER BY id LIMIT 1`, s.radar_item_id, u.mid);
+    out.set(u.k, m ? { mid: m.id, n: m.saved_as } : null);
+  }
+  return out;
+}
+
+// Jobs live in memory: a restart marks a set being written as stopped, so "Try again" works again.
+export const recover = () => Number(run(`UPDATE remix_sets SET status = 'error', error = 'Interrupted by a restart. Try again.', finished_at = CURRENT_TIMESTAMP WHERE status = 'pending'`).changes);

@@ -5,12 +5,17 @@
 // Mounted by routes/units.js, so server.js is untouched.
 import fs from 'node:fs';
 import { Router } from 'express';
-import { html, raw, page, flash } from '../lib/html.js';
+import { html, raw, page, flash, chip, info, working } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
+import { limit } from '../lib/ratelimit.js';
 import { BRANDING } from '../lib/claude.js';
 import * as ideas from '../lib/ideas.js';
 import * as conceptProduction from '../lib/concept-production.js';
 import * as shelf from '../lib/radar-archive.js';
+import * as remix from '../lib/remix.js';
+import * as adapt from '../lib/adapt.js';
+import { PLAN_USD } from '../lib/parts.js';
+import { spawn } from '../lib/jobs.js';
 
 export const ideasRouter = Router();
 
@@ -130,9 +135,66 @@ function originalTab(d) {
     </div></div>`;
 }
 
-function planTab(d) {
+// ---------------------------------------------------------------- remixes (lib/remix.js)
+// Three remixes on three axes, each with what it keeps from the trend, what is new, for whom and why now. "Use" writes
+// its plan in the chat (it saves itself and shows under Plans); "Try again" writes three new ones from a note.
+const usd = n => `about $${Number(n).toFixed(2)}`;
+function remixCard(d, s, x, k, { busy, plan }) {
+  const used = s.used.some(u => u.k === k);
+  const axis = remix.REMIX_AXES[x.axis]?.label || x.axis;
+  return html`<li class="card fb-remix" id="remix-${s.id}-${k}">
+    <p>${chip(used ? 'ok' : '', used ? `${axis} · used` : axis)}</p>
+    <h3>${x.title}</h3>
+    ${x.hook ? html`<p class="fb-remix-hook">“${x.hook}”</p>` : ''}
+    <dl>
+      <div><dt>Keeps</dt><dd>${x.keeps}</dd></div>
+      <div><dt>New</dt><dd>${x.twist}</dd></div>
+      ${x.for_whom ? html`<div><dt>For</dt><dd>${x.for_whom}</dd></div>` : ''}
+      ${x.why_now ? html`<div><dt>Why now</dt><dd>${x.why_now}</dd></div>` : ''}
+    </dl>
+    ${x.avoids || x.from ? html`<details class="fb-remix-why"><summary>Why it is not a copy</summary>
+      ${x.avoids ? html`<p><b>Not:</b> ${x.avoids}</p>` : ''}${x.from ? html`<p><b>Built on:</b> ${x.from}</p>` : ''}</details>` : ''}
+    <div class="fb-remix-act">${used ? (plan?.n !== null && plan?.n !== undefined ? html`<a class="button quiet" href="/ideas/${d.i.id}?tab=plan#plan-a${plan.n}">See its plan</a>`
+      : html`<span class="fb-sec">${busy ? 'Vetto is writing its plan.' : html`Its plan is in <a href="/radar/${d.i.id}#chat">the chat</a>.`}</span>`)
+      : html`<form method="post" action="/ideas/${d.i.id}/remix/${s.id}/use"><input type="hidden" name="k" value="${k}"><button type="submit" ${busy ? raw('disabled') : ''}>Use</button></form>`}</div>
+  </li>`;
+}
+
+const tryForm = d => html`<form method="post" action="/ideas/${d.i.id}/remix" class="fb-try">
+  <label for="remix-note">Not quite? Say what to change</label>
+  <textarea id="remix-note" name="note" rows="2" maxlength="${remix.NOTE_MAX}" placeholder="e.g. stranger; for people over 30; keep the second, change its hook"></textarea>
+  <button type="submit">Try again · ${usd(remix.REMIX_USD)}</button></form>`;
+
+const setView = (d, s, busy) => {
+  const plans = remix.plansOf(s);
+  return html`${s.note ? html`<p class="fb-sec fb-note">After your note: “${s.note}”</p>` : ''}
+    <ol class="fb-remix-grid">${s.remixes.map((x, k) => remixCard(d, s, x, k, { busy, plan: plans.get(k) }))}</ol>`;
+};
+
+// `nextStarts`: the Next card above already holds the button that starts them, so this section does not repeat it.
+function remixSection(d, { nextStarts = false } = {}) {
+  const s = d.remix;
+  const busy = d.i.chat_status === 'pending';
+  const earlier = d.remixSets.slice(1).filter(x => x.status === 'done' && x.remixes.length);
+  return html`<section class="fb-remixes" id="remix" aria-labelledby="h-remix">
+    <div class="fb-sec-head"><h2 id="h-remix">Remixes ${info('remix', 'What is a remix?', "Each one keeps the trend's format, sound and layout, and changes one thing: the brand's story, an odd mix, or the audience. You pick one.")}</h2></div>
+    ${!s ? html`<div class="card fb-empty"><p>Three ways to make this trend ours, never a copy: the brand, an odd mix, the audience.</p>
+        ${nextStarts ? '' : html`<form method="post" action="/ideas/${d.i.id}/remix"><button type="submit">Remix it · ${usd(remix.REMIX_USD)}</button></form>`}</div>`
+    : s.status === 'pending' ? html`<div class="card fb-wait">${working({ step: s.note ? 'writing 3 new remixes from your note' : 'writing 3 remixes', since: s.created_at, cost: remix.REMIX_USD })}</div>`
+    : s.status === 'error' ? html`<div class="card fb-empty"><p>${s.error}</p>${nextStarts ? '' : tryForm(d)}</div>`
+    : html`${setView(d, s, busy)}
+      <p class="fb-sec">Use writes its plan (${usd(PLAN_USD)}); it saves itself and shows under Plans.${busy ? ' One plan at a time: Vetto is writing one now.' : ''}</p>
+      ${tryForm(d)}`}
+    ${earlier.length ? html`<details class="fb-earlier"><summary>Earlier remixes · ${earlier.length === 1 ? '1 set' : `${earlier.length} sets`}</summary>
+      ${earlier.map(e => setView(d, e, busy))}</details>` : ''}
+  </section>`;
+}
+
+function planTab(d, step = {}) {
   const goal = g => ({ TOFU: 'views', MOFU: 'shares', BOFU: 'downloads' }[g] || String(g || '').toLowerCase());
-  return html`${d.plans.length ? html`<ul class="card fb-plans">${d.plans.map(p => html`<li id="plan-${p.key}">
+  const remixes = d.i.signal === 'study' ? '' : remixSection(d, { nextStarts: Boolean(step.post) });
+  const head = remixes ? html`<div class="fb-sec-head"><h2>Plans</h2></div>` : '';
+  const list = d.plans.length ? html`${head}<ul class="card fb-plans">${d.plans.map(p => html`<li id="plan-${p.key}">
       <div style="min-width:0"><h3 class="fb-clip2" title="${p.title}">${p.title}</h3>
         <p class="fb-meta">${[p.how && `Made with: ${p.how}`, p.goal && `Goal: ${goal(p.goal)}`, p.material ? `Needs: ${p.what}` : '', p.unsaved ? 'In the chat, not saved yet' : ''].filter(Boolean).join(' · ')}</p></div>
       <div class="acts">${p.made.length ? html`<span class="made" aria-label="Made from it: ${p.made.map(x => `#${x.id}`).join(', ')}">${p.made.slice(0, 4).map(x => {
@@ -141,8 +203,12 @@ function planTab(d) {
         })}</span>` : ''}
         ${p.open && p.mid ? html`<a class="button" href="/ideas/${d.i.id}?tab=plan&make=${p.key}#make" data-open-make="${p.key}">Make it</a>`
         : html`<a class="button quiet" href="${p.href}">${p.open ? (p.material ? 'Upload' : 'Open') : 'Open'}</a>`}</div></li>`)}</ul>`
-    : html`<div class="card fb-empty"><h3>No plan yet</h3><p>Give each of its four parts a direction, and Claude writes the plan.</p><a class="button" href="/radar/${d.i.id}#parts">Plan it part by part</a></div>`}
-    ${d.oneLiners ? html`<p class="fb-sec" style="margin-top:var(--g2)">${d.oneLiners === 1 ? `1 ${ideas.ONE_LINER.one}` : `${d.oneLiners} ${ideas.ONE_LINER.many}`} from the analysis, not planned. <a href="/radar/${d.i.id}#adaptations">See them</a></p>` : ''}`;
+    : remixes ? html`${head}<p class="fb-sec">No plan yet. Use a remix, or <a href="/radar/${d.i.id}#parts">plan it part by part</a> yourself.</p>`
+    : html`<div class="card fb-empty"><h3>No plan yet</h3><p>Give each of its four parts a direction, and Claude writes the plan.</p><a class="button" href="/radar/${d.i.id}#parts">Plan it part by part</a></div>`;
+  const spins = d.oneLiners ? html`<p class="fb-sec" style="margin-top:var(--g2)">${d.oneLiners === 1 ? `1 ${ideas.ONE_LINER.one}` : `${d.oneLiners} ${ideas.ONE_LINER.many}`} from the analysis, not planned. <a href="/radar/${d.i.id}#adaptations">See them</a></p>` : '';
+  // The plans come first once there are some: they are closer to a post than the remixes.
+  const plans = html`<div>${list}${spins}</div>`;
+  return html`<div class="fb-plan-tab">${d.plans.length ? html`${plans}${remixes}` : html`${remixes}${plans}`}</div>`;
 }
 
 function piecesTab(d) {
@@ -229,7 +295,7 @@ ideasRouter.get('/ideas/:id', requireUser, (req, res, next) => {
   // The plan the sheet makes: the one the link asked for, else the next step's.
   const wanted = String(req.query.make || '');
   const plan = d.plans.find(p => p.key === wanted && p.mid) || step.make || d.plans.find(p => p.open && p.mid) || null;
-  const body = { original: originalTab, plan: planTab, pieces: piecesTab, ads: adsTab, results: resultsTab }[tab](d);
+  const body = { original: originalTab, plan: planTab, pieces: piecesTab, ads: adsTab, results: resultsTab }[tab](d, step);
   res.send(page(req, `${d.title} · Ideas`, html`${ideasCss()}<div class="fb fb-idea">
     ${flash(req)}
     <a class="fb-back" href="/ideas">${icon('back', true)}Ideas</a>
@@ -242,11 +308,35 @@ ideasRouter.get('/ideas/:id', requireUser, (req, res, next) => {
     <section class="card fb-next" aria-labelledby="h-next">
       <div><p class="fb-eyebrow">Next</p><h2 id="h-next">${step.label}</h2><p>${step.why}</p></div>
       ${step.make ? html`<a class="button primary" href="/ideas/${d.i.id}?tab=${tab}&make=${step.make.key}#make" data-open-make="${step.make.key}">${step.button}</a>`
+      : step.post ? html`<form method="post" action="${step.post}"><button class="primary" type="submit">${step.button}</button></form>`
       : html`<a class="button ${step.quiet ? '' : 'primary'}" href="${step.href}">${step.button}</a>`}
     </section>
     <nav class="fb-tabs" aria-label="This idea">${TABS.map(([k, label]) => html`<a href="/ideas/${d.i.id}?tab=${k}" ${k === tab ? raw('aria-current="page"') : ''}>${label}${counts[k] !== undefined ? html`<span class="n">${counts[k]}</span>` : ''}</a>`)}</nav>
     <section aria-label="${TABS.find(([k]) => k === tab)[1]}">${body}</section>
     ${plan ? makeSheet(d, plan, req.user.id, Boolean(wanted)) : ''}
-  </div>${plan ? SHEET_JS : ''}`));
+  </div>${plan ? SHEET_JS : ''}`, { refresh: d.remix?.status === 'pending' || d.i.chat_status === 'pending' ? 4 : 0 }));
+});
+
+// "Remix it" and "Try again" (lib/remix.js): one Claude call each, in the background; the page refreshes until the
+// set is written. The account Make it would suggest goes with it, for the audience remix.
+const remixLimit = limit({ name: 'remix', max: 30, windowMs: 60 * 60 * 1000, message: 'Too many remixes this hour. Try again later.' });
+const backToRemix = (res, id, msg, bad = false) => res.redirect(`/ideas/${id}?tab=plan${msg ? `&${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}` : ''}#remix`);
+ideasRouter.post('/ideas/:id/remix', requireUser, remixLimit, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const account = ideas.accountsToday(req.user.id).find(r => r.suggested)?.account || null;
+    spawn(remix.write(remix.start(id, req.user.id, { note: req.body?.note, accountId: account?.id })));
+    backToRemix(res, id);
+  } catch (e) { backToRemix(res, id, e.message, true); }
+});
+
+// "Use": the remix becomes the team's message in the chat, and Claude writes its plan (it saves itself).
+ideasRouter.post('/ideas/:id/remix/:set/use', requireUser, remixLimit, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    remix.use(id, Number(req.params.set), req.body?.k, req.user.id);
+    spawn(adapt.answer(id));
+    backToRemix(res, id, 'Vetto is writing its plan. It shows under Plans and saves itself.');
+  } catch (e) { backToRemix(res, id, e.message, true); }
 });
 
