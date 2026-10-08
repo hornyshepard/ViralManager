@@ -20,6 +20,7 @@
 //   request, which the Cloudflare Provider sends to inworld/tts-2. The generated video then plays the exported lines
 //   over its shots and shows captions that follow the words (the word being said in pink in the brand look).
 // Every value from Claude or a person is escaped here; the Source never carries a secret.
+import { createHash } from 'node:crypto';
 import { billed, compose, captureOf, lightOf, people, foods, MASCOT, SOUND_RULE } from './shots.js';
 import { cues, lineId, outputOf } from './voice.js';
 import { COLOURS } from './brandbook.js';
@@ -641,3 +642,53 @@ ${targets.map(t => `  <target output="${t}"/>`).join('\n')}
 export const RUN = runOf(['final.video']);
 export const CLEAN_OUTPUT = 'clean.video';
 export const CLEAN_RUN = runOf(['final.video', CLEAN_OUTPUT]);
+
+// ---------------------------------------------------------------- the paid requests, and reusing what was paid
+// A generated video pays for two kinds of request: a first frame (frame-<n>.image, Nano Banana Pro) and a clip
+// (shot-<n>.video, Seedance). `requests` reads them out of a generated Source (this one or one written earlier, still on
+// disk): each with a key, the hash of its prompt and its request exactly as sent, and the paid outputs it is made from
+// (a frame's attached frames, a clip's first frame). Two requests with the same key and made from the same pictures are
+// the same request: a build that pays for it once can hand it to the next one (stepRun), so a retry pays only for what
+// it did not get (lib/production.js, the build in two steps).
+const hash = s => createHash('sha256').update(s).digest('hex').slice(0, 20);
+const PAID_REF = /\{((?:frame-\d+\.image))\}/g;
+// The element that starts at `from` (`<tag ...`), self-closing or with children, as written by generatedSource.
+function elementAt(svml, from, tag) {
+  const open = svml.indexOf('>', from);
+  if (open < 0) return '';
+  if (svml[open - 1] === '/') return svml.slice(from, open + 1);
+  const close = svml.indexOf(`</${tag}>`, open);
+  return close < 0 ? '' : svml.slice(from, close + tag.length + 3);
+}
+export function requests(svml) {
+  const out = [];
+  const text = String(svml || '');
+  const read = (kind, tag, name) => {
+    const re = new RegExp(`<text:Value id="${kind}-(\\d+)-prompt">([\\s\\S]*?)</text:Value>\\s*<${tag} id="${kind}-\\1"`, 'g');
+    for (const m of text.matchAll(re)) {
+      const el = elementAt(text, m.index + m[0].lastIndexOf(`<${tag}`), tag);
+      if (!el) continue;
+      const seconds = kind === 'shot' ? Number(/\bduration="([\d.]+)"/.exec(el)?.[1]) || 0 : 0;
+      out.push({ name: name(m[1]), n: Number(m[1]), kind: kind === 'frame' ? 'image' : 'video', key: hash(`${m[2]}\n${el}`),
+        deps: [...new Set([...el.matchAll(PAID_REF)].map(x => x[1]))], ...(kind === 'shot' ? { seconds } : {}) });
+    }
+  };
+  read('frame', 'nano:ProImage', n => `frame-${n}.image`);
+  read('shot', 'seedance:FrameVideo', n => `shot-${n}.video`);
+  return out;
+}
+// The paid outputs a Run selected from earlier builds (its `satisfy` lines), so a build's own result is told apart from
+// what it was handed.
+export const keptIn = run => [...String(run || '').matchAll(/<satisfy output="([^"]+)"/g)].map(m => m[1]);
+// A Run that makes `targets` and takes `keep` ([{ output, build }]) from the earlier builds that made them, so Hypit sends
+// no new request for those (Hypit docs, production/runs.md: build-record and satisfy).
+export const stepRun = (targets, keep = []) => `<?svml using="@hypit/run-markup@1"?>
+
+<svrun version="1">
+  <author source="../authors/main.svml"/>
+${targets.map(t => `  <target output="${t}"/>`).join('\n')}
+${keep.map((k, i) => `  <build-record id="kept-${i + 1}" build="${esc(k.build)}" output="${esc(k.output)}"/>
+  <satisfy output="${esc(k.output)}" candidate="kept-${i + 1}"/>`).join('\n')}
+</svrun>
+`.replace(/\n\n<\/svrun>/, '\n</svrun>');
+export const FINAL_TARGETS = ['final.video', CLEAN_OUTPUT];

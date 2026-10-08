@@ -85,28 +85,34 @@ test('a paid build that ended without a video counts at its estimate, shown as "
 test('a build that fails after it started counts toward the cap, also once it is generated again', async () => {
   const id = await draft();
   const est = production.get(id).estimate_usd;
-  assert.ok(est > 0 && est * 2 < 3 && est * 3 > 3, `the cap of $3 fits two tries of $${est}, not three`);
+  const r2 = x => Math.round(x * 100) / 100;
+  // The first step pays for the pictures only (test/two-step.test.js); a failed one counts at that estimate.
+  const pictures = production.stepPlan(production.get(id)).usd.pictures;
+  assert.ok(pictures > 0 && pictures < est, `the pictures ($${pictures}) are a part of the video ($${est})`);
   await production.startGenerate(id, 1);
   let p = production.get(id);
-  assert.deepEqual([p.status, p.build_id], ['error', 'bld_1']);
-  assert.equal(production.monthSpent(), est, 'the failed build counts');
+  assert.deepEqual([p.status, p.build_id, p.step], ['error', 'bld_1', 'pictures']);
+  assert.equal(production.monthSpent(), pictures, 'the failed build counts');
 
   await production.startGenerate(id, 1);
   p = production.get(id);
   assert.deepEqual([p.status, p.build_id], ['error', 'bld_2']);
-  assert.equal(production.monthSpent(), Math.round(est * 2 * 100) / 100, 'the first try is kept when it is generated again');
+  assert.equal(production.monthSpent(), r2(pictures * 2), 'the first try is kept when it is generated again');
   assert.equal(one('SELECT COUNT(*) n FROM spent_builds WHERE production_id = ?', id).n, 1);
+  // The cap is checked for the whole video, pictures and clips, so no picture is paid for a video the month cannot finish.
+  const near = add('done', { cost: r2(Math.max(0.01, 3 - pictures * 2 - est + 0.01)), build: 'bld_near' });
   assert.throws(() => production.startGenerate(id, 1), /This month's cap is \$3/);
   assert.equal(builds.length, 2, 'the cap stopped the third try');
+  run('DELETE FROM productions WHERE id = ?', near);
 
   // Deleting it does not give the money back.
   production.remove(id);
-  assert.equal(production.monthSpent(), Math.round(est * 2 * 100) / 100);
-  assert.equal(production.monthCharged(), Math.round(est * 2 * 100) / 100);
+  assert.equal(production.monthSpent(), r2(pictures * 2));
+  assert.equal(production.monthCharged(), r2(pictures * 2));
   const done = add('done', { cost: 0.4, est: 0.4, build: 'bld_d' });
   production.remove(done);
-  assert.equal(production.monthSpent(), Math.round((est * 2 + 0.4) * 100) / 100, 'a deleted finished video still counts');
-  assert.equal(production.monthCharged(), Math.round(est * 2 * 100) / 100, 'it was a video, not a failed build');
+  assert.equal(production.monthSpent(), r2(pictures * 2 + 0.4), 'a deleted finished video still counts');
+  assert.equal(production.monthCharged(), r2(pictures * 2), 'it was a video, not a failed build');
   run('DELETE FROM spent_builds');
 });
 

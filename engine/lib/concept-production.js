@@ -34,7 +34,7 @@ export const forConcept = conceptId => all(`SELECT * FROM productions WHERE conc
 export const latestFor = conceptId => forConcept(conceptId)[0] || null;
 // "Make the video" is offered while nothing is written or made from the latest shot list (`last`) yet, or again after a failure.
 export const canDevelop = (c, last) => canProduce(c)
-  && (!last || (['draft', 'error'].includes(last.status) && last.script_status !== 'pending' && !production.canPickUp(last)));
+  && (!last || (production.REWRITABLE.includes(last.status) && last.script_status !== 'pending' && !production.canPickUp(last)));
 
 const firstLine = t => String(t || '').split('\n')[0].trim().slice(0, 120);
 // The concept's brand codes for the shot list, with the mascot only when it is ticked.
@@ -65,7 +65,7 @@ export function develop(conceptId, { mascot = false, duration = null, userId = n
   const clip = production.endClipChoice(endClip, level) ? 1 : 0;
   const brief = JSON.stringify(briefOf(c, s, m));
   const last = latestFor(c.id);
-  if (last && ['draft', 'error'].includes(last.status)) {
+  if (last && production.REWRITABLE.includes(last.status)) {
     if (last.script_status === 'pending') throw new Error('Claude is already writing this shot list.');
     if (production.canPickUp(last)) throw new Error('Its video may still finish in Hypit: pick it up on its page instead.');
     run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, branding = ?, end_clip_on = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ?`,

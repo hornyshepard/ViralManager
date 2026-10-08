@@ -86,7 +86,7 @@ export function develop(setId, n, { mascot = false, duration = null, branding = 
   const brief = JSON.stringify(briefOf(ad, set.id, n, m));
   const title = String(ad.headline || ad.hook).slice(0, 120);
   const last = one(`SELECT * FROM productions WHERE ad_set_id = ? AND ad_n = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC LIMIT 1`, set.id, Number(n));
-  if (last && ['draft', 'error'].includes(last.status)) {
+  if (last && production.REWRITABLE.includes(last.status)) {
     if (last.script_status === 'pending') throw new Error('Claude is already writing this shot list.');
     if (production.canPickUp(last)) throw new Error('Its video may still finish in Hypit: pick it up on its page instead.');
     run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, branding = ?, end_clip_on = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ?`,

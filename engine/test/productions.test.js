@@ -199,11 +199,15 @@ test('only Dumitru generates, after ticking the estimate, within the monthly cap
   builds.length = 0;
   const r = await post(`/productions/${p.id}/generate`, { confirm: '1' });
   assert.match(msg(r), /Started/);
+  // Two steps (test/two-step.test.js): the pictures first, then the clips after a yes.
+  await until(() => production.get(p.id).status === 'pictures');
+  assert.equal(builds[0], path.join('productions', 'engine', `p${p.id}`, 'runs', 'pictures.svrun'));
+  assert.match(msg(await post(`/productions/${p.id}/clips`, { confirm: '1' })), /Making the clips/);
   await until(() => production.get(p.id).status === 'done');
   const done = production.get(p.id);
   assert.equal(done.build_id, 'bld_test_1');
-  assert.equal(done.cost_usd, done.estimate_usd);
-  assert.equal(builds[0], path.join('productions', 'engine', `p${p.id}`, 'runs', 'final.svrun'));
+  assert.equal(done.cost_usd, production.estimate(JSON.parse(done.script)).usd, 'the pictures and the clips, each paid once');
+  assert.equal(builds[1], path.join('productions', 'engine', `p${p.id}`, 'runs', 'final.svrun'));
   const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${p.id}`, 'authors', 'main.svml'), 'utf8');
   assert.match(svml, /<asset:Image id="blob-sheet" src="\.\.\/\.\.\/\.\.\/\.\.\/assets\/blob-sheet\.png"\/>/);
   assert.match(svml, /<seedance:FrameVideo id="shot-1" model="mini"/);

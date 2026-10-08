@@ -107,7 +107,7 @@ function layersCard(p) {
     ${mediaList(layers.map(l => ({ ...l, from_s: l.from, volume: volumeOf(l.gain) })))}
     <p class="small muted">From the adaptation chat, on top of the footage, which stays underneath; the words stay above it.${p.kind === 'generate' ? ' The footage without text keeps it too, so its variants show it.' : ''}</p></section>`;
 }
-const STATUS = { draft: ['shot list', 'muted'], writing: ['writing', 'warn'], running: ['in production', 'warn'], done: ['ready', 'ok'], error: ['failed', 'bad'] };
+const STATUS = { draft: ['shot list', 'muted'], writing: ['writing', 'warn'], running: ['in production', 'warn'], pictures: ['pictures to check', 'warn'], done: ['ready', 'ok'], error: ['failed', 'bad'] };
 const CAROUSEL = { draft: ['draft', 'muted'], running: ['drawing', 'warn'] };
 export const statusPill = p => {
   const [label, cls] = ['carousel', 'static'].includes(p.kind) && CAROUSEL[p.status] ? CAROUSEL[p.status] : p.status === 'draft' && p.script_status === 'pending' ? ['writing', 'warn'] : p.status === 'draft' && p.script_status === 'error' ? ['failed', 'bad'] : STATUS[p.status] || [p.status, 'muted'];
@@ -226,7 +226,7 @@ const tiktokSound = p => (p.song_kind === 'tiktok' ? html`<p class="warn-text"><
 function endClipLine(p) {
   const c = endClip.current();
   const link = html`<a href="/brand#end-clip">${c ? 'Change it on the Brand brain' : 'Set it on the Brand brain'}</a>`;
-  if (['draft', 'error'].includes(p.status) && !production.canPickUp(p)) {
+  if (production.REWRITABLE.includes(p.status) && !production.canPickUp(p)) {
     if (!c) return html`<p class="small muted"><b>No brand end clip yet.</b> ${link}.</p>`;
     return production.wantsEndClip(p)
       ? html`<p class="small"><b>Brand end clip:</b> ticked. ${c.duration} s of the real app play after the shots, under the end card, at no charge. The video will be ${Math.round((Number(p.duration) + c.duration) * 10) / 10} s. ${link}.</p>`
@@ -259,8 +259,67 @@ function outputsView(p) {
     ${p.kind === 'generate' ? html`<p class="small muted">Made with AI: realistic generated footage carries the TikTok AI label when it is posted.</p>` : ''}</section>`;
 }
 
+// The pictures of a video made in two steps (lib/production.js), waiting for the team's yes before any clip is paid:
+// each first frame with its shot, the hints on them, what was paid and what the clips cost, and the two answers.
+// Approving a spend works as on "Generate the video": Dumitru, logged in with his own password.
+function picturesCard(p, { admin, own, hints }) {
+  const rec = json(p.pictures, null);
+  if (p.status !== 'pictures' || !rec?.frames?.length) return '';
+  const sc = json(p.script, null);
+  const clips = production.clipsOf(p);
+  const plan = production.stepPlan(p);
+  const keptClips = Object.keys(plan.kept).filter(k => k.startsWith('shot-')).length;
+  const redo = production.stepPlan(p, { redo: true }).usd.pictures;
+  const all = [...(rec.hints || []), ...hints];
+  return html`<section class="card" id="pictures"><div class="card-head"><h2>The pictures</h2>
+      <span class="pill ${all.length ? 'warn' : 'ok'}">${all.length ? `${all.length} hint${all.length > 1 ? 's' : ''}` : 'clear'}</span></div>
+    <p>Each shot's first frame, before any clip is paid. Paid so far: <b>${usd(p.paid_usd || 0)}</b>. The clips: about <b>${usd(p.estimate_usd)}</b>
+      (${clips.seconds} s of Seedance 2.0 Mini${keptClips ? `; ${keptClips} clip${keptClips > 1 ? 's' : ''} from an earlier build ${keptClips > 1 ? 'are' : 'is'} kept, not paid again` : ''}).</p>
+    <ol class="slide-grid">${rec.frames.map(f => { const s = sc?.shots?.[f.n - 1]; return html`<li><figure>
+      <img src="/productions/${p.id}/pictures/${f.n}" width="${f.width || 1080}" height="${f.height || 1920}" alt="Picture ${f.n}: the first frame of shot ${f.n}" loading="lazy">
+      <figcaption class="small">Shot ${f.n}${s ? ` · ${s.start}–${s.end} s` : ''}${f.faces?.length ? html` · <span class="muted">${f.faces.length} face${f.faces.length > 1 ? 's' : ''}</span>` : ''}</figcaption></figure></li>`; })}</ol>
+    ${rec.hints?.length ? html`<ul class="small">${rec.hints.map(h => html`<li>${h.what} <span class="muted">Fix: ${h.fix}</span></li>`)}</ul>` : ''}
+    ${hints.length ? html`<p class="small"><a href="#layout">The layout check below</a> has ${hints.length} hint${hints.length > 1 ? 's' : ''} on where the words land on these pictures.</p>` : ''}
+    ${all.length ? html`<p class="small muted">Technical hints: fix them, or make the clips anyway. You decide.</p>` : ''}
+    ${!admin ? html`<p class="muted">Dumitru approves the spend and makes the clips.</p>`
+    : !own ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
+    : html`<div class="row">
+      <form method="post" action="/productions/${p.id}/clips" class="stack">
+        <label class="check"><input type="checkbox" name="confirm" value="1" required> ${all.length ? html`Use anyway, with the ${all.length} hint${all.length > 1 ? 's' : ''} above: ` : ''}I approve spending about ${usd(p.estimate_usd)} on the clips</label>
+        <button class="primary">Looks good, make the clips</button></form>
+      <form method="post" action="/productions/${p.id}/pictures/redo" class="stack">
+        <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve about ${usd(redo)} for ${rec.frames.length} new picture${rec.frames.length > 1 ? 's' : ''}</label>
+        <button>Redo these pictures</button></form></div>`}
+    <p class="small muted">Nothing more is paid while the pictures wait here. To change a shot first, write the shot list again: the pictures whose prompts stay the same are kept.</p>
+  </section>`;
+}
+
+// Every build of the piece, newest first, with why it failed: kept when a new try clears the error.
+function attemptsView(p) {
+  const list = production.attemptsOf(p).slice().reverse();
+  if (list.length < 2 && !list.some(a => a.outcome === 'failed')) return '';
+  return html`<details class="small"><summary>${list.length} build${list.length > 1 ? 's' : ''} of this piece</summary><ul class="plain">${list.map(a => html`<li>${localTime(a.at)}
+    · ${a.step === 'pictures' ? 'pictures' : a.step === 'clips' ? 'clips' : 'video'} · <span class="${a.outcome === 'failed' ? 'bad-text' : ''}">${a.outcome}</span>${a.usd ? ` · ${usd(a.usd)}` : ''}${a.build ? html` · <span class="muted">${a.build}</span>` : ''}${a.error ? html`<br><span class="muted">${a.error}</span>` : ''}</li>`)}</ul></details>`;
+}
+
 // The checks of the finished videos (lib/qa.js), with the contact sheet. They never block anything.
 const CHECK = { pass: 'ok', warn: 'warn', fail: 'bad', info: 'muted' };
+// The words on screen (lib/textcheck.js through production.screenTextOf): mistakes with a suggested fix, then what the team
+// did so far, as information. Hints only: the team fixes the words or uses the piece as it is. A finished video also says
+// how its words were checked when it was rendered.
+export function textView(p) {
+  const { warnings, hints } = production.screenTextOf(p);
+  const atRender = json(p.qa, null)?.text;
+  return html`<section class="card" id="text-check"><div class="card-head"><h2>Text check</h2>
+    <span class="pill ${warnings.length ? 'warn' : 'ok'}">${warnings.length ? `${warnings.length} hint${warnings.length > 1 ? 's' : ''}` : 'clear'}</span></div>
+    ${warnings.length ? html`<ul class="small">${warnings.map(w => html`<li><b>${w.where}:</b> ${w.issues.join('; ')}.${w.fix ? html` <span class="muted">Suggested: “${w.fix}”</span>` : ''}${w.source === 'proofread' ? html` <span class="muted">(proofread)</span>` : ''}</li>`)}</ul>
+      <p class="small muted">Technical hints on the words a viewer reads: fix them, or use it anyway. You decide.</p>`
+    : html`<p class="small muted">No typo or broken sentence found in the words on screen.</p>`}
+    ${hints.length ? html`<details class="small"><summary>${hints.length} precedent${hints.length > 1 ? 's' : ''} (information)</summary><ul class="plain muted">${hints.map(h => html`<li>${h.issues.join('; ')}</li>`)}</ul></details>` : ''}
+    ${atRender && !atRender.error ? html`<p class="small muted">When it was rendered: ${atRender.warnings?.length ? `${atRender.warnings.length} hint${atRender.warnings.length > 1 ? 's' : ''} on its words` : 'its words were clear'}.</p>` : ''}
+  </section>`;
+}
+
 // The layout pre-flight (lib/layout.js): technical hints on where the words and pictures land, each with a fix. They
 // never stop anything: the team fixes them or uses the piece as it is.
 function layoutView(p, hints) {
@@ -466,6 +525,9 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
   const overlay = json(p.overlay, null);
   const { blocking, warnings } = production.checks(p);
   const est = sc ? production.estimate(sc, { voice: p.voice_id }) : null;
+  // What the next generation pays, step by step, and what it keeps from earlier builds (lib/production.js stepPlan).
+  const next = p.kind === 'generate' && sc ? production.stepPlan(p) : null;
+  const kept = next ? Object.keys(next.kept).length : 0;
   const ready = production.readiness();
   const spent = production.monthSpent();
   const busy = ['running', 'writing'].includes(p.status) || p.script_status === 'pending';
@@ -484,12 +546,14 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
     ${busy ? html`<section class="card"><p><b>In progress:</b> ${p.script_status === 'pending' ? 'Claude is writing the shot list' : p.stage || 'starting'}.</p>
       ${p.build_id ? html`<p class="small muted">Hypit build ${p.build_id}. ${/^(picking up|Hypit is still making it)/.test(p.stage || '')
         ? 'The engine checks it every few seconds and exports the video once Hypit has finished it. Nothing new is paid.'
+        : p.step === 'pictures' ? 'The first frames come first, about half a minute each. They show here before any clip is paid.'
         : 'A video takes about 2 minutes per shot: the first frames, then the clips one at a time, then a local render.'}</p>` : ''}</section>` : ''}
+    ${picturesCard(p, { admin, own: req.session.via === 'own', hints })}
     ${outputsView(p)}
     ${lookCard(p)}
     ${layersCard(p)}
     ${reframe.card(p)}
-    ${draftCard(p)}
+    ${draftCard(p, req.user)}
     ${iterateCard(p)}
     ${checksView(p)}
     ${songCard(p)}
@@ -501,11 +565,12 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
         ${warnings.length ? html`<details><summary class="small">${warnings.length} copy and realism check${warnings.length > 1 ? 's' : ''} (warnings: read them before generating)</summary><ul class="small muted">${warnings.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
       </section>
-      ${sc?.locked ? layoutView(p, hints) : ''}
+      ${sc?.locked ? html`${layoutView(p, hints)}${textView(p)}` : ''}
       ${voiceCard(p, sc)}
       ${sc && ['draft', 'error'].includes(p.status) && !waiting && p.script_status === 'done' ? html`<section class="card"><h2>Generate the video</h2>
         <p>About <b>${usd(est.usd)}</b> on Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video with its own sound (Seedance 2.0 Mini at 720p, ${usd(production.RATES.second)}/s; Cloudflare lists no extra charge for the sound; every shot is paid for at least ${shotlist.BILLED_MIN} s)${est.characters ? html`, and a voice of ${est.characters} characters (${p.voice_id}, inworld/tts-2, ${voiceCost(est.voiceUsd)})` : ''}. It renders at 1080×1920.
           This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} cap.</p>
+        <p>Two steps: the first frames now, <b>${usd(next.usd.pictures)}</b>; you see them here, then the clips, <b>${usd(next.usd.clips)}</b>, only after your yes.${kept ? ` ${kept} picture${kept > 1 ? 's' : ''} or clip${kept > 1 ? 's' : ''} from the last attempt ${kept > 1 ? 'are' : 'is'} kept and not paid again.` : ''}</p>
         ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
         : !admin ? html`<p class="muted">Dumitru approves the spend and starts it.</p>`
         : req.session.via !== 'own' ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
@@ -513,9 +578,9 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
         : html`<form method="post" action="/productions/${p.id}/generate" class="stack">
             ${endClip.current() ? html`<label class="check"><input type="checkbox" name="end_clip" value="1" ${production.wantsEndClip(p) ? raw('checked') : ''}> Add the brand end clip (${endClip.current().duration} s, no extra charge)</label>
               <input type="hidden" name="end_clip_box" value="1">` : ''}
-            <label class="check"><input type="checkbox" name="confirm" value="1" required> ${hints.length ? html`Use anyway, with the ${hints.length} layout hint${hints.length > 1 ? 's' : ''} above: ` : ''}I approve spending about ${usd(est.usd)} from the Cloudflare credits</label>
-            <button class="primary">Generate the video</button></form>`}
-        <p class="small muted">No automatic retries: a failed shot is reported, and a new attempt pays again for what ran.</p></section>` : ''}` : html`
+            <label class="check"><input type="checkbox" name="confirm" value="1" required> ${hints.length ? html`Use anyway, with the ${hints.length} layout hint${hints.length > 1 ? 's' : ''} above: ` : ''}I approve spending about ${usd(next.usd.pictures)} on the pictures from the Cloudflare credits</label>
+            <button class="primary">Make the pictures</button></form>`}
+        <p class="small muted">No automatic retries: a failed shot is reported, and a new attempt pays only for what did not come back.</p></section>` : ''}` : html`
       <section class="card"><h2>${p.kind === 'variant' ? 'The footage and the new words' : production.sourceLabel(p)}</h2>
         ${p.upload_source === 'original' ? html`<p class="small muted">The Radar save's own video, downloaded again${json(p.upload_meta, {}).watermark ? html`. <span class="warn-text">TikTok gave only the file with its watermark.</span>` : ' without the TikTok watermark'}. The words are the plan's, word for word.</p>` : ''}
         ${!p.upload ? '' : p.upload_kind === 'photo' ? html`<img class="kit" src="/productions/${p.id}/source" alt="">` : html`<video class="kit" src="/productions/${p.id}/source" controls playsinline preload="metadata"></video>`}
@@ -523,9 +588,9 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
           <p>${overlay.cta ? html`<b>End card:</b> ${overlay.cta} · ` : ''}<b>Caption:</b> ${overlay.caption || '–'}</p>
           ${overlay.fit_note ? html`<p class="small warn-text">${overlay.fit_note}</p>` : ''}` : ''}
       </section>
-      ${overlay && ['upload', 'variant'].includes(p.kind) ? layoutView(p, hints) : ''}`}
+      ${overlay && ['upload', 'variant'].includes(p.kind) ? html`${layoutView(p, hints)}${textView(p)}` : ''}`}
     ${ad?.from === 'concept' ? conceptBrief(ad) : ad?.from === 'ad' ? adBrief(p, ad) : ad ? briefView(ad) : ''}
-    <section class="card small muted">Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
+    <section class="card small muted">${attemptsView(p)}Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
       ${admin && !busy ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this production and its files</button></form>` : ''}</section>
   `, { refresh: busy || production.variantsBusy(p.id) ? 5 : 0 }));
 });
@@ -558,6 +623,30 @@ productions.post('/productions/:id/generate', requireUser, requireAdmin, require
     spawn(production.startGenerate(id, req.user.id, { endClip: endClipOf(req.body) }));
     back(res, `/productions/${id}`, 'Started. The page updates by itself.');
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
+});
+
+// The yes between the two steps of a generated video (lib/production.js): "Looks good, make the clips" pays for the clips
+// on the pictures that were seen; "Redo these pictures" pays for new pictures, which wait for a yes again. JSON for a
+// fetch (as POST /productions/:id/look), else back to the page.
+const wantsJson = req => req.xhr || /application\/json/.test(req.get('accept') || '') || req.is('application/json');
+const stepRoute = (start, done) => (req, res) => {
+  const id = Number(req.params.id);
+  const asJson = wantsJson(req);
+  const no = message => (asJson ? res.status(400).json({ ok: false, error: message }) : back(res, `/productions/${id}#pictures`, message, true));
+  if (String(req.body.confirm) !== '1') return no('Tick the box to approve the spend.');
+  try {
+    spawn(start(id, req.user.id));
+    const p = production.get(id);
+    if (asJson) return res.json({ ok: true, status: p.status, step: p.step, estimate_usd: p.estimate_usd, paid_usd: p.paid_usd || 0, message: done });
+    back(res, `/productions/${id}`, done);
+  } catch (e) { no(e.message); }
+};
+productions.post('/productions/:id/clips', requireUser, requireAdmin, requireOwnLogin, stepRoute(production.approveClips, 'Making the clips. The page updates by itself.'));
+productions.post('/productions/:id/pictures/redo', requireUser, requireAdmin, requireOwnLogin, stepRoute(production.redoPictures, 'Making new pictures. The page updates by itself.'));
+productions.get('/productions/:id/pictures/:n', requireUser, (req, res) => {
+  const file = production.pictureOf(production.get(req.params.id), req.params.n);
+  if (!file || !fs.existsSync(file)) return res.status(404).end();
+  res.sendFile(file);
 });
 
 // Free: it reads Hypit's status and exports what the build made. pickUp marks it running at once, so a second click is refused.

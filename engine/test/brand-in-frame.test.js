@@ -283,6 +283,7 @@ test('a generated video ends with the clip when it is ticked, and its footage ke
   const before = production.get(conceptProd);
   assert.equal(before.estimate_usd, production.estimate(JSON.parse(before.script)).usd, 'the estimate counts only the generated shots');
   await production.startGenerate(conceptProd, 1);
+  await production.approveClips(conceptProd, 1); // the yes after the pictures (two-step.test.js)
   const p = production.get(conceptProd);
   assert.equal(p.status, 'done', p.error || '');
   assert.equal(p.cost_usd, before.estimate_usd, 'the clip costs nothing');
@@ -301,6 +302,7 @@ test('a generated video ends with the clip when it is ticked, and its footage ke
 
   // A light piece, its box not ticked: the clip is set, but this video does not end with it.
   await production.startGenerate(radarProd, 1);
+  await production.approveClips(radarProd, 1); // the yes after the pictures (two-step.test.js)
   const plain = production.get(radarProd);
   assert.equal(plain.status, 'done', plain.error || '');
   assert.equal(plain.end_clip, null);

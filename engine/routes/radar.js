@@ -25,8 +25,11 @@ import * as production from '../lib/production.js';
 import * as shelf from '../lib/radar-archive.js';
 import { UPLOAD_DIR } from '../lib/config.js';
 import multer from 'multer';
+import { footageRouter } from './footage.js';
 
 export const radar = Router();
+// The team's own raw clips come in here too, without a save (routes/footage.js).
+radar.use(footageRouter);
 // The statuses a person picks in "Edit the save". Archived has its own button and its Restore (lib/radar-archive.js).
 const RADAR_STATUSES = ['new', 'analyzed', 'used'];
 // Public Instagram reels download like TikToks; this is off only without the video tools or with ENGINE_INSTAGRAM_DOWNLOAD=off.
@@ -92,7 +95,8 @@ radar.get('/radar', requireUser, (req, res) => {
     ${flash(req)}
     ${pageHead({ title: 'Radar', lead: (() => { const t = toolStatus(); return t.enabled
       ? `What the team saved. Each video is measured: hook frames, cuts, music${t.transcribe ? ', transcript' : ''}, creator baseline.`
-      : 'What the team saved. Video analysis is off: install ffmpeg and yt-dlp to measure the videos themselves.'; })() })}
+      : 'What the team saved. Video analysis is off: install ffmpeg and yt-dlp to measure the videos themselves.'; })(),
+      actions: html`<a class="button" href="/footage">Send footage</a>` })}
     ${tabs(RADAR_TABS, req.path)}
     <details class="card add" id="save" ${items.length && !req.query.add ? '' : raw('open')}><summary>Save a video <span class="muted">· paste a TikTok or Instagram link (the iOS Shortcut does it from the share sheet)</span></summary>
       <form method="post" action="/radar" class="grid-form">
@@ -162,6 +166,7 @@ radar.get('/radar/shortcut', requireUser, (req, res) => {
         <li><b>Get Dictionary Value</b> "message" → <b>Show Notification</b>.</li>
       </ol>
       <p class="muted">The token above is personal (${req.user.name}). Do not share it: whoever has it can add to the Radar.</p>
+      <p>Your own clips, from Photos: the <a href="/footage#shortcut">"Vetto Footage" Shortcut</a>.</p>
       <h2>Quick test from the terminal</h2>
       <pre>curl -X POST ${endpoint} -H "Authorization: Bearer ${req.user.api_token}" -H "Content-Type: application/json" -d '{"url":"https://www.tiktok.com/@creator/video/123","territory":"Group chat chaos","why":"test"}'</pre>
     </section>`));

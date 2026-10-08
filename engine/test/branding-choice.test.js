@@ -216,6 +216,7 @@ test('the end clip is in the video only when ticked; the length and the page fol
     const page = await get(`/productions/${id}`);
     assert.match(page, tick ? /<b>Brand end clip:<\/b> ticked\. 3 s of the real app play after the shots.*The video will be 13 s/ : /<b>Brand end clip:<\/b> not added\. The video will be 10 s/);
     await production.startGenerate(id, 1);
+    await production.approveClips(id, 1); // the yes after the pictures (two-step.test.js)
     const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'authors', 'main.svml'), 'utf8');
     made[tick] = { p: production.get(id), svml };
     run(`UPDATE productions SET status = 'done' WHERE id = ?`, id);
@@ -231,6 +232,7 @@ test('the words start from the level: TikTok Classic on a human or light piece, 
     const id = production.develop(itemId, 0, { branding, endClip: false });
     await production.writeScript(id);
     await production.startGenerate(id, 1);
+    await production.approveClips(id, 1); // the yes after the pictures (two-step.test.js)
     run(`UPDATE productions SET status = 'done' WHERE id = ?`, id);
     return fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'authors', 'main.svml'), 'utf8');
   };
@@ -251,6 +253,7 @@ test('the generate form saves the tick; a concept\'s "Make the video" takes the 
   assert.equal(production.get(id).end_clip_on, 1, 'branded: ticked by default');
   await production.writeScript(id);
   await production.startGenerate(id, 1, { endClip: false });
+  await production.approveClips(id, 1); // the yes after the pictures (two-step.test.js)
   assert.equal(production.get(id).end_clip_on, 0);
   assert.equal(production.get(id).end_clip, null);
   run(`UPDATE productions SET status = 'done' WHERE id = ?`, id);
