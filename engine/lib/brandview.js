@@ -31,6 +31,8 @@ const PLACES = [
   [/^trait\b/i, 'are', null, [[/\bfun\b/i, 'Fun, not serious'], [/\bfriendly\b/i, 'Friendly, not corporate'], [/\bbold\b/i, 'Bold, not traditional']]],
   [/^icp\b/i, 'who', 'Audience'],
   [/^territor/i, 'who', 'Topics'],
+  // An audience's context (lib/audience.js): "Audience context: Meme account" reads "Context: Meme account".
+  [/^audience context:/i, 'who', null],
   [/^voice$/i, 'sound', 'Voice'],
   [/^humou?r$/i, 'sound', 'Humour'],
   [/^code: name play$/i, 'sound', 'Name play'],
@@ -57,7 +59,7 @@ const PLACES = [
   [/^(caution|red line|final test)/i, 'stop'], [/^(voice|tone)/i, 'sound'],
 ];
 const ownName = section => {
-  const s = String(section ?? '').trim().replace(/^code:\s*/i, '');
+  const s = String(section ?? '').trim().replace(/^code:\s*/i, '').replace(/^audience context:\s*/i, 'Context: ');
   return s ? s[0].toUpperCase() + s.slice(1) : 'Untitled';
 };
 

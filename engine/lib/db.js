@@ -270,16 +270,21 @@ export const LOOK_SECTIONS = /^Code: (colou?rs?|typefaces?|fonts?)$/i;
 export const STRENGTHS = { strong: 'strong precedent', experiment: 'experiment', open: 'open', didnt_work: "didn't work" };
 const STATUS_STRENGTH = { ok: 'strong', fixed: 'strong', 'to confirm': 'experiment', 'did not work': 'didnt_work' };
 export const strengthOf = status => STATUS_STRENGTH[status] || 'open';
+// An audience's context ("Audience context: Jane", "Audience context: Meme account"; Marino's creative strategist,
+// 8 Oct 2026) reaches a prompt only for the account or person a piece is for (lib/audience.js contextFor), never all
+// seven in every prompt.
+export const AUDIENCE_SECTIONS = /^audience context:/i;
 export function brandText({ look = false } = {}) {
   return all(`SELECT * FROM brand_rules WHERE TRIM(rule) != '' ORDER BY position`)
-    .filter(r => !r.rule.includes('___') && (look || !LOOK_SECTIONS.test(r.section.trim()))).map(r => {
+    .filter(r => !r.rule.includes('___') && (look || !LOOK_SECTIONS.test(r.section.trim())) && !AUDIENCE_SECTIONS.test(r.section.trim())).map(r => {
       const ex = [r.yes_example && `YES: ${r.yes_example}`, r.no_example && `NO: ${r.no_example}`].filter(Boolean).join(' | ');
       return `- [${STRENGTHS[strengthOf(r.status)]}] ${r.section}: ${r.rule}${ex ? ` (${ex})` : ''}`;
     }).join('\n');
 }
 
 // The rulebook's section names, in order, so Claude's "rules used" can be checked against them.
-export const brandSections = () => all(`SELECT section FROM brand_rules WHERE TRIM(rule) != '' GROUP BY section ORDER BY MIN(position)`).map(r => r.section);
+export const brandSections = () => all(`SELECT section FROM brand_rules WHERE TRIM(rule) != '' GROUP BY section ORDER BY MIN(position)`).map(r => r.section)
+  .filter(s => !AUDIENCE_SECTIONS.test(s.trim()));
 
 export const TERRITORIES = ['Indecision: what do we eat?', 'Group chat chaos', '3am hunger', 'Student budget',
   'Same 3 orders', 'Food as mood / identity', 'Life in Amsterdam / NL', 'Exams and deadlines',
