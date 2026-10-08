@@ -75,7 +75,7 @@ function openPlans(items, prods, deepOf) {
   return out.sort((a, b) => a.at - b.at);
 }
 
-const KIND = { pickup: 'Free pick-up', footage: 'Footage', error: 'Error', cap: 'Cap', waits: 'Waits', stuck: 'Stuck', fix: 'Fix' };
+const KIND = { pickup: 'Free pick-up', footage: 'Footage', plan: 'Plan', error: 'Error', cap: 'Cap', waits: 'Waits', stuck: 'Stuck', fix: 'Fix' };
 export const attentionKind = k => KIND[k] || k;
 const short = t => { const s = firstLine(t); return s.length > 160 ? `${s.slice(0, 157)}…` : s; };
 // An error in a few readable words: a provider's refusal by its code (Cloudflare's JSON is long), else its first line.
@@ -104,6 +104,13 @@ function attention({ items, prods, production, batch, now }) {
   const replaced = p => p.radar_item_id && prods.some(q => q.id > p.id && q.status === 'done' && q.kind === p.kind
     && q.radar_item_id === p.radar_item_id && (q.adaptation ?? null) === (p.adaptation ?? null));
   for (const p of prods) {
+    // A generated video in two steps (lib/production.js 1.5): its pictures are made and wait for Dumitru's yes before
+    // its clips are paid. Nothing moves until then.
+    if (p.status === 'pictures') {
+      out.push({ kind: 'waits', yes: true, label: `${title(p)}: its pictures wait for a yes`, href: `/productions/${p.id}#pictures`, at: at(p.approved_at || p.created_at),
+        why: `Look at them, then make the clips (about ${usd(p.estimate_usd)}), or redo the pictures. Nothing more is paid until then.` });
+      continue;
+    }
     if (production.canPickUp(p)) {
       add('pickup', `${title(p)}: its video may be ready in Hypit`, 'Picking it up is free: it reads the build that was paid for and exports the video.', `/productions/${p.id}`, p.approved_at || p.created_at);
       continue;
@@ -168,7 +175,15 @@ export async function contentFlow({ now = Date.now() } = {}) {
     list.push({ kind: 'footage', label: `Edit for ${footage.FOR}: ${plural(n, 'clip')} from ${sender}`, href: `/footage#send-${sends[0].batch}`, at: at(sends[0].at),
       why: note ? `“${short(note)}”` : 'Make a piece from each, download them, or set them aside.' });
   }
-  const ORDER = ['pickup', 'footage', 'stuck', 'error', 'fix', 'waits', 'cap'];
+  // An account with no plan card yet (lib/account-plans.js): Alina writes one per account; its pieces start from it.
+  const social = await import('./social-accounts.js');
+  const cards = await import('./account-plans.js');
+  const unplanned = social.list().filter(a => !cards.written(cards.get(a.id)));
+  if (unplanned.length) {
+    list.push({ kind: 'plan', label: `Account plans: ${plural(unplanned.length, 'account')} without a card`, href: '/account-plans', at: 0,
+      why: 'For whom, what it tests, formats, how often, how we measure. A piece for the account starts from it.' });
+  }
+  const ORDER = ['pickup', 'footage', 'plan', 'stuck', 'error', 'fix', 'waits', 'cap'];
   list.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.at - a.at);
 
   return {
@@ -188,6 +203,9 @@ export async function contentFlow({ now = Date.now() } = {}) {
 // The one step for the person looking, closest to a post first. Approving a spend is Dumitru's (admin).
 export function flowNext(f, admin = true) {
   if (f.ready.length) return { label: `Post the ready pieces · ${f.ready.length}`, why: 'They are made and checked. Downloads come from posts.', href: POST_QUEUE };
+  // Pictures that wait for a yes: the closest a generated video gets to done without Dumitru. The clips cost money.
+  const yes = f.attention.filter(x => x.yes);
+  if (admin && yes.length) return { label: `Look at the pictures · ${yes.length}`, why: `${yes[0].label}. The clips are paid only after your yes.`, href: yes[0].href };
   const pick = f.attention.find(x => x.kind === 'pickup');
   if (pick) return { label: 'Pick up a paid video', why: `${pick.label}. Free.`, href: pick.href };
   // Alina films, Dumitru edits for Dublura (PLAN-CONTURI): the clips are his next step, not the sender's.
@@ -200,8 +218,8 @@ export function flowNext(f, admin = true) {
   }
   if (f.toMake.length) return { label: `Make “${f.toMake[0].title}”`, why: `${plural(f.toMake.length, 'plan')} ready to make, oldest first.`, href: f.toMake[0].href };
   if (f.waiting.length) return { label: `Film or send for “${f.waiting[0].title}”`, why: f.waiting[0].what, href: f.waiting[0].href };
-  // The footage is Dumitru's to edit: for the others it is not a thing to fix.
-  const fix = f.attention.filter(x => admin || x.kind !== 'footage');
+  // The footage is Dumitru's to edit, and the yes on pictures his to give: for the others they are not things to fix.
+  const fix = f.attention.filter(x => admin || (x.kind !== 'footage' && !x.yes));
   if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: '/#attention' };
   if (f.toAdapt.length) return { label: `Adapt a save · ${f.toAdapt.length} waiting`, why: 'Give each of its 4 parts a direction, and Claude writes the plan.', href: `/radar/${f.toAdapt[0].id}#parts` };
   return { label: 'Save a video to the Radar', why: 'Every piece starts from a save.', href: '/radar?add=1' };

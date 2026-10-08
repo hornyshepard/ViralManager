@@ -32,6 +32,13 @@ export function notReady(p) {
   return null;
 }
 export const costOf = p => production.estimate(json(p.script, null), { voice: p.voice_id }).usd;
+// The two steps of a generated video (lib/production.js, 1.5): the pictures, paid when it starts, and the clips (with
+// the voice), paid only after a yes on its pictures. They add up to costOf.
+export function stepsOf(p) {
+  const e = production.estimate(json(p.script, null), { voice: p.voice_id });
+  const pictures = round(e.images * production.RATES.image);
+  return { pictures, clips: round(e.usd - pictures) };
+}
 
 const queue = [];
 let draining = null;
@@ -78,7 +85,7 @@ export function enqueue(ids, userId) {
 export function clearWaiting() {
   const gone = queue.filter(j => j.state === 'waiting' || j.state === 'held');
   for (const j of gone) run('UPDATE productions SET queue_note = NULL WHERE id = ?', j.id);
-  for (let i = queue.length - 1; i >= 0; i--) if (gone.includes(queue[i]) || ['done', 'failed', 'skipped'].includes(queue[i].state)) queue.splice(i, 1);
+  for (let i = queue.length - 1; i >= 0; i--) if (gone.includes(queue[i]) || ['done', 'pictures', 'failed', 'skipped'].includes(queue[i].state)) queue.splice(i, 1);
   return gone.length;
 }
 
@@ -109,7 +116,10 @@ async function next() {
     try {
       await production.startGenerate(j.id, j.by);
       const after = production.get(j.id);
-      Object.assign(j, after?.status === 'done' ? { state: 'done', note: '' } : { state: 'failed', note: after?.error || 'It did not finish.' });
+      // In two steps, a video stops at its pictures and waits for a yes (lib/production.js 1.5): its part of the queue is done.
+      Object.assign(j, after?.status === 'done' ? { state: 'done', note: '' }
+        : after?.status === 'pictures' ? { state: 'pictures', note: 'Its pictures wait for a yes: the clips are paid only after it.' }
+        : { state: 'failed', note: after?.error || 'It did not finish.' });
     } catch (e) {
       log(j.id, e.message);
       Object.assign(j, { state: 'failed', note: e.message });
