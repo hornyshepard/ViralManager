@@ -6,6 +6,7 @@ import path from 'node:path';
 import { ROOT } from '../lib/config.js';
 import { html, raw, page, pageHead, flash, copyField, lookBar, lookText, working, errorText } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
+import { all } from '../lib/db.js';
 
 export const vetto = Router();
 
@@ -232,6 +233,21 @@ const GLOSSARY = [
     ['Demo mode', 'Without API keys, TikTok and Claude give simulated answers marked [demo]. Nothing is posted or billed.'],
   ]],
 ];
+// ⌘K (public/fx/cmdk.js, lib/html.js): the saves (an idea's page) and the pieces, newest first, to find by #, name or
+// title. Loaded on the first open of the search, so no page carries the list. Read only.
+vetto.get('/search.json', requireUser, (req, res) => {
+  const saves = all(`SELECT id, author_name, title, platform, CASE WHEN json_valid(analysis) THEN json_extract(analysis, '$.format_name') END AS fmt
+    FROM radar_items WHERE archived_at IS NULL AND duplicate_of IS NULL ORDER BY id DESC LIMIT 400`);
+  const pieces = all('SELECT id, title, kind, radar_item_id FROM productions ORDER BY id DESC LIMIT 400');
+  const clip = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  res.set('Cache-Control', 'no-store').json({
+    saves: saves.map(x => ({ href: `/units/${x.id}`, n: `#${x.id}`, title: clip(x.fmt || x.title || x.author_name) || `Save #${x.id}`,
+      sub: [clip(x.author_name), x.platform === 'instagram' ? 'Instagram' : x.platform === 'web' ? 'Web' : 'TikTok'].filter(Boolean).join(' · ') })),
+    pieces: pieces.map(x => ({ href: `/productions/${x.id}`, n: `Piece ${x.id}`, title: clip(x.title) || `Piece ${x.id}`,
+      sub: [x.kind, x.radar_item_id ? `from #${x.radar_item_id}` : ''].filter(Boolean).join(' · ') })),
+  });
+});
+
 vetto.get('/help', requireUser, (req, res) => {
   res.send(page(req, 'Glossary', html`
     ${pageHead({ title: 'Glossary', lead: 'The words Vetto uses, in plain English.' })}

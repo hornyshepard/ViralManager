@@ -323,7 +323,7 @@ test('the unit page shows the original, the adaptations and every piece, with th
   assert.match(text, /TikTok sound: original sound/);
   assert.match(text, /\$1\.18/);
   assert.match(text, /Made: <a href="#piece-\d+">/, 'an adaptation links to its pieces');
-  assert.match(text, /href="\/units"[^>]*>Content units/, 'the nav entry');
+  assert.match(text, /<a class="nav-link on" href="\/units"[^>]*>[\s\S]*?<span>Ideas<\/span>/, 'the nav entry (Ideas, ex Content units)');
   assert.match(text, /Winning-ads library: 7 examples from Spyglass \(test fixture\)/);
   // The Radar save links to its unit; the list shows the saves with something in them.
   assert.ok((await get(`/radar/${itemId}`)).text.includes(`href="/units/${itemId}"`));
