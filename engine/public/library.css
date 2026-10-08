@@ -22,7 +22,7 @@
 .card.ex:target { box-shadow: 0 0 0 2px var(--ink); }
 .ex-open { display: block; border-radius: var(--r-sm); text-decoration: none; cursor: zoom-in; }
 .ex-open:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.ex-frame { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; border-radius: var(--r-sm); background: var(--night); }
+.ex-frame { position: relative; display: block; aspect-ratio: 4 / 5; overflow: hidden; border-radius: var(--r-sm); background: var(--sunken); }
 .ex-frame img, .ex-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .ex-frame .ex-live { opacity: 0; transition: opacity .2s ease; }
 .ex-frame .ex-live.on { opacity: 1; }

@@ -231,7 +231,7 @@ test('the voice choice: none by default, behind the switch, and in the estimate 
   page = (await get(`/productions/${id}`)).text;
   assert.match(page, /<option value="Ashley" selected>Ashley: a warm, natural woman<\/option>/);
   assert.match(page, new RegExp(`and a voice of ${chars} characters \\(Ashley, inworld/tts-2, under \\$0\\.01\\)`), 'the generate card\'s cost line');
-  assert.match(page, new RegExp(`I approve spending about \\$${est.usd.toFixed(2)}`));
+  assert.match(page, new RegExp(`About <b>\\$${est.usd.toFixed(2)}</b> on Cloudflare`));
 
   const silent = draft({ ...sc, voice: [] });
   assert.match(msg(await post(`/productions/${silent}/voice`, { voice: 'Ashley' })), /no voice lines/);
@@ -247,6 +247,11 @@ test('a video with a voice: the voice build first, then the video with the lines
   await post(`/productions/${id}/voice`, { voice: 'Ashley' });
   builds.length = 0;
   assert.match(msg(await post(`/productions/${id}/generate`, { confirm: '1' })), /Started/);
+  // The pictures first; the voice is made with the clips, after the yes (test/two-step.test.js).
+  await until(() => ['pictures', 'error'].includes(production.get(id).status));
+  assert.equal(production.get(id).voice, null, 'no voice is paid before the yes');
+  builds.length = 0;
+  assert.match(msg(await post(`/productions/${id}/clips`, { confirm: '1' })), /Making the clips/);
   await until(() => ['done', 'error'].includes(production.get(id).status));
   const p = production.get(id);
   assert.equal(p.status, 'done', p.error || '');
@@ -287,8 +292,10 @@ test('a voice too long stops before the video is paid for; a failed video build 
   const id = draft(sc);
   await post(`/productions/${id}/voice`, { voice: 'Ashley' });
   fake.voice['line-2.reference'] = long;
-  builds.length = 0;
   await post(`/productions/${id}/generate`, { confirm: '1' });
+  await until(() => ['pictures', 'error'].includes(production.get(id).status));
+  builds.length = 0;
+  await post(`/productions/${id}/clips`, { confirm: '1' });
   await until(() => ['done', 'error'].includes(production.get(id).status));
   let p = production.get(id);
   assert.equal(p.status, 'error');
@@ -300,7 +307,11 @@ test('a voice too long stops before the video is paid for; a failed video build 
   fake.voice['line-2.reference'] = untagged;
   fake.failVideo = true;
   builds.length = 0;
+  // Starting again keeps the pictures (no build for them) and waits for the yes again.
   await post(`/productions/${id}/generate`, { confirm: '1' });
+  await until(() => ['pictures', 'error'].includes(production.get(id).status));
+  assert.equal(production.get(id).status, 'pictures', production.get(id).error || '');
+  await post(`/productions/${id}/clips`, { confirm: '1' });
   await until(() => ['done', 'error'].includes(production.get(id).status));
   p = production.get(id);
   assert.match(p.error, /a test failure/);
@@ -310,6 +321,8 @@ test('a voice too long stops before the video is paid for; a failed video build 
   fake.failVideo = false;
   builds.length = 0;
   await post(`/productions/${id}/generate`, { confirm: '1' });
+  await until(() => ['pictures', 'error'].includes(production.get(id).status));
+  await post(`/productions/${id}/clips`, { confirm: '1' });
   await until(() => ['done', 'error'].includes(production.get(id).status));
   p = production.get(id);
   assert.equal(p.status, 'done', p.error || '');
