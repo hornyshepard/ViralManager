@@ -14,6 +14,7 @@ import * as adapt from './adapt.js';
 import * as social from './social-accounts.js';
 import { teamChoices } from './decisions.js';
 import { writeRemixes, REMIX_AXES, REMIX_ORDER } from './prompts/radar-adapt.js';
+import * as originality from './originality.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS remix_sets (
   id INTEGER PRIMARY KEY, radar_item_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', error TEXT,
@@ -113,8 +114,9 @@ export function start(id, userId, { note = '', accountId = null } = {}) {
   });
 }
 
-// Writes the set: one Claude call. The set before it goes in too, so "Try again" moves on from it.
-export async function write(setId, { crowd = '' } = {}) {
+// Writes the set: one Claude call. The set before it goes in too, so "Try again" moves on from it, and so does who
+// already uses the format (lib/originality.js, free), so the remixes move away from them.
+export async function write(setId) {
   const s = get(setId);
   if (!s || s.status !== 'pending') return;
   try {
@@ -127,7 +129,7 @@ export async function write(setId, { crowd = '' } = {}) {
     const audience = await audienceFor(account?.id ?? null);
     const remixes = await trace.context({ task: 'remix', ref_id: item.id }, () => writeRemixes({ item, analysis: a, brand: brandText(), pack: pack && !pack.failed ? pack : null,
       audience: audience.text, account: account?.name || null, references: references(item), note: s.note, earlier: json(before?.remixes, []) || [],
-      teamChoices: teamChoices(), crowd, today: today() }));
+      teamChoices: teamChoices(), crowd: originality.crowdLine(originality.formatCrowd(item)), today: today() }));
     if (!remixes.length) throw new Error('Claude wrote no remix. Try again.');
     run(`UPDATE remix_sets SET status = 'done', error = NULL, remixes = ?, mode = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?`, JSON.stringify(remixes), modes.claude, s.id);
   } catch (e) {

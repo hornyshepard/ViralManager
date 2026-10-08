@@ -13,6 +13,7 @@ import * as ideas from '../lib/ideas.js';
 import * as conceptProduction from '../lib/concept-production.js';
 import * as shelf from '../lib/radar-archive.js';
 import * as remix from '../lib/remix.js';
+import * as originality from '../lib/originality.js';
 import * as adapt from '../lib/adapt.js';
 import { PLAN_USD } from '../lib/parts.js';
 import { spawn } from '../lib/jobs.js';
@@ -139,11 +140,22 @@ function originalTab(d) {
 // Three remixes on three axes, each with what it keeps from the trend, what is new, for whom and why now. "Use" writes
 // its plan in the chat (it saves itself and shows under Plans); "Try again" writes three new ones from a note.
 const usd = n => `about $${Number(n).toFixed(2)}`;
+
+// How original it is (lib/originality.js, free): a chip, and the proof under it. A precedent to read, never a block.
+const MORE = 6;
+const freshChip = c => (c ? chip(originality.TONES[c.key], c.label) : '');
+const proofList = c => html`${c.saves?.length ? html`<p class="fb-proof"><b>In the Radar:</b> ${c.saves.slice(0, MORE).map((s, k) => html`${k ? ', ' : ''}<a href="/radar/${s.id}">#${s.id}${s.author ? ` ${s.author}` : ''} · ${s.format}</a>`)}${c.saves.length > MORE ? ` and ${c.saves.length - MORE} more` : ''}.</p>` : ''}
+  ${c.ads?.length ? html`<p class="fb-proof"><b>In the Ads library:</b> ${c.ads.slice(0, MORE).map(x => `${x.brand}, “${x.title}”`).join(' · ')}${c.ads.length > MORE ? ` and ${c.ads.length - MORE} more` : ''}.</p>` : ''}`;
+const formatLine = f => html`<div class="fb-format">
+  <p><span class="fb-sec">The trend's format</span> ${freshChip(f)} <span class="fb-sec">${f.brands.length ? `${f.brands.length === 1 ? '1 brand already uses it' : `${f.brands.length} brands already use it`}` : 'No brand in the Radar or the Ads library uses it yet'}.</span></p>
+  ${f.brands.length ? html`<details class="fb-remix-why"><summary>Who uses it</summary><p class="fb-proof">${f.brands.slice(0, 12).join(', ')}${f.brands.length > 12 ? ', …' : ''}${f.categories.length ? html` <span class="fb-sec">(Ads library: ${f.categories.join(', ')})</span>` : ''}</p>${proofList(f)}</details>` : ''}</div>`;
+
 function remixCard(d, s, x, k, { busy, plan }) {
   const used = s.used.some(u => u.k === k);
   const axis = remix.REMIX_AXES[x.axis]?.label || x.axis;
+  const c = d.fresh?.remix.get(`${s.id}-${k}`) || null;
   return html`<li class="card fb-remix" id="remix-${s.id}-${k}">
-    <p>${chip(used ? 'ok' : '', used ? `${axis} · used` : axis)}</p>
+    <p class="fb-chips">${chip(used ? 'ok' : '', used ? `${axis} · used` : axis)}${freshChip(c)}</p>
     <h3>${x.title}</h3>
     ${x.hook ? html`<p class="fb-remix-hook">“${x.hook}”</p>` : ''}
     <dl>
@@ -152,11 +164,12 @@ function remixCard(d, s, x, k, { busy, plan }) {
       ${x.for_whom ? html`<div><dt>For</dt><dd>${x.for_whom}</dd></div>` : ''}
       ${x.why_now ? html`<div><dt>Why now</dt><dd>${x.why_now}</dd></div>` : ''}
     </dl>
-    ${x.avoids || x.from ? html`<details class="fb-remix-why"><summary>Why it is not a copy</summary>
+    ${x.avoids || x.from || c?.why.length ? html`<details class="fb-remix-why"><summary>How original it is</summary>
+      ${(c?.why || []).map(w => html`<p>${w}</p>`)}${c ? proofList(c) : ''}
       ${x.avoids ? html`<p><b>Not:</b> ${x.avoids}</p>` : ''}${x.from ? html`<p><b>Built on:</b> ${x.from}</p>` : ''}</details>` : ''}
     <div class="fb-remix-act">${used ? (plan?.n !== null && plan?.n !== undefined ? html`<a class="button quiet" href="/ideas/${d.i.id}?tab=plan#plan-a${plan.n}">See its plan</a>`
       : html`<span class="fb-sec">${busy ? 'Vetto is writing its plan.' : html`Its plan is in <a href="/radar/${d.i.id}#chat">the chat</a>.`}</span>`)
-      : html`<form method="post" action="/ideas/${d.i.id}/remix/${s.id}/use"><input type="hidden" name="k" value="${k}"><button type="submit" ${busy ? raw('disabled') : ''}>Use</button></form>`}</div>
+      : html`<form method="post" action="/ideas/${d.i.id}/remix/${s.id}/use"><input type="hidden" name="k" value="${k}"><button type="submit" ${busy ? raw('disabled') : ''}>${c?.key === 'everyone' ? 'Use anyway' : 'Use'}</button></form>`}</div>
   </li>`;
 }
 
@@ -178,6 +191,7 @@ function remixSection(d, { nextStarts = false } = {}) {
   const earlier = d.remixSets.slice(1).filter(x => x.status === 'done' && x.remixes.length);
   return html`<section class="fb-remixes" id="remix" aria-labelledby="h-remix">
     <div class="fb-sec-head"><h2 id="h-remix">Remixes ${info('remix', 'What is a remix?', "Each one keeps the trend's format, sound and layout, and changes one thing: the brand's story, an odd mix, or the audience. You pick one.")}</h2></div>
+    ${d.fresh ? formatLine(d.fresh.format) : ''}
     ${!s ? html`<div class="card fb-empty"><p>Three ways to make this trend ours, never a copy: the brand, an odd mix, the audience.</p>
         ${nextStarts ? '' : html`<form method="post" action="/ideas/${d.i.id}/remix"><button type="submit">Remix it · ${usd(remix.REMIX_USD)}</button></form>`}</div>`
     : s.status === 'pending' ? html`<div class="card fb-wait">${working({ step: s.note ? 'writing 3 new remixes from your note' : 'writing 3 remixes', since: s.created_at, cost: remix.REMIX_USD })}</div>`
@@ -196,7 +210,8 @@ function planTab(d, step = {}) {
   const head = remixes ? html`<div class="fb-sec-head"><h2>Plans</h2></div>` : '';
   const list = d.plans.length ? html`${head}<ul class="card fb-plans">${d.plans.map(p => html`<li id="plan-${p.key}">
       <div style="min-width:0"><h3 class="fb-clip2" title="${p.title}">${p.title}</h3>
-        <p class="fb-meta">${[p.how && `Made with: ${p.how}`, p.goal && `Goal: ${goal(p.goal)}`, p.material ? `Needs: ${p.what}` : '', p.unsaved ? 'In the chat, not saved yet' : ''].filter(Boolean).join(' · ')}</p></div>
+        <p class="fb-meta">${[p.how && `Made with: ${p.how}`, p.goal && `Goal: ${goal(p.goal)}`, p.material ? `Needs: ${p.what}` : '', p.unsaved ? 'In the chat, not saved yet' : ''].filter(Boolean).join(' · ')}</p>
+        ${p.fresh ? html`<p class="fb-plan-fresh">${freshChip(p.fresh)}${p.fresh.why.length ? html` <span class="fb-meta">${p.fresh.why.join(' ')}</span>` : ''}</p>` : ''}</div>
       <div class="acts">${p.made.length ? html`<span class="made" aria-label="Made from it: ${p.made.map(x => `#${x.id}`).join(', ')}">${p.made.slice(0, 4).map(x => {
           const piece = d.pieces.find(y => y.id === x.id);
           return piece ? html`<a href="/productions/${x.id}" title="#${x.id}">${pieceView(piece, { small: true, id: false })}</a>` : '';

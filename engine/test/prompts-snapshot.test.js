@@ -194,7 +194,7 @@ const REMIX_ANSWER = { remixes: [
 const REMIX_ARGS = { item: ITEM, analysis: ANALYSIS, brand: BRAND, pack: PACK, today: 'Thursday, 8 October 2026' };
 snap('remixes', () => radarAdapt.writeRemixes({ ...REMIX_ARGS, audience: 'No audience sheet yet: start from the ICP and Audience notes in the brand notes above.\n- Meme account, for whom: students 18-24',
   account: 'Meme', references: [{ id: 72, author: 'Zgeginho', format: 'Bigger-Than-Life Chart', line: 'A tiny thing drawn as a huge chart.' }, { id: 39, author: 'NS', format: 'Ask The Stranger Next To You', line: '' }],
-  teamChoices: '- Dumitru kept the silent version' }), [REMIX_ANSWER]);
+  teamChoices: '- Dumitru kept the silent version', crowd: '4 brands already use this format (NS, Fristi, Uber Eats, Wolt): stay away from what they did.' }), [REMIX_ANSWER]);
 snap('remixes-try-again', () => radarAdapt.writeRemixes({ ...REMIX_ARGS, pack: OWN_PACK, analysis: { ...ANALYSIS, parts: ANALYSIS_ANSWER.parts }, note: 'stranger; for people over 30',
   earlier: radarAdapt.cleanRemixes(REMIX_ANSWER) }), [REMIX_ANSWER.remixes]);
 

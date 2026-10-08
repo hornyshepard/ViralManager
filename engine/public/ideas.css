@@ -222,7 +222,11 @@
 .fb-remixes .fb-sec-head h2 .info { margin-left: var(--g-half); vertical-align: middle; }
 .fb-remix-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--g3); }
 .fb-remix { display: flex; flex-direction: column; align-items: stretch; gap: var(--g2); padding: var(--g3); min-width: 0; }
-.fb-remix > p:first-child { display: flex; }
+.fb-chips { display: flex; flex-wrap: wrap; gap: var(--g1); }
+.fb-format { display: grid; gap: var(--g-half); }
+.fb-format > p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); }
+.fb-proof { font: var(--t-14); overflow-wrap: anywhere; }
+.fb-plan-fresh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); margin-top: var(--g-half); }
 .fb-remix h3, .fb-remix-hook { overflow-wrap: anywhere; }
 .fb-remix-hook { font: var(--t-20); }
 .fb-remix dl { display: grid; gap: var(--g1); margin: 0; }
