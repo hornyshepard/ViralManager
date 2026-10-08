@@ -261,6 +261,22 @@ function outputsView(p) {
 
 // The checks of the finished videos (lib/qa.js), with the contact sheet. They never block anything.
 const CHECK = { pass: 'ok', warn: 'warn', fail: 'bad', info: 'muted' };
+// The words on screen (lib/textcheck.js through production.screenTextOf): mistakes with a suggested fix, then what the team
+// did so far, as information. Hints only: the team fixes the words or uses the piece as it is. A finished video also says
+// how its words were checked when it was rendered.
+export function textView(p) {
+  const { warnings, hints } = production.screenTextOf(p);
+  const atRender = json(p.qa, null)?.text;
+  return html`<section class="card" id="text-check"><div class="card-head"><h2>Text check</h2>
+    <span class="pill ${warnings.length ? 'warn' : 'ok'}">${warnings.length ? `${warnings.length} hint${warnings.length > 1 ? 's' : ''}` : 'clear'}</span></div>
+    ${warnings.length ? html`<ul class="small">${warnings.map(w => html`<li><b>${w.where}:</b> ${w.issues.join('; ')}.${w.fix ? html` <span class="muted">Suggested: “${w.fix}”</span>` : ''}${w.source === 'proofread' ? html` <span class="muted">(proofread)</span>` : ''}</li>`)}</ul>
+      <p class="small muted">Technical hints on the words a viewer reads: fix them, or use it anyway. You decide.</p>`
+    : html`<p class="small muted">No typo or broken sentence found in the words on screen.</p>`}
+    ${hints.length ? html`<details class="small"><summary>${hints.length} precedent${hints.length > 1 ? 's' : ''} (information)</summary><ul class="plain muted">${hints.map(h => html`<li>${h.issues.join('; ')}</li>`)}</ul></details>` : ''}
+    ${atRender && !atRender.error ? html`<p class="small muted">When it was rendered: ${atRender.warnings?.length ? `${atRender.warnings.length} hint${atRender.warnings.length > 1 ? 's' : ''} on its words` : 'its words were clear'}.</p>` : ''}
+  </section>`;
+}
+
 // The layout pre-flight (lib/layout.js): technical hints on where the words and pictures land, each with a fix. They
 // never stop anything: the team fixes them or uses the piece as it is.
 function layoutView(p, hints) {
@@ -501,7 +517,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
         ${blocking.length ? html`<ul class="small bad-text">${blocking.map(x => html`<li>${x}</li>`)}</ul>` : ''}
         ${warnings.length ? html`<details><summary class="small">${warnings.length} copy and realism check${warnings.length > 1 ? 's' : ''} (warnings: read them before generating)</summary><ul class="small muted">${warnings.map(x => html`<li>${x}</li>`)}</ul></details>` : ''}
       </section>
-      ${sc?.locked ? layoutView(p, hints) : ''}
+      ${sc?.locked ? html`${layoutView(p, hints)}${textView(p)}` : ''}
       ${voiceCard(p, sc)}
       ${sc && ['draft', 'error'].includes(p.status) && !waiting && p.script_status === 'done' ? html`<section class="card"><h2>Generate the video</h2>
         <p>About <b>${usd(est.usd)}</b> on Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video with its own sound (Seedance 2.0 Mini at 720p, ${usd(production.RATES.second)}/s; Cloudflare lists no extra charge for the sound; every shot is paid for at least ${shotlist.BILLED_MIN} s)${est.characters ? html`, and a voice of ${est.characters} characters (${p.voice_id}, inworld/tts-2, ${voiceCost(est.voiceUsd)})` : ''}. It renders at 1080×1920.
@@ -523,7 +539,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
           <p>${overlay.cta ? html`<b>End card:</b> ${overlay.cta} · ` : ''}<b>Caption:</b> ${overlay.caption || '–'}</p>
           ${overlay.fit_note ? html`<p class="small warn-text">${overlay.fit_note}</p>` : ''}` : ''}
       </section>
-      ${overlay && ['upload', 'variant'].includes(p.kind) ? layoutView(p, hints) : ''}`}
+      ${overlay && ['upload', 'variant'].includes(p.kind) ? html`${layoutView(p, hints)}${textView(p)}` : ''}`}
     ${ad?.from === 'concept' ? conceptBrief(ad) : ad?.from === 'ad' ? adBrief(p, ad) : ad ? briefView(ad) : ''}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
       ${admin && !busy ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this production and its files</button></form>` : ''}</section>

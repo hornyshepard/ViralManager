@@ -40,6 +40,7 @@ import * as clean from './clean.js';
 import { recordOverride } from './overrides.js';
 import { FONT_FILES, isLook, pieceLook } from './text-looks.js';
 import * as layout from './layout.js';
+import * as textcheck from './textcheck.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -726,12 +727,31 @@ export const songVideo = p => json(p?.outputs, []).find(o => o.kind === 'video' 
 export const expectFor = (p, o) => ({ duration: lengthOf(p) || null, still: stillOf(p) !== null,
   sound: Boolean(o.song) || p.kind === 'generate' || (p.upload_kind === 'video' && json(p.upload_meta, {}).audio === true) || (json(p.layers, []) || []).some(l => l.sound) });
 
+// ---------------------------------------------------------------- the words on screen (lib/textcheck.js, vetto-brand's)
+// Mistakes, each with a suggested fix, and precedents as information: hints, never a block. A page reads them without
+// waiting (screenTextOf: the local checks, plus Claude's proofread once it is known for these exact words; when it is not,
+// textcheck starts it once in the background, cached by the words). Every render checks the words it drew the same way
+// and keeps the answer with its checks (qa.text), so the page shows what the video was made with. A render never waits
+// for Claude.
+const textCtx = p => ({ branding: p.branding, campaign: Boolean(p.ad_set_id), ref: p.id });
+export const screenTextOf = p => textcheck.screenText(textcheck.itemsOfProduction(p), textCtx(p));
+function checkText(p) {
+  try {
+    const t = screenTextOf(p);
+    return { warnings: t.warnings, hints: t.hints, at: new Date().toISOString() };
+  } catch (e) {
+    log(p.id, 'text check', e.message);
+    return { error: e.message };
+  }
+}
+
 // Checks the videos among `outputs` (only the file `only` when given, keeping the earlier results) and makes the contact
 // sheet of the video without the song when there is none yet. Returns the outputs, with the sheet, and the qa record.
 async function checkVideos(p, outputs, { only = null } = {}) {
   const before = only ? json(p.qa, {}) || {} : {};
-  const record = { videos: { ...(before.videos || {}) }, sheet: before.sheet || null };
+  const record = { videos: { ...(before.videos || {}) }, sheet: before.sheet || null, ...(before.text ? { text: before.text } : {}) };
   let out = [...outputs];
+  if (!only) record.text = checkText(p);
   try {
     for (const o of out.filter(x => x.kind === 'video' && (!only || x.file === only))) {
       const file = path.join(UPLOAD_DIR, o.file);
