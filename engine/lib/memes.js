@@ -51,10 +51,11 @@ export const clipUsd = () => r2(SECONDS * production.RATES.second);
 const WRITE_PER_MEME = 0.035;
 const WRITE_BASE = 0.02;
 export function writeEstimate(n) {
-  const r = one(`SELECT SUM(cost_usd) AS usd, SUM(items) AS items, COUNT(*) AS calls FROM (SELECT cost_usd, items FROM generations
+  const r = one(`SELECT SUM(cost_usd) AS usd, SUM(items) AS items FROM (SELECT cost_usd, items FROM generations
     WHERE task = 'memes' AND cost_usd IS NOT NULL AND items > 0 ORDER BY id DESC LIMIT 10)`);
-  if (modes.claude === 'demo') return 0;
   if (r?.items) return r2(Math.max(0.01, (r.usd / r.items) * n));
+  // Claude in demo mode writes for free.
+  if (modes.claude === 'demo') return 0;
   return r2(WRITE_BASE + WRITE_PER_MEME * n);
 }
 // What a batch of n costs, said before it starts: now (the pictures and the writing) and after the yes (the clips, at most).
@@ -169,6 +170,8 @@ function history(accountId) {
 // runs one build after the other anyway, and the page shows the memes advance one by one.
 let chain = Promise.resolve();
 const enqueue = fn => { const p = chain.then(fn); chain = p.catch(() => {}); return p; };
+// Settles once every job on the meme line so far is finished (for tests and a careful shutdown).
+export const idle = () => chain;
 const queued = new Set();
 let writer = writeMemes;
 // Tests hand in their own writer (the Claude call), to count it.

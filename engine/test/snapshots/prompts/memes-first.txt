@@ -1,0 +1,502 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+Write 6 food memes for a TikTok account that posts memes with no person on camera (the Meme account). Each meme is one 8-second vertical video: one real-looking phone shot of food and everyday things, with the meme's words on top in TikTok's own text. The account carries no brand: no FeedMe name, colours, app or logo in the picture, the words or the caption. It talks to the people in the rulebook's ICP.
+How a meme works here:
+- The joke is the words and the picture together: a moment the viewer has lived, in their own words, lowercase and dry. The picture is the setting or the punchline, not an illustration of the words.
+- Words: 1 or 2 on-screen texts. One text stays for the whole 8 s; two are a setup (from 0.1 s to about 3.5 s) and a payoff (from about 3.7 s to the end). At most 12 words each, at most one emoji, no hashtags, no question to the viewer.
+- Each meme takes a different moment and a different format. Formats to start from, or use another: "pov: …", "me when …", the food or the object as the one who feels it ("the last fry knowing …"), "nobody: / me at 2am: …", "my bank account watching me …", "things that just make sense: …", a rating or a ranking in one line.
+- The picture: one place in its one light, the food and 3-4 everyday objects, and nothing else: the food and the things are the only subjects, with no person, hand or animal anywhere. No screen and no packaging with words. Real food at true size, not styled. The words go in the top third, so that part of the frame stays calm: a wall, a ceiling, a window.
+- The clip: one small, true motion of the food or the place for the whole 8 s (steam rising, sauce sliding, a fridge light flickering, rain running down the window), with one camera move. Nothing appears or disappears.
+
+Return a JSON object with key memes: an array of 6 objects with keys: title (a short name), situation (the lived moment, a few words), format (the format used), beats (array of 1-2 {start, end, text}: the on-screen texts in order, seconds between 0 and 8), caption (the post caption, under 100 characters plus at most 3 hashtags, no brand),
+locked ({capture ("handheld": a phone in a hand, or "propped": a phone propped on a surface), light (the one light source and its direction), cast (an empty array), scene: {place, palette (the place's own colours), props (array of 3-4 ordinary objects in view)}, food: array of 1-3 {name, look (a noun phrase a model can repeat)}}),
+shot ({action (what the camera sees, never text), opening (the first instant only, for the first frame: what is where, in which framing and light; the food in the lower two thirds, the top third calm for the words), camera (the framing and exactly one move: handheld, static, push-in, pull-back, pan, follow, tilt; with one speed word: slow, gentle, subtle, fast), prompt (the motion only, at most 20 words: which locked food or object moves, how much and how fast; one action; say what is there, never "no" plus an object; plain words), end_state (the last instant: where each thing is)}).
+=== result ===
+[
+  {
+    "title": "Last fry",
+    "situation": "the last fry",
+    "format": "the object knows",
+    "script": {
+      "framework": "setup-payoff",
+      "duration": 8,
+      "hook": "the last fry knowing i'm about to share it",
+      "beats": [
+        {
+          "start": 0.1,
+          "end": 7.9,
+          "text": "the last fry knowing i'm about to share it",
+          "style": "white"
+        }
+      ],
+      "voice": [],
+      "locked": {
+        "capture": "propped",
+        "light": "a desk lamp from the left",
+        "cast": [],
+        "food": [
+          {
+            "name": "fries",
+            "look": "a few fries in a paper bag"
+          }
+        ],
+        "scene": {
+          "place": "a desk at night",
+          "palette": "yellow light, grey",
+          "props": [
+            "a mug",
+            "a charger cable",
+            "a notebook"
+          ]
+        }
+      },
+      "shots": [
+        {
+          "start": 0,
+          "end": 8,
+          "action": "the last fry tips over",
+          "opening": "a paper bag of fries on a desk, the top third a plain wall",
+          "camera": "medium shot, slow push-in",
+          "emotion": "",
+          "prompt": "the last fry slowly tips over the edge of the bag",
+          "end_state": "the fry lies on the desk",
+          "uses": [
+            "fries"
+          ]
+        }
+      ],
+      "prompt": "",
+      "caption": "every time #foodmemes",
+      "cta": "",
+      "kb_refs": []
+    }
+  },
+  {
+    "title": "Fridge",
+    "situation": "",
+    "format": "",
+    "script": {
+      "framework": "setup-payoff",
+      "duration": 8,
+      "hook": "pov: you said you'd cook",
+      "beats": [
+        {
+          "start": 0.1,
+          "end": 3.5,
+          "text": "pov: you said you'd cook",
+          "style": "white"
+        },
+        {
+          "start": 3.7,
+          "end": 7.9,
+          "text": "the fridge:",
+          "style": "white"
+        }
+      ],
+      "voice": [],
+      "locked": {
+        "capture": "handheld",
+        "light": "the fridge light",
+        "cast": [],
+        "food": [
+          {
+            "name": "lemon",
+            "look": "half a lemon"
+          }
+        ],
+        "scene": {
+          "place": "an open fridge",
+          "palette": "",
+          "props": [
+            "a jar",
+            "a lemon",
+            "a shelf"
+          ]
+        }
+      },
+      "shots": [
+        {
+          "start": 0,
+          "end": 8,
+          "action": "the light flickers",
+          "opening": "",
+          "camera": "static",
+          "emotion": "",
+          "prompt": "the fridge light flickers once",
+          "end_state": "",
+          "uses": [
+            "lemon"
+          ]
+        }
+      ],
+      "prompt": "",
+      "caption": "",
+      "cta": "",
+      "kb_refs": []
+    }
+  }
+]
+=== demo result ===
+[
+  {
+    "title": "Last fry",
+    "situation": "the last fry in the bag",
+    "format": "the object knows",
+    "script": {
+      "framework": "setup-payoff",
+      "duration": 8,
+      "hook": "[demo] the last fry knowing i'm about to share it",
+      "beats": [
+        {
+          "start": 0.1,
+          "end": 7.9,
+          "text": "[demo] the last fry knowing i'm about to share it",
+          "style": "white"
+        }
+      ],
+      "voice": [],
+      "locked": {
+        "capture": "propped",
+        "light": "one warm desk lamp from the left",
+        "cast": [],
+        "food": [
+          {
+            "name": "fries",
+            "look": "a few thick-cut fries left in an open paper bag"
+          }
+        ],
+        "scene": {
+          "place": "a desk with lecture notes at night",
+          "palette": "warm yellow light, grey and white",
+          "props": [
+            "a mug",
+            "a phone charger cable",
+            "a folded tea towel"
+          ]
+        }
+      },
+      "shots": [
+        {
+          "start": 0,
+          "end": 8,
+          "action": "the last fry slowly tips over the edge of the bag",
+          "opening": "[demo] a few thick-cut fries left in an open paper bag on a desk with lecture notes at night, the top third a plain wall",
+          "camera": "medium shot, slow push-in",
+          "emotion": "",
+          "prompt": "the last fry slowly tips over the edge of the bag",
+          "end_state": "[demo] a few thick-cut fries left in an open paper bag, a little closer",
+          "uses": [
+            "fries"
+          ]
+        }
+      ],
+      "prompt": "",
+      "caption": "the last fry knowing i'm about to share it #foodmemes",
+      "cta": "",
+      "kb_refs": []
+    }
+  },
+  {
+    "title": "Fridge",
+    "situation": "cooking this week",
+    "format": "pov",
+    "script": {
+      "framework": "setup-payoff",
+      "duration": 8,
+      "hook": "[demo] pov: you said you'd cook this week",
+      "beats": [
+        {
+          "start": 0.1,
+          "end": 7.9,
+          "text": "[demo] pov: you said you'd cook this week",
+          "style": "white"
+        }
+      ],
+      "voice": [],
+      "locked": {
+        "capture": "propped",
+        "light": "one warm desk lamp from the left",
+        "cast": [],
+        "food": [
+          {
+            "name": "lemon",
+            "look": "one half lemon on an empty fridge shelf"
+          }
+        ],
+        "scene": {
+          "place": "an open student fridge, almost empty",
+          "palette": "warm yellow light, grey and white",
+          "props": [
+            "a mug",
+            "a phone charger cable",
+            "a folded tea towel"
+          ]
+        }
+      },
+      "shots": [
+        {
+          "start": 0,
+          "end": 8,
+          "action": "the fridge light flickers once, softly",
+          "opening": "[demo] one half lemon on an empty fridge shelf on an open student fridge, almost empty, the top third a plain wall",
+          "camera": "medium shot, slow push-in",
+          "emotion": "",
+          "prompt": "the fridge light flickers once, softly",
+          "end_state": "[demo] one half lemon on an empty fridge shelf, a little closer",
+          "uses": [
+            "lemon"
+          ]
+        }
+      ],
+      "prompt": "",
+      "caption": "pov: you said you'd cook this week #foodmemes",
+      "cta": "",
+      "kb_refs": []
+    }
+  },
+  {
+    "title": "Noodles 2am",
+    "situation": "hungry at 2am",
+    "format": "me when",
+    "script": {
+      "framework": "setup-payoff",
+      "duration": 8,
+      "hook": "[demo] me at 2am pretending i'm not hungry",
+      "beats": [
+        {
+          "start": 0.1,
+          "end": 7.9,
+          "text": "[demo] me at 2am pretending i'm not hungry",
+          "style": "white"
+        }
+      ],
+      "voice": [],
+      "locked": {
+        "capture": "propped",
+        "light": "one warm desk lamp from the left",
+        "cast": [],
+        "food": [
+          {
+            "name": "noodles",
+            "look": "a cup of instant noodles with steam rising"
+          }
+        ],
+        "scene": {
+          "place": "a dim kitchen counter by a window",
+          "palette": "warm yellow light, grey and white",
+          "props": [
+            "a mug",
+            "a phone charger cable",
+            "a folded tea towel"
+          ]
+        }
+      },
+      "shots": [
+        {
+          "start": 0,
+          "end": 8,
+          "action": "steam rises slowly from the noodle cup",
+          "opening": "[demo] a cup of instant noodles with steam rising on a dim kitchen counter by a window, the top third a plain wall",
+          "camera": "medium shot, slow push-in",
+          "emotion": "",
+          "prompt": "steam rises slowly from the noodle cup",
+          "end_state": "[demo] a cup of instant noodles with steam rising, a little closer",
+          "uses": [
+            "noodles"
+          ]
+        }
+      ],
+      "prompt": "",
+      "caption": "me at 2am pretending i'm not hungry #foodmemes",
+      "cta": "",
+      "kb_refs": []
+    }
+  },
+  {
+    "title": "Group order",
+    "situation": "the group chat never decides",
+    "format": "nobody / me",
+    "script": {
+      "framework": "setup-payoff",
+      "duration": 8,
+      "hook": "[demo] the group chat deciding where to eat:",
+      "beats": [
+        {
+          "start": 0.1,
+          "end": 7.9,
+          "text": "[demo] the group chat deciding where to eat:",
+          "style": "white"
+        }
+      ],
+      "voice": [],
+      "locked": {
+        "capture": "propped",
+        "light": "one warm desk lamp from the left",
+        "cast": [],
+        "food": [
+          {
+            "name": "pizza",
+            "look": "a cold slice of pizza on a paper plate"
+          }
+        ],
+        "scene": {
+          "place": "a living room table with four empty glasses",
+          "palette": "warm yellow light, grey and white",
+          "props": [
+            "a mug",
+            "a phone charger cable",
+            "a folded tea towel"
+          ]
+        }
+      },
+      "shots": [
+        {
+          "start": 0,
+          "end": 8,
+          "action": "the cheese on the slice slowly sags",
+          "opening": "[demo] a cold slice of pizza on a paper plate on a living room table with four empty glasses, the top third a plain wall",
+          "camera": "medium shot, slow push-in",
+          "emotion": "",
+          "prompt": "the cheese on the slice slowly sags",
+          "end_state": "[demo] a cold slice of pizza on a paper plate, a little closer",
+          "uses": [
+            "pizza"
+          ]
+        }
+      ],
+      "prompt": "",
+      "caption": "the group chat deciding where to eat: #foodmemes",
+      "cta": "",
+      "kb_refs": []
+    }
+  },
+  {
+    "title": "Exam week",
+    "situation": "exam week food",
+    "format": "tell me without telling me",
+    "script": {
+      "framework": "setup-payoff",
+      "duration": 8,
+      "hook": "[demo] tell me it's exam week without telling me",
+      "beats": [
+        {
+          "start": 0.1,
+          "end": 7.9,
+          "text": "[demo] tell me it's exam week without telling me",
+          "style": "white"
+        }
+      ],
+      "voice": [],
+      "locked": {
+        "capture": "propped",
+        "light": "one warm desk lamp from the left",
+        "cast": [],
+        "food": [
+          {
+            "name": "crackers",
+            "look": "a half-eaten pack of plain crackers"
+          }
+        ],
+        "scene": {
+          "place": "a desk under a lamp with highlighters",
+          "palette": "warm yellow light, grey and white",
+          "props": [
+            "a mug",
+            "a phone charger cable",
+            "a folded tea towel"
+          ]
+        }
+      },
+      "shots": [
+        {
+          "start": 0,
+          "end": 8,
+          "action": "the lamp hums and a crumb rolls off the pack",
+          "opening": "[demo] a half-eaten pack of plain crackers on a desk under a lamp with highlighters, the top third a plain wall",
+          "camera": "medium shot, slow push-in",
+          "emotion": "",
+          "prompt": "the lamp hums and a crumb rolls off the pack",
+          "end_state": "[demo] a half-eaten pack of plain crackers, a little closer",
+          "uses": [
+            "crackers"
+          ]
+        }
+      ],
+      "prompt": "",
+      "caption": "tell me it's exam week without telling me #foodmemes",
+      "cta": "",
+      "kb_refs": []
+    }
+  },
+  {
+    "title": "Rain",
+    "situation": "rain in Amsterdam",
+    "format": "things that just make sense",
+    "script": {
+      "framework": "setup-payoff",
+      "duration": 8,
+      "hook": "[demo] rain outside + soup inside",
+      "beats": [
+        {
+          "start": 0.1,
+          "end": 7.9,
+          "text": "[demo] rain outside + soup inside",
+          "style": "white"
+        }
+      ],
+      "voice": [],
+      "locked": {
+        "capture": "propped",
+        "light": "one warm desk lamp from the left",
+        "cast": [],
+        "food": [
+          {
+            "name": "soup",
+            "look": "a bowl of tomato soup with steam rising"
+          }
+        ],
+        "scene": {
+          "place": "a windowsill with rain on the glass",
+          "palette": "warm yellow light, grey and white",
+          "props": [
+            "a mug",
+            "a phone charger cable",
+            "a folded tea towel"
+          ]
+        }
+      },
+      "shots": [
+        {
+          "start": 0,
+          "end": 8,
+          "action": "rain runs down the window behind the bowl",
+          "opening": "[demo] a bowl of tomato soup with steam rising on a windowsill with rain on the glass, the top third a plain wall",
+          "camera": "medium shot, slow push-in",
+          "emotion": "",
+          "prompt": "rain runs down the window behind the bowl",
+          "end_state": "[demo] a bowl of tomato soup with steam rising, a little closer",
+          "uses": [
+            "soup"
+          ]
+        }
+      ],
+      "prompt": "",
+      "caption": "rain outside + soup inside #foodmemes",
+      "cta": "",
+      "kb_refs": []
+    }
+  }
+]

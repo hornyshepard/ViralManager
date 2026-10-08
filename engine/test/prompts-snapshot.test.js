@@ -25,6 +25,8 @@ globalThis.fetch = async (url, opts = {}) => {
 };
 
 const claude = await import('../lib/claude.js');
+// The meme batch's prompt is not on the facade (new code imports its owner's file directly, lib/prompts/README.md).
+const productionPrompts = await import('../lib/prompts/production.js');
 const { modes } = await import('../lib/config.js');
 after(() => { modes.claude = 'real'; });
 
@@ -209,6 +211,18 @@ snap('variants-style', variant('style', { count: 1, kind: 'photo' }), [BEATS_ANS
 snap('headlines-voucher', () => claude.writeHeadlines({ brand: BRAND, words: { headline: 'Dinner, decided', sub: 'one swipe', cta: 'Sign up', voucher: 10 }, ad: { primary_text: 'Swipe dishes nearby.' }, count: 3 }),
   [['Dinner, decided', { headline: '  One   swipe. Done. ', angle: 'short' }, { headline: 'Nobody picks? You do.' }, { headline: '' }]]);
 snap('headlines-none', () => claude.writeHeadlines({ brand: BRAND, words: { headline: 'Hungry?' }, count: 9 }), [{ headlines: [{ headline: 'Swipe.', angle: 'a' }] }]);
+// The daily meme batch (lib/memes.js): one shot each, no person (a cast written anyway is dropped), at most 2 texts.
+const MEME_ANSWER = { memes: [
+  { title: 'Last fry', situation: 'the last fry', format: 'the object knows', beats: [{ start: 0.1, end: 7.9, text: 'the last fry knowing i\'m about to share it' }], caption: 'every time #foodmemes',
+    locked: { capture: 'propped', light: 'a desk lamp from the left', cast: [{ name: 'Sam', look: 'a student' }], scene: { place: 'a desk at night', palette: 'yellow light, grey', props: ['a mug', 'a charger cable', 'a notebook'] }, food: [{ name: 'fries', look: 'a few fries in a paper bag' }] },
+    shot: { action: 'the last fry tips over', opening: 'a paper bag of fries on a desk, the top third a plain wall', camera: 'medium shot, slow push-in', prompt: 'the last fry slowly tips over the edge of the bag', end_state: 'the fry lies on the desk' } },
+  { title: 'Fridge', beats: [{ start: 0.1, end: 3.5, text: 'pov: you said you\'d cook' }, { start: 3.7, end: 7.9, text: 'the fridge:' }, { start: 4, end: 5, text: 'a third text, dropped' }],
+    locked: { capture: 'handheld', light: 'the fridge light', scene: { place: 'an open fridge', props: ['a jar', 'a lemon', 'a shelf'] }, food: [{ name: 'lemon', look: 'half a lemon' }] },
+    shot: { action: 'the light flickers', camera: 'static', prompt: 'the fridge light flickers once' } },
+  { title: 'No place', beats: [{ start: 0, end: 8, text: 'dropped: no place' }], locked: { food: [] }, shot: { prompt: 'x' } },
+] };
+snap('memes', () => productionPrompts.writeMemes({ n: 3, brand: BRAND, made: ['me at 2am pretending i\'m not hungry'], used: ['pov: the group chat decides'], skipped: ['rain + soup'], learnings: 'Lowercase won.' }), [MEME_ANSWER]);
+snap('memes-first', () => productionPrompts.writeMemes({ n: 9, brand: BRAND }), [MEME_ANSWER]);
 
 // ads (vetto-ads)
 snap('ads-winning', () => claude.suggestAds({ brand: BRAND, unit: 'THE SAVE: the silent chat\nPIECES: #41 video (finished), #42 picture', pieces: PIECES, claims: 'Say "nearby", never "fast".',

@@ -354,8 +354,7 @@ export async function writeMemes({ n = 3, brand = '', made = [], used = [], skip
   const r = await ask(`${RULEBOOK}
 ${brand}
 
-${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${teamBlock(choices)}
-Write ${count} food memes for a TikTok account that posts memes with no person on camera (the Meme account). Each meme is one ${d}-second vertical video: one real-looking phone shot of food and everyday things, with the meme's words on top in TikTok's own text. The account carries no brand: no FeedMe name, colours, app or logo in the picture, the words or the caption. It talks to the people in the rulebook's ICP.
+${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${choices ? `${teamBlock(choices).trim()}\n\n` : ''}Write ${count} food memes for a TikTok account that posts memes with no person on camera (the Meme account). Each meme is one ${d}-second vertical video: one real-looking phone shot of food and everyday things, with the meme's words on top in TikTok's own text. The account carries no brand: no FeedMe name, colours, app or logo in the picture, the words or the caption. It talks to the people in the rulebook's ICP.
 How a meme works here:
 - The joke is the words and the picture together: a moment the viewer has lived, in their own words, lowercase and dry. The picture is the setting or the punchline, not an illustration of the words.
 - Words: 1 or 2 on-screen texts. One text stays for the whole ${d} s; two are a setup (from 0.1 s to about 3.5 s) and a payoff (from about 3.7 s to the end). At most 12 words each, at most one emoji, no hashtags, no question to the viewer.
