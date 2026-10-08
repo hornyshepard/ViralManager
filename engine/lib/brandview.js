@@ -11,7 +11,7 @@
 export const GROUPS = [
   { id: 'shows', name: 'What our pieces show' },
   { id: 'are', name: 'Who we are', lede: 'What FeedMe is, and who it would be as a person.' },
-  { id: 'who', name: 'Who we talk to', lede: 'The people a piece speaks to, and the moments it talks about.' },
+  { id: 'who', name: 'Who we talk to', lede: 'The people a piece speaks to, what they like, and the moments it talks about.' },
   { id: 'sound', name: 'How we sound', lede: 'How our words read on screen and in captions.' },
   { id: 'look', name: 'How we look', lede: 'BLOB, recurring formats, colours, fonts and the end clip.' },
   { id: 'stop', name: 'Where we stop', lede: 'What we check before a piece goes out.' },
@@ -225,11 +225,18 @@ export function diffExample(label, before, after) {
   if (alike(b, a) >= 0.6) return [{ op: 'chg', label, text: a, parts: wordDiff(b, a) }];
   return [{ op: 'del', label, text: b }, { op: 'add', label, ...example(a) }];
 }
+// A new entry, as it will read: one row per line ("Who: 19, …" keeps "Who" as its label), its sources last.
+const LABELLED = /^(\p{Lu}[\p{L}]{1,11}):\s+(.+)$/u;
+export function newText(text) {
+  const { body, from } = splitSource(text);
+  const rows = paragraphs(body).map(l => { const m = LABELLED.exec(l); return m ? { op: 'add', label: m[1], text: m[2] } : { op: 'add', text: l }; });
+  return from.length ? [...rows, { op: 'ctx', text: `From: ${from.join(', ')}` }] : rows;
+}
 // Everything a suggestion changes in its entry (the entry's text, Yes and No), in that order.
 export function suggestionDiff(p, rule = null) {
   // A summary for the page: the new line, or how it differs from the one there now.
   if (p.kind === 'summary') return norm(rule?.summary) ? diffExample('', rule.summary, p.text).map(({ label, ...x }) => x) : [{ op: 'add', text: norm(p.text) }];
-  const text = norm(p.text) && norm(p.text) !== norm(rule?.rule) ? diffText(rule?.rule || '', p.text) : [];
+  const text = !rule ? newText(p.text) : norm(p.text) && norm(p.text) !== norm(rule.rule) ? diffText(rule.rule || '', p.text) : [];
   return [...text, ...diffExample('Yes', rule?.yes_example, p.yes_example), ...diffExample('No', rule?.no_example, p.no_example)];
 }
 // The suggestion's own label: where it comes from and how sure, in a few words.
