@@ -98,7 +98,7 @@ body.app { min-height: 100vh; min-height: 100dvh; }
 .nav-more[open] .chev, .sheet-more[open] .chev { transform: rotate(180deg); }
 .nav-more-menu { position: absolute; top: calc(100% + 14px); left: -20px; z-index: 30; width: 300px; display: flex; flex-direction: column; gap: 2px; padding: 8px;
   border-radius: var(--r-lg); background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow-pop);
-  backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); animation: pop .18s var(--ease-out); }
+  backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); animation: pop var(--dur-2) var(--ease-out); }
 .nav-more-menu p { margin: 6px 12px 4px; font-size: var(--fs-xs); color: var(--muted); }
 .nav-more-menu a { display: flex; flex-direction: column; justify-content: center; min-height: 60px; padding: 8px 12px; border-radius: 10px; color: var(--ink); text-decoration: none; transition: background-color .25s; }
 .nav-more-menu a strong { font-size: 15px; font-weight: 400; margin-bottom: 3px; }
@@ -127,18 +127,44 @@ body.app { min-height: 100vh; min-height: 100dvh; }
 .acct[open] .chev { transform: rotate(180deg); }
 .acct-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 30; min-width: 200px; display: flex; flex-direction: column; padding: 6px;
   border-radius: var(--r-lg); background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow-pop);
-  backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); animation: pop .18s var(--ease-out); }
+  backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); animation: pop var(--dur-2) var(--ease-out); }
 .acct-menu a, .acct-menu button.link { display: block; width: 100%; padding: 9px 12px; border-radius: 9px; text-align: left; font-size: var(--fs-base); color: var(--ink); text-decoration: none; }
 .acct-menu a:hover, .acct-menu button.link:hover { background: var(--hover); }
 .acct-menu form { margin: 4px 0 0; padding-top: 4px; border-top: 1px solid var(--line); }
 @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 
-/* live pages: a quiet note while work runs */
-.live-note { position: fixed; left: 50%; bottom: 16px; z-index: 45; display: flex; align-items: center; gap: 10px; transform: translateX(-50%);
-  padding: 8px 14px; border-radius: var(--r-pill); background: var(--glass); box-shadow: var(--shadow-2); font-size: var(--fs-sm); color: var(--muted);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); white-space: nowrap; }
-.live-note .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-.live-note button { font-size: var(--fs-sm); color: var(--ink); }
+/* live pages (public/fx/swap.js): a quiet glass note while work runs; the page updates in place under it.
+   The dot breathes in the brand colours while Vetto works, turns green when it is done, amber when it stopped. */
+.live-note { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 45; display: flex; align-items: center; gap: 10px;
+  max-width: calc(100vw - 32px); min-height: 36px; padding: 6px 16px; border-radius: var(--r-pill); translate: -50% 0;
+  background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow-2); font-size: var(--fs-sm); color: var(--muted);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); animation: note-in var(--dur-3) var(--ease-out);
+  transition: opacity var(--dur-2) ease, translate var(--dur-3) var(--ease-out); }
+.live-note[hidden] { display: none; }
+.live-note.leave { opacity: 0; translate: -50% 6px; }
+.live-note .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-note .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: conic-gradient(from 90deg, var(--v-spectrum), var(--v-red));
+  animation: breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+.live-note[data-tone="done"] .dot { background: var(--ok); animation: none; }
+.live-note[data-tone="stop"] .dot { background: var(--warn); animation: none; }
+.live-note[data-tone="done"] { color: var(--ink); }
+.live-note button { flex: none; min-height: 32px; font-size: var(--fs-sm); color: var(--ink); }
+@keyframes note-in { from { opacity: 0; translate: -50% 8px; } }
+@keyframes breathe { from { opacity: 1; } to { opacity: .35; } }
+
+/* What a live update brings in fades in; what it changes in place does not move. */
+.swap-in { animation: swap-in var(--dur-3) var(--ease-out); }
+@keyframes swap-in { from { opacity: 0; } }
+
+/* Page changes (View Transitions, same-origin navigations): the page crossfades while the bar stays still. Chrome, Edge
+   and Safari 18.2+; other browsers change pages as before. Off with reduced motion (below). */
+@view-transition { navigation: auto; }
+.header { view-transition-name: vetto-bar; }
+::view-transition-group(*) { animation-duration: var(--dur-page); animation-timing-function: var(--ease-out); }
+::view-transition-old(root) { animation: vt-out var(--dur-2) var(--ease-out) both; }
+::view-transition-new(root) { animation: vt-in var(--dur-page) var(--ease-out) both; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; } }
 
 /* demo mode: a small chip by the account, not a bar over every page */
 .demo-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--r-pill); font-size: 12px; color: var(--warn);
@@ -480,9 +506,9 @@ button.primary, .button.primary { position: relative; isolation: isolate; min-he
 /* A success message is a toast: it comes up from the bottom, stays 5 s, then leaves. Errors stay in the page. */
 .flash.ok { position: fixed; right: var(--s8); bottom: var(--s8); padding-right: var(--s5); z-index: 50; margin: 0; max-width: min(420px, calc(100vw - 32px));
   background: var(--ink); color: var(--white); box-shadow: var(--shadow-2);
-  animation: toast-in 400ms var(--ease-out), toast-out var(--dur-2) ease 4s forwards; }
+  animation: toast-in var(--dur-4) var(--ease-out), toast-out var(--dur-2) ease 4s forwards; }
 .flash.ok:hover { animation-play-state: paused; }
-.flash.ok.stays { animation: toast-in 400ms var(--ease-out); padding-right: 44px; }
+.flash.ok.stays { animation: toast-in var(--dur-4) var(--ease-out); padding-right: 44px; }
 .flash-x { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); min-height: 0; width: 28px; height: 28px; padding: 0; border: 0; background: none; color: inherit; font-size: 18px; opacity: .7; }
 .flash-x:hover { opacity: 1; }
 form.busy button { opacity: .6; pointer-events: none; }
@@ -582,7 +608,7 @@ form.busy button { opacity: .6; pointer-events: none; }
 .look-toast kbd { height: 20px; min-width: 0; font-size: 11px; }
 .look-toast.bad { color: var(--bad); background: var(--bad-bg); }
 .look-toast .t { flex: 1; }
-.live-note ~ .look-toast { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+body:has(> .live-note:not([hidden])) .look-toast { bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
 @media (hover: none) { .look-toast kbd { display: none; } }
 @media (max-width: 860px) { .look-toast { left: var(--s4); right: var(--s4); bottom: calc(var(--s4) + env(safe-area-inset-bottom, 0px)); max-width: none; } }
 
@@ -686,7 +712,7 @@ details.card[open] > summary { margin-bottom: var(--s4); }
   border-radius: var(--r-pill); background: var(--glass); box-shadow: var(--shadow-pop); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   font-size: var(--fs-sm); color: var(--muted); }
 .fx form[data-dirty]:not(.dirty) .save-bar { opacity: 0; transform: translateY(12px); pointer-events: none; }
-.fx .save-bar { transition: opacity .2s ease, transform .3s var(--ease-out); }
+.fx .save-bar { transition: opacity var(--dur-2) ease, transform var(--dur-3) var(--ease-out); }
 @media (max-width: 860px) { .doc-layout { grid-template-columns: 1fr; } .doc-toc { display: none; } }
 
 /* ---------------------------------------------------------------- Radar detail: the video and the note on the left, the reading on the right */
@@ -1101,8 +1127,8 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
     background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow-pop);
     backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%);
     max-height: calc(100svh - 90px); overflow: auto; overscroll-behavior: contain; opacity: 0; visibility: hidden; transform: translateY(-6px) scale(.98); transform-origin: 50% 0;
-    transition: opacity .3s ease, transform .45s var(--ease), visibility 0s linear .45s; }
-  .sheet.open { opacity: 1; visibility: visible; transform: none; transition: opacity .3s ease, transform .45s var(--ease), visibility 0s; }
+    transition: opacity var(--dur-3) ease, transform var(--dur-4) var(--ease), visibility 0s linear var(--dur-4); }
+  .sheet.open { opacity: 1; visibility: visible; transform: none; transition: opacity var(--dur-3) ease, transform var(--dur-4) var(--ease), visibility 0s; }
   .sheet h3 { margin: 10px 12px 6px; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
   .sheet a { display: flex; align-items: center; min-height: 44px; padding: 10px 12px; border-radius: 9px; font-size: 15px; text-decoration: none; }
   .sheet a[aria-current] { background: var(--hover); }
@@ -1157,6 +1183,13 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
   .fx [data-reveal] { opacity: 1; translate: none; transition: none; }
   .l-track { animation: none; }
   .l-card { position: static; }
+  /* page changes cut instead of crossfading; menus and notes fade in place; the working dot holds still */
+  @view-transition { navigation: none; }
+  .nav-more-menu, .acct-menu { animation: toast-fade var(--dur-2) ease; }
+  .live-note { animation: toast-fade var(--dur-2) ease; }
+  .live-note.leave { translate: -50% 0; }
+  .live-note .dot { animation: none; }
+  .l-hero-art::before { animation: none; }
 }
 @keyframes kt-fade { to { opacity: 1; } }
 @keyframes dash-flow { to { stroke-dashoffset: -10; } }

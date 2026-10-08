@@ -140,47 +140,51 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 // The ring is still at rest and moves only under the pointer and on press: an idle loop would read as "working".
 // At rest the ring is plain CSS, painted with the page, so nothing changes while a page loads.
 // The shader mounts on the first hover or focus and fades in over it; without WebGL the CSS ring stays.
+// The ring's spans are made here (data-fx: a live update leaves them alone); a button a live update brings in gets them too.
 (async () => {
-  const buttons = [...document.querySelectorAll('button.primary, a.button.primary')];
-  if (!buttons.length) return;
-  buttons.forEach(b => {
-    if (!b.querySelector(':scope > .lm')) b.insertAdjacentHTML('afterbegin', '<span class="lm" aria-hidden="true"></span><span class="rp" aria-hidden="true"></span>');
+  const SEL = 'button.primary, a.button.primary';
+  const HOVER = 1.2, PRESS = 2.4;
+  const MAX_LIVE = 8; // browsers cap live WebGL contexts (~16); the rest keep the CSS ring
+  const live = new Map();
+  let gl = null; // { ShaderMount, mesh, uniforms } once the shader has loaded
+  const mount = b => {
+    if (!gl || live.has(b)) return;
+    for (const [k, v] of live) if (!k.isConnected) { try { v.dispose?.(); } catch { /* gone */ } live.delete(k); }
+    if (live.size >= MAX_LIVE) return;
+    const lm = b.querySelector(':scope > .lm');
+    if (!lm) return;
+    try { live.set(b, new gl.ShaderMount(lm, gl.mesh, gl.uniforms, undefined, 0, 5000, 2)); } catch { return; }
+    requestAnimationFrame(() => requestAnimationFrame(() => lm.classList.add('on'))); // after its first frame is drawn
+  };
+  const setup = b => {
+    if (b.querySelector(':scope > .lm')) return;
+    b.insertAdjacentHTML('afterbegin', '<span class="lm" aria-hidden="true" data-fx></span><span class="rp" aria-hidden="true" data-fx></span>');
     b.addEventListener('pointerdown', e => {
       if (reduce.matches) return;
       const r = b.getBoundingClientRect(), s = document.createElement('span');
       s.className = 'ripple'; s.style.left = `${e.clientX - r.left}px`; s.style.top = `${e.clientY - r.top}px`;
-      b.querySelector(':scope > .rp').append(s); setTimeout(() => s.remove(), 600);
+      b.querySelector(':scope > .rp')?.append(s); setTimeout(() => s.remove(), 600);
     });
-  });
-
-  let ShaderMount, mesh, getColor;
-  try {
-    [{ ShaderMount }, { meshGradientFragmentShader: mesh }, { getShaderColorFromString: getColor }] = await Promise.all([
-      import('/static/vendor/shaders/shader-mount.js'), import('/static/vendor/shaders/shaders/mesh-gradient.js'),
-      import('/static/vendor/shaders/get-shader-color-from-string.js'),
-    ]);
-  } catch { return; } // the CSS ring stays
-
-  const COLORS = ['#FC1D1D', '#FEA048', '#FCDB1D', '#1DFC72', '#3CE2FF', '#421DFC', '#FE48B7'].map(getColor);
-  const uniforms = { u_fit: 0, u_scale: 1, u_rotation: 0, u_offsetX: 0, u_offsetY: 0, u_originX: 0.5, u_originY: 0.5, u_worldWidth: 0, u_worldHeight: 0,
-    u_colors: COLORS, u_colorsCount: COLORS.length, u_distortion: 0.8, u_swirl: 0.35, u_grainMixer: 0, u_grainOverlay: 0 };
-  const HOVER = 1.2, PRESS = 2.4;
-  const MAX_LIVE = 8; // browsers cap live WebGL contexts (~16); the rest keep the CSS ring
-  const live = new Map();
-  const mount = b => {
-    if (live.has(b) || live.size >= MAX_LIVE) return;
-    const lm = b.querySelector(':scope > .lm');
-    try { live.set(b, new ShaderMount(lm, mesh, uniforms, undefined, 0, 5000, 2)); } catch { return; }
-    requestAnimationFrame(() => requestAnimationFrame(() => lm.classList.add('on'))); // after its first frame is drawn
-  };
-  buttons.forEach(b => {
     const set = v => { mount(b); live.get(b)?.setSpeed(reduce.matches ? 0 : v); };
     b.addEventListener('pointerenter', () => set(HOVER));
     b.addEventListener('pointerleave', () => set(0));
     b.addEventListener('focus', () => set(HOVER));
     b.addEventListener('blur', () => set(0));
     b.addEventListener('click', () => { set(PRESS); setTimeout(() => set(b.matches(':hover') ? HOVER : 0), 300); });
-  });
+  };
+  document.querySelectorAll(SEL).forEach(setup);
+  window.VettoSwap?.added(roots => window.VettoSwap.each(roots, SEL, setup));
+  if (!document.querySelector(SEL) && !window.VettoSwap) return;
+
+  try {
+    const [{ ShaderMount }, { meshGradientFragmentShader: mesh }, { getShaderColorFromString: getColor }] = await Promise.all([
+      import('/static/vendor/shaders/shader-mount.js'), import('/static/vendor/shaders/shaders/mesh-gradient.js'),
+      import('/static/vendor/shaders/get-shader-color-from-string.js'),
+    ]);
+    const COLORS = ['#FC1D1D', '#FEA048', '#FCDB1D', '#1DFC72', '#3CE2FF', '#421DFC', '#FE48B7'].map(getColor);
+    gl = { ShaderMount, mesh, uniforms: { u_fit: 0, u_scale: 1, u_rotation: 0, u_offsetX: 0, u_offsetY: 0, u_originX: 0.5, u_originY: 0.5, u_worldWidth: 0, u_worldHeight: 0,
+      u_colors: COLORS, u_colorsCount: COLORS.length, u_distortion: 0.8, u_swirl: 0.35, u_grainMixer: 0, u_grainOverlay: 0 } };
+  } catch { /* the CSS ring stays */ }
 })();
 
 // ---------------------------------------------------------------- spell-ui behaviours, ported (github.com/xxtomm/spell-ui, MIT)
@@ -198,35 +202,39 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   document.querySelectorAll('.flow-demo').forEach(b => {
     if (b.closest('.swipe-buttons, .scores, .auth-card') || b.querySelector(':scope > .flow-line')) return;
     b.classList.add('flow');
-    b.insertAdjacentHTML('beforeend', '<svg class="flow-line" preserveAspectRatio="none" aria-hidden="true"><rect/></svg>');
+    b.insertAdjacentHTML('beforeend', '<svg class="flow-line" preserveAspectRatio="none" aria-hidden="true" data-fx><rect/></svg>');
     ro.observe(b);
   });
 
-  // copy-button: rendered by the server next to every read-only copy field (copyField in lib/html.js).
-  document.querySelectorAll('.copy-wrap > .copy-btn').forEach(btn => {
-    const field = btn.parentElement.querySelector('.copy');
-    let t = 0;
-    btn.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(field.value); } catch { field.select(); document.execCommand?.('copy'); }
-      btn.classList.add('done'); btn.setAttribute('aria-label', 'Copied');
-      clearTimeout(t); t = setTimeout(() => { btn.classList.remove('done'); btn.setAttribute('aria-label', 'Copy'); }, 1500);
+  // copy-button: rendered by the server next to every read-only copy field (copyField in lib/html.js). Listened for on
+  // the page, so a field a live update brings in (public/fx/swap.js) copies too.
+  document.addEventListener('click', async e => {
+    const btn = e.target.closest?.('.copy-wrap > .copy-btn');
+    const field = btn?.parentElement.querySelector('.copy');
+    if (!field) return;
+    try { await navigator.clipboard.writeText(field.value); } catch { field.select(); document.execCommand?.('copy'); }
+    btn.classList.add('done'); btn.setAttribute('aria-label', 'Copied');
+    clearTimeout(btn.copyTimer); btn.copyTimer = setTimeout(() => { btn.classList.remove('done'); btn.setAttribute('aria-label', 'Copy'); }, 1500);
+  });
+
+  // The shapes these effects give the server's HTML. A live update (public/fx/swap.js) gives a fetched page the same
+  // shapes before it is merged, so nothing flickers: the ticks keep their box, a "…" line keeps its shimmer.
+  const shape = root => {
+    // animated-checkbox: the tick draws itself.
+    root.querySelectorAll('label.check input[type=checkbox], .todo input[type=checkbox], .ck-demo').forEach(input => {
+      if (input.parentElement.classList.contains('ck')) return;
+      const box = input.ownerDocument.createElement('span');
+      box.className = 'ck';
+      input.replaceWith(box); box.append(input);
+      box.insertAdjacentHTML('beforeend', svg('', '<path pathLength="1" d="M 0 4.5 L 3.182 8 L 10 0" transform="translate(5 6)"/>', '0 0 20 20'));
     });
-  });
-
-  // animated-checkbox: the tick draws itself.
-  document.querySelectorAll('label.check input[type=checkbox], .todo input[type=checkbox], .ck-demo').forEach(input => {
-    if (input.parentElement.classList.contains('ck')) return;
-    const box = document.createElement('span');
-    box.className = 'ck';
-    input.replaceWith(box); box.append(input);
-    box.insertAdjacentHTML('beforeend', svg('', '<path pathLength="1" d="M 0 4.5 L 3.182 8 L 10 0" transform="translate(5 6)"/>', '0 0 20 20'));
-  });
-
-  // shimmer-text on "…" status lines (Analyzing…, Grouping…, writing…).
-  document.querySelectorAll('main p.muted, main span.muted, main td, [data-shimmer]').forEach(el => {
-    if (el.children.length || !/…\s*$/.test(el.textContent)) return;
-    el.classList.add('shimmer');
-  });
+    // shimmer-text on "…" status lines (Analyzing…, Grouping…, writing…).
+    root.querySelectorAll('main p.muted, main span.muted, main td, [data-shimmer]').forEach(el => {
+      if (el.children.length || !/…\s*$/.test(el.textContent)) return;
+      el.classList.add('shimmer');
+    });
+  };
+  if (window.VettoSwap) window.VettoSwap.prepare(shape); else shape(document);
 
   // fallback-avatar: a colour pair from the name's hash, taken from the brand spectrum.
   const SPECTRUM = ['--v-red', '--v-orange', '--v-yellow', '--v-green', '--v-cyan', '--v-indigo', '--v-pink'];
@@ -235,7 +243,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   document.querySelectorAll('[data-avatar]').forEach(el => {
     const name = el.dataset.avatar || el.textContent.trim(), h = hash(name);
     const a = document.createElement('span');
-    a.className = 'avatar-g'; a.setAttribute('aria-hidden', 'true');
+    a.className = 'avatar-g'; a.setAttribute('aria-hidden', 'true'); a.setAttribute('data-fx', '');
     a.style.setProperty('--a1', `var(${SPECTRUM[h % 7]})`);
     a.style.setProperty('--a2', `var(${SPECTRUM[(h >>> 3) % 7 === h % 7 ? (h + 3) % 7 : (h >>> 3) % 7]})`);
     el.before(a);
@@ -290,20 +298,25 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     if (!reduce.matches) scope.querySelectorAll('[data-scramble]').forEach(scramble);
   }));
 
-  // Clamped paragraphs (a long hypothesis) open on click.
-  document.querySelectorAll('.clamp').forEach(el => {
-    if (el.scrollHeight <= el.clientHeight + 2) { el.style.cursor = 'auto'; return; }
-    el.title = 'Show all'; el.addEventListener('click', () => el.classList.toggle('open'));
-  });
-
-  // Document textareas grow with their text; a form with data-dirty shows its save bar once something changes.
+  // What binds to an element: run on the page, then on what a live update adds (public/fx/swap.js).
   const grow = t => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + 2}px`; };
-  // Browsers with field-sizing size them in CSS from the first frame; the others grow here.
-  if (!CSS.supports('field-sizing', 'content')) document.querySelectorAll('.doc textarea').forEach(t => { grow(t); t.addEventListener('input', () => grow(t)); });
-  document.querySelectorAll('form[data-dirty]').forEach(f => f.addEventListener('input', () => f.classList.add('dirty'), { once: true }));
-
-  // Filters apply as soon as they change (the Apply button stays for a page without JS).
-  document.querySelectorAll('form[data-auto]').forEach(f => f.addEventListener('change', () => f.requestSubmit()));
+  const bind = root => {
+    // Clamped paragraphs (a long hypothesis) open on click.
+    root.querySelectorAll('.clamp').forEach(el => {
+      if (el.clampBound) return;
+      el.clampBound = true;
+      if (el.scrollHeight <= el.clientHeight + 2) { el.style.cursor = 'auto'; return; }
+      el.title = 'Show all'; el.addEventListener('click', () => el.classList.toggle('open'));
+    });
+    // Document textareas grow with their text. Browsers with field-sizing size them in CSS from the first frame.
+    if (!CSS.supports('field-sizing', 'content')) root.querySelectorAll('.doc textarea').forEach(t => { if (t.growBound) return; t.growBound = true; grow(t); t.addEventListener('input', () => grow(t)); });
+    // A form with data-dirty shows its save bar once something changes.
+    root.querySelectorAll('form[data-dirty]').forEach(f => { if (f.dirtyBound) return; f.dirtyBound = true; f.addEventListener('input', () => f.classList.add('dirty'), { once: true }); });
+    // Filters apply as soon as they change (the Apply button stays for a page without JS).
+    root.querySelectorAll('form[data-auto]').forEach(f => { if (f.autoBound) return; f.autoBound = true; f.addEventListener('change', () => f.requestSubmit()); });
+  };
+  bind(document);
+  window.VettoSwap?.added(roots => roots.forEach(r => bind(r.parentElement || r)));
 
   // kbd: a chip shows as pressed while its key is held.
   const keys = [...document.querySelectorAll('kbd[data-key]')];

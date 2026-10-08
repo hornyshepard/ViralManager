@@ -18,7 +18,7 @@ const WORDMARK = brandSvg('wordmark.svg');
 const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
 
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
-const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
+const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/swap.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
 const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
@@ -169,8 +169,8 @@ export function nextBar(n, path = '') {
 //   ("whole piece", "beat 2", "text 1 on the original", "slide 3") does not fit.
 // Keys: one letter or digit each, without a modifier, shown on the chip; a key used twice works for the first look only.
 // Without JavaScript the bar is a plain form: a chip posts its look and the page comes back. With it (public/app.js),
-// the choice goes in the background and only the preview is refreshed: the page's elements with data-look-preview and
-// an id are swapped for the new page's. A wrapper with data-look-scope (a beat's row, a slide's card) sends the keys to
+// the choice goes in the background and the server's answer is merged into the page (public/fx/swap.js): the preview
+// changes, the rest stays; elements with data-look-preview are dimmed while the new look is on its way. A wrapper with data-look-scope (a beat's row, a slide's card) sends the keys to
 // its own bar after a click or focus inside it; otherwise they go to the last bar used, or the first on the page.
 // The bar takes the full width of its column (it is a CSS container): under 600 px it becomes one sideways row.
 const LOOK_GROUPS = new Map([['tiktok', 'TikTok'], ['instagram', 'Instagram'], ['brand', 'Brand']]);
@@ -323,6 +323,7 @@ ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><m
   </div>
 </header>
 <main>${body}</main>`}
+<script src="/static/fx/swap.js?v=${ASSET_V}" defer></script>
 <script src="/static/app.js?v=${ASSET_V}" defer></script>
 <script type="module" src="/static/vetto-fx.js?v=${ASSET_V}"></script>
 </body></html>`);
