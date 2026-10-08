@@ -7,6 +7,7 @@
 :where(.fb) h3 { font: 500 16px/24px var(--font-body); margin: 0; }
 :where(.fb) p { margin: 0; }
 :where(.fb) ul, :where(.fb) ol { list-style: none; margin: 0; padding: 0; }
+:where(.fb) .card { margin: 0; } /* the gaps are the layout's own (grid gap), not the shared card margin */
 .fb .tnum, .fb-count, .fb-seg .n { font-variant-numeric: tabular-nums; }
 .fb .pill.tint { background: var(--tint); color: var(--tint-ink); box-shadow: none; }
 .fb .pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -175,7 +176,8 @@
 .fb-today dd b { font-size: 16px; font-weight: 500; }
 .fb-today dd.short { color: var(--warn); }
 .fb-sec-head { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); margin-bottom: var(--g2); min-height: 32px; }
-.fb-sec-head h2 { display: flex; align-items: center; gap: var(--g1); }
+.fb-sec-head h2 { display: flex; align-items: center; gap: var(--g1); margin: 0; }
+.fb-now-next h2, .fb-goal h2, .fb-next h2 { margin-bottom: 0; }
 .fb-count { font: var(--t-14); color: var(--muted); }
 .fb-list { padding: 0 var(--g3); }
 .fb-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--g2); align-items: center; padding: var(--g2) 0; }
@@ -218,6 +220,7 @@
 @media (max-width: 1023px) { .fb-layout { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--g4); } }
 @media (max-width: 767px) {
   .fb .button, .fb button:not(.fb-i), .fb select { min-height: 44px; }
+  .fb-list details summary, .fb-quiet-link a { display: inline-flex; align-items: center; min-height: 44px; }
   .fb-head { margin-bottom: var(--g3); }
   .fb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--g3) var(--g2); }
   .fb-grid .fb-frame { aspect-ratio: 4 / 5; }
@@ -259,5 +262,6 @@
   .fb-list li > .button { grid-column: 2; justify-self: start; }
   .fb-list .t { flex-wrap: wrap; row-gap: var(--g-half); }
   .fb-list .t b { flex-basis: 100%; }
+  .fb-list .t b.fb-clip { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; } /* the part that tells rows apart stays visible (review #15) */
 }
 @media (prefers-reduced-motion: reduce) { .fb-card .fb-frame { transition: none; } }

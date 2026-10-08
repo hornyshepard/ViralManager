@@ -108,6 +108,13 @@ export function filterCounts(rows) {
 }
 export const shown = (rows, filter) => (filter === 'active' ? rows.filter(r => !r.older) : rows.filter(r => r.key === filter));
 
+// A piece's picture for a thumbnail: its video (with the song first) or its first image, as indexes into its outputs.
+export function mediaOf(p) {
+  const out = json(p?.outputs, []);
+  const k = f => { const n = out.findIndex(f); return n >= 0 ? n : null; };
+  return { id: p.id, video: k(o => o.kind === 'video' && o.song) ?? k(o => o.kind === 'video'), image: k(o => o.kind === 'image') };
+}
+
 // ---------------------------------------------------------------- one idea
 const SHORT_BRANDING = { human: 'Human', light: 'Light', branded: 'Branded' };
 // "TikTok Classic · Human · 7 s": how a piece looks and how long it is, read from the piece (review of B, #12).

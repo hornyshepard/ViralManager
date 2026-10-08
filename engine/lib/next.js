@@ -79,9 +79,14 @@ const KIND = { pickup: 'Free pick-up', footage: 'Footage', plan: 'Plan', error: 
 export const attentionKind = k => KIND[k] || k;
 const short = t => { const s = firstLine(t); return s.length > 160 ? `${s.slice(0, 157)}…` : s; };
 // An error in a few readable words: a provider's refusal by its code (Cloudflare's JSON is long), else its first line.
+// The code itself goes under "Details" on Now (codeOf); a known one is said in plain words (vetto-brand, text.md §2.6).
+const PLAIN = {
+  'InputImageSensitiveContentDetected.PrivacyInformation': 'The video service refused a photo: it may show a real person.',
+};
+export const codeOf = e => /"code"\s*:\s*"([^"]+)"/.exec(String(e || ''))?.[1] || null;
 export const readable = e => {
-  const code = /"code"\s*:\s*"([^"]+)"/.exec(String(e || ''))?.[1];
-  const s = code ? `The provider refused it: ${code}.` : short(e);
+  const code = codeOf(e);
+  const s = code ? PLAIN[code] || 'The video service refused it.' : short(e);
   return s ? s[0].toUpperCase() + s.slice(1) : '';
 };
 
@@ -91,7 +96,7 @@ export const readable = e => {
 // (radar_items.adapt_status, from the "Adapt in detail" removed on 6 Oct 2026).
 function attention({ items, prods, production, batch, now }) {
   const out = [];
-  const add = (kind, label, why, href, when) => out.push({ kind, label, why: readable(why), href, at: at(when) });
+  const add = (kind, label, why, href, when) => out.push({ kind, label, why: readable(why), code: codeOf(why), href, at: at(when) });
   const title = p => `#${p.id} ${firstLine(p.title) || 'Untitled'}`;
   for (const i of items) {
     const who = `Radar #${i.id}${i.author_name ? ` ${i.author_name}` : ''}`;
@@ -117,7 +122,7 @@ function attention({ items, prods, production, batch, now }) {
     }
     if (p.status === 'error' && !replaced(p)) {
       const charged = production.mayBeCharged(p) ? ` About ${usd(p.estimate_usd)} may have been charged.` : '';
-      out.push({ kind: 'error', label: `${title(p)}: it was not made`, why: `${readable(p.error) || 'It stopped.'}${charged}`, href: `/productions/${p.id}`, at: at(p.approved_at || p.created_at) });
+      out.push({ kind: 'error', label: `${title(p)}: it was not made`, why: `${readable(p.error) || 'It stopped.'}${charged}`, code: codeOf(p.error), href: `/productions/${p.id}`, at: at(p.approved_at || p.created_at) });
     }
     if (p.script_status === 'error' && p.status === 'draft') add('error', `${title(p)}: the shot list was not written`, p.script_error, `/productions/${p.id}`, p.created_at);
     if (p.publish_error) add('error', `${title(p)}: the TikTok draft failed`, p.publish_error, `/productions/${p.id}#tiktok`, p.finished_at || p.created_at);
@@ -181,7 +186,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
   const unplanned = social.list().filter(a => !cards.written(cards.get(a.id)));
   if (unplanned.length) {
     list.push({ kind: 'plan', label: `Account plans: ${plural(unplanned.length, 'account')} without a card`, href: '/account-plans', at: 0,
-      why: 'For whom, what it tests, formats, how often, how we measure. A piece for the account starts from it.' });
+      why: 'For whom, what it tests, how often. A piece for the account starts from it.' });
   }
   const ORDER = ['pickup', 'footage', 'plan', 'stuck', 'error', 'fix', 'waits', 'cap'];
   list.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.at - a.at);
@@ -201,28 +206,97 @@ export async function contentFlow({ now = Date.now() } = {}) {
 }
 
 // The one step for the person looking, closest to a post first. Approving a spend is Dumitru's (admin).
+// Each step carries its button's words (verb + object, vetto-brand text.md §2.5).
 export function flowNext(f, admin = true) {
-  if (f.ready.length) return { label: `Post the ready pieces · ${f.ready.length}`, why: 'They are made and checked. Downloads come from posts.', href: POST_QUEUE };
+  if (f.ready.length) return { label: `Post ${plural(f.ready.length, 'ready piece')}`, why: 'They are made and checked. Downloads come from posts.', href: POST_QUEUE, button: 'Open the queue' };
   // Pictures that wait for a yes: the closest a generated video gets to done without Dumitru. The clips cost money.
   const yes = f.attention.filter(x => x.yes);
-  if (admin && yes.length) return { label: `Look at the pictures · ${yes.length}`, why: `${yes[0].label}. The clips are paid only after your yes.`, href: yes[0].href };
+  if (admin && yes.length) return { label: `Look at the pictures · ${yes.length}`, why: `${yes[0].label}. The clips are paid only after your yes.`, href: yes[0].href, button: 'Look' };
   const pick = f.attention.find(x => x.kind === 'pickup');
-  if (pick) return { label: 'Pick up a paid video', why: `${pick.label}. Free.`, href: pick.href };
+  if (pick) return { label: 'Pick up a paid video', why: `${pick.label}. Free.`, href: pick.href, button: 'Fetch' };
   // Alina films, Dumitru edits for Dublura (PLAN-CONTURI): the clips are his next step, not the sender's.
   if (admin && f.footage?.clips) {
     const from = [...new Set(f.footage.sends.map(s => s.sender))].join(' and ');
-    return { label: `Edit for Dublura · ${plural(f.footage.clips, 'clip')}`, why: `From ${from}. Make a piece from each, or download them.`, href: '/footage#waiting' };
+    return { label: `Edit for Dublura · ${plural(f.footage.clips, 'clip')}`, why: `From ${from}. Make a piece from each, or download them.`, href: '/footage#waiting', button: 'Edit' };
   }
   if (admin && f.drafts.list.length) {
-    return { label: `Approve the drafts · ${f.drafts.list.length}`, why: `About ${usd(f.drafts.usd)} in all. Nothing is spent until you approve; archive the ones you do not want.`, href: '/productions#ready' };
+    return { label: `Approve the drafts · ${f.drafts.list.length}`, why: `About ${usd(f.drafts.usd)} in all. Nothing is spent until you approve; archive the ones you do not want.`, href: '/productions#ready', button: 'Review' };
   }
-  if (f.toMake.length) return { label: `Make “${f.toMake[0].title}”`, why: `${plural(f.toMake.length, 'plan')} ready to make, oldest first.`, href: f.toMake[0].href };
-  if (f.waiting.length) return { label: `Film or send for “${f.waiting[0].title}”`, why: f.waiting[0].what, href: f.waiting[0].href };
+  if (f.toMake.length) return { label: `Make “${f.toMake[0].title}”`, why: `${plural(f.toMake.length, 'plan')} ready to make, oldest first.`, href: f.toMake[0].href, button: 'Open the plan' };
+  if (f.waiting.length) return { label: `Film or send for “${f.waiting[0].title}”`, why: f.waiting[0].what, href: f.waiting[0].href, button: 'Upload' };
   // The footage is Dumitru's to edit, and the yes on pictures his to give: for the others they are not things to fix.
   const fix = f.attention.filter(x => admin || (x.kind !== 'footage' && !x.yes));
-  if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: '/#attention' };
-  if (f.toAdapt.length) return { label: `Adapt a save · ${f.toAdapt.length} waiting`, why: 'Give each of its 4 parts a direction, and Claude writes the plan.', href: `/radar/${f.toAdapt[0].id}#parts` };
-  return { label: 'Save a video to the Radar', why: 'Every piece starts from a save.', href: '/radar?add=1' };
+  if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: '/#attention', button: 'See them' };
+  if (f.toAdapt.length) return { label: `Adapt a save · ${f.toAdapt.length} waiting`, why: 'Give each of its 4 parts a direction, and Claude writes the plan.', href: `/radar/${f.toAdapt[0].id}#parts`, button: 'Adapt it' };
+  return { label: 'Save a video to the Radar', why: 'Every piece starts from a save.', href: '/radar?add=1', button: 'Save a video' };
+}
+
+// ---------------------------------------------------------------- Now: the month's target
+// The target Now shows (Option B, 8 Oct 2026). Not chosen yet (STARE §0: ~500 vouchers or 1,500 downloads, decided on
+// 9 Oct), so the card works with both and shows the one set in ENGINE_GOAL ("vouchers"; anything else: downloads, the
+// month's proof in ECHIPA.md). Both are read from /downloads (daily_downloads: FeedMe's own numbers, one source).
+export const GOALS = {
+  downloads: { kind: 'downloads', label: 'FeedMe downloads', unit: 'downloads', target: 1500, from: '2026-10-01', until: '2026-10-31' },
+  vouchers: { kind: 'vouchers', label: 'Vouchers used', unit: 'vouchers', target: 500, from: '2026-10-09', until: '2026-10-31' },
+};
+export const goalKind = (env = process.env) => (String(env.ENGINE_GOAL || '').trim().toLowerCase() === 'vouchers' ? 'vouchers' : 'downloads');
+const dayMs = d => Date.parse(`${d}T12:00:00Z`);
+// "1-7 Oct" for days in a row, "1, 3 and 5 Oct" otherwise (at most 3 named, then "and N more").
+export function daysText(days) {
+  if (!days.length) return '';
+  const n = d => Number(d.slice(8));
+  const month = new Date(dayMs(days[0])).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
+  const inRow = days.every((d, k) => !k || dayMs(d) - dayMs(days[k - 1]) === 86400000);
+  if (inRow && days.length > 2) return `${n(days[0])}-${n(days.at(-1))} ${month}`;
+  const named = days.slice(0, 3).map(n);
+  const more = days.length - named.length;
+  return `${named.slice(0, -1).join(', ')}${named.length > 1 ? (more ? ', ' : ' and ') : ''}${named.at(-1)} ${month}${more ? ` and ${more} more` : ''}`;
+}
+// Where the target stands today: the total, what is left, the days left (from today, or from the start when it has not
+// begun; today counts until today's number is typed), what each of those days needs, and where the meter should be
+// today. Counted from the target's first day (review of B, #10: the voucher test starts 9 Oct, so 23 days on 8 Oct).
+export async function goalOf({ kind = goalKind(), now = new Date() } = {}) {
+  const downloads = await import('./downloads.js');
+  const g = GOALS[kind] || GOALS.downloads;
+  const s = downloads.summary({ now, goal: { target: g.target, from: g.from, until: g.until } });
+  const total = kind === 'vouchers' ? s.vouchers : s.total;
+  const left = Math.max(0, g.target - total);
+  const perDay = left === 0 ? 0 : s.daysLeft ? Math.ceil(left / s.daysLeft) : left;
+  const span = (dayMs(g.until) - dayMs(g.from)) / 86400000 + 1;
+  const gone = Math.min(span, Math.max(0, (dayMs(s.today) - dayMs(g.from)) / 86400000));
+  return { ...g, total, left, perDay, daysLeft: s.daysLeft, started: s.today >= g.from, over: s.today > g.until, todayIn: s.todayIn,
+    missing: kind === 'downloads' ? s.missing : [], pace: gone / span, done: total / g.target, today: s.today };
+}
+
+// ---------------------------------------------------------------- Now: "Needs you"
+// One row per thing that waits for a person, each with one action (Option B): what failed, the evening's numbers, the
+// paid video to fetch, the footage to edit, the plan cards to write, the plans that need footage, what to fix. The
+// pictures' yes and the footage are Dumitru's (admin); the cap is about his drafts. `pull` is the TikTok numbers' last
+// error (lib/scheduler.js), `evening` whether tonight's numbers are due and not typed.
+const ROW = {
+  pickup: ['Ready to fetch', 'warn', 'clock', 'Fetch'], footage: ['Footage', 'tint', 'upload', 'Edit'], plan: ['Plan card', 'tint', 'note', 'Write'],
+  stuck: ['Stuck', 'warn', 'clock', 'Open'], error: ['Failed', 'bad', 'alert', 'Open'], fix: ['Fix', 'warn', 'wrench', 'Fix'],
+  waits: ['Waits', 'warn', 'clock', 'Open'], yes: ['Pictures', 'warn', 'image', 'Look'], cap: ['Budget', 'warn', 'coin', 'See'],
+};
+// "#25 Haters Mad: it was not made" → name "#25 Haters Mad", what "it was not made" (labels are "<name>: <what>").
+const splitLabel = l => { const k = String(l).lastIndexOf(': '); return k > 0 ? [l.slice(0, k), l.slice(k + 2)] : [l, '']; };
+export function needsYou(f, { admin = true, pull = null, evening = false } = {}) {
+  const rows = [];
+  if (pull) rows.push({ kind: 'pull', chip: 'Failed', tone: 'bad', glyph: 'alert', name: `TikTok numbers failed${pull.at ? ` at ${pull.at}` : ''}`, what: '', why: readable(pull.error), href: '/connect', button: 'See', at: 0 });
+  if (evening) rows.push({ kind: 'evening', chip: 'Tonight', tone: 'tint', glyph: 'clock', name: 'Tonight\'s numbers', what: '', why: 'Views per post; followers, link clicks and vouchers per account.', href: '/to-post/tonight', button: 'Add numbers', at: 0 });
+  for (const x of f.attention) {
+    if (!admin && (x.yes || x.kind === 'footage' || x.kind === 'cap')) continue;
+    const [chip, tone, glyph, button] = ROW[x.yes ? 'yes' : x.kind] || ['', '', 'alert', 'Open'];
+    const [name, what] = splitLabel(x.label);
+    // The detail in a few words (vetto-brand text.md §5.1): the chip already says what kind of thing it is.
+    const why = x.kind === 'pickup' ? 'Paid video may be ready. Fetching is free.'
+      : x.kind === 'fix' ? readable(String(x.why).replace(/^Fix the shot list first:\s*/i, '')) : x.why;
+    rows.push({ kind: x.kind, chip, tone, glyph, name, what: ['pickup', 'error', 'fix'].includes(x.kind) ? '' : what, why, code: x.code || null, href: x.href, button, at: x.at });
+  }
+  for (const x of f.waiting) {
+    rows.push({ kind: 'material', chip: 'Needs footage', tone: 'warn', glyph: 'upload', name: x.title, what: '', why: `#${x.save.id} ${x.save.name} · ${x.what}`, href: x.href, button: 'Upload', at: x.at });   // the save's # (review of B, #20)
+  }
+  return rows;
 }
 
 // ---------------------------------------------------------------- the sprint loop (tests)

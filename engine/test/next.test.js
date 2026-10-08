@@ -34,7 +34,7 @@ before(async () => {
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
 const home = async uid => (await fetch(`${base}/`, { headers: { cookie: cookies[uid] } })).text();
-const heroNext = page => /<div class="hero-next">([\s\S]*?)<\/section>/.exec(page)?.[1] || '';
+const nextOf = page => /<section class="card fb-now-next"[\s\S]*?<\/section>/.exec(page)?.[0] || '';
 const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal, author_name) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?, 'creator')`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, signal).lastInsertRowid);
 const piece = (fields = {}) => {
@@ -127,7 +127,8 @@ test('ready pieces come first for both, the same list as "To post today"; a link
   assert.deepEqual(f.ready.map(x => x.id).sort(), [ready, slides].sort());
   for (const admin of [true, false]) {
     const n = next.flowNext(f, admin);
-    assert.equal(n.label, 'Post the ready pieces · 2');
+    assert.equal(n.label, 'Post 2 ready pieces');
+    assert.equal(n.button, 'Open the queue');
     assert.equal(n.href, '/to-post', 'the queue to post from, not /productions');
   }
   run(`UPDATE productions SET publish_id = 'v_inbox_1' WHERE id = ?`, ready);
@@ -162,7 +163,8 @@ test('needs attention: a free pick-up first, errors in plain words, a replaced e
   const by = href => f.attention.find(x => x.href === href);
   assert.equal(f.attention[0].kind, 'pickup', 'the free pick-up comes first');
   assert.equal(f.attention[0].href, `/productions/${pick}`);
-  assert.equal(by(`/productions/${refused}`).why, 'The provider refused it: InputImageSensitiveContentDetected.PrivacyInformation. About $2.00 may have been charged.');
+  assert.equal(by(`/productions/${refused}`).why, 'The video service refused a photo: it may show a real person. About $2.00 may have been charged.');
+  assert.equal(by(`/productions/${refused}`).code, 'InputImageSensitiveContentDetected.PrivacyInformation', 'the code stays, under Details');
   assert.equal(by(`/productions/${failed}`), undefined, 'a newer piece from the same save and adaptation replaced it');
   assert.equal(by(`/radar/${s}#chat`).why, 'Claude: the answer was cut off (too long). Try again.');
   assert.equal(f.attention.filter(x => x.href === `/radar/${s}`).length, 0, 'adapt_status is no longer written: not shown');
@@ -187,35 +189,62 @@ test('the cap: a draft that cannot start this month is named, once', async () =>
   assert.match(cap[0].why, /of the \$30\.00 cap is spent or running; it needs about \$/);
 });
 
-test('Home: the flow for Dumitru, with the sprints folded at the bottom; the same flow for Alina, without them', async () => {
+test('Now: one next step, "Needs you" with one action a row, the target and the work in progress; each person gets theirs', async () => {
   // A sprint with no locked rules used to put "Lock the test rules" on Home.
   run(`INSERT INTO sprints (number, core_message, status) VALUES (1, 'One swipe decides', 'draft')`);
   const d = await home(1);
-  assert.match(d, /saves in the Radar/);
-  assert.match(d, /ready to post/);
-  assert.match(d, />posted</);
-  assert.match(d, /Where the work waits/);
-  assert.match(d, /saves? to adapt/);
-  assert.match(d, /for footage or photos/);
-  assert.match(d, /draft to approve, about \$/);
+  const nextCard = nextOf(d);
+  assert.equal((nextCard.match(/class="button primary"/g) || []).length, 1, 'one primary button');
+  assert.doesNotMatch(nextCard, /Lock the test rules|Sprint|Gate/, 'the next step is the content flow');
+  assert.match(d, /<h1>Hi, Dumitru\.<\/h1>/);
   assert.match(d, /id="attention"/);
-  assert.match(d, /Free pick-up/);
-  assert.match(d, /id="plans"/);
-  assert.match(d, /not saved yet/);
-  assert.doesNotMatch(heroNext(d), /Lock the test rules|Sprint|Gate/, 'the next step is the content flow');
-  assert.match(d, /<details class="card steps" id="tests">[\s\S]*Lock the test rules[\s\S]*<\/details>/, 'the sprint is folded in the tests');
+  const list = /<ul class="card fb-list">([\s\S]*?)<\/ul>/.exec(d)?.[1] || '';
+  const rows = (list.match(/<li>/g) || []).length;
+  assert.ok(rows > 0);
+  assert.equal((list.match(/<a class="button" href=/g) || []).length, rows, 'every row ends in one action');
+  assert.match(d, new RegExp(`Needs you <span class="fb-count">${rows}</span>`), 'the count is the rows');
+  assert.match(list, /<span class="pill warn">Ready to fetch<\/span>[\s\S]*?Paid video may be ready\. Fetching is free\./);
+  assert.match(list, /<summary>Details<\/summary><code>InputImageSensitiveContentDetected\.PrivacyInformation<\/code>/, 'the provider code under Details');
+  assert.match(d, /<b>\d+<\/b><span>to approve · \$/);
+  assert.match(d, new RegExp(`<b>${posted.toPost().length}</b><span>ready to post</span>`), 'the same number as /to-post');
+  assert.match(d, /<a href="\/sprints">Tests · \d+ of 14<\/a>/, 'the tests in one quiet line');
+  assert.doesNotMatch(d, /Running by itself|Taste is a veto/);
   const m = downloads.summary();
-  if (m.today <= m.until) {
-    assert.match(d, /left to reach 1,500 FeedMe downloads\./, 'no day typed yet: the days left');
-    assert.match(d, /<section class="card" id="downloads">[\s\S]*of 1,500, counted from 1 Oct/, 'the downloads card of /to-post');
-    assert.match(d, new RegExp(`href="/to-post"><b>${posted.toPost().length}</b><span>ready to post`), 'the same number as /to-post');
-  }
+  if (m.today <= m.until) assert.match(d, /FeedMe downloads<\/h2>[\s\S]*?<b>0<\/b><span class="fb-muted">of 1,500/);
 
   const a = await home(2);
-  assert.match(a, /draft wait for Dumitru, about \$/);
-  assert.doesNotMatch(a, /id="tests"|Lock the test rules|ideas the panel is voting on/);
-  assert.match(a, /Where the work waits/);
+  assert.match(a, /<h1>Hi, Alina\.<\/h1>/);
+  assert.match(a, /<span>with Dumitru · \$/);
+  assert.doesNotMatch(a, /Tests ·|Lock the test rules|ideas the panel is voting on/);
   assert.match(a, /id="attention"/);
+});
+
+test('Now\'s rows: a failed TikTok pull first, the evening numbers at 21:00; the yes, the footage and the cap are Dumitru\'s', () => {
+  const f = { attention: [{ kind: 'waits', yes: true, label: '#9 Van: its pictures wait for a yes', why: 'Look at them.', href: '/productions/9#pictures', at: 1 },
+    { kind: 'footage', label: 'Edit for Dublura: 2 clips from Alina', why: 'Make a piece.', href: '/footage#send-a', at: 2 },
+    { kind: 'cap', label: '1 draft over this month\'s cap', why: 'It waits.', href: '/productions#ready', at: 3 },
+    { kind: 'fix', label: '#20 Grand Prix: convoy: the shot list needs a fix', why: 'Fix the shot list first: shot 1: 1.4s (min 1.5s)', href: '/productions/20', at: 4 }],
+  waiting: [{ title: 'Group chat to one swipe', save: { name: 'Grab' }, what: 'Send: a screen recording', href: '/radar/73#adaptation-1', at: 5 }] };
+  const d = next.needsYou(f, { admin: true, pull: { error: 'TikTok said no', at: '05:31' }, evening: true });
+  assert.deepEqual(d.map(x => [x.kind, x.button]), [['pull', 'See'], ['evening', 'Add numbers'], ['waits', 'Look'], ['footage', 'Edit'], ['cap', 'See'], ['fix', 'Fix'], ['material', 'Upload']]);
+  assert.equal(d[0].name, 'TikTok numbers failed at 05:31');
+  assert.equal(d[1].href, '/to-post/tonight');
+  assert.deepEqual([d[5].name, d[5].why], ['#20 Grand Prix: convoy', 'Shot 1: 1.4s (min 1.5s)']);
+  assert.deepEqual(next.needsYou(f, { admin: false }).map(x => x.kind), ['fix', 'material']);
+});
+
+test('the target from today: downloads from 1 Oct, vouchers from 9 Oct; the one Now shows is a setting', async () => {
+  const on = day => ({ now: new Date(`${day}T12:00:00`) });
+  const dl = await next.goalOf({ kind: 'downloads', ...on('2026-10-08') });
+  assert.deepEqual([dl.total, dl.target, dl.daysLeft, dl.perDay, dl.started, Math.round(dl.pace * 31)], [0, 1500, 24, 63, true, 7]);
+  assert.equal(next.daysText(dl.missing), '1-7 Oct');
+  const v = await next.goalOf({ kind: 'vouchers', ...on('2026-10-08') });
+  assert.deepEqual([v.target, v.daysLeft, v.perDay, v.started, v.pace], [500, 23, 22, false, 0], 'review of B, #10: 23 days, 22 a day');
+  assert.equal((await next.goalOf({ kind: 'vouchers', ...on('2026-11-02') })).over, true);
+  assert.equal(next.goalKind({}), 'downloads');
+  assert.equal(next.goalKind({ ENGINE_GOAL: 'Vouchers' }), 'vouchers');
+  assert.equal(next.daysText(['2026-10-01', '2026-10-03']), '1 and 3 Oct');
+  assert.equal(next.daysText(['2026-10-01', '2026-10-03', '2026-10-05', '2026-10-07']), '1, 3, 5 Oct and 1 more');
 });
 
 test('the goal line: the days left until a day is typed, then the total; nothing after the month', () => {
@@ -226,13 +255,13 @@ test('the goal line: the days left until a day is typed, then the total; nothing
   assert.equal(at('2026-11-02'), '');
 });
 
-test('Home reads the downloads typed on /downloads', async () => {
+test('Now reads the downloads typed on /downloads', async () => {
   downloads.save({ day: '2026-10-01', downloads: '52' }, 1, { now: new Date('2026-10-08T12:00:00') });
   const d = await home(1);
   const m = downloads.summary();
   if (m.today <= m.until) {
-    assert.match(d, /52 of 1,500 FeedMe downloads, \d+ days? left\./);
-    assert.match(d, /Last day typed: 1 Oct, 52 downloads\./);
+    assert.match(d, /<b>52<\/b><span class="fb-muted">of 1,500<\/span>/);
+    assert.match(d, /<b>\d+<\/b> days? left · <b>[\d,]+<\/b> a day/, 'the figure first (review of B, #39)');
   }
   downloads.remove('2026-10-01');
 });
