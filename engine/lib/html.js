@@ -114,12 +114,11 @@ function panel(id, m) {
   return html`<div ${head}>${m.items.map(([href, label, desc]) => html`<a class="d-item" href="${href}"><strong>${label}</strong><span>${desc}</span></a>`)}</div>`;
 }
 
-// A person's avatar: a colour pair from the name's hash, taken from the brand spectrum. Rendered with the page, so the bar never shifts.
-const SPECTRUM = ['--v-red', '--v-orange', '--v-yellow', '--v-green', '--v-cyan', '--v-indigo', '--v-pink'];
+// A person's avatar: the initial on a neutral disc (Option B: identity by name and letter, never by colour).
+// Rendered with the page, so the bar never shifts.
 export function avatar(name) {
-  const h = [...String(name)].reduce((n, c) => Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
-  const a = h % 7, b = (h >>> 3) % 7 === a ? (h + 3) % 7 : (h >>> 3) % 7;
-  return html`<span class="avatar-g" aria-hidden="true" style="${raw(`--a1:var(${SPECTRUM[a]});--a2:var(${SPECTRUM[b]})`)}"></span>`;
+  const initial = [...String(name || '?').trim()][0]?.toUpperCase() || '?';
+  return html`<span class="avatar-g" aria-hidden="true">${initial}</span>`;
 }
 
 // A read-only field with its copy button, rendered with the page (vetto-fx.js makes the button work; without it the button stays hidden).
@@ -300,7 +299,8 @@ const vt=e=>{if(!e.viewTransition)return;r.classList.add('vt');e.viewTransition.
 addEventListener('pageswap',vt);addEventListener('pagereveal',vt);addEventListener('pageshow',e=>{if(e.persisted)r.classList.remove('vt');});}</script>
 </head><body class="${landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : 'app'}">
 ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><main class="auth-main">${body}</main>`
-  : bare ? html`<main class="bare">${body}</main>` : html`<header class="header" id="header">
+  : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
+<header class="header" id="header">
   <div class="topbar">
     <a class="logo" href="/" aria-label="Vetto, home">${raw(WORDMARK)}</a>
     <nav class="desktop-nav" aria-label="Main">
@@ -326,7 +326,7 @@ ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><m
     ${user ? html`<form method="post" action="/logout" class="sheet-out">${avatar(user.name)}<span>${user.name}</span><button class="link">Log out</button></form>` : ''}
   </div>
 </header>
-<main>${body}</main>`}
+<main id="main" tabindex="-1">${body}</main>`}
 <script src="/static/fx/swap.js?v=${ASSET_V}" defer></script>
 <script src="/static/app.js?v=${ASSET_V}" defer></script>
 <script type="module" src="/static/vetto-fx.js?v=${ASSET_V}"></script>
