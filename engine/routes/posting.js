@@ -13,6 +13,7 @@ import * as accounts from '../lib/tiktok-accounts.js';
 import * as posted from '../lib/posted.js';
 import * as downloads from '../lib/downloads.js';
 import * as production from '../lib/production.js';
+import * as social from '../lib/social-accounts.js';
 
 export const posting = Router();
 const back = (res, url, msg, bad = false) => {
@@ -27,11 +28,11 @@ const backTo = (req, id) => (req.body?.back === 'queue' ? `/to-post#piece-${id}`
 const inTikTok = (p, ai) => [ai && 'turns on the AI label', p.song_kind === 'tiktok' && `adds the sound "${p.song_title}"`].filter(Boolean);
 
 // The TikTok account a draft goes to: a choice when several are connected (the sender's last one first), its name
-// when there is one. Inside a send form, as the field "account".
-export function accountPicker(userId) {
+// when there is one. Inside a send form, as the field "account". `prefer` is the connection of the piece's account.
+export function accountPicker(userId, prefer = null) {
   const list = tiktok.accounts();
   if (!list.length) return '';
-  const pick = accounts.defaultFor(userId);
+  const pick = (prefer && tiktok.accountById(prefer)) || accounts.defaultFor(userId);
   if (list.length === 1) return html`<input type="hidden" name="account" value="${list[0].id}"><span class="small">To <b>${accounts.label(list[0])}</b></span>`;
   return html`<label class="inline">To the TikTok account <select name="account">${list.map(a => html`<option value="${a.id}" ${a.id === pick?.id ? raw('selected') : ''}>${accounts.label(a)}</option>`)}</select></label>`;
 }
@@ -205,8 +206,26 @@ function soundLine(p, f) {
   return html`<b>Sound:</b> none picked. ${s ? html`The original's sound: ${s.url ? html`<a href="${s.url}" target="_blank" rel="noopener noreferrer">"${s.title}"</a>` : `"${s.title}"`}. ` : ''}A person picks one in the app.`;
 }
 
-function queueCard(x, acct, userId = null) {
+// The accounts to pick from, the piece's preselected: "Meme (@meme.feed) · TikTok, by hand".
+const accountOptions = (list, current) => html`<option value="">–</option>${list.map(a => html`<option value="${a.id}" ${a.id === current?.id ? raw('selected') : ''}>${social.label(a)} · ${social.PLATFORMS[a.platform]}${a.platform === 'tiktok' && !social.isLinked(a) ? ', by hand' : ''}</option>`)}`;
+
+// The TikTok draft of a video: sent to the piece's account when it is connected through the API. A piece for an
+// account posted by hand, or for an Instagram account, has no draft: its file is downloaded and posted in the app.
+function draftPart(p, f, ai, acct, userId, own) {
+  if (!f.video) return '';
+  if (p.publish_id && p.publish_status === 'FAILED') return html`<p class="small bad-text">The TikTok draft failed${p.publish_error ? `: ${p.publish_error}` : ''}. Download the video and post it by hand.</p>`;
+  if (p.publish_id) return html`<p class="small">In the TikTok drafts: open the draft in TikTok, post it, then paste its link below.</p>`;
+  const api = social.apiOf(own);
+  if (own && !api) return html`<p class="small muted">${own.name} ${own.platform === 'tiktok' ? 'is posted by hand: download the video and post it in TikTok' : `is on ${social.PLATFORMS[own.platform]}: download the video and post it there`}.</p>`;
+  if (!acct) return html`<p class="small muted"><a href="/connect">Connect TikTok</a> to send it to the drafts, or download it and post it by hand.</p>`;
+  return html`<form method="post" action="/productions/${p.id}/tiktok" class="stack"><input type="hidden" name="back" value="queue">
+    ${ai ? html`<label class="check"><input type="checkbox" name="ai_label" value="1"> ${ailabel.TICK}</label>` : ''}
+    <div class="form-actions">${accountPicker(userId, api?.id)}<button class="primary">Send to TikTok drafts</button></div></form>`;
+}
+
+function queueCard(x, acct, userId = null, choices = []) {
   const { p, ai, route, voucher } = x;
+  const own = x.account && !x.account.archived_at ? x.account : null;
   const f = filesOf(p);
   const caption = posted.captionOf(p);
   const demo = posted.demoLink(p);
@@ -226,20 +245,26 @@ function queueCard(x, acct, userId = null) {
       ${voucher ? html`<li>Voucher: keep these to 1-2 posts; the rest go on organic interest.</li>` : ''}
     </ul>
     <div class="row downloads">${f.video ? dl(f.video, 'Download the video') : ''}${f.zip ? dl(f.zip, p.kind === 'carousel' ? 'Download the slides' : 'Download the statics') : ''}</div>
-    ${!f.video ? '' : p.publish_id && p.publish_status === 'FAILED' ? html`<p class="small bad-text">The TikTok draft failed${p.publish_error ? `: ${p.publish_error}` : ''}. Download the video and post it by hand.</p>`
-    : p.publish_id ? html`<p class="small">In the TikTok drafts: open the draft in TikTok, post it, then paste its link below.</p>`
-    : !acct ? html`<p class="small muted"><a href="/connect">Connect TikTok</a> to send it to the drafts, or download it and post it by hand.</p>`
-    : html`<form method="post" action="/productions/${p.id}/tiktok" class="stack"><input type="hidden" name="back" value="queue">
-        ${ai ? html`<label class="check"><input type="checkbox" name="ai_label" value="1"> ${ailabel.TICK}</label>` : ''}
-        <div class="form-actions">${accountPicker(userId)}<button class="primary">Send to TikTok drafts</button></div></form>`}
+    ${draftPart(p, f, ai, acct, userId, own)}
     <form method="post" action="/to-post/${p.id}/posted" class="stack">
+      ${choices.length ? html`<label>Account <select name="account">${accountOptions(choices, own)}</select></label>` : ''}
       <label>Posted? Paste the post's link <input name="url" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@feedme/video/… or instagram.com/reel/…" value="${demo || ''}"></label>
       <details><summary class="small">Numbers, for Instagram or a post made by hand (optional)</summary>
         <div class="grid-form metrics">${Object.entries(posted.NUMBERS).map(([k, label]) => html`<label>${label}<input name="${k}" inputmode="numeric" maxlength="12"></label>`)}</div></details>
-      <button>Mark as posted</button>
+      <div class="form-actions"><button>Mark as posted</button>${choices.length ? html`<button class="link small" formaction="/to-post/${p.id}/account" formnovalidate>Only set the account</button>` : ''}</div>
     </form>
   </article>`;
 }
+
+// The queue in one group per account (in the order of the Accounts page), then the pieces with no account yet. Each
+// group says the account's pace today against the posts a day it aims for.
+function queueGroups(queue, choices, todayBy) {
+  const ids = new Set(choices.map(a => a.id));
+  const groups = choices.map(a => ({ a, items: queue.filter(x => x.account?.id === a.id) }));
+  const none = queue.filter(x => !ids.has(x.account?.id));
+  return [...groups, ...(none.length ? [{ a: null, items: none }] : [])].map(({ a, items }) => ({ a, items, today: todayBy.get(a ? a.id : null) || 0 }));
+}
+const paceText = (n, target) => (target ? `${n} of ${target} today` : `${n} today`);
 
 // A post's numbers, or how long it has waited for them.
 function numbersCell(x) {
@@ -257,23 +282,31 @@ posting.get('/to-post', requireUser, (req, res) => {
   const acct = tiktok.account();
   const late = recent.filter(x => !x.numbers && hoursSince(x.posted_at) >= NUMBERS_DUE_H).length;
   const today = posted.postedToday();
+  const choices = social.list();
+  const groups = choices.length ? queueGroups(queue, choices, posted.postedTodayBy()) : [];
+  const card = x => queueCard(x, acct, req.user?.id, choices);
+  const nameOf = id => social.get(id)?.name;
   res.send(page(req, 'To post today', html`${flash(req)}
     <link rel="stylesheet" href="/static/units.css">
-    ${pageHead({ title: 'To post today', lead: 'Every finished piece that is not posted yet, in the order to post it: your own material first, then AI-made, then vouchers, then pieces built on another creator\'s video. Posting stays with a person: nothing here posts.' })}
+    ${pageHead({ title: 'To post today', actions: html`<a class="button" href="/to-post/accounts">Accounts</a>`, lead: 'Every finished piece that is not posted yet, in the order to post it: your own material first, then AI-made, then vouchers, then pieces built on another creator\'s video. Posting stays with a person: nothing here posts.' })}
     <div class="stats">
       <div class="stat"><b>${today}</b><span>posted today, of the ${AIM} a day</span></div>
       <div class="stat"><b>${queue.length}</b><span>${queue.length === 1 ? 'piece' : 'pieces'} waiting</span></div>
       <div class="stat"><b>${late}</b><span>${late === 1 ? 'post' : 'posts'} with no numbers after ${NUMBERS_DUE_H} h</span></div>
     </div>
+    ${groups.length ? html`<nav class="chips" aria-label="Accounts">${groups.map(g => html`<a href="#account-${g.a ? g.a.id : 'none'}">${g.a ? g.a.name : 'No account yet'} · ${g.a ? `${g.today}${g.a.daily_target ? `/${g.a.daily_target}` : ''} today` : `${g.items.length} waiting`}</a>`)}</nav>` : ''}
     ${downloadsCard()}
     <section class="card unit" id="queue"><div class="card-head"><h2>Waiting</h2><span class="small muted">TikTok keeps at most 5 drafts waiting per 24 h. Past that, download the file and post it by hand.</span></div>
-      ${queue.length ? html`<div class="unit-grid">${queue.map(x => queueCard(x, acct, req.user?.id))}</div>`
-      : html`<div class="empty"><p><b>Nothing waiting.</b></p><p>Every finished piece is posted.</p></div>`}
+      ${!queue.length ? html`<div class="empty"><p><b>Nothing waiting.</b></p><p>Every finished piece is posted.</p></div>`
+      : groups.length ? groups.map(g => html`<div class="account-group" id="account-${g.a ? g.a.id : 'none'}">
+          <h3>${g.a ? g.a.name : 'No account yet'} <span class="small muted">${g.a ? `${[g.a.handle && `@${g.a.handle}`, social.howText(g.a), paceText(g.today, g.a.daily_target)].filter(Boolean).join(' · ')}` : 'pick the account on each piece, or when you mark it as posted'}</span></h3>
+          ${g.items.length ? html`<div class="unit-grid">${g.items.map(card)}</div>` : html`<p class="small muted">Nothing waiting for ${g.a.name}.</p>`}</div>`)
+      : html`<div class="unit-grid">${queue.map(card)}</div>`}
     </section>
     <section class="card" id="posted"><h2>Posted in the last 7 days</h2>
       ${recent.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Piece</th><th>Where</th><th>Numbers</th><th></th></tr></thead><tbody>
         ${recent.map(x => html`<tr><td><a href="/productions/${x.production_id}">#${x.production_id} ${x.title || 'Untitled'}</a><span class="meta">${localTime(x.posted_at)}</span></td>
-          <td>${x.url ? html`<a href="${x.url}" target="_blank" rel="noopener noreferrer">${posted.PLATFORMS[x.platform]}</a>` : posted.PLATFORMS[x.platform]}</td>
+          <td>${x.url ? html`<a href="${x.url}" target="_blank" rel="noopener noreferrer">${posted.PLATFORMS[x.platform]}</a>` : posted.PLATFORMS[x.platform]}${nameOf(x.account_id) ? html`<span class="meta">${nameOf(x.account_id)}</span>` : ''}</td>
           <td>${numbersCell(x)}</td>
           <td>${x.manual_id || !acct ? html`<details><summary class="small">Type numbers</summary>
               <form method="post" action="/to-post/${x.production_id}/numbers" class="grid-form metrics"><input type="hidden" name="platform" value="${x.platform}">
@@ -287,8 +320,19 @@ posting.get('/to-post', requireUser, (req, res) => {
 posting.post('/to-post/:id/posted', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {
-    const r = await posted.markPosted(id, req.body?.url, { userId: req.user.id, numbers: req.body || {} });
-    back(res, '/to-post#posted', `#${id} is posted on ${posted.PLATFORMS[r.platform]}.${r.measured ? ' The first numbers were pulled.' : r.typed ? ' The numbers are saved.' : ' Type its numbers within 48 h.'}`);
+    const r = await posted.markPosted(id, req.body?.url, { userId: req.user.id, numbers: req.body || {}, accountId: Number(req.body?.account) || null });
+    const where = r.account ? `${r.account.name} (${posted.PLATFORMS[r.platform]})` : posted.PLATFORMS[r.platform];
+    back(res, '/to-post#posted', `#${id} is posted on ${where}.${r.note ? ` ${r.note}` : ''}${r.measured ? ' The first numbers were pulled.' : r.typed ? ' The numbers are saved.' : ' Type its numbers within 48 h.'}`);
+  } catch (e) { back(res, `/to-post#piece-${id}`, e.message, true); }
+});
+
+// The account a piece is for, set from the queue (vetto-flow sets it at "Make it"); "–" clears it.
+posting.post('/to-post/:id/account', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    if (!production.get(id)) throw new Error('This production does not exist.');
+    const a = social.setPiece(id, Number(req.body?.account) || null);
+    back(res, `/to-post#piece-${id}`, a ? `#${id} is for ${a.name}.` : `#${id} has no account now.`);
   } catch (e) { back(res, `/to-post#piece-${id}`, e.message, true); }
 });
 
@@ -303,3 +347,68 @@ posting.post('/to-post/posts/:postId/remove', requireUser, (req, res) => {
   const m = posted.unmark(req.params.postId);
   back(res, m ? `/to-post#piece-${m.production_id}` : '/to-post', m ? `#${m.production_id} is back in the queue.` : 'That post was already removed.', !m);
 });
+
+// ---------------------------------------------------------------- accounts
+// The accounts the pieces are posted on (lib/social-accounts.js): a name, a platform and an @handle, posted by hand or
+// linked to a TikTok connection from the TikTok page. Names can change at any time: the 3 new ones are provisional.
+const accountFields = (a = {}) => html`
+  <label>Name <input name="name" required maxlength="40" value="${a.name || ''}" placeholder="Meme"></label>
+  <label>Handle <input name="handle" maxlength="31" value="${a.handle ? `@${a.handle}` : ''}" placeholder="@ (from the first post's link)"></label>
+  <label>Posts a day <input name="daily_target" inputmode="numeric" maxlength="2" value="${a.daily_target ?? ''}" placeholder="e.g. 2"></label>
+  <label>App Store code (ct) <input name="ct" maxlength="40" value="${a.ct || ''}" placeholder="e.g. meme"></label>`;
+
+posting.get('/to-post/accounts', requireUser, (req, res) => {
+  const rows = social.list({ archived: true });
+  const apis = tiktok.accounts();
+  const todayBy = posted.postedTodayBy();
+  const apiSelect = a => html`<label class="span2">TikTok connection <select name="tiktok_account_id"><option value="">None: posted by hand</option>
+    ${apis.map(x => html`<option value="${x.id}" ${x.id === a.tiktok_account_id ? raw('selected') : ''}>${accounts.label(x)}</option>`)}</select></label>`;
+  res.send(page(req, 'Accounts', html`${flash(req)}
+    ${pageHead({ back: ['/to-post', 'To post today'], title: 'Accounts', lead: 'The accounts the pieces are posted on. An account needs no TikTok connection: its posts are marked on To post today and their numbers typed. A TikTok account connected on the TikTok page can be linked here, so its drafts go there and its numbers are pulled.' })}
+    <section class="card" id="accounts"><h2>Accounts</h2>
+      ${rows.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Account</th><th>Where</th><th class="num">Today</th><th>ct</th><th></th></tr></thead><tbody>
+        ${rows.map(a => html`<tr id="account-${a.id}" class="${a.archived_at ? 'muted' : ''}"><td><b>${a.name}</b><span class="meta">${a.handle ? `@${a.handle}` : 'no handle yet'}</span></td>
+          <td>${a.archived_at ? 'archived' : social.howText(a)}</td>
+          <td class="num">${todayBy.get(a.id) || 0}${a.daily_target ? ` / ${a.daily_target}` : ''}</td>
+          <td>${a.ct ? html`<code>${a.ct}</code>` : '–'}</td>
+          <td><details><summary class="small">Change</summary>
+              <form method="post" action="/to-post/accounts/${a.id}" class="grid-form">${accountFields(a)}${a.platform === 'tiktok' ? apiSelect(a) : ''}
+                <div class="form-actions span2"><button class="primary">Save</button></div></form></details>
+            <form method="post" action="/to-post/accounts/${a.id}/${a.archived_at ? 'restore' : 'archive'}" ${a.archived_at ? '' : raw(`onsubmit="return confirm('Archive this account? Its pieces and posts keep its name; it leaves the choices.')"`)}><button class="link small">${a.archived_at ? 'Restore' : 'Archive'}</button></form></td></tr>`)}
+      </tbody></table></div>` : html`<div class="empty"><p><b>No account yet.</b></p><p>Add the accounts of the test below (FeedMe, Dublura, Meme, Alina), or run <code>node scripts/add-test-accounts.js --dry-run</code>.</p></div>`}
+    </section>
+    <section class="card" id="add"><h2>Add an account</h2>
+      <form method="post" action="/to-post/accounts" class="grid-form">
+        ${accountFields()}
+        <label>Platform <select name="platform">${Object.entries(social.PLATFORMS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select></label>
+        <div class="form-actions span2"><button class="primary">Add the account</button></div>
+      </form>
+      <p class="small muted">The handle can stay empty: the first post marked with a link from this account fills it in. Posts a day is the pace shown on To post today; the account's plan will set it later.</p>
+    </section>`));
+});
+
+posting.post('/to-post/accounts', requireUser, (req, res) => {
+  try {
+    const id = social.add(req.body || {}, req.user.id);
+    back(res, `/to-post/accounts#account-${id}`, `${social.get(id).name} is added.`);
+  } catch (e) { back(res, '/to-post/accounts#add', e.message, true); }
+});
+
+posting.post('/to-post/accounts/:id', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const a = social.update(id, req.body || {});
+    if (req.body?.tiktok_account_id !== undefined) social.linkApi(id, Number(req.body.tiktok_account_id) || null);
+    back(res, `/to-post/accounts#account-${id}`, `${a.name} is saved.`);
+  } catch (e) { back(res, `/to-post/accounts#account-${id}`, e.message, true); }
+});
+
+// Archived: out of the choices and the queue's groups; its pieces and posts keep its name. Restore brings it back.
+const shelve = act => (req, res) => {
+  const a = social.get(req.params.id);
+  if (!a) return back(res, '/to-post/accounts', 'That account does not exist.', true);
+  if (act === 'archive') social.archive(a.id); else social.restore(a.id);
+  back(res, `/to-post/accounts#account-${a.id}`, `${a.name} is ${act === 'archive' ? 'archived' : 'back'}.`);
+};
+posting.post('/to-post/accounts/:id/archive', requireUser, shelve('archive'));
+posting.post('/to-post/accounts/:id/restore', requireUser, shelve('restore'));
