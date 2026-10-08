@@ -18,6 +18,7 @@ import { openPlans, isPosted, at } from './next.js';
 import { BRANDING } from './claude.js';
 import { look as lookNamed, pieceLook } from './text-looks.js';
 import * as remix from './remix.js';
+import * as originality from './originality.js';
 
 // The one-line ways to adapt a save that the analysis writes are "spins" (vetto-brand, 8 Oct 2026; review of B, #7):
 // "Idea" is only the place, a save and everything made from it.
@@ -177,14 +178,14 @@ function plansOf(i, a, ps, open) {
     const o = open.find(p => p.saved && p.n === n);
     return { key: `a${n}`, n, title: firstLine(x.title) || `Plan ${n + 1}`, route: x.route || '', how: ROUTE_LABEL[x.route] || '', goal: x.funnel || '',
       open: Boolean(o), material: Boolean(o?.material), what: o?.what || '', made: ps.filter(p => p.adaptation === n),
-      mid: x.route === 'original' ? savedMsg.get(n) ?? null : null, href: `/radar/${i.id}#adaptation-${n + 1}` };
+      mid: x.route === 'original' ? savedMsg.get(n) ?? null : null, href: `/radar/${i.id}#adaptation-${n + 1}`, x };
   });
   const chat = open.find(p => !p.saved);
   if (chat) {
     const m = msgs.findLast(x => x.saved_as === null);
     const x = json(m?.plan, null) || {};
     out.push({ key: `m${m?.id}`, n: null, title: chat.title, route: chat.route, how: ROUTE_LABEL[chat.route] || '', goal: x.funnel || '', open: true,
-      material: chat.material, what: chat.what, made: [], mid: chat.route === 'original' ? m?.id ?? null : null, href: chat.href, unsaved: true });
+      material: chat.material, what: chat.what, made: [], mid: chat.route === 'original' ? m?.id ?? null : null, href: chat.href, unsaved: true, x });
   }
   return out;
 }
@@ -218,9 +219,14 @@ export function idea(id) {
   const adSets = one(`SELECT COUNT(*) n FROM ad_suggestions WHERE radar_item_id = ? AND status = 'done'`, i.id).n;
   // The remixes (lib/remix.js): the newest set on the Plan tab, the earlier ones folded under it.
   const remixSets = remix.sets(i.id);
+  // How original each one is (lib/originality.js, free): the trend's format, each plan, each remix.
+  const octx = originality.context();
+  const format = originality.formatCrowd(i, octx);
+  for (const p of planList) p.fresh = originality.checkPlan(p.x, i, format);
+  const remixChecks = new Map(remixSets.flatMap(s => s.remixes.map((x, k) => [`${s.id}-${k}`, originality.checkRemix(x, i, octx, format)])));
   return { i, a, pack: json(i.pack, null), title: titleOf(i, a), source: sourceOf(i), poster: posterOf(i), ...state,
     pieces, plans: planList, results, hasNumbers, adSets, oneLiners: state.counts.oneLiners, path: pathOf(state.counts, hasNumbers),
-    remix: remixSets[0] || null, remixSets };
+    remix: remixSets[0] || null, remixSets, fresh: { format, remix: remixChecks } };
 }
 
 // The one next step on an idea's page, from the data, closest to a post first. { label, why, href | make, button }.

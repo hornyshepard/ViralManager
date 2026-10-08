@@ -57,6 +57,8 @@ const oma = other('Thuisbezorgd.nl', 'Oma Tries The Hype', 'other');
 other('Thuisbezorgd.nl', 'Guess My Dish', 'pov');
 other('Thuisbezorgd.nl', 'Strike day, still fed', 'pov');
 const ns = other('NS', 'Ask The Stranger Next To You', 'other');
+// Two words of the same format's name: a brand that already uses it (lib/originality.js), told to the prompt.
+other('Chart Co', 'Bigger Chart Of Life', 'pov');
 const archived = saveOf({ author: 'Gone', status: 'archived', analysis: { ...ANALYSIS, format_name: 'Archived One', anatomy: {} } });
 const itemId = saveOf({});
 const studyId = saveOf({ signal: 'study', author: 'Fristi' });
@@ -176,6 +178,7 @@ test('"Remix it": one call, text only, with the trend, the brand, the audience, 
   assert.match(c.prompt, /THE AUDIENCE\nNo audience sheet yet: start from the ICP and Audience notes in the brand notes above\.\n- Meme account, for whom: students 18-24 who live on memes/);
   assert.match(c.prompt, new RegExp(`- #${ns} · NS · Ask The Stranger Next To You: Ask The Stranger Next To You explained\\.`));
   assert.match(c.prompt, /Today is \w+day, \d{1,2} \w+ \d{4}\./);
+  assert.match(c.prompt, /- How common it is: 2 brands already use this format \(Fristi, Chart Co\): stay away from what they did\./, 'the study of the same video, and a save with two words of its name');
   assert.match(c.prompt, /- brand: the trend's structure plus FeedMe's own angle and story\./);
   assert.match(c.prompt, /- odd: the trend's structure plus one reference from far away/);
   assert.match(c.prompt, /- audience: start from the audience/);
@@ -189,7 +192,7 @@ test('"Remix it": one call, text only, with the trend, the brand, the audience, 
   assert.match(cards[0][2], /<span class="pill ">The brand<\/span>[\s\S]*<h3>Dinner decided, live<\/h3>\s*<p class="fb-remix-hook">“live: the group chat decided”<\/p>/);
   for (const [, , body] of cards) {
     for (const dt of ['Keeps', 'New', 'For', 'Why now']) assert.match(body, new RegExp(`<dt>${dt}</dt><dd>`), `${dt} on every card`);
-    assert.match(body, /<summary>Why it is not a copy<\/summary>/);
+    assert.match(body, /<summary>How original it is<\/summary>/);
     assert.match(body, /<button type="submit" >Use<\/button>/);
   }
   assert.match(cards[1][2], /An odd mix[\s\S]*<b>Built on:<\/b> Bloomberg market ticker/);
