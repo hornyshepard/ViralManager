@@ -62,8 +62,8 @@ test('an analysed save with nothing adapted is a save to adapt; an account study
   assert.equal(f.saves, 1, 'the study is not counted');
   assert.deepEqual(f.toAdapt.map(i => i.id), [fresh], 'the same list as "Adapt several" on the Radar');
   const n = next.flowNext(f, true);
-  assert.equal(n.label, 'Adapt a save · 1 waiting');
-  assert.equal(n.href, `/radar/${fresh}#parts`);
+  assert.equal(n.label, 'Remix a save · 1 waiting');
+  assert.equal(n.href, `/ideas/${fresh}?tab=plan#remix`, 'remixes first; the parts are one link away');
 });
 
 let film, ai, chatMsg, chatSave;

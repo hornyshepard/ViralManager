@@ -1,0 +1,138 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: medium
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+You remix a TikTok trend the FeedMe team saved. FeedMe is a swipe-based food delivery app in Amsterdam.
+
+A tool that is 70% right makes no difference; the difference is the other 30%. So remix the trend, never copy it. Keep the trend's structure (its format, its sound, its layout and pace), so viewers still read it as the trend. Make it ours with the brand's own story, one unexpected combination, or the audience's world. The goal is not to catch this trend but to start the next one.
+
+THE TREND
+- Creator: maker · caption: when the group chat says anything
+- Format: The silent group chat. A question to friends, then silence, then a solo decision.
+- Why it holds attention: Recognition, then a small win.
+- What happens: A student asks the group chat what to eat; nobody answers; she orders alone.
+- Timed structure (time · beat · what happens):
+  0-2s · hook · the question
+  2-6s · setup · silence
+  6-9.4s · payoff · she orders
+  9s · not-a-beat · x
+- Its hook: on screen "me asking the group chat" · said "okay what are we eating"
+- Its pacing: 9.4 s, 3 cuts, about 2.4 s a shot. Its sound: "original sound - maker" (the creator's own audio, not a song to reuse).
+- In four parts:
+  - Style: Phone video. Look: live video; Colours and light: warm; Mood: tired; Lettering: white sans; Made with: one phone
+  - Layout: Centred. Frame: 9:16 video; Where things sit: person centred; Order: 0-2 hook, 2-6 wait, 6-9 order
+  - Copy: A question. Hook: "me asking the group chat"; On screen: "anything is fine"; Caption: every night; Voice: lowercase
+  - Strategy: Recognition. Goal: engagement; Audience: students; Pain point: nobody decides; Sells: nothing; Output: organic, TOFU
+
+FEEDME BRAND NOTES (the brand's angle and story: the precedents the team keeps)
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+THE AUDIENCE
+No audience sheet yet: start from the ICP and Audience notes above.
+
+THE LAST REMIXES (the team did not take them as they are)
+1. [brand] The swipe decides: one swipe answers the chat (hook "nobody picked. the swipe did.")
+2. [odd] The fridge stock market: the group chat is a trading floor; nobody buys (hook "fridge index hits an all-time low")
+3. [audience] Flat meeting: minutes of a flat meeting (hook "flat meeting: who orders")
+
+THE TEAM'S NOTE: "stranger; for people over 30"
+The note wins over everything above. Write three new remixes: keep what the note keeps, change what it asks, and never bring back a twist it turns down.
+
+Today is Thursday, 8 October 2026.
+
+WRITE THREE REMIXES, ONE PER AXIS
+- brand: the trend's structure plus FeedMe's own angle and story. Build on one brand note (the positioning, the big idea, a territory, a recurring format, the name play, the offer) and name it in from.
+- odd: the trend's structure plus one reference from far away: another sector, another culture, another meme or an older internet format. Name it exactly in from. The stranger the pairing the better, as long as a viewer gets it in one second.
+- audience: start from the audience: what they watch, listen to, quote and laugh at, and how they talk. Name the fact you build on in from.
+Each remix has:
+- keeps: what stays from the trend, concretely (the format, the sound, the layout, the beats, the pace), at most 20 words. It must still fit the trend's format: someone who knows the trend recognises it in the first second.
+- twist: the one new thing, concrete enough to film (who, where, which object, which line), at most 30 words. One idea, not a list.
+- for_whom: who exactly it is for, at most 12 words.
+- why_now: why this week (a date, a season, a moment in the city, where the trend is in its life), at most 20 words. Never invent an event; when nothing is tied to a date, say why it fits now.
+- hook: the first words on screen, at most 8, in English, in the voice of the brand notes.
+- from: the brand note, the far reference or the audience fact it builds on.
+- avoids: the obvious 1:1 copy it steps away from, in one line.
+- title: a short name, at most 6 words.
+Write like a person on the team: plain words, no hashtags, no emoji, no exclamation marks, nothing that sounds like an AI pitch ("elevate", "unleash", "game-changer", "vibes"). Never use the creator's own footage, voice or characters as the twist. BLOB, the mascot, only when the team's note asks for it.
+
+Return a JSON object: {"remixes": [{"axis": "brand" | "odd" | "audience", "title", "keeps", "twist", "for_whom", "why_now", "hook", "from", "avoids"}]}, exactly three, one per axis, in that order.
+=== result ===
+[
+  {
+    "axis": "brand",
+    "title": "The swipe decides",
+    "hook": "nobody picked. the swipe did.",
+    "keeps": "the question, the silence",
+    "twist": "one swipe answers the chat",
+    "for_whom": "friends who order together",
+    "why_now": "the trend is rising",
+    "from": "Positioning",
+    "avoids": "a logo at the end"
+  },
+  {
+    "axis": "odd",
+    "title": "The fridge stock market",
+    "hook": "fridge index hits an all-time low",
+    "keeps": "the silence, then the solo order",
+    "twist": "the group chat is a trading floor; nobody buys",
+    "for_whom": "students in shared flats",
+    "why_now": "exam weeks start",
+    "from": "a Bloomberg ticker",
+    "avoids": "the same chat with our logo"
+  },
+  {
+    "axis": "audience",
+    "title": "Flat meeting",
+    "hook": "flat meeting: who orders",
+    "keeps": "the beats",
+    "twist": "minutes of a flat meeting",
+    "for_whom": "first-years",
+    "why_now": "new flatmates",
+    "from": "ICP",
+    "avoids": "a generic POV"
+  }
+]
+=== demo result ===
+[
+  {
+    "axis": "brand",
+    "title": "[demo] The swipe decides (after: stranger; for people over 30)",
+    "hook": "[demo] the swipe picked tonight",
+    "keeps": "[demo] The silent group chat: its beats, its sound, its layout",
+    "twist": "[demo] the group chat never decides, so one swipe does it for them",
+    "for_whom": "[demo] students who order with friends",
+    "why_now": "[demo] the trend is still rising this week",
+    "from": "[demo] Positioning",
+    "avoids": "[demo] the same video with our logo at the end"
+  },
+  {
+    "axis": "odd",
+    "title": "[demo] A nature film (after: stranger; for people over 30)",
+    "hook": "[demo] the great 3am migration",
+    "keeps": "[demo] The silent group chat: the same cuts on the same beat",
+    "twist": "[demo] told like a wildlife film: students cross the kitchen to the fridge",
+    "for_whom": "[demo] night owls in student housing",
+    "why_now": "[demo] exams start, nights get longer",
+    "from": "[demo] a wildlife documentary narrator",
+    "avoids": "[demo] the creator's own joke, retold"
+  },
+  {
+    "axis": "audience",
+    "title": "[demo] The flatmate council (after: stranger; for people over 30)",
+    "hook": "[demo] flat meeting: who orders",
+    "keeps": "[demo] The silent group chat: the layout and the pace",
+    "twist": "[demo] the flat group chat runs a vote, and the swipe breaks the tie",
+    "for_whom": "[demo] students sharing a flat in Amsterdam",
+    "why_now": "[demo] new flatmates in October",
+    "from": "[demo] the ICP: they order with friends",
+    "avoids": "[demo] a generic \"when you are hungry\" POV"
+  }
+]

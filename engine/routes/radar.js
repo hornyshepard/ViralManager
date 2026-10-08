@@ -307,6 +307,8 @@ const costOf = usd => (modes.claude === 'demo' ? 'Claude is in demo mode: no cos
 function partsView(a, i) {
   if (i.signal === 'study') return '';
   const reading = a.parts;
+  // The remixes (lib/remix.js) are the other way in: Vetto writes three, the team picks one.
+  const remixLine = html`<p class="small"><a href="/ideas/${i.id}?tab=plan#remix">Or let Vetto remix it</a>: 3 ways to make it ours (the brand, an odd mix, the audience), and you pick one.</p>`;
   const readingNow = i.parts_status === 'pending';
   const readForm = (label, primary) => html`<form method="post" action="/radar/${i.id}/parts/read" class="row" data-busy="Reading the parts…">
     <button class="${primary ? 'primary' : 'small'}" ${readingNow ? raw('disabled') : ''}>${label}</button><span class="small muted">${costOf(parts.READ_USD)}</span></form>`;
@@ -314,10 +316,12 @@ function partsView(a, i) {
     ${i.parts_status === 'error' ? html`<p class="bad-text small">${i.parts_error}</p>` : ''}`;
   if (!reading) return html`<section class="card" id="parts"><h2>Adapt it part by part</h2>
     <p class="small muted">Every piece has four parts: style, layout, copy and strategy. Read them from the original first; then you choose, for each part, what to keep and what to change.</p>
+    ${remixLine}
     ${status}${readingNow ? '' : readForm('Read the 4 parts', true)}</section>`;
   const busy = i.chat_status === 'pending';
   return html`<section class="card" id="parts"><h2>Adapt it part by part</h2>
     <p class="small muted">The original, in its four parts. Choose a direction for every part: keep it, let Vetto propose FeedMe's version, or write your own. Nothing is adapted before all four have one. The plan comes in the chat below, where you can still change anything.</p>
+    ${remixLine}
     ${parts.readingView(reading)}
     <form method="post" action="/radar/${i.id}/parts" class="stack parts-form" data-parts>
       ${parts.directionsFields({ defaults: parts.defaultsOf(i, json(i.pack, null)), prefix: `parts-${i.id}` })}

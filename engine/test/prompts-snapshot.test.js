@@ -25,6 +25,8 @@ globalThis.fetch = async (url, opts = {}) => {
 };
 
 const claude = await import('../lib/claude.js');
+// Prompts that are not in the facade (lib/claude.js), read from their owner's file.
+const radarAdapt = await import('../lib/prompts/radar-adapt.js');
 const { modes } = await import('../lib/config.js');
 after(() => { modes.claude = 'real'; });
 
@@ -181,6 +183,20 @@ snap('adapt-chat-full', () => claude.adaptChat({ item: IG, analysis: ANALYSIS, b
   grid: GRID, packImages: 2, brandKit: 'pink #FF2F89, Lilita One', reading: ANALYSIS_ANSWER.parts, directions: DIRECTIONS, own: false,
   messages: [{ role: 'user', name: 'Dumitru', text: 'Adapt it part by part.', files: ['M1'] }, { role: 'assistant', text: 'Here is the plan.', plan: { title: 'Old plan', idea: 'old', route: 'original', still_at: 1, beats: 'hook: x', media: [{ ref: 'M1' }, { text: 'HI' }] } },
     { role: 'user', name: 'Alina', text: 'put "SIGN UP" over the label and make it "just a picture"' }] }), [{ reply: 'Made it.', plan: PLAN, needs: [] }]);
+// The three remixes (lib/remix.js): a first set, then "Try again" with a note after it.
+const REMIX_ANSWER = { remixes: [
+  { axis: 'odd', title: 'The fridge stock market', hook: 'fridge index hits an all-time low', keeps: 'the silence, then the solo order', twist: 'the group chat is a trading floor; nobody buys',
+    for_whom: 'students in shared flats', why_now: 'exam weeks start', from: 'a Bloomberg ticker', avoids: 'the same chat with our logo' },
+  { axis: 'brand', title: 'The swipe decides', hook: 'nobody picked. the swipe did.', keeps: 'the question, the silence', twist: 'one swipe answers the chat', for_whom: 'friends who order together',
+    why_now: 'the trend is rising', from: 'Positioning', avoids: 'a logo at the end' },
+  { axis: 'audience', title: 'Flat meeting', hook: 'flat meeting: who orders', keeps: 'the beats', twist: 'minutes of a flat meeting', for_whom: 'first-years', why_now: 'new flatmates', from: 'ICP', avoids: 'a generic POV' },
+  { axis: 'brand', title: 'a second brand one, dropped', keeps: 'k', twist: 't' }] };
+const REMIX_ARGS = { item: ITEM, analysis: ANALYSIS, brand: BRAND, pack: PACK, today: 'Thursday, 8 October 2026' };
+snap('remixes', () => radarAdapt.writeRemixes({ ...REMIX_ARGS, audience: 'No audience sheet yet: start from the ICP and Audience notes in the brand notes above.\n- Meme account, for whom: students 18-24',
+  account: 'Meme', references: [{ id: 72, author: 'Zgeginho', format: 'Bigger-Than-Life Chart', line: 'A tiny thing drawn as a huge chart.' }, { id: 39, author: 'NS', format: 'Ask The Stranger Next To You', line: '' }],
+  teamChoices: '- Dumitru kept the silent version' }), [REMIX_ANSWER]);
+snap('remixes-try-again', () => radarAdapt.writeRemixes({ ...REMIX_ARGS, pack: OWN_PACK, analysis: { ...ANALYSIS, parts: ANALYSIS_ANSWER.parts }, note: 'stranger; for people over 30',
+  earlier: radarAdapt.cleanRemixes(REMIX_ANSWER) }), [REMIX_ANSWER.remixes]);
 
 // production: scripts, words over uploads, variants, headlines (vetto-production)
 snap('script-concept', () => claude.writeScript({ concept: CONCEPT, brand: BRAND, duration: 10, kbNotes: KB, mascot: null, anchor: { anchor: 'the swipe', anchor_words: 'one swipe' }, learnings: 'Short hooks won.' }), [SCRIPT_ANSWER]);

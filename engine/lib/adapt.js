@@ -36,6 +36,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS adapt_messages (
 )`);
 // The directions a message gave part by part (lib/parts.js directionsOf), or NULL for a message in the team's own words.
 addColumn('adapt_messages', 'parts', 'TEXT');
+// The remix a message asked for ({ set, k, axis }, lib/remix.js use), or NULL. Its plan saves itself (answer below).
+addColumn('adapt_messages', 'remix', 'TEXT');
 
 const log = (...a) => console.log('[adapt]', ...a);
 export const MESSAGE_MAX = 2000;
@@ -184,13 +186,14 @@ export function undoFeedMe(id, n) {
 export const messages = id => {
   const files = Map.groupBy(material.forItem(id), f => f.message_id);
   return all(`SELECT m.*, u.name AS user_name FROM adapt_messages m LEFT JOIN users u ON u.id = m.user_id
-  WHERE m.radar_item_id = ? ORDER BY m.id`, id).map(m => ({ ...m, plan: json(m.plan, null), needs: json(m.needs, []), parts: json(m.parts, null), files: files.get(m.id) || [] }));
+  WHERE m.radar_item_id = ? ORDER BY m.id`, id).map(m => ({ ...m, plan: json(m.plan, null), needs: json(m.needs, []), parts: json(m.parts, null),
+    remix: json(m.remix, null), files: files.get(m.id) || [] }));
 };
 
 // A message from the team, with its files (material.inspect rows): stored, then answered in the background (answer).
 // One answer at a time per save. When the message is refused, the caller deletes the files. `directions` are the parts
-// directions the message was written from (sayParts).
-export function say(id, userId, text, files = [], { directions = null } = {}) {
+// directions the message was written from (sayParts); `remix` is the remix it asks for (lib/remix.js use).
+export function say(id, userId, text, files = [], { directions = null, remix = null } = {}) {
   const t = String(text ?? '').trim();
   if (!t) throw new Error(files.length ? 'Write what to do with the files.' : 'Write what you want first.');
   if (t.length > MESSAGE_MAX) throw new Error(`Keep it under ${MESSAGE_MAX} characters.`);
@@ -200,8 +203,8 @@ export function say(id, userId, text, files = [], { directions = null } = {}) {
   return tx(() => {
     const changed = run(`UPDATE radar_items SET chat_status = 'pending', chat_error = NULL WHERE id = ? AND COALESCE(chat_status, '') != 'pending'`, id).changes;
     if (!changed) throw new Error('Claude is still answering the last message.');
-    const mid = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, user_id, text, parts) VALUES (?, 'user', ?, ?, ?)`, id, userId, t,
-      directions ? JSON.stringify(directions) : null).lastInsertRowid);
+    const mid = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, user_id, text, parts, remix) VALUES (?, 'user', ?, ?, ?, ?)`, id, userId, t,
+      directions ? JSON.stringify(directions) : null, remix ? JSON.stringify(remix) : null).lastInsertRowid);
     if (files.length) material.attach(id, mid, userId, files);
     return mid;
   });
@@ -241,8 +244,10 @@ export async function answer(id) {
     });
     if (!r.reply && !r.plan) throw new Error('Claude gave no answer. Try again.');
     tx(() => {
-      run(`INSERT INTO adapt_messages (radar_item_id, role, text, plan, needs, mode) VALUES (?, 'assistant', ?, ?, ?, ?)`, id, r.reply,
-        r.plan ? JSON.stringify(r.plan) : null, JSON.stringify(r.needs), modes.claude);
+      const mid = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, text, plan, needs, mode) VALUES (?, 'assistant', ?, ?, ?, ?)`, id, r.reply,
+        r.plan ? JSON.stringify(r.plan) : null, JSON.stringify(r.needs), modes.claude).lastInsertRowid);
+      // A plan asked for with a remix's Use saves itself: nothing is lost when another remix is used next.
+      if (r.plan && lastAsk?.remix) savePlan(id, mid, lastAsk.user_id);
       run(`UPDATE radar_items SET chat_status = 'done', chat_error = NULL WHERE id = ?`, id);
     });
   } catch (e) {
