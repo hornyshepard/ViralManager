@@ -308,6 +308,67 @@ Return a JSON array of ${n} objects with keys: title (a short name for this vari
   return clean(r);
 }
 
+// ---------------------------------------------------------------- the daily meme batch (lib/memes.js)
+// The Meme account of October's test (PLAN-CONTURI, 8 Oct 2026): food memes made by Vetto, with no person on camera, in
+// TikTok's own text, without FeedMe's colours, with the AI label. One call writes the day's memes. Each is one shot of
+// MEME_SECONDS made from one first frame (lib/hypit-source.js), so the joke lives in the words over a real-looking picture
+// of food and things, and the clip adds one small, true motion. No people and no hands: the account tests growth with no
+// person in it, and generated people read "so AI" to the team (6 Oct 2026). The words are typeset afterwards.
+// `made` are the memes made before, so the new ones do not repeat them; `used` and `skipped` are the team's choices on
+// earlier pictures (lib/memes.js), its direction for the next ones.
+export const MEME_SECONDS = 8;
+export const MEMES_MAX = 6;
+const MEME_DEMO = [
+  { title: 'Last fry', situation: 'the last fry in the bag', format: 'the object knows', text: '[demo] the last fry knowing i\'m about to share it', food: ['fries', 'a few thick-cut fries left in an open paper bag'], place: 'a desk with lecture notes at night', motion: 'the last fry slowly tips over the edge of the bag' },
+  { title: 'Fridge', situation: 'cooking this week', format: 'pov', text: '[demo] pov: you said you\'d cook this week', food: ['lemon', 'one half lemon on an empty fridge shelf'], place: 'an open student fridge, almost empty', motion: 'the fridge light flickers once, softly' },
+  { title: 'Noodles 2am', situation: 'hungry at 2am', format: 'me when', text: '[demo] me at 2am pretending i\'m not hungry', food: ['noodles', 'a cup of instant noodles with steam rising'], place: 'a dim kitchen counter by a window', motion: 'steam rises slowly from the noodle cup' },
+  { title: 'Group order', situation: 'the group chat never decides', format: 'nobody / me', text: '[demo] the group chat deciding where to eat:', food: ['pizza', 'a cold slice of pizza on a paper plate'], place: 'a living room table with four empty glasses', motion: 'the cheese on the slice slowly sags' },
+  { title: 'Exam week', situation: 'exam week food', format: 'tell me without telling me', text: '[demo] tell me it\'s exam week without telling me', food: ['crackers', 'a half-eaten pack of plain crackers'], place: 'a desk under a lamp with highlighters', motion: 'the lamp hums and a crumb rolls off the pack' },
+  { title: 'Rain', situation: 'rain in Amsterdam', format: 'things that just make sense', text: '[demo] rain outside + soup inside', food: ['soup', 'a bowl of tomato soup with steam rising'], place: 'a windowsill with rain on the glass', motion: 'rain runs down the window behind the bowl' },
+];
+const memeDemo = n => ({ memes: Array.from({ length: n }, (_, i) => {
+  const m = MEME_DEMO[i % MEME_DEMO.length];
+  return { title: m.title, situation: m.situation, format: m.format, beats: [{ start: 0.1, end: MEME_SECONDS - 0.1, text: m.text }], caption: `${m.text.replace('[demo] ', '')} #foodmemes`,
+    locked: { capture: 'propped', light: 'one warm desk lamp from the left', cast: [], scene: { place: m.place, palette: 'warm yellow light, grey and white', props: ['a mug', 'a phone charger cable', 'a folded tea towel'] },
+      food: [{ name: m.food[0], look: m.food[1] }] },
+    shot: { action: m.motion, opening: `[demo] ${m.food[1]} on ${m.place}, the top third a plain wall`, camera: 'medium shot, slow push-in', prompt: m.motion, end_state: `[demo] ${m.food[1]}, a little closer` } };
+}) });
+// One meme as a shot list of one shot (the same shape as writeScript's), with its idea next to it.
+function cleanMeme(m, d) {
+  const food = arr(m?.locked?.food, 3).map(f => str(f?.name, 40)).filter(Boolean);
+  const beats = arr(m?.beats, 2).map(b => ({ ...b, style: 'white' }));
+  const sc = cleanScript({ framework: 'setup-payoff', hook: beats[0]?.text || '', beats, voice: [],
+    // No person: a cast Claude wrote anyway is left out, so no face goes to the image model from the lock.
+    locked: { ...(m?.locked || {}), cast: [] },
+    shots: [{ ...(m?.shot || {}), start: 0, end: d, uses: food }], prompt: '', caption: str(m?.caption, 200), cta: '' }, d);
+  return { title: str(m?.title, 80) || str(beats[0]?.text, 60), situation: str(m?.situation, 160), format: str(m?.format, 60), script: sc };
+}
+export const memeUsable = x => Boolean(x.script.locked?.scene?.place && x.script.shots.length === 1 && x.script.beats.length);
+export async function writeMemes({ n = 3, brand = '', made = [], used = [], skipped = [], learnings = '' } = {}) {
+  const count = Math.min(MEMES_MAX, Math.max(1, Number(n) || 3));
+  const d = MEME_SECONDS;
+  const clean = r => arr(Array.isArray(r) ? r : r?.memes, count).map(m => cleanMeme(m, d)).filter(memeUsable);
+  if (modes.claude === 'demo') return clean(memeDemo(count));
+  const list = xs => xs.slice(0, 15).map(t => `- "${str(t, 140)}"`).join('\n');
+  const choices = [used.length && `Pictures the team kept for a clip:\n${list(used)}`, skipped.length && `Pictures the team skipped:\n${list(skipped)}`].filter(Boolean).join('\n');
+  const r = await ask(`${RULEBOOK}
+${brand}
+
+${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${choices ? `${teamBlock(choices).trim()}\n\n` : ''}Write ${count} food memes for a TikTok account that posts memes with no person on camera (the Meme account). Each meme is one ${d}-second vertical video: one real-looking phone shot of food and everyday things, with the meme's words on top in TikTok's own text. The account carries no brand: no FeedMe name, colours, app or logo in the picture, the words or the caption. It talks to the people in the rulebook's ICP.
+How a meme works here:
+- The joke is the words and the picture together: a moment the viewer has lived, in their own words, lowercase and dry. The picture is the setting or the punchline, not an illustration of the words.
+- Words: 1 or 2 on-screen texts. One text stays for the whole ${d} s; two are a setup (from 0.1 s to about 3.5 s) and a payoff (from about 3.7 s to the end). At most 12 words each, at most one emoji, no hashtags, no question to the viewer.
+- Each meme takes a different moment and a different format. Formats to start from, or use another: "pov: …", "me when …", the food or the object as the one who feels it ("the last fry knowing …"), "nobody: / me at 2am: …", "my bank account watching me …", "things that just make sense: …", a rating or a ranking in one line.
+- The picture: one place in its one light, the food and 3-${shotlist.MAX_PROPS} everyday objects, and nothing else: the food and the things are the only subjects, with no person, hand or animal anywhere. No screen and no packaging with words. Real food at true size, not styled. The words go in the top third, so that part of the frame stays calm: a wall, a ceiling, a window.
+- The clip: one small, true motion of the food or the place for the whole ${d} s (steam rising, sauce sliding, a fridge light flickering, rain running down the window), with one camera move. Nothing appears or disappears.
+${made.length ? `Already made: do not repeat these moments or lines.\n${list(made)}\n` : ''}
+Return a JSON object with key memes: an array of ${count} objects with keys: title (a short name), situation (the lived moment, a few words), format (the format used), beats (array of 1-2 {start, end, text}: the on-screen texts in order, seconds between 0 and ${d}), caption (the post caption, under 100 characters plus at most 3 hashtags, no brand),
+locked ({capture ("handheld": a phone in a hand, or "propped": a phone propped on a surface), light (the one light source and its direction), cast (an empty array), scene: {place, palette (the place's own colours), props (array of 3-${shotlist.MAX_PROPS} ordinary objects in view)}, food: array of 1-${shotlist.MAX_FOOD} {name, look (a noun phrase a model can repeat)}}),
+shot ({action (what the camera sees, never text), opening (the first instant only, for the first frame: what is where, in which framing and light; the food in the lower two thirds, the top third calm for the words), camera (the framing and exactly one move: ${shotlist.CAMERA_MOVES.join(', ')}; with one speed word: ${shotlist.SPEEDS.join(', ')}), prompt (the motion only, at most 20 words: which locked food or object moves, how much and how fast; one action; say what is there, never "no" plus an object; plain words), end_state (the last instant: where each thing is)}).`,
+  { maxTokens: 8000, task: 'memes' });
+  return clean(r);
+}
+
 // ---------------------------------------------------------------- headlines for a static (lib/static-variants.js)
 // "5 headlines" on a finished static: one call writes new headlines from its ad words and the brand. Each is drawn as a
 // new static with the same picture, layouts and sizes, so only the headline changes.

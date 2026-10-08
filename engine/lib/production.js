@@ -102,12 +102,20 @@ addColumn('productions', 'layers', 'TEXT');
 // again; `paid_usd` what they cost at published rates. `attempts` keeps every build's outcome and why it failed.
 for (const c of ['step', 'pictures', 'paid', 'attempts']) addColumn('productions', c, 'TEXT');
 addColumn('productions', 'paid_usd', 'REAL');
+// While the pictures of a video in two steps are being made, its clips are held under the cap (`held_usd`, lib/spend.js),
+// as they are while the pictures wait for a yes: a picture is never paid for a video the month could not finish.
+addColumn('productions', 'held_usd', 'REAL');
+// The daily meme batch (lib/memes.js): the batch a piece was made in, which puts it on the meme budget line
+// (lib/spend.js lineOf), and the team's choice on its picture: 'use' (make its clip) or 'skip'.
+addColumn('productions', 'meme_batch_id', 'INTEGER');
+addColumn('productions', 'meme_choice', 'TEXT');
 // A shot list is written again in place while nothing was made from it: a draft, a failure, or pictures waiting for a yes.
 export const REWRITABLE = ['draft', 'error', 'pictures'];
 
 export const HYPIT_DIR = path.resolve(process.env.ENGINE_HYPIT_DIR || path.join(ROOT, '..', 'production', 'hypit'));
 const HYPIT_BIN = process.env.ENGINE_HYPIT_BIN || 'hypit';
-export const MONTHLY_CAP_USD = Number(process.env.ENGINE_PRODUCE_MONTHLY_USD ?? 30);
+// The general line's cap (lib/spend.js CAPS): every paid build except the meme batch's, which has its own.
+export const MONTHLY_CAP_USD = spend.CAPS.general;
 // Published rates on 4 Oct 2026 (production/hypit/packages/provider-cloudflare): about $0.14 a 2K Nano Banana Pro image,
 // Seedance 2.0 Mini per second at 720p. Its own sound (generate_audio) has no separate price on the model page (checked
 // 4 Oct 2026). Cloudflare bills from prepaid credits; this token cannot read the real spend.
@@ -211,8 +219,9 @@ export function estimate(script, { voice: voiceId = null } = {}) {
   return { images: shots.length, seconds, ...(voiceId ? { characters, voiceUsd: characters * voice.RATE } : {}),
     usd: Math.round((shots.length * RATES.image + seconds * RATES.second + characters * voice.RATE) * 100) / 100 };
 }
-// This calendar month (UTC): what finished productions cost, what running ones are expected to cost, and what paid
-// builds that gave no video may have been charged (lib/spend.js). monthCharged is that last part.
+// This calendar month (UTC), on the general line: what finished productions cost, what running ones are expected to cost,
+// and what paid builds that gave no video may have been charged (lib/spend.js). monthCharged is that last part. The meme
+// batch has its own line (lib/memes.js budget).
 export const monthSpent = () => spend.month().total;
 export const monthCharged = () => spend.month().charged;
 export const { mayBeCharged } = spend;
@@ -412,11 +421,16 @@ async function failStep(id, e, build) {
 }
 
 // The month's spend counts the clips held for pictures waiting for a yes (lib/spend.js), a piece's own among them: its own
-// are left out when it asks for them.
+// are left out when it asks for them. A piece is checked against its own line's cap: a meme against the meme budget, any
+// other piece against the general cap (lib/spend.js lineOf), so neither line pays for the other.
 function canSpend(usd, what, p = null) {
-  const spent = Math.round((monthSpent() - (p?.status === 'pictures' ? Number(p.estimate_usd) || 0 : 0)) * 100) / 100;
-  if (spent + usd > MONTHLY_CAP_USD + 1e-9) {
-    throw new Error(`This month's cap is $${MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent, running or held for clips, and ${what} needs about $${usd.toFixed(2)}.`);
+  const line = spend.lineOf(p);
+  const cap = spend.capOf(line);
+  const spent = Math.round((spend.month({ line }).total - (p?.status === 'pictures' ? Number(p.estimate_usd) || 0 : 0)) * 100) / 100;
+  if (spent + usd > cap + 1e-9) {
+    throw new Error(line === 'meme'
+      ? `The meme budget is $${cap} a month: $${spent.toFixed(2)} is spent, running or held for clips, and ${what} needs about $${usd.toFixed(2)}.`
+      : `This month's cap is $${cap}: $${spent.toFixed(2)} is spent, running or held for clips, and ${what} needs about $${usd.toFixed(2)}.`);
   }
 }
 function readyToPay(p) {
@@ -441,14 +455,14 @@ export function startGenerate(id, userId, { endClip } = {}) {
   readyToPay(p);
   const plan = stepPlan(p);
   const voiceUsd = estimate(json(p.script), { voice: p.voice_id }).voiceUsd || 0;
-  canSpend(sum([plan.usd.pictures, plan.usd.clips, voiceUsd]), 'this video');
+  canSpend(sum([plan.usd.pictures, plan.usd.clips, voiceUsd]), 'this video', p);
   if (endClip !== undefined) run('UPDATE productions SET end_clip_on = ? WHERE id = ?', endClip ? 1 : 0, p.id);
   spend.keep(p);
   // A build from before the two steps that failed: what it gave back is taken too (absorbed before its files are rewritten).
   const legacy = p.status === 'error' && p.build_id && !p.step && !attemptsOf(p).some(a => a.build === p.build_id) ? p.build_id : null;
   if (legacy) logAttempt(id, { build: legacy, step: null, outcome: 'failed', error: String(p.error || '').slice(0, 600) });
   run(`UPDATE productions SET status = 'running', step = 'pictures', stage = 'starting', error = NULL, outputs = '[]', qa = NULL, build_id = NULL, estimate_usd = ?,
-       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, plan.usd.pictures, userId, id);
+       held_usd = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, plan.usd.pictures, sum([plan.usd.clips, voiceUsd]), userId, id);
   return runPictures(id, { legacy });
 }
 
@@ -461,7 +475,7 @@ export function redoPictures(id, userId) {
   const plan = stepPlan(p, { redo: true });
   canSpend(sum([plan.usd.pictures, plan.usd.clips]), 'new pictures and their clips', p);
   run(`UPDATE productions SET status = 'running', step = 'pictures', stage = 'starting', error = NULL, build_id = NULL, estimate_usd = ?,
-       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, plan.usd.pictures, userId, id);
+       held_usd = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, plan.usd.pictures, plan.usd.clips, userId, id);
   return runPictures(id, { redo: true });
 }
 
@@ -477,7 +491,7 @@ export function approveClips(id, userId) {
   const usd = sum([plan.usd.clips, estimate(json(p.script), { voice: p.voice_id }).voiceUsd || 0]);
   canSpend(usd, 'the clips', p);
   run(`UPDATE productions SET status = 'running', step = 'clips', stage = 'starting', error = NULL, outputs = '[]', qa = NULL, build_id = NULL, estimate_usd = ?,
-       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, usd, userId, id);
+       held_usd = NULL, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, usd, userId, id);
   return runClips(id);
 }
 
@@ -691,7 +705,7 @@ async function afterPictures(id, buildId, came = 0) {
   for (const f of json(p.pictures, null)?.frames || []) if (!frames.some(x => x.file === f.file)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f.file)), { force: true });
   const record = { build: buildId, at: new Date().toISOString(), frames, hints: pictureHints(p, sc, frames) };
   logAttempt(id, { build: buildId, step: 'pictures', outcome: 'done', usd: came });
-  run(`UPDATE productions SET status = 'pictures', step = 'pictures', stage = NULL, error = NULL, build_id = COALESCE(?, build_id), pictures = ?, estimate_usd = ? WHERE id = ?`,
+  run(`UPDATE productions SET status = 'pictures', step = 'pictures', stage = NULL, error = NULL, build_id = COALESCE(?, build_id), pictures = ?, estimate_usd = ?, held_usd = NULL WHERE id = ?`,
     buildId, JSON.stringify(record), plan.usd.clips, id);
 }
 
@@ -1547,7 +1561,7 @@ export function recipeOf(p) {
   if (p.kind === 'carousel') return 'carousel';
   if (p.kind === 'static') return json(p.design, null)?.words?.voucher ? 'voucher' : 'static';
   if (p.kind === 'variant' || (p.parent_id && p.kind !== 'generate')) return recipeOf(get(p.parent_id)) || 'team-footage';
-  if (p.kind === 'generate') return p.ad_set_id ? 'ad-video' : 'ai-video';
+  if (p.kind === 'generate') return p.ad_set_id ? 'ad-video' : p.meme_batch_id ? 'meme' : 'ai-video';
   if (p.kind === 'upload') return p.upload_source === 'original' ? 'meme-on-original' : 'team-footage';
   return null;
 }

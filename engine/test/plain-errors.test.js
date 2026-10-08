@@ -72,11 +72,12 @@ test('"Vetto is working": the step, the time it started for the page to count, t
   assert.doesNotMatch(String(working({ step: 'drawing the slides' })), /about \$|data-since/);
 });
 
-test('no black accents: the toast is glass, media sit on a light ground, a tick has the Spectrum ring', () => {
+test('no black accents: the toast is glass, media sit on a light ground, a tick is indigo (Option B)', () => {
   const style = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
   const rule = sel => style.match(new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`))?.[0] || '';
   assert.match(rule('.flash.ok'), /background: var\(--glass\)/);
   assert.match(rule('.player'), /background: var\(--sunken\)/);
-  assert.match(rule('.ck input:checked'), /conic-gradient\(from 200deg, var\(--v-spectrum\)/);
+  assert.match(rule('.ck input:checked'), /background: var\(--v-indigo\)/);
+  assert.doesNotMatch(rule('.ck input:checked'), /--v-spectrum|--ink/);
   for (const f of ['units.css', 'library.css']) assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'public', f), 'utf8'), /background: var\(--(ink|night)\)/);
 });

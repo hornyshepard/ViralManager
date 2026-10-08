@@ -28,8 +28,12 @@ import { readySection, hooksForm } from './batch.js';
 import { active as queueActive } from '../lib/batch.js';
 import * as lookChoice from '../lib/look-choice.js';
 import { LOOKS, GROUPS, BACKGROUNDS, pickerLooks, pieceLook, isLook, look as lookNamed } from '../lib/text-looks.js';
+import { memesRouter } from './memes.js';
+import * as memes from '../lib/memes.js';
 
 export const productions = Router();
+// The daily meme batch (routes/memes.js) is mounted here, so server.js is not touched.
+productions.use(memesRouter);
 // Back to a page with a message; a #part of the address stays after the message.
 const back = (res, url, msg, bad = false) => {
   const [to, part] = url.split('#');
@@ -107,7 +111,8 @@ function layersCard(p) {
     ${mediaList(layers.map(l => ({ ...l, from_s: l.from, volume: volumeOf(l.gain) })))}
     <p class="small muted">From the adaptation chat, on top of the footage, which stays underneath; the words stay above it.${p.kind === 'generate' ? ' The footage without text keeps it too, so its variants show it.' : ''}</p></section>`;
 }
-const STATUS = { draft: ['shot list', 'muted'], writing: ['writing', 'warn'], running: ['in production', 'warn'], pictures: ['pictures to check', 'warn'], done: ['ready', 'ok'], error: ['failed', 'bad'] };
+const STATUS = { draft: ['shot list', 'muted'], writing: ['writing', 'warn'], running: ['in production', 'warn'], pictures: ['pictures to check', 'warn'], done: ['ready', 'ok'], error: ['failed', 'bad'],
+  skipped: ['skipped', 'muted'] };
 const CAROUSEL = { draft: ['draft', 'muted'], running: ['drawing', 'warn'] };
 export const statusPill = p => {
   const [label, cls] = ['carousel', 'static'].includes(p.kind) && CAROUSEL[p.status] ? CAROUSEL[p.status] : p.status === 'draft' && p.script_status === 'pending' ? ['writing', 'warn'] : p.status === 'draft' && p.script_status === 'error' ? ['failed', 'bad'] : STATUS[p.status] || [p.status, 'muted'];
@@ -165,6 +170,11 @@ const adBrief = (p, a) => html`<section class="card"><h2>The ad</h2><p class="ho
   <p class="small">${a.primary_text}</p><p class="small"><b>${a.headline}</b> · button: ${a.cta_button}${a.voucher ? ` · €${a.voucher} sign-up voucher` : ''}</p>
   <p class="small muted">${[a.funnel, a.angle, a.objection ? `objection: ${a.objection}` : a.pain ? `pain: ${a.pain}` : ''].filter(Boolean).join(' · ')}</p>
   <p class="small"><a href="/units/${p.radar_item_id}?set=${a.set}#ad-${Number(a.n) + 1}">Open the ad</a></p></section>`;
+// A meme of the daily batch (lib/memes.js): its moment and format, and the way back to the batch, where Use / Skip and its
+// clip are decided.
+const memeBrief = (p, m) => html`<section class="card"><h2>The meme</h2><p class="hook small-hook">${m.hook || p.title}</p>
+  <p class="small">${[m.situation, m.format].filter(Boolean).join(' · ')}</p>
+  <p class="small"><a href="/memes${p.account_id ? `?account=${p.account_id}` : ''}#meme-${p.id}">Today's memes</a>: Use / Skip and its clip are decided there, on the meme budget.</p></section>`;
 // What a concept's production, or its variant, was made from: the concept instead of an adaptation.
 const conceptBrief = c => html`<section class="card"><h2>The concept</h2><p class="hook small-hook">${c.hook}</p>
   <p class="small">${[c.angle, c.format].filter(Boolean).join(' · ')}</p>${c.mechanism ? html`<p class="small muted">${c.mechanism}</p>` : ''}
@@ -484,6 +494,7 @@ productions.get('/productions', requireUser, (req, res) => {
       <div class="stat"><b>${list.filter(p => p.status === 'done').length}</b><span>ready</span></div>
       <div class="stat"><b>${list.filter(p => ['running', 'writing'].includes(p.status)).length}</b><span>in production</span></div></div>
       ${ready.missing.length ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>` : ''}
+      <p class="small muted">The daily meme batch has its own budget, not this cap: ${memes.budgetText()}. <a href="/memes">Today's memes</a></p>
     </section>
     ${readySection(req)}
     <section class="card"><h2>Adapt your own footage or photo</h2>${uploadForm()}</section>
@@ -536,6 +547,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
   res.send(page(req, `Production #${p.id}`, html`
     ${flash(req)}
     ${pageHead({ back: parent ? [`/productions/${parent.id}`, `Production #${parent.id}`] : isAd(p) ? [adLink(p), `Ad ${Number(p.ad_n) + 1}`] : item ? [`/radar/${item.id}`, `Radar #${item.id}`]
+      : p.meme_batch_id ? [`/memes${p.account_id ? `?account=${p.account_id}` : ''}`, 'Today\'s memes']
       : p.concept_id ? [`/concepts/${p.concept_id}`, `Concept #${p.concept_id}`] : ['/productions', 'Productions'],
       title: p.title || `Production #${p.id}`, pill: statusPill(p), lead: `${kindLabel(p)} · ${p.duration} s${['generate', 'upload', 'variant'].includes(p.kind) ? ` · branding: ${BRANDING[production.brandingOf(p)].toLowerCase()}` : ''}${ad ? ` · "${ad.hook}"` : ''}` })}
     ${variantCard(p, parent, busy)}
@@ -569,7 +581,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
       ${voiceCard(p, sc)}
       ${sc && ['draft', 'error'].includes(p.status) && !waiting && p.script_status === 'done' ? html`<section class="card"><h2>Generate the video</h2>
         <p>About <b>${usd(est.usd)}</b> on Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video with its own sound (Seedance 2.0 Mini at 720p, ${usd(production.RATES.second)}/s; Cloudflare lists no extra charge for the sound; every shot is paid for at least ${shotlist.BILLED_MIN} s)${est.characters ? html`, and a voice of ${est.characters} characters (${p.voice_id}, inworld/tts-2, ${voiceCost(est.voiceUsd)})` : ''}. It renders at 1080×1920.
-          This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} cap.</p>
+          ${p.meme_batch_id ? `Meme budget: ${memes.budgetText()}.` : `This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} cap.`}</p>
         <p>Two steps: the first frames now, <b>${usd(next.usd.pictures)}</b>; you see them here, then the clips, <b>${usd(next.usd.clips)}</b>, only after your yes.${kept ? ` ${kept} picture${kept > 1 ? 's' : ''} or clip${kept > 1 ? 's' : ''} from the last attempt ${kept > 1 ? 'are' : 'is'} kept and not paid again.` : ''}</p>
         ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
         : !admin ? html`<p class="muted">Dumitru approves the spend and starts it.</p>`
@@ -589,7 +601,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
           ${overlay.fit_note ? html`<p class="small warn-text">${overlay.fit_note}</p>` : ''}` : ''}
       </section>
       ${overlay && ['upload', 'variant'].includes(p.kind) ? html`${layoutView(p, hints)}${textView(p)}` : ''}`}
-    ${ad?.from === 'concept' ? conceptBrief(ad) : ad?.from === 'ad' ? adBrief(p, ad) : ad ? briefView(ad) : ''}
+    ${ad?.from === 'meme' ? memeBrief(p, ad) : ad?.from === 'concept' ? conceptBrief(ad) : ad?.from === 'ad' ? adBrief(p, ad) : ad ? briefView(ad) : ''}
     <section class="card small muted">${attemptsView(p)}Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
       ${admin && !busy ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this production and its files</button></form>` : ''}</section>
   `, { refresh: busy || production.variantsBusy(p.id) ? 5 : 0 }));
