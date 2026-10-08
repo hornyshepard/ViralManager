@@ -69,16 +69,20 @@ const listText = v => (Array.isArray(v) ? v.map(x => (x && typeof x === 'object'
   : v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}: ${listText(x)}`).join('; ') : String(v ?? ''));
 export function sheetText(c) {
   if (!c) return '';
-  if (typeof c === 'string') return c.trim().slice(0, 2000);
+  if (typeof c === 'string') return c.trim().slice(0, 3000);
   if (typeof c !== 'object') return '';
   const lines = [c.summary && `- In short: ${c.summary}`, c.likes && `- What they like: ${listText(c.likes)}`, c.language && `- How they talk: ${listText(c.language)}`,
     c.examples && `- From the Radar: ${listText(c.examples)}`].filter(Boolean);
-  return lines.join('\n').slice(0, 2000);
+  return lines.join('\n').slice(0, 3000);
 }
+// The people of the Brand brain's ICP (8 Oct 2026), asked for when the account has no sheet of its own.
+export const PERSONAS = ['Jane', 'Nico', 'Andrew'];
 async function sheetFor(accountId) {
   try {
     const m = await import('./audience.js');
-    return typeof m.contextFor === 'function' ? sheetText(await m.contextFor({ accountId: accountId ?? null, persona: null })) : '';
+    if (typeof m.contextFor !== 'function') return '';
+    return sheetText(await m.contextFor({ accountId: accountId ?? null, persona: null }))
+      || sheetText(await m.contextFor({ accountId: null, persona: PERSONAS }));
   } catch { return ''; }
 }
 export async function audienceFor(accountId = null) {
