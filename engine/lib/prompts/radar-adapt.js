@@ -446,3 +446,106 @@ needs (array of {kind ("send", "decide" or "film"), item (one line)}: only what 
   { maxTokens: 32000, effort: 'medium', timeoutMs: 600000, images, task: 'adapt_chat' });
   return clean(r);
 }
+
+// ---------------------------------------------------------------- remixes (lib/remix.js)
+// Three remixes of a saved trend, one per axis (Marino, head creative, and Dumitru, 8 Oct 2026: "remix, not copy").
+// The trend's structure (its format, sound, layout and pace) stays, so viewers still read it as the trend; what makes it
+// ours is the brand's own story, one odd combination, or the audience's world. Short on purpose: the remix the team
+// picks becomes a plan in the chat (adaptChat), so three whole plans are never paid for.
+export const REMIX_AXES = {
+  brand: { label: 'The brand', ask: "the trend's structure plus FeedMe's own angle and story. Build on one brand note (the positioning, the big idea, a territory, a recurring format, the name play, the offer) and name it in from" },
+  odd: { label: 'An odd mix', ask: "the trend's structure plus one reference from far away: another sector, another culture, another meme or an older internet format. Name it exactly in from. The stranger the pairing the better, as long as a viewer gets it in one second" },
+  audience: { label: 'The audience', ask: 'start from the audience: what they watch, listen to, quote and laugh at, and how they talk. Name the fact you build on in from' },
+};
+export const REMIX_ORDER = Object.keys(REMIX_AXES);
+const cleanRemix = (x, axis) => ({ axis, title: str(x.title, 80).trim(), hook: str(x.hook, 120).trim(), keeps: str(x.keeps, 300).trim(), twist: str(x.twist, 400).trim(),
+  for_whom: str(x.for_whom, 200).trim(), why_now: str(x.why_now, 240).trim(), from: str(x.from, 200).trim(), avoids: str(x.avoids, 240).trim() });
+// One remix per axis, in the axes' order. A remix without a title, what it keeps or what is new is dropped, and so is a
+// second one on the same axis.
+export function cleanRemixes(r) {
+  const out = new Map();
+  for (const x of arr(Array.isArray(r) ? r : r?.remixes, 6)) {
+    if (!x || typeof x !== 'object') continue;
+    const axis = String(x.axis ?? '').trim().toLowerCase();
+    if (!Object.hasOwn(REMIX_AXES, axis) || out.has(axis)) continue;
+    const c = cleanRemix(x, axis);
+    if (c.title && c.keeps && c.twist) out.set(axis, c);
+  }
+  return REMIX_ORDER.filter(k => out.has(k)).map(k => out.get(k));
+}
+
+// Demo remixes: every field filled and marked, built on the save's own format, so the pages can be tested.
+function demoRemixes(item, a, note) {
+  const fmt = a.format_name || item.mechanism || 'the format';
+  const n = note ? ` (after: ${note.slice(0, 40)})` : '';
+  return [
+    { axis: 'brand', title: `[demo] The swipe decides${n}`, hook: '[demo] the swipe picked tonight', keeps: `[demo] ${fmt}: its beats, its sound, its layout`,
+      twist: '[demo] the group chat never decides, so one swipe does it for them', for_whom: '[demo] students who order with friends', why_now: '[demo] the trend is still rising this week',
+      from: '[demo] Positioning', avoids: '[demo] the same video with our logo at the end' },
+    { axis: 'odd', title: `[demo] A nature film${n}`, hook: '[demo] the great 3am migration', keeps: `[demo] ${fmt}: the same cuts on the same beat`,
+      twist: '[demo] told like a wildlife film: students cross the kitchen to the fridge', for_whom: '[demo] night owls in student housing', why_now: '[demo] exams start, nights get longer',
+      from: '[demo] a wildlife documentary narrator', avoids: "[demo] the creator's own joke, retold" },
+    { axis: 'audience', title: `[demo] The flatmate council${n}`, hook: '[demo] flat meeting: who orders', keeps: `[demo] ${fmt}: the layout and the pace`,
+      twist: '[demo] the flat group chat runs a vote, and the swipe breaks the tie', for_whom: '[demo] students sharing a flat in Amsterdam', why_now: '[demo] new flatmates in October',
+      from: '[demo] the ICP: they order with friends', avoids: '[demo] a generic "when you are hungry" POV' },
+  ];
+}
+
+// `audience` is the audience's context (vetto-brand's lib/audience.js, or the ICP and the accounts' "For whom" until
+// it exists); `references` are other saves of the team's Radar, offered for the odd mix; `earlier` and `note` are the
+// last remixes and what the team said about them ("Try again"); `crowd` says how many brands already use the format.
+export async function writeRemixes({ item, analysis: a, brand, pack = null, audience = '', account = null, references = [], note = '', earlier = [],
+  teamChoices = '', crowd = '', today = '' }) {
+  if (modes.claude === 'demo') return cleanRemixes(demoRemixes(item, a, note));
+  const { original } = adaptInputs({ pack, count: 1 });
+  const where = item.platform === 'instagram' ? 'Instagram' : item.platform === 'web' ? 'web' : 'TikTok';
+  const structure = (a.structure || []).map(b => `  ${b.t || '?'} · ${b.block || '-'} · ${b.what || '-'}`).join('\n');
+  const sound = original?.song ? `"${original.song}"${original.own_sound ? " (the creator's own audio, not a song to reuse)" : ''}` : 'unknown';
+  const r = await ask(`You remix a ${where} trend the FeedMe team saved. FeedMe is a swipe-based food delivery app in Amsterdam.
+
+A tool that is 70% right makes no difference; the difference is the other 30%. So remix the trend, never copy it. Keep the trend's structure (its format, its sound, its layout and pace), so viewers still read it as the trend. Make it ours with the brand's own story, one unexpected combination, or the audience's world. The goal is not to catch this trend but to start the next one.
+
+THE TREND
+- Creator: ${item.author_name || 'unknown'} · caption: ${item.title || '-'}
+- Format: ${a.format_name || '-'}. ${a.format_definition || ''}
+- Why it holds attention: ${a.mechanics || '-'}
+- What happens: ${a.video_summary || '-'}
+- Timed structure (time · beat · what happens):
+${structure || '  not recorded'}
+- Its hook: on screen "${a.hook?.on_screen_text || '-'}" · said "${a.hook?.verbal || '-'}"
+- Its pacing: ${original ? pacingText(original) : 'not measured'}. Its sound: ${sound}.
+${a.parts ? `- In four parts:\n${parts.promptBlock(a.parts).split('\n').map(l => `  ${l}`).join('\n')}\n` : ''}${crowd ? `- How common it is: ${crowd}\n` : ''}
+FEEDME BRAND NOTES (the brand's angle and story: the precedents the team keeps)
+${brand}
+
+THE AUDIENCE
+${audience || 'No audience sheet yet: start from the ICP and Audience notes above.'}${account ? `\nThe next piece will likely go on the ${account} account.` : ''}
+${references.length ? `
+OTHER SAVES IN THE TEAM'S RADAR (for the odd mix, if one makes a strange, good pair; you may bring your own reference instead)
+${references.map(x => `- #${x.id}${x.author ? ` · ${x.author}` : ''} · ${x.format}${x.line ? `: ${x.line}` : ''}`).join('\n')}
+` : ''}${teamBlock(teamChoices)}${earlier.length ? `
+THE LAST REMIXES (the team did not take them as they are)
+${earlier.map((x, k) => `${k + 1}. [${x.axis}] ${x.title}: ${x.twist}${x.hook ? ` (hook "${x.hook}")` : ''}`).join('\n')}
+` : ''}${note ? `
+THE TEAM'S NOTE: "${note}"
+The note wins over everything above. Write three new remixes: keep what the note keeps, change what it asks, and never bring back a twist it turns down.
+` : earlier.length ? '\nWrite three new remixes, each different from the last ones.\n' : ''}
+Today is ${today || 'not given'}.
+
+WRITE THREE REMIXES, ONE PER AXIS
+${REMIX_ORDER.map(k => `- ${k}: ${REMIX_AXES[k].ask}.`).join('\n')}
+Each remix has:
+- keeps: what stays from the trend, concretely (the format, the sound, the layout, the beats, the pace), at most 20 words. It must still fit the trend's format: someone who knows the trend recognises it in the first second.
+- twist: the one new thing, concrete enough to film (who, where, which object, which line), at most 30 words. One idea, not a list.
+- for_whom: who exactly it is for, at most 12 words.
+- why_now: why this week (a date, a season, a moment in the city, where the trend is in its life), at most 20 words. Never invent an event; when nothing is tied to a date, say why it fits now.
+- hook: the first words on screen, at most 8, in English, in the voice of the brand notes.
+- from: the brand note, the far reference or the audience fact it builds on.
+- avoids: the obvious 1:1 copy it steps away from, in one line.
+- title: a short name, at most 6 words.
+Write like a person on the team: plain words, no hashtags, no emoji, no exclamation marks, nothing that sounds like an AI pitch ("elevate", "unleash", "game-changer", "vibes"). Never use the creator's own footage, voice or characters as the twist. BLOB, the mascot, only when the team's note asks for it.
+
+Return a JSON object: {"remixes": [{"axis": "brand" | "odd" | "audience", "title", "keeps", "twist", "for_whom", "why_now", "hook", "from", "avoids"}]}, exactly three, one per axis, in that order.`,
+  { maxTokens: 6000, effort: 'medium', task: 'remix' });
+  return cleanRemixes(r);
+}
