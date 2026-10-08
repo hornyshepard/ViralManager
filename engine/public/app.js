@@ -45,7 +45,7 @@ document.querySelectorAll('[data-swipe]').forEach(card => {
       const scores = form.querySelector('.scores');
       if (scores && !form.querySelector('[name=score]:checked')) {
         scores.classList.add('need');
-        if (!form.querySelector('.need-msg')) scores.insertAdjacentHTML('afterend', '<span class="need-msg" role="alert">Pick a score first, then swipe.</span>');
+        if (!form.querySelector('.need-msg')) scores.insertAdjacentHTML('afterend', '<span class="need-msg" role="alert" data-fx>Pick a score first, then swipe.</span>');
         scores.querySelector('input')?.focus();
       } else form.reportValidity();
       return;
@@ -58,55 +58,61 @@ document.querySelectorAll('[data-swipe]').forEach(card => {
 });
 
 // "Add the brand end clip" follows the branding level until a person ticks or unticks it: ticked only for Branded.
-document.querySelectorAll('input[data-follows="branding"]').forEach(box => {
-  const level = box.form?.querySelector('select[name=branding]');
-  if (!level) return;
-  box.addEventListener('change', () => { box.dataset.touched = '1'; });
-  level.addEventListener('change', () => { if (!box.dataset.touched) box.checked = level.value === 'branded'; });
+// Listened for on the page, so a form that a live update brings in works the same (public/fx/swap.js).
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.matches?.('input[data-follows="branding"]')) t.dataset.touched = '1';
+  if (t.matches?.('select[name=branding]')) t.form?.querySelectorAll('input[data-follows="branding"]').forEach(box => { if (!box.dataset.touched) box.checked = t.value === 'branded'; });
 });
 
 // Click on a read-only field selects it for copying.
-document.querySelectorAll('.copy').forEach(el => el.addEventListener('focus', () => el.select()));
+document.addEventListener('focusin', e => { if (e.target.matches?.('.copy')) e.target.select(); });
 
 // A list of ticks with prices (data-usd): the total of the ticked ones, next to the button, before it is pressed.
-document.querySelectorAll('form[data-sum]').forEach(form => {
-  const line = form.querySelector('[data-sum-line]');
+document.addEventListener('change', e => {
+  const form = e.target.closest?.('form[data-sum]');
+  const line = form?.querySelector('[data-sum-line]');
   if (!line) return;
-  const empty = line.textContent;
-  form.addEventListener('change', () => {
-    const ticked = [...form.querySelectorAll('input[type="checkbox"][data-usd]:checked')];
-    const usd = ticked.reduce((a, b) => a + Number(b.dataset.usd || 0), 0);
-    line.textContent = ticked.length ? `${ticked.length} ticked, about $${usd.toFixed(2)}. ${empty}` : empty;
-  });
+  line.dataset.empty ??= line.textContent;
+  const ticked = [...form.querySelectorAll('input[type="checkbox"][data-usd]:checked')];
+  const usd = ticked.reduce((a, b) => a + Number(b.dataset.usd || 0), 0);
+  line.textContent = ticked.length ? `${ticked.length} ticked, about $${usd.toFixed(2)}. ${line.dataset.empty}` : line.dataset.empty;
 });
+
+// What a live update adds (public/fx/swap.js) gets the same behaviour as the page had from the start.
+const onAdded = (sel, fn) => window.VettoSwap?.added(roots => window.VettoSwap.each(roots, sel, fn));
 
 // Part by part (lib/parts.js): a note shows only when its part says "My direction", the quick choices fill all four, and
 // the button stays off until every part has a direction and every "My direction" has words. The server checks the same.
-document.querySelectorAll('form[data-parts]').forEach(form => {
+// The same state is given to a fetched page before a live update merges it (VettoSwap.prepare), so nothing flips back.
+const partsSync = form => {
   const go = form.querySelector('[data-parts-go]');
-  const off = go?.disabled;
-  const sets = [...form.querySelectorAll('fieldset[data-part]')];
-  const sync = () => {
-    let ready = true;
-    for (const f of sets) {
-      const choice = f.querySelector('input[type="radio"]:checked')?.value;
-      const note = f.querySelector('[data-note]');
-      const box = note?.querySelector('textarea');
-      if (note) note.hidden = choice !== 'mine';
-      if (box) box.required = choice === 'mine';
-      if (!choice || (choice === 'mine' && !box?.value.trim())) ready = false;
-    }
-    if (go && !off) go.disabled = !ready;
-  };
+  form.partsOff ??= Boolean(go?.disabled); // a button the server turned off stays off
+  let ready = true;
+  for (const f of form.querySelectorAll('fieldset[data-part]')) {
+    const choice = f.querySelector('input[type="radio"]:checked')?.value;
+    const note = f.querySelector('[data-note]');
+    const box = note?.querySelector('textarea');
+    if (note) note.hidden = choice !== 'mine';
+    if (box) box.required = choice === 'mine';
+    if (!choice || (choice === 'mine' && !box?.value.trim())) ready = false;
+  }
+  if (go && !form.partsOff) go.disabled = !ready;
+};
+const partsForm = form => {
+  const sync = () => partsSync(form);
   form.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
     const set = JSON.parse(b.dataset.preset);
-    for (const f of sets) { const r = f.querySelector(`input[type="radio"][value="${set[f.dataset.part]}"]`); if (r) r.checked = true; }
+    for (const f of form.querySelectorAll('fieldset[data-part]')) { const r = f.querySelector(`input[type="radio"][value="${set[f.dataset.part]}"]`); if (r) r.checked = true; }
     sync();
   }));
   form.addEventListener('change', sync);
   form.addEventListener('input', sync);
   sync();
-});
+};
+document.querySelectorAll('form[data-parts]').forEach(partsForm);
+onAdded('form[data-parts]', partsForm);
+window.VettoSwap?.prepare(root => root.querySelectorAll('form[data-parts]').forEach(partsSync));
 
 // Gate 1: a "no" needs a reason. Ask for it here instead of bouncing through the server.
 const gate1 = document.getElementById('gate1');
@@ -124,34 +130,8 @@ if (gate1) {
   });
 }
 
-// A page with work in progress (an analysis, Claude writing) updates itself every few seconds,
-// but never while you type, have a section open or a menu out: then it pauses and offers a button.
-{
-  const meta = document.querySelector('meta[name="vetto-refresh"]');
-  if (meta) {
-    const secs = Math.max(2, Number(meta.content) || 5);
-    let touched = false;
-    document.addEventListener('input', () => { touched = true; }, true);
-    // Only a section someone opened counts: a page can load with one already open, and that is not editing.
-    let acted = false;
-    document.addEventListener('pointerdown', () => { acted = true; }, true);
-    document.addEventListener('keydown', () => { acted = true; }, true);
-    document.addEventListener('toggle', e => { if (acted && e.target.open) touched = true; }, true);
-    const note = document.createElement('div');
-    note.className = 'live-note';
-    note.setAttribute('role', 'status');
-    note.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="t">Working… this page updates by itself.</span><button type="button" class="link" hidden>Refresh</button>';
-    document.body.append(note);
-    const btn = note.querySelector('button');
-    btn.addEventListener('click', () => location.reload());
-    setInterval(() => {
-      const busy = touched || document.activeElement?.matches('input, textarea, select') || document.querySelector('.dd.open, .sheet.open, dialog[open]');
-      if (!busy) return location.reload();
-      note.querySelector('.t').textContent = 'Updates paused while you edit.';
-      btn.hidden = false;
-    }, secs * 1000);
-  }
-}
+// A page with work in progress (an analysis, Claude writing) updates in place while it runs, without a reload, and
+// keeps what is being typed, the open folds and a playing video: public/fx/swap.js.
 
 // The account menu and the Tests menu close on a click elsewhere or on Escape. A section's hover preview
 // (vetto-fx.js) closes the Tests menu, so the two never show at once.
@@ -195,22 +175,26 @@ document.addEventListener('click', e => {
 });
 
 // Toasts that carry instructions stay until closed.
-document.querySelectorAll('.flash-x').forEach(b => b.addEventListener('click', () => b.closest('.flash').remove()));
+document.addEventListener('click', e => e.target.closest?.('.flash-x')?.closest('.flash')?.remove());
 
 // A form that takes a while (studying an account) says so while the page waits, and cannot be sent twice.
-document.querySelectorAll('form[data-busy]').forEach(f => f.addEventListener('submit', () => {
+document.addEventListener('submit', e => {
+  const f = e.target;
+  if (!f.matches?.('form[data-busy]')) return;
   f.classList.add('busy');
-  if (!f.querySelector('.busy-msg')) f.insertAdjacentHTML('beforeend', `<span class="busy-msg" role="status">${f.dataset.busy.replace(/[<&]/g, '')}</span>`);
-}));
+  if (!f.querySelector('.busy-msg')) f.insertAdjacentHTML('beforeend', `<span class="busy-msg" role="status" data-fx>${f.dataset.busy.replace(/[<&]/g, '')}</span>`);
+});
 
-// A message being written survives the page's own refresh (it reloads while a job runs): kept in this tab only,
-// and dropped once it is sent.
-document.querySelectorAll('textarea[data-draft]').forEach(el => {
+// A message being written survives a reload or leaving the page: kept in this tab only, and dropped once it is sent.
+// A restored draft counts as typed, so a live update keeps it (public/fx/swap.js).
+const draft = el => {
   const key = `draft:${el.dataset.draft}`;
-  try { if (!el.value && sessionStorage.getItem(key)) el.value = sessionStorage.getItem(key); } catch { /* storage blocked */ }
+  try { if (!el.value && sessionStorage.getItem(key)) { el.value = sessionStorage.getItem(key); window.VettoSwap?.touch(el); } } catch { /* storage blocked */ }
   el.addEventListener('input', () => { try { sessionStorage.setItem(key, el.value); } catch { /* storage blocked */ } });
   el.form?.addEventListener('submit', () => { try { sessionStorage.removeItem(key); } catch { /* storage blocked */ } });
-});
+};
+document.querySelectorAll('textarea[data-draft]').forEach(draft);
+onAdded('textarea[data-draft]', draft);
 
 // Carousel slides in a pop-up (routes/carousels.js slideViewer): swipe, the arrows or the keyboard; Escape or a click
 // outside closes it. The counter and "Download this one" follow the slide in view.
@@ -227,9 +211,10 @@ document.querySelectorAll('textarea[data-draft]').forEach(el => {
     track.scrollTo({ left: track.clientWidth * (Number(b.dataset.start) || 0), behavior: 'instant' });
     track.focus({ preventScroll: true });
   });
-  document.querySelectorAll('dialog.slideview').forEach(d => {
+  // The slides are read on each step: a live update (public/fx/swap.js) can add one while the page is open.
+  const viewer = d => {
     const track = d.querySelector('.sv-track');
-    const figs = [...track.children];
+    const figs = { get length() { return track.children.length; }, at: i => track.children[i] };
     // While a step is still sliding, the next press counts from where it is going, not from where it is.
     let aim = null, settle = 0;
     const at = () => aim ?? Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
@@ -242,7 +227,7 @@ document.querySelectorAll('textarea[data-draft]').forEach(el => {
     const sync = () => {
       const i = Math.max(0, Math.min(figs.length - 1, Math.round(track.scrollLeft / Math.max(1, track.clientWidth))));
       d.querySelector('.sv-count').textContent = `${i + 1} / ${figs.length}`;
-      d.querySelector('.sv-dl').href = figs[i].dataset.dl;
+      d.querySelector('.sv-dl').href = figs.at(i)?.dataset.dl || '';
       d.querySelector('.sv-prev').disabled = i === 0;
       d.querySelector('.sv-next').disabled = i === figs.length - 1;
     };
@@ -257,24 +242,25 @@ document.querySelectorAll('textarea[data-draft]').forEach(el => {
     });
     d.addEventListener('close', () => { opener?.focus(); opener = null; });
     sync();
-  });
+  };
+  document.querySelectorAll('dialog.slideview').forEach(viewer);
+  onAdded('dialog.slideview', viewer);
 }
 
 // The look picker (lookBar in lib/html.js): a click on a chip, or its key, applies a text look. The choice goes in the
-// background and only the preview changes: the page's elements with data-look-preview and an id are swapped for the
-// ones in the page the server answers with. A message says the new look and can undo it (Undo, or Cmd/Ctrl+Z while it
+// background and the page the server answers with is merged in place (public/fx/swap.js): the preview changes, the
+// rest stays where it is. A message says the new look and can undo it (Undo, or Cmd/Ctrl+Z while it
 // shows). Keys never fire while typing in a field, with Cmd, Ctrl or Alt held, or with a menu or a pop-up open.
 // Several bars on a page: the keys go to the bar in focus, or to the bar of the data-look-scope in focus, else to the
 // last one used. A burst of keys sends only the last look; the next choice waits for the one being sent.
 {
   const bars = [...document.querySelectorAll('form[data-look-bar]')];
-  if (bars.length && window.fetch && window.DOMParser) {
+  if (bars.length && window.VettoSwap) {
     const chipsOf = bar => [...bar.querySelectorAll('.look-chip')];
     const chipOf = (bar, id) => chipsOf(bar).find(c => c.value === id);
     const press = (bar, id) => chipsOf(bar).forEach(c => c.setAttribute('aria-pressed', String(c.value === id)));
-    const state = new Map(bars.map(b => [b, { server: b.dataset.current, want: b.dataset.current, busy: false, again: false, timer: 0 }]));
+    const state = new Map(bars.map(b => [b, { server: b.dataset.current, want: b.dataset.current, busy: false, again: false, timer: 0, wake: null }]));
     const shown = el => el.getClientRects().length > 0;
-    const sleep = ms => new Promise(r => setTimeout(r, ms));
 
     // Which bar the keys go to. With more than one, the others' keys fade (data-keys, style.css).
     let last = bars.find(shown) || bars[0];
@@ -328,51 +314,52 @@ document.querySelectorAll('textarea[data-draft]').forEach(el => {
       return { text: `Look: ${c?.dataset.label || id}`, note: [c?.dataset.group, where].filter(Boolean).join(' · ') };
     };
 
-    // The preview: swapped for the server's own, so what shows is what was saved.
-    const previews = () => [...document.querySelectorAll('[data-look-preview][id]')];
+    // The preview: the server's answer is merged into the page (public/fx/swap.js), so what shows is what was saved.
+    // The elements marked data-look-preview are dimmed while a new look is on its way.
+    const VS = window.VettoSwap;
+    const previews = () => [...document.querySelectorAll('[data-look-preview]')];
+    let following = null;
     const setBusy = on => previews().forEach(p => (on ? p.setAttribute('aria-busy', 'true') : p.removeAttribute('aria-busy')));
-    const parse = text => new DOMParser().parseFromString(text, 'text/html');
-    const getPage = async () => parse(await (await fetch(location.href, { credentials: 'same-origin', headers: { Accept: 'text/html' } })).text());
-    const swap = (doc, busyStill) => {
-      let n = 0;
-      for (const el of previews()) {
-        const fresh = doc.getElementById(el.id);
-        if (!fresh?.hasAttribute('data-look-preview')) continue;
-        const node = document.importNode(fresh, true);
-        if (busyStill) node.setAttribute('aria-busy', 'true');
-        el.replaceWith(node);
-        n++;
-      }
-      // The bars follow the server too (another tab may have changed a look), unless a choice is on its way.
-      doc.querySelectorAll('form[data-look-bar]').forEach(f => {
-        const b = bars.find(x => x.dataset.target === f.dataset.target && x.getAttribute('action') === f.getAttribute('action'));
-        const s = b && state.get(b);
-        if (!s || s.busy || s.want !== s.server || !f.dataset.current || f.dataset.current === s.server) return;
-        s.server = s.want = b.dataset.current = f.dataset.current;
-        press(b, s.server);
+    // After each merge: the bars follow the server (another tab may have changed a look), unless a choice is on its
+    // way; then the chip the person pressed stays pressed, and a preview being rendered stays dimmed.
+    document.addEventListener('vetto:swapped', ({ detail: { doc } }) => {
+      if (following) setBusy(true);
+      bars.forEach(b => {
+        const s = state.get(b);
+        if (s.busy) b.setAttribute('aria-busy', 'true');
+        if (s.busy || s.want !== s.server) { press(b, s.want); return; }
+        const f = [...doc.querySelectorAll('form[data-look-bar]')].find(x => x.dataset.target === b.dataset.target && x.getAttribute('action') === b.getAttribute('action'));
+        if (f?.dataset.current && f.dataset.current !== s.server) { s.server = s.want = b.dataset.current = f.dataset.current; press(b, s.server); }
       });
-      return n;
-    };
-    const working = doc => doc.querySelector('meta[name="vetto-refresh"]');
+    });
     const refresh = async (res, bar) => {
-      if (!previews().length) return;
-      let doc = parse(await res.text());
-      if (!swap(doc, working(doc))) {
-        doc = await getPage();
-        if (!swap(doc, working(doc))) { location.reload(); return; }
+      const s = state.get(bar);
+      const at = new URL(res.url || bar.action, location.href);
+      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      doc.querySelectorAll('main .flash.ok').forEach(f => f.remove()); // the look's own message says it, with Undo
+      if (at.pathname !== location.pathname || !VS.apply(doc)) {
+        const fresh = await VS.page();
+        if (!VS.apply(fresh.doc)) { location.reload(); return; }
       }
-      // A look that needs a new render: the page says it is working; follow it, quietly, until the preview is ready.
-      for (let i = 0; i < 60 && working(doc) && !state.get(bar).again; i++) {
-        say(named(bar, state.get(bar).server).text, { note: 'updating the preview…', stay: true });
-        await sleep(Math.max(2, Number(working(doc).content) || 5) * 1000);
-        doc = await getPage();
-        swap(doc, working(doc));
-      }
+      // A look that needs a new render: the page says it is working and swap.js follows it. The message says so until
+      // the preview is ready, or until another look is chosen.
+      if (!VS.live.working || s.again) return;
+      following = bar;
+      setBusy(true);
+      say(named(bar, s.server).text, { note: 'updating the preview…', stay: true });
+      await new Promise(done => {
+        const end = () => { document.removeEventListener('vetto:live', on); clearTimeout(cap); s.wake = null; done(); };
+        const on = e => { if (!e.detail.working) end(); };
+        const cap = setTimeout(end, 5 * 60 * 1000);
+        s.wake = end;
+        document.addEventListener('vetto:live', on);
+      });
+      following = null;
     };
 
     const send = async bar => {
       const s = state.get(bar);
-      if (s.busy) { s.again = true; return; }
+      if (s.busy) { s.again = true; s.wake?.(); return; }
       if (s.want === s.server) return;
       const id = s.want, prev = s.server;
       s.busy = true;
