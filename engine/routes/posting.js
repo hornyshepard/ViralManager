@@ -5,7 +5,7 @@
 // FeedMe's downloads per day (lib/downloads.js): typed on /downloads, and summed against the month's target.
 import { Router } from 'express';
 import { html, raw, localTime, page, pageHead, flash, copyField } from '../lib/html.js';
-import { one, json } from '../lib/db.js';
+import { one, json, tx, today as todayIs } from '../lib/db.js';
 import { requireUser } from '../lib/auth.js';
 import * as ailabel from '../lib/ailabel.js';
 import * as tiktok from '../lib/tiktok.js';
@@ -14,6 +14,7 @@ import * as posted from '../lib/posted.js';
 import * as downloads from '../lib/downloads.js';
 import * as production from '../lib/production.js';
 import * as social from '../lib/social-accounts.js';
+import * as accountNumbers from '../lib/account-numbers.js';
 
 export const posting = Router();
 const back = (res, url, msg, bad = false) => {
@@ -303,7 +304,7 @@ posting.get('/to-post', requireUser, (req, res) => {
           ${g.items.length ? html`<div class="unit-grid">${g.items.map(card)}</div>` : html`<p class="small muted">Nothing waiting for ${g.a.name}.</p>`}</div>`)
       : html`<div class="unit-grid">${queue.map(card)}</div>`}
     </section>
-    <section class="card" id="posted"><h2>Posted in the last 7 days</h2>
+    <section class="card" id="posted"><div class="card-head"><h2>Posted in the last 7 days</h2><a class="button" href="/to-post/tonight">Tonight's numbers</a></div>
       ${recent.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Piece</th><th>Where</th><th>Numbers</th><th></th></tr></thead><tbody>
         ${recent.map(x => html`<tr><td><a href="/productions/${x.production_id}">#${x.production_id} ${x.title || 'Untitled'}</a><span class="meta">${localTime(x.posted_at)}</span></td>
           <td>${x.url ? html`<a href="${x.url}" target="_blank" rel="noopener noreferrer">${posted.PLATFORMS[x.platform]}</a>` : posted.PLATFORMS[x.platform]}${nameOf(x.account_id) ? html`<span class="meta">${nameOf(x.account_id)}</span>` : ''}</td>
@@ -412,3 +413,73 @@ const shelve = act => (req, res) => {
 };
 posting.post('/to-post/accounts/:id/archive', requireUser, shelve('archive'));
 posting.post('/to-post/accounts/:id/restore', requireUser, shelve('restore'));
+
+// ---------------------------------------------------------------- tonight's numbers
+// The evening's numbers in one screen and one Save (PLAN-CONTURI.md, "seara, 21:00, 2 minutes"): Views, Likes and
+// Shares of each post whose numbers are typed (made by hand, or with no TikTok connection), then Followers, Link clicks
+// and Vouchers of each account for the day. Last numbers stay in grey in the fields. An empty field is unknown, never 0,
+// and saves nothing. One number that cannot be read saves nothing at all, and the page keeps what was typed.
+const POST_FIELDS = { views: 'Views', likes: 'Likes', shares: 'Shares' };
+const fmt = v => (v === null || v === undefined ? '' : Number(v).toLocaleString('en'));
+const typedPosts = () => { const api = Boolean(tiktok.account()); return posted.recent().filter(x => x.manual_id || !api); };
+const postKey = x => `post-${x.production_id}-${x.platform}-`;
+// Three numbers side by side, on the phone too (the shared .metrics grid has 5 columns, 2 on a phone).
+const THREE = 'grid-template-columns: repeat(3, minmax(0, 1fr))';
+
+function tonightPage(req, { values = {}, error = '' } = {}) {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(values.day || '')) ? values.day : todayIs();
+  const posts = typedPosts();
+  const accs = social.list();
+  const val = (k, fallback = '') => (values[k] !== undefined ? values[k] : fallback);
+  const field = (name, label, hint, value = '') => html`<label>${label}<input name="${name}" inputmode="numeric" maxlength="12" value="${val(name, value)}" placeholder="${hint || ''}"></label>`;
+  return page(req, 'Tonight\'s numbers', html`${flash(req)}${error ? html`<div class="flash bad">${error}</div>` : ''}
+    ${pageHead({ back: ['/to-post', 'To post today'], title: 'Tonight\'s numbers', lead: 'The day\'s numbers, read from the apps, in one go: each post typed by hand, then each account. Grey is the last number typed. Leave a field empty when you do not know it.' })}
+    <form method="post" action="/to-post/tonight" class="stack">
+      <section class="card" id="posts"><h2>Posts</h2>
+        ${posts.length ? posts.map(x => {
+          const m = x.numbers;
+          const known = posted.lastKnown(x.production_id, x.platform);
+          return html`<div class="tonight-row"><p><a href="/productions/${x.production_id}">#${x.production_id} ${x.title || 'Untitled'}</a>
+            <span class="small muted">${[posted.PLATFORMS[x.platform], social.get(x.account_id)?.name, `posted ${localTime(x.posted_at)}`, m ? `last typed ${localTime(m.taken_at)}` : 'no numbers yet'].filter(Boolean).join(' · ')}</span></p>
+            <div class="grid-form metrics" style="${THREE}">${Object.entries(POST_FIELDS).map(([k, label]) => field(`${postKey(x)}${k}`, label, fmt(known?.[k])))}</div></div>`;
+        }) : html`<p class="muted">No post made by hand in the last 7 days. TikTok posts linked through the API are pulled every 6 hours.</p>`}
+      </section>
+      <section class="card" id="accounts"><div class="card-head"><h2>Accounts</h2><label class="inline">Day <input type="date" name="day" value="${day}" max="${todayIs()}"></label></div>
+        ${accs.length ? accs.map(a => {
+          const now = accountNumbers.get(a.id, day);
+          const last = accountNumbers.before(a.id, day);
+          return html`<div class="tonight-row"><p><b>${a.name}</b> <span class="small muted">${[a.handle && `@${a.handle}`, social.PLATFORMS[a.platform], now ? `typed ${localTime(now.entered_at)}` : last ? `last typed for ${last.day}` : 'nothing typed yet'].filter(Boolean).join(' · ')}</span></p>
+            <div class="grid-form metrics" style="${THREE}">${Object.entries(accountNumbers.FIELDS).map(([k, label]) => field(`acct-${a.id}-${k}`, label, fmt(last?.[k]), now?.[k] ?? ''))}</div></div>`;
+        }) : html`<p class="muted">No account yet: add them on <a href="/to-post/accounts">Accounts</a>.</p>`}
+      </section>
+      <div class="form-actions"><button class="primary">Save tonight's numbers</button></div>
+    </form>`);
+}
+
+posting.get('/to-post/tonight', requireUser, (req, res) => res.send(tonightPage(req, { values: { day: req.query.day } })));
+
+posting.post('/to-post/tonight', requireUser, (req, res) => {
+  const body = req.body || {};
+  const day = String(body.day || todayIs());
+  try {
+    const result = tx(() => {
+      let posts = 0, accs = 0;
+      for (const x of typedPosts()) {
+        const n = Object.fromEntries(Object.keys(POST_FIELDS).map(k => [k, body[`${postKey(x)}${k}`]]));
+        if (posted.typeNumbers(x.production_id, x.platform, n)) posts++;
+      }
+      for (const a of social.list()) {
+        const pre = `acct-${a.id}-`;
+        // Not on the form (an account added since the page opened): left as it is. Emptied on the form: cleared.
+        if (!Object.keys(accountNumbers.FIELDS).some(k => body[`${pre}${k}`] !== undefined)) continue;
+        const n = accountNumbers.read(body, pre);
+        if (accountNumbers.isEmpty(n) && !accountNumbers.get(a.id, day)) continue;
+        accountNumbers.save(a.id, day, n, req.user.id);
+        accs++;
+      }
+      return { posts, accs };
+    });
+    const said = [result.posts && `${result.posts} ${result.posts === 1 ? 'post' : 'posts'}`, result.accs && `${result.accs} ${result.accs === 1 ? 'account' : 'accounts'}`].filter(Boolean);
+    back(res, `/to-post/tonight?day=${encodeURIComponent(day)}`, said.length ? `Saved: ${said.join(' and ')}.` : 'Nothing typed, so nothing saved.', !said.length);
+  } catch (e) { res.status(400).send(tonightPage(req, { values: body, error: `${e.message} Nothing was saved; fix it and save again.` })); }
+});

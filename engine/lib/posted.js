@@ -115,6 +115,14 @@ export function latest(id, platform = 'tiktok') {
     ORDER BY taken_at DESC, id DESC LIMIT 1`, Number(id), ...src);
   return s ? { ...s, share_rate: s.views && s.shares !== null ? s.shares / s.views : null } : null;
 }
+// Each number's last known value on a platform (a snapshot may hold only some of them), or null with none at all.
+export function lastKnown(id, platform = 'tiktok') {
+  const src = sourcesOf(platform);
+  const rows = all(`SELECT * FROM metric_snapshots WHERE production_id = ? AND source IN (${src.map(() => '?').join(', ')})
+    ORDER BY taken_at DESC, id DESC`, Number(id), ...src);
+  if (!rows.length) return null;
+  return Object.fromEntries(Object.keys(NUMBERS).map(k => [k, rows.find(r => r[k] !== null && r[k] !== undefined)?.[k] ?? null]));
+}
 export const metricsText = m => (m ? [`${Number(m.views || 0).toLocaleString('en')} views`,
   m.share_rate === null ? null : `share rate ${(m.share_rate * 100).toFixed(2)}%`].filter(Boolean).join(' · ') : 'no numbers yet');
 
