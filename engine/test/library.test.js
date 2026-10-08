@@ -103,9 +103,9 @@ test('with no library, the page says what it is and how to fill it', async () =>
   assert.match(text, /<details class="card" id="import" open>/, 'the admin\'s import is open');
   assert.match(text, /<form method="post" action="\/library\/import" enctype="multipart\/form-data"/);
   assert.doesNotMatch(text, /class="card ex"/);
-  // In the Content units menu and tabs, next to Productions.
+  // Under Ideas (ex Content units) in the menu, and a tab next to Productions.
   assert.match(text, /<a class="nav-link on" href="\/units"/);
-  assert.match(text, /href="\/productions"><strong>Productions<\/strong>.*?<\/a><a class="d-item" href="\/library"><strong>Ads library<\/strong>/s);
+  assert.match(text, /<a href="\/units"\s*>Ideas<\/a><a href="\/productions"\s*>Productions<\/a><a href="\/library" aria-current="page">Ads library<\/a>/);
   assert.match(text, /<a href="\/library" aria-current="page">Ads library<\/a>/);
   // Anyone else is told who imports it.
   const ed = (await get('/library', editor)).text;

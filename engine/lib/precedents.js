@@ -450,8 +450,11 @@ function ruleHistory() {
 function proposalReactions() {
   const out = new Map();
   if (!hasTable('brand_proposals')) return out;
-  const how = columns('brand_proposals').has('decided_how') ? 'decided_how' : 'NULL';
-  for (const r of all(`SELECT rule_id, status, ${how} AS how FROM brand_proposals WHERE status != 'pending' AND rule_id IS NOT NULL`)) {
+  const cols = columns('brand_proposals');
+  const how = cols.has('decided_how') ? 'decided_how' : 'NULL';
+  // A summary for the page (kind 'summary') is not a reaction to the precedent itself.
+  const entryOnly = cols.has('kind') ? ' AND kind IS NULL' : '';
+  for (const r of all(`SELECT rule_id, status, ${how} AS how FROM brand_proposals WHERE status != 'pending' AND rule_id IS NOT NULL${entryOnly}`)) {
     const e = out.get(r.rule_id) || out.set(r.rule_id, { used: 0, edited: 0, dismissed: 0 }).get(r.rule_id);
     e[r.how === 'edit' ? 'edited' : r.how === 'dismiss' || r.status === 'dismissed' ? 'dismissed' : 'used']++;
   }

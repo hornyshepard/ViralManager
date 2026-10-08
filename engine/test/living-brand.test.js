@@ -68,7 +68,8 @@ test('the labels: every entry shows its strength, in the prompts\' words, and th
   assert.doesNotMatch(page, /st-to-confirm|st-to-fill|st-to-create|Not filled yet/, 'nothing pushes to confirm or fill');
   assert.doesNotMatch(page, />to confirm<|>to fill<|>to create</);
   assert.doesNotMatch(page, /Trying|Agreed for now|rulebook|Rulebook|Add a rule\b/, 'precedents, not rules');
-  assert.match(page, /<a href="\/brand" aria-current="page">Precedents<\/a><a href="\/brand\/book" ?>Brand book<\/a>/, 'one name: the Brand brain, with its Precedents tab');
+  assert.match(page, /<h1 class="">Brand brain<\/h1>/, 'one name: the Brand brain');
+  assert.match(page, /<a class="button" href="\/brand\/book">Brand book<\/a>/, 'and the Brand book one link away');
   const home = (await get('/')).text;
   assert.doesNotMatch(home, /no "to fill"|st-to-/);
 });
@@ -92,16 +93,18 @@ test('the 5 Oct proposals: no button any more; loadAudit loads them once and mat
   assert.doesNotMatch((await get('/brand')).text, /Load the 5 Oct proposals/);
 });
 
-test('a suggestion shows under its entry; Use writes it as an experiment with a new version, never "ok"', async () => {
+test('a suggestion shows as one line under its entry and as a card in Review; Use writes it as an experiment with a new version, never "ok"', async () => {
   const rule = ruleOf('Offer: proof');
   run(`UPDATE brand_rules SET rule = 'Real numbers only.', status = 'ok' WHERE id = ?`, rule.id);
   const p = proposals.pending().find(x => x.rule_id === rule.id);
   const page = (await get('/brand')).text;
-  const block = page.slice(page.indexOf(`id="rule-${rule.id}"`), page.indexOf('</fieldset>', page.indexOf(`id="rule-${rule.id}"`)));
-  assert.ok(block.includes('Suggested') && block.includes(`form="proposal-${p.id}" name="do" value="use"`) && block.includes(`/brand?edit=${p.id}`)
-    && block.includes('value="dismiss"'), 'Use, Edit and Dismiss under the rule');
-  assert.ok(page.includes(`<form id="proposal-${p.id}" method="post" action="/brand/proposals/${p.id}" hidden></form>`));
-  assert.doesNotMatch((await get('/brand', 2)).text, /value="use"/, 'only Dumitru decides');
+  const block = page.slice(page.indexOf(`id="rule-${rule.id}"`), page.indexOf('</article>', page.indexOf(`id="rule-${rule.id}"`)));
+  assert.match(block, new RegExp(`1 suggestion\\s*<a href="/brand\\?g=review#proposal-${p.id}">Review</a>`), 'one line under the entry');
+  const review = (await get('/brand?g=review')).text;
+  const card = review.slice(review.indexOf(`id="proposal-${p.id}"`), review.indexOf('</article>', review.indexOf(`id="proposal-${p.id}"`)));
+  assert.ok(card.includes(`<form method="post" action="/brand/proposals/${p.id}" class="s-acts">`) && card.includes('name="do" value="use"')
+    && card.includes(`/brand?edit=${p.id}`) && card.includes('name="do" value="dismiss"'), 'Use, Edit and Dismiss on its card');
+  assert.doesNotMatch((await get('/brand?g=review', 2)).text, /value="use"/, 'only Dumitru decides');
   const v = db.brandVersion();
   const r = await post(`/brand/proposals/${p.id}`, { do: 'use' });
   assert.match(decodeURIComponent(r.headers.get('location')), /as an experiment/);
@@ -255,9 +258,9 @@ test('"What we\'re learning" lists the patterns with links, and the suggest butt
   assert.equal(made[1].rule_id, null);
   assert.equal(made[1].section, 'Moments: the 3am order');
   assert.deepEqual({ ...one('SELECT * FROM brand_rules WHERE id = ?', voice.id) }, before, 'nothing changes until a person uses one');
-  const after = (await get('/brand')).text;
+  const after = (await get('/brand?g=review')).text;
   assert.match(after, /who decides lunch today\?/);
-  assert.match(after, /Suggested new precedents/);
+  assert.match(after, /<h3>Moments: the 3am order<\/h3><span class="muted">New precedent<\/span>/, 'a new precedent is a card in Review');
   assert.match(after, /The last try added 4 suggestions\./);
 });
 
