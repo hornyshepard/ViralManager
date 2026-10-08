@@ -244,6 +244,8 @@ brand.get('/brand', requireUser, (req, res) => {
   const editing = admin ? rules.find(r => r.id === (from ? from.rule_id : Number(req.query.entry))) || null : null;
   const fresh = (open.get(null) || []).map(p => ({ p, group: view.place(p.section, p.text).group }));
   const pending = admin ? reviewOrder(proposals.pending(), rules) : [];
+  // Alina reads (vetto-brand text.md 4.7): the groups, no fields, no suggestions; only how many wait for Dumitru.
+  const waitFor = admin ? 0 : proposals.pending().length;
   const g = editing?.place.group || (from && from.rule_id === null ? view.place(from.section, from.text).group : '')
     || (req.query.g === 'review' && pending.length ? 'review' : '') || groupParam(req.query.g) || (o.kinds.length ? 'shows' : 'are');
   // Alina reads: an entry with nothing written stays out for her.
@@ -273,6 +275,7 @@ brand.get('/brand', requireUser, (req, res) => {
     ${flash(req)}
     ${pageHead({ title: 'Brand brain', pill: info('What is the brand brain?', `${LEAD} Every save keeps a version (now ${v}); an empty entry stays out of the AI.${admin ? '' : ' Dumitru edits this page.'}`),
       actions: html`<a class="button" href="/brand/book">Brand book</a>` })}
+    ${waitFor ? html`<p class="bb-wait"><span class="dot" aria-hidden="true"></span>${waitFor} suggestion${waitFor === 1 ? '' : 's'} wait${waitFor === 1 ? 's' : ''} for Dumitru.</p>` : ''}
     ${pending.length && g !== 'review' ? html`<div class="bb-review"><p><b>${pending.length} suggestion${pending.length === 1 ? '' : 's'}</b></p><a class="button primary" href="/brand?g=review">Review</a></div>` : ''}
     <div class="bb-layout">
       <nav class="bb-groups" aria-label="Brand brain groups">${pending.length ? html`<a href="/brand?g=review" data-g="review" ${g === 'review' ? raw('aria-current="true"') : ''}><span class="t">Suggestions</span><span class="dot" aria-hidden="true"></span><span class="n">${pending.length}</span></a><hr>` : ''}${groups.map((gr, i) => html`${i === 1 ? raw('<hr>') : ''}<a href="/brand?g=${gr.id}" data-g="${gr.id}" ${gr.id === g ? raw('aria-current="true"') : ''}>
