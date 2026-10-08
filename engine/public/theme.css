@@ -11,7 +11,9 @@
    - Colour: UI colours are neutral (#F3F3F3, #FFFFFF, #1E1E1E). The Spectrum gradient goes on two things only: the
      page's one primary action and the current place in the menu. Data is one solid colour (--data). Indigo means
      "Vetto points at this": a suggestion (solid tint), a count badge, the focus ring, a tick. No black fills.
-   Colours are written in OKLCH (hex in the comment). */
+   Colours are written in OKLCH (hex in the comment).
+   A second set of the same tokens, "mono" (theme-mono.css), keeps the UI in warm greys and leaves colour to the
+   material (Marino's advice, 8 Oct 2026). This file stays the default. */
 :root {
   /* brand neutrals */
   --paper: oklch(96.4% 0 0);               /* #F3F3F3 */
@@ -70,6 +72,20 @@
   --data: oklch(58% 0.11 272);             /* #6475bb */
   --data-hover: oklch(52% 0.12 272);
   --data-ref: oklch(23.5% 0 0 / .28);
+
+  /* chrome roles: where the identity touches the working UI. A theme variant changes these values, never the pages
+     (theme-mono.css, ENGINE_THEME=mono or the account menu's "Interface", redefines every one of them). */
+  --accent: var(--v-indigo);               /* a tick, a chosen score, the dot of "Vetto is working" */
+  --nav-line: linear-gradient(90deg, var(--v-spectrum));                    /* the current place in the menu */
+  --primary-ring: conic-gradient(from 200deg, var(--v-spectrum), var(--v-red)); /* the primary action's 2 px ring */
+  --primary-face: var(--white); --primary-face-hover: var(--surface-2); --primary-ink: var(--ink);
+  --primary-shader: on;                    /* vetto-fx.js moves the ring under the pointer; "off" leaves it still */
+  --ok-line: rgba(14, 122, 85, .35);       /* a locked card, a done step's line-through */
+  --art-wash: var(--art-tiles);            /* behind an empty state */
+  --art-thumb: var(--art-tiles);           /* a save without a frame of its own */
+  --art-hero: var(--art-flow);             /* Home's hero */
+  --art-login: var(--art-rosette-night);   /* behind the login */
+  --stage-art: var(--art-flow);            /* the look picker's little video stage */
 
   /* the old accent names, mapped to the neutral UI (the brand keeps colour for imagery) */
   --cream: var(--paper); --coral: var(--ink); --coral-hover: var(--night); --coral-text: var(--ink);

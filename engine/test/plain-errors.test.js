@@ -77,7 +77,8 @@ test('no black accents: the toast is glass, media sit on a light ground, a tick 
   const rule = sel => style.match(new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{[^}]*\\}`))?.[0] || '';
   assert.match(rule('.flash.ok'), /background: var\(--glass\)/);
   assert.match(rule('.player'), /background: var\(--sunken\)/);
-  assert.match(rule('.ck input:checked'), /background: var\(--v-indigo\)/);
+  assert.match(rule('.ck input:checked'), /background: var\(--accent\)/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'public', 'theme.css'), 'utf8'), /--accent: var\(--v-indigo\);/, 'the tick is indigo in Option B');
   assert.doesNotMatch(rule('.ck input:checked'), /--v-spectrum|--ink/);
   for (const f of ['units.css', 'library.css']) assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'public', f), 'utf8'), /background: var\(--(ink|night)\)/);
 });

@@ -18,7 +18,16 @@ const WORDMARK = brandSvg('wordmark.svg');
 const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
 
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
-const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
+const ASSETS = ['theme.css', 'theme-mono.css', 'style.css', 'fonts.css', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
+
+// Two looks for the same interface (8 Oct 2026). "color" is Option B (theme.css), the default. "mono" is the same
+// tokens in warm greys (theme-mono.css): Vetto is a layer over other people's creative work, so the tool keeps its
+// colour out of the way and the material carries all of it (Marino's advice; Dumitru: grey, never pure black, and warm).
+// The server's default comes from ENGINE_THEME; each person can pick their own under "Interface" in the account menu
+// (users.ui_theme, POST /interface in routes/vetto.js).
+export const THEMES = ['color', 'mono'];
+export const themeOf = user => (THEMES.includes(user?.ui_theme) ? user.ui_theme
+  : THEMES.includes(process.env.ENGINE_THEME) ? process.env.ENGINE_THEME : 'color');
 const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
@@ -280,10 +289,12 @@ export function page(req, title, body, { refresh = 0, bare = false, auth = false
   const tests = TESTS(admin);
   const account = ACCOUNT(admin);
   const here = href => (path === href ? raw('aria-current="page"') : '');
+  const theme = themeOf(user);
+  const mono = theme === 'mono';
   return String(html`<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en"${mono ? raw(' data-theme="mono"') : ''}><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<meta name="theme-color" content="#f3f3f3">
+<meta name="theme-color" content="${mono ? '#f7f6f3' : '#f3f3f3'}">
 ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscript><meta http-equiv="refresh" content="${Number(refresh)}"></noscript>`) : ''}
 <title>${title} · ${bare && !auth ? 'FeedMe' : 'Vetto'}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -292,6 +303,7 @@ ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscri
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">
 <link rel="stylesheet" href="/static/style.css?v=${ASSET_V}">
 ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css?v=${ASSET_V}">`) : ''}
+${mono ? raw(`<link rel="stylesheet" href="/static/theme-mono.css?v=${ASSET_V}">`) : ''}
 <link rel="icon" href="/static/brand/monogram.svg" type="image/svg+xml">
 <link rel="modulepreload" href="/static/vetto-fx.js?v=${ASSET_V}">
 <script>{const r=document.documentElement;r.classList.add('fx');
@@ -316,6 +328,8 @@ ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><m
           <p class="menu-h">Tests <small>Not part of the content flow</small></p>
           ${tests.map(([id, href, label]) => html`<a href="${href}" ${test === id ? raw('aria-current="page"') : ''}>${label}</a>`)}
           <hr>${account.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
+          <form method="post" action="/interface" class="ui-pick"><span id="ui-pick-l">Interface</span>
+            <span class="seg" role="group" aria-labelledby="ui-pick-l">${THEMES.map(t => html`<button name="ui" value="${t}" aria-pressed="${t === theme ? 'true' : 'false'}">${t === 'mono' ? 'Mono' : 'Color'}</button>`)}</span></form>
           <form method="post" action="/logout"><button class="link">Log out</button></form></div></details>` : ''}
     </div>
   </div>

@@ -6,7 +6,7 @@
 ol.beats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
 ol.beats li { padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
 ol.beats li:last-child { border-bottom: 0; }
-.adaptation-card.deep { border-color: rgba(14, 122, 85, .35); }
+.adaptation-card.deep { border-color: var(--ok-line); }
 .adaptation-card .tags { margin: var(--s2) 0; }
 .family + .family { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--line); }
 .family-head { margin-top: 0; }
