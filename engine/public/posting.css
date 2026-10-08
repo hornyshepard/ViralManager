@@ -140,6 +140,34 @@ html.fx .bulk-bar:not(.on) { display: none; }
 .q-dialog .form-actions { align-items: center; margin-top: var(--s4); }
 .q-dialog [hidden] { display: none; }
 
+/* ---------- Numbers: one card per post, account and the app, three fields in a row; the downloads in one line ---------- */
+.n-form { display: grid; gap: var(--s3); }
+.n-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+.n-head h2 { margin: 0; font: 500 var(--fs-lg)/1.3 var(--font-body); }
+.n-day { flex-direction: row; align-items: center; gap: var(--s2); font-weight: 400; }
+.n-day input { width: auto; padding: 8px 10px; }
+.n-sub { margin: var(--s3) 0 0; font: 500 var(--fs-sm)/1.4 var(--font-body); color: var(--muted); }
+.n-card { position: relative; display: grid; grid-template-columns: minmax(180px, 1.2fr) repeat(3, minmax(0, 1fr)); gap: var(--s3); align-items: end;
+  margin: 0; padding: var(--s4) var(--s5); border: 0; min-width: 0; }
+.n-card.n-app { grid-template-columns: minmax(180px, 1.2fr) minmax(0, 1fr) minmax(0, 2fr); }
+.n-who { display: flex; align-items: center; gap: var(--s3); align-self: center; min-width: 0; }
+.n-who > span:last-child { min-width: 0; }
+.n-pic { width: 28px; flex: none; }
+.n-who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.n-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--muted); }
+.n-field { gap: 4px; font-weight: 400; }
+.n-field small { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+.n-field input { min-height: 44px; font-variant-numeric: tabular-nums; }
+.n-field input::placeholder { color: oklch(62% 0 0); }
+.n-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s2); }
+.n-dl { margin-top: var(--s6); }
+.n-dl .n-head { margin-bottom: var(--s3); }
+.n-figs { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); margin: 0; color: var(--muted); }
+.n-figs b { font: 500 var(--fs-xl)/1.1 var(--font-body); color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.dl-missing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s3) 0 0; }
+.n-back { margin: 0 0 var(--s4); font-size: var(--fs-sm); }
+.n-back a { display: inline-flex; align-items: center; min-height: 44px; }
+
 /* ---------- phone ---------- */
 @media (max-width: 720px) {
   .at-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: var(--s5); }
@@ -185,6 +213,15 @@ html.fx .bulk-bar:not(.on) { display: none; }
   .q-dialog { padding: var(--s5); }
   .q-dialog .form-actions button { min-height: 44px; }
   #posted .q-row { grid-template-columns: 40px minmax(0, 1fr); }
+  .n-card, .n-card.n-app { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); padding: var(--s3) var(--s4); }
+  .n-card .n-who { grid-column: 1 / -1; }
+  .n-card.n-app .n-field { grid-column: span 2; }
+  .n-foot .primary { width: 100%; }
+  .posting input:not([type=checkbox]):not([type=hidden]), .posting select { min-height: 44px; }
+}
+@media (min-width: 721px) and (max-width: 1023px) {
+  .n-card, .n-card.n-app { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .n-card .n-who { grid-column: 1 / -1; }
 }
 @media (pointer: coarse) { .q-tick input { width: 22px; height: 22px; } }
 html:not(.fx) .q-tools { display: none !important; }
