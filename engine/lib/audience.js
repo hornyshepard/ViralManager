@@ -91,7 +91,9 @@ const clip = (s, n = MAX) => {
 export const HEAD = 'Audience context, from the Brand brain. Guesses to test, not facts: use them to pick references, words and tone for these people. [experiment] = vary freely; [strong precedent] = follow unless the piece calls for something else.';
 function block(s) {
   const f = s.fields;
-  const likes = [f.watch && `watch ${f.watch}`, f.listen && `listen ${f.listen}`, f.scroll && `scroll ${f.scroll}`].filter(Boolean).map(x => clip(x, 200)).join(' · ');
+  const bare = s => s.replace(/[.;\s]+$/, '');
+  const likes = [f.watch && `they watch ${bare(f.watch)}`, f.listen && `listen to ${bare(f.listen)}`, f.scroll && `scroll ${bare(f.scroll)}`]
+    .filter(Boolean).map(x => clip(x, 200)).join('; ');
   const lines = [
     f.who && `Who: ${clip(f.who)}`,
     f.week && `Their week: ${clip(f.week)}`,

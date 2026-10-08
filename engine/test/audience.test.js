@@ -49,7 +49,7 @@ test('a used sheet: the block for its account, short, with what they like, their
   assert.ok(c.startsWith(audience.HEAD));
   assert.match(c, /^- \[experiment\] Meme account$/m);
   assert.match(c, /^ {2}Who: 16-24, scrolling TikTok in the Netherlands and abroad; they follow pages, not brands\.$/m);
-  assert.match(c, /^ {2}What they like: watch anime edits.* · listen sped-up sounds.* · scroll meme pages/m);
+  assert.match(c, /^ {2}What they like: they watch anime edits, reality TV clips, Netflix series everybody quotes; listen to sped-up sounds, .*; scroll meme pages/m);
   assert.match(c, /^ {2}Their words: lowercase, "pov:"/m);
   assert.match(c, /^ {2}Cringe to them: a brand that explains the joke/m);
   assert.match(c, /^ {2}Food in their life: snacks at 3am/m);
