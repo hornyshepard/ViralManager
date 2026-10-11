@@ -202,7 +202,10 @@ export function productionLine(p) {
 // the light they kept in the scene, and the capture the prompts fall back to.
 const CAPTURE_LABEL = { handheld: 'a phone in a hand', propped: 'a phone propped on a surface' };
 export function lockView(lock) {
-  const named = list => (list.length ? list.map((x, i) => html`${i ? html`<br>` : ''}<b>${x.name}</b>: ${x.look}`) : '–');
+  // One of our characters links to its sheet: its approved pictures go with every first frame that shows it.
+  const named = list => (list.length ? list.map((x, i) => html`${i ? html`<br>` : ''}${x.character
+    ? html`<b><a href="/characters/${x.character}">${x.name}</a></b>: our AI character, with the approved pictures in every frame that shows him`
+    : html`<b>${x.name}</b>: ${x.look}`}`) : '–');
   return html`<dl class="dl">
     <dt>Cast</dt><dd>${named(lock.cast)}</dd>
     <dt>Place</dt><dd>${[lock.scene.place, lock.scene.palette].filter(Boolean).join(' · ') || '–'}</dd>

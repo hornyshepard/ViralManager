@@ -59,7 +59,7 @@ export function cleanLock(v, shots = [], { characters = [] } = {}) {
   const inAnyShot = name => (Array.isArray(shots) ? shots : []).some(s => mentions(said(s), name)
     || (Array.isArray(s?.uses) && s.uses.some(u => String(u).trim().toLowerCase() === name.toLowerCase())));
   const chars = characters.length ? [...new Set([...castIn.map(charOf).filter(Boolean), ...characters.filter(k => inAnyShot(k.name))])].slice(0, MAX_CAST) : [];
-  const actors = chars.map(k => ({ name: k.name, look: str(k.who, 300), character: k.id, ...(k.style ? { style: str(k.style, 300) } : {}) }));
+  const actors = chars.map(k => ({ name: k.name, look: str(k.who, 900), character: k.id, ...(k.style ? { style: str(k.style, 600) } : {}) }));
   const people = named(castIn.filter(c => String(c?.name).trim().toUpperCase() !== MASCOT && !(chars.length && charOf(c))), MAX_CAST - chars.length, 300);
   const inShots = (Array.isArray(shots) ? shots : []).some(s => mentions(said(s), MASCOT)
     || (Array.isArray(s?.uses) && s.uses.some(u => String(u).trim().toUpperCase() === MASCOT)));

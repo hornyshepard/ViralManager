@@ -180,8 +180,8 @@ const ROLES = {
   previous: (n, index, person) => `Attached image ${n} is the first frame of shot ${index}, the shot just before this one. Keep the same ${[person && 'people, clothes', 'food', 'props', index === 1 && 'place, light', index === 1 && 'palette'].filter(Boolean).join(', ').replace(/, ([^,]+)$/, ' and $1')}.`,
 };
 // One of our characters' approved pictures (a reference with role 'character'): who it shows, and that only the person is taken.
-const PICTURE_OF = { face: 'a close-up of the face of', full: 'a full-length picture of', waist: 'a waist-up picture of', sheet: 'the reference sheet of' };
-const characterRole = (n, r) => `Attached image ${n} is an approved picture of our character ${r.name}, ${PICTURE_OF[r.picture] || 'a picture of'} ${r.name}. Keep this exact face, hair and build${r.picture === 'face' ? '' : ' and these clothes'}; do not copy its background, framing or light.${r.picture === 'sheet' ? ` Draw exactly one ${r.name}.` : ''}`;
+const PICTURE_OF = { face: 'close-up of the face of', full: 'full-length picture of', waist: 'waist-up picture of', sheet: 'reference sheet of' };
+const characterRole = (n, r) => `Attached image ${n} is an approved ${PICTURE_OF[r.picture] || 'picture of'} our character ${r.name}. Keep this exact face, hair and build${r.picture === 'face' ? '' : ' and these clothes'}; do not copy its background, framing or light.${r.picture === 'sheet' ? ` Draw exactly one ${r.name}.` : ''}`;
 const COMPOSITION = 'The upper third of the frame stays calm and plain, a wall, a ceiling or the sky, with room for captions; faces and food sit in the lower two thirds, slightly off-centre.';
 const FOOD = 'The food is at true size next to a hand, a fork or a glass, natural, not over-styled, with visible moisture, steam, caramelised edges or crumbs where they fit; close food is seen three-quarter from slightly above.';
 // How the phone films. Not "seen from a phone held in one hand": the image model then draws the phone, or its frame,

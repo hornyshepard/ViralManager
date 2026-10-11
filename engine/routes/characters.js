@@ -58,6 +58,7 @@ charactersRouter.get('/characters/:id', requireUser, (req, res, next) => {
         <dt>Status</dt><dd>${c.status === 'approved' ? `Approved${c.approved_by ? ` by ${c.approved_by}` : ''}${c.approved_at ? `, ${c.approved_at}` : ''}` : 'Draft: not approved yet'}</dd>
         <dt>AI</dt><dd>Yes. Every piece made with ${c.name} carries the AI label.</dd>
       </dl>
+      ${c.precedents.length ? html`<h3>What worked in frame</h3><ul class="small plain">${c.precedents.map(x => html`<li>${x}</li>`)}</ul>` : ''}
       <p class="small muted">In a plan: write "with ${c.name}" in the plan chat or a remix. ${c.name} joins the fixed cast, with the approved pictures in every frame.</p>
     </section>
     <section class="card"><h2>Pictures</h2>

@@ -48,8 +48,10 @@ function read(id) {
   return {
     id, name: str(raw.name, 60) || id, look: raw.look === 'ps2' ? 'ps2' : 'realistic', status: raw.status === 'approved' ? 'approved' : 'draft',
     approved_by: str(raw.approved_by, 60), approved_at: str(raw.approved_at, 40), is_ai: true,
-    who: str(raw.who, 400), outfit: str(raw.outfit, 300), style: raw.look === 'ps2' ? str(raw.style, 300) : '',
-    must_keep: strings(raw.must_keep, 8, 160), never: strings(raw.never, 8, 160), refs, problems, folder,
+    who: str(raw.who, 900), outfit: str(raw.outfit, 600), style: raw.look === 'ps2' ? str(raw.style, 600) : '',
+    must_keep: strings(raw.must_keep, 12, 240), never: strings(raw.never, 12, 240),
+    // What worked in frame so far (vetto-brand's notes), shown on the page; not sent to a model.
+    precedents: strings(raw.in_frame_precedents, 8, 400), refs, problems, folder,
   };
 }
 
@@ -95,7 +97,8 @@ export function forMember(member, among = ready()) {
 // How a model hears about the character, in plain sentences: who he is, what he wears, and, for the PS2 look, its style.
 // No "Label: value" lines, which a model can draw as text.
 const bare = s => String(s || '').trim().replace(/[.;,]+$/, '').replace(/:\s+/g, ', ');
-const lowerFirst = s => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+// "A young man…" reads "Fred May is a young man…"; a name or an acronym keeps its capital.
+const lowerFirst = s => (/^(A|An|The)\s|^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 export function describe(c, { name = c?.name } = {}) {
   if (!c) return '';
   return [c.who && `${name} is ${lowerFirst(bare(c.who))}.`, c.outfit && `${name} wears ${lowerFirst(bare(c.outfit))}.`,

@@ -71,6 +71,9 @@ test('the sheets: only approved pictures on disk reach a model, face first; a pi
   assert.deepEqual(characters.mentioned('make it with fred may, at night').map(c => c.id), ['fred-may']);
   assert.deepEqual(characters.mentioned('Fredmay and Frank Meyer'), [], 'a whole name, as a word');
   assert.deepEqual(withDir(EMPTY, () => characters.list()), []);
+  // The sheets write "A real, ordinary man…": it reads as a sentence about him.
+  assert.match(characters.describe({ ...frank, who: 'A real, ordinary man: a narrow face.', outfit: 'A pale-blue jacket.', must_keep: [], never: [] }),
+    /^Frank Mey is a real, ordinary man, a narrow face\. Frank Mey wears a pale-blue jacket\.$/);
 });
 
 test('the lock: a named character is a locked person, first, with its id and the look from its sheet; BLOB stays on top', () => {
@@ -112,8 +115,8 @@ test('each first frame that shows the character takes its approved pictures, wit
 test('the first frame names the character from its sheet; the PS2 look is not told to look ordinary', () => {
   const sc = plan();
   const one = src.framePrompt(sc, sc.shots[0], { mascot: false, index: 0 });
-  assert.match(one, /Attached image 1 is an approved picture of our character Fred May, a close-up of the face of Fred May\. Keep this exact face, hair and build; do not copy its background, framing or light\./);
-  assert.match(one, /Attached image 2 is an approved picture of our character Fred May, a full-length picture of Fred May\. Keep this exact face, hair and build and these clothes;/);
+  assert.match(one, /Attached image 1 is an approved close-up of the face of our character Fred May\. Keep this exact face, hair and build; do not copy its background, framing or light\./);
+  assert.match(one, /Attached image 2 is an approved full-length picture of our character Fred May\. Keep this exact face, hair and build and these clothes;/);
   assert.match(one, /Fred May is a young man of about 25 with a bright pink buzzcut and a long prominent nose\. Fred May wears a pale-blue boxy jacket/);
   assert.match(one, /Fred May keeps the look of the approved pictures: a painted early-2000s PlayStation 2 game character/);
   assert.match(one, /Keep on Fred May: the pink buzzcut; the pale-blue jacket\. Avoid on Fred May: sunglasses; jewellery\./);
