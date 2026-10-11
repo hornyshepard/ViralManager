@@ -1,0 +1,117 @@
+/* Vetto mono: the same tokens as theme.css, in warm greys. Linked after every other stylesheet, only when the
+   interface is "mono" (<html data-theme="mono">: ENGINE_THEME=mono for the whole server, or "Interface: Mono" in a
+   person's account menu). theme.css (Option B, "Color") stays the default and does not change.
+
+   WHY (8 Oct 2026): Vetto is a layer over other people's creative work. Marino (head creative): colours, gradients
+   and a spectrum in the tool give it an identity of its own, and that identity colours the judgement of the campaign
+   shown inside it. So the interface stays generic, elegant and well made, and the solutions in it stay unique.
+   Dumitru: grey, never pure black; warm, airy, good type, because all black and white is depressing for a creative.
+
+   THE RULES
+   - Colour lives in the material only: the posters, the videos, the pieces, the frames in Radar. The UI never adds one.
+   - Neutrals lean warm (hue 75-85, chroma under .01): paper, not concrete. The text is graphite (#292724), never black.
+   - The primary action is a solid graphite pill with white words. The chosen state, ticks, the focus ring and the
+     current place in the menu are graphite too. No Spectrum, no shader, no gradient, no art in the chrome.
+   - State chips are neutral: a hairline, the word, and a dot whose shape says the state (filled: done; hollow:
+     needs something). Red stays where it means something (an error, a stop, a destructive button), and quietly.
+   - Data is one quiet slate (#5A6D86, 5.3:1 on white): cool against the warm UI, so a bar reads as a measure, not as
+     text or as a button. Too little chroma to act as an identity.
+   - Identity stays in the letters (Koh Santepheap on titles, Helvetica Neue in the work) and in the logo.
+   Contrast (WCAG, measured): text 14.8:1 on white, muted 6.3:1 on white and 5.4:1 on the sunken grey, white on the
+   primary 13.2:1 (10.4:1 hovered), a data bar 5.3:1 on white, error words 5.9:1 on their tint. */
+:root[data-theme="mono"] {
+  /* neutrals */
+  --paper: oklch(97.2% 0.004 85);          /* #F7F6F3 */
+  --white: oklch(100% 0 0);                /* #FFFFFF, cards */
+  --ink: oklch(27.5% 0.006 75);            /* #292724, the words */
+  --night: oklch(23% 0.006 75);            /* #1F1D1A, dark frames and the login */
+  --graphite: oklch(31% 0.007 75);         /* #32302C, the primary action, the chosen state, ticks, the focus ring */
+  --graphite-hover: oklch(37% 0.007 75);   /* #423F3C */
+  --surface-2: oklch(98.5% 0.003 85);      /* #FBFAF8 */
+  --sunken: oklch(94.8% 0.005 85);         /* #EFEEEA */
+  --line: oklch(27.5% 0.006 75 / .1);
+  --line-strong: oklch(27.5% 0.006 75 / .19);
+  --muted: oklch(49% 0.008 75);            /* #63605B: 5.8:1 on paper */
+  --on-ink-muted: oklch(100% 0 0 / .66);
+  --hover: oklch(27.5% 0.006 75 / .05);
+  --press: oklch(27.5% 0.006 75 / .09);
+  --glass-bar: oklch(97.2% 0.004 85 / .82);
+
+  /* states: neutral, the word and the dot carry them; red only for what went wrong */
+  --ok: var(--ink);  --ok-bg: oklch(95.8% 0.005 85);
+  --warn: var(--ink); --warn-bg: oklch(95.8% 0.005 85);
+  --bad: oklch(50% 0.13 28);               /* #A04037: 6.4:1 on white */
+  --bad-bg: oklch(97.2% 0.012 30);         /* #FEF3F1 */
+  --bad-dot: oklch(58% 0.15 28);           /* #C35045 */
+  --ok-line: oklch(27.5% 0.006 75 / .3);
+
+  /* "Vetto points at this", the chosen one, the keyboard: graphite */
+  --tint: oklch(95.8% 0.005 85); --tint-ink: var(--ink); --tint-line: var(--line-strong);
+  --accent: var(--graphite);
+  --selected: var(--graphite);
+  --focus-ring: var(--graphite);
+  --focus: 0 0 0 3px oklch(27.5% 0.006 75 / .14);
+
+  /* data: one quiet slate on one scale; the 1× line in graphite */
+  --data: oklch(53% 0.045 255);            /* #5A6D86 */
+  --data-hover: oklch(47% 0.05 255);       /* #485C77 */
+  --data-ref: oklch(27.5% 0.006 75 / .32);
+
+  /* the chrome roles of theme.css: no Spectrum, no shader, no art */
+  --nav-line: var(--graphite);
+  --primary-ring: var(--graphite);
+  --primary-face: var(--graphite); --primary-face-hover: var(--graphite-hover); --primary-ink: var(--white);
+  --primary-shader: off;
+  --art-wash: none; --art-thumb: none; --art-hero: none; --art-login: none; --stage-art: none;
+
+  /* shadows in the warm ink */
+  --shadow-1: 0 1px 2px oklch(27.5% 0.006 75 / .05);
+  --shadow-2: 0 1px 2px oklch(27.5% 0.006 75 / .04), 0 18px 40px -18px oklch(27.5% 0.006 75 / .18);
+  --shadow-pop: 0 24px 56px -24px oklch(27.5% 0.006 75 / .3), 0 2px 8px oklch(27.5% 0.006 75 / .06);
+
+  /* Brand brain's own tint (brand.css) */
+  --bb-tint: var(--tint); --bb-tint-ink: var(--ink); --bb-tint-line: var(--line-strong);
+}
+
+/* ---------------------------------------------------------------- the few rules a token cannot say */
+/* the primary: a solid graphite pill. The face covers the whole button (no ring), no gloss, no moving ring, no ripple. */
+:root[data-theme="mono"] .primary::before { inset: 0; box-shadow: none; }
+:root[data-theme="mono"] .primary > .lm, :root[data-theme="mono"] .primary > .rp { display: none; }
+:root[data-theme="mono"] .primary:active::before { background: oklch(26% 0.007 75); box-shadow: none; }
+:root[data-theme="mono"] button.primary:disabled { color: var(--muted); }
+:root[data-theme="mono"] button.primary:disabled::before { background: var(--sunken); }
+/* the login: the same warm paper as the app (no dark plane, no art), a white card, the wordmark in the display serif */
+:root[data-theme="mono"] body.auth { background: var(--paper); color: var(--ink); }
+:root[data-theme="mono"] .auth-card { background: var(--white); border-color: transparent; box-shadow: var(--shadow-2), var(--card-ring);
+  backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root[data-theme="mono"] .auth-card .statement { color: var(--ink); }
+:root[data-theme="mono"] .auth-card .tagline, :root[data-theme="mono"] .auth-card label { color: var(--muted); }
+:root[data-theme="mono"] .auth-card input, :root[data-theme="mono"] .auth-card select { background: var(--white); border-color: var(--line-strong); color: var(--ink); }
+:root[data-theme="mono"] .auth-card input:focus, :root[data-theme="mono"] .auth-card select:focus { border-color: var(--focus-ring); box-shadow: var(--focus); }
+:root[data-theme="mono"] .auth-card .flash.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
+:root[data-theme="mono"] body.auth :focus-visible { outline-color: var(--focus-ring); }
+
+/* state chips: neutral, a hairline, the word; the dot's shape says the state */
+:root[data-theme="mono"] .pill.ok, :root[data-theme="mono"] .pill.warn, :root[data-theme="mono"] .pill.bad {
+  background: var(--surface-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+:root[data-theme="mono"] .pill.warn::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+:root[data-theme="mono"] .pill.bad::before { background: var(--bad-dot); }
+:root[data-theme="mono"] .pill.tint { background: var(--tint); color: var(--ink); box-shadow: none; }
+
+/* the look picker's stage: a plain graphite frame (or a light one for dark words), no coloured art */
+:root[data-theme="mono"] .look-chip { background: oklch(34% 0.006 75); }
+:root[data-theme="mono"] .look-chip[data-stage="light"] { background: var(--sunken); }
+
+/* a "…" line holds still in grey instead of a sweeping light */
+:root[data-theme="mono"] .shimmer { animation: none; color: var(--muted); background: none; }
+:root[data-theme="mono"] .rich { background: var(--graphite); border-color: transparent; text-shadow: none; box-shadow: none; }
+
+/* frames around a video: warm graphite, not black */
+:root[data-theme="mono"] dialog.slideview, :root[data-theme="mono"] .av-stage { background: var(--night); }
+
+/* pages that wrote B's indigo, green or blue directly (brand.css, ideas.css): the same roles in grey */
+:root[data-theme="mono"] .bb-groups .dot, :root[data-theme="mono"] .bb-wait .dot, :root[data-theme="mono"] .bb-sugg-line .dot { background: var(--accent); }
+:root[data-theme="mono"] .bb-groups a:focus-visible, :root[data-theme="mono"] .bb-yn .clip:focus-visible { outline: 2px solid var(--focus-ring); }
+:root[data-theme="mono"] .bb-diff ins { background: var(--tint); color: var(--ink); box-shadow: inset 0 -1.5px 0 var(--ink); }
+:root[data-theme="mono"] .bb-diff del { text-decoration-color: var(--muted); }
+:root[data-theme="mono"] .fb-meter { background: var(--sunken); }

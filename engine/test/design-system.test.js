@@ -30,10 +30,18 @@ test('the tokens: six sizes, the 8 px grid, three corners, one data colour', () 
 });
 
 test('Spectrum only on the primary action and the current place in the menu', () => {
-  const allowed = /^(button\.primary, \.button\.primary|\.nav-link\.on::after|\.topnav a\[aria-current\]::after|\.tabbar a\[aria-current\]::before)$/;
+  // The Spectrum lives in two chrome roles of theme.css (so a theme variant can change them): the primary's ring and
+  // the menu's current line. No component names the Spectrum itself.
+  const theme = strip(pub('theme.css'));
+  assert.match(theme, /--nav-line: linear-gradient\(90deg, var\(--v-spectrum\)\);/);
+  assert.match(theme, /--primary-ring: conic-gradient\(from 200deg, var\(--v-spectrum\), var\(--v-red\)\);/);
+  const allowed = { '--primary-ring': /^(button\.primary, \.button\.primary)$/, '--nav-line': /^(\.nav-link\.on::after|\.tabbar a\[aria-current\]::before)$/ };
   for (const f of ['style.css', 'units.css', 'library.css']) {
-    for (const r of rules(pub(f)).filter(r => /--v-spectrum/.test(r.body))) {
-      assert.match(r.sel.replace(/\s+/g, ' '), allowed, `${f}: "${r.sel}" uses the Spectrum`);
+    for (const r of rules(pub(f))) {
+      assert.doesNotMatch(r.body, /--v-spectrum/, `${f}: "${r.sel}" names the Spectrum`);
+      for (const [token, sel] of Object.entries(allowed)) {
+        if (r.body.includes(`var(${token})`)) assert.match(r.sel.replace(/\s+/g, ' '), sel, `${f}: "${r.sel}" uses ${token}`);
+      }
     }
   }
 });

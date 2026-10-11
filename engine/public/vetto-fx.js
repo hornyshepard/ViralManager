@@ -142,6 +142,8 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 // The shader mounts on the first hover or focus and fades in over it; without WebGL the CSS ring stays.
 // The ring's spans are made here (data-fx: a live update leaves them alone); a button a live update brings in gets them too.
 (async () => {
+  // The mono interface (theme-mono.css) has a plain graphite primary: no ring, no shader, no ripple.
+  if (getComputedStyle(document.documentElement).getPropertyValue('--primary-shader').trim() === 'off') return;
   const SEL = 'button.primary, a.button.primary';
   const HOVER = 1.2, PRESS = 2.4;
   const MAX_LIVE = 8; // browsers cap live WebGL contexts (~16); the rest keep the CSS ring

@@ -4,9 +4,9 @@ import { Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from '../lib/config.js';
-import { html, raw, page, pageHead, flash, copyField, lookBar, lookText, working, errorText, info, chip, stepBar, undoToast } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, copyField, lookBar, lookText, working, errorText, info, chip, stepBar, undoToast, THEMES } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
-import { all } from '../lib/db.js';
+import { all, run, addColumn } from '../lib/db.js';
 
 export const vetto = Router();
 
@@ -260,6 +260,20 @@ vetto.get('/search.json', requireUser, (req, res) => {
     pieces: pieces.map(x => ({ href: `/productions/${x.id}`, n: `Piece ${x.id}`, title: clip(x.title) || `Piece ${x.id}`,
       sub: [x.kind, x.radar_item_id ? `from #${x.radar_item_id}` : ''].filter(Boolean).join(' · ') })),
   });
+});
+
+// The interface's look, per person (account menu, "Interface: Color · Mono"; themeOf in lib/html.js). Empty means the
+// server's default (ENGINE_THEME). Only the look changes, no data. Back to the page it was chosen on.
+addColumn('users', 'ui_theme', 'TEXT');
+vetto.post('/interface', requireUser, (req, res) => {
+  const ui = THEMES.includes(req.body?.ui) ? req.body.ui : null;
+  run('UPDATE users SET ui_theme = ? WHERE id = ?', ui, req.user.id);
+  let back = '/';
+  try {
+    const u = new URL(req.get('referer') || '/', `http://${req.get('host')}`);
+    if (u.host === req.get('host') && u.pathname !== '/interface') back = u.pathname + u.search;
+  } catch { /* back to Now */ }
+  res.redirect(303, back);
 });
 
 // The Undo demo on /design: nothing to undo, it only comes back with a toast.
