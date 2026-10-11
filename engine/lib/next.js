@@ -108,7 +108,8 @@ function attention({ items, prods, production, batch, remixes, now }) {
   }
   // The remixes of a save not planned yet (lib/remix.js): its newest set stopped, often written by itself with no one
   // watching; or today's cap stopped the automatic ones. Both are a person's click away, on the idea's Plan tab.
-  for (const i of remixes.stopped) add('error', `Radar #${i.id}${i.author_name ? ` ${i.author_name}` : ''}: the remixes stopped`, i.set.error || 'Try again.', `/ideas/${i.id}?tab=plan#remix`, i.set.finished_at || i.set.created_at);
+  // Now shows an error row without its label's end, so the why says what stopped.
+  for (const i of remixes.stopped) add('error', `Radar #${i.id}${i.author_name ? ` ${i.author_name}` : ''}: the remixes stopped`, `The remixes stopped. ${i.set.error || 'Try again.'}`, `/ideas/${i.id}?tab=plan#remix`, i.set.finished_at || i.set.created_at);
   if (remixes.capped.length) {
     const n = remixes.capped.length;
     add('waits', `Remixes: ${plural(n, 'save')} over the daily cap`, `Automatic remixes stop at ${remixes.cap} a day (about ${usd(remixes.cap * remixes.usd)}). Remix ${n === 1 ? 'it' : 'these'} by hand: about ${usd(remixes.usd)} each.`,

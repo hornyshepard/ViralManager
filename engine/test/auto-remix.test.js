@@ -257,7 +257,7 @@ test('a failure shows as before: "The remixes stopped" on the idea, and in Needs
     assert.deepEqual([step.label, step.button], ['The remixes stopped', 'Try again']);
     assert.equal(ideas.list().find(r => r.id === id)?.label, 'Remixes stopped');
     const row = (await next.contentFlow()).attention.find(x => x.href === `/ideas/${id}?tab=plan#remix`);
-    assert.deepEqual([row.kind, row.label, row.why], ['error', `Radar #${id} Zgeginho: the remixes stopped`, 'Claude wrote no remix. Try again.']);
+    assert.deepEqual([row.kind, row.label, row.why], ['error', `Radar #${id} Zgeginho: the remixes stopped`, 'The remixes stopped. Claude wrote no remix. Try again.']);
   } finally { answers.remix = { remixes: REMIXES }; }
 });
 
