@@ -467,3 +467,36 @@ onAdded('textarea[data-draft]', draft);
     });
   }
 }
+
+// A chat that asks one thing at a time ("Put a character in", routes/characters-view.js): a turn with data-wait="file",
+// "who" or both stays hidden until a file is chosen or a character is picked, then comes in. Without this script every
+// turn shows at once and the form works the same. data-fill="<field id>" on a button puts its words in that field.
+{
+  const form = document.querySelector('form:has([data-wait])');
+  if (form) {
+    const file = form.querySelector('input[type=file]');
+    const met = { file: () => !file || file.files.length > 0, who: () => Boolean(form.querySelector('[name=character]:checked, input[type=hidden][name=character]')) };
+    const turns = [...form.querySelectorAll('[data-wait]')];
+    const update = first => {
+      let shown = null;
+      turns.forEach(t => {
+        const ok = t.dataset.wait.split(/\s+/).every(w => !met[w] || met[w]());
+        if (ok && t.hidden && !first) { t.classList.add('new'); shown ||= t; }
+        t.hidden = !ok;
+      });
+      if (!shown) return;
+      shown.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      form.querySelector('.composer-turn:not([hidden]) textarea')?.focus({ preventScroll: true });
+    };
+    form.addEventListener('change', () => update(false));
+    update(true);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('[data-fill]');
+    const field = b && document.getElementById(b.dataset.fill);
+    if (!field) return;
+    field.value = b.textContent.trim();
+    field.focus();
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}

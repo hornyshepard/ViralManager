@@ -239,6 +239,12 @@ const GLOSSARY = [
     ['n', 'How many videos a number rests on. With 1 or 2 it is an anecdote, not a pattern.'],
     ['Pre-score, hook tests, hook audit', "Claude's checks on a concept. They stay hidden until Gate 1, so they do not sway the vote."],
   ]],
+  ['Characters', [
+    ['Character', 'One of our AI people, with fixed pictures that Dumitru approved: Fred May (PS2 look) and Frank Mey (real look). Every piece with one is marked AI.'],
+    ['Put a character in', 'One of our characters takes the place of a person in a video or a photo, and everything else stays. Vetto shows the price before it spends.'],
+    ['In every frame', 'The approved pictures that say who he is. They go with every frame he is in, so he looks the same everywhere.'],
+    ['Real background', 'After a swap, the original street or room is kept and only the character is laid over it. Optional, with its own price.'],
+  ]],
   ['Other', [
     ['Patterns', 'The saves grouped by one label (hook type, angle…) with their numbers.'],
     ['Accounts', 'Brands and creators studied video by video: how they win and what FeedMe can remake.'],

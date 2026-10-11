@@ -15,7 +15,7 @@ import path from 'node:path';
 import { Router } from 'express';
 import { one, all, run, tx, snapshotBrand, brandVersion, strengthOf } from '../lib/db.js';
 import { modes, ROOT } from '../lib/config.js';
-import { html, raw, page, pageHead, flash } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, tabs, BRAND_TABS } from '../lib/html.js';
 import * as book from '../lib/brandbook.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import * as proposals from '../lib/proposals.js';
@@ -288,6 +288,7 @@ brand.get('/brand', requireUser, (req, res) => {
 
   res.send(page(req, 'Brand brain', html`
     ${assets()}
+    ${tabs(BRAND_TABS, req.path)}
     ${flash(req)}
     ${pageHead({ title: 'Brand brain', pill: info('What is the brand brain?', `${LEAD} Every save keeps a version (now ${v}); an empty entry stays out of the AI.${admin ? '' : ' Dumitru edits this page.'}`),
       actions: html`<a class="button" href="/brand/book">Brand book</a>` })}
