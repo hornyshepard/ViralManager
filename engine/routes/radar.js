@@ -313,8 +313,12 @@ const costOf = usd => (modes.claude === 'demo' ? 'Claude is in demo mode: no cos
 function partsView(a, i) {
   if (i.signal === 'study') return '';
   const reading = a.parts;
-  // The remixes (lib/remix.js) are the other way in: Vetto writes three, the team picks one.
-  const remixLine = html`<p class="small"><a href="/ideas/${i.id}?tab=plan#remix">Or let Vetto remix it</a>: 3 ways to make it ours (the brand, an odd mix, the audience), and you pick one.</p>`;
+  // The remixes (lib/remix.js) are the other way in: Vetto writes three, the team picks one. A new save gets them by
+  // itself (remix.auto), so the line says where they are.
+  const rx = remix.latest(i.id);
+  const remixLine = rx?.status === 'done' && rx.remixes.length ? html`<p class="small"><a href="/ideas/${i.id}?tab=plan#remix">Its ${rx.remixes.length} remixes</a> are written: pick one, and the plan comes when you Use it.</p>`
+    : rx?.status === 'pending' || (!rx && remix.autoOn() && Number(i.auto_remix) === 1) ? html`<p class="small"><a href="/ideas/${i.id}?tab=plan#remix">Its 3 remixes</a> are on the way: pick one, and the plan comes when you Use it.</p>`
+    : html`<p class="small"><a href="/ideas/${i.id}?tab=plan#remix">Or let Vetto remix it</a>: 3 ways to make it ours (the brand, an odd mix, the audience), and you pick one.</p>`;
   const readingNow = i.parts_status === 'pending';
   const readForm = (label, primary) => html`<form method="post" action="/radar/${i.id}/parts/read" class="row" data-busy="Reading the parts…">
     <button class="${primary ? 'primary' : 'small'}" ${readingNow ? raw('disabled') : ''}>${label}</button><span class="small muted">${costOf(parts.READ_USD)}</span></form>`;

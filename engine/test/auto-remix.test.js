@@ -116,6 +116,7 @@ test('a new save gets its 3 remixes by itself once it is read, not a plan; the c
   // The idea page, Ideas and Now say what comes next: pick one, and the plan comes with Use.
   const page = await get(`/ideas/${id}`);
   assert.match(page, /<h2 id="h-next">Pick one of 3 remixes<\/h2><p>Each keeps the trend and makes it ours another way\. Use one, and Vetto writes its plan\.<\/p>/);
+  assert.match(await get(`/radar/${id}`), new RegExp(`<a href="/ideas/${id}\\?tab=plan#remix">Its 3 remixes</a> are written: pick one, and the plan comes when you Use it\\.`));
   const row = ideas.list().find(r => r.id === id);
   assert.equal(row?.label, '3 remixes', 'on Ideas, with its chip');
   const f = await next.contentFlow();
