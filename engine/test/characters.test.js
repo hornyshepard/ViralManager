@@ -277,3 +277,40 @@ test('/characters/<id> groups the reference sheets, with short names', async () 
     assert.equal((t.match(/>In every frame</g) || []).length, 4, 'four pictures carry the chip');
   } finally { process.env.ENGINE_CHARACTERS_DIR = FIXTURES; }
 });
+
+test('the short form for the video models: his age and hair, the features his keep list does not say, the whole outfit, three keep and three avoid', () => {
+  const fred = {
+    name: 'Fred May', look: 'ps2', video: null,
+    who: 'A young man of about 25, 178 cm tall, with European features and a normal build: a short pentagon-shaped face with a pointed chin and a jaw of straight lines, a long prominent nose with a strong straight bridge and the tip slightly down, soft blurred features (the eyes two soft dark smudges, soft smoky brows, a soft closed mouth), no stubble, warm light-beige skin, and a bright hot-pink buzzcut drawn as one tight polygon cap, deeper magenta at the back and sides.',
+    outfit: 'A plain boxy pale-blue jacket as one rigid block with a standing collar of two triangles, open over a plain white crew-neck tee that glows slightly, plain baggy dark grey trousers with each leg one block, and chunky white sneakers, each one block, no laces.',
+    style: 'An early-2000s PlayStation 2 game character painted as a flat airbrushed picture on canvas: straight-line low-poly shapes, soft airbrush gradients inside each shape, no drawn outlines, a softly blurred face, a faint blue colour fringe on dark edges and a fine film grain.',
+    must_keep: ['the short pentagon face with the pointed chin, not much longer than it is wide', 'the long prominent nose with a strong bridge, only lightly blurred so it keeps its shape', 'eyes as two soft dark smudges: no whites, no irises, no lashes', 'the pale-blue block jacket'],
+    never: ['a cartoon, mascot, doll, anime or Pixar look', 'modern low-poly art with differently coloured facets', 'any thin dark drawn outline', 'jewellery, a chain, glasses or a watch'],
+  };
+  const b = characters.brief(fred);
+  // Height and build left out; the face and the nose are in his keep list already; the hair stays with its colour.
+  assert.equal(b.face, 'A young man of about 25 with soft blurred features, no stubble, warm light-beige skin and a bright hot-pink buzzcut drawn as one tight polygon cap, deeper magenta at the back and sides');
+  assert.equal(b.style, 'An early-2000s PlayStation 2 game character painted as a flat airbrushed picture on canvas, straight-line low-poly shapes, soft airbrush gradients inside each shape');
+  assert.equal(b.outfit, fred.outfit.replace(/\.$/, ''), 'the whole outfit');
+  assert.deepEqual(b.keep, ['the short pentagon face with the pointed chin, not much longer than it is wide', 'the long prominent nose with a strong bridge', 'eyes as two soft dark smudges, no whites, no irises, no lashes']);
+  assert.deepEqual(b.avoid, fred.never.slice(0, 3));
+  const short = characters.describeShort(fred, { max: 2000 });
+  assert.match(short, /^Fred May is a young man of about 25 with soft blurred features/);
+  assert.match(short, /He is drawn as an early-2000s PlayStation 2 game character .*; only he has this look, the place keeps its own\./);
+  assert.match(short, /He wears a plain boxy pale-blue jacket .* no laces\. Keep: the short pentagon face/);
+  assert.ok(short.length < characters.describe(fred).length * 0.75,`${short.length} against the full ${characters.describe(fred).length}`);
+  // Too long for its room: fewer features first (the hair stays), then fewer avoid and keep; the outfit stays whole.
+  const tight = characters.describeShort(fred, { max: 900, replacing: true });
+  assert.ok(tight.length <= 900, `${tight.length}`);
+  assert.match(tight, /hot-pink buzzcut/);
+  assert.match(tight, /From the very first frame he wears a plain boxy pale-blue jacket .* no laces, and nothing of the original person's clothes, watch or jewellery stays\./);
+  // A realistic character has no style sentence; a sheet without a colon keeps its one line.
+  const frank = characters.get('frank-mey');
+  assert.equal(characters.brief(frank).style, '');
+  assert.equal(characters.brief(frank).face, 'a real, ordinary European man of about 25 with a dusty-pink buzzcut and a long prominent nose');
+  assert.equal(characters.faceOf('A man of about 30 with a normal, slim build, 180 cm tall: a round face, a red beard'), 'A man of about 30 with a round face and a red beard');
+  // The sheet's own short form wins over the one made here.
+  const own = characters.brief({ ...fred, video: { face: 'a man with a pink buzzcut', outfit: 'a pale-blue jacket', style: 'a PS2 character', keep: ['the nose'], avoid: ['outlines'] } });
+  assert.deepEqual([own.face, own.outfit, own.style, own.keep, own.avoid], ['a man with a pink buzzcut', 'a pale-blue jacket', 'a PS2 character', ['the nose'], ['outlines']]);
+  assert.equal(characters.clip('one, two, three, four', 14), 'one, two');
+});

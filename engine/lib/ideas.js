@@ -62,8 +62,14 @@ function load() {
   const marked = new Set(all('SELECT DISTINCT production_id AS id FROM manual_posts').map(r => r.id));
   const approvable = new Set(batch.readyDrafts().map(p => p.id));
   const open = Map.groupBy(openPlans(items, prods, a => deepOf(a)), x => x.save.id);
-  return { items, bySave: Map.groupBy(prods, p => p.radar_item_id), marked, approvable, open };
+  // Each save's newest set of remixes (lib/remix.js): every new save gets one by itself.
+  const remixes = new Map(all(`SELECT s.radar_item_id AS id, s.status, s.remixes FROM remix_sets s
+    WHERE s.id = (SELECT MAX(x.id) FROM remix_sets x WHERE x.radar_item_id = s.radar_item_id)`).map(r => [r.id, { status: r.status, n: (json(r.remixes, []) || []).length }]));
+  return { items, bySave: Map.groupBy(prods, p => p.radar_item_id), marked, approvable, open, remixes, auto: remix.autoOn() };
 }
+// A new save whose 3 remixes come by themselves once it is read (lib/remix.js auto): being read, or just read. Not a
+// save whose analysis stopped or waits for a recording (that is its next step), nor the second copy of a video.
+export const remixesComing = (i, on = remix.autoOn()) => on && Number(i?.auto_remix) === 1 && !i.duplicate_of && ['pending', 'done'].includes(i.analysis_status);
 
 // One save's counts and stage.
 function stateOf(i, ctx) {
@@ -79,26 +85,32 @@ function stateOf(i, ctx) {
   const failed = ps.filter(p => p.status === 'error' && !replaced(p, ps));
   const fix = ps.filter(p => p.kind === 'generate' && p.status === 'draft' && (p.script_status === 'error'
     || (p.script_status === 'done' && !ctx.approvable.has(p.id))));
+  const rx = i.signal === 'study' ? null : ctx.remixes.get(i.id) || null;
   const c = { pieces: ps.length, ready: ready.length, posted: postedN, approve: approve.length, deep, oneLiners,
-    open: open.length, footage: open.filter(x => x.material).length, failed: failed.length, fix: fix.length };
+    open: open.length, footage: open.filter(x => x.material).length, failed: failed.length, fix: fix.length,
+    remix: rx?.status || (remixesComing(i, ctx.auto) ? 'coming' : null) };
   const key = c.ready ? 'ready' : ps.some(rendering) ? 'making' : c.approve ? 'approve' : c.footage ? 'footage'
     : c.failed ? 'failed' : c.fix ? 'fix' : c.posted ? 'posted' : c.open || deep || ps.length ? 'plan' : 'new';
+  // Not planned yet: where its remixes are (read, written, ready to pick, stopped), else its spins.
+  const fresh = i.analysis_status === 'pending' ? 'Reading it' : c.remix === 'pending' || c.remix === 'coming' ? 'Remixing'
+    : c.remix === 'done' && rx.n ? plural(rx.n, 'remix', 'remixes') : c.remix === 'error' ? 'Remixes stopped'
+    : oneLiners ? plural(oneLiners, ONE_LINER.one, ONE_LINER.many) : 'New';
   const label = key === 'ready' ? `${c.ready} ready` : key === 'plan' && (c.open || deep) ? plural(c.open || deep, 'plan')
-    : key === 'new' ? (i.analysis_status === 'pending' ? 'Reading it' : oneLiners ? plural(oneLiners, ONE_LINER.one, ONE_LINER.many) : 'New')
-    : STAGES[key];
-  const tone = { ready: 'ok', posted: 'ok', approve: 'warn', footage: 'warn', fix: 'warn', failed: 'bad' }[key] || '';
+    : key === 'new' ? fresh : STAGES[key];
+  const tone = { ready: 'ok', posted: 'ok', approve: 'warn', footage: 'warn', fix: 'warn', failed: 'bad' }[key] || (key === 'new' && fresh === 'Remixes stopped' ? 'bad' : '');
   // The last thing that happened to it: the save, a piece, a plan.
   const last = Math.max(at(i.created_at), ...ps.map(p => Math.max(at(p.created_at), at(p.finished_at))), ...open.map(x => x.at));
   const older = key === 'new' && Date.now() - at(i.created_at) > OLDER_DAYS * 86400000;
   return { key, label, tone, counts: c, last, older };
 }
 
-// The Ideas page: every save with something on it beyond the save (a spin, a plan, a piece), newest activity
-// first. A save with nothing yet stays in the Radar, where it is adapted; an account study shows once a piece is made.
+// The Ideas page: every save with something on it beyond the save (remixes, coming or written, a spin, a plan, a
+// piece), newest activity first. A save with nothing yet stays in the Radar, where it is adapted; an account study
+// shows once a piece is made.
 export function list() {
   const ctx = load();
   return ctx.items.map(i => ({ i, s: stateOf(i, ctx) }))
-    .filter(({ i, s }) => s.counts.pieces || (i.signal !== 'study' && (s.counts.deep || s.counts.open || s.counts.oneLiners)))
+    .filter(({ i, s }) => s.counts.pieces || (i.signal !== 'study' && (s.counts.deep || s.counts.open || s.counts.oneLiners || s.counts.remix)))
     .map(({ i, s }) => ({ id: i.id, title: titleOf(i), source: sourceOf(i), poster: posterOf(i), ...s }))
     .sort((x, y) => y.last - x.last || y.id - x.id);
 }
@@ -262,7 +274,10 @@ export function nextFor(d, { admin = true } = {}) {
     return { label: 'Make another like this', why: `#${best.id} did best here: ${posted.metricsText(best.numbers)}. Same recipe, one thing changes.`,
       ...(plan?.mid ? { make: plan } : { href: plan?.href || `/radar/${d.i.id}#chat` }), button: 'Make another' };
   }
-  if (d.i.analysis_status === 'pending') return { label: 'Vetto is reading the video', why: 'It takes about a minute. The page shows it when it is done.', href: `/radar/${d.i.id}`, button: 'Open the save', quiet: true };
+  if (d.i.analysis_status === 'pending') {
+    return { label: 'Vetto is reading the video', why: remixesComing(d.i) ? 'About a minute. Then it writes 3 remixes by itself.' : 'It takes about a minute. The page shows it when it is done.',
+      href: `/radar/${d.i.id}`, button: 'Open the save', quiet: true };
+  }
   if (['error', 'waiting'].includes(d.i.analysis_status)) {
     return { label: d.i.analysis_status === 'waiting' ? 'Add a screen recording' : 'Read it again', why: d.i.analysis_status === 'waiting' ? 'The video did not download. A screen recording works.' : 'The analysis stopped.', href: `/radar/${d.i.id}`, button: 'Open the save' };
   }
@@ -270,17 +285,19 @@ export function nextFor(d, { admin = true } = {}) {
   // The plan being written, or stopped: never a silent wait.
   if (d.i.chat_status === 'pending') return { label: 'Vetto is writing the plan', why: 'It shows on the Plan tab in about a minute. Nothing to do.', href: `/ideas/${d.i.id}?tab=plan`, button: 'Open the plans', quiet: true };
   if (d.i.chat_status === 'error') return { label: 'The plan stopped', why: d.i.chat_error || 'Claude did not answer.', href: `/radar/${d.i.id}#chat`, button: 'Ask again' };
-  // Not planned yet: three remixes first, so nothing is adapted 1:1 (lib/remix.js). An account study is read for its
-  // format only, so it keeps the parts.
+  // Not planned yet: three remixes first, so nothing is adapted 1:1 (lib/remix.js); a new save gets them by itself.
+  // An account study is read for its format only, so it keeps the parts.
   const s = d.remix;
   const usd = `about $${remix.REMIX_USD.toFixed(2)}`;
   if (d.i.signal !== 'study' && d.a.format_name !== undefined) {
-    if (s?.status === 'pending') return { label: 'Vetto is writing 3 remixes', why: 'About half a minute. They show on the Plan tab.', href: `/ideas/${d.i.id}?tab=plan#remix`, button: 'Open them', quiet: true };
+    if (s?.status === 'pending') return { label: 'Vetto is writing 3 remixes', why: 'About half a minute. Then pick one: its plan comes when you Use it.', href: `/ideas/${d.i.id}?tab=plan#remix`, button: 'Open them', quiet: true };
     if (s?.status === 'done' && s.remixes.length) {
       return { label: s.remixes.length === 1 ? 'Use the remix' : `Pick one of ${s.remixes.length} remixes`, why: 'Each keeps the trend and makes it ours another way. Use one, and Vetto writes its plan.',
         href: `/ideas/${d.i.id}?tab=plan#remix`, button: 'See the remixes' };
     }
-    if (!s) return { label: 'Remix it', why: `3 ways to make this trend ours: the brand, an odd mix, the audience. ${usd[0].toUpperCase()}${usd.slice(1)}.`, post: `/ideas/${d.i.id}/remix`, button: 'Remix it' };
+    // Today's cap stopped the automatic ones (lib/remix.js auto): a person's click still works, with its cost.
+    const capped = Number(d.i.auto_remix) === 2 ? `The automatic remixes stopped at the daily cap (${remix.autoCap()}). ` : '';
+    if (!s) return { label: 'Remix it', why: `${capped}3 ways to make this trend ours: the brand, an odd mix, the audience. ${usd[0].toUpperCase()}${usd.slice(1)}.`, post: `/ideas/${d.i.id}/remix`, button: 'Remix it' };
     if (s.status === 'error') return { label: 'The remixes stopped', why: `${s.error} Again: ${usd}.`, post: `/ideas/${d.i.id}/remix`, button: 'Try again' };
   }
   return { label: 'Plan it part by part', why: `Give each of its 4 parts a direction; Claude writes the plan (about $${batch.adaptCostOf(d.i).toFixed(2)}).`, href: `/radar/${d.i.id}#parts`, button: 'Plan it' };

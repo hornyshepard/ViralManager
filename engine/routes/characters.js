@@ -76,8 +76,9 @@ charactersRouter.get('/swap-tmp/:name', (req, res) => {
   res.sendFile(file, { dotfiles: 'allow' });
 });
 
-// A swap's files, by what they are.
-const FILES = { source: s => s.file, input: s => s.input, anchor: s => json(s.anchor, null)?.file, frame: s => json(s.anchor, null)?.frame, result: s => s.result,
+// A swap's files, by what they are. A video with cuts has an anchor picture for each part (?piece=0, 1, …).
+const anchorFor = (s, q) => (q?.piece !== undefined ? swap.anchorsOf(s).find(a => a.k === Number(q.piece)) : json(s.anchor, null)) || {};
+const FILES = { source: s => s.file, input: s => s.input, anchor: (s, q) => anchorFor(s, q).file, frame: (s, q) => anchorFor(s, q).frame, result: s => s.result,
   compare: s => s.compare, start: s => s.start_strip, real: s => swap.backgroundOf(s).result, 'real-compare': s => swap.backgroundOf(s).compare, sides: s => swap.backgroundOf(s).sides };
 charactersRouter.get('/characters/swaps/:id/file/:what', requireUser, (req, res) => {
   const s = swap.get(req.params.id);
@@ -88,7 +89,7 @@ charactersRouter.get('/characters/swaps/:id/file/:what', requireUser, (req, res)
     res.set('Content-Disposition', `attachment; filename="swap-${s.id}-${req.params.what}.json"`);
     return res.type('application/json').send(JSON.stringify(manifest, null, 2));
   }
-  const name = FILES[req.params.what]?.(s);
+  const name = FILES[req.params.what]?.(s, req.query);
   const file = name ? path.join(UPLOAD_DIR, path.basename(name)) : null;
   if (!file || !fs.existsSync(file)) return res.status(404).send('Not found.');
   if (req.query.download) res.set('Content-Disposition', `attachment; filename="${characters.get(s.character_id)?.id || 'character'}-${s.id}${path.extname(file)}"`);
@@ -131,7 +132,7 @@ charactersRouter.post('/characters/swaps/:id/anchor', requireUser, requireAdmin,
 }));
 charactersRouter.post('/characters/swaps/:id/anchor/redo', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {
   confirmed(req);
-  spawn(swap.redoAnchor(id, req.user.id));
+  spawn(swap.redoAnchor(id, req.user.id, { piece: req.body.piece ?? null }));
   return 'Making a new anchor picture.';
 }));
 charactersRouter.post('/characters/swaps/:id/background', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {

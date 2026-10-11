@@ -110,8 +110,12 @@ test('the cost "i" says how long the instructions are, and warns past about 2,00
   assert.match(plain, /Here is what I understood\./);
   assert.match(plain, /Fred May takes the place of the dancer\./);
   assert.match(plain, /The original sound stays\. 6 s\./);
-  assert.doesNotMatch(plain, /Instructions for the model: /, 'no length until the estimate says it');
-  const long = view.swapPage(req, { ...s, prompt_chars: 2400 });
-  assert.match(long, /<p class="warn-text">Instructions for the model: 2,400 characters\. Long: a model follows a shorter one better\.<\/p>/);
-  assert.match(view.swapPage(req, { ...s, prompt_chars: 900 }), /<p class="meta">Instructions for the model: 900 characters\.<\/p>/);
+  assert.match(plain, /data-prompt-chars="\d+">Instructions for the model \(Pruna\): [\d,]+ characters\./, 'the length from the estimate, in the cost "i"');
+  // the line itself: nothing without the field, the model's name, the warning in its own words past about 2,000
+  assert.equal(view.promptLine({}).html, '');
+  assert.match(String(view.promptLine({ prompt_chars: 900, prompt_for: 'Pruna', prompt_warning: null }).html), /<p class="meta" data-prompt-chars="900">Instructions for the model \(Pruna\): 900 characters\.<\/p>/);
+  const long = view.promptLine({ prompt_chars: 2400, prompt_for: 'Seedance', prompt_warning: 'The prompt for Seedance is 2,400 characters. Above about 2,000 a video model drops details.' });
+  assert.equal(long.long, true);
+  assert.match(String(long.html), /<p class="warn-text small" data-prompt-chars="2400">Instructions for the model \(Seedance\): 2,400 characters\. Above about 2,000 a video model drops details\.<\/p>/);
+  assert.match(String(view.promptLine({ prompt_chars: 2400 }).html), /2,400 characters\. Long: a video model follows a shorter one better\./, 'an estimate without the warning field still warns');
 });

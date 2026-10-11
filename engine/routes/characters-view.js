@@ -372,17 +372,28 @@ export function swapPanel(source, { open = true } = {}) {
 const OUTCOME = { done: 'came back', running: 'running', refused: 'refused (not billed)', rejected: 'rejected at the start (likely not billed)', unknown: 'no answer: may have been charged' };
 const FRAMING = { full: 'the whole body, down to the sneakers', waist: 'about waist up', close: 'the face or the shoulders' };
 const checkChip = x => chip(x.status === 'pass' ? 'ok' : x.status === 'fail' ? 'bad' : x.status === 'warn' ? 'warn' : '', x.name);
-// The cost "i": a line per paid call, the total, how long the model's instructions are (prompt_chars, when the estimate
-// says it: past about 2,000 characters a model follows them less well), and that a refusal is not charged.
+// How long the instructions for the video model are (lib/character-swap.js promptSize: prompt_chars, prompt_for and,
+// past about 2,000 characters, prompt_warning). Without the field: nothing. `long` is true when it needs saying out loud.
 const PROMPT_LONG = 2000;
-function costTip(id, est, s) {
-  const chars = Number(est?.prompt_chars ?? s?.prompt_chars) || 0;
+export function promptLine(est) {
+  const n = Number(est?.prompt_chars) || 0;
+  if (!n) return { html: '', long: false };
+  const warning = est.prompt_warning !== undefined ? est.prompt_warning : n > PROMPT_LONG ? 'Long: a video model follows a shorter one better.' : null;
+  const why = warning ? String(warning).replace(/^The prompt for [^.]*? is [\d,]+ characters\.\s*/, '') : '';
+  return { long: Boolean(warning), html: html`<p class="${warning ? 'warn-text small' : 'meta'}" data-prompt-chars="${n}">Instructions for the model${est.prompt_for ? ` (${est.prompt_for})` : ''}: ${n.toLocaleString('en-US')} characters.${why ? ` ${why}` : ''}</p>` };
+}
+// The cost "i": a line per paid call (with cuts, the parts), the total, what the estimate notes (the cuts, a part joined
+// to its neighbour, Seedance's 4 s), how long the instructions are, and that a refusal is not charged.
+function costTip(id, est) {
   return info(id, 'What it costs, line by line', html`<b>What it costs</b><dl class="cost-lines">${est.lines.map(l => html`<dt>${l.what}</dt><dd>${usd(l.usd)}</dd>`)}<dt class="total">Total</dt><dd class="total">${usd(est.usd)}</dd></dl>
-    ${chars ? html`<p class="${chars > PROMPT_LONG ? 'warn-text' : 'meta'}">Instructions for the model: ${chars.toLocaleString('en-GB')} characters.${chars > PROMPT_LONG ? ' Long: a model follows a shorter one better.' : ''}</p>` : ''}
+    ${est.notes?.length ? html`<ul class="tip-notes">${est.notes.map(n => html`<li>${n}</li>`)}</ul>` : ''}
+    ${promptLine(est).html}
     <p class="meta">If the service says no, nothing is charged.</p>`);
 }
-function media(s, what, alt, { voice = false } = {}) {
-  const src = `/characters/swaps/${s.id}/file/${what}`;
+const r1 = x => Math.round(Number(x) * 10) / 10;
+const span = p => `${r1(p.start)}-${r1(p.end)} s`;
+function media(s, what, alt, { voice = false, q = '' } = {}) {
+  const src = `/characters/swaps/${s.id}/file/${what}${q ? `?${q}` : ''}`;
   return s.media === 'photo' || ['anchor', 'frame', 'compare', 'start', 'real-compare'].includes(what)
     ? html`<span class="frame photo"><img src="${src}" alt="${alt}" loading="lazy"></span>`
     : html`<span class="frame"><video src="${src}" controls muted playsinline preload="metadata" aria-label="${alt}" ${voice ? raw('data-voice') : ''}></video></span>`;
@@ -402,6 +413,11 @@ export function swapPage(req, s) {
   const own = req.session?.via === 'own';
   const spent = production.monthSpent();
   const anchor = json(s.anchor, null);
+  // a video with cuts is made in parts, one call each, and on the anchor route with a first frame for each part
+  const parts = est?.pieces || [];
+  const many = parts.length > 1;
+  const anchors = s.route === 'animate' ? swap.anchorsOf(s) : [];
+  const prompt = est ? promptLine(est) : { html: '', long: false };
   const checks = json(s.qa, null);
   const calls = json(s.calls, []) || [];
   const video = s.media !== 'photo';
@@ -423,6 +439,7 @@ export function swapPage(req, s) {
     ['character', `${name} takes the place of ${plan.who_replaced || 'the person'}.${plan.people > 1 ? (plan.others === 'all' ? ' Every person in it becomes him.' : ' Everyone else stays.') : ''}`],
     [video ? 'place' : 'image', plan.scene ? cap(plan.scene) : 'The place, the light and the camera stay.'],
     [video ? 'speaker' : 'check', video ? `The original sound stays. ${meta.duration_kept ? `${meta.duration_kept} s${meta.duration > meta.duration_kept + 0.1 ? ` of ${Math.round(meta.duration * 10) / 10} s` : ''}.` : ''}` : 'One photo. Everything else stays as it is.'],
+    ...(many ? [['film', `In ${parts.length} parts (${parts.map(span).join(', ')}): it cuts at ${(est.cuts || []).map(r1).join(', ')} s, so each part is made on its own and he wears his whole outfit right after every cut.`]] : []),
   ] : [];
   const rewrite = (summary = 'Say it differently') => html`<details class="more rewrite"><summary>${summary} ${icon('chev', 's16')}</summary>
     <form method="post" action="/characters/swaps/${s.id}/rewrite" class="again"><label class="sr-only" for="rw">What should he do?</label>
@@ -437,14 +454,14 @@ export function swapPage(req, s) {
     : plan.real_person === true && !s.real_person ? html`<p class="warn-text small">Claude reads a real person in it: Seedance refuses those. Tick “A real person is in it” under Change how to use Pruna.</p>` : '';
   const planCard = (live) => html`<div class="card plan" id="plan">
     <ul class="said">${said.map(([ico, t]) => html`<li>${icon(ico)}<span>${t}</span></li>`)}</ul>
-    ${plan.notes ? html`<p class="warn-text small">${plan.notes}</p>` : ''}${plan.fit ? html`<p class="warn-text small">${plan.fit}</p>` : ''}${mismatch}
+    ${plan.notes ? html`<p class="warn-text small">${plan.notes}</p>` : ''}${plan.fit ? html`<p class="warn-text small">${plan.fit}</p>` : ''}${mismatch}${live && prompt.long ? prompt.html : ''}
     <div class="facts"><span class="fact">${icon('route', 's16')}${route?.short || s.route}</span>${info('route', 'How Vetto makes it', route?.why || '')}
       <span class="fact"><span class="pill">AI label on</span></span>${info('ai', 'About the AI label', 'TikTok and Instagram will show “AI-generated” on the post. It is written into the file too, so it travels with it.')}</div>
     ${plan.pose || plan.light || plan.framing ? html`<details class="more"><summary>More of what it read ${icon('chev', 's16')}</summary><dl class="dl small">
       ${plan.pose ? html`<dt>His first frame</dt><dd>${plan.pose}</dd>` : ''}${plan.framing ? html`<dt>Framing</dt><dd>${FRAMING[plan.framing] || plan.framing}</dd>` : ''}${plan.light ? html`<dt>Light</dt><dd>${plan.light}</dd>` : ''}</dl></details>` : ''}
-    ${live ? html`${s.route === 'animate' && !anchor?.file ? html`<p class="sec">First a frame with ${name} in it, for you to check; the video is paid only after a second yes.</p>` : ''}
+    ${live ? html`${s.route === 'animate' && !anchor?.file ? html`<p class="sec">${many ? `First a frame with ${name} in it for each part (${parts.length}), for you to check` : `First a frame with ${name} in it, for you to check`}; the video is paid only after a second yes.</p>` : ''}
       ${yes({ action: `/characters/swaps/${s.id}/make`, label: s.status === 'error' ? 'Try again' : 'Make it', cost: est.usd, id: 'make-go' })}
-      <div class="go-meta"><span>If the service says no, nothing is charged.</span>${costTip('cost', est, s)}<span class="grow"></span>${month}</div>
+      <div class="go-meta"><span>If the service says no, nothing is charged.</span>${costTip('cost', est)}<span class="grow"></span>${month}</div>
       <div class="more-row">${rewrite()}${routeForm}</div>` : html`<p class="meta">${s.status === 'refused' ? 'Sent · the service said no, nothing was charged' : `Started · about ${usd(s.estimate_usd || est?.usd)}`}</p>`}
   </div>`;
 
@@ -475,20 +492,28 @@ export function swapPage(req, s) {
       turns.splice(turns.length - 1, 0, vetto(html`<div class="card refused" role="alert"><h3>${icon('alert')}It stopped</h3><div>${errorText(s.error)}</div>
         <p class="sec">What came back before is kept and not paid again. Try again below.</p></div>`));
     } else if (s.status === 'running') {
-      const steps = s.route === 'animate' ? ['Instructions for the model', `First frame with ${name}`, 'The video', 'Check: black bars, the first frames, the sound'] : s.route === 'photo' ? ['Instructions for the model', 'The photo', 'Check'] : ['Instructions for the model', 'The video', 'Check: black bars, the first frames, the sound'];
-      const at = s.route === 'animate' ? (anchor?.file ? 2 : 1) : 1;
+      const theVideo = many ? `The video, in ${parts.length} parts` : 'The video';
+      const steps = s.route === 'animate' ? ['Instructions for the model', many ? `First frames with ${name}, one for each part` : `First frame with ${name}`, theVideo, 'Check: black bars, the first frames, the sound']
+        : s.route === 'photo' ? ['Instructions for the model', 'The photo', 'Check'] : ['Instructions for the model', theVideo, 'Check: black bars, the first frames, the sound'];
+      const at = s.route === 'animate' ? (anchors.length >= Math.max(1, parts.length) ? 2 : 1) : 1;
       turns.push(vetto(html`<div class="card work">${working({ step: s.stage || '', since: s.approved_at, cost: s.estimate_usd, label: 'Making it' })}
         <ol class="steps-v">${steps.map((t, i) => html`<li class="${i < at ? 'done' : i === at ? 'now' : ''}" ${i === at ? raw('aria-current="step"') : ''}><span class="mk">${i < at ? icon('check', 's16') : html`<span class="pend"></span>`}</span><span>${t}</span>
-          ${i === 1 && anchor?.file ? html`<span class="frame sm"><img src="/characters/swaps/${s.id}/file/anchor" alt="The first frame with ${name}" loading="lazy"></span>` : html`<span></span>`}</li>`)}</ol>
+          ${i === 1 && anchors.length ? html`<span class="thumbs">${anchors.slice(0, 4).map(a => html`<span class="frame sm"><img src="/characters/swaps/${s.id}/file/anchor${many ? `?piece=${a.k}` : ''}" alt="The first frame with ${name}${many ? `, part ${a.k + 1}` : ''}" loading="lazy"></span>`)}</span>` : html`<span></span>`}</li>`)}</ol>
         <p class="sec">You can leave this page. It keeps going, and waits for you here and on ${name}’s page.</p></div>`));
     } else if (s.status === 'anchor' && anchor) {
-      turns.push(vetto(html`<p class="say">Here is ${name} in the first frame. The video moves from this picture, so check his face, his outfit, his size and the light.</p>
-        <div class="result"><div class="compare"><figure><figcaption><b>Original</b> · ${anchor.at} s</figcaption>${media(s, 'frame', 'The original frame')}</figure>
-          <figure><figcaption>${face(s.character_id, { size: 20 })}<b>${name}</b></figcaption>${media(s, 'anchor', `The first frame with ${name}`)}</figure></div>
-        ${yes({ action: `/characters/swaps/${s.id}/anchor`, label: 'Looks good, make the video', cost: est?.usd || 0 })}
-        ${admin && own && ready.ok ? html`<details class="more"><summary>Not him? Make a new first frame ${icon('chev', 's16')}</summary>
-          <form method="post" action="/characters/swaps/${s.id}/anchor/redo" class="go"><label class="check"><input type="checkbox" name="confirm" value="1" required> I approve about ${usd(swap.RATES.image)} for a new picture</label>
-            <div class="go-row"><button>Redo the anchor picture · ${usd(swap.RATES.image)}</button></div></form></details>` : ''}</div>`));
+      // one first frame, or one for each part after each cut (?piece=k), each with its own "redo" (one picture, the others kept)
+      const list = anchors.length > 1 ? anchors : [{ k: null, at: anchor.at }];
+      const redo = a => (admin && own && ready.ok ? html`<details class="more"><summary>Not him? A new first frame${a.k !== null ? ` for part ${a.k + 1}` : ''} ${icon('chev', 's16')}</summary>
+          <form method="post" action="/characters/swaps/${s.id}/anchor/redo" class="go">${a.k !== null ? html`<input type="hidden" name="piece" value="${a.k}">` : ''}<label class="check"><input type="checkbox" name="confirm" value="1" required> I approve about ${usd(swap.RATES.image)} for a new picture</label>
+            <div class="go-row"><button>Redo the anchor picture${a.k !== null ? ` of part ${a.k + 1}` : ''} · ${usd(swap.RATES.image)}</button></div></form></details>` : '');
+      turns.push(vetto(html`<p class="say">${list.length > 1 ? `Here is ${name} in the first frame of each part, after each cut. Each part moves from its own picture, so check his face, his outfit, his size and the light.`
+        : `Here is ${name} in the first frame. The video moves from this picture, so check his face, his outfit, his size and the light.`}</p>
+        <div class="result">${list.map(a => { const q = a.k !== null ? `piece=${a.k}` : ''; return html`<div class="part">
+          ${a.k !== null ? html`<h3 class="part-h">Part ${a.k + 1}, ${r1(a.start)}-${r1(a.end)} s</h3>` : ''}
+          <div class="compare"><figure><figcaption><b>Original</b> · ${a.at} s</figcaption>${media(s, 'frame', `The original frame${a.k !== null ? `, part ${a.k + 1}` : ''}`, { q })}</figure>
+            <figure><figcaption>${face(s.character_id, { size: 20 })}<b>${name}</b></figcaption>${media(s, 'anchor', `The first frame with ${name}${a.k !== null ? `, part ${a.k + 1}` : ''}`, { q })}</figure></div>
+          ${redo(a)}</div>`; })}
+        ${yes({ action: `/characters/swaps/${s.id}/anchor`, label: 'Looks good, make the video', cost: est?.usd || 0 })}</div>`));
     } else if (s.status === 'done') {
       const qa = (checks?.checks || []);
       turns.push(vetto(html`<p class="say">${video ? 'Here he is, with the original sound.' : 'Here he is.'}</p>
