@@ -295,7 +295,7 @@ export function nextFor(d, { admin = true } = {}) {
         href: `/ideas/${d.i.id}?tab=plan#remix`, button: 'See the remixes' };
     }
     // Today's cap stopped the automatic ones (lib/remix.js auto): a person's click still works, with its cost.
-    const capped = Number(d.i.auto_remix) === 2 ? `Today's ${remix.autoCap()} automatic remixes are used up. ` : '';
+    const capped = Number(d.i.auto_remix) === 2 ? `The automatic remixes stopped at the daily cap (${remix.autoCap()}). ` : '';
     if (!s) return { label: 'Remix it', why: `${capped}3 ways to make this trend ours: the brand, an odd mix, the audience. ${usd[0].toUpperCase()}${usd.slice(1)}.`, post: `/ideas/${d.i.id}/remix`, button: 'Remix it' };
     if (s.status === 'error') return { label: 'The remixes stopped', why: `${s.error} Again: ${usd}.`, post: `/ideas/${d.i.id}/remix`, button: 'Try again' };
   }
