@@ -257,8 +257,8 @@ export function flowNext(f, admin = true) {
   if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: '/#attention', button: 'See them' };
   // Remixes first (lib/remix.js): nothing is adapted 1:1. A new save gets its 3 by itself; the plan comes with Use. The
   // parts stay one tab away, on the idea's Plan tab.
-  const pick = f.toPick || [];
-  if (pick.length) return { label: `Pick a remix · ${plural(pick.length, 'save')}`, why: 'Each new save got 3 remixes. Use one, and Vetto writes its plan.', href: `/ideas/${pick[0].id}?tab=plan#remix`, button: 'See the remixes' };
+  const toPick = f.toPick || [];
+  if (toPick.length) return { label: `Pick a remix · ${plural(toPick.length, 'save')}`, why: 'Each new save got 3 remixes. Use one, and Vetto writes its plan.', href: `/ideas/${toPick[0].id}?tab=plan#remix`, button: 'See the remixes' };
   const busy = new Set((f.remixing || []).map(x => x.id));
   const toRemix = f.toAdapt.filter(x => !busy.has(x.id));
   if (toRemix.length) return { label: `Remix a save · ${toRemix.length} waiting`, why: '3 ways to make it ours: the brand, an odd mix, the audience. Pick one, and Vetto writes its plan.', href: `/ideas/${toRemix[0].id}?tab=plan#remix`, button: 'Remix it' };
