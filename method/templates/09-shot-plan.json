@@ -1,0 +1,14 @@
+{
+  "title": "example, replace",
+  "duration_seconds": 12,
+  "aspect": "9:16",
+  "references": [
+    { "id": "Image 1", "role": "identity: face and clothes from the sheet" },
+    { "id": "Image 2", "role": "place: geometry only" }
+  ],
+  "shots": [
+    { "id": 1, "start": 0, "end": 1.5, "camera": "locked 16mm wide", "action": "establish the three seats", "audio": "room tone", "entry_state": "all seated", "exit_state": "all seated", "references": ["Image 1", "Image 2"] },
+    { "id": 2, "start": 1.5, "end": 5, "camera": "low 24mm, slow push-in", "action": "she lifts the fork and opens her mouth", "audio": "dialogue: \"Wait.\"", "entry_state": "all seated", "exit_state": "he holds the phone", "references": ["Image 1"] },
+    { "id": 3, "start": 5, "end": 12, "camera": "same lens, same move", "action": "match cut to the new place on the tap", "audio": "new ambience", "entry_state": "he holds the phone", "exit_state": "all seated, new place", "references": ["Image 1", "Image 2"] }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "piece": "",
+  "stage": "clip",
+  "model": "bytedance/seedance-2.0-mini",
+  "platform": "cloudflare",
+  "date": "",
+  "duration_seconds": 0,
+  "aspect": "9:16",
+  "resolution": "720p",
+  "seed": null,
+  "prompt_sha256": "",
+  "inputs": [ { "role": "first frame", "path": "", "sha256": "" } ],
+  "task_id": "",
+  "output": "",
+  "derived": [ { "operation": "trim", "source_sha256": "", "offset_seconds": 0, "path": "" } ],
+  "cost_usd": 0,
+  "estimate_usd": 0,
+  "approved_by": "",
+  "is_ai": true,
+  "human_review": "pending"
+}
