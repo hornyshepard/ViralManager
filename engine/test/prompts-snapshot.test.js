@@ -203,6 +203,21 @@ snap('script-concept', () => claude.writeScript({ concept: CONCEPT, brand: BRAND
 snap('script-source-mascot-branded', () => claude.writeScript({ concept: CONCEPT, brand: BRAND, duration: 15, mascot: true, source: 'From a Radar save: the silent group chat.', anchor: null, branding: 'branded' }),
   [{ ...SCRIPT_ANSWER, shots: [...SCRIPT_ANSWER.shots, { start: 10, end: 15, action: 'BLOB waves', uses: ['BLOB'] }] }]);
 snap('script-human-no-mascot', () => claude.writeScript({ concept: { hook: 'nobody picks' }, brand: BRAND, duration: 7, mascot: false, branding: 'human', anchor: { anchor: 'none: a human piece' } }), [{ ...SCRIPT_ANSWER, cta: '' }]);
+// One of our characters named by the plan (lib/characters.js, the test's own sheets in test/fixtures/characters).
+const withCharacters = run => async () => {
+  const was = process.env.ENGINE_CHARACTERS_DIR;
+  process.env.ENGINE_CHARACTERS_DIR = path.join(FIXTURES, 'characters');
+  try { return await run(); } finally { process.env.ENGINE_CHARACTERS_DIR = was; }
+};
+// "Put our character in" (lib/character-swap.js): Claude reads six frames and the team's request.
+const productionPrompts = await import('../lib/prompts/production.js');
+const FRANK = { name: 'Frank Mey', look: 'realistic', who: 'A real, ordinary European man of about 25 with a narrow face and a long prominent nose.', style: '' };
+snap('swap-video', () => productionPrompts.writeSwap({ character: FRANK, media: 'video', duration: 13, prompt: 'Frank instead of the girl, same dance', images: IMG.slice(0, 1) }),
+  [{ who_replaced: 'the young woman in the white top', real_person: true, people: 1, others: 'keep', scene: 'a young woman dances on a wet street, seen from across the road.',
+    pose: 'She stands in the middle, whole body in view, arms up.', framing: 'full', light: 'grey daylight, rain', notes: '', fit: '' }]);
+snap('script-character', withCharacters(() => claude.writeScript({ concept: CONCEPT, brand: BRAND, duration: 10, mascot: false, source: 'The team asked in the plan chat: make it with Fred May.' })),
+  [{ ...SCRIPT_ANSWER, locked: { ...SCRIPT_ANSWER.locked, cast: [{ name: 'Fred May', look: 'a made-up look that is replaced' }, ...SCRIPT_ANSWER.locked.cast] },
+    shots: SCRIPT_ANSWER.shots.map((s, i) => (i ? s : { ...s, uses: [...(s.uses || []), 'Fred May'] })) }]);
 snap('overlay-video-adaptation', () => claude.writeOverlay({ brand: BRAND, kind: 'video', duration: 9, images: IMG, adaptation: ADAPTATION, source: 'From a Radar save.', transcript: 'okay what are we eating',
   anchor: { anchor: 'the swipe', anchor_words: 'swipe' }, kbNotes: KB, learnings: 'Lowercase won.', branding: 'light' }),
 [{ title: 'Silent chat', beats: [{ start: 0.2, end: 3, text: 'the group chat went quiet' }, { start: 3.2, end: 8.5, text: 'swipe. eat.', style: 'pink' }, { start: 5, end: 5.2, text: 'too short' }, { start: 6, end: 7, text: 'four' }],

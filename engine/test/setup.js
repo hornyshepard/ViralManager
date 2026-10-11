@@ -62,6 +62,7 @@ Object.assign(process.env, {
   ENGINE_HYPIT_DIR: path.join(TMP, 'hypit'),
   ENGINE_HYPIT_BIN: path.join(TMP, 'no-hypit'),    // no real Hypit build can start, so nothing is paid
   ENGINE_KB_DIR: path.join(TMP, 'kb'),
+  ENGINE_CHARACTERS_DIR: path.join(TMP, 'characters'),   // never system/characters: a test brings its own sheets
   ENGINE_KB_SYNC: 'off',
   ENGINE_OEMBED: 'off',
   ENGINE_VIDEO_PACK: 'off',

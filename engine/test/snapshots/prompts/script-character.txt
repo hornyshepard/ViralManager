@@ -1,0 +1,224 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+Creative playbook (how this team writes): methods to borrow. Write new words and situations rather than its example lines. Where it and the brand brain differ, the brand brain's precedents come first.
+## One turn per piece
+Setup, one turn, payoff. The end card closes the loop.
+
+The team asked in the plan chat: make it with Fred May.
+
+Adaptation to script:
+- Hook (on-screen text): Five people.
+One order.
+- Angle: the group chat never decides (pain), hook type: identity, awareness: problem-aware
+- Mechanism: Relatable pain
+- Format: Skit 9s
+- Brand codes: the swipe
+No mascot: BLOB does not appear anywhere. Cast original adults, food and places only.
+Our characters, the team's own AI characters, approved for this: Fred May (a PS2-era game character: a young man of about 25 with a bright pink buzzcut and a long prominent nose). Put Fred May in the cast under that exact name, with no look: the look comes from the approved pictures. Name Fred May word for word in the shots that show him. He acts as himself, an AI character, not as a real customer or a reviewer.
+Branding: light. Use at most one FeedMe code, only where it fits naturally (the name play "feed me plz, thanks", the swipe gesture, Surprise me, group ordering, the end card "Stop scrolling. Just eat."); none is fine. The piece works first as a human, relatable piece. The shots are AI footage and never show a phone screen or a logo: carry any anchor in the words on screen, a spoken line or an action.
+
+Write the 10-second script for this concept as a vertical 9:16 video. Keep the hook as the first on-screen text.
+Return a JSON object with keys: framework (one of: setup-payoff, pov, problem-solution-proof, hook-demo-cta), duration (10),
+hook (the first on-screen text; \n for a line break), beats (array of {start, end, text, style: "white" or "pink"}: every on-screen text in order, not overlapping, seconds),
+voice (array of {start, end, text}: spoken lines, may be empty),
+locked (what looks the same in every shot: {capture ("handheld": a phone in a hand, or "propped": a phone propped on a surface), light (the one light source and its direction, e.g. "the kitchen window on the left, soft daylight"), cast: array of at most 3 {name, look (a noun phrase a model can repeat: age range, build, hair, clothes, one detail)}, scene: {place, palette, props (array of 3-4 ordinary objects in view, e.g. "a phone charger cable")}, food: array of at most 3 {name, look}}; the mascot is named "BLOB" with no look, which comes from its reference sheet),
+shots (array of {start, end, action (what the camera sees, never text), opening (the first instant only, for the first frame: who, in which pose and framing, where, in which light; faces and food in the lower two thirds, the top third calm for captions), camera (the framing and exactly one move: handheld, static, push-in, pull-back, pan, follow, tilt; with one speed word: slow, gentle, subtle, fast), emotion (the feeling in a word or two, then one or two small, natural cues, e.g. "bored, eyelids a little heavy": real people react a little, rather than a big, acted or posed expression), uses (array of the locked names in this shot), prompt (the motion only, at most 20 words: who, by locked name, does what, how much and how fast; one action, at most 2 in a shot under 6 s, never "then"; say what is there, never "no" plus an object; plain words, no "cinematic" or "stunning"; do not repeat the looks, they are in the first frame), end_state (the last instant: where each person and thing is, and how they feel)}: from 0 to the end in order, no gaps, each 1.5-10 s),
+prompt (one paragraph for a single continuous take of the whole video, used when it is made in one take: vertical 9:16, framing, light; silent; no text, logos or phone screens; original adults, not celebrities),
+caption (the post caption, under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words).
+=== result ===
+{
+  "framework": "pov",
+  "duration": 10,
+  "hook": "Five people.\nOne order.",
+  "beats": [
+    {
+      "start": 0.2,
+      "end": 3.6,
+      "text": "Five people. One order.",
+      "style": "white"
+    },
+    {
+      "start": 4,
+      "end": 8,
+      "text": "Nobody decides.",
+      "style": "pink"
+    }
+  ],
+  "voice": [
+    {
+      "start": 0.4,
+      "end": 2.2,
+      "text": "okay who is choosing"
+    }
+  ],
+  "locked": {
+    "capture": "handheld",
+    "light": "one warm lamp from camera-left",
+    "cast": [
+      {
+        "name": "Fred May",
+        "look": "a young man of about 25 with a bright pink buzzcut and a long prominent nose",
+        "character": "fred-may",
+        "style": "a painted early-2000s PlayStation 2 game character with soft airbrushed shading"
+      },
+      {
+        "name": "Sam",
+        "look": "a man in his early twenties, curly dark hair, a grey hoodie"
+      }
+    ],
+    "food": [
+      {
+        "name": "fries",
+        "look": "a paper cone of fries"
+      }
+    ],
+    "scene": {
+      "place": "a student kitchen at night",
+      "palette": "cream walls",
+      "props": [
+        "a mug",
+        "a charger cable",
+        "a tea towel"
+      ]
+    }
+  },
+  "shots": [
+    {
+      "start": 0,
+      "end": 4,
+      "action": "Sam waits",
+      "opening": "Sam at the counter",
+      "camera": "medium shot, static",
+      "emotion": "bored",
+      "prompt": "Sam drums his fingers",
+      "end_state": "Sam at the counter",
+      "uses": [
+        "Fred May",
+        "Sam"
+      ]
+    },
+    {
+      "start": 4,
+      "end": 10,
+      "action": "the fries arrive",
+      "opening": "the cone",
+      "camera": "close-up, slow push-in",
+      "emotion": "delighted",
+      "prompt": "Sam leans in to the fries",
+      "end_state": "Sam grins",
+      "uses": [
+        "Sam",
+        "fries"
+      ]
+    }
+  ],
+  "prompt": "Vertical 9:16, one continuous take.",
+  "caption": "nobody decides. #FeedMe",
+  "cta": "Stop scrolling. Just eat.",
+  "kb_refs": []
+}
+=== demo result ===
+{
+  "framework": "setup-payoff",
+  "duration": 10,
+  "hook": "Five people.",
+  "beats": [
+    {
+      "start": 0.1,
+      "end": 2.4,
+      "text": "Five people.",
+      "style": "white"
+    },
+    {
+      "start": 2.6,
+      "end": 7.8,
+      "text": "One order.",
+      "style": "pink"
+    }
+  ],
+  "voice": [
+    {
+      "start": 0.4,
+      "end": 2.2,
+      "text": "[demo] spoken line"
+    }
+  ],
+  "locked": {
+    "capture": "handheld",
+    "light": "[demo] one warm desk lamp from camera-left",
+    "cast": [
+      {
+        "name": "Fred May",
+        "look": "a young man of about 25 with a bright pink buzzcut and a long prominent nose",
+        "character": "fred-may",
+        "style": "a painted early-2000s PlayStation 2 game character with soft airbrushed shading"
+      },
+      {
+        "name": "Sam",
+        "look": "[demo] a man in his early twenties with curly dark hair and an oversized grey hoodie"
+      }
+    ],
+    "food": [
+      {
+        "name": "fries",
+        "look": "[demo] a paper cone of thick-cut fries"
+      }
+    ],
+    "scene": {
+      "place": "[demo] a student kitchen at night",
+      "palette": "cream walls, a coral mug",
+      "props": [
+        "a coral mug",
+        "a phone charger cable",
+        "a folded tea towel"
+      ]
+    }
+  },
+  "shots": [
+    {
+      "start": 0,
+      "end": 4,
+      "action": "[demo] Sam stares into a nearly empty fridge",
+      "opening": "[demo] Sam already stands at the open fridge, one hand on the door, seen from the counter at chest height",
+      "camera": "medium shot, static",
+      "emotion": "bored, heavy eyelids, mouth flat",
+      "prompt": "[demo] Sam stares into an open, nearly empty fridge, shoulders dropping slowly",
+      "end_state": "[demo] Sam still at the open fridge, shoulders low, bored",
+      "uses": [
+        "Fred May",
+        "Sam"
+      ]
+    },
+    {
+      "start": 4,
+      "end": 10,
+      "action": "[demo] the fries arrive; Sam grins",
+      "opening": "[demo] Sam turns toward the cone of fries on the counter, lit by the lamp",
+      "camera": "medium shot, slow push-in",
+      "emotion": "delighted, eyes widen, a wide grin",
+      "prompt": "[demo] Sam leans in toward the cone of fries, grinning",
+      "end_state": "[demo] Sam close to the cone, grinning, the fridge closed behind him",
+      "uses": [
+        "Sam",
+        "fries"
+      ]
+    }
+  ],
+  "prompt": "[demo] Vertical 9:16, one continuous shot, silent action, no text, logos or phone screens.",
+  "caption": "Five people. #FeedMe",
+  "cta": "Stop scrolling. Just eat.",
+  "kb_refs": []
+}

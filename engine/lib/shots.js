@@ -48,15 +48,25 @@ export const lightOf = lock => lock?.light || lock?.scene?.light || '';
 // The lock: how the phone films, the one light, at most three people and three dishes, one scene with its everyday
 // objects. The mascot comes on top of the three, also when Claude left it out of the cast but a shot names it. Its look
 // comes from its reference sheet, so only its name is kept.
-export function cleanLock(v, shots = []) {
+// `characters` are our characters that may act (lib/characters.js ready): one named in the cast, or in a shot like BLOB,
+// is a locked person under its own name, first in the cast, with `character` (its id) and its look from its sheet; its
+// approved pictures go with every first frame that shows it (lib/hypit-source.js). The PS2 look keeps its `style` for
+// the clip's prompt. Without characters the lock is what it was.
+export function cleanLock(v, shots = [], { characters = [] } = {}) {
   if (!v || typeof v !== 'object') return null;
-  const people = named((Array.isArray(v.cast) ? v.cast : []).filter(c => String(c?.name).trim().toUpperCase() !== MASCOT), MAX_CAST, 300);
+  const castIn = Array.isArray(v.cast) ? v.cast : [];
+  const charOf = c => characters.find(k => (c?.character && String(c.character) === k.id) || String(c?.name ?? '').trim().toLowerCase() === k.name.toLowerCase());
+  const inAnyShot = name => (Array.isArray(shots) ? shots : []).some(s => mentions(said(s), name)
+    || (Array.isArray(s?.uses) && s.uses.some(u => String(u).trim().toLowerCase() === name.toLowerCase())));
+  const chars = characters.length ? [...new Set([...castIn.map(charOf).filter(Boolean), ...characters.filter(k => inAnyShot(k.name))])].slice(0, MAX_CAST) : [];
+  const actors = chars.map(k => ({ name: k.name, look: str(k.who, 900), character: k.id, ...(k.style ? { style: str(k.style, 600) } : {}) }));
+  const people = named(castIn.filter(c => String(c?.name).trim().toUpperCase() !== MASCOT && !(chars.length && charOf(c))), MAX_CAST - chars.length, 300);
   const inShots = (Array.isArray(shots) ? shots : []).some(s => mentions(said(s), MASCOT)
     || (Array.isArray(s?.uses) && s.uses.some(u => String(u).trim().toUpperCase() === MASCOT)));
   const mascot = inShots || (Array.isArray(v.cast) && v.cast.some(c => String(c?.name).trim().toUpperCase() === MASCOT));
   return {
     capture: captureOf(v.capture), light: str(v.light || v.scene?.light, 160),
-    cast: mascot ? [...people, { name: MASCOT, look: MASCOT_LOOK, mascot: true }] : people, food: named(v.food, MAX_FOOD, 200),
+    cast: mascot ? [...actors, ...people, { name: MASCOT, look: MASCOT_LOOK, mascot: true }] : [...actors, ...people], food: named(v.food, MAX_FOOD, 200),
     scene: { place: str(v.scene?.place, 200), palette: str(v.scene?.palette, 160), props: strings(v.scene?.props ?? v.props, MAX_PROPS, 60) },
   };
 }
@@ -133,10 +143,13 @@ export function compose(script, shot, { rules = RULES } = {}) {
   const food = foods(lock, shot).length > 0;
   const feels = cast.length ? cast.map(x => x.name) : blob ? [MASCOT] : [];
   const light = lightOf(lock).replace(/[.;]+$/, '');
+  // One of our characters in the PS2 look keeps it while he moves, as BLOB stays a drawing.
+  const styled = cast.filter(x => x.character && x.style);
   return [
     isFirst(shot) && 'The action is already underway at the first frame.',
     sentence(shot.prompt),
     blob && 'BLOB moves like a flat drawing; the background stays realistic and true to life, not illustrated or painted.',
+    ...styled.map(x => `${x.name} keeps the look of the first frame while moving, ${x.style.replace(/[.;]+$/, '')}.`),
     'Everything else stays still; people, clothes, food, place and light stay exactly as in the first frame. Do not guess, invent, redesign, beautify or alter unclear or unseen details.',
     cameraLine(lock, shot),
     light && `The only light is ${light}.`,
@@ -227,7 +240,8 @@ export function realism(script) {
   const lock = script.locked;
   if (!lock) return [];
   const out = [];
-  const lockText = [...lock.cast.filter(x => !x.mascot).map(x => x.look), ...lock.food.map(x => x.look), lock.scene.place, lightOf(lock), ...(lock.scene.props || [])].join(' ');
+  // Our characters' looks come from their approved sheets, not from Claude: they are not checked here.
+  const lockText = [...lock.cast.filter(x => !x.mascot && !x.character).map(x => x.look), ...lock.food.map(x => x.look), lock.scene.place, lightOf(lock), ...(lock.scene.props || [])].join(' ');
   for (const w of found(FILLER, lockText)) out.push(`lock: "${w}" says nothing visible; name what is seen`);
   for (const w of found(POLISH, lockText)) out.push(`lock: "${w}" pulls the picture toward an advert`);
   const foodText = lock.food.map(x => `${x.name} ${x.look}`).join(' ');
