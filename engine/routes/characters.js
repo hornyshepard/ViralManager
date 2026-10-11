@@ -81,5 +81,6 @@ charactersRouter.get('/characters/:id/pictures/:file', requireUser, (req, res) =
   const file = characters.refFile(req.params.id, req.params.file);
   if (!file) return res.status(404).send('Not found.');
   res.set('Cache-Control', 'private, max-age=300');
-  res.sendFile(file);
+  // The checkout may sit under a dot folder (a worktree in .claude/): the file itself was checked against the sheet.
+  res.sendFile(file, { dotfiles: 'allow' });
 });

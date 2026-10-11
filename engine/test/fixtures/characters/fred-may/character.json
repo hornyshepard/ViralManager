@@ -1,0 +1,38 @@
+{
+  "schema": "vetto.character/1",
+  "id": "fred-may",
+  "name": "Fred May",
+  "look": "ps2",
+  "status": "approved",
+  "approved_by": "Test",
+  "approved_at": "2026-10-11",
+  "is_ai": true,
+  "who": "a young man of about 25 with a bright pink buzzcut and a long prominent nose",
+  "outfit": "a pale-blue boxy jacket open over a white tee, dark grey baggy trousers and white chunky sneakers",
+  "style": "a painted early-2000s PlayStation 2 game character with soft airbrushed shading",
+  "must_keep": [
+    "the pink buzzcut",
+    "the pale-blue jacket"
+  ],
+  "never": [
+    "sunglasses",
+    "jewellery"
+  ],
+  "refs": [
+    {
+      "file": "face.jpg",
+      "role": "face",
+      "approved": true
+    },
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "approved": true
+    },
+    {
+      "file": "sheet.jpg",
+      "role": "sheet",
+      "approved": false
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "schema": "vetto.character/1",
+  "id": "nobody",
+  "name": "Nobody Yet",
+  "look": "realistic",
+  "status": "draft",
+  "is_ai": true,
+  "who": "a draft character",
+  "outfit": "a grey hoodie",
+  "refs": [
+    {
+      "file": "face.jpg",
+      "role": "face",
+      "approved": false
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "schema": "vetto.character/1",
+  "id": "frank-mey",
+  "name": "Frank Mey",
+  "look": "realistic",
+  "status": "approved",
+  "approved_by": "Test",
+  "approved_at": "2026-10-11",
+  "is_ai": true,
+  "who": "a real, ordinary European man of about 25 with a dusty-pink buzzcut and a long prominent nose",
+  "outfit": "a pale-blue boxy cotton jacket with a stand-up collar, open over a white crew-neck tee",
+  "must_keep": [
+    "the pink buzzcut"
+  ],
+  "never": [
+    "rings"
+  ],
+  "refs": [
+    {
+      "file": "face.jpg",
+      "role": "face",
+      "approved": true
+    },
+    {
+      "file": "full.jpg",
+      "role": "full",
+      "approved": false
+    },
+    {
+      "file": "waist.jpg",
+      "role": "waist",
+      "approved": true
+    },
+    {
+      "file": "../escape.jpg",
+      "role": "face",
+      "approved": true
+    }
+  ]
+}

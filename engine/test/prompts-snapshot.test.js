@@ -203,6 +203,15 @@ snap('script-concept', () => claude.writeScript({ concept: CONCEPT, brand: BRAND
 snap('script-source-mascot-branded', () => claude.writeScript({ concept: CONCEPT, brand: BRAND, duration: 15, mascot: true, source: 'From a Radar save: the silent group chat.', anchor: null, branding: 'branded' }),
   [{ ...SCRIPT_ANSWER, shots: [...SCRIPT_ANSWER.shots, { start: 10, end: 15, action: 'BLOB waves', uses: ['BLOB'] }] }]);
 snap('script-human-no-mascot', () => claude.writeScript({ concept: { hook: 'nobody picks' }, brand: BRAND, duration: 7, mascot: false, branding: 'human', anchor: { anchor: 'none: a human piece' } }), [{ ...SCRIPT_ANSWER, cta: '' }]);
+// One of our characters named by the plan (lib/characters.js, the test's own sheets in test/fixtures/characters).
+const withCharacters = run => async () => {
+  const was = process.env.ENGINE_CHARACTERS_DIR;
+  process.env.ENGINE_CHARACTERS_DIR = path.join(FIXTURES, 'characters');
+  try { return await run(); } finally { process.env.ENGINE_CHARACTERS_DIR = was; }
+};
+snap('script-character', withCharacters(() => claude.writeScript({ concept: CONCEPT, brand: BRAND, duration: 10, mascot: false, source: 'The team asked in the plan chat: make it with Fred May.' })),
+  [{ ...SCRIPT_ANSWER, locked: { ...SCRIPT_ANSWER.locked, cast: [{ name: 'Fred May', look: 'a made-up look that is replaced' }, ...SCRIPT_ANSWER.locked.cast] },
+    shots: SCRIPT_ANSWER.shots.map((s, i) => (i ? s : { ...s, uses: [...(s.uses || []), 'Fred May'] })) }]);
 snap('overlay-video-adaptation', () => claude.writeOverlay({ brand: BRAND, kind: 'video', duration: 9, images: IMG, adaptation: ADAPTATION, source: 'From a Radar save.', transcript: 'okay what are we eating',
   anchor: { anchor: 'the swipe', anchor_words: 'swipe' }, kbNotes: KB, learnings: 'Lowercase won.', branding: 'light' }),
 [{ title: 'Silent chat', beats: [{ start: 0.2, end: 3, text: 'the group chat went quiet' }, { start: 3.2, end: 8.5, text: 'swipe. eat.', style: 'pink' }, { start: 5, end: 5.2, text: 'too short' }, { start: 6, end: 7, text: 'four' }],
