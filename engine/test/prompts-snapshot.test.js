@@ -215,6 +215,9 @@ const FRANK = { name: 'Frank Mey', look: 'realistic', who: 'A real, ordinary Eur
 snap('swap-video', () => productionPrompts.writeSwap({ character: FRANK, media: 'video', duration: 13, prompt: 'Frank instead of the girl, same dance', images: IMG.slice(0, 1) }),
   [{ who_replaced: 'the young woman in the white top', real_person: true, people: 1, others: 'keep', scene: 'a young woman dances on a wet street, seen from across the road.',
     pose: 'She stands in the middle, whole body in view, arms up.', framing: 'full', light: 'grey daylight, rain', notes: '', fit: '' }]);
+// A video with cuts: Claude hears where, and that the person can change at a cut; it answers without `others` (all).
+snap('swap-video-cuts', () => productionPrompts.writeSwap({ character: FRANK, media: 'video', duration: 10, prompt: 'Frank instead of the dancers', images: IMG.slice(0, 1), cuts: [4.1, 7.9, 9.6] }),
+  [{ who_replaced: 'the dancing man', real_person: false, people: 2, scene: 'game characters dance on a rooftop at night, one after another.', pose: 'He stands in the middle, whole body in view.', framing: 'full', light: 'night, city lights behind', notes: '', fit: '' }]);
 snap('script-character', withCharacters(() => claude.writeScript({ concept: CONCEPT, brand: BRAND, duration: 10, mascot: false, source: 'The team asked in the plan chat: make it with Fred May.' })),
   [{ ...SCRIPT_ANSWER, locked: { ...SCRIPT_ANSWER.locked, cast: [{ name: 'Fred May', look: 'a made-up look that is replaced' }, ...SCRIPT_ANSWER.locked.cast] },
     shots: SCRIPT_ANSWER.shots.map((s, i) => (i ? s : { ...s, uses: [...(s.uses || []), 'Fred May'] })) }]);

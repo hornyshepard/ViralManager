@@ -1,0 +1,52 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: image/jpeg
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+You direct a character swap. Our AI character Frank Mey takes the place of one person in a 10 s video, and everything else stays exactly as it was: the place, the objects, the light, the camera and the moves.
+You see six frames of the video in time order, left to right, top to bottom above.
+The video cuts at 4.1, 7.9, 9.6 s: after a cut the person can be someone else, and each part is made on its own.
+Frank Mey: A real, ordinary European man of about 25 with a narrow face and a long prominent nose.
+What the team asked: "Frank instead of the dancers"
+Describe only what you can see. Plain sentences, no "Label: value" lines.
+Return a JSON object with keys:
+who_replaced (whom he replaces, in two to six words a model can find in the picture, e.g. "the young woman in the white top"),
+real_person (true when that person is a real, filmed human; false for a game character, an animation or a drawing),
+people (how many people are in the frame at most),
+others ("all", the default: every person becomes him, e.g. different dancers one after another; "keep": only that person becomes him and everyone else stays as they are, e.g. a friend next to him or people passing behind),
+scene (the place and what the person does, one or two sentences; never where the camera is: "seen from inside the fridge" makes a model draw a fridge door),
+pose (his first frame, as the person is at the start: where he is and how big in the frame, where the frame cuts his body, his arms, head, gaze and expression),
+framing ("full" when the whole body is in view at the start, "waist" for about waist up, "close" for the face or the shoulders),
+light (how bright and from where, e.g. "soft, weak, cool light from the front, the picture dark and underexposed"),
+notes (one short line on a risk a person should know, e.g. two people in the frame, the face hidden, fast motion; else empty),
+fit (one sentence when this source cannot carry the swap, e.g. no person in it; else empty).
+=== result ===
+{
+  "who_replaced": "the dancing man",
+  "real_person": false,
+  "people": 2,
+  "others": "all",
+  "scene": "game characters dance on a rooftop at night, one after another.",
+  "pose": "He stands in the middle, whole body in view.",
+  "framing": "full",
+  "light": "night, city lights behind",
+  "notes": "",
+  "fit": ""
+}
+=== demo result ===
+{
+  "who_replaced": "the person in the middle",
+  "real_person": true,
+  "people": 1,
+  "others": "all",
+  "scene": "[demo] a person stands in a small room and moves to the music.",
+  "pose": "[demo] He stands in the middle of the frame, seen from the knees up, arms loose, looking at the camera with a calm face.",
+  "framing": "waist",
+  "light": "[demo] soft daylight from a window on the left",
+  "notes": "",
+  "fit": ""
+}

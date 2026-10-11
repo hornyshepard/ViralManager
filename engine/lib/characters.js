@@ -204,7 +204,8 @@ const sentencesOf = (b, name, replacing) => {
 };
 // The short form in plain sentences, within `max` characters when it can: when it is too long, fewer of his features (his
 // hair stays longest), then fewer "avoid", then fewer "keep". The outfit and the style always stay whole.
-export const SHORT_STEPS = [{}, { face: 150 }, { face: 100 }, { face: 100, avoid: 2 }, { face: 100, avoid: 1 }, { face: 100, avoid: 1, keep: 2 }, { face: 0, avoid: 1, keep: 2 }, { face: 0, avoid: 0, keep: 1 }];
+export const SHORT_STEPS = [{}, { face: 150 }, { face: 100 }, { face: 100, avoid: 2 }, { face: 100, avoid: 1 }, { face: 100, avoid: 1, keep: 2 }, { face: 100, avoid: 0, keep: 2 },
+  { face: 100, avoid: 0, keep: 1 }, { face: 0, avoid: 0, keep: 1 }];
 export function describeShort(c, { name = c?.name, max = 1000, replacing = false } = {}) {
   if (!c) return '';
   let text = '';
