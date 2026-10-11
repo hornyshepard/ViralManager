@@ -273,6 +273,6 @@ test('/characters/<id> groups the reference sheets, with short names', async () 
     assert.match(t, /Emotions 2/);
     assert.match(t, /Body language/);
     assert.match(t, />Other</);
-    assert.equal((t.match(/In every frame/g) || []).length, 4);
+    assert.equal((t.match(/>In every frame</g) || []).length, 4, 'four pictures carry the chip');
   } finally { process.env.ENGINE_CHARACTERS_DIR = FIXTURES; }
 });
