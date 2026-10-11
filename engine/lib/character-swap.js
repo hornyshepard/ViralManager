@@ -669,7 +669,7 @@ function fail(id, e) {
 export function refusalMessage(s, e) {
   const name = { photo: 'Nano Banana', animate: 'The model', replace: 'Pruna', seedance: 'Seedance' }[s?.route] || 'The model';
   if (e.realPerson && s?.route === 'seedance') {
-    const alt = estimate('animate', { duration: Number(json(s.meta, {})?.duration_kept) || 0 });
+    const alt = estimate('animate', { duration: Number(json(s.meta, {})?.duration_kept) || 0, cuts: json(s.cuts, []) || [] });
     return `Seedance refused this video: it sees a real person in it, and ByteDance does not take videos of real people. Tick "A real person is in it" and Vetto makes it with Pruna instead, about $${alt.usd.toFixed(2)}.`;
   }
   return `${name} refused this ${s?.media === 'photo' ? 'picture' : 'video'}: its safety filter stopped it. Vetto does not work around a filter. Try another source or moment, or ask for something else.`;
