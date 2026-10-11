@@ -29,6 +29,7 @@ import multer from 'multer';
 import { footageRouter } from './footage.js';
 import { accountFields, pickedAccount } from './account-plans.js';
 import * as plans from '../lib/account-plans.js';
+import * as remix from '../lib/remix.js';
 
 export const radar = Router();
 // The team's own raw clips come in here too, without a save (routes/footage.js).
@@ -38,7 +39,11 @@ const RADAR_STATUSES = ['new', 'analyzed', 'used'];
 // Public Instagram reels download like TikToks; this is off only without the video tools or with ENGINE_INSTAGRAM_DOWNLOAD=off.
 const igAuto = () => toolStatus().enabled && process.env.ENGINE_INSTAGRAM_DOWNLOAD !== 'off';
 const savedMessage = r => (r.restored ? 'Already in the Radar. It was archived: it is back in the list.' : r.duplicate ? 'Already in the Radar'
-  : r.platform === 'instagram' && !igAuto() ? 'Saved. For the video analysis, add a screen recording on its page.' : 'Saved to the Radar');
+  : r.platform === 'instagram' && !igAuto() ? 'Saved. For the video analysis, add a screen recording on its page.'
+  : remix.autoOn() ? 'Saved. 3 remixes are on the way.' : 'Saved to the Radar');
+// On the Radar page, with the cost: the 3 remixes come by themselves once the analysis is done (lib/remix.js auto).
+const startedMessage = () => (remix.autoOn() ? `Saved. Vetto reads it, then writes 3 remixes (about $${remix.REMIX_USD.toFixed(2)}). The plan comes when you Use one.`
+  : 'Saved. The analysis is starting.');
 const platformName = i => (i.platform === 'instagram' ? 'Instagram' : i.platform === 'web' ? 'the web' : 'TikTok');
 
 function addItem({ url, territory, mechanism, why, signal }, userId) {
@@ -48,7 +53,8 @@ function addItem({ url, territory, mechanism, why, signal }, userId) {
   const dup = one('SELECT id, status FROM radar_items WHERE url = ?', where.url);
   // Saved again after it was archived: the team wants it, so it comes back.
   if (dup) return { id: dup.id, duplicate: true, restored: shelf.restore(dup.id).length > 0, platform: where.platform };
-  const r = run(`INSERT INTO radar_items (url, platform, video_id, territory, mechanism, why, signal, saved_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  // auto_remix: once the analysis is done, the save gets its 3 remixes by itself (lib/remix.js auto, with its guards).
+  const r = run(`INSERT INTO radar_items (url, platform, video_id, territory, mechanism, why, signal, saved_by, auto_remix) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
     where.url, where.platform, where.platform === 'instagram' ? where.id : null,
     TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
     String(why || '').slice(0, 500), signal === 'like' ? 'like' : 'save', userId);
@@ -144,7 +150,7 @@ radar.post('/radar', requireUser, (req, res) => {
   try {
     const r = addItem(req.body, req.user.id);
     res.redirect(r.duplicate || r.platform !== 'instagram' || igAuto()
-      ? `/radar?ok=${encodeURIComponent(r.duplicate ? savedMessage(r) : 'Saved. The analysis is starting.')}`
+      ? `/radar?ok=${encodeURIComponent(r.duplicate ? savedMessage(r) : startedMessage())}`
       : `/radar/${r.id}?ok=${encodeURIComponent(savedMessage(r))}`);
   } catch (e) { res.redirect(`/radar?err=${encodeURIComponent(e.message)}`); }
 });
