@@ -25,6 +25,11 @@
 //    -14 LUFS; checked (black bars, the first frames still in the old clothes, the usual video checks) and put next to
 //    the original; a manifest with is_ai: true and human_review: pending. "Make a piece from it" sends it down the upload
 //    path, marked AI, with the AI label ticked by default.
+// 6. "Real background" (optional, after a finished video, lib/real-background.js): the original street or room is kept and
+//    only the generated character goes over it, as on Noah's dance by hand (11 Oct). A free check first: with a moving
+//    camera it is not offered, and the page says why. Two cut-outs (bria, about $0.0225 a second each; the original's is
+//    kept for the next try, like the anchor), then a local composite. The first result stays: the team gets both and a
+//    side-by-side, and chooses. Nothing is hidden from a model: it composes here, after the generation.
 // The paid calls go to Cloudflare from here, not through Hypit: its Provider has no Pruna and no reference video yet, and
 // the temporary URL is the engine's own. The provider is replaceable (setProvider): the tests and the preview pay nothing.
 import fs from 'node:fs';
@@ -33,8 +38,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { UPLOAD_DIR, DATA_DIR, config } from './config.js';
-import { db, one, all, run, json } from './db.js';
+import { db, one, all, run, json, addColumn } from './db.js';
 import * as characters from './characters.js';
+import * as realbg from './real-background.js';
 import * as production from './production.js';
 import * as footage from './footage.js';
 import * as spend from './spend.js';
@@ -53,6 +59,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS character_swaps (
   parts TEXT, raw TEXT, result TEXT, compare TEXT, start_strip TEXT, qa TEXT, manifest TEXT, production_id INTEGER,
   created_by INTEGER, approved_by INTEGER, approved_at TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, finished_at TEXT
 )`);
+// The "Real background" step, as one JSON (backgroundOf): the camera check, the cut-outs kept, its status and result.
+addColumn('character_swaps', 'background', 'TEXT');
 const log = (...a) => console.log('[character]', ...a);
 const r1 = x => Math.round(x * 10) / 10;
 const r2 = x => Math.round(x * 100) / 100;
@@ -128,16 +136,26 @@ export const estimateOf = s => estimate(s.route, { duration: Number(json(s.meta,
 // the cap: a call that came back, or is running, counts in full; one that got no answer (a timeout, a server error, a
 // restart) may have been charged and counts too; a refusal or a request rejected at validation counts nothing. The video
 // waiting for the anchor's yes is held, so the month never pays an anchor for a video it could not finish.
+// A call counts in the month it was sent (its `at`): the real background can be approved in a later month than the swap.
+// The real background's cut-outs still to come are held while it runs, like the video behind an anchor.
 const THIS_MONTH = "approved_at >= datetime('now', 'start of month')";
 export function monthOf() {
   let made = 0;
   let charged = 0;
-  for (const r of all(`SELECT status, estimate_usd, calls FROM character_swaps WHERE ${THIS_MONTH}`)) {
-    for (const c of json(r.calls, []) || []) {
+  const since = one("SELECT datetime('now', 'start of month') AS t").t;
+  const inMonth = c => !c.at || String(c.at).replace('T', ' ').slice(0, 19) >= since;
+  for (const r of all(`SELECT status, estimate_usd, calls, background, ${THIS_MONTH} AS current FROM character_swaps WHERE ${THIS_MONTH} OR background LIKE '%"approved_at"%'`)) {
+    const calls = (json(r.calls, []) || []).filter(inMonth);
+    for (const c of calls) {
       if (['done', 'running'].includes(c.outcome)) made += Number(c.usd) || 0;
       else if (c.outcome === 'unknown') charged += Number(c.usd) || 0;
     }
-    if (r.status === 'anchor') made += Number(r.estimate_usd) || 0;
+    if (r.status === 'anchor' && r.current) made += Number(r.estimate_usd) || 0;
+    const bg = json(r.background, null);
+    if (bg?.status === 'running') {
+      const sent = (json(r.calls, []) || []).filter(c => c.model === realbg.MODEL && c.at >= bg.approved_at && ['done', 'running', 'unknown'].includes(c.outcome));
+      made += Math.max(0, (Number(bg.estimate_usd) || 0) - sent.reduce((a, c) => a + (Number(c.usd) || 0), 0));
+    }
   }
   return { made: r2(made), charged: r2(charged) };
 }
@@ -156,6 +174,15 @@ for (const r of all(`SELECT id, calls FROM character_swaps WHERE status IN ('run
   const sent = calls.some(c => c.error === 'interrupted by a restart');
   run(`UPDATE character_swaps SET status = 'error', stage = NULL, calls = ?, error = ? WHERE id = ?`, JSON.stringify(calls),
     sent ? 'Interrupted by a restart while Cloudflare was making it: that call may have been charged. What came back before is kept.' : 'Interrupted by a restart. Nothing was sent to Cloudflare.', r.id);
+}
+// The same for a real background that was being made: the swap's own result is untouched.
+for (const r of all(`SELECT id, calls, background FROM character_swaps WHERE background LIKE '%"status":"running"%'`)) {
+  const bg = json(r.background, {}) || {};
+  if (bg.status !== 'running') continue;
+  const calls = (json(r.calls, []) || []).map(c => (c.outcome === 'running' ? { ...c, outcome: 'unknown', error: 'interrupted by a restart' } : c));
+  const sent = calls.some(c => c.error === 'interrupted by a restart');
+  run('UPDATE character_swaps SET calls = ?, background = ? WHERE id = ?', JSON.stringify(calls), JSON.stringify({ ...bg, status: 'error', stage: null,
+    error: sent ? 'Interrupted by a restart while a cut-out was being made: that call may have been charged. What came back before is kept.' : 'Interrupted by a restart. Nothing paid was lost.' }), r.id);
 }
 
 // ---------------------------------------------------------------- readiness
@@ -348,12 +375,13 @@ async function colours(file, t) {
   return hist.map(x => x / n);
 }
 const distance = (a, b) => r2(a.reduce((s, x, i) => s + Math.abs(x - b[i]), 0) / 2);
-// Original over result, at the same moments, in one picture: the comparison a person looks at first.
-async function sideBySide(from, to, times, out, { tile = [216, 384] } = {}) {
+// Original over result (over the result on the original street), at the same moments, in one picture: the comparison a
+// person looks at first. `rows`: the files, top to bottom.
+async function sideBySide(rows, times, out, { tile = [216, 384] } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'swap-cmp-'));
   try {
     const files = [];
-    for (const [row, file] of [from, to].entries()) {
+    for (const [row, file] of rows.entries()) {
       for (const [k, t] of times.entries()) {
         const f = path.join(tmp, `${row}-${k}.png`);
         await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...(isPicture(file) ? [] : ['-ss', String(t)]), '-i', file, '-frames:v', '1',
@@ -363,8 +391,10 @@ async function sideBySide(from, to, times, out, { tile = [216, 384] } = {}) {
     }
     const n = times.length;
     const inputs = files.flatMap(f => ['-i', f]);
-    const rows = n > 1 ? `${[...Array(n).keys()].map(i => `[${i}]`).join('')}hstack=inputs=${n}[a];${[...Array(n).keys()].map(i => `[${i + n}]`).join('')}hstack=inputs=${n}[b];[a][b]vstack` : '[0][1]hstack';
-    await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...inputs, '-filter_complex', rows, '-frames:v', '1', '-q:v', '3', out]);
+    const row = r => `${[...Array(n).keys()].map(i => `[${r * n + i}]`).join('')}hstack=inputs=${n}[r${r}]`;
+    const graph = n > 1 ? `${rows.map((f, r) => row(r)).join(';')};${rows.map((f, r) => `[r${r}]`).join('')}vstack=inputs=${rows.length}`
+      : `${rows.map((f, r) => `[${r}]`).join('')}hstack=inputs=${rows.length}`;
+    await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...inputs, '-filter_complex', graph, '-frames:v', '1', '-q:v', '3', out]);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
@@ -695,15 +725,27 @@ async function runPhoto(id, s, c, plan) {
   fs.writeFileSync(up(result), out.bytes);
   stage(id, 'putting it next to the original');
   const compare = `swap-${id}-compare-${hex()}.jpg`;
-  await sideBySide(source, up(result), [0], up(compare), { tile: [540, 960] });
+  await sideBySide([source, up(result)], [0], up(compare), { tile: [540, 960] });
   const r = await production.probe(up(result));
   const checks = [{ name: 'Size', status: Math.min(r.width, r.height) >= 1080 ? 'pass' : 'warn', note: `${r.width}×${r.height}` },
     { name: 'Look', status: 'info', note: 'Compare it with the original: the face, the outline, the hands, the area he covered, the edges.' }];
   done(id, { result, compare, qa: { status: checks.some(x => x.status === 'warn') ? 'warn' : 'pass', checks, hints: [] }, prompts: { photo: prompt, refs: refs.map(x => x.file) } });
 }
 
+// A picture at the final size with the original sound from t=0 (moved by `offset` s to follow the picture), -14 LUFS.
+async function withOriginalSound(s, picture, out, offset = 0) {
+  const meta = json(s.meta, {});
+  const kept = Number(meta.duration_kept);
+  const size = finalSize(meta.width, meta.height);
+  await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', picture, ...(meta.audio ? [...(offset ? ['-itsoffset', String(offset)] : []), '-i', up(s.input)] : []),
+    '-map', '0:v:0', ...(meta.audio ? ['-map', '1:a:0'] : []), '-vf', `scale=${size.width}:${size.height}:flags=lanczos,setsar=1`, '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p',
+    ...(meta.audio ? ['-c:a', 'aac', '-b:a', '192k'] : []), '-t', String(kept), '-movflags', '+faststart', out], { timeout: 600_000 });
+  if (meta.audio) { try { await loudness.normalize(out); } catch (e) { log(s.id, 'loudness', e.message); } }
+  return size;
+}
+
 // After the video, all free and local: the original sound from t=0 (moved to the picture when the motion shows an offset),
-// 1080 wide, -14 LUFS, the checks, the comparison and the manifest.
+// 1080 wide, -14 LUFS, the checks, the comparison, whether the real background can be offered, and the manifest.
 async function finishVideo(id, raw, prompts) {
   const s = get(id);
   const meta = json(s.meta, {});
@@ -714,12 +756,8 @@ async function finishVideo(id, raw, prompts) {
   try { align = bestLag(await motion(input, kept), await motion(raw, kept)); } catch (e) { log(id, 'alignment', e.message); }
   // Only an offset the motion is sure of, and small, moves the sound; otherwise it starts at 0, as the original's.
   const offset = Math.abs(align.lag) >= 0.05 && Math.abs(align.lag) <= 0.5 && align.score >= 0.3 ? align.lag : 0;
-  const size = finalSize(meta.width, meta.height);
   const result = `swap-${id}-final-${hex()}.mp4`;
-  await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', raw, ...(meta.audio ? [...(offset ? ['-itsoffset', String(offset)] : []), '-i', input] : []),
-    '-map', '0:v:0', ...(meta.audio ? ['-map', '1:a:0'] : []), '-vf', `scale=${size.width}:${size.height}:flags=lanczos,setsar=1`, '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p',
-    ...(meta.audio ? ['-c:a', 'aac', '-b:a', '192k'] : []), '-t', String(kept), '-movflags', '+faststart', up(result)], { timeout: 600_000 });
-  if (meta.audio) { try { await loudness.normalize(up(result)); } catch (e) { log(id, 'loudness', e.message); } }
+  const size = await withOriginalSound(s, raw, up(result), offset);
   stage(id, 'checking it');
   const checked = await qa.check(up(result), { duration: kept, sound: Boolean(meta.audio), size: [size.width, size.height] });
   const hints = [];
@@ -738,14 +776,16 @@ async function finishVideo(id, raw, prompts) {
   stage(id, 'putting it next to the original');
   const compare = `swap-${id}-compare-${hex()}.jpg`;
   const startStrip = `swap-${id}-start-${hex()}.jpg`;
-  await sideBySide(input, up(result), [0, 0.5, kept * 0.25, kept * 0.5, kept * 0.9].map(r1), up(compare));
-  await sideBySide(input, up(result), [0, 0.2, 0.4, 0.7, 1.0].filter(t => t < kept), up(startStrip));
+  await sideBySide([input, up(result)], [0, 0.5, kept * 0.25, kept * 0.5, kept * 0.9].map(r1), up(compare));
+  await sideBySide([input, up(result)], [0, 0.2, 0.4, 0.7, 1.0].filter(t => t < kept), up(startStrip));
   const status = hints.length && ['pass', 'info'].includes(checked.status) ? 'warn' : checked.status;
-  done(id, { result, compare, startStrip, qa: { ...checked, status, hints, align: { ...align, applied: offset } }, prompts });
+  stage(id, 'checking whether the camera stands still');
+  const background = await freshBackground(get(id), raw);
+  done(id, { result, compare, startStrip, qa: { ...checked, status, hints, align: { ...align, applied: offset } }, prompts, background });
 }
 
 // The end of a swap: its manifest (is_ai, human_review pending, the AI label on by default), on the row and next to the file.
-function done(id, { result, compare, startStrip = null, qa: checked, prompts }) {
+function done(id, { result, compare, startStrip = null, qa: checked, prompts, background = null }) {
   const s = get(id);
   const c = characters.get(s.character_id);
   const bytes = fs.readFileSync(up(result));
@@ -759,27 +799,220 @@ function done(id, { result, compare, startStrip = null, qa: checked, prompts }) 
     prompts, calls, estimate_usd: s.estimate_usd, paid_usd: s.paid_usd,
     audio: s.media === 'photo' ? null : json(s.meta, {}).audio ? `the original sound from t=0${checked.align?.applied ? `, moved ${checked.align.applied} s to the picture` : ''}` : 'none (the source has none)',
     output_sha256: crypto.createHash('sha256').update(bytes).digest('hex'), qa_status: checked.status,
+    ...(s.media === 'photo' ? {} : { background: 'generated' }),
     is_ai: true, human_review: 'pending', ai_label: true,
   };
   fs.writeFileSync(path.join(UPLOAD_DIR, `swap-${id}-manifest.json`), JSON.stringify(manifest, null, 2));
-  run(`UPDATE character_swaps SET status = 'done', stage = NULL, error = NULL, result = ?, compare = ?, start_strip = ?, qa = ?, manifest = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?`,
-    result, compare, startStrip, JSON.stringify(checked), JSON.stringify(manifest), id);
+  run(`UPDATE character_swaps SET status = 'done', stage = NULL, error = NULL, result = ?, compare = ?, start_strip = ?, qa = ?, manifest = ?, finished_at = CURRENT_TIMESTAMP${background ? ', background = ?' : ''} WHERE id = ?`,
+    result, compare, startStrip, JSON.stringify(checked), JSON.stringify(manifest), ...(background ? [JSON.stringify(background)] : []), id);
+}
+
+// ---------------------------------------------------------------- the real background (lib/real-background.js)
+// Optional, after a finished video: the original street under the generated character. Its state is one JSON on the row:
+// { check, matte_orig, matte_gen, status, stage, error, estimate_usd, approved_by, approved_at, result, compare, sides, qa,
+//   manifest, production_id }. The swap's own result is never replaced.
+export const backgroundOf = s => json(s?.background, null) || {};
+function setBackground(id, patch) {
+  const next = { ...backgroundOf(get(id)), ...patch };
+  run('UPDATE character_swaps SET background = ? WHERE id = ?', JSON.stringify(next), id);
+  return next;
+}
+const cents = x => Math.round(x * 100 + 1e-6) / 100;
+// A cut-out still good for this swap: the original's while the video sent to the models is the same (a new try of the
+// swap keeps it, as the anchor), the result's while the result is the same.
+function keptCutOut(s, bg, key) {
+  const k = bg?.[key];
+  const of = key === 'matte_orig' ? s.input : s.raw;
+  return k?.file && of && k.of === path.basename(of) && fs.existsSync(up(k.file)) ? k.file : null;
+}
+// What the step costs now: a cut-out of each video, about $0.0225 a second; the original's is not paid again when kept.
+export function backgroundEstimate(s) {
+  const secs = Math.ceil(Math.min(Number(json(s.meta, {})?.duration_kept) || 0, MAX_SECONDS) - 1e-9);
+  const bg = backgroundOf(s);
+  const name = characters.get(s.character_id)?.name || 'the character';
+  const usd = cents(secs * realbg.RATE);
+  const kept = { original: Boolean(keptCutOut(s, bg, 'matte_orig')), result: Boolean(keptCutOut(s, bg, 'matte_gen')) };
+  const lines = [...(kept.original ? [] : [{ step: 'original', what: `the cut-out of the person in the original, ${secs} s × $${realbg.RATE}, bria`, usd }]),
+    ...(kept.result ? [] : [{ step: 'result', what: `the cut-out of ${name} in the result, ${secs} s × $${realbg.RATE}, bria`, usd }])];
+  return { usd: sum(lines.map(l => l.usd)), lines, kept };
+}
+// The cut-outs go to the model as a web URL (a data URI failed on Noah's dance), so a public https address is needed.
+export function backgroundReadiness() {
+  const missing = [];
+  if (!(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)) missing.push('the Cloudflare keys (CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in engine/.env)');
+  if (!bin('ffmpeg') || !bin('ffprobe')) missing.push('ffmpeg');
+  if (!publicBase()) missing.push('a public https address in PUBLIC_BASE_URL, which the cut-out model fetches the videos from');
+  return { ok: !missing.length, missing, reason: missing.length ? `Not set up on this machine yet: ${missing.join('; ')}.` : null };
+}
+// The free check, on the video sent to the models: does the camera stand still?
+async function cameraOf(s) {
+  const at = new Date().toISOString();
+  try {
+    const r = await realbg.cameraCheck(up(s.input), { seconds: Number(json(s.meta, {})?.duration_kept) || undefined });
+    return { fixed: r.fixed, reason: r.reason, still: r.still, low: r.low, run: r.run, at };
+  } catch (e) { return { fixed: false, reason: `the camera could not be checked (${String(e.message).slice(0, 120)})`, error: true, at }; }
+}
+// The step's state for a video just finished: the camera checked, the original's cut-out kept if it still fits;
+// what was made for an earlier result is left behind (its files stay on disk).
+async function freshBackground(s, raw) {
+  const before = backgroundOf(s);
+  const keep = keptCutOut({ ...s, raw: path.basename(raw) }, before, 'matte_orig') ? { matte_orig: before.matte_orig } : {};
+  return { ...keep, check: await cameraOf(s) };
+}
+// A swap finished before this step existed has no check yet: it runs once, in the background, when its page is opened.
+const checking = new Set();
+export const checkingCamera = id => checking.has(Number(id));
+export async function checkCamera(id) {
+  id = Number(id);
+  if (checking.has(id)) return;
+  checking.add(id);
+  try {
+    const s = get(id);
+    if (s?.status === 'done' && s.media === 'video' && !backgroundOf(s).check) setBackground(id, { check: await cameraOf(s) });
+  } finally { checking.delete(id); }
+}
+// Whether the step is offered on this swap, and if not, why, in plain words.
+export function backgroundOffer(s) {
+  if (s?.status !== 'done' || s.media !== 'video' || !s.raw) return { offered: false };
+  const bg = backgroundOf(s);
+  if (!fs.existsSync(up(s.raw)) || !fs.existsSync(up(s.input))) return { offered: false, reason: 'The videos it needs are no longer on this machine.' };
+  if (!bg.check) return { offered: false, checking: true };
+  if (!bg.check.fixed) return { offered: false, reason: `Not offered for this video: ${bg.check.reason}. The original street can only be kept when the phone stands still for the whole clip.` };
+  return { offered: true, estimate: backgroundEstimate(s), ready: backgroundReadiness() };
+}
+// "Keep the real background · $X": Dumitru's yes, then the cut-outs (paid) and the composite (free).
+export function makeBackground(id, userId) {
+  const s = get(id);
+  if (!s) throw new Error('This does not exist.');
+  if (backgroundOf(s).status === 'running') throw new Error('The real background is being made already.');
+  const offer = backgroundOffer(s);
+  if (!offer.offered) throw new Error(offer.reason || (offer.checking ? 'The camera is still being checked: try again in a moment.' : 'The real background is for a finished video.'));
+  if (!offer.ready.ok) throw new Error(offer.ready.reason);
+  canSpend(offer.estimate.usd, 'the real background');
+  setBackground(id, { status: 'running', stage: 'starting', error: null, estimate_usd: offer.estimate.usd, approved_by: userId, approved_at: new Date().toISOString() });
+  return runBackground(id);
+}
+async function hasAlpha(file) {
+  const { stdout } = await sh('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=pix_fmt', '-of', 'csv=p=0', file]);
+  return /^(yuva|rgba|bgra|argb|abgr|gbrap|ya)/.test(String(stdout).trim());
+}
+function failBackground(id, e) {
+  log(id, 'real background:', e.message);
+  const refused = e instanceof ProviderError && e.refused;
+  setBackground(id, { status: refused ? 'refused' : 'error', stage: null,
+    error: refused ? 'The cut-out model refused this video: its safety filter stopped it. Vetto does not work around a filter. The version without the real background stays as it is.' : String(e.message).slice(0, 600) });
+}
+// The checks of the composite, as lines and hints (never a block): the original person showing, the street against the
+// original, the street's flicker against the original and the version without this step, the clean plate.
+export function backgroundChecks(m, made, { name = 'him', people = 1 } = {}) {
+  const checks = [
+    { name: 'Original person showing', status: m.leak_frames ? 'warn' : 'pass', note: `${m.leak_frames} of ${m.frames} frames${m.leak_frames ? ` (at most ${m.leak_max_px} pixels at half size)` : ''}` },
+    { name: 'Street', status: m.street_diff <= 3 ? 'pass' : 'warn', note: `${m.street_diff}/255 from the original, on average` },
+    { name: 'Street flicker', status: m.flicker.with <= Math.max(m.flicker.original * 2, m.flicker.original + 0.15) ? 'pass' : 'warn',
+      note: `${m.flicker.with} (the original ${m.flicker.original}${m.flicker.without !== null ? `, without this step ${m.flicker.without}` : ''})` },
+    { name: 'Clean street', status: made.plate_holes_pct <= 2 ? 'pass' : 'info', note: `${made.plate_holes_pct}% of it never seen without the person: filled from around it` },
+    { name: 'Still AI', status: 'info', note: `${name}'s face and body are generated, and his colours are not relit to match the street` },
+  ];
+  const hints = [];
+  if (m.leak_frames) hints.push({ what: `The original person still shows in ${m.leak_frames} frame${m.leak_frames === 1 ? '' : 's'}, where ${name} does not cover them.`, fix: 'Watch the side-by-side at those moments; if it shows, use the version without the real background.' });
+  if (checks[1].status === 'warn') hints.push({ what: 'The street differs from the original more than expected.', fix: 'Compare the three side by side; the light may have changed during the clip.' });
+  if (checks[2].status === 'warn') hints.push({ what: 'The street flickers more than in the original.', fix: 'Watch where the original person was: the clean street may move a little against the frame.' });
+  if (people > 1) hints.push({ what: 'More than one person is in the frame: the others stay as the model redrew them.', fix: 'Check the other people in the side-by-side.' });
+  return { checks, hints };
+}
+// Three videos next to each other, the same height, with the sound of the last: the original, without, with.
+async function threeUp(files, out, seconds) {
+  const chains = files.map((f, i) => `[${i}:v]fps=30,scale=-2:640,setsar=1[v${i}]`).join(';');
+  await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...files.flatMap(f => ['-i', f]), '-filter_complex', `${chains};${files.map((f, i) => `[v${i}]`).join('')}hstack=inputs=${files.length}[v]`,
+    '-map', '[v]', '-map', `${files.length - 1}:a?`, '-t', String(seconds), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', out], { timeout: 600_000 });
+}
+
+async function runBackground(id) {
+  try {
+    let s = get(id);
+    const c = characters.get(s.character_id);
+    const name = c?.name || s.character_id;
+    const meta = json(s.meta, {});
+    const kept = Number(meta.duration_kept);
+    const input = up(s.input);
+    const raw = up(s.raw);
+    const stageOf = text => setBackground(id, { stage: text });
+    const cutOuts = {};
+    for (const [key, file, step, doing] of [['matte_orig', input, 'cut-out of the original', 'cutting out the person in the original'], ['matte_gen', raw, `cut-out of ${name}`, `cutting out ${name}`]]) {
+      const have = keptCutOut(get(id), backgroundOf(get(id)), key);
+      if (have) { cutOuts[key] = up(have); continue; }
+      stageOf(`${doing} (bria)`);
+      const out = await hosted(file, url => paid(id, { step, model: realbg.MODEL, usd: cents(Math.ceil(kept - 1e-9) * realbg.RATE), kind: 'video', timeoutMs: 1_200_000, input: realbg.matteRequest(url) }));
+      const saved = `swap-${id}-cutout-${key === 'matte_orig' ? 'original' : 'result'}-${hex()}.mov`;
+      fs.writeFileSync(up(saved), out.bytes);
+      if (!await hasAlpha(up(saved))) throw new Error(`The ${step} came back without transparency, so it cannot be used. It was paid; a new try makes it again.`);
+      setBackground(id, { [key]: { file: saved, of: path.basename(file) } });
+      cutOuts[key] = up(saved);
+    }
+    s = get(id);
+    const source = s.file && fs.existsSync(up(s.file)) && !isPicture(s.file) ? up(s.file) : input;
+    const size = finalSize(meta.width, meta.height);
+    const fps = await realbg.frameRate(input);
+    const plate = await realbg.cleanPlate({ original: source, matte: cutOuts.matte_orig, w: size.width >> 1, h: size.height >> 1, fps, seconds: kept, onStage: stageOf });
+    const picture = path.join(os.tmpdir(), `swap-${id}-real-${hex()}.mp4`);
+    const result = `swap-${id}-real-${hex()}.mp4`;
+    let made;
+    try {
+      made = await realbg.composite({ original: source, generated: raw, matteOriginal: cutOuts.matte_orig, matteGenerated: cutOuts.matte_gen, plate, out: picture,
+        width: size.width, height: size.height, fps, seconds: kept, look: c?.look, onStage: stageOf });
+      stageOf('putting the original sound back');
+      await withOriginalSound(s, picture, up(result), Number(json(s.qa, {})?.align?.applied) || 0);
+    } finally { fs.rmSync(picture, { force: true }); }
+    stageOf('checking it');
+    const checked = await qa.check(up(result), { duration: kept, sound: Boolean(meta.audio), size: [size.width, size.height] });
+    const measured = await realbg.measure({ original: source, result: up(result), without: up(s.result), matteOriginal: cutOuts.matte_orig, matteGenerated: cutOuts.matte_gen, plate,
+      width: size.width, height: size.height, fps, seconds: kept });
+    const ours = backgroundChecks(measured, made, { name, people: Number(json(s.plan, {})?.people) || 1 });
+    stageOf('putting the three next to each other');
+    const compare = `swap-${id}-real-compare-${hex()}.jpg`;
+    const sides = `swap-${id}-sides-${hex()}.mp4`;
+    await sideBySide([input, up(s.result), up(result)], [0.5, kept * 0.25, kept * 0.5, kept * 0.75, kept * 0.9].map(r1), up(compare));
+    await threeUp([input, up(s.result), up(result)], up(sides), kept);
+    const status = ours.hints.length && ['pass', 'info'].includes(checked.status) ? 'warn' : checked.status;
+    const qaOut = { ...checked, status, checks: [...ours.checks, ...checked.checks], hints: ours.hints, measured };
+    // Its manifest: the swap's, for this file, with the cut-outs among the calls and the background marked original.
+    const now = get(id);
+    const bytes = fs.readFileSync(up(result));
+    const calls = json(now.calls, []) || [];
+    const manifest = {
+      ...json(now.manifest, {}), file: result, kind: `${now.media} ${now.route}, real background`, made_at: new Date().toISOString(),
+      background: 'original',
+      real_background: { what: 'the original frames, a clean plate of the street where the original person was (per-pixel median of the frames without the person, from its cut-out), the generated person over it with a feathered edge; composed locally after the generation',
+        cutout_model: realbg.MODEL, look: c?.look || null, settings: made.settings, street_grain: realbg.STREET_GRAIN, fps, plate_holes_pct: made.plate_holes_pct, plate_samples: made.plate_samples,
+        camera: backgroundOf(now).check, measured, from: now.result, still_ai: `${name}'s face and body are generated; his colours are not relit to match the street` },
+      models: [...new Set(calls.filter(x => x.outcome === 'done').map(x => x.model))], calls, estimate_usd: r2((Number(now.estimate_usd) || 0) + (Number(backgroundOf(now).estimate_usd) || 0)), paid_usd: now.paid_usd,
+      output_sha256: crypto.createHash('sha256').update(bytes).digest('hex'), qa_status: status, is_ai: true, human_review: 'pending', ai_label: true,
+    };
+    fs.writeFileSync(path.join(UPLOAD_DIR, `swap-${id}-real-manifest.json`), JSON.stringify(manifest, null, 2));
+    setBackground(id, { status: 'done', stage: null, error: null, result, compare, sides, qa: qaOut, manifest, finished_at: new Date().toISOString() });
+  } catch (e) { failBackground(id, e); }
 }
 
 // "Make a piece from it": the result goes down the upload path (lib/production.js createUpload, then runUpload writes the
 // words and renders, free), under a file of its own, marked AI with its character, and the AI label ticked by default.
-export async function makePiece(id, userId = null) {
+// `version: 'real'` makes it from the result on the real background instead; each version can give one piece.
+export async function makePiece(id, userId = null, { version = 'model' } = {}) {
   const s = get(id);
   if (s?.status !== 'done') throw new Error('It is not made yet.');
-  if (s.production_id && production.get(s.production_id)) throw new Error(`A piece was made from it already: #${s.production_id}.`);
-  const from = up(s.result);
+  const real = version === 'real';
+  const bg = backgroundOf(s);
+  if (real && bg.status !== 'done') throw new Error('The real background is not made yet.');
+  const made = real ? bg.production_id : s.production_id;
+  if (made && production.get(made)) throw new Error(`A piece was made from it already: #${made}.`);
+  const from = up(real ? bg.result : s.result);
   if (!fs.existsSync(from)) throw new Error('Its file is missing.');
   const to = path.join(UPLOAD_DIR, `src-${crypto.randomBytes(12).toString('hex')}${path.extname(from)}`);
   fs.copyFileSync(from, to);
   try {
     const pid = await production.createUpload({ path: to, mimetype: s.media === 'photo' ? 'image/jpeg' : 'video/mp4' }, { userId });
     production.markCharacter(pid, s.character_id);
-    run('UPDATE character_swaps SET production_id = ? WHERE id = ?', pid, id);
+    if (real) setBackground(id, { production_id: pid });
+    else run('UPDATE character_swaps SET production_id = ? WHERE id = ?', pid, id);
     return pid;
   } catch (e) { fs.rmSync(to, { force: true }); throw e; }
 }
