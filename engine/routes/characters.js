@@ -75,7 +75,7 @@ charactersRouter.get('/characters/:id', requireUser, (req, res, next) => {
         <dt>AI</dt><dd>Yes. Every piece made with ${c.name} carries the AI label.</dd>
       </dl>
       ${c.precedents.length ? html`<h3>What worked in frame</h3><ul class="small plain">${c.precedents.map(x => html`<li>${x}</li>`)}</ul>` : ''}
-      <p class="small muted">In a plan: write "with ${c.name}" in the plan chat or a remix. ${c.name} joins the fixed cast, with the approved pictures in every frame.</p>
+      <p class="small muted">In a plan: write "with ${c.name}" in the plan chat or a remix. ${c.name} joins the fixed cast, with the pictures marked "In every frame" in each frame that shows him.</p>
     </section>
     <section class="card"><h2>Pictures</h2>
       <p class="small muted">${!approved ? 'None approved yet, so nothing is generated with this character.'
