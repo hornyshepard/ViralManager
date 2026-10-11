@@ -107,6 +107,9 @@ export async function analyzeRadar(id) {
     }
     stage('analyzing');
     await writeAnalysis(id, pack);
+    // A new save gets its 3 remixes by itself, once (lib/remix.js auto decides, with its guards); not awaited, so the
+    // analysis is done for the page and the Shortcut while they are written.
+    spawn(remix.auto(id));
   } catch (e) {
     log('radar', id, e.message);
     run(`UPDATE radar_items SET analysis_status = 'error', analysis_error = ?, analysis_stage = NULL WHERE id = ?`, e.message, id);
@@ -320,6 +323,8 @@ export function recoverInterrupted() {
   batch.recover();
   const adapted = adapt.recover() + remix.recover();
   for (const r of radar) spawn(analyzeRadar(r.id));
+  // A new save analysed just before the restart, whose remixes had not started: they start now (still once).
+  for (const id of remix.autoPending()) spawn(remix.auto(id));
   if (radar.length || t || c) log(`recovered after restart: ${radar.length} radar analyses queued, ${t} tension runs and ${c} concept runs reset`);
   return { radar: radar.length, tensions: Number(t), concepts: Number(c), adapt: adapted };
 }

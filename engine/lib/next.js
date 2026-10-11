@@ -94,7 +94,7 @@ export const readable = e => {
 // cap stops, a save whose analysis is stuck. Each says what happened and links to where it is fixed. An error that a
 // newer piece from the same save and adaptation has replaced is left out; so is a column no code writes any more
 // (radar_items.adapt_status, from the "Adapt in detail" removed on 6 Oct 2026).
-function attention({ items, prods, production, batch, now }) {
+function attention({ items, prods, production, batch, remixes, now }) {
   const out = [];
   const add = (kind, label, why, href, when) => out.push({ kind, label, why: readable(why), code: codeOf(why), href, at: at(when) });
   const title = p => `#${p.id} ${firstLine(p.title) || 'Untitled'}`;
@@ -105,6 +105,15 @@ function attention({ items, prods, production, batch, now }) {
     if (i.analysis_status === 'pending' && now - at(i.created_at) > 60 * 60 * 1000) add('stuck', `${who}: the analysis has run for over an hour`, i.analysis_stage || 'Queued', `/radar/${i.id}`, i.created_at);
     if (i.parts_status === 'error') add('error', `${who}: reading the 4 parts failed`, i.parts_error, `/radar/${i.id}#parts`, i.created_at);
     if (i.chat_status === 'error') add('error', `${who}: Claude's answer in the chat failed`, i.chat_error, `/radar/${i.id}#chat`, i.created_at);
+  }
+  // The remixes of a save not planned yet (lib/remix.js): its newest set stopped, often written by itself with no one
+  // watching; or today's cap stopped the automatic ones. Both are a person's click away, on the idea's Plan tab.
+  // Now shows an error row without its label's end, so the why says what stopped.
+  for (const i of remixes.stopped) add('error', `Radar #${i.id}${i.author_name ? ` ${i.author_name}` : ''}: the remixes stopped`, `The remixes stopped. ${i.set.error || 'Try again.'}`, `/ideas/${i.id}?tab=plan#remix`, i.set.finished_at || i.set.created_at);
+  if (remixes.capped.length) {
+    const n = remixes.capped.length;
+    add('waits', `Remixes: ${plural(n, 'save')} over the daily cap`, `Automatic remixes stop at ${remixes.cap} a day (about ${usd(remixes.cap * remixes.usd)}). Remix ${n === 1 ? 'it' : 'these'} by hand: about ${usd(remixes.usd)} each.`,
+      `/ideas/${remixes.capped[0].id}?tab=plan#remix`, remixes.capped[0].created_at);
   }
   const replaced = p => p.radar_item_id && prods.some(q => q.id > p.id && q.status === 'done' && q.kind === p.kind
     && q.radar_item_id === p.radar_item_id && (q.adaptation ?? null) === (p.adaptation ?? null));
@@ -156,7 +165,24 @@ export async function contentFlow({ now = Date.now() } = {}) {
   const ready = posted.toPost().map(x => x.p);
   const marked = markedPosts();
 
-  const list = attention({ items, prods, production, batch, now });
+  // The saves not planned yet (batch.adaptable, the Radar's "to adapt") and where their remixes are (lib/remix.js): a
+  // set to pick from, one being written (or coming by itself once the save is read), one that stopped, or none.
+  const remix = await import('./remix.js');
+  const adaptable = batch.adaptable();
+  const sets = new Map(all(`SELECT s.* FROM remix_sets s WHERE s.id = (SELECT MAX(x.id) FROM remix_sets x WHERE x.radar_item_id = s.radar_item_id)`)
+    .map(s => [s.radar_item_id, { ...s, n: (json(s.remixes, []) || []).length }]));
+  const auto = remix.autoOn();
+  const coming = items.filter(i => auto && Number(i.auto_remix) === 1 && !i.duplicate_of && ['pending', 'done'].includes(i.analysis_status) && !sets.has(i.id));
+  const remixes = {
+    pick: adaptable.filter(i => sets.get(i.id)?.status === 'done' && sets.get(i.id).n > 0),
+    writing: [...adaptable.filter(i => sets.get(i.id)?.status === 'pending'), ...coming],
+    stopped: adaptable.filter(i => sets.get(i.id)?.status === 'error').map(i => ({ ...i, set: sets.get(i.id) })),
+    capped: adaptable.filter(i => Number(i.auto_remix) === 2 && !sets.has(i.id)),
+    cap: remix.autoCap(), usd: remix.REMIX_USD,
+  };
+  const brief = i => ({ id: i.id, name: i.author_name || `Radar #${i.id}` });
+
+  const list = attention({ items, prods, production, batch, remixes, now });
   // Drafts with a shot list that does not pass its checks: they cannot be approved until it is written again.
   for (const p of prods.filter(x => x.kind === 'generate' && x.status === 'draft' && x.script_status === 'done')) {
     const why = batch.notReady(p);
@@ -193,7 +219,10 @@ export async function contentFlow({ now = Date.now() } = {}) {
 
   return {
     saves: items.length,
-    toAdapt: batch.adaptable().map(i => ({ id: i.id, name: i.author_name || `Radar #${i.id}` })),
+    toAdapt: adaptable.map(brief),
+    // Of those: remixes ready to pick, and remixes being written (or coming once the save is read).
+    toPick: remixes.pick.map(brief),
+    remixing: remixes.writing.map(brief),
     waiting: plans.filter(x => x.material),
     toMake: plans.filter(x => !x.material),
     drafts: { list: approvable, usd: Math.round(approvable.reduce((t, d) => t + d.usd, 0) * 100) / 100 },
@@ -227,8 +256,14 @@ export function flowNext(f, admin = true) {
   // The footage is Dumitru's to edit, and the yes on pictures his to give: for the others they are not things to fix.
   const fix = f.attention.filter(x => admin || (x.kind !== 'footage' && !x.yes));
   if (fix.length) return { label: `Fix what needs attention · ${fix.length}`, why: fix[0].label, href: '/#attention', button: 'See them' };
-  // Remixes first (lib/remix.js): nothing is adapted 1:1. The parts stay one tab away, on the idea's Plan tab.
-  if (f.toAdapt.length) return { label: `Remix a save · ${f.toAdapt.length} waiting`, why: '3 ways to make it ours: the brand, an odd mix, the audience. Pick one, and Vetto writes its plan.', href: `/ideas/${f.toAdapt[0].id}?tab=plan#remix`, button: 'Remix it' };
+  // Remixes first (lib/remix.js): nothing is adapted 1:1. A new save gets its 3 by itself; the plan comes with Use. The
+  // parts stay one tab away, on the idea's Plan tab.
+  const toPick = f.toPick || [];
+  if (toPick.length) return { label: `Pick a remix · ${plural(toPick.length, 'save')}`, why: 'Each new save got 3 remixes. Use one, and Vetto writes its plan.', href: `/ideas/${toPick[0].id}?tab=plan#remix`, button: 'See the remixes' };
+  const busy = new Set((f.remixing || []).map(x => x.id));
+  const toRemix = f.toAdapt.filter(x => !busy.has(x.id));
+  if (toRemix.length) return { label: `Remix a save · ${toRemix.length} waiting`, why: '3 ways to make it ours: the brand, an odd mix, the audience. Pick one, and Vetto writes its plan.', href: `/ideas/${toRemix[0].id}?tab=plan#remix`, button: 'Remix it' };
+  if (busy.size) return { label: `Vetto is writing remixes · ${busy.size}`, why: 'About a minute. Then pick one: its plan comes when you Use it.', href: `/ideas/${f.remixing[0].id}?tab=plan#remix`, button: 'Open it' };
   return { label: 'Save a video to the Radar', why: 'Every piece starts from a save.', href: '/radar?add=1', button: 'Save a video' };
 }
 

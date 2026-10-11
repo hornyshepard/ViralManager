@@ -58,6 +58,8 @@ const card = r => html`<li><a class="fb-card" href="/ideas/${r.id}">
 
 const EMPTY = {
   active: ['Nothing here yet', 'Save a video to the Radar: every idea starts from a save.', '/radar?add=1', 'Save a video'],
+  // With the automatic remixes on (lib/remix.js auto): what comes after the save.
+  activeAuto: ['Nothing here yet', 'Save a video: Vetto writes 3 remixes of it, and the plan comes when you Use one.', '/radar?add=1', 'Save a video'],
   footage: ['Nothing needs footage', 'When a plan asks the team to film or send something, it shows here.', '/ideas', 'All ideas'],
   approve: ['Nothing to approve', 'A piece that costs money waits here for a yes.', '/ideas', 'All ideas'],
   ready: ['Nothing ready', 'Made pieces show here until they are posted.', '/ideas', 'All ideas'],
@@ -74,7 +76,7 @@ function ideasPage(req, res) {
   const admin = req.user.role === 'admin';
   const undo = String(req.query.undo || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0);
   const concepts = filter === 'active' ? conceptProduction.conceptUnits() : [];
-  const e = EMPTY[filter];
+  const e = EMPTY[filter === 'active' && remix.autoOn() ? 'activeAuto' : filter];
   const href = k => (k === 'active' ? '/ideas' : `/ideas?show=${k}`);
   res.send(page(req, 'Ideas', html`${ideasCss()}<div class="fb fb-ideas">
     ${flash(req)}
@@ -97,7 +99,7 @@ function ideasPage(req, res) {
     ${concepts.length ? html`<details class="fb-tests"><summary>From the tests · ${concepts.length}</summary>
       <ul>${concepts.map(c => html`<li><a href="/units/c${c.id}">${String(c.hook || '').split('\n')[0] || `Concept #${c.id}`}</a> <span class="fb-meta">sprint ${c.sprint} · ${c.pieces === 1 ? '1 piece' : `${c.pieces} pieces`}</span></li>`)}</ul></details>` : ''}
   </div>
-  <div popover id="tip-ideas" class="fb-tip">One idea is one saved video and everything made from it: the plan, the pieces, the ads, the results. The last worked on first.</div>`));
+  <div popover id="tip-ideas" class="fb-tip">One idea is one saved video and everything made from it: the remixes, the plan, the pieces, the ads, the results. The last worked on first.</div>`));
 }
 ideasRouter.get(['/ideas', '/units'], requireUser, ideasPage);
 
@@ -192,7 +194,8 @@ function remixSection(d, { nextStarts = false } = {}) {
   return html`<section class="fb-remixes" id="remix" aria-labelledby="h-remix">
     <div class="fb-sec-head"><h2 id="h-remix">Remixes ${info('remix', 'What is a remix?', "Each one keeps the trend's format, sound and layout, and changes one thing: the brand's story, an odd mix, or the audience. You pick one.")}</h2></div>
     ${d.fresh ? formatLine(d.fresh.format) : ''}
-    ${!s ? html`<div class="card fb-empty"><p>Three ways to make this trend ours, never a copy: the brand, an odd mix, the audience.</p>
+    ${!s && ideas.remixesComing(d.i) ? html`<div class="card fb-empty"><p>Three ways to make this trend ours, never a copy: the brand, an odd mix, the audience. They come by themselves once Vetto has read it.</p></div>`
+    : !s ? html`<div class="card fb-empty"><p>Three ways to make this trend ours, never a copy: the brand, an odd mix, the audience.</p>
         ${nextStarts ? '' : html`<form method="post" action="/ideas/${d.i.id}/remix"><button type="submit">Remix it · ${usd(remix.REMIX_USD)}</button></form>`}</div>`
     : s.status === 'pending' ? html`<div class="card fb-wait">${working({ step: s.note ? 'writing 3 new remixes from your note' : 'writing 3 remixes', since: s.created_at, cost: remix.REMIX_USD })}</div>`
     : s.status === 'error' ? html`<div class="card fb-empty"><p>${s.error}</p>${nextStarts ? '' : tryForm(d)}</div>`
@@ -329,7 +332,7 @@ ideasRouter.get('/ideas/:id', requireUser, (req, res, next) => {
     <nav class="fb-tabs" aria-label="This idea">${TABS.map(([k, label]) => html`<a href="/ideas/${d.i.id}?tab=${k}" ${k === tab ? raw('aria-current="page"') : ''}>${label}${counts[k] !== undefined ? html`<span class="n">${counts[k]}</span>` : ''}</a>`)}</nav>
     <section aria-label="${TABS.find(([k]) => k === tab)[1]}">${body}</section>
     ${plan ? makeSheet(d, plan, req.user.id, Boolean(wanted)) : ''}
-  </div>${plan ? SHEET_JS : ''}`, { refresh: d.remix?.status === 'pending' || d.i.chat_status === 'pending' ? 4 : 0 }));
+  </div>${plan ? SHEET_JS : ''}`, { refresh: d.remix?.status === 'pending' || d.i.chat_status === 'pending' || (d.i.analysis_status === 'pending' && ideas.remixesComing(d.i)) ? 4 : 0 }));
 });
 
 // "Remix it" and "Try again" (lib/remix.js): one Claude call each, in the background; the page refreshes until the
