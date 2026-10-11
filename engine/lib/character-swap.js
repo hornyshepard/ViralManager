@@ -13,8 +13,13 @@
 //      9 Oct). Or `replace`, from his approved pictures, in one call (tighter motion, the face drifts).
 //      The video goes inline up to about 6.5 MB, else as a temporary URL on PUBLIC_BASE_URL, deleted after the call.
 //    - a video with no real person (a game, an animation): Seedance 2.0 Mini with the video as a reference, in parts of at
-//      most 10 s (cut at scene changes when it can), his approved pictures as references, ByteDance's virtual-avatar route.
+//      most 10 s, his approved pictures as references, ByteDance's virtual-avatar route.
 //    - a photo or a frame: Nano Banana Pro, as swap_frame.py.
+//    A video with cuts is made in parts, one for each shot (11 Oct: in one call over a cut, the second dancer kept his
+//    own shirt and watch): each part is its own call that says "from the very first frame" with the whole outfit, an
+//    animate part gets its own anchor picture, and the parts are joined back with the original sound from t=0. The
+//    estimate shows the parts and their cost. The video models get the short form of his sheet (characters.describeShort),
+//    the pictures the full one; every person becomes him unless Claude says only one does.
 //    A provider that refuses (Seedance refuses any video with a real person) gets a plain message and the right route.
 //    The filters are never worked around: no masking, no blurring, no `disable_safety_checker`.
 // 4. The money goes through the guards of every paid build: Dumitru with his own password approves, the production cap
@@ -46,7 +51,7 @@ import * as footage from './footage.js';
 import * as spend from './spend.js';
 import * as qa from './qa.js';
 import * as loudness from './loudness.js';
-import { bin, parseCuts, photoPostId } from './videopack.js';
+import { bin, photoPostId } from './videopack.js';
 import { writeSwap } from './prompts/production.js';
 import { longPost } from '../../production/hypit/packages/provider-cloudflare/src/post.js';
 import { NANO_RATIOS, SEEDANCE_RATIOS } from '../../production/hypit/packages/provider-cloudflare/src/support.js';
@@ -94,43 +99,174 @@ export function routeFor({ media, realPerson, prefer = null }) {
 }
 // A Seedance part bills whole seconds, 4 at least, 12 at most.
 const billedOf = len => Math.min(12, Math.max(4, Math.ceil(len - 1e-9)));
-// The parts a Seedance video is made in: as few as its length needs, each cut at the scene change nearest its even split
-// (within 2 s), else evenly. A join in the middle of a continuous shot showed a small skip in the gameplay (7, 22, 31 s).
-export function segments(duration, cuts = []) {
-  const d = r2(duration);
-  if (d <= SEGMENT_MAX) return [{ start: 0, end: d, billed: billedOf(d) }];
-  const n = Math.ceil(d / SEGMENT_MAX);
+const r3 = x => Math.round(x * 1000) / 1000;
+// The level most of the frames around stay under (the 80th percentile): a clip with every frame doubled scores high and
+// low by turns, and against its median every moving frame looked like a cut (a test pan, 11 Oct).
+const upper = xs => { const a = [...xs].sort((x, y) => x - y); return a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 0.8))] : 0; };
+
+// ---------------------------------------------------------------- cuts and parts
+// The cuts of a video, from ffmpeg's scene score of every frame (0 the same picture, 1 nothing in common): a cut is a frame
+// whose score jumps against the frames around it. A fixed threshold (0.3) missed all three cuts of the GTA dance of 11 Oct
+// (0.17-0.21 on the same dark skyline, against about 0.005 around them), so the clip went as one call over the cuts and the
+// second dancer kept his own shirt and watch. A cut here: 0.4 or more and twice its surroundings, or 0.1 or more, four
+// times its surroundings and 0.08 above them; the highest within 0.3 s. Its surroundings: the 12 frames on each side,
+// without the two next to it (upper). Measured on 11 Oct: the 3 cuts of the GTA clip and the 17 of its 60 s original, a
+// cut between two colours, a time-lapse jump in a Radar save; none on 8 other Radar saves (fixed camera, fast dancing that
+// scores 0.2-0.3 on every frame), a test pattern or a pan. A slow dissolve has no jump: not found.
+// A cut is given as the moment between the last frame before it and the first after it, so a part cut there starts on
+// the new shot's first frame.
+export function findCuts(rows, { strong = 0.4, floor = 0.1, ratio = 4, margin = 0.08, win = 12, gap = 0.3 } = {}) {
   const out = [];
-  let start = 0;
-  for (let k = 1; k < n; k += 1) {
-    const ideal = start + (d - start) / (n - k + 1);
-    const cut = cuts.filter(c => c - start >= 4 && c - start <= SEGMENT_MAX && d - c >= 4 && d - c <= 12 * (n - k) && Math.abs(c - ideal) <= 2)
-      .sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal))[0];
-    const end = r2(cut ?? ideal);
-    out.push({ start, end, billed: billedOf(end - start) });
-    start = end;
+  for (let i = 1; i < rows.length; i += 1) {
+    const { t, s } = rows[i];
+    if (s < floor) continue;
+    const near = [];
+    for (let j = Math.max(0, i - win); j <= Math.min(rows.length - 1, i + win); j += 1) if (Math.abs(j - i) > 1) near.push(rows[j].s);
+    const base = upper(near);
+    let peak = true;
+    for (let j = i - 1; j >= 0 && t - rows[j].t <= gap; j -= 1) if (rows[j].s >= s) peak = false;
+    for (let j = i + 1; j < rows.length && rows[j].t - t <= gap; j += 1) if (rows[j].s > s) peak = false;
+    if (peak && ((s >= strong && s >= 2 * base) || (s >= ratio * base && s >= base + margin))) out.push(r3((rows[i - 1].t + t) / 2));
   }
-  out.push({ start, end: d, billed: billedOf(d - start) });
   return out;
 }
+// ffmpeg's metadata print: "frame:N pts:P pts_time:T" then "lavfi.scene_score=S", per frame.
+export function parseScores(text) {
+  const rows = [];
+  let t = null;
+  for (const line of String(text).split('\n')) {
+    const m = /pts_time:(-?[\d.]+)/.exec(line);
+    if (m) t = Number(m[1]);
+    const s = /lavfi\.scene_score=([\d.]+)/.exec(line);
+    if (s && t !== null) rows.push({ t, s: Number(s[1]) });
+  }
+  return rows;
+}
+export async function detectCuts(file) {
+  try {
+    const { stdout } = await sh('ffmpeg', ['-nostdin', '-v', 'error', '-i', file, '-an', '-vf', "select='gte(scene,0)',metadata=print:key=lavfi.scene_score:file=-", '-f', 'null', '-'], { timeout: 300_000 });
+    return findCuts(parseScores(stdout));
+  } catch (e) { log('cuts', e.message); return []; }
+}
+// The parts a video is made in: one for each shot between its cuts, so every part is its own call and he wears the whole
+// outfit "from the very first frame" after every cut. A shot under MIN_PIECE (a flash, the last half second) joins its
+// shorter neighbour, and `joined` says so. For Seedance a shot over SEGMENT_MAX is split evenly (no cut in it to use).
+// `billed`: Seedance whole seconds, 4 at least (a 2 s part bills 4); Pruna whole seconds, at the same rate as before.
+export const MIN_PIECE = 1;
+export function pieces(duration, cuts = [], { route = 'seedance' } = {}) {
+  const d = r2(Math.min(Number(duration) || 0, MAX_SECONDS));
+  const at = [...new Set((cuts || []).map(Number).filter(c => c > 0.05 && c < d - 0.05))].sort((a, b) => a - b);
+  const shots = [0, ...at].map((start, k, list) => ({ start, end: k + 1 < list.length ? list[k + 1] : d }));
+  const joined = [];
+  for (;;) {
+    const short = shots.length > 1 ? shots.map((s, k) => ({ k, len: s.end - s.start })).filter(x => x.len < MIN_PIECE).sort((a, b) => a.len - b.len)[0] : null;
+    if (!short) break;
+    const { k } = short;
+    const len = x => x.end - x.start;
+    const into = !shots[k - 1] ? k + 1 : !shots[k + 1] ? k - 1 : len(shots[k - 1]) <= len(shots[k + 1]) ? k - 1 : k + 1;
+    joined.push({ at: into < k ? shots[k].start : shots[k].end, seconds: r2(short.len), side: into < k ? 'before' : 'after' });
+    const a = Math.min(k, into);
+    shots.splice(a, 2, { start: shots[a].start, end: shots[a + 1].end });
+  }
+  const out = [];
+  for (const s of shots) {
+    const len = s.end - s.start;
+    const n = route === 'seedance' ? Math.max(1, Math.ceil(len / SEGMENT_MAX - 1e-9)) : 1;
+    for (let i = 0; i < n; i += 1) {
+      const start = r3(s.start + (len * i) / n);
+      const end = i + 1 === n ? s.end : r3(s.start + (len * (i + 1)) / n);
+      out.push({ start, end, seconds: r2(end - start), billed: route === 'seedance' ? billedOf(end - start) : Math.ceil(end - start - 1e-9) });
+    }
+  }
+  return { pieces: out, cuts: at, joined: joined.sort((x, y) => x.at - y.at) };
+}
+const piecesOf = s => pieces(Number(json(s?.meta, {})?.duration_kept) || 0, json(s?.cuts, []) || [], { route: s?.route });
 const pruna = s => `${s} s × $${RATES.pruna.toFixed(2)}, Pruna at 720p`;
-// What each step costs. `kept` are what earlier tries already paid for (the anchor, Seedance parts by number): not paid again.
+const range = p => `${r1(p.start)}-${r1(p.end)} s`;
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+// What each step costs. `kept` are what earlier tries already paid for, not paid again: `anchor` (all the anchor pictures)
+// or `anchors` (one flag a part), and `parts` by number. With cuts the lines say the parts; `pieces`, `cuts`, `joined` and
+// `notes` give the same as data for the page.
 export function estimate(route, { duration = 0, cuts = [], kept = {} } = {}) {
   const s = Math.ceil(Math.min(duration, MAX_SECONDS) - 1e-9);
-  let lines;
-  if (route === 'photo') lines = [{ step: 'photo', what: 'the picture, Nano Banana Pro', usd: RATES.image }];
-  else if (route === 'animate') lines = [...(kept.anchor ? [] : [{ step: 'anchor', what: 'the anchor picture, Nano Banana Pro', usd: RATES.image }]), { step: 'video', what: `the video, ${pruna(s)}`, usd: s * RATES.pruna }];
-  else if (route === 'replace') lines = [{ step: 'video', what: `the video, ${pruna(s)}`, usd: s * RATES.pruna }];
-  else {
-    const parts = segments(Math.min(duration, MAX_SECONDS), cuts);
-    const todo = parts.filter((p, k) => !kept.parts?.[k + 1]);
+  if (route === 'photo') return { usd: RATES.image, lines: [{ step: 'photo', what: 'the picture, Nano Banana Pro', usd: RATES.image }], pieces: [], cuts: [], joined: [], notes: [] };
+  const split = pieces(duration, cuts, { route });
+  const parts = split.pieces.map((p, k) => ({ ...p, kept: Boolean(kept.parts?.[k + 1]), anchor: route === 'animate' ? Boolean(kept.anchor || kept.anchors?.[k]) : undefined }));
+  const many = parts.length > 1;
+  const todo = parts.filter(p => !p.kept);
+  const lines = [];
+  if (route === 'animate' || route === 'replace') {
+    const anchors = route === 'animate' ? parts.filter(p => !p.anchor).length : 0;
+    if (anchors) lines.push({ step: 'anchor', what: many ? `${anchors === parts.length ? anchors : `${anchors} of ${parts.length}`} anchor pictures, one for each part, Nano Banana Pro` : 'the anchor picture, Nano Banana Pro', usd: anchors * RATES.image });
+    if (todo.length) {
+      const secs = todo.map(p => p.billed);
+      lines.push({ step: 'video', what: many ? `the video in ${todo.length === parts.length ? parts.length : `${todo.length} of ${parts.length}`} parts (${todo.map(range).join(', ')}), ${secs.join(' + ')} s × $${RATES.pruna.toFixed(2)}, Pruna at 720p` : `the video, ${pruna(s)}`,
+        usd: secs.reduce((a, x) => a + x, 0) * RATES.pruna });
+    }
+  } else if (todo.length) {
     const billed = todo.reduce((a, p) => a + p.billed, 0);
-    lines = todo.length ? [{ step: 'video', what: `${todo.length} part${todo.length === 1 ? '' : 's'} of ${parts.length}, ${billed} s × $${RATES.seedance}, Seedance 2.0 Mini with the video as a reference, 720p`, usd: billed * RATES.seedance }] : [];
+    lines.push({ step: 'video', what: `${plural(todo.length, 'part')} of ${parts.length}${many ? ` (${todo.map(range).join(', ')}), ${todo.map(p => p.billed).join(' + ')}` : `, ${billed}`} s × $${RATES.seedance}, Seedance 2.0 Mini with the video as a reference, 720p`,
+      usd: billed * RATES.seedance });
   }
-  return { usd: sum(lines.map(l => l.usd)), lines: lines.map(l => ({ ...l, usd: r2(l.usd) })) };
+  const notes = [];
+  if (split.cuts.length) notes.push(`The video cuts at ${split.cuts.map(r1).join(', ')} s: each part is its own call, so he wears the whole outfit from the first frame after every cut.`);
+  for (const j of split.joined) notes.push(`The cut at ${r1(j.at)} s leaves ${j.seconds} s: it is made with the part ${j.side} it, as a part under ${MIN_PIECE} s is not made on its own.`);
+  const short = parts.filter(p => route === 'seedance' && p.billed - p.seconds >= 1);
+  if (short.length) notes.push(`Seedance makes 4 s at least: ${short.map(p => `the ${p.seconds} s part bills ${p.billed} s`).join(', ')}. The extra is cut off.`);
+  if (route === 'seedance' && split.cuts.length) {
+    const one = billedOf(Math.min(duration, SEGMENT_MAX));
+    if (Math.min(duration, MAX_SECONDS) <= SEGMENT_MAX) notes.push(`One call over the cuts would bill ${one} s (about $${(one * RATES.seedance).toFixed(2)}), but on 11 Oct the outfit did not carry over a cut that way.`);
+  }
+  return { usd: sum(lines.map(l => l.usd)), lines: lines.map(l => ({ ...l, usd: r2(l.usd) })), pieces: parts, cuts: split.cuts, joined: split.joined, notes };
 }
-const keptOf = s => ({ anchor: Boolean(json(s?.anchor, null)?.file), parts: json(s?.parts, {}) || {} });
-export const estimateOf = s => estimate(s.route, { duration: Number(json(s.meta, {})?.duration_kept) || 0, cuts: json(s.cuts, []) || [], kept: keptOf(s) });
+// The anchor pictures of a swap, one a part, matched to its parts by where they start (an anchor written before parts
+// existed is the first part's). The row keeps them as { file, frame, at, prompt, refs } of the first, plus `pieces`.
+function anchorList(s, parts = piecesOf(s).pieces) {
+  const a = json(s?.anchor, null);
+  if (!a) return parts.map(() => null);
+  const list = Array.isArray(a.pieces) ? a.pieces.filter(Boolean) : a.file ? [{ start: 0, file: a.file, frame: a.frame, at: a.at, prompt: a.prompt, refs: a.refs }] : [];
+  return parts.map(p => list.find(x => Math.abs(Number(x.start) - p.start) < 0.0005 && x.file && fs.existsSync(up(x.file))) || null);
+}
+export const anchorsOf = s => {
+  const parts = piecesOf(s).pieces;
+  return anchorList(s, parts).map((a, k) => (a ? { ...a, k, start: parts[k].start, end: parts[k].end } : null)).filter(Boolean);
+};
+function saveAnchors(id, list) {
+  const first = list.find(Boolean);
+  run('UPDATE character_swaps SET anchor = ? WHERE id = ?', first ? JSON.stringify({ file: first.file, frame: first.frame, at: first.at, prompt: first.prompt, refs: first.refs, pieces: list }) : null, id);
+}
+// The parts already made: a part counts when it is for the same stretch and route (and the same anchor picture), and its
+// file is still here. Seedance parts kept before parts had cuts are kept by their number, as then.
+function keptParts(s, parts = piecesOf(s).pieces, anchors = anchorList(s, parts)) {
+  const done = json(s?.parts, {}) || {};
+  return parts.map((p, k) => {
+    const v = done[k + 1];
+    const file = typeof v === 'string' ? (s.route === 'seedance' ? v : null)
+      : v && v.route === s.route && Math.abs(v.start - p.start) < 0.0005 && Math.abs(v.end - p.end) < 0.0005 && (s.route !== 'animate' || v.anchor === anchors[k]?.file) ? v.file : null;
+    return file && fs.existsSync(up(file)) ? file : null;
+  });
+}
+const keptOf = s => {
+  const parts = piecesOf(s).pieces;
+  const anchors = anchorList(s, parts);
+  return { anchor: anchors.every(Boolean), anchors: anchors.map(Boolean), parts: Object.fromEntries(keptParts(s, parts, anchors).map((f, k) => [k + 1, Boolean(f)])) };
+};
+// The estimate of a swap, with the length of the prompt its model gets (`prompt_chars`), and a warning above PROMPT_WARN
+// for a video model. The photo's prompt is the full sheet on purpose: no warning there.
+export function estimateOf(s) {
+  const est = estimate(s.route, { duration: Number(json(s.meta, {})?.duration_kept) || 0, cuts: json(s.cuts, []) || [], kept: keptOf(s) });
+  return { ...est, ...promptSize(s) };
+}
+export function promptSize(s) {
+  const c = characters.get(s?.character_id);
+  const plan = json(s?.plan, null);
+  if (!c || !plan || !s.route) return { prompt_chars: null, prompt_for: null, prompt_limit: PROMPT_WARN, prompt_warning: null };
+  const [model, text] = s.route === 'seedance' ? ['Seedance', seedancePrompt(c, plan)] : s.route === 'photo' ? ['Nano Banana', framePrompt(c, plan, { medium: 'photo', refs: refsFor(c, 'photo').length })]
+    : ['Pruna', videoInstruction(c, plan, s.route)];
+  const over = s.route !== 'photo' && text.length > PROMPT_WARN;
+  return { prompt_chars: text.length, prompt_for: model, prompt_limit: PROMPT_WARN,
+    prompt_warning: over ? `The prompt for ${model} is ${text.length.toLocaleString('en-US')} characters. Above about ${PROMPT_WARN.toLocaleString('en-US')} a video model drops details: on 11 Oct Fred lost his PS2 look and a dancer kept his own shirt.` : null };
+}
 
 // Every paid call is on its row (`calls`): what it was for, its model, its price and how it ended. This month's count for
 // the cap: a call that came back, or is running, counts in full; one that got no answer (a timeout, a server error, a
@@ -306,21 +442,18 @@ async function jpegUri(file, max = 1536) {
 const nearest = (ratios, w, h) => ratios.reduce((b, r) => { const v = x => { const [a, c] = x.split(':').map(Number); return a / c; }; return Math.abs(v(r) - w / h) < Math.abs(v(b) - w / h) ? r : b; });
 // One frame at `t`, full size and upright.
 const frameAt = (file, t, to) => sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', String(Math.max(0, t)), '-i', file, '-frames:v', '1', '-q:v', '2', to]);
-// The scene changes of a video (ffmpeg's scene score), for where its Seedance parts are cut.
-async function sceneCuts(file) {
-  try { return parseCuts((await sh('ffmpeg', ['-nostdin', '-hide_banner', '-i', file, '-vf', "select='gt(scene,0.3)',showinfo", '-f', 'null', '-'])).stderr).map(r2); } catch { return []; }
-}
-// The first frame that is not dark, within the first second: the anchor picture's moment.
-async function anchorTime(file) {
+// The first frame that is not dark, within the first second of a part (from `start`, `len` long): the anchor picture's
+// moment. Never before the part's start, so a part after a cut gets its own shot.
+async function anchorTime(file, start = 0, len = 1) {
   try {
-    const { stdout } = await sh('ffmpeg', ['-v', 'error', '-t', '1', '-i', file, '-vf', 'fps=10,scale=64:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-', '-f', 'null', '-']);
+    const { stdout } = await sh('ffmpeg', ['-v', 'error', ...(start ? ['-ss', String(start)] : []), '-t', String(Math.max(0.1, Math.min(1, len))), '-i', file, '-vf', 'fps=10,scale=64:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-', '-f', 'null', '-']);
     let t = 0;
     for (const line of String(stdout).split('\n')) {
       if (line.includes('pts_time:')) t = Number(line.split('pts_time:')[1].split(/\s/)[0]);
-      else if (line.includes('YAVG=') && Number(line.split('=')[1]) >= 20) return r1(t);
+      else if (line.includes('YAVG=') && Number(line.split('=')[1]) >= 20) return start ? r3(start + Math.max(0, t)) : r1(t);
     }
   } catch { /* the first frame */ }
-  return 0;
+  return start ? r3(start) : 0;
 }
 // The size the result is brought to here: 1080×1920 for a 9:16 source, else 1080 on the short side.
 export function finalSize(w, h) {
@@ -583,12 +716,13 @@ export async function prepare(id, { prompt } = {}) {
         await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', source, '-t', String(kept), '-vf', scale, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
           ...(meta.audio ? ['-c:a', 'aac', '-b:a', '160k'] : ['-an']), '-movflags', '+faststart', input], { timeout: 300_000 });
       } else input = up(s.input);
-      cuts = await sceneCuts(input);
+      stage(id, 'finding the cuts');
+      cuts = await detectCuts(input);
     }
     stage(id, 'Claude is writing the instructions');
     const images = (await production.pictureFor(input, media, kept)).map(i => ({ media_type: 'image/jpeg', data: i.data }));
     s = get(id);
-    const plan = await writeSwap({ character: c, media, duration: kept, prompt: s.prompt, images });
+    const plan = await writeSwap({ character: c, media, duration: kept, prompt: s.prompt, images, cuts: cuts.map(r1) });
     const route = routeFor({ media, realPerson: Boolean(s.real_person), prefer: s.prefer });
     run(`UPDATE character_swaps SET status = 'ready', stage = NULL, error = NULL, input = ?, media = ?, meta = ?, cuts = ?, plan = ?, route = ? WHERE id = ?`,
       path.basename(input), media, JSON.stringify({ ...meta, duration_kept: kept }), JSON.stringify(cuts), JSON.stringify(plan), route, id);
@@ -623,51 +757,69 @@ export function make(id, userId) {
   }
   readyToPay(s);
   const est = estimateOf(s);
-  const first = s.route === 'animate' && !keptOf(s).anchor ? est.lines.find(l => l.step === 'anchor').usd : est.usd;
+  const anchorsFirst = s.route === 'animate' && !keptOf(s).anchor;
+  const first = anchorsFirst ? sum(est.lines.filter(l => l.step === 'anchor').map(l => l.usd)) : est.usd;
   canSpend(est.usd, 'this');
   run(`UPDATE character_swaps SET status = 'running', stage = 'starting', error = NULL, suggest = NULL, estimate_usd = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, first, userId, id);
-  return s.route === 'animate' && !keptOf(s).anchor ? runAnchor(id) : runVideo(id);
+  return anchorsFirst ? runAnchor(id) : runVideo(id);
 }
-// The anchor's yes: the video, animated from it.
+// The anchor's yes: the video, animated from it (from each part's own anchor when the video has cuts).
 export function approveAnchor(id, userId) {
   const s = get(id);
   if (s?.status !== 'anchor') throw new Error('There is no anchor picture waiting for a yes.');
   readyToPay(s);
+  if (!keptOf(s).anchor) throw new Error('An anchor picture is missing: redo it first.');
   const usd = estimateOf(s).usd;
   canSpend(usd, 'the video', Number(s.estimate_usd) || 0);
   run(`UPDATE character_swaps SET status = 'running', stage = 'starting', estimate_usd = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, usd, userId, id);
   return runVideo(id);
 }
-// "Redo the anchor": a new picture, at its price; the video still waits for a yes.
-export function redoAnchor(id, userId) {
+// "Redo the anchor": a new picture at its price, for one part (`piece`, from 0) or for all of them; the video still waits
+// for a yes. The other parts' anchors are kept.
+export function redoAnchor(id, userId, { piece = null } = {}) {
   const s = get(id);
   if (s?.status !== 'anchor') throw new Error('There is no anchor picture waiting for a yes.');
   readyToPay(s);
-  canSpend(r2(RATES.image + estimateOf(s).usd), 'a new anchor picture and its video', Number(s.estimate_usd) || 0);
-  run(`UPDATE character_swaps SET status = 'running', stage = 'starting', anchor = NULL, estimate_usd = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, RATES.image, userId, id);
+  const parts = piecesOf(s).pieces;
+  const list = anchorList(s, parts);
+  const which = piece === null || piece === undefined || piece === '' ? parts.map((p, k) => k) : [Number(piece)];
+  if (which.some(k => !Number.isInteger(k) || k < 0 || k >= parts.length)) throw new Error('There is no such part.');
+  const usd = r2(RATES.image * which.length);
+  canSpend(r2(usd + estimateOf(s).usd), which.length > 1 ? 'new anchor pictures and the video' : 'a new anchor picture and its video', Number(s.estimate_usd) || 0);
+  for (const k of which) list[k] = null;
+  saveAnchors(id, list);
+  run(`UPDATE character_swaps SET status = 'running', stage = 'starting', estimate_usd = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, usd, userId, id);
   return runAnchor(id);
 }
 
+// The anchor pictures still missing, one a part: Nano Banana Pro with the part's first frame that is not dark and his
+// approved pictures. Each one is kept as soon as it comes back, so a failure later does not lose it.
 async function runAnchor(id) {
   try {
     const s = get(id);
     const c = characters.get(s.character_id);
     const plan = json(s.plan);
     const source = up(s.file);
-    stage(id, 'making the anchor picture');
-    const at = await anchorTime(up(s.input));
-    const frame = path.join(UPLOAD_DIR, `swap-${id}-frame-${hex()}.jpg`);
-    await frameAt(source, at, frame);
-    const m = await production.probe(frame);
+    const parts = piecesOf(s).pieces;
+    const list = anchorList(s, parts);
     const refs = refsFor(c, 'animate');
-    const prompt = framePrompt(c, plan, { refs: refs.length });
-    const out = await paid(id, { step: 'anchor', model: MODELS.nano, usd: RATES.image, kind: 'image', timeoutMs: 300_000,
-      input: { prompt, aspect_ratio: nearest(NANO_RATIOS, m.width, m.height), image_size: '2K', output_format: 'jpg', image_input: [await jpegUri(frame, 2560), ...(await Promise.all(refs.map(r => jpegUri(r.path))))] } });
-    const file = `swap-${id}-anchor-${hex()}.jpg`;
-    fs.writeFileSync(up(file), out.bytes);
-    const after = get(id);
-    run(`UPDATE character_swaps SET status = 'anchor', stage = NULL, anchor = ?, estimate_usd = ? WHERE id = ?`,
-      JSON.stringify({ file, frame: path.basename(frame), at, prompt, refs: refs.map(r => r.file) }), estimateOf({ ...after, anchor: JSON.stringify({ file }) }).usd, id);
+    const images = await Promise.all(refs.map(r => jpegUri(r.path)));
+    for (const [k, p] of parts.entries()) {
+      if (list[k]) continue;
+      stage(id, parts.length > 1 ? `making the anchor picture for part ${k + 1} of ${parts.length}` : 'making the anchor picture');
+      const at = await anchorTime(up(s.input), p.start, p.end - p.start);
+      const frame = path.join(UPLOAD_DIR, `swap-${id}-frame-${hex()}.jpg`);
+      await frameAt(source, at, frame);
+      const m = await production.probe(frame);
+      const prompt = framePrompt(c, plan, { refs: refs.length, later: k > 0 });
+      const out = await paid(id, { step: parts.length > 1 ? `anchor ${k + 1}` : 'anchor', model: MODELS.nano, usd: RATES.image, kind: 'image', timeoutMs: 300_000,
+        input: { prompt, aspect_ratio: nearest(NANO_RATIOS, m.width, m.height), image_size: '2K', output_format: 'jpg', image_input: [await jpegUri(frame, 2560), ...images] } });
+      const file = `swap-${id}-anchor-${hex()}.jpg`;
+      fs.writeFileSync(up(file), out.bytes);
+      list[k] = { start: p.start, end: p.end, file, frame: path.basename(frame), at, prompt, refs: refs.map(r => r.file) };
+      saveAnchors(id, list);
+    }
+    run(`UPDATE character_swaps SET status = 'anchor', stage = NULL, estimate_usd = ? WHERE id = ?`, estimateOf(get(id)).usd, id);
   } catch (e) { fail(id, e); }
 }
 
@@ -681,51 +833,86 @@ async function runVideo(id) {
     const input = up(s.input);
     const raw = path.join(UPLOAD_DIR, `swap-${id}-raw-${hex()}.mp4`);
     const prompts = {};
+    const parts = piecesOf(s).pieces;
+    const anchors = anchorList(s, parts);
+    const made = keptParts(s, parts, anchors);
+    const record = () => run('UPDATE character_swaps SET parts = ? WHERE id = ?', JSON.stringify(Object.fromEntries(made.map((file, k) => [k + 1, file ? { file, start: parts[k].start, end: parts[k].end, route: s.route, ...(s.route === 'animate' ? { anchor: anchors[k]?.file } : {}) } : null]).filter(([, v]) => v))), id);
+    // One part of the video, cut here: from its first frame to its end, held on its last frame up to `hold` seconds.
+    const cutPart = async (p, k, { sound, hold = 0 }) => {
+      const seg = path.join(os.tmpdir(), `swap-${id}-seg-${k + 1}-${hex()}.mp4`);
+      await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', String(p.start), '-t', String(r3(p.end - p.start)), '-i', input, ...(hold > 0.04 ? ['-vf', `tpad=stop_mode=clone:stop_duration=${r3(hold)}`] : []),
+        ...(sound && !(hold > 0.04) ? ['-c:a', 'aac', '-b:a', '160k'] : ['-an']), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', seg]);
+      return seg;
+    };
     if (s.route === 'seedance') {
-      const meta = json(s.meta, {});
-      const parts = segments(Number(meta.duration_kept), json(s.cuts, []) || []);
-      const done = json(s.parts, {}) || {};
       const refs = refsFor(c, 'seedance');
       const images = await Promise.all(refs.map(r => jpegUri(r.path)));
       prompts.seedance = seedancePrompt(c, plan);
       for (const [k, p] of parts.entries()) {
-        if (done[k + 1] && fs.existsSync(up(done[k + 1]))) continue;
+        if (made[k]) continue;
         stage(id, `making part ${k + 1} of ${parts.length}`);
-        const seg = path.join(os.tmpdir(), `swap-${id}-seg-${k + 1}-${hex()}.mp4`);
+        // The reference lasts what the call bills (a 2 s part bills 4 s): held on its last frame, so the model has nothing
+        // to stretch and its first seconds follow the part; the rest is cut off when the parts are joined.
+        const seg = await cutPart(p, k, { sound: false, hold: p.billed - (p.end - p.start) });
         try {
-          await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', String(p.start), '-t', String(r2(p.end - p.start)), '-i', input, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', seg]);
           const m = await production.probe(seg);
           const out = await hosted(seg, url => paid(id, { step: `part ${k + 1}`, model: MODELS.seedance, usd: p.billed * RATES.seedance, kind: 'video', timeoutMs: 900_000,
             input: { prompt: prompts.seedance, duration: p.billed, resolution: '720p', aspect_ratio: nearest(SEEDANCE_RATIOS, m.width, m.height), fps: 24, camera_fixed: false,
               generate_audio: false, watermark: false, use_virtual_avatar: true, reference_video: url, reference_images: images } }));
-          const file = `swap-${id}-part-${k + 1}-${hex()}.mp4`;
-          fs.writeFileSync(up(file), out.bytes);
-          done[k + 1] = file;
-          run('UPDATE character_swaps SET parts = ? WHERE id = ?', JSON.stringify(done), id);
+          made[k] = `swap-${id}-part-${k + 1}-${hex()}.mp4`;
+          fs.writeFileSync(up(made[k]), out.bytes);
+          record();
         } finally { fs.rmSync(seg, { force: true }); }
       }
-      stage(id, 'joining the parts');
-      const { width, height } = await production.probe(up(done[1]));
-      const inputs = parts.flatMap((p, k) => ['-i', up(done[k + 1])]);
-      const chains = parts.map((p, k) => `[${k}:v]trim=0:${r2(p.end - p.start)},setpts=PTS-STARTPTS,scale=${width}:${height},fps=30,setsar=1[v${k}]`).join(';');
-      await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...inputs, '-filter_complex', `${chains};${parts.map((p, k) => `[v${k}]`).join('')}concat=n=${parts.length}:v=1:a=0[v]`,
-        '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p', raw], { timeout: 300_000 });
+      stage(id, parts.length > 1 ? 'joining the parts' : 'trimming it');
+      await joinParts(parts, made.map(up), raw);
     } else {
-      const anchor = json(s.anchor, null);
-      const inline = sizeOf(input) <= INLINE_MAX_BYTES;
       const refs = s.route === 'replace' ? refsFor(c, 'replace') : [];
+      const images = s.route === 'replace' ? await Promise.all(refs.map(r => jpegUri(r.path))) : null;
       prompts.instruction = videoInstruction(c, plan, s.route);
-      const base = { resolution: '720p', save_audio: true, instruction_prompt: prompts.instruction,
-        ...(s.route === 'animate' ? { image: await jpegUri(up(anchor.file)) } : { images: await Promise.all(refs.map(r => jpegUri(r.path))) }) };
-      stage(id, `making the video with ${ROUTES[s.route].short}${inline ? '' : ' (sent as a temporary link)'}`);
-      const call = video => paid(id, { step: 'video', model: MODELS[s.route], usd: Math.ceil(Number(json(s.meta, {}).duration_kept) - 1e-9) * RATES.pruna, kind: 'video', timeoutMs: 1_200_000, input: { video, ...base } });
-      const out = inline ? await call(`data:video/mp4;base64,${fs.readFileSync(input).toString('base64')}`) : await hosted(input, call);
-      fs.writeFileSync(raw, out.bytes);
+      const send = async (file, p, k) => {
+        const inline = sizeOf(file) <= INLINE_MAX_BYTES;
+        const base = { resolution: '720p', save_audio: true, instruction_prompt: prompts.instruction, ...(s.route === 'animate' ? { image: await jpegUri(up(anchors[k].file)) } : { images }) };
+        const call = video => paid(id, { step: parts.length > 1 ? `part ${k + 1}` : 'video', model: MODELS[s.route], usd: p.billed * RATES.pruna, kind: 'video', timeoutMs: 1_200_000, input: { video, ...base } });
+        stage(id, `making ${parts.length > 1 ? `part ${k + 1} of ${parts.length}` : 'the video'} with ${ROUTES[s.route].short}${inline ? '' : ' (sent as a temporary link)'}`);
+        return inline ? call(`data:video/mp4;base64,${fs.readFileSync(file).toString('base64')}`) : hosted(file, call);
+      };
+      if (s.route === 'animate' && anchors.some(a => !a)) throw new Error('An anchor picture is missing: make it again.');
+      if (parts.length === 1) {
+        // No cut: the whole video in one call, as before.
+        fs.writeFileSync(raw, (await send(input, parts[0], 0)).bytes);
+      } else {
+        for (const [k, p] of parts.entries()) {
+          if (made[k]) continue;
+          const seg = await cutPart(p, k, { sound: Boolean(json(s.meta, {}).audio) });
+          try {
+            const out = await send(seg, p, k);
+            made[k] = `swap-${id}-part-${k + 1}-${hex()}.mp4`;
+            fs.writeFileSync(up(made[k]), out.bytes);
+            record();
+          } finally { fs.rmSync(seg, { force: true }); }
+        }
+        stage(id, 'joining the parts');
+        await joinParts(parts, made.map(up), raw);
+      }
       if (s.route === 'replace') prompts.refs = refs.map(r => r.file);
+    }
+    if (s.route === 'animate') {
+      const used = anchors.filter(Boolean);
+      prompts.anchor = used[0]?.prompt;
+      if (used.length > 1) prompts.anchor_after_cut = used[1].prompt;
     }
     run('UPDATE character_swaps SET raw = ? WHERE id = ?', path.basename(raw), id);
     await finishVideo(id, raw, prompts);
   } catch (e) { fail(id, e); }
+}
+
+// The parts back in one video: each trimmed to its own length (a model's extra seconds cut off), at one size and 30 fps.
+async function joinParts(parts, files, out) {
+  const { width, height } = await production.probe(files[0]);
+  const chains = parts.map((p, k) => `[${k}:v]trim=0:${r3(p.end - p.start)},setpts=PTS-STARTPTS,scale=${width}:${height},fps=30,setsar=1[v${k}]`).join(';');
+  await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...files.flatMap(f => ['-i', f]), '-filter_complex', `${chains};${parts.map((p, k) => `[v${k}]`).join('')}concat=n=${parts.length}:v=1:a=0[v]`,
+    '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p', out], { timeout: 300_000 });
 }
 
 async function runPhoto(id, s, c, plan) {
@@ -781,17 +968,26 @@ async function finishVideo(id, raw, prompts) {
   const a = await cropShare(input, src.width, src.height);
   const b = await cropShare(up(result), size.width, size.height);
   if (a.x - b.x > 0.03 || a.y - b.y > 0.03) hints.push({ what: 'Black bars: the result is narrower than the original.', fix: 'Make it again at 720p; Pruna at 1080p gave two black bars on the dance.' });
-  try {
-    const later = Math.min(1, kept / 2);
-    const d0 = distance(await colours(input, 0), await colours(up(result), 0));
-    const d1 = distance(await colours(input, later), await colours(up(result), later));
-    if (d1 > 0.03 && d0 < d1 * 0.35) hints.push({ what: 'The first frames may still show the original person or clothes: the start barely changed while later frames did.', fix: 'Look at the start strip. If so, make it again; the instruction already says "from the very first frame".' });
-  } catch (e) { log(id, 'first frames', e.message); }
+  // The first frames of the video, and of each part after a cut: still the original person or clothes there?
+  for (const p of piecesOf(s).pieces) {
+    try {
+      const at = p.start ? r3(p.start + 0.05) : 0;
+      const later = r3(p.start + Math.min(1, (p.end - p.start) / 2));
+      const d0 = distance(await colours(input, at), await colours(up(result), at));
+      const d1 = distance(await colours(input, later), await colours(up(result), later));
+      if (d1 > 0.03 && d0 < d1 * 0.35) {
+        hints.push(p.start ? { what: `After the cut at ${r1(p.start)} s the first frames may still show the original person or clothes: that start barely changed while later frames did.`, fix: 'Watch that moment next to the original. If so, make that part again; its call already says "from the very first frame".' }
+          : { what: 'The first frames may still show the original person or clothes: the start barely changed while later frames did.', fix: 'Look at the start strip. If so, make it again; the instruction already says "from the very first frame".' });
+      }
+    } catch (e) { log(id, 'first frames', e.message); }
+  }
   if (align.score < 0.3) hints.push({ what: `The result's moves follow the original only loosely (motion match ${align.score}).`, fix: 'Watch it next to the original before using it.' });
   stage(id, 'putting it next to the original');
   const compare = `swap-${id}-compare-${hex()}.jpg`;
   const startStrip = `swap-${id}-start-${hex()}.jpg`;
-  await sideBySide([input, up(result)], [0, 0.5, kept * 0.25, kept * 0.5, kept * 0.9].map(r1), up(compare));
+  // With cuts, a moment from each part (just after its cut), where a dancer's own clothes would show.
+  const after = piecesOf(s).pieces.slice(1).map(p => p.start + Math.min(0.4, (p.end - p.start) / 2));
+  await sideBySide([input, up(result)], (after.length ? [0.5, ...after.slice(0, 5)] : [0, 0.5, kept * 0.25, kept * 0.5, kept * 0.9]).map(t => r2(Math.min(t, kept - 0.05))), up(compare));
   await sideBySide([input, up(result)], [0, 0.2, 0.4, 0.7, 1.0].filter(t => t < kept), up(startStrip));
   const status = hints.length && ['pass', 'info'].includes(checked.status) ? 'warn' : checked.status;
   stage(id, 'checking whether the camera stands still');
@@ -812,6 +1008,10 @@ function done(id, { result, compare, startStrip = null, qa: checked, prompts, ba
     request: s.prompt, instructions: json(s.plan, {}), route: s.route, provider: 'cloudflare-workers-ai',
     models: [...new Set(calls.filter(x => x.outcome === 'done').map(x => x.model))], resolution: s.media === 'photo' ? '2K' : '720p, upscaled here',
     prompts, calls, estimate_usd: s.estimate_usd, paid_usd: s.paid_usd,
+    ...(s.media === 'photo' ? {} : (() => {
+      const split = piecesOf(s);
+      return { cuts: split.cuts, parts: split.pieces.map(p => ({ start: p.start, end: p.end, billed_s: p.billed })), ...(split.joined.length ? { joined: split.joined } : {}) };
+    })()),
     audio: s.media === 'photo' ? null : json(s.meta, {}).audio ? `the original sound from t=0${checked.align?.applied ? `, moved ${checked.align.applied} s to the picture` : ''}` : 'none (the source has none)',
     output_sha256: crypto.createHash('sha256').update(bytes).digest('hex'), qa_status: checked.status,
     ...(s.media === 'photo' ? {} : { background: 'generated' }),
@@ -891,6 +1091,8 @@ export function backgroundOffer(s) {
   if (s?.status !== 'done' || s.media !== 'video' || !s.raw) return { offered: false };
   const bg = backgroundOf(s);
   if (!fs.existsSync(up(s.raw)) || !fs.existsSync(up(s.input))) return { offered: false, reason: 'The videos it needs are no longer on this machine.' };
+  const cuts = json(s.cuts, []) || [];
+  if (cuts.length) return { offered: false, reason: `Not offered for this video: it cuts at ${cuts.map(r1).join(', ')} s. The original street can only be kept when the phone stands still for the whole clip.` };
   if (!bg.check) return { offered: false, checking: true };
   if (!bg.check.fixed) return { offered: false, reason: `Not offered for this video: ${bg.check.reason}. The original street can only be kept when the phone stands still for the whole clip.` };
   return { offered: true, estimate: backgroundEstimate(s), ready: backgroundReadiness() };
