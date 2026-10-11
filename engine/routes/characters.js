@@ -3,7 +3,8 @@
 // The sheets are written by vetto-brand, and Dumitru approves the pictures there: nothing here changes them.
 // "Put our character in" (lib/character-swap.js): the panel on a Radar save, a clip, a piece or an upload (swapPanel), and
 // the swap's own page, /characters/swaps/<id>: the instructions, the route, the cost and "Make it · $X", the anchor
-// picture to approve, then the result next to the original with its checks and its manifest.
+// picture to approve, then the result next to the original with its checks and its manifest, and under it the optional
+// "Real background" (lib/real-background.js): the original street kept under him, with its cost before the click.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -147,14 +148,15 @@ charactersRouter.get('/swap-tmp/:name', (req, res) => {
 
 // A swap's files, by what they are.
 const FILES = { source: s => s.file, input: s => s.input, anchor: s => json(s.anchor, null)?.file, frame: s => json(s.anchor, null)?.frame, result: s => s.result,
-  compare: s => s.compare, start: s => s.start_strip };
+  compare: s => s.compare, start: s => s.start_strip, real: s => swap.backgroundOf(s).result, 'real-compare': s => swap.backgroundOf(s).compare, sides: s => swap.backgroundOf(s).sides };
 charactersRouter.get('/characters/swaps/:id/file/:what', requireUser, (req, res) => {
   const s = swap.get(req.params.id);
   if (!s) return res.status(404).send('Not found.');
-  if (req.params.what === 'manifest') {
-    if (!s.manifest) return res.status(404).send('Not found.');
-    res.set('Content-Disposition', `attachment; filename="swap-${s.id}-manifest.json"`);
-    return res.type('application/json').send(JSON.stringify(json(s.manifest, {}), null, 2));
+  if (['manifest', 'real-manifest'].includes(req.params.what)) {
+    const manifest = req.params.what === 'manifest' ? json(s.manifest, null) : swap.backgroundOf(s).manifest;
+    if (!manifest) return res.status(404).send('Not found.');
+    res.set('Content-Disposition', `attachment; filename="swap-${s.id}-${req.params.what}.json"`);
+    return res.type('application/json').send(JSON.stringify(manifest, null, 2));
   }
   const name = FILES[req.params.what]?.(s);
   const file = name ? path.join(UPLOAD_DIR, path.basename(name)) : null;
@@ -163,7 +165,7 @@ charactersRouter.get('/characters/swaps/:id/file/:what', requireUser, (req, res)
   res.sendFile(file, { dotfiles: 'allow' });
 });
 
-const media = (s, what, alt) => (s.media === 'photo' || ['anchor', 'frame', 'compare', 'start'].includes(what)
+const media = (s, what, alt) => (s.media === 'photo' || ['anchor', 'frame', 'compare', 'start', 'real-compare'].includes(what)
   ? html`<img src="/characters/swaps/${s.id}/file/${what}" alt="${alt}" loading="lazy">`
   : html`<video src="/characters/swaps/${s.id}/file/${what}" controls playsinline preload="metadata"></video>`);
 
@@ -180,9 +182,9 @@ function swapPage(req, s) {
   const steps = s.route === 'animate' ? ['Instructions', 'Anchor picture', 'Video', 'Check'] : ['Instructions', s.media === 'photo' ? 'Picture' : 'Video', 'Check'];
   const at = { preparing: 0, ready: 1, refused: 1, error: s.plan ? 1 : 0, running: s.route === 'animate' && !json(s.anchor, null)?.file ? 1 : steps.length - 2, anchor: 2, done: steps.length }[s.status] ?? 0;
   const spent = production.monthSpent();
-  const approve = (action, label, cost, extra = '') => (!admin ? html`<p class="small muted">Dumitru approves the spend and makes it.</p>`
+  const approve = (action, label, cost, extra = '', setUp = ready) => (!admin ? html`<p class="small muted">Dumitru approves the spend and makes it.</p>`
     : !own ? html`<p class="small muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
-    : !ready.ok ? html`<p class="small warn-text">${ready.reason}</p>`
+    : !setUp.ok ? html`<p class="small warn-text">${setUp.reason}</p>`
     : html`<form method="post" action="${action}" class="stack">${extra}
         <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve spending about ${usd(cost)} from the Cloudflare credits</label>
         <button class="primary">${label} · ${usd(cost)}</button></form>`);
@@ -245,14 +247,62 @@ function swapPage(req, s) {
     <figure class="swap-wide">${media(s, 'compare', 'The original over the result, at the same moments')}<figcaption class="small">Top: the original. Bottom: with ${name}. Same moments.</figcaption></figure>
     ${s.start_strip ? html`<figure class="swap-wide">${media(s, 'start', 'The first second')}<figcaption class="small">The first second, where the old clothes can stay.</figcaption></figure>` : ''}
     <p class="small muted">AI: yes · human review: pending · <a href="/characters/swaps/${s.id}/file/manifest">the manifest</a></p></section>` : ''}
+  ${realBackground(s, { name, approve, spent })}
   ${calls.length ? html`<section class="card small"><h2>Paid calls</h2><ul class="plain">${calls.map(x => html`<li>${x.step}: ${x.model}, about ${usd(x.usd)}, ${OUTCOME[x.outcome] || x.outcome}</li>`)}</ul>
     <p class="muted">Paid so far: about ${usd(s.paid_usd)} at published rates. The real figure is in the Cloudflare dashboard.</p></section>` : ''}`;
-  return page(req, `${name} in a ${s.media || 'video'}`, body, { refresh: ['preparing', 'running'].includes(s.status) ? 4 : 0 });
+  const bg = swap.backgroundOf(s);
+  const waiting = ['preparing', 'running'].includes(s.status) || bg.status === 'running' || (s.status === 'done' && s.media === 'video' && !bg.check);
+  return page(req, `${name} in a ${s.media || 'video'}`, body, { refresh: waiting ? 4 : 0 });
+}
+
+// "Real background": offered on a finished video when the camera stands still. The cost before the click, Dumitru's yes,
+// then the three side by side (the original, without, with), the checks in numbers, and both versions kept.
+const checkChip = x => chip(x.status === 'pass' ? 'ok' : x.status === 'fail' ? 'bad' : x.status === 'warn' ? 'warn' : '', x.name);
+function realBackground(s, { name, approve, spent }) {
+  if (s.status !== 'done' || s.media !== 'video') return '';
+  const bg = swap.backgroundOf(s);
+  const offer = swap.backgroundOffer(s);
+  const what = html`<p class="small muted">The model redraws the whole background, and that is what shows as AI. This keeps the original street or room, frame by frame, and puts only ${name} over it. The result above stays: you get both, next to each other, and choose.</p>`;
+  let inner;
+  if (bg.status === 'running') {
+    inner = html`${working({ step: bg.stage || '', since: bg.approved_at, cost: bg.estimate_usd, label: 'Keeping the real background' })}`;
+  } else if (bg.status === 'done') {
+    const checks = bg.qa || {};
+    inner = html`<div class="swap-pair trio"><figure>${media(s, 'input', 'The original')}<figcaption class="small">The original</figcaption></figure>
+        <figure>${media(s, 'result', `${name}, the background redrawn`)}<figcaption class="small">Without: the model's background</figcaption></figure>
+        <figure>${media(s, 'real', `${name} on the original street`)}<figcaption class="small">With: the original street</figcaption></figure></div>
+      <p><a class="button" href="/characters/swaps/${s.id}/file/real?download=1">Download this version</a>
+        ${bg.production_id ? html`<a class="button" href="/productions/${bg.production_id}">Open the piece #${bg.production_id}</a>`
+        : html`<form method="post" action="/characters/swaps/${s.id}/piece" class="inline"><input type="hidden" name="version" value="real"><button class="primary">Make a piece from this version</button></form>`}</p>
+      <h3>Checks</h3>${checks.hints?.length ? html`<ul class="small">${checks.hints.map(h => html`<li><b>${h.what}</b> ${h.fix}</li>`)}</ul>` : html`<p class="small">No technical hint.</p>`}
+      <ul class="plain small">${(checks.checks || []).map(x => html`<li>${checkChip(x)} ${x.note}</li>`)}</ul>
+      <figure class="swap-wide">${media(s, 'real-compare', 'The original, without and with the real background, at the same moments')}<figcaption class="small">Top: the original. Middle: without. Bottom: with the original street. Same moments.</figcaption></figure>
+      ${bg.sides ? html`<figure class="swap-wide"><video src="/characters/swaps/${s.id}/file/sides" controls playsinline preload="metadata"></video><figcaption class="small">The three playing together, with the sound.</figcaption></figure>` : ''}
+      <p class="small muted">AI: yes · human review: pending · <a href="/characters/swaps/${s.id}/file/real-manifest">its manifest</a></p>`;
+  } else if (offer.checking) {
+    inner = html`<p class="small muted">Checking whether the camera stands still (free).</p>`;
+  } else if (!offer.offered) {
+    inner = offer.reason ? html`<p class="small muted">${offer.reason}</p>` : '';
+  } else {
+    const est = offer.estimate;
+    inner = html`${what}
+      ${bg.error ? html`<p class="small warn-text">${bg.status === 'refused' ? '' : 'It stopped: '}${errorText(bg.error)}</p>` : ''}
+      <ul class="plain small">${est.lines.map(l => html`<li>${l.what}: ${usd(l.usd)}</li>`)}</ul>
+      ${est.kept.original ? html`<p class="small muted">The cut-out of the original is paid already and kept.</p>` : ''}
+      ${!est.lines.length ? html`<p class="small muted">Both cut-outs are kept: putting it together again is free.</p>` : ''}
+      <p class="small muted">Then, free on this machine: the clean street, ${name} over it, the original sound, the checks. Still AI: his face and body; his colours are not relit to the street.</p>
+      <p class="small muted">This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} production cap.</p>
+      ${approve(`/characters/swaps/${s.id}/background`, 'Keep the real background', est.usd, '', offer.ready)}`;
+  }
+  if (!inner) return '';
+  return html`<section class="card" id="real-background"><h2>Real background</h2>${inner}</section>`;
 }
 
 charactersRouter.get('/characters/swaps/:id', requireUser, (req, res, next) => {
   const s = swap.get(req.params.id);
   if (!s) return next();
+  // A video finished before the real background existed: its free camera check, once.
+  if (s.status === 'done' && s.media === 'video' && !swap.backgroundOf(s).check && !swap.checkingCamera(s.id)) spawn(swap.checkCamera(s.id));
   res.send(swapPage(req, s));
 });
 const backTo = (res, id, msg, bad = false, hash = '') => res.redirect(`/characters/swaps/${id}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}${hash}`);
@@ -287,10 +337,15 @@ charactersRouter.post('/characters/swaps/:id/anchor/redo', requireUser, requireA
   spawn(swap.redoAnchor(id, req.user.id));
   return 'Making a new anchor picture.';
 }));
+charactersRouter.post('/characters/swaps/:id/background', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {
+  confirmed(req);
+  spawn(swap.makeBackground(id, req.user.id));
+  return 'Keeping the real background. The page updates by itself.';
+}));
 charactersRouter.post('/characters/swaps/:id/piece', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {
-    const pid = await swap.makePiece(id, req.user.id);
+    const pid = await swap.makePiece(id, req.user.id, { version: req.body?.version === 'real' ? 'real' : 'model' });
     spawn(production.runUpload(pid));
     res.redirect(`/productions/${pid}?ok=${encodeURIComponent('A piece from it: Claude is writing the words, then it renders. It is marked AI.')}`);
   } catch (e) { backTo(res, id, e.message, true); }

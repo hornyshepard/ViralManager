@@ -39,5 +39,9 @@ ul.plain { margin: 0; padding-left: 1.1em; }
 .swap-pair figure, .swap-wide { margin: 0; display: grid; gap: var(--s1); }
 .swap-pair video, .swap-pair img { width: 100%; max-height: 560px; object-fit: contain; border-radius: var(--r-sm); background: var(--surface-2); }
 .swap-wide img { width: 100%; height: auto; border-radius: var(--r-sm); }
+/* The real background: the original, without it and with it, side by side; on a phone, the original on top and the two versions under it. */
+.swap-pair.trio { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.swap-wide video { width: 100%; height: auto; border-radius: var(--r-sm); background: var(--surface-2); }
+@media (max-width: 560px) { .swap-pair.trio { grid-template-columns: repeat(2, minmax(0, 1fr)); } .swap-pair.trio figure:first-child { grid-column: 1 / -1; } .swap-pair.trio figure:first-child video { max-height: 280px; } }
 form.inline { display: inline; }
 form.stack { display: grid; gap: var(--s2); justify-items: start; margin: var(--s2) 0; }
