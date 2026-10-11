@@ -211,13 +211,14 @@ test('/characters: the cards, one sheet with its pictures and the pieces made wi
   assert.equal(list.status, 200);
   assert.match(list.text, /Fred May/);
   assert.match(list.text, /Frank Mey/);
-  assert.match(list.text, /2 of 3 pictures approved · 1 piece</);
-  assert.match(list.text, /Draft/);
+  assert.match(list.text, /1 piece made with him</);
+  assert.match(list.text, /To check/);
   const one = await get('/characters/fred-may');
-  assert.match(one.text, /2 of 3 approved\. Only approved pictures reach a model, and by default only those that say who he is \(2\)/);
+  assert.match(one.text, /2 of 3 pictures approved · 2 in every frame/);
   assert.match(one.text, /In every frame/);
   assert.match(one.text, /Not approved/);
-  assert.match(one.text, new RegExp(`href="/productions/${id}">#${id} Fridge with Fred`));
+  assert.match(one.text, new RegExp(`href="/productions/${id}">`));
+  assert.match(one.text, new RegExp(`<h3>#${id} Fridge with Fred</h3>`));
   assert.match(one.text, /write "with Fred May" in the plan chat or a remix/);
   const frank = await get('/characters/frank-mey');
   assert.match(frank.text, /Check the sheet/);
@@ -268,8 +269,8 @@ test('/characters/<id> groups the reference sheets, with short names', async () 
   process.env.ENGINE_CHARACTERS_DIR = FULL_SHEET;
   try {
     const t = (await get('/characters/frank-mey')).text;
-    assert.match(t, /16 of 16 approved\. Only approved pictures reach a model, and by default only those that say who he is \(4\)/);
-    assert.match(t, /<h3>Reference sheets<\/h3>/);
+    assert.match(t, /All 16 pictures approved · 4 in every frame/);
+    assert.match(t, /<h3>Reference sheets <span class="count">13<\/span><\/h3>/);
     assert.match(t, /Emotions 2/);
     assert.match(t, /Body language/);
     assert.match(t, />Other</);

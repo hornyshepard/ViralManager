@@ -495,6 +495,7 @@ button:disabled, .button[aria-disabled="true"] { cursor: not-allowed; color: var
   /* a text button keeps its line; its 44 px tap area is drawn around it, never as padding on the text (review of B, #5) */
   button.link { position: relative; }
   button.link::after { content: ''; position: absolute; inset: -12px -4px; }
+  .flash-details summary { min-height: 44px; }
 }
 button.sticky { position: sticky; bottom: calc(var(--dock, 0px) + var(--g2)); align-self: flex-start; box-shadow: var(--shadow-2); }
 

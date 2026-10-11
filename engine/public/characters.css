@@ -20,20 +20,20 @@
 /* ---------------------------------------------------------------- one character: the sheet */
 a.crumb.back { display: inline-flex; align-items: center; gap: var(--g-half); min-height: 44px; margin: calc(-1 * var(--g2)) 0 var(--g1) calc(-1 * var(--g1)); padding: 0 var(--g1);
   border-radius: var(--r-pill); font: var(--t-14); color: var(--muted); text-decoration: none; }
-.hero { display: grid; grid-template-columns: 200px minmax(0, 1fr); grid-template-areas: "pic text" "pic acts"; gap: 0 var(--g4); align-items: end; margin: 0 0 var(--g6); }
-.hero .pic { grid-area: pic; aspect-ratio: 4 / 5; border-radius: var(--r); overflow: hidden; background: var(--sunken); box-shadow: var(--card-ring); }
-.hero .pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.hero .text { grid-area: text; min-width: 0; }
-.hero h1 { margin: 0; font: 300 40px/48px var(--font-display); letter-spacing: -0.01em; }
-.hero .look { margin: var(--g-half) 0 0; font: var(--t-16); color: var(--muted); }
-.hero .state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); margin: var(--g2) 0 0; font: var(--t-14); color: var(--muted); }
-.hero .acts { grid-area: acts; display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2); margin-top: var(--g3); }
-.hero .acts .sec { flex: 1 1 240px; }
+.char-hero { display: grid; grid-template-columns: 200px minmax(0, 1fr); grid-template-areas: "pic text" "pic acts"; gap: 0 var(--g4); align-items: end; margin: 0 0 var(--g6); }
+.char-hero .pic { grid-area: pic; aspect-ratio: 4 / 5; border-radius: var(--r); overflow: hidden; background: var(--sunken); box-shadow: var(--card-ring); }
+.char-hero .pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.char-hero .text { grid-area: text; min-width: 0; }
+.char-hero h1 { margin: 0; font: 300 40px/48px var(--font-display); letter-spacing: -0.01em; }
+.char-hero .look { margin: var(--g-half) 0 0; font: var(--t-16); color: var(--muted); }
+.char-hero .state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); margin: var(--g2) 0 0; font: var(--t-14); color: var(--muted); }
+.char-hero .acts { grid-area: acts; display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2); margin-top: var(--g3); }
+.char-hero .acts .sec { flex: 1 1 240px; }
 .sec { font: var(--t-14); color: var(--muted); margin: 0; }
 .warn-card { margin-bottom: var(--g4); border-color: var(--warn-bg); background: var(--warn-bg); }
 
 .section { margin: 0; }
-.section + .section, .hero + .section, .warn-card + .section { margin-top: var(--g6); }
+.section + .section, .char-hero + .section, .warn-card + .section { margin-top: var(--g6); }
 .sec-head { display: flex; align-items: center; gap: var(--g1); min-height: 32px; margin: 0 0 var(--g2); }
 .sec-head h2 { margin: 0; font: var(--t-20); display: flex; align-items: center; gap: var(--g1); }
 .sec-head.sub { margin-top: var(--g5); }
@@ -64,6 +64,8 @@ a.crumb.back { display: inline-flex; align-items: center; gap: var(--g-half); mi
 .pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--g4) var(--g3); max-width: 760px; margin: 0; padding: 0; list-style: none; }
 .piece { display: grid; gap: var(--g1); align-content: start; justify-items: start; min-width: 0; color: inherit; text-decoration: none; }
 .piece .frame { width: 100%; }
+.piece .frame.src-poster { opacity: .55; } /* not made yet: the source, quieter */
+.opts.who { width: min(100%, 480px); }
 .piece h3 { margin: 0; font: 500 14px/20px var(--font-body); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .frame-ico { display: grid; place-items: center; width: 100%; height: 100%; color: var(--muted); }
 .empty-s { display: grid; justify-items: start; gap: var(--g1); max-width: 560px; }
@@ -89,7 +91,8 @@ details.more[open] > summary .ico { transform: rotate(90deg); }
 .put-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2); }
 .put-head p { margin: var(--g1) 0 0; font: var(--t-14); color: var(--muted); max-width: var(--measure); }
 @media (max-width: 767px) { /* the focus bar names the page; the title stays for a screen reader */
-  body.focus .put-head .crumb, body.focus .put-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  body.focus .put-head .crumb { display: none; } /* × in the focus bar is the way out */
+  body.focus .put-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   body.focus .put-head { margin-bottom: var(--g3); }
 }
 
@@ -110,6 +113,11 @@ details.more[open] > summary .ico { transform: rotate(90deg); }
 .composer-turn { justify-items: stretch; }
 .composer { display: grid; gap: var(--g1); width: 100%; }
 .quick { display: flex; flex-wrap: wrap; gap: var(--g1); }
+@media (max-width: 767px) { /* one sideways row at the thumb, fading at the edge */
+  .quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: -4px; padding: 4px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
+  .quick::-webkit-scrollbar { display: none; }
+  .quick button { flex: none; }
+}
 .quick button { font-weight: 400; }
 .box { display: flex; align-items: flex-end; gap: var(--g1); padding: 6px 6px 6px var(--g2); border-radius: 26px; background: var(--white); box-shadow: var(--shadow-1), 0 0 0 1px var(--line-strong); }
 .box:focus-within { box-shadow: 0 0 0 1px var(--focus-ring), 0 0 0 4px oklch(48.3% 0.289 274.2 / .14); }
@@ -133,6 +141,8 @@ details.more[open] > summary .ico { transform: rotate(90deg); }
 .go-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2); }
 .go-row form { margin: 0; }
 .go-row details.more { flex: 0 1 auto; }
+.more-row { display: flex; flex-wrap: wrap; gap: 0 var(--g3); }
+.more-row details[open] { flex-basis: 100%; }
 .go-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); font: var(--t-12); color: var(--muted); }
 .go-meta .grow { flex: 1; }
 .go-meta .month { white-space: nowrap; }
@@ -182,6 +192,7 @@ textarea.ta { flex: 1 1 240px; min-height: 44px; max-height: 160px; padding: 10p
 .card.refused .way { display: grid; gap: var(--g-half); padding: var(--g2); border-radius: var(--r); background: var(--tint); }
 .card.refused .way b { font-weight: 500; color: var(--tint-ink); }
 .card.refused .way span { font: var(--t-14); }
+.card.refused .flash-details summary { color: var(--muted); } /* the provider's own words, for whoever looks into it */
 
 .earlier { margin-top: var(--g6); }
 .earlier h2 { font: 500 16px/24px var(--font-body); margin: 0 0 var(--g1); }
@@ -206,17 +217,20 @@ textarea.ta { flex: 1 1 240px; min-height: 44px; max-height: 160px; padding: 10p
   .pbtn:hover .frame::after { box-shadow: inset 0 0 0 2px var(--line-strong); }
 }
 
+/* a tick's whole line is its target on a touch screen */
+@media (pointer: coarse) { .put label.check, .swap-panel label.check { min-height: 44px; align-items: center; } .put label.check input { margin-top: 0; } }
+
 @media (max-width: 767px) {
   .chars { grid-template-columns: minmax(0, 1fr); gap: var(--g2); }
   .char-body { padding: var(--g2); }
   .char-pic, .char-name h2 a::after { aspect-ratio: 4 / 5; }
-  .hero { grid-template-columns: 112px minmax(0, 1fr); grid-template-areas: "pic text" "acts acts"; gap: var(--g2); align-items: center; margin-bottom: var(--g5); }
-  .hero h1 { font-size: 28px; line-height: 36px; }
-  .hero .look { font: var(--t-14); }
-  .hero .state { margin-top: var(--g1); }
-  .hero .acts { margin-top: 0; }
-  .hero .acts .button { flex: 1 1 100%; }
-  .section + .section, .hero + .section { margin-top: var(--g5); }
+  .char-hero { grid-template-columns: 112px minmax(0, 1fr); grid-template-areas: "pic text" "acts acts"; gap: var(--g2); align-items: center; margin-bottom: var(--g5); }
+  .char-hero h1 { font-size: 28px; line-height: 36px; }
+  .char-hero .look { font: var(--t-14); }
+  .char-hero .state { margin-top: var(--g1); }
+  .char-hero .acts { margin-top: 0; }
+  .char-hero .acts .button { flex: 1 1 100%; }
+  .section + .section, .char-hero + .section { margin-top: var(--g5); }
   /* two pictures a row; a wide sheet takes the row */
   .ref { width: calc(50% - var(--g1)); }
   .ref.wide { width: 100%; }

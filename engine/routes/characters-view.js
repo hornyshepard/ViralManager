@@ -104,7 +104,7 @@ export function outfitRows(text) {
   for (const p of parts) {
     const m = GARMENT.exec(p);
     if (!m) continue;
-    const words = p.slice(0, m.index + m[0].length).replace(/^(a|an|the|plain)\s+/i, '').replace(/^(a|an|the)\s+/i, '');
+    const words = p.slice(0, m.index + m[0].length).replace(/^((a|an|the|plain)\s+)+/i, '');
     if (rows.some(r => GARMENT.exec(r.text)?.[0].toLowerCase() === m[0].toLowerCase())) continue;
     rows.push({ text: cap(words), colour: COLOURS.find(([re]) => re.test(words))?.[1] || null });
   }
@@ -129,7 +129,8 @@ function madeWith(c, pieces) {
   const videoOf = id => { const out = json(one('SELECT outputs FROM productions WHERE id = ?', id)?.outputs, []) || []; const k = out.findIndex(o => o.kind === 'video'); return k >= 0 ? `/productions/${id}/file/${k}` : null; };
   return [
     ...swaps.filter(s => !s.production_id).map(s => ({ href: `/characters/swaps/${s.id}`, title: s.source_title || 'A video', when: s.created_at, chip: swapChip(s),
-      video: s.status === 'done' && s.media === 'video' ? `/characters/swaps/${s.id}/file/result` : null, image: s.status === 'done' && s.media === 'photo' ? `/characters/swaps/${s.id}/file/result` : null })),
+      video: s.status === 'done' && s.media === 'video' ? `/characters/swaps/${s.id}/file/result` : null, image: s.status === 'done' && s.media === 'photo' ? `/characters/swaps/${s.id}/file/result` : null,
+      source: s.status !== 'done' ? s : null })),
     ...pieces.map(p => ({ href: `/productions/${p.id}`, title: `#${p.id} ${p.title || 'Untitled'}`, when: p.created_at, chip: chip(...(PIECE[p.status] || ['', p.status])), video: videoOf(p.id), swap: fromSwap.has(p.id) })),
   ].sort((a, b) => String(b.when).localeCompare(String(a.when)));
 }
@@ -189,13 +190,14 @@ export function sheetPage(req, c, pieces) {
   const keep = c.must_keep.map(shortRule).filter(Boolean);
   const made = madeWith(c, pieces);
   const madeTile = m => html`<li><a class="piece" href="${m.href}">
-      <span class="frame">${m.video ? html`<video src="${m.video}#t=0.6" muted playsinline preload="metadata" aria-hidden="true" tabindex="-1"></video>` : m.image ? html`<img src="${m.image}" alt="" loading="lazy">` : html`<span class="frame-ico">${icon('film')}</span>`}</span>
+      ${m.source ? sourceFrame({ kind: m.source.source_kind, ref: m.source.source_ref, s: m.source, cls: 'src-poster' })
+      : html`<span class="frame">${m.video ? html`<video src="${m.video}#t=0.6" muted playsinline preload="metadata" aria-hidden="true" tabindex="-1"></video>` : m.image ? html`<img src="${m.image}" alt="" loading="lazy">` : html`<span class="frame-ico">${icon('film')}</span>`}</span>`}
       <h3>${m.title}</h3><span class="meta">${localTime(m.when)}</span>${m.chip}</a></li>`;
   const toCheck = c.refs.length - approved;
   const body = html`${css()}${tabs(BRAND_TABS, req.path)}
   <a class="crumb back" href="/characters">${icon('back', 's16')}Characters</a>
   ${flash(req)}
-  <section class="hero" aria-labelledby="h-name">
+  <section class="char-hero" aria-labelledby="h-name">
     <span class="pic">${pic ? html`<img src="${pictureUrl(c, pic, 480)}" srcset="${pictureUrl(c, pic, 480)} 480w, ${pictureUrl(c, pic, 960)} 960w" sizes="(max-width: 767px) 112px, 200px" alt="${c.name}: ${lookLong(c.look)}" width="480" height="600">` : ''}</span>
     <div class="text"><h1 id="h-name">${c.name}</h1><p class="look">${lookLong(c.look)}</p>
       <p class="state">${stateChip(c)}<span>${approved === c.refs.length ? `All ${c.refs.length} pictures approved` : `${approved} of ${c.refs.length} pictures approved`}${sent.size ? ` · ${sent.size} in every frame` : ''}</span></p></div>
@@ -443,7 +445,7 @@ export function swapPage(req, s) {
     ${live ? html`${s.route === 'animate' && !anchor?.file ? html`<p class="sec">First a frame with ${name} in it, for you to check; the video is paid only after a second yes.</p>` : ''}
       ${yes({ action: `/characters/swaps/${s.id}/make`, label: s.status === 'error' ? 'Try again' : 'Make it', cost: est.usd, id: 'make-go' })}
       <div class="go-meta"><span>If the service says no, nothing is charged.</span>${costTip('cost', est, s)}<span class="grow"></span>${month}</div>
-      ${routeForm}${rewrite()}` : html`<p class="meta">${s.status === 'refused' ? 'Sent · the service said no, nothing was charged' : `Started · about ${usd(s.estimate_usd || est?.usd)}`}</p>`}
+      <div class="more-row">${rewrite()}${routeForm}</div>` : html`<p class="meta">${s.status === 'refused' ? 'Sent · the service said no, nothing was charged' : `Started · about ${usd(s.estimate_usd || est?.usd)}`}</p>`}
   </div>`;
 
   // the turns: what you gave, then Vetto's answer by status
@@ -537,7 +539,7 @@ function realBackground(s, { name, yes, month }) {
   if (s.status !== 'done' || s.media !== 'video') return '';
   const bg = swap.backgroundOf(s);
   const offer = swap.backgroundOffer(s);
-  const WHAT = `The model redraws the whole background, and that is what shows as AI. This keeps the original street or room, frame by frame, and puts only ${name} over it. The result above stays: you get both, side by side, and choose.`;
+  const WHAT = `The model redraws the whole background, which is what shows as AI. This keeps the original street, frame by frame, with only ${name} over it.`;
   let inner;
   if (bg.status === 'running') {
     inner = html`<div class="card work">${working({ step: bg.stage || '', since: bg.approved_at, cost: bg.estimate_usd, label: 'Keeping the real background' })}</div>`;
@@ -573,8 +575,8 @@ function realBackground(s, { name, yes, month }) {
         ${est.kept.original ? html`<p class="sec">The cut-out of the original is paid already and kept.</p>` : ''}
         ${!est.lines.length ? html`<p class="sec">Both cut-outs are kept: putting it together again is free.</p>` : ''}
         ${yes({ action: `/characters/swaps/${s.id}/background`, label: 'Keep the real background', cost: est.usd, setUp: offer.ready, primary: false })}
-        <div class="go-meta"><span>Still AI: his face and body.</span>${est.lines.length ? info('bg-cost', 'What it costs, line by line', html`<b>What it costs</b><dl class="cost-lines">${est.lines.map(l => html`<dt>${l.what}</dt><dd>${usd(l.usd)}</dd>`)}<dt class="total">Total</dt><dd class="total">${usd(est.usd)}</dd></dl>
-          <p class="meta">Then, free on this machine: the clean street, ${name} over it, the original sound, the checks. His colours are not relit to the street.</p>`) : ''}${info('bg-what', 'What “real background” does', WHAT)}<span class="grow"></span>${month}</div>
+        <div class="go-meta"><span>Still AI: his face and body.</span>${info('bg-cost', 'What it does and what it costs', html`<p>${WHAT}</p>${est.lines.length ? html`<dl class="cost-lines">${est.lines.map(l => html`<dt>${l.what}</dt><dd>${usd(l.usd)}</dd>`)}<dt class="total">Total</dt><dd class="total">${usd(est.usd)}</dd></dl>` : ''}
+          <p class="meta">Then, free on this machine: the clean street, ${name} over it, the original sound, the checks. His colours are not relit to the street.</p>`)}<span class="grow"></span>${month}</div>
       </div>`;
   }
   if (!inner) return '';

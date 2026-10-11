@@ -57,7 +57,7 @@ test('five places, in the order of the work, with the new words; the old address
 
 test('each page marks its place, in the bar and at the bottom', async () => {
   const cases = [['/', '/'], ['/radar/patterns', '/radar'], ['/footage', '/radar'], ['/units', '/units'], ['/productions', '/units'], ['/library', '/units'],
-    ['/to-post', '/to-post'], ['/downloads', '/to-post'], ['/brand', '/brand']];
+    ['/to-post', '/to-post'], ['/downloads', '/to-post'], ['/brand', '/brand'], ['/characters', '/brand'], ['/characters/put', '/brand']];
   for (const [page, place] of cases) {
     const t = await get(page, admin);
     assert.ok(t.includes('<nav class="topnav"'), `${page} has the bar: ${t.slice(0, 200)}`);
@@ -81,8 +81,8 @@ test('"+ Create": save a video, drop footage, download a video', async () => {
     const h = header(await get('/', cookie));
     const create = h.match(/<details class="menu create">([\s\S]*?)<\/details>/);
     assert.ok(create, 'a Create menu in the bar');
-    assert.deepEqual(hrefs(create[1]), ['/radar?add=1', '/footage', '/radar/download']);
-    assert.match(create[1], /<b>Save a video<\/b>[\s\S]*<b>Drop footage<\/b>[\s\S]*<b>Download a video<\/b>/);
+    assert.deepEqual(hrefs(create[1]), ['/radar?add=1', '/footage', '/characters/put', '/radar/download']);
+    assert.match(create[1], /<b>Save a video<\/b>[\s\S]*<b>Drop footage<\/b>[\s\S]*<b>Put a character in<\/b>[\s\S]*<b>Download a video<\/b>/);
     assert.doesNotMatch(create[1], /primary/, 'a secondary button: the page keeps its one primary');
   }
 });

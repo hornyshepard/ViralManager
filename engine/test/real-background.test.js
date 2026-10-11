@@ -249,8 +249,8 @@ test('the real background: checked for free, its cost before the yes, the cut-ou
   assert.deepEqual(est.lines.map(l => [l.step, l.usd]), [['original', 0.07], ['result', 0.07]], '3 s × $0.0225, each');
   assert.equal(est.usd, 0.14);
   const view = await page(`/characters/swaps/${s.id}`);
-  assert.match(view, /<h2>Real background<\/h2>/);
-  assert.match(view, /the cut-out of the person in the original, 3 s × \$0.0225, bria: \$0\.07/);
+  assert.match(view, />Real background<\/h2>/);
+  assert.match(view, /<dt>the cut-out of the person in the original, 3 s × \$0.0225, bria<\/dt><dd>\$0\.07<\/dd>/);
   assert.match(view, /Keep the real background · \$0\.14/);
   // Alina with the shared password cannot approve; the box must be ticked.
   assert.equal((await post(`/characters/swaps/${s.id}/background`, { confirm: '1' }, 2)).status, 403);
@@ -316,7 +316,7 @@ test('the real background: checked for free, its cost before the yes, the cut-ou
   assert.match(doneView, /Without: the model's background/);
   assert.match(doneView, /With: the original street/);
   assert.match(doneView, /Make a piece from this version/);
-  assert.match(doneView, /Make a piece from it/, 'the first version can still give its own piece');
+  assert.match(doneView, /<button class="primary">Use it<\/button>/, 'the first version can still give its own piece');
   assert.equal((await fetch(`${base}/characters/swaps/${s.id}/file/real-manifest`, { headers: { cookie: cookies[1] } })).status, 200);
   // A piece from the real background, marked AI; the first version keeps its own.
   const r = await post(`/characters/swaps/${s.id}/piece`, { version: 'real' });
