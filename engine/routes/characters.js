@@ -146,8 +146,9 @@ charactersRouter.get('/swap-tmp/:name', (req, res) => {
   res.sendFile(file, { dotfiles: 'allow' });
 });
 
-// A swap's files, by what they are.
-const FILES = { source: s => s.file, input: s => s.input, anchor: s => json(s.anchor, null)?.file, frame: s => json(s.anchor, null)?.frame, result: s => s.result,
+// A swap's files, by what they are. A video with cuts has an anchor picture for each part (?piece=0, 1, …).
+const anchorFor = (s, q) => (q?.piece !== undefined ? swap.anchorsOf(s).find(a => a.k === Number(q.piece)) : json(s.anchor, null)) || {};
+const FILES = { source: s => s.file, input: s => s.input, anchor: (s, q) => anchorFor(s, q).file, frame: (s, q) => anchorFor(s, q).frame, result: s => s.result,
   compare: s => s.compare, start: s => s.start_strip, real: s => swap.backgroundOf(s).result, 'real-compare': s => swap.backgroundOf(s).compare, sides: s => swap.backgroundOf(s).sides };
 charactersRouter.get('/characters/swaps/:id/file/:what', requireUser, (req, res) => {
   const s = swap.get(req.params.id);
@@ -158,7 +159,7 @@ charactersRouter.get('/characters/swaps/:id/file/:what', requireUser, (req, res)
     res.set('Content-Disposition', `attachment; filename="swap-${s.id}-${req.params.what}.json"`);
     return res.type('application/json').send(JSON.stringify(manifest, null, 2));
   }
-  const name = FILES[req.params.what]?.(s);
+  const name = FILES[req.params.what]?.(s, req.query);
   const file = name ? path.join(UPLOAD_DIR, path.basename(name)) : null;
   if (!file || !fs.existsSync(file)) return res.status(404).send('Not found.');
   if (req.query.download) res.set('Content-Disposition', `attachment; filename="${characters.get(s.character_id)?.id || 'character'}-${s.id}${path.extname(file)}"`);
@@ -199,6 +200,7 @@ function swapPage(req, s) {
   const calls = json(s.calls, []) || [];
   const OUTCOME = { done: 'came back', running: 'running', refused: 'refused (not billed)', rejected: 'rejected at the start (likely not billed)', unknown: 'no answer: may have been charged' };
   const anchor = json(s.anchor, null);
+  const parts = s.route === 'animate' ? swap.anchorsOf(s) : [];
   const checks = json(s.qa, null);
   const body = html`${css()}${pageHead({ back: [`/characters/${s.character_id}`, name], title: `${name} in ${s.source_title || 'a video'}`, pill: swapChip(s) })}
   ${flash(req)}${stepBar(steps, at, 'Put our character in')}
@@ -225,15 +227,18 @@ function swapPage(req, s) {
   </div>
   ${est && ['ready', 'refused', 'error'].includes(s.status) && s.plan ? html`<section class="card" id="cost"><h2>Cost</h2>
     <ul class="plain small">${est.lines.map(l => html`<li>${l.what}: ${usd(l.usd)}</li>`)}</ul>
+    ${est.notes?.length ? html`<ul class="plain small muted">${est.notes.map(n => html`<li>${n}</li>`)}</ul>` : ''}
+    ${est.prompt_chars ? html`<p class="small ${est.prompt_warning ? 'warn-text' : 'muted'}" data-prompt-chars="${est.prompt_chars}">${est.prompt_warning || `The prompt for ${est.prompt_for}: ${est.prompt_chars.toLocaleString('en-US')} characters.`}</p>` : ''}
     ${s.route === 'animate' && !anchor?.file ? html`<p class="small muted">The anchor picture comes first and waits for your look; the video is paid only after a second yes.</p>` : ''}
     <p class="small muted">This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} production cap. A cap of its own for the characters is not decided yet.</p>
     ${approve(`/characters/swaps/${s.id}/make`, 'Make it', s.route === 'animate' && !anchor?.file ? est.usd : est.usd)}</section>` : ''}
-  ${s.status === 'anchor' && anchor ? html`<section class="card" id="anchor"><h2>The anchor picture</h2>
-    <p class="small muted">${name} in the first frame of this scene. The video is animated from it, so check the face, the outfit, his size and the light.</p>
-    <div class="swap-pair"><figure>${media(s, 'frame', 'The original frame')}<figcaption class="small">The original, ${anchor.at} s</figcaption></figure>
-      <figure>${media(s, 'anchor', 'The anchor picture')}<figcaption class="small">With ${name}</figcaption></figure></div>
+  ${s.status === 'anchor' && anchor ? html`<section class="card" id="anchor"><h2>The anchor picture${parts.length > 1 ? 's' : ''}</h2>
+    <p class="small muted">${parts.length > 1 ? `${name} in the first frame of each part, after each cut. Each part is animated from its own` : `${name} in the first frame of this scene. The video is animated from it`}, so check the face, the outfit, his size and the light.</p>
+    ${(parts.length > 1 ? parts : [{ k: null, at: anchor.at }]).map(a => html`${a.k !== null ? html`<h3 class="small">Part ${a.k + 1}, ${Math.round(a.start * 10) / 10}-${Math.round(a.end * 10) / 10} s</h3>` : ''}
+    <div class="swap-pair"><figure><img src="/characters/swaps/${s.id}/file/frame${a.k !== null ? `?piece=${a.k}` : ''}" alt="The original frame" loading="lazy"><figcaption class="small">The original, ${a.at} s</figcaption></figure>
+      <figure><img src="/characters/swaps/${s.id}/file/anchor${a.k !== null ? `?piece=${a.k}` : ''}" alt="The anchor picture" loading="lazy"><figcaption class="small">With ${name}</figcaption></figure></div>
+    ${admin && own && ready.ok ? html`<form method="post" action="/characters/swaps/${s.id}/anchor/redo" class="stack small">${a.k !== null ? html`<input type="hidden" name="piece" value="${a.k}">` : ''}<label class="check"><input type="checkbox" name="confirm" value="1" required> I approve about ${usd(swap.RATES.image)} for a new picture</label><button class="quiet">Redo the anchor picture${a.k !== null ? ` of part ${a.k + 1}` : ''} · ${usd(swap.RATES.image)}</button></form>` : ''}`)}
     ${approve(`/characters/swaps/${s.id}/anchor`, 'Looks good, make the video', est?.usd || 0)}
-    ${admin && own && ready.ok ? html`<form method="post" action="/characters/swaps/${s.id}/anchor/redo" class="stack small"><label class="check"><input type="checkbox" name="confirm" value="1" required> I approve about ${usd(swap.RATES.image)} for a new picture</label><button class="quiet">Redo the anchor picture · ${usd(swap.RATES.image)}</button></form>` : ''}
   </section>` : ''}
   ${s.status === 'done' ? html`<section class="card" id="result"><h2>Result</h2>
     <div class="swap-pair"><figure>${media(s, 'input', 'The original')}<figcaption class="small">The original</figcaption></figure>
@@ -334,7 +339,7 @@ charactersRouter.post('/characters/swaps/:id/anchor', requireUser, requireAdmin,
 }));
 charactersRouter.post('/characters/swaps/:id/anchor/redo', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {
   confirmed(req);
-  spawn(swap.redoAnchor(id, req.user.id));
+  spawn(swap.redoAnchor(id, req.user.id, { piece: req.body.piece ?? null }));
   return 'Making a new anchor picture.';
 }));
 charactersRouter.post('/characters/swaps/:id/background', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {

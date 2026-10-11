@@ -357,19 +357,20 @@ export function cleanSwap(r) {
   const framing = SWAP_FRAMINGS.includes(r?.framing) ? r.framing : 'waist';
   return {
     who_replaced: str(r?.who_replaced, 80).trim() || 'person', real_person: r?.real_person === false ? false : r?.real_person === true ? true : null,
-    people: Math.max(1, Math.min(9, Math.round(Number(r?.people) || 1))), others: r?.others === 'all' ? 'all' : 'keep',
+    // Every person becomes him unless Claude says only that one does: at a cut the dancer can be someone else (11 Oct).
+    people: Math.max(1, Math.min(9, Math.round(Number(r?.people) || 1))), others: r?.others === 'keep' ? 'keep' : 'all',
     scene: str(r?.scene, 500).trim(), pose: str(r?.pose, 500).trim(), framing, light: str(r?.light, 240).trim(),
     notes: str(r?.notes, 240).trim(), fit: str(r?.fit, 240).trim(),
   };
 }
-export async function writeSwap({ character, media = 'video', duration = 0, prompt = '', images = [] }) {
+export async function writeSwap({ character, media = 'video', duration = 0, prompt = '', images = [], cuts = [] }) {
   if (modes.claude === 'demo') {
-    return cleanSwap({ who_replaced: 'the person in the middle', real_person: true, people: 1, others: 'keep',
+    return cleanSwap({ who_replaced: 'the person in the middle', real_person: true, people: 1, others: 'all',
       scene: '[demo] a person stands in a small room and moves to the music.', pose: '[demo] He stands in the middle of the frame, seen from the knees up, arms loose, looking at the camera with a calm face.',
       framing: 'waist', light: '[demo] soft daylight from a window on the left', notes: '', fit: '' });
   }
   const r = await ask(`You direct a character swap. Our AI character ${character.name} takes the place of one person in ${media === 'photo' ? 'a photo' : `a ${duration} s video`}, and everything else stays exactly as it was: the place, the objects, the light, the camera and the moves.
-You see ${media === 'photo' ? 'the photo' : 'six frames of the video in time order, left to right, top to bottom'} above.
+You see ${media === 'photo' ? 'the photo' : 'six frames of the video in time order, left to right, top to bottom'} above.${cuts.length ? `\nThe video cuts at ${cuts.join(', ')} s: after a cut the person can be someone else, and each part is made on its own.` : ''}
 ${character.name}: ${String(character.who || '').replace(/[.;]+$/, '')}.${character.style ? ` He is drawn as ${String(character.style).replace(/[.;]+$/, '')}.` : ''}
 What the team asked: "${String(prompt || `put ${character.name} in place of the person`).slice(0, 600)}"
 Describe only what you can see. Plain sentences, no "Label: value" lines.
@@ -377,7 +378,7 @@ Return a JSON object with keys:
 who_replaced (whom he replaces, in two to six words a model can find in the picture, e.g. "the young woman in the white top"),
 real_person (true when that person is a real, filmed human; false for a game character, an animation or a drawing),
 people (how many people are in the frame at most),
-others ("keep": everyone else stays as they are; "all": every person becomes him, only when the team asked for that),
+others ("all", the default: every person becomes him, e.g. different dancers one after another; "keep": only that person becomes him and everyone else stays as they are, e.g. a friend next to him or people passing behind),
 scene (the place and what the person does, one or two sentences; never where the camera is: "seen from inside the fridge" makes a model draw a fridge door),
 pose (his first frame, as the person is at the start: where he is and how big in the frame, where the frame cuts his body, his arms, head, gaze and expression),
 framing ("full" when the whole body is in view at the start, "waist" for about waist up, "close" for the face or the shoulders),
