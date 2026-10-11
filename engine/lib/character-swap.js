@@ -376,11 +376,12 @@ const theWho = w => (/^(the|a|an|his|her|their)\s/i.test(w) ? lowerFirst(w) : `t
 // Where the camera is, said in the scene, makes the image model draw the camera's surroundings ("seen from inside the fridge"
 // drew a fridge door and pulled the camera back, 8 Oct): such a clause is left out.
 export const withoutCamera = s => String(s || '').replace(/,?\s*\b(seen|viewed|shot|filmed|photographed|framed)\s+from\b[^.,;]*/gi, '').replace(/\s+([.,;])/g, '$1').replace(/^[,\s]+/, '').trim();
-// The pictures a model gets of him: Nano 2 (the frame is the first of its 3), Pruna replace 3, Seedance 4. A sheet of
-// several poses goes only when nothing else is approved, except to Seedance, which took a turnaround well.
+// The pictures a model gets of him (characters.modelRefs: who he is, face first): Nano 2 (the frame is the first of its 3),
+// Pruna replace 3, Seedance 4. A sheet goes only when no picture of him is approved, except to Seedance, which took a
+// turnaround well. Hands, nails, details and emotions sheets do not go by default.
 export function refsFor(c, route) {
   const approved = characters.modelRefs(c, { max: 4 });
-  const plain = approved.filter(r => r.role !== 'sheet');
+  const plain = approved.filter(r => characters.PICTURE_ROLES.includes(r.role));
   const pick = plain.length ? plain : approved;
   return route === 'seedance' ? approved.slice(0, 4) : route === 'replace' ? pick.slice(0, 3) : pick.slice(0, 2);
 }

@@ -3,9 +3,14 @@
 // its sheet character.json (written by vetto-brand, schema vetto.character/1) with its reference pictures next to it.
 //   { schema, id, name, look: "realistic" | "ps2", status: "approved" | "draft", approved_by, approved_at, is_ai: true,
 //     who (one line for the model), outfit (one line), style (ps2 only), must_keep: [...], never: [...],
-//     refs: [{ file, role: "face" | "full" | "waist" | "sheet", approved: true | false }] }
-// Only the pictures marked approved reach a model (modelRefs). A character without one is shown on /characters, but
-// it is not cast in a plan and nothing is generated with it.
+//     refs: [{ file, role, approved: true | false }] }
+// The roles: his pictures (face, full, waist) and his reference sheets (sheet, turnaround, head, height, hands, nails,
+// details, emotions, emotions-body; vetto-brand's sheets of 11 Oct 2026). A role this file does not know is shown as
+// "Other" and never sent.
+// Only the pictures marked approved reach a model (modelRefs), and by default only those that say who he is: face, full,
+// waist, sheet, then a turnaround or a head sheet when there is room. The others (height, hands, nails, details, the
+// emotions) are for a person, or for a frame that asks for one (`extra`). A character without an approved picture is
+// shown on /characters, but it is not cast in a plan and nothing is generated with it.
 // Where a character acts:
 // - in a plan, as a member of the fixed cast (lib/shots.js cleanLock): its approved pictures go with every first frame
 //   that shows it (lib/hypit-source.js references), like BLOB's sheet;
@@ -17,9 +22,16 @@ import { ROOT } from './config.js';
 
 export const SCHEMA = 'vetto.character/1';
 export const dir = () => path.resolve(process.env.ENGINE_CHARACTERS_DIR || path.join(ROOT, '..', 'system', 'characters'));
-// The order a model gets the pictures in: the face first (who he is), then the whole outfit, then the waist-up, then a sheet.
-export const ROLES = ['face', 'full', 'waist', 'sheet'];
-export const ROLE_LABEL = { face: 'Face', full: 'Full body', waist: 'Waist up', sheet: 'Sheet' };
+// The order a model gets the pictures in: the face first (who he is), then the whole outfit, then the waist-up, then a
+// sheet; a turnaround or a head sheet only when there is room. The rest only when a frame asks (modelRefs `extra`).
+export const IDENTITY = ['face', 'full', 'waist', 'sheet'];
+export const IF_ROOM = ['turnaround', 'head'];
+export const ON_REQUEST = ['height', 'hands', 'nails', 'details', 'emotions', 'emotions-body'];
+export const ROLES = [...IDENTITY, ...IF_ROOM, ...ON_REQUEST];
+export const PICTURE_ROLES = ['face', 'full', 'waist'];   // his pictures; every other role is a reference sheet
+export const ROLE_LABEL = { face: 'Face', full: 'Full body', waist: 'Waist up', sheet: 'Sheet', turnaround: 'Turnaround', head: 'Head',
+  height: 'Height', hands: 'Hands', nails: 'Nails', details: 'Details', emotions: 'Emotions', 'emotions-body': 'Body language', other: 'Other' };
+export const MAX_REFS = 32;
 export const LOOKS = { realistic: 'Realistic', ps2: 'PS2' };
 const ID = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const PICTURE = /\.(jpe?g|png|webp)$/i;
@@ -37,13 +49,13 @@ function read(id) {
   const problems = [];
   if (raw.schema !== SCHEMA) problems.push(`schema is ${raw.schema ? `"${raw.schema}"` : 'missing'}, not ${SCHEMA}`);
   if (raw.id && raw.id !== id) problems.push(`id "${raw.id}" differs from the folder name "${id}"`);
-  const refs = (Array.isArray(raw.refs) ? raw.refs : []).slice(0, 12).map(r => {
+  const refs = (Array.isArray(raw.refs) ? raw.refs : []).slice(0, MAX_REFS).map(r => {
     const file = String(r?.file || '');
     const plain = file && file === path.basename(file) && PICTURE.test(file) && !file.startsWith('.');
     const exists = Boolean(plain && fs.existsSync(path.join(folder, file)));
     if (!plain) problems.push(`picture "${file}" is not a plain image file name`);
     else if (!exists) problems.push(`picture ${file} is missing`);
-    return { file: plain ? file : '', role: ROLES.includes(r?.role) ? r.role : 'full', approved: r?.approved === true, exists };
+    return { file: plain ? file : '', role: ROLES.includes(r?.role) ? r.role : 'other', approved: r?.approved === true, exists };
   }).filter(r => r.file);
   return {
     id, name: str(raw.name, 60) || id, look: raw.look === 'ps2' ? 'ps2' : 'realistic', status: raw.status === 'approved' ? 'approved' : 'draft',
@@ -63,13 +75,16 @@ export function list() {
 }
 export const get = id => read(id);
 
-// The pictures a model may get, approved and on disk, face first; `max` of them.
-export function modelRefs(c, { max = 4 } = {}) {
+// The pictures a model may get, approved and on disk, `max` of them: face, full, waist, sheet, then a turnaround or a head
+// sheet when there is room. `extra` adds roles a frame asks for (["hands"] for a close shot of his hands), after those.
+export function modelRefs(c, { max = 4, extra = [] } = {}) {
   if (!c) return [];
-  return c.refs.filter(r => r.approved && r.exists)
-    .sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role)).slice(0, Math.max(0, max))
-    .map(r => ({ ...r, path: path.join(c.folder, r.file) }));
+  const order = [...IDENTITY, ...IF_ROOM, ...extra.filter(r => ON_REQUEST.includes(r))];
+  return c.refs.map((r, i) => ({ r, i })).filter(({ r }) => r.approved && r.exists && order.includes(r.role))
+    .sort((a, b) => order.indexOf(a.r.role) - order.indexOf(b.r.role) || a.i - b.i).slice(0, Math.max(0, max))
+    .map(({ r }) => ({ ...r, path: path.join(c.folder, r.file) }));
 }
+export const load = get;
 // A character can act once at least one of its pictures is approved.
 export const usable = c => modelRefs(c, { max: 1 }).length > 0;
 export const ready = () => list().filter(usable);
