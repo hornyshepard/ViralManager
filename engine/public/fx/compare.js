@@ -40,17 +40,20 @@
     if (bar) bar.hidden = false;
     const setPlay = on => { if (!play) return; play.innerHTML = `${ico(on ? 'pause' : 'play')}<span>${on ? 'Pause' : 'Play both'}</span>`; play.setAttribute('aria-label', on ? 'Pause both' : 'Play both'); };
     const setSound = on => { if (!sound) return; voice.muted = !on; sound.setAttribute('aria-pressed', String(on)); sound.innerHTML = `${ico(on ? 'speaker' : 'mute')}<span>${on ? 'Original sound' : 'Sound off'}</span>`; };
-    const start = () => { rest.forEach(v => { try { v.currentTime = lead.currentTime; } catch {} });
-      Promise.all(vids.map(v => v.play())).then(() => setPlay(true)).catch(() => setPlay(false)); };
-    const stop = () => { vids.forEach(v => v.pause()); setPlay(false); };
+    // `want` is what the person (or the screen) asked for; the videos follow it. A browser may pause or stall one: the
+    // lead is asked again, and the others are put back on its time and played at each of its ticks.
+    let want = false;
+    const start = () => { want = true; rest.forEach(v => { try { v.currentTime = lead.currentTime; } catch {} }); vids.forEach(v => v.play().catch(() => {})); setPlay(true); };
+    const stop = () => { want = false; vids.forEach(v => v.pause()); setPlay(false); };
     lead.addEventListener('timeupdate', () => {
-      rest.forEach(v => { if (Math.abs(v.currentTime - lead.currentTime) > 0.15) { try { v.currentTime = lead.currentTime; } catch {} } });
+      rest.forEach(v => {
+        if (Math.abs(v.currentTime - lead.currentTime) > 0.15) { try { v.currentTime = lead.currentTime; } catch {} }
+        if (want && v.paused) v.play().catch(() => {});
+      });
       if (time) time.textContent = `${fmt(lead.currentTime)} / ${fmt(lead.duration)}`;
     });
+    lead.addEventListener('pause', () => { if (want) setTimeout(() => { if (want && lead.paused) lead.play().catch(() => {}); }, 300); });
     lead.addEventListener('loadedmetadata', () => { if (time) time.textContent = `0:00 / ${fmt(lead.duration)}`; });
-    // one video stalls: the others wait for it, then all go on together
-    vids.forEach(v => { v.addEventListener('waiting', () => { if (!lead.paused) vids.forEach(o => { if (o !== v) o.pause(); }); });
-      v.addEventListener('playing', () => { if (play?.getAttribute('aria-label') === 'Pause both') vids.forEach(o => { if (o.paused) o.play().catch(() => {}); }); }); });
     play?.addEventListener('click', () => (lead.paused ? start() : stop()));
     sound?.addEventListener('click', () => { setSound(voice.muted); if (!voice.muted && lead.paused) start(); });
     setPlay(false); setSound(false);
