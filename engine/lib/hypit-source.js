@@ -92,6 +92,9 @@ export const hasPerson = (lock, shot) => (lock?.cast || []).some(x => !x.mascot 
 export const MAX_REFERENCES = 3;   // Nano Banana Pro on Cloudflare (production/hypit/packages/provider-cloudflare/src/support.js)
 const castCharacters = (lock, shot = null) => (lock?.cast || []).filter(x => x.character && (!shot || (shot.uses || []).includes(x.name)));
 const sheetOf = x => (x ? characters.get(x.character) : null);
+// A picture's id in the Source: the character and the file's own name ("character-frank-mey-face"), so two pictures of one
+// role never share an id.
+const refAsset = (x, r) => `character-${x.character}-${r.file.replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9-]+/g, '-')}`;
 // The approved pictures of the characters in a shot, within `room` slots: the face first, then the whole outfit; with two
 // characters in the shot each gets a face before either gets a second picture.
 function characterRefs(lock, shot, room) {
@@ -99,7 +102,7 @@ function characterRefs(lock, shot, room) {
   const out = [];
   for (let k = 0; out.length < room && each.some(e => e.refs[k]); k += 1) {
     for (const e of each) {
-      if (e.refs[k] && out.length < room) out.push({ image: `character-${e.x.character}-${e.refs[k].role}`, role: 'character', person: true, name: e.x.name, picture: e.refs[k].role });
+      if (e.refs[k] && out.length < room) out.push({ image: refAsset(e.x, e.refs[k]), role: 'character', person: true, name: e.x.name, picture: e.refs[k].role, file: e.refs[k].file });
     }
   }
   return out;
@@ -112,7 +115,7 @@ export function characterAssets(script, { mascot = false } = {}) {
     for (const r of references(script, s, { mascot, index: i }).filter(x => x.role === 'character')) {
       if (seen.has(r.image)) continue;
       const member = castCharacters(script.locked).find(x => x.name === r.name);
-      const ref = characters.modelRefs(sheetOf(member)).find(x => x.role === r.picture);
+      const ref = characters.modelRefs(sheetOf(member)).find(x => x.file === r.file);
       if (ref) seen.set(r.image, { id: r.image, character: member.character, file: ref.file, path: ref.path, src: `characters/${member.character}/${ref.file}` });
     }
   });
@@ -180,8 +183,11 @@ const ROLES = {
   previous: (n, index, person) => `Attached image ${n} is the first frame of shot ${index}, the shot just before this one. Keep the same ${[person && 'people, clothes', 'food', 'props', index === 1 && 'place, light', index === 1 && 'palette'].filter(Boolean).join(', ').replace(/, ([^,]+)$/, ' and $1')}.`,
 };
 // One of our characters' approved pictures (a reference with role 'character'): who it shows, and that only the person is taken.
-const PICTURE_OF = { face: 'close-up of the face of', full: 'full-length picture of', waist: 'waist-up picture of', sheet: 'reference sheet of' };
-const characterRole = (n, r) => `Attached image ${n} is an approved ${PICTURE_OF[r.picture] || 'picture of'} our character ${r.name}. Keep this exact face, hair and build${r.picture === 'face' ? '' : ' and these clothes'}; do not copy its background, framing or light.${r.picture === 'sheet' ? ` Draw exactly one ${r.name}.` : ''}`;
+const PICTURE_OF = { face: 'close-up of the face of', full: 'full-length picture of', waist: 'waist-up picture of', sheet: 'reference sheet of',
+  turnaround: 'turnaround sheet of', head: 'sheet of the head, from several sides, of', height: 'height sheet of', hands: 'sheet of the hands of',
+  nails: 'sheet of the nails of', details: 'sheet of details of', emotions: 'sheet of the expressions of', 'emotions-body': 'sheet of the body language of' };
+const SHEET = r => !characters.PICTURE_ROLES.includes(r.picture);
+const characterRole = (n, r) => `Attached image ${n} is an approved ${PICTURE_OF[r.picture] || 'picture of'} our character ${r.name}. Keep this exact face, hair and build${r.picture === 'face' ? '' : ' and these clothes'}; do not copy its background, framing or light.${SHEET(r) ? ` Draw exactly one ${r.name}.` : ''}`;
 const COMPOSITION = 'The upper third of the frame stays calm and plain, a wall, a ceiling or the sky, with room for captions; faces and food sit in the lower two thirds, slightly off-centre.';
 const FOOD = 'The food is at true size next to a hand, a fork or a glass, natural, not over-styled, with visible moisture, steam, caramelised edges or crumbs where they fit; close food is seen three-quarter from slightly above.';
 // How the phone films. Not "seen from a phone held in one hand": the image model then draws the phone, or its frame,

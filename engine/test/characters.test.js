@@ -214,7 +214,8 @@ test('/characters: the cards, one sheet with its pictures and the pieces made wi
   assert.match(list.text, /2 of 3 pictures approved · 1 piece</);
   assert.match(list.text, /Draft/);
   const one = await get('/characters/fred-may');
-  assert.match(one.text, /2 approved: only these reach a model\./);
+  assert.match(one.text, /2 of 3 approved\. Only approved pictures reach a model, and by default only those that say who he is \(2\)/);
+  assert.match(one.text, /In every frame/);
   assert.match(one.text, /Not approved/);
   assert.match(one.text, new RegExp(`href="/productions/${id}">#${id} Fridge with Fred`));
   assert.match(one.text, /write "with Fred May" in the plan chat or a remix/);
@@ -226,4 +227,52 @@ test('/characters: the cards, one sheet with its pictures and the pieces made wi
   assert.equal((await get('/characters/someone')).status, 404);
   process.env.ENGINE_CHARACTERS_DIR = EMPTY;
   try { assert.match((await get('/characters')).text, /No characters yet\./); } finally { process.env.ENGINE_CHARACTERS_DIR = FIXTURES; }
+});
+
+// The sheets of 11 Oct 2026 (#116): 13-14 references each, with the new roles. Written here into a folder of the test's own.
+const FULL_SHEET = path.join(dir, 'full-sheets');
+const ROLES_11_OCT = [['emotions-1.jpg', 'emotions'], ['hands.jpg', 'hands'], ['turnaround.jpg', 'turnaround'], ['waist.jpg', 'waist'], ['height.jpg', 'height'],
+  ['face.jpg', 'face'], ['nails.jpg', 'nails'], ['details-face.jpg', 'details'], ['details-clothes.jpg', 'details'], ['head.jpg', 'head'], ['sheet.jpg', 'sheet'],
+  ['emotions-2.jpg', 'emotions'], ['emotions-3.jpg', 'emotions'], ['emotions-body-1.jpg', 'emotions-body'], ['full.jpg', 'full'], ['lineup.jpg', 'lineup']];
+function writeFullSheet() {
+  const folder = path.join(FULL_SHEET, 'frank-mey');
+  fs.mkdirSync(folder, { recursive: true });
+  for (const [file] of ROLES_11_OCT) fs.copyFileSync(path.join(FIXTURES, 'frank-mey', 'face.jpg'), path.join(folder, file));
+  fs.writeFileSync(path.join(folder, 'character.json'), JSON.stringify({ schema: 'vetto.character/1', id: 'frank-mey', name: 'Frank Mey', look: 'realistic', status: 'approved',
+    who: 'a real man', outfit: 'a pale-blue jacket', refs: ROLES_11_OCT.map(([file, role]) => ({ file, role, approved: true })) }));
+}
+
+test('the new roles: the whole sheet loads, each role keeps its name, and by default only who he is goes to a model', () => {
+  writeFullSheet();
+  withDir(FULL_SHEET, () => {
+    const c = characters.load('frank-mey');
+    assert.equal(c.refs.length, ROLES_11_OCT.length, 'every reference is read (the limit is past 24)');
+    assert.deepEqual(c.refs.map(r => r.role), ROLES_11_OCT.map(([, role]) => (role === 'lineup' ? 'other' : role)), 'an unknown role is "other", never "full"');
+    assert.deepEqual(characters.modelRefs(c).map(r => r.file), ['face.jpg', 'full.jpg', 'waist.jpg', 'sheet.jpg'], 'the identity order, whatever the sheet\'s order');
+    assert.deepEqual(characters.modelRefs(c, { max: 8 }).map(r => r.role), ['face', 'full', 'waist', 'sheet', 'turnaround', 'head'], 'a turnaround and a head sheet only when there is room');
+    assert.deepEqual(characters.modelRefs(c, { max: 8, extra: ['hands', 'emotions'] }).map(r => r.file),
+      ['face.jpg', 'full.jpg', 'waist.jpg', 'sheet.jpg', 'turnaround.jpg', 'head.jpg', 'hands.jpg', 'emotions-1.jpg'], 'a frame may ask for hands or emotions, after who he is');
+    assert.ok(!characters.modelRefs(c, { max: 32 }).some(r => characters.ON_REQUEST.includes(r.role) || r.role === 'other'), 'height, hands, nails, details and the emotions are not sent by default');
+    // A plan's first frame: his face, full body and waist (3 is Nano's limit), never a sheet of hands or emotions.
+    const sc = plan([{ name: 'Frank Mey' }]);
+    sc.shots[0].uses = ['Frank Mey'];
+    assert.deepEqual(src.references(sc, sc.shots[0], { mascot: false, index: 0 }).map(r => r.image), ['character-frank-mey-face', 'character-frank-mey-full', 'character-frank-mey-waist']);
+    // Only a hands sheet approved: not enough to act.
+    const only = { ...c, refs: c.refs.map(r => ({ ...r, approved: r.role === 'hands' })) };
+    assert.equal(characters.usable(only), false);
+  });
+});
+
+test('/characters/<id> groups the reference sheets, with short names', async () => {
+  writeFullSheet();
+  process.env.ENGINE_CHARACTERS_DIR = FULL_SHEET;
+  try {
+    const t = (await get('/characters/frank-mey')).text;
+    assert.match(t, /16 of 16 approved\. Only approved pictures reach a model, and by default only those that say who he is \(4\)/);
+    assert.match(t, /<h3>Reference sheets<\/h3>/);
+    assert.match(t, /Emotions 2/);
+    assert.match(t, /Body language/);
+    assert.match(t, />Other</);
+    assert.equal((t.match(/>In every frame</g) || []).length, 4, 'four pictures carry the chip');
+  } finally { process.env.ENGINE_CHARACTERS_DIR = FIXTURES; }
 });
