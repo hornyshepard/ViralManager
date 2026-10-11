@@ -261,9 +261,10 @@ test('a video with a real person: instructions, then "Make it", the anchor and i
   assert.equal(JSON.parse(s.meta).duration_kept, 6);
   assert.equal(s.estimate_usd, 0.32, 'anchor $0.14 + 6 s × $0.03');
   const view = await page(`/characters/swaps/${s.id}`);
-  assert.match(view, /Pruna animate, from an anchor picture/);
+  assert.match(view, />Pruna animate<\/span>/);
+  assert.match(view, /first one picture of this scene with him in it, which you check/, 'why the route, under its "i"');
   assert.match(view, /Make it · \$0\.32/);
-  assert.match(view, /the anchor picture, Nano Banana Pro: \$0\.14/);
+  assert.match(view, /<dt>the anchor picture, Nano Banana Pro<\/dt><dd>\$0\.14<\/dd>/);
   assert.match(view, /A cap of its own for the characters is not decided yet/);
   // Alina, with the shared password, cannot approve; Dumitru with his own can.
   assert.equal((await post(`/characters/swaps/${s.id}/make`, { confirm: '1' }, 2)).status, 403);
@@ -309,7 +310,8 @@ test('a video with a real person: instructions, then "Make it", the anchor and i
   assert.match(manifest.audio, /the original sound from t=0/);
   assert.ok(fs.existsSync(path.join(UPLOAD_DIR, `swap-${s.id}-manifest.json`)));
   const doneView = await page(`/characters/swaps/${s.id}`);
-  assert.match(doneView, /Make a piece from it/);
+  assert.match(doneView, /<button class="primary">Use it<\/button>/);
+  assert.match(doneView, /data-compare/, 'the original and the result play together');
   assert.match(doneView, /AI: yes · human review: pending/);
   // A piece from it: an upload, marked AI with its character, the AI label ticked by default.
   const pid = await swap.makePiece(s.id, 1);
@@ -422,7 +424,7 @@ test('a game clip with a cut: one Seedance call a part, each reference as long a
   const view = await page(`/characters/swaps/${s.id}`);
   assert.match(view, /2 parts of 2 \(0-3 s, 3-6 s\), 4 \+ 4 s × \$0\.182/);
   assert.match(view, /The video cuts at 3 s: each part is its own call/);
-  assert.match(view, new RegExp(`data-prompt-chars="${est.prompt_chars}">The prompt for Seedance: ${est.prompt_chars.toLocaleString('en-US')} characters\\.`));
+  assert.match(view, new RegExp(`data-prompt-chars="${est.prompt_chars}">Instructions for the model \\(Seedance\\): ${est.prompt_chars.toLocaleString('en-US')} characters\\.`));
   const n0 = sim.calls.length;
   sim.seconds.length = 0;
   await swap.make(s.id, 1);
@@ -467,7 +469,7 @@ test('a real-person clip with a cut: an anchor picture for each part, one redone
   assert.equal(swap.monthOf().made >= 0.49, true, 'the anchors paid, the video held');
   assert.equal(waiting.estimate_usd, 0.21, 'what waits for the yes: the video');
   const view = await page(`/characters/swaps/${s.id}`);
-  assert.match(view, /The anchor pictures/);
+  assert.match(view, /in the first frame of each part, after each cut/);
   assert.match(view, /Part 2, 3-6 s/);
   assert.match(view, /Redo the anchor picture of part 2 · \$0\.14/);
   for (const k of [0, 1]) assert.equal((await fetch(`${base}/characters/swaps/${s.id}/file/anchor?piece=${k}`, { headers: { cookie: cookies[1] } })).status, 200);
@@ -545,7 +547,8 @@ test('the panel: on a Radar save it warns about another creator\'s video and off
   const item = Number(run(`INSERT INTO radar_items (url, platform, author_name, title, signal, status) VALUES ('https://www.tiktok.com/@dancer/video/1', 'tiktok', 'dancer', 'the dance', 'save', 'analyzed')`).lastInsertRowid);
   const put = await page(`/characters/put?source=radar:${item}`);
   assert.match(put, /@dancer: the dance/);
-  assert.match(put, /This is another creator's video\. The rule for using it is still open \(decision #2\)\. The other way is a remake/);
+  assert.match(put, /Someone else’s video/);
+  assert.match(put, /The rule for using it is still open \(decision #2\)/);
   assert.match(put, /name="real_person" value="1" checked/);
   assert.match(put, /Frank Mey/);
   assert.doesNotMatch(put, /value="nobody"/, 'a character with nothing approved is not offered');
@@ -554,8 +557,8 @@ test('the panel: on a Radar save it warns about another creator\'s video and off
   const s = await until(id, ['ready', 'error']);
   assert.equal(s.status, 'ready', s.error);
   assert.equal(s.other_creator, 1);
-  assert.match(await page(`/characters/swaps/${id}`), /Another creator's video/);
+  assert.match(await page(`/characters/swaps/${id}`), /Someone else’s video/);
   const pid = Number(run(`INSERT INTO productions (kind, title, upload, upload_kind, status) VALUES ('upload', 'own clip', ?, 'video', 'done')`, path.basename(uploaded(SRC))).lastInsertRowid);
-  assert.match(await page(`/productions/${pid}`), /<details class="card swap-panel" id="put-character"><summary><h2>Put our character in<\/h2>/);
+  assert.match(await page(`/productions/${pid}`), /<details class="card swap-panel" id="put-character"><summary><h2>Put a character in<\/h2>/);
   assert.equal(one('SELECT COUNT(*) AS n FROM character_swaps WHERE source_kind = ?', 'radar').n, 1);
 });

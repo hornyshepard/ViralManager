@@ -86,7 +86,8 @@ test('the page: one group on screen, entries as text with Edit, persons as cards
   assert.match(page, /<section class="bb-group" id="g-who" data-group="who" aria-labelledby="h-who" >/);
   assert.match(page, /<a href="\/brand\?g=who" data-g="who" aria-current="true">\s*<span class="t">Who we talk to<\/span>/);
   assert.doesNotMatch(page, /name="(rule|section|yes|no|status)_/, 'no fields until Edit');
-  assert.doesNotMatch(page, /doc-toc|class="tabs"/, 'no long list of anchors, no tabs');
+  // the place's own tabs (Brain · Characters, lib/html.js BRAND_TABS) are not group tabs
+  assert.doesNotMatch(page.replace(/<nav class="tabs" aria-label="Section">[\s\S]*?<\/nav>/, ''), /doc-toc|class="tabs"/, 'no long list of anchors, no tabs');
 
   const a = entry(page, icp.id);
   assert.match(a, /<h3>Audience<\/h3>/);

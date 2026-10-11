@@ -8,7 +8,7 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
 import * as htmlKit from '../lib/html.js';
-import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS, castChip, face } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS, BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';
@@ -203,9 +203,9 @@ export function productionLine(p) {
 // the light they kept in the scene, and the capture the prompts fall back to.
 const CAPTURE_LABEL = { handheld: 'a phone in a hand', propped: 'a phone propped on a surface' };
 export function lockView(lock) {
-  // One of our characters links to its sheet: its approved pictures go with every first frame that shows it.
+  // One of our characters is a cast chip (face, name, look; lib/html.js): its approved pictures go with every first frame that shows it.
   const named = list => (list.length ? list.map((x, i) => html`${i ? html`<br>` : ''}${x.character
-    ? html`<b><a href="/characters/${x.character}">${x.name}</a></b>: our AI character, with the approved pictures in every frame that shows him`
+    ? html`${castChip(x)} <span class="small muted">our AI character, his approved pictures in every frame that shows him</span>`
     : html`<b>${x.name}</b>: ${x.look}`}`) : '–');
   return html`<dl class="dl">
     <dt>Cast</dt><dd>${named(lock.cast)}</dd>
@@ -250,7 +250,7 @@ function shotListView(sc, mascot) {
   return html`
     ${lockView(sc.locked)}
     <table class="tbl"><thead><tr><th>Time</th><th>Shot</th><th>On screen</th></tr></thead><tbody>
-      ${sc.shots.map((s, i) => html`<tr><td class="time">${s.start}–${s.end} s</td><td class="concept-cell">${s.action}<span class="meta">${[s.camera, s.emotion].filter(Boolean).join(' · ')}</span>${shotDetail(sc, s, i, mascot)}</td>
+      ${sc.shots.map((s, i) => html`<tr><td class="time">${s.start}–${s.end} s</td><td class="concept-cell">${sc.locked.cast.filter(x => x.character && (s.uses || []).includes(x.name)).map(x => html`<span class="shot-faces">${face(x.character, { size: 20 })}</span>`)}${s.action}<span class="meta">${[s.camera, s.emotion].filter(Boolean).join(' · ')}</span>${shotDetail(sc, s, i, mascot)}</td>
         <td>${(sc.beats || []).filter(b => b.start < s.end && b.end > s.start).map(b => html`<span class="${['pink', 'coral'].includes(b.style) ? 'coral-text' : ''}">${b.text}</span> `)}</td></tr>`)}
     </tbody></table>
     <p><b>End card:</b> ${sc.cta || '–'} · <b>Caption:</b> ${sc.caption || '–'}</p>`;

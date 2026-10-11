@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './config.js';
 import { one, all } from './db.js';
+import * as characters from './characters.js';
 
 // The logo on the panel and drop pages: FeedMe's face as the app icon (public/feedme/app-icon.png; it is the logo, not
 // BLOB), unless a file is dropped in public/brand/ (logo.svg or logo.png). A drop page shows it only when ticked.
@@ -18,7 +19,7 @@ const WORDMARK = brandSvg('wordmark.svg');
 const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
 
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
-const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
+const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'fx/compare.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
 const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
@@ -83,14 +84,33 @@ const ICON_PATHS = {
   download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/>',
   chart: '<path d="M5 19V5M5 19h14M9 15v-3M13 15V9M17 15v-6"/>',
   user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  // our characters and the flow that puts one in a video (11 Oct 2026)
+  character: '<circle cx="12" cy="9" r="4"/><path d="M8.3 7.6c1.6-2.6 5.8-2.6 7.4 0"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  send: '<path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/>',
+  play: '<path d="M8 5.5v13l10-6.5Z"/>',
+  pause: '<path d="M9 6v12M15 6v12"/>',
+  speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4Z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  alert: '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v4.5M12 16h.01"/>',
+  route: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/>',
+  shirt: '<path d="M8.5 4 4 6.5l2 4 2-1V20h8V9.5l2 1 2-4L15.5 4a3.5 3.5 0 0 1-7 0Z"/>',
+  image: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9.5" cy="9.5" r="1.5"/><path d="m20 15-4.5-4.5L6 20"/>',
+  upload: '<path d="M12 15V5M8 9l4-4 4 4M5 19h14"/>',
+  back: '<path d="M14.5 6l-6 6 6 6"/>',
+  chev: '<path d="m9.5 6 6 6-6 6"/>',
+  place: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
 };
 // One drawn set on a 24 px grid; CSS sets the stroke, so 20 px and 16 px both read as 1.5 px.
 export const icon = (name, cls = '') => raw(`<svg class="ico${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICON_PATHS[name] || ''}</svg>`);
 const PLACES = [['now', '/', 'Now', 'Now'], ['radar', '/radar', 'Radar', 'Radar'], ['ideas', '/units', 'Ideas', 'Ideas'],
   ['posting', '/to-post', 'Posting', 'Posting'], ['brand', '/brand', 'Brand brain', 'Brand']];
-// "+ Create": the three ways something new starts. Drop footage is Alina's own clips, straight to editing (#91).
+// "+ Create": the ways something new starts. Drop footage is Alina's own clips, straight to editing (#91). "Put a
+// character in" is one of our AI characters in a video or a photo (routes/characters.js, 11 Oct 2026): an action, so it
+// lives here and not as a sixth place; the characters themselves are a tab of Brand brain.
 const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Instagram link'],
   ['/footage', 'film', 'Drop footage', 'Your own clips, straight to editing'],
+  ['/characters/put', 'character', 'Put a character in', 'Our AI characters, in a video or a photo'],
   ['/radar/download', 'download', 'Download a video', 'Without the watermark']];
 // The sprint tests are not part of the content flow: Sprints, Gates, Learnings and Drops sit in the account menu
 // (Dumitru, 7 Oct 2026). Anyone but Dumitru votes at Gate 2, so their Gates link opens the panel.
@@ -103,16 +123,22 @@ const testOf = path => (/^\/(sprints|concepts|variants|skill-tests)/.test(path) 
   : /^\/learnings/.test(path) ? 'learnings' : /^\/drops/.test(path) ? 'drops' : null);
 export const placeOf = path => (testOf(path) ? null : /^\/(radar|footage|batch)(\/|$)/.test(path) ? 'radar'
   : /^\/(units|ideas|productions|library|statics|carousels)(\/|$)/.test(path) ? 'ideas'
-  : /^\/(to-post|downloads)(\/|$)/.test(path) ? 'posting' : /^\/brand(\/|$)/.test(path) ? 'brand'
+  : /^\/(to-post|downloads)(\/|$)/.test(path) ? 'posting' : /^\/(brand|characters)(\/|$)/.test(path) ? 'brand'
   : path === '/' ? 'now' : null);
-// The ⌘K list before anything is typed: the places, the Radar tabs, what can be started. Saves and pieces come from
-// /search.json on the first open (routes/vetto.js), so the page itself stays light.
+// The ⌘K list before anything is typed: our characters (by name, with their face), the places, the Radar tabs, what can
+// be started. Saves and pieces come from /search.json on the first open (routes/vetto.js), so the page itself stays light.
 const JUMPS = [
   ['Go to', [...PLACES.map(([id, href, label]) => [href, id, label, '']),
     ['/radar/patterns', 'radar', 'Radar · Patterns', ''], ['/radar/tensions', 'radar', 'Radar · Feelings', ''], ['/radar/brands', 'radar', 'Radar · Accounts', ''],
+    ['/characters', 'brand', 'Brand brain · Characters', ''],
     ['/to-post/accounts', 'posting', 'Posting · Accounts', ''], ['/downloads', 'posting', 'Posting · Downloads', ''], ['/help', 'user', 'Glossary', '']]],
   ['Do', [...CREATE, ['/to-post/tonight', 'chart', 'Type tonight’s numbers', 'Views, followers and vouchers, per account']]],
 ];
+const jumpsNow = () => {
+  let chars = [];
+  try { chars = characters.list(); } catch { chars = []; }
+  return chars.length ? [['Characters', chars.map(c => [`/characters/${c.id}`, { face: c.id }, c.name, `${lookShort(c.look)} look`])], ...JUMPS] : JUMPS;
+};
 const CHEVRON = raw('<svg class="chev" width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3"/></svg>');
 
 // A person's avatar: the initial on a neutral disc (Option B: identity by name and letter, never by colour).
@@ -138,6 +164,8 @@ export function gateTabs() {
 // Radar: four places to read (vetto-brand's words, 8 Oct 2026). Download is in "+ Create"; the iOS Shortcut in the account menu.
 export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts']];
 export const UNIT_TABS = [['/units', 'Ideas'], ['/productions', 'Productions'], ['/library', 'Ads library']];
+// Brand brain: the brain itself and our characters (Fred May, Frank Mey), so the menu keeps its five places (11 Oct 2026).
+export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
 export const LEARN_TABS = [['/learnings', 'Learnings'], ['/drops', 'Drops']];
 export const sprintTabs = s => [[`/sprints/${s.id}`, `Sprint ${s.number}`], [`/sprints/${s.id}/lab`, 'Lab']];
 export function tabs(list, path) {
@@ -265,7 +293,10 @@ export function pageHead({ back, title, pill = '', actions = '', lead = '', titl
   </header>`;
 }
 
-export function page(req, title, body, { refresh = 0, bare = false, auth = false, landing = false } = {}) {
+// focus: a task that takes the whole phone (Put a character in), { close: where × goes, title, label: what × says to a
+// screen reader }. Under 768 px the bar becomes "× · title" and the bottom bar steps aside, like the Make it sheet;
+// on a laptop the page keeps its bar. Leaving loses nothing: the work goes on and its page stays.
+export function page(req, title, body, { refresh = 0, bare = false, auth = false, landing = false, focus = null } = {}) {
   const user = req.user;
   const acct = one('SELECT mode FROM tiktok_accounts ORDER BY id DESC LIMIT 1');
   const banner = [
@@ -299,9 +330,10 @@ ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css
    a named element stops the glass under it from blurring the page. Set here, in the head, so it is in time for pagereveal. */
 const vt=e=>{if(!e.viewTransition)return;r.classList.add('vt');e.viewTransition.finished.finally(()=>r.classList.remove('vt'));};
 addEventListener('pageswap',vt);addEventListener('pagereveal',vt);addEventListener('pageshow',e=>{if(e.persisted)r.classList.remove('vt');});}</script>
-</head><body class="${landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : 'app'}">
+</head><body class="${landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : focus ? 'app focus' : 'app'}">
 ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><main class="auth-main">${body}</main>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
+${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
 <header class="header" id="header">
   <div class="topbar">
     <a class="logo" href="/" aria-label="Vetto, go to Now">${raw(WORDMARK)}</a>
@@ -325,7 +357,7 @@ ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , s
 <dialog class="cmdk" id="cmdk" aria-label="Search and commands">
   <div class="q">${icon('search')}<input type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search pages, saves, pieces or commands" placeholder="Search, #72, or a command…" autocomplete="off" spellcheck="false">
     <button type="button" class="quiet icon" data-close aria-label="Close">${icon('x')}</button></div>
-  <div class="list" id="cmdk-list" role="listbox" aria-label="Results">${JUMPS.map(([group, rows]) => html`<p class="grp" role="presentation">${group}</p>${rows.map(([href, ico, label, sub]) => html`<a class="opt" role="option" href="${href}" data-text="${label.toLowerCase()} ${sub.toLowerCase()}"><span class="gl">${icon(ico)}</span><span class="t">${label}</span><span class="sub">${sub}</span></a>`)}`)}</div>
+  <div class="list" id="cmdk-list" role="listbox" aria-label="Results">${jumpsNow().map(([group, rows]) => html`<p class="grp" role="presentation">${group}</p>${rows.map(([href, ico, label, sub]) => html`<a class="opt" role="option" href="${href}" data-text="${label.toLowerCase()} ${sub.toLowerCase()}"><span class="gl">${ico?.face ? face(ico.face, { size: 28 }) : icon(ico)}</span><span class="t">${label}</span><span class="sub">${sub}</span></a>`)}`)}</div>
   <p class="none" role="status" hidden></p>
   <p class="foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></p>
 </dialog>` : ''}`}
@@ -333,6 +365,7 @@ ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , s
 <script src="/static/app.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/cmdk.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/undo.js?v=${ASSET_V}" defer></script>
+${user && !bare ? raw(`<script src="/static/fx/compare.js?v=${ASSET_V}" defer></script>`) : ''}
 <script type="module" src="/static/vetto-fx.js?v=${ASSET_V}"></script>
 </body></html>`);
 }
@@ -359,6 +392,27 @@ export const stepBar = (steps, current, label = 'Steps') => html`<ol class="step
 export const undoToast = ({ text, action, fields = {}, seconds = 6 }) => html`<div class="undo-toast" role="status" data-undo data-seconds="${Math.max(3, Math.min(30, Number(seconds) || 6))}">
   <span class="t">${text}</span><span class="count" aria-hidden="true"></span>
   <form method="post" action="${action}">${Object.entries(fields).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<button class="quiet">Undo</button></form></div>`;
+
+// ---------------------------------------------------------------- our characters (lib/characters.js), as the pages show them
+// Fred May and Frank Mey sound alike, so a name never stands alone: it comes with the face and the look (PS2 / Real).
+// face(): the face in a circle, from /characters/<id>/face (a small copy of the approved face picture). size: 20, 24,
+// 28, 40 (default), 56. alt: '' when the name is next to it, which it should always be.
+export const lookShort = look => (look === 'ps2' ? 'PS2' : 'Real');
+export const lookLong = look => (look === 'ps2' ? 'PS2 look · airbrushed low-poly painting' : 'Real look · photo');
+const FACE_W = s => (s <= 28 ? 96 : 160);
+export const face = (id, { size = 40, alt = '' } = {}) => html`<span class="face s${size}"><img src="/characters/${id}/face?w=${FACE_W(size)}" alt="${alt}" width="${size}" height="${size}" loading="lazy" decoding="async"></span>`;
+// The cast chip: a character in a plan or a piece. Face, name (a link to his sheet), look; × takes him out where the page
+// can do that: remove = { action, fields } posts a form, remove = { href } is a link. `c` is a character id or a cast
+// member ({ character, name }); without a sheet the chip keeps the member's name.
+export function castChip(c, { remove = null, of = '' } = {}) {
+  const id = typeof c === 'string' ? c : c?.character;
+  const sheet = id ? characters.get(id) : null;
+  const name = sheet?.name || c?.name || id || '';
+  const say = `Take ${name} out${of ? ` of ${of}` : ''}`;
+  const x = remove?.action ? html`<form method="post" action="${remove.action}">${Object.entries(remove.fields || {}).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<button class="x" aria-label="${say}">${icon('x', 's16')}</button></form>`
+    : remove?.href ? html`<a class="x" href="${remove.href}" aria-label="${say}">${icon('x', 's16')}</a>` : '';
+  return html`<span class="cast">${sheet ? face(id, { size: 24 }) : ''}<span class="nm">${sheet ? html`<a href="/characters/${id}">${name}</a>` : name}</span>${sheet ? html`<span class="look">${lookShort(sheet.look)}</span>` : ''}${x}</span>`;
+}
 
 // ---------------------------------------------------------------- "Vetto is working"
 // The one waiting state of the app: a breathing dot, what Vetto is doing now (the step), how long it has been at it
