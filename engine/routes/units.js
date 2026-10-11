@@ -31,12 +31,15 @@ import * as posted from '../lib/posted.js';
 import { videoAdForm, makeAdForm } from './ad-video.js';
 import { accountPlans, accountLine } from './account-plans.js';
 import { ideasRouter } from './ideas.js';
+import { methodRouter, recipeLine } from './method.js';
 
 export const units = Router();
 // The account plans: what each account is for, and what its pieces start from (routes/account-plans.js).
 units.use(accountPlans);
 // Ideas (routes/ideas.js, Option B): the list at /ideas and /units, and one page per idea at /ideas/:id.
 units.use(ideasRouter);
+// The content method (routes/method.js): a piece's recipe, its review grid and its run manifest, and the method's pages.
+units.use(methodRouter);
 // The unit pages' own styles (public/units.css), versioned per start like the main stylesheet.
 const CSS_V = Date.now().toString(36);
 const css = raw(`<link rel="stylesheet" href="/static/units.css?v=${CSS_V}">`);
@@ -99,6 +102,7 @@ function pieceCard(x, u) {
       <dt>Song</dt><dd>${song(x.p)}</dd>
       <dt>Cost</dt><dd>${cost(x.p)}</dd>
       <dt>AI label</dt><dd>${labelText(x.p, x.ai)}</dd>
+      ${recipeLine(x.p)}
       ${x.anchor?.anchor ? html`<dt>Anchor</dt><dd>${anchorLine(x.anchor)}</dd>` : ''}
       ${x.p.tiktok_video_id ? html`<dt>On TikTok</dt><dd>${tiktokLine(x.p)}</dd>` : ''}
     </dl>
