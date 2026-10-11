@@ -9,7 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { ROOT, UPLOAD_DIR } from '../lib/config.js';
 import { all, json } from '../lib/db.js';
 import { html, page, pageHead, chip, localTime, raw, stepBar, working, errorText, flash } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
@@ -19,7 +19,10 @@ import * as swap from '../lib/character-swap.js';
 import * as production from '../lib/production.js';
 
 export const charactersRouter = Router();
-const css = raw('<link rel="stylesheet" href="/static/characters.css">');
+// The page's own styles, versioned by the file's time so an edit is never hidden by the browser's cache.
+const CSS_FILE = path.join(ROOT, 'public', 'characters.css');
+const cssVersion = () => { try { return Math.round(fs.statSync(CSS_FILE).mtimeMs).toString(36); } catch { return '0'; } };
+const css = () => raw(`<link rel="stylesheet" href="/static/characters.css?v=${cssVersion()}">`);
 const pictureUrl = (c, r) => `/characters/${c.id}/pictures/${encodeURIComponent(r.file)}`;
 const statusChip = c => (c.status === 'approved' ? chip('ok', 'Approved') : chip('warn', 'Draft'));
 const lookChip = c => chip('', characters.LOOKS[c.look]);
@@ -38,7 +41,7 @@ const swapChip = s => chip(...(SWAP_STATUS[s.status] || ['', s.status]));
 
 charactersRouter.get('/characters', requireUser, (req, res) => {
   const list = characters.list();
-  const body = html`${css}${pageHead({ title: 'Characters', lead: 'Our AI characters. Only the pictures Dumitru approved reach a model, and every piece made with them is marked AI.',
+  const body = html`${css()}${pageHead({ title: 'Characters', lead: 'Our AI characters. Only the pictures Dumitru approved reach a model, and every piece made with them is marked AI.',
     actions: characters.ready().length ? html`<a class="button" href="/characters/put">Put one in a video or photo</a>` : '' })}
   ${list.length ? html`<div class="cards chars">${list.map(c => {
     const pic = cover(c);
@@ -81,8 +84,8 @@ export function swapPanel(source, { character = null, open = true } = {}) {
     <p class="small muted">Vetto reads it and writes the instructions (Claude, about $0.02), then shows the route and the cost. Nothing is generated before your yes.</p>
     <button class="primary">Write the instructions</button></form>`}
     ${earlier.length ? html`<ul class="char-pieces small">${earlier.map(s => html`<li><a href="/characters/swaps/${s.id}">${characters.get(s.character_id)?.name || s.character_id}, ${localTime(s.created_at)}</a> ${swapChip(s)}</li>`)}</ul>` : ''}`;
-  return open ? html`${css}<section class="card swap-panel" id="put-character"><h2>Put our character in</h2>${body}</section>`
-    : html`${css}<details class="card swap-panel" id="put-character"><summary><h2>Put our character in</h2></summary>${body}</details>`;
+  return open ? html`${css()}<section class="card swap-panel" id="put-character"><h2>Put our character in</h2>${body}</section>`
+    : html`${css()}<details class="card swap-panel" id="put-character"><summary><h2>Put our character in</h2></summary>${body}</details>`;
 }
 
 // Upload on the panel: a video or a photo, in the uploads under the swap's own name.
@@ -182,7 +185,7 @@ function swapPage(req, s) {
   const OUTCOME = { done: 'came back', running: 'running', refused: 'refused (not billed)', rejected: 'rejected at the start (likely not billed)', unknown: 'no answer: may have been charged' };
   const anchor = json(s.anchor, null);
   const checks = json(s.qa, null);
-  const body = html`${css}${pageHead({ back: [`/characters/${s.character_id}`, name], title: `${name} in ${s.source_title || 'a video'}`, pill: swapChip(s) })}
+  const body = html`${css()}${pageHead({ back: [`/characters/${s.character_id}`, name], title: `${name} in ${s.source_title || 'a video'}`, pill: swapChip(s) })}
   ${flash(req)}${stepBar(steps, at, 'Put our character in')}
   ${['preparing', 'running'].includes(s.status) ? working({ step: s.stage || '', since: s.status === 'running' ? s.approved_at : s.created_at, cost: s.status === 'running' ? s.estimate_usd : null }) : ''}
   ${s.error ? html`<section class="card warn-card"><h2>${s.status === 'refused' ? 'Refused' : 'It stopped'}</h2><p>${errorText(s.error)}</p>
@@ -190,7 +193,7 @@ function swapPage(req, s) {
   <div class="grid2 char-grid">
     <section class="card"><h2>The source</h2>
       ${s.input || s.file ? html`<div class="swap-media">${media(s, s.input ? 'input' : 'source', 'The source')}</div>` : html`<p class="muted small">Getting it.</p>`}
-      <p class="small muted">${s.media === 'photo' ? 'A photo' : meta.duration ? `${meta.duration_kept} s${meta.duration > meta.duration_kept ? ` of ${Math.round(meta.duration)} s` : ''}, 720p for the models` : ''}${s.source_kind === 'radar' ? html` · <a href="/radar/${s.source_ref}">the Radar save</a>` : s.source_kind === 'piece' ? html` · <a href="/productions/${s.source_ref}">the piece</a>` : ''}</p>
+      <p class="small muted">${s.media === 'photo' ? 'A photo' : meta.duration ? `${meta.duration_kept} s${meta.duration > meta.duration_kept + 0.1 ? ` of ${Math.round(meta.duration * 10) / 10} s` : ''}, 720p for the models` : ''}${s.source_kind === 'radar' ? html` · <a href="/radar/${s.source_ref}">the Radar save</a>` : s.source_kind === 'piece' ? html` · <a href="/productions/${s.source_ref}">the piece</a>` : ''}</p>
       ${s.other_creator ? html`<p class="small warn-text">Another creator's video: the rule for using it is still open (decision #2). The other way is a remake, where the model makes the moves: write "with ${name}" in the save's plan chat.</p>` : ''}
       ${s.prompt ? html`<p class="small"><b>Asked:</b> ${s.prompt}</p>` : ''}
     </section>
@@ -286,7 +289,7 @@ charactersRouter.get('/characters/:id', requireUser, (req, res, next) => {
   const pieces = piecesWith(c.id);
   const swaps = swap.forCharacter(c.id);
   const sent = new Set(characters.modelRefs(c).map(r => r.file));
-  const body = html`${css}${pageHead({ back: ['/characters', 'Characters'], title: c.name, pill: html`${lookChip(c)} ${statusChip(c)}`, lead: c.who,
+  const body = html`${css()}${pageHead({ back: ['/characters', 'Characters'], title: c.name, pill: html`${lookChip(c)} ${statusChip(c)}`, lead: c.who,
     actions: characters.usable(c) ? html`<a class="button" href="/characters/put?character=${c.id}">Put ${c.name} in a video or photo</a>` : '' })}
   ${c.problems.length ? html`<section class="card warn-card"><h2>Check the sheet</h2><ul class="small">${c.problems.map(p => html`<li>${p}</li>`)}</ul>
     <p class="small muted">A picture with a problem is not sent to a model.</p></section>` : ''}

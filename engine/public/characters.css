@@ -25,8 +25,10 @@ ul.plain { margin: 0; padding-left: 1.1em; }
 .swap-panel summary h2 { display: inline; }
 .swap-form { display: grid; gap: var(--s3); margin-top: var(--s3); }
 .swap-form label:not(.check):not(.swap-pick) { display: grid; gap: var(--s1); }
+.swap-form > button { justify-self: start; }
+.swap-panel .char-pieces { margin-top: var(--s3); }
 .swap-who { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
-.swap-pick { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3) var(--s2) var(--s2); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; background: var(--surface, #fff); }
+.swap-form .swap-pick { display: flex; flex-direction: row; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3) var(--s2) var(--s2); border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; background: var(--surface, #fff); }
 .swap-pick:has(input:checked) { border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
 .swap-pick input { position: absolute; opacity: 0; pointer-events: none; }
 .swap-pick img { width: 40px; height: 50px; object-fit: cover; border-radius: var(--r-sm); }

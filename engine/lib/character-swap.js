@@ -573,7 +573,7 @@ export function make(id, userId) {
   const s = get(id);
   if (!s) throw new Error('This does not exist.');
   if (!['ready', 'refused', 'error'].includes(s.status) || !s.plan) {
-    throw new Error({ running: 'It is already being made.', anchor: 'Its anchor picture is waiting for a yes.', done: 'It is made already.' }[s.status] || 'It is still being prepared.');
+    throw new Error({ running: 'It is already being made.', anchor: 'Its anchor picture is waiting for a yes.', done: 'It is made already.', error: 'Write the instructions again first.' }[s.status] || 'It is still being prepared.');
   }
   readyToPay(s);
   const est = estimateOf(s);
