@@ -1,0 +1,50 @@
+{
+  "schema": "vetto.character/1",
+  "id": "fred-may",
+  "name": "Fred May",
+  "look": "ps2",
+  "status": "draft",
+  "approved_by": null,
+  "approved_at": null,
+  "is_ai": true,
+  "who": "A young man of about 25 with European features and a normal build: a short pentagon-shaped face with a pointed chin and a jaw of straight lines, a long prominent nose with a strong straight bridge and the tip slightly down, soft blurred features (the eyes two soft dark smudges, soft smoky brows, a soft closed mouth), no stubble, warm light-beige skin, and a bright hot-pink buzzcut drawn as one tight polygon cap, deeper magenta at the back and sides.",
+  "outfit": "A plain boxy pale-blue jacket as one rigid block with a standing collar of two triangles, open over a plain white crew-neck tee that glows slightly, plain baggy dark grey trousers with each leg one block, and chunky white sneakers, each one block, no laces.",
+  "style": "An early-2000s PlayStation 2 game character painted as a flat airbrushed picture on canvas: straight-line low-poly shapes, soft airbrush gradients inside each shape, no drawn outlines, a softly blurred face, a faint blue colour fringe on dark edges and a fine film grain.",
+  "must_keep": [
+    "the short pentagon face with the pointed chin, not much longer than it is wide",
+    "the long prominent nose with a strong bridge, only lightly blurred so it keeps its shape",
+    "eyes as two soft dark smudges: no whites, no irises, no lashes",
+    "the hot-pink buzzcut as one polygon cap, deeper magenta at the back and sides, one colour family, never a different colour per facet",
+    "the pale-blue block jacket with the two-triangle collar, open over the glowing white tee",
+    "blocky hands with the fingers as flat strips pressed together, like a mitten",
+    "calm, ordinary, slightly blank; young and smooth-faced"
+  ],
+  "never": [
+    "a cartoon, mascot, doll, anime or Pixar look",
+    "modern low-poly art with differently coloured facets",
+    "any thin dark drawn outline",
+    "a longer, narrower or older-looking face",
+    "sharp eyes, eyelashes, pores, stubble, wrinkles or blush",
+    "grey shadows on the skin",
+    "pockets, seams, buttons, zips, folds or creases on the clothes",
+    "jewellery, a chain, glasses or a watch",
+    "logos, prints or text on him or his clothes"
+  ],
+  "refs": [
+    { "file": "face.jpg", "role": "face", "approved": false },
+    { "file": "full.jpg", "role": "full", "approved": false },
+    { "file": "waist.jpg", "role": "waist", "approved": false },
+    { "file": "sheet.jpg", "role": "sheet", "approved": false }
+  ],
+  "in_frame_precedents": [
+    "Blank and still, like a frozen game animation: one big gesture that reads from far away, a neutral face, an empty gaze up and to the side. v5, pic2a, pic2b, 8 Oct.",
+    "Feelings stay mild (brows, mouth, a head tilt); a hard frown made him look about 35. A soft painted laugh worked. Tests, 8 Oct.",
+    "Cut out on one flat saturated colour: acid yellow, green, orange and cobalt worked; pinks, reds and pale blues were kept out, as they would clash with the hair or the jacket. 8 Oct."
+  ],
+  "sources": {
+    "face.jpg": "creative/persona/pink-hair-man-v5.jpg",
+    "full.jpg": "creative/persona/video-swap/ref-front.jpg (front view cut from character-sheet-16x9.png)",
+    "waist.jpg": "creative/persona/pink-hair-man-pic2a.jpg",
+    "sheet.jpg": "creative/persona/character-sheet-16x9.png (sheet v2)"
+  }
+}
