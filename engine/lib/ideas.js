@@ -67,8 +67,9 @@ function load() {
     WHERE s.id = (SELECT MAX(x.id) FROM remix_sets x WHERE x.radar_item_id = s.radar_item_id)`).map(r => [r.id, { status: r.status, n: (json(r.remixes, []) || []).length }]));
   return { items, bySave: Map.groupBy(prods, p => p.radar_item_id), marked, approvable, open, remixes, auto: remix.autoOn() };
 }
-// A new save whose 3 remixes come by themselves once it is read (lib/remix.js auto).
-export const remixesComing = (i, on = remix.autoOn()) => on && Number(i?.auto_remix) === 1;
+// A new save whose 3 remixes come by themselves once it is read (lib/remix.js auto): being read, or just read. Not a
+// save whose analysis stopped or waits for a recording (that is its next step), nor the second copy of a video.
+export const remixesComing = (i, on = remix.autoOn()) => on && Number(i?.auto_remix) === 1 && !i.duplicate_of && ['pending', 'done'].includes(i.analysis_status);
 
 // One save's counts and stage.
 function stateOf(i, ctx) {
