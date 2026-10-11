@@ -64,6 +64,10 @@ function read(id) {
     must_keep: strings(raw.must_keep, 12, 240), never: strings(raw.never, 12, 240),
     // What worked in frame so far (vetto-brand's notes), shown on the page; not sent to a model.
     precedents: strings(raw.in_frame_precedents, 8, 400), refs, problems, folder,
+    // The short form for the video models, when the sheet writes one ({ face, outfit, style, keep: [3], avoid: [3] }, all
+    // optional); otherwise brief() makes it from the full sheet.
+    video: raw.video && typeof raw.video === 'object' ? { face: str(raw.video.face, 300), outfit: str(raw.video.outfit, 300), style: raw.look === 'ps2' ? str(raw.video.style, 240) : '',
+      keep: strings(raw.video.keep, 3, 120), avoid: strings(raw.video.avoid, 3, 100) } : null,
   };
 }
 
@@ -120,4 +124,93 @@ export function describe(c, { name = c?.name } = {}) {
     c.style && `${name} keeps the look of the approved pictures: ${lowerFirst(bare(c.style))}.`,
     c.must_keep.length && `Keep on ${name}: ${c.must_keep.map(bare).join('; ')}.`,
     c.never.length && `Avoid on ${name}: ${c.never.map(bare).join('; ')}.`].filter(Boolean).join(' ');
+}
+
+// ---------------------------------------------------------------- the short form, for the video models
+// The full sheet (describe) is for the pictures (Nano Banana) and the page. A video model given all of it dropped details:
+// Fred's Seedance prompt of 11 Oct was 2,879 characters, against about 1,300 on 8 Oct, and his PS2 look did not come
+// through while the second dancer kept his own shirt and watch. The short form keeps what says who he is at a glance:
+// the face (his age, his hair and the features his "keep" list does not already say), the whole outfit, the style (PS2
+// only), and the first three of his "keep" and "avoid" lists, which the sheet orders by weight. A sheet can write its own
+// short form (`video`); otherwise it is made here from the full one, the same way every time.
+const STOP = new Set('the and with his her its their one not than much very only that this from into onto over for are was its his'.split(' '));
+const wordsOf = s => new Set(String(s).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !STOP.has(w)));
+// A clause another line already says: half its words or more are in that line.
+const saidBy = (clause, line) => { const w = wordsOf(clause); const by = wordsOf(line); let n = 0; for (const x of w) if (by.has(x)) n += 1; return w.size > 0 && n / w.size >= 0.5; };
+// A line cut at its last clause (comma, semicolon or colon) within `max` characters, else at a word.
+export function clip(s, max) {
+  const t = bare(s);
+  if (t.length <= max) return t;
+  const head = t.slice(0, max + 1);
+  const at = Math.max(head.lastIndexOf(', '), head.lastIndexOf('; '), head.lastIndexOf(': '));
+  return (at > max * 0.4 ? head.slice(0, at) : head.slice(0, head.lastIndexOf(' '))).replace(/[,;:\s]+$/, '');
+}
+// Which features say most about a face, for when only some fit. A clause naming none goes on the one before it ("deeper
+// magenta at the back and sides" belongs to the hair).
+const FEATURES = [[/hair|buzz|\bcut\b|bald|braid|fringe|bangs|curl|ponytail/i, 5], [/mole|scar|tattoo|freckle|birthmark|piercing/i, 4], [/face|chin|jaw|cheek|nose|feature/i, 4],
+  [/eye|brow|lash/i, 3], [/stubble|beard|moustache|mustache|shaven/i, 3], [/skin/i, 3], [/mouth|lip|teeth|smile/i, 2]];
+// His face in one phrase: who he is (his height and build left out: the pictures show them) with the features that fit in
+// `budget` characters, the most telling first, those his keep list says already left out, in the sheet's order.
+export function faceOf(who, keep = [], budget = 200) {
+  const t = String(who || '').trim().replace(/[.;,]+$/, '').replace(/\s*\([^)]*\)/g, '');
+  const colon = t.indexOf(': ');
+  const intro = (colon > 0 ? t.slice(0, colon) : t).replace(/,?\s*(about\s+)?\d{3}\s*cm(\s+tall)?/gi, '').replace(/,?\s*\b(with|and)\s+([^,]*?,\s*)?[^,]*?\bbuild\b/gi, '').trim();
+  if (colon < 0) return intro;
+  const parts = [];
+  for (const x of t.slice(colon + 2).split(/,\s+/)) {
+    const text = x.replace(/^(and|with)\s+/i, '').trim();
+    const hit = FEATURES.find(([re]) => re.test(text));
+    if (!text) continue;
+    if (!hit && parts.length) parts.at(-1).text += `, ${text}`;
+    else parts.push({ text, rank: hit ? hit[1] : 1, i: parts.length });
+  }
+  const own = parts.filter(p => !keep.some(k => saidBy(p.text, k)));
+  const chosen = [];
+  let used = 0;
+  for (const p of [...own].sort((a, b) => b.rank - a.rank || a.i - b.i)) {
+    if (used + p.text.length + 2 > budget) continue;
+    chosen.push(p);
+    used += p.text.length + 2;
+  }
+  const list = chosen.sort((a, b) => a.i - b.i).map(p => p.text);
+  if (!list.length) return intro;
+  return `${intro} with ${list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]}`;
+}
+// The short form's parts. `face` is the budget for his features; the rest are cut at a clause.
+export function brief(c, { face = 200, keep = 3, avoid = 3 } = {}) {
+  if (!c) return null;
+  const own = c.video || {};
+  const keeps = (own.keep?.length ? own.keep : c.must_keep).slice(0, keep).map(k => clip(k, 80));
+  return {
+    pronoun: /\b(woman|girl|lady|she)\b/i.test(c.who) ? 'she' : 'he',
+    face: own.face ? bare(own.face) : faceOf(c.who, keeps, face),
+    style: c.look === 'ps2' ? clip(own.style || c.style, 170).replace(/:\s+/g, ', ') : '',
+    outfit: clip(own.outfit || c.outfit, 300),
+    keep: keeps,
+    avoid: (own.avoid?.length ? own.avoid : c.never).slice(0, avoid).map(a => clip(a, 64)),
+  };
+}
+const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+// `replacing`: he takes someone's place in a video, so the outfit is said from the very first frame, with nothing of theirs.
+const sentencesOf = (b, name, replacing) => {
+  const he = cap(b.pronoun);
+  const his = b.pronoun === 'she' ? 'her' : 'his';
+  return [b.face && `${name} is ${lowerFirst(b.face)}.`,
+    b.style && `${he} is drawn as ${lowerFirst(b.style)}, as in ${his} reference images; only ${b.pronoun} has this look, the place keeps its own.`,
+    b.outfit && (replacing ? `From the very first frame ${b.pronoun} wears ${lowerFirst(b.outfit)}, and nothing of the original person's clothes, watch or jewellery stays.`
+      : `${he} wears ${lowerFirst(b.outfit)}.`),
+    b.keep.length && `Keep: ${b.keep.join('; ')}.`,
+    b.avoid.length && `Avoid: ${b.avoid.join('; ')}.`].filter(Boolean).join(' ');
+};
+// The short form in plain sentences, within `max` characters when it can: when it is too long, fewer of his features (his
+// hair stays longest), then fewer "avoid", then fewer "keep". The outfit and the style always stay whole.
+export const SHORT_STEPS = [{}, { face: 150 }, { face: 100 }, { face: 100, avoid: 2 }, { face: 100, avoid: 1 }, { face: 100, avoid: 1, keep: 2 }, { face: 0, avoid: 1, keep: 2 }, { face: 0, avoid: 0, keep: 1 }];
+export function describeShort(c, { name = c?.name, max = 1000, replacing = false } = {}) {
+  if (!c) return '';
+  let text = '';
+  for (const s of SHORT_STEPS) {
+    text = sentencesOf(brief(c, s), name, replacing);
+    if (text.length <= max) break;
+  }
+  return text;
 }

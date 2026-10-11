@@ -416,12 +416,15 @@ export function refsFor(c, route) {
   return route === 'seedance' ? approved.slice(0, 4) : route === 'replace' ? pick.slice(0, 3) : pick.slice(0, 2);
 }
 // The picture: one frame or a photo with him in the place of the person (the skill's swap_frame.py prompt).
-export function framePrompt(c, plan, { medium = 'frame from a phone video', refs = 2 } = {}) {
+// For a part after a cut (`later`), Claude's reading of the first frame does not hold: the person may be someone else, so
+// he takes the place and pose of whoever is there, and every person when every person becomes him.
+export function framePrompt(c, plan, { medium = 'frame from a phone video', refs = 2, later = false } = {}) {
+  if (later) plan = { ...plan, who_replaced: everyone(plan) && plan.people > 1 ? 'person (every person)' : everyone(plan) ? 'person' : plan.who_replaced, pose: 'He takes exactly the pose of the person he replaces in the first image.', scene: '' };
   const who = bare(plan.who_replaced).replace(/^(the|a|an)\s+/i, '') || 'person';
   const which = refs > 1 ? 'SECOND and THIRD images' : 'SECOND image';
   const shown = c.look === 'ps2' ? `the man shown in the ${which}, approved pictures of our character ${c.name}`
     : `the man shown in the ${which}, ${refs > 1 ? 'real photographs of the same man' : 'a real photograph of him'}, our character ${c.name}`;
-  return `Edit the FIRST image, a real ${medium}: ${sentence(withoutCamera(plan.scene))} Replace ONLY the ${who} with ${shown}. Everything else stays pixel for pixel as it is in the first image: the room, the furniture, every object, the lights, the colours and the exposure. The camera does not move and does not zoom. Do not add anything at the edges and do not add any new object. Where the ${who}'s body or hair covered the background, show the background behind it.
+  return `Edit the FIRST image, a real ${medium}:${plan.scene ? ` ${sentence(withoutCamera(plan.scene))}` : ''} Replace ONLY the ${who} with ${shown}. Everything else stays pixel for pixel as it is in the first image: the room, the furniture, every object, the lights, the colours and the exposure. The camera does not move and does not zoom. Do not add anything at the edges and do not add any new object. Where the ${who}'s body or hair covered the background, show the background behind it.
 
 FRAMING AND POSE. He takes exactly the ${who}'s place and size in the frame. ${sentence(plan.pose)} The camera is as far away as in the original${plan.framing === 'full' ? ', and his whole body is visible down to the sneakers' : ''}.
 
@@ -433,26 +436,38 @@ LIGHT. The picture keeps exactly the light, colour and exposure of the original.
 
 AVOID: a brighter or lit-up person, studio lighting, a wider view, a smaller or bigger person, new objects, the plain backgrounds of the reference photos, painted or long nails, any change to the room, text, captions, watermark, frame.`;
 }
+// The video models get the short form of his sheet (characters.describeShort): the whole Seedance or Pruna prompt stays
+// within about PROMPT_MAX characters. Above PROMPT_WARN the estimate says so: Fred's 2,879-character Seedance prompt of
+// 11 Oct lost his PS2 look and let a dancer keep his own shirt. The pictures (Nano Banana) keep the full sheet.
+export const PROMPT_MAX = 1400;
+export const PROMPT_WARN = 2000;
+// Every person becomes him unless Claude says only one does (`others: 'keep'`): at a cut the dancer can be someone else.
+const everyone = plan => plan?.others !== 'keep';
+// The prompt with his short form (`null` marks its place) fitted in what is left of PROMPT_MAX. Its outfit sentence says
+// "from the very first frame", with nothing of the original person's clothes, watch or jewellery.
+const fitted = (c, parts) => {
+  const fixed = parts.filter(Boolean).join(' ').length + 1;
+  return parts.map(p => (p === null ? characters.describeShort(c, { max: Math.max(300, PROMPT_MAX - fixed), replacing: true }) : p)).filter(Boolean).join(' ');
+};
 // Pruna's instruction (animate and replace): the skill's lessons, each of which cost a retry on the dance (8 Oct): "from the
-// very first frame", the outfit exactly, the face described (or it drifts to a generic face with pink hair).
+// very first frame", the outfit exactly, the face described (or it drifts to a generic face with pink hair). Each part of a
+// video cut at its cuts gets it whole, so "from the very first frame" holds after every cut.
 export function videoInstruction(c, plan, route) {
-  return [`Replace ${theWho(bare(plan.who_replaced) || 'person')} in the video with ${c.name}, the man in the ${route === 'animate' ? 'image' : 'reference images'}, from the very first frame.`,
-    characters.describe(c),
-    'He wears this outfit from the very first frame; nothing of the original person\'s clothes stays, not even for the first half second.',
-    plan.people > 1 && plan.others !== 'all' ? 'Everyone else stays exactly as they are.' : '',
-    'Keep every movement, the timing, the facial expressions, the camera, the place, the weather, the light and the sound exactly as in the source video; he is affected by the weather and light exactly like the original person (wet in rain, the same shadows). Only the person changes.',
-    plan.scene ? `In the source, ${lowerFirst(bare(withoutCamera(plan.scene)))}.` : ''].filter(Boolean).join(' ');
+  const every = everyone(plan);
+  return fitted(c, [`Replace ${every ? 'every person' : theWho(bare(plan.who_replaced) || 'person')} in the video with ${c.name}, the man in the ${route === 'animate' ? 'image' : 'reference images'}, from the very first frame.`,
+    null,
+    !every && plan.people > 1 ? 'Everyone else stays exactly as they are.' : '',
+    'Keep every movement, the timing, the facial expressions, the camera, the place, the weather, the light and the sound exactly as in the source video; he is lit and affected by the weather like the original person. Only the person changes.']);
 }
-// Seedance's prompt for a game or an animation (creative/persona/video-swap/swap-segment.mjs, the gameplay of 8 Oct).
+// Seedance's prompt for a game or an animation (creative/persona/video-swap/swap-segment.mjs, the gameplay of 8 Oct), for
+// one part of the video: the place is in the reference video itself, so it is not described again.
 export function seedancePrompt(c, plan) {
-  const every = plan.others === 'all';
-  const scene = bare(withoutCamera(plan.scene));
-  return [`Character swap of the reference video. Recreate the reference video exactly: the same location and background as in the reference${scene ? ` (${lowerFirst(scene)})` : ''}, the same lighting, the same camera angle and camera movement, the same timing, and the same body movements, positions and poses of every person, as closely as possible.`,
-    `The ONLY change: replace ${every ? 'every person (every character)' : theWho(bare(plan.who_replaced) || 'person')} in the video with ${c.name}, the man shown in the reference images, from the very first frame.`,
-    characters.describe(c),
-    every && plan.people > 1 ? 'When two people are in frame, BOTH are this same man: identical copies with the same face, hair and outfit, each keeping the exact position, size and movement of the person he replaces.'
-      : plan.people > 1 ? 'Every other person stays exactly as in the reference video.' : '',
-    'Do not add or change anything else: no new objects, no text, no effects, no extra people.'].filter(Boolean).join(' ');
+  const every = everyone(plan);
+  return fitted(c, ['Character swap of the reference video. Recreate it exactly: the same place, light, camera angle and camera movement, the same timing, and every body movement and pose.',
+    `The only change: ${every ? 'every person in it is' : `${theWho(bare(plan.who_replaced) || 'person')} is`} ${c.name}, the man in the reference images, from the very first frame.`,
+    null,
+    every ? 'If two people are in frame, both are him.' : plan.people > 1 ? 'Every other person stays exactly as in the reference video.' : '',
+    'No new objects, text, effects or people.']);
 }
 
 // ---------------------------------------------------------------- the source
