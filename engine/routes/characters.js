@@ -21,12 +21,25 @@ export function piecesWith(id) {
 }
 const PIECE_STATUS = { done: ['ok', 'Ready'], running: ['warn', 'Being made'], pictures: ['warn', 'Pictures to check'], error: ['bad', 'Stopped'], draft: ['', 'Draft'] };
 
+// Pictures with their role ("Emotions 2" when a role has several), approved or not, and whether they go with every frame.
+function refList(c, refs, sent) {
+  if (!refs.length) return '';
+  const label = (r, i) => {
+    const same = refs.filter(x => x.role === r.role);
+    return `${characters.ROLE_LABEL[r.role] || r.role}${same.length > 1 ? ` ${same.indexOf(r) + 1}` : ''}`;
+  };
+  return html`<ul class="char-refs">${refs.map((r, i) => html`<li>
+    ${r.exists ? html`<a href="${pictureUrl(c, r)}" target="_blank" rel="noopener"><img src="${pictureUrl(c, r)}" alt="${c.name}, ${label(r, i)}" loading="lazy"></a>` : html`<div class="missing">missing</div>`}
+    <span class="small">${label(r, i)}</span>
+    ${sent.has(r.file) ? chip('ok', 'In every frame') : r.approved && r.exists ? chip('tint', 'Approved') : chip('', 'Not approved')}</li>`)}</ul>`;
+}
+
 charactersRouter.get('/characters', requireUser, (req, res) => {
   const list = characters.list();
   const body = html`${css}${pageHead({ title: 'Characters', lead: 'Our AI characters. Only the pictures Dumitru approved reach a model, and every piece made with them is marked AI.' })}
   ${list.length ? html`<div class="cards chars">${list.map(c => {
     const pic = cover(c);
-    const approved = characters.modelRefs(c).length;
+    const approved = c.refs.filter(r => r.approved && r.exists).length;
     const pieces = piecesWith(c.id).length;
     return html`<a class="card char-card" href="/characters/${c.id}">
       ${pic ? html`<img class="char-cover" src="${pictureUrl(c, pic)}" alt="${c.name}" loading="lazy">` : html`<div class="char-cover none" aria-hidden="true"></div>`}
@@ -44,6 +57,9 @@ charactersRouter.get('/characters/:id', requireUser, (req, res, next) => {
   if (!c) return next();
   const pieces = piecesWith(c.id);
   const sent = new Set(characters.modelRefs(c).map(r => r.file));
+  const approved = c.refs.filter(r => r.approved && r.exists).length;
+  const pictures = c.refs.filter(r => characters.PICTURE_ROLES.includes(r.role));
+  const sheets = c.refs.filter(r => !characters.PICTURE_ROLES.includes(r.role));
   const body = html`${css}${pageHead({ back: ['/characters', 'Characters'], title: c.name, pill: html`${lookChip(c)} ${statusChip(c)}`, lead: c.who })}
   ${c.problems.length ? html`<section class="card warn-card"><h2>Check the sheet</h2><ul class="small">${c.problems.map(p => html`<li>${p}</li>`)}</ul>
     <p class="small muted">A picture with a problem is not sent to a model.</p></section>` : ''}
@@ -62,11 +78,10 @@ charactersRouter.get('/characters/:id', requireUser, (req, res, next) => {
       <p class="small muted">In a plan: write "with ${c.name}" in the plan chat or a remix. ${c.name} joins the fixed cast, with the approved pictures in every frame.</p>
     </section>
     <section class="card"><h2>Pictures</h2>
-      <p class="small muted">${sent.size ? `${sent.size} approved: only these reach a model.` : 'None approved yet, so nothing is generated with this character.'}</p>
-      <ul class="char-refs">${c.refs.map(r => html`<li>
-        ${r.exists ? html`<a href="${pictureUrl(c, r)}" target="_blank" rel="noopener"><img src="${pictureUrl(c, r)}" alt="${c.name}, ${characters.ROLE_LABEL[r.role]}" loading="lazy"></a>` : html`<div class="missing">missing</div>`}
-        <span class="small">${characters.ROLE_LABEL[r.role]}</span>
-        ${sent.has(r.file) ? chip('ok', 'Approved') : chip('', 'Not approved')}</li>`)}</ul>
+      <p class="small muted">${!approved ? 'None approved yet, so nothing is generated with this character.'
+        : `${approved} of ${c.refs.length} approved. Only approved pictures reach a model, and by default only those that say who he is (${sent.size}): they go with every frame that shows him. The other sheets are for the team, or for a frame that asks for one.`}</p>
+      ${refList(c, pictures, sent)}
+      ${sheets.length ? html`<h3>Reference sheets</h3>${refList(c, sheets, sent)}` : ''}
     </section>
   </div>
   <section class="card"><h2>Pieces made with ${c.name}</h2>
