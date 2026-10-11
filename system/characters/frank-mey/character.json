@@ -7,7 +7,7 @@
   "approved_by": "Dumitru",
   "approved_at": "2026-10-08",
   "is_ai": true,
-  "who": "A real, ordinary European man of about 25 with a normal, slim build: a narrow face, a long prominent nose with a strong straight bridge, straight natural brown eyebrows, dark brown eyes, light natural stubble, a small mole on his left cheek beside the nose, fair skin, and a very short buzzcut dyed a natural dusty pink, deeper magenta at the sides, with a high straight hairline.",
+  "who": "A real, ordinary European man of about 25 with a normal, slim build, 178 cm tall: a narrow face, a long prominent nose with a strong straight bridge, straight natural brown eyebrows, dark brown eyes, light natural stubble, a small mole on his left cheek beside the nose, fair skin, and a very short buzzcut dyed a natural dusty pink, deeper magenta at the sides, with a high straight hairline.",
   "outfit": "A short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, worn open over a plain white crew-neck T-shirt, washed black baggy jeans and chunky white leather sneakers.",
   "style": "",
   "must_keep": [
@@ -31,7 +31,17 @@
     { "file": "face.jpg", "role": "face", "approved": true },
     { "file": "full.jpg", "role": "full", "approved": false },
     { "file": "waist.jpg", "role": "waist", "approved": true },
-    { "file": "sheet.jpg", "role": "sheet", "approved": true }
+    { "file": "sheet.jpg", "role": "sheet", "approved": true },
+    { "file": "turnaround.jpg", "role": "turnaround", "approved": false },
+    { "file": "head.jpg", "role": "head", "approved": false },
+    { "file": "height.jpg", "role": "height", "approved": false },
+    { "file": "hands.jpg", "role": "hands", "approved": false },
+    { "file": "nails.jpg", "role": "nails", "approved": false },
+    { "file": "details-face.jpg", "role": "details", "approved": false },
+    { "file": "details-clothes.jpg", "role": "details", "approved": false },
+    { "file": "emotions-1.jpg", "role": "emotions", "approved": false },
+    { "file": "emotions-2.jpg", "role": "emotions", "approved": false },
+    { "file": "emotions-3.jpg", "role": "emotions", "approved": false }
   ],
   "in_frame_precedents": [
     "Calm and ordinary, a bit blank: neutral face, gaze off to the side, one clear gesture (hand on the head, a deep squat). Approved photos, 8 Oct.",
@@ -42,6 +52,16 @@
     "face.jpg": "creative/persona/pink-hair-man-real-v1a.jpg",
     "full.jpg": "creative/persona/pink-hair-man-real-front.jpg (front view cut from character-sheet-real-v1.jpg)",
     "waist.jpg": "creative/persona/pink-hair-man-real-v1c.jpg",
-    "sheet.jpg": "creative/persona/character-sheet-real-v1.jpg"
+    "sheet.jpg": "creative/persona/character-sheet-real-v1.jpg",
+    "turnaround.jpg": "creative/persona/frank-mey/turnaround-a1-raw.jpg",
+    "head.jpg": "creative/persona/frank-mey/head-a1.jpg (a mole on the wrong cheek in the right profile removed locally)",
+    "height.jpg": "creative/persona/frank-mey/height-a1.jpg (figures scaled to 178 cm locally; with ruler: height-a1-ruler.jpg)",
+    "hands.jpg": "creative/persona/frank-mey/hands-a2-raw.jpg (2nd try)",
+    "nails.jpg": "creative/persona/frank-mey/nails-a1-raw.jpg",
+    "details-face.jpg": "creative/persona/frank-mey/details-a1-raw.jpg (skin, mole, eyes, nose, teeth, ear)",
+    "details-clothes.jpg": "creative/persona/frank-mey/clothes-a1-raw.jpg (collar, zip, pocket, twill, jeans, sneaker)",
+    "emotions-1.jpg": "creative/persona/frank-mey/emotions1-a1-raw.jpg (neutral, smiling, laughing)",
+    "emotions-2.jpg": "creative/persona/frank-mey/emotions2-a1-raw.jpg (surprised, annoyed, sad)",
+    "emotions-3.jpg": "creative/persona/frank-mey/emotions3-a1-raw.jpg (thoughtful, disgusted, excited)"
   }
 }

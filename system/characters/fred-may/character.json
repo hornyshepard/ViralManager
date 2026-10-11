@@ -7,7 +7,7 @@
   "approved_by": null,
   "approved_at": null,
   "is_ai": true,
-  "who": "A young man of about 25 with European features and a normal build: a short pentagon-shaped face with a pointed chin and a jaw of straight lines, a long prominent nose with a strong straight bridge and the tip slightly down, soft blurred features (the eyes two soft dark smudges, soft smoky brows, a soft closed mouth), no stubble, warm light-beige skin, and a bright hot-pink buzzcut drawn as one tight polygon cap, deeper magenta at the back and sides.",
+  "who": "A young man of about 25, 178 cm tall, with European features and a normal build: a short pentagon-shaped face with a pointed chin and a jaw of straight lines, a long prominent nose with a strong straight bridge and the tip slightly down, soft blurred features (the eyes two soft dark smudges, soft smoky brows, a soft closed mouth), no stubble, warm light-beige skin, and a bright hot-pink buzzcut drawn as one tight polygon cap, deeper magenta at the back and sides.",
   "outfit": "A plain boxy pale-blue jacket as one rigid block with a standing collar of two triangles, open over a plain white crew-neck tee that glows slightly, plain baggy dark grey trousers with each leg one block, and chunky white sneakers, each one block, no laces.",
   "style": "An early-2000s PlayStation 2 game character painted as a flat airbrushed picture on canvas: straight-line low-poly shapes, soft airbrush gradients inside each shape, no drawn outlines, a softly blurred face, a faint blue colour fringe on dark edges and a fine film grain.",
   "must_keep": [
@@ -16,7 +16,7 @@
     "eyes as two soft dark smudges: no whites, no irises, no lashes",
     "the hot-pink buzzcut as one polygon cap, deeper magenta at the back and sides, one colour family, never a different colour per facet",
     "the pale-blue block jacket with the two-triangle collar, open over the glowing white tee",
-    "blocky hands with the fingers as flat strips pressed together, like a mitten",
+    "mitten hands: the four fingers fused into ONE block (at most shallow grooves), the thumb a separate block",
     "calm, ordinary, slightly blank; young and smooth-faced"
   ],
   "never": [
@@ -24,6 +24,7 @@
     "modern low-poly art with differently coloured facets",
     "any thin dark drawn outline",
     "a longer, narrower or older-looking face",
+    "separate fingers, gaps between fingers or fingernails",
     "sharp eyes, eyelashes, pores, stubble, wrinkles or blush",
     "grey shadows on the skin",
     "pockets, seams, buttons, zips, folds or creases on the clothes",
@@ -34,17 +35,35 @@
     { "file": "face.jpg", "role": "face", "approved": false },
     { "file": "full.jpg", "role": "full", "approved": false },
     { "file": "waist.jpg", "role": "waist", "approved": false },
-    { "file": "sheet.jpg", "role": "sheet", "approved": false }
+    { "file": "sheet.jpg", "role": "sheet", "approved": false },
+    { "file": "turnaround.jpg", "role": "turnaround", "approved": false },
+    { "file": "head.jpg", "role": "head", "approved": false },
+    { "file": "height.jpg", "role": "height", "approved": false },
+    { "file": "hands.jpg", "role": "hands", "approved": false },
+    { "file": "emotions-1.jpg", "role": "emotions", "approved": false },
+    { "file": "emotions-2.jpg", "role": "emotions", "approved": false },
+    { "file": "emotions-3.jpg", "role": "emotions", "approved": false },
+    { "file": "emotions-body-1.jpg", "role": "emotions-body", "approved": false },
+    { "file": "emotions-body-2.jpg", "role": "emotions-body", "approved": false }
   ],
   "in_frame_precedents": [
     "Blank and still, like a frozen game animation: one big gesture that reads from far away, a neutral face, an empty gaze up and to the side. v5, pic2a, pic2b, 8 Oct.",
-    "Feelings stay mild (brows, mouth, a head tilt); a hard frown made him look about 35. A soft painted laugh worked. Tests, 8 Oct.",
+    "He has emotions, read from few planes: brows, mouth, a head tilt and the whole body; the face stays soft. A hard frown made him look about 35. 9 head emotions and 6 body ones, sheets 11 Oct.",
     "Cut out on one flat saturated colour: acid yellow, green, orange and cobalt worked; pinks, reds and pale blues were kept out, as they would clash with the hair or the jacket. 8 Oct."
   ],
   "sources": {
     "face.jpg": "creative/persona/pink-hair-man-v5.jpg",
     "full.jpg": "creative/persona/video-swap/ref-front.jpg (front view cut from character-sheet-16x9.png)",
     "waist.jpg": "creative/persona/pink-hair-man-pic2a.jpg",
-    "sheet.jpg": "creative/persona/character-sheet-16x9.png (sheet v2)"
+    "sheet.jpg": "creative/persona/character-sheet-16x9.png (sheet v2)",
+    "turnaround.jpg": "creative/persona/fred-may/turnaround-a1.jpg (raw: turnaround-a1-raw.jpg, finished locally)",
+    "head.jpg": "creative/persona/fred-may/head-a1.jpg (finished locally)",
+    "height.jpg": "creative/persona/fred-may/height-a1.jpg (figures scaled to 178 cm locally; with ruler: height-a1-ruler.jpg)",
+    "hands.jpg": "creative/persona/fred-may/hands-a3.jpg (3rd try; outline removed locally)",
+    "emotions-1.jpg": "creative/persona/fred-may/emotions1-a1.jpg (neutral, smiling, laughing)",
+    "emotions-2.jpg": "creative/persona/fred-may/emotions2-a1.jpg (surprised, annoyed, sad)",
+    "emotions-3.jpg": "creative/persona/fred-may/emotions3-a1.jpg (thoughtful, disgusted, excited)",
+    "emotions-body-1.jpg": "creative/persona/fred-may/emotions-body1-a1.jpg (joy, sadness, anger; fingers of the two raised hands fused locally)",
+    "emotions-body-2.jpg": "creative/persona/fred-may/emotions-body2-a2.jpg (surprise, shrug, facepalm; 2nd try)"
   }
 }
