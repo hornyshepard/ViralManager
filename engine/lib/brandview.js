@@ -6,6 +6,7 @@
 // - people(): the Audience entry's persons ("Jane, 19, student. Channel: … Goal: …") as small cards.
 // - example(): a No example's reason "(Any app could post it…)" becomes a short label, the same words as the swap test.
 // - shows(): "What our pieces show", one line per thing with the figure first.
+// - Tests: the content method's proposed experiments (lib/methodtests.js), their own group after the brand's own groups.
 // Nothing here writes: a new word for an entry (a summary) only ever arrives as a suggestion a person uses.
 
 export const GROUPS = [
@@ -17,6 +18,7 @@ export const GROUPS = [
   { id: 'stop', name: 'Where we stop', lede: 'What we check before a piece goes out.' },
   { id: 'offer', name: 'What we offer', lede: 'What only FeedMe does, what people believe, and our deals.' },
   { id: 'grow', name: 'How we grow', lede: 'How pieces turn into views, follows and sign-ups.' },
+  { id: 'tests', name: 'Tests', lede: 'Small tests from the content method, where its sources disagree. None runs without a yes.' },
   { id: 'more', name: 'More', lede: 'Entries that fit no group yet.' },
 ];
 export const GROUP_IDS = GROUPS.map(g => g.id);

@@ -9,6 +9,8 @@
 // dismissed (lib/proposals.js). "What our pieces show" is what was tried on the finished and posted pieces, one line per
 // thing, with a strength the team sets; "What we're learning" (lib/decisions.js) shows what the team chose, and one paid
 // click turns it into suggestions.
+// Tests (12 Oct 2026): the content method's small experiments (method/TESTS.md) as proposed precedents, each with its
+// question, what changes, the notes it feeds, its cost and a place to record what came out (lib/methodtests.js).
 // One name (proposed 7 Oct 2026; Dumitru can change it): the page is the Brand brain; FeedMe's own book is the Brand book.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,6 +25,7 @@ import * as decisions from '../lib/decisions.js';
 import * as precedents from '../lib/precedents.js';
 import * as view from '../lib/brandview.js';
 import * as audience from '../lib/audience.js';
+import * as tests from '../lib/methodtests.js';
 import { endClipCard, endClipRoutes } from './end-clip.js';
 
 export const brand = Router();
@@ -213,6 +216,47 @@ function showsGroup(o, admin) {
     ${learningCard(admin)}`;
 }
 
+// ---------------------------------------------------------------- the method's tests
+const usd = n => `$${Number(n).toFixed(2)}`;
+// "#412, #413" in a result link to the pieces.
+const withPieces = t => String(t).split(/(#\d+\b)/).map(x => (/^#\d+$/.test(x) ? html`<a href="/productions/${x.slice(1)}">${x}</a>` : x));
+const noteLink = n => (n.found ? html`<a href="/brand/method/${n.id}">${n.title}</a>${n.status ? html` <span class="muted">· ${n.status}</span>` : ''}` : html`${n.id} <span class="muted">· not in the method yet</span>`);
+const RESULT_ROWS = [['tried', 'Tried'], ['pieces', 'Pieces'], ['result', 'Result'], ['cost', 'Cost'], ['next', 'Next']];
+function testResult(r) {
+  const rows = RESULT_ROWS.filter(([k]) => r[k]).map(([k, label]) => html`<dt>${label}</dt><dd>${k === 'pieces' ? withPieces(r[k]) : r[k]}</dd>`);
+  return html`<li><dl class="bb-ctx">${rows}</dl><p class="small muted">${[r.by, day(r.at)].filter(Boolean).join(', ')}</p></li>`;
+}
+function recordForm(t) {
+  return html`<details class="bb-record"><summary>Record result</summary>
+    <form method="post" action="/brand/tests/${t.key}/result" data-dirty>
+      <label>What we tried<input name="tried" value="${t.change}" maxlength="140"></label>
+      <label>Pieces<input name="pieces" placeholder="#412, #413, or where it was rendered" maxlength="100"></label>
+      <label>How it came out<textarea name="result" rows="3" maxlength="180" required placeholder="Numbers, and what the team said"></textarea></label>
+      <div class="bb-record-row"><label>Cost, USD<input name="cost" inputmode="decimal" placeholder="${t.cost ? String(t.cost) : '0'}" maxlength="8"></label>
+        <label>Strength<select name="strength" required><option value="" disabled selected>Choose</option>${tests.RESULT_STRENGTHS.map(k => html`<option value="${k}">${tests.STATES[k]}</option>`)}</select></label>
+        <label>Next<select name="next"><option value="">Not yet</option>${Object.entries(tests.NEXT).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select></label></div>
+      <div class="row"><button class="primary">Record</button><span class="small muted">Costs nothing. You set the strength.</span></div>
+    </form></details>`;
+}
+function testCard(t, admin) {
+  return html`<article class="bb-entry bb-test" id="test-${t.key}">
+    <div class="bb-head"><span class="bb-test-id">${t.key}</span><h3>${t.question}</h3></div>
+    <p class="bb-test-meta"><span class="bb-pill" data-state="${t.strength}">${t.state}</span>
+      <span class="bb-tag">${t.cost ? `About ${usd(t.cost)}` : 'No generation cost'} · needs a yes</span>
+      ${t.priority ? html`<span class="bb-tag">${t.priority === 1 ? 'First' : `No. ${t.priority}`} if money is tight</span>` : ''}</p>
+    <dl class="bb-ctx">${t.change ? html`<dt>Change</dt><dd>${t.change}</dd>` : ''}
+      ${t.notes.length ? html`<dt>Feeds</dt><dd class="bb-feeds">${t.notes.map(n => html`<span>${noteLink(n)}</span>`)}</dd>` : ''}</dl>
+    ${t.results.length ? html`<ol class="bb-results" aria-label="Results">${t.results.map(testResult)}</ol>` : ''}
+    ${admin ? recordForm(t) : ''}
+  </article>`;
+}
+function testsGroup(t, admin) {
+  if (t.error) return html`<p class="bad-text">${t.error}</p>`;
+  return html`<p class="bb-lede">${view.groupOf('tests').lede}</p>
+    ${t.tests.map(x => testCard(x, admin))}
+    ${t.gone.length ? html`<section class="bb-learning"><h3>No longer in TESTS.md</h3><ul class="plain small">${t.gone.map(x => html`<li><b>${x.key}</b> ${x.description} <span class="muted">· ${x.state}, ${x.results.length} result${x.results.length === 1 ? '' : 's'}</span></li>`)}</ul></section>` : ''}`;
+}
+
 function learningCard(admin) {
   const lines = decisions.learning();
   const { running, last } = proposals.suggestState();
@@ -253,6 +297,7 @@ brand.get('/brand', requireUser, (req, res) => {
   const rules = all('SELECT * FROM brand_rules ORDER BY position').map(r => ({ ...r, place: view.place(r.section, r.rule) }));
   const open = proposals.pendingByRule();
   const o = precedents.overview();
+  const t = tests.list();
   const byRule = new Map(o.entries.map(e => [e.ruleId, e]));
   // Editing: one entry (?entry=), or a suggestion's words in its entry (?edit=, a suggestion's id).
   const asked = admin && req.query.edit ? proposals.get(req.query.edit) : null;
@@ -269,13 +314,14 @@ brand.get('/brand', requireUser, (req, res) => {
   for (const r of rules.filter(x => admin || x.rule.trim()).sort((a, b) => a.place.rank - b.place.rank || a.position - b.position)) byGroup.get(r.place.group).push(r);
   const waiting = new Set([...rules.filter(r => open.get(r.id)?.length).map(r => r.place.group), ...fresh.map(x => x.group)]);
   const groups = view.GROUPS.filter(x => x.id !== 'more' || byGroup.get('more').length);
-  const count = id => (id === 'shows' ? o.kinds.filter(k => k.values.length).length : byGroup.get(id).length);
+  const count = id => (id === 'shows' ? o.kinds.filter(k => k.values.length).length : id === 'tests' ? t.tests.length : byGroup.get(id).length);
+  const meta = id => (id === 'tests' ? `${count(id)} tests · about ${usd(t.total)}` : `${count(id)} entr${count(id) === 1 ? 'y' : 'ies'}`);
   const ctx = { admin, byRule, open };
   const v = brandVersion();
 
   const section = gr => html`<section class="bb-group" id="g-${gr.id}" data-group="${gr.id}" aria-labelledby="h-${gr.id}" ${gr.id === g ? '' : raw('hidden')}>
-    <div class="bb-group-h"><h2 id="h-${gr.id}">${gr.name}</h2>${gr.id === 'shows' ? '' : html`<span class="bb-meta">${count(gr.id)} entr${count(gr.id) === 1 ? 'y' : 'ies'}</span>`}</div>
-    ${gr.id === 'shows' ? showsGroup(o, admin) : html`<p class="bb-lede">${gr.lede}</p>
+    <div class="bb-group-h"><h2 id="h-${gr.id}">${gr.name}</h2>${gr.id === 'shows' ? '' : html`<span class="bb-meta">${meta(gr.id)}</span>`}</div>
+    ${gr.id === 'shows' ? showsGroup(o, admin) : gr.id === 'tests' ? testsGroup(t, admin) : html`<p class="bb-lede">${gr.lede}</p>
       ${byGroup.get(gr.id).length ? byGroup.get(gr.id).map(r => (editing?.id === r.id ? entryEdit(r, ctx, from) : entryRead(r, ctx))) : html`<p class="muted">Nothing here yet.</p>`}`}
     ${gr.id === 'look' ? endClipCard() : ''}
   </section>`;
@@ -295,7 +341,7 @@ brand.get('/brand', requireUser, (req, res) => {
     ${waitFor ? html`<p class="bb-wait"><span class="dot" aria-hidden="true"></span>${waitFor} suggestion${waitFor === 1 ? '' : 's'} wait${waitFor === 1 ? 's' : ''} for Dumitru.</p>` : ''}
     ${pending.length && g !== 'review' ? html`<div class="bb-review"><p><b>${pending.length} suggestion${pending.length === 1 ? '' : 's'}</b></p><a class="button primary" href="/brand?g=review">Review</a></div>` : ''}
     <div class="bb-layout">
-      <nav class="bb-groups" aria-label="Brand brain groups">${pending.length ? html`<a href="/brand?g=review" data-g="review" ${g === 'review' ? raw('aria-current="true"') : ''}><span class="t">Suggestions</span><span class="dot" aria-hidden="true"></span><span class="n">${pending.length}</span></a><hr>` : ''}${groups.map((gr, i) => html`${i === 1 ? raw('<hr>') : ''}<a href="/brand?g=${gr.id}" data-g="${gr.id}" ${gr.id === g ? raw('aria-current="true"') : ''}>
+      <nav class="bb-groups" aria-label="Brand brain groups">${pending.length ? html`<a href="/brand?g=review" data-g="review" ${g === 'review' ? raw('aria-current="true"') : ''}><span class="t">Suggestions</span><span class="dot" aria-hidden="true"></span><span class="n">${pending.length}</span></a><hr>` : ''}${groups.map(gr => html`${['are', 'tests'].includes(gr.id) ? raw('<hr>') : ''}<a href="/brand?g=${gr.id}" data-g="${gr.id}" ${gr.id === g ? raw('aria-current="true"') : ''}>
         <span class="t">${gr.name}</span>${admin && waiting.has(gr.id) ? html`<span class="dot" title="Suggestions waiting"><span class="sr-only">, suggestions waiting</span></span>` : ''}<span class="n">${count(gr.id)}</span></a>`)}</nav>
       <div class="bb-content">
         ${pending.length ? review() : ''}
@@ -394,6 +440,56 @@ brand.post('/brand/suggest', requireUser, requireAdmin, (req, res) => {
   } catch (e) { back(res, e.message, { bad: true, g: 'shows', at: '#learning' }); }
 });
 
+// A test's result, from its card: what we tried, on which pieces, how it came out, and the strength this person sets.
+brand.post('/brand/tests/:key/result', requireUser, requireAdmin, (req, res) => {
+  const key = String(req.params.key).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  const b = req.body;
+  try {
+    const r = tests.recordResult({ test: key, tried: b.tried, pieces: b.pieces, result: b.result, cost: b.cost, next: b.next, strength: b.strength, userId: req.user.id });
+    back(res, `${r.test}: recorded. ${tests.STATES[r.strength]}.`, { g: 'tests', at: `#test-${r.test}` });
+  } catch (e) { back(res, e.message, { bad: true, g: 'tests', at: `#test-${key}` }); }
+});
+
+// A note of the content method (method/notes, method/playbooks), to read where a test links to it. Read-only.
+const INLINE = /(\*\*[^*]+\*\*|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|`[^`]+`)/;
+const noteTitle = id => tests.note(id)?.title;
+function inline(text) {
+  return String(text).split(INLINE).map(x => {
+    if (/^\*\*[^*]+\*\*$/.test(x)) return html`<b>${x.slice(2, -2)}</b>`;
+    if (/^`[^`]+`$/.test(x)) return html`<code>${x.slice(1, -1)}</code>`;
+    const ref = /^\[\[([^\]]+)\]\]$/.exec(x);
+    if (ref) return noteTitle(ref[1]) ? html`<a href="/brand/method/${ref[1]}">${noteTitle(ref[1])}</a>` : ref[1];
+    const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(x);
+    if (link) return /^https?:\/\//.test(link[2]) ? html`<a href="${link[2]}" target="_blank" rel="noopener">${link[1]}</a>` : link[1];
+    return x;
+  });
+}
+const ITEM = /^(\d+\.|-|\*)\s+/;
+function noteBlocks(body) {
+  return String(body).split(/\n\s*\n/).map(block => {
+    const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+    if (!lines.length) return '';
+    if (lines.every(l => ITEM.test(l))) {
+      const items = lines.map(l => html`<li>${inline(l.replace(ITEM, ''))}</li>`);
+      return /^\d+\./.test(lines[0]) ? html`<ol>${items}</ol>` : html`<ul>${items}</ul>`;
+    }
+    return html`<p>${lines.map((l, i) => html`${i ? raw('<br>') : ''}${inline(l)}`)}</p>`;
+  });
+}
+brand.get('/brand/method/:id', requireUser, (req, res, next) => {
+  const n = tests.note(req.params.id);
+  if (!n) return next();
+  const by = tests.feeding(n.id);
+  const also = n.links.filter(noteTitle);
+  res.send(page(req, n.title, html`
+    ${assets()}
+    ${pageHead({ back: ['/brand?g=tests', 'Tests'], title: n.title, lead: [n.status && `Status: ${n.status}`, n.stage].filter(Boolean).join(' · ') })}
+    <article class="bb-method">${noteBlocks(n.body)}
+      ${by.length ? html`<p class="small">Tests that feed it: ${by.map((k, i) => html`${i ? ', ' : ''}<a href="/brand?g=tests#test-${k}">${k}</a>`)}</p>` : ''}
+      ${also.length ? html`<p class="small">Read also: ${also.map((id, i) => html`${i ? ' · ' : ''}<a href="/brand/method/${id}">${noteTitle(id)}</a>`)}</p>` : ''}
+      <p class="small muted">method/${n.file}</p></article>`));
+});
+
 // ---------------------------------------------------------------- the brand book (knowledge, not rules)
 const fontUrl = f => `/static/fonts/${f.name}`;
 const SWATCHES = [['cream', 'Cream', 'the ground'], ['ink', 'Ink', 'the structure'], ['pink', 'Pink', 'the impulse: where to go next'], ['paper', 'Paper', 'the lift'],
@@ -443,6 +539,6 @@ brand.get('/brand/book.json', requireUser, (req, res) => {
 brand.get('/brand/precedents.json', requireUser, (req, res) => {
   const o = precedents.overview();
   res.json({ use: 'Precedents, not rules: follow one, adapt it, or break it to try something new. Breaking one is an experiment.',
-    strengths: precedents.STRENGTH_LABELS, basis: o.basis, kinds: o.kinds,
+    strengths: precedents.STRENGTH_LABELS, basis: o.basis, kinds: o.kinds, tests: tests.list(),
     entries: o.entries.map(({ evidence, ...e }) => ({ ...e, evidence: evidence.map(ev => ev.kind) })) });
 });
