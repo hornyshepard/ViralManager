@@ -344,3 +344,45 @@ ${anchorRule(null, { branding: BRANDING_DEFAULT })}
 Return a JSON array of ${n} objects with keys: headline, angle (one short phrase: what it tries).`, { maxTokens: 4000, task: 'headlines' });
   return clean(r);
 }
+
+// ---------------------------------------------------------------- "Put our character in" (lib/character-swap.js)
+// Claude reads the source (the photo, or six frames of the video) and the team's request, and writes what the swap models
+// need in plain sentences: whom the character replaces, the scene, the pose of his first frame, the framing and the light.
+// The model prompts themselves are composed in code (lib/character-swap.js) with the lessons of the character-swap skill
+// (8-9 Oct 2026), so none is left out: "from the very first frame", the exact outfit, the face described, the camera
+// distance and the whole body down to the sneakers, no camera position in the scene. Claude also says whether the person
+// looks like a real, filmed human; the team's own tick decides the route, and Claude's reading is shown next to it.
+export const SWAP_FRAMINGS = ['full', 'waist', 'close'];
+export function cleanSwap(r) {
+  const framing = SWAP_FRAMINGS.includes(r?.framing) ? r.framing : 'waist';
+  return {
+    who_replaced: str(r?.who_replaced, 80).trim() || 'person', real_person: r?.real_person === false ? false : r?.real_person === true ? true : null,
+    people: Math.max(1, Math.min(9, Math.round(Number(r?.people) || 1))), others: r?.others === 'all' ? 'all' : 'keep',
+    scene: str(r?.scene, 500).trim(), pose: str(r?.pose, 500).trim(), framing, light: str(r?.light, 240).trim(),
+    notes: str(r?.notes, 240).trim(), fit: str(r?.fit, 240).trim(),
+  };
+}
+export async function writeSwap({ character, media = 'video', duration = 0, prompt = '', images = [] }) {
+  if (modes.claude === 'demo') {
+    return cleanSwap({ who_replaced: 'the person in the middle', real_person: true, people: 1, others: 'keep',
+      scene: '[demo] a person stands in a small room and moves to the music.', pose: '[demo] He stands in the middle of the frame, seen from the knees up, arms loose, looking at the camera with a calm face.',
+      framing: 'waist', light: '[demo] soft daylight from a window on the left', notes: '', fit: '' });
+  }
+  const r = await ask(`You direct a character swap. Our AI character ${character.name} takes the place of one person in ${media === 'photo' ? 'a photo' : `a ${duration} s video`}, and everything else stays exactly as it was: the place, the objects, the light, the camera and the moves.
+You see ${media === 'photo' ? 'the photo' : 'six frames of the video in time order, left to right, top to bottom'} above.
+${character.name}: ${String(character.who || '').replace(/[.;]+$/, '')}.${character.style ? ` He is drawn as ${String(character.style).replace(/[.;]+$/, '')}.` : ''}
+What the team asked: "${String(prompt || `put ${character.name} in place of the person`).slice(0, 600)}"
+Describe only what you can see. Plain sentences, no "Label: value" lines.
+Return a JSON object with keys:
+who_replaced (whom he replaces, in two to six words a model can find in the picture, e.g. "the young woman in the white top"),
+real_person (true when that person is a real, filmed human; false for a game character, an animation or a drawing),
+people (how many people are in the frame at most),
+others ("keep": everyone else stays as they are; "all": every person becomes him, only when the team asked for that),
+scene (the place and what the person does, one or two sentences; never where the camera is: "seen from inside the fridge" makes a model draw a fridge door),
+pose (his first frame, as the person is at the start: where he is and how big in the frame, where the frame cuts his body, his arms, head, gaze and expression),
+framing ("full" when the whole body is in view at the start, "waist" for about waist up, "close" for the face or the shoulders),
+light (how bright and from where, e.g. "soft, weak, cool light from the front, the picture dark and underexposed"),
+notes (one short line on a risk a person should know, e.g. two people in the frame, the face hidden, fast motion; else empty),
+fit (one sentence when this source cannot carry the swap, e.g. no person in it; else empty).`, { maxTokens: 1500, images, task: 'swap' });
+  return cleanSwap(r);
+}

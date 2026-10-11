@@ -19,6 +19,7 @@ import * as song from '../lib/song.js';
 import * as swaptest from '../lib/swaptest.js';
 import * as overrides from '../lib/overrides.js';
 import { spawn } from '../lib/jobs.js';
+import { swapPanel } from './characters.js';
 import { briefView, mediaList } from '../lib/adapt.js';
 import * as reframe from '../lib/reframe.js';
 import { canFindFaces } from '../lib/layout.js';
@@ -599,6 +600,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
       </section>
       ${overlay && ['upload', 'variant'].includes(p.kind) ? html`${layoutView(p, hints)}${textView(p)}` : ''}`}
     ${ad?.from === 'concept' ? conceptBrief(ad) : ad?.from === 'ad' ? adBrief(p, ad) : ad ? briefView(ad) : ''}
+    ${(p.upload || json(p.outputs, []).some(o => ['video', 'footage', 'image'].includes(o.kind))) && p.upload_source !== 'character' && !busy ? swapPanel({ kind: 'piece', ref: p.id }, { open: false }) : ''}
     <section class="card small muted">${attemptsView(p)}Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
       ${admin && !busy ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this production and its files</button></form>` : ''}</section>
   `, { refresh: busy || production.variantsBusy(p.id) ? 5 : 0 }));

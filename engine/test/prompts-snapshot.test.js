@@ -209,6 +209,12 @@ const withCharacters = run => async () => {
   process.env.ENGINE_CHARACTERS_DIR = path.join(FIXTURES, 'characters');
   try { return await run(); } finally { process.env.ENGINE_CHARACTERS_DIR = was; }
 };
+// "Put our character in" (lib/character-swap.js): Claude reads six frames and the team's request.
+const productionPrompts = await import('../lib/prompts/production.js');
+const FRANK = { name: 'Frank Mey', look: 'realistic', who: 'A real, ordinary European man of about 25 with a narrow face and a long prominent nose.', style: '' };
+snap('swap-video', () => productionPrompts.writeSwap({ character: FRANK, media: 'video', duration: 13, prompt: 'Frank instead of the girl, same dance', images: IMG.slice(0, 1) }),
+  [{ who_replaced: 'the young woman in the white top', real_person: true, people: 1, others: 'keep', scene: 'a young woman dances on a wet street, seen from across the road.',
+    pose: 'She stands in the middle, whole body in view, arms up.', framing: 'full', light: 'grey daylight, rain', notes: '', fit: '' }]);
 snap('script-character', withCharacters(() => claude.writeScript({ concept: CONCEPT, brand: BRAND, duration: 10, mascot: false, source: 'The team asked in the plan chat: make it with Fred May.' })),
   [{ ...SCRIPT_ANSWER, locked: { ...SCRIPT_ANSWER.locked, cast: [{ name: 'Fred May', look: 'a made-up look that is replaced' }, ...SCRIPT_ANSWER.locked.cast] },
     shots: SCRIPT_ANSWER.shots.map((s, i) => (i ? s : { ...s, uses: [...(s.uses || []), 'Fred May'] })) }]);

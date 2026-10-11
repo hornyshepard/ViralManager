@@ -62,8 +62,17 @@ addColumn('productions', 'song_rights_by', 'INTEGER');
 // The voice a person picked for a generated video (lib/voice.js; none by default), and the voice as made: its lines,
 // files and word timings.
 for (const c of ['voice_id', 'voice']) addColumn('productions', c, 'TEXT');
-// 'original' when the footage is the Radar save's own video (fromOriginal); empty for the team's own upload.
+// 'original' when the footage is the Radar save's own video (fromOriginal); 'character' when it is one of our characters put
+// in a video or a photo (lib/character-swap.js); empty for the team's own upload.
 addColumn('productions', 'upload_source', 'TEXT');
+// A piece made with one of our characters (lib/characters.js): `character_id`, `is_ai` = 1 (lib/ads.js aiOf reads it before
+// anything else), and `ai_label_default` = 1: the AI label tick starts ticked when it is posted.
+addColumn('productions', 'character_id', 'TEXT');
+addColumn('productions', 'is_ai', 'INTEGER');
+addColumn('productions', 'ai_label_default', 'INTEGER');
+export function markCharacter(id, characterId) {
+  run(`UPDATE productions SET upload_source = 'character', character_id = ?, is_ai = 1, ai_label_default = 1 WHERE id = ?`, characterId, id);
+}
 // The brand end clip a generated video was made with (lib/end-clip.js): { file, duration }, or empty.
 addColumn('productions', 'end_clip', 'TEXT');
 // How branded the piece is, chosen by the team (claude.BRANDING: human, light or branded; empty means light), and whether
@@ -884,7 +893,7 @@ export function exactOverlay(ad, duration) {
     fit_note: '', kb_refs: [], exact: true };
 }
 
-export const sourceLabel = p => (p.upload_source === 'original' ? 'The original video' : `Your ${p.upload_kind || 'upload'}`);
+export const sourceLabel = p => (p.upload_source === 'original' ? 'The original video' : p.upload_source === 'character' ? `Our character, put in a ${p.upload_kind || 'video'}` : `Your ${p.upload_kind || 'upload'}`);
 export function fromOriginal(itemId, n, { userId = null } = {}) {
   const item = one('SELECT * FROM radar_items WHERE id = ?', Number(itemId));
   const found = adaptationOf(item, n);
@@ -910,6 +919,8 @@ const defaultOriginal = async (item, dir) => {
 };
 let originalSource = defaultOriginal;
 export const setOriginalSource = fn => { originalSource = fn || defaultOriginal; };
+// A Radar save's own video, for another use of it ("Put our character in", lib/character-swap.js): { video, watermark }.
+export const originalVideo = (item, dir) => originalSource(item, dir);
 
 // The median colour of a thin band just outside a box of a picture (above and below it), as hex without "#".
 async function ringColour(file, b, size) {
@@ -1576,7 +1587,7 @@ export function recipeOf(p) {
   if (p.kind === 'static') return json(p.design, null)?.words?.voucher ? 'voucher' : 'static';
   if (p.kind === 'variant' || (p.parent_id && p.kind !== 'generate')) return recipeOf(get(p.parent_id)) || 'team-footage';
   if (p.kind === 'generate') return p.ad_set_id ? 'ad-video' : 'ai-video';
-  if (p.kind === 'upload') return p.upload_source === 'original' ? 'meme-on-original' : 'team-footage';
+  if (p.kind === 'upload') return p.upload_source === 'original' ? 'meme-on-original' : p.upload_source === 'character' ? 'character-swap' : 'team-footage';
   return null;
 }
 export function formatOf(p) {
