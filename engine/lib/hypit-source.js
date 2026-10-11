@@ -21,6 +21,9 @@
 //   over its shots and shows captions that follow the words (the word being said in pink in the brand look).
 // Every value from Claude or a person is escaped here; the Source never carries a secret.
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import * as characters from './characters.js';
 import { billed, compose, captureOf, lightOf, people, foods, MASCOT, SOUND_RULE } from './shots.js';
 import { cues, lineId, outputOf } from './voice.js';
 import { COLOURS } from './brandbook.js';
@@ -81,6 +84,53 @@ const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
 const and = xs => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0] || '');
 export const hasPerson = (lock, shot) => (lock?.cast || []).some(x => !x.mascot && (shot?.uses || []).includes(x.name));
 
+// ---------------------------------------------------------------- our characters (lib/characters.js)
+// A cast member with `character` is one of our characters: its approved pictures go with the first frame of every shot that
+// shows it, as BLOB's sheet does, and its look is read from its sheet (who, outfit, style), or kept from the lock when the
+// sheet is gone. Its pictures are copied to production/hypit/assets/characters/<id>/ (installCharacters) and declared once
+// in the Source as character-<id>-<role>.
+export const MAX_REFERENCES = 3;   // Nano Banana Pro on Cloudflare (production/hypit/packages/provider-cloudflare/src/support.js)
+const castCharacters = (lock, shot = null) => (lock?.cast || []).filter(x => x.character && (!shot || (shot.uses || []).includes(x.name)));
+const sheetOf = x => (x ? characters.get(x.character) : null);
+// The approved pictures of the characters in a shot, within `room` slots: the face first, then the whole outfit; with two
+// characters in the shot each gets a face before either gets a second picture.
+function characterRefs(lock, shot, room) {
+  const each = castCharacters(lock, shot).map(x => ({ x, refs: characters.modelRefs(sheetOf(x)) }));
+  const out = [];
+  for (let k = 0; out.length < room && each.some(e => e.refs[k]); k += 1) {
+    for (const e of each) {
+      if (e.refs[k] && out.length < room) out.push({ image: `character-${e.x.character}-${e.refs[k].role}`, role: 'character', person: true, name: e.x.name, picture: e.refs[k].role });
+    }
+  }
+  return out;
+}
+// Every picture a Source declares for its characters (each shot's references), with the file to copy and its place under
+// production/hypit/assets.
+export function characterAssets(script, { mascot = false } = {}) {
+  const seen = new Map();
+  (script?.shots || []).forEach((s, i) => {
+    for (const r of references(script, s, { mascot, index: i }).filter(x => x.role === 'character')) {
+      if (seen.has(r.image)) continue;
+      const member = castCharacters(script.locked).find(x => x.name === r.name);
+      const ref = characters.modelRefs(sheetOf(member)).find(x => x.role === r.picture);
+      if (ref) seen.set(r.image, { id: r.image, character: member.character, file: ref.file, path: ref.path, src: `characters/${member.character}/${ref.file}` });
+    }
+  });
+  return [...seen.values()];
+}
+// Copies a script's character pictures to production/hypit/assets/characters/<id>/, where its Source looks for them.
+// A file already there with the same size is kept.
+export function installCharacters(script, assetsDir, { mascot = false } = {}) {
+  for (const a of characterAssets(script, { mascot })) {
+    const to = path.join(assetsDir, a.src);
+    if (fs.existsSync(to) && fs.statSync(to).size === fs.statSync(a.path).size) continue;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(a.path, to);
+  }
+}
+// The look of a character in a frame: from its sheet, or the lock's own words when the sheet is gone.
+const characterLine = x => characters.describe(sheetOf(x), { name: x.name }) || `${x.name} is ${lower(bare(x.look))}.`;
+
 // The images attached to a shot's first frame, in order: BLOB's sheet when BLOB is in the shot, then from shot 2 on the
 // first frame of shot 1 (the place, the light), then the first frame of the shot just before when the two share a
 // person or a dish, so a frame is chained on its neighbour and not only on the first. Nano Banana Pro takes up to 3.
@@ -88,6 +138,8 @@ export const hasPerson = (lock, shot) => (lock?.cast || []).some(x => !x.mascot 
 // references, and a face in a first frame sent to Seedance without the person flag is refused as private information
 // (production #25, 6 Oct 2026: shot 4, "an empty pale background", took frame 1 as "world", with "the same people").
 // Each reference says whether its frame shows a person (`person`), so the flag can follow it (personFlag).
+// One of our characters in the shot: its approved pictures come after BLOB's sheet, in the room the 3 leave once the first
+// frame of shot 1 is kept (the place); the frame of the shot before goes only when there is room left.
 export function references(script, shot, { mascot, index }) {
   const lock = script.locked;
   const prev = index > 0 ? script.shots[index - 1] : null;
@@ -96,6 +148,14 @@ export function references(script, shot, { mascot, index }) {
   const fits = from => person || !hasPerson(lock, from);
   const out = [];
   if (mascot && shot.uses.includes(MASCOT)) out.push({ image: 'blob-sheet', role: 'sheet', person: false });
+  if (castCharacters(lock, shot).length) {
+    const chained = index > 1 && prev.uses.some(u => u !== MASCOT && shot.uses.includes(u));
+    const place = index > 0 && fits(first);
+    out.push(...characterRefs(lock, shot, MAX_REFERENCES - out.length - (place ? 1 : 0)));
+    if (place) out.push({ image: 'frame-1.image', role: index === 1 ? 'previous' : chained || !person ? 'place' : 'world', person: hasPerson(lock, first) });
+    if (chained && fits(prev) && out.length < MAX_REFERENCES) out.push({ image: `frame-${index}.image`, role: 'previous', person: hasPerson(lock, prev) });
+    return out;
+  }
   if (index === 1 && fits(first)) out.push({ image: 'frame-1.image', role: 'previous', person: hasPerson(lock, first) });
   if (index > 1) {
     const chained = prev.uses.some(u => u !== MASCOT && shot.uses.includes(u));
@@ -119,6 +179,9 @@ const ROLES = {
   place: n => `Attached image ${n} is the first frame of shot 1 of this video. Keep its place, light and palette.`,
   previous: (n, index, person) => `Attached image ${n} is the first frame of shot ${index}, the shot just before this one. Keep the same ${[person && 'people, clothes', 'food', 'props', index === 1 && 'place, light', index === 1 && 'palette'].filter(Boolean).join(', ').replace(/, ([^,]+)$/, ' and $1')}.`,
 };
+// One of our characters' approved pictures (a reference with role 'character'): who it shows, and that only the person is taken.
+const PICTURE_OF = { face: 'a close-up of the face of', full: 'a full-length picture of', waist: 'a waist-up picture of', sheet: 'the reference sheet of' };
+const characterRole = (n, r) => `Attached image ${n} is an approved picture of our character ${r.name}, ${PICTURE_OF[r.picture] || 'a picture of'} ${r.name}. Keep this exact face, hair and build${r.picture === 'face' ? '' : ' and these clothes'}; do not copy its background, framing or light.${r.picture === 'sheet' ? ` Draw exactly one ${r.name}.` : ''}`;
 const COMPOSITION = 'The upper third of the frame stays calm and plain, a wall, a ceiling or the sky, with room for captions; faces and food sit in the lower two thirds, slightly off-centre.';
 const FOOD = 'The food is at true size next to a hand, a fork or a glass, natural, not over-styled, with visible moisture, steam, caramelised edges or crumbs where they fit; close food is seen three-quarter from slightly above.';
 // How the phone films. Not "seen from a phone held in one hand": the image model then draws the phone, or its frame,
@@ -136,14 +199,18 @@ export function framePrompt(script, shot, { mascot, index }) {
   // The shot before ends with its people; a shot without a person does not hear about them, or the model draws them in.
   const end = hasPerson(lock, shot) || !hasPerson(lock, prev) ? bare(prev?.end_state) : '';
   const named = new Set((lock?.cast || []).concat(lock?.food || []).map(x => x.name));
+  // Our characters in the shot are described from their sheets; the PS2 look is not told to look ordinary.
+  const cast = people(lock, shot);
+  const plain = cast.filter(x => !(x.character && x.style));
+  const ordinary = !plain.length ? '' : plain.length < cast.length ? ORDINARY.replace(/^Everyone /, 'Everyone else ') : ORDINARY;
   return [CAPTURE, HELD[captureOf(lock?.capture)],
-    ...references(script, shot, { mascot, index }).map((r, k) => ROLES[r.role](k + 1, index, r.person && hasPerson(lock, shot))),
+    ...references(script, shot, { mascot, index }).map((r, k) => (r.role === 'character' ? characterRole(k + 1, r) : ROLES[r.role](k + 1, index, r.person && hasPerson(lock, shot)))),
     mascot && shot.uses.includes(MASCOT) ? MASCOT_LOOK : '',
     shot.opening ? `The frame shows only the first instant of the shot. ${sentence(shot.opening)}`
       : `The frame shows only the first instant of this action, as it starts. ${sentence(shot.prompt)}`,
     end && `At the end of the shot before, ${named.has(end.split(/[\s,]/)[0]) ? end : lower(end)}.`,
-    ...people(lock, shot).map(x => `${x.name} is ${lower(bare(x.look))}.`),
-    people(lock, shot).length ? ORDINARY : '',
+    ...cast.map(x => (x.character ? characterLine(x) : `${x.name} is ${lower(bare(x.look))}.`)),
+    ordinary,
     ...foods(lock, shot).map(x => `The ${x.name.replace(/^the\s+/i, '')} ${/[^s]s$/i.test(x.name) ? 'are' : 'is'} ${lower(bare(x.look))}.`),
     lock?.scene?.place && `The place is ${lower(bare(lock.scene.place))}.`,
     props.length && `${upper(and(props.map(bare)))} ${props.length > 1 ? 'are' : 'is'} in view.`,
@@ -564,8 +631,9 @@ export function generatedSource(script, { mascot, assets, resolution = '720p', v
 ${shots.map((s, i) => `    <audio:Item id="shot-${i + 1}-${id}" source={shot-${i + 1}-media.media} start="${secs(s.start)}" end="${secs(s.end)}" playback="once" gain="${gain}" fade-in="20ms" fade-out="20ms"/>`).join('\n')}${endClip?.audio ? `
     <audio:Item id="end-clip-${id}" source={end-clip-media.media} start="${secs(duration)}" end="${secs(total)}" playback="once" gain="${CLIP_GAIN}" fade-in="20ms" fade-out="40ms"/>` : ''}
   </audio:Track>`;
-  const parts = [HEAD + '  <import as="audio" from="@hypit/audio-track@1"/>\n', `  <!-- ${esc(script.title || 'FeedMe production')}: ${shots.length} shots, ${duration} s, mascot ${mascot ? 'on' : 'off'}${spoken ? `, a voice of ${voice.lines.length} line${voice.lines.length === 1 ? '' : 's'} with captions` : ''}${endClip ? `, then the brand end clip (${endClip.duration} s, real footage): ${total} s` : ''}. Written by the engine. -->`];
+  const parts = [HEAD + '  <import as="audio" from="@hypit/audio-track@1"/>\n', `  <!-- ${esc(script.title || 'FeedMe production')}: ${shots.length} shots, ${duration} s, mascot ${mascot ? 'on' : 'off'}${castCharacters(script.locked).length ? `, with our character${castCharacters(script.locked).length > 1 ? 's' : ''} ${esc(castCharacters(script.locked).map(x => x.name).join(' and '))}` : ''}${spoken ? `, a voice of ${voice.lines.length} line${voice.lines.length === 1 ? '' : 's'} with captions` : ''}${endClip ? `, then the brand end clip (${endClip.duration} s, real footage): ${total} s` : ''}. Written by the engine. -->`];
   if (mascot) parts.push(`  <asset:Image id="blob-sheet" src="${assets}/blob-sheet.png"/>`);
+  for (const a of characterAssets(script, { mascot })) parts.push(`  <asset:Image id="${a.id}" src="${assets}/${esc(a.src)}"/>`);
   shots.forEach((s, i) => {
     const n = i + 1;
     const refs = references(script, s, { mascot, index: i }).map(r => `    <nano:Reference image={${r.image}}/>`);

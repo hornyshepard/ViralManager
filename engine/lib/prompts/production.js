@@ -3,6 +3,7 @@
 import { modes } from '../config.js';
 import * as playbook from '../playbook.js';
 import * as shotlist from '../shots.js';
+import * as characters from '../characters.js';
 import { ask, ClaudeError } from '../claude/client.js';
 import { str, arr, kbBlock, validRefs, teamBlock, BRANDING_DEFAULT, brandingOf, SCRIPT_DURATIONS, VOUCHERS } from './shared.js';
 import { RULEBOOK, PLAYBOOK, ANCHOR_SPEC, cleanAnchor, anchorRule } from './brand.js';
@@ -15,9 +16,10 @@ import { RULEBOOK, PLAYBOOK, ANCHOR_SPEC, cleanAnchor, anchorRule } from './bran
 // A beat is white or in the brand's pink. 'coral', the accent's name before the brand book, still means pink.
 const accent = s => (s === 'pink' || s === 'coral' ? 'pink' : 'white');
 
-function cleanScript(r, d, kbNotes = []) {
+// `cast` are our characters that may act (lib/characters.js ready): one named in the cast or a shot becomes a locked person.
+function cleanScript(r, d, kbNotes = [], cast = []) {
   const t = v => Math.round(Math.min(d, Math.max(0, Number(v) || 0)) * 10) / 10;
-  const locked = shotlist.cleanLock(r.locked, r.shots);
+  const locked = shotlist.cleanLock(r.locked, r.shots, { characters: cast });
   const timed = (list, f) => arr(list, 10).map(f).filter(x => x.end > x.start).sort((a, b) => a.start - b.start);
   const beats = timed(r.beats, b => ({ start: t(b.start), end: t(b.end), text: str(b.text, 120), style: accent(b.style) })).filter(b => b.text);
   return {
@@ -36,9 +38,15 @@ const mascotLine = m => (m === true ? '\nThe mascot BLOB is the main character: 
   : m === false ? '\nNo mascot: BLOB does not appear anywhere. Cast original adults, food and places only.' : '');
 // `anchor` is { anchor, anchor_words } from the adaptation, the concept or the variant's parent (lib/production.js anchorOf).
 // `branding` is the piece's level (BRANDING): it sets anchorRule, and with "human" the end card may be plain or empty.
-export async function writeScript({ concept, brand, duration = 10, kbNotes = [], mascot = null, source = '', anchor = null, learnings = '', branding = BRANDING_DEFAULT }) {
+// Our characters (lib/characters.js): one the concept, the source or the anchor names by its full name ("with Fred May",
+// from the plan chat or a remix), or one of `keep` (ids: a style variant keeps its parent's), is told to Claude as a
+// locked name with no look, and the lock casts it with its approved pictures. A script that names none is asked as before.
+const characterBlock = list => `\nOur characters, the team's own AI characters, approved for this: ${list.map(c => `${c.name} (${c.look === 'ps2' ? 'a PS2-era game character' : 'a realistic person'}${c.who ? `: ${c.who.replace(/[.;]+$/, '')}` : ''})`).join('; ')}. Put ${list.length > 1 ? 'each of them' : list[0].name} in the cast under that exact name, with no look: the look comes from the approved pictures. Name ${list.length > 1 ? 'them' : list[0].name} word for word in the shots that show ${list.length > 1 ? 'them' : 'him'}. ${list.length > 1 ? 'They act' : 'He acts'} as ${list.length > 1 ? 'themselves' : 'himself'}, an AI character, not as a real customer or a reviewer.`;
+export async function writeScript({ concept, brand, duration = 10, kbNotes = [], mascot = null, source = '', anchor = null, learnings = '', branding = BRANDING_DEFAULT, keep = [] }) {
   const level = brandingOf(branding);
   const d = SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : 10;
+  const ready = characters.ready();
+  const cast = ready.length ? ready.filter(c => keep.includes(c.id) || characters.mentioned([concept?.hook, concept?.angle, concept?.mechanism, concept?.format, concept?.codes_used, source, anchor?.anchor, anchor?.anchor_words].join('\n'), [c]).length) : [];
   if (modes.claude === 'demo') {
     const [first, ...rest] = String(concept.hook).split(/\n|(?<=[.?!:])\s+/);
     return cleanScript({
@@ -46,12 +54,12 @@ export async function writeScript({ concept, brand, duration = 10, kbNotes = [],
       beats: [{ start: 0.1, end: 2.4, text: first }, { start: 2.6, end: d - 2.2, text: rest.join(' ') || '[demo] payoff', style: 'pink' }],
       voice: [{ start: 0.4, end: 2.2, text: '[demo] spoken line' }],
       locked: { capture: 'handheld', light: '[demo] one warm desk lamp from camera-left',
-        cast: [{ name: 'Sam', look: '[demo] a man in his early twenties with curly dark hair and an oversized grey hoodie' }, ...(mascot === false ? [] : [{ name: 'BLOB' }])],
+        cast: [...cast.map(c => ({ name: c.name })), { name: 'Sam', look: '[demo] a man in his early twenties with curly dark hair and an oversized grey hoodie' }, ...(mascot === false ? [] : [{ name: 'BLOB' }])],
         scene: { place: '[demo] a student kitchen at night', palette: 'cream walls, a coral mug', props: ['a coral mug', 'a phone charger cable', 'a folded tea towel'] },
         food: [{ name: 'fries', look: '[demo] a paper cone of thick-cut fries' }] },
       shots: [
         { start: 0, end: 4, action: '[demo] Sam stares into a nearly empty fridge', camera: 'medium shot, static', emotion: 'bored, heavy eyelids, mouth flat',
-          opening: '[demo] Sam already stands at the open fridge, one hand on the door, seen from the counter at chest height', uses: ['Sam'],
+          opening: '[demo] Sam already stands at the open fridge, one hand on the door, seen from the counter at chest height', uses: [...cast.map(c => c.name), 'Sam'],
           prompt: '[demo] Sam stares into an open, nearly empty fridge, shoulders dropping slowly',
           end_state: '[demo] Sam still at the open fridge, shoulders low, bored' },
         { start: 4, end: d, action: '[demo] the fries arrive; Sam grins', camera: 'medium shot, slow push-in', emotion: 'delighted, eyes widen, a wide grin', uses: ['Sam', 'fries', ...(mascot === false ? [] : ['BLOB'])],
@@ -61,7 +69,7 @@ export async function writeScript({ concept, brand, duration = 10, kbNotes = [],
       ],
       prompt: '[demo] Vertical 9:16, one continuous shot, silent action, no text, logos or phone screens.',
       caption: level === 'human' ? first : `${first} #FeedMe`, cta: level === 'human' ? '' : 'Stop scrolling. Just eat.',
-    }, d, kbNotes);
+    }, d, kbNotes, cast);
   }
   const r = await ask(`${RULEBOOK}
 ${brand}
@@ -74,7 +82,7 @@ ${learnings ? `What our own tests say so far:\n${learnings}\n\n` : ''}${source ?
 - Angle: ${concept.angle || '-'} (${concept.angle_type || '-'}), hook type: ${concept.hook_type || '-'}, awareness: ${concept.awareness_stage || '-'}
 - Mechanism: ${concept.mechanism || '-'}
 - Format: ${concept.format || '-'}
-- Brand codes: ${concept.codes_used || '-'}${mascotLine(mascot)}
+- Brand codes: ${concept.codes_used || '-'}${mascotLine(mascot)}${cast.length ? characterBlock(cast) : ''}
 ${anchorRule(anchor, { mascot: mascot === true, branding: level })} The shots are AI footage and never show a phone screen or a logo${level === 'human' ? '.' : ': carry any anchor in the words on screen, a spoken line or an action.'}
 ${kbBlock(kbNotes, 'the script (beats, story turns, the end card)')}
 Write the ${d}-second script for this concept as a vertical 9:16 video. Keep the hook as the first on-screen text.
@@ -86,7 +94,7 @@ shots (array of {start, end, action (what the camera sees, never text), opening 
 prompt (one paragraph for a single continuous take of the whole video, used when it is made in one take: vertical 9:16, framing, light; silent; no text, logos or phone screens; original adults, not celebrities),
 caption (the post caption, under 150 characters plus at most 3 hashtags), cta (the end-card line, at most 5 words${level === 'human' ? '; may be empty' : ''})${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the script is built on)' : ''}.`,
   { maxTokens: 8000, task: 'script' });
-  return cleanScript(r, d, kbNotes);
+  return cleanScript(r, d, kbNotes, cast);
 }
 
 // ---------------------------------------------------------------- uploaded footage and photos (lib/production.js)

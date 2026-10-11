@@ -1,0 +1,20 @@
+/* Our characters (routes/characters.js): the cards, one sheet with its pictures, and "Put our character in". A first,
+   plain version on the Option B tokens; vetto-design draws the final one. */
+.chars .char-card { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--s3); align-items: start; color: inherit; text-decoration: none; }
+.chars .char-card:hover { background: var(--surface-2); }
+.char-cover { width: 96px; height: 120px; object-fit: cover; border-radius: var(--r-sm); background: var(--surface-2); }
+.char-cover.none { border: 1px dashed var(--line); }
+.char-body h2 { margin: 0 0 var(--s2); }
+.chips-row { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s2); }
+.char-refs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--s3); }
+.char-refs li { display: grid; gap: var(--s1); justify-items: start; }
+.char-refs img, .char-refs .missing { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: var(--r-sm); background: var(--surface-2); }
+.char-refs .missing { display: grid; place-items: center; color: var(--muted); font-size: var(--fs-sm); border: 1px dashed var(--line); }
+.char-pieces { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.char-pieces li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+ul.plain { margin: 0; padding-left: 1.1em; }
+.warn-card { border-color: var(--warn, var(--line)); }
+@media (max-width: 640px) {
+  .chars .char-card { grid-template-columns: 72px minmax(0, 1fr); }
+  .char-cover { width: 72px; height: 90px; }
+}

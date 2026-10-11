@@ -43,6 +43,7 @@ import { recordOverride } from './overrides.js';
 import { FONT_FILES, isLook, pieceLook } from './text-looks.js';
 import * as layout from './layout.js';
 import * as textcheck from './textcheck.js';
+import * as characters from './characters.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -313,6 +314,25 @@ export async function writeScript(id) {
   }
 }
 
+// Our characters in a shot list (lib/characters.js): one whose sheet is gone, or has no approved picture any more, stops a
+// paid generation, and so does a person cast under one of their names without being that character (the model would make
+// up a stranger with that name).
+export function characterIssues(sc) {
+  const out = [];
+  const sheets = characters.list();
+  for (const x of sc?.locked?.cast || []) {
+    if (x.mascot) continue;
+    const sheet = x.character ? sheets.find(c => c.id === x.character) : sheets.find(c => c.name.toLowerCase() === String(x.name || '').trim().toLowerCase());
+    if (x.character && !sheet) out.push(`${x.name}'s character sheet is missing (system/characters/${x.character})`);
+    else if (sheet && !characters.usable(sheet)) out.push(`${sheet.name} has no approved picture yet, so the model cannot see him: write the shot list without ${sheet.name}`);
+    else if (sheet && !x.character) out.push(`${x.name} is cast without the character's pictures: write the shot list again`);
+  }
+  return out;
+}
+
+// The ids of our characters a piece's shot list casts (a style variant keeps them), and whether a piece was made with one.
+export const characterIds = p => [...new Set((json(p?.script, null)?.locked?.cast || []).filter(x => x.character).map(x => x.character))];
+
 // What stops a paid generation (the shot list and the mascot choice), and what only warns: the copy checks, and the
 // realism checks of the shot list (lib/shots.js realism, creative/4-create/create-shot-realism.md).
 export function checks(p) {
@@ -322,6 +342,7 @@ export function checks(p) {
   const blob = sc.locked?.cast?.some(c => c.mascot);
   if (!p.mascot && blob) blocking.push('BLOB appears though the mascot is off: write it again');
   if (p.mascot && sc.locked && !blob) blocking.push('the mascot is on but BLOB is in no shot: write it again');
+  blocking.push(...characterIssues(sc));
   const warnings = [...scriptIssues(sc).filter(x => !blocking.includes(x)), ...shotlist.realism(sc)];
   return { blocking, warnings };
 }
@@ -666,6 +687,7 @@ async function runPictures(id, { redo = false, legacy = null } = {}) {
     const targets = plan.make.filter(r => r.kind === 'image').map(r => r.name);
     if (targets.length) {
       run('UPDATE productions SET stage = ? WHERE id = ?', `making ${targets.length} picture${targets.length === 1 ? '' : 's'}`, id);
+      hypitSource.installCharacters(sc, path.join(HYPIT_DIR, 'assets'), { mascot: Boolean(p.mascot) });
       const project = writeProject(id, ({ assets }) => ({ ...hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p), look: pieceLook(p) }),
         run: hypitSource.stepRun(targets, keepList(plan.kept)) }), { runName: 'pictures' });
       buildId = await buildVideo(id, project);
@@ -734,6 +756,7 @@ async function runClips(id) {
     const todo = plan.make.length;
     const keptClips = Object.keys(plan.kept).filter(k => k.startsWith('shot-')).length;
     run('UPDATE productions SET stage = ? WHERE id = ?', `making ${todo} clip${todo === 1 ? '' : 's'}${keptClips ? `, ${keptClips} kept from an earlier build` : ''}`, id);
+    hypitSource.installCharacters(sc, path.join(HYPIT_DIR, 'assets'), { mascot: Boolean(p.mascot) });
     const project = writeProject(id, ({ dir, assets }) => {
       const tail = clip && `end-clip${path.extname(clip.file)}`;
       if (tail) fs.copyFileSync(endClip.fileOf(clip), path.join(dir, 'assets', tail));
@@ -1462,7 +1485,7 @@ The lock (capture, light, place, palette), every opening and every prompt follow
     const sc = await trace.context({ task: 'script', ref_id: p.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeScript({ concept, brand: brandText({ look: claude.wantsBrandLook(p.branding, { campaign: Boolean(parent?.ad_set_id) }) }), duration: p.duration, kbNotes, mascot: Boolean(p.mascot), source,
-        anchor: anchorOf(json(p.overlay, null), ad), learnings: learningsText(), branding: brandingOf(p) });
+        anchor: anchorOf(json(p.overlay, null), ad), learnings: learningsText(), branding: brandingOf(p), keep: characterIds(parent) });
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });
