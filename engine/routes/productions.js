@@ -31,7 +31,9 @@ import { readySection, hooksForm } from './batch.js';
 import { active as queueActive } from '../lib/batch.js';
 import * as lookChoice from '../lib/look-choice.js';
 import { LOOKS, GROUPS, BACKGROUNDS, pickerLooks, pieceLook, isLook, look as lookNamed } from '../lib/text-looks.js';
-import { beforePayingView } from './method.js';
+// vetto-production: the "Before you pay" hints. vetto-flow: the content method on this page (recipe, review grid,
+// retries line); free, and it blocks nothing.
+import { beforePayingView, recipeCard, qaGridCard, retriesLine } from './method.js';
 
 export const productions = Router();
 // Back to a page with a message; a #part of the address stays after the message.
@@ -291,6 +293,7 @@ function picturesCard(p, { admin, own, hints, before = [] }) {
     ${beforePayingView(before, 'clips')}
     ${hints.length ? html`<p class="small"><a href="#layout">The layout check below</a> has ${hints.length} hint${hints.length > 1 ? 's' : ''} on where the words land on these pictures.</p>` : ''}
     ${all.length ? html`<p class="small muted">Technical hints: fix them, or make the clips anyway. You decide.</p>` : ''}
+    ${retriesLine(p)}
     ${!admin ? html`<p class="muted">Dumitru approves the spend and makes the clips.</p>`
     : !own ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
     : html`<div class="row">
@@ -560,6 +563,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
         ? 'The engine checks it every few seconds and exports the video once Hypit has finished it. Nothing new is paid.'
         : p.step === 'pictures' ? 'The first frames come first, about half a minute each. They show here before any clip is paid.'
         : 'A video takes about 2 minutes per shot: the first frames, then the clips one at a time, then a local render.'}</p>` : ''}</section>` : ''}
+    ${p.status !== 'done' ? recipeCard(p) : ''}
     ${picturesCard(p, { admin, own: req.session.via === 'own', hints, before: beforePaying })}
     ${outputsView(p)}
     ${lookCard(p)}
@@ -568,6 +572,8 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
     ${draftCard(p, req.user)}
     ${iterateCard(p)}
     ${checksView(p)}
+    ${qaGridCard(p)}
+    ${p.status === 'done' ? recipeCard(p) : ''}
     ${songCard(p)}
     ${p.kind === 'generate' ? html`
       <section class="card"><div class="card-head"><h2>Shot list</h2>${!p.parent_id && !busy && !waiting && p.status !== 'running'
@@ -584,6 +590,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
           This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} cap.</p>
         ${beforePayingView(beforePaying, 'pictures')}
         <p>Two steps: the first frames now, <b>${usd(next.usd.pictures)}</b>; you see them here, then the clips, <b>${usd(next.usd.clips)}</b>, only after your yes.${kept ? ` ${kept} picture${kept > 1 ? 's' : ''} or clip${kept > 1 ? 's' : ''} from the last attempt ${kept > 1 ? 'are' : 'is'} kept and not paid again.` : ''}</p>
+        ${retriesLine(p, { quiet: true })}
         ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
         : !admin ? html`<p class="muted">Dumitru approves the spend and starts it.</p>`
         : req.session.via !== 'own' ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`

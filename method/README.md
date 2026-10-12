@@ -79,4 +79,4 @@ Video 4 to 12 s per request, 480p or 720p, at most four reference images, a firs
 
 - In a session, ask for the skill: **vetto-content-method** (`.agents/skills/vetto-content-method/SKILL.md`). It routes a request to a playbook and runs the checks.
 - Check the box: `node method/tools/lint-notes.mjs --index` and `node --test method/tools/`.
-- Relation to `creative/`: that folder holds concepts, hooks, scripts and tests of FeedMe copy and is read by the engine. This folder holds how to produce the picture, the video and the post. They link, but the engine does not read `method/`.
+- Relation to `creative/`: that folder holds concepts, hooks, scripts and tests of FeedMe copy and is read by the engine. This folder holds how to produce the picture, the video and the post. They link. The engine reads `method/` only to show it: a piece's page proposes a recipe from `playbooks/` with steps to tick, a review grid (T11, filled by a person), the run manifest (T12) and a retries line; every [[note]] opens at `/method`. No note is sent to a model.

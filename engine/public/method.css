@@ -1,0 +1,54 @@
+/* The content method on a piece's page (routes/method.js): the Recipe card, the review grid, the method's own pages.
+   Built from the app's tokens and components (card, pill, check, scores); no colour of its own, calm and still. */
+
+/* the recipe */
+.method-pb { margin: 0 0 var(--s1); font: var(--t-16); }
+.method-pb a { color: var(--text); text-decoration: none; }
+.method-pb a:hover b, .method-pb a:focus-visible b { text-decoration: underline; }
+.method-steps { list-style: none; margin: var(--s3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.method-steps li { padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.method-steps li:first-child { border-top: 0; }
+.method-steps label.check { font-size: var(--fs-sm); line-height: 1.45; }
+.method-steps input:checked + span, .method-steps label.check:has(input:checked) > span { color: var(--muted); }
+.method-steps a { overflow-wrap: anywhere; }
+.method-save { align-items: center; gap: var(--s2); min-height: 0; }
+.fx .method-save [data-nojs] { display: none; }
+.method-change { margin-top: var(--s3); }
+.method-change form.row { align-items: end; gap: var(--s2); flex-wrap: wrap; }
+.method-change select { width: auto; max-width: 100%; }
+.method-hidden { padding-block: var(--s3); }
+.method-ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; color: var(--muted); }
+
+/* the retries line, at the estimate of a new try */
+.method-retries { margin: var(--s2) 0; }
+
+/* the review grid */
+.method-grid { list-style: none; margin: var(--s3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.method-grid > li { position: relative; padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.method-grid > li:first-child { border-top: 0; }
+.method-grid fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.method-grid legend { padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--s2); align-items: baseline; }
+.method-grid .scores span { width: 40px; height: 40px; }
+.method-notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2) var(--s3); margin-top: var(--s2); }
+.method-last { position: absolute; top: var(--s3); right: 0; }
+.method-decide { align-items: end; gap: var(--s3); flex-wrap: wrap; }
+.method-decide > label { width: 180px; }
+.method-decide fieldset { border: 0; margin: 0; padding: 0; gap: var(--s3); flex-wrap: wrap; align-items: center; }
+.method-manifest { margin-top: var(--s3); overflow-wrap: anywhere; }
+
+/* a page of the method */
+.method-doc { max-width: var(--measure, 72ch); line-height: 1.55; }
+.method-doc h2, .method-doc h3, .method-doc h4 { margin: var(--s4) 0 var(--s2); }
+.method-doc pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--s3); border-radius: var(--r); background: var(--sunken); font-size: var(--fs-sm); }
+.method-doc code { font-size: .92em; }
+.method-table { font-size: var(--fs-sm); }
+.method-table td, .method-table th { vertical-align: top; }
+
+@media (max-width: 640px) {
+  .method-notes { grid-template-columns: minmax(0, 1fr); }
+  .method-decide > label { width: 100%; }
+}
+@media (pointer: coarse) {
+  .method-steps label.check { min-height: 44px; }
+  .method-grid .scores span { width: 44px; height: 44px; }
+}
