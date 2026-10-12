@@ -24,5 +24,6 @@ links: length-ladder, look-mode, model-picker
 | Food, product reveal, ASMR | P10 |
 | Photos only | P11 |
 | Music or dance video | P12 |
+| Our character in place of a person in a photo or video | P13 |
 
 **Watch.** Playbooks combine. A film (P04) is many P03 clips; a persona (P01) feeds P02. Read the one that matches the biggest unknown first.

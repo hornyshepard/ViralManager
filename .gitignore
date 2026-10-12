@@ -16,3 +16,16 @@ production/reviews/
 # Static ads: generated visuals and typeset exports stay local (provenance is in generation-manifest.json)
 production/statics/visuals/
 production/statics/exports/
+
+# Persona media stays local (about 5 GB): sheets, frames and videos live in the backup; scripts and small manifests are versioned
+creative/persona/**/*.png
+creative/persona/**/*.jpg
+creative/persona/**/*.jpeg
+creative/persona/**/*.mp4
+creative/persona/**/*.mov
+creative/persona/**/*.m4a
+creative/persona/**/*.npy
+creative/persona/**/*.log
+creative/persona/**/*.html
+creative/persona/**/*.svg
+creative/persona/**/*.txt

@@ -1,0 +1,58 @@
+{
+  "outputs": [
+    {
+      "file": "sheet2-turnaround-raw.jpg",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "21:9",
+      "size": "4K",
+      "refs": [
+        "pink-hair-man-v5.jpg",
+        "pink-hair-man-pic2b.jpg",
+        "pink-hair-man-pic2a.jpg"
+      ],
+      "prompt": "The FIRST reference image is the character: keep this exact man, with the same short pentagon-shaped face with a pointed chin, the same longer prominent nose with a strong bridge, the same soft blurred out-of-focus features, the same bright hot-pink buzzcut drawn as one tight polygon cap, the same skin tone, the same plain pale-blue boxy jacket (standing collar of two triangles, open front), the same plain white tee, the same dark grey baggy trousers and the same chunky white sneakers. The OTHER reference images show the painting style: copy their look exactly.\n\nSTYLE. This is NOT a vector illustration, NOT an emoji, NOT a sticker and NOT a cartoon. It is the same painted picture of a character model from an early-2000s PlayStation 2 era game as in the reference images, repeated. The outline is made only of straight lines, with no curves and no rounded cartoon shapes. The body is built from very few large flat pieces; the arms are separate segments. Hands are blocks: the fingers are flat strips glued together like a mitten. The clothes are rigid flat shells with no folds, seams, pockets or buttons. Hard edges exist only where one colour ends; inside every shape the colour melts smoothly like an airbrush gradient. There are NO drawn outlines and no thin dark contour lines anywhere. The light is flat with no clear source, no shadow on the floor. White areas glow slightly and melt into haze; dark edges have a faint blue fringe. The skin is warm light beige, single tone, soft warm-brown shadows, never grey. The faces are soft and out of focus like the reference images: the eyes are two soft dark smudges with no whites, no irises and no eyelashes, the eyebrows soft smoky stripes, the mouth a soft smudge; nothing else on the face. A fine film grain covers everything.\n\nBACKGROUND. One single perfectly flat warm light grey (#E4E1DA) across the whole picture. No floor, no shadows, no frame, no panels, no lines, no grid, and absolutely no text, letters, numbers, labels or arrows.\n\nLAYOUT. One single row of four full-body views of him, all exactly the same height and scale, filling about 90% of the picture height, evenly spaced from left to right with plenty of empty grey between them: (1) front view, (2) three-quarter front view turned slightly to his left, (3) side profile facing right, (4) back view showing the back of the pink buzzcut, the back of the jacket and the back of the trousers. In all four he stands rigid and relaxed like a frozen game animation, arms hanging down as separate segments ending in block mitten hands, feet flat on the ground, with a calm blank face. Neutral turnaround view at eye level, no perspective.\n\nAVOID: vector illustration, emoji, sticker, flat cartoon, Pixar, anime, mascot, doll, mannequin; thin dark outlines around shapes; curved rounded outlines; glossy highlights; sharp detailed eyes, irises, eyelashes, pores; cinematic lighting, dramatic shadows, a shadow on the floor; jewellery; any text, logos, watermark, labels or frame.",
+      "prompt_sha256": "9175f2ecd5f239ab2518b478c99ef1d13419795b36aae561973fa71d7052c7df",
+      "output_sha256": "a31c83848ba0821312eeaa3b0eebf60ca4c76c25cc4533344682f94b32e13baa",
+      "seconds": 100,
+      "is_ai": true,
+      "human_review": "pending"
+    },
+    {
+      "file": "sheet2-expressions-raw.jpg",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "16:9",
+      "size": "4K",
+      "refs": [
+        "pink-hair-man-v5.jpg",
+        "style-refs/ref-4.jpg",
+        "style-refs/ref-10.jpg"
+      ],
+      "prompt": "The FIRST reference image is the character: keep this exact man, with the same short pentagon-shaped face with a pointed chin, the same longer prominent nose with a strong bridge, the same soft blurred out-of-focus features, the same bright hot-pink buzzcut drawn as one tight polygon cap, the same skin tone, the same plain pale-blue boxy jacket (standing collar of two triangles, open front), the same plain white tee, the same dark grey baggy trousers and the same chunky white sneakers. The OTHER reference images show the painting style: copy their look exactly.\n\nSTYLE. This is NOT a vector illustration, NOT an emoji, NOT a sticker and NOT a cartoon. It is the same painted picture of a character model from an early-2000s PlayStation 2 era game as in the reference images, repeated. The outline is made only of straight lines, with no curves and no rounded cartoon shapes. The body is built from very few large flat pieces; the arms are separate segments. Hands are blocks: the fingers are flat strips glued together like a mitten. The clothes are rigid flat shells with no folds, seams, pockets or buttons. Hard edges exist only where one colour ends; inside every shape the colour melts smoothly like an airbrush gradient. There are NO drawn outlines and no thin dark contour lines anywhere. The light is flat with no clear source, no shadow on the floor. White areas glow slightly and melt into haze; dark edges have a faint blue fringe. The skin is warm light beige, single tone, soft warm-brown shadows, never grey. The faces are soft and out of focus like the reference images: the eyes are two soft dark smudges with no whites, no irises and no eyelashes, the eyebrows soft smoky stripes, the mouth a soft smudge; nothing else on the face. A fine film grain covers everything.\n\nBACKGROUND. One single perfectly flat warm light grey (#E4E1DA) across the whole picture. No floor, no shadows, no frame, no panels, no lines, no grid, and absolutely no text, letters, numbers, labels or arrows.\n\nLAYOUT. Six head studies of him in a grid of 3 columns and 2 rows, all the same size and viewed from the front, each with a short neck and a bit of the pale-blue jacket collar and white tee, cut off at the chest, evenly spaced with generous empty grey between them. The same man with the same soft blurred face in all six, showing: top row, left to right: neutral blank (his default, mouth flat and closed), slightly sad (inner ends of the brows raised, mouth corners barely down, head tilted down a little), puzzled (one eyebrow clearly higher, small off-centre mouth, head tilted); bottom row: frowning (brows lowered and pulled together in a small V, thin tight mouth), surprised (brows raised high, slightly larger soft eye smudges, a small soft dark oval mouth a little open), a very faint smile (mouth corners lifted a few pixels). The emotion is shown only by the eyebrows, the mouth and a slight head tilt, never by sharp details; the eyes always stay two soft dark smudges.\n\nAVOID: vector illustration, emoji, sticker, flat cartoon, Pixar, anime, mascot, doll, mannequin; thin dark outlines around shapes; curved rounded outlines; glossy highlights; sharp detailed eyes, irises, eyelashes, pores; cinematic lighting, dramatic shadows, a shadow on the floor; jewellery; any text, logos, watermark, labels or frame.",
+      "prompt_sha256": "d4174f0a8900d80a0625e150f76a294c700fa47975a3d03827d77104f54c84ac",
+      "output_sha256": "443c9e37beeccad2b3e9679f1b5d67399ef6fa88411292b0b19b88902fba4868",
+      "seconds": 74,
+      "is_ai": true,
+      "human_review": "pending"
+    },
+    {
+      "file": "sheet2-hands-raw.jpg",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "16:9",
+      "size": "4K",
+      "refs": [
+        "style-refs/ref-1.jpg",
+        "style-refs/ref-3.jpg",
+        "pink-hair-man-pic2a.jpg"
+      ],
+      "prompt": "The reference images show the painting style and how hands are built: copy their look exactly, especially the blocky mitten hands.\n\nSTYLE. This is NOT a vector illustration, NOT an emoji, NOT a sticker and NOT a cartoon. It is the same painted picture of a character model from an early-2000s PlayStation 2 era game as in the reference images, repeated. The outline is made only of straight lines, with no curves and no rounded cartoon shapes. The body is built from very few large flat pieces; the arms are separate segments. Hands are blocks: the fingers are flat strips glued together like a mitten. The clothes are rigid flat shells with no folds, seams, pockets or buttons. Hard edges exist only where one colour ends; inside every shape the colour melts smoothly like an airbrush gradient. There are NO drawn outlines and no thin dark contour lines anywhere. The light is flat with no clear source, no shadow on the floor. White areas glow slightly and melt into haze; dark edges have a faint blue fringe. The skin is warm light beige, single tone, soft warm-brown shadows, never grey. A fine film grain covers everything.\n\nBACKGROUND. One single perfectly flat warm light grey (#E4E1DA) across the whole picture. No floor, no shadows, no frame, no panels, no lines, no grid, and absolutely no text, letters, numbers, labels or arrows.\n\nLAYOUT. Six hand studies in a grid of 3 columns and 2 rows, all the same size, evenly spaced with generous empty grey between them. Each is a block mitten hand of the same man in warm light beige skin (#ECBFA6), with a bit of plain pale-blue sleeve cuff (a straight-cut ring, no folds). The fingers are flat strips glued together like a mitten, the thumb a separate small block, no fingernails, no knuckle detail, soft airbrush gradient inside. Top row, left to right: an open flat hand, a closed fist, a pointing index finger; bottom row: a thumbs-up, a flat raised hand waving, a hand with the palm turned up. Slightly off the exact geometry, like a model made from a few pieces.\n\nAVOID: vector illustration, emoji, sticker, flat cartoon, Pixar, anime, mascot, doll, mannequin; thin dark outlines around shapes; curved rounded outlines; glossy highlights; sharp detailed eyes, irises, eyelashes, pores; cinematic lighting, dramatic shadows, a shadow on the floor; jewellery; any text, logos, watermark, labels or frame.",
+      "prompt_sha256": "351a9085d07a4efd9124ae6fd774a8032c8985f6febe906852d2a6d20cc55f3d",
+      "output_sha256": "751958a52c900a2f78b51df88d993c302025d3959eac82fb229e72d3650cd3d7",
+      "seconds": 115,
+      "is_ai": true,
+      "human_review": "pending"
+    }
+  ]
+}

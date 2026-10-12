@@ -1,0 +1,93 @@
+{
+  "identity": {
+    "score": 6,
+    "same_person_as_reference": true,
+    "notes": "Overall facial structure (narrow face, prominent straight nose) and pink buzzcut are recognizable, but the night lighting, motion blur and wide smile make it hard to confirm fine details like stubble texture and exact face proportions. Hair reads as a softer, slightly desaturated pink rather than the clear dusty-pink/magenta contrast seen in the reference, likely due to sodium streetlight color cast rather than an actual hair change."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "UNSURE",
+      "evidence": "Face is narrow and nose appears long, but the big smile and low-light blur distort the jawline/profile, making exact match to reference proportions uncertain."
+    },
+    {
+      "n": 2,
+      "status": "UNSURE",
+      "evidence": "Top of head shows pink tone, but the side-to-magenta gradient is not clearly visible due to night exposure and warm/cool color cast from streetlights."
+    },
+    {
+      "n": 3,
+      "status": "NOT_VISIBLE",
+      "evidence": "Low light and image softness obscure any stubble detail on cheeks/jaw."
+    },
+    {
+      "n": 4,
+      "status": "NOT_VISIBLE",
+      "evidence": "Left cheek area is in shadow and partially distorted by the smile; mole cannot be confirmed."
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Pale-blue zip-up jacket with small stand-up collar, open over white crew-neck tee, visible from this frame."
+    },
+    {
+      "n": 6,
+      "status": "FAIL",
+      "evidence": "Subject is grinning broadly with an animated expression, not the calm, ordinary demeanor described."
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "CLEAN",
+      "evidence": "Jacket has the correct stand-up collar, no lapels or shirt collar visible."
+    },
+    {
+      "n": 2,
+      "status": "CLEAN",
+      "evidence": "Outfit matches approved jacket/tee combination."
+    },
+    {
+      "n": 3,
+      "status": "UNSURE",
+      "evidence": "Hair color appears muted pink under night lighting; cannot confirm if it's neon/hot-pink or correct dusty tone due to color cast."
+    },
+    {
+      "n": 4,
+      "status": "UNSURE",
+      "evidence": "Smiling expression gives a more generic/friendly look than reference's neutral model-like face, though bone structure seems consistent."
+    },
+    {
+      "n": 5,
+      "status": "CLEAN",
+      "evidence": "No visible sunglasses, jewelry, rings, or watch."
+    },
+    {
+      "n": 6,
+      "status": "NOT_VISIBLE",
+      "evidence": "Hands are blurred/in motion; nails not visible."
+    },
+    {
+      "n": 7,
+      "status": "CLEAN",
+      "evidence": "No visible logos or text on jacket or shirt."
+    }
+  ],
+  "not_our_character": [
+    "Background street scene with parked van, building, streetlight, and tree branches are part of the real footage, not the character."
+  ],
+  "panels": [],
+  "overall": {
+    "score": 5,
+    "verdict": "The outfit and general hair/face identity are consistent, but poor night lighting, motion blur, and an uncharacteristically big smile make it hard to verify key identity details (stubble, mole, exact hair gradient) and conflict with the intended calm demeanor.",
+    "top_fixes": [
+      "Ensure consistent, well-lit rendering of the pink buzzcut with visible magenta sides even in night scenes.",
+      "Maintain the calm, neutral expression described for Frank rather than an exaggerated smile.",
+      "Improve sharpness/exposure on the face so stubble and the left-cheek mole remain visible and verifiable."
+    ]
+  },
+  "label": "frank-vid-noah-10.5",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/audit/frames/frank-vid-noah-10.5.jpg",
+  "character": "Frank Mey",
+  "tiles": []
+}

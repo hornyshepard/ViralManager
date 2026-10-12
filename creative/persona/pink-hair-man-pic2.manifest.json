@@ -1,0 +1,40 @@
+{
+  "outputs": [
+    {
+      "file": "pink-hair-man-pic2a-raw.jpg",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "4:5",
+      "size": "2K",
+      "refs": [
+        "pink-hair-man-v5.jpg",
+        "style-refs/ref-1.jpg",
+        "style-refs/ref-3.jpg"
+      ],
+      "prompt": "The FIRST reference image is the character: a young man of about 25 with a bright pink buzzcut, a calm blank face with a longer, prominent nose with a strong bridge, a rather short face and soft blurred features, a plain pale-blue jacket over a plain white tee. Paint the SAME man again in a NEW picture with a different pose and a different background, and keep his face, nose, buzzcut, skin tone and clothes exactly the same as in the first image. The painting style is the style of the first image and of the other reference images.\n\nSTYLE. A character from an early-2000s PlayStation 2 era game, painted as a flat airbrushed picture on canvas. The outline is made only of straight lines, with no curves. The body is built from very few large flat pieces. Hands are blocks: the fingers are flat strips glued together like a mitten, with no separate fingers and no fingernails. The arms are separate segments that overlap or break at the elbow. The clothes are rigid flat shells with no folds, no seams, no pockets, no buttons and no stitching; the jacket collar is two triangles. The proportions are slightly off in the way of a model made from a few pieces: thin arms, big blocky hands. Hard edges exist only on the outline; inside every shape the colour melts smoothly like an airbrush gradient, and the facets are not painted in different colours. There are NO drawn outlines or stroke lines anywhere. The light is flat with no clear source and there is no shadow on the floor. White areas glow slightly and melt into haze. Dark edges have a faint blue fringe. The face is soft and out of focus like the first image: the eyes are two soft dark smudges with no whites, no irises and no eyelashes, the eyebrows soft smoky stripes, the mouth a soft smudge; nothing else on the face: no stubble, no streaks, no stains, no marks. The skin is warm, light beige in a single tone with soft warm-brown shadows, never grey. The background is one perfectly flat, highly saturated colour with no floor, no horizon and no shadow, so the character looks cut out and pasted on.\n\nPOSE. He stands rigid and frontal like a frozen game animation, seen slightly from below. One arm is bent up and his block mitten hand rests on the back of his head, scratching it awkwardly, partly on the pink hair; the other arm hangs down as a separate segment ending in a block mitten hand. His head is tilted slightly and his gaze goes upward and to the side, empty and slightly puzzled. Framing: waist-up, he fills the frame, is cropped by the bottom and side edges and sits slightly off centre. BACKGROUND: one flat, highly saturated vivid green (#00C060). He is an ordinary, relaxed, slightly blank guy, normal and not a model, not sad, not creepy. The only unusual thing about him is the pink hair. Vertical 4:5.\n\nAVOID: cartoon, Pixar, anime, mascot, doll, mannequin, vector illustration; modern low-poly art with differently coloured facets; any drawn outline; sharp detailed eyes, eyelashes, pores, hair strand by strand; smooth curved outlines; cinematic lighting, dramatic shadows, a shadow on the floor; jewellery; any text, logos, watermark or frame.",
+      "prompt_sha256": "16ab02d3c2acb9940b118c174f6a9985e20799dc4ff7d7fd5d7c5e1cd23136a9",
+      "output_sha256": "7ba82b9ceaec31531a0ac41eee7375fa402ec4d96a1d391cc934b20a856f9b7d",
+      "seconds": 34,
+      "is_ai": true,
+      "human_review": "pending"
+    },
+    {
+      "file": "pink-hair-man-pic2b-raw.jpg",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "4:5",
+      "size": "2K",
+      "refs": [
+        "pink-hair-man-v5.jpg",
+        "style-refs/ref-3.jpg",
+        "style-refs/ref-4.jpg"
+      ],
+      "prompt": "The FIRST reference image is the character: a young man of about 25 with a bright pink buzzcut, a calm blank face with a longer, prominent nose with a strong bridge, a rather short face and soft blurred features, a plain pale-blue jacket over a plain white tee. Paint the SAME man again in a NEW picture with a different pose and a different background, and keep his face, nose, buzzcut, skin tone and clothes exactly the same as in the first image. The painting style is the style of the first image and of the other reference images.\n\nSTYLE. A character from an early-2000s PlayStation 2 era game, painted as a flat airbrushed picture on canvas. The outline is made only of straight lines, with no curves. The body is built from very few large flat pieces. Hands are blocks: the fingers are flat strips glued together like a mitten, with no separate fingers and no fingernails. The arms are separate segments that overlap or break at the elbow. The clothes are rigid flat shells with no folds, no seams, no pockets, no buttons and no stitching; the jacket collar is two triangles. The proportions are slightly off in the way of a model made from a few pieces: thin arms, big blocky hands. Hard edges exist only on the outline; inside every shape the colour melts smoothly like an airbrush gradient, and the facets are not painted in different colours. There are NO drawn outlines or stroke lines anywhere. The light is flat with no clear source and there is no shadow on the floor. White areas glow slightly and melt into haze. Dark edges have a faint blue fringe. The face is soft and out of focus like the first image: the eyes are two soft dark smudges with no whites, no irises and no eyelashes, the eyebrows soft smoky stripes, the mouth a soft smudge; nothing else on the face: no stubble, no streaks, no stains, no marks. The skin is warm, light beige in a single tone with soft warm-brown shadows, never grey. The background is one perfectly flat, highly saturated colour with no floor, no horizon and no shadow, so the character looks cut out and pasted on.\n\nPOSE. He is crouching in a deep squat, seen from the front and slightly from below, like a frozen game animation: knees wide, both forearms resting on his knees, block mitten hands hanging loosely in front, his head turned slightly and his gaze going to the side, empty. His whole body is visible but cropped a little by the frame edges; he fills the frame and sits slightly off centre. Outfit: the same pale-blue jacket and white tee, plus plain dark grey baggy trousers, each leg one rigid block, and plain white sneakers, each one block with no laces. BACKGROUND: one flat acid yellow (#EEFF00). He is an ordinary, relaxed, slightly blank guy, normal and not a model, not sad, not creepy. The only unusual thing about him is the pink hair. Vertical 4:5.\n\nAVOID: cartoon, Pixar, anime, mascot, doll, mannequin, vector illustration; modern low-poly art with differently coloured facets; any drawn outline; sharp detailed eyes, eyelashes, pores, hair strand by strand; smooth curved outlines; cinematic lighting, dramatic shadows, a shadow on the floor; jewellery; any text, logos, watermark or frame.",
+      "prompt_sha256": "0510f5fd35e34c2babbdb77ade133b7d5568b8babd96a790178cf76d38a720e5",
+      "output_sha256": "25bb9ad9a2932236f8c022ba4fdb9f7dc1bc09451e5cd686d03ea757fa4def72",
+      "seconds": 48,
+      "is_ai": true,
+      "human_review": "pending"
+    }
+  ]
+}

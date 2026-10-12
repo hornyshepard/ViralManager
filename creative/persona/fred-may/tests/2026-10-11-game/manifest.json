@@ -1,0 +1,62 @@
+{
+  "schema": "vetto.swap/1",
+  "file": "final.mp4",
+  "kind": "video seedance",
+  "made_at": "2026-10-11T17:32:35.302Z",
+  "source": {
+    "kind": "upload",
+    "ref": null,
+    "title": "An uploaded file",
+    "other_creator": false,
+    "file": "swap-upload-gta-0-10s.mp4"
+  },
+  "character": {
+    "id": "fred-may",
+    "name": "Fred May",
+    "look": "ps2"
+  },
+  "request": "Fred May instead of the dancer, same dance, same rooftop, same camera.",
+  "instructions": {
+    "who_replaced": "the dancing man",
+    "real_person": false,
+    "people": 1,
+    "others": "all",
+    "scene": "a GTA V game character dances alone on a rooftop at night, the city skyline lit up behind him; the dancer and the camera angle change at the cuts.",
+    "pose": "He stands in the middle of the frame, whole body in view, dancing.",
+    "framing": "full",
+    "light": "night, city lights behind him, soft light on the front",
+    "notes": "Another creator's gameplay video: a test only, not for posting.",
+    "fit": ""
+  },
+  "route": "seedance",
+  "provider": "cloudflare-workers-ai",
+  "models": [
+    "bytedance/seedance-2.0-mini"
+  ],
+  "resolution": "720p, upscaled here",
+  "prompts": {
+    "seedance": "Character swap of the reference video. Recreate the reference video exactly: the same location and background as in the reference (a GTA V game character dances alone on a rooftop at night, the city skyline lit up behind him; the dancer and the camera angle change at the cuts), the same lighting, the same camera angle and camera movement, the same timing, and the same body movements, positions and poses of every person, as closely as possible. The ONLY change: replace every person (every character) in the video with Fred May, the man shown in the reference images, from the very first frame. Fred May is a young man of about 25, 178 cm tall, with European features and a normal build, a short pentagon-shaped face with a pointed chin and a jaw of straight lines, a long prominent nose with a strong straight bridge and the tip slightly down, soft blurred features (the eyes two soft dark smudges, soft smoky brows, a soft closed mouth), no stubble, warm light-beige skin, and a bright hot-pink buzzcut drawn as one tight polygon cap, deeper magenta at the back and sides. Fred May wears a plain boxy pale-blue jacket as one rigid block with a standing collar of two triangles, open over a plain white crew-neck tee that glows slightly, plain baggy dark grey trousers with each leg one block, and chunky white sneakers, each one block, no laces. Fred May keeps the look of the approved pictures: an early-2000s PlayStation 2 game character painted as a flat airbrushed picture on canvas, straight-line low-poly shapes, soft airbrush gradients inside each shape, no drawn outlines, a softly blurred face, a faint blue colour fringe on dark edges and a fine film grain. Keep on Fred May: the short pentagon face with the pointed chin, not much longer than it is wide; the long prominent nose with a strong bridge, only lightly blurred so it keeps its shape; eyes as two soft dark smudges, no whites, no irises, no lashes; the hot-pink buzzcut as one polygon cap, deeper magenta at the back and sides, one colour family, never a different colour per facet; the pale-blue block jacket with the two-triangle collar, open over the glowing white tee; mitten hands, the four fingers fused into ONE block (at most shallow grooves), the thumb a separate block; calm, ordinary, slightly blank; young and smooth-faced. Avoid on Fred May: a cartoon, mascot, doll, anime or Pixar look; modern low-poly art with differently coloured facets; any thin dark drawn outline; a longer, narrower or older-looking face; separate fingers, gaps between fingers or fingernails; sharp eyes, eyelashes, pores, stubble, wrinkles or blush; grey shadows on the skin; pockets, seams, buttons, zips, folds or creases on the clothes; jewellery, a chain, glasses or a watch; logos, prints or text on him or his clothes. Do not add or change anything else: no new objects, no text, no effects, no extra people."
+  },
+  "calls": [
+    {
+      "at": "2026-10-11T17:28:38.790Z",
+      "step": "part 1",
+      "model": "bytedance/seedance-2.0-mini",
+      "usd": 1.82,
+      "outcome": "done"
+    }
+  ],
+  "estimate_usd": 1.82,
+  "paid_usd": 1.82,
+  "audio": "the original sound from t=0, moved -0.1 s to the picture",
+  "output_sha256": "05b6ea722aeb7897b84845fb6a738de5bf6bd200c069482d063fcdba3658e193",
+  "qa_status": "pass",
+  "is_ai": true,
+  "human_review": "pending",
+  "ai_label": true,
+  "test": "Step 3, part 2 (11 Oct 2026): Fred May (PS2) on game footage, Seedance 2.0 Mini with reference_video, through lib/character-swap.js on a copy of the database.",
+  "source_note": "The first 10 s of tiktok-l7vstars-7684696590111558925 (GTA V gameplay dance, another creator, Rockstar's game): seg1 0-7 s + seg2 0-3 s, with the original sound. A test only, not for posting.",
+  "instructions_by": "written by hand in the fields Claude fills (no Claude call)",
+  "cap_usd": 2.2,
+  "posted": false
+}

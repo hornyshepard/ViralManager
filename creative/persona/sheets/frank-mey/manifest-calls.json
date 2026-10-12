@@ -1,0 +1,154 @@
+[
+  {
+    "file": "1-nine-views.jpg",
+    "prompt_no": 1,
+    "aspect": "1:1",
+    "size": "4K",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.24,
+    "prompt": "Professional cinematic photorealistic character reference sheet of the same young man, Frank Mey, multiple views in a single grid layout (9 panels 3x3: front portrait close-up, left profile portrait, right profile portrait, \u00be view (left), \u00be view (right), full body front, full body back view, high angle (top-down), low angle (looking up)), consistent character across all panels. Neutral grey background, no text, no labels.\n\nThe reference images show Frank Mey: keep his face, hair, build and outfit exactly as in them.\nFrank Mey is a real, ordinary European man of about 25 with a normal, slim build, 178 cm tall, a narrow face, a long prominent nose with a strong straight bridge, straight natural brown eyebrows, dark brown eyes, light natural stubble, a small mole on his left cheek beside the nose, fair skin, and a very short buzzcut dyed a natural dusty pink, deeper magenta at the sides, with a high straight hairline. Frank Mey wears a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, worn open over a plain white crew-neck T-shirt, washed black baggy jeans and chunky white leather sneakers. Keep on Frank Mey: the narrow face with the long prominent nose and its strong straight bridge; the very short dusty-pink buzzcut, deeper magenta at the sides; light natural stubble; the small mole on his left cheek; the pale-blue zip-up jacket with the small stand-up collar, open over the white tee, from the very first frame; a calm, ordinary young man, like someone filmed on a phone. Avoid on Frank Mey: lapels, a shirt collar or an overshirt in place of the zip-up jacket; the replaced person's clothes, even for the first half second of a video; neon or bright hot-pink hair; a generic handsome face, a model face, or a wider, shorter face; sunglasses, jewellery, rings or a watch; painted or long nails; logos, prints or text on his clothes.\n\nCinematic photorealism, character concept art presentation, sharp focus across all views, shallow depth of field on the background only. High-end editorial photography, ultra sharp details, elegant sophisticated cinematic tones. Pure photography: no stylization, no illustration.",
+    "prompt_sha256": "40bf5a48550cfc3356bb0a5b8778d95d99592459a888452b6aabc98f5e00c0c7",
+    "output_sha256": "6aa9fdb2ecef2a2419fe99346efe0feb7f92f2bcc19bd0c4daf61b262ac1f879",
+    "seconds": 58,
+    "refs": [
+      "face.jpg",
+      "full.jpg",
+      "waist.jpg"
+    ],
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "file": "2-four-views.jpg",
+    "prompt_no": 2,
+    "aspect": "16:9",
+    "size": "4K",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.24,
+    "prompt": "Show the same man. Character reference sheet - four views on a neutral grey background:\n[VIEW 1 - FULL BODY, FRONT] Full-body front-facing three-quarter view of this character, full body visible head to feet.\n[VIEW 2 - FULL BODY, REAR] Full-body rear view of the same character, directly from behind. Full body visible head to feet.\n[VIEW 3 - FRONT CLOSE-UP] Head and shoulders close-up, straight-on front view. Sharp detail on the skin texture, the hair and the jacket surface detail. Chest and shoulder clothing visible at the bottom of the frame.\n[VIEW 4 - PROFILE CLOSE-UP] Head and shoulders close-up, 90-degree left profile view. Neck and upper shoulder visible.\nLighting & presentation: Clean studio lighting - soft key light upper left, gentle fill from the right. Consistent character identity, proportions and clothing details across all four views. No text, no watermarks, no extra figures, no background environment.\n\nThe reference images show Frank Mey: keep his face, hair, build and outfit exactly as in them.\nFrank Mey is a real, ordinary European man of about 25 with a normal, slim build, 178 cm tall, a narrow face, a long prominent nose with a strong straight bridge, straight natural brown eyebrows, dark brown eyes, light natural stubble, a small mole on his left cheek beside the nose, fair skin, and a very short buzzcut dyed a natural dusty pink, deeper magenta at the sides, with a high straight hairline. Frank Mey wears a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, worn open over a plain white crew-neck T-shirt, washed black baggy jeans and chunky white leather sneakers. Keep on Frank Mey: the narrow face with the long prominent nose and its strong straight bridge; the very short dusty-pink buzzcut, deeper magenta at the sides; light natural stubble; the small mole on his left cheek; the pale-blue zip-up jacket with the small stand-up collar, open over the white tee, from the very first frame; a calm, ordinary young man, like someone filmed on a phone. Avoid on Frank Mey: lapels, a shirt collar or an overshirt in place of the zip-up jacket; the replaced person's clothes, even for the first half second of a video; neon or bright hot-pink hair; a generic handsome face, a model face, or a wider, shorter face; sunglasses, jewellery, rings or a watch; painted or long nails; logos, prints or text on his clothes.\n\nIn the below style... Cinematic photorealism, character concept art presentation, sharp focus across all views, shallow depth of field on the background only. High-end editorial photography, ultra sharp details, elegant sophisticated cinematic tones. Pure photography: no stylization, no illustration.",
+    "prompt_sha256": "aaab9ccf08bcc806a878526ef06680868c1d653aebdb7e40773a9c4fd9ea7ccc",
+    "output_sha256": "c903de470b80668e16ad2c9ad65887b2a988b316c6e6c5c6ecdbda5ddf6ef40e",
+    "seconds": 38,
+    "refs": [
+      "face.jpg",
+      "full.jpg",
+      "waist.jpg"
+    ],
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "file": "3-four-views-extended.jpg",
+    "prompt_no": 3,
+    "aspect": "16:9",
+    "size": "4K",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.24,
+    "prompt": "Show the same man. Character reference sheet - four views on a neutral grey background:\n[VIEW 1 - FULL BODY, FRONT] Full-body front-facing three-quarter view of this character, full body visible head to feet.\n[VIEW 2 - FULL BODY, REAR] Full-body rear view of the same character, directly from behind. Full body visible head to feet, showing the back of his head, the back of the jacket and the trousers.\n[VIEW 3 - FRONT CLOSE-UP] Head and shoulders close-up, straight-on front view. Sharp detail on the face, the hair and the jacket collar. Chest and shoulders visible at the bottom of the frame.\n[VIEW 4 - PROFILE CLOSE-UP] Head and shoulders close-up, 90-degree left profile view. Neck and upper shoulder visible.\nCHARACTER DESCRIPTION: A young man in his mid-20s, 178 cm tall, slim build. narrow face, long prominent nose with a strong straight bridge, straight natural brown eyebrows, light natural stubble, a small mole on his left cheek beside the nose, fair skin. Eyes: dark brown. Calm, ordinary, slightly blank expression.\nHAIR: a very short buzzcut dyed a natural dusty pink, deeper magenta at the sides, with a high straight hairline.\nOUTFIT: a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, worn open over a plain white crew-neck T-shirt, washed black baggy jeans and chunky white leather sneakers.\nACCESSORIES: none, no jewellery, no chain, no watch, no glasses.\nSHOES: chunky white leather sneakers.\nSKIN AND FACE: natural skin with light stubble and a small mole on the left cheek, no makeup, short clean unpainted nails.\nLIGHTING & PRESENTATION: Clean studio lighting - soft key light from upper left, gentle fill from the right. Consistent character identity, proportions, hair and clothing details across all four views. No text, no watermarks, no extra figures, no background environment.\n\nThe reference images show Frank Mey: keep his face, hair, build and outfit exactly as in them.\nFrank Mey is a real, ordinary European man of about 25 with a normal, slim build, 178 cm tall, a narrow face, a long prominent nose with a strong straight bridge, straight natural brown eyebrows, dark brown eyes, light natural stubble, a small mole on his left cheek beside the nose, fair skin, and a very short buzzcut dyed a natural dusty pink, deeper magenta at the sides, with a high straight hairline. Frank Mey wears a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, worn open over a plain white crew-neck T-shirt, washed black baggy jeans and chunky white leather sneakers. Keep on Frank Mey: the narrow face with the long prominent nose and its strong straight bridge; the very short dusty-pink buzzcut, deeper magenta at the sides; light natural stubble; the small mole on his left cheek; the pale-blue zip-up jacket with the small stand-up collar, open over the white tee, from the very first frame; a calm, ordinary young man, like someone filmed on a phone. Avoid on Frank Mey: lapels, a shirt collar or an overshirt in place of the zip-up jacket; the replaced person's clothes, even for the first half second of a video; neon or bright hot-pink hair; a generic handsome face, a model face, or a wider, shorter face; sunglasses, jewellery, rings or a watch; painted or long nails; logos, prints or text on his clothes.\n\nSTYLE: Cinematic photorealism, character concept art presentation, sharp focus across all views, shallow depth of field on the background only. High-end editorial photography, ultra sharp details, elegant sophisticated cinematic tones. Pure photography: no stylization, no illustration.",
+    "prompt_sha256": "e36d8f7f5fb929d884194790321b2efb507e8867573683d028d510bc4b753613",
+    "output_sha256": "97e0853e8c21752d2c031ab1a9c5c4c6318a7147d95a9df00a893704e44aa607",
+    "seconds": 66,
+    "refs": [
+      "face.jpg",
+      "full.jpg",
+      "waist.jpg"
+    ],
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "file": "4-views-details-emotions.jpg",
+    "prompt_no": 4,
+    "aspect": "16:9",
+    "size": "4K",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.24,
+    "prompt": "Create a professional character reference sheet for Frank Mey, young man, slim, 178 cm tall, eyes dark brown, very short pink buzzcut, wearing his outfit from the reference images.\nStyle: ultrarealism, cinematic studio lighting, warm color palette, clean neutral off-white background.\nLAYOUT - single horizontal character sheet, clearly organized:\nTOP LEFT - label \"CHARACTER: \"Frank Mey\"\" and \"VIEWS\"\n- Three head views of the character in a row:\n  - side profile (left)\n  - front view (center, slightly larger, main hero shot)\n  - back view (right)\nTOP RIGHT - two \"DETAIL\" callouts with zoomed-in close-ups of key design elements: the zip-up jacket collar and zip; his hand with short clean unpainted nails.\nBOTTOM ROW - \"EXPRESSIONS\" section:\nFour small circular or framed portraits showing the same character with different emotions, each labeled underneath:\n- Curious\n- Concerned\n- Joyful\n- Stern\nShow each emotion only through the eyebrows, the mouth and a slight head tilt; the face stays himself.\nTYPOGRAPHY: clean minimal sans-serif labels in dark grey, small size, professional character-design-sheet style.\nMaintain consistent character identity, proportions, and outfit across all views and expressions. High detail, production-ready quality suitable for an animated film pipeline. Soft even lighting, subtle shadows, no harsh contrast. 16:9 horizontal composition.\n\nThe reference images show Frank Mey: keep his face, hair, build and outfit exactly as in them.\nFrank Mey is a real, ordinary European man of about 25 with a normal, slim build, 178 cm tall, a narrow face, a long prominent nose with a strong straight bridge, straight natural brown eyebrows, dark brown eyes, light natural stubble, a small mole on his left cheek beside the nose, fair skin, and a very short buzzcut dyed a natural dusty pink, deeper magenta at the sides, with a high straight hairline. Frank Mey wears a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, worn open over a plain white crew-neck T-shirt, washed black baggy jeans and chunky white leather sneakers. Keep on Frank Mey: the narrow face with the long prominent nose and its strong straight bridge; the very short dusty-pink buzzcut, deeper magenta at the sides; light natural stubble; the small mole on his left cheek; the pale-blue zip-up jacket with the small stand-up collar, open over the white tee, from the very first frame; a calm, ordinary young man, like someone filmed on a phone. Avoid on Frank Mey: lapels, a shirt collar or an overshirt in place of the zip-up jacket; the replaced person's clothes, even for the first half second of a video; neon or bright hot-pink hair; a generic handsome face, a model face, or a wider, shorter face; sunglasses, jewellery, rings or a watch; painted or long nails; logos, prints or text on his clothes.",
+    "prompt_sha256": "6969453c98930a5158631b84e06ed973aeb80fe8d54e963f439cbb32c2179413",
+    "output_sha256": "4334d214dd640b7b47a164fc524226aae7144f72d2b5d7a178be3bf6b8afd105",
+    "seconds": 42,
+    "refs": [
+      "face.jpg",
+      "full.jpg",
+      "waist.jpg"
+    ],
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "file": "5-character-board.jpg",
+    "prompt_no": 5,
+    "aspect": "9:16",
+    "size": "4K",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.24,
+    "prompt": "Professional cinematic CHARACTER BOARD, dark UI dashboard layout, photorealistic studio photography compilation, casting sheet aesthetic, production-ready reference document.\nDESIGN SYSTEM:\n- Background: deep matte black with subtle noise texture\n- Accent color: orange for titles and panel headers\n- Typography: bold condensed sans-serif (like \"CHARACTER BOARD\" title), clean uppercase labels, small white body text\n- Thin orange corner brackets framing each panel\n- Grid-based modular layout, generous spacing, minimalist HUD feel\n- Vertical portrait orientation, 9:16 aspect ratio\nHEADER SECTION (top):\n- Large orange title \"CHARACTER BOARD\" (top-left)\n- Big hero portrait of the character, front view, neutral expression, clean dark studio background, soft key light from left\n- Info table on the right with these fields:\n  - NAME: FRANK MEY\n  - AGE: 25\n  - HEIGHT: 178 cm\n  - BUILD: slim\n  - HAIR: very short pink buzzcut\n  - EYES: dark brown\n  - FEATURES: narrow face, long prominent nose with a strong straight bridge, light natural stubble, small mole on the left cheek beside the nose, fair skin\n  - OUTFIT: short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, open over a plain white crew-neck tee, washed black baggy jeans, chunky white leather sneakers\n  - CHARACTER: calm, ordinary, slightly blank.\nPANEL 01 - VIEWS (5 pictures in a row): Same character, same outfit, same lighting, rotating around: FRONT -> 3/4 LEFT -> SIDE LEFT -> BACK -> 3/4 RIGHT. Full torso shots, consistent framing, dark studio background.\nPANEL 02 - EXPRESSIONS (5 headshots in a row): Close-up head-and-shoulders portraits with different emotions: CALM -> LAUGHING -> INTENSE -> CONTEMPLATIVE -> CONFIDENT. Same lighting, same character identity, only the expression changes. Show each emotion only through the eyebrows, the mouth and a slight head tilt; the face stays himself.\nPANEL 03 - DETAILS (3 close-up macros): FACE/EYES CLOSE-UP -> HAND CLOSE-UP -> OUTFIT DETAIL. Extreme close-ups showing texture: skin, fabric.\nPANEL 04 - OUTFIT FLAT-LAYS (4 clothing items on a black surface): OUTERWEAR -> TOP -> BOTTOM -> FOOTWEAR. Product-photography style, top-down or standing display, neatly arranged like an e-commerce catalog.\nPANEL 05 - LIGHTING / MOOD (4 portraits with different lighting): SOFT WINDOW LIGHT -> GOLDEN HOUR -> COOL BLUE NIGHT -> DRAMATIC RIM-LIGHT. Same face, dramatic mood shifts through lighting only.\nPANEL 06 - COLOR PALETTE (5-6 color swatches with HEX codes): Extract dominant colors from the character and the wardrobe: hair dusty pink about #A55C5B with deeper magenta sides, skin fair beige, jacket pale blue about #9BABC1, tee white, jeans washed black, sneakers white. Format: rectangular swatches with hex code labels underneath.\nCRITICAL RULES:\n- IDENTICAL character face across all panels (same person)\n- Consistent skin tone, hair and features in every picture\n- Photorealistic quality, shot on Sony A7 IV / 85mm lens look\n- Professional studio lighting, high dynamic range\n- No stylization, no illustration - pure photography\n- All text in clean uppercase English, small size, high legibility\n- Precise alignment, editorial magazine polish\n\nThe reference images show Frank Mey: keep his face, hair, build and outfit exactly as in them.\nFrank Mey is a real, ordinary European man of about 25 with a normal, slim build, 178 cm tall, a narrow face, a long prominent nose with a strong straight bridge, straight natural brown eyebrows, dark brown eyes, light natural stubble, a small mole on his left cheek beside the nose, fair skin, and a very short buzzcut dyed a natural dusty pink, deeper magenta at the sides, with a high straight hairline. Frank Mey wears a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, worn open over a plain white crew-neck T-shirt, washed black baggy jeans and chunky white leather sneakers. Keep on Frank Mey: the narrow face with the long prominent nose and its strong straight bridge; the very short dusty-pink buzzcut, deeper magenta at the sides; light natural stubble; the small mole on his left cheek; the pale-blue zip-up jacket with the small stand-up collar, open over the white tee, from the very first frame; a calm, ordinary young man, like someone filmed on a phone. Avoid on Frank Mey: lapels, a shirt collar or an overshirt in place of the zip-up jacket; the replaced person's clothes, even for the first half second of a video; neon or bright hot-pink hair; a generic handsome face, a model face, or a wider, shorter face; sunglasses, jewellery, rings or a watch; painted or long nails; logos, prints or text on his clothes.",
+    "prompt_sha256": "55caeff57b53a74a333a8e29a2bcd6d89de59d1661cf3b2006ef6e175b2b1ed4",
+    "output_sha256": "fe2e9c54728a7b50b755d676076c1ead4aca2b0503155512e77b812a15ccff83",
+    "seconds": 46,
+    "refs": [
+      "face.jpg",
+      "full.jpg",
+      "waist.jpg"
+    ],
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "file": "4-views-details-emotions-v2-c1.jpg",
+    "prompt_no": 4,
+    "aspect": "16:9",
+    "size": "4K",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.24,
+    "prompt": "Create a professional character reference sheet for Frank Mey, young man, slim, 178 cm tall, eyes dark brown, very short pink buzzcut, wearing his outfit from the reference images.\nStyle: ultrarealism, cinematic studio lighting, warm color palette, clean neutral off-white background.\nLAYOUT - single horizontal character sheet, clearly organized:\nTOP LEFT - label \"CHARACTER: \"Frank Mey\"\" and \"VIEWS\"\n- Three head views of the character in a row:\n  - side profile (left)\n  - front view (center, slightly larger, main hero shot)\n  - back view (right)\nTOP RIGHT - two \"DETAIL\" callouts with zoomed-in close-ups of key design elements: the zip-up jacket collar and zip; his hand with short clean unpainted nails.\nBOTTOM ROW - \"EXPRESSIONS\" section:\nFour small circular or framed portraits showing the same character with different emotions, each labeled underneath:\n- Curious\n- Concerned\n- Joyful\n- Stern\nShow each emotion only through the eyebrows, the mouth and a slight head tilt; the face stays himself.\nTYPOGRAPHY: clean minimal sans-serif labels in dark grey, small size, professional character-design-sheet style.\nMaintain consistent character identity, proportions and outfit across all views and expressions. Photographic look in every panel. Soft even lighting, subtle shadows, no harsh contrast. 16:9 horizontal composition. Fill the whole sheet: the three head views across the top left two thirds, the two DETAIL callouts top right, and the four EXPRESSIONS portraits evenly spaced across the full width of the bottom row, nothing empty.\n\nThe reference images show Frank Mey: keep his face, hair, build and outfit exactly as in them.\nCHARACTER LOCK (Frank Mey, identical in every picture): narrow face, face width to length about 1 to 1.4, straight jaw, narrow chin; a long nose with a strong straight bridge; dark brown eyes; straight natural brown eyebrows; light stubble, two days' growth, never a full beard, never clean-shaven; ONE small round dark-brown mole, 3 mm, on his left cheek (the right side of the picture when he faces us), level with the nostril and about 2 cm from the nose, and no other mole; a very short dusty-rose buzzcut, about #A55C5B, deeper magenta at the sides, high straight hairline, never neon, never brown, never purple; a pale-blue (#9BABC1) cotton zip-up jacket with a small stand-up collar, NO lapels, open over a plain white crew-neck tee; washed black baggy jeans; chunky white leather sneakers; short clean unpainted nails; NO ring, NO jewellery on any finger or wrist, NO watch, NO glasses, NO text or logos on him. He is about 25, slim, calm and ordinary, a real photographed person.\nAVOID (never for this character): lapels, a shirt collar or an overshirt in place of the zip-up jacket; the replaced person's clothes, even for the first half second of a video; neon or bright hot-pink hair; a generic handsome face, a model face, or a wider, shorter face; sunglasses, jewellery, rings or a watch; painted or long nails; logos, prints or text on his clothes.",
+    "prompt_sha256": "9dade135a1f3a34355b829fb08a3284223d1ecabb5578b57616fd984616c035a",
+    "output_sha256": "69ef22b2fcda3be31e6def2ed8288511b7f32bc1a553604aafce62fe019aaf3f",
+    "seconds": 63,
+    "refs": [
+      "face.jpg",
+      "full.jpg",
+      "details-face.jpg"
+    ],
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "file": "4-views-details-emotions-v2-c2.jpg",
+    "prompt_no": 4,
+    "aspect": "16:9",
+    "size": "4K",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.24,
+    "prompt": "Create a professional character reference sheet for Frank Mey, young man, slim, 178 cm tall, eyes dark brown, very short pink buzzcut, wearing his outfit from the reference images.\nStyle: ultrarealism, cinematic studio lighting, warm color palette, clean neutral off-white background.\nLAYOUT - single horizontal character sheet, clearly organized:\nTOP LEFT - label \"CHARACTER: \"Frank Mey\"\" and \"VIEWS\"\n- Three head views of the character in a row:\n  - side profile (left)\n  - front view (center, slightly larger, main hero shot)\n  - back view (right)\nTOP RIGHT - two \"DETAIL\" callouts with zoomed-in close-ups of key design elements: the zip-up jacket collar and zip; his hand with short clean unpainted nails.\nBOTTOM ROW - \"EXPRESSIONS\" section:\nFour small circular or framed portraits showing the same character with different emotions, each labeled underneath:\n- Curious\n- Concerned\n- Joyful\n- Stern\nShow each emotion only through the eyebrows, the mouth and a slight head tilt; the face stays himself.\nTYPOGRAPHY: clean minimal sans-serif labels in dark grey, small size, professional character-design-sheet style.\nMaintain consistent character identity, proportions and outfit across all views and expressions. Photographic look in every panel. Soft even lighting, subtle shadows, no harsh contrast. 16:9 horizontal composition. Fill the whole sheet: the three head views across the top left two thirds, the two DETAIL callouts top right, and the four EXPRESSIONS portraits evenly spaced across the full width of the bottom row, nothing empty.\n\nThe reference images show Frank Mey: keep his face, hair, build and outfit exactly as in them.\nCHARACTER LOCK (Frank Mey, identical in every picture): narrow face, face width to length about 1 to 1.4, straight jaw, narrow chin; a long nose with a strong straight bridge; dark brown eyes; straight natural brown eyebrows; light stubble, two days' growth, never a full beard, never clean-shaven; ONE small round dark-brown mole, 3 mm, on his left cheek (the right side of the picture when he faces us), level with the nostril and about 2 cm from the nose, and no other mole; a very short dusty-rose buzzcut, about #A55C5B, deeper magenta at the sides, high straight hairline, never neon, never brown, never purple; a pale-blue (#9BABC1) cotton zip-up jacket with a small stand-up collar, NO lapels, open over a plain white crew-neck tee; washed black baggy jeans; chunky white leather sneakers; short clean unpainted nails; NO ring, NO jewellery on any finger or wrist, NO watch, NO glasses, NO text or logos on him. He is about 25, slim, calm and ordinary, a real photographed person.\nAVOID (never for this character): lapels, a shirt collar or an overshirt in place of the zip-up jacket; the replaced person's clothes, even for the first half second of a video; neon or bright hot-pink hair; a generic handsome face, a model face, or a wider, shorter face; sunglasses, jewellery, rings or a watch; painted or long nails; logos, prints or text on his clothes.",
+    "prompt_sha256": "9dade135a1f3a34355b829fb08a3284223d1ecabb5578b57616fd984616c035a",
+    "output_sha256": "b9cf4207d263fbe2aa5c990a2ef740c6cf5adc7fff972af0928c02793d0cd742",
+    "seconds": 58,
+    "refs": [
+      "face.jpg",
+      "full.jpg",
+      "details-face.jpg"
+    ],
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "file": "4-views-details-emotions-v2-c3.jpg",
+    "prompt_no": 4,
+    "aspect": "16:9",
+    "size": "4K",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.24,
+    "prompt": "Create a professional character reference sheet for Frank Mey, young man, slim, 178 cm tall, eyes dark brown, very short pink buzzcut, wearing his outfit from the reference images.\nStyle: ultrarealism, cinematic studio lighting, warm color palette, clean neutral off-white background.\nLAYOUT - single horizontal character sheet, clearly organized:\nTOP LEFT - label \"CHARACTER: \"Frank Mey\"\" and \"VIEWS\"\n- Three head views of the character in a row:\n  - side profile (left)\n  - front view (center, slightly larger, main hero shot)\n  - back view (right)\nTOP RIGHT - two \"DETAIL\" callouts with zoomed-in close-ups of key design elements: the zip-up jacket collar and zip; his hand with short clean unpainted nails.\nBOTTOM ROW - \"EXPRESSIONS\" section:\nFour small circular or framed portraits showing the same character with different emotions, each labeled underneath:\n- Curious\n- Concerned\n- Joyful\n- Stern\nShow each emotion only through the eyebrows, the mouth and a slight head tilt; the face stays himself.\nTYPOGRAPHY: clean minimal sans-serif labels in dark grey, small size, professional character-design-sheet style.\nMaintain consistent character identity, proportions and outfit across all views and expressions. Photographic look in every panel. Soft even lighting, subtle shadows, no harsh contrast. 16:9 horizontal composition. Fill the whole sheet: the three head views across the top left two thirds, the two DETAIL callouts top right, and the four EXPRESSIONS portraits evenly spaced across the full width of the bottom row, nothing empty.\n\nThe reference images show Frank Mey: keep his face, hair, build and outfit exactly as in them.\nCHARACTER LOCK (Frank Mey, identical in every picture): narrow face, face width to length about 1 to 1.4, straight jaw, narrow chin; a long nose with a strong straight bridge; dark brown eyes; straight natural brown eyebrows; light stubble, two days' growth, never a full beard, never clean-shaven; ONE small round dark-brown mole, 3 mm, on his left cheek (the right side of the picture when he faces us), level with the nostril and about 2 cm from the nose, and no other mole; a very short dusty-rose buzzcut, about #A55C5B, deeper magenta at the sides, high straight hairline, never neon, never brown, never purple; a pale-blue (#9BABC1) cotton zip-up jacket with a small stand-up collar, NO lapels, open over a plain white crew-neck tee; washed black baggy jeans; chunky white leather sneakers; short clean unpainted nails; NO ring, NO jewellery on any finger or wrist, NO watch, NO glasses, NO text or logos on him. He is about 25, slim, calm and ordinary, a real photographed person.\nAVOID (never for this character): lapels, a shirt collar or an overshirt in place of the zip-up jacket; the replaced person's clothes, even for the first half second of a video; neon or bright hot-pink hair; a generic handsome face, a model face, or a wider, shorter face; sunglasses, jewellery, rings or a watch; painted or long nails; logos, prints or text on his clothes.",
+    "prompt_sha256": "9dade135a1f3a34355b829fb08a3284223d1ecabb5578b57616fd984616c035a",
+    "output_sha256": "5a5dc458fe0199e13cb7c3a6bc9c2b433f76c3d378d87e325f7ac93f3dda26b0",
+    "seconds": 44,
+    "refs": [
+      "face.jpg",
+      "full.jpg",
+      "details-face.jpg"
+    ],
+    "is_ai": true,
+    "human_review": "pending"
+  }
+]

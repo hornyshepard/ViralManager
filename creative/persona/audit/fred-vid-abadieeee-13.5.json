@@ -1,0 +1,113 @@
+{
+  "identity": {
+    "score": 6,
+    "same_person_as_reference": true,
+    "notes": "Hair colour/cut, skin tone and general outfit match, but the face reads as rounder/more oval with unusually large protruding ears not seen on the sheet, the nose is flatter and less sharply bridged due to scene lighting, and the jaw looks rounder rather than pentagon/pointed. Overall a recognisable but drifted version of the reference."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "FAIL",
+      "evidence": "Jaw/cheek area reads rounder and wider, with large ear flaps sticking out on both sides; chin looks less sharply pointed than on the reference sheet."
+    },
+    {
+      "n": 2,
+      "status": "UNSURE",
+      "evidence": "Nose is present but the bridge looks softened/flattened under the warm night lighting, less of a strong straight bridge than in the reference."
+    },
+    {
+      "n": 3,
+      "status": "PASS",
+      "evidence": "Eyes remain two soft dark smudges with no visible whites or irises."
+    },
+    {
+      "n": 4,
+      "status": "PASS",
+      "evidence": "Hair is a solid hot-pink cap with deeper magenta at the sides/back, single colour family, matches sheet."
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Pale-blue jacket with triangular standing collar open over glowing white tee is clearly visible on torso."
+    },
+    {
+      "n": 6,
+      "status": "UNSURE",
+      "evidence": "Hands are clenched in a fist pose; knuckle lines are ambiguous, cannot confirm fused mitten block vs separate fingers."
+    },
+    {
+      "n": 7,
+      "status": "UNSURE",
+      "evidence": "Expression is tense/frowning rather than the calm blank look of the reference, though facial detail is limited by motion blur."
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "UNSURE",
+      "evidence": "Larger ears and sharper facial contouring give a slightly more cartoonish/mascot feel than the painterly reference, though not fully anime/Pixar."
+    },
+    {
+      "n": 2,
+      "status": "CLEAN",
+      "evidence": "No multi-coloured facet shading visible; hair and skin remain single colour families."
+    },
+    {
+      "n": 3,
+      "status": "UNSURE",
+      "evidence": "Some dark edge lines appear around the jacket collar and sleeve seams, possibly compositing artifacts rather than intentional outlines."
+    },
+    {
+      "n": 4,
+      "status": "UNSURE",
+      "evidence": "Face proportions look slightly different (wider, ear-heavy) which could read as an older/different face shape than the reference."
+    },
+    {
+      "n": 5,
+      "status": "NOT_VISIBLE",
+      "evidence": "Hands are fisted/motion-blurred, individual fingers or nails cannot be confirmed or denied."
+    },
+    {
+      "n": 6,
+      "status": "UNSURE",
+      "evidence": "Warm lighting creates subtle shading on jaw/neck that could be mistaken for stubble or skin texture, hard to confirm due to video compression."
+    },
+    {
+      "n": 7,
+      "status": "VIOLATION",
+      "evidence": "Grey/cool shadow visible across neck and underside of jaw from the night-scene lighting, inconsistent with flat warm-beige skin shading on the sheet."
+    },
+    {
+      "n": 8,
+      "status": "VIOLATION",
+      "evidence": "Visible fabric folds/creases on the jacket sleeves and front (near the arms) from the dynamic pose, which should remain a rigid uncreased block."
+    },
+    {
+      "n": 9,
+      "status": "CLEAN",
+      "evidence": "No jewellery, glasses or watch visible."
+    },
+    {
+      "n": 10,
+      "status": "CLEAN",
+      "evidence": "No logos or text visible on clothing or skin."
+    }
+  ],
+  "not_our_character": [
+    "Real background: wooden door frame, balcony railing, glass panel, night sky - all part of the live-action scene, not the character."
+  ],
+  "panels": [],
+  "overall": {
+    "score": 5,
+    "verdict": "Recognisably Fred May but compositing and pose introduce facial proportion drift (bigger ears, flatter nose, less pointed chin), unwanted fabric creases, and lighting-induced grey shadows that break the flat airbrushed PS2 look.",
+    "top_fixes": [
+      "Restore the tight pentagon face shape with a clearly pointed chin and minimal visible ears.",
+      "Keep the jacket as a rigid, crease-free block even in dynamic poses; remove sleeve/torso fold lines.",
+      "Match the warm, even airbrushed skin lighting from the reference instead of letting the scene's night lighting add grey/cool shadows to the face and neck."
+    ]
+  },
+  "label": "fred-vid-abadieeee-13.5",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/audit/frames/fred-vid-abadieeee-13.5.jpg",
+  "character": "Fred May",
+  "tiles": []
+}

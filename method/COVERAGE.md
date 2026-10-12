@@ -30,6 +30,8 @@ Notes are named by id; find them in [INDEX.md](INDEX.md).
 
 **S12 vendor skills.** five formats and nine presets → marketing-studio-presets, format-street-interview-challenge · weighting → marketing-studio-presets · 1.7 s hook, lines per brief → hook-first-seconds, hook-body-payoff · locked avatar per batch → lock-before-shots · debrief → debrief-by-hook-rate · producibility → producibility-check · photo job types → photo-job-types · virality predictor → attention-proxy-score · soul ID → image-model-fit.
 
+**S13 our swap skill and code.** promise, routes, refusal and what we kept → swap-promise, swap-routes, swap-never-work-around · moment, scene, pose, light, distance → swap-pick-the-moment, swap-scene-not-camera, swap-camera-distance · first frame, outfit, face → swap-first-frame-and-outfit · animate or replace → swap-anchor-vs-replace · cuts → swap-cuts-one-call-per-shot · 720p, sound → swap-resolution-and-delivery, swap-original-sound · composite, patches, hands → swap-keep-the-original-around-him, swap-fix-what-the-model-invented · checks and report → swap-qa-rubric, swap-expectations · persona → swap-add-a-persona · regression → swap-benchmark. The frame and video flows live in code (`engine/lib/character-swap.js`) and in `.agents/skills/character-swap`.
+
 ## Left out on purpose
 
 - Platform mechanics: UI steps, Elements creation, project spaces, picklist ids, command lines, MCP setup, bootstrap and login steps, scheduling to an ads account, the browser app, its localStorage store and proxies, the editor installation.

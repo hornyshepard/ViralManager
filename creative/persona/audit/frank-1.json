@@ -1,0 +1,103 @@
+{
+  "identity": {
+    "score": 9,
+    "same_person_as_reference": true,
+    "notes": "Narrow face with long straight-bridged nose matches across all panels. Dark brown eyes, straight brows, fair skin, light stubble, and slim build are consistent. Hair colour/cut matches: dusty pink crown fading to deeper magenta at sides, high straight hairline. Age reads as mid-20s, consistent with reference. Mole on left cheek visible in several close-up panels."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "PASS",
+      "evidence": "Narrow face and long nose with straight bridge clearly visible in front, 3/4, and profile panels (top row, bottom-right close-up)."
+    },
+    {
+      "n": 2,
+      "status": "PASS",
+      "evidence": "Buzzcut is dusty pink on top, deeper magenta at sides in all head shots, matching reference."
+    },
+    {
+      "n": 3,
+      "status": "PASS",
+      "evidence": "Light stubble visible on jaw/upper lip in close-up front and 3/4 panels."
+    },
+    {
+      "n": 4,
+      "status": "PASS",
+      "evidence": "Small mole beside nose on left cheek visible in front-facing close-ups (top-left, bottom-right)."
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Pale-blue zip-up jacket with stand-up collar, open over white tee, present in every panel including the first frame."
+    },
+    {
+      "n": 6,
+      "status": "PASS",
+      "evidence": "Neutral, calm expression and casual studio pose throughout; reads as an ordinary young man, not overly stylized."
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "CLEAN",
+      "evidence": "No lapels, shirt collar, or overshirt seen; only the zip-up jacket collar is present in all panels."
+    },
+    {
+      "n": 2,
+      "status": "CLEAN",
+      "evidence": "No alternate clothing appears at any point in the grid."
+    },
+    {
+      "n": 3,
+      "status": "CLEAN",
+      "evidence": "Hair colour stays within the dusty-pink to magenta range seen in reference; not neon hot pink."
+    },
+    {
+      "n": 4,
+      "status": "CLEAN",
+      "evidence": "Face retains the narrow, long-nosed look; no generic/model-face drift detected."
+    },
+    {
+      "n": 5,
+      "status": "CLEAN",
+      "evidence": "No sunglasses, jewellery, rings, or watch visible in any panel."
+    },
+    {
+      "n": 6,
+      "status": "CLEAN",
+      "evidence": "No visible nail styling; hands are relaxed and unremarkable in full-body shots."
+    },
+    {
+      "n": 7,
+      "status": "CLEAN",
+      "evidence": "Jacket, tee, jeans, and sneakers are plain with no visible logos or text."
+    }
+  ],
+  "not_our_character": [
+    "No extraneous people, props, or accessories present.",
+    "No text or logos on clothing/skin.",
+    "No additional marks on face beyond the approved mole."
+  ],
+  "panels": [
+    "Top-left close-up: slightly flatter lighting than reference but face shape and features match.",
+    "Top-middle profile: nose bridge and hairline consistent with reference profile.",
+    "Full-body panels (mid-right, bottom-left): jacket and jeans proportions match reference full-body pose.",
+    "Bottom-middle top-down angle: hairline color transition still correct despite extreme angle."
+  ],
+  "overall": {
+    "score": 9,
+    "verdict": "The sheet is highly consistent with the approved identity, outfit, and styling, with no clear rule violations detected.",
+    "top_fixes": [
+      "Ensure stubble density stays uniform across all lighting angles for consistency.",
+      "Double-check mole placement stays exactly left-cheek-beside-nose in every angle to avoid drift.",
+      "Maintain slightly matte skin finish in close-ups to avoid a too-polished/model look."
+    ]
+  },
+  "label": "frank-1",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/sheets/frank-mey/1-nine-views.jpg",
+  "character": "Frank Mey",
+  "tiles": [
+    "top half",
+    "bottom half"
+  ]
+}

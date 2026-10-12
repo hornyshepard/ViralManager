@@ -1,0 +1,102 @@
+{
+  "identity": {
+    "score": 8,
+    "same_person_as_reference": true,
+    "notes": "Face shape, long prominent nose with strong bridge, dark brown eyes, narrow jaw, fair skin, light stubble, and the mole on the left cheek all match the reference. Age and slim build are consistent. Hair colour is close to reference but reads as a more uniform medium dusty-pink across the board, lacking the stronger magenta-to-light gradient (deeper magenta at sides/crown fading toward hairline) seen in the approved face photo."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "PASS",
+      "evidence": "Main portrait and 'Face/Eyes close-up' panel show the narrow face and long nose with straight bridge."
+    },
+    {
+      "n": 2,
+      "status": "UNSURE",
+      "evidence": "Hair is short and pink throughout (main portrait, Panel 01, Panel 05), but it reads more uniformly pink/rose rather than showing the deeper magenta-at-sides gradient from the reference sheet."
+    },
+    {
+      "n": 3,
+      "status": "PASS",
+      "evidence": "Light stubble visible on jaw/cheeks in main portrait and close-up."
+    },
+    {
+      "n": 4,
+      "status": "PASS",
+      "evidence": "Small mole beside nose on left cheek visible in main portrait, expressions panel, and lighting panel."
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Pale-blue zip-up jacket with stand-up collar, open over white tee, shown in main portrait and all Panel 01 views from the first frame."
+    },
+    {
+      "n": 6,
+      "status": "PASS",
+      "evidence": "Calm, slightly blank expression in 'Calm' portrait and most panels; natural, non-stylized look throughout."
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "CLEAN",
+      "evidence": "Jacket consistently shows small stand-up collar, no lapels, in all views (Panel 01, Panel 03 outfit detail)."
+    },
+    {
+      "n": 2,
+      "status": "CLEAN",
+      "evidence": "No alternate outfit appears; jacket/tee/jeans/sneakers consistent across all panels."
+    },
+    {
+      "n": 3,
+      "status": "CLEAN",
+      "evidence": "Hair reads as dusty pink/rose (#A55C5B swatch), not neon or hot pink."
+    },
+    {
+      "n": 4,
+      "status": "CLEAN",
+      "evidence": "Face remains narrow and distinctive, not generically handsome or widened."
+    },
+    {
+      "n": 5,
+      "status": "CLEAN",
+      "evidence": "No sunglasses, jewellery, rings, or watch visible in any panel."
+    },
+    {
+      "n": 6,
+      "status": "CLEAN",
+      "evidence": "Hand close-up (Panel 03) shows short, unpainted, natural nails."
+    },
+    {
+      "n": 7,
+      "status": "CLEAN",
+      "evidence": "Jacket and tee are plain, no visible logos or text in flat-lays or close-ups."
+    }
+  ],
+  "not_our_character": [
+    "None identified beyond the sheet's own labels/text, which are permitted layout elements."
+  ],
+  "panels": [
+    "Panel 01 (Views): Hair colour looks more uniformly pink across front/3-4/side/back views, losing the deeper magenta gradient at the sides seen in the approved reference.",
+    "Panel 02 (Expressions): Consistent face and mole across all five expressions; no major drift.",
+    "Panel 05 (Lighting/Mood): Expected colour shifts from lighting conditions (golden hour, cool blue night) are acceptable and not a consistency fault.",
+    "Panel 06 (Color Palette): Hair swatch (#A55C5B) is a muted rose rather than showing a two-tone magenta/pink distinction described in the character brief."
+  ],
+  "overall": {
+    "score": 8,
+    "verdict": "The sheet is largely consistent with Frank Mey's identity and outfit, with only a minor drift in hair tone uniformity versus the sharper magenta-to-pink gradient in the approved references.",
+    "top_fixes": [
+      "Reintroduce a clearer two-tone hair gradient: deeper magenta at the crown/sides fading to lighter dusty pink near the hairline, as in the approved reference.",
+      "Double-check hair rendering consistency across all view/lighting panels so it doesn't read as a single flat pink tone.",
+      "No changes needed to outfit, face structure, or accessories — maintain current jacket, mole placement, and stubble as-is."
+    ]
+  },
+  "label": "frank-5-v2-c2",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/sheets/frank-mey/5-character-board-v2-c2.jpg",
+  "character": "Frank Mey",
+  "tiles": [
+    "top third",
+    "middle third",
+    "bottom third"
+  ]
+}

@@ -1,0 +1,101 @@
+{
+  "identity": {
+    "score": 9,
+    "same_person_as_reference": true,
+    "notes": "Narrow face, long straight nose, dark brown eyes, light stubble and fair skin all match. Dusty-pink buzzcut with deeper magenta at sides and high straight hairline matches. Build and apparent age (~25) consistent across views and expression panel."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "PASS",
+      "evidence": "Front and side views show narrow face and long straight-bridged nose, consistent in all head shots"
+    },
+    {
+      "n": 2,
+      "status": "PASS",
+      "evidence": "Buzzcut is dusty pink with deeper magenta at the sides, visible in all views and expression close-ups"
+    },
+    {
+      "n": 3,
+      "status": "PASS",
+      "evidence": "Light stubble visible on jaw/cheeks in expression panel and front view"
+    },
+    {
+      "n": 4,
+      "status": "NOT_VISIBLE",
+      "evidence": "No clear mole visible on left cheek in any of the face shots at this resolution"
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Pale-blue zip-up jacket with stand-up collar, worn open over white tee, consistent across all views"
+    },
+    {
+      "n": 6,
+      "status": "PASS",
+      "evidence": "Neutral, calm expression in main views; expression panel shows natural, ordinary range (curious, concerned, joyful, stern)"
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "CLEAN",
+      "evidence": "Jacket has small stand-up collar, no lapels, in all views"
+    },
+    {
+      "n": 2,
+      "status": "CLEAN",
+      "evidence": "Same jacket/tee/jeans/sneakers outfit maintained throughout"
+    },
+    {
+      "n": 3,
+      "status": "CLEAN",
+      "evidence": "Hair color reads as dusty pink/magenta, not neon hot-pink"
+    },
+    {
+      "n": 4,
+      "status": "CLEAN",
+      "evidence": "Face retains narrow, irregular, ordinary features, not generic/model-like"
+    },
+    {
+      "n": 5,
+      "status": "CLEAN",
+      "evidence": "No visible sunglasses, jewelry, rings, or watch in any panel"
+    },
+    {
+      "n": 6,
+      "status": "CLEAN",
+      "evidence": "Hand detail shows natural, short, unpainted nails"
+    },
+    {
+      "n": 7,
+      "status": "CLEAN",
+      "evidence": "No logos or text visible on jacket, tee, jeans, or shoes"
+    }
+  ],
+  "not_our_character": [
+    "Sheet labels/text (CHARACTER: Frank Mey, VIEWS, DETAIL, EXPRESSIONS) are layout text, acceptable per instructions"
+  ],
+  "panels": [
+    "Side (profile) view: face slightly less narrow due to angle, but nose and hairline consistent",
+    "Back view: hair color consistent, no issues",
+    "Detail hand panel: nails and skin look consistent, no jewelry",
+    "Expression panel: mole on left cheek not clearly visible in any of the four close-ups"
+  ],
+  "overall": {
+    "score": 8,
+    "verdict": "Strong consistency with the reference in face structure, hair, outfit, and demeanor, but the small left-cheek mole is not clearly visible in this generation.",
+    "top_fixes": [
+      "Ensure the small mole on the left cheek beside the nose is clearly rendered in close-up and front views",
+      "Add slightly more visible texture/pore detail to stubble area to reinforce 'ordinary, phone-filmed' look",
+      "Confirm nose bridge straightness is equally strong in the side profile view as in the front view"
+    ]
+  },
+  "label": "frank-4-v2-c1",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/sheets/frank-mey/4-views-details-emotions-v2-c1.jpg",
+  "character": "Frank Mey",
+  "tiles": [
+    "left half",
+    "right half"
+  ]
+}

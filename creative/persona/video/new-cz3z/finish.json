@@ -1,0 +1,12 @@
+{
+  "loudness_before": -13.91,
+  "loudness_after": -14.06,
+  "true_peak_after": -2.95,
+  "checks": {
+    "size_same_as_original": true,
+    "duration_s": 9.498,
+    "duration_original_s": 9.5,
+    "sound": true,
+    "start_changed_share": 0.74
+  }
+}

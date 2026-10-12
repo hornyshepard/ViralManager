@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Paid step: whole-video character replacement by EDITING the source with xAI Grok Imagine Video on Cloudflare
+(our key, unified billing). The edit keeps the source's real motion (hands, timing, camera); reference photos
+(the persona's anchor frames from this same video, plus a face close-up) say who he is. 0.07 USD/s at 720p,
+0.05 at 480p, at most 15 s per call. Get a yes first.
+
+  grok_edit.py SOURCE.mp4 OUT.mp4 --ref a.jpg --ref b.jpg ... --prompt "..." [--start 0 --end 13.3] [--dry]
+
+The model takes media only as web URLs: the files are served from the engine's public /static folder
+(PUBLIC_BASE_URL) under random names for the length of the call and deleted right after. The source's sound is put
+back on the result from t=0.
+"""
+import argparse, hashlib, json, os, re, secrets, shutil, subprocess, sys, tempfile, time, urllib.request
+from PIL import Image
+
+ROOT = "/Users/dumitrubabara/Downloads/ViralManager"
+PUBLIC = f"{ROOT}/engine/public"
+MODEL = "xai/grok-imagine-video"
+RATE = {"480p": 0.05, "720p": 0.07}
+
+p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+p.add_argument("source"); p.add_argument("out")
+p.add_argument("--ref", action="append", default=[], help="reference photo (max 10)")
+p.add_argument("--prompt", required=True)
+p.add_argument("--start", type=float, default=0.0); p.add_argument("--end", type=float)
+p.add_argument("--resolution", default="720p", choices=sorted(RATE))
+p.add_argument("--dry", action="store_true")
+a = p.parse_args()
+
+full = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", a.source],
+                            capture_output=True, text=True, check=True).stdout)
+end = a.end if a.end is not None else full
+dur = end - a.start
+if dur > 15:
+    sys.exit(f"{dur:.1f} s is longer than the 15 s the model takes; cut it with --start/--end")
+est = dur * RATE[a.resolution]
+print(f"{os.path.basename(a.source)} {a.start:.2f}-{end:.2f} s, {a.resolution}, estimate {est:.2f} USD, refs {[os.path.basename(r) for r in a.ref]}\n{a.prompt}\n")
+if a.dry:
+    sys.exit()
+
+env = {}
+for line in open(f"{ROOT}/engine/.env"):
+    if re.match(r"^[A-Z_]+=", line):
+        k, v = line.split("=", 1); env[k] = v.strip()
+base = env["PUBLIC_BASE_URL"].rstrip("/")
+tmp = tempfile.mkdtemp()
+clip = f"{tmp}/clip.mp4"
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(a.start), "-t", str(dur), "-i", a.source, "-c:v", "libx264", "-crf", "16",
+                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", clip], check=True)
+hosted = []
+
+
+def host(path, ext):
+    name = f"tmp-swap-{secrets.token_hex(16)}.{ext}"
+    if ext == "jpg":
+        im = Image.open(path).convert("RGB"); im.thumbnail((1536, 1536)); im.save(f"{PUBLIC}/{name}", quality=92)
+    else:
+        shutil.copyfile(path, f"{PUBLIC}/{name}")
+    hosted.append(f"{PUBLIC}/{name}")
+    return f"{base}/static/{name}"
+
+
+try:
+    inp = {"_operation": "edit", "prompt": a.prompt, "resolution": a.resolution, "video": {"url": host(clip, "mp4")}}
+    if a.ref:
+        inp["reference_images"] = [{"url": host(r, "jpg")} for r in a.ref]
+    req = urllib.request.Request(f"https://api.cloudflare.com/client/v4/accounts/{env['CLOUDFLARE_ACCOUNT_ID']}/ai/run",
+                                 data=json.dumps({"model": MODEL, "input": inp}).encode(),
+                                 headers={"authorization": f"Bearer {env['CLOUDFLARE_API_TOKEN']}", "content-type": "application/json"})
+    t0 = time.time()
+    try:
+        body = json.load(urllib.request.urlopen(req, timeout=1800))
+    except urllib.error.HTTPError as err:
+        sys.exit(f"FAILED HTTP {err.code}: {err.read().decode()[:800]}")
+finally:
+    for f in hosted:
+        os.remove(f)
+
+
+def urls(o):
+    if isinstance(o, str):
+        if o.startswith("https://"): yield o
+    elif isinstance(o, dict):
+        for v in o.values(): yield from urls(v)
+    elif isinstance(o, list):
+        for v in o: yield from urls(v)
+
+
+url = next(urls(body.get("result", body)), None)
+if body.get("success") is False or not url:
+    sys.exit(f"FAILED: {json.dumps(body)[:800]}")
+raw = a.out.rsplit(".", 1)[0] + "-raw.mp4"
+open(raw, "wb").write(urllib.request.urlopen(url, timeout=300).read())
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", raw, "-i", clip, "-map", "0:v", "-map", "1:a?", "-c:v", "copy", "-c:a", "copy",
+                "-shortest", "-movflags", "+faststart", a.out], check=True)
+data = open(a.out, "rb").read()
+entry = {"file": os.path.basename(a.out), "raw": os.path.basename(raw), "kind": "grok edit", "source": os.path.basename(a.source),
+         "span_s": [a.start, end], "provider": "cloudflare-workers-ai", "model": MODEL, "resolution": a.resolution,
+         "refs": [os.path.basename(r) for r in a.ref], "prompt": a.prompt, "estimate_usd": round(est, 2),
+         "output_sha256": hashlib.sha256(data).hexdigest(), "seconds": round(time.time() - t0), "is_ai": True, "human_review": "pending"}
+mf = os.path.join(os.path.dirname(os.path.abspath(a.out)), "swap.manifest.json")
+prev = json.load(open(mf))["outputs"] if os.path.exists(mf) else []
+json.dump({"outputs": [x for x in prev if x["file"] != entry["file"]] + [entry]}, open(mf, "w"), indent=2)
+print(a.out, entry["seconds"], "s")

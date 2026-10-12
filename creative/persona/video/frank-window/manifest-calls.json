@@ -1,0 +1,85 @@
+[
+  {
+    "step": "key frame",
+    "character": "Frank Mey",
+    "file": "k2.jpg",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.14,
+    "prompt_sha256": "115edbde8eb4e9361ba3c6a9b570e6b43dd657831f42ca48fa4a50fa30dfe06b",
+    "prompt": "A real photograph shot on a phone with optical zoom, looking through the glass of one lit apartment window from across the street, at blue hour just after sunset. Vertical 9:16.\n\nTHE PLACE. One tall window of an old red-brick building, white-painted wooden frame with four panes, a thin pale-yellow curtain gathered at the LEFT side of the window. Outside, the brick wall around the window is deep blue-grey in the dusk; inside, the room is lit by one warm lamp. A small round wooden table stands in the middle of the window, a bit left of centre. On the table, to the right of the man: a plain kraft-paper delivery bag with twisted paper handles, standing upright, its front completely blank, no print, no text, no logo, a clean flat area facing the camera. Next to the man, on the left of the table: a glass of water. The window is seen straight on, the room visible only as far as the glass shows it.\n\nTHE MAN, sitting at the table facing the window, centred in the lower pane, filmed from slightly above eye level: Frank Mey is a real, ordinary European man of about 25 with a normal, slim build, 178 cm tall, a narrow face, a long prominent nose with a strong straight bridge, straight natural brown eyebrows, dark brown eyes, light natural stubble, a small mole on his left cheek beside the nose, fair skin, and a very short buzzcut dyed a natural dusty pink, deeper magenta at the sides, with a high straight hairline. Frank Mey wears a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, worn open over a plain white crew-neck T-shirt, washed black baggy jeans and chunky white leather sneakers. Keep on Frank Mey: the narrow face with the long prominent nose and its strong straight bridge; the very short dusty-pink buzzcut, deeper magenta at the sides; light natural stubble; the small mole on his left cheek; the pale-blue zip-up jacket with the small stand-up collar, open over the white tee, from the very first frame; a calm, ordinary young man, like someone filmed on a phone. Avoid on Frank Mey: lapels, a shirt collar or an overshirt in place of the zip-up jacket; the replaced person's clothes, even for the first half second of a video; neon or bright hot-pink hair; a generic handsome face, a model face, or a wider, shorter face; sunglasses, jewellery, rings or a watch; painted or long nails; logos, prints or text on his clothes. He holds a freshly made shawarma wrap in both hands in front of his chest: a flatbread wrap rolled in white paper at the bottom, sliced chicken, white sauce, tomato and cabbage showing at the open top. His face looks down at the wrap, mouth closed, calm and ordinary, a bit blank. He wears the pale-blue zip-up jacket open over the white tee from the first frame. Natural male hands with short, clean, unpainted nails, no rings.\n\nLIGHT AND LOOK. Warm lamp light inside against a cool blue dusk outside, the look of a real phone video: slight softness, fine grain, a little noise in the shadows, no studio lighting, no glow around the man. The man is lit only by the lamp, from the left.\n\nAVOID: any text, letters, logo or print on the bag, on the jacket or on the window; a wider or tighter view; neon pink hair; lapels or a shirt collar; jewellery; painted nails; a cartoon look.",
+    "refs": [
+      "face.jpg",
+      "full.jpg"
+    ],
+    "seconds": 37,
+    "output_sha256": "b41f2432277e9bf44d56bc0f89fad5873b77dbac62f1e52c2809f870082e2c2f",
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "step": "key frame",
+    "character": "Frank Mey",
+    "file": "k3.jpg",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.14,
+    "prompt_sha256": "376f3a5373698f5a97536436e2e479454d9f3db12f0243866aae2ed59f157e1a",
+    "prompt": "Edit the FIRST image, a real phone photo of a lit apartment window at blue hour. Keep the window, the white wooden frame, the brick wall around it, the blue dusk and the exact framing unchanged. Change ONLY what is inside the glass: the grey-beige curtain, which was gathered at the left, is now drawn closed across the whole window in soft vertical folds, covering both the upper and the lower panes completely. The warm lamp light glows through the curtain so the whole window is a soft glowing warm cloth. The man, the table, the bag, the glass of water and the lamp are not visible any more, only a faint darker vertical shape of the lamp may show through the cloth. No text, no letters, no logo anywhere. Same phone-photo grain and softness, vertical 9:16.",
+    "refs": [
+      "k2-logo.jpg"
+    ],
+    "seconds": 39,
+    "output_sha256": "a29ea620b969f931b0ad2d5fd5c1454052ce41cb7a36c5ac88aab5b360ecae72",
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "step": "key frame",
+    "character": "Frank Mey",
+    "file": "k1.jpg",
+    "model": "google/nano-banana-pro",
+    "usd_estimate": 0.14,
+    "prompt_sha256": "ba0cd9bf7753bb6c4b80e2b3e67ff5e784a82d0e985878282b76b25d24fe8aa5",
+    "prompt": "Edit the FIRST image, a real phone photo of a lit apartment window at blue hour. Make the SAME photograph taken from much farther away, with the camera still looking straight at the same brick building: show the whole brick facade, about five floors and three columns of windows, all the other windows dark or dimly blue-grey with closed blinds and nothing else lit. ONE window, the same one as in the first image (white wooden frame, four panes, grey-beige curtain gathered at the left, warm lamp inside), glows warm yellow slightly right of the centre of the frame, at the height of the third floor. The man at the table inside is only a tiny shape, impossible to recognise. Same brick colour and texture, same blue dusk light, same phone-photo grain and softness. Vertical 9:16. No people anywhere else, no text, no signs, no balconies, no street level.",
+    "refs": [
+      "k2-logo.jpg"
+    ],
+    "seconds": 46,
+    "output_sha256": "6ec9aa6d1ea1c0eab4b6eaf8e5450e126eda50edfef71f5a7cf4a7d30a777490",
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "step": "remake clip",
+    "file": "clipB.mp4",
+    "model": "bytedance/seedance-2.0-mini",
+    "duration_s": 7,
+    "resolution": "720p",
+    "aspect": "9:16",
+    "usd_estimate": 0.63,
+    "first_frame": "k2-logo.jpg",
+    "last_frame": "k3.jpg",
+    "prompt": "Locked-off phone footage through the glass of a lit window at blue hour, camera does not move or zoom. The man at the table is exactly the same person from the first image, the same face, the same pink buzzcut, the same pale-blue jacket, the whole clip.\n0-2 s: he takes a calm bite of the shawarma wrap and chews, eyes down on the wrap.\n2-4.5 s: he slowly lifts his eyes and stares straight into the camera, deadpan and unimpressed, still chewing slowly, the wrap in both hands.\n4.5-5.5 s: he puts the wrap down, stands up and walks to the left side of the window.\n5.5-7 s: he takes the grey curtain and pulls it closed across the whole window in soft folds, ending exactly as in the last image: the curtain closed, the window glowing warm, nobody visible.\nThe paper bag with the logo stays on the table until the curtain covers it. Natural phone look, grain, no text, no new objects.",
+    "prompt_sha256": "6d10d93b33c4e6f46fe2f63e87f857b0d5ac4b3fffcfb759521615b9f3d704c5",
+    "output_sha256": "22a920b78b7162688214f9e0104e707f8edd9f413b2f023662d338e501f32e83",
+    "seconds": 114,
+    "is_ai": true,
+    "human_review": "pending"
+  },
+  {
+    "step": "remake clip",
+    "file": "clipA.mp4",
+    "model": "bytedance/seedance-2.0-mini",
+    "duration_s": 4,
+    "resolution": "720p",
+    "aspect": "9:16",
+    "usd_estimate": 0.36,
+    "first_frame": "k1.jpg",
+    "last_frame": "k2-logo.jpg",
+    "prompt": "A smooth, steady zoom-in filmed on a phone with optical zoom. It starts on the whole brick facade at blue hour with one warm lit window, and the zoom pushes straight in toward that window, with no sideways movement, no rotation and no shake, until the window fills the frame exactly as in the last image. Inside the window a man sits at a small round table and eats, barely moving: small, calm movements only. The brick, the other windows and the blue dusk light stay exactly as they are. Real phone footage, slight grain and softness, no text, no cuts.",
+    "prompt_sha256": "d5e598a4c7157a6d20dd95d6e25c372ea2bfd66d968da805d7b0bce1c41e2385",
+    "output_sha256": "b0f2cf5f3efed63d7a37fef602614dc1aab4fcdb4f46134d540e567fc24351f0",
+    "seconds": 91,
+    "is_ai": true,
+    "human_review": "pending"
+  }
+]

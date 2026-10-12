@@ -3,7 +3,7 @@
 Pentru Alina și Dumitru. Totul din `method/` e în engleză (ca restul repo-ului); aici e ce trebuie să știți ca să-l folosiți.
 
 ## Ce este
-O colecție de 164 de note mici, 12 rețete și 16 matrițe, strânse din 6 videoclipuri, 4 skill-uri și 2 repo-uri. Răspunde la: cum facem o poză, un video scurt sau lung, o animație, un carusel, o variantă după un video care merge. Nu generează nimic singură. Propune; voi decideți.
+O colecție de 181 de note mici, 13 rețete și 17 matrițe, strânse din 6 videoclipuri, 4 skill-uri și 2 repo-uri. Răspunde la: cum facem o poză, un video scurt sau lung, o animație, un carusel, o variantă după un video care merge. Nu generează nimic singură. Propune; voi decideți.
 
 ## Cum începeți (3 pași)
 1. Spuneți lui Claude ce vreți să faceți, în română, cu skill-ul **vetto-content-method**. Exemplu: „fă-mi un talking head de 20 de secunde cu personajul nostru”.
@@ -11,7 +11,7 @@ O colecție de 164 de note mici, 12 rețete și 16 matrițe, strânse din 6 vide
 3. Alege rețeta potrivită și vă arată pașii. Înainte de orice plată vă arată **estimarea** și așteaptă un **da** de la voi.
 
 ## Cele 12 rețete
-P01 personaj nou · P02 talking head · P03 reclamă sau schiță de 15–30 s · P04 poveste lungă · P05 storyboard apoi video · P06 statice și caruseluri · P07 refacem un video care merge · P08 animație · P09 meme și comedie · P10 mâncare, produs, ASMR · P11 poze · P12 muzică și dans.
+P01 personaj nou · P02 talking head · P03 reclamă sau schiță de 15–30 s · P04 poveste lungă · P05 storyboard apoi video · P06 statice și caruseluri · P07 refacem un video care merge · P08 animație · P09 meme și comedie · P10 mâncare, produs, ASMR · P11 poze · P12 muzică și dans · P13 punem personajul nostru în locul unei persoane (poză sau video).
 
 ## Ce hotărâți voi
 - povestea, personajul, look-ul (făcut „de om” cu telefonul, cinematic sau de brand);

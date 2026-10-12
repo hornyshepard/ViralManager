@@ -1,0 +1,126 @@
+{
+  "identity": {
+    "score": 9,
+    "same_person_as_reference": true,
+    "notes": "Face shape, pointed chin, long prominent nose with strong bridge, soft smudge eyes, hot-pink buzzcut with magenta back/side shading, warm beige skin, and youthful smooth build all match the approved reference across all panels. No deviations in age or build detected."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "PASS",
+      "evidence": "Front views (top-left, mid-left) show short pentagon face with pointed chin, width/length proportion matches reference."
+    },
+    {
+      "n": 2,
+      "status": "PASS",
+      "evidence": "Profile views (top-center, top-right) show long nose with strong straight bridge, tip slightly down, lightly blurred but shape retained."
+    },
+    {
+      "n": 3,
+      "status": "PASS",
+      "evidence": "All face views show eyes as soft dark smudges, no whites or irises visible."
+    },
+    {
+      "n": 4,
+      "status": "PASS",
+      "evidence": "Hair is a single hot-pink polygon cap with deeper magenta at back/sides in profile and back views; consistent single color family throughout."
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Pale-blue boxy jacket with two-triangle standing collar open over glowing white tee visible in all torso/full-body panels."
+    },
+    {
+      "n": 6,
+      "status": "UNSURE",
+      "evidence": "Hands visible in full-body and top-down panels are small/low-res; fingers appear fused into a block shape but thumb separation is not clearly resolvable at this size."
+    },
+    {
+      "n": 7,
+      "status": "PASS",
+      "evidence": "Expression is calm, blank, youthful and smooth-faced in all views."
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "CLEAN",
+      "evidence": "No cartoon/mascot/anime styling; low-poly PS2 aesthetic maintained throughout."
+    },
+    {
+      "n": 2,
+      "status": "CLEAN",
+      "evidence": "Hair and skin facets maintain single color families with gradient shading, no multi-colored faceting."
+    },
+    {
+      "n": 3,
+      "status": "CLEAN",
+      "evidence": "No thin dark outlines visible on any panel; only faint blue fringe on edges as per style requirement."
+    },
+    {
+      "n": 4,
+      "status": "CLEAN",
+      "evidence": "Face remains short and pentagon-shaped in all views, not elongated."
+    },
+    {
+      "n": 5,
+      "status": "NOT_VISIBLE",
+      "evidence": "Hand resolution too low in all panels (full-body, top-down) to confirm absence of separate fingers or nails."
+    },
+    {
+      "n": 6,
+      "status": "CLEAN",
+      "evidence": "No sharp eyes, lashes, pores, stubble, wrinkles, or blush visible in any close-up face panel."
+    },
+    {
+      "n": 7,
+      "status": "CLEAN",
+      "evidence": "Skin shading uses warm beige tones, no grey shadowing observed on face or hands."
+    },
+    {
+      "n": 8,
+      "status": "UNSURE",
+      "evidence": "Sleeve cuff split-lines visible in mid-row panels (e.g., center-left, center) resemble a seam/fold; same feature exists in approved full-body reference, so likely consistent but borderline against 'no seams' rule."
+    },
+    {
+      "n": 9,
+      "status": "CLEAN",
+      "evidence": "No jewellery, glasses, chain, or watch visible on any panel."
+    },
+    {
+      "n": 10,
+      "status": "CLEAN",
+      "evidence": "No logos, prints or text on character body or clothing in any panel."
+    }
+  ],
+  "not_our_character": [
+    "Grey studio background differs from both approved references (yellow and beige) but is not a character element."
+  ],
+  "panels": [
+    "Top-left (front close-up): consistent with reference, no drift.",
+    "Top-center (3/4 profile): consistent, nose and hair shading match.",
+    "Top-right (profile): consistent, magenta hair gradient matches.",
+    "Mid-left (3/4 torso): consistent jacket and collar shape.",
+    "Mid-center (near-front torso): consistent, slight head tilt only.",
+    "Mid-right (small full body): consistent proportions, hard to verify hand detail due to scale.",
+    "Bottom-left (back view): consistent silhouette, jacket back plain as required.",
+    "Bottom-center (top-down bowed pose): consistent face/hair, hands not clearly resolvable.",
+    "Bottom-right (top-down bowed pose, alt angle): same as above, consistent but low hand detail."
+  ],
+  "overall": {
+    "score": 8,
+    "verdict": "The character sheet is highly consistent with the approved reference in face, hair, outfit, and style, with only minor uncertainty around hand/finger rendering and possible seam lines on the jacket sleeves.",
+    "top_fixes": [
+      "Render hands at higher clarity to confirm the mitten-hand rule (fused fingers, separate thumb, no nails).",
+      "Smooth out the sleeve cuff cut lines so they don't read as seams or folds.",
+      "Ensure background neutrality does not introduce any shadowing that could be mistaken for grey shading on the skin."
+    ]
+  },
+  "label": "fred-1",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/sheets/fred-may/1-nine-views.jpg",
+  "character": "Fred May",
+  "tiles": [
+    "top half",
+    "bottom half"
+  ]
+}

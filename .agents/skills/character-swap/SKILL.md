@@ -1,0 +1,167 @@
+---
+name: character-swap
+description: Put one of our AI personas (today the realistic pink-buzzcut man from creative/persona) in place of a real person in a photo or a frame of a real video, keeping everything else exactly as it was. Use this whenever Dumitru or Alina send a video or photo with a person and want "our character" instead, e.g. "character swap", "pune-l pe el în locul ei", "schimbă persoana din video", "fă-l pe el în video", "înlocuiește fata cu personajul nostru", "fă un ss și schimbă-l cu personajul", or any face/person/body swap with a persona, even when they do not say "swap". Covers whole videos too ("fă același dans cu personajul nostru", trend remakes with the same moves, place and sound) through Pruna p-video-replace on Cloudflare, plus what each route costs.
+---
+
+# Character swap
+
+Puts a persona into real footage. The promise to the team is "only the person changes": same room, same objects,
+same light, same framing. Everything below exists to keep that promise, because the image model changes far more
+than it is asked to, and the fixes are cheap and local once you know where to look.
+
+Talk to the team in plain Romanian, say what happened and what it cost. The team decides; propose, never impose.
+
+## Before anything
+
+- **Paid calls need a yes.** Each nano-banana call is about 0.15 USD. Show the estimate and ask before the first
+  call; a retry that fixes your own prompt mistake is part of the same request, but report the total.
+- **A real person is in the source.** The swap removes them, but it uses their performance. If it is not clear
+  that the team may use the footage, say so in one line.
+- **Never work around a provider's safety filter** (blurring or masking the person so a model accepts the video).
+  If a provider refuses real people, use another route or a still frame.
+  Example of what not to copy: the open-source "Genjustsu" workflow (sirioberati, Oct 2026) turns the real person
+  into a depth silhouette or draws a face mesh over them and pitch-shifts their voice so Seedance (through a reseller
+  with `pass_faces`) accepts the clip. Its draft-then-HD step, mask review and original-audio restore are fine ideas.
+  Its depth-silhouette route was tried on 11 Oct 2026 at Dumitru's request: the environment's safety check blocked the
+  setup as weakening a security control. Do not pursue that route; offer the routes in the table instead.
+- Every output is AI: write it to a manifest with `is_ai: true` and `human_review: pending`.
+
+## Whole video or one frame?
+
+| Route | Status (8 Oct 2026) |
+|---|---|
+| **One frame / photo** (this skill's main flow) | Works. About 0.15 USD per try, the rest is free and local. |
+| Whole video, Seedance 2.0 on Cloudflare | Refused: ByteDance blocks any input video with a real person (`InputVideoSensitiveContentDetected.PrivacyInformation`). Also `reference_video` must be a web URL. Do not retry. |
+| **Whole video, Pruna `p-video-replace` on Cloudflare** (our key) | **Works** (8 Oct 2026, TikTok dance with a real person, 13 s): same moves frame by frame, same place, weather, camera and sound. 0.03 USD/s at 720p. Use `scripts/replace_video.py`, see "The whole-video flow" below. |
+| Whole video, Wan 2.2 Animate "replace" (fal.ai) | Not needed any more; would need `FAL_KEY`. |
+| Whole video, Runway Aleph 2 / xAI Grok edit on Cloudflare | Blocked (9 Oct 2026): Aleph is not on unified billing (needs our own Runway key, BYOK); Grok edit needs `output.upload_url` (somewhere it can upload the result). Both would keep the real hands best; revisit if the team adds a Runway key or R2 storage. |
+| Generated remake (same story, the persona acts it) | Works (4 s test, `creative/persona/video/remake_clip.py`): key frames from the frame flow, then Seedance 2.0 first/last-frame clips (`use_virtual_avatar: true`, about 0.15 USD/s at 720p). The motion is the model's, not 1:1; use it only when the source cannot be used. |
+
+For a whole video, use the whole-video flow; for a still, the frame flow.
+
+## The whole-video flow
+
+```
+frames.py info SOURCE.mp4 ; frames.py sheet SOURCE.mp4 sheet.jpg --fps 2      # what happens, sound or not
+# best so far: one anchor frame of THIS scene with him in it (frame flow, step 2), then animate it with the source
+swap_frame.py first-frame.jpg --tag v1 ... --pose "The camera is as far away as in the original: ... whole body ..."
+replace_video.py SOURCE.mp4 out-v1.mp4 --mode animate --refs first-frame-swap-v1.jpg --instruction "..." --dry
+```
+
+Two modes, same price (0.03 USD/s at 720p):
+- `--mode animate` + ONE anchor frame of this scene with him in it: **the steadiest face**, and he takes the
+  source's expressions (he laughed like the dancer). Motion follows the source a little less tightly. Chosen on
+  9 Oct 2026 (`dance-final-v2.mp4`).
+- `--mode replace` + the persona's photos (face close-up, full-body front, waist-up): the tightest motion, but the
+  face drifts and comes out serious. Do NOT give it frames of the scene as references: the face got older and
+  grimacing.
+- For the anchor, say the camera distance and "whole body visible down to the sneakers", or he comes out too big.
+  In rain or snow skip `composite_frame.py`: the drops differ in every frame and the mask covers everything.
+
+Learned on the dance (8 Oct 2026), each one cost a retry:
+- **Say "from the very first frame"** and describe the outfit exactly (for the pink-buzzcut man: short pale-blue
+  zip-up jacket with a small stand-up collar and no lapels, open over a white crew-neck tee). Otherwise the first
+  half second keeps the original person's clothes and the jacket turns into a lapel overshirt.
+- **Describe his face** (narrow face, long prominent nose), or it drifts to a generic face with pink hair.
+- **Stay at 720p.** 1080p returned two black vertical bars across the whole video. Upscale locally instead.
+- Requests above about 6.5 MB failed with "property input is required"; `replace_video.py` therefore sends the
+  video as a temporary URL from the engine's public folder (deleted after the call).
+- **Put the original sound back.** The model's audio started 0.16 s early (off the beat). Check that the video is
+  frame-aligned with the source (motion energy, lag 0), then mux the source audio from t=0:
+  `ffmpeg -i out.mp4 -i SOURCE.mp4 -map 0:v -map 1:a -vf scale=1080:1920:flags=lanczos -c:v libx264 -crf 17 -c:a copy -shortest final.mp4`
+- Check the contact sheet for black bars, outfit flips, a different face, and compare side by side with the source.
+- Expressions follow the source only loosely (the dancer's big grin came out neutral); say so when reporting.
+- The source is someone else's video: when posting, use the sound from TikTok's library and consider crediting the creator.
+
+## The frame flow
+
+Scripts are in `scripts/` next to this file (call them with `python3 <skill dir>/scripts/...`). Work in a folder
+per source: `creative/persona/video/<source-stem>/` in the main checkout. A worked example with every command is
+in `references/example-2026-10-08.md`; read it when a step is unclear.
+
+### 1. Look at the video and pick the moment
+
+```
+frames.py info VIDEO                       # size, rotation, audio, brightness over time (dark start/end)
+frames.py sheet VIDEO sheet.jpg --start 1 --end 19 --fps 2
+frames.py sharp VIDEO --around 5.5         # sharpest frames near the moment
+frames.py frame VIDEO 5.7 frame-5.7s.jpg   # full size, upright
+```
+
+Pick a moment that reads at once: one clear gesture, face visible, little motion blur. Propose it with one line
+on why (for example "brațele încrucișate, se uită în frigider, neimpresionată"); if two moments are equally good,
+show both and let the team pick.
+
+### 2. The paid swap
+
+```
+swap_frame.py frame-5.7s.jpg --tag v1 --who "young woman" \
+  --scene "a young woman stands in a dark kitchen at night, arms crossed, looking straight at the camera with an unimpressed face." \
+  --pose "His arms are crossed across his chest the same way, cropped by the bottom edge at the same height; ..." \
+  --light "soft, weak, cool light on the face from the front, deep shadows, the picture dark and underexposed" --dry
+```
+
+Run with `--dry` first to read the prompt, then without it after the yes. For a second key frame of the same
+video, pass `--scene-ref` with the first finished frame: it replaces the studio photo as the second reference, so
+his light and size match (without it the second frame came out lit like a studio portrait). The persona (refs, look, default
+outfit) comes from `PERSONAS` in `swap_frame.py`; the default outfit is the persona's own (for the pink-buzzcut
+man: pale-blue jacket, white tee), because the persona is recognised by it. Use `--outfit` only if asked.
+
+What to write, and why:
+- `--scene`: the place and what the person does. **Never the camera position**: "seen from inside the fridge"
+  made the model draw a fridge door and pull the camera back.
+- `--pose`: place and size in the frame, where the frame cuts the body, arms, head, gaze, expression. Without it
+  the model makes him smaller and shows more of the body.
+- `--light`: how dim and from where. The model lights the persona like a studio portrait unless told the picture
+  is dark; in a dark room say "dark and underexposed".
+
+### 3. Look at the result before showing it
+
+Compare with `frames.py compare cmp.jpg frame.jpg frame-swap-v1.jpg`. Reject and fix the prompt (one more paid
+try) if the camera moved or zoomed, the person is a different size, objects were added at the edges, or he is
+much brighter than the room. Small things are fixed for free in the next steps.
+
+### 4. Keep the original frame around him (free)
+
+```
+composite_frame.py frame-5.7s.jpg frame-5.7s-swap-v2.jpg final.jpg --band 0,0.36
+```
+
+`--band` is a horizontal strip with no person in either image (ceiling, top cabinets); the registration
+correlation should be above 0.95, otherwise pick another band. Check the edges at full size, brightened:
+`frames.py compare edges.jpg frame.jpg final.jpg --box x0,y0,x1,y1 --brighten 2`. A faint ghost of the old
+person (often the shadow side of an arm) means the mask is too tight: raise `--dilate` or lower `--thresh`.
+
+### 5. Remove what the model invented where the old person hid the background (free)
+
+The model fills the hidden area with plausible objects (bottles on a counter). The truth is often visible in
+another moment of the same video, when the person stands elsewhere:
+
+```
+frames.py sheet VIDEO region.jpg --crop x,y,w,h --brighten 1.8   # where is that area visible?
+frames.py frame VIDEO 11.0 plate.jpg
+frames.py grid final.jpg g1.jpg --box ...  ;  frames.py grid plate.jpg g2.jpg --box ...   # trace outlines
+patch_zone.py final.jpg --orig frame.jpg --plate plate.jpg --zone x0,y0,x1,y1 --side left \
+  --new-edge "y:x,..." --old-edge "y:x,..." --ref-box x0,y0,x1,y1
+```
+
+Trace edges carefully: on a grid image the labels are full-size pixels, so read them off the labels, not the
+screen position. Re-check brightened: no slice of the old person's clothes, no smeared or doubled objects.
+
+### 6. Hands (free)
+
+The model copies the old person's hands: manicure, rings, bracelets. Pale or glossy nails on a man read as
+painted. Fix with `fix_nails.py final.jpg --boxes "x0,y0,x1,y1;..."` (one box per nail, from a grid image).
+Rings or bracelets: do not erase them locally; name them and offer one more paid try with the hands described.
+
+### 7. Final check and hand-over
+
+Full frame side by side with the original, then these at full size: face and hairline, the outline against the
+background, hands and nails, the area the old person hid, the frame edges. Write the manifest entry (the paid
+script does it; add the local steps you ran), send the file with `SendUserFile`, and report in Romanian:
+which moment and why, what is identical, what changed, what went wrong on the way, the cost.
+
+## Adding a persona
+
+Add an entry to `PERSONAS` in `scripts/swap_frame.py`: two approved photos (face first, then full outfit), a
+one-line look and the default outfit. Take them from the persona's `character.json`; use only approved images.
