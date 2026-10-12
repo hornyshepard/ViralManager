@@ -66,6 +66,9 @@ export const KINDS = {
   territory: { label: 'Territory', under: 'Territories' },
   humour: { label: 'Humour', under: 'Humour' },
   mascot: { label: 'BLOB', under: 'Code: mascot' },
+  // A small experiment from the content method (method/TESTS.md, lib/methodtests.js): its value is the test's id ("T08").
+  // `own`: it has its own group on the Brand brain (Tests), not a line in "What our pieces show".
+  method_test: { label: 'Method test', own: true },
 };
 // The brand brain's sections, read as kinds (an entry is a precedent of its kind).
 const SECTION_KINDS = [[/^voice$/i, 'voice'], [/^humou?r$/i, 'humour'], [/^territor/i, 'territory'],
@@ -321,6 +324,26 @@ export function recordPiece(piece, extra = {}) {
   });
 }
 
+// PROPOSE a precedent nobody has tried yet (lib/methodtests.js seeds the content method's tests this way):
+//   precedents.propose({ kind: 'method_test', value: 'T08', description: 'Does …?' })
+// A new one starts Open: a question, with no evidence. One that is there keeps its strength, its evidence and its source;
+// only its short line follows the given one. Safe to run any number of times. Returns { id, added, changed }.
+export function propose({ kind, value, description = '', source = 'proposal' } = {}) {
+  const k = kindKey(kind);
+  const src = sourceKey(source);
+  const v = clean(value, 200);
+  if (!v) throw new Error('A precedent needs its value.');
+  const text = clean(description, 300) || describe(k, v);
+  const row = one('SELECT id, description FROM precedents WHERE kind = ? AND value = ?', k, v);
+  if (row) {
+    if (row.description === text) return { id: row.id, added: false, changed: false };
+    run('UPDATE precedents SET description = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', text, row.id);
+    return { id: row.id, added: false, changed: true };
+  }
+  const id = Number(run('INSERT INTO precedents (kind, value, description, strength, source) VALUES (?, ?, ?, ?, ?)', k, v, text, 'open', src).lastInsertRowid);
+  return { id, added: true, changed: false };
+}
+
 // A person sets a piece precedent's strength (the Brand brain). Returns true when it changed.
 export function setStrength(id, strength, userId = null) {
   if (!STRENGTH_LABELS[strength]) throw new Error(`A strength is one of: ${STRENGTH_ORDER.join(', ')}.`);
@@ -483,12 +506,13 @@ export function entries() {
 }
 
 // Everything the Brand brain shows: the entries, each with the evidence of its kinds, and every kind the pieces made.
-// The piece kinds come in a fixed order (the voice first), then any new kind by name.
+// The piece kinds come in a fixed order (the voice first), then any new kind by name. A kind with its own group (the
+// method's tests) stays out.
 export function overview() {
   syncIfChanged();
   const posted = postedSet();
   const order = Object.keys(KINDS);
-  const kinds = all('SELECT DISTINCT kind FROM precedents').map(r => r.kind)
+  const kinds = all('SELECT DISTINCT kind FROM precedents').map(r => r.kind).filter(k => !KINDS[k]?.own)
     .sort((a, b) => (order.includes(a) ? order.indexOf(a) : order.length) - (order.includes(b) ? order.indexOf(b) : order.length) || a.localeCompare(b));
   const evidence = new Map(kinds.map(k => [k, evidenceFor(k, { sync: false, posted })]).filter(([, ev]) => ev.values.length));
   return { basis: posted.size ? 'posted' : 'finished', kinds: [...evidence.values()],
