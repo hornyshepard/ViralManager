@@ -1,0 +1,40 @@
+{
+  "outputs": [
+    {
+      "file": "replace-fred-v1.mp4",
+      "kind": "video replace",
+      "source": "tiktok-tomonenine-7670668783899381025.mp4",
+      "persona": "pink-buzzcut-man",
+      "provider": "cloudflare-workers-ai",
+      "model": "pruna/p-video-replace",
+      "resolution": "720p",
+      "refs": [
+        "face.jpg",
+        "full.jpg",
+        "waist.jpg"
+      ],
+      "instruction": "Replace the dancer in the grey cat mascot costume in the video with Fred May, the man in the reference images, from the very first frame. Fred May is a young man of about 25, 178 cm tall, with European features and a normal build, a short pentagon-shaped face with a pointed chin and a jaw of straight lines, a long prominent nose with a strong straight bridge and the tip slightly down, soft blurred features (the eyes two soft dark smudges, soft smoky brows, a soft closed mouth), no stubble, warm light-beige skin, and a bright hot-pink buzzcut drawn as one tight polygon cap, deeper magenta at the back and sides. Fred May wears a plain boxy pale-blue jacket as one rigid block with a standing collar of two triangles, open over a plain white crew-neck tee that glows slightly, plain baggy dark grey trousers with each leg one block, and chunky white sneakers, each one block, no laces. Fred May keeps the look of the approved pictures: an early-2000s PlayStation 2 game character painted as a flat airbrushed picture on canvas, straight-line low-poly shapes, soft airbrush gradients inside each shape, no drawn outlines, a softly blurred face, a faint blue colour fringe on dark edges and a fine film grain. Keep on Fred May: the short pentagon face with the pointed chin, not much longer than it is wide; the long prominent nose with a strong bridge, only lightly blurred so it keeps its shape; eyes as two soft dark smudges, no whites, no irises, no lashes; the hot-pink buzzcut as one polygon cap, deeper magenta at the back and sides, one colour family, never a different colour per facet; the pale-blue block jacket with the two-triangle collar, open over the glowing white tee; mitten hands, the four fingers fused into ONE block (at most shallow grooves), the thumb a separate block; calm, ordinary, slightly blank; young and smooth-faced. Avoid on Fred May: a cartoon, mascot, doll, anime or Pixar look; modern low-poly art with differently coloured facets; any thin dark drawn outline; a longer, narrower or older-looking face; separate fingers, gaps between fingers or fingernails; sharp eyes, eyelashes, pores, stubble, wrinkles or blush; grey shadows on the skin; pockets, seams, buttons, zips, folds or creases on the clothes; jewellery, a chain, glasses or a watch; logos, prints or text on him or his clothes. He wears this outfit from the very first frame; nothing of the original person's clothes stays, not even for the first half second. Keep every movement, the timing, the facial expressions, the camera, the place, the weather, the light and the sound exactly as in the source video; he is affected by the weather and light exactly like the original person. Only the person changes. In the source, a dancer in a grey cat mascot costume with a white belly, a neon yellow-green backpack, green and yellow patterned shorts and big white shoes dances in a modern living room with floor-to-ceiling glass windows on the left, a framed landscape picture on the wall and a light concrete floor, with a fixed phone camera; he first faces the window, then turns and dances facing the camera.",
+      "estimate_usd": 0.28,
+      "output_sha256": "e154251ab93a8aa8d37232cac10564b491c0c1008847b9fb6eff902f5a7f0a83",
+      "seconds": 99,
+      "is_ai": true,
+      "human_review": "pending"
+    },
+    {
+      "file": "animate-fred-v1.mp4",
+      "kind": "video animate",
+      "source": "tiktok-tomonenine-7670668783899381025.mp4",
+      "image": "anchor-v1.jpg",
+      "provider": "cloudflare-workers-ai",
+      "model": "pruna/p-video-animate",
+      "resolution": "720p",
+      "seed": null,
+      "instruction": "Replace the dancer in the grey cat mascot costume in the video with Fred May, the man in the image, from the very first frame. Fred May is a young man of about 25, 178 cm tall, with European features and a normal build, a short pentagon-shaped face with a pointed chin and a jaw of straight lines, a long prominent nose with a strong straight bridge and the tip slightly down, soft blurred features (the eyes two soft dark smudges, soft smoky brows, a soft closed mouth), no stubble, warm light-beige skin, and a bright hot-pink buzzcut drawn as one tight polygon cap, deeper magenta at the back and sides. Fred May wears a plain boxy pale-blue jacket as one rigid block with a standing collar of two triangles, open over a plain white crew-neck tee that glows slightly, plain baggy dark grey trousers with each leg one block, and chunky white sneakers, each one block, no laces. Fred May keeps the look of the approved pictures: an early-2000s PlayStation 2 game character painted as a flat airbrushed picture on canvas, straight-line low-poly shapes, soft airbrush gradients inside each shape, no drawn outlines, a softly blurred face, a faint blue colour fringe on dark edges and a fine film grain. Keep on Fred May: the short pentagon face with the pointed chin, not much longer than it is wide; the long prominent nose with a strong bridge, only lightly blurred so it keeps its shape; eyes as two soft dark smudges, no whites, no irises, no lashes; the hot-pink buzzcut as one polygon cap, deeper magenta at the back and sides, one colour family, never a different colour per facet; the pale-blue block jacket with the two-triangle collar, open over the glowing white tee; mitten hands, the four fingers fused into ONE block (at most shallow grooves), the thumb a separate block; calm, ordinary, slightly blank; young and smooth-faced. Avoid on Fred May: a cartoon, mascot, doll, anime or Pixar look; modern low-poly art with differently coloured facets; any thin dark drawn outline; a longer, narrower or older-looking face; separate fingers, gaps between fingers or fingernails; sharp eyes, eyelashes, pores, stubble, wrinkles or blush; grey shadows on the skin; pockets, seams, buttons, zips, folds or creases on the clothes; jewellery, a chain, glasses or a watch; logos, prints or text on him or his clothes. He wears this outfit from the very first frame; nothing of the original person's clothes stays, not even for the first half second. Keep every movement, the timing, the facial expressions, the camera, the place, the weather, the light and the sound exactly as in the source video; he is affected by the weather and light exactly like the original person. Only the person changes. In the source, a dancer in a grey cat mascot costume stands facing the large glass window with his back to a fixed phone camera at the start, then turns and dances facing the camera in a modern living room: one fist raised to his mouth, bent knees, shoulder and arm movements and steps.",
+      "estimate_usd": 0.28,
+      "output_sha256": "9e944d5b024d8942c9eaed46c5c53371e2d071a5304ee7571f0e9c46539e92b4",
+      "seconds": 90,
+      "is_ai": true,
+      "human_review": "pending"
+    }
+  ]
+}

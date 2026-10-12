@@ -1,0 +1,118 @@
+{
+  "identity": {
+    "score": 9,
+    "same_person_as_reference": true,
+    "notes": "Face shape, pointed chin, nose shape, eye treatment, hot-pink buzzcut with magenta shading at back/sides, and warm beige skin all match the reference across all nine panels. Age and build read consistent (young, slim). No major identity drift detected."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "PASS",
+      "evidence": "Front face panel (top-left) and 3/4 views show short pentagon face with pointed chin, width/length ratio matches reference."
+    },
+    {
+      "n": 2,
+      "status": "PASS",
+      "evidence": "Both profile panels (top-middle, top-right) show a long straight-bridged nose, tip slightly down, consistent with reference side profile."
+    },
+    {
+      "n": 3,
+      "status": "PASS",
+      "evidence": "All face panels show eyes as soft dark smudges with no visible iris/whites/lashes."
+    },
+    {
+      "n": 4,
+      "status": "PASS",
+      "evidence": "Hair is a single hot-pink polygon cap, deeper magenta at back/sides, visible consistently in front, side, back, and top-down panels."
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Pale-blue jacket with two-triangle standing collar open over glowing white tee, visible in all torso panels."
+    },
+    {
+      "n": 6,
+      "status": "UNSURE",
+      "evidence": "Full-body front/back panels show small hand blocks; resolution insufficient to confirm fused mitten vs separate fingers."
+    },
+    {
+      "n": 7,
+      "status": "PASS",
+      "evidence": "Expression is calm/neutral and smooth-faced in all close-ups, including the low-angle shot bottom-right."
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "CLEAN",
+      "evidence": "Style stays flat airbrushed low-poly, no cartoon/anime exaggeration detected."
+    },
+    {
+      "n": 2,
+      "status": "CLEAN",
+      "evidence": "Hair remains single pink/magenta color family across all facets; no multicolor faceting."
+    },
+    {
+      "n": 3,
+      "status": "CLEAN",
+      "evidence": "No hard dark outlines visible around face, hair, or clothing edges in any panel."
+    },
+    {
+      "n": 4,
+      "status": "CLEAN",
+      "evidence": "Face proportions remain short and pentagon-shaped, not elongated or aged, across all views."
+    },
+    {
+      "n": 5,
+      "status": "UNSURE",
+      "evidence": "Hands too small/low-res in full-body panels to confirm absence of finger separation."
+    },
+    {
+      "n": 6,
+      "status": "UNSURE",
+      "evidence": "Low-angle close-up (bottom-right) shows slightly more defined nostril/jaw shading than other panels, bordering on added facial detail; ambiguous if this is lighting/angle or an added texture detail."
+    },
+    {
+      "n": 7,
+      "status": "CLEAN",
+      "evidence": "Skin tone appears warm beige throughout; no distinct grey shadowing noted beyond normal gradient shading."
+    },
+    {
+      "n": 8,
+      "status": "CLEAN",
+      "evidence": "Jacket, tee, and trousers remain plain blocks; sleeve cuff division matches the approved reference's existing seam-like line, no new creases/pockets/buttons added."
+    },
+    {
+      "n": 9,
+      "status": "CLEAN",
+      "evidence": "No jewelry, glasses, or watch visible in any panel."
+    },
+    {
+      "n": 10,
+      "status": "CLEAN",
+      "evidence": "No logos, prints, or text appear on the character or his clothing in any panel."
+    }
+  ],
+  "not_our_character": [],
+  "panels": [
+    "Top-down panel (bottom-middle): hair cap shape reads slightly rounder/fuller than side-profile reference but still one-piece and correctly colored.",
+    "Low-angle close-up (bottom-right): facial shading is more sculpted/detailed than other panels, slightly risking a move away from the 'soft blurred features' rule; otherwise consistent.",
+    "Full-body panels (front/back): hand detail is too small to verify mitten-hand rule compliance."
+  ],
+  "overall": {
+    "score": 8,
+    "verdict": "The sheet is highly consistent with the approved reference in face, hair, outfit, and style, with only minor uncertainty around hand modeling and slightly sharper facial shading in the low-angle shot.",
+    "top_fixes": [
+      "Render full-body hands at higher clarity to confirm fused mitten-hand with separate thumb, avoiding any finger separation.",
+      "Keep facial softness/blur consistent across all angles, including low-angle shots, to avoid sharper nostril/jaw definition creeping in.",
+      "Maintain uniform airbrush softness on skin in close-ups to avoid any suggestion of pores or added facial texture."
+    ]
+  },
+  "label": "fred-1-v2-c1",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/sheets/fred-may/1-nine-views-v2-c1.jpg",
+  "character": "Fred May",
+  "tiles": [
+    "top half",
+    "bottom half"
+  ]
+}

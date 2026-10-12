@@ -36,6 +36,7 @@ Talk to the team in plain Romanian: say what happened, what it costs, what they 
 | food, product, ASMR | P10 |
 | photos only | P11 |
 | music or dance | P12 |
+| our character in place of a person (photo or video) | P13 (and the `character-swap` skill) |
 
    Playbooks are in `method/playbooks/`. Run the producibility check (`method/notes/0-intent/producibility-check.md`) against our limits.
 3. **Lock** (`method/templates/02-lock-card.md`, `method/notes/3-lock/`): cast, places, props, look mode, one light, voice, seats. Names word for word.

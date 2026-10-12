@@ -1,0 +1,554 @@
+{
+  "schema": "vetto.character/1",
+  "id": "pink-buzzcut-man",
+  "name": null,
+  "name_note": "Not named yet. Dumitru and Alina decide the name.",
+  "status": "draft v5, proposal. The team decides and can veto any field.",
+  "created": "2026-10-08",
+  "is_ai": true,
+  "human_review": "pending",
+  "branding": {
+    "brand_applied": false,
+    "note": "No brand colours, logo, mascot (BLOB) or brand fonts by default. Branding is a per-piece choice of the team. The hair pink is close to FeedMe's pink (#FF2F89) but Dumitru asked for 'bright pink', not for a brand colour."
+  },
+  "summary": "An ordinary, calm, slightly blank guy of about 25, European looking, normal build, who dresses well like Gen Z. The ONLY unusual thing about him is the bright pink buzzcut. Rendered as an early-2000s PlayStation 2 game character, repainted as a flat airbrushed picture on canvas: straight-line polygon shapes, soft blurry insides, blurred face, fine grain, one flat saturated background.",
+  "identity": {
+    "apparent_age": 25,
+    "sex": "male",
+    "look": "European (Indo-European). The nose leans Armenian/Georgian: long, prominent bridge, tip slightly down.",
+    "build": "normal, average, not idealised, not muscular, not heavy",
+    "vibe": [
+      "ordinary",
+      "calm",
+      "relaxed",
+      "slightly blank",
+      "well-dressed Gen Z",
+      "could be anyone but is recognisable at once"
+    ],
+    "rule": "He must look like a real, specific, ordinary person. Never a cartoon, mascot, doll or mannequin, never a model or a beautiful advertising face.",
+    "default_expression": "neutral_blank"
+  },
+  "face": {
+    "shape": "One big elongated pentagon with a pointed chin and a jaw made of one straight line. The face is about 10% shorter than in the first drafts (forehead lowered, nose-to-chin shortened). Few, large flat planes.",
+    "forehead": "Short, flat. Straight horizontal hairline with one small step at the temple.",
+    "eyes": {
+      "look": "Two soft dark smudges. No whites, no irises, no eyelashes, no sharp edge.",
+      "colour": "#2C262A",
+      "spacing": "normal, slightly wide-set",
+      "default_gaze": "toward the viewer's right and slightly upward, empty. In the frontal sheet views the gaze is straight ahead, equally empty."
+    },
+    "eyebrows": {
+      "look": "Two soft smoky stripes, medium thickness, slightly sloped, darker than the skin.",
+      "colour_approx": "#7A5C4E (estimate, not measured)"
+    },
+    "nose": {
+      "look": "Longer and more prominent than a generic nose, Armenian/Georgian-leaning: strong straight bridge, tip pointing slightly down, a darker shadow on the near side of the bridge, a darker shadow under the tip and on the nostril wing. A small pyramid in the flat-plane language.",
+      "blur_rule": "Keep it only lightly blurred (about a third of the blur used on the eyes and mouth). If the nose is blurred as much as the rest it loses its shape and the identity.",
+      "never": "No grey smudge on the nose. The shadow is warm brown."
+    },
+    "mouth": {
+      "look": "A soft closed horizontal smudge in a slightly darker skin tone. Neutral. No visible teeth in the default.",
+      "colour": "#A16D57"
+    },
+    "ears": "A simple flat polygon in skin tone, no inner detail. Visible in three-quarter and side views.",
+    "facial_hair": "None. No stubble.",
+    "marks": "None. No freckles, moles, scars, wrinkles, pores, blush, makeup, streaks, stains, tears.",
+    "blur": "The whole face centre (eyes, brows, mouth) is soft like an out-of-focus photo, but still clearly visible and simple. This blur is a defining part of the style.",
+    "must_keep_for_identity": [
+      "pointed-chin pentagon face",
+      "longer prominent nose with a strong bridge",
+      "short face",
+      "soft smudge eyes",
+      "pink buzzcut",
+      "calm blank look"
+    ]
+  },
+  "hair": {
+    "type": "Buzzcut: very short all over.",
+    "shape": "ONE tight polygon cap of about eight straight sides that hugs the skull, with a straight hairline. No strands, no texture, no fade lines.",
+    "colour_family": "Hot pink, one colour family with a soft airbrush gradient inside the single shape.",
+    "colours": {
+      "highlight_top": "#F862A6",
+      "main_hot_pink": "#F82880",
+      "deep_magenta_back_and_sides": "#943177"
+    },
+    "gradient": "Deeper magenta at the back and sides, lighter pink on top. Never different colours per facet.",
+    "rule": "The pink hair is the only unusual thing about him. Everything else stays normal."
+  },
+  "skin": {
+    "tone": "Warm light beige, almost a single tone.",
+    "colours": {
+      "base_light": "#EABDA0",
+      "cheek_light": "#E8BDA3",
+      "shadow_jaw": "#BB8564",
+      "shadow_neck": "#C08769",
+      "ear_in_shade": "#CE9979",
+      "hands": "#ECBFA6"
+    },
+    "shadow_direction": "Soft shadows go toward warm chocolate brown, never grey.",
+    "never": "No blush on the cheeks, no pores, no shine, no freckles."
+  },
+  "body": {
+    "proportions": "Slightly off, in the natural way of a model built from few pieces: a smallish head on a broad body, thin arms, big blocky hands. Not caricature.",
+    "construction": "Few large flat pieces. The outline has only straight lines, no curves. Arms are separate segments that overlap or break at the elbow (a small gap between upper arm and forearm is correct and intended). The neck is a short cylinder of five or six faces stuck into the collar.",
+    "posture": "Rigid, like a frozen game animation. The pose reads from far away through one big gesture, not through the face.",
+    "hands": {
+      "look": "Blocks. The fingers are flat strips glued together like a mitten. No separate fingers, no fingernails.",
+      "colour": "#ECBFA6",
+      "known_issue": "Image models keep drawing separate fingers. Repeat 'mitten block hand, fingers glued together as flat strips' in every prompt."
+    },
+    "small_details": "None: no ear detail, no nails, no laces, no folds, no seams, no pockets, no buttons, no stitching, no fabric texture."
+  },
+  "outfit_default": {
+    "idea": "One iconic outfit made of a few big pieces. Three to five simple colours in flat blocks.",
+    "jacket": {
+      "look": "Plain boxy pale-blue jacket, one smooth rigid block shell, open at the front, standing collar made of two triangles. No pockets, seams, buttons, stitching or folds.",
+      "colour": "#A2B8D7",
+      "collar_shadow": "#6283B1"
+    },
+    "tee": {
+      "look": "Plain white crew-neck tee. The white glows slightly and melts into haze at its edges.",
+      "colour": "#F3FDFE"
+    },
+    "trousers": {
+      "look": "Plain baggy straight trousers, each leg one rigid block, no folds.",
+      "colour": "#3B3A44",
+      "shadow": "#2C2C34",
+      "allowed_variant": "Near-black #06070C (used in pose 2a)."
+    },
+    "shoes": {
+      "look": "Chunky white sneakers, each one block, no laces.",
+      "colour": "#C7CADC"
+    },
+    "accessories": "None by default. No chain, no jewellery, no glasses, no watch. (A thin silver chain existed in drafts v1-v2 and was removed on purpose.)",
+    "swap_rule": "Clothes can change per piece if the team asks, but keep the same language: rigid flat shells, 3-5 flat colours, no details."
+  },
+  "palette": {
+    "character": {
+      "hair_highlight": "#F862A6",
+      "hair_main": "#F82880",
+      "hair_shadow": "#943177",
+      "skin_base": "#EABDA0",
+      "skin_shadow": "#BB8564",
+      "eye_smudge": "#2C262A",
+      "mouth_smudge": "#A16D57",
+      "jacket": "#A2B8D7",
+      "jacket_shadow": "#6283B1",
+      "tee": "#F3FDFE",
+      "trousers": "#3B3A44",
+      "sneakers": "#C7CADC"
+    },
+    "note": "Hex values were measured from the finished images (median of small patches). They are the targets; generated images drift by a few steps."
+  },
+  "backgrounds": {
+    "rule": "One single perfectly flat, highly saturated colour. No floor, no horizon, no shadow, no gradient, no objects. The character looks cut out and pasted on. Strong contrast with the character, close to opposite colours.",
+    "used_and_working": {
+      "acid_yellow": "#F4F604 (portrait v5 as rendered), prompt value #EEFF00",
+      "vivid_green": "#02C569 as rendered, prompt value #00C060",
+      "saturated_orange": "#FF7A00 prompt value (tested 8 Oct: works, pink hair pops)",
+      "electric_cobalt_blue": "#0A3CFF prompt value (tested 8 Oct: works, the pale-blue jacket still reads)"
+    },
+    "avoid": "Pinks, magentas, reds and pale blues: they clash with or disappear into the hair and the jacket.",
+    "untested_ideas": [],
+    "optional_fog": "A blurred colour haze (as in the first reference, the globe) is allowed as a rare variation; not tested on him.",
+    "model_sheet": "Flat warm light grey #E4E1DA, used only for the character sheet."
+  },
+  "style": {
+    "one_line": "An early-2000s PlayStation 2 game character, painted as a flat airbrushed picture on canvas.",
+    "references": "creative/persona/style-refs/ (ref-1 businessman, ref-3 man in white tee on red, ref-4 yellow face, ref-8 gym man, ref-10 woman with yellow hair).",
+    "shape_rules": [
+      "Outline made only of straight lines. No curves.",
+      "Few, large, flat pieces. Hair is one polygon. Face is one pentagon.",
+      "Hands are mitten blocks. Arms are separate segments.",
+      "Clothes are rigid shells with no folds.",
+      "No small details."
+    ],
+    "surface_rules": [
+      "Hard edges exist only on the outline, where one colour ends.",
+      "Inside every shape the colour melts smoothly like an airbrush gradient. The facets are NOT painted in different colours.",
+      "NO drawn outline or stroke line around anything (a thin dark outline appeared in draft v3b and is wrong).",
+      "Facial features are soft smudges, like an out-of-focus photo.",
+      "Details such as a print or a badge are flat, painted onto the surface like an old game texture, washed out.",
+      "Flat light with no clear source. No shadow on the floor. Shadows are only soft gradients inside the shapes.",
+      "White areas glow slightly and melt into haze with diffuse edges.",
+      "Dark edges carry a faint blue fringe, as if the colour layers were slightly misregistered.",
+      "A fine film grain covers the whole picture, with a faint canvas weave and very thin paint layers. No visible brush strokes."
+    ],
+    "mood": [
+      "nostalgia for the 2000s games",
+      "slightly uncanny: human but not quite",
+      "dry humour with no joke told",
+      "game kitsch raised to a gallery painting"
+    ],
+    "expression_rule": "The face shows no emotion. The posture and a few soft marks (brows, mouth, head tilt) carry it."
+  },
+  "post_process": {
+    "why": "The image model returns clean, sharp pictures. The blur on the face, the colour fringe and the grain are finished locally, free, so they stay identical across pictures.",
+    "scripts": {
+      "portrait_v5": "creative/persona/edit-v5.py",
+      "poses": "creative/persona/finish-pic2.py"
+    },
+    "parameters": {
+      "face_blur": {
+        "portrait_sigma_px": 10,
+        "small_face_sigma_px": 5,
+        "mask": "feathered ellipse over the face centre (eyes, brows, mouth)",
+        "nose_share": "only about 30% of that blur over the nose"
+      },
+      "airbrush_softening": "blend 45% (portrait) or 35% (poses) of a 1.6 px blur over the whole image",
+      "colour_fringe": "red channel shifted +3 px, blue channel -3 px (+2/-2 on poses), at 1856 px width",
+      "grain": "fine monochrome noise, blurred 0.45 px, strength 7.5 (on 0-255), seed 8. Coarser grain (strength 15, blur 0.8) looked like sand on the flat background: too coarse."
+    }
+  },
+  "camera_and_framing": {
+    "ratio": "4:5 vertical for pictures; 1:1 also fits the style. 16:9 only for sheets.",
+    "composition": "One single character who fills the frame, slightly off centre, often cropped by the edges.",
+    "view": "From the front or slightly from below. Still camera, no motion.",
+    "shot_types_working": [
+      "bust, head turned, 3/4 (portrait v5)",
+      "waist-up, standing, big gesture (pose 2a)",
+      "full body, deep squat (pose 2b)"
+    ]
+  },
+  "expressions": {
+    "principle": "Emotion by eyebrows, mouth and a slight head tilt. Never by sharp detail. Eyes stay two soft smudges.",
+    "neutral_blank": {
+      "default": true,
+      "brows": "level and relaxed",
+      "eyes": "soft smudges, half open",
+      "mouth": "flat closed horizontal smudge",
+      "head": "level or turned 10-20 degrees",
+      "gaze": "empty, sideways or straight ahead"
+    },
+    "slightly_sad": {
+      "brows": "inner ends slightly raised",
+      "eyes": "soft smudges, a little lowered",
+      "mouth": "corners barely down",
+      "head": "tilted down about 5 degrees",
+      "gaze": "lowered, empty"
+    },
+    "puzzled": {
+      "brows": "one brow clearly higher",
+      "eyes": "soft smudges, looking up and aside",
+      "mouth": "tiny off-centre smudge",
+      "head": "tilted about 8 degrees",
+      "gaze": "upward and to the side (as in pose 2a)"
+    },
+    "frowning": {
+      "brows": "lowered and pulled together, a small V",
+      "eyes": "narrower soft smudges",
+      "mouth": "thin tight flat line",
+      "head": "level",
+      "gaze": "forward"
+    },
+    "surprised": {
+      "brows": "raised high",
+      "eyes": "slightly larger soft smudges",
+      "mouth": "small soft dark oval, a little open",
+      "head": "slightly back",
+      "gaze": "forward (as in the yellow-face reference)"
+    },
+    "faint_smile": {
+      "brows": "relaxed",
+      "eyes": "unchanged",
+      "mouth": "corners lifted by a few pixels, one cheek plane slightly lighter",
+      "head": "level",
+      "gaze": "forward or aside"
+    },
+    "avoid": [
+      "crying",
+      "sharp detailed eyes for any emotion",
+      "wrinkles",
+      "a laugh with glossy individual teeth or sharp wrinkles (a laugh is allowed, but painted flat and soft: see 'laughing')"
+    ],
+    "laughing": {
+      "added": "2026-10-08, on Dumitru's request",
+      "brows": "raised and soft",
+      "eyes": "squeezed shut into two short soft dark smudge lines (no wrinkles, no drawn lines)",
+      "cheeks": "pushed up as lighter flat planes",
+      "mouth": "wide open as a soft dark trapezoid; the upper teeth as ONE flat, washed-out white band painted onto the surface like an old game texture, no individual teeth, no gloss, no tongue detail",
+      "head": "tipped back a little, shoulders lifted by the laugh",
+      "gesture": "one block mitten hand pressed flat on the stomach (waist-up version)",
+      "needs": "a stronger face blur in post than the default (sigma 9 on the portrait): the model draws the teeth and eye creases too sharp and glossy.",
+      "avoid": "tears, saliva, drawn smile lines, individually drawn teeth, blush on the cheeks"
+    }
+  },
+  "poses": {
+    "principle": "Rigid, like a frozen game animation. One big gesture that reads from far away.",
+    "canonical": [
+      {
+        "id": "bust_three_quarter",
+        "file": "pink-hair-man-v5.jpg",
+        "description": "Chest-up, head turned slightly, gaze sideways and a little upward. Pale-blue jacket, white tee. Yellow background."
+      },
+      {
+        "id": "stand_scratch_head",
+        "file": "pink-hair-man-pic2a.jpg",
+        "description": "Standing frontal, seen slightly from below. One block mitten hand scratches the back of the head, the other arm hangs as a separate segment. Gaze up and aside, puzzled. Green background."
+      },
+      {
+        "id": "squat_forearms_on_knees",
+        "file": "pink-hair-man-pic2b.jpg",
+        "description": "Deep squat, knees wide, forearms on the knees, block hands hanging, head turned, gaze aside. Full outfit with trousers and sneakers. Yellow background."
+      },
+      {
+        "id": "laugh_portrait",
+        "file": "pink-hair-man-laugh-a.jpg",
+        "description": "Close chest-up portrait as v5, head tipped back, eyes shut, a big soft laugh. Yellow background. Preferred laugh picture."
+      },
+      {
+        "id": "laugh_waist_up",
+        "file": "pink-hair-man-laugh-b.jpg",
+        "description": "Waist-up, bent slightly forward laughing, one hand on the stomach. Green background. Weaker identity: smaller face, a pink blush patch on the cheek, hand with separate fingers."
+      }
+    ],
+    "untested_ideas": [
+      "hand on the face, stressed (as in the businessman reference)",
+      "arms wide, frozen",
+      "sitting with hands on the knees",
+      "walking, rigid, one arm forward"
+    ],
+    "tested_in_consistency_test": [
+      "holding a phone (flat dark slab with one white point of light)",
+      "holding a pizza slice (flat painted triangle with dots)",
+      "pure profile facing right",
+      "shrug with open hands",
+      "pointing at the camera, foreshortened",
+      "walking, full body",
+      "arms crossed with a frown",
+      "looking back over the shoulder"
+    ]
+  },
+  "hands_library": {
+    "all_hands": "Block mitten hands in skin tone #ECBFA6 with a bit of pale-blue sleeve cuff. Fingers are flat strips glued together.",
+    "studies_on_sheet": [
+      "open flat hand",
+      "closed fist",
+      "pointing index finger",
+      "thumbs up",
+      "flat raised hand, waving",
+      "hand with the palm turned up"
+    ],
+    "note": "On the sheet the hands are flat low-poly airbrushed hands with separate flat fingers and a straight-cut pale-blue cuff; the dark outline the model drew was removed locally. For generation, still ask for 'mitten block hand, fingers glued together'."
+  },
+  "generation": {
+    "provider": "cloudflare-workers-ai",
+    "model": "google/nano-banana-pro",
+    "reference_images_max": 3,
+    "output": "JPEG only (convert to PNG locally when needed)",
+    "aspect_ratios": [
+      "1:1",
+      "3:2",
+      "2:3",
+      "3:4",
+      "4:3",
+      "4:5",
+      "5:4",
+      "9:16",
+      "16:9",
+      "21:9"
+    ],
+    "cost_note": "About 0.13-0.15 USD per 1K/2K image. Show the estimate and ask before any paid call.",
+    "how_to_keep_the_same_man": [
+      "Attach creative/persona/pink-hair-man-v5.jpg as the FIRST reference image and say 'the first reference image is the character: keep his face, nose, buzzcut, skin tone and clothes exactly'.",
+      "Attach one or two style references (ref-3 for body blocks and pose, ref-1 or ref-4 for the blank face and hand-on-head) as the other images.",
+      "Describe the NEW pose and the NEW background explicitly. A reference image of the character makes the model copy that image almost exactly, so a new pose needs a strong, explicit description.",
+      "A reference image cannot be used to make the face blurrier: the model keeps it. Blur, fringe and grain are added locally after generation (see post_process).",
+      "Always repeat in words: longer prominent nose with a strong bridge, rather short face, mitten block hands, no pockets/seams/folds.",
+      "Add the avoid list.",
+      "PROVEN in the repair test (4 of 4 improved): attach a SECOND identity reference, a tight crop of the v5 face (face-ref-v5.jpg), right after v5; the style reference goes third.",
+      "Write explicitly: 'SHORT face (from hairline to chin not much longer than wide), young and smooth-faced, about 25, no lines, no bags under the eyes, no heavy brows, no hollow cheeks'.",
+      "Keep emotions mild. A hard frown ages him; a 'mild, slightly stern look' keeps him himself.",
+      "Say 'no folds, no creases' about the sleeves too.",
+      "Still generate 2 samples and pick the one closest to v5."
+    ]
+  },
+  "prompt_blocks": {
+    "identity": "A young man of about 25 with European (Indo-European) features and a normal build: a rather short pentagon-shaped face with a pointed chin, a longer prominent nose with a strong bridge, soft blurred out-of-focus features, a bright hot-pink buzzcut drawn as one tight polygon cap with a soft airbrush gradient from deeper magenta to lighter pink. An ordinary, relaxed, calm, slightly blank guy, not a model, not sad, not creepy. The only unusual thing about him is the pink hair.",
+    "outfit": "A plain boxy pale-blue jacket as one rigid smooth block with a standing collar of two triangles, open, over a plain white tee that glows and melts into haze; plain baggy dark grey trousers, each leg one rigid block; chunky white sneakers, each one block, no laces. No pockets, seams, buttons, stitching or folds. No jewellery.",
+    "style": "A character from an early-2000s PlayStation 2 era game, painted as a flat airbrushed picture on canvas. The outline is made only of straight lines, with no curves. The body is built from very few large flat pieces; hands are blocks with the fingers as flat strips glued together like a mitten; the arms are separate segments. Hard edges exist only on the outline; inside every shape the colour melts smoothly like an airbrush gradient, and the facets are not painted in different colours. There are no drawn outlines or stroke lines. The light is flat with no clear source and no shadow on the floor. White areas glow slightly and melt into haze. Dark edges have a faint blue fringe. Warm, almost single-tone light beige skin with soft warm-brown shadows, never grey. The face is soft and out of focus: the eyes are two soft dark smudges with no whites, no irises and no eyelashes, the eyebrows soft smoky stripes, the mouth a soft smudge; nothing else on the face. A fine film grain covers everything.",
+    "background": "One perfectly flat, highly saturated {COLOUR} background with no floor, no horizon and no shadow, so the character looks cut out and pasted on.",
+    "framing": "A single character who fills the frame, slightly off centre, cropped by the edge of the picture, seen from the front or slightly from below, still camera, vertical 4:5.",
+    "negative": "cartoon, Pixar, anime, mascot, doll, mannequin, vector illustration; modern low-poly art with differently coloured facets and visible interior edges; any thin dark drawn outline; sharp detailed eyes, eyelashes, pores, stubble, hair strand by strand; smooth curved outlines; cinematic lighting, dramatic shadows, a shadow on the floor; a beautiful advertising face or a model body; jewellery; any text, logos, watermark, labels or frame; stains, streaks or marks on the face.",
+    "assembly": "[first-reference sentence] + identity + outfit + style + POSE (new, explicit) + background + framing + 'AVOID: ' + negative",
+    "identity_repair": "The FIRST and SECOND reference images are the character: the first shows the whole man, the second is a close crop of his face. He is a young man of about 25 with a bright pink buzzcut drawn as one tight polygon cap, a SHORT pentagon-shaped face with a pointed chin, a longer prominent nose with a strong bridge, soft blurred out-of-focus features, a plain pale-blue boxy jacket over a plain white tee. Copy his face exactly from the second reference image: the same SHORT face (from the hairline to the chin it is not much longer than it is wide), the same nose, the same soft smudge eyes, the same calm young look. He is young and smooth-faced: no lines, no bags under the eyes, no heavy brows, no hollow cheeks, nothing that makes him look older than 25."
+  },
+  "consistency_checklist": [
+    "Pink buzzcut as one polygon cap, hot pink #F82880 family, no strands.",
+    "Face is a short pentagon with a pointed chin; the nose is long with a strong bridge and a warm shadow under the tip.",
+    "Eyes are two soft smudges, no whites or irises. Face softly blurred.",
+    "Nothing on the face: no stubble, streaks, stains, tears, marks.",
+    "Skin warm light beige, shadows warm brown, never grey, no blush.",
+    "Jacket pale blue, one block, no pockets/seams/buttons; tee white and glowing; trousers dark grey or near-black; sneakers white blocks.",
+    "No jewellery, no chain, no glasses.",
+    "Hands are mitten blocks; arms are separate segments (a small gap at the elbow is fine).",
+    "Straight-line outline, no drawn outline, no floor shadow.",
+    "One flat saturated background that contrasts with pink and pale blue.",
+    "Fine grain and faint blue fringe present.",
+    "Reads as one ordinary calm guy; the pink hair is the only odd thing."
+  ],
+  "known_issues": [
+    "Hands often come back with separate fingers instead of a mitten.",
+    "Eyes may keep irises or sharp pupils. Fix: strong face blur in post, and 'two soft dark smudges' in the prompt.",
+    "Using the character image as a reference makes the model copy it: good for identity, bad for style or blur changes.",
+    "The model sometimes adds pockets, seams and trouser folds. Fix: repeat 'no pockets, seams, buttons, folds'.",
+    "Facial artifacts appeared once (streaks under the eyes, a red stain at the mouth, draft v2). Regenerate; do not keep.",
+    "Identity drifts a little between generations: the face can come out slightly smaller or more detailed. Check the face against v5 every time.",
+    "A thin dark outline around shapes appeared in draft v3b. Wrong for this style.",
+    "A blue frame or border appeared once (draft v4a). Wrong.",
+    "A one-shot 16:9 character sheet came out in a clean rounded vector/emoji look with outlines (archived as character-sheet-v1-offstyle.png). Big multi-item sheets drift out of style: generate the turnaround, the expressions and the hands as separate pieces, then assemble and finish locally (build-sheet2.py).",
+    "Laughing pictures: the model draws a wider, slightly older-looking face, glossy teeth and eye creases, and sometimes a pink blush patch on the cheek (laugh-b). Fix: finish with the face blur (finish-laugh.py) and repeat 'flat washed-out white band for the teeth, no wrinkles, no blush' in the prompt.",
+    "Identity drift in the consistency test (4 of 16 pictures drifted, 6 more are only 'ok'): the face comes back longer and narrower than v5, and a frown or a stern pose makes him look about 35. Generate 2 samples per scene and pick the one that matches v5; do not rely on a single sample.",
+    "Raw generations always have sharper eyes (irises, eyelids) than the house look: the local face blur is part of the recipe, not optional.",
+    "Crossed arms and similar poses bring crease lines on the sleeves ('no folds' is not always obeyed).",
+    "Over-the-shoulder pictures on the green background can get a large green-white glow on the shoulder edge (repair test, scene 8). Regenerate or reduce the glow in the finish."
+  ],
+  "files": {
+    "folder": "creative/persona/",
+    "canonical_portrait": "pink-hair-man-v5.jpg",
+    "canonical_poses": [
+      "pink-hair-man-pic2a.jpg",
+      "pink-hair-man-pic2b.jpg",
+      "pink-hair-man-laugh-a.jpg",
+      "pink-hair-man-laugh-b.jpg"
+    ],
+    "character_sheet": {
+      "png": "character-sheet-16x9.png",
+      "size": "3840x2160 (exact 16:9)",
+      "status": "Reference for proportions, the outfit from all four sides, hands and expressions. Built from three pieces generated in the house style (4K) and finished locally (faces softened, outline taken off the hands, fine grain).",
+      "contents": "Top: front, three-quarter, side (facing right) and back full-body views. Bottom left: six hands (open, fist, pointing, thumbs-up, waving, palm up). Bottom right: six head-and-chest studies (neutral, slightly sad, puzzled, frowning, surprised, faint smile).",
+      "caveats": [
+        "Hands still have separate flat fingers, not a pure mitten block (the thin dark outline was removed locally).",
+        "The expression studies show the emotions a little stronger and the eyes a little clearer than the default blank look; keep them subtle in real pictures.",
+        "The busts are cut flat at the chest."
+      ],
+      "pieces": [
+        "sheet2-turnaround-raw.jpg (21:9)",
+        "sheet2-expressions-raw.jpg (16:9)",
+        "sheet2-hands-raw.jpg (16:9)"
+      ],
+      "manifest": "sheet2.manifest.json",
+      "build_script": "build-sheet2.py",
+      "archived_first_attempt": "character-sheet-v1-offstyle.png (+ character-sheet-raw.jpg, character-sheet.manifest.json): one-shot sheet in a clean emoji/vector look. Do NOT use as a reference."
+    },
+    "style_references": [
+      "style-refs/ref-1.jpg",
+      "style-refs/ref-3.jpg",
+      "style-refs/ref-4.jpg",
+      "style-refs/ref-8.jpg",
+      "style-refs/ref-10.jpg"
+    ],
+    "scripts": [
+      "build-sheet2.py",
+      "edit-v5.py",
+      "finish-laugh.py",
+      "finish-pic2.py",
+      "soften.py"
+    ],
+    "manifests": [
+      "character-sheet.manifest.json",
+      "pink-hair-man-laugh.manifest.json",
+      "pink-hair-man-pic2.manifest.json",
+      "pink-hair-man-v3.manifest.json",
+      "pink-hair-man-v4.manifest.json",
+      "pink-hair-v1.manifest.json",
+      "pink-hair-v2.manifest.json",
+      "sheet2.manifest.json"
+    ],
+    "identity_references": [
+      "pink-hair-man-v5.jpg (whole man, first)",
+      "face-ref-v5.jpg (tight face crop, second)"
+    ]
+  },
+  "history": [
+    {
+      "version": "v1",
+      "date": "2026-10-08",
+      "note": "Woman and man, generic 'low poly painted' prompt. Too clean, vector-like, sharp face."
+    },
+    {
+      "version": "v2",
+      "date": "2026-10-08",
+      "note": "Prompt built from Dumitru's style analysis. Much closer; face artifacts on the man."
+    },
+    {
+      "version": "v3",
+      "date": "2026-10-08",
+      "note": "Man chosen. Buzzcut, simple visible face, normal outfit. v3a clean; v3b blurrier but with a drawn outline."
+    },
+    {
+      "version": "v4",
+      "date": "2026-10-08",
+      "note": "v3a as reference came back almost unchanged. Local post-process (face blur, fringe, grain) gave v4c."
+    },
+    {
+      "version": "v5",
+      "date": "2026-10-08",
+      "note": "Finer grain, longer more prominent nose (Armenian/Georgian-leaning), face about 10% shorter. Chosen as the canonical portrait."
+    },
+    {
+      "version": "pic2a, pic2b",
+      "date": "2026-10-08",
+      "note": "Two more pictures of the same man in new poses, with v5 as identity reference and the v5 finish."
+    },
+    {
+      "version": "sheet v1",
+      "date": "2026-10-08",
+      "note": "One-shot 16:9 sheet: right layout and identity, wrong style (emoji/vector). Archived."
+    },
+    {
+      "version": "sheet v2",
+      "date": "2026-10-08",
+      "note": "Sheet made in three in-style 4K pieces (turnaround 21:9, expressions 16:9, hands 16:9) and assembled locally into 3840x2160. Current reference sheet."
+    },
+    {
+      "version": "laugh a, laugh b",
+      "date": "2026-10-08",
+      "note": "A laughing picture of the same man, on Dumitru's request: a close portrait (a, preferred) and a waist-up with a hand on the stomach (b)."
+    }
+  ],
+  "cost_note": "About 5.75 USD estimated (not an invoice) for 36 paid images: 10 for v1-v4 and pic2, the first sheet, the three 4K sheet pieces, the two laughing pictures, the 16 consistency-test pictures and the 4 repair pictures. Local finishing, assembly and scoring are free.",
+  "realistic_twin": {
+    "status": "All four approved by Dumitru on 2026-10-08 as they are (portrait, squat, hand-on-head kept mirrored, realistic sheet). The team can still veto.",
+    "idea": "The same man as a real person in a real studio photo, 1:1 with the PS2 pictures: same poses, framing, clothes and flat acid-yellow background.",
+    "files": {
+      "portrait": "pink-hair-man-real-v1a.jpg",
+      "squat": "pink-hair-man-real-v1b.jpg",
+      "manifest": "pink-hair-man-real-v1.manifest.json",
+      "script": "gen-real.mjs",
+      "stand_scratch_head": "pink-hair-man-real-v1c.jpg",
+      "character_sheet": "character-sheet-real-v1.jpg"
+    },
+    "how_it_was_made": "Portrait: v5 as the only reference, prompt 'recreate the same man as a real person, 1:1'. Squat: pic2b-raw for the pose plus the real portrait for the face, so both photos show the same man.",
+    "differences_from_ps2_version": {
+      "hair": "Natural dusty rose with deeper magenta sides (about #A55C5B on top), not the neon #F82880. Accepted: it looks like real dyed hair.",
+      "jacket": "A bit greyer pale blue (about #9BABC1).",
+      "face": "Higher hairline, so the face reads a little longer; light natural stubble.",
+      "trousers": "Washed black jeans instead of plain dark grey trousers."
+    },
+    "for_new_photos": "Attach pink-hair-man-real-v1a.jpg as the face reference and describe the new pose. Do not recolour the hair locally: up close it looked fake. For colour changes, ask the model for an edit.",
+    "notes_v1c_and_sheet": {
+      "v1c": "Hand-on-head pose on vivid green, made from pic2a-raw (pose) + real v1a and v1b (face, body). It came out mirrored compared to pic2a: the raised hand and the gaze are on the other side. The jacket now shows a zip and slanted pockets.",
+      "sheet": "16:9, 4K (5504x3072): four full-body views, six real hands, six expressions, grey #E4E1DA, no text. Made from character-sheet-raw (layout only) + real v1a and v1b. The expression heads are frontal and read slightly wider than v1a; same nose, brows and cheek mole."
+    }
+  },
+  "consistency_test": {
+    "file": "consistency-test/results.json",
+    "date": "2026-10-08",
+    "summary": "16 pictures in 8 scenes: face match good 6, ok 6, drifted 4. Hair, outfit, background, no-outline and no-stain rules held in 16/16. The face drifts longer, harder and older, especially with a frown or a pointing/over-the-shoulder pose; the raw eyes are always sharper than the house look.",
+    "best_of_two": {
+      "s1_phone": "ok",
+      "s2_pizza": "good",
+      "s3_profile": "good",
+      "s4_shrug": "good",
+      "s5_pointing": "ok",
+      "s6_walking": "good",
+      "s7_crossed": "drifted",
+      "s8_overshoulder": "ok"
+    },
+    "repair": {
+      "file": "consistency-test/results.json",
+      "summary": "With the face-crop second reference, the 'short young face' wording and milder emotions, the 4 pictures that had drifted came back good (3) or ok (1). Small test, one sample each."
+    }
+  }
+}

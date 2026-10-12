@@ -1,0 +1,19 @@
+{
+  "frames": 318,
+  "size": [
+    540,
+    960
+  ],
+  "fps": 24,
+  "box": "0.25,0.30,0.76,1.0",
+  "grow_px": 10,
+  "mask_share_pct": {
+    "min": 18.15,
+    "max": 29.63
+  },
+  "frames_without_person": [],
+  "models": [
+    "facebook/sam2.1-hiera-small",
+    "depth-anything/Depth-Anything-V2-Small-hf"
+  ]
+}

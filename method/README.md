@@ -25,8 +25,8 @@ Every piece goes through the same stages. Each note is filed under the stage it 
 ## Three ways in
 
 1. **By what you are making** → a playbook in [playbooks/](playbooks/):
-   P01 persona from zero · P02 talking-head reel · P03 short ad or sketch · P04 story or long piece · P05 storyboard to video · P06 static ads and carousels · P07 adapt a viral piece · P08 animated or stylised · P09 meme or comedy · P10 food, product, ASMR · P11 photo sets · P12 music or dance.
-2. **By stage** → [INDEX.md](INDEX.md) lists all 164 notes in order.
+   P01 persona from zero · P02 talking-head reel · P03 short ad or sketch · P04 story or long piece · P05 storyboard to video · P06 static ads and carousels · P07 adapt a viral piece · P08 animated or stylised · P09 meme or comedy · P10 food, product, ASMR · P11 photo sets · P12 music or dance · P13 our character in place of a person (photo or video).
+2. **By stage** → [INDEX.md](INDEX.md) lists all 181 notes in order.
 3. **By problem** → the failure notes: [INDEX.md#failures-and-fixes](INDEX.md#failures-and-fixes). Each one is symptom, likely cause, one fix.
 
 To start something new, fill [templates/01-brief.md](templates/01-brief.md), then follow the playbook it points to.
@@ -35,10 +35,10 @@ To start something new, fill [templates/01-brief.md](templates/01-brief.md), the
 
 | Folder | What |
 |---|---|
-| `notes/` | 155 atomic notes in 14 folders (S0 to S10, failures, formats, routes). |
-| `playbooks/` | 12 end-to-end recipes with steps, cost on our route, gates. |
-| `templates/` | 16 fill-in sheets: brief, lock card, sheet prompts, location, stills, clips, timed clip, storyboard, shot plan, reframe, QA, manifest, edit log, post plan, test card, requests to a chat model. |
-| `sources/` | One note per source: what it argues, what we took, what we left, caveats. |
+| `notes/` | 181 atomic notes in 15 folders (S0 to S10, failures, formats, routes, swap). |
+| `playbooks/` | 13 end-to-end recipes with steps, cost on our route, gates. |
+| `templates/` | 17 fill-in sheets: brief, lock card, sheet prompts, location, stills, clips, timed clip, storyboard, shot plan, reframe, QA, manifest, edit log, post plan, test card, requests to a chat model. |
+| `sources/` | One note per source (S01 to S13): what it argues, what we took, what we left, caveats. |
 | `tools/` | `check-prompt.mjs` (checks a timed clip prompt before you pay), `lint-notes.mjs` (keeps the notes consistent and builds the index), tests. |
 | `GHID-RO.md` | One page in Romanian for the team. |
 | `COVERAGE.md` | Where every source idea went, what was left out and why, what is missing. |

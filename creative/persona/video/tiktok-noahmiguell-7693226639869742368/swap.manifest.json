@@ -1,0 +1,175 @@
+{
+  "outputs": [
+    {
+      "file": "frame-0.7s-ps2-v1.jpg",
+      "kind": "frame swap, PS2 persona",
+      "frame_file": "frame-0.7s.jpg",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "9:16",
+      "size": "2K",
+      "refs": [
+        "frame-0.7s.jpg",
+        "ps2-ref-portrait.jpg",
+        "ps2-ref-front.jpg"
+      ],
+      "prompt": "Edit the FIRST image, a real photograph (a frame from a phone video): a young man in a denim jacket and light jeans stands on a dark street at night in Paris, in front of two white vans and a tall stone apartment building with a few lit windows, a streetlight and tree leaves at the top, looking at the camera with his lips slightly parted. Replace ONLY the young man with the painted video-game character shown in the SECOND and THIRD images. Everything else stays a real photograph, pixel for pixel as in the first image: the street, the vans, the buildings, the trees, the lights, the colours and the exposure. The camera does not move and does not zoom. Do not add anything and do not paint the background.\n\nFRAMING AND POSE. The character takes exactly the young man's place and size in the frame. His head is in the upper part of the frame, a little left of centre, and the frame cuts him just below the knees. His hands are pushed into his trouser pockets, his shoulders are relaxed, his head is slightly forward and his mouth is slightly open as if he is mouthing a lyric. His eyes are two soft smudges looking at the camera.\n\nTHE CHARACTER, exactly as in the second and third images: a young man of about 25 drawn as an early-2000s PlayStation 2 era game character painted like a flat airbrushed picture on canvas: a bright hot-pink buzzcut as one tight polygon cap, a short pentagon-shaped face with a pointed chin and a long prominent nose, soft blurred out-of-focus features, the eyes two soft dark smudges. His outline is made of straight lines; his body is built from a few large flat pieces; his hands are blocks with the fingers glued together like a mitten. He wears a plain pale-blue boxy jacket with a stand-up collar of two triangles, open over a plain white tee, plain dark grey baggy trousers and chunky white sneakers. No folds, no visible pocket seams or stitching, no jewellery. Soft airbrush gradients inside every shape, a faint blue fringe along dark edges, a fine film grain.\n\nLIGHT. The same dim, warm night light from the streetlamp and the building, deep shadows, the picture dark and underexposed, the same phone-camera noise He must not look brighter or sharper than the street; he sits in this photograph like a game character placed into a real night street.\n\nAVOID: turning the street into a painting, a brighter or lit-up character, studio lighting, a wider view, a smaller or bigger character, new objects, a realistic photographic face, a drawn dark outline, text, captions, watermark, frame.",
+      "prompt_sha256": "3232fbce93f42f998a7e66e14a413a89c2a4746c2d2c69b07ade87e27c6c093e",
+      "output_sha256": "6ace0562177bdce1d7c637601918d9fa2db268f71cc3405fe0ab3db85c4880f7",
+      "seconds": 35,
+      "is_ai": true,
+      "human_review": "pending",
+      "note": "rejected: character too small and full body, jacket too bright"
+    },
+    {
+      "file": "frame-0.7s-ps2-v2.jpg",
+      "kind": "frame swap, PS2 persona",
+      "frame_file": "frame-0.7s.jpg",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "9:16",
+      "size": "2K",
+      "refs": [
+        "frame-0.7s.jpg",
+        "ps2-ref-portrait.jpg",
+        "ps2-ref-front.jpg"
+      ],
+      "prompt": "Edit the FIRST image, a real photograph (a frame from a phone video): a young man in a denim jacket and light jeans stands close to the camera on a dark street at night in Paris, in front of white vans and a tall stone apartment building with a few lit windows, a streetlight and tree leaves at the top, looking at the camera with his lips slightly parted. Replace ONLY the young man with the painted video-game character shown in the SECOND and THIRD images. Everything else stays a real photograph, pixel for pixel as in the first image: the street, the vans, the buildings, the trees, the lights, the colours and the exposure. The camera does not move and does not zoom. Do not add anything and do not paint the background.\n\nFRAMING AND POSE. The character takes exactly the young man's place and size in the frame. He is LARGE in the frame, standing close to the camera, exactly as big as the young man: the top of his head is at about 27 percent of the frame height from the top, his head is about 12 percent of the frame height, his jacket spans about half of the frame width (from about 36 to 89 percent of the width), and the bottom edge of the frame cuts him at the upper thighs, so NO knees, NO shoes and NO feet are visible. His hands are pushed into his trouser pockets, his shoulders are relaxed, his head is slightly forward and his mouth is slightly open as if he is mouthing a lyric. His eyes are two soft smudges looking at the camera.\n\nTHE CHARACTER, exactly as in the second and third images: a young man of about 25 drawn as an early-2000s PlayStation 2 era game character painted like a flat airbrushed picture on canvas: a bright hot-pink buzzcut as one tight polygon cap, a short pentagon-shaped face with a pointed chin and a long prominent nose, soft blurred out-of-focus features, the eyes two soft dark smudges. His outline is made of straight lines; his body is built from a few large flat pieces; his hands are blocks with the fingers glued together like a mitten. He wears a plain pale-blue boxy jacket with a stand-up collar of two triangles, open over a plain white tee, plain dark grey baggy trousers and chunky white sneakers. No folds, no visible pocket seams or stitching, no jewellery. Soft airbrush gradients inside every shape, a faint blue fringe along dark edges, a fine film grain.\n\nLIGHT. The same dim, warm night light from the streetlamp and the building, deep shadows, the picture dark and underexposed. His pale-blue jacket and white tee look dull grey-blue and dim in this night light, not bright. The same phone-camera noise He must not look brighter or sharper than the street; he sits in this photograph like a game character placed into a real night street.\n\nAVOID: turning the street into a painting, a brighter or lit-up character, studio lighting, a wider view, a smaller or bigger character, new objects, a realistic photographic face, a drawn dark outline, text, captions, watermark, frame.",
+      "prompt_sha256": "1a99c8fb7adc147949a3a8e199f6e0f041a5a020d2d9883e9f11b45b4b40b5bd",
+      "output_sha256": "70dd33b31ff48534a5b4186f3929e3c7456a4841b61fd807fd742f9aa3b1177c",
+      "seconds": 28,
+      "is_ai": true,
+      "human_review": "pending"
+    },
+    {
+      "file": "animate-ps2-v1.mp4",
+      "kind": "video animate",
+      "source": "tiktok-noahmiguell-7693226639869742368.mp4",
+      "image": "frame-0.7s-ps2-v2.jpg",
+      "provider": "cloudflare-workers-ai",
+      "model": "pruna/p-video-animate",
+      "resolution": "720p",
+      "seed": null,
+      "instruction": "Animate the painted video-game character in the reference image so that he performs exactly the same movements as the young man in the source video, frame by frame: the same dance steps, the same arm and leg poses, the same timing, the same head movements and the same lip movements; when the young man steps out of the frame to the left and comes back, the character does the same. The character keeps his own look from the reference image: the pink buzzcut, the pale-blue jacket, the dark trousers, the painted early-2000s PlayStation 2 game style with soft airbrushed shading and straight-line shapes. The street stays a real night photograph, exactly as in the source video: same place, same camera, same light, same sound.",
+      "estimate_usd": 0.33,
+      "output_sha256": "9cc075251447c5e9bdc689c32870e26ff8fc9ffe250bf5f89c079d8b3183081a",
+      "seconds": 79,
+      "is_ai": true,
+      "human_review": "pending",
+      "note": "PS2 persona animated with the moves and sound of the source over a real night street; motion correlation 0.78 at lag 0 (best lag -1 frame); the style is closer to a 3D game render than the airbrushed painting (face less blurred)"
+    },
+    {
+      "file": "ps2-dance-final.mp4",
+      "from": "animate-ps2-v1.mp4",
+      "source": "tiktok-noahmiguell-7693226639869742368.mp4 (creator: noahmiguell)",
+      "local_steps": [
+        "original audio put back from t=0",
+        "upscaled 768x1408 -> 1080x1920 (lanczos)"
+      ],
+      "is_ai": true,
+      "human_review": "pending"
+    },
+    {
+      "file": "frame-0.7s-swap-real-v1.jpg",
+      "frame_file": "frame-0.7s.jpg",
+      "persona": "pink-buzzcut-man",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "9:16",
+      "size": "2K",
+      "refs": [
+        "frame-0.7s.jpg",
+        "pink-hair-man-real-v1a.jpg",
+        "pink-hair-man-real-v1c.jpg"
+      ],
+      "prompt": "Edit the FIRST image, a real frame from a phone video: a young man in a denim jacket and light jeans stands close to the camera on a dark street at night in Paris, in front of white vans and a tall stone apartment building with a few lit windows, a streetlight and tree leaves at the top, looking at the camera with his lips slightly parted as if mouthing a lyric. Replace ONLY the young man with the man shown in the SECOND and THIRD images, which are real photographs of the same man. Everything else stays pixel for pixel as it is in the first image: the room, the furniture, every object, the lights, the colours and the exposure. The camera does not move and does not zoom. Do not add anything at the edges and do not add any new object. Where the young man's body or hair covered the background, show the background behind it.\n\nFRAMING AND POSE. He takes exactly the young man's place and size in the frame.  He is exactly as big in the frame as the young man: the top of his head is at about 27 percent of the frame height from the top, his head is about 12 percent of the frame height, his jacket spans about half of the frame width (from about 36 to 89 percent of the width), and the bottom edge of the frame cuts him at the upper thighs, so NO knees, NO shoes and NO feet are visible. One hand is pushed into his trouser pocket and the other arm hangs down, his shoulders are relaxed, his head is slightly forward and his mouth is slightly open as if he is mouthing a lyric, his eyes look at the camera with a cool, slightly teasing look.\n\nTHE MAN, exactly as in the second and third images: a real, ordinary European man of about 25 with a normal build; a very short buzzcut dyed a natural, slightly dusty pink, deeper magenta at the sides; a long prominent nose with a strong straight bridge; natural brown eyebrows; dark brown eyes; light natural stubble; fair skin. He wears his plain pale-blue boxy cotton jacket with a stand-up collar, open over a plain white crew-neck T-shirt, and washed black baggy jeans. No jewellery, no rings, no watch.\n\nHANDS. Natural male hands with short, clean, unpainted nails. Do not copy the young man's nails, rings or bracelets.\n\nLIGHT. The picture keeps exactly the light, colour and exposure of the original. He is lit exactly as the young man was: dim, warm night light from the streetlamp and the building, deep shadows, the picture dark and underexposed, the jacket looks dull grey-blue in this light, the same phone-camera noise. The same camera noise and softness. He must not look brighter or sharper than the room, and it must not look like a studio photo.\n\nAVOID: a brighter or lit-up person, studio lighting, a wider view, a smaller or bigger person, new objects, the plain backgrounds of the reference photos, painted or long nails, any change to the room, text, captions, watermark, frame.",
+      "prompt_sha256": "09a18312df684a55907f5210de39a98f9d4e549f2ac8e344b3b08b7d91da7be9",
+      "output_sha256": "e31e469a75acce57576698fbeabb581a134840fd90175436b219e4d89bcc43cd",
+      "seconds": 40,
+      "is_ai": true,
+      "human_review": "pending",
+      "note": "key frame for animate-real-v1.mp4"
+    },
+    {
+      "file": "animate-real-v1.mp4",
+      "kind": "video animate",
+      "source": "tiktok-noahmiguell-7693226639869742368.mp4",
+      "image": "frame-0.7s-swap-real-v1.jpg",
+      "provider": "cloudflare-workers-ai",
+      "model": "pruna/p-video-animate",
+      "resolution": "720p",
+      "seed": null,
+      "instruction": "Animate the man in the reference image so that he performs exactly the same body movements as the young man in the source video, frame by frame: the same dance steps, the same arm, hand, shoulder and leg poses, the same timing, the same head movements and the same lip movements; when the young man steps out of the frame to the left and comes back, he does the same. Keep his facial expressions and emotions exactly as the dancer's, moment by moment: at the start (0 to 2 s) a cool, intense stare straight into the camera with the lips slightly parted as if mouthing the lyrics; around 2.8 s a cheeky pout with the lips pursed and one eyebrow raised; around 5 s a sly, lopsided smirk with the head tilted; around 6 s in profile, talking and mouthing lively while looking to the side; around 8.5 s a cheeky smirk toward the camera over his shoulder; at the end (10 s to 11 s) a wide, laughing grin with squinting eyes, very close to the camera. He keeps his own look from the reference image: his face, the pink buzzcut, the pale-blue jacket over the white tee and the black jeans, as a real person filmed on a phone. The street stays a real night photograph exactly as in the source video: same place, same camera, same light, same sound.",
+      "estimate_usd": 0.33,
+      "output_sha256": "c0978928790b7a2c29e0473cc6aef2944fb94bca8ef6f710a17a3e7a5d647d35",
+      "seconds": 69,
+      "is_ai": true,
+      "human_review": "pending",
+      "note": "realistic twin, animate route; body motion corr 0.73; emotions follow the source (smirk, wide smile at the end); no added background objects. Recommended realistic version."
+    },
+    {
+      "file": "replace-real-v1.mp4",
+      "kind": "video replace",
+      "source": "tiktok-noahmiguell-7693226639869742368.mp4",
+      "persona": "pink-buzzcut-man",
+      "provider": "cloudflare-workers-ai",
+      "model": "pruna/p-video-replace",
+      "resolution": "720p",
+      "refs": [
+        "pink-hair-man-real-v1a.jpg",
+        "pink-hair-man-real-front.jpg",
+        "pink-hair-man-real-v1c.jpg"
+      ],
+      "instruction": "Replace the young man dancing in the video with the man in the reference images, from the very first frame to the last. His face exactly as in the first reference image: a narrow face, a long prominent nose with a strong straight bridge, dark brown eyes, light stubble, a very short natural dusty-pink buzzcut. His clothes from the very first frame, exactly as in the second reference image: a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, worn open over a plain white crew-neck T-shirt, and washed black baggy jeans. Never the original man's denim jacket or light jeans. Keep every dance move and body movement, the timing, the camera, the street, the light and the sound exactly as in the source video. Keep his facial expressions and emotions exactly as the dancer's, moment by moment: at the start (0 to 2 s) a cool, intense stare straight into the camera with the lips slightly parted as if mouthing the lyrics; around 2.8 s a cheeky pout with the lips pursed and one eyebrow raised; around 5 s a sly, lopsided smirk with the head tilted; around 6 s in profile, talking and mouthing lively while looking to the side; around 8.5 s a cheeky smirk toward the camera over his shoulder; at the end (10 s to 11 s) a wide, laughing grin with squinting eyes, very close to the camera. Only the person changes.",
+      "estimate_usd": 0.33,
+      "output_sha256": "ce78094e9e0d56f8e3cbabddc9b40d8b60c4b6ebc4af4faf307649ac765390e6",
+      "seconds": 119,
+      "is_ai": true,
+      "human_review": "pending",
+      "note": "realistic twin, replace route; body motion corr 0.79; face drifts to a harder, bearded look and stays serious at the end (no grin at 10.5 s); a pedestrian appears near the van at ~3.5 s"
+    },
+    {
+      "file": "real-dance-final.mp4",
+      "from": "animate-real-v1.mp4",
+      "source": "tiktok-noahmiguell-7693226639869742368.mp4 (creator: noahmiguell)",
+      "local_steps": [
+        "original audio put back from t=0",
+        "upscaled 768x1408 -> 1080x1920 (lanczos)"
+      ],
+      "is_ai": true,
+      "human_review": "pending"
+    },
+    {
+      "file": "real-dance-B-replace.mp4",
+      "from": "replace-real-v1.mp4",
+      "source": "tiktok-noahmiguell-7693226639869742368.mp4 (creator: noahmiguell)",
+      "local_steps": [
+        "original audio put back from t=0",
+        "upscaled 768x1408 -> 1080x1920 (lanczos)"
+      ],
+      "is_ai": true,
+      "human_review": "pending"
+    },
+    {
+      "file": "real-dance-natural.mp4",
+      "from": "animate-real-v1.mp4 + natural/ (composite2.py)",
+      "source": "tiktok-noahmiguell-7693226639869742368.mp4 (creator: noahmiguell)",
+      "local_steps": [
+        "person cut out of the generated video with Cloudflare bria/v-rmbg-3.0 (transparent ProRes, about 0.25 USD)",
+        "original person cut out with the same model (about 0.25 USD)",
+        "clean street plate = per-pixel median of the frames where the original person is absent",
+        "generated person composited over the ORIGINAL frames; where the original dancer hid the street the clean plate is used",
+        "matte edge pulled in and feathered, mild sharpening (0.6) and fine grain (1.4) on the person and on the filled street",
+        "original audio from t=0"
+      ],
+      "measured": {
+        "denim_leak_max_share": 0.0,
+        "street_diff_vs_original_mean": 1.6,
+        "street_flicker": "0.26 vs original 0.19 and version A 0.63",
+        "jacket_texture_laplacian_var": "0.7 s: 29 -> 60 (orig 140); 10.5 s: 5 -> 24 (orig 314)"
+      },
+      "is_ai": true,
+      "human_review": "pending"
+    }
+  ]
+}

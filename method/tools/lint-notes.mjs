@@ -86,7 +86,7 @@ export function lint() {
 const STAGE_TITLES = {
   '0-intent': 'S0 Intent', '1-reference': 'S1 Reference', '2-story': 'S2 Story', '3-lock': 'S3 Lock', '4-plates': 'S4 Plates (images)',
   '5-frames': 'S5 Frames', '6-clips': 'S6 Clips', '7-sound': 'S7 Sound', '8-edit': 'S8 Edit', '9-check': 'S9 Check',
-  '10-post': 'S10 Post and learn', failures: 'Failures and fixes', formats: 'Formats', routes: 'Routes and models',
+  '10-post': 'S10 Post and learn', failures: 'Failures and fixes', formats: 'Formats', routes: 'Routes and models', swap: 'Swap: our character in place of a person',
 };
 const ORDER = Object.keys(STAGE_TITLES);
 const BADGE = { converged: 'converged', 'single-source': 'one source', contested: 'CONTESTED', ours: 'ours', 'time-sensitive': 'dated' };

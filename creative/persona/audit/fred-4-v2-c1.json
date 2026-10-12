@@ -1,0 +1,93 @@
+{
+  "identity": {
+    "score": 8,
+    "same_person_as_reference": true,
+    "notes": "Face shape, nose profile, pink buzzcut with magenta shading, skin tone, and build all match the reference closely across front/side/back views. The main deviation is in the four expression close-ups, where the eyes are rendered with slightly more defined shape (visible white/iris suggestion) and the brows are more sculpted than the soft 'smudge' eyes of the approved reference, giving a marginally sharper, more expressive look than the blank reference face."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "PASS",
+      "evidence": "Pentagon face with pointed chin visible in front, side, and expression views; proportions match reference."
+    },
+    {
+      "n": 2,
+      "status": "PASS",
+      "evidence": "Long nose with straight bridge clearly visible in the side-profile view, matching reference."
+    },
+    {
+      "n": 3,
+      "status": "UNSURE",
+      "evidence": "Main front/side/back figures keep soft dark smudge eyes, but in the 'Curious' and 'Concerned' close-ups the eyes appear slightly more defined with hinted whites/iris shape."
+    },
+    {
+      "n": 4,
+      "status": "PASS",
+      "evidence": "Buzzcut is a single pink/magenta polygon cap on all views and close-ups, no stray colored facets."
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Pale-blue boxy jacket with two-triangle standing collar open over glowing white tee, seen in front view and Collar detail panel."
+    },
+    {
+      "n": 6,
+      "status": "PASS",
+      "evidence": "Mitten Hand detail panel shows four fingers fused into one block with separate thumb, no finger gaps."
+    },
+    {
+      "n": 7,
+      "status": "UNSURE",
+      "evidence": "Front/side/back views keep a blank calm expression; however 'Joyful' (open-eye smile) and 'Curious' (open mouth) panels push past 'slightly blank' baseline, though this may be acceptable as an expression chart."
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "CLEAN",
+      "evidence": "Style remains flat airbrushed low-poly PS2 look throughout, not cartoon/anime/Pixar."
+    },
+    {
+      "n": 2,
+      "status": "CLEAN",
+      "evidence": "No multi-colored facets; hair, skin, jacket, trousers each read as single toned blocks with soft gradients."
+    },
+    {
+      "n": 3,
+      "status": "CLEAN",
+      "evidence": "No thin dark outlines visible around body or face edges in any view."
+    },
+    {
+      "n": 4,
+      "status": "CLEAN",
+      "evidence": "Face remains short and pentagon-shaped in all views, not elongated or aged."
+    },
+    {
+      "n": 5,
+      "status": "CLEAN",
+      "evidence": "Mitten Hand panel confirms fused fingers, no separate digits or nails."
+    },
+    {
+      "n": 6,
+      "status": "UNSURE",
+      "evidence": "Expression close-ups ('Concerned', 'Stern') show more defined brow furrows and eye shape that edge toward 'sharper eyes' than the soft smudge style of the reference."
+    },
+    {
+      "n": 7,
+      "status": "NOT_VISIBLE",
+      "evidence": "No clear grey shadow patches distinguishable from normal shading in the given resolution."
+    },
+    {
+      "n": 8,
+      "status": "VIOLATION",
+      "evidence": "Trousers show diagonal fold/crease lines in the front and back views (visible in both full-body renders), which is also present in the approved body reference but technically violates the no-crease-lines rule."
+    }
+  ],
+  "label": "fred-4-v2-c1",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/sheets/fred-may/4-views-details-emotions-v2-c1.jpg",
+  "character": "Fred May",
+  "tiles": [
+    "left half",
+    "right half"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "identity": {
+    "score": 5,
+    "same_person_as_reference": true,
+    "notes": "Same general build: short-ish face, pointed chin, pink buzzcut with magenta nape, pale-blue jacket over white tee, grey trousers, white sneakers. However the face reads more cartoon-polished than the approved reference: eyes show distinct dark pupils/irises rather than soft smudges, eyebrows are crisply drawn rather than smoky, and the"
+  },
+  "label": "fred-4-v2-c3",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/sheets/fred-may/4-views-details-emotions-v2-c3.jpg",
+  "character": "Fred May",
+  "tiles": [
+    "left half",
+    "right half"
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "identity": {
+    "score": 8,
+    "same_person_as_reference": true,
+    "notes": "Face shape, long prominent nose with straight bridge, dark brown eyes, fair skin and slim build all match the reference. Hairline shape and buzzcut length match. The main deviation is hair saturation: in Views 3 and 4 the pink/magenta reads more vivid and uniformly saturated than the softer, more 'dusty' pink-to-magenta gradient seen in the approved references, giving a slightly more synthetic look to the hair color only."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "PASS",
+      "evidence": "Narrow face and long nose with straight bridge clearly visible in View 3 and View 4 close-ups."
+    },
+    {
+      "n": 2,
+      "status": "PASS",
+      "evidence": "Very short buzzcut present in all views, lighter pink at crown/front, deeper magenta at sides (View 4); though slightly more saturated than reference, color placement is consistent."
+    },
+    {
+      "n": 3,
+      "status": "PASS",
+      "evidence": "Light stubble visible on jaw and upper lip in View 3 and View 4 close-ups."
+    },
+    {
+      "n": 4,
+      "status": "NOT_VISIBLE",
+      "evidence": "No clearly discernible mole beside the nose on the left cheek in View 3 or View 4 at this resolution."
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Pale-blue zip-up jacket with stand-up collar, open over white tee, worn consistently in View 1, 2, 3, and 4."
+    },
+    {
+      "n": 6,
+      "status": "PASS",
+      "evidence": "Neutral, calm expression and ordinary demeanor maintained across all four views."
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "CLEAN",
+      "evidence": "No lapels or shirt collar; jacket has a small stand-up collar as required, seen in Views 1, 2, 3, 4."
+    },
+    {
+      "n": 2,
+      "status": "CLEAN",
+      "evidence": "Same outfit (jacket, tee, jeans, sneakers) in all views, no swapped clothing."
+    },
+    {
+      "n": 3,
+      "status": "UNSURE",
+      "evidence": "Hair in View 3 and View 4 reads notably saturated/vivid pink-magenta, borderline toward neon compared to the more muted dusty-pink reference."
+    },
+    {
+      "n": 4,
+      "status": "CLEAN",
+      "evidence": "Face retains narrow, distinct features, not a generic/model face."
+    },
+    {
+      "n": 5,
+      "status": "CLEAN",
+      "evidence": "No sunglasses, jewelry, rings, or watch visible in any view."
+    },
+    {
+      "n": 6,
+      "status": "NOT_VISIBLE",
+      "evidence": "Hands/nails not shown in sufficient close-up detail to judge."
+    },
+    {
+      "n": 7,
+      "status": "CLEAN",
+      "evidence": "Plain white tee and plain pale-blue jacket, no logos or text in Views 1-4."
+    }
+  ],
+  "not_our_character": [
+    "Panel labels/text (VIEW 1-4) are layout text, acceptable per instructions."
+  ],
+  "panels": [
+    "View 3 & 4 (close-ups): hair color appears more saturated/neon than the softer dusty-pink tone in the approved reference.",
+    "View 1 & 2 (full body): hair color and outfit match reference well, no drift noted."
+  ],
+  "overall": {
+    "score": 7,
+    "verdict": "The character is clearly recognizable and consistent in face, outfit, and build, but the hair color drifts toward a more saturated, neon-leaning magenta in the close-up views than the approved dusty-pink reference, and the mole is not confirmable.",
+    "top_fixes": [
+      "Mute the hair color saturation to match the softer, dusty-pink-to-magenta gradient from the reference, avoiding a neon/vivid pink look.",
+      "Ensure the small mole on the left cheek beside the nose is visibly rendered in close-up (front and profile) views.",
+      "Keep lighting and skin texture consistent across all panels to avoid the face reading as more polished/glossy in close-ups than in full-body shots."
+    ]
+  },
+  "label": "frank-3",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/sheets/frank-mey/3-four-views-extended.jpg",
+  "character": "Frank Mey",
+  "tiles": [
+    "left half",
+    "right half"
+  ]
+}

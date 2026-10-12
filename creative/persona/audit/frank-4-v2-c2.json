@@ -1,0 +1,100 @@
+{
+  "identity": {
+    "score": 8,
+    "same_person_as_reference": true,
+    "notes": "Narrow face, long straight-bridged nose, dark brown eyes, and fair skin are consistent with reference across all views. Hair color/cut matches (dusty pink crown, deeper magenta sides, high straight hairline). Build and apparent age read consistent. In the 'Joyful' expression the smile slightly widens the lower face/cheeks compared to reference's neutral slimness, but this is a normal effect of smiling, not a structural identity drift."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "PASS",
+      "evidence": "Front and side-profile panels show the narrow face and long nose with straight bridge, matching reference."
+    },
+    {
+      "n": 2,
+      "status": "PASS",
+      "evidence": "All head views (side, front, back) and all four expression circles show the dusty-pink buzzcut with deeper magenta at the sides."
+    },
+    {
+      "n": 3,
+      "status": "PASS",
+      "evidence": "Light stubble visible along jaw/upper lip in side profile and front view."
+    },
+    {
+      "n": 4,
+      "status": "UNSURE",
+      "evidence": "A small mark is faintly visible near the nose/cheek in the front view and in 'Curious'/'Concerned' circles, but resolution makes it hard to confirm exact placement/size matches reference mole."
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Pale-blue zip-up jacket with small stand-up collar, open over white tee, shown in side/front/back views and detail zipper shot."
+    },
+    {
+      "n": 6,
+      "status": "PASS",
+      "evidence": "Overall demeanor in neutral/curious/concerned/stern shots reads as calm and ordinary; 'Joyful' is an intentional expression study, not a tone violation."
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "CLEAN",
+      "evidence": "Collar is a small stand-up type on the zip jacket in all views; no lapels or shirt collar substitution seen."
+    },
+    {
+      "n": 2,
+      "status": "CLEAN",
+      "evidence": "No alternate outfit appears; jacket/tee consistent throughout."
+    },
+    {
+      "n": 3,
+      "status": "CLEAN",
+      "evidence": "Hair reads as dusty pink/magenta, not neon or hot-pink, consistent with reference tone."
+    },
+    {
+      "n": 4,
+      "status": "CLEAN",
+      "evidence": "Face retains narrow, slightly asymmetric, non-idealized features; not generically 'model-handsome.'"
+    },
+    {
+      "n": 5,
+      "status": "CLEAN",
+      "evidence": "Hand detail shows no rings, watch, or jewelry; no sunglasses in any head shot."
+    },
+    {
+      "n": 6,
+      "status": "CLEAN",
+      "evidence": "Hand detail shows natural, short, unpolished nails."
+    },
+    {
+      "n": 7,
+      "status": "CLEAN",
+      "evidence": "No logos or text visible on jacket or shirt in any panel."
+    }
+  ],
+  "not_our_character": [
+    "Sheet layout text/labels ('CHARACTER: Frank Mey', 'SIDE PROFILE', 'DETAIL', 'EXPRESSIONS', etc.) are template text, not part of the character — acceptable per instructions."
+  ],
+  "panels": [
+    "Back view: hair color/pattern is consistent but slightly less saturated magenta at the nape compared to the fuller magenta seen in the approved side/back reference; minor drift only.",
+    "Joyful expression panel: smile slightly widens lower face, making it marginally less narrow than other panels — monitor for drift toward a less angular jaw.",
+    "Mole detail (rule 4) is not sharply confirmable at this resolution in any panel — recommend a clearer close-up for QA in future sheets."
+  ],
+  "overall": {
+    "score": 8,
+    "verdict": "The sheet is highly consistent with the approved Frank Mey reference in face structure, hair, stubble, and outfit, with only minor uncertainty around the mole's visibility and slight softening of facial narrowness in the smiling expression.",
+    "top_fixes": [
+      "Include a sharper, well-lit close-up confirming the small mole on the left cheek beside the nose.",
+      "Keep jaw/cheek width consistently narrow even in the 'Joyful' smiling expression to avoid drift toward a fuller face.",
+      "Ensure back-view hair saturation matches the deeper magenta side tone seen in the approved reference for full consistency."
+    ]
+  },
+  "label": "frank-4-v2-c2",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/sheets/frank-mey/4-views-details-emotions-v2-c2.jpg",
+  "character": "Frank Mey",
+  "tiles": [
+    "left half",
+    "right half"
+  ]
+}

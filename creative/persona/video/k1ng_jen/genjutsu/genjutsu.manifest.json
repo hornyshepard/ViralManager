@@ -1,0 +1,44 @@
+{
+  "outputs": [
+    {
+      "file": "seedance-test-0-5.mp4",
+      "route": "depth silhouette (Genjustsu idea, silhouette only) + Seedance reference_video",
+      "model": "bytedance/seedance-2.0",
+      "span_s": [
+        0.0,
+        5.0
+      ],
+      "refs": [
+        "face.jpg",
+        "full.jpg",
+        "head.jpg"
+      ],
+      "prompt": "Character swap of the reference video. Recreate the reference video exactly: the same location (a wet parking lot in heavy rain next to a beige warehouse wall with red vertical stripes, green trees and an overcast sky), the same light, the same camera angle and handheld camera movement, the same timing. The coloured depth silhouette in the reference video is only a guide for one person's body and movements: in its place, Frank Mey, the man in the reference images, dances with exactly the same body movements, arm swings, knee lifts and steps, from the very first frame. The coloured silhouette, its colours and its dark outline disappear completely; nothing of them stays. Frank Mey is a real, ordinary European man of about 25 with a normal, slim build, 178 cm tall: a narrow face, a long prominent nose with a strong straight bridge, straight natural brown eyebrows, dark brown eyes, light natural stubble, a small mole on his left cheek beside the nose, fair skin, and a very short buzzcut dyed a natural dusty pink, deeper magenta at the sides, with a high straight hairline. He wears a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, worn open over a plain white crew-neck T-shirt, washed black baggy jeans and chunky white leather sneakers. He laughs with a big open smile while he dances, and he is wet from the rain. A real phone video: natural motion and body physics, realistic hands with five fingers, real rain. No text, no captions, no music, no other people.",
+      "estimate_usd": 1.86,
+      "output_sha256": "1674ab4a466a4fe9a13de407bb65c431a1f07aa54f1acafe6556d973eee85ba2",
+      "seconds": 247,
+      "is_ai": true,
+      "human_review": "pending"
+    },
+    {
+      "file": "seedance-part-5-9.mp4",
+      "route": "depth silhouette (Genjustsu idea, silhouette only) + Seedance reference_video",
+      "model": "bytedance/seedance-2.0",
+      "span_s": [
+        5.0,
+        9.0
+      ],
+      "refs": [
+        "face.jpg",
+        "full.jpg",
+        "head.jpg"
+      ],
+      "prompt": "Character swap of the reference video. Recreate the reference video exactly: the same location (a wet parking lot in heavy rain next to a beige warehouse wall with red vertical stripes, green trees and an overcast sky), the same light, the same camera angle and handheld camera movement, the same timing. The coloured depth silhouette in the reference video is only a guide for one person's body and movements: in its place, Frank Mey, the man in the reference images, dances with exactly the same body movements, arm swings, knee lifts and steps, from the very first frame. The coloured silhouette, its colours and its dark outline disappear completely; nothing of them stays. Frank Mey is a real, ordinary European man of about 25 with a normal, slim build, 178 cm tall: a narrow face, a long prominent nose with a strong straight bridge, straight natural brown eyebrows, dark brown eyes, light natural stubble, a small mole on his left cheek beside the nose, fair skin, and a very short buzzcut dyed a natural dusty pink, deeper magenta at the sides, with a high straight hairline. He wears a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, worn open over a plain white crew-neck T-shirt, washed black baggy jeans and chunky white leather sneakers. He laughs with a big open smile while he dances, and he is wet from the rain. A real phone video: natural motion and body physics, realistic hands with five fingers, real rain. No text, no captions, no music, no other people.",
+      "estimate_usd": 1.49,
+      "output_sha256": "afbe17a767ff217bf8a6198a90bb785efa8b499b04380d7885ac2927d462f6f8",
+      "seconds": 222,
+      "is_ai": true,
+      "human_review": "pending"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "identity": {
+    "score": 8,
+    "same_person_as_reference": true,
+    "notes": "Overall facial structure, long straight-bridged nose, dark brown eyes, fair skin, slim build and age read consistent with the reference. Hair colour and cut (very short dusty-pink buzzcut, deeper magenta toward the sides) matches well across all panels. Some expression-panel close-ups (e.g. CONTEMPLATIVE, CONFIDENT) show a slightly fuller/rounder jaw and cheek area than the narrow, angular face in the reference, which is a minor drift toward a more generic look."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "UNSURE",
+      "evidence": "Main portrait and FRONT/SIDE views keep the narrow face and prominent straight nose, but a couple of expression panels (CONTEMPLATIVE, CONFIDENT) read as slightly wider/rounder-jawed than the reference."
+    },
+    {
+      "n": 2,
+      "status": "PASS",
+      "evidence": "Buzzcut is very short with dusty-pink top and deeper magenta sides, consistent in main portrait, all 5 view panels, expression panels and lighting panels."
+    },
+    {
+      "n": 3,
+      "status": "PASS",
+      "evidence": "Light stubble visible on jaw/chin in main portrait, CALM, INTENSE, CONTEMPLATIVE and lighting panels."
+    },
+    {
+      "n": 4,
+      "status": "PASS",
+      "evidence": "Small dark mole visible beside the nose/upper cheek in main portrait, CALM, INTENSE and CONTEMPLATIVE panels, placed consistently in the same spot across shots."
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Pale-blue zip-up jacket with small stand-up collar, open over white tee, shown in main portrait and FRONT VIEW (Panel 01), matching from the first frame."
+    },
+    {
+      "n": 6,
+      "status": "PASS",
+      "evidence": "Neutral, calm, unglamorous expression and pose throughout (CALM, main portrait, lighting panels); reads as an ordinary person rather than a styled subject."
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "CLEAN",
+      "evidence": "Jacket has a stand-up collar with no lapels in all views (Panel 01, Panel 04 flat-lay); no shirt collar or overshirt substitution seen."
+    },
+    {
+      "n": 2,
+      "status": "NOT_VISIBLE",
+      "evidence": "This is a static character sheet, not a video, so first-frame clothing-swap cannot be judged."
+    },
+    {
+      "n": 3,
+      "status": "CLEAN",
+      "evidence": "Hair colour swatches read Dusty Pink #A55C5B and Magenta Shadow #7A2C2B (Panel 06); rendered hair in all shots is muted/dusty, not neon or hot-pink."
+    },
+    {
+      "n": 4,
+      "status": "UNSURE",
+      "evidence": "A"
+    }
+  ],
+  "label": "frank-5-v2-c1",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/sheets/frank-mey/5-character-board-v2-c1.jpg",
+  "character": "Frank Mey",
+  "tiles": [
+    "top third",
+    "middle third",
+    "bottom third"
+  ]
+}

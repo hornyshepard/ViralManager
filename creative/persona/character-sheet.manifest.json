@@ -1,0 +1,22 @@
+{
+  "outputs": [
+    {
+      "file": "character-sheet-raw.jpg",
+      "provider": "cloudflare-workers-ai",
+      "model": "google/nano-banana-pro",
+      "aspect": "16:9",
+      "size": "4K",
+      "refs": [
+        "pink-hair-man-v5.jpg",
+        "pink-hair-man-pic2b.jpg",
+        "pink-hair-man-pic2a.jpg"
+      ],
+      "prompt": "Create a character model sheet, in landscape 16:9, of the SAME man shown in the three reference images: the same face (a rather short face, a longer prominent nose with a strong bridge, soft blurred out-of-focus features), the same bright hot-pink buzzcut, the same pale-blue boxy jacket with a collar of two triangles, the same plain white tee, the same dark grey baggy trousers and the same chunky white sneakers. Draw the sheet in the exact painting style of the reference images.\n\nSTYLE. A character from an early-2000s PlayStation 2 era game, painted as a flat airbrushed picture on canvas. The outline is made only of straight lines, with no curves. The body is built from very few large flat pieces; the arms are separate segments. Hands are blocks: the fingers are flat strips glued together like a mitten, with no separate fingers and no fingernails. The clothes are rigid flat shells with no folds, no seams, no pockets and no buttons. The proportions are slightly off in the way of a model made from a few pieces: thin arms, big blocky hands, a smallish head. Hard edges exist only on the outline; inside every shape the colour melts smoothly like an airbrush gradient, and the facets are not painted in different colours. There are NO drawn outlines or stroke lines. The light is flat with no clear source and no shadow on the floor. White areas glow slightly and melt into haze; dark edges have a faint blue fringe. The skin is warm light beige in a single tone with soft warm-brown shadows, never grey. The faces are soft and out of focus: the eyes are two soft dark smudges with no whites, no irises and no eyelashes, the eyebrows soft smoky stripes, the mouth a soft smudge; nothing else on the face: no stubble, no streaks, no stains, no marks.\n\nBACKGROUND. One single perfectly flat warm light grey (#E4E1DA) across the whole sheet. No floor, no shadows, no frame, no panels, no lines, no grid, and absolutely no text, letters, numbers, labels or arrows anywhere.\n\nLAYOUT. Top row, about 62% of the height: four full-body standing views of him, all exactly the same height, evenly spaced from left to right: front view, three-quarter front view, side profile facing right, back view (the back of the pink buzzcut, the back of the jacket and the back of the trousers). In all four he stands rigid and relaxed, arms hanging down as separate segments ending in block mitten hands, with a calm blank face. Bottom row, about 38% of the height. On the left half: six hand studies in a 3 by 2 grid, each a block mitten hand with a bit of pale-blue sleeve cuff: an open flat hand, a closed fist, a pointing index finger, a thumbs-up, a flat raised hand waving, and a hand with the palm turned up. On the right half: six head studies in a 3 by 2 grid, all the same man with the same soft blurred face, showing: neutral blank (his default), slightly sad, puzzled (one eyebrow higher), frowning, surprised (mouth a little open, eyebrows raised), and a very faint smile. The emotion is shown only by the eyebrows, the mouth and a slight head tilt, never by sharp details; the eyes stay two soft dark smudges.\n\nAVOID: cartoon, Pixar, anime, mascot, doll, mannequin, vector illustration; modern low-poly art with differently coloured facets; any drawn outline; sharp detailed eyes, eyelashes, pores; smooth curved outlines; cinematic lighting, dramatic shadows; jewellery; any text, logos, watermark, labels or frame.",
+      "prompt_sha256": "2f21457971194c93af6f86bfa5030aa61665fe57d3a966c51c2d9e72a8786954",
+      "output_sha256": "72d21e6a1dd0bea1ed360d37bbba470b1aea112fc19b1aeaa125b2e6f897edc5",
+      "seconds": 94,
+      "is_ai": true,
+      "human_review": "pending"
+    }
+  ]
+}

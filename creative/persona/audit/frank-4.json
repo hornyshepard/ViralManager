@@ -1,0 +1,101 @@
+{
+  "identity": {
+    "score": 9,
+    "same_person_as_reference": true,
+    "notes": "Narrow face, long straight-bridged nose, dark brown eyes, fair skin, and apparent age (~25) match the reference across all views (front, profile, back). Hair is a short buzzcut with dusty-pink crown fading to deeper magenta at the sides/nape, consistent with the approved look. Light stubble is present in all facial views. No signs of a wider/rounder 'model' face or altered bone structure."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "PASS",
+      "evidence": "Narrow face and long nose with straight bridge visible in both front and profile views in the left-half crop."
+    },
+    {
+      "n": 2,
+      "status": "PASS",
+      "evidence": "Buzzcut is dusty pink on top, deepening to magenta at temple (profile) and nape (back view)."
+    },
+    {
+      "n": 3,
+      "status": "PASS",
+      "evidence": "Visible light stubble on jaw/cheeks in front and profile close-ups."
+    },
+    {
+      "n": 4,
+      "status": "PASS",
+      "evidence": "Small mole visible on his left cheek beside the nose in the front view and in all four expression thumbnails."
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Pale-blue zip-up jacket with small stand-up collar, open over white tee, shown consistently in profile, front, and back views, including the leftmost 'first frame'."
+    },
+    {
+      "n": 6,
+      "status": "PASS",
+      "evidence": "Neutral, calm expression in main views; expression panel shows ordinary, unforced emotions (curious, concerned, joyful, stern)."
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "CLEAN",
+      "evidence": "Collar is a small stand-up zip-up style, no lapels or shirt collar present."
+    },
+    {
+      "n": 2,
+      "status": "CLEAN",
+      "evidence": "Same jacket/tee combo maintained in every panel, no clothing swap."
+    },
+    {
+      "n": 3,
+      "status": "CLEAN",
+      "evidence": "Hair reads as muted dusty pink/magenta, not neon or hot-pink."
+    },
+    {
+      "n": 4,
+      "status": "CLEAN",
+      "evidence": "Face retains distinct, slightly asymmetric, narrow features rather than a generic model look."
+    },
+    {
+      "n": 5,
+      "status": "CLEAN",
+      "evidence": "No sunglasses, rings, watches, or jewelry visible in any panel."
+    },
+    {
+      "n": 6,
+      "status": "CLEAN",
+      "evidence": "Hand detail shows short, unpainted, natural nails."
+    },
+    {
+      "n": 7,
+      "status": "CLEAN",
+      "evidence": "No logos, prints, or text visible on jacket or shirt."
+    }
+  ],
+  "not_our_character": [],
+  "panels": [
+    "Profile view: consistent with reference, magenta fade visible at hairline.",
+    "Front view: consistent, mole and stubble correctly placed.",
+    "Back view: hair color gradient correctly shown, magenta at nape.",
+    "Detail (collar): correctly shows stand-up collar and zipper, no lapel.",
+    "Detail (hand): clean, natural nails, no jewelry.",
+    "Expressions: all four maintain consistent face structure, hair, and mole placement."
+  ],
+  "overall": {
+    "score": 9,
+    "verdict": "The sheet is highly consistent with the approved reference in face structure, hair color/cut, stubble, mole placement, and outfit across all panels.",
+    "top_fixes": [
+      "Ensure full-body/build shots are included in future sheets to verify slim 178cm build.",
+      "Confirm hairline straightness matches reference's high straight line, especially in 3/4 or back views.",
+      "Maintain lighting consistency across panels to avoid slight tonal shifts in hair color (some panels appear slightly cooler/pinker than others)."
+    ]
+  },
+  "label": "frank-4",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/sheets/frank-mey/4-views-details-emotions.jpg",
+  "character": "Frank Mey",
+  "tiles": [
+    "left half",
+    "right half"
+  ]
+}

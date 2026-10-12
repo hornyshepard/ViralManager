@@ -1,0 +1,120 @@
+{
+  "identity": {
+    "score": 8,
+    "same_person_as_reference": true,
+    "notes": "Pentagon face, pointed chin, long straight-bridged nose, soft smudge eyes, warm beige skin, hot-pink/magenta buzzcut, and young smooth build all match the reference across the front, profile, and back views. The 'joyful' and 'curious' expression tiles introduce an open mouth with faint teeth suggestion, which is not present in the approved reference and drifts from the 'soft closed mouth' / blank baseline."
+  },
+  "must_keep": [
+    {
+      "n": 1,
+      "status": "PASS",
+      "evidence": "Front and 3/4 views show the short pentagon face with pointed chin, consistent width/height."
+    },
+    {
+      "n": 2,
+      "status": "PASS",
+      "evidence": "Profile view shows a long nose with a strong straight bridge, lightly blurred but shape-retaining."
+    },
+    {
+      "n": 3,
+      "status": "PASS",
+      "evidence": "All head views show eyes as soft dark smudges with no whites or irises."
+    },
+    {
+      "n": 4,
+      "status": "PASS",
+      "evidence": "Buzzcut is a single pink-to-magenta gradient cap in front, profile, and back views, one colour family throughout."
+    },
+    {
+      "n": 5,
+      "status": "PASS",
+      "evidence": "Jacket collar detail panel confirms two-triangle standing collar, jacket open over glowing white tee."
+    },
+    {
+      "n": 6,
+      "status": "UNSURE",
+      "evidence": "Mitten hand detail shows a fused block with a separate thumb, but shallow grooves between fingers look slightly deeper/more defined than the approved reference, bordering on separated digits."
+    },
+    {
+      "n": 7,
+      "status": "FAIL",
+      "evidence": "The 'joyful' and 'curious' expression tiles show an open mouth, breaking from the calm/blank closed-mouth baseline defined for the character."
+    }
+  ],
+  "never": [
+    {
+      "n": 1,
+      "status": "CLEAN",
+      "evidence": "No cartoon/mascot styling; faces and body remain in the flat airbrushed PS2 style."
+    },
+    {
+      "n": 2,
+      "status": "CLEAN",
+      "evidence": "Hair remains single pink/magenta tonal family in all views, no multi-coloured facets."
+    },
+    {
+      "n": 3,
+      "status": "CLEAN",
+      "evidence": "No hard dark outlines visible; edges show soft blue fringe consistent with style."
+    },
+    {
+      "n": 4,
+      "status": "CLEAN",
+      "evidence": "Face proportions remain short and pentagon-shaped, not elongated."
+    },
+    {
+      "n": 5,
+      "status": "UNSURE",
+      "evidence": "Mitten hand detail shows finger-like grooves that could be read as near-separate fingers; thumb correctly separate."
+    },
+    {
+      "n": 6,
+      "status": "VIOLATION",
+      "evidence": "'Joyful' expression tile shows a smiling mouth with implied teeth, introducing a sharper facial detail not permitted (closed mouth required)."
+    },
+    {
+      "n": 7,
+      "status": "CLEAN",
+      "evidence": "Skin tone remains warm beige with no grey shadowing visible across panels."
+    },
+    {
+      "n": 8,
+      "status": "CLEAN",
+      "evidence": "Jacket and collar remain plain blocks with no seams, buttons, or folds visible in main or detail views."
+    },
+    {
+      "n": 9,
+      "status": "CLEAN",
+      "evidence": "No jewellery, glasses, or watch visible on any view."
+    },
+    {
+      "n": 10,
+      "status": "CLEAN",
+      "evidence": "No logos or text appear on the character or clothing; only sheet labels are present."
+    }
+  ],
+  "not_our_character": [
+    "Sheet labels and layout text ('CHARACTER: Fred May', 'VIEWS', 'DETAIL', 'EXPRESSIONS', etc.) are part of the reference sheet format, not the character, and are acceptable."
+  ],
+  "panels": [
+    "Expression panel 'JOYFUL': open/smiling mouth deviates from the required soft closed mouth baseline.",
+    "Expression panel 'CURIOUS': mouth appears slightly open, inconsistent with the calm/blank closed-mouth requirement.",
+    "Mitten hand detail: finger grooves are slightly more pronounced than the approved reference's smoother mitten block."
+  ],
+  "overall": {
+    "score": 7,
+    "verdict": "The sheet is largely consistent with the approved Fred May design in face, hair, nose, outfit, and style, but the joyful/curious expressions break the required closed-mouth, blank-expression baseline and the mitten hand shows slightly over-defined finger grooves.",
+    "top_fixes": [
+      "Keep the mouth closed and neutral in all expression variants, including joyful and curious, to match the calm/blank baseline.",
+      "Soften the finger grooves on the mitten hand so it reads clearly as one fused block, not segmented fingers.",
+      "Double-check expression tiles for any emerging eye detail (e.g., sharper eyes in 'stern') to keep the soft dark smudge look consistent."
+    ]
+  },
+  "label": "fred-4-v2-c2",
+  "image": "/Users/dumitrubabara/Downloads/ViralManager/creative/persona/sheets/fred-may/4-views-details-emotions-v2-c2.jpg",
+  "character": "Fred May",
+  "tiles": [
+    "left half",
+    "right half"
+  ]
+}
