@@ -31,6 +31,7 @@ import { readySection, hooksForm } from './batch.js';
 import { active as queueActive } from '../lib/batch.js';
 import * as lookChoice from '../lib/look-choice.js';
 import { LOOKS, GROUPS, BACKGROUNDS, pickerLooks, pieceLook, isLook, look as lookNamed } from '../lib/text-looks.js';
+import { beforePayingView } from './method.js';
 
 export const productions = Router();
 // Back to a page with a message; a #part of the address stays after the message.
@@ -270,7 +271,7 @@ function outputsView(p) {
 // The pictures of a video made in two steps (lib/production.js), waiting for the team's yes before any clip is paid:
 // each first frame with its shot, the hints on them, what was paid and what the clips cost, and the two answers.
 // Approving a spend works as on "Generate the video": Dumitru, logged in with his own password.
-function picturesCard(p, { admin, own, hints }) {
+function picturesCard(p, { admin, own, hints, before = [] }) {
   const rec = json(p.pictures, null);
   if (p.status !== 'pictures' || !rec?.frames?.length) return '';
   const sc = json(p.script, null);
@@ -278,7 +279,7 @@ function picturesCard(p, { admin, own, hints }) {
   const plan = production.stepPlan(p);
   const keptClips = Object.keys(plan.kept).filter(k => k.startsWith('shot-')).length;
   const redo = production.stepPlan(p, { redo: true }).usd.pictures;
-  const all = [...(rec.hints || []), ...hints];
+  const all = [...(rec.hints || []), ...hints, ...before];
   return html`<section class="card" id="pictures"><div class="card-head"><h2>The pictures</h2>
       <span class="pill ${all.length ? 'warn' : 'ok'}">${all.length ? `${all.length} hint${all.length > 1 ? 's' : ''}` : 'clear'}</span></div>
     <p>Each shot's first frame, before any clip is paid. Paid so far: <b>${usd(p.paid_usd || 0)}</b>. The clips: about <b>${usd(p.estimate_usd)}</b>
@@ -287,6 +288,7 @@ function picturesCard(p, { admin, own, hints }) {
       <img src="/productions/${p.id}/pictures/${f.n}" width="${f.width || 1080}" height="${f.height || 1920}" alt="Picture ${f.n}: the first frame of shot ${f.n}" loading="lazy">
       <figcaption class="small">Shot ${f.n}${s ? ` · ${s.start}–${s.end} s` : ''}${f.faces?.length ? html` · <span class="muted">${f.faces.length} face${f.faces.length > 1 ? 's' : ''}</span>` : ''}</figcaption></figure></li>`; })}</ol>
     ${rec.hints?.length ? html`<ul class="small">${rec.hints.map(h => html`<li>${h.what} <span class="muted">Fix: ${h.fix}</span></li>`)}</ul>` : ''}
+    ${beforePayingView(before, 'clips')}
     ${hints.length ? html`<p class="small"><a href="#layout">The layout check below</a> has ${hints.length} hint${hints.length > 1 ? 's' : ''} on where the words land on these pictures.</p>` : ''}
     ${all.length ? html`<p class="small muted">Technical hints: fix them, or make the clips anyway. You decide.</p>` : ''}
     ${!admin ? html`<p class="muted">Dumitru approves the spend and makes the clips.</p>`
@@ -532,7 +534,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
   const ad = json(p.brief, null);
   const sc = json(p.script, null);
   const overlay = json(p.overlay, null);
-  const { blocking, warnings } = production.checks(p);
+  const { blocking, warnings, beforePaying } = production.checks(p);
   const est = sc ? production.estimate(sc, { voice: p.voice_id }) : null;
   // What the next generation pays, step by step, and what it keeps from earlier builds (lib/production.js stepPlan).
   const next = p.kind === 'generate' && sc ? production.stepPlan(p) : null;
@@ -558,7 +560,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
         ? 'The engine checks it every few seconds and exports the video once Hypit has finished it. Nothing new is paid.'
         : p.step === 'pictures' ? 'The first frames come first, about half a minute each. They show here before any clip is paid.'
         : 'A video takes about 2 minutes per shot: the first frames, then the clips one at a time, then a local render.'}</p>` : ''}</section>` : ''}
-    ${picturesCard(p, { admin, own: req.session.via === 'own', hints })}
+    ${picturesCard(p, { admin, own: req.session.via === 'own', hints, before: beforePaying })}
     ${outputsView(p)}
     ${lookCard(p)}
     ${layersCard(p)}
@@ -580,6 +582,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
       ${sc && ['draft', 'error'].includes(p.status) && !waiting && p.script_status === 'done' ? html`<section class="card"><h2>Generate the video</h2>
         <p>About <b>${usd(est.usd)}</b> on Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video with its own sound (Seedance 2.0 Mini at 720p, ${usd(production.RATES.second)}/s; Cloudflare lists no extra charge for the sound; every shot is paid for at least ${shotlist.BILLED_MIN} s)${est.characters ? html`, and a voice of ${est.characters} characters (${p.voice_id}, inworld/tts-2, ${voiceCost(est.voiceUsd)})` : ''}. It renders at 1080×1920.
           This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} cap.</p>
+        ${beforePayingView(beforePaying, 'pictures')}
         <p>Two steps: the first frames now, <b>${usd(next.usd.pictures)}</b>; you see them here, then the clips, <b>${usd(next.usd.clips)}</b>, only after your yes.${kept ? ` ${kept} picture${kept > 1 ? 's' : ''} or clip${kept > 1 ? 's' : ''} from the last attempt ${kept > 1 ? 'are' : 'is'} kept and not paid again.` : ''}</p>
         ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
         : !admin ? html`<p class="muted">Dumitru approves the spend and starts it.</p>`
@@ -588,7 +591,8 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
         : html`<form method="post" action="/productions/${p.id}/generate" class="stack">
             ${endClip.current() ? html`<label class="check"><input type="checkbox" name="end_clip" value="1" ${production.wantsEndClip(p) ? raw('checked') : ''}> Add the brand end clip (${endClip.current().duration} s, no extra charge)</label>
               <input type="hidden" name="end_clip_box" value="1">` : ''}
-            <label class="check"><input type="checkbox" name="confirm" value="1" required> ${hints.length ? html`Use anyway, with the ${hints.length} layout hint${hints.length > 1 ? 's' : ''} above: ` : ''}I approve spending about ${usd(next.usd.pictures)} on the pictures from the Cloudflare credits</label>
+            <label class="check"><input type="checkbox" name="confirm" value="1" required> ${beforePaying.length ? html`Use anyway, with the ${beforePaying.length + hints.length} hints above: `
+              : hints.length ? html`Use anyway, with the ${hints.length} layout hint${hints.length > 1 ? 's' : ''} above: ` : ''}I approve spending about ${usd(next.usd.pictures)} on the pictures from the Cloudflare credits</label>
             <button class="primary">Make the pictures</button></form>`}
         <p class="small muted">No automatic retries: a failed shot is reported, and a new attempt pays only for what did not come back.</p></section>` : ''}` : html`
       <section class="card"><h2>${p.kind === 'variant' ? 'The footage and the new words' : production.sourceLabel(p)}</h2>

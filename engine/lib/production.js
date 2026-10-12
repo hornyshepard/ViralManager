@@ -44,6 +44,7 @@ import { FONT_FILES, isLook, pieceLook } from './text-looks.js';
 import * as layout from './layout.js';
 import * as textcheck from './textcheck.js';
 import * as characters from './characters.js';
+import * as methodChecks from './method-checks.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -343,17 +344,27 @@ export function characterIssues(sc) {
 export const characterIds = p => [...new Set((json(p?.script, null)?.locked?.cast || []).filter(x => x.character).map(x => x.character))];
 
 // What stops a paid generation (the shot list and the mascot choice), and what only warns: the copy checks, and the
-// realism checks of the shot list (lib/shots.js realism, creative/4-create/create-shot-realism.md).
+// realism checks of the shot list (lib/shots.js realism, creative/4-create/create-shot-realism.md). `beforePaying` is the
+// list for the pay steps, with the method notes (below).
 export function checks(p) {
   const sc = json(p.script, null);
-  if (!sc) return { blocking: [], warnings: [] };
+  if (!sc) return { blocking: [], warnings: [], beforePaying: [] };
   const blocking = sc.locked ? shotlist.issues(sc) : ['no shot list: write it again'];
   const blob = sc.locked?.cast?.some(c => c.mascot);
   if (!p.mascot && blob) blocking.push('BLOB appears though the mascot is off: write it again');
   if (p.mascot && sc.locked && !blob) blocking.push('the mascot is on but BLOB is in no shot: write it again');
   blocking.push(...characterIssues(sc));
   const warnings = [...scriptIssues(sc).filter(x => !blocking.includes(x)), ...shotlist.realism(sc)];
-  return { blocking, warnings };
+  return { blocking, warnings, beforePaying: beforePaying(sc) };
+}
+// What may make a paid picture or clip come back wrong, shown where the spend is approved, each with the method note
+// that explains it (lib/method-checks.js): the realism checks of the shot list, then the method's own (equipment drawn
+// as an object, someone talking in a silent clip, a fade, a line said twice, seconds paid and cut away). The copy checks
+// stay with the words: the words are typeset afterwards, for free. None of them blocks: the team decides.
+export function beforePaying(sc) {
+  if (!sc?.locked) return [];
+  return [...shotlist.realism(sc).map(text => ({ text, note: methodChecks.explain(text), kind: 'warning' })),
+    ...methodChecks.check(sc, { rate: RATES.second })];
 }
 
 // ---------------------------------------------------------------- the build in two steps (PLAN-PRODUCTIE.md 1.5)

@@ -252,7 +252,8 @@ const keptOf = s => {
   return { anchor: anchors.every(Boolean), anchors: anchors.map(Boolean), parts: Object.fromEntries(keptParts(s, parts, anchors).map((f, k) => [k + 1, Boolean(f)])) };
 };
 // The estimate of a swap, with the length of the prompt its model gets (`prompt_chars`), and a warning above PROMPT_WARN
-// for a video model. The photo's prompt is the full sheet on purpose: no warning there.
+// for a video model, with the method note that explains it (`prompt_note`, routes/method.js why). The photo's prompt is
+// the full sheet on purpose: no warning there.
 export function estimateOf(s) {
   const est = estimate(s.route, { duration: Number(json(s.meta, {})?.duration_kept) || 0, cuts: json(s.cuts, []) || [], kept: keptOf(s) });
   return { ...est, ...promptSize(s) };
@@ -260,12 +261,13 @@ export function estimateOf(s) {
 export function promptSize(s) {
   const c = characters.get(s?.character_id);
   const plan = json(s?.plan, null);
-  if (!c || !plan || !s.route) return { prompt_chars: null, prompt_for: null, prompt_limit: PROMPT_WARN, prompt_warning: null };
+  if (!c || !plan || !s.route) return { prompt_chars: null, prompt_for: null, prompt_limit: PROMPT_WARN, prompt_warning: null, prompt_note: null };
   const [model, text] = s.route === 'seedance' ? ['Seedance', seedancePrompt(c, plan)] : s.route === 'photo' ? ['Nano Banana', framePrompt(c, plan, { medium: 'photo', refs: refsFor(c, 'photo').length })]
     : ['Pruna', videoInstruction(c, plan, s.route)];
   const over = s.route !== 'photo' && text.length > PROMPT_WARN;
   return { prompt_chars: text.length, prompt_for: model, prompt_limit: PROMPT_WARN,
-    prompt_warning: over ? `The prompt for ${model} is ${text.length.toLocaleString('en-US')} characters. Above about ${PROMPT_WARN.toLocaleString('en-US')} a video model drops details: on 11 Oct Fred lost his PS2 look and a dancer kept his own shirt.` : null };
+    prompt_warning: over ? `The prompt for ${model} is ${text.length.toLocaleString('en-US')} characters. Above about ${PROMPT_WARN.toLocaleString('en-US')} a video model drops details: on 11 Oct Fred lost his PS2 look and a dancer kept his own shirt.` : null,
+    prompt_note: over ? 'prompt-size-by-job' : null };
 }
 
 // Every paid call is on its row (`calls`): what it was for, its model, its price and how it ended. This month's count for
