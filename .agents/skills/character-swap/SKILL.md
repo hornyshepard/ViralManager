@@ -58,6 +58,19 @@ Two modes, same price (0.03 USD/s at 720p):
 - For the anchor, say the camera distance and "whole body visible down to the sneakers", or he comes out too big.
   In rain or snow skip `composite_frame.py`: the drops differ in every frame and the mask covers everything.
 
+Learned on the window reel (14 Oct 2026, `creative/persona/video/ig-DeRetcutC5s/`, 0.90 USD):
+- **A camera move (zoom, drift) or a prop change: stabilise, animate, put back.** `p-video-animate` starts from the
+  anchor's framing and adds its own slow push-in, so the source's zoom from the building was lost. Stabilise the shot to
+  the anchor's framing (`track.py`), animate that, register each model frame back (ECC on the wall and frame, 0.92-0.99),
+  and paste it only inside the area that changes (the window glass) of each original frame (`composite.py`). The building,
+  the zoom and the drift stay the source's pixels; the anchor can change props (shawarma instead of a salad).
+- **`p-video-replace` with a prop change in the instruction invented a new close-up room**, no zoom, no window. Use
+  animate with an anchor that already shows the props.
+- **Logos and end cards are local**, never generated: the brand face from `engine/public/feedme/face.svg`, printed into
+  the bag (multiply) and hidden where the curtain or an arm passes; a flat overlay end card is painted out (inpaint) and
+  redrawn with the same timing (`bag.py`, `card.py`).
+- A colour fit with gain and offset, read on a dim wall, turned a white curtain cyan; a per-channel multiplier did not.
+
 Learned on the dance (8 Oct 2026), each one cost a retry:
 - **Say "from the very first frame"** and describe the outfit exactly (for the pink-buzzcut man: short pale-blue
   zip-up jacket with a small stand-up collar and no lapels, open over a white crew-neck tee). Otherwise the first
