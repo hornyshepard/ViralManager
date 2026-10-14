@@ -1,0 +1,70 @@
+{
+  "calls": [
+    {
+      "file": "anchor-v1.jpg",
+      "model": "google/nano-banana-pro",
+      "step": "anchor",
+      "frame": 48,
+      "refs": [
+        "face.jpg",
+        "full.jpg"
+      ],
+      "usd_estimate": 0.15,
+      "prompt": "Edit the FIRST image, a real frame from a phone video: a lit apartment window at dusk filmed from across the street; inside, a young woman sits at a wooden table eating, a wine bottle and a glass of red wine on her left, a paper delivery bag on her right. Replace ONLY the young woman with the man shown in the SECOND and THIRD images, real photographs of the same man, our character Frank Mey. Everything else stays pixel for pixel as it is in the first image: the window frame, the wall, the curtain, the table, the wine bottle, the glass, the lamp, the colours and the exposure. The camera does not move and does not zoom. Do not add anything at the edges. Where her body or hair covered the background, show the background behind it.\n\nTHREE CHANGES ON THE TABLE. (1) Instead of the fork with salad, he holds a shawarma wrap: a rolled flatbread wrapped in white paper at the bottom, chicken, white sauce, tomato and cabbage showing at the open top in his right hand, at the same height and place where her hand holds the fork. (2) The salad bowl is gone: in its place a sheet of white wrapping paper lies flat on the table. (3) The paper delivery bag stays exactly where it is, the same size and shape, the same kraft-paper colour and handles, but its front is completely blank: no letters, no logo, no print.\n\nFRAMING AND POSE. He takes exactly her place and size in the frame, sitting at the table facing the window, head slightly down, eyes on the food, calm and a bit blank. The camera is as far away as in the original.\n\nTHE MAN, exactly as in the second and third images: Frank Mey is a real, ordinary European man of about 25 with a normal, slim build, a narrow face, a long prominent nose with a strong straight bridge, straight natural brown eyebrows, dark brown eyes, light natural stubble, a small mole on his left cheek beside the nose, fair skin, and a very short buzzcut dyed a natural dusty pink, deeper magenta at the sides, with a high straight hairline. He wears a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, worn open over a plain white crew-neck T-shirt, and washed black baggy jeans. A calm, ordinary young man, like someone filmed on a phone. No lapels, no shirt collar, no overshirt; no neon or hot-pink hair; not a model face; no jewellery, rings or watch; no logos or prints on his clothes.\n\nHANDS. Natural male hands with short, clean, unpainted nails.\n\nLIGHT. The picture keeps exactly the warm lamp light, colour and exposure of the original. He is lit exactly as she was, by the same warm room light. The same camera noise and softness. He must not look brighter or sharper than the room.\n\nAVOID: studio lighting, a wider view, a smaller or bigger person, any text or logo on the bag, a fork, a salad bowl, the plain backgrounds of the reference photos, painted nails, jewellery, captions, watermark.",
+      "output_sha256": "dbabb4252519fc4dcf2df3c0889dfa419e211ad633bbab2d6b9a04ea61167e7a",
+      "seconds": 38,
+      "is_ai": true,
+      "human_review": "pending"
+    },
+    {
+      "file": "pruna-replace-v1.mp4",
+      "model": "pruna/p-video-replace",
+      "step": "video replace",
+      "source": "shot1.mp4",
+      "refs": [
+        "face.jpg",
+        "full.jpg",
+        "waist.jpg"
+      ],
+      "usd_estimate": 0.25,
+      "instruction": "Replace the young woman in the video with Frank Mey, the man in the reference images, from the very first frame. Frank Mey is a real, ordinary European man of about 25: a narrow face, a long prominent nose with a strong straight bridge, light natural stubble, a small mole on his left cheek, fair skin, a very short dusty-pink buzzcut, deeper magenta at the sides. From the very first frame he wears a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, open over a plain white crew-neck T-shirt, and nothing of the woman's white tank top, hair bun or shorts stays. No neon pink hair, no jewellery, no watch. Instead of a fork with salad he holds a shawarma wrap in his right hand (a rolled flatbread wrapped in white paper at the bottom, chicken, white sauce, tomato and cabbage showing at the open top) and takes bites from it with the same hand movements; no fork, no salad bowl. Keep every movement, the timing, the camera zoom, the place, the light and the sound exactly as in the source video; at the end he reaches to the right and pulls the curtain closed exactly like she does. The paper bag on the table stays. Only the person and the food change.",
+      "seed": null,
+      "output_sha256": "3cd478c501462aacab25cef3f2e639af02eeb1c6c7e283f1547264b4fa663c40",
+      "seconds": 70,
+      "is_ai": true,
+      "human_review": "pending"
+    },
+    {
+      "file": "pruna-animate-v1.mp4",
+      "model": "pruna/p-video-animate",
+      "step": "video animate",
+      "source": "shot1.mp4",
+      "refs": [
+        "anchor-v1.jpg"
+      ],
+      "usd_estimate": 0.25,
+      "instruction": "Replace the young woman in the video with Frank Mey, the man in the image, from the very first frame. Frank Mey is a real, ordinary European man of about 25: a narrow face, a long prominent nose with a strong straight bridge, light natural stubble, a small mole on his left cheek, fair skin, a very short dusty-pink buzzcut, deeper magenta at the sides. From the very first frame he wears a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, open over a plain white crew-neck T-shirt, and nothing of the woman's white tank top, hair bun or shorts stays. No neon pink hair, no jewellery, no watch. Instead of a fork with salad he holds a shawarma wrap in his right hand (a rolled flatbread wrapped in white paper at the bottom, chicken, white sauce, tomato and cabbage showing at the open top) and takes bites from it with the same hand movements; no fork, no salad bowl. Keep every movement, the timing, the camera zoom, the place, the light and the sound exactly as in the source video; at the end he reaches to the right and pulls the curtain closed exactly like she does. The paper bag on the table stays. Only the person and the food change.",
+      "seed": null,
+      "output_sha256": "a3b474a28cfd1b2b30c4d764f99bf1a2b6de2e97fd25d396839e6efb8a85db43",
+      "seconds": 46,
+      "is_ai": true,
+      "human_review": "pending"
+    },
+    {
+      "file": "pruna-animate-v2.mp4",
+      "model": "pruna/p-video-animate",
+      "step": "video animate",
+      "source": "stab.mp4",
+      "refs": [
+        "anchor-v1.jpg"
+      ],
+      "usd_estimate": 0.25,
+      "instruction": "Replace the young woman in the video with Frank Mey, the man in the image, from the very first frame. Frank Mey is a real, ordinary European man of about 25: a narrow face, a long prominent nose with a strong straight bridge, light natural stubble, a small mole on his left cheek, fair skin, a very short dusty-pink buzzcut, deeper magenta at the sides. From the very first frame he wears a short pale-blue cotton zip-up jacket with a small stand-up collar and no lapels, open over a plain white crew-neck T-shirt, and nothing of the woman's white tank top, hair bun or shorts stays. No neon pink hair, no jewellery, no watch. Instead of a fork with salad he holds a shawarma wrap in his right hand (a rolled flatbread wrapped in white paper at the bottom, chicken, white sauce, tomato and cabbage showing at the open top) and takes bites from it with the same hand movements; no fork, no salad bowl. Keep every movement, the timing, the locked camera, the framing, the place, the light and the sound exactly as in the source video; at the end he reaches to the right and pulls the curtain closed exactly like she does. The paper bag on the table stays. Only the person and the food change.",
+      "seed": null,
+      "output_sha256": "1b7c4b8d536f32223edcd70041fa426ee825be505d992e1c2c892eee13469ba6",
+      "seconds": 47,
+      "is_ai": true,
+      "human_review": "pending"
+    }
+  ]
+}
