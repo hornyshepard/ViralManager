@@ -87,6 +87,89 @@ def graded(reg, gain, off):
     return reg + (fit - reg) * w
 
 
+# The model added a second, armless hand gripping the curtain's edge in the upper pane (the source has only the low
+# hand). Its centre in model pixels, from a magenta-red mask (blue above green, red far above blue: neither the orange
+# wall nor the curtain is), with 191 interpolated and 185/198 extrapolated along the edge.
+UPPER_HAND = {185: (690, 280), 186: (658, 280), 187: (625, 275), 188: (593, 283), 189: (550, 265), 190: (508, 255),
+              191: (452, 254), 192: (397, 252), 193: (320, 250), 194: (255, 250), 195: (205, 248), 196: (160, 262),
+              197: (105, 255), 198: (60, 255)}
+HAND_AXES, HAND_SHIFT = (54, 54), 12
+CURTAIN_FROM, CURTAIN_FULL = 176, 188
+CURTAIN_TINT = np.array([0.87, 0.97, 1.16], np.float32)   # BGR / luminance of the source's curtain, frames 196-199
+CURTAIN_LUM = 130.0
+
+
+def curtain_edge(row, x0, x1):
+    """x of the wall-to-curtain step in a row: the first pixel from the left whose blue reaches its red."""
+    seg = cv2.GaussianBlur(row[x0:x1].astype(np.float32)[None], (9, 1), 0)[0]
+    hit = np.where(seg[:, 0] - seg[:, 2] > -15)[0]
+    return x0 + int(hit[0]) if len(hit) else None
+
+
+def remove_upper_hand(f, centre):
+    """Rebuild the hand's ellipse from the rows just above and below it, each slid sideways so the curtain's slanted
+    edge runs straight through the hole; an inpaint smears wall into curtain and leaves a ghost of the hand."""
+    cx, cy = centre[0] + HAND_SHIFT, centre[1]
+    ax, ay = HAND_AXES
+    hh, ww = f.shape[:2]
+    y0, y1 = max(cy - ay - 4, 0), min(cy + ay + 4, hh - 1)
+    xa, xb = max(cx - ax - 40, 0), min(cx + ax + 40, ww)
+    out = f.astype(np.float32)
+    top, bot = out[y0], out[y1]
+    e0, e1 = curtain_edge(f[y0], xa, xb), curtain_edge(f[y1], xa, xb)
+    if e0 is None or e1 is None:
+        e0 = e1 = 0
+    xs = np.arange(ww, dtype=np.float32)
+    hole = np.zeros((hh, ww), np.uint8)
+    cv2.ellipse(hole, (cx, cy), (ax, ay), 0, 0, 360, 1, -1)
+    a = cv2.GaussianBlur(hole.astype(np.float32), (0, 0), 3)
+    for y in range(y0 + 1, y1):
+        t = (y - y0) / (y1 - y0)
+        e = e0 + (e1 - e0) * t
+        up = np.stack([np.interp(xs - (e - e0), xs, top[:, c]) for c in range(3)], 1)
+        dn = np.stack([np.interp(xs - (e - e1), xs, bot[:, c]) for c in range(3)], 1)
+        fill = up * (1 - t) + dn * t
+        out[y] = out[y] * (1 - a[y, :, None]) + fill * a[y, :, None]
+    # Fingers bleed into the rows the fill reads from; turn what is left of the magenta skin into the curtain's grey.
+    near = cv2.GaussianBlur(cv2.dilate(hole, np.ones((31, 31), np.uint8)).astype(np.float32), (0, 0), 4)[..., None]
+    b, g, r = out[..., 0:1], out[..., 1:2], out[..., 2:3]
+    skin = np.clip((b - g + 4) / 8, 0, 1) * np.clip((r - b - 5) / 15, 0, 1) * near
+    grey = out.mean(2, keepdims=True) * np.array([1.15, 0.94, 0.91], np.float32)
+    out = out * (1 - skin) + grey * skin
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def curtain_mask(col):
+    """On the graded frame the room grade has turned the model's curtain clearly blue, while the wall, the skin and
+    Frank's jacket stay warm. The curtain is drawn in from the right and the upper pane holds nothing else, so its
+    leading edge there also bounds the lower pane, where the room has a few cool specks of its own."""
+    f = col.astype(np.float32)
+    b, r = f[..., 0], f[..., 2]
+    m = np.clip((b - r - 5) / 25, 0, 1) * np.clip((f.mean(2) - 55) / 30, 0, 1)
+    x0, y0, x1, y1 = UPPER
+    cols = (m[y0 + P + 20:y1 + P - 20, x0:x1] > 0.5).mean(0)
+    hit = np.where(cols > 0.3)[0]
+    edge = x0 + int(hit[0]) if len(hit) else x1 - 120
+    keep = np.zeros_like(m)
+    keep[:y1 + P + 22] = 1
+    keep[y1 + P + 22:, max(edge - 160, 0):] = 1
+    m = cv2.dilate(m * cv2.GaussianBlur(keep, (0, 0), 12), np.ones((9, 9), np.uint8))
+    return cv2.GaussianBlur(m, (0, 0), 2)
+
+
+def warm_curtain(col, reg, scale, weight):
+    """The source's curtain is a warm cream lit from inside; the model's is cold white, and the room grade turns it blue."""
+    m = curtain_mask(col)[..., None] * weight
+    lum = reg.astype(np.float32).mean(2, keepdims=True)
+    warm = np.clip(lum * scale * CURTAIN_TINT, 0, 255)
+    col = col * (1 - m) + warm * m
+    # Near the curtain the model renders Frank's hand magenta (blue above green) and the grade makes it purple.
+    b, g, r = col[..., 0], col[..., 1], col[..., 2]
+    skin = np.clip((b - g + 10) / 15, 0, 1) * np.clip((r - b - 10) / 15, 0, 1) * weight
+    col[..., 0] = b - skin * np.maximum(b - 0.8 * g, 0)
+    return col
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("model"); p.add_argument("out")
@@ -98,6 +181,8 @@ def main():
     src = [f for _, f in zip(range(n), frames(SRC))]
     mod = [f for _, f in zip(range(n), frames(a.model))]
     assert len(mod) == n, (len(mod), n)
+    for i, c in UPPER_HAND.items():
+        mod[i] = remove_upper_hand(mod[i], c)
     mh, mw = mod[0].shape[:2]
     em = ecc_mask()
     mask = glass_mask()
@@ -142,12 +227,20 @@ def main():
         chk = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", "24", "-i", "-",
                                 "-vf", "scale=540:960", "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p",
                                 os.path.join(WORK, "registered.mp4")], stdin=subprocess.PIPE)
+    lums = []
+    for j in range(192, n):
+        reg = regs[j][0]
+        m = curtain_mask(graded(reg, gains[j], offs[j])) > 0.8
+        lums.append(np.median(reg.astype(np.float32).mean(2)[m]))
+    curtain_scale = CURTAIN_LUM / float(np.median(lums))
     coverage = []
     if bag is not None:
         reg, _, _ = regs[60]
         bag.set_ref(graded(reg[P:], gains[60], offs[60]))
     for i, (reg, valid, stab) in enumerate(regs):
         col = graded(reg, gains[i], offs[i])
+        if i >= CURTAIN_FROM:
+            col = warm_curtain(col, reg, curtain_scale, min(1.0, (i - CURTAIN_FROM + 1) / (CURTAIN_FULL - CURTAIN_FROM)))
         if bag is not None:
             bag.draw(col[P:], i, stab)
         alpha = mask * np.clip(valid, 0, 1)

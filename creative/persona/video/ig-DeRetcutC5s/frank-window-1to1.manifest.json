@@ -10,6 +10,7 @@
     "track.py (free): one homography per frame for the camera (zoom from the building, then slow drift), shot 1 stabilised to frame 48's framing",
     "make.py pruna --mode animate --tag v2 (paid): Frank animated on the stabilised shot",
     "composite.py --bag (free): each model frame registered back to its stabilised frame (ECC 0.92-0.99), colour matched to the source room, the FeedMe print added on the bag (bag.py), then placed only inside the window glass of each original frame; the building, the zoom, the drift and the sash are the source's pixels",
+    "composite.py, fix after review (free): from about 8 s the model's curtain was cold white, the room grade turned it blue and the cut to the warm end card jumped; it is now recoloured to the source curtain's warm cream from frame 176 (matched to the end card at frame 199). The model also invented a second, armless hand gripping the curtain high in the upper pane (frames 185-198); it is painted out, the curtain edge rebuilt through it",
     "card.py (free): the old text painted out of shot 2, the new lines drawn where and when the old ones appeared",
     "make.py finish (free): both shots joined with the original sound"
   ],
