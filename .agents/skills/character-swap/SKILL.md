@@ -70,6 +70,12 @@ Learned on the window reel (14 Oct 2026, `creative/persona/video/ig-DeRetcutC5s/
   the bag (multiply) and hidden where the curtain or an arm passes; a flat overlay end card is painted out (inpaint) and
   redrawn with the same timing (`bag.py`, `card.py`).
 - A colour fit with gain and offset, read on a dim wall, turned a white curtain cyan; a per-channel multiplier did not.
+- **A room grade read on the wall still turns a white prop blue** once it fills the frame (the curtain closing at 8 s,
+  flagged in review: "the curtain changes colour fast"). Recolour that prop to the source's own tint and brightness,
+  matched to the frame after the cut, and pick it out on the graded frame, where it is clearly cooler than wall, skin
+  and clothes.
+- **Look for extra body parts in every fast-motion frame.** The model added a second, armless hand gripping the
+  curtain in the upper pane for 14 frames. Track it and rebuild the background through it; an inpaint smears.
 
 Learned on the dance (8 Oct 2026), each one cost a retry:
 - **Say "from the very first frame"** and describe the outfit exactly (for the pink-buzzcut man: short pale-blue
