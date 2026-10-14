@@ -18,7 +18,7 @@
     "pruna-replace-v1.mp4: replace mode with the food change invented a different close-up room, no zoom, no window",
     "pruna-animate-v1.mp4: animate on the unstabilised shot started from the anchor's framing and zoomed further in, so the zoom from the building was lost"
   ],
-  "logo": "engine/public/feedme/face.svg (original vector, scaled as one piece) and 'feedmeplzthanks' in Lilita One; composited, never generated",
+  "logo": "Our FeedMe bag (product shots sent on 14 Oct 2026): the model's plain kraft bag recoloured to cream paper in the room's light (bag.py, shading and folds kept), with only the face printed on the front in perspective, in black: the black plate of engine/public/feedme/face.svg, original vector, never generated. No text on the bag, as on the real one. The model's cord handles stay, in cream; the real bag has flat handles",
   "end_card": {
     "frame_199": "ORDER NOW ON / feedmeplzthanks (Lilita One, white), where CRAFT bar&grill was",
     "frames_210_219": "Download now and get a signup bonus (Onest 500), fading in where 'ДОСТАВКА' was",
@@ -26,7 +26,8 @@
   },
   "open_questions": [
     "The signup bonus is asked for here, but the rulebook's Offer section is not settled (system/CONTENT-BRAIN.md, question 1)",
-    "The sound is the original creator's; when posting, use the platform's library sound and consider crediting the creator"
+    "The sound is the original creator's; when posting, use the platform's library sound and consider crediting the creator",
+    "The handles are the model's thin cords recoloured cream; the real bag has flat paper handles (hard to see at this size)"
   ],
   "cost_usd_estimate": 0.9,
   "is_ai": true,
