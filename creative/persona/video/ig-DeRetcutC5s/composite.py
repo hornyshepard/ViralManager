@@ -87,12 +87,14 @@ def graded(reg, gain, off):
     return reg + (fit - reg) * w
 
 
-# The model added a second, armless hand gripping the curtain's edge in the upper pane (the source has only the low
-# hand). Its centre in model pixels, from a magenta-red mask (blue above green, red far above blue: neither the orange
-# wall nor the curtain is), with 191 interpolated and 185/198 extrapolated along the edge.
-UPPER_HAND = {185: (690, 280), 186: (658, 280), 187: (625, 275), 188: (593, 283), 189: (550, 265), 190: (508, 255),
-              191: (452, 254), 192: (397, 252), 193: (320, 250), 194: (255, 250), 195: (205, 248), 196: (160, 262),
-              197: (105, 255), 198: (60, 255)}
+# In pruna-animate-v2 the model added a second, armless hand gripping the curtain's edge in the upper pane (the source
+# has only the low hand). Its centre in model pixels, from a magenta-red mask (blue above green, red far above blue:
+# neither the orange wall nor the curtain is), with 191 interpolated and 185/198 extrapolated along the edge. Each run
+# needs its own check; pruna-animate-pizza1 has no such hand.
+UPPER_HANDS = {"pruna-animate-v2.mp4": {
+    185: (690, 280), 186: (658, 280), 187: (625, 275), 188: (593, 283), 189: (550, 265), 190: (508, 255),
+    191: (452, 254), 192: (397, 252), 193: (320, 250), 194: (255, 250), 195: (205, 248), 196: (160, 262),
+    197: (105, 255), 198: (60, 255)}}
 HAND_AXES, HAND_SHIFT = (54, 54), 12
 CURTAIN_FROM, CURTAIN_FULL = 176, 188
 CURTAIN_TINT = np.array([0.87, 0.97, 1.16], np.float32)   # BGR / luminance of the source's curtain, frames 196-199
@@ -181,7 +183,7 @@ def main():
     src = [f for _, f in zip(range(n), frames(SRC))]
     mod = [f for _, f in zip(range(n), frames(a.model))]
     assert len(mod) == n, (len(mod), n)
-    for i, c in UPPER_HAND.items():
+    for i, c in UPPER_HANDS.get(os.path.basename(a.model), {}).items():
         mod[i] = remove_upper_hand(mod[i], c)
     mh, mw = mod[0].shape[:2]
     em = ecc_mask()
