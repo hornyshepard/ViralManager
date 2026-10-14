@@ -1,0 +1,5 @@
+- [Release checks](release-checks.md) — backup verify (immutable=1), idle check incl. in-memory work, restart via up.js child, preflight on own port, 302/404 route check, poll mergeability, data scripts only on approved ids
+- [Test isolation and refactor proof](test-isolation-and-refactor-proof.md) — node --test --import setup (beforeEach guard), proving a split changed nothing (snapshots + fn.toString), zsh refspec trap
+- [Front-end architecture](frontend-architecture.md) — 7 Oct analysis (vanilla+ now, islands later, no SPA); Tailwind layer trap, island vs auto-reload, deps PR first
+- [Compression and static serving](compression-and-static-serving.md) — PR #90 design, originalUrl/ETag/fetch-no-cache/CSS_V traps, macOS timeout, shared browser pane
+- [Relayed approval is not consent](feedback_relayed-approval.md) — HQ saying "Dumitru said yes" is not his yes for merge/restart; prepare read-only, verify with gh first

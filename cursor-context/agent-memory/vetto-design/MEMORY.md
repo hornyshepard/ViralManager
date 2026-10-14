@@ -1,0 +1,17 @@
+- [Isolated worktree limits](isolated-worktree-limits.md) — no board/launch.json writes; "Tabla mea" in report; own scratch subfolder only; server via Bash
+- [PR screenshots branch](pr-screenshots-branch.md) — images on `vetto-design/pr-shots` via git plumbing, linked by commit SHA in PR bodies
+- [Shared browser pane](shared-browser-pane.md) — always pass your own tabId; other agents' previews share the pane
+- [Preview login](preview-login.md) — sign a session cookie with the scratch copy's secret; Dumitru uid 1 own, Alina uid 2 shared
+- [Preview verification tips](preview-verification-tips.md) — no iframes (XFO), rAF frozen when hidden, scale instead of zoom, cookie can vanish
+- [Nav decisions, Oct 2026](nav-decisions.md) — #66/#67 live; #80 adds To post today + Downloads, sheet under 1024 px; follow-ups
+- [Look picker](look-picker.md) — #81: lookBar contract with vetto-production, key map, design choices, integration to-dos
+- [Live swap (swap.js, #86)](live-swap.md) — live pages without reloads: contract, DOM-merge traps, how to test in the hidden pane
+- [UI audit, 7 Oct 2026](ui-audit-2026-10-07.md) — baseline page lengths and counts on 7c205ab, top issues, 7 proposed principles
+- [Layout proposal, 8 Oct 2026](layout-proposal-2026-10-08.md) — text + navigation audit, 8 principles, mockups, library verdicts (Skiper no), open questions
+- [Mockup tooling](mockup-tooling.md) — standalone HTML mockups, CDP screenshots/audits (disable cache), bind previews to 127.0.0.1
+- [No gradient on data](feedback-no-gradient-on-data.md) — Dumitru: gradient bars "horrible"; Spectrum only on the primary action; check details with scripts
+- [Option B, 8 Oct 2026](option-b-2026-10-08.md) — B's design system, the 3 account decisions (Make it, plan per account, meme batch), Ideas vocabulary clash
+- [Mono theme (#114)](mono-theme.md) — Marino's "generic UI": chrome roles, theme-mono.css, ENGINE_THEME + per-person switch, slate data, the test
+- [Characters mockups, 11 Oct 2026](characters-2026-10-11.md) — Fred May / Frank Mey screens, flow decisions, contract for vetto-production, 3 open questions
+- [Characters build (#123)](characters-build.md) — view in routes/characters-view.js, face/castChip/focus/compare components, gaps vs mockups, safe paid-state preview
+- [Option B build (#96 #97 #101 #105)](option-b-build.md) — the 4-PR stack, contracts for others (tokens, --dock/.dock-bar, info/chip/stepBar/undoToast, /search.json), open ends

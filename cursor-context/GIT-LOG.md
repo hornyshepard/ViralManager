@@ -1,0 +1,181 @@
+# git log since 7 Oct 2026
+- d9b2b5b 12 Oct 00:26 Merge pull request #123 from hornyshepard/vetto-design/characters-screens
+- d6a5507 12 Oct 00:19 Merge main (#121, #122) into the characters screens: parts, per-part first frames and the prompt length shown in the flow
+- c7b5d2f 12 Oct 00:12 Merge pull request #121 from hornyshepard/vetto-flow/d2-auto-remix
+- 88b20cf 12 Oct 00:12 Merge pull request #122 from hornyshepard/vetto-production/swap-cuts
+- 36e8341 12 Oct 00:06 wip: compare keeps the two videos in time without pausing either; cast name 44 px to tap
+- 78659f2 11 Oct 23:50 wip: hero class, quick row, one i on real background, tests follow the new screens
+- e3b4644 11 Oct 23:40 Swaps with cuts: one call a shot, the short form of his sheet for the video models, every person becomes him
+- 5156f5f 11 Oct 23:33 wip: tests for cuts, parts, the short form, every person and the join with the original sound
+- 5cc002a 11 Oct 23:26 wip: a video with cuts is made in parts, one call each; the estimate shows the parts and the prompt length
+- db4c9a8 11 Oct 23:25 wip: characters screens after the mockups (cards, sheet, the flow as a chat, cast chip, menu)
+- 23f2cf7 11 Oct 23:24 wip: Now says it is the remixes that stopped
+- a4bbc5d 11 Oct 23:22 wip: remixes come only for a save being read or just read
+- 8149d21 11 Oct 23:20 wip: the save's page says where its remixes are
+- 2074a04 11 Oct 23:19 wip: tests for the automatic remixes (simulated Claude)
+- 9050d23 11 Oct 23:18 wip: short form of the sheet for the video models, every person becomes him by default
+- a53a64f 11 Oct 23:17 wip: fix a name clash in flowNext
+- b493e61 11 Oct 23:14 wip: Now picks a remix first; stopped and capped remixes in Needs you
+- a6d48c7 11 Oct 23:12 wip: Ideas and the idea page say the 3 remixes come by themselves
+- a3a304b 11 Oct 23:11 wip: mark new saves, start remixes after the analysis, save messages
+- 70a640c 11 Oct 23:10 wip: auto remixes at the save (lib/remix.js auto, guards, cap)
+- 756661e 11 Oct 23:03 Merge pull request #120 from hornyshepard/vetto-production/real-background
+- 3f31115 11 Oct 20:05 Real background: the original street under our character, after the swap
+- dd42ea7 11 Oct 19:20 Merge pull request #119 from hornyshepard/vetto-production/put-character
+- ca1f817 11 Oct 19:20 Merge pull request #116 from hornyshepard/vetto-brand/characters
+- a9b788c 11 Oct 19:14 Merge branch 'vetto-production/characters' into vetto-production/put-character
+- e842b0c 11 Oct 19:14 Test: count the chip, not the hint
+- 04c2c20 11 Oct 19:14 Merge branch 'vetto-production/characters' into vetto-production/put-character
+- 94b7570 11 Oct 19:14 Characters page: say which pictures go with every frame
+- 31aad8f 11 Oct 19:12 Merge the 11 Oct sheet roles (#117) into Put our character in
+- 0dbe7ee 11 Oct 19:09 Characters: the 11 Oct sheet roles, identity pictures first, reference sheets grouped
+- 88563f3 11 Oct 19:06 Characters approved by Dumitru (11 Oct): Fred May's pictures and sheets, Frank Mey's full body and sheets
+- 9507e91 11 Oct 19:06 Merge pull request #118 from hornyshepard/vetto-production/put-character
+- 53f2a3a 11 Oct 18:49 wip: character sheets list the 11 Oct sheets (new roles, approved false), 178 cm, Fred's mitten hands
+- cdd3fd5 11 Oct 18:48 wip: new reference sheets for Fred May and Frank Mey (11 Oct, downsized copies, not approved)
+- f98883f 11 Oct 18:45 Put our character in: a video or a photo, with the route, the cost and the yes
+- 27d8dfb 11 Oct 18:37 wip: swap tests with a simulated provider
+- cbbffe0 11 Oct 18:33 wip: put our character in (routes, prompt, panel, swap page)
+- d4b80b3 11 Oct 18:18 wip: character lines read as sentences, link from the shot list
+- f65011d 11 Oct 18:12 wip: tests, fixtures and the character snapshot
+- 7064589 11 Oct 18:08 wip: characters as actors in plans, /characters page
+- 9b2d8e3 11 Oct 18:05 wip: Fred waist ref under 800 KB
+- d82ff08 11 Oct 18:03 wip: character sheets for Fred May (ps2, draft) and Frank Mey (realistic, approved)
+- 9622b2d 11 Oct 18:02 wip: character refs for Fred May and Frank Mey (downsized copies)
+- f3083ef 08 Oct 17:09 Merge pull request #115 from hornyshepard/vetto-flow/fresh-check
+- c05cd20 08 Oct 17:09 Merge pull request #113 from hornyshepard/vetto-flow/remix
+- cb86213 08 Oct 17:09 Merge pull request #112 from hornyshepard/vetto-brand/audience-sheets
+- 95bc11c 08 Oct 17:09 Merge pull request #111 from hornyshepard/vetto-brand/audience-fn
+- 6e90172 08 Oct 16:56 Merge branch 'vetto-flow/remix' into vetto-flow/fresh-check
+- b5d7515 08 Oct 16:55 The audience remix asks contextFor for the account's sheet, then for the ICP people's (vetto-brand #111)
+- 945e1d2 08 Oct 16:55 The audience remix asks contextFor for the account's sheet, then for the ICP people's (vetto-brand #111)
+- 83f0bba 08 Oct 16:51 wip: the originality check on the Plan tab (format, each remix, each plan; Use anyway) and in the remix prompt
+- 4711fb8 08 Oct 16:48 wip: the free originality check (format crowd, closeness, who did the new part)
+- c9c5d34 08 Oct 16:40 Merge remote-tracking branch 'origin/main' into vetto-flow/remix
+- f7971de 08 Oct 16:40 wip: Now's adapt step and the Radar save page lead to the remixes; the parts stay one link away
+- fdb26fd 08 Oct 16:36 wip: the sheets' why uses the glossary's words
+- 5c0d8e0 08 Oct 16:35 wip: links to an entry land below the sticky bars
+- d932e2e 08 Oct 16:31 wip: audience context sheets as Brand brain suggestions, the script, the page
+- 16b45c3 08 Oct 16:38 Merge main (da377fc) into the audience function
+- 8cae66f 08 Oct 16:37 wip: one Next label per remix count, 44 px targets on the remixes, the info mark stays round
+- ce97e8a 08 Oct 16:35 wip: audience context — what they like reads as one sentence in the prompt
+- 41b8acd 08 Oct 16:31 wip: snapshots for the remix prompt (first set, try again)
+- 49f70bf 08 Oct 16:30 wip: remixes on the idea's Plan tab: Remix it, Use (the plan saves itself), Try again
+- da377fc 08 Oct 16:25 Merge pull request #109 from hornyshepard/vetto-production/account-make-it
+- 4c6b989 08 Oct 16:24 wip: the remix prompt (three remixes, one per axis)
+- feeb421 08 Oct 16:22 wip: audience context — contextFor({ accountId, persona }) from used Brand brain sheets
+- 5ac650c 08 Oct 14:23 Merge pull request #110 from hornyshepard/vetto-flow/b-now
+- d2506c5 08 Oct 14:22 Merge pull request #104 from hornyshepard/vetto-flow/b-idea
+- 992f8c8 08 Oct 14:22 Merge pull request #100 from hornyshepard/vetto-flow/b-ideas
+- d087c6a 08 Oct 14:19 Merge the idea's page (up to date with main ee25dc6) into Now
+- 73e3ac3 08 Oct 14:19 Merge Ideas (up to date with main ee25dc6) into the idea's page
+- 45003dd 08 Oct 14:19 Ideas: the menu marks Ideas on /ideas and /ideas/:id (lib/html.js sectionOf, at HQ's request); the token block goes, theme.css has it (#96)
+- f59ed91 08 Oct 14:18 Merge origin/main (Option B system, menu, Patterns, Posting, Brand brain) into Ideas
+- ee25dc6 08 Oct 14:17 Merge pull request #108 from hornyshepard/vetto-brand/brain-alina
+- fb08e7d 08 Oct 14:17 Merge pull request #107 from hornyshepard/vetto-brand/brain-summaries
+- 0ce8fe0 08 Oct 14:17 Merge pull request #102 from hornyshepard/vetto-brand/brain-diff
+- 6c5929d 08 Oct 14:16 Merge pull request #98 from hornyshepard/vetto-brand/brain-read
+- a1e3c28 08 Oct 14:16 Merge pull request #103 from hornyshepard/vetto-publish/posting-numbers
+- cc99bda 08 Oct 14:16 Merge pull request #99 from hornyshepard/vetto-publish/posting-b
+- 0644a24 08 Oct 14:16 Merge pull request #105 from hornyshepard/vetto-design/b-fx
+- a54db1d 08 Oct 14:16 Merge pull request #101 from hornyshepard/vetto-design/b-patterns
+- 30d31b7 08 Oct 14:16 Merge the idea's page into Now
+- 759b657 08 Oct 14:16 Merge Ideas into the idea's page
+- 0bd995f 08 Oct 14:16 Merge pull request #97 from hornyshepard/vetto-design/b-nav
+- ee388d7 08 Oct 14:15 Merge pull request #96 from hornyshepard/vetto-design/b-system
+- 09f6f3a 08 Oct 14:15 Ideas test: compare the page's own content, not the menu around it (it marks the place by address once the new menu lands)
+- ba2bce4 08 Oct 14:14 Merge the idea's page (spins) into Now
+- 9f5d03f 08 Oct 14:14 An idea's page: "1 spin from the analysis" in the Plan tab
+- 202997c 08 Oct 14:14 Merge Ideas (spins) into the idea's page
+- cee998e 08 Oct 14:14 Ideas: the analysis' one-liners are "spins" (vetto-brand's word, review B #7)
+- 80be290 08 Oct 14:10 Imports placed apart from the meme line's (#106), so the two PRs merge without a conflict
+- e720f2d 08 Oct 14:07 wip: Now: card gaps, 44 px Details on a phone, the save's # on footage rows; the flow test reads the Tests line
+- ae2caab 08 Oct 14:07 The account on Adapt it, Write the shot list and the carousel; an upload's length given at creation, up to 60 s
+- 92fb693 08 Oct 14:06 Brand brain for Alina: the groups, read; only "N suggestions wait for Dumitru" (Option B, part 4)
+- a4de98c 08 Oct 14:05 wip: Now (Option B): next step, the day per account, Needs you with one action a row, the target from today
+- 3015a35 08 Oct 14:04 Merge vetto-publish/posting-b (main with #94, #95) into posting-numbers
+- 4053080 08 Oct 14:03 Posting after #94: the plan card from lib/account-plans.js, a Plan link per account, the script marks the live names
+- ca54253 08 Oct 14:02 Brand brain summaries as suggestions: 20 words or fewer, one at a time; the AI still reads the full text (Option B, part 3)
+- 3fb6a6a 08 Oct 14:02 Merge origin/main (#94, #95) into posting-b
+- 8fe0a05 08 Oct 14:01 Merge the idea's page (up to date with main) into Now
+- 0928b92 08 Oct 14:00 Merge Ideas (up to date with main) into the idea's page
+- c8d02d6 08 Oct 14:00 Merge origin/main (#94, #95 are in) into Ideas
+- b314094 08 Oct 14:00 wip: Now: the target from today, Needs you rows with one action, buttons on the next step
+- 8909b6e 08 Oct 14:00 Merge branch 'vetto-design/b-patterns' into vetto-design/b-fx
+- 8a059d5 08 Oct 14:00 Merge branch 'vetto-design/b-nav' into vetto-design/b-patterns
+- c20fe5b 08 Oct 14:00 Merge branch 'vetto-design/b-system' into vetto-design/b-nav
+- 5e64b4f 08 Oct 14:00 Merge remote-tracking branch 'origin/main' into vetto-design/b-system
+- 20638b3 08 Oct 13:59 Merge vetto-publish/posting-b into posting-numbers
+- 9ef7423 08 Oct 13:59 Posting: All accounts on one row on a phone; the chosen tile takes the B system's ring when it lands
+- 94ea959 08 Oct 13:59 Merge pull request #95 from hornyshepard/vetto-flow/pictures-after-85
+- 0236cca 08 Oct 13:59 Shared components of Option B: i, state chip, steps in words, Undo with a countdown; /design shows the system (PR D)
+- ec6717a 08 Oct 13:59 Merge pull request #94 from hornyshepard/vetto-flow/account-start
+- 2fac783 08 Oct 13:58 Merge branch 'vetto-publish/posting-b' into vetto-publish/posting-numbers
+- a006856 08 Oct 13:57 wip: an idea's page: pieces of one plan keep their difference visible; ink names in the sheet
+- 3384a98 08 Oct 13:57 Accounts: the last pick per person at the end of social-accounts.js, clear of #94's setters
+- ec99c0d 08 Oct 13:56 wip: an idea's page: path, next step from the data, tabs, Make it with the account
+- 10ac330 08 Oct 13:56 Posting (Option B): Numbers as in B, the day's downloads on the same form, /downloads inside Posting
+- 92ef022 08 Oct 13:53 Brand brain suggestions as a difference: "N suggestions · Review", only what is added or taken out (Option B, part 2)
+- 5fa781c 08 Oct 13:53 Radar · Patterns as in Option B: one Group by, Filters, solid bars on one scale, too few saves at the end, Table twin, four Radar tabs (PR C)
+- 110db99 08 Oct 13:52 wip: Ideas: 44 px buttons on a phone
+- e453032 08 Oct 13:49 wip: Ideas (Option B): posters, one state chip, the stage filter, older saves folded
+- 15e9c8e 08 Oct 13:48 Posting (Option B): To post and Posted as tabs, the accounts on top, one action per piece, several at once
+- 9e7e0bc 08 Oct 13:44 Brand brain read, not edited: 8 groups, entries as text with Edit in place (Option B, part 1)
+- fd3e14b 08 Oct 13:43 The menu of Option B: five places, + Create, search, Tests in the account menu, the phone bar (PR B)
+- 3ed6646 08 Oct 13:32 Merge #95 (pictures state) into the Option B base
+- a46da2d 08 Oct 13:32 Merge #94 (account at Make it) into the Option B base
+- 1f60e34 08 Oct 13:29 wip: folded card heads wrap under the title on a phone
+- 18234fc 08 Oct 13:27 Pictures: the yes stays out of the others' Next
+- 1ee594b 08 Oct 13:27 wip: selected state indigo, phone card padding, tag contrast, system test
+- f3c2733 08 Oct 13:26 Merge origin/main into the pictures-state branch
+- c467688 08 Oct 13:25 Make it: the message names the account chosen; 'posted today' on the plan card (review B #13, #30)
+- 2a5e78e 08 Oct 13:23 Merge origin/main into the account-at-Make-it branch
+- 8b95fda 08 Oct 13:22 Merge remote-tracking branch 'origin/main' into vetto-design/b-system
+- 0f9139c 08 Oct 13:22 wip: Option B visual system (tokens, type, buttons, chips, ticks, skip link)
+- d26a1dc 08 Oct 13:22 Merge pull request #91 from hornyshepard/vetto-flow/alina-drop
+- d8818af 08 Oct 13:21 Merge pull request #93 from hornyshepard/vetto-publish/tonight
+- 33d3a9b 08 Oct 13:21 Merge pull request #92 from hornyshepard/vetto-publish/test-accounts
+- 30863a7 08 Oct 13:21 Merge pull request #58 from hornyshepard/tiktok-accounts
+- 03fc788 08 Oct 13:21 Merge pull request #88 from hornyshepard/vetto-production/piece-precedents
+- 6f49d20 08 Oct 13:21 Merge pull request #87 from hornyshepard/vetto-production/textcheck-render
+- 608d496 08 Oct 13:21 After #85: the pictures state in the batch queue, on Home and in Next
+- 224c6e8 08 Oct 13:20 Merge pull request #85 from hornyshepard/vetto-production/two-step-ai
+- 9a01b45 08 Oct 13:20 Merge pull request #90 from hornyshepard/vetto-ops/d0-compression
+- 67c0957 08 Oct 13:20 Merge pull request #89 from hornyshepard/vetto-design/d0-clean
+- 8cf0d82 08 Oct 13:20 Merge pull request #86 from hornyshepard/vetto-design/d0-swap
+- 9e0aa69 08 Oct 13:16 The account at "Make it": each piece is made for an account and starts from its settings; Alina's plan card per account
+- da0d846 08 Oct 13:09 Merge the footage branch (#91) onto #92 for the account at Make it
+- e86c560 08 Oct 13:06 Tonight's numbers: the posts' Views, Likes, Shares and each account's day, one screen, one Save
+- b6fe682 08 Oct 12:59 Accounts for the 4-account test: an account without the API, the account at Mark as posted, To post per account
+- ed151d8 08 Oct 12:58 Footage: Alina's clips straight from the phone, waiting for Dumitru to edit for Dublura
+- 2902f25 08 Oct 12:43 To post: the account picker on the queue's send form, as on the piece's page
+- 9464069 08 Oct 12:42 Merge main into tiktok-accounts: bring #58 up to date
+- 5d807ac 08 Oct 11:10 Visual cleanup: no black accents, plain errors, app-framed 403/404/500, one "Vetto is working" (D0, part B)
+- b909449 08 Oct 11:32 Fix: the top bar's glass blurs again (name it only during a page change)
+- eedb814 08 Oct 11:14 ENGINE_COMPRESSION=off: the way back without a code change; listed in the doctor
+- 7e96031 08 Oct 11:12 Compress pages and files (gzip, Brotli); immutable cache for ?v= files
+- 5dc2a38 08 Oct 11:11 Every finished piece records its look, font, branding, recipe and format as precedents
+- c51dce2 08 Oct 10:57 Live pages without a reload (swap.js), page transitions, motion tokens (D0, part A)
+- f0641fe 08 Oct 11:07 Text check wired into rendering, shown on the video and carousel pages
+- 4aee7ae 08 Oct 11:00 Merge pull request #84 from hornyshepard/vetto-flow/d0-archive
+- 1914cdb 08 Oct 10:59 AI video in two steps: pictures, a yes, then clips; nothing paid twice (step 1.5)
+- d345f88 08 Oct 10:54 Merge pull request #83 from hornyshepard/vetto-flow/d0-home-fixes
+- 9d167eb 08 Oct 10:49 Radar: archive a save and restore it; script for the old saves, with --dry-run
+- e11dd61 08 Oct 10:40 Home: ready to post from /to-post, manual posts count, downloads card; "why" optional
+- 7c205ab 07 Oct 21:05 Merge pull request #82 from hornyshepard/vetto-production/font-kit
+- 957e9d2 07 Oct 21:03 Look picker: use #81's lookBar on the three pages, slide pickers outside the slides form
+- 32abc7e 07 Oct 20:54 Thicker TikTok Classic outline, white outline on the pink preset (Dumitru, 7 Oct)
+- 058bd2a 07 Oct 20:29 text-looks: point at the face table in PR #82
+- dc733f6 07 Oct 20:27 Native font kit: TikTok and Instagram text looks, GRWM presets, colour emoji, one registry
+- e3503aa 07 Oct 20:45 Merge pull request #81 from hornyshepard/vetto-design/look-picker
+- 1fc7d57 07 Oct 20:45 Merge pull request #80 from hornyshepard/vetto-design/menu-post-links
+- 9302af8 07 Oct 20:45 Merge pull request #79 from hornyshepard/vetto-brand/precedents-data
+- 7718f70 07 Oct 20:45 Merge pull request #78 from hornyshepard/vetto-ops/phase1-structure
+- c54fa6b 07 Oct 20:44 Merge pull request #77 from hornyshepard/vetto-ops/isolated-tests
+- 9c776c7 07 Oct 19:49 A link to a part of a page lands below the sticky bar
+- c0ffcdf 07 Oct 19:49 Look picker: one chip and one key per text look (production plan 1.8, the UI)
+- 91e0dbf 07 Oct 19:47 Precedents as data: what was tried, on which pieces, how it went, and how strong it is
+- e35991a 07 Oct 19:44 Split lib/claude.js: the API client and one prompt file per owner, with no change in behaviour
+- 33c7c8b 07 Oct 19:38 Prompt snapshots: every prompt of lib/claude.js, exactly as sent, before it is split
+- d567581 07 Oct 19:31 Isolated tests: one setup gives every test temp folders, blank keys and no real Hypit
+- a5e3f19 07 Oct 19:31 Menu: To post today and Downloads in the bar and the phone sheet

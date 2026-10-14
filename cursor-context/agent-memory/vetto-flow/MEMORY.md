@@ -1,0 +1,12 @@
+- [Isolated worktree limits](isolated-worktree-limits.md) — board, launch.json, other worktrees are blocked; preview via Bash, board via the handback
+- [Shared scratchpad](shared-scratchpad.md) — parallel agents share it: use scratchpad/vetto-flow/; no `timeout` on macOS; test setup import
+- [Preview login on a DB copy](preview-login-on-db-copy.md) — null the hashes in the copy, generated APP_PASSWORD, curl without newline
+- [PR screenshots branch](pr-screenshots-branch.md) — image-only branch vetto-flow/pr-shots via git plumbing, blob?raw=true URLs
+- [Home flow decisions](home-flow-decisions.md) — Next order, open-plan rule, one source per number (adaptable, toPost), archived saves (#84)
+- [Structure audit, 7 Oct](structure-audit-2026-10-07.md) — proposed target IA (5 places + Create) and ranked top 10; a proposal until Dumitru says yes
+- [Enrichments, 8 Oct](enrichments-2026-10-08.md) — 12 ranked enrichments, account-first for the 4-account test; evidence; open questions
+- [Footage and accounts, 8 Oct](footage-and-accounts.md) — /footage (#91 merged), account at Make it on social_accounts (#94), facts found
+- [Option B build, 8 Oct](option-b-build.md) — Ideas #100 → idea page #104 → Now #110 stacked; posters by CSS crop, ENGINE_GOAL, choices
+- [Remix engine, 8 Oct](remix-engine.md) — 3 remixes (#113) + free "Everyone's doing it" check (#115); two-step cost, contextFor, LIMITS, gotchas
+- [Method on the piece page, 12 Oct](method-on-piece-page.md) — work by method/; #127 recipe/review/manifest/retries; no notes in prompts
+- [D2 auto remixes, 11 Oct](d2-auto-remix.md) — #121: remixes by themselves after the analysis; the 7 Oct auto plan never existed; marks, guards, cap 20/day

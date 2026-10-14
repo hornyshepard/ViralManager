@@ -1,0 +1,13 @@
+- [Defaults, not rules](feedback_defaults-not-rules.md) — content guidance = defaults/precedents; no "rule/must/never" in copy, prompts, docs; hints with "use anyway"
+- [Free local verification](reference_free-local-verification.md) — scratch Hypit local-only render, Chrome slides, Vision faces + person cut-out, fake provider with paid files, preview 8820
+- [TikTok Sans font](reference_tiktok-sans-font.md) — OFL in google/fonts; static cut for Hypit; Hypit font catalog not installed here
+- [Phase 0 learnings](project_phase0-learnings.md) — #25 refusal + what its 2 tries really paid, retry re-pays all, layout problems, old exports ~-25 LUFS
+- [Hypit reuse](reference_hypit-reuse.md) — build-record + satisfy, free proof with `hypit plan` on a scratch copy of a real Result, result.json outputs
+- [Shared scratchpad](feedback_shared-scratchpad.md) — everything in scratchpad/vetto-production/, never rm -rf at the root (8 Oct incident)
+- [Meme line](project_meme-line.md) — #106: own $40 budget line, Alina spends with own password, $/batch, what $40 buys
+- [Font kit](reference_font-kit.md) — face per TikTok/IG style and why, Dancing Script RFN, Noto emoji as Span, Hypit Axis/Glow/Box, TikTok palette
+- [Characters](project_characters.md) — Fred May/Frank Mey, #117/#118, why swaps call Cloudflare directly, provider limits, step-3 test
+- [Seedance tests plan](project_seedance-tests-plan.md) — 11 Oct: 6 A/B tests with Frank from ai-influencer ideas, ~$4.90, waits for a yes
+- [Swap cuts](project_swap-cuts.md) — #122: one call per shot, cut detection (spike vs p80, not 0.3), Seedance 4 s min, short prompt ~1,400
+- [Real background](project_real-background.md) — keep the original street under Frank/Fred: cost, Noah numbers, camera-check thresholds, PS2 finishing
+- [Method checks](project_method-checks.md) — #126: pre-pay hints with method notes; short shots waste ~half the clip $; credit leaks still open

@@ -1,0 +1,5 @@
+- [Preview safety on a live copy](preview-safety-live-copy.md) — switch the copy's real TikTok account to demo; no scheduler; log in as Alina
+- [Worktree isolation and the board](worktree-isolation-board.md) — board not writable; Bash guard; Playwright login helper, phone context; PR images
+- [Posting queue and downloads design](posting-queue-design.md) — PRs #69/#70 (6 Oct 2026, live 7 Oct): queue order and why, typed numbers per platform
+- [Accounts model](accounts-model.md) — social_accounts vs tiktok_accounts and why; merged 8 Oct, live script ran 13:59
+- [Posting B](posting-b.md) — PRs #99 → #103 (8 Oct 2026): tabs, tiles, bulk without link, share sheet, provisional NULL/0/1
