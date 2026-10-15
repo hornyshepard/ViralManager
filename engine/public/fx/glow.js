@@ -37,7 +37,8 @@ export function createGlow() {
   const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   const uR = gl.getUniformLocation(prog, 'r'), uT = gl.getUniformLocation(prog, 't'), uS = gl.getUniformLocation(prog, 's'), uZ = gl.getUniformLocation(prog, 'z');
   const t0 = performance.now();
-  const ZOOM = .62; // a close view of the spots: two or three colours at a time, like the art, not the whole rainbow
+  const ZOOM = .5; // a close view of the spots: two or three colours at a time over a tile, not the whole rainbow
+  const PACE = .8; // slower than the deck: a light that drifts, never one that runs
   let slot = null, raf = 0, seed = 0, target = 0, lost = false;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; stop(); unmount(); });
 
@@ -48,7 +49,7 @@ export function createGlow() {
     const w = Math.max(2, Math.round(slot.clientWidth * k)), h = Math.max(2, Math.round(slot.clientHeight * k));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
     seed += (target - seed) * 0.04; // a row's composition arrives over about a second, never in a jump
-    gl.uniform2f(uR, w, h); gl.uniform1f(uT, (now - t0) / 1000 + 20); gl.uniform1f(uS, seed); gl.uniform1f(uZ, ZOOM);
+    gl.uniform2f(uR, w, h); gl.uniform1f(uT, (now - t0) / 1000 * PACE + 20); gl.uniform1f(uS, seed); gl.uniform1f(uZ, ZOOM);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (!slot.classList.contains('has-gl')) slot.classList.add('has-gl'); // the slot's own picture gives way once a frame is drawn
     raf = requestAnimationFrame(frame);

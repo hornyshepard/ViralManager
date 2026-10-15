@@ -16,7 +16,8 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const order = id => links.findIndex(l => l.dataset.menu === id);
   const inside = el => !!el && (nav.contains(el) || dd.contains(el));
   let current = null, closeTimer = 0, openTimer = 0;
-  // The art and the live glow (fx/glow.js) are fetched on the first approach, not with every page. The glow only with a
+  // The live glow (fx/glow.js) is fetched on the first approach to the bar, and a panel's tiles only when that panel is
+  // about to open (.seen, style.css): never with the page. The glow only with a
   // wide screen and without reduced motion or transparency; otherwise the panels keep their still pictures.
   const still = matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (max-width: 1023px)');
   let glow = null, glowing = null;
@@ -46,6 +47,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     if (id === current) return;
     ready();
     const next = panels[id];
+    next.classList.add('seen');
     if (!current) {
       // First open: appear in place (scale .97 → 1, fade, un-blur); position and size do not animate.
       dd.classList.add('instant', 'snap');
@@ -89,6 +91,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     t.addEventListener('pointerenter', e => {
       if (e.pointerType !== 'mouse') return;
       ready();
+      panels[t.dataset.menu]?.classList.add('seen'); // its tiles start loading during the short wait before it opens
       clearTimeout(openTimer);
       openTimer = setTimeout(() => open(t.dataset.menu), current ? 0 : 70);
     });

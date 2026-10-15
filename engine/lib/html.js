@@ -106,34 +106,40 @@ export const icon = (name, cls = '') => raw(`<svg class="ico${cls ? ` ${cls}` : 
 const PLACES = [['now', '/', 'Now', 'Now'], ['radar', '/radar', 'Radar', 'Radar'], ['ideas', '/units', 'Ideas', 'Ideas'],
   ['posting', '/to-post', 'Posting', 'Posting'], ['brand', '/brand', 'Brand brain', 'Brand']];
 // The preview of a place's pages (after the Halden nav; back on 15 Oct 2026, Dumitru: "the beautiful menu on hover").
-// With a mouse, hovering a place shows its pages in one container that morphs from place to place; on Radar and Ideas
-// each row brings its own piece of the brand art (the Figma shader exports), crossfading as the pointer moves. Only a
-// shortcut: a click on a place opens its page, its pages are also its tabs, and under 1024 px (the bottom bar) there is
-// none. Now is one page, so it has no preview. Words from the pages' own leads and tabs. Each panel has one slot for the
-// live glow (data-glow, public/fx/glow.js): the art beside the rows, or a narrow edge on the right of a list.
+// With a mouse, hovering a place shows its pages in one container that morphs from place to place; beside the rows,
+// each row has its own ceramic tile in grey (Dumitru's patterns, engine/scripts/tiles-gray.py), crossfading as the
+// pointer moves, under the live glow (data-glow, public/fx/glow.js). Only a shortcut: a click on a place opens its page,
+// its pages are also its tabs, and under 1024 px (the bottom bar) there is none. Now is one page, so it has no preview.
+// Words from the pages' own leads and tabs.
+// TILES: which tile goes with which row. For variety: neighbouring rows never share a shape (lattice, framed circle,
+// corner scroll, filigree, cross, rosette), and each panel has one of the three light tiles (01, 03, 09). 14 rows,
+// 13 tiles: Brain repeats 01. The first row of each panel has a light or mid tile; the five dark ones come later.
+const TILES = {
+  '/radar': 7, '/radar/patterns': 1, '/radar/tensions': 8, '/radar/brands': 10,
+  '/units': 9, '/productions': 2, '/library': 6,
+  '/to-post': 3, '/to-post/posted': 11, '/to-post/tonight': 13, '/to-post/accounts': 4, '/downloads': 5,
+  '/brand': 1, '/characters': 12,
+};
 const PREVIEWS = chars => ({
-  radar: ['media', [['/radar', 'Saves', 'What the team saved from TikTok and Instagram.', 'rosette'],
-    ['/radar/patterns', 'Patterns', 'Our saves, grouped by what they do.', 'tiles'],
-    ['/radar/tensions', 'Feelings', 'The lived problems that keep coming back.', 'flow'],
-    ['/radar/brands', 'Accounts', 'Brands and creators: how they win, what FeedMe can remake.', 'ripple']]],
-  ideas: ['media', [['/units', 'Ideas', 'Every save and what we made from it.', 'ripple-low'],
-    ['/productions', 'Productions', 'The videos and statics, with what they cost.', 'rosette-low'],
-    ['/library', 'Ads library', 'Winning ads to learn from, by pattern.', 'flow-low']]],
-  posting: ['rows', [['/to-post', 'To post', 'Ready pieces, in posting order.'], ['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'],
+  radar: [['/radar', 'Saves', 'What the team saved from TikTok and Instagram.'], ['/radar/patterns', 'Patterns', 'Our saves, grouped by what they do.'],
+    ['/radar/tensions', 'Feelings', 'The lived problems that keep coming back.'], ['/radar/brands', 'Accounts', 'Brands and creators: how they win, what FeedMe can remake.']],
+  ideas: [['/units', 'Ideas', 'Every save and what we made from it.'], ['/productions', 'Productions', 'The videos and statics, with what they cost.'],
+    ['/library', 'Ads library', 'Winning ads to learn from, by pattern.']],
+  posting: [['/to-post', 'To post', 'Ready pieces, in posting order.'], ['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'],
     ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'], ['/to-post/accounts', 'Accounts', 'The accounts the pieces are posted on.'],
-    ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.']]],
-  brand: ['rows', [['/brand', 'Brain', 'FeedMe’s voice, people and precedents.'],
-    ['/characters', 'Characters', chars.length ? `Our AI people: ${chars.map(c => c.name).join(' and ')}.` : 'Our AI people.']]],
+    ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.']],
+  brand: [['/brand', 'Brain', 'FeedMe’s voice, people and precedents.'],
+    ['/characters', 'Characters', chars.length ? `Our AI people: ${chars.map(c => c.name).join(' and ')}.` : 'Our AI people.']],
 });
-function previews(path) {
+export const tileOf = href => `tile-${String(TILES[href] || 1).padStart(2, '0')}`;
+function previews(path, v) {
   let chars = [];
   try { chars = characters.list(); } catch { chars = []; }
-  const all = PREVIEWS(chars);
-  const row = ([href, label, sub], i, media) => html`<a class="d-item${media && i === 0 ? ' is-active' : ''}" href="${href}"${media ? raw(` data-img="${i}"`) : ''}${path === href ? raw(' aria-current="page"') : ''}><b>${label}</b><small>${sub}</small></a>`;
-  return html`<div class="dd" id="dd">${Object.entries(all).map(([id, [kind, rows]]) => html`<div class="dd-panel p-${kind}" id="p-${id}" data-panel="${id}" aria-label="${PLACES.find(p => p[0] === id)[2]}: its pages">
-    ${kind === 'media' ? html`<div class="d-list">${rows.map((r, i) => row(r, i, true))}</div>
-    <div class="d-media" data-glow aria-hidden="true">${rows.map(([, , , art], i) => html`<i class="${i === 0 ? 'is-active' : ''}" data-img="${i}" data-art="${art}"></i>`)}</div>`
-    : html`${rows.map((r, i) => row(r, i, false))}<div class="d-edge" data-glow aria-hidden="true"></div>`}</div>`)}</div>`;
+  // a tile's picture is a custom property: the CSS gives it to the panel only once the panel is about to open (.seen)
+  const art = href => raw(` style="--art:url(/static/brand/art/tiles/${tileOf(href)}.webp?v=${v})"`);
+  return html`<div class="dd" id="dd">${Object.entries(PREVIEWS(chars)).map(([id, rows]) => html`<div class="dd-panel p-media" id="p-${id}" data-panel="${id}" aria-label="${PLACES.find(p => p[0] === id)[2]}: its pages">
+    <div class="d-list">${rows.map(([href, label, sub], i) => html`<a class="d-item${i === 0 ? ' is-active' : ''}" href="${href}" data-img="${i}"${path === href ? raw(' aria-current="page"') : ''}><b>${label}</b><small>${sub}</small></a>`)}</div>
+    <div class="d-media" data-glow aria-hidden="true">${rows.map(([href], i) => html`<i class="${i === 0 ? 'is-active' : ''}" data-img="${i}" data-art="${tileOf(href)}"${art(href)}></i>`)}</div></div>`)}</div>`;
 }
 const HAS_PREVIEW = new Set(['radar', 'ideas', 'posting', 'brand']);
 // "+ Create": the ways something new starts. Drop footage is Alina's own clips, straight to editing (#91). "Put a
@@ -388,7 +394,7 @@ ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.
     </div>
   </div>
 </header>
-${user ? previews(path) : ''}
+${user ? previews(path, ASSET_V) : ''}
 <main id="main" tabindex="-1">${body}</main>
 ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , short]) => html`<a href="${href}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${icon(id)}<span>${short}</span></a>`)}</nav>
 <dialog class="cmdk" id="cmdk" aria-label="Search and commands">

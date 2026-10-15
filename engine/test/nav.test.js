@@ -150,9 +150,9 @@ test('the preview of a place’s pages: Radar, Ideas, Posting and Brand brain, w
     assert.deepEqual(hrefs(panel(t, 'ideas')[0]), ['/units', '/productions', '/library']);
     assert.deepEqual(hrefs(panel(t, 'posting')[0]), ['/to-post', '/to-post/posted', '/to-post/tonight', '/to-post/accounts', '/downloads']);
     assert.deepEqual(hrefs(panel(t, 'brand')[0]), ['/brand', '/characters']);
-    assert.equal(panel(t, 'radar')[1], 'media'); assert.equal(panel(t, 'ideas')[1], 'media'); assert.equal(panel(t, 'posting')[1], 'rows');
-    // the art beside Radar's rows, one piece per row; the page you are on is marked
-    assert.deepEqual([...panel(t, 'radar')[0].matchAll(/data-art="([\w-]+)"/g)].map(m => m[1]), ['rosette', 'tiles', 'flow', 'ripple']);
+    for (const id of ['radar', 'ideas', 'posting', 'brand']) assert.equal(panel(t, id)[1], 'media', `${id}: rows beside a column of art`);
+    // a grey ceramic tile per row (Dumitru's patterns); the page you are on is marked
+    assert.deepEqual([...panel(t, 'radar')[0].matchAll(/data-art="([\w-]+)"/g)].map(m => m[1]), ['tile-07', 'tile-01', 'tile-08', 'tile-10']);
     assert.match(panel(t, 'radar')[0], /<a class="d-item" href="\/radar\/patterns" data-img="1" aria-current="page"><b>Patterns<\/b>/);
   }
   assert.ok(!(await get('/login', '')).includes('id="dd"'), 'not on the login');
@@ -161,7 +161,8 @@ test('the preview of a place’s pages: Radar, Ideas, Posting and Brand brain, w
   assert.match(css, /\.dd \{[^}]*position: fixed;/);
   assert.match(css, /@media \(hover: hover\) and \(pointer: fine\) \{ \.d-item:hover/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.dd-panel, \.d-media i \{ filter: none !important; \} \}/);
-  assert.match(css, /\.dd\.ready \.d-media i\[data-art="rosette"\] \{ background-image: var\(--art-rosette\)/, 'the art loads on the first approach only');
+  assert.match(css, /\.dd-panel\.seen \.d-media i \{ background-image: var\(--art\); \}/, 'a panel\'s tiles load only when it is about to open');
+  assert.doesNotMatch(css, /\.d-media i\[data-art="(rosette|flow|ripple|tiles)"/, 'the Figma art is no longer in the preview');
   const js = fs.readFileSync(path.join(ROOT, 'public', 'vetto-fx.js'), 'utf8');
   assert.match(js, /pointerType !== 'mouse'/, 'a mouse opens it, never a touch');
   assert.match(js, /e\.key !== 'ArrowDown'/, 'the keyboard opens it with the down arrow');
@@ -170,10 +171,9 @@ test('the preview of a place’s pages: Radar, Ideas, Posting and Brand brain, w
 test('the live glow of the preview: one slot per panel, beside the words; loaded late, run only while open, still for reduced motion', async () => {
   const t = await get('/radar', admin);
   const dd = t.match(/<div class="dd" id="dd">[\s\S]*?<main/)[0];
-  // one slot in each panel: the art beside Radar's and Ideas' rows, a narrow edge beside Posting's and Brand brain's
+  // one slot in each panel: the column of tiles beside the rows
   assert.equal((t.match(/data-glow/g) || []).length, 4, 'only in the preview');
-  assert.equal((dd.match(/<div class="d-media" data-glow aria-hidden="true">/g) || []).length, 2);
-  assert.equal((dd.match(/<div class="d-edge" data-glow aria-hidden="true"><\/div>/g) || []).length, 2);
+  assert.equal((dd.match(/<div class="d-media" data-glow aria-hidden="true">/g) || []).length, 4);
   assert.ok(!t.includes('fx/glow.js'), 'no page carries the glow: vetto-fx.js fetches it on the first approach');
   const fx = fs.readFileSync(path.join(ROOT, 'public', 'vetto-fx.js'), 'utf8');
   assert.match(fx, /matchMedia\('\(prefers-reduced-motion: reduce\), \(prefers-reduced-transparency: reduce\), \(max-width: 1023px\)'\)/, 'still pictures for reduced motion or transparency, and nothing under 1024 px');
@@ -186,4 +186,26 @@ test('the live glow of the preview: one slot per panel, beside the words; loaded
   const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
   assert.match(css, /\.dd \[data-glow\] > canvas \{ position: absolute;[^}]*pointer-events: none;/);
   assert.match(css, /\.p-media \{ width: 620px; display: grid; grid-template-columns: 248px minmax\(0, 1fr\); \}/, 'the words keep their own column');
+});
+
+test('the tiles: 13 grey ceramic tiles, one per row, neighbours never the same; loaded only with their panel', async () => {
+  const t = await get('/radar', editor);
+  const dd = t.match(/<div class="dd" id="dd">[\s\S]*?<main/)[0];
+  const panels = [...dd.matchAll(/<div class="dd-panel p-media" id="p-(\w+)"[\s\S]*?(?=<div class="dd-panel|<main)/g)];
+  assert.equal(panels.length, 4);
+  const used = new Set();
+  for (const [html, id] of panels) {
+    const tiles = [...html.matchAll(/data-art="(tile-\d\d)" style="--art:url\(\/static\/brand\/art\/tiles\/(tile-\d\d)\.webp\?v=\w+\)"/g)];
+    assert.equal(tiles.length, (html.match(/class="d-item/g) || []).length, `${id}: a tile per row`);
+    tiles.forEach((m, i) => { assert.equal(m[1], m[2]); used.add(m[1]); if (i) assert.notEqual(m[1], tiles[i - 1][1], `${id}: neighbouring rows differ`); });
+  }
+  assert.equal(used.size, 13, 'every tile is used');
+  // the files: 13 of them, each 80 KB or less, and the script that made them
+  const dir = path.join(ROOT, 'public', 'brand', 'art', 'tiles');
+  const files = fs.readdirSync(dir).filter(f => f.endsWith('.webp')).sort();
+  assert.deepEqual(files, Array.from({ length: 13 }, (_, i) => `tile-${String(i + 1).padStart(2, '0')}.webp`));
+  for (const f of files) assert.ok(fs.statSync(path.join(dir, f)).size <= 80 * 1024, `${f} is light`);
+  assert.ok(fs.existsSync(path.join(ROOT, 'scripts', 'tiles-gray.py')), 'the script that made them, to repeat it');
+  // the Figma art stays for the login, the landing and /design
+  for (const a of ['rosette-light', 'flow', 'ripple', 'tiles']) assert.ok(fs.existsSync(path.join(ROOT, 'public', 'brand', 'art', `${a}.webp`)), a);
 });

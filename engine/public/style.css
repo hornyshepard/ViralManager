@@ -69,9 +69,9 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
 
 /* The preview of a place's pages (previews() in lib/html.js, vetto-fx.js), back on 15 Oct 2026 at Dumitru's ask: one
    glass container under the bar that morphs its x, width and height from place to place, while the content slides the
-   way the pointer went (after the Halden nav). Radar and Ideas: rows beside the brand art, which crossfades to each
-   row's own piece. With a mouse only, from 1024 px; fixed under the bar, so the page never moves. No Spectrum of its own:
-   the art is imagery, the place's line stays the only Spectrum in the bar. */
+   way the pointer went (after the Halden nav). Every place: its rows beside a column of art, a ceramic tile in grey per
+   row (Dumitru's patterns, engine/scripts/tiles-gray.py), crossfading to the row under the pointer. With a mouse only,
+   from 1024 px; fixed under the bar, so the page never moves. The words never sit on the art. */
 .dd { --x: 0px; --w: 400px; --h: 300px; --s: .97;
   position: fixed; top: calc(var(--bar-h) - 6px); left: 0; z-index: 21; width: var(--w); height: var(--h);
   transform: translateX(var(--x)) scale(var(--s)); transform-origin: 50% 0; opacity: 0; pointer-events: none;
@@ -96,41 +96,30 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
 .d-item.is-active, .d-item:focus-visible { background: var(--hover); }
 .d-item:focus-visible { outline-offset: -2px; }
 .d-item[aria-current] b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.d-list, .p-rows { display: flex; flex-direction: column; gap: 2px; padding: var(--g1); }
-/* Radar and Ideas: the rows, and the art beside them; it crossfades (and un-blurs) to the row under the pointer */
+.d-list { display: flex; flex-direction: column; gap: 2px; padding: var(--g1); }
+/* the rows, and the art beside them; it crossfades (and un-blurs) to the row under the pointer */
 .p-media { width: 620px; display: grid; grid-template-columns: 248px minmax(0, 1fr); }
 .p-media .d-item { flex: 1; }
 .d-media { position: relative; overflow: hidden; background: var(--paper); }
 .d-media::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 64px; z-index: 2; background: linear-gradient(to right, oklch(100% 0 0 / .7), oklch(100% 0 0 / 0)); }
-.d-media i { position: absolute; inset: 0; opacity: 0; transform: scale(1.06); filter: blur(10px); background: no-repeat;
+.d-media i { position: absolute; inset: 0; opacity: 0; transform: scale(1.06); filter: blur(10px); background: no-repeat center / cover;
   transition: opacity .6s ease, transform .9s var(--ease), filter .6s ease; }
 .d-media i.is-active { opacity: 1; transform: scale(1); filter: blur(0); z-index: 1; }
-/* the art is fetched only once a pointer reaches the bar (vetto-fx.js adds .ready), not with every page */
-.dd.ready .d-media i[data-art="rosette"] { background-image: var(--art-rosette); background-size: 330%; background-position: 18% 8%; }
-.dd.ready .d-media i[data-art="tiles"] { background-image: var(--art-tiles); background-size: cover; background-position: center; }
-.dd.ready .d-media i[data-art="flow"] { background-image: var(--art-flow); background-size: 170%; background-position: 20% 30%; }
-.dd.ready .d-media i[data-art="ripple"] { background-image: var(--art-ripple); background-size: 190%; background-position: 30% 40%; }
-.dd.ready .d-media i[data-art="ripple-low"] { background-image: var(--art-ripple); background-size: 260%; background-position: 4% 30%; }
-.dd.ready .d-media i[data-art="rosette-low"] { background-image: var(--art-rosette); background-size: 240%; background-position: 85% 80%; }
-.dd.ready .d-media i[data-art="flow-low"] { background-image: var(--art-flow); background-size: 260%; background-position: 8% 75%; }
-/* The live glow (public/fx/glow.js, 15 Oct 2026, Dumitru's choice): the brand's seven colours drifting slowly, in the
-   slot of the open panel only ([data-glow]): the art beside Radar's and Ideas' rows, and a narrow edge on the right of
-   Posting's and Brand brain's lists. Imagery, never behind words: the rows keep their clean glass. One canvas, moved to
-   the open panel, stopped when it closes. Without it (reduced motion or transparency, no WebGL) the slot keeps its
-   still picture: the art, or the still gradient of the edge. */
+/* a panel's tiles are fetched only when it is about to open (vetto-fx.js marks it .seen), never with the page */
+.dd-panel.seen .d-media i { background-image: var(--art); }
+/* Still, the tile keeps a quiet touch of the Spectrum (no motion): with reduced motion or transparency, without WebGL,
+   and for the moment before the live glow arrives. The glow takes its place. */
+.d-media::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; mix-blend-mode: color; opacity: .4;
+  background: radial-gradient(55% 60% at 25% 25%, var(--v-pink), transparent 70%), radial-gradient(55% 60% at 80% 35%, var(--v-cyan), transparent 70%),
+    radial-gradient(60% 60% at 60% 85%, var(--v-yellow), transparent 70%), radial-gradient(45% 50% at 15% 85%, var(--v-indigo), transparent 70%);
+  transition: opacity var(--dur-4) ease; }
+.d-media.has-gl::after { opacity: 0; }
+/* The live glow (public/fx/glow.js, 15 Oct 2026, Dumitru's choice): the brand's seven colours drifting slowly over the
+   grey tile of the open panel only ([data-glow]); the light takes the colour and the tile keeps its relief. Imagery,
+   never behind words: the rows keep their clean glass. One canvas, moved to the open panel, stopped when it closes. */
 .dd [data-glow] > canvas { position: absolute; inset: -24px; z-index: 1; width: calc(100% + 48px); height: calc(100% + 48px); display: block; pointer-events: none;
-  filter: blur(14px); opacity: 0; transition: opacity var(--dur-4) ease; }
-.dd .has-gl > canvas { opacity: 1; }
-/* over the art, the light takes the colour and the art keeps its fluting, glass and grain: the art comes alive */
-.d-media > canvas { mix-blend-mode: color; }
-.d-media.has-gl > canvas { opacity: .85; } /* a little of the art's own colour stays */
-.p-rows { width: 368px; padding-right: calc(var(--g1) + 48px); }
-.d-edge { position: absolute; top: 0; right: 0; bottom: 0; width: 48px; overflow: hidden; pointer-events: none;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 85%); mask-image: linear-gradient(to right, transparent, #000 85%); /* light rising from the edge */
-  background: radial-gradient(60% 34% at 40% 18%, color-mix(in oklch, var(--v-red) 50%, transparent), transparent 70%),
-    radial-gradient(60% 34% at 70% 45%, color-mix(in oklch, var(--v-cyan) 50%, transparent), transparent 70%),
-    radial-gradient(60% 34% at 35% 70%, color-mix(in oklch, var(--v-pink) 45%, transparent), transparent 70%),
-    radial-gradient(60% 30% at 65% 92%, color-mix(in oklch, var(--v-yellow) 45%, transparent), transparent 70%), var(--paper); }
+  filter: blur(14px); opacity: 0; transition: opacity var(--dur-4) ease; mix-blend-mode: color; }
+.dd .has-gl > canvas { opacity: .75; } /* a quarter of the grey stays: tinted ceramic, not a rainbow */
 .d-media::before { z-index: 2; }
 @media (hover: hover) and (pointer: fine) { .d-item:hover { background: var(--hover); } }
 @media (max-width: 1023px) { .dd { display: none; } } /* the bottom bar takes the places; nothing to preview */
@@ -1099,6 +1088,8 @@ kbd.on { transform: translateY(1px); box-shadow: none; background: var(--sunken)
 .ds-art.dark { background-color: var(--night); }
 .ds-arts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
 .ds-arts figure { margin: 0; } .ds-arts figcaption { margin-top: 6px; font-size: var(--fs-sm); color: var(--muted); }
+.ds-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: var(--g1); }
+.ds-tiles img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-sm); background: var(--sunken); }
 @media (max-width: 767px) { .ds-arts { grid-template-columns: 1fr; } }
 @media (max-width: 767px) { .ds-marks, .ds-swatches { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ds-spectrum { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 

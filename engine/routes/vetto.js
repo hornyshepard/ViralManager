@@ -192,6 +192,9 @@ vetto.get('/design', requireUser, (req, res) => {
       <div class="card-head"><h2>Art</h2><span class="muted small">Exported from Figma with their shaders. Imagery only, never behind body text.</span></div>
       <div class="ds-arts">${[['rosette', 'Rosette · Gates, login, landing'], ['flow', 'Flow · Home, Sprints'], ['ripple', 'Ripple · Radar'], ['tiles', 'Tiles · Library, empty states'], ['rosette-night', 'Rosette at night · login, closing panel']].map(([a, label]) =>
         html`<figure><div class="ds-art ${a === 'rosette-night' ? 'dark' : ''}" style="${raw(`--art:var(--art-${a})`)}"></div><figcaption>${label}</figcaption></figure>`)}</div>
+      <h3>Ceramic tiles · the places' preview</h3>
+      <p class="small muted">Dumitru's patterns in grey (saturation 0, engine/scripts/tiles-gray.py), one per row beside the rows of the menu's preview, under the live glow.</p>
+      <div class="ds-tiles">${Array.from({ length: 13 }, (_, i) => `tile-${String(i + 1).padStart(2, '0')}`).map(t => html`<img src="/static/brand/art/tiles/${t}.webp" alt="" width="72" height="72" loading="lazy">`)}</div>
     </section>
 
     <p class="small muted">Sources: Figma STUDY → Prosus · Halden nav spec · componentry kinetic-text-reveal · LiquidMetalButton on Paper Shaders · spell-ui (all but tilt card; landing-only pieces live on <a href="/welcome">/welcome</a>).</p>

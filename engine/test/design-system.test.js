@@ -32,8 +32,9 @@ test('the tokens: six sizes, the 8 px grid, three corners, one data colour', () 
 test('Spectrum only on the primary action and the current place in the menu; the places\' glow is the one picture of it', () => {
   // The interface: the page's one primary action and the current place's line. One exception, chosen by Dumitru
   // (15 Oct 2026): the live glow of the places' preview (public/fx/glow.js), an image in its own slot, whose still
-  // picture is .d-edge's gradient. Indigo is not counted: it is the focus, the chosen one and a tick.
-  const allowed = /^(button\.primary, \.button\.primary|\.nav-link\.on::after|\.topnav a\[aria-current\]::after|\.tabbar a\[aria-current\]::before|\.d-edge)$/;
+  // picture is a quiet tint over the grey tiles (.d-media::after). Indigo is not counted: it is the focus, the chosen
+  // one and a tick.
+  const allowed = /^(button\.primary, \.button\.primary|\.nav-link\.on::after|\.topnav a\[aria-current\]::after|\.tabbar a\[aria-current\]::before|\.d-media::after)$/;
   const spectrum = /--v-(spectrum|red|orange|yellow|green|cyan|pink)\b/;
   const files = fs.readdirSync(path.join(ROOT, 'public')).filter(f => f.endsWith('.css') && !['theme.css', 'fonts.css'].includes(f));
   const seen = new Set();
@@ -44,7 +45,7 @@ test('Spectrum only on the primary action and the current place in the menu; the
       seen.add(sel);
     }
   }
-  assert.ok(seen.has('.d-edge'), 'the glow\'s still picture');
+  assert.ok(seen.has('.d-media::after'), 'the glow\'s still picture');
   // the live glow: the seven colours live in one script, loaded only by the places' preview
   const glow = pub('fx/glow.js');
   assert.match(glow, /col\(int i\)/);
