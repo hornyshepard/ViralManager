@@ -9,6 +9,7 @@ import { BRANDING, brandingOf } from '../lib/claude.js';
 import { limit } from '../lib/ratelimit.js';
 import { spawn } from '../lib/jobs.js';
 import * as production from '../lib/production.js';
+import * as approval from '../lib/approval.js';
 import * as batch from '../lib/batch.js';
 import * as headlines from '../lib/static-variants.js';
 import * as parts from '../lib/parts.js';
@@ -59,7 +60,8 @@ export function readySection(req) {
           <td>${BRANDING[brandingOf(p.branding)]}</td><td class="num">~${usd(batch.costOf(p))}</td></tr>`;
       })}</tbody></table></div>
       ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
-      : !admin ? html`<p class="small muted">Dumitru approves the spend and starts them.</p>`
+      : !admin ? html`<p class="small muted">${approval.editorLimit() > 0 ? `Starting several at once is Dumitru's. Open a draft to make it on its own page: up to ${approval.usd(approval.editorLimit())} a piece you approve it yourself; above that, “Send to Dumitru” puts it on his Now.`
+        : 'Dumitru approves the spend and starts them.'}</p>`
       : !own ? html`<p class="small muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
       : html`<div class="form-actions row"><button class="primary">Generate the ticked ones</button><span class="small muted" data-sum-line>Nothing starts on this click: the total comes first.</span></div>`}
     </form></section>` : ''}`;
