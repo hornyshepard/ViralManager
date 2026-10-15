@@ -29,13 +29,28 @@ test('the tokens: six sizes, the 8 px grid, three corners, one data colour', () 
   for (const n of fs) assert.ok([12, 14, 16, 20, 28, 40].includes(n), `${n}px is one of the six sizes`);
 });
 
-test('Spectrum only on the primary action and the current place in the menu', () => {
-  const allowed = /^(button\.primary, \.button\.primary|\.nav-link\.on::after|\.topnav a\[aria-current\]::after|\.tabbar a\[aria-current\]::before)$/;
-  for (const f of ['style.css', 'units.css', 'library.css']) {
-    for (const r of rules(pub(f)).filter(r => /--v-spectrum/.test(r.body))) {
-      assert.match(r.sel.replace(/\s+/g, ' '), allowed, `${f}: "${r.sel}" uses the Spectrum`);
+test('Spectrum only on the primary action and the current place in the menu; the places\' glow is the one picture of it', () => {
+  // The interface: the page's one primary action and the current place's line. One exception, chosen by Dumitru
+  // (15 Oct 2026): the live glow of the places' preview (public/fx/glow.js), an image in its own slot, whose still
+  // picture is a quiet tint over the grey tiles (.d-media::after). Indigo is not counted: it is the focus, the chosen
+  // one and a tick.
+  const allowed = /^(button\.primary, \.button\.primary|\.nav-link\.on::after|\.topnav a\[aria-current\]::after|\.tabbar a\[aria-current\]::before|\.d-media::after)$/;
+  const spectrum = /--v-(spectrum|red|orange|yellow|green|cyan|pink)\b/;
+  const files = fs.readdirSync(path.join(ROOT, 'public')).filter(f => f.endsWith('.css') && !['theme.css', 'fonts.css'].includes(f));
+  const seen = new Set();
+  for (const f of files) {
+    for (const r of rules(pub(f)).filter(r => spectrum.test(r.body))) {
+      const sel = r.sel.replace(/\s+/g, ' ');
+      assert.match(sel, allowed, `${f}: "${r.sel}" uses the Spectrum`);
+      seen.add(sel);
     }
   }
+  assert.ok(seen.has('.d-media::after'), 'the glow\'s still picture');
+  // the live glow: the seven colours live in one script, loaded only by the places' preview
+  const glow = pub('fx/glow.js');
+  assert.match(glow, /col\(int i\)/);
+  assert.match(pub('vetto-fx.js'), /import\(`\.\/fx\/glow\.js/);
+  for (const f of ['app.js', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'fx/compare.js']) assert.doesNotMatch(pub(f), /glow\.js|\.988,\.114,\.114/, `${f} has no glow`);
 });
 
 test('data is solid: no gradient on a bar, a tick or an avatar', () => {

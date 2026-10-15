@@ -260,7 +260,7 @@ It is an **operating** surface, not a showcase: the same few components everywhe
 - Six type sizes; a light display serif for page titles only; Helvetica for everything else.
 - An 8 px grid; three radii (12 surfaces, 8 thumbnails, pill controls).
 - Flat by default: hairline rings, a breath of shadow, glass only on what floats over scrolling content.
-- One loop in the whole app: the breathing dot of "Vetto is working".
+- Two loops in the whole app, both chosen: the breathing dot of "Vetto is working", and the live glow of the places' preview, which runs only while a panel is open (never at rest, never in a hidden tab, never with reduced motion).
 
 ### Motion
 
@@ -284,7 +284,7 @@ Quick and decelerating, on `transform` and `opacity` only. Motion explains a cha
 A neutral grey interface with one accent family: the seven Spectrum colours for imagery and the one primary action, and their indigo for selection, focus and suggestion.
 
 ### Primary
-- **Spectrum** (`v-red` → `v-orange` → `v-yellow` → `v-green` → `v-cyan` → `v-indigo` → `v-pink`): the brand's seven colours as one gradient. It is the ring of the page's single primary button, the 2 px line under the current place in the menu, and the Figma art (rosette, flow, ripple, tiles) on the login, the landing page and empty states. Never text, never data, never a chip or a card.
+- **Spectrum** (`v-red` → `v-orange` → `v-yellow` → `v-green` → `v-cyan` → `v-indigo` → `v-pink`): the brand's seven colours as one gradient. It is the ring of the page's single primary button, the 2 px line under the current place in the menu, the Figma art (rosette, flow, ripple, tiles) on the login, the landing page and empty states, and the live glow over the grey tiles of the places' preview. Never text, never data, never a chip or a card.
 
 ### Secondary
 - **Vetto Indigo** (`v-indigo`, #421DFC): "Vetto points at this". The focus ring (7.5:1 on white), the chosen tab, chip, look, account or option (`--selected`, `--ring-selected`), a tick, the current step. It replaces black wherever something is chosen.
@@ -411,7 +411,7 @@ Three kinds and two sizes; a pill; 14 px medium words; 40 px tall, **44 px on a 
 
 ### Navigation
 - **Top bar:** the wordmark, the five places (Now · Radar · Ideas · Posting · Brand brain) as icon and word, search with ⌘K, "+ Create", the account. The current place has ink words and the 2 px Spectrum line under it.
-- **The places' preview** (`previews()`, `vetto-fx.js`; after the Halden nav, back on 15 Oct 2026 at Dumitru's ask): with a mouse, from 1024 px, hovering Radar, Ideas, Posting or Brand brain shows its pages (its tabs, each with one line) in one light-glass container under the bar. Moving to the next place morphs the container's position and size, and the content slides the way the pointer went. On Radar and Ideas each row brings its own piece of the brand art, which crossfades as the pointer moves down the rows. A click on a place still opens its page; Now has no preview; the keyboard opens it with ↓ and leaves with Esc. It sits over the page (fixed), so nothing moves; the art loads on the first approach only.
+- **The places' preview** (`previews()`, `vetto-fx.js`; after the Halden nav, back on 15 Oct 2026 at Dumitru's ask): with a mouse, from 1024 px, hovering Radar, Ideas, Posting or Brand brain shows its pages (its tabs, each with one line) in one light-glass container under the bar. Moving to the next place morphs the container's position and size, and the content slides the way the pointer went. In every panel, beside the rows, a column of art: **a ceramic tile in grey per row** (Dumitru's patterns, 15 Oct 2026: 13 relief tiles at saturation 0, `public/brand/art/tiles/`, made by `engine/scripts/tiles-gray.py`; the map of rows to tiles is `TILES` in `lib/html.js`, with neighbouring rows never sharing a shape), crossfading as the pointer moves down the rows. **The live glow** over the tile (`public/fx/glow.js`, Dumitru's choice): the seven brand colours as soft spots drifting slowly (each colour weighted by the cube of its weight, so overlaps stay saturated; a fine grain; half resolution), blended as `color`, so the light takes the colour and the tile keeps its relief. One canvas, moved to the open panel; it stops when the panel closes. Never under words. With reduced motion or transparency, or without WebGL, the tile keeps a quiet still tint of the Spectrum. A click on a place still opens its page; Now has no preview; the keyboard opens it with ↓ and leaves with Esc. It sits over the page (fixed), so nothing moves; a panel's tiles load only when it is about to open, and the glow on the first approach to the bar.
 - **Bottom tab bar** (under 1024 px): the five places, icon over a 12 px word; the current one ink, with a short Spectrum line on top.
 - **"+ Create":** a menu of the ways something new starts (Save a video, Drop footage, Put a character in, Download a video), each with a one-line explanation.
 - **⌘K:** a native `<dialog>` to go to a place, a save (`#72`) or a piece, or start something.
@@ -442,14 +442,14 @@ Every page of the flow should say the one thing to do now (the 7 Oct plan). Toda
 ## Do's and Don'ts
 
 ### Do:
-- **Do** put Spectrum on exactly two things: the page's one primary action and the menu's current line.
+- **Do** put Spectrum on exactly two things in the interface: the page's one primary action and the menu's current line. One picture of it is allowed besides the art: the live glow in the places' preview (Dumitru, 15 Oct 2026), an image in its own slot, never under words.
 - **Do** use indigo (`--selected`, `--ring-selected`, `--focus-ring`) for the chosen one, the focus ring, ticks and the current step.
 - **Do** show data in one solid colour (`--data`) on one scale, with the number at the bar's tip and a table twin.
 - **Do** say every state with a dot and a word.
 - **Do** write errors in plain words, with the technical part under "Details", and give a way back.
 - **Do** make every target at least 44 × 44 px on a touch screen (a small mark gets a larger invisible tap area).
 - **Do** keep fields at 16 px text (on touch every field is 16 px, whatever its own size).
-- **Do** keep motion calm: 120-450 ms, `transform` and `opacity`, one loop in the app (`breathe`).
+- **Do** keep motion calm: 120-450 ms, `transform` and `opacity`, two loops in the app: `breathe`, and the preview's glow only while a panel is open.
 - **Do** give every page of the flow a next step, and every slow form `data-busy`.
 - **Do** use the shared components (`chip()`, `info()`, `stepBar()`, `nextBar()`, `undoToast()`, `working()`, `tabs()`) and the theme's tokens (`--t-*`, `--g*`, `--r*`, `--dur-*`).
 - **Do** put hover styles under `@media (hover: hover) and (pointer: fine)`, so a tap leaves nothing lit.
@@ -459,8 +459,8 @@ Every page of the flow should say the one thing to do now (the 7 Oct plan). Toda
 - **Don't** use black or near-black fills in the interface: no black toasts, buttons, chips, ticks, rings or focus outlines.
 - **Don't** put a gradient on data, chips, cards, avatars or step bars; no hatching on low-sample rows.
 - **Don't** put Spectrum on text, on a second button, or on anything decorative inside a working page.
-- **Don't** add a looping or idle animation, a letter-by-letter title, a blur entrance, or anything that moves after the page has settled.
-- **Don't** put the art behind working text; it lives on the login, the landing page, empty states and beside the rows of the places' preview.
+- **Don't** add a looping or idle animation, a letter-by-letter title, a blur entrance, or anything that moves after the page has settled (the preview's glow moves only while the menu is open, at the pointer's ask).
+- **Don't** put the art behind working text; the Figma art lives on the login, the landing page, `/design` and empty states, and the grey tiles beside the rows of the places' preview.
 - **Don't** add a colour, a shadow, a radius, a font size or a duration that is not a token; add the token first, on purpose.
 - **Don't** use colour alone for a state.
 - **Don't** show raw ids, provider codes or JSON on the surface.
@@ -471,6 +471,6 @@ Every page of the flow should say the one thing to do now (the 7 Oct plan). Toda
 Impeccable is our reference for craft, not a rulebook. Five places where Vetto keeps its own precedent:
 - **Helvetica stays.** Impeccable lists it as overused, but it also allows the system's fonts on operating surfaces. Vetto's identity is in the serif titles and the wordmark; the work face stays plain.
 - **The "Next" label stays.** Impeccable discourages a small label above a title. On Now, "Next" names the card's job (the one thing to do now), so it stays.
-- **The breathing dot stays.** Impeccable allows almost no loops. "Vetto is working" is the one loop we chose, because a wait must look alive; it stops with reduced motion.
-- **The places' preview keeps its blur crossfade.** Impeccable discourages blur as decoration. The preview's content un-blurs as it slides in, and the art crossfades through a blur: that is the menu Dumitru asked to keep (15 Oct 2026). With reduced motion there is no blur, only a fade.
+- **The breathing dot stays.** Impeccable allows almost no loops. "Vetto is working" is a loop we chose, because a wait must look alive; it stops with reduced motion. The second is the preview's glow, chosen by Dumitru (15 Oct 2026): it runs only while a panel is open, and not at all with reduced motion.
+- **The places' preview keeps its blur crossfade.** Impeccable discourages blur as decoration. The preview's content un-blurs as it slides in, and the tiles crossfade through a blur: that is the menu Dumitru asked to keep (15 Oct 2026). With reduced motion there is no blur, only a fade.
 - **The Spectrum glow is imagery.** The art (rosette, flow, ripple, tiles) and the Spectrum ring may trigger Impeccable's glow and halo checks. They are the brand's pictures and its one primary action, not UI decoration, and this is accepted.
