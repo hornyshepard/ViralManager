@@ -11,7 +11,8 @@
 //    - a video with a real person: Pruna on Cloudflare at 720p. By default `animate`: first an anchor picture (Nano Banana
 //      Pro: a frame of this scene with him in it), seen and approved, then the video animated from it (the steadiest face,
 //      9 Oct). Or `replace`, from his approved pictures, in one call (tighter motion, the face drifts).
-//      The video goes inline up to about 6.5 MB, else as a temporary URL on PUBLIC_BASE_URL, deleted after the call.
+//      The video goes inline while the whole request stays under about 1.75 MiB, else as a temporary URL on
+//      PUBLIC_BASE_URL, deleted after the call.
 //    - a video with no real person (a game, an animation): Seedance 2.0 Mini with the video as a reference, in parts of at
 //      most 10 s, his approved pictures as references, ByteDance's virtual-avatar route.
 //    - a photo or a frame: Nano Banana Pro, as swap_frame.py.
@@ -85,7 +86,10 @@ export const RATES = { image: production.RATES.image, pruna: 0.03, seedance: 0.1
 export const MODELS = { nano: 'google/nano-banana-pro', animate: 'pruna/p-video-animate', replace: 'pruna/p-video-replace', seedance: 'bytedance/seedance-2.0-mini' };
 export const MAX_SECONDS = 15;          // what a swap keeps of a video, as an upload keeps (production.UPLOAD_MAX_SECONDS)
 export const SEGMENT_MAX = 10;          // seconds per Seedance call: it takes 4-12; the gameplay went in parts of 6-11 s
-export const INLINE_MAX_BYTES = Math.round(6.5 * 1024 * 1024);   // above it Pruna answered "property input is required" (9 Oct)
+// The whole Pruna request with the video inline (video, pictures and prompt as JSON): 1.95 MiB went through, 2.04 MiB came
+// back "Request size limit exceeded" (15 Oct; on 9 Oct about 6.5 MB still went). Above it the video goes as a URL.
+export const INLINE_MAX_BYTES = Math.round(1.75 * 1024 * 1024);
+const inlineBytes = (file, rest) => 4 * Math.ceil(sizeOf(file) / 3) + 'data:video/mp4;base64,'.length + Buffer.byteLength(JSON.stringify(rest));
 export const ROUTES = {
   animate: { label: 'Pruna animate, from an anchor picture', short: 'Pruna animate', why: 'A real person is in the video: first one picture of this scene with him in it, which you check, then the video moves it like the original. His face stays steadiest this way.' },
   replace: { label: 'Pruna replace, from his pictures', short: 'Pruna replace', why: 'A real person is in the video: the video is made in one call from his approved pictures. The moves follow tightly; the face can drift.' },
@@ -326,8 +330,9 @@ for (const r of all(`SELECT id, calls, background FROM character_swaps WHERE bac
 // ---------------------------------------------------------------- readiness
 const publicBase = () => (/^https:\/\//.test(config.baseUrl) ? config.baseUrl : null);
 const sizeOf = f => { try { return fs.statSync(f).size; } catch { return 0; } };
-// Seedance takes its reference video only as a web URL; Pruna takes a bigger video only that way.
-export const needsUrl = s => s.route === 'seedance' || (['animate', 'replace'].includes(s.route) && sizeOf(up(s.input)) > INLINE_MAX_BYTES);
+// Seedance takes its reference video only as a web URL; Pruna takes a bigger request only that way. Before the call the
+// pictures are not made yet, so this counts the video alone; the call itself counts everything (runVideo).
+export const needsUrl = s => s.route === 'seedance' || (['animate', 'replace'].includes(s.route) && inlineBytes(up(s.input), {}) > INLINE_MAX_BYTES);
 export function readiness(s = null) {
   const missing = [];
   if (!(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)) missing.push('the Cloudflare keys (CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in engine/.env)');
@@ -873,8 +878,8 @@ async function runVideo(id) {
       const images = s.route === 'replace' ? await Promise.all(refs.map(r => jpegUri(r.path))) : null;
       prompts.instruction = videoInstruction(c, plan, s.route);
       const send = async (file, p, k) => {
-        const inline = sizeOf(file) <= INLINE_MAX_BYTES;
         const base = { resolution: '720p', save_audio: true, instruction_prompt: prompts.instruction, ...(s.route === 'animate' ? { image: await jpegUri(up(anchors[k].file)) } : { images }) };
+        const inline = inlineBytes(file, base) <= INLINE_MAX_BYTES;
         const call = video => paid(id, { step: parts.length > 1 ? `part ${k + 1}` : 'video', model: MODELS[s.route], usd: p.billed * RATES.pruna, kind: 'video', timeoutMs: 1_200_000, input: { video, ...base } });
         stage(id, `making ${parts.length > 1 ? `part ${k + 1} of ${parts.length}` : 'the video'} with ${ROUTES[s.route].short}${inline ? '' : ' (sent as a temporary link)'}`);
         return inline ? call(`data:video/mp4;base64,${fs.readFileSync(file).toString('base64')}`) : hosted(file, call);
