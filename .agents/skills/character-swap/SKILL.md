@@ -1,6 +1,6 @@
 ---
 name: character-swap
-description: Put one of our AI personas (today the realistic pink-buzzcut man from creative/persona) in place of a real person in a photo or a frame of a real video, keeping everything else exactly as it was. Use this whenever Dumitru or Alina send a video or photo with a person and want "our character" instead, e.g. "character swap", "pune-l pe el în locul ei", "schimbă persoana din video", "fă-l pe el în video", "înlocuiește fata cu personajul nostru", "fă un ss și schimbă-l cu personajul", or any face/person/body swap with a persona, even when they do not say "swap". Covers whole videos too ("fă același dans cu personajul nostru", trend remakes with the same moves, place and sound) through Pruna p-video-replace on Cloudflare, plus what each route costs.
+description: Put one of our AI personas (today the realistic pink-buzzcut man from creative/persona) in place of a real person in a photo or a frame of a real video, keeping everything else exactly as it was. Use this whenever Dumitru or Alina send a video or photo with a person and want "our character" instead, e.g. "character swap", "pune-l pe el în locul ei", "schimbă persoana din video", "fă-l pe el în video", "înlocuiește fata cu personajul nostru", "fă un ss și schimbă-l cu personajul", or any face/person/body swap with a persona, even when they do not say "swap". Covers whole videos too ("fă același dans cu personajul nostru", trend remakes with the same moves, place and sound): for a video with a real person the first choice is Kling V3 Omni on Replicate (since 15 Oct 2026), with Pruna on Cloudflare as the second choice, plus what each route costs.
 ---
 
 # Character swap
@@ -13,8 +13,9 @@ Talk to the team in plain Romanian, say what happened and what it cost. The team
 
 ## Before anything
 
-- **Paid calls need a yes.** Each nano-banana call is about 0.15 USD. Show the estimate and ask before the first
-  call; a retry that fixes your own prompt mistake is part of the same request, but report the total.
+- **Paid calls need a yes.** Each nano-banana call is about 0.15 USD, Kling about 0.17 USD per second of video.
+  Show the estimate and ask before the first call; a retry that fixes your own prompt mistake is part of the same
+  request, but report the total.
 - **A real person is in the source.** The swap removes them, but it uses their performance. If it is not clear
   that the team may use the footage, say so in one line.
 - **Never work around a provider's safety filter** (blurring or masking the person so a model accepts the video).
@@ -28,22 +29,73 @@ Talk to the team in plain Romanian, say what happened and what it cost. The team
 
 ## Whole video or one frame?
 
-| Route | Status (8 Oct 2026) |
+| Route | Status (15 Oct 2026) |
 |---|---|
 | **One frame / photo** (this skill's main flow) | Works. About 0.15 USD per try, the rest is free and local. |
 | Whole video, Seedance 2.0 on Cloudflare | Refused: ByteDance blocks any input video with a real person (`InputVideoSensitiveContentDetected.PrivacyInformation`). Also `reference_video` must be a web URL. Do not retry. |
-| **Whole video, Pruna `p-video-replace` on Cloudflare** (our key) | **Works** (8 Oct 2026, TikTok dance with a real person, 13 s): same moves frame by frame, same place, weather, camera and sound. 0.03 USD/s at 720p. Use `scripts/replace_video.py`, see "The whole-video flow" below. |
+| **Whole video with a real person, Kling V3 Omni on Replicate** (our key) | **First choice since 15 Oct 2026.** Edits the source video itself, so camera, moves and place stay; no anchor picture. About 0.17 USD/s at 1080p. Kept the back text readable on the House of Errors reel (14 Oct) and beat Pruna on Radar #78 (15 Oct). See "A real person in a video: Kling first" below. |
+| Whole video with a real person, Pruna `p-video-animate` / `p-video-replace` on Cloudflare | **Second choice.** Worked on dances shot in one take (8 to 11 Oct: 13 s rain dance, night street), but the moves followed only loosely (motion correlation 0.3 to 0.8 on most clips, 0.01 on the hen) and the anchor wins over the source: swap 2 (Radar #78, 15 Oct, 0.78 USD) came out wrong, Dumitru rejected it. 0.03 USD/s at 720p. Use `scripts/replace_video.py`, see "The Pruna flow" below. |
 | Whole video, Wan 2.2 Animate "replace" (fal.ai) | Not needed any more; would need `FAL_KEY`. |
-| Whole video, Runway Aleph 2 / xAI Grok edit on Cloudflare | Blocked (9 Oct 2026): Aleph is not on unified billing (needs our own Runway key, BYOK); Grok edit needs `output.upload_url` (somewhere it can upload the result). Both would keep the real hands best; revisit if the team adds a Runway key or R2 storage. |
+| Whole video, Runway Aleph 2 on Replicate (`runwayml/aleph-2`) | Reachable since 14 Oct 2026 (about 0.28 USD/s, 2 to 30 s). Keeps motion and camera exactly, but garbled small print on the jacket back: Kling won that bake-off. Use only if Kling fails on a clip. |
+| Whole video, xAI Grok edit on Cloudflare | Blocked (9 Oct 2026): needs `output.upload_url` (somewhere it can upload the result). Revisit if the team adds R2 storage. |
 | Generated remake (same story, the persona acts it) | Works (4 s test, `creative/persona/video/remake_clip.py`): key frames from the frame flow, then Seedance 2.0 first/last-frame clips (`use_virtual_avatar: true`, about 0.15 USD/s at 720p). The motion is the model's, not 1:1; use it only when the source cannot be used. |
 
-For a whole video, use the whole-video flow; for a still, the frame flow.
+For a whole video with a real person, use the Kling route; for a still, the frame flow.
 
-## The whole-video flow
+## A real person in a video: Kling first
+
+Decided on 15 Oct 2026 (Dumitru): Pruna is no longer the first choice. Swap 2 (Radar #78, a mirror selfie) came out
+wrong because the anchor picture put Frank far from the mirror, full body, in another room, and Pruna `animate`
+then followed the anchor, not the phone, the moves or the camera. Kling edits the source video itself: there is no
+anchor to get wrong and nothing to pay before the video.
+
+- **Model:** `kwaivgi/kling-v3-omni-video` on Replicate (`REPLICATE_API_KEY` in `engine/.env`), mode `pro` (1080p),
+  the source video as the base (`video_reference_type: base`), up to 4 approved pictures of the persona as
+  `reference_images`. Tag them in the prompt as `<<<video_1>>>` and `<<<image_1>>>`, `<<<image_2>>>`. The prompt
+  carries the same lessons as for Pruna: "from the very first frame", the exact outfit, the face, "only the person
+  changes". Replicate answers 403 to a request without a User-Agent header.
+- **Cost:** about 0.168 USD per billed second, a part is billed at 3 s at least: 5 s is about 0.84 USD, 10.6 s about
+  2.0 USD. Say the number and wait for the yes before the first call.
+- **Limits, check them before paying:** a part of 3 to 10 s (a longer shot is split, a shorter one is held on its
+  last frame and cut off again), at least 24 fps (a 23 fps source needs `-vf fps=30` first), at least 720 px on each
+  side. The output is 1080 px. On the House of Errors reel the parts overlapped by 0.4 s and were crossfaded.
+- **Test 5 seconds first.** Before the whole clip, cut the 5 s that hold the riskiest things (the fastest move, a
+  hand in front of the face, a phone or another object, small text on clothes) and run Kling once on that
+  (about 0.84 USD). Put it next to the source at full size: face, outfit, hands, the object, the text, the camera.
+  Pay for the rest only after that. If the probe is wrong, change the prompt or the route; do not run the whole clip
+  to find out.
+- **Small text on clothes is a print, not text.** Models garble small letters: on the House of Errors jacket Aleph 2
+  and Pruna `p-video-edit` garbled the back text, and Kling kept it readable only when the reference showed the print
+  LARGE (`jacket-back-a-big`). So: make the print exact on a clean picture, locally, show it large in a reference,
+  save it as PNG (JPEG 4:2:0 turns thin yellow strokes orange), and check the text in the 5 s probe. A separate text
+  insert at the end is not what the team wants: the words must be ON the jacket (Dumitru, 14 Oct).
+- **Not solved yet (Radar #78, 15 Oct):** the original man's tanned, orange hands stayed next to Frank's pale face;
+  Frank was dressed in his sheet outfit (pale-blue zip-up), not the yellow polo of the source, so say the outfit if
+  the source's one matters; accessories of the original (watch, ring) may or may not stay. It kept the moves, the
+  phone, the framing and the smile. This is two clips (Radar #78 and House of Errors): treat it as a precedent, not
+  a rule.
+- **Time and retries:** a part took 4 to 7 minutes; one timed out at Replicate once and a retry worked. A failed
+  call may still have been billed: check the Replicate bill before retrying.
+- **After:** the original sound goes back from t=0 (same command as in the Pruna flow), then the checks and the
+  manifest as on every route.
+- **In the engine:** PR 132 makes `kling` the default route for a real person (`engine/lib/character-swap.js`; it
+  brings each part to 30 fps and 720 px by itself). It was open on 15 Oct 2026 and waits for Dumitru's yes to merge
+  and restart, so until it is live the app still offers Pruna first: do not take that default for a real person.
+  By hand: `creative/persona/video/tools/replicate_edit.py kling --video IN.mp4 --ref a.jpg --prompt-file p.txt --out OUT.mp4 --dry`
+  (that script is not in git yet).
+- **Genjustsu again?** It hides the real person from Seedance's filter, so no (second time on 15 Oct). Plain Kling
+  against Genjustsu-style preparation plus Kling on Radar #78: both about 2.0 USD, the preparation lost the smile and
+  kept the watch and ring (one clip). Files: `creative/persona/video/kling-vs-genjustsu-radar78/`.
+
+## The Pruna flow (second choice)
+
+Use it when the team asks for Pruna, or for a dance with a still camera where it already worked. Its trap: the anchor
+wins over the source. An anchor with another framing or another action than the source frame is followed (swap 2:
+wider shot; CRAFT reel: eating anchor, so no curtain pull). Take the anchor from the segment's own first frame.
 
 ```
 frames.py info SOURCE.mp4 ; frames.py sheet SOURCE.mp4 sheet.jpg --fps 2      # what happens, sound or not
-# best so far: one anchor frame of THIS scene with him in it (frame flow, step 2), then animate it with the source
+# best Pruna mode so far: one anchor frame of THIS scene with him in it (frame flow, step 2), then animate it with the source
 swap_frame.py first-frame.jpg --tag v1 ... --pose "The camera is as far away as in the original: ... whole body ..."
 replace_video.py SOURCE.mp4 out-v1.mp4 --mode animate --refs first-frame-swap-v1.jpg --instruction "..." --dry
 ```
