@@ -13,6 +13,8 @@
     "test": "node --test --import ./test/setup.js test/",
     "test:one": "node --test --import ./test/setup.js",
     "test:snapshots": "UPDATE_SNAPSHOTS=1 node --test --import ./test/setup.js test/prompts-snapshot.test.js",
+    "design:baseline": "UPDATE_DESIGN_BASELINE=1 node --test --import ./test/setup.js test/design-system.test.js",
+    "audit:ui": "node scripts/audit-ui.mjs",
     "up": "node scripts/up.js",
     "kb:sync": "node scripts/kb-sync.js",
     "radar:relabel": "node scripts/radar-relabel.js",

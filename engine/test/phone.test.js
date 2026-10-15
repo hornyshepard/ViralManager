@@ -1,6 +1,6 @@
-// The phone rules (U4, 15 Oct 2026): one phone limit, hover only with a mouse, 16 px fields and 44 px targets on a touch
-// screen, field edges at 3:1, a short toast that leaves by itself, the length select with its word. Reads the CSS and
-// renders a few pieces; nothing is paid.
+// The phone rules (U4, 15 Oct 2026): 16 px fields and 44 px targets on a touch screen, :active for a tap, field edges
+// at 3:1, a short toast that leaves by itself, the length select with its word. Reads the CSS and renders a few pieces;
+// nothing is paid.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,7 +13,6 @@ const { flash, flashStays, lengthSelect } = await import('../lib/html.js');
 const { ROOT } = await import('../lib/config.js');
 
 const pub = f => fs.readFileSync(path.join(ROOT, 'public', f), 'utf8');
-const CSS = fs.readdirSync(path.join(ROOT, 'public')).filter(f => f.endsWith('.css') && f !== 'fonts.css');
 const strip = css => css.replace(/\/\*[\s\S]*?\*\//g, '');
 // every rule with the @media / @container heads around it
 function rules(css) {
@@ -33,21 +32,9 @@ function rules(css) {
 }
 const touch = at => at.some(a => /pointer: coarse/.test(a));
 
-test('one phone limit: under 768 px (max-width: 767px), in the CSS and in the scripts', () => {
-  for (const f of [...CSS, 'posting.js', 'app.js']) {
-    const s = pub(f);
-    assert.doesNotMatch(s, /(@media|@container|matchMedia\()[^{;]*\((max|min)-width:\s*(720|721|640)px/, `${f} uses an old phone width`);
-  }
-  const all = CSS.map(pub).join('\n');
-  assert.ok((all.match(/max-width: 767px\)/g) || []).length > 20, 'the phone rules sit under 767 px');
-});
-
-test('hover only with a mouse; a tap shows :active, which iOS draws once the page listens for touches', () => {
-  for (const f of CSS) {
-    for (const r of rules(pub(f)).filter(r => /:hover/.test(r.sel))) {
-      assert.ok(r.at.some(a => /hover: hover/.test(a)), `${f}: "${r.sel}" is outside (hover: hover)`);
-    }
-  }
+// One phone limit and hover only with a mouse are now kinds of the design detector (design-system.test.js,
+// test/design-lint.js: phone-width and hover, at 0 in design-baseline.json), so a new old width or a bare :hover fails there.
+test('a tap shows :active, which iOS draws once the page listens for touches', () => {
   assert.match(pub('app.js'), /addEventListener\('touchstart', \(\) => \{\}, \{ passive: true \}\)/);
 });
 
