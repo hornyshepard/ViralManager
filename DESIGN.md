@@ -15,7 +15,9 @@ colors:
   muted: "oklch(50.3% 0 0)"                 # #646464 secondary text, 5.3:1 on paper
   night: "oklch(17.8% 0 0)"                 # #111111 behind video only (letterbox, the login art)
   line: "oklch(23.5% 0 0 / .09)"            # hairlines, card rings
-  line-strong: "oklch(23.5% 0 0 / .18)"     # field and secondary-button edges
+  line-strong: "oklch(23.5% 0 0 / .18)"     # stronger hairlines: a table's head, a chip's ring
+  line-field: "oklch(62% 0 0)"              # #868686 the edge of a field, a tick and a secondary button: 3:1 or more on every surface
+  line-field-hover: "oklch(50.3% 0 0)"      # #646464 that edge under a mouse
   hover: "oklch(23.5% 0 0 / .05)"           # a step lighter
   press: "oklch(23.5% 0 0 / .09)"           # a step darker
   glass: "oklch(100% 0 0 / .86)"            # menus, toasts (with blur)
@@ -297,7 +299,8 @@ A neutral grey interface with one accent family: the seven Spectrum colours for 
 - **Ink** (`ink`, #1E1E1E): all main text (15:1 on paper). Text only, never a fill.
 - **Muted Grey** (`muted`, #646464): secondary text, icons at rest, quiet buttons (5.3:1 on paper, 5.9:1 on white).
 - **Surface-2 and Sunken** (#F8F8F8, #EDEDED): a hover or quiet block; an empty thumbnail, a read-only field, the segmented track.
-- **Lines** (`line` 9% ink, `line-strong` 18% ink): hairlines between rows and around cards; the edge of a field or a secondary button.
+- **Lines** (`line` 9% ink, `line-strong` 18% ink): hairlines between rows and around cards.
+- **Field edge** (`line-field`, #868686): the edge of a field, a tick box and a secondary button, a solid grey at 3:1 or more on white, paper and sunken (WCAG 1.4.11). Darker under a mouse (`line-field-hover`). Grey, never black.
 - **Night** (#111111): only behind video (a letterbox) and under the login art. Not a UI fill.
 - **States** (`ok`, `warn`, `bad` on their `-bg`): the brand hue at L 48-50% for the word (5.4-5.6:1 on its fill), L 95.5% for the fill.
 
@@ -343,10 +346,10 @@ A neutral grey interface with one accent family: the seven Spectrum colours for 
   - 1280 px and up: the full top bar (five places, search with ⌘K, "+ Create", the account with its name).
   - 1024-1279: the search keeps its icon; the account its initial.
   - **Under 1024: the five places move to a bottom tab bar** (64 px plus the safe area), at the thumb. The top bar keeps the logo, search, "+ Create" and the account.
-  - Under 768: a phone. "+ Create" is an icon; a whole-phone task (Put a character in) opens in focus mode: "× · title" on top, no tab bar.
+  - **Under 768: a phone** (`max-width: 767px`, the one phone limit in the CSS and the scripts). "+ Create" is an icon; a whole-phone task (Put a character in) opens in focus mode: "× · title" on top, no tab bar.
   - Toasts span the width under 860.
 - **The bottom is one system.** The tab bar takes `--dock`; everything that floats (the next-step bar, a selection bar, the working note, toasts, Undo) sits above it at `--float-bottom`, never on it, and the page leaves room at its end. One floating bar at a time: a selection hides the next step.
-- **Open:** phone rules use two limits today (720 and 767 px); they become one (task U4).
+- **Touch** is a pointer, not a width: `(pointer: coarse)` gives every target 44 px and every field 16 px, on a phone and on a tablet. A laptop keeps its 40 px buttons.
 
 **The Thumb Rule.** On a phone, the main action and the places sit where a thumb reaches: the bottom.
 
@@ -382,7 +385,7 @@ The shared components are functions in `engine/lib/html.js` and classes in `engi
 ### Buttons
 Three kinds and two sizes; a pill; 14 px medium words; 40 px tall, **44 px on a touch screen**.
 - **Primary** (`.primary`): a white face inside a 2 px Spectrum ring (a still conic gradient, or a WebGL shader that moves only on hover and press). Ink words. 44 px. **One per screen**, on the action that moves the work forward.
-- **Secondary** (default `button`, `.button`): white, a `line-strong` edge, ink words.
+- **Secondary** (default `button`, `.button`): white, a `line-field` edge, ink words.
 - **Quiet** (`.quiet`): no edge, muted words; for Undo, Close, "Show me".
 - **Hover:** a step lighter (surface-2), only with a real pointer. **Pressed:** a step darker and scale .98. **Disabled:** grey (surface-2, muted words, no Spectrum).
 - **Danger** (`.danger`): bad-coloured words and edge, for an action that removes something.
@@ -399,11 +402,11 @@ Three kinds and two sizes; a pill; 14 px medium words; 40 px tall, **44 px on a 
 - **Sheet** (`<dialog>`, e.g. "Make it"): white, 12 px, pop shadow, a header with × (44 px), a body, a footer with the one primary.
 
 ### Inputs / Fields
-- **Field:** white, a `line-strong` edge, 12 px, 16 px words (so iOS does not zoom), 44 px on touch.
+- **Field:** white, a `line-field` edge (3:1), 12 px, 16 px words (so iOS does not zoom; a smaller field is 16 px on touch), 44 px on touch.
 - **Focus:** the edge turns indigo with a soft indigo glow (`--focus`).
 - **Error:** bad edge on a bad-bg fill, and a sentence that says how to fix it.
 - **Read-only:** surface-2. **Disabled:** surface-2, muted words.
-- **Ticks:** an 18 px box, 6 px corners; ticked, a solid indigo box with a white tick.
+- **Ticks:** an 18 px box with a `line-field` edge, 6 px corners; ticked, a solid indigo box with a white tick. On touch, a tick on its own takes a 44 px tap area (a transparent border), a tick with words makes its row 44 px.
 - **Option cards** (`.opts`): a radio as a 56 px card; the chosen one has the indigo ring.
 
 ### Navigation
@@ -424,7 +427,7 @@ Every page of the flow should say the one thing to do now (the 7 Oct plan). Toda
 
 ### Waiting, Feedback, Errors
 - **"Vetto is working"** (`working()`): the one waiting state of the app. The breathing indigo dot, what Vetto is doing now, the seconds, and the cost when there is one. Slow forms get `data-busy`; long jobs get the working note at the bottom (`.live-note`): the dot breathes while it works, turns green when done, amber when it stopped.
-- **Toast** (`flash.ok`): light glass, bottom right on a laptop, across the bottom on a phone; a short one leaves after about 4 s, one with numbers or instructions stays until it is closed.
+- **Toast** (`flash.ok`): light glass, bottom right on a laptop, across the bottom on a phone. A confirmation leaves after about 4 s, numbers or not ("#18 is for Alina."); it stays until it is closed only when it asks for something next ("Check…", "Next: …") or has more than 12 words (`flashStays()`).
 - **Undo** (`undoToast()`): a light pill with the message, the seconds counting down and a real Undo. Undo is preferred to "Are you sure?".
 - **Errors in plain words** (`plainError()`, `errorText()`): the sentence a person needs on the surface; provider codes, ids and JSON under "Details". 403, 404, 413 and 500 (`errorPage()`) keep the app around them, say what happened in plain words and give a way back.
 - **"i"** (`info()`): a 24 px circle (44 px tap area) that opens a short explanation (at most 25 words) on the Popover API. Every internal term is explained on the spot.
@@ -444,7 +447,7 @@ Every page of the flow should say the one thing to do now (the 7 Oct plan). Toda
 - **Do** say every state with a dot and a word.
 - **Do** write errors in plain words, with the technical part under "Details", and give a way back.
 - **Do** make every target at least 44 × 44 px on a touch screen (a small mark gets a larger invisible tap area).
-- **Do** keep fields at 16 px text.
+- **Do** keep fields at 16 px text (on touch every field is 16 px, whatever its own size).
 - **Do** keep motion calm: 120-450 ms, `transform` and `opacity`, one loop in the app (`breathe`).
 - **Do** give every page of the flow a next step, and every slow form `data-busy`.
 - **Do** use the shared components (`chip()`, `info()`, `stepBar()`, `nextBar()`, `undoToast()`, `working()`, `tabs()`) and the theme's tokens (`--t-*`, `--g*`, `--r*`, `--dur-*`).

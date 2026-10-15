@@ -29,7 +29,7 @@
 .ex-play { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; border-radius: 50%; background: oklch(100% 0 0 / .86);
   box-shadow: 0 4px 16px oklch(0% 0 0 / .25); transition: opacity .2s ease; pointer-events: none; }
 .ex-play::after { content: ''; position: absolute; left: 17px; top: 13px; border-left: 14px solid var(--ink); border-top: 9px solid transparent; border-bottom: 9px solid transparent; }
-.ex-open:hover .ex-play { opacity: 0; }
+@media (hover: hover) and (pointer: fine) { .ex-open:hover .ex-play { opacity: 0; } }
 .ex-blank { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--surface-2); border: 1px dashed var(--line-strong);
   border-radius: var(--r-sm); color: var(--muted); font-size: var(--fs-xs); }
 .ex-sum { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 4px 4px; }
@@ -115,7 +115,7 @@ dialog.adview::backdrop { background: rgba(0, 0, 0, .72); }
 .pin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s2); }
 .pin-actions form { margin: 0; }
 
-@media (max-width: 720px) {
+@media (max-width: 767px) {
   .ex-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s2); }
   dialog.adview { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
   dialog.adview[open] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 58dvh) minmax(0, 1fr); }
@@ -126,4 +126,9 @@ dialog.adview::backdrop { background: rgba(0, 0, 0, .72); }
   .lib-filters input[type=search] { flex-basis: 100%; }
   .lib-filters select { flex: 1 1 calc(50% - var(--s2)); }
   .lib-unit .row { width: 100%; }
+}
+/* a touch screen: 44 px targets (U4); the ad viewer's round buttons keep their look and grow to a thumb's size */
+@media (pointer: coarse) {
+  .pt > a.small { display: flex; align-items: center; min-height: 44px; }
+  .av-close, .av-prev, .av-next { width: 44px; height: 44px; }
 }

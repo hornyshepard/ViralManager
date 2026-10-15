@@ -106,7 +106,7 @@
   let invoker = null;
   document.addEventListener('click', e => { const b = e.target.closest?.('[popovertarget]'); if (b) invoker = b; }, true);
   document.querySelectorAll('.q-menu, .q-tip').forEach(pop => pop.addEventListener('toggle', e => {
-    if (e.newState !== 'open' || !invoker || matchMedia('(max-width: 720px)').matches && pop.classList.contains('q-menu')) return;
+    if (e.newState !== 'open' || !invoker || matchMedia('(max-width: 767px)').matches && pop.classList.contains('q-menu')) return;
     const r = invoker.getBoundingClientRect();
     const w = pop.offsetWidth, h = pop.offsetHeight;
     const left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
@@ -115,7 +115,7 @@
     pop.style.top = `${below + h > innerHeight - 8 && r.top - 6 - h > 8 ? r.top - 6 - h : below}px`;
   }));
   // A scroll moves the page under an open pop-up: close it rather than leave it floating.
-  addEventListener('scroll', () => document.querySelectorAll('.q-menu:popover-open, .q-tip:popover-open').forEach(p => { if (!matchMedia('(max-width: 720px)').matches) p.hidePopover(); }), { passive: true });
+  addEventListener('scroll', () => document.querySelectorAll('.q-menu:popover-open, .q-tip:popover-open').forEach(p => { if (!matchMedia('(max-width: 767px)').matches) p.hidePopover(); }), { passive: true });
 
   // ------------------------------------------------------------ several pieces at once
   const bar = document.getElementById('bulk');

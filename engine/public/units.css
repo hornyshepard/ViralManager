@@ -67,7 +67,7 @@ main.bare:has(> .showcase) { max-width: var(--content-max); padding: var(--s6) v
 .show-ads h2 { font-size: var(--fs-2xl); }
 .ad.compact { box-shadow: var(--shadow-1); }
 
-@media (max-width: 720px) {
+@media (max-width: 767px) {
   main.bare:has(> .showcase) { padding: var(--s4) var(--s4) 64px; }
   .show-head h1 { font-size: var(--fs-xl); }
   .card-head form.row { width: 100%; }

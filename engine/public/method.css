@@ -4,7 +4,8 @@
 /* the recipe */
 .method-pb { margin: 0 0 var(--s1); font: var(--t-16); }
 .method-pb a { color: var(--text); text-decoration: none; }
-.method-pb a:hover b, .method-pb a:focus-visible b { text-decoration: underline; }
+.method-pb a:focus-visible b, .method-pb a:active b { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) { .method-pb a:hover b { text-decoration: underline; } }
 .method-steps { list-style: none; margin: var(--s3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
 .method-steps li { padding: var(--s2) 0; border-top: 1px solid var(--line); }
 .method-steps li:first-child { border-top: 0; }
@@ -44,11 +45,13 @@
 .method-table { font-size: var(--fs-sm); }
 .method-table td, .method-table th { vertical-align: top; }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .method-notes { grid-template-columns: minmax(0, 1fr); }
   .method-decide > label { width: 100%; }
 }
 @media (pointer: coarse) {
   .method-steps label.check { min-height: 44px; }
+  .method-pb a { position: relative; } /* the recipe's name keeps its line; a 44 px tap area around it */
+  .method-pb a::after { content: ''; position: absolute; inset: -13px -4px; }
   .method-grid .scores span { width: 44px; height: 44px; }
 }

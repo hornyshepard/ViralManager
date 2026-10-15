@@ -43,6 +43,10 @@
   --sunken: oklch(94.5% 0 0);              /* thumbnails without a picture, read-only fields, the segmented track */
   --line: oklch(23.5% 0 0 / .09);
   --line-strong: oklch(23.5% 0 0 / .18);
+  /* the edge of a field and of a secondary button: a solid grey at 3:1 or more on every surface (3.6 on white, 3.3 on
+     paper, 3.1 on sunken), so a field reads as a field (WCAG 1.4.11; the 18% line was 1.45:1). Grey, never black. */
+  --line-field: oklch(62% 0 0);            /* #868686 */
+  --line-field-hover: oklch(50.3% 0 0);    /* #646464, the same grey as --muted */
   --text: var(--ink);
   --muted: oklch(50.3% 0 0);               /* #646464: 5.3:1 on paper */
   --on-ink: var(--white); --on-ink-muted: oklch(100% 0 0 / .62);

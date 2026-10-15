@@ -11,7 +11,7 @@
 .bb-groups { position: sticky; top: calc(var(--bar-h) + var(--s4)); display: flex; flex-direction: column; gap: 2px; }
 .bb-groups a { display: flex; align-items: center; gap: var(--s2); min-height: 40px; padding: 0 12px; border-radius: var(--r-pill);
   text-decoration: none; font-size: var(--fs-base); color: var(--muted); transition: background-color var(--dur-1) var(--ease-out); }
-.bb-groups a:hover { background: var(--hover); color: var(--ink); }
+.bb-groups a:active { background: var(--hover); color: var(--ink); }
 .bb-groups a[aria-current] { background: var(--bb-tint); color: var(--bb-tint-ink); box-shadow: inset 0 0 0 1px var(--bb-tint-line); }
 .bb-groups a:focus-visible { outline: 2px solid var(--v-indigo); outline-offset: 2px; }
 .bb-groups .n { margin-left: auto; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -42,7 +42,7 @@
 .bb-text[data-folded] { display: none; }
 .bb-entry:has(> .bb-more[open]) > .bb-text[data-folded] { display: grid; }
 .bb-more > summary { margin: 0; min-height: 32px; font-size: var(--fs-sm); color: var(--muted); }
-.bb-more > summary:hover { color: var(--ink); }
+.bb-more > summary:active { color: var(--ink); }
 .bb-more .c, .bb-more[open] .o { display: none; }
 .bb-more[open] .c { display: inline; }
 
@@ -56,11 +56,11 @@
 
 /* the "i": a short note under a small circle */
 .bb-i { display: inline-block; }
-.bb-i > summary { position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; margin: 0; border-radius: 50%;
+.bb-i > summary { position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; min-height: 22px; margin: 0; border-radius: 50%;
   box-shadow: inset 0 0 0 1px var(--line-strong); font: italic 500 13px/1 Georgia, serif; color: var(--muted); }
 .bb-i > summary::before { display: none; }
 .bb-i > summary::after { content: ''; position: absolute; inset: -11px; }
-.bb-i > summary:hover, .bb-i[open] > summary { background: var(--bb-tint); color: var(--bb-tint-ink); box-shadow: inset 0 0 0 1px var(--bb-tint-line); }
+.bb-i[open] > summary, .bb-i > summary:active { background: var(--bb-tint); color: var(--bb-tint-ink); box-shadow: inset 0 0 0 1px var(--bb-tint-line); }
 .bb-note { position: absolute; left: 0; right: 0; z-index: 6; max-width: 480px; margin-top: var(--s2); padding: var(--s3) var(--s4);
   border-radius: var(--r); background: var(--surface); box-shadow: var(--shadow-pop), 0 0 0 1px var(--line); font-size: var(--fs-sm); line-height: 1.5;
   font-style: normal; font-weight: 400; color: var(--text); }
@@ -110,7 +110,7 @@
 .bb-sugg { position: relative; display: grid; gap: var(--s3); margin: 0 0 var(--s4); padding: var(--s5); border-radius: var(--r); background: var(--bb-tint); box-shadow: inset 0 0 0 1px var(--bb-tint-line); }
 .bb-sugg .s-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); }
 .bb-sugg h3 { margin: 0; font-size: var(--fs-lg); font-weight: 500; letter-spacing: 0; }
-.bb-sugg h3 a { text-decoration: none; } .bb-sugg h3 a:hover { text-decoration: underline; }
+.bb-sugg h3 a { text-decoration: none; } .bb-sugg h3 a:active { text-decoration: underline; }
 .bb-sugg .s-head .muted { font-size: var(--fs-sm); }
 .bb-sugg .s-from { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 .bb-diff { display: grid; gap: var(--s2); font-size: var(--fs-base); line-height: 1.55; }
@@ -205,7 +205,7 @@
   .bb-sugg h3 a, .bb-sugg-line a { display: inline-flex; align-items: center; min-height: 44px; }
   .s-acts > * { flex: 1 1 0; }
 }
-@media (max-width: 720px) {
+@media (max-width: 767px) {
   .bb-group-h h2 { font-size: 24px; }
   .bb-yn p { grid-template-columns: 32px minmax(0, 1fr); }
   .bb-yn .bb-tag { grid-column: 2; justify-self: start; }
@@ -215,3 +215,18 @@
   .bb-summary { font-size: var(--fs-md); }
 }
 @media (prefers-reduced-motion: reduce) { .bb-groups a, .bb-shows .val::after { transition: none; } }
+/* a touch screen: 44 px targets at every width (under 900 px the rules above already do it) */
+@media (pointer: coarse) {
+  .bb-groups a, .bb-head .bb-edit-btn, .bb-strength select, .bb-more > summary, .bb-add > summary, .bb-record > summary { min-height: 44px; }
+  .bb-feeds a { padding-block: 12px; }
+  .bb-pieces a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  .bb-proof a, .bb-learning li a, .bb-ctx dd a { padding-block: 15px; } /* the line stays; the padding is the tap area */
+  .bb-sugg h3 a, .bb-sugg-line a { display: inline-flex; align-items: center; min-height: 44px; }
+}
+/* hover only with a mouse (the :active rules above give the press on a touch screen) */
+@media (hover: hover) and (pointer: fine) {
+  .bb-groups a:hover { background: var(--hover); color: var(--ink); }
+  .bb-more > summary:hover { color: var(--ink); }
+  .bb-i > summary:hover { background: var(--bb-tint); color: var(--bb-tint-ink); box-shadow: inset 0 0 0 1px var(--bb-tint-line); }
+  .bb-sugg h3 a:hover { text-decoration: underline; }
+}
