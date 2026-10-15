@@ -48,7 +48,7 @@
 .fb-seg::-webkit-scrollbar { display: none; }
 .fb-seg a { display: inline-flex; align-items: center; gap: var(--g1); min-height: 40px; padding: 0 var(--g2); border-radius: var(--r-pill);
   text-decoration: none; font: var(--t-14); color: var(--muted); white-space: nowrap; }
-.fb-seg a:hover { color: var(--ink); }
+.fb-seg a:active { color: var(--ink); }
 .fb-seg a[aria-current] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px oklch(23.5% 0 0 / .08), inset 0 0 0 1.5px var(--selected); }
 .fb-seg .n { color: var(--muted); }
 .fb-seg a[aria-current] .n { color: var(--tint-ink); }
@@ -83,7 +83,7 @@
 /* an idea's page */
 .fb-back { display: inline-flex; align-items: center; gap: var(--g-half); justify-self: start; min-height: 44px; margin: calc(-1 * var(--g2)) 0 var(--g1) calc(-1 * var(--g1));
   padding: 0 var(--g1); font: var(--t-14); color: var(--muted); text-decoration: none; border-radius: var(--r-pill); }
-.fb-back:hover { color: var(--ink); background: var(--hover); }
+.fb-back:active { color: var(--ink); background: var(--hover); }
 .fb-hero { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--g3); align-items: center; margin-bottom: var(--g4); }
 .fb-hero h1 { overflow-wrap: anywhere; }
 .fb-hero .fb-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2); margin-top: var(--g1); font: var(--t-14); color: var(--muted); }
@@ -101,7 +101,7 @@
 .fb-tabs { display: flex; gap: var(--g1); border-bottom: 1px solid var(--line); margin-bottom: var(--g4); overflow-x: auto; scrollbar-width: none; }
 .fb-tabs::-webkit-scrollbar { display: none; }
 .fb-tabs a { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--g1); text-decoration: none; font: var(--t-14); color: var(--muted); white-space: nowrap; }
-.fb-tabs a:hover { color: var(--ink); }
+.fb-tabs a:active { color: var(--ink); }
 .fb-tabs a[aria-current] { color: var(--ink); }
 .fb-tabs a[aria-current]::after { content: ""; position: absolute; left: var(--g1); right: var(--g1); bottom: -1px; height: 2px; border-radius: 2px; background: var(--selected); }
 .fb-tabs .n { color: var(--muted); margin-left: var(--g-half); font-variant-numeric: tabular-nums; }
@@ -146,7 +146,7 @@
 .fb-opts input { position: absolute; opacity: 0; pointer-events: none; }
 .fb-opts label { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--g2); align-items: center; min-height: 48px; padding: var(--g1) var(--g2);
   border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; font: var(--t-14); color: var(--ink); }
-.fb-opts label:hover { background: var(--surface-2); }
+.fb-opts label:active { background: var(--surface-2); }
 .fb-opts input:checked + label { box-shadow: inset 0 0 0 2px var(--selected); background: var(--tint); }
 .fb-opts input:focus-visible + label { outline: 2px solid var(--selected); outline-offset: 2px; }
 .fb-opts b { display: block; font: 500 14px/20px var(--font-body); }
@@ -209,7 +209,7 @@
 .fb-pipe { padding: var(--g1); }
 .fb-pipe li + li { border-top: 1px solid var(--line); }
 .fb-pipe a { display: grid; grid-template-columns: 56px minmax(0, 1fr) 16px; align-items: center; gap: var(--g1); min-height: 48px; padding: 0 var(--g1); border-radius: var(--r-sm); text-decoration: none; color: inherit; }
-.fb-pipe a:hover { background: var(--hover); }
+.fb-pipe a:active { background: var(--hover); }
 .fb-pipe b { font: 500 20px/28px var(--font-body); font-variant-numeric: tabular-nums; text-align: right; padding-right: var(--g1); }
 .fb-pipe span { font: var(--t-14); color: var(--muted); }
 .fb-pipe .fb-ico { color: var(--muted); }
@@ -246,7 +246,19 @@
 .fb-wait { padding: var(--g3); }
 .fb-remixes button:not(.info), .fb-remixes .button { min-height: 44px; } /* a tap target of 44 px, on every screen */
 
-@media (pointer: coarse) { .fb-seg a { min-height: 44px; } }
+@media (pointer: coarse) {
+  .fb-seg a { min-height: 44px; }
+  .fb-list details summary, .fb-quiet-link a { display: inline-flex; align-items: center; min-height: 44px; }
+  .fb-plans .made { gap: var(--g1); }
+  .fb-plans .made .fb-frame { width: 44px; } /* a piece made from the plan: a thumbnail a thumb can open */
+}
+/* hover only with a mouse (the :active rules above give the press on a touch screen) */
+@media (hover: hover) and (pointer: fine) {
+  .fb-seg a:hover, .fb-tabs a:hover { color: var(--ink); }
+  .fb-back:hover { color: var(--ink); background: var(--hover); }
+  .fb-opts label:hover { background: var(--surface-2); }
+  .fb-pipe a:hover { background: var(--hover); }
+}
 @media (max-width: 1023px) { .fb-remix-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1023px) { .fb-layout { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--g4); } }
 @media (max-width: 767px) {

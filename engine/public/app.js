@@ -7,6 +7,10 @@
   }
 }
 
+// A tap shows its press: hover styles are for a mouse only (style.css), and on a phone the press is :active, which iOS
+// Safari draws only once the page listens for touches. The listener does nothing else and never blocks a scroll.
+document.addEventListener('touchstart', () => {}, { passive: true });
+
 // A section's tabs scroll sideways on a phone: bring the current one into view.
 // Only sideways: the page itself does not move (a page opened at #section stays there).
 { const t = document.querySelector('.tabs a[aria-current]'); const n = t?.parentElement; if (n && n.scrollWidth > n.clientWidth) n.scrollLeft = Math.max(0, t.offsetLeft - n.offsetLeft - (n.clientWidth - t.offsetWidth) / 2); }

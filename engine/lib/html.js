@@ -152,6 +152,11 @@ export function avatar(name) {
 const ICON = (cls, inner) => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
 const COPY_BTN = raw(`<button type="button" class="copy-btn" aria-label="Copy">${ICON('i-copy', '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>')}${ICON('i-check', '<path d="M20 6 9 17l-5-5"/>')}</button>`);
 export const copyField = field => html`<span class="copy-wrap">${field}${COPY_BTN}</span>`;
+// The length of a video to write, with its word on screen like "Branding" next to it: a select with no label is read
+// out as a bare list of numbers ("8 s, 10 s, 15 s"; U2, 15 Oct 2026). For the shot-list forms (routes/productions.js,
+// routes/sprints.js), which pass their lengths and the one chosen.
+export const lengthSelect = (lengths, chosen, name = 'duration') => html`<label class="inline">Length <select name="${name}">${lengths.map(d =>
+  html`<option value="${d}" ${Number(d) === Number(chosen) ? raw('selected') : ''}>${d} s</option>`)}</select></label>`;
 
 // Gate 1 and Gate 2, each with what waits there.
 export function gateTabs() {
@@ -483,9 +488,13 @@ export function appErrors(req, res, next) {
   next();
 }
 
+// A confirmation leaves by itself after about 4 s, numbers or not ("#18 is for Alina.", "Saved: 14 Oct, 23 downloads.").
+// It stays until it is closed only when it asks for something next ("Check the rules…", "Next: generate…", "Link the
+// post below.") or is too long to read in 4 s (more than 12 words). Errors always stay, in the page.
+const ASKS = /(?:^|[.!?:]\s+)(?:Check|Lock|Link|Send|Refresh|Open|Pick|Tap|Paste|Set|Add|Choose|Copy|Write|Try|Approve|Tick)\b|\bNext:/;
+export const flashStays = text => ASKS.test(String(text)) || String(text).trim().split(/\s+/).length > 12;
 export function flash(req) {
   const m = req.query.ok ? ['ok', req.query.ok] : req.query.err ? ['bad', req.query.err] : null;
-  // A short "Saved" leaves by itself; a message with instructions or numbers stays until it is closed.
-  const stays = m && m[0] === 'ok' && (String(m[1]).length > 48 || /\d/.test(m[1]));
+  const stays = m && m[0] === 'ok' && flashStays(m[1]);
   return m ? html`<div class="flash ${m[0]} ${stays ? 'stays' : ''}" role="${m[0] === 'bad' ? 'alert' : 'status'}">${m[0] === 'bad' ? errorText(m[1]) : m[1]}${stays ? html`<button type="button" class="flash-x" aria-label="Close">×</button>` : ''}</div>` : '';
 }
