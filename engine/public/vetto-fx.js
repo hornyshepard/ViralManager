@@ -1,30 +1,35 @@
-// Vetto effects (beta): the morphing nav, the kinetic headings and the liquid-metal buttons.
+// Vetto effects: the morphing preview of the places, the kinetic headings and the liquid-metal buttons.
 // Every page works without this file: it only enhances what the server already rendered.
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
-// ---------------------------------------------------------------- nav: hover previews in one container that morphs between sections (after the Halden nav)
-// Mouse only, and only a shortcut: a click on a section still opens its page. Touch and keyboard never see it.
+// ---------------------------------------------------------------- nav: hover previews in one container that morphs between places (after the Halden nav)
+// Mouse only, and only a shortcut: a click on a place still opens its page. Touch never sees it. From the keyboard,
+// ArrowDown on a place opens its preview and moves into it; Escape goes back to the place (Enter keeps opening the page).
+// The container (#dd, previews() in lib/html.js) sits under the bar as a fixed layer, so the page never moves.
 (() => {
-  const header = document.getElementById('header'), nav = header?.querySelector('.desktop-nav'), dd = document.getElementById('dd');
+  const header = document.getElementById('header'), nav = header?.querySelector('.topnav'), dd = document.getElementById('dd');
   if (!header || !nav || !dd) return;
-  const PAD = 20; // lines a panel's text up with its link's text: 8px panel padding + 12px row padding
+  const LEAD = 20 - 16; // lines a row's words up with the place's icon: 8 px panel + 12 px row padding, against the link's 16 px
   const links = [...nav.querySelectorAll('.nav-link')];
   const triggers = links.filter(l => l.dataset.menu);
   const panels = Object.fromEntries([...dd.querySelectorAll('.dd-panel')].map(p => [p.dataset.panel, p]));
   const order = id => links.findIndex(l => l.dataset.menu === id);
+  const inside = el => !!el && (nav.contains(el) || dd.contains(el));
   let current = null, closeTimer = 0, openTimer = 0;
+  // the art is fetched on the first approach, not with every page
+  const ready = () => dd.classList.add('ready');
 
   function place(id) {
     const p = panels[id], w = p.offsetWidth, h = p.offsetHeight;
     const tr = triggers.find(t => t.dataset.menu === id).getBoundingClientRect(), hr = header.getBoundingClientRect();
-    let x = Math.min(Math.max(tr.left - PAD, hr.left + 12), hr.right - w - 12);
-    x -= (dd.offsetParent || header).getBoundingClientRect().left;
+    const x = Math.min(Math.max(tr.left - LEAD, hr.left + 12), hr.right - w - 12);
     dd.style.setProperty('--x', `${x}px`); dd.style.setProperty('--w', `${w}px`); dd.style.setProperty('--h', `${h}px`);
   }
 
   function open(id) {
     clearTimeout(closeTimer);
     if (id === current) return;
+    ready();
     const next = panels[id];
     if (!current) {
       // First open: appear in place (scale .97 → 1, fade, un-blur); position and size do not animate.
@@ -55,31 +60,54 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     clearTimeout(openTimer);
     dd.classList.remove('open');
     if (current) delete panels[current].dataset.state;
-    triggers.forEach(t => t.removeAttribute('aria-expanded'));
+    triggers.forEach(t => t.setAttribute('aria-expanded', 'false'));
     current = null;
   }
   const scheduleClose = (ms = 140) => { clearTimeout(closeTimer); closeTimer = setTimeout(close, ms); };
+  triggers.forEach(t => t.setAttribute('aria-expanded', 'false'));
 
   triggers.forEach(t => {
     // A short wait before the first open, so a pointer that only crosses the bar does not flash a panel. Switching is instant.
     t.addEventListener('pointerenter', e => {
       if (e.pointerType !== 'mouse') return;
+      ready();
       clearTimeout(openTimer);
       openTimer = setTimeout(() => open(t.dataset.menu), current ? 0 : 70);
     });
     t.addEventListener('pointerleave', () => clearTimeout(openTimer));
+    // the keyboard: ArrowDown opens the preview and moves to its first page
+    t.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      open(t.dataset.menu);
+      panels[t.dataset.menu].querySelector('.d-item')?.focus();
+    });
   });
-  // Sections without pages to preview close the panel, so it never points at the wrong link.
+  // Places without pages to preview (Now) close the panel, so it never points at the wrong link.
   links.filter(l => !l.dataset.menu).forEach(l => l.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { clearTimeout(openTimer); scheduleClose(60); } }));
-  nav.addEventListener('pointerenter', () => clearTimeout(closeTimer));
-  nav.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') scheduleClose(); });
-  nav.addEventListener('focusout', e => { if (current && !nav.contains(e.relatedTarget)) scheduleClose(0); });
+  [nav, dd].forEach(el => {
+    el.addEventListener('pointerenter', () => clearTimeout(closeTimer));
+    el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !inside(e.relatedTarget)) scheduleClose(); });
+    el.addEventListener('focusout', e => { if (current && !inside(e.relatedTarget)) scheduleClose(0); });
+  });
+  // inside a preview: up and down move between its pages; Escape goes back to the place
+  dd.addEventListener('keydown', e => {
+    if (!current) return;
+    const items = [...panels[current].querySelectorAll('.d-item')], i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+    } else if (e.key === 'Escape') {
+      const t = triggers.find(x => x.dataset.menu === current);
+      close(); t?.focus();
+    }
+  });
   document.addEventListener('pointerdown', e => { if (current && !dd.contains(e.target)) close(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && current) close(); });
   addEventListener('resize', () => { if (current) place(current); });
   addEventListener('pageshow', close); // coming back with the Back button must not find it still open
 
-  // Radar rows: hovering a row crossfades the art preview to its own art.
+  // Radar and Ideas rows: hovering a row (or reaching it with the keyboard) crossfades the art to its own piece.
   dd.querySelectorAll('.p-media').forEach(p => {
     const rows = [...p.querySelectorAll('.d-item')], arts = [...p.querySelectorAll('.d-media i')];
     const pick = row => {

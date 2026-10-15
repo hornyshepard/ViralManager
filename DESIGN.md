@@ -408,6 +408,7 @@ Three kinds and two sizes; a pill; 14 px medium words; 40 px tall, **44 px on a 
 
 ### Navigation
 - **Top bar:** the wordmark, the five places (Now · Radar · Ideas · Posting · Brand brain) as icon and word, search with ⌘K, "+ Create", the account. The current place has ink words and the 2 px Spectrum line under it.
+- **The places' preview** (`previews()`, `vetto-fx.js`; after the Halden nav, back on 15 Oct 2026 at Dumitru's ask): with a mouse, from 1024 px, hovering Radar, Ideas, Posting or Brand brain shows its pages (its tabs, each with one line) in one light-glass container under the bar. Moving to the next place morphs the container's position and size, and the content slides the way the pointer went. On Radar and Ideas each row brings its own piece of the brand art, which crossfades as the pointer moves down the rows. A click on a place still opens its page; Now has no preview; the keyboard opens it with ↓ and leaves with Esc. It sits over the page (fixed), so nothing moves; the art loads on the first approach only.
 - **Bottom tab bar** (under 1024 px): the five places, icon over a 12 px word; the current one ink, with a short Spectrum line on top.
 - **"+ Create":** a menu of the ways something new starts (Save a video, Drop footage, Put a character in, Download a video), each with a one-line explanation.
 - **⌘K:** a native `<dialog>` to go to a place, a save (`#72`) or a piece, or start something.
@@ -456,7 +457,7 @@ Every page of the flow should say the one thing to do now (the 7 Oct plan). Toda
 - **Don't** put a gradient on data, chips, cards, avatars or step bars; no hatching on low-sample rows.
 - **Don't** put Spectrum on text, on a second button, or on anything decorative inside a working page.
 - **Don't** add a looping or idle animation, a letter-by-letter title, a blur entrance, or anything that moves after the page has settled.
-- **Don't** put the art behind working text; it lives on the login, the landing page and empty states.
+- **Don't** put the art behind working text; it lives on the login, the landing page, empty states and beside the rows of the places' preview.
 - **Don't** add a colour, a shadow, a radius, a font size or a duration that is not a token; add the token first, on purpose.
 - **Don't** use colour alone for a state.
 - **Don't** show raw ids, provider codes or JSON on the surface.
@@ -464,8 +465,9 @@ Every page of the flow should say the one thing to do now (the 7 Oct plan). Toda
 - **Don't** put a primary path behind hover.
 
 ### Where we differ from Impeccable, on purpose
-Impeccable is our reference for craft, not a rulebook. Four places where Vetto keeps its own precedent:
+Impeccable is our reference for craft, not a rulebook. Five places where Vetto keeps its own precedent:
 - **Helvetica stays.** Impeccable lists it as overused, but it also allows the system's fonts on operating surfaces. Vetto's identity is in the serif titles and the wordmark; the work face stays plain.
 - **The "Next" label stays.** Impeccable discourages a small label above a title. On Now, "Next" names the card's job (the one thing to do now), so it stays.
 - **The breathing dot stays.** Impeccable allows almost no loops. "Vetto is working" is the one loop we chose, because a wait must look alive; it stops with reduced motion.
+- **The places' preview keeps its blur crossfade.** Impeccable discourages blur as decoration. The preview's content un-blurs as it slides in, and the art crossfades through a blur: that is the menu Dumitru asked to keep (15 Oct 2026). With reduced motion there is no blur, only a fade.
 - **The Spectrum glow is imagery.** The art (rosette, flow, ripple, tiles) and the Spectrum ring may trigger Impeccable's glow and halo checks. They are the brand's pictures and its one primary action, not UI decoration, and this is accepted.

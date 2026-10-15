@@ -67,6 +67,58 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
 /* the keyboard ring sits inside the link, rounded (review of B, #35) */
 .nav-link:focus-visible { outline-offset: -6px; border-radius: var(--r); }
 
+/* The preview of a place's pages (previews() in lib/html.js, vetto-fx.js), back on 15 Oct 2026 at Dumitru's ask: one
+   glass container under the bar that morphs its x, width and height from place to place, while the content slides the
+   way the pointer went (after the Halden nav). Radar and Ideas: rows beside the brand art, which crossfades to each
+   row's own piece. With a mouse only, from 1024 px; fixed under the bar, so the page never moves. No Spectrum of its own:
+   the art is imagery, the place's line stays the only Spectrum in the bar. */
+.dd { --x: 0px; --w: 400px; --h: 300px; --s: .97;
+  position: fixed; top: calc(var(--bar-h) - 6px); left: 0; z-index: 21; width: var(--w); height: var(--h);
+  transform: translateX(var(--x)) scale(var(--s)); transform-origin: 50% 0; opacity: 0; pointer-events: none;
+  border-radius: var(--r); background: var(--glass); box-shadow: var(--shadow-pop), var(--card-ring);
+  backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); overflow: hidden;
+  transition: transform var(--morph) var(--ease), width var(--morph) var(--ease), height var(--morph) var(--ease), opacity var(--dur-3) ease; }
+.dd.open { --s: 1; opacity: 1; pointer-events: auto; }
+.dd.instant { transition: opacity var(--dur-3) ease, transform var(--morph) var(--ease); }
+.dd.instant.snap { transition: none; }
+.dd-panel { position: absolute; top: 0; left: 0; opacity: 0; visibility: hidden; filter: blur(8px); transform: translateX(0);
+  transition: opacity .26s ease, transform var(--morph) var(--ease), filter .4s ease, visibility 0s linear var(--morph); }
+.dd-panel[data-state="exit-left"] { transform: translateX(-56px); }
+.dd-panel[data-state="exit-right"] { transform: translateX(56px); }
+.dd-panel[data-state="active"] { opacity: 1; visibility: visible; filter: blur(0); transform: translateX(0);
+  transition: opacity .36s ease .06s, transform var(--morph) var(--ease), filter .45s ease .04s, visibility 0s; }
+.dd-panel.snap { transition: none !important; }
+/* a row: the page's name and one line, like the rows of "+ Create" */
+.d-item { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 64px; padding: var(--g1) 12px; border-radius: var(--r-sm);
+  color: var(--ink); text-decoration: none; transition: background-color var(--dur-3) ease; }
+.d-item b { font: 500 14px/20px var(--font-body); }
+.d-item small { font: var(--t-12); color: var(--muted); }
+.d-item.is-active, .d-item:focus-visible { background: var(--hover); }
+.d-item:focus-visible { outline-offset: -2px; }
+.d-item[aria-current] b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.d-list, .p-rows { display: flex; flex-direction: column; gap: 2px; padding: var(--g1); }
+.p-rows { width: 320px; }
+/* Radar and Ideas: the rows, and the art beside them; it crossfades (and un-blurs) to the row under the pointer */
+.p-media { width: 620px; display: grid; grid-template-columns: 248px minmax(0, 1fr); }
+.p-media .d-item { flex: 1; }
+.d-media { position: relative; overflow: hidden; background: var(--paper); }
+.d-media::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 64px; z-index: 2; background: linear-gradient(to right, oklch(100% 0 0 / .7), oklch(100% 0 0 / 0)); }
+.d-media i { position: absolute; inset: 0; opacity: 0; transform: scale(1.06); filter: blur(10px); background: no-repeat;
+  transition: opacity .6s ease, transform .9s var(--ease), filter .6s ease; }
+.d-media i.is-active { opacity: 1; transform: scale(1); filter: blur(0); z-index: 1; }
+/* the art is fetched only once a pointer reaches the bar (vetto-fx.js adds .ready), not with every page */
+.dd.ready .d-media i[data-art="rosette"] { background-image: var(--art-rosette); background-size: 330%; background-position: 18% 8%; }
+.dd.ready .d-media i[data-art="tiles"] { background-image: var(--art-tiles); background-size: cover; background-position: center; }
+.dd.ready .d-media i[data-art="flow"] { background-image: var(--art-flow); background-size: 170%; background-position: 20% 30%; }
+.dd.ready .d-media i[data-art="ripple"] { background-image: var(--art-ripple); background-size: 190%; background-position: 30% 40%; }
+.dd.ready .d-media i[data-art="ripple-low"] { background-image: var(--art-ripple); background-size: 260%; background-position: 4% 30%; }
+.dd.ready .d-media i[data-art="rosette-low"] { background-image: var(--art-rosette); background-size: 240%; background-position: 85% 80%; }
+.dd.ready .d-media i[data-art="flow-low"] { background-image: var(--art-flow); background-size: 260%; background-position: 8% 75%; }
+@media (hover: hover) and (pointer: fine) { .d-item:hover { background: var(--hover); } }
+@media (max-width: 1023px) { .dd { display: none; } } /* the bottom bar takes the places; nothing to preview */
+@media (prefers-reduced-motion: reduce) { .dd-panel, .d-media i { filter: none !important; } }
+@media (prefers-reduced-transparency: reduce) { .dd { background: var(--white); backdrop-filter: none; -webkit-backdrop-filter: none; } }
+
 /* search: a quiet field-like button with its key; "+ Create" a secondary button; the account an initial */
 .search-btn { justify-content: flex-start; gap: var(--g1); min-width: 200px; padding: 0 var(--g1) 0 12px; color: var(--muted); font-weight: 400; background: var(--white); border-color: var(--line); }
 .search-btn kbd { margin-left: auto; height: 24px; border: 0; box-shadow: none; background: var(--sunken); }
