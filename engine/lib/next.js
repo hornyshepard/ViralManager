@@ -94,7 +94,7 @@ export const readable = e => {
 // cap stops, a save whose analysis is stuck. Each says what happened and links to where it is fixed. An error that a
 // newer piece from the same save and adaptation has replaced is left out; so is a column no code writes any more
 // (radar_items.adapt_status, from the "Adapt in detail" removed on 6 Oct 2026).
-function attention({ items, prods, production, batch, remixes, now }) {
+function attention({ items, prods, production, batch, remixes, now, approval }) {
   const out = [];
   const add = (kind, label, why, href, when) => out.push({ kind, label, why: readable(why), code: codeOf(why), href, at: at(when) });
   const title = p => `#${p.id} ${firstLine(p.title) || 'Untitled'}`;
@@ -118,10 +118,11 @@ function attention({ items, prods, production, batch, remixes, now }) {
   const replaced = p => p.radar_item_id && prods.some(q => q.id > p.id && q.status === 'done' && q.kind === p.kind
     && q.radar_item_id === p.radar_item_id && (q.adaptation ?? null) === (p.adaptation ?? null));
   for (const p of prods) {
-    // A generated video in two steps (lib/production.js 1.5): its pictures are made and wait for Dumitru's yes before
-    // its clips are paid. Nothing moves until then.
+    // A generated video in two steps (lib/production.js 1.5): its pictures are made and wait for a yes before its clips
+    // are paid. Nothing moves until then. `editor`: Alina can give that yes too, the piece staying within her limit.
     if (p.status === 'pictures') {
-      out.push({ kind: 'waits', yes: true, label: `${title(p)}: its pictures wait for a yes`, href: `/productions/${p.id}#pictures`, at: at(p.approved_at || p.created_at),
+      out.push({ kind: 'waits', yes: true, id: p.id, editor: approval ? approval.editorMay('production', p.id, 'clips') : false,
+        label: `${title(p)}: its pictures wait for a yes`, href: `/productions/${p.id}#pictures`, at: at(p.approved_at || p.created_at),
         why: `Look at them, then make the clips (about ${usd(p.estimate_usd)}), or redo the pictures. Nothing more is paid until then.` });
       continue;
     }
@@ -156,9 +157,10 @@ export async function contentFlow({ now = Date.now() } = {}) {
   const items = all(`SELECT * FROM radar_items WHERE signal != 'study' AND status != 'archived' ORDER BY id`);
   const prods = all('SELECT * FROM productions ORDER BY id');
 
+  const approval = await import('./approval.js');
   const plans = openPlans(items, prods, a => deepOf(a));
-  // Drafts whose shot list is written and passes its checks, not in the generate queue: Dumitru approves them. The same
-  // list as "Ready to generate" on /productions.
+  // Drafts whose shot list is written and passes its checks, not in the generate queue: one by one on its page (Alina
+  // within her limit, lib/approval.js), or ticked together by Dumitru. The same list as "Ready to generate" on /productions.
   const approvable = batch.readyDrafts().map(p => ({ id: p.id, title: firstLine(p.title) || `Production #${p.id}`, usd: batch.costOf(p) }));
   // The finished pieces with no post yet: the same list, in the same order, as "To post today" (posted.toPost), so the
   // two numbers always match. A piece marked as posted by hand is posted.
@@ -182,7 +184,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
   };
   const brief = i => ({ id: i.id, name: i.author_name || `Radar #${i.id}` });
 
-  const list = attention({ items, prods, production, batch, remixes, now });
+  const list = attention({ items, prods, production, batch, remixes, now, approval });
   // Drafts with a shot list that does not pass its checks: they cannot be approved until it is written again.
   for (const p of prods.filter(x => x.kind === 'generate' && x.status === 'draft' && x.script_status === 'done')) {
     const why = batch.notReady(p);
@@ -231,6 +233,9 @@ export async function contentFlow({ now = Date.now() } = {}) {
     attention: list,
     footage: { clips: clips.clips, sends: clips.sends.map(s => ({ batch: s.batch, sender: s.sender, n: s.clips.length, at: at(s.at) })) },
     cap: { spent, cap },
+    // What Alina sent to Dumitru (lib/approval.js "Send to Dumitru"), each with today's price: his cards on Now.
+    asks: approval.openRequests(),
+    editorLimit: approval.editorLimit(),
   };
 }
 
@@ -239,8 +244,8 @@ export async function contentFlow({ now = Date.now() } = {}) {
 export function flowNext(f, admin = true) {
   if (f.ready.length) return { label: `Post ${plural(f.ready.length, 'ready piece')}`, why: 'They are made and checked. Downloads come from posts.', href: POST_QUEUE, button: 'Open the queue' };
   // Pictures that wait for a yes: the closest a generated video gets to done without Dumitru. The clips cost money.
-  const yes = f.attention.filter(x => x.yes);
-  if (admin && yes.length) return { label: `Look at the pictures · ${yes.length}`, why: `${yes[0].label}. The clips are paid only after your yes.`, href: yes[0].href, button: 'Look' };
+  const yes = f.attention.filter(x => x.yes && (admin || x.editor));
+  if (yes.length) return { label: `Look at the pictures · ${yes.length}`, why: `${yes[0].label}. The clips are paid only after your yes.`, href: yes[0].href, button: 'Look' };
   const pick = f.attention.find(x => x.kind === 'pickup');
   if (pick) return { label: 'Pick up a paid video', why: `${pick.label}. Free.`, href: pick.href, button: 'Fetch' };
   // Alina films, Dumitru edits for Dublura (PLAN-CONTURI): the clips are his next step, not the sender's.
@@ -306,22 +311,31 @@ export async function goalOf({ kind = goalKind(), now = new Date() } = {}) {
 
 // ---------------------------------------------------------------- Now: "Needs you"
 // One row per thing that waits for a person, each with one action (Option B): what failed, the evening's numbers, the
-// paid video to fetch, the footage to edit, the plan cards to write, the plans that need footage, what to fix. The
-// pictures' yes and the footage are Dumitru's (admin); the cap is about his drafts. `pull` is the TikTok numbers' last
+// paid video to fetch, the footage to edit, the plan cards to write, the plans that need footage, what to fix. Alina's
+// requests ("Send to Dumitru") come first on his, with the yes on the card. The pictures' yes is Dumitru's, and Alina's
+// too while the piece stays within her limit (lib/approval.js); the footage is his; the cap is about his drafts. `pull` is the TikTok numbers' last
 // error (lib/scheduler.js), `evening` whether tonight's numbers are due and not typed.
 const ROW = {
   pickup: ['Ready to fetch', 'warn', 'clock', 'Fetch'], footage: ['Footage', 'tint', 'upload', 'Edit'], plan: ['Plan card', 'tint', 'note', 'Write'],
   stuck: ['Stuck', 'warn', 'clock', 'Open'], error: ['Failed', 'bad', 'alert', 'Open'], fix: ['Fix', 'warn', 'wrench', 'Fix'],
   waits: ['Waits', 'warn', 'clock', 'Open'], yes: ['Pictures', 'warn', 'image', 'Look'], cap: ['Budget', 'warn', 'coin', 'See'],
 };
+// A request from Alina (lib/approval.js "Send to Dumitru"): a card on Dumitru's Now with the yes on it (`ask`, drawn by
+// approval.cardYes in routes/core.js) and a way to the piece. It takes the place of that piece's "pictures wait" row.
+const askRow = a => ({ kind: 'ask', chip: 'To approve', tone: 'warn', glyph: 'coin', name: `${a.asked} asks to make ${a.title}`, what: '',
+  why: `${a.what[0].toUpperCase()}${a.what.slice(1)} · ${usd(a.shown)} now, ${usd(a.total)} for the piece in all.`, href: a.href, button: 'Open', at: at(a.askedAt), ask: a });
 // "#25 Haters Mad: it was not made" → name "#25 Haters Mad", what "it was not made" (labels are "<name>: <what>").
 const splitLabel = l => { const k = String(l).lastIndexOf(': '); return k > 0 ? [l.slice(0, k), l.slice(k + 2)] : [l, '']; };
 export function needsYou(f, { admin = true, pull = null, evening = false } = {}) {
   const rows = [];
   if (pull) rows.push({ kind: 'pull', chip: 'Failed', tone: 'bad', glyph: 'alert', name: `TikTok numbers failed${pull.at ? ` at ${pull.at}` : ''}`, what: '', why: readable(pull.error), href: '/connect', button: 'See', at: 0 });
   if (evening) rows.push({ kind: 'evening', chip: 'Tonight', tone: 'tint', glyph: 'clock', name: 'Tonight\'s numbers', what: '', why: 'Views per post; followers, link clicks and vouchers per account.', href: '/to-post/tonight', button: 'Add numbers', at: 0 });
+  const asks = admin ? f.asks || [] : [];
+  rows.push(...asks.map(askRow));
+  const asked = new Set(asks.filter(a => a.kind === 'production').map(a => a.ref));
   for (const x of f.attention) {
-    if (!admin && (x.yes || x.kind === 'footage' || x.kind === 'cap')) continue;
+    if (!admin && ((x.yes && !x.editor) || x.kind === 'footage' || x.kind === 'cap')) continue;
+    if (x.yes && asked.has(x.id)) continue;
     const [chip, tone, glyph, button] = ROW[x.yes ? 'yes' : x.kind] || ['', '', 'alert', 'Open'];
     const [name, what] = splitLabel(x.label);
     // The detail in a few words (vetto-brand text.md §5.1): the chip already says what kind of thing it is.

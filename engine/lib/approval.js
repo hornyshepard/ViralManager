@@ -67,6 +67,13 @@ export function decide(user, via, total) {
   return { ...base, ask: true, why: limit > 0 ? `This piece comes to about ${usd(total)} in all, over the ${usd(limit)} you approve yourself.` : 'Dumitru approves every spend for now.' };
 }
 
+// Whether Alina (an editor, with her own password) could give this step's yes herself: for her Now (lib/next.js).
+export function editorMay(kind, ref, step, params = {}) {
+  const limit = editorLimit();
+  if (!limit) return false;
+  try { return priceOf(kind, ref, step, params).total <= limit + 1e-9; } catch { return false; }
+}
+
 // The routes' guard, before the own-password check: Dumitru and Alina may reach a paid step; the rule above decides.
 export function requireApprover(req, res, next) {
   if (APPROVERS.includes(req.user?.role)) return next();
@@ -106,7 +113,12 @@ export const STEPS = {
     generate: {
       price(id) {
         const p = generated(id);
-        if (!['draft', 'error'].includes(p.status) || p.script_status !== 'done' || production.canPickUp(p)) throw new Error('Its pictures cannot be made now.');
+        // the same words as production.startGenerate, which checks it again
+        if (p.status === 'running') throw new Error('It is already being made.');
+        if (p.status === 'done') throw new Error('It is already made. Write the shot list again for a new version.');
+        if (p.status === 'pictures') throw new Error('Its pictures are waiting for a yes: make the clips, or redo the pictures.');
+        if (p.script_status !== 'done') throw new Error('Write the shot list first.');
+        if (production.canPickUp(p)) throw new Error('The video was already paid for: pick it up, at no cost.');
         const plan = production.stepPlan(p);
         return { usd: plan.usd.pictures, rest: plan.usd.clips + voiceOf(p), spent: spend.pieceSpent(p), what: 'the pictures', button: 'Make the pictures', title: pieceTitle(p), href: `/productions/${p.id}#generate` };
       },
@@ -115,7 +127,7 @@ export const STEPS = {
     clips: {
       price(id) {
         const p = generated(id);
-        if (p.status !== 'pictures') throw new Error('There are no pictures waiting for a yes.');
+        if (p.status !== 'pictures') throw new Error(p.status === 'running' ? 'It is already being made.' : 'There are no pictures waiting for a yes: make the pictures first.');
         return { usd: production.stepPlan(p).usd.clips + voiceOf(p), rest: 0, spent: spend.pieceSpent(p), what: 'the clips', button: 'Make the clips', title: pieceTitle(p), href: `/productions/${p.id}#pictures` };
       },
       start: (id, userId) => ({ done: production.approveClips(id, userId) }),
@@ -123,7 +135,7 @@ export const STEPS = {
     redo: {
       price(id) {
         const p = generated(id);
-        if (p.status !== 'pictures') throw new Error('There are no pictures waiting for a yes.');
+        if (p.status !== 'pictures') throw new Error(p.status === 'running' ? 'It is already being made.' : 'There are no pictures waiting for a yes.');
         const plan = production.stepPlan(p, { redo: true });
         return { usd: plan.usd.pictures, rest: plan.usd.clips + voiceOf(p), spent: spend.pieceSpent(p), what: 'new pictures', button: 'Redo the pictures', title: pieceTitle(p), href: `/productions/${p.id}#pictures` };
       },
@@ -135,7 +147,10 @@ export const STEPS = {
     make: {
       price(id) {
         const s = swapOf(id);
-        if (!['ready', 'refused', 'error'].includes(s.status) || !s.plan) throw new Error('It cannot be made now.');
+        // the same words as swap.make, which checks it again
+        if (!['ready', 'refused', 'error'].includes(s.status) || !s.plan) {
+          throw new Error({ running: 'It is already being made.', anchor: 'Its anchor picture is waiting for a yes.', done: 'It is made already.', error: 'Write the instructions again first.' }[s.status] || 'It is still being prepared.');
+        }
         const est = swap.estimateOf(s);
         const anchors = r2(est.lines.filter(l => l.step === 'anchor').reduce((a, l) => a + l.usd, 0));
         const now = s.route === 'animate' && anchors > 0 ? anchors : est.usd;
@@ -166,7 +181,9 @@ export const STEPS = {
       price(id) {
         const s = swapOf(id);
         const offer = swap.backgroundOffer(s);
-        if (!offer.offered || swap.backgroundOf(s).status === 'running') throw new Error('The real background cannot be made now.');
+        // the same words as swap.makeBackground, which checks it again
+        if (swap.backgroundOf(s).status === 'running') throw new Error('The real background is being made already.');
+        if (!offer.offered) throw new Error(offer.reason || (offer.checking ? 'The camera is still being checked: try again in a moment.' : 'The real background is for a finished video.'));
         return { usd: offer.estimate.usd, rest: 0, spent: swapSpent(s), what: 'the real background', button: 'Keep the real background', title: swapTitle(s), href: `/characters/swaps/${s.id}#real-background-card` };
       },
       start: (id, userId) => ({ done: swap.makeBackground(id, userId) }),
