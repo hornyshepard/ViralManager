@@ -37,7 +37,7 @@ const LONG = video('long.mp4', 12);
 // A clip with a cut at 3 s: 3 s of the moving test pattern, then 3 s of a still orange shot, under one 440 Hz tone.
 const CUT = made('cut.mp4', ['-f', 'lavfi', '-i', 'testsrc2=s=360x640:r=30:d=3', '-f', 'lavfi', '-i', 'color=c=0xE0A020:s=360x640:r=30:d=3', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=6',
   '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]', '-map', '2:a', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest']);
-// Over 6.5 MB, so Pruna gets it as a temporary link: noise compresses badly.
+// Over Pruna's inline limit, so Pruna gets it as a temporary link: noise compresses badly.
 const BIG = made('big.mp4', ['-f', 'lavfi', '-i', 'testsrc2=s=720x1280:r=30:d=4', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', '-vf', 'noise=alls=100:allf=t',
   '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '20M', '-maxrate', '20M', '-bufsize', '20M', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest']);
 const PHOTO = made('photo.jpg', ['-f', 'lavfi', '-i', 'testsrc2=s=720x1280:d=1', '-frames:v', '1']);
@@ -340,7 +340,7 @@ test('the result late by 0.3 s: the original sound moves with the picture', asyn
   assert.equal(replace.input.images.length, 2, 'his approved pictures, without the sheet');
 });
 
-test('a video over 6.5 MB goes to Pruna as a temporary link, deleted after the call', async () => {
+test('a video over the inline limit goes to Pruna as a temporary link, deleted after the call', async () => {
   assert.ok(fs.statSync(BIG).size > swap.INLINE_MAX_BYTES, 'the test file is big enough');
   const s = await prepared(BIG, { prefer: 'replace' });
   // The 720p copy may come out smaller; the link is used whenever the copy is still above the limit.
@@ -356,6 +356,29 @@ test('a video over 6.5 MB goes to Pruna as a temporary link, deleted after the c
   assert.equal(done.status, 'done', done.error);
   assert.equal((await fetch(`${base}/swap-tmp/../../engine.db`)).status, 404);
   assert.equal((await fetch(`${base}/swap-tmp/${'a'.repeat(32)}.mp4`)).status, 404);
+});
+
+test('a small video whose request with the anchor picture is over the limit goes as a temporary link (swaps 2 and 3, 15 Oct)', async () => {
+  const s = await prepared(SRC);
+  assert.equal(s.route, 'animate');
+  // The video alone fits inline; with the anchor picture and the prompt the request does not (Pruna: "Request size limit exceeded").
+  const input = path.join(UPLOAD_DIR, s.input);
+  const want = Math.floor((swap.INLINE_MAX_BYTES - 2000 - 'data:video/mp4;base64,'.length) / 4) * 3;
+  assert.ok(fs.statSync(input).size < want, 'the test file is small enough to pad');
+  fs.writeFileSync(input, Buffer.concat([fs.readFileSync(input), Buffer.alloc(want - fs.statSync(input).size)]));
+  assert.equal(swap.needsUrl(swap.get(s.id)), false, 'the video alone fits inline');
+  await swap.make(s.id, 1);
+  assert.equal((await until(s.id, ['anchor', 'error'])).status, 'anchor');
+  sim.hosted.length = 0;
+  swap.approveAnchor(s.id, 1);
+  const done = await until(s.id, ['done', 'error']);
+  assert.equal(done.status, 'done', done.error);
+  const call = sim.calls.at(-1);
+  assert.equal(call.model, 'pruna/p-video-animate');
+  assert.match(call.input.video, /^https:\/\/swap\.test\/swap-tmp\/[0-9a-f]{32}\.mp4$/);
+  assert.match(call.input.image, /^data:image\/jpeg;base64,/, 'the anchor picture still goes inline');
+  assert.ok(Buffer.byteLength(JSON.stringify(call.input)) <= swap.INLINE_MAX_BYTES, 'the request is under the limit');
+  assert.equal(sim.hosted.length, 1);
 });
 
 test('no real person (a game): Seedance refuses a real one; the message says so and offers Pruna, and nothing is counted', async () => {
