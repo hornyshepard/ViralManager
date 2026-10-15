@@ -166,3 +166,24 @@ test('the preview of a place’s pages: Radar, Ideas, Posting and Brand brain, w
   assert.match(js, /pointerType !== 'mouse'/, 'a mouse opens it, never a touch');
   assert.match(js, /e\.key !== 'ArrowDown'/, 'the keyboard opens it with the down arrow');
 });
+
+test('the live glow of the preview: one slot per panel, beside the words; loaded late, run only while open, still for reduced motion', async () => {
+  const t = await get('/radar', admin);
+  const dd = t.match(/<div class="dd" id="dd">[\s\S]*?<main/)[0];
+  // one slot in each panel: the art beside Radar's and Ideas' rows, a narrow edge beside Posting's and Brand brain's
+  assert.equal((t.match(/data-glow/g) || []).length, 4, 'only in the preview');
+  assert.equal((dd.match(/<div class="d-media" data-glow aria-hidden="true">/g) || []).length, 2);
+  assert.equal((dd.match(/<div class="d-edge" data-glow aria-hidden="true"><\/div>/g) || []).length, 2);
+  assert.ok(!t.includes('fx/glow.js'), 'no page carries the glow: vetto-fx.js fetches it on the first approach');
+  const fx = fs.readFileSync(path.join(ROOT, 'public', 'vetto-fx.js'), 'utf8');
+  assert.match(fx, /matchMedia\('\(prefers-reduced-motion: reduce\), \(prefers-reduced-transparency: reduce\), \(max-width: 1023px\)'\)/, 'still pictures for reduced motion or transparency, and nothing under 1024 px');
+  assert.match(fx, /glow\?\.mount\(null\); \/\/ nothing runs while the menu is closed/);
+  const glow = fs.readFileSync(path.join(ROOT, 'public', 'fx', 'glow.js'), 'utf8');
+  assert.match(glow, /0\.5 \* Math\.min\(devicePixelRatio \|\| 1, 2\)/, 'half resolution, device pixels capped');
+  assert.match(glow, /visibilitychange', \(\) => \(document\.hidden \? stop\(\) : start\(\)\)/, 'stops in a hidden tab');
+  assert.match(glow, /float w3 = w \* w \* w;/, 'colours weighted by the cube of their weight: overlaps stay saturated');
+  assert.match(glow, /if \(!gl\) return null;/, 'without WebGL, nothing: the still picture stays');
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
+  assert.match(css, /\.dd \[data-glow\] > canvas \{ position: absolute;[^}]*pointer-events: none;/);
+  assert.match(css, /\.p-media \{ width: 620px; display: grid; grid-template-columns: 248px minmax\(0, 1fr\); \}/, 'the words keep their own column');
+});

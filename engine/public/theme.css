@@ -107,7 +107,7 @@
 
   /* motion: quick, decelerating, transform and opacity only. Motion explains a change; it never decorates.
      --dur-1 a press or a hover · --dur-2 a fade · --dur-3 a toast, a fold, a new row · --dur-4 a sheet or a panel ·
-     --dur-page one page to the next · --dur-breathe the slow pulse of "Vetto is working" (the only loop in the app).
+     --dur-page one page to the next · --dur-breathe the slow pulse of "Vetto is working" (a loop; the other is the places' glow, only while its panel is open).
      With reduced motion, style.css keeps the fades and drops the moves. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);

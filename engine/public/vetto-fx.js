@@ -16,13 +16,28 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   const order = id => links.findIndex(l => l.dataset.menu === id);
   const inside = el => !!el && (nav.contains(el) || dd.contains(el));
   let current = null, closeTimer = 0, openTimer = 0;
-  // the art is fetched on the first approach, not with every page
-  const ready = () => dd.classList.add('ready');
+  // The art and the live glow (fx/glow.js) are fetched on the first approach, not with every page. The glow only with a
+  // wide screen and without reduced motion or transparency; otherwise the panels keep their still pictures.
+  const still = matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (max-width: 1023px)');
+  let glow = null, glowing = null;
+  const slot = id => (id && !still.matches ? panels[id]?.querySelector('[data-glow]') : null);
+  const seedOf = id => { const row = panels[id]?.querySelector('.d-item.is-active'); return order(id) * 2.3 + (row ? Number(row.dataset.img || 0) * 1.6 : 0); };
+  const ready = () => {
+    dd.classList.add('ready');
+    if (glowing || still.matches) return;
+    // the shader is compiled when the browser is idle, so the first panel opens on time
+    const idle = cb => (window.requestIdleCallback ? requestIdleCallback(cb, { timeout: 400 }) : setTimeout(cb, 120));
+    glowing = import(`./fx/glow.js${new URL(import.meta.url).search}`).then(m => idle(() => {
+      try { glow = m.createGlow(); } catch { glow = null; }
+      if (glow && current) { glow.setSeed(seedOf(current)); glow.mount(slot(current)); }
+    })).catch(() => { glow = null; });
+  };
+  still.addEventListener?.('change', () => { if (still.matches) glow?.mount(null); else if (current) glow?.mount(slot(current)); });
 
   function place(id) {
     const p = panels[id], w = p.offsetWidth, h = p.offsetHeight;
     const tr = triggers.find(t => t.dataset.menu === id).getBoundingClientRect(), hr = header.getBoundingClientRect();
-    const x = Math.min(Math.max(tr.left - LEAD, hr.left + 12), hr.right - w - 12);
+    const x = Math.round(Math.min(Math.max(tr.left - LEAD, hr.left + 12), hr.right - w - 12)); // whole pixels: no soft seam where the art starts
     dd.style.setProperty('--x', `${x}px`); dd.style.setProperty('--w', `${w}px`); dd.style.setProperty('--h', `${h}px`);
   }
 
@@ -54,6 +69,8 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     next.dataset.state = 'active';
     triggers.forEach(t => t.setAttribute('aria-expanded', String(t.dataset.menu === id)));
     current = id;
+    glow?.setSeed(seedOf(id));
+    glow?.mount(slot(id));
   }
 
   function close() {
@@ -62,6 +79,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     if (current) delete panels[current].dataset.state;
     triggers.forEach(t => t.setAttribute('aria-expanded', 'false'));
     current = null;
+    glow?.mount(null); // nothing runs while the menu is closed
   }
   const scheduleClose = (ms = 140) => { clearTimeout(closeTimer); closeTimer = setTimeout(close, ms); };
   triggers.forEach(t => t.setAttribute('aria-expanded', 'false'));
@@ -113,6 +131,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const pick = row => {
       rows.forEach(r => r.classList.toggle('is-active', r === row));
       arts.forEach(a => a.classList.toggle('is-active', a.dataset.img === row.dataset.img));
+      if (current && panels[current] === p) glow?.setSeed(seedOf(current)); // the light drifts to this row's own composition
     };
     rows.forEach(r => { r.addEventListener('pointerenter', () => pick(r)); r.addEventListener('focus', () => pick(r)); });
   });

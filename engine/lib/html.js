@@ -109,7 +109,8 @@ const PLACES = [['now', '/', 'Now', 'Now'], ['radar', '/radar', 'Radar', 'Radar'
 // With a mouse, hovering a place shows its pages in one container that morphs from place to place; on Radar and Ideas
 // each row brings its own piece of the brand art (the Figma shader exports), crossfading as the pointer moves. Only a
 // shortcut: a click on a place opens its page, its pages are also its tabs, and under 1024 px (the bottom bar) there is
-// none. Now is one page, so it has no preview. Words from the pages' own leads and tabs.
+// none. Now is one page, so it has no preview. Words from the pages' own leads and tabs. Each panel has one slot for the
+// live glow (data-glow, public/fx/glow.js): the art beside the rows, or a narrow edge on the right of a list.
 const PREVIEWS = chars => ({
   radar: ['media', [['/radar', 'Saves', 'What the team saved from TikTok and Instagram.', 'rosette'],
     ['/radar/patterns', 'Patterns', 'Our saves, grouped by what they do.', 'tiles'],
@@ -131,8 +132,8 @@ function previews(path) {
   const row = ([href, label, sub], i, media) => html`<a class="d-item${media && i === 0 ? ' is-active' : ''}" href="${href}"${media ? raw(` data-img="${i}"`) : ''}${path === href ? raw(' aria-current="page"') : ''}><b>${label}</b><small>${sub}</small></a>`;
   return html`<div class="dd" id="dd">${Object.entries(all).map(([id, [kind, rows]]) => html`<div class="dd-panel p-${kind}" id="p-${id}" data-panel="${id}" aria-label="${PLACES.find(p => p[0] === id)[2]}: its pages">
     ${kind === 'media' ? html`<div class="d-list">${rows.map((r, i) => row(r, i, true))}</div>
-    <div class="d-media" aria-hidden="true">${rows.map(([, , , art], i) => html`<i class="${i === 0 ? 'is-active' : ''}" data-img="${i}" data-art="${art}"></i>`)}</div>`
-    : rows.map((r, i) => row(r, i, false))}</div>`)}</div>`;
+    <div class="d-media" data-glow aria-hidden="true">${rows.map(([, , , art], i) => html`<i class="${i === 0 ? 'is-active' : ''}" data-img="${i}" data-art="${art}"></i>`)}</div>`
+    : html`${rows.map((r, i) => row(r, i, false))}<div class="d-edge" data-glow aria-hidden="true"></div>`}</div>`)}</div>`;
 }
 const HAS_PREVIEW = new Set(['radar', 'ideas', 'posting', 'brand']);
 // "+ Create": the ways something new starts. Drop footage is Alina's own clips, straight to editing (#91). "Put a

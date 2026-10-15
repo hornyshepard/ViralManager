@@ -97,7 +97,6 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
 .d-item:focus-visible { outline-offset: -2px; }
 .d-item[aria-current] b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .d-list, .p-rows { display: flex; flex-direction: column; gap: 2px; padding: var(--g1); }
-.p-rows { width: 320px; }
 /* Radar and Ideas: the rows, and the art beside them; it crossfades (and un-blurs) to the row under the pointer */
 .p-media { width: 620px; display: grid; grid-template-columns: 248px minmax(0, 1fr); }
 .p-media .d-item { flex: 1; }
@@ -114,6 +113,25 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
 .dd.ready .d-media i[data-art="ripple-low"] { background-image: var(--art-ripple); background-size: 260%; background-position: 4% 30%; }
 .dd.ready .d-media i[data-art="rosette-low"] { background-image: var(--art-rosette); background-size: 240%; background-position: 85% 80%; }
 .dd.ready .d-media i[data-art="flow-low"] { background-image: var(--art-flow); background-size: 260%; background-position: 8% 75%; }
+/* The live glow (public/fx/glow.js, 15 Oct 2026, Dumitru's choice): the brand's seven colours drifting slowly, in the
+   slot of the open panel only ([data-glow]): the art beside Radar's and Ideas' rows, and a narrow edge on the right of
+   Posting's and Brand brain's lists. Imagery, never behind words: the rows keep their clean glass. One canvas, moved to
+   the open panel, stopped when it closes. Without it (reduced motion or transparency, no WebGL) the slot keeps its
+   still picture: the art, or the still gradient of the edge. */
+.dd [data-glow] > canvas { position: absolute; inset: -24px; z-index: 1; width: calc(100% + 48px); height: calc(100% + 48px); display: block; pointer-events: none;
+  filter: blur(14px); opacity: 0; transition: opacity var(--dur-4) ease; }
+.dd .has-gl > canvas { opacity: 1; }
+/* over the art, the light takes the colour and the art keeps its fluting, glass and grain: the art comes alive */
+.d-media > canvas { mix-blend-mode: color; }
+.d-media.has-gl > canvas { opacity: .85; } /* a little of the art's own colour stays */
+.p-rows { width: 368px; padding-right: calc(var(--g1) + 48px); }
+.d-edge { position: absolute; top: 0; right: 0; bottom: 0; width: 48px; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 85%); mask-image: linear-gradient(to right, transparent, #000 85%); /* light rising from the edge */
+  background: radial-gradient(60% 34% at 40% 18%, color-mix(in oklch, var(--v-red) 50%, transparent), transparent 70%),
+    radial-gradient(60% 34% at 70% 45%, color-mix(in oklch, var(--v-cyan) 50%, transparent), transparent 70%),
+    radial-gradient(60% 34% at 35% 70%, color-mix(in oklch, var(--v-pink) 45%, transparent), transparent 70%),
+    radial-gradient(60% 30% at 65% 92%, color-mix(in oklch, var(--v-yellow) 45%, transparent), transparent 70%), var(--paper); }
+.d-media::before { z-index: 2; }
 @media (hover: hover) and (pointer: fine) { .d-item:hover { background: var(--hover); } }
 @media (max-width: 1023px) { .dd { display: none; } } /* the bottom bar takes the places; nothing to preview */
 @media (prefers-reduced-motion: reduce) { .dd-panel, .d-media i { filter: none !important; } }
