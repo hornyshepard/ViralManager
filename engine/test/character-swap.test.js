@@ -14,7 +14,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-swap-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), ENGINE_CHARACTERS_DIR: path.join(import.meta.dirname, 'fixtures', 'characters'),
-  CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', PUBLIC_BASE_URL: 'https://swap.test', ENGINE_PRODUCE_MONTHLY_USD: '30' });
+  CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef', REPLICATE_API_KEY: 'test-replicate-key', ENGINE_REPLICATE_POLL_MS: '5', PUBLIC_BASE_URL: 'https://swap.test', ENGINE_PRODUCE_MONTHLY_USD: '30' });
 
 const swap = await import('../lib/character-swap.js');
 const production = await import('../lib/production.js');
@@ -40,6 +40,9 @@ const CUT = made('cut.mp4', ['-f', 'lavfi', '-i', 'testsrc2=s=360x640:r=30:d=3',
 // Over Pruna's inline limit, so Pruna gets it as a temporary link: noise compresses badly.
 const BIG = made('big.mp4', ['-f', 'lavfi', '-i', 'testsrc2=s=720x1280:r=30:d=4', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', '-vf', 'noise=alls=100:allf=t',
   '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '20M', '-maxrate', '20M', '-bufsize', '20M', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest']);
+// A clip with a short second shot: 4 s of the moving test pattern, then 2 s of a still orange shot (Kling takes 3 s at least).
+const CUT2 = made('cut2.mp4', ['-f', 'lavfi', '-i', 'testsrc2=s=360x640:r=30:d=4', '-f', 'lavfi', '-i', 'color=c=0xE0A020:s=360x640:r=30:d=2', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=6',
+  '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]', '-map', '2:a', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest']);
 const PHOTO = made('photo.jpg', ['-f', 'lavfi', '-i', 'testsrc2=s=720x1280:d=1', '-frames:v', '1']);
 const CHAR_JPG = fs.readFileSync(made('result.jpg', ['-f', 'lavfi', '-i', 'color=c=0xF0A0C0:s=1440x2560', '-frames:v', '1']));
 
@@ -115,7 +118,8 @@ const freq = file => {
 
 test('the route and the estimate: a photo, a video with a real person (anchor, then video), without one (Seedance in parts)', () => {
   assert.equal(swap.routeFor({ media: 'photo', realPerson: true }), 'photo');
-  assert.equal(swap.routeFor({ media: 'video', realPerson: true }), 'animate');
+  assert.equal(swap.routeFor({ media: 'video', realPerson: true }), 'kling', 'Kling edits the video itself: the default for a real person');
+  assert.equal(swap.routeFor({ media: 'video', realPerson: true, prefer: 'animate' }), 'animate');
   assert.equal(swap.routeFor({ media: 'video', realPerson: true, prefer: 'replace' }), 'replace');
   assert.equal(swap.routeFor({ media: 'video', realPerson: false }), 'seedance');
   assert.equal(swap.estimate('photo').usd, 0.14);
@@ -166,6 +170,21 @@ test('a video with cuts is made in parts, one at each cut; a part under a second
   // Seedance: a shot over 10 s between cuts is split evenly; Pruna takes it whole.
   assert.deepEqual(swap.pieces(15, [2]).pieces.map(p => [p.start, p.end, p.billed]), [[0, 2, 4], [2, 8.5, 7], [8.5, 15, 7]]);
   assert.deepEqual(swap.pieces(15, [2], { route: 'replace' }).pieces.map(p => [p.start, p.end, p.billed]), [[0, 2, 2], [2, 15, 13]]);
+});
+
+test('Kling: the video is the base, 3 to 10 s a call, 1080p at $0.168 a second', () => {
+  const one = swap.estimate('kling', { duration: 6 });
+  assert.deepEqual(one.lines.map(l => [l.step, l.usd]), [['video', 1.01]], 'no anchor picture to pay for');
+  assert.equal(one.lines[0].what, 'the video, 6 s × $0.168, Kling 3 Omni at 1080p');
+  const cut = swap.estimate('kling', { duration: 10, cuts: [4.063, 7.938] });
+  assert.deepEqual(cut.pieces.map(p => p.billed), [5, 4, 3]);
+  assert.equal(cut.usd, 2.02, '12 s × $0.168');
+  assert.match(cut.lines[0].what, /^the video in 3 parts \(0-4\.1 s, 4\.1-7\.9 s, 7\.9-10 s\), 5 \+ 4 \+ 3 s × \$0\.168, Kling 3 Omni at 1080p$/);
+  assert.match(cut.notes.at(-1), /^Kling takes 3 s at least: the 2\.06 s part is held on its last frame to 3 s\. The extra is cut off\.$/);
+  assert.equal(swap.estimate('kling', { duration: 10, cuts: [4.063, 7.938], kept: { parts: { 1: true, 2: true } } }).usd, 0.5, 'parts already made are kept');
+  assert.deepEqual(swap.pieces(15, [2], { route: 'kling' }).pieces.map(p => [p.start, p.end, p.billed]), [[0, 2, 3], [2, 8.5, 7], [8.5, 15, 7]], 'a shot over 10 s is split evenly');
+  assert.deepEqual(swap.pieces(12, [], { route: 'kling' }).pieces.map(p => [p.start, p.end]), [[0, 6], [6, 12]]);
+  assert.equal(swap.estimate('kling', { duration: 6, kept: { parts: { 1: true } } }).usd, 0);
 });
 
 test('the cuts: a jump in the scene score against the frames around it, not a fixed level', async () => {
@@ -254,7 +273,7 @@ test('the video models get the short form: under the limit, the whole outfit, hi
 });
 
 test('a video with a real person: instructions, then "Make it", the anchor and its yes, then the video with the original sound', async () => {
-  const s = await prepared(SRC);
+  const s = await prepared(SRC, { prefer: 'animate' });
   assert.equal(s.status, 'ready', s.error);
   assert.equal(s.route, 'animate');
   assert.equal(s.media, 'video');
@@ -359,7 +378,7 @@ test('a video over the inline limit goes to Pruna as a temporary link, deleted a
 });
 
 test('a small video whose request with the anchor picture is over the limit goes as a temporary link (swaps 2 and 3, 15 Oct)', async () => {
-  const s = await prepared(SRC);
+  const s = await prepared(SRC, { prefer: 'animate' });
   assert.equal(s.route, 'animate');
   // The video alone fits inline; with the anchor picture and the prompt the request does not (Pruna: "Request size limit exceeded").
   const input = path.join(UPLOAD_DIR, s.input);
@@ -381,7 +400,68 @@ test('a small video whose request with the anchor picture is over the limit goes
   assert.equal(sim.hosted.length, 1);
 });
 
-test('no real person (a game): Seedance refuses a real one; the message says so and offers Pruna, and nothing is counted', async () => {
+test('a video with a real person goes to Kling as the base video: one call, no anchor picture, the original sound back', async () => {
+  const s = await prepared(SRC);
+  assert.equal(s.route, 'kling');
+  assert.equal(s.estimate_usd, 1.01, '6 s × $0.168, nothing before it');
+  const view = await page(`/characters/swaps/${s.id}`);
+  assert.match(view, />Kling 3 Omni<\/span>/);
+  assert.match(view, /edits the video itself, so the camera, the moves and the place stay/, 'why the route, under its "i"');
+  assert.match(view, /Make it · \$1\.01/);
+  assert.doesNotMatch(view, /First a frame with/, 'no first frame to check');
+  assert.match(view, /<option value="" selected>Kling 3 Omni/);
+  sim.calls.length = 0;
+  assert.match(msg(await post(`/characters/swaps/${s.id}/make`, { confirm: '1' })), /Making it/);
+  const done = await until(s.id, ['done', 'error']);
+  assert.equal(done.status, 'done', done.error);
+  assert.equal(sim.calls.length, 1, 'one call: no anchor picture');
+  const [call] = sim.calls;
+  assert.equal(call.model, 'kwaivgi/kling-v3-omni-video');
+  assert.match(call.input.reference_video, /^data:video\/mp4;base64,/);
+  assert.deepEqual([call.input.video_reference_type, call.input.mode, call.input.keep_original_sound, call.input.generate_audio], ['base', 'pro', false, false]);
+  assert.equal(call.input.reference_images.length, 2, 'his approved pictures: face and waist');
+  assert.ok(sentImages(call.input).every(x => x.startsWith('data:image/jpeg;base64,')));
+  // The test clip is 360x640 at 30 fps: Kling gets it at 720 px on the short side at least.
+  fs.writeFileSync(path.join(MEDIA, 'kling-sent.mp4'), Buffer.from(call.input.reference_video.split(',')[1], 'base64'));
+  const sent = await production.probe(path.join(MEDIA, 'kling-sent.mp4'));
+  assert.deepEqual([sent.width, sent.height], [720, 1280], 'a source under 720 px is brought up to it');
+  const [num, den] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=avg_frame_rate', '-of', 'csv=p=0', path.join(MEDIA, 'kling-sent.mp4')]).toString().trim().split('/').map(Number);
+  assert.ok(num / den >= 24, `at least 24 fps (${num / den})`);
+  assert.match(call.input.prompt, /^Edit <<<video_1>>>: replace .+ in it with Frank Mey, the man shown in <<<image_1>>>, <<<image_2>>>, from the very first frame\./);
+  assert.match(call.input.prompt, /exactly as in <<<video_1>>>; he is lit and affected by the weather like the original person\. Only the person changes\.$/);
+  assert.ok(call.input.prompt.length <= 1500 && !Object.keys(call.input).some(x => /safety/i.test(x)));
+  assert.deepEqual(JSON.parse(done.anchor || 'null'), null);
+  const result = path.join(UPLOAD_DIR, done.result);
+  const m = await production.probe(result);
+  assert.deepEqual([m.width, m.height, Math.round(m.duration), m.audio], [1080, 1920, 6, true]);
+  const f = freq(result);
+  assert.ok(f.low > f.high + 20, `the original sound is back (low ${f.low} dB, high ${f.high} dB)`);
+  const manifest = JSON.parse(done.manifest);
+  assert.deepEqual([manifest.route, manifest.provider, manifest.resolution, manifest.models, manifest.paid_usd], ['kling', 'replicate', '1080p', ['kwaivgi/kling-v3-omni-video'], 1.01]);
+});
+
+test('Kling with a cut and a part under 3 s: each part is its own call, the short one held to 3 s and cut off again', async () => {
+  const s = await prepared(CUT2);
+  assert.equal(s.route, 'kling');
+  assert.deepEqual(JSON.parse(s.cuts).length, 1);
+  const est = swap.estimateOf(s);
+  assert.deepEqual(est.pieces.map(p => p.billed), [4, 3]);
+  assert.equal(est.usd, 1.18, '7 s × $0.168');
+  sim.calls.length = 0;
+  sim.seconds.length = 0;
+  await swap.make(s.id, 1);
+  const done = await until(s.id, ['done', 'error']);
+  assert.equal(done.status, 'done', done.error);
+  assert.deepEqual(sim.calls.map(c => c.model), ['kwaivgi/kling-v3-omni-video', 'kwaivgi/kling-v3-omni-video'], 'a call a part, no anchor');
+  assert.ok(sim.seconds[0] >= 3.9 && sim.seconds[0] <= 4.2, `part 1 is its own 4 s (${sim.seconds[0]})`);
+  assert.ok(sim.seconds[1] >= 3 && sim.seconds[1] <= 3.4, `part 2 is 2 s held to 3 s (${sim.seconds[1]})`);
+  assert.ok(sim.calls.every(c => /^Edit <<<video_1>>>/.test(c.input.prompt)), 'the whole instruction for every part');
+  const m = await production.probe(path.join(UPLOAD_DIR, done.result));
+  assert.deepEqual([Math.round(m.duration), m.audio], [6, true], 'the held seconds are cut off when the parts are joined');
+  assert.equal(done.paid_usd, 1.17, 'each call is kept to the cent: $0.67 + $0.50');
+});
+
+test('no real person (a game): Seedance refuses a real one; the message says so and offers Kling, and nothing is counted', async () => {
   const s = await prepared(SRC, { realPerson: false });
   assert.equal(s.route, 'seedance');
   assert.equal(s.estimate_usd, 1.09, '6 s × $0.182');
@@ -391,8 +471,8 @@ test('no real person (a game): Seedance refuses a real one; the message says so 
   const refused = await until(s.id, ['refused', 'error']);
   assert.equal(refused.status, 'refused');
   assert.match(refused.error, /^Seedance refused this video: it sees a real person in it/);
-  assert.match(refused.error, /Tick "A real person is in it" and Vetto makes it with Pruna instead, about \$0\.32\./);
-  assert.equal(refused.suggest, 'animate');
+  assert.match(refused.error, /Tick "A real person is in it" and Vetto makes it with Kling instead, about \$1\.01\./);
+  assert.equal(refused.suggest, 'kling');
   assert.deepEqual(swap.monthOf(), before, 'a refusal at the input is not counted');
   const call = sim.calls.at(-1);
   assert.equal(call.model, 'bytedance/seedance-2.0-mini');
@@ -400,9 +480,9 @@ test('no real person (a game): Seedance refuses a real one; the message says so 
   assert.equal(call.input.generate_audio, false);
   assert.match(call.input.reference_video, /^https:\/\/swap\.test\/swap-tmp\//);
   assert.equal(call.input.reference_images.length, 2, 'his approved pictures');
-  assert.match(await page(`/characters/swaps/${s.id}`), /Use Pruna instead/);
-  assert.match(msg(await post(`/characters/swaps/${s.id}/route`, { real_person: '1' })), /Route: Pruna animate/);
-  assert.equal(swap.get(s.id).route, 'animate');
+  assert.match(await page(`/characters/swaps/${s.id}`), /Use Kling instead/);
+  assert.match(msg(await post(`/characters/swaps/${s.id}/route`, { real_person: '1' })), /Route: Kling 3 Omni/);
+  assert.equal(swap.get(s.id).route, 'kling');
 });
 
 test('Seedance in two parts: a part with no answer may have been charged; the next try pays only for that part', async () => {
@@ -473,7 +553,7 @@ test('a game clip with a cut: one Seedance call a part, each reference as long a
 });
 
 test('a real-person clip with a cut: an anchor picture for each part, one redone alone, then a Pruna call a part, joined with the original sound', async () => {
-  const s = await prepared(CUT);
+  const s = await prepared(CUT, { prefer: 'animate' });
   assert.equal(s.route, 'animate');
   const est = swap.estimateOf(s);
   assert.deepEqual(est.lines.map(l => [l.step, l.usd]), [['anchor', 0.28], ['video', 0.21]], 'two anchors; 3 + 4 s at $0.03');
@@ -546,7 +626,7 @@ test('a photo: Nano Banana Pro with the photo and his approved pictures; no requ
 });
 
 test('the guards: no Cloudflare key, the cap, a character with nothing approved, Seedance without a public address', async () => {
-  const s = await prepared(SRC);
+  const s = await prepared(SRC, { prefer: 'animate' });
   const keep = { ...process.env };
   try {
     process.env.CLOUDFLARE_API_TOKEN = '';
@@ -563,6 +643,14 @@ test('the guards: no Cloudflare key, the cap, a character with nothing approved,
   run(`DELETE FROM character_swaps WHERE source_kind = 'upload' AND file IS NULL`);
   assert.throws(() => swap.create({ characterId: 'nobody', source: { kind: 'upload' }, file: uploaded(SRC) }), /Nobody Yet has no approved picture yet/);
   assert.equal(swap.readiness({ route: 'seedance', input: s.input }).ok, true);
+  // Kling needs the Replicate key and not Cloudflare's.
+  try {
+    process.env.REPLICATE_API_KEY = '';
+    assert.match(swap.readiness({ route: 'kling' }).reason, /^Not set up on this machine yet: the Replicate key \(REPLICATE_API_KEY in engine\/\.env\)\.$/);
+    process.env.REPLICATE_API_KEY = 'test-replicate-key';
+    process.env.CLOUDFLARE_API_TOKEN = '';
+    assert.equal(swap.readiness({ route: 'kling' }).ok, true);
+  } finally { process.env.CLOUDFLARE_API_TOKEN = 'test-token'; process.env.REPLICATE_API_KEY = 'test-replicate-key'; }
   assert.match(swap.refusalMessage({ route: 'photo', media: 'photo' }, { refused: true }), /^Nano Banana refused this picture: its safety filter stopped it\. Vetto does not work around a filter\./);
 });
 
@@ -584,4 +672,61 @@ test('the panel: on a Radar save it warns about another creator\'s video and off
   const pid = Number(run(`INSERT INTO productions (kind, title, upload, upload_kind, status) VALUES ('upload', 'own clip', ?, 'video', 'done')`, path.basename(uploaded(SRC))).lastInsertRowid);
   assert.match(await page(`/productions/${pid}`), /<details class="card swap-panel" id="put-character"><summary><h2>Put a character in<\/h2>/);
   assert.equal(one('SELECT COUNT(*) AS n FROM character_swaps WHERE source_kind = ?', 'radar').n, 1);
+});
+
+test('the Replicate provider: a prediction is made, polled and downloaded; refusals, bad requests and credit are told apart', async () => {
+  const real = globalThis.fetch;
+  const log = [];
+  let script;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (!/^https:\/\/(api\.replicate\.com|replicate\.test)\//.test(u)) return real(url, init);
+    log.push({ url: u, method: init.method || 'GET', headers: init.headers, body: init.body });
+    return script(u);
+  };
+  const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const urls = { get: 'https://api.replicate.com/v1/predictions/p1' };
+  const args = { model: 'kwaivgi/kling-v3-omni-video', input: { prompt: 'x' }, kind: 'video', timeoutMs: 5000 };
+  const fails = async (want) => { try { await swap.replicate.generate(args); } catch (e) { return e; } assert.fail(`expected ${want}`); };
+  try {
+    let polls = 0;
+    script = u => {
+      if (u.endsWith('/predictions')) return reply(201, { id: 'p1', status: 'starting', urls });
+      if (u.endsWith('/predictions/p1')) return reply(200, ++polls < 3 ? { id: 'p1', status: 'processing', urls } : { id: 'p1', status: 'succeeded', urls, output: 'https://replicate.test/out.mp4' });
+      return new Response(Buffer.from('the video'), { headers: { 'content-type': 'video/mp4' } });
+    };
+    const out = await swap.replicate.generate(args);
+    assert.equal(out.bytes.toString(), 'the video');
+    assert.equal(out.mediaType, 'video/mp4');
+    assert.equal(polls, 3, 'polled until it ended');
+    assert.deepEqual([log[0].method, log[0].url], ['POST', 'https://api.replicate.com/v1/models/kwaivgi/kling-v3-omni-video/predictions']);
+    assert.equal(log[0].headers.authorization, 'Bearer test-replicate-key');
+    assert.equal(log[0].headers['user-agent'], 'vetto-engine/1.0', 'Replicate answers 403 without a User-Agent');
+    assert.deepEqual(JSON.parse(log[0].body), { input: { prompt: 'x' } });
+    // A request refused at validation: not billed.
+    script = () => reply(422, { detail: 'reference_video: the duration must be 3-10 s' });
+    let e = await fails('a validation error');
+    assert.deepEqual([e.rejected, e.refused, e.status], [true, false, 422]);
+    assert.match(e.message, /^kwaivgi\/kling-v3-omni-video returned HTTP 422: reference_video: the duration must be 3-10 s$/);
+    // No credit.
+    script = () => reply(402, { detail: 'Insufficient credit' });
+    e = await fails('no credit');
+    assert.equal(e.rejected, true);
+    assert.match(e.message, /^Replicate: not enough credit\./);
+    // A prediction its filter stopped: a refusal, not counted. One that failed another way: no answer, may be billed.
+    script = u => (u.endsWith('/predictions') ? reply(201, { id: 'p1', status: 'starting', urls }) : reply(200, { id: 'p1', status: 'failed', urls, error: 'The input was flagged as sensitive content' }));
+    e = await fails('a refusal');
+    assert.deepEqual([e.refused, e.rejected], [true, false]);
+    script = u => (u.endsWith('/predictions') ? reply(201, { id: 'p1', status: 'starting', urls }) : reply(200, { id: 'p1', status: 'failed', urls, error: 'out of memory' }));
+    e = await fails('a failure');
+    assert.deepEqual([e.refused, e.rejected], [false, false]);
+    assert.match(e.message, /did not finish: out of memory/);
+    // No key: nothing is sent.
+    const keep = process.env.REPLICATE_API_KEY;
+    process.env.REPLICATE_API_KEY = '';
+    const before = log.length;
+    try { e = await fails('no key'); } finally { process.env.REPLICATE_API_KEY = keep; }
+    assert.equal(e.rejected, true);
+    assert.equal(log.length, before);
+  } finally { globalThis.fetch = real; }
 });

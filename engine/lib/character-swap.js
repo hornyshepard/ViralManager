@@ -8,11 +8,12 @@
 //    composed here with the skill's lessons, so none is left out: "from the very first frame", the exact outfit, the face
 //    described, the camera distance and "whole body visible down to the sneakers", no camera position in the scene.
 // 3. The route, picked here, with its cost said before the click:
-//    - a video with a real person: Pruna on Cloudflare at 720p. By default `animate`: first an anchor picture (Nano Banana
-//      Pro: a frame of this scene with him in it), seen and approved, then the video animated from it (the steadiest face,
-//      9 Oct). Or `replace`, from his approved pictures, in one call (tighter motion, the face drifts).
-//      The video goes inline while the whole request stays under about 1.75 MiB, else as a temporary URL on
-//      PUBLIC_BASE_URL, deleted after the call.
+//    - a video with a real person: by default `kling`, Kling 3 Omni on Replicate (15 Oct 2026): the video itself is the base
+//      that is edited, so the camera, the moves and the place stay, and his approved pictures say who he is. No anchor
+//      picture: the anchor of swap 2 put him in a wider shot than the original and Pruna then followed the anchor, not the
+//      moves. Pruna on Cloudflare at 720p stays as a choice: `animate` (an anchor picture first, seen and approved, then the
+//      video animated from it) or `replace` (from his approved pictures, in one call). Pruna's video goes inline while the
+//      whole request stays under about 1.75 MiB, else as a temporary URL on PUBLIC_BASE_URL, deleted after the call.
 //    - a video with no real person (a game, an animation): Seedance 2.0 Mini with the video as a reference, in parts of at
 //      most 10 s, his approved pictures as references, ByteDance's virtual-avatar route.
 //    - a photo or a frame: Nano Banana Pro, as swap_frame.py.
@@ -36,8 +37,9 @@
 //    camera it is not offered, and the page says why. Two cut-outs (bria, about $0.0225 a second each; the original's is
 //    kept for the next try, like the anchor), then a local composite. The first result stays: the team gets both and a
 //    side-by-side, and chooses. Nothing is hidden from a model: it composes here, after the generation.
-// The paid calls go to Cloudflare from here, not through Hypit: its Provider has no Pruna and no reference video yet, and
-// the temporary URL is the engine's own. The provider is replaceable (setProvider): the tests and the preview pay nothing.
+// The paid calls go to Cloudflare (Nano Banana, Pruna, Seedance) and to Replicate (Kling) from here, not through Hypit: its
+// Provider has no Pruna and no reference video yet, and the temporary URL is the engine's own. The provider is replaceable
+// (setProvider): the tests and the preview pay nothing.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -81,16 +83,20 @@ export const forSource = (kind, ref) => all('SELECT * FROM character_swaps WHERE
 // ---------------------------------------------------------------- routes and money
 // Published rates (Cloudflare model pages): Nano Banana Pro about $0.14 a 2K picture (production.RATES.image); Pruna
 // p-video-animate and p-video-replace $0.03 a second at 720p (8 Oct 2026); Seedance 2.0 Mini $0.182 a second at 720p with a
-// video input (the 60 s gameplay, 8 Oct 2026). Calls refused at validation appeared not to be billed.
-export const RATES = { image: production.RATES.image, pruna: 0.03, seedance: 0.182 };
-export const MODELS = { nano: 'google/nano-banana-pro', animate: 'pruna/p-video-animate', replace: 'pruna/p-video-replace', seedance: 'bytedance/seedance-2.0-mini' };
+// video input (the 60 s gameplay, 8 Oct 2026); Kling V3 Omni about $0.168 a second at 1080p with a video as the base
+// (Replicate, the House of Errors reel, 14 Oct 2026). Calls refused at validation appeared not to be billed.
+export const RATES = { image: production.RATES.image, pruna: 0.03, seedance: 0.182, kling: 0.168 };
+export const MODELS = { nano: 'google/nano-banana-pro', animate: 'pruna/p-video-animate', replace: 'pruna/p-video-replace', seedance: 'bytedance/seedance-2.0-mini', kling: 'kwaivgi/kling-v3-omni-video' };
 export const MAX_SECONDS = 15;          // what a swap keeps of a video, as an upload keeps (production.UPLOAD_MAX_SECONDS)
 export const SEGMENT_MAX = 10;          // seconds per Seedance call: it takes 4-12; the gameplay went in parts of 6-11 s
+export const KLING_MIN = 3;             // Kling takes a reference video of 3-10 s: a shorter part is held on its last frame, a longer one split
+export const KLING_MAX = 10;
 // The whole Pruna request with the video inline (video, pictures and prompt as JSON): 1.95 MiB went through, 2.04 MiB came
 // back "Request size limit exceeded" (15 Oct; on 9 Oct about 6.5 MB still went). Above it the video goes as a URL.
 export const INLINE_MAX_BYTES = Math.round(1.75 * 1024 * 1024);
 const inlineBytes = (file, rest) => 4 * Math.ceil(sizeOf(file) / 3) + 'data:video/mp4;base64,'.length + Buffer.byteLength(JSON.stringify(rest));
 export const ROUTES = {
+  kling: { label: 'Kling 3 Omni, edits the original video', short: 'Kling 3 Omni', why: 'A real person is in the video: Kling edits the video itself, so the camera, the moves and the place stay as they are, and he takes the person\'s place from his approved pictures. No first frame to check.' },
   animate: { label: 'Pruna animate, from an anchor picture', short: 'Pruna animate', why: 'A real person is in the video: first one picture of this scene with him in it, which you check, then the video moves it like the original. His face stays steadiest this way.' },
   replace: { label: 'Pruna replace, from his pictures', short: 'Pruna replace', why: 'A real person is in the video: the video is made in one call from his approved pictures. The moves follow tightly; the face can drift.' },
   seedance: { label: 'Seedance 2.0 Mini, with the video as a reference', short: 'Seedance', why: 'No real person in the video (a game or an animation): Seedance remakes it with him, in parts of at most 10 s.' },
@@ -99,10 +105,13 @@ export const ROUTES = {
 export function routeFor({ media, realPerson, prefer = null }) {
   if (media === 'photo') return 'photo';
   if (!realPerson) return 'seedance';
-  return prefer === 'replace' ? 'replace' : 'animate';
+  return PRUNA_CHOICES.includes(prefer) ? prefer : 'kling';
 }
-// A Seedance part bills whole seconds, 4 at least, 12 at most.
+// What the team can pick instead of Kling for a real person: the two Pruna modes.
+export const PRUNA_CHOICES = ['animate', 'replace'];
+// A Seedance part bills whole seconds, 4 at least, 12 at most; a Kling part 3 at least, 10 at most.
 const billedOf = len => Math.min(12, Math.max(4, Math.ceil(len - 1e-9)));
+const klingBilledOf = len => Math.min(KLING_MAX, Math.max(KLING_MIN, Math.ceil(len - 1e-9)));
 const r3 = x => Math.round(x * 1000) / 1000;
 // The level most of the frames around stay under (the 80th percentile): a clip with every frame doubled scores high and
 // low by turns, and against its median every moving frame looked like a cut (a test pan, 11 Oct).
@@ -175,11 +184,12 @@ export function pieces(duration, cuts = [], { route = 'seedance' } = {}) {
   const out = [];
   for (const s of shots) {
     const len = s.end - s.start;
-    const n = route === 'seedance' ? Math.max(1, Math.ceil(len / SEGMENT_MAX - 1e-9)) : 1;
+    const cap = route === 'seedance' ? SEGMENT_MAX : route === 'kling' ? KLING_MAX : 0;
+    const n = cap ? Math.max(1, Math.ceil(len / cap - 1e-9)) : 1;
     for (let i = 0; i < n; i += 1) {
       const start = r3(s.start + (len * i) / n);
       const end = i + 1 === n ? s.end : r3(s.start + (len * (i + 1)) / n);
-      out.push({ start, end, seconds: r2(end - start), billed: route === 'seedance' ? billedOf(end - start) : Math.ceil(end - start - 1e-9) });
+      out.push({ start, end, seconds: r2(end - start), billed: route === 'seedance' ? billedOf(end - start) : route === 'kling' ? klingBilledOf(end - start) : Math.ceil(end - start - 1e-9) });
     }
   }
   return { pieces: out, cuts: at, joined: joined.sort((x, y) => x.at - y.at) };
@@ -207,6 +217,12 @@ export function estimate(route, { duration = 0, cuts = [], kept = {} } = {}) {
       lines.push({ step: 'video', what: many ? `the video in ${todo.length === parts.length ? parts.length : `${todo.length} of ${parts.length}`} parts (${todo.map(range).join(', ')}), ${secs.join(' + ')} s × $${RATES.pruna.toFixed(2)}, Pruna at 720p` : `the video, ${pruna(s)}`,
         usd: secs.reduce((a, x) => a + x, 0) * RATES.pruna });
     }
+  } else if (route === 'kling') {
+    if (todo.length) {
+      const secs = todo.map(p => p.billed);
+      lines.push({ step: 'video', what: many ? `the video in ${todo.length === parts.length ? parts.length : `${todo.length} of ${parts.length}`} parts (${todo.map(range).join(', ')}), ${secs.join(' + ')} s × $${RATES.kling}, Kling 3 Omni at 1080p`
+        : `the video, ${secs[0]} s × $${RATES.kling}, Kling 3 Omni at 1080p`, usd: secs.reduce((a, x) => a + x, 0) * RATES.kling });
+    }
   } else if (todo.length) {
     const billed = todo.reduce((a, p) => a + p.billed, 0);
     lines.push({ step: 'video', what: `${plural(todo.length, 'part')} of ${parts.length}${many ? ` (${todo.map(range).join(', ')}), ${todo.map(p => p.billed).join(' + ')}` : `, ${billed}`} s × $${RATES.seedance}, Seedance 2.0 Mini with the video as a reference, 720p`,
@@ -215,6 +231,8 @@ export function estimate(route, { duration = 0, cuts = [], kept = {} } = {}) {
   const notes = [];
   if (split.cuts.length) notes.push(`The video cuts at ${split.cuts.map(r1).join(', ')} s: each part is its own call, so he wears the whole outfit from the first frame after every cut.`);
   for (const j of split.joined) notes.push(`The cut at ${r1(j.at)} s leaves ${j.seconds} s: it is made with the part ${j.side} it, as a part under ${MIN_PIECE} s is not made on its own.`);
+  const brief = parts.filter(p => route === 'kling' && p.seconds < KLING_MIN);
+  if (brief.length) notes.push(`Kling takes ${KLING_MIN} s at least: ${brief.map(p => `the ${p.seconds} s part is held on its last frame to ${KLING_MIN} s`).join(', ')}. The extra is cut off.`);
   const short = parts.filter(p => route === 'seedance' && p.billed - p.seconds >= 1);
   if (short.length) notes.push(`Seedance makes 4 s at least: ${short.map(p => `the ${p.seconds} s part bills ${p.billed} s`).join(', ')}. The extra is cut off.`);
   if (route === 'seedance' && split.cuts.length) {
@@ -267,7 +285,7 @@ export function promptSize(s) {
   const plan = json(s?.plan, null);
   if (!c || !plan || !s.route) return { prompt_chars: null, prompt_for: null, prompt_limit: PROMPT_WARN, prompt_warning: null, prompt_note: null };
   const [model, text] = s.route === 'seedance' ? ['Seedance', seedancePrompt(c, plan)] : s.route === 'photo' ? ['Nano Banana', framePrompt(c, plan, { medium: 'photo', refs: refsFor(c, 'photo').length })]
-    : ['Pruna', videoInstruction(c, plan, s.route)];
+    : s.route === 'kling' ? ['Kling', klingInstruction(c, plan, refsFor(c, 'kling').length)] : ['Pruna', videoInstruction(c, plan, s.route)];
   const over = s.route !== 'photo' && text.length > PROMPT_WARN;
   return { prompt_chars: text.length, prompt_for: model, prompt_limit: PROMPT_WARN,
     prompt_warning: over ? `The prompt for ${model} is ${text.length.toLocaleString('en-US')} characters. Above about ${PROMPT_WARN.toLocaleString('en-US')} a video model drops details: on 11 Oct Fred lost his PS2 look and a dancer kept his own shirt.` : null,
@@ -335,7 +353,8 @@ const sizeOf = f => { try { return fs.statSync(f).size; } catch { return 0; } };
 export const needsUrl = s => s.route === 'seedance' || (['animate', 'replace'].includes(s.route) && inlineBytes(up(s.input), {}) > INLINE_MAX_BYTES);
 export function readiness(s = null) {
   const missing = [];
-  if (!(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)) missing.push('the Cloudflare keys (CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in engine/.env)');
+  if (s?.route === 'kling') { if (!process.env.REPLICATE_API_KEY) missing.push('the Replicate key (REPLICATE_API_KEY in engine/.env)'); }
+  else if (!(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID)) missing.push('the Cloudflare keys (CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in engine/.env)');
   if (!bin('ffmpeg') || !bin('ffprobe')) missing.push('ffmpeg');
   if (s?.route && needsUrl(s) && !publicBase()) missing.push('a public https address in PUBLIC_BASE_URL, which the model fetches the video from');
   return { ok: !missing.length, missing, reason: missing.length ? `Not set up on this machine yet: ${missing.join('; ')}.` : null };
@@ -394,8 +413,58 @@ export const cloudflare = {
     return { bytes: Buffer.from(await file.arrayBuffer()), mediaType: file.headers.get('content-type')?.split(';')[0] || '' };
   },
 };
-let provider = cloudflare;
-export const setProvider = p => { provider = p || cloudflare; };
+// Replicate's models (Kling): a prediction is created, then polled until it ends; its output is a URL downloaded at once.
+// Replicate answers 403 to a request without a User-Agent. A failed prediction may have been billed: it counts as "no answer"
+// unless its error is a refusal; a request refused at validation (4xx) is not billed.
+const REPLICATE = 'https://api.replicate.com/v1';
+const pause = ms => new Promise(r => setTimeout(r, ms));
+export const replicate = {
+  async generate({ model, input, kind, timeoutMs }) {
+    const key = process.env.REPLICATE_API_KEY;
+    if (!key) throw new ProviderError('No Replicate key on this machine.', { rejected: true });
+    const headers = { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'user-agent': 'vetto-engine/1.0' };
+    const ask = async (url, init = {}) => {
+      const res = await fetch(url, { headers, signal: AbortSignal.timeout(180_000), ...init });
+      const text = await res.text();
+      let body;
+      try { body = JSON.parse(text); } catch { body = undefined; }
+      return { res, body, text };
+    };
+    let made;
+    try { made = await ask(`${REPLICATE}/models/${model}/predictions`, { method: 'POST', body: JSON.stringify({ input }) }); } catch (e) {
+      throw new ProviderError(`${model}: no answer (${e.message}; the outcome is unknown and may be billed)`);
+    }
+    if (!made.res.ok) {
+      const why = made.body?.detail || made.body?.title || made.text.slice(0, 300);
+      if (made.res.status === 402 || /insufficient|credit|billing/i.test(why)) throw new ProviderError('Replicate: not enough credit. Top up before running again.', { rejected: true });
+      const k = classify(why);
+      throw new ProviderError(`${model} returned HTTP ${made.res.status}: ${redact(why)}`, { status: made.res.status, ...k, rejected: !k.refused && made.res.status >= 400 && made.res.status < 500 });
+    }
+    let pred = made.body;
+    const until = Date.now() + timeoutMs;
+    let misses = 0;
+    while (pred && !['succeeded', 'failed', 'canceled'].includes(pred.status)) {
+      if (Date.now() > until) throw new ProviderError(`${model}: no answer (timed out after ${Math.round(timeoutMs / 1000)} s; the outcome is unknown and may be billed)`);
+      await pause(Number(process.env.ENGINE_REPLICATE_POLL_MS) || 4000);
+      try { pred = (await ask(pred.urls?.get || `${REPLICATE}/predictions/${pred.id}`)).body || pred; misses = 0; } catch (e) {
+        if (++misses >= 8) throw new ProviderError(`${model}: no answer (${e.message}; the outcome is unknown and may be billed)`);
+      }
+    }
+    if (pred?.status !== 'succeeded') {
+      const why = pred?.error || pred?.status || 'no reason given';
+      throw new ProviderError(`${model} did not finish: ${redact(why)}`, classify(String(why)));
+    }
+    const url = [pred.output].flat().find(v => typeof v === 'string' && /^https:\/\//.test(v));
+    if (!url) throw new ProviderError(`${model} answered without a ${kind}`);
+    const file = await fetch(url, { signal: AbortSignal.timeout(300_000) });
+    if (!file.ok) throw new ProviderError(`Downloading the ${kind} returned HTTP ${file.status}`);
+    return { bytes: Buffer.from(await file.arrayBuffer()), mediaType: file.headers.get('content-type')?.split(';')[0] || '' };
+  },
+};
+// Kling is on Replicate; the rest is on Cloudflare.
+const routed = { generate: args => (args.model.startsWith('kwaivgi/') ? replicate : cloudflare).generate(args) };
+let provider = routed;
+export const setProvider = p => { provider = p || routed; };
 
 // Where the video waits while a model fetches it: a random name in the data folder, served at /swap-tmp/<name>
 // (routes/characters.js) for the length of the call, then deleted.
@@ -547,13 +616,13 @@ const theWho = w => (/^(the|a|an|his|her|their)\s/i.test(w) ? lowerFirst(w) : `t
 // drew a fridge door and pulled the camera back, 8 Oct): such a clause is left out.
 export const withoutCamera = s => String(s || '').replace(/,?\s*\b(seen|viewed|shot|filmed|photographed|framed)\s+from\b[^.,;]*/gi, '').replace(/\s+([.,;])/g, '$1').replace(/^[,\s]+/, '').trim();
 // The pictures a model gets of him (characters.modelRefs: who he is, face first): Nano 2 (the frame is the first of its 3),
-// Pruna replace 3, Seedance 4. A sheet goes only when no picture of him is approved, except to Seedance, which took a
+// Pruna replace and Kling 3, Seedance 4. A sheet goes only when no picture of him is approved, except to Seedance, which took a
 // turnaround well. Hands, nails, details and emotions sheets do not go by default.
 export function refsFor(c, route) {
   const approved = characters.modelRefs(c, { max: 4 });
   const plain = approved.filter(r => characters.PICTURE_ROLES.includes(r.role));
   const pick = plain.length ? plain : approved;
-  return route === 'seedance' ? approved.slice(0, 4) : route === 'replace' ? pick.slice(0, 3) : pick.slice(0, 2);
+  return route === 'seedance' ? approved.slice(0, 4) : ['replace', 'kling'].includes(route) ? pick.slice(0, 3) : pick.slice(0, 2);
 }
 // The picture: one frame or a photo with him in the place of the person (the skill's swap_frame.py prompt).
 // For a part after a cut (`later`), Claude's reading of the first frame does not hold: the person may be someone else, so
@@ -598,6 +667,16 @@ export function videoInstruction(c, plan, route) {
     null,
     !every && plan.people > 1 ? 'Everyone else stays exactly as they are.' : '',
     'Keep every movement, the timing, the facial expressions, the camera, the place, the weather, the light and the sound exactly as in the source video; he is lit and affected by the weather like the original person. Only the person changes.']);
+}
+// Kling's instruction: the video is the base (<<<video_1>>>) and his pictures are <<<image_1>>>... (Kling's own tags, the
+// House of Errors reel of 14 Oct), the same lessons as Pruna's. At most 2,500 characters for Kling; this stays within PROMPT_MAX.
+export function klingInstruction(c, plan, refs = 2) {
+  const every = everyone(plan);
+  const shown = Array.from({ length: Math.max(1, refs) }, (_, i) => `<<<image_${i + 1}>>>`).join(', ');
+  return fitted(c, [`Edit <<<video_1>>>: replace ${every ? 'every person' : theWho(bare(plan.who_replaced) || 'person')} in it with ${c.name}, the man shown in ${shown}, from the very first frame.`,
+    null,
+    !every && plan.people > 1 ? 'Everyone else stays exactly as they are.' : '',
+    'Keep every movement, the timing, the facial expressions, the camera, the place, the weather, the light and the sound exactly as in <<<video_1>>>; he is lit and affected by the weather like the original person. Only the person changes.']);
 }
 // Seedance's prompt for a game or an animation (creative/persona/video-swap/swap-segment.mjs, the gameplay of 8 Oct), for
 // one part of the video: the place is in the reference video itself, so it is not described again.
@@ -669,15 +748,15 @@ function fail(id, e) {
   const s = get(id);
   const refused = e instanceof ProviderError && e.refused;
   const message = refused ? refusalMessage(s, e) : String(e.message).slice(0, 600);
-  const suggest = refused && e.realPerson && s?.route === 'seedance' ? 'animate' : null;
+  const suggest = refused && e.realPerson && s?.route === 'seedance' ? 'kling' : null;
   run(`UPDATE character_swaps SET status = ?, stage = NULL, error = ?, suggest = ? WHERE id = ?`, refused ? 'refused' : 'error', message, suggest, id);
 }
 // A refusal in plain words, with the route that works. The filter itself is never worked around.
 export function refusalMessage(s, e) {
-  const name = { photo: 'Nano Banana', animate: 'The model', replace: 'Pruna', seedance: 'Seedance' }[s?.route] || 'The model';
+  const name = { photo: 'Nano Banana', animate: 'The model', replace: 'Pruna', kling: 'Kling', seedance: 'Seedance' }[s?.route] || 'The model';
   if (e.realPerson && s?.route === 'seedance') {
-    const alt = estimate('animate', { duration: Number(json(s.meta, {})?.duration_kept) || 0, cuts: json(s.cuts, []) || [] });
-    return `Seedance refused this video: it sees a real person in it, and ByteDance does not take videos of real people. Tick "A real person is in it" and Vetto makes it with Pruna instead, about $${alt.usd.toFixed(2)}.`;
+    const alt = estimate('kling', { duration: Number(json(s.meta, {})?.duration_kept) || 0, cuts: json(s.cuts, []) || [] });
+    return `Seedance refused this video: it sees a real person in it, and ByteDance does not take videos of real people. Tick "A real person is in it" and Vetto makes it with Kling instead, about $${alt.usd.toFixed(2)}.`;
   }
   return `${name} refused this ${s?.media === 'photo' ? 'picture' : 'video'}: its safety filter stopped it. Vetto does not work around a filter. Try another source or moment, or ask for something else.`;
 }
@@ -695,7 +774,7 @@ export function create({ characterId, source, file = null, prompt = '', realPers
   if (!info) throw new Error('That source is gone.');
   return Number(run(`INSERT INTO character_swaps (character_id, source_kind, source_ref, source_title, other_creator, file, prompt, real_person, prefer, status, stage, created_by)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'preparing', 'getting the source', ?)`, c.id, kind, kind === 'upload' ? null : String(source.ref), info.title, info.otherCreator ? 1 : 0,
-  file ? path.basename(file) : null, String(prompt || '').trim().slice(0, 600), realPerson ? 1 : 0, prefer === 'replace' ? 'replace' : null, userId).lastInsertRowid);
+  file ? path.basename(file) : null, String(prompt || '').trim().slice(0, 600), realPerson ? 1 : 0, PRUNA_CHOICES.includes(prefer) ? prefer : null, userId).lastInsertRowid);
 }
 
 // Free: the source in the uploads, a 720p copy of at most 15 s for the models, its scene changes, Claude's instructions
@@ -737,13 +816,13 @@ export async function prepare(id, { prompt } = {}) {
   } catch (e) { fail(id, e); }
 }
 
-// The team's tick changed, or it picked the other Pruna mode: a new route and estimate, no new Claude call.
+// The team's tick changed, or it picked a Pruna mode instead of Kling: a new route and estimate, no new Claude call.
 export function setRoute(id, { realPerson, prefer = null }) {
   const s = get(id);
   if (!s || !s.plan) throw new Error('It is not ready yet.');
   if (!['ready', 'refused', 'error'].includes(s.status)) throw new Error('It is being made: wait for it to finish.');
   const route = routeFor({ media: s.media, realPerson: Boolean(realPerson), prefer });
-  run(`UPDATE character_swaps SET real_person = ?, prefer = ?, route = ?, status = 'ready', error = NULL, suggest = NULL WHERE id = ?`, realPerson ? 1 : 0, prefer === 'replace' ? 'replace' : null, route, id);
+  run(`UPDATE character_swaps SET real_person = ?, prefer = ?, route = ?, status = 'ready', error = NULL, suggest = NULL WHERE id = ?`, realPerson ? 1 : 0, PRUNA_CHOICES.includes(prefer) ? prefer : null, route, id);
   run('UPDATE character_swaps SET estimate_usd = ? WHERE id = ?', estimateOf(get(id)).usd, id);
   return route;
 }
@@ -847,7 +926,9 @@ async function runVideo(id) {
     // One part of the video, cut here: from its first frame to its end, held on its last frame up to `hold` seconds.
     const cutPart = async (p, k, { sound, hold = 0 }) => {
       const seg = path.join(os.tmpdir(), `swap-${id}-seg-${k + 1}-${hex()}.mp4`);
-      await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', String(p.start), '-t', String(r3(p.end - p.start)), '-i', input, ...(hold > 0.04 ? ['-vf', `tpad=stop_mode=clone:stop_duration=${r3(hold)}`] : []),
+      // Kling takes a reference video of 24 fps at least and 720 px at least on each side: a small or slow source is brought up.
+      const vf = [...(s.route === 'kling' ? ['fps=30', "scale='if(gte(iw,ih),-2,max(iw,720))':'if(gte(iw,ih),max(ih,720),-2)'"] : []), ...(hold > 0.04 ? [`tpad=stop_mode=clone:stop_duration=${r3(hold)}`] : [])];
+      await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', String(p.start), '-t', String(r3(p.end - p.start)), '-i', input, ...(vf.length ? ['-vf', vf.join(',')] : []),
         ...(sound && !(hold > 0.04) ? ['-c:a', 'aac', '-b:a', '160k'] : ['-an']), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', seg]);
       return seg;
     };
@@ -874,10 +955,17 @@ async function runVideo(id) {
       stage(id, parts.length > 1 ? 'joining the parts' : 'trimming it');
       await joinParts(parts, made.map(up), raw);
     } else {
-      const refs = s.route === 'replace' ? refsFor(c, 'replace') : [];
-      const images = s.route === 'replace' ? await Promise.all(refs.map(r => jpegUri(r.path))) : null;
-      prompts.instruction = videoInstruction(c, plan, s.route);
+      const refs = ['replace', 'kling'].includes(s.route) ? refsFor(c, s.route) : [];
+      const images = refs.length ? await Promise.all(refs.map(r => jpegUri(r.path))) : null;
+      prompts.instruction = s.route === 'kling' ? klingInstruction(c, plan, refs.length) : videoInstruction(c, plan, s.route);
       const send = async (file, p, k) => {
+        if (s.route === 'kling') {
+          // The part is the base that Kling edits; its own sound is not wanted (the original's is put back at the end).
+          stage(id, `making ${parts.length > 1 ? `part ${k + 1} of ${parts.length}` : 'the video'} with ${ROUTES.kling.short}`);
+          return paid(id, { step: parts.length > 1 ? `part ${k + 1}` : 'video', model: MODELS.kling, usd: p.billed * RATES.kling, kind: 'video', timeoutMs: 1_500_000,
+            input: { prompt: prompts.instruction, mode: 'pro', reference_video: `data:video/mp4;base64,${fs.readFileSync(file).toString('base64')}`, video_reference_type: 'base',
+              reference_images: images, keep_original_sound: false, generate_audio: false } });
+        }
         const base = { resolution: '720p', save_audio: true, instruction_prompt: prompts.instruction, ...(s.route === 'animate' ? { image: await jpegUri(up(anchors[k].file)) } : { images }) };
         const inline = inlineBytes(file, base) <= INLINE_MAX_BYTES;
         const call = video => paid(id, { step: parts.length > 1 ? `part ${k + 1}` : 'video', model: MODELS[s.route], usd: p.billed * RATES.pruna, kind: 'video', timeoutMs: 1_200_000, input: { video, ...base } });
@@ -885,13 +973,14 @@ async function runVideo(id) {
         return inline ? call(`data:video/mp4;base64,${fs.readFileSync(file).toString('base64')}`) : hosted(file, call);
       };
       if (s.route === 'animate' && anchors.some(a => !a)) throw new Error('An anchor picture is missing: make it again.');
-      if (parts.length === 1) {
+      if (parts.length === 1 && s.route !== 'kling') {
         // No cut: the whole video in one call, as before.
         fs.writeFileSync(raw, (await send(input, parts[0], 0)).bytes);
       } else {
         for (const [k, p] of parts.entries()) {
           if (made[k]) continue;
-          const seg = await cutPart(p, k, { sound: Boolean(json(s.meta, {}).audio) });
+          // Kling takes 3-10 s: a shorter part is held on its last frame (cut off again when the parts are joined).
+          const seg = s.route === 'kling' ? await cutPart(p, k, { sound: false, hold: Math.max(0, KLING_MIN + 0.1 - (p.end - p.start)) }) : await cutPart(p, k, { sound: Boolean(json(s.meta, {}).audio) });
           try {
             const out = await send(seg, p, k);
             made[k] = `swap-${id}-part-${k + 1}-${hex()}.mp4`;
@@ -899,10 +988,10 @@ async function runVideo(id) {
             record();
           } finally { fs.rmSync(seg, { force: true }); }
         }
-        stage(id, 'joining the parts');
+        stage(id, parts.length > 1 ? 'joining the parts' : 'trimming it');
         await joinParts(parts, made.map(up), raw);
       }
-      if (s.route === 'replace') prompts.refs = refs.map(r => r.file);
+      if (refs.length) prompts.refs = refs.map(r => r.file);
     }
     if (s.route === 'animate') {
       const used = anchors.filter(Boolean);
@@ -1012,8 +1101,8 @@ function done(id, { result, compare, startStrip = null, qa: checked, prompts, ba
     schema: 'vetto.swap/1', file: result, kind: `${s.media} ${s.route}`, made_at: new Date().toISOString(),
     source: { kind: s.source_kind, ref: s.source_ref, title: s.source_title, other_creator: Boolean(s.other_creator), file: s.file },
     character: { id: c?.id || s.character_id, name: c?.name || s.character_id, look: c?.look || null },
-    request: s.prompt, instructions: json(s.plan, {}), route: s.route, provider: 'cloudflare-workers-ai',
-    models: [...new Set(calls.filter(x => x.outcome === 'done').map(x => x.model))], resolution: s.media === 'photo' ? '2K' : '720p, upscaled here',
+    request: s.prompt, instructions: json(s.plan, {}), route: s.route, provider: s.route === 'kling' ? 'replicate' : 'cloudflare-workers-ai',
+    models: [...new Set(calls.filter(x => x.outcome === 'done').map(x => x.model))], resolution: s.media === 'photo' ? '2K' : s.route === 'kling' ? '1080p' : '720p, upscaled here',
     prompts, calls, estimate_usd: s.estimate_usd, paid_usd: s.paid_usd,
     ...(s.media === 'photo' ? {} : (() => {
       const split = piecesOf(s);

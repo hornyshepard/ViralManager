@@ -23,8 +23,9 @@ Vetto builds the digital persona of a brand and turns it into organic and paid c
 - Partner models run at `POST https://api.cloudflare.com/client/v4/accounts/{id}/ai/run/<model>`, paid from prepaid credits:
   - images: `google/nano-banana-pro`;
   - video: `bytedance/seedance-2.0-mini` (0.09 USD/s at 720p, 4-12 s) and `bytedance/seedance-2.0`;
-  - voice: `inworld/tts-2`, `elevenlabs/eleven-v3`; character swap on video: `pruna` p-video-replace (see the character-swap skill).
+  - voice: `inworld/tts-2`, `elevenlabs/eleven-v3`.
 - Two ways in: (a) Hypit builds (`production/hypit`, `hypit` CLI at `/opt/homebrew/bin/hypit`; the Hypit worker needs `CLOUDFLARE_API_TOKEN` in ITS environment); (b) small Python/Node scripts that read `engine/.env`, e.g. `creative/persona/swap-frame.py`, `creative/persona/gen-real.mjs`.
+- Character swap on a video with a real person (15 Oct 2026): Kling V3 Omni (`kwaivgi/kling-v3-omni-video`) on Replicate, key `REPLICATE_API_KEY` in `engine/.env`, about 0.17 USD/s. The engine uses it by default (`lib/character-swap.js`, route `kling`); Pruna (`animate`, `replace`) stays as a choice but gave poor results (swap 2, 15 Oct: wrong framing, moves lost).
 - Known limit: Seedance refuses input video or images that show a real person. Do not try to get around that filter.
 - The engine passes clips to Seedance through its public address (`PUBLIC_BASE_URL`, the ngrok tunnel), so the live app must be up for those calls.
 - Always show the cost estimate and wait for a yes before a paid call.

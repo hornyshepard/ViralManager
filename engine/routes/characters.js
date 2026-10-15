@@ -111,7 +111,7 @@ const act = fn => (req, res) => {
 const confirmed = req => { if (req.body?.confirm !== '1') throw new Error('Tick the box to approve the spend.'); };
 
 charactersRouter.post('/characters/swaps/:id/route', requireUser, act((id, req) => {
-  const route = swap.setRoute(id, { realPerson: req.body.real_person === '1', prefer: req.body.prefer === 'replace' ? 'replace' : null });
+  const route = swap.setRoute(id, { realPerson: req.body.real_person === '1', prefer: swap.PRUNA_CHOICES.includes(req.body.prefer) ? req.body.prefer : null });
   return `Route: ${swap.ROUTES[route].label}. The cost is updated.`;
 }));
 charactersRouter.post('/characters/swaps/:id/rewrite', requireUser, act((id, req) => {
