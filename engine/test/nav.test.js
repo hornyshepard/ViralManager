@@ -64,8 +64,8 @@ test('each page marks its place, in the bar and at the bottom', async () => {
     assert.deepEqual(current(topnav(t)), [place], `${page} marks ${place} in the bar`);
     assert.deepEqual(current(tabbar(t)), [place], `${page} marks ${place} at the bottom`);
   }
-  assert.match(topnav(await get('/units', admin)), /<a class="nav-link on" href="\/units" aria-current="page">/);
-  assert.match(topnav(await get('/units/999999', admin)), /<a class="nav-link on" href="\/units" aria-current="true">/);
+  assert.match(topnav(await get('/units', admin)), /<a class="nav-link on" href="\/units" aria-current="page"[ >]/);
+  assert.match(topnav(await get('/units/999999', admin)), /<a class="nav-link on" href="\/units" aria-current="true"[ >]/);
   // Ideas' own addresses (routes/ideas.js): the list and an idea's page mark Ideas too.
   for (const page of ['/ideas', '/ideas?show=ready', '/ideas/999999']) {
     const t = await get(page, admin);
@@ -134,4 +134,35 @@ test('the bar at every width: the five places at the bottom under 1024 px, never
   assert.match(at1023, /\.tabbar \{ position: fixed;[^}]*display: grid;/);
   // floating layers sit above the bottom bar
   assert.match(css, /\.live-note \{ position: fixed; left: 50%; bottom: var\(--float-bottom\);/);
+});
+
+test('the preview of a place’s pages: Radar, Ideas, Posting and Brand brain, with a mouse, from 1024 px', async () => {
+  const dd = t => t.match(/<div class="dd" id="dd">[\s\S]*?<main/)[0];
+  const panel = (t, id) => dd(t).match(new RegExp(`<div class="dd-panel p-(\\w+)" id="p-${id}"[\\s\\S]*?(?=<div class="dd-panel|<main)`));
+  for (const cookie of [admin, editor]) {
+    const t = await get('/radar/patterns', cookie);
+    // Now is one page: no preview; the other four places open theirs (aria-controls), and the bar keeps its five links
+    assert.deepEqual([...topnav(t).matchAll(/data-menu="(\w+)" aria-controls="p-\1"/g)].map(m => m[1]), ['radar', 'ideas', 'posting', 'brand']);
+    assert.ok(!t.includes('id="p-now"'));
+    assert.ok(t.indexOf('<div class="dd" id="dd">') > t.indexOf('</header>'), 'outside the bar: a fixed layer, so the page never moves');
+    // the pages are the place's own tabs, in their order
+    assert.deepEqual(hrefs(panel(t, 'radar')[0]), ['/radar', '/radar/patterns', '/radar/tensions', '/radar/brands']);
+    assert.deepEqual(hrefs(panel(t, 'ideas')[0]), ['/units', '/productions', '/library']);
+    assert.deepEqual(hrefs(panel(t, 'posting')[0]), ['/to-post', '/to-post/posted', '/to-post/tonight', '/to-post/accounts', '/downloads']);
+    assert.deepEqual(hrefs(panel(t, 'brand')[0]), ['/brand', '/characters']);
+    assert.equal(panel(t, 'radar')[1], 'media'); assert.equal(panel(t, 'ideas')[1], 'media'); assert.equal(panel(t, 'posting')[1], 'rows');
+    // the art beside Radar's rows, one piece per row; the page you are on is marked
+    assert.deepEqual([...panel(t, 'radar')[0].matchAll(/data-art="([\w-]+)"/g)].map(m => m[1]), ['rosette', 'tiles', 'flow', 'ripple']);
+    assert.match(panel(t, 'radar')[0], /<a class="d-item" href="\/radar\/patterns" data-img="1" aria-current="page"><b>Patterns<\/b>/);
+  }
+  assert.ok(!(await get('/login', '')).includes('id="dd"'), 'not on the login');
+  const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
+  assert.match(css, /@media \(max-width: 1023px\) \{ \.dd \{ display: none; \} \}/, 'none under 1024 px, where the bottom bar takes the places');
+  assert.match(css, /\.dd \{[^}]*position: fixed;/);
+  assert.match(css, /@media \(hover: hover\) and \(pointer: fine\) \{ \.d-item:hover/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.dd-panel, \.d-media i \{ filter: none !important; \} \}/);
+  assert.match(css, /\.dd\.ready \.d-media i\[data-art="rosette"\] \{ background-image: var\(--art-rosette\)/, 'the art loads on the first approach only');
+  const js = fs.readFileSync(path.join(ROOT, 'public', 'vetto-fx.js'), 'utf8');
+  assert.match(js, /pointerType !== 'mouse'/, 'a mouse opens it, never a touch');
+  assert.match(js, /e\.key !== 'ArrowDown'/, 'the keyboard opens it with the down arrow');
 });

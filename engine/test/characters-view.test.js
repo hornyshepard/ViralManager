@@ -53,7 +53,7 @@ test('a name never alone: the face and the look go with it', () => {
 test('/characters: a tab of Brand brain, two cards, the face in its small size', async () => {
   const t = (await get('/characters')).text;
   assert.match(t, /<nav class="tabs" aria-label="Section"><a href="\/brand" >Brain<\/a><a href="\/characters" aria-current="page">Characters<\/a><\/nav>/);
-  assert.match(t, /<a class="nav-link on" href="\/brand" aria-current="true">/, 'Brand brain is the place');
+  assert.match(t, /<a class="nav-link on" href="\/brand" aria-current="true"[ >]/, 'Brand brain is the place');
   assert.match(t, /<ul class="chars">/);
   assert.match(t, /href="\/characters\/put\?character=fred-may">[\s\S]*?Make something with him/);
   assert.match(t, /Nobody Yet[\s\S]*?See his pictures/, 'without an approved picture: his pictures, not the flow');
