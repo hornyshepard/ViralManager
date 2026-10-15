@@ -6,6 +6,7 @@ Vetto builds the digital persona of a brand and turns it into organic and paid c
 1. `cursor-context/README.md`: reading order of the full history (decisions, state, 30 chat transcripts, PRs, memory, agent boards).
 2. `cursor-context/board/REGULI.md`: the team rules. `cursor-context/board/DECIZII.md`: every decision by Dumitru and Alina, dated. `cursor-context/board/STARE.md`: state of the platform.
 3. `.cursor/rules/vetto.mdc`: the hard rules (secrets, money, main, language).
+4. Before any UI change: `PRODUCT.md` (users, purpose, constraints) and `DESIGN.md` (the visual system; values live in `engine/public/theme.css`).
 
 `cursor-context/` is a snapshot. The live originals are `.claude/board/` and `~/.claude/projects/-Users-dumitrubabara-Downloads-ViralManager/memory/`. Refresh with `bash cursor-context/refresh.sh`.
 
