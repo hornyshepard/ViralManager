@@ -182,6 +182,7 @@ textarea.ta { flex: 1 1 240px; min-height: 44px; max-height: 160px; padding: 10p
 /* the result next to the original */
 .result { width: 100%; display: grid; gap: var(--g2); }
 .with-ai { position: relative; display: block; }
+.with-ai > .pill.media { position: absolute; left: var(--g1); top: var(--g1); z-index: 1; }
 .qa { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); font: var(--t-14); color: var(--muted); }
 .hints { margin: 0; padding-left: 1.1em; color: var(--muted); }
 .result .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2); }

@@ -182,7 +182,7 @@ test('the Brand brain: the evidence under Voice, "What the pieces show" with lin
   // A person sets the strength; Alina sees it, Dumitru sets it.
   const editor = (await get('/brand', 2)).text;
   assert.doesNotMatch(editor, /name="pstrength_/);
-  assert.match(editor, /<b>Lowercase<\/b>[\s\S]*?<span class="bb-pill">Experiment<\/span>/);
+  assert.match(editor, /<b>Lowercase<\/b>[\s\S]*?<span class="pill">Experiment<\/span>/);
   assert.equal((await post('/brand', { [`pstrength_${lower.id}`]: 'strong' }, 2)).status, 403);
   const r = await post('/brand', { [`pstrength_${lower.id}`]: 'strong', pstrength_99999: 'strong', [`pstrength_${lower.id + 1}`]: 'nonsense' });
   assert.equal(r.status, 302);

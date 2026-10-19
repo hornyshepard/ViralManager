@@ -71,7 +71,7 @@ function media(x, { big = false } = {}) {
   if (x.p.kind === 'carousel' && x.image !== null) {
     return html`<button type="button" class="piece-cover" data-slides="slides-${x.id}" aria-label="Preview the ${slideCount(x.p)} slides">
       <img class="${big ? 'show-media' : 'piece-media'} slides" src="/productions/${x.id}/file/${x.image}" width="1080" height="1440" alt="${x.title}" loading="lazy">
-      <span class="pill">${slideCount(x.p)} slides · preview</span></button>${slideViewer(x.p)}`;
+      <span class="pill media">${slideCount(x.p)} slides · preview</span></button>${slideViewer(x.p)}`;
   }
   if (x.video !== null) return html`<video class="${big ? 'show-media' : 'piece-media'}" src="/productions/${x.id}/file/${x.video}#t=0.1" width="1080" height="1920" controls playsinline preload="metadata"></video>`;
   if (x.image !== null) return html`<img class="${big ? 'show-media' : 'piece-media'}" src="/productions/${x.id}/file/${x.image}" width="1080" height="1920" alt="${x.title}" loading="lazy">`;
@@ -429,7 +429,7 @@ function showcasePage(req, u, set) {
         <div class="row between"><b>Ad ${k + 1}</b><span class="tags"><span class="pill">${a.funnel}</span>${a.voucher ? html`<span class="pill ok">€${a.voucher}</span>` : ''}</span></div>
         <p class="hook small-hook">${a.hook}</p>
         <p>${a.primary_text}</p>
-        <div class="row between"><b>${a.headline}</b><span class="cta-chip">${a.cta_button}</span></div>
+        <div class="row between"><b>${a.headline}</b><span class="pill">${a.cta_button}</span></div>
         <p class="small muted">${a.creative.use === 'new' ? `New creative: ${a.creative.brief}` : `Runs on piece #${a.creative.use}${a.creative.spark ? ' as a Spark Ad' : ''}`} · tests the ${a.test.variable} on ${a.test.metric}</p>
       </article>`)}</div></section>` : ''}
   </div>`, { bare: true });

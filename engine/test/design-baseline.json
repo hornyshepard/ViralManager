@@ -1,18 +1,18 @@
 {
  "about": "What leaves the visual system today (test/design-lint.js), kind → file → value → count. design-system.test.js fails when a count grows. Lower it when you clean something up, raise it only on purpose and say why in the PR: npm run design:baseline --prefix engine.",
  "totals": {
-  "black-fill": 10,
+  "black-fill": 8,
   "black-focus": 2,
-  "color": 100,
+  "color": 91,
   "font-size": 29,
   "hover": 0,
   "inline-style": 16,
   "loop": 6,
   "phone-width": 0,
-  "radius": 32,
-  "shadow": 62,
+  "radius": 30,
+  "shadow": 56,
   "small-target": 5,
-  "spacing": 217,
+  "spacing": 206,
   "z-index": 16
  },
  "excused": 0,
@@ -20,13 +20,9 @@
   "black-fill": {
    "public/style.css": {
     "linear-gradient(180deg, oklch(30% 0 0 / .85), oklch(23.5% 0 0))": 1,
-    "oklch(0% 0 0 / .62)": 1,
     "var(--ink)": 3,
     "var(--night)": 3,
     "var(--night) url(/static/brand/art/rosette-dark.webp) center / cover no-repeat": 1
-   },
-   "public/units.css": {
-    "rgba(0, 0, 0, .72)": 1
    }
   },
   "black-focus": {
@@ -40,13 +36,10 @@
   "color": {
    "public/brand.css": {
     "oklch(30% 0.08 148.9)": 1,
-    "oklch(34% 0.09 148.9)": 1,
     "oklch(42% 0.17 274)": 1,
     "oklch(48.3% 0.289 274.2 / .24)": 1,
     "oklch(50% 0.14 28.3 / .7)": 1,
-    "oklch(70% 0.1 148.9 / .4)": 1,
     "oklch(93% 0.06 148.9)": 1,
-    "oklch(95% 0.04 148.9)": 1,
     "oklch(97.4% 0.014 274)": 1
    },
    "public/characters.css": {
@@ -86,7 +79,6 @@
     "oklch(0% 0 0 / .4)": 1,
     "oklch(0% 0 0 / .45)": 1,
     "oklch(0% 0 0 / .6)": 1,
-    "oklch(0% 0 0 / .62)": 1,
     "oklch(100% 0 0 / .08)": 1,
     "oklch(100% 0 0 / .1)": 1,
     "oklch(100% 0 0 / .12)": 2,
@@ -119,8 +111,6 @@
     "oklch(30% 0.03 260 / .6)": 1,
     "oklch(39% 0.02 265 / .8)": 1,
     "oklch(42% 0.02 265)": 1,
-    "oklch(48% 0.1 97.7)": 1,
-    "oklch(50% 0.14 var(--h, 0))": 1,
     "oklch(50% 0.16 28.3 / .4)": 1,
     "oklch(55% 0.04 250)": 1,
     "oklch(63% 0.247 28.3 / .16)": 1,
@@ -128,7 +118,6 @@
     "oklch(72% 0 0)": 1,
     "oklch(86% 0.06 28.3)": 1,
     "oklch(95% 0.01 80 / .78)": 1,
-    "oklch(95.5% 0.035 var(--h, 0) / var(--a, 1))": 1,
     "rgba(0, 0, 0, .72)": 1,
     "rgba(14, 122, 85, .35)": 1,
     "rgba(14, 122, 85, .4)": 1,
@@ -136,8 +125,6 @@
     "rgba(255, 255, 255, .18)": 1
    },
    "public/units.css": {
-    "#fff": 1,
-    "rgba(0, 0, 0, .72)": 1,
     "rgba(14, 122, 85, .35)": 1
    }
   },
@@ -238,8 +225,6 @@
     "20px 20px 6px 20px": 1,
     "24px": 3,
     "2px": 4,
-    "4px": 1,
-    "5px": 1,
     "6px": 6,
     "var(--lbr, .22em)": 1
    }
@@ -247,9 +232,8 @@
   "shadow": {
    "public/brand.css": {
     "0 0 0 1px var(--line)": 2,
-    "inset 0 0 0 1px oklch(70% 0.1 148.9 / .4)": 1,
-    "inset 0 0 0 1px var(--bb-tint-line)": 6,
-    "inset 0 0 0 1px var(--line)": 5,
+    "inset 0 0 0 1px var(--bb-tint-line)": 5,
+    "inset 0 0 0 1px var(--line)": 3,
     "inset 0 0 0 1px var(--line-strong)": 1,
     "var(--shadow-pop), 0 0 0 1px var(--line)": 1
    },
@@ -278,7 +262,7 @@
     "var(--ring-selected, 0 1px 2px oklch(23.5% 0 0 / .08), 0 0 0 1px var(--line))": 1
    },
    "public/style.css": {
-    "0 0 0 1px var(--line)": 2,
+    "0 0 0 1px var(--line)": 1,
     "0 0 0 2px var(--white)": 1,
     "0 0 0 3px oklch(100% 0 0 / .14)": 1,
     "0 1px 0 oklch(100% 0 0 / .6) inset, var(--shadow-2)": 1,
@@ -290,7 +274,7 @@
     "inset 0 0 0 1px var(--line)": 7,
     "inset 0 0 0 1px var(--line), 0 30px 60px -30px oklch(23.5% 0 0 / .16)": 1,
     "inset 0 0 0 1px var(--line-field)": 1,
-    "inset 0 0 0 1px var(--line-strong)": 4,
+    "inset 0 0 0 1px var(--line-strong)": 3,
     "inset 0 0 0 1px var(--line-strong), var(--ring-selected)": 1,
     "inset 0 1px 0 oklch(100% 0 0 / .12)": 1,
     "inset 0 1px 0 oklch(100% 0 0 / .12), 0 0 0 2px var(--surface), 0 0 0 3.5px var(--line-strong)": 1,
@@ -309,7 +293,6 @@
   },
   "spacing": {
    "public/brand.css": {
-    "10px": 2,
     "11px": 2,
     "12px": 5,
     "14px": 1,
@@ -352,9 +335,9 @@
     ".25rem": 2,
     ".28em": 1,
     ".32em": 2,
-    "10px": 17,
+    "10px": 16,
     "110px": 1,
-    "12px": 17,
+    "12px": 16,
     "130px": 3,
     "13px": 3,
     "14px": 5,
@@ -365,7 +348,7 @@
     "22px": 3,
     "26px": 2,
     "28px": 2,
-    "2px": 27,
+    "2px": 26,
     "30px": 1,
     "3px": 5,
     "44px": 2,
@@ -373,14 +356,14 @@
     "5px": 1,
     "60px": 1,
     "68px": 1,
-    "6px": 40,
+    "6px": 37,
     "70px": 1,
-    "7px": 3,
+    "7px": 2,
     "9px": 1
    },
    "public/units.css": {
-    "12px": 2,
-    "6px": 2
+    "12px": 1,
+    "6px": 1
    }
   },
   "z-index": {

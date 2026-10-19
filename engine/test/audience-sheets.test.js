@@ -89,7 +89,7 @@ test('in Review: a sheet reads as it will on the page, under its plain name and 
   assert.match(c, /<p class="add"><span class="sr-only">Added: <\/span><span class="k">Who<\/span><span><ins>16-24, English-speaking meme scrollers/);
   assert.match(c, /<span class="k">Saves<\/span><span><ins>#67 a cow walking a power line;/);
   assert.match(c, /<p class="ctx"><span class="sr-only">Unchanged: <\/span><span>From: PLAN-CONTURI, 8 Oct 2026, Brand brain Voice and Humour/);
-  assert.match(c, /<span class="k">No<\/span><span><ins>Hungry\? FeedMe has you covered! 🍔 #food #delivery<\/ins> <span class="bb-tag">Marketing voice/);
+  assert.match(c, /<span class="k">No<\/span><span><ins>Hungry\? FeedMe has you covered! 🍔 #food #delivery<\/ins> <span class="pill">Marketing voice/);
   const alina = (await get('/brand?g=who', 2)).text;
   assert.doesNotMatch(alina, /Context: Meme account/, 'not on her page while it waits');
   assert.match(alina, /7 suggestions wait for Dumitru|\d+ suggestions wait for Dumitru/);
@@ -104,7 +104,7 @@ test('Use: the sheet is an experiment in "Who we talk to", its first three field
   const page = (await get('/brand?g=who')).text;
   const e = entry(page, rule.id);
   assert.match(e, /<h3>Context: Meme account<\/h3>/);
-  assert.match(e, /<span class="bb-pill">Experiment<\/span>|<option value="to confirm" selected>Experiment<\/option>/);
+  assert.match(e, /<span class="pill">Experiment<\/span>|<option value="to confirm" selected>Experiment<\/option>/);
   assert.match(e, /<dl class="bb-ctx"><dt>Who<\/dt><dd>16-24, English-speaking[^<]*<\/dd><dt>Week<\/dt><dd>[^<]*<\/dd><dt>Watch<\/dt><dd>[^<]*<\/dd><\/dl>/);
   assert.match(e, /<dl class="bb-ctx" data-folded><dt>Listen<\/dt>/);
   assert.match(e, /<dt>Saves<\/dt><dd><a href="\/radar\/67">#67<\/a> a cow walking a power line; <a href="\/radar\/70">#70<\/a>/);
@@ -121,7 +121,7 @@ test('Use: the sheet is an experiment in "Who we talk to", its first three field
   assert.equal(db.brandText().includes('Audience context'), false, 'only through contextFor');
 
   const alina = entry((await get('/brand?g=who', 2)).text, rule.id);
-  assert.match(alina, /<span class="bb-pill">Experiment<\/span>/);
+  assert.match(alina, /<span class="pill">Experiment<\/span>/);
   assert.doesNotMatch(alina, /Edit|<form/, 'Alina reads');
 });
 

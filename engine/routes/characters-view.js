@@ -522,7 +522,7 @@ export function swapPage(req, s) {
       turns.push(vetto(html`<p class="say">${video ? 'Here he is, with the original sound.' : 'Here he is.'}</p>
         <div class="result" id="result">
           <div class="compare" ${video ? raw('data-compare') : ''}><figure><figcaption><b>Original</b></figcaption>${media(s, 'input', 'The original')}</figure>
-            <figure><figcaption>${face(s.character_id, { size: 20 })}<b>${name}</b></figcaption><span class="with-ai">${media(s, 'result', `With ${name}`, { voice: true })}<span class="ai-pill">AI-generated</span></span></figure>
+            <figure><figcaption>${face(s.character_id, { size: 20 })}<b>${name}</b></figcaption><span class="with-ai">${media(s, 'result', `With ${name}`, { voice: true })}<span class="pill media">AI-generated</span></span></figure>
             ${video ? playbar() : ''}</div>
           ${qa.length ? html`<div class="qa"><span>Checked:</span>${qa.map(checkChip)}${info('qa', 'What Vetto checked', 'Vetto looked at the result: black bars at the edges, the first frames still in the old clothes, the sound lined up with the picture, and the usual video checks.')}</div>` : ''}
           ${checks?.hints?.length ? html`<ul class="hints small">${checks.hints.map(h => html`<li><b>${h.what}</b> ${h.fix}</li>`)}</ul>` : ''}
@@ -577,7 +577,7 @@ function realBackground(s, { name, yes, month }) {
       <div class="result">
         <div class="compare trio" data-compare><figure><figcaption><b>Original</b></figcaption>${media(s, 'input', 'The original')}</figure>
           <figure><figcaption>Without: the model's background</figcaption>${media(s, 'result', `${name}, the background redrawn`)}</figure>
-          <figure><figcaption><b>With: the original street</b></figcaption><span class="with-ai">${media(s, 'real', `${name} on the original street`, { voice: true })}<span class="ai-pill">AI-generated</span></span></figure>
+          <figure><figcaption><b>With: the original street</b></figcaption><span class="with-ai">${media(s, 'real', `${name} on the original street`, { voice: true })}<span class="pill media">AI-generated</span></span></figure>
           ${playbar()}</div>
         ${(checks.checks || []).length ? html`<div class="qa"><span>Checked:</span>${checks.checks.map(checkChip)}</div>` : ''}
         ${checks.hints?.length ? html`<ul class="hints small">${checks.hints.map(h => html`<li><b>${h.what}</b> ${h.fix}</li>`)}</ul>` : ''}

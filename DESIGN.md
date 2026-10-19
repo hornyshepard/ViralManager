@@ -392,8 +392,11 @@ Three kinds and two sizes; a pill; 14 px medium words; 40 px tall, **44 px on a 
 - **Icon** (`.icon`): a 40 px circle (44 on touch) with an `aria-label`.
 
 ### Chips
-- **State chip** (`chip(state, word)`): a pill, 12 px words, a dot and a word. `ok` (done, ready), `warn` (needs something), `bad` (stopped), `tint` (Vetto suggests), neutral.
-- **Filter chip** (`.fchip`): a white pill with a × that removes the filter.
+**Labels are two things, both pill-shaped.** A **pill** says something and cannot be pressed; a **chip** is pressed.
+- **Pill** (`.pill`, `chip(state, word)`): 24 px, 12 px words. A state has a dot and a word: `ok` (done, ready), `warn` (needs something), `bad` (stopped), `tint` (Vetto suggests), neutral (a count, a tag, a source, "BLOB fits", a precedent's strength: `ok` strong, `tint` experiment, neutral the rest). `.pill.media` sits on a picture ("AI-generated", the Instagram tag, "5 slides · preview"): light glass, white at 92%, never black. A pill that is a link (the Demo one) is `a.pill`.
+- **Chip** (`.chip`, or an `<a>` in `.chips`): 32 px (44 on a touch screen), pressed to narrow something. The chosen one is white with a ring (`.on`). A filter that is on is `.chip.on` with a × (`.x`) that removes it.
+- (The frontmatter above calls the pill `chip`, `chip-ok`, …; they are the pill's tones.)
+- The look picker's `.look-chip` is not a label: it is a tile on a small stage, drawn in the look's own font.
 - **Cast chip** (`castChip()`): a character's face, name and look (PS2 / Real); a name never stands alone, because Fred May and Frank Mey sound alike.
 
 ### Cards / Containers
