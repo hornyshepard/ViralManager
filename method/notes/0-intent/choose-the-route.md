@@ -25,5 +25,8 @@ links: length-ladder, look-mode, model-picker
 | Photos only | P11 |
 | Music or dance video | P12 |
 | Our character in place of a person in a photo or video | P13 |
+| A script made from a feed item, a meme or a trend | P14 |
+| An AI person shows or reviews a product | P15 |
+| A stylised world video from a master sheet (a PS2 persona) | P16 |
 
-**Watch.** Playbooks combine. A film (P04) is many P03 clips; a persona (P01) feeds P02. Read the one that matches the biggest unknown first.
+**Watch.** Playbooks combine. A film (P04) is many P03 clips; a persona (P01) feeds P02; every piece that speaks starts from a script (P14). Read the one that matches the biggest unknown first.
