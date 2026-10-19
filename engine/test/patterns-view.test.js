@@ -48,7 +48,7 @@ test('the page: four Radar tabs, one Group by in three groups, the filters folde
   assert.match(t, /<label class="groupby">Group by <select name="d"[^>]*><optgroup label="The video">/);
   assert.match(t, /<option value="hook_type" selected>Hook<\/option>/);
   assert.match(t, /<optgroup label="The viewer">[\s\S]*<option value="angle_type" >Way in<\/option>/);
-  const chips = [...t.matchAll(/<a class="fchip"[^>]*>([^<]+)</g)].map(m => m[1]);
+  const chips = [...t.matchAll(/<a class="chip on"[^>]*>([^<]+)</g)].map(m => m[1]);
   assert.deepEqual(chips, ['TikTok only'], 'age 0 is "any age": no chip');
   assert.match(t, /Filters <span class="muted tnum">1<\/span>/);
   assert.match(t, /<b>13<\/b> saves · usually <b>[\d.]+×<\/b> the creator’s views · <b>0\.\d\d%<\/b> shared/);

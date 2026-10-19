@@ -78,7 +78,7 @@ test('the page: "N suggestions · Review" on top, a line under the entry, the ca
   assert.match(c, /<div class="bb-note">A guess: from the deck\. Based on: From the Brand deck/, 'why and evidence under the "i"');
   assert.match(c, /<p class="ctx"><span class="sr-only">Unchanged: <\/span><span>What helps: group orders, offer pop-ups\.<\/span><\/p>/);
   assert.match(c, /<p class="add"><span class="sr-only">Added: <\/span><span><ins>All three live in the Netherlands\.<\/ins><\/span><\/p>/);
-  assert.match(c, /<span class="k">No<\/span><span><ins>&quot;Perfect for students on a budget!&quot;<\/ins> <span class="bb-tag">Narrows the audience/);
+  assert.match(c, /<span class="k">No<\/span><span><ins>&quot;Perfect for students on a budget!&quot;<\/ins> <span class="pill">Narrows the audience/);
   assert.doesNotMatch(c, /discover new places|Goal: order fast/, 'what stays is not repeated');
   assert.doesNotMatch((await get('/brand?g=review', 2)).text, /bb-sugg|name="do"/, 'Alina has no cards');
 

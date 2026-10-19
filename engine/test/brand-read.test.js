@@ -103,7 +103,7 @@ test('the page: one group on screen, entries as text with Edit, persons as cards
   assert.match(v, /<summary><span class="o">Read all · 54 words<\/span>/);
   assert.match(v, /<div class="bb-note">From: Brand deck, Funnel Matrix deck\. Since/);
   assert.match(v, /<span class="k">Yes<\/span><span class="clip" tabindex="0">babe wth is michelin \/ just feed me plz, thanks<\/span><\/p>/);
-  assert.match(v, /<span class="k">No<\/span><span class="clip" tabindex="0">&quot;The easiest way to order food online\.&quot;<\/span><span class="bb-tag">any food app<span class="sr-only">: Any delivery app could post it: no dish, no swipe, no name play\.<\/span><\/span>/,
+  assert.match(v, /<span class="k">No<\/span><span class="clip" tabindex="0">&quot;The easiest way to order food online\.&quot;<\/span><span class="pill">any food app<span class="sr-only">: Any delivery app could post it: no dish, no swipe, no name play\.<\/span><\/span>/,
     'the reason as a label, the whole reason for a screen reader');
   assert.deepEqual({ ...one('SELECT * FROM brand_rules WHERE id = ?', voice.id) }, before, 'reading changes nothing');
 });
@@ -140,7 +140,7 @@ test('Alina reads: no fields, no Edit, no menus; an empty entry stays out; Dumit
   const empty = Number(run(`INSERT INTO brand_rules (position, section, rule, status) VALUES (98, 'Code: sound', '', 'to fill')`).lastInsertRowid);
   const alina = (await get('/brand?g=look', 2)).text;
   assert.doesNotMatch(alina, /<textarea|<select|bb-edit-btn|name="status"|Add a precedent/);
-  assert.match(alina, /<span class="bb-pill">(Experiment|Strong precedent|Open)<\/span>/);
+  assert.match(alina, /<span class="pill">(Experiment|Strong precedent|Open)<\/span>/);
   assert.match(alina, /Dumitru edits this page\./);
   assert.ok(!alina.includes(`id="rule-${empty}"`), 'an entry with nothing written stays out for her');
   const dumitru = (await get('/brand?g=look')).text;

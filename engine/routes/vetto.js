@@ -162,7 +162,7 @@ vetto.get('/design', requireUser, (req, res) => {
 
     <section class="card ds">
       <div class="card-head"><h2>Feedback</h2></div>
-      <div class="row">${SPECTRUM.map(([n]) => html`<span class="badge ${n}">${n}</span>`)}<span class="badge neutral">neutral</span></div>
+      <div class="row"><span class="pill">neutral</span><span class="pill ok">ok</span><span class="pill warn">warn</span><span class="pill bad">bad</span><span class="pill tint">tint</span><span class="pill media">on a picture</span></div>
       <h3>Loading</h3>
       <div class="row ds-load">${SPINNER} ${BARS} <span class="muted small">Spinner and bars · spell-ui</span></div>
       <h3>Vetto is working</h3>

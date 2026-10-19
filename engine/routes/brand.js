@@ -63,12 +63,12 @@ function strengthOptions(r) {
 }
 // Dumitru changes a strength in one step (the script sends it on change; without it, "Set"); Alina sees the word.
 function ruleStrength(r, name, admin, g) {
-  if (!admin) return html`<span class="bb-pill">${strengthLabel(r.status)}</span>`;
+  if (!admin) return html`<span class="pill">${strengthLabel(r.status)}</span>`;
   return html`<form method="post" action="/brand/rules/${r.id}/strength" class="bb-strength"><input type="hidden" name="g" value="${g}">
     <select name="status" aria-label="Strength of ${name}">${strengthOptions(r)}</select><button class="small bb-set">Set</button></form>`;
 }
 function pieceStrength(v, admin) {
-  if (!admin) return html`<span class="bb-pill">${v.strengthLabel}</span>`;
+  if (!admin) return html`<span class="pill">${v.strengthLabel}</span>`;
   return html`<form method="post" action="/brand" class="bb-strength"><input type="hidden" name="g" value="shows">
     <select name="pstrength_${v.id}" aria-label="Strength of ${v.label}">${precedents.STRENGTH_ORDER.map(k =>
     html`<option value="${k}" ${k === v.strength ? raw('selected') : ''}>${precedents.STRENGTH_LABELS[k]}</option>`)}</select><button class="small bb-set">Set</button></form>`;
@@ -83,7 +83,7 @@ function diffRow(x) {
   const k = x.label ? html`<span class="k">${x.label}</span>` : '';
   if (x.op === 'chg') return html`<p class="chg"><span class="sr-only">Changed: </span>${k}<span>${wordParts(x.parts)}</span></p>`;
   const words = x.op === 'add' ? html`<ins>${x.text}</ins>` : x.op === 'del' ? html`<del>${x.text}</del>` : x.text;
-  return html`<p class="${x.op}"><span class="sr-only">${SR[x.op]}</span>${k}<span>${words}${x.tag ? html` <span class="bb-tag">${x.tag}<span class="sr-only">: ${x.reason}</span></span>` : ''}</span></p>`;
+  return html`<p class="${x.op}"><span class="sr-only">${SR[x.op]}</span>${k}<span>${words}${x.tag ? html` <span class="pill">${x.tag}<span class="sr-only">: ${x.reason}</span></span>` : ''}</span></p>`;
 }
 function suggestionCard(p, rule) {
   const fresh = rule ? null : view.place(p.section, p.text);
@@ -118,7 +118,7 @@ function textBlock(body, summed = false) {
   return n > LONG ? html`<div class="bb-text" data-long>${ps}</div>${readAll(n)}` : html`<div class="bb-text">${ps}</div>`;
 }
 // A summary Dumitru used (or wrote): one line on top; the full text one tap away. Said when the text changed after it.
-const summaryLine = r => (r.summary ? html`<p class="bb-summary">${r.summary}${proposals.summaryStale(r) ? html` <span class="bb-tag">may be out of date</span>` : ''}</p>` : '');
+const summaryLine = r => (r.summary ? html`<p class="bb-summary">${r.summary}${proposals.summaryStale(r) ? html` <span class="pill">may be out of date</span>` : ''}</p>` : '');
 const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
 // The Audience: one small card per person, their own words in it.
 const peopleBlock = p => html`<div class="bb-people">${p.people.map(x => html`<div class="bb-person">
@@ -139,7 +139,7 @@ function contextBlock(body) {
 }
 // Yes and No, one line each (the whole line on a tap); a No's reason as a label.
 export const exampleRow = (k, x, cls = '') => html`<p class="${cls}"><span class="k">${k}</span><span class="clip" tabindex="0">${x.text}</span>${x.tag
-  ? html`<span class="bb-tag">${x.tag}<span class="sr-only">: ${x.reason}</span></span>` : ''}</p>`;
+  ? html`<span class="pill">${x.tag}<span class="sr-only">: ${x.reason}</span></span>` : ''}</p>`;
 function examples(r) {
   const rows = [];
   if (r.yes_example?.trim()) rows.push(exampleRow('Yes', { text: r.yes_example.trim() }));
@@ -241,9 +241,9 @@ function recordForm(t) {
 function testCard(t, admin) {
   return html`<article class="bb-entry bb-test" id="test-${t.key}">
     <div class="bb-head"><span class="bb-test-id">${t.key}</span><h3>${t.question}</h3></div>
-    <p class="bb-test-meta"><span class="bb-pill" data-state="${t.strength}">${t.state}</span>
-      <span class="bb-tag">${t.cost ? `About ${usd(t.cost)}` : 'No generation cost'} · needs a yes</span>
-      ${t.priority ? html`<span class="bb-tag">${t.priority === 1 ? 'First' : `No. ${t.priority}`} if money is tight</span>` : ''}</p>
+    <p class="bb-test-meta"><span class="pill${{ strong: ' ok', experiment: ' tint' }[t.strength] || ''}">${t.state}</span>
+      <span class="pill">${t.cost ? `About ${usd(t.cost)}` : 'No generation cost'} · needs a yes</span>
+      ${t.priority ? html`<span class="pill">${t.priority === 1 ? 'First' : `No. ${t.priority}`} if money is tight</span>` : ''}</p>
     <dl class="bb-ctx">${t.change ? html`<dt>Change</dt><dd>${t.change}</dd>` : ''}
       ${t.notes.length ? html`<dt>Feeds</dt><dd class="bb-feeds">${t.notes.map(n => html`<span>${noteLink(n)}</span>`)}</dd>` : ''}</dl>
     ${t.results.length ? html`<ol class="bb-results" aria-label="Results">${t.results.map(testResult)}</ol>` : ''}

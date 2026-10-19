@@ -7,7 +7,7 @@ html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 /* smooth only after a click on this page (a focused link); a page opened at #section lands there at once */
 html:focus-within { scroll-behavior: smooth; }
 button, a, [role=button], summary { touch-action: manipulation; }
-button, .button, .chips a, .nav a, .subnav a { -webkit-user-select: none; user-select: none; }
+button, .button, .chip, .chips a, .nav a, .subnav a { -webkit-user-select: none; user-select: none; }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-16); -webkit-font-smoothing: antialiased; }
 a { color: var(--text); text-decoration-color: var(--line-strong); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 /* The six sizes of theme.css. Koh Santepheap Light only for page titles, statements and quotes (h1, hooks); the rest is Helvetica */
@@ -231,10 +231,7 @@ html.vt .header::before { background: var(--paper); }
   .cmdk .opt .sub { display: none; }
 }
 
-/* demo mode: a small chip by the account, not a bar over every page */
-.demo-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--r-pill); font-size: 12px; color: var(--warn);
-  background: var(--warn-bg); text-decoration: none; }
-.demo-chip i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+/* demo mode: a small pill by the account (a link, .pill.warn), not a bar over every page. .demo-chip only hides it on a phone. */
 
 /* section tabs (Radar: Saves · Patterns · Feelings · Accounts): words on one line over a hairline; the current one
    has a thin ink line under it. 44 px tall, so a thumb hits them; the row scrolls sideways on a phone. */
@@ -356,16 +353,22 @@ main .count { display: inline-flex; align-items: center; font: var(--t-14); colo
 .prose ol { padding-left: 20px; } .prose li { margin: 6px 0; }
 .clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .why { font-style: italic; }
+/* Two small things, both pill-shaped. A PILL says something (a state, a count, a tag, a source) and cannot be pressed; a
+   CHIP is pressed (a filter, a way to narrow): a link or a button, .chip or an <a> in .chips. 24 px and 32 px (44 on a
+   touch screen). A state always has a dot and a word, never colour alone (Option B). */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s4); }
-.chips a { padding: 6px 12px; border-radius: var(--r-pill); background: transparent; border: 1px solid transparent; text-decoration: none; font-size: var(--fs-sm);
+.chip, .chips a { display: inline-flex; align-items: center; gap: var(--g1); min-height: 32px; padding: 0 12px; border-radius: var(--r-pill); background: transparent; border: 1px solid transparent; text-decoration: none; font-size: var(--fs-sm);
   color: var(--muted); transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
-.chips a.on { background: var(--white); border-color: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
-/* chips: two kinds, neutral and state. A state always has a dot and a word, never colour alone (Option B) */
+.chip.on, .chips a.on { background: var(--white); border-color: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.chip .x { color: var(--muted); font-size: 16px; line-height: 1; }
 .pill { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 10px; border-radius: var(--r-pill); white-space: nowrap;
   font: var(--t-12); background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+a.pill { text-decoration: none; }
 .pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.bad { background: var(--bad-bg); color: var(--bad); } .pill.warn { background: var(--warn-bg); color: var(--warn); }
 .pill.tint { background: var(--tint); color: var(--tint-ink); }
+.pill.media { background: oklch(100% 0 0 / .92); color: var(--ink); font-weight: 500; }
 .pill.ok, .pill.bad, .pill.warn, .pill.tint { box-shadow: none; }
+.pill.media { box-shadow: var(--card-ring); }
 .pill.ok::before, .pill.bad::before, .pill.warn::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
 .account p { margin: 0; }
@@ -550,7 +553,6 @@ button:disabled, .button[aria-disabled="true"] { cursor: not-allowed; color: var
   .crumb, a.crumb { display: inline-flex; align-items: center; min-height: 44px; }
   .subnav a { min-height: 44px; }
   .acct > summary { min-width: 44px; justify-content: center; }
-  .chips a { display: inline-flex; align-items: center; min-height: 44px; }
   /* a text button keeps its line; its 44 px tap area is drawn around it, never as padding on the text (review of B, #5) */
   button.link { position: relative; }
   button.link::after { content: ''; position: absolute; inset: -12px -4px; }
@@ -752,7 +754,7 @@ body:has(> .live-note:not([hidden])) .look-toast { bottom: calc(var(--float-bott
   color: var(--ink); text-decoration: none; transition: box-shadow var(--dur-2) ease, transform var(--dur-2) var(--ease-out); }
 .r-thumb { position: relative; width: 84px; aspect-ratio: 240 / 426; border-radius: 10px; background: var(--sunken) no-repeat 33.33% 0 / 405% auto; overflow: hidden; }
 .r-thumb.art { background: var(--paper) var(--art-tiles) no-repeat; background-size: 300%; }
-.r-tag { position: absolute; left: 6px; top: 6px; padding: 2px 6px; border-radius: 5px; font-size: var(--fs-xs); color: var(--white); background: oklch(0% 0 0 / .62); }
+.r-thumb .pill.media { position: absolute; left: var(--g1); top: var(--g1); }
 .r-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 2px 4px 2px 0; }
 .r-who { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); font-size: var(--fs-sm); }
 .r-who b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1023,13 +1025,6 @@ kbd.on { transform: translateY(1px); box-shadow: none; background: var(--sunken)
 .swatches input:checked + label { box-shadow: var(--ring-selected); }
 .swatches input:focus-visible + label { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
 
-/* badge: tinted labels, one per brand hue (fill L 95.5% / C .035, text L 50% / C .14) */
-.badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 4px; font: 500 var(--fs-xs)/1 var(--font-body);
-  background: oklch(95.5% 0.035 var(--h, 0) / var(--a, 1)); color: oklch(50% 0.14 var(--h, 0)); }
-.badge.neutral { background: var(--sunken); color: var(--muted); }
-.badge.red { --h: 28.3; } .badge.orange { --h: 60.5; } .badge.yellow { --h: 97.7; color: oklch(48% 0.1 97.7); } .badge.green { --h: 148.9; }
-.badge.cyan { --h: 212.5; } .badge.indigo { --h: 274.2; } .badge.pink { --h: 347.7; }
-
 /* rich-button: a glossy ink pill (vertical gradient, white inset highlight, 1px dark border) */
 .rich { border: 1px solid oklch(0% 0 0 / .6); color: var(--white); text-shadow: 0 1px 0 oklch(0% 0 0 / .4);
   background: linear-gradient(180deg, oklch(30% 0 0 / .85), oklch(23.5% 0 0)); box-shadow: inset 0 1px 0 oklch(100% 0 0 / .25), 0 4px 6px -1px oklch(0% 0 0 / .1); }
@@ -1211,11 +1206,7 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
   transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
 .seg a[aria-current] { background: var(--white); color: var(--ink); box-shadow: 0 1px 2px oklch(23.5% 0 0 / .08), var(--card-ring); }
 .seg a:focus-visible { outline-offset: -2px; }
-/* a filter that is on: a chip that removes it */
-.fchip { display: inline-flex; align-items: center; gap: var(--g1); min-height: 32px; padding: 0 12px; border-radius: var(--r-pill); background: var(--white);
-  box-shadow: inset 0 0 0 1px var(--line-strong); font: var(--t-14); color: var(--ink); text-decoration: none; }
-.fchip span { color: var(--muted); font-size: 16px; line-height: 1; }
-@media (pointer: coarse) { .seg a, .fchip { min-height: 44px; } .pt-table td a, .pt-saves a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; } }
+@media (pointer: coarse) { .seg a, .chip, .chips a { min-height: 44px; } .pt-table td a, .pt-saves a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; } }
 
 /* ---------------------------------------------------------------- Radar · Patterns (routes/patterns-view.js) */
 .pt-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); margin: 0 0 var(--g3); }
@@ -1291,7 +1282,7 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 @media (hover: hover) and (pointer: fine) {
   .pt-row > summary:hover .bar { background: var(--data-hover); }
   .pt-row > summary:hover .pt-lab b { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-  .seg a:not([aria-current]):hover, .fchip:hover { color: var(--ink); }
+  .seg a:not([aria-current]):hover { color: var(--ink); }
 }
 @media (max-width: 767px) {
   .pt-controls .spacer { display: none; }
@@ -1365,7 +1356,7 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
   .stat:hover { border-color: var(--line-strong); }
   .tbl tbody tr:hover td { background: var(--surface-2); }
   .concept-cell > a:hover { text-decoration: underline; }
-  .chips a:not(.on):hover { color: var(--ink); background: var(--hover); }
+  .chip:not(.on):hover, .chips a:not(.on):hover { color: var(--ink); background: var(--hover); }
   .tabs a:not([aria-current]):hover { color: var(--ink); }
   input:hover, select:hover, textarea:hover { border-color: var(--line-field-hover); }
   button:hover, .button:hover { background-color: var(--surface-2); border-color: var(--line-field-hover); }
@@ -1418,8 +1409,6 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 .frame.sheet-cell { background: var(--sunken) no-repeat 33.33% 0 / 405% auto; }  /* a Radar contact sheet: its second picture */
 .frame .dur { position: absolute; right: var(--g-half); bottom: var(--g-half); z-index: 1; height: 20px; padding: 0 6px; border-radius: var(--r-pill); background: oklch(100% 0 0 / .92);
   font: 500 12px/20px var(--font-body); color: var(--ink); font-variant-numeric: tabular-nums; }
-.ai-pill { position: absolute; left: var(--g1); top: var(--g1); z-index: 1; height: 24px; padding: 0 var(--g1); border-radius: var(--r-pill); background: oklch(100% 0 0 / .92);
-  box-shadow: 0 0 0 1px var(--line); font: 500 12px/24px var(--font-body); color: var(--ink); }
 
 /* radio cards (the chosen one has the indigo ring, as in Make it) */
 .opts { display: grid; gap: var(--g1); margin: 0; padding: 0; border: 0; min-width: 0; }
@@ -1567,7 +1556,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   main input[type="checkbox"]:not(.ck input, .ck-demo, label input):checked { border-color: transparent; box-shadow: none; }
   main input[type="checkbox"]:not(.ck input, .ck-demo, label input):focus-visible { outline-offset: -11px; }
   /* a filter chip as wide as a thumb; a link in a table keeps its line, with a 44 px tap area around it */
-  .chips a { min-width: 44px; justify-content: center; }
+  .chip, .chips a { min-width: 44px; justify-content: center; }
   .tbl td a:not(.button) { position: relative; }
   .tbl td a:not(.button)::after { content: ''; position: absolute; inset: -13px -4px; }
   /* small parts that were under 44 on a touch screen (the UI analysis of 15 Oct 2026) */

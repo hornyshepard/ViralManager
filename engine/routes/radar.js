@@ -128,7 +128,7 @@ radar.get('/radar', requireUser, (req, res) => {
       const thumb = p && !p.failed && p.sheets?.hook ? `/radar/${p.from_item || i.id}/media/${p.sheets.hook}` : null;
       return html`<a class="r-card" href="/radar/${i.id}">
         <span class="r-thumb ${thumb ? '' : 'art'}" style="${raw(thumb ? `background-image:url(${thumb})` : `background-position:${(n % 3) * 50}% ${Math.floor(n / 3) % 3 * 50}%`)}" aria-hidden="true">
-          ${i.platform === 'instagram' ? html`<span class="r-tag">IG</span>` : ''}</span>
+          ${i.platform === 'instagram' ? html`<span class="pill media">IG</span>` : ''}</span>
         <span class="r-body">
           <span class="r-who"><b>${i.author_name || platformName(i)}</b>${i.status !== 'analyzed' || i.analysis_status === 'pending' ? statusPill(i.analysis_status === 'pending' ? 'new' : i.status) : ''}</span>
           ${i.why ? html`<span class="r-why">“${i.why}”</span>` : ''}

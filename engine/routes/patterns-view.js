@@ -133,7 +133,7 @@ export function patternsPage(req, { d, platform, source, age, conf, g, outdated,
     <form method="get" action="/radar/patterns" class="pt-controls" data-auto>
       <input type="hidden" name="r" value="${r}">
       <label class="groupby">Group by <select name="d" aria-label="Group by">${anatomy.GROUPS.map(([name, keys]) => html`<optgroup label="${name}">${keys.map(k => html`<option value="${k}" ${k === d ? raw('selected') : ''}>${anatomy.shown(k).name}</option>`)}</optgroup>`)}</select></label>
-      ${on.map(f => html`<a class="fchip" href="${q({ [f.k]: f.off })}" aria-label="Remove the filter: ${f.label}">${f.label}<span aria-hidden="true">×</span></a>`)}
+      ${on.map(f => html`<a class="chip on" href="${q({ [f.k]: f.off })}" aria-label="Remove the filter: ${f.label}">${f.label}<span class="x" aria-hidden="true">×</span></a>`)}
       <span class="spacer"></span>
       <details class="menu pt-filters"><summary class="button">Filters${on.length ? html` <span class="muted tnum">${on.length}</span>` : ''}</summary>
         <div class="menu-pop">${FILTERS.map(([k, v, opts]) => html`<label>${{ p: 'Platform', s: 'Source', age: 'Age', conf: 'Labels' }[k]}<select name="${k}">${opts.map(([o, l]) => html`<option value="${o}" ${o === v ? raw('selected') : ''}>${l}</option>`)}</select></label>`)}

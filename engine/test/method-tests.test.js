@@ -137,7 +137,7 @@ test('the Tests group shows each test: question, state, cost, a yes, the notes i
   assert.match(page, /<h2 id="h-tests">Tests<\/h2><span class="bb-meta">16 tests · about \$17\.15<\/span>/);
   const t01 = card(page, 'T01');
   assert.match(t01, /Does a closing sentence stop the last frames reverting\?/);
-  assert.match(t01, /data-state="open">Untried</);
+  assert.match(t01, /<span class="pill">Untried</);
   assert.match(t01, /About \$1\.08 · needs a yes/);
   assert.match(t01, /No\. 4 if money is tight/);
   assert.match(t01, /<a href="\/brand\/method\/closing-frame">Give the clip a defined last picture<\/a> <span class="muted">· contested/);
@@ -187,7 +187,7 @@ test('a result keeps the card\'s shape, and only the person sets the strength', 
   assert.deepEqual([p.strength, p.set_by], ['experiment', 1], 'the strength this person chose');
 
   const t08 = card((await get('/brand?g=tests')).text, 'T08');
-  assert.match(t08, /data-state="experiment">Being tested</);
+  assert.match(t08, /<span class="pill tint">Being tested</);
   assert.match(t08, /<dt>Result<\/dt><dd>Lips matched up to 8 words; 14 words rushed\.<\/dd>/);
   assert.match(t08, /<dt>Pieces<\/dt><dd><a href="\/productions\/7">#7<\/a> and two renders<\/dd>/);
   assert.match(t08, /<dt>Next<\/dt><dd>Adapt it<\/dd>/);

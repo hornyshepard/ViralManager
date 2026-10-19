@@ -90,7 +90,7 @@ test('in Review: a summary is a card of its own; Use puts it on the page and cha
 test('a summary says when its text changed after it; Edit from a summary suggestion fills only the summary', async () => {
   const icp = ruleOf('ICP: who we talk to');
   run('UPDATE brand_rules SET rule = ? WHERE id = ?', `${icp.rule} One more line.`, icp.id);
-  assert.match(entry((await get('/brand?g=who')).text, icp.id), /<span class="bb-tag">may be out of date<\/span>/);
+  assert.match(entry((await get('/brand?g=who')).text, icp.id), /<span class="pill">may be out of date<\/span>/);
 
   const voice = ruleOf('Voice');
   const p = one(`SELECT * FROM brand_proposals WHERE kind = 'summary' AND rule_id = ?`, voice.id);

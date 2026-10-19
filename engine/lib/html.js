@@ -381,7 +381,7 @@ ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.
     <a class="logo" href="/" aria-label="Vetto, go to Now">${raw(WORDMARK)}</a>
     <nav class="topnav" aria-label="Main">${PLACES.map(([id, href, label]) => html`<a class="nav-link ${place === id ? 'on' : ''}" href="${href}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}${HAS_PREVIEW.has(id) ? raw(` data-menu="${id}" aria-controls="p-${id}"`) : ''}>${icon(id, 's16')}<span>${label}</span></a>`)}</nav>
     <div class="actions">
-      ${banner.length ? html`<a class="demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed."><i aria-hidden="true"></i>Demo</a>` : ''}
+      ${banner.length ? html`<a class="pill warn demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed.">Demo</a>` : ''}
       ${user ? html`<button type="button" class="quiet search-btn" data-cmdk aria-label="Search, or go to a page, a save or a piece" aria-keyshortcuts="Meta+K Control+K" aria-haspopup="dialog">${icon('search')}<span>Search</span><kbd aria-hidden="true">⌘K</kbd></button>
       <details class="menu create"><summary class="button" aria-label="Create">${icon('plus')}<span>Create</span></summary>
         <div class="menu-pop">${CREATE.map(([href, ico, label, sub]) => html`<a href="${href}" ${here(href)}>${icon(ico)}<span><b>${label}</b><small>${sub}</small></span></a>`)}</div></details>
