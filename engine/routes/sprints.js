@@ -148,7 +148,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
       <ol class="pipeline">${PIPELINE.map(([label, st]) => { const n = concepts.filter(c => st.includes(c.status)).length;
         return html`<li class="${n ? 'has' : ''}"><b>${n}</b><span>${label}</span></li>`; })}</ol>
     </section>
-    <nav class="subnav tabs" aria-label="Sections"><a href="#rules">Test rules</a><a href="#concepts">Concepts <span class="count">${concepts.length}</span></a><a href="#lines">Lines <span class="count">${lines.length}</span></a><a href="#skills-test">Skills test</a></nav>
+    <nav class="seg sticky" aria-label="Sections"><a href="#rules">Test rules</a><a href="#concepts">Concepts <span class="n">${concepts.length}</span></a><a href="#lines">Lines <span class="n">${lines.length}</span></a><a href="#skills-test">Skills test</a></nav>
 
     <section class="card ${locked ? 'locked' : ''}" id="rules">
       <div class="card-head"><h2>Test rules · v${rules.version}</h2>

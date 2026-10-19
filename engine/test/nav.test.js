@@ -133,7 +133,7 @@ test('the bar at every width: the five places at the bottom under 1024 px, never
   assert.match(at1023, /^@media \(max-width: 1023px\) \{\n  body\.app \{ --dock: var\(--tab-h\); \}\n  \.topnav \{ display: none; \}/);
   assert.match(at1023, /\.tabbar \{ position: fixed;[^}]*display: grid;/);
   // floating layers sit above the bottom bar
-  assert.match(css, /\.live-note \{ position: fixed; left: 50%; bottom: var\(--float-bottom\);/);
+  assert.match(css, /\.toast-tray, \.toast \{ position: fixed; z-index: 50; left: 0; right: 0; bottom: var\(--float-bottom\);/);
 });
 
 test('the preview of a place’s pages: Radar, Ideas, Posting and Brand brain, with a mouse, from 1024 px', async () => {

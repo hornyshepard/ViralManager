@@ -20,7 +20,7 @@ colors:
   line-field-hover: "oklch(50.3% 0 0)"      # #646464 that edge under a mouse
   hover: "oklch(23.5% 0 0 / .05)"           # a step lighter
   press: "oklch(23.5% 0 0 / .09)"           # a step darker
-  glass: "oklch(100% 0 0 / .86)"            # menus, toasts (with blur)
+  glass: "oklch(100% 0 0 / .86)"            # menus (with blur)
   glass-bar: "oklch(96.4% 0 0 / .8)"        # the top bar (with blur)
 
   # "Vetto points at this": selection, focus, suggestion
@@ -204,7 +204,7 @@ components:
     height: "56px"
     width: "min(640px, calc(100vw - 32px))"
   toast:
-    backgroundColor: "{colors.glass}"
+    backgroundColor: "{colors.white}"
     textColor: "{colors.ink}"
     typography: "{typography.label}"
     rounded: "{rounded.pill}"
@@ -277,7 +277,7 @@ Quick and decelerating, on `transform` and `opacity` only. Motion explains a cha
 ### Open
 - **A more generic interface (Marino, 8 Oct 2026).** Vetto sits over other people's creative work, so its own colour may colour the judgement. The "Mono" variant (#114: warm greys, a graphite primary, no Spectrum in the chrome) is a preview only. Dumitru: "not changing yet" (8 Oct); #114 is not merged (14 Oct). Until he decides, this file describes the Color interface (Option B, live since 8 Oct).
 - **The North Star name** above is a proposal.
-- Where today's CSS still differs from this file (hand-typed colours, sizes and spaces, six kinds of tabs, four kinds of toasts, loops), new work follows this file: the design detector (below, "How the system is guarded") lets nothing of it grow, and vetto-design closes the gaps (tasks U5-U6 of 15 Oct 2026).
+- Where today's CSS still differs from this file (hand-typed colours, sizes and spaces, loops), new work follows this file: the design detector (below, "How the system is guarded") lets nothing of it grow, and vetto-design closes the gaps (tasks U5-U6 of 15 Oct 2026).
 
 ## Colors
 
@@ -347,15 +347,15 @@ A neutral grey interface with one accent family: the seven Spectrum colours for 
   - 1024-1279: the search keeps its icon; the account its initial.
   - **Under 1024: the five places move to a bottom tab bar** (64 px plus the safe area), at the thumb. The top bar keeps the logo, search, "+ Create" and the account.
   - **Under 768: a phone** (`max-width: 767px`, the one phone limit in the CSS and the scripts). "+ Create" is an icon; a whole-phone task (Put a character in) opens in focus mode: "× · title" on top, no tab bar.
-  - Toasts span the width under 860.
-- **The bottom is one system.** The tab bar takes `--dock`; everything that floats (the next-step bar, a selection bar, the working note, toasts, Undo) sits above it at `--float-bottom`, never on it, and the page leaves room at its end. One floating bar at a time: a selection hides the next step.
+  - Toasts span the width under 768.
+- **The bottom is one system.** The tab bar takes `--dock`; everything that floats (the next-step bar, a selection bar, the toast tray) sits above it at `--float-bottom`, never on it, and the page leaves room at its end. One floating bar at a time: a selection hides the next step. Toasts (below) share one tray, so none covers another.
 - **Touch** is a pointer, not a width: `(pointer: coarse)` gives every target 44 px and every field 16 px, on a phone and on a tablet. A laptop keeps its 40 px buttons.
 
 **The Thumb Rule.** On a phone, the main action and the places sit where a thumb reaches: the bottom.
 
 ## Elevation & Depth
 
-Flat by default. Depth comes from the paper/white step and a hairline ring; shadow is a breath, not a lift. Glass (light, blurred) is used only for what floats over scrolling content, so the words under it stay readable: the top bar, menus, toasts, the bottom bars.
+Flat by default. Depth comes from the paper/white step and a hairline ring; shadow is a breath, not a lift. Glass (light, blurred) is used only for what floats over scrolling content, so the words under it stay readable: the top bar, menus, the bottom bars. A toast is not glass: it is opaque white, because it is read over any text.
 
 ### Shadow Vocabulary
 - **Card** (`--shadow-1` + `--card-ring`: `0 1px 2px` at 5% ink, plus a 1 px ring of `line`): every card at rest.
@@ -418,8 +418,8 @@ Three kinds and two sizes; a pill; 14 px medium words; 40 px tall, **44 px on a 
 - **Bottom tab bar** (under 1024 px): the five places, icon over a 12 px word; the current one ink, with a short Spectrum line on top.
 - **"+ Create":** a menu of the ways something new starts (Save a video, Drop footage, Put a character in, Download a video), each with a one-line explanation.
 - **⌘K:** a native `<dialog>` to go to a place, a save (`#72`) or a piece, or start something.
-- **Section tabs** (`tabs()`): words on one line over a hairline, 44 px tall; the current one has an indigo line under it. They scroll sideways on a phone.
-- **Segmented choice** (`.seg`): a few views on a grey track; the chosen one on a white thumb.
+- **Tabs** (`tabs()`, `.tabs`): the pages of one thing (Radar, an idea, Posting). Words on one line over a hairline, 44 px tall; the current one has an indigo line under it, and a count (`.n`) sits in muted figures after its word. They scroll sideways on a phone, the current one in view.
+- **Segmented choice** (`.seg`): a few views or a filter on a grey track; the chosen one on a white thumb with an indigo ring, 40 px tall (44 on a touch screen). With counts (`.n`) it becomes a row of tiles on a phone. `.seg.sticky` is the table of contents of a long page (anchors, none chosen), held under the bar, not on a phone. **Tabs are these two and no more.**
 - **Tests and settings** live in the account menu, not in the bar.
 
 ### Next Step
@@ -431,8 +431,9 @@ Every page of the flow should say the one thing to do now (the 7 Oct plan). Toda
 
 ### Waiting, Feedback, Errors
 - **"Vetto is working"** (`working()`): the one waiting state of the app. The breathing indigo dot, what Vetto is doing now, the seconds, and the cost when there is one. Slow forms get `data-busy`; long jobs get the working note at the bottom (`.live-note`): the dot breathes while it works, turns green when done, amber when it stopped.
-- **Toast** (`flash.ok`): light glass, bottom right on a laptop, across the bottom on a phone. A confirmation leaves after about 4 s, numbers or not ("#18 is for Alina."); it stays until it is closed only when it asks for something next ("Check…", "Next: …") or has more than 12 words (`flashStays()`).
-- **Undo** (`undoToast()`): a light pill with the message, the seconds counting down and a real Undo. Undo is preferred to "Are you sure?".
+- **Toast** (`.toast`, in the tray `.toast-tray`, `public/fx/toast.js`): one component for everything that comes up at the bottom: a confirmation (`flash.ok`), an Undo (`undoToast()`), the look picker's message and the "Vetto is working" note. An opaque white pill with a hairline ring and `--shadow-pop`, centred above the bottom bar (full width, 12 px corners, under 768). The tray stacks them, the working note always lowest, so none covers another or the words under it. Without JavaScript each stays fixed at the bottom where the server wrote it.
+- **Confirmation** (`flash.ok`): leaves after about 4 s, numbers or not ("#18 is for Alina."); the pointer or focus on it holds the count. It stays until it is closed only when it asks for something next ("Check…", "Next: …") or has more than 12 words (`flashStays()`). Errors are not toasts: they stay in the page.
+- **Undo** (`undoToast()`): a toast with the message, the seconds counting down and a real Undo. Undo is preferred to "Are you sure?".
 - **Errors in plain words** (`plainError()`, `errorText()`): the sentence a person needs on the surface; provider codes, ids and JSON under "Details". 403, 404, 413 and 500 (`errorPage()`) keep the app around them, say what happened in plain words and give a way back.
 - **"i"** (`info()`): a 24 px circle (44 px tap area) that opens a short explanation (at most 25 words) on the Popover API. Every internal term is explained on the spot.
 
@@ -460,6 +461,7 @@ Every page of the flow should say the one thing to do now (the 7 Oct plan). Toda
 
 ### Don't:
 - **Don't** use black or near-black fills in the interface: no black toasts, buttons, chips, ticks, rings or focus outlines.
+- **Don't** make a message at the bottom of its own kind (glass, its own corner, its own layer). It is a `.toast` in the tray: `window.VettoToast.put(el)` from a script.
 - **Don't** put a gradient on data, chips, cards, avatars or step bars; no hatching on low-sample rows.
 - **Don't** put Spectrum on text, on a second button, or on anything decorative inside a working page.
 - **Don't** add a looping or idle animation, a letter-by-letter title, a blur entrance, or anything that moves after the page has settled (the preview's glow moves only while the menu is open, at the pointer's ask).

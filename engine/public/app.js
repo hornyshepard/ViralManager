@@ -11,9 +11,9 @@
 // Safari draws only once the page listens for touches. The listener does nothing else and never blocks a scroll.
 document.addEventListener('touchstart', () => {}, { passive: true });
 
-// A section's tabs scroll sideways on a phone: bring the current one into view.
+// A row of tabs or a choice scrolls sideways on a phone: bring the current one into view.
 // Only sideways: the page itself does not move (a page opened at #section stays there).
-{ const t = document.querySelector('.tabs a[aria-current]'); const n = t?.parentElement; if (n && n.scrollWidth > n.clientWidth) n.scrollLeft = Math.max(0, t.offsetLeft - n.offsetLeft - (n.clientWidth - t.offsetWidth) / 2); }
+for (const t of document.querySelectorAll('.tabs a[aria-current], .seg a[aria-current]')) { const n = t?.parentElement; if (n && n.scrollWidth > n.clientWidth) n.scrollLeft = Math.max(0, t.offsetLeft - n.offsetLeft - (n.clientWidth - t.offsetWidth) / 2); }
 
 // Swipe cards: drag right = yes, left = no. Buttons stay the accessible path and switch instantly.
 // A vote counts on distance (35% of the card) or on a quick flick (> 0.11 px/ms); one finger only;
@@ -302,13 +302,14 @@ onAdded('textarea[data-draft]', draft);
     // The message: one for the page, at the bottom. It stays 5 s, or while the pointer or the focus is on it.
     const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
     const toast = document.createElement('div');
-    toast.className = 'look-toast';
+    toast.className = 'look-toast toast';
+    toast.hidden = true;
     toast.setAttribute('role', 'status');
     toast.innerHTML = `<span class="t"></span><button type="button" hidden>Undo<kbd>${mac ? '⌘Z' : 'Ctrl Z'}</kbd></button>`;
-    document.body.append(toast);
+    if (window.VettoToast) VettoToast.put(toast); else document.body.append(toast);
     const line = toast.querySelector('.t'), undoBtn = toast.querySelector('button');
     let hideTimer = 0, undo = null, held = false;
-    const hide = () => { toast.classList.remove('show'); undo = null; undoBtn.hidden = true; };
+    const hide = () => { toast.hidden = true; undo = null; undoBtn.hidden = true; };
     const later = ms => { clearTimeout(hideTimer); if (!held) hideTimer = setTimeout(hide, ms); };
     const say = (text, { note = '', back = null, stay = false, bad = false } = {}) => {
       line.textContent = text;
@@ -316,7 +317,7 @@ onAdded('textarea[data-draft]', draft);
       toast.classList.toggle('bad', bad);
       undo = back;
       undoBtn.hidden = !back;
-      toast.classList.add('show');
+      toast.hidden = false;
       if (stay) clearTimeout(hideTimer); else later(bad ? 8000 : 5000);
     };
     undoBtn.addEventListener('click', () => undo?.());
@@ -456,7 +457,7 @@ onAdded('textarea[data-draft]', draft);
       if (e.defaultPrevented || e.isComposing || typing(e.target)) return;
       if (document.querySelector('dialog[open], .sheet.open, details.acct[open], details.nav-more[open], .dd.open')) return;
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
-        if (undo && toast.classList.contains('show')) { e.preventDefault(); undo(); }
+        if (undo && !toast.hidden) { e.preventDefault(); undo(); }
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.key.length !== 1) return;

@@ -4,9 +4,6 @@
    menu, the pop-up menu, the "i" tip, the Next card and the bar for several at once.
    Selected = white and raised on a quiet track, like the tabs; never a black ring. One Spectrum button per screen. */
 
-.posting-tabs .n { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.posting-tabs a { display: inline-flex; align-items: center; }
-@media (pointer: coarse), (max-width: 767px) { .posting-tabs a { min-height: 44px; padding: 0 16px; } }
 
 /* "i": a short line on the page, the rest in a tip that opens on a click (Popover API: Esc and a click outside close it) */
 .q-info { position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; min-height: 22px; padding: 0; margin-left: 2px;

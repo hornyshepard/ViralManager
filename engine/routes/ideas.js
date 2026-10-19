@@ -85,7 +85,7 @@ function ideasPage(req, res) {
     <header class="fb-head"><div class="fb-title"><h1>Ideas</h1>
       <button class="fb-i" type="button" popovertarget="tip-ideas" aria-label="What is an idea here?">i</button></div>
       <p class="fb-lede">Every save and what we made from it.</p></header>
-    <nav class="fb-seg" aria-label="Show">${ideas.FILTERS.map(([k, label]) => html`<a href="${href(k)}" ${k === filter ? raw('aria-current="page"') : ''}>${label} <span class="n">${counts[k]}</span></a>`)}</nav>
+    <nav class="seg" aria-label="Show">${ideas.FILTERS.map(([k, label]) => html`<a href="${href(k)}" ${k === filter ? raw('aria-current="page"') : ''}>${label} <span class="n">${counts[k]}</span></a>`)}</nav>
     ${list.length ? html`<ul class="fb-grid" id="ideas">${list.map(card)}</ul>`
     : html`<div class="card fb-empty" role="status"><h3>${e[0]}</h3><p>${e[1]}</p><a class="button" href="${e[2]}">${e[3]}</a></div>`}
     ${older.length && !showOld ? html`<section class="card fb-older" aria-label="Older saves">
@@ -329,7 +329,7 @@ ideasRouter.get('/ideas/:id', requireUser, (req, res, next) => {
       : step.post ? html`<form method="post" action="${step.post}"><button class="primary" type="submit">${step.button}</button></form>`
       : html`<a class="button ${step.quiet ? '' : 'primary'}" href="${step.href}">${step.button}</a>`}
     </section>
-    <nav class="fb-tabs" aria-label="This idea">${TABS.map(([k, label]) => html`<a href="/ideas/${d.i.id}?tab=${k}" ${k === tab ? raw('aria-current="page"') : ''}>${label}${counts[k] !== undefined ? html`<span class="n">${counts[k]}</span>` : ''}</a>`)}</nav>
+    <nav class="tabs" aria-label="This idea">${TABS.map(([k, label]) => html`<a href="/ideas/${d.i.id}?tab=${k}" ${k === tab ? raw('aria-current="page"') : ''}>${label}${counts[k] !== undefined ? html`<span class="n">${counts[k]}</span>` : ''}</a>`)}</nav>
     <section aria-label="${TABS.find(([k]) => k === tab)[1]}">${body}</section>
     ${plan ? makeSheet(d, plan, req.user.id, Boolean(wanted)) : ''}
   </div>${plan ? SHEET_JS : ''}`, { refresh: d.remix?.status === 'pending' || d.i.chat_status === 'pending' || (d.i.analysis_status === 'pending' && ideas.remixesComing(d.i)) ? 4 : 0 }));

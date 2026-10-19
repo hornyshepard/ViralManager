@@ -7,7 +7,7 @@ html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 /* smooth only after a click on this page (a focused link); a page opened at #section lands there at once */
 html:focus-within { scroll-behavior: smooth; }
 button, a, [role=button], summary { touch-action: manipulation; }
-button, .button, .chip, .chips a, .nav a, .subnav a { -webkit-user-select: none; user-select: none; }
+button, .button, .chip, .chips a, .nav a, .seg a { -webkit-user-select: none; user-select: none; }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-16); -webkit-font-smoothing: antialiased; }
 a { color: var(--text); text-decoration-color: var(--line-strong); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 /* The six sizes of theme.css. Koh Santepheap Light only for page titles, statements and quotes (h1, hooks); the rest is Helvetica */
@@ -167,23 +167,14 @@ body:has(.dock-bar[data-dock="select"]:not([hidden])) .dock-bar[data-dock="next"
 body:has(.dock-bar:not([hidden])) { --float-bottom: calc(var(--dock) + 56px + var(--g3) + env(safe-area-inset-bottom, 0px)); }
 body.app:has(.dock-bar:not([hidden])) main { padding-bottom: calc(var(--dock) + 160px + env(safe-area-inset-bottom, 0px)); }
 
-/* live pages (public/fx/swap.js): a quiet glass note while work runs; the page updates in place under it.
-   The dot breathes in the brand colours while Vetto works, turns green when it is done, amber when it stopped. */
-.live-note { position: fixed; left: 50%; bottom: var(--float-bottom); z-index: 45; display: flex; align-items: center; gap: 10px;
-  max-width: calc(100vw - 32px); min-height: 36px; padding: 6px 16px; border-radius: var(--r-pill); translate: -50% 0;
-  background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow-2); font-size: var(--fs-sm); color: var(--muted);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); animation: note-in var(--dur-3) var(--ease-out);
-  transition: opacity var(--dur-2) ease, translate var(--dur-3) var(--ease-out); }
-.live-note[hidden] { display: none; }
-.live-note.leave { opacity: 0; translate: -50% 6px; }
-.live-note .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* live pages (public/fx/swap.js): a note while work runs; the page updates in place under it. A .toast (see the tray
+   below). The dot breathes in the brand colours while Vetto works, turns green when it is done, amber when it stopped. */
+.live-note { order: -1; color: var(--muted); }
 .live-note .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--v-indigo);
   animation: breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
 .live-note[data-tone="done"] .dot { background: var(--ok); animation: none; }
 .live-note[data-tone="stop"] .dot { background: var(--warn); animation: none; }
 .live-note[data-tone="done"] { color: var(--ink); }
-.live-note button { flex: none; min-height: 32px; font-size: var(--fs-sm); color: var(--ink); }
-@keyframes note-in { from { opacity: 0; translate: -50% 8px; } }
 @keyframes breathe { from { opacity: 1; } to { opacity: .35; } }
 
 /* What a live update brings in fades in; what it changes in place does not move. */
@@ -233,8 +224,9 @@ html.vt .header::before { background: var(--paper); }
 
 /* demo mode: a small pill by the account (a link, .pill.warn), not a bar over every page. .demo-chip only hides it on a phone. */
 
-/* section tabs (Radar: Saves · Patterns · Feelings · Accounts): words on one line over a hairline; the current one
-   has a thin ink line under it. 44 px tall, so a thumb hits them; the row scrolls sideways on a phone. */
+/* tabs: the pages of one thing (Radar: Saves · Patterns · Feelings · Accounts; an idea; Posting). Words on one line over a
+   hairline; the current one has a thin indigo line under it, and a count (.n) sits in muted figures after its word.
+   44 px tall, so a thumb hits them; the row scrolls sideways on a phone. The other choice is .seg, below. */
 .tabs { display: flex; gap: var(--g1); margin: 0 0 var(--g4); padding: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none;
   border-bottom: 1px solid var(--line); }
 .tabs::-webkit-scrollbar { display: none; }
@@ -242,6 +234,8 @@ html.vt .header::before { background: var(--paper); }
   transition: color var(--dur-1) var(--ease-out); }
 .tabs a[aria-current] { color: var(--ink); }
 .tabs a[aria-current]::after { content: ''; position: absolute; left: var(--g1); right: var(--g1); bottom: 0; height: 2px; border-radius: 2px; background: var(--selected); }
+.tabs a:active, .seg a:active { color: var(--ink); }
+.tabs .n { margin-left: var(--g-half); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 
 .demo { padding: 8px clamp(20px, 3.4vw, 52px); background: var(--warn-bg); color: var(--warn); font-size: var(--fs-sm); border-bottom: 1px solid var(--line); }
@@ -268,13 +262,6 @@ main > .head { margin-bottom: var(--g4); }
 .page-head .lead { margin: var(--g1) 0 0; font: var(--t-14); color: var(--muted); max-width: var(--measure); }
 .lead { font: var(--t-16); }
 .eyebrow { display: block; font: 400 var(--fs-sm)/1 var(--font-body); letter-spacing: 0; color: var(--muted); }
-
-/* sections inside a long page */
-.subnav { position: sticky; top: var(--s3); z-index: 4; display: flex; gap: var(--s1); width: max-content; max-width: 100%; overflow-x: auto;
-  margin: 0 0 var(--s4); padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-pill);
-  background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.subnav a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-pill); white-space: nowrap;
-  font-size: var(--fs-sm); font-weight: 400; color: var(--muted); text-decoration: none; transition: background-color var(--dur-1) var(--ease-out); }
 
 /* ---------------------------------------------------------------- blocks */
 /* a card: a white plane with a hairline ring and a breath of shadow, 12 px corners, 24 px inside (16 on a phone) */
@@ -551,7 +538,6 @@ button:disabled, .button[aria-disabled="true"] { cursor: not-allowed; color: var
   /* every target 44 px on a touch screen: fields, the way back, a section's links */
   input:not([type=checkbox], [type=radio], [type=range], [type=hidden]), select { min-height: 44px; }
   .crumb, a.crumb { display: inline-flex; align-items: center; min-height: 44px; }
-  .subnav a { min-height: 44px; }
   .acct > summary { min-width: 44px; justify-content: center; }
   /* a text button keeps its line; its 44 px tap area is drawn around it, never as padding on the text (review of B, #5) */
   button.link { position: relative; }
@@ -584,18 +570,38 @@ button.primary:disabled { background: var(--line-strong); }
 /* ---------------------------------------------------------------- feedback */
 .flash { padding: var(--s3) var(--s4); border-radius: var(--r); margin: 0 0 var(--s4); font-weight: 400; }
 .flash.bad { background: var(--bad-bg); color: var(--bad); }
-/* A success message is a toast of light glass, like the look picker's: it comes up from the bottom right (across the
-   bottom on a phone), stays 5 s, then leaves. Errors stay in the page, with the technical part under "Details". */
-.flash.ok { position: fixed; right: var(--s8); bottom: calc(var(--dock, 0px) + var(--s8) + env(safe-area-inset-bottom, 0px)); padding-right: var(--s5); z-index: 50; margin: 0; max-width: min(440px, calc(100vw - 32px));
-  border-radius: var(--r-lg); background: var(--glass); border: 1px solid var(--line); color: var(--ink); box-shadow: var(--shadow-2);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); font-size: var(--fs-sm); line-height: 1.45;
-  animation: toast-in var(--dur-4) var(--ease-out), toast-out var(--dur-2) ease 4s forwards; }
-@media (max-width: 860px) { .flash.ok { left: var(--s4); right: var(--s4); bottom: var(--float-bottom); max-width: none; } }
-body:has(> .live-note:not([hidden])) .flash.ok { bottom: calc(var(--float-bottom) + 52px); }
+
+/* ---------------------------------------------------------------- the bottom of the screen: one tray, one look (U6)
+   A confirmation (.flash.ok), an Undo (.undo-toast), the look picker's message (.look-toast) and the "Vetto is working"
+   note (.live-note) are one thing, .toast: an opaque white pill with a hairline ring and a breath of shadow, centred above
+   the bottom bar. They sit in one tray (.toast-tray, public/fx/toast.js) that stacks them, the working note at the bottom,
+   so none covers another or the words under it. Without JavaScript each is fixed at the bottom by itself. Errors are
+   not toasts: they stay in the page, with the technical part under "Details". */
+.toast-tray, .toast { position: fixed; z-index: 50; left: 0; right: 0; bottom: var(--float-bottom); }
+.toast-tray { display: flex; flex-direction: column-reverse; align-items: center; gap: var(--g1); padding: 0 var(--g2); pointer-events: none; }
+.toast { margin: 0 auto; display: flex; align-items: center; gap: var(--g1);
+  width: max-content; max-width: min(560px, calc(100vw - 32px)); min-height: 52px; padding: var(--g-half) var(--g2); border-radius: var(--r-pill);
+  background: var(--surface); box-shadow: var(--shadow-pop), var(--card-ring); font: var(--t-14); color: var(--ink); transition: opacity var(--dur-2) ease; }
+.toast-tray > .toast { position: relative; left: auto; right: auto; bottom: auto; margin: 0; pointer-events: auto; }
+.toast:has(> button:not([hidden]), > form) { padding-right: var(--g-half); }
+.toast .t { flex: 1; min-width: 0; }
+.toast button { min-height: 44px; color: var(--ink); }
+.toast.leave { opacity: 0; }
+.toast.bad { color: var(--bad); background: var(--bad-bg); }
+/* what comes up while the page is open fades in; what the server wrote with the page does not */
+.look-toast, .live-note { animation: toast-in var(--dur-3) var(--ease-out); }
+@keyframes toast-in { from { opacity: 0; translate: 0 var(--g1); } }
+@media (max-width: 767px) {
+  .toast { left: var(--g2); right: var(--g2); width: auto; max-width: none; margin: 0; border-radius: var(--r); }
+  .toast-tray { align-items: stretch; }
+}
+/* A confirmation leaves by itself after 4 s (the tray does it; without JavaScript this does). */
+.flash.ok { animation: toast-out var(--dur-2) ease 4s forwards; }
+.toast-tray > .flash.ok, .flash.ok.stays { animation: none; }
+.flash.ok.stays { padding-right: 44px; }
 .flash-details { margin-top: var(--s2); color: var(--muted); font-size: var(--fs-sm); }
 .flash-details summary { cursor: pointer; color: var(--bad); }
 .flash-details code { display: block; margin-top: var(--s1); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-xs); }
-.flash.ok.stays { animation: toast-in var(--dur-4) var(--ease-out); padding-right: 44px; }
 .flash-x { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); min-height: 0; width: 28px; height: 28px; padding: 0; border: 0; background: none; color: inherit; font-size: 18px; opacity: .7; }
 .flash-x:active { opacity: 1; }
 form.busy button { opacity: .6; pointer-events: none; }
@@ -628,9 +634,8 @@ form.busy button { opacity: .6; pointer-events: none; }
 .glossary dt { font-weight: 500; }
 .glossary dd { margin: 2px 0 0; color: var(--muted); }
 @media (max-width: 767px) { .glossary { columns: 1; } .next-bar { flex-direction: column; align-items: flex-start; } }
-.flash.ok::before { content: '✓'; color: var(--ok); margin-right: var(--s2); }
-@keyframes toast-in { from { opacity: 0; transform: translateY(100%); } }
-@keyframes toast-out { to { opacity: 0; transform: translateY(100%); visibility: hidden; } }
+.flash.ok::before { content: '✓'; color: var(--ok); }
+@keyframes toast-out { to { opacity: 0; visibility: hidden; } }
 @keyframes reveal { from { opacity: 0; transform: translateY(-4px); } }
 
 /* ---------------------------------------------------------------- look picker (lookBar in lib/html.js, public/app.js) */
@@ -694,24 +699,10 @@ form.busy button { opacity: .6; pointer-events: none; }
 /* The preview a look changes (data-look-preview): dimmed while the new look is on its way, never moved. */
 [data-look-preview] { transition: opacity var(--dur-2) ease; }
 [data-look-preview][aria-busy="true"] { opacity: .5; }
-/* The message after a change: what the look is now, with Undo. A light pill where the app's toasts come up: bottom
-   right on a laptop (clear of the chips), across the bottom on a phone. */
-.look-toast { position: fixed; right: var(--s8); bottom: calc(var(--dock, 0px) + var(--s8) + env(safe-area-inset-bottom, 0px)); z-index: 46; display: flex; align-items: center; gap: var(--s3);
-  max-width: min(440px, calc(100vw - 32px)); min-height: 44px; padding: 4px 4px 4px 16px; border-radius: var(--r-pill);
-  background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow-2); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  font-size: var(--fs-sm); color: var(--ink); opacity: 0; translate: 0 8px; visibility: hidden; pointer-events: none;
-  transition: opacity var(--dur-2) ease, translate var(--dur-3) var(--ease-out), visibility 0s linear var(--dur-3); }
-.look-toast.show { opacity: 1; translate: 0 0; visibility: visible; pointer-events: auto; transition-delay: 0s; }
-.look-toast:not(:has(button:not([hidden]))) { padding-right: 16px; }
-.look-toast .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The message after a change: what the look is now, with Undo (public/app.js). A .toast: see the tray. */
 .look-toast .g { color: var(--muted); }
-.look-toast button { min-height: 36px; padding: 0 12px 0 14px; gap: 8px; font-size: var(--fs-sm); }
 .look-toast kbd { height: 20px; min-width: 0; font-size: 11px; }
-.look-toast.bad { color: var(--bad); background: var(--bad-bg); }
-.look-toast .t { flex: 1; }
-body:has(> .live-note:not([hidden])) .look-toast { bottom: calc(var(--float-bottom) + 52px); }
 @media (hover: none) { .look-toast kbd { display: none; } }
-@media (max-width: 860px) { .look-toast { left: var(--s4); right: var(--s4); bottom: var(--float-bottom); max-width: none; } }
 
 /* ---------------------------------------------------------------- gates: swipe */
 .swipe-wrap { max-width: 520px; margin: 0 auto var(--s4); }
@@ -787,11 +778,6 @@ details.card[open] > summary { margin-bottom: var(--s4); }
 .clamp { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
 .clamp.open { display: block; -webkit-line-clamp: unset; }
 .lock-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s4); }
-.subnav.tabs { position: sticky; top: calc(var(--bar-h) + var(--s3)); z-index: 4; background: oklch(96.4% 0 0 / .86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  border: 0; padding: 3px; box-shadow: 0 0 0 1px var(--line); }
-.subnav.tabs a { font-weight: 400; min-height: 32px; padding: 6px 12px; }
-.subnav.tabs { margin-bottom: var(--g3); }
-.subnav.tabs a[aria-current]::after { display: none; }
 .pipeline { border: 0; gap: 2px; background: transparent; }
 .pipeline li { border: 0; border-radius: var(--r-sm); background: var(--surface-2); }
 .pipeline b { font-size: var(--fs-lg); }
@@ -1199,13 +1185,25 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 .tip { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(300px, calc(100vw - 32px)); padding: var(--g1) var(--g2) 10px; border: 0; border-radius: var(--r);
   background: var(--white); color: var(--ink); box-shadow: var(--shadow-pop), var(--card-ring); font: var(--t-14); text-align: left; text-wrap: pretty; }
 .tip:popover-open { animation: pop var(--dur-2) var(--ease-out); }
-/* A choice of a few views (Rank by): one row of words, the chosen one on a white thumb. Links, so it works without JS. */
-.seg { display: inline-flex; gap: 2px; max-width: 100%; padding: var(--g-half); overflow-x: auto; scrollbar-width: none; border-radius: var(--r-pill); background: var(--sunken); }
+/* A choice of a few views (Rank by, the idea filter): one row of words on a grey track, the chosen one on a white thumb
+   with an indigo ring. Links, so it works without JS. A count (.n) sits in muted figures after its word; with counts it
+   becomes a row of tiles on a phone. .sticky is the table of contents of a long page: anchors, none chosen, held under
+   the bar while the page scrolls (not on a phone). */
+.seg { display: inline-flex; gap: var(--g-half); width: max-content; max-width: 100%; padding: var(--g-half); overflow-x: auto; scrollbar-width: none; border-radius: var(--r-pill); background: var(--sunken); }
 .seg::-webkit-scrollbar { display: none; }
-.seg a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: var(--r-pill); font: var(--t-14); color: var(--muted); text-decoration: none; white-space: nowrap;
-  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
-.seg a[aria-current] { background: var(--white); color: var(--ink); box-shadow: 0 1px 2px oklch(23.5% 0 0 / .08), var(--card-ring); }
+.seg a { display: inline-flex; align-items: center; gap: var(--g1); min-height: 40px; padding: 0 var(--g2); border: 1.5px solid transparent; border-radius: var(--r-pill); font: var(--t-14); color: var(--muted); text-decoration: none; white-space: nowrap;
+  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
+.seg a[aria-current] { background: var(--surface); color: var(--ink); border-color: var(--selected); box-shadow: var(--shadow-1); }
 .seg a:focus-visible { outline-offset: -2px; }
+.seg .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seg a[aria-current] .n { color: var(--tint-ink); }
+.seg.sticky { position: sticky; top: calc(var(--bar-h) + var(--g1)); z-index: 4; display: flex; width: max-content; margin-bottom: var(--g3); box-shadow: var(--card-ring);
+  background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+@media (max-width: 767px) {
+  .seg:has(.n):not(.sticky) { display: flex; width: 100%; border-radius: var(--r); }
+  .seg:has(.n):not(.sticky) a { flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 0; min-height: 56px; padding: var(--g1); font: var(--t-12); border-radius: var(--r-sm); }
+  .seg:has(.n):not(.sticky) a .n { order: -1; font: 500 16px/24px var(--font-body); color: var(--ink); }
+}
 @media (pointer: coarse) { .seg a, .chip, .chips a { min-height: 44px; } .pt-table td a, .pt-saves a { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; } }
 
 /* ---------------------------------------------------------------- Radar · Patterns (routes/patterns-view.js) */
@@ -1313,19 +1311,10 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 }
 
 /* ---------------------------------------------------------------- Undo with a countdown (undoToast() in lib/html.js, public/fx/undo.js)
-   A light pill at the bottom, centred; on a phone it takes the full width above the bottom bar (review of B, #1).
-   The words may wrap; "6 s" never does. */
-.undo-toast { position: fixed; z-index: 47; left: 50%; translate: -50% 0; bottom: var(--float-bottom); display: flex; align-items: center; gap: var(--g2);
-  width: max-content; max-width: min(560px, calc(100vw - 32px)); min-height: 52px; padding: var(--g-half) var(--g-half) var(--g-half) var(--g2); border-radius: var(--r-pill);
-  background: var(--glass); box-shadow: var(--shadow-pop), var(--card-ring); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-  font: var(--t-14); color: var(--ink); animation: undo-in var(--dur-3) var(--ease-out); transition: opacity var(--dur-2) ease; }
-.undo-toast .t { flex: 1; min-width: 0; }
+   A .toast with the message, "6 s" and a real Undo. The words may wrap; "6 s" never does. */
 .undo-toast .count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .undo-toast .count:empty { display: none; }
 .undo-toast form { margin: 0; flex: none; }
-.undo-toast button { min-height: 44px; color: var(--ink); }
-.undo-toast.leave { opacity: 0; }
-@media (max-width: 767px) { .undo-toast { left: var(--g2); right: var(--g2); translate: none; width: auto; max-width: none; border-radius: var(--r); } }
 
 /* ---------------------------------------------------------------- steps in words, a bar under each (stepBar() in lib/html.js; .steps is Home's checklist)
    Done: a quiet grey bar. Now: the indigo bar and the word in ink (never black bars, never Spectrum). Next: a faint bar. */
@@ -1336,7 +1325,6 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 .stepbar li.now { color: var(--ink); font-weight: 500; }
 .stepbar li.now::before { background: var(--selected); }
 .stepbar li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@keyframes undo-in { from { opacity: 0; } }
 
 /* ---------------------------------------------------------------- hover: only for a real pointer (a tap must not leave a stuck state) */
 @media (hover: hover) and (pointer: fine) {
@@ -1351,7 +1339,6 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
   .flow:hover { background: transparent; border-color: transparent; }
   .l-nav nav a:hover { color: var(--ink); }
   .ck input:not(:checked):hover { border-color: var(--line-field-hover); }
-  .subnav a:hover { background: var(--surface); color: var(--text); }
   .card.item:hover { box-shadow: var(--shadow-2); border-color: var(--line-strong); }
   .stat:hover { border-color: var(--line-strong); }
   .tbl tbody tr:hover td { background: var(--surface-2); }
@@ -1508,11 +1495,10 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 @media (max-width: 860px) {
   .demo { padding: 6px var(--s4); }
   main { padding: var(--s6) var(--s4) 88px; }
-  .subnav { position: static; }
+  .seg.sticky { position: static; }
   .hero { padding: var(--s6) var(--s5); margin-top: 0; }
   .hero-copy { max-width: none; }
   .hero-art { inset: -10% -30% 30% 10%; -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent); mask-image: linear-gradient(to bottom, #000 40%, transparent); }
-  .flash.ok { left: var(--s4); right: var(--s4); bottom: var(--float-bottom); max-width: none; }
 }
 @media (max-width: 767px) {
   .hook { font-size: var(--fs-xl); }
@@ -1560,7 +1546,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   .tbl td a:not(.button) { position: relative; }
   .tbl td a:not(.button)::after { content: ''; position: absolute; inset: -13px -4px; }
   /* small parts that were under 44 on a touch screen (the UI analysis of 15 Oct 2026) */
-  .subnav.tabs a, .sv-bar .button, .look-toast button { min-height: 44px; }
+  .sv-bar .button { min-height: 44px; }
   .sv-close { width: 44px; height: 44px; }
   .cmdk .q button { width: 44px; }
   .scores span { width: 44px; height: 44px; }
@@ -1579,7 +1565,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   *, *::before, *::after { transition-property: opacity, color, background-color, border-color !important; }
   button:active, .button:active, .scores span:active, .primary:active { transform: none; }
   details[open].opening > summary ~ * { animation: none; }
-  .flash.ok { animation: toast-fade 200ms ease, toast-out-fade 200ms ease 4s forwards; }
+  .look-toast, .live-note { animation: toast-fade var(--dur-2) ease; }
   .swipe-card.out-yes, .swipe-card.out-no { transform: none !important; }
   .auth-art, .l-hero-art::before { animation: none; }
   .kt-c { animation: kt-fade .01s linear forwards; filter: none; transform: none; }
@@ -1593,8 +1579,6 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   /* page changes cut instead of crossfading; menus and notes fade in place; the working dot holds still */
   @view-transition { navigation: none; }
   .menu-pop, .cmdk[open] { animation: toast-fade var(--dur-2) ease; }
-  .live-note { animation: toast-fade var(--dur-2) ease; }
-  .live-note.leave { translate: -50% 0; }
   .live-note .dot, .working .dot { animation: none; }
   .l-hero-art::before { animation: none; }
 }
@@ -1602,8 +1586,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 @keyframes kt-fade { to { opacity: 1; } }
 @keyframes dash-flow { to { stroke-dashoffset: -10; } }
 @keyframes toast-fade { from { opacity: 0; } }
-@keyframes toast-out-fade { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-transparency: reduce) {
-  .subnav, .header::before, .menu-pop, .tabbar { background: var(--white); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .seg.sticky, .header::before, .menu-pop, .tabbar { background: var(--white); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .auth-card { background: var(--night); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
