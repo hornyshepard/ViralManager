@@ -277,7 +277,7 @@ Quick and decelerating, on `transform` and `opacity` only. Motion explains a cha
 ### Open
 - **A more generic interface (Marino, 8 Oct 2026).** Vetto sits over other people's creative work, so its own colour may colour the judgement. The "Mono" variant (#114: warm greys, a graphite primary, no Spectrum in the chrome) is a preview only. Dumitru: "not changing yet" (8 Oct); #114 is not merged (14 Oct). Until he decides, this file describes the Color interface (Option B, live since 8 Oct).
 - **The North Star name** above is a proposal.
-- Where today's CSS still differs from this file (hand-typed colours, sizes and spaces, six kinds of tabs, four kinds of toasts, loops), new work follows this file: the design detector (below, "How the system is guarded") lets nothing of it grow, and vetto-design closes the gaps (tasks U5-U6 of 15 Oct 2026).
+- Where today's CSS still differs from this file (hand-typed colours, sizes and spaces, four kinds of toasts, loops), new work follows this file: the design detector (below, "How the system is guarded") lets nothing of it grow, and vetto-design closes the gaps (tasks U5-U6 of 15 Oct 2026).
 
 ## Colors
 
@@ -415,8 +415,8 @@ Three kinds and two sizes; a pill; 14 px medium words; 40 px tall, **44 px on a 
 - **Bottom tab bar** (under 1024 px): the five places, icon over a 12 px word; the current one ink, with a short Spectrum line on top.
 - **"+ Create":** a menu of the ways something new starts (Save a video, Drop footage, Put a character in, Download a video), each with a one-line explanation.
 - **⌘K:** a native `<dialog>` to go to a place, a save (`#72`) or a piece, or start something.
-- **Section tabs** (`tabs()`): words on one line over a hairline, 44 px tall; the current one has an indigo line under it. They scroll sideways on a phone.
-- **Segmented choice** (`.seg`): a few views on a grey track; the chosen one on a white thumb.
+- **Tabs** (`tabs()`, `.tabs`): the pages of one thing (Radar, an idea, Posting). Words on one line over a hairline, 44 px tall; the current one has an indigo line under it, and a count (`.n`) sits in muted figures after its word. They scroll sideways on a phone, the current one in view.
+- **Segmented choice** (`.seg`): a few views or a filter on a grey track; the chosen one on a white thumb with an indigo ring, 40 px tall (44 on a touch screen). With counts (`.n`) it becomes a row of tiles on a phone. `.seg.sticky` is the table of contents of a long page (anchors, none chosen), held under the bar, not on a phone. **Tabs are these two and no more.**
 - **Tests and settings** live in the account menu, not in the bar.
 
 ### Next Step

@@ -11,9 +11,9 @@
 // Safari draws only once the page listens for touches. The listener does nothing else and never blocks a scroll.
 document.addEventListener('touchstart', () => {}, { passive: true });
 
-// A section's tabs scroll sideways on a phone: bring the current one into view.
+// A row of tabs or a choice scrolls sideways on a phone: bring the current one into view.
 // Only sideways: the page itself does not move (a page opened at #section stays there).
-{ const t = document.querySelector('.tabs a[aria-current]'); const n = t?.parentElement; if (n && n.scrollWidth > n.clientWidth) n.scrollLeft = Math.max(0, t.offsetLeft - n.offsetLeft - (n.clientWidth - t.offsetWidth) / 2); }
+for (const t of document.querySelectorAll('.tabs a[aria-current], .seg a[aria-current]')) { const n = t?.parentElement; if (n && n.scrollWidth > n.clientWidth) n.scrollLeft = Math.max(0, t.offsetLeft - n.offsetLeft - (n.clientWidth - t.offsetWidth) / 2); }
 
 // Swipe cards: drag right = yes, left = no. Buttons stay the accessible path and switch instantly.
 // A vote counts on distance (35% of the card) or on a quick flick (> 0.11 px/ms); one finger only;

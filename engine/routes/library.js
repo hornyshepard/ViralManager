@@ -275,8 +275,8 @@ adsLibrary.get('/library', requireUser, (req, res) => {
     ${lib.error ? html`<section class="card"><p class="bad-text">${lib.error}.</p><p class="small">${admin ? 'Import a new export below, with "Start over" ticked.' : 'Ask Dumitru to import a new export.'}</p></section>` : ''}
     ${empty ? (lib.error ? '' : emptyState(admin)) : html`
       ${about(lib, last, admin)}
-      <nav class="subnav" aria-label="Sections"><a href="#examples">Examples <span class="count">${list.length}</span></a>
-        <a href="#patterns">Patterns <span class="count">${fac.patterns.length}</span></a>${admin ? html`<a href="#import">Import</a>` : ''}</nav>
+      <nav class="seg sticky" aria-label="Sections"><a href="#examples">Examples <span class="n">${list.length}</span></a>
+        <a href="#patterns">Patterns <span class="n">${fac.patterns.length}</span></a>${admin ? html`<a href="#import">Import</a>` : ''}</nav>
       <section id="examples" class="lib-examples">
         ${filters(f, fac, unit)}
         <p class="small muted lib-count">${list.length === lib.items.length ? `All ${plural(lib.items.length, 'example')}` : `${list.length} of ${plural(lib.items.length, 'example')}`}, strongest first: the longest run and the widest reach, or the most views.${active ? html` <a href="${clear}#examples">Clear the filters</a>` : ''}</p>

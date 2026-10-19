@@ -465,7 +465,7 @@ function postingPage(req, tab, body, { lead, counts = {}, refresh = 0 } = {}) {
     <link rel="stylesheet" href="/static/units.css">
     <link rel="stylesheet" href="/static/posting.css?v=${version('posting.css')}">
     ${pageHead({ title: 'Posting', actions: html`<a class="button" href="/to-post/accounts">Accounts</a>`, lead })}
-    <nav class="tabs posting-tabs" aria-label="Posting">${TABS.map(([href, label]) => html`<a href="${href}" ${tab === href ? raw('aria-current="page"') : ''}>${label}${counts[href] !== undefined ? html`<span class="n">${counts[href]}</span>` : ''}</a>`)}</nav>
+    <nav class="tabs" aria-label="Posting">${TABS.map(([href, label]) => html`<a href="${href}" ${tab === href ? raw('aria-current="page"') : ''}>${label}${counts[href] !== undefined ? html`<span class="n">${counts[href]}</span>` : ''}</a>`)}</nav>
     <div class="posting" data-tab="${tab}">${body}</div>
     <script src="/static/posting.js?v=${version('posting.js')}" defer></script>`, { refresh });
 }

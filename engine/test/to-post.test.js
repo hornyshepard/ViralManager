@@ -82,7 +82,7 @@ test('the page: each piece a row with one action; under it its caption, AI label
   tiktok.connectDemo();
   const page = await get('/to-post');
   assert.match(page, /<h1[^>]*>Posting<\/h1>/);
-  assert.match(page, /<nav class="tabs posting-tabs" aria-label="Posting"><a href="\/to-post" aria-current="page">To post<span class="n">7<\/span><\/a><a href="\/to-post\/posted" >Posted<span class="n">0<\/span><\/a><a href="\/to-post\/tonight" >Numbers<\/a><\/nav>/);
+  assert.match(page, /<nav class="tabs" aria-label="Posting"><a href="\/to-post" aria-current="page">To post<span class="n">7<\/span><\/a><a href="\/to-post\/posted" >Posted<span class="n">0<\/span><\/a><a href="\/to-post\/tonight" >Numbers<\/a><\/nav>/);
   assert.doesNotMatch(page, /of 1,500, counted from 1 Oct/, 'the downloads are on Numbers now');
   assert.match(page, /posted today, of the 5-10 a day/, 'no account yet: the pace of the whole day');
   const order = [...page.matchAll(/class="q-row" id="piece-(\d+)"/g)].map(m => Number(m[1]));

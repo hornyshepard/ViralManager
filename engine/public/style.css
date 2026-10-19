@@ -7,7 +7,7 @@ html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 /* smooth only after a click on this page (a focused link); a page opened at #section lands there at once */
 html:focus-within { scroll-behavior: smooth; }
 button, a, [role=button], summary { touch-action: manipulation; }
-button, .button, .chips a, .nav a, .subnav a { -webkit-user-select: none; user-select: none; }
+button, .button, .chips a, .nav a, .seg a { -webkit-user-select: none; user-select: none; }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--t-16); -webkit-font-smoothing: antialiased; }
 a { color: var(--text); text-decoration-color: var(--line-strong); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 /* The six sizes of theme.css. Koh Santepheap Light only for page titles, statements and quotes (h1, hooks); the rest is Helvetica */
@@ -236,8 +236,9 @@ html.vt .header::before { background: var(--paper); }
   background: var(--warn-bg); text-decoration: none; }
 .demo-chip i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
-/* section tabs (Radar: Saves · Patterns · Feelings · Accounts): words on one line over a hairline; the current one
-   has a thin ink line under it. 44 px tall, so a thumb hits them; the row scrolls sideways on a phone. */
+/* tabs: the pages of one thing (Radar: Saves · Patterns · Feelings · Accounts; an idea; Posting). Words on one line over a
+   hairline; the current one has a thin indigo line under it, and a count (.n) sits in muted figures after its word.
+   44 px tall, so a thumb hits them; the row scrolls sideways on a phone. The other choice is .seg, below. */
 .tabs { display: flex; gap: var(--g1); margin: 0 0 var(--g4); padding: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none;
   border-bottom: 1px solid var(--line); }
 .tabs::-webkit-scrollbar { display: none; }
@@ -245,6 +246,8 @@ html.vt .header::before { background: var(--paper); }
   transition: color var(--dur-1) var(--ease-out); }
 .tabs a[aria-current] { color: var(--ink); }
 .tabs a[aria-current]::after { content: ''; position: absolute; left: var(--g1); right: var(--g1); bottom: 0; height: 2px; border-radius: 2px; background: var(--selected); }
+.tabs a:active, .seg a:active { color: var(--ink); }
+.tabs .n { margin-left: var(--g-half); color: var(--muted); font-variant-numeric: tabular-nums; }
 
 
 .demo { padding: 8px clamp(20px, 3.4vw, 52px); background: var(--warn-bg); color: var(--warn); font-size: var(--fs-sm); border-bottom: 1px solid var(--line); }
@@ -271,13 +274,6 @@ main > .head { margin-bottom: var(--g4); }
 .page-head .lead { margin: var(--g1) 0 0; font: var(--t-14); color: var(--muted); max-width: var(--measure); }
 .lead { font: var(--t-16); }
 .eyebrow { display: block; font: 400 var(--fs-sm)/1 var(--font-body); letter-spacing: 0; color: var(--muted); }
-
-/* sections inside a long page */
-.subnav { position: sticky; top: var(--s3); z-index: 4; display: flex; gap: var(--s1); width: max-content; max-width: 100%; overflow-x: auto;
-  margin: 0 0 var(--s4); padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-pill);
-  background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.subnav a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--r-pill); white-space: nowrap;
-  font-size: var(--fs-sm); font-weight: 400; color: var(--muted); text-decoration: none; transition: background-color var(--dur-1) var(--ease-out); }
 
 /* ---------------------------------------------------------------- blocks */
 /* a card: a white plane with a hairline ring and a breath of shadow, 12 px corners, 24 px inside (16 on a phone) */
@@ -548,7 +544,6 @@ button:disabled, .button[aria-disabled="true"] { cursor: not-allowed; color: var
   /* every target 44 px on a touch screen: fields, the way back, a section's links */
   input:not([type=checkbox], [type=radio], [type=range], [type=hidden]), select { min-height: 44px; }
   .crumb, a.crumb { display: inline-flex; align-items: center; min-height: 44px; }
-  .subnav a { min-height: 44px; }
   .acct > summary { min-width: 44px; justify-content: center; }
   .chips a { display: inline-flex; align-items: center; min-height: 44px; }
   /* a text button keeps its line; its 44 px tap area is drawn around it, never as padding on the text (review of B, #5) */
@@ -785,11 +780,6 @@ details.card[open] > summary { margin-bottom: var(--s4); }
 .clamp { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
 .clamp.open { display: block; -webkit-line-clamp: unset; }
 .lock-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s4); }
-.subnav.tabs { position: sticky; top: calc(var(--bar-h) + var(--s3)); z-index: 4; background: oklch(96.4% 0 0 / .86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  border: 0; padding: 3px; box-shadow: 0 0 0 1px var(--line); }
-.subnav.tabs a { font-weight: 400; min-height: 32px; padding: 6px 12px; }
-.subnav.tabs { margin-bottom: var(--g3); }
-.subnav.tabs a[aria-current]::after { display: none; }
 .pipeline { border: 0; gap: 2px; background: transparent; }
 .pipeline li { border: 0; border-radius: var(--r-sm); background: var(--surface-2); }
 .pipeline b { font-size: var(--fs-lg); }
@@ -1204,13 +1194,25 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 .tip { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(300px, calc(100vw - 32px)); padding: var(--g1) var(--g2) 10px; border: 0; border-radius: var(--r);
   background: var(--white); color: var(--ink); box-shadow: var(--shadow-pop), var(--card-ring); font: var(--t-14); text-align: left; text-wrap: pretty; }
 .tip:popover-open { animation: pop var(--dur-2) var(--ease-out); }
-/* A choice of a few views (Rank by): one row of words, the chosen one on a white thumb. Links, so it works without JS. */
-.seg { display: inline-flex; gap: 2px; max-width: 100%; padding: var(--g-half); overflow-x: auto; scrollbar-width: none; border-radius: var(--r-pill); background: var(--sunken); }
+/* A choice of a few views (Rank by, the idea filter): one row of words on a grey track, the chosen one on a white thumb
+   with an indigo ring. Links, so it works without JS. A count (.n) sits in muted figures after its word; with counts it
+   becomes a row of tiles on a phone. .sticky is the table of contents of a long page: anchors, none chosen, held under
+   the bar while the page scrolls (not on a phone). */
+.seg { display: inline-flex; gap: var(--g-half); width: max-content; max-width: 100%; padding: var(--g-half); overflow-x: auto; scrollbar-width: none; border-radius: var(--r-pill); background: var(--sunken); }
 .seg::-webkit-scrollbar { display: none; }
-.seg a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: var(--r-pill); font: var(--t-14); color: var(--muted); text-decoration: none; white-space: nowrap;
-  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
-.seg a[aria-current] { background: var(--white); color: var(--ink); box-shadow: 0 1px 2px oklch(23.5% 0 0 / .08), var(--card-ring); }
+.seg a { display: inline-flex; align-items: center; gap: var(--g1); min-height: 40px; padding: 0 var(--g2); border: 1.5px solid transparent; border-radius: var(--r-pill); font: var(--t-14); color: var(--muted); text-decoration: none; white-space: nowrap;
+  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
+.seg a[aria-current] { background: var(--surface); color: var(--ink); border-color: var(--selected); box-shadow: var(--shadow-1); }
 .seg a:focus-visible { outline-offset: -2px; }
+.seg .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.seg a[aria-current] .n { color: var(--tint-ink); }
+.seg.sticky { position: sticky; top: calc(var(--bar-h) + var(--g1)); z-index: 4; display: flex; width: max-content; margin-bottom: var(--g3); box-shadow: var(--card-ring);
+  background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+@media (max-width: 767px) {
+  .seg:has(.n):not(.sticky) { display: flex; width: 100%; border-radius: var(--r); }
+  .seg:has(.n):not(.sticky) a { flex: 1 0 auto; flex-direction: column; justify-content: center; gap: 0; min-height: 56px; padding: var(--g1); font: var(--t-12); border-radius: var(--r-sm); }
+  .seg:has(.n):not(.sticky) a .n { order: -1; font: 500 16px/24px var(--font-body); color: var(--ink); }
+}
 /* a filter that is on: a chip that removes it */
 .fchip { display: inline-flex; align-items: center; gap: var(--g1); min-height: 32px; padding: 0 12px; border-radius: var(--r-pill); background: var(--white);
   box-shadow: inset 0 0 0 1px var(--line-strong); font: var(--t-14); color: var(--ink); text-decoration: none; }
@@ -1360,7 +1362,6 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
   .flow:hover { background: transparent; border-color: transparent; }
   .l-nav nav a:hover { color: var(--ink); }
   .ck input:not(:checked):hover { border-color: var(--line-field-hover); }
-  .subnav a:hover { background: var(--surface); color: var(--text); }
   .card.item:hover { box-shadow: var(--shadow-2); border-color: var(--line-strong); }
   .stat:hover { border-color: var(--line-strong); }
   .tbl tbody tr:hover td { background: var(--surface-2); }
@@ -1519,7 +1520,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 @media (max-width: 860px) {
   .demo { padding: 6px var(--s4); }
   main { padding: var(--s6) var(--s4) 88px; }
-  .subnav { position: static; }
+  .seg.sticky { position: static; }
   .hero { padding: var(--s6) var(--s5); margin-top: 0; }
   .hero-copy { max-width: none; }
   .hero-art { inset: -10% -30% 30% 10%; -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent); mask-image: linear-gradient(to bottom, #000 40%, transparent); }
@@ -1571,7 +1572,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   .tbl td a:not(.button) { position: relative; }
   .tbl td a:not(.button)::after { content: ''; position: absolute; inset: -13px -4px; }
   /* small parts that were under 44 on a touch screen (the UI analysis of 15 Oct 2026) */
-  .subnav.tabs a, .sv-bar .button, .look-toast button { min-height: 44px; }
+  .sv-bar .button, .look-toast button { min-height: 44px; }
   .sv-close { width: 44px; height: 44px; }
   .cmdk .q button { width: 44px; }
   .scores span { width: 44px; height: 44px; }
@@ -1615,6 +1616,6 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 @keyframes toast-fade { from { opacity: 0; } }
 @keyframes toast-out-fade { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-transparency: reduce) {
-  .subnav, .header::before, .menu-pop, .tabbar { background: var(--white); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .seg.sticky, .header::before, .menu-pop, .tabbar { background: var(--white); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .auth-card { background: var(--night); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }

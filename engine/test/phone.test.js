@@ -68,7 +68,7 @@ test('the edge of a field, a tick and a secondary button is a grey at 3:1 or mor
 test('44 px targets on a touch screen, the six of the UI analysis among them', () => {
   const style = rules(pub('style.css')).filter(r => touch(r.at));
   const has = (sel, prop) => style.some(r => (r.sel === sel || r.sel.split(', ').includes(sel)) && prop.test(r.body));
-  for (const sel of ['.subnav.tabs a', '.sv-bar .button', '.look-toast button', 'details > summary', 'label.check']) assert.ok(has(sel, /min-height: 44px/), sel);
+  for (const sel of ['.seg a', '.sv-bar .button', '.look-toast button', 'details > summary', 'label.check']) assert.ok(has(sel, /min-height: 44px/), sel);
   assert.ok(has('.chips a', /min-width: 44px/), '.chips a');
   assert.ok(has('.flash-x::after', /inset: -8px/), 'the toast\'s ×: 28 + 16');
   assert.ok(has('.tbl td a:not(.button)::after', /inset: -13px -4px/), 'a link in a table');
@@ -79,7 +79,7 @@ test('44 px targets on a touch screen, the six of the UI analysis among them', (
   const posting = rules(pub('posting.css')).filter(r => touch(r.at));
   assert.ok(posting.some(r => /\.q-plan summary/.test(r.sel) && /\.q-acts \.button/.test(r.sel) && /min-height: 44px/.test(r.body)), '.q-plan summary, .q-acts');
   // a laptop keeps its sizes: the 32-40 px rules are still there, outside the touch rules
-  assert.ok(rules(pub('style.css')).some(r => r.sel === '.subnav.tabs a' && !touch(r.at) && /min-height: 32px/.test(r.body)));
+  assert.ok(rules(pub('style.css')).some(r => r.sel === '.seg a' && !touch(r.at) && /min-height: 40px/.test(r.body)));
 });
 
 test('a toast leaves by itself, numbers or not; it stays when it asks for something or is long', () => {
