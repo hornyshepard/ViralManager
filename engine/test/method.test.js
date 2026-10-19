@@ -41,7 +41,7 @@ const piece = id => one('SELECT * FROM productions WHERE id = ?', id);
 
 test('every playbook in method/ reads as a recipe, and every link in its steps opens a page of the method', () => {
   const counts = Object.fromEntries(method.playbooks().map(p => [p.id, p.steps.length]));
-  assert.deepEqual(counts, { P01: 8, P02: 9, P03: 8, P04: 8, P05: 5, P06: 6, P07: 6, P08: 7, P09: 6, P10: 6, P11: 6, P12: 5, P13: 10 });
+  assert.deepEqual(counts, { P01: 8, P02: 9, P03: 8, P04: 8, P05: 5, P06: 6, P07: 6, P08: 7, P09: 6, P10: 6, P11: 6, P12: 5, P13: 10, P14: 9, P15: 9, P16: 9 });
   const p02 = method.playbook('P02');
   assert.equal(p02.title, 'A talking-head reel');
   assert.deepEqual(p02.steps[2], { n: 3, stage: 'S2', label: 'Story · Split', text: p02.steps[2].text });
