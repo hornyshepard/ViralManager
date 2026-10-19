@@ -383,13 +383,14 @@ Flat by default. Depth comes from the paper/white step and a hairline ring; shad
 The shared components are functions in `engine/lib/html.js` and classes in `engine/public/style.css`. A page reaches for them before it invents its own.
 
 ### Buttons
-Three kinds and two sizes; a pill; 14 px medium words; 40 px tall, **44 px on a touch screen**.
+Three kinds and **two heights**; a pill; 14 px medium words. **40 px** (the default) and **32 px** (`.small`, for a bar, a row of actions, a card's corner); **both 44 px on a touch screen**. The primary is 44 px on every screen: its 2 px Spectrum ring wraps the same 40 px. No other height: a button that is 34, 36 or 46 px is a mistake.
 - **Primary** (`.primary`): a white face inside a 2 px Spectrum ring (a still conic gradient, or a WebGL shader that moves only on hover and press). Ink words. 44 px. **One per screen**, on the action that moves the work forward.
 - **Secondary** (default `button`, `.button`): white, a `line-field` edge, ink words.
 - **Quiet** (`.quiet`): no edge, muted words; for Undo, Close, "Show me".
 - **Hover:** a step lighter (surface-2), only with a real pointer. **Pressed:** a step darker and scale .98. **Disabled:** grey (surface-2, muted words, no Spectrum).
 - **Danger** (`.danger`): bad-coloured words and edge, for an action that removes something.
 - **Icon** (`.icon`): a 40 px circle (44 on touch) with an `aria-label`.
+- **Close of a viewer** (`.sv-close`, `.av-close`): one size, a 40 px circle (44 on touch); the colours come with the viewer (white on the dark slide bar, grey on the ad panel).
 
 ### Chips
 **Labels are two things, both pill-shaped.** A **pill** says something and cannot be pressed; a **chip** is pressed.

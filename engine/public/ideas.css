@@ -226,7 +226,6 @@
 .fb-earlier .fb-remix-grid { margin-top: var(--g2); }
 .fb-earlier .fb-note { margin-top: var(--g3); }
 .fb-wait { padding: var(--g3); }
-.fb-remixes button:not(.info), .fb-remixes .button { min-height: 44px; } /* a tap target of 44 px, on every screen */
 
 @media (pointer: coarse) {
   .fb-list details summary, .fb-quiet-link a { display: inline-flex; align-items: center; min-height: 44px; }
