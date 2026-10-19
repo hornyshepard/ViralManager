@@ -28,3 +28,20 @@ Method for every row: same character, same still, same seed where possible; chan
 **Order if money is tight:** 08 (it decides how we make talking heads), 10, 03, 01, 09.
 
 **Reading results.** One clip is not evidence. Compare matched runs, and say what the team preferred and why. A result becomes a precedent only when it is written on a card.
+
+## Second batch (15 Oct 2026, from sources S14 to S20)
+
+Eight more experiments, from the writing, UGC and PS2 sessions. They are listed apart on purpose: the engine reads only the first table above (its Brand brain shows 16 tests, and its test counts them). To bring these in, move the rows up into the first table and change the counts in `engine/test/method-tests.test.js`; that is for the team and vetto-ops to decide. The same rules apply: no paid test runs without the team's yes and an estimate.
+
+| # | Question | Change | Notes it feeds | Cost |
+|---|---|---|---|---|
+| 17 | Does a flat, deadpan performance line fall flat, and does a line from the persona's own personality beat it? | Same still, same 6 s line, three performance lines ("dry, deadpan, flat"; "low-key confident, casually impressed, natural rhythm"; one from the persona's personality) | deadpan-lives-in-the-words, performance-line-from-personality | 1.62 |
+| 18 | Is "feed me plz thanks" said right, and which spelling works? | Four 4 s clips, the line spelled four ways ("feed me plz thanks", "feed me please thanks", with commas, with "p l z") | failure-mispronounced-name, dialogue-belongs-to-the-writer | 1.44 |
+| 19 | Does one master sheet of framing panels keep a persona steadier across cuts than three separate stills? | One four-panel sheet against three stills as references; the same 8 s two-cut clip each; count identity slips and position drift | master-image-sheet, references-are-truth-not-start-frames, first-frame-vs-refs | 2.04 |
+| 20 | Which gets Fred's look: the engine vocabulary of the PS2 pack or our own airbrush style analysis? | Same persona, same pose, two prompts; 3 each | engine-era-render-language, texture-ceiling | 0.90 |
+| 21 | One anchored gesture per cut, or a gesture on many words? | 8 s two-cut clip: one general prop line plus one anchored gesture per cut, against a gesture on many words | gesture-anchored-to-words, failure-prop-overacting | 1.44 |
+| 22 | Do our UGC scripts still work when the AI person states only facts? | Rewrite ten scripts so the person states facts and never an experience; Alina and Dumitru rate before and after; no generation cost | avatar-states-facts-not-experience | 0 |
+| 23 | How many of six scripts survive a one-hour script session? | One session with T22; count the scripts the team keeps; post three as organic tests; no generation cost | co-write-with-the-crowd, layered-writing-loop, laugh-test-yourself | 0 |
+| 24 | Do captions inside the middle square get read on the profile grid? | The same video with captions inside the square and outside; compare on the grid; no generation cost | caption-safe-square | 0 |
+
+**Order for the second batch:** the free ones first (22, 23, 24), then 17 (it decides how we word performances), 18, 21, 19, 20.
