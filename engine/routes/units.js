@@ -315,7 +315,7 @@ units.get('/units/:id', requireUser, (req, res, next) => {
     ${pageHead({ back: ['/units', 'Content units'], title: titleOf(u),
       actions: html`<a class="button" href="/radar/${u.id}">Radar save</a><a class="button primary" href="/units/${u.id}?view=showcase">Showcase</a>`,
       lead: `A ${platformName(i)} ${i.author_name ? `by ${i.author_name}, ` : ''}saved ${localTime(i.created_at)}: ${plural(u.adaptations.length, 'adaptation')}, ${plural(u.pieces.length, 'piece')}, ${set ? plural(set.data.ads?.length || 0, 'ad suggestion') : 'no ads yet'}.` })}
-    <nav class="subnav" aria-label="Sections"><a href="#original">Original</a><a href="#adaptations">Adaptations <span class="count">${u.adaptations.length}</span></a>
+    <nav class="seg sticky" aria-label="Sections"><a href="#original">Original</a><a href="#adaptations">Adaptations <span class="n">${u.adaptations.length}</span></a>
       <a href="#pieces">Pieces <span class="count">${u.pieces.length}</span></a><a href="#ads">Ads <span class="count">${set?.data.ads?.length || 0}</span></a></nav>
     <div class="unit">
       ${originalSection(u)}
@@ -339,7 +339,7 @@ units.get('/units/:id', requireUser, (req, res, next) => {
     ${pageHead({ back: ['/units', 'Content units'], title: titleOf(u),
       actions: html`<a class="button" href="/concepts/${c.id}">Concept</a><a class="button primary" href="/units/${u.id}?view=showcase">Showcase</a>`,
       lead: `A sprint ${u.sprint?.number ?? '?'} concept (${statusLabel(c.status)}): ${plural(u.pieces.length, 'piece')}.` })}
-    <nav class="subnav" aria-label="Sections"><a href="#concept">Concept</a><a href="#pieces">Pieces <span class="count">${u.pieces.length}</span></a><a href="#ads">Ads</a></nav>
+    <nav class="seg sticky" aria-label="Sections"><a href="#concept">Concept</a><a href="#pieces">Pieces <span class="n">${u.pieces.length}</span></a><a href="#ads">Ads</a></nav>
     <div class="unit">
       ${conceptSection(u)}
       ${piecesSection(u)}
