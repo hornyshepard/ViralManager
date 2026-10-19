@@ -81,8 +81,8 @@ export function slideViewer(p) {
   const zip = out.find(o => o.kind === 'zip');
   return html`<dialog class="slideview" id="slides-${p.id}" aria-label="${p.title || 'Carousel'}: the slides">
     <div class="sv-bar"><b class="sv-count" aria-live="polite">1 / ${slides.length}</b>
-      <span class="row">${zip ? html`<a class="button" href="/productions/${p.id}/file/${zip.k}?download=1">Download all</a>` : ''}
-        <a class="button sv-dl" href="/productions/${p.id}/file/${slides[0].k}?download=1">Download this one</a>
+      <span class="row">${zip ? html`<a class="button small" href="/productions/${p.id}/file/${zip.k}?download=1">Download all</a>` : ''}
+        <a class="button small sv-dl" href="/productions/${p.id}/file/${slides[0].k}?download=1">Download this one</a>
         <button type="button" class="sv-close" aria-label="Close">×</button></span></div>
     <div class="sv-track" tabindex="0">${slides.map((o, i) => html`<figure data-dl="/productions/${p.id}/file/${o.k}?download=1"><img src="/productions/${p.id}/file/${o.k}" alt="Slide ${i + 1}" loading="lazy"></figure>`)}</div>
     <button type="button" class="sv-prev" aria-label="Previous slide">‹</button><button type="button" class="sv-next" aria-label="Next slide">›</button>

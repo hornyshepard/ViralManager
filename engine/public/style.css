@@ -457,8 +457,9 @@ dialog.slideview { width: min(100vw, 560px); max-width: 100vw; height: min(100dv
 dialog.slideview::backdrop { background: rgba(0, 0, 0, .72); }
 .sv-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); height: 60px; padding: 0 var(--s3); }
 .sv-bar .row { gap: var(--s2); flex-wrap: nowrap; }
-.sv-bar .button { min-height: 34px; padding: 6px 12px; font-size: var(--fs-sm); }
-.sv-close { width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .14); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+/* the close button of a viewer: one size, 40 px (44 on a touch screen); the colours come with the viewer */
+.sv-close, .av-close { width: 40px; height: 40px; border: 0; border-radius: 50%; font-size: 22px; line-height: 1; cursor: pointer; }
+.sv-close { background: rgba(255, 255, 255, .14); color: #fff; }
 .sv-track { display: flex; height: calc(100% - 60px); overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; outline: none; overscroll-behavior: contain; }
 .sv-track::-webkit-scrollbar { display: none; }
 .sv-track figure { flex: 0 0 100%; margin: 0; display: grid; place-items: center; scroll-snap-align: center; padding: 0 0 var(--s3); }
@@ -520,7 +521,8 @@ details > summary::before { content: ''; border-left: 5px solid currentColor; bo
 details[open] > summary::before { transform: rotate(90deg); }
 details[open].opening > summary ~ * { animation: reveal var(--dur-2) var(--ease-out); }
 
-/* buttons: three kinds (primary, secondary, quiet), a pill, 14 px medium words, 40 px tall (44 on a touch screen).
+/* buttons: three kinds (primary, secondary, quiet), a pill, 14 px medium words, two heights: 40 px, and .small 32 px (both 44 on a
+   touch screen); the primary is 44 on every screen, its 2 px Spectrum ring around the same 40 px.
    Hover: a step lighter. Pressed: a step darker and .98. Disabled: grey, no Spectrum. One primary per screen. */
 button, .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--g1); min-height: 40px; padding: 0 var(--g2);
   font: 500 14px/20px var(--font-body); white-space: nowrap; color: var(--text); text-decoration: none; cursor: pointer;
@@ -585,7 +587,7 @@ button.primary:disabled { background: var(--line-strong); }
 .toast-tray > .toast { position: relative; left: auto; right: auto; bottom: auto; margin: 0; pointer-events: auto; }
 .toast:has(> button:not([hidden]), > form) { padding-right: var(--g-half); }
 .toast .t { flex: 1; min-width: 0; }
-.toast button { min-height: 44px; color: var(--ink); }
+.toast button { color: var(--ink); }
 .toast.leave { opacity: 0; }
 .toast.bad { color: var(--bad); background: var(--bad-bg); }
 /* what comes up while the page is open fades in; what the server wrote with the page does not */
@@ -721,7 +723,7 @@ form.busy button { opacity: .6; pointer-events: none; }
 .scores { display: flex; gap: 6px; }
 .scores label { flex-direction: row; }
 .scores input { position: absolute; opacity: 0; }
-.scores span { display: inline-flex; width: 42px; height: 42px; align-items: center; justify-content: center; border: 1px solid var(--line-strong); border-radius: 50%;
+.scores span { display: inline-flex; width: 40px; height: 40px; align-items: center; justify-content: center; border: 1px solid var(--line-strong); border-radius: 50%;
   color: var(--text); font-weight: 400; cursor: pointer; transition: background-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out); }
 .scores span:active { transform: scale(.94); }
 .scores.need span { border-color: var(--bad); }
@@ -942,7 +944,7 @@ body.auth :focus-visible { outline-color: var(--white); }
 .copy-wrap { position: relative; display: flex; align-items: center; gap: 6px; }
 html:not(.fx) .copy-btn { display: none; }
 .copy-wrap > input, .copy-wrap > textarea { flex: 1; }
-.copy-btn { position: relative; flex: none; width: 34px; min-height: 34px; padding: 0; color: var(--muted); }
+.copy-btn { position: relative; flex: none; width: 32px; min-height: 32px; padding: 0; color: var(--muted); }
 .copy-btn svg { position: absolute; inset: 0; margin: auto; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
   transition: opacity .2s, transform .2s, filter .2s; }
 .copy-btn .i-check, .copy-btn.done .i-copy { opacity: 0; transform: scale(.7); filter: blur(2px); }
@@ -1094,7 +1096,7 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 .l-hero .statement { font-size: clamp(64px, 11vw, 168px); line-height: .98; }
 .l-sub { max-width: 52ch; margin: var(--s6) auto 0; font: 300 clamp(18px, 1.6vw, 22px)/1.45 var(--font-body); color: var(--muted); }
 .l-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s8); }
-.l-ghost { min-height: 46px; padding: 0 22px; background: oklch(100% 0 0 / .86); border-color: var(--line-strong); backdrop-filter: blur(8px); }
+.l-ghost { min-height: 44px; padding: 0 var(--g3); background: oklch(100% 0 0 / .86); border-color: var(--line-strong); backdrop-filter: blur(8px); }
 .l-hero-art { max-width: 1360px; aspect-ratio: 16 / 8; margin: var(--s16) auto 0; border-radius: 24px; overflow: hidden; position: relative; background: var(--paper);
   box-shadow: inset 0 0 0 1px var(--line); }
 
@@ -1546,8 +1548,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   .tbl td a:not(.button) { position: relative; }
   .tbl td a:not(.button)::after { content: ''; position: absolute; inset: -13px -4px; }
   /* small parts that were under 44 on a touch screen (the UI analysis of 15 Oct 2026) */
-  .sv-bar .button { min-height: 44px; }
-  .sv-close { width: 44px; height: 44px; }
+  .sv-close, .av-close { width: 44px; height: 44px; }
   .cmdk .q button { width: 44px; }
   .scores span { width: 44px; height: 44px; }
   .flash-x::after { content: ''; position: absolute; inset: -8px; }
