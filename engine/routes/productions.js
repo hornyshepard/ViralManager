@@ -10,6 +10,7 @@ import { one, all, json } from '../lib/db.js';
 import * as htmlKit from '../lib/html.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS, castChip, face } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import * as approval from '../lib/approval.js';
 import { SCRIPT_DURATIONS, BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';
 import * as endClip from '../lib/end-clip.js';
@@ -270,22 +271,39 @@ function outputsView(p) {
     ${p.kind === 'generate' ? html`<p class="small muted">Made with AI: realistic generated footage carries the TikTok AI label when it is posted.</p>` : ''}</section>`;
 }
 
+// The two answers on the pictures, each with its price on the button: the clips, or new pictures. Who gives the yes is
+// lib/approval.js: Dumitru, or Alina while the piece stays within her limit; otherwise "Send to Dumitru".
+function picturesYes(req, p, { hints, frames }) {
+  const clips = approval.gate(req, 'production', p.id, 'clips');
+  const redo = approval.gate(req, 'production', p.id, 'redo');
+  if (!clips.price || !redo.price) return '';
+  if (!clips.decision.ok && (clips.request || !clips.decision.ask)) return approval.notYours(clips);
+  const yes = clips.decision.ok ? html`<form method="post" action="/productions/${p.id}/clips" class="stack">
+        <label class="check"><input type="checkbox" name="confirm" value="1" required> ${hints ? html`Use anyway, with the ${hints} hint${hints > 1 ? 's' : ''} above: ` : ''}I approve spending about ${usd(clips.price.usd)} on the clips</label>
+        <button class="primary">Make the clips · ${usd(clips.price.usd)}</button>${approval.besideYes(clips)}</form>`
+    : approval.notYours(clips, { action: `/productions/${p.id}/clips`, primary: true });
+  const again = redo.decision.ok ? html`<form method="post" action="/productions/${p.id}/pictures/redo" class="stack">
+        <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve about ${usd(redo.price.usd)} for ${frames} new picture${frames > 1 ? 's' : ''}</label>
+        <button>Redo the pictures · ${usd(redo.price.usd)}</button></form>`
+    : approval.notYours(redo, { action: `/productions/${p.id}/pictures/redo` });
+  return html`<div class="row">${yes}${again}</div>`;
+}
+
 // The pictures of a video made in two steps (lib/production.js), waiting for the team's yes before any clip is paid:
 // each first frame with its shot, the hints on them, what was paid and what the clips cost, and the two answers.
-// Approving a spend works as on "Generate the video": Dumitru, logged in with his own password.
-function picturesCard(p, { admin, own, hints, before = [] }) {
+function picturesCard(req, p, { hints, before = [] }) {
   const rec = json(p.pictures, null);
   if (p.status !== 'pictures' || !rec?.frames?.length) return '';
   const sc = json(p.script, null);
   const clips = production.clipsOf(p);
   const plan = production.stepPlan(p);
   const keptClips = Object.keys(plan.kept).filter(k => k.startsWith('shot-')).length;
-  const redo = production.stepPlan(p, { redo: true }).usd.pictures;
   const all = [...(rec.hints || []), ...hints, ...before];
   return html`<section class="card" id="pictures"><div class="card-head"><h2>The pictures</h2>
       <span class="pill ${all.length ? 'warn' : 'ok'}">${all.length ? `${all.length} hint${all.length > 1 ? 's' : ''}` : 'clear'}</span></div>
     <p>Each shot's first frame, before any clip is paid. Paid so far: <b>${usd(p.paid_usd || 0)}</b>. The clips: about <b>${usd(p.estimate_usd)}</b>
-      (${clips.seconds} s of Seedance 2.0 Mini${keptClips ? `; ${keptClips} clip${keptClips > 1 ? 's' : ''} from an earlier build ${keptClips > 1 ? 'are' : 'is'} kept, not paid again` : ''}).</p>
+      (${clips.seconds} s of Seedance 2.0 Mini${keptClips ? `; ${keptClips} clip${keptClips > 1 ? 's' : ''} from an earlier build ${keptClips > 1 ? 'are' : 'is'} kept, not paid again` : ''}).
+      ${approval.historyLine('production', p.id)}</p>
     <ol class="slide-grid">${rec.frames.map(f => { const s = sc?.shots?.[f.n - 1]; return html`<li><figure>
       <img src="/productions/${p.id}/pictures/${f.n}" width="${f.width || 1080}" height="${f.height || 1920}" alt="Picture ${f.n}: the first frame of shot ${f.n}" loading="lazy">
       <figcaption class="small">Shot ${f.n}${s ? ` · ${s.start}–${s.end} s` : ''}${f.faces?.length ? html` · <span class="muted">${f.faces.length} face${f.faces.length > 1 ? 's' : ''}</span>` : ''}</figcaption></figure></li>`; })}</ol>
@@ -294,15 +312,7 @@ function picturesCard(p, { admin, own, hints, before = [] }) {
     ${hints.length ? html`<p class="small"><a href="#layout">The layout check below</a> has ${hints.length} hint${hints.length > 1 ? 's' : ''} on where the words land on these pictures.</p>` : ''}
     ${all.length ? html`<p class="small muted">Technical hints: fix them, or make the clips anyway. You decide.</p>` : ''}
     ${retriesLine(p)}
-    ${!admin ? html`<p class="muted">Dumitru approves the spend and makes the clips.</p>`
-    : !own ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
-    : html`<div class="row">
-      <form method="post" action="/productions/${p.id}/clips" class="stack">
-        <label class="check"><input type="checkbox" name="confirm" value="1" required> ${all.length ? html`Use anyway, with the ${all.length} hint${all.length > 1 ? 's' : ''} above: ` : ''}I approve spending about ${usd(p.estimate_usd)} on the clips</label>
-        <button class="primary">Looks good, make the clips</button></form>
-      <form method="post" action="/productions/${p.id}/pictures/redo" class="stack">
-        <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve about ${usd(redo)} for ${rec.frames.length} new picture${rec.frames.length > 1 ? 's' : ''}</label>
-        <button>Redo these pictures</button></form></div>`}
+    ${picturesYes(req, p, { hints: all.length, frames: rec.frames.length })}
     <p class="small muted">Nothing more is paid while the pictures wait here. To change a shot first, write the shot list again: the pictures whose prompts stay the same are kept.</p>
   </section>`;
 }
@@ -428,7 +438,7 @@ function variantTile(v) {
     <p class="small">${swaptest.LEAD}: ${v.swap_test ? swaptest.badge(json(v.swap_test, null)) : 'not checked'}${v.swap_rewrite ? html`<br>${swaptest.rewriteNote(v.swap_rewrite)}` : ''}</p>
     ${production.canMoreFeedMe(v) && (v.swap_test || v.swap_rewrite) ? swaptest.moreButton(`/productions/${v.id}/more-feedme`, v.swap_rewrite, v.swap_test) : ''}
     ${v.kind === 'generate'
-    ? html`<p class="small">${v.script_status === 'done' ? html`Shot list ready: about <b>${usd(v.estimate_usd)}</b> to generate, once Dumitru approves.` : v.script_status === 'pending' ? 'Claude is writing it.' : ''}</p>`
+    ? html`<p class="small">${v.script_status === 'done' ? html`Shot list ready: about <b>${usd(v.estimate_usd)}</b> to generate. Nothing is paid before a yes on its page.` : v.script_status === 'pending' ? 'Claude is writing it.' : ''}</p>`
     : html`<p class="small">Checks: ${checked ? html`<span class="pill ${CHECK[checked.status]}">${checked.status}</span>` : '–'} · Song: ${songLine(v)}</p>`}
     ${making(v) && v.stage ? html`<p class="small muted">${v.stage}</p>` : ''}
     ${failed ? html`<p class="small bad-text">${v.error || v.script_error}</p>` : ''}
@@ -460,7 +470,7 @@ function iterateCard(p) {
         <label>Note (optional) <input name="note" maxlength="300" placeholder="e.g. lean on group ordering"></label>
       </div>
       <div class="form-actions"><button class="primary">Write the variants</button></div>
-      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test says how branded their hooks are. Variants keep this video's branding level (${BRANDING[production.brandingOf(p)]}) and its end clip choice. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and Dumitru approves the spend before anything is generated.</p>
+      <p class="small muted">One Claude call writes the batch (about $0.05-0.10), then the swap test says how branded their hooks are. Variants keep this video's branding level (${BRANDING[production.brandingOf(p)]}) and its end clip choice. Caption, offer, pain point and tone are rendered over this video's own footage on this laptop, at no charge. A new style needs new footage: each style variant becomes a shot list with its estimate, and nothing is generated before a yes (${approval.whoApproves()}).</p>
     </form>`}
     ${kids.length ? html`<div class="cards">${kids.map(variantTile)}</div>` : ''}
   </section>`;
@@ -477,10 +487,21 @@ function variantCard(p, parent, busy) {
     ${p.swap_test || p.swap_rewrite ? html`<p class="small">${swaptest.LEAD}: ${p.swap_test ? swaptest.badge(json(p.swap_test, null)) : 'not checked'}${p.swap_rewrite ? html`<br>${swaptest.rewriteNote(p.swap_rewrite)}` : ''}</p>
       ${production.canMoreFeedMe(p) ? swaptest.moreButton(`/productions/${p.id}/more-feedme`, p.swap_rewrite, p.swap_test) : ''}` : ''}
     ${words?.checks?.length ? html`<ul class="small warn-text">${words.checks.map(c => html`<li>${c}</li>`)}</ul>` : ''}
-    <p class="small muted">${style ? 'A new style needs new footage, so this variant is a shot list: it shows its estimate and waits for Dumitru\'s approval before anything is paid.'
+    <p class="small muted">${style ? 'A new style needs new footage, so this variant is a shot list: it shows its estimate and waits for a yes before anything is paid.'
     : 'New words over its parent\'s footage, rendered on this laptop at no charge.'}</p>
     ${again ? html`<form method="post" action="/productions/${p.id}/again"><button>${label}</button></form>` : ''}
   </section>`;
+}
+
+// The month's spend by who approved it (lib/approval.js): the sum for each person, then every step, newest first.
+function monthApprovals() {
+  const m = approval.month();
+  const plural = n => `${n} step${n === 1 ? '' : 's'}`;
+  return html`<div id="month" class="stack">
+    <p class="small">${m.by.length ? html`Approved this month: ${m.by.map((b, k) => html`${k ? ' · ' : ''}<b>${b.name || 'someone'}</b> ${usd(b.usd)} (${plural(b.steps)})`)}.` : 'Nothing approved this month yet.'}
+      ${m.since ? `Listed since ${localTime(m.since)}; before that, only Dumitru approved.` : ''} ${approval.whoApproves()}.</p>
+    ${m.rows.length ? html`<details class="small"><summary>This month's approvals · ${m.rows.length}</summary><ul class="plain">${m.rows.map(a => html`<li>${localTime(a.approved_at)} · <a href="${a.title.href}">${a.title.text}</a> · ${a.what} · ${usd(a.usd)} · ${a.approved_name || 'someone'}${a.asked_name && a.asked_by !== a.approved_by ? `, asked by ${a.asked_name}` : ''}</li>`)}</ul></details>` : ''}
+  </div>`;
 }
 
 productions.get('/productions', requireUser, (req, res) => {
@@ -497,6 +518,7 @@ productions.get('/productions', requireUser, (req, res) => {
       <div class="stat"><b>${list.filter(p => p.status === 'done').length}</b><span>ready</span></div>
       <div class="stat"><b>${list.filter(p => ['running', 'writing'].includes(p.status)).length}</b><span>in production</span></div></div>
       ${ready.missing.length ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>` : ''}
+      ${monthApprovals()}
     </section>
     ${readySection(req)}
     <section class="card"><h2>Adapt your own footage or photo</h2>${uploadForm({ userId: req.user.id })}</section>
@@ -547,6 +569,13 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
   const busy = ['running', 'writing'].includes(p.status) || p.script_status === 'pending';
   const waiting = production.canPickUp(p);
   const parent = p.parent_id ? production.get(p.parent_id) : null;
+  // The first paid step and who may approve it (lib/approval.js); the end clip's box goes with the yes or the request.
+  const gen = approval.gate(req, 'production', p.id, 'generate');
+  const endClipBox = endClip.current() ? html`<label class="check"><input type="checkbox" name="end_clip" value="1" ${production.wantsEndClip(p) ? raw('checked') : ''}> Add the brand end clip (${endClip.current().duration} s, no extra charge)</label>
+              <input type="hidden" name="end_clip_box" value="1">` : '';
+  // Who approved its paid steps (lib/approval.js); a piece approved before 15 Oct 2026 has only its last approver.
+  const approvedLine = approval.historyLine('production', p.id)
+    || (p.approved_at ? `Approved${p.approved_by ? ` by ${one('SELECT name FROM users WHERE id = ?', p.approved_by)?.name || 'someone'}` : ''}, ${localTime(p.approved_at)}.` : '');
   res.send(page(req, `Production #${p.id}`, html`
     ${flash(req)}
     ${pageHead({ back: parent ? [`/productions/${parent.id}`, `Production #${parent.id}`] : isAd(p) ? [adLink(p), `Ad ${Number(p.ad_n) + 1}`] : item ? [`/radar/${item.id}`, `Radar #${item.id}`]
@@ -564,7 +593,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
         : p.step === 'pictures' ? 'The first frames come first, about half a minute each. They show here before any clip is paid.'
         : 'A video takes about 2 minutes per shot: the first frames, then the clips one at a time, then a local render.'}</p>` : ''}</section>` : ''}
     ${p.status !== 'done' ? recipeCard(p) : ''}
-    ${picturesCard(p, { admin, own: req.session.via === 'own', hints, before: beforePaying })}
+    ${picturesCard(req, p, { hints, before: beforePaying })}
     ${outputsView(p)}
     ${lookCard(p)}
     ${layersCard(p)}
@@ -585,22 +614,20 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
       </section>
       ${sc?.locked ? html`${layoutView(p, hints)}${textView(p)}` : ''}
       ${voiceCard(p, sc)}
-      ${sc && ['draft', 'error'].includes(p.status) && !waiting && p.script_status === 'done' ? html`<section class="card"><h2>Generate the video</h2>
+      ${sc && ['draft', 'error'].includes(p.status) && !waiting && p.script_status === 'done' ? html`<section class="card" id="generate"><h2>Generate the video</h2>
         <p>About <b>${usd(est.usd)}</b> on Cloudflare: ${est.images} first frame${est.images > 1 ? 's' : ''} (Nano Banana Pro, ${usd(production.RATES.image)} each) and ${est.seconds} s of video with its own sound (Seedance 2.0 Mini at 720p, ${usd(production.RATES.second)}/s; Cloudflare lists no extra charge for the sound; every shot is paid for at least ${shotlist.BILLED_MIN} s)${est.characters ? html`, and a voice of ${est.characters} characters (${p.voice_id}, inworld/tts-2, ${voiceCost(est.voiceUsd)})` : ''}. It renders at 1080×1920.
           This month: ${usd(spent)} of the ${usd(production.MONTHLY_CAP_USD)} cap.</p>
         ${beforePayingView(beforePaying, 'pictures')}
         <p>Two steps: the first frames now, <b>${usd(next.usd.pictures)}</b>; you see them here, then the clips, <b>${usd(next.usd.clips)}</b>, only after your yes.${kept ? ` ${kept} picture${kept > 1 ? 's' : ''} or clip${kept > 1 ? 's' : ''} from the last attempt ${kept > 1 ? 'are' : 'is'} kept and not paid again.` : ''}</p>
         ${retriesLine(p, { quiet: true })}
         ${!ready.generate ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>`
-        : !admin ? html`<p class="muted">Dumitru approves the spend and starts it.</p>`
-        : req.session.via !== 'own' ? html`<p class="muted">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
         : blocking.length ? html`<p class="muted">Fix the shot list first.</p>`
-        : html`<form method="post" action="/productions/${p.id}/generate" class="stack">
-            ${endClip.current() ? html`<label class="check"><input type="checkbox" name="end_clip" value="1" ${production.wantsEndClip(p) ? raw('checked') : ''}> Add the brand end clip (${endClip.current().duration} s, no extra charge)</label>
-              <input type="hidden" name="end_clip_box" value="1">` : ''}
+        : gen.decision.ok ? html`<form method="post" action="/productions/${p.id}/generate" class="stack">
+            ${endClipBox}
             <label class="check"><input type="checkbox" name="confirm" value="1" required> ${beforePaying.length ? html`Use anyway, with the ${beforePaying.length + hints.length} hints above: `
               : hints.length ? html`Use anyway, with the ${hints.length} layout hint${hints.length > 1 ? 's' : ''} above: ` : ''}I approve spending about ${usd(next.usd.pictures)} on the pictures from the Cloudflare credits</label>
-            <button class="primary">Make the pictures</button></form>`}
+            <button class="primary">Make the pictures · ${usd(next.usd.pictures)}</button>${approval.besideYes(gen)}</form>`
+        : approval.notYours(gen, { action: `/productions/${p.id}/generate`, extra: endClipBox, primary: true })}
         <p class="small muted">No automatic retries: a failed shot is reported, and a new attempt pays only for what did not come back.</p></section>` : ''}` : html`
       <section class="card"><h2>${p.kind === 'variant' ? 'The footage and the new words' : production.sourceLabel(p)}</h2>
         ${p.upload_source === 'original' ? html`<p class="small muted">The Radar save's own video, downloaded again${json(p.upload_meta, {}).watermark ? html`. <span class="warn-text">TikTok gave only the file with its watermark.</span>` : ' without the TikTok watermark'}. The words are the plan's, word for word.</p>` : ''}
@@ -612,7 +639,8 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
       ${overlay && ['upload', 'variant'].includes(p.kind) ? html`${layoutView(p, hints)}${textView(p)}` : ''}`}
     ${ad?.from === 'concept' ? conceptBrief(ad) : ad?.from === 'ad' ? adBrief(p, ad) : ad ? briefView(ad) : ''}
     ${(p.upload || json(p.outputs, []).some(o => ['video', 'footage', 'image'].includes(o.kind))) && p.upload_source !== 'character' && !busy ? swapPanel({ kind: 'piece', ref: p.id }, { open: false }) : ''}
-    <section class="card small muted">${attemptsView(p)}Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.approved_at ? ` · approved ${localTime(p.approved_at)}` : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
+    <section class="card small muted">${attemptsView(p)}Made ${localTime(p.created_at)}${p.auto ? ', written automatically when the save arrived' : ''}${p.finished_at ? ` · finished ${localTime(p.finished_at)}` : ''}${p.status === 'done' && p.kind === 'generate' ? ` · cost about ${usd(p.cost_usd)} at published rates (the real figure is in the Cloudflare dashboard)` : ''}.
+      ${approvedLine ? html`<br>${approvedLine}` : ''}
       ${admin && !busy ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this production and its files</button></form>` : ''}</section>
   `, { refresh: busy || production.variantsBusy(p.id) ? 5 : 0 }));
 });
@@ -642,11 +670,17 @@ productions.post('/radar/:id/adaptations/:n/original', requireUser, (req, res) =
   } catch (e) { back(res, `/radar/${Number(req.params.id)}`, e.message, true); }
 });
 
-productions.post('/productions/:id/generate', requireUser, requireAdmin, requireOwnLogin, (req, res) => {
+// The paid steps go through lib/approval.js: who may approve (Dumitru, or Alina within her limit), the record of who did,
+// and "Send to Dumitru" (ask=1, no tick: asking pays nothing).
+const sent = r => `Sent to Dumitru: ${r.price.what}, about ${usd(r.price.shown)}. He approves it from his Now.`;
+productions.post('/productions/:id/generate', requireUser, approval.requireApprover, requireOwnLogin, async (req, res) => {
   const id = Number(req.params.id);
-  if (req.body.confirm !== '1') return back(res, `/productions/${id}`, 'Tick the box to approve the spend.', true);
+  const asking = req.body.ask === '1';
+  if (!asking && req.body.confirm !== '1') return back(res, `/productions/${id}`, 'Tick the box to approve the spend.', true);
   try {
-    spawn(production.startGenerate(id, req.user.id, { endClip: endClipOf(req.body) }));
+    const r = await approval.act(req, 'production', id, 'generate', { endClip: endClipOf(req.body) }, { ask: asking });
+    if (r.asked) return back(res, `/productions/${id}#generate`, sent(r));
+    spawn(r.done);
     back(res, `/productions/${id}`, 'Started. The page updates by itself.');
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });
@@ -655,20 +689,41 @@ productions.post('/productions/:id/generate', requireUser, requireAdmin, require
 // on the pictures that were seen; "Redo these pictures" pays for new pictures, which wait for a yes again. JSON for a
 // fetch (as POST /productions/:id/look), else back to the page.
 const wantsJson = req => req.xhr || /application\/json/.test(req.get('accept') || '') || req.is('application/json');
-const stepRoute = (start, done) => (req, res) => {
+const stepRoute = (step, done) => async (req, res) => {
   const id = Number(req.params.id);
   const asJson = wantsJson(req);
+  const asking = String(req.body.ask) === '1';
   const no = message => (asJson ? res.status(400).json({ ok: false, error: message }) : back(res, `/productions/${id}#pictures`, message, true));
-  if (String(req.body.confirm) !== '1') return no('Tick the box to approve the spend.');
+  if (!asking && String(req.body.confirm) !== '1') return no('Tick the box to approve the spend.');
   try {
-    spawn(start(id, req.user.id));
+    const r = await approval.act(req, 'production', id, step, {}, { ask: asking });
+    if (r.asked) return asJson ? res.json({ ok: true, asked: r.asked.id, message: sent(r) }) : back(res, `/productions/${id}#pictures`, sent(r));
+    spawn(r.done);
     const p = production.get(id);
     if (asJson) return res.json({ ok: true, status: p.status, step: p.step, estimate_usd: p.estimate_usd, paid_usd: p.paid_usd || 0, message: done });
     back(res, `/productions/${id}`, done);
   } catch (e) { no(e.message); }
 };
-productions.post('/productions/:id/clips', requireUser, requireAdmin, requireOwnLogin, stepRoute(production.approveClips, 'Making the clips. The page updates by itself.'));
-productions.post('/productions/:id/pictures/redo', requireUser, requireAdmin, requireOwnLogin, stepRoute(production.redoPictures, 'Making new pictures. The page updates by itself.'));
+productions.post('/productions/:id/clips', requireUser, approval.requireApprover, requireOwnLogin, stepRoute('clips', 'Making the clips. The page updates by itself.'));
+productions.post('/productions/:id/pictures/redo', requireUser, approval.requireApprover, requireOwnLogin, stepRoute('redo', 'Making new pictures. The page updates by itself.'));
+
+// A request to Dumitru (lib/approval.js): his yes on the card on Now starts the same step, with his own password and the
+// tick; "Not now" (his) or "Withdraw the request" (whoever asked) closes it. Nothing is paid by either.
+productions.post('/approvals/:id/approve', requireUser, requireAdmin, requireOwnLogin, async (req, res) => {
+  if (String(req.body.confirm) !== '1') return back(res, '/#attention', 'Tick the box to approve the spend.', true);
+  try {
+    const r = await approval.approveRequest(Number(req.params.id), req);
+    spawn(r.done);
+    back(res, '/#attention', `Approved: ${r.price.title}, ${r.price.what}, about ${usd(r.price.shown)}. It is being made.`);
+  } catch (e) { back(res, '/#attention', e.message, true); }
+});
+productions.post('/approvals/:id/close', requireUser, approval.requireApprover, (req, res) => {
+  try {
+    const r = approval.closeRequest(Number(req.params.id), req.user);
+    const declined = r.asked_by !== req.user.id;
+    back(res, declined ? '/#attention' : approval.hrefOf(r), declined ? 'Not now: the request is closed. Nothing was paid.' : 'The request is withdrawn. Nothing was paid.');
+  } catch (e) { back(res, '/', e.message, true); }
+});
 productions.get('/productions/:id/pictures/:n', requireUser, (req, res) => {
   const file = production.pictureOf(production.get(req.params.id), req.params.n);
   if (!file || !fs.existsSync(file)) return res.status(404).end();
@@ -743,7 +798,7 @@ productions.post('/productions/:id/iterate', requireUser, async (req, res) => {
     spawn(production.runVariants(id, ids, { note: req.body.note }));
     const n = ids.length === 1 ? 'one variant' : `${ids.length} variants`;
     back(res, `/productions/${id}#iterate`, production.AXES[axis].free ? `Claude is writing ${n}. They render here at no charge; the page updates by itself.`
-      : `Claude is writing ${n} in new styles. Each becomes a shot list with its estimate, for Dumitru to approve.`);
+      : `Claude is writing ${n} in new styles. Each becomes a shot list with its estimate, approved on its own page.`);
   } catch (e) { back(res, `/productions/${id}#iterate`, e.message, true); }
 });
 

@@ -9,7 +9,8 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { json } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
-import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { requireUser, requireOwnLogin } from '../lib/auth.js';
+import * as approval from '../lib/approval.js';
 import * as production from '../lib/production.js';
 import * as statics from '../lib/statics.js';
 import * as reframe from '../lib/reframe.js';
@@ -236,20 +237,23 @@ adFormats.post('/productions/:id/static', requireUser, uploadPictures.any(), asy
   }
 });
 
-// "Generate the picture" or "Change this picture" for one slot (lib/pictures.js): paid, so only Dumitru, with his own
-// password, and with the box ticked. The form is saved first, so typed words are kept and the prompt reads them.
-adFormats.post('/productions/:id/static/generate', requireUser, requireAdmin, requireOwnLogin, uploadPictures.any(), async (req, res) => {
+// "Generate the picture" or "Change this picture" for one slot (lib/pictures.js): paid, so Dumitru, or Alina while the
+// static stays within her limit (lib/approval.js), each with their own password and the box ticked; above it, "Send to
+// Dumitru" (`ask`, no tick). The form is saved first, so typed words are kept and the prompt reads them.
+adFormats.post('/productions/:id/static/generate', requireUser, approval.requireApprover, requireOwnLogin, uploadPictures.any(), async (req, res) => {
   const id = Number(req.params.id);
   const files = req.files || [];
   const notes = [];
-  const [act, slot] = String(req.body.action || '').split(':');
+  const asking = Boolean(req.body.ask);
+  const [act, slot] = String(req.body.ask || req.body.action || '').split(':');
   const to = `/productions/${id}#picture-${Object.hasOwn(statics.SLOTS, slot) ? slot : 'main'}`;
   try {
     if (production.get(id)?.kind !== 'static') throw new Error('This static does not exist.');
     await saveForm(id, req, notes);
-    if (!confirmed(req.body, slot)) throw new Error(TICK);
+    if (!asking && !confirmed(req.body, slot)) throw new Error(TICK);
     const r = requestOf(req.body, slot, { edit: act === 'edit' });
-    const started = await pictures.start(id, [r], { userId: req.user.id });
+    const started = await approval.act(req, 'pictures', id, 'pictures', { count: 1, requests: [r] }, { ask: asking });
+    if (started.asked) return back(res, to, [...notes, `Sent to Dumitru: the picture, about ${approval.usd(started.price.shown)}. He approves it from his Now`].join('. '));
     spawn(started.done);
     back(res, to, [...notes, `${act === 'edit' ? 'Changing' : 'Generating'} the picture (${pictures.COST}). The page updates by itself`, ...pictures.notes(r.change || r.note)].join('. '));
   } catch (e) {

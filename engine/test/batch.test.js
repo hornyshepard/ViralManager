@@ -168,7 +168,11 @@ test('they start one after another, in the order ticked, and the one that would 
   assert.match(waiting[0].label, /^#\d+ .*: its pictures wait for a yes$/);
   assert.match(waiting[0].why, /^Look at them, then make the clips \(about \$\d+\.\d\d\), or redo the pictures\. Nothing more is paid until then\.$/);
   if (!f.ready.length) assert.equal(next.flowNext(f, true).label, `Look at the pictures · ${made.length}`);
-  assert.doesNotMatch(next.flowNext(f, false).why, /pictures wait for a yes/, 'the yes is Dumitru\'s');
+  // Alina gives that yes too while the piece stays within her limit (lib/approval.js, $3); with the limit off, Dumitru.
+  if (!f.ready.length) assert.match(next.flowNext(f, false).why, /pictures wait for a yes/, 'within her limit');
+  process.env.ENGINE_EDITOR_APPROVAL_USD = '0';
+  try { assert.doesNotMatch(next.flowNext(await next.contentFlow(), false).why, /pictures wait for a yes/, 'with the limit off, the yes is Dumitru\'s'); }
+  finally { delete process.env.ENGINE_EDITOR_APPROVAL_USD; }
   const held = order[t.fit];
   assert.equal(production.get(held).status, 'draft', 'it was not started');
   const job = batch.jobs().find(j => j.id === held);

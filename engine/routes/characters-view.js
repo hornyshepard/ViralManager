@@ -18,6 +18,7 @@ import { bin } from '../lib/videopack.js';
 import * as characters from '../lib/characters.js';
 import * as swap from '../lib/character-swap.js';
 import * as production from '../lib/production.js';
+import * as approval from '../lib/approval.js';
 
 // The page's own styles, versioned by the file's time so an edit is never hidden by the browser's cache.
 const CSS_FILE = path.join(ROOT, 'public', 'characters.css');
@@ -410,7 +411,6 @@ export function swapPage(req, s) {
   const est = s.route ? swap.estimateOf(s) : null;
   const ready = swap.readiness(s.route ? s : null);
   const admin = req.user?.role === 'admin';
-  const own = req.session?.via === 'own';
   const spent = production.monthSpent();
   const anchor = json(s.anchor, null);
   // a video with cuts is made in parts, one call each, and on the anchor route with a first frame for each part
@@ -424,14 +424,17 @@ export function swapPage(req, s) {
   const others = characters.ready().filter(x => x.id !== s.character_id);
   const again = s.source_kind !== 'upload';
   const srcQ = again ? `source=${s.source_kind}:${s.source_ref}` : '';
-  // The yes before money: Dumitru with his own password, the box ticked, the price on the button (routes/characters.js
-  // and lib/character-swap.js check all of it again).
-  const yes = ({ action, label, cost, setUp = ready, primary = true, id = '', extra = '', after = '' }) => (!admin ? html`<p class="sec">Dumitru approves the spend and makes it.</p>`
-    : !own ? html`<p class="sec">Approving a spend needs your own password: <a href="/account">set it</a>, then log in with it.</p>`
-    : !setUp.ok ? html`<p class="warn-text small">${setUp.reason}</p>`
-    : html`<form method="post" action="${action}" class="go" ${id ? raw(`id="${id}"`) : ''}>${extra}
+  // The yes before money: Dumitru, or Alina while the swap stays within her limit in all (lib/approval.js), with her own
+  // password, the box ticked, the price on the button; above it, "Send to Dumitru · $X" (routes/characters.js and
+  // lib/character-swap.js check all of it again).
+  const yes = ({ action, label, cost, step, setUp = ready, primary = true, id = '', extra = '', after = '', params = {} }) => {
+    const g = approval.gate(req, 'swap', s.id, step, params);
+    return !setUp.ok ? html`<p class="warn-text small">${setUp.reason}</p>`
+      : !g.decision.ok ? approval.notYours(g, { action, fields: params, primary, cls: 'go' })
+      : html`<form method="post" action="${action}" class="go" ${id ? raw(`id="${id}"`) : ''}>${extra}
         <label class="check"><input type="checkbox" name="confirm" value="1" required> I approve about ${usd(cost)} from the Cloudflare credits</label>
-        <div class="go-row"><button class="${primary ? 'primary' : ''}">${label} · ${usd(cost)}</button>${after}</div></form>`);
+        <div class="go-row"><button class="${primary ? 'primary' : ''}">${label} · ${usd(cost)}</button>${after}</div>${approval.besideYes(g)}</form>`;
+  };
   const month = html`<span class="month">This month: ${usd(spent)} of ${usd(production.MONTHLY_CAP_USD)}</span>${info('month', 'About the monthly limit', 'What production may spend this month, characters included. A cap of its own for the characters is not decided yet.')}`;
 
   // what Vetto understood, in three lines, then the route, the AI label and the price
@@ -460,7 +463,7 @@ export function swapPage(req, s) {
     ${plan.pose || plan.light || plan.framing ? html`<details class="more"><summary>More of what it read ${icon('chev', 's16')}</summary><dl class="dl small">
       ${plan.pose ? html`<dt>His first frame</dt><dd>${plan.pose}</dd>` : ''}${plan.framing ? html`<dt>Framing</dt><dd>${FRAMING[plan.framing] || plan.framing}</dd>` : ''}${plan.light ? html`<dt>Light</dt><dd>${plan.light}</dd>` : ''}</dl></details>` : ''}
     ${live ? html`${s.route === 'animate' && !anchor?.file ? html`<p class="sec">${many ? `First a frame with ${name} in it for each part (${parts.length}), for you to check` : `First a frame with ${name} in it, for you to check`}; the video is paid only after a second yes.</p>` : ''}
-      ${yes({ action: `/characters/swaps/${s.id}/make`, label: s.status === 'error' ? 'Try again' : 'Make it', cost: est.usd, id: 'make-go' })}
+      ${yes({ action: `/characters/swaps/${s.id}/make`, step: 'make', label: s.status === 'error' ? 'Try again' : 'Make it', cost: est.usd, id: 'make-go' })}
       <div class="go-meta"><span>If the service says no, nothing is charged.</span>${costTip('cost', est)}<span class="grow"></span>${month}</div>
       <div class="more-row">${rewrite()}${routeForm}</div>` : html`<p class="meta">${s.status === 'refused' ? 'Sent · the service said no, nothing was charged' : `Started · about ${usd(s.estimate_usd || est?.usd)}`}</p>`}
   </div>`;
@@ -503,9 +506,16 @@ export function swapPage(req, s) {
     } else if (s.status === 'anchor' && anchor) {
       // one first frame, or one for each part after each cut (?piece=k), each with its own "redo" (one picture, the others kept)
       const list = anchors.length > 1 ? anchors : [{ k: null, at: anchor.at }];
-      const redo = a => (admin && own && ready.ok ? html`<details class="more"><summary>Not him? A new first frame${a.k !== null ? ` for part ${a.k + 1}` : ''} ${icon('chev', 's16')}</summary>
-          <form method="post" action="/characters/swaps/${s.id}/anchor/redo" class="go">${a.k !== null ? html`<input type="hidden" name="piece" value="${a.k}">` : ''}<label class="check"><input type="checkbox" name="confirm" value="1" required> I approve about ${usd(swap.RATES.image)} for a new picture</label>
-            <div class="go-row"><button>Redo the anchor picture${a.k !== null ? ` of part ${a.k + 1}` : ''} · ${usd(swap.RATES.image)}</button></div></form></details>` : '');
+      // its yes as the others' (lib/approval.js): a request waiting, or a reason, shows once, under "Looks good"
+      const redo = a => {
+        const g = approval.gate(req, 'swap', s.id, 'anchor-redo', a.k !== null ? { piece: a.k } : {});
+        const ok = g.decision.ok && ready.ok;
+        if (!ok && (g.request || !g.decision.ask || !ready.ok)) return '';
+        return html`<details class="more"><summary>Not him? A new first frame${a.k !== null ? ` for part ${a.k + 1}` : ''} ${icon('chev', 's16')}</summary>
+          ${ok ? html`<form method="post" action="/characters/swaps/${s.id}/anchor/redo" class="go">${a.k !== null ? html`<input type="hidden" name="piece" value="${a.k}">` : ''}<label class="check"><input type="checkbox" name="confirm" value="1" required> I approve about ${usd(swap.RATES.image)} for a new picture</label>
+            <div class="go-row"><button>Redo the anchor picture${a.k !== null ? ` of part ${a.k + 1}` : ''} · ${usd(swap.RATES.image)}</button></div></form>`
+          : approval.notYours(g, { action: `/characters/swaps/${s.id}/anchor/redo`, fields: a.k !== null ? { piece: a.k } : {}, cls: 'go' })}</details>`;
+      };
       turns.push(vetto(html`<p class="say">${list.length > 1 ? `Here is ${name} in the first frame of each part, after each cut. Each part moves from its own picture, so check his face, his outfit, his size and the light.`
         : `Here is ${name} in the first frame. The video moves from this picture, so check his face, his outfit, his size and the light.`}</p>
         <div class="result">${list.map(a => { const q = a.k !== null ? `piece=${a.k}` : ''; return html`<div class="part">
@@ -513,7 +523,7 @@ export function swapPage(req, s) {
           <div class="compare"><figure><figcaption><b>Original</b> · ${a.at} s</figcaption>${media(s, 'frame', `The original frame${a.k !== null ? `, part ${a.k + 1}` : ''}`, { q })}</figure>
             <figure><figcaption>${face(s.character_id, { size: 20 })}<b>${name}</b></figcaption>${media(s, 'anchor', `The first frame with ${name}${a.k !== null ? `, part ${a.k + 1}` : ''}`, { q })}</figure></div>
           ${redo(a)}</div>`; })}
-        ${yes({ action: `/characters/swaps/${s.id}/anchor`, label: 'Looks good, make the video', cost: est?.usd || 0 })}</div>`));
+        ${yes({ action: `/characters/swaps/${s.id}/anchor`, step: 'anchor', label: 'Looks good, make the video', cost: est?.usd || 0 })}</div>`));
     } else if (s.status === 'done') {
       const qa = (checks?.checks || []);
       turns.push(vetto(html`<p class="say">${video ? 'Here he is, with the original sound.' : 'Here he is.'}</p>
@@ -551,7 +561,7 @@ export function swapPage(req, s) {
       <div class="put-title"><h1>Put a character in</h1>${swapChip(s)}</div><p>${name} in ${s.source_title || (video ? 'a video' : 'a photo')} · ${localTime(s.created_at)}</p></div>
     ${flash(req)}
     <ol class="thread">${turns}</ol>
-    ${paid}
+    ${paid}${calls.length && approval.historyOf('swap', s.id).length ? html`<p class="meta">${approval.historyLine('swap', s.id)}</p>` : ''}
   </div>`;
   const bgNow = swap.backgroundOf(s);
   const waiting = ['preparing', 'running'].includes(s.status) || bgNow.status === 'running' || (s.status === 'done' && video && !bgNow.check);
@@ -599,7 +609,7 @@ function realBackground(s, { name, yes, month }) {
         ${bg.error ? html`<p class="warn-text small">${bg.status === 'refused' ? '' : 'It stopped: '}${errorText(bg.error)}</p>` : ''}
         ${est.kept.original ? html`<p class="sec">The cut-out of the original is paid already and kept.</p>` : ''}
         ${!est.lines.length ? html`<p class="sec">Both cut-outs are kept: putting it together again is free.</p>` : ''}
-        ${yes({ action: `/characters/swaps/${s.id}/background`, label: 'Keep the real background', cost: est.usd, setUp: offer.ready, primary: false })}
+        ${yes({ action: `/characters/swaps/${s.id}/background`, step: 'background', label: 'Keep the real background', cost: est.usd, setUp: offer.ready, primary: false })}
         <div class="go-meta"><span>Still AI: his face and body.</span>${info('bg-cost', 'What it does and what it costs', html`<p>${WHAT}</p>${est.lines.length ? html`<dl class="cost-lines">${est.lines.map(l => html`<dt>${l.what}</dt><dd>${usd(l.usd)}</dd>`)}<dt class="total">Total</dt><dd class="total">${usd(est.usd)}</dd></dl>` : ''}
           <p class="meta">Then, free on this machine: the clean street, ${name} over it, the original sound, the checks. His colours are not relit to the street.</p>`)}<span class="grow"></span>${month}</div>
       </div>`;

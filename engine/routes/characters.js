@@ -13,7 +13,8 @@ import { Router } from 'express';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { all, json } from '../lib/db.js';
-import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { requireUser, requireOwnLogin } from '../lib/auth.js';
+import * as approval from '../lib/approval.js';
 import { spawn } from '../lib/jobs.js';
 import * as characters from '../lib/characters.js';
 import * as swap from '../lib/character-swap.js';
@@ -120,26 +121,24 @@ charactersRouter.post('/characters/swaps/:id/rewrite', requireUser, act((id, req
   spawn(swap.prepare(id, { prompt: req.body.prompt }));
   return 'Claude is writing the instructions again.';
 }));
-charactersRouter.post('/characters/swaps/:id/make', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {
-  confirmed(req);
-  spawn(swap.make(id, req.user.id));
-  return 'Making it. The page updates by itself.';
-}));
-charactersRouter.post('/characters/swaps/:id/anchor', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {
-  confirmed(req);
-  spawn(swap.approveAnchor(id, req.user.id));
-  return 'Making the video from the anchor picture. The page updates by itself.';
-}));
-charactersRouter.post('/characters/swaps/:id/anchor/redo', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {
-  confirmed(req);
-  spawn(swap.redoAnchor(id, req.user.id, { piece: req.body.piece ?? null }));
-  return 'Making a new anchor picture.';
-}));
-charactersRouter.post('/characters/swaps/:id/background', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {
-  confirmed(req);
-  spawn(swap.makeBackground(id, req.user.id));
-  return 'Keeping the real background. The page updates by itself.';
-}));
+// The paid steps (lib/approval.js): Dumitru, or Alina while the swap stays within her limit in all; above it, ask=1 sends
+// it to Dumitru (no tick: asking pays nothing). The character clips' cap is checked by each step itself.
+const paidStep = (step, done, paramsOf = () => ({})) => async (req, res) => {
+  const id = Number(req.params.id);
+  const asking = req.body?.ask === '1';
+  try {
+    if (!asking) confirmed(req);
+    const r = await approval.act(req, 'swap', id, step, paramsOf(req), { ask: asking });
+    if (r.asked) return backTo(res, id, `Sent to Dumitru: ${r.price.what}, about $${r.price.shown.toFixed(2)}. He approves it from his Now.`);
+    spawn(r.done);
+    backTo(res, id, done);
+  } catch (e) { backTo(res, id, e.message, true); }
+};
+const gated = [requireUser, approval.requireApprover, requireOwnLogin];
+charactersRouter.post('/characters/swaps/:id/make', ...gated, paidStep('make', 'Making it. The page updates by itself.'));
+charactersRouter.post('/characters/swaps/:id/anchor', ...gated, paidStep('anchor', 'Making the video from the anchor picture. The page updates by itself.'));
+charactersRouter.post('/characters/swaps/:id/anchor/redo', ...gated, paidStep('anchor-redo', 'Making a new anchor picture.', req => ({ piece: req.body.piece ?? null })));
+charactersRouter.post('/characters/swaps/:id/background', ...gated, paidStep('background', 'Keeping the real background. The page updates by itself.'));
 charactersRouter.post('/characters/swaps/:id/piece', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {

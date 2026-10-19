@@ -192,13 +192,14 @@ test('without Hypit or the Cloudflare key the button is off, with the reason; th
   assert.equal(pictures.batch(1).text, '1 slide × $0.14 = $0.14');
 });
 
-test('only Dumitru, with his own password and the box ticked, approves a picture; it fills the slot marked AI, and again replaces it and pays again', async () => {
+test('only an own password with the box ticked approves a picture; it fills the slot marked AI, and again replaces it and pays again', async () => {
   reset();
   const id = await statics.create({ headline: 'Dinner, decided', voucher: 10 });
   const r0 = await post(`/productions/${id}/static/generate`, { action: 'generate:main', gen_confirm_main: '1', headline: 'Dinner, decided' }, 2);
-  assert.equal(r0.status, 403, 'Alina cannot approve a spend');
+  assert.equal(r0.status, 403, 'not with the shared password');
   const alina = await get(`/productions/${id}`, 2);
-  assert.match(alina, /Dumitru approves the spend and starts it\./);
+  assert.match(alina, /Approving a spend needs your own password/);
+  assert.doesNotMatch(alina, /name="action" value="generate:main"/);
   const mine = await get(`/productions/${id}`);
   assert.match(mine, /I approve spending about \$0\.14 from the Cloudflare credits/);
   assert.match(mine, /name="action" value="generate:main"/);
@@ -345,4 +346,64 @@ test('a carousel slide gets its own picture, and "every empty slide" shows its t
   await started.done;
   slides = carousel.slidesOf(production.get(id));
   assert.equal(slides[2].generated.job, started.ids[0], 'it landed on the slide it was made for, now third');
+});
+
+// lib/approval.js (Dumitru, 15 Oct 2026): Alina approves a spend herself while the piece stays within her limit ($3, or
+// ENGINE_EDITOR_APPROVAL_USD); above it she sends it to Dumitru, and his yes on the card on Now makes it, once.
+test('Alina, with her own password: within her limit she approves a picture herself; over it, "Send to Dumitru", and his yes on Now makes it once', async () => {
+  reset();
+  run('DELETE FROM spend_approvals');
+  const { all } = await import('../lib/db.js');
+  await (await import('../lib/auth.js')).setPassword(2, 'alina-own-password');
+  const login = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=2&password=alina-own-password' });
+  cookies[2] = login.headers.get('set-cookie').split(';')[0];
+  const form = (u, fields, uid = 1) => fetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie: cookies[uid], 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() });
+  const id = await statics.create({ headline: 'Lunch, decided' });
+  const words = { headline: 'Lunch, decided' };
+
+  const page = await get(`/productions/${id}`, 2);
+  assert.match(page, /name="action" value="generate:main"/);
+  assert.match(page, /Generate the picture · \$0\.14/, 'the price on the button');
+  assert.match(page, /Within your \$3\.00: this piece comes to about \$0\.14 in all\./);
+  assert.match(msg(await post(`/productions/${id}/static/generate`, { action: 'generate:main', gen_confirm_main: '1', ...words }, 2)), /Generating the picture/);
+  await settled();
+  const [job] = pictures.jobsFor(id);
+  assert.equal(job.status, 'done', job.error);
+  assert.equal(job.approved_by, 2, 'approved by Alina');
+  const mine = one(`SELECT * FROM spend_approvals WHERE kind = 'pictures' AND ref = ?`, id);
+  assert.deepEqual([mine.approved_by, mine.usd, mine.total_usd, mine.asked_by], [2, 0.14, 0.14, null]);
+  assert.match(await get(`/productions/${id}`, 2), /Approved by Alina · \$0\.14/);
+
+  // Over her limit: the piece paid $0.14 already, so one more picture comes to $0.28.
+  process.env.ENGINE_EDITOR_APPROVAL_USD = '0.2';
+  try {
+    const over = await get(`/productions/${id}`, 2);
+    assert.match(over, /Send to Dumitru · \$0\.14/);
+    assert.match(over, /This piece comes to about \$0\.28 in all, over the \$0\.20 you approve yourself\./);
+    assert.doesNotMatch(over, /name="action" value="generate:main"/, 'no yes of her own');
+    assert.match(msg(await post(`/productions/${id}/static/generate`, { action: 'generate:main', gen_confirm_main: '1', ...words }, 2)), /over the \$0\.20 you approve yourself/);
+    const builds = fake.builds.length;
+    for (let k = 0; k < 2; k++) assert.match(msg(await post(`/productions/${id}/static/generate`, { ask: 'generate:main', gen_note_main: 'a salad bowl on a desk', ...words }, 2)), /^Sent to Dumitru: the picture, about \$0\.14/);
+    const open = all(`SELECT * FROM spend_requests WHERE kind = 'pictures' AND ref = ? AND status = 'open'`, id);
+    assert.equal(open.length, 1, 'asked twice, one request');
+    assert.deepEqual([open[0].asked_by, open[0].usd, open[0].total_usd], [2, 0.14, 0.28], 'who asked and the price');
+    assert.equal(fake.builds.length, builds, 'asking pays nothing');
+    assert.match(await get(`/productions/${id}`, 2), /Waiting for Dumitru<\/span><span class="small">\$0\.14 · asked by you/);
+
+    // Dumitru's Now: the card with the yes on it. Two clicks at once pay once.
+    const now = await get('/', 1);
+    assert.match(now, new RegExp(`Alina asks to make #${id} `));
+    assert.match(now, new RegExp(`action="/approvals/${open[0].id}/approve"`));
+    assert.doesNotMatch(await get('/', 2), /asks to make/, 'the card is Dumitru\'s');
+    assert.equal((await form(`/approvals/${open[0].id}/approve`, { confirm: '1' }, 2)).status, 403, 'Alina does not approve her own request');
+    const answers = await Promise.all([1, 2].map(() => form(`/approvals/${open[0].id}/approve`, { confirm: '1' })));
+    assert.deepEqual(answers.map(msg).map(m => (/^Approved/.test(m) ? 'yes' : /approved already/.test(m) ? 'again' : m)).sort(), ['again', 'yes']);
+    await settled();
+    assert.equal(fake.builds.length, builds + 1, 'paid once');
+    assert.match(fake.builds.at(-1).svml, /a salad bowl on a desk/, 'made as she asked');
+    const his = one(`SELECT * FROM spend_approvals WHERE kind = 'pictures' AND ref = ? ORDER BY id DESC LIMIT 1`, id);
+    assert.deepEqual([his.approved_by, his.asked_by, his.request_id], [1, 2, open[0].id]);
+    assert.doesNotMatch(await get('/', 1), new RegExp(`Alina asks to make #${id} `), 'the card is gone');
+    assert.match(await get('/productions'), /Approved this month: <b>Dumitru<\/b> \$0\.14 \(1 step\) · <b>Alina<\/b> \$0\.14 \(1 step\)/);
+  } finally { delete process.env.ENGINE_EDITOR_APPROVAL_USD; }
 });

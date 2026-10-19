@@ -215,7 +215,7 @@ test('the production page: the hints out in the open at both pay steps, each wit
   assert.match(gen, /<span class="meta">sources disagree: a test settles it<\/span>/);
   assert.match(gen, /<a href="\/api\/method\/note\/closing-frame">Open the note<\/a>/);
   assert.match(gen, /required> Use anyway, with the 3 hints above: I approve spending about \$/);
-  assert.match(gen, /<button class="primary">Make the pictures<\/button>/, 'still made with one tick');
+  assert.match(gen, /<button class="primary">Make the pictures · \$\d+\.\d\d<\/button>/, 'still made with one tick, the price on the button');
   assert.doesNotMatch(gen.match(/<div class="before-pay"[\s\S]*?<\/div><\/li><\/ul><\/div>/)[0].replace(/<div popover[\s\S]*?<\/div>/g, ''), /\b(must|rule|forbidden)\b/i);
 
   // Step B: the pictures wait for a yes; the same hints sit next to "make the clips".
@@ -225,7 +225,7 @@ test('the production page: the hints out in the open at both pay steps, each wit
   assert.match(pics, /<div class="before-pay" id="before-pay-clips">/);
   assert.match(pics, /popovertarget="why-clips-2"/);
   assert.match(pics, /required> Use anyway, with the 3 hints above: I approve spending about \$0\.72 on the clips/);
-  assert.match(pics, /<button class="primary">Looks good, make the clips<\/button>/);
+  assert.match(pics, /<button class="primary">Make the clips · \$\d+\.\d\d<\/button>/);
   run('DELETE FROM productions WHERE id = ?', id);
 });
 

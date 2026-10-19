@@ -8,7 +8,8 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
-import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { requireUser, requireOwnLogin } from '../lib/auth.js';
+import * as approval from '../lib/approval.js';
 import * as production from '../lib/production.js';
 import * as carousel from '../lib/carousel.js';
 import * as song from '../lib/song.js';
@@ -268,24 +269,27 @@ carousels.post('/productions/:id/carousel', requireUser, uploadPictures.any(), a
 });
 
 // "Generate the picture" or "Change this picture" for one slide, or a picture for every empty slide (lib/pictures.js):
-// paid, so only Dumitru, with his own password, and with the box ticked. The form is saved first, so typed words are
-// kept and each prompt reads its slide's words.
-carousels.post('/productions/:id/carousel/generate', requireUser, requireAdmin, requireOwnLogin, uploadPictures.any(), async (req, res) => {
+// paid, so Dumitru, or Alina while the carousel stays within her limit (lib/approval.js), each with their own password and
+// the box ticked; above it, "Send to Dumitru" (`ask`, no tick). The form is saved first, so typed words are kept and
+// each prompt reads its slide's words.
+carousels.post('/productions/:id/carousel/generate', requireUser, approval.requireApprover, requireOwnLogin, uploadPictures.any(), async (req, res) => {
   const id = Number(req.params.id);
   const files = req.files || [];
   const notes = [];
-  const [act, n] = String(req.body.action || '').split(':');
+  const asking = Boolean(req.body.ask);
+  const [act, n] = String(req.body.ask || req.body.action || '').split(':');
   const to = act === 'all' ? `/productions/${id}#generate-all` : `/productions/${id}#slide-${Number(n) + 1}`;
   try {
     if (production.get(id)?.kind !== 'carousel') throw new Error('This carousel does not exist.');
     await saveForm(id, req, notes);
-    if (!confirmed(req.body, act === 'all' ? 'all' : n)) throw new Error(TICK);
+    if (!asking && !confirmed(req.body, act === 'all' ? 'all' : n)) throw new Error(TICK);
     const fallback = { note: String(req.body.gen_note_all || '').trim() };
     const asked = act === 'all'
       ? emptyToGenerate(production.get(id)).map(i => ({ ...requestOf(req.body, i, { fallback }), branding: req.body.gen_branding_all || null }))
       : [requestOf(req.body, Number(n), { edit: act === 'edit' })];
     if (!asked.length) throw new Error('Every slide has its picture already.');
-    const started = await pictures.start(id, asked, { userId: req.user.id });
+    const started = await approval.act(req, 'pictures', id, 'pictures', { count: asked.length, requests: asked }, { ask: asking });
+    if (started.asked) return back(res, to, [...notes, `Sent to Dumitru: ${started.price.what}, about ${approval.usd(started.price.shown)}. He approves it from his Now`].join('. '));
     spawn(started.done);
     const what = act === 'all' ? `Generating ${pictures.batch(asked.length).text}` : `${act === 'edit' ? 'Changing' : 'Generating'} the picture (${pictures.COST})`;
     back(res, to, [...notes, `${what}. The page updates by itself`, ...new Set(asked.flatMap(r => pictures.notes(r.change || r.note)))].join('. '));

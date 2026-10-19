@@ -233,7 +233,7 @@ test('the retries line sits at the estimate of a new try and warns after two, wi
   const page = await get(`/productions/${id}`, 1);
   assert.match(page.text, /Retries on these shots: 2 \/ 2\./);
   assert.match(page.text, /suggests changing the plan/);
-  assert.match(page.text, /Redo these pictures/, 'the redo is still offered: the warning does not block');
+  assert.match(page.text, /Redo the pictures · \$/, 'the redo is still offered: the warning does not block');
   const fresh = add({ kind: 'generate', status: 'draft', title: 'Fresh', script: script(1), script_status: 'done', duration: 4 });
   assert.doesNotMatch((await get(`/productions/${fresh}`, 1)).text, /Retries on/, 'a first try shows no retries line');
   assert.match(String(routes.retriesLine({ ...piece(fresh), status: 'error' }, { quiet: true })), /Retries on this shot: 0 \/ 2/);

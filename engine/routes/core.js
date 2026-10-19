@@ -9,6 +9,7 @@ import * as accounts from '../lib/tiktok-accounts.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
 import { contentFlow, flowNext, goalOf, needsYou, daysText, POST_QUEUE } from '../lib/next.js';
+import * as approval from '../lib/approval.js';
 import * as posted from '../lib/posted.js';
 import * as numbers from '../lib/account-numbers.js';
 import { accountsToday, mediaOf } from '../lib/ideas.js';
@@ -149,7 +150,8 @@ core.get('/', requireUser, async (req, res) => {
     [f.toAdapt.length, 'to adapt', '/radar#adapt'],
     [f.waiting.length, f.waiting.length === 1 ? 'needs footage' : 'need footage', '/ideas?show=footage'],
     [f.toMake.length, 'ready to make', f.toMake[0]?.href || '/ideas'],
-    [f.drafts.list.length, `${admin ? 'to approve' : 'with Dumitru'}${f.drafts.list.length ? ` · ${usd(f.drafts.usd)}` : ''}`, '/productions#ready'],
+    // Alina approves a draft herself within her limit, or sends it to Dumitru (lib/approval.js); with the limit off, his.
+    [f.drafts.list.length, `${admin || f.editorLimit > 0 ? 'to approve' : 'with Dumitru'}${f.drafts.list.length ? ` · ${usd(f.drafts.usd)}` : ''}`, '/productions#ready'],
     [f.ready.length, 'ready to post', POST_QUEUE],
     [f.posted, 'posted', `${POST_QUEUE}#posted`],
   ];
@@ -175,7 +177,7 @@ core.get('/', requireUser, async (req, res) => {
             <span class="fb-glyph ${x.tone}">${icon(x.glyph)}</span>
             <div style="min-width:0"><div class="t"><b class="fb-clip" title="${x.name}">${x.name}</b><span class="pill ${x.tone}">${x.chip}</span></div>
               <p class="d fb-clip2" title="${x.why}">${x.what ? `${x.what[0].toUpperCase()}${x.what.slice(1)}. ` : ''}${x.why}${x.at ? html` <span class="when">· ${dayOf(x.at)}</span>` : ''}</p>
-              ${x.code ? html`<details><summary>Details</summary><code>${x.code}</code></details>` : ''}</div>
+              ${x.code ? html`<details><summary>Details</summary><code>${x.code}</code></details>` : ''}${x.ask ? approval.cardYes(x.ask, { own: req.session?.via === 'own' }) : ''}</div>
             <a class="button" href="${x.href}">${x.button}</a></li>`)}</ul>`
           : html`<div class="card fb-ok" role="status"><span class="fb-glyph">${icon('check')}</span><p>Nothing needs you.</p></div>`}
         </section>
@@ -186,6 +188,7 @@ core.get('/', requireUser, async (req, res) => {
           <div class="fb-sec-head"><h2 id="h-flow">In progress</h2></div>
           <ol class="card fb-pipe">${pipe.map(([n, label, href]) => html`<li class="${n ? '' : 'zero'}"><a href="${href}"><b>${n}</b><span>${label}</span>${icon('chev', true)}</a></li>`)}</ol>
         </section>
+        <p class="fb-quiet-link">${approval.monthLine(req.user, f.cap)}</p>
         ${tests ? html`<p class="fb-quiet-link"><a href="/sprints">Tests · ${tests.filter(s => s[1]).length} of ${tests.length}</a></p>` : ''}
       </aside>
     </div>

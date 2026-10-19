@@ -12,8 +12,8 @@
 //   picture keeps the place's own colours.
 // - "Change this picture" is Nano Banana Pro's edit: the current picture goes in as the first reference, with a short
 //   instruction, instead of a new picture. It costs the same.
-// Every picture is paid (production.RATES.image, about $0.14 at 2K): Dumitru approves each one (or one batch) with its
-// cost on the button, it counts toward the monthly cap (lib/spend.js), and it runs in the background, one at a time.
+// Every picture is paid (production.RATES.image, about $0.14 at 2K): Dumitru, or Alina while the piece stays within her
+// limit (lib/approval.js), approves each one (or one batch) with its cost on the button, it counts toward the monthly cap (lib/spend.js), and it runs in the background, one at a time.
 // The result fills the slot or slide, marked AI for good. Generating again replaces it and pays again.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -253,15 +253,12 @@ export const busy = id => activeFor(id).length > 0;
 export const lastFor = (id, target) => one('SELECT * FROM picture_jobs WHERE production_id = ? AND target = ? ORDER BY id DESC LIMIT 1', Number(id), String(target));
 const projectDir = jobId => path.join(production.HYPIT_DIR, 'productions', 'engine', `pic-${jobId}`);
 
-// Approves and starts one or more pictures for a static or a carousel. Each request is { target, note, ref, blob,
-// branding, change }: target is a static's slot name or a slide's index; `change` makes it an edit of the picture
-// there. All are checked first (the slot, readiness, BLOB's sheet, the cap for their total), then written as Hypit
-// projects with their references copied in, so later changes to the piece do not change what was approved.
-// Returns { ids, done } where done settles when all are made.
-export async function start(productionId, requests, { userId = null } = {}) {
+// Whether these pictures can be made now, before anything is paid or asked for (lib/approval.js checks a request to
+// Dumitru with it too): the piece, readiness, BLOB's sheet, each slot. Returns { p, specs }; throws in plain words.
+export function check(productionId, requests) {
   const p = production.get(productionId);
   if (!p || !['static', 'carousel'].includes(p.kind)) throw new Error('Pictures are generated for a static or a carousel.');
-  if (!requests.length) throw new Error('There is no picture to generate.');
+  if (!requests?.length) throw new Error('There is no picture to generate.');
   const ready = readiness();
   if (!ready.ok) throw new Error(ready.reason);
   if (requests.some(r => r.blob) && !ready.sheet) throw new Error('BLOB\'s reference sheet is missing: copy it to production/hypit/assets/blob-sheet.png, or untick BLOB.');
@@ -275,6 +272,16 @@ export async function start(productionId, requests, { userId = null } = {}) {
     if (r.change && (!spec.current || !fs.existsSync(inUploads(spec.current)))) throw new Error(`${spec.label} has no picture to change yet.`);
     return { ...spec, ...r, key: target };
   });
+  return { p, specs };
+}
+
+// Approves and starts one or more pictures for a static or a carousel. Each request is { target, note, ref, blob,
+// branding, change }: target is a static's slot name or a slide's index; `change` makes it an edit of the picture
+// there. All are checked first (the slot, readiness, BLOB's sheet, the cap for their total), then written as Hypit
+// projects with their references copied in, so later changes to the piece do not change what was approved.
+// Returns { ids, done } where done settles when all are made.
+export async function start(productionId, requests, { userId = null } = {}) {
+  const { p, specs } = check(productionId, requests);
   const each = rate();
   const total = Math.round(each * specs.length * 100) / 100;
   const spent = production.monthSpent();

@@ -38,7 +38,7 @@ export function videoAdForm(unitId, setId, i, a, piece) {
     ${brandingSelect(adVideo.brandingFor(a))}
     <select name="duration" aria-label="Length">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === 10 ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>Make the video ad</button>
-    <span class="muted">${modes.claude === 'demo' ? 'Demo mode: the shot list is a placeholder, at no cost.' : 'One Claude call writes the shot list.'} The video is generated only after Dumitru approves its estimate.</span></form>`;
+    <span class="muted">${modes.claude === 'demo' ? 'Demo mode: the shot list is a placeholder, at no cost.' : 'One Claude call writes the shot list.'} The video is generated only after a yes on its estimate.</span></form>`;
 }
 
 // On a finished piece's card (routes/units.js).

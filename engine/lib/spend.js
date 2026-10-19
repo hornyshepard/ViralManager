@@ -41,6 +41,15 @@ export function month() {
   return { total: r(p.made + p.charged + p.reserved + k.made + k.charged + o.made + o.charged), charged: r(p.charged + k.charged + o.charged), reserved: r(p.reserved) };
 }
 
+// What one generated piece has cost so far, whoever approved it, for the editor's limit (lib/approval.js), which is per
+// piece: what its builds gave back (`paid_usd`: the pictures, the clips, the pictures made again), and what a build that
+// gave nothing back may have been charged (kept in spent_builds once the piece went on, else still its own estimate).
+export function pieceSpent(p) {
+  if (p?.kind !== 'generate') return 0;
+  const kept = one(`SELECT COALESCE(SUM(usd), 0) AS usd FROM spent_builds WHERE production_id = ? AND outcome = 'failed'`, p.id).usd;
+  return Math.round((Number(p.paid_usd || 0) + kept + (mayBeCharged(p) ? Number(p.estimate_usd) || 0 : 0)) * 100) / 100;
+}
+
 // Before a production's row stops showing its last build (generated again, or deleted): keep what that build cost.
 // `deleting` also keeps what the earlier steps of a video in two steps paid, which a finished one counts in its cost.
 export function keep(p, { deleting = false } = {}) {

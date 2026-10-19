@@ -214,7 +214,11 @@ test('Now: one next step, "Needs you" with one action a row, the target and the 
 
   const a = await home(2);
   assert.match(a, /<h1>Hi, Alina\.<\/h1>/);
-  assert.match(a, /<span>with Dumitru · \$/);
+  // She approves a draft herself within her limit, or sends it to Dumitru (lib/approval.js); with the limit off, his.
+  assert.match(a, /<span>to approve · \$/);
+  assert.match(a, /<a href="\/productions#month">This month: \$\d+\.\d\d of \$\d+\.\d\d/, 'the month\'s spend, one quiet line');
+  process.env.ENGINE_EDITOR_APPROVAL_USD = '0';
+  try { assert.match(await home(2), /<span>with Dumitru · \$/); } finally { delete process.env.ENGINE_EDITOR_APPROVAL_USD; }
   assert.doesNotMatch(a, /Tests ·|Lock the test rules|ideas the panel is voting on/);
   assert.match(a, /id="attention"/);
 });
@@ -231,6 +235,17 @@ test('Now\'s rows: a failed TikTok pull first, the evening numbers at 21:00; the
   assert.equal(d[1].href, '/to-post/tonight');
   assert.deepEqual([d[5].name, d[5].why], ['#20 Grand Prix: convoy', 'Shot 1: 1.4s (min 1.5s)']);
   assert.deepEqual(next.needsYou(f, { admin: false }).map(x => x.kind), ['fix', 'material']);
+  // A piece within Alina's limit (lib/approval.js): its pictures' yes is hers too.
+  const mine = { ...f, attention: f.attention.map(x => (x.yes ? { ...x, editor: true } : x)) };
+  assert.deepEqual(next.needsYou(mine, { admin: false }).map(x => x.kind), ['waits', 'fix', 'material']);
+  assert.equal(next.flowNext({ ...mine, ready: [], footage: { clips: 0, sends: [] }, drafts: { list: [] }, toMake: [], waiting: [], toAdapt: [] }, false).label, 'Look at the pictures · 1');
+  // Her request ("Send to Dumitru"): a card on his Now, first, with the yes on it, in place of that piece's "pictures" row.
+  const ask = { id: 4, kind: 'production', ref: 9, step: 'clips', asked: 'Alina', askedAt: '2026-10-15 12:00:00', title: '#9 Van', what: 'the clips', button: 'Make the clips',
+    shown: 0.9, usd: 0.9, total: 4.18, href: '/productions/9#pictures' };
+  const withAsk = next.needsYou({ ...f, attention: f.attention.map(x => (x.yes ? { ...x, id: 9 } : x)), asks: [ask] }, { admin: true });
+  assert.deepEqual(withAsk.map(x => x.kind), ['ask', 'footage', 'cap', 'fix', 'material'], 'the card replaces the pictures row');
+  assert.deepEqual([withAsk[0].name, withAsk[0].why, withAsk[0].button], ['Alina asks to make #9 Van', 'The clips · $0.90 now, $4.18 for the piece in all.', 'Open']);
+  assert.deepEqual(next.needsYou({ ...f, asks: [ask] }, { admin: false }).map(x => x.kind), ['fix', 'material'], 'not on hers');
 });
 
 test('the target from today: downloads from 1 Oct, vouchers from 9 Oct; the one Now shows is a setting', async () => {

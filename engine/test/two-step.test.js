@@ -152,8 +152,8 @@ test('Generate makes the pictures only, and the piece waits for a yes with nothi
   const page = (await get(`/productions/${id}`)).text;
   assert.match(page, /<h2>The pictures<\/h2>/);
   assert.match(page, new RegExp(`src="/productions/${id}/pictures/1"`));
-  assert.match(page, /Looks good, make the clips/);
-  assert.match(page, /Redo these pictures/);
+  assert.match(page, new RegExp(`Make the clips · \\$${production.stepPlan(p).usd.clips.toFixed(2).replace('.', '\\.')}<`), 'the price on the button');
+  assert.match(page, /Redo the pictures · \$\d+\.\d\d</);
   assert.match(page, new RegExp(`Paid so far: <b>\\$${p.paid_usd.toFixed(2)}</b>`));
   assert.equal((await get(`/productions/${id}/pictures/1`)).status, 200);
   assert.equal((await get(`/productions/${id}/pictures/99`)).status, 404);
@@ -297,7 +297,7 @@ test('a video from before the two steps: a done one is left as it was; a failed 
   const done = Number(run(`INSERT INTO productions (kind, status, script, script_status, build_id, estimate_usd, cost_usd, outputs, approved_at)
     VALUES ('generate', 'done', ?, 'done', 'bld_20261005T100000000Z_OLD', 1.5, 1.5, '[]', CURRENT_TIMESTAMP)`, JSON.stringify(sc)).lastInsertRowid);
   const page = (await get(`/productions/${done}`)).text;
-  assert.doesNotMatch(page, /The pictures<\/h2>|Looks good, make the clips/);
+  assert.doesNotMatch(page, /The pictures<\/h2>|Make the clips · /);
   assert.equal(production.get(done).step, null);
 
   // A one-build video that failed at its last clip (as #25 did): its Source and Run are still on disk.
