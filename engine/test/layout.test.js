@@ -90,6 +90,20 @@ test('words over a face or over the team\'s picture; TikTok\'s buttons and botto
   assert.deepEqual(layout.check(layout.planOf({ layers: [{ ...right, box: { x: 80, y: 12, w: 18 } }] })), [], 'top right, above the buttons, is fine');
 });
 
+test('the captions of a voice are checked against faces too (frames put faces in the lower two thirds)', () => {
+  const spoken = [{ start: 0.5, end: 3, text: 'Forty minutes in the group chat.' }];
+  const plan = layout.planOf({ spoken });
+  const cap = plan.texts.find(t => t.kind === 'spoken');
+  assert.ok(cap && cap.box.top >= 62 && cap.box.bottom <= 74, `inside the spoken frame: ${JSON.stringify(cap?.box)}`);
+  assert.deepEqual(layout.check(plan), [], 'clear of TikTok\'s interface by itself');
+  const face = { box: { left: 35, top: 60, right: 65, bottom: 75 }, start: 0, end: 5, where: 'picture 1' };
+  const hit = layout.check(plan, { faces: [face] });
+  assert.deepEqual(hit.map(f => f.what), ['The captions of voice line 1 and a face in picture 1 overlap, 0.5-3 s.']);
+  assert.match(hit[0].fix, /^The spoken captions stay at 62-74% of the height/);
+  assert.deepEqual(layout.check(plan, { faces: [{ ...face, box: { left: 35, top: 25, right: 65, bottom: 45 } }] }), [], 'a face higher up is fine');
+  assert.deepEqual(layout.planOf({ spoken: [{ start: 1, end: 1, text: 'x' }] }).texts, [], 'a line with no time is left out');
+});
+
 test('a face found in a picture lands where the picture is drawn', () => {
   const full = { left: 0, top: 0, right: 100, bottom: 100 };
   assert.deepEqual(layout.placeFace({ x: 0.25, y: 0.25, w: 0.5, h: 0.25 }, { w: 1080, h: 1920 }, full), { left: 25, top: 25, right: 75, bottom: 50 });
