@@ -448,10 +448,13 @@ export function swapPage(req, s) {
   const routeForm = !plan || !video || !['ready', 'refused', 'error'].includes(s.status) ? '' : html`<details class="more"><summary>Change how ${icon('chev', 's16')}</summary>
     <form method="post" action="/characters/swaps/${s.id}/route" class="stack small">
       <label class="check"><input type="checkbox" name="real_person" value="1" ${s.real_person ? raw('checked') : ''}> A real person is in it</label>
-      ${s.real_person ? html`<label class="check"><input type="checkbox" name="prefer" value="replace" ${s.prefer === 'replace' ? raw('checked') : ''}> Without a first frame to check: Pruna replace, from his pictures (tighter moves, the face can drift)</label>` : ''}
+      ${s.real_person ? html`<label>Made with <select name="prefer">
+        <option value="" ${!s.prefer ? raw('selected') : ''}>Kling 3 Omni: edits the original video (recommended)</option>
+        <option value="animate" ${s.prefer === 'animate' ? raw('selected') : ''}>Pruna animate: a first frame to check, then the video moves it</option>
+        <option value="replace" ${s.prefer === 'replace' ? raw('selected') : ''}>Pruna replace: from his pictures (tighter moves, the face can drift)</option></select></label>` : ''}
       <button class="small">Change the route</button></form></details>`;
   const mismatch = !plan || !video ? '' : plan.real_person === false && s.real_person ? html`<p class="warn-text small">Claude reads no real person in it (a game or an animation?). If so, untick “A real person is in it” under Change how: Seedance then remakes it.</p>`
-    : plan.real_person === true && !s.real_person ? html`<p class="warn-text small">Claude reads a real person in it: Seedance refuses those. Tick “A real person is in it” under Change how to use Pruna.</p>` : '';
+    : plan.real_person === true && !s.real_person ? html`<p class="warn-text small">Claude reads a real person in it: Seedance refuses those. Tick “A real person is in it” under Change how to use Kling.</p>` : '';
   const planCard = (live) => html`<div class="card plan" id="plan">
     <ul class="said">${said.map(([ico, t]) => html`<li>${icon(ico)}<span>${t}</span></li>`)}</ul>
     ${plan.notes ? html`<p class="warn-text small">${plan.notes}</p>` : ''}${plan.fit ? html`<p class="warn-text small">${plan.fit}</p>` : ''}${mismatch}${live && prompt.long ? prompt.html : ''}
@@ -482,10 +485,10 @@ export function swapPage(req, s) {
     const live = ['ready', 'error'].includes(s.status);
     turns.push(vetto(html`<p class="say">Here is what I understood.</p>${planCard(live)}`));
     if (s.status === 'refused') {
-      const alt = s.suggest === 'animate' ? swap.estimate('animate', { duration: Number(meta.duration_kept) || 0 }) : null;
+      const alt = s.suggest === 'kling' ? swap.estimate('kling', { duration: Number(meta.duration_kept) || 0, cuts: json(s.cuts, []) || [] }) : null;
       turns.push(vetto(html`<div class="card refused" role="alert"><h3>${icon('alert')}The service said no</h3><div>${errorText(s.error)}</div><p>Nothing was charged.</p>
-        ${alt ? html`<div class="way"><b>Another way: Pruna, made for real people</b><span>The same video, with ${name} put in by Pruna instead. About ${usd(alt.usd)}, shown again before you make it.</span></div>
-          <div class="go-row"><form method="post" action="/characters/swaps/${s.id}/route"><input type="hidden" name="real_person" value="1"><button class="primary">Use Pruna instead</button></form>
+        ${alt ? html`<div class="way"><b>Another way: Kling, which takes videos of real people</b><span>The same video, with ${name} put in by Kling instead. About ${usd(alt.usd)}, shown again before you make it.</span></div>
+          <div class="go-row"><form method="post" action="/characters/swaps/${s.id}/route"><input type="hidden" name="real_person" value="1"><button class="primary">Use Kling instead</button></form>
           <a class="button" href="/characters/put?character=${s.character_id}">Pick another video</a></div>`
         : html`<div class="go-row">${rewrite('Ask for something else')}<a class="button" href="/characters/put?character=${s.character_id}">Pick another video</a></div>`}</div>`));
     } else if (s.status === 'error') {
