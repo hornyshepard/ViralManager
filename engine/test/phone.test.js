@@ -68,10 +68,11 @@ test('the edge of a field, a tick and a secondary button is a grey at 3:1 or mor
 test('44 px targets on a touch screen, the six of the UI analysis among them', () => {
   const style = rules(pub('style.css')).filter(r => touch(r.at));
   const has = (sel, prop) => style.some(r => (r.sel === sel || r.sel.split(', ').includes(sel)) && prop.test(r.body));
-  for (const sel of ['.seg a', '.sv-bar .button', 'details > summary', 'label.check']) assert.ok(has(sel, /min-height: 44px/), sel);
+  for (const sel of ['.seg a', 'details > summary', 'label.check']) assert.ok(has(sel, /min-height: 44px/), sel);
+  assert.ok(has('.sv-close, .av-close', /width: 44px; height: 44px/), 'the close button of a viewer');
   assert.ok(has('.chips a', /min-width: 44px/), '.chips a');
   assert.ok(has('.flash-x::after', /inset: -8px/), 'the toast\'s ×: 28 + 16');
-  assert.ok(rules(pub('style.css')).some(r => r.sel === '.toast button' && /min-height: 44px/.test(r.body)), 'a button in a toast: 44 px, on every screen');
+  assert.ok(!rules(pub('style.css')).some(r => r.sel === '.toast button' && /min-height/.test(r.body)), 'a button in a toast is a button: 40 px, 44 on a touch screen');
   assert.ok(has('.tbl td a:not(.button)::after', /inset: -13px -4px/), 'a link in a table');
   assert.ok(has('main input[type="checkbox"]:not(.ck input, .ck-demo, label input)', /width: 44px; height: 44px; margin: -13px -9px -13px -13px; border: 13px solid transparent/),
     'a tick on its own: 44 px, laid out as its 18 px box');

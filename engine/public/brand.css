@@ -31,7 +31,7 @@
 .bb-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .bb-head h3 { margin: 0 var(--s1) 0 0; font-size: var(--fs-lg); font-weight: 500; letter-spacing: 0; }
 
-.bb-head .bb-edit-btn { margin-left: auto; min-height: 32px; padding: 0 14px; font-size: var(--fs-sm); }
+.bb-head .bb-edit-btn { margin-left: auto; }
 .bb-text { display: grid; gap: var(--s2); max-width: 65ch; font-size: var(--fs-md); line-height: 1.55; }
 .bb-text p { margin: 0; }
 .bb-text[data-long] { max-height: calc(4 * 1.55em); overflow: hidden;
