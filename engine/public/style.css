@@ -32,7 +32,7 @@ pre { padding: var(--g2); white-space: pre-wrap; }
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .tnum { font-variant-numeric: tabular-nums; }
 /* "Skip to content": the first stop of the keyboard, hidden until it has focus */
-.skip { position: fixed; left: var(--g2); top: var(--g1); z-index: 100; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--g2);
+.skip { position: fixed; left: var(--g2); top: var(--g1); z-index: var(--z-skip); display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--g2);
   border-radius: var(--r-pill); background: var(--white); box-shadow: var(--shadow-pop); font: 500 14px/20px var(--font-body); color: var(--ink); text-decoration: none;
   translate: 0 -200%; }
 .skip:focus { translate: 0 0; }
@@ -46,7 +46,7 @@ body.app { min-height: 100vh; min-height: 100dvh; }
    bar) sits above it, never on it. Pages leave room for it at the end. */
 body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area-inset-bottom, 0px)); }
 /* the bar's glass sits on a pseudo-element: a backdrop-filter on .header itself would stop the menus' own blur from reaching the page */
-.header { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--line); }
+.header { position: sticky; top: 0; z-index: var(--z-bar); border-bottom: 1px solid var(--line); }
 .header::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--glass-bar);
   backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); }
 .topbar { height: var(--bar-h); padding: 0 clamp(16px, 3.4vw, 40px); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--g2); align-items: center; }
@@ -73,7 +73,7 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
    row (Dumitru's patterns, engine/scripts/tiles-gray.py), crossfading to the row under the pointer. With a mouse only,
    from 1024 px; fixed under the bar, so the page never moves. The words never sit on the art. */
 .dd { --x: 0px; --w: 400px; --h: 300px; --s: .97;
-  position: fixed; top: calc(var(--bar-h) - 6px); left: 0; z-index: 21; width: var(--w); height: var(--h);
+  position: fixed; top: calc(var(--bar-h) - 6px); left: 0; z-index: var(--z-preview); width: var(--w); height: var(--h);
   transform: translateX(var(--x)) scale(var(--s)); transform-origin: 50% 0; opacity: 0; pointer-events: none;
   border-radius: var(--r); background: var(--glass); box-shadow: var(--shadow-pop), var(--card-ring);
   backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); overflow: hidden;
@@ -138,7 +138,7 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
 .acct[open] > summary, .acct > summary:active { background: var(--hover); color: var(--ink); }
 .menu[open] .chev { transform: rotate(180deg); }
 /* a menu: light glass, 12 px corners, rows of 44 px or more */
-.menu-pop { position: absolute; right: 0; top: calc(100% + var(--g1)); z-index: 30; width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 32px));
+.menu-pop { position: absolute; right: 0; top: calc(100% + var(--g1)); z-index: var(--z-menu); width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 32px));
   display: flex; flex-direction: column; gap: 2px; padding: var(--g1); border-radius: var(--r); background: var(--glass); box-shadow: var(--shadow-pop), var(--card-ring);
   backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); animation: pop var(--dur-2) var(--ease-out); }
 .menu-pop a, .menu-pop button.link { display: flex; align-items: center; gap: 12px; min-height: 44px; width: 100%; padding: var(--g1) 12px; border-radius: var(--r-sm);
@@ -158,7 +158,7 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
 /* A bar that floats at the bottom of the screen (the next step, a selection's actions), above the phone bar:
    <div class="dock-bar" data-dock="next|select">. One at a time: a selection hides the next step (review of B, #3, #4).
    While one shows, toasts and the live note rise above it and the page leaves room for it. */
-.dock-bar { position: fixed; z-index: 29; left: 50%; translate: -50% 0; bottom: calc(var(--dock) + var(--g2) + env(safe-area-inset-bottom, 0px));
+.dock-bar { position: fixed; z-index: var(--z-dock); left: 50%; translate: -50% 0; bottom: calc(var(--dock) + var(--g2) + env(safe-area-inset-bottom, 0px));
   width: min(640px, calc(100vw - 32px)); min-height: 56px; display: flex; align-items: center; gap: var(--g2); padding: var(--g1) var(--g1) var(--g1) var(--g2);
   border-radius: var(--r-pill); background: oklch(100% 0 0 / .94); box-shadow: var(--shadow-pop), var(--card-ring);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); font: var(--t-14); }
@@ -346,10 +346,10 @@ main .count { display: inline-flex; align-items: center; font: var(--t-14); colo
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s4); }
 .chip, .chips a { display: inline-flex; align-items: center; gap: var(--g1); min-height: 32px; padding: 0 12px; border-radius: var(--r-pill); background: transparent; border: 1px solid transparent; text-decoration: none; font-size: var(--fs-sm);
   color: var(--muted); transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
-.chip.on, .chips a.on { background: var(--white); border-color: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.chip.on, .chips a.on { background: var(--white); border-color: transparent; color: var(--ink); box-shadow: var(--ring-inset-strong); }
 .chip .x { color: var(--muted); font-size: 16px; line-height: 1; }
 .pill { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 10px; border-radius: var(--r-pill); white-space: nowrap;
-  font: var(--t-12); background: var(--surface-2); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+  font: var(--t-12); background: var(--surface-2); color: var(--muted); box-shadow: var(--ring-inset); }
 a.pill { text-decoration: none; }
 .pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.bad { background: var(--bad-bg); color: var(--bad); } .pill.warn { background: var(--warn-bg); color: var(--warn); }
 .pill.tint { background: var(--tint); color: var(--tint-ink); }
@@ -555,6 +555,7 @@ button.primary, .button.primary { position: relative; isolation: isolate; min-he
   box-shadow: none;
   transition: transform var(--dur-3) var(--ease-out), box-shadow var(--dur-1) var(--ease-out); }
 button.primary:disabled { background: var(--line-strong); }
+/* ds-ok: inside the primary: the Spectrum canvas lies one layer under the white face (-1) */
 .primary > .lm { position: absolute; inset: 0; z-index: -2; border-radius: inherit; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .4s ease; }
 .primary > .lm.on { opacity: 1; }
 .primary > .lm canvas { position: absolute !important; inset: 0; width: 100% !important; height: 100% !important; display: block; border-radius: inherit; }
@@ -577,7 +578,7 @@ button.primary:disabled { background: var(--line-strong); }
    the bottom bar. They sit in one tray (.toast-tray, public/fx/toast.js) that stacks them, the working note at the bottom,
    so none covers another or the words under it. Without JavaScript each is fixed at the bottom by itself. Errors are
    not toasts: they stay in the page, with the technical part under "Details". */
-.toast-tray, .toast { position: fixed; z-index: 50; left: 0; right: 0; bottom: var(--float-bottom); }
+.toast-tray, .toast { position: fixed; z-index: var(--z-toast); left: 0; right: 0; bottom: var(--float-bottom); }
 .toast-tray { display: flex; flex-direction: column-reverse; align-items: center; gap: var(--g1); padding: 0 var(--g2); pointer-events: none; }
 .toast { margin: 0 auto; display: flex; align-items: center; gap: var(--g1);
   width: max-content; max-width: min(560px, calc(100vw - 32px)); min-height: 52px; padding: var(--g-half) var(--g2); border-radius: var(--r-pill);
@@ -622,7 +623,7 @@ form.busy button { opacity: .6; pointer-events: none; }
 .error-page .row { justify-content: center; margin-top: var(--s5); }
 .item-next { margin-top: auto; color: var(--ink); }
 .next-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); margin: 0 0 var(--s5); padding: var(--s3) var(--s3) var(--s3) var(--s5);
-  border-radius: var(--r-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+  border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--ring-inset); }
 .next-bar div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); min-width: 0; }
 .next-bar span { font-size: var(--fs-sm); color: var(--muted); }
 .next-bar span:first-child { color: var(--ink); font-weight: 500; }
@@ -657,7 +658,7 @@ form.busy button { opacity: .6; pointer-events: none; }
   background: linear-gradient(var(--veil), var(--veil)), var(--art-flow) var(--crop, 30% 40%) / 900% no-repeat, oklch(42% 0.02 265);
   box-shadow: inset 0 1px 0 oklch(100% 0 0 / .12); }
 .look-chip:nth-child(3n+2) { --crop: 70% 25%; } .look-chip:nth-child(3n+3) { --crop: 45% 80%; }
-.look-chip[data-stage="light"] { --veil: oklch(95% 0.01 80 / .78); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.look-chip[data-stage="light"] { --veil: oklch(95% 0.01 80 / .78); color: var(--ink); box-shadow: var(--ring-inset); }
 .look-chip:not(:has(kbd)) { padding-right: 14px; }
 .look-text { font-family: var(--lf, inherit); font-weight: var(--lw, 700); font-style: var(--ls, normal); text-transform: var(--lt, none); color: var(--lc, var(--white));
   -webkit-text-stroke: var(--lsw, 0) var(--lsc, transparent); paint-order: stroke fill; text-shadow: var(--lsh, none);
@@ -798,7 +799,7 @@ details.card[open] > summary { margin-bottom: var(--s4); }
 .doc-examples label { flex-direction: row; align-items: flex-start; gap: var(--s2); padding: 6px 10px; border-radius: var(--r-sm); background: var(--surface-2); }
 .doc-examples label > span { flex: none; padding-top: 7px; font-size: var(--fs-xs); color: var(--muted); width: 26px; }
 .doc-examples textarea { font-size: var(--fs-sm); }
-.save-bar { position: sticky; bottom: calc(var(--dock, 0px) + var(--g2)); z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s2) var(--s2) var(--s2) var(--s5);
+.save-bar { position: sticky; bottom: calc(var(--dock, 0px) + var(--g2)); z-index: var(--z-save); display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s2) var(--s2) var(--s2) var(--s5);
   border-radius: var(--r-pill); background: var(--glass); box-shadow: var(--shadow-pop); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   font-size: var(--fs-sm); color: var(--muted); }
 .fx form[data-dirty]:not(.dirty) .save-bar { opacity: 0; transform: translateY(12px); pointer-events: none; }
@@ -827,7 +828,7 @@ details.card[open] > summary { margin-bottom: var(--s4); }
 .a-keep h4 { margin: 0 0 6px; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
 .a-keep p { margin: 0; }
 .a-adapt { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s3); margin-bottom: var(--s5); }
-.a-adapt > div { position: relative; padding: var(--s4) var(--s5); border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--line); }
+.a-adapt > div { position: relative; padding: var(--s4) var(--s5); border-radius: var(--r); box-shadow: var(--ring-inset); }
 .a-adapt .a-n { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; font-size: var(--fs-xs); background: var(--sunken); }
 .a-more { border-top: 1px solid var(--line); padding: var(--s3) 0; }
 .a-more > summary { margin: 0; font-weight: 400; color: var(--muted); }
@@ -1017,7 +1018,7 @@ kbd.on { transform: translateY(1px); box-shadow: none; background: var(--sunken)
 
 /* a person's avatar: the initial on a neutral disc (identity by name and letter, never by colour; Option B) */
 .avatar-g { width: 28px; height: 28px; flex: none; border-radius: 50%; display: inline-grid; place-items: center;
-  background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line); font: 500 12px/1 var(--font-body); color: var(--ink); }
+  background: var(--sunken); box-shadow: var(--ring-inset); font: 500 12px/1 var(--font-body); color: var(--ink); }
 
 /* ---------------------------------------------------------------- /design */
 .ds h3 { margin-top: var(--s6); }
@@ -1029,7 +1030,7 @@ kbd.on { transform: translateY(1px); box-shadow: none; background: var(--sunken)
 .ds-tile.mono svg { height: 84px; }
 .ds-swatches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s3); }
 .ds-sw { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
-.ds-sw i { height: 64px; border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--line); margin-bottom: 6px; }
+.ds-sw i { height: 64px; border-radius: var(--r); box-shadow: var(--ring-inset); margin-bottom: 6px; }
 .ds-sw span { color: var(--muted); font-size: var(--fs-xs); }
 .ds-spectrum { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .ds-spectrum i { display: block; height: 44px; border-radius: var(--r-sm); filter: blur(.5px); }
@@ -1078,7 +1079,7 @@ kbd.on { transform: translateY(1px); box-shadow: none; background: var(--sunken)
 body.landing { background: var(--white); }
 main.l-main { max-width: none; margin: 0; padding: 0; }
 .l-main, .l-foot { --gutter: clamp(16px, 4.4vw, 64px); }
-.l-nav { position: fixed; z-index: 30; top: 0; left: 0; right: 0; height: 64px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+.l-nav { position: fixed; z-index: var(--z-menu); top: 0; left: 0; right: 0; height: 64px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
   padding: 0 clamp(16px, 4.4vw, 64px); transition: top .26s ease, left .26s ease, right .26s ease, background-color .26s ease, box-shadow .26s ease, border-color .26s ease;
   border: 1px solid transparent; border-radius: var(--r-pill); }
 .l-nav .logo svg { height: 26px; }
@@ -1096,7 +1097,7 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 .l-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s8); }
 .l-ghost { min-height: 46px; padding: 0 22px; background: oklch(100% 0 0 / .86); border-color: var(--line-strong); backdrop-filter: blur(8px); }
 .l-hero-art { max-width: 1360px; aspect-ratio: 16 / 8; margin: var(--s16) auto 0; border-radius: 24px; overflow: hidden; position: relative; background: var(--paper);
-  box-shadow: inset 0 0 0 1px var(--line); }
+  box-shadow: var(--ring-inset); }
 
 .l-about { padding: 130px var(--gutter); max-width: 1100px; margin: 0 auto; }
 .l-kicker { font-size: var(--fs-md); color: var(--muted); margin-bottom: var(--s6); }
@@ -1197,7 +1198,7 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 .seg a:focus-visible { outline-offset: -2px; }
 .seg .n { color: var(--muted); font-variant-numeric: tabular-nums; }
 .seg a[aria-current] .n { color: var(--tint-ink); }
-.seg.sticky { position: sticky; top: calc(var(--bar-h) + var(--g1)); z-index: 4; display: flex; width: max-content; margin-bottom: var(--g3); box-shadow: var(--card-ring);
+.seg.sticky { position: sticky; top: calc(var(--bar-h) + var(--g1)); z-index: var(--z-sticky); display: flex; width: max-content; margin-bottom: var(--g3); box-shadow: var(--card-ring);
   background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 @media (max-width: 767px) {
   .seg:has(.n):not(.sticky) { display: flex; width: 100%; border-radius: var(--r); }
@@ -1305,7 +1306,7 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
   .pt-table td, .pt-table td.num { padding: 0; border: 0; text-align: left; white-space: normal; }
   .pt-table th[scope=row] b { font: 500 16px/24px var(--font-body); }
   /* the filters open as a sheet at the thumb, above the bottom bar */
-  .pt-filters .menu-pop { position: fixed; left: var(--g2); right: var(--g2); top: auto; bottom: calc(var(--dock) + var(--g2) + env(safe-area-inset-bottom, 0px)); width: auto; max-width: none; z-index: 31; }
+  .pt-filters .menu-pop { position: fixed; left: var(--g2); right: var(--g2); top: auto; bottom: calc(var(--dock) + var(--g2) + env(safe-area-inset-bottom, 0px)); width: auto; max-width: none; z-index: var(--z-menu-top); }
   .pt-table td::before { content: attr(data-h); display: block; font: var(--t-12); color: var(--muted); }
   .pt-table td[data-h="Examples"] { grid-column: 1 / -1; }
 }
@@ -1362,7 +1363,7 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 /* ---------------------------------------------------------------- our characters: shared pieces (11 Oct 2026)
    face(), castChip() in lib/html.js; the chat thread and the side-by-side compare (public/fx/compare.js) of "Put a
    character in". Fred May and Frank Mey sound alike: a name always comes with the face and the look (PS2 / Real). */
-.face { position: relative; display: inline-block; width: 40px; height: 40px; flex: none; border-radius: 50%; overflow: hidden; background: var(--sunken); box-shadow: 0 0 0 1px var(--line); vertical-align: middle; }
+.face { position: relative; display: inline-block; width: 40px; height: 40px; flex: none; border-radius: 50%; overflow: hidden; background: var(--sunken); box-shadow: var(--card-ring); vertical-align: middle; }
 .face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; }
 .face.s20 { width: 20px; height: 20px; } .face.s24 { width: 24px; height: 24px; } .face.s28 { width: 28px; height: 28px; } .face.s56 { width: 56px; height: 56px; }
 .cmdk .opt .gl .face { width: 28px; height: 28px; }
@@ -1371,7 +1372,7 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 .dl .cast { margin: 0 var(--g1) var(--g-half) 0; }
 /* the cast chip: face, name, look; × takes him out where a page can */
 .cast { display: inline-flex; align-items: center; gap: var(--g1); max-width: 100%; min-height: 32px; padding: 0 var(--g1) 0 var(--g-half); border-radius: var(--r-pill);
-  background: var(--white); box-shadow: inset 0 0 0 1px var(--line-strong); font: 500 14px/20px var(--font-body); color: var(--ink); vertical-align: middle; }
+  background: var(--white); box-shadow: var(--ring-inset-strong); font: 500 14px/20px var(--font-body); color: var(--ink); vertical-align: middle; }
 .cast .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cast .nm:has(a) { overflow: visible; }
 .cast .nm a { display: block; overflow: hidden; text-overflow: ellipsis; color: inherit; text-decoration: none; }
@@ -1401,7 +1402,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 .opts { display: grid; gap: var(--g1); margin: 0; padding: 0; border: 0; min-width: 0; }
 .opts input { position: absolute; opacity: 0; pointer-events: none; }
 .opts label { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--g2); min-height: 56px; padding: var(--g1) var(--g2);
-  border-radius: var(--r); background: var(--white); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; color: var(--ink); font: var(--t-14);
+  border-radius: var(--r); background: var(--white); box-shadow: var(--ring-inset-strong); cursor: pointer; color: var(--ink); font: var(--t-14);
   transition: box-shadow var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out); }
 .opts input:checked + label { box-shadow: inset 0 0 0 1px var(--line-strong), var(--ring-selected); }
 .opts input:focus-visible + label { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
@@ -1453,7 +1454,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 @media (max-width: 767px) {
   body.focus { --dock: 0px; }
   body.focus .header, body.focus .tabbar { display: none; }
-  body.focus .focusbar { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: var(--g1);
+  body.focus .focusbar { position: sticky; top: 0; z-index: var(--z-bar); display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: var(--g1);
     height: 56px; padding: 0 var(--g1); background: var(--glass-bar); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid var(--line); }
   body.focus .focusbar b { font: 500 16px/24px var(--font-body); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   body.focus .focusbar .icon { width: 44px; min-height: 44px; padding: 0; }
@@ -1475,7 +1476,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   .topnav { display: none; }
   .topbar { grid-template-columns: auto minmax(0, 1fr) auto; }
   .search-btn { width: 44px; min-height: 44px; }
-  .tabbar { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  .tabbar { position: fixed; z-index: var(--z-menu); left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
     height: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px)); padding: 0 max(env(safe-area-inset-left, 0px), 4px) env(safe-area-inset-bottom, 0px) max(env(safe-area-inset-right, 0px), 4px);
     background: oklch(100% 0 0 / .92); border-top: 1px solid var(--line); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
   .tabbar a { position: relative; display: grid; align-content: center; justify-items: center; gap: var(--g-half); min-height: 44px; text-decoration: none;

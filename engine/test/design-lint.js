@@ -16,8 +16,8 @@ export const DS_OK_MAX = 10;
 // What each kind is, and what to use instead (the message of a failing test).
 export const KINDS = {
   color: 'a colour typed by hand: use a token of theme.css (--ink, --muted, --line, --line-field, --surface, --surface-2, --sunken, --tint, --ok/--warn/--bad…)',
-  shadow: 'a shadow typed by hand: use --shadow-1, --shadow-2, --shadow-pop, --card-ring, --focus or --ring-selected',
-  'z-index': 'a new layer: use one already in use (LAYERS); -1 to 2 are free inside a component',
+  shadow: 'a shadow typed by hand: use --shadow-1, --shadow-2, --shadow-pop, --card-ring, --ring-inset, --ring-inset-strong, --ring-tint, --focus or --ring-selected',
+  'z-index': 'a layer typed by hand: use one of theme.css (--z-sticky, --z-save, --z-note, --z-groups, --z-bar, --z-preview, --z-dock, --z-menu, --z-menu-top, --z-toast, --z-skip); -1 to 2 are free inside a component',
   radius: 'a corner off the system: --r (12 px), --r-sm (8 px), --r-pill or 50%',
   'font-size': 'a text size off the six: --t-12 / --t-14 / --t-16 / --t-20 / --t-28 / --t-40 (or --fs-*); clamp() only on the statements that have it',
   spacing: 'a space off the 8 px grid: --g1 8 · --g2 16 · --g3 24 · --g4 32… (4 px, --g-half, only inside a control)',
@@ -99,7 +99,7 @@ function colours(value) {
   for (const m of v.matchAll(/(?<![-\w])(black|white)(?![-\w])/gi)) found.push(m[1].toLowerCase());
   return found;
 }
-const SHADOW_TOKENS = /^var\(--(shadow-1|shadow-2|shadow-pop|card-ring|focus|ring-selected)\)$/;
+const SHADOW_TOKENS = /^var\(--(shadow-1|shadow-2|shadow-pop|card-ring|ring-inset|ring-inset-strong|ring-tint|focus|ring-selected)\)$/;
 const splitTop = (v, sep = ',') => { const out = []; let d = 0, s = 0; for (let i = 0; i < v.length; i++) { if (v[i] === '(') d++; else if (v[i] === ')') d--; else if (v[i] === sep && !d) { out.push(v.slice(s, i).trim()); s = i + 1; } } out.push(v.slice(s).trim()); return out; };
 const RADIUS_OK = /^(0|inherit|12px|8px|999px|50%|var\(--r(-sm|-pill|-lg|-xl|-card)?\))$/;
 const SIZES = new Set([12, 14, 16, 20, 28, 40]);
@@ -135,7 +135,7 @@ export function lintCss(src, file) {
       // black and white in a mask are alpha, not colour (mask-image, and the --fade-* stops a mask reads)
       if (!/^(mask-image|-webkit-mask-image|mask|-webkit-mask)$|^--[\w-]*(fade|mask)/.test(prop)) for (const c of colours(value)) add('color', line, c, r.sel);
       if (prop === 'box-shadow' && value !== 'none' && !splitTop(value).every(p => SHADOW_TOKENS.test(p))) add('shadow', line, value, r.sel);
-      if (prop === 'z-index' && !/^(auto|-1|0|1|2)$/.test(value)) add('z-index', line, value, r.sel);
+      if (prop === 'z-index' && !/^(auto|-1|0|1|2|var\(--z-[a-z-]+\))$/.test(value)) add('z-index', line, value, r.sel);
       if (/^border(-(top|bottom)-(left|right))?-radius$/.test(prop) && !value.split(/[\s/]+/).every(p => RADIUS_OK.test(p))) add('radius', line, value, r.sel);
       if (prop === 'font-size' && !SIZE_OK.test(value) && !(/^\d+px$/.test(value) && SIZES.has(parseInt(value, 10)))) add('font-size', line, value, r.sel);
       if (prop === 'font' && !/^(var\(--t-\d+\)|inherit|initial)$/.test(value)) {

@@ -29,7 +29,7 @@ test('one look: the four kinds carry the class, and none of them draws its own s
   assert.doesNotMatch(toast, /backdrop-filter|--glass/, 'no glass: the words under it never show through');
   assert.match(toast, /box-shadow: var\(--shadow-pop\), var\(--card-ring\)/);
   assert.match(toast, /border-radius: var\(--r-pill\)/);
-  assert.match(css.find(r => r.sel === '.toast-tray, .toast')?.body || '', /position: fixed; z-index: 50;[^}]*bottom: var\(--float-bottom\)/, 'one layer, above the bottom bar');
+  assert.match(css.find(r => r.sel === '.toast-tray, .toast')?.body || '', /position: fixed; z-index: var\(--z-toast\);[^}]*bottom: var\(--float-bottom\)/, 'one layer, above the bottom bar');
   assert.match(css.find(r => r.sel === '.toast-tray')?.body || '', /flex-direction: column-reverse/, 'stacked, the first one at the bottom');
   assert.match(css.find(r => r.sel === '.live-note')?.body || '', /order: -1/, 'the working note is always the lowest');
   assert.doesNotMatch(strip(pub('style.css')), /body:has\(> \.live-note[^{]*\{[^}]*bottom: calc/, 'no more rules that lift one message over another');

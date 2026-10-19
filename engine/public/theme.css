@@ -104,6 +104,20 @@
   --card-ring: 0 0 0 1px var(--line);
   --shadow-2: 0 1px 2px oklch(23.5% 0 0 / .04), 0 18px 40px -18px oklch(23.5% 0 0 / .18);
   --shadow-pop: 0 24px 56px -24px oklch(23.5% 0 0 / .30), 0 2px 8px oklch(23.5% 0 0 / .06);
+  --ring-inset: inset 0 0 0 1px var(--line);               /* a hairline just inside an edge: a chip, a thumb, a frame */
+  --ring-inset-strong: inset 0 0 0 1px var(--line-strong); /* the same, a step firmer: a chosen chip, a pressed edge */
+  /* layers: one ladder, lowest to highest. -1 to 2 are free inside a component; everything above uses a name from here. */
+  --z-sticky: 4;      /* a rail that holds under the bar: the contents of a long page */
+  --z-save: 5;        /* the save bar of a form */
+  --z-note: 6;        /* a note that opens over its neighbours */
+  --z-groups: 10;     /* the Brand brain's group bar on a phone */
+  --z-bar: 20;        /* the top bar, the focus bar */
+  --z-preview: 21;    /* the places' preview, just under the bar's menus */
+  --z-dock: 29;       /* the floating next-step bar */
+  --z-menu: 30;       /* menus, the bottom tab bar, the landing bar, the bar for several rows */
+  --z-menu-top: 31;   /* a menu opened as a sheet over the tab bar */
+  --z-toast: 50;      /* the tray of toasts */
+  --z-skip: 100;      /* "Skip to content" */
 
   /* motion: quick, decelerating, transform and opacity only. Motion explains a change; it never decorates.
      --dur-1 a press or a hover · --dur-2 a fade · --dur-3 a toast, a fold, a new row · --dur-4 a sheet or a panel ·
