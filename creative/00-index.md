@@ -27,12 +27,15 @@ Capture → Explain → Question → Create → Refine → Connect
 | | [create-script-frameworks](4-create/create-script-frameworks.md) | Four script shapes and when to use each. |
 | | [create-story-beats](4-create/create-story-beats.md) | Beats turn on "but" and "so"; write the last beat first. |
 | | [create-storytime](4-create/create-storytime.md) | A voice tells a 20 to 30 s story; FeedMe is the punchline, the CTA is advice. |
+| | [create-escalation](4-create/create-escalation.md) | Climb in steps from an exact first line, then turn on the hero's choice. |
+| | [create-role-ending](4-create/create-role-ending.md) | One ending: the hero gets a new role, and FeedMe is the tool of that role. |
 | | [create-formats](4-create/create-formats.md) | Three repeatable formats: talking object, "what happens if", listicle carousel. |
 | | [create-shot-list](4-create/create-shot-list.md) | Lock the capture, light, cast, scene and food, then one prompt per shot. |
 | | [create-shot-realism](4-create/create-shot-realism.md) | Write each shot so it looks filmed: one move, visible emotion, checks before money is spent. |
 | | [create-lines](4-create/create-lines.md) | Campaign lines, end cards and caption openers people repeat. |
 | | [create-language-qa](4-create/create-language-qa.md) | Banned phrases and punctuation, checked in code. |
 | | [create-claims](4-create/create-claims.md) | Only verified features. No fake people, quotes or numbers. |
+| | [create-ai-voice-facts](4-create/create-ai-voice-facts.md) | An AI character states facts, never its own experience. |
 | Refine | [refine-iterate](5-refine/refine-iterate.md) | Iterate ×5: change one element, keep what won. |
 | | [refine-fatigue](5-refine/refine-fatigue.md) | When a paid creative is tired, and what to do first. |
 | | [refine-budget](5-refine/refine-budget.md) | Small, reversible, approved budget moves. |

@@ -652,7 +652,8 @@ export async function layoutCheck(p) {
   let layers = [];
   try { layers = withLayerLooks(p, p.layers ? json(p.layers, []) || [] : plannedLayers(p, Number(p.kind === 'generate' ? sc.duration : duration))); } catch { layers = []; }
   const shots = p.kind === 'generate' ? (sc.shots || []).map(s => ({ start: s.start, end: s.end, usd: shotlist.billed(s) * RATES.second + RATES.image })) : [];
-  const plan = layout.planOf({ beats: words.beats, end: words.end, layers, shots, look: pieceLook(p) });
+  const spoken = p.kind === 'generate' && p.voice_id ? voice.linesOf(sc) : [];   // the captions of the voice, at the shot list's times
+  const plan = layout.planOf({ beats: words.beats, end: words.end, layers, shots, spoken, look: pieceLook(p) });
 
   const faces = [];
   if (layout.canFindFaces()) {

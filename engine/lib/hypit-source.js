@@ -25,7 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as characters from './characters.js';
 import { billed, compose, captureOf, lightOf, people, foods, MASCOT, SOUND_RULE } from './shots.js';
-import { cues, lineId, outputOf } from './voice.js';
+import { cues, lineId, outputOf, spokenText } from './voice.js';
 import { COLOURS } from './brandbook.js';
 import { FACES, LOOKS, DEFAULT_LOOK, isLook, lookOf, lookFor, look as lookNamed, svmlName, widthOf, layerFont, emojiRuns, hasEmoji } from './text-looks.js';
 
@@ -573,7 +573,7 @@ export function voiceSource(lines, voiceId) {
   <import as="text" from="@hypit/text@1"/>
   <import as="fish" from="@hypit/fishaudio-speech@1"/>
   <!-- ${lines.length} voice line${lines.length === 1 ? '' : 's'} in the preset voice ${esc(voiceId)} of inworld/tts-2 (Cloudflare). Written by the engine. -->
-${lines.map((l, i) => `  <text:Value id="${lineId(i + 1)}-words">${esc(l.text)}</text:Value>
+${lines.map((l, i) => `  <text:Value id="${lineId(i + 1)}-words">${esc(spokenText(l.text))}</text:Value>
   <fish:VoiceDesign id="${lineId(i + 1)}" speech={${lineId(i + 1)}-words}>inworld/tts-2 voice ${esc(voiceId)}</fish:VoiceDesign>`).join('\n')}
 </svml>
 `;

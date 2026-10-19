@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { FRAMES, CANVAS, wrap, layerFrame } from './hypit-source.js';
+import { CUE } from './voice.js';
 import { lookOf, look as lookNamed, widthOf } from './text-looks.js';
 import { bin } from './videopack.js';
 
@@ -44,10 +45,25 @@ export function textBox(text, frame, part, { padX = 0, padY = 0 } = {}) {
     top: r1(((cy - h / 2) / CANVAS.height) * 100), bottom: r1(((cy + h / 2) / CANVAS.height) * 100) };
 }
 
+// The widest group of words a spoken caption shows at once: the groups follow lib/voice.js cues (at most CUE.words words
+// and CUE.chars characters), split here from the line's text because the words' times exist only once the voice is made.
+function widestCue(text, look) {
+  const groups = [];
+  let cur = [];
+  for (const w of String(text || '').split(/\s+/).filter(Boolean)) {
+    if (cur.length && (cur.length >= CUE.words || [...cur, w].join(' ').length > CUE.chars)) { groups.push(cur.join(' ')); cur = []; }
+    cur.push(w);
+    if (/[.!?,;:]$/.test(w)) { groups.push(cur.join(' ')); cur = []; }
+  }
+  if (cur.length) groups.push(cur.join(' '));
+  return groups.reduce((a, g) => (widthOf(g, look.spoken.face) > widthOf(a, look.spoken.face) ? g : a), '');
+}
+
 // The plan of a piece: its words and pictures with their places and times, from what the Sources are written from.
 // `beats` and `end` are textLayers' (lib/hypit-source.js), `layers` the team's material, `shots` a shot list's shots
-// with their price (`usd`), `look` the piece's text look.
-export function planOf({ beats = [], end = null, layers = [], shots = [], look = 'tiktok-classic' } = {}) {
+// with their price (`usd`), `look` the piece's text look. `spoken` are the voice lines ({ text, start, end }) of a piece
+// with a voice: their captions sit in the fixed spoken frame (62-74% of the height), where the frames often put a face.
+export function planOf({ beats = [], end = null, layers = [], shots = [], spoken = [], look = 'tiktok-classic' } = {}) {
   const piece = lookOf(look);
   const texts = beats.map((b, i) => {
     const L = lookNamed(b.look ?? piece);
@@ -60,6 +76,11 @@ export function planOf({ beats = [], end = null, layers = [], shots = [], look =
     const [px, py] = String(E.box?.padding || '0 0').split(/\s+/).map(Number);
     texts.push({ label: 'the end line', kind: 'end', text: end.text, start: end.start, end: end.end, box: textBox(end.text, FRAMES.end, E, { padX: px || 0, padY: py || 0 }) });
   }
+  const L = lookNamed(piece);
+  spoken.forEach((v, i) => {
+    const cue = widestCue(v.text, L);
+    if (cue && v.end > v.start) texts.push({ label: `the captions of voice line ${i + 1}`, kind: 'spoken', text: v.text, start: v.start, end: v.end, box: textBox(cue, FRAMES.spoken, L.spoken) });
+  });
   const pictures = [];
   layers.forEach((l, i) => {
     const name = l.ref || `layer ${i + 1}`;
@@ -95,7 +116,9 @@ export function check(plan, { faces = [] } = {}) {
   for (const t of plan.texts) {
     const face = faces.find(f => together(t, f) >= MIN_OVERLAP && meets(t.box, f.box, SLACK));
     if (face) add('face', `${upper(t.label)} and a face in ${face.where || 'the picture'} overlap, ${secs(Math.max(t.start, face.start), Math.min(t.end, face.end))}.`,
-      t.kind === 'layer' ? 'Move the words, or the picture with the face.' : 'Move the words lower in the frame, or pick a moment or a picture where the face is elsewhere.');
+      t.kind === 'layer' ? 'Move the words, or the picture with the face.'
+        : t.kind === 'spoken' ? `The spoken captions stay at ${FRAMES.spoken.top}-${FRAMES.spoken.bottom}% of the height: put the face higher in that shot, or pick a moment or a picture where the face is elsewhere.`
+          : 'Move the words lower in the frame, or pick a moment or a picture where the face is elsewhere.');
     for (const p of unique(plan.pictures.filter(x => !x.full && x.label !== face?.where))) {
       if (together(t, p) >= MIN_OVERLAP && meets(t.box, p.box, SLACK)) {
         add('layer', `${upper(t.label)} and ${p.label} overlap, ${secs(Math.max(t.start, p.start), Math.min(t.end, p.end))}: the words cover part of the picture.`,
@@ -127,7 +150,7 @@ export function check(plan, { faces = [] } = {}) {
     i = j + 1;
   }
   const once = new Set();
-  for (const t of plan.texts.filter(x => x.kind !== 'layer')) {
+  for (const t of plan.texts.filter(x => x.kind !== 'layer' && x.kind !== 'spoken')) {
     for (const l of plan.texts.filter(x => x.kind === 'layer')) {
       const [a, b] = [said(t.text), said(l.text)];
       const [short, long] = a.length <= b.length ? [a, b] : [b, a];

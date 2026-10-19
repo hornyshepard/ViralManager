@@ -5,6 +5,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -154,6 +155,39 @@ test('the lines are placed without overlap, a voice too long stops, and the capt
   assert.equal(a.end, 0.85, 'a group stays 0.3 s after its last word');
   assert.equal(b.start, 1.1);
   assert.equal(voice.cues([{ words: at(['a', 'b.', 'c']) }])[0].end, 0.6, 'but never into the next group');
+});
+
+test('our own words are said the way they sound; the captions keep them as written', async () => {
+  assert.equal(voice.spokenText('Ask FeedMe, plz.'), 'Ask Feed Me, please.');
+  assert.equal(voice.spokenText("FeedMe's group order at feedmeplzthanks.com."), "Feed Me's group order at feed me please thanks dot com.");
+  assert.equal(voice.spokenText('Feed me now.'), 'Feed me now.', 'words already spaced stay as they are');
+  // A voice already made is used again when nothing is said differently; a line with one of our words is made again.
+  const oldKey = texts => crypto.createHash('sha1').update(JSON.stringify(['Ashley', texts])).digest('hex').slice(0, 16);
+  assert.equal(voice.keyOf('Ashley', [{ text: 'Big mistake.' }]), oldKey(['Big mistake.']));
+  assert.notEqual(voice.keyOf('Ashley', [{ text: 'Ask FeedMe.' }]), oldKey(['Ask FeedMe.']));
+  // The file's five spoken words ("You asked Feed Me chat.") give the four written ones their times.
+  const m = await voice.measure(tagged, 'You asked FeedMe chat.');
+  assert.equal(m.timing, 'measured');
+  assert.deepEqual(m.words.map(w => [w.text, w.start, w.end]), [[TAGS[0].w, TAGS[0].s, TAGS[0].e], [TAGS[1].w, TAGS[1].s, TAGS[1].e],
+    ['FeedMe', TAGS[2].s, TAGS[3].e], ['chat.', TAGS[4].s, TAGS[4].e]]);
+  const { svml } = src.voiceSource([{ text: 'Ask FeedMe.' }], 'Ashley');
+  assert.match(svml, /<text:Value id="line-1-words">Ask Feed Me\.<\/text:Value>/);
+});
+
+test('a voice line is cleaned in place, keeping its length; a file without sound is left as it came', async () => {
+  const f = path.join(dir, 'clean-me.mp3');
+  fs.copyFileSync(mp3('to-clean.mp3', 'sine=frequency=300', 1.5), f);
+  const before = fs.readFileSync(f);
+  assert.equal(await voice.cleanVoice(f), true);
+  assert.notDeepEqual(fs.readFileSync(f), before, 'the sound was filtered');
+  const seconds = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString());
+  assert.ok(Math.abs(seconds - 1.5) < 0.06, `same length (${seconds} s)`);
+  const silent = path.join(dir, 'picture-only.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=64x64:rate=10', '-t', '0.5', '-pix_fmt', 'yuv420p', silent]);
+  const kept = fs.readFileSync(silent);
+  assert.equal(await voice.cleanVoice(silent), false);
+  assert.deepEqual(fs.readFileSync(silent), kept);
+  assert.deepEqual(fs.readdirSync(dir).filter(x => x.startsWith('.clean-')), [], 'no temporary file is left');
 });
 
 test('the Sources: the voice build is Hypit\'s Voice Design; the video plays the lines and draws the word captions', async () => {
