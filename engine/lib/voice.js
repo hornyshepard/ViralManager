@@ -50,9 +50,22 @@ export const linesOf = script => (script?.voice || []).map(v => ({ start: Math.m
   .filter(v => v.text).sort((a, b) => a.start - b.start);
 export const characters = script => linesOf(script).reduce((n, l) => n + l.text.length, 0);
 export const cost = script => characters(script) * RATE;
-// Same lines in the same voice: the voice already made is used again.
-export const keyOf = (voiceId, lines) => crypto.createHash('sha1').update(JSON.stringify([voiceId, lines.map(l => l.text)])).digest('hex').slice(0, 16);
 export const wordsOf = text => clean(text).split(' ').filter(Boolean);
+
+// How the voice says our own words: voice models stumble on brand names written as one word (the AI UGC course,
+// method/notes/failures/failure-mispronounced-name.md). Only the text sent to the voice model changes, word by word;
+// the captions keep the written words, and `measure` joins the spoken words' times back to them. Method test 18 checks
+// the spelling on a real voice: change it here.
+export const PRONOUNCE = { feedme: 'Feed Me', plz: 'please', feedmeplzthanks: 'feed me please thanks', 'feedmeplzthanks.com': 'feed me please thanks dot com' };
+export function spokenWord(w) {
+  const m = /^([^\p{L}\p{N}]*)([\p{L}\p{N}.]*?)((?:['’]s)?)([^\p{L}\p{N}]*)$/u.exec(String(w));
+  const say = m && PRONOUNCE[m[2].toLowerCase()];
+  return say ? `${m[1]}${say}${m[3]}${m[4]}` : String(w);
+}
+export const spokenText = text => wordsOf(text).map(spokenWord).join(' ');
+
+// Same lines in the same voice: the voice already made is used again (a new way of saying a word makes it again).
+export const keyOf = (voiceId, lines) => crypto.createHash('sha1').update(JSON.stringify([voiceId, lines.map(l => spokenText(l.text))])).digest('hex').slice(0, 16);
 
 // ---------------------------------------------------------------- where the words fall
 const sh = (cmd, args) => new Promise((resolve, reject) => execFile(bin(cmd) || cmd, args, { timeout: 60000, maxBuffer: 8 * 1024 * 1024 },
@@ -106,17 +119,39 @@ export function spread(words, from, to) {
 }
 
 // One spoken line: { duration, words: [{ text, start, end }] from the start of its file, timing: measured | estimated }.
-// The words shown are the shot list's own; measured times are used when they match them one for one.
+// The words shown are the shot list's own; measured times are used when they match them one for one, a written word
+// said as several (PRONOUNCE) taking the span of all of them.
 export async function measure(file, text) {
   const { duration, comment } = await probeAudio(file);
   if (!duration) throw new Error('The voice came back without sound.');
   const words = wordsOf(text);
+  const said = words.map(w => wordsOf(spokenWord(w)).length);
   const tagged = taggedWords(comment);
-  if (tagged && tagged.length === words.length) {
-    return { duration: r2(duration), timing: 'measured', words: words.map((w, i) => ({ text: w, start: r2(tagged[i].s), end: r2(Math.min(duration, tagged[i].e)) })) };
+  if (tagged && tagged.length === said.reduce((a, n) => a + n, 0)) {
+    let k = 0;
+    return { duration: r2(duration), timing: 'measured', words: words.map((w, i) => {
+      const [first, last] = [tagged[k], tagged[k + said[i] - 1]];
+      k += said[i];
+      return { text: w, start: r2(first.s), end: r2(Math.min(duration, last.e)) };
+    }) };
   }
   const span = tagged ? { from: tagged[0].s, to: Math.min(duration, tagged.at(-1).e) } : await speechSpan(file, duration);
   return { duration: r2(duration), timing: 'estimated', words: spread(words, span.from, span.to) };
+}
+
+// A generated voice line, cleaned before it goes under the picture. The AI UGC course: the voice is what gives AI away
+// first, and the course runs its own voice through an equaliser and a compressor (method/notes/7-sound/clean-the-voice.md).
+// Gentle and fixed: the rumble under 80 Hz out, a little presence at 3 kHz, sharp "s" sounds softened, peaks evened out.
+// The video's loudness pass (lib/loudness.js) sets the level after. Timing and length do not change. Run after `measure`,
+// so the Provider's word timings are read from the file as it came. An ffmpeg error keeps the line as it came.
+export const VOICE_CLEAN = 'highpass=f=80,equalizer=f=3000:t=q:w=1:g=2,deesser=i=0.4,acompressor=threshold=-20dB:ratio=2.5:attack=5:release=80';
+export async function cleanVoice(file) {
+  const tmp = path.join(path.dirname(file), `.clean-${path.basename(file, path.extname(file))}.mp3`);
+  try {
+    await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', file, '-map', '0:a:0', '-map_metadata', '0', '-af', VOICE_CLEAN, '-c:a', 'libmp3lame', '-q:a', '2', tmp]);
+    fs.renameSync(tmp, file);
+    return true;
+  } catch { return false; } finally { fs.rmSync(tmp, { force: true }); }
 }
 
 // ---------------------------------------------------------------- the lines on the video's time
@@ -181,6 +216,7 @@ export async function make(p, script, { runner, project, uploadDir }) {
     const measured = [];
     for (const [i, f] of files.entries()) measured.push(await measure(path.join(uploadDir, f), lines[i].text));
     placed = place(lines, measured, Number(script.duration));
+    for (const f of files) await cleanVoice(path.join(uploadDir, f));
   } catch (e) {
     for (const f of files) fs.rmSync(path.join(uploadDir, f), { force: true });
     throw e;
