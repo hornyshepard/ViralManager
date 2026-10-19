@@ -68,9 +68,10 @@ test('the edge of a field, a tick and a secondary button is a grey at 3:1 or mor
 test('44 px targets on a touch screen, the six of the UI analysis among them', () => {
   const style = rules(pub('style.css')).filter(r => touch(r.at));
   const has = (sel, prop) => style.some(r => (r.sel === sel || r.sel.split(', ').includes(sel)) && prop.test(r.body));
-  for (const sel of ['.subnav.tabs a', '.sv-bar .button', '.look-toast button', 'details > summary', 'label.check']) assert.ok(has(sel, /min-height: 44px/), sel);
+  for (const sel of ['.subnav.tabs a', '.sv-bar .button', 'details > summary', 'label.check']) assert.ok(has(sel, /min-height: 44px/), sel);
   assert.ok(has('.chips a', /min-width: 44px/), '.chips a');
   assert.ok(has('.flash-x::after', /inset: -8px/), 'the toast\'s ×: 28 + 16');
+  assert.ok(rules(pub('style.css')).some(r => r.sel === '.toast button' && /min-height: 44px/.test(r.body)), 'a button in a toast: 44 px, on every screen');
   assert.ok(has('.tbl td a:not(.button)::after', /inset: -13px -4px/), 'a link in a table');
   assert.ok(has('main input[type="checkbox"]:not(.ck input, .ck-demo, label input)', /width: 44px; height: 44px; margin: -13px -9px -13px -13px; border: 13px solid transparent/),
     'a tick on its own: 44 px, laid out as its 18 px box');
@@ -89,11 +90,11 @@ test('a toast leaves by itself, numbers or not; it stays when it asks for someth
     'Labelling 3 saves, one at a time. Refresh in a minute.', 'Demo: the draft is posted. Link the post below.',
     'Making it for FeedMe. Claude is writing the words, then it renders. The page updates by itself.']) assert.equal(flashStays(t), true, t);
   const short = String(flash({ query: { ok: '#18 is for Alina.' } }));
-  assert.match(short, /^<div class="flash ok " role="status">#18 is for Alina\.<\/div>$/);
+  assert.match(short, /^<div class="flash ok toast" role="status">#18 is for Alina\.<\/div>$/);
   const asks = String(flash({ query: { ok: 'Added. Send them their personal link.' } }));
-  assert.match(asks, /class="flash ok stays"/);
+  assert.match(asks, /class="flash ok toast stays"/);
   assert.match(asks, /<button type="button" class="flash-x" aria-label="Close">×<\/button>/);
-  assert.match(String(flash({ query: { err: 'Not a TikTok link.' } })), /class="flash bad " role="alert"/, 'errors stay in the page');
+  assert.match(String(flash({ query: { err: 'Not a TikTok link.' } })), /class="flash bad" role="alert"/, 'errors stay in the page, and are not toasts');
 });
 
 test('the length select has its word on screen', () => {

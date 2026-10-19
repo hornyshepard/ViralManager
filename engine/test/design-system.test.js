@@ -91,11 +91,11 @@ test('the shared components: "i", a state chip, steps in words, Undo with a coun
   assert.match(steps, /<li class="done" ><span>Saved<\/span><span class="sr-only"> \(done\)<\/span><\/li>/);
   assert.match(steps, /<li class="now" aria-current="step"><span>Making<\/span><\/li><li class="" ><span>To post<\/span><\/li>/);
   const u = String(undoToast({ text: 'Archived #72', action: '/radar/72/restore', fields: { back: '/radar' } }));
-  assert.match(u, /^<div class="undo-toast" role="status" data-undo data-seconds="6">/);
+  assert.match(u, /^<div class="undo-toast toast" role="status" data-undo data-seconds="6">/);
   assert.match(u, /<form method="post" action="\/radar\/72\/restore"><input type="hidden" name="back" value="\/radar"><button class="quiet">Undo<\/button><\/form>/);
   const css = strip(pub('style.css'));
   assert.match(css, /\.undo-toast \.count \{[^}]*white-space: nowrap;/, '"6 s" never wraps');
-  assert.match(css, /@media \(max-width: 767px\) \{ \.undo-toast \{ left: var\(--g2\); right: var\(--g2\);/, 'full width on a phone');
+  assert.match(css, /@media \(max-width: 767px\) \{\s*\.toast \{ left: var\(--g2\); right: var\(--g2\);/, 'full width on a phone');
   assert.match(pub('fx/undo.js').slice(0, 300), /Source: .*\(MIT/);
 });
 
