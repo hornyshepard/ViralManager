@@ -8,7 +8,7 @@ import path from 'node:path';
 
 process.env.ENGINE_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-creative-'));
 const pb = await import('../lib/playbook.js');
-const { lint, words, scriptIssues, BANNED, DEAD_OPENERS, BAIT } = await import('../lib/copylint.js');
+const { lint, words, scriptIssues, experienceClaims, BANNED, DEAD_OPENERS, BAIT } = await import('../lib/copylint.js');
 const { requiredSample } = await import('../lib/evaluate.js');
 const shotlist = await import('../lib/shots.js');
 
@@ -78,6 +78,21 @@ test('script timing follows the budget', () => {
   assert.ok(late.some(x => x.startsWith('first on-screen text at 1.6s')));
   assert.ok(late.some(x => x.includes('words/s (max 2.5)')));
   assert.ok(late.some(x => x.startsWith('CTA:')));
+});
+
+test('an AI voice states facts, not its own experience', () => {
+  const claims = ['I love it.', 'My favourite app.', 'Honestly obsessed.', 'Finally got it.', 'Been wanting this for ages.', 'I use it every day.',
+    'It changed my life.', 'I saved so much.', 'The most interesting thing I own.', "Can't live without it."];
+  for (const c of claims) assert.equal(experienceClaims(c).length, 1, c);
+  for (const ok of ["I'm starving.", 'Everyone swipes, the group gets one order.', 'I saved you a seat.', 'The most interesting thing you can own.', 'I ordered pizza at 3 am.'])
+    assert.deepEqual(experienceClaims(ok), [], ok);
+  const sc = { duration: 10, beats: [{ start: 0.2, end: 3, text: 'Me: I love it' }], voice: [{ start: 0.3, end: 3, text: 'Finally got it.' }], caption: 'x', cta: 'Swipe together.' };
+  const flagged = scriptIssues(sc);
+  assert.ok(flagged.includes('voice line 1: own experience "finally got it": an AI voice states facts, not what it tried'), 'the voice is always checked');
+  assert.ok(!flagged.some(x => x.startsWith('beat 1: own experience')), 'on-screen words are checked only when the shot list casts generated people');
+  const cast = scriptIssues({ ...sc, locked: { cast: [{ name: 'Sam' }], scene: { place: 'a kitchen' } } });
+  assert.ok(cast.some(x => x.startsWith('beat 1: own experience')));
+  assert.ok(notes.find(n => n.id === 'create-ai-voice-facts')?.use.includes('script'), 'the note reaches the script prompt');
 });
 
 test('sample size per variant (95% confidence, 80% power)', () => {
