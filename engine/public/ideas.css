@@ -32,7 +32,7 @@
 
 /* the picture: a save's middle frame or a piece's, always the same box */
 .fb-frame { position: relative; display: block; aspect-ratio: 9 / 16; overflow: hidden; border-radius: var(--r); background: oklch(17.8% 0 0);
-  box-shadow: 0 0 0 1px var(--line); }
+  box-shadow: var(--card-ring); }
 .fb-frame > img, .fb-frame > video { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; border: 0; }
 /* the middle cell of the 4x3 sheet (240x426 cells, 4 px apart, 972x1286 in all), centred in the box */
 .fb-frame > img.cell { inset: auto; left: 50%; top: 50%; width: 405%; height: auto; transform: translate(-37.449%, -50%); object-fit: fill; }
@@ -40,7 +40,7 @@
 .fb-frame.none .fb-ico { width: 28px; height: 28px; stroke-width: 1.5; opacity: .7; }
 .fb-frame.sm { border-radius: var(--r-sm); }
 .fb-id { position: absolute; top: var(--g1); left: var(--g1); height: 24px; padding: 0 var(--g1); border-radius: var(--r-pill); background: oklch(100% 0 0 / .92);
-  box-shadow: 0 0 0 1px var(--line); font: var(--t-12); line-height: 24px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  box-shadow: var(--card-ring); font: var(--t-12); line-height: 24px; color: var(--ink); font-variant-numeric: tabular-nums; }
 
 /* Ideas: the picture, the title on two lines, one chip, where it came from */
 .fb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--g4) var(--g3); }
@@ -127,7 +127,7 @@
 .fb-sheet legend { font: 500 14px/20px var(--font-body); margin-bottom: var(--g1); padding: 0; }
 .fb-opts input { position: absolute; opacity: 0; pointer-events: none; }
 .fb-opts label { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--g2); align-items: center; min-height: 48px; padding: var(--g1) var(--g2);
-  border-radius: var(--r); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; font: var(--t-14); color: var(--ink); }
+  border-radius: var(--r); box-shadow: var(--ring-inset-strong); cursor: pointer; font: var(--t-14); color: var(--ink); }
 .fb-opts label:active { background: var(--surface-2); }
 .fb-opts input:checked + label { box-shadow: inset 0 0 0 2px var(--selected); background: var(--tint); }
 .fb-opts input:focus-visible + label { outline: 2px solid var(--selected); outline-offset: 2px; }

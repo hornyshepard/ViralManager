@@ -125,8 +125,7 @@ test('the detector: nothing that leaves the system grows (test/design-baseline.j
       + 'Keep the gain: npm run design:baseline --prefix engine, and commit test/design-baseline.json.';
     t.diagnostic(note);
   }
-  const layers = [...new Set(Object.values(base.counts['z-index'] || {}).flatMap(v => Object.keys(v)))].sort((a, b) => a - b).join(', ');
-  const lines = grew.flatMap(g => g.lines.map(f => `  ${f.file}:${f.line}  ${g.kind}  ${f.value}${f.sel ? `  (${f.sel.slice(0, 60)})` : ''}${g.was ? `  [${g.was} → ${g.is}: one of these is new]` : ''}\n    → ${lint.KINDS[g.kind].replace('LAYERS', layers)}`));
+  const lines = grew.flatMap(g => g.lines.map(f => `  ${f.file}:${f.line}  ${g.kind}  ${f.value}${f.sel ? `  (${f.sel.slice(0, 60)})` : ''}${g.was ? `  [${g.was} → ${g.is}: one of these is new]` : ''}\n    → ${lint.KINDS[g.kind]}`));
   assert.equal(grew.length, 0, `The design detector found ${grew.reduce((n, g) => n + g.is - g.was, 0)} new place(s) that leave the system of DESIGN.md:\n${lines.join('\n')}\n`
     + 'Fix them with the token or class named above. A deliberate exception: /* ds-ok: the reason */ on its line. A change to the system itself: '
     + 'npm run design:baseline --prefix engine, and say why in the PR.');
@@ -144,7 +143,7 @@ test('the detector catches what it should, and leaves the system alone (a probe)
 .chip-x { min-height: 28px; }
 .dark { background: var(--ink); }
 .f:focus-visible { outline: 2px solid var(--ink); }
-.ok { color: var(--ink); box-shadow: var(--shadow-1), var(--card-ring); z-index: 1; border-radius: var(--r) var(--r) 0 0; font: var(--t-14); padding: var(--g2) 4px 8px; animation: breathe 2s infinite; }
+.ok { color: var(--ink); box-shadow: var(--shadow-1), var(--card-ring), var(--ring-inset); z-index: var(--z-menu); border-radius: var(--r) var(--r) 0 0; font: var(--t-14); padding: var(--g2) 4px 8px; animation: breathe 2s infinite; }
 .mask { -webkit-mask-image: linear-gradient(#000, transparent); --fade-l: #000; }
 @media (hover: hover) and (pointer: fine) { .ok:hover { background: var(--hover); } }
 .tap { min-height: 24px; } .tap::after { content: ''; position: absolute; inset: -10px; }

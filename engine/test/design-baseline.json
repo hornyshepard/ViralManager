@@ -10,12 +10,12 @@
   "loop": 6,
   "phone-width": 0,
   "radius": 30,
-  "shadow": 56,
+  "shadow": 29,
   "small-target": 5,
   "spacing": 202,
-  "z-index": 16
+  "z-index": 0
  },
- "excused": 0,
+ "excused": 1,
  "counts": {
   "black-fill": {
    "public/style.css": {
@@ -229,13 +229,6 @@
    }
   },
   "shadow": {
-   "public/brand.css": {
-    "0 0 0 1px var(--line)": 2,
-    "inset 0 0 0 1px var(--bb-tint-line)": 5,
-    "inset 0 0 0 1px var(--line)": 3,
-    "inset 0 0 0 1px var(--line-strong)": 1,
-    "var(--shadow-pop), 0 0 0 1px var(--line)": 1
-   },
    "public/characters.css": {
     "0 0 0 1px var(--focus-ring), 0 0 0 4px oklch(48.3% 0.289 274.2 / .14)": 1,
     "inset 0 0 0 1.5px var(--line-strong)": 1,
@@ -245,10 +238,8 @@
     "var(--shadow-1), 0 0 0 1px var(--line-strong)": 1
    },
    "public/ideas.css": {
-    "0 0 0 1px var(--line)": 2,
     "0 0 0 1px var(--line), 0 12px 28px -16px oklch(23.5% 0 0 / .35)": 1,
     "0 0 0 2px var(--surface)": 1,
-    "inset 0 0 0 1px var(--line-strong)": 1,
     "inset 0 0 0 2px var(--selected)": 1
    },
    "public/library.css": {
@@ -257,11 +248,9 @@
    },
    "public/posting.css": {
     "0 0 0 var(--s4) var(--hover)": 1,
-    "inset 0 0 0 1px var(--line)": 1,
     "var(--ring-selected, 0 1px 2px oklch(23.5% 0 0 / .08), 0 0 0 1px var(--line))": 1
    },
    "public/style.css": {
-    "0 0 0 1px var(--line)": 1,
     "0 0 0 2px var(--white)": 1,
     "0 0 0 3px oklch(100% 0 0 / .14)": 1,
     "0 1px 0 oklch(100% 0 0 / .6) inset, var(--shadow-2)": 1,
@@ -270,10 +259,8 @@
     "inset 0 0 0 1.5px var(--line-field)": 1,
     "inset 0 0 0 1px oklch(0% 0 0 / .08)": 1,
     "inset 0 0 0 1px oklch(23.5% 0 0 / .06)": 1,
-    "inset 0 0 0 1px var(--line)": 7,
     "inset 0 0 0 1px var(--line), 0 30px 60px -30px oklch(23.5% 0 0 / .16)": 1,
     "inset 0 0 0 1px var(--line-field)": 1,
-    "inset 0 0 0 1px var(--line-strong)": 3,
     "inset 0 0 0 1px var(--line-strong), var(--ring-selected)": 1,
     "inset 0 1px 0 oklch(100% 0 0 / .12)": 1,
     "inset 0 1px 0 oklch(100% 0 0 / .12), 0 0 0 2px var(--surface), 0 0 0 3.5px var(--line-strong)": 1,
@@ -364,26 +351,6 @@
     "6px": 1
    }
   },
-  "z-index": {
-   "public/brand.css": {
-    "6": 1,
-    "10": 1
-   },
-   "public/posting.css": {
-    "30": 1
-   },
-   "public/style.css": {
-    "4": 1,
-    "5": 1,
-    "20": 2,
-    "21": 1,
-    "29": 1,
-    "30": 3,
-    "31": 1,
-    "50": 1,
-    "100": 1,
-    "-2": 1
-   }
-  }
+  "z-index": {}
  }
 }

@@ -38,7 +38,7 @@ test('.chip: 32 px (44 on a touch screen), the chosen one white with a ring, one
   const css = rules(read('public/style.css'));
   const body = sel => css.find(r => r.sel === sel)?.body || '';
   assert.match(body('.chip, .chips a'), /min-height: 32px/);
-  assert.match(body('.chip.on, .chips a.on'), /background: var\(--white\);[^}]*color: var\(--ink\);[^}]*inset 0 0 0 1px var\(--line-strong\)/);
+  assert.match(body('.chip.on, .chips a.on'), /background: var\(--white\);[^}]*color: var\(--ink\);[^}]*box-shadow: var\(--ring-inset-strong\)/);
   assert.ok(css.some(r => r.sel === '.seg a, .chip, .chips a' && /min-height: 44px/.test(r.body)), '44 px on a touch screen');
   assert.match(read('routes/patterns-view.js'), /<a class="chip on" href=/, 'a filter that is on, that removes itself');
 });
