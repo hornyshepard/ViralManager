@@ -190,7 +190,7 @@
     runAll(preparers, fresh);
     // A new message replaces the one showing; without one, the one showing stays until it leaves by itself.
     const flash = fresh.querySelector('.flash');
-    if (flash) main.querySelectorAll('.flash').forEach(f => f.remove());
+    if (flash) document.querySelectorAll('main .flash, .toast-tray .flash').forEach(f => f.remove());
     const a = anchor(), added = [];
     attrs(main, fresh);
     children(main, fresh, added);
@@ -212,7 +212,7 @@
 
   // ------------------------------------------------------------ the note at the bottom while Vetto works
   const note = document.createElement('div');
-  note.className = 'live-note';
+  note.className = 'live-note toast';
   note.setAttribute('role', 'status');
   note.hidden = true;
   note.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="t"></span><button type="button" class="link" hidden>Reload</button>';
@@ -220,7 +220,7 @@
   noteBtn.addEventListener('click', () => location.reload());
   let noteTimer = 0;
   const say = (text, { tone = 'work', reload = false, hideIn = 0 } = {}) => {
-    if (!note.isConnected) document.body.append(note);
+    if (!note.isConnected) { if (window.VettoToast) VettoToast.put(note); else document.body.append(note); }
     clearTimeout(noteTimer);
     noteText.textContent = text;
     note.dataset.tone = tone;

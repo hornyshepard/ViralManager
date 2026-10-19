@@ -19,7 +19,7 @@ const WORDMARK = brandSvg('wordmark.svg');
 const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
 
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
-const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'fx/compare.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
+const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/toast.js', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'fx/compare.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
 const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
@@ -404,6 +404,7 @@ ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , s
   <p class="none" role="status" hidden></p>
   <p class="foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></p>
 </dialog>` : ''}`}
+<script src="/static/fx/toast.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/swap.js?v=${ASSET_V}" defer></script>
 <script src="/static/app.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/cmdk.js?v=${ASSET_V}" defer></script>
@@ -432,7 +433,7 @@ export const stepBar = (steps, current, label = 'Steps') => html`<ol class="step
 // Undo, with the seconds counting down (after Watermelon timed-undo-action, MIT): a light toast at the bottom (full
 // width on a phone, above the bottom bar), the message, "6 s", and a real Undo button that posts to `action`. It
 // leaves by itself at 0 (public/fx/undo.js); without JavaScript it stays, and Undo still works.
-export const undoToast = ({ text, action, fields = {}, seconds = 6 }) => html`<div class="undo-toast" role="status" data-undo data-seconds="${Math.max(3, Math.min(30, Number(seconds) || 6))}">
+export const undoToast = ({ text, action, fields = {}, seconds = 6 }) => html`<div class="undo-toast toast" role="status" data-undo data-seconds="${Math.max(3, Math.min(30, Number(seconds) || 6))}">
   <span class="t">${text}</span><span class="count" aria-hidden="true"></span>
   <form method="post" action="${action}">${Object.entries(fields).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<button class="quiet">Undo</button></form></div>`;
 
@@ -534,5 +535,5 @@ export const flashStays = text => ASKS.test(String(text)) || String(text).trim()
 export function flash(req) {
   const m = req.query.ok ? ['ok', req.query.ok] : req.query.err ? ['bad', req.query.err] : null;
   const stays = m && m[0] === 'ok' && flashStays(m[1]);
-  return m ? html`<div class="flash ${m[0]} ${stays ? 'stays' : ''}" role="${m[0] === 'bad' ? 'alert' : 'status'}">${m[0] === 'bad' ? errorText(m[1]) : m[1]}${stays ? html`<button type="button" class="flash-x" aria-label="Close">×</button>` : ''}</div>` : '';
+  return m ? html`<div class="flash ${m[0]}${m[0] === 'ok' ? ' toast' : ''}${stays ? ' stays' : ''}" role="${m[0] === 'bad' ? 'alert' : 'status'}">${m[0] === 'bad' ? errorText(m[1]) : m[1]}${stays ? html`<button type="button" class="flash-x" aria-label="Close">×</button>` : ''}</div>` : '';
 }
