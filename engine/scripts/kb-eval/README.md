@@ -56,8 +56,9 @@ helped some (33%); vectors alone reached 41%.
 - **The judge is consistent.** 149 notes already graded in the batch were graded again in a different context: 83% got
   the same grade, all within one point, mean change -0.08.
 - **The judge is an LLM, and so is the winner.** An Opus judge may prefer what Sonnet picks. The blind sample of 40
-  pairs (`sample.json`, page "ADC Note Grading" for Dumitru) checks the judge against a person:
-  `node scripts/kb-eval.js agreement <grades.json>`. Pending at the time of the PR.
+  pairs (`sample.json`, page "Scorul notelor ADC" for Dumitru, all in Romanian: the task as the eval translated it for
+  `bm25-ro`, the note as it is in the base) checks the judge against a person: export the page's grades to a JSON file
+  ([{query, note, grade}]) and run `node scripts/kb-eval.js agreement` with that file. Pending at the time of the PR.
 - **Pooled.** nDCG is measured against the best notes any approach found, not the whole base.
 - **The real tasks are mostly meme videos**, because that is what the team made in October. Reach is lower with
   Claude (73 distinct notes over 25 tasks, against 112 for bm25): it keeps choosing the notes that fit these tasks
