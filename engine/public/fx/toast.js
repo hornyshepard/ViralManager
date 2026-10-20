@@ -26,8 +26,38 @@
     el.addEventListener('focusin', hold(true)); el.addEventListener('focusout', hold(false));
     later(4000);
   };
-  const take = el => { put(el); if (el.matches('.flash.ok')) keep(el); };
-  const sweep = () => document.querySelectorAll('.flash.ok.toast:not(.toast-tray > *), .undo-toast.toast:not(.toast-tray > *)').forEach(take);
+  // "Why? (optional)" after a no (whyToast() in lib/html.js): it stays until it is answered or closed, and it is sent in
+  // the background, so the page does not move. The address loses ?why= at once, so a live update or a reload does not
+  // ask again; a live update that brings the same one back is dropped. Without JavaScript the form posts as usual.
+  const why = el => {
+    if ([...document.querySelectorAll('.toast-tray > .why-toast')].some(x => x !== el && x.dataset.why === el.dataset.why)) { el.remove(); return; }
+    put(el);
+    const url = new URL(location.href);
+    if (url.searchParams.has('why')) { url.searchParams.delete('why'); history.replaceState(history.state, '', url); }
+    const form = el.querySelector('form');
+    el.querySelector('.why-x')?.addEventListener('click', () => leave(el));
+    el.addEventListener('keydown', e => { if (e.key === 'Escape') leave(el); });
+    form?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const data = new FormData(form);
+      if (e.submitter?.name) data.set(e.submitter.name, e.submitter.value);
+      if (!String(data.get('chip') || data.get('reason') || '').trim()) { leave(el); return; }
+      form.setAttribute('aria-busy', 'true');
+      try {
+        const res = await fetch(form.action, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Vetto-Why': '1' }, body: new URLSearchParams(data) });
+        const r = await res.json();
+        const t = document.createElement('span');
+        t.className = 't';
+        t.setAttribute('role', 'status');
+        t.textContent = r.text || 'Noted.';
+        el.replaceChildren(t);
+        el.classList.add('said');
+        setTimeout(() => leave(el), 2500);
+      } catch { form.removeAttribute('aria-busy'); form.submit(); }
+    });
+  };
+  const take = el => { if (el.matches('.why-toast')) { why(el); return; } put(el); if (el.matches('.flash.ok')) keep(el); };
+  const sweep = () => document.querySelectorAll('.flash.ok.toast:not(.toast-tray > *), .undo-toast.toast:not(.toast-tray > *), .why-toast.toast:not(.toast-tray > *)').forEach(take);
 
   window.VettoToast = { put, leave };
   sweep();

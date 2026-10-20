@@ -17,6 +17,8 @@ import * as originality from '../lib/originality.js';
 import * as adapt from '../lib/adapt.js';
 import { PLAN_USD } from '../lib/parts.js';
 import { spawn } from '../lib/jobs.js';
+import * as taste from '../lib/taste.js';
+import { askWhy } from './taste.js';
 
 export const ideasRouter = Router();
 
@@ -104,15 +106,20 @@ function ideasPage(req, res) {
 ideasRouter.get(['/ideas', '/units'], requireUser, ideasPage);
 
 // The older saves in one click, with Undo on the next page (lib/radar-archive.js: nothing is deleted).
+// Archiving them is one no for the batch (lib/taste.js), named by the first ones; Undo takes it back.
 ideasRouter.post('/ideas/archive-older', requireUser, (req, res) => {
   if (req.user.role !== 'admin') return res.redirect('/ideas?err=Only Dumitru archives saves from here.');
-  const ids = ideas.list().filter(r => r.older).map(r => r.id);
-  const done = shelf.archive(ids, req.user.id);
-  res.redirect(done.length ? `/ideas?undo=${done.join(',')}` : '/ideas?ok=Nothing to archive.');
+  const rows = ideas.list().filter(r => r.older);
+  const done = shelf.archive(rows.map(r => r.id), req.user.id);
+  const names = rows.filter(r => done.includes(r.id)).map(r => r.title).filter(Boolean);
+  const why = done.length ? taste.record({ kind: 'older_saves', refId: done[0], userId: req.user.id,
+    what: `${done.length === 1 ? '1 older save' : `${done.length} older saves`}${names.length ? `: ${names.slice(0, 3).join(' / ')}${names.length > 3 ? ' …' : ''}` : ''}` }) : null;
+  res.redirect(done.length ? askWhy(`/ideas?undo=${done.join(',')}`, why) : '/ideas?ok=Nothing to archive.');
 });
 ideasRouter.post('/ideas/restore', requireUser, (req, res) => {
   const ids = String(req.body?.ids || '').split(',').map(Number).filter(n => Number.isInteger(n) && n > 0);
   const done = shelf.restore(ids);
+  if (done.length) taste.withdraw('older_saves', ids[0]);
   res.redirect(`/ideas?ok=${encodeURIComponent(done.length === 1 ? '1 save is back.' : `${done.length} saves are back.`)}`);
 });
 
@@ -339,11 +346,18 @@ ideasRouter.get('/ideas/:id', requireUser, (req, res, next) => {
 // set is written. The account Make it would suggest goes with it, for the audience remix.
 const remixLimit = limit({ name: 'remix', max: 30, windowMs: 60 * 60 * 1000, message: 'Too many remixes this hour. Try again later.' });
 const backToRemix = (res, id, msg, bad = false) => res.redirect(`/ideas/${id}?tab=plan${msg ? `&${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}` : ''}#remix`);
+// "Try again" after a set is a no to that set (lib/taste.js): its note ("Not quite? Say what to change") is the why;
+// without one, the page asks "Why? (optional)".
 ideasRouter.post('/ideas/:id/remix', requireUser, remixLimit, (req, res) => {
   const id = Number(req.params.id);
   try {
     const account = ideas.accountsToday(req.user.id).find(r => r.suggested)?.account || null;
+    const before = remix.latest(id);
     spawn(remix.write(remix.start(id, req.user.id, { note: req.body?.note, accountId: account?.id })));
+    const titles = before?.status === 'done' ? before.remixes.map(x => x.title).filter(Boolean) : [];
+    const note = String(req.body?.note ?? '').trim();
+    const why = titles.length ? taste.record({ kind: 'remix', refId: id, userId: req.user.id, what: titles.join(' / '), reason: note }) : null;
+    if (why && !note) return res.redirect(askWhy(`/ideas/${id}?tab=plan#remix`, why));
     backToRemix(res, id);
   } catch (e) { backToRemix(res, id, e.message, true); }
 });

@@ -5,6 +5,8 @@
 // - what they wrote in the adaptation chat; Gate 1 yes and no, with the reason;
 // - the words they changed on carousels and statics, against what was proposed;
 // - the warnings they went past (the overrides table, when it exists);
+// - what they said no to, and why (the taste log, lib/taste.js): a suggestion dismissed, a save archived, a remix passed
+//   over…, with the one line of why they gave;
 // - what they posted, and how it did (metric_snapshots): a TikTok video linked to its piece, a post marked by hand or
 //   made outside Vetto (manual_posts, the daily log in lib/results-log.js), a test variant; with its account and its
 //   format when they are known. The posts with numbers, ranked by share rate, are the results.
@@ -12,6 +14,7 @@
 // "What we're learning"; proposals.suggest() turns it into rule changes a person can use or dismiss.
 import { one, all, json } from './db.js';
 import { postFormatStats, FORMAT_KIND } from './learnings.js';
+import * as taste from './taste.js';
 
 const KIND = { generate: 'AI footage', carousel: 'a carousel', static: 'a static', variant: 'variants' };
 const cut = (s, n = 70) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
@@ -89,8 +92,15 @@ export function collect({ limit = 6 } = {}) {
   // The results are ranked over the last 30 posts of each kind, not only the newest few.
   const pool = real(posts(Math.max(limit, 30)));
   return { developed: real(developed).slice(0, limit), saved: real(saved), asked: real(asked), gate: real(gate), edits: real(edits(limit)),
-    overrides: real(overrides(limit)), posted: pool.slice(0, limit), results: results(pool), pool };
+    overrides: real(overrides(limit)), posted: pool.slice(0, limit), results: results(pool), pool, saidNo: saidNo(limit) };
 }
+
+// What they said no to, and why (lib/taste.js), newest first: only the nos with a reason. Gate 1's own reasons stay in
+// its line. Each links to the thing when it still has a page (a deleted variant has none).
+const HREF = { radar_save: id => `/radar/${id}`, older_saves: () => '/radar?archived=1', remix: id => `/ideas/${id}`, pictures: id => `/productions/${id}`,
+  character_frame: id => `/characters/swaps/${id}` };
+const saidNo = limit => taste.recent({ limit, verdict: 'no' }).map(r => ({ href: r.ref_id && HREF[r.kind] ? HREF[r.kind](r.ref_id) : null,
+  reason: r.reason, kind: r.kind, text: taste.sentence(r) }));
 
 // The words a person changed: a carousel's slides against the adaptation's on-screen words, a static's headline
 // against the ad suggestion's hook it was made from.
@@ -123,11 +133,11 @@ function overrides(limit) {
 }
 
 // ---------------------------------------------------------------- for the prompts
-// The results come first, so a long chat never pushes them out of the 1,200 characters.
-const LINES = [['results', 'Their results, best share rate first'], ['developed', 'They developed'], ['saved', 'They saved from the chat'],
+// The results come first, so a long chat never pushes them out of the 1,200 characters; then what they said no to, and why.
+const LINES = [['results', 'Their results, best share rate first'], ['saidNo', 'What they said no to, and why'], ['developed', 'They developed'], ['saved', 'They saved from the chat'],
   ['asked', 'They wrote in the chat'], ['gate', 'Gate 1'], ['edits', 'They changed the words'], ['overrides', 'They went past warnings'],
   ['posted', 'They posted']];
-const strip = t => t.replace(/^(developed|saved the chat plan|wrote|posted|went past the) /, '');
+const strip = t => t.replace(/^(developed|saved the chat plan|wrote|posted|went past the|No to) /, '');
 export const MAX_CHARS = 1200;
 
 // "What the team chose recently", under 1,200 characters, or '' when there is nothing yet. Preference, not rule:
@@ -156,6 +166,12 @@ export function learning({ limit = 6 } = {}) {
   if (c.gate.length) {
     const no = c.gate.filter(g => !g.yes);
     out.push({ text: `Gate 1: ${c.gate.length - no.length} yes, ${no.length} no${no.some(g => g.reason) ? `. Why no: ${no.filter(g => g.reason).map(g => cut(g.reason, 50)).join('; ')}` : ''}.`, href: '/gates' });
+  }
+  // What they said no to, and why: the reasons they give most (once one comes back), then the newest ones.
+  if (c.saidNo.length) {
+    const often = taste.chips({ limit: 3 }).filter(x => x.n >= 2);
+    out.push({ text: `What you said no to, and why${often.length ? ` (most often: ${often.map(x => `"${cut(x.reason, 40)}" ${x.n} times`).join(', ')})` : ''}:`, href: null, head: true });
+    for (const x of c.saidNo.slice(0, 4)) out.push({ text: `${x.text}.`, href: x.href, no: true });
   }
   const best = c.pool.filter(p => p.n.rate !== null && p.n.views >= MIN_VIEWS).sort((a, b) => b.n.rate - a.n.rate)[0];
   if (best) out.push({ text: `Best share rate so far: "${best.name}" (${best.n.text}).`, href: best.href });

@@ -40,8 +40,9 @@ export const LEAD = 'Precedents, not rules: what we tried, on which pieces, and 
 const day = s => (s ? new Date(`${String(s).replace(' ', 'T')}${String(s).includes('Z') ? '' : 'Z'}`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
 const fmt = n => Number(n).toLocaleString('en');
 const groupParam = g => (view.GROUP_IDS.includes(String(g)) ? String(g) : '');
-const back = (res, msg, { bad = false, g = '', at = '' } = {}) =>
-  res.redirect(`/brand?${g ? `g=${g}&` : ''}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}${at}`);
+// why: the taste row of a no (lib/taste.js), so the page asks "Why? (optional)".
+const back = (res, msg, { bad = false, g = '', at = '', why = null } = {}) =>
+  res.redirect(`/brand?${g ? `g=${g}&` : ''}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}${why ? `&why=${Number(why)}` : ''}${at}`);
 const groupOfRule = id => { const r = id ? one('SELECT section, rule FROM brand_rules WHERE id = ?', Number(id)) : null; return r ? view.place(r.section, r.rule).group : ''; };
 // The page's own look and its small script (group switching, the strength menus, the "i" notes). Versioned per start.
 // To move into style.css with the visual system (vetto-design): the tint, the "i", the pill.
@@ -262,7 +263,7 @@ function learningCard(admin) {
   const { running, last } = proposals.suggestState();
   return html`<section class="bb-learning" id="learning">
     <h3>What we're learning</h3>
-    ${lines.length ? html`<ul class="plain small">${lines.map(l => html`<li>${l.href ? html`<a href="${l.href}">${l.text}</a>` : l.text}</li>`)}</ul>`
+    ${lines.length ? html`<ul class="plain small">${lines.map(l => html`<li>${l.head ? html`<b>${l.text}</b>` : l.href ? html`<a href="${l.href}">${l.text}</a>` : l.text}</li>`)}</ul>`
     : html`<p class="muted small">Nothing yet. It fills in as you develop, judge and post pieces.</p>`}
     ${admin ? html`<form method="post" action="/brand/suggest" class="row">
       <button ${running ? raw('disabled') : ''}>Suggest updates from our choices</button>
@@ -283,12 +284,12 @@ function reviewOrder(list, rules = all('SELECT * FROM brand_rules ORDER BY posit
 }
 // Where to go after a suggestion is decided: the one after it in Review (before: the order as it was), then the first
 // one left, or the entry when none is left.
-function afterDecided(res, msg, ruleId, decided = null, before = []) {
+function afterDecided(res, msg, ruleId, decided = null, before = [], why = null) {
   const rest = reviewOrder(proposals.pending());
   const at = before.findIndex(x => x.id === Number(decided));
   const next = rest.find(x => before.findIndex(y => y.id === x.id) > at) || rest[0];
-  if (next) return back(res, msg, { g: 'review', at: `#proposal-${next.id}` });
-  back(res, msg, { g: groupOfRule(ruleId), at: ruleId ? `#rule-${ruleId}` : '' });
+  if (next) return back(res, msg, { g: 'review', at: `#proposal-${next.id}`, why });
+  back(res, msg, { g: groupOfRule(ruleId), at: ruleId ? `#rule-${ruleId}` : '', why });
 }
 
 // ---------------------------------------------------------------- the page
@@ -426,8 +427,8 @@ brand.post('/brand/proposals/:id', requireUser, requireAdmin, (req, res, next) =
         : `Used. It is in the brand brain as an experiment (version ${r.version}).`, r.ruleId, p.id, before);
     }
     if (req.body.do === 'dismiss') {
-      proposals.dismiss(req.params.id, req.user.id);
-      return afterDecided(res, 'Dismissed.', p.rule_id, p.id, before);
+      const why = proposals.dismiss(req.params.id, req.user.id);
+      return afterDecided(res, 'Dismissed.', p.rule_id, p.id, before, why);
     }
     back(res, 'Choose Use, Edit or Dismiss.', { bad: true, g, at });
   } catch (e) { back(res, e.message, { bad: true, g, at }); }

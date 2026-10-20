@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ROOT } from './config.js';
 import { one, all } from './db.js';
 import * as characters from './characters.js';
+import * as taste from './taste.js';
 
 // The logo on the panel and drop pages: FeedMe's face as the app icon (public/feedme/app-icon.png; it is the logo, not
 // BLOB), unless a file is dropped in public/brand/ (logo.svg or logo.png). A drop page shows it only when ticked.
@@ -535,5 +536,27 @@ export const flashStays = text => ASKS.test(String(text)) || String(text).trim()
 export function flash(req) {
   const m = req.query.ok ? ['ok', req.query.ok] : req.query.err ? ['bad', req.query.err] : null;
   const stays = m && m[0] === 'ok' && flashStays(m[1]);
-  return m ? html`<div class="flash ${m[0]}${m[0] === 'ok' ? ' toast' : ''}${stays ? ' stays' : ''}" role="${m[0] === 'bad' ? 'alert' : 'status'}">${m[0] === 'bad' ? errorText(m[1]) : m[1]}${stays ? html`<button type="button" class="flash-x" aria-label="Close">×</button>` : ''}</div>` : '';
+  return html`${m ? html`<div class="flash ${m[0]}${m[0] === 'ok' ? ' toast' : ''}${stays ? ' stays' : ''}" role="${m[0] === 'bad' ? 'alert' : 'status'}">${m[0] === 'bad' ? errorText(m[1]) : m[1]}${stays ? html`<button type="button" class="flash-x" aria-label="Close">×</button>` : ''}</div>` : ''}${whyToast(req)}`;
+}
+
+// "Why? (optional)", after a no (lib/taste.js, the taste log). The no is already done; one line of why, or one tap on a
+// reason the team gave before, teaches Vetto the team's taste. It never blocks: ignored or closed, nothing is lost.
+// The route that said no adds ?why=<its taste row> to its answer (routes/taste.js askWhy); only the person who said no
+// sees it, and only while the row has no reason. The chips are the team's own most-used reasons, once there are some.
+export function whyToast(req) {
+  const r = taste.get(req.query?.why);
+  if (!r || r.reason || !req.user || (r.user_id !== null && r.user_id !== req.user.id)) return '';
+  const back = new URL(req.originalUrl || req.url || '/', 'http://x');
+  back.searchParams.delete('why');
+  const chips = taste.chips({ kind: r.kind });
+  return html`<div class="why-toast toast" role="group" aria-label="Why no? Optional" id="why-${r.id}" data-why="${r.id}">
+    <form method="post" action="/taste/${r.id}" class="why-form">
+      <input type="hidden" name="back" value="${back.pathname}${back.search}">
+      <label class="why-line"><span class="why-q">Why? <span class="muted">(optional)</span></span>
+        <input name="reason" maxlength="${taste.REASON_MAX}" autocomplete="off" enterkeyhint="send" placeholder="In a few words"></label>
+      <button class="small">Save</button>
+      ${chips.length ? html`<div class="why-chips">${chips.map(c => html`<button class="chip" name="chip" value="${c.reason}">${c.reason}</button>`)}</div>` : ''}
+    </form>
+    <button type="button" class="quiet icon why-x" aria-label="Close, without a reason">${icon('x', 's16')}</button>
+  </div>`;
 }

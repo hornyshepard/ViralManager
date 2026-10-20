@@ -19,6 +19,8 @@ import * as characters from '../lib/characters.js';
 import * as swap from '../lib/character-swap.js';
 import * as production from '../lib/production.js';
 import * as view from './characters-view.js';
+import * as taste from '../lib/taste.js';
+import { askWhy } from './taste.js';
 
 export { swapPanel } from './characters-view.js';
 export const charactersRouter = Router();
@@ -130,11 +132,20 @@ charactersRouter.post('/characters/swaps/:id/anchor', requireUser, requireAdmin,
   spawn(swap.approveAnchor(id, req.user.id));
   return 'Making the video from the anchor picture. The page updates by itself.';
 }));
-charactersRouter.post('/characters/swaps/:id/anchor/redo', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {
-  confirmed(req);
-  spawn(swap.redoAnchor(id, req.user.id, { piece: req.body.piece ?? null }));
-  return 'Making a new anchor picture.';
-}));
+// "Not him? A new first frame" is a no to the picture on the page (lib/taste.js): the page asks "Why? (optional)".
+charactersRouter.post('/characters/swaps/:id/anchor/redo', requireUser, requireAdmin, requireOwnLogin, (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    confirmed(req);
+    const piece = req.body.piece ?? null;
+    spawn(swap.redoAnchor(id, req.user.id, { piece }));
+    const s = swap.get(id);
+    const part = piece !== null && piece !== '' ? ` (part ${Number(piece) + 1})` : '';
+    const why = taste.record({ kind: 'character_frame', refId: id, userId: req.user.id,
+      what: `${characters.get(s.character_id)?.name || 'Our character'}${part}${s.source_title ? `, in "${s.source_title}"` : ''}` });
+    res.redirect(askWhy(`/characters/swaps/${id}?ok=${encodeURIComponent('Making a new anchor picture.')}`, why));
+  } catch (e) { backTo(res, id, e.message, true); }
+});
 charactersRouter.post('/characters/swaps/:id/background', requireUser, requireAdmin, requireOwnLogin, act((id, req) => {
   confirmed(req);
   spawn(swap.makeBackground(id, req.user.id));

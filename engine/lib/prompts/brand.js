@@ -199,7 +199,8 @@ take (array of 2-4 {move, from (array of account keys), why_for_feedme}: the str
 // ---------------------------------------------------------------- the Brand brain learns (lib/proposals.js suggest)
 // Up to five proposed rule updates from what the team chose (lib/decisions.js teamChoices). Each is a proposal a person
 // uses, edits or dismisses: nothing here changes the rulebook. `rules` are the rows with their ids; `decided` are the
-// proposals the team already used or dismissed, so a dismissed idea does not come back.
+// proposals the team already used or dismissed, so a dismissed idea does not come back, each dismissal with its why when
+// the team gave one (lib/taste.js).
 export const SUGGEST_MAX = 5;
 export async function suggestBrandUpdates({ rules = [], teamChoices = '', decided = [] }) {
   const ids = new Set(rules.map(r => r.id));
@@ -213,17 +214,17 @@ export async function suggestBrandUpdates({ rules = [], teamChoices = '', decide
       why: '[demo] Placeholder: no real suggestion in demo mode.', evidence: `[demo] ${String(teamChoices).split('\n')[0] || 'no choices'}` }] : []);
   }
   const book = rules.map(r => `#${r.id} ${r.section} [${['ok', 'fixed'].includes(r.status) ? 'agreed for now' : 'trying'}]: ${r.rule || '(empty)'}${r.yes_example ? ` | YES: ${r.yes_example}` : ''}${r.no_example ? ` | NO: ${r.no_example}` : ''}`).join('\n');
-  const past = decided.map(d => `- ${d.status}: ${d.section}: ${String(d.text || '').slice(0, 160)}`).join('\n');
+  const past = decided.map(d => `- ${d.status}: ${d.section}: ${String(d.text || '').slice(0, 160)}${d.why ? ` (why: ${String(d.why).slice(0, 160)})` : ''}`).join('\n');
   const r = await ask(`FeedMe's rulebook is a working draft: the team finds the brand's voice, moments and messages over time, and the team decides every change. Each rule, with its id and whether the team is still trying it or agreed for now:
 ${book}
 
 ${TEAM_CHOICES}
 ${teamChoices || '-'}
 
-Proposals the team already used or dismissed (do not propose a dismissed one again):
+Proposals the team already used or dismissed (do not propose a dismissed one again; a dismissal's why says what they did not want):
 ${past || '-'}
 
-Propose at most ${SUGGEST_MAX} updates to the rulebook that follow what the team chose, the clearest first. Only propose what their choices show: a direction they keep taking, a reason they gave at Gate 1, words they changed, what did well when posted. Fewer is better than weak. Do not touch a rule their choices say nothing about.
+Propose at most ${SUGGEST_MAX} updates to the rulebook that follow what the team chose, the clearest first. Only propose what their choices show: a direction they keep taking, a reason they gave for a no (at Gate 1, or in what they said no to), words they changed, what did well when posted. Fewer is better than weak. Do not touch a rule their choices say nothing about.
 - Change a rule's text only where the choices show it; otherwise propose only a YES or NO example from their own words.
 - A YES carries one of FeedMe's own codes from the rulebook; a NO is a line any delivery app could post, with the reason in parentheses.
 - Keep the rulebook's voice: short, plain sentences, no long dashes.

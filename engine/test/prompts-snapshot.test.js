@@ -266,7 +266,8 @@ snap('brand-compare', () => claude.compareBrands([{ key: 'tiktok:snackly', name:
 [{ shared: [{ pattern: 'questions', accounts: ['tiktok:snackly', 'tiktok:nobody'] }], divergences: [{ topic: 'tone', positions: [{ account: 'tiktok:bitebox', stance: 'loud' }, { account: 'zz', stance: 'x' }] }],
   unique: [{ account: 'tiktok:snackly', move: 'deadpan' }, { account: 'zz', move: 'y' }], take: [{ move: 'the question hook', from: ['tiktok:snackly'], why_for_feedme: 'the chat' }] }]);
 snap('brand-suggest', () => claude.suggestBrandUpdates({ rules: [{ id: 3, section: 'Voice', rule: 'lowercase, short', status: 'ok', yes_example: 'the fridge is lying', no_example: '' }, { id: 4, section: 'Hooks', rule: '', status: 'trying' }],
-  teamChoices: '- Alina kept "the fridge is lying"\n- Dumitru changed "Discover" to "swipe"', decided: [{ status: 'dismissed', section: 'Voice', text: 'Use emoji' }] }),
+  teamChoices: '- Alina kept "the fridge is lying"\n- Dumitru changed "Discover" to "swipe"\n- What they said no to, and why: "Hooks: start with a question" (a Brand brain suggestion): every app does that',
+  decided: [{ status: 'dismissed', section: 'Voice', text: 'Use emoji', why: 'not how we talk' }, { status: 'used', section: 'Hooks', text: 'Name the food first' }] }),
 [[{ rule_id: 3, section: 'Voice', text: '', yes: 'swipe. eat.', no: '', why: 'kept twice', evidence: 'Alina kept it' }, { rule_id: 99, section: '', text: 'x', evidence: 'y' }, { rule_id: null, section: 'Moments', no: 'Discover food (any app)', evidence: 'Dumitru changed it' }]]);
 
 // legacy sprints: tensions, concepts, iterations, campaign lines

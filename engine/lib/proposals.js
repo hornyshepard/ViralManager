@@ -13,6 +13,7 @@ import { db, one, all, run, tx, snapshotBrand, addColumn } from './db.js';
 import * as claude from './claude.js';
 import * as trace from './trace.js';
 import { teamChoices } from './decisions.js';
+import * as taste from './taste.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS brand_proposals (
   id INTEGER PRIMARY KEY, rule_id INTEGER, section TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '',
@@ -100,10 +101,14 @@ export function use(id, userId = null) {
   });
 }
 
-export function dismiss(id, userId = null) {
+// A dismissal is a no (lib/taste.js): it is recorded there too, so its optional why can follow. Returns that row's id.
+export function dismiss(id, userId = null, reason = '') {
   const p = open(id);
   run(`UPDATE brand_proposals SET status = 'dismissed', decided_how = 'dismiss', decided_by = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?`, userId, p.id);
+  return taste.record({ kind: 'brand_proposal', refId: p.id, reason, userId, what: proposalWhat(p) });
 }
+// A proposal in a few words: its section and the start of what it says.
+const proposalWhat = p => `${p.section}: ${String(p.text || p.yes_example || p.no_example || '').replace(/\s+/g, ' ').trim()}`;
 
 // An entry's summary for the page, set by a person (Use, or their own words in the entry's form); empty removes it.
 export function setSummary(ruleId, text) {
@@ -166,7 +171,9 @@ export function startSuggest(userId = null) {
 export async function suggest(choices = teamChoices({ limit: 6 }), userId = null) {
   try {
     const rules = all('SELECT id, section, rule, yes_example, no_example, status FROM brand_rules ORDER BY position');
-    const decided = recent(12).map(p => ({ section: p.section, text: p.text || p.yes_example || p.no_example, status: p.status }));
+    // A dismissal's why (lib/taste.js), when they gave one: the evidence of what they did not want.
+    const decided = recent(12).map(p => ({ section: p.section, text: p.text || p.yes_example || p.no_example, status: p.status,
+      why: p.status === 'dismissed' ? taste.reasonOf('brand_proposal', p.id) : '' }));
     const out = await trace.context({ task: 'brand_suggest', ref_id: null }, () => claude.suggestBrandUpdates({ rules, teamChoices: choices, decided }));
     const ids = new Set(rules.map(r => r.id));
     let added = 0;

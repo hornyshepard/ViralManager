@@ -106,10 +106,15 @@ test('older saves fold into one row; Dumitru archives them with one click and Un
   assert.match(await get('/ideas?older=1'), new RegExp(`id="older"[\\s\\S]*>Hide<[\\s\\S]*href="/ideas/${older}"`));
   assert.match(await post('/ideas/archive-older', {}, 2), /err=/);
   const to = await post('/ideas/archive-older');
-  assert.equal(to, `/ideas?undo=${older}`);
+  // One no for the batch (lib/taste.js): the page asks "Why? (optional)" under the Undo; Undo takes the no back.
+  const why = Number(/^\/ideas\?undo=(\d+)&why=(\d+)$/.exec(to)?.[2]);
+  assert.equal(to, `/ideas?undo=${older}&why=${why}`);
+  assert.equal(one('SELECT kind FROM taste_reasons WHERE id = ?', why).kind, 'older_saves');
   assert.equal(one('SELECT status FROM radar_items WHERE id = ?', older).status, 'archived');
   assert.match(await get(to), /1 save archived\. Nothing was deleted\.[\s\S]*action="\/ideas\/restore"/);
+  assert.match(await get(to), new RegExp(`class="why-toast toast"[^>]*data-why="${why}"`));
   assert.match(await post('/ideas/restore', { ids: String(older) }), /ok=1%20save%20is%20back/);
+  assert.equal(one('SELECT id FROM taste_reasons WHERE id = ?', why), undefined, 'Undo takes the no back');
   assert.equal(one('SELECT status FROM radar_items WHERE id = ?', older).status, 'analyzed');
   assert.equal((await next.contentFlow()).saves >= 6, true);
 });

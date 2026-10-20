@@ -264,6 +264,9 @@ test('"Redo these pictures" pays for new pictures, which wait for a yes again; t
   assert.match(msg(await post(`/productions/${id3}/pictures/redo`, {})), /Tick the box/);
   const r = await post(`/productions/${id3}/pictures/redo`, { confirm: '1' });
   assert.match(msg(r), /Making new pictures/);
+  // A no to the pictures on the page (lib/taste.js): the page asks "Why? (optional)" after it.
+  const why = new URL(r.headers.get('location'), base).searchParams.get('why');
+  assert.deepEqual(Object.values(one('SELECT kind, ref_id, verdict, reason FROM taste_reasons WHERE id = ?', Number(why))), ['pictures', id3, 'no', '']);
   await until(settled(id3));
   let p = production.get(id3);
   assert.equal(p.status, 'pictures');

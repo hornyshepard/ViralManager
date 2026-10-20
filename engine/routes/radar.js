@@ -30,6 +30,9 @@ import { footageRouter } from './footage.js';
 import { accountFields, pickedAccount } from './account-plans.js';
 import * as plans from '../lib/account-plans.js';
 import * as remix from '../lib/remix.js';
+import * as taste from '../lib/taste.js';
+import { askWhy } from './taste.js';
+import { titleOf } from '../lib/ideas.js';
 
 export const radar = Router();
 // The team's own raw clips come in here too, without a save (routes/footage.js).
@@ -605,16 +608,20 @@ radar.post('/radar/:id', requireUser, (req, res, next) => {
   res.redirect(`/radar/${req.params.id}?ok=Saved`);
 });
 
-// Archive a save, or bring it back (lib/radar-archive.js). Nothing is deleted.
+// Archive a save, or bring it back (lib/radar-archive.js). Nothing is deleted. Archiving is a no (lib/taste.js): the
+// Radar asks "Why? (optional)" after it; Restore takes the no back.
 radar.post('/radar/:id/archive', requireUser, (req, res) => {
   const id = Number(req.params.id);
   const done = shelf.archive(id, req.user.id).length > 0;
-  res.redirect(done ? `/radar?ok=${encodeURIComponent(`#${id} is archived. It waits under Archived, where Restore brings it back.`)}`
+  const i = done ? one('SELECT * FROM radar_items WHERE id = ?', id) : null;
+  const why = i ? taste.record({ kind: 'radar_save', refId: id, userId: req.user.id, what: titleOf(i) }) : null;
+  res.redirect(done ? askWhy(`/radar?ok=${encodeURIComponent(`#${id} is archived. It waits under Archived, where Restore brings it back.`)}`, why)
     : `/radar/${id}?err=${encodeURIComponent('That save is archived already, or it does not exist.')}`);
 });
 radar.post('/radar/:id/restore', requireUser, (req, res) => {
   const id = Number(req.params.id);
   const done = shelf.restore(id).length > 0;
+  if (done) taste.withdraw('radar_save', id);
   const msg = done ? `#${id} is back in the Radar.` : 'That save is not archived.';
   res.redirect(req.body?.back === 'list' && shelf.archivedCount()
     ? `/radar?archived=1&${done ? 'ok' : 'err'}=${encodeURIComponent(msg)}`
@@ -757,12 +764,14 @@ radar.post('/radar/:id/adaptations/:n/more-feedme', requireUser, adaptLimit, asy
     backTo(res, id, `adaptation-${n + 1}`, 'A more FeedMe hook is in. Undo brings the original back.');
   } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }
 });
+// Undo is a no to Claude's rewrite (lib/taste.js): the page asks "Why? (optional)".
 radar.post('/radar/:id/adaptations/:n/more-feedme/undo', requireUser, (req, res) => {
   const id = Number(req.params.id);
   const n = Number(req.params.n);
   try {
-    adapt.undoFeedMe(id, n);
-    backTo(res, id, `adaptation-${n + 1}`, 'The original hook is back.');
+    const r = adapt.undoFeedMe(id, n);
+    const why = taste.record({ kind: 'feedme_rewrite', refId: id, userId: req.user.id, what: r.to });
+    res.redirect(askWhy(`/radar/${id}?ok=${encodeURIComponent('The original hook is back.')}#adaptation-${n + 1}`, why));
   } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }
 });
 
