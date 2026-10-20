@@ -104,7 +104,7 @@ export async function writeScript(id) {
     const u = ads.unit(set.radar_item_id);
     const concept = { hook: ad.hook, angle: ad.angle, mechanism: ad.objection || ad.pain || u?.analysis?.mechanics || '', format: `${ad.funnel} video ad, 9:16`,
       codes_used: p.mascot ? 'mascot (BLOB)' : '' };
-    const kbNotes = kb.inspiration('script', [ad.hook, ad.primary_text, ad.headline, ad.creative?.brief, ad.angle].join(' '));
+    const kbNotes = await kb.inspiration('script', [ad.hook, ad.primary_text, ad.headline, ad.creative?.brief, ad.angle].join(' '));
     const sc = await trace.context({ task: 'script', ref_id: set.radar_item_id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeScript({ concept, brand: brandText({ look: claude.brandLookFor(p) }), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),

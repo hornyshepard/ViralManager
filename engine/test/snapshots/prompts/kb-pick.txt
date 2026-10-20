@@ -1,0 +1,38 @@
+### request 1 of 1
+model: claude-sonnet-5-5
+max_tokens: 4000
+stream: false
+effort: low
+images: -
+=== system ===
+You choose reference notes for a creative team. The catalogue lists notes of an advertising knowledge base (in Romanian): id, [skill], the note's claim :: its idea in one sentence.
+Given a task, pick the notes whose principle, method or case would most improve what the team makes for this task. Judge by meaning, not by shared words. Prefer notes the team can apply directly over general background. Answer with JSON only: {"ids": ["...", ...]}, best first.
+---
+(cached) CATALOGUE
+STO-008 [storytelling-content] Curiozitatea din prima secundă ține publicul :: Primul cadru pune o întrebare.
+CPY-006 [copywriting] Cuvintele neașteptate atrag atenția :: Un cuvânt surprinzător în titlu.
+IDE-017 [creative-ideation] Clișeul folosit pe dos devine idee :: Formatul familiar, umplut cu un mesaj neașteptat.
+=== user ===
+TASK (FeedMe, a food-delivery app in Amsterdam with swipe-to-choose and group ordering):
+Format: Life-Event Chart Flex. A trivial moment outranks getting married.
+
+What will be made: a short vertical video script.
+About this mix of skills (skip a skill when nothing in it fits): storytelling-content 1, copywriting 1, creative-ideation 1.
+Pick 5 notes.
+=== result ===
+[
+  {
+    "id": "IDE-017",
+    "skill": "creative-ideation",
+    "title": "Clișeul folosit pe dos devine idee",
+    "idea": "Formatul familiar, umplut cu un mesaj neașteptat."
+  },
+  {
+    "id": "STO-008",
+    "skill": "storytelling-content",
+    "title": "Curiozitatea din prima secundă ține publicul",
+    "idea": "Primul cadru pune o întrebare."
+  }
+]
+=== demo result ===
+[]
