@@ -8,7 +8,7 @@ import * as tiktok from '../lib/tiktok.js';
 import * as accounts from '../lib/tiktok-accounts.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
-import { contentFlow, flowNext, goalOf, needsYou, daysText, POST_QUEUE } from '../lib/next.js';
+import { contentFlow, flowNext, goalOf, needsYou, daysText, POST_QUEUE, NUMBERS_PAGE } from '../lib/next.js';
 import * as posted from '../lib/posted.js';
 import * as numbers from '../lib/account-numbers.js';
 import { accountsToday, mediaOf } from '../lib/ideas.js';
@@ -142,7 +142,8 @@ core.get('/', requireUser, async (req, res) => {
   const typed = days.length && days.every(r => numbers.get(r.account.id, today(now)));
   const evening = now.getHours() >= EVENING && days.length > 0 && !typed;
   const pull = st.lastPullError ? { error: st.lastPullError, at: st.lastPull ? st.lastPull.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null } : null;
-  const rows = needsYou(f, { admin, pull, evening });
+  // When the next step is already the numbers (posts about 24 h old), the evening's row would send to the same page.
+  const rows = needsYou(f, { admin, pull, evening: evening && step.href !== NUMBERS_PAGE });
   const strip = posted.toPost().slice(0, 5).map(x => mediaOf(x.p));
   const more = f.ready.length - strip.length;
   const pipe = [

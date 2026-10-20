@@ -143,9 +143,18 @@ html.fx .bulk-bar:not(.on) { display: none; }
 .n-day { flex-direction: row; align-items: center; gap: var(--s2); font-weight: 400; }
 .n-day input { width: auto; padding: 8px 10px; }
 .n-sub { margin: var(--s3) 0 0; font: 500 var(--fs-sm)/1.4 var(--font-body); color: var(--muted); }
+.n-sub small { font-weight: 400; }
+/* the posts not due now, folded: due tomorrow, or typed already */
+.n-more > summary { display: flex; align-items: center; gap: var(--s2); min-height: 44px; margin: 0; cursor: pointer; }
+.n-more[open] > summary { margin-bottom: var(--s3); }
+.n-more > .n-card + .n-card { margin-top: var(--s3); }
+.n-none { margin: 0; }
+.n-add { margin-bottom: var(--s4); }
+.n-add .grid-form { margin-bottom: var(--s2); }
 .n-card { position: relative; display: grid; grid-template-columns: minmax(180px, 1.2fr) repeat(3, minmax(0, 1fr)); gap: var(--s3); align-items: end;
   margin: 0; padding: var(--s4) var(--s5); border: 0; min-width: 0; }
-.n-card.n-app { grid-template-columns: minmax(180px, 1.2fr) minmax(0, 1fr) minmax(0, 2fr); }
+/* a post's five numbers on one line */
+.n-card.n-post { grid-template-columns: minmax(200px, 2fr) repeat(5, minmax(0, 1fr)); }
 .n-who { display: flex; align-items: center; gap: var(--s3); align-self: center; min-width: 0; }
 .n-who > span:last-child { min-width: 0; }
 .n-pic { width: 28px; flex: none; }
@@ -209,14 +218,14 @@ html.fx .bulk-bar:not(.on) { display: none; }
   .q-dialog { padding: var(--s5); }
   .q-dialog .form-actions button { min-height: 44px; }
   #posted .q-row { grid-template-columns: 40px minmax(0, 1fr); }
-  .n-card, .n-card.n-app { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); padding: var(--s3) var(--s4); }
+  .n-card, .n-card.n-app, .n-card.n-post { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); padding: var(--s3) var(--s4); }
   .n-card .n-who { grid-column: 1 / -1; }
-  .n-card.n-app .n-field { grid-column: span 2; }
+  .n-card.n-app { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .n-foot .primary { width: 100%; }
   .posting input:not([type=checkbox]):not([type=hidden]), .posting select { min-height: 44px; }
 }
 @media (min-width: 768px) and (max-width: 1023px) {
-  .n-card, .n-card.n-app { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .n-card, .n-card.n-app, .n-card.n-post { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .n-card .n-who { grid-column: 1 / -1; }
 }
 @media (pointer: coarse) {
