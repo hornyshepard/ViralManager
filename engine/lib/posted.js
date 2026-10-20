@@ -9,6 +9,7 @@
 // hand, on Instagram or as a TikTok photo post, is marked there with its link (markPosted), and its numbers are typed.
 // Every post is on an account (lib/social-accounts.js): picked when it is marked, or read from the link's @handle. A
 // TikTok video on an account with no API connection is a post made by hand too: its numbers are typed, not pulled.
+// A TikTok post made outside Vetto comes in the same way, with its numbers, from a stats file (lib/stats-import.js).
 import { db, one, all, run, addColumn, json } from './db.js';
 import * as tiktok from './tiktok.js';
 import * as accounts from './tiktok-accounts.js';
@@ -30,8 +31,10 @@ const LINKED_ACCOUNT = `COALESCE(p.account_id, (SELECT s.id FROM social_accounts
 export const PLATFORMS = { tiktok: 'TikTok', instagram: 'Instagram' };
 // The numbers a person types from the app, in metric_snapshots with the source "typed:<platform>".
 export const NUMBERS = { views: 'Views', likes: 'Likes', comments: 'Comments', shares: 'Shares', saves: 'Saves' };
-// A platform's numbers: TikTok's pulled ones and the typed ones; Instagram's are only typed.
-const sourcesOf = platform => (platform === 'instagram' ? ['typed:instagram'] : ['tiktok', 'typed:tiktok']);
+// The public numbers of a TikTok post made outside Vetto, read from a stats file (lib/stats-import.js).
+export const IMPORTED = 'import:tiktok';
+// A platform's numbers: TikTok's pulled, typed and imported ones; Instagram's are only typed.
+const sourcesOf = platform => (platform === 'instagram' ? ['typed:instagram'] : ['tiktok', 'typed:tiktok', IMPORTED]);
 
 const POST_ID = /tiktok\.com\/.*\/(?:video|photo)\/(\d+)/i;
 const SHORT = /^https:\/\/(vm|vt)\.tiktok\.com\//i;
@@ -81,7 +84,7 @@ export async function link(id, text, { follow, accountId = null } = {}) {
     if (!found.video) throw new Error(`That post is not on a connected TikTok account.${found.errors.length ? ` ${found.errors.join(' · ')}` : ''}`);
   }
   const vid = found.video;
-  if (p.tiktok_video_id && p.tiktok_video_id !== post.id) run(`DELETE FROM metric_snapshots WHERE production_id = ? AND source IN ('tiktok', 'typed:tiktok')`, p.id);
+  if (p.tiktok_video_id && p.tiktok_video_id !== post.id) run(`DELETE FROM metric_snapshots WHERE production_id = ? AND source IN ('tiktok', 'typed:tiktok', ?)`, p.id, IMPORTED);
   const onAccount = accountId || social.forApi(found.account?.id)?.id || null;
   run(`UPDATE productions SET tiktok_video_id = ?, tiktok_share_url = ?, tiktok_linked_at = CURRENT_TIMESTAMP,
        tiktok_account_id = COALESCE(?, tiktok_account_id), account_id = COALESCE(?, account_id) WHERE id = ?`,
@@ -162,10 +165,11 @@ const isVideo = p => Boolean(production.songVideo(p) || production.baseVideo(p))
 // The finished pieces with no post yet, in the order to post them: the team's own material, then AI-made, then the
 // vouchers (secondary: 1-2 voucher posts, the rest on organic interest), then the pieces built on another creator's
 // video (their rule is not decided yet). In each group a piece already in the TikTok drafts comes first, then the one
-// that has waited longest.
+// that has waited longest. A piece made outside Vetto (lib/stats-import.js) has no file to post: it never waits here.
 const groupOf = x => (x.route === 'original' ? 3 : x.voucher ? 2 : x.route === 'ai' ? 1 : 0);
 export function toPost() {
   const rows = all(`SELECT * FROM productions p WHERE p.status = 'done' AND p.tiktok_video_id IS NULL
+    AND COALESCE(p.upload_source, '') != 'outside'
     AND NOT EXISTS (SELECT 1 FROM manual_posts m WHERE m.production_id = p.id)`);
   return rows.map(p => { const ai = ailabel.isAi(p); return { p, ai, route: routeOf(p, ai), voucher: isVoucher(p), account: social.pieceAccount(p) }; })
     .sort((a, b) => groupOf(a) - groupOf(b) || Number(Boolean(b.p.publish_id)) - Number(Boolean(a.p.publish_id))
@@ -277,13 +281,14 @@ function keep(p, platform, postId, url, userId, accountId = null) {
   if (accountId) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ?', accountId, p.id);
 }
 
-// A post marked by mistake: gone, with its typed numbers. The piece is back in the queue.
+// A post marked by mistake: gone, with its typed (or imported) numbers. The piece is back in the queue, unless it was
+// made outside Vetto (it has no file to post).
 export function unmark(postId) {
   const m = one('SELECT * FROM manual_posts WHERE id = ?', Number(postId));
   if (!m) return null;
   run('DELETE FROM manual_posts WHERE id = ?', m.id);
   if (!one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ?', m.production_id, m.platform)) {
-    run('DELETE FROM metric_snapshots WHERE production_id = ? AND source = ?', m.production_id, `typed:${m.platform}`);
+    run('DELETE FROM metric_snapshots WHERE production_id = ? AND source IN (?, ?)', m.production_id, `typed:${m.platform}`, `import:${m.platform}`);
   }
   return m;
 }
