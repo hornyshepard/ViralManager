@@ -205,7 +205,7 @@ test('teamChoices reads the real choices: developed, saved, written, judged, edi
 
 test('the main prompts carry the team choices as preference, filled by their callers', async () => {
   const t = decisions.teamChoices();
-  assert.equal(jobs.sprintInputs(one('SELECT * FROM sprints WHERE id = ?', fx.sprint)).teamChoices, t, 'concepts and lines get it from jobs.js');
+  assert.equal((await jobs.sprintInputs(one('SELECT * FROM sprints WHERE id = ?', fx.sprint))).teamChoices, t, 'concepts and lines get it from jobs.js');
   calls.length = 0;
   const sprint = { number: 1, core_message: 'c', hypothesis: 'h', angles: '["a"]' };
   const item = { id: fx.item, url: 'u', platform: 'tiktok' };

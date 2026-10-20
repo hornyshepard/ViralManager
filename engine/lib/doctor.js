@@ -15,6 +15,7 @@ import * as secrets from './secrets.js';
 import { tokensInClear } from './tiktok.js';
 import { sharedPasswordOn } from './auth.js';
 import * as kb from './knowledge.js';
+import * as picker from './kb-pick.js';
 import { LIBRARY_FILE } from './winning.js';
 
 // Every environment variable the engine reads, with what it does. "server": needed on a public server; "keys": real work
@@ -212,7 +213,8 @@ function security() {
 function knowledge() {
   const cloned = fs.existsSync(path.join(kb.KB_DIR, '.git'));
   return [item(cloned ? 'ok' : 'warn', 'ADC knowledge base', `${cloned ? 'cloned' : 'not cloned yet'} · ${kb.KB_REPO}${kb.syncEnabled() ? ', pulled every 6 hours' : ', sync off'}`,
-    cloned ? '' : 'Copy data/knowledge from the Mac, or give git a GitHub login (gh auth login, then gh auth setup-git).')];
+    cloned ? '' : 'Copy data/knowledge from the Mac, or give git a GitHub login (gh auth login, then gh auth setup-git).'),
+  item('ok', 'ADC note choice', picker.enabled() ? `${picker.MODEL} picks the notes for each task; word matching if it fails` : 'word matching (Claude in demo mode, or ENGINE_KB_PICK=off)')];
 }
 
 export async function report() {

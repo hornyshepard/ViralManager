@@ -27,6 +27,7 @@ globalThis.fetch = async (url, opts = {}) => {
 const claude = await import('../lib/claude.js');
 // Prompts that are not in the facade (lib/claude.js), read from their owner's file.
 const radarAdapt = await import('../lib/prompts/radar-adapt.js');
+const kbPick = await import('../lib/kb-pick.js');
 const { modes } = await import('../lib/config.js');
 after(() => { modes.claude = 'real'; });
 
@@ -137,7 +138,8 @@ function requestText(body) {
   const images = blocks.filter(b => b.type === 'image').map(b => b.source.media_type);
   const text = blocks.filter(b => b.type === 'text').map(b => b.text).join('\n');
   return [`model: ${body.model}`, `max_tokens: ${body.max_tokens}`, `stream: ${body.stream === true}`, `effort: ${body.output_config?.effort || '-'}`,
-    `images: ${images.length ? images.join(', ') : '-'}`, '=== system ===', body.system === system ? '(the system prompt in system.txt)' : body.system, '=== user ===', text].join('\n');
+    `images: ${images.length ? images.join(', ') : '-'}`, '=== system ===', body.system === system ? '(the system prompt in system.txt)'
+      : Array.isArray(body.system) ? body.system.map(b => `${b.cache_control ? '(cached) ' : ''}${b.text}`).join('\n---\n') : body.system, '=== user ===', text].join('\n');
 }
 
 async function capture(run, replies = []) {
@@ -286,6 +288,15 @@ const LINES_ANSWER = [{ family: 'End_card', text: 'swipe. eat.', angle: 'menus t
   anchor: 'the swipe', anchor_words: 'swipe' }, { family: 'nope', text: 'Dinner, decided.' }, { text: '' }];
 snap('lines', () => claude.writeLines({ sprint: SPRINT, brand: BRAND, radar: RADAR, learnings: 'Short won.', teamChoices: '- kept swipe. eat.', count: 6, kbNotes: KB, sections: SECTIONS }), [LINES_ANSWER]);
 snap('lines-no-playbook', () => claude.writeLines({ sprint: SPRINT, brand: BRAND, count: 3, playbook: false, angles: ['one angle'] }), [{ lines: LINES_ANSWER }]);
+
+// The knowledge base: Claude picks the ADC notes for a task from the catalogue of its skills (lib/kb-pick.js).
+const KB_CATALOGUE = [
+  { id: 'STO-008', skill: 'storytelling-content', title: 'Curiozitatea din prima secundă ține publicul', idea: 'Primul cadru pune o întrebare.' },
+  { id: 'CPY-006', skill: 'copywriting', title: 'Cuvintele neașteptate atrag atenția', idea: 'Un cuvânt surprinzător în titlu.' },
+  { id: 'IDE-017', skill: 'creative-ideation', title: 'Clișeul folosit pe dos devine idee', idea: 'Formatul familiar, umplut cu un mesaj neașteptat.' },
+];
+snap('kb-pick', () => kbPick.pick(KB_CATALOGUE, { query: 'Format: Life-Event Chart Flex. A trivial moment outranks getting married.', what: 'a short vertical video script',
+  slots: { 'storytelling-content': 1, copywriting: 1, 'creative-ideation': 1 }, k: 2 }), [{ ids: ['IDE-017', 'XYZ-001', 'STO-008', 'CPY-006'] }]);
 
 for (const [name, run, replies] of cases) test(`prompt snapshot: ${name}`, async () => matches(name, await capture(run, replies)));
 test('prompt snapshot: the system prompt', () => {

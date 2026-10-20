@@ -3,7 +3,7 @@
 // - every ENGINE_* folder points at a fresh temp folder, made for this test process and removed when it ends;
 // - the API keys are blank, so Claude, TikTok and Cloudflare run in demo mode unless a test stubs fetch;
 // - the real Hypit command is out of reach: a test that needs Hypit hands production.setRunner a fake;
-// - no network by default: no oEmbed, no video pack downloads, no knowledge base pull, no ngrok.
+// - no network by default: no oEmbed, no video pack downloads, no knowledge base pull or note picking, no ngrok.
 // A test file can still set its own values (Object.assign(process.env, {...})) before it imports lib/.
 // Before each test, the setup refuses to go on if Hypit or the data folder points at the real ones.
 import fs from 'node:fs';
@@ -64,6 +64,7 @@ Object.assign(process.env, {
   ENGINE_KB_DIR: path.join(TMP, 'kb'),
   ENGINE_CHARACTERS_DIR: path.join(TMP, 'characters'),   // never system/characters: a test brings its own sheets
   ENGINE_KB_SYNC: 'off',
+  ENGINE_KB_PICK: 'off',   // Claude picking the ADC notes is one more call: word matching, unless a test turns it on
   ENGINE_OEMBED: 'off',
   ENGINE_VIDEO_PACK: 'off',
   ENGINE_CREATOR_BASELINE: 'off',

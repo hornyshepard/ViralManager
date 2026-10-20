@@ -307,7 +307,7 @@ export async function writeScript(id) {
     const item = one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id);
     const { analysis: a, adaptation: ad } = adaptationOf(item, p.adaptation);
     const concept = { hook: ad.hook, angle: ad.title, mechanism: a.mechanics || ad.why, format: a.format_name || '', codes_used: p.mascot ? 'mascot (BLOB)' : '' };
-    const kbNotes = kb.inspiration('script', [ad.title, ad.hook, ad.beats, a.format_name, a.mechanics].join(' '));
+    const kbNotes = await kb.inspiration('script', [ad.title, ad.hook, ad.beats, a.format_name, a.mechanics].join(' '));
     const sc = await trace.context({ task: 'script', ref_id: item.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeScript({ concept, brand: brandText({ look: claude.brandLookFor(p) }), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),
@@ -1010,7 +1010,7 @@ export async function runUpload(id) {
     const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
     const found = item && p.adaptation !== null ? adaptationOf(item, p.adaptation) : null;
     const ad = found?.adaptation || null;
-    const kbNotes = original ? [] : kb.inspiration('script', [ad?.title, ad?.hook, ad?.beats, found?.analysis?.format_name, p.upload_kind].join(' '));
+    const kbNotes = original ? [] : await kb.inspiration('script', [ad?.title, ad?.hook, ad?.beats, found?.analysis?.format_name, p.upload_kind].join(' '));
     // On a picture whose words are placed in it (text items), the top caption would repeat them.
     const placedWords = (ad?.media || []).some(m => m.kind === 'text');
     const overlay = original ? (stillOf(p) !== null && placedWords ? { ...exactOverlay(ad, p.duration), beats: [] } : exactOverlay(ad, p.duration)) : await trace.context({ task: 'overlay', ref_id: id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
@@ -1384,7 +1384,7 @@ async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const kind = own && parent.kind !== 'generate' ? parent.upload_kind : 'video';
   const images = look ? await pictureFor(path.join(UPLOAD_DIR, path.basename(look)), kind, lengthOf(parent) || 10) : [];
   const vouchers = axis === 'offer' ? rows.map((r, i) => voucherOf(r) || claude.VOUCHERS[i % claude.VOUCHERS.length]) : [];
-  const kbNotes = kb.inspiration('script', [words.title, ...words.beats.map(b => b.text), ad?.title, ad?.hook, AXES[axis].label].join(' '));
+  const kbNotes = await kb.inspiration('script', [words.title, ...words.beats.map(b => b.text), ad?.title, ad?.hook, AXES[axis].label].join(' '));
   const list = await trace.context({ task: 'iterate', ref_id: parent.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
     playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('iterate') }, async () => {
     const out = await claude.writeVariants({ brand: brandText({ look: claude.brandLookFor(parent) }), axis, count: rows.length, note, parent: words, kind, duration: lengthOf(parent) || 10,
@@ -1505,7 +1505,7 @@ async function writeStyleScript(p) {
 The lock (capture, light, place, palette), every opening and every prompt follow that style. Keep the idea and the words.
 - Its words on screen: ${lines.map(t => `"${t}"`).join(' · ') || '-'}
 - End card: "${words.cta || '-'}" · Caption: "${words.caption || '-'}"`].filter(Boolean).join('\n\n');
-    const kbNotes = kb.inspiration('script', [concept.angle, concept.hook, p.variant_note].join(' '));
+    const kbNotes = await kb.inspiration('script', [concept.angle, concept.hook, p.variant_note].join(' '));
     const sc = await trace.context({ task: 'script', ref_id: p.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeScript({ concept, brand: brandText({ look: claude.wantsBrandLook(p.branding, { campaign: Boolean(parent?.ad_set_id) }) }), duration: p.duration, kbNotes, mascot: Boolean(p.mascot), source,

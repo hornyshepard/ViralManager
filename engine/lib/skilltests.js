@@ -62,7 +62,7 @@ export async function generate(testId) {
   try {
     for (const [i, [r, arm]] of steps.entries()) {
       run('UPDATE skill_tests SET stage = ? WHERE id = ?', `writing ${i + 1} of ${steps.length} (${t.task})`, testId);
-      const inputs = jobs.sprintInputs(sprint, { purpose: t.task, skills: ARMS[arm] });
+      const inputs = await jobs.sprintInputs(sprint, { purpose: t.task, skills: ARMS[arm] });
       const list = await trace.context(jobs.traceFor(t.task, inputs, { arm, test_id: testId }), async () => {
         const out = t.task === 'lines' ? await claude.writeLines({ ...inputs, count: 12 }) : await claude.generateConcepts({ ...inputs, count: 12 });
         trace.finish({ kb_cited: out.flatMap(x => x.kb_refs || []), items: out.length });

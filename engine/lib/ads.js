@@ -281,7 +281,7 @@ export async function suggest(id) {
     if (!u) throw new Error('The Radar save is gone.');
     const lib = winning.load();
     const { items: examples, patterns } = winningFor(u, lib);
-    const kbNotes = kb.inspiration('ads', queryOf(u), { slots: KB_SLOTS });
+    const kbNotes = await kb.inspiration('ads', queryOf(u), { slots: KB_SLOTS });
     const pieces = u.pieces.map(x => ({ id: x.id, finished: x.finished, ai: x.ai }));
     const out = await trace.context({ task: 'ads', ref_id: u.id, kb_offered: kbNotes.map(n => n.id) }, async () => {
       const r = await claude.suggestAds({ brand: brandText({ look: true }), unit: unitBrief(u), pieces, claims: claimsNote(), learnings: learningsText(), teamChoices: teamChoices(),
