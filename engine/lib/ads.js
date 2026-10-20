@@ -270,6 +270,7 @@ export function undoFeedMe(setId, i) {
     issues: hookChecks(ad.issues || [], r.from) });
   swap[Number(i)] = r.before || null;
   saveSet(row, data, swap);
+  return r; // the rewrite taken back: a no to it (lib/taste.js)
 }
 
 export async function suggest(id) {

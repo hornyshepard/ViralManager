@@ -21,6 +21,7 @@ const production = await import('../lib/production.js');
 const { aiOf } = await import('../lib/ads.js');
 const { UPLOAD_DIR } = await import('../lib/config.js');
 const { run, one } = await import('../lib/db.js');
+const taste = await import('../lib/taste.js');
 const { createApp } = await import('../server.js');
 const { cleanSwap } = await import('../lib/prompts/production.js');
 
@@ -577,7 +578,12 @@ test('a real-person clip with a cut: an anchor picture for each part, one redone
   assert.match(view, /Redo the anchor picture of part 2 · \$0\.14/);
   for (const k of [0, 1]) assert.equal((await fetch(`${base}/characters/swaps/${s.id}/file/anchor?piece=${k}`, { headers: { cookie: cookies[1] } })).status, 200);
   // Redo only the second: one picture, the first one kept.
-  assert.match(msg(await post(`/characters/swaps/${s.id}/anchor/redo`, { confirm: '1', piece: '1' })), /new anchor picture/);
+  const redo = await post(`/characters/swaps/${s.id}/anchor/redo`, { confirm: '1', piece: '1' });
+  assert.match(msg(redo), /new anchor picture/);
+  // "Not him?" is a no to that picture (lib/taste.js): the page asks "Why? (optional)" after it.
+  const no = taste.get(new URL(redo.headers.get('location'), base).searchParams.get('why'));
+  assert.deepEqual([no.kind, no.ref_id, no.verdict], ['character_frame', s.id, 'no']);
+  assert.match(no.what, /\(part 2\)/);
   const again = await until(s.id, ['anchor', 'error']);
   assert.equal(again.status, 'anchor', again.error);
   assert.equal(sim.calls.length - n0, 3, 'one new picture');

@@ -180,6 +180,7 @@ export function undoFeedMe(id, n) {
   a.adaptations[Number(n)] = { ...withHook(x, x.hook, r.from), anchor: r.anchor ?? x.anchor, anchor_words: r.anchor_words ?? x.anchor_words,
     swap_test: r.before || null, swap_rewrite: null };
   writeAnalysis(id, a);
+  return r; // the rewrite taken back: a no to it (lib/taste.js)
 }
 
 // ---------------------------------------------------------------- the adaptation chat

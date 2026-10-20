@@ -97,7 +97,7 @@ test('Dismiss and Edit from Review come back to the next suggestion; the last on
   const voice = ruleOf('Voice');
   const a = proposals.propose({ ruleId: voice.id, yes: 'no thoughts just swiping', source: 'test' });
   const b = proposals.propose({ ruleId: voice.id, text: `${voice.rule} Hooks of 5-8 words.`, source: 'test' });
-  assert.match(decodeURIComponent((await post(`/brand/proposals/${a}`, { do: 'dismiss' })).headers.get('location')), new RegExp(`^/brand\\?g=review&ok=Dismissed\\.#proposal-${b}$`));
+  assert.match(decodeURIComponent((await post(`/brand/proposals/${a}`, { do: 'dismiss' })).headers.get('location')), new RegExp(`^/brand\\?g=review&ok=Dismissed\\.&why=\\d+#proposal-${b}$`), 'and "Why? (optional)" (lib/taste.js)');
   const form = { g: 'sound', from_proposal: String(b), [`section_${voice.id}`]: 'Voice', [`rule_${voice.id}`]: `${voice.rule} Hooks of 5 to 8 words.`,
     [`yes_${voice.id}`]: voice.yes_example, [`no_${voice.id}`]: voice.no_example, [`status_${voice.id}`]: voice.status };
   const r = await post('/brand', form);

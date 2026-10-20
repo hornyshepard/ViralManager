@@ -32,6 +32,8 @@ import { videoAdForm, makeAdForm } from './ad-video.js';
 import { accountPlans, accountLine } from './account-plans.js';
 import { ideasRouter } from './ideas.js';
 import { methodRouter, recipeLine } from './method.js';
+import * as taste from '../lib/taste.js';
+import { askWhy } from './taste.js';
 
 export const units = Router();
 // The account plans: what each account is for, and what its pieces start from (routes/account-plans.js).
@@ -442,15 +444,23 @@ units.post('/units/:id/ads/:set/:i/more-feedme', requireUser, async (req, res) =
 });
 units.post('/units/:id/ads/:set/:i/more-feedme/undo', requireUser, (req, res) => {
   const to = `/units/${Number(req.params.id)}?set=${Number(req.params.set)}#ad-${Number(req.params.i) + 1}`;
-  try { ads.undoFeedMe(Number(req.params.set), Number(req.params.i)); back(res, to, 'The original hook is back.'); } catch (e) { back(res, to, e.message, true); }
+  try {
+    // Undo is a no to Claude's rewrite (lib/taste.js): the page asks "Why? (optional)".
+    const r = ads.undoFeedMe(Number(req.params.set), Number(req.params.i));
+    back(res, askWhy(to, taste.record({ kind: 'feedme_rewrite', refId: Number(req.params.set), userId: req.user.id, what: r.to })), 'The original hook is back.');
+  } catch (e) { back(res, to, e.message, true); }
 });
 
 units.post('/units/:id/ads', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const id = Number(req.params.id);
   try {
+    const before = ads.latest(id);
     const sid = ads.start(id, { count: req.body.count, userId: req.user.id });
     spawn(ads.suggest(sid));
-    back(res, `/units/${id}#ads`, 'Writing the ad suggestions. The page updates by itself.');
+    // "Suggest ads again" is a no to the set on the page (lib/taste.js), named by its first hooks.
+    const hooks = before ? (json(before.data, {})?.ads || []).map(a => a?.hook).filter(Boolean) : [];
+    const why = hooks.length ? taste.record({ kind: 'ad', refId: before.id, userId: req.user.id, what: hooks.slice(0, 3).join(' / ') }) : null;
+    back(res, askWhy(`/units/${id}#ads`, why), 'Writing the ad suggestions. The page updates by itself.');
   } catch (e) { back(res, `/units/${id}#ads`, e.message, true); }
 });

@@ -1368,7 +1368,8 @@ export function undoFeedMe(id) {
   if (r?.kept !== 'rewrite') throw new Error('There is nothing to undo.');
   if (!canMoreFeedMe(p)) throw new Error('Wait until it is made.');
   const words = json(p.overlay);
-  return { render: setHook(p, r.from, { anchor: r.anchor ?? words.anchor, anchor_words: r.anchor_words ?? words.anchor_words },
+  // record: the rewrite taken back, a no to it (lib/taste.js).
+  return { record: r, render: setHook(p, r.from, { anchor: r.anchor ?? words.anchor, anchor_words: r.anchor_words ?? words.anchor_words },
     { swap_test: r.before ? JSON.stringify(r.before) : null, swap_rewrite: null }) };
 }
 

@@ -1319,6 +1319,25 @@ main.l-main { max-width: none; margin: 0; padding: 0; }
 .undo-toast .count:empty { display: none; }
 .undo-toast form { margin: 0; flex: none; }
 
+/* ---------------------------------------------------------------- "Why? (optional)" after a no (whyToast() in lib/html.js, public/fx/toast.js)
+   A .toast that stays until it is answered or closed: one line of why and Save, the team's own reasons as chips under
+   it, × to close. The no is already done: nothing here blocks it. 12 px corners, because it can hold two rows. */
+.why-toast { width: min(560px, calc(100vw - 32px)); max-width: none; align-items: flex-start; padding: var(--g1) var(--g-half) var(--g1) var(--g2); border-radius: var(--r); }
+.why-form { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); margin: 0; }
+.why-line { flex: 1 1 240px; min-width: 0; flex-direction: row; align-items: center; gap: var(--g1); font: var(--t-14); color: var(--ink); }
+.why-q { flex: none; white-space: nowrap; }
+.why-line input { flex: 1; min-width: 0; }
+.why-chips { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--g1); }
+.why-chips .chip { color: var(--ink); box-shadow: var(--ring-inset); }
+.why-toast .why-x { color: var(--muted); }
+.why-toast.said { align-items: center; }
+/* on a phone: the question on its own line, then the field with Save beside it */
+@media (max-width: 767px) {
+  .why-form { align-items: flex-end; }
+  .why-line { flex: 1 1 0; flex-wrap: wrap; }
+  .why-q { flex-basis: 100%; }
+}
+
 /* ---------------------------------------------------------------- steps in words, a bar under each (stepBar() in lib/html.js; .steps is Home's checklist)
    Done: a quiet grey bar. Now: the indigo bar and the word in ink (never black bars, never Spectrum). Next: a faint bar. */
 .stepbar { display: flex; gap: var(--g-half); margin: 0 0 var(--g3); padding: 0; list-style: none; }
