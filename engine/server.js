@@ -29,6 +29,7 @@ import { admin } from './routes/admin.js';
 import { batchRouter } from './routes/batch.js';
 import { charactersRouter } from './routes/characters.js';
 import { methodRouter } from './routes/method.js';
+import { paidRouter } from './routes/paid.js';
 import * as brands from './lib/brands.js';
 import * as skilltests from './lib/skilltests.js';
 import { notFound, appErrors } from './lib/html.js';
@@ -68,7 +69,7 @@ export function createApp() {
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, vetto, admin, charactersRouter, methodRouter);
+  app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

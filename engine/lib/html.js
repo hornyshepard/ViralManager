@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ROOT } from './config.js';
 import { one, all } from './db.js';
 import * as characters from './characters.js';
+import { isOn as paidOn } from './paid.js';
 
 // The logo on the panel and drop pages: FeedMe's face as the app icon (public/feedme/app-icon.png; it is the logo, not
 // BLOB), unless a file is dropped in public/brand/ (logo.svg or logo.png). A drop page shows it only when ticked.
@@ -154,12 +155,13 @@ const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Inst
 const TESTS = admin => [['sprints', '/sprints', 'Sprints', 'Core message, rules and concepts.'],
   ['gates', admin ? '/gates' : '/gates/panel', 'Gates', admin ? 'Does it sound like FeedMe? Gate 1 and 2.' : 'The panel votes on what passed.'],
   ['learnings', '/learnings', 'Learnings', 'What each closed sprint taught.'], ['drops', '/drops', 'Drops', 'Merch reservations for the winners.']];
-const ACCOUNT = admin => [['/connect', 'TikTok'], ['/radar/shortcut', 'iOS Shortcut'], ['/account', 'Password'], ['/help', 'Glossary'],
+// Paid ads (routes/paid.js) is an option the team turns on: its line here is the way in, on or off.
+const ACCOUNT = admin => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/radar/shortcut', 'iOS Shortcut'], ['/account', 'Password'], ['/help', 'Glossary'],
   ...(admin ? [['/design', 'Design system'], ['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
 const testOf = path => (/^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
   : /^\/learnings/.test(path) ? 'learnings' : /^\/drops/.test(path) ? 'drops' : null);
 export const placeOf = path => (testOf(path) ? null : /^\/(radar|footage|batch)(\/|$)/.test(path) ? 'radar'
-  : /^\/(units|ideas|productions|library|statics|carousels)(\/|$)/.test(path) ? 'ideas'
+  : /^\/(units|ideas|productions|library|statics|carousels)(\/|$)/.test(path) || (/^\/paid(\/|$)/.test(path) && paidOn()) ? 'ideas'
   : /^\/(to-post|downloads)(\/|$)/.test(path) ? 'posting' : /^\/(brand|characters)(\/|$)/.test(path) ? 'brand'
   : path === '/' ? 'now' : null);
 // The ⌘K list before anything is typed: our characters (by name, with their face), the places, the Radar tabs, what can
@@ -174,7 +176,8 @@ const JUMPS = [
 const jumpsNow = () => {
   let chars = [];
   try { chars = characters.list(); } catch { chars = []; }
-  return chars.length ? [['Characters', chars.map(c => [`/characters/${c.id}`, { face: c.id }, c.name, `${lookShort(c.look)} look`])], ...JUMPS] : JUMPS;
+  const jumps = paidOn() ? [[JUMPS[0][0], [...JUMPS[0][1], ['/paid', 'ideas', 'Ideas · Paid ads', '']]], ...JUMPS.slice(1)] : JUMPS;
+  return chars.length ? [['Characters', chars.map(c => [`/characters/${c.id}`, { face: c.id }, c.name, `${lookShort(c.look)} look`])], ...jumps] : jumps;
 };
 const CHEVRON = raw('<svg class="chev" width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3"/></svg>');
 
@@ -206,6 +209,8 @@ export function gateTabs() {
 // Radar: four places to read (vetto-brand's words, 8 Oct 2026). Download is in "+ Create"; the iOS Shortcut in the account menu.
 export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts']];
 export const UNIT_TABS = [['/units', 'Ideas'], ['/productions', 'Productions'], ['/library', 'Ads library']];
+// Ideas' tabs as a page shows them: Paid ads joins them only while the team has it on (lib/paid.js).
+export const unitTabs = () => (paidOn() ? [...UNIT_TABS, ['/paid', 'Paid ads']] : UNIT_TABS);
 // Brand brain: the brain itself and our characters (Fred May, Frank Mey), so the menu keeps its five places (11 Oct 2026).
 export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
 export const LEARN_TABS = [['/learnings', 'Learnings'], ['/drops', 'Drops']];

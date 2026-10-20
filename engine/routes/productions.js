@@ -8,7 +8,7 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
 import * as htmlKit from '../lib/html.js';
-import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS, castChip, face } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs, castChip, face } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS, BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';
@@ -491,7 +491,7 @@ productions.get('/productions', requireUser, (req, res) => {
   res.send(page(req, 'Productions', html`
     ${flash(req)}
     ${pageHead({ title: 'Productions', lead: 'Videos and statics made from the Radar\'s adaptations, or from your own footage and photos.' })}
-    ${tabs(UNIT_TABS, req.path)}
+    ${tabs(unitTabs(), req.path)}
     <section class="card"><div class="stats">
       <div class="stat"><b>${usd(spent)}</b><span>generated this month, of the ${usd(production.MONTHLY_CAP_USD)} cap${charged ? `, with ${usd(charged)} that may have been charged for builds that gave no video` : ''}</span></div>
       <div class="stat"><b>${list.filter(p => p.status === 'done').length}</b><span>ready</span></div>
