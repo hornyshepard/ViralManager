@@ -1,0 +1,80 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: medium
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+CONFIRMED OFFER FACTS (the only deals and features a campaign states as facts; nothing else is claimed: no delivery time, no price, no other deal):
+- The sign-up voucher: €5, €10 or €15, depending on the ad. It appears as soon as someone creates an account in the app and can be activated at once. Each piece names only its own value, never "up to"; no minimum order or end date is claimed.
+- Group ordering: everyone in the group swipes, and the group gets one order.
+- Recommendations that adapt to you over time.
+- FeedMe is in the Netherlands.
+
+WHAT OUR POSTS SAY SO FAR, BY FORMAT (organic signal, not proof):
+- post format = POV: share rate 1.20% over 3 posts (12,000 views)
+
+RECENT TEAM CHOICES (follow their direction; these are preferences, not rules):
+- What they said no to, and why: No to "Route B: the fridge confession" (a campaign route): too much like an ad.
+
+TODAY: 2026-10-26. FeedMe app downloads, 2026-10-01 to 2026-10-31: 240 of 1,500 typed so far.
+The team: Dumitru and Alina. They decide every step and can veto any of it.
+
+THE CAMPAIGN SO FAR
+A campaign is built only on content that already performed: it extends what worked, never the reverse.
+PROOF, the posted piece(s) the team marked "it worked" by hand:
+#41 "nobody picks dinner in this flat". Hongry Royalty (TikTok), posted 20 Oct 2026: 12,400 views · 900 likes · 40 comments · 210 shares · 80 saves (shares 1.69% of views).
+Format: POV.
+The team marked it "it worked" (Alina, 26 Oct 2026): the line, the format. Their note: "people tagged their flatmates".
+
+STEP 1. PROOF (approved by Alina):
+- What worked: Line: "nobody picks dinner" (210 shares)
+
+STEP 2. OBJECTIVE (a draft, not approved yet):
+- KPI: downloads
+
+
+NOW: STEP 4 OF 8, STRATEGY.
+The strategy: who it is for, one single benefit and the effect we want. One benefit only: if you see two, keep the one the proof supports. The reason to believe comes only from the confirmed offer facts or from what the app visibly does.
+
+ADVERTISING KNOWLEDGE BASE (a shortlist of notes; most will not fit this task):
+[adc-101] The specific beats the general :: One concrete detail sells more than an adjective. :: Apply: Name one object the viewer owns.
+[adc-202] Open a loop :: A question the viewer needs closed. :: Apply: Ask in the first second, answer in the last.
+Pick the few notes that genuinely make this step sharper (insight, structure, copy) and ignore the rest. Do not name the theory in a hook. List the ids you actually used in kb_refs; an empty list is fine.
+
+Return a JSON object with keys: audience (specific people in a specific moment), benefit (one), effect (what they think, feel and do after it), reason (the reason to believe), tone (a few words, from the brand brain), kb_refs (array of the knowledge-base ids you actually used), risk (one line: the main risk of this step as written, or empty).
+=== result ===
+{
+  "data": {
+    "audience": "flatmates at 8 pm",
+    "benefit": "dinner decided",
+    "effect": "they open the app together",
+    "reason": "group ordering",
+    "tone": "dry"
+  },
+  "kb_refs": [],
+  "risk": ""
+}
+=== demo result ===
+{
+  "data": {
+    "audience": "[demo] Friends in a shared flat, at 8 pm, with nothing decided.",
+    "benefit": "[demo] Dinner decided in one swipe.",
+    "effect": "[demo] They send it to the group chat, then open the app together.",
+    "reason": "[demo] Group ordering: everyone swipes, one order.",
+    "tone": "[demo] dry, lowercase"
+  },
+  "kb_refs": [
+    "adc-101",
+    "adc-202"
+  ],
+  "risk": ""
+}

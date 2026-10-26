@@ -298,6 +298,38 @@ const KB_CATALOGUE = [
 snap('kb-pick', () => kbPick.pick(KB_CATALOGUE, { query: 'Format: Life-Event Chart Flex. A trivial moment outranks getting married.', what: 'a short vertical video script',
   slots: { 'storytelling-content': 1, copywriting: 1, 'creative-ideation': 1 }, k: 2 }), [{ ids: ['IDE-017', 'XYZ-001', 'STO-008', 'CPY-006'] }]);
 
+// The campaign room (lib/prompts/campaign.js): each step of the fixed structure from one room, the idea step's two parts.
+const campaignPrompts = await import('../lib/prompts/campaign.js');
+const ROOM = { brand: BRAND, kit: '- Colours (brand book p. 8-9): cream #FCF1D4, ink #16100C, pink #FF2F89.', learnings: '- post format = POV: share rate 1.20% over 3 posts (12,000 views)',
+  teamChoices: '- What they said no to, and why: No to "Route B: the fridge confession" (a campaign route): too much like an ad.', today: '2026-10-26',
+  goal: 'FeedMe app downloads, 2026-10-01 to 2026-10-31: 240 of 1,500 typed so far.', people: ['Dumitru', 'Alina'], skipped: [],
+  proof: '#41 "nobody picks dinner in this flat". Hongry Royalty (TikTok), posted 20 Oct 2026: 12,400 views · 900 likes · 40 comments · 210 shares · 80 saves (shares 1.69% of views).\nFormat: POV.\nThe team marked it "it worked" (Alina, 26 Oct 2026): the line, the format. Their note: "people tagged their flatmates".',
+  proofLine: '"nobody picks dinner in this flat"', feelings: '- Group chat chaos: nobody decides what to eat',
+  finalTest: 'Would you send this to your group chat without feeling used by a brand?' };
+const STEPS_SO_FAR = 'STEP 1. PROOF (approved by Alina):\n- What worked: Line: "nobody picks dinner" (210 shares)\n\nSTEP 2. OBJECTIVE (a draft, not approved yet):\n- KPI: downloads';
+const CAMPAIGN_SLOTS = [{ key: 'ads', label: 'Paid ads', what: 'Paid ads on TikTok and Meta.' }, { key: 'organic', label: 'Organic series', what: 'More posts on our accounts.' },
+  { key: 'statics', label: 'Banners and statics', what: 'Static ads and banners.' }, { key: 'merch', label: 'Merch', what: 'A drop, unlocked by a code from the FeedMe app.' }];
+const step = (name, extra = {}) => () => campaignPrompts.writeStep({ step: name, room: { ...ROOM, steps: name === 'proof' ? '' : STEPS_SO_FAR }, kbNotes: KB, ...extra });
+snap('campaign-proof', step('proof'), [{ summary: 'A POV about a flat that never decides.', numbers: '1.7% shared: high for its views.',
+  worked: [{ part: 'Line', what: '"nobody picks dinner"', evidence: '210 shares' }, { part: 'mood', what: 'deadpan', evidence: '' }, 'the format'], keep: ['the line', 'the flat'], unknown: 'a second account', kb_refs: ['adc-101', 'zz-9'], risk: '' }]);
+snap('campaign-objective', step('objective'), [{ problem: 'People like the posts and do not download.', kpi: 'Downloads', target: '300 downloads', budget_eur: '€150', start: '2026-10-27', end: '27 Oct', debrief: '2026-11-03', why: 'the month\'s proof', kb_refs: [], risk: 'one week is short' }]);
+snap('campaign-insight', step('insight', { note: 'make it about flatmates, not friends' }), [{ truth: '"we all want to eat together, nobody wants to choose"', tension: 'company against choosing', evidence: 'the tags', avoid: 'hungry? order now', kb_refs: ['adc-202'] }]);
+snap('campaign-strategy', step('strategy'), [{ audience: 'flatmates at 8 pm', benefit: 'dinner decided', effect: 'they open the app together', reason: 'group ordering', tone: 'dry' }]);
+snap('campaign-brief', step('brief'), [{ title: 'Dinner, decided', problem: 'p', audience: 'a', insight: 'i', message: 'the flat swipes, dinner is decided', reason: 'group ordering', tone: 'dry',
+  mandatories: ['the €10 voucher, as "your €10 voucher is there when you create an account"', { what: 'no "up to"' }], kpi: '300 downloads', budget: '€150', timing: 'one week' }]);
+snap('campaign-channels', step('channels', { slots: CAMPAIGN_SLOTS, skipped: ['organic'] }), [{ slots: {
+  ads: { role: 'MOFU: the post\'s viewers to downloads', message: 'the flat swipes', format: 'the POV with a Download end card', kpi: 'downloads', cost_eur: '100', owner: 'alina' },
+  statics: { role: 'BOFU', message: '€10 when you create an account', format: '4:5', kpi: 'vouchers used', cost_eur: 0, owner: 'Marino' },
+  merch: { role: 'love', message: 'a keepsake', format: 'tee', kpi: 'drop reservations', cost_eur: 40, owner: 'Dumitru', product: 'hoodie', line: 'nobody picks. the swipe does.' } }, kb_refs: ['adc-101'] }]);
+snap('campaign-measurement', step('measurement', { slots: CAMPAIGN_SLOTS }), [{ per_slot: { ads: { kpi: 'downloads', target: '200', tracking: 'App Store ct' }, merch: { kpi: 'reservations', target: '50', tracking: '?utm=c1' } },
+  timeline: [{ when: '2026-10-27', what: 'start' }, 'Day 3: kill or scale', { when: '', what: '' }], budget: { ads: '100', statics: 0, merch: 'x' }, debrief: '2026-11-03' }]);
+const IDEAS_ANSWER = { ideas: [{ lens: 'Insight', title: 'The flat meeting', idea: 'Minutes of a flat meeting where nobody picks.', extends: 'the line' }, { lens: 'stunt', title: 'Swipe night', idea: 'One night, one flat, one swipe.', extends: 'the flat' },
+  { lens: 'nonsense', title: 'x', idea: 'an idea with an unknown lens', extends: '' }, { lens: 'community', title: 'no idea' }], kb_refs: ['adc-202'] };
+snap('campaign-diverge', () => campaignPrompts.divergeIdeas({ room: { ...ROOM, steps: STEPS_SO_FAR }, kbNotes: KB, note: 'stranger' }), [IDEAS_ANSWER]);
+snap('campaign-converge', () => campaignPrompts.critiqueIdeas({ room: { ...ROOM, steps: STEPS_SO_FAR }, ideas: [{ lens: 'insight', title: 'The flat meeting', idea: 'Minutes.', extends: 'the line' }, { lens: 'stunt', title: 'Swipe night', idea: 'One night.', extends: '' }], kbNotes: KB }),
+  [{ scores: [{ n: 1, strategy: 5, stands_out: 4, brand: '4', group_chat: 'yes', feasible: 5, note: 'cheap' }, { n: 2, strategy: 9, stands_out: 0, brand: 3, group_chat: false, feasible: 2 }, { n: 7, strategy: 1 }],
+    routes: [{ from: [1, '2', 9], title: 'Flat meeting', idea: 'Every flat holds its dinner meeting; the swipe ends it.', line: 'meeting adjourned. we swiped.', extends: 'the line', why: 'the tags', risk: 'long' }, { title: 'empty' }], kb_refs: ['adc-101'], risk: '' }]);
+
 for (const [name, run, replies] of cases) test(`prompt snapshot: ${name}`, async () => matches(name, await capture(run, replies)));
 test('prompt snapshot: the system prompt', () => {
   assert.ok(system, 'a request was made');

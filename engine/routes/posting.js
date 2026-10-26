@@ -222,7 +222,7 @@ const NUMBERS_DUE_H = 48;
 const hoursSince = s => (s ? (Date.now() - Date.parse(`${String(s).replace(' ', 'T')}${String(s).includes('Z') ? '' : 'Z'}`)) / 3.6e6 : null);
 const KIND = { generate: 'Video', upload: 'Video', variant: 'Variant', carousel: 'Carousel', static: 'Static' };
 const ROUTE_SHORT = { own: 'own material', ai: 'AI-made', original: 'on another creator\'s video' };
-const TABS = [['/to-post', 'To post'], ['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers']];
+const TABS = [['/to-post', 'To post'], ['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/campaigns', 'Campaigns']];
 const version = f => { try { return fs.statSync(path.join(ROOT, 'public', f)).mtimeMs.toString(36).replace('.', ''); } catch { return '0'; } };
 const initial = name => [...String(name || '?').trim()][0]?.toUpperCase() || '?';
 
@@ -620,6 +620,7 @@ function postedRow(x, acct, accountsById) {
       ${x.manual_id ? html`<a class="q-menu-item" href="#post-${key}" data-open="post-${key}" data-focus="plink-${key}"><span class="av" aria-hidden="true">↗</span><span><b>${x.url ? 'Change the link' : 'Add the link'}</b><small>So its numbers can be found</small></span></a>` : ''}
       ${typed ? html`<a class="q-menu-item" href="#post-${key}" data-open="post-${key}" data-focus="pnum-${key}"><span class="av" aria-hidden="true">#</span><span><b>Type its numbers</b><small>From the app</small></span></a>` : ''}
       <a class="q-menu-item" href="/productions/${x.production_id}"><span class="av" aria-hidden="true">→</span><span><b>Open the piece</b><small>Its page, its versions</small></span></a>
+      <a class="q-menu-item" href="/campaigns/new?piece=${x.production_id}"><span class="av" aria-hidden="true">✦</span><span><b>Make a campaign from this</b><small>If it worked: you say so</small></span></a>
       ${x.manual_id ? html`<form method="post" action="/to-post/posts/${x.manual_id}/remove" onsubmit="return confirm('Not posted after all? The piece goes back to the queue.')"><button class="q-menu-item"><span class="av" aria-hidden="true">↺</span><span><b>Not posted</b><small>Back to the queue</small></span></button></form>` : ''}
     </div>
   </li>`;

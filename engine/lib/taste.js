@@ -43,6 +43,7 @@ export const KINDS = {
   older_saves: 'older saves, archived together',
   campaign_brief: 'a campaign brief',
   campaign_route: 'a campaign route',
+  campaign_slot: 'a campaign channel',
 };
 const VERB = { no: 'No to', edit: 'Changed', yes: 'Yes to' };
 export const kindLabel = k => KINDS[k] || String(k).replace(/_/g, ' ');

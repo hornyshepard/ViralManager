@@ -1,0 +1,137 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: medium
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+CONFIRMED OFFER FACTS (the only deals and features a campaign states as facts; nothing else is claimed: no delivery time, no price, no other deal):
+- The sign-up voucher: €5, €10 or €15, depending on the ad. It appears as soon as someone creates an account in the app and can be activated at once. Each piece names only its own value, never "up to"; no minimum order or end date is claimed.
+- Group ordering: everyone in the group swipes, and the group gets one order.
+- Recommendations that adapt to you over time.
+- FeedMe is in the Netherlands.
+
+FEEDME BRAND BOOK (knowledge for the banners and the merch only; colours and type are never rules):
+- Colours (brand book p. 8-9): cream #FCF1D4, ink #16100C, pink #FF2F89.
+
+WHAT OUR POSTS SAY SO FAR, BY FORMAT (organic signal, not proof):
+- post format = POV: share rate 1.20% over 3 posts (12,000 views)
+
+RECENT TEAM CHOICES (follow their direction; these are preferences, not rules):
+- What they said no to, and why: No to "Route B: the fridge confession" (a campaign route): too much like an ad.
+
+TODAY: 2026-10-26. FeedMe app downloads, 2026-10-01 to 2026-10-31: 240 of 1,500 typed so far.
+The team: Dumitru and Alina. They decide every step and can veto any of it.
+
+THE CAMPAIGN SO FAR
+A campaign is built only on content that already performed: it extends what worked, never the reverse.
+PROOF, the posted piece(s) the team marked "it worked" by hand:
+#41 "nobody picks dinner in this flat". Hongry Royalty (TikTok), posted 20 Oct 2026: 12,400 views · 900 likes · 40 comments · 210 shares · 80 saves (shares 1.69% of views).
+Format: POV.
+The team marked it "it worked" (Alina, 26 Oct 2026): the line, the format. Their note: "people tagged their flatmates".
+
+STEP 1. PROOF (approved by Alina):
+- What worked: Line: "nobody picks dinner" (210 shares)
+
+STEP 2. OBJECTIVE (a draft, not approved yet):
+- KPI: downloads
+
+THE SLOTS VETTO CAN PRODUCE:
+- ads: Paid ads. Paid ads on TikTok and Meta.
+- organic: Organic series. More posts on our accounts.
+- statics: Banners and statics. Static ads and banners.
+- merch: Merch. A drop, unlocked by a code from the FeedMe app.
+Skipped by the team (leave them out): organic.
+
+NOW: STEP 7 OF 8, CHANNELS.
+Plan the chosen route across the slots Vetto can produce (listed above). For each slot: its role in the funnel, the message, the format, its KPI, a cost estimate in euros and its owner (one person of the team). A slot that would not serve this route is planned anyway but says so in its role, "skip: …" with the reason; a slot the team skipped is left out. Colours and type from the brand book only for the banners and the merch, as knowledge.
+
+ADVERTISING KNOWLEDGE BASE (a shortlist of notes; most will not fit this task):
+[adc-101] The specific beats the general :: One concrete detail sells more than an adjective. :: Apply: Name one object the viewer owns.
+[adc-202] Open a loop :: A question the viewer needs closed. :: Apply: Ask in the first second, answer in the last.
+Pick the few notes that genuinely make this step sharper (insight, structure, copy) and ignore the rest. Do not name the theory in a hook. List the ids you actually used in kb_refs; an empty list is fine.
+
+Return a JSON object with keys: slots (an object with one key per slot: ads, statics, merch; each {role: its funnel role (TOFU, MOFU, BOFU or love) and its job in one line, message, format, kpi, cost_eur (a number), owner (one of: Dumitru, Alina); the merch slot also has product (one of: T-shirt, Hoodie, Cap, Tote bag, Poster) and line (the words on it: the campaign line)}), kb_refs (array of the knowledge-base ids you actually used), risk (one line: the main risk of this step as written, or empty).
+=== result ===
+{
+  "data": {
+    "slots": {
+      "ads": {
+        "role": "MOFU: the post's viewers to downloads",
+        "message": "the flat swipes",
+        "format": "the POV with a Download end card",
+        "kpi": "downloads",
+        "cost_eur": 100,
+        "owner": "Alina"
+      },
+      "statics": {
+        "role": "BOFU",
+        "message": "€10 when you create an account",
+        "format": "4:5",
+        "kpi": "vouchers used",
+        "cost_eur": 0,
+        "owner": ""
+      },
+      "merch": {
+        "role": "love",
+        "message": "a keepsake",
+        "format": "tee",
+        "kpi": "drop reservations",
+        "cost_eur": 40,
+        "owner": "Dumitru",
+        "product": "Hoodie",
+        "line": "nobody picks. the swipe does."
+      }
+    }
+  },
+  "kb_refs": [
+    "adc-101"
+  ],
+  "risk": ""
+}
+=== demo result ===
+{
+  "data": {
+    "slots": {
+      "ads": {
+        "role": "[demo] MOFU: turns the post's viewers into downloads",
+        "message": "[demo] Paid ads: the group swipes, dinner is decided.",
+        "format": "[demo] Paid ads format",
+        "kpi": "[demo] downloads",
+        "cost_eur": 100,
+        "owner": "Dumitru"
+      },
+      "statics": {
+        "role": "[demo] BOFU: the voucher at the moment of choice",
+        "message": "[demo] Banners and statics: the group swipes, dinner is decided.",
+        "format": "[demo] Banners and statics format",
+        "kpi": "[demo] downloads",
+        "cost_eur": 0,
+        "owner": "Alina"
+      },
+      "merch": {
+        "role": "[demo] Love: a keepsake for the people who already order",
+        "message": "[demo] Merch: the group swipes, dinner is decided.",
+        "format": "[demo] Merch format",
+        "kpi": "[demo] drop reservations",
+        "cost_eur": 50,
+        "owner": "Dumitru",
+        "product": "T-shirt",
+        "line": "[demo] dinner, decided."
+      }
+    }
+  },
+  "kb_refs": [
+    "adc-101",
+    "adc-202"
+  ],
+  "risk": ""
+}
