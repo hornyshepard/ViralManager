@@ -25,7 +25,7 @@ word "idea".
 Approaches: `bm25` (today), `bm25-ro` (the task translated into Romanian first, Haiku 5.5), `bm25-bi` (each note also
 carries an English summary and keywords, made once by Haiku 5.5), `vec` (bge-m3 vectors on Cloudflare, cross-lingual),
 `hybrid` (vec + bm25-bi, reciprocal rank fusion), `claude-haiku` / `claude-sonnet` (Claude reads the catalogue of all
-778 notes, title and one-line idea, and picks), `sonnet-pool` (the form that ships, `lib/kb-pick.js`: Sonnet 5.5 sees
+778 notes, title and one-line idea, and picks), `sonnet-pool` (`lib/kb-pick.js` for content, behind `ENGINE_KB_PICK=all`: Sonnet 5.5 sees
 only the catalogue of the task's own skills), `curated` (`kb.forStep`: the notes MAP-001 and the skills' agent routes name
 for the step) and `curated-vec` (the same notes ordered by vec).
 
@@ -34,9 +34,9 @@ The judge: Claude Opus 5.5 grades every (task, note) pair any approach offered, 
 
 ## Results
 
-| | today (bm25) | best without Claude (hybrid) | Claude Haiku 5.5 | Claude Sonnet 5.5 (ships) |
+| | word matching (bm25) | best without Claude (hybrid) | Claude Haiku 5.5 | Claude Sonnet 5.5 |
 |---|---|---|---|---|
-| Real tasks: useful notes (grade 2-3) among the 15 | 23% | 42% | 45% | **63%** |
+| Real tasks: useful notes (grade 2-3) among the 15 | 23% | 42% | 45% | **63%** (not shipped: see below) |
 | Real tasks: nDCG@15 | 0.32 | 0.51 | 0.61 | **0.77** |
 | Campaign steps: useful notes among the 10 | 33% | 55% | 76% | **88%** |
 | Time per task | 13 ms | 170 ms | 2-4 s | 2 s |
@@ -55,9 +55,18 @@ helped some (33%); vectors alone reached 41%.
 
 - **The judge is consistent.** 149 notes already graded in the batch were graded again in a different context: 83% got
   the same grade, all within one point, mean change -0.08.
-- **The judge is an LLM, and so is the winner.** An Opus judge may prefer what Sonnet picks. The blind sample of 40
-  pairs (`sample.json`, page "ADC Note Grading" for Dumitru) checks the judge against a person:
-  `node scripts/kb-eval.js agreement <grades.json>`. Pending at the time of the PR.
+- **The judge is an LLM, and so is the winner.** An Opus judge may prefer what Sonnet picks, so Dumitru graded a blind
+  sample of 40 pairs himself (page "Scorul notelor ADC", all in Romanian: the task as the eval translated it for
+  `bm25-ro`, the note as it is in the base; his grades in `results/human-grades.json`). Agreement is weak:
+  same useful / not useful on 23 of 40 (58%), within one point on 31 (78%), weighted kappa 0.24. He is more generous:
+  25 of his 40 answers are "yes, with a little adapting" (2), including 6 of the 10 notes the judge called useless. The
+  direction still holds, flattened: notes the judge gave 0 got 1.6 from him on average, notes it gave 3 got 2.1.
+  On the pairs each approach offered (3 to 15 pairs each, so read it as a direction): word matching is his lowest
+  (useful 25% on tasks); on the campaign steps the curated notes (4 of 4 useful) and Claude's picks (Haiku 4 of 4) are his
+  highest; on content he does not separate Claude (56-67%) from vectors (70%) or the English index (60%).
+  **Decision (26 Oct 2026): campaigns only.** The campaign room gets Claude's pick (`kb.forCampaign`) with the curated
+  notes as the fallback (`kb.forStep`); content keeps word matching, with Claude's pick behind `ENGINE_KB_PICK=all`.
+  Check it: `node scripts/kb-eval.js agreement results/human-grades.json`.
 - **Pooled.** nDCG is measured against the best notes any approach found, not the whole base.
 - **The real tasks are mostly meme videos**, because that is what the team made in October. Reach is lower with
   Claude (73 distinct notes over 25 tasks, against 112 for bm25): it keeps choosing the notes that fit these tasks
@@ -66,5 +75,5 @@ helped some (33%); vectors alone reached 41%.
 ## What it cost
 
 About $3.95 in total, approved by Dumitru (cap $5): the English index $0.10, vectors under $0.01, translation $0.02,
-Haiku picks $0.33, Sonnet picks $1.22, the shipping form $0.46, the judge $1.83 (batch $1.28 at half price, a one-query
-check $0.06, the 59 pairs the shipping form added $0.49).
+Haiku picks $0.33, Sonnet picks $1.22, the per-skill catalogue $0.46, the judge $1.83 (batch $1.28 at half price, a one-query
+check $0.06, the 59 pairs it added $0.49).

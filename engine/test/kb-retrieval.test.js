@@ -1,5 +1,5 @@
 // Choosing ADC notes (lib/knowledge.js, lib/kb-pick.js): the campaign room's curated notes per step, Claude picking the
-// notes for a task, and the fallback to word matching. Claude is simulated.
+// room's notes for its question (the curated ones when it cannot), and content kept on word matching. Claude is simulated.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,7 +23,7 @@ put('30-maps/MAP-001-fluxul-agentiei.md', `---\nid: MAP-001\ntitle: Fluxul\ntype
 put('20-skills/experiential-marketing/SKILL.md', `# Marketing experiențial\n\n## Ce înseamnă\n\n- [[CPY-002-x|CPY-002]] is not a route\n\n## Cum folosește un agent AI acest skill\n\n1. **Când ți se cere o activare:** pornește de la [[EXP-001-x|EXP-001]] și [[EXP-003-x|EXP-003]], ca avertisment [[SOC-046-x|SOC-046]].\n2. **Când auditezi experiența:** [[EXP-003-x|EXP-003]].\n5. **Când scrii un brief pentru o experiență:** [[EXP-001-x|EXP-001]].\n\n## Toate notele (generat automat)\n\n- [[EXP-001-x|EXP-001]]\n`);
 put('20-skills/creative-ideation/SKILL.md', `## Cum folosește un agent AI acest skill\n\n1. **Când ți se cere să generezi idei** [[IDE-003-x|IDE-003]]\n2. **Când evaluezi concepte** [[IDE-023-x|IDE-023]] apoi [[IDE-003-x|IDE-003]]\n5. **Big Idea** [[IDE-003-x|IDE-003]]\n`);
 
-Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_KB_DIR: kbDir, ANTHROPIC_API_KEY: 'sk-test', ENGINE_KB_PICK: 'on' });
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_KB_DIR: kbDir, ANTHROPIC_API_KEY: 'sk-test', ENGINE_KB_PICK: 'campaign' });
 // Claude is simulated: it answers with `answer` (a string, or an HTTP status to fail with) and every request is kept.
 const sent = [];
 let answer = '{"ids": []}';
@@ -50,38 +50,49 @@ test('forStep: the map\'s section first, then the routes in the base\'s order, o
   for (const s of Object.values(kb.STEPS)) assert.ok(s.label && Array.isArray(s.routes));
 });
 
-test('inspiration: Claude picks from the catalogue of the task\'s skills, in its order, only notes it was shown', async () => {
+test('content keeps word matching: no call; Claude picks the shortlist only with ENGINE_KB_PICK=all', async () => {
   sent.length = 0;
+  const words = kb.lexical('lines', 'one line for the group chat that never decides').map(n => n.id);
+  assert.deepEqual((await kb.inspiration('lines', 'one line for the group chat that never decides')).map(n => n.id), words);
+  assert.equal(sent.length, 0, 'content asks Claude nothing by default');
+
+  process.env.ENGINE_KB_PICK = 'all';
   // Sonnet once wrote JavaScript inside its JSON (20 Oct 2026): the ids still count, in order; an unknown id and a
   // note outside the purpose's skills are dropped.
   answer = '{"ids": ["CPY-002", "XYZ-999", "IDE-023", "EXP-001", "IDE-003"].slice(0, 18)}';
-  const got = await kb.inspiration('lines', 'one line for the group chat that never decides');
-  assert.deepEqual(got.map(n => n.id), ['CPY-002', 'IDE-023', 'IDE-003']);
+  assert.deepEqual((await kb.inspiration('lines', 'one line for the group chat that never decides')).map(n => n.id), ['CPY-002', 'IDE-023', 'IDE-003']);
   const body = sent[0];
   assert.equal(body.model, 'claude-sonnet-5-5');
-  const catalogue = body.system.at(-1);
-  assert.deepEqual(catalogue.cache_control, { type: 'ephemeral' }, 'the catalogue is cached between tasks');
-  assert.match(catalogue.text, /^CATALOGUE\n[\s\S]*^IDE-003 \[creative-ideation\] Big Idea îmbină strategia cu surpriza :: Ideea mare\.$/m);
-  assert.doesNotMatch(catalogue.text, /EXP-00/, 'lines draw on copy, insight, brand, social and ideation, not events');
+  assert.deepEqual(body.system.at(-1).cache_control, { type: 'ephemeral' }, 'the catalogue is cached between tasks');
+  assert.doesNotMatch(body.system.at(-1).text, /EXP-00/, 'lines draw on copy, insight, brand, social and ideation, not events');
   assert.match(body.messages[0].content, /one line for the group chat[\s\S]*What will be made: campaign lines[\s\S]*copywriting 6/);
-  assert.equal(one(`SELECT COUNT(*) n FROM generations WHERE task = 'kb_pick'`).n, 1, 'the pick is in the generation log, with its cost');
-
-  answer = '{"ids": ["EXP-003", "SOC-046"]}';
-  assert.deepEqual((await kb.inspiration('campaign', 'a street activation', { what: 'one step of a campaign: Event and activation' })).map(n => n.id), ['EXP-003', 'SOC-046']);
-  assert.match(sent.at(-1).system.at(-1).text, /EXP-001[\s\S]*SOC-046/, 'a campaign step sees the whole base');
-  assert.match(sent.at(-1).messages[0].content, /Event and activation\.\nPick 13 notes\./);
+  for (const a of [529, 'no ids here']) {
+    answer = a;
+    assert.deepEqual((await kb.inspiration('lines', 'one line for the group chat that never decides')).map(n => n.id), words, `answer ${a}: word matching`);
+  }
+  process.env.ENGINE_KB_PICK = 'campaign';
 });
 
-test('inspiration: word matching when Claude fails, picks nothing, or is switched off', async () => {
-  const words = kb.lexical('concepts', 'Experiența are patru etape: big idea').map(n => n.id);
+test('forCampaign: Claude picks from the whole base for the step\'s question; the curated notes when it cannot', async () => {
+  sent.length = 0;
+  const logged = one(`SELECT COUNT(*) n FROM generations WHERE task = 'kb_pick'`).n;
+  answer = '{"ids": ["EXP-003", "SOC-046", "XYZ-999"]}';
+  assert.deepEqual((await kb.forCampaign('event_activation', 'plan a one-evening street activation in Amsterdam')).map(n => n.id), ['EXP-003', 'SOC-046']);
+  const body = sent[0];
+  assert.match(body.system.at(-1).text, /^CATALOGUE\n[\s\S]*^IDE-003 \[creative-ideation\] Big Idea îmbină strategia cu surpriza :: Ideea mare\.$/m);
+  assert.match(body.system.at(-1).text, /EXP-001[\s\S]*SOC-046/, 'the whole base, every skill');
+  assert.match(body.messages[0].content, /street activation in Amsterdam[\s\S]*What will be made: one step of a campaign built from content that already performed: Event and activation\.\nPick 13 notes\./);
+  assert.equal(one(`SELECT COUNT(*) n FROM generations WHERE task = 'kb_pick'`).n, logged + 1, 'the pick is in the generation log, with its cost');
+
+  const curated = kb.forStep('event_activation', { limit: 10 }).map(n => n.id);
   for (const a of [529, '{"ids": []}', 'no ids here']) {
     answer = a;
-    assert.deepEqual((await kb.inspiration('concepts', 'Experiența are patru etape: big idea')).map(n => n.id), words, `answer ${a}`);
+    assert.deepEqual((await kb.forCampaign('event_activation', 'a street activation')).map(n => n.id), curated, `answer ${a}: the curated notes`);
   }
   const before = sent.length;
   process.env.ENGINE_KB_PICK = 'off';
-  assert.deepEqual((await kb.inspiration('concepts', 'Experiența are patru etape: big idea')).map(n => n.id), words);
-  process.env.ENGINE_KB_PICK = 'on';
+  assert.deepEqual((await kb.forCampaign('event_activation', 'a street activation')).map(n => n.id), curated);
+  process.env.ENGINE_KB_PICK = 'campaign';
   assert.equal(sent.length, before, 'switched off: no call');
-  assert.equal(kb.lexical('campaign', 'experiența', { k: 2 }).length, 2, 'without slots: the best k of the whole base');
+  await assert.rejects(kb.forCampaign('nope', 'x'), /Unknown campaign step/);
 });

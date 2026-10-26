@@ -214,7 +214,8 @@ function knowledge() {
   const cloned = fs.existsSync(path.join(kb.KB_DIR, '.git'));
   return [item(cloned ? 'ok' : 'warn', 'ADC knowledge base', `${cloned ? 'cloned' : 'not cloned yet'} · ${kb.KB_REPO}${kb.syncEnabled() ? ', pulled every 6 hours' : ', sync off'}`,
     cloned ? '' : 'Copy data/knowledge from the Mac, or give git a GitHub login (gh auth login, then gh auth setup-git).'),
-  item('ok', 'ADC note choice', picker.enabled() ? `${picker.MODEL} picks the notes for each task; word matching if it fails` : 'word matching (Claude in demo mode, or ENGINE_KB_PICK=off)')];
+  item('ok', 'ADC note choice', picker.enabled('content') ? `${picker.MODEL} picks the notes for content and campaigns` : picker.enabled('campaign')
+    ? `content: word matching; campaign room: ${picker.MODEL} picks, the curated notes if it fails` : 'word matching for content; the curated notes for the campaign room (Claude in demo mode, or ENGINE_KB_PICK=off)')];
 }
 
 export async function report() {
