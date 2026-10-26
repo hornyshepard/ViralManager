@@ -1,0 +1,202 @@
+[
+ {
+  "query": "g53",
+  "note": "SOC-017",
+  "grade": 1
+ },
+ {
+  "query": "g76",
+  "note": "CPY-010",
+  "grade": 3
+ },
+ {
+  "query": "s05-big_idea",
+  "note": "ADV-043",
+  "grade": 2
+ },
+ {
+  "query": "s05-big_idea",
+  "note": "STO-036",
+  "grade": 3
+ },
+ {
+  "query": "g34",
+  "note": "CPY-007",
+  "grade": 2
+ },
+ {
+  "query": "s09-banners_ooh",
+  "note": "STO-003",
+  "grade": 1
+ },
+ {
+  "query": "g81",
+  "note": "STO-022",
+  "grade": 1
+ },
+ {
+  "query": "s11-event_activation",
+  "note": "EXP-012",
+  "grade": 2
+ },
+ {
+  "query": "g61",
+  "note": "STO-018",
+  "grade": 1
+ },
+ {
+  "query": "g100",
+  "note": "SOC-018",
+  "grade": 2
+ },
+ {
+  "query": "s11-event_activation",
+  "note": "ADV-067",
+  "grade": 2
+ },
+ {
+  "query": "s09-banners_ooh",
+  "note": "INS-011",
+  "grade": 2
+ },
+ {
+  "query": "s09-banners_ooh",
+  "note": "ART-001",
+  "grade": 3
+ },
+ {
+  "query": "g43",
+  "note": "CPY-011",
+  "grade": 2
+ },
+ {
+  "query": "g104",
+  "note": "CPY-029",
+  "grade": 2
+ },
+ {
+  "query": "s05-big_idea",
+  "note": "INS-054",
+  "grade": 2
+ },
+ {
+  "query": "g61",
+  "note": "CPY-017",
+  "grade": 2
+ },
+ {
+  "query": "g56",
+  "note": "IDE-017",
+  "grade": 3
+ },
+ {
+  "query": "s11-event_activation",
+  "note": "EXP-015",
+  "grade": 3
+ },
+ {
+  "query": "g22",
+  "note": "ART-005",
+  "grade": 2
+ },
+ {
+  "query": "s06-idea_evaluation",
+  "note": "PIT-006",
+  "grade": 2
+ },
+ {
+  "query": "s08-paid_ads",
+  "note": "DIG-050",
+  "grade": 1
+ },
+ {
+  "query": "g31",
+  "note": "IDE-020",
+  "grade": 0
+ },
+ {
+  "query": "g62",
+  "note": "CPY-018",
+  "grade": 2
+ },
+ {
+  "query": "s12-creators_ugc",
+  "note": "SOC-047",
+  "grade": 2
+ },
+ {
+  "query": "s06-idea_evaluation",
+  "note": "ADV-034",
+  "grade": 2
+ },
+ {
+  "query": "g51",
+  "note": "ART-017",
+  "grade": 2
+ },
+ {
+  "query": "g1",
+  "note": "STO-015",
+  "grade": 2
+ },
+ {
+  "query": "g19",
+  "note": "STO-009",
+  "grade": 2
+ },
+ {
+  "query": "s01-business_problem",
+  "note": "INS-094",
+  "grade": 2
+ },
+ {
+  "query": "g23",
+  "note": "CPY-031",
+  "grade": 1
+ },
+ {
+  "query": "g22",
+  "note": "SOC-045",
+  "grade": 2
+ },
+ {
+  "query": "g76",
+  "note": "CPY-031",
+  "grade": 2
+ },
+ {
+  "query": "g106",
+  "note": "IDE-021",
+  "grade": 2
+ },
+ {
+  "query": "g31",
+  "note": "ART-019",
+  "grade": 2
+ },
+ {
+  "query": "g104",
+  "note": "IDE-018",
+  "grade": 2
+ },
+ {
+  "query": "s02-insight",
+  "note": "INS-087",
+  "grade": 3
+ },
+ {
+  "query": "g29",
+  "note": "CPY-032",
+  "grade": 1
+ },
+ {
+  "query": "s05-big_idea",
+  "note": "STO-020",
+  "grade": 2
+ },
+ {
+  "query": "g34",
+  "note": "CPY-002",
+  "grade": 1
+ }
+]

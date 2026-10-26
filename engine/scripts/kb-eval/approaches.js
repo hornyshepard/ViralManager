@@ -6,7 +6,7 @@
 //   vec         bge-m3 vectors (Cloudflare), cosine between the task and each note
 //   hybrid      vec and bm25-bi fused by reciprocal rank (RRF, k = 60)
 //   claude-*    Claude reads the catalogue of all notes (title + one-line idea, cached) and picks
-//   sonnet-pool the shipping form (lib/kb-pick.js, Sonnet 5.5): the catalogue of the task's own skills only
+//   sonnet-pool lib/kb-pick.js for content (Sonnet 5.5, ENGINE_KB_PICK=all): the catalogue of the task's own skills only
 //   curated     campaign steps only: the notes MAP-001 and the skills' agent routes name for the step (kb.forStep)
 //   curated-vec campaign steps only: the same curated notes, ordered by vec for this query
 // Real tasks use the caller's slots (the same mix of skills as today, lib/knowledge.js PURPOSES); campaign steps take the
@@ -110,7 +110,7 @@ const pickWith = model => async q => {
   return { ...r, cost: claude.costOf(model, u), cold: claude.costOf(model, cold), ids: [...new Set(r.ids)].filter(id => pool.has(id)).slice(0, k), offered: r.ids.length };
 };
 
-// The shipping form (lib/kb-pick.js): the catalogue holds only the task's own skills, so it is a quarter to half the
+// lib/kb-pick.js as content would use it (ENGINE_KB_PICK=all): the catalogue holds only the task's own skills, so it is a quarter to half the
 // size. Real tasks only; the campaign steps already saw the whole catalogue above. Cost and time from the generation log.
 const askPool = cached('pickpool', async (model, qid) => {
   const q = QUERIES_BY_ID.get(qid);
