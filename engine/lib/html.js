@@ -113,12 +113,12 @@ const PLACES = [['now', '/', 'Now', 'Now'], ['radar', '/radar', 'Radar', 'Radar'
 // its pages are also its tabs, and under 1024 px (the bottom bar) there is none. Now is one page, so it has no preview.
 // Words from the pages' own leads and tabs.
 // TILES: which tile goes with which row. For variety: neighbouring rows never share a shape (lattice, framed circle,
-// corner scroll, filigree, cross, rosette), and each panel has one of the three light tiles (01, 03, 09). 14 rows,
-// 13 tiles: Brain repeats 01. The first row of each panel has a light or mid tile; the five dark ones come later.
+// corner scroll, filigree, cross, rosette), and each panel has one of the three light tiles (01, 03, 09). 15 rows,
+// 13 tiles: Brain repeats 01, Campaigns 08. The first row of each panel has a light or mid tile; the five dark ones come later.
 const TILES = {
   '/radar': 7, '/radar/patterns': 1, '/radar/tensions': 8, '/radar/brands': 10,
   '/units': 9, '/productions': 2, '/library': 6,
-  '/to-post': 3, '/to-post/posted': 11, '/to-post/tonight': 13, '/to-post/accounts': 4, '/downloads': 5,
+  '/to-post': 3, '/to-post/posted': 11, '/to-post/tonight': 13, '/to-post/accounts': 4, '/downloads': 5, '/campaigns': 8,
   '/brand': 1, '/characters': 12,
 };
 const PREVIEWS = chars => ({
@@ -128,7 +128,7 @@ const PREVIEWS = chars => ({
     ['/library', 'Ads library', 'Winning ads to learn from, by pattern.']],
   posting: [['/to-post', 'To post', 'Ready pieces, in posting order.'], ['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'],
     ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'], ['/to-post/accounts', 'Accounts', 'The accounts the pieces are posted on.'],
-    ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.']],
+    ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.'], ['/campaigns', 'Campaigns', 'A post that worked, grown into several channels.']],
   brand: [['/brand', 'Brain', 'FeedMe’s voice, people and precedents.'],
     ['/characters', 'Characters', chars.length ? `Our AI people: ${chars.map(c => c.name).join(' and ')}.` : 'Our AI people.']],
 });
@@ -161,7 +161,7 @@ const testOf = path => (/^\/(sprints|concepts|variants|skill-tests)/.test(path) 
   : /^\/learnings/.test(path) ? 'learnings' : /^\/drops/.test(path) ? 'drops' : null);
 export const placeOf = path => (testOf(path) ? null : /^\/(radar|footage|batch)(\/|$)/.test(path) ? 'radar'
   : /^\/(units|ideas|productions|library|statics|carousels)(\/|$)/.test(path) ? 'ideas'
-  : /^\/(to-post|downloads)(\/|$)/.test(path) ? 'posting' : /^\/(brand|characters)(\/|$)/.test(path) ? 'brand'
+  : /^\/(to-post|downloads|campaigns)(\/|$)/.test(path) ? 'posting' : /^\/(brand|characters)(\/|$)/.test(path) ? 'brand'
   : path === '/' ? 'now' : null);
 // The ⌘K list before anything is typed: our characters (by name, with their face), the places, the Radar tabs, what can
 // be started. Saves and pieces come from /search.json on the first open (routes/vetto.js), so the page itself stays light.
@@ -169,8 +169,10 @@ const JUMPS = [
   ['Go to', [...PLACES.map(([id, href, label]) => [href, id, label, '']),
     ['/radar/patterns', 'radar', 'Radar · Patterns', ''], ['/radar/tensions', 'radar', 'Radar · Feelings', ''], ['/radar/brands', 'radar', 'Radar · Accounts', ''],
     ['/characters', 'brand', 'Brand brain · Characters', ''],
-    ['/to-post/accounts', 'posting', 'Posting · Accounts', ''], ['/downloads', 'posting', 'Posting · Downloads', ''], ['/help', 'user', 'Glossary', '']]],
-  ['Do', [...CREATE, ['/to-post/tonight', 'chart', 'Type tonight’s numbers', 'Views, followers and vouchers, per account']]],
+    ['/to-post/accounts', 'posting', 'Posting · Accounts', ''], ['/downloads', 'posting', 'Posting · Downloads', ''], ['/campaigns', 'posting', 'Posting · Campaigns', ''],
+    ['/help', 'user', 'Glossary', '']]],
+  ['Do', [...CREATE, ['/to-post/tonight', 'chart', 'Type tonight’s numbers', 'Views, followers and vouchers, per account'],
+    ['/campaigns/new', 'route', 'Start a campaign', 'From a post that worked']]],
 ];
 const jumpsNow = () => {
   let chars = [];

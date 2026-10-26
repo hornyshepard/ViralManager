@@ -16,6 +16,7 @@ import * as adapt from './adapt.js';
 import * as remix from './remix.js';
 import * as batch from './batch.js';
 import * as swaptest from './swaptest.js';
+import * as campaigns from './campaigns.js';
 
 const log = (...a) => console.log('[job]', ...a);
 
@@ -312,7 +313,8 @@ export async function lines(sprintId, { count = 12 } = {}) {
 }
 
 // Jobs live in memory, so a restart interrupts them. On startup: Radar analyses are queued again,
-// tension runs, concept generation, scripts and campaign lines are marked as interrupted so their buttons work again.
+// tension runs, concept generation, scripts, campaign lines and the campaign room's steps are marked as interrupted so
+// their buttons work again.
 export function recoverInterrupted() {
   const radar = all(`SELECT id FROM radar_items WHERE analysis_status = 'pending'`);
   const t = run(`UPDATE tension_runs SET status = 'error', error = 'Interrupted by a restart. Run it again.' WHERE status = 'pending'`).changes;
@@ -322,6 +324,7 @@ export function recoverInterrupted() {
   production.recover();
   batch.recover();
   const adapted = adapt.recover() + remix.recover();
+  campaigns.recover();
   for (const r of radar) spawn(analyzeRadar(r.id));
   // A new save analysed just before the restart, whose remixes had not started: they start now (still once).
   for (const id of remix.autoPending()) spawn(remix.auto(id));

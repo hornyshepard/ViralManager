@@ -112,7 +112,7 @@ radar.get('/radar', requireUser, (req, res) => {
     ${tabs(RADAR_TABS, req.path)}
     <details class="card add" id="save" ${items.length && !req.query.add ? '' : raw('open')}><summary>Save a video <span class="muted">· paste a TikTok or Instagram link (the iOS Shortcut does it from the share sheet)</span></summary>
       <form method="post" action="/radar" class="grid-form">
-        <label class="span2">TikTok or Instagram link <input name="url" type="url" ${req.query.add ? raw('autofocus') : ''} placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
+        <label class="span2">TikTok or Instagram link <input name="url" type="url" value="${/^https:\/\/\S+$/.test(String(req.query.url || '')) ? String(req.query.url).slice(0, 500) : ''}" ${req.query.add ? raw('autofocus') : ''} placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
         <label>Territory <span class="meta">The everyday moment it is about, such as 3am hunger.</span><select name="territory"><option value="">–</option>${options(TERRITORIES)}</select></label>
         <label>Mechanism <span class="meta">What makes it work, such as a POV or a before / after.</span><select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
         <label class="span2">Why it is "about us" (optional) <span class="meta">One sentence. Leave it empty when the video says it.</span><input name="why" maxlength="500"></label>
