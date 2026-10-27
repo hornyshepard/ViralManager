@@ -1,8 +1,10 @@
 // The batch board (lib/board.js, routes/board.js, public/board.js): the team's artifact as a tab of Ideas. One tab per
 // account (a character's account says so, with his face) and a weekly calendar; a batch is one subject at one level with
-// an angle, made as three units. The fields save one at a time (JSON) or all at once (a form); a level change moves the
-// letter and the formats that were still the old level's; new angles and formats join the shared lists; a copy keeps
-// the scripts and drops the final content; a delete is undone; files are uploaded, served and removed; the calendar
+// an angle, made as three units, each with a type (why), a format (the form it ships in) and a tactic. The fields save
+// one at a time (JSON) or all at once (a form); a level change moves the letter and the tactics that were still the old
+// level's, and a tactic brings its type unless one was chosen; new angles and tactics join the shared lists; the tab
+// shows the account's type mix; a board made before keeps its values (board-migrate.test.js); a copy keeps the scripts
+// and drops the final content; a delete is undone; files are uploaded, served and removed; the calendar
 // counts videos, ready units and posted ones; "Show" keeps one person's work. Nothing here is paid.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -58,41 +60,56 @@ test('a tab per account and the calendar, under Ideas; a character’s account s
   assert.match(await text('/units'), /<nav class="tabs" aria-label="Section"><a href="\/units" aria-current="page">Ideas<\/a><a href="\/batches" >Batches<\/a>/, 'the Ideas page has the tab row, so a phone reaches it');
 });
 
-test('a new batch: TOFU, the letter P, the level’s three formats; the angles the team wrote in the artifact are there', async () => {
+test('a new batch: TOFU, the letter P, the level’s three tactics with their types, as short videos; the artifact’s angles are there', async () => {
   const r = await post('/batches', { account: fred });
   assert.equal(where(r).pathname, `/batches/${fred}`);
   bid = Number(where(r).hash.slice(3));
   const b = board.get(bid);
   assert.equal(b.level, 'TOFU');
   assert.equal(b.letter, 'P');
-  assert.deepEqual(b.units.map(u => [u.code, u.format, u.status]), [['P1', 'Meme', 'idea'], ['P2', 'TikTok trend', 'idea'], ['P3', 'Meme on a trend sound', 'idea']]);
+  assert.deepEqual(b.units.map(u => [u.code, u.tactic, u.type, u.format, u.status]), [['P1', 'Meme', 'entertainment', 'short_video', 'idea'],
+    ['P2', 'TikTok trend', 'entertainment', 'short_video', 'idea'], ['P3', 'Meme on a trend sound', 'entertainment', 'short_video', 'idea']]);
   assert.deepEqual(board.angles(), ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that']);
   const page = await text(`/batches/${fred}`);
   assert.match(page, /<article class="card bd-batch" id="b-\d+"/);
   assert.match(page, /I know · they know you exist\. Reach: views, % watched to the end, shares\./);
   assert.match(page, /<input type="radio" name="level" value="TOFU" checked>/);
   assert.match(page, /<input type="radio" name="u1_status" value="idea" checked>/);
-  assert.match(page, /<optgroup label="MOFU"><option value="UGC" >UGC<\/option>/);
+  assert.match(page, /<optgroup label="MOFU"><option value="UGC" >UGC<\/option>/, 'the tactics, by level');
+  assert.match(page, /<label class="bd-type"><span>Type<\/span><select name="u1_type"><option value="">Choose a type<\/option>/);
+  assert.match(page, /<option value="entertainment" selected>Entertainment<\/option>/);
+  assert.match(page, /<option value="community" >Community<\/option>/);
+  assert.match(page, /<optgroup label="Video"><option value="short_video" selected>Short video<\/option>/, 'the formats, by what they are');
+  assert.match(page, /<optgroup label="Visual"><option value="carousel" >Carousel<\/option>/);
+  assert.ok(page.indexOf('name="u1_type"') < page.indexOf('name="u1_format"') && page.indexOf('name="u1_format"') < page.indexOf('name="u1_tactic"'), 'the type comes first, then the format');
+  assert.match(page, /<span class="bd-label">Type mix<\/span>\s*<span class="pill">Entertainment <b>100%<\/b> · 3 units<\/span>/);
   assert.match(page, /<button class="small" formaction="\/batches\/\d+\/copy" data-copy>Copy<\/button>/);
   assert.match(page, /\/static\/board\.js\?v=/);
 });
 
-test('one field at a time, as JSON: the batch comes back; a level change moves the letter and the untouched formats', async () => {
+test('one field at a time, as JSON: the batch comes back; a level change moves the letter, the untouched tactics and their types', async () => {
   let r = await post(`/batches/${bid}`, { subject: '  Midnight   cravings ' }, { json: true });
   let d = await r.json();
   assert.equal(d.ok, true);
   assert.equal(d.values.subject, 'Midnight cravings');
-  assert.equal(d.values.u2_format, 'TikTok trend', 'the other fields are untouched');
-  await post(`/batches/${bid}`, { u2_format: 'Utility' }, { json: true });
+  assert.equal(d.values.u2_tactic, 'TikTok trend', 'the other fields are untouched');
+  d = await (await post(`/batches/${bid}`, { u2_tactic: 'Utility' }, { json: true })).json();
+  assert.equal(d.values.u2_type, 'educational', 'a tactic brings its type');
+  d = await (await post(`/batches/${bid}`, { u3_type: 'inspirational', u3_format: 'carousel' }, { json: true })).json();
+  assert.deepEqual([d.values.u3_type, d.values.u3_format], ['inspirational', 'carousel']);
   d = await (await post(`/batches/${bid}`, { level: 'MOFU' }, { json: true })).json();
   assert.equal(d.values.letter, 'C');
-  assert.deepEqual([d.values.u1_format, d.values.u2_format, d.values.u3_format], ['UGC', 'Utility', 'Lifehack']);
+  assert.deepEqual([d.values.u1_tactic, d.values.u2_tactic, d.values.u3_tactic], ['UGC', 'Utility', 'Lifehack']);
+  assert.deepEqual([d.values.u1_type, d.values.u2_type, d.values.u3_type], ['community', 'educational', 'inspirational'], 'a type chosen by hand stays');
+  assert.deepEqual([d.values.u1_format, d.values.u3_format], ['short_video', 'carousel'], 'the format is never moved');
   assert.match(d.feel, /^I like/);
+  assert.match(d.mix, /data-mix="educational:1,inspirational:1,community:1,0"/, 'the mix comes back with the batch');
   // a letter typed by hand stays through a level change
   await post(`/batches/${bid}`, { letter: 'mx!' }, { json: true });
   d = await (await post(`/batches/${bid}`, { level: 'BOFU' }, { json: true })).json();
   assert.equal(d.values.letter, 'MX');
-  assert.equal(d.values.u1_format, 'Offer');
+  assert.equal(d.values.u1_tactic, 'Offer');
+  assert.equal(d.values.u1_type, 'promotional');
   // Posted: today unless a day is given; not posted: no day
   d = await (await post(`/batches/${bid}`, { u1_status: 'posted', u1_owner: String(ALINA), u2_status: 'made', u3_owner: String(DUMITRU) }, { json: true })).json();
   assert.equal(d.values.u1_posted_on, today());
@@ -102,33 +119,38 @@ test('one field at a time, as JSON: the batch comes back; a level change moves t
   d = await (await post(`/batches/${bid}`, { u1_status: 'posted', u1_posted_on: '2026-10-26' }, { json: true })).json();
   assert.equal(d.values.u1_posted_on, '2026-10-26');
   // nonsense is ignored, not stored
-  d = await (await post(`/batches/${bid}`, { u2_owner: '99', u3_status: 'viral', level: 'XL' }, { json: true })).json();
+  d = await (await post(`/batches/${bid}`, { u2_owner: '99', u3_status: 'viral', level: 'XL', u1_type: 'viral', u1_format: 'hologram' }, { json: true })).json();
   assert.equal(d.values.u2_owner, '');
   assert.equal(d.values.u3_status, 'idea');
   assert.equal(d.values.level, 'BOFU');
-  await post(`/batches/${bid}`, { letter: 'P', level: 'TOFU' }, { json: true });
+  assert.deepEqual([d.values.u1_type, d.values.u1_format], ['promotional', 'short_video']);
+  // no type and no format are choices too
+  d = await (await post(`/batches/${bid}`, { u2_type: '', u2_format: '' }, { json: true })).json();
+  assert.deepEqual([d.values.u2_type, d.values.u2_format], ['', '']);
+  await post(`/batches/${bid}`, { letter: 'P', level: 'TOFU', u2_type: 'entertainment', u2_format: 'short_video' }, { json: true });
 });
 
-test('a new angle and a new format join the shared lists; a format comes off the list and back, the units keep it', async () => {
+test('a new angle and a new tactic join the shared lists; a tactic comes off the list and back, the units keep it', async () => {
   let d = await (await post(`/batches/${bid}`, { angle: '__new', angle_new: 'Nostalgia' }, { json: true })).json();
   assert.equal(d.values.angle, 'Nostalgia');
   assert.ok(d.angles.includes('Nostalgia'));
-  d = await (await post(`/batches/${bid}`, { u3_format: '__new', u3_format_new: 'Green screen' }, { json: true })).json();
-  assert.equal(d.values.u3_format, 'Green screen');
-  assert.deepEqual(d.formats.TOFU, ['Meme', 'TikTok trend', 'Meme on a trend sound', 'Green screen']);
-  // the level's own format typed again is the level's, not a new one
-  assert.equal(board.addFormat('TOFU', 'meme'), 'Meme');
+  d = await (await post(`/batches/${bid}`, { u3_tactic: '__new', u3_tactic_new: 'Green screen' }, { json: true })).json();
+  assert.equal(d.values.u3_tactic, 'Green screen');
+  assert.equal(d.values.u3_type, 'inspirational', 'a tactic of the team’s own brings no type: the one there stays');
+  assert.deepEqual(d.tactics.TOFU, ['Meme', 'TikTok trend', 'Meme on a trend sound', 'Green screen']);
+  // the level's own tactic typed again is the level's, not a new one
+  assert.equal(board.addTactic('TOFU', 'meme'), 'Meme');
   let page = await text(`/batches/${fred}`);
-  assert.match(page, /formaction="\/batches\/\d+\/format\/delete" name="format" value="TOFU\|Green screen">Delete “Green screen” from the list/);
-  const r = await post(`/batches/${bid}/format/delete`, { format: 'TOFU|Green screen' });
-  assert.equal(where(r).searchParams.get('unformat'), 'TOFU|Green screen');
-  assert.ok(!board.formats().TOFU.includes('Green screen'));
-  assert.equal(board.get(bid).units[2].format, 'Green screen', 'the unit keeps it');
-  page = await text(`/batches/${fred}?unformat=${encodeURIComponent('TOFU|Green screen')}`);
+  assert.match(page, /formaction="\/batches\/\d+\/tactic\/delete" name="tactic" value="TOFU\|Green screen">Delete “Green screen” from the list/);
+  const r = await post(`/batches/${bid}/tactic/delete`, { tactic: 'TOFU|Green screen' });
+  assert.equal(where(r).searchParams.get('untactic'), 'TOFU|Green screen');
+  assert.ok(!board.tactics().TOFU.includes('Green screen'));
+  assert.equal(board.get(bid).units[2].tactic, 'Green screen', 'the unit keeps it');
+  page = await text(`/batches/${fred}?untactic=${encodeURIComponent('TOFU|Green screen')}`);
   assert.match(page, /“Green screen” is off the list\. Units that use it keep it\./);
   assert.match(page, /<option value="Green screen" selected>Green screen<\/option>/, 'still shown on the unit');
-  await post('/batches/formats/restore', { format: 'TOFU|Green screen', back: `/batches/${fred}` });
-  assert.ok(board.formats().TOFU.includes('Green screen'));
+  await post('/batches/tactics/restore', { tactic: 'TOFU|Green screen', back: `/batches/${fred}` });
+  assert.ok(board.tactics().TOFU.includes('Green screen'));
 });
 
 test('the whole card as a form (no JavaScript), a Radar save as the reference, and Enter never deletes', async () => {
@@ -142,6 +164,24 @@ test('the whole card as a form (no JavaScript), a Radar save as the reference, a
   const page = await text(`/batches/${fred}`);
   assert.match(page, /<a class="pill tint bd-saveref" href="\/ideas\/72">From Radar · save #72 · @cook<\/a>/);
   assert.ok(page.indexOf('class="sr-only bd-default"') < page.indexOf('formaction='), 'the first button of a card saves it: Enter in a field sends Save');
+});
+
+test('the whole card sends every type back: an unchanged one still follows a new tactic or level; a tactic named like a built-in saves', async () => {
+  const id = board.create(fred, ALINA);
+  const whole = extra => post(`/batches/${id}`, { ...board.values(board.get(id)), ...extra });
+  await whole({ level: 'MOFU' });
+  assert.deepEqual(board.get(id).units.map(u => [u.tactic, u.type]), [['UGC', 'community'], ['Utility', 'educational'], ['Lifehack', 'educational']]);
+  await whole({ u1_tactic: 'Offer' });
+  assert.equal(board.get(id).units[0].type, 'promotional');
+  await whole({ u2_tactic: 'Buy now', u2_type: 'newsworthy' });
+  assert.equal(board.get(id).units[1].type, 'newsworthy', 'a type changed in the same Save is a choice');
+  for (const name of ['constructor', 'toString', '__proto__']) {
+    const d = await (await post(`/batches/${id}`, { u3_tactic: '__new', u3_tactic_new: name }, { json: true })).json();
+    assert.equal(d.ok, true, name);
+    assert.deepEqual([d.values.u3_tactic, d.values.u3_type], [name, 'educational']);
+    board.removeTactic('MOFU', name);
+  }
+  board.remove(id);
 });
 
 test('a file: uploaded, served, replaced, removed; a wrong type is refused in words', async () => {
@@ -182,6 +222,7 @@ test('a copy for another account: scripts and references go, the final content a
   assert.equal(c.subject, 'Midnight cravings');
   assert.equal(c.copied_from, bid);
   assert.deepEqual(c.units.map(u => [u.status, u.posted_on ?? null, u.final_link]), [['scripted', null, ''], ['idea', null, ''], ['idea', null, '']]);
+  assert.deepEqual(c.units.map(u => [u.type, u.format, u.tactic]), board.get(bid).units.map(u => [u.type, u.format, u.tactic]), 'types, formats and tactics go');
   assert.match(await text(`/batches/${hongry}`), /Copied from Fred May\. Adapt each script to this account’s voice\./);
   const del = await post(`/batches/${cid}/delete`);
   assert.equal(where(del).searchParams.get('undo'), String(cid));
@@ -195,6 +236,19 @@ test('a copy for another account: scripts and references go, the final content a
   await post(`/batches/${cid}/delete`);
   const d = await (await post(`/batches/${cid}`, { subject: 'x' }, { json: true })).json();
   assert.deepEqual(d, { ok: false, error: 'This batch was deleted.' });
+});
+
+test('the type mix of an account: the share of each type, units with no type, the guide as a reference', async () => {
+  const m = board.mix(fred);
+  assert.equal(m.total, 3);
+  assert.deepEqual(m.types.map(t => [t.key, t.n, t.pct]), [['inspirational', 1, 33], ['entertainment', 2, 67]]);
+  await post(`/batches/${bid}`, { u3_type: '' }, { json: true });
+  const page = await text(`/batches/${fred}`);
+  assert.match(page, /<div class="bd-mix" data-mix="entertainment:2,1" role="group" aria-label="Type mix">/);
+  assert.match(page, /<span class="pill">Entertainment <b>100%<\/b> · 2 units<\/span>\s*<span class="pill warn">1 unit with no type<\/span>/);
+  assert.match(page, /A rough guide for social media: about 35–40% educational, 20–25% entertainment, 10–15% promotional\. A reference to compare with, not a rule\./);
+  assert.doesNotMatch(await text(`/batches/${hongry}`), /data-mix=/, 'a tab with no batch has no mix');
+  await post(`/batches/${bid}`, { u3_type: 'inspirational' }, { json: true });
 });
 
 test('the calendar: a line per account and day, its videos and batch, how many are ready and how many were posted', async () => {
@@ -250,6 +304,7 @@ test('"Show": one person’s work; the others’ units grey; the choice is remem
 test('the glossary and search know the board', async () => {
   const help = await text('/help');
   assert.match(help, /<h2>Batch board<\/h2>/);
+  for (const term of ['Type', 'Format', 'Tactic', 'Type mix']) assert.match(help, new RegExp(`<dt[^>]*>${term}</dt>`), `the glossary explains ${term}`);
   const page = await text(`/batches/${fred}`);
   assert.match(page, /href="\/batches\/calendar" data-text="plan the week/);
   assert.match(page, /<a class="d-item" href="\/batches" data-img="1"><b>Batches<\/b>/, 'a row of the Ideas preview');

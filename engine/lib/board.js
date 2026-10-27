@@ -2,10 +2,11 @@
 // brought into Vetto as a tab of Ideas, with the same structure. One tab per account, plus a weekly calendar.
 // - A batch is one subject at one level of the funnel (TOFU, MOFU, BOFU), with an angle, made as three units. Its
 //   letter names the units: P1, P2, P3. It belongs to one account (lib/social-accounts.js, the Accounts of Posting).
-// - A unit has a format, a reference (a link, a Radar save or a file), the script adapted to the account and its level,
-//   the final content (the posted link or a file), an owner (Alina or Dumitru) and a status: Idea, Scripted, Made,
-//   Posted (with the day it was posted).
-// - Angles are one list for every batch; formats start from the level's three and the team adds its own.
+// - A unit has a type (why it is made), a format (the form it ships in), a tactic (Meme, UGC, Offer…), a reference (a
+//   link, a Radar save or a file), the script adapted to the account and its level, the final content (the posted link
+//   or a file), an owner (Alina or Dumitru) and a status: Idea, Scripted, Made, Posted (with the day it was posted).
+// - Angles are one list for every batch; tactics start from the level's three and the team adds its own. Types and
+//   formats are fixed lists, in Dumitru's words (27 Oct 2026); an account's tab shows the mix of its types.
 // - The calendar plans, per day, how many videos each account posts and from which batch; it says how many units of
 //   that batch are ready (Made or Posted) and, for a day that has come, how many were posted.
 // Everything saves on its own (public/board.js); without JavaScript a card's Save sends it. Deleting is undone with Undo,
@@ -13,12 +14,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { db, one, all, run, json, today, tx } from './db.js';
+import { db, one, all, run, json, today, tx, addColumn } from './db.js';
 import { UPLOAD_DIR } from './config.js';
 import * as social from './social-accounts.js';
 import * as characters from './characters.js';
 import * as plans from './account-plans.js';
 
+// 27 Oct 2026: what the artifact called a unit's format (Meme, UGC, Offer…) is its tactic; "format" is now the form a
+// unit ships in (video, carousel…). A board made before keeps its values under the new name.
+const columns = t => db.prepare(`PRAGMA table_info(${t})`).all().map(c => c.name);
+const renamed = columns('board_units').includes('format') && !columns('board_units').includes('tactic');
+if (renamed) db.exec('ALTER TABLE board_units RENAME COLUMN format TO tactic');
+if (columns('board_formats').length && !columns('board_tactics').length) db.exec('ALTER TABLE board_formats RENAME TO board_tactics');
 db.exec(`
 CREATE TABLE IF NOT EXISTS board_batches (
   id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, letter TEXT NOT NULL DEFAULT 'P', level TEXT NOT NULL DEFAULT 'TOFU',
@@ -26,14 +33,15 @@ CREATE TABLE IF NOT EXISTS board_batches (
   created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT
 );
 CREATE TABLE IF NOT EXISTS board_units (
-  batch_id INTEGER NOT NULL REFERENCES board_batches(id), n INTEGER NOT NULL, format TEXT NOT NULL DEFAULT '',
+  batch_id INTEGER NOT NULL REFERENCES board_batches(id), n INTEGER NOT NULL, tactic TEXT NOT NULL DEFAULT '',
+  type TEXT NOT NULL DEFAULT '', format TEXT NOT NULL DEFAULT '',
   ref_link TEXT NOT NULL DEFAULT '', ref_file TEXT, script TEXT NOT NULL DEFAULT '', final_link TEXT NOT NULL DEFAULT '', final_file TEXT,
   owner_id INTEGER, status TEXT NOT NULL DEFAULT 'idea', posted_on TEXT, PRIMARY KEY (batch_id, n)
 );
 CREATE TABLE IF NOT EXISTS board_angles (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
-CREATE TABLE IF NOT EXISTS board_formats (
+CREATE TABLE IF NOT EXISTS board_tactics (
   id INTEGER PRIMARY KEY, level TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, created_by INTEGER,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, UNIQUE (level, name)
 );
@@ -45,25 +53,60 @@ CREATE INDEX IF NOT EXISTS board_days_day ON board_days (day);
 CREATE INDEX IF NOT EXISTS board_batches_account ON board_batches (account_id, deleted_at);
 CREATE TABLE IF NOT EXISTS board_picks (user_id INTEGER PRIMARY KEY, tab TEXT, who TEXT);
 `);
+for (const c of ['type', 'format']) addColumn('board_units', c, "TEXT NOT NULL DEFAULT ''");
 // The angles the team had already written in the artifact (26 Oct 2026), so the list does not start empty.
 if (!one('SELECT 1 FROM board_angles LIMIT 1')) {
   for (const name of ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that']) run('INSERT OR IGNORE INTO board_angles (name) VALUES (?)', name);
 }
 
-// The three levels of the funnel, in the team's words: what the audience feels, what to measure, and the three formats
+// The three levels of the funnel, in the team's words: what the audience feels, what to measure, and the three tactics
 // a new batch starts from (one per unit). The letter names the batch's units when nobody types another.
 export const LEVELS = {
-  TOFU: { letter: 'P', feel: 'I know · they know you exist. Reach: views, % watched to the end, shares.', formats: ['Meme', 'TikTok trend', 'Meme on a trend sound'] },
-  MOFU: { letter: 'C', feel: 'I like · they like you. Follows and saves.', formats: ['UGC', 'Utility', 'Lifehack'] },
-  BOFU: { letter: 'A', feel: 'I love · they are fans. Link clicks and sign-ups.', formats: ['Offer', 'Buy now', 'Sign up'] },
+  TOFU: { letter: 'P', feel: 'I know · they know you exist. Reach: views, % watched to the end, shares.', tactics: ['Meme', 'TikTok trend', 'Meme on a trend sound'] },
+  MOFU: { letter: 'C', feel: 'I like · they like you. Follows and saves.', tactics: ['UGC', 'Utility', 'Lifehack'] },
+  BOFU: { letter: 'A', feel: 'I love · they are fans. Link clicks and sign-ups.', tactics: ['Offer', 'Buy now', 'Sign up'] },
 };
 export const LEVEL_KEYS = Object.keys(LEVELS);
+
+// Why a unit is made (its type) and the form it ships in (its format), as Dumitru set them on 27 Oct 2026. One type can
+// ship in many formats and one format can carry many types; the type is chosen first, then the format that serves it.
+export const TYPES = [
+  ['educational', 'Educational', 'answers a question or solves a problem: a how-to, a tutorial, an FAQ'],
+  ['inspirational', 'Inspirational', 'moves people toward what they want: a success story, a quote, a tip to grow'],
+  ['entertainment', 'Entertainment', 'the experience before the information: a meme, humour, something relatable'],
+  ['promotional', 'Promotional', 'asks for one action: buy, sign up, download, book'],
+  ['community', 'Community', 'customers in their own words: their stories, testimonials, social proof'],
+  ['newsworthy', 'Newsworthy', 'something new: a launch, news, a moment of the season'],
+];
+export const FORMATS = [
+  ['Video', [['short_video', 'Short video'], ['long_video', 'Long video', 'YouTube'], ['live', 'Live']]],
+  ['Visual', [['carousel', 'Carousel'], ['meme', 'Meme'], ['infographic', 'Infographic'], ['poster', 'Poster']]],
+  ['Text', [['thread', 'Thread'], ['newsletter', 'Newsletter'], ['article', 'Blog article'], ['ebook', 'Ebook']]],
+  ['Audio', [['podcast', 'Podcast'], ['voice_note', 'Voice note'], ['webinar', 'Webinar']]],
+  ['Interactive', [['poll', 'Poll'], ['quiz', 'Quiz'], ['game', 'Game'], ['ar_filter', 'AR filter']]],
+];
+const FORMAT_KEYS = new Set(FORMATS.flatMap(([, list]) => list.map(([k]) => k)));
+export const typeLabel = k => TYPES.find(([t]) => t === k)?.[1] || '';
+// The rough mix one of Dumitru's sources gives for social media: a reference to compare with, not a rule.
+export const MIX_GUIDE = [['educational', '35–40%'], ['entertainment', '20–25%'], ['promotional', '10–15%']];
+// The type each of the levels' own tactics usually serves, so a new unit starts with one; a new unit ships as a short
+// video, what the accounts post. Both are only a start: anyone changes them, and a type chosen by hand stays.
+const TACTIC_TYPE = { Meme: 'entertainment', 'TikTok trend': 'entertainment', 'Meme on a trend sound': 'entertainment',
+  UGC: 'community', Utility: 'educational', Lifehack: 'educational', Offer: 'promotional', 'Buy now': 'promotional', 'Sign up': 'promotional' };
+// Only the tactics above have a type: a name the team types (even "constructor") has none.
+const suggested = tactic => (Object.hasOwn(TACTIC_TYPE, tactic) ? TACTIC_TYPE[tactic] : '');
+const FIRST_FORMAT = 'short_video';
+// The units of a board made before get the same start as a new one: their tactic's type, as a short video.
+if (renamed) {
+  for (const [tactic, type] of Object.entries(TACTIC_TYPE)) run("UPDATE board_units SET type = ? WHERE type = '' AND tactic = ?", type, tactic);
+  run("UPDATE board_units SET format = ? WHERE format = ''", FIRST_FORMAT);
+}
 export const STATUSES = [['idea', 'Idea'], ['scripted', 'Scripted'], ['made', 'Made'], ['posted', 'Posted']];
 export const statusLabel = s => STATUSES.find(([k]) => k === s)?.[1] || 'Idea';
 const READY = new Set(['made', 'posted']);
 export const UNITS = [1, 2, 3];
 export const SLOTS = { ref: 'reference', final: 'final file' };
-const MAX = { letter: 2, subject: 120, angle: 60, format: 60, link: 500, script: 6000 };
+const MAX = { letter: 2, subject: 120, angle: 60, tactic: 60, link: 500, script: 6000 };
 export const VIDEOS_MAX = 20;
 export const FILE_MAX_MB = 100;
 
@@ -92,7 +135,7 @@ const unitRow = (batchId, n) => one('SELECT * FROM board_units WHERE batch_id = 
 function shape(b) {
   if (!b) return null;
   const units = UNITS.map(n => {
-    const u = unitRow(b.id, n) || { batch_id: b.id, n, format: '', ref_link: '', script: '', final_link: '', status: 'idea' };
+    const u = unitRow(b.id, n) || { batch_id: b.id, n, tactic: '', type: '', format: '', ref_link: '', script: '', final_link: '', status: 'idea' };
     return { ...u, ref_file: json(u.ref_file, null), final_file: json(u.final_file, null), code: `${b.letter || '?'}${n}` };
   });
   return { ...b, units };
@@ -113,16 +156,16 @@ export function create(accountId, userId) {
   const L = LEVELS.TOFU;
   return tx(() => {
     const id = Number(run('INSERT INTO board_batches (account_id, letter, level, created_by) VALUES (?, ?, ?, ?)', a.id, L.letter, 'TOFU', userId || null).lastInsertRowid);
-    UNITS.forEach((n, i) => run('INSERT INTO board_units (batch_id, n, format) VALUES (?, ?, ?)', id, n, L.formats[i]));
+    UNITS.forEach((n, i) => run('INSERT INTO board_units (batch_id, n, tactic, type, format) VALUES (?, ?, ?, ?, ?)', id, n, L.tactics[i], suggested(L.tactics[i]), FIRST_FORMAT));
     return id;
   });
 }
 
-// The values of a batch's fields, by the names of its form (letter, subject, angle, level, u1_format, u1_status, …).
+// The values of a batch's fields, by the names of its form (letter, subject, angle, level, u1_type, u1_status, …).
 export function values(b) {
   const out = { letter: b.letter, subject: b.subject, angle: b.angle, level: b.level };
   for (const u of b.units) {
-    for (const k of ['format', 'ref_link', 'script', 'final_link', 'status']) out[`u${u.n}_${k}`] = u[k] ?? '';
+    for (const k of ['type', 'format', 'tactic', 'ref_link', 'script', 'final_link', 'status']) out[`u${u.n}_${k}`] = u[k] ?? '';
     out[`u${u.n}_owner`] = u.owner_id ? String(u.owner_id) : '';
     out[`u${u.n}_posted_on`] = u.posted_on || '';
   }
@@ -130,8 +173,9 @@ export function values(b) {
 }
 
 // Saves the fields a form sent, and only those: the page saves one field at a time, the Save button all of them.
-// Changing the level changes the letter and the formats that were still the old level's, as the artifact did.
-// A new angle or format ("__new" with its *_new field, or the *_new field alone) joins the shared list.
+// Changing the level changes the letter and the tactics that were still the old level's, as the artifact did; a new
+// tactic brings its type while the type is still the one the old tactic brought (or none). A type or a format outside
+// the lists is ignored. A new angle or tactic ("__new" with its *_new field, or the *_new field alone) joins the list.
 export function update(id, body = {}, userId = null) {
   const b = get(id);
   if (!b) throw new Error('This batch was deleted.');
@@ -153,13 +197,19 @@ export function update(id, body = {}, userId = null) {
     b.units.forEach((u, i) => {
       const k = f => `u${u.n}_${f}`;
       const up = {};
-      const newFormat = line(body[k('format_new')], MAX.format);
-      if (newFormat && (!has(k('format')) || !body[k('format')] || body[k('format')] === '__new')) up.format = addFormat(level, newFormat, userId);
-      else if (has(k('format')) && body[k('format')] !== '__new') up.format = line(body[k('format')], MAX.format);
+      const newTactic = line(body[k('tactic_new')], MAX.tactic);
+      if (newTactic && (!has(k('tactic')) || !body[k('tactic')] || body[k('tactic')] === '__new')) up.tactic = addTactic(level, newTactic, userId);
+      else if (has(k('tactic')) && body[k('tactic')] !== '__new') up.tactic = line(body[k('tactic')], MAX.tactic);
       if (level !== b.level) {
-        const f = up.format ?? u.format;
-        if (!f || f === LEVELS[b.level].formats[i]) up.format = LEVELS[level].formats[i];
+        const t = up.tactic ?? u.tactic;
+        if (!t || t === LEVELS[b.level].tactics[i]) up.tactic = LEVELS[level].tactics[i];
       }
+      // the whole card (its Save, an upload) sends every type back as it was: only a changed one is a choice
+      const sent = has(k('type')) && (!body[k('type')] || typeLabel(body[k('type')])) ? String(body[k('type')] || '') : null;
+      const tactic = up.tactic ?? u.tactic;
+      if (sent !== null && sent !== u.type) up.type = sent;
+      else if (tactic !== u.tactic && suggested(tactic) && (!u.type || u.type === suggested(u.tactic))) up.type = suggested(tactic);
+      if (has(k('format')) && (!body[k('format')] || FORMAT_KEYS.has(body[k('format')]))) up.format = String(body[k('format')] || '');
       for (const f of ['ref_link', 'final_link']) if (has(k(f))) up[f] = line(body[k(f)], MAX.link);
       if (has(k('script'))) up.script = text(body[k('script')], MAX.script);
       if (has(k('owner'))) up.owner_id = users().some(p => String(p.id) === String(body[k('owner')])) ? Number(body[k('owner')]) : null;
@@ -177,8 +227,9 @@ export function update(id, body = {}, userId = null) {
   });
 }
 
-// A copy for another account: the level, subject, angle, formats, references and scripts, never the final content or
-// the posted day. Its units go back to Scripted (or Idea, with no script): each script is adapted to the new account.
+// A copy for another account: the level, subject, angle, types, formats, tactics, references and scripts, never the final
+// content or the posted day. Its units go back to Scripted (or Idea, with no script): each script is adapted to the new
+// account.
 export function copy(id, toAccountId, userId) {
   const b = get(id);
   const to = social.get(toAccountId);
@@ -188,8 +239,8 @@ export function copy(id, toAccountId, userId) {
     const nid = Number(run(`INSERT INTO board_batches (account_id, letter, level, subject, angle, copied_from, copied_from_account, created_by)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, to.id, b.letter, b.level, b.subject, b.angle, b.id, b.account_id, userId || null).lastInsertRowid);
     for (const u of b.units) {
-      run(`INSERT INTO board_units (batch_id, n, format, ref_link, ref_file, script, owner_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        nid, u.n, u.format, u.ref_link, u.ref_file ? JSON.stringify(u.ref_file) : null, u.script, u.owner_id ?? null, u.script ? 'scripted' : 'idea');
+      run(`INSERT INTO board_units (batch_id, n, tactic, type, format, ref_link, ref_file, script, owner_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        nid, u.n, u.tactic, u.type, u.format, u.ref_link, u.ref_file ? JSON.stringify(u.ref_file) : null, u.script, u.owner_id ?? null, u.script ? 'scripted' : 'idea');
     }
     return nid;
   });
@@ -209,7 +260,7 @@ export function restore(id) {
   return b;
 }
 
-// ---------------------------------------------------------------- angles and formats, shared by every batch
+// ---------------------------------------------------------------- angles and tactics, shared by every batch
 export const angles = () => all('SELECT name FROM board_angles ORDER BY name COLLATE NOCASE').map(r => r.name);
 export function addAngle(name, userId = null) {
   const n = line(name, MAX.angle);
@@ -217,39 +268,49 @@ export function addAngle(name, userId = null) {
   run('INSERT OR IGNORE INTO board_angles (name, created_by) VALUES (?, ?)', n, userId);
   return one('SELECT name FROM board_angles WHERE name = ?', n)?.name || n;
 }
-// Every level's formats: its own three, then the ones the team added, by name.
-export function formats() {
-  const added = all('SELECT level, name FROM board_formats WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE');
-  return Object.fromEntries(LEVEL_KEYS.map(k => [k, [...LEVELS[k].formats, ...added.filter(f => f.level === k && !LEVELS[k].formats.includes(f.name)).map(f => f.name)]]));
+// Every level's tactics: its own three, then the ones the team added, by name.
+export function tactics() {
+  const added = all('SELECT level, name FROM board_tactics WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE');
+  return Object.fromEntries(LEVEL_KEYS.map(k => [k, [...LEVELS[k].tactics, ...added.filter(t => t.level === k && !LEVELS[k].tactics.includes(t.name)).map(t => t.name)]]));
 }
-export const isAdded = (level, name) => Boolean(one('SELECT 1 FROM board_formats WHERE level = ? AND name = ? AND deleted_at IS NULL', level, name));
-// The level a format the team added belongs to, or null (one of the levels' own, or unknown).
-export const addedLevel = name => one('SELECT level FROM board_formats WHERE name = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', String(name || ''))?.level || null;
-export function addFormat(level, name, userId = null) {
+// The level a tactic the team added belongs to, or null (one of the levels' own, or unknown).
+export const addedLevel = name => one('SELECT level FROM board_tactics WHERE name = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', String(name || ''))?.level || null;
+export function addTactic(level, name, userId = null) {
   const lv = LEVELS[level] ? level : 'TOFU';
-  const n = line(name, MAX.format);
+  const n = line(name, MAX.tactic);
   if (!n) return '';
-  const known = LEVELS[lv].formats.find(f => f.toLowerCase() === n.toLowerCase());
+  const known = LEVELS[lv].tactics.find(t => t.toLowerCase() === n.toLowerCase());
   if (known) return known;
-  run(`INSERT INTO board_formats (level, name, created_by) VALUES (?, ?, ?)
+  run(`INSERT INTO board_tactics (level, name, created_by) VALUES (?, ?, ?)
     ON CONFLICT (level, name) DO UPDATE SET deleted_at = NULL`, lv, n, userId);
-  return one('SELECT name FROM board_formats WHERE level = ? AND name = ?', lv, n)?.name || n;
+  return one('SELECT name FROM board_tactics WHERE level = ? AND name = ?', lv, n)?.name || n;
 }
-// Taking a format off the list keeps it on the units that use it (shown as it is), so nothing is lost; Undo puts it back.
-export function removeFormat(level, name) {
-  const r = run('UPDATE board_formats SET deleted_at = CURRENT_TIMESTAMP WHERE level = ? AND name = ? AND deleted_at IS NULL', String(level), String(name));
-  if (!r.changes) throw new Error('Only a format the team added can be deleted.');
+// Taking a tactic off the list keeps it on the units that use it (shown as it is), so nothing is lost; Undo puts it back.
+export function removeTactic(level, name) {
+  const r = run('UPDATE board_tactics SET deleted_at = CURRENT_TIMESTAMP WHERE level = ? AND name = ? AND deleted_at IS NULL', String(level), String(name));
+  if (!r.changes) throw new Error('Only a tactic the team added can be deleted.');
 }
-export const restoreFormat = (level, name) => run('UPDATE board_formats SET deleted_at = NULL WHERE level = ? AND name = ?', String(level), String(name));
+export const restoreTactic = (level, name) => run('UPDATE board_tactics SET deleted_at = NULL WHERE level = ? AND name = ?', String(level), String(name));
+
+// The mix of an account's types: why its units are made, across its batches. { total, untyped, types: [{ key, label,
+// n, pct }] } in the list's order, with only the types it has; pct is of the units that have a type.
+export function mix(accountId) {
+  const by = new Map(all(`SELECT u.type, COUNT(*) n FROM board_units u JOIN board_batches b ON b.id = u.batch_id
+    WHERE b.account_id = ? AND b.deleted_at IS NULL GROUP BY u.type`, Number(accountId) || 0).map(r => [r.type, r.n]));
+  const total = [...by.values()].reduce((s, n) => s + n, 0);
+  const typed = TYPES.reduce((s, [k]) => s + (by.get(k) || 0), 0);
+  const types = TYPES.filter(([k]) => by.get(k)).map(([key, label]) => ({ key, label, n: by.get(key), pct: Math.round((by.get(key) * 100) / typed) }));
+  return { total, untyped: total - typed, types };
+}
 
 // ---------------------------------------------------------------- files: a reference or the final content
 // Kept in the uploads folder as board-<random>.<ext>; the unit holds { file, name, type, size }. A new file replaces the
 // old one, which is deleted; deleting a batch keeps its files (Undo).
-const TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/heic': '.heic',
+const MIME = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/heic': '.heic',
   'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov', 'application/pdf': '.pdf' };
-export const ACCEPT = Object.keys(TYPES).join(',');
-export const typeOk = mime => Object.hasOwn(TYPES, String(mime || '').toLowerCase());
-export const fileName = mime => `board-${crypto.randomBytes(12).toString('hex')}${TYPES[String(mime || '').toLowerCase()] || ''}`;
+export const ACCEPT = Object.keys(MIME).join(',');
+export const fileOk = mime => Object.hasOwn(MIME, String(mime || '').toLowerCase());
+export const fileName = mime => `board-${crypto.randomBytes(12).toString('hex')}${MIME[String(mime || '').toLowerCase()] || ''}`;
 const fileColumn = which => (which === 'final' ? 'final_file' : which === 'ref' ? 'ref_file' : null);
 // The slot a form names: "u2_ref" → { n: 2, which: 'ref' }.
 export function slotOf(s) {

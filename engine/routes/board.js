@@ -39,7 +39,7 @@ const upload = multer({
   limits: { fileSize: board.FILE_MAX_MB * 1024 * 1024, files: 6, fields: 80 },
   fileFilter: (req, f, cb) => {
     if (!f.originalname) return cb(null, false); // a file field left empty
-    const ok = board.typeOk(f.mimetype) && Boolean(board.slotOf(String(f.fieldname).replace(/_file$/, '')));
+    const ok = board.fileOk(f.mimetype) && Boolean(board.slotOf(String(f.fieldname).replace(/_file$/, '')));
     if (!ok) (req.refused ||= []).push(f.originalname);
     cb(null, ok);
   },
@@ -66,7 +66,7 @@ function frame(req, { tab, title, body, accs = board.accounts() }) {
   const here = (t, extra = '') => (String(tab) === String(t) ? raw(`aria-current="page"${extra}`) : '');
   return page(req, title, html`${flash(req)}${assets()}
     ${pageHead({ title: 'Batch board', actions: html`<span class="pill bd-sync" data-sync data-keep role="status" aria-live="polite" hidden></span>`,
-      lead: html`One tab per account, plus a weekly calendar. A batch is one subject at one level of the funnel, made as three units. Everything you type saves on its own. ${info('bd-batch', 'What is a batch?', 'One subject at one level of the funnel (TOFU, MOFU or BOFU), with an angle, made as three units: P1, P2 and P3, each with its reference, script and final content.')}` })}
+      lead: html`One tab per account, plus a weekly calendar. A batch is one subject at one level of the funnel, made as three units. Everything you type saves on its own. ${info('bd-batch', 'What is a batch?', 'One subject at one level of the funnel (TOFU, MOFU or BOFU), with an angle, made as three units: P1, P2 and P3. Each unit has a type (why it is made), a format (the form it ships in), a tactic, its reference, script and final content.')}` })}
     ${tabs(UNIT_TABS, req.path)}
     <div class="bd-nav">
       <nav class="seg bd-tabs" aria-label="Accounts and the calendar">${accs.map(a => html`<a href="/batches/${a.id}" ${here(a.id)}><span>${a.name}</span><span class="n">${n.get(a.id) || 0}</span></a>`)}
@@ -139,20 +139,27 @@ function slot(b, u, which) {
       <input type="file" name="${name}_file" accept="${board.ACCEPT}" class="sr-only"></label>
   </div>`;
 }
+// A unit's format: the forms, by what they are (Video, Visual, Text, Audio, Interactive).
+const formatSelect = (name, chosen) => html`<select name="${name}"><option value="">Choose a format</option>
+  ${board.FORMATS.map(([group, list]) => html`<optgroup label="${group}">${list.map(([v, label, hint]) => html`<option value="${v}" ${v === chosen ? raw('selected') : ''}>${hint ? `${label} · ${hint}` : label}</option>`)}</optgroup>`)}</select>`;
 function unit(b, u, ctx) {
   const k = f => `u${u.n}_${f}`;
-  const fm = ctx.formats;
-  const added = board.addedLevel(u.format);
+  const tc = ctx.tactics;
+  const added = board.addedLevel(u.tactic);
   const dim = ctx.who && String(u.owner_id || '') !== ctx.who;
   return html`<li class="bd-unit${dim ? ' dim' : ''}" data-unit="${u.n}">
     <div class="bd-unit-head">
       <b class="bd-code" data-code="${u.n}" aria-label="Unit ${u.code}">${u.code}</b>
-      <div class="bd-format"><label><span>Format</span><select name="${k('format')}">${u.format ? '' : html`<option value="">Choose a format</option>`}
-        ${board.LEVEL_KEYS.map(L => html`<optgroup label="${L}">${fm[L].map(f => html`<option value="${f}" ${f === u.format ? raw('selected') : ''}>${f}</option>`)}</optgroup>`)}
-        ${u.format && !board.LEVEL_KEYS.some(L => fm[L].includes(u.format)) ? html`<option value="${u.format}" selected>${u.format}</option>` : ''}
-        <option value="__new">+ New format…</option></select></label>
-        <label class="bd-new"><span>or a new format</span><input name="${k('format_new')}" maxlength="60" autocomplete="off" placeholder="New format"></label>
-        ${added ? html`<button class="link bd-fdel" formaction="/batches/${b.id}/format/delete" name="format" value="${added}|${u.format}">Delete “${u.format}” from the list</button>` : ''}</div>
+      <div class="bd-what">
+        <label class="bd-type"><span>Type</span>${selectOf(k('type'), board.TYPES.map(([v, label]) => [v, label]), u.type, { empty: 'Choose a type' })}</label>
+        <label class="bd-format"><span>Format</span>${formatSelect(k('format'), u.format)}</label>
+        <div class="bd-tactic"><label><span>Tactic</span><select name="${k('tactic')}">${u.tactic ? '' : html`<option value="">Choose a tactic</option>`}
+          ${board.LEVEL_KEYS.map(L => html`<optgroup label="${L}">${tc[L].map(t => html`<option value="${t}" ${t === u.tactic ? raw('selected') : ''}>${t}</option>`)}</optgroup>`)}
+          ${u.tactic && !board.LEVEL_KEYS.some(L => tc[L].includes(u.tactic)) ? html`<option value="${u.tactic}" selected>${u.tactic}</option>` : ''}
+          <option value="__new">+ New tactic…</option></select></label>
+          <label class="bd-new"><span>or a new tactic</span><input name="${k('tactic_new')}" maxlength="60" autocomplete="off" placeholder="New tactic"></label>
+          ${added ? html`<button class="link bd-tdel" formaction="/batches/${b.id}/tactic/delete" name="tactic" value="${added}|${u.tactic}">Delete “${u.tactic}” from the list</button>` : ''}</div>
+      </div>
       <label class="bd-owner"><span>Owner</span>${selectOf(k('owner'), ctx.team.map(p => [p.id, p.name]), u.owner_id, { empty: 'Unassigned' })}</label>
       <fieldset class="bd-status"><legend>Status</legend><div class="bd-seg">
         ${board.STATUSES.map(([s, label]) => html`<label><input type="radio" name="${k('status')}" value="${s}" ${s === u.status ? raw('checked') : ''}><span>${label}</span></label>`)}</div></fieldset>
@@ -190,6 +197,19 @@ function card(b, ctx) {
   </form></article>`;
 }
 
+// Why the account's units are made, across its batches, next to the rough guide for social media. data-mix carries the
+// counts, so the page swaps it only when they change.
+export function mixView(accountId) {
+  const m = board.mix(accountId);
+  if (!m.total) return '';
+  const key = [...m.types.map(t => `${t.key}:${t.n}`), m.untyped].join(',');
+  const guide = board.MIX_GUIDE.map(([k, range]) => `${range} ${board.typeLabel(k).toLowerCase()}`).join(', ');
+  return html`<div class="bd-mix" data-mix="${key}" role="group" aria-label="Type mix"><span class="bd-label">Type mix</span>
+    ${m.types.map(t => html`<span class="pill">${t.label} <b>${t.pct}%</b> · ${plural(t.n, 'unit')}</span>`)}
+    ${m.untyped ? html`<span class="pill warn">${plural(m.untyped, 'unit')} with no type</span>` : ''}
+    ${info('bd-mix', 'About the type mix', `Why this account’s units are made, across its batches: the type answers “why am I making this?”, the format “in what form?”. Pick the type first. A rough guide for social media: about ${guide}. A reference to compare with, not a rule.`)}</div>`;
+}
+
 boardRouter.get('/batches/:id', requireUser, numeric, (req, res) => {
   const accs = board.accounts();
   const a = accs.find(x => x.id === Number(req.params.id));
@@ -200,9 +220,9 @@ boardRouter.get('/batches/:id', requireUser, numeric, (req, res) => {
   const whoName = team.find(p => String(p.id) === who)?.name || '';
   const everything = board.list(a.id);
   const rows = who ? everything.filter(b => board.owns(b, who)) : everything;
-  const ctx = { who, team, accs, angles: board.angles(), formats: board.formats() };
+  const ctx = { who, team, accs, angles: board.angles(), tactics: board.tactics() };
   const gone = req.query.undo ? board.get(req.query.undo, { deleted: true }) : null;
-  const unformat = String(req.query.unformat || '');
+  const untactic = String(req.query.untactic || '');
   res.send(frame(req, { tab: a.id, title: `${a.name} · Batch board`, accs, body: html`
     <section class="bd-view" aria-labelledby="bd-title">
       <div class="bd-bar">
@@ -210,13 +230,14 @@ boardRouter.get('/batches/:id', requireUser, numeric, (req, res) => {
           <div><h2 id="bd-title">${a.name}</h2><p class="meta">${[a.kind, plural(everything.length, 'batch', 'batches'), whoName ? `showing ${whoName}’s units` : ''].filter(Boolean).join(' · ')}</p></div></div>
         <form method="post" action="/batches"><input type="hidden" name="account" value="${a.id}"><button class="primary">${icon('plus', 's16')}<span>New batch</span></button></form>
       </div>
+      ${mixView(a.id)}
       ${rows.length ? html`<div class="bd-list">${rows.map(b => card(b, ctx))}</div>`
       : html`<div class="empty bd-empty">${who && everything.length ? html`<p><b>Nothing for ${whoName} on ${a.name}</b></p>
           <p>This account has ${plural(everything.length, 'batch', 'batches')}, but no unit is ${whoName}’s. <a href="${req.path}?who=">Show everyone’s</a></p>`
         : html`<p><b>No batches for ${a.name} yet</b></p><p>Start one with New batch: pick the level, write the subject, choose an angle, then fill in the three units.</p>`}</div>`}
     </section>
     ${gone?.deleted_at ? undoToast({ text: `Deleted batch ${gone.letter}${gone.subject ? ` · ${gone.subject}` : ''}.`, action: `/batches/${gone.id}/restore` }) : ''}
-    ${unformat ? undoToast({ text: `“${unformat.split('|').slice(1).join('|')}” is off the list. Units that use it keep it.`, action: '/batches/formats/restore', fields: { format: unformat, back: req.path } }) : ''}` }));
+    ${untactic ? undoToast({ text: `“${untactic.split('|').slice(1).join('|')}” is off the list. Units that use it keep it.`, action: '/batches/tactics/restore', fields: { tactic: untactic, back: req.path } }) : ''}` }));
 });
 
 boardRouter.post('/batches', requireUser, (req, res) => {
@@ -234,7 +255,7 @@ boardRouter.post('/batches/:id', requireUser, numeric, receive, (req, res) => {
     if (wantsJson(req)) {
       const live = {};
       for (const u of b.units) for (const which of ['ref', 'final']) live[`u${u.n}_${which}`] = String(slotLive(b, u, which));
-      return res.json({ ok: true, values: board.values(b), feel: board.LEVELS[b.level].feel, live, angles: board.angles(), formats: board.formats() });
+      return res.json({ ok: true, values: board.values(b), feel: board.LEVELS[b.level].feel, live, angles: board.angles(), tactics: board.tactics(), mix: String(mixView(b.account_id)) });
     }
     back(res, `/batches/${b.account_id}#b-${b.id}`, req.files?.length ? 'File uploaded.' : 'Saved.');
   } catch (e) {
@@ -280,20 +301,20 @@ boardRouter.post('/batches/:id/file/remove', requireUser, numeric, receive, (req
   } catch (e) { back(res, b0 ? `/batches/${b0.account_id}#b-${b0.id}` : '/batches', e.message, true); }
 });
 
-// A format the team added comes off the list; Undo puts it back.
-boardRouter.post('/batches/:id/format/delete', requireUser, numeric, receive, (req, res) => {
+// A tactic the team added comes off the list; Undo puts it back.
+boardRouter.post('/batches/:id/tactic/delete', requireUser, numeric, receive, (req, res) => {
   const b0 = board.get(req.params.id);
   dropFiles(req);
   const to = b0 ? `/batches/${b0.account_id}` : '/batches';
   try {
-    const [level, ...rest] = String(req.body.format || '').split('|');
-    board.removeFormat(level, rest.join('|'));
-    res.redirect(`${to}?unformat=${encodeURIComponent(req.body.format)}${b0 ? `#b-${b0.id}` : ''}`);
+    const [level, ...rest] = String(req.body.tactic || '').split('|');
+    board.removeTactic(level, rest.join('|'));
+    res.redirect(`${to}?untactic=${encodeURIComponent(req.body.tactic)}${b0 ? `#b-${b0.id}` : ''}`);
   } catch (e) { back(res, to, e.message, true); }
 });
-boardRouter.post('/batches/formats/restore', requireUser, (req, res) => {
-  const [level, ...rest] = String(req.body.format || '').split('|');
-  board.restoreFormat(level, rest.join('|'));
+boardRouter.post('/batches/tactics/restore', requireUser, (req, res) => {
+  const [level, ...rest] = String(req.body.tactic || '').split('|');
+  board.restoreTactic(level, rest.join('|'));
   back(res, /^\/batches\/\d+$/.test(String(req.body.back)) ? req.body.back : '/batches', `“${rest.join('|')}” is back on the list.`);
 });
 
