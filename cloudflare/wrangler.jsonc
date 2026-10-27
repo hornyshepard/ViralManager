@@ -1,0 +1,47 @@
+// The Vetto engine on Cloudflare (system/CLOUDFLARE.md). The top level is production; `--env staging` is the test copy.
+// containers, durable_objects and vars are not inherited by an environment, so staging repeats them.
+// Secrets are set per environment with `wrangler secret put NAME [--env staging]`, never written here.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vetto-engine",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-27",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["17 */6 * * *"] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VettoEngine"] }],
+  "containers": [
+    {
+      "class_name": "VettoEngine",
+      "image": "../Dockerfile",
+      "image_build_context": "..",
+      "instance_type": "standard-2",
+      "max_instances": 1
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "VettoEngine" }] },
+  "vars": {
+    "PUBLIC_BASE_URL": "https://vetto-engine.jetskibay.workers.dev"
+  },
+  "env": {
+    "staging": {
+      "name": "vetto-engine-staging",
+      "containers": [
+        {
+          "class_name": "VettoEngine",
+          "image": "../Dockerfile",
+          "image_build_context": "..",
+          "instance_type": "standard-2",
+          "max_instances": 1
+        }
+      ],
+      "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "VettoEngine" }] },
+      "vars": {
+        "PUBLIC_BASE_URL": "https://vetto-engine-staging.jetskibay.workers.dev",
+        // No TikTok keys are set on staging, so it never posts. The knowledge base waits for its read-only GitHub token.
+        "ENGINE_KB_SYNC": "off"
+      }
+    }
+  }
+}
