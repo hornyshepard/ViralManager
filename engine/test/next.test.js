@@ -221,7 +221,7 @@ test('Now: one next step, "Needs you" with one action a row, the target and the 
 
 test('Now\'s rows: a failed TikTok pull first, the evening numbers at 21:00; the yes, the footage and the cap are Dumitru\'s', () => {
   const f = { attention: [{ kind: 'waits', yes: true, label: '#9 Van: its pictures wait for a yes', why: 'Look at them.', href: '/productions/9#pictures', at: 1 },
-    { kind: 'footage', label: 'Edit for Dublura: 2 clips from Alina', why: 'Make a piece.', href: '/footage#send-a', at: 2 },
+    { kind: 'footage', label: 'Edit the footage: 2 clips from Alina', why: 'Make a piece.', href: '/footage#send-a', at: 2 },
     { kind: 'cap', label: '1 draft over this month\'s cap', why: 'It waits.', href: '/productions#ready', at: 3 },
     { kind: 'fix', label: '#20 Grand Prix: convoy: the shot list needs a fix', why: 'Fix the shot list first: shot 1: 1.4s (min 1.5s)', href: '/productions/20', at: 4 }],
   waiting: [{ title: 'Group chat to one swipe', save: { name: 'Grab' }, what: 'Send: a screen recording', href: '/radar/73#adaptation-1', at: 5 }] };

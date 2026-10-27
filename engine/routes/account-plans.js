@@ -54,7 +54,7 @@ export function pickedAccount(form) {
   return a;
 }
 
-// "Dublura · Branding: Light (Dublura starts at Human, no brand)": a piece's account and what it changed, or ''.
+// "Hongry Royalty · Branding: Light (Hongry Royalty starts at Human, no brand)": a piece's account and what it changed, or ''.
 export function accountLine(p) {
   const a = p?.account_id ? social.get(p.account_id) : null;
   if (!a) return '';
