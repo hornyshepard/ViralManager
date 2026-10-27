@@ -101,6 +101,7 @@ const ICON_PATHS = {
   back: '<path d="M14.5 6l-6 6 6 6"/>',
   chev: '<path d="m9.5 6 6 6-6 6"/>',
   place: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>',
 };
 // One drawn set on a 24 px grid; CSS sets the stroke, so 20 px and 16 px both read as 1.5 px.
 export const icon = (name, cls = '') => raw(`<svg class="ico${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICON_PATHS[name] || ''}</svg>`);
@@ -117,14 +118,15 @@ const PLACES = [['now', '/', 'Now', 'Now'], ['radar', '/radar', 'Radar', 'Radar'
 // 13 tiles: Brain repeats 01, Campaigns 08. The first row of each panel has a light or mid tile; the five dark ones come later.
 const TILES = {
   '/radar': 7, '/radar/patterns': 1, '/radar/tensions': 8, '/radar/brands': 10,
-  '/units': 9, '/productions': 2, '/library': 6,
+  '/units': 9, '/batches': 4, '/productions': 2, '/library': 6,
   '/to-post': 3, '/to-post/posted': 11, '/to-post/tonight': 13, '/to-post/accounts': 4, '/downloads': 5, '/campaigns': 8,
   '/brand': 1, '/characters': 12,
 };
 const PREVIEWS = chars => ({
   radar: [['/radar', 'Saves', 'What the team saved from TikTok and Instagram.'], ['/radar/patterns', 'Patterns', 'Our saves, grouped by what they do.'],
     ['/radar/tensions', 'Feelings', 'The lived problems that keep coming back.'], ['/radar/brands', 'Accounts', 'Brands and creators: how they win, what FeedMe can remake.']],
-  ideas: [['/units', 'Ideas', 'Every save and what we made from it.'], ['/productions', 'Productions', 'The videos and statics, with what they cost.'],
+  ideas: [['/units', 'Ideas', 'Every save and what we made from it.'], ['/batches', 'Batches', 'Per account: one subject, three units; and the week’s plan.'],
+    ['/productions', 'Productions', 'The videos and statics, with what they cost.'],
     ['/library', 'Ads library', 'Winning ads to learn from, by pattern.']],
   posting: [['/to-post', 'To post', 'Ready pieces, in posting order.'], ['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'],
     ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'], ['/to-post/accounts', 'Accounts', 'The accounts the pieces are posted on.'],
@@ -160,7 +162,7 @@ const ACCOUNT = admin => [['/connect', 'TikTok'], ['/radar/shortcut', 'iOS Short
 const testOf = path => (/^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
   : /^\/learnings/.test(path) ? 'learnings' : /^\/drops/.test(path) ? 'drops' : null);
 export const placeOf = path => (testOf(path) ? null : /^\/(radar|footage|batch)(\/|$)/.test(path) ? 'radar'
-  : /^\/(units|ideas|productions|library|statics|carousels)(\/|$)/.test(path) ? 'ideas'
+  : /^\/(units|ideas|batches|productions|library|statics|carousels)(\/|$)/.test(path) ? 'ideas'
   : /^\/(to-post|downloads|campaigns)(\/|$)/.test(path) ? 'posting' : /^\/(brand|characters)(\/|$)/.test(path) ? 'brand'
   : path === '/' ? 'now' : null);
 // The ⌘K list before anything is typed: our characters (by name, with their face), the places, the Radar tabs, what can
@@ -168,10 +170,11 @@ export const placeOf = path => (testOf(path) ? null : /^\/(radar|footage|batch)(
 const JUMPS = [
   ['Go to', [...PLACES.map(([id, href, label]) => [href, id, label, '']),
     ['/radar/patterns', 'radar', 'Radar · Patterns', ''], ['/radar/tensions', 'radar', 'Radar · Feelings', ''], ['/radar/brands', 'radar', 'Radar · Accounts', ''],
-    ['/characters', 'brand', 'Brand brain · Characters', ''],
+    ['/batches', 'ideas', 'Ideas · Batches', ''], ['/characters', 'brand', 'Brand brain · Characters', ''],
     ['/to-post/accounts', 'posting', 'Posting · Accounts', ''], ['/downloads', 'posting', 'Posting · Downloads', ''], ['/campaigns', 'posting', 'Posting · Campaigns', ''],
     ['/help', 'user', 'Glossary', '']]],
   ['Do', [...CREATE, ['/to-post/tonight', 'chart', 'Type tonight’s numbers', 'Views, followers and vouchers, per account'],
+    ['/batches/calendar', 'calendar', 'Plan the week', 'Videos per account and day, from the batches'],
     ['/campaigns/new', 'route', 'Start a campaign', 'From a post that worked']]],
 ];
 const jumpsNow = () => {
@@ -208,7 +211,8 @@ export function gateTabs() {
 // Tabs for the pages of one section. Quiet, one row, scrolls on a phone.
 // Radar: four places to read (vetto-brand's words, 8 Oct 2026). Download is in "+ Create"; the iOS Shortcut in the account menu.
 export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts']];
-export const UNIT_TABS = [['/units', 'Ideas'], ['/productions', 'Productions'], ['/library', 'Ads library']];
+// Batches: the batch board (routes/board.js, 27 Oct 2026), where each account's units are planned before they are made.
+export const UNIT_TABS = [['/units', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/library', 'Ads library']];
 // Brand brain: the brain itself and our characters (Fred May, Frank Mey), so the menu keeps its five places (11 Oct 2026).
 export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
 export const LEARN_TABS = [['/learnings', 'Learnings'], ['/drops', 'Drops']];
