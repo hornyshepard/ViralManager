@@ -242,6 +242,13 @@ const GLOSSARY = [
     ['n', 'How many videos a number rests on. With 1 or 2 it is an anecdote, not a pattern.'],
     ['Pre-score, hook tests, hook audit', "Claude's checks on a concept. They stay hidden until Gate 1, so they do not sway the vote."],
   ]],
+  ['Batch board', [
+    ['Batch', 'One subject at one level of the funnel, for one account, with an angle, made as three units (P1, P2, P3). Planned on Ideas → Batches.'],
+    ['Unit', 'One piece of a batch: its format, a reference, the script adapted to the account, the final content, an owner and a status.'],
+    ['TOFU, MOFU, BOFU', 'The levels of the funnel. TOFU: they know you exist (views, shares). MOFU: they like you (follows, saves). BOFU: they are fans (link clicks, sign-ups).'],
+    ['Angle', 'The way a batch looks at its subject, such as nostalgia or this vs that. One list for every batch.'],
+    ['Ready', 'A unit that is Made or Posted. The calendar compares the ready units of a batch with the videos planned from it.'],
+  ]],
   ['Characters', [
     ['Character', 'One of our AI people, with fixed pictures that Dumitru approved: Fred May (PS2 look) and Frank Mey (real look). Every piece with one is marked AI.'],
     ['Put a character in', 'One of our characters takes the place of a person in a video or a photo, and everything else stays. Vetto shows the price before it spends.'],
