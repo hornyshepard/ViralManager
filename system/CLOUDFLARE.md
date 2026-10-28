@@ -75,12 +75,12 @@ npx wrangler secret put APP_PASSWORD --env staging
 
 The engine reads every plain value of the Worker (vars and secrets) as an environment variable.
 
-A running container keeps the values it started with. A new secret reaches the engine the next time the container starts: after it sleeps (30 idle minutes) or at a deploy that changes the image. The Worker is meant to restart it as soon as its values change (`cloudflare/src/index.js`, the fingerprint check), but on 28 Oct 2026 a `wrangler secret put` on staging did not restart it (still to do, below). Check the login page after a password change: it says "Nobody can log in yet" while the engine has no `APP_PASSWORD`.
+A running container keeps the values it started with. After a `wrangler secret put` (or a changed var), the next page load restarts it with the new values, if the engine is idle; that load takes about 10 seconds. Cloudflare keeps the engine's Durable Object on the Worker version it started with, so the object never sees the new values itself: the Worker sends when its version was made, an object on an older version is reset, and the fresh object starts the container again if the values changed (`cloudflare/src/engine-fetch.js`). A deploy that changes only the Worker's code resets the object the same way, but keeps the container. Uploads and forms never trigger it, and a busy engine is checked again at the next page load. Check the login page after a password change: it says "Nobody can log in yet" while the engine has no `APP_PASSWORD`.
 
 | Name | Staging | Production | What it is |
 |---|---|---|---|
 | `SESSION_SECRET` | yes | yes | Signs the login cookie. Random, 32 bytes. |
-| `ENGINE_SECRET_KEY` | yes | yes, the Mac's own | Encrypts the TikTok tokens in the database. Production must use the Mac's key, or the copied tokens cannot be read. |
+| `ENGINE_SECRET_KEY` | yes | yes, a new one | Encrypts the TikTok tokens in the database. The Mac never had one (its `engine.env`, 28 Oct 2026), so its tokens are in clear and still read with any key; new ones are sealed. If the Mac gets a key before the cut-over, production must use that same key. |
 | `APP_PASSWORD` | yes | until each person has their own | The team's shared password. |
 | `ANTHROPIC_API_KEY` | own staging key | own production key | Claude. Without it, demo mode. |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | later | yes | Paid images and videos through Hypit. |
@@ -132,4 +132,3 @@ Check after a change: `/` must redirect to `flumeai.cloudflareaccess.com`, and `
 4. The cut-over with the Mac's data (`system/cloudflare-handover.sh`).
 5. Rehearse a database rollback on staging (Litestream restore to a time, then back into the bucket).
 6. The `vetto-production` bucket and its R2 key, before the first production deploy (the container does not start without them).
-7. Find why a changed secret does not restart a running container (Secrets, above). Reading the container's logs needs a token with Workers Observability Read.

@@ -26,6 +26,11 @@ jobs:
       - run: >
           docker run --rm -v "$PWD/engine:/app/engine" -v "$PWD/DESIGN.md:/app/DESIGN.md" -w /app/engine --entrypoint sh vetto-engine:ci
           -c "node --test --import ./test/setup.js 'test/*.test.js'"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm test
+        working-directory: cloudflare
 
   staging:
     needs: test

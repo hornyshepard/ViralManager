@@ -1,5 +1,5 @@
 // The Vetto engine on Cloudflare (system/CLOUDFLARE.md). The top level is production; `--env staging` is the test copy.
-// containers, durable_objects and vars are not inherited by an environment, so staging repeats them.
+// containers, durable_objects, version_metadata and vars are not inherited by an environment, so staging repeats them.
 // Secrets are set per environment with `wrangler secret put NAME [--env staging]`, never written here.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -21,6 +21,8 @@
     }
   ],
   "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "VettoEngine" }] },
+  // When this Worker version was made: the engine's object gives way to a newer one (src/engine-fetch.js).
+  "version_metadata": { "binding": "VERSION" },
   "vars": {
     "PUBLIC_BASE_URL": "https://vetto-engine.jetskibay.workers.dev",
     // The database and the files live in this bucket (container/start.sh). The keys are the secrets
@@ -41,6 +43,7 @@
         }
       ],
       "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "VettoEngine" }] },
+      "version_metadata": { "binding": "VERSION" },
       "vars": {
         "PUBLIC_BASE_URL": "https://vetto-engine-staging.jetskibay.workers.dev",
         "R2_BUCKET": "vetto-staging",

@@ -4,6 +4,7 @@
   "type": "module",
   "description": "The Worker in front of the Vetto engine's Container (system/CLOUDFLARE.md).",
   "scripts": {
+    "test": "node --test test/",
     "deploy:staging": "wrangler deploy --env staging",
     "deploy:production": "wrangler deploy",
     "tail:staging": "wrangler tail --env staging"
