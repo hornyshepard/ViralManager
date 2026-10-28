@@ -244,7 +244,11 @@ const GLOSSARY = [
   ]],
   ['Batch board', [
     ['Batch', 'One subject at one level of the funnel, for one account, with an angle, made as three units (P1, P2, P3). Planned on Ideas → Batches.'],
-    ['Unit', 'One piece of a batch: its format, a reference, the script adapted to the account, the final content, an owner and a status.'],
+    ['Unit', 'One piece of a batch: its type, format and tactic, a reference, the script adapted to the account, the final content, an owner and a status.'],
+    ['Type', 'Why a piece is made, the answer to “why am I making this?”: educational, inspirational, entertainment, promotional, community (social proof) or newsworthy. Pick it first.'],
+    ['Format', 'The form a piece ships in, the answer to “in what form?”: video (Reels, TikTok, YouTube, live), visual (carousel, meme, infographic, poster), text, audio or interactive. One type can ship in many formats, and one format can carry many types.'],
+    ['Tactic', 'How a unit works at its level of the funnel: a meme or a trend for TOFU, UGC, a utility or a lifehack for MOFU, an offer or a sign-up for BOFU. The team adds its own.'],
+    ['Type mix', 'The share of each type among an account’s units. A rough guide for social media: about 35–40% educational, 20–25% entertainment, 10–15% promotional. A reference, not a rule.'],
     ['TOFU, MOFU, BOFU', 'The levels of the funnel. TOFU: they know you exist (views, shares). MOFU: they like you (follows, saves). BOFU: they are fans (link clicks, sign-ups).'],
     ['Angle', 'The way a batch looks at its subject, such as nostalgia or this vs that. One list for every batch.'],
     ['Ready', 'A unit that is Made or Posted. The calendar compares the ready units of a batch with the videos planned from it.'],
