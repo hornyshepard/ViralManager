@@ -13,9 +13,11 @@ The engine runs on Cloudflare, not on the Mac. This file tells how it is built, 
 | `cloudflare/wrangler.jsonc` | The config. The top level is production (`vetto-engine`); `--env staging` is the test copy (`vetto-engine-staging`). |
 | `engine/lib/health.js`, `GET /health` | Tells the Worker if work is running: background jobs, productions, character swaps, child processes. |
 
-Addresses (free workers.dev subdomain until `vetto.world` is registered):
-- staging: `https://vetto-engine-staging.jetskibay.workers.dev`
-- production: `https://vetto-engine.jetskibay.workers.dev`
+Addresses (`vetto.world`, bought on Cloudflare Registrar 28 Oct 2026, in the same account):
+- staging: `https://staging.vetto.world`
+- production: `https://vetto.world`
+
+The workers.dev addresses (`vetto-engine-staging.jetskibay.workers.dev`, `vetto-engine.jetskibay.workers.dev`) still work, behind the same Access. `PUBLIC_BASE_URL` is the vetto.world one, so every link the engine makes and every clip address it gives Replicate uses it.
 
 ### Sleep
 
@@ -126,12 +128,12 @@ Access asks for a one-time email code before anyone reaches the app. These paths
 | `/static/*` | every public page above (styles, scripts, fonts, logo) | none, no user data |
 | `/health` | the deploy workflow's check | counts only |
 
-The TikTok login callback (`/auth/tiktok/callback`) needs no bypass: it returns to a team member's browser, which already passed Access.
+The TikTok login callback (`https://vetto.world/auth/tiktok/callback` in TikTok's developer portal) needs no bypass: it returns to a team member's browser, which already passed Access.
 
-Staging is set up (28 Oct 2026), all in the account's Zero Trust, Access:
-- application `vetto-engine-staging`: the whole host, login with One-time PIN only, 24 hour session, policy `vetto-team`;
-- application `vetto-engine-staging public`: the 11 paths above, policy `vetto-bypass` (everyone). The more specific path wins over the whole host;
-- policy `vetto-team`: the five team emails. Add or remove a person here; production will use the same policy.
+Both environments are set up (28 Oct 2026), all in the account's Zero Trust, Access. Each application covers the vetto.world host and the workers.dev one:
+- applications `vetto-engine-staging` and `vetto-engine`: the whole host, login with One-time PIN only, 24 hour session, policy `vetto-team`;
+- applications `vetto-engine-staging public` and `vetto-engine public`: the 11 paths above, policy `vetto-bypass` (everyone). The more specific path wins over the whole host;
+- policy `vetto-team`: the five team emails, for both environments. Add or remove a person here.
 
 Check after a change: `/` must redirect to `flumeai.cloudflareaccess.com`, and `curl -X POST .../api/radar` must answer `Invalid token` from the engine.
 

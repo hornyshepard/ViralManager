@@ -6,7 +6,9 @@
   "name": "vetto-engine",
   "main": "src/index.js",
   "compatibility_date": "2026-10-27",
+  // The address is vetto.world; the workers.dev one stays as a way in behind the same Access, until we turn it off.
   "workers_dev": true,
+  "routes": [{ "pattern": "vetto.world", "custom_domain": true }],
   "preview_urls": false,
   "observability": { "enabled": true },
   "triggers": { "crons": ["17 */6 * * *"] },
@@ -24,7 +26,7 @@
   // When this Worker version was made: the engine's object gives way to a newer one (src/engine-fetch.js).
   "version_metadata": { "binding": "VERSION" },
   "vars": {
-    "PUBLIC_BASE_URL": "https://vetto-engine.jetskibay.workers.dev",
+    "PUBLIC_BASE_URL": "https://vetto.world",
     // The database and the files live in this bucket (container/start.sh). The keys are the secrets
     // R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY: an R2 token for this bucket only, Object Read & Write.
     "R2_BUCKET": "vetto-production",
@@ -33,6 +35,7 @@
   "env": {
     "staging": {
       "name": "vetto-engine-staging",
+      "routes": [{ "pattern": "staging.vetto.world", "custom_domain": true }],
       "containers": [
         {
           "class_name": "VettoEngine",
@@ -45,7 +48,7 @@
       "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "VettoEngine" }] },
       "version_metadata": { "binding": "VERSION" },
       "vars": {
-        "PUBLIC_BASE_URL": "https://vetto-engine-staging.jetskibay.workers.dev",
+        "PUBLIC_BASE_URL": "https://staging.vetto.world",
         "R2_BUCKET": "vetto-staging",
         "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734",
         // No TikTok keys are set on staging, so it never posts. The knowledge base waits for its read-only GitHub token.
