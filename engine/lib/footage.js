@@ -1,5 +1,6 @@
-// The team's raw footage, sent from a phone (PLAN-CONTURI, 8 Oct 2026): Alina films, Dumitru edits the clips for the
-// Dublura account. A send is one or more clips, with an optional note. No Radar save, no Claude, nothing paid: the files
+// The team's raw footage, sent from a phone (PLAN-CONTURI, 8 Oct 2026): Alina films, Dumitru edits the clips and picks
+// the account of each piece at "Make a piece" (27 Oct 2026: the accounts got their names, and none of them is the one
+// for footage). A send is one or more clips, with an optional note. No Radar save, no Claude, nothing paid: the files
 // are checked (each must hold a picture), kept as they are, with a small poster, and wait on /footage until someone
 // makes a piece from one (the upload path of lib/production.js, which then writes the words), or sets it aside.
 // A clip is never cut or deleted here: it keeps its full length; a piece made from it keeps what the upload path keeps.
@@ -23,8 +24,6 @@ export const FILES_MAX = 10;
 export const FILE_MAX_MB = 500;
 // Clips sent through the Shortcut one at a time, by the same person within this long of each other, are one send.
 export const SEND_GAP_MIN = 10;
-// Who edits the clips, and for which account (PLAN-CONTURI: Alina films, Dumitru edits and posts on Dublura).
-export const FOR = 'Dublura';
 
 const VIDEO = { 'video/mp4': '.mp4', 'video/quicktime': '.mov', 'video/webm': '.webm', 'video/x-m4v': '.m4v' };
 const PHOTO = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/heic': '.heic', 'image/heif': '.heif' };

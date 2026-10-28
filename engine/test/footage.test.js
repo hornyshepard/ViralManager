@@ -1,4 +1,4 @@
-// Footage from the phone (lib/footage.js, routes/footage.js): Alina films, Dumitru edits the clips for Dublura
+// Footage from the phone (lib/footage.js, routes/footage.js): Alina films, Dumitru edits the clips
 // (PLAN-CONTURI, 8 Oct 2026). Sending is free and needs no save: no Claude call, no production, the shared password is
 // enough. The clips wait on /footage and on Home until a piece is made from one or it is set aside; nothing is cut or
 // deleted. The Shortcut sends one clip per request with the person's token; clips sent close together are one send.
@@ -98,24 +98,25 @@ test('a file that is not a clip refuses the whole send and leaves nothing behind
   assert.equal(one('SELECT COUNT(*) n FROM footage').n, rows);
 });
 
-test('Home: Dumitru\'s next step is to edit them for Dublura; for Alina it is not a thing to fix', async () => {
+test('Home: Dumitru\'s next step is to edit them, for no account named in advance; for Alina it is not a thing to fix', async () => {
   const f = await next.contentFlow();
   assert.equal(f.footage.clips, 3);
   const line = f.attention.find(x => x.kind === 'footage');
-  assert.equal(line.label, 'Edit for Dublura: 3 clips from Alina');
+  assert.equal(line.label, 'Edit the footage: 3 clips from Alina');
   assert.equal(line.why, '“dorm lunch, 3 takes”');
   assert.match(line.href, /^\/footage#send-[0-9a-f]+$/);
   assert.equal(next.attentionKind('footage'), 'Footage');
-  assert.deepEqual(next.flowNext(f, true), { label: 'Edit for Dublura · 3 clips', why: 'From Alina. Make a piece from each, or download them.', href: '/footage#waiting', button: 'Edit' });
-  assert.doesNotMatch(next.flowNext(f, false).label, /Dublura|attention/);
+  assert.deepEqual(next.flowNext(f, true), { label: 'Edit the footage · 3 clips', why: 'From Alina. Make a piece from each, or download them.', href: '/footage#waiting', button: 'Edit' });
+  assert.doesNotMatch(next.flowNext(f, false).label, /Edit the footage|attention/);
   const home = await (await get('/')).text();
-  assert.match(home, /Edit for Dublura · 3 clips/);
-  assert.match(home, /<b class="fb-clip" title="Edit for Dublura">Edit for Dublura<\/b>[\s\S]*?3 clips from Alina\.[\s\S]*?<a class="button" href="\/footage#send-[0-9a-f]+">Edit<\/a>/, 'a row on Now, with its one action');
+  assert.match(home, /Edit the footage · 3 clips/);
+  assert.match(home, /<b class="fb-clip" title="Edit the footage">Edit the footage<\/b>[\s\S]*?3 clips from Alina\.[\s\S]*?<a class="button" href="\/footage#send-[0-9a-f]+">Edit<\/a>/, 'a row on Now, with its one action');
 });
 
 test('the page: each clip plays, downloads under its own name and offers a piece; the long one says what a piece keeps', async () => {
   const page = await (await get('/footage')).text();
-  assert.match(page, /To edit for Dublura <span class="count">3<\/span>/);
+  assert.match(page, /To edit <span class="count">3<\/span>/);
+  assert.doesNotMatch(page, /Dublura/, 'no account is the one for footage');
   assert.match(page, /3 clips from Alina/);
   assert.match(page, /dorm lunch, 3 takes/);
   assert.equal((page.match(/action="\/footage\/\d+\/make"/g) || []).length, 3);
@@ -163,7 +164,7 @@ test('the Shortcut sends one clip at a time with the token; clips close together
   const f = await next.contentFlow();
   assert.equal(f.footage.clips, 5);
   assert.equal(f.footage.sends.length, 2);
-  assert.deepEqual(f.attention.filter(x => x.kind === 'footage').map(x => [x.label, x.why]), [['Edit for Dublura: 5 clips from Alina', '“dorm lunch, 3 takes”']],
+  assert.deepEqual(f.attention.filter(x => x.kind === 'footage').map(x => [x.label, x.why]), [['Edit the footage: 5 clips from Alina', '“dorm lunch, 3 takes”']],
     'one line per person, with the newest note');
 });
 
