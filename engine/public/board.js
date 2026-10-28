@@ -6,6 +6,7 @@
 // - "+ New angle…" and "+ New tactic…" open a field for the name; Enter adds it, Esc goes back;
 // - a file uploads as soon as it is picked; an account picked in "Copy to…" gets the copy. Both send the whole card in
 //   the background and the page updates in place (public/fx/swap.js), like the card's other buttons;
+// - a line of Status is a small card: its day and its status save the same way, and Late or Today follows;
 // - a line of the calendar saves when it changes, and the week updates in place.
 (() => {
   if (!window.fetch || window.VettoBoard) return;
