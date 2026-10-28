@@ -72,9 +72,34 @@ One `standard-2` (1 vCPU, 6 GiB, 12 GB) costs about 0.06 USD per hour awake, plu
 
 Source: https://developers.cloudflare.com/containers/pricing/
 
+## Cloudflare Access
+
+Access asks for a one-time email code before anyone reaches the app. These paths stay public, because something without a login calls them:
+
+| Path | Who calls it | Its own protection |
+|---|---|---|
+| `/api/radar`, `/api/clean`, `/api/footage` | the iPhone Shortcuts | the user's API token (`Authorization: Bearer`) |
+| `/swap-tmp/*` | Replicate (Seedance, Kling, Pruna) fetching a clip | a random name, deleted after the call |
+| `/d/*` | visitors of a drop page | rate limits |
+| `/p/*` | panel members | the member's token in the link |
+| `/legal/*` | TikTok's app review, the drop pages | none, public text |
+| `/tiktokPUYffIZpmVRCFhi4HdKjqRoN5cS99Nyf.txt` | TikTok's domain check (`engine/verify/`) | none |
+| `/welcome` | visitors of the landing page | none |
+| `/static/*` | every public page above (styles, scripts, fonts, logo) | none, no user data |
+| `/health` | the deploy workflow's check | counts only |
+
+The TikTok login callback (`/auth/tiktok/callback`) needs no bypass: it returns to a team member's browser, which already passed Access.
+
+Staging is set up (28 Oct 2026), all in the account's Zero Trust, Access:
+- application `vetto-engine-staging`: the whole host, login with One-time PIN only, 24 hour session, policy `vetto-team`;
+- application `vetto-engine-staging public`: the 11 paths above, policy `vetto-bypass` (everyone). The more specific path wins over the whole host;
+- policy `vetto-team`: the five team emails. Add or remove a person here; production will use the same policy.
+
+Check after a change: `/` must redirect to `flumeai.cloudflareaccess.com`, and `curl -X POST .../api/radar` must answer `Invalid token` from the engine.
+
 ## Still to do
 
-1. Cloudflare Access in front of both addresses (one-time email codes), with the TikTok callback and the Seedance clip paths left public.
+1. Cloudflare Access on production, the same two applications as staging (above), with `vetto-team` and `vetto-bypass`.
 2. Files to R2 and the database to D1. The container reaches them through the Worker's outbound handlers (`http://vetto.d1/`, `http://vetto.r2/`), so it needs no S3 keys.
 3. GitHub Actions: each push to `main` deploys staging; production waits for an approval; a weekly rebuild keeps yt-dlp current.
 4. The cut-over with the Mac's data (`system/cloudflare-handover.sh`).
