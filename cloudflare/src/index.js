@@ -1,6 +1,6 @@
 // The Worker in front of the Vetto engine. Every request goes to one Container that runs the engine and the Hypit
-// worker (Dockerfile at the repository root). The engine keeps its data on the container's disk for now, so there is
-// exactly one instance; D1 and R2 replace that disk later (system/CLOUDFLARE.md).
+// worker (Dockerfile at the repository root). The database is SQLite on the container's disk, streamed to R2 by
+// Litestream, so there is exactly one instance: one writer (system/CLOUDFLARE.md).
 import { Container, getContainer } from '@cloudflare/containers';
 
 // The engine reads its settings and secrets from its environment: every plain value of the Worker (vars and

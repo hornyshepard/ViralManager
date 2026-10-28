@@ -1,5 +1,6 @@
-# Deploys the engine to Cloudflare (system/CLOUDFLARE.md): every push to main goes to staging; production waits for
-# an approval in the "production" environment. Every Monday the image is rebuilt the same way, so yt-dlp stays current.
+# Deploys the engine to Cloudflare (system/CLOUDFLARE.md): every push to main goes to staging. Production runs only
+# when Dumitru or Toyesh presses "Run workflow" on main, after staging passed: the repository's plan has no required
+# reviewers. Every Monday the image is rebuilt the same way, so yt-dlp stays current.
 # Each environment holds the secret CLOUDFLARE_API_TOKEN and the variable CLOUDFLARE_ACCOUNT_ID.
 name: Deploy
 
@@ -52,6 +53,9 @@ jobs:
 
   production:
     needs: staging
+    if: >
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+      && contains(fromJSON('["hornyshepard", "ToyChak"]'), github.actor)
     runs-on: ubuntu-latest
     environment: production
     steps:

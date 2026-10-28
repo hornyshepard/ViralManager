@@ -22,7 +22,11 @@
   ],
   "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "VettoEngine" }] },
   "vars": {
-    "PUBLIC_BASE_URL": "https://vetto-engine.jetskibay.workers.dev"
+    "PUBLIC_BASE_URL": "https://vetto-engine.jetskibay.workers.dev",
+    // The database and the files live in this bucket (container/start.sh). The keys are the secrets
+    // R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY: an R2 token for this bucket only, Object Read & Write.
+    "R2_BUCKET": "vetto-production",
+    "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734"
   },
   "env": {
     "staging": {
@@ -39,6 +43,8 @@
       "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "VettoEngine" }] },
       "vars": {
         "PUBLIC_BASE_URL": "https://vetto-engine-staging.jetskibay.workers.dev",
+        "R2_BUCKET": "vetto-staging",
+        "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734",
         // No TikTok keys are set on staging, so it never posts. The knowledge base waits for its read-only GitHub token.
         "ENGINE_KB_SYNC": "off"
       }
