@@ -1,6 +1,8 @@
 // The batch board (lib/board.js, 27 Oct 2026): the team's artifact "FeedMe batch board", as a tab of Ideas.
 // - /batches: opens the tab each person last looked at (an account, or the calendar);
 // - /batches/:account: that account's batches, the newest first, each a card with its three units;
+// - /batches/status?stage=: every unit of every account, by the day it is planned for: Late, Today, This week, Later,
+//   No day yet. Each line sets its day and its status (Idea, Scripted, Made, Posted) and saves like a card;
 // - /batches/calendar?week=YYYY-MM-DD: the week, Monday to Sunday: per day, the accounts, their videos and batches.
 // "Show" (Everyone, Alina, Dumitru) keeps the batches where a unit is that person's and greys the others' units.
 // A card is one form. Its fields save on their own (public/board.js sends the changed field and gets the batch back);
@@ -64,15 +66,23 @@ function frame(req, { tab, title, body, accs = board.accounts() }) {
   const n = board.counts();
   const team = board.people();
   const here = (t, extra = '') => (String(tab) === String(t) ? raw(`aria-current="page"${extra}`) : '');
+  // "Show" keeps the rest of the address (Status's stage, the calendar's week), not a message or an Undo
+  const showHref = id => {
+    const q = new URLSearchParams(req.query);
+    for (const k of ['ok', 'err', 'undo', 'untactic']) q.delete(k);
+    q.set('who', id);
+    return `${req.path}?${q}`;
+  };
   return page(req, title, html`${flash(req)}${assets()}
     ${pageHead({ title: 'Batch board', actions: html`<span class="pill bd-sync" data-sync data-keep role="status" aria-live="polite" hidden></span>`,
-      lead: html`One tab per account, plus a weekly calendar. A batch is one subject at one level of the funnel, made as three units. Everything you type saves on its own. ${info('bd-batch', 'What is a batch?', 'One subject at one level of the funnel (TOFU, MOFU or BOFU), with an angle, made as three units: P1, P2 and P3. Each unit has a type (why it is made), a format (the form it ships in), a tactic, its reference, script and final content.')}` })}
+      lead: html`One tab per account, then where every unit is and a weekly calendar. A batch is one subject at one level of the funnel, made as three units. Everything you type saves on its own. ${info('bd-batch', 'What is a batch?', 'One subject at one level of the funnel (TOFU, MOFU or BOFU), with an angle, made as three units: P1, P2 and P3. Each unit has a type (why it is made), a format (the form it ships in), a tactic, its reference, script and final content.')}` })}
     ${tabs(UNIT_TABS, req.path)}
     <div class="bd-nav">
-      <nav class="seg bd-tabs" aria-label="Accounts and the calendar">${accs.map(a => html`<a href="/batches/${a.id}" ${here(a.id)}><span>${a.name}</span><span class="n">${n.get(a.id) || 0}</span></a>`)}
+      <nav class="seg bd-tabs" aria-label="Accounts, status and the calendar">${accs.map(a => html`<a href="/batches/${a.id}" ${here(a.id)}><span>${a.name}</span><span class="n">${n.get(a.id) || 0}</span></a>`)}
+        <a href="/batches/status" class="bd-caltab" ${here('status')}>${icon('check', 's16')}<span>Status</span></a>
         <a href="/batches/calendar" class="bd-caltab" ${here('calendar')}>${icon('calendar', 's16')}<span>Calendar</span></a></nav>
       <div class="chips bd-who" role="group" aria-label="Show the work of"><span class="bd-who-l">Show</span>
-        ${[['', 'Everyone'], ...team.map(p => [String(p.id), p.name])].map(([id, name]) => html`<a href="${req.path}?who=${id}" class="${who === id ? 'on' : ''}" ${who === id ? raw('aria-current="true"') : ''}>${name}</a>`)}</div>
+        ${[['', 'Everyone'], ...team.map(p => [String(p.id), p.name])].map(([id, name]) => html`<a href="${showHref(id)}" class="${who === id ? 'on' : ''}" ${who === id ? raw('aria-current="true"') : ''}>${name}</a>`)}</div>
     </div>
     <div data-board-root data-who="${who}">${body}</div>`);
 }
@@ -90,7 +100,7 @@ boardRouter.use('/batches', requireUser, (req, res, next) => {
 boardRouter.get('/batches', requireUser, (req, res) => {
   const accs = board.accounts();
   const { tab } = board.pick(req.user.id);
-  if (tab === 'calendar') return res.redirect('/batches/calendar');
+  if (tab === 'calendar' || tab === 'status') return res.redirect(`/batches/${tab}`);
   const a = accs.find(x => String(x.id) === String(tab)) || accs[0];
   if (a) return res.redirect(`/batches/${a.id}`);
   res.send(frame(req, { tab: null, title: 'Batch board', accs, body: html`<div class="empty"><p><b>No account yet.</b></p>
@@ -161,6 +171,7 @@ function unit(b, u, ctx) {
           ${added ? html`<button class="link bd-tdel" formaction="/batches/${b.id}/tactic/delete" name="tactic" value="${added}|${u.tactic}">Delete “${u.tactic}” from the list</button>` : ''}</div>
       </div>
       <label class="bd-owner"><span>Owner</span>${selectOf(k('owner'), ctx.team.map(p => [p.id, p.name]), u.owner_id, { empty: 'Unassigned' })}</label>
+      <label class="bd-plan"><span>Planned for</span><input type="date" name="${k('plan_on')}" value="${u.plan_on || ''}"></label>
       <fieldset class="bd-status"><legend>Status</legend><div class="bd-seg">
         ${board.STATUSES.map(([s, label]) => html`<label><input type="radio" name="${k('status')}" value="${s}" ${s === u.status ? raw('checked') : ''}><span>${label}</span></label>`)}</div></fieldset>
       <label class="bd-posted"><span>Posted on</span><input type="date" name="${k('posted_on')}" value="${u.posted_on || ''}"></label>
@@ -254,14 +265,17 @@ boardRouter.post('/batches/:id', requireUser, numeric, receive, (req, res) => {
     const b = saveCard(req);
     if (wantsJson(req)) {
       const live = {};
-      for (const u of b.units) for (const which of ['ref', 'final']) live[`u${u.n}_${which}`] = String(slotLive(b, u, which));
+      for (const u of b.units) {
+        for (const which of ['ref', 'final']) live[`u${u.n}_${which}`] = String(slotLive(b, u, which));
+        live[`u${u.n}_when`] = String(whenChip(u));
+      }
       return res.json({ ok: true, values: board.values(b), feel: board.LEVELS[b.level].feel, live, angles: board.angles(), tactics: board.tactics(), mix: String(mixView(b.account_id)) });
     }
-    back(res, `/batches/${b.account_id}#b-${b.id}`, req.files?.length ? 'File uploaded.' : 'Saved.');
+    back(res, statusBack(req) || `/batches/${b.account_id}#b-${b.id}`, req.files?.length ? 'File uploaded.' : 'Saved.');
   } catch (e) {
     dropFiles(req);
     if (wantsJson(req)) return res.status(400).json({ ok: false, error: e.message });
-    back(res, b0 ? `/batches/${b0.account_id}#b-${b0.id}` : '/batches', e.message, true);
+    back(res, statusBack(req) || (b0 ? `/batches/${b0.account_id}#b-${b0.id}` : '/batches'), e.message, true);
   }
 });
 
@@ -325,6 +339,77 @@ boardRouter.get('/batches/files/:name', requireUser, (req, res) => {
   res.sendFile(p, { headers: { 'Cache-Control': 'private, max-age=3600' } });
 });
 
+// ---------------------------------------------------------------- status: every unit, its day and its status
+// Late says by how much; Today says so; the other days need no word, the group says it.
+function whenChip(u, now = board.ymd(new Date())) {
+  const t = board.timing(u, now);
+  return t === 'late' ? chip('warn', `Late · ${plural(board.daysLate(u, now), 'day')}`) : t === 'today' ? chip('tint', 'Today') : '';
+}
+const GROUPS = [['late', 'Late'], ['today', 'Today'], ['week', 'This week'], ['later', 'Later'], ['none', 'No day yet']];
+const STAGES = [['', 'To do'], ...board.STATUSES];
+// A line of Status sent without JavaScript goes back to its place on Status.
+const statusBack = req => (/^\/batches\/status(\?stage=[a-z]+)?(#u-\d+-[123])?$/.test(String(req.body?.back || '')) ? req.body.back : '');
+function line(u, ctx) {
+  const k = f => `u${u.n}_${f}`;
+  const a = ctx.accs.find(x => x.id === u.account_id);
+  const owner = ctx.team.find(p => p.id === u.owner_id)?.name || 'Unassigned';
+  const id = `u-${u.batch_id}-${u.n}`;
+  return html`<li class="bd-line" id="${id}">
+    <form method="post" action="/batches/${u.batch_id}" class="bd-line-form" data-board aria-label="${u.code} · ${u.subject || 'Untitled'} · ${a?.name || ''}">
+      <input type="hidden" name="back" value="/batches/status${ctx.stage ? `?stage=${ctx.stage}` : ''}#${id}">
+      <div class="bd-line-idea"><b class="bd-code">${u.code}</b>
+        <div><a href="/batches/${u.account_id}#b-${u.batch_id}">${u.subject || 'Untitled'}</a>
+          <p class="meta">${[a?.name, u.level, board.typeLabel(u.type), u.tactic, owner].filter(Boolean).join(' · ')}</p></div></div>
+      <label class="bd-plan"><span>Planned for</span><input type="date" name="${k('plan_on')}" value="${u.plan_on || ''}"></label>
+      <label class="bd-posted"><span>Posted on</span><input type="date" name="${k('posted_on')}" value="${u.posted_on || ''}"></label>
+      <fieldset class="bd-status"><legend>Status</legend><div class="bd-seg">
+        ${board.STATUSES.map(([s, label]) => html`<label><input type="radio" name="${k('status')}" value="${s}" ${s === u.status ? raw('checked') : ''}><span>${label}</span></label>`)}</div></fieldset>
+      <div class="bd-when" data-live="${k('when')}">${whenChip(u, ctx.now)}</div>
+      <button class="small bd-save">Save</button>
+    </form></li>`;
+}
+
+boardRouter.get('/batches/status', requireUser, (req, res) => {
+  board.setPick(req.user.id, { tab: 'status' });
+  const accs = board.accounts();
+  const team = board.people();
+  const who = board.pick(req.user.id).who || '';
+  const whoName = team.find(p => String(p.id) === who)?.name || '';
+  const now = board.ymd(new Date());
+  const stage = board.STATUSES.some(([s]) => s === req.query.stage) ? req.query.stage : '';
+  const every = board.units({ who });
+  const inStage = s => every.filter(u => (s ? u.status === s : u.status !== 'posted'));
+  const todo = inStage('');
+  const late = todo.filter(u => board.timing(u, now) === 'late').length;
+  const undated = todo.filter(u => !u.plan_on).length;
+  const ctx = { accs, team, now, stage };
+  const rows = inStage(stage);
+  const groups = stage === 'posted'
+    ? [['posted', 'Posted', [...rows].sort((a, b) => (b.posted_on || '').localeCompare(a.posted_on || ''))]]
+    : GROUPS.map(([t, label]) => [t, label, rows.filter(u => board.timing(u, now) === t)]).filter(g => g[2].length);
+  const first = accs[0];
+  const empty = !accs.length
+    ? html`<p><b>No account yet.</b></p><p>Add the accounts you post on; their units show here, with their day and status.</p><a class="button" href="/to-post/accounts">Add an account</a>`
+    : !every.length
+    ? (who ? html`<p><b>Nothing for ${whoName}</b></p><p>No unit is ${whoName}’s yet. Pick the owner on a unit, or <a href="${req.path}?${stage ? `stage=${stage}&` : ''}who=">show everyone’s</a>.</p>`
+      : html`<p><b>No units yet</b></p><p>Each batch has three units. Start one on an account’s tab; its units show here, with their day and status.</p>
+        ${first ? html`<a class="button" href="/batches/${first.id}">Go to ${first.name}</a>` : ''}`)
+    : stage ? html`<p><b>Nothing at ${board.statusLabel(stage)}</b></p><p><a href="${req.path}">Show what is still to do</a></p>`
+      : html`<p><b>Everything is posted</b></p><p>Every unit is posted. <a href="${req.path}?stage=posted">See them</a>, or plan a new batch.</p>`;
+  res.send(frame(req, { tab: 'status', title: 'Status · Batch board', accs, body: html`
+    <section class="bd-view" aria-labelledby="bd-st-title">
+      <div class="bd-bar">
+        <div><h2 id="bd-st-title">Status</h2><p class="meta">${[plural(todo.length, 'unit') + ' to do', late ? `${late} late` : '', undated ? `${undated} with no day yet` : '', whoName ? `${whoName}’s units` : ''].filter(Boolean).join(' · ')}</p></div>
+        <a class="button small" href="/batches/calendar">${icon('calendar', 's16')}<span>See the week</span></a>
+      </div>
+      <nav class="chips bd-stages" aria-label="Status">${STAGES.map(([s, label]) => html`<a href="${req.path}${s ? `?stage=${s}` : ''}" class="${stage === s ? 'on' : ''}" ${stage === s ? raw('aria-current="true"') : ''}>${label} <span class="n">${inStage(s).length}</span></a>`)}</nav>
+      ${groups.length ? groups.map(([t, label, list]) => html`<section class="card bd-group" data-group="${t}" aria-labelledby="bd-g-${t}">
+          <h3 id="bd-g-${t}">${label} <span class="meta">${list.length}</span></h3>
+          <ol class="bd-lines">${list.map(u => line(u, ctx))}</ol></section>`)
+      : html`<div class="empty bd-empty">${empty}</div>`}
+    </section>` }));
+});
+
 // ---------------------------------------------------------------- the calendar
 function entryForm(e, d, ctx) {
   const a = ctx.accs.find(x => x.id === e.account_id);
@@ -365,13 +450,15 @@ boardRouter.get('/batches/calendar', requireUser, (req, res) => {
   const day = d => {
     const planned = d.entries.reduce((s, e) => s + e.videos, 0);
     const posted = d.posted.filter(p => !who || String(p.owner_id || '') === who);
+    const units = d.planned.filter(p => !who || String(p.owner_id || '') === who);
     const flag = who || d.day > now || (!planned && !posted.length) ? ''
       : planned ? chip(posted.length >= planned ? 'ok' : 'warn', `${posted.length} of ${planned} posted`) : chip('', plural(posted.length, 'posted', 'posted'));
     return html`<li class="card bd-day${d.day === now ? ' today' : ''}" id="d-${d.day}" ${d.day === now ? raw('aria-current="date"') : ''}>
       <div class="bd-day-head"><b>${weekday(d.day)}</b><span class="meta">${dayShort(d.day)}${d.day === now ? ' · today' : ''}</span></div>
-      <p class="meta bd-planned">${planned ? `${plural(planned, 'video')} planned` : 'Nothing planned'}</p>
+      ${planned || !units.length ? html`<p class="meta bd-planned">${planned ? `${plural(planned, 'video')} planned` : 'Nothing planned'}</p>` : ''}
       ${flag}
       ${d.entries.map(e => entryForm(e, d, ctx))}
+      ${units.length ? html`<div class="bd-postedlist bd-planlist"><span class="bd-label">Units planned</span>${units.map(p => html`<p><a href="/batches/${p.account_id}#b-${p.batch_id}"><b>${nameOf(p.account_id)} · ${p.code}</b></a> ${p.subject || 'Untitled'} · ${board.statusLabel(p.status)}${d.day < now ? ' · late' : ''}</p>`)}</div>` : ''}
       ${posted.length ? html`<div class="bd-postedlist"><span class="bd-label">Posted</span>${posted.map(p => html`<p><a href="/batches/${p.account_id}#b-${p.batch_id}"><b>${nameOf(p.account_id)} · ${p.code}</b></a> ${p.subject || 'Untitled'}${p.owner_id ? ` · ${ownerOf(p.owner_id)}` : ''}</p>`)}</div>` : ''}
       ${accs.length ? html`<form method="post" action="/batches/calendar" data-swap><input type="hidden" name="day" value="${d.day}"><input type="hidden" name="week" value="${monday}">
         <button class="small quiet bd-add">${icon('plus', 's16')}<span>Add account</span></button></form>` : ''}

@@ -170,7 +170,7 @@ export const placeOf = path => (testOf(path) ? null : /^\/(radar|footage|batch)(
 const JUMPS = [
   ['Go to', [...PLACES.map(([id, href, label]) => [href, id, label, '']),
     ['/radar/patterns', 'radar', 'Radar · Patterns', ''], ['/radar/tensions', 'radar', 'Radar · Feelings', ''], ['/radar/brands', 'radar', 'Radar · Accounts', ''],
-    ['/batches', 'ideas', 'Ideas · Batches', ''], ['/characters', 'brand', 'Brand brain · Characters', ''],
+    ['/batches', 'ideas', 'Ideas · Batches', ''], ['/batches/status', 'ideas', 'Ideas · Batches · Status', ''], ['/characters', 'brand', 'Brand brain · Characters', ''],
     ['/to-post/accounts', 'posting', 'Posting · Accounts', ''], ['/downloads', 'posting', 'Posting · Downloads', ''], ['/campaigns', 'posting', 'Posting · Campaigns', ''],
     ['/help', 'user', 'Glossary', '']]],
   ['Do', [...CREATE, ['/to-post/tonight', 'chart', 'Type tonight’s numbers', 'Views, followers and vouchers, per account'],

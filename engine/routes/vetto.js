@@ -252,6 +252,8 @@ const GLOSSARY = [
     ['TOFU, MOFU, BOFU', 'The levels of the funnel. TOFU: they know you exist (views, shares). MOFU: they like you (follows, saves). BOFU: they are fans (link clicks, sign-ups).'],
     ['Angle', 'The way a batch looks at its subject, such as nostalgia or this vs that. One list for every batch.'],
     ['Ready', 'A unit that is Made or Posted. The calendar compares the ready units of a batch with the videos planned from it.'],
+    ['Planned for', 'The day a unit is meant to be made and posted. Set it on the unit or on Ideas → Batches → Status; the calendar lists the unit on that day.'],
+    ['Late', 'A unit whose planned day has passed and that is not posted yet. Status puts it first and says by how many days.'],
   ]],
   ['Characters', [
     ['Character', 'One of our AI people, with fixed pictures that Dumitru approved: Fred May (PS2 look) and Frank Mey (real look). Every piece with one is marked AI.'],

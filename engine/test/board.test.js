@@ -5,7 +5,8 @@
 // level's, and a tactic brings its type unless one was chosen; new angles and tactics join the shared lists; the tab
 // shows the account's type mix; a board made before keeps its values (board-migrate.test.js); a copy keeps the scripts
 // and drops the final content; a delete is undone; files are uploaded, served and removed; the calendar
-// counts videos, ready units and posted ones; "Show" keeps one person's work. Nothing here is paid.
+// counts videos, ready units and posted ones, and lists the units planned for each day; Status puts every unit on one
+// list by its planned day, and its day and status save from there; "Show" keeps one person's work. Nothing here is paid.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -46,7 +47,7 @@ let bid;
 test('a tab per account and the calendar, under Ideas; a character’s account says so; the board opens where it was left', async () => {
   const empty = await text(`/batches/${fred}`);
   assert.match(empty, /<a href="\/batches" aria-current="page">Batches<\/a>/, 'a tab of Ideas');
-  assert.match(empty, /<nav class="seg bd-tabs" aria-label="Accounts and the calendar"><a href="\/batches\/\d+" aria-current="page"><span>Fred May<\/span><span class="n">0<\/span><\/a>/);
+  assert.match(empty, /<nav class="seg bd-tabs" aria-label="Accounts, status and the calendar"><a href="\/batches\/\d+" aria-current="page"><span>Fred May<\/span><span class="n">0<\/span><\/a>/);
   assert.match(empty, /href="\/batches\/calendar" class="bd-caltab"/);
   assert.match(empty, /<h2 id="bd-title">Fred May<\/h2><p class="meta">Character account · 0 batches<\/p>/);
   assert.match(empty, /class="face s40"><img src="\/characters\/fred-may\/face/, 'his face next to his account');
@@ -301,10 +302,92 @@ test('"Show": one person’s work; the others’ units grey; the choice is remem
   assert.equal(board.pick(DUMITRU).who || '', '', 'each person has their own');
 });
 
+test('Status: every unit by its planned day, Late first; its day and status save from its line; the calendar lists it on its day', async () => {
+  const now = today();
+  // when a unit is, from its planned day and its status
+  const at = (plan_on, status = 'idea') => board.timing({ plan_on, status }, '2026-10-27');
+  assert.deepEqual([at('2026-10-25'), at('2026-10-27'), at('2026-11-01'), at('2026-11-02'), at(null), at('2026-10-20', 'posted')],
+    ['late', 'today', 'week', 'later', 'none', 'posted'], 'this week ends on Sunday');
+  assert.equal(board.daysLate({ plan_on: '2026-10-25' }, '2026-10-27'), 2);
+
+  const meme = social.add({ name: 'Meme Lab' });
+  const id = board.create(meme, ALINA);
+  assert.match(await text(`/batches/${meme}`), /<label class="bd-plan"><span>Planned for<\/span><input type="date" name="u1_plan_on" value=""><\/label>\s*<fieldset class="bd-status">/, 'on the card, before the status');
+  // a day saves on its own and Late or Today comes back with it; a wrong day clears it
+  let d = await (await post(`/batches/${id}`, { u1_plan_on: board.plusDays(now, -2), u1_owner: String(DUMITRU) }, { json: true })).json();
+  assert.equal(d.values.u1_plan_on, board.plusDays(now, -2));
+  assert.equal(d.live.u1_when, '<span class="pill warn">Late · 2 days</span>');
+  d = await (await post(`/batches/${id}`, { u2_plan_on: now }, { json: true })).json();
+  assert.equal(d.live.u2_when, '<span class="pill tint">Today</span>');
+  d = await (await post(`/batches/${id}`, { u3_plan_on: 'soon' }, { json: true })).json();
+  assert.equal(d.values.u3_plan_on, '');
+  assert.equal(d.live.u3_when, '');
+
+  const group = (page, t) => page.split(`<section class="card bd-group" data-group="${t}"`)[1]?.split('</section>')[0] || '';
+  let page = await text('/batches/status');
+  assert.match(page, /<a href="\/batches\/status" class="bd-caltab" aria-current="page">/, 'a tab next to the calendar');
+  const todo = board.units().filter(u => u.status !== 'posted').length;
+  assert.match(page, new RegExp(`<a href="/batches/status" class="on" aria-current="true">To do <span class="n">${todo}</span></a>`));
+  assert.match(page, new RegExp(`<p class="meta">${todo} units to do · \\d+ late · \\d+ with no day yet</p>`));
+  assert.ok(page.indexOf('data-group="late"') < page.indexOf('data-group="today"') && page.indexOf('data-group="today"') < page.indexOf('data-group="none"'), 'Late first, then Today, then no day');
+  assert.match(group(page, 'late'), new RegExp(`id="u-${id}-1"`));
+  assert.match(group(page, 'late'), /<b class="bd-code">P1<\/b>[\s\S]*?Meme Lab · TOFU · Entertainment · Meme · Dumitru<\/p>/);
+  assert.match(group(page, 'today'), new RegExp(`id="u-${id}-2"`));
+  assert.match(group(page, 'none'), new RegExp(`id="u-${id}-3"`));
+  assert.match(page, new RegExp(`<input type="hidden" name="back" value="/batches/status#u-${id}-2">`));
+  assert.equal((page.match(/class="primary"/g) || []).length, 0, 'nothing to start here: no primary');
+  assert.equal(where(await get('/batches')).pathname, '/batches/status', 'the board opens on Status when it was left there');
+
+  // a line sent without JavaScript goes back to its place on Status; anywhere else is not followed
+  let r = await post(`/batches/${id}`, { u2_status: 'made', back: `/batches/status?stage=made#u-${id}-2` });
+  assert.equal(where(r).pathname, '/batches/status');
+  assert.equal(where(r).searchParams.get('stage'), 'made');
+  assert.equal(where(r).hash, `#u-${id}-2`);
+  r = await post(`/batches/${id}`, { u2_script: 'Hook first', back: 'https://example.com/' });
+  assert.equal(where(r).pathname, `/batches/${meme}`);
+  page = await text('/batches/status?stage=made');
+  assert.match(page, new RegExp(`id="u-${id}-2"`));
+  assert.doesNotMatch(page, new RegExp(`id="u-${id}-1"`), 'only Made');
+  // posted: off To do, on Posted with its day
+  await post(`/batches/${id}`, { u3_status: 'posted' }, { json: true });
+  assert.doesNotMatch(await text('/batches/status'), new RegExp(`id="u-${id}-3"`));
+  page = await text('/batches/status?stage=posted');
+  assert.match(group(page, 'posted'), new RegExp(`id="u-${id}-3"[\\s\\S]*?name="u3_posted_on" value="${now}"`));
+
+  // "Show" keeps one person's units
+  await get(`/batches/status?who=${DUMITRU}`);
+  page = await text('/batches/status');
+  assert.match(page, new RegExp(`id="u-${id}-1"`));
+  assert.doesNotMatch(page, new RegExp(`id="u-${id}-2"`), 'nobody’s unit');
+  assert.match(page, /Dumitru’s units<\/p>/);
+  assert.match(await text('/batches/status?stage=posted'), /<a href="\/batches\/status\?stage=posted&amp;who=" class="" >Everyone<\/a>/, '"Show" keeps the stage');
+  r = await get(`/batches/status?stage=posted&who=`);
+  assert.equal(where(r).href, `${base}/batches/status?stage=posted`);
+
+  // the calendar lists a unit on its planned day, until it is posted; a day that passed says late
+  page = await text(`/batches/calendar?week=${board.plusDays(now, -2)}`);
+  assert.match(page, /<span class="bd-label">Units planned<\/span>[\s\S]*?<b>Meme Lab · P1<\/b><\/a> Untitled · Idea · late<\/p>/);
+  page = await text(`/batches/calendar?week=${now}`);
+  assert.match(page, /<b>Meme Lab · P2<\/b><\/a> Untitled · Made<\/p>/);
+
+  // a copy plans its own days; a deleted batch leaves Status
+  const c = board.get(board.copy(id, hongry, ALINA));
+  assert.deepEqual(c.units.map(u => u.plan_on ?? null), [null, null, null]);
+  board.remove(id);
+  assert.ok(!board.units().some(u => u.batch_id === id));
+  board.restore(id);
+  // an archived account's units leave Status and the calendar together
+  assert.equal(board.plannedOn(now).filter(p => p.batch_id === id).length, 1);
+  social.archive(meme);
+  assert.ok(!board.units().some(u => u.batch_id === id));
+  assert.equal(board.plannedOn(now).filter(p => p.batch_id === id).length, 0);
+});
+
 test('the glossary and search know the board', async () => {
   const help = await text('/help');
   assert.match(help, /<h2>Batch board<\/h2>/);
   for (const term of ['Type', 'Format', 'Tactic', 'Type mix']) assert.match(help, new RegExp(`<dt[^>]*>${term}</dt>`), `the glossary explains ${term}`);
+  assert.match(help, /Planned for/);
   const page = await text(`/batches/${fred}`);
   assert.match(page, /href="\/batches\/calendar" data-text="plan the week/);
   assert.match(page, /<a class="d-item" href="\/batches" data-img="1"><b>Batches<\/b>/, 'a row of the Ideas preview');

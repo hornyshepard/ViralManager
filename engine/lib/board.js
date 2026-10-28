@@ -9,6 +9,9 @@
 //   formats are fixed lists, in Dumitru's words (27 Oct 2026); an account's tab shows the mix of its types.
 // - The calendar plans, per day, how many videos each account posts and from which batch; it says how many units of
 //   that batch are ready (Made or Posted) and, for a day that has come, how many were posted.
+// - Status (27 Oct 2026, Dumitru: "when each idea is made and at what stage it is"): every unit of every account on one
+//   list, each with the day it is planned for and its status. The calendar lists a unit on its planned day; a planned
+//   day that has passed with the unit not posted makes it Late.
 // Everything saves on its own (public/board.js); without JavaScript a card's Save sends it. Deleting is undone with Undo,
 // not asked twice. Nothing here spends money or calls a model.
 import fs from 'node:fs';
@@ -54,6 +57,7 @@ CREATE INDEX IF NOT EXISTS board_batches_account ON board_batches (account_id, d
 CREATE TABLE IF NOT EXISTS board_picks (user_id INTEGER PRIMARY KEY, tab TEXT, who TEXT);
 `);
 for (const c of ['type', 'format']) addColumn('board_units', c, "TEXT NOT NULL DEFAULT ''");
+addColumn('board_units', 'plan_on', 'TEXT'); // the day the unit is planned for (Status, 27 Oct 2026)
 // The angles the team had already written in the artifact (26 Oct 2026), so the list does not start empty.
 if (!one('SELECT 1 FROM board_angles LIMIT 1')) {
   for (const name of ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that']) run('INSERT OR IGNORE INTO board_angles (name) VALUES (?)', name);
@@ -135,7 +139,7 @@ const unitRow = (batchId, n) => one('SELECT * FROM board_units WHERE batch_id = 
 function shape(b) {
   if (!b) return null;
   const units = UNITS.map(n => {
-    const u = unitRow(b.id, n) || { batch_id: b.id, n, tactic: '', type: '', format: '', ref_link: '', script: '', final_link: '', status: 'idea' };
+    const u = unitRow(b.id, n) || { batch_id: b.id, n, tactic: '', type: '', format: '', ref_link: '', script: '', final_link: '', status: 'idea', plan_on: null };
     return { ...u, ref_file: json(u.ref_file, null), final_file: json(u.final_file, null), code: `${b.letter || '?'}${n}` };
   });
   return { ...b, units };
@@ -168,6 +172,7 @@ export function values(b) {
     for (const k of ['type', 'format', 'tactic', 'ref_link', 'script', 'final_link', 'status']) out[`u${u.n}_${k}`] = u[k] ?? '';
     out[`u${u.n}_owner`] = u.owner_id ? String(u.owner_id) : '';
     out[`u${u.n}_posted_on`] = u.posted_on || '';
+    out[`u${u.n}_plan_on`] = u.plan_on || '';
   }
   return out;
 }
@@ -216,6 +221,7 @@ export function update(id, body = {}, userId = null) {
       let status = u.status;
       if (has(k('status')) && STATUSES.some(([s]) => s === body[k('status')])) status = up.status = body[k('status')];
       if (has(k('posted_on'))) up.posted_on = isDay(body[k('posted_on')]) ? body[k('posted_on')] : null;
+      if (has(k('plan_on'))) up.plan_on = isDay(body[k('plan_on')]) ? body[k('plan_on')] : null;
       // Posted on: today when it is marked posted with no day; nothing when it is not posted.
       const postedOn = Object.hasOwn(up, 'posted_on') ? up.posted_on : u.posted_on;
       if (status === 'posted' && !postedOn) up.posted_on = today();
@@ -228,8 +234,8 @@ export function update(id, body = {}, userId = null) {
 }
 
 // A copy for another account: the level, subject, angle, types, formats, tactics, references and scripts, never the final
-// content or the posted day. Its units go back to Scripted (or Idea, with no script): each script is adapted to the new
-// account.
+// content, the planned day or the posted day. Its units go back to Scripted (or Idea, with no script): each script is
+// adapted to the new account.
 export function copy(id, toAccountId, userId) {
   const b = get(id);
   const to = social.get(toAccountId);
@@ -351,6 +357,29 @@ export function saveOf(ref) {
   return r ? { id: r.id, title: r.author_name || r.title || '' } : null;
 }
 
+// ---------------------------------------------------------------- status: every unit, its day and its status
+// Every unit of the batches that are not deleted, on the accounts the board shows, in the order they are planned: the
+// planned day first (none last), then the account's place on the board, the batch and the unit. `who`: a person's id,
+// to keep only their units.
+export function units({ who = null } = {}) {
+  const order = new Map(social.list().map((a, i) => [a.id, i]));
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.level, b.subject, b.angle, u.n, u.type, u.format, u.tactic, u.owner_id, u.status, u.plan_on, u.posted_on
+    FROM board_units u JOIN board_batches b ON b.id = u.batch_id WHERE b.deleted_at IS NULL ORDER BY b.id, u.n`)
+    .filter(r => order.has(r.account_id) && (!who || String(r.owner_id || '') === String(who)))
+    .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }))
+    .sort((a, b) => (a.plan_on || '9999').localeCompare(b.plan_on || '9999') || order.get(a.account_id) - order.get(b.account_id) || a.batch_id - b.batch_id || a.n - b.n);
+}
+// Where a unit is in time: posted; late (its planned day has passed and it is not posted); today; this week (the days
+// left until Sunday); later; or none (no day yet).
+export function timing(u, now = today()) {
+  if (u.status === 'posted') return 'posted';
+  if (!u.plan_on) return 'none';
+  if (u.plan_on < now) return 'late';
+  if (u.plan_on === now) return 'today';
+  return u.plan_on <= plusDays(mondayOf(now), 6) ? 'week' : 'later';
+}
+export const daysLate = (u, now = today()) => Math.round((dayDate(now) - dayDate(u.plan_on)) / 86400000);
+
 // ---------------------------------------------------------------- the calendar
 const dayDate = d => { const [y, m, x] = String(d).split('-').map(Number); return new Date(y, m - 1, x); };
 export const ymd = d => d.toLocaleDateString('sv-SE');
@@ -363,6 +392,15 @@ export function postedOn(day) {
     WHERE b.deleted_at IS NULL AND u.status = 'posted' AND u.posted_on = ? ORDER BY b.account_id, b.id, u.n`, day)
     .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }));
 }
+// The units planned for a day and not posted yet, on the accounts the board shows (as Status: an archived account's
+// units are not work to do).
+export function plannedOn(day) {
+  const shown = new Set(social.list().map(a => a.id));
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id, u.status FROM board_units u JOIN board_batches b ON b.id = u.batch_id
+    WHERE b.deleted_at IS NULL AND u.status != 'posted' AND u.plan_on = ? ORDER BY b.account_id, b.id, u.n`, day)
+    .filter(r => shown.has(r.account_id))
+    .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }));
+}
 // The seven days from `monday`: { day, entries, posted } each. An entry is one account on that day: how many videos, and
 // from which batch (null, or the batch, or { deleted: true } when it was deleted since).
 export function week(monday) {
@@ -372,6 +410,7 @@ export function week(monday) {
     day,
     entries: rows.filter(r => r.day === day).map(r => ({ ...r, batch: r.batch_id ? get(r.batch_id) || { deleted: true } : null })),
     posted: postedOn(day),
+    planned: plannedOn(day),
   }));
 }
 export const entry = id => one('SELECT * FROM board_days WHERE id = ?', Number(id) || 0) || null;
@@ -406,7 +445,7 @@ export function setEntry(id, body = {}) {
 export const removeEntry = id => run('DELETE FROM board_days WHERE id = ?', Number(id) || 0);
 
 // ---------------------------------------------------------------- what each person last looked at
-// tab: an account's id or "calendar"; who: a person's id, or "" for everyone.
+// tab: an account's id, "status" or "calendar"; who: a person's id, or "" for everyone.
 export const pick = userId => one('SELECT tab, who FROM board_picks WHERE user_id = ?', userId) || { tab: null, who: '' };
 export function setPick(userId, { tab, who } = {}) {
   if (!userId) return;
