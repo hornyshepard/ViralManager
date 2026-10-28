@@ -7,8 +7,8 @@ The engine runs on Cloudflare, not on the Mac. This file tells how it is built, 
 | Part | What it is |
 |---|---|
 | `Dockerfile` (repository root) | One image: the engine, Hypit 0.2.17 with its render browser, ffmpeg, Google Chrome, yt-dlp, whisper-cli with the small model, heif-convert, zip, git, sqlite3, Litestream, tigrisfs. Linux, amd64. |
-| `cloudflare/container/start.sh` | The container's first process. It mounts the R2 files, restores the database from R2, writes the Hypit profile for the account, then runs `engine/scripts/up.js` under Litestream. |
-| `cloudflare/container/litestream.yml` | Where Litestream streams the database: the bucket's `db/` folder. |
+| `cloudflare/container/start.sh` | The container's first process. It mounts the R2 files, restores the database from R2 (or imports the one a cut-over left in `files/import/`), writes the Hypit profile for the account, then runs `engine/scripts/up.js` under Litestream. |
+| `cloudflare/container/litestream.yml` | Where Litestream streams the database: the folder of the bucket that `files/db-replica` names (`db/engine.db` when there is none). |
 | `cloudflare/src/index.js` | The Worker. Every request goes to one Container (`VettoEngine`). The Worker sets `X-Forwarded-For` and `X-Forwarded-Proto` itself; the engine trusts one hop (`ENGINE_TRUST_PROXY=1`). |
 | `cloudflare/wrangler.jsonc` | The config. The top level is production (`vetto-engine`); `--env staging` is the test copy (`vetto-engine-staging`). |
 | `engine/lib/health.js`, `GET /health` | Tells the Worker if work is running: background jobs, productions, character swaps, child processes. |
@@ -29,7 +29,9 @@ The container's disk is wiped on every restart, sleep and deploy. So everything 
 |---|---|---|
 | The database (`/data/engine.db`, SQLite) | `db/` | Litestream streams every change to R2 (every 5 seconds) and restores the database at each start. |
 | Uploads, Radar packs, clean clips, thumbnails, `winning-ads.json` | `files/data/` | tigrisfs mounts `files/` at `/mnt/files`; the engine's folders are links into it. |
-| Hypit's productions and results (`production/hypit/productions/engine`, `.hypit/results`) | `files/hypit/` | the same mount |
+| Hypit's productions, results and fonts (`production/hypit/productions/engine`, `.hypit/results`, `assets/`) | `files/hypit/` | the same mount |
+
+The creative media of `creative/` (about 5.5 GB) is not needed: the engine reads only the `.md` notes there, and they are in the image. The media stays an archive.
 
 These stay on the local disk and are lost at each restart, by design: `swap-tmp/` (clips Replicate fetches once), `backups/` (Litestream replaces them), the knowledge base clone (pulled again from GitHub).
 
@@ -45,10 +47,19 @@ Limits:
 Litestream keeps a full copy each day for 30 days, plus every change in between. To see what a restore would do, on any machine with Litestream and the bucket's keys:
 
 ```sh
-litestream restore -config cloudflare/container/litestream.yml -timestamp 2026-10-28T09:00:00Z -dry-run /data/engine.db
+DB_REPLICA=$(rclone cat r2:vetto-production/files/db-replica) \
+  litestream restore -config cloudflare/container/litestream.yml -timestamp 2026-10-28T09:00:00Z -dry-run /data/engine.db
 ```
 
 Drop `-dry-run` and add `-o old.db` to get that copy as a file. Rolling the live database back to it is not rehearsed yet (still to do, below): do not try it on production first.
+
+### Import a database (the cut-over)
+
+1. Stop the engine that writes the database (the Mac). Copy its `engine.db` and the data folders.
+2. Upload the folders to `files/`, and the database last, to `files/import/engine.db`.
+3. Restart the container (for example `wrangler secret put` of any value, then delete it).
+
+At start, `start.sh` checks the file (`PRAGMA integrity_check`), streams it to a new folder `db/import-<UTC time>`, writes that name to `files/db-replica` and deletes the import file. The old replica stays in the bucket: to go back, write its name to `files/db-replica` and restart. Rehearsed on staging, 28 Oct 2026.
 
 ## Deploy
 
@@ -126,9 +137,6 @@ Check after a change: `/` must redirect to `flumeai.cloudflareaccess.com`, and `
 
 ## Still to do
 
-1. Cloudflare Access on production, the same two applications as staging (above), with `vetto-team` and `vetto-bypass`.
-2. The creative media (`creative/`, about 5 GB, git-ignored) and Hypit's `assets/`: the engine reads them, but they are not in the image or the bucket yet. They come with the cut-over.
-3. GitHub Actions: each push to `main` deploys staging; production only when Dumitru or Toyesh presses "Run workflow" on `main` (`.github/workflows/deploy.yml`; the repository's plan has no required reviewers); a weekly rebuild keeps yt-dlp current.
-4. The cut-over with the Mac's data (`system/cloudflare-handover.sh`).
-5. Rehearse a database rollback on staging (Litestream restore to a time, then back into the bucket).
-6. The `vetto-production` bucket and its R2 key, before the first production deploy (the container does not start without them).
+1. GitHub Actions: each push to `main` deploys staging; production only when Dumitru or Toyesh presses "Run workflow" on `main` (`.github/workflows/deploy.yml`; the repository's plan has no required reviewers); a weekly rebuild keeps yt-dlp current.
+2. The cut-over with the Mac's data (`system/cloudflare-handover.sh`, then the import above).
+3. Rehearse a database rollback on staging (Litestream restore to a time, then back into the bucket).

@@ -1,7 +1,7 @@
 #!/bin/sh
 # The container's first process. The disk is wiped on every start, so it:
 # 1. mounts the R2 bucket's files/ folder (tigrisfs) and links the engine's lasting folders into it;
-# 2. restores the database from R2 (Litestream);
+# 2. restores the database from R2 (Litestream), or imports the one a cut-over left in files/import/;
 # 3. writes the Hypit profile for this account;
 # 4. runs the engine (scripts/up.js restarts it if it crashes) under Litestream, which streams every change to R2.
 # On SIGTERM (sleep, deploy) the engine stops, Litestream syncs the last changes, then the mount is closed.
@@ -40,11 +40,29 @@ link() { # link LOCAL_PATH R2_PATH: the local path becomes a link into the mount
 for dir in uploads radar clean thumbs; do link "$DATA/$dir" "data/$dir"; done
 link "$HYPIT/productions/engine" hypit/productions/engine
 link "$HYPIT/.hypit/results" hypit/results
+link "$HYPIT/assets" hypit/assets
 # A single file: the link points into the mount whether the file exists there yet or not.
 mkdir -p "$FILES/data" && ln -sf "$FILES/data/winning-ads.json" "$DATA/winning-ads.json"
 
-# 2. The database. A first start (empty bucket) begins with a new database, which the engine seeds.
-litestream restore -if-db-not-exists -if-replica-exists "$DATA/engine.db"
+# 2. The database. Litestream's copy lives in the bucket folder named in files/db-replica (db/engine.db until the
+# first import). A first start (empty bucket) begins with a new database, which the engine seeds.
+DB_REPLICA=db/engine.db
+[ -s "$FILES/db-replica" ] && DB_REPLICA=$(cat "$FILES/db-replica")
+export DB_REPLICA
+if [ -f "$FILES/import/engine.db" ]; then
+  # A cut-over (system/CLOUDFLARE.md) left a database to start from. It goes to a new replica folder, so the old one
+  # stays in the bucket as it was: the way back is to put its name in files/db-replica again.
+  DB_REPLICA="db/import-$(date -u +%Y%m%d-%H%M%S)"
+  cp "$FILES/import/engine.db" "$DATA/engine.db"
+  [ "$(sqlite3 "$DATA/engine.db" 'PRAGMA integrity_check;')" = ok ] || { echo "vetto-start: the database to import is damaged" >&2; exit 1; }
+  # A full copy in R2 before anything else: if this start dies now, the next one imports again.
+  litestream replicate -once -force-snapshot
+  printf %s "$DB_REPLICA" > "$FILES/db-replica"
+  rm "$FILES/import/engine.db"
+  echo "vetto-start: imported the database into $DB_REPLICA" >&2
+else
+  litestream restore -if-db-not-exists -if-replica-exists "$DATA/engine.db"
+fi
 
 # 3. Hypit.
 cd "$HYPIT"

@@ -5,7 +5,8 @@ dbs:
     replica:
       type: s3
       bucket: ${R2_BUCKET}
-      path: db/engine.db
+      # The folder start.sh chose: db/engine.db, or db/import-<time> after a cut-over (files/db-replica).
+      path: ${DB_REPLICA}
       endpoint: ${R2_ENDPOINT}
       region: auto
       access-key-id: ${R2_ACCESS_KEY_ID}
