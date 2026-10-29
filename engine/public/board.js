@@ -1,11 +1,12 @@
 // The batch board (routes/board.js): what JavaScript adds. Without it, each card and each line of the calendar has its
 // own Save, and everything still works. With it:
 // - a card's fields save on their own: the field that changed is sent alone (words after a short pause, a choice at
-//   once) and the batch comes back, so the letter, the formats, the posted day, the Radar save and the files show what
-//   Vetto kept. The word next to the title says where it is: Saving…, Saved, or Not saved (and why);
-// - "+ New angle…" and "+ New format…" open a field for the name; Enter adds it, Esc goes back;
+//   once) and the batch comes back, so the letter, the types and tactics, the posted day, the Radar save, the files and
+//   the account's type mix show what Vetto kept. The word next to the title says where it is: Saving…, Saved, or Not saved (and why);
+// - "+ New angle…" and "+ New tactic…" open a field for the name; Enter adds it, Esc goes back;
 // - a file uploads as soon as it is picked; an account picked in "Copy to…" gets the copy. Both send the whole card in
 //   the background and the page updates in place (public/fx/swap.js), like the card's other buttons;
+// - a line of Status is a small card: its day and its status save the same way, and Late or Today follows;
 // - a line of the calendar saves when it changes, and the week updates in place.
 (() => {
   if (!window.fetch || window.VettoBoard) return;
@@ -74,10 +75,10 @@
     const g = group ? [...select.querySelectorAll('optgroup')].find(x => x.label === group) : null;
     if (g) g.append(o); else select.insertBefore(o, before(select));
   }
-  // New angles and formats are for every card.
+  // New angles and tactics are for every card.
   function lists(data) {
     document.querySelectorAll('form[data-board] select[name="angle"]').forEach(s => (data.angles || []).forEach(a => ensure(s, a)));
-    document.querySelectorAll('form[data-board] select[name$="_format"]').forEach(s => Object.entries(data.formats || {}).forEach(([lv, fs]) => fs.forEach(f => ensure(s, f, lv))));
+    document.querySelectorAll('form[data-board] select[name$="_tactic"]').forEach(s => Object.entries(data.tactics || {}).forEach(([lv, ts]) => ts.forEach(t => ensure(s, t, lv))));
   }
   const codes = (form, letter) => form.querySelectorAll('[data-code]').forEach(c => { c.textContent = `${String(letter || '').toUpperCase() || '?'}${c.dataset.code}`; });
   function dim(form) {
@@ -104,13 +105,21 @@
       const box = form.querySelector(`[data-live="${CSS.escape(slot)}"]`);
       if (box && !box.contains(active) && box.innerHTML !== markup) box.innerHTML = markup;
     }
+    // the type mix of the account, when its counts changed
+    const mix = document.querySelector('[data-mix]');
+    if (mix && data.mix && !mix.contains(active)) {
+      const t = document.createElement('template');
+      t.innerHTML = data.mix;
+      const next = t.content.firstElementChild;
+      if (next && next.dataset.mix !== mix.dataset.mix) mix.replaceWith(next);
+    }
     form.querySelectorAll('.bd-new.open input').forEach(i => { if (i !== active) { i.value = ''; i.closest('.bd-new').classList.remove('open'); } });
     dim(form);
   }
 
-  // ------------------------------------------------------------ "+ New angle…", "+ New format…"
-  const boxOf = el => el.closest('.bd-angle, .bd-format')?.querySelector('.bd-new');
-  const selectOf = el => el.closest('.bd-angle, .bd-format')?.querySelector('select');
+  // ------------------------------------------------------------ "+ New angle…", "+ New tactic…"
+  const boxOf = el => el.closest('.bd-angle, .bd-tactic')?.querySelector('.bd-new');
+  const selectOf = el => el.closest('.bd-angle, .bd-tactic')?.querySelector('select');
   document.addEventListener('focusin', e => { if (e.target.matches?.('form[data-board] select')) e.target.dataset.prev = e.target.value; });
   function open(select) {
     const box = boxOf(select);

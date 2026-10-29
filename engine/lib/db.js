@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './config.js';
 
-export const db = new DatabaseSync(path.join(DATA_DIR, 'engine.db'));
+// Litestream (system/CLOUDFLARE.md, "Data") briefly locks the database while it syncs: a query waits up to 5 s for it.
+export const db = new DatabaseSync(path.join(DATA_DIR, 'engine.db'), { timeout: 5000 });
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
 db.exec(`

@@ -1,4 +1,4 @@
-// Footage (lib/footage.js): the team's raw clips, sent from a phone, wait here to be edited for Dublura. Sending is free:
+// Footage (lib/footage.js): the team's raw clips, sent from a phone, wait here to be edited. Sending is free:
 // no Radar save, no Claude. Anyone logged in may send, with the shared password too, since nothing is spent. The
 // Shortcut sends from the Photos share sheet with the person's token (POST /api/footage), one clip per request.
 // Mounted by the Radar's router (routes/radar.js): the Radar is the way in, for saves and for the team's own footage.
@@ -100,7 +100,7 @@ footageRouter.get('/footage', requireUser, (req, res) => {
   // Dumitru edits: the clips first, each with its piece. The others send: the form first, then what waits, in short.
   const editor = req.user.role === 'admin' || req.query.all === '1';
   const toEdit = editor ? html`<section id="waiting">
-      <h2>To edit for ${footage.FOR}${n ? html` <span class="count">${n}</span>` : ''}</h2>
+      <h2>To edit${n ? html` <span class="count">${n}</span>` : ''}</h2>
       ${waiting.length ? waiting.map(s => html`<section class="card unit" id="send-${s.batch}">${sendHead(s)}
         <div class="unit-grid">${s.clips.map(f => clipCard(f, req))}</div></section>`)
       : html`<div class="card empty"><p><b>Nothing to edit.</b></p><p>Clips sent from the phone show up here.</p></div>`}
@@ -111,7 +111,7 @@ footageRouter.get('/footage', requireUser, (req, res) => {
       : html`<p class="muted">Nothing waits: every clip sent is edited or set aside.</p>`}</section>`;
   res.send(page(req, 'Footage', html`${flash(req)}
     <link rel="stylesheet" href="/static/units.css">
-    ${pageHead({ back: ['/radar', 'Radar'], title: 'Footage', lead: `Raw clips from the phone. Dumitru edits them for ${footage.FOR}. Sending is free: no save, no Claude.` })}
+    ${pageHead({ back: ['/radar', 'Radar'], title: 'Footage', lead: 'Raw clips from the phone. Dumitru edits them and picks the account of each piece. Sending is free: no save, no Claude.' })}
     ${editor ? html`${toEdit}${sendCard}` : html`${sendCard}${toEdit}`}
     ${editor && done.length ? html`<section id="done"><h2>Done in the last 14 days</h2>${done.map(s => html`<section class="card unit">${sendHead(s)}
         <div class="unit-grid">${s.clips.map(f => clipCard(f, req))}</div></section>`)}</section>` : ''}

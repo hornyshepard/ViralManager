@@ -1,19 +1,8 @@
 // The Worker in front of the Vetto engine. Every request goes to one Container that runs the engine and the Hypit
-// worker (Dockerfile at the repository root). The engine keeps its data on the container's disk for now, so there is
-// exactly one instance; D1 and R2 replace that disk later (system/CLOUDFLARE.md).
+// worker (Dockerfile at the repository root). The database is SQLite on the container's disk, streamed to R2 by
+// Litestream, so there is exactly one instance: one writer (system/CLOUDFLARE.md).
 import { Container, getContainer } from '@cloudflare/containers';
-
-// The engine reads its settings and secrets from its environment: every plain value of the Worker (vars and
-// secrets) goes in; bindings (objects such as the Container itself) stay here.
-export const engineEnv = env => Object.fromEntries(Object.entries(env).filter(([, v]) => typeof v === 'string'));
-
-// A short hash of those values: a changed secret or var gives another one, so a container that started with older
-// values is restarted (VettoEngine.fetch). No value is stored, only the hash.
-export async function fingerprint(vars) {
-  const text = JSON.stringify(Object.keys(vars).sort().map(k => [k, vars[k]]));
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
+import { engineEnv, fingerprint, forwarded, outdated, sendToEngine, WANT, OUTDATED } from './engine-fetch.js';
 
 export class VettoEngine extends Container {
   defaultPort = 8787;
@@ -25,6 +14,7 @@ export class VettoEngine extends Container {
   constructor(ctx, env) {
     super(ctx, env);
     this.envVars = engineEnv(env);
+    this.version = env.VERSION?.timestamp;
   }
 
   async onStart() {
@@ -34,11 +24,23 @@ export class VettoEngine extends Container {
   // `wrangler secret put` and every deploy make a new Worker version, but a running container keeps the values it
   // started with. The first request of a new version checks them once; when they changed and the engine is idle,
   // the container stops and this request starts it again with the new values. A busy engine is checked again next time.
+  // An object still on an older version does not see the new values at all: the Worker's version time (WANT) tells
+  // it, and it asks to be reset (src/engine-fetch.js, sendToEngine).
   async fetch(request) {
+    const want = request.headers.get(WANT);
+    if (want) {
+      if (outdated(this.version, want) && !(await this.busy())) {
+        return new Response('The engine restarts with new settings.', { status: 503, headers: { [OUTDATED]: '1', 'Retry-After': '5' } });
+      }
+      const headers = new Headers(request.headers);
+      headers.delete(WANT);
+      request = new Request(request, { headers });
+    }
     if (!this.envChecked && this.ctx.container?.running) {
       const started = await this.ctx.storage.get('envFingerprint');
       if (started === await fingerprint(this.envVars)) this.envChecked = true;
       else if (!(await this.busy())) {
+        console.log('vetto: the settings changed, the engine restarts');
         await this.stop();
         for (let i = 0; i < 30 && this.ctx.container.running; i++) await new Promise(r => setTimeout(r, 500));
         if (this.ctx.container.running) await this.destroy();
@@ -46,6 +48,11 @@ export class VettoEngine extends Container {
       }
     } else this.envChecked = true;
     return super.fetch(request);
+  }
+
+  // Ends this object (not the container): the next request makes a new one on the Worker's current version.
+  reset() {
+    this.ctx.abort('the settings changed');
   }
 
   // What the engine says at /health; no answer counts as idle.
@@ -60,24 +67,14 @@ export class VettoEngine extends Container {
   }
 }
 
-// The engine trusts one proxy hop (ENGINE_TRUST_PROXY=1): this Worker. It sets the visitor's address and scheme
-// itself, so nothing a visitor sends in those headers reaches the engine.
-export function forwarded(request) {
-  const headers = new Headers(request.headers);
-  headers.set('X-Forwarded-For', request.headers.get('CF-Connecting-IP') || '');
-  headers.set('X-Forwarded-Proto', 'https');
-  headers.set('X-Forwarded-Host', new URL(request.url).host);
-  return new Request(request, { headers });
-}
-
 export default {
   async fetch(request, env) {
-    return getContainer(env.ENGINE).fetch(forwarded(request));
+    return sendToEngine(() => getContainer(env.ENGINE), forwarded(request), env.VERSION?.timestamp);
   },
 
   // Wakes the engine every 6 hours so its own scheduler runs (TikTok metrics, the knowledge base, Monday tensions);
   // it sleeps again once idle.
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(getContainer(env.ENGINE).fetch('http://engine/health'));
+    ctx.waitUntil(sendToEngine(() => getContainer(env.ENGINE), new Request('http://engine/health'), env.VERSION?.timestamp));
   },
 };

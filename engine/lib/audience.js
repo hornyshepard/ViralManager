@@ -4,8 +4,9 @@
 //
 // One sheet per audience, as a Brand brain entry named "Audience context: <who>":
 // - a person of the Audience entry: "Audience context: Jane", "… Nico", "… Andrew";
-// - an account's public: "Audience context: Meme account" (FeedMe, Dublura, Meme, Alina). It matches the account by its
-//   campaign code (ct: feedme, dublura, meme, alina), its name or its @handle, so a new name does not lose it.
+// - an account's public: "Audience context: Hongry Royalty account" (FMPT2, Fred Mey (PS2), Frank May (Real), Hongry
+//   Royalty). It matches the account by its campaign code (ct: fmpt2, fred, frank, hongry), its name or its @handle, so
+//   a new name does not lose it.
 // Its text is one line per field ("Who: …", "Watch: …"; FIELDS); Yes is a line that lands with them, No one that is
 // cringe to them. A sheet is a guess to test, like any entry: it arrives as a suggestion and is an experiment once used.
 //

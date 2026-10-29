@@ -124,7 +124,7 @@ export const MONTHLY_CAP_USD = Number(process.env.ENGINE_PRODUCE_MONTHLY_USD ?? 
 // 4 Oct 2026). Cloudflare bills from prepaid credits; this token cannot read the real spend.
 export const RATES = { image: 0.14, second: 0.09 };
 // How much of an uploaded video a piece keeps: 15 s unless its maker asks for more (createUpload's maxSeconds, such as an
-// account's length: Dublura 30 s, the person on camera 60 s), up to UPLOAD_LONGEST_SECONDS.
+// account's length: a twin 30 s, the person on camera 60 s), up to UPLOAD_LONGEST_SECONDS.
 export const UPLOAD_MAX_SECONDS = 15;
 export const UPLOAD_LONGEST_SECONDS = 60;
 export const uploadSeconds = s => (Number(s) > 0 ? Math.min(UPLOAD_LONGEST_SECONDS, Math.max(3, Number(s))) : UPLOAD_MAX_SECONDS);

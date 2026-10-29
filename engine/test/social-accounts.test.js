@@ -300,7 +300,7 @@ test('the Accounts page: add, change, link, archive and restore', async () => {
   assert.equal(social.get(id).provisional, 0);
 });
 
-test('the script adds the 4 test accounts: --dry-run changes nothing, --apply adds them once, FeedMe linked', () => {
+test('the script adds the 4 test accounts by their names: --dry-run changes nothing, --apply adds them once, FMPT2 linked', () => {
   const other = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-social-script-'));
   const env = { ...process.env, ENGINE_DATA_DIR: other, ENGINE_HYPIT_DIR: path.join(other, 'hypit') };
   const engine = path.resolve(import.meta.dirname, '..');
@@ -312,30 +312,39 @@ test('the script adds the 4 test accounts: --dry-run changes nothing, --apply ad
     sqlite.prepare(`INSERT INTO tiktok_accounts (mode, open_id, display_name, access_token, refresh_token, expires_at, refresh_expires_at, scope)
       VALUES ('real', 'oid-feedme', 'FeedMe', 'fake', 'fake', 9999999999, 9999999999, 'video.upload')`).run();
     let out = runScript('--dry-run');
-    assert.match(out, /FeedMe\s+to add · ct feedme · 1 a day · linked to the connected TikTok account "FeedMe"/);
-    assert.match(out, /Meme\s+to add · ct meme · 3 a day · posted by hand/);
+    assert.match(out, /FMPT2\s+to add · ct fmpt2 · 1 a day · linked to the connected TikTok account "FeedMe"/);
+    assert.match(out, /Frank May \(Real\)\s+to add · ct frank · 3 a day · posted by hand/);
     assert.match(out, /Dry run: nothing changed/);
     assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM social_accounts').get().n, 0);
     out = runScript('--apply');
     assert.match(out, /Backup: .*engine-before-test-accounts-/);
-    const rows = sqlite.prepare('SELECT name, ct, daily_target, tiktok_account_id, provisional FROM social_accounts ORDER BY position').all();
-    assert.deepEqual(rows.map(x => [x.name, x.ct, x.daily_target, Boolean(x.tiktok_account_id), x.provisional]),
-      [['FeedMe', 'feedme', 1, true, 0], ['Dublura', 'dublura', 2, false, 1], ['Meme', 'meme', 3, false, 1], ['Alina', 'alina', 2, false, 1]]);
+    const rows = () => sqlite.prepare('SELECT id, name, ct, daily_target, tiktok_account_id, provisional FROM social_accounts ORDER BY position').all();
+    assert.deepEqual(rows().map(x => [x.name, x.ct, x.daily_target, Boolean(x.tiktok_account_id), x.provisional]),
+      [['FMPT2', 'fmpt2', 1, true, 0], ['Fred Mey (PS2)', 'fred', 2, false, 0], ['Frank May (Real)', 'frank', 3, false, 0], ['Hongry Royalty', 'hongry', 2, false, 0]]);
     out = runScript('--apply');
-    assert.match(out, /Nothing to add/);
+    assert.match(out, /Nothing to do/);
     assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM social_accounts').get().n, 4);
-    // As on live (8 Oct, 13:59): the accounts were added before a name could be marked provisional. A mark never set
-    // (NULL) is set; one taken off on the Accounts page (0) stays off.
-    sqlite.prepare(`UPDATE social_accounts SET provisional = NULL WHERE name IN ('FeedMe', 'Meme', 'Alina')`).run();
-    sqlite.prepare(`UPDATE social_accounts SET provisional = 0 WHERE name = 'Dublura'`).run();
+    // As on live (8-27 Oct): the 4 accounts under their first names, the 3 new ones provisional, FeedMe linked. Meme's
+    // code was changed by hand. Each is renamed in place: same id, its piece stays on it.
+    const api = sqlite.prepare('SELECT id FROM tiktok_accounts').get().id;
+    sqlite.prepare('DELETE FROM social_accounts').run();
+    const put = sqlite.prepare('INSERT INTO social_accounts (name, platform, ct, daily_target, provisional, position, tiktok_account_id) VALUES (?, \'tiktok\', ?, ?, ?, ?, ?)');
+    [['FeedMe', 'feedme', 1, null, 1, api], ['Dublura', 'dublura', 2, 1, 2, null], ['Meme', 'memes', 3, 1, 3, null], ['Alina', 'alina', 2, 1, 4, null]]
+      .forEach(r => put.run(...r));
+    const before = rows();
+    sqlite.prepare('INSERT INTO productions (kind, title, account_id) VALUES (\'upload\', ?, ?)').run('Dorm lunch', before[1].id);
     out = runScript('--dry-run');
-    assert.match(out, /Meme\s+already there \(#\d+\), to mark as a provisional name/);
-    assert.doesNotMatch(out, /(FeedMe|Dublura)\s+already there \(#\d+\), to mark/);
+    assert.match(out, /FMPT2\s+to rename from FeedMe \(#\d+\) · ct feedme → fmpt2\n/, 'already linked: the link stays');
+    assert.match(out, /Fred Mey \(PS2\)\s+to rename from Dublura \(#\d+\) · ct dublura → fred/);
+    assert.match(out, /Frank May \(Real\)\s+to rename from Meme \(#\d+\)\n/, 'a code changed by hand stays');
+    assert.equal(rows()[1].name, 'Dublura', 'a dry run changes nothing');
     out = runScript('--apply');
-    assert.match(out, /Marked provisional: Meme/);
-    assert.deepEqual(sqlite.prepare('SELECT name, provisional FROM social_accounts ORDER BY position').all().map(x => [x.name, x.provisional]),
-      [['FeedMe', null], ['Dublura', 0], ['Meme', 1], ['Alina', 1]]);
-    assert.match(runScript('--apply'), /Nothing to add/);
+    assert.match(out, /Renamed Dublura to Fred Mey \(PS2\)/);
+    assert.deepEqual(rows().map(x => [x.id, x.name, x.ct, x.daily_target, x.tiktok_account_id, x.provisional]),
+      [[before[0].id, 'FMPT2', 'fmpt2', 1, api, 0], [before[1].id, 'Fred Mey (PS2)', 'fred', 2, null, 0],
+        [before[2].id, 'Frank May (Real)', 'memes', 3, null, 0], [before[3].id, 'Hongry Royalty', 'hongry', 2, null, 0]]);
+    assert.equal(sqlite.prepare('SELECT account_id FROM productions WHERE title = ?').get('Dorm lunch').account_id, before[1].id);
+    assert.match(runScript('--apply'), /Nothing to do/);
     sqlite.close();
   } finally { fs.rmSync(other, { recursive: true, force: true }); }
 });
