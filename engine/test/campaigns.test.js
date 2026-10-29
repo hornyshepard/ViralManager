@@ -206,7 +206,7 @@ test('Make it: the static and the drop from the campaign; the drop needs the cod
 
   assert.match(msg(await post(`/campaigns/${cid}/make/merch`, { product: 'Cap', headline: 'nobody picks. the swipe does.', code: 'no' })), /code the FeedMe app shows/);
   const m = await post(`/campaigns/${cid}/make/merch`, { product: 'Cap', headline: 'nobody picks. the swipe does.', code: 'PLZ123' });
-  assert.match(msg(m), /The drop page is live: .*\/d\/\w+\?utm=c\d+\. Put the code PLZ123 in the FeedMe app\./);
+  assert.match(msg(m), /The drop page is live: .*\/d\/[\w-]+\?utm=c\d+\. Put the code PLZ123 in the FeedMe app\./);
   const d = one('SELECT * FROM drops WHERE campaign_id = ?', cid);
   assert.deepEqual([d.concept_id, d.product, d.headline, d.unlock_code], [null, 'Cap', 'nobody picks. the swipe does.', 'PLZ123']);
   assert.deepEqual(campaigns.get(cid).made.map(x => [x.slot, x.kind]), [['statics', 'production'], ['merch', 'drop']]);

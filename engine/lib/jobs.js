@@ -332,5 +332,8 @@ export function recoverInterrupted() {
   return { radar: radar.length, tensions: Number(t), concepts: Number(c), adapt: adapted };
 }
 
-// Fire-and-forget with error capture; returns the promise so tests can await it.
-export const spawn = p => p.catch(e => log('unhandled', e));
+// Fire-and-forget with error capture; returns the promise so tests can await it. The count tells the Cloudflare
+// Worker that work is still running, so the container does not sleep under it (lib/health.js).
+let running = 0;
+export const inFlight = () => running;
+export const spawn = p => { running++; return p.catch(e => log('unhandled', e)).finally(() => { running--; }); };

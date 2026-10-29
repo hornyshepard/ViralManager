@@ -1,0 +1,144 @@
+# Vetto on Cloudflare
+
+The engine runs on Cloudflare, not on the Mac. This file tells how it is built, how to deploy it and what it costs. It replaces the Ubuntu and Caddy plan in `DEPLOY.md` (that file stays for the env var table and the data list).
+
+## How it is built
+
+| Part | What it is |
+|---|---|
+| `Dockerfile` (repository root) | One image: the engine, Hypit 0.2.17 with its render browser, ffmpeg, Google Chrome, yt-dlp, whisper-cli with the small model, heif-convert, zip, git, sqlite3, Litestream, tigrisfs. Linux, amd64. |
+| `cloudflare/container/start.sh` | The container's first process. It mounts the R2 files, restores the database from R2 (or imports the one a cut-over left in `files/import/`), writes the Hypit profile for the account, then runs `engine/scripts/up.js` under Litestream. |
+| `cloudflare/container/litestream.yml` | Where Litestream streams the database: the folder of the bucket that `files/db-replica` names (`db/engine.db` when there is none). |
+| `cloudflare/src/index.js` | The Worker. Every request goes to one Container (`VettoEngine`). The Worker sets `X-Forwarded-For` and `X-Forwarded-Proto` itself; the engine trusts one hop (`ENGINE_TRUST_PROXY=1`). |
+| `cloudflare/wrangler.jsonc` | The config. The top level is production (`vetto-engine`); `--env staging` is the test copy (`vetto-engine-staging`). |
+| `engine/lib/health.js`, `GET /health` | Tells the Worker if work is running: background jobs, productions, character swaps, child processes. |
+
+Addresses (`vetto.world`, bought on Cloudflare Registrar 28 Oct 2026, in the same account):
+- staging: `https://staging.vetto.world`
+- production: `https://vetto.world`
+
+The workers.dev addresses (`vetto-engine-staging.jetskibay.workers.dev`, `vetto-engine.jetskibay.workers.dev`) still work, behind the same Access. `PUBLIC_BASE_URL` is the vetto.world one, so every link the engine makes and every clip address it gives Replicate uses it.
+
+### Sleep
+
+The container sleeps after 30 minutes without requests, but only when `/health` says `busy: false`. A sleeping container costs nothing. A cron wakes it every 6 hours (minute 17), so the engine's own scheduler runs: TikTok metrics, the knowledge base, Monday tensions.
+
+## Data
+
+The container's disk is wiped on every restart, sleep and deploy. So everything that must last is in one R2 bucket per environment: `vetto-staging`, `vetto-production`.
+
+| What | Where in the bucket | How |
+|---|---|---|
+| The database (`/data/engine.db`, SQLite) | `db/` | Litestream streams every change to R2 (every 5 seconds) and restores the database at each start. |
+| Uploads, Radar packs, clean clips, thumbnails, `winning-ads.json` | `files/data/` | tigrisfs mounts `files/` at `/mnt/files`; the engine's folders are links into it. |
+| Hypit's productions, results and fonts (`production/hypit/productions/engine`, `.hypit/results`, `assets/`) | `files/hypit/` | the same mount |
+
+The creative media of `creative/` (about 5.5 GB) is not needed: the engine reads only the `.md` notes there, and they are in the image. The media stays an archive.
+
+These stay on the local disk and are lost at each restart, by design: `swap-tmp/` (clips Replicate fetches once), `backups/` (Litestream replaces them), the knowledge base clone (pulled again from GitHub).
+
+Why SQLite and not D1 (decided 28 Oct 2026): the engine makes about 1,000 synchronous queries and 41 transactions with code between their statements. D1 is asynchronous and has no such transactions, so it meant rewriting the engine. SQLite with Litestream needs no change, and the Mac's database is copied as it is. If Vetto later serves many brands from many Workers, the same SQLite file imports into D1.
+
+Limits:
+- One container only: SQLite has one writer. `max_instances` stays 1.
+- A hard crash loses at most the last 5 seconds of changes. A normal stop (sleep, deploy) syncs everything first.
+- A start takes a few seconds more: the database is downloaded first.
+
+### Restore an older copy
+
+Litestream keeps a full copy each day for 30 days, plus every change in between. To see what a restore would do, on any machine with Litestream and the bucket's keys:
+
+```sh
+DB_REPLICA=$(rclone cat r2:vetto-production/files/db-replica) \
+  litestream restore -config cloudflare/container/litestream.yml -timestamp 2026-10-28T09:00:00Z -dry-run /data/engine.db
+```
+
+Drop `-dry-run` and add `-o old.db` to get that copy as a file. Rolling the live database back to it is not rehearsed yet (still to do, below): do not try it on production first.
+
+### Import a database (the cut-over)
+
+1. Stop the engine that writes the database (the Mac). Copy its `engine.db` and the data folders.
+2. Upload the folders to `files/`, and the database last, to `files/import/engine.db`.
+3. Restart the container (for example `wrangler secret put` of any value, then delete it).
+
+At start, `start.sh` checks the file (`PRAGMA integrity_check`), streams it to a new folder `db/import-<UTC time>`, writes that name to `files/db-replica` and deletes the import file. The old replica stays in the bucket: to go back, write its name to `files/db-replica` and restart. Rehearsed on staging, 28 Oct 2026.
+
+## Deploy
+
+Docker Desktop must run (`open -a Docker`): wrangler builds the image locally and pushes it to Cloudflare's registry.
+
+```sh
+cd cloudflare
+npm ci
+npx wrangler deploy --env staging      # the test copy, always first
+npx wrangler deploy                    # production, only after staging works
+```
+
+Always deploy to staging first. Check it works. Only then deploy to production.
+
+Roll back the Worker code with `npx wrangler rollback [--env staging]`. A rollback does not roll back the data.
+
+## Secrets
+
+Secrets are set per environment, never written in a file of the repository. Each command asks for the value:
+
+```sh
+npx wrangler secret put APP_PASSWORD --env staging
+```
+
+The engine reads every plain value of the Worker (vars and secrets) as an environment variable.
+
+A running container keeps the values it started with. After a `wrangler secret put` (or a changed var), the next page load restarts it with the new values, if the engine is idle; that load takes about 10 seconds. Cloudflare keeps the engine's Durable Object on the Worker version it started with, so the object never sees the new values itself: the Worker sends when its version was made, an object on an older version is reset, and the fresh object starts the container again if the values changed (`cloudflare/src/engine-fetch.js`). A deploy that changes only the Worker's code resets the object the same way, but keeps the container. Uploads and forms never trigger it, and a busy engine is checked again at the next page load. Check the login page after a password change: it says "Nobody can log in yet" while the engine has no `APP_PASSWORD`.
+
+| Name | Staging | Production | What it is |
+|---|---|---|---|
+| `SESSION_SECRET` | yes | yes | Signs the login cookie. Random, 32 bytes. |
+| `ENGINE_SECRET_KEY` | yes | yes, a new one | Encrypts the TikTok tokens in the database. The Mac never had one (its `engine.env`, 28 Oct 2026), so its tokens are in clear and still read with any key; new ones are sealed. If the Mac gets a key before the cut-over, production must use that same key. |
+| `APP_PASSWORD` | yes | until each person has their own | The team's shared password. |
+| `ANTHROPIC_API_KEY` | own staging key | own production key | Claude. Without it, demo mode. |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | later | yes | Paid images and videos through Hypit. |
+| `REPLICATE_API_KEY` | later | yes | Character swap (Kling). |
+| `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | never | yes | Staging must never post to TikTok. |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | yes | yes | The R2 key for this environment's bucket only (R2 → Manage API tokens → Create User API Token, Object Read & Write). The container does not start without them. |
+
+## Cost
+
+Containers are paid on Workers Paid. The account's monthly allowance is shared with the other projects on it: 25 GiB-hours of memory, 375 vCPU-minutes, 200 GB-hours of disk. Above that:
+- memory: 0.0000025 USD per GiB-second, for the time the container is awake;
+- CPU: 0.000020 USD per vCPU-second, only when it works;
+- disk: 0.00000007 USD per GB-second.
+
+One `standard-2` (1 vCPU, 6 GiB, 12 GB) costs about 0.06 USD per hour awake, plus up to 0.07 USD per hour of full CPU. Staging awake 2 hours a day: about 4 USD a month. Production awake 12 hours a day: about 20 to 30 USD a month. Paid models (Seedance, Kling, Claude) are billed apart, as before.
+
+Source: https://developers.cloudflare.com/containers/pricing/
+
+## Cloudflare Access
+
+Access asks for a one-time email code before anyone reaches the app. These paths stay public, because something without a login calls them:
+
+| Path | Who calls it | Its own protection |
+|---|---|---|
+| `/api/radar`, `/api/clean`, `/api/footage` | the iPhone Shortcuts | the user's API token (`Authorization: Bearer`) |
+| `/swap-tmp/*` | Replicate (Seedance, Kling, Pruna) fetching a clip | a random name, deleted after the call |
+| `/d/*` | visitors of a drop page | rate limits |
+| `/p/*` | panel members | the member's token in the link |
+| `/legal/*` | TikTok's app review, the drop pages | none, public text |
+| `/tiktokPUYffIZpmVRCFhi4HdKjqRoN5cS99Nyf.txt` | TikTok's domain check (`engine/verify/`) | none |
+| `/welcome` | visitors of the landing page | none |
+| `/static/*` | every public page above (styles, scripts, fonts, logo) | none, no user data |
+| `/health` | the deploy workflow's check | counts only |
+
+The TikTok login callback (`https://vetto.world/auth/tiktok/callback` in TikTok's developer portal) needs no bypass: it returns to a team member's browser, which already passed Access.
+
+Both environments are set up (28 Oct 2026), all in the account's Zero Trust, Access. Each application covers the vetto.world host and the workers.dev one:
+- applications `vetto-engine-staging` and `vetto-engine`: the whole host, login with One-time PIN only, 24 hour session, policy `vetto-team`;
+- applications `vetto-engine-staging public` and `vetto-engine public`: the 11 paths above, policy `vetto-bypass` (everyone). The more specific path wins over the whole host;
+- policy `vetto-team`: the five team emails, for both environments. Add or remove a person here.
+
+Check after a change: `/` must redirect to `flumeai.cloudflareaccess.com`, and `curl -X POST .../api/radar` must answer `Invalid token` from the engine.
+
+## Still to do
+
+1. GitHub Actions: each push to `main` deploys staging; production only when Dumitru or Toyesh presses "Run workflow" on `main` (`.github/workflows/deploy.yml`; the repository's plan has no required reviewers); a weekly rebuild keeps yt-dlp current.
+2. The cut-over with the Mac's data (`system/cloudflare-handover.sh`, then the import above).
+3. Rehearse a database rollback on staging (Litestream restore to a time, then back into the bucket).

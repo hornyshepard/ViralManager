@@ -1,0 +1,59 @@
+// The Vetto engine on Cloudflare (system/CLOUDFLARE.md). The top level is production; `--env staging` is the test copy.
+// containers, durable_objects, version_metadata and vars are not inherited by an environment, so staging repeats them.
+// Secrets are set per environment with `wrangler secret put NAME [--env staging]`, never written here.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vetto-engine",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-27",
+  // The address is vetto.world; the workers.dev one stays as a way in behind the same Access, until we turn it off.
+  "workers_dev": true,
+  "routes": [{ "pattern": "vetto.world", "custom_domain": true }],
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["17 */6 * * *"] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["VettoEngine"] }],
+  "containers": [
+    {
+      "class_name": "VettoEngine",
+      "image": "../Dockerfile",
+      "image_build_context": "..",
+      "instance_type": "standard-2",
+      "max_instances": 1
+    }
+  ],
+  "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "VettoEngine" }] },
+  // When this Worker version was made: the engine's object gives way to a newer one (src/engine-fetch.js).
+  "version_metadata": { "binding": "VERSION" },
+  "vars": {
+    "PUBLIC_BASE_URL": "https://vetto.world",
+    // The database and the files live in this bucket (container/start.sh). The keys are the secrets
+    // R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY: an R2 token for this bucket only, Object Read & Write.
+    "R2_BUCKET": "vetto-production",
+    "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734"
+  },
+  "env": {
+    "staging": {
+      "name": "vetto-engine-staging",
+      "routes": [{ "pattern": "staging.vetto.world", "custom_domain": true }],
+      "containers": [
+        {
+          "class_name": "VettoEngine",
+          "image": "../Dockerfile",
+          "image_build_context": "..",
+          "instance_type": "standard-2",
+          "max_instances": 1
+        }
+      ],
+      "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "VettoEngine" }] },
+      "version_metadata": { "binding": "VERSION" },
+      "vars": {
+        "PUBLIC_BASE_URL": "https://staging.vetto.world",
+        "R2_BUCKET": "vetto-staging",
+        "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734",
+        // No TikTok keys are set on staging, so it never posts. The knowledge base waits for its read-only GitHub token.
+        "ENGINE_KB_SYNC": "off"
+      }
+    }
+  }
+}

@@ -29,3 +29,7 @@ creative/persona/**/*.log
 creative/persona/**/*.html
 creative/persona/**/*.svg
 creative/persona/**/*.txt
+
+# Cloudflare: wrangler caches and the Worker's packages
+.wrangler/
+cloudflare/node_modules/

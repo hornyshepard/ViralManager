@@ -34,8 +34,9 @@ export function parseFirstPass(stderr) {
   return { i: num(d.input_i), tp: num(d.input_tp), lra: num(d.input_lra), thresh: num(d.input_thresh), offset: num(d.target_offset) };
 }
 
-const hasAudio = async file => JSON.parse((await sh('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', file])).stdout)
-  .streams?.some(s => s.codec_type === 'audio');
+const audioStream = async file => JSON.parse((await sh('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', file])).stdout)
+  .streams?.find(s => s.codec_type === 'audio');
+const hasAudio = async file => Boolean(await audioStream(file));
 
 // The first pass alone: { skipped: reason } when the file is left as it is, else { m } with the numbers the second pass
 // needs. scripts/relevel.js reads it to say what it would change, without changing anything.
@@ -55,9 +56,12 @@ export async function normalize(file) {
   if (first.skipped) return first;
   const { m } = first;
   const tmp = path.join(path.dirname(file), `.loud-${path.basename(file)}`);
+  // ffmpeg 7.1's loudnorm pads its last 100 ms frame with silence (the Linux image): the sound is cut back to its length.
+  const length = Number((await audioStream(file))?.duration);
+  const trim = length > 0 ? `,atrim=duration=${length}` : '';
   try {
     await sh('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-i', file, '-map', '0:v?', '-map', '0:a:0', '-map_metadata', '0',
-      '-af', filter(`:measured_I=${m.i}:measured_TP=${m.tp}:measured_LRA=${m.lra}:measured_thresh=${m.thresh}:offset=${m.offset}:linear=true`),
+      '-af', filter(`:measured_I=${m.i}:measured_TP=${m.tp}:measured_LRA=${m.lra}:measured_thresh=${m.thresh}:offset=${m.offset}:linear=true`) + trim,
       '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', tmp]);
     fs.renameSync(tmp, file);
   } finally { fs.rmSync(tmp, { force: true }); }
