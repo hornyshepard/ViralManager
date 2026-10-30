@@ -77,6 +77,8 @@
 .bd-live { display: grid; gap: var(--g1); justify-items: start; }
 .bd-live:empty { display: none; }
 .bd-saveref { max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+/* a Posted unit's final link: what to paste so its post comes into Numbers */
+.bd-count { display: grid; gap: var(--g1); justify-items: start; margin: 0; font: var(--t-12); color: var(--muted); }
 label.bd-pick { flex-direction: row; justify-self: start; color: var(--ink); cursor: pointer; }
 .bd-pick:has(input:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .bd-form[aria-busy="true"] .bd-pick { color: var(--muted); }

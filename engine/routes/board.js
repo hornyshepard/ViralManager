@@ -128,11 +128,35 @@ export function fileView(b, slot, f) {
       <button class="small quiet danger" formaction="/batches/${b.id}/file/remove" name="slot" value="${slot}" aria-label="Remove ${f.name || 'the file'}">Remove</button></figcaption>
   </figure>`;
 }
-// What changes in a slot as the unit is saved: the Radar save a reference points at, and the file.
-export function slotLive(b, u, which) {
+// What a Posted unit's final link did (board.countState): its post is in Numbers, or what to paste so it is. `error`:
+// why the save just now could not count it.
+const IN_NUMBERS = html`<a class="pill ok" href="/to-post/posted">In Numbers</a>`;
+const COUNT_WORDS = {
+  nolink: ['tint', 'No post link', 'Paste the link of the TikTok or Instagram post, and its numbers come into Numbers.'],
+  notpost: ['warn', 'Not in Numbers', 'Only a post’s link is counted: paste the link of the TikTok or Instagram post.'],
+  waiting: ['warn', 'Not in Numbers', 'It is counted on the next save.'],
+};
+function countView(u, error = '') {
+  const s = board.countState(u);
+  if (s === 'counted') return IN_NUMBERS;
+  const w = COUNT_WORDS[s];
+  return w ? html`<p class="bd-count">${chip(w[0], w[1])}<span>${error || w[2]}</span></p>` : '';
+}
+// The same, as one word on a unit's line on Status, after its timing.
+function whenView(u, now, error = '') {
+  const t = whenChip(u, now);
+  if (t) return t;
+  const s = board.countState(u);
+  if (s === 'counted') return IN_NUMBERS;
+  const w = COUNT_WORDS[s];
+  return w ? html`<span class="pill ${w[0]}" title="${error || w[2]}">${w[1]}</span>` : '';
+}
+// What changes in a slot as the unit is saved: the Radar save a reference points at, what the final link did, the file.
+export function slotLive(b, u, which, error = '') {
   const save = which === 'ref' ? board.saveOf(u.ref_link) : null;
-  // no space between the two: an empty slot is :empty, and takes no room
-  return html`${save ? html`<a class="pill tint bd-saveref" href="/ideas/${save.id}">From Radar · save #${save.id}${save.title ? ` · ${save.title}` : ''}</a>` : ''}${fileView(b, `u${u.n}_${which}`, u[`${which}_file`])}`;
+  const counted = which === 'final' ? countView(u, error) : '';
+  // no space between them: an empty slot is :empty, and takes no room
+  return html`${save ? html`<a class="pill tint bd-saveref" href="/ideas/${save.id}">From Radar · save #${save.id}${save.title ? ` · ${save.title}` : ''}</a>` : ''}${counted}${fileView(b, `u${u.n}_${which}`, u[`${which}_file`])}`;
 }
 function slot(b, u, which) {
   const name = `u${u.n}_${which}`;
@@ -259,19 +283,26 @@ boardRouter.post('/batches', requireUser, (req, res) => {
 });
 
 // A card: the fields it sent and its files. The page's script asks for JSON and gets the batch back; a form gets the page.
-boardRouter.post('/batches/:id', requireUser, numeric, receive, (req, res) => {
+// A unit now Posted with its post's link goes into Numbers (board.toNumbers); the save stands even when that cannot be done.
+boardRouter.post('/batches/:id', requireUser, numeric, receive, async (req, res) => {
   const b0 = board.get(req.params.id);
   try {
-    const b = saveCard(req);
+    const saved = saveCard(req);
+    const counted = await board.toNumbers(saved.id, { userId: req.user.id });
+    const b = counted.length ? board.get(saved.id) : saved;
+    const why = Object.fromEntries(counted.filter(c => c.error).map(c => [c.n, c.error]));
     if (wantsJson(req)) {
       const live = {};
       for (const u of b.units) {
-        for (const which of ['ref', 'final']) live[`u${u.n}_${which}`] = String(slotLive(b, u, which));
-        live[`u${u.n}_when`] = String(whenChip(u));
+        for (const which of ['ref', 'final']) live[`u${u.n}_${which}`] = String(slotLive(b, u, which, why[u.n]));
+        live[`u${u.n}_when`] = String(whenView(u, undefined, why[u.n]));
       }
       return res.json({ ok: true, values: board.values(b), feel: board.LEVELS[b.level].feel, live, angles: board.angles(), tactics: board.tactics(), mix: String(mixView(b.account_id)) });
     }
-    back(res, statusBack(req) || `/batches/${b.account_id}#b-${b.id}`, req.files?.length ? 'File uploaded.' : 'Saved.');
+    const added = counted.filter(c => !c.error).map(c => c.code);
+    const failed = counted.filter(c => c.error).map(c => `${c.code} is not in Numbers: ${c.error}`);
+    const said = [req.files?.length ? 'File uploaded.' : 'Saved.', added.length ? `${added.join(', ')} ${added.length > 1 ? 'are' : 'is'} in Numbers.` : '', ...failed];
+    back(res, statusBack(req) || `/batches/${b.account_id}#b-${b.id}`, said.filter(Boolean).join(' '), failed.length > 0);
   } catch (e) {
     dropFiles(req);
     if (wantsJson(req)) return res.status(400).json({ ok: false, error: e.message });
@@ -364,7 +395,7 @@ function line(u, ctx) {
       <label class="bd-posted"><span>Posted on</span><input type="date" name="${k('posted_on')}" value="${u.posted_on || ''}"></label>
       <fieldset class="bd-status"><legend>Status</legend><div class="bd-seg">
         ${board.STATUSES.map(([s, label]) => html`<label><input type="radio" name="${k('status')}" value="${s}" ${s === u.status ? raw('checked') : ''}><span>${label}</span></label>`)}</div></fieldset>
-      <div class="bd-when" data-live="${k('when')}">${whenChip(u, ctx.now)}</div>
+      <div class="bd-when" data-live="${k('when')}">${whenView(u, ctx.now)}</div>
       <button class="small bd-save">Save</button>
     </form></li>`;
 }

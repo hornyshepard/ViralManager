@@ -6,7 +6,8 @@
 // shows the account's type mix; a board made before keeps its values (board-migrate.test.js); a copy keeps the scripts
 // and drops the final content; a delete is undone; files are uploaded, served and removed; the calendar
 // counts videos, ready units and posted ones, and lists the units planned for each day; Status puts every unit on one
-// list by its planned day, and its day and status save from there; "Show" keeps one person's work. Nothing here is paid.
+// list by its planned day, and its day and status save from there; "Show" keeps one person's work; a unit Posted with
+// its post's link goes into Numbers once, and one that cannot says why. Nothing here is paid or goes to the network.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,8 +17,9 @@ import path from 'node:path';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-board-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), ENGINE_CHARACTERS_DIR: path.join(import.meta.dirname, 'fixtures', 'characters') });
 
-const { one, run, today } = await import('../lib/db.js');
+const { one, all, run, today } = await import('../lib/db.js');
 const board = await import('../lib/board.js');
+const results = await import('../lib/results-log.js');
 const social = await import('../lib/social-accounts.js');
 const { createApp } = await import('../server.js');
 
@@ -383,10 +385,84 @@ test('Status: every unit by its planned day, Late first; its day and status save
   assert.equal(board.plannedOn(now).filter(p => p.batch_id === id).length, 0);
 });
 
+// A TikTok video id made `hours` ago: TikTok keeps the time in the id's first 32 bits (lib/stats-import.js postedAtOf).
+let serial = 500;
+const tiktokLink = (handle, hours) => `https://www.tiktok.com/@${handle}/video/${(BigInt(Math.floor((Date.now() - hours * 3.6e6) / 1000)) << 32n) | BigInt(serial++)}`;
+
+test('Posted, with the post’s link: the post comes into Numbers once, on the batch’s account, from its Radar save, tied to the unit', async () => {
+  const acct = social.add({ name: 'Numbers Lab', handle: 'numbers.lab' });
+  const save = Number(run(`INSERT INTO radar_items (url, author_name, analysis_status) VALUES ('https://www.tiktok.com/@someone/video/7', 'someone', 'done')`).lastInsertRowid);
+  const id = board.create(acct, ALINA);
+  await post(`/batches/${id}`, { subject: 'Ordering with Friends', u1_ref_link: `#${save}` }, { json: true });
+  const link = tiktokLink('numbers.lab', 30);
+  // the link alone counts nothing: the unit is not Posted
+  let d = await (await post(`/batches/${id}`, { u1_final_link: link }, { json: true })).json();
+  assert.equal(board.get(id).units[0].production_id, null);
+  assert.doesNotMatch(d.live.u1_final, /Numbers/);
+  d = await (await post(`/batches/${id}`, { u1_status: 'posted' }, { json: true })).json();
+  const u = board.get(id).units[0];
+  assert.ok(u.production_id, 'Posted with the link: in Numbers, with no step more');
+  assert.equal(d.live.u1_final, '<a class="pill ok" href="/to-post/posted">In Numbers</a>');
+  const p = one('SELECT * FROM productions WHERE id = ?', u.production_id);
+  assert.deepEqual([p.title, p.account_id, p.radar_item_id, p.upload_source, p.status], ['P1 · Ordering with Friends', acct, save, 'outside', 'done']);
+  const m = one('SELECT * FROM manual_posts WHERE production_id = ?', p.id);
+  assert.deepEqual([m.platform, m.url, m.account_id], ['tiktok', link, acct]);
+  assert.ok(Date.now() - Date.parse(`${m.posted_at.replace(' ', 'T')}Z`) > 29 * 3.6e6, 'posted when its link says, not when it was marked');
+  assert.match(await text('/to-post/posted'), /P1 · Ordering with Friends/, 'on Posted, where its numbers are typed');
+  // saving the card again adds nothing
+  await post(`/batches/${id}`, { u1_script: 'new words' }, { json: true });
+  assert.equal(one('SELECT COUNT(*) n FROM manual_posts WHERE url = ?', link).n, 1);
+  // a link changed after: the same post, on the new link
+  const link2 = tiktokLink('numbers.lab', 20);
+  d = await (await post(`/batches/${id}`, { u1_final_link: link2 }, { json: true })).json();
+  assert.equal(board.get(id).units[0].production_id, p.id);
+  assert.deepEqual(all('SELECT url FROM manual_posts WHERE production_id = ?', p.id).map(r => r.url), [link2]);
+  assert.match(d.live.u1_final, /In Numbers/);
+  // back from Posted: the post was posted, so it stays
+  await post(`/batches/${id}`, { u1_status: 'made' }, { json: true });
+  assert.ok(one('SELECT id FROM manual_posts WHERE production_id = ?', p.id));
+  assert.equal(board.uncounted().filter(x => x.batch_id === id).length, 0);
+});
+
+test('a post already in Vetto is tied, not added twice; no link, a link that is not a post’s or a wrong account is not counted, and says why', async () => {
+  const acct = social.add({ name: 'Numbers Two', handle: 'numbers.two' });
+  const id = board.create(acct, ALINA);
+  await post(`/batches/${id}`, { subject: 'Hard decisions' }, { json: true });
+  // added on Numbers first, then marked Posted on the board with the same link
+  const link = tiktokLink('numbers.two', 26);
+  const before = await results.addPost({ url: link, account: String(acct) }, { userId: ALINA });
+  let d = await (await post(`/batches/${id}`, { u1_final_link: link, u1_status: 'posted' }, { json: true })).json();
+  assert.equal(board.get(id).units[0].production_id, before.productionId, 'tied to the post that was there');
+  assert.equal(board.get(id).units[0].post_made, 0);
+  assert.equal(one('SELECT COUNT(*) n FROM manual_posts WHERE url = ?', link).n, 1);
+  assert.match(d.live.u1_final, /In Numbers/);
+  // Posted with no link: the card asks for it
+  d = await (await post(`/batches/${id}`, { u2_status: 'posted' }, { json: true })).json();
+  assert.equal(d.live.u2_final, '<p class="bd-count"><span class="pill tint">No post link</span><span>Paste the link of the TikTok or Instagram post, and its numbers come into Numbers.</span></p>');
+  // a link that is not a post's
+  d = await (await post(`/batches/${id}`, { u2_final_link: 'https://drive.google.com/file/d/abc' }, { json: true })).json();
+  assert.match(d.live.u2_final, /<span class="pill warn">Not in Numbers<\/span><span>Only a post’s link is counted/);
+  assert.equal(board.get(id).units[1].production_id, null);
+  // a post on another account's @handle: the save stands, the card says why, and the next save tries again
+  d = await (await post(`/batches/${id}`, { u3_final_link: tiktokLink('someone.else', 10), u3_status: 'posted' }, { json: true })).json();
+  assert.equal(d.ok, true, 'the save itself stands');
+  assert.equal(board.get(id).units[2].status, 'posted');
+  assert.match(d.live.u3_final, /Not in Numbers<\/span><span>This post is on @someone\.else, but Numbers Two is @numbers\.two\./);
+  assert.match(d.live.u3_when, /<span class="pill warn" title="This post is on @someone\.else, but Numbers Two is @numbers\.two[^"]*">Not in Numbers<\/span>/);
+  assert.deepEqual(board.uncounted().filter(x => x.batch_id === id).map(x => x.code), ['P3'], 'the script counts it once it can be');
+  // without JavaScript the page says which unit is in Numbers and which is not
+  const r = await post(`/batches/${id}`, { u3_script: 'again' });
+  assert.match(where(r).searchParams.get('err'), /^Saved\. P3 is not in Numbers: This post is on @someone\.else, but Numbers Two is @numbers\.two\./);
+  // Status: the posted units say where their post is
+  const page = await text('/batches/status?stage=posted');
+  assert.match(page, new RegExp(`id="u-${id}-1"[\\s\\S]*?<a class="pill ok" href="/to-post/posted">In Numbers</a>`));
+  assert.match(page, new RegExp(`id="u-${id}-2"[\\s\\S]*?<span class="pill warn" title="Only a post’s link is counted[^"]*">Not in Numbers</span>`));
+});
+
 test('the glossary and search know the board', async () => {
   const help = await text('/help');
   assert.match(help, /<h2>Batch board<\/h2>/);
-  for (const term of ['Type', 'Format', 'Tactic', 'Type mix']) assert.match(help, new RegExp(`<dt[^>]*>${term}</dt>`), `the glossary explains ${term}`);
+  for (const term of ['Type', 'Format', 'Tactic', 'Type mix', 'In Numbers']) assert.match(help, new RegExp(`<dt[^>]*>${term}</dt>`), `the glossary explains ${term}`);
   assert.match(help, /Planned for/);
   const page = await text(`/batches/${fred}`);
   assert.match(page, /href="\/batches\/calendar" data-text="plan the week/);

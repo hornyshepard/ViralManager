@@ -254,6 +254,7 @@ const GLOSSARY = [
     ['Ready', 'A unit that is Made or Posted. The calendar compares the ready units of a batch with the videos planned from it.'],
     ['Planned for', 'The day a unit is meant to be made and posted. Set it on the unit or on Ideas → Batches → Status; the calendar lists the unit on that day.'],
     ['Late', 'A unit whose planned day has passed and that is not posted yet. Status puts it first and says by how many days.'],
+    ['In Numbers', 'A unit marked Posted, with the link of its TikTok or Instagram post as its final content, goes into Posting → Numbers on its own, on its batch’s account, and its numbers are typed there like any post’s. Once per post: a post added on Numbers before is not counted twice.'],
   ]],
   ['Characters', [
     ['Character', 'One of our AI people, with fixed pictures that Dumitru approved: Fred May (PS2 look) and Frank Mey (real look). Every piece with one is marked AI.'],
