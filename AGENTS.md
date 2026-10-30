@@ -11,12 +11,19 @@ Vetto builds the digital persona of a brand and turns it into organic and paid c
 `cursor-context/` is a snapshot. The live originals are `.claude/board/` and `~/.claude/projects/-Users-dumitrubabara-Downloads-ViralManager/memory/`. Refresh with `bash cursor-context/refresh.sh`.
 
 ## Layout
-- `engine/`: the web app (Node 24+, Express, SQLite). `npm run up` starts it with the ngrok tunnel on port 8787 (that is the LIVE app). Tests: `npm test --prefix engine`.
+- `engine/`: the web app (Node 24+, Express, SQLite). Tests: `npm test --prefix engine`. It runs on Cloudflare, not on the Mac (see "Where the app runs").
+- `cloudflare/` and `Dockerfile`: the engine on Cloudflare, one Container behind a Worker, data on R2. `system/CLOUDFLARE.md` tells how it is built, deployed and paid.
 - `production/hypit/`: Hypit, the video production engine, with the Cloudflare Provider. `hypit.runtime.json` binds models to the Cloudflare endpoint.
 - `creative/persona/`: the two characters, Fred May (PS2 style) and Frank Mey (realistic), with sheets and the scripts used to generate and swap them.
 - `system/`: specs (APP-SPEC, INTEGRATION-PLAN, DEPLOY, brand brain, characters).
 - `pitch*/`, `shop/`: decks and the merch shop mock.
 - Skills for this repo: `.cursor/skills/` (hypit, character-swap, feedme-creative, feedme-video-production).
+
+## Where the app runs
+- Since 28 Oct 2026 the live app is `https://vetto.world` (production). `https://staging.vetto.world` is the test copy, with its own data. Both are behind Cloudflare Access: the team signs in with an email code. `/welcome` (the landing page) and the paths for Shortcuts, Replicate and drop pages stay public (`system/CLOUDFLARE.md`, "Cloudflare Access").
+- A change gets there only through a PR into `main`. A merge into `main` deploys staging by itself, after the tests (`.github/workflows/deploy.yml`). Production gets it only when Dumitru or Toyesh presses "Run workflow" on Deploy, after staging works.
+- Do not start the engine on the Mac as the live app (`npm run up`, port 8787, ngrok). Its database is not the live one any more, and what it writes is lost. To try a change, run the engine on your own port with a copy of the data, or use staging.
+- The live app's secrets are Cloudflare secrets per environment (`npx wrangler secret put <NAME> --env staging`), never a file in the repository. `engine/.env` on the Mac is only for the local scripts and Hypit below.
 
 ## Image and video generation (Cloudflare Workers AI)
 - Keys `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` live in `engine/.env` of the MAIN checkout only (git-ignored). Worktrees under `.claude/worktrees/` do not have it.
@@ -27,9 +34,9 @@ Vetto builds the digital persona of a brand and turns it into organic and paid c
 - Two ways in: (a) Hypit builds (`production/hypit`, `hypit` CLI at `/opt/homebrew/bin/hypit`; the Hypit worker needs `CLOUDFLARE_API_TOKEN` in ITS environment); (b) small Python/Node scripts that read `engine/.env`, e.g. `creative/persona/swap-frame.py`, `creative/persona/gen-real.mjs`.
 - Character swap on a video with a real person (15 Oct 2026): Kling V3 Omni (`kwaivgi/kling-v3-omni-video`) on Replicate, key `REPLICATE_API_KEY` in `engine/.env`, about 0.17 USD/s. The engine uses it by default (`lib/character-swap.js`, route `kling`); Pruna (`animate`, `replace`) stays as a choice but gave poor results (swap 2, 15 Oct: wrong framing, moves lost).
 - Known limit: Seedance refuses input video or images that show a real person. Do not try to get around that filter.
-- The engine passes clips to Seedance through its public address (`PUBLIC_BASE_URL`, the ngrok tunnel), so the live app must be up for those calls.
+- The engine passes clips to Seedance and Replicate through its public address (`PUBLIC_BASE_URL`: `https://vetto.world`, or `https://staging.vetto.world` on staging), under `/swap-tmp/`.
 - Always show the cost estimate and wait for a yes before a paid call.
-- The Cloudflare token was exposed once and is due for rotation (`system/DEPLOY.md` step 1). If it is rotated, update `engine/.env` and restart the Hypit worker.
+- The Cloudflare token was exposed once (`system/DEPLOY.md` step 1); the Mac moved to a new one on 28 Oct 2026. When a token changes: on the Mac, update `engine/.env` and restart the Hypit worker; on Cloudflare, `npx wrangler secret put CLOUDFLARE_API_TOKEN` for each environment.
 
 ## Style
 Match the surrounding code. English in code and UI; Romanian only when talking to the team.
