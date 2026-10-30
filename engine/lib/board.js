@@ -12,6 +12,7 @@
 // - Status (27 Oct 2026, Dumitru: "when each idea is made and at what stage it is"): every unit of every account on one
 //   list, each with the day it is planned for and its status. The calendar lists a unit on its planned day; a planned
 //   day that has passed with the unit not posted makes it Late.
+// - Posted, with the post's link (Dumitru, 28 Oct 2026): the post goes into Posting → Numbers on its own (toNumbers).
 // Everything saves on its own (public/board.js); without JavaScript a card's Save sends it. Deleting is undone with Undo,
 // not asked twice. Nothing here spends money or calls a model.
 import fs from 'node:fs';
@@ -22,6 +23,8 @@ import { UPLOAD_DIR } from './config.js';
 import * as social from './social-accounts.js';
 import * as characters from './characters.js';
 import * as plans from './account-plans.js';
+import * as posted from './posted.js';
+import * as results from './results-log.js';
 
 // 27 Oct 2026: what the artifact called a unit's format (Meme, UGC, Offer…) is its tactic; "format" is now the form a
 // unit ships in (video, carousel…). A board made before keeps its values under the new name.
@@ -58,6 +61,11 @@ CREATE TABLE IF NOT EXISTS board_picks (user_id INTEGER PRIMARY KEY, tab TEXT, w
 `);
 for (const c of ['type', 'format']) addColumn('board_units', c, "TEXT NOT NULL DEFAULT ''");
 addColumn('board_units', 'plan_on', 'TEXT'); // the day the unit is planned for (Status, 27 Oct 2026)
+// The post a Posted unit became in Numbers (toNumbers, 28 Oct 2026): its piece, the final link it was counted from, and
+// whether the board added the post (1) or found it already in Vetto (0).
+addColumn('board_units', 'production_id', 'INTEGER');
+addColumn('board_units', 'counted_link', 'TEXT');
+addColumn('board_units', 'post_made', 'INTEGER NOT NULL DEFAULT 0');
 // The angles the team had already written in the artifact (26 Oct 2026), so the list does not start empty.
 if (!one('SELECT 1 FROM board_angles LIMIT 1')) {
   for (const name of ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that']) run('INSERT OR IGNORE INTO board_angles (name) VALUES (?)', name);
@@ -357,13 +365,69 @@ export function saveOf(ref) {
   return r ? { id: r.id, title: r.author_name || r.title || '' } : null;
 }
 
+// ---------------------------------------------------------------- Posted, with its link: the post in Numbers
+// "Posted" on the board puts the post in Posting → Numbers, with no step more for Alina (Dumitru, 28 Oct 2026). Once a
+// unit is Posted and its final content is the link of a TikTok or Instagram post, the post comes in the way one added on
+// Numbers does (lib/results-log.js addPost): on the batch's account and the unit's posted day, from the Radar save its
+// reference points at, named by its code and the batch's subject. Its numbers are typed (or pulled) like any post's, and
+// the unit keeps the piece it became, so what a subject did can be read back. Once per link: a post already in Vetto is
+// tied, never added twice, and a changed link moves the post the board added (posted.addLink). Going back from Posted
+// leaves the post (it was posted; Posted → Unmark removes one by mistake). A link that is not a post's is not counted,
+// and the card says why (countState).
+export const isPostLink = v => /^(https?:\/\/)?((www|m|vm|vt)\.)?(tiktok\.com\/|instagram\.com\/(reels?|p|tv)\/)/i.test(String(v || '').trim());
+const toCount = u => u.status === 'posted' && isPostLink(u.final_link) && u.final_link !== u.counted_link;
+
+// Counts a batch's units that are due. Returns one entry per unit it tried: { n, code, productionId, added }, or
+// { n, code, error } with a sentence a person can act on. `follow` reads a short link (the tests pass their own).
+export async function toNumbers(id, { userId = null, follow, now = new Date() } = {}) {
+  const b = get(id);
+  const out = [];
+  for (const u of b?.units.filter(toCount) || []) {
+    try {
+      const r = await countUnit(b, u, { userId, follow, now });
+      run('UPDATE board_units SET production_id = ?, counted_link = ?, post_made = ? WHERE batch_id = ? AND n = ?', r.id, u.final_link, r.made ? 1 : 0, b.id, u.n);
+      out.push({ n: u.n, code: u.code, productionId: r.id, added: r.added });
+    } catch (e) { out.push({ n: u.n, code: u.code, error: e.message }); }
+  }
+  return out;
+}
+async function countUnit(b, u, { userId, follow, now }) {
+  // the post the board added, from a link changed since: the same piece, on the new link
+  const kept = u.post_made && u.production_id ? one('SELECT id FROM manual_posts WHERE production_id = ? ORDER BY id LIMIT 1', u.production_id) : null;
+  if (kept) {
+    await posted.addLink(kept.id, u.final_link, { follow });
+    return { id: u.production_id, made: true, added: false };
+  }
+  const { platform, post } = await posted.parsePost(u.final_link, { follow });
+  const there = results.pieceOfPost(platform, post.id);
+  if (there) return { id: there, made: false, added: false };
+  const r = await results.addPost({ url: post.url || u.final_link, account: String(b.account_id), day: u.posted_on || '', save: saveOf(u.ref_link)?.id || '' },
+    { userId, follow, now });
+  run('UPDATE productions SET title = ? WHERE id = ?', `${u.code} · ${b.subject || r.account?.name || 'Batches'}`, r.productionId);
+  return { id: r.productionId, made: true, added: true };
+}
+
+// The units Posted before this came in, or whose save could not count them: what scripts/board-to-numbers.js counts.
+export const uncounted = () => units().filter(toCount);
+
+// What a unit's final link did, for its card and its line on Status: 'counted' (its post is in Numbers), 'nolink'
+// (Posted, with no link yet), 'notpost' (Posted, with a link or a file that is not a post's), 'waiting' (a post's link
+// not counted yet; the save said why), or '' (nothing to say).
+export function countState(u) {
+  if (u.production_id && u.counted_link && u.counted_link === u.final_link) return 'counted';
+  if (u.status !== 'posted') return '';
+  if (!String(u.final_link || '').trim()) return u.final_file ? 'notpost' : 'nolink';
+  return isPostLink(u.final_link) ? 'waiting' : 'notpost';
+}
+
 // ---------------------------------------------------------------- status: every unit, its day and its status
 // Every unit of the batches that are not deleted, on the accounts the board shows, in the order they are planned: the
 // planned day first (none last), then the account's place on the board, the batch and the unit. `who`: a person's id,
 // to keep only their units.
 export function units({ who = null } = {}) {
   const order = new Map(social.list().map((a, i) => [a.id, i]));
-  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.level, b.subject, b.angle, u.n, u.type, u.format, u.tactic, u.owner_id, u.status, u.plan_on, u.posted_on
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.level, b.subject, b.angle, u.n, u.type, u.format, u.tactic, u.owner_id, u.status, u.plan_on, u.posted_on,
+      u.final_link, u.final_file, u.production_id, u.counted_link
     FROM board_units u JOIN board_batches b ON b.id = u.batch_id WHERE b.deleted_at IS NULL ORDER BY b.id, u.n`)
     .filter(r => order.has(r.account_id) && (!who || String(r.owner_id || '') === String(who)))
     .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }))

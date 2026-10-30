@@ -78,6 +78,10 @@ function postedAt(platform, postId, day, now) {
   return utc(d === today(now) ? now : noon);
 }
 
+// The piece a post already is in Vetto (a post kept by hand, or a TikTok video linked to its piece): its id, or null.
+export const pieceOfPost = (platform, postId) => (one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? ORDER BY id LIMIT 1', platform, postId)
+  || (platform === 'tiktok' ? one('SELECT id AS production_id FROM productions WHERE tiktok_video_id = ? ORDER BY id LIMIT 1', postId) : null))?.production_id ?? null;
+
 // ADD a post from the daily log. `body`: { url, account, day, hook, format, piece, save }. With `piece`, the post is that
 // Vetto piece's (posted.markPosted: a TikTok video on an account connected through the API is linked, so its numbers are
 // pulled). Without it, it is a post made outside Vetto. A post already in Vetto is refused, so nothing is counted twice.
@@ -97,9 +101,8 @@ export async function addPost(body = {}, { userId = null, follow, now = new Date
     return { productionId: pieceId, platform: r.platform, account: r.account, note: r.note, postedAt: at, outside: false };
   }
   const { platform, post, where } = await posted.parsePost(url, { follow });
-  const there = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? ORDER BY id LIMIT 1', platform, post.id)
-    || (platform === 'tiktok' ? one('SELECT id AS production_id FROM productions WHERE tiktok_video_id = ? ORDER BY id LIMIT 1', post.id) : null);
-  if (there) throw new Error(`This post is already in Vetto, as #${there.production_id}: type its numbers below.`);
+  const there = pieceOfPost(platform, post.id);
+  if (there) throw new Error(`This post is already in Vetto, as #${there}: type its numbers below.`);
   const { account, note } = social.forPost({ chosen: accountId, url: where, platform });
   const at = postedAt(platform, post.id, body.day, now);
   const saveId = Number(body.save) || null;
