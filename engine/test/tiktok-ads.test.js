@@ -164,8 +164,7 @@ test('the key and the blockers: the same plan gives the same key, and a piece wi
   assert.ok(tta.build(u, setOf(SET), { daily: 19 }).blockers.some(x => /at least 20/.test(x)));
 });
 
-test('sending is not enabled', () => {
-  assert.throws(() => tta.send(), { message: tta.NOT_ENABLED });
+test('the report pull is not built yet', () => {
   assert.throws(() => tta.pullReport(), { message: tta.NOT_ENABLED });
   assert.equal(tta.NOT_ENABLED, 'Not enabled: needs the server and an approved TikTok Ads app');
 });
@@ -198,16 +197,16 @@ test('report rows become metric_snapshots rows with source tiktok_ads, and the h
 test('the unit page links the dry run, and the plan page shows the requests and needs a login', async () => {
   const unitPage = await get(`/units/${itemId}`);
   assert.equal(unitPage.status, 200);
-  assert.match(unitPage.text, new RegExp(`href="/units/${itemId}/ad-plan\\?set=\\d+">Ad plan \\(dry run\\)`));
+  assert.match(unitPage.text, new RegExp(`href="/units/${itemId}/ad-plan\\?set=\\d+">Ad plan</a> The TikTok Ads requests for this split test, all paused. Nothing is sent.`));
 
   const r = await get(`/units/${itemId}/ad-plan?set=${SET}`);
   assert.equal(r.status, 200);
-  for (const want of ['Ad plan (dry run)', 'nothing is sent', 'Upgraded Smart+', 'POST /smart_plus/campaign/create/', 'POST /smart_plus/adgroup/create/', 'POST /smart_plus/ad/create/',
+  for (const want of ['Ad plan', 'nothing is sent', 'as a dry run', 'ENGINE_TIKTOK_ADS_TOKEN', 'Upgraded Smart+', 'POST /smart_plus/campaign/create/', 'POST /smart_plus/adgroup/create/', 'POST /smart_plus/ad/create/',
     'GET /smart_plus/campaign/get/', 'POST /creative/portfolio/create/', 'The button, once per ad account', 'not chosen yet',
     '7300000000000000001', '&quot;operation_status&quot;: &quot;DISABLE&quot;', 'Rollback', 'Turn on, after approval', 'Dumitru', 'Idempotency key', 'To check:']) {
     assert.ok(r.text.includes(want), want);
   }
-  assert.doesNotMatch(r.text, /<form[^>]*ad-plan/, 'the page has no form: it is read-only');
+  assert.doesNotMatch(r.text, /<form method="post"[^>]*ad-plan/, 'without the TikTok Ads token the page sends nothing');
   assert.match((await get(`/units/${itemId}/ad-plan`, false)).location, /^\/login/);
   const empty = Number(run(`INSERT INTO radar_items (url, why) VALUES ('https://www.tiktok.com/@e/video/2', 'empty')`).lastInsertRowid);
   assert.match((await get(`/units/${empty}/ad-plan`)).text, /No ad suggestions yet/);

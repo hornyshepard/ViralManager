@@ -5,17 +5,19 @@
 // - /units/c<id>: the same for a sprint concept (lib/concept-production.js conceptUnit): the concept, its pieces and
 //   variants, without ad suggestions for now;
 // - /units/:id?view=showcase: only the finished pieces, best first, with their hook and anchor, and the ads: for the team;
-// - /units/:id/ad-plan: the TikTok Ads requests for the first split test, as a dry run (lib/tiktok-ads.js). Read-only.
+// - /units/:id/ad-plan: the TikTok Ads requests for the first split test (lib/tiktok-ads.js), and with the TikTok Ads
+//   token, the buttons that create them paused, turn them on and pause them (lib/ad-launch.js).
 // Files are served by the production routes (/productions/:id/file/:n) and the Radar's frames (/radar/:id/media/:file).
 import { Router } from 'express';
 import { html, raw, page, pageHead, flash, localTime, statusLabel } from '../lib/html.js';
-import { requireUser } from '../lib/auth.js';
+import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { json, all } from '../lib/db.js';
 import { modes } from '../lib/config.js';
 import * as ads from '../lib/ads.js';
 import * as conceptProduction from '../lib/concept-production.js';
 import * as winning from '../lib/winning.js';
 import * as tiktokAds from '../lib/tiktok-ads.js';
+import * as adLaunch from '../lib/ad-launch.js';
 import { AD_FORMATS, AD_COUNT } from '../lib/claude.js';
 import { badge, anchorText, rewriteNote, moreButton, LEAD } from '../lib/swaptest.js';
 import { statusPill } from './productions.js';
@@ -198,7 +200,7 @@ function adSet(set, u) {
   return html`<div class="ad-plan">
       <h3>Test plan</h3>
       <p><b>Launch first, as one split test:</b> ${join(plan.first)}.${plan.why ? ` ${plan.why}` : ''}</p>
-      ${plan.first.length ? html`<p class="small"><a class="button small" href="/units/${u.id}/ad-plan?set=${set.id}">Ad plan (dry run)</a> The TikTok Ads requests for this split test, all paused. Nothing is sent.</p>` : ''}
+      ${plan.first.length ? html`<p class="small"><a class="button small" href="/units/${u.id}/ad-plan?set=${set.id}">Ad plan</a> ${adLaunch.enabled() ? 'The TikTok Ads campaign for this split test: created paused, turned on only after an admin approves.' : 'The TikTok Ads requests for this split test, all paused. Nothing is sent.'}</p>` : ''}
       ${plan.order.length ? html`<p><b>Then, in this order:</b> ${plan.order.map((n, k) => html`${k ? ' → ' : ''}${link(n)}`)}.</p>` : ''}
       <ul class="small plain">${AFTER_LAUNCH.map(x => html`<li>${x}</li>`)}</ul>
       <details><summary>Before launch</summary><ul class="small plain">${BEFORE_LAUNCH.map(x => html`<li>${x}</li>`)}</ul></details>
@@ -362,21 +364,56 @@ const stepList = list => Object.entries(STEPS).map(([k, label]) => {
   return rs.length ? html`<h3>${label}</h3><ol class="plain">${rs.map(requestView)}</ol>` : '';
 });
 
+// The ad set the plan is for (?set=, else the unit's latest), and the choices typed in the form above it.
+function planFor(req, u) {
+  const q = { ...req.query, ...req.body };
+  const asked = q.set ? ads.get(q.set) : null;
+  const row = asked && asked.radar_item_id === u.id && asked.status === 'done' ? asked : ads.latest(u.id);
+  const set = row ? { ...row, data: json(row.data, { ads: [] }) } : null;
+  const opts = { advertiserId: tiktokAds.ACCOUNT.advertisers[q.advertiser] ? q.advertiser : undefined, daily: q.daily, days: q.days };
+  return { set, opts, plan: set ? tiktokAds.build(u, set, opts) : null };
+}
+
+// A sent plan: its state, and the one next step it allows.
+function launchView(l) {
+  const money = n => `${l.currency} ${n}`;
+  return html`<li class="ad-launch">
+    <p><span class="pill ${l.status === 'live' ? 'ok' : l.status === 'failed' ? 'bad' : 'warn'}">${adLaunch.STATUS[l.status] || l.status}</span>
+      ${tiktokAds.ACCOUNT.advertisers[l.advertiser_id] || l.advertiser_id}${l.campaign_id && l.status !== 'failed' ? html` · campaign <code>${l.campaign_id}</code>` : ''}
+      · ${money(l.daily)} a day per ad group, ${plural(l.adgroup_ids.length || l.plan?.budget?.ad_groups || 0, 'ad group')}, ${plural(l.days, 'day')}, at most <b>${money(l.ceiling)}</b>
+      · sent ${localTime(l.created_at)}${l.turned_on_at ? html` · turned on ${localTime(l.turned_on_at)}` : ''}${l.paused_at ? html` · paused ${localTime(l.paused_at)}` : ''}</p>
+    ${l.error ? html`<p class="small bad-text">${l.error}</p>` : ''}
+    ${l.status === 'paused' || l.status === 'stopped' ? html`<form method="post" action="/units/${l.radar_item_id}/ad-plan/launches/${l.id}/on" class="row">
+      <label class="inline small"><input type="checkbox" name="approve" value="${l.ceiling}" required> I approve spending up to ${money(l.ceiling)} from the ad account</label>
+      <button class="primary">Turn it on</button></form>` : ''}
+    ${l.status === 'live' ? html`<form method="post" action="/units/${l.radar_item_id}/ad-plan/launches/${l.id}/pause" class="row">
+      <button class="danger">Pause it</button> <span class="small muted">Stops all spend at once.</span></form>` : ''}
+    ${l.log.length ? html`<details><summary class="small">${plural(l.log.length, 'step')}</summary><ol class="small plain">${l.log.map(x => html`<li>${localTime(x.at)} · ${x.path}${x.ad ? ` · ad ${x.ad}` : ''}</li>`)}</ol></details>` : ''}</li>`;
+}
+
 units.get('/units/:id/ad-plan', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const u = ads.unit(req.params.id);
   if (!u) return res.status(404).send('Not found');
-  const asked = req.query.set ? ads.get(req.query.set) : null;
-  const row = asked && asked.radar_item_id === u.id && asked.status === 'done' ? asked : ads.latest(u.id);
-  const set = row ? { ...row, data: json(row.data, { ads: [] }) } : null;
-  const plan = set ? tiktokAds.build(u, set) : null;
+  const { set, opts, plan } = planFor(req, u);
   const b = plan?.budget;
-  res.send(page(req, `Ad plan (dry run) · ${titleOf(u)}`, html`${css}
-    ${pageHead({ back: [`/units/${u.id}#ads`, titleOf(u)], title: 'Ad plan (dry run)', pill: html`<span class="pill warn">nothing is sent</span>`,
-      lead: 'The TikTok Ads requests (Upgraded Smart+) for the first split test of this unit\'s ad set. Everything is created paused, read back, and turned on only after the admin approves. Real sending needs the server and an approved TikTok Ads app.' })}
+  const on = adLaunch.enabled();
+  const launches = adLaunch.forUnit(u.id);
+  const advertiser = plan?.requests[0].query.advertiser_id;
+  res.send(page(req, `Ad plan · ${titleOf(u)}`, html`${css}
+    ${pageHead({ back: [`/units/${u.id}#ads`, titleOf(u)], title: 'Ad plan', pill: on ? html`<span class="pill">TikTok Ads connected</span>` : html`<span class="pill warn">nothing is sent</span>`,
+      lead: on ? 'The TikTok Ads requests (Upgraded Smart+) for the first split test of this unit\'s ad set. "Create it in TikTok" makes everything paused and reads it back; nothing spends until an admin turns it on below.'
+        : 'The TikTok Ads requests (Upgraded Smart+) for the first split test of this unit\'s ad set, as a dry run. Sending needs the TikTok Ads token on this server (ENGINE_TIKTOK_ADS_TOKEN); staging never has it.' })}
+    ${launches.length ? html`<section class="card" id="launches"><h2>Sent to TikTok</h2><ul class="plain">${launches.map(launchView)}</ul></section>` : ''}
     ${!plan ? html`<p class="empty">No ad suggestions yet, so there is no split test to plan. <a href="/units/${u.id}#ads">Suggest ads</a> first.</p>` : html`
     <section class="card">
       <h2>The plan</h2>
+      <form method="get" action="/units/${u.id}/ad-plan" class="row">
+        <input type="hidden" name="set" value="${set.id}">
+        <label class="inline">Ad account <select name="advertiser"><option value="">Choose</option>${Object.entries(tiktokAds.ACCOUNT.advertisers).map(([id, name]) => html`<option value="${id}" ${id === advertiser ? raw('selected') : ''}>${name}</option>`)}</select></label>
+        <label class="inline">${b.currency} a day per ad group <input name="daily" type="number" min="${tiktokAds.MIN_DAILY}" step="1" value="${b.daily_per_ad_group}"></label>
+        <label class="inline">Days <input name="days" type="number" min="1" max="30" step="1" value="${b.days}"></label>
+        <button>Update the plan</button></form>
       <dl class="dl small">
         <dt>Split test</dt><dd>${plan.test.ads.length ? plan.test.ads.map(n => `ad ${n}`).join(' and ') : 'none'}${plan.test.why ? ` · ${plan.test.why}` : ''}</dd>
         <dt>Objective</dt><dd>${plan.objective} · identity ${plan.identity}</dd>
@@ -391,14 +428,56 @@ units.get('/units/:id/ad-plan', requireUser, (req, res, next) => {
       ${plan.blockers.length ? html`<h3>Blocked</h3><ul class="small plain">${plan.blockers.map(x => html`<li class="bad-text">${x}</li>`)}</ul>` : ''}
       ${plan.skipped.length ? html`<h3>Left out</h3><ul class="small plain">${plan.skipped.map(x => html`<li>${x}</li>`)}</ul>` : ''}
       ${plan.notes.length ? html`<ul class="small plain">${plan.notes.map(x => html`<li>${x}</li>`)}</ul>` : ''}
+      ${on ? html`<form method="post" action="/units/${u.id}/ad-plan/launch" class="row">
+        <input type="hidden" name="set" value="${set.id}"><input type="hidden" name="advertiser" value="${opts.advertiserId || ''}">
+        <input type="hidden" name="daily" value="${b.daily_per_ad_group}"><input type="hidden" name="days" value="${b.days}">
+        <button class="primary" ${plan.blockers.length || !plan.advertiser ? raw('disabled') : ''}>Create it in TikTok, paused</button>
+        <span class="small muted">${plan.advertiser ? 'Spends nothing: the campaign, the ad groups and the ads are made paused and read back.' : 'Choose the ad account and update the plan first.'}</span></form>` : ''}
       <details><summary>${plural(plan.checks.length, 'field')} to check in the docs before the first real call</summary><ul class="small plain">${plan.checks.map(x => html`<li>${x}</li>`)}</ul>
         <p class="small muted">See system/TIKTOK-ADS.md.</p></details>
     </section>
     <section class="card" id="requests">
       <h2>Requests</h2>
-      <p class="small muted">${raw('{{slots}}')} are filled at send time: ids TikTok returns, post codes, the button and the ad account.</p>
+      <p class="small muted">${raw('{{slots}}')} are filled at send time: ids TikTok returns, the button and the ad account.</p>
       ${stepList([...plan.requests, ...plan.turn_on, ...plan.rollback])}
     </section>`}`));
+});
+
+// Create the plan in TikTok, paused. An admin with their own password: it is the step before any spend.
+units.post('/units/:id/ad-plan/launch', requireUser, requireAdmin, requireOwnLogin, async (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
+  const u = ads.unit(req.params.id);
+  if (!u) return res.status(404).send('Not found');
+  const { set, opts } = planFor(req, u);
+  const here = `/units/${u.id}/ad-plan?set=${set?.id ?? ''}&advertiser=${opts.advertiserId || ''}&daily=${encodeURIComponent(req.body.daily || '')}&days=${encodeURIComponent(req.body.days || '')}`;
+  if (!set) return back(res, here, 'No ad set to send.', true);
+  try {
+    await adLaunch.create(u, set, opts, req.user.id);
+    back(res, `${here}#launches`, 'Created in TikTok, paused, and read back. Nothing spends until you turn it on.');
+  } catch (e) { back(res, `${here}#launches`, e.message, true); }
+});
+
+// Turn on: the admin ticks the ceiling they approve; it must be the launch's own.
+units.post('/units/:id/ad-plan/launches/:launch/on', requireUser, requireAdmin, requireOwnLogin, async (req, res) => {
+  const l = adLaunch.get(req.params.launch);
+  const here = `/units/${req.params.id}/ad-plan#launches`;
+  if (!l || String(l.radar_item_id) !== req.params.id) return res.status(404).send('Not found');
+  if (Number(req.body.approve) !== l.ceiling) return back(res, here, `Tick the approval of ${l.currency} ${l.ceiling} first.`, true);
+  try {
+    await adLaunch.turnOn(l.id, req.user.id);
+    back(res, here, `On: it spends up to ${l.currency} ${l.daily * l.adgroup_ids.length} a day, ${l.currency} ${l.ceiling} at most.`);
+  } catch (e) { back(res, here, e.message, true); }
+});
+
+// Pause: anyone logged in may stop the spend.
+units.post('/units/:id/ad-plan/launches/:launch/pause', requireUser, async (req, res) => {
+  const l = adLaunch.get(req.params.launch);
+  const here = `/units/${req.params.id}/ad-plan#launches`;
+  if (!l || String(l.radar_item_id) !== req.params.id) return res.status(404).send('Not found');
+  try {
+    await adLaunch.pause(l.id, req.user.id);
+    back(res, here, 'Paused: nothing spends.');
+  } catch (e) { back(res, here, e.message, true); }
 });
 
 // For the team: only what is finished, best first, big, with the hook and the anchor; then the ads. Inside the login.

@@ -102,8 +102,25 @@ The official TikTok for Business MCP (`tiktok-ads`) gives each endpoint's schema
 
 - Which ad account the plan uses: Feedme0608 (the history) or MIH AI BV (the app with the TikTok SDK). The plan leaves it as a slot until `ENGINE_TIKTOK_ADS_ADVERTISER` is set.
 - Whether the TikTok Business SDK is really in the FeedMe app, and which events it sends (install, sign-up).
-- The CTA ids from `/creative/cta/recommend/`, and TikTok's table of minimum daily budgets per currency.
-- Where a unit's piece keeps its post id: today a production keeps only its draft's `publish_id`. A sprint variant keeps `tiktok_video_id`.
+- TikTok's table of minimum daily budgets per currency.
 - The scope names on the developer app form and per-endpoint rate limits (the MCP allows 6 calls a second per tool).
 
 The plan marks each of these as "to check" next to the field it concerns.
+
+## 10. Sending from Vetto (the Launch buttons)
+
+`engine/lib/ad-launch.js` sends the plan of a unit's ad set from its Ad plan page (`/units/:id/ad-plan`). Three clicks, each its own step:
+
+| Step | Who | What it calls | Spends |
+|---|---|---|---|
+| Create it in TikTok, paused | the admin, logged in with their own password | the find step; `/creative/cta/recommend/` and `/creative/portfolio/create/` once per ad account and set of buttons; the Smart+ campaign, ad groups and ads with `operation_status: DISABLE`; then the three `/smart_plus/…/get/` to read back | nothing |
+| Turn it on | the admin, own password, after ticking "I approve spending up to …" (the ceiling) | ads, then ad groups, then the campaign: `ENABLE` | from here |
+| Pause it | anyone logged in | the campaign: `DISABLE` | stops |
+
+- The ad account is chosen on the page (Feedme0608 or MIH AI BV), with the daily budget per ad group (at least 20) and the days.
+- A piece's post id is the one its pasted TikTok link gave, else a TikTok post marked by hand, else the number in the post's link.
+- If any create or the read-back fails, the half-made campaign is deleted (it never ran) and the error stays on the page. The same plan cannot be sent twice; the find step also stops a plan that TikTok already has.
+- What was sent is kept in the table `ad_launches` (space Stage): the ids TikTok gave, the ceiling, who created, turned on and paused it, and each step.
+- Not sent from Vetto yet: post codes (`AUTH_CODE`), and the report pull (the numbers still come in by import on the Paid ads page).
+
+**The token.** The buttons show only when the server has `ENGINE_TIKTOK_ADS_TOKEN`: the long-lived access token of a TikTok for Business developer app (business-api.tiktok.com → My Apps), approved for the Ads Management and Reporting scopes and authorized by the ad account's owner. It is a Cloudflare secret on production only (`npx wrangler secret put ENGINE_TIKTOK_ADS_TOKEN`); staging never has it, so staging never spends. The TikTok Ads MCP login used on the Mac is a different login and does not work here.
