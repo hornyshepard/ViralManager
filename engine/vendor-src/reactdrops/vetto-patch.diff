@@ -1,0 +1,71 @@
+diff --git a/packages/components/src/liquid-glass-logo/liquid-glass-logo-renderer.ts b/packages/components/src/liquid-glass-logo/liquid-glass-logo-renderer.ts
+index 86b3887..dfd7354 100644
+--- a/packages/components/src/liquid-glass-logo/liquid-glass-logo-renderer.ts
++++ b/packages/components/src/liquid-glass-logo/liquid-glass-logo-renderer.ts
+@@ -23,6 +23,10 @@ export type LiquidGlassLogoTuning = {
+   fontSize: number;
+   fontFamily: string;
+   fontWeight: number;
++  /** Vetto: a second word set after the text in its own font (the sub-brand name in the sans). */
++  text2?: string;
++  fontFamily2?: string;
++  fontWeight2?: number;
+   /** Canvas font stretch keyword, such as "normal" or "expanded". */
+   fontStretch: string;
+   /** Letter spacing in em. */
+@@ -406,7 +410,13 @@ function rasterText(mark: HTMLImageElement | null, tuning: LiquidGlassLogoTuning
+   const spacing = tuning.letterSpacing * tuning.fontSize;
+   probe.letterSpacing = `${spacing}px`;
+   // Shape the whole string: per-character drawing loses kerning, ligatures and Arabic joining.
+-  const textWidth = Math.max(0, probe.measureText(tuning.text).width);
++  const font2 = `${tuning.fontWeight2 ?? tuning.fontWeight} ${tuning.fontSize}px ${tuning.fontFamily2 ?? tuning.fontFamily}`;
++  const word2 = tuning.text2 ? probe.measureText(' ').width : 0;
++  const width1 = Math.max(0, probe.measureText(tuning.text).width);
++  probe.font = font2;
++  const width2 = tuning.text2 ? probe.measureText(tuning.text2).width : 0;
++  probe.font = font(tuning);
++  const textWidth = width1 + word2 + width2;
+   const metrics = probe.measureText(tuning.text || 'x');
+   const ascent = metrics.actualBoundingBoxAscent || tuning.fontSize * 0.72;
+   const descent = metrics.actualBoundingBoxDescent || tuning.fontSize * 0.2;
+@@ -443,6 +453,10 @@ function rasterText(mark: HTMLImageElement | null, tuning: LiquidGlassLogoTuning
+   context.letterSpacing = `${spacing}px`;
+   context.textAlign = 'left';
+   context.fillText(tuning.text, x, baseline);
++  if (tuning.text2) {
++    context.font = font2;
++    context.fillText(tuning.text2, x + width1 + word2, baseline);
++  }
+   if (tuning.logoColor !== 'original') {
+     shadeLogo(canvas, (tuning.fontSize * 0.04 * canvas.height) / box[1], tuning.logoRelief);
+   }
+@@ -721,6 +735,9 @@ export function createLiquidGlassLogoRenderer(
+       tuning.logo,
+       tuning.mark,
+       tuning.text,
++      tuning.text2,
++      tuning.fontFamily2,
++      tuning.fontWeight2,
+       tuning.logoSize,
+       tuning.logoScale,
+       tuning.fontSize,
+@@ -744,6 +761,7 @@ export function createLiquidGlassLogoRenderer(
+       loadImage(options.logo),
+       markSource === options.logo ? null : loadImage(markSource),
+       document.fonts?.load(font(options), options.text || 'x').catch(() => undefined),
++      options.text2 ? document.fonts?.load(`${options.fontWeight2 ?? options.fontWeight} ${options.fontSize}px ${options.fontFamily2 ?? options.fontFamily}`, options.text2).catch(() => undefined) : undefined,
+     ]);
+     if (disposed || version !== rasterVersion) return;
+     const markImage = markSource === options.logo ? logo : mark;
+diff --git a/packages/components/src/liquid-glass-logo/liquid-glass-logo.tsx b/packages/components/src/liquid-glass-logo/liquid-glass-logo.tsx
+index edcee73..d66f255 100644
+--- a/packages/components/src/liquid-glass-logo/liquid-glass-logo.tsx
++++ b/packages/components/src/liquid-glass-logo/liquid-glass-logo.tsx
+@@ -168,6 +168,7 @@ export const LiquidGlassLogo = forwardRef<LiquidGlassLogoHandle, LiquidGlassLogo
+               <>
+                 {markSource && <img src={markSource} alt="" />}
+                 {tuning.text}
++                {tuning.text2 && <span style={{ fontFamily: tuning.fontFamily2, fontWeight: tuning.fontWeight2 }}> {tuning.text2}</span>}
+               </>
+             )}
+           </span>

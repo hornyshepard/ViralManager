@@ -21,7 +21,7 @@ export const KINDS = {
   radius: 'a corner off the system: --r (12 px), --r-sm (8 px), --r-pill or 50%',
   'font-size': 'a text size off the six: --t-12 / --t-14 / --t-16 / --t-20 / --t-28 / --t-40 (or --fs-*); clamp() only on the statements that have it',
   spacing: 'a space off the 8 px grid: --g1 8 · --g2 16 · --g3 24 · --g4 32… (4 px, --g-half, only inside a control)',
-  loop: 'a loop: only "breathe" ("Vetto is working") loops, and the places\' glow while its panel is open; stop it, or run it a set number of times',
+  loop: 'a loop: only "breathe" ("Vetto is working") and the chosen alive parts (animations named alive-*, DESIGN.md "The alive parts") loop, and the places\' glow while its panel is open; stop it, or run it a set number of times',
   hover: 'hover without a mouse check: put it under @media (hover: hover) and (pointer: fine), with an :active twin for a tap',
   'phone-width': 'an old phone width: the one phone limit is max-width: 767px (min-width: 768px)',
   'small-target': 'a control under 44 px with no touch size: add it to a @media (pointer: coarse) block at 44 px, or give it a 44 px tap area (::after with a negative inset)',
@@ -148,7 +148,7 @@ export function lintCss(src, file) {
           if (m[1] !== 'px' ? n !== 0 : !(n === 0 || n === 4 || n % 8 === 0)) add('spacing', line, m[0].replace(/^-/, ''), r.sel);
         }
       }
-      if (/^(animation|animation-iteration-count)$/.test(prop) && /\binfinite\b/.test(value) && !/\bbreathe\b/.test(value)) add('loop', line, value.split(' ')[0], r.sel);
+      if (/^(animation|animation-iteration-count)$/.test(prop) && /\binfinite\b/.test(value) && !/\bbreathe\b|(?<![-\w])alive-[\w-]+/.test(value)) add('loop', line, value.split(' ')[0], r.sel);
       if (!coarse && /^(min-height|height)$/.test(prop) && /^\d+(\.\d+)?px$/.test(value) && parseFloat(value) > 0 && parseFloat(value) < 44
         && isControl(r.sel) && !splitTop(r.sel).every(s => touched.has(s.trim()))) add('small-target', line, `${prop}: ${value}`, r.sel);
       if (/^(background|background-color)$/.test(prop) && !VIDEO_SCENE.test(r.sel) && DARK(withoutUrls(value))) add('black-fill', line, value, r.sel);
