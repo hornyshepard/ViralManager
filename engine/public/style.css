@@ -491,7 +491,7 @@ dialog.slideview::backdrop { background: rgba(0, 0, 0, .72); }
 .grid-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3) var(--s4); align-items: end; margin: var(--s3) 0; }
 .grid-form .span2 { grid-column: span 2; }
 .grid-form > button, .grid-form > .form-actions > button { justify-self: start; }
-.grid-form.metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.grid-form.metrics { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .form-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
 label.check { flex-direction: row; align-items: flex-start; gap: var(--s2); color: var(--text); font-weight: 400; }
@@ -835,7 +835,7 @@ details.card[open] > summary { margin-bottom: var(--s4); }
 .a-more { border-top: 1px solid var(--line); padding: var(--s3) 0; }
 .a-more > summary { margin: 0; font-weight: 400; color: var(--muted); }
 .a-more[open] > summary { color: var(--ink); margin-bottom: var(--s3); }
-.p-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); margin: var(--s3) 0 var(--s4); }
+.p-kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s2); margin: var(--s3) 0 var(--s4); }
 .p-kpis div { display: flex; flex-direction: column; gap: 2px; }
 .p-kpis b { font: 400 var(--fs-xl)/1.1 var(--font-body); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .p-kpis span { font-size: var(--fs-xs); color: var(--muted); }
@@ -1030,7 +1030,7 @@ kbd.on { transform: translateY(1px); box-shadow: none; background: var(--sunken)
 .ds-tile.dark { background: var(--night); color: var(--white); }
 .ds-tile svg { height: 44px; width: auto; }
 .ds-tile.mono svg { height: 84px; }
-.ds-swatches { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s3); }
+.ds-swatches { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s3); }
 .ds-sw { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
 .ds-sw i { height: 64px; border-radius: var(--r); box-shadow: var(--ring-inset); margin-bottom: 6px; }
 .ds-sw span { color: var(--muted); font-size: var(--fs-xs); }
@@ -1487,6 +1487,12 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
    the five places move to a bar at the bottom, at the thumb; the top bar keeps the logo, search, "+ Create" and the
    account. Navigation exists at every width (review of B, #2). */
 .tabbar { display: none; }
+/* seven places since the spaces (rebrand stage 3): under 1440 px the words stay and the icons go, so the bar fits */
+@media (max-width: 1439px) {
+  .nav-link { padding: 0 var(--g1); }
+  .nav-link .ico { display: none; }
+  .nav-link.on::after { left: var(--g1); right: var(--g1); }
+}
 @media (max-width: 1279px) {
   .search-btn { min-width: 0; width: 40px; padding: 0; justify-content: center; }
   .search-btn span, .search-btn kbd { display: none; }
@@ -1497,7 +1503,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   .topnav { display: none; }
   .topbar { grid-template-columns: auto minmax(0, 1fr) auto; }
   .search-btn { width: 44px; min-height: 44px; }
-  .tabbar { position: fixed; z-index: var(--z-menu); left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  .tabbar { position: fixed; z-index: var(--z-menu); left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
     height: calc(var(--tab-h) + env(safe-area-inset-bottom, 0px)); padding: 0 max(env(safe-area-inset-left, 0px), 4px) env(safe-area-inset-bottom, 0px) max(env(safe-area-inset-right, 0px), 4px);
     background: oklch(100% 0 0 / .92); border-top: 1px solid var(--line); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
   .tabbar a { position: relative; display: grid; align-content: center; justify-items: center; gap: var(--g-half); min-height: 44px; text-decoration: none;

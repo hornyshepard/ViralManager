@@ -96,7 +96,7 @@ test('⌘K finds the characters by name, with their face', async () => {
   const t = (await get('/radar')).text;
   const dlg = t.match(/<dialog class="cmdk" id="cmdk"[\s\S]*?<\/dialog>/)[0];
   assert.match(dlg, /<p class="grp" role="presentation">Characters<\/p><a class="opt" role="option" href="\/characters\/frank-mey" data-text="frank mey real look"><span class="gl"><span class="face s28">/);
-  assert.match(dlg, /href="\/characters"[^>]*><span class="gl">[\s\S]*?Brand brain · Characters/);
+  assert.match(dlg, /href="\/characters"[^>]*><span class="gl">[\s\S]*?Core · Characters/);
   assert.match(dlg, /href="\/characters\/put"[\s\S]*?Put a character in/);
 });
 

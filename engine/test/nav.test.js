@@ -1,7 +1,7 @@
-// The menu (lib/html.js, Option B, 8 Oct 2026): five places in the order of the work (Now, Radar, Ideas, Posting, Brand
-// brain), the current one marked; "+ Create" with Save a video, Drop footage and Download a video; search (⌘K) as a
-// native dialog; the sprint tests and the settings in the account menu; the same five places in a bar at the bottom
-// under 1024 px. The old addresses stay. No count on the bar. Nothing is paid.
+// The menu (lib/html.js; rebrand stage 3, 2 Nov 2026): the hub and the six spaces (Core, Lens, Studio, Signal, Stage,
+// Atlas), the current one marked; "+ Create" with Save a video, Drop footage and Download a video; search (⌘K) as a
+// native dialog; the settings in the account menu; the same seven in a bar at the bottom under 1024 px. Every old
+// address stays, and /core … /atlas open each space. No count on the bar. Nothing is paid.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -42,22 +42,33 @@ before(async () => {
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-test('five places, in the order of the work, with the new words; the old addresses', async () => {
+const PLACE_HREFS = ['/', '/brand', '/radar', '/units', '/to-post/posted', '/campaigns', '/to-post/accounts'];
+const PLACE_WORDS = ['Hub', 'Core', 'Lens', 'Studio', 'Signal', 'Stage', 'Atlas'];
+
+test('the hub and the six spaces, with their names; the old addresses, and a short one per space', async () => {
   for (const cookie of [admin, editor]) {
     const t = await get('/radar', cookie);
-    assert.deepEqual(hrefs(topnav(t)), ['/', '/radar', '/units', '/to-post', '/brand']);
-    assert.deepEqual(words(topnav(t)), ['Now', 'Radar', 'Ideas', 'Posting', 'Brand brain']);
-    assert.deepEqual(hrefs(tabbar(t)), ['/', '/radar', '/units', '/to-post', '/brand']);
-    assert.deepEqual(words(tabbar(t)), ['Now', 'Radar', 'Ideas', 'Posting', 'Brand']);
+    assert.deepEqual(hrefs(topnav(t)), PLACE_HREFS);
+    assert.deepEqual(words(topnav(t)), PLACE_WORDS);
+    assert.deepEqual(hrefs(tabbar(t)), PLACE_HREFS);
+    assert.deepEqual(words(tabbar(t)), PLACE_WORDS);
     for (const old of ['Content units', 'To post today', '>Downloads<', 'Save a video</a>', 'class="nav-more"', 'menu-btn', 'class="sheet"']) {
       assert.ok(!header(t).includes(old), `the bar no longer has ${old}`);
     }
   }
+  for (const [short, home] of [['/core', '/brand'], ['/lens', '/radar'], ['/studio', '/units'], ['/signal', '/to-post/posted'], ['/stage', '/campaigns'], ['/atlas', '/to-post/accounts']]) {
+    const r = await fetch(base + short, { redirect: 'manual', headers: { cookie: admin } });
+    assert.equal(r.status, 302, short);
+    assert.equal(r.headers.get('location'), home, `${short} opens ${home}`);
+  }
 });
 
 test('each page marks its place, in the bar and at the bottom', async () => {
-  const cases = [['/', '/'], ['/radar/patterns', '/radar'], ['/footage', '/radar'], ['/units', '/units'], ['/productions', '/units'], ['/library', '/units'],
-    ['/to-post', '/to-post'], ['/downloads', '/to-post'], ['/brand', '/brand'], ['/characters', '/brand'], ['/characters/put', '/brand']];
+  // each page lights its space (lib/space-pages.js): Lens, Studio, Signal, Stage, Atlas, Core
+  const cases = [['/', '/'], ['/radar/patterns', '/radar'], ['/library', '/radar'], ['/footage', '/units'], ['/units', '/units'], ['/productions', '/units'],
+    ['/to-post', '/units'], ['/to-post/tonight', '/to-post/posted'], ['/downloads', '/to-post/posted'], ['/sprints', '/to-post/posted'], ['/learnings', '/to-post/posted'],
+    ['/campaigns', '/campaigns'], ['/drops', '/campaigns'], ['/to-post/accounts', '/to-post/accounts'], ['/connect', '/to-post/accounts'],
+    ['/brand', '/brand'], ['/characters', '/brand'], ['/characters/put', '/units']];
   for (const [page, place] of cases) {
     const t = await get(page, admin);
     assert.ok(t.includes('<nav class="topnav"'), `${page} has the bar: ${t.slice(0, 200)}`);
@@ -72,8 +83,8 @@ test('each page marks its place, in the bar and at the bottom', async () => {
     assert.deepEqual(current(topnav(t)), ['/units'], `${page} marks Ideas in the bar`);
     assert.deepEqual(current(tabbar(t)), ['/units'], `${page} marks Ideas at the bottom`);
   }
-  // a test page or a setting is not a place: nothing is marked
-  for (const page of ['/sprints', '/learnings', '/help']) assert.deepEqual(current(topnav(await get(page, admin))), [], page);
+  // a setting is not a space: nothing is marked
+  for (const page of ['/help', '/account']) assert.deepEqual(current(topnav(await get(page, admin))), [], page);
 });
 
 test('"+ Create": save a video, drop footage, download a video', async () => {
@@ -87,15 +98,16 @@ test('"+ Create": save a video, drop footage, download a video', async () => {
   }
 });
 
-test('the account menu holds the tests and the settings; Gates opens the panel for anyone but Dumitru', async () => {
+test('the account menu holds the settings; the tests moved into their spaces', async () => {
   const acct = t => header(t).match(/<details class="menu acct">([\s\S]*?)<\/details>/)[1];
   const a = acct(await get('/radar', admin));
-  assert.deepEqual(hrefs(a), ['/sprints', '/gates', '/learnings', '/drops', '/connect', '/paid', '/radar/shortcut', '/account', '/help', '/design', '/admin/users', '/admin/doctor']);
+  assert.deepEqual(hrefs(a), ['/connect', '/paid', '/radar/shortcut', '/account', '/help', '/design', '/admin/users', '/admin/doctor']);
   assert.match(a, /<form method="post" action="\/logout">/);
   const e = acct(await get('/radar', editor));
-  assert.deepEqual(hrefs(e), ['/sprints', '/gates/panel', '/learnings', '/drops', '/connect', '/paid', '/radar/shortcut', '/account', '/help'], 'no design system or admin pages for Alina');
-  // on a test page, its link is current
-  assert.match(acct(await get('/learnings', admin)), /<a href="\/learnings" aria-current="page">Learnings<\/a>/);
+  assert.deepEqual(hrefs(e), ['/connect', '/paid', '/radar/shortcut', '/account', '/help'], 'no design system or admin pages for Alina');
+  // Sprints and Learnings are Signal's tabs, Drops is Stage's
+  assert.match(await get('/learnings', admin), /<nav class="tabs" aria-label="Section">[\s\S]*<a href="\/sprints" ?>Sprints<\/a>[\s\S]*<a href="\/learnings" aria-current="page">Learnings<\/a>/);
+  assert.match(await get('/drops', admin), /<nav class="tabs" aria-label="Section"><a href="\/campaigns" ?>Campaigns<\/a><a href="\/drops" aria-current="page">Drops<\/a><\/nav>/);
 });
 
 test('no count on the bar', async () => {
@@ -111,8 +123,9 @@ test('search: a native dialog with the places and the commands; saves and pieces
   assert.match(header(t), /<button type="button" class="quiet search-btn" data-cmdk [^>]*aria-keyshortcuts="Meta\+K Control\+K"/);
   const dlg = t.match(/<dialog class="cmdk" id="cmdk"[\s\S]*?<\/dialog>/)[0];
   assert.match(dlg, /role="combobox"/);
-  for (const href of ['/', '/radar', '/units', '/to-post', '/brand', '/radar/patterns', '/footage', '/to-post/tonight']) assert.ok(hrefs(dlg).includes(href), href);
-  assert.match(dlg, /Radar · Patterns/);
+  for (const href of [...PLACE_HREFS, '/radar/patterns', '/footage', '/to-post/tonight', '/to-post']) assert.ok(hrefs(dlg).includes(href), href);
+  assert.match(dlg, /Lens · Patterns/);
+  assert.match(dlg, /What are we making\?/, 'each space with its question');
   assert.match(t, /<script src="\/static\/fx\/cmdk\.js\?v=\w+" defer><\/script>/);
   const r = await fetch(`${base}/search.json`, { headers: { cookie: editor } });
   assert.equal(r.status, 200);
@@ -127,33 +140,35 @@ test('search: a native dialog with the places and the commands; saves and pieces
   assert.match(js, /Nothing for/);
 });
 
-test('the bar at every width: the five places at the bottom under 1024 px, never no menu', () => {
+test('the bar at every width: the seven places at the bottom under 1024 px, never no menu', () => {
   const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
   const at1023 = css.slice(css.indexOf('@media (max-width: 1023px) {\n  body.app { --dock'));
   assert.match(at1023, /^@media \(max-width: 1023px\) \{\n  body\.app \{ --dock: var\(--tab-h\); \}\n  \.topnav \{ display: none; \}/);
-  assert.match(at1023, /\.tabbar \{ position: fixed;[^}]*display: grid;/);
+  assert.match(at1023, /\.tabbar \{ position: fixed;[^}]*display: grid; grid-template-columns: repeat\(7, minmax\(0, 1fr\)\);/);
   // floating layers sit above the bottom bar
   assert.match(css, /\.toast-tray, \.toast \{ position: fixed; z-index: var\(--z-toast\); left: 0; right: 0; bottom: var\(--float-bottom\);/);
 });
 
-test('the preview of a place’s pages: Radar, Ideas, Posting and Brand brain, with a mouse, from 1024 px', async () => {
+test('the preview of a space’s pages: the six spaces, with a mouse, from 1024 px', async () => {
   const dd = t => t.match(/<div class="dd" id="dd">[\s\S]*?<main/)[0];
   const panel = (t, id) => dd(t).match(new RegExp(`<div class="dd-panel p-(\\w+)" id="p-${id}"[\\s\\S]*?(?=<div class="dd-panel|<main)`));
   for (const cookie of [admin, editor]) {
     const t = await get('/radar/patterns', cookie);
-    // Now is one page: no preview; the other four places open theirs (aria-controls), and the bar keeps its five links
-    assert.deepEqual([...topnav(t).matchAll(/data-menu="(\w+)" aria-controls="p-\1"/g)].map(m => m[1]), ['radar', 'ideas', 'posting', 'brand']);
-    assert.ok(!t.includes('id="p-now"'));
+    // the hub is one page: no preview; the six spaces open theirs (aria-controls)
+    assert.deepEqual([...topnav(t).matchAll(/data-menu="(\w+)" aria-controls="p-\1"/g)].map(m => m[1]), ['core', 'lens', 'studio', 'signal', 'stage', 'atlas']);
+    assert.ok(!t.includes('id="p-hub"'));
     assert.ok(t.indexOf('<div class="dd" id="dd">') > t.indexOf('</header>'), 'outside the bar: a fixed layer, so the page never moves');
     // the pages are the place's own tabs, in their order
-    assert.deepEqual(hrefs(panel(t, 'radar')[0]), ['/radar', '/radar/patterns', '/radar/tensions', '/radar/brands']);
-    assert.deepEqual(hrefs(panel(t, 'ideas')[0]), ['/units', '/batches', '/productions', '/library']);
-    assert.deepEqual(hrefs(panel(t, 'posting')[0]), ['/to-post', '/to-post/posted', '/to-post/tonight', '/to-post/accounts', '/downloads', '/campaigns']);
-    assert.deepEqual(hrefs(panel(t, 'brand')[0]), ['/brand', '/characters']);
-    for (const id of ['radar', 'ideas', 'posting', 'brand']) assert.equal(panel(t, id)[1], 'media', `${id}: rows beside a column of art`);
+    assert.deepEqual(hrefs(panel(t, 'core')[0]), ['/brand', '/characters']);
+    assert.deepEqual(hrefs(panel(t, 'lens')[0]), ['/radar', '/radar/patterns', '/radar/tensions', '/radar/brands', '/library']);
+    assert.deepEqual(hrefs(panel(t, 'studio')[0]), ['/units', '/batches', '/productions', '/to-post']);
+    assert.deepEqual(hrefs(panel(t, 'signal')[0]), ['/to-post/posted', '/to-post/tonight', '/downloads', '/sprints', '/learnings']);
+    assert.deepEqual(hrefs(panel(t, 'stage')[0]), ['/campaigns', '/drops']);
+    assert.deepEqual(hrefs(panel(t, 'atlas')[0]), ['/to-post/accounts', '/connect']);
+    for (const id of ['core', 'lens', 'studio', 'signal', 'stage', 'atlas']) assert.equal(panel(t, id)[1], 'media', `${id}: rows beside a column of art`);
     // a grey ceramic tile per row (Dumitru's patterns); the page you are on is marked
-    assert.deepEqual([...panel(t, 'radar')[0].matchAll(/data-art="([\w-]+)"/g)].map(m => m[1]), ['tile-07', 'tile-01', 'tile-08', 'tile-10']);
-    assert.match(panel(t, 'radar')[0], /<a class="d-item" href="\/radar\/patterns" data-img="1" aria-current="page"><b>Patterns<\/b>/);
+    assert.deepEqual([...panel(t, 'lens')[0].matchAll(/data-art="([\w-]+)"/g)].map(m => m[1]), ['tile-07', 'tile-01', 'tile-08', 'tile-10', 'tile-06']);
+    assert.match(panel(t, 'lens')[0], /<a class="d-item" href="\/radar\/patterns" data-img="1" aria-current="page"><b>Patterns<\/b>/);
   }
   assert.ok(!(await get('/login', '')).includes('id="dd"'), 'not on the login');
   const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
@@ -172,8 +187,8 @@ test('the live glow of the preview: one slot per panel, beside the words; loaded
   const t = await get('/radar', admin);
   const dd = t.match(/<div class="dd" id="dd">[\s\S]*?<main/)[0];
   // one slot in each panel: the column of tiles beside the rows
-  assert.equal((t.match(/data-glow/g) || []).length, 4, 'only in the preview');
-  assert.equal((dd.match(/<div class="d-media" data-glow aria-hidden="true">/g) || []).length, 4);
+  assert.equal((t.match(/data-glow/g) || []).length, 6, 'only in the preview');
+  assert.equal((dd.match(/<div class="d-media" data-glow aria-hidden="true">/g) || []).length, 6);
   assert.ok(!t.includes('fx/glow.js'), 'no page carries the glow: vetto-fx.js fetches it on the first approach');
   const fx = fs.readFileSync(path.join(ROOT, 'public', 'vetto-fx.js'), 'utf8');
   assert.match(fx, /matchMedia\('\(prefers-reduced-motion: reduce\), \(prefers-reduced-transparency: reduce\), \(max-width: 1023px\)'\)/, 'still pictures for reduced motion or transparency, and nothing under 1024 px');
@@ -192,7 +207,7 @@ test('the tiles: 13 grey ceramic tiles, one per row, neighbours never the same; 
   const t = await get('/radar', editor);
   const dd = t.match(/<div class="dd" id="dd">[\s\S]*?<main/)[0];
   const panels = [...dd.matchAll(/<div class="dd-panel p-media" id="p-(\w+)"[\s\S]*?(?=<div class="dd-panel|<main)/g)];
-  assert.equal(panels.length, 4);
+  assert.equal(panels.length, 6);
   const used = new Set();
   for (const [html, id] of panels) {
     const tiles = [...html.matchAll(/data-art="(tile-\d\d)" style="--art:url\(\/static\/brand\/art\/tiles\/(tile-\d\d)\.webp\?v=\w+\)"/g)];

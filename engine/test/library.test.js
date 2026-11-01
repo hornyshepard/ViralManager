@@ -103,9 +103,9 @@ test('with no library, the page says what it is and how to fill it', async () =>
   assert.match(text, /<details class="card" id="import" open>/, 'the admin\'s import is open');
   assert.match(text, /<form method="post" action="\/library\/import" enctype="multipart\/form-data"/);
   assert.doesNotMatch(text, /class="card ex"/);
-  // Under Ideas (ex Content units) in the menu, and a tab next to Productions.
-  assert.match(text, /<a class="nav-link on" href="\/units"/);
-  assert.match(text, /<a href="\/units"\s*>Ideas<\/a><a href="\/batches"\s*>Batches<\/a><a href="\/productions"\s*>Productions<\/a><a href="\/library" aria-current="page">Ads library<\/a>/);
+  // In Lens (decided 28 Oct; rebrand stage 3), the last of its tabs.
+  assert.match(text, /<a class="nav-link on" href="\/radar"/);
+  assert.match(text, /<a href="\/radar"\s*>Saves<\/a><a href="\/radar\/patterns"\s*>Patterns<\/a><a href="\/radar\/tensions"\s*>Feelings<\/a><a href="\/radar\/brands"\s*>Accounts<\/a><a href="\/library" aria-current="page">Ads library<\/a>/);
   assert.match(text, /<a href="\/library" aria-current="page">Ads library<\/a>/);
   // Anyone else is told who imports it.
   const ed = (await get('/library', editor)).text;

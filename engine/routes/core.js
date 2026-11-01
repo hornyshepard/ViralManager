@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
 import { one, all, today } from '../lib/db.js';
-import { html, page, pageHead, flash, localTime } from '../lib/html.js';
+import { html, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
 import { verifyLogin, sessionFor, sharedPasswordOn, setSession, clearSession, requireUser } from '../lib/auth.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as accounts from '../lib/tiktok-accounts.js';
@@ -219,6 +219,10 @@ function accountCard(a) {
   </section>`;
 }
 
+// A short address for each space (rebrand stage 3, 2 Nov 2026): it opens the space's first page. No old address changed.
+const SPACE_HOME = { core: '/brand', lens: '/radar', studio: '/units', signal: '/to-post/posted', stage: '/campaigns', atlas: '/to-post/accounts' };
+for (const [space, home] of Object.entries(SPACE_HOME)) core.get(`/${space}`, (req, res) => res.redirect(302, home));
+
 core.get('/connect', requireUser, (req, res) => {
   const list = tiktok.accounts();
   const real = list.some(a => a.mode === 'real');
@@ -228,6 +232,7 @@ core.get('/connect', requireUser, (req, res) => {
     ${flash(req)}
     ${wrongHost && modes.tiktok === 'real' ? html`<div class="flash bad">Open the app at <a href="${config.baseUrl}/connect">${config.baseUrl}</a>, not at the current address. Otherwise the app will not recognise you when TikTok sends you back.</div>` : ''}
     ${pageHead({ title: 'TikTok', lead: 'The TikTok accounts Vetto sends drafts to and reads posts from. Each keeps its own drafts, posts and numbers.' })}
+    ${tabs(ATLAS_TABS, req.path)}
     ${list.length ? list.map(accountCard) : html`<section class="card"><p>No account connected.</p></section>`}
     ${before.length ? html`<section class="card"><h2>Sent before accounts were kept</h2>
       <p class="small muted">These went to the account connected at the time. "Check the status" on a draft finds its account among the connected ones.</p>
