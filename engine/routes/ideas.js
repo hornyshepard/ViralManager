@@ -5,7 +5,7 @@
 // Mounted by routes/units.js, so server.js is untouched.
 import fs from 'node:fs';
 import { Router } from 'express';
-import { html, raw, page, flash, chip, info, working, tabs, UNIT_TABS } from '../lib/html.js';
+import { html, raw, page, flash, chip, info, working, tabs, unitTabs } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { limit } from '../lib/ratelimit.js';
 import { BRANDING } from '../lib/claude.js';
@@ -87,7 +87,7 @@ function ideasPage(req, res) {
     <header class="fb-head"><div class="fb-title"><h1>Ideas</h1>
       <button class="fb-i" type="button" popovertarget="tip-ideas" aria-label="What is an idea here?">i</button></div>
       <p class="fb-lede">Every save and what we made from it.</p></header>
-    ${tabs(UNIT_TABS, '/units')}
+    ${tabs(unitTabs(), '/units')}
     <nav class="seg" aria-label="Show">${ideas.FILTERS.map(([k, label]) => html`<a href="${href(k)}" ${k === filter ? raw('aria-current="page"') : ''}>${label} <span class="n">${counts[k]}</span></a>`)}</nav>
     ${list.length ? html`<ul class="fb-grid" id="ideas">${list.map(card)}</ul>`
     : html`<div class="card fb-empty" role="status"><h3>${e[0]}</h3><p>${e[1]}</p><a class="button" href="${e[2]}">${e[3]}</a></div>`}

@@ -9,7 +9,7 @@
 // The team adapts an example part by part (lib/parts.js): what it keeps of the original is the team's choice.
 import { Router } from 'express';
 import multer from 'multer';
-import { html, raw, page, pageHead, flash, localTime, tabs, UNIT_TABS } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import * as winning from '../lib/winning.js';
 import * as library from '../lib/library.js';
@@ -266,7 +266,7 @@ adsLibrary.get('/library', requireUser, (req, res) => {
   res.send(page(req, 'Ads library', html`${css}
     ${req.query.import === '1' ? '' : flash(req)}
     ${pageHead({ title: 'Ads library', lead: 'Winning ads from Spyglass: ads that ran long or reached many people. Click one to watch it here, then adapt it part by part or use it for a content unit.' })}
-    ${tabs(UNIT_TABS, req.path)}
+    ${tabs(unitTabs(), req.path)}
     ${unit ? html`<section class="card lib-unit">
       <div><span class="eyebrow">Pinning examples to</span><a class="lib-unit-name" href="/units/${unit.id}#pins">${unit.name}</a>
         <span class="small muted">${pinnedHere ? `${plural(pinnedHere, 'example')} pinned. Its next ad suggestions build on ${pinnedHere === 1 ? 'it' : 'them'} first.` : 'Nothing pinned yet. Its next ad suggestions build on what you pin first.'}</span></div>

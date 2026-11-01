@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import { Router } from 'express';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
-import { html, raw, page, pageHead, flash, chip, info, tabs, UNIT_TABS, face, icon, undoToast } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, chip, info, tabs, unitTabs, face, icon, undoToast } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as board from '../lib/board.js';
 import * as social from '../lib/social-accounts.js';
@@ -76,7 +76,7 @@ function frame(req, { tab, title, body, accs = board.accounts() }) {
   return page(req, title, html`${flash(req)}${assets()}
     ${pageHead({ title: 'Batch board', actions: html`<span class="pill bd-sync" data-sync data-keep role="status" aria-live="polite" hidden></span>`,
       lead: html`One tab per account, then where every unit is and a weekly calendar. A batch is one subject at one level of the funnel, made as three units. Everything you type saves on its own. ${info('bd-batch', 'What is a batch?', 'One subject at one level of the funnel (TOFU, MOFU or BOFU), with an angle, made as three units: P1, P2 and P3. Each unit has a type (why it is made), a format (the form it ships in), a tactic, its reference, script and final content.')}` })}
-    ${tabs(UNIT_TABS, req.path)}
+    ${tabs(unitTabs(), req.path)}
     <div class="bd-nav">
       <nav class="seg bd-tabs" aria-label="Accounts, status and the calendar">${accs.map(a => html`<a href="/batches/${a.id}" ${here(a.id)}><span>${a.name}</span><span class="n">${n.get(a.id) || 0}</span></a>`)}
         <a href="/batches/status" class="bd-caltab" ${here('status')}>${icon('check', 's16')}<span>Status</span></a>

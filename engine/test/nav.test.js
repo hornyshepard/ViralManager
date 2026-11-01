@@ -90,10 +90,10 @@ test('"+ Create": save a video, drop footage, download a video', async () => {
 test('the account menu holds the tests and the settings; Gates opens the panel for anyone but Dumitru', async () => {
   const acct = t => header(t).match(/<details class="menu acct">([\s\S]*?)<\/details>/)[1];
   const a = acct(await get('/radar', admin));
-  assert.deepEqual(hrefs(a), ['/sprints', '/gates', '/learnings', '/drops', '/connect', '/radar/shortcut', '/account', '/help', '/design', '/admin/users', '/admin/doctor']);
+  assert.deepEqual(hrefs(a), ['/sprints', '/gates', '/learnings', '/drops', '/connect', '/paid', '/radar/shortcut', '/account', '/help', '/design', '/admin/users', '/admin/doctor']);
   assert.match(a, /<form method="post" action="\/logout">/);
   const e = acct(await get('/radar', editor));
-  assert.deepEqual(hrefs(e), ['/sprints', '/gates/panel', '/learnings', '/drops', '/connect', '/radar/shortcut', '/account', '/help'], 'no design system or admin pages for Alina');
+  assert.deepEqual(hrefs(e), ['/sprints', '/gates/panel', '/learnings', '/drops', '/connect', '/paid', '/radar/shortcut', '/account', '/help'], 'no design system or admin pages for Alina');
   // on a test page, its link is current
   assert.match(acct(await get('/learnings', admin)), /<a href="\/learnings" aria-current="page">Learnings<\/a>/);
 });

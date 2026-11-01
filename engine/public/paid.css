@@ -1,0 +1,58 @@
+/* Paid ads (routes/paid.js): the portfolio's reads, each ad account, each ad with its numbers and the proposal for it.
+   Shared parts come from style.css (cards, pills, the table, the fields); this file only lays them out. A proposal is a
+   suggestion, so it sits on the tint; the numbers are plain figures in tabular digits, never a gradient. */
+.paid-off ul, .paid-steps { margin: var(--g2) 0; padding-left: var(--g3); }
+.paid-off li, .paid-steps li { margin: 0 0 var(--g1); }
+.paid-steps { text-align: left; max-width: var(--measure); margin-inline: auto; }
+
+.paid-reads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--g2) var(--g3); margin: var(--g2) 0; }
+.paid-reads dt, .paid-gloss dt { font: var(--t-12); color: var(--muted); }
+.paid-reads dd { margin: var(--g1) 0 0; font: var(--t-14); }
+.paid-reads ul, .paid-notes { margin: var(--g1) 0 0; padding-left: var(--g2); font: var(--t-14); color: var(--muted); }
+.paid-notes { margin: 0 0 var(--g2); }
+.paid-gloss { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--g2) var(--g3); margin: var(--g2) 0; }
+.paid-gloss dd { margin: 0; font: var(--t-14); }
+
+.paid-ccr { margin: 0 0 var(--g2); max-width: var(--measure); }
+.paid-ads { list-style: none; margin: 0; padding: 0; }
+.paid-ad { padding: var(--g3) 0; border-top: 1px solid var(--line); scroll-margin-top: calc(var(--bar-h) + var(--g2)); }
+.paid-ad:first-child { padding-top: var(--g1); border-top: 0; }
+.paid-ad-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--g1) var(--g2); }
+.paid-ad-head b { font: var(--t-16); font-weight: 500; }
+.paid-pills { display: flex; flex-wrap: wrap; gap: var(--g1); }
+
+.paid-nums { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--g2); margin: var(--g2) 0 0; }
+.paid-nums div { display: flex; flex-direction: column; min-width: 0; }
+.paid-nums dt { font: var(--t-12); color: var(--muted); }
+.paid-nums dd { margin: 0; font: var(--t-20); font-variant-numeric: tabular-nums; }
+.paid-nums dd.none { color: var(--muted); }
+.paid-missing { margin: var(--g1) 0 0; font: var(--t-12); color: var(--muted); }
+.paid-stage { margin: var(--g2) 0 0; max-width: var(--measure); }
+
+.paid-prop { margin: var(--g2) 0 0; padding: var(--g2); border-radius: var(--r); background: var(--tint); }
+.paid-prop p { margin: 0 0 var(--g1); max-width: var(--measure); }
+.paid-prop .pill { background: var(--surface); }   /* the suggestion's word on the suggestion's tint */
+.paid-none { margin: var(--g2) 0 0; font: var(--t-14); color: var(--muted); max-width: var(--measure); }
+.paid-choice { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--g1); }
+.paid-choice form { margin: 0; }
+.paid-why > summary, .paid-change > summary { margin: 0; }
+.paid-why > summary::before { display: none; }
+.paid-why[open] > form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--g1); margin-top: var(--g1); }
+.paid-note { font: var(--t-14); }
+.paid-chosen { margin: 0 0 var(--g1); }
+.paid-change[open] > .paid-choice { margin-top: var(--g1); }
+
+.paid-more { margin-top: var(--g1); }
+.paid-more > summary, .paid-cols > summary, .paid-help > summary { font: var(--t-14); color: var(--muted); }
+.paid-more p { margin: var(--g1) 0; }
+.paid-tbl th { width: 30%; color: var(--muted); }
+
+.paid-defaults { margin: var(--g2) 0; }
+.paid-def-row { display: grid; grid-template-columns: minmax(64px, 1fr) repeat(3, minmax(0, 3fr)); gap: var(--g2); align-items: end; margin: 0 0 var(--g2); }
+.paid-def-row b { padding-bottom: var(--g1); font-weight: 500; }
+
+@media (max-width: 767px) {
+  .paid-reads, .paid-gloss { grid-template-columns: 1fr; }
+  .paid-nums { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: var(--g2); }
+  .paid-def-row { grid-template-columns: 1fr; }
+}
