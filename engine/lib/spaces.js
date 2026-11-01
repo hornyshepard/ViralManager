@@ -36,7 +36,7 @@ const BY_SPACE = {
     'productions', 'concepts', 'character_swaps', 'footage', 'picture_jobs', 'method_manifests', 'method_qa', 'method_recipes', 'method_steps'],
   signal: ['manual_posts', 'metric_snapshots', 'piece_results', 'content_worked', 'daily_downloads', 'account_days', 'sprints',
     'campaign_lines', 'variants', 'assets', 'gate_votes', 'panel_members', 'panel_rounds', 'test_rules', 'decisions', 'skill_tests',
-    'skill_test_items', 'skill_test_votes'],
+    'skill_test_items', 'skill_test_votes', 'paid_ad_days', 'paid_choices'],
   stage: ['campaigns', 'campaign_steps', 'ad_suggestions', 'drops', 'reservations'],
   atlas: ['social_accounts', 'tiktok_accounts', 'social_account_picks'],
 };
@@ -54,7 +54,7 @@ const PAGES = {
   studio: ['/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
     '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting'], // /posting: the old address of /to-post
   signal: ['/to-post/posted', '/to-post/tonight', '/downloads', '/learnings', '/sprints', '/sprints/new', '/sprints/:id',
-    '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote'],
+    '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid'],
   stage: ['/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan'],
   atlas: ['/to-post/accounts', '/connect', '/account-plans'],
 };

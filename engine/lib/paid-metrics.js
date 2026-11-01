@@ -30,7 +30,7 @@ const MAP = {
   },
   tiktok: {
     REACH: 'awareness', TRAFFIC: 'traffic', VIDEO_VIEWS: 'engagement', ENGAGEMENT: 'engagement', COMMUNITY_INTERACTION: 'engagement',
-    LEAD_GENERATION: 'leads', CONVERSIONS: 'sales', PRODUCT_SALES: 'sales', APP_PROMOTION: 'app',
+    LEAD_GENERATION: 'leads', CONVERSIONS: 'sales', WEB_CONVERSIONS: 'sales', PRODUCT_SALES: 'sales', APP_PROMOTION: 'app',
   },
 };
 export const objectiveCode = raw => String(raw ?? '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');

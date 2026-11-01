@@ -25,6 +25,7 @@ test('objectives map at ingest: the platform value is kept, an unknown one is un
   assert.equal(m.canonicalObjective('meta', 'LINK_CLICKS'), 'traffic');
   assert.equal(m.canonicalObjective('meta', 'POST_ENGAGEMENT'), 'engagement');
   assert.equal(m.canonicalObjective('tiktok', 'COMMUNITY_INTERACTION'), 'engagement');
+  assert.equal(m.canonicalObjective('tiktok', 'WEB_CONVERSIONS'), 'sales', 'TikTok\'s Sales objective, which Smart+ also uses for clicks to a website');
   for (const [p, raw] of [['tiktok', 'APP_INSTALLS'], ['meta', 'MESSAGES'], ['tiktok', ''], ['tiktok', null], ['linkedin', 'LEAD_GENERATION'], ['meta', 'COMMUNITY_INTERACTION']]) {
     assert.equal(m.canonicalObjective(p, raw), m.UNMAPPED, `${p} ${raw}`);
   }
