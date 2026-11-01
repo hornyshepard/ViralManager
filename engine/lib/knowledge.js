@@ -1,5 +1,6 @@
-// The ADC knowledge base (github.com/hornyshepard/adc-knowledge-base): atomic Romanian notes on strategy,
-// insight, ideation, copy and channels, organised by skill. The Engine keeps a clone in data/knowledge,
+// The ADC knowledge base, English edition (github.com/hornyshepard/adc-knowledge-base-en, private; the Romanian
+// original is hornyshepard/adc-knowledge-base, same ids and links): atomic notes on strategy, insight, ideation, copy
+// and channels, organised by skill. The Engine keeps a clone in data/knowledge,
 // pulls it every 6 hours (it keeps growing), indexes the notes, and hands the relevant ones to Claude when it
 // writes concepts, adaptations, lines and scripts (a shortlist by word matching). Claude cites the ids it used (stored
 // with what it wrote), so every idea can be traced back to a note. The campaign room gets its notes per step: the ones
@@ -12,8 +13,8 @@ import { DATA_DIR } from './config.js';
 import { db, one, all, run, tx } from './db.js';
 import * as picker from './kb-pick.js';
 
-export const KB_REPO = process.env.ENGINE_KB_REPO || 'hornyshepard/adc-knowledge-base';
-export const KB_DIR = path.resolve(process.env.ENGINE_KB_DIR || path.join(DATA_DIR, 'knowledge', 'adc-knowledge-base'));
+export const KB_REPO = process.env.ENGINE_KB_REPO || 'hornyshepard/adc-knowledge-base-en';
+export const KB_DIR = path.resolve(process.env.ENGINE_KB_DIR || path.join(DATA_DIR, 'knowledge', path.basename(KB_REPO)));
 export const syncEnabled = () => process.env.ENGINE_KB_SYNC !== 'off';
 
 db.exec(`CREATE TABLE IF NOT EXISTS kb_notes (
@@ -26,6 +27,7 @@ const getS = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || n
 const setS = (k, v) => run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, v);
 
 // ---------------------------------------------------------------- parsing (the subset of YAML the base uses)
+// Both editions parse: the English headings first, the Romanian ones after, so ENGINE_KB_REPO can still point back.
 export function parseNote(text) {
   const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(text.replace(/\r\n/g, '\n'));
   if (!m) return null;
@@ -46,8 +48,8 @@ export function parseNote(text) {
     const s = new RegExp(`^## ${name}\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'm').exec(body);
     return s ? s[1].trim() : '';
   };
-  const idea = /^>\s*\*\*Ideea în o frază:\*\*\s*(.+)$/m.exec(body)?.[1]?.trim() || '';
-  return { meta, body, idea, application: section('Aplicare'), example: section('Exemplu') };
+  const idea = /^>\s*\*\*(?:The idea in one sentence|Ideea în o frază):\*\*\s*(.+)$/m.exec(body)?.[1]?.trim() || '';
+  return { meta, body, idea, application: section('Application') || section('Aplicare'), example: section('Example') || section('Exemplu') };
 }
 const clean = s => String(s).trim().replace(/^["']|["']$/g, '');
 
@@ -89,7 +91,11 @@ export function skills(dir = KB_DIR) {
 }
 
 // ---------------------------------------------------------------- sync with GitHub
+// The English edition is private: ENGINE_KB_TOKEN, a GitHub token that can only read it, goes as a header on each call,
+// so it is never written in the clone's config nor shown in an error.
 function git(args, cwd) {
+  const token = process.env.ENGINE_KB_TOKEN;
+  if (token) args = ['-c', `http.https://github.com/.extraheader=Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`, ...args];
   return new Promise((resolve, reject) => {
     execFile('git', args, { cwd, timeout: 120000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => {
       if (err) reject(new Error(String(stderr || err.message).trim().split('\n').pop().slice(0, 200)));
@@ -126,7 +132,7 @@ export function status() {
 // ---------------------------------------------------------------- choosing notes for a task
 const STOP = new Set('the and for with that this you are not but our your from what when how who why can will was were has have its into than then them they their there here about more most also only just very a an to of in on at by is it be or as de la si sa se un o pe cu din ca nu mai care este sunt fi ce cum cand prin pentru fara dar sau iar le lui ei al ale cel cea'.split(' '));
 const deaccent = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
-// Words cut to their first 6 letters, so Romanian endings still match: chatbot / chatbotul, poziționare / poziționarea.
+// Words cut to their first 6 letters, so endings still match: hook / hooks, chatbot / chatbotul.
 export const tokens = s => deaccent(s).toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length > 2 && !STOP.has(t)).map(t => t.slice(0, 6));
 
 // A shortlist per task, with a mix of skills (ideas, insight, copy, channel), not one book's worth of notes; the
@@ -203,8 +209,8 @@ export async function inspiration(purpose, query, { slots = PURPOSES[purpose], k
 
 // ---------------------------------------------------------------- the campaign room's steps
 // A campaign follows MAP-001, the agency's flow from the business problem to the pitch. Each step's notes are curated by
-// the base itself: the map's own section for the step, then the skills' routes for an AI agent ("Cum folosește un agent
-// AI acest skill" in 20-skills/<skill>/SKILL.md, numbered: route n is the n-th "Când ți se cere…" item). Steps the map
+// the base itself: the map's own section for the step, then the skills' routes for an AI agent ("How an AI agent uses
+// this skill" in 20-skills/<skill>/SKILL.md, numbered: route n is the n-th "When you are asked…" item). Steps the map
 // does not cover (paid ads, outdoor, merch, events, creators) come from the routes only. Read from the clone, so the
 // lists follow the base when it changes; the order is the base's (the map first, then each route as written).
 export const STEPS = {
@@ -241,7 +247,7 @@ function curate() {
   const routes = new Map();
   const routeOf = (skill, n) => {
     if (!routes.has(skill)) {
-      const items = sectionOf(read(path.join('20-skills', skill, 'SKILL.md')), /^## Cum folosește un agent AI/).split(/\n(?=\d+\.\s)/);
+      const items = sectionOf(read(path.join('20-skills', skill, 'SKILL.md')), /^## (How an AI agent uses|Cum folosește un agent AI)/).split(/\n(?=\d+\.\s)/);
       routes.set(skill, new Map(items.map(t => [Number(/^(\d+)\./.exec(t.trim())?.[1]), t])));
     }
     return routes.get(skill).get(n) || '';

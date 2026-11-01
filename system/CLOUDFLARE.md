@@ -98,6 +98,7 @@ A running container keeps the values it started with. After a `wrangler secret p
 | `ANTHROPIC_API_KEY` | own staging key | own production key | Claude. Without it, demo mode. |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | later | yes | Paid images and videos through Hypit. |
 | `REPLICATE_API_KEY` | later | yes | Character swap (Kling). |
+| `ENGINE_KB_TOKEN` | yes | yes | Reads the private ADC knowledge base, English edition (`hornyshepard/adc-knowledge-base-en`). A fine-grained GitHub token: that one repository, Contents read-only. Without it the 6-hour pull fails and the engine keeps the notes it has. |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | never | yes | Staging must never post to TikTok. |
 | `ENGINE_TIKTOK_ADS_TOKEN` | never | when the team says so | The TikTok Ads developer app's access token: the Launch buttons on the Ad plan page create, turn on and pause paid campaigns (system/TIKTOK-ADS.md section 10). Staging must never spend. |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | yes | yes | The R2 key for this environment's bucket only (R2 → Manage API tokens → Create User API Token, Object Read & Write). The container does not start without them. |
