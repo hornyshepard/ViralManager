@@ -19,6 +19,7 @@ import * as production from '../lib/production.js';
 import * as social from '../lib/social-accounts.js';
 import * as accountNumbers from '../lib/account-numbers.js';
 import * as plans from '../lib/account-plans.js';
+import * as log from '../lib/results-log.js';
 
 export const posting = Router();
 const back = (res, url, msg, bad = false) => {
@@ -221,7 +222,7 @@ const NUMBERS_DUE_H = 48;
 const hoursSince = s => (s ? (Date.now() - Date.parse(`${String(s).replace(' ', 'T')}${String(s).includes('Z') ? '' : 'Z'}`)) / 3.6e6 : null);
 const KIND = { generate: 'Video', upload: 'Video', variant: 'Variant', carousel: 'Carousel', static: 'Static' };
 const ROUTE_SHORT = { own: 'own material', ai: 'AI-made', original: 'on another creator\'s video' };
-const TABS = [['/to-post', 'To post'], ['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers']];
+const TABS = [['/to-post', 'To post'], ['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/campaigns', 'Campaigns']];
 const version = f => { try { return fs.statSync(path.join(ROOT, 'public', f)).mtimeMs.toString(36).replace('.', ''); } catch { return '0'; } };
 const initial = name => [...String(name || '?').trim()][0]?.toUpperCase() || '?';
 
@@ -598,7 +599,7 @@ function postedRow(x, acct, accountsById) {
   const numbers = m ? html`${posted.metricsText(m)}${m.likes !== null && m.likes !== undefined ? ` · ${Number(m.likes).toLocaleString('en')} likes` : ''}<span class="meta">${m.source.startsWith('typed') ? 'typed' : 'from TikTok'}, ${localTime(m.taken_at)}</span>`
     : html`<span class="${late ? 'warn-text' : 'muted'}">No numbers yet${h !== null ? ` · up ${Math.floor(h)} h` : ''}</span>`;
   const main = !x.url && x.manual_id ? html`<a class="button" href="#post-${key}" role="button" aria-controls="pkit-${key}" aria-expanded="false" data-act="open">Add link</a>`
-    : !m && typed ? html`<a class="button" href="/to-post/tonight#post-${key}">Add numbers</a>`
+    : !m && typed ? html`<a class="button" href="/to-post/tonight?open=${key}#post-${key}">Add numbers</a>`
     : x.url ? html`<a class="button" href="${x.url}" target="_blank" rel="noopener noreferrer">Open post</a>` : '';
   return html`<li class="q-row" id="post-${key}">
     <span class="q-pic">${p ? poster(p, f) : html`<span class="q-nopic" aria-hidden="true"></span>`}</span>
@@ -619,6 +620,7 @@ function postedRow(x, acct, accountsById) {
       ${x.manual_id ? html`<a class="q-menu-item" href="#post-${key}" data-open="post-${key}" data-focus="plink-${key}"><span class="av" aria-hidden="true">↗</span><span><b>${x.url ? 'Change the link' : 'Add the link'}</b><small>So its numbers can be found</small></span></a>` : ''}
       ${typed ? html`<a class="q-menu-item" href="#post-${key}" data-open="post-${key}" data-focus="pnum-${key}"><span class="av" aria-hidden="true">#</span><span><b>Type its numbers</b><small>From the app</small></span></a>` : ''}
       <a class="q-menu-item" href="/productions/${x.production_id}"><span class="av" aria-hidden="true">→</span><span><b>Open the piece</b><small>Its page, its versions</small></span></a>
+      <a class="q-menu-item" href="/campaigns/new?piece=${x.production_id}"><span class="av" aria-hidden="true">✦</span><span><b>Make a campaign from this</b><small>If it worked: you say so</small></span></a>
       ${x.manual_id ? html`<form method="post" action="/to-post/posts/${x.manual_id}/remove" onsubmit="return confirm('Not posted after all? The piece goes back to the queue.')"><button class="q-menu-item"><span class="av" aria-hidden="true">↺</span><span><b>Not posted</b><small>Back to the queue</small></span></button></form>` : ''}
     </div>
   </li>`;
@@ -669,10 +671,10 @@ posting.post('/to-post/posts/:postId/remove', requireUser, (req, res) => {
 // The accounts the pieces are posted on (lib/social-accounts.js): a name, a platform and an @handle, posted by hand or
 // linked to a TikTok connection from the TikTok page. Names can change at any time: the 3 new ones are provisional.
 const accountFields = (a = {}) => html`
-  <label>Name <input name="name" required maxlength="40" value="${a.name || ''}" placeholder="Meme"></label>
+  <label>Name <input name="name" required maxlength="40" value="${a.name || ''}" placeholder="Hongry Royalty"></label>
   <label>Handle <input name="handle" maxlength="31" value="${a.handle ? `@${a.handle}` : ''}" placeholder="@ (from the first post's link)"></label>
   <label>Posts a day <input name="daily_target" inputmode="numeric" maxlength="2" value="${a.daily_target ?? ''}" placeholder="e.g. 2"></label>
-  <label>App Store code (ct) <input name="ct" maxlength="40" value="${a.ct || ''}" placeholder="e.g. meme"></label>
+  <label>App Store code (ct) <input name="ct" maxlength="40" value="${a.ct || ''}" placeholder="e.g. hongry"></label>
   <label class="check span2"><input type="hidden" name="provisional" value="0"><input type="checkbox" name="provisional" value="1" ${a.provisional ? raw('checked') : ''}> The name is provisional: not chosen yet</label>`;
 
 posting.get('/to-post/accounts', requireUser, (req, res) => {
@@ -693,7 +695,7 @@ posting.get('/to-post/accounts', requireUser, (req, res) => {
               <form method="post" action="/to-post/accounts/${a.id}" class="grid-form">${accountFields(a)}${a.platform === 'tiktok' ? apiSelect(a) : ''}
                 <div class="form-actions span2"><button class="primary">Save</button></div></form></details>
             <form method="post" action="/to-post/accounts/${a.id}/${a.archived_at ? 'restore' : 'archive'}" ${a.archived_at ? '' : raw(`onsubmit="return confirm('Archive this account? Its pieces and posts keep its name; it leaves the choices.')"`)}><button class="link small">${a.archived_at ? 'Restore' : 'Archive'}</button></form></td></tr>`)}
-      </tbody></table></div>` : html`<div class="empty"><p><b>No account yet.</b></p><p>Add the accounts of the test below (FeedMe, Dublura, Meme, Alina), or run <code>node scripts/add-test-accounts.js --dry-run</code>.</p></div>`}
+      </tbody></table></div>` : html`<div class="empty"><p><b>No account yet.</b></p><p>Add the accounts of the test below (FMPT2, Fred Mey (PS2), Frank May (Real), Hongry Royalty), or run <code>node scripts/add-test-accounts.js --dry-run</code>.</p></div>`}
     </section>
     <section class="card" id="add"><h2>Add an account</h2>
       <form method="post" action="/to-post/accounts" class="grid-form">
@@ -731,46 +733,87 @@ const shelve = act => (req, res) => {
 posting.post('/to-post/accounts/:id/archive', requireUser, shelve('archive'));
 posting.post('/to-post/accounts/:id/restore', requireUser, shelve('restore'));
 
-// ---------------------------------------------------------------- Numbers: tonight's numbers
-// The evening's numbers in one screen and one Save (the plan of 8 Oct: "seara, 21:00, 2 minutes"), the Numbers tab of
-// Posting: Views, Likes and Shares of each post whose numbers are typed (made by hand, or with no TikTok connection),
-// then Followers, Link clicks and Vouchers of each account for the day, then the FeedMe app's downloads of the day
-// (lib/downloads.js; its other numbers stay as they were). Under it, the month's downloads in one line.
+// ---------------------------------------------------------------- Numbers: the daily results log
+// The day's results in one screen and one Save (the plan of 8 Oct: "seara, 21:00, 2 minutes"; the 2-minute log of
+// 20 Oct, lib/results-log.js), the Numbers tab of Posting. On top, a post made outside Vetto is added with its link
+// (its own small form). Then the one form: Views, Likes, Comments, Shares and Saves of each post whose numbers are typed
+// (made by hand or outside Vetto, or with no TikTok connection), the ones due at about 24 h first and the others folded;
+// then Followers, Link clicks and Vouchers of each account for the day; then the FeedMe app's downloads and vouchers
+// used that day (lib/downloads.js; its other numbers stay as they were). Under it, the month's downloads in one line.
 // Last numbers stay in grey in the fields. An empty field is unknown, never 0, and saves nothing. One number that cannot
 // be read saves nothing at all, and the page keeps what was typed.
-const POST_FIELDS = { views: 'Views', likes: 'Likes', shares: 'Shares' };
+const POST_FIELDS = posted.NUMBERS;
 // What each account number counts, said next to it.
 const ACCOUNT_SAYS = { followers: 'total', link_clicks: 'today', vouchers: 'today' };
 const fmt = v => (v === null || v === undefined ? '' : Number(v).toLocaleString('en'));
-const typedPosts = () => { const api = Boolean(tiktok.account()); return posted.recent().filter(x => x.manual_id || !api); };
 const postKey = x => `post-${x.production_id}-${x.platform}-`;
+// The posts in three groups: due now (open), posted in the last hours (folded: due tomorrow), typed already (folded).
+const POST_GROUPS = [
+  ['due', 'Due: about 24 h old', ''],
+  ['early', 'Posted in the last 18 h', 'due tomorrow, at about 24 h'],
+  ['done', 'Typed at about 24 h', 'update them when you like'],
+];
 const weekday = day => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 // The downloads typed for the last day before `day`, for the grey hint.
 const downloadsBefore = day => downloads.list().find(r => r.day < day) || null;
 
-function tonightPage(req, { values = {}, error = '' } = {}) {
+// A post made outside Vetto, added with its link (lib/results-log.js addPost): its own small form, above the numbers.
+// Folded until it is asked for (?add=1) or an add failed; then it keeps what was typed.
+function addCard({ values = {}, error = '', open = false } = {}) {
+  const v = k => (values[k] === undefined || values[k] === null ? '' : String(values[k]));
+  const t = todayIs();
+  const accs = social.list();
+  const pieces = log.pieces();
+  const formats = log.formats();
+  return html`<details class="card add n-add" id="add" ${error || open ? raw('open') : ''}>
+    <summary>Add a post made outside Vetto <span class="muted">its link, account, hook and format</span></summary>
+    ${error ? html`<div class="flash bad" role="alert">${error} Nothing was added.</div>` : ''}
+    <form method="post" action="/to-post/tonight/post" class="grid-form n-add-form">
+      <label class="span2">Link <input name="url" inputmode="url" required maxlength="500" value="${v('url')}" placeholder="https://www.tiktok.com/@…/video/… or instagram.com/reel/…"></label>
+      ${accs.length ? html`<label>Account <select name="account">${accountOptions(accs, social.get(v('account')))}</select></label>` : ''}
+      <label>Posted on <input type="date" name="day" value="${v('day') || t}" max="${t}"></label>
+      <label class="span2">Hook <input name="hook" maxlength="150" value="${v('hook')}" placeholder="The first words, on screen or said"></label>
+      <label>Format <input name="format" maxlength="60" list="n-formats" value="${v('format')}" placeholder="e.g. POV, skit, meme">${formats.length ? html`<datalist id="n-formats">${formats.map(f => html`<option value="${f}"></option>`)}</datalist>` : ''}</label>
+      <label>From a save <select name="save"><option value="">–</option>${log.saves().map(s => html`<option value="${s.id}" ${String(s.id) === v('save') ? raw('selected') : ''}>#${s.id} ${s.author_name || s.title || 'Radar save'}</option>`)}</select></label>
+      ${pieces.length ? html`<label class="span2">Or it is a Vetto piece <select name="piece"><option value="">No: made outside Vetto</option>${pieces.map(p => html`<option value="${p.id}" ${String(p.id) === v('piece') ? raw('selected') : ''}>#${p.id} ${p.title || 'Untitled'}</option>`)}</select></label>` : ''}
+      <div class="form-actions span2"><button>Add the post</button></div>
+    </form>
+    <p class="small muted">A TikTok link carries its account and its time; for Instagram, pick the account and the day. Its numbers are typed below once it is about 24 h old.</p>
+  </details>`;
+}
+
+// One post's card: its picture, name, account and age, and its five numbers, the last known ones in grey.
+function postCard(x, field) {
+  const m = x.numbers;
+  const known = posted.lastKnown(x.production_id, x.platform);
+  const a = social.get(x.account_id);
+  const p = production.get(x.production_id);
+  const age = x.hours === null ? localTime(x.posted_at) : x.hours < 48 ? `${x.hours} h ago` : `${Math.floor(x.hours / 24)} days ago`;
+  return html`<fieldset class="card n-card n-post" id="post-${x.production_id}-${x.platform}"><legend class="sr-only">#${x.production_id} ${x.title || 'Untitled'}</legend>
+    <span class="n-who"><span class="q-pic n-pic">${p ? poster(p, filesOf(p)) : ''}</span><span><b title="${x.title || 'Untitled'}"><span class="q-id">#${x.production_id}</span> ${x.title || 'Untitled'}</b>
+    <span class="n-meta">${[a?.name, posted.PLATFORMS[x.platform], `posted ${age}`, m ? `${m.source.startsWith('typed') ? 'typed' : 'read'} ${localTime(m.taken_at)}` : 'no numbers yet'].filter(Boolean).join(' · ')}</span></span></span>
+    ${Object.entries(POST_FIELDS).map(([k, label]) => field(`${postKey(x)}${k}`, label, fmt(known?.[k])))}</fieldset>`;
+}
+
+function tonightPage(req, { values = {}, error = '', open = '', add = {} } = {}) {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(String(values.day || '')) ? values.day : todayIs();
-  const posts = typedPosts();
+  const posts = log.posts();
   const accs = social.list();
   const val = (k, fallback = '') => (values[k] !== undefined ? values[k] : fallback);
   const field = (name, label, hint, value = '', says = '') => html`<label class="n-field"><span>${label}${says ? html` <small>${says}</small>` : ''}</span><input name="${name}" inputmode="numeric" maxlength="12" value="${val(name, value)}" placeholder="${hint || '–'}"></label>`;
+  const typedIn = x => Object.keys(POST_FIELDS).some(k => String(values[`${postKey(x)}${k}`] ?? '').trim() !== '');
+  const groups = POST_GROUPS.map(([state, title, sub]) => ({ state, title, sub, items: posts.filter(x => x.state === state) })).filter(g => g.items.length);
   const dl = downloads.get(day);
   const dlBefore = downloadsBefore(day);
   return postingPage(req, '/to-post/tonight', html`${error ? html`<div class="flash bad" role="alert">${error}</div>` : ''}
+    ${addCard({ ...add, open: add.open || req.query.add === '1' })}
     <form method="post" action="/to-post/tonight" class="n-form">
       <div class="n-head"><h2>${day === todayIs() ? 'Tonight · ' : ''}${weekday(day)}</h2>
         <label class="n-day">Day <input type="date" name="day" value="${day}" max="${todayIs()}"></label></div>
-      ${posts.length ? html`<h3 class="n-sub">Posts made by hand</h3>
-        ${posts.map(x => {
-          const m = x.numbers;
-          const known = posted.lastKnown(x.production_id, x.platform);
-          const a = social.get(x.account_id);
-          const p = production.get(x.production_id);
-          return html`<fieldset class="card n-card" id="post-${x.production_id}-${x.platform}"><legend class="sr-only">#${x.production_id} ${x.title || 'Untitled'}</legend>
-            <span class="n-who"><span class="q-pic n-pic">${p ? poster(p, filesOf(p)) : ''}</span><span><b title="${x.title || 'Untitled'}"><span class="q-id">#${x.production_id}</span> ${x.title || 'Untitled'}</b>
-            <span class="n-meta">${[a?.name, posted.PLATFORMS[x.platform], `posted ${localTime(x.posted_at)}`, m ? `typed ${localTime(m.taken_at)}` : 'no numbers yet'].filter(Boolean).join(' · ')}</span></span></span>
-            ${Object.entries(POST_FIELDS).map(([k, label]) => field(`${postKey(x)}${k}`, label, fmt(known?.[k])))}</fieldset>`;
-        })}` : ''}
+      ${posts.length && !groups.some(g => g.state === 'due') ? html`<p class="small muted n-none">No post is due now: each has its numbers at about 24 h, or is not a day old yet.</p>` : ''}
+      ${groups.map(g => (g.state === 'due' ? html`<h3 class="n-sub">${g.title} · ${g.items.length}</h3>${g.items.map(x => postCard(x, field))}`
+    : html`<details class="n-more" ${g.items.some(x => typedIn(x) || `${x.production_id}-${x.platform}` === open) ? raw('open') : ''}><summary class="n-sub">${g.title} · ${g.items.length} <small>${g.sub}</small></summary>
+        ${g.items.map(x => postCard(x, field))}</details>`))}
       <h3 class="n-sub">Accounts</h3>
       ${accs.length ? accs.map(a => {
         const now = accountNumbers.get(a.id, day);
@@ -783,21 +826,34 @@ function tonightPage(req, { values = {}, error = '' } = {}) {
       <fieldset class="card n-card n-app"><legend class="sr-only">FeedMe app</legend>
         <span class="n-who"><span class="av" aria-hidden="true">↓</span><span><b>FeedMe app</b>
         <span class="n-meta">${dl ? `typed ${localTime(dl.entered_at)}` : 'from App Store Connect or FeedMe\'s data'}</span></span></span>
-        ${field('app_downloads', 'Downloads', fmt(dlBefore?.downloads), dl?.downloads ?? '', 'today')}</fieldset>
+        ${field('app_downloads', 'Downloads', fmt(dlBefore?.downloads), dl?.downloads ?? '', 'today')}
+        ${field('app_vouchers', 'Vouchers used', fmt(dlBefore?.vouchers), dl?.vouchers ?? '', 'today')}</fieldset>
       <div class="n-foot"><span class="small muted">Only fill in what you know. Empty is not 0.</span><button class="primary">Save tonight's numbers</button></div>
     </form>
-    ${downloadsLine()}`, { lead: ledeOf('Tonight\'s numbers, in one go, at 21:00.', 'From each app: the posts made by hand, then each account, then the app\'s downloads. Grey is the last number typed. A day typed again replaces that day.'), counts: tabCounts(posted.toPost(), posted.recent()) });
+    ${downloadsLine()}`, { lead: ledeOf('The day\'s results, in one go: about 2 minutes, at 21:00.', 'Add the posts made outside Vetto, then from each app: each post\'s numbers at about 24 h, each account, the app\'s downloads and vouchers. Grey is the last number typed. A day typed again replaces that day.'), counts: tabCounts(posted.toPost(), posted.recent()) });
 }
 
-posting.get('/to-post/tonight', requireUser, (req, res) => res.send(tonightPage(req, { values: { day: req.query.day } })));
+posting.get('/to-post/tonight', requireUser, (req, res) => res.send(tonightPage(req, { values: { day: req.query.day }, open: String(req.query.open || '') })));
+
+// A post made outside Vetto (or a Vetto piece's post), added from the log. Back on its card; a failure keeps what was typed.
+posting.post('/to-post/tonight/post', requireUser, async (req, res) => {
+  try {
+    const r = await log.addPost(req.body || {}, { userId: req.user.id });
+    const key = `${r.productionId}-${r.platform}`;
+    const where = r.account ? `${r.account.name} (${posted.PLATFORMS[r.platform]})` : posted.PLATFORMS[r.platform];
+    const then = !r.postedAt ? ' Its numbers come from TikTok.' : log.stateOf({ posted_at: r.postedAt }) === 'early' ? ' Its numbers are due at about 24 h.' : ' Type its numbers below.';
+    back(res, `/to-post/tonight?open=${key}#post-${key}`, `#${r.productionId} is in, on ${where}${r.postedAt ? `, posted ${localTime(r.postedAt)}` : ''}.${r.note ? ` ${r.note}` : ''}${then}`);
+  } catch (e) { res.status(400).send(tonightPage(req, { add: { values: req.body || {}, error: e.message } })); }
+});
 
 posting.post('/to-post/tonight', requireUser, (req, res) => {
   const body = req.body || {};
   const day = String(body.day || todayIs());
   try {
     const result = tx(() => {
-      let posts = 0, accs = 0, app = 0;
-      for (const x of typedPosts()) {
+      let posts = 0, accs = 0;
+      const app = [];
+      for (const x of log.posts()) {
         const n = Object.fromEntries(Object.keys(POST_FIELDS).map(k => [k, body[`${postKey(x)}${k}`]]));
         if (posted.typeNumbers(x.production_id, x.platform, n)) posts++;
       }
@@ -810,17 +866,20 @@ posting.post('/to-post/tonight', requireUser, (req, res) => {
         accountNumbers.save(a.id, day, n, req.user.id);
         accs++;
       }
-      // The day's downloads: typed here, the day's other numbers (visits, sign-ups, vouchers used, the note) kept.
-      // Empty leaves the day as it is; a day is removed on Downloads.
-      if (String(body.app_downloads ?? '').trim() !== '') {
+      // The day's downloads and vouchers used: typed here, the day's other numbers (visits, sign-ups, the note) kept.
+      // Empty leaves that number as it is; a day is removed on Downloads.
+      const typed = k => String(body[k] ?? '').trim() !== '';
+      if (typed('app_downloads') || typed('app_vouchers')) {
         const prev = downloads.get(day) || {};
         const keep = k => (prev[k] === null || prev[k] === undefined ? '' : String(prev[k]));
-        downloads.save({ day, downloads: body.app_downloads, store_visits: keep('store_visits'), signups: keep('signups'), vouchers: keep('vouchers'), source: prev.source || '', note: prev.note || '' }, req.user.id);
-        app = 1;
+        downloads.save({ day, downloads: typed('app_downloads') ? body.app_downloads : keep('downloads'), store_visits: keep('store_visits'), signups: keep('signups'),
+          vouchers: typed('app_vouchers') ? body.app_vouchers : keep('vouchers'), source: prev.source || '', note: prev.note || '' }, req.user.id);
+        if (typed('app_downloads')) app.push('the downloads');
+        if (typed('app_vouchers')) app.push('the vouchers used');
       }
       return { posts, accs, app };
     });
-    const said = [result.posts && `${result.posts} ${result.posts === 1 ? 'post' : 'posts'}`, result.accs && `${result.accs} ${result.accs === 1 ? 'account' : 'accounts'}`, result.app && 'the downloads'].filter(Boolean);
+    const said = [result.posts && `${result.posts} ${result.posts === 1 ? 'post' : 'posts'}`, result.accs && `${result.accs} ${result.accs === 1 ? 'account' : 'accounts'}`, ...result.app].filter(Boolean);
     const list = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0];
     back(res, `/to-post/tonight?day=${encodeURIComponent(day)}`, said.length ? `Saved: ${list}.` : 'Nothing typed, so nothing saved.', !said.length);
   } catch (e) { res.status(400).send(tonightPage(req, { values: body, error: `${e.message} Nothing was saved; fix it and save again.` })); }

@@ -1,0 +1,161 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: medium
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:
+- [strong precedent] Voice: lowercase, short, dry. YES: "the fridge is lying" NO: "Discover amazing food!"
+- [experiment] Hook length: at most 8 words.
+- [open] Offer: vouchers: a €5, €10 or €15 voucher at sign-up.
+- [strong precedent] ICP: students and young workers in Amsterdam who order with friends.
+
+CONFIRMED OFFER FACTS (the only deals and features a campaign states as facts; nothing else is claimed: no delivery time, no price, no other deal):
+- The sign-up voucher: €5, €10 or €15, depending on the ad. It appears as soon as someone creates an account in the app and can be activated at once. Each piece names only its own value, never "up to"; no minimum order or end date is claimed.
+- Group ordering: everyone in the group swipes, and the group gets one order.
+- Recommendations that adapt to you over time.
+- FeedMe is in the Netherlands.
+
+WHAT OUR POSTS SAY SO FAR, BY FORMAT (organic signal, not proof):
+- post format = POV: share rate 1.20% over 3 posts (12,000 views)
+
+RECENT TEAM CHOICES (follow their direction; these are preferences, not rules):
+- What they said no to, and why: No to "Route B: the fridge confession" (a campaign route): too much like an ad.
+
+TODAY: 2026-10-26. FeedMe app downloads, 2026-10-01 to 2026-10-31: 240 of 1,500 typed so far.
+The team: Dumitru and Alina. They decide every step and can veto any of it.
+
+THE CAMPAIGN SO FAR
+A campaign is built only on content that already performed: it extends what worked, never the reverse.
+PROOF, the posted piece(s) the team marked "it worked" by hand:
+#41 "nobody picks dinner in this flat". Hongry Royalty (TikTok), posted 20 Oct 2026: 12,400 views · 900 likes · 40 comments · 210 shares · 80 saves (shares 1.69% of views).
+Format: POV.
+The team marked it "it worked" (Alina, 26 Oct 2026): the line, the format. Their note: "people tagged their flatmates".
+
+STEP 1. PROOF (approved by Alina):
+- What worked: Line: "nobody picks dinner" (210 shares)
+
+STEP 2. OBJECTIVE (a draft, not approved yet):
+- KPI: downloads
+
+NOW: STEP 6 OF 8, CAMPAIGN IDEA. PART 1 OF 2: DIVERGE.
+Write 12 campaign ideas, two from each lens: insight, cultural moment, product truth, common enemy, community, stunt. Every idea extends the winner (it keeps what worked) and serves the brief's single message. Ideas, not executions: one or two sentences each. Go wide: the critic comes next, so a strange idea is welcome here.
+
+ADVERTISING KNOWLEDGE BASE (a shortlist of notes; most will not fit this task):
+[adc-101] The specific beats the general :: One concrete detail sells more than an adjective. :: Apply: Name one object the viewer owns.
+[adc-202] Open a loop :: A question the viewer needs closed. :: Apply: Ask in the first second, answer in the last.
+Pick the few notes that genuinely make the ideas sharper (insight, structure, copy) and ignore the rest. Do not name the theory in a hook. List the ids you actually used in kb_refs; an empty list is fine.
+
+THE TEAM'S NOTE FOR THIS STEP: "stranger"
+Do what it asks, even when it goes against the defaults above; if it carries a risk, name it in one line in "risk". Never refuse it and never swap in another direction.
+
+Return a JSON object with keys: ideas (array of 12 objects {lens: one of insight, cultural moment, product truth, common enemy, community, stunt; title: at most 6 words; idea; extends: what it keeps from the winner}), kb_refs (array of the knowledge-base ids you actually used).
+=== result ===
+{
+  "ideas": [
+    {
+      "lens": "insight",
+      "title": "The flat meeting",
+      "idea": "Minutes of a flat meeting where nobody picks.",
+      "extends": "the line"
+    },
+    {
+      "lens": "stunt",
+      "title": "Swipe night",
+      "idea": "One night, one flat, one swipe.",
+      "extends": "the flat"
+    },
+    {
+      "lens": "insight",
+      "title": "x",
+      "idea": "an idea with an unknown lens",
+      "extends": ""
+    }
+  ],
+  "kb_refs": [
+    "adc-202"
+  ]
+}
+=== demo result ===
+{
+  "ideas": [
+    {
+      "lens": "insight",
+      "title": "[demo] Idea 1",
+      "idea": "[demo] A insight idea that keeps what worked in \"nobody picks dinner in this flat\".",
+      "extends": "[demo] keeps the hook's tension"
+    },
+    {
+      "lens": "cultural moment",
+      "title": "[demo] Idea 2",
+      "idea": "[demo] A cultural moment idea that keeps what worked in \"nobody picks dinner in this flat\".",
+      "extends": "[demo] keeps the hook's tension"
+    },
+    {
+      "lens": "product truth",
+      "title": "[demo] Idea 3",
+      "idea": "[demo] A product truth idea that keeps what worked in \"nobody picks dinner in this flat\".",
+      "extends": "[demo] keeps the hook's tension"
+    },
+    {
+      "lens": "common enemy",
+      "title": "[demo] Idea 4",
+      "idea": "[demo] A common enemy idea that keeps what worked in \"nobody picks dinner in this flat\".",
+      "extends": "[demo] keeps the hook's tension"
+    },
+    {
+      "lens": "community",
+      "title": "[demo] Idea 5",
+      "idea": "[demo] A community idea that keeps what worked in \"nobody picks dinner in this flat\".",
+      "extends": "[demo] keeps the hook's tension"
+    },
+    {
+      "lens": "stunt",
+      "title": "[demo] Idea 6",
+      "idea": "[demo] A stunt idea that keeps what worked in \"nobody picks dinner in this flat\".",
+      "extends": "[demo] keeps the hook's tension"
+    },
+    {
+      "lens": "insight",
+      "title": "[demo] Idea 7",
+      "idea": "[demo] A insight idea that keeps what worked in \"nobody picks dinner in this flat\".",
+      "extends": "[demo] keeps the hook's tension"
+    },
+    {
+      "lens": "cultural moment",
+      "title": "[demo] Idea 8",
+      "idea": "[demo] A cultural moment idea that keeps what worked in \"nobody picks dinner in this flat\".",
+      "extends": "[demo] keeps the hook's tension"
+    },
+    {
+      "lens": "product truth",
+      "title": "[demo] Idea 9",
+      "idea": "[demo] A product truth idea that keeps what worked in \"nobody picks dinner in this flat\".",
+      "extends": "[demo] keeps the hook's tension"
+    },
+    {
+      "lens": "common enemy",
+      "title": "[demo] Idea 10",
+      "idea": "[demo] A common enemy idea that keeps what worked in \"nobody picks dinner in this flat\".",
+      "extends": "[demo] keeps the hook's tension"
+    },
+    {
+      "lens": "community",
+      "title": "[demo] Idea 11",
+      "idea": "[demo] A community idea that keeps what worked in \"nobody picks dinner in this flat\".",
+      "extends": "[demo] keeps the hook's tension"
+    },
+    {
+      "lens": "stunt",
+      "title": "[demo] Idea 12",
+      "idea": "[demo] A stunt idea that keeps what worked in \"nobody picks dinner in this flat\".",
+      "extends": "[demo] keeps the hook's tension"
+    }
+  ],
+  "kb_refs": [
+    "adc-101"
+  ]
+}

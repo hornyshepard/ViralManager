@@ -16,6 +16,7 @@ import * as adapt from './adapt.js';
 import * as remix from './remix.js';
 import * as batch from './batch.js';
 import * as swaptest from './swaptest.js';
+import * as campaigns from './campaigns.js';
 
 const log = (...a) => console.log('[job]', ...a);
 
@@ -183,13 +184,13 @@ function sprintRadar(sprint) {
 // with `skills`: the slip-box (playbook) and the ADC notes (kb). Everything else stays the same on both sides:
 // the rulebook, the sprint, the Radar saves, the test evidence and the team's recent choices.
 export const FULL = { playbook: true, kb: true };
-export function sprintInputs(sprint, { purpose = 'concepts', parent = null, skills = FULL } = {}) {
+export async function sprintInputs(sprint, { purpose = 'concepts', parent = null, skills = FULL } = {}) {
   const tension = sprint.tension_id ? one('SELECT * FROM tensions WHERE id = ?', sprint.tension_id) : null;
   const angles = json(sprint.angles, []);
   const query = [sprint.core_message, sprint.hypothesis, angles.join(' '), tension?.label, tension?.summary, parent?.hook].join(' ');
   return {
     sprint, rules: currentRules(sprint.id), angles, brand: brandText(), sections: brandSections(), radar: sprintRadar(sprint), parent,
-    kbNotes: skills.kb ? kb.inspiration(purpose === 'lines' ? 'lines' : 'concepts', query) : [],
+    kbNotes: skills.kb ? await kb.inspiration(purpose === 'lines' ? 'lines' : 'concepts', query) : [],
     playbook: skills.playbook, learnings: learningsText(), teamChoices: teamChoices(),
   };
 }
@@ -238,7 +239,7 @@ export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
   const sprint = one('SELECT * FROM sprints WHERE id = ?', sprintId);
   try {
     const parent = parentId ? one('SELECT * FROM concepts WHERE id = ?', parentId) : null;
-    const inputs = sprintInputs(sprint, { parent });
+    const inputs = await sprintInputs(sprint, { parent });
     const task = parent ? 'iterate' : 'concepts';
     const list = await trace.context(traceFor(task, inputs, { arm: 'full' }), async () => {
       const out = await claude.generateConcepts({ ...inputs, count });
@@ -271,7 +272,7 @@ export async function script(conceptId, duration) {
   try {
     const concept = one('SELECT * FROM concepts WHERE id = ?', conceptId);
     const sprint = one('SELECT * FROM sprints WHERE id = ?', concept.sprint_id);
-    const kbNotes = kb.inspiration('script', [concept.hook, concept.angle, concept.mechanism, concept.format, sprint?.core_message].join(' '));
+    const kbNotes = await kb.inspiration('script', [concept.hook, concept.angle, concept.mechanism, concept.format, sprint?.core_message].join(' '));
     const s = await trace.context(traceFor('script', { sprint, kbNotes, playbook: true }, { arm: 'full', ref_id: conceptId }), async () => {
       const out = await claude.writeScript({ concept, brand: brandText(), duration, kbNotes });
       trace.finish({ kb_cited: out.kb_refs, items: out.beats.length });
@@ -288,7 +289,7 @@ export async function script(conceptId, duration) {
 export async function lines(sprintId, { count = 12 } = {}) {
   const sprint = one('SELECT * FROM sprints WHERE id = ?', sprintId);
   try {
-    const inputs = sprintInputs(sprint, { purpose: 'lines' });
+    const inputs = await sprintInputs(sprint, { purpose: 'lines' });
     const list = await trace.context(traceFor('lines', inputs, { arm: 'full' }), async () => {
       const out = await claude.writeLines({ ...inputs, count });
       trace.finish({ kb_cited: cited(out), items: out.length });
@@ -312,7 +313,8 @@ export async function lines(sprintId, { count = 12 } = {}) {
 }
 
 // Jobs live in memory, so a restart interrupts them. On startup: Radar analyses are queued again,
-// tension runs, concept generation, scripts and campaign lines are marked as interrupted so their buttons work again.
+// tension runs, concept generation, scripts, campaign lines and the campaign room's steps are marked as interrupted so
+// their buttons work again.
 export function recoverInterrupted() {
   const radar = all(`SELECT id FROM radar_items WHERE analysis_status = 'pending'`);
   const t = run(`UPDATE tension_runs SET status = 'error', error = 'Interrupted by a restart. Run it again.' WHERE status = 'pending'`).changes;
@@ -322,6 +324,7 @@ export function recoverInterrupted() {
   production.recover();
   batch.recover();
   const adapted = adapt.recover() + remix.recover();
+  campaigns.recover();
   for (const r of radar) spawn(analyzeRadar(r.id));
   // A new save analysed just before the restart, whose remixes had not started: they start now (still once).
   for (const id of remix.autoPending()) spawn(remix.auto(id));
@@ -329,5 +332,8 @@ export function recoverInterrupted() {
   return { radar: radar.length, tensions: Number(t), concepts: Number(c), adapt: adapted };
 }
 
-// Fire-and-forget with error capture; returns the promise so tests can await it.
-export const spawn = p => p.catch(e => log('unhandled', e));
+// Fire-and-forget with error capture; returns the promise so tests can await it. The count tells the Cloudflare
+// Worker that work is still running, so the container does not sleep under it (lib/health.js).
+let running = 0;
+export const inFlight = () => running;
+export const spawn = p => { running++; return p.catch(e => log('unhandled', e)).finally(() => { running--; }); };

@@ -34,6 +34,8 @@ import { LOOKS, GROUPS, BACKGROUNDS, pickerLooks, pieceLook, isLook, look as loo
 // vetto-production: the "Before you pay" hints. vetto-flow: the content method on this page (recipe, review grid,
 // retries line); free, and it blocks nothing.
 import { beforePayingView, recipeCard, qaGridCard, retriesLine } from './method.js';
+import * as taste from '../lib/taste.js';
+import { askWhy } from './taste.js';
 
 export const productions = Router();
 // Back to a page with a message; a #part of the address stays after the message.
@@ -655,20 +657,23 @@ productions.post('/productions/:id/generate', requireUser, requireAdmin, require
 // on the pictures that were seen; "Redo these pictures" pays for new pictures, which wait for a yes again. JSON for a
 // fetch (as POST /productions/:id/look), else back to the page.
 const wantsJson = req => req.xhr || /application\/json/.test(req.get('accept') || '') || req.is('application/json');
-const stepRoute = (start, done) => (req, res) => {
+// `taste`: a step that is a no to what was made (new pictures): it is recorded (lib/taste.js) and the page asks why.
+const stepRoute = (start, done, { taste: kind = null } = {}) => (req, res) => {
   const id = Number(req.params.id);
   const asJson = wantsJson(req);
   const no = message => (asJson ? res.status(400).json({ ok: false, error: message }) : back(res, `/productions/${id}#pictures`, message, true));
   if (String(req.body.confirm) !== '1') return no('Tick the box to approve the spend.');
   try {
+    const before = kind ? production.get(id) : null;
     spawn(start(id, req.user.id));
     const p = production.get(id);
-    if (asJson) return res.json({ ok: true, status: p.status, step: p.step, estimate_usd: p.estimate_usd, paid_usd: p.paid_usd || 0, message: done });
-    back(res, `/productions/${id}`, done);
+    const why = before ? taste.record({ kind, refId: id, userId: req.user.id, what: before.title || `Production #${id}` }) : null;
+    if (asJson) return res.json({ ok: true, status: p.status, step: p.step, estimate_usd: p.estimate_usd, paid_usd: p.paid_usd || 0, message: done, why });
+    back(res, askWhy(`/productions/${id}`, why), done);
   } catch (e) { no(e.message); }
 };
 productions.post('/productions/:id/clips', requireUser, requireAdmin, requireOwnLogin, stepRoute(production.approveClips, 'Making the clips. The page updates by itself.'));
-productions.post('/productions/:id/pictures/redo', requireUser, requireAdmin, requireOwnLogin, stepRoute(production.redoPictures, 'Making new pictures. The page updates by itself.'));
+productions.post('/productions/:id/pictures/redo', requireUser, requireAdmin, requireOwnLogin, stepRoute(production.redoPictures, 'Making new pictures. The page updates by itself.', { taste: 'pictures' }));
 productions.get('/productions/:id/pictures/:n', requireUser, (req, res) => {
   const file = production.pictureOf(production.get(req.params.id), req.params.n);
   if (!file || !fs.existsSync(file)) return res.status(404).end();
@@ -769,9 +774,11 @@ productions.post('/productions/:id/more-feedme', requireUser, async (req, res) =
 productions.post('/productions/:id/more-feedme/undo', requireUser, (req, res) => {
   const id = Number(req.params.id);
   try {
-    const { render } = production.undoFeedMe(id);
+    const { render, record } = production.undoFeedMe(id);
     if (render) spawn(render);
-    back(res, `/productions/${id}`, `The original hook is back.${render ? ' It renders again, free.' : ''}`);
+    // Undo is a no to Claude's rewrite (lib/taste.js): the page asks "Why? (optional)".
+    const why = taste.record({ kind: 'feedme_rewrite', refId: id, userId: req.user.id, what: record.to });
+    back(res, askWhy(`/productions/${id}`, why), `The original hook is back.${render ? ' It renders again, free.' : ''}`);
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });
 
@@ -794,8 +801,16 @@ productions.post('/productions/:id/look', requireUser, (req, res) => {
   }
 });
 
+// Deleting a variant Vetto wrote is a no to it (lib/taste.js), named before it goes; a piece of the team's own is not.
 productions.post('/productions/:id/delete', requireUser, requireAdmin, (req, res) => {
-  try { production.remove(Number(req.params.id)); back(res, '/productions', 'Deleted.'); } catch (e) { back(res, `/productions/${Number(req.params.id)}`, e.message, true); }
+  const p = production.get(req.params.id);
+  try {
+    production.remove(Number(req.params.id));
+    const w = p?.kind === 'variant' ? production.wordsOf(p) : null;
+    const why = w ? taste.record({ kind: 'variant', refId: p.id, userId: req.user.id,
+      what: [w.beats[0]?.text || w.cta || w.title || p.title, p.variant_axis, p.variant_note].filter(Boolean).join(' · ') }) : null;
+    back(res, askWhy('/productions', why), 'Deleted.');
+  } catch (e) { back(res, `/productions/${Number(req.params.id)}`, e.message, true); }
 });
 
 // Files: shown in the page, or downloaded with a readable name.

@@ -7,15 +7,17 @@ import { html, page, flash, options, LOGO, pageHead, tabs, LEARN_TABS, notFound,
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { upload } from './sprints.js';
 import { limit } from '../lib/ratelimit.js';
+import * as dropsLib from '../lib/drops.js';
 
 export const drops = Router();
 // The logo at the top of the public page, only when a person ticks it (Dumitru, 5 Oct 2026: the logo is never required).
 addColumn('drops', 'logo', 'INTEGER NOT NULL DEFAULT 0');
-const PRODUCTS = ['T-shirt', 'Hoodie', 'Cap', 'Tote bag', 'Poster'];
+const PRODUCTS = dropsLib.PRODUCTS;
 
 drops.get('/drops', requireUser, (req, res) => {
-  const list = all(`SELECT d.*, c.hook, (SELECT COUNT(*) FROM reservations r WHERE r.drop_id = d.id) AS n FROM drops d
-                    JOIN concepts c ON c.id = d.concept_id ORDER BY d.id DESC`);
+  // A drop comes from a sprint's concept, or from a campaign's merch slot (lib/drops.js).
+  const list = all(`SELECT d.*, c.hook, g.name AS campaign, (SELECT COUNT(*) FROM reservations r WHERE r.drop_id = d.id) AS n FROM drops d
+                    LEFT JOIN concepts c ON c.id = d.concept_id LEFT JOIN campaigns g ON g.id = d.campaign_id ORDER BY d.id DESC`);
   res.send(page(req, 'Drops', html`
     ${flash(req)}
     ${pageHead({ title: 'Drops', lead: 'Reservation pages for merch with the winning lines. No money is taken; the reservations show whether printing is worth it.' })}
@@ -23,12 +25,13 @@ drops.get('/drops', requireUser, (req, res) => {
     ${list.map(d => {
       const byUtm = all(`SELECT COALESCE(utm, 'direct') AS utm, COUNT(*) n FROM reservations WHERE drop_id = ? GROUP BY utm`, d.id);
       return html`<section class="card"><div class="card-head"><h2>${d.product}: "${d.headline}"</h2><span class="pill ${d.status === 'live' ? 'warn' : 'muted'}">${d.status}</span></div>
+        ${d.campaign_id ? html`<p class="small">From the campaign <a href="/campaigns/${d.campaign_id}">${d.campaign || `#${d.campaign_id}`}</a>${d.unlock_code ? ` · unlocked with the code ${d.unlock_code} from the FeedMe app` : ''}</p>` : ''}
         <p><b>${d.n}</b> reservations · ${byUtm.map(u => `${u.utm}: ${u.n}`).join(' · ')}</p>
         <p class="small">Public link: ${copyField(html`<input class="copy" readonly value="${config.baseUrl}/d/${d.slug}">`)}</p>
         <p class="small muted">For an ad, append <code>?utm=v&lt;variant id&gt;</code>; reservations then count as results in the Lab.</p>
         ${req.user.role === 'admin' ? html`<form method="post" action="/drops/${d.id}/toggle"><button>${d.status === 'live' ? 'Stop the page' : 'Restart the page'}</button></form>` : ''}</section>`;
     })}
-    ${list.length ? '' : html`<div class="empty"><p><b>No drops yet.</b></p><p>A drop is made from the Lab, when a winner gets the "Graduate → merch" decision.</p></div>`}`));
+    ${list.length ? '' : html`<div class="empty"><p><b>No drops yet.</b></p><p>A drop is made from the Lab, when a winner gets the "Graduate → merch" decision, or from a campaign's merch.</p></div>`}`));
 });
 
 drops.get('/drops/new', requireUser, requireAdmin, (req, res) => {
@@ -72,6 +75,7 @@ drops.get('/d/:slug', (req, res) => {
   if (!d) return res.status(404).send(notFound(req));
   const utm = String(req.query.utm || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40);
   const done = req.query.ok;
+  const wrong = req.query.code === 'wrong';
   res.send(page(req, d.headline, html`
     <section class="drop">
       ${d.logo ? html`<img src="${LOGO}" alt="FeedMe" class="mascot">` : ''}
@@ -80,8 +84,11 @@ drops.get('/d/:slug', (req, res) => {
       ${d.status !== 'live' ? html`<p>This drop is closed.</p>`
       : done ? html`<p class="ok-text">Reserved. We'll email you before the party with the pick-up details.</p>`
       : html`<p>We only print it if enough of you want it. Reserve it now and pick it up at the party. You pay nothing now.</p>
+        ${d.unlock_code ? html`<p><b>Unlocked with a code from the FeedMe app.</b> Open the app to find it.</p>` : ''}
+        ${wrong ? html`<p class="bad-text" role="alert">That code does not match. Find it in the FeedMe app.</p>` : ''}
         <form method="post" action="/d/${d.slug}" class="stack">
           <input type="hidden" name="utm" value="${utm}">
+          ${d.unlock_code ? html`<label>Code from the FeedMe app <input name="code" required maxlength="24" autocomplete="off" autocapitalize="characters"></label>` : ''}
           <label>Email <input name="email" type="email" required maxlength="120"></label>
           <label>Size <select name="size">${options(d.sizes.split(','))}</select></label>
           <label class="hp">Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label>
@@ -105,6 +112,7 @@ drops.post('/d/:slug', limit({ name: 'reserve', max: 20, windowMs: 60 * 60 * 100
   if (req.body.website || !req.body.consent || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.redirect(`/d/${d.slug}`);
   const size = d.sizes.split(',').includes(req.body.size) ? req.body.size : null;
   const utm = String(req.body.utm || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40) || null;
+  if (!dropsLib.codeMatches(d, req.body.code)) return res.redirect(`/d/${d.slug}?code=wrong${utm ? `&utm=${utm}` : ''}`);
   run(`INSERT OR IGNORE INTO reservations (drop_id, email, size, utm, consent_at) VALUES (?, ?, ?, ?, datetime('now'))`, d.id, email, size, utm);
   res.redirect(`/d/${d.slug}?ok=1`);
 });

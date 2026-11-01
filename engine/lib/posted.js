@@ -219,7 +219,7 @@ export async function markPosted(id, text, { userId = null, numbers = {}, follow
   return { platform, measured, typed: has, account, note };
 }
 // A pasted link: its platform, the post's id and the link to keep, and the address its @handle is read from.
-async function parsePost(text, { follow } = {}) {
+export async function parsePost(text, { follow } = {}) {
   const typed = String(text || '').trim();
   const full = /^((www|m)\.)?instagram\.com\//i.test(typed) ? `https://${typed}` : typed;
   const ig = detect(full);

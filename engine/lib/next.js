@@ -164,6 +164,9 @@ export async function contentFlow({ now = Date.now() } = {}) {
   // two numbers always match. A piece marked as posted by hand is posted.
   const ready = posted.toPost().map(x => x.p);
   const marked = markedPosts();
+  // The posts whose numbers at about 24 h are due (the daily log, lib/results-log.js): the flow's last step.
+  const log = await import('./results-log.js');
+  const numbersDue = log.due({ now });
 
   // The saves not planned yet (batch.adaptable, the Radar's "to adapt") and where their remixes are (lib/remix.js): a
   // set to pick from, one being written (or coming by itself once the save is read), one that stopped, or none.
@@ -203,7 +206,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
   for (const [sender, sends] of Map.groupBy(clips.sends, s => s.sender)) {
     const n = sends.reduce((t, s) => t + s.clips.length, 0);
     const note = sends.findLast(s => s.note)?.note;
-    list.push({ kind: 'footage', label: `Edit for ${footage.FOR}: ${plural(n, 'clip')} from ${sender}`, href: `/footage#send-${sends[0].batch}`, at: at(sends[0].at),
+    list.push({ kind: 'footage', label: `Edit the footage: ${plural(n, 'clip')} from ${sender}`, href: `/footage#send-${sends[0].batch}`, at: at(sends[0].at),
       why: note ? `“${short(note)}”` : 'Make a piece from each, download them, or set them aside.' });
   }
   // An account with no plan card yet (lib/account-plans.js): Alina writes one per account; its pieces start from it.
@@ -228,25 +231,32 @@ export async function contentFlow({ now = Date.now() } = {}) {
     drafts: { list: approvable, usd: Math.round(approvable.reduce((t, d) => t + d.usd, 0) * 100) / 100 },
     ready: ready.map(p => ({ id: p.id, title: firstLine(p.title) || `Production #${p.id}`, inDrafts: Boolean(p.publish_id) })),
     posted: prods.filter(p => p.status === 'done' && isPosted(p, marked)).length,
+    numbersDue: numbersDue.map(x => ({ id: x.production_id, title: firstLine(x.title) || `Production #${x.production_id}`, platform: x.platform, hours: x.hours })),
     attention: list,
     footage: { clips: clips.clips, sends: clips.sends.map(s => ({ batch: s.batch, sender: s.sender, n: s.clips.length, at: at(s.at) })) },
     cap: { spent, cap },
   };
 }
 
-// The one step for the person looking, closest to a post first. Approving a spend is Dumitru's (admin).
+// Where the day's results are typed (the daily log, routes/posting.js).
+export const NUMBERS_PAGE = '/to-post/tonight';
+// The one step for the person looking. First the numbers of the posts that are about 24 h old: two minutes, and without
+// them nothing Vetto proposes knows what worked (the day starts with yesterday's numbers, §7 of the 19 Oct analysis).
+// Then closest to a post first. Approving a spend is Dumitru's (admin).
 // Each step carries its button's words (verb + object, vetto-brand text.md §2.5).
 export function flowNext(f, admin = true) {
+  const due = f.numbersDue || [];
+  if (due.length) return { label: `Type the numbers of ${plural(due.length, 'post')}`, why: 'They are about 24 h old. Views, likes, comments, shares and saves, from each app: about 2 minutes.', href: NUMBERS_PAGE, button: 'Add numbers' };
   if (f.ready.length) return { label: `Post ${plural(f.ready.length, 'ready piece')}`, why: 'They are made and checked. Downloads come from posts.', href: POST_QUEUE, button: 'Open the queue' };
   // Pictures that wait for a yes: the closest a generated video gets to done without Dumitru. The clips cost money.
   const yes = f.attention.filter(x => x.yes);
   if (admin && yes.length) return { label: `Look at the pictures · ${yes.length}`, why: `${yes[0].label}. The clips are paid only after your yes.`, href: yes[0].href, button: 'Look' };
   const pick = f.attention.find(x => x.kind === 'pickup');
   if (pick) return { label: 'Pick up a paid video', why: `${pick.label}. Free.`, href: pick.href, button: 'Fetch' };
-  // Alina films, Dumitru edits for Dublura (PLAN-CONTURI): the clips are his next step, not the sender's.
+  // Alina films, Dumitru edits (PLAN-CONTURI): the clips are his next step, not the sender's.
   if (admin && f.footage?.clips) {
     const from = [...new Set(f.footage.sends.map(s => s.sender))].join(' and ');
-    return { label: `Edit for Dublura · ${plural(f.footage.clips, 'clip')}`, why: `From ${from}. Make a piece from each, or download them.`, href: '/footage#waiting', button: 'Edit' };
+    return { label: `Edit the footage · ${plural(f.footage.clips, 'clip')}`, why: `From ${from}. Make a piece from each, or download them.`, href: '/footage#waiting', button: 'Edit' };
   }
   if (admin && f.drafts.list.length) {
     return { label: `Approve the drafts · ${f.drafts.list.length}`, why: `About ${usd(f.drafts.usd)} in all. Nothing is spent until you approve; archive the ones you do not want.`, href: '/productions#ready', button: 'Review' };

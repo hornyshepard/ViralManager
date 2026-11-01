@@ -30,12 +30,16 @@ import { batchRouter } from './routes/batch.js';
 import { charactersRouter } from './routes/characters.js';
 import { methodRouter } from './routes/method.js';
 import { paidRouter } from './routes/paid.js';
+import { tasteRouter } from './routes/taste.js';
+import { campaignsRouter } from './routes/campaigns.js';
+import { boardRouter } from './routes/board.js';
 import * as brands from './lib/brands.js';
 import * as skilltests from './lib/skilltests.js';
 import { notFound, appErrors } from './lib/html.js';
 import * as kb from './lib/knowledge.js';
 import * as scheduler from './lib/scheduler.js';
 import * as jobs from './lib/jobs.js';
+import * as health from './lib/health.js';
 
 // A file linked as /static/x.css?v=<version> is kept by the browser for a year, with no check at all. That is safe only if
 // the version changes with the file. html.js builds it from the newest asset's mtime. units.css and library.* use the
@@ -65,11 +69,13 @@ export function createApp() {
   app.get(/^\/(tiktok[\w-]+\.txt)$/, (req, res) => {
     res.sendFile(path.basename(req.params[0]), { root: path.join(ROOT, 'verify') }, err => { if (err) res.status(404).send('Page not found.'); });
   });
+  // Before the login: the Cloudflare Worker asks it whether the container may sleep (lib/health.js).
+  app.get('/health', (req, res) => res.json(health.status()));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter);
+  app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

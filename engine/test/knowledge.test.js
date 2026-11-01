@@ -81,8 +81,8 @@ test('index: notes and books, templates skipped, sections read', () => {
   assert.deepEqual(JSON.parse(n.tags), ['hook', 'test']);
 });
 
-test('choosing notes: the task\'s skills only, ranked by the task', () => {
-  const picked = kb.inspiration('concepts', 'the group chat never decides: tensiunea grupului').map(n => n.id);
+test('choosing notes: the task\'s skills only, ranked by the task', async () => {
+  const picked = (await kb.inspiration('concepts', 'the group chat never decides: tensiunea grupului')).map(n => n.id);
   assert.equal(picked[0], 'IDE-0101');
   assert.ok(picked.includes('CPY-0101'));
   assert.ok(!picked.includes('AIM-0101'), 'AI marketing is not a concept-writing skill');
@@ -90,7 +90,7 @@ test('choosing notes: the task\'s skills only, ranked by the task', () => {
 });
 
 test('Claude gets the notes and cites them; unknown ids are dropped', async () => {
-  const kbNotes = kb.inspiration('concepts', 'group chat');
+  const kbNotes = await kb.inspiration('concepts', 'group chat');
   claudeAnswer = [{ angle: 'a', hook: 'The group chat said anything', mechanism: 'm', format: 'f', codes_used: '', radar_item_ids: [], prescore: 4, prescore_reason: 'r', kb_refs: ['IDE-0101', 'XYZ-9999'] }];
   const list = await claude.generateConcepts({ sprint: { number: 1, core_message: 'cm', hypothesis: 'h' }, rules: null, angles: [], brand: '-', radar: [], parent: null, count: 1, kbNotes });
   assert.match(lastPrompt, /ADVERTISING KNOWLEDGE BASE/);

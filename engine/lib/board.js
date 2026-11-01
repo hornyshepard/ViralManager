@@ -1,0 +1,519 @@
+// The batch board (27 Oct 2026): the team's own artifact "FeedMe batch board" (claude.ai, Alina and Dumitru, 26 Oct),
+// brought into Vetto as a tab of Ideas, with the same structure. One tab per account, plus a weekly calendar.
+// - A batch is one subject at one level of the funnel (TOFU, MOFU, BOFU), with an angle, made as three units. Its
+//   letter names the units: P1, P2, P3. It belongs to one account (lib/social-accounts.js, the Accounts of Posting).
+// - A unit has a type (why it is made), a format (the form it ships in), a tactic (Meme, UGC, Offer…), a reference (a
+//   link, a Radar save or a file), the script adapted to the account and its level, the final content (the posted link
+//   or a file), an owner (Alina or Dumitru) and a status: Idea, Scripted, Made, Posted (with the day it was posted).
+// - Angles are one list for every batch; tactics start from the level's three and the team adds its own. Types and
+//   formats are fixed lists, in Dumitru's words (27 Oct 2026); an account's tab shows the mix of its types.
+// - The calendar plans, per day, how many videos each account posts and from which batch; it says how many units of
+//   that batch are ready (Made or Posted) and, for a day that has come, how many were posted.
+// - Status (27 Oct 2026, Dumitru: "when each idea is made and at what stage it is"): every unit of every account on one
+//   list, each with the day it is planned for and its status. The calendar lists a unit on its planned day; a planned
+//   day that has passed with the unit not posted makes it Late.
+// - Posted, with the post's link (Dumitru, 28 Oct 2026): the post goes into Posting → Numbers on its own (toNumbers).
+// Everything saves on its own (public/board.js); without JavaScript a card's Save sends it. Deleting is undone with Undo,
+// not asked twice. Nothing here spends money or calls a model.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { db, one, all, run, json, today, tx, addColumn } from './db.js';
+import { UPLOAD_DIR } from './config.js';
+import * as social from './social-accounts.js';
+import * as characters from './characters.js';
+import * as plans from './account-plans.js';
+import * as posted from './posted.js';
+import * as results from './results-log.js';
+
+// 27 Oct 2026: what the artifact called a unit's format (Meme, UGC, Offer…) is its tactic; "format" is now the form a
+// unit ships in (video, carousel…). A board made before keeps its values under the new name.
+const columns = t => db.prepare(`PRAGMA table_info(${t})`).all().map(c => c.name);
+const renamed = columns('board_units').includes('format') && !columns('board_units').includes('tactic');
+if (renamed) db.exec('ALTER TABLE board_units RENAME COLUMN format TO tactic');
+if (columns('board_formats').length && !columns('board_tactics').length) db.exec('ALTER TABLE board_formats RENAME TO board_tactics');
+db.exec(`
+CREATE TABLE IF NOT EXISTS board_batches (
+  id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, letter TEXT NOT NULL DEFAULT 'P', level TEXT NOT NULL DEFAULT 'TOFU',
+  subject TEXT NOT NULL DEFAULT '', angle TEXT NOT NULL DEFAULT '', copied_from INTEGER, copied_from_account INTEGER,
+  created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT
+);
+CREATE TABLE IF NOT EXISTS board_units (
+  batch_id INTEGER NOT NULL REFERENCES board_batches(id), n INTEGER NOT NULL, tactic TEXT NOT NULL DEFAULT '',
+  type TEXT NOT NULL DEFAULT '', format TEXT NOT NULL DEFAULT '',
+  ref_link TEXT NOT NULL DEFAULT '', ref_file TEXT, script TEXT NOT NULL DEFAULT '', final_link TEXT NOT NULL DEFAULT '', final_file TEXT,
+  owner_id INTEGER, status TEXT NOT NULL DEFAULT 'idea', posted_on TEXT, PRIMARY KEY (batch_id, n)
+);
+CREATE TABLE IF NOT EXISTS board_angles (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS board_tactics (
+  id INTEGER PRIMARY KEY, level TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, created_by INTEGER,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, UNIQUE (level, name)
+);
+CREATE TABLE IF NOT EXISTS board_days (
+  id INTEGER PRIMARY KEY, day TEXT NOT NULL, account_id INTEGER NOT NULL, videos INTEGER NOT NULL DEFAULT 1, batch_id INTEGER,
+  created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS board_days_day ON board_days (day);
+CREATE INDEX IF NOT EXISTS board_batches_account ON board_batches (account_id, deleted_at);
+CREATE TABLE IF NOT EXISTS board_picks (user_id INTEGER PRIMARY KEY, tab TEXT, who TEXT);
+`);
+for (const c of ['type', 'format']) addColumn('board_units', c, "TEXT NOT NULL DEFAULT ''");
+addColumn('board_units', 'plan_on', 'TEXT'); // the day the unit is planned for (Status, 27 Oct 2026)
+// The post a Posted unit became in Numbers (toNumbers, 28 Oct 2026): its piece, the final link it was counted from, and
+// whether the board added the post (1) or found it already in Vetto (0).
+addColumn('board_units', 'production_id', 'INTEGER');
+addColumn('board_units', 'counted_link', 'TEXT');
+addColumn('board_units', 'post_made', 'INTEGER NOT NULL DEFAULT 0');
+// The angles the team had already written in the artifact (26 Oct 2026), so the list does not start empty.
+if (!one('SELECT 1 FROM board_angles LIMIT 1')) {
+  for (const name of ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that']) run('INSERT OR IGNORE INTO board_angles (name) VALUES (?)', name);
+}
+
+// The three levels of the funnel, in the team's words: what the audience feels, what to measure, and the three tactics
+// a new batch starts from (one per unit). The letter names the batch's units when nobody types another.
+export const LEVELS = {
+  TOFU: { letter: 'P', feel: 'I know · they know you exist. Reach: views, % watched to the end, shares.', tactics: ['Meme', 'TikTok trend', 'Meme on a trend sound'] },
+  MOFU: { letter: 'C', feel: 'I like · they like you. Follows and saves.', tactics: ['UGC', 'Utility', 'Lifehack'] },
+  BOFU: { letter: 'A', feel: 'I love · they are fans. Link clicks and sign-ups.', tactics: ['Offer', 'Buy now', 'Sign up'] },
+};
+export const LEVEL_KEYS = Object.keys(LEVELS);
+
+// Why a unit is made (its type) and the form it ships in (its format), as Dumitru set them on 27 Oct 2026. One type can
+// ship in many formats and one format can carry many types; the type is chosen first, then the format that serves it.
+export const TYPES = [
+  ['educational', 'Educational', 'answers a question or solves a problem: a how-to, a tutorial, an FAQ'],
+  ['inspirational', 'Inspirational', 'moves people toward what they want: a success story, a quote, a tip to grow'],
+  ['entertainment', 'Entertainment', 'the experience before the information: a meme, humour, something relatable'],
+  ['promotional', 'Promotional', 'asks for one action: buy, sign up, download, book'],
+  ['community', 'Community', 'customers in their own words: their stories, testimonials, social proof'],
+  ['newsworthy', 'Newsworthy', 'something new: a launch, news, a moment of the season'],
+];
+export const FORMATS = [
+  ['Video', [['short_video', 'Short video'], ['long_video', 'Long video', 'YouTube'], ['live', 'Live']]],
+  ['Visual', [['carousel', 'Carousel'], ['meme', 'Meme'], ['infographic', 'Infographic'], ['poster', 'Poster']]],
+  ['Text', [['thread', 'Thread'], ['newsletter', 'Newsletter'], ['article', 'Blog article'], ['ebook', 'Ebook']]],
+  ['Audio', [['podcast', 'Podcast'], ['voice_note', 'Voice note'], ['webinar', 'Webinar']]],
+  ['Interactive', [['poll', 'Poll'], ['quiz', 'Quiz'], ['game', 'Game'], ['ar_filter', 'AR filter']]],
+];
+const FORMAT_KEYS = new Set(FORMATS.flatMap(([, list]) => list.map(([k]) => k)));
+export const typeLabel = k => TYPES.find(([t]) => t === k)?.[1] || '';
+// The rough mix one of Dumitru's sources gives for social media: a reference to compare with, not a rule.
+export const MIX_GUIDE = [['educational', '35–40%'], ['entertainment', '20–25%'], ['promotional', '10–15%']];
+// The type each of the levels' own tactics usually serves, so a new unit starts with one; a new unit ships as a short
+// video, what the accounts post. Both are only a start: anyone changes them, and a type chosen by hand stays.
+const TACTIC_TYPE = { Meme: 'entertainment', 'TikTok trend': 'entertainment', 'Meme on a trend sound': 'entertainment',
+  UGC: 'community', Utility: 'educational', Lifehack: 'educational', Offer: 'promotional', 'Buy now': 'promotional', 'Sign up': 'promotional' };
+// Only the tactics above have a type: a name the team types (even "constructor") has none.
+const suggested = tactic => (Object.hasOwn(TACTIC_TYPE, tactic) ? TACTIC_TYPE[tactic] : '');
+const FIRST_FORMAT = 'short_video';
+// The units of a board made before get the same start as a new one: their tactic's type, as a short video.
+if (renamed) {
+  for (const [tactic, type] of Object.entries(TACTIC_TYPE)) run("UPDATE board_units SET type = ? WHERE type = '' AND tactic = ?", type, tactic);
+  run("UPDATE board_units SET format = ? WHERE format = ''", FIRST_FORMAT);
+}
+export const STATUSES = [['idea', 'Idea'], ['scripted', 'Scripted'], ['made', 'Made'], ['posted', 'Posted']];
+export const statusLabel = s => STATUSES.find(([k]) => k === s)?.[1] || 'Idea';
+const READY = new Set(['made', 'posted']);
+export const UNITS = [1, 2, 3];
+export const SLOTS = { ref: 'reference', final: 'final file' };
+const MAX = { letter: 2, subject: 120, angle: 60, tactic: 60, link: 500, script: 6000 };
+export const VIDEOS_MAX = 20;
+export const FILE_MAX_MB = 100;
+
+const text = (v, n) => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, n);
+const line = (v, n) => text(v, n).replace(/\s+/g, ' ');
+const cleanLetter = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, MAX.letter);
+const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(new Date(`${v}T12:00:00`).getTime());
+const users = () => all('SELECT id, name FROM users ORDER BY id');
+
+// ---------------------------------------------------------------- the accounts, as the board shows them
+// The accounts of Posting → Accounts, in their order. Each says what kind it is: a character's account when it carries
+// the name of one of our characters (Fred May, Frank Mey), else its plan's starter, else how it is posted.
+export function accounts() {
+  const cast = characters.list();
+  return social.list().map(a => {
+    const character = characters.mentioned(a.name, cast)[0] || null;
+    const starter = plans.STARTERS[plans.get(a.id)?.plan.starter];
+    const kind = character ? 'Character account' : starter ? starter.label : social.howText(a);
+    return { ...a, character, kind };
+  });
+}
+export const people = users;
+
+// ---------------------------------------------------------------- batches
+const unitRow = (batchId, n) => one('SELECT * FROM board_units WHERE batch_id = ? AND n = ?', batchId, n);
+function shape(b) {
+  if (!b) return null;
+  const units = UNITS.map(n => {
+    const u = unitRow(b.id, n) || { batch_id: b.id, n, tactic: '', type: '', format: '', ref_link: '', script: '', final_link: '', status: 'idea', plan_on: null };
+    return { ...u, ref_file: json(u.ref_file, null), final_file: json(u.final_file, null), code: `${b.letter || '?'}${n}` };
+  });
+  return { ...b, units };
+}
+export const get = (id, { deleted = false } = {}) => shape(one(`SELECT * FROM board_batches WHERE id = ? ${deleted ? '' : 'AND deleted_at IS NULL'}`, Number(id) || 0));
+// An account's batches, the newest first. `who`: a person's id, to keep the batches where one unit is theirs.
+export function list(accountId, { who = null } = {}) {
+  const rows = all('SELECT * FROM board_batches WHERE account_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC', Number(accountId) || 0).map(shape);
+  return who ? rows.filter(b => owns(b, who)) : rows;
+}
+export const owns = (b, who) => b.units.some(u => Number(u.owner_id) === Number(who));
+export const counts = () => new Map(all('SELECT account_id, COUNT(*) n FROM board_batches WHERE deleted_at IS NULL GROUP BY account_id').map(r => [r.account_id, r.n]));
+export const readyCount = b => (b ? b.units.filter(u => READY.has(u.status)).length : 0);
+
+export function create(accountId, userId) {
+  const a = social.get(accountId);
+  if (!a || a.archived_at) throw new Error('Pick an account first.');
+  const L = LEVELS.TOFU;
+  return tx(() => {
+    const id = Number(run('INSERT INTO board_batches (account_id, letter, level, created_by) VALUES (?, ?, ?, ?)', a.id, L.letter, 'TOFU', userId || null).lastInsertRowid);
+    UNITS.forEach((n, i) => run('INSERT INTO board_units (batch_id, n, tactic, type, format) VALUES (?, ?, ?, ?, ?)', id, n, L.tactics[i], suggested(L.tactics[i]), FIRST_FORMAT));
+    return id;
+  });
+}
+
+// The values of a batch's fields, by the names of its form (letter, subject, angle, level, u1_type, u1_status, …).
+export function values(b) {
+  const out = { letter: b.letter, subject: b.subject, angle: b.angle, level: b.level };
+  for (const u of b.units) {
+    for (const k of ['type', 'format', 'tactic', 'ref_link', 'script', 'final_link', 'status']) out[`u${u.n}_${k}`] = u[k] ?? '';
+    out[`u${u.n}_owner`] = u.owner_id ? String(u.owner_id) : '';
+    out[`u${u.n}_posted_on`] = u.posted_on || '';
+    out[`u${u.n}_plan_on`] = u.plan_on || '';
+  }
+  return out;
+}
+
+// Saves the fields a form sent, and only those: the page saves one field at a time, the Save button all of them.
+// Changing the level changes the letter and the tactics that were still the old level's, as the artifact did; a new
+// tactic brings its type while the type is still the one the old tactic brought (or none). A type or a format outside
+// the lists is ignored. A new angle or tactic ("__new" with its *_new field, or the *_new field alone) joins the list.
+export function update(id, body = {}, userId = null) {
+  const b = get(id);
+  if (!b) throw new Error('This batch was deleted.');
+  const has = k => Object.hasOwn(body, k);
+  return tx(() => {
+    const set = {};
+    let level = b.level;
+    if (has('level') && LEVELS[body.level] && body.level !== b.level) level = set.level = body.level;
+    let letter = has('letter') ? cleanLetter(body.letter) : b.letter;
+    if (level !== b.level && (!b.letter || b.letter === LEVELS[b.level].letter) && (!letter || letter === b.letter)) letter = LEVELS[level].letter;
+    if (letter !== b.letter) set.letter = letter || LEVELS[level].letter;
+    if (has('subject')) set.subject = line(body.subject, MAX.subject);
+    const newAngle = line(body.angle_new, MAX.angle);
+    if (newAngle && (!has('angle') || !body.angle || body.angle === '__new')) set.angle = addAngle(newAngle, userId);
+    else if (has('angle') && body.angle !== '__new') set.angle = line(body.angle, MAX.angle);
+    if (Object.keys(set).length) {
+      run(`UPDATE board_batches SET ${Object.keys(set).map(k => `${k} = ?`).join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, ...Object.values(set), b.id);
+    }
+    b.units.forEach((u, i) => {
+      const k = f => `u${u.n}_${f}`;
+      const up = {};
+      const newTactic = line(body[k('tactic_new')], MAX.tactic);
+      if (newTactic && (!has(k('tactic')) || !body[k('tactic')] || body[k('tactic')] === '__new')) up.tactic = addTactic(level, newTactic, userId);
+      else if (has(k('tactic')) && body[k('tactic')] !== '__new') up.tactic = line(body[k('tactic')], MAX.tactic);
+      if (level !== b.level) {
+        const t = up.tactic ?? u.tactic;
+        if (!t || t === LEVELS[b.level].tactics[i]) up.tactic = LEVELS[level].tactics[i];
+      }
+      // the whole card (its Save, an upload) sends every type back as it was: only a changed one is a choice
+      const sent = has(k('type')) && (!body[k('type')] || typeLabel(body[k('type')])) ? String(body[k('type')] || '') : null;
+      const tactic = up.tactic ?? u.tactic;
+      if (sent !== null && sent !== u.type) up.type = sent;
+      else if (tactic !== u.tactic && suggested(tactic) && (!u.type || u.type === suggested(u.tactic))) up.type = suggested(tactic);
+      if (has(k('format')) && (!body[k('format')] || FORMAT_KEYS.has(body[k('format')]))) up.format = String(body[k('format')] || '');
+      for (const f of ['ref_link', 'final_link']) if (has(k(f))) up[f] = line(body[k(f)], MAX.link);
+      if (has(k('script'))) up.script = text(body[k('script')], MAX.script);
+      if (has(k('owner'))) up.owner_id = users().some(p => String(p.id) === String(body[k('owner')])) ? Number(body[k('owner')]) : null;
+      let status = u.status;
+      if (has(k('status')) && STATUSES.some(([s]) => s === body[k('status')])) status = up.status = body[k('status')];
+      if (has(k('posted_on'))) up.posted_on = isDay(body[k('posted_on')]) ? body[k('posted_on')] : null;
+      if (has(k('plan_on'))) up.plan_on = isDay(body[k('plan_on')]) ? body[k('plan_on')] : null;
+      // Posted on: today when it is marked posted with no day; nothing when it is not posted.
+      const postedOn = Object.hasOwn(up, 'posted_on') ? up.posted_on : u.posted_on;
+      if (status === 'posted' && !postedOn) up.posted_on = today();
+      if (status !== 'posted' && postedOn) up.posted_on = null;
+      if (Object.keys(up).length) run(`UPDATE board_units SET ${Object.keys(up).map(c => `${c} = ?`).join(', ')} WHERE batch_id = ? AND n = ?`, ...Object.values(up), b.id, u.n);
+    });
+    run('UPDATE board_batches SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', b.id);
+    return get(b.id);
+  });
+}
+
+// A copy for another account: the level, subject, angle, types, formats, tactics, references and scripts, never the final
+// content, the planned day or the posted day. Its units go back to Scripted (or Idea, with no script): each script is
+// adapted to the new account.
+export function copy(id, toAccountId, userId) {
+  const b = get(id);
+  const to = social.get(toAccountId);
+  if (!b) throw new Error('This batch was deleted.');
+  if (!to || to.archived_at) throw new Error('Pick the account to copy it to.');
+  return tx(() => {
+    const nid = Number(run(`INSERT INTO board_batches (account_id, letter, level, subject, angle, copied_from, copied_from_account, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, to.id, b.letter, b.level, b.subject, b.angle, b.id, b.account_id, userId || null).lastInsertRowid);
+    for (const u of b.units) {
+      run(`INSERT INTO board_units (batch_id, n, tactic, type, format, ref_link, ref_file, script, owner_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        nid, u.n, u.tactic, u.type, u.format, u.ref_link, u.ref_file ? JSON.stringify(u.ref_file) : null, u.script, u.owner_id ?? null, u.script ? 'scripted' : 'idea');
+    }
+    return nid;
+  });
+}
+
+// Deleting hides the batch and keeps everything, so Undo brings it back as it was.
+export function remove(id) {
+  const b = get(id);
+  if (!b) throw new Error('This batch was already deleted.');
+  run('UPDATE board_batches SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', b.id);
+  return b;
+}
+export function restore(id) {
+  const b = get(id, { deleted: true });
+  if (!b) throw new Error('This batch is gone.');
+  run('UPDATE board_batches SET deleted_at = NULL WHERE id = ?', b.id);
+  return b;
+}
+
+// ---------------------------------------------------------------- angles and tactics, shared by every batch
+export const angles = () => all('SELECT name FROM board_angles ORDER BY name COLLATE NOCASE').map(r => r.name);
+export function addAngle(name, userId = null) {
+  const n = line(name, MAX.angle);
+  if (!n) return '';
+  run('INSERT OR IGNORE INTO board_angles (name, created_by) VALUES (?, ?)', n, userId);
+  return one('SELECT name FROM board_angles WHERE name = ?', n)?.name || n;
+}
+// Every level's tactics: its own three, then the ones the team added, by name.
+export function tactics() {
+  const added = all('SELECT level, name FROM board_tactics WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE');
+  return Object.fromEntries(LEVEL_KEYS.map(k => [k, [...LEVELS[k].tactics, ...added.filter(t => t.level === k && !LEVELS[k].tactics.includes(t.name)).map(t => t.name)]]));
+}
+// The level a tactic the team added belongs to, or null (one of the levels' own, or unknown).
+export const addedLevel = name => one('SELECT level FROM board_tactics WHERE name = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', String(name || ''))?.level || null;
+export function addTactic(level, name, userId = null) {
+  const lv = LEVELS[level] ? level : 'TOFU';
+  const n = line(name, MAX.tactic);
+  if (!n) return '';
+  const known = LEVELS[lv].tactics.find(t => t.toLowerCase() === n.toLowerCase());
+  if (known) return known;
+  run(`INSERT INTO board_tactics (level, name, created_by) VALUES (?, ?, ?)
+    ON CONFLICT (level, name) DO UPDATE SET deleted_at = NULL`, lv, n, userId);
+  return one('SELECT name FROM board_tactics WHERE level = ? AND name = ?', lv, n)?.name || n;
+}
+// Taking a tactic off the list keeps it on the units that use it (shown as it is), so nothing is lost; Undo puts it back.
+export function removeTactic(level, name) {
+  const r = run('UPDATE board_tactics SET deleted_at = CURRENT_TIMESTAMP WHERE level = ? AND name = ? AND deleted_at IS NULL', String(level), String(name));
+  if (!r.changes) throw new Error('Only a tactic the team added can be deleted.');
+}
+export const restoreTactic = (level, name) => run('UPDATE board_tactics SET deleted_at = NULL WHERE level = ? AND name = ?', String(level), String(name));
+
+// The mix of an account's types: why its units are made, across its batches. { total, untyped, types: [{ key, label,
+// n, pct }] } in the list's order, with only the types it has; pct is of the units that have a type.
+export function mix(accountId) {
+  const by = new Map(all(`SELECT u.type, COUNT(*) n FROM board_units u JOIN board_batches b ON b.id = u.batch_id
+    WHERE b.account_id = ? AND b.deleted_at IS NULL GROUP BY u.type`, Number(accountId) || 0).map(r => [r.type, r.n]));
+  const total = [...by.values()].reduce((s, n) => s + n, 0);
+  const typed = TYPES.reduce((s, [k]) => s + (by.get(k) || 0), 0);
+  const types = TYPES.filter(([k]) => by.get(k)).map(([key, label]) => ({ key, label, n: by.get(key), pct: Math.round((by.get(key) * 100) / typed) }));
+  return { total, untyped: total - typed, types };
+}
+
+// ---------------------------------------------------------------- files: a reference or the final content
+// Kept in the uploads folder as board-<random>.<ext>; the unit holds { file, name, type, size }. A new file replaces the
+// old one, which is deleted; deleting a batch keeps its files (Undo).
+const MIME = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/heic': '.heic',
+  'video/mp4': '.mp4', 'video/webm': '.webm', 'video/quicktime': '.mov', 'application/pdf': '.pdf' };
+export const ACCEPT = Object.keys(MIME).join(',');
+export const fileOk = mime => Object.hasOwn(MIME, String(mime || '').toLowerCase());
+export const fileName = mime => `board-${crypto.randomBytes(12).toString('hex')}${MIME[String(mime || '').toLowerCase()] || ''}`;
+const fileColumn = which => (which === 'final' ? 'final_file' : which === 'ref' ? 'ref_file' : null);
+// The slot a form names: "u2_ref" → { n: 2, which: 'ref' }.
+export function slotOf(s) {
+  const m = /^u([123])_(ref|final)$/.exec(String(s || ''));
+  return m ? { n: Number(m[1]), which: m[2] } : null;
+}
+export function setFile(batchId, slot, f) {
+  const s = slotOf(slot);
+  const b = get(batchId);
+  if (!s || !b) throw new Error('This batch was deleted.');
+  const col = fileColumn(s.which);
+  const old = b.units[s.n - 1][col];
+  const val = f ? { file: path.basename(f.filename), name: String(f.originalname || '').slice(0, 120), type: String(f.mimetype || ''), size: Number(f.size) || 0 } : null;
+  run(`UPDATE board_units SET ${col} = ? WHERE batch_id = ? AND n = ?`, val ? JSON.stringify(val) : null, b.id, s.n);
+  // the old file goes, unless a copy of the batch still shows it
+  if (old?.file && !one('SELECT 1 FROM board_units WHERE ref_file LIKE ? OR final_file LIKE ?', `%"${old.file}"%`, `%"${old.file}"%`)) {
+    fs.rmSync(path.join(UPLOAD_DIR, old.file), { force: true });
+  }
+  return val;
+}
+// The path of a file the board holds, or null: only names a unit points at are served.
+export function filePath(name) {
+  const n = path.basename(String(name || ''));
+  if (!/^board-[\w-]+\.\w+$/.test(n)) return null;
+  if (!one('SELECT 1 FROM board_units WHERE ref_file LIKE ? OR final_file LIKE ?', `%"${n}"%`, `%"${n}"%`)) return null;
+  const p = path.join(UPLOAD_DIR, n);
+  return fs.existsSync(p) ? p : null;
+}
+
+// A reference that is one of the Radar's saves: its link, or "#72". Returns { id, title } or null.
+export function saveOf(ref) {
+  const s = String(ref || '').trim();
+  if (!s) return null;
+  const num = /^#?(\d{1,7})$/.exec(s)?.[1];
+  const vid = /\/(?:video|reel|p)\/([\w-]+)/.exec(s)?.[1];
+  const r = num ? one('SELECT id, author_name, title FROM radar_items WHERE id = ?', Number(num))
+    : one('SELECT id, author_name, title FROM radar_items WHERE url = ? OR (? IS NOT NULL AND video_id = ?) ORDER BY id LIMIT 1', s, vid || null, vid || null);
+  return r ? { id: r.id, title: r.author_name || r.title || '' } : null;
+}
+
+// ---------------------------------------------------------------- Posted, with its link: the post in Numbers
+// "Posted" on the board puts the post in Posting → Numbers, with no step more for Alina (Dumitru, 28 Oct 2026). Once a
+// unit is Posted and its final content is the link of a TikTok or Instagram post, the post comes in the way one added on
+// Numbers does (lib/results-log.js addPost): on the batch's account and the unit's posted day, from the Radar save its
+// reference points at, named by its code and the batch's subject. Its numbers are typed (or pulled) like any post's, and
+// the unit keeps the piece it became, so what a subject did can be read back. Once per link: a post already in Vetto is
+// tied, never added twice, and a changed link moves the post the board added (posted.addLink). Going back from Posted
+// leaves the post (it was posted; Posted → Unmark removes one by mistake). A link that is not a post's is not counted,
+// and the card says why (countState).
+export const isPostLink = v => /^(https?:\/\/)?((www|m|vm|vt)\.)?(tiktok\.com\/|instagram\.com\/(reels?|p|tv)\/)/i.test(String(v || '').trim());
+const toCount = u => u.status === 'posted' && isPostLink(u.final_link) && u.final_link !== u.counted_link;
+
+// Counts a batch's units that are due. Returns one entry per unit it tried: { n, code, productionId, added }, or
+// { n, code, error } with a sentence a person can act on. `follow` reads a short link (the tests pass their own).
+export async function toNumbers(id, { userId = null, follow, now = new Date() } = {}) {
+  const b = get(id);
+  const out = [];
+  for (const u of b?.units.filter(toCount) || []) {
+    try {
+      const r = await countUnit(b, u, { userId, follow, now });
+      run('UPDATE board_units SET production_id = ?, counted_link = ?, post_made = ? WHERE batch_id = ? AND n = ?', r.id, u.final_link, r.made ? 1 : 0, b.id, u.n);
+      out.push({ n: u.n, code: u.code, productionId: r.id, added: r.added });
+    } catch (e) { out.push({ n: u.n, code: u.code, error: e.message }); }
+  }
+  return out;
+}
+async function countUnit(b, u, { userId, follow, now }) {
+  // the post the board added, from a link changed since: the same piece, on the new link
+  const kept = u.post_made && u.production_id ? one('SELECT id FROM manual_posts WHERE production_id = ? ORDER BY id LIMIT 1', u.production_id) : null;
+  if (kept) {
+    await posted.addLink(kept.id, u.final_link, { follow });
+    return { id: u.production_id, made: true, added: false };
+  }
+  const { platform, post } = await posted.parsePost(u.final_link, { follow });
+  const there = results.pieceOfPost(platform, post.id);
+  if (there) return { id: there, made: false, added: false };
+  const r = await results.addPost({ url: post.url || u.final_link, account: String(b.account_id), day: u.posted_on || '', save: saveOf(u.ref_link)?.id || '' },
+    { userId, follow, now });
+  run('UPDATE productions SET title = ? WHERE id = ?', `${u.code} · ${b.subject || r.account?.name || 'Batches'}`, r.productionId);
+  return { id: r.productionId, made: true, added: true };
+}
+
+// The units Posted before this came in, or whose save could not count them: what scripts/board-to-numbers.js counts.
+export const uncounted = () => units().filter(toCount);
+
+// What a unit's final link did, for its card and its line on Status: 'counted' (its post is in Numbers), 'nolink'
+// (Posted, with no link yet), 'notpost' (Posted, with a link or a file that is not a post's), 'waiting' (a post's link
+// not counted yet; the save said why), or '' (nothing to say).
+export function countState(u) {
+  if (u.production_id && u.counted_link && u.counted_link === u.final_link) return 'counted';
+  if (u.status !== 'posted') return '';
+  if (!String(u.final_link || '').trim()) return u.final_file ? 'notpost' : 'nolink';
+  return isPostLink(u.final_link) ? 'waiting' : 'notpost';
+}
+
+// ---------------------------------------------------------------- status: every unit, its day and its status
+// Every unit of the batches that are not deleted, on the accounts the board shows, in the order they are planned: the
+// planned day first (none last), then the account's place on the board, the batch and the unit. `who`: a person's id,
+// to keep only their units.
+export function units({ who = null } = {}) {
+  const order = new Map(social.list().map((a, i) => [a.id, i]));
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.level, b.subject, b.angle, u.n, u.type, u.format, u.tactic, u.owner_id, u.status, u.plan_on, u.posted_on,
+      u.final_link, u.final_file, u.production_id, u.counted_link
+    FROM board_units u JOIN board_batches b ON b.id = u.batch_id WHERE b.deleted_at IS NULL ORDER BY b.id, u.n`)
+    .filter(r => order.has(r.account_id) && (!who || String(r.owner_id || '') === String(who)))
+    .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }))
+    .sort((a, b) => (a.plan_on || '9999').localeCompare(b.plan_on || '9999') || order.get(a.account_id) - order.get(b.account_id) || a.batch_id - b.batch_id || a.n - b.n);
+}
+// Where a unit is in time: posted; late (its planned day has passed and it is not posted); today; this week (the days
+// left until Sunday); later; or none (no day yet).
+export function timing(u, now = today()) {
+  if (u.status === 'posted') return 'posted';
+  if (!u.plan_on) return 'none';
+  if (u.plan_on < now) return 'late';
+  if (u.plan_on === now) return 'today';
+  return u.plan_on <= plusDays(mondayOf(now), 6) ? 'week' : 'later';
+}
+export const daysLate = (u, now = today()) => Math.round((dayDate(now) - dayDate(u.plan_on)) / 86400000);
+
+// ---------------------------------------------------------------- the calendar
+const dayDate = d => { const [y, m, x] = String(d).split('-').map(Number); return new Date(y, m - 1, x); };
+export const ymd = d => d.toLocaleDateString('sv-SE');
+export const mondayOf = (d = today()) => { const x = dayDate(isDay(d) ? d : today()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return ymd(x); };
+export const plusDays = (d, n) => { const x = dayDate(d); x.setDate(x.getDate() + n); return ymd(x); };
+
+// The units posted on a day (marked Posted, with that day), across the accounts.
+export function postedOn(day) {
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id FROM board_units u JOIN board_batches b ON b.id = u.batch_id
+    WHERE b.deleted_at IS NULL AND u.status = 'posted' AND u.posted_on = ? ORDER BY b.account_id, b.id, u.n`, day)
+    .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }));
+}
+// The units planned for a day and not posted yet, on the accounts the board shows (as Status: an archived account's
+// units are not work to do).
+export function plannedOn(day) {
+  const shown = new Set(social.list().map(a => a.id));
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id, u.status FROM board_units u JOIN board_batches b ON b.id = u.batch_id
+    WHERE b.deleted_at IS NULL AND u.status != 'posted' AND u.plan_on = ? ORDER BY b.account_id, b.id, u.n`, day)
+    .filter(r => shown.has(r.account_id))
+    .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }));
+}
+// The seven days from `monday`: { day, entries, posted } each. An entry is one account on that day: how many videos, and
+// from which batch (null, or the batch, or { deleted: true } when it was deleted since).
+export function week(monday) {
+  const days = Array.from({ length: 7 }, (_, i) => plusDays(monday, i));
+  const rows = all('SELECT * FROM board_days WHERE day BETWEEN ? AND ? ORDER BY day, id', days[0], days[6]);
+  return days.map(day => ({
+    day,
+    entries: rows.filter(r => r.day === day).map(r => ({ ...r, batch: r.batch_id ? get(r.batch_id) || { deleted: true } : null })),
+    posted: postedOn(day),
+    planned: plannedOn(day),
+  }));
+}
+export const entry = id => one('SELECT * FROM board_days WHERE id = ?', Number(id) || 0) || null;
+// A new line on a day: the first account not on it yet, one video, no batch.
+export function addEntry(day, userId) {
+  if (!isDay(day)) throw new Error('Pick a day.');
+  const used = new Set(all('SELECT account_id FROM board_days WHERE day = ?', day).map(r => r.account_id));
+  const list = social.list();
+  const pick = list.find(a => !used.has(a.id)) || list[0];
+  if (!pick) throw new Error('Add an account first, on Posting → Accounts.');
+  return Number(run('INSERT INTO board_days (day, account_id, videos, created_by) VALUES (?, ?, 1, ?)', day, pick.id, userId || null).lastInsertRowid);
+}
+// Changes a line. A new account empties the batch, which belonged to the old one.
+export function setEntry(id, body = {}) {
+  const e = entry(id);
+  if (!e) throw new Error('This line was removed.');
+  const up = {};
+  if (Object.hasOwn(body, 'account') && Number(body.account) !== e.account_id) {
+    const a = social.get(body.account);
+    if (!a || a.archived_at) throw new Error('Pick an account.');
+    up.account_id = a.id;
+    up.batch_id = null;
+  }
+  if (Object.hasOwn(body, 'videos')) up.videos = Math.max(0, Math.min(VIDEOS_MAX, Number.parseInt(body.videos, 10) || 0));
+  if (Object.hasOwn(body, 'batch') && !Object.hasOwn(up, 'batch_id')) {
+    const b = body.batch ? get(body.batch) : null;
+    up.batch_id = b && b.account_id === e.account_id ? b.id : null;
+  }
+  if (Object.keys(up).length) run(`UPDATE board_days SET ${Object.keys(up).map(c => `${c} = ?`).join(', ')} WHERE id = ?`, ...Object.values(up), e.id);
+  return entry(e.id);
+}
+export const removeEntry = id => run('DELETE FROM board_days WHERE id = ?', Number(id) || 0);
+
+// ---------------------------------------------------------------- what each person last looked at
+// tab: an account's id, "status" or "calendar"; who: a person's id, or "" for everyone.
+export const pick = userId => one('SELECT tab, who FROM board_picks WHERE user_id = ?', userId) || { tab: null, who: '' };
+export function setPick(userId, { tab, who } = {}) {
+  if (!userId) return;
+  const p = pick(userId);
+  run(`INSERT INTO board_picks (user_id, tab, who) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET tab = excluded.tab, who = excluded.who`,
+    userId, tab === undefined ? p.tab : tab, who === undefined ? p.who || '' : who);
+}

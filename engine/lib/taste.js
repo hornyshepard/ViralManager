@@ -1,0 +1,110 @@
+// The taste log (20 Oct 2026). Vetto saw what the team chose, almost never why they said no. Every time Dumitru or
+// Alina say no to something the platform proposed (a suggestion dismissed, a save archived, a remix passed over…), the
+// no is recorded here, and they can add one optional line of why: after the action, never before it, so it never
+// blocks. The recent reasons reach the prompts as precedents, never as rules (decisions.teamChoices, "What they said no
+// to, and why"), and the Brand brain shows them under "What we're learning".
+//
+// The API, kept small on purpose (the campaign room calls record() on its gates: the brief's approval, the choice
+// between campaign routes):
+//   record({ kind, refId, verdict, reason, userId, what })  → the row's id. verdict: 'no' (default) | 'edit' | 'yes'.
+//       kind: a short slug for what was judged (KINDS below, or a new one: 'campaign_brief', 'campaign_route'…).
+//       what: the thing in a few words, as the team sees it (a hook, a title). reason: optional, one line.
+//   explain(id, reason, { userId })  → true when the why was saved (the "Why? (optional)" field after a no).
+//   withdraw(kind, refId)  → a no taken back (Restore, Bring back): its row goes, so it never reads as taste.
+//   reasonOf(kind, refId)  → the why of the newest no on one thing, or ''.
+//   lines({ limit, verdict })  → ['No to "<what>" (<kind>): <reason>', …], newest first, only rows with a reason.
+//   text({ limit })  → the same lines as one block for a prompt ("- " each), or ''.
+//   chips({ kind, limit })  → [{ reason, n }]: the team's own most-used reasons for a no, for one-tap chips (this kind's
+//       first).
+// Gate 1 keeps its own reason (gate_votes.reason, routes/gates.js), already in teamChoices' Gate 1 line and the Brand
+// brain: it is not copied here. Demo text ([demo]) never reaches a prompt.
+import { db, one, all, run } from './db.js';
+
+db.exec(`CREATE TABLE IF NOT EXISTS taste_reasons (
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, ref_id INTEGER, verdict TEXT NOT NULL DEFAULT 'no',
+  what TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '', user_id INTEGER,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, reason_at TEXT
+)`);
+db.exec('CREATE INDEX IF NOT EXISTS taste_reasons_ref ON taste_reasons (kind, ref_id)');
+
+export const VERDICTS = ['no', 'edit', 'yes'];
+export const REASON_MAX = 200; // one line
+export const WHAT_MAX = 120;
+// What each kind is, in the words a prompt and the Brand brain read. A kind not listed reads as its slug.
+export const KINDS = {
+  brand_proposal: 'a Brand brain suggestion',
+  radar_save: 'a Radar save',
+  remix: 'remixes of a save',
+  pictures: 'AI pictures before the video',
+  ad: 'a set of ad suggestions',
+  variant: 'a variant',
+  character_frame: "a character's first frame",
+  feedme_rewrite: 'a "more FeedMe" rewrite of a hook',
+  older_saves: 'older saves, archived together',
+  campaign_brief: 'a campaign brief',
+  campaign_route: 'a campaign route',
+  campaign_slot: 'a campaign channel',
+};
+const VERB = { no: 'No to', edit: 'Changed', yes: 'Yes to' };
+export const kindLabel = k => KINDS[k] || String(k).replace(/_/g, ' ');
+const line = (s, n) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
+const slug = k => String(k ?? '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+
+export function record({ kind, refId = null, verdict = 'no', reason = '', userId = null, what = '' } = {}) {
+  const k = slug(kind);
+  if (!k) throw new Error('A taste reason needs its kind.');
+  if (!VERDICTS.includes(verdict)) throw new Error(`A verdict is ${VERDICTS.join(', ')}.`);
+  const why = line(reason, REASON_MAX);
+  return Number(run(`INSERT INTO taste_reasons (kind, ref_id, verdict, what, reason, user_id, reason_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    k, refId === null || refId === undefined || refId === '' ? null : Number(refId), verdict, line(what, WHAT_MAX), why, userId,
+    why ? new Date().toISOString() : null).lastInsertRowid);
+}
+
+export const get = id => (/^\d+$/.test(String(id ?? '')) ? one('SELECT * FROM taste_reasons WHERE id = ?', Number(id)) ?? null : null);
+
+// The why, added after the no. Only by the person who said it, and never over a why already given.
+export function explain(id, reason, { userId = null } = {}) {
+  const r = get(id);
+  const why = line(reason, REASON_MAX);
+  if (!r || !why || r.reason) return false;
+  if (r.user_id !== null && userId !== r.user_id) return false;
+  return run(`UPDATE taste_reasons SET reason = ?, reason_at = ? WHERE id = ? AND reason = ''`, why, new Date().toISOString(), r.id).changes > 0;
+}
+
+// A no taken back: the newest no on this thing goes.
+export function withdraw(kind, refId) {
+  const r = one(`SELECT id FROM taste_reasons WHERE kind = ? AND ref_id = ? AND verdict = 'no' ORDER BY id DESC LIMIT 1`, slug(kind), Number(refId));
+  return r ? run('DELETE FROM taste_reasons WHERE id = ?', r.id).changes > 0 : false;
+}
+
+export const reasonOf = (kind, refId) => one(`SELECT reason FROM taste_reasons WHERE kind = ? AND ref_id = ? AND verdict = 'no' AND reason != ''
+  ORDER BY id DESC LIMIT 1`, slug(kind), Number(refId))?.reason || '';
+
+// The rows with a reason, newest first: the why is the point, a bare no is already in the thing's own state.
+export function recent({ limit = 6, verdict = null } = {}) {
+  const v = VERDICTS.includes(verdict) ? verdict : null;
+  return all(`SELECT t.*, u.name FROM taste_reasons t LEFT JOIN users u ON u.id = t.user_id
+    WHERE t.reason != '' ${v ? 'AND t.verdict = ?' : ''} ORDER BY COALESCE(t.reason_at, t.created_at) DESC, t.id DESC LIMIT ?`, ...(v ? [v] : []), Math.max(limit * 2, limit))
+    .filter(r => !`${r.what} ${r.reason}`.includes('[demo]')).slice(0, limit);
+}
+
+export const sentence = r => `${VERB[r.verdict] || VERB.no} ${r.what ? `"${line(r.what, 60)}"` : kindLabel(r.kind)}${r.what ? ` (${kindLabel(r.kind)})` : ''}: ${line(r.reason, 100)}`;
+export const lines = ({ limit = 6, verdict = null } = {}) => recent({ limit, verdict }).map(sentence);
+export function text({ limit = 6, verdict = null } = {}) {
+  return lines({ limit, verdict }).map(l => `- ${l}`).join('\n');
+}
+
+// One-tap reasons: the team's own for a no, the most used first (this kind's before the others'), short enough for a chip.
+export const CHIP_MAX = 40;
+export function chips({ kind = null, limit = 4 } = {}) {
+  const k = slug(kind), groups = new Map();
+  // The newest 500 nos with a short why; a reason's newest spelling names it.
+  for (const r of all(`SELECT id, kind, reason FROM taste_reasons WHERE verdict = 'no' AND reason != '' AND LENGTH(reason) <= ?
+    AND reason NOT LIKE '%[demo]%' ORDER BY id DESC LIMIT 500`, CHIP_MAX)) {
+    const key = r.reason.toLowerCase();
+    const g = groups.get(key) || groups.set(key, { reason: r.reason, n: 0, here: false, last: r.id }).get(key);
+    g.n++;
+    if (r.kind === k) g.here = true;
+  }
+  return [...groups.values()].sort((a, b) => b.here - a.here || b.n - a.n || b.last - a.last).slice(0, limit).map(({ reason, n }) => ({ reason, n }));
+}

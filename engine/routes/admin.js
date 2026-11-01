@@ -6,6 +6,7 @@ import { html, page, pageHead, flash, localTime } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin, verifyLogin, setPassword, passwordProblem, sessionFor, setSession, sharedPasswordOn, PASSWORD_MIN } from '../lib/auth.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as doctor from '../lib/doctor.js';
+import * as spaces from '../lib/spaces.js';
 
 export const admin = Router();
 // Shares its counts with the login form: a wrong current password counts as a wrong login.
@@ -97,3 +98,8 @@ admin.get('/admin/doctor', requireUser, requireAdmin, async (req, res) => {
         <td style="overflow-wrap:anywhere">${i.detail}${i.fix && i.state !== 'ok' ? html`<span class="meta">${i.fix}</span>` : ''}</td></tr>`)}
     </tbody></table></div></section>`)}`));
 });
+
+// ---------------------------------------------------------------- the six spaces (rebrand, stage 1)
+// Records per space and per table, read-only, so the plan's inventory (.claude/board/PLAN-REBRAND.md) can be checked on
+// staging and production. A table in "unmapped" was added without a space; "missing" lists mapped tables this database lacks.
+admin.get('/admin/spaces.json', requireUser, requireAdmin, (req, res) => res.json(spaces.counts()));

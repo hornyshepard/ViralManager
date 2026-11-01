@@ -1,0 +1,240 @@
+// The taste log (lib/taste.js): every no to something Vetto proposed is recorded, with one optional line of why given
+// after the no ("Why? (optional)", never blocking it). The recent reasons reach the prompts as precedents (decisions
+// .teamChoices, "What they said no to, and why", after the results) and the Brand brain's "What we're learning". Chips
+// come from the team's own most-used reasons. No network, nothing paid.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-taste-'));
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '' });
+
+const taste = await import('../lib/taste.js');
+const decisions = await import('../lib/decisions.js');
+const proposals = await import('../lib/proposals.js');
+const { createApp } = await import('../server.js');
+const { one, all, run } = await import('../lib/db.js');
+
+let server, base;
+const cookies = {};
+before(async () => {
+  server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  for (const uid of [1, 2]) {
+    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    cookies[uid] = r.headers.get('set-cookie').split(';')[0];
+  }
+});
+after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+const get = async (u, uid = 1) => (await fetch(base + u, { headers: { cookie: cookies[uid] } })).text();
+const post = (u, body, uid = 1, headers = {}) => fetch(base + u, { method: 'POST', redirect: 'manual',
+  headers: { cookie: cookies[uid], 'content-type': 'application/x-www-form-urlencoded', ...headers }, body: new URLSearchParams(body).toString() });
+const fresh = () => run('DELETE FROM taste_reasons');
+
+const later = () => new Promise(r => setTimeout(r, 5));
+
+test('record keeps every no; only the ones with a why become lines, newest first', async () => {
+  fresh();
+  const bare = taste.record({ kind: 'radar_save', refId: 7, userId: 1, what: 'Bigger-Than-Life Chart' });
+  taste.record({ kind: 'Brand Proposal', refId: 3, userId: 2, what: 'Voice: Use emoji', reason: 'not how we talk' });
+  await later();
+  assert.equal(one('SELECT kind FROM taste_reasons WHERE ref_id = 3').kind, 'brand_proposal', 'the kind is a slug');
+  assert.deepEqual(taste.lines(), ['No to "Voice: Use emoji" (a Brand brain suggestion): not how we talk'], 'a bare no is no line');
+  assert.equal(taste.explain(bare, 'too close to the original', { userId: 1 }), true);
+  assert.deepEqual(taste.lines(), ['No to "Bigger-Than-Life Chart" (a Radar save): too close to the original',
+    'No to "Voice: Use emoji" (a Brand brain suggestion): not how we talk'], 'the newest why first');
+  assert.equal(taste.text({ limit: 1 }), '- No to "Bigger-Than-Life Chart" (a Radar save): too close to the original');
+  assert.equal(taste.reasonOf('brand_proposal', 3), 'not how we talk');
+  assert.equal(taste.reasonOf('brand_proposal', 99), '');
+});
+
+test('the why is added once, only by the person who said no; a new kind reads as its words', () => {
+  fresh();
+  const id = taste.record({ kind: 'campaign_route', refId: 1, userId: 2, what: 'Route B: the fridge confession' });
+  assert.equal(taste.explain(id, 'too sad for a food app', { userId: 1 }), false, 'not Dumitru on Alina\'s no');
+  assert.equal(taste.explain(id, '   ', { userId: 2 }), false, 'an empty why is nothing');
+  assert.equal(taste.explain(id, 'too sad for a food app', { userId: 2 }), true);
+  assert.equal(taste.explain(id, 'something else', { userId: 2 }), false, 'never over a why already given');
+  assert.equal(taste.get(id).reason, 'too sad for a food app');
+  const long = taste.record({ kind: 'some_new_gate', userId: 1, verdict: 'edit', reason: 'x'.repeat(500), what: 'the brief' });
+  assert.equal(taste.get(long).reason.length, taste.REASON_MAX, 'one line, cut');
+  assert.match(taste.lines({ limit: 1 })[0], /^Changed "the brief" \(some new gate\): x+…$/);
+  assert.deepEqual(taste.lines({ verdict: 'no' }), ['No to "Route B: the fridge confession" (a campaign route): too sad for a food app']);
+  assert.throws(() => taste.record({ kind: '', userId: 1 }), /kind/);
+  assert.throws(() => taste.record({ kind: 'radar_save', verdict: 'maybe' }), /verdict/);
+});
+
+test('a no taken back (Restore) is no taste; demo text never reaches a line', () => {
+  fresh();
+  taste.record({ kind: 'radar_save', refId: 5, userId: 1, what: 'A save', reason: 'wrong link' });
+  assert.equal(taste.withdraw('radar_save', 5), true);
+  assert.equal(taste.withdraw('radar_save', 5), false);
+  taste.record({ kind: 'brand_proposal', refId: 9, userId: 1, what: 'Voice: [demo] a line', reason: 'placeholder' });
+  assert.deepEqual(taste.lines(), []);
+});
+
+test('chips: the team\'s own reasons for a no, the most used first, this kind\'s before the others\'', () => {
+  fresh();
+  const no = (kind, reason) => taste.record({ kind, userId: 1, reason, what: 'x' });
+  no('radar_save', 'Too generic'); no('radar_save', 'too generic'); no('radar_save', 'too generic');
+  no('brand_proposal', 'off-brand'); no('brand_proposal', 'off-brand');
+  no('remix', 'copy, not a remix');
+  no('remix', 'a reason far too long to fit on a small chip, so it stays free text');
+  taste.record({ kind: 'campaign_brief', userId: 1, verdict: 'yes', reason: 'clear', what: 'brief' });
+  assert.deepEqual(taste.chips().map(c => [c.reason, c.n]), [['too generic', 3], ['off-brand', 2], ['copy, not a remix', 1]], 'the newest spelling');
+  assert.deepEqual(taste.chips({ kind: 'remix' }).map(c => c.reason), ['copy, not a remix', 'too generic', 'off-brand']);
+  assert.deepEqual(taste.chips({ limit: 1 }).map(c => c.reason), ['too generic']);
+});
+
+test('teamChoices: "What they said no to, and why" comes right after the results, newest first, inside the budget', async () => {
+  fresh();
+  // One post with numbers, so the results block is there (lib/decisions.js, PR 147).
+  const pid = Number(run(`INSERT INTO productions (kind, status, title, tiktok_video_id) VALUES ('upload', 'done', 'the fridge is lying', '123')`).lastInsertRowid);
+  run(`INSERT INTO metric_snapshots (production_id, source, views, shares) VALUES (?, 'manual', 2000, 30)`, pid);
+  taste.record({ kind: 'remix', refId: 1, userId: 2, what: 'POV: your group chat picks dinner', reason: 'copy, not a remix' });
+  await later();
+  taste.record({ kind: 'brand_proposal', refId: 2, userId: 1, what: 'Voice: say "yummy"', reason: 'nobody says yummy' });
+  taste.record({ kind: 'radar_save', refId: 3, userId: 1, what: 'a save with no why' });
+  const t = decisions.teamChoices();
+  const lines = t.split('\n');
+  assert.match(lines[0], /^- Their results, best share rate first: "the fridge is lying"/);
+  assert.equal(lines[1], '- What they said no to, and why: "Voice: say "yummy"" (a Brand brain suggestion): nobody says yummy; "POV: your group chat picks dinner" (remixes of a save): copy, not a remix.');
+  assert.ok(!t.includes('a save with no why'), 'a no without a why stays out of the prompt');
+  // Many long reasons: the block is cut, the whole stays under the budget, and the results are still first.
+  await later();
+  for (let i = 0; i < 12; i++) taste.record({ kind: 'ad', refId: i, userId: 1, what: `ad ${i} ${'w'.repeat(100)}`, reason: `reason ${i} ${'r'.repeat(180)}` });
+  for (let i = 0; i < 6; i++) run(`INSERT INTO adapt_messages (radar_item_id, role, text) VALUES (1, 'user', ?)`, `make it louder ${'z'.repeat(200)}`);
+  const big = decisions.teamChoices({ limit: 6 });
+  assert.ok(big.length <= decisions.MAX_CHARS, `${big.length} characters`);
+  assert.match(big.split('\n')[0], /^- Their results/);
+  assert.match(big.split('\n')[1], /^- What they said no to, and why: "ad 11 /);
+  run('DELETE FROM adapt_messages'); run('DELETE FROM metric_snapshots'); run('DELETE FROM productions');
+});
+
+test('the Brand brain\'s "What we\'re learning" shows the nos and their why, with the reason given most', async () => {
+  fresh();
+  taste.record({ kind: 'radar_save', refId: 4, userId: 2, what: 'Tram guy eats a whole pizza', reason: 'too generic' });
+  await later();
+  taste.record({ kind: 'remix', refId: 4, userId: 2, what: 'POV: tram pizza', reason: 'too generic' });
+  const l = decisions.learning();
+  const head = l.find(x => x.head);
+  assert.equal(head.text, 'What you said no to, and why (most often: "too generic" 2 times):');
+  assert.deepEqual(l.filter(x => x.no).map(x => [x.text, x.href]), [['No to "POV: tram pizza" (remixes of a save): too generic.', '/ideas/4'],
+    ['No to "Tram guy eats a whole pizza" (a Radar save): too generic.', '/radar/4']]);
+  const page = await get('/brand?g=shows');
+  assert.match(page, /<b>What you said no to, and why \(most often: &quot;too generic&quot; 2 times\):<\/b>/);
+  assert.match(page, /No to &quot;Tram guy eats a whole pizza&quot; \(a Radar save\): too generic\./);
+});
+
+test('Dismiss on a Brand brain suggestion: done at once, then "Why? (optional)" with the team\'s chips; the why is saved after', async () => {
+  fresh();
+  taste.record({ kind: 'brand_proposal', userId: 1, what: 'older', reason: 'too formal' });
+  const rule = one('SELECT id, section FROM brand_rules ORDER BY position LIMIT 1');
+  const pid = proposals.propose({ ruleId: rule.id, text: 'Always end with a question.', source: proposals.LEARNED_SOURCE });
+  const r = await post(`/brand/proposals/${pid}`, { do: 'dismiss' });
+  assert.equal(r.status, 302);
+  assert.equal(proposals.get(pid).status, 'dismissed', 'the no does not wait for a why');
+  const where = new URL(r.headers.get('location'), base);
+  const id = Number(where.searchParams.get('why'));
+  const row = taste.get(id);
+  assert.deepEqual([row.kind, row.ref_id, row.verdict, row.reason, row.user_id], ['brand_proposal', pid, 'no', '', 1]);
+  assert.match(row.what, /Always end with a question\./);
+
+  const html = await get(where.pathname + where.search);
+  assert.match(html, new RegExp(`<div class="why-toast toast"[^>]*data-why="${id}"`));
+  assert.match(html, /Why\? <span class="muted">\(optional\)<\/span>/);
+  assert.match(html, /<button class="chip" name="chip" value="too formal">too formal<\/button>/, 'the team\'s own reason, one tap');
+  assert.doesNotMatch(await get(where.pathname + where.search, 2), /why-toast/, 'only the person who said no is asked');
+
+  // Without JavaScript: a plain post, back to the page without ?why=, with a confirmation.
+  const back = `${where.pathname}${where.search.replace(/[?&]why=\d+/, '')}`;
+  const saved = await post(`/taste/${id}`, { reason: 'we never end on a question', back });
+  const to = new URL(saved.headers.get('location'), base);
+  assert.equal(to.pathname, '/brand');
+  assert.equal(to.searchParams.get('why'), null);
+  assert.match(to.searchParams.get('ok'), /^Noted/);
+  assert.equal(taste.get(id).reason, 'we never end on a question');
+  assert.doesNotMatch(await get(where.pathname + where.search), /why-toast/, 'asked once: a why is never overwritten');
+  assert.equal(taste.reasonOf('brand_proposal', pid), 'we never end on a question', 'proposals.suggest reads it as the dismissal\'s why');
+});
+
+test('the why in the background (a chip, JSON) and a back address that is not ours', async () => {
+  fresh();
+  const id = taste.record({ kind: 'radar_save', refId: 1, userId: 2, what: 'A save' });
+  const r = await post(`/taste/${id}`, { chip: 'too generic', reason: '' }, 2, { 'X-Vetto-Why': '1' });
+  assert.deepEqual(await r.json(), { ok: true, text: 'Noted. Vetto reads it as a precedent, not a rule.' });
+  assert.equal(taste.get(id).reason, 'too generic');
+  const other = taste.record({ kind: 'radar_save', refId: 2, userId: 2, what: 'Another' });
+  const away = await post(`/taste/${other}`, { reason: 'meh', back: '//evil.example/x' }, 2);
+  assert.equal(away.headers.get('location').startsWith('/?'), true, 'never another site');
+  const empty = await post(`/taste/${taste.record({ kind: 'radar_save', userId: 2, what: 'x' })}`, { reason: '', back: '/radar?why=3&ok=Archived' }, 2);
+  assert.equal(empty.headers.get('location'), '/radar', 'nothing typed: back, quietly');
+});
+
+// ---------------------------------------------------------------- the nos that ask why (the inventory in the PR)
+const whyOf = r => Number(new URL(r.headers.get('location'), base).searchParams.get('why')) || null;
+const rowOf = id => { const r = taste.get(id); return r && [r.kind, r.ref_id, r.verdict, r.what, r.reason]; };
+const save = (analysis = {}) => Number(run(`INSERT INTO radar_items (url, author_name, analysis_status, status, analysis) VALUES (?, 'someone', 'done', 'analyzed', ?)`,
+  `https://www.tiktok.com/@someone/video/${Math.floor(Math.random() * 1e12)}`, JSON.stringify({ format_name: 'POV: the group chat', ...analysis })).lastInsertRowid);
+const REWRITE = { kept: 'rewrite', by: 'request', from: 'swipe. eat.', to: 'swipe. eat. FeedMe it.', changed: 'the name' };
+
+test('Archive a save asks why after it; Restore takes the no back', async () => {
+  fresh();
+  const id = save();
+  const r = await post(`/radar/${id}/archive`, {}, 2);
+  assert.match(r.headers.get('location'), /^\/radar\?ok=[^#]*&why=\d+$/);
+  assert.deepEqual(rowOf(whyOf(r)), ['radar_save', id, 'no', 'POV: the group chat', '']);
+  assert.match(await get(r.headers.get('location'), 2), /class="why-toast toast"/);
+  await post(`/radar/${id}/restore`, {}, 2);
+  assert.equal(taste.get(whyOf(r)), null, 'brought back: no longer a no');
+});
+
+test('Undo of "Make it more FeedMe" is a no to the rewrite: on an adaptation and on an ad', async () => {
+  fresh();
+  const id = save({ adaptations: [{ title: 'Fridge', hook: REWRITE.to, timed_beats: [], swap_rewrite: REWRITE }] });
+  const r = await post(`/radar/${id}/adaptations/0/more-feedme/undo`, {}, 2);
+  assert.match(r.headers.get('location'), new RegExp(`^/radar/${id}\\?ok=The%20original%20hook%20is%20back\\.&why=\\d+#adaptation-1$`));
+  assert.deepEqual(rowOf(whyOf(r)), ['feedme_rewrite', id, 'no', 'swipe. eat. FeedMe it.', '']);
+  assert.equal(JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', id).analysis).adaptations[0].hook, 'swipe. eat.');
+
+  const set = Number(run(`INSERT INTO ad_suggestions (radar_item_id, status, data, swap) VALUES (?, 'done', ?, '[]')`, id,
+    JSON.stringify({ ads: [{ hook: REWRITE.to, swap_rewrite: REWRITE }, { hook: 'second ad' }] })).lastInsertRowid);
+  const u = await post(`/units/${id}/ads/${set}/0/more-feedme/undo`, {}, 2);
+  assert.match(u.headers.get('location'), new RegExp(`^/units/${id}\\?set=${set}&why=\\d+&ok=[^#]+#ad-1$`));
+  assert.deepEqual(rowOf(whyOf(u)), ['feedme_rewrite', set, 'no', 'swipe. eat. FeedMe it.', '']);
+
+  // "Suggest ads again": a no to the set on the page, named by its first hooks.
+  const again = await post(`/units/${id}/ads`, { count: '4' }, 2);
+  assert.deepEqual(rowOf(whyOf(again)), ['ad', set, 'no', 'swipe. eat. / second ad', '']);
+});
+
+test('remixes: "Try again" is a no to the set on the page; its note is the why, else the page asks', async () => {
+  fresh();
+  const REMIXES = JSON.stringify([{ axis: 'brand', title: 'Dinner decided, live' }, { axis: 'odd', title: 'Fridge index' }, { axis: 'audience', title: 'Over 30' }]);
+  const withNote = save(), without = save();
+  for (const id of [withNote, without]) run(`INSERT INTO remix_sets (radar_item_id, status, remixes) VALUES (?, 'done', ?)`, id, REMIXES);
+  const a = await post(`/ideas/${withNote}/remix`, { note: 'stranger, and for people over 30' }, 2);
+  assert.equal(whyOf(a), null, 'the note is the why: nothing more to ask');
+  const row = one(`SELECT * FROM taste_reasons WHERE kind = 'remix' AND ref_id = ?`, withNote);
+  assert.deepEqual([row.what, row.reason], ['Dinner decided, live / Fridge index / Over 30', 'stranger, and for people over 30']);
+  const b = await post(`/ideas/${without}/remix`, {}, 2);
+  assert.match(b.headers.get('location'), new RegExp(`^/ideas/${without}\\?tab=plan&why=\\d+#remix$`));
+  assert.deepEqual(rowOf(whyOf(b)), ['remix', without, 'no', 'Dinner decided, live / Fridge index / Over 30', '']);
+  const first = save();
+  assert.equal(whyOf(await post(`/ideas/${first}/remix`, {}, 2)), null, 'the first set is no no');
+});
+
+test('deleting a variant Vetto wrote is a no, named by its hook before it goes; a piece of the team\'s own is not', async () => {
+  fresh();
+  const parent = Number(run(`INSERT INTO productions (kind, status, title) VALUES ('upload', 'done', 'the fridge is lying')`).lastInsertRowid);
+  const v = Number(run(`INSERT INTO productions (kind, status, title, parent_id, variant_axis, overlay) VALUES ('variant', 'done', 'the fridge is lying', ?, 'tone', ?)`,
+    parent, JSON.stringify({ beats: [{ text: 'my fridge has trust issues' }] })).lastInsertRowid);
+  const r = await post(`/productions/${v}/delete`, {});
+  assert.match(r.headers.get('location'), /^\/productions\?why=\d+&ok=Deleted\.$/);
+  assert.deepEqual(rowOf(whyOf(r)), ['variant', v, 'no', 'my fridge has trust issues · tone', '']);
+  assert.equal(whyOf(await post(`/productions/${parent}/delete`, {})), null);
+});

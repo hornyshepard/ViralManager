@@ -1,0 +1,20 @@
+# Litestream streams the engine's SQLite database to R2 (system/CLOUDFLARE.md, "Data"). start.sh restores it from
+# there on every start, because the container's disk is wiped. The values come from the Worker's vars and secrets.
+dbs:
+  - path: /data/engine.db
+    replica:
+      type: s3
+      bucket: ${R2_BUCKET}
+      # The folder start.sh chose: db/engine.db, or db/import-<time> after a cut-over (files/db-replica).
+      path: ${DB_REPLICA}
+      endpoint: ${R2_ENDPOINT}
+      region: auto
+      access-key-id: ${R2_ACCESS_KEY_ID}
+      secret-access-key: ${R2_SECRET_ACCESS_KEY}
+      # A hard crash loses at most this much; a normal stop (sleep, deploy) syncs everything first.
+      sync-interval: 5s
+
+# A full copy each day, kept 30 days: any moment of the last 30 days can be restored (litestream restore -timestamp).
+snapshot:
+  interval: 24h
+  retention: 720h

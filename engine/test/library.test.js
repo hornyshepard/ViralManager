@@ -105,7 +105,7 @@ test('with no library, the page says what it is and how to fill it', async () =>
   assert.doesNotMatch(text, /class="card ex"/);
   // Under Ideas (ex Content units) in the menu, and a tab next to Productions.
   assert.match(text, /<a class="nav-link on" href="\/units"/);
-  assert.match(text, /<a href="\/units"\s*>Ideas<\/a><a href="\/productions"\s*>Productions<\/a><a href="\/library" aria-current="page">Ads library<\/a>/);
+  assert.match(text, /<a href="\/units"\s*>Ideas<\/a><a href="\/batches"\s*>Batches<\/a><a href="\/productions"\s*>Productions<\/a><a href="\/library" aria-current="page">Ads library<\/a>/);
   assert.match(text, /<a href="\/library" aria-current="page">Ads library<\/a>/);
   // Anyone else is told who imports it.
   const ed = (await get('/library', editor)).text;

@@ -102,7 +102,7 @@ export async function writeScript(id) {
     const s = one('SELECT * FROM sprints WHERE id = ?', c.sprint_id);
     const concept = { hook: c.hook, angle: c.angle, angle_type: c.angle_type, hook_type: c.hook_type, awareness_stage: c.awareness_stage,
       mechanism: c.mechanism, format: c.format, codes_used: codesFor(c.codes_used, Boolean(p.mascot)) };
-    const kbNotes = kb.inspiration('script', [c.hook, c.angle, c.mechanism, c.format, s?.core_message].join(' '));
+    const kbNotes = await kb.inspiration('script', [c.hook, c.angle, c.mechanism, c.format, s?.core_message].join(' '));
     const sc = await trace.context({ task: 'script', sprint_id: c.sprint_id, ref_id: c.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
       const out = await claude.writeScript({ concept, brand: brandText({ look: claude.brandLookFor(p) }), duration: p.duration, kbNotes, mascot: Boolean(p.mascot),

@@ -147,8 +147,8 @@ test('the preview of a place’s pages: Radar, Ideas, Posting and Brand brain, w
     assert.ok(t.indexOf('<div class="dd" id="dd">') > t.indexOf('</header>'), 'outside the bar: a fixed layer, so the page never moves');
     // the pages are the place's own tabs, in their order
     assert.deepEqual(hrefs(panel(t, 'radar')[0]), ['/radar', '/radar/patterns', '/radar/tensions', '/radar/brands']);
-    assert.deepEqual(hrefs(panel(t, 'ideas')[0]), ['/units', '/productions', '/library']);
-    assert.deepEqual(hrefs(panel(t, 'posting')[0]), ['/to-post', '/to-post/posted', '/to-post/tonight', '/to-post/accounts', '/downloads']);
+    assert.deepEqual(hrefs(panel(t, 'ideas')[0]), ['/units', '/batches', '/productions', '/library']);
+    assert.deepEqual(hrefs(panel(t, 'posting')[0]), ['/to-post', '/to-post/posted', '/to-post/tonight', '/to-post/accounts', '/downloads', '/campaigns']);
     assert.deepEqual(hrefs(panel(t, 'brand')[0]), ['/brand', '/characters']);
     for (const id of ['radar', 'ideas', 'posting', 'brand']) assert.equal(panel(t, id)[1], 'media', `${id}: rows beside a column of art`);
     // a grey ceramic tile per row (Dumitru's patterns); the page you are on is marked

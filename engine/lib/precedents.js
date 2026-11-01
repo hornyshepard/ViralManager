@@ -63,6 +63,9 @@ export const KINDS = {
   branding: { label: 'Branding level' },
   recipe: { label: 'Recipe', under: 'Code: recurring format' },
   format: { label: 'Format', under: 'Code: recurring format' },
+  // The content format a post was made in, as the team types it in the daily log (lib/results-log.js): POV, a skit,
+  // "This vs that". Not the medium above ("video 9:16"), which production records by itself.
+  content_format: { label: 'Content format', under: 'Code: recurring format' },
   territory: { label: 'Territory', under: 'Territories' },
   humour: { label: 'Humour', under: 'Humour' },
   mascot: { label: 'BLOB', under: 'Code: mascot' },
