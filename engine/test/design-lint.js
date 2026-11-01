@@ -18,7 +18,7 @@ export const KINDS = {
   color: 'a colour typed by hand: use a token of theme.css (--ink, --muted, --line, --line-field, --surface, --surface-2, --sunken, --tint, --ok/--warn/--bad…)',
   shadow: 'a shadow typed by hand: use --shadow-1, --shadow-2, --shadow-pop, --card-ring, --ring-inset, --ring-inset-strong, --ring-tint, --focus or --ring-selected',
   'z-index': 'a layer typed by hand: use one of theme.css (--z-sticky, --z-save, --z-note, --z-groups, --z-bar, --z-preview, --z-dock, --z-menu, --z-menu-top, --z-toast, --z-skip); -1 to 2 are free inside a component',
-  radius: 'a corner off the system: --r (12 px), --r-sm (8 px), --r-pill or 50%',
+  radius: 'a corner off the system: --r (16 px), --r-sm (8 px), --r-pill or 50%',
   'font-size': 'a text size off the six: --t-12 / --t-14 / --t-16 / --t-20 / --t-28 / --t-40 (or --fs-*); clamp() only on the statements that have it',
   spacing: 'a space off the 8 px grid: --g1 8 · --g2 16 · --g3 24 · --g4 32… (4 px, --g-half, only inside a control)',
   loop: 'a loop: only "breathe" ("Vetto is working") and the chosen alive parts (animations named alive-*, DESIGN.md "The alive parts") loop, and the places\' glow while its panel is open; stop it, or run it a set number of times',
@@ -101,7 +101,7 @@ function colours(value) {
 }
 const SHADOW_TOKENS = /^var\(--(shadow-1|shadow-2|shadow-pop|card-ring|ring-inset|ring-inset-strong|ring-tint|focus|ring-selected)\)$/;
 const splitTop = (v, sep = ',') => { const out = []; let d = 0, s = 0; for (let i = 0; i < v.length; i++) { if (v[i] === '(') d++; else if (v[i] === ')') d--; else if (v[i] === sep && !d) { out.push(v.slice(s, i).trim()); s = i + 1; } } out.push(v.slice(s).trim()); return out; };
-const RADIUS_OK = /^(0|inherit|12px|8px|999px|50%|var\(--r(-sm|-pill|-lg|-xl|-card)?\))$/;
+const RADIUS_OK = /^(0|inherit|16px|8px|999px|50%|var\(--r(-sm|-pill|-lg|-xl|-card)?\))$/;
 const SIZES = new Set([12, 14, 16, 20, 28, 40]);
 const SIZE_OK = /^(inherit|initial|unset|1em|100%|var\(--fs-[\w-]+\))$/;
 const SPACING = /^(margin|padding|gap|row-gap|column-gap)(-(top|right|bottom|left|block|inline|block-start|block-end|inline-start|inline-end))?$/;

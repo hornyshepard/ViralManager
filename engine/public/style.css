@@ -26,7 +26,7 @@ h2 { font: var(--t-20); margin: 0 0 var(--g2); }
 h3 { font: 500 16px/24px var(--font-body); margin: var(--g3) 0 var(--g1); }
 strong, b { font-weight: 500; }
 p { margin: 0 0 var(--g2); }
-code, pre { font: var(--fs-sm)/1.5 ui-monospace, Menlo, monospace; background: var(--sunken); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
+code, pre { font: var(--fs-sm)/1.5 var(--font-body); background: var(--sunken); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere; }
 pre { padding: var(--g2); white-space: pre-wrap; }
 /* focus: a 2 px indigo ring, only for the keyboard */
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -857,7 +857,7 @@ details.card[open] > summary { margin-bottom: var(--s4); }
 .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 var(--s6); }
 .kpis a { display: flex; flex-direction: column; gap: 4px; padding: var(--s2) var(--s6); text-decoration: none; color: var(--ink); border-left: 1px solid var(--line-strong); }
 .kpis a:first-child { padding-left: 0; border-left: 0; }
-.kpis b { font: 400 var(--fs-3xl)/1 var(--font-body); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.kpis b { font: 300 var(--fs-3xl)/1 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .kpis span { font-size: var(--fs-sm); color: var(--muted); }
 details.steps { padding: var(--s5) var(--s6); }
 details.steps > summary { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--s2) var(--s4); margin: 0; font-weight: 400; font-size: var(--fs-base); }
@@ -1040,7 +1040,7 @@ kbd.on { transform: translateY(1px); box-shadow: none; background: var(--sunken)
 .ds-bar { margin-top: var(--s3); }
 .ds-display { font-size: clamp(56px, 8vw, 96px); margin-bottom: var(--s3); }
 .ds-h1 { font: 300 var(--fs-3xl)/1.1 var(--font-display); margin-bottom: var(--s4); }
-.stat-sample b { font: 400 var(--fs-3xl)/1 var(--font-body); letter-spacing: -0.02em; margin-right: var(--s2); }
+.stat-sample b { font: 300 var(--fs-3xl)/1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; margin-right: var(--s2); }
 .ds-motion { align-items: center; gap: var(--s5) var(--s8); }
 .ds-motion dd p { margin: 0; }
 .ds-kt { font-size: 64px; }

@@ -7,12 +7,12 @@ description: A calm, neutral studio for making a brand's content. Grey paper, wh
 # If a token changes in theme.css, change it here in the same PR. Hex in the comments is the sRGB equivalent.
 colors:
   # neutrals: the whole interface
-  paper: "oklch(96.4% 0 0)"                 # #F3F3F3 page ground
+  paper: "oklch(96.4% 0.004 91.4)"         # #F4F3F0 page ground, warm (rebrand stage 2)
   white: "oklch(100% 0 0)"                  # #FFFFFF cards, fields, buttons
   surface-2: "oklch(97.8% 0 0)"             # #F8F8F8 hover, quiet blocks, disabled
   sunken: "oklch(94.5% 0 0)"                # #EDEDED empty thumbnails, read-only fields, segmented track
-  ink: "oklch(23.5% 0 0)"                   # #1E1E1E text; never a fill
-  muted: "oklch(50.3% 0 0)"                 # #646464 secondary text, 5.3:1 on paper
+  ink: "oklch(22% 0.004 345.6)"             # #1C1A1B text; never a fill
+  muted: "oklch(51.9% 0.006 67.7)"          # #6B6865 secondary text, 5.0:1 on paper
   night: "oklch(17.8% 0 0)"                 # #111111 behind video only (letterbox, the login art)
   line: "oklch(23.5% 0 0 / .09)"            # hairlines, card rings
   line-strong: "oklch(23.5% 0 0 / .18)"     # stronger hairlines: a table's head, a chip's ring
@@ -89,15 +89,15 @@ typography:
     fontWeight: 400
     lineHeight: "16px"
   figure:
-    fontFamily: "Helvetica Neue, Helvetica, Arial, system-ui, sans-serif"
+    fontFamily: "Koh Santepheap, Iowan Old Style, Georgia, serif"
     fontSize: "40px"
-    fontWeight: 400
+    fontWeight: 300
     lineHeight: "44px"
     fontFeature: "tnum"
 
 rounded:
   sm: "8px"        # thumbnails, menu rows (--r-sm)
-  md: "12px"       # every surface: card, frame, sheet, field, menu (--r)
+  md: "16px"       # every surface: card, frame, sheet, field, menu (--r); round 5
   pill: "999px"    # every control: button, chip, tab track, toast (--r-pill)
 
 spacing:
@@ -257,8 +257,8 @@ It is an **operating** surface, not a showcase: the same few components everywhe
 **Key Characteristics:**
 - Neutral greys on grey paper; no black fills anywhere in the chrome.
 - One accent family in two roles: Spectrum (the seven brand colours) for "do this", indigo for "Vetto points at this" (selection, focus, suggestion).
-- Six type sizes; a light display serif for page titles only; Helvetica for everything else.
-- An 8 px grid; three radii (12 surfaces, 8 thumbnails, pill controls).
+- Six type sizes; a light display serif for page titles and the big figures; Helvetica for everything else.
+- An 8 px grid; three radii (16 surfaces, 8 thumbnails, pill controls).
 - Flat by default: hairline rings, a breath of shadow, glass only on what floats over scrolling content.
 - Few loops, all chosen: the breathing dot of "Vetto is working", the live glow of the places' preview while a panel is open, and the alive parts Dumitru picked for the rebrand (2 Nov 2026, see "The alive parts" below). None runs with reduced motion.
 
@@ -299,10 +299,12 @@ A neutral grey interface with one accent family: the seven Spectrum colours for 
 - **Data Slate-Blue** (`data`, #6475BB): the one solid colour of every bar, meter and count of data, on one scale, with a hairline (`data-ref`) for "1×". Validated with the dataviz palette script: 4.4:1 on white.
 
 ### Neutral
-- **Paper** (`paper`, #F3F3F3): the page ground.
+- **Paper** (`paper`, #F4F3F0): the page ground, a warm white (rebrand stage 2, 2 Nov 2026).
 - **White** (`white`): cards, fields, buttons, menus, the primary button's face.
-- **Ink** (`ink`, #1E1E1E): all main text (15:1 on paper). Text only, never a fill.
-- **Muted Grey** (`muted`, #646464): secondary text, icons at rest, quiet buttons (5.3:1 on paper, 5.9:1 on white).
+- **Ink** (`ink`, #1C1A1B): all main text (15.6:1 on paper). Text only, never a fill.
+- **Muted Grey** (`muted`, #6B6865): secondary text, icons at rest, quiet buttons (5.0:1 on paper, 5.5:1 on white).
+- **Hair** (`hair`, #E2E0DC): a solid hairline, where a see-through `line` would mix with a colour behind it.
+- **The space ramps** (`--space-<space>-0` … `-4`): each of the six spaces gets five stops from its own hue only (tinted white, light, base, deep, near-black; round 15, approved 1 Nov 2026). Atlas is neutral in the UI; its seven colours stay in gradients and shaders. No page uses the ramps yet: the rebrand's space stages bring them in (`.claude/board/PLAN-REBRAND.md`).
 - **Surface-2 and Sunken** (#F8F8F8, #EDEDED): a hover or quiet block; an empty thumbnail, a read-only field, the segmented track.
 - **Lines** (`line` 9% ink, `line-strong` 18% ink): hairlines between rows and around cards.
 - **Field edge** (`line-field`, #868686): the edge of a field, a tick box and a secondary button, a solid grey at 3:1 or more on white, paper and sunken (WCAG 1.4.11). Darker under a mouse (`line-field-hover`). Grey, never black.
@@ -331,11 +333,11 @@ A neutral grey interface with one accent family: the seven Spectrum colours for 
 - **Body** (400, 16/24): reading text, fields, at most 65 characters a line (`--measure`).
 - **Label** (400, 14/20; 500 on buttons): secondary text, buttons, menus, tabs, table text.
 - **Meta** (400, 12/16): dates, counts under a title, chips, captions.
-- **Figure** (400, 40/44, tabular): a number that is the point of its card (the downloads goal).
+- **Figure** (300 serif, 40/44, tabular): a number that is the point of its card (the downloads goal), in the display serif since rebrand stage 2.
 
 **The Six Sizes Rule.** 12 · 14 · 16 · 20 · 28 · 40, and the statement on the login and the landing page. A seventh size is a design decision, not a convenience.
 
-**The Serif Is A Voice Rule.** The serif is for titles, statements and quotes. Never on numbers, buttons, labels or body text.
+**The Serif Is A Voice Rule.** The serif is for titles, statements, quotes and the big figures (rebrand stage 2). Never on buttons, labels or body text. No monospace anywhere: code and references use the body face.
 
 **The Two Weights Rule.** Helvetica in 400 and 500 only; the serif in 300 only.
 
@@ -378,7 +380,7 @@ One ladder in `theme.css`, lowest to highest; a name, never a number. `-1` to `2
 
 ## Shapes
 
-- **12 px** on every surface: card, frame, sheet, field, menu, tooltip.
+- **16 px** on every surface: card, frame, sheet, field, menu, tooltip (round 5, picked by Dumitru 2 Nov 2026).
 - **8 px** on thumbnails and menu rows.
 - **A pill** on every control: buttons, chips, tabs' tracks, toasts, the next-step bar.
 - **Circles** for avatars (an initial on grey), character faces, the "i", icon buttons.
@@ -411,12 +413,12 @@ Three kinds and **two heights**; a pill; 14 px medium words. **40 px** (the defa
 - **Cast chip** (`castChip()`): a character's face, name and look (PS2 / Real); a name never stands alone, because Fred May and Frank Mey sound alike.
 
 ### Cards / Containers
-- **Card:** white, 12 px, a hairline ring and a breath of shadow, 24 px inside (16 on a phone). No card inside a card.
+- **Card:** white, 16 px, a hairline ring and a breath of shadow, 24 px inside (16 on a phone). No card inside a card.
 - **Empty state** (`.empty`): a dashed hairline, the art faintly behind, a sentence that says what goes here and the action that fills it.
-- **Sheet** (`<dialog>`, e.g. "Make it"): white, 12 px, pop shadow, a header with × (44 px), a body, a footer with the one primary.
+- **Sheet** (`<dialog>`, e.g. "Make it"): white, 16 px, pop shadow, a header with × (44 px), a body, a footer with the one primary.
 
 ### Inputs / Fields
-- **Field:** white, a `line-field` edge (3:1), 12 px, 16 px words (so iOS does not zoom; a smaller field is 16 px on touch), 44 px on touch.
+- **Field:** white, a `line-field` edge (3:1), 16 px, 16 px words (so iOS does not zoom; a smaller field is 16 px on touch), 44 px on touch.
 - **Focus:** the edge turns indigo with a soft indigo glow (`--focus`).
 - **Error:** bad edge on a bad-bg fill, and a sentence that says how to fix it.
 - **Read-only:** surface-2. **Disabled:** surface-2, muted words.
@@ -493,7 +495,7 @@ Impeccable is our reference for craft, not a rulebook. Five places where Vetto k
 
 ### How the system is guarded
 `engine/test/design-system.test.js` runs a detector (`engine/test/design-lint.js`, part of `npm test`, about 0.1 s) over the app's CSS (all of `public/`, except `theme.css`, where the tokens live, and `fonts.css`), the scripts in `public/`, and the HTML the routes write (`routes/*.js`, `lib/html.js`). It reads text; it needs no browser.
-- **What it finds:** a colour typed by hand; a shadow that is not `--shadow-*`, `--card-ring`, `--ring-inset`, `--ring-inset-strong`, `--ring-tint`, `--focus` or `--ring-selected`; a layer typed by hand (`z-index` above 2 that is not a `--z-*`); a corner off 12 px, 8 px, pill and 50%; a text size off the six (a `clamp()` only on the statements that have it); a space off the 8 px grid (4 px is allowed, for inside a control); a loop other than `breathe` or an `alive-*` animation; hover without `(hover: hover)`; an old phone width (only 767 px); a control under 44 px with no touch size; a `style="…"` written by hand (data is free: anything computed, a CSS variable, an image, a % size); a black fill outside a video scene; a black focus ring. Spectrum stays a hard rule (its own test): the primary action, the place's line, the glow's still tint.
+- **What it finds:** a colour typed by hand; a shadow that is not `--shadow-*`, `--card-ring`, `--ring-inset`, `--ring-inset-strong`, `--ring-tint`, `--focus` or `--ring-selected`; a layer typed by hand (`z-index` above 2 that is not a `--z-*`); a corner off 16 px, 8 px, pill and 50%; a text size off the six (a `clamp()` only on the statements that have it); a space off the 8 px grid (4 px is allowed, for inside a control); a loop other than `breathe` or an `alive-*` animation; hover without `(hover: hover)`; an old phone width (only 767 px); a control under 44 px with no touch size; a `style="…"` written by hand (data is free: anything computed, a CSS variable, an image, a % size); a black fill outside a video scene; a black focus ring. Spectrum stays a hard rule (its own test): the primary action, the place's line, the glow's still tint.
 - **The ratchet:** `engine/test/design-baseline.json` holds what leaves the system today, by kind, file and value. The test fails when a count grows, and names the file, the line, the value and what to use instead. When a count goes down the test passes and says so: run `npm run design:baseline --prefix engine` and commit the file, so the gain stays.
 - **Raising the baseline** is a change to the system: do it only on purpose, with the same command, and say why in the PR (the diff of `design-baseline.json` shows what grew).
 - **One exception, with a reason:** `/* ds-ok: the reason, in words */` on the line of the finding or the line above it (or above its rule); `// ds-ok: …` in a script. A `ds-ok` with no reason excuses nothing, and there may be at most 10 in the app.

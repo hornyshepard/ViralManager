@@ -174,7 +174,7 @@
 .fb-list .when { font: var(--t-12); color: var(--muted); white-space: nowrap; }
 .fb-list details { margin-top: var(--g-half); }
 .fb-list details summary { font: var(--t-12); color: var(--muted); cursor: pointer; }
-.fb-list details code { display: block; margin-top: var(--g-half); padding: var(--g1); border-radius: var(--r-sm); background: var(--sunken); font: 12px/16px ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.fb-list details code { display: block; margin-top: var(--g-half); padding: var(--g1); border-radius: var(--r-sm); background: var(--sunken); font: var(--t-12); overflow-wrap: anywhere; }
 .fb-list .button { white-space: nowrap; }
 .fb-ok { display: flex; align-items: center; gap: var(--g2); padding: var(--g3); color: var(--muted); }
 .fb-ok .fb-glyph { border-radius: 50%; background: var(--ok-bg); color: var(--ok); }
@@ -182,7 +182,7 @@
 .fb-goal .top { display: flex; align-items: center; justify-content: space-between; gap: var(--g1); }
 .fb-goal .top h2 { font: var(--t-14); color: var(--muted); }
 .fb-goal .fig { display: flex; align-items: baseline; gap: var(--g1); flex-wrap: wrap; }
-.fb-goal .fig b { font: var(--t-40); font-weight: 500; font-variant-numeric: normal; }
+.fb-goal .fig b { font: var(--t-40); font-variant-numeric: tabular-nums; }
 .fb-goal .pace-line { font: var(--t-14); }
 .fb-meter { position: relative; height: 8px; border-radius: 4px; background: oklch(93% 0.02 272); }
 .fb-meter i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--data); }

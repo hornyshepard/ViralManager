@@ -22,7 +22,7 @@ test('the tokens: six sizes, the 8 px grid, three corners, one data colour', () 
     assert.match(theme, new RegExp(`${t}: \\d+ ${v}`), `${t} is ${v}`);
   }
   for (const [g, px] of [['--g1', 8], ['--g2', 16], ['--g3', 24], ['--g4', 32], ['--g5', 40], ['--g6', 48], ['--g8', 64]]) assert.match(theme, new RegExp(`${g}: ${px}px`));
-  assert.match(theme, /--r: 12px; --r-sm: 8px; --r-pill: 999px;/);
+  assert.match(theme, /--r: 16px; --r-sm: 8px; --r-pill: 999px;/);
   assert.match(theme, /--data: oklch\(58% 0\.11 272\)/);
   // the older size names sit on the same six sizes
   const fs = [...theme.matchAll(/--fs-(?:xs|sm|base|md|lg|xl|2xl|3xl): (\d+)px/g)].map(m => Number(m[1]));
