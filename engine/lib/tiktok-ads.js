@@ -11,7 +11,7 @@
 // A field the docs did not confirm carries a check (TIKTOK-ADS.md section 9). Values that only exist later (the ids TikTok
 // returns, the post codes, the CTA portfolio) are {{slots}}.
 // The report mapper turns /report/integrated/get/ rows into metric_snapshots rows with source 'tiktok_ads'.
-// Real sending needs the server move and an approved TikTok Ads app: send and pullReport throw until then.
+// Sending the plan is lib/ad-launch.js. pullReport throws until the report pull is built.
 import crypto from 'node:crypto';
 import { one, run, tx } from './db.js';
 import * as social from './social-accounts.js';
@@ -68,9 +68,16 @@ const OBJECTIVES = {
 // portfolio's id (call_to_action_id), not a call_to_action value.
 export const CTA = { Download: 'Download now', 'Install now': 'Install now', 'Sign up': 'Sign up', 'Order now': 'Order now', 'Learn more': 'Learn more' };
 
-// A piece's TikTok post id. Today a production keeps only its draft's publish_id, so this is null until the post id
-// has a place (TIKTOK-ADS.md section 9). Whether the Display API id is the tiktok_item_id is still to check.
-export const postIdOf = p => (p?.tiktok_video_id ? String(p.tiktok_video_id) : null);
+// A piece's TikTok post id: the one its pasted link gave (lib/posted.js), else a TikTok post marked by hand, else the
+// number in its post's link. Every Spark Ad found on 1 Nov 2026 had that number as its tiktok_item_id.
+const videoIn = url => /tiktok\.com\/@[\w.]+\/video\/(\d+)/i.exec(String(url || ''))?.[1] || null;
+export function postIdOf(p) {
+  if (!p) return null;
+  if (p.tiktok_video_id) return String(p.tiktok_video_id);
+  let m = null;
+  try { m = p.id ? one(`SELECT post_id, url FROM manual_posts WHERE production_id = ? AND platform = 'tiktok' ORDER BY id DESC LIMIT 1`, p.id) : null; } catch { /* no manual_posts table yet */ }
+  return (m?.post_id && /^\d+$/.test(m.post_id) ? m.post_id : videoIn(m?.url)) || videoIn(p.tiktok_share_url);
+}
 
 // The @handle a piece is posted on: its account's, else the one in its post's link.
 const handleOf = p => social.pieceAccount(p)?.handle || social.handleOf(p?.tiktok_share_url) || null;
@@ -215,8 +222,7 @@ export function build(u, set, opts = {}) {
   };
 }
 
-// Sending waits for the server and an approved app. The plan is the only output until then.
-export function send() { throw new Error(NOT_ENABLED); }
+// The report pull waits for the token too (lib/ad-launch.js); the numbers come in by import until then (lib/paid.js).
 export function pullReport() { throw new Error(NOT_ENABLED); }
 
 // ---------------------------------------------------------------- reports into metric_snapshots
