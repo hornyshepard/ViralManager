@@ -35,7 +35,7 @@ The container's disk is wiped on every restart, sleep and deploy. So everything 
 
 The creative media of `creative/` (about 5.5 GB) is not needed: the engine reads only the `.md` notes there, and they are in the image. The media stays an archive.
 
-These stay on the local disk and are lost at each restart, by design: `swap-tmp/` (clips Replicate fetches once), `backups/` (Litestream replaces them), the knowledge base clone (pulled again from GitHub).
+These stay on the local disk and are lost at each restart, by design: `swap-tmp/` (clips Replicate fetches once), `backups/` (Litestream replaces them), the knowledge base clone (pulled again from GitHub at the first scheduler run, 20 seconds after the start; the notes themselves stay in the database).
 
 Why SQLite and not D1 (decided 28 Oct 2026): the engine makes about 1,000 synchronous queries and 41 transactions with code between their statements. D1 is asynchronous and has no such transactions, so it meant rewriting the engine. SQLite with Litestream needs no change, and the Mac's database is copied as it is. If Vetto later serves many brands from many Workers, the same SQLite file imports into D1.
 
@@ -98,6 +98,7 @@ A running container keeps the values it started with. After a `wrangler secret p
 | `ANTHROPIC_API_KEY` | own staging key | own production key | Claude. Without it, demo mode. |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | later | yes | Paid images and videos through Hypit. |
 | `REPLICATE_API_KEY` | later | yes | Character swap (Kling). |
+| `ENGINE_KB_TOKEN` | yes | yes | Reads the private ADC knowledge base, English edition (`hornyshepard/adc-knowledge-base-en`). A fine-grained GitHub token: that one repository, Contents read-only. Git gets it as a header for github.com, never in a file. Without it the engine reads the Romanian edition (public), and the doctor says so. |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | never | yes | Staging must never post to TikTok. |
 | `ENGINE_TIKTOK_ADS_TOKEN` | never | when the team says so | The TikTok Ads developer app's access token: the Launch buttons on the Ad plan page create, turn on and pause paid campaigns (system/TIKTOK-ADS.md section 10). Staging must never spend. |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | yes | yes | The R2 key for this environment's bucket only (R2 → Manage API tokens → Create User API Token, Object Read & Write). The container does not start without them. |

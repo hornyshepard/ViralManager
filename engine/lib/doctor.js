@@ -53,6 +53,8 @@ export const ENV = [
   ['ENGINE_COMPRESSION', 'optional', '"off" sends pages and files uncompressed (gzip and Brotli are on by default).'],
   ['ENGINE_OEMBED', 'optional', '"off" skips TikTok\'s public oEmbed lookups.'],
   ['ENGINE_KB_SYNC', 'optional', '"off" stops pulling the ADC knowledge base.'],
+  ['ENGINE_KB_LANG', 'optional', 'The edition of the ADC knowledge base: en (default; the Romanian one until the English one is cloned) or ro.'],
+  ['ENGINE_KB_TOKEN', 'optional', 'A read-only GitHub token for the English edition (a private repository), where git has no GitHub login of its own.'],
   ['ENGINE_KB_REPO', 'optional', 'Another knowledge base repository.'],
   ['ENGINE_KB_DIR', 'optional', 'Another knowledge base folder.'],
   ['ENGINE_HYPIT_DIR', 'optional', 'The Hypit project (production/hypit).'],
@@ -139,7 +141,7 @@ function env() {
 
 function data() {
   const dirs = [['Data folder', DATA_DIR], ['Uploads', UPLOAD_DIR], ['Radar packs', PACK_DIR], ['Backups', path.join(DATA_DIR, 'backups')],
-    ['Knowledge base', path.dirname(kb.KB_DIR)]];
+    ['Knowledge base', path.dirname(kb.edition().dir)]];
   const items = dirs.map(([name, dir]) => (fs.existsSync(dir)
     ? item(writable(dir) ? 'ok' : 'bad', name, `${writable(dir) ? 'writable' : 'not writable'} · ${dir}`)
     : item(writable(path.dirname(dir)) ? 'info' : 'bad', name, `not there yet (made on first use) · ${dir}`)));
@@ -211,9 +213,11 @@ function security() {
 }
 
 function knowledge() {
-  const cloned = fs.existsSync(path.join(kb.KB_DIR, '.git'));
-  return [item(cloned ? 'ok' : 'warn', 'ADC knowledge base', `${cloned ? 'cloned' : 'not cloned yet'} · ${kb.KB_REPO}${kb.syncEnabled() ? ', pulled every 6 hours' : ', sync off'}`,
-    cloned ? '' : 'Copy data/knowledge from the Mac, or give git a GitHub login (gh auth login, then gh auth setup-git).'),
+  const st = kb.status();
+  const fallback = st.lang !== kb.KB_LANG;
+  return [item(st.cloned && !fallback ? 'ok' : 'warn', 'ADC knowledge base', `${st.cloned ? 'cloned' : 'not cloned yet'} · ${st.repo} (${st.lang === 'en' ? 'English' : 'Romanian'})${kb.syncEnabled() ? ', pulled every 6 hours' : ', sync off'}${st.error ? ` · ${st.error}` : ''}`,
+    fallback ? `The English edition (${kb.EDITIONS.en}) is private: set ENGINE_KB_TOKEN to a read-only GitHub token (a secret), or give git a GitHub login (gh auth login, then gh auth setup-git).`
+      : st.cloned ? '' : 'Copy data/knowledge from the Mac, or give git a GitHub login (gh auth login, then gh auth setup-git).'),
   item('ok', 'ADC note choice', picker.enabled('content') ? `${picker.MODEL} picks the notes for content and campaigns` : picker.enabled('campaign')
     ? `content: word matching; campaign room: ${picker.MODEL} picks, the curated notes if it fails` : 'word matching for content; the curated notes for the campaign room (Claude in demo mode, or ENGINE_KB_PICK=off)')];
 }

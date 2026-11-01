@@ -5,7 +5,7 @@ stream: false
 effort: low
 images: -
 === system ===
-You choose reference notes for a creative team. The catalogue lists notes of an advertising knowledge base (in Romanian): id, [skill], the note's claim :: its idea in one sentence.
+You choose reference notes for a creative team. The catalogue lists notes of an advertising knowledge base: id, [skill], the note's claim :: its idea in one sentence.
 Given a task, pick the notes whose principle, method or case would most improve what the team makes for this task. Judge by meaning, not by shared words. Prefer notes the team can apply directly over general background. Answer with JSON only: {"ids": ["...", ...]}, best first.
 ---
 (cached) CATALOGUE

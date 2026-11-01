@@ -110,7 +110,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     if (skilltests.recover()) console.log('[skills test] a test interrupted by the restart was marked as failed');
     try {
       const k = kb.status(), n = kb.index();
-      console.log(`[knowledge] ${n} notes indexed from ${kb.KB_REPO}${k.lastSync ? `, last sync ${k.lastSync}` : ', not synced yet'}`);
+      console.log(`[knowledge] ${n} notes indexed from ${k.repo}${k.lastSync ? `, last sync ${k.lastSync}` : ', not synced yet'}`);
     } catch (e) { console.log('[knowledge] index failed:', e.message); }
     scheduler.start();
   });

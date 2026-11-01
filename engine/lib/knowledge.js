@@ -1,10 +1,9 @@
-// The ADC knowledge base (github.com/hornyshepard/adc-knowledge-base): atomic Romanian notes on strategy,
-// insight, ideation, copy and channels, organised by skill. The Engine keeps a clone in data/knowledge,
-// pulls it every 6 hours (it keeps growing), indexes the notes, and hands the relevant ones to Claude when it
-// writes concepts, adaptations, lines and scripts (a shortlist by word matching). Claude cites the ids it used (stored
-// with what it wrote), so every idea can be traced back to a note. The campaign room gets its notes per step: the ones
-// the base curates (forStep), or Claude's pick for the room's question (forCampaign, lib/kb-pick.js). Backend only:
-// there is no page for it; `npm run kb:sync` pulls it by hand.
+// The ADC knowledge base: atomic notes on strategy, insight, ideation, copy and channels, organised by skill. The Engine
+// keeps a clone in data/knowledge, pulls it every 6 hours (it keeps growing), indexes the notes, and hands the relevant
+// ones to Claude when it writes concepts, adaptations, lines and scripts (a shortlist by word matching). Claude cites the
+// ids it used (stored with what it wrote), so every idea can be traced back to a note. The campaign room gets its notes
+// per step: the ones the base curates (forStep), or Claude's pick for the room's question (forCampaign, lib/kb-pick.js).
+// Backend only: there is no page for it; `npm run kb:sync` pulls it by hand.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -12,8 +11,21 @@ import { DATA_DIR } from './config.js';
 import { db, one, all, run, tx } from './db.js';
 import * as picker from './kb-pick.js';
 
-export const KB_REPO = process.env.ENGINE_KB_REPO || 'hornyshepard/adc-knowledge-base';
-export const KB_DIR = path.resolve(process.env.ENGINE_KB_DIR || path.join(DATA_DIR, 'knowledge', 'adc-knowledge-base'));
+// Two editions, with the same ids, fields and links: the Romanian original and the English translation (30 Oct 2026).
+// The engine reads the English one: the tasks are written in English, and word matching finds more useful notes in the
+// same language (scripts/kb-eval/README.md, 1 Nov 2026). ENGINE_KB_LANG=ro goes back to the Romanian one, which is also
+// read while the English one has no clone yet: its repository is private, so where git has no GitHub login of its own
+// (Cloudflare) ENGINE_KB_TOKEN holds a read-only GitHub token, a secret, never a file. ENGINE_KB_REPO and ENGINE_KB_DIR
+// point the chosen edition to another repository or folder.
+export const EDITIONS = { en: 'hornyshepard/adc-knowledge-base-en', ro: 'hornyshepard/adc-knowledge-base' };
+export const KB_LANG = process.env.ENGINE_KB_LANG === 'ro' ? 'ro' : 'en';
+const repoOf = lang => (lang === KB_LANG && process.env.ENGINE_KB_REPO) || EDITIONS[lang];
+const dirOf = lang => path.resolve((lang === KB_LANG && process.env.ENGINE_KB_DIR) || path.join(DATA_DIR, 'knowledge', EDITIONS[lang].split('/')[1]));
+// The edition read now: the chosen one once its clone is there (or ENGINE_KB_DIR names its folder), else the Romanian one.
+export function edition() {
+  const lang = KB_LANG === 'ro' || process.env.ENGINE_KB_DIR || fs.existsSync(dirOf(KB_LANG)) ? KB_LANG : 'ro';
+  return { lang, repo: repoOf(lang), dir: dirOf(lang) };
+}
 export const syncEnabled = () => process.env.ENGINE_KB_SYNC !== 'off';
 
 db.exec(`CREATE TABLE IF NOT EXISTS kb_notes (
@@ -46,8 +58,9 @@ export function parseNote(text) {
     const s = new RegExp(`^## ${name}\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, 'm').exec(body);
     return s ? s[1].trim() : '';
   };
-  const idea = /^>\s*\*\*Ideea în o frază:\*\*\s*(.+)$/m.exec(body)?.[1]?.trim() || '';
-  return { meta, body, idea, application: section('Aplicare'), example: section('Exemplu') };
+  // Both editions: the Romanian original and the English one (30 Oct 2026), with the same ids, fields and links.
+  const idea = /^>\s*\*\*(?:Ideea în o frază|The idea in one sentence):\*\*\s*(.+)$/m.exec(body)?.[1]?.trim() || '';
+  return { meta, body, idea, application: section('(?:Aplicare|Application)'), example: section('(?:Exemplu|Example)') };
 }
 const clean = s => String(s).trim().replace(/^["']|["']$/g, '');
 
@@ -60,55 +73,77 @@ function* markdownFiles(dir) {
   }
 }
 
-// Rebuilds the index from the clone. Only notes with an id and a type count; the rest (README, templates) is skipped.
-export function index(dir = KB_DIR) {
-  if (!fs.existsSync(dir)) return 0;
+// The notes of a clone, as rows of kb_notes. Only notes with an id and a type count; the rest (README, templates) is skipped.
+export function readNotes(dir = edition().dir) {
   const rows = [];
   for (const file of markdownFiles(dir)) {
     const rel = path.relative(dir, file);
     if (rel.startsWith('_meta/templates')) continue;
     const n = parseNote(fs.readFileSync(file, 'utf8'));
     if (!n?.meta.id || !n.meta.type || !n.meta.title) continue;
-    rows.push([n.meta.id, n.meta.type, n.meta.title, n.meta.skill || null,
-      JSON.stringify(n.meta.also || []), n.meta.kind || null, n.meta.level || null, JSON.stringify(n.meta.tags || []),
-      n.meta.status || null, n.idea, n.application, n.example, n.body, rel]);
+    rows.push({ id: n.meta.id, type: n.meta.type, title: n.meta.title, skill: n.meta.skill || null,
+      also: JSON.stringify(n.meta.also || []), kind: n.meta.kind || null, level: n.meta.level || null, tags: JSON.stringify(n.meta.tags || []),
+      status: n.meta.status || null, idea: n.idea, application: n.application, example: n.example, body: n.body, path: rel });
   }
+  return rows;
+}
+
+// Rebuilds the index from the clone.
+export function index(dir = edition().dir) {
+  if (!fs.existsSync(dir)) return 0;
+  const rows = readNotes(dir);
   tx(() => {
     run('DELETE FROM kb_notes');
     for (const r of rows) {
       run(`INSERT OR REPLACE INTO kb_notes (id, type, title, skill, also, kind, level, tags, status, idea, application, example, body, path)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, ...r);
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.id, r.type, r.title, r.skill, r.also, r.kind, r.level, r.tags,
+      r.status, r.idea, r.application, r.example, r.body, r.path);
     }
   });
   curated = null;
   return rows.length;
 }
 
-export function skills(dir = KB_DIR) {
+export function skills(dir = edition().dir) {
   try { return JSON.parse(fs.readFileSync(path.join(dir, '_meta', 'skills.json'), 'utf8')).skills || []; } catch { return []; }
 }
 
 // ---------------------------------------------------------------- sync with GitHub
+// The token reaches git through its environment, as a header for github.com only: never in the URL, the clone's
+// .git/config or the process list.
 function git(args, cwd) {
+  const token = process.env.ENGINE_KB_TOKEN;
+  const auth = token ? { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+    GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}` } : {};
   return new Promise((resolve, reject) => {
-    execFile('git', args, { cwd, timeout: 120000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => {
+    execFile('git', args, { cwd, timeout: 120000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...auth } }, (err, stdout, stderr) => {
       if (err) reject(new Error(String(stderr || err.message).trim().split('\n').pop().slice(0, 200)));
       else resolve(String(stdout).trim());
     });
   });
 }
 
+async function pull(lang) {
+  const dir = dirOf(lang);
+  if (fs.existsSync(path.join(dir, '.git'))) return git(['pull', '--ff-only', '--quiet'], dir);
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  return git(['clone', '--quiet', `https://github.com/${repoOf(lang)}.git`, dir]);
+}
+
 export async function sync() {
   try {
-    if (fs.existsSync(path.join(KB_DIR, '.git'))) await git(['pull', '--ff-only', '--quiet'], KB_DIR);
-    else {
-      fs.mkdirSync(path.dirname(KB_DIR), { recursive: true });
-      await git(['clone', '--quiet', `https://github.com/${KB_REPO}.git`, KB_DIR]);
+    let fallback = '';
+    try { await pull(KB_LANG); } catch (e) {
+      // Without a clone of the chosen edition, the Romanian one; an older clone of it is still read as it is.
+      if (edition().lang === KB_LANG) throw e;
+      fallback = `${repoOf(KB_LANG)} could not be cloned (${e.message}), so the Romanian edition is read`;
+      await pull('ro');
     }
-    const commit = await git(['log', '-1', '--format=%h · %cd', '--date=format:%d %b %H:%M'], KB_DIR);
+    const { dir, lang } = edition();
+    const commit = await git(['log', '-1', '--format=%h · %cd', '--date=format:%d %b %H:%M'], dir);
     const n = index();
-    setS('kb_last_sync', new Date().toISOString()); setS('kb_commit', commit); setS('kb_error', '');
-    return { notes: n, commit };
+    setS('kb_last_sync', new Date().toISOString()); setS('kb_commit', commit); setS('kb_error', fallback);
+    return { notes: n, commit, lang };
   } catch (e) {
     setS('kb_error', e.message);
     throw new Error(`Knowledge base sync failed: ${e.message}`);
@@ -117,8 +152,9 @@ export async function sync() {
 
 export function status() {
   const count = all('SELECT type, COUNT(*) n FROM kb_notes GROUP BY type');
+  const { lang, repo, dir } = edition();
   return {
-    repo: KB_REPO, cloned: fs.existsSync(path.join(KB_DIR, '.git')), lastSync: getS('kb_last_sync'), commit: getS('kb_commit'),
+    lang, repo, cloned: fs.existsSync(path.join(dir, '.git')), lastSync: getS('kb_last_sync'), commit: getS('kb_commit'),
     error: getS('kb_error') || null, counts: Object.fromEntries(count.map(c => [c.type, c.n])),
   };
 }
@@ -126,7 +162,7 @@ export function status() {
 // ---------------------------------------------------------------- choosing notes for a task
 const STOP = new Set('the and for with that this you are not but our your from what when how who why can will was were has have its into than then them they their there here about more most also only just very a an to of in on at by is it be or as de la si sa se un o pe cu din ca nu mai care este sunt fi ce cum cand prin pentru fara dar sau iar le lui ei al ale cel cea'.split(' '));
 const deaccent = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
-// Words cut to their first 6 letters, so Romanian endings still match: chatbot / chatbotul, poziționare / poziționarea.
+// Words cut to their first 6 letters, so endings still match: hook / hooks, chatbot / chatbotul.
 export const tokens = s => deaccent(s).toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length > 2 && !STOP.has(t)).map(t => t.slice(0, 6));
 
 // A shortlist per task, with a mix of skills (ideas, insight, copy, channel), not one book's worth of notes; the
@@ -203,8 +239,9 @@ export async function inspiration(purpose, query, { slots = PURPOSES[purpose], k
 
 // ---------------------------------------------------------------- the campaign room's steps
 // A campaign follows MAP-001, the agency's flow from the business problem to the pitch. Each step's notes are curated by
-// the base itself: the map's own section for the step, then the skills' routes for an AI agent ("Cum folosește un agent
-// AI acest skill" in 20-skills/<skill>/SKILL.md, numbered: route n is the n-th "Când ți se cere…" item). Steps the map
+// the base itself: the map's own section for the step, then the skills' routes for an AI agent ("How an AI agent uses
+// this skill", in Romanian "Cum folosește un agent AI acest skill", in 20-skills/<skill>/SKILL.md, numbered: route n is
+// the n-th "When you are asked…" item). Both editions give the same lists. Steps the map
 // does not cover (paid ads, outdoor, merch, events, creators) come from the routes only. Read from the clone, so the
 // lists follow the base when it changes; the order is the base's (the map first, then each route as written).
 export const STEPS = {
@@ -233,15 +270,16 @@ const sectionOf = (md, heading) => {
   const end = lines.findIndex((l, i) => i > at && /^## /.test(l));
   return lines.slice(at + 1, end < 0 ? undefined : end).join('\n');
 };
-const read = rel => { try { return fs.readFileSync(path.join(KB_DIR, rel), 'utf8'); } catch { return ''; } };
 let curated = null;   // step -> ids, built once per index
 function curate() {
-  const mapFile = fs.existsSync(path.join(KB_DIR, '30-maps')) ? fs.readdirSync(path.join(KB_DIR, '30-maps')).find(f => f.startsWith('MAP-001')) : null;
+  const { dir } = edition();
+  const read = rel => { try { return fs.readFileSync(path.join(dir, rel), 'utf8'); } catch { return ''; } };
+  const mapFile = fs.existsSync(path.join(dir, '30-maps')) ? fs.readdirSync(path.join(dir, '30-maps')).find(f => f.startsWith('MAP-001')) : null;
   const map = mapFile ? read(path.join('30-maps', mapFile)) : '';
   const routes = new Map();
   const routeOf = (skill, n) => {
     if (!routes.has(skill)) {
-      const items = sectionOf(read(path.join('20-skills', skill, 'SKILL.md')), /^## Cum folosește un agent AI/).split(/\n(?=\d+\.\s)/);
+      const items = sectionOf(read(path.join('20-skills', skill, 'SKILL.md')), /^## (?:How an AI agent uses|Cum folosește un agent AI)/).split(/\n(?=\d+\.\s)/);
       routes.set(skill, new Map(items.map(t => [Number(/^(\d+)\./.exec(t.trim())?.[1]), t])));
     }
     return routes.get(skill).get(n) || '';

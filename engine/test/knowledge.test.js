@@ -81,6 +81,13 @@ test('index: notes and books, templates skipped, sections read', () => {
   assert.deepEqual(JSON.parse(n.tags), ['hook', 'test']);
 });
 
+test('the English edition parses the same way: idea, application and example', () => {
+  const n = kb.parseNote(`---\nid: STO-0101\ntitle: Curiosity keeps people watching\ntype: zettel\n---\n\n# Curiosity\n\n> **The idea in one sentence:** raise a question in the first shot.\n\n## Explanation\n\nText.\n\n## Application\n\n- Write down the question the first shot asks.\n\n## Example\n\nThe Whopper Detour.\n\n## Links\n\n- **see** [[STO-0102]]\n`);
+  assert.equal(n.idea, 'raise a question in the first shot.');
+  assert.equal(n.application, '- Write down the question the first shot asks.');
+  assert.equal(n.example, 'The Whopper Detour.');
+});
+
 test('choosing notes: the task\'s skills only, ranked by the task', async () => {
   const picked = (await kb.inspiration('concepts', 'the group chat never decides: tensiunea grupului')).map(n => n.id);
   assert.equal(picked[0], 'IDE-0101');

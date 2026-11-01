@@ -72,6 +72,41 @@ helped some (33%); vectors alone reached 41%.
   Claude (73 distinct notes over 25 tasks, against 112 for bm25): it keeps choosing the notes that fit these tasks
   (IDE-017, STO-017, STO-008), where bm25 spread its picks by chance.
 
+## English edition (1 Nov 2026)
+
+On 30 Oct the base was translated into English (hornyshepard/adc-knowledge-base-en, private): the same 778 notes, ids,
+skills, kinds, statuses, levels and links (checked on all 833 files with an id). Content keeps word matching (decision
+of 26 Oct), so the question was only whether the same BM25 finds better notes when the notes are in the tasks' language.
+`bm25-en` is today's code, unchanged, on the English edition (`KB_EVAL_EN_DIR`), the same 25 real tasks and the same
+skill slots. The Romanian `bm25` run was repeated first and gave the stored ids, 40 of 40.
+
+The judge's grades from 20 Oct are reused: 291 of the 375 notes `bm25-en` offers were already graded for their task.
+The other 84 have no grade yet, so each figure is a range: every ungraded note useless (low) or all of them useful
+(high). Grading them costs about $0.35-0.70 (Opus 5.5, Batch API); Dumitru said yes, but the Mac's Anthropic key was
+refused, so nothing was spent and the range stays until a valid key is in `engine/.env`.
+
+| Real tasks (25, k = 15) | P@15 | nDCG@15 | mean grade | reach | scripts | adaptations | lines and ads |
+|---|---|---|---|---|---|---|---|
+| bm25 (Romanian notes, today) | 0.23 | 0.32 | 0.97 | 112 | 0.27 | 0.17 | 0.33 |
+| **bm25-en (English notes)** | **0.31-0.54** | **0.43-0.59** | 1.06-1.74 | 119 | 0.42-0.61 | 0.23-0.48 | 0.23-0.50 |
+| bm25-bi (Romanian + English summary, 20 Oct) | 0.33 | 0.42 | 1.15 | 127 | 0.39 | 0.25 | 0.43 |
+| hybrid (vectors + bm25-bi, 20 Oct) | 0.42 | 0.51 | 1.34 | 105 | 0.49 | 0.34 | 0.47 |
+| sonnet-pool (Claude picks, off for content) | 0.63 | 0.77 | 1.87 | 73 | 0.76 | 0.51 | 0.70 |
+
+- Even at its low end, the English edition beats today's word matching: useful notes 23% → at least 31%, nDCG 0.32 →
+  at least 0.43. Among the notes already graded, 41% are useful. Task by task (ungraded notes counted useless): better
+  on 17 of 25, the same on 3, worse on 5 (the one set of lines among them: 8 → 3 useful, 5 of its 15 notes ungraded).
+- Dumitru's own 24 graded task pairs: `bm25` offers 4 of them (1 useful for him), `bm25-en` 9 (4 useful).
+- `bm25-en-bi` (the English notes plus the English summaries and keywords of `bm25-bi`) could not be run: those
+  summaries lived in the 20 Oct copy of the database, which is gone. Rebuilding them costs $0.10-0.31 (Haiku) plus the
+  judge; not done, since the notes themselves are now in English.
+- No cost per generation: still word matching, 14 ms.
+- The campaign room is unchanged: `kb.forStep` gives the same notes, in the same order, on both editions for all 15
+  steps. `kb.forCampaign` now shows Claude the English catalogue; not measured again.
+
+Decision: the engine reads the English edition (`ENGINE_KB_LANG`, `en` by default; `ro` goes back). The Romanian one
+is read while the English one cannot be cloned (a private repository: `ENGINE_KB_TOKEN` on Cloudflare).
+
 ## What it cost
 
 About $3.95 in total, approved by Dumitru (cap $5): the English index $0.10, vectors under $0.01, translation $0.02,
