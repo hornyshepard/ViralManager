@@ -4,19 +4,21 @@
 
    THE SYSTEM, IN ONE PLACE
    - Type: 6 sizes. 12/16 meta · 14/20 secondary, buttons, labels · 16/24 body · 20/28 section · 28/36 page title
-     (display serif, light) · 40/44 figure (sans). Body weights 400 and 500; the display serif only on page titles,
-     statements and quotes, never on numbers.
+     (display serif, light) · 40/44 figure (display serif, light, tabular). Body weights 400 and 500; the display serif
+     on page titles, statements, quotes and the big figures.
    - Space: an 8 px grid (--g1 … --g8). 4 px (--g-half) only inside a control, icon to text.
-   - Corners: 12 px on every surface (card, frame, sheet, input); 8 px on thumbnails; a pill on every control.
-   - Colour: UI colours are neutral (#F3F3F3, #FFFFFF, #1E1E1E). The Spectrum gradient goes on two things only: the
+   - Corners: 16 px on every surface (card, frame, sheet, input); 8 px on thumbnails; a pill on every control (round 5,
+     approved 1 Nov; rebrand stage 2, 2 Nov 2026).
+   - Colour: UI colours are warm neutrals (#F4F3F0, #FFFFFF, #1C1A1B). Each space has its own five-stop ramp
+     (--space-*-0 … -4) for the rebrand's later stages; nothing uses them yet. The Spectrum gradient goes on two things only: the
      page's one primary action and the current place in the menu. Data is one solid colour (--data). Indigo means
      "Vetto points at this": a suggestion (solid tint), a count badge, the focus ring, a tick. No black fills.
    Colours are written in OKLCH (hex in the comment). */
 :root {
   /* brand neutrals */
-  --paper: oklch(96.4% 0 0);               /* #F3F3F3 */
+  --paper: oklch(96.4% 0.004 91.4);        /* #F4F3F0, warm paper (rebrand stage 2) */
   --white: oklch(100% 0 0);                /* #FFFFFF */
-  --ink: oklch(23.5% 0 0);                 /* #1E1E1E */
+  --ink: oklch(22% 0.004 345.6);           /* #1C1A1B */
   --night: oklch(17.8% 0 0);               /* #111111, dark frames */
 
   /* brand spectrum: imagery, the primary action and the menu's current line only; never text or data */
@@ -48,14 +50,15 @@
   --line-field: oklch(62% 0 0);            /* #868686 */
   --line-field-hover: oklch(50.3% 0 0);    /* #646464, the same grey as --muted */
   --text: var(--ink);
-  --muted: oklch(50.3% 0 0);               /* #646464: 5.3:1 on paper */
+  --muted: oklch(51.9% 0.006 67.7);        /* #6B6865: 5.0:1 on paper, 5.5:1 on white */
+  --hair: oklch(90.7% 0.006 84.6);         /* #E2E0DC, a solid hairline where a see-through line would mix */
   --on-ink: var(--white); --on-ink-muted: oklch(100% 0 0 / .62);
   --hover: oklch(23.5% 0 0 / .05);         /* a step lighter */
   --press: oklch(23.5% 0 0 / .09);         /* a step darker */
 
   /* glass (header, dropdown, phone bars) */
   --glass: oklch(100% 0 0 / .86);
-  --glass-bar: oklch(96.4% 0 0 / .8);
+  --glass-bar: oklch(96.4% 0.004 91.4 / .8);
 
   /* states: brand hue at L 48-50% for the word, L 95.5% for the fill; always a dot and a word, never colour alone */
   --ok: oklch(48% 0.13 148.9);   --ok-bg: oklch(95.5% 0.035 148.9);
@@ -86,7 +89,7 @@
   --t-16: 400 16px/24px var(--font-body);
   --t-20: 500 20px/28px var(--font-body);
   --t-28: 300 28px/36px var(--font-display);
-  --t-40: 400 40px/44px var(--font-body);
+  --t-40: 300 40px/44px var(--font-display);   /* the big figures, in the display serif (rebrand stage 2) */
   /* the older size names, on the same six sizes (12 · 14 · 16 · 20 · 28 · 40), plus the statement size of Home and the login */
   --fs-xs: 12px; --fs-sm: 14px; --fs-base: 16px; --fs-md: 16px; --fs-lg: 20px; --fs-xl: 28px; --fs-2xl: 28px; --fs-3xl: 40px; --fs-display: clamp(56px, 9vw, 128px);
   --tracking-tight: -0.01em;
@@ -97,8 +100,8 @@
   /* the older names, on the same grid (--s3 and --s5 moved up to 16 and 24) */
   --s1: 4px; --s2: 8px; --s3: 16px; --s4: 16px; --s5: 24px; --s6: 24px; --s8: 32px; --s10: 40px; --s16: 64px;
 
-  /* shape: 12 surfaces, 8 thumbnails, a pill on controls */
-  --r: 12px; --r-sm: 8px; --r-pill: 999px;
+  /* shape: 16 surfaces, 8 thumbnails, a pill on controls (round 5) */
+  --r: 16px; --r-sm: 8px; --r-pill: 999px;
   --r-lg: var(--r); --r-xl: var(--r); --r-card: var(--r);   /* older names, one value */
   --shadow-1: 0 1px 2px oklch(23.5% 0 0 / .05);
   --card-ring: 0 0 0 1px var(--line);
@@ -128,6 +131,40 @@
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --dur-1: 120ms; --dur-2: 200ms; --dur-3: 300ms; --dur-4: 450ms; --dur-page: 220ms; --dur-breathe: 2.4s;
   --morph: 0.5s;
+
+  /* the six spaces (rebrand, PLAN-REBRAND.md): each a five-stop ramp from its own hue only, tinted white → light →
+     base → deep → near-black (round 15, approved 1 Nov). Atlas is neutral in the UI; its seven colours live only in
+     gradients and shaders (--v-spectrum). Not used by any page yet: the space stages bring them in. Hex in the comment. */
+  --space-core-0: oklch(94.1% 0.024 291.0);   /* #EBE9FB */
+  --space-core-1: oklch(74.2% 0.137 288.8);   /* #A99CFC */
+  --space-core-2: oklch(55.0% 0.253 278.0);   /* #5B4BFF */
+  --space-core-3: oklch(42.9% 0.272 272.6);   /* #3306E0 */
+  --space-core-4: oklch(17.9% 0.081 288.1);   /* #120632 */
+  --space-lens-0: oklch(96.9% 0.016 211.0);   /* #E9F8FB */
+  --space-lens-1: oklch(85.3% 0.092 216.9);   /* #84DEF6 */
+  --space-lens-2: oklch(76.8% 0.131 215.3);   /* #1FC8E8 */
+  --space-lens-3: oklch(51.9% 0.104 232.3);   /* #09729A */
+  --space-lens-4: oklch(24.3% 0.044 235.3);   /* #062332 */
+  --space-studio-0: oklch(95.1% 0.023 345.8);   /* #FBE9F2 */
+  --space-studio-1: oklch(80.6% 0.121 347.5);   /* #F99FCE */
+  --space-studio-2: oklch(67.7% 0.202 354.4);   /* #F0559F */
+  --space-studio-3: oklch(57.8% 0.235 353.6);   /* #D70984 */
+  --space-studio-4: oklch(22.1% 0.079 344.9);   /* #320623 */
+  --space-signal-0: oklch(97.1% 0.030 143.8);   /* #EAFBE9 */
+  --space-signal-1: oklch(84.2% 0.195 144.2);   /* #6FEB73 */
+  --space-signal-2: oklch(67.4% 0.216 142.5);   /* #22B51F */
+  --space-signal-3: oklch(43.9% 0.137 143.7);   /* #0C6414 */
+  --space-signal-4: oklch(27.3% 0.072 146.2);   /* #08300F */
+  --space-stage-0: oklch(96.6% 0.015 67.6);   /* #FBF2E9 */
+  --space-stage-1: oklch(83.0% 0.109 59.2);   /* #FCB67E */
+  --space-stage-2: oklch(73.5% 0.167 58.0);   /* #F58A1F */
+  --space-stage-3: oklch(51.4% 0.148 43.9);   /* #A94304 */
+  --space-stage-4: oklch(23.4% 0.054 44.6);   /* #321406 */
+  --space-atlas-0: oklch(96.4% 0.003 84.6);   /* #F4F3F1 */
+  --space-atlas-1: oklch(91.3% 0.006 84.6);   /* #E4E2DE */
+  --space-atlas-2: oklch(62.0% 0.010 67.6);   /* #8A8580 */
+  --space-atlas-3: oklch(33.9% 0.005 56.2);   /* #3A3735 */
+  --space-atlas-4: oklch(22.0% 0.004 345.6);   /* #1C1A1B */
 
   /* layout */
   --bar-h: 64px; --tab-h: 64px; --content-max: 1120px;

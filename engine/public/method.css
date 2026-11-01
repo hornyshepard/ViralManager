@@ -18,7 +18,7 @@
 .method-change form.row { align-items: end; gap: var(--s2); flex-wrap: wrap; }
 .method-change select { width: auto; max-width: 100%; }
 .method-hidden { padding-block: var(--s3); }
-.method-ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; color: var(--muted); }
+.method-ref { font-family: var(--font-body); font-size: .92em; color: var(--muted); }
 
 /* the retries line, at the estimate of a new try */
 .method-retries { margin: var(--s2) 0; }
