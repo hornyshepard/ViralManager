@@ -260,7 +260,7 @@ It is an **operating** surface, not a showcase: the same few components everywhe
 - Six type sizes; a light display serif for page titles only; Helvetica for everything else.
 - An 8 px grid; three radii (12 surfaces, 8 thumbnails, pill controls).
 - Flat by default: hairline rings, a breath of shadow, glass only on what floats over scrolling content.
-- Two loops in the whole app, both chosen: the breathing dot of "Vetto is working", and the live glow of the places' preview, which runs only while a panel is open (never at rest, never in a hidden tab, never with reduced motion).
+- Few loops, all chosen: the breathing dot of "Vetto is working", the live glow of the places' preview while a panel is open, and the alive parts Dumitru picked for the rebrand (2 Nov 2026, see "The alive parts" below). None runs with reduced motion.
 
 ### Motion
 
@@ -270,7 +270,12 @@ Quick and decelerating, on `transform` and `opacity` only. Motion explains a cha
 - **Page changes:** a 220 ms crossfade (View Transitions) while the top bar stays still; with reduced motion, a cut.
 - **Live pages** update in place (`public/fx/swap.js`): new parts fade in, changed parts do not move, nothing reloads the page.
 
-**The One Loop Rule.** The only thing that repeats is the `breathe` dot of "Vetto is working". Nothing moves at rest, and nothing shifts after the first paint (avatars, copy buttons and field sizes come from the server or the CSS).
+**The Chosen Loops Rule.** What repeats is chosen, by name: the `breathe` dot of "Vetto is working", and the alive parts (below), whose CSS animations are named `alive-*`. Nothing else moves at rest, and nothing shifts after the first paint (avatars, copy buttons and field sizes come from the server or the CSS).
+
+**The alive parts (2 Nov 2026).** The moving parts Dumitru chose in the round 15 prototype, one by one (`creative/brand-book/round15/DECISIONS-ALIVE.md`), and the plan that brings them in, stage by stage, staging only (`.claude/board/PLAN-ALIVE.md`): the opening logo once after sign-in, the space title drawn then inked, the hero and the space switch in the space's moving fluid, the Chromatic material on the big number and the main action, the saves fan, In focus, the stacks of nos, and Ask Vetto's status line.
+- They come from one loader, `public/fx/alive.js` (ReactDrops components and GSAP, kept in `public/vendor/`). A part starts only near the screen and stops off it.
+- The server always draws the still version; a part only adds motion on top. With reduced motion, or if the library does not load, the still version is what people see.
+- A CSS animation that loops for an alive part is named `alive-*`; the design detector allows exactly those besides `breathe`.
 
 **The Reduced Motion Rule.** With `prefers-reduced-motion`, movement, scale, blur and slides stop; fades and colour changes stay; the working dot holds still.
 
@@ -459,7 +464,7 @@ Every page of the flow should say the one thing to do now (the 7 Oct plan). Toda
 - **Do** write errors in plain words, with the technical part under "Details", and give a way back.
 - **Do** make every target at least 44 × 44 px on a touch screen (a small mark gets a larger invisible tap area).
 - **Do** keep fields at 16 px text (on touch every field is 16 px, whatever its own size).
-- **Do** keep motion calm: 120-450 ms, `transform` and `opacity`, two loops in the app: `breathe`, and the preview's glow only while a panel is open.
+- **Do** keep motion calm: 120-450 ms, `transform` and `opacity`; loops only where chosen: `breathe`, the preview's glow while a panel is open, and the `alive-*` parts.
 - **Do** give every page of the flow a next step, and every slow form `data-busy`.
 - **Do** use the shared components (`chip()`, `info()`, `stepBar()`, `nextBar()`, `undoToast()`, `working()`, `tabs()`) and the theme's tokens (`--t-*`, `--g*`, `--r*`, `--dur-*`).
 - **Do** put hover styles under `@media (hover: hover) and (pointer: fine)`, so a tap leaves nothing lit.
@@ -470,7 +475,7 @@ Every page of the flow should say the one thing to do now (the 7 Oct plan). Toda
 - **Don't** make a message at the bottom of its own kind (glass, its own corner, its own layer). It is a `.toast` in the tray: `window.VettoToast.put(el)` from a script.
 - **Don't** put a gradient on data, chips, cards, avatars or step bars; no hatching on low-sample rows.
 - **Don't** put Spectrum on text, on a second button, or on anything decorative inside a working page.
-- **Don't** add a looping or idle animation, a letter-by-letter title, a blur entrance, or anything that moves after the page has settled (the preview's glow moves only while the menu is open, at the pointer's ask).
+- **Don't** add a looping or idle animation that was not chosen, a blur entrance, or anything that moves after the page has settled. The chosen exceptions: the preview's glow while the menu is open, and the alive parts (the space title draws itself once, by Dumitru's pick, 2 Nov 2026).
 - **Don't** put the art behind working text; the Figma art lives on the login, the landing page, `/design` and empty states, and the grey tiles beside the rows of the places' preview.
 - **Don't** add a colour, a shadow, a radius, a font size or a duration that is not a token; add the token first, on purpose.
 - **Don't** use colour alone for a state.
@@ -488,7 +493,7 @@ Impeccable is our reference for craft, not a rulebook. Five places where Vetto k
 
 ### How the system is guarded
 `engine/test/design-system.test.js` runs a detector (`engine/test/design-lint.js`, part of `npm test`, about 0.1 s) over the app's CSS (all of `public/`, except `theme.css`, where the tokens live, and `fonts.css`), the scripts in `public/`, and the HTML the routes write (`routes/*.js`, `lib/html.js`). It reads text; it needs no browser.
-- **What it finds:** a colour typed by hand; a shadow that is not `--shadow-*`, `--card-ring`, `--ring-inset`, `--ring-inset-strong`, `--ring-tint`, `--focus` or `--ring-selected`; a layer typed by hand (`z-index` above 2 that is not a `--z-*`); a corner off 12 px, 8 px, pill and 50%; a text size off the six (a `clamp()` only on the statements that have it); a space off the 8 px grid (4 px is allowed, for inside a control); a loop other than `breathe`; hover without `(hover: hover)`; an old phone width (only 767 px); a control under 44 px with no touch size; a `style="…"` written by hand (data is free: anything computed, a CSS variable, an image, a % size); a black fill outside a video scene; a black focus ring. Spectrum stays a hard rule (its own test): the primary action, the place's line, the glow's still tint.
+- **What it finds:** a colour typed by hand; a shadow that is not `--shadow-*`, `--card-ring`, `--ring-inset`, `--ring-inset-strong`, `--ring-tint`, `--focus` or `--ring-selected`; a layer typed by hand (`z-index` above 2 that is not a `--z-*`); a corner off 12 px, 8 px, pill and 50%; a text size off the six (a `clamp()` only on the statements that have it); a space off the 8 px grid (4 px is allowed, for inside a control); a loop other than `breathe` or an `alive-*` animation; hover without `(hover: hover)`; an old phone width (only 767 px); a control under 44 px with no touch size; a `style="…"` written by hand (data is free: anything computed, a CSS variable, an image, a % size); a black fill outside a video scene; a black focus ring. Spectrum stays a hard rule (its own test): the primary action, the place's line, the glow's still tint.
 - **The ratchet:** `engine/test/design-baseline.json` holds what leaves the system today, by kind, file and value. The test fails when a count grows, and names the file, the line, the value and what to use instead. When a count goes down the test passes and says so: run `npm run design:baseline --prefix engine` and commit the file, so the gain stays.
 - **Raising the baseline** is a change to the system: do it only on purpose, with the same command, and say why in the PR (the diff of `design-baseline.json` shows what grew).
 - **One exception, with a reason:** `/* ds-ok: the reason, in words */` on the line of the finding or the line above it (or above its rule); `// ds-ok: …` in a script. A `ds-ok` with no reason excuses nothing, and there may be at most 10 in the app.
