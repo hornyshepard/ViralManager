@@ -70,11 +70,12 @@ export async function tick(now = new Date()) {
       log('weekly tensions started on', fresh, 'new saves');
     }
   }
-  // knowledge base, every 6 hours (the notes keep arriving while the base is being written)
+  // knowledge base, every 6 hours (the notes keep arriving while the base is being written), and at once when there is no
+  // clone (on Cloudflare the disk is wiped at each start, and the campaign room's curated notes are read from the clone)
   const lastKb = Number(get('last_kb_sync') || 0);
-  if (kb.syncEnabled() && ms - lastKb >= 6 * HOUR) {
+  if (kb.syncEnabled() && (ms - lastKb >= 6 * HOUR || !kb.status().cloned)) {
     set('last_kb_sync', String(ms));
-    try { const r = await kb.sync(); log('knowledge', r.notes, 'notes', r.commit); } catch (e) { log(e.message); }
+    try { const r = await kb.sync(); log('knowledge', r.notes, 'notes', r.lang, r.commit); } catch (e) { log(e.message); }
   }
   // backup, once a day
   const today = now.toISOString().slice(0, 10);

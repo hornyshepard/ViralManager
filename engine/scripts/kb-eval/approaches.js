@@ -9,6 +9,9 @@
 //   sonnet-pool lib/kb-pick.js for content (Sonnet 5.5, ENGINE_KB_PICK=all): the catalogue of the task's own skills only
 //   curated     campaign steps only: the notes MAP-001 and the skills' agent routes name for the step (kb.forStep)
 //   curated-vec campaign steps only: the same curated notes, ordered by vec for this query
+//   bm25-en     real tasks only (1 Nov 2026): today's BM25 over the English edition of the base
+//               (hornyshepard/adc-knowledge-base-en, the same ids and fields; its clone in KB_EVAL_EN_DIR)
+//   bm25-en-bi  the same, each note also carrying the English summary and keywords of bm25-bi
 // Real tasks use the caller's slots (the same mix of skills as today, lib/knowledge.js PURPOSES); campaign steps take the
 // best 10 of the whole base, except bm25, which shows what today's code would return ('concepts' slots).
 import crypto from 'node:crypto';
@@ -78,6 +81,13 @@ export async function buildEnglish({ log = console.log } = {}) {
 let en = null;
 const english = () => (en ||= new Map(all('SELECT * FROM kb_notes_en').map(r => [r.id, r])));
 const biText = n => { const e = english().get(n.id); return `${kb.noteText(n)} ${e ? `${e.summary} ${e.summary} ${JSON.parse(e.keywords).join(' ')}` : ''}`; };
+
+// ---------------------------------------------------------------- the English edition (30 Oct 2026)
+// The same notes, translated: read from its clone, in the same pool (the caller's skills) as the Romanian notes.
+export const EN_DIR = process.env.KB_EVAL_EN_DIR || null;
+let enEdition = null;
+const enNotes = () => (enEdition ||= new Map(kb.readNotes(EN_DIR).filter(n => n.type === 'zettel').map(n => [n.id, n])));
+const enPoolOf = q => poolOf(q).map(n => enNotes().get(n.id)).filter(Boolean);
 
 // ---------------------------------------------------------------- (e) Claude picks from the catalogue
 const catalogue = () => kb.zettels().map(n => `${n.id} [${n.skill}] ${n.title} :: ${n.idea}`).join('\n');
@@ -156,6 +166,8 @@ export const APPROACHES = {
     return { ...r, ms: r.ms + t.ms, cost: t.cost, translation: t.text };
   },
   'bm25-bi': async q => timed(() => ids(select(q, kb.bm25(poolOf(q), q.text, biText)))),
+  'bm25-en': async q => (q.kind === 'step' || !EN_DIR ? null : timed(() => ids(select(q, kb.bm25(enPoolOf(q), q.text))))),
+  'bm25-en-bi': async q => (q.kind === 'step' || !EN_DIR ? null : timed(() => ids(select(q, kb.bm25(enPoolOf(q), q.text, biText))))),
   vec: async q => {
     const { ranked, ms, t0 } = await vecRank(q, poolOf(q));
     return { ids: ids(select(q, ranked)), ms: ms + Math.round(performance.now() - t0), cost: VEC_COST(q) };
@@ -175,5 +187,5 @@ export const APPROACHES = {
     return { ids: ids(ranked.slice(0, STEP_K).map(x => x.n)), ms: ms + Math.round(performance.now() - t0), cost: VEC_COST(q) };
   },
 };
-export const PAID = { 'sonnet-pool': 'anthropic', 'bm25-ro': 'anthropic', 'claude-haiku': 'anthropic', 'claude-sonnet': 'anthropic', vec: 'cloudflare', hybrid: 'cloudflare', 'curated-vec': 'cloudflare', 'bm25-bi': 'prepared' };
+export const PAID = { 'sonnet-pool': 'anthropic', 'bm25-ro': 'anthropic', 'claude-haiku': 'anthropic', 'claude-sonnet': 'anthropic', vec: 'cloudflare', hybrid: 'cloudflare', 'curated-vec': 'cloudflare', 'bm25-bi': 'prepared', 'bm25-en-bi': 'prepared' };
 export { catalogue, pickUser, PICK, EN_PROMPT, enInput, TRANSLATE };

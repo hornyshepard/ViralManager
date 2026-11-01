@@ -1,9 +1,9 @@
 // Claude chooses the ADC notes for a step of the campaign room. It reads the catalogue of the whole base (id, the
 // note's claim, its idea in one sentence) and picks the notes whose principle would change what the step makes, by
-// meaning, which word matching could not do while the notes were in Romanian and the room asked in English. In the eval of
-// 20 Oct 2026 (scripts/kb-eval/README.md) it offered useful notes in 88% of the slots on 15 campaign steps, against 64%
-// for the base's own curated list and 33% for word matching. The catalogue is the same for every step, so it is cached
-// for 5 minutes. Claude Sonnet 5.5: about 2 s, about $0.27 when the cache has expired and $0.03 when it is warm.
+// meaning. In the eval of 20 Oct 2026 (the Romanian notes, English questions; scripts/kb-eval/README.md) it offered
+// useful notes in 88% of the slots on 15 campaign steps, against 64% for the base's own curated list and 33% for word
+// matching. The catalogue is the same for every step, so it is cached for 5 minutes. Claude Sonnet 5.5: about 2 s,
+// about $0.27 when the cache has expired and $0.03 when it is warm.
 // Content (scripts, adaptations, lines, ads, concepts) keeps word matching: the team chose to change campaigns only
 // (26 Oct 2026). ENGINE_KB_PICK=all turns the picker on for content too; ENGINE_KB_PICK=off turns it off everywhere.
 import { config, modes } from './config.js';

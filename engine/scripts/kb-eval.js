@@ -3,6 +3,7 @@
 //   mkdir -p /tmp/kb-eval && sqlite3 "file:<main checkout>/engine/data/engine.db?mode=ro" ".backup /tmp/kb-eval/engine.db"
 //   export ENGINE_DATA_DIR=/tmp/kb-eval ENGINE_KB_DIR=<main checkout>/engine/data/knowledge/adc-knowledge-base ENGINE_KB_SYNC=off
 //   export ENGINE_ENV_FILE=<main checkout>/engine/.env      (the keys, for the paid steps only; never printed)
+//   export KB_EVAL_EN_DIR=<a clone of hornyshepard/adc-knowledge-base-en>   (bm25-en, bm25-en-bi: the English edition)
 // Then, from the engine folder:
 //   node scripts/kb-eval.js estimate           what each paid step would cost, from the real texts (free)
 //   node scripts/kb-eval.js prepare --yes      once: the English index (Claude Haiku 5.5) and the note vectors (bge-m3)
