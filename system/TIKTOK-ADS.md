@@ -32,7 +32,7 @@ The code is [engine/lib/tiktok-ads.js](../engine/lib/tiktok-ads.js). It builds t
 | A creator makes a post code in the TikTok app: the post → ⋯ → Ad settings → Generate. Ads Manager takes up to 20 codes at a time | Verified | [Spark Ads creation guide](https://ads.tiktok.com/help/article/spark-ads-creation-guide) |
 | A code can be deleted only when no ad uses it; one Ads Manager account holds at most 10,000 Spark Ads; one TikTok account's posts run in at most 2,000 ads | Verified | same; [Identity](https://ads.tiktok.com/help/article/identity) |
 | The API has "Apply an authorization code", "Get info about a Spark Ad post", "Get Spark Ad posts" and "Unbind a Spark Ad post" | Verified (index): the names only | [Identities](https://business-api.tiktok.com/portal/docs/identities/v1.3) |
-| The path of "Apply an authorization code" is `/tt_video/authorize/` | **Not found.** No TikTok page we could read names that path. The plan uses it and marks it to check | - |
+| The path of "Apply an authorization code" is `/tt_video/authorize/` | Verified on 1 Nov 2026 (section 8) | TikTok Ads MCP |
 | `identity_type` takes `CUSTOMIZED_USER`, `AUTH_CODE`, `TT_USER`, `BC_AUTH_TT`. Spark Ads use the last three: `AUTH_CODE` (a post authorised with a code), `TT_USER` (the linked TikTok business account), `BC_AUTH_TT` (an account authorised in the Business Center) | Verified (index) | [Get the identity list](https://business-api.tiktok.com/portal/docs/get-the-identity-list/v1.3); [Create Carousel Ads](https://business-api.tiktok.com/portal/docs/create-carousel-ads/v1.3) |
 | `BC_AUTH_TT` needs `identity_authorized_bc_id`, the Business Center's id | Verified (index) | [Get the identity list](https://business-api.tiktok.com/portal/docs/get-the-identity-list/v1.3) |
 | TikTok is phasing out the custom identity (`CUSTOMIZED_USER`), the identity of non-Spark ads | Verified | [Identity](https://ads.tiktok.com/help/article/identity) |
@@ -80,13 +80,30 @@ How the engine stores a report row (`metric_snapshots`, `source = 'tiktok_ads'`)
 | The Display API video `id` equals the Spark Ads `tiktok_item_id` | **Not found.** TikTok's video object calls its `id` the item id, which points that way, but no page says the two are the same. Check it with one posted video before the first real ad | [Video object](https://developers.tiktok.com/doc/tiktok-api-v2-video-object) (search result) |
 | A Spark Ad pulled from a post has `video_id` null in "Get ads" | Verified (index) | [Get ads](https://business-api.tiktok.com/portal/docs?id=1735735588640770) |
 
-## 8. Still unknown
+## 8. Checked with the TikTok Ads MCP, 1 Nov 2026
 
-- The path of "Apply an authorization code" (`/tt_video/authorize/` or a newer one), and whether FeedMe's own account goes through `TT_USER` or `BC_AUTH_TT` instead of post codes.
-- Whether `operation_status: DISABLE` is accepted on each create, and the exact status update paths.
-- Whether the Display API `id` is the `tiktok_item_id`.
+The official TikTok for Business MCP (`tiktok-ads`) gives each endpoint's schema, and a read-only inventory of FeedMe's accounts was taken with it (the board note `.claude/board/TIKTOK-ADS-INVENTAR-2026-11-01.md`, on the Mac, not in git). Nothing was created or paid. What it settled:
+
+| Fact | Source |
+|---|---|
+| TikTok stops the manual app-campaign flow on 1 Jan 2027. The plan now builds Upgraded Smart+ requests: `/smart_plus/campaign/create/`, `/smart_plus/adgroup/create/`, `/smart_plus/ad/create/`, with `/smart_plus/…/get/` and `/smart_plus/…/status/update/` | MCP tool schemas |
+| Smart+ objectives are `APP_PROMOTION`, `WEB_CONVERSIONS` and `LEAD_GENERATION`. There is no `TRAFFIC`: clicks to a link are `WEB_CONVERSIONS` with `sales_destination: WEBSITE`, ad group `promotion_type: WEBSITE`, `optimization_goal: CLICK`, `billing_event: CPC` (as the MIH AI BV campaign of 28 Oct ran) | schemas; inventory |
+| Campaign and ad group creates take a `request_id` (a 64-bit integer as a string): a retry with the same id runs once. The plan derives it from its key | schemas |
+| `operation_status: DISABLE` is accepted on every create; the status updates take `ENABLE`, `DISABLE` and `DELETE` (`campaign_ids`, `adgroup_ids`, `smart_plus_ad_ids`, 1-20 each) | schemas |
+| With CBO off (`budget_optimize_on: false`) the campaign keeps `BUDGET_MODE_INFINITE` and each ad group has `BUDGET_MODE_DYNAMIC_DAILY_BUDGET` or `BUDGET_MODE_TOTAL`. Schedule times are UTC | schemas |
+| A Spark Ad with a `TT_USER`, `BC_AUTH_TT` or `AUTH_CODE` identity on TikTok, for `APP_PROMOTION` or `WEB_CONVERSIONS`, needs `ad_configuration.call_to_action_id`: a CTA portfolio from `/creative/portfolio/create/` (type `CTA`), not a `call_to_action` value | schemas |
+| "Apply an authorization code" is `POST /tt_video/authorize/` (`auth_code`; a `+` is sent as `%2B`) | schemas |
+| FeedMe's accounts are linked through the Business Center "MIH AI BV" (`BC_AUTH_TT`): @feedmeplzthanks, @plsfeedmefirst, @weareextremelyhongry. Frank May (Real) is not linked. No post code was ever used | inventory |
+| The Netherlands is location id `2750405`. The FeedMe iOS app is app id `7690876184833474612`; only in MIH AI BV does it have a measurement partner (TikTok Business SDK) | inventory |
+| Ad groups ran at 20 EUR a day in Oct 2026, so the plan allows 20 and above | inventory |
+| Every Spark Ad found carries the post id in its `tiktok_item_id`, the same number as in the post's link | inventory |
+
+## 9. Still unknown
+
+- Which ad account the plan uses: Feedme0608 (the history) or MIH AI BV (the app with the TikTok SDK). The plan leaves it as a slot until `ENGINE_TIKTOK_ADS_ADVERTISER` is set.
+- Whether the TikTok Business SDK is really in the FeedMe app, and which events it sends (install, sign-up).
+- The CTA ids from `/creative/cta/recommend/`, and TikTok's table of minimum daily budgets per currency.
 - Where a unit's piece keeps its post id: today a production keeps only its draft's `publish_id`. A sprint variant keeps `tiktok_video_id`.
-- The optimisation goal and event for "sign-ups" in an app campaign; the app id and the Netherlands location id.
-- The scope names on the app form, per-endpoint rate limits, and the minimum daily budget in euros.
+- The scope names on the developer app form and per-endpoint rate limits (the MCP allows 6 calls a second per tool).
 
 The plan marks each of these as "to check" next to the field it concerns.
