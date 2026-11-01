@@ -352,7 +352,7 @@ units.get('/units/:id', requireUser, (req, res, next) => {
 
 // ---------------------------------------------------------------- the ad plan (dry run)
 // The requests lib/tiktok-ads.js would send for the set's first split test. Read-only: no form, no call, no spend.
-const STEPS = { find: 'Find first', authorize: 'Post codes', create: 'Create, paused', read: 'Read back', 'turn on': 'Turn on, after approval', rollback: 'Rollback' };
+const STEPS = { find: 'Find first', authorize: 'Post codes', button: 'The button, once per ad account', create: 'Create, paused', read: 'Read back', 'turn on': 'Turn on, after approval', rollback: 'Rollback' };
 const requestView = r => html`<li class="ad-request">
   <p class="small"><b>${r.method} ${r.path}</b>${r.ad ? ` · ad ${r.ad}` : ''}${r.note ? html` <span class="muted">${r.note}</span>` : ''}</p>
   <pre>${JSON.stringify(r.body ?? r.query, null, 2)}</pre>
@@ -373,13 +373,14 @@ units.get('/units/:id/ad-plan', requireUser, (req, res, next) => {
   const b = plan?.budget;
   res.send(page(req, `Ad plan (dry run) · ${titleOf(u)}`, html`${css}
     ${pageHead({ back: [`/units/${u.id}#ads`, titleOf(u)], title: 'Ad plan (dry run)', pill: html`<span class="pill warn">nothing is sent</span>`,
-      lead: 'The TikTok Ads requests for the first split test of this unit\'s ad set. Everything is created paused, read back, and turned on only after the admin approves. Real sending needs the server and an approved TikTok Ads app.' })}
+      lead: 'The TikTok Ads requests (Upgraded Smart+) for the first split test of this unit\'s ad set. Everything is created paused, read back, and turned on only after the admin approves. Real sending needs the server and an approved TikTok Ads app.' })}
     ${!plan ? html`<p class="empty">No ad suggestions yet, so there is no split test to plan. <a href="/units/${u.id}#ads">Suggest ads</a> first.</p>` : html`
     <section class="card">
       <h2>The plan</h2>
       <dl class="dl small">
         <dt>Split test</dt><dd>${plan.test.ads.length ? plan.test.ads.map(n => `ad ${n}`).join(' and ') : 'none'}${plan.test.why ? ` · ${plan.test.why}` : ''}</dd>
         <dt>Objective</dt><dd>${plan.objective} · identity ${plan.identity}</dd>
+        <dt>Ad account</dt><dd>${plan.advertiser || 'not chosen yet'}</dd>
         <dt>Budget</dt><dd>${b.currency} ${b.daily_per_ad_group} a day per ad group × ${plural(b.ad_groups, 'ad group')} × ${plural(b.days, 'day')}</dd>
         <dt>Ceiling</dt><dd><b>${b.currency} ${b.ceiling}</b> (cap ${b.currency} ${b.cap}) ${b.within_cap ? html`<span class="pill ok">within the cap</span>` : html`<span class="pill bad">above the cap</span>`}</dd>
         <dt>Before</dt><dd>${plan.before.note}</dd>
@@ -395,7 +396,7 @@ units.get('/units/:id/ad-plan', requireUser, (req, res, next) => {
     </section>
     <section class="card" id="requests">
       <h2>Requests</h2>
-      <p class="small muted">${raw('{{slots}}')} are filled at send time: ids TikTok returns, post codes, the app and the ad account.</p>
+      <p class="small muted">${raw('{{slots}}')} are filled at send time: ids TikTok returns, post codes, the button and the ad account.</p>
       ${stepList([...plan.requests, ...plan.turn_on, ...plan.rollback])}
     </section>`}`));
 });
