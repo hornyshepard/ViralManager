@@ -303,3 +303,46 @@ test('the sample file: early ads on the defaults, later ones on the account\'s h
   assert.equal(tt.ccr.pattern, 'POV craving');
   assert.equal(tt.ccr.tier, 'moderate');
 });
+
+test('an ad with no spend in its last days is stopped: no stage from its part day, no proposal', () => {
+  const steady = i => ({ impressions: 40000, clicks: 400, spend: 20 });
+  // Ran 1-10 Oct, stopped part-way through its last day; another ad runs to 31 Oct, so the data ends then.
+  const stopped = ad('stopped', { objective: 'traffic', n: 10, day: i => (i === 9 ? { impressions: 4000, clicks: 20, spend: 2 } : steady(i)) });
+  const running = ad('running', { objective: 'traffic', n: 31, day: steady });
+  const r = m.analyse([stopped, running], { defaults: { tiktok: { ctr: 0.01, cvr: 0.05, cpc: 0.05 } } });
+  const by = Object.fromEntries(r.ads.map(x => [x.ad.ad_id, x]));
+  assert.deepEqual(by.stopped.stopped, { last: '2026-10-10' });
+  assert.equal(by.stopped.stage.value, 'stopped');
+  assert.equal(by.stopped.proposal.queue, null, 'nothing is proposed for an ad that is not running');
+  assert.match(by.stopped.proposal.reason, /^Stopped: no spend since 10 Oct/);
+  assert.equal(by.stopped.stage.reason, 'no spend since 10 Oct');
+  assert.equal(by.running.stopped, null);
+  assert.notEqual(by.running.stage.value, 'stopped');
+  // The same ad, read on its own last day, is not stopped: an old export reads the same on any day.
+  assert.equal(m.analyse([stopped]).ads[0].stopped, null);
+  assert.equal(m.analyse([stopped], { today: '2026-10-12' }).ads[0].stopped, null, 'two quiet days are not enough');
+  assert.deepEqual(m.analyse([stopped], { today: '2026-10-14' }).ads[0].stopped, { last: '2026-10-10' });
+});
+
+test('a declining ad above the benchmark is not called "below the benchmark"', () => {
+  const s = { value: 10, dCas: -0.4 }, c = { value: 5, peak: 1 }, f = { value: 'low' };
+  const t = { impressions: 100000, spend: 400 };
+  const above = m.cls({ platform: 'tiktok' }, t, { cas: { value: 1.99 }, sss: s, cbr: c, cfr: f });
+  assert.equal(above.value, 'declining');
+  assert.doesNotMatch(above.reason, /below the benchmark/);
+  assert.match(above.reason, /above the benchmark but falling from where it started, and unsteady/);
+  const below = m.cls({ platform: 'tiktok' }, t, { cas: { value: 0.7 }, sss: s, cbr: c, cfr: { value: 'high' } });
+  assert.equal(below.reason, 'below the benchmark, and tired');
+});
+
+test('conversions on a traffic or engagement ad are shown, never counted as installs or sales', () => {
+  const day = () => ({ impressions: 20000, clicks: 200, spend: 20, conversions: 30 });
+  const r = m.analyse([ad('click', { objective: 'traffic', day }), ad('install', { objective: 'app', day })]);
+  const by = Object.fromEntries(r.ads.map(x => [x.ad.ad_id, x]));
+  assert.equal(by.click.conversionsIgnored, true);
+  assert.equal(by.click.t.conversions, 300, 'the number itself is kept');
+  assert.equal(by.click.actual, false, 'no actuals from a click objective');
+  assert.equal(by.install.conversionsIgnored, false);
+  assert.equal(by.install.actual, true);
+  assert.deepEqual([...m.CONVERTING], ['app', 'sales', 'leads']);
+});

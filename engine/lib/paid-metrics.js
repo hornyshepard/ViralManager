@@ -55,6 +55,7 @@ export const MIN = {
   impressions: 1000,   // CAS: a click rate on fewer impressions is noise
   clicks: 30,          // the cost metrics (CDV, CSR, CCE, CFC) and the modelled conversions
   conversions: 10,     // the actuals (CVLS, CPALS, ROASL)
+  stopped: 3,          // days with no spend, before the day it is read, after which an ad is stopped
   days: 3,             // SSS and CBR: days with spend, so that the windows are different days
   peers: 2,            // CFR's peer median: other ads on the same platform and objective
   ccrAds: 3,           // CCR: ads with spend in the account
@@ -216,6 +217,7 @@ export const STAGES = {
   declining: { label: 'Declining', action: 'Rotate it out and keep its pattern for the next brief.' },
   spike: { label: 'Spike', action: 'Do not scale it; rebuild the idea with more substance.' },
   unclear: { label: 'Unclear', action: 'Keep watching.' },
+  stopped: { label: 'Stopped', action: 'No proposal for an ad that is not running: its numbers stay as history for the benchmarks, and Vetto reads it again if it runs again.' },
 };
 
 // CLS: the lifecycle stage, from CAS, its move between the spend windows (ΔCAS), SSS, CBR and CFR. The first rule that
@@ -227,7 +229,11 @@ export function cls(ad, t, { cas, sss: s, cbr: c, cfr: f }) {
   if (c.value === null) return notEnough(c.why);
   const d = s.dCas, tired = f.value === 'high';
   if (c.peak === 0 && c.value >= 30) return { value: 'spike', why: null, reason: 'it peaked in the first quarter of its spend and fell fast' };
-  if ((cas.value < 1 || d < -0.15) && (tired || s.value < 50)) return { value: 'declining', why: null, reason: tired ? 'below the benchmark and tired' : 'below the benchmark and unsteady' };
+  if ((cas.value < 1 || d < -0.15) && (tired || s.value < 50)) {
+    // Still above the benchmark but falling from its own start is not "below the benchmark".
+    const where = cas.value < 1 ? 'below the benchmark' : 'above the benchmark but falling from where it started';
+    return { value: 'declining', why: null, reason: `${where}, and ${tired ? 'tired' : 'unsteady'}` };
+  }
   if (cas.value >= 1 && s.value >= 70 && d >= -0.05 && c.value < 15 && f.value === 'low') return { value: 'peak', why: null, reason: 'above the benchmark, steady, not falling' };
   if (cas.value >= 1 && d >= -0.15 && d < -0.05) return { value: 'plateau', why: null, reason: 'still above the benchmark, starting to fall' };
   if (d > 0 && s.value < 60 && f.value !== 'high') return { value: 'emerging', why: null, reason: 'rising, not steady yet' };
@@ -388,6 +394,8 @@ export const QUEUES = {
   refresh: { label: 'Refresh', action: 'Rotate it out: new executions if its pattern is alive, a new pattern if the pattern is tired. Brief its traits forward first.' },
 };
 const x2 = v => v.toFixed(2);
+// "10 Oct", as the page writes days.
+const dayText = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const pctOf = v => `${Math.round(Math.abs(v) * 100)}%`;
 const r0 = v => String(Math.round(v));
 
@@ -397,6 +405,7 @@ const r0 = v => String(Math.round(v));
 export function classify(m, { dscState = 'unclear', patternTired = false } = {}) {
   const { cas, cce, csr, cfc, sss: s, iqp: q, pcs } = m;
   const kind = (queue, type, reason) => ({ queue, type, reason });
+  if (m.stopped) return kind(null, 'stopped', `Stopped: no spend since ${dayText(m.stopped.last)}. Nothing is proposed for an ad that is not running.`);
   if (cas.value === null) return kind(null, null, `Not enough data yet: ${cas.why}.`);
   const where = `${PLATFORMS[m.ad.platform] || m.ad.platform} ${OBJECTIVES[m.ad.objective]?.toLowerCase() || ''} ads`.replace(/\s+/g, ' ');
   if (m.cfr.value === 'high') {
@@ -446,16 +455,27 @@ export function classify(m, { dscState = 'unclear', patternTired = false } = {})
 // ---------------------------------------------------------------- all of it
 const daysBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
 
+// The objectives whose goal is a conversion. On the others (traffic, engagement, awareness) the platform's "conversions"
+// count its own optimisation event, such as a click or a page view: they are shown, never read as installs or sales.
+export const CONVERTING = new Set(['app', 'sales', 'leads']);
+
 // Every ad scored, every account's concentration, the portfolio's reads, and the notes the reference asks to say out
 // loud (one objective holding most of the spend, objectives not mapped, objectives that changed). `cds` is the variety
-// score from lib/variety.js, or null.
-export function analyse(ads, { defaults = {}, valuePerConversion = null, cds = null } = {}) {
+// score from lib/variety.js, or null. An ad has stopped when it has no spend in the last MIN.stopped days before
+// `today`: by default the last day in the data, so an old export reads the same on any day. A stopped ad's last day
+// is often a part day, which would otherwise read as falling.
+export function analyse(ads, { defaults = {}, valuePerConversion = null, cds = null, today = null } = {}) {
+  const end = today || ads.flatMap(a => a.days.map(d => d.day)).sort().at(-1) || null;
   const scored = ads.map(ad => {
     const t = totals(ad.days);
     const b = benchmarkFor(ad, ads, defaults);
     const l1 = layer1(t, b);
     const s = sss(ad, t, b);
-    return { ad, t, b, ...l1, sss: s, iqp: iqp(l1.cas, l1.cce, s), cbr: cbr(ad, t, b), ...layer3(t, b, s, valuePerConversion), exposed: exposed(ad.platform, t) };
+    const counted = CONVERTING.has(ad.objective) ? t : { ...t, conversions: null, value: null };
+    const lastSpend = ad.days.filter(d => d.spend > 0).at(-1)?.day ?? null;
+    return { ad, t, b, ...l1, sss: s, iqp: iqp(l1.cas, l1.cce, s), cbr: cbr(ad, t, b), ...layer3(counted, b, s, valuePerConversion), exposed: exposed(ad.platform, t),
+      conversionsIgnored: !CONVERTING.has(ad.objective) && t.conversions > 0,
+      stopped: lastSpend && end && daysBetween(lastSpend, end) > MIN.stopped ? { last: lastSpend } : null };
   });
   // An account is an ad account on one platform: FeedMe on TikTok and FeedMe on Meta are two.
   const accounts = [...Map.groupBy(scored, x => `${x.ad.platform}:${x.ad.account || ''}`)].map(([key, list]) => ({
@@ -472,6 +492,7 @@ export function analyse(ads, { defaults = {}, valuePerConversion = null, cds = n
       x.cfr = cfr(x.ad, x.t, x.cas, peers, saturated);
       x.patternTired = tired;
       x.stage = cls(x.ad, x.t, x);
+      if (x.stopped) x.stage = { value: 'stopped', why: null, reason: `no spend since ${dayText(x.stopped.last)}` };
     }
   }
   const days = scored.flatMap(x => x.ad.days.map(d => d.day)).sort();

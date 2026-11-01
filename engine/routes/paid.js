@@ -129,7 +129,8 @@ function choiceForms(x, again = false) {
 
 function proposalBlock(x, choice) {
   const p = x.proposal;
-  if (!p.queue) return html`<p class="paid-none">${p.reason}</p>`;
+  // A stopped ad's stage line already says it: no second line.
+  if (!p.queue) return p.type === 'stopped' ? '' : html`<p class="paid-none">${p.reason}</p>`;
   const q = m.QUEUES[p.queue];
   const chosen = choice?.queue === p.queue ? choice : null;
   return html`<div class="paid-prop">
@@ -157,6 +158,7 @@ function adRow(x, choice) {
     </div>
     <dl class="paid-nums">${L1.map(([k, label, , fn]) => html`<div><dt>${label}</dt><dd class="${x[k].value === null ? 'none' : ''}">${x[k].value === null ? '–' : fn(x[k].value, cur)}</dd></div>`)}</dl>
     ${missing.length ? html`<p class="paid-missing">Not enough data yet for ${missing.join('; ')}.</p>` : ''}
+    ${x.conversionsIgnored ? html`<p class="paid-missing">The ${x.t.conversions.toLocaleString('en')} conversions are ${m.PLATFORMS[a.platform] || a.platform}'s own optimisation event on a ${(m.OBJECTIVES[a.objective] || a.objective).toLowerCase()} ad, such as a click or a page view, not app installs: Vetto shows them and does not count them.</p>` : ''}
     <p class="paid-stage small">${stage ? html`<b>${stage.label}</b>${x.stage.reason ? `: ${x.stage.reason}.` : '.'} ${stage.action}` : html`<b>No stage yet</b>: ${x.stage.why}.`}</p>
     ${proposalBlock(x, choice)}
     ${moreNumbers(x, cur)}
