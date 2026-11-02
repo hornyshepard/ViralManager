@@ -90,6 +90,10 @@
   --t-20: 500 20px/28px var(--font-body);
   --t-28: 300 28px/36px var(--font-display);
   --t-40: 300 40px/44px var(--font-display);   /* the big figures, in the display serif (rebrand stage 2) */
+  /* the round 16 frame (stage 0a): the lockup "vetto <Space>", an adjacent page's title, a base page's head */
+  --t-lockup: 300 22px/1 var(--font-display); --t-lockup-sans: 300 22px/1 var(--font-body);
+  --t-64: 300 64px/1 var(--font-display);
+  --t-120: 300 120px/.86 var(--font-display);
   /* the older size names, on the same six sizes (12 · 14 · 16 · 20 · 28 · 40), plus the statement size of Home and the login */
   --fs-xs: 12px; --fs-sm: 14px; --fs-base: 16px; --fs-md: 16px; --fs-lg: 20px; --fs-xl: 28px; --fs-2xl: 28px; --fs-3xl: 40px; --fs-display: clamp(56px, 9vw, 128px);
   --tracking-tight: -0.01em;

@@ -36,9 +36,10 @@ test('a sign-in leaves the cookie that plays the opening logo once, for ten minu
 
 test('the page knows its space, each menu link its own, and the two scripts load', async () => {
   const t = await get('/radar');
-  assert.match(t, /<body class="app" data-space="lens">/);
+  assert.match(t, /<body class="app" data-space="lens" /);
   for (const [space, href] of [['hub', '/'], ['core', '/brand'], ['lens', '/radar'], ['studio', '/ideas'], ['signal', '/to-post/posted'], ['stage', '/campaigns'], ['atlas', '/to-post/accounts']]) {
-    assert.match(t, new RegExp(`<a class="nav-link [^"]*" href="${href.replace(/\//g, '\\/')}" data-space="${space}"`), `${space} in the bar`);
+    const short = space === 'hub' ? '/' : `/${space}`;
+    assert.match(t, new RegExp(`<a href="${short.replace(/\//g, '\\/')}" data-space="${space}"`), `${space} in the switcher`);
     assert.match(t, new RegExp(`<a href="${href.replace(/\//g, '\\/')}" data-space="${space}"`), `${space} at the bottom`);
   }
   assert.match(t, /<script src="\/static\/fx\/alive\.js\?v=\w+" defer><\/script>\n<script src="\/static\/fx\/portal\.js\?v=\w+" defer><\/script>/);

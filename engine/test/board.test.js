@@ -48,7 +48,7 @@ const where = r => new URL(r.headers.get('location'), base);
 let bid;
 test('a tab per account and the calendar, under Ideas; a character’s account says so; the board opens where it was left', async () => {
   const empty = await text(`/batches/${fred}`);
-  assert.match(empty, /<a href="\/batches" aria-current="page">Batches<\/a>/, 'a tab of Ideas');
+  assert.match(empty, /<a href="\/batches" class="on" aria-current="true">Batches<\/a>/, 'a tab of Ideas');
   assert.match(empty, /<nav class="seg bd-tabs" aria-label="Accounts, status and the calendar"><a href="\/batches\/\d+" aria-current="page"><span>Fred May<\/span><span class="n">0<\/span><\/a>/);
   assert.match(empty, /href="\/batches\/calendar" class="bd-caltab"/);
   assert.match(empty, /<h2 id="bd-title">Fred May<\/h2><p class="meta">Character account · 0 batches<\/p>/);
@@ -60,7 +60,7 @@ test('a tab per account and the calendar, under Ideas; a character’s account s
   const r = await get('/batches');
   assert.equal(where(r).pathname, `/batches/${hongry}`, 'the last tab looked at');
   assert.equal((await get(`/batches/999`)).status, 404);
-  assert.match(await text('/ideas'), /<nav class="tabs" aria-label="Section"><a href="\/ideas" aria-current="page">Ideas<\/a><a href="\/batches" >Batches<\/a>/, 'the Ideas page has the tab row, so a phone reaches it');
+  assert.match(await text('/ideas'), /<nav class="r16-tabs" aria-label="Studio tabs"><a href="\/studio" >Overview<\/a><a href="\/ideas" class="on" aria-current="page">Ideas<\/a><a href="\/batches" >Batches<\/a>/, 'the Ideas page has the tab row in the bar, so a phone reaches it');
 });
 
 test('a new batch: TOFU, the letter P, the level’s three tactics with their types, as short videos; the artifact’s angles are there', async () => {
@@ -475,7 +475,7 @@ test('the glossary and search know the board', async () => {
   assert.match(help, /Planned for/);
   const page = await text(`/batches/${fred}`);
   assert.match(page, /href="\/batches\/calendar" data-text="plan the week/);
-  assert.match(page, /<a class="d-item" href="\/batches" data-img="1"><b>Batches<\/b>/, 'a row of the Ideas preview');
+  assert.match(page, /<nav class="r16-tabs"[^>]*>[\s\S]*<a href="\/batches" class="on" aria-current="true">Batches<\/a>/, 'Batches lit in Studio\'s tabs');
 });
 
 // Alina's content plan in the board (round 16, 2 Nov 2026): the filming session, the shoot and the caption per video,
