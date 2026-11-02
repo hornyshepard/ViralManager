@@ -201,7 +201,7 @@ test('Now: the posts due at about 24 h are the next step, and the evening row do
   assert.deepEqual(next.flowNext(f), { label: 'Type the numbers of 1 post', why: 'They are about 24 h old. Views, likes, comments, shares and saves, from each app: about 2 minutes.', href: '/to-post/tonight', button: 'Add numbers' });
   const home = await get('/');
   assert.match(home, /<h2 id="h-next">Type the numbers of 1 post<\/h2>/);
-  assert.match(home, /<a class="button primary" href="\/to-post\/tonight">Add numbers<\/a>/);
+  assert.match(home, /<a class="sk-action" data-kit="hub" data-alive="chromatic" href="\/to-post\/tonight"><span class="sk-mat" aria-hidden="true"><\/span><span class="sk-word">Add numbers<\/span><\/a>/);
   assert.doesNotMatch(home, /<b class="fb-clip" title="Tonight's numbers">/, 'one way to the same page');
   posted.typeNumbers(r.productionId, 'tiktok', { views: '79' });
   assert.equal((await next.contentFlow()).numbersDue.length, 0);

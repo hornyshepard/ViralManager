@@ -17,9 +17,9 @@ export const spaceHead = ({ space, label = '', title, line = '' }) => html`<head
 </header>`;
 
 // The hero: the first block of a space, its sentence on the space's deep colour (the fluid moves over it).
-export const spaceHero = ({ space, eyebrow = '', title, line = '', action = '' }) => html`<section class="sk-hero" data-kit="${space}" data-alive="fluid">
+export const spaceHero = ({ space, eyebrow = '', title, line = '', action = '', id = '' }) => html`<section class="sk-hero" data-kit="${space}" data-alive="fluid">
   <div class="sk-fluid" aria-hidden="true"></div>
-  <div class="sk-hero-in">${eyebrow ? html`<p class="sk-eyebrow">${eyebrow}</p>` : ''}<h2>${title}</h2>${line ? html`<p>${line}</p>` : ''}${action}</div>
+  <div class="sk-hero-in">${eyebrow ? html`<p class="sk-eyebrow">${eyebrow}</p>` : ''}<h2${id ? raw(` id="${id}"`) : ''}>${title}</h2>${line ? html`<p>${line}</p>` : ''}${action}</div>
 </section>`;
 
 // The figures strip: four key numbers, the first the big one (chromatic). Honest zeros: a 0 is shown as 0.

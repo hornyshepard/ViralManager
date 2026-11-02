@@ -131,7 +131,8 @@ function focusBlock({ save: i, seen }) {
     </dialog>
   </section>`;
 }
-function lensBlocks() {
+// also the Listen row of the hub (routes/core.js)
+export function lensBlocks() {
   const list = focus.recent(), fanned = focus.fan(list), picked = focus.pick(list);
   if (!fanned.length && !picked) return '';
   return html`<div class="lens-row">${fanned.length ? fanBlock(fanned) : ''}${picked ? focusBlock(picked) : ''}</div>`;

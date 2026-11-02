@@ -2,7 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
 import { one, all, today } from '../lib/db.js';
-import { html, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
 import { verifyLogin, sessionFor, sharedPasswordOn, setSession, clearSession, requireUser } from '../lib/auth.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as accounts from '../lib/tiktok-accounts.js';
@@ -13,6 +13,8 @@ import * as posted from '../lib/posted.js';
 import * as numbers from '../lib/account-numbers.js';
 import { accountsToday, mediaOf } from '../lib/ideas.js';
 import { ideasCss, icon, pieceView } from './ideas.js';
+import { lensBlocks } from './radar.js';
+import { KIT_SPACES, spaceHead, spaceHero, figures, spaceAction, spaceName, spaceQuestion } from '../lib/space-kit.js';
 
 const guard = loginGuard();
 
@@ -132,6 +134,41 @@ function goalCard(g) {
   <div popover id="tip-goal" class="fb-tip">${g.kind === 'vouchers' ? `Vouchers used, counted from ${from}` : `Counted from ${from}`}, from the numbers typed on Downloads. The line marks where we should be today.</div>`;
 }
 
+// ---------------------------------------------------------------- the hub (rebrand: round 5's dashboard, real data)
+// Measure: saves per day (radar_items) as hatched bars, and the days a post went out (manual_posts) as dots under them.
+const n0 = (sql, ...a) => { try { return Number(one(sql, ...a)?.n || 0); } catch { return 0; } };
+const perDay = (sql, days) => { const m = new Map(); try { for (const r of all(sql, days[0])) m.set(r.d, Number(r.n)); } catch { /* no table yet */ } return m; };
+function weekChart(now) {
+  const days = Array.from({ length: 14 }, (_, i) => new Date(now.getTime() - (13 - i) * 864e5).toISOString().slice(0, 10));
+  const saves = perDay(`SELECT substr(created_at, 1, 10) AS d, COUNT(*) AS n FROM radar_items WHERE substr(created_at, 1, 10) >= ? GROUP BY d`, days);
+  const posts = perDay(`SELECT substr(posted_at, 1, 10) AS d, COUNT(*) AS n FROM manual_posts WHERE substr(posted_at, 1, 10) >= ? GROUP BY d`, days);
+  const max = Math.max(1, ...days.map(d => saves.get(d) || 0)), top = days.reduce((a, d) => ((saves.get(d) || 0) > (saves.get(a) || 0) ? d : a), days[0]);
+  const W = 1080, H = 180, bw = W / days.length, label = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const total = days.reduce((a, d) => a + (saves.get(d) || 0), 0), postDays = days.filter(d => posts.get(d)).length;
+  return html`<div class="card hb-chart"><p class="hb-say"><b>${total}</b> saves · <b>${postDays}</b> ${postDays === 1 ? 'day' : 'days'} with a post</p>
+    <svg viewBox="0 0 ${W} ${H + 40}" role="img" aria-label="Saves per day for the last 14 days, and the days a post went out">
+      <defs><pattern id="hb-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" class="hb-hatch"/></pattern></defs>
+      ${days.map((d, i) => { const v = saves.get(d) || 0, h = Math.round((v / max) * (H - 20)), x = i * bw + 4;
+        return raw(`<rect class="hb-bar${d === top && v ? ' top' : ''}" x="${x}" y="${H - h}" width="${bw - 8}" height="${Math.max(h, v ? 2 : 0)}" rx="3"><title>${label(d)}: ${v} saves</title></rect>`
+          + `<circle class="hb-post${posts.get(d) ? ' on' : ''}" cx="${x + (bw - 8) / 2}" cy="${H + 12}" r="4"><title>${label(d)}: ${posts.get(d) || 0} posts</title></circle>`
+          + (i % 3 === 0 || i === 13 ? `<text class="hb-day" x="${x + (bw - 8) / 2}" y="${H + 34}" text-anchor="middle">${label(d)}</text>` : '')); })}
+      <line class="hb-base" x1="0" y1="${H}" x2="${W}" y2="${H}"/>
+    </svg></div>`;
+}
+// Spaces: one door each, with one live number from its own tables
+function doors() {
+  const week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const lines = {
+    core: `${n0('SELECT COUNT(*) AS n FROM brand_rules')} rules in the brain`,
+    lens: `${n0('SELECT COUNT(*) AS n FROM radar_items WHERE substr(created_at, 1, 10) >= ?', week)} saves this week`,
+    studio: `${n0(`SELECT COUNT(*) AS n FROM board_units WHERE status != 'posted'`)} units on the boards`,
+    signal: `${n0('SELECT COUNT(DISTINCT production_id) AS n FROM metric_snapshots')} posts measured`,
+    stage: `${n0('SELECT COUNT(*) AS n FROM campaigns WHERE archived_at IS NULL')} campaigns`,
+    atlas: `${n0('SELECT COUNT(*) AS n FROM social_accounts WHERE archived_at IS NULL')} accounts`,
+  };
+  return KIT_SPACES.map(space => ({ space, name: spaceName(space), q: spaceQuestion(space), line: lines[space], href: `/${space}` }));
+}
+
 core.get('/', requireUser, async (req, res) => {
   const admin = req.user.role === 'admin';
   const now = new Date();
@@ -157,23 +194,29 @@ core.get('/', requireUser, async (req, res) => {
     [f.posted, 'posted', `${POST_QUEUE}#posted`],
   ];
   const tests = admin ? checklist() : null;
-  res.send(page(req, 'Now', html`${ideasCss()}<div class="fb fb-now">
+  res.send(page(req, 'Hub', html`${ideasCss()}<div class="fb fb-now hb">
     ${flash(req)}
-    <div class="fb-hello"><h1>Hi, ${req.user.name}.</h1><span class="fb-meta">${dateLine(now)}</span></div>
-    <div class="fb-layout">
-      <div class="fb-main">
-        <section class="card fb-now-next" aria-labelledby="h-next">
-          <div class="row">
-            <div style="min-width:0"><p class="fb-eyebrow">Next</p><h2 id="h-next">${step.label}</h2><p class="why">${step.why}</p></div>
-            <a class="button primary" href="${step.href}">${step.button}</a>
-          </div>
-          ${f.ready.length && step.href === POST_QUEUE ? html`<div class="fb-strip" aria-label="The ready pieces, first ${strip.length} of ${f.ready.length}">
-            ${strip.map(x => pieceView(x, { small: true, id: false }))}${more > 0 ? html`<span class="more" aria-label="and ${more} more">+${more}</span>` : ''}</div>` : ''}
+    ${spaceHead({ space: 'hub', label: dateLine(now), title: `Hi, ${req.user.name}.`, line: 'Everything in one place: what moved, what needs you, where to go.' })}
+
+    <section class="hb-sec" aria-labelledby="h-today">
+      <header class="hb-sec-h"><h2 id="h-today">Today</h2><p>What moved, and the one thing to do next.</p></header>
+      <div class="hb-grid">
+        ${spaceHero({ space: 'hub', id: 'h-next', eyebrow: 'Next', title: step.label, line: step.why, action: spaceAction('hub', step.button, step.href) })}
+        ${(() => { const g = goalCard(goal); return g ? html`<div class="hb-side">${g}</div>` : ''; })()}
+        ${figures('hub', [[String(f.ready.length), 'ready to post', f.ready.length ? 'in posting order' : ''], [String(f.posted), 'posted'], [String(f.toAdapt.length), 'saves to adapt'],
+          [String(f.drafts.list.length), admin ? 'to approve' : 'with Dumitru', f.drafts.list.length ? usd(f.drafts.usd) : '']])}
+        ${f.ready.length && step.href === POST_QUEUE ? html`<div class="card hb-wide fb-now-next"><div class="fb-strip" aria-label="The ready pieces, first ${strip.length} of ${f.ready.length}">
+          ${strip.map(x => pieceView(x, { small: true, id: false }))}${more > 0 ? html`<span class="more" aria-label="and ${more} more">+${more}</span>` : ''}</div>
           ${days.length ? html`<dl class="fb-today" aria-label="Posted today, per account">${days.map(r => html`<div><dt>${r.account.name}</dt>
-            <dd class="${r.today < r.target ? '' : 'done'}"><b>${r.today}</b> of ${r.target} posted today</dd></div>`)}</dl>` : ''}
-        </section>
-        <section id="attention" aria-labelledby="h-you">
-          <div class="fb-sec-head"><h2 id="h-you">Needs you${rows.length ? html` <span class="fb-count">${rows.length}</span>` : ''}</h2></div>
+            <dd class="${r.today < r.target ? '' : 'done'}"><b>${r.today}</b> of ${r.target} posted today</dd></div>`)}</dl>` : ''}</div>` : ''}
+      </div>
+    </section>
+
+    <section class="hb-sec" aria-labelledby="h-you">
+      <header class="hb-sec-h"><h2 id="h-you">Make</h2><p>What needs you, and what is on its way.</p></header>
+      <div class="hb-grid">
+        <div class="hb-main" id="attention">
+          <div class="fb-sec-head"><h3>Needs you${rows.length ? html` <span class="fb-count">${rows.length}</span>` : ''}</h3></div>
           ${rows.length ? html`<ul class="card fb-list">${rows.map(x => html`<li>
             <span class="fb-glyph ${x.tone}">${icon(x.glyph)}</span>
             <div style="min-width:0"><div class="t"><b class="fb-clip" title="${x.name}">${x.name}</b><span class="pill ${x.tone}">${x.chip}</span></div>
@@ -181,17 +224,28 @@ core.get('/', requireUser, async (req, res) => {
               ${x.code ? html`<details><summary>Details</summary><code>${x.code}</code></details>` : ''}</div>
             <a class="button" href="${x.href}">${x.button}</a></li>`)}</ul>`
           : html`<div class="card fb-ok" role="status"><span class="fb-glyph">${icon('check')}</span><p>Nothing needs you.</p></div>`}
-        </section>
-      </div>
-      <aside class="fb-side">
-        ${goalCard(goal)}
-        <section aria-labelledby="h-flow">
-          <div class="fb-sec-head"><h2 id="h-flow">In progress</h2></div>
+        </div>
+        <div class="hb-side">
+          <div class="fb-sec-head"><h3 id="h-flow">In progress</h3></div>
           <ol class="card fb-pipe">${pipe.map(([n, label, href]) => html`<li class="${n ? '' : 'zero'}"><a href="${href}"><b>${n}</b><span>${label}</span>${icon('chev', true)}</a></li>`)}</ol>
-        </section>
-        ${tests ? html`<p class="fb-quiet-link"><a href="/sprints">Tests · ${tests.filter(s => s[1]).length} of ${tests.length}</a></p>` : ''}
-      </aside>
-    </div>
+          ${tests ? html`<p class="fb-quiet-link"><a href="/sprints">Tests · ${tests.filter(s => s[1]).length} of ${tests.length}</a></p>` : ''}
+        </div>
+      </div>
+    </section>
+
+    <section class="hb-sec" aria-labelledby="h-measure">
+      <header class="hb-sec-h"><h2 id="h-measure">Measure</h2><p>The last 14 days: what the team saved, and the days something went out.</p></header>
+      ${weekChart(now)}
+    </section>
+
+    ${(() => { const l = lensBlocks(); return l ? html`<section class="hb-sec" aria-labelledby="h-listen">
+      <header class="hb-sec-h"><h2 id="h-listen">Listen</h2><p>From Radar: the newest saves, and the one worth your eye today.</p></header>${l}</section>` : ''; })()}
+
+    <section class="hb-sec" aria-labelledby="h-spaces">
+      <header class="hb-sec-h"><h2 id="h-spaces">Spaces</h2><p>Where to go from here. Each one answers one question.</p></header>
+      <div class="hb-doors">${doors().map(d => html`<a class="hb-door" data-space="${d.space}" href="${d.href}">
+        <img src="/static/brand/spaces/${d.space}.svg" alt="" width="48" height="48"><span><b>${d.name}</b><small>${d.q}</small></span><em>${d.line}</em></a>`)}</div>
+    </section>
   </div>`));
 });
 

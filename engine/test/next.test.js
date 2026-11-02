@@ -34,7 +34,8 @@ before(async () => {
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
 const home = async uid => (await fetch(`${base}/`, { headers: { cookie: cookies[uid] } })).text();
-const nextOf = page => /<section class="card fb-now-next"[\s\S]*?<\/section>/.exec(page)?.[0] || '';
+// the hub's next step is its hero (rebrand: round 5's dashboard), with the space's main action as its one button
+const nextOf = page => /<section class="sk-hero"[\s\S]*?<\/section>/.exec(page)?.[0] || '';
 const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal, author_name) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?, 'creator')`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, signal).lastInsertRowid);
 const piece = (fields = {}) => {
@@ -194,9 +195,9 @@ test('Now: one next step, "Needs you" with one action a row, the target and the 
   run(`INSERT INTO sprints (number, core_message, status) VALUES (1, 'One swipe decides', 'draft')`);
   const d = await home(1);
   const nextCard = nextOf(d);
-  assert.equal((nextCard.match(/class="button primary"/g) || []).length, 1, 'one primary button');
+  assert.equal((nextCard.match(/class="sk-action"/g) || []).length, 1, 'one main action');
   assert.doesNotMatch(nextCard, /Lock the test rules|Sprint|Gate/, 'the next step is the content flow');
-  assert.match(d, /<h1>Hi, Dumitru\.<\/h1>/);
+  assert.match(d, /<h1[^>]*>Hi, Dumitru\.<\/h1>/);
   assert.match(d, /id="attention"/);
   const list = /<ul class="card fb-list">([\s\S]*?)<\/ul>/.exec(d)?.[1] || '';
   const rows = (list.match(/<li>/g) || []).length;
@@ -213,7 +214,7 @@ test('Now: one next step, "Needs you" with one action a row, the target and the 
   if (m.today <= m.until) assert.match(d, /FeedMe downloads<\/h2>[\s\S]*?<b>0<\/b><span class="fb-muted">of 1,500/);
 
   const a = await home(2);
-  assert.match(a, /<h1>Hi, Alina\.<\/h1>/);
+  assert.match(a, /<h1[^>]*>Hi, Alina\.<\/h1>/);
   assert.match(a, /<span>with Dumitru · \$/);
   assert.doesNotMatch(a, /Tests ·|Lock the test rules|ideas the panel is voting on/);
   assert.match(a, /id="attention"/);

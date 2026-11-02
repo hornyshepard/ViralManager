@@ -1776,3 +1776,45 @@ body[data-space] .page-head-row h1 svg { display: block; overflow: visible; }
 body[data-space] .page-head-row h1 text { fill: var(--k-4); stroke: var(--k-2); stroke-width: 1; stroke-dasharray: 500; stroke-dashoffset: 500; fill-opacity: 0;
   animation: sk-draw 2s cubic-bezier(.5, 0, .3, 1) forwards, sk-ink .8s 1.5s ease forwards; }
 @media (max-width: 767px) { body[data-space] .page-head-row::before { width: 40px; height: 40px; } }
+
+/* ---------------------------------------------------------------- the hub, as round 5's dashboard (routes/core.js)
+   Sections with their title outside the cards (Today, Make, Measure, Listen, Spaces), a 12-column grid, real data.
+   The hub is neutral like Atlas; its fluid and material take the seven. */
+[data-space="hub"], [data-kit="hub"] { --k-0: var(--space-atlas-0); --k-1: var(--space-atlas-1); --k-2: var(--space-atlas-2); --k-3: var(--space-atlas-3); --k-4: var(--space-atlas-4); }
+.hb .sk-head { margin-bottom: var(--g2); }
+.hb-sec { margin-top: var(--g6); }
+.hb-sec-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--g1) var(--g2); margin-bottom: var(--g2); }
+.hb-sec-h h2 { margin: 0; font: var(--t-28); }
+.hb-sec-h p { margin: 0; font: var(--t-16); color: var(--muted); }
+.hb-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--g2); align-items: start; }
+.hb-grid > .sk-hero, .hb-main { grid-column: span 8; }
+.hb-side { grid-column: span 4; min-width: 0; }
+.hb-grid > .sk-figs, .hb-wide { grid-column: span 12; }
+.hb-grid > .sk-hero:only-of-type:not(:has(+ .hb-side)) { grid-column: span 12; }   /* no goal running: the hero takes the row */
+.hb-side .fb-goal { margin: 0; }
+.hb .sk-hero { min-height: 280px; }
+.hb-chart { padding: var(--g3); }
+.hb-say { margin: 0 0 var(--g2); font: var(--t-16); color: var(--muted); }
+.hb-say b { font: var(--t-28); color: var(--ink); }
+.hb-chart svg { display: block; width: 100%; height: auto; }
+.hb-hatch { stroke: var(--ink); stroke-width: 1.2; }
+.hb-bar { fill: url(#hb-hatch); stroke: var(--ink); stroke-width: 1; }
+.hb-bar.top { fill: var(--v-indigo); stroke: var(--v-indigo); }
+.hb-post { fill: var(--sunken); }
+.hb-post.on { fill: var(--v-indigo); }
+.hb-day { font: var(--t-12); fill: var(--muted); }
+.hb-base { stroke: var(--line-strong); }
+.hb-doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--g2); }
+.hb-door { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--g1) var(--g2); align-items: center; padding: var(--g3); border-radius: var(--r);
+  background: linear-gradient(160deg, var(--k-0), var(--surface) 70%); box-shadow: var(--card-ring); color: var(--ink); text-decoration: none; }
+.hb-door img { width: 48px; height: 48px; }
+.hb-door b { display: block; font: var(--t-20); }
+.hb-door small { display: block; font: var(--t-14); color: var(--muted); }
+.hb-door em { grid-column: 1 / -1; font: var(--t-14); font-style: normal; color: var(--k-4); }
+@media (hover: hover) and (pointer: fine) { .hb-door:hover { box-shadow: var(--shadow-2); } }
+.hb-door:active { box-shadow: var(--card-ring); }
+@media (max-width: 1023px) {
+  .hb-grid > .sk-hero, .hb-main, .hb-side { grid-column: span 12; }
+  .hb-doors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) { .hb-doors { grid-template-columns: minmax(0, 1fr); } }
