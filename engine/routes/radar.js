@@ -34,6 +34,8 @@ import * as taste from '../lib/taste.js';
 import { askWhy } from './taste.js';
 import { titleOf } from '../lib/ideas.js';
 import * as focus from '../lib/radar-focus.js';
+import { ANALYSIS_USD } from '../lib/library-adapt.js';
+import { LENS_CSS } from './r16-lens.js';
 
 export const radar = Router();
 // The team's own raw clips come in here too, without a save (routes/footage.js).
@@ -137,6 +139,12 @@ function lensBlocks() {
   return html`<div class="lens-row">${fanned.length ? fanBlock(fanned) : ''}${picked ? focusBlock(picked) : ''}</div>`;
 }
 
+// Round 16 (2 Nov 2026): what saving costs, said before the press (the reading, then 3 remixes by themselves).
+function saveCostLine() {
+  if (modes.claude === 'demo') return 'Saving starts the reading; Claude is in demo mode: no cost.';
+  return `Saving starts the reading: about $${ANALYSIS_USD.toFixed(2)} for the format, then 3 remixes about $${remix.REMIX_USD.toFixed(2)}.`;
+}
+
 radar.get('/radar', requireUser, (req, res) => {
   const t = req.query.t;
   // The archived saves (lib/radar-archive.js) wait under their own chip, with Restore; the other lists leave them out.
@@ -155,17 +163,19 @@ radar.get('/radar', requireUser, (req, res) => {
       : 'What the team saved. Video analysis is off: install ffmpeg and yt-dlp to measure the videos themselves.'; })(),
       actions: html`<a class="button" href="/footage">Send footage</a>` })}
     ${tabs(RADAR_TABS, req.path)}
-    ${t ? '' : lensBlocks()}
-    <details class="card add" id="save" ${items.length && !req.query.add ? '' : raw('open')}><summary>Save a video <span class="muted">· paste a TikTok or Instagram link (the iOS Shortcut does it from the share sheet)</span></summary>
-      <form method="post" action="/radar" class="grid-form">
-        <label class="span2">TikTok or Instagram link <input name="url" type="url" value="${/^https:\/\/\S+$/.test(String(req.query.url || '')) ? String(req.query.url).slice(0, 500) : ''}" ${req.query.add ? raw('autofocus') : ''} placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
-        <label>Territory <span class="meta">The everyday moment it is about, such as 3am hunger.</span><select name="territory"><option value="">–</option>${options(TERRITORIES)}</select></label>
-        <label>Mechanism <span class="meta">What makes it work, such as a POV or a before / after.</span><select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
-        <label class="span2">Why it is "about us" (optional) <span class="meta">One sentence. Leave it empty when the video says it.</span><input name="why" maxlength="500"></label>
-        <div class="span2 form-actions"><button class="primary">Save to the Radar</button></div>
-      </form>
-    </details>
-    ${adaptSection(items)}
+    ${LENS_CSS}
+    <div class="r16-lens">
+    <section class="r16-sec" id="look" aria-labelledby="r16-look-h">
+      <header><h2 id="r16-look-h">Look first</h2><p>Bring a video in, then the save Vetto picked and the newest that landed.</p></header>
+      <div class="r16-lead">
+        <a class="button primary" href="#save">Save a video</a>
+        <a class="button" href="/radar/download">Download a video</a>
+        <span class="r16-cost">${saveCostLine()} <span>Downloading is free.</span></span>
+      </div>
+      ${t ? '' : lensBlocks()}
+    </section>
+    <section class="r16-sec" id="saves" aria-labelledby="r16-saves-h">
+      <header><h2 id="r16-saves-h">The saves</h2><span class="r16-n">${items.length}</span><p>All of them, newest first. Pick a territory, or open Archived; open one to read it.</p></header>
     <div class="chips">
       <a href="/radar" class="${!t ? 'on' : ''}">All</a>
       ${counts.map(c => html`<a href="/radar?t=${encodeURIComponent(c.territory)}" class="${t === c.territory ? 'on' : ''}">${c.territory} · ${c.n}</a>`)}
@@ -192,6 +202,37 @@ radar.get('/radar', requireUser, (req, res) => {
       </a>`;
     })}</div>
     ${items.length ? '' : html`<p class="muted">The Radar is empty. Save the first video with the form above or with the iOS Shortcut.</p>`}
+    </section>
+    ${(() => { const a = adaptSection(items); return a ? html`<section class="r16-sec" aria-labelledby="r16-adapt-h">
+      <header><h2 id="r16-adapt-h">Adapt</h2><p>A direction for every part, then the total, then a yes.</p></header>${a}</section>` : ''; })()}
+    <section class="r16-sec" id="in" aria-labelledby="r16-in-h">
+      <header><h2 id="r16-in-h">Bring more in</h2><p>A link here, or the share sheet on the phone.</p></header>
+      <div class="r16-pair">
+      <div class="card add" id="save"><h3>Save a video</h3><p class="small muted">Paste a TikTok or Instagram link.</p>
+      <form method="post" action="/radar" class="grid-form">
+        <label class="span2">TikTok or Instagram link <input name="url" type="url" value="${/^https:\/\/\S+$/.test(String(req.query.url || '')) ? String(req.query.url).slice(0, 500) : ''}" ${req.query.add ? raw('autofocus') : ''} placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
+        <label>Territory <span class="meta">The everyday moment it is about, such as 3am hunger.</span><select name="territory"><option value="">–</option>${options(TERRITORIES)}</select></label>
+        <label>Mechanism <span class="meta">What makes it work, such as a POV or a before / after.</span><select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
+        <label class="span2">Why it is "about us" (optional) <span class="meta">One sentence. Leave it empty when the video says it.</span><input name="why" maxlength="500"></label>
+        <div class="span2 form-actions row"><button class="primary">Save to the Radar</button><span class="small muted">${saveCostLine()}</span></div>
+      </form>
+      </div>
+      <div class="card"><h3>iOS Shortcut</h3><p class="small muted">From the share sheet, in two taps.</p>
+        <ol><li>From TikTok or Instagram: Share, then the FeedMe Radar Shortcut.</li><li>It asks for the territory, then why it is about us.</li><li>It sends the link here, and a notification says it is saved.</li></ol>
+        <a class="button" href="/radar/shortcut">Set up the Shortcut</a></div>
+      </div>
+    </section>
+    <section class="r16-sec" aria-labelledby="r16-next-h">
+      <header><h2 id="r16-next-h">Next door in Lens</h2><p>What the saves become in the rest of Lens.</p></header>
+      <nav class="r16-doors" aria-label="Next door in Lens">
+        <a href="/radar/patterns"><b>Patterns</b><small>Saves and account studies, read for their hook type, angle and shape</small></a>
+        <a href="/radar/tensions"><b>Feelings</b><small>Lived problems found in the saves</small></a>
+        <a href="/radar/brands"><b>Accounts</b><small>Account studies, kept out of this list</small></a>
+        <a href="/library"><b>Ads library</b><small>Winning ads; an ad you adapt lands here as a save</small></a>
+        <a href="/footage"><b>Send footage</b><small>Your own raw clips, without a save</small></a>
+      </nav>
+    </section>
+    </div>
   `, { refresh: pending ? 4 : 0 }));
 });
 
