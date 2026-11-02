@@ -171,11 +171,11 @@ const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Inst
 // The sprint tests left this menu in stage 3: Sprints and Learnings are Signal's tabs, Drops Stage's (gates open from a sprint).
 const ACCOUNT = admin => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/radar/shortcut', 'iOS Shortcut'], ['/account', 'Password'], ['/help', 'Glossary'],
   ...(admin ? [['/design', 'Design system'], ['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
-// The space a page lights in the menu: its space in lib/spaces.js. The hub lights only on its own page; its other pages
-// (account, help, admin) light nothing. Pages the space layer does not list fall back to their family.
+// The space a page lights in the menu: its space in lib/spaces.js. The hub lights only on its own pages (Now and the
+// welcome); its other pages (account, help, admin) light nothing. Pages the space layer does not list fall back to their family.
 export const placeOf = path => {
   const s = pageSpace(path);
-  if (s === 'hub') return path === '/' ? 'hub' : null;
+  if (s === 'hub') return path === '/' || path === '/hub' ? 'hub' : null;
   if (s) return s;
   return /^\/(batch)(\/|$)/.test(path) ? 'lens' : /^\/(statics|carousels)(\/|$)/.test(path) ? 'studio' : null;
 };

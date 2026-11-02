@@ -47,12 +47,12 @@ test('the page knows its space, each menu link its own, and the two scripts load
   assert.doesNotMatch(await (await fetch(`${base}/login`)).text(), /fx\/portal\.js/);
 });
 
-test('the drawings and the script: one per space, reduced motion opens the link, the logo only on the hub', () => {
+test('the drawings and the script: one per space, reduced motion opens the link, the logo only on the welcome', () => {
   for (const k of ['core', 'lens', 'studio', 'signal', 'stage', 'atlas', 'vetto']) assert.ok(fs.existsSync(path.join(ROOT, 'public', 'brand', 'spaces', `${k}.svg`)), k);
   const js = fs.readFileSync(path.join(ROOT, 'public', 'fx', 'portal.js'), 'utf8');
   assert.match(js, /k === here \|\| A\.still\(\)\) return;/, 'the same space, or reduced motion: the link just opens');
   assert.match(js, /within\(A\.gsap\(\), 1200\)/, 'a slow library never holds the page');
-  assert.match(js, /location\.pathname === '\/'/, 'the opening logo plays only on the hub');
+  assert.match(js, /location\.pathname === '\/hub'/, 'the opening logo plays only on the welcome, where a sign-in lands');
   assert.match(js, /vetto_hello=; Path=\/; Max-Age=0/, 'and only once');
   const css = fs.readFileSync(path.join(ROOT, 'public', 'style.css'), 'utf8');
   assert.match(css, /\.portal \{ position: fixed; inset: 0; z-index: var\(--z-portal\);/);
