@@ -269,12 +269,16 @@ test('the calendar: a line per account and day, its videos and batch, how many a
   assert.equal(board.entry(e2).batch_id, null, 'a batch of another account is not taken');
   const page = await text(`/batches/calendar?week=2026-10-28`);
   assert.match(page, /<p class="meta">26 Oct – 1 Nov 2026/);
-  assert.match(page, /<span class="pill bd-sum-all"><b>23<\/b> videos this week<\/span><span class="pill">Fred May · <b>3<\/b><\/span><span class="pill">Hongry Royalty · <b>20<\/b><\/span>/);
-  // P1 posted on the 26th, P2 made: 2 of 3 ready; the day says 1 of 23 posted
+  // the week counts its posts (by unit) and its filming, per account too
+  assert.match(page, /<span class="pill bd-sum-all"><b>1<\/b> post this week<\/span>/);
+  assert.match(page, /<b>0<\/b> batches to film/);
+  assert.match(page, /<span class="pill">Fred May · <b>1<\/b><\/span>\s*<span class="pill">Hongry Royalty · <b>0<\/b><\/span>/);
+  // P1 posted on the 26th, P2 made: 2 of 3 ready on the account's plan line; the day says 1 of 1 posted
   assert.match(page, /<span class="pill warn">2 of 3 ready<\/span>/, 'fewer ready than planned is a warning');
   assert.match(page, /<span class="pill warn">Pick a batch<\/span>/);
-  assert.match(page, /<span class="pill warn">1 of 23 posted<\/span>/);
-  assert.match(page, /<b>Fred May · P1<\/b><\/a> Midnight cravings · Alina/);
+  assert.match(page, /<span class="pill ok">1 of 1 posted<\/span>/);
+  assert.match(page, /<span class="bd-label">Posting<\/span>[\s\S]*?Midnight cravings<\/span><\/span>\s*<span class="meta">Fred May · 1 video<\/span>/);
+  assert.match(page, /<span class="bd-label">Plan per account<\/span>/);
   assert.match(page, /<a class="button small" href="\/batches\/calendar\?week=2026-10-19" aria-label="Previous week">/);
   // a new account empties the batch; Remove takes the line off
   await post(`/batches/calendar/${e1}`, { account: hongry, week: monday });
@@ -314,7 +318,7 @@ test('Status: every unit by its planned day, Late first; its day and status save
 
   const meme = social.add({ name: 'Meme Lab' });
   const id = board.create(meme, ALINA);
-  assert.match(await text(`/batches/${meme}`), /<label class="bd-plan"><span>Planned for<\/span><input type="date" name="u1_plan_on" value=""><\/label>\s*<fieldset class="bd-status">/, 'on the card, before the status');
+  assert.match(await text(`/batches/${meme}`), /<label class="bd-plan"><span>Planned for<\/span><input type="date" name="u1_plan_on" value=""><\/label>\s*<label class="sb-time"><span>Posts at<\/span><input type="time" name="u1_post_at" value=""><\/label>\s*<fieldset class="bd-status">/, 'on the card, with its time, before the status');
   // a day saves on its own and Late or Today comes back with it; a wrong day clears it
   let d = await (await post(`/batches/${id}`, { u1_plan_on: board.plusDays(now, -2), u1_owner: String(DUMITRU) }, { json: true })).json();
   assert.equal(d.values.u1_plan_on, board.plusDays(now, -2));
@@ -326,51 +330,56 @@ test('Status: every unit by its planned day, Late first; its day and status save
   assert.equal(d.live.u3_when, '');
 
   const group = (page, t) => page.split(`<section class="card bd-group" data-group="${t}"`)[1]?.split('</section>')[0] || '';
-  let page = await text('/batches/status');
-  assert.match(page, /<a href="\/batches\/status" class="bd-caltab" aria-current="page">/, 'a tab next to the calendar');
+  // Status is the lower part of the calendar; its old address still opens it
+  let r0 = await get('/batches/status?stage=made');
+  assert.equal(where(r0).pathname, '/batches/calendar');
+  assert.equal(where(r0).search, '?stage=made');
+  assert.equal(where(r0).hash, '#status');
+  let page = await text('/batches/calendar');
+  assert.match(page, /<section class="bd-view sb-status" id="status"/);
   const todo = board.units().filter(u => u.status !== 'posted').length;
-  assert.match(page, new RegExp(`<a href="/batches/status" class="on" aria-current="true">To do <span class="n">${todo}</span></a>`));
+  assert.match(page, new RegExp(`<a href="/batches/calendar#status" class="on" aria-current="true">To do <span class="n">${todo}</span></a>`));
   assert.match(page, new RegExp(`<p class="meta">${todo} units to do · \\d+ late · \\d+ with no day yet</p>`));
   assert.ok(page.indexOf('data-group="late"') < page.indexOf('data-group="today"') && page.indexOf('data-group="today"') < page.indexOf('data-group="none"'), 'Late first, then Today, then no day');
   assert.match(group(page, 'late'), new RegExp(`id="u-${id}-1"`));
   assert.match(group(page, 'late'), /<b class="bd-code">P1<\/b>[\s\S]*?Meme Lab · TOFU · Entertainment · Meme · Dumitru<\/p>/);
   assert.match(group(page, 'today'), new RegExp(`id="u-${id}-2"`));
   assert.match(group(page, 'none'), new RegExp(`id="u-${id}-3"`));
-  assert.match(page, new RegExp(`<input type="hidden" name="back" value="/batches/status#u-${id}-2">`));
+  assert.match(page, new RegExp(`<input type="hidden" name="back" value="/batches/calendar#u-${id}-2">`));
   assert.equal((page.match(/class="primary"/g) || []).length, 0, 'nothing to start here: no primary');
-  assert.equal(where(await get('/batches')).pathname, '/batches/status', 'the board opens on Status when it was left there');
+  assert.equal(where(await get('/batches')).pathname, '/batches/calendar', 'the board opens on the calendar when it was left there');
 
   // a line sent without JavaScript goes back to its place on Status; anywhere else is not followed
-  let r = await post(`/batches/${id}`, { u2_status: 'made', back: `/batches/status?stage=made#u-${id}-2` });
-  assert.equal(where(r).pathname, '/batches/status');
+  let r = await post(`/batches/${id}`, { u2_status: 'made', back: `/batches/calendar?stage=made#u-${id}-2` });
+  assert.equal(where(r).pathname, '/batches/calendar');
   assert.equal(where(r).searchParams.get('stage'), 'made');
   assert.equal(where(r).hash, `#u-${id}-2`);
   r = await post(`/batches/${id}`, { u2_script: 'Hook first', back: 'https://example.com/' });
   assert.equal(where(r).pathname, `/batches/${meme}`);
-  page = await text('/batches/status?stage=made');
+  page = await text('/batches/calendar?stage=made');
   assert.match(page, new RegExp(`id="u-${id}-2"`));
   assert.doesNotMatch(page, new RegExp(`id="u-${id}-1"`), 'only Made');
   // posted: off To do, on Posted with its day
   await post(`/batches/${id}`, { u3_status: 'posted' }, { json: true });
-  assert.doesNotMatch(await text('/batches/status'), new RegExp(`id="u-${id}-3"`));
-  page = await text('/batches/status?stage=posted');
+  assert.doesNotMatch(await text('/batches/calendar'), new RegExp(`id="u-${id}-3"`));
+  page = await text('/batches/calendar?stage=posted');
   assert.match(group(page, 'posted'), new RegExp(`id="u-${id}-3"[\\s\\S]*?name="u3_posted_on" value="${now}"`));
 
   // "Show" keeps one person's units
-  await get(`/batches/status?who=${DUMITRU}`);
-  page = await text('/batches/status');
+  await get(`/batches/calendar?who=${DUMITRU}`);
+  page = await text('/batches/calendar');
   assert.match(page, new RegExp(`id="u-${id}-1"`));
   assert.doesNotMatch(page, new RegExp(`id="u-${id}-2"`), 'nobody’s unit');
   assert.match(page, /Dumitru’s units<\/p>/);
-  assert.match(await text('/batches/status?stage=posted'), /<a href="\/batches\/status\?stage=posted&amp;who=" class="" >Everyone<\/a>/, '"Show" keeps the stage');
-  r = await get(`/batches/status?stage=posted&who=`);
-  assert.equal(where(r).href, `${base}/batches/status?stage=posted`);
+  assert.match(await text('/batches/calendar?stage=posted'), /<a href="\/batches\/calendar\?stage=posted&amp;who=" class="" >Everyone<\/a>/, '"Show" keeps the stage');
+  r = await get(`/batches/calendar?stage=posted&who=`);
+  assert.equal(where(r).href, `${base}/batches/calendar?stage=posted`);
 
   // the calendar lists a unit on its planned day, until it is posted; a day that passed says late
   page = await text(`/batches/calendar?week=${board.plusDays(now, -2)}`);
-  assert.match(page, /<span class="bd-label">Units planned<\/span>[\s\S]*?<b>Meme Lab · P1<\/b><\/a> Untitled · Idea · late<\/p>/);
+  assert.match(page, /<span class="bd-label">Posting<\/span>[\s\S]*?Meme Lab · 1 video<\/span>\s*<span class="sb-dots"><span class="sb-vid" title="P1 · Idea">/);
   page = await text(`/batches/calendar?week=${now}`);
-  assert.match(page, /<b>Meme Lab · P2<\/b><\/a> Untitled · Made<\/p>/);
+  assert.match(page, /<span class="sb-vid" title="P2 · Made">/);
 
   // a copy plans its own days; a deleted batch leaves Status
   const c = board.get(board.copy(id, hongry, ALINA));
@@ -454,7 +463,7 @@ test('a post already in Vetto is tied, not added twice; no link, a link that is 
   const r = await post(`/batches/${id}`, { u3_script: 'again' });
   assert.match(where(r).searchParams.get('err'), /^Saved\. P3 is not in Numbers: This post is on @someone\.else, but Numbers Two is @numbers\.two\./);
   // Status: the posted units say where their post is
-  const page = await text('/batches/status?stage=posted');
+  const page = await text('/batches/calendar?stage=posted');
   assert.match(page, new RegExp(`id="u-${id}-1"[\\s\\S]*?<a class="pill ok" href="/to-post/posted">In Numbers</a>`));
   assert.match(page, new RegExp(`id="u-${id}-2"[\\s\\S]*?<span class="pill warn" title="Only a post’s link is counted[^"]*">Not in Numbers</span>`));
 });
@@ -467,4 +476,95 @@ test('the glossary and search know the board', async () => {
   const page = await text(`/batches/${fred}`);
   assert.match(page, /href="\/batches\/calendar" data-text="plan the week/);
   assert.match(page, /<a class="d-item" href="\/batches" data-img="1"><b>Batches<\/b>/, 'a row of the Ideas preview');
+});
+
+// Alina's content plan in the board (round 16, 2 Nov 2026): the filming session, the shoot and the caption per video,
+// more than three videos, and a batch moved to another day on the calendar, each undone with Undo.
+test('filming per batch; on camera, to prepare, post time and caption per video; the caption hint follows the level', async () => {
+  const acct = social.add({ name: 'Shoot Lab' });
+  const id = board.create(acct, ALINA);
+  const page = await text(`/batches/${acct}`);
+  for (const name of ['film_on', 'film_at', 'film_place', 'film_by', 'u1_on_camera', 'u1_prep', 'u1_post_at', 'u1_caption']) assert.match(page, new RegExp(`name="${name}"`));
+  assert.match(page, /<span data-caption-hint>TOFU: a short hook, no link\.<\/span>/);
+  const d = await (await post(`/batches/${id}`, { film_on: '2026-11-04', film_at: '10:30', film_place: ' Alina’s kitchen ', film_by: 'Dumitru',
+    u1_on_camera: 'Alina', u1_prep: 'Phone stand, pizza box', u1_post_at: '18:00', u1_caption: 'POV: 2 am and the fridge is empty', level: 'BOFU' }, { json: true })).json();
+  assert.deepEqual([d.values.film_on, d.values.film_at, d.values.film_place, d.values.film_by], ['2026-11-04', '10:30', 'Alina’s kitchen', 'Dumitru']);
+  assert.deepEqual([d.values.u1_on_camera, d.values.u1_prep, d.values.u1_post_at, d.values.u1_caption], ['Alina', 'Phone stand, pizza box', '18:00', 'POV: 2 am and the fridge is empty']);
+  assert.equal(d.captionHint, 'BOFU: the download link, and 15 € off the first order.');
+  const bad = await (await post(`/batches/${id}`, { film_on: 'tomorrow', film_at: '25:99', u1_post_at: 'noon' }, { json: true })).json();
+  assert.deepEqual([bad.values.film_on, bad.values.film_at, bad.values.u1_post_at], ['', '', ''], 'a wrong day or time clears it');
+  // a copy keeps the shoot and the caption, not the filming day
+  board.update(id, { film_on: '2026-11-04' });
+  const c = board.get(board.copy(id, fred, ALINA));
+  assert.equal(c.film_on, null);
+  assert.deepEqual([c.units[0].on_camera, c.units[0].caption], ['Alina', 'POV: 2 am and the fridge is empty']);
+});
+
+test('more videos: P4 is added, removed after a confirm, and comes back with Undo; codes never shift', async () => {
+  const acct = social.add({ name: 'Four Lab' });
+  const id = board.create(acct, ALINA);
+  let page = await text(`/batches/${acct}`);
+  assert.match(page, new RegExp(`formaction="/batches/${id}/unit/add"><svg[^]*?<span>Add a video to batch P</span>`));
+  let r = await post(`/batches/${id}/unit/add`, { subject: 'Four videos' });
+  assert.equal(where(r).searchParams.get('ok'), 'P4 added.');
+  const b = board.get(id);
+  assert.equal(b.subject, 'Four videos', 'the card is saved with it');
+  assert.deepEqual(b.units.map(u => [u.code, u.tactic, u.type, u.format]), [['P1', 'Meme', 'entertainment', 'short_video'], ['P2', 'TikTok trend', 'entertainment', 'short_video'],
+    ['P3', 'Meme on a trend sound', 'entertainment', 'short_video'], ['P4', 'Meme', 'entertainment', 'short_video']]);
+  const d = await (await post(`/batches/${id}`, { u4_script: 'The fourth', u4_plan_on: '2026-11-05', level: 'MOFU' }, { json: true })).json();
+  assert.equal(d.values.u4_script, 'The fourth');
+  assert.equal(d.values.u4_tactic, 'Meme', 'a level change moves only the first three tactics');
+  page = await text(`/batches/${acct}`);
+  assert.match(page, /data-confirm="Remove C4 from this batch\?"/);
+  r = await post(`/batches/${id}/unit/remove`, { n: '2' });
+  assert.equal(where(r).searchParams.get('unit'), `${id}-2`);
+  assert.deepEqual(board.get(id).units.map(u => u.code), ['C1', 'C3', 'C4'], 'the others keep their codes');
+  page = await text(`/batches/${acct}?unit=${id}-2`);
+  assert.match(page, new RegExp(`Removed C2 from the batch\\.[^]*?action="/batches/${id}/unit/restore"><input type="hidden" name="n" value="2">`));
+  assert.equal(board.units().filter(u => u.batch_id === id).length, 3, 'a removed video leaves Status');
+  r = await post(`/batches/${id}/unit/restore`, { n: '2' });
+  assert.equal(where(r).searchParams.get('ok'), 'C2 is back.');
+  assert.deepEqual(board.get(id).units.map(u => u.code), ['C1', 'C2', 'C3', 'C4']);
+  // the next one is the highest + 1, even after a removal
+  board.removeUnit(id, 4);
+  assert.equal(board.addUnit(id), 5);
+  for (const n of [1, 2, 3]) board.removeUnit(id, n);
+  assert.throws(() => board.removeUnit(id, 5), /at least one video/);
+  for (let i = 0; i < 20 && board.get(id).units.length < board.UNITS_MAX; i++) board.addUnit(id);
+  assert.throws(() => board.addUnit(id), /at most 12 videos/);
+});
+
+test('the calendar: filming and posting per day, all accounts or one, no day yet; a batch moves to another day and back', async () => {
+  const acct = social.add({ name: 'Move Lab' });
+  const id = board.create(acct, ALINA);
+  board.update(id, { subject: 'Moving day', film_on: '2026-11-03', film_at: '09:00', film_place: 'Studio', film_by: 'Alina',
+    u1_plan_on: '2026-11-05', u1_post_at: '18:00', u2_plan_on: '2026-11-05', u2_status: 'posted', u2_posted_on: '2026-11-05' });
+  let page = await text(`/batches/calendar?week=2026-11-02&acc=${acct}`);
+  const dayOf = d => page.split(`id="d-${d}"`)[1].split('</li>')[0];
+  assert.match(dayOf('2026-11-03'), /<span class="bd-label">Filming<\/span>[^]*?Moving day[^]*?<span class="meta">09:00 · Studio · Alina · 3 videos<\/span>/);
+  assert.match(dayOf('2026-11-05'), /<span class="bd-label">Posting<\/span>[^]*?<span class="meta">18:00 · 2 videos<\/span>/);
+  assert.match(page, /<b>1<\/b> batch to film · <b>3<\/b> videos/);
+  assert.match(page, /<a href="\/batches\/calendar\?(week=2026-11-02&amp;)?acc=\d+" class="on" aria-current="true">Move Lab<\/a>/);
+  assert.match(page, /<h3 id="sb-noday-t">No day yet <span class="meta">1<\/span><\/h3>[^]*?<b>P3<\/b> Moving day/);
+  assert.match(await text('/batches/calendar?week=2026-11-02'), /<b>Move Lab · P3<\/b> Moving day/, 'all accounts name the account');
+  // its unposted videos of the day move; the posted one stays; Undo moves them back
+  let r = await post(`/batches/${id}/move`, { kind: 'post', from: '2026-11-05', to: '2026-11-06', week: '2026-11-02', acc: String(acct) });
+  const moved = where(r).searchParams.get('moved');
+  assert.deepEqual(JSON.parse(moved), { kind: 'post', batch: id, from: '2026-11-05', to: '2026-11-06', units: [1] });
+  assert.deepEqual(board.get(id).units.map(u => u.plan_on), ['2026-11-06', '2026-11-05', null]);
+  page = await text(`/batches/calendar?week=2026-11-02&acc=${acct}&moved=${encodeURIComponent(moved)}`);
+  assert.match(page, /1 video of P moved to Fri 6 Nov\.[^]*?action="\/batches\/move\/undo"/);
+  r = await post('/batches/move/undo', { moved, week: '2026-11-02' });
+  assert.equal(where(r).searchParams.get('ok'), 'Moved back.');
+  assert.deepEqual(board.get(id).units.map(u => u.plan_on), ['2026-11-05', '2026-11-05', null]);
+  // the filming moves, and back
+  r = await post(`/batches/${id}/move`, { kind: 'film', from: '2026-11-03', to: '2026-11-04', week: '2026-11-02' });
+  assert.equal(board.get(id).film_on, '2026-11-04');
+  await post('/batches/move/undo', { moved: where(r).searchParams.get('moved') });
+  assert.equal(board.get(id).film_on, '2026-11-03');
+  // nothing to move says so; a wrong day is refused
+  board.update(id, { u1_status: 'posted', u1_posted_on: '2026-11-05' });
+  r = await post(`/batches/${id}/move`, { kind: 'post', from: '2026-11-05', to: '2026-11-06' });
+  assert.match(where(r).searchParams.get('err'), /Nothing to move/);
+  assert.throws(() => board.moveBatch(id, 'film', '', 'friday'), /Pick the day/);
 });
