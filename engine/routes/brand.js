@@ -287,13 +287,12 @@ export const VETO_MIN = 3;
 const vetoSection = s => `Red line: ${s.reason}`.slice(0, 120);
 const vetoAsked = s => all('SELECT section FROM brand_proposals WHERE source = ?', VETO_SOURCE).some(p => p.section.toLowerCase() === vetoSection(s).toLowerCase());
 const vetoText = s => `Vetto stops proposing what the team said no to because "${s.reason}" (${s.n} nos). It may name such a thing once more, as a question; it never makes it.`;
-function vetoCard(admin) {
+// the stacks and the learned rule, without their card (the hub's bento draws them in its own)
+export function vetoInner(admin) {
   const list = taste.stacks();
   const top = list[0];
   const learn = top && top.n >= VETO_MIN && !vetoAsked(top) ? top : null;
-  return html`<section class="bb-learning vt" id="vetoes">
-    <h3>What you vetoed</h3>
-    ${list.length ? html`<div class="vt-wrap">
+  return html`${list.length ? html`<div class="vt-wrap">
       <ol class="vt-stacks" aria-label="Nos by reason, the most first">${list.map((s, i) => html`<li class="vt-col${i === 0 ? ' top' : ''}">
         <ul class="vt-stack">${s.items.map(x => html`<li class="vt-item">${x}</li>`)}</ul>
         <b class="vt-n">${s.n}</b><span class="vt-why">${s.reason}</span></li>`)}</ol>
@@ -305,7 +304,12 @@ function vetoCard(admin) {
           <button>Yes, learn it</button><span class="small muted">A precedent under Where we stop, as an experiment. Nothing changes without this yes.</span></form>`
         : html`<p class="small muted">A proposal: say yes in the Brand brain.</p>`}
       </aside>` : ''}
-    </div>` : html`<p class="muted small">Nothing vetoed yet. Every no you give, with a why, lands here.</p>`}
+    </div>` : html`<p class="muted small">Nothing vetoed yet. Every no you give, with a why, lands here.</p>`}`;
+}
+function vetoCard(admin) {
+  return html`<section class="bb-learning vt" id="vetoes">
+    <h3>What you vetoed</h3>
+    ${vetoInner(admin)}
   </section>`;
 }
 

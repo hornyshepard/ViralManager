@@ -14,7 +14,7 @@
     return `#${[...pen.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((x) => x.toString(16).padStart(2, '0')).join('')}`; };
   const k = (el, i) => hex(getComputedStyle(el).getPropertyValue(`--k-${i}`).trim());
   const v = (name) => hex(getComputedStyle(document.documentElement).getPropertyValue(`--v-${name}`).trim());
-  const atlas = (el) => el.closest('[data-kit="atlas"], [data-space="atlas"]');
+  const atlas = (el) => el.closest('[data-kit="atlas"], [data-space="atlas"], [data-kit="hub"]');   // the hub, like Atlas, takes the seven
 
   // title: the words become one SVG line of text the same size, drawn then inked by CSS (.sk-title text). On a space's
   // own pages the page title is drawn too, but only when you arrive from another space, so moving between tabs stays still.

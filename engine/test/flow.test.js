@@ -277,7 +277,7 @@ test('whole loop, end to end', async () => {
 
   // -------- Now: every test step ticked (one quiet line since Option B, 8 Oct 2026)
   const dash = (await get('/', D)).text;
-  assert.match(dash, /<a href="\/sprints">Tests · 14 of 14<\/a>/, 'all 14 checklist steps done');
+  assert.match(dash, /<li class="done"><a href="\/sprints"><span class="b-cb"><svg[\s\S]*?<\/svg><\/span><span class="b-grow">Tests · 14 of 14<\/span>/, 'all 14 checklist steps done');
 
   // -------- a restart in the middle of jobs does not leave anything stuck
   const { recoverInterrupted } = await import('../lib/jobs.js');

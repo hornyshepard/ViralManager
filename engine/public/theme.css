@@ -166,6 +166,8 @@
   --space-atlas-2: oklch(62.0% 0.010 67.6);   /* #8A8580 */
   --space-atlas-3: oklch(33.9% 0.005 56.2);   /* #3A3735 */
   --space-atlas-4: oklch(22.0% 0.004 345.6);   /* #1C1A1B */
+  /* Atlas's seven, one by one, for the round 5 bento's gradients and shaders (public/bento.css; his slides, 1 Nov) */
+  --atlas-0: var(--v-red); --atlas-1: var(--v-orange); --atlas-2: var(--v-yellow); --atlas-3: var(--v-green); --atlas-4: var(--v-cyan); --atlas-5: var(--v-indigo); --atlas-6: var(--v-pink);
 
   /* layout */
   --bar-h: 64px; --tab-h: 64px; --content-max: 1120px;

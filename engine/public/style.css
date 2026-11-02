@@ -1776,3 +1776,7 @@ body[data-space] .page-head-row h1 svg { display: block; overflow: visible; }
 body[data-space] .page-head-row h1 text { fill: var(--k-4); stroke: var(--k-2); stroke-width: 1; stroke-dasharray: 500; stroke-dashoffset: 500; fill-opacity: 0;
   animation: sk-draw 2s cubic-bezier(.5, 0, .3, 1) forwards, sk-ink .8s 1.5s ease forwards; }
 @media (max-width: 767px) { body[data-space] .page-head-row::before { width: 40px; height: 40px; } }
+
+/* ---------------------------------------------------------------- the hub (routes/core.js): round 5's bento, public/bento.css.
+   The hub is neutral like Atlas; its fluid and material take the seven. */
+[data-space="hub"], [data-kit="hub"] { --k-0: var(--space-atlas-0); --k-1: var(--space-atlas-1); --k-2: var(--space-atlas-2); --k-3: var(--space-atlas-3); --k-4: var(--space-atlas-4); }

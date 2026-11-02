@@ -2,17 +2,21 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
 import { one, all, today } from '../lib/db.js';
-import { html, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
 import { verifyLogin, sessionFor, sharedPasswordOn, setSession, clearSession, requireUser } from '../lib/auth.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as accounts from '../lib/tiktok-accounts.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
-import { contentFlow, flowNext, goalOf, needsYou, daysText, POST_QUEUE, NUMBERS_PAGE } from '../lib/next.js';
-import * as posted from '../lib/posted.js';
+import { contentFlow, flowNext, goalOf, needsYou, POST_QUEUE, NUMBERS_PAGE } from '../lib/next.js';
 import * as numbers from '../lib/account-numbers.js';
-import { accountsToday, mediaOf } from '../lib/ideas.js';
-import { ideasCss, icon, pieceView } from './ideas.js';
+import { accountsToday } from '../lib/ideas.js';
+import { lensPicks, fanInner, focusInner } from './radar.js';
+import { vetoInner } from './brand.js';
+import * as bento from '../lib/bento.js';
+import { esc } from '../lib/bento.js';
+import { charts, dayLabel } from '../lib/bento-charts.js';
+import { KIT_SPACES, spaceName, spaceQuestion } from '../lib/space-kit.js';
 
 const guard = loginGuard();
 
@@ -78,8 +82,19 @@ core.get('/legal/terms', (req, res) => res.send(page(req, 'Terms of service', ht
   The app never publishes anything publicly without an explicit action by a team member inside the TikTok app.</p>
 </section>`, { bare: true })));
 
-// ---------------------------------------------------------------- dashboard
-function checklist() {
+// ---------------------------------------------------------------- the hub (rebrand, 2 Nov 2026)
+// Round 5's dashboard as Dumitru approved it on 1 Nov, with the alive parts he kept (the right side of round15/cards7.html),
+// drawn by lib/bento.js with real data: Today (the next step and five counts), Make (the flow, what needs you, one
+// proposal, the team, the vetoes), Measure (the chart gallery), Listen (Radar), Spaces. Every number is read from the list
+// its link opens (lib/next.js contentFlow), so a count and its page agree; nothing is a placeholder. Dumitru's and
+// Alina's differ where the app does: the spend and the proposals' yes are his.
+const fmt = n => Number(n).toLocaleString('en-GB');
+const dateLine = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const EVENING = 21;   // the numbers are typed at 21:00 (PLAN-CONTURI; review of B, #11: one evening time)
+
+// The sprint tests are off the hub's path (6 Oct 2026; the menu moves them to the account menu): one quiet row for
+// Dumitru, "Tests · 5 of 14", from this checklist.
+function sprintChecks() {
   const c = (sql, ...p) => one(sql, ...p)?.n || 0;
   const sprint = one(`SELECT * FROM sprints ORDER BY id DESC LIMIT 1`);
   const sid = sprint?.id || 0;
@@ -103,34 +118,24 @@ function checklist() {
   ];
 }
 
-const usd = x => `$${Number(x || 0).toFixed(2)}`;
-// The sprint tests are off Now's path (6 Oct 2026; the menu moves them to the account menu): one quiet line for Dumitru,
-// "Tests · 5 of 14", from this checklist.
-
-// ---------------------------------------------------------------- Now (was Home; Option B, 8 Oct 2026)
-// One next step (a single primary button), the day on each account, what needs a person (one action per row), the
-// month's target from today, and where the work is. Different for Dumitru and Alina: the spend, the pictures' yes and
-// the footage to edit are his; the plan cards and the footage to film show for both. Every number is read from the
-// list its link opens (lib/next.js contentFlow), so a count and its page agree; nothing is a placeholder.
-const fmt = n => Number(n).toLocaleString('en-GB');
-const dayOf = ms => (ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
-const dateLine = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-const EVENING = 21;   // the numbers are typed at 21:00 (PLAN-CONTURI; review of B, #11: one evening time)
-
-function goalCard(g) {
-  if (g.over) return '';
-  const pct = x => `${Math.max(0, Math.min(100, Math.round(x * 1000) / 10))}%`;
-  const from = new Date(`${g.from}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  return html`<section class="card fb-goal" aria-labelledby="h-goal">
-    <div class="top"><h2 id="h-goal">${g.label}</h2><button class="fb-i" type="button" popovertarget="tip-goal" aria-label="About this number">i</button></div>
-    <p class="fig"><b>${fmt(g.total)}</b><span class="fb-muted">of ${fmt(g.target)}</span></p>
-    <div class="fb-meter" role="img" aria-label="${fmt(g.total)} of ${fmt(g.target)} ${g.unit}.${g.pace > 0 ? ` Where we should be today: ${pct(g.pace)}.` : ''}"><i style="width:${pct(g.done)}"></i>${g.pace > 0 ? html`<span class="pace" style="left:${pct(g.pace)}" title="Where we should be today"></span>` : ''}</div>
-    <p class="pace-line">${g.started ? '' : html`From ${from} · `}<b>${g.daysLeft}</b> ${g.daysLeft === 1 ? 'day' : 'days'} left · <b>${fmt(g.perDay)}</b> a day</p>
-    <div class="miss">${g.missing.length ? html`<span>Missing: ${daysText(g.missing)}</span><a class="button" href="/downloads">Add</a>`
-      : html`<span>${g.todayIn ? 'Today is typed.' : `Today's number, from ${EVENING}:00`}</span><a class="button" href="/downloads">Add</a>`}</div>
-  </section>
-  <div popover id="tip-goal" class="fb-tip">${g.kind === 'vouchers' ? `Vouchers used, counted from ${from}` : `Counted from ${from}`}, from the numbers typed on Downloads. The line marks where we should be today.</div>`;
+const n0 = (sql, ...a) => { try { return Number(one(sql, ...a)?.n || 0); } catch { return 0; } };
+// Spaces: one door each, with one live number from its own tables
+function doors() {
+  const week = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const lines = {
+    core: `${n0('SELECT COUNT(*) AS n FROM brand_rules')} rules in the brain`,
+    lens: `${n0('SELECT COUNT(*) AS n FROM radar_items WHERE substr(created_at, 1, 10) >= ?', week)} saves this week`,
+    studio: `${n0(`SELECT COUNT(*) AS n FROM board_units WHERE status != 'posted'`)} units on the boards`,
+    signal: `${n0('SELECT COUNT(DISTINCT production_id) AS n FROM metric_snapshots')} posts measured`,
+    stage: `${n0('SELECT COUNT(*) AS n FROM campaigns WHERE archived_at IS NULL')} campaigns`,
+    atlas: `${n0('SELECT COUNT(*) AS n FROM social_accounts WHERE archived_at IS NULL')} accounts`,
+  };
+  return KIT_SPACES.map(space => ({ space, name: spaceName(space), q: spaceQuestion(space), line: lines[space], href: `/${space}` }));
 }
+
+// The flow's five steps, and which one a next step belongs to (by where it sends you)
+const STEPS = [['listen', 'Listen', '/radar'], ['adapt', 'Adapt', '/radar#adapt'], ['make', 'Make', '/ideas'], ['post', 'Post', POST_QUEUE], ['measure', 'Measure', NUMBERS_PAGE]];
+const stepOf = href => (href === NUMBERS_PAGE || /^\/(downloads|to-post\/tonight)/.test(href) ? 4 : href.startsWith(POST_QUEUE) ? 3 : /^\/radar/.test(href) ? 1 : 2);
 
 core.get('/', requireUser, async (req, res) => {
   const admin = req.user.role === 'admin';
@@ -139,59 +144,91 @@ core.get('/', requireUser, async (req, res) => {
   const step = flowNext(f, admin);
   const goal = await goalOf({ now });
   const st = scheduler.status();
-  // The day on each account (posts today against its pace), the person's own account first.
-  const days = accountsToday(req.user.id).filter(r => r.target).sort((a, b) => Number(b.account.name === req.user.name) - Number(a.account.name === req.user.name));
+  // The day on each account (posts today against its pace): the evening's numbers are due when one is not typed yet.
+  const days = accountsToday(req.user.id).filter(r => r.target);
   const typed = days.length && days.every(r => numbers.get(r.account.id, today(now)));
   const evening = now.getHours() >= EVENING && days.length > 0 && !typed;
   const pull = st.lastPullError ? { error: st.lastPullError, at: st.lastPull ? st.lastPull.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null } : null;
   // When the next step is already the numbers (posts about 24 h old), the evening's row would send to the same page.
   const rows = needsYou(f, { admin, pull, evening: evening && step.href !== NUMBERS_PAGE });
-  const strip = posted.toPost().slice(0, 5).map(x => mediaOf(x.p));
-  const more = f.ready.length - strip.length;
-  const pipe = [
-    [f.toAdapt.length, 'to adapt', '/radar#adapt'],
-    [f.waiting.length, f.waiting.length === 1 ? 'needs footage' : 'need footage', '/ideas?show=footage'],
-    [f.toMake.length, 'ready to make', f.toMake[0]?.href || '/ideas'],
-    [f.drafts.list.length, `${admin ? 'to approve' : 'with Dumitru'}${f.drafts.list.length ? ` · ${usd(f.drafts.usd)}` : ''}`, '/productions#ready'],
-    [f.ready.length, 'ready to post', POST_QUEUE],
-    [f.posted, 'posted', `${POST_QUEUE}#posted`],
+  const D = bento.data(now), C = charts(D);
+  const at = stepOf(step.href);
+  Object.assign(D, { steps: { names: STEPS.map(x => x[1]), at }, goal: { total: goal.total, target: goal.target },
+    funnel: [['Ideas', D.units.idea || 0], ['Scripted', D.units.scripted || 0], ['Made', D.units.made || 0], ['Posted', D.units.posted || 0]] });
+  // what waits at each step of the flow (the same lists the links open)
+  const waits = [D.savesWeek ? 0 : 1, f.toAdapt.length, f.toMake.length + f.drafts.list.length, f.ready.length, D.measured ? 0 : f.posted];
+  const stepWords = [
+    `${D.savesWeek} saved this week`,
+    f.toAdapt.length ? `${f.toAdapt.length} to adapt` : 'nothing to adapt',
+    `${f.toMake.length} to make${f.drafts.list.length ? `, ${f.drafts.list.length} to approve` : ''}`,
+    `${f.ready.length} ready to post`,
+    D.measured ? `${D.measured} measured` : 'nothing measured yet',
   ];
-  const tests = admin ? checklist() : null;
-  res.send(page(req, 'Now', html`${ideasCss()}<div class="fb fb-now">
+  const lvl = l => D.levels[l] || 0, batches = Object.values(D.levels).reduce((x, y) => x + y, 0);
+  const carry = D.accounts.filter(a => a.batches), none = D.accounts.filter(a => !a.batches);
+  const insight = !D.accounts.length ? 'No account yet. Add one in Atlas to plan batches on it.'
+    : !carry.length ? 'No batch is planned on any account yet.'
+    : `${carry.map(a => a.name).join(' and ')} ${carry.length === 1 ? 'carries' : 'carry'} every batch.${none.length ? ` ${none.map(a => a.name.replace(/ \(.*\)/, '')).join(' and ')} ${none.length === 1 ? 'has' : 'have'} none yet.` : ''}`;
+  const { fanned, picked } = lensPicks();
+  const tests = admin ? sprintChecks() : null;
+  const T = bento.T;
+
+  const today_ = [
+    T.hero({ big: esc(step.label), status: esc(`${f.ready.length} ready · ${f.posted} posted`), p: at / 4, toLabel: 'next',
+      action: `<a class="b-pill solid sm" href="${esc(step.href)}">${esc(step.button)}</a>`, line: esc(step.why) }),
+    T.kpis([['Ready to post', f.ready.length, '', POST_QUEUE], ['Posted', f.posted, D.postedWeek ? `+${D.postedWeek}` : '', `${POST_QUEUE}#posted`], ['To adapt', f.toAdapt.length, D.savesWeek ? `+${D.savesWeek}` : '', '/radar#adapt'],
+      ['To make', f.toMake.length, '', f.toMake[0]?.href || '/ideas'], [`${admin ? 'To approve' : 'With Dumitru'}${f.drafts.list.length ? ` · $${f.drafts.usd.toFixed(2)}` : ''}`, f.drafts.list.length, '', '/productions#ready']],
+    f.ready.length ? 'Made and checked, in posting order. Downloads come from posts.' : 'Nothing is ready yet. What is made and checked lands here, in posting order.'),
+  ];
+  const make = [
+    T.flow('The content flow', `${waits.filter(Boolean).length} of 5 steps have work`, STEPS.map(([g, name, href], i) => [g, name, stepWords[i], i === at ? 'now' : waits[i] ? '' : 'done', i === 2 ? (f.toMake[0]?.href || href) : href])),
+    T.checklist('Needs you', rows.length ? `${rows.length} ${rows.length === 1 ? 'thing waits' : 'things wait'} for you. The first one first.` : 'Nothing needs you. Everything is on its way.',
+      [...(rows.length ? rows.map((x, i) => [esc(x.name), i ? '' : 'now', esc(x.href), esc([x.chip, x.what && `${x.what[0].toUpperCase()}${x.what.slice(1)}.`, x.why, x.code].filter(Boolean).join(' · '))]) : [['Nothing waits', 'done', '/']]),
+        // the sprint tests, off the path: one quiet row for Dumitru
+        ...(tests ? [[`Tests · ${tests.filter(x => x[1]).length} of ${tests.length}`, tests.every(x => x[1]) ? 'done' : '', '/sprints']] : [])], 'attention'),
+    T.deck(D, admin),
+    T.people(D.people, 'span8'),
+    D.measured ? '' : T.empty('Measurement', 'Vetto only learns from what is measured.', 'Nothing measured yet', 'Add numbers', NUMBERS_PAGE),
+    bento.card('Vetoes', 'What you vetoed', 'Every no, kept as taste', String(vetoInner(admin)), `${D.measured ? 'span8' : 'span4'} al-pile b5-vetoes`),
+  ];
+  const goalSub = goal.over ? 'The goal is over' : `${fmt(goal.target)} ${goal.unit || 'downloads'} by ${new Date(`${goal.until}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`;
+  const since = D.days.length ? `Since ${dayLabel(D.days[0][0])}` : 'The last 30 days';
+  const measure = [
+    T.numbers(D.measured, D.measured ? 'Measured posts teach Vetto' : 'Sleeping until the next measurement'),
+    T.gc(C, 'line', 'Saves added up', since, 'span6'),
+    T.gc(C, 'bullet', 'Accounts this week', 'Posted against target', 'span6'),
+    T.gc(C, 'lolli', 'Saves per day', since, 'span4'),
+    T.gc(C, 'waffle', 'Saves on the shelf', 'Of all saved', 'span4'),
+    T.gc(C, 'ticks', 'The content flow', 'Where the next step is', 'span4'),
+    T.gc(C, 'funnel', 'From idea to posted', 'Where units stop', 'span6'),
+    T.gc(C, 'spark', 'Saves', since, 'span6'),
+    T.gc(C, 'cal', now.toLocaleDateString('en-GB', { month: 'long' }), 'Saves per day', 'span4'),
+    T.gc(C, 'split', 'Topics in the saves', 'By count', 'span4'),
+    T.gc(C, 'gauge', 'The goal', goalSub, 'span4'),
+    T.insight(esc(insight), [['Ideas', D.units.idea || 0], ['Scripted', D.units.scripted || 0], ['Posted', D.units.posted || 0]]),
+    T.gc(C, 'dumb', 'Posted and target', 'This week', 'span4'),
+    T.gc(C, 'steps', 'The content flow', 'Where it stands', 'span4'),
+  ];
+  const listen = [
+    T.pulse([['Radar', D.lastSave && D.lastSave >= today(new Date(now.getTime() - 2 * 864e5)) ? 'listening' : 'quiet', 'cream', 'wave', D.lastSave ? `last save ${dayLabel(D.lastSave)}` : 'no save yet', '/radar'],
+      ['Studio', D.running ? 'making' : 'resting', 'solid', 'blob', D.running ? `${D.running} in work` : `${f.toMake.length} to make`, '/productions'],
+      ['Numbers', D.measured ? 'awake' : 'sleeping', 'deep', 'bar', D.measured ? `${D.measured} measured` : 'wakes at the first number', NUMBERS_PAGE]]),
+    T.calendar(D.thumbs),
+    T.chips(D.topics),
+    T.table(D.recentProds),
+    fanned.length ? bento.card('Saves', 'Latest saves', 'From Radar', `<div class="al-stage">${fanInner(fanned)}</div>`, 'span8 al-saves') : '',
+    picked ? bento.card('In focus', 'In focus', 'Today’s pick from Radar', `<div class="al-stage">${focusInner(picked)}</div>`, 'span4 al-focus') : '',
+  ];
+  res.send(page(req, 'Hub', html`<div class="bento surf-glass marks-ink space-atlas" data-kit="hub">
+    ${bento.assets()}${bento.defs()}
     ${flash(req)}
-    <div class="fb-hello"><h1>Hi, ${req.user.name}.</h1><span class="fb-meta">${dateLine(now)}</span></div>
-    <div class="fb-layout">
-      <div class="fb-main">
-        <section class="card fb-now-next" aria-labelledby="h-next">
-          <div class="row">
-            <div style="min-width:0"><p class="fb-eyebrow">Next</p><h2 id="h-next">${step.label}</h2><p class="why">${step.why}</p></div>
-            <a class="button primary" href="${step.href}">${step.button}</a>
-          </div>
-          ${f.ready.length && step.href === POST_QUEUE ? html`<div class="fb-strip" aria-label="The ready pieces, first ${strip.length} of ${f.ready.length}">
-            ${strip.map(x => pieceView(x, { small: true, id: false }))}${more > 0 ? html`<span class="more" aria-label="and ${more} more">+${more}</span>` : ''}</div>` : ''}
-          ${days.length ? html`<dl class="fb-today" aria-label="Posted today, per account">${days.map(r => html`<div><dt>${r.account.name}</dt>
-            <dd class="${r.today < r.target ? '' : 'done'}"><b>${r.today}</b> of ${r.target} posted today</dd></div>`)}</dl>` : ''}
-        </section>
-        <section id="attention" aria-labelledby="h-you">
-          <div class="fb-sec-head"><h2 id="h-you">Needs you${rows.length ? html` <span class="fb-count">${rows.length}</span>` : ''}</h2></div>
-          ${rows.length ? html`<ul class="card fb-list">${rows.map(x => html`<li>
-            <span class="fb-glyph ${x.tone}">${icon(x.glyph)}</span>
-            <div style="min-width:0"><div class="t"><b class="fb-clip" title="${x.name}">${x.name}</b><span class="pill ${x.tone}">${x.chip}</span></div>
-              <p class="d fb-clip2" title="${x.why}">${x.what ? `${x.what[0].toUpperCase()}${x.what.slice(1)}. ` : ''}${x.why}${x.at ? html` <span class="when">· ${dayOf(x.at)}</span>` : ''}</p>
-              ${x.code ? html`<details><summary>Details</summary><code>${x.code}</code></details>` : ''}</div>
-            <a class="button" href="${x.href}">${x.button}</a></li>`)}</ul>`
-          : html`<div class="card fb-ok" role="status"><span class="fb-glyph">${icon('check')}</span><p>Nothing needs you.</p></div>`}
-        </section>
-      </div>
-      <aside class="fb-side">
-        ${goalCard(goal)}
-        <section aria-labelledby="h-flow">
-          <div class="fb-sec-head"><h2 id="h-flow">In progress</h2></div>
-          <ol class="card fb-pipe">${pipe.map(([n, label, href]) => html`<li class="${n ? '' : 'zero'}"><a href="${href}"><b>${n}</b><span>${label}</span>${icon('chev', true)}</a></li>`)}</ol>
-        </section>
-        ${tests ? html`<p class="fb-quiet-link"><a href="/sprints">Tests · ${tests.filter(s => s[1]).length} of ${tests.length}</a></p>` : ''}
-      </aside>
-    </div>
+    <section class="head"><div class="ht-l"><span class="mlabel">vetto · Hub · ${dateLine(now)}</span><h1 data-b5="title">Hub</h1></div>
+      <div class="line"><b>Hi, ${req.user.name}.</b><br>Everything in one place: what moved, what needs you, where to go.</div></section>
+    ${raw(bento.section('today', 'Today', 'What moved, and the one thing to do next.', today_.join('')))}
+    ${raw(bento.section('make', 'Make', 'What needs you, and what is on its way.', make.join('')))}
+    ${raw(bento.section('measure', 'Measure', 'What the numbers say, in the chart gallery’s structures.', measure.join('')))}
+    ${raw(bento.section('listen', 'Listen', 'What you save, and how it sounds.', listen.join('')))}
+    ${raw(bento.section('spaces', 'Spaces', 'Where to go from here. Each one answers one question.', T.doors(doors(), 'hub')))}
   </div>`));
 });
 
