@@ -7,6 +7,7 @@ import * as characters from './characters.js';
 import { isOn as paidOn } from './paid.js';
 import * as taste from './taste.js';
 import { pageSpace } from './space-pages.js';
+import { status as vettoStatus } from './status.js';
 
 // The logo on the panel and drop pages: FeedMe's face as the app icon (public/feedme/app-icon.png; it is the logo, not
 // BLOB), unless a file is dropped in public/brand/ (logo.svg or logo.png). A drop page shows it only when ticked.
@@ -371,6 +372,12 @@ export function pageHead({ back, title, pill = '', actions = '', lead = '', titl
   </header>`;
 }
 
+// Ask Vetto, part A (lib/status.js, public/fx/status.js): a pill at the bottom right with one line on what Vetto did or
+// is doing, refreshed from /status.json. The server draws the still version (a dot); the orb comes alive in the browser.
+// A click opens the search (⌘K), so the pill is also a way in.
+const vettoPill = s => html`<button type="button" class="vstatus" data-cmdk data-state="${s.state}" aria-haspopup="dialog" title="${s.lines.join('\n')}">
+  <span class="vstatus-orb" aria-hidden="true"><span class="vstatus-dot"></span></span><span class="vstatus-line">${s.line}</span></button>`;
+
 // focus: a task that takes the whole phone (Put a character in), { close: where × goes, title, label: what × says to a
 // screen reader }. Under 768 px the bar becomes "× · title" and the bottom bar steps aside, like the Make it sheet;
 // on a laptop the page keeps its bar. Leaving loses nothing: the work goes on and its page stays.
@@ -428,6 +435,7 @@ ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.
 </header>
 ${user ? previews(path, ASSET_V) : ''}
 <main id="main" tabindex="-1">${body}</main>
+${user ? vettoPill(vettoStatus()) : ''}
 ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , short]) => html`<a href="${href}" data-space="${id}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${icon(id)}<span>${short}</span></a>`)}</nav>
 <dialog class="cmdk" id="cmdk" aria-label="Search and commands">
   <div class="q">${icon('search')}<input type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search pages, saves, pieces or commands" placeholder="Search, #72, or a command…" autocomplete="off" spellcheck="false">
@@ -445,7 +453,8 @@ ${user && !bare ? raw(`<script src="/static/fx/compare.js?v=${ASSET_V}" defer></
 <script src="/static/fx/alive.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/portal.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/kit.js?v=${ASSET_V}" defer></script>
-<script src="/static/fx/lens.js?v=${ASSET_V}" defer></script>`) : ''}
+<script src="/static/fx/lens.js?v=${ASSET_V}" defer></script>
+<script src="/static/fx/status.js?v=${ASSET_V}" defer></script>`) : ''}
 <script type="module" src="/static/vetto-fx.js?v=${ASSET_V}"></script>
 </body></html>`);
 }
