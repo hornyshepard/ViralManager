@@ -1617,3 +1617,19 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   .seg.sticky, .header::before, .menu-pop, .tabbar { background: var(--white); backdrop-filter: none; -webkit-backdrop-filter: none; }
   .auth-card { background: var(--night); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
+
+/* ---------------------------------------------------------------- the space switch and the opening logo
+   (public/fx/portal.js; PLAN-ALIVE.md parts 1, 5, 14). Only drawn while they play; nothing here at rest. */
+.portal { position: fixed; inset: 0; z-index: var(--z-portal); pointer-events: none; }
+.portal .p-defs { position: absolute; }
+.p-fill { position: absolute; inset: 0; clip-path: url(#p-clip); opacity: 0; overflow: hidden; perspective: 900px; }   /* its ground is the space's deep colour, set by portal.js */
+.p-mat { position: absolute; inset: 0; }
+.p-mat .fluid-glass-gradient { width: 100%; height: 100%; }
+.p-tile { position: absolute; left: 50%; top: 50%; width: 128px; height: 128px; margin: -88px 0 0 -64px; border-radius: var(--r); display: grid; place-items: center; transform-style: preserve-3d;
+  background: color-mix(in oklab, var(--white) 40%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow-pop); }
+.p-tile img { width: 96px; height: 96px; }
+.p-name { position: absolute; left: 0; right: 0; top: calc(50% + 64px); text-align: center; color: var(--white); font: var(--t-28); }
+.p-name em { font-family: var(--font-body); font-style: normal; font-weight: 400; margin-left: 4px; }
+.hello { position: fixed; inset: 0; z-index: var(--z-portal); background: var(--paper); cursor: pointer; transition: opacity var(--dur-4) var(--ease-out); }
+.hello.out { opacity: 0; pointer-events: none; }
+.hello .rd-host, .hello .rd-inner { width: 100%; height: 100%; }

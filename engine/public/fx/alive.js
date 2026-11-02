@@ -5,7 +5,8 @@
      drawn, once per page.
    - A part runs only while it is near the screen and stops when it leaves, so a page never holds many WebGL contexts.
    - With reduced motion nothing mounts: the element keeps what the server drew, which is always the still version.
-   - VettoAlive.gsap() loads GSAP and MorphSVG for the space switch. */
+   - VettoAlive.now() mounts at once, for an overlay already on screen; VettoAlive.gsap() loads GSAP and MorphSVG for
+     the space switch. */
 (() => {
   const me = document.currentScript, v = me ? new URL(me.src, location.href).searchParams.get('v') : null;
   const at = (file) => `/static/vendor/${file}${v ? `?v=${v}` : ''}`;
@@ -38,8 +39,11 @@
     parts.set(el, p); watch().observe(el);
     return { unmount() { seen?.unobserve(el); p.handle?.unmount(); parts.delete(el); } };
   };
+  // now: an overlay that is on screen from its first frame (the space switch, the opening logo): no waiting for
+  // the observer. Resolves with the part's handle, or rejects when the library does not load.
+  const now = (el, name, props = {}, html) => drops().then((RD) => RD.mount(el, name, props, html));
   const gsap = () => script('gsap/gsap.min.js').then(() => script('gsap/MorphSVGPlugin.min.js'))
     .then(() => { window.gsap.registerPlugin(window.MorphSVGPlugin); return window.gsap; });
 
-  window.VettoAlive = { mount, gsap, still };
+  window.VettoAlive = { mount, now, gsap, still };
 })();

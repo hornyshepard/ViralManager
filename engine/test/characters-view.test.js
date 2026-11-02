@@ -53,7 +53,7 @@ test('a name never alone: the face and the look go with it', () => {
 test('/characters: a tab of Brand brain, two cards, the face in its small size', async () => {
   const t = (await get('/characters')).text;
   assert.match(t, /<nav class="tabs" aria-label="Section"><a href="\/brand" >Brain<\/a><a href="\/characters" aria-current="page">Characters<\/a><\/nav>/);
-  assert.match(t, /<a class="nav-link on" href="\/brand" aria-current="true"[ >]/, 'Brand brain is the place');
+  assert.match(t, /<a class="nav-link on" href="\/brand" data-space="core" aria-current="true"[ >]/, 'Core is the place');
   assert.match(t, /<ul class="chars">/);
   assert.match(t, /href="\/characters\/put\?character=fred-may">[\s\S]*?Make something with him/);
   assert.match(t, /Nobody Yet[\s\S]*?See his pictures/, 'without an approved picture: his pictures, not the flow');
@@ -75,7 +75,7 @@ test('one sheet: the one primary starts the flow with him; outfit, never changes
 
 test('"Put a character in": a chat on a page of its own, the whole phone, one thing at a time', async () => {
   const start = (await get('/characters/put')).text;
-  assert.match(start, /<body class="app focus">/);
+  assert.match(start, /<body class="app focus"[ >]/);
   assert.match(start, /<div class="focusbar"><a class="button quiet icon" href="\/characters" aria-label="Close\. Nothing is made until you say yes">/);
   assert.match(start, /What goes in\? A video or a photo\./);
   assert.match(start, /<nav class="seg" aria-label="Where from">/);

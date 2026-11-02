@@ -50,6 +50,8 @@ core.post('/login', async (req, res) => {
   if (!via) { guard.fail(req, uid); return res.redirect('/login?err=Wrong password'); }
   guard.clear(req, uid);
   setSession(req, res, sessionFor(user, via));
+  // the opening logo plays once on the hub after this (public/fx/portal.js); ten minutes, then it is gone
+  res.cookie('vetto_hello', '1', { path: '/', maxAge: 10 * 60 * 1000, sameSite: 'lax', secure: req.secure });
   const asked = String(req.body.next || '/');
   const next = /^\/(?![/\\])/.test(asked) ? asked : '/';   // a path here, never //host or /\host
   // The shared password is for the move to own passwords: whoever uses it is asked to set their own first.
