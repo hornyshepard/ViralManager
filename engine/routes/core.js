@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
-import { one, all, today } from '../lib/db.js';
-import { html, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
+import { one, all, run, today } from '../lib/db.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
 import { verifyLogin, sessionFor, sharedPasswordOn, setSession, clearSession, requireUser } from '../lib/auth.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as accounts from '../lib/tiktok-accounts.js';
@@ -12,9 +12,13 @@ import { contentFlow, flowNext, goalOf, needsYou, daysText, POST_QUEUE, NUMBERS_
 import * as posted from '../lib/posted.js';
 import * as numbers from '../lib/account-numbers.js';
 import { accountsToday, mediaOf } from '../lib/ideas.js';
+import * as proposals from '../lib/proposals.js';
+import * as board from '../lib/board.js';
 import { ideasCss, icon, pieceView } from './ideas.js';
 
 const guard = loginGuard();
+// Where a sign-in lands when no other page was asked for: the welcome (GET /hub), where the opening logo plays.
+const HOME = '/hub';
 
 export const core = Router();
 
@@ -35,7 +39,7 @@ core.get('/login', (req, res) => {
         </label>
         <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
         ${shared ? html`<p class="small muted">Your own password. Until you have one, the team's shared password still works.</p>` : ''}
-        <input type="hidden" name="next" value="${req.query.next || '/'}">
+        <input type="hidden" name="next" value="${req.query.next || HOME}">
         <button class="primary">Log in</button>
       </form>
     </section>`, { bare: true, auth: true }));
@@ -50,10 +54,10 @@ core.post('/login', async (req, res) => {
   if (!via) { guard.fail(req, uid); return res.redirect('/login?err=Wrong password'); }
   guard.clear(req, uid);
   setSession(req, res, sessionFor(user, via));
-  // the opening logo plays once on the hub after this (public/fx/portal.js); ten minutes, then it is gone
+  // the opening logo plays once on the welcome (/hub) after this (public/fx/portal.js); ten minutes, then it is gone
   res.cookie('vetto_hello', '1', { path: '/', maxAge: 10 * 60 * 1000, sameSite: 'lax', secure: req.secure });
-  const asked = String(req.body.next || '/');
-  const next = /^\/(?![/\\])/.test(asked) ? asked : '/';   // a path here, never //host or /\host
+  const asked = String(req.body.next || HOME);
+  const next = /^\/(?![/\\])/.test(asked) ? asked : HOME;   // a path here, never //host or /\host
   // The shared password is for the move to own passwords: whoever uses it is asked to set their own first.
   res.redirect(via === 'shared' ? `/account?next=${encodeURIComponent(next)}` : next);
 });
@@ -193,6 +197,51 @@ core.get('/', requireUser, async (req, res) => {
       </aside>
     </div>
   </div>`));
+});
+
+// ---------------------------------------------------------------- the welcome (/hub)
+// Dumitru, 2 Nov 2026: "vetto.world/hub should be the welcome page I made in the first version, which sends you to the
+// space you choose" (creative/brand-book/round15/app.js, welcome()). A still, soft field of the brand's colours; "Since"
+// the person's last visit here; the greeting by the hour; one sentence whose numbers are chips, each with its space's
+// drawing and each a link that plays the space switch (data-space, public/fx/portal.js); two ways on. Every number is
+// real, and a zero is said as one ("No post is measured yet"). The last visit is kept per person in settings.
+const seenKey = uid => `last_seen:${uid}`;
+const greeting = h => (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
+const hhmm = d => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// "Since 14:05 today", "Since yesterday, 21:40", "Since Sunday 1 Nov"
+function sinceText(then, now) {
+  const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const gap = Math.round((day(now) - day(then)) / 864e5);
+  if (gap <= 0) return `Since ${hhmm(then)} today`;
+  if (gap === 1) return `Since yesterday, ${hhmm(then)}`;
+  return `Since ${then.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}`;
+}
+// A post is measured once it has numbers: a snapshot of a piece's post or of a sprint variant, typed or pulled.
+const postsMeasured = () => one(`SELECT COUNT(DISTINCT COALESCE('p' || production_id, 'v' || variant_id)) AS n FROM metric_snapshots`).n;
+// One chip of the sentence: the space's drawing and its words, a link into that space.
+const chip = (space, href, words) => html`<a class="hw-chip" href="${href}" data-space="${space}"><img src="/static/brand/spaces/${space}.svg" alt="" width="24" height="24"><span>${words}</span></a>`;
+const counted = (n, word, words, none) => (n === 0 ? none : n === 1 ? `1 ${word}` : `${fmt(n)} ${words}`);
+
+core.get('/hub', requireUser, async (req, res) => {
+  const now = new Date();
+  const key = seenKey(req.user.id);
+  const last = one('SELECT value FROM settings WHERE key = ?', key)?.value;
+  run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, now.toISOString());
+  const then = last ? new Date(last) : null;
+  const f = await contentFlow();
+  const saves = f.toAdapt.length, scripts = board.scriptedCount(), props = proposals.pending().length, measured = postsMeasured();
+  const name = String(req.user.name || '').trim().split(/\s+/)[0];
+  res.send(page(req, 'Welcome', html`<div class="hw-field" aria-hidden="true"></div>
+  <section class="hw" aria-labelledby="hw-hello">
+    ${then && !Number.isNaN(then.getTime()) ? html`<p class="hw-when">${sinceText(then, now)}</p>` : ''}
+    <h1 id="hw-hello">${greeting(now.getHours())}, ${name}.</h1>
+    <p class="hw-sentence"><span class="soft">Radar holds</span> ${chip('lens', '/radar#adapt', counted(saves, 'save', 'saves', 'no saves'))} <span class="soft">waiting for a direction,</span>
+      ${chip('studio', '/batches', counted(scripts, 'script', 'scripts', 'no script'))} <span class="soft">${scripts > 1 ? 'are' : 'is'} ready to make, and</span>
+      ${chip('core', '/brand', counted(props, 'proposal', 'proposals', 'no proposal'))} <span class="soft">${props > 1 ? 'wait' : 'waits'} for your veto.</span>
+      ${measured ? html`${chip('signal', NUMBERS_PAGE, counted(measured, 'post', 'posts', ''))} <span class="soft">${measured > 1 ? 'are' : 'is'} measured.</span>`
+        : html`<span class="soft">No post is</span> ${chip('signal', NUMBERS_PAGE, 'measured yet')}<span class="soft">.</span>`}</p>
+    <div class="hw-actions"><a class="button primary" href="/">Enter Vetto ${raw('<span aria-hidden="true">→</span>')}</a><a class="hw-link" href="/brand" data-space="core">Start with the veto</a></div>
+  </section>`));
 });
 
 // ---------------------------------------------------------------- TikTok connection

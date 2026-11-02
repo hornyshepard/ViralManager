@@ -160,6 +160,9 @@ export function list(accountId, { who = null } = {}) {
 }
 export const owns = (b, who) => b.units.some(u => Number(u.owner_id) === Number(who));
 export const counts = () => new Map(all('SELECT account_id, COUNT(*) n FROM board_batches WHERE deleted_at IS NULL GROUP BY account_id').map(r => [r.account_id, r.n]));
+// The units with a script and nothing made yet, across the live batches: the hub's "scripts ready to make" (GET /hub).
+export const scriptedCount = () => one(`SELECT COUNT(*) AS n FROM board_units u JOIN board_batches b ON b.id = u.batch_id
+  WHERE b.deleted_at IS NULL AND u.status = 'scripted'`).n;
 export const readyCount = b => (b ? b.units.filter(u => READY.has(u.status)).length : 0);
 
 export function create(accountId, userId) {

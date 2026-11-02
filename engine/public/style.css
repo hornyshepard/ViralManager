@@ -1776,3 +1776,37 @@ body[data-space] .page-head-row h1 svg { display: block; overflow: visible; }
 body[data-space] .page-head-row h1 text { fill: var(--k-4); stroke: var(--k-2); stroke-width: 1; stroke-dasharray: 500; stroke-dashoffset: 500; fill-opacity: 0;
   animation: sk-draw 2s cubic-bezier(.5, 0, .3, 1) forwards, sk-ink .8s 1.5s ease forwards; }
 @media (max-width: 767px) { body[data-space] .page-head-row::before { width: 40px; height: 40px; } }
+
+/* ---------------------------------------------------------------- the welcome (/hub, routes/core.js; round 15's welcome())
+   A still, soft field behind (nothing moves at rest), "Since" the last visit, the greeting in the display serif, one
+   sentence whose numbers are chips (each with its space's ramp, from its data-space) and two ways on. The field is made
+   of the light stops of the spaces the chips open, not the Spectrum (that stays the primary action's). */
+.hw-field { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(40% 55% at 12% 18%, color-mix(in oklch, var(--space-stage-1) 34%, transparent), transparent 70%),
+    radial-gradient(45% 60% at 88% 20%, color-mix(in oklch, var(--space-lens-1) 34%, transparent), transparent 70%),
+    radial-gradient(50% 55% at 70% 95%, color-mix(in oklch, var(--space-studio-1) 30%, transparent), transparent 70%),
+    radial-gradient(45% 55% at 25% 95%, color-mix(in oklch, var(--space-signal-1) 22%, transparent), transparent 70%),
+    radial-gradient(40% 50% at 52% 50%, color-mix(in oklch, var(--space-core-1) 16%, transparent), transparent 75%),
+    var(--paper); }
+.hw { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 64vh; text-align: center; }
+.hw-when { margin: 0 0 var(--g3); font: var(--t-14); color: var(--muted); }
+.hw h1 { margin: 0 0 var(--g4); font: var(--t-40); }
+.hw-sentence { max-width: 1040px; margin: 0; font: 500 28px/56px var(--font-body); letter-spacing: -.01em; text-wrap: balance; }
+.hw-sentence .soft { color: var(--muted); }
+.hw-chip { display: inline-flex; align-items: center; gap: var(--g1); padding: 4px var(--g2) 4px var(--g1); border-radius: var(--r-pill);
+  background: var(--glass); box-shadow: var(--card-ring); color: var(--ink); line-height: 1.3; white-space: nowrap; vertical-align: middle; text-decoration: none;
+  transition: transform var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out); }
+.hw-chip img { width: 1.15em; height: 1.15em; flex: none; }
+@media (hover: hover) and (pointer: fine) { .hw-chip:hover { transform: translateY(-2px); background: var(--k-0); } .hw-link:hover { color: var(--ink); } }
+.hw-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--g3); margin-top: var(--g6); }
+.hw-link { display: inline-flex; align-items: center; font: var(--t-14); font-weight: 500; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
+@media (pointer: coarse) { .hw-chip, .hw-link { min-height: 44px; } }
+@media (max-width: 767px) {
+  .hw { min-height: 56vh; }
+  .hw h1 { margin-bottom: var(--g3); }
+  .hw-sentence { font: 500 20px/48px var(--font-body); }
+  .hw-actions { margin-top: var(--g4); }
+}
+@media (prefers-reduced-motion: reduce) { .hw-chip { transition: none; } }
+@media (prefers-reduced-motion: reduce) and (hover: hover) and (pointer: fine) { .hw-chip:hover { transform: none; } }
