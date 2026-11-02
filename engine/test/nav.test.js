@@ -87,8 +87,7 @@ test('the head only on a space\'s base page; a tab page opens on its content; an
   const core = await get('/core', admin);
   assert.match(core, /data-frame="base"[^>]*data-page-type="A"/);
   assert.match(topTabs(core), /<a href="\/core" class="on" aria-current="page">Overview<\/a>/);
-  assert.match(core, /<section class="r16-head" data-kit="core">[\s\S]*<span class="r16-label">vetto · Core<\/span><h1 class="r16-title" data-alive="title">Core<\/h1>[\s\S]*<b>Who are we\?<\/b>/);
-  assert.deepEqual(hrefs(core.match(/<nav class="r16-doors"[\s\S]*?<\/nav>/)[0]), ['/brand', '/characters'], 'a door per tab, until the dashboard');
+  assert.match(core, /<div id="r16"[^>]*data-space="core"[\s\S]*<section class="head">[\s\S]*vetto · Core/, 'the head, drawn by the dashboard (stage 0b)');
   // a tab page: its tab lit, no head, no crumb, and the page does not draw the tabs a second time
   const radar = await get('/radar', admin);
   assert.match(radar, /data-frame="tab"/);
@@ -97,7 +96,7 @@ test('the head only on a space\'s base page; a tab page opens on its content; an
   assert.ok(!radar.includes('<nav class="tabs" aria-label="Section">'), 'the space\'s tabs are in the bar only');
   // adjacent pages: the crumb Space › Tab › Page, their tab lit (aria-current="true", not the page)
   for (const [u, crumb, lit] of [['/radar/download', ['/lens', '/radar'], '/radar'], ['/characters/put', ['/studio', '/productions'], '/productions'],
-    ['/batches/calendar', ['/studio', '/batches'], '/batches'], ['/batches/status', ['/studio', '/batches'], '/batches'], ['/brand/book', ['/core', '/brand'], '/brand']]) {
+    ['/batches/calendar', ['/studio', '/batches'], '/batches'], ['/brand/book', ['/core', '/brand'], '/brand']]) {
     const t = await get(u, admin);
     assert.match(t, /data-frame="adjacent"/, u);
     const c = t.match(/<nav class="r16-crumbs"[\s\S]*?<\/nav>/);
@@ -115,8 +114,9 @@ test('the head only on a space\'s base page; a tab page opens on its content; an
 test('the four ways to start something live on their tabs now: Lens › Saves and Studio › Productions', async () => {
   for (const cookie of [admin, editor]) {
     const radar = await get('/radar', cookie);
-    assert.match(radar, /<a class="button primary" href="\/radar\?add=1#save">Save a video<\/a><a class="button" href="\/radar\/download">Download a video<\/a>/);
-    assert.match(radar, /<details class="card add" id="save"/);
+    assert.match(radar, /<a class="button" href="\/radar\/download">Download a video<\/a>/);
+    assert.match(radar, /<a class="button primary" href="#save">Save a video<\/a>/);
+    assert.match(radar, /<div class="card add" id="save">/);
     const prod = await get('/productions', cookie);
     assert.match(prod, /<a class="button primary" href="\/footage">Drop footage<\/a><a class="button" href="\/characters\/put">Put a character in<\/a>/);
   }

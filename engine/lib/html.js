@@ -274,7 +274,7 @@ export const spaceTabs = space => [[spaceBase(space), 'Overview'], ...({
 }[space] || [])];
 const FRAME_TAB_HREFS = new Set([...BRAND_TABS, ...LENS_TABS, ...STUDIO_TABS, ...SIGNAL_TABS, ['/paid'], ...STAGE_TABS, ...ATLAS_TABS].map(([h]) => h));
 // The hub's pages that are not tabs sit under the account icon: Account (password, iOS Shortcut) or Settings.
-const HUB_GROUP = { '/account': 'Account', '/radar/shortcut': 'Account' };
+const HUB_GROUP = { '/account': 'Account', '/radar/shortcut': 'Account', '/now': '' };
 
 // Where a page sits in the frame: its space, the lit tab, and whether it is the base page, a tab page or an adjacent page.
 export function frameOf(path, route = null) {
@@ -294,7 +294,7 @@ export function frameOf(path, route = null) {
 }
 const crumbs = (f, title) => html`<nav class="r16-crumbs" aria-label="Where you are"><a href="${spaceBase(f.space)}">${SPACE_NAMES[f.space]}</a>
   ${f.tab ? html`<span aria-hidden="true">›</span><a href="${f.tab[0]}">${f.tab[1]}</a>`
-    : f.space === 'hub' && f.type !== 'L' ? html`<span aria-hidden="true">›</span><span>${HUB_GROUP[f.route] || 'Settings'}</span>` : ''}
+    : f.space === 'hub' && f.type !== 'L' && HUB_GROUP[f.route] !== '' ? html`<span aria-hidden="true">›</span><span>${HUB_GROUP[f.route] || 'Settings'}</span>` : ''}
   <span aria-hidden="true">›</span><b aria-current="page">${title}</b></nav>`;
 
 // The head of a space's base page only (Overview): label, the title (drawn then inked, version J), one line in bold and

@@ -48,9 +48,9 @@ test('a sign-in that asks for no page lands on the welcome; one that asks keeps 
 test('first visit: the greeting, honest zeros, the chips into each space, no "Since"', async () => {
   run('DELETE FROM settings WHERE key = ?', 'last_seen:1');
   const t = await get('/hub');
-  assert.match(t, /<body class="app" data-space="hub">/, 'the hub space, with the menu');
-  assert.match(t, /<nav class="topnav"/);
-  assert.match(t, /<a class="nav-link on" href="\/" data-space="hub"/, 'the hub lights in the menu');
+  assert.match(t, /<body class="app" data-space="hub" data-frame="threshold"/, 'the hub space, with the bar');
+  assert.match(t, /<header class="header r16-top"/);
+  assert.match(t, /<a class="lockup" href="\/">vetto<span>Hub<\/span><\/a>/, 'the hub in the bar');
   assert.match(t, /<h1 id="hw-hello">Good (morning|afternoon|evening), Dumitru\.<\/h1>/);
   const h = new Date().getHours();
   assert.match(t, new RegExp(`Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}, `));

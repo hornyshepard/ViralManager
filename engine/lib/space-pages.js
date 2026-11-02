@@ -38,7 +38,7 @@ export const PAGE_TYPES = {
 };
 export const TYPES = {
   // Hub, settings and public
-  '/': 'A', '/hub': 'J', '/login': 'J', '/account': 'I', '/help': 'H', '/admin/users': 'I', '/admin/doctor': 'I', '/design': 'H',
+  '/': 'A', '/now': 'B', '/hub': 'J', '/login': 'J', '/account': 'I', '/help': 'H', '/admin/users': 'I', '/admin/doctor': 'I', '/design': 'H',
   '/legal/privacy': 'K', '/legal/terms': 'K', '/radar/shortcut': 'H', '/welcome': 'K', '/d/:slug': 'K', '/p/:token': 'K',
   // Core
   '/core': 'A', '/brand': 'H', '/brand/book': 'H', '/brand/method/:id': 'H', '/method': 'H', '/method/:kind/:id': 'H',
@@ -61,7 +61,7 @@ export const TYPES = {
 };
 // Paths that draw no page for a person (files, JSON, the TikTok handshake): outside the design.
 export const MACHINE = ['/admin/spaces.json', '/health', '/search.json', '/status.json', '/files/:name', '/static', '/swap-tmp/:name',
-  '/auth/tiktok/start', '/auth/tiktok/callback', '/brand/end-clip'];
+  '/auth/tiktok/start', '/auth/tiktok/callback', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space'];
 // The page types that show the Customize button (§3: dashboards, tabs, collections, boards, details).
 export const CUSTOMIZABLE = new Set(['A', 'B', 'C', 'D', 'E']);
 
