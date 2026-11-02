@@ -67,7 +67,7 @@ test('a TikTok post made outside Vetto: the account and the time come from its l
   await assert.rejects(log.addPost({ url: link }), new RegExp(`already in Vetto, as #${p.id}`), 'the same post is never counted twice');
   const again = await log.addPost({ url: tiktokLink('plsfeedmefirst', 2), format: 'pov' });
   assert.equal(one(`SELECT p.value FROM precedent_evidence e JOIN precedents p ON p.id = e.precedent_id WHERE p.kind = 'content_format' AND e.production_id = ?`, again.productionId).value, 'POV', 'a format is written the way it was before');
-  assert.equal(one('SELECT title FROM productions WHERE id = ?', again.productionId).title, `Fred May, ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`, 'no hook: the account and the day');
+  assert.equal(one('SELECT title FROM productions WHERE id = ?', again.productionId).title, `Fred May, ${new Date(Date.now() - 2 * HOUR).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`, 'no hook: the account and the day the video was posted');
   assert.deepEqual(log.formats(), ['POV']);
 });
 
