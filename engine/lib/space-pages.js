@@ -77,7 +77,7 @@ export const pageType = (path, route = null) => TYPES[route] || TYPES[pageRoute(
 // The tab an adjacent page sits under, when its address does not start with the tab's own (§4.3).
 export const TAB_OF = {
   '/brand/book': '/brand', '/brand/method/:id': '/brand', '/method': '/brand', '/method/:kind/:id': '/brand',
-  '/radar/download': '/radar', '/ideas': '/units', '/ideas/:id': '/units', '/concepts/:id': '/units',
+  '/radar/download': '/radar', '/units': '/ideas', '/ideas/:id': '/ideas', '/units/:id': '/ideas', '/concepts/:id': '/ideas',
   '/footage': '/productions', '/characters/put': '/productions', '/characters/swaps/:id': '/productions', '/posting': '/to-post',
   '/variants/:id': '/sprints', '/gates': '/sprints', '/gates/panel': '/sprints', '/skill-tests/:id': '/sprints', '/skill-tests/:id/vote': '/sprints',
   '/units/:id/ad-plan': '/campaigns', '/account-plans': '/to-post/accounts',

@@ -284,6 +284,8 @@ export function frameOf(path, route = null) {
   const list = spaceTabs(space);
   const type = pageType(p, r);
   if (p === spaceBase(space)) return { space, tab: list[0], kind: 'base', type: type || 'A', route: r };
+  // a threshold page (the /hub welcome) keeps its own opening: no crumb, nothing lit
+  if (type === 'J' || type === 'K') return { space, tab: null, kind: 'threshold', type, route: r };
   const exact = list.find(([href]) => href === p);
   if (exact) return { space, tab: exact, kind: 'tab', type, route: r };
   const under = list.slice(1).filter(([href]) => p.startsWith(`${href}/`)).sort((a, b) => b[0].length - a[0].length)[0]
