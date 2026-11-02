@@ -276,8 +276,8 @@ test('whole loop, end to end', async () => {
   assert.ok(learnPage.includes(`<td>${concepts[0].hook_type}</td>`));
 
   // -------- Now: the tests line left the Hub (2 Nov 2026, Q13); the sprint pages sit behind one door on Posted
-  const dash = (await get('/', D)).text;
-  assert.doesNotMatch(dash, /Tests · \d+ of 14/, 'no tests line on the Hub');
+  const dash = (await get('/now', D)).text;
+  assert.doesNotMatch(dash, /Tests · \d+ of 14/, 'no tests line on Now');
 
   // -------- a restart in the middle of jobs does not leave anything stuck
   const { recoverInterrupted } = await import('../lib/jobs.js');

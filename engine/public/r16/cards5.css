@@ -1,0 +1,449 @@
+/* Scoped to the dashboard (#r16) for the engine (rebrand stage 0b): the prototype's rules never reach the engine's frame. */
+
+@keyframes float { 50% { transform: translateY(-10px) rotate(-2deg); } }
+
+@keyframes drift { to { transform: translate(14%, 10%) scale(1.1); } }
+
+@keyframes wv { to { transform: scaleY(1); } }
+
+@keyframes blobm { from { -webkit-mask-position: 10% 50%; mask-position: 10% 50%; } to { -webkit-mask-position: 90% 40%; mask-position: 90% 40%; } }
+
+@keyframes sweep { from { -webkit-mask-position: 100% 0, 0 0; mask-position: 100% 0, 0 0; } to { -webkit-mask-position: 0 0, 0 0; mask-position: 0 0, 0 0; } }
+
+/* the step in progress: a Light edge that runs */
+@property --run { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+
+@keyframes run { to { --run: 360deg; } }
+
+@keyframes r5draw { to { stroke-dashoffset: 0; } }
+
+@keyframes r5pop { from { transform: scale(0); opacity: 0; } }
+
+@keyframes r5grow { from { transform: scaleY(0); } }
+ @keyframes r5growx { from { transform: scaleX(0); } }
+
+@keyframes drift5 { to { transform: translate(3%, 4%) rotate(4deg); } }
+
+@keyframes oval5 { to { transform: translateY(-5%); } }
+
+@keyframes ringdraw { to { stroke-dashoffset: 0; } }
+
+@keyframes ringturn { to { transform: rotate(360deg); } }
+@scope (#r16) {
+/* Bento, round 5 (1 Nov 2026): on top of cards4.css. Sections with titles outside the cards (Homa), a solid hero
+   (delivery cards), a KPI block, analytic bars with a glow, an animated staircase, line fields, insight and progress
+   rows (energy dashboard), a photo calendar. Motion: rise in, count up, grow, follow the pointer. */
+:scope { --rise: cubic-bezier(.16, 1, .3, 1); }
+.grain { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='.5'/></svg>"); }
+
+/* sections */
+.r5-sec { margin-top: 84px; }
+.r5-sec:first-of-type { margin-top: 24px; }
+.r5-sh { display: flex; align-items: flex-end; gap: 24px; margin: 0 6px 22px; }
+.r5-sh h2 { margin: 0; font: 600 46px/1 var(--sans); letter-spacing: -.04em; }
+.r5-sh p { margin: 0 0 4px; flex: 1; color: rgba(28,26,27,.45); font: 500 18px var(--sans); }
+.r5-nav { display: flex; gap: 8px; }
+.r5-sq { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; border: 1.5px solid rgba(28,26,27,.16); background: rgba(255,255,255,.6); }
+.r5-sq svg { width: 20px; height: 20px; }
+.r5-sq.off { opacity: .4; transform: rotate(180deg); }
+
+/* rise in */
+.b-card, .r5-kpis, .r5-pulses, .r5-cal { opacity: 0; transform: translateY(26px) scale(.985); transition: opacity 900ms var(--rise) var(--d, 0ms), transform 900ms var(--rise) var(--d, 0ms); }
+.b-card.in, .r5-kpis.in, .r5-pulses.in, .r5-cal.in { opacity: 1; transform: none; }
+
+/* Hero */
+.r5-hero { min-height: 470px; }
+.r5-hero-top { position: relative; overflow: hidden; min-height: 250px; padding: 32px 34px; background: color-mix(in srgb, var(--acc) 74%, #1C1A1B); }
+.r5-hero-top p { position: relative; z-index: 2; margin: 0; max-width: 64%; color: #fff; font: 500 40px/1.12 var(--sans); letter-spacing: -.03em; }
+.r5-hero-ink { position: absolute; z-index: 1; right: 18px; bottom: -46px; width: 210px; filter: brightness(0) invert(1); opacity: .92; animation: float 6s ease-in-out infinite; }
+.r5-hero-sun { position: absolute; right: -30px; bottom: -90px; width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--acc) 55%, #fff), transparent 68%); opacity: .55; }
+.r5-hero-body { flex: 1; display: flex; flex-direction: column; padding: 24px 34px 30px; }
+.surf-glass .r5-hero-body { background: rgba(255,255,255,.55); }
+.r5-hero-body small { color: var(--mute); font: 500 16px var(--sans); }
+.r5-hero-body > b { margin: 6px 0 20px; color: var(--acc-deep); font: 600 23px/1.2 var(--sans); letter-spacing: -.015em; }
+.r5-dots { position: relative; display: flex; justify-content: space-between; margin: 0 0 26px; }
+.r5-dots span { position: absolute; left: 12px; right: 12px; top: 50%; height: 4px; margin-top: -2px; background: rgba(28,26,27,.07); border-radius: 2px; }
+.r5-dots span::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p) * 100%); background: var(--acc-deep); border-radius: 2px; transform-origin: left; transform: scaleX(0); transition: transform 1200ms var(--rise) 400ms; }
+.in .r5-dots span::after { transform: none; }
+.r5-dots i { position: relative; z-index: 1; width: 24px; height: 24px; border-radius: 50%; background: #EFEDE9; }
+.r5-dots i.on { background: var(--acc-deep); }
+.r5-to { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+.r5-tag { height: 40px; padding: 0 18px; border-radius: 20px; display: inline-flex; align-items: center; flex: none; background: var(--acc-fill); color: var(--acc-deep); font: 700 16px var(--sans); }
+.r5-to > span:last-child { color: var(--mute); font: 500 15px/1.35 var(--sans); }
+
+/* KPI block */
+.r5-kpis { position: relative; display: grid; grid-template-columns: 1.35fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 3px; border-radius: calc(var(--br) * 1.6); overflow: visible; }
+.r5-kc { display: flex; flex-direction: column; padding: 22px 24px; border-radius: 6px; min-height: 0; }
+.r5-kc:first-child { border-radius: calc(var(--br) * 1.6) 6px 6px calc(var(--br) * 1.6); }
+.r5-kc:nth-child(3) { border-top-right-radius: calc(var(--br) * 1.6); }
+.r5-kc:nth-child(5) { border-bottom-right-radius: calc(var(--br) * 1.6); }
+.r5-kpis > .b-tag ~ .r5-kc:nth-child(2) { border-radius: calc(var(--br) * 1.6) 6px 6px calc(var(--br) * 1.6); }
+.r5-kpis > .b-tag ~ .r5-kc:nth-child(4) { border-radius: 6px calc(var(--br) * 1.6) 6px 6px; }
+.r5-kpis > .b-tag ~ .r5-kc:nth-child(6) { border-radius: 6px 6px calc(var(--br) * 1.6) 6px; }
+.r5-kpis > .b-tag ~ .r5-kc:nth-child(3), .r5-kpis > .b-tag ~ .r5-kc:nth-child(5) { border-radius: 6px; }
+.surf-glass .r5-kc { background: linear-gradient(180deg, rgba(255,255,255,.88), rgba(255,255,255,.74)); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); }
+.surf-white .r5-kc { background: #fff; }
+.r5-kc.big { grid-row: span 2; padding: 28px 30px; }
+.r5-kh { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.r5-kh span { font: 600 17px/1.2 var(--sans); letter-spacing: -.01em; }
+.r5-kc.big .r5-kh span { font-size: 20px; }
+.r5-kh em { display: inline-flex; align-items: center; gap: 6px; font: 700 15px var(--sans); font-style: normal; color: var(--acc-deep); white-space: nowrap; }
+.r5-up { width: 20px; height: 20px; padding: 3px; border-radius: 50%; background: var(--acc-fill); color: var(--acc-deep); transform: rotate(-90deg); stroke-width: 2.4; }
+.r5-line { margin: 14px 0 0; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--acc) 16%, transparent); overflow: hidden; }
+.r5-line i { display: block; height: 100%; width: var(--w); background: var(--acc); border-radius: 2px; transform-origin: left; transform: scaleX(0); transition: transform 1300ms var(--rise) 300ms; }
+.in .r5-line i { transform: none; }
+.r5-kc > b { margin-top: auto; padding-top: 12px; font: 300 64px/.85 var(--display); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.r5-kc.big > b { font-size: 168px; letter-spacing: -.05em; padding-top: 24px; }
+.r5-kc.big p { margin: 18px 0 0; max-width: 34ch; color: rgba(28,26,27,.45); font: 500 15px/1.4 var(--sans); }
+
+/* analytic bars */
+.r5-glowcard { overflow: hidden; isolation: isolate; }
+.r5-glowcard::before { content: ""; position: absolute; z-index: -1; left: -20%; top: -40%; width: 70%; height: 90%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--acc) 42%, transparent), transparent); filter: blur(10px); animation: drift 9s ease-in-out infinite alternate; }
+.r5-dotpill i { width: 7px; height: 7px; border-radius: 50%; background: var(--acc-deep); }
+.r5-bars { position: relative; display: flex; align-items: stretch; gap: 10px; height: 300px; padding-top: 70px; }
+.r5-col { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px; cursor: pointer; }
+.r5-col i { position: relative; width: 100%; height: var(--h); border-radius: 16px; background-color: rgba(28,26,27,.07); background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='.35'/></svg>"), linear-gradient(180deg, rgba(28,26,27,.06), transparent); transform-origin: bottom; transform: scaleY(0); transition: transform 1100ms var(--rise) calc(var(--d, 0ms) + 200ms), background-color 400ms ease, box-shadow 400ms ease; }
+.in .r5-col i { transform: none; }
+.r5-col:nth-child(2) i { transition-delay: 260ms; } .r5-col:nth-child(3) i { transition-delay: 320ms; } .r5-col:nth-child(4) i { transition-delay: 380ms; }
+.r5-col:nth-child(5) i { transition-delay: 440ms; } .r5-col:nth-child(6) i { transition-delay: 500ms; } .r5-col:nth-child(7) i { transition-delay: 560ms; } .r5-col:nth-child(8) i { transition-delay: 620ms; }
+.r5-col.sel i { background-color: transparent; background-image: linear-gradient(180deg, var(--acc), color-mix(in srgb, var(--acc) 18%, transparent)); box-shadow: 0 -12px 44px color-mix(in srgb, var(--acc) 40%, transparent); }
+.r5-col.sel i::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1.5px; margin-left: -.75px; background: rgba(255,255,255,.85); }
+.r5-col.sel i::after { content: ""; position: absolute; left: 50%; top: -13px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--acc-deep), 0 4px 12px rgba(28,26,27,.2); }
+.r5-col span { color: var(--mute); font: 600 13px var(--sans); white-space: nowrap; transition: color 300ms ease; }
+.r5-col.sel span { color: var(--acc-deep); }
+.r5-tip { position: absolute; left: 0; top: 0; width: 180px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.7); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.9); box-shadow: 0 10px 30px rgba(28,26,27,.1); transition: transform 500ms var(--rise); pointer-events: none; }
+.r5-tip b { display: block; margin-bottom: 6px; font: 600 16px var(--sans); }
+.r5-tip div { display: flex; justify-content: space-between; font: 500 14px/1.6 var(--sans); color: var(--mute); }
+.r5-tip em { font-style: normal; color: var(--ink); font-weight: 700; }
+
+/* staircase */
+.r5-stairs { flex: 1; display: flex; flex-direction: column; gap: 3px; padding-top: 6px; }
+.r5-st { position: relative; flex: 1; min-height: 18px; }
+.r5-st i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; width: 0; transition: width 900ms var(--rise) calc(var(--i) * 90ms + 300ms); }
+.r5-st .pale { background: var(--acc-fill); }
+.r5-st .full { background: var(--acc); }
+.in .r5-st .pale { width: max(3px, var(--a)); }
+.in .r5-st .full { width: max(2px, var(--b)); }
+.r5-faces { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+.r5-faces small { color: var(--mute); font: 600 13px var(--sans); }
+.r5-faces span { width: 30px; height: 24px; border-radius: 4px; --c: #BDB8B1;
+  background: radial-gradient(circle at 30% 36%, #fff 0 1.8px, transparent 2.2px), radial-gradient(circle at 70% 36%, #fff 0 1.8px, transparent 2.2px), linear-gradient(#fff, #fff) 50% 72% / 46% 2px no-repeat, var(--c); }
+.r5-faces .f1 { --c: var(--acc-edge); } .r5-faces .f2 { --c: var(--acc); }
+
+/* line fields */
+.r5-pulses { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.r5-pulse { height: 300px; border-radius: var(--br); overflow: hidden; padding: 18px 20px; display: flex; flex-direction: column; }
+.r5-pulse.cream { background: #F4F0E9; color: var(--acc); }
+.r5-pulse.solid { background: color-mix(in srgb, var(--acc) 82%, #1C1A1B); color: #fff; }
+.r5-pulse.deep { background: color-mix(in srgb, var(--acc) 20%, #1C1A1B); color: var(--acc-edge); }
+.r5-ph b { display: block; font: 600 17px var(--sans); color: var(--ink); }
+.r5-ph small { font: 500 14px var(--sans); color: rgba(28,26,27,.45); }
+.r5-pulse.solid .r5-ph b, .r5-pulse.deep .r5-ph b { color: #fff; }
+.r5-pulse.solid .r5-ph small, .r5-pulse.deep .r5-ph small { color: rgba(255,255,255,.6); }
+.r5-lf { position: relative; flex: 1; margin: 10px -20px; }
+.r5-lf.wave { display: flex; align-items: center; gap: 3px; padding: 0 20px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 18% 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18% 82%, transparent); }
+.r5-lf.wave i { flex: 1; height: 86%; border-radius: 2px; background: linear-gradient(180deg, transparent, currentColor 30% 70%, transparent); transform: scaleY(.2); animation: wv 1.8s ease-in-out infinite alternate; animation-delay: calc(var(--j) * -95ms); }
+.r5-lf.blob, .r5-lf.bar { background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 7px); }
+.r5-lf.blob { -webkit-mask-image: radial-gradient(closest-side, #000 25%, transparent); mask-image: radial-gradient(closest-side, #000 25%, transparent); -webkit-mask-size: 70% 95%; mask-size: 70% 95%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: blobm 5s ease-in-out infinite alternate; }
+.r5-lf.bar { -webkit-mask-image: linear-gradient(90deg, transparent 38%, #000 46% 54%, transparent 62%), linear-gradient(rgba(0,0,0,.14), rgba(0,0,0,.14)); mask-image: linear-gradient(90deg, transparent 38%, #000 46% 54%, transparent 62%), linear-gradient(rgba(0,0,0,.14), rgba(0,0,0,.14)); -webkit-mask-size: 200% 100%, 100% 100%; mask-size: 200% 100%, 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: sweep 4.5s ease-in-out infinite alternate; }
+.r5-pf { display: flex; align-items: center; justify-content: space-between; }
+.r5-pf span:first-child { font: 600 14px var(--sans); color: rgba(28,26,27,.55); }
+.r5-pulse.solid .r5-pf span:first-child, .r5-pulse.deep .r5-pf span:first-child { color: rgba(255,255,255,.7); }
+.r5-play { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--acc); color: #fff; }
+.r5-pulse.solid .r5-play { background: #fff; color: var(--acc-deep); }
+.r5-pulse.deep .r5-play { background: var(--acc-edge); color: #1C1A1B; }
+.r5-play svg { width: 18px; height: 18px; }
+
+/* insight, ring, progress rows */
+.r5-ih { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.r5-ih .b-gl { width: 24px; height: 24px; }
+.r5-ih b { font: 600 18px var(--sans); letter-spacing: -.01em; }
+.r5-panel { padding: 18px 20px; border-radius: calc(var(--br) * .75); background: rgba(28,26,27,.045); }
+.r5-panel small { display: block; color: var(--mute); font: 600 13px var(--sans); }
+.r5-panel p { margin: 6px 0 0; font: 500 20px/1.32 var(--sans); letter-spacing: -.015em; }
+.r5-panel.row { display: flex; align-items: center; gap: 16px; }
+.r5-panel.row p { margin: 0; flex: 1; font-size: 16px; }
+.r5-split { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: auto; padding-top: 18px; }
+.r5-split div { padding: 0 14px; border-left: 1px solid rgba(28,26,27,.09); }
+.r5-split div:first-child { padding-left: 0; border-left: 0; }
+.r5-split small { display: block; color: var(--mute); font: 600 13px var(--sans); }
+.r5-split b { font: 300 44px/1.1 var(--display); }
+.r5-ring { position: relative; width: 92px; height: 92px; flex: none; }
+.r5-ring svg { width: 100%; height: 100%; }
+.r5-ring .arc { stroke-dashoffset: var(--L); transition: stroke-dashoffset 1400ms var(--rise) 400ms; }
+.in .r5-ring .arc { stroke-dashoffset: 0; }
+.r5-ring b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 18px var(--sans); }
+.r5-center { margin-top: auto; padding-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.r5-center b { font: 300 84px/.9 var(--display); }
+.r5-center small { color: var(--mute); font: 500 16px var(--sans); }
+.r5-center .b-pill { margin-top: 14px; }
+.r5-prows { list-style: none; margin: 0; padding: 0; }
+.r5-prows li { display: flex; align-items: center; gap: 14px; height: 68px; border-top: 1px solid rgba(28,26,27,.06); }
+.r5-prows li:first-child { border-top: 0; }
+.r5-pn { display: flex; justify-content: space-between; align-items: baseline; }
+.r5-pn b { font: 600 16px var(--sans); }
+.r5-pn em { font-style: normal; color: var(--mute); font: 600 14px var(--sans); }
+.r5-pb { display: block; margin-top: 8px; height: 5px; border-radius: 3px; background: rgba(28,26,27,.07); overflow: hidden; }
+.r5-pb i { display: block; height: 100%; width: var(--w); background: var(--acc); border-radius: 3px; transform-origin: left; transform: scaleX(0); transition: transform 1100ms var(--rise) 400ms; }
+.in .r5-pb i { transform: none; }
+
+/* calendar */
+.r5-cal { position: relative; padding: 24px; border-radius: var(--br); }
+.surf-glass .r5-cal { background: linear-gradient(180deg, rgba(255,255,255,.86), rgba(255,255,255,.72)); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.surf-white .r5-cal { background: #fff; }
+.r5-calh b { font: 600 20px var(--sans); letter-spacing: -.015em; }
+.r5-calrow { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 16px; }
+.r5-calrow figure { position: relative; margin: 0; aspect-ratio: 4 / 5; border-radius: calc(var(--br) * .9); overflow: hidden; }
+.r5-calrow img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 700ms var(--rise); }
+.r5-calrow figure:hover img { transform: scale(1.05); }
+.r5-ic { position: absolute; left: 12px; top: 12px; width: 24px; height: 24px; color: #fff; filter: drop-shadow(0 1px 3px rgba(0,0,0,.4)); }
+.r5-ic svg { width: 24px; height: 24px; }
+.r5-date { position: absolute; right: 10px; top: 10px; padding: 6px 10px; border-radius: 12px; text-align: center; color: #fff; font: 600 13px/1.1 var(--sans); background: rgba(28,26,27,.28); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.r5-date b { display: block; font-size: 18px; }
+.span5 { grid-column: span 5; } .span7 { grid-column: span 7; }
+.r5-kpis > .b-tag, .r5-pulses > .b-tag, .r5-cal > .b-tag { z-index: 4; }
+
+@media (prefers-reduced-motion: reduce) { .r5-hero-ink, .r5-lf.wave i, .r5-lf.blob, .r5-lf.bar, .r5-glowcard::before { animation: none; } }
+@media (max-width: 1100px) { .span5, .span7 { grid-column: 1 / -1; } .r5-pulses, .r5-calrow { grid-template-columns: 1fr 1fr; } .r5-kc.big > b { font-size: 110px; } .r5-hero-top p { font-size: 30px; } }
+
+/* ---------- type weights (1 Nov, his note): the sans is a mix, not only bold. Light for the big statements,
+   regular for reading, medium for names and titles, bold only for the one fact a block is about ---------- */
+/* light (300): big statements and section titles */
+.r5-sh h2 { font-weight: 300; letter-spacing: -.035em; font-size: 52px; }
+.r5-hero-top p { font-weight: 300; font-size: 44px; letter-spacing: -.03em; }
+.b-say { font-weight: 600; }
+.b-say span { font-weight: 300; }
+.r5-calh b { font-weight: 300; font-size: 26px; }
+.b-tl { font-weight: 300; font-size: 24px; }
+.b-tl span { font-weight: 300; }
+.r5-panel p { font-weight: 300; font-size: 22px; }
+.b-dcard p { font-weight: 300; font-size: 21px; }
+/* the sentence: the facts in semibold ink, the words around them light and grey (set above) */
+/* regular (400): reading text, notes, labels */
+.r5-sh p, .r5-to > span:last-child, .r5-kc.big p, .b-mate small, .b-list small, .r5-hero-body small, .r5-panel small, .r5-split small, .r5-tip div,
+.b-step small, .r5-ph small, .r5-pf span:first-child, .r5-faces small, .r5-col span, .b-foot small, .b-big small, .r5-center small, .b-tbl, .b-tbl th, .b-week span, .r5-pn em { font-weight: 400; }
+.b-empty span, .b-note span, .b-check p { font-weight: 400; }
+/* medium (500): titles, names, steps, controls */
+.b-h h3, .r5-kh span, .b-list b, .b-mate b, .r5-pn b, .b-step b, .r5-ih b, .r5-ph b, .b-door b, .r5-tip b, .b-chips span, .b-pill, .b-addg span, .b-add header b, .b-check li, .r5-hero-body > b, .r5-calh b + *, .b-tabs b { font-weight: 500; }
+.b-h h3 span { font-weight: 300; }
+.r5-kc.big .r5-kh span { font-weight: 500; }
+/* bold (700): only the fact a block exists for, and small marks that must read at a glance */
+.b-empty b, .b-note b, .b-check h4 { font-weight: 700; }
+.r5-tag, .b-now, .b-kept, .r5-kh em, .r5-tip em, .r5-ring b { font-weight: 700; }
+.r5-tag { font-weight: 600; }
+.r5-kc.big p, .r5-kh, .r5-line { letter-spacing: 0; }
+.r5-date b { font-weight: 600; }
+/* light only from 32 px up; below that it reads too thin (Helvetica Neue Light most of all), so reading text is regular */
+.r5-panel p, .r5-panel.row p, .b-dcard p, .b-tl, .b-tl span, .r5-calh b, .b-h h3 span { font-weight: 400; }
+.r5-panel small { color: #6B6865; }
+
+/* ---------- the ink line system (1 Nov): one language for every chart, after the ink drawings.
+   Everything that is "all of it" is ink hatching (hairlines, 1 px, a slight hand wobble);
+   only the one value that matters takes the space's colour, like the one coloured region in each drawing.
+   Vertical hatching = amounts over time, horizontal hatching = amounts that build up, ticks = shares. ---------- */
+.marks-ink { --hatch: rgba(28,26,27,.34); --hatch-soft: rgba(28,26,27,.16); }
+.marks-ink .r5-col i, .marks-ink .r5-st i, .marks-ink .r5-pb, .marks-ink .r5-line, .marks-ink .r5-dots span { filter: url(#inkf); }
+
+/* bars: columns of vertical hairlines with an ink cap; the chosen day is hatched in colour */
+.marks-ink .r5-col i { border-radius: 0; background: repeating-linear-gradient(90deg, var(--hatch) 0 1px, transparent 1px 6px); box-shadow: none; border-top: 1.5px solid #1C1A1B; }
+.marks-ink .r5-col.sel i { background: repeating-linear-gradient(90deg, var(--acc-deep) 0 1.4px, transparent 1.4px 4px); box-shadow: none; border-top-color: var(--acc-deep); }
+.marks-ink .r5-col.sel i::before { width: 2px; margin-left: -1px; background: var(--acc-deep); }
+.marks-ink .r5-col.sel i::after { width: 18px; height: 18px; margin-left: -9px; top: -10px; background: #fff; box-shadow: 0 0 0 1.5px #1C1A1B; }
+.marks-ink .r5-glowcard::before { opacity: .55; }
+
+/* staircase: saved = loose horizontal hatching, read = dense hatching, only the latest day in colour */
+.marks-ink .r5-st { min-height: 16px; }
+.marks-ink .r5-st i { border-radius: 0; }
+.marks-ink .r5-st .pale { background: repeating-linear-gradient(180deg, var(--hatch-soft) 0 1px, transparent 1px 4px); }
+.marks-ink .r5-st .full { background: repeating-linear-gradient(180deg, var(--hatch) 0 1px, transparent 1px 2.6px); border-right: 1.5px solid #1C1A1B; }
+.marks-ink .r5-st:last-child .full { background: repeating-linear-gradient(180deg, var(--acc-deep) 0 1.2px, transparent 1.2px 2.6px); border-right-color: var(--acc-deep); }
+/* the faces become ink: an outline, two dots, a mouth; the last one is coloured */
+.marks-ink .r5-faces span { border-radius: 50%; width: 26px; height: 26px; --c: transparent; box-shadow: inset 0 0 0 1.5px #1C1A1B;
+  background: radial-gradient(circle at 36% 40%, #1C1A1B 0 1.6px, transparent 2px), radial-gradient(circle at 64% 40%, #1C1A1B 0 1.6px, transparent 2px), linear-gradient(#1C1A1B, #1C1A1B) 50% 68% / 40% 1.5px no-repeat; }
+.marks-ink .r5-faces .f1 { opacity: .55; }
+.marks-ink .r5-faces .f2 { box-shadow: inset 0 0 0 1.5px var(--acc-deep); background: radial-gradient(circle at 36% 40%, var(--acc-deep) 0 1.6px, transparent 2px), radial-gradient(circle at 64% 40%, var(--acc-deep) 0 1.6px, transparent 2px), radial-gradient(ellipse 30% 22% at 50% 62%, transparent 0 60%, var(--acc-deep) 64% 80%, transparent 84%) 50% 60% / 100% 100% no-repeat; }
+
+/* progress lines (KPI block, account rows, hero steps): a ticked ink track, the share drawn as one stroke in colour */
+.marks-ink .r5-line, .marks-ink .r5-pb { height: 9px; border-radius: 0; overflow: visible; background: repeating-linear-gradient(90deg, var(--hatch-soft) 0 1px, transparent 1px 7px) 0 0 / 100% 100%, linear-gradient(var(--hatch), var(--hatch)) 0 50% / 100% 1px no-repeat; }
+.marks-ink .r5-line i, .marks-ink .r5-pb i { height: 2.5px; margin-top: 3.25px; border-radius: 2px; background: var(--acc-deep); }
+.marks-ink .r5-dots span { height: 1px; margin-top: 0; background: #1C1A1B; opacity: .5; }
+.marks-ink .r5-dots span::after { height: 2.5px; top: -.75px; background: var(--acc-deep); }
+.marks-ink .r5-dots i { width: 20px; height: 20px; background: #fff; box-shadow: inset 0 0 0 1.5px #1C1A1B; }
+.marks-ink .r5-dots i.on { background: var(--acc-deep); box-shadow: inset 0 0 0 1.5px var(--acc-deep), 0 0 0 4px #fff; }
+
+/* ring: sixty ink ticks, the share as a coloured stroke over them */
+.marks-ink .r5-ring circle:first-child { stroke: var(--hatch); stroke-width: 9; stroke-dasharray: 1 3.8; }
+.marks-ink .r5-ring .arc { stroke: var(--acc-deep); stroke-width: 3; }
+
+/* line fields: the cream one is ink on paper, the other two keep their mood */
+.marks-ink .r5-pulse.cream { color: #1C1A1B; }
+.marks-ink .r5-pulse.cream .r5-lf.wave i:nth-child(7n + 3) { background: linear-gradient(180deg, transparent, var(--acc-deep) 30% 70%, transparent); }
+
+/* ---------- gradients in round 5 (1 Nov, approved on gradients2.html) ----------
+   One hue per space. Fields for surfaces, recipes for marks: Full once a page (the hero), Dark for words and the ring,
+   Middle trio for chart highlights, Airy duo for outlined buttons, Light for running edges, Deep duo for underlines and
+   progress. Flat colour stays only on the corner drawing. */
+/* the page: Paper field, quiet; sections sit on it */
+.field.space { background: var(--f-paper); }
+/* the one big moment: the hero's head is Full, deep at the words, light where the drawing stands */
+.r5-hero-top { background: linear-gradient(125deg, var(--g4) 0%, var(--g3) 38%, var(--g2) 68%, var(--g1) 100%); }
+.r5-hero-ink { filter: var(--hero-ink, brightness(0) invert(1)); opacity: .92; mix-blend-mode: normal; }
+.r5-hero-sun { background: radial-gradient(circle, var(--g0), transparent 68%); opacity: .7; }
+/* the page title: Dark, one headline a page */
+.head h1 { background: linear-gradient(90deg, var(--g4), var(--g3) 55%, var(--g2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* hero status: words in Dark, one phrase underlined with Deep duo */
+.r5-hero-body > b { background: linear-gradient(90deg, var(--deepduo)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.r5-to .r5-tag { background: var(--f-blush); color: var(--g4); }
+.r5-dots span::after, .marks-ink .r5-dots span::after { background: linear-gradient(90deg, var(--dark)); }
+.r5-dots i.on, .marks-ink .r5-dots i.on { background: linear-gradient(135deg, var(--dark)); box-shadow: 0 0 0 4px #fff; }
+/* KPI: progress lines Deep duo, the delta mark Light */
+.r5-line i, .marks-ink .r5-line i, .r5-pb i, .marks-ink .r5-pb i { background: linear-gradient(90deg, var(--deepduo)); }
+.r5-up { background: linear-gradient(135deg, var(--light)); color: var(--g4); }
+.r5-kh em { background: linear-gradient(90deg, var(--deepduo)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.r5-kh em .r5-up { -webkit-background-clip: border-box; background-clip: border-box; }
+/* the chosen bar and the latest stair: Middle trio, through the ink hatching */
+.r5-col.sel i { background-image: linear-gradient(180deg, var(--trio)); }
+.marks-ink .r5-col.sel i { background: linear-gradient(180deg, var(--trio)); -webkit-mask: repeating-linear-gradient(90deg, #000 0 1.6px, transparent 1.6px 4.2px); mask: repeating-linear-gradient(90deg, #000 0 1.6px, transparent 1.6px 4.2px); }
+.marks-ink .r5-col.sel i::before { background: var(--g3); }
+.marks-ink .r5-st:last-child .full { background: linear-gradient(90deg, var(--trio)); -webkit-mask: repeating-linear-gradient(180deg, #000 0 1.3px, transparent 1.3px 2.6px); mask: repeating-linear-gradient(180deg, #000 0 1.3px, transparent 1.3px 2.6px); border-right-color: var(--g3); }
+.r5-col.sel span { color: var(--g3); }
+.r5-glowcard::before { background: radial-gradient(closest-side, var(--g1), transparent); }
+/* the ring: Dark */
+.r5-ring .arc, .marks-ink .r5-ring .arc { stroke: url(#gDark); }
+/* buttons: the main action is outlined with Airy duo, the word stays ink */
+.b-pill.solid { color: var(--ink); border: 1.5px solid transparent; background: linear-gradient(#fff, #fff) padding-box, linear-gradient(90deg, var(--airy)) border-box; }
+.b-pill.solid svg { color: var(--g3); }
+.r5-dotpill i { background: linear-gradient(135deg, var(--dark)); }
+.b-step.now { box-shadow: 0 10px 26px rgba(28,26,27,.08); border: 2px solid transparent; background: linear-gradient(#fff, #fff) padding-box, conic-gradient(from var(--run), var(--g0), var(--g1), var(--g2), var(--g1), var(--g0)) border-box; animation: run 3.2s linear infinite; }
+.b-now { background: var(--f-blush); color: var(--g4); }
+/* line fields: Mist, Base and Night */
+.r5-pulse.cream { background: var(--f-mist); color: var(--g3); }
+.marks-ink .r5-pulse.cream { color: var(--g4); }
+.r5-pulse.solid { background: var(--f-base); }
+.r5-pulse.deep { background: var(--f-night); color: var(--g1); }
+.r5-play { background: linear-gradient(135deg, var(--dark)); }
+.r5-pulse.deep .r5-play { background: linear-gradient(135deg, var(--light)); color: var(--g4); }
+/* small marks that were flat: avatars, chips, door here, glyph boxes, the checklist card, the deck */
+.b-av { background-image: linear-gradient(135deg, rgba(255,255,255,.18), rgba(0,0,0,.18)); }
+.b-chips span.on, .b-st.done { background: var(--f-blush); color: var(--g4); }
+.b-door.here, .b-glb, .b-mate, .r5-ok, .b-ok, .b-zz { background: var(--f-mist); }
+.b-check { background: var(--f-blush); }
+.b-check p, .b-door small { color: var(--g4); }
+.b-check li.now { color: var(--g4); box-shadow: 0 0 0 2px var(--g1); }
+.b-dcard { background: var(--f-blush); } .b-deck > i { background: var(--f-mist); }
+.b-dcard small { color: var(--g4); }
+.b-thumbs figure.kept { box-shadow: 0 0 0 3px var(--g2); }
+@media (prefers-reduced-motion: reduce) { .b-step.now { animation: none; } }
+
+/* ---------- gallery charts in round 5 (r5charts.js): structure from charts.html, colour from the recipes ---------- */
+.r5ch { margin-top: auto; padding-top: 14px; }
+.r5ch svg.ch { display: block; width: 100%; height: auto; overflow: visible; }
+.r5ch svg text { font-family: var(--sans); }
+.r5ch .big { font: 300 88px/.9 var(--display); letter-spacing: -.03em; background: linear-gradient(180deg, var(--dark)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.r5ch .q { color: var(--mute); font-size: 14px; }
+.r5ch .draw { stroke-dasharray: var(--len, 1000); stroke-dashoffset: var(--len, 1000); animation: r5draw 1.4s var(--rise) forwards; animation-delay: var(--dl, 0s); }
+.r5ch .pop { transform-box: fill-box; transform-origin: center; animation: r5pop .6s cubic-bezier(.34,1.56,.64,1) both; animation-delay: var(--dl, 0s); }
+.r5ch .grow { transform-box: fill-box; transform-origin: bottom; animation: r5grow .9s var(--rise) both; animation-delay: var(--dl, 0s); }
+.r5ch .growx { transform-box: fill-box; transform-origin: left; animation: r5growx .9s var(--rise) both; animation-delay: var(--dl, 0s); }
+/* the charts draw themselves only once their card has risen into view */
+.b-card:not(.in) .r5ch * { animation-play-state: paused; }
+.r5-chart { min-height: 320px; }
+@media (prefers-reduced-motion: reduce) { .r5ch .draw, .r5ch .pop, .r5ch .grow, .r5ch .growx { animation: none; stroke-dashoffset: 0; } }
+.r5ch svg.ch { max-width: 600px; margin: 0 auto; }
+
+/* ---------- Atlas (1 Nov, his slides): all seven colours, only in gradients and shaders ----------
+   The UI is neutral (paper, greys, ink). The spectrum appears in two ways: as thin lines (a button's edge, the title
+   rule, progress lines, the step line) and as shaders (the hero's striped ovals, Atlas's own field, the ovals card). */
+.space-atlas { --specline: linear-gradient(90deg, #C9A46A, #FFD81F 16%, #FF2A2A 32%, #FF4CB5 46%, #3D1CFF 60%, #3DDCFF 74%, #1FEA6E 86%, #B7C9A0); }
+.space-atlas .field.vetto { background: var(--f-paper); }
+.space-atlas .field.vetto > * { display: none; }
+/* the title: ink, with one spectrum rule under the head, like the tab underline */
+.space-atlas .head h1 { background: none; color: #1C1A1B; -webkit-background-clip: border-box; background-clip: border-box; }
+.space-atlas .head { border-bottom: 0; position: relative; }
+.space-atlas .head::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: -1px; height: 3px; border-radius: 2px; background: var(--specline); }
+/* the hero: a light ground with the striped ovals; the words in ink, on the clear middle */
+.space-atlas .r5-hero-top { background: #F2F2F2; display: flex; align-items: center; justify-content: center; text-align: center; }
+.space-atlas .r5-hero-top p { position: relative; z-index: 2; max-width: 80%; color: #1C1A1B; font: 300 40px/1.1 var(--display); letter-spacing: -.02em; }
+.space-atlas .r5-hero-ink, .space-atlas .r5-hero-sun, .space-atlas .r5-spec { display: none; }
+.r5-shader { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+.r5-shader i { position: absolute; border-radius: 50%; background: repeating-linear-gradient(var(--deg), var(--c) 0 9px, color-mix(in srgb, var(--c) 30%, transparent) 9px 15px, transparent 15px 20px);
+  -webkit-mask: radial-gradient(closest-side, #000 72%, transparent 100%); mask: radial-gradient(closest-side, #000 72%, transparent 100%); opacity: .88; filter: blur(.6px);
+  animation: drift5 14s ease-in-out infinite alternate; }
+.r5-shader i:nth-child(2n) { animation-duration: 18s; animation-direction: alternate-reverse; }
+/* a clear middle so the words read, and grain over all, like the slide */
+.r5-shader::before { content: ""; position: absolute; inset: 0; z-index: 1; background: radial-gradient(42% 46% at 50% 50%, #F2F2F2 30%, rgba(242,242,242,.75) 55%, transparent 80%); }
+.r5-shader::after { content: ""; position: absolute; inset: 0; z-index: 2; opacity: .35; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+.r5-shader.small i { background: repeating-linear-gradient(var(--deg), var(--c) 0 5px, color-mix(in srgb, var(--c) 30%, transparent) 5px 9px, transparent 9px 12px); }
+.r5-shader.small::before { background: radial-gradient(40% 40% at 50% 50%, rgba(242,242,242,.6), transparent 80%); }
+/* the hero's step line: the line is the spectrum, the done steps take its colours in order */
+
+
+.space-atlas .r5-hero-body > b { background: none; color: #1C1A1B; -webkit-background-clip: border-box; background-clip: border-box; }
+.space-atlas .r5-to .r5-tag { background: #EFEEEB; color: #1C1A1B; }
+/* thin spectrum lines: KPI lines, account progress */
+.space-atlas .r5-line i, .space-atlas .marks-ink .r5-line i, .space-atlas .r5-pb i { background: var(--specline); background-size: 300px 100%; }
+.space-atlas .r5-kh em { background: none; color: #1C1A1B; -webkit-background-clip: border-box; background-clip: border-box; }
+.space-atlas .r5-up { background: #EFEEEB; color: #1C1A1B; }
+/* buttons: the main action has a thin spectrum edge, like "Open the queue" */
+.space-atlas .b-pill.solid { border: 1.5px solid transparent; background: linear-gradient(#fff, #fff) padding-box, var(--specline) border-box; color: #1C1A1B; }
+.space-atlas .b-pill.solid svg { color: #1C1A1B; }
+.space-atlas .b-step.now { background: linear-gradient(#fff, #fff) padding-box, conic-gradient(from var(--run), #FF2A2A, #FF9F45, #FFD81F, #1FEA6E, #3DDCFF, #3D1CFF, #FF4CB5, #FF2A2A) border-box; }
+.space-atlas .b-now { background: #EFEEEB; color: #1C1A1B; }
+/* line fields: the wave bars run through the colours in order; Atlas's own card is a small shader; Numbers is the solid ovals */
+.space-atlas .r5-pulse.cream { background: #F4F3F1; }
+.space-atlas .r5-lf.wave i { background: linear-gradient(180deg, transparent, var(--sc) 30% 70%, transparent); }
+.space-atlas .r5-pulse.solid { position: relative; background: #F2F2F2; color: #1C1A1B; overflow: hidden; }
+.space-atlas .r5-pulse.solid .r5-lf { opacity: 0; }
+.space-atlas .r5-pulse.solid .r5-ph b, .space-atlas .r5-pulse.solid .r5-pf span:first-child { color: #1C1A1B; position: relative; z-index: 3; }
+.space-atlas .r5-pulse.solid .r5-ph small { color: rgba(28,26,27,.5); position: relative; z-index: 3; }
+.space-atlas .r5-pulse.solid .r5-pf { position: relative; z-index: 3; }
+.space-atlas .r5-pulse.solid .r5-play, .space-atlas .r5-pulse.cream .r5-play { background: #1C1A1B; color: #fff; }
+.space-atlas .r5-pulse.deep { position: relative; background: #F2F2F2; color: rgba(28,26,27,.12); }
+.space-atlas .r5-pulse.deep .r5-lf { opacity: 0; }
+.space-atlas .r5-pulse.deep .r5-ph b, .space-atlas .r5-pulse.deep .r5-pf span:first-child { color: #1C1A1B; }
+.space-atlas .r5-pulse.deep .r5-ph small { color: rgba(28,26,27,.5); }
+.space-atlas .r5-pulse.deep .r5-play { background: #1C1A1B; color: #fff; }
+.r5-ovals { position: absolute; left: 8%; right: 8%; top: 24%; bottom: 24%; pointer-events: none; z-index: 1; }
+.r5-ovals i { position: absolute; top: 0; bottom: 0; width: 22%; left: calc(var(--j) * 13%); border-radius: 50%; background: var(--c); animation: oval5 4s ease-in-out infinite alternate; animation-delay: calc(var(--j) * -.35s); }
+.space-atlas .r5-pulse.deep .r5-ph, .space-atlas .r5-pulse.deep .r5-pf { position: relative; z-index: 2; }
+/* small marks: neutral; the spectrum is not spread on them */
+.space-atlas .b-check, .space-atlas .b-dcard, .space-atlas .b-chips span.on, .space-atlas .b-st.done { background: #EFEEEB; color: #1C1A1B; }
+.space-atlas .b-check p, .space-atlas .b-dcard small, .space-atlas .b-door small, .space-atlas .b-check li.now { color: #1C1A1B; }
+.space-atlas .b-check li.now { box-shadow: 0 0 0 1.5px #1C1A1B; }
+.space-atlas .r5-ch .big, .space-atlas .r5ch .big { background: none; color: #1C1A1B; -webkit-background-clip: border-box; background-clip: border-box; }
+@media (prefers-reduced-motion: reduce) { .r5-shader i, .r5-ovals i { animation: none; } }
+.space-atlas .r5-pulse.solid .r5-ph, .space-atlas .r5-pulse.solid .r5-pf span:first-child { text-shadow: 0 0 10px #F2F2F2, 0 0 4px #F2F2F2; }
+
+/* ---------- one paint per element, colour that flows (1 Nov, his notes) ----------
+   Atlas's step line: each dot is one flat colour taken from the spectrum at its place; the line between two done dots
+   runs from the first dot's colour to the next one's, so the colour continues; what is not done stays a grey hairline. */
+:scope.space-atlas .r5-dots span { background: rgba(28,26,27,.14); height: 2px; margin-top: -1px; opacity: 1; filter: none; }
+:scope.space-atlas .r5-dots span::after { background: var(--seg); background-size: var(--bs) 100%; height: 2px; top: 0; }
+.space-atlas .r5-dots i { background: #fff; box-shadow: inset 0 0 0 1.5px rgba(28,26,27,.35); }
+.space-atlas .r5-dots i.on { background: var(--c); box-shadow: none; }
+/* small words are one solid tone, never a gradient: the hero status in the deep stop, KPI deltas in ink */
+.r5-hero-body > b { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--g4); }
+.r5-kh em { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--ink); }
+/* progress lines on Atlas: the track carries the whole spectrum, the share reveals it from the left, one paint */
+.space-atlas .r5-line, .space-atlas .r5-pb { position: relative; overflow: hidden; background: rgba(28,26,27,.1); }
+.space-atlas .r5-line i, .space-atlas .r5-pb i { background: transparent !important; position: relative; height: 100%; margin: 0; }
+.space-atlas .r5-line i::before, .space-atlas .r5-pb i::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--track, 400px); background: linear-gradient(90deg, #FF2A2A, #FF9F45, #FFD81F, #1FEA6E, #3DDCFF, #3D1CFF, #FF4CB5); }
+.space-atlas .r5-line i { overflow: hidden; } .space-atlas .r5-pb i { overflow: hidden; }
+
+/* Atlas's own shaders: the contour map (hero, Atlas card) and the hairline waves (Numbers). Rings draw in one after another. */
+.space-atlas .r5-hero-top { justify-content: flex-start; text-align: left; }
+.space-atlas .r5-hero-top p { max-width: 46%; font-size: 36px; }
+.r5-map { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.r5-ring { stroke-dasharray: 2000; stroke-dashoffset: 2000; animation: ringdraw 2.2s cubic-bezier(.16,1,.3,1) forwards, ringturn 40s linear infinite; animation-delay: calc(var(--i) * 70ms), 0s; transform-box: view-box; transform-origin: 70% 57%; }
+.r5-map.small .r5-ring { transform-origin: 50% 50%; }
+.r5-ring:nth-child(2n) { animation-direction: normal, reverse; }
+.space-atlas .r5-pulse.solid .r5-ph, .space-atlas .r5-pulse.solid .r5-pf span:first-child { text-shadow: none; }
+.space-atlas .r5-pulse.solid .r5-ph, .space-atlas .r5-pulse.solid .r5-pf { background: none; }
+.r5-waves { position: absolute; left: 0; right: 0; top: 22%; height: 52%; width: 100%; z-index: 1; }
+.r5-wave { stroke-dasharray: 600; stroke-dashoffset: 600; animation: ringdraw 1.8s cubic-bezier(.16,1,.3,1) forwards; animation-delay: calc(var(--i) * 50ms); }
+.r5-shader, .r5-ovals { display: none; }
+@media (prefers-reduced-motion: reduce) { .r5-ring, .r5-wave { animation: none; stroke-dashoffset: 0; } }
+:scope.space-atlas .r5-pulse.cream .r5-lf.wave i { background: linear-gradient(180deg, transparent, var(--sc) 30% 70%, transparent); }
+
+}

@@ -56,10 +56,11 @@ test('the hub and the six spaces, with their names; the old addresses, and a sho
       assert.ok(!header(t).includes(old), `the bar no longer has ${old}`);
     }
   }
-  for (const [short, home] of [['/core', '/brand'], ['/lens', '/radar'], ['/studio', '/ideas'], ['/signal', '/to-post/posted'], ['/stage', '/campaigns'], ['/atlas', '/to-post/accounts']]) {
+  // the short address of each space is its round 16 dashboard (rebrand stage 0b, routes/dashboards.js)
+  for (const short of ['/core', '/lens', '/studio', '/signal', '/stage', '/atlas']) {
     const r = await fetch(base + short, { redirect: 'manual', headers: { cookie: admin } });
-    assert.equal(r.status, 302, short);
-    assert.equal(r.headers.get('location'), home, `${short} opens ${home}`);
+    assert.equal(r.status, 200, short);
+    assert.match(await r.text(), new RegExp(`<div id="r16"[^>]*data-space="${short.slice(1)}"`), `${short} draws its dashboard`);
   }
 });
 
