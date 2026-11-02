@@ -110,7 +110,8 @@ function goalCard(g) {
   <div popover id="tip-goal" class="fb-tip">${g.kind === 'vouchers' ? `Vouchers used, counted from ${from}` : `Counted from ${from}`}, from the numbers typed on Downloads. The line marks where we should be today.</div>`;
 }
 
-core.get('/', requireUser, async (req, res) => {
+// The old Now page; / is the Hub's dashboard since rebrand stage 0b (routes/dashboards.js).
+core.get('/now', requireUser, async (req, res) => {
   const admin = req.user.role === 'admin';
   const now = new Date();
   const f = await contentFlow();
@@ -241,10 +242,6 @@ function accountCard(a) {
     ${pieces.length ? html`<ul class="small">${pieces.map(pieceLine)}</ul>` : html`<p class="small muted">Nothing sent to this account yet.</p>`}
   </section>`;
 }
-
-// A short address for each space (rebrand stage 3, 2 Nov 2026): it opens the space's first page. No old address changed.
-const SPACE_HOME = { core: '/brand', lens: '/radar', studio: '/ideas', signal: '/to-post/posted', stage: '/campaigns', atlas: '/to-post/accounts' };
-for (const [space, home] of Object.entries(SPACE_HOME)) core.get(`/${space}`, (req, res) => res.redirect(302, home));
 
 core.get('/connect', requireUser, (req, res) => {
   const list = tiktok.accounts();

@@ -1,0 +1,88 @@
+// The live data of the round 16 dashboards (rebrand stage 0b, 2 Nov 2026). It builds the same shape as the prototype's
+// window.VETTO_DATA (creative/brand-book/round16/data.js) from the live database, so the seven space files
+// (public/r16/spaces/*.js) draw real numbers. A value the engine does not hold is zero or empty, never a sample: the
+// blocks say zero as zero. Read by GET /r16/data.json (routes/dashboards.js), signed-in only.
+import { one, all, run, today } from './db.js';
+import { GOALS, goalKind } from './next.js';
+
+const safe = (f, d) => { try { return f(); } catch { return d; } };
+const day = v => (v ? String(v).slice(0, 10) : null);
+
+// every table and its row count (the spaces read a few of them: brand_rules, precedents, kb_notes, board_*…)
+function tables() {
+  const names = all("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map(r => r.name);
+  return Object.fromEntries(names.map(n => [n, safe(() => one(`SELECT COUNT(*) AS n FROM "${n.replace(/"/g, '')}"`).n, 0)]));
+}
+
+// The day before today that this person last opened a dashboard ("since you were here"), kept in settings.
+function lastSeen(userId, now) {
+  const key = `r16:seen:${userId}`, t = today(now);
+  const v = safe(() => JSON.parse(one('SELECT value FROM settings WHERE key = ?', key)?.value || 'null'), null) || {};
+  if (v.day !== t) safe(() => run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, JSON.stringify({ day: t, prev: v.day || null })));
+  return (v.day !== t ? v.day : v.prev) || t;
+}
+
+export function liveData({ user = null, now = new Date() } = {}) {
+  const T = tables();
+  const has = n => T[n] !== undefined;
+  const q = (sql, d = [], ...p) => safe(() => all(sql, ...p), d);
+  const n1 = (sql, ...p) => safe(() => Number(one(sql, ...p)?.n) || 0, 0);
+
+  // Lens: the saves (archived ones apart), their topics, the latest ones
+  const saves = has('radar_items') ? n1('SELECT COUNT(*) AS n FROM radar_items WHERE archived_at IS NULL') : 0;
+  const archived = has('radar_items') ? n1('SELECT COUNT(*) AS n FROM radar_items WHERE archived_at IS NOT NULL') : 0;
+  const radar = {
+    saves, archived,
+    last: has('radar_items') ? day(safe(() => one('SELECT MAX(created_at) AS d FROM radar_items')?.d, null)) : null,
+    topics: q(`SELECT territory AS t, COUNT(*) AS n FROM radar_items WHERE archived_at IS NULL AND territory IS NOT NULL AND territory NOT IN ('', 'Other')
+      GROUP BY territory ORDER BY n DESC, territory LIMIT 12`).map(r => [r.t, r.n]),
+    recent: q(`SELECT author_name, territory, created_at FROM radar_items WHERE archived_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 8`)
+      .map(r => ({ author: r.author_name || 'unknown', topic: r.territory || 'Other', day: day(r.created_at) })),
+  };
+
+  // Studio: the board's units by stage, the live batches, the productions
+  const units = { idea: 0, scripted: 0, made: 0, posted: 0 };
+  q(`SELECT u.status AS s, COUNT(*) AS n FROM board_units u JOIN board_batches b ON b.id = u.batch_id WHERE b.deleted_at IS NULL GROUP BY u.status`)
+    .forEach(r => { if (r.s in units) units[r.s] = r.n; });
+  const batches = q('SELECT id, account_id, letter, level, subject FROM board_batches WHERE deleted_at IS NULL ORDER BY id')
+    .map(b => ({ id: b.id, account: b.account_id, letter: b.letter, level: b.level, subject: b.subject }));
+  const status = {};
+  q('SELECT status AS s, COUNT(*) AS n FROM productions GROUP BY status').forEach(r => { status[r.s] = r.n; });
+  const productions = {
+    all: Object.values(status).reduce((a, n) => a + n, 0), status,
+    recent: q('SELECT id, title, status FROM productions ORDER BY id DESC LIMIT 8').map(p => ({ id: p.id, title: p.title || `Production #${p.id}`, status: p.status })),
+  };
+
+  // Core: the proposals that wait for a decision
+  const proposals = q(`SELECT id, section, text FROM brand_proposals WHERE status = 'pending' ORDER BY id`);
+
+  // Atlas: the accounts the pieces are posted on
+  const accounts = q('SELECT id, name, platform, handle, daily_target FROM social_accounts WHERE archived_at IS NULL ORDER BY position IS NULL, position, id');
+
+  // Signal: what was measured, the downloads typed, the goal
+  const kind = goalKind(), g = GOALS[kind] || GOALS.downloads;
+  const dl = has('daily_downloads') ? safe(() => one('SELECT COUNT(*) AS rows, SUM(downloads) AS n FROM daily_downloads WHERE day BETWEEN ? AND ?', g.from, g.until), null) : null;
+  const metrics = {
+    postsMeasured: has('metric_snapshots') ? n1('SELECT COUNT(DISTINCT production_id) AS n FROM metric_snapshots WHERE production_id IS NOT NULL') : 0,
+    downloads: dl && dl.rows ? Number(dl.n) || 0 : null,
+    goal: g.target, goalDay: g.until,
+  };
+
+  const paidOn = safe(() => JSON.parse(one("SELECT value FROM settings WHERE key = 'paid_measurement'")?.value || '{}').on === true, false);
+
+  return {
+    asOf: today(now),
+    lastSeen: user ? lastSeen(user.id, now) : today(now),
+    people: q('SELECT name FROM users ORDER BY id').map(r => r.name),
+    me: user ? user.name : null,
+    radar, units, batches, productions, proposals, accounts, metrics,
+    campaigns: has('campaigns') ? n1('SELECT COUNT(*) AS n FROM campaigns WHERE archived_at IS NULL') : 0,
+    // the latest saves' covers (routes/radar.js /radar/:id/cover), for the fan and the thumbs
+    thumbs: q('SELECT id FROM radar_items WHERE archived_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 6').map(r => `/radar/${r.id}/cover`),
+    savesByDay: q('SELECT date(created_at) AS d, COUNT(*) AS n FROM radar_items WHERE created_at IS NOT NULL GROUP BY d ORDER BY d').map(r => [r.d, r.n]),
+    postedOn: q(`SELECT u.posted_on AS d FROM board_units u JOIN board_batches b ON b.id = u.batch_id WHERE b.deleted_at IS NULL AND u.status = 'posted' AND u.posted_on IS NOT NULL ORDER BY u.posted_on`).map(r => day(r.d)),
+    prodByDay: q('SELECT date(created_at) AS d, COUNT(*) AS n FROM productions WHERE created_at IS NOT NULL GROUP BY d ORDER BY d').map(r => [r.d, r.n]),
+    paid: { on: paidOn, ads: [] },
+    tables: T,
+  };
+}

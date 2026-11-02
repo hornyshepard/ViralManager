@@ -1,0 +1,194 @@
+/* Scoped to the dashboard (#r16) for the engine (rebrand stage 0b): the prototype's rules never reach the engine's frame. */
+
+@keyframes oc-stretch { 40% { width: 34px; } }
+
+@keyframes oc-stretch-on { 40% { width: 34px; margin-left: -8px; } }
+
+
+/* the two pill materials: running gradient edge (white, ink words) and the Chromatic Button material (white words) */
+@property --ov-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+
+@keyframes ov-spin { to { --ov-a: 360deg; } }
+
+@keyframes al-draw { to { stroke-dashoffset: 0; } }
+
+@keyframes al-ink { to { fill-opacity: 1; stroke-opacity: 0; } }
+
+@keyframes al-ring { 0%, 70% { outline: 3px solid var(--g2, #F58A1F); outline-offset: 6px; } 100% { outline: 3px solid transparent; outline-offset: 6px; } }
+
+@keyframes al-up { from { opacity: 0; transform: translateY(8px); } }
+
+@keyframes al-reed { to { transform: none; } }
+
+@keyframes al-sheet { to { opacity: 1; transform: none; } }
+
+@keyframes al-fall { to { opacity: 1; transform: none; } }
+@scope (#r16) {
+/* Round 5 with the motion lab picks (1 Nov 2026): used by cards5.html?mode=now|alive, the two sides of cards7.html.
+   The snippets and controls below are shared with cards6.css (motion lab); the al-* rules place them in the bento. */
+/* "now" snippets, drawn the way round 5 draws them */
+.now-title { font: 300 clamp(64px, 7vw, 110px)/.9 var(--display); letter-spacing: -.035em; background: var(--g); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.now-hero { width: 100%; height: 100%; min-height: 200px; border-radius: 12px; background: var(--g); display: flex; align-items: flex-start; padding: 26px; }
+.now-hero p { margin: 0; color: #fff; font: 300 34px/1.12 var(--sans); letter-spacing: -.03em; }
+.live-hero-t { position: absolute; z-index: 2; left: 26px; top: 26px; margin: 0; color: #fff; font: 300 34px/1.12 var(--sans); letter-spacing: -.03em; pointer-events: none; }
+.live-hero-t.dark { color: var(--ink); }
+.live-stage .rd-host { position: absolute; inset: 0; }
+.now-svg { width: 100%; height: 100%; max-height: 240px; }
+.now-pill { display: inline-flex; align-items: center; height: 52px; padding: 0 26px; border-radius: 26px; font: 600 17px var(--sans); border: 1.5px solid transparent; background: linear-gradient(#fff, #fff) padding-box, var(--g) border-box; }
+.now-switch { display: flex; align-items: center; justify-content: space-between; width: 280px; padding: 14px 18px; border-radius: 12px; background: #F4F3F1; font-weight: 500; }
+.now-switch i { width: 56px; height: 30px; border-radius: 15px; background: var(--g2); position: relative; } .now-switch i::after { content: ""; position: absolute; right: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; }
+.now-slider { position: absolute; bottom: 28px; width: 280px; height: 6px; border-radius: 3px; background: #EAE7E2; } .now-slider i { display: block; height: 100%; border-radius: 3px; background: var(--g2); }
+.now-ask { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 22px 0 16px; border-radius: 24px; border: 1.5px solid rgba(28,26,27,.14); font: 600 16px var(--sans); }
+.now-ask svg { width: 20px; height: 20px; }
+.now-thumbs { display: flex; gap: 8px; padding: 12px; } .now-thumbs img { width: 18%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 10px; }
+.now-focus { position: relative; width: 70%; aspect-ratio: 4 / 5; max-height: 240px; border-radius: 12px; overflow: hidden; }
+.now-focus img { width: 100%; height: 100%; object-fit: cover; } .now-focus span { position: absolute; left: 12%; right: 12%; bottom: 12%; padding: 14px; border-radius: 12px; background: rgba(255,255,255,.4); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: #fff; font: 300 28px var(--sans); }
+.now-logo { display: flex; align-items: center; gap: 12px; } .now-logo img { width: 56px; } .now-logo b { font: 300 48px var(--display); } .now-logo span { font: 300 48px var(--sans); color: var(--mute); }
+.now-list { list-style: none; margin: 0; padding: 0 12px; width: 100%; } .now-list li { padding: 14px 4px; border-top: 1px solid rgba(28,26,27,.08); font-weight: 500; } .now-list li:first-child { border-top: 0; } .now-list em { font-style: normal; color: var(--mute); font-weight: 400; }
+.now-team { display: flex; align-items: center; gap: 10px; } .now-team .av, .demo .av { width: 44px; height: 44px; border-radius: 50%; color: #fff; display: grid; place-items: center; font-weight: 600; } .now-team b { font-weight: 500; font-size: 20px; margin-left: 8px; }
+/* the little board the cursors play on */
+.demo { position: relative; width: 100%; height: 100%; min-height: 260px; padding: 24px; }
+.demo-card { position: absolute; width: 44%; padding: 18px; border-radius: 14px; background: #fff; box-shadow: 0 8px 22px rgba(28,26,27,.08); font-weight: 500; }
+.demo-card.c1 { left: 6%; top: 14%; } .demo-card.c2 { left: 50%; top: 52%; }
+.demo-btns { position: absolute; left: 6%; bottom: 14%; display: flex; gap: 8px; }
+.demo-btns span { padding: 10px 18px; border-radius: 20px; border: 1.5px solid rgba(28,26,27,.16); background: #fff; font-weight: 600; }
+.rd-inner { width: 100%; height: 100%; }
+/* soap film needs something behind it to bend: the space ramp, soft */
+/* the cursor scene fills its stage */
+.now-hero.atlas { position: relative; background: #F2F2F2; } .now-hero.atlas svg { position: absolute; inset: 0; width: 100%; height: 100%; } .now-hero.atlas p { position: relative; color: #1C1A1B; font: 300 30px/1.1 "Koh Santepheap", serif; max-width: 50%; }
+
+/* row 04: our type, centred on both axes (the component's own padding and line box pushed it down-right) */
+.chromatic-button.r6-btn { height: 56px; min-height: 56px; padding: 0 30px; font: 600 17px/1 var(--sans); letter-spacing: -.01em; }
+.r6-btn .chromatic-button-content, .r6-btn .rd-inner { display: flex; align-items: center; justify-content: center; line-height: 1; height: auto; width: auto; }
+
+/* row 05: our switch, slider and choice */
+.oc { display: flex; flex-direction: column; align-items: center; gap: 26px; width: 340px; max-width: 100%; }
+.oc-sw { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 12px 12px 12px 20px; border: 0; border-radius: 16px; background: #fff; font: 500 16px var(--sans); color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px rgba(28,26,27,.06); }
+.oc-track { position: relative; width: 58px; height: 32px; border-radius: 16px; background: #E6E3DE; overflow: hidden; }
+.oc-track::before { content: ""; position: absolute; inset: 0; background: var(--oc-on); opacity: 0; transition: opacity .35s ease; }
+.oc-sw.on .oc-track::before { opacity: 1; }
+.oc-track i { position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 13px; background: #fff; box-shadow: 0 2px 6px rgba(28,26,27,.18); transition: transform .5s cubic-bezier(.34,1.56,.64,1); }
+.oc-sw.on .oc-track i { transform: translateX(26px); }
+.oc-sw.moving .oc-track i { animation: oc-stretch .4s ease; }
+.oc-sw.on.moving .oc-track i { animation-name: oc-stretch-on; }
+.oc-sl { width: 100%; }
+.oc-sl-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; font-weight: 500; }
+.oc-sl-h b { font: 300 28px/1 var(--display); letter-spacing: -.02em; }
+.oc-rail { --v: .33; position: relative; height: 10px; border-radius: 5px; background: #E6E3DE; cursor: pointer; touch-action: none; outline: none; }
+.oc-fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--v) * 100%); border-radius: 5px; background: var(--oc-fill); background-size: 340px 100%; }
+.oc-thumb { position: absolute; top: 50%; left: calc(var(--v) * 100%); width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(28,26,27,.2); transition: scale .2s ease; }
+.oc-rail.snap .oc-fill { transition: width .45s cubic-bezier(.34,1.56,.64,1); } .oc-rail.snap .oc-thumb { transition: left .45s cubic-bezier(.34,1.56,.64,1), scale .2s ease; }
+.oc-rail.grab .oc-thumb, .oc-rail:focus-visible .oc-thumb { scale: 1.25; }
+.oc-steps { display: flex; justify-content: space-between; margin-top: 12px; font-size: 13px; color: var(--mute); }
+.oc-steps span { transition: color .2s; } .oc-steps span.past { color: var(--ink); } .oc-steps span.past:last-of-type, .oc-steps span.past:has(+ span:not(.past)) { font-weight: 700; }
+.oc-seg { --i: 0; position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 100%; padding: 4px; border-radius: 22px; background: #E9E6E1; }
+.oc-pick { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 18px; background: var(--oc-pick); box-shadow: 0 1px 3px rgba(28,26,27,.12); transform: translateX(calc(var(--i) * 100%)); transition: transform .45s cubic-bezier(.34,1.4,.64,1); }
+.oc-seg.atlas .oc-pick::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: 5px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, #FF2A2A, #FF9F45, #FFD81F, #1FEA6E, #3DDCFF, #3D1CFF, #FF4CB5); }
+.oc-seg button { position: relative; height: 40px; border: 0; background: none; font: 500 15px var(--sans); color: var(--ink); cursor: pointer; }
+.oc-seg button.on { font-weight: 700; }
+
+/* row 10: the vetoes pile */
+.ov { position: absolute; inset: 0; overflow: hidden; user-select: none; }
+.ov-hint { position: absolute; left: 16px; top: 14px; font-size: 13px; color: var(--mute); }
+.ov-again { position: absolute; right: 12px; top: 10px; z-index: 5; height: 30px; padding: 0 14px; border: 0; border-radius: 15px; background: #fff; font: 600 13px var(--sans); color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px rgba(28,26,27,.1); }
+.ov-pill { position: absolute; left: 0; top: 0; display: flex; align-items: center; justify-content: center; height: 44px; padding: 0 20px; border-radius: 22px; white-space: nowrap; color: var(--ink); cursor: grab; will-change: transform; transform: translate(-999px, -999px); box-shadow: 0 1px 2px rgba(28,26,27,.08), 0 6px 14px rgba(28,26,27,.06); }
+.ov-pill p { margin: 0; display: flex; align-items: center; gap: 8px; font: 400 15px/1 var(--sans); padding-top: 1px; }
+.ov-pill b { font-weight: 700; } .ov-pill span { opacity: .72; }
+.ov-pill.held { cursor: grabbing; box-shadow: 0 10px 24px rgba(28,26,27,.16); z-index: 4; }
+.ov-pill.stroke { border: 1.5px solid transparent; background: linear-gradient(#fff, #fff) padding-box, conic-gradient(from var(--ov-a), var(--run)) border-box; animation: ov-spin 5s linear infinite; }
+.ov-pill.chrome { padding: 0; background: none; box-shadow: 0 6px 16px rgba(28,26,27,.14); }
+.ov-chrome { color: #fff; cursor: inherit; }
+.ov-chrome .rd-inner { display: flex; align-items: center; justify-content: center; }
+.ov-chrome p { color: #fff; }
+@media (prefers-reduced-motion: reduce) { .ov-pill.stroke { animation: none; } }
+
+/* added blocks, the same in both versions so the two sides compare part by part */
+.al-host { position: relative; width: 100%; height: 100%; }
+.al-stage { position: relative; height: 300px; border-radius: 14px; overflow: hidden; background: #F7F6F4; display: flex; align-items: center; justify-content: center; }
+.al-stage > .al-host { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.al-stage .now-thumbs { width: 100%; } .al-stage .now-thumbs img { width: 19%; }
+.al-stage .now-focus { width: auto; height: 86%; }
+.al-choices .al-stage { background: #F7F6F4; }
+.al-terrain .al-stage { height: 260px; }
+.al-terrain .al-say { margin: 0 0 14px; font: 300 36px/1.1 var(--sans); letter-spacing: -.03em; color: var(--ink); }
+/* alive: the hero top carries the fluid (or Atlas's flowing map) behind its words */
+.al-bg { position: absolute; inset: 0; z-index: 0; }
+.alive .r5-hero-top > *:not(.al-bg) { position: relative; z-index: 2; }
+.alive .r5-hero-top .r5-map { display: none; }
+/* alive: the page title, drawn then inked */
+.alive .head h1.al-title { min-height: 1em; }
+/* alive: solid actions are the chromatic material, words white */
+.al-btn { display: inline-flex; }
+.al-btn .chromatic-button { height: 46px; min-height: 46px; padding: 0 20px; font: 600 16px/1 var(--sans); color: #fff; }
+.al-btn .chromatic-button-content, .al-btn .rd-inner { display: flex; align-items: center; justify-content: center; gap: 9px; }
+.al-btn svg { color: #fff !important; width: 18px; height: 18px; }
+/* alive: the big KPI on the chromatic material */
+.alive .r5-kc.big.al-chrome { position: relative; overflow: hidden; color: #fff; }
+.alive .r5-kc.big.al-chrome > *:not(.al-bg) { position: relative; z-index: 2; color: #fff !important; }
+.alive .r5-kc.big.al-chrome * { color: #fff !important; }
+.al-chrome .al-bg .chromatic-button { width: 100%; height: 100%; border-radius: 0; pointer-events: none; }
+/* Ask Vetto, floating: a plain pill now, the orb when alive */
+.al-ask { position: fixed; right: 24px; bottom: 24px; z-index: 60; display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 22px 0 8px; border-radius: 28px; background: #fff; box-shadow: 0 8px 26px rgba(28,26,27,.14); font: 600 16px var(--sans); color: var(--ink); cursor: pointer; }
+.al-ask.now { padding-left: 18px; }
+.al-ask .al-orb { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; }
+.al-ask svg { width: 20px; height: 20px; }
+/* welcome: the glass logo plays once over the page, then clears */
+.al-intro { position: fixed; inset: 0; z-index: 100; transition: opacity .7s ease; cursor: pointer; }
+.al-intro.out { opacity: 0; pointer-events: none; }
+/* the team scene over the proposal card */
+/* the drawing fights the moving fluid behind it (1 Nov): on the alive hero only the words stay */
+.alive .r5-hero-top .r5-hero-ink { display: none; }
+/* the title, drawn then inked (variant J of cards8, picked 1 Nov) */
+.alive .head h1.al-title { cursor: pointer; background: none; -webkit-text-fill-color: initial; }   /* round 5 clips a gradient to the letters; the SVG carries it now */
+.al-drawn { display: block; overflow: visible; }
+.al-drawn text { stroke-width: 1.4; stroke-dasharray: 700; stroke-dashoffset: 700; fill-opacity: 0; animation: al-draw 2.6s cubic-bezier(.5,0,.3,1) forwards, al-ink 1s 2s ease forwards; }
+@media (prefers-reduced-motion: reduce) { .al-drawn text { animation-duration: .01s; animation-delay: 0s; } }
+/* cards9 points at a part: one ring, then gone */
+.al-ring { animation: al-ring 2.4s ease forwards; }
+/* Ask Vetto in the alive dashboard (orb A + B, 1 Nov): one bar at the bottom, the status line over the question */
+.al-locus { left: 50%; right: auto; bottom: 20px; transform: translateX(-50%); width: min(640px, calc(100vw - 32px)); height: auto; padding: 0; display: block; background: none; box-shadow: none; font: inherit; cursor: default; }
+.al-bar { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 8px; border-radius: 34px; background: #fff; box-shadow: 0 10px 34px rgba(28,26,27,.16); }
+.al-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.al-col small { font: 500 12px var(--sans); color: #77726D; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al-col input { border: 0; outline: 0; padding: 0; background: none; font: 400 16px var(--sans); color: var(--ink); }
+#al-go { height: 40px; padding: 0 18px; border: 0; border-radius: 20px; background: rgba(28,26,27,.06); font: 600 14px var(--sans); color: var(--ink); cursor: pointer; }
+.al-sugg { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-bottom: 10px; }
+.al-sugg button, .al-later { height: 32px; padding: 0 12px; border: 1px solid rgba(28,26,27,.1); border-radius: 16px; background: #fff; font: 500 13px var(--sans); color: var(--ink); cursor: pointer; }
+.al-answer { margin-bottom: 10px; padding: 14px 16px; border-radius: 18px; background: #fff; box-shadow: 0 8px 28px rgba(28,26,27,.12); font-size: 14px; animation: al-up .4s ease; }
+.al-answer b { display: block; font: 500 18px var(--sans); margin-bottom: 4px; } .al-answer span { color: #55524F; }
+.al-answer div { display: flex; gap: 8px; margin-top: 12px; }
+.al-sugg[hidden], .al-answer[hidden] { display: none; }
+/* In focus (version C of cards13, 1 Nov): the save clear in the card; Focus puts the page behind reeded glass */
+.al-focus-pic { position: relative; height: 100%; aspect-ratio: 9 / 16; max-width: 100%; margin: 0 auto; border-radius: 14px; overflow: hidden; }
+.al-focus-pic img { width: 100%; height: 100%; object-fit: cover; transition: transform 6s ease; } .al-focus-pic:hover img { transform: scale(1.04); }
+.al-focus-go { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: #fff; }
+.al-fm { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; }
+.al-reeds { position: absolute; inset: 0; display: flex; }
+.al-reeds i { flex: 1; height: 100%; backdrop-filter: blur(12px) saturate(1.1); -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  background: linear-gradient(90deg, rgba(255,255,255,.34), rgba(255,255,255,.04) 38%, rgba(28,26,27,.05) 82%, rgba(255,255,255,.22)); transform: scaleY(0); transform-origin: 50% 0; animation: al-reed .7s cubic-bezier(.2,.8,.2,1) forwards; }
+.al-sheet { position: relative; display: grid; grid-template-columns: auto 360px; gap: 28px; align-items: center; opacity: 0; transform: translateY(14px) scale(.98); animation: al-sheet .6s .35s cubic-bezier(.2,.8,.2,1) forwards; }
+.al-sheet > img { height: min(72vh, 640px); aspect-ratio: 9 / 16; object-fit: cover; border-radius: 18px; box-shadow: 0 30px 80px rgba(28,26,27,.3); }
+.al-side { background: rgba(255,255,255,.94); border-radius: 18px; padding: 22px; }
+.al-side small { color: #77726D; font: 600 12px var(--sans); } .al-side h3 { margin: 6px 0 14px; font: 300 36px/1.05 var(--display, 'Koh Santepheap'); letter-spacing: -.02em; }
+.al-side ul { margin: 0 0 18px; padding: 0; list-style: none; } .al-side li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid rgba(28,26,27,.08); font-size: 14px; } .al-side li b { font-weight: 600; }
+.al-acts { display: flex; gap: 8px; }
+.al-fm-x { position: absolute; top: 20px; right: 20px; height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: #fff; font: 600 13px var(--sans); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .al-reeds i, .al-sheet { animation-duration: .01s; animation-delay: 0s; } }
+@media (max-width: 900px) { .al-sheet { grid-template-columns: 1fr; } .al-sheet > img { height: 46vh; } }
+/* the team on the proposal (D of cards14, 2 Nov): who chose, on the button */
+.al-who { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 2px; border-radius: 50%; color: #fff; font: 700 11px var(--sans); font-style: normal; }
+.al-wholine { margin: 10px 0 0; font-size: 13px; color: var(--ink); } .al-wholine b { font-weight: 600; }
+/* the nos as stacks by reason, the tallest one a rule (D of cards14, 2 Nov) */
+#al-pile { display: grid; grid-template-columns: 1fr 260px; gap: 14px; align-items: end; padding: 12px; }
+.al-stacks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.al-stack { display: flex; flex-direction: column-reverse; gap: 6px; }
+.al-stack span { padding: 8px 10px; border-radius: 12px; background: #fff; border: 1px solid rgba(28,26,27,.08); font: 500 12px/1.2 var(--sans); text-align: center; opacity: 0; transform: translateY(-120px); animation: al-fall .7s cubic-bezier(.3,1.4,.5,1) forwards; }
+.al-stack.al-tall span { border-color: var(--g2); }
+.al-stack em { order: -1; margin-top: 6px; text-align: center; font: 600 12px var(--sans); font-style: normal; } .al-stack em b { display: block; font: 300 30px/1 var(--display, 'Koh Santepheap'); }
+.al-rule { padding: 14px 16px; border-radius: 14px; background: #fff; border: 1px solid var(--g2); }
+.al-rule small { color: #77726D; font: 600 12px var(--sans); } .al-rule h4 { margin: 4px 0; font: 300 26px/1.1 var(--display, 'Koh Santepheap'); } .al-rule p { margin: 0; font-size: 13px; color: #55524F; }
+.al-rule button { margin-top: 10px; height: 30px; padding: 0 12px; border: 1px solid rgba(28,26,27,.1); border-radius: 15px; background: #fff; font: 600 12px var(--sans); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .al-stack span { animation-duration: .01s; animation-delay: 0s; } }
+@media (max-width: 900px) { #al-pile { grid-template-columns: 1fr; } }
+
+}

@@ -8,6 +8,7 @@ import { sessionMiddleware, sharedPasswordOn } from './lib/auth.js';
 import { sealStoredTokens } from './lib/tiktok.js';
 import { compression } from './lib/compress.js';
 import { core } from './routes/core.js';
+import { dashboards } from './routes/dashboards.js';
 import { radar } from './routes/radar.js';
 import { cleanRouter } from './routes/clean.js';
 import { brand } from './routes/brand.js';
@@ -75,7 +76,7 @@ export function createApp() {
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter);
+  app.use(dashboards, core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

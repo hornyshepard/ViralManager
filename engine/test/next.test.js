@@ -33,7 +33,7 @@ before(async () => {
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-const home = async uid => (await fetch(`${base}/`, { headers: { cookie: cookies[uid] } })).text();
+const home = async uid => (await fetch(`${base}/now`, { headers: { cookie: cookies[uid] } })).text();
 const nextOf = page => /<section class="card fb-now-next"[\s\S]*?<\/section>/.exec(page)?.[0] || '';
 const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal, author_name) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?, 'creator')`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, signal).lastInsertRowid);

@@ -1,0 +1,215 @@
+/* Scoped to the dashboard (#r16) for the engine (rebrand stage 0b): the prototype's rules never reach the engine's frame. */
+
+@keyframes r16-flash { 0%, 60% { outline: 2px solid var(--ink); outline-offset: 6px; } 100% { outline: 2px solid transparent; outline-offset: 6px; } }
+@scope (#r16) {
+/* Round 16 frame (2 Nov 2026): one dashboard per space, in the round 5 look, desktop only.
+   Loaded after cards4.css, cards5.css and cards5-alive.css (copied from round15 unchanged). This file holds the base the
+   round 5 page took from app.css (only what it used), the fixed study picks (Helvetica Neue, 16 px corners, glass cards,
+   ink-line marks, clean names), the app top bar, the space switcher, the customisation (Arrange, Pin, Veto, + Add,
+   Reset), and the overrides that take every coloured blur and glow out (2 Nov, his correction 5). */
+
+/* ---------- base (from app.css, only what round 5 used) ---------- */
+:scope {
+  --ink: #1C1A1B; --muted: #6B6865; --mute: #77726D; --pale: #A9A5A0; --hair: #E2E0DC; --paper: #F4F3F0;
+  --display: "Koh Santepheap", "Iowan Old Style", Georgia, serif;
+  --sans: "Helvetica Neue", Helvetica, Arial, sans-serif; --body: var(--sans);
+  --br: 16px; --ease: cubic-bezier(.2, .8, .2, 1); --rise: cubic-bezier(.16, 1, .3, 1);
+  --row: 80px; --gap: 12px;
+}
+* { box-sizing: border-box; }
+
+:scope { margin: 0; color: var(--ink); font: 400 15px/1.4 var(--sans); -webkit-font-smoothing: antialiased; }
+
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+a { color: inherit; text-decoration: none; }
+::selection { background: var(--acc-fill); }
+:focus-visible { outline: 2px solid #421DFC; outline-offset: 2px; }
+.field { position: fixed; inset: 0; z-index: -1; background: var(--f-paper); }
+.lockup { font: 300 22px/1 var(--display); white-space: nowrap; }
+.lockup span { font: 300 22px/1 var(--sans); margin-left: 6px; }
+.mlabel { font: 500 11px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.glass { background: linear-gradient(180deg, rgba(255,255,255,.82), rgba(255,255,255,.66)); backdrop-filter: blur(26px) saturate(1.3); -webkit-backdrop-filter: blur(26px) saturate(1.3);
+  border: 1px solid rgba(255,255,255,.7); box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 1px 2px rgba(28,26,27,.05), 0 10px 30px rgba(28,26,27,.06); }
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 64px 4px 28px; border-bottom: 1px solid rgba(28,26,27,.08); }
+.head .ht-l { display: flex; flex-direction: column; gap: 14px; }
+.head h1 { margin: 0; font: 300 120px/.86 var(--display); letter-spacing: -.035em; }
+.head .line { text-align: right; max-width: 380px; padding-bottom: 6px; color: var(--muted); font-size: 15px; line-height: 22px; }
+.head .line b { color: var(--ink); font-weight: 500; }
+
+/* ---------- the shell ---------- */
+.b-shell { max-width: 1440px; min-width: 1280px; padding: 18px 40px 160px; }
+.r16-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); align-items: stretch; }
+.r16-grid > .r16-b { min-width: 0; }
+.r16-bare { position: relative; display: flex; flex-direction: column; }
+.r16-bare > .r5-kpis, .r16-bare > .r5-pulses { flex: 1; }
+.r5-sec { margin-top: 72px; }
+.r5-sec.first { margin-top: 28px; }
+.r5-sh h2 small { margin-left: 14px; font: 400 15px var(--sans); color: var(--mute); letter-spacing: 0; }
+
+/* ---------- top bar: the corner drawing, the lockup, this space's tabs, then Arrange / + Add / Reset ---------- */
+.r16-top { position: sticky; top: 16px; z-index: 40; display: flex; align-items: center; gap: 14px; min-height: 62px; padding: 8px 10px 8px 8px; border-radius: var(--br); }
+.r16-mono { position: relative; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 12px; transition: background 200ms var(--ease); }
+.r16-mono:hover, .r16-mono[aria-expanded="true"] { background: rgba(255,255,255,.9); }
+.r16-mono img { width: 34px; height: 34px; }
+.r16-tabs { display: flex; gap: 2px; margin-left: 6px; padding-left: 14px; border-left: 1px solid rgba(28,26,27,.1); }
+.r16-tabs :is(button, a) { height: 38px; padding: 0 14px; border-radius: 19px; color: var(--mute); font: 400 15px var(--sans); transition: background 200ms var(--ease), color 200ms var(--ease); }
+.r16-tabs :is(button, a):hover { color: var(--ink); background: rgba(255,255,255,.6); }
+.r16-tabs :is(button, a).on { color: var(--ink); font-weight: 500; background: #fff; box-shadow: 0 1px 2px rgba(28,26,27,.08); }
+.r16-tabs :is(button, a) small { margin-left: 6px; color: var(--pale); font: 400 13px var(--sans); }
+.r16-acts { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.r16-tb { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px 0 11px; border-radius: 19px; border: 1.5px solid rgba(28,26,27,.12); background: rgba(255,255,255,.7); font: 500 14px var(--sans); color: var(--ink); white-space: nowrap; }
+.r16-tb:hover { border-color: rgba(28,26,27,.28); background: #fff; }
+.r16-tb svg { width: 17px; height: 17px; }
+.r16-tb.on { background: #421DFC; color: #fff; border-color: #421DFC; }  /* the chosen state is indigo, never black */
+.r16-tb.icon { width: 38px; padding: 0; justify-content: center; }
+
+/* ---------- figures: the few numbers that matter, one strip under the title (no glows) ---------- */
+.r16-figs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gap); margin-top: 22px; }
+.r16-fig { padding: 18px 22px 20px; border-radius: var(--br); }
+.r16-fig small { display: block; color: var(--mute); font: 400 13px var(--sans); }
+.r16-fig b { display: block; margin-top: 8px; font: 300 52px/.9 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.r16-fig em { display: block; margin-top: 6px; font: 400 13px var(--sans); font-style: normal; color: var(--mute); }
+
+/* ---------- the block: round 5's card, with Pin and Veto on hover ---------- */
+.r16-b { position: relative; }
+.r16-b.b-card > .b-h { padding-right: 70px; }
+.r16-ctl { position: absolute; z-index: 6; top: 12px; right: 12px; display: flex; gap: 4px; opacity: 0; transform: translateY(-3px); transition: opacity 200ms var(--ease), transform 200ms var(--ease); }
+/* the block controls exist only while customizing (Dumitru, 2 Nov: they distract; one Customize button shows them) */
+.r16-ctl { display: none; }
+.arranging .r16-ctl { display: flex; opacity: 1; transform: none; }
+.r16-ctl button { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.92); color: var(--mute); box-shadow: 0 1px 2px rgba(28,26,27,.1); }
+.r16-ctl button:hover { color: var(--ink); }
+.r16-ctl button svg { width: 15px; height: 15px; }
+.r16-ctl button.on { background: #421DFC; color: #fff; }
+.r16-from { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--mute); font: 400 13px var(--sans); }
+.r16-from img { width: 18px; height: 18px; }
+.r16-from a { border-bottom: 1px solid rgba(28,26,27,.2); }
+.r16-err { margin: 0; color: var(--mute); font: 400 14px var(--sans); }
+
+/* arrange: dashed edge, grab, a corner to resize, the size in columns × rows */
+.arranging .r16-b { cursor: grab; outline: 1.5px dashed rgba(28,26,27,.28); outline-offset: 3px; }
+.arranging .r16-b * { pointer-events: none; }
+.arranging .r16-b .r16-ctl, .arranging .r16-b .r16-ctl *, .arranging .r16-b .r16-rs { pointer-events: auto; }
+.arranging .r16-b.dragging { opacity: .4 !important; }
+.arranging .r16-b.over { outline: 2px solid var(--ink); }
+.arranging .r5-sh.over h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 8px; }
+.r16-rs { position: absolute; z-index: 7; right: 6px; bottom: 6px; width: 24px; height: 24px; border-radius: 8px; cursor: nwse-resize; background: #fff; box-shadow: 0 1px 3px rgba(28,26,27,.16);
+  background-image: linear-gradient(135deg, transparent 46%, var(--ink) 46% 54%, transparent 54%), linear-gradient(135deg, transparent 70%, var(--ink) 70% 76%, transparent 76%); }
+.r16-size { position: absolute; z-index: 7; left: 10px; bottom: 10px; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--ink); color: #fff; font: 500 12px/24px var(--sans); }
+.r16-hint { margin: 18px 6px 0; color: var(--mute); font: 400 14px var(--sans); }
+.r16-b.flash { animation: r16-flash 1.6s var(--ease); }
+
+/* the tray: what was vetoed on this page, each with "bring back" */
+.r16-tray { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 56px; padding: 16px 18px; border-radius: var(--br); }
+.r16-tray > span { margin-right: 6px; color: var(--mute); font: 400 14px var(--sans); }
+.r16-tray button { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 18px; background: #fff; border: 1px solid rgba(28,26,27,.1); font: 500 14px var(--sans); }
+.r16-tray button em { font-style: normal; font-weight: 400; color: var(--mute); }
+.r16-tray button:hover { border-color: rgba(28,26,27,.3); }
+
+/* + Add: every block of every space, grouped by space; a block already here is only shown */
+.r16-add { position: fixed; z-index: 70; width: 440px; max-height: min(640px, calc(100vh - 120px)); display: flex; flex-direction: column; padding: 14px; border-radius: 20px; background: #fff;
+  box-shadow: 0 0 0 1px rgba(28,26,27,.06), 0 26px 60px rgba(28,26,27,.16); opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: top right; pointer-events: none; transition: opacity 220ms var(--ease), transform 260ms var(--rise); }
+.r16-add.open { opacity: 1; transform: none; pointer-events: auto; }
+.r16-add header { display: flex; align-items: baseline; justify-content: space-between; padding: 4px 6px 10px; }
+.r16-add header b { font: 500 18px var(--sans); }
+.r16-add header small { color: var(--mute); font: 400 13px var(--sans); }
+.r16-add input { height: 44px; margin: 0 0 8px; padding: 0 14px; border-radius: 12px; border: 1.5px solid #ECEAE6; font: 400 15px var(--sans); color: var(--ink); outline: none; }
+.r16-add input:focus { border-color: rgba(28,26,27,.3); }
+.r16-add .r16-list { overflow: auto; padding-right: 2px; }
+.r16-add h5 { display: flex; align-items: center; gap: 8px; margin: 12px 6px 6px; font: 500 13px var(--sans); color: var(--mute); }
+.r16-add h5 img { width: 20px; height: 20px; }
+.r16-add .r16-list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 10px; border-radius: 12px; text-align: left; }
+.r16-add .r16-list button:hover { background: #F6F5F3; }
+.r16-add .r16-list button b { font: 500 15px var(--sans); }
+.r16-add .r16-list button span { color: var(--mute); font: 400 13px var(--sans); }
+.r16-add .r16-list button small { margin-left: auto; color: var(--mute); font: 400 12px var(--sans); white-space: nowrap; }
+.r16-add .r16-list button.here b { color: var(--mute); }
+.r16-me { width: 320px; } .r16-me .r16-list button { align-items: flex-start; } .r16-me .r16-list button span span { display: block; margin-top: 2px; }
+.r16-me .r16-list button > svg { width: 20px; height: 20px; flex: none; margin-top: 1px; } .r16-me .out { margin-top: 6px; border-top: 1px solid #ECEAE6; border-radius: 0 0 12px 12px; }
+.r16-add .r16-wait { padding: 10px 6px; color: var(--mute); font: 400 13px var(--sans); }
+
+/* the switcher: the corner drawing opens Hub and the six spaces */
+.r16-sw { position: fixed; z-index: 80; width: 620px; background: rgba(255,255,255,.9); padding: 18px; border-radius: 22px; opacity: 0; transform: translateY(-8px) scale(.97); transform-origin: top left; pointer-events: none; transition: opacity 220ms var(--ease), transform 300ms var(--rise); }
+.r16-sw.open { opacity: 1; transform: none; pointer-events: auto; }
+.r16-sw > b { display: block; margin: 2px 6px 14px; font: 300 30px/1 var(--display); letter-spacing: -.02em; }
+.r16-sw nav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.r16-sw a { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.6); transition: background 200ms var(--ease), transform 200ms var(--ease); }
+.r16-sw a:hover { background: #fff; transform: translateY(-1px); }
+.r16-sw a.here { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.r16-sw a img { width: 44px; height: 44px; flex: none; }
+.r16-sw a span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.r16-sw a span b { font: 300 20px/1 var(--display); } .r16-sw a span b em { font: 300 20px var(--sans); font-style: normal; margin-left: 4px; }
+.r16-sw a span small { color: var(--mute); font: 400 13px/1.3 var(--sans); }
+.r16-sw a span i { font: 500 12px var(--sans); font-style: normal; color: var(--ink); }
+.r16-sw a.hub { grid-column: 1 / -1; }
+
+/* the toast, with Undo */
+.r16-toast { position: fixed; z-index: 90; left: 50%; bottom: 104px; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 20px; border-radius: 28px; background: #fff; box-shadow: 0 10px 34px rgba(28,26,27,.16);
+  font: 400 15px var(--sans); transform: translate(-50%, 12px); opacity: 0; pointer-events: none; transition: opacity 240ms var(--ease), transform 300ms var(--rise); }
+.r16-toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.r16-toast button { height: 36px; padding: 0 16px; border-radius: 18px; background: rgba(28,26,27,.06); font: 500 14px var(--sans); }
+.r16-toast button:hover { background: rgba(28,26,27,.12); }
+
+/* the space switch (version B of cards10): a spark opens an arch filled with the space's moving light */
+.portal { position: fixed; inset: 0; z-index: 120; pointer-events: none; }
+.p-fill { position: absolute; inset: 0; clip-path: url(#pclip); opacity: 0; overflow: hidden; perspective: 900px; background: var(--pg); }
+.p-mat { position: absolute; inset: 0; } .p-mat .fluid-glass-gradient { width: 100%; height: 100%; }
+.p-vig { position: absolute; inset: 0; background: radial-gradient(90% 80% at 50% 50%, transparent 40%, rgba(10,8,20,.4)); }
+.p-tile { position: absolute; left: 50%; top: 50%; width: 132px; height: 132px; margin: -86px 0 0 -66px; border-radius: 30px; display: grid; place-items: center; transform-style: preserve-3d;
+  background: linear-gradient(160deg, rgba(255,255,255,.62), rgba(255,255,255,.2)); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255,255,255,.6); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 24px 50px rgba(10,8,20,.28); }
+.p-tile img { width: 96px; height: 96px; }
+.p-name { position: absolute; left: 0; right: 0; top: calc(50% + 72px); text-align: center; color: #fff; font: 300 26px/1 var(--display); }
+.p-name em { font: 300 26px var(--sans); font-style: normal; margin-left: 4px; }
+.r16-arrive { position: fixed; inset: 0; z-index: 120; pointer-events: none; background: var(--pg); transition: opacity 700ms var(--ease); }
+.r16-arrive.out { opacity: 0; }
+
+/* the fluid hero falls back to the Full recipe when the light cannot run (reduced motion, no WebGL) */
+.r16-hero-top { background: linear-gradient(125deg, var(--g4) 0%, var(--g3) 38%, var(--g2) 68%, var(--g1) 100%); }
+.r16-hero-top .r16-fluid { position: absolute; inset: 0; z-index: 0; }
+.r16-hero-top > *:not(.r16-fluid) { position: relative; z-index: 2; }
+.r16-chromed { position: relative; overflow: hidden; isolation: isolate; }
+.r16-chromed > .al-bg { position: absolute; inset: 0; z-index: -1; border-radius: inherit; }
+.r16-chromed > .al-bg .chromatic-button { width: 100%; height: 100%; min-width: 0; padding: 0; border-radius: inherit; pointer-events: none; }
+.b-pill.solid.r16-chromed { border-color: transparent; background: linear-gradient(135deg, var(--g2), var(--g3)); color: #fff; }
+.space-atlas .b-pill.solid.r16-chromed { background: linear-gradient(90deg, var(--spec)); }
+.r5-kc.big.r16-chromed { background: linear-gradient(160deg, var(--g3), var(--g4)); }
+.space-atlas .r5-kc.big.r16-chromed { background: linear-gradient(160deg, #3A3735, #1C1A1B); }
+.b-pill.solid.r16-chromed svg { color: #fff; }
+.r5-kc.big.r16-chromed, .r5-kc.big.r16-chromed * { color: #fff !important; }
+.r5-kc.big.r16-chromed .r5-line { background: rgba(255,255,255,.25); }
+.r5-kc.big.r16-chromed .r5-line i { background: #fff !important; }
+.r16-fan { position: relative; height: 300px; border-radius: 14px; overflow: hidden; background: #F7F6F4; }
+.r16-fan .now-thumbs { height: 100%; align-items: center; }
+
+/* ---------- 2 Nov, correction 5: no coloured blur or glow anywhere; white frosted glass stays ---------- */
+.r5-glowcard::before, .r5-hero-sun { display: none !important; }
+.r5-glowcard { overflow: visible; }
+.r5-col.sel i { box-shadow: none !important; }
+.r5-col.sel i::after { box-shadow: 0 0 0 1.5px var(--ink) !important; }
+.r5-ic { filter: none; }
+.al-ring { animation: none; }
+
+/* reduced motion: the still version */
+@media (prefers-reduced-motion: reduce) {
+  .r16-b, .r16-b .b-card, .r16-b .r5-kpis { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .r16-add, .r16-sw, .r16-toast, .r16-arrive { transition: none; }
+  .r16-b.flash { animation: none; outline: 2px solid var(--ink); }
+}
+
+/* an adjacent page (dash.html?space=…&page=…): a quiet crumb, the page title in the round 5 section style, no figures */
+.r16-phead { padding: 44px 4px 8px; }
+.r16-crumbs { display: flex; align-items: center; gap: 8px; color: var(--muted); font: 500 14px var(--sans); }
+.r16-crumbs a { color: var(--muted); text-decoration: none; } .r16-crumbs a:hover { color: var(--ink); }
+.r16-crumbs b { color: var(--ink); font-weight: 600; }
+.r16-phead h1 { margin: 14px 0 0; font: 300 64px/1 var(--display); letter-spacing: -.03em; }
+.r16-phead p { margin: 10px 0 0; max-width: 640px; color: var(--muted); font: 400 17px/1.45 var(--sans); }
+.r16-defs { position: absolute; width: 0; height: 0; }
+.r16-nojs { margin: 24px 4px; color: var(--muted); }
+.r16-top-edit { justify-content: flex-end; }
+.b-shell { margin: 0 auto; }
+}
+
+/* In the engine (stage 0b): the dashboard takes the page's width under the engine's top bar (main is narrower).
+   Outside @scope on purpose: this rule places #r16's parent. */
+main:has(> #r16) { max-width: none; padding: 0; }
