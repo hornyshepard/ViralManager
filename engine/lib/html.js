@@ -443,7 +443,8 @@ ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , s
 <script src="/static/fx/undo.js?v=${ASSET_V}" defer></script>
 ${user && !bare ? raw(`<script src="/static/fx/compare.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/alive.js?v=${ASSET_V}" defer></script>
-<script src="/static/fx/portal.js?v=${ASSET_V}" defer></script>`) : ''}
+<script src="/static/fx/portal.js?v=${ASSET_V}" defer></script>
+<script src="/static/fx/kit.js?v=${ASSET_V}" defer></script>`) : ''}
 <script type="module" src="/static/vetto-fx.js?v=${ASSET_V}"></script>
 </body></html>`);
 }

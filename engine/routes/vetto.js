@@ -6,6 +6,7 @@ import path from 'node:path';
 import { ROOT } from '../lib/config.js';
 import { html, raw, page, pageHead, flash, copyField, lookBar, lookText, working, errorText, info, chip, stepBar, undoToast } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
+import { KIT_SPACES, spaceHead, spaceHero, figures, spaceAction, bento, spaceName, spaceQuestion } from '../lib/space-kit.js';
 import { all } from '../lib/db.js';
 
 export const vetto = Router();
@@ -69,11 +70,33 @@ function looksDemo(req) {
 const NEUTRALS = [['paper', '#F3F3F3', 'oklch(96.4% 0 0)', 'Background'], ['white', '#FFFFFF', 'oklch(100% 0 0)', 'Cards, fields'], ['ink', '#1E1E1E', 'oklch(23.5% 0 0)', 'Text, primary'], ['night', '#111111', 'oklch(17.8% 0 0)', 'Dark frames'], ['muted', '#646464', 'oklch(50.3% 0 0)', 'Secondary text, 5.3:1']];
 const SPECTRUM = [['red', '#FC1D1D'], ['orange', '#FEA048'], ['yellow', '#FCDB1D'], ['green', '#1DFC72'], ['cyan', '#3CE2FF'], ['indigo', '#421DFC'], ['pink', '#FE48B7']];
 
+// ---------------------------------------------------------------- the space kit (rebrand stage 4)
+// Each part of a space's page, in one space at a time (?space=…), with the chosen motion on top (public/fx/kit.js),
+// and the main action in all six. No page uses the kit yet: the space stages (5 to 9) bring it in. Sample words.
+function spaceKit(asked) {
+  const k = KIT_SPACES.includes(asked) ? asked : 'core';
+  return html`<section class="card ds" id="kit">
+    <div class="card-head"><h2>Space kit</h2><span class="muted small">Rebrand stage 4: the parts of a space's page. Sample words; no page uses them yet</span></div>
+    <nav class="tabs" aria-label="Space">${KIT_SPACES.map(s => html`<a href="/design?space=${s}#kit" ${s === k ? raw('aria-current="page"') : ''}>${spaceName(s)}</a>`)}</nav>
+    <h3>Page head · the title drawn, then inked</h3>
+    ${spaceHead({ space: k, label: spaceQuestion(k), title: spaceName(k), line: 'The space’s question above, one line under the title.' })}
+    <h3>Hero · the space’s slow fluid, white words</h3>
+    ${spaceHero({ space: k, eyebrow: 'Today', title: 'No post is measured yet', line: 'Link one posted piece, or type yesterday’s downloads.', action: spaceAction(k, 'Link a post') })}
+    <h3>Figures · four numbers, the first on the Chromatic material; honest zeros</h3>
+    ${figures(k, [['0', 'posts measured', 'of 46 posted'], ['46', 'posted'], ['8', 'saves this week'], ['0', 'downloads typed']])}
+    <h3>Bento · one height, the last block stretches</h3>
+    ${bento(k, [['Saves', 'From Radar', html`<p class="small muted">3 new since yesterday.</p>`], ['In focus', 'Today’s pick', html`<p class="small muted">A question in the first second.</p>`], ['What you vetoed', 'Every no, kept as taste', html`<p class="small muted">Nothing vetoed yet.</p>`]])}
+    <h3>The main action, in every space · plain buttons stay as they are</h3>
+    <div class="row">${KIT_SPACES.map(s => spaceAction(s, spaceName(s)))}<button type="button">Back</button><button type="button">Undo</button><button type="button">Veto</button></div>
+  </section>`;
+}
+
 // ---------------------------------------------------------------- /design: the system on one page
 vetto.get('/design', requireUser, (req, res) => {
   res.send(page(req, 'Design system', html`
     ${flash(req)}
     ${pageHead({ title: 'Design system', lead: 'Vetto beta. Tokens and components from the Figma STUDY board (page Prosus), tried on the real app.' })}
+    ${spaceKit(String(req.query.space || 'core'))}
 
     <section class="card ds">
       <div class="card-head"><h2>Marks</h2><span class="muted small">Koh Santepheap Light, outlined from Figma</span></div>
