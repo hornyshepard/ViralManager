@@ -14,14 +14,29 @@
 // A stats file: one row per post, with date, url, seconds, views, likes, saves, comments, shares, caption and sound
 // (creative/accounts/<account>/stats-<day>.csv, read with yt-dlp from the public posts). A comparison file: one row per
 // account, with account and followers. Free: no TikTok call, no Claude call.
+// An Instagram post comes in the same way (2 Nov 2026), from creative/accounts/instagram/<account>/stats-<day>.csv: its
+// link is a reel or a post, its id the shortcode, its numbers the likes and comments the public page shows (views stay
+// unknown), its source posted.IMPORTED_INSTAGRAM. An @handle is an account per platform: frank.mey2 on TikTok and
+// frank_mey_ on Instagram are two accounts.
+import fs from 'node:fs';
 import path from 'node:path';
+import { ROOT } from './config.js';
 import { one, run, tx, today } from './db.js';
-import { parseCount } from './platforms.js';
+import { parseCount, detect } from './platforms.js';
 import * as posted from './posted.js';
 import * as social from './social-accounts.js';
 import * as accountNumbers from './account-numbers.js';
 
 export const OUTSIDE = 'outside';
+// Where the account files sit, in the repository and in the image (Dockerfile copies creative/).
+export const ACCOUNTS_DIR = path.resolve(process.env.ENGINE_ACCOUNTS_DIR || path.join(ROOT, '..', 'creative', 'accounts'));
+// The account of a handle with no account yet, by its name: the 4 accounts named on 27 Oct 2026 learn their handle;
+// any other name is a new account, provisional until the team picks (2 Nov 2026).
+export const NAMES = {
+  feedmeplzthanks2: 'FMPT2', plsfeedmefirst: 'Fred Mey (PS2)', 'frank.mey2': 'Frank May (Real)', hongryroyalty: 'Hongry Royalty',
+  weareextremelyhongry: 'We Are Extremely Hongry', 'instagram/feedmeplzthanks_': 'FeedMe IG', 'instagram/_fred.may': 'Fred Mey (PS2) IG',
+  'instagram/frank_mey_': 'Frank May (Real) IG', 'instagram/hongry.royalty': 'Hongry Royalty IG',
+};
 const NUMBER_COLUMNS = ['views', 'likes', 'comments', 'shares', 'saves'];
 const HANDLE = /^[a-z0-9._]{1,30}$/;
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -86,6 +101,24 @@ export function readFile(file, text, { taken = null, now = new Date() } = {}) {
   return { kind, file, name, rows, taken: takenOf(file, taken, { now }) };
 }
 
+// Every stats and comparison file under the accounts folder (creative/accounts/<account>/, .../instagram/<account>/), as
+// [{ file, text }], oldest day first so each post's numbers come in the order they were read. None when it is not there.
+export function accountFiles(dir = ACCOUNTS_DIR) {
+  const out = [];
+  const walk = (d, depth) => {
+    let items = [];
+    try { items = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of items) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory() && depth < 2) walk(f, depth + 1);
+      else if (e.isFile() && /^(stats|comparison)-\d{4}-\d{2}-\d{2}\.csv$/.test(e.name)) out.push({ file: f, text: fs.readFileSync(f, 'utf8') });
+    }
+  };
+  walk(dir, 0);
+  const day = f => /(\d{4}-\d{2}-\d{2})/.exec(path.basename(f.file))[1];
+  return out.sort((a, b) => day(a).localeCompare(day(b)) || a.file.localeCompare(b.file));
+}
+
 // ---------------------------------------------------------------- the plan
 // When TikTok made the post: a video id carries its time in its first 32 bits. Null when it does not look like one.
 export function postedAtOf(id, { now = new Date() } = {}) {
@@ -116,41 +149,50 @@ const numbersOf = (row, problem) => Object.fromEntries(NUMBER_COLUMNS.map(k => {
   if (n === null) problem(`${k} "${v}" is not a count`);
   return [k, n];
 }));
+const sourceOf = platform => (platform === 'instagram' ? posted.IMPORTED_INSTAGRAM : posted.IMPORTED);
 const sameNumbers = (a, b) => NUMBER_COLUMNS.every(k => (a[k] ?? null) === (b[k] ?? null));
 
-// The Vetto account of each @handle. `map` names an account (its id or its name) for a handle; `names` the name a new
-// account gets. Returns Map(handle → { handle, account, name, isNew, learnsHandle, problem }).
+// The key of an @handle on a platform: the handle on TikTok (as before Instagram came in), "instagram/handle" there.
+export const keyOf = (platform, handle) => (platform === 'instagram' ? `instagram/${handle}` : handle);
+const PLATFORM_NAME = { tiktok: 'TikTok', instagram: 'Instagram' };
+
+// The Vetto account of each @handle on its platform. `map` names an account (its id or its name) for a handle; `names`
+// the name a new account gets. `handles`: [{ platform, handle }] (or plain TikTok handles). Returns
+// Map(key → { key, platform, handle, account, name, isNew, learnsHandle, problem }).
 function accountsFor(handles, { map = {}, names = {} } = {}) {
   const out = new Map();
-  const named = name => one(`SELECT * FROM social_accounts WHERE platform = 'tiktok' AND lower(name) = lower(?) AND archived_at IS NULL`, name);
-  for (const handle of handles) {
-    const x = { handle, account: null, name: null, isNew: false, learnsHandle: false, problem: null };
-    out.set(handle, x);
-    const want = map[handle];
-    const owner = social.byHandle('tiktok', handle);
+  const named = (platform, name) => one('SELECT * FROM social_accounts WHERE platform = ? AND lower(name) = lower(?) AND archived_at IS NULL', platform, name);
+  for (const h of handles) {
+    const { platform, handle } = typeof h === 'string' ? { platform: 'tiktok', handle: h } : h;
+    const key = keyOf(platform, handle);
+    const x = { key, platform, handle, account: null, name: null, isNew: false, learnsHandle: false, problem: null };
+    out.set(key, x);
+    const want = map[key] ?? map[handle];
+    const owner = social.byHandle(platform, handle);
     let a = null;
     if (want !== undefined && want !== null && String(want).trim() !== '') {
-      a = /^\d+$/.test(String(want).trim()) ? social.get(Number(want)) : named(String(want).trim());
+      a = /^\d+$/.test(String(want).trim()) ? social.get(Number(want)) : named(platform, String(want).trim());
       if (!a) { x.problem = `there is no account "${want}" for @${handle}`; continue; }
       if (owner && owner.id !== a.id) { x.problem = `@${handle} is already the account "${owner.name}", not "${a.name}"`; continue; }
     } else if (owner) a = owner;
     else {
-      const name = String(names[handle] || handle).trim().slice(0, 40);
-      a = named(name);
+      const name = String(names[key] || names[handle] || handle).trim().slice(0, 40);
+      a = named(platform, name);
       if (!a) { Object.assign(x, { name, isNew: true }); continue; }
     }
     if (a.archived_at) { x.problem = `"${a.name}" is archived: restore it on Posting → Accounts first`; continue; }
-    if (a.platform !== 'tiktok') { x.problem = `"${a.name}" is not a TikTok account`; continue; }
+    if (a.platform !== platform) { x.problem = `"${a.name}" is not ${platform === 'instagram' ? 'an' : 'a'} ${PLATFORM_NAME[platform]} account`; continue; }
     if (a.handle && a.handle !== handle) { x.problem = `"${a.name}" is @${a.handle}, not @${handle}`; continue; }
     Object.assign(x, { account: a, name: a.name, learnsHandle: !a.handle });
   }
   return out;
 }
 
-// The post already in Vetto for a TikTok video id: { productionId, accountId }, or null.
-function postInVetto(id) {
-  const m = one(`SELECT production_id, account_id FROM manual_posts WHERE platform = 'tiktok' AND post_id = ? ORDER BY id LIMIT 1`, id);
+// The post already in Vetto for a TikTok video id or an Instagram shortcode: { productionId, accountId }, or null.
+function postInVetto(id, platform = 'tiktok') {
+  const m = one('SELECT production_id, account_id FROM manual_posts WHERE platform = ? AND post_id = ? ORDER BY id LIMIT 1', platform, id);
   if (m) return { productionId: m.production_id, accountId: m.account_id };
+  if (platform !== 'tiktok') return null;
   const p = one('SELECT id, account_id FROM productions WHERE tiktok_video_id = ? ORDER BY id LIMIT 1', id);
   return p ? { productionId: p.id, accountId: p.account_id } : null;
 }
@@ -172,33 +214,38 @@ export async function plan(files, { map = {}, names = {}, taken = null, now = ne
       const said = [];
       const problem = m => said.push(m);
       let post = null;
-      try { post = await posted.postOf(r.url, { follow: async () => null }); } catch { problem(`"${r.url || 'no link'}" is not the link of a TikTok post`); }
-      const handle = social.handleOf(post?.url || r.url);
+      const ig = detect(r.url);
+      const platform = ig?.platform === 'instagram' ? 'instagram' : 'tiktok';
+      if (platform === 'instagram') post = { id: ig.shortcode, url: ig.url };
+      else try { post = await posted.postOf(r.url, { follow: async () => null }); } catch { problem(`"${r.url || 'no link'}" is not the link of a TikTok or Instagram post`); }
+      const handle = social.handleOf(platform === 'instagram' ? r.url : post?.url || r.url);
       if (post && !handle) problem('the link has no @account in it');
-      const at = post ? postedAtOf(post.id, { now }) || localDate(r.date) : null;
+      const at = post ? (platform === 'tiktok' && postedAtOf(post.id, { now })) || localDate(r.date) : null;
       if (post && !at) problem(`no date for the post ("${r.date}")`);
       const seconds = r.seconds === undefined || r.seconds === '' ? null : Number(r.seconds);
       if (seconds !== null && !(seconds >= 0)) problem(`seconds "${r.seconds}" is not a length`);
       const numbers = numbersOf(r, problem);
       if (said.length) { problems.push(`${where}: ${said.join('; ')}.`); continue; }
-      rows.push({ where, file: f.name, id: post.id, url: post.url || r.url, handle, postedAt: utc(at), date: at, seconds,
+      rows.push({ where, file: f.name, platform, key: keyOf(platform, handle), id: post.id, url: post.url || r.url, handle, postedAt: utc(at), date: at, seconds,
         caption: r.caption || '', sound: r.sound || '', photo: /-photos\/?$/.test(r.file || '') || /\/photo\//.test(post.url || ''),
         numbers, taken: f.taken });
     }
   }
   const followerRows = read.filter(x => x.kind === 'followers').flatMap(f => f.rows.map(r => ({ f, r })));
-  const accounts = accountsFor([...new Set(rows.map(r => r.handle))], { map, names });
-  for (const x of accounts.values()) if (x.problem) problems.push(`@${x.handle}: ${x.problem}.`);
+  const accounts = accountsFor([...new Map(rows.map(r => [r.key, { platform: r.platform, handle: r.handle }])).values()], { map, names });
+  for (const x of accounts.values()) if (x.problem) problems.push(`@${x.handle}${x.platform === 'tiktok' ? '' : ` (${PLATFORM_NAME[x.platform]})`}: ${x.problem}.`);
 
   // The posts, in the order of the files. A video id met twice is one post, and each time its numbers were read is one
   // snapshot: the same post at the same time with other numbers is a problem, with the same numbers it is skipped.
   const seen = new Map();
   const posts = [];
   for (const r of rows) {
-    const acct = accounts.get(r.handle);
-    const there = seen.get(r.id) || (() => { const v = postInVetto(r.id); return v ? { ...v, inVetto: true } : null; })();
-    const key = `${r.id}|${r.taken.at}`;
-    const twice = posts.find(p => p.key === key);
+    const acct = accounts.get(r.key);
+    const source = sourceOf(r.platform);
+    const postKey = `${r.platform}|${r.id}`;
+    const there = seen.get(postKey) || (() => { const v = postInVetto(r.id, r.platform); return v ? { ...v, inVetto: true } : null; })();
+    const snapKey = `${postKey}|${r.taken.at}`;
+    const twice = posts.find(p => p.snapKey === snapKey);
     let action, snapshotId = null, note = '';
     if (twice) {
       if (!sameNumbers(twice.numbers, r.numbers)) { problems.push(`${r.where}: post ${r.id} is also in ${twice.where}, read at the same time with other numbers.`); continue; }
@@ -206,14 +253,14 @@ export async function plan(files, { map = {}, names = {}, taken = null, now = ne
       note = `also in ${twice.where}`;
     } else if (there?.inVetto) {
       const s = one('SELECT * FROM metric_snapshots WHERE production_id = ? AND source = ? AND taken_at = ? ORDER BY id DESC LIMIT 1',
-        there.productionId, posted.IMPORTED, r.taken.at);
+        there.productionId, source, r.taken.at);
       action = !s ? 'numbers' : sameNumbers(s, r.numbers) ? 'same' : 'update';
       snapshotId = s?.id ?? null;
       const on = there.accountId ? social.get(there.accountId) : null;
       if (!acct.account || there.accountId !== acct.account.id) note = `already in Vetto as #${there.productionId}${on ? `, on ${on.name}` : ', with no account'}: it stays there`;
     } else action = there ? 'numbers' : 'new';
-    if (!seen.has(r.id)) seen.set(r.id, there || { pending: true });
-    posts.push({ ...r, key, action, account: acct, productionId: there?.productionId ?? null, snapshotId, note });
+    if (!seen.has(postKey)) seen.set(postKey, there || { pending: true });
+    posts.push({ ...r, postKey, snapKey, source, action, account: acct, productionId: there?.productionId ?? null, snapshotId, note });
   }
 
   // The followers of each account on the comparison file's day: only for an account of this import, or one with that handle.
@@ -221,7 +268,7 @@ export async function plan(files, { map = {}, names = {}, taken = null, now = ne
   const skipped = [];
   for (const { f, r } of followerRows) {
     const handle = String(r.account || '').trim().replace(/^@/, '').toLowerCase();
-    const acct = HANDLE.test(handle) ? accounts.get(handle) || (social.byHandle('tiktok', handle) ? accountsFor([handle]).get(handle) : null) : null;
+    const acct = HANDLE.test(handle) ? accounts.get(keyOf('tiktok', handle)) || (social.byHandle('tiktok', handle) ? accountsFor([handle]).get(handle) : null) : null;
     if (!acct || acct.problem) { skipped.push(`${f.name}, line ${r.line}: "${r.account}" is not one of the accounts`); continue; }
     if (r.followers === undefined || r.followers === '') continue;
     const n = parseCount(r.followers);
@@ -244,37 +291,37 @@ export function apply(p, { userId = null } = {}) {
   return tx(() => {
     const ids = new Map();
     const accountOf = x => {
-      if (ids.has(x.handle)) return ids.get(x.handle);
+      if (ids.has(x.key)) return ids.get(x.key);
       let id = x.account?.id;
-      if (x.isNew) { id = social.add({ name: x.name, platform: 'tiktok', handle: x.handle, provisional: '1' }, userId); count.accounts++; }
+      if (x.isNew) { id = social.add({ name: x.name, platform: x.platform, handle: x.handle, provisional: '1' }, userId); count.accounts++; }
       else if (x.learnsHandle) { social.update(id, { handle: x.handle }); count.handles++; }
-      ids.set(x.handle, id);
+      ids.set(x.key, id);
       return id;
     };
     for (const x of p.accounts) accountOf(x);
     const pieces = new Map();
     for (const x of p.posts) {
       if (x.action === 'same') continue;
-      let pid = x.productionId ?? pieces.get(x.id);
+      let pid = x.productionId ?? pieces.get(x.postKey);
       if (!pid) {
         const account = accountOf(x.account);
         pid = Number(run(`INSERT INTO productions (kind, title, duration, overlay, upload_kind, upload_source, song_kind, song_title, status,
             account_id, created_by, created_at, finished_at) VALUES ('upload', ?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?)`,
         titleOf(x.caption, x.handle, x.date), x.seconds, JSON.stringify({ beats: [], caption: x.caption }), x.photo ? 'photo' : 'video', OUTSIDE,
-        x.sound ? 'tiktok' : null, x.sound || null, account, userId, x.postedAt, x.postedAt).lastInsertRowid);
+        x.sound ? x.platform : null, x.sound || null, account, userId, x.postedAt, x.postedAt).lastInsertRowid);
         run('INSERT INTO manual_posts (production_id, platform, post_id, url, posted_by, posted_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          pid, 'tiktok', x.id, x.url, userId, x.postedAt, account);
+          pid, x.platform, x.id, x.url, userId, x.postedAt, account);
         count.pieces++;
       }
-      pieces.set(x.id, pid);
+      pieces.set(x.postKey, pid);
       const n = NUMBER_COLUMNS.map(k => x.numbers[k]);
-      const earlier = x.snapshotId ?? one('SELECT id FROM metric_snapshots WHERE production_id = ? AND source = ? AND taken_at = ?', pid, posted.IMPORTED, x.taken.at)?.id;
+      const earlier = x.snapshotId ?? one('SELECT id FROM metric_snapshots WHERE production_id = ? AND source = ? AND taken_at = ?', pid, x.source, x.taken.at)?.id;
       if (earlier) {
         run(`UPDATE metric_snapshots SET ${NUMBER_COLUMNS.map(k => `${k} = ?`).join(', ')} WHERE id = ?`, ...n, earlier);
         count.updated++;
       } else {
         run(`INSERT INTO metric_snapshots (production_id, source, ${NUMBER_COLUMNS.join(', ')}, taken_at) VALUES (?, ?, ${NUMBER_COLUMNS.map(() => '?').join(', ')}, ?)`,
-          pid, posted.IMPORTED, ...n, x.taken.at);
+          pid, x.source, ...n, x.taken.at);
         count.snapshots++;
       }
     }

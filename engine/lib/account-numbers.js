@@ -45,3 +45,22 @@ export function save(accountId, day, n, userId = null, { now = new Date() } = {}
   Number(accountId), day, n.followers, n.link_clicks, n.vouchers, userId);
   return { replaced };
 }
+
+// Each account's posts and their numbers as last read, for the Accounts page: Map(account id → { posts, views, likes,
+// followers, followersDay }). A post's numbers only grow, so its highest views and likes are its last. A number no post
+// has (an Instagram post's views) stays null, never 0.
+export function totals() {
+  const posts = all(`SELECT x.account_id, COUNT(*) AS posts, SUM(m.views) AS views, SUM(m.likes) AS likes FROM (
+      SELECT account_id, production_id FROM manual_posts WHERE account_id IS NOT NULL
+      UNION SELECT account_id, id FROM productions WHERE tiktok_video_id IS NOT NULL AND account_id IS NOT NULL) x
+    LEFT JOIN (SELECT production_id, MAX(views) AS views, MAX(likes) AS likes FROM metric_snapshots WHERE production_id IS NOT NULL GROUP BY production_id) m
+      ON m.production_id = x.production_id
+    GROUP BY x.account_id`);
+  const out = new Map(posts.map(r => [r.account_id, { posts: r.posts, views: r.views, likes: r.likes, followers: null, followersDay: null }]));
+  for (const r of all(`SELECT d.account_id, d.followers, d.day FROM account_days d WHERE d.followers IS NOT NULL
+      AND d.day = (SELECT MAX(day) FROM account_days WHERE account_id = d.account_id AND followers IS NOT NULL)`)) {
+    const t = out.get(r.account_id) || { posts: 0, views: null, likes: null };
+    out.set(r.account_id, { ...t, followers: r.followers, followersDay: r.day });
+  }
+  return out;
+}
