@@ -108,3 +108,18 @@ export function chips({ kind = null, limit = 4 } = {}) {
   }
   return [...groups.values()].sort((a, b) => b.here - a.here || b.n - a.n || b.last - a.last).slice(0, limit).map(({ reason, n }) => ({ reason, n }));
 }
+
+// What you vetoed (Core, round 15 "D", 2 Nov 2026): every no with a why, grouped by its reason (the same words, case and
+// spaces aside), the tallest first. Each stack: the reason (its newest spelling), how many nos, the newest few things.
+export function stacks({ limit = 5, items = 3 } = {}) {
+  const groups = new Map();
+  for (const r of all(`SELECT id, kind, what, reason FROM taste_reasons WHERE verdict = 'no' AND TRIM(reason) != ''
+    ORDER BY id DESC LIMIT 2000`)) {
+    if (`${r.what} ${r.reason}`.includes('[demo]')) continue;
+    const reason = line(r.reason, REASON_MAX), key = reason.toLowerCase();
+    const g = groups.get(key) || groups.set(key, { key, reason, n: 0, items: [], last: r.id }).get(key);
+    g.n++;
+    if (g.items.length < items) g.items.push(line(r.what, 60) || kindLabel(r.kind));
+  }
+  return [...groups.values()].sort((a, b) => b.n - a.n || b.last - a.last).slice(0, limit);
+}
