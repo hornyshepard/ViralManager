@@ -17,7 +17,7 @@ const CSS = fs.readdirSync(path.join(ROOT, 'public')).filter(f => f.endsWith('.c
 test('the layers are one ladder in theme.css, from low to high, and the CSS uses the names', () => {
   const theme = strip(read('public/theme.css'));
   const ladder = [...theme.matchAll(/--z-([a-z-]+): (\d+);/g)].map(m => [m[1], Number(m[2])]);
-  assert.deepEqual(ladder.map(l => l[0]), ['sticky', 'save', 'note', 'groups', 'bar', 'preview', 'dock', 'menu', 'menu-top', 'toast', 'skip']);
+  assert.deepEqual(ladder.map(l => l[0]), ['sticky', 'save', 'note', 'groups', 'bar', 'preview', 'dock', 'menu', 'menu-top', 'toast', 'portal', 'skip']);
   assert.deepEqual(ladder.map(l => l[1]), [...ladder.map(l => l[1])].sort((a, b) => a - b), 'in order, lowest first');
   assert.equal(new Set(ladder.map(l => l[1])).size, ladder.length, 'no two names share a number');
   const z = Object.fromEntries(ladder);

@@ -120,6 +120,7 @@
   --z-menu: 30;       /* menus, the bottom tab bar, the landing bar, the bar for several rows */
   --z-menu-top: 31;   /* a menu opened as a sheet over the tab bar */
   --z-toast: 50;      /* the tray of toasts */
+  --z-portal: 90;     /* the space switch and the opening logo, over everything but "Skip to content" */
   --z-skip: 100;      /* "Skip to content" */
 
   /* motion: quick, decelerating, transform and opacity only. Motion explains a change; it never decorates.

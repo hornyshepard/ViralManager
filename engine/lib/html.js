@@ -406,14 +406,14 @@ ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css
    a named element stops the glass under it from blurring the page. Set here, in the head, so it is in time for pagereveal. */
 const vt=e=>{if(!e.viewTransition)return;r.classList.add('vt');e.viewTransition.finished.finally(()=>r.classList.remove('vt'));};
 addEventListener('pageswap',vt);addEventListener('pagereveal',vt);addEventListener('pageshow',e=>{if(e.persisted)r.classList.remove('vt');});}</script>
-</head><body class="${landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : focus ? 'app focus' : 'app'}">
+</head><body class="${landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : focus ? 'app focus' : 'app'}"${place && !landing && !auth && !bare ? raw(` data-space="${place}"`) : ''}>
 ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><main class="auth-main">${body}</main>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
 ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
 <header class="header" id="header">
   <div class="topbar">
     <a class="logo" href="/" aria-label="Vetto, go to the hub">${raw(WORDMARK)}</a>
-    <nav class="topnav" aria-label="Main">${PLACES.map(([id, href, label]) => html`<a class="nav-link ${place === id ? 'on' : ''}" href="${href}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}${HAS_PREVIEW.has(id) ? raw(` data-menu="${id}" aria-controls="p-${id}"`) : ''}>${icon(id, 's16')}<span>${label}</span></a>`)}</nav>
+    <nav class="topnav" aria-label="Main">${PLACES.map(([id, href, label]) => html`<a class="nav-link ${place === id ? 'on' : ''}" href="${href}" data-space="${id}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}${HAS_PREVIEW.has(id) ? raw(` data-menu="${id}" aria-controls="p-${id}"`) : ''}>${icon(id, 's16')}<span>${label}</span></a>`)}</nav>
     <div class="actions">
       ${banner.length ? html`<a class="pill warn demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed.">Demo</a>` : ''}
       ${user ? html`<button type="button" class="quiet search-btn" data-cmdk aria-label="Search, or go to a page, a save or a piece" aria-keyshortcuts="Meta+K Control+K" aria-haspopup="dialog">${icon('search')}<span>Search</span><kbd aria-hidden="true">⌘K</kbd></button>
@@ -428,7 +428,7 @@ ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.
 </header>
 ${user ? previews(path, ASSET_V) : ''}
 <main id="main" tabindex="-1">${body}</main>
-${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , short]) => html`<a href="${href}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${icon(id)}<span>${short}</span></a>`)}</nav>
+${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , short]) => html`<a href="${href}" data-space="${id}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${icon(id)}<span>${short}</span></a>`)}</nav>
 <dialog class="cmdk" id="cmdk" aria-label="Search and commands">
   <div class="q">${icon('search')}<input type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search pages, saves, pieces or commands" placeholder="Search, #72, or a command…" autocomplete="off" spellcheck="false">
     <button type="button" class="quiet icon" data-close aria-label="Close">${icon('x')}</button></div>
@@ -441,7 +441,9 @@ ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , s
 <script src="/static/app.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/cmdk.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/undo.js?v=${ASSET_V}" defer></script>
-${user && !bare ? raw(`<script src="/static/fx/compare.js?v=${ASSET_V}" defer></script>`) : ''}
+${user && !bare ? raw(`<script src="/static/fx/compare.js?v=${ASSET_V}" defer></script>
+<script src="/static/fx/alive.js?v=${ASSET_V}" defer></script>
+<script src="/static/fx/portal.js?v=${ASSET_V}" defer></script>`) : ''}
 <script type="module" src="/static/vetto-fx.js?v=${ASSET_V}"></script>
 </body></html>`);
 }
