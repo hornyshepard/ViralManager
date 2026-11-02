@@ -26,6 +26,7 @@ import * as precedents from '../lib/precedents.js';
 import * as view from '../lib/brandview.js';
 import * as audience from '../lib/audience.js';
 import * as tests from '../lib/methodtests.js';
+import * as taste from '../lib/taste.js';
 import { endClipCard, endClipRoutes } from './end-clip.js';
 
 export const brand = Router();
@@ -214,7 +215,8 @@ function showsGroup(o, admin) {
         </div></details>
       ${pieceStrength(x.top, admin)}</li>`)}</ol>`
     : html`<p class="muted">Nothing yet. It fills in as pieces are finished and posted.</p>`}
-    ${learningCard(admin)}`;
+    ${learningCard(admin)}
+    ${vetoCard(admin)}`;
 }
 
 // ---------------------------------------------------------------- the method's tests
@@ -272,6 +274,38 @@ function learningCard(admin) {
     ${running ? html`<p class="warn-text" role="status">Claude is reading your choices. The page updates by itself.</p>` : ''}
     ${!running && last?.status === 'error' ? html`<p class="bad-text small">The last try failed: ${last.error}</p>` : ''}
     ${!running && last?.status === 'done' ? html`<p class="small muted">The last try added ${last.added} suggestion${last.added === 1 ? '' : 's'}.</p>` : ''}
+  </section>`;
+}
+
+// ---------------------------------------------------------------- what you vetoed
+// Every no with a why (lib/taste.js), stacked by its reason, the tallest first. From 3 nos for one reason, Vetto offers
+// what it would learn: a proposal only. Dumitru's rule (2 Nov 2026): a no to X means Vetto never does X; it may propose
+// X once more at most; it never applies a rule by itself. His yes makes it a precedent under "Where we stop", as an
+// experiment (lib/proposals.js: propose, then use, as a suggestion's Use does). One proposal per reason, ever.
+export const VETO_SOURCE = 'learned from your vetoes';
+export const VETO_MIN = 3;
+const vetoSection = s => `Red line: ${s.reason}`.slice(0, 120);
+const vetoAsked = s => all('SELECT section FROM brand_proposals WHERE source = ?', VETO_SOURCE).some(p => p.section.toLowerCase() === vetoSection(s).toLowerCase());
+const vetoText = s => `Vetto stops proposing what the team said no to because "${s.reason}" (${s.n} nos). It may name such a thing once more, as a question; it never makes it.`;
+function vetoCard(admin) {
+  const list = taste.stacks();
+  const top = list[0];
+  const learn = top && top.n >= VETO_MIN && !vetoAsked(top) ? top : null;
+  return html`<section class="bb-learning vt" id="vetoes">
+    <h3>What you vetoed</h3>
+    ${list.length ? html`<div class="vt-wrap">
+      <ol class="vt-stacks" aria-label="Nos by reason, the most first">${list.map((s, i) => html`<li class="vt-col${i === 0 ? ' top' : ''}">
+        <ul class="vt-stack">${s.items.map(x => html`<li class="vt-item">${x}</li>`)}</ul>
+        <b class="vt-n">${s.n}</b><span class="vt-why">${s.reason}</span></li>`)}</ol>
+      ${learn ? html`<aside class="vt-learn" aria-labelledby="vt-learn-h">
+        <p class="vt-kicker" id="vt-learn-h">Learned · from the tallest stack</p>
+        <p>${vetoText(learn)}</p>
+        <p class="small muted">Like: ${learn.items.join(' · ')}</p>
+        ${admin ? html`<form method="post" action="/brand/vetoes/learn"><input type="hidden" name="reason" value="${learn.key}">
+          <button>Yes, learn it</button><span class="small muted">A precedent under Where we stop, as an experiment. Nothing changes without this yes.</span></form>`
+        : html`<p class="small muted">A proposal: say yes in the Brand brain.</p>`}
+      </aside>` : ''}
+    </div>` : html`<p class="muted small">Nothing vetoed yet. Every no you give, with a why, lands here.</p>`}
   </section>`;
 }
 
@@ -439,6 +473,20 @@ brand.post('/brand/suggest', requireUser, requireAdmin, (req, res) => {
     proposals.startSuggest(req.user.id);
     back(res, 'Claude is reading your choices. The suggestions appear under their precedents.', { g: 'shows', at: '#learning' });
   } catch (e) { back(res, e.message, { bad: true, g: 'shows', at: '#learning' }); }
+});
+
+// "Yes, learn it": the tallest stack's proposal, with Dumitru's yes. Checked again here, so it is made once.
+brand.post('/brand/vetoes/learn', requireUser, requireAdmin, (req, res) => {
+  const at = { g: 'shows', at: '#vetoes' };
+  try {
+    const s = taste.stacks().find(x => x.key === String(req.body.reason ?? '').trim().toLowerCase());
+    if (!s || s.n < VETO_MIN) throw new Error(`Vetto learns from ${VETO_MIN} nos with the same why.`);
+    if (vetoAsked(s)) throw new Error('Vetto already proposed this one.');
+    const id = proposals.propose({ section: vetoSection(s), text: vetoText(s), no: s.items.join(' · '),
+      why: `${s.n} nos with the why "${s.reason}".`, evidence: s.items.join('; '), source: VETO_SOURCE });
+    const r = proposals.use(id, req.user.id);
+    back(res, `Learned. It is under Where we stop as an experiment (version ${r.version}).`, at);
+  } catch (e) { back(res, e.message, { bad: true, ...at }); }
 });
 
 // A test's result, from its card: what we tried, on which pieces, how it came out, and the strength this person sets.
