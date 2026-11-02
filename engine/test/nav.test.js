@@ -114,7 +114,7 @@ test('the head only on a space\'s base page; a tab page opens on its content; an
 test('the four ways to start something live on their tabs now: Lens › Saves and Studio › Productions', async () => {
   for (const cookie of [admin, editor]) {
     const radar = await get('/radar', cookie);
-    assert.match(radar, /<a class="button" href="\/radar\/download">Download a video<\/a>/);
+    assert.match(radar, /<a class="button" href="\/radar\/download">Download a video<\/a>/, 'from the lead block (#179)');
     assert.match(radar, /<a class="button primary" href="#save">Save a video<\/a>/);
     assert.match(radar, /<div class="card add" id="save">/);
     const prod = await get('/productions', cookie);

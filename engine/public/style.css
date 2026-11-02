@@ -1771,11 +1771,13 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 .r16-switch { position: relative; flex: none; }
 .r16-switch > summary { list-style: none; cursor: pointer; }
 .r16-switch > summary::-webkit-details-marker { display: none; }
+.r16-switch > summary::before, .r16-me > summary::before { display: none; }
+.r16-top { z-index: var(--z-menu); }
 .r16-mono { width: 48px; height: 48px; display: grid; place-items: center; border-radius: var(--r); transition: background var(--dur-2) var(--ease); }
 .r16-mono img { width: 32px; height: 32px; display: block; }
 .r16-switch[open] > .r16-mono, .r16-mono:active { background: var(--white); }
 .r16-sw { position: absolute; left: 0; top: calc(100% + var(--g2)); z-index: var(--z-menu); width: 624px; padding: var(--g2); border-radius: var(--r);
-  background: var(--glass); box-shadow: var(--card-ring), var(--shadow-pop); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); }
+  background: var(--surface); box-shadow: var(--card-ring), var(--shadow-pop); }   /* opaque: a blur inside the bar's blur does not take */
 .r16-sw > b { display: block; margin: 0 var(--g1) var(--g2); font: var(--t-28); }
 .r16-sw nav { display: grid; grid-template-columns: 1fr 1fr; gap: var(--g1); }
 .r16-sw a { display: flex; align-items: center; gap: var(--g2); padding: var(--g1) var(--g2); border-radius: var(--r); background: var(--surface); color: var(--ink); text-decoration: none; }
@@ -1800,7 +1802,8 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 .r16-tb.icon { width: 40px; padding: 0; justify-content: center; }
 .r16-tb.on, .r16-tb[aria-pressed="true"] { background: var(--selected); border-color: var(--selected); color: var(--on-ink); }  /* the chosen state is indigo, never black */
 .r16-me[open] > .r16-tb { background: var(--white); border-color: var(--line-strong); }
-.r16-me-pop { min-width: 260px; }
+.r16-me-pop { min-width: 260px; background: var(--surface); }
+.r16-sw a { background: var(--surface-2); }
 .r16-me-who { display: flex; align-items: baseline; justify-content: space-between; gap: var(--g2); margin: var(--g-half) var(--g2) var(--g1); }
 .r16-me-who b { font: var(--t-16); font-weight: 500; } .r16-me-who small { font: var(--t-12); color: var(--muted); }
 @media (hover: hover) and (pointer: fine) {
