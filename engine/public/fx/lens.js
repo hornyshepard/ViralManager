@@ -12,7 +12,7 @@
         return { src: img.getAttribute('src'), alt: img.alt, href: a.getAttribute('href') }; });
       if (!items.length) continue;
       host.dataset.on = '1';
-      A.mount(host, 'FanGallery', { items, radius: 18, trigger: 'auto', entrance: 'stack', showTitle: false, ariaLabel: 'Latest saves' });
+      A.mount(host, 'FanGallery', { items, radius: 18, trigger: 'auto', entrance: 'stack', showTitle: false, aspectRatio: 9 / 16, ariaLabel: 'Latest saves' });   // our saves are 9:16 phone videos
     }
   };
   fan();
