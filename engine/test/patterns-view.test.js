@@ -44,7 +44,7 @@ test('one number format: 2.1× · <0.1× · 0.31% · <0.01% · 2,985 · 16.8K ·
 
 test('the page: Lens tabs, one Group by in three groups, the filters folded, a chip per filter that is on', async () => {
   const t = await get('/radar/patterns?age=0&p=tiktok');
-  assert.deepEqual([...t.match(/<nav class="tabs"[\s\S]*?<\/nav>/)[0].matchAll(/>([^<]+)<\/a>/g)].map(m => m[1]), ['Saves', 'Patterns', 'Feelings', 'Accounts', 'Ads library']);
+  assert.deepEqual([...t.match(/<nav class="r16-tabs"[\s\S]*?<\/nav>/)[0].matchAll(/>([^<]+)<\/a>/g)].map(m => m[1]), ['Overview', 'Saves', 'Patterns', 'Feelings', 'Accounts', 'Ads library']);
   assert.match(t, /<label class="groupby">Group by <select name="d"[^>]*><optgroup label="The video">/);
   assert.match(t, /<option value="hook_type" selected>Hook<\/option>/);
   assert.match(t, /<optgroup label="The viewer">[\s\S]*<option value="angle_type" >Way in<\/option>/);
