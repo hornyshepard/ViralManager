@@ -116,7 +116,7 @@ export const icon = (name, cls = '') => raw(`<svg class="ico${cls ? ` ${cls}` : 
 // names and the grouping changed. Radar is Lens, Ideas is Studio, Brand brain is Core; Posting is split by what each
 // page is for: To post in Studio, Posted and Numbers in Signal, Campaigns in Stage, the accounts in Atlas.
 const PLACES = [['hub', '/', 'Hub', 'Hub'], ['core', '/brand', 'Core', 'Core'], ['lens', '/radar', 'Lens', 'Lens'],
-  ['studio', '/units', 'Studio', 'Studio'], ['signal', '/to-post/posted', 'Signal', 'Signal'], ['stage', '/campaigns', 'Stage', 'Stage'],
+  ['studio', '/ideas', 'Studio', 'Studio'], ['signal', '/to-post/posted', 'Signal', 'Signal'], ['stage', '/campaigns', 'Stage', 'Stage'],
   ['atlas', '/to-post/accounts', 'Atlas', 'Atlas']];
 // The preview of a place's pages (after the Halden nav; back on 15 Oct 2026, Dumitru: "the beautiful menu on hover").
 // With a mouse, hovering a place shows its pages in one container that morphs from place to place; beside the rows,
@@ -129,7 +129,7 @@ const PLACES = [['hub', '/', 'Hub', 'Hub'], ['core', '/brand', 'Core', 'Core'], 
 // 13 tiles: Brain repeats 01, Campaigns 08. The first row of each panel has a light or mid tile; the five dark ones come later.
 const TILES = {
   '/radar': 7, '/radar/patterns': 1, '/radar/tensions': 8, '/radar/brands': 10, '/library': 6,
-  '/units': 9, '/batches': 4, '/productions': 2, '/to-post': 3,
+  '/ideas': 9, '/batches': 4, '/productions': 2, '/to-post': 3,
   '/to-post/posted': 11, '/to-post/tonight': 13, '/downloads': 5, '/sprints': 2, '/learnings': 9, '/paid': 6,
   '/campaigns': 8, '/drops': 12, '/to-post/accounts': 4, '/connect': 1,
   '/brand': 1, '/characters': 12,
@@ -141,11 +141,10 @@ const PREVIEWS = chars => ({
   lens: [['/radar', 'Saves', 'What the team saved from TikTok and Instagram.'], ['/radar/patterns', 'Patterns', 'Our saves, grouped by what they do.'],
     ['/radar/tensions', 'Feelings', 'The lived problems that keep coming back.'], ['/radar/brands', 'Accounts', 'Brands and creators: how they win, what FeedMe can remake.'],
     ['/library', 'Ads library', 'Winning ads to learn from, by pattern.']],
-  studio: [['/units', 'Ideas', 'Every save and what we made from it.'], ['/batches', 'Batches', 'Per account: one subject, three units; and the week’s plan.'],
+  studio: [['/ideas', 'Ideas', 'Every save and what we made from it.'], ['/batches', 'Batches', 'Per account: one subject, three units; and the week’s plan.'],
     ['/productions', 'Productions', 'The videos and statics, with what they cost.'], ['/to-post', 'To post', 'Ready pieces, in posting order.']],
   signal: [['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'], ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'],
-    ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.'], ['/sprints', 'Sprints', 'Core message, rules, concepts and the gates.'],
-    ['/learnings', 'Learnings', 'What each closed sprint taught.']],
+    ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.']],
   stage: [['/campaigns', 'Campaigns', 'A post that worked, grown into several channels.'], ['/drops', 'Drops', 'Merch reservations for the winners.']],
   atlas: [['/to-post/accounts', 'Accounts', 'The accounts the pieces are posted on.'], ['/connect', 'TikTok', 'The TikTok link and what it may do.']],
 });
@@ -188,7 +187,7 @@ const JUMPS = [
     ['/radar/patterns', 'lens', 'Lens · Patterns', 'was Radar'], ['/radar/tensions', 'lens', 'Lens · Feelings', 'was Radar'], ['/radar/brands', 'lens', 'Lens · Accounts', 'was Radar'],
     ['/library', 'lens', 'Lens · Ads library', ''], ['/batches', 'studio', 'Studio · Batches', 'was Ideas'], ['/batches/status', 'studio', 'Studio · Batches · Status', ''],
     ['/productions', 'studio', 'Studio · Productions', ''], ['/to-post', 'studio', 'Studio · To post', 'was Posting'], ['/characters', 'core', 'Core · Characters', 'was Brand brain'],
-    ['/to-post/tonight', 'signal', 'Signal · Numbers', 'was Posting'], ['/downloads', 'signal', 'Signal · Downloads', ''], ['/sprints', 'signal', 'Signal · Sprints', ''],
+    ['/to-post/tonight', 'signal', 'Signal · Numbers', 'was Posting'], ['/downloads', 'signal', 'Signal · Downloads', ''],
     ['/drops', 'stage', 'Stage · Drops', ''], ['/connect', 'atlas', 'Atlas · TikTok', ''],
     ['/help', 'user', 'Glossary', '']]],
   ['Do', [...CREATE, ['/to-post/tonight', 'chart', 'Type tonight’s numbers', 'Views, followers and vouchers, per account'],
@@ -233,17 +232,19 @@ export function gateTabs() {
 export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts'], ['/library', 'Ads library']];
 export const LENS_TABS = RADAR_TABS;
 // Studio: what we are making, from the idea to the piece ready to post.
-export const UNIT_TABS = [['/units', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/to-post', 'To post']];
+export const UNIT_TABS = [['/ideas', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/to-post', 'To post']];
 export const STUDIO_TABS = UNIT_TABS;
 export const unitTabs = () => UNIT_TABS;
 // Core: who we are. The brain itself and our characters (Fred May, Frank Mey).
 export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
 // Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js).
-export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/sprints', 'Sprints'], ['/learnings', 'Learnings']];
+// The sprint tests left the tabs on 2 Nov 2026 (Q12): their pages still work, behind one door on Posted (LEARN_TABS).
+export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads']];
 export const signalTabs = () => (paidOn() ? [...SIGNAL_TABS, ['/paid', 'Paid ads']] : SIGNAL_TABS);
 // Stage: how we make it bigger.
 export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops']];
-export const LEARN_TABS = SIGNAL_TABS;
+// The older sprint tests' own two tabs, shown only on their pages.
+export const LEARN_TABS = [['/sprints', 'Older sprint tests'], ['/learnings', 'Learnings']];
 // Atlas: where it all sits.
 export const ATLAS_TABS = [['/to-post/accounts', 'Accounts'], ['/connect', 'TikTok']];
 export const sprintTabs = s => [[`/sprints/${s.id}`, `Sprint ${s.number}`], [`/sprints/${s.id}/lab`, 'Lab']];

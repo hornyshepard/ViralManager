@@ -72,7 +72,7 @@ test('a concept with productions is a content unit: its pieces, their variants a
   assert.deepEqual(conceptProduction.conceptUnits().map(x => [x.id, x.pieces, x.variants, x.finished]), [[cid, 3, 2, 2]], 'only concepts with productions');
 
   // Ideas (routes/ideas.js) lists the saves; the sprint concepts with pieces fold under "From the tests".
-  const list = (await get('/units')).text;
+  const list = (await get('/ideas')).text;
   assert.match(list, /<summary>From the tests · 1<\/summary>/);
   assert.match(list, new RegExp(`href="/units/c${cid}"`));
   assert.match(list, /sprint 9 · 3 pieces/);

@@ -71,7 +71,7 @@ sprints.get('/sprints', requireUser, (req, res) => {
     ${flash(req)}
     ${pageHead({ title: 'Sprints', lead: 'A sprint tests one Core Message: ideas, two gates, a test, a decision.',
       actions: req.user.role === 'admin' ? html`<a class="button primary" href="/sprints/new">New sprint</a>` : '' })}
-    ${tabs(signalTabs(), req.path)}
+    ${tabs(LEARN_TABS, req.path)}
     <div class="cards">${list.map(s => { const n = sprintNext(s, req.user.role === 'admin'); return html`<a class="card item" href="/sprints/${s.id}">
       <div class="row between"><b>Sprint ${s.number}</b>${statusPill(s.status)}</div>
       <p class="clip">"${s.core_message}"</p>

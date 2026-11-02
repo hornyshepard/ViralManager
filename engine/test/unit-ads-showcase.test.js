@@ -323,12 +323,12 @@ test('the unit page shows the original, the adaptations and every piece, with th
   assert.match(text, /TikTok sound: original sound/);
   assert.match(text, /\$1\.18/);
   assert.match(text, /Made: <a href="#piece-\d+">/, 'an adaptation links to its pieces');
-  assert.match(text, /<a class="nav-link on" href="\/units"[^>]*>[\s\S]*?<span>Studio<\/span>/, 'the nav entry (Studio, ex Ideas)');
+  assert.match(text, /<a class="nav-link on" href="\/ideas"[^>]*>[\s\S]*?<span>Studio<\/span>/, 'the nav entry (Studio, ex Ideas)');
   assert.match(text, /Winning-ads library: 7 examples from Spyglass \(test fixture\)/);
   // The Radar save links to its unit; the list shows the saves with something in them.
   assert.ok((await get(`/radar/${itemId}`)).text.includes(`href="/units/${itemId}"`));
   // The list (Ideas, routes/ideas.js): one state chip per save, the counts are on its page.
-  const list = (await get('/units')).text;
+  const list = (await get('/ideas')).text;
   assert.ok(list.includes(`href="/ideas/${itemId}"`));
   assert.match(list, new RegExp(`href="/ideas/${itemId}">[\\s\\S]*?<span class="pill ok">\\d+ ready</span>`));
   assert.ok(!list.includes(`href="/ideas/${studyId}"`) && !list.includes(`href="/ideas/${emptyId}"`), 'no study without pieces, no empty save');
@@ -435,7 +435,7 @@ test('a missing library says so, and the ads are written without it', async () =
 });
 
 test('every unit page needs a login', async () => {
-  for (const u of ['/units', `/units/${itemId}`, `/units/${itemId}?view=showcase`]) {
+  for (const u of [`/units/${itemId}`, `/units/${itemId}?view=showcase`]) {
     const r = await get(u, false);
     assert.equal(r.status, 302, u);
     assert.match(r.location, /^\/login/);

@@ -60,7 +60,7 @@ test('a tab per account and the calendar, under Ideas; a character’s account s
   const r = await get('/batches');
   assert.equal(where(r).pathname, `/batches/${hongry}`, 'the last tab looked at');
   assert.equal((await get(`/batches/999`)).status, 404);
-  assert.match(await text('/units'), /<nav class="tabs" aria-label="Section"><a href="\/units" aria-current="page">Ideas<\/a><a href="\/batches" >Batches<\/a>/, 'the Ideas page has the tab row, so a phone reaches it');
+  assert.match(await text('/ideas'), /<nav class="tabs" aria-label="Section"><a href="\/ideas" aria-current="page">Ideas<\/a><a href="\/batches" >Batches<\/a>/, 'the Ideas page has the tab row, so a phone reaches it');
 });
 
 test('a new batch: TOFU, the letter P, the level’s three tactics with their types, as short videos; the artifact’s angles are there', async () => {

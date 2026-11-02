@@ -42,7 +42,7 @@ before(async () => {
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-const PLACE_HREFS = ['/', '/brand', '/radar', '/units', '/to-post/posted', '/campaigns', '/to-post/accounts'];
+const PLACE_HREFS = ['/', '/brand', '/radar', '/ideas', '/to-post/posted', '/campaigns', '/to-post/accounts'];
 const PLACE_WORDS = ['Hub', 'Core', 'Lens', 'Studio', 'Signal', 'Stage', 'Atlas'];
 
 test('the hub and the six spaces, with their names; the old addresses, and a short one per space', async () => {
@@ -56,7 +56,7 @@ test('the hub and the six spaces, with their names; the old addresses, and a sho
       assert.ok(!header(t).includes(old), `the bar no longer has ${old}`);
     }
   }
-  for (const [short, home] of [['/core', '/brand'], ['/lens', '/radar'], ['/studio', '/units'], ['/signal', '/to-post/posted'], ['/stage', '/campaigns'], ['/atlas', '/to-post/accounts']]) {
+  for (const [short, home] of [['/core', '/brand'], ['/lens', '/radar'], ['/studio', '/ideas'], ['/signal', '/to-post/posted'], ['/stage', '/campaigns'], ['/atlas', '/to-post/accounts']]) {
     const r = await fetch(base + short, { redirect: 'manual', headers: { cookie: admin } });
     assert.equal(r.status, 302, short);
     assert.equal(r.headers.get('location'), home, `${short} opens ${home}`);
@@ -65,26 +65,37 @@ test('the hub and the six spaces, with their names; the old addresses, and a sho
 
 test('each page marks its place, in the bar and at the bottom', async () => {
   // each page lights its space (lib/space-pages.js): Lens, Studio, Signal, Stage, Atlas, Core
-  const cases = [['/', '/'], ['/radar/patterns', '/radar'], ['/library', '/radar'], ['/footage', '/units'], ['/units', '/units'], ['/productions', '/units'],
-    ['/to-post', '/units'], ['/to-post/tonight', '/to-post/posted'], ['/downloads', '/to-post/posted'], ['/sprints', '/to-post/posted'], ['/learnings', '/to-post/posted'],
+  const cases = [['/', '/'], ['/radar/patterns', '/radar'], ['/library', '/radar'], ['/footage', '/ideas'], ['/productions', '/ideas'],
+    ['/to-post', '/ideas'], ['/to-post/tonight', '/to-post/posted'], ['/downloads', '/to-post/posted'], ['/sprints', '/to-post/posted'], ['/learnings', '/to-post/posted'],
     ['/campaigns', '/campaigns'], ['/drops', '/campaigns'], ['/to-post/accounts', '/to-post/accounts'], ['/connect', '/to-post/accounts'],
-    ['/brand', '/brand'], ['/characters', '/brand'], ['/characters/put', '/units']];
+    ['/brand', '/brand'], ['/characters', '/brand'], ['/characters/put', '/ideas']];
   for (const [page, place] of cases) {
     const t = await get(page, admin);
     assert.ok(t.includes('<nav class="topnav"'), `${page} has the bar: ${t.slice(0, 200)}`);
     assert.deepEqual(current(topnav(t)), [place], `${page} marks ${place} in the bar`);
     assert.deepEqual(current(tabbar(t)), [place], `${page} marks ${place} at the bottom`);
   }
-  assert.match(topnav(await get('/units', admin)), /<a class="nav-link on" href="\/units" data-space="studio" aria-current="page"[ >]/);
-  assert.match(topnav(await get('/units/999999', admin)), /<a class="nav-link on" href="\/units" data-space="studio" aria-current="true"[ >]/);
+  assert.match(topnav(await get('/ideas', admin)), /<a class="nav-link on" href="\/ideas" data-space="studio" aria-current="page"[ >]/);
+  assert.match(topnav(await get('/units/999999', admin)), /<a class="nav-link on" href="\/ideas" data-space="studio" aria-current="true"[ >]/);
   // Ideas' own addresses (routes/ideas.js): the list and an idea's page mark Ideas too.
   for (const page of ['/ideas', '/ideas?show=ready', '/ideas/999999']) {
     const t = await get(page, admin);
-    assert.deepEqual(current(topnav(t)), ['/units'], `${page} marks Ideas in the bar`);
-    assert.deepEqual(current(tabbar(t)), ['/units'], `${page} marks Ideas at the bottom`);
+    assert.deepEqual(current(topnav(t)), ['/ideas'], `${page} marks Ideas in the bar`);
+    assert.deepEqual(current(tabbar(t)), ['/ideas'], `${page} marks Ideas at the bottom`);
   }
   // a setting is not a space: nothing is marked
   for (const page of ['/help', '/account']) assert.deepEqual(current(topnav(await get(page, admin))), [], page);
+});
+
+test('the old addresses go to their new places (2 Nov 2026): /units to /ideas, /account-plans to How it posts', async () => {
+  for (const [from, to] of [['/units', '/ideas'], ['/units?show=ready', '/ideas?show=ready'], ['/account-plans', '/to-post/accounts#how-it-posts']]) {
+    const r = await fetch(base + from, { redirect: 'manual', headers: { cookie: admin } });
+    assert.equal(r.status, 301, from);
+    assert.equal(r.headers.get('location'), to, `${from} goes to ${to}`);
+  }
+  // the old sprint pages still open, and the tests line left the Hub
+  for (const p of ['/sprints', '/learnings', '/gates']) assert.equal((await fetch(base + p, { redirect: 'manual', headers: { cookie: admin } })).status, 200, p);
+  assert.doesNotMatch(await get('/', admin), /Tests · \d+ of 14/);
 });
 
 test('"+ Create": save a video, drop footage, download a video', async () => {
@@ -105,8 +116,13 @@ test('the account menu holds the settings; the tests moved into their spaces', a
   assert.match(a, /<form method="post" action="\/logout">/);
   const e = acct(await get('/radar', editor));
   assert.deepEqual(hrefs(e), ['/connect', '/paid', '/radar/shortcut', '/account', '/help'], 'no design system or admin pages for Alina');
-  // Sprints and Learnings are Signal's tabs, Drops is Stage's
-  assert.match(await get('/learnings', admin), /<nav class="tabs" aria-label="Section">[\s\S]*<a href="\/sprints" ?>Sprints<\/a>[\s\S]*<a href="\/learnings" aria-current="page">Learnings<\/a>/);
+  // The sprint tests left Signal's tabs (2 Nov 2026, Q12): their own two tabs on their pages, one door on Posted. Drops is Stage's.
+  assert.match(await get('/learnings', admin), /<nav class="tabs" aria-label="Section"><a href="\/sprints" ?>Older sprint tests<\/a><a href="\/learnings" aria-current="page">Learnings<\/a><\/nav>/);
+  for (const p of ['/to-post/posted', '/to-post/tonight', '/downloads']) {
+    const tabsOf = (await get(p, admin)).match(/<nav class="tabs" aria-label="Section">([\s\S]*?)<\/nav>/)[1];
+    assert.ok(!tabsOf.includes('/sprints') && !tabsOf.includes('/learnings'), `${p}: no Sprints or Learnings in Signal's tabs`);
+  }
+  assert.match(await get('/to-post/posted', admin), /<p class="small muted" id="older-sprints"><a href="\/sprints">Older sprint tests<\/a><\/p>/, 'one quiet door');
   assert.match(await get('/drops', admin), /<nav class="tabs" aria-label="Section"><a href="\/campaigns" ?>Campaigns<\/a><a href="\/drops" aria-current="page">Drops<\/a><\/nav>/);
 });
 
@@ -161,8 +177,8 @@ test('the preview of a space’s pages: the six spaces, with a mouse, from 1024 
     // the pages are the place's own tabs, in their order
     assert.deepEqual(hrefs(panel(t, 'core')[0]), ['/brand', '/characters']);
     assert.deepEqual(hrefs(panel(t, 'lens')[0]), ['/radar', '/radar/patterns', '/radar/tensions', '/radar/brands', '/library']);
-    assert.deepEqual(hrefs(panel(t, 'studio')[0]), ['/units', '/batches', '/productions', '/to-post']);
-    assert.deepEqual(hrefs(panel(t, 'signal')[0]), ['/to-post/posted', '/to-post/tonight', '/downloads', '/sprints', '/learnings']);
+    assert.deepEqual(hrefs(panel(t, 'studio')[0]), ['/ideas', '/batches', '/productions', '/to-post']);
+    assert.deepEqual(hrefs(panel(t, 'signal')[0]), ['/to-post/posted', '/to-post/tonight', '/downloads']);
     assert.deepEqual(hrefs(panel(t, 'stage')[0]), ['/campaigns', '/drops']);
     assert.deepEqual(hrefs(panel(t, 'atlas')[0]), ['/to-post/accounts', '/connect']);
     for (const id of ['core', 'lens', 'studio', 'signal', 'stage', 'atlas']) assert.equal(panel(t, id)[1], 'media', `${id}: rows beside a column of art`);

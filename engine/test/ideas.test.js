@@ -192,5 +192,8 @@ test('results: a posted piece with numbers shows them, and "Make another like th
 });
 
 test('the Ideas pages need a login', async () => {
-  for (const url of ['/ideas', '/units', `/ideas/${ready}`]) assert.equal((await fetch(base + url, { redirect: 'manual' })).status, 302);
+  for (const url of ['/ideas', `/ideas/${ready}`]) assert.equal((await fetch(base + url, { redirect: 'manual' })).status, 302);
+  // /units is the old address of the list: it sends to /ideas, which asks for the login
+  const old = await fetch(`${base}/units?show=ready`, { redirect: 'manual' });
+  assert.deepEqual([old.status, old.headers.get('location')], [301, '/ideas?show=ready']);
 });
