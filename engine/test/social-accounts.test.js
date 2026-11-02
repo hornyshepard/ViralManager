@@ -269,13 +269,13 @@ test('the Accounts page: add, change, link, archive and restore', async () => {
   let page = await get('/to-post/accounts');
   assert.match(page, /<h1[^>]*>Accounts<\/h1>/);
   assert.match(page, /<code>meme<\/code>/);
-  assert.match(page, new RegExp(`<a class="small" href="/account-plans#account-${meme}">Plan</a>`), 'each account\'s plan, one click away');
+  assert.match(page, new RegExp(`<a class="small" href="#how-${meme}">How it posts</a>`), 'each account\'s plan, one click away, on the same page');
   // Alina's plan, written on the plan page, folded under the tiles when her account is picked on Posting.
   const plans = await import('../lib/account-plans.js');
   plans.save(alina, { audience: 'Students like Alina', testing: 'Does a real person bring more trust?', per_day: '2' }, 2);
   const solo = await get(`/to-post?account=${alina}`);
   assert.match(solo, /<details class="card q-plan"><summary><b>Alina: the plan<\/b><\/summary><dl>\s*<dt>For whom<\/dt><dd>Students like Alina<\/dd><dt>What we test<\/dt><dd>Does a real person bring more trust\?<\/dd><dt>How often<\/dt><dd>2 a day<\/dd><\/dl>/);
-  assert.match(solo, new RegExp(`<a href="/account-plans#account-${alina}">Change the plan</a>`));
+  assert.match(solo, new RegExp(`<a href="/to-post/accounts#how-${alina}">Change how it posts</a>`));
   await get('/to-post?account=all');
   let r = await post('/to-post/accounts', { name: 'Test UGC', platform: 'tiktok', handle: '@ugc.test', daily_target: '1' });
   assert.match(msg(r), /Test UGC is added/);

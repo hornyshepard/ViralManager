@@ -82,34 +82,8 @@ core.get('/legal/terms', (req, res) => res.send(page(req, 'Terms of service', ht
   The app never publishes anything publicly without an explicit action by a team member inside the TikTok app.</p>
 </section>`, { bare: true })));
 
-// ---------------------------------------------------------------- dashboard
-function checklist() {
-  const c = (sql, ...p) => one(sql, ...p)?.n || 0;
-  const sprint = one(`SELECT * FROM sprints ORDER BY id DESC LIMIT 1`);
-  const sid = sprint?.id || 0;
-  const s = sid ? `/sprints/${sid}` : '/sprints';
-  const lab = sid ? `${s}/lab` : s;
-  return [
-    ['TikTok account connected', !!tiktok.account(), '/connect'],
-    ['Rulebook started (a working draft is enough)', c(`SELECT COUNT(*) n FROM brand_rules WHERE TRIM(rule) != ''`) > 0, '/brand'],
-    ['3+ saves analyzed in the Radar', c(`SELECT COUNT(*) n FROM radar_items WHERE analysis_status = 'done'`) >= 3, '/radar'],
-    ['Tensions grouped', c(`SELECT COUNT(*) n FROM tension_runs WHERE status = 'done'`) > 0, '/radar/tensions'],
-    ['Sprint with locked rules', c(`SELECT COUNT(*) n FROM test_rules WHERE sprint_id = ? AND locked_at IS NOT NULL`, sid) > 0, s],
-    ['Concepts generated', c(`SELECT COUNT(*) n FROM concepts WHERE sprint_id = ?`, sid) > 0, s],
-    ['At least one concept passed Gate 1', c(`SELECT COUNT(*) n FROM concepts WHERE sprint_id = ? AND status NOT IN ('proposed','brand_no')`, sid) > 0, '/gates'],
-    ['Gate 2 closed with the panel', c(`SELECT COUNT(*) n FROM panel_rounds WHERE sprint_id = ? AND status = 'closed'`, sid) > 0, '/gates/panel'],
-    ['Variant with an asset in test', c(`SELECT COUNT(*) n FROM variants WHERE sprint_id = ? AND asset_id IS NOT NULL`, sid) > 0, lab],
-    ['Sent to TikTok drafts', c(`SELECT COUNT(*) n FROM variants WHERE sprint_id = ? AND publish_id IS NOT NULL`, sid) > 0, lab],
-    ['Metrics pulled from TikTok', c(`SELECT COUNT(*) n FROM metric_snapshots m JOIN variants v ON v.id = m.variant_id WHERE v.sprint_id = ? AND m.source = 'tiktok'`, sid) > 0, lab],
-    ['Decision made', c(`SELECT COUNT(*) n FROM decisions WHERE sprint_id = ?`, sid) > 0, lab],
-    ['Drop with at least one reservation (optional)', c(`SELECT COUNT(*) n FROM reservations r JOIN drops d ON d.id = r.drop_id JOIN concepts k ON k.id = d.concept_id WHERE k.sprint_id = ?`, sid) > 0, '/drops'],
-    ['Sprint closed with a learning', sprint?.status === 'closed', lab],
-  ];
-}
-
 const usd = x => `$${Number(x || 0).toFixed(2)}`;
-// The sprint tests are off Now's path (6 Oct 2026; the menu moves them to the account menu): one quiet line for Dumitru,
-// "Tests · 5 of 14", from this checklist.
+// The "Tests · n of 14" line left the Hub on 2 Nov 2026 (Q13): the sprint tests sit behind one door on Signal › Posted.
 
 // ---------------------------------------------------------------- Now (was Home; Option B, 8 Oct 2026)
 // One next step (a single primary button), the day on each account, what needs a person (one action per row), the
@@ -160,7 +134,6 @@ core.get('/', requireUser, async (req, res) => {
     [f.ready.length, 'ready to post', POST_QUEUE],
     [f.posted, 'posted', `${POST_QUEUE}#posted`],
   ];
-  const tests = admin ? checklist() : null;
   res.send(page(req, 'Now', html`${ideasCss()}<div class="fb fb-now">
     ${flash(req)}
     <div class="fb-hello"><h1>Hi, ${req.user.name}.</h1><span class="fb-meta">${dateLine(now)}</span></div>
@@ -193,7 +166,6 @@ core.get('/', requireUser, async (req, res) => {
           <div class="fb-sec-head"><h2 id="h-flow">In progress</h2></div>
           <ol class="card fb-pipe">${pipe.map(([n, label, href]) => html`<li class="${n ? '' : 'zero'}"><a href="${href}"><b>${n}</b><span>${label}</span>${icon('chev', true)}</a></li>`)}</ol>
         </section>
-        ${tests ? html`<p class="fb-quiet-link"><a href="/sprints">Tests · ${tests.filter(s => s[1]).length} of ${tests.length}</a></p>` : ''}
       </aside>
     </div>
   </div>`));
@@ -271,7 +243,7 @@ function accountCard(a) {
 }
 
 // A short address for each space (rebrand stage 3, 2 Nov 2026): it opens the space's first page. No old address changed.
-const SPACE_HOME = { core: '/brand', lens: '/radar', studio: '/units', signal: '/to-post/posted', stage: '/campaigns', atlas: '/to-post/accounts' };
+const SPACE_HOME = { core: '/brand', lens: '/radar', studio: '/ideas', signal: '/to-post/posted', stage: '/campaigns', atlas: '/to-post/accounts' };
 for (const [space, home] of Object.entries(SPACE_HOME)) core.get(`/${space}`, (req, res) => res.redirect(302, home));
 
 core.get('/connect', requireUser, (req, res) => {
