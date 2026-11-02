@@ -224,6 +224,8 @@ const KIND = { generate: 'Video', upload: 'Video', variant: 'Variant', carousel:
 const ROUTE_SHORT = { own: 'own material', ai: 'AI-made', original: 'on another creator\'s video' };
 // Posting's pages sit in two spaces (rebrand stage 3): To post is Studio's last tab, Posted and Numbers are Signal's.
 const tabsOf = tab => (tab === '/to-post' ? STUDIO_TABS : signalTabs());
+// each Posting page is titled by what it is (rebrand, the spaces' look): the queue, the last posts, tonight's numbers
+const TITLES = { '/to-post': 'To post', '/to-post/posted': 'Posted', '/to-post/tonight': 'Numbers' };
 const version = f => { try { return fs.statSync(path.join(ROOT, 'public', f)).mtimeMs.toString(36).replace('.', ''); } catch { return '0'; } };
 const initial = name => [...String(name || '?').trim()][0]?.toUpperCase() || '?';
 
@@ -466,7 +468,7 @@ function postingPage(req, tab, body, { lead, counts = {}, refresh = 0 } = {}) {
   return page(req, 'Posting', html`${flash(req)}
     <link rel="stylesheet" href="/static/units.css">
     <link rel="stylesheet" href="/static/posting.css?v=${version('posting.css')}">
-    ${pageHead({ title: 'Posting', actions: html`<a class="button" href="/to-post/accounts">Accounts</a>`, lead })}
+    ${pageHead({ title: TITLES[tab] || 'Signal', actions: html`<a class="button" href="/to-post/accounts">Accounts</a>`, lead })}
     <nav class="tabs" aria-label="Section">${tabsOf(tab).map(([href, label]) => html`<a href="${href}" ${tab === href ? raw('aria-current="page"') : ''}>${label}${counts[href] !== undefined ? html`<span class="n">${counts[href]}</span>` : ''}</a>`)}</nav>
     <div class="posting" data-tab="${tab}">${body}</div>
     <script src="/static/posting.js?v=${version('posting.js')}" defer></script>`, { refresh });

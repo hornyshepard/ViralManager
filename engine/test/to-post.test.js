@@ -81,7 +81,7 @@ test('the caption to copy: a video\'s words, a variant\'s, a static\'s ad text, 
 test('the page: each piece a row with one action; under it its caption, AI label, sound, draft button and link field', async () => {
   tiktok.connectDemo();
   const page = await get('/to-post');
-  assert.match(page, /<h1[^>]*>Posting<\/h1>/);
+  assert.match(page, /<h1[^>]*>To post<\/h1>/);
   // To post is Studio's last tab (rebrand stage 3); its count stays
   assert.match(page, /<nav class="tabs" aria-label="Section"><a href="\/units" >Ideas<\/a><a href="\/batches" >Batches<\/a><a href="\/productions" >Productions<\/a><a href="\/to-post" aria-current="page">To post<span class="n">7<\/span><\/a><\/nav>/);
   assert.doesNotMatch(page, /of 1,500, counted from 1 Oct/, 'the downloads are on Numbers now');

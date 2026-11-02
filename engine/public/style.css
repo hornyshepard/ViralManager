@@ -1688,3 +1688,21 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   .sk-block:last-child { grid-column: auto; }
   .sk-hero { padding: var(--g3); }
 }
+
+/* ---------------------------------------------------------------- the spaces' look (rebrand stages 5 to 9)
+   Every page of a space opens with the space's drawing beside its title, the space's name and question above, and the
+   title in the space's deep colour (the kit's head, on the pages as they are). public/fx/kit.js draws the title, then
+   inks it, when you arrive from another space. */
+body[data-space="core"] { --sk-draw: url(/static/brand/spaces/core.svg); --sk-eyebrow: "Core · Who are we?"; }
+body[data-space="lens"] { --sk-draw: url(/static/brand/spaces/lens.svg); --sk-eyebrow: "Lens · What does our audience already see?"; }
+body[data-space="studio"] { --sk-draw: url(/static/brand/spaces/studio.svg); --sk-eyebrow: "Studio · What are we making?"; }
+body[data-space="signal"] { --sk-draw: url(/static/brand/spaces/signal.svg); --sk-eyebrow: "Signal · Did it work?"; }
+body[data-space="stage"] { --sk-draw: url(/static/brand/spaces/stage.svg); --sk-eyebrow: "Stage · How do we make it bigger?"; }
+body[data-space="atlas"] { --sk-draw: url(/static/brand/spaces/atlas.svg); --sk-eyebrow: "Atlas · Where does it all sit?"; }
+body[data-space] .page-head::before { content: var(--sk-eyebrow); display: block; margin-bottom: var(--g1); font: var(--t-12); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+body[data-space] .page-head-row::before { content: ""; width: 48px; height: 48px; flex: none; background: var(--sk-draw) center / contain no-repeat; }
+body[data-space] .page-head-row h1 { color: var(--k-4); }
+body[data-space] .page-head-row h1 svg { display: block; overflow: visible; }
+body[data-space] .page-head-row h1 text { fill: var(--k-4); stroke: var(--k-2); stroke-width: 1; stroke-dasharray: 500; stroke-dashoffset: 500; fill-opacity: 0;
+  animation: sk-draw 2s cubic-bezier(.5, 0, .3, 1) forwards, sk-ink .8s 1.5s ease forwards; }
+@media (max-width: 767px) { body[data-space] .page-head-row::before { width: 40px; height: 40px; } }

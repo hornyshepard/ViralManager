@@ -68,7 +68,7 @@ test('the labels: every entry shows its strength, in the prompts\' words, and th
   assert.doesNotMatch(page, /st-to-confirm|st-to-fill|st-to-create|Not filled yet/, 'nothing pushes to confirm or fill');
   assert.doesNotMatch(page, />to confirm<|>to fill<|>to create</);
   assert.doesNotMatch(page, /Trying|Agreed for now|rulebook|Rulebook|Add a rule\b/, 'precedents, not rules');
-  assert.match(page, /<h1 class="">Brand brain<\/h1>/, 'one name: the Brand brain');
+  assert.match(page, /<h1 class="">Core<\/h1>/, 'one name: the Brand brain');
   assert.match(page, /<a class="button" href="\/brand\/book">Brand book<\/a>/, 'and the Brand book one link away');
   const home = (await get('/')).text;
   assert.doesNotMatch(home, /no "to fill"|st-to-/);
