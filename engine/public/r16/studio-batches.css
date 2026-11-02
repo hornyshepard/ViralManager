@@ -1,0 +1,57 @@
+/* Studio · Batches, round 16 (2 Nov 2026): what the batch board gained from Alina's content plan, in the round 16 look.
+   The filming session of a batch, the shoot and caption of a video, more videos, and the week with Filming and Posting
+   per day, the accounts, the videos with no day yet and Status as its lower part. Warm paper, white cards (16 px), pills,
+   the display serif for titles and figures, indigo for the chosen state, small words in ink. Tokens only (theme.css). */
+
+/* ---------- the batch card: filming, captions, more videos ---------- */
+.sb-film { display: flex; flex-wrap: wrap; gap: var(--g1) var(--g2); align-items: end; margin: 0 0 var(--g2); padding: var(--g2); border: 0;
+  border-radius: var(--r); background: var(--surface-2); box-shadow: var(--card-ring); }
+.sb-film legend { float: left; width: 100%; padding: 0; margin: 0 0 var(--g1); font: var(--t-14); font-weight: 500; color: var(--ink); }
+.sb-film label, .sb-shoot label, .sb-time { display: flex; flex-direction: column; gap: var(--g-half); font: var(--t-12); color: var(--muted); }
+.sb-film .sb-wide { flex: 1 1 12rem; }
+.sb-film input, .sb-shoot input { font: var(--t-14); color: var(--ink); }
+.sb-hint { margin: 0 0 var(--g1); font: var(--t-12); color: var(--ink); }
+.sb-hint .bd-label { color: var(--muted); }
+.sb-shoot { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--g1) var(--g2); }
+.sb-caption textarea { font: var(--t-14); }
+.sb-unit-x { align-self: end; }
+.sb-add { margin: var(--g1) 0 var(--g2); border-radius: var(--r-pill); }
+
+/* ---------- the week ---------- */
+#bd-cal-title, #bd-st-title { font: var(--t-28); color: var(--ink); }
+.bd-sum b, .sb-count { font-family: var(--font-display); font-weight: 300; }
+.sb-accs { margin: 0 0 var(--g2); }
+.sb-accs a.on, .sb-accs a[aria-current] { box-shadow: var(--ring-selected); }
+.sb-dsum { display: flex; flex-wrap: wrap; gap: var(--g-half) var(--g1); align-items: center; margin: 0; }
+.sb-count { font-size: var(--fs-lg); color: var(--ink); }
+.sb-sect { display: grid; gap: var(--g1); }
+.sb-sect > .bd-label { font: var(--t-12); color: var(--muted); }
+.sb-bt { display: grid; gap: var(--g-half); padding: var(--g1); border-radius: var(--r-sm); background: var(--surface-2); box-shadow: var(--card-ring); }
+.sb-bt[data-kind="film"] { background: var(--space-studio-0); }
+.sb-bt-main { display: grid; gap: var(--g-half); color: var(--ink); text-decoration: none; }
+.sb-bt-l { display: flex; gap: var(--g1); align-items: baseline; min-width: 0; }
+.sb-bt-l b { font-family: var(--font-display); font-weight: 300; font-size: var(--fs-lg); }
+.sb-bt-s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-14); }
+.sb-lv { padding: 0 var(--g1); border-radius: var(--r-pill); background: var(--surface); box-shadow: var(--card-ring); font: var(--t-12); }
+.sb-bt .meta { font: var(--t-12); color: var(--muted); }
+.sb-dots { display: flex; flex-wrap: wrap; gap: var(--g-half) var(--g1); font: var(--t-12); color: var(--ink); }
+.sb-vid { display: inline-flex; gap: var(--g-half); align-items: center; }
+.sb-dot { display: inline-block; width: var(--g1); height: var(--g1); border-radius: 50%; background: var(--line-strong); }
+.sb-dot.s-scripted { background: var(--space-studio-1); }
+.sb-dot.s-made { background: var(--space-studio-2); }
+.sb-dot.s-posted { background: var(--ok); }
+.sb-move summary { cursor: pointer; font: var(--t-12); color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.sb-move-f { display: flex; flex-wrap: wrap; gap: var(--g1); align-items: center; margin-top: var(--g1); }
+.sb-plan { padding-top: var(--g1); border-top: 1px solid var(--line); }
+.sb-noday { display: grid; gap: var(--g1); margin-top: var(--g2); padding: var(--g2); }
+.sb-noday h3 { margin: 0; font: var(--t-20); }
+.sb-noday-l { display: flex; flex-wrap: wrap; gap: var(--g1); margin: 0; }
+.sb-noday-l .pill { display: inline-flex; gap: var(--g-half); align-items: center; color: var(--ink); text-decoration: none; }
+
+/* ---------- Status, the calendar's lower part ---------- */
+.sb-status { margin-top: var(--g4); padding-top: var(--g3); border-top: 1px solid var(--line); }
+.sb-time input { font: var(--t-14); }
+
+@media (pointer: coarse) {
+  .sb-move summary { min-height: 44px; display: flex; align-items: center; }
+}

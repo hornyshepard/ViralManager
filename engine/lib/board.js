@@ -66,6 +66,16 @@ addColumn('board_units', 'plan_on', 'TEXT'); // the day the unit is planned for 
 addColumn('board_units', 'production_id', 'INTEGER');
 addColumn('board_units', 'counted_link', 'TEXT');
 addColumn('board_units', 'post_made', 'INTEGER NOT NULL DEFAULT 0');
+// Alina's content plan (2 Nov 2026), round 16: a filming session per batch (the whole batch is filmed in one go: its day,
+// time, place and who films), and per unit who is on camera, what to prepare, the time it posts and its caption. A batch
+// can hold more than three videos (P4...); a video taken off keeps its row (removed_at), so Undo brings it back.
+addColumn('board_batches', 'film_on', 'TEXT');
+addColumn('board_batches', 'film_at', 'TEXT');
+addColumn('board_batches', 'film_place', "TEXT NOT NULL DEFAULT ''");
+addColumn('board_batches', 'film_by', "TEXT NOT NULL DEFAULT ''");
+for (const c of ['on_camera', 'prep', 'caption']) addColumn('board_units', c, "TEXT NOT NULL DEFAULT ''");
+addColumn('board_units', 'post_at', 'TEXT');
+addColumn('board_units', 'removed_at', 'TEXT');
 // The angles the team had already written in the artifact (26 Oct 2026), so the list does not start empty.
 if (!one('SELECT 1 FROM board_angles LIMIT 1')) {
   for (const name of ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that']) run('INSERT OR IGNORE INTO board_angles (name) VALUES (?)', name);
@@ -116,15 +126,19 @@ if (renamed) {
 export const STATUSES = [['idea', 'Idea'], ['scripted', 'Scripted'], ['made', 'Made'], ['posted', 'Posted']];
 export const statusLabel = s => STATUSES.find(([k]) => k === s)?.[1] || 'Idea';
 const READY = new Set(['made', 'posted']);
-export const UNITS = [1, 2, 3];
+export const UNITS = [1, 2, 3]; // a new batch's videos
+export const UNITS_MAX = 12;
+// What a caption does at each level (Alina's content plan, 2 Nov 2026): a hint under the field, never a rule.
+export const CAPTION_HINT = { TOFU: 'TOFU: a short hook, no link.', MOFU: 'MOFU: ask for a follow or a save.', BOFU: 'BOFU: the download link, and 15 € off the first order.' };
 export const SLOTS = { ref: 'reference', final: 'final file' };
-const MAX = { letter: 2, subject: 120, angle: 60, tactic: 60, link: 500, script: 6000 };
+const MAX = { letter: 2, subject: 120, angle: 60, tactic: 60, link: 500, script: 6000, caption: 2200, onCamera: 200, prep: 300, place: 120, by: 60 };
 export const VIDEOS_MAX = 20;
 export const FILE_MAX_MB = 100;
 
 const text = (v, n) => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, n);
 const line = (v, n) => text(v, n).replace(/\s+/g, ' ');
 const cleanLetter = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, MAX.letter);
+const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
 const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(new Date(`${v}T12:00:00`).getTime());
 const users = () => all('SELECT id, name FROM users ORDER BY id');
 
@@ -143,13 +157,11 @@ export function accounts() {
 export const people = users;
 
 // ---------------------------------------------------------------- batches
-const unitRow = (batchId, n) => one('SELECT * FROM board_units WHERE batch_id = ? AND n = ?', batchId, n);
+// A batch's videos still on it, in their order (P1, P2, P3, P4...).
 function shape(b) {
   if (!b) return null;
-  const units = UNITS.map(n => {
-    const u = unitRow(b.id, n) || { batch_id: b.id, n, tactic: '', type: '', format: '', ref_link: '', script: '', final_link: '', status: 'idea', plan_on: null };
-    return { ...u, ref_file: json(u.ref_file, null), final_file: json(u.final_file, null), code: `${b.letter || '?'}${n}` };
-  });
+  const units = all('SELECT * FROM board_units WHERE batch_id = ? AND removed_at IS NULL ORDER BY n', b.id)
+    .map(u => ({ ...u, ref_file: json(u.ref_file, null), final_file: json(u.final_file, null), code: `${b.letter || '?'}${u.n}` }));
   return { ...b, units };
 }
 export const get = (id, { deleted = false } = {}) => shape(one(`SELECT * FROM board_batches WHERE id = ? ${deleted ? '' : 'AND deleted_at IS NULL'}`, Number(id) || 0));
@@ -178,9 +190,11 @@ export function create(accountId, userId) {
 
 // The values of a batch's fields, by the names of its form (letter, subject, angle, level, u1_type, u1_status, …).
 export function values(b) {
-  const out = { letter: b.letter, subject: b.subject, angle: b.angle, level: b.level };
+  const out = { letter: b.letter, subject: b.subject, angle: b.angle, level: b.level,
+    film_on: b.film_on || '', film_at: b.film_at || '', film_place: b.film_place || '', film_by: b.film_by || '' };
   for (const u of b.units) {
-    for (const k of ['type', 'format', 'tactic', 'ref_link', 'script', 'final_link', 'status']) out[`u${u.n}_${k}`] = u[k] ?? '';
+    for (const k of ['type', 'format', 'tactic', 'ref_link', 'script', 'final_link', 'status', 'on_camera', 'prep', 'caption']) out[`u${u.n}_${k}`] = u[k] ?? '';
+    out[`u${u.n}_post_at`] = u.post_at || '';
     out[`u${u.n}_owner`] = u.owner_id ? String(u.owner_id) : '';
     out[`u${u.n}_posted_on`] = u.posted_on || '';
     out[`u${u.n}_plan_on`] = u.plan_on || '';
@@ -207,6 +221,10 @@ export function update(id, body = {}, userId = null) {
     const newAngle = line(body.angle_new, MAX.angle);
     if (newAngle && (!has('angle') || !body.angle || body.angle === '__new')) set.angle = addAngle(newAngle, userId);
     else if (has('angle') && body.angle !== '__new') set.angle = line(body.angle, MAX.angle);
+    if (has('film_on')) set.film_on = isDay(body.film_on) ? body.film_on : null;
+    if (has('film_at')) set.film_at = isTime(body.film_at) ? body.film_at : null;
+    if (has('film_place')) set.film_place = line(body.film_place, MAX.place);
+    if (has('film_by')) set.film_by = line(body.film_by, MAX.by);
     if (Object.keys(set).length) {
       run(`UPDATE board_batches SET ${Object.keys(set).map(k => `${k} = ?`).join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, ...Object.values(set), b.id);
     }
@@ -216,7 +234,7 @@ export function update(id, body = {}, userId = null) {
       const newTactic = line(body[k('tactic_new')], MAX.tactic);
       if (newTactic && (!has(k('tactic')) || !body[k('tactic')] || body[k('tactic')] === '__new')) up.tactic = addTactic(level, newTactic, userId);
       else if (has(k('tactic')) && body[k('tactic')] !== '__new') up.tactic = line(body[k('tactic')], MAX.tactic);
-      if (level !== b.level) {
+      if (level !== b.level && i < 3) {
         const t = up.tactic ?? u.tactic;
         if (!t || t === LEVELS[b.level].tactics[i]) up.tactic = LEVELS[level].tactics[i];
       }
@@ -228,6 +246,10 @@ export function update(id, body = {}, userId = null) {
       if (has(k('format')) && (!body[k('format')] || FORMAT_KEYS.has(body[k('format')]))) up.format = String(body[k('format')] || '');
       for (const f of ['ref_link', 'final_link']) if (has(k(f))) up[f] = line(body[k(f)], MAX.link);
       if (has(k('script'))) up.script = text(body[k('script')], MAX.script);
+      if (has(k('caption'))) up.caption = text(body[k('caption')], MAX.caption);
+      if (has(k('on_camera'))) up.on_camera = line(body[k('on_camera')], MAX.onCamera);
+      if (has(k('prep'))) up.prep = line(body[k('prep')], MAX.prep);
+      if (has(k('post_at'))) up.post_at = isTime(body[k('post_at')]) ? body[k('post_at')] : null;
       if (has(k('owner'))) up.owner_id = users().some(p => String(p.id) === String(body[k('owner')])) ? Number(body[k('owner')]) : null;
       let status = u.status;
       if (has(k('status')) && STATUSES.some(([s]) => s === body[k('status')])) status = up.status = body[k('status')];
@@ -256,8 +278,8 @@ export function copy(id, toAccountId, userId) {
     const nid = Number(run(`INSERT INTO board_batches (account_id, letter, level, subject, angle, copied_from, copied_from_account, created_by)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, to.id, b.letter, b.level, b.subject, b.angle, b.id, b.account_id, userId || null).lastInsertRowid);
     for (const u of b.units) {
-      run(`INSERT INTO board_units (batch_id, n, tactic, type, format, ref_link, ref_file, script, owner_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        nid, u.n, u.tactic, u.type, u.format, u.ref_link, u.ref_file ? JSON.stringify(u.ref_file) : null, u.script, u.owner_id ?? null, u.script ? 'scripted' : 'idea');
+      run(`INSERT INTO board_units (batch_id, n, tactic, type, format, ref_link, ref_file, script, owner_id, status, on_camera, prep, caption) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        nid, u.n, u.tactic, u.type, u.format, u.ref_link, u.ref_file ? JSON.stringify(u.ref_file) : null, u.script, u.owner_id ?? null, u.script ? 'scripted' : 'idea', u.on_camera || '', u.prep || '', u.caption || '');
     }
     return nid;
   });
@@ -275,6 +297,68 @@ export function restore(id) {
   if (!b) throw new Error('This batch is gone.');
   run('UPDATE board_batches SET deleted_at = NULL WHERE id = ?', b.id);
   return b;
+}
+
+// ---------------------------------------------------------------- more videos in a batch (P4...)
+// A new video takes the number after the highest the batch ever had, so codes never shift (a removed P4 stays P4 for its
+// Undo). It starts like the batch's first: the level's first tactic and its type, as a short video.
+export function addUnit(id) {
+  const b = get(id);
+  if (!b) throw new Error('This batch was deleted.');
+  if (b.units.length >= UNITS_MAX) throw new Error(`A batch holds at most ${UNITS_MAX} videos. Start a new batch for more.`);
+  const n = (one('SELECT MAX(n) n FROM board_units WHERE batch_id = ?', b.id)?.n || 0) + 1;
+  const tactic = LEVELS[b.level]?.tactics[0] || '';
+  run('INSERT INTO board_units (batch_id, n, tactic, type, format) VALUES (?, ?, ?, ?, ?)', b.id, n, tactic, suggested(tactic), FIRST_FORMAT);
+  run('UPDATE board_batches SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', b.id);
+  return n;
+}
+// Taking a video off keeps it, so Undo puts it back as it was; the last video of a batch stays (delete the batch instead).
+export function removeUnit(id, n) {
+  const b = get(id);
+  if (!b) throw new Error('This batch was deleted.');
+  if (!b.units.some(u => u.n === Number(n))) throw new Error('This video was already removed.');
+  if (b.units.length <= 1) throw new Error('A batch keeps at least one video. Delete the batch instead.');
+  run('UPDATE board_units SET removed_at = CURRENT_TIMESTAMP WHERE batch_id = ? AND n = ?', b.id, Number(n));
+  return b;
+}
+export function restoreUnit(id, n) {
+  const b = get(id);
+  if (!b) throw new Error('This batch was deleted.');
+  const r = run('UPDATE board_units SET removed_at = NULL WHERE batch_id = ? AND n = ? AND removed_at IS NOT NULL', b.id, Number(n));
+  if (!r.changes) throw new Error('This video is already back.');
+  return b;
+}
+
+// ---------------------------------------------------------------- moving a batch to another day (the calendar)
+// kind 'film': its filming day; kind 'post': its videos planned for `from` and not posted yet (Alina's drag). Returns what
+// moved, so moveBack (Undo) puts exactly those back: { kind, batch, from, to, units: [n] }.
+export function moveBatch(id, kind, from, to) {
+  const b = get(id);
+  if (!b) throw new Error('This batch was deleted.');
+  if (!isDay(to)) throw new Error('Pick the day to move it to.');
+  if (kind === 'film') {
+    const was = b.film_on || '';
+    run('UPDATE board_batches SET film_on = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', to, b.id);
+    return { kind, batch: b.id, from: was, to, units: [] };
+  }
+  if (!isDay(from)) throw new Error('Pick the day to move it from.');
+  const units = b.units.filter(u => u.plan_on === from && u.status !== 'posted').map(u => u.n);
+  for (const n of units) run('UPDATE board_units SET plan_on = ? WHERE batch_id = ? AND n = ?', to, b.id, n);
+  return { kind: 'post', batch: b.id, from, to, units };
+}
+export function moveBack(m) {
+  const b = get(m.batch);
+  if (!b) throw new Error('This batch was deleted.');
+  if (m.kind === 'film') run('UPDATE board_batches SET film_on = ? WHERE id = ?', isDay(m.from) ? m.from : null, b.id);
+  else if (!isDay(m.from) || !isDay(m.to)) throw new Error('Pick the day to move it from.');
+  else for (const n of m.units || []) run('UPDATE board_units SET plan_on = ? WHERE batch_id = ? AND n = ? AND plan_on = ?', m.from, b.id, Number(n), m.to);
+  return b;
+}
+// The batches filmed between two days, on the accounts the board shows.
+export function filming(from, to) {
+  const shown = new Set(social.list().map(a => a.id));
+  return all('SELECT id FROM board_batches WHERE deleted_at IS NULL AND film_on BETWEEN ? AND ? ORDER BY film_on, film_at, id', from, to)
+    .map(r => get(r.id)).filter(b => b && shown.has(b.account_id));
 }
 
 // ---------------------------------------------------------------- angles and tactics, shared by every batch
@@ -313,7 +397,7 @@ export const restoreTactic = (level, name) => run('UPDATE board_tactics SET dele
 // n, pct }] } in the list's order, with only the types it has; pct is of the units that have a type.
 export function mix(accountId) {
   const by = new Map(all(`SELECT u.type, COUNT(*) n FROM board_units u JOIN board_batches b ON b.id = u.batch_id
-    WHERE b.account_id = ? AND b.deleted_at IS NULL GROUP BY u.type`, Number(accountId) || 0).map(r => [r.type, r.n]));
+    WHERE b.account_id = ? AND b.deleted_at IS NULL AND u.removed_at IS NULL GROUP BY u.type`, Number(accountId) || 0).map(r => [r.type, r.n]));
   const total = [...by.values()].reduce((s, n) => s + n, 0);
   const typed = TYPES.reduce((s, [k]) => s + (by.get(k) || 0), 0);
   const types = TYPES.filter(([k]) => by.get(k)).map(([key, label]) => ({ key, label, n: by.get(key), pct: Math.round((by.get(key) * 100) / typed) }));
@@ -331,7 +415,7 @@ export const fileName = mime => `board-${crypto.randomBytes(12).toString('hex')}
 const fileColumn = which => (which === 'final' ? 'final_file' : which === 'ref' ? 'ref_file' : null);
 // The slot a form names: "u2_ref" → { n: 2, which: 'ref' }.
 export function slotOf(s) {
-  const m = /^u([123])_(ref|final)$/.exec(String(s || ''));
+  const m = /^u(\d{1,2})_(ref|final)$/.exec(String(s || ''));
   return m ? { n: Number(m[1]), which: m[2] } : null;
 }
 export function setFile(batchId, slot, f) {
@@ -339,7 +423,9 @@ export function setFile(batchId, slot, f) {
   const b = get(batchId);
   if (!s || !b) throw new Error('This batch was deleted.');
   const col = fileColumn(s.which);
-  const old = b.units[s.n - 1][col];
+  const unit = b.units.find(u => u.n === s.n);
+  if (!unit) throw new Error('This video was removed from the batch.');
+  const old = unit[col];
   const val = f ? { file: path.basename(f.filename), name: String(f.originalname || '').slice(0, 120), type: String(f.mimetype || ''), size: Number(f.size) || 0 } : null;
   run(`UPDATE board_units SET ${col} = ? WHERE batch_id = ? AND n = ?`, val ? JSON.stringify(val) : null, b.id, s.n);
   // the old file goes, unless a copy of the batch still shows it
@@ -430,8 +516,8 @@ export function countState(u) {
 export function units({ who = null } = {}) {
   const order = new Map(social.list().map((a, i) => [a.id, i]));
   return all(`SELECT b.id batch_id, b.account_id, b.letter, b.level, b.subject, b.angle, u.n, u.type, u.format, u.tactic, u.owner_id, u.status, u.plan_on, u.posted_on,
-      u.final_link, u.final_file, u.production_id, u.counted_link
-    FROM board_units u JOIN board_batches b ON b.id = u.batch_id WHERE b.deleted_at IS NULL ORDER BY b.id, u.n`)
+      u.final_link, u.final_file, u.production_id, u.counted_link, u.post_at, b.film_on
+    FROM board_units u JOIN board_batches b ON b.id = u.batch_id WHERE b.deleted_at IS NULL AND u.removed_at IS NULL ORDER BY b.id, u.n`)
     .filter(r => order.has(r.account_id) && (!who || String(r.owner_id || '') === String(who)))
     .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }))
     .sort((a, b) => (a.plan_on || '9999').localeCompare(b.plan_on || '9999') || order.get(a.account_id) - order.get(b.account_id) || a.batch_id - b.batch_id || a.n - b.n);
@@ -455,16 +541,16 @@ export const plusDays = (d, n) => { const x = dayDate(d); x.setDate(x.getDate() 
 
 // The units posted on a day (marked Posted, with that day), across the accounts.
 export function postedOn(day) {
-  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id FROM board_units u JOIN board_batches b ON b.id = u.batch_id
-    WHERE b.deleted_at IS NULL AND u.status = 'posted' AND u.posted_on = ? ORDER BY b.account_id, b.id, u.n`, day)
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id, u.status, u.post_at FROM board_units u JOIN board_batches b ON b.id = u.batch_id
+    WHERE b.deleted_at IS NULL AND u.removed_at IS NULL AND u.status = 'posted' AND u.posted_on = ? ORDER BY b.account_id, b.id, u.n`, day)
     .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }));
 }
 // The units planned for a day and not posted yet, on the accounts the board shows (as Status: an archived account's
 // units are not work to do).
 export function plannedOn(day) {
   const shown = new Set(social.list().map(a => a.id));
-  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id, u.status FROM board_units u JOIN board_batches b ON b.id = u.batch_id
-    WHERE b.deleted_at IS NULL AND u.status != 'posted' AND u.plan_on = ? ORDER BY b.account_id, b.id, u.n`, day)
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id, u.status, u.post_at FROM board_units u JOIN board_batches b ON b.id = u.batch_id
+    WHERE b.deleted_at IS NULL AND u.removed_at IS NULL AND u.status != 'posted' AND u.plan_on = ? ORDER BY b.account_id, b.id, u.n`, day)
     .filter(r => shown.has(r.account_id))
     .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }));
 }

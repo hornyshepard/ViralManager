@@ -29,3 +29,11 @@ test('the old format is the tactic; the team’s own tactics stay; each unit sta
   assert.equal(board.addedLevel('Green screen'), 'TOFU');
   assert.deepEqual(all("SELECT name FROM sqlite_master WHERE name = 'board_formats'"), [], 'the old list has its new name');
 });
+
+test('the new fields come in empty, added beside the old ones: nothing is dropped', () => {
+  const cols = t => all(`PRAGMA table_info(${t})`).map(c => c.name);
+  for (const c of ['on_camera', 'prep', 'post_at', 'caption', 'removed_at', 'tactic', 'script']) assert.ok(cols('board_units').includes(c), c);
+  for (const c of ['film_on', 'film_at', 'film_place', 'film_by']) assert.ok(cols('board_batches').includes(c), c);
+  assert.deepEqual(all('SELECT on_camera, prep, caption, post_at, removed_at FROM board_units ORDER BY n').map(r => ({ ...r })),
+    [{ on_camera: '', prep: '', caption: '', post_at: null, removed_at: null }, { on_camera: '', prep: '', caption: '', post_at: null, removed_at: null }]);
+});

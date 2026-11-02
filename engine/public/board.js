@@ -101,6 +101,8 @@
     codes(form, data.values?.letter);
     const feel = form.querySelector('[data-feel]');
     if (feel && data.feel) feel.textContent = data.feel;
+    const hint = form.querySelector('[data-caption-hint]');
+    if (hint && data.captionHint !== undefined && hint.textContent !== data.captionHint) hint.textContent = data.captionHint;
     for (const [slot, markup] of Object.entries(data.live || {})) {
       const box = form.querySelector(`[data-live="${CSS.escape(slot)}"]`);
       if (box && !box.contains(active) && box.innerHTML !== markup) box.innerHTML = markup;
@@ -205,6 +207,12 @@
     clearTimeout(timers.get(form));
     timers.set(form, setTimeout(() => form.requestSubmit(), 600));
   });
+
+  // ------------------------------------------------------------ removing a video asks once (Undo still brings it back)
+  document.addEventListener('click', e => {
+    const b = e.target.closest?.('button[data-confirm]');
+    if (b && !window.confirm(b.dataset.confirm)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
 
   // ------------------------------------------------------------ a new batch: its subject is next
   const fresh = location.hash.startsWith('#b-') ? document.getElementById(location.hash.slice(1)) : null;
