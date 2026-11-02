@@ -35,7 +35,7 @@ after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); 
 
 const home = async uid => (await fetch(`${base}/`, { headers: { cookie: cookies[uid] } })).text();
 // the hub's next step is its hero (rebrand: round 5's dashboard), with the space's main action as its one button
-const nextOf = page => /<section class="sk-hero"[\s\S]*?<\/section>/.exec(page)?.[0] || '';
+const nextOf = page => /<section class="b-card span5 r5-hero flush" data-type="Hero">[\s\S]*?<\/section>/.exec(page)?.[0] || '';
 const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal, author_name) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?, 'creator')`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, signal).lastInsertRowid);
 const piece = (fields = {}) => {
@@ -195,27 +195,27 @@ test('Now: one next step, "Needs you" with one action a row, the target and the 
   run(`INSERT INTO sprints (number, core_message, status) VALUES (1, 'One swipe decides', 'draft')`);
   const d = await home(1);
   const nextCard = nextOf(d);
-  assert.equal((nextCard.match(/class="sk-action"/g) || []).length, 1, 'one main action');
+  assert.equal((nextCard.match(/class="b-pill solid/g) || []).length, 1, 'one main action');
+  assert.match(nextCard, /<h2 id="h-next">/, 'the next step is the hero\'s words');
   assert.doesNotMatch(nextCard, /Lock the test rules|Sprint|Gate/, 'the next step is the content flow');
-  assert.match(d, /<h1[^>]*>Hi, Dumitru\.<\/h1>/);
-  assert.match(d, /id="attention"/);
-  const list = /<ul class="card fb-list">([\s\S]*?)<\/ul>/.exec(d)?.[1] || '';
-  const rows = (list.match(/<li>/g) || []).length;
+  assert.match(d, /<div class="bento surf-glass marks-ink space-atlas" data-kit="hub">/, 'round 5\'s bento, Atlas\'s colours');
+  assert.match(d, /<h1 data-b5="title">Hub<\/h1>/);
+  assert.match(d, /<b>Hi, Dumitru\.<\/b>/);
+  const list = /<div class="b-check" id="attention">[\s\S]*?<ol>([\s\S]*?)<\/ol>/.exec(d)?.[1] || '';
+  const rows = (list.match(/<li class="[^"]*"><a href=/g) || []).length - 1;   // the last row is the tests'
   assert.ok(rows > 0);
-  assert.equal((list.match(/<a class="button" href=/g) || []).length, rows, 'every row ends in one action');
-  assert.match(d, new RegExp(`Needs you <span class="fb-count">${rows}</span>`), 'the count is the rows');
-  assert.match(list, /<span class="pill warn">Ready to fetch<\/span>[\s\S]*?Paid video may be ready\. Fetching is free\./);
-  assert.match(list, /<summary>Details<\/summary><code>InputImageSensitiveContentDetected\.PrivacyInformation<\/code>/, 'the provider code under Details');
-  assert.match(d, /<b>\d+<\/b><span>to approve · \$/);
-  assert.match(d, new RegExp(`<b>${posted.toPost().length}</b><span>ready to post</span>`), 'the same number as /to-post');
-  assert.match(d, /<a href="\/sprints">Tests · \d+ of 14<\/a>/, 'the tests in one quiet line');
+  assert.match(d, new RegExp(`${rows} things wait for you\\.`), 'the count is the rows');
+  assert.match(list, /title="Ready to fetch · Paid video may be ready\. Fetching is free\."/, 'the why rides on the row\'s link');
+  assert.match(list, /InputImageSensitiveContentDetected\.PrivacyInformation/, 'and the provider code with it');
+  assert.match(d, /<span>To approve · \$[\d.]+<\/span>/);
+  assert.match(d, new RegExp(`<a href="/to-post" class="r5-kc big"><div class="r5-kh"><span>Ready to post</span>(?:(?!</a>)[\\s\\S])*?<b data-count="${posted.toPost().length}">`), 'the same number as /to-post');
+  assert.match(list, /<a href="\/sprints"><span class="b-cb">(?:<svg[\s\S]*?<\/svg>)?<\/span><span class="b-grow">Tests · \d+ of 14<\/span>/, 'the tests in one quiet row');
   assert.doesNotMatch(d, /Running by itself|Taste is a veto/);
-  const m = downloads.summary();
-  if (m.today <= m.until) assert.match(d, /FeedMe downloads<\/h2>[\s\S]*?<b>0<\/b><span class="fb-muted">of 1,500/);
+  assert.match(d, /of 1,500 downloads<\/text>/, 'the goal on the gauge');
 
   const a = await home(2);
-  assert.match(a, /<h1[^>]*>Hi, Alina\.<\/h1>/);
-  assert.match(a, /<span>with Dumitru · \$/);
+  assert.match(a, /<b>Hi, Alina\.<\/b>/);
+  assert.match(a, /<span>With Dumitru · \$/);
   assert.doesNotMatch(a, /Tests ·|Lock the test rules|ideas the panel is voting on/);
   assert.match(a, /id="attention"/);
 });
@@ -261,8 +261,7 @@ test('Now reads the downloads typed on /downloads', async () => {
   const d = await home(1);
   const m = downloads.summary();
   if (m.today <= m.until) {
-    assert.match(d, /<b>52<\/b><span class="fb-muted">of 1,500<\/span>/);
-    assert.match(d, /<b>\d+<\/b> days? left · <b>[\d,]+<\/b> a day/, 'the figure first (review of B, #39)');
+    assert.match(d, />52<\/text><text[^>]*>of 1,500 downloads<\/text>/, 'the gauge');
   }
   downloads.remove('2026-10-01');
 });

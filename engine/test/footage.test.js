@@ -110,7 +110,7 @@ test('Home: Dumitru\'s next step is to edit them, for no account named in advanc
   assert.doesNotMatch(next.flowNext(f, false).label, /Edit the footage|attention/);
   const home = await (await get('/')).text();
   assert.match(home, /Edit the footage · 3 clips/);
-  assert.match(home, /<b class="fb-clip" title="Edit the footage">Edit the footage<\/b>[\s\S]*?3 clips from Alina\.[\s\S]*?<a class="button" href="\/footage#send-[0-9a-f]+">Edit<\/a>/, 'a row on Now, with its one action');
+  assert.match(home, /<a href="\/footage#send-[0-9a-f]+" title="Footage · 3 clips from Alina\. · “dorm lunch, 3 takes”"><span class="b-cb"><\/span><span class="b-grow">Edit the footage<\/span>/, 'a row on the hub, one link');
 });
 
 test('the page: each clip plays, downloads under its own name and offers a piece; the long one says what a piece keeps', async () => {

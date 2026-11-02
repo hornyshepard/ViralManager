@@ -1,0 +1,918 @@
+/* The round 5 bento (rebrand, 2 Nov 2026): the dashboard Dumitru approved on 1 Nov (creative/brand-book/round15/cards5.html,
+   copy in creative/brand-book/approved/round5-2026-11-01/), with the alive parts he kept (DECISIONS-ALIVE.md; the right
+   side of cards7.html). Ported from round15/cards4.css (from "the grid of types"), cards5.css and cards5-alive.css by
+   scoping every rule under .bento, moving the prototype's variables under --b5-* (the app's --g1 is a space, --s1 a
+   size) and its colours onto theme.css. Helvetica Neue stays the sans (his answer, 2 Nov); Manrope stays in the prototype.
+   The page sets the space as a class, as the prototype did on <body>: <div class="bento surf-glass marks-ink space-atlas">.
+   lib/bento.js draws the blocks with real data; public/fx/bento.js adds the motion (still with reduced motion). */
+
+/* ---------- the prototype's variables, from the app's tokens ---------- */
+.bento {
+  --b5-sans: var(--font-body); --b5-body: var(--font-body); --b5-display: var(--font-display);
+  --b5-mute: var(--muted); --b5-pale: color-mix(in srgb, var(--muted) 62%, var(--white)); --b5-br: var(--r);
+  /* a space: its ramp is --k-0 … --k-4 (style.css, from data-kit); the accent family is cut from it */
+  --b5-acc: var(--k-2); --b5-acc-deep: var(--k-3);
+  --b5-acc-fill: color-mix(in srgb, var(--k-2) 18%, var(--white)); --b5-acc-edge: color-mix(in srgb, var(--k-2) 55%, var(--white));
+  --b5-acc-top: color-mix(in srgb, var(--k-2) 10%, var(--white)); --b5-acc-bottom: color-mix(in srgb, var(--k-2) 26%, var(--white));
+  --b5-acc-pale: color-mix(in srgb, var(--k-2) 7%, var(--white)); --b5-acc-soft: color-mix(in srgb, var(--k-2) 55%, var(--paper));
+  --b5-hero-ink: brightness(0) invert(1);
+  /* the twelve fields, from the base hue only (gradients2.html, approved 1 Nov) */
+  --b5-f-mist: linear-gradient(180deg, var(--k-0), color-mix(in srgb, var(--k-0) 60%, var(--white)));
+  --b5-f-blush: linear-gradient(135deg, var(--k-0), var(--k-1));
+  --b5-f-paper: linear-gradient(180deg, var(--paper), var(--k-0));
+  --b5-f-base: linear-gradient(45deg, var(--k-2), var(--k-3));
+  --b5-f-deep: linear-gradient(160deg, var(--k-2), var(--k-4));
+  --b5-f-dusk: linear-gradient(180deg, var(--k-3), var(--k-4));
+  --b5-f-night: linear-gradient(200deg, var(--k-4), var(--k-3) 70%, var(--k-2));
+  /* recipes as stop lists, light to dark; chart gradients: highlight (--a*) and deep (--d*) */
+  --b5-full: var(--k-0), var(--k-1), var(--k-2), var(--k-3), var(--k-4); --b5-light: var(--k-0), var(--k-1), var(--k-2); --b5-dark: var(--k-2), var(--k-3), var(--k-4);
+  --b5-airy: var(--k-1), var(--k-2); --b5-deepduo: var(--k-3), var(--k-4); --b5-trio: var(--k-1), var(--k-2), var(--k-3);
+  --a0: var(--k-1); --a1: var(--k-1); --a2: var(--k-2); --a3: var(--k-2); --a4: var(--k-2); --a5: var(--k-3); --a6: var(--k-3);
+  --d0: var(--k-2); --d1: var(--k-2); --d2: var(--k-3); --d3: var(--k-3); --d4: var(--k-3); --d5: var(--k-4); --d6: var(--k-4);
+  --b5-s0: var(--k-2); --b5-s1: var(--k-2); --b5-s2: var(--k-2); --b5-s3: var(--k-2); --b5-s4: var(--k-2); --b5-s5: var(--k-3); --b5-s6: var(--k-3);
+  position: relative; max-width: 1400px; margin: 0 auto; padding: 0 0 140px; color: var(--ink); font-family: var(--b5-sans);
+}
+/* Atlas (and the hub, which is Atlas's map of everything): the UI neutral, paper to ink; its seven colours only in the
+   gradients and shaders (charts, the title rule, the hero's map, the progress lines). His slides, 1 Nov. */
+.bento.space-atlas {
+  --k-0: var(--space-atlas-0); --k-1: var(--space-atlas-1); --k-2: var(--space-atlas-2); --k-3: var(--space-atlas-3); --k-4: var(--space-atlas-4);
+  --b5-acc: var(--ink); --b5-acc-deep: var(--ink); --b5-acc-fill: var(--paper); --b5-acc-edge: color-mix(in srgb, var(--ink) 20%, var(--white));
+  --b5-acc-pale: var(--space-atlas-0); --b5-acc-top: var(--space-atlas-0); --b5-acc-bottom: var(--space-atlas-1); --b5-acc-soft: var(--space-atlas-1);
+  --b5-f-mist: var(--space-atlas-0); --b5-f-blush: var(--paper); --b5-f-paper: linear-gradient(180deg, var(--space-atlas-0), var(--paper));
+  --b5-f-base: var(--space-atlas-0); --b5-f-deep: color-mix(in srgb, var(--ink) 92%, var(--white)); --b5-f-dusk: var(--ink); --b5-f-night: var(--night);
+  --b5-s0: var(--atlas-0); --b5-s1: var(--atlas-1); --b5-s2: var(--atlas-2); --b5-s3: var(--atlas-3); --b5-s4: var(--atlas-4); --b5-s5: var(--atlas-5); --b5-s6: var(--atlas-6);
+  --a0: var(--atlas-0); --a1: var(--atlas-1); --a2: var(--atlas-2); --a3: var(--atlas-3); --a4: var(--atlas-4); --a5: var(--atlas-5); --a6: var(--atlas-6);
+  --d0: var(--atlas-0); --d1: var(--atlas-1); --d2: var(--atlas-2); --d3: var(--atlas-3); --d4: var(--atlas-4); --d5: var(--atlas-5); --d6: var(--atlas-6);
+  --b5-spec: var(--atlas-0), var(--atlas-1), var(--atlas-2), var(--atlas-3), var(--atlas-4), var(--atlas-5), var(--atlas-6);
+}
+/* as wide as round 5 (1400 px, 32 px from the edges), wider than the app's column */
+main:has(> .bento) { max-width: none; padding-inline: var(--g4); padding-top: 0; }
+.bento.space-atlas::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--b5-f-paper); }
+
+/* ---------- the page head (round15/app.css: .head, .mlabel) ---------- */
+.bento .head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--g3); padding: 72px 4px 28px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
+.bento .head .ht-l { display: flex; flex-direction: column; gap: 14px; }
+.bento .head h1 { font: 300 clamp(64px, 8.4vw, 120px)/.86 var(--b5-display); margin: 0; letter-spacing: -.035em; }
+.bento .head .line { color: var(--muted); text-align: right; max-width: 340px; padding-bottom: 6px; font: var(--t-14); }
+.bento .head .line b { color: var(--ink); font-weight: 400; }
+.bento .mlabel { font: var(--t-12); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.bento a { color: inherit; text-decoration: none; }
+.bento button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+
+/* ---------- from round15/cards4.css ---------- */
+/* the grid of types */
+.bento .b-grid { display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-flow: row dense; gap: 12px; }
+.bento .span3 { grid-column: span 3; } .bento .span4 { grid-column: span 4; } .bento .span6 { grid-column: span 6; } .bento .span8 { grid-column: span 8; }
+.bento .rows2 { grid-row: span 2; }
+
+/* the card: glass or white, the chosen corner, no line */
+.bento .b-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 26px 26px 24px; border-radius: var(--b5-br); }
+.bento.surf-glass .b-card { background: linear-gradient(180deg, color-mix(in srgb, var(--white) 86%, transparent), color-mix(in srgb, var(--white) 72%, transparent)); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white) 90%, transparent), 0 1px 2px color-mix(in srgb, var(--ink) 4%, transparent), 0 12px 32px color-mix(in srgb, var(--ink) 6%, transparent); }
+.bento.surf-white .b-card { background: var(--white); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 4%, transparent), 0 12px 32px color-mix(in srgb, var(--ink) 5%, transparent); }
+.bento .b-tag { position: absolute; top: -9px; left: 18px; z-index: 2; display: none; height: 20px; padding: 0 8px; border-radius: 10px; background: var(--ink); color: var(--white); font: 500 11px/20px var(--b5-sans); letter-spacing: .02em; }
+.bento.labels .b-tag { display: block; }
+.bento .b-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.bento .b-h h3 { margin: 0; font: 600 24px/1.12 var(--b5-sans); letter-spacing: -.025em; }
+.bento .b-h h3 span { display: block; color: color-mix(in srgb, var(--ink) 40%, transparent); }
+.bento .b-tabs { display: inline-flex; gap: 16px; padding-top: 4px; font: 500 16px var(--b5-sans); color: var(--b5-pale); white-space: nowrap; }
+.bento .b-tabs b { font-weight: 600; color: var(--ink); }
+.bento .b-av { width: 42px; height: 40px; border-radius: 50%; flex: none; display: inline-grid; place-items: center; color: var(--white); font: 600 16px var(--b5-sans); }
+.bento .b-av.lg { width: 50px; height: 50px; font-size: 19px; }
+.bento .b-chev { width: 18px; height: 18px; color: var(--b5-pale); flex: none; }
+.bento .b-pill { display: inline-flex; align-items: center; gap: 9px; height: 48px; padding: 0 20px 0 16px; border-radius: 23px; border: 1.5px solid color-mix(in srgb, var(--ink) 14%, transparent); background: var(--white); font: 600 16px var(--b5-sans); color: var(--ink); white-space: nowrap; cursor: pointer; transition: border-color 200ms var(--ease), transform 200ms var(--ease); }
+
+.bento .b-pill svg { width: 20px; height: 20px; }
+.bento .b-pill.solid { border-color: transparent; background: var(--b5-acc-fill); color: var(--b5-acc-deep); }
+
+.bento .b-pill.sm { height: 40px; font-size: 14px; padding: 0 14px 0 12px; }
+.bento .b-pill.sm svg { width: 17px; height: 17px; }
+
+/* Sentence */
+.bento .b-card.tall { min-height: 300px; }
+.bento .b-say-wrap { position: relative; display: flex; gap: 24px; align-items: flex-start; }
+.bento .b-say-ink { width: 84px; height: 84px; flex: none; margin-top: 4px; }
+.bento .b-say { margin: 0; font: 600 40px/1.18 var(--b5-sans); letter-spacing: -.035em; color: var(--ink); }
+.bento .b-say span { color: color-mix(in srgb, var(--ink) 36%, transparent); }
+.bento .b-say-act { margin-top: auto; padding-top: 24px; display: flex; gap: 8px; }
+
+/* Tile */
+.bento .b-tl { font: 500 22px/1.25 var(--b5-sans); letter-spacing: -.015em; }
+.bento .b-tl span { color: color-mix(in srgb, var(--ink) 40%, transparent); }
+.bento .b-prog { margin-top: 24px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.bento .b-prog i { display: block; height: 100%; border-radius: 3px; background: var(--b5-acc); }
+.bento .b-tb { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-top: 20px; }
+.bento .b-tb b { font: 300 92px/.78 var(--b5-display); letter-spacing: -.035em; }
+.bento .b-tb em { font-style: normal; font: 600 16px var(--b5-sans); color: var(--b5-acc-deep); white-space: nowrap; padding-bottom: 4px; }
+.bento .b-ghost { color: var(--b5-acc); opacity: .45; }
+.bento .b-ghost svg { width: 76px; height: 76px; stroke-width: 1.1; display: block; }
+.bento .b-card.tile { min-height: 240px; }
+
+/* List */
+.bento .b-list { list-style: none; margin: 0; padding: 0; }
+.bento .b-list li { display: flex; align-items: center; gap: 18px; height: 74px; border-top: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); }
+.bento .b-list li:first-child { border-top: 0; }
+.bento .b-rank { width: 18px; color: var(--b5-pale); font: 300 22px var(--b5-display); }
+.bento .b-list b { display: block; font: 600 18px/1.2 var(--b5-sans); letter-spacing: -.01em; }
+.bento .b-list small { color: var(--b5-acc-deep); font-size: 15px; font-weight: 500; }
+
+/* People */
+.bento .b-mates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bento .b-mate { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: calc(var(--b5-br) * .75); background: var(--b5-acc-pale); }
+.bento.surf-white .b-mate { background: var(--space-atlas-0); }
+.bento .b-mate b { display: block; font: 600 18px/1.2 var(--b5-sans); }
+.bento .b-mate small { color: var(--b5-mute); font-size: 14px; }
+
+/* Doors */
+.bento .b-doors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.bento .b-door { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 6px 14px; border-radius: calc(var(--b5-br) * .75); text-align: center; }
+.bento .b-door img { width: 48px; height: 48px; }
+.bento .b-door b { font: 600 15px var(--b5-sans); }
+.bento .b-door small { color: var(--b5-acc-deep); font-size: 12px; font-weight: 600; }
+.bento .b-door.here { background: var(--b5-acc-pale); }
+
+/* Trend */
+.bento .b-bars { flex: 1; min-height: 180px; display: flex; align-items: flex-end; gap: 4px; padding-top: 30px; }
+.bento .b-bars i { position: relative; flex: 1; height: var(--h); border-radius: 3px 3px 0 0; background: linear-gradient(180deg, var(--b5-acc-edge), color-mix(in srgb, var(--white) 0%, transparent)); }
+.bento .b-bars i.on { background: var(--b5-acc-deep); }
+.bento .b-bars i em { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); padding: 3px 9px; border-radius: 12px; background: var(--ink); color: var(--white); font: 600 13px var(--b5-sans); font-style: normal; }
+.bento .b-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
+.bento .b-foot small { display: block; color: var(--b5-mute); font-size: 13px; font-weight: 500; }
+.bento .b-foot b { font: 300 40px/1.1 var(--b5-display); }
+
+/* Chart */
+.bento .b-big { font: 300 64px/1 var(--b5-display); letter-spacing: -.03em; }
+.bento .b-big small { margin-left: 10px; font: 500 16px var(--b5-sans); color: var(--b5-mute); letter-spacing: 0; }
+.bento .b-chart { width: 100%; height: 170px; margin-top: 12px; }
+
+/* Decide */
+.bento .b-deck { position: relative; flex: 1; min-height: 220px; }
+.bento .b-deck > i { position: absolute; left: 14px; right: 14px; top: 0; bottom: 14px; border-radius: calc(var(--b5-br) * .9); background: var(--b5-acc-fill); transform: rotate(-3deg); opacity: .7; }
+.bento .b-deck > i + i { transform: rotate(2deg); opacity: .5; }
+.bento .b-dcard { position: absolute; inset: 6px 0 0; border-radius: calc(var(--b5-br) * .9); padding: 24px; background: linear-gradient(160deg, var(--b5-acc-top), var(--b5-acc-bottom)); display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; }
+.bento .b-dcard small { color: var(--b5-acc-deep); font: 600 13px var(--b5-sans); }
+.bento .b-dcard p { margin: 0; font: 500 20px/1.3 var(--b5-sans); letter-spacing: -.015em; color: var(--ink); }
+.bento .b-deck-act { display: flex; justify-content: space-between; margin-top: 18px; }
+
+/* Checklist: the whole card is the tint */
+.bento .b-card.flush { padding: 0; overflow: hidden; }
+.bento .b-check { flex: 1; display: flex; flex-direction: column; padding: 30px 14px 14px; background: linear-gradient(160deg, var(--b5-acc-top), var(--b5-acc-fill) 55%, var(--b5-acc-bottom)); position: relative; }
+.bento .b-check::after { content: ""; position: absolute; right: 4%; top: -6%; width: 40%; height: 60%; pointer-events: none; background: linear-gradient(118deg, transparent 47%, color-mix(in srgb, var(--white) 80%, transparent) 48%, transparent 49.5%, transparent 60%, color-mix(in srgb, var(--white) 50%, transparent) 61%, transparent 62%); }
+.bento .b-check h4 { margin: 0 12px; font: 600 24px/1.1 var(--b5-sans); letter-spacing: -.025em; }
+.bento .b-check p { margin: 10px 12px 22px; font: 500 17px/1.35 var(--b5-sans); color: var(--b5-acc-deep); }
+.bento .b-check ol { list-style: none; margin: auto 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; position: relative; z-index: 1; }
+.bento .b-check li { display: flex; align-items: center; gap: 14px; height: 54px; padding: 0 16px; border-radius: calc(var(--b5-br) * .7); background: var(--white); font: 600 16px var(--b5-sans); }
+.bento .b-cb { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--b5-pale); display: grid; place-items: center; flex: none; }
+.bento .b-cb svg { width: 14px; height: 14px; color: var(--white); stroke-width: 2.8; }
+.bento .b-check li.done { color: var(--b5-mute); }
+.bento .b-check li.done .b-grow { text-decoration: line-through; }
+.bento .b-check li.done .b-cb { background: var(--muted); border-color: var(--muted); }
+.bento .b-check li.now { color: var(--b5-acc-deep); box-shadow: 0 0 0 2px var(--b5-acc-edge); }
+.bento .b-check li.now .b-cb { border-color: var(--b5-acc); }
+
+/* Flow */
+.bento .b-canvas { position: relative; flex: 1; min-height: 340px; margin: 0 -26px -24px; padding: 30px 26px; border-radius: 0 0 var(--b5-br) var(--b5-br); background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 13%, transparent) 1px, transparent 1.4px); background-size: 22px 22px; overflow: hidden; }
+.bento .b-lane { position: relative; display: flex; align-items: center; }
+.bento .b-lane::before { content: ""; position: absolute; left: -26px; right: -26px; top: 50%; height: 1px; background: color-mix(in srgb, var(--ink) 35%, transparent); }
+.bento .b-step { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; width: 220px; flex: none; height: 74px; padding: 0 14px 0 12px; border-radius: calc(var(--b5-br) * .9); background: var(--white); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent), 0 10px 26px color-mix(in srgb, var(--ink) 7%, transparent); }
+.bento .b-glb { width: 40px; height: 40px; border-radius: 11px; background: var(--b5-acc-pale); display: grid; place-items: center; flex: none; }
+.bento .b-gl { width: 24px; height: 24px; }
+.bento .b-step b { display: block; font: 600 18px/1.15 var(--b5-sans); }
+.bento .b-step small { display: block; color: var(--b5-mute); font-size: 14px; white-space: nowrap; }
+.bento .b-ok, .bento .b-zz { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--b5-acc-pale); color: var(--b5-acc-deep); }
+.bento .b-ok svg, .bento .b-zz svg { width: 15px; height: 15px; }
+.bento .b-now { height: 26px; padding: 0 10px; border-radius: 13px; display: inline-flex; align-items: center; font: 700 12px var(--b5-sans); background: var(--b5-acc-fill); color: var(--b5-acc-deep); }
+.bento .b-step.now { box-shadow: 0 0 0 2px var(--b5-acc-edge), 0 10px 26px color-mix(in srgb, var(--ink) 8%, transparent); }
+.bento .b-link { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 0 12px; flex: none; }
+.bento .b-link > i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink); }
+.bento .b-nd { position: relative; width: 26px; height: 26px; }
+.bento .b-nd i { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: var(--ink); }
+.bento .b-nd i:nth-child(1) { transform: translate(0, -6px); } .bento .b-nd i:nth-child(2) { transform: translate(6px, 0); } .bento .b-nd i:nth-child(3) { transform: translate(0, 6px); } .bento .b-nd i:nth-child(4) { transform: translate(-6px, 0); }
+.bento .b-add { position: relative; z-index: 2; margin: 30px 0 0 auto; width: 360px; padding: 14px; border-radius: calc(var(--b5-br) * 1.3); background: var(--white); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 5%, transparent), 0 26px 60px color-mix(in srgb, var(--ink) 14%, transparent); }
+.bento .b-add header { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 12px; }
+.bento .b-add header b { font: 600 18px var(--b5-sans); }
+.bento .b-add header span { display: inline-flex; align-items: center; gap: 2px; color: var(--b5-pale); font-size: 15px; font-weight: 500; }
+.bento .b-add header svg { width: 14px; height: 14px; }
+.bento .b-addg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+.bento .b-addg span { display: flex; flex-direction: column; gap: 18px; padding: 14px 14px 12px; border-radius: calc(var(--b5-br) * .8); background: var(--space-atlas-0); font: 600 16px var(--b5-sans); }
+.bento .b-addg span.hov { background: var(--b5-acc-pale); }
+.bento .b-add label { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; height: 50px; padding: 0 7px 0 16px; border-radius: calc(var(--b5-br) * .8); border: 1.5px solid var(--space-atlas-1); color: var(--b5-pale); font: 500 15px var(--b5-sans); }
+.bento .b-add label span { width: 36px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--paper); color: var(--b5-mute); }
+.bento .b-add label svg { width: 17px; height: 17px; }
+
+/* Empty state */
+.bento .b-empty { margin: 0; font: 600 24px/1.25 var(--b5-sans); letter-spacing: -.02em; }
+.bento .b-empty span { color: color-mix(in srgb, var(--ink) 40%, transparent); }
+.bento .b-empty-act { margin-top: auto; padding-top: 22px; }
+
+/* Saves */
+.bento .b-thumbs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.bento .b-thumbs figure { position: relative; margin: 0; aspect-ratio: 9 / 14; border-radius: calc(var(--b5-br) * .7); overflow: hidden; }
+.bento .b-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bento .b-thumbs figure.kept { box-shadow: 0 0 0 3px var(--b5-acc); }
+.bento .b-kept { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px 0 7px; border-radius: 13px; background: var(--white); color: var(--b5-acc-deep); font: 700 12px var(--b5-sans); }
+.bento .b-kept svg { width: 14px; height: 14px; }
+
+/* Chips */
+.bento .b-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.bento .b-chips span { display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px 0 16px; border-radius: 20px; background: color-mix(in srgb, var(--ink) 5%, transparent); font: 600 15px var(--b5-sans); }
+.bento .b-chips em { font-style: normal; min-width: 26px; height: 26px; display: grid; place-items: center; border-radius: 13px; background: var(--white); font-size: 13px; }
+.bento .b-chips span.on { background: var(--b5-acc-fill); color: var(--b5-acc-deep); }
+
+/* Table */
+.bento .b-tbl { width: 100%; border-collapse: collapse; font: 500 16px var(--b5-sans); }
+.bento .b-tbl th { text-align: left; font-weight: 500; color: var(--b5-pale); padding: 0 0 12px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); }
+.bento .b-tbl th.on { color: var(--ink); }
+.bento .b-tbl th svg { width: 14px; height: 14px; vertical-align: -2px; }
+.bento .b-tbl td { padding: 13px 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 5%, transparent); }
+.bento .b-tbl td:last-child { width: 110px; }
+.bento .b-tbl tr.sel td { color: var(--b5-acc-deep); }
+.bento .b-st { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 14px; font: 600 13px var(--b5-sans); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.bento .b-st.done { background: var(--b5-acc-fill); color: var(--b5-acc-deep); }
+.bento .b-st.error { background: var(--bad-bg); color: var(--bad); }
+
+/* Week */
+.bento .b-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.bento .b-week div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.bento .b-week i { width: 100%; aspect-ratio: 1; max-width: 44px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 6%, transparent); display: grid; place-items: center; font: 700 15px var(--b5-sans); font-style: normal; }
+.bento .b-week .on i { background: var(--b5-acc); color: var(--white); }
+.bento .b-week .today i { box-shadow: inset 0 0 0 2px var(--b5-acc-deep); background: none; }
+.bento .b-week span { color: var(--b5-mute); font: 600 13px var(--b5-sans); }
+.bento .b-note { margin: 18px 0 0; font: 600 17px/1.35 var(--b5-sans); }
+.bento .b-note span { color: color-mix(in srgb, var(--ink) 40%, transparent); }
+
+@media (max-width: 1100px) {
+  .bento .b-shell { padding: 12px 16px 120px; } .bento .b-grid { grid-template-columns: 1fr 1fr; } .bento .span3, .bento .span4 { grid-column: span 1; } .bento .span6, .bento .span8 { grid-column: 1 / -1; }
+  .bento .b-say { font-size: 28px; } .bento .b-doors { grid-template-columns: repeat(3, 1fr); } .bento .b-thumbs { grid-template-columns: repeat(3, 1fr); } .bento .b-add { position: static; width: auto; margin-top: 20px; } .bento .b-lane { overflow-x: auto; }
+}
+.bento .span12 { grid-column: 1 / -1; }
+
+
+/* ---------- from round15/cards5.css ---------- */
+/* Bento, round 5 (1 Nov 2026): on top of cards4.css. Sections with titles outside the cards (Homa), a solid hero
+   (delivery cards), a KPI block, analytic bars with a glow, an animated staircase, line fields, insight and progress
+   rows (energy dashboard), a photo calendar. Motion: rise in, count up, grow, follow the pointer. */
+.bento { --b5-rise: cubic-bezier(.16, 1, .3, 1); }
+.bento .grain { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='.5'/></svg>"); }
+
+/* sections */
+.bento .r5-sec { margin-top: 84px; }
+.bento .r5-sec:first-of-type { margin-top: 24px; }
+.bento .r5-sh { display: flex; align-items: flex-end; gap: 24px; margin: 0 6px 22px; }
+.bento .r5-sh h2 { margin: 0; font: 600 46px/1 var(--b5-sans); letter-spacing: -.04em; }
+.bento .r5-sh p { margin: 0 0 4px; flex: 1; color: color-mix(in srgb, var(--ink) 45%, transparent); font: 500 18px var(--b5-sans); }
+.bento .r5-nav { display: flex; gap: 8px; }
+.bento .r5-sq { width: 46px; height: 48px; border-radius: 14px; display: grid; place-items: center; border: 1.5px solid color-mix(in srgb, var(--ink) 16%, transparent); background: color-mix(in srgb, var(--white) 60%, transparent); }
+.bento .r5-sq svg { width: 20px; height: 20px; }
+.bento .r5-sq.off { opacity: .4; transform: rotate(180deg); }
+
+/* rise in */
+.bento .b-card, .bento .r5-kpis, .bento .r5-pulses, .bento .r5-cal { opacity: 0; transform: translateY(26px) scale(.985); transition: opacity 900ms var(--b5-rise) var(--d, 0ms), transform 900ms var(--b5-rise) var(--d, 0ms); }
+.bento .b-card.in, .bento .r5-kpis.in, .bento .r5-pulses.in, .bento .r5-cal.in { opacity: 1; transform: none; }
+
+/* Hero */
+.bento .r5-hero { min-height: 470px; }
+.bento .r5-hero-top { position: relative; overflow: hidden; min-height: 250px; padding: 32px 34px; background: color-mix(in srgb, var(--b5-acc) 74%, var(--ink)); }
+.bento .r5-hero-top :is(p, h2) { position: relative; z-index: 2; margin: 0; max-width: 64%; color: var(--white); font: 500 40px/1.12 var(--b5-sans); letter-spacing: -.03em; }
+.bento .r5-hero-ink { position: absolute; z-index: 1; right: 18px; bottom: -46px; width: 210px; filter: brightness(0) invert(1); opacity: .92; animation: alive-float 6s ease-in-out infinite; }
+.bento .r5-hero-sun { position: absolute; right: -30px; bottom: -90px; width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--b5-acc) 55%, var(--white)), transparent 68%); opacity: .55; }
+@keyframes alive-float { 50% { transform: translateY(-10px) rotate(-2deg); } }
+.bento .r5-hero-body { flex: 1; display: flex; flex-direction: column; padding: 24px 34px 30px; }
+.bento.surf-glass .r5-hero-body { background: color-mix(in srgb, var(--white) 55%, transparent); }
+.bento .r5-hero-body small { color: var(--b5-mute); font: 500 16px var(--b5-sans); }
+.bento .r5-hero-body > b { margin: 6px 0 20px; color: var(--b5-acc-deep); font: 600 23px/1.2 var(--b5-sans); letter-spacing: -.015em; }
+.bento .r5-dots { position: relative; display: flex; justify-content: space-between; margin: 0 0 26px; }
+.bento .r5-dots span { position: absolute; left: 12px; right: 12px; top: 50%; height: 4px; margin-top: -2px; background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: 2px; }
+.bento .r5-dots span::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p) * 100%); background: var(--b5-acc-deep); border-radius: 2px; transform-origin: left; transform: scaleX(0); transition: transform 1200ms var(--b5-rise) 400ms; }
+.bento .in .r5-dots span::after { transform: none; }
+.bento .r5-dots i { position: relative; z-index: 1; width: 24px; height: 24px; border-radius: 50%; background: var(--paper); }
+.bento .r5-dots i.on { background: var(--b5-acc-deep); }
+.bento .r5-to { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+.bento .r5-tag { height: 40px; padding: 0 18px; border-radius: 20px; display: inline-flex; align-items: center; flex: none; background: var(--b5-acc-fill); color: var(--b5-acc-deep); font: 700 16px var(--b5-sans); }
+.bento .r5-to > span:last-child { color: var(--b5-mute); font: 500 15px/1.35 var(--b5-sans); }
+
+/* KPI block */
+.bento .r5-kpis { position: relative; display: grid; grid-template-columns: 1.35fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 3px; border-radius: calc(var(--b5-br) * 1.6); overflow: visible; }
+.bento .r5-kc { display: flex; flex-direction: column; padding: 22px 24px; border-radius: 6px; min-height: 0; }
+.bento .r5-kc:first-child { border-radius: calc(var(--b5-br) * 1.6) 6px 6px calc(var(--b5-br) * 1.6); }
+.bento .r5-kc:nth-child(3) { border-top-right-radius: calc(var(--b5-br) * 1.6); }
+.bento .r5-kc:nth-child(5) { border-bottom-right-radius: calc(var(--b5-br) * 1.6); }
+.bento .r5-kpis > .b-tag ~ .r5-kc:nth-child(2) { border-radius: calc(var(--b5-br) * 1.6) 6px 6px calc(var(--b5-br) * 1.6); }
+.bento .r5-kpis > .b-tag ~ .r5-kc:nth-child(4) { border-radius: 6px calc(var(--b5-br) * 1.6) 6px 6px; }
+.bento .r5-kpis > .b-tag ~ .r5-kc:nth-child(6) { border-radius: 6px 6px calc(var(--b5-br) * 1.6) 6px; }
+.bento .r5-kpis > .b-tag ~ .r5-kc:nth-child(3), .bento .r5-kpis > .b-tag ~ .r5-kc:nth-child(5) { border-radius: 6px; }
+.bento.surf-glass .r5-kc { background: linear-gradient(180deg, color-mix(in srgb, var(--white) 88%, transparent), color-mix(in srgb, var(--white) 74%, transparent)); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); }
+.bento.surf-white .r5-kc { background: var(--white); }
+.bento .r5-kc.big { grid-row: span 2; padding: 28px 30px; }
+.bento .r5-kh { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bento .r5-kh span { font: 600 17px/1.2 var(--b5-sans); letter-spacing: -.01em; }
+.bento .r5-kc.big .r5-kh span { font-size: 20px; }
+.bento .r5-kh em { display: inline-flex; align-items: center; gap: 6px; font: 700 15px var(--b5-sans); font-style: normal; color: var(--b5-acc-deep); white-space: nowrap; }
+.bento .r5-up { width: 20px; height: 20px; padding: 3px; border-radius: 50%; background: var(--b5-acc-fill); color: var(--b5-acc-deep); transform: rotate(-90deg); stroke-width: 2.4; }
+.bento .r5-line { margin: 14px 0 0; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--b5-acc) 16%, transparent); overflow: hidden; }
+.bento .r5-line i { display: block; height: 100%; width: var(--w); background: var(--b5-acc); border-radius: 2px; transform-origin: left; transform: scaleX(0); transition: transform 1300ms var(--b5-rise) 300ms; }
+.bento .in .r5-line i { transform: none; }
+.bento .r5-kc > b { margin-top: auto; padding-top: 12px; font: 300 64px/.85 var(--b5-display); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.bento .r5-kc.big > b { font-size: 168px; letter-spacing: -.05em; padding-top: 24px; }
+.bento .r5-kc.big p { margin: 18px 0 0; max-width: 34ch; color: color-mix(in srgb, var(--ink) 45%, transparent); font: 500 15px/1.4 var(--b5-sans); }
+
+/* analytic bars */
+.bento .r5-glowcard { overflow: hidden; isolation: isolate; }
+.bento .r5-glowcard::before { content: ""; position: absolute; z-index: -1; left: -20%; top: -40%; width: 70%; height: 90%; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--b5-acc) 42%, transparent), transparent); filter: blur(10px); animation: alive-drift 9s ease-in-out infinite alternate; }
+@keyframes alive-drift { to { transform: translate(14%, 10%) scale(1.1); } }
+.bento .r5-dotpill i { width: 7px; height: 7px; border-radius: 50%; background: var(--b5-acc-deep); }
+.bento .r5-bars { position: relative; display: flex; align-items: stretch; gap: 10px; height: 300px; padding-top: 70px; }
+.bento .r5-col { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px; cursor: pointer; }
+.bento .r5-col i { position: relative; width: 100%; height: var(--h); border-radius: 16px; background-color: color-mix(in srgb, var(--ink) 7%, transparent); background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='.35'/></svg>"), linear-gradient(180deg, color-mix(in srgb, var(--ink) 6%, transparent), transparent); transform-origin: bottom; transform: scaleY(0); transition: transform 1100ms var(--b5-rise) calc(var(--d, 0ms) + 200ms), background-color 400ms ease, box-shadow 400ms ease; }
+.bento .in .r5-col i { transform: none; }
+.bento .r5-col:nth-child(2) i { transition-delay: 260ms; } .bento .r5-col:nth-child(3) i { transition-delay: 320ms; } .bento .r5-col:nth-child(4) i { transition-delay: 380ms; }
+.bento .r5-col:nth-child(5) i { transition-delay: 440ms; } .bento .r5-col:nth-child(6) i { transition-delay: 500ms; } .bento .r5-col:nth-child(7) i { transition-delay: 560ms; } .bento .r5-col:nth-child(8) i { transition-delay: 620ms; }
+.bento .r5-col.sel i { background-color: transparent; background-image: linear-gradient(180deg, var(--b5-acc), color-mix(in srgb, var(--b5-acc) 18%, transparent)); box-shadow: 0 -12px 44px color-mix(in srgb, var(--b5-acc) 40%, transparent); }
+.bento .r5-col.sel i::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1.5px; margin-left: -.75px; background: color-mix(in srgb, var(--white) 85%, transparent); }
+.bento .r5-col.sel i::after { content: ""; position: absolute; left: 50%; top: -13px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: var(--white); box-shadow: 0 0 0 2px var(--b5-acc-deep), 0 4px 12px color-mix(in srgb, var(--ink) 20%, transparent); }
+.bento .r5-col span { color: var(--b5-mute); font: 600 13px var(--b5-sans); white-space: nowrap; transition: color 300ms ease; }
+.bento .r5-col.sel span { color: var(--b5-acc-deep); }
+.bento .r5-tip { position: absolute; left: 0; top: 0; width: 180px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--white) 70%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid color-mix(in srgb, var(--white) 90%, transparent); box-shadow: 0 10px 30px color-mix(in srgb, var(--ink) 10%, transparent); transition: transform 500ms var(--b5-rise); pointer-events: none; }
+.bento .r5-tip b { display: block; margin-bottom: 6px; font: 600 16px var(--b5-sans); }
+.bento .r5-tip div { display: flex; justify-content: space-between; font: 500 14px/1.6 var(--b5-sans); color: var(--b5-mute); }
+.bento .r5-tip em { font-style: normal; color: var(--ink); font-weight: 700; }
+
+/* staircase */
+.bento .r5-stairs { flex: 1; display: flex; flex-direction: column; gap: 3px; padding-top: 6px; }
+.bento .r5-st { position: relative; flex: 1; min-height: 18px; }
+.bento .r5-st i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; width: 0; transition: width 900ms var(--b5-rise) calc(var(--i) * 90ms + 300ms); }
+.bento .r5-st .pale { background: var(--b5-acc-fill); }
+.bento .r5-st .full { background: var(--b5-acc); }
+.bento .in .r5-st .pale { width: max(3px, var(--a)); }
+.bento .in .r5-st .full { width: max(2px, var(--b)); }
+.bento .r5-faces { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+.bento .r5-faces small { color: var(--b5-mute); font: 600 13px var(--b5-sans); }
+.bento .r5-faces span { width: 30px; height: 24px; border-radius: 4px; --c: var(--b5-pale);
+  background: radial-gradient(circle at 30% 36%, var(--white) 0 1.8px, transparent 2.2px), radial-gradient(circle at 70% 36%, var(--white) 0 1.8px, transparent 2.2px), linear-gradient(var(--white), var(--white)) 50% 72% / 46% 2px no-repeat, var(--c); }
+.bento .r5-faces .f1 { --c: var(--b5-acc-edge); } .bento .r5-faces .f2 { --c: var(--b5-acc); }
+
+/* line fields */
+.bento .r5-pulses { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.bento .r5-pulse { height: 300px; border-radius: var(--b5-br); overflow: hidden; padding: 18px 20px; display: flex; flex-direction: column; }
+.bento .r5-pulse.cream { background: var(--paper); color: var(--b5-acc); }
+.bento .r5-pulse.solid { background: color-mix(in srgb, var(--b5-acc) 82%, var(--ink)); color: var(--white); }
+.bento .r5-pulse.deep { background: color-mix(in srgb, var(--b5-acc) 20%, var(--ink)); color: var(--b5-acc-edge); }
+.bento .r5-ph b { display: block; font: 600 17px var(--b5-sans); color: var(--ink); }
+.bento .r5-ph small { font: 500 14px var(--b5-sans); color: color-mix(in srgb, var(--ink) 45%, transparent); }
+.bento .r5-pulse.solid .r5-ph b, .bento .r5-pulse.deep .r5-ph b { color: var(--white); }
+.bento .r5-pulse.solid .r5-ph small, .bento .r5-pulse.deep .r5-ph small { color: color-mix(in srgb, var(--white) 60%, transparent); }
+.bento .r5-lf { position: relative; flex: 1; margin: 10px -20px; }
+.bento .r5-lf.wave { display: flex; align-items: center; gap: 3px; padding: 0 20px; -webkit-mask-image: linear-gradient(90deg, transparent, var(--ink) 18% 82%, transparent); mask-image: linear-gradient(90deg, transparent, var(--ink) 18% 82%, transparent); }
+.bento .r5-lf.wave i { flex: 1; height: 86%; border-radius: 2px; background: linear-gradient(180deg, transparent, currentColor 30% 70%, transparent); transform: scaleY(.2); animation: alive-wv 1.8s ease-in-out infinite alternate; animation-delay: calc(var(--j) * -95ms); }
+@keyframes alive-wv { to { transform: scaleY(1); } }
+.bento .r5-lf.blob, .bento .r5-lf.bar { background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 7px); }
+.bento .r5-lf.blob { -webkit-mask-image: radial-gradient(closest-side, var(--ink) 25%, transparent); mask-image: radial-gradient(closest-side, var(--ink) 25%, transparent); -webkit-mask-size: 70% 95%; mask-size: 70% 95%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: alive-blobm 5s ease-in-out infinite alternate; }
+@keyframes alive-blobm { from { -webkit-mask-position: 10% 50%; mask-position: 10% 50%; } to { -webkit-mask-position: 90% 40%; mask-position: 90% 40%; } }
+.bento .r5-lf.bar { -webkit-mask-image: linear-gradient(90deg, transparent 38%, var(--ink) 46% 54%, transparent 62%), linear-gradient(color-mix(in srgb, var(--ink) 14%, transparent), color-mix(in srgb, var(--ink) 14%, transparent)); mask-image: linear-gradient(90deg, transparent 38%, var(--ink) 46% 54%, transparent 62%), linear-gradient(color-mix(in srgb, var(--ink) 14%, transparent), color-mix(in srgb, var(--ink) 14%, transparent)); -webkit-mask-size: 200% 100%, 100% 100%; mask-size: 200% 100%, 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: alive-sweep 4.5s ease-in-out infinite alternate; }
+@keyframes alive-sweep { from { -webkit-mask-position: 100% 0, 0 0; mask-position: 100% 0, 0 0; } to { -webkit-mask-position: 0 0, 0 0; mask-position: 0 0, 0 0; } }
+.bento .r5-pf { display: flex; align-items: center; justify-content: space-between; }
+.bento .r5-pf span:first-child { font: 600 14px var(--b5-sans); color: color-mix(in srgb, var(--ink) 55%, transparent); }
+.bento .r5-pulse.solid .r5-pf span:first-child, .bento .r5-pulse.deep .r5-pf span:first-child { color: color-mix(in srgb, var(--white) 70%, transparent); }
+.bento .r5-play { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--b5-acc); color: var(--white); }
+.bento .r5-pulse.solid .r5-play { background: var(--white); color: var(--b5-acc-deep); }
+.bento .r5-pulse.deep .r5-play { background: var(--b5-acc-edge); color: var(--ink); }
+.bento .r5-play svg { width: 18px; height: 18px; }
+
+/* insight, ring, progress rows */
+.bento .r5-ih { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.bento .r5-ih .b-gl { width: 24px; height: 24px; }
+.bento .r5-ih b { font: 600 18px var(--b5-sans); letter-spacing: -.01em; }
+.bento .r5-panel { padding: 18px 20px; border-radius: calc(var(--b5-br) * .75); background: color-mix(in srgb, var(--ink) 4.5%, transparent); }
+.bento .r5-panel small { display: block; color: var(--b5-mute); font: 600 13px var(--b5-sans); }
+.bento .r5-panel p { margin: 6px 0 0; font: 500 20px/1.32 var(--b5-sans); letter-spacing: -.015em; }
+.bento .r5-panel.row { display: flex; align-items: center; gap: 16px; }
+.bento .r5-panel.row p { margin: 0; flex: 1; font-size: 16px; }
+.bento .r5-split { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: auto; padding-top: 18px; }
+.bento .r5-split div { padding: 0 14px; border-left: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); }
+.bento .r5-split div:first-child { padding-left: 0; border-left: 0; }
+.bento .r5-split small { display: block; color: var(--b5-mute); font: 600 13px var(--b5-sans); }
+.bento .r5-split b { font: 300 44px/1.1 var(--b5-display); }
+.bento .r5-ring { position: relative; width: 92px; height: 92px; flex: none; }
+.bento .r5-ring svg { width: 100%; height: 100%; }
+.bento .r5-ring .arc { stroke-dashoffset: var(--L); transition: stroke-dashoffset 1400ms var(--b5-rise) 400ms; }
+.bento .in .r5-ring .arc { stroke-dashoffset: 0; }
+.bento .r5-ring b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 18px var(--b5-sans); }
+.bento .r5-center { margin-top: auto; padding-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.bento .r5-center b { font: 300 84px/.9 var(--b5-display); }
+.bento .r5-center small { color: var(--b5-mute); font: 500 16px var(--b5-sans); }
+.bento .r5-center .b-pill { margin-top: 14px; }
+.bento .r5-prows { list-style: none; margin: 0; padding: 0; }
+.bento .r5-prows li { display: flex; align-items: center; gap: 14px; height: 68px; border-top: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); }
+.bento .r5-prows li:first-child { border-top: 0; }
+.bento .r5-pn { display: flex; justify-content: space-between; align-items: baseline; }
+.bento .r5-pn b { font: 600 16px var(--b5-sans); }
+.bento .r5-pn em { font-style: normal; color: var(--b5-mute); font: 600 14px var(--b5-sans); }
+.bento .r5-pb { display: block; margin-top: 8px; height: 5px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 7%, transparent); overflow: hidden; }
+.bento .r5-pb i { display: block; height: 100%; width: var(--w); background: var(--b5-acc); border-radius: 3px; transform-origin: left; transform: scaleX(0); transition: transform 1100ms var(--b5-rise) 400ms; }
+.bento .in .r5-pb i { transform: none; }
+
+/* calendar */
+.bento .r5-cal { position: relative; padding: 24px; border-radius: var(--b5-br); }
+.bento.surf-glass .r5-cal { background: linear-gradient(180deg, color-mix(in srgb, var(--white) 86%, transparent), color-mix(in srgb, var(--white) 72%, transparent)); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.bento.surf-white .r5-cal { background: var(--white); }
+.bento .r5-calh b { font: 600 20px var(--b5-sans); letter-spacing: -.015em; }
+.bento .r5-calrow { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 16px; }
+.bento .r5-calrow figure { position: relative; margin: 0; aspect-ratio: 4 / 5; border-radius: calc(var(--b5-br) * .9); overflow: hidden; }
+.bento .r5-calrow img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 700ms var(--b5-rise); }
+
+.bento .r5-ic { position: absolute; left: 12px; top: 12px; width: 24px; height: 24px; color: var(--white); filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--ink) 40%, transparent)); }
+.bento .r5-ic svg { width: 24px; height: 24px; }
+.bento .r5-date { position: absolute; right: 10px; top: 10px; padding: 6px 10px; border-radius: 12px; text-align: center; color: var(--white); font: 600 13px/1.1 var(--b5-sans); background: color-mix(in srgb, var(--ink) 28%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.bento .r5-date b { display: block; font-size: 18px; }
+.bento .span5 { grid-column: span 5; } .bento .span7 { grid-column: span 7; }
+.bento .r5-kpis > .b-tag, .bento .r5-pulses > .b-tag, .bento .r5-cal > .b-tag { z-index: 2; }
+
+@media (prefers-reduced-motion: reduce) { .bento .r5-hero-ink, .bento .r5-lf.wave i, .bento .r5-lf.blob, .bento .r5-lf.bar, .bento .r5-glowcard::before { animation: none; } }
+@media (max-width: 1100px) { .bento .span5, .bento .span7 { grid-column: 1 / -1; } .bento .r5-pulses, .bento .r5-calrow { grid-template-columns: 1fr 1fr; } .bento .r5-kc.big > b { font-size: 110px; } .bento .r5-hero-top :is(p, h2) { font-size: 30px; } }
+
+/* ---------- type weights (1 Nov, his note): the sans is a mix, not only bold. Light for the big statements,
+   regular for reading, medium for names and titles, bold only for the one fact a block is about ---------- */
+/* light (300): big statements and section titles */
+.bento .r5-sh h2 { font-weight: 300; letter-spacing: -.035em; font-size: 52px; }
+.bento .r5-hero-top :is(p, h2) { font-weight: 300; font-size: 44px; letter-spacing: -.03em; }
+.bento .b-say { font-weight: 600; }
+.bento .b-say span { font-weight: 300; }
+.bento .r5-calh b { font-weight: 300; font-size: 26px; }
+.bento .b-tl { font-weight: 300; font-size: 24px; }
+.bento .b-tl span { font-weight: 300; }
+.bento .r5-panel p { font-weight: 300; font-size: 22px; }
+.bento .b-dcard p { font-weight: 300; font-size: 21px; }
+/* the sentence: the facts in semibold ink, the words around them light and grey (set above) */
+/* regular (400): reading text, notes, labels */
+.bento .r5-sh p, .bento .r5-to > span:last-child, .bento .r5-kc.big p, .bento .b-mate small, .bento .b-list small, .bento .r5-hero-body small, .bento .r5-panel small, .bento .r5-split small, .bento .r5-tip div, .bento .b-step small, .bento .r5-ph small, .bento .r5-pf span:first-child, .bento .r5-faces small, .bento .r5-col span, .bento .b-foot small, .bento .b-big small, .bento .r5-center small, .bento .b-tbl, .bento .b-tbl th, .bento .b-week span, .bento .r5-pn em { font-weight: 400; }
+.bento .b-empty span, .bento .b-note span, .bento .b-check p { font-weight: 400; }
+/* medium (500): titles, names, steps, controls */
+.bento .b-h h3, .bento .r5-kh span, .bento .b-list b, .bento .b-mate b, .bento .r5-pn b, .bento .b-step b, .bento .r5-ih b, .bento .r5-ph b, .bento .b-door b, .bento .r5-tip b, .bento .b-chips span, .bento .b-pill, .bento .b-addg span, .bento .b-add header b, .bento .b-check li, .bento .r5-hero-body > b, .bento .r5-calh b + *, .bento .b-tabs b { font-weight: 500; }
+.bento .b-h h3 span { font-weight: 300; }
+.bento .r5-kc.big .r5-kh span { font-weight: 500; }
+/* bold (700): only the fact a block exists for, and small marks that must read at a glance */
+.bento .b-empty b, .bento .b-note b, .bento .b-check h4 { font-weight: 700; }
+.bento .r5-tag, .bento .b-now, .bento .b-kept, .bento .r5-kh em, .bento .r5-tip em, .bento .r5-ring b { font-weight: 700; }
+.bento .r5-tag { font-weight: 600; }
+.bento .r5-kc.big p, .bento .r5-kh, .bento .r5-line { letter-spacing: 0; }
+.bento .r5-date b { font-weight: 600; }
+/* light only from 32 px up; below that it reads too thin (Helvetica Neue Light most of all), so reading text is regular */
+.bento .r5-panel p, .bento .r5-panel.row p, .bento .b-dcard p, .bento .b-tl, .bento .b-tl span, .bento .r5-calh b, .bento .b-h h3 span { font-weight: 400; }
+.bento .r5-panel small { color: var(--muted); }
+
+/* ---------- the ink line system (1 Nov): one language for every chart, after the ink drawings.
+   Everything that is "all of it" is ink hatching (hairlines, 1 px, a slight hand wobble);
+   only the one value that matters takes the space's colour, like the one coloured region in each drawing.
+   Vertical hatching = amounts over time, horizontal hatching = amounts that build up, ticks = shares. ---------- */
+.bento.marks-ink { --b5-hatch: color-mix(in srgb, var(--ink) 34%, transparent); --b5-hatch-soft: color-mix(in srgb, var(--ink) 16%, transparent); }
+.bento.marks-ink .r5-col i, .bento.marks-ink .r5-st i, .bento.marks-ink .r5-pb, .bento.marks-ink .r5-line, .bento.marks-ink .r5-dots span { filter: url(#inkf); }
+
+/* bars: columns of vertical hairlines with an ink cap; the chosen day is hatched in colour */
+.bento.marks-ink .r5-col i { border-radius: 0; background: repeating-linear-gradient(90deg, var(--b5-hatch) 0 1px, transparent 1px 6px); box-shadow: none; border-top: 1.5px solid var(--ink); }
+.bento.marks-ink .r5-col.sel i { background: repeating-linear-gradient(90deg, var(--b5-acc-deep) 0 1.4px, transparent 1.4px 4px); box-shadow: none; border-top-color: var(--b5-acc-deep); }
+.bento.marks-ink .r5-col.sel i::before { width: 2px; margin-left: -1px; background: var(--b5-acc-deep); }
+.bento.marks-ink .r5-col.sel i::after { width: 18px; height: 18px; margin-left: -9px; top: -10px; background: var(--white); box-shadow: 0 0 0 1.5px var(--ink); }
+.bento.marks-ink .r5-glowcard::before { opacity: .55; }
+
+/* staircase: saved = loose horizontal hatching, read = dense hatching, only the latest day in colour */
+.bento.marks-ink .r5-st { min-height: 16px; }
+.bento.marks-ink .r5-st i { border-radius: 0; }
+.bento.marks-ink .r5-st .pale { background: repeating-linear-gradient(180deg, var(--b5-hatch-soft) 0 1px, transparent 1px 4px); }
+.bento.marks-ink .r5-st .full { background: repeating-linear-gradient(180deg, var(--b5-hatch) 0 1px, transparent 1px 2.6px); border-right: 1.5px solid var(--ink); }
+.bento.marks-ink .r5-st:last-child .full { background: repeating-linear-gradient(180deg, var(--b5-acc-deep) 0 1.2px, transparent 1.2px 2.6px); border-right-color: var(--b5-acc-deep); }
+/* the faces become ink: an outline, two dots, a mouth; the last one is coloured */
+.bento.marks-ink .r5-faces span { border-radius: 50%; width: 26px; height: 26px; --c: transparent; box-shadow: inset 0 0 0 1.5px var(--ink);
+  background: radial-gradient(circle at 36% 40%, var(--ink) 0 1.6px, transparent 2px), radial-gradient(circle at 64% 40%, var(--ink) 0 1.6px, transparent 2px), linear-gradient(var(--ink), var(--ink)) 50% 68% / 40% 1.5px no-repeat; }
+.bento.marks-ink .r5-faces .f1 { opacity: .55; }
+.bento.marks-ink .r5-faces .f2 { box-shadow: inset 0 0 0 1.5px var(--b5-acc-deep); background: radial-gradient(circle at 36% 40%, var(--b5-acc-deep) 0 1.6px, transparent 2px), radial-gradient(circle at 64% 40%, var(--b5-acc-deep) 0 1.6px, transparent 2px), radial-gradient(ellipse 30% 22% at 50% 62%, transparent 0 60%, var(--b5-acc-deep) 64% 80%, transparent 84%) 50% 60% / 100% 100% no-repeat; }
+
+/* progress lines (KPI block, account rows, hero steps): a ticked ink track, the share drawn as one stroke in colour */
+.bento.marks-ink .r5-line, .bento.marks-ink .r5-pb { height: 9px; border-radius: 0; overflow: visible; background: repeating-linear-gradient(90deg, var(--b5-hatch-soft) 0 1px, transparent 1px 7px) 0 0 / 100% 100%, linear-gradient(var(--b5-hatch), var(--b5-hatch)) 0 50% / 100% 1px no-repeat; }
+.bento.marks-ink .r5-line i, .bento.marks-ink .r5-pb i { height: 2.5px; margin-top: 3.25px; border-radius: 2px; background: var(--b5-acc-deep); }
+.bento.marks-ink .r5-dots span { height: 1px; margin-top: 0; background: var(--ink); opacity: .5; }
+.bento.marks-ink .r5-dots span::after { height: 2.5px; top: -.75px; background: var(--b5-acc-deep); }
+.bento.marks-ink .r5-dots i { width: 20px; height: 20px; background: var(--white); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.bento.marks-ink .r5-dots i.on { background: var(--b5-acc-deep); box-shadow: inset 0 0 0 1.5px var(--b5-acc-deep), 0 0 0 4px var(--white); }
+
+/* ring: sixty ink ticks, the share as a coloured stroke over them */
+.bento.marks-ink .r5-ring circle:first-child { stroke: var(--b5-hatch); stroke-width: 9; stroke-dasharray: 1 3.8; }
+.bento.marks-ink .r5-ring .arc { stroke: var(--b5-acc-deep); stroke-width: 3; }
+
+/* line fields: the cream one is ink on paper, the other two keep their mood */
+.bento.marks-ink .r5-pulse.cream { color: var(--ink); }
+.bento.marks-ink .r5-pulse.cream .r5-lf.wave i:nth-child(7n + 3) { background: linear-gradient(180deg, transparent, var(--b5-acc-deep) 30% 70%, transparent); }
+
+/* ---------- gradients in round 5 (1 Nov, approved on gradients2.html) ----------
+   One hue per space. Fields for surfaces, recipes for marks: Full once a page (the hero), Dark for words and the ring,
+   Middle trio for chart highlights, Airy duo for outlined buttons, Light for running edges, Deep duo for underlines and
+   progress. Flat colour stays only on the corner drawing. */
+/* the page: Paper field, quiet; sections sit on it */
+.bento .field.space { background: var(--b5-f-paper); }
+/* the one big moment: the hero's head is Full, deep at the words, light where the drawing stands */
+.bento .r5-hero-top { background: linear-gradient(125deg, var(--k-4) 0%, var(--k-3) 38%, var(--k-2) 68%, var(--k-1) 100%); }
+.bento .r5-hero-ink { filter: var(--b5-hero-ink, brightness(0) invert(1)); opacity: .92; mix-blend-mode: normal; }
+.bento .r5-hero-sun { background: radial-gradient(circle, var(--k-0), transparent 68%); opacity: .7; }
+/* the page title: Dark, one headline a page */
+.bento .head h1 { background: linear-gradient(90deg, var(--k-4), var(--k-3) 55%, var(--k-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* hero status: words in Dark, one phrase underlined with Deep duo */
+.bento .r5-hero-body > b { background: linear-gradient(90deg, var(--b5-deepduo)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.bento .r5-to .r5-tag { background: var(--b5-f-blush); color: var(--k-4); }
+.bento .r5-dots span::after, .bento.marks-ink .r5-dots span::after { background: linear-gradient(90deg, var(--b5-dark)); }
+.bento .r5-dots i.on, .bento.marks-ink .r5-dots i.on { background: linear-gradient(135deg, var(--b5-dark)); box-shadow: 0 0 0 4px var(--white); }
+/* KPI: progress lines Deep duo, the delta mark Light */
+.bento .r5-line i, .bento.marks-ink .r5-line i, .bento .r5-pb i, .bento.marks-ink .r5-pb i { background: linear-gradient(90deg, var(--b5-deepduo)); }
+.bento .r5-up { background: linear-gradient(135deg, var(--b5-light)); color: var(--k-4); }
+.bento .r5-kh em { background: linear-gradient(90deg, var(--b5-deepduo)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.bento .r5-kh em .r5-up { -webkit-background-clip: border-box; background-clip: border-box; }
+/* the chosen bar and the latest stair: Middle trio, through the ink hatching */
+.bento .r5-col.sel i { background-image: linear-gradient(180deg, var(--b5-trio)); }
+.bento.marks-ink .r5-col.sel i { background: linear-gradient(180deg, var(--b5-trio)); -webkit-mask: repeating-linear-gradient(90deg, var(--ink) 0 1.6px, transparent 1.6px 4.2px); mask: repeating-linear-gradient(90deg, var(--ink) 0 1.6px, transparent 1.6px 4.2px); }
+.bento.marks-ink .r5-col.sel i::before { background: var(--k-3); }
+.bento.marks-ink .r5-st:last-child .full { background: linear-gradient(90deg, var(--b5-trio)); -webkit-mask: repeating-linear-gradient(180deg, var(--ink) 0 1.3px, transparent 1.3px 2.6px); mask: repeating-linear-gradient(180deg, var(--ink) 0 1.3px, transparent 1.3px 2.6px); border-right-color: var(--k-3); }
+.bento .r5-col.sel span { color: var(--k-3); }
+.bento .r5-glowcard::before { background: radial-gradient(closest-side, var(--k-1), transparent); }
+/* the ring: Dark */
+.bento .r5-ring .arc, .bento.marks-ink .r5-ring .arc { stroke: url(#gDark); }
+/* buttons: the main action is outlined with Airy duo, the word stays ink */
+.bento .b-pill.solid { color: var(--ink); border: 1.5px solid transparent; background: linear-gradient(var(--white), var(--white)) padding-box, linear-gradient(90deg, var(--b5-airy)) border-box; }
+.bento .b-pill.solid svg { color: var(--k-3); }
+.bento .r5-dotpill i { background: linear-gradient(135deg, var(--b5-dark)); }
+/* the step in progress: a Light edge that runs */
+@property --b5-run { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+.bento .b-step.now { box-shadow: 0 10px 26px color-mix(in srgb, var(--ink) 8%, transparent); border: 2px solid transparent; background: linear-gradient(var(--white), var(--white)) padding-box, conic-gradient(from var(--b5-run), var(--k-0), var(--k-1), var(--k-2), var(--k-1), var(--k-0)) border-box; animation: alive-run 3.2s linear infinite; }
+@keyframes alive-run { to { --b5-run: 360deg; } }
+.bento .b-now { background: var(--b5-f-blush); color: var(--k-4); }
+/* line fields: Mist, Base and Night */
+.bento .r5-pulse.cream { background: var(--b5-f-mist); color: var(--k-3); }
+.bento.marks-ink .r5-pulse.cream { color: var(--k-4); }
+.bento .r5-pulse.solid { background: var(--b5-f-base); }
+.bento .r5-pulse.deep { background: var(--b5-f-night); color: var(--k-1); }
+.bento .r5-play { background: linear-gradient(135deg, var(--b5-dark)); }
+.bento .r5-pulse.deep .r5-play { background: linear-gradient(135deg, var(--b5-light)); color: var(--k-4); }
+/* small marks that were flat: avatars, chips, door here, glyph boxes, the checklist card, the deck */
+.bento .b-av { background-image: linear-gradient(135deg, color-mix(in srgb, var(--white) 18%, transparent), color-mix(in srgb, var(--ink) 18%, transparent)); }
+.bento .b-chips span.on, .bento .b-st.done { background: var(--b5-f-blush); color: var(--k-4); }
+.bento .b-door.here, .bento .b-glb, .bento .b-mate, .bento .r5-ok, .bento .b-ok, .bento .b-zz { background: var(--b5-f-mist); }
+.bento .b-check { background: var(--b5-f-blush); }
+.bento .b-check p, .bento .b-door small { color: var(--k-4); }
+.bento .b-check li.now { color: var(--k-4); box-shadow: 0 0 0 2px var(--k-1); }
+.bento .b-dcard { background: var(--b5-f-blush); } .bento .b-deck > i { background: var(--b5-f-mist); }
+.bento .b-dcard small { color: var(--k-4); }
+.bento .b-thumbs figure.kept { box-shadow: 0 0 0 3px var(--k-2); }
+@media (prefers-reduced-motion: reduce) { .bento .b-step.now { animation: none; } }
+
+/* ---------- gallery charts in round 5 (r5charts.js): structure from charts.html, colour from the recipes ---------- */
+.bento .r5ch { margin-top: auto; padding-top: 14px; }
+.bento .r5ch svg.ch { display: block; width: 100%; height: auto; overflow: visible; }
+.bento .r5ch svg text { font-family: var(--b5-sans); }
+.bento .r5ch .big { font: 300 88px/.9 var(--b5-display); letter-spacing: -.03em; background: linear-gradient(180deg, var(--b5-dark)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.bento .r5ch .q { color: var(--b5-mute); font-size: 14px; }
+.bento .r5ch .draw { stroke-dasharray: var(--len, 1000); stroke-dashoffset: var(--len, 1000); animation: alive-r5draw 1.4s var(--b5-rise) forwards; animation-delay: var(--dl, 0s); }
+@keyframes alive-r5draw { to { stroke-dashoffset: 0; } }
+.bento .r5ch .pop { transform-box: fill-box; transform-origin: center; animation: alive-r5pop .6s cubic-bezier(.34,1.56,.64,1) both; animation-delay: var(--dl, 0s); }
+@keyframes alive-r5pop { from { transform: scale(0); opacity: 0; } }
+.bento .r5ch .grow { transform-box: fill-box; transform-origin: bottom; animation: alive-r5grow .9s var(--b5-rise) both; animation-delay: var(--dl, 0s); }
+.bento .r5ch .growx { transform-box: fill-box; transform-origin: left; animation: alive-r5growx .9s var(--b5-rise) both; animation-delay: var(--dl, 0s); }
+@keyframes alive-r5grow { from { transform: scaleY(0); } } @keyframes alive-r5growx { from { transform: scaleX(0); } }
+/* the charts draw themselves only once their card has risen into view */
+.bento .b-card:not(.in) .r5ch * { animation-play-state: paused; }
+.bento .r5-chart { min-height: 320px; }
+@media (prefers-reduced-motion: reduce) { .bento .r5ch .draw, .bento .r5ch .pop, .bento .r5ch .grow, .bento .r5ch .growx { animation: none; stroke-dashoffset: 0; } }
+.bento .r5ch svg.ch { max-width: 600px; margin: 0 auto; }
+
+/* ---------- Atlas (1 Nov, his slides): all seven colours, only in gradients and shaders ----------
+   The UI is neutral (paper, greys, ink). The spectrum appears in two ways: as thin lines (a button's edge, the title
+   rule, progress lines, the step line) and as shaders (the hero's striped ovals, Atlas's own field, the ovals card). */
+.bento.space-atlas { --b5-specline: linear-gradient(90deg, var(--b5-s2), var(--b5-s2) 16%, var(--b5-s0) 32%, var(--b5-s6) 46%, var(--b5-s5) 60%, var(--b5-s4) 74%, var(--b5-s3) 86%, var(--b5-s3)); }
+.bento.space-atlas .field.vetto { background: var(--b5-f-paper); }
+.bento.space-atlas .field.vetto > * { display: none; }
+/* the title: ink, with one spectrum rule under the head, like the tab underline */
+.bento.space-atlas .head h1 { background: none; color: var(--ink); -webkit-background-clip: border-box; background-clip: border-box; }
+.bento.space-atlas .head { border-bottom: 0; position: relative; }
+.bento.space-atlas .head::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: -1px; height: 3px; border-radius: 2px; background: var(--b5-specline); }
+/* the hero: a light ground with the striped ovals; the words in ink, on the clear middle */
+.bento.space-atlas .r5-hero-top { background: var(--space-atlas-0); display: flex; align-items: center; justify-content: center; text-align: center; }
+.bento.space-atlas .r5-hero-top :is(p, h2) { position: relative; z-index: 2; max-width: 80%; color: var(--ink); font: 300 40px/1.1 var(--b5-display); letter-spacing: -.02em; }
+.bento.space-atlas .r5-hero-ink, .bento.space-atlas .r5-hero-sun, .bento.space-atlas .r5-spec { display: none; }
+.bento .r5-shader { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+.bento .r5-shader i { position: absolute; border-radius: 50%; background: repeating-linear-gradient(var(--deg), var(--c) 0 9px, color-mix(in srgb, var(--c) 30%, transparent) 9px 15px, transparent 15px 20px);
+  -webkit-mask: radial-gradient(closest-side, var(--ink) 72%, transparent 100%); mask: radial-gradient(closest-side, var(--ink) 72%, transparent 100%); opacity: .88; filter: blur(.6px);
+  animation: alive-drift5 14s ease-in-out infinite alternate; }
+.bento .r5-shader i:nth-child(2n) { animation-duration: 18s; animation-direction: alternate-reverse; }
+@keyframes alive-drift5 { to { transform: translate(3%, 4%) rotate(4deg); } }
+/* a clear middle so the words read, and grain over all, like the slide */
+.bento .r5-shader::before { content: ""; position: absolute; inset: 0; z-index: 1; background: radial-gradient(42% 46% at 50% 50%, var(--space-atlas-0) 30%, color-mix(in srgb, var(--space-atlas-0) 75%, transparent) 55%, transparent 80%); }
+.bento .r5-shader::after { content: ""; position: absolute; inset: 0; z-index: 2; opacity: .35; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+.bento .r5-shader.small i { background: repeating-linear-gradient(var(--deg), var(--c) 0 5px, color-mix(in srgb, var(--c) 30%, transparent) 5px 9px, transparent 9px 12px); }
+.bento .r5-shader.small::before { background: radial-gradient(40% 40% at 50% 50%, color-mix(in srgb, var(--space-atlas-0) 60%, transparent), transparent 80%); }
+/* the hero's step line: the line is the spectrum, the done steps take its colours in order */
+.bento.space-atlas .r5-hero-body > b { background: none; color: var(--ink); -webkit-background-clip: border-box; background-clip: border-box; }
+.bento.space-atlas .r5-to .r5-tag { background: var(--paper); color: var(--ink); }
+/* thin spectrum lines: KPI lines, account progress */
+.bento.space-atlas .r5-line i, .bento.space-atlas .marks-ink .r5-line i, .bento.space-atlas .r5-pb i { background: var(--b5-specline); background-size: 300px 100%; }
+.bento.space-atlas .r5-kh em { background: none; color: var(--ink); -webkit-background-clip: border-box; background-clip: border-box; }
+.bento.space-atlas .r5-up { background: var(--paper); color: var(--ink); }
+/* buttons: the main action has a thin spectrum edge, like "Open the queue" */
+.bento.space-atlas .b-pill.solid { border: 1.5px solid transparent; background: linear-gradient(var(--white), var(--white)) padding-box, var(--b5-specline) border-box; color: var(--ink); }
+.bento.space-atlas .b-pill.solid svg { color: var(--ink); }
+.bento.space-atlas .b-step.now { background: linear-gradient(var(--white), var(--white)) padding-box, conic-gradient(from var(--b5-run), var(--b5-s0), var(--b5-s1), var(--b5-s2), var(--b5-s3), var(--b5-s4), var(--b5-s5), var(--b5-s6), var(--b5-s0)) border-box; }
+.bento.space-atlas .b-now { background: var(--paper); color: var(--ink); }
+/* line fields: the wave bars run through the colours in order; Atlas's own card is a small shader; Numbers is the solid ovals */
+.bento.space-atlas .r5-pulse.cream { background: var(--space-atlas-0); }
+.bento.space-atlas .r5-lf.wave i { background: linear-gradient(180deg, transparent, var(--sc) 30% 70%, transparent); }
+.bento.space-atlas .r5-pulse.solid { position: relative; background: var(--space-atlas-0); color: var(--ink); overflow: hidden; }
+.bento.space-atlas .r5-pulse.solid .r5-lf { opacity: 0; }
+.bento.space-atlas .r5-pulse.solid .r5-ph b, .bento.space-atlas .r5-pulse.solid .r5-pf span:first-child { color: var(--ink); position: relative; z-index: 2; }
+.bento.space-atlas .r5-pulse.solid .r5-ph small { color: color-mix(in srgb, var(--ink) 50%, transparent); position: relative; z-index: 2; }
+.bento.space-atlas .r5-pulse.solid .r5-pf { position: relative; z-index: 2; }
+.bento.space-atlas .r5-pulse.solid .r5-play, .bento.space-atlas .r5-pulse.cream .r5-play { background: var(--ink); color: var(--white); }
+.bento.space-atlas .r5-pulse.deep { position: relative; background: var(--space-atlas-0); color: color-mix(in srgb, var(--ink) 12%, transparent); }
+.bento.space-atlas .r5-pulse.deep .r5-lf { opacity: 0; }
+.bento.space-atlas .r5-pulse.deep .r5-ph b, .bento.space-atlas .r5-pulse.deep .r5-pf span:first-child { color: var(--ink); }
+.bento.space-atlas .r5-pulse.deep .r5-ph small { color: color-mix(in srgb, var(--ink) 50%, transparent); }
+.bento.space-atlas .r5-pulse.deep .r5-play { background: var(--ink); color: var(--white); }
+.bento .r5-ovals { position: absolute; left: 8%; right: 8%; top: 24%; bottom: 24%; pointer-events: none; z-index: 1; }
+.bento .r5-ovals i { position: absolute; top: 0; bottom: 0; width: 22%; left: calc(var(--j) * 13%); border-radius: 50%; background: var(--c); animation: alive-oval5 4s ease-in-out infinite alternate; animation-delay: calc(var(--j) * -.35s); }
+@keyframes alive-oval5 { to { transform: translateY(-5%); } }
+.bento.space-atlas .r5-pulse.deep .r5-ph, .bento.space-atlas .r5-pulse.deep .r5-pf { position: relative; z-index: 2; }
+/* small marks: neutral; the spectrum is not spread on them */
+.bento.space-atlas .b-check, .bento.space-atlas .b-dcard, .bento.space-atlas .b-chips span.on, .bento.space-atlas .b-st.done { background: var(--paper); color: var(--ink); }
+.bento.space-atlas .b-check p, .bento.space-atlas .b-dcard small, .bento.space-atlas .b-door small, .bento.space-atlas .b-check li.now { color: var(--ink); }
+.bento.space-atlas .b-check li.now { box-shadow: 0 0 0 1.5px var(--ink); }
+.bento.space-atlas .r5-ch .big, .bento.space-atlas .r5ch .big { background: none; color: var(--ink); -webkit-background-clip: border-box; background-clip: border-box; }
+@media (prefers-reduced-motion: reduce) { .bento .r5-shader i, .bento .r5-ovals i { animation: none; } }
+.bento.space-atlas .r5-pulse.solid .r5-ph, .bento.space-atlas .r5-pulse.solid .r5-pf span:first-child { text-shadow: 0 0 10px var(--space-atlas-0), 0 0 4px var(--space-atlas-0); }
+
+/* ---------- one paint per element, colour that flows (1 Nov, his notes) ----------
+   Atlas's step line: each dot is one flat colour taken from the spectrum at its place; the line between two done dots
+   runs from the first dot's colour to the next one's, so the colour continues; what is not done stays a grey hairline. */
+.bento.space-atlas .r5-dots span { background: color-mix(in srgb, var(--ink) 14%, transparent); height: 2px; margin-top: -1px; opacity: 1; filter: none; }
+.bento.space-atlas .r5-dots span::after { background: var(--b5-seg); background-size: var(--bs) 100%; height: 2px; top: 0; }
+.bento.space-atlas .r5-dots i { background: var(--white); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 35%, transparent); }
+.bento.space-atlas .r5-dots i.on { background: var(--c); box-shadow: none; }
+/* small words are one solid tone, never a gradient: the hero status in the deep stop, KPI deltas in ink */
+.bento .r5-hero-body > b { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--k-4); }
+.bento .r5-kh em { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--ink); }
+/* progress lines on Atlas: the track carries the whole spectrum, the share reveals it from the left, one paint */
+.bento.space-atlas .r5-line, .bento.space-atlas .r5-pb { position: relative; overflow: hidden; background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.bento.space-atlas .r5-line i, .bento.space-atlas .r5-pb i { background: transparent !important; position: relative; height: 100%; margin: 0; }
+.bento.space-atlas .r5-line i::before, .bento.space-atlas .r5-pb i::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--b5-track, 400px); background: linear-gradient(90deg, var(--b5-s0), var(--b5-s1), var(--b5-s2), var(--b5-s3), var(--b5-s4), var(--b5-s5), var(--b5-s6)); }
+.bento.space-atlas .r5-line i { overflow: hidden; } .bento.space-atlas .r5-pb i { overflow: hidden; }
+
+/* Atlas's own shaders: the contour map (hero, Atlas card) and the hairline waves (Numbers). Rings draw in one after another. */
+.bento.space-atlas .r5-hero-top { justify-content: flex-start; text-align: left; }
+.bento.space-atlas .r5-hero-top :is(p, h2) { max-width: 46%; font-size: 36px; }
+.bento .r5-map { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.bento .r5-ring { stroke-dasharray: 2000; stroke-dashoffset: 2000; animation: alive-ringdraw 2.2s cubic-bezier(.16,1,.3,1) forwards, alive-ringturn 40s linear infinite; animation-delay: calc(var(--i) * 70ms), 0s; transform-box: view-box; transform-origin: 70% 57%; }
+.bento .r5-map.small .r5-ring { transform-origin: 50% 50%; }
+@keyframes alive-ringdraw { to { stroke-dashoffset: 0; } }
+@keyframes alive-ringturn { to { transform: rotate(360deg); } }
+.bento .r5-ring:nth-child(2n) { animation-direction: normal, reverse; }
+.bento.space-atlas .r5-pulse.solid .r5-ph, .bento.space-atlas .r5-pulse.solid .r5-pf span:first-child { text-shadow: none; }
+.bento.space-atlas .r5-pulse.solid .r5-ph, .bento.space-atlas .r5-pulse.solid .r5-pf { background: none; }
+.bento .r5-waves { position: absolute; left: 0; right: 0; top: 22%; height: 52%; width: 100%; z-index: 1; }
+.bento .r5-wave { stroke-dasharray: 600; stroke-dashoffset: 600; animation: alive-ringdraw 1.8s cubic-bezier(.16,1,.3,1) forwards; animation-delay: calc(var(--i) * 50ms); }
+.bento .r5-shader, .bento .r5-ovals { display: none; }
+@media (prefers-reduced-motion: reduce) { .bento .r5-ring, .bento .r5-wave { animation: none; stroke-dashoffset: 0; } }
+.bento.space-atlas .r5-pulse.cream .r5-lf.wave i { background: linear-gradient(180deg, transparent, var(--sc) 30% 70%, transparent); }
+
+
+/* ---------- from round15/cards5-alive.css ---------- */
+/* Round 5 with the motion lab picks (1 Nov 2026): used by cards5.html?mode=now|alive, the two sides of cards7.html.
+   The snippets and controls below are shared with cards6.css (motion lab); the al-* rules place them in the bento. */
+/* "now" snippets, drawn the way round 5 draws them */
+.bento .now-title { font: 300 clamp(64px, 7vw, 110px)/.9 var(--b5-display); letter-spacing: -.035em; background: var(--g); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.bento .now-hero { width: 100%; height: 100%; min-height: 200px; border-radius: 12px; background: var(--g); display: flex; align-items: flex-start; padding: 26px; }
+.bento .now-hero p { margin: 0; color: var(--white); font: 300 34px/1.12 var(--b5-sans); letter-spacing: -.03em; }
+.bento .live-hero-t { position: absolute; z-index: 2; left: 26px; top: 26px; margin: 0; color: var(--white); font: 300 34px/1.12 var(--b5-sans); letter-spacing: -.03em; pointer-events: none; }
+.bento .live-hero-t.dark { color: var(--ink); }
+.bento .live-stage .rd-host { position: absolute; inset: 0; }
+.bento .now-svg { width: 100%; height: 100%; max-height: 240px; }
+.bento .now-pill { display: inline-flex; align-items: center; height: 52px; padding: 0 26px; border-radius: 26px; font: 600 17px var(--b5-sans); border: 1.5px solid transparent; background: linear-gradient(var(--white), var(--white)) padding-box, var(--g) border-box; }
+.bento .now-switch { display: flex; align-items: center; justify-content: space-between; width: 280px; padding: 14px 18px; border-radius: 12px; background: var(--space-atlas-0); font-weight: 500; }
+.bento .now-switch i { width: 56px; height: 30px; border-radius: 15px; background: var(--k-2); position: relative; } .bento .now-switch i::after { content: ""; position: absolute; right: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--white); }
+.bento .now-slider { position: absolute; bottom: 28px; width: 280px; height: 6px; border-radius: 3px; background: var(--space-atlas-1); } .bento .now-slider i { display: block; height: 100%; border-radius: 3px; background: var(--k-2); }
+.bento .now-ask { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 22px 0 16px; border-radius: 24px; border: 1.5px solid color-mix(in srgb, var(--ink) 14%, transparent); font: 600 16px var(--b5-sans); }
+.bento .now-ask svg { width: 20px; height: 20px; }
+.bento .now-thumbs { display: flex; gap: 8px; padding: 12px; } .bento .now-thumbs img { width: 18%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 10px; }
+.bento .now-focus { position: relative; width: 70%; aspect-ratio: 4 / 5; max-height: 240px; border-radius: 12px; overflow: hidden; }
+.bento .now-focus img { width: 100%; height: 100%; object-fit: cover; } .bento .now-focus span { position: absolute; left: 12%; right: 12%; bottom: 12%; padding: 14px; border-radius: 12px; background: color-mix(in srgb, var(--white) 40%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); color: var(--white); font: 300 28px var(--b5-sans); }
+.bento .now-logo { display: flex; align-items: center; gap: 12px; } .bento .now-logo img { width: 56px; } .bento .now-logo b { font: 300 48px var(--b5-display); } .bento .now-logo span { font: 300 48px var(--b5-sans); color: var(--b5-mute); }
+.bento .now-list { list-style: none; margin: 0; padding: 0 12px; width: 100%; } .bento .now-list li { padding: 14px 4px; border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); font-weight: 500; } .bento .now-list li:first-child { border-top: 0; } .bento .now-list em { font-style: normal; color: var(--b5-mute); font-weight: 400; }
+.bento .now-team { display: flex; align-items: center; gap: 10px; } .bento .now-team .av, .bento .demo .av { width: 44px; height: 44px; border-radius: 50%; color: var(--white); display: grid; place-items: center; font-weight: 600; } .bento .now-team b { font-weight: 500; font-size: 20px; margin-left: 8px; }
+/* the little board the cursors play on */
+.bento .demo { position: relative; width: 100%; height: 100%; min-height: 260px; padding: 24px; }
+.bento .demo-card { position: absolute; width: 44%; padding: 18px; border-radius: 14px; background: var(--white); box-shadow: 0 8px 22px color-mix(in srgb, var(--ink) 8%, transparent); font-weight: 500; }
+.bento .demo-card.c1 { left: 6%; top: 14%; } .bento .demo-card.c2 { left: 50%; top: 52%; }
+.bento .demo-btns { position: absolute; left: 6%; bottom: 14%; display: flex; gap: 8px; }
+.bento .demo-btns span { padding: 10px 18px; border-radius: 20px; border: 1.5px solid color-mix(in srgb, var(--ink) 16%, transparent); background: var(--white); font-weight: 600; }
+.bento .rd-inner { width: 100%; height: 100%; }
+/* soap film needs something behind it to bend: the space ramp, soft */
+/* the cursor scene fills its stage */
+.bento .now-hero.atlas { position: relative; background: var(--space-atlas-0); } .bento .now-hero.atlas svg { position: absolute; inset: 0; width: 100%; height: 100%; } .bento .now-hero.atlas p { position: relative; color: var(--ink); font: 300 30px/1.1 "Koh Santepheap", serif; max-width: 50%; }
+
+/* row 04: our type, centred on both axes (the component's own padding and line box pushed it down-right) */
+.bento .chromatic-button.r6-btn { height: 56px; min-height: 56px; padding: 0 30px; font: 600 17px/1 var(--b5-sans); letter-spacing: -.01em; }
+.bento .r6-btn .chromatic-button-content, .bento .r6-btn .rd-inner { display: flex; align-items: center; justify-content: center; line-height: 1; height: auto; width: auto; }
+
+/* row 05: our switch, slider and choice */
+.bento .oc { display: flex; flex-direction: column; align-items: center; gap: 26px; width: 340px; max-width: 100%; }
+.bento .oc-sw { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 12px 12px 12px 20px; border: 0; border-radius: 16px; background: var(--white); font: 500 16px var(--b5-sans); color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent); }
+.bento .oc-track { position: relative; width: 58px; height: 32px; border-radius: 16px; background: var(--space-atlas-1); overflow: hidden; }
+.bento .oc-track::before { content: ""; position: absolute; inset: 0; background: var(--b5-oc-on); opacity: 0; transition: opacity .35s ease; }
+.bento .oc-sw.on .oc-track::before { opacity: 1; }
+.bento .oc-track i { position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 13px; background: var(--white); box-shadow: 0 2px 6px color-mix(in srgb, var(--ink) 18%, transparent); transition: transform .5s cubic-bezier(.34,1.56,.64,1); }
+.bento .oc-sw.on .oc-track i { transform: translateX(26px); }
+.bento .oc-sw.moving .oc-track i { animation: alive-oc-stretch .4s ease; }
+@keyframes alive-oc-stretch { 40% { width: 34px; } }
+.bento .oc-sw.on.moving .oc-track i { animation-name: alive-oc-stretch-on; }
+@keyframes alive-oc-stretch-on { 40% { width: 34px; margin-left: -8px; } }
+.bento .oc-sl { width: 100%; }
+.bento .oc-sl-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; font-weight: 500; }
+.bento .oc-sl-h b { font: 300 28px/1 var(--b5-display); letter-spacing: -.02em; }
+.bento .oc-rail { --v: .33; position: relative; height: 10px; border-radius: 5px; background: var(--space-atlas-1); cursor: pointer; touch-action: none; outline: none; }
+.bento .oc-fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--v) * 100%); border-radius: 5px; background: var(--b5-oc-fill); background-size: 340px 100%; }
+.bento .oc-thumb { position: absolute; top: 50%; left: calc(var(--v) * 100%); width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: var(--white); box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 20%, transparent); transition: scale .2s ease; }
+.bento .oc-rail.snap .oc-fill { transition: width .45s cubic-bezier(.34,1.56,.64,1); } .bento .oc-rail.snap .oc-thumb { transition: left .45s cubic-bezier(.34,1.56,.64,1), scale .2s ease; }
+.bento .oc-rail.grab .oc-thumb, .bento .oc-rail:focus-visible .oc-thumb { scale: 1.25; }
+.bento .oc-steps { display: flex; justify-content: space-between; margin-top: 12px; font-size: 13px; color: var(--b5-mute); }
+.bento .oc-steps span { transition: color .2s; } .bento .oc-steps span.past { color: var(--ink); } .bento .oc-steps span.past:last-of-type, .bento .oc-steps span.past:has(+ span:not(.past)) { font-weight: 700; }
+.bento .oc-seg { --i: 0; position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 100%; padding: 4px; border-radius: 22px; background: var(--space-atlas-1); }
+.bento .oc-pick { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 18px; background: var(--b5-oc-pick); box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 12%, transparent); transform: translateX(calc(var(--i) * 100%)); transition: transform .45s cubic-bezier(.34,1.4,.64,1); }
+.bento .oc-seg.atlas .oc-pick::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: 5px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, var(--b5-s0), var(--b5-s1), var(--b5-s2), var(--b5-s3), var(--b5-s4), var(--b5-s5), var(--b5-s6)); }
+.bento .oc-seg button { position: relative; height: 40px; border: 0; background: none; font: 500 15px var(--b5-sans); color: var(--ink); cursor: pointer; }
+.bento .oc-seg button.on { font-weight: 700; }
+
+/* row 10: the vetoes pile */
+.bento .ov { position: absolute; inset: 0; overflow: hidden; user-select: none; }
+.bento .ov-hint { position: absolute; left: 16px; top: 14px; font-size: 13px; color: var(--b5-mute); }
+.bento .ov-again { position: absolute; right: 12px; top: 10px; z-index: 2; height: 30px; padding: 0 14px; border: 0; border-radius: 15px; background: var(--white); font: 600 13px var(--b5-sans); color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 10%, transparent); }
+.bento .ov-pill { position: absolute; left: 0; top: 0; display: flex; align-items: center; justify-content: center; height: 44px; padding: 0 20px; border-radius: 22px; white-space: nowrap; color: var(--ink); cursor: grab; will-change: transform; transform: translate(-999px, -999px); box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 8%, transparent), 0 6px 14px color-mix(in srgb, var(--ink) 6%, transparent); }
+.bento .ov-pill p { margin: 0; display: flex; align-items: center; gap: 8px; font: 400 15px/1 var(--b5-sans); padding-top: 1px; }
+.bento .ov-pill b { font-weight: 700; } .bento .ov-pill span { opacity: .72; }
+.bento .ov-pill.held { cursor: grabbing; box-shadow: 0 10px 24px color-mix(in srgb, var(--ink) 16%, transparent); z-index: 2; }
+
+/* the two pill materials: running gradient edge (white, ink words) and the Chromatic Button material (white words) */
+@property --b5-ov-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.bento .ov-pill.stroke { border: 1.5px solid transparent; background: linear-gradient(var(--white), var(--white)) padding-box, conic-gradient(from var(--b5-ov-a), var(--b5-run)) border-box; animation: alive-ov-spin 5s linear infinite; }
+@keyframes alive-ov-spin { to { --b5-ov-a: 360deg; } }
+.bento .ov-pill.chrome { padding: 0; background: none; box-shadow: 0 6px 16px color-mix(in srgb, var(--ink) 14%, transparent); }
+.bento .ov-chrome { color: var(--white); cursor: inherit; }
+.bento .ov-chrome .rd-inner { display: flex; align-items: center; justify-content: center; }
+.bento .ov-chrome p { color: var(--white); }
+@media (prefers-reduced-motion: reduce) { .bento .ov-pill.stroke { animation: none; } }
+
+/* added blocks, the same in both versions so the two sides compare part by part */
+.bento .al-host { position: relative; width: 100%; height: 100%; }
+.bento .al-stage { position: relative; height: 300px; border-radius: 14px; overflow: hidden; background: var(--space-atlas-0); display: flex; align-items: center; justify-content: center; }
+.bento .al-stage > .al-host { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.bento .al-stage .now-thumbs { width: 100%; } .bento .al-stage .now-thumbs img { width: 19%; }
+.bento .al-stage .now-focus { width: auto; height: 86%; }
+.bento .al-choices .al-stage { background: var(--space-atlas-0); }
+.bento .al-terrain .al-stage { height: 260px; }
+.bento .al-terrain .al-say { margin: 0 0 14px; font: 300 36px/1.1 var(--b5-sans); letter-spacing: -.03em; color: var(--ink); }
+/* alive: the hero top carries the fluid (or Atlas's flowing map) behind its words */
+.bento .al-bg { position: absolute; inset: 0; z-index: 0; }
+.bento.alive .r5-hero-top > *:not(.al-bg) { position: relative; z-index: 2; }
+.bento.alive .r5-hero-top .r5-map { display: none; }
+/* alive: the page title, drawn then inked */
+.bento.alive .head h1.al-title { min-height: 1em; }
+/* alive: solid actions are the chromatic material, words white */
+.bento .al-btn { display: inline-flex; }
+.bento .al-btn .chromatic-button { height: 48px; min-height: 48px; padding: 0 20px; font: 600 16px/1 var(--b5-sans); color: var(--white); }
+.bento .al-btn .chromatic-button-content, .bento .al-btn .rd-inner { display: flex; align-items: center; justify-content: center; gap: 9px; }
+.bento .al-btn svg { color: var(--white) !important; width: 18px; height: 18px; }
+/* alive: the big KPI on the chromatic material */
+.bento.alive .r5-kc.big.al-chrome { position: relative; overflow: hidden; color: var(--white); }
+.bento.alive .r5-kc.big.al-chrome > *:not(.al-bg) { position: relative; z-index: 2; color: var(--white) !important; }
+.bento.alive .r5-kc.big.al-chrome * { color: var(--white) !important; }
+.bento .al-chrome .al-bg .chromatic-button { width: 100%; height: 100%; border-radius: 0; pointer-events: none; }
+/* Ask Vetto, floating: a plain pill now, the orb when alive */
+.bento .al-ask { position: fixed; right: 24px; bottom: 24px; z-index: var(--z-preview); display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 22px 0 8px; border-radius: 28px; background: var(--white); box-shadow: 0 8px 26px color-mix(in srgb, var(--ink) 14%, transparent); font: 600 16px var(--b5-sans); color: var(--ink); cursor: pointer; }
+.bento .al-ask.now { padding-left: 18px; }
+.bento .al-ask .al-orb { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; }
+.bento .al-ask svg { width: 20px; height: 20px; }
+/* welcome: the glass logo plays once over the page, then clears */
+.bento .al-intro { position: fixed; inset: 0; z-index: var(--z-preview); transition: opacity .7s ease; cursor: pointer; }
+.bento .al-intro.out { opacity: 0; pointer-events: none; }
+/* the team scene over the proposal card */
+/* the drawing fights the moving fluid behind it (1 Nov): on the alive hero only the words stay */
+.bento.alive .r5-hero-top .r5-hero-ink { display: none; }
+/* the title, drawn then inked (variant J of cards8, picked 1 Nov) */
+.bento.alive .head h1.al-title { cursor: pointer; background: none; -webkit-text-fill-color: initial; }   /* round 5 clips a gradient to the letters; the SVG carries it now */
+.bento .al-drawn { display: block; overflow: visible; }
+.bento .al-drawn text { stroke-width: 1.4; stroke-dasharray: 700; stroke-dashoffset: 700; fill-opacity: 0; animation: alive-al-draw 2.6s cubic-bezier(.5,0,.3,1) forwards, alive-al-ink 1s 2s ease forwards; }
+@keyframes alive-al-draw { to { stroke-dashoffset: 0; } }
+@keyframes alive-al-ink { to { fill-opacity: 1; stroke-opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .bento .al-drawn text { animation-duration: .01s; animation-delay: 0s; } }
+/* cards9 points at a part: one ring, then gone */
+.bento .al-ring { animation: alive-al-ring 2.4s ease forwards; }
+@keyframes alive-al-ring { 0%, 70% { outline: 3px solid var(--k-2, var(--k-2)); outline-offset: 6px; } 100% { outline: 3px solid transparent; outline-offset: 6px; } }
+/* Ask Vetto in the alive dashboard (orb A + B, 1 Nov): one bar at the bottom, the status line over the question */
+.bento .al-locus { left: 50%; right: auto; bottom: 20px; transform: translateX(-50%); width: min(640px, calc(100vw - 32px)); height: auto; padding: 0; display: block; background: none; box-shadow: none; font: inherit; cursor: default; }
+.bento .al-bar { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 8px; border-radius: 34px; background: var(--white); box-shadow: 0 10px 34px color-mix(in srgb, var(--ink) 16%, transparent); }
+.bento .al-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bento .al-col small { font: 500 12px var(--b5-sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bento .al-col input { border: 0; outline: 0; padding: 0; background: none; font: 400 16px var(--b5-sans); color: var(--ink); }
+.bento #al-go { height: 40px; padding: 0 18px; border: 0; border-radius: 20px; background: color-mix(in srgb, var(--ink) 6%, transparent); font: 600 14px var(--b5-sans); color: var(--ink); cursor: pointer; }
+.bento .al-sugg { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-bottom: 10px; }
+.bento .al-sugg button, .bento .al-later { height: 32px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); border-radius: 16px; background: var(--white); font: 500 13px var(--b5-sans); color: var(--ink); cursor: pointer; }
+.bento .al-answer { margin-bottom: 10px; padding: 14px 16px; border-radius: 18px; background: var(--white); box-shadow: 0 8px 28px color-mix(in srgb, var(--ink) 12%, transparent); font-size: 14px; animation: alive-al-up .4s ease; }
+.bento .al-answer b { display: block; font: 500 18px var(--b5-sans); margin-bottom: 4px; } .bento .al-answer span { color: var(--muted); }
+.bento .al-answer div { display: flex; gap: 8px; margin-top: 12px; }
+@keyframes alive-al-up { from { opacity: 0; transform: translateY(8px); } }
+.bento .al-sugg[hidden], .bento .al-answer[hidden] { display: none; }
+/* In focus (version C of cards13, 1 Nov): the save clear in the card; Focus puts the page behind reeded glass */
+.bento .al-focus-pic { position: relative; height: 100%; aspect-ratio: 9 / 16; max-width: 100%; margin: 0 auto; border-radius: 14px; overflow: hidden; }
+.bento .al-focus-pic img { width: 100%; height: 100%; object-fit: cover; transition: transform 6s ease; } 
+.bento .al-focus-go { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: var(--white); }
+.bento .al-fm { position: fixed; inset: 0; z-index: var(--z-preview); display: grid; place-items: center; }
+.bento .al-reeds { position: absolute; inset: 0; display: flex; }
+.bento .al-reeds i { flex: 1; height: 100%; backdrop-filter: blur(12px) saturate(1.1); -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--white) 34%, transparent), color-mix(in srgb, var(--white) 4%, transparent) 38%, color-mix(in srgb, var(--ink) 5%, transparent) 82%, color-mix(in srgb, var(--white) 22%, transparent)); transform: scaleY(0); transform-origin: 50% 0; animation: alive-al-reed .7s cubic-bezier(.2,.8,.2,1) forwards; }
+@keyframes alive-al-reed { to { transform: none; } }
+.bento .al-sheet { position: relative; display: grid; grid-template-columns: auto 360px; gap: 28px; align-items: center; opacity: 0; transform: translateY(14px) scale(.98); animation: alive-al-sheet .6s .35s cubic-bezier(.2,.8,.2,1) forwards; }
+@keyframes alive-al-sheet { to { opacity: 1; transform: none; } }
+.bento .al-sheet > img { height: min(72vh, 640px); aspect-ratio: 9 / 16; object-fit: cover; border-radius: 18px; box-shadow: 0 30px 80px color-mix(in srgb, var(--ink) 30%, transparent); }
+.bento .al-side { background: color-mix(in srgb, var(--white) 94%, transparent); border-radius: 18px; padding: 22px; }
+.bento .al-side small { color: var(--muted); font: 600 12px var(--b5-sans); } .bento .al-side h3 { margin: 6px 0 14px; font: 300 36px/1.05 var(--b5-display); letter-spacing: -.02em; }
+.bento .al-side ul { margin: 0 0 18px; padding: 0; list-style: none; } .bento .al-side li { display: grid; grid-template-columns: 64px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); font-size: 14px; } .bento .al-side li b { font-weight: 600; }
+.bento .al-acts { display: flex; gap: 8px; }
+.bento .al-fm-x { position: absolute; top: 20px; right: 20px; height: 40px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--white); font: 600 13px var(--b5-sans); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .bento .al-reeds i, .bento .al-sheet { animation-duration: .01s; animation-delay: 0s; } }
+@media (max-width: 900px) { .bento .al-sheet { grid-template-columns: 1fr; } .bento .al-sheet > img { height: 46vh; } }
+/* the team on the proposal (D of cards14, 2 Nov): who chose, on the button */
+.bento .al-who { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 2px; border-radius: 50%; color: var(--white); font: 700 11px var(--b5-sans); font-style: normal; }
+.bento .al-wholine { margin: 10px 0 0; font-size: 13px; color: var(--ink); } .bento .al-wholine b { font-weight: 600; }
+/* the nos as stacks by reason, the tallest one a rule (D of cards14, 2 Nov) */
+.bento #al-pile { display: grid; grid-template-columns: 1fr 260px; gap: 14px; align-items: end; padding: 12px; }
+.bento .al-stacks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.bento .al-stack { display: flex; flex-direction: column-reverse; gap: 6px; }
+.bento .al-stack span { padding: 8px 10px; border-radius: 12px; background: var(--white); border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); font: 500 12px/1.2 var(--b5-sans); text-align: center; opacity: 0; transform: translateY(-120px); animation: alive-al-fall .7s cubic-bezier(.3,1.4,.5,1) forwards; }
+.bento .al-stack.al-tall span { border-color: var(--k-2); }
+.bento .al-stack em { order: -1; margin-top: 6px; text-align: center; font: 600 12px var(--b5-sans); font-style: normal; } .bento .al-stack em b { display: block; font: 300 30px/1 var(--b5-display); }
+@keyframes alive-al-fall { to { opacity: 1; transform: none; } }
+.bento .al-rule { padding: 14px 16px; border-radius: 14px; background: var(--white); border: 1px solid var(--k-2); }
+.bento .al-rule small { color: var(--muted); font: 600 12px var(--b5-sans); } .bento .al-rule h4 { margin: 4px 0; font: 300 26px/1.1 var(--b5-display); } .bento .al-rule p { margin: 0; font-size: 13px; color: var(--muted); }
+.bento .al-rule button { margin-top: 10px; height: 30px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); border-radius: 15px; background: var(--white); font: 600 12px var(--b5-sans); cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .bento .al-stack span { animation-duration: .01s; animation-delay: 0s; } }
+@media (max-width: 900px) { .bento #al-pile { grid-template-columns: 1fr; } }
+
+/* ---------- the app's own (2 Nov 2026): what the server-drawn version needs on top of the prototype ---------- */
+.bento .b5-defs { position: absolute; width: 0; height: 0; }
+.bento .b-grow { flex: 1; min-width: 0; }
+/* the flow's five steps in two lanes, the second picking up where the first ends */
+.bento .b-lane + .b-lane { margin-top: var(--g6); }
+.bento .b-av { background: var(--av, var(--k-2)); }
+.bento .b-check li > a, .bento .r5-calrow > a { display: contents; }
+.bento a.b-step, .bento a.r5-pulse, .bento a.r5-kc, .bento a.b-door { color: inherit; }
+.bento .b-chips > a { display: contents; color: inherit; }
+/* In focus in its card: the save fills it, Focus on the picture (cards5-alive.js .al-focus-pic) */
+.bento .al-focus .lf-pick { position: relative; display: block; height: 100%; aspect-ratio: 9 / 16; max-width: 100%; margin: 0 auto; border-radius: 14px; overflow: hidden; }
+.bento .al-focus .lf-pic { width: 100%; height: 100%; border-radius: 0; }
+.bento .al-focus .lf-pick-in { position: absolute; left: 0; right: 0; bottom: 14px; align-items: center; }
+.bento .al-focus .lf-pick-in b, .bento .al-focus .lf-pick-in span { display: none; }
+.bento .al-focus .lf-pick-in .button { background: var(--white); }
+.bento .r5ch .q { margin: 6px 0 18px; color: var(--muted); }
+.bento .b5-koh { font-family: var(--b5-display); }
+.bento .b-door small { color: var(--muted); font: var(--t-12); }
+.bento .b-deck-act { margin: 0; }
+.bento .b5-vetoes .vt-wrap { margin-top: var(--g1); }
+.bento .al-saves .lf-fan, .bento .al-focus .lf-pick { height: 100%; }
+/* the solid actions on the Chromatic material: the material under the words, the words white */
+.bento.alive .b-pill.solid.b5-chrome { position: relative; isolation: isolate; overflow: hidden; color: var(--white); border-color: transparent; background: none; }
+.bento .b5-mat { position: absolute; inset: 0; z-index: -1; }
+.bento .r5-to .b-pill { flex: none; }
+.bento .b5-mat > * { width: 100%; height: 100%; }
+
+/* round 5's hovers, only with a mouse (DESIGN.md) */
+@media (hover: hover) and (pointer: fine) {
+  .bento .b-pill:hover { border-color: color-mix(in srgb, var(--ink) 30%, transparent); }
+  .bento .b-pill.solid:hover { transform: translateY(-1px); }
+  .bento .al-focus-pic:hover img { transform: scale(1.04); }
+  .bento .r5-calrow figure:hover img { transform: scale(1.05); }
+}
+/* the prototype's small controls, at 44 px under a finger */
+@media (pointer: coarse) { .bento .al-rule button, .bento .al-sugg button, .bento .al-later, .bento .oc-seg button { min-height: 44px; } }
+/* on the phone: the same parts as on the desktop (his pick, 1 Nov), one under the other */
+@media (max-width: 767px) {
+  main:has(> .bento) { padding-inline: var(--g2); }
+  .bento .b-grid { grid-template-columns: 1fr; }
+  .bento .b-grid > * { grid-column: 1 / -1; grid-row: auto; }
+  .bento .head { flex-direction: column; align-items: flex-start; padding-top: var(--g5); }
+  .bento .head .line { text-align: left; }
+  .bento .r5-sh { flex-direction: column; align-items: flex-start; gap: var(--g1); }
+  .bento .r5-kpis { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
+  .bento .r5-kc.big { grid-column: 1 / -1; grid-row: auto; min-height: 240px; }
+  .bento .r5-kc { min-height: 150px; }
+  .bento .r5-pulses, .bento .r5-calrow { grid-template-columns: 1fr 1fr; }
+  .bento .b-mates { grid-template-columns: 1fr; }
+  .bento .b-doors { grid-template-columns: repeat(3, 1fr); }
+  .bento .b-lane { flex-direction: column; align-items: stretch; gap: var(--g1); }
+  .bento .b-lane::before { left: 50%; right: auto; top: 0; bottom: 0; width: 1px; height: auto; }
+  .bento .b-lane .b-link { display: none; }
+  .bento .b-step { width: auto; }
+  .bento .b-lane + .b-lane { margin-top: var(--g1); }
+  .bento .b-canvas { min-height: 0; }
+  .bento .b-deck { min-height: 260px; }
+}

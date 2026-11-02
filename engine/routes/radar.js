@@ -96,15 +96,18 @@ function archivedView(req) {
 // Lens's alive blocks (PLAN-ALIVE.md parts 11 and 12; lib/radar-focus.js chooses). The server draws the still
 // version; public/fx/lens.js fans the pictures out and opens Focus. Nothing shows without saves.
 const saveName = i => i.author_name || `${platformName(i)} save #${i.id}`;
+// the fan's host and its still row (the hub's bento draws it in its own card)
+export const fanInner = list => html`<div class="lf-fan" data-alive="fan" data-keep>
+      <ul class="lf-still">${list.map(i => html`<li><a href="/radar/${i.id}"><img src="${focus.coverUrl(i)}" alt="${saveName(i)}" width="240" height="426" loading="lazy"></a></li>`)}</ul>
+    </div>`;
 function fanBlock(list) {
   return html`<section class="lens-block" aria-labelledby="lf-fan-h">
     <header><h2 id="lf-fan-h">Latest saves</h2><span>The newest ${list.length === 1 ? 'save' : `${list.length} saves`} with a picture</span></header>
-    <div class="lf-fan" data-alive="fan" data-keep>
-      <ul class="lf-still">${list.map(i => html`<li><a href="/radar/${i.id}"><img src="${focus.coverUrl(i)}" alt="${saveName(i)}" width="240" height="426" loading="lazy"></a></li>`)}</ul>
-    </div>
+    ${fanInner(list)}
   </section>`;
 }
-function focusBlock({ save: i, seen }) {
+// the pick, Focus and its dialog (the hub's bento draws them in its own card)
+export function focusInner({ save: i, seen }) {
   const w = focus.why(i), pic = focus.hasPicture(i), name = saveName(i), title = w.title || name;
   const picture = cls => (pic ? html`<img class="${cls}" src="${focus.coverUrl(i)}" alt="${name}" width="240" height="426">` : html`<span class="${cls} art" aria-hidden="true"></span>`);
   const rows = [
@@ -113,9 +116,7 @@ function focusBlock({ save: i, seen }) {
     ['Why', w.why],
     ['Seen', seen ? html`${seen.n} of the last ${seen.of} analysed saves share its hook type: ${seen.value}${seen.meaning ? `, ${seen.meaning}` : ''}. <a href="/radar/patterns?d=${seen.dimension}">See the pattern</a>` : ''],
   ].filter(([, v]) => v);
-  return html`<section class="lens-block" aria-labelledby="lf-focus-h">
-    <header><h2 id="lf-focus-h">In focus</h2><span>Today’s pick from Radar</span></header>
-    <div class="lf-pick">${picture('lf-pic')}
+  return html`<div class="lf-pick">${picture('lf-pic')}
       <div class="lf-pick-in"><b>${title}</b>${w.title ? html`<span>${name}</span>` : ''}
         <a class="button" href="/radar/${i.id}" data-focus-open aria-haspopup="dialog" aria-controls="lf-fm">Focus</a></div>
     </div>
@@ -128,10 +129,16 @@ function focusBlock({ save: i, seen }) {
         </div>
       </div>
       <button type="button" class="button quiet lf-close" data-focus-close>Close</button>
-    </dialog>
+    </dialog>`;
+}
+function focusBlock(p) {
+  return html`<section class="lens-block" aria-labelledby="lf-focus-h">
+    <header><h2 id="lf-focus-h">In focus</h2><span>Today’s pick from Radar</span></header>
+    ${focusInner(p)}
   </section>`;
 }
 // also the Listen row of the hub (routes/core.js)
+export const lensPicks = () => { const list = focus.recent(); return { fanned: focus.fan(list), picked: focus.pick(list) }; };
 export function lensBlocks() {
   const list = focus.recent(), fanned = focus.fan(list), picked = focus.pick(list);
   if (!fanned.length && !picked) return '';
