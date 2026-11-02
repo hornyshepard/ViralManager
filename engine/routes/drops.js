@@ -3,7 +3,7 @@ import { Router } from 'express';
 import path from 'node:path';
 import { UPLOAD_DIR, config } from '../lib/config.js';
 import { one, all, run, token, addColumn } from '../lib/db.js';
-import { html, page, flash, options, LOGO, pageHead, tabs, LEARN_TABS, notFound, copyField } from '../lib/html.js';
+import { html, page, flash, options, LOGO, pageHead, tabs, STAGE_TABS, notFound, copyField } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { upload } from './sprints.js';
 import { limit } from '../lib/ratelimit.js';
@@ -21,7 +21,7 @@ drops.get('/drops', requireUser, (req, res) => {
   res.send(page(req, 'Drops', html`
     ${flash(req)}
     ${pageHead({ title: 'Drops', lead: 'Reservation pages for merch with the winning lines. No money is taken; the reservations show whether printing is worth it.' })}
-    ${tabs(LEARN_TABS, req.path)}
+    ${tabs(STAGE_TABS, req.path)}
     ${list.map(d => {
       const byUtm = all(`SELECT COALESCE(utm, 'direct') AS utm, COUNT(*) n FROM reservations WHERE drop_id = ? GROUP BY utm`, d.id);
       return html`<section class="card"><div class="card-head"><h2>${d.product}: "${d.headline}"</h2><span class="pill ${d.status === 'live' ? 'warn' : 'muted'}">${d.status}</span></div>

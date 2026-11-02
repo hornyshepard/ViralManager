@@ -64,7 +64,7 @@ test('the page: each post typed by hand with its last numbers in grey, then each
   assert.match(page, new RegExp(`name="acct-${alina}-link_clicks"`));
   assert.match(page, /@alina\.eats · Instagram · nothing typed yet/);
   assert.match(page, new RegExp(`<input type="date" name="day" value="${today()}"`));
-  assert.match(await get('/to-post'), /<a href="\/to-post\/tonight" >Numbers<\/a>/, 'one click from To post');
+  assert.match(await get('/to-post/posted'), /<a href="\/to-post\/tonight" >Numbers<\/a>/, 'one click from Posted, in Signal');
 });
 
 test('one Save: the posts\' numbers and the accounts\' day; empty fields save nothing', async () => {

@@ -62,10 +62,11 @@ test('on with no numbers: the tab appears, and the page says what to import', as
   assert.match(await post('/paid/setting', { on: '1' }), /ok=Paid measurement is on\. Next: import/);
   assert.equal(paid.isOn(), true);
   assert.equal(paid.setting().by, 1);
-  for (const u of ['/library', '/productions', '/paid']) assert.match(tabsOf(await get(u)), /href="\/paid"[^>]*>Paid ads</, u);
-  assert.match(await get('/'), /Ideas · Paid ads/);
+  // Paid ads is a tab of Signal (rebrand stage 3): did it work, paid
+  for (const u of ['/to-post/posted', '/downloads', '/paid']) assert.match(tabsOf(await get(u)), /href="\/paid"[^>]*>Paid ads</, u);
+  assert.match(await get('/'), /Signal · Paid ads/);
   const h = await get('/paid');
-  assert.match(h, /class="nav-link on" href="\/units"/, 'on, /paid is a page of Ideas');
+  assert.match(h, /class="nav-link on" href="\/to-post\/posted"/, 'on, /paid is a page of Signal');
   assert.match(h, /No paid numbers yet/);
   assert.match(h, /ad id, the day, impressions, clicks and spend/);
   assert.match(h, /<details class="card" id="import" open>/);

@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
-import { html, raw, localTime, page, pageHead, flash, copyField } from '../lib/html.js';
+import { html, raw, localTime, page, pageHead, flash, copyField, tabs, STUDIO_TABS, signalTabs, ATLAS_TABS } from '../lib/html.js';
 import { one, json, tx, today as todayIs } from '../lib/db.js';
 import { requireUser } from '../lib/auth.js';
 import { ROOT } from '../lib/config.js';
@@ -222,7 +222,8 @@ const NUMBERS_DUE_H = 48;
 const hoursSince = s => (s ? (Date.now() - Date.parse(`${String(s).replace(' ', 'T')}${String(s).includes('Z') ? '' : 'Z'}`)) / 3.6e6 : null);
 const KIND = { generate: 'Video', upload: 'Video', variant: 'Variant', carousel: 'Carousel', static: 'Static' };
 const ROUTE_SHORT = { own: 'own material', ai: 'AI-made', original: 'on another creator\'s video' };
-const TABS = [['/to-post', 'To post'], ['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/campaigns', 'Campaigns']];
+// Posting's pages sit in two spaces (rebrand stage 3): To post is Studio's last tab, Posted and Numbers are Signal's.
+const tabsOf = tab => (tab === '/to-post' ? STUDIO_TABS : signalTabs());
 const version = f => { try { return fs.statSync(path.join(ROOT, 'public', f)).mtimeMs.toString(36).replace('.', ''); } catch { return '0'; } };
 const initial = name => [...String(name || '?').trim()][0]?.toUpperCase() || '?';
 
@@ -466,7 +467,7 @@ function postingPage(req, tab, body, { lead, counts = {}, refresh = 0 } = {}) {
     <link rel="stylesheet" href="/static/units.css">
     <link rel="stylesheet" href="/static/posting.css?v=${version('posting.css')}">
     ${pageHead({ title: 'Posting', actions: html`<a class="button" href="/to-post/accounts">Accounts</a>`, lead })}
-    <nav class="tabs" aria-label="Posting">${TABS.map(([href, label]) => html`<a href="${href}" ${tab === href ? raw('aria-current="page"') : ''}>${label}${counts[href] !== undefined ? html`<span class="n">${counts[href]}</span>` : ''}</a>`)}</nav>
+    <nav class="tabs" aria-label="Section">${tabsOf(tab).map(([href, label]) => html`<a href="${href}" ${tab === href ? raw('aria-current="page"') : ''}>${label}${counts[href] !== undefined ? html`<span class="n">${counts[href]}</span>` : ''}</a>`)}</nav>
     <div class="posting" data-tab="${tab}">${body}</div>
     <script src="/static/posting.js?v=${version('posting.js')}" defer></script>`, { refresh });
 }
@@ -684,7 +685,8 @@ posting.get('/to-post/accounts', requireUser, (req, res) => {
   const apiSelect = a => html`<label class="span2">TikTok connection <select name="tiktok_account_id"><option value="">None: posted by hand</option>
     ${apis.map(x => html`<option value="${x.id}" ${x.id === a.tiktok_account_id ? raw('selected') : ''}>${accounts.label(x)}</option>`)}</select></label>`;
   res.send(page(req, 'Accounts', html`${flash(req)}
-    ${pageHead({ back: ['/to-post', 'Posting'], title: 'Accounts', lead: 'The accounts the pieces are posted on. An account needs no TikTok connection: its posts are marked on Posting and their numbers typed. A TikTok account connected on the TikTok page can be linked here, so its drafts go there and its numbers are pulled.' })}
+    ${pageHead({ title: 'Accounts', lead: 'The accounts the pieces are posted on. An account needs no TikTok connection: its posts are marked on Posting and their numbers typed. A TikTok account connected on the TikTok page can be linked here, so its drafts go there and its numbers are pulled.' })}
+    ${tabs(ATLAS_TABS, req.path)}
     <section class="card" id="accounts"><h2>Accounts</h2>
       ${rows.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Account</th><th>Where</th><th class="num">Today</th><th>ct</th><th></th></tr></thead><tbody>
         ${rows.map(a => html`<tr id="account-${a.id}" class="${a.archived_at ? 'muted' : ''}"><td><b>${a.name}</b>${a.provisional ? html` <span class="pill">provisional</span>` : ''}<span class="meta">${a.handle ? `@${a.handle}` : 'no handle yet'}</span></td>

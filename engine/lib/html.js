@@ -6,6 +6,7 @@ import { one, all } from './db.js';
 import * as characters from './characters.js';
 import { isOn as paidOn } from './paid.js';
 import * as taste from './taste.js';
+import { pageSpace } from './space-pages.js';
 
 // The logo on the panel and drop pages: FeedMe's face as the app icon (public/feedme/app-icon.png; it is the logo, not
 // BLOB), unless a file is dropped in public/brand/ (logo.svg or logo.png). A drop page shows it only when ticked.
@@ -74,6 +75,7 @@ export const statusPill = s => html`<span class="pill ${STATUS[s]?.[1] || 'muted
 // tests sit in the account menu. On a phone and a tablet (under 1024 px) the five places are a bar at the bottom.
 const ICON_PATHS = {
   now: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  hub: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
   radar: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12h.01"/>',
   ideas: '<path d="M9 17.5h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.6.9.6 1.4v.3h6v-.3c0-.5.2-1 .6-1.4A6 6 0 0 0 12 3Z"/>',
   posting: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>',
@@ -104,10 +106,17 @@ const ICON_PATHS = {
   place: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>',
 };
+// The six spaces draw with the icons of the places they took over (rebrand stage 3, 2 Nov 2026).
+for (const [space, from] of [['core', 'brand'], ['lens', 'radar'], ['studio', 'ideas'], ['signal', 'chart'], ['stage', 'route'], ['atlas', 'place']]) ICON_PATHS[space] = ICON_PATHS[from];
 // One drawn set on a 24 px grid; CSS sets the stroke, so 20 px and 16 px both read as 1.5 px.
 export const icon = (name, cls = '') => raw(`<svg class="ico${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICON_PATHS[name] || ''}</svg>`);
-const PLACES = [['now', '/', 'Now', 'Now'], ['radar', '/radar', 'Radar', 'Radar'], ['ideas', '/units', 'Ideas', 'Ideas'],
-  ['posting', '/to-post', 'Posting', 'Posting'], ['brand', '/brand', 'Brand brain', 'Brand']];
+// The menu is the hub and the six spaces (rebrand stage 3, 2 Nov 2026; .claude/board/PLAN-REBRAND.md): each space
+// answers one question and holds the pages that answer it (lib/spaces.js). Every old address still works; only the
+// names and the grouping changed. Radar is Lens, Ideas is Studio, Brand brain is Core; Posting is split by what each
+// page is for: To post in Studio, Posted and Numbers in Signal, Campaigns in Stage, the accounts in Atlas.
+const PLACES = [['hub', '/', 'Hub', 'Hub'], ['core', '/brand', 'Core', 'Core'], ['lens', '/radar', 'Lens', 'Lens'],
+  ['studio', '/units', 'Studio', 'Studio'], ['signal', '/to-post/posted', 'Signal', 'Signal'], ['stage', '/campaigns', 'Stage', 'Stage'],
+  ['atlas', '/to-post/accounts', 'Atlas', 'Atlas']];
 // The preview of a place's pages (after the Halden nav; back on 15 Oct 2026, Dumitru: "the beautiful menu on hover").
 // With a mouse, hovering a place shows its pages in one container that morphs from place to place; beside the rows,
 // each row has its own ceramic tile in grey (Dumitru's patterns, engine/scripts/tiles-gray.py), crossfading as the
@@ -118,22 +127,26 @@ const PLACES = [['now', '/', 'Now', 'Now'], ['radar', '/radar', 'Radar', 'Radar'
 // corner scroll, filigree, cross, rosette), and each panel has one of the three light tiles (01, 03, 09). 15 rows,
 // 13 tiles: Brain repeats 01, Campaigns 08. The first row of each panel has a light or mid tile; the five dark ones come later.
 const TILES = {
-  '/radar': 7, '/radar/patterns': 1, '/radar/tensions': 8, '/radar/brands': 10,
-  '/units': 9, '/batches': 4, '/productions': 2, '/library': 6,
-  '/to-post': 3, '/to-post/posted': 11, '/to-post/tonight': 13, '/to-post/accounts': 4, '/downloads': 5, '/campaigns': 8,
+  '/radar': 7, '/radar/patterns': 1, '/radar/tensions': 8, '/radar/brands': 10, '/library': 6,
+  '/units': 9, '/batches': 4, '/productions': 2, '/to-post': 3,
+  '/to-post/posted': 11, '/to-post/tonight': 13, '/downloads': 5, '/sprints': 2, '/learnings': 9, '/paid': 6,
+  '/campaigns': 8, '/drops': 12, '/to-post/accounts': 4, '/connect': 1,
   '/brand': 1, '/characters': 12,
 };
+// Each space's preview: its question on top, then its pages (the same as its tabs).
 const PREVIEWS = chars => ({
-  radar: [['/radar', 'Saves', 'What the team saved from TikTok and Instagram.'], ['/radar/patterns', 'Patterns', 'Our saves, grouped by what they do.'],
-    ['/radar/tensions', 'Feelings', 'The lived problems that keep coming back.'], ['/radar/brands', 'Accounts', 'Brands and creators: how they win, what FeedMe can remake.']],
-  ideas: [['/units', 'Ideas', 'Every save and what we made from it.'], ['/batches', 'Batches', 'Per account: one subject, three units; and the week’s plan.'],
-    ['/productions', 'Productions', 'The videos and statics, with what they cost.'],
-    ['/library', 'Ads library', 'Winning ads to learn from, by pattern.']],
-  posting: [['/to-post', 'To post', 'Ready pieces, in posting order.'], ['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'],
-    ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'], ['/to-post/accounts', 'Accounts', 'The accounts the pieces are posted on.'],
-    ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.'], ['/campaigns', 'Campaigns', 'A post that worked, grown into several channels.']],
-  brand: [['/brand', 'Brain', 'FeedMe’s voice, people and precedents.'],
+  core: [['/brand', 'Brain', 'FeedMe’s voice, people and precedents.'],
     ['/characters', 'Characters', chars.length ? `Our AI people: ${chars.map(c => c.name).join(' and ')}.` : 'Our AI people.']],
+  lens: [['/radar', 'Saves', 'What the team saved from TikTok and Instagram.'], ['/radar/patterns', 'Patterns', 'Our saves, grouped by what they do.'],
+    ['/radar/tensions', 'Feelings', 'The lived problems that keep coming back.'], ['/radar/brands', 'Accounts', 'Brands and creators: how they win, what FeedMe can remake.'],
+    ['/library', 'Ads library', 'Winning ads to learn from, by pattern.']],
+  studio: [['/units', 'Ideas', 'Every save and what we made from it.'], ['/batches', 'Batches', 'Per account: one subject, three units; and the week’s plan.'],
+    ['/productions', 'Productions', 'The videos and statics, with what they cost.'], ['/to-post', 'To post', 'Ready pieces, in posting order.']],
+  signal: [['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'], ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'],
+    ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.'], ['/sprints', 'Sprints', 'Core message, rules, concepts and the gates.'],
+    ['/learnings', 'Learnings', 'What each closed sprint taught.']],
+  stage: [['/campaigns', 'Campaigns', 'A post that worked, grown into several channels.'], ['/drops', 'Drops', 'Merch reservations for the winners.']],
+  atlas: [['/to-post/accounts', 'Accounts', 'The accounts the pieces are posted on.'], ['/connect', 'TikTok', 'The TikTok link and what it may do.']],
 });
 export const tileOf = href => `tile-${String(TILES[href] || 1).padStart(2, '0')}`;
 function previews(path, v) {
@@ -145,7 +158,7 @@ function previews(path, v) {
     <div class="d-list">${rows.map(([href, label, sub], i) => html`<a class="d-item${i === 0 ? ' is-active' : ''}" href="${href}" data-img="${i}"${path === href ? raw(' aria-current="page"') : ''}><b>${label}</b><small>${sub}</small></a>`)}</div>
     <div class="d-media" data-glow aria-hidden="true">${rows.map(([href], i) => html`<i class="${i === 0 ? 'is-active' : ''}" data-img="${i}" data-art="${tileOf(href)}"${art(href)}></i>`)}</div></div>`)}</div>`;
 }
-const HAS_PREVIEW = new Set(['radar', 'ideas', 'posting', 'brand']);
+const HAS_PREVIEW = new Set(['core', 'lens', 'studio', 'signal', 'stage', 'atlas']);
 // "+ Create": the ways something new starts. Drop footage is Alina's own clips, straight to editing (#91). "Put a
 // character in" is one of our AI characters in a video or a photo (routes/characters.js, 11 Oct 2026): an action, so it
 // lives here and not as a sixth place; the characters themselves are a tab of Brand brain.
@@ -153,27 +166,29 @@ const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Inst
   ['/footage', 'film', 'Drop footage', 'Your own clips, straight to editing'],
   ['/characters/put', 'character', 'Put a character in', 'Our AI characters, in a video or a photo'],
   ['/radar/download', 'download', 'Download a video', 'Without the watermark']];
-// The sprint tests are not part of the content flow: Sprints, Gates, Learnings and Drops sit in the account menu
-// (Dumitru, 7 Oct 2026). Anyone but Dumitru votes at Gate 2, so their Gates link opens the panel.
-const TESTS = admin => [['sprints', '/sprints', 'Sprints', 'Core message, rules and concepts.'],
-  ['gates', admin ? '/gates' : '/gates/panel', 'Gates', admin ? 'Does it sound like FeedMe? Gate 1 and 2.' : 'The panel votes on what passed.'],
-  ['learnings', '/learnings', 'Learnings', 'What each closed sprint taught.'], ['drops', '/drops', 'Drops', 'Merch reservations for the winners.']];
 // Paid ads (routes/paid.js) is an option the team turns on: its line here is the way in, on or off.
+// The sprint tests left this menu in stage 3: Sprints and Learnings are Signal's tabs, Drops Stage's (gates open from a sprint).
 const ACCOUNT = admin => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/radar/shortcut', 'iOS Shortcut'], ['/account', 'Password'], ['/help', 'Glossary'],
   ...(admin ? [['/design', 'Design system'], ['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
-const testOf = path => (/^\/(sprints|concepts|variants|skill-tests)/.test(path) ? 'sprints' : /^\/gates/.test(path) ? 'gates'
-  : /^\/learnings/.test(path) ? 'learnings' : /^\/drops/.test(path) ? 'drops' : null);
-export const placeOf = path => (testOf(path) ? null : /^\/(radar|footage|batch)(\/|$)/.test(path) ? 'radar'
-  : /^\/(units|ideas|batches|productions|library|statics|carousels)(\/|$)/.test(path) || (/^\/paid(\/|$)/.test(path) && paidOn()) ? 'ideas'
-  : /^\/(to-post|downloads|campaigns)(\/|$)/.test(path) ? 'posting' : /^\/(brand|characters)(\/|$)/.test(path) ? 'brand'
-  : path === '/' ? 'now' : null);
+// The space a page lights in the menu: its space in lib/spaces.js. The hub lights only on its own page; its other pages
+// (account, help, admin) light nothing. Pages the space layer does not list fall back to their family.
+export const placeOf = path => {
+  const s = pageSpace(path);
+  if (s === 'hub') return path === '/' ? 'hub' : null;
+  if (s) return s;
+  return /^\/(batch)(\/|$)/.test(path) ? 'lens' : /^\/(statics|carousels)(\/|$)/.test(path) ? 'studio' : null;
+};
+const SPACE_Q = { core: 'Who are we?', lens: 'What does our audience already see?', studio: 'What are we making?', signal: 'Did it work?',
+  stage: 'How do we make it bigger?', atlas: 'Where does it all sit?' };
 // The ⌘K list before anything is typed: our characters (by name, with their face), the places, the Radar tabs, what can
 // be started. Saves and pieces come from /search.json on the first open (routes/vetto.js), so the page itself stays light.
 const JUMPS = [
-  ['Go to', [...PLACES.map(([id, href, label]) => [href, id, label, '']),
-    ['/radar/patterns', 'radar', 'Radar · Patterns', ''], ['/radar/tensions', 'radar', 'Radar · Feelings', ''], ['/radar/brands', 'radar', 'Radar · Accounts', ''],
-    ['/batches', 'ideas', 'Ideas · Batches', ''], ['/batches/status', 'ideas', 'Ideas · Batches · Status', ''], ['/characters', 'brand', 'Brand brain · Characters', ''],
-    ['/to-post/accounts', 'posting', 'Posting · Accounts', ''], ['/downloads', 'posting', 'Posting · Downloads', ''], ['/campaigns', 'posting', 'Posting · Campaigns', ''],
+  ['Go to', [...PLACES.map(([id, href, label]) => [href, id, label, id === 'hub' ? '' : SPACE_Q[id]]),
+    ['/radar/patterns', 'lens', 'Lens · Patterns', 'was Radar'], ['/radar/tensions', 'lens', 'Lens · Feelings', 'was Radar'], ['/radar/brands', 'lens', 'Lens · Accounts', 'was Radar'],
+    ['/library', 'lens', 'Lens · Ads library', ''], ['/batches', 'studio', 'Studio · Batches', 'was Ideas'], ['/batches/status', 'studio', 'Studio · Batches · Status', ''],
+    ['/productions', 'studio', 'Studio · Productions', ''], ['/to-post', 'studio', 'Studio · To post', 'was Posting'], ['/characters', 'core', 'Core · Characters', 'was Brand brain'],
+    ['/to-post/tonight', 'signal', 'Signal · Numbers', 'was Posting'], ['/downloads', 'signal', 'Signal · Downloads', ''], ['/sprints', 'signal', 'Signal · Sprints', ''],
+    ['/drops', 'stage', 'Stage · Drops', ''], ['/connect', 'atlas', 'Atlas · TikTok', ''],
     ['/help', 'user', 'Glossary', '']]],
   ['Do', [...CREATE, ['/to-post/tonight', 'chart', 'Type tonight’s numbers', 'Views, followers and vouchers, per account'],
     ['/batches/calendar', 'calendar', 'Plan the week', 'Videos per account and day, from the batches'],
@@ -182,7 +197,7 @@ const JUMPS = [
 const jumpsNow = () => {
   let chars = [];
   try { chars = characters.list(); } catch { chars = []; }
-  const jumps = paidOn() ? [[JUMPS[0][0], [...JUMPS[0][1], ['/paid', 'ideas', 'Ideas · Paid ads', '']]], ...JUMPS.slice(1)] : JUMPS;
+  const jumps = paidOn() ? [[JUMPS[0][0], [...JUMPS[0][1], ['/paid', 'signal', 'Signal · Paid ads', '']]], ...JUMPS.slice(1)] : JUMPS;
   return chars.length ? [['Characters', chars.map(c => [`/characters/${c.id}`, { face: c.id }, c.name, `${lookShort(c.look)} look`])], ...jumps] : jumps;
 };
 const CHEVRON = raw('<svg class="chev" width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3"/></svg>');
@@ -211,16 +226,25 @@ export function gateTabs() {
   return [['/gates', `Gate 1${g1 ? ` · ${g1}` : ''}`], ['/gates/panel', `Gate 2${g2 ? ` · ${g2}` : ''}`]];
 }
 
-// Tabs for the pages of one section. Quiet, one row, scrolls on a phone.
-// Radar: four places to read (vetto-brand's words, 8 Oct 2026). Download is in "+ Create"; the iOS Shortcut in the account menu.
-export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts']];
-// Batches: the batch board (routes/board.js, 27 Oct 2026), where each account's units are planned before they are made.
-export const UNIT_TABS = [['/units', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/library', 'Ads library']];
-// Ideas' tabs as a page shows them: Paid ads joins them only while the team has it on (lib/paid.js).
-export const unitTabs = () => (paidOn() ? [...UNIT_TABS, ['/paid', 'Paid ads']] : UNIT_TABS);
-// Brand brain: the brain itself and our characters (Fred May, Frank Mey), so the menu keeps its five places (11 Oct 2026).
+// Tabs: the pages of one space (rebrand stage 3, 2 Nov 2026), the same rows as its preview in the menu. Quiet, one row,
+// scrolls on a phone. The old names stay as aliases, so a page keeps asking for "its" tabs.
+// Lens: what our audience already sees. The Ads library joined it (decided 28 Oct).
+export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts'], ['/library', 'Ads library']];
+export const LENS_TABS = RADAR_TABS;
+// Studio: what we are making, from the idea to the piece ready to post.
+export const UNIT_TABS = [['/units', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/to-post', 'To post']];
+export const STUDIO_TABS = UNIT_TABS;
+export const unitTabs = () => UNIT_TABS;
+// Core: who we are. The brain itself and our characters (Fred May, Frank Mey).
 export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
-export const LEARN_TABS = [['/learnings', 'Learnings'], ['/drops', 'Drops']];
+// Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js).
+export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/sprints', 'Sprints'], ['/learnings', 'Learnings']];
+export const signalTabs = () => (paidOn() ? [...SIGNAL_TABS, ['/paid', 'Paid ads']] : SIGNAL_TABS);
+// Stage: how we make it bigger.
+export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops']];
+export const LEARN_TABS = SIGNAL_TABS;
+// Atlas: where it all sits.
+export const ATLAS_TABS = [['/to-post/accounts', 'Accounts'], ['/connect', 'TikTok']];
 export const sprintTabs = s => [[`/sprints/${s.id}`, `Sprint ${s.number}`], [`/sprints/${s.id}/lab`, 'Lab']];
 export function tabs(list, path) {
   // The most specific tab wins: /gates/panel is Gate 2, not Gate 1.
@@ -361,8 +385,6 @@ export function page(req, title, body, { refresh = 0, bare = false, auth = false
   const ASSET_V = assetV();
   const admin = user?.role === 'admin';
   const place = placeOf(path);
-  const test = testOf(path);
-  const tests = TESTS(admin);
   const account = ACCOUNT(admin);
   const here = href => (path === href ? raw('aria-current="page"') : '');
   return String(html`<!doctype html>
@@ -390,18 +412,16 @@ ${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><m
 ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
 <header class="header" id="header">
   <div class="topbar">
-    <a class="logo" href="/" aria-label="Vetto, go to Now">${raw(WORDMARK)}</a>
+    <a class="logo" href="/" aria-label="Vetto, go to the hub">${raw(WORDMARK)}</a>
     <nav class="topnav" aria-label="Main">${PLACES.map(([id, href, label]) => html`<a class="nav-link ${place === id ? 'on' : ''}" href="${href}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}${HAS_PREVIEW.has(id) ? raw(` data-menu="${id}" aria-controls="p-${id}"`) : ''}>${icon(id, 's16')}<span>${label}</span></a>`)}</nav>
     <div class="actions">
       ${banner.length ? html`<a class="pill warn demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed.">Demo</a>` : ''}
       ${user ? html`<button type="button" class="quiet search-btn" data-cmdk aria-label="Search, or go to a page, a save or a piece" aria-keyshortcuts="Meta+K Control+K" aria-haspopup="dialog">${icon('search')}<span>Search</span><kbd aria-hidden="true">⌘K</kbd></button>
       <details class="menu create"><summary class="button" aria-label="Create">${icon('plus')}<span>Create</span></summary>
         <div class="menu-pop">${CREATE.map(([href, ico, label, sub]) => html`<a href="${href}" ${here(href)}>${icon(ico)}<span><b>${label}</b><small>${sub}</small></span></a>`)}</div></details>
-      <details class="menu acct"><summary aria-label="Account: ${user.name}. Tests and settings are here">${avatar(user.name)}<span class="acct-name">${user.name}</span>${CHEVRON}</summary>
+      <details class="menu acct"><summary aria-label="Account: ${user.name}. Settings are here">${avatar(user.name)}<span class="acct-name">${user.name}</span>${CHEVRON}</summary>
         <div class="menu-pop acct-menu">
-          <p class="menu-h">Tests <small>Not part of the content flow</small></p>
-          ${tests.map(([id, href, label]) => html`<a href="${href}" ${test === id ? raw('aria-current="page"') : ''}>${label}</a>`)}
-          <hr>${account.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
+          ${account.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
           <form method="post" action="/logout"><button class="link">Log out</button></form></div></details>` : ''}
     </div>
   </div>

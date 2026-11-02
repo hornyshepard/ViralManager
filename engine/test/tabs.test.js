@@ -45,7 +45,7 @@ test('.seg: a grey track, a white thumb with an indigo ring, 40 px (44 on a touc
 test('the pages use them: the idea page, Posting, the filter of ideas, the anchors of a long page', () => {
   assert.match(read('routes/ideas.js'), /<nav class="seg" aria-label="Show">/);
   assert.match(read('routes/ideas.js'), /<nav class="tabs" aria-label="This idea">/);
-  assert.match(read('routes/posting.js'), /<nav class="tabs" aria-label="Posting">/);
+  assert.match(read('routes/posting.js'), /<nav class="tabs" aria-label="Section">/);
   for (const f of ['routes/units.js', 'routes/library.js', 'routes/sprints.js']) assert.match(read(f), /<nav class="seg sticky" aria-label="Sections">/, f);
   assert.match(read('public/app.js'), /\.tabs a\[aria-current\], \.seg a\[aria-current\]/, 'the current one scrolls into view on a phone');
 });

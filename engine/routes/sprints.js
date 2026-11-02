@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, run, tx, json, today, addDays, CHANNELS, RUNGS, OUTCOMES } from '../lib/db.js';
-import { html, raw, page, pageHead, flash, options, statusPill, statusLabel, pct, localTime, tabs, sprintTabs, nextBar, LEARN_TABS, notFound, copyField } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, options, statusPill, statusLabel, pct, localTime, tabs, sprintTabs, signalTabs, nextBar, LEARN_TABS, notFound, copyField } from '../lib/html.js';
 import { sprintNext } from '../lib/next.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { METRICS, evaluateSprint, latestMetrics, rate, currentRules, requiredSample, BASELINES } from '../lib/evaluate.js';
@@ -71,6 +71,7 @@ sprints.get('/sprints', requireUser, (req, res) => {
     ${flash(req)}
     ${pageHead({ title: 'Sprints', lead: 'A sprint tests one Core Message: ideas, two gates, a test, a decision.',
       actions: req.user.role === 'admin' ? html`<a class="button primary" href="/sprints/new">New sprint</a>` : '' })}
+    ${tabs(signalTabs(), req.path)}
     <div class="cards">${list.map(s => { const n = sprintNext(s, req.user.role === 'admin'); return html`<a class="card item" href="/sprints/${s.id}">
       <div class="row between"><b>Sprint ${s.number}</b>${statusPill(s.status)}</div>
       <p class="clip">"${s.core_message}"</p>

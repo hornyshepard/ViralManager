@@ -10,7 +10,7 @@
 // Free: no TikTok, Meta or Claude call. Nothing is launched, paused or spent.
 import { Router } from 'express';
 import multer from 'multer';
-import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs, chip } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, signalTabs, chip } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { one } from '../lib/db.js';
 import * as paid from '../lib/paid.js';
@@ -285,7 +285,7 @@ paidRouter.get('/paid', requireUser, async (req, res) => {
     ${req.query.import === '1' || req.query.settings === '1' ? '' : flash(req)}
     ${pageHead({ title: 'Paid ads', lead: 'What each ad did against a fair benchmark, and what Vetto proposes for it. Proposals only: Vetto launches and spends nothing.',
       actions: data ? html`<a class="button" href="/paid?import=1#import">Import numbers</a>` : '' })}
-    ${tabs(unitTabs(), req.path)}
+    ${tabs(signalTabs(), req.path)}
     ${data ? html`${summaryCard(r, choices)}${[...r.accounts].sort((a, b) => spendOf(b) - spendOf(a)).map(a => accountCard(a, choices))}`
       : html`<div class="empty paid-empty"><p><b>No paid numbers yet.</b></p>
         <p>Export the ads’ numbers from TikTok Ads Manager or Meta Ads Manager, one row per ad per day, and import the file here.</p>
