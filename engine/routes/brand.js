@@ -337,7 +337,7 @@ brand.get('/brand', requireUser, (req, res) => {
     ${assets()}
     ${tabs(BRAND_TABS, req.path)}
     ${flash(req)}
-    ${pageHead({ title: 'Brand brain', pill: info('What is the brand brain?', `${LEAD} Every save keeps a version (now ${v}); an empty entry stays out of the AI.${admin ? '' : ' Dumitru edits this page.'}`),
+    ${pageHead({ title: 'Core', pill: info('What is the brand brain?', `${LEAD} Every save keeps a version (now ${v}); an empty entry stays out of the AI.${admin ? '' : ' Dumitru edits this page.'}`),
       actions: html`<a class="button" href="/brand/book">Brand book</a>` })}
     ${waitFor ? html`<p class="bb-wait"><span class="dot" aria-hidden="true"></span>${waitFor} suggestion${waitFor === 1 ? '' : 's'} wait${waitFor === 1 ? 's' : ''} for Dumitru.</p>` : ''}
     ${pending.length && g !== 'review' ? html`<div class="bb-review"><p><b>${pending.length} suggestion${pending.length === 1 ? '' : 's'}</b></p><a class="button primary" href="/brand?g=review">Review</a></div>` : ''}

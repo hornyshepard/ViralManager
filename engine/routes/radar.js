@@ -105,7 +105,7 @@ radar.get('/radar', requireUser, (req, res) => {
   const nArchived = shelf.archivedCount();
   res.send(page(req, 'Radar', html`
     ${flash(req)}
-    ${pageHead({ title: 'Radar', lead: (() => { const t = toolStatus(); return t.enabled
+    ${pageHead({ title: 'Lens', lead: (() => { const t = toolStatus(); return t.enabled
       ? `What the team saved. Each video is measured: hook frames, cuts, music${t.transcribe ? ', transcript' : ''}, creator baseline.`
       : 'What the team saved. Video analysis is off: install ffmpeg and yt-dlp to measure the videos themselves.'; })(),
       actions: html`<a class="button" href="/footage">Send footage</a>` })}

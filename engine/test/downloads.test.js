@@ -91,7 +91,7 @@ test('only the month counts, and after 31 Oct no day is left', () => {
 test('the page: the summary, the form, a day saved, changed and removed', async () => {
   const day = '2026-10-05'; // in the month, and already past
   let page = await get('/downloads');
-  assert.match(page, /<h1[^>]*>Posting<\/h1>/, 'a part of Posting, under Numbers');
+  assert.match(page, /<h1[^>]*>Numbers<\/h1>/, 'a part of Posting, under Numbers');
   assert.match(page, /<a href="\/to-post\/tonight" aria-current="page">Numbers<\/a>/);
   assert.match(page, /Downloads, one number a day\. Goal: 1,500 by 31 Oct\./);
   assert.match(page, /of 1,500, counted from 1 Oct/);
