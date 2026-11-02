@@ -33,6 +33,7 @@ import * as remix from '../lib/remix.js';
 import * as taste from '../lib/taste.js';
 import { askWhy } from './taste.js';
 import { titleOf } from '../lib/ideas.js';
+import * as focus from '../lib/radar-focus.js';
 
 export const radar = Router();
 // The team's own raw clips come in here too, without a save (routes/footage.js).
@@ -92,6 +93,50 @@ function archivedView(req) {
     })}</tbody></table></div>` : html`<p class="muted">Nothing is archived.</p>`}</section>`;
 }
 
+// Lens's alive blocks (PLAN-ALIVE.md parts 11 and 12; lib/radar-focus.js chooses). The server draws the still
+// version; public/fx/lens.js fans the pictures out and opens Focus. Nothing shows without saves.
+const saveName = i => i.author_name || `${platformName(i)} save #${i.id}`;
+function fanBlock(list) {
+  return html`<section class="lens-block" aria-labelledby="lf-fan-h">
+    <header><h2 id="lf-fan-h">Latest saves</h2><span>The newest ${list.length === 1 ? 'save' : `${list.length} saves`} with a picture</span></header>
+    <div class="lf-fan" data-alive="fan" data-keep>
+      <ul class="lf-still">${list.map(i => html`<li><a href="/radar/${i.id}"><img src="${focus.coverUrl(i)}" alt="${saveName(i)}" width="240" height="426" loading="lazy"></a></li>`)}</ul>
+    </div>
+  </section>`;
+}
+function focusBlock({ save: i, seen }) {
+  const w = focus.why(i), pic = focus.hasPicture(i), name = saveName(i), title = w.title || name;
+  const picture = cls => (pic ? html`<img class="${cls}" src="${focus.coverUrl(i)}" alt="${name}" width="240" height="426">` : html`<span class="${cls} art" aria-hidden="true"></span>`);
+  const rows = [
+    ['Format', w.format],
+    ['Hook', w.hook ? `“${w.hook}”` : ''],
+    ['Why', w.why],
+    ['Seen', seen ? html`${seen.n} of the last ${seen.of} analysed saves share its hook type: ${seen.value}${seen.meaning ? `, ${seen.meaning}` : ''}. <a href="/radar/patterns?d=${seen.dimension}">See the pattern</a>` : ''],
+  ].filter(([, v]) => v);
+  return html`<section class="lens-block" aria-labelledby="lf-focus-h">
+    <header><h2 id="lf-focus-h">In focus</h2><span>Today’s pick from Radar</span></header>
+    <div class="lf-pick">${picture('lf-pic')}
+      <div class="lf-pick-in"><b>${title}</b>${w.title ? html`<span>${name}</span>` : ''}
+        <a class="button" href="/radar/${i.id}" data-focus-open aria-haspopup="dialog" aria-controls="lf-fm">Focus</a></div>
+    </div>
+    <dialog class="lf-fm" id="lf-fm" aria-labelledby="lf-fm-h">
+      <div class="lf-reeds" aria-hidden="true">${Array.from({ length: 36 }, (_, n) => html`<i style="--i:${Math.abs(n - 17.5).toFixed(1)}"></i>`)}</div>
+      <div class="lf-sheet">${picture('lf-big')}
+        <div class="lf-side"><p class="lf-label">In focus · from Radar</p><h3 id="lf-fm-h">${title}</h3>
+          ${rows.length ? html`<dl>${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>` : ''}
+          <div class="lf-acts"><a class="button" href="/radar/${i.id}#parts">Adapt it</a><a class="button quiet" href="/radar/${i.id}">Open the save</a></div>
+        </div>
+      </div>
+      <button type="button" class="button quiet lf-close" data-focus-close>Close</button>
+    </dialog>
+  </section>`;
+}
+function lensBlocks() {
+  const list = focus.recent(), fanned = focus.fan(list), picked = focus.pick(list);
+  if (!fanned.length && !picked) return '';
+  return html`<div class="lens-row">${fanned.length ? fanBlock(fanned) : ''}${picked ? focusBlock(picked) : ''}</div>`;
+}
+
 radar.get('/radar', requireUser, (req, res) => {
   const t = req.query.t;
   // The archived saves (lib/radar-archive.js) wait under their own chip, with Restore; the other lists leave them out.
@@ -110,6 +155,7 @@ radar.get('/radar', requireUser, (req, res) => {
       : 'What the team saved. Video analysis is off: install ffmpeg and yt-dlp to measure the videos themselves.'; })(),
       actions: html`<a class="button" href="/footage">Send footage</a>` })}
     ${tabs(RADAR_TABS, req.path)}
+    ${t ? '' : lensBlocks()}
     <details class="card add" id="save" ${items.length && !req.query.add ? '' : raw('open')}><summary>Save a video <span class="muted">· paste a TikTok or Instagram link (the iOS Shortcut does it from the share sheet)</span></summary>
       <form method="post" action="/radar" class="grid-form">
         <label class="span2">TikTok or Instagram link <input name="url" type="url" value="${/^https:\/\/\S+$/.test(String(req.query.url || '')) ? String(req.query.url).slice(0, 500) : ''}" ${req.query.add ? raw('autofocus') : ''} placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
@@ -532,6 +578,15 @@ radar.post('/radar/:id/upload', requireUser, upload.single('video'), (req, res) 
     req.file.path, JSON.stringify(stats), id);
   jobs.spawn(jobs.analyzeRadar(id));
   res.redirect(`/radar/${id}?ok=${encodeURIComponent('Recording received. Measuring it now.')}`);
+});
+
+// One frame of a save, for Lens's blocks (lib/radar-focus.js): same origin, so the fan can draw it.
+radar.get('/radar/:id/cover', requireUser, async (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
+  const i = one('SELECT * FROM radar_items WHERE id = ?', Number(req.params.id));
+  const file = i && await focus.coverFile(i);
+  if (!file) return res.status(404).end();
+  res.sendFile(path.basename(file), { root: path.dirname(file), maxAge: '1d' }, err => { if (err && !res.headersSent) res.status(404).end(); });
 });
 
 radar.get('/radar/:id/media/:file', requireUser, (req, res) => {

@@ -757,6 +757,62 @@ form.busy button { opacity: .6; pointer-events: none; }
 .r-meta { margin-top: auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .r-meta + .r-meta { margin-top: 0; }
 
+/* ---------------------------------------------------------------- Lens's alive blocks: the latest saves as a fan, In focus
+   (PLAN-ALIVE.md parts 11 and 12; routes/radar.js draws the still version, public/fx/lens.js adds the motion). In Lens's
+   colours (--k-*, the page's data-space). Focus covers the page with reeded glass: 36 strips that drop in from the top
+   once, CSS only; with reduced motion they are simply there. */
+.lens-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--g2); margin-bottom: var(--g3); }
+.lens-row > :only-child { grid-column: 1 / -1; }
+.lens-block { min-width: 0; padding: var(--g3); border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); }
+.lens-block header h2 { margin: 0; font: var(--t-20); }
+.lens-block header span { display: block; font: var(--t-14); color: var(--muted); }
+.lf-fan { display: flex; align-items: center; height: 320px; margin-top: var(--g2); color: var(--k-4); }
+.lf-fan > * { flex: 1; min-width: 0; }
+.lf-still { display: flex; justify-content: center; gap: var(--g1); margin: 0; padding: 0; list-style: none; }
+.lf-still li { flex: 0 1 96px; min-width: 0; }
+.lf-still a { display: block; }
+.lf-still img, .lf-pic, .lf-big { display: block; aspect-ratio: 240 / 426; object-fit: cover; background: var(--k-0); }
+.lf-still img { width: 100%; height: auto; border-radius: var(--r-sm); }
+.lf-pick { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--g2); align-items: end; margin-top: var(--g2); }
+.lf-pic { width: 100%; height: auto; border-radius: var(--r); }
+.lf-pic.art, .lf-big.art { background: var(--paper) var(--art-tiles) no-repeat; background-size: 300%; }
+.lf-pick-in { display: flex; flex-direction: column; align-items: flex-start; gap: var(--g1); min-width: 0; }
+.lf-pick-in b { font: var(--t-28); color: var(--k-4); overflow-wrap: anywhere; }
+.lf-pick-in span { font: var(--t-14); color: var(--muted); }
+.lf-fm { position: fixed; inset: 0; z-index: var(--z-portal); width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0;
+  border: 0; background: transparent; overflow-x: hidden; overflow-y: auto; }
+.lf-fm[open] { display: grid; place-items: center; }
+.lf-fm::backdrop { background: transparent; }
+.lf-reeds { position: fixed; inset: 0; display: flex; }
+.lf-reeds i { flex: 1; height: 100%; backdrop-filter: blur(12px) saturate(1.1); -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  background: linear-gradient(90deg, color-mix(in oklch, var(--white) 34%, transparent), color-mix(in oklch, var(--white) 4%, transparent) 38%,
+    var(--hover) 82%, color-mix(in oklch, var(--white) 22%, transparent));
+  transform: scaleY(0); transform-origin: 50% 0; animation: lf-reed 700ms var(--ease-out) calc(var(--i, 0) * 12ms) forwards; }
+@keyframes lf-reed { to { transform: none; } }
+.lf-sheet { position: relative; display: grid; grid-template-columns: auto minmax(0, 360px); gap: var(--g3); align-items: center; max-width: 100%; padding: var(--g3);
+  opacity: 0; transform: translateY(16px) scale(.98); animation: lf-sheet 600ms var(--ease-out) 350ms forwards; }
+@keyframes lf-sheet { to { opacity: 1; transform: none; } }
+.lf-big { height: min(72vh, 640px); width: auto; border-radius: var(--r); box-shadow: var(--shadow-pop); }
+.lf-side { min-width: 0; padding: var(--g3); border-radius: var(--r); background: var(--glass); box-shadow: var(--shadow-2); }
+.lf-label { margin: 0; font: var(--t-12); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.lf-side h3 { margin: var(--g1) 0 var(--g2); font: var(--t-28); color: var(--k-4); overflow-wrap: anywhere; }
+.lf-side dl { display: grid; grid-template-columns: 64px minmax(0, 1fr); margin: 0 0 var(--g3); }
+.lf-side dt, .lf-side dd { margin: 0; padding: var(--g1) 0; border-top: 1px solid var(--line); font: var(--t-14); overflow-wrap: anywhere; }
+.lf-side dt { font-weight: 500; }
+.lf-side dd { padding-left: var(--g1); }
+.lf-acts { display: flex; flex-wrap: wrap; gap: var(--g1); }
+.lf-close { position: fixed; top: var(--g3); right: var(--g3); background: var(--surface); }
+@media (prefers-reduced-motion: reduce) {
+  .lf-reeds i, .lf-sheet { animation: none; transform: none; opacity: 1; }
+}
+@media (max-width: 767px) {
+  .lens-row { grid-template-columns: minmax(0, 1fr); }
+  .lf-fm[open] { place-items: start center; }
+  .lf-sheet { grid-template-columns: minmax(0, 1fr); padding: var(--g8) var(--g2) var(--g3); }
+  .lf-big { height: 46vh; margin: 0 auto; }
+  .lf-close { top: var(--g2); right: var(--g2); }
+}
+
 /* ---------------------------------------------------------------- tables and filters, quieter */
 .tbl .n { display: block; font-size: var(--fs-xs); color: var(--muted); }
 abbr[title] { text-decoration: underline dotted var(--line-strong); text-underline-offset: 3px; cursor: help; }
