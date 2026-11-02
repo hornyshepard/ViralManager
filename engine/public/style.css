@@ -167,6 +167,20 @@ body:has(.dock-bar[data-dock="select"]:not([hidden])) .dock-bar[data-dock="next"
 body:has(.dock-bar:not([hidden])) { --float-bottom: calc(var(--dock) + 56px + var(--g3) + env(safe-area-inset-bottom, 0px)); }
 body.app:has(.dock-bar:not([hidden])) main { padding-bottom: calc(var(--dock) + 160px + env(safe-area-inset-bottom, 0px)); }
 
+/* Ask Vetto, part A (lib/status.js, public/fx/status.js): a pill at the bottom right with one line on what Vetto did
+   or is doing, above the phone bar and above a dock bar. The server draws a still dot in the space's colour; the orb
+   (FluidAgentOrb) replaces it in the browser, except with reduced motion or no WebGL. A tap opens the search. */
+.vstatus { position: fixed; z-index: var(--z-dock); right: var(--g2); bottom: var(--float-bottom); display: flex; align-items: center; gap: var(--g1);
+  max-width: min(360px, calc(100vw - 2 * var(--g2))); min-height: 48px; padding: var(--g-half) var(--g2) var(--g-half) var(--g-half);
+  border: 0; border-radius: var(--r-pill); background: var(--glass); box-shadow: var(--shadow-pop), var(--card-ring);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); font: var(--t-14); color: var(--ink); text-align: left; cursor: pointer; }
+.vstatus-orb { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; }
+.vstatus-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--k-2, var(--v-indigo)); }
+.vstatus[data-state="thinking"] .vstatus-dot { animation: breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+.vstatus-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767px) { body.focus .vstatus { display: none; } }
+@media (prefers-reduced-motion: reduce) { .vstatus-dot { animation: none; } }
+
 /* live pages (public/fx/swap.js): a note while work runs; the page updates in place under it. A .toast (see the tray
    below). The dot breathes in the brand colours while Vetto works, turns green when it is done, amber when it stopped. */
 .live-note { order: -1; color: var(--muted); }

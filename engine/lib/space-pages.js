@@ -4,7 +4,7 @@
 // (/productions/:id/file/:n is a file of /productions/:id). Hub also holds the public pages and the machine's own paths.
 export const PAGES = {
   hub: ['/', '/login', '/account', '/help', '/admin/users', '/admin/doctor', '/admin/spaces.json', '/design', '/legal/privacy',
-    '/legal/terms', '/radar/shortcut', '/welcome', '/d/:slug', '/p/:token', '/health', '/search.json', '/files/:name', '/static',
+    '/legal/terms', '/radar/shortcut', '/welcome', '/d/:slug', '/p/:token', '/health', '/search.json', '/status.json', '/files/:name', '/static',
     '/swap-tmp/:name', '/auth/tiktok/start', '/auth/tiktok/callback'],
   core: ['/core', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
   lens: ['/lens', '/radar', '/radar/:id', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
