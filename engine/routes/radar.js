@@ -161,7 +161,7 @@ radar.get('/radar', requireUser, (req, res) => {
     ${pageHead({ title: 'Lens', lead: (() => { const t = toolStatus(); return t.enabled
       ? `What the team saved. Each video is measured: hook frames, cuts, music${t.transcribe ? ', transcript' : ''}, creator baseline.`
       : 'What the team saved. Video analysis is off: install ffmpeg and yt-dlp to measure the videos themselves.'; })(),
-      actions: html`<a class="button" href="/footage">Send footage</a>` })}
+      actions: html`<a class="button primary" href="/radar?add=1#save">Save a video</a><a class="button" href="/radar/download">Download a video</a><a class="button" href="/footage">Send footage</a>` })}
     ${tabs(RADAR_TABS, req.path)}
     ${LENS_CSS}
     <div class="r16-lens">

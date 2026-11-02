@@ -1759,23 +1759,93 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   .sk-hero { padding: var(--g3); }
 }
 
-/* ---------------------------------------------------------------- the spaces' look (rebrand stages 5 to 9)
-   Every page of a space opens with the space's drawing beside its title, the space's name and question above, and the
-   title in the space's deep colour (the kit's head, on the pages as they are). public/fx/kit.js draws the title, then
-   inks it, when you arrive from another space. */
-body[data-space="core"] { --sk-draw: url(/static/brand/spaces/core.svg); --sk-eyebrow: "Core · Who are we?"; }
-body[data-space="lens"] { --sk-draw: url(/static/brand/spaces/lens.svg); --sk-eyebrow: "Lens · What does our audience already see?"; }
-body[data-space="studio"] { --sk-draw: url(/static/brand/spaces/studio.svg); --sk-eyebrow: "Studio · What are we making?"; }
-body[data-space="signal"] { --sk-draw: url(/static/brand/spaces/signal.svg); --sk-eyebrow: "Signal · Did it work?"; }
-body[data-space="stage"] { --sk-draw: url(/static/brand/spaces/stage.svg); --sk-eyebrow: "Stage · How do we make it bigger?"; }
-body[data-space="atlas"] { --sk-draw: url(/static/brand/spaces/atlas.svg); --sk-eyebrow: "Atlas · Where does it all sit?"; }
-body[data-space] .page-head::before { content: var(--sk-eyebrow); display: block; margin-bottom: var(--g1); font: var(--t-12); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-body[data-space] .page-head-row::before { content: ""; width: 48px; height: 48px; flex: none; background: var(--sk-draw) center / contain no-repeat; }
-body[data-space] .page-head-row h1 { color: var(--k-4); }
-body[data-space] .page-head-row h1 svg { display: block; overflow: visible; }
-body[data-space] .page-head-row h1 text { fill: var(--k-4); stroke: var(--k-2); stroke-width: 1; stroke-dasharray: 500; stroke-dashoffset: 500; fill-opacity: 0;
+/* ---------------------------------------------------------------- the round 16 frame (rebrand stage 0a, 2 Nov 2026)
+   creative/brand-book/round16/dash.css, on the tokens. The top bar: white frosted glass, the corner drawing (opens the
+   switcher), the lockup, the space's tabs (Overview first, the lit one white), then Customize (types A–E) and the account
+   icon. The head (label, title, line) only on a space's base page; a tab page opens straight on its content (its title
+   stays for screen readers); an adjacent page has a quiet crumb and its title in the display serif at 64 px. */
+.r16-top { top: var(--g2); margin: var(--g2) clamp(16px, 3.4vw, 40px) 0; border: 0; border-radius: var(--r); background: var(--glass);
+  box-shadow: var(--card-ring), var(--shadow-2); backdrop-filter: blur(26px) saturate(1.3); -webkit-backdrop-filter: blur(26px) saturate(1.3); }
+.r16-top::before { display: none; }
+.r16-top .topbar { display: flex; align-items: center; gap: var(--g2); height: auto; min-height: 64px; padding: var(--g1) var(--g1) var(--g1) var(--g1); }
+.r16-switch { position: relative; flex: none; }
+.r16-switch > summary { list-style: none; cursor: pointer; }
+.r16-switch > summary::-webkit-details-marker { display: none; }
+.r16-mono { width: 48px; height: 48px; display: grid; place-items: center; border-radius: var(--r); transition: background var(--dur-2) var(--ease); }
+.r16-mono img { width: 32px; height: 32px; display: block; }
+.r16-switch[open] > .r16-mono, .r16-mono:active { background: var(--white); }
+.r16-sw { position: absolute; left: 0; top: calc(100% + var(--g2)); z-index: var(--z-menu); width: 624px; padding: var(--g2); border-radius: var(--r);
+  background: var(--glass); box-shadow: var(--card-ring), var(--shadow-pop); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); }
+.r16-sw > b { display: block; margin: 0 var(--g1) var(--g2); font: var(--t-28); }
+.r16-sw nav { display: grid; grid-template-columns: 1fr 1fr; gap: var(--g1); }
+.r16-sw a { display: flex; align-items: center; gap: var(--g2); padding: var(--g1) var(--g2); border-radius: var(--r); background: var(--surface); color: var(--ink); text-decoration: none; }
+.r16-sw a.hub { grid-column: 1 / -1; }
+.r16-sw a.here { box-shadow: var(--ring-selected); }
+.r16-sw a img { width: 40px; height: 40px; flex: none; }
+.r16-sw a span { display: flex; flex-direction: column; gap: var(--g-half); min-width: 0; }
+.r16-sw a span b { font: var(--t-lockup); } .r16-sw a span b em { margin-left: var(--g-half); font: var(--t-lockup-sans); font-style: normal; }
+.r16-sw a small { font: var(--t-12); color: var(--muted); }
+.r16-sw a i { font: var(--t-12); font-weight: 500; font-style: normal; color: var(--ink); }
+.r16-top .lockup { flex: none; font: var(--t-lockup); color: var(--ink); text-decoration: none; white-space: nowrap; }
+.r16-top .lockup span { margin-left: var(--g1); font: var(--t-lockup-sans); }
+.r16-tabs { display: flex; gap: var(--g-half); min-width: 0; margin-left: var(--g1); padding-left: var(--g2); border-left: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.r16-tabs a { display: inline-flex; align-items: center; height: 40px; padding: 0 var(--g2); border-radius: var(--r-pill); font: var(--t-14); color: var(--muted); text-decoration: none; white-space: nowrap;
+  transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease); }
+.r16-tabs a.on { color: var(--ink); font-weight: 500; background: var(--white); box-shadow: var(--shadow-1); }
+.r16-acts { margin-left: auto; display: flex; align-items: center; gap: var(--g1); flex: none; }
+.r16-tb { display: inline-flex; align-items: center; gap: var(--g1); height: 40px; padding: 0 var(--g2) 0 var(--g1); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong);
+  background: var(--glass); font: var(--t-14); font-weight: 500; color: var(--ink); white-space: nowrap; cursor: pointer; list-style: none; }
+.r16-tb::-webkit-details-marker { display: none; }
+.r16-tb .ico { width: 18px; height: 18px; }
+.r16-tb.icon { width: 40px; padding: 0; justify-content: center; }
+.r16-tb.on, .r16-tb[aria-pressed="true"] { background: var(--selected); border-color: var(--selected); color: var(--on-ink); }  /* the chosen state is indigo, never black */
+.r16-me[open] > .r16-tb { background: var(--white); border-color: var(--line-strong); }
+.r16-me-pop { min-width: 260px; }
+.r16-me-who { display: flex; align-items: baseline; justify-content: space-between; gap: var(--g2); margin: var(--g-half) var(--g2) var(--g1); }
+.r16-me-who b { font: var(--t-16); font-weight: 500; } .r16-me-who small { font: var(--t-12); color: var(--muted); }
+@media (hover: hover) and (pointer: fine) {
+  .r16-mono:hover { background: var(--white); }
+  .r16-sw a:hover { background: var(--white); }
+  .r16-tabs a:hover { color: var(--ink); background: var(--glass); }
+  .r16-tb:hover { border-color: var(--line-field); background: var(--white); }
+}
+/* the head: a space's base page only */
+.r16-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--g3); padding: var(--g8) var(--g-half) var(--g3); margin-bottom: var(--g4); border-bottom: 1px solid var(--line); }
+.r16-head-l { display: flex; flex-direction: column; gap: var(--g2); }
+.r16-label { font: var(--t-12); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.r16-head h1 { margin: 0; font: var(--t-120); letter-spacing: -.035em; color: var(--ink); }
+.r16-head h1 svg { display: block; overflow: visible; }
+.r16-line { margin: 0; max-width: 380px; padding-bottom: var(--g1); text-align: right; font: var(--t-14); color: var(--muted); }
+.r16-line b { font-weight: 500; color: var(--ink); }
+.r16-doors { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--g2); }
+.r16-door { display: flex; flex-direction: column; gap: var(--g1); padding: var(--g3); border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); color: var(--ink); text-decoration: none; }
+.r16-door b { font: var(--t-20); } .r16-door span { font: var(--t-14); color: var(--muted); }
+@media (hover: hover) and (pointer: fine) { .r16-door:hover { box-shadow: var(--card-ring), var(--shadow-2); } }
+/* a tab page: no head; the actions and the line stay, the title is for screen readers only */
+body[data-frame="tab"] .page-head-row h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body[data-frame="tab"] .page-head { margin-top: var(--g3); }
+/* an adjacent page: the crumb, then its title at 64 px in the display serif, one line under it */
+.r16-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); margin-bottom: var(--g2); font: var(--t-14); font-weight: 500; color: var(--muted); }
+.r16-crumbs a { color: var(--muted); text-decoration: none; } .r16-crumbs b { color: var(--ink); font-weight: 600; }
+@media (hover: hover) and (pointer: fine) { .r16-crumbs a:hover { color: var(--ink); } }
+body[data-frame="adjacent"] .page-head { padding-top: var(--g5); }
+body[data-frame="adjacent"] .page-head > a.crumb { display: none; }   /* the old "← back" link: the crumb says it */
+body[data-frame="adjacent"] .page-head-row h1 { font: var(--t-64); letter-spacing: -.03em; color: var(--ink); }
+body[data-frame] .page-head-row h1 svg { display: block; overflow: visible; }
+body[data-frame] .page-head-row h1 text { fill: var(--ink); stroke: var(--k-2, var(--ink)); stroke-width: 1; stroke-dasharray: 500; stroke-dashoffset: 500; fill-opacity: 0;
   animation: sk-draw 2s cubic-bezier(.5, 0, .3, 1) forwards, sk-ink .8s 1.5s ease forwards; }
-@media (max-width: 767px) { body[data-space] .page-head-row::before { width: 40px; height: 40px; } }
+body[data-frame="adjacent"] .page-head .lead { margin-top: var(--g2); font: var(--t-16); }
+/* desktop first (min 1280); on a phone the bottom bar keeps the spaces, the top bar keeps the drawing, the tabs and the icon */
+@media (max-width: 767px) {
+  .r16-top { margin: var(--g1) var(--g1) 0; top: var(--g1); }
+  .r16-top .lockup, .r16-tb [data-customize] span, #r16-arrange span { display: none; }
+  .r16-tabs { margin-left: 0; padding-left: var(--g1); }
+  .r16-sw { width: calc(100vw - 32px); } .r16-sw nav { grid-template-columns: 1fr; }
+  .r16-head h1 { font: var(--t-64); } .r16-head { flex-direction: column; align-items: flex-start; } .r16-line { text-align: left; }
+  body[data-frame="adjacent"] .page-head-row h1 { font: var(--t-40); }
+}
+@media (pointer: coarse) { .r16-tabs a, .r16-tb, .r16-tb.icon { min-height: 44px; min-width: 44px; } }
+@media (prefers-reduced-motion: reduce) { .r16-tabs a, .r16-mono { transition: none; } }
 
 /* ---------------------------------------------------------------- the welcome (/hub, routes/core.js; round 15's welcome())
    A still, soft field behind (nothing moves at rest), "Since" the last visit, the greeting in the display serif, one
