@@ -1883,3 +1883,49 @@ body[data-frame="adjacent"] .page-head .lead { margin-top: var(--g2); font: var(
 }
 @media (prefers-reduced-motion: reduce) { .hw-chip { transition: none; } }
 @media (prefers-reduced-motion: reduce) and (hover: hover) and (pointer: fine) { .hw-chip:hover { transform: none; } }
+
+/* ---------------------------------------------------------------- every page of a space in round 16 (3 Nov 2026)
+   A space's base page is a round 16 dashboard (public/r16/); its tab and adjacent pages (Campaigns, Drops, Radar,
+   Batches, Productions, To post, Brand, Characters, Accounts, Downloads, details, forms) are drawn by this block, from
+   the page's data-space (--k-0 … --k-4), so every page of a space reads as one system, not page by page. Dumitru, 3 Nov:
+   the old gradient came back on a space's second page, and its buttons were not in the space's colours.
+   - the ground: the dashboard's paper field: warm paper at the top, the space's own light at the bottom, still, no blobs.
+     Atlas and the Hub stay neutral.
+   - the main action: the Airy duo of the space (stops 1 → 2) as the ring, a white face, the word in ink; no Spectrum
+     shader inside a space (vetto-fx.js does not mount it there). Atlas keeps its seven colours, in the ring only.
+   - secondary: a white pill with a hairline; quiet: words only; the chosen one indigo.
+   - an empty state: one white 16 px card, one bold sentence, one grey line, one action; no blurred art, no glow.
+   - section titles outside cards in the display serif; step bars in the space's ramp. */
+body.app[data-space] { --space-ground: var(--paper); }
+body.app:is([data-space="core"], [data-space="lens"], [data-space="studio"], [data-space="signal"], [data-space="stage"]) {
+  --space-ground: color-mix(in oklch, var(--k-0) 55%, var(--k-1)); }
+body.app[data-space]:not([data-space="hub"]) { background: linear-gradient(180deg, var(--paper) 0%, var(--space-ground) 100%) fixed var(--paper); }
+
+/* the main action */
+body[data-space]:not([data-space="hub"], [data-space="atlas"]) :is(button.primary, .button.primary) { background: linear-gradient(135deg, var(--k-1), var(--k-2)); color: var(--ink); }
+body[data-space]:not([data-space="hub"]) .primary > .lm { display: none; }
+body[data-space]:not([data-space="hub"]) button.primary:disabled { background: var(--line-strong); }
+
+/* secondary and quiet; the chosen one indigo */
+body[data-space]:not([data-space="hub"]) main :is(button, .button):not(.primary, .quiet, .link, .danger) { border-color: var(--line-strong); background-color: var(--white); }
+body[data-space]:not([data-space="hub"]) main :is(.chip.on, .chips a.on) { background: var(--selected); color: var(--on-ink); box-shadow: none; }
+body[data-space]:not([data-space="hub"]) main .chip.on .x { color: var(--on-ink-muted); }
+
+/* fields: the round 16 form kit (white pills on paper, a hairline, ink words, the indigo focus) */
+body[data-space]:not([data-space="hub"]) main :is(input:not([type=checkbox], [type=radio], [type=range], [type=hidden], [type=file]), select) {
+  min-height: 44px; padding: 0 var(--g2); border-color: var(--line-strong); border-radius: var(--r-pill); background-color: var(--white); }
+body[data-space]:not([data-space="hub"]) main textarea { padding: var(--g1) var(--g2); border-color: var(--line-strong); background-color: var(--white); }
+body[data-space]:not([data-space="hub"]) main :is(input, select, textarea):focus { border-color: var(--focus-ring); }
+
+/* the empty state */
+body[data-space] .empty { background: var(--surface); border: 0; box-shadow: var(--card-ring); color: var(--muted); }
+body[data-space] .empty::before { display: none; }
+body[data-space] .empty > p:first-child, body[data-space] .empty > :first-child > b:only-child { font: var(--t-20); color: var(--ink); }
+
+/* section titles outside cards, in the display serif */
+body[data-frame] main h2:not(.card h2, .empty h2, dialog h2, .sk-block h2) { font: var(--t-28); }
+
+/* step bars in the space's ramp: done the light stop, now the base, next the white-tint */
+body[data-space]:not([data-space="hub"]) .stepbar li::before { background: var(--k-0); }
+body[data-space]:not([data-space="hub"]) .stepbar li.done::before { background: var(--k-1); }
+body[data-space]:not([data-space="hub"]) .stepbar li.now::before { background: var(--k-2); }
