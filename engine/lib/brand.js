@@ -99,6 +99,10 @@ export const ACCOUNT_TABLES = [
   'invitations',
   'brand_settings',
   'user_settings',
+];
+
+// Sign-in tables, made by lib/auth.js (stage S2): a person's codes and sessions, not a brand's.
+export const LOGIN_TABLES = [
   'login_codes',
   'sessions',
 ];
@@ -115,6 +119,7 @@ export const CLASS_OF = Object.fromEntries([
   ...PERSON_TABLES.map(t => [t, 'P']),
   ...GLOBAL_TABLES.map(t => [t, 'G']),
   ...ACCOUNT_TABLES.map(t => [t, 'ACCOUNT']),
+  ...LOGIN_TABLES.map(t => [t, 'ACCOUNT']),
   ...SCRIPT_TABLES.map(t => [t, 'SCRIPT']),
 ]);
 
