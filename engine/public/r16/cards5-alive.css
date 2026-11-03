@@ -113,19 +113,19 @@
 .al-terrain .al-say { margin: 0 0 14px; font: 300 36px/1.1 var(--sans); letter-spacing: -.03em; color: var(--ink); }
 /* alive: the hero top carries the fluid (or Atlas's flowing map) behind its words */
 .al-bg { position: absolute; inset: 0; z-index: 0; }
-.alive .r5-hero-top > *:not(.al-bg) { position: relative; z-index: 2; }
-.alive .r5-hero-top .r5-map { display: none; }
+:scope.alive .r5-hero-top > *:not(.al-bg) { position: relative; z-index: 2; }
+:scope.alive .r5-hero-top .r5-map { display: none; }
 /* alive: the page title, drawn then inked */
-.alive .head h1.al-title { min-height: 1em; }
+:scope.alive .head h1.al-title { min-height: 1em; }
 /* alive: solid actions are the chromatic material, words white */
 .al-btn { display: inline-flex; }
 .al-btn .chromatic-button { height: 46px; min-height: 46px; padding: 0 20px; font: 600 16px/1 var(--sans); color: #fff; }
 .al-btn .chromatic-button-content, .al-btn .rd-inner { display: flex; align-items: center; justify-content: center; gap: 9px; }
 .al-btn svg { color: #fff !important; width: 18px; height: 18px; }
 /* alive: the big KPI on the chromatic material */
-.alive .r5-kc.big.al-chrome { position: relative; overflow: hidden; color: #fff; }
-.alive .r5-kc.big.al-chrome > *:not(.al-bg) { position: relative; z-index: 2; color: #fff !important; }
-.alive .r5-kc.big.al-chrome * { color: #fff !important; }
+:scope.alive .r5-kc.big.al-chrome { position: relative; overflow: hidden; color: #fff; }
+:scope.alive .r5-kc.big.al-chrome > *:not(.al-bg) { position: relative; z-index: 2; color: #fff !important; }
+:scope.alive .r5-kc.big.al-chrome * { color: #fff !important; }
 .al-chrome .al-bg .chromatic-button { width: 100%; height: 100%; border-radius: 0; pointer-events: none; }
 /* Ask Vetto, floating: a plain pill now, the orb when alive */
 .al-ask { position: fixed; right: 24px; bottom: 24px; z-index: 60; display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 22px 0 8px; border-radius: 28px; background: #fff; box-shadow: 0 8px 26px rgba(28,26,27,.14); font: 600 16px var(--sans); color: var(--ink); cursor: pointer; }
@@ -137,9 +137,9 @@
 .al-intro.out { opacity: 0; pointer-events: none; }
 /* the team scene over the proposal card */
 /* the drawing fights the moving fluid behind it (1 Nov): on the alive hero only the words stay */
-.alive .r5-hero-top .r5-hero-ink { display: none; }
+:scope.alive .r5-hero-top .r5-hero-ink { display: none; }
 /* the title, drawn then inked (variant J of cards8, picked 1 Nov) */
-.alive .head h1.al-title { cursor: pointer; background: none; -webkit-text-fill-color: initial; }   /* round 5 clips a gradient to the letters; the SVG carries it now */
+:scope.alive .head h1.al-title { cursor: pointer; background: none; -webkit-text-fill-color: initial; }   /* round 5 clips a gradient to the letters; the SVG carries it now */
 .al-drawn { display: block; overflow: visible; }
 .al-drawn text { stroke-width: 1.4; stroke-dasharray: 700; stroke-dashoffset: 700; fill-opacity: 0; animation: al-draw 2.6s cubic-bezier(.5,0,.3,1) forwards, al-ink 1s 2s ease forwards; }
 @media (prefers-reduced-motion: reduce) { .al-drawn text { animation-duration: .01s; animation-delay: 0s; } }

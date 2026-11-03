@@ -76,7 +76,7 @@ a { color: inherit; text-decoration: none; }
 .r16-ctl { position: absolute; z-index: 6; top: 12px; right: 12px; display: flex; gap: 4px; opacity: 0; transform: translateY(-3px); transition: opacity 200ms var(--ease), transform 200ms var(--ease); }
 /* the block controls exist only while customizing (Dumitru, 2 Nov: they distract; one Customize button shows them) */
 .r16-ctl { display: none; }
-.arranging .r16-ctl { display: flex; opacity: 1; transform: none; }
+:scope.arranging .r16-ctl { display: flex; opacity: 1; transform: none; }
 .r16-ctl button { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.92); color: var(--mute); box-shadow: 0 1px 2px rgba(28,26,27,.1); }
 .r16-ctl button:hover { color: var(--ink); }
 .r16-ctl button svg { width: 15px; height: 15px; }
@@ -87,12 +87,12 @@ a { color: inherit; text-decoration: none; }
 .r16-err { margin: 0; color: var(--mute); font: 400 14px var(--sans); }
 
 /* arrange: dashed edge, grab, a corner to resize, the size in columns × rows */
-.arranging .r16-b { cursor: grab; outline: 1.5px dashed rgba(28,26,27,.28); outline-offset: 3px; }
-.arranging .r16-b * { pointer-events: none; }
-.arranging .r16-b .r16-ctl, .arranging .r16-b .r16-ctl *, .arranging .r16-b .r16-rs { pointer-events: auto; }
-.arranging .r16-b.dragging { opacity: .4 !important; }
-.arranging .r16-b.over { outline: 2px solid var(--ink); }
-.arranging .r5-sh.over h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 8px; }
+:scope.arranging .r16-b { cursor: grab; outline: 1.5px dashed rgba(28,26,27,.28); outline-offset: 3px; }
+:scope.arranging .r16-b * { pointer-events: none; }
+:scope.arranging .r16-b .r16-ctl, :scope.arranging .r16-b .r16-ctl *, :scope.arranging .r16-b .r16-rs { pointer-events: auto; }
+:scope.arranging .r16-b.dragging { opacity: .4 !important; }
+:scope.arranging .r16-b.over { outline: 2px solid var(--ink); }
+:scope.arranging .r5-sh.over h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 8px; }
 .r16-rs { position: absolute; z-index: 7; right: 6px; bottom: 6px; width: 24px; height: 24px; border-radius: 8px; cursor: nwse-resize; background: #fff; box-shadow: 0 1px 3px rgba(28,26,27,.16);
   background-image: linear-gradient(135deg, transparent 46%, var(--ink) 46% 54%, transparent 54%), linear-gradient(135deg, transparent 70%, var(--ink) 70% 76%, transparent 76%); }
 .r16-size { position: absolute; z-index: 7; left: 10px; bottom: 10px; height: 24px; padding: 0 10px; border-radius: 12px; background: var(--ink); color: #fff; font: 500 12px/24px var(--sans); }
@@ -172,9 +172,9 @@ a { color: inherit; text-decoration: none; }
 .r16-chromed > .al-bg { position: absolute; inset: 0; z-index: -1; border-radius: inherit; }
 .r16-chromed > .al-bg .chromatic-button { width: 100%; height: 100%; min-width: 0; padding: 0; border-radius: inherit; pointer-events: none; }
 .b-pill.solid.r16-chromed { border-color: transparent; background: linear-gradient(135deg, var(--g2), var(--g3)); color: #fff; }
-.space-atlas .b-pill.solid.r16-chromed { background: linear-gradient(90deg, var(--spec)); }
+:scope.space-atlas .b-pill.solid.r16-chromed { background: linear-gradient(90deg, var(--spec)); }
 .r5-kc.big.r16-chromed { background: linear-gradient(160deg, var(--g3), var(--g4)); }
-.space-atlas .r5-kc.big.r16-chromed { background: linear-gradient(160deg, #3A3735, #1C1A1B); }
+:scope.space-atlas .r5-kc.big.r16-chromed { background: linear-gradient(160deg, #3A3735, #1C1A1B); }
 .b-pill.solid.r16-chromed svg { color: #fff; }
 .r5-kc.big.r16-chromed, .r5-kc.big.r16-chromed * { color: #fff !important; }
 .r5-kc.big.r16-chromed .r5-line { background: rgba(255,255,255,.25); }

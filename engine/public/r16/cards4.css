@@ -32,8 +32,8 @@
 
 /* the card: glass or white, the chosen corner, no line */
 .b-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 26px 26px 24px; border-radius: var(--br); }
-.surf-glass .b-card { background: linear-gradient(180deg, rgba(255,255,255,.86), rgba(255,255,255,.72)); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(28,26,27,.04), 0 12px 32px rgba(28,26,27,.06); }
-.surf-white .b-card { background: #fff; box-shadow: 0 1px 2px rgba(28,26,27,.04), 0 12px 32px rgba(28,26,27,.05); }
+:scope.surf-glass .b-card { background: linear-gradient(180deg, rgba(255,255,255,.86), rgba(255,255,255,.72)); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 1px 2px rgba(28,26,27,.04), 0 12px 32px rgba(28,26,27,.06); }
+:scope.surf-white .b-card { background: #fff; box-shadow: 0 1px 2px rgba(28,26,27,.04), 0 12px 32px rgba(28,26,27,.05); }
 .b-tag { position: absolute; top: -9px; left: 18px; z-index: 3; display: none; height: 20px; padding: 0 8px; border-radius: 10px; background: var(--ink); color: #fff; font: 500 11px/20px var(--sans); letter-spacing: .02em; }
 .labels .b-tag { display: block; }
 .b-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
@@ -83,7 +83,7 @@
 /* People */
 .b-mates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .b-mate { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: calc(var(--br) * .75); background: var(--acc-pale); }
-.surf-white .b-mate { background: #F5F4F2; }
+:scope.surf-white .b-mate { background: #F5F4F2; }
 .b-mate b { display: block; font: 600 18px/1.2 var(--sans); }
 .b-mate small { color: var(--mute); font-size: 14px; }
 
