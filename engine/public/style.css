@@ -63,7 +63,7 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
 .nav-link { position: relative; display: inline-flex; align-items: center; gap: var(--g1); padding: 0 var(--g2); font: var(--t-14); color: var(--muted); text-decoration: none;
   white-space: nowrap; transition: color var(--dur-1) var(--ease-out); }
 .nav-link.on { color: var(--ink); }
-.nav-link.on::after { content: ''; position: absolute; left: var(--g2); right: var(--g2); bottom: -1px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--v-spectrum)); }
+.nav-link.on::after { content: ''; position: absolute; left: var(--g2); right: var(--g2); bottom: -1px; height: 2px; border-radius: 2px; background: var(--k-2, var(--selected)); }
 /* the keyboard ring sits inside the link, rounded (review of B, #35) */
 .nav-link:focus-visible { outline-offset: -6px; border-radius: var(--r); }
 
@@ -1580,7 +1580,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
     font: var(--t-12); color: var(--muted); -webkit-tap-highlight-color: transparent; }
   .tabbar a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tabbar a[aria-current] { color: var(--ink); }
-  .tabbar a[aria-current]::before { content: ''; position: absolute; top: -1px; width: 32px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--v-spectrum)); }
+  .tabbar a[aria-current]::before { content: ''; position: absolute; top: -1px; width: 32px; height: 2px; border-radius: 2px; background: var(--k-2, var(--selected)); }
   .tabbar a:focus-visible { outline-offset: -4px; border-radius: var(--r); }
   body.app main { padding-bottom: calc(var(--dock) + 96px + env(safe-area-inset-bottom, 0px)); }
 }
@@ -1929,3 +1929,28 @@ body[data-frame] main h2:not(.card h2, .empty h2, dialog h2, .sk-block h2) { fon
 body[data-space]:not([data-space="hub"]) .stepbar li::before { background: var(--k-0); }
 body[data-space]:not([data-space="hub"]) .stepbar li.done::before { background: var(--k-1); }
 body[data-space]:not([data-space="hub"]) .stepbar li.now::before { background: var(--k-2); }
+
+/* part 2 (3 Nov 2026): the page stylesheets' meters, charts and pills. Inside a space the shared tokens take the space's
+   ramp, so every page that draws with them follows: data (bars, plots, meters) the base stop, its hover the deep one;
+   "Vetto points at this" (a suggestion, the now step) the white-tint with a light-stop ring and ink words. The chosen
+   state stays indigo (--selected); small words stay ink. Atlas's ramp is neutral, so its data is grey. */
+body[data-space]:not([data-space="hub"]) {
+  --data: var(--k-2); --data-hover: var(--k-3);
+  --tint: var(--k-0); --tint-ink: var(--ink); --tint-line: var(--k-1);
+  --bb-tint: var(--k-0); --bb-tint-ink: var(--ink); --bb-tint-line: var(--k-1); --ring-tint: inset 0 0 0 1px var(--bb-tint-line); }
+/* a state pill: the dot carries the state, the word is ink */
+body[data-space]:not([data-space="hub"]) :is(.pill.ok, .pill.bad, .pill.warn) { color: var(--ink); }
+body[data-space]:not([data-space="hub"]) .pill.ok::before { background: var(--ok); }
+body[data-space]:not([data-space="hub"]) .pill.bad::before { background: var(--bad); }
+body[data-space]:not([data-space="hub"]) .pill.warn::before { background: var(--warn); }
+body[data-space]:not([data-space="hub"]) .pill.tint { box-shadow: var(--ring-inset); }
+/* meters: the track the white-tint, the fill the base stop */
+body[data-space]:not([data-space="hub"]) :is(.bar, .fb-meter) { background: var(--k-0); }
+/* step paths (an idea's path, a campaign's steps): done the light stop, now the base, the word ink */
+body[data-space]:not([data-space="hub"]) .fb-path li::before { background: var(--k-0); }
+body[data-space]:not([data-space="hub"]) .fb-path li.done::before { background: var(--k-1); }
+body[data-space]:not([data-space="hub"]) .fb-path li.now::before { background: var(--k-2); opacity: 1; }
+body[data-space]:not([data-space="hub"]) .fb-path li.now { color: var(--ink); }
+body[data-space]:not([data-space="hub"]) .bb-groups a[aria-current] { background: var(--white); color: var(--ink); box-shadow: var(--ring-selected); }   /* the chosen group: indigo */
+body[data-space]:not([data-space="hub"]) .cg-step.done .cg-n { background: var(--k-1); color: var(--ink); }
+body[data-space]:not([data-space="hub"]) .cg-step.now .cg-n { background: var(--k-0); color: var(--ink); box-shadow: var(--ring-tint); }
