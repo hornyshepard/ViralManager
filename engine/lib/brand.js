@@ -101,6 +101,12 @@ export const ACCOUNT_TABLES = [
   'user_settings',
 ];
 
+// Sign-in tables, made by lib/auth.js (stage S2): a person's codes and sessions, not a brand's.
+export const LOGIN_TABLES = [
+  'login_codes',
+  'sessions',
+];
+
 // Tables made by the evaluation scripts in scripts/kb-eval/, not by the app.
 export const SCRIPT_TABLES = ['kb_eval_cache', 'kb_notes_en', 'kb_vectors'];
 
@@ -113,6 +119,7 @@ export const CLASS_OF = Object.fromEntries([
   ...PERSON_TABLES.map(t => [t, 'P']),
   ...GLOBAL_TABLES.map(t => [t, 'G']),
   ...ACCOUNT_TABLES.map(t => [t, 'ACCOUNT']),
+  ...LOGIN_TABLES.map(t => [t, 'ACCOUNT']),
   ...SCRIPT_TABLES.map(t => [t, 'SCRIPT']),
 ]);
 

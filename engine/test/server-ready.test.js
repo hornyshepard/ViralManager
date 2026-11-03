@@ -96,7 +96,7 @@ test('a cookie from before own passwords counts as a shared login', async () => 
   try {
     assert.equal(await loggedIn(legacy(guest)), false);
     assert.match(msg(await login(guest, SHARED)), /Wrong password/);
-    assert.match((await get('/login')).text, /Password/);
+    assert.match((await get('/login?step=other')).text, /Password/);
   } finally { config.sharedPassword = true; }
   run('DELETE FROM users WHERE id = ?', guest);
 });

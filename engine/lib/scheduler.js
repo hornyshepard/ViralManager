@@ -1,5 +1,5 @@
 // Recurring work while the app is running: TikTok metrics every 6 hours, tensions on Monday mornings,
-// a daily database backup, the knowledge base pulled from GitHub every 6 hours. Each job records when it last ran, so a restart does not repeat work.
+// a daily database backup, old login codes and sessions cleared, the knowledge base pulled from GitHub every 6 hours. Each job records when it last ran, so a restart does not repeat work.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './config.js';
@@ -7,6 +7,7 @@ import { db, one, all, run } from './db.js';
 import * as jobs from './jobs.js';
 import { account } from './tiktok.js';
 import * as kb from './knowledge.js';
+import { pruneAuth } from './auth.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
@@ -79,6 +80,11 @@ export async function tick(now = new Date()) {
   }
   // backup, once a day
   const today = now.toISOString().slice(0, 10);
+  // login codes and ended sessions older than 7 days, once a day (stage S2)
+  if (get('last_auth_prune_day') !== today) {
+    try { const r = pruneAuth(ms); set('last_auth_prune_day', today); if (r.codes || r.sessions) log('auth clean-up', r.codes, 'codes,', r.sessions, 'sessions'); }
+    catch (e) { log('auth clean-up failed:', e.message); }
+  }
   if (get('last_backup_day') !== today) {
     try { log('backup', backup(now)); set('last_backup_day', today); }
     catch (e) { log('backup failed:', e.message); }

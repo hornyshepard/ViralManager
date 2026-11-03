@@ -3,7 +3,7 @@
 import { Router } from 'express';
 import { one, all } from '../lib/db.js';
 import { html, page, pageHead, flash, localTime } from '../lib/html.js';
-import { requireUser, requireAdmin, requireOwnLogin, verifyLogin, setPassword, passwordProblem, sessionFor, setSession, sharedPasswordOn, PASSWORD_MIN } from '../lib/auth.js';
+import { requireUser, requireAdmin, requireOwnLogin, verifyLogin, setPassword, passwordProblem, openSession, sharedPasswordOn, PASSWORD_MIN } from '../lib/auth.js';
 import { loginGuard } from '../lib/ratelimit.js';
 import * as doctor from '../lib/doctor.js';
 import * as spaces from '../lib/spaces.js';
@@ -46,8 +46,8 @@ admin.post('/account', requireUser, async (req, res) => {
   if (problem) return back(res, here, problem, true);
   if (req.body.password !== req.body.again) return back(res, here, 'The two new passwords differ.', true);
   guard.clear(req, user.id);
-  const sv = await setPassword(user.id, req.body.password);
-  setSession(req, res, sessionFor({ ...user, session_version: sv }, 'own'));
+  await setPassword(user.id, req.body.password);
+  openSession(req, res, user, 'password');
   back(res, next || '/account', 'Your password is saved. Other devices are logged out.');
 });
 
@@ -80,8 +80,8 @@ admin.post('/admin/users/:id/password', requireUser, requireAdmin, requireOwnLog
   const u = one('SELECT * FROM users WHERE id = ?', Number(req.params.id));
   if (!u) return back(res, '/admin/users', 'This person does not exist.', true);
   try {
-    const sv = await setPassword(u.id, req.body.password);
-    if (u.id === req.user.id) setSession(req, res, sessionFor({ ...u, session_version: sv }, 'own'));
+    await setPassword(u.id, req.body.password);
+    if (u.id === req.user.id) openSession(req, res, u, 'password');
     back(res, '/admin/users', `${u.name} has a new password and is logged out everywhere.`);
   } catch (e) { back(res, '/admin/users', e.message, true); }
 });
