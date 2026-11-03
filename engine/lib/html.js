@@ -23,8 +23,9 @@ const WORDMARK = brandSvg('wordmark.svg');
 const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
 
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
-const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/toast.js', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'fx/compare.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
-const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
+const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/toast.js', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'fx/compare.js', 'app.js', 'vetto-fx.js',
+  'onboarding.css', 'onboarding.js', 'tour.css', 'fx/tour.js'].map(f => path.join(ROOT, 'public', f));
+export const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
 export const raw = s => new Raw(s);
@@ -321,6 +322,7 @@ function frameBar(f, user, { banner = [], path = '' } = {}) {
           <p class="r16-me-who"><b>${user.name}</b><small>${admin ? 'Admin' : 'Member'}</small></p>
           <p class="menu-h">Account</p>${ACCOUNT_LINKS.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
           <p class="menu-h">Settings</p>${SETTINGS_LINKS(admin).map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
+          <p class="menu-h">Vetto</p><a href="/?tour=1" data-tour-start>Take the tour</a>
           <form method="post" action="/logout"><button class="link">Log out</button></form>
           <form method="post" action="/logout/everywhere"><button class="link" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></details>
     </div></div></header>`;
@@ -462,9 +464,10 @@ const vettoPill = s => html`<button type="button" class="vstatus" data-cmdk data
 // focus: a task that takes the whole phone (Put a character in), { close: where × goes, title, label: what × says to a
 // screen reader }. Under 768 px the bar becomes "× · title" and the bottom bar steps aside, like the Make it sheet;
 // on a laptop the page keeps its bar. Leaving loses nothing: the work goes on and its page stays.
-export function page(req, title, body, { refresh = 0, bare = false, auth = false, landing = false, focus = null, type = null } = {}) {
+// start: the screens before the frame (the onboarding, routes/onboarding.js): no top bar, no menu, the body as it is.
+export function page(req, title, body, { refresh = 0, bare = false, auth = false, landing = false, focus = null, type = null, start = false } = {}) {
   const user = req.user;
-  const framed = Boolean(user) && !landing && !auth && !bare;
+  const framed = Boolean(user) && !landing && !auth && !bare && !start;
   const f = frameOf(req.path, req.route?.path);
   if (type) f.type = type;
   if (type === 'L') f.kind = 'adjacent';
@@ -504,8 +507,8 @@ ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css
    a named element stops the glass under it from blurring the page. Set here, in the head, so it is in time for pagereveal. */
 const vt=e=>{if(!e.viewTransition)return;r.classList.add('vt');e.viewTransition.finished.finally(()=>r.classList.remove('vt'));};
 addEventListener('pageswap',vt);addEventListener('pagereveal',vt);addEventListener('pageshow',e=>{if(e.persisted)r.classList.remove('vt');});}</script>
-</head><body class="${landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : focus ? 'app focus' : 'app'}"${place && !landing && !auth && !bare ? raw(` data-space="${place}"`) : ''}${framed ? raw(` data-frame="${f.kind}" data-frame-space="${f.space}"${f.type ? ` data-page-type="${f.type}"` : ''}`) : ''}>
-${landing ? body : auth ? html`<div class="si" id="signin"><header class="si-top"><span class="lockup">vetto</span></header>
+</head><body class="${start ? 'start' : landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : focus ? 'app focus' : 'app'}"${place && !landing && !auth && !bare && !start ? raw(` data-space="${place}"`) : ''}${framed ? raw(` data-frame="${f.kind}" data-frame-space="${f.space}"${f.type ? ` data-page-type="${f.type}"` : ''}`) : ''}>
+${landing || start ? body : auth ? html`<div class="si" id="signin"><header class="si-top"><span class="lockup">vetto</span></header>
   <section class="si-art" aria-label="Artwork, to come"><span>Artwork to come</span></section>
   <main class="si-side" id="main"><div class="si-card">${body}</div></main></div>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
@@ -526,13 +529,14 @@ ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , s
 <script src="/static/app.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/cmdk.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/undo.js?v=${ASSET_V}" defer></script>
-${user && !bare ? raw(`<script src="/static/fx/compare.js?v=${ASSET_V}" defer></script>
+${user && !bare && !start ? raw(`<script src="/static/fx/compare.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/alive.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/portal.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/kit.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/lens.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/status.js?v=${ASSET_V}" defer></script>
-<script src="/static/fx/frame.js?v=${ASSET_V}" defer></script>`) : ''}
+<script src="/static/fx/frame.js?v=${ASSET_V}" defer></script>
+<script src="/static/fx/tour.js?v=${ASSET_V}" defer></script>`) : ''}
 <script type="module" src="/static/vetto-fx.js?v=${ASSET_V}"></script>
 </body></html>`);
 }
