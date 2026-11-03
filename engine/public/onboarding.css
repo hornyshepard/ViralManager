@@ -1,0 +1,139 @@
+/* Onboarding (public/onboarding.js, routes/onboarding.js): the screens before the frame, after the approved prototype
+   creative/brand-book/round16/start.css (3 Nov 2026). Outside any space, so the page is neutral like the Hub: warm
+   paper, a white glass card, ink words; "vetto" alone in the corner; the left half is an empty slot for Dumitru's
+   artworks (nothing moves there). One primary action per screen: the app's primary (white face, the seven colours as
+   its ring); when it cannot be pressed yet it is quiet grey, never a faded rainbow. The chosen state is indigo, never
+   black. No coloured blur or glow. Helvetica Neue for words, Koh Santepheap 300 for titles. Desktop only.
+   Tokens of theme.css only (the design detector reads this file). */
+
+body.start { min-height: 100vh; margin: 0; background: var(--paper); color: var(--ink); }
+
+/* ---------- the frame: the lockup on top, the art slot on the left, the step on the right ---------- */
+.onb-page { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: var(--g3); max-width: 1360px; min-height: 100vh; margin: 0 auto; padding: var(--g3) var(--g5) var(--g5); box-sizing: border-box; }
+.onb-top { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--g2); min-height: 48px; padding: 0 var(--g-half); }
+.onb-lockup { font: var(--t-28); letter-spacing: var(--tracking-tight); }
+.onb-preview { margin-left: auto; padding: var(--g-half) var(--g2); border-radius: var(--r-pill); background: var(--tint); color: var(--tint-ink); font: var(--t-12); font-weight: 500; }
+.onb-art { position: relative; min-height: 620px; border-radius: var(--r); box-shadow: var(--card-ring); background: var(--glass); }
+.onb-art span { position: absolute; left: var(--g3); bottom: var(--g2); color: var(--muted); font: var(--t-12); }
+
+/* ---------- the step: one white glass card ---------- */
+.onb-side { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.onb-card { position: relative; display: flex; flex-direction: column; gap: var(--g3); width: 100%; max-width: 520px; margin: 0 auto; padding: var(--g5) var(--g5) var(--g4); box-sizing: border-box;
+  border-radius: var(--r); background: var(--glass); box-shadow: var(--card-ring); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+.onb-card.wide { max-width: 600px; }
+.onb-eyebrow { font: var(--t-12); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.onb-card h1 { margin: 0; font: var(--t-40); letter-spacing: -.02em; }
+.onb-card .onb-line { margin: calc(-1 * var(--g1)) 0 0; color: var(--muted); font: var(--t-16); }
+.onb-card .onb-line b { color: var(--ink); font-weight: 500; }
+.onb-form { display: flex; flex-direction: column; gap: var(--g2); }
+.onb-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g2); }
+.onb-primary { width: 100%; justify-content: center; }
+.onb-primary:disabled { color: var(--muted); cursor: default; }
+.onb-primary:disabled::before { background: var(--sunken); box-shadow: none; }
+.onb-foot { margin: 0; padding-top: var(--g2); border-top: 1px solid var(--line); color: var(--muted); font: var(--t-14); }
+.onb-back { align-self: flex-start; margin: calc(-1 * var(--g1)) 0 calc(-1 * var(--g1)); color: var(--muted); }
+.onb-in { animation: onb-in var(--dur-3) var(--ease) both; }
+@keyframes onb-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* a quiet button: words with a hairline under them */
+.onb-quiet { display: inline-flex; align-items: center; gap: var(--g-half); min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: var(--t-14); font-weight: 500; cursor: pointer; }
+.onb-quiet span { border-bottom: 1px solid var(--line-strong); }
+.onb-quiet svg { width: 16px; height: 16px; }
+@media (hover: hover) and (pointer: fine) { .onb-quiet:hover span { border-color: var(--ink); } .onb-back:hover { color: var(--ink); } }
+.onb-quiet:focus-visible, .onb-wk:focus-visible, .onb-seg [role="radio"]:focus-visible, .onb-x:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* the rail: "Your account · 2 of 3", ink for done and now, a hairline for the rest */
+.onb-rail { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); }
+.onb-dots { display: flex; gap: var(--g1); }
+.onb-dots i { width: 24px; height: 3px; border-radius: var(--r-pill); background: var(--line); }
+.onb-dots i.done { background: var(--line-field); }
+.onb-dots i.now { background: var(--muted); }
+
+/* ---------- fields ---------- */
+.onb-field { display: flex; flex-direction: column; gap: var(--g1); min-width: 0; }
+.onb-label { display: flex; align-items: baseline; gap: var(--g1); font: var(--t-14); font-weight: 500; color: var(--ink); }
+.onb-label em { margin-left: auto; font: var(--t-12); font-style: normal; color: var(--muted); }
+.onb-hint { font: var(--t-12); color: var(--muted); }
+.onb-hint:empty { display: none; }
+.onb-hint.is-error { color: var(--ink); font-weight: 500; }
+.onb-input, .onb-textarea { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid var(--line-field); background: var(--surface); color: var(--ink); font: var(--t-16); transition: border-color var(--dur-1) var(--ease); }
+.onb-input { min-height: 48px; padding: 0 var(--g2); border-radius: var(--r-pill); }
+.onb-input.lg { min-height: 56px; padding: 0 var(--g3); font: var(--t-20); }
+.onb-textarea { display: block; padding: var(--g2); border-radius: var(--r); resize: vertical; min-height: 96px; }
+.onb-input::placeholder, .onb-textarea::placeholder { color: var(--muted); }
+@media (hover: hover) and (pointer: fine) { .onb-input:hover, .onb-textarea:hover { border-color: var(--line-field-hover); } }
+.onb-input:focus, .onb-textarea:focus { outline: none; border-color: var(--selected); box-shadow: var(--focus); }
+.onb-field.has-error .onb-input { border-style: dashed; border-color: var(--ink); }
+.onb-locked { display: flex; align-items: center; min-height: 48px; padding: 0 var(--g2); border-radius: var(--r-pill); background: var(--sunken); font: var(--t-16); color: var(--ink); }
+
+/* write it or from files: segmented pills, the chosen one indigo */
+.onb-seg { display: inline-flex; align-self: flex-start; gap: var(--g-half); padding: var(--g-half); border-radius: var(--r-pill); background: var(--sunken); }
+.onb-seg [role="radio"] { min-height: 44px; padding: 0 var(--g2); border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font: var(--t-14); font-weight: 500; cursor: pointer; }
+.onb-seg [role="radio"][aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--ring-selected); }
+
+/* ---------- who you are: the photo circle (an initial until a photo is added); the brand's logo square, the same way ---------- */
+.onb-me { display: flex; gap: var(--g2); align-items: flex-start; }
+.onb-me-f { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--g1); }
+.onb-photo, .onb-logo { position: relative; flex: none; display: grid; place-items: center; width: 88px; height: 88px; margin-top: var(--g3); overflow: hidden; cursor: pointer;
+  background: var(--surface); box-shadow: var(--ring-inset-strong); color: var(--ink); font: var(--t-40); }
+.onb-photo { border-radius: 50%; }
+.onb-logo { border-radius: var(--r); }
+.onb-photo:focus-within, .onb-logo:focus-within { box-shadow: var(--ring-selected); }
+.onb-photo img, .onb-logo img { width: 100%; height: 100%; object-fit: cover; }
+.onb-logo img { object-fit: contain; padding: var(--g1); box-sizing: border-box; }
+.onb-photo input, .onb-logo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.onb-photo-acts { display: flex; align-items: center; gap: var(--g2); min-height: 24px; }
+.onb-photo-acts small { color: var(--muted); font: var(--t-12); }
+
+/* ---------- your role: the brand, the role on the right, what the role can do ---------- */
+.onb-inv { display: flex; gap: var(--g2); align-items: center; padding: var(--g2); border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); }
+.onb-mono { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--r); background: var(--paper); box-shadow: var(--card-ring); font: var(--t-28); color: var(--ink); }
+.onb-inv > span:not(.onb-mono):not(.onb-role) { display: flex; flex-direction: column; gap: var(--g-half); min-width: 0; }
+.onb-inv b { font: var(--t-16); font-weight: 500; }
+.onb-inv small { color: var(--muted); font: var(--t-12); }
+.onb-role { margin-left: auto; display: inline-flex; align-items: center; padding: var(--g-half) var(--g2); border-radius: var(--r-pill); background: var(--paper); box-shadow: var(--card-ring); font: var(--t-12); font-weight: 500; white-space: nowrap; }
+.onb-can { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--g1); font: var(--t-14); }
+.onb-can li { display: flex; gap: var(--g1); align-items: baseline; }
+.onb-can li::before { content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); transform: translateY(-2px); }
+
+/* ---------- what you will do: one card per space's work; chosen = indigo ring and tick ---------- */
+.onb-work { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--g1); }
+.onb-wk { min-width: 0; white-space: normal; display: flex; align-items: center; gap: var(--g2); min-height: 72px; padding: var(--g2); border: 0; border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); text-align: left; color: var(--ink); cursor: pointer; transition: box-shadow var(--dur-1) var(--ease); }
+@media (hover: hover) and (pointer: fine) { .onb-wk:hover { box-shadow: var(--ring-inset-strong); } }
+.onb-wk img { width: 32px; height: 32px; flex: none; }
+.onb-wk span { display: flex; flex-direction: column; gap: var(--g-half); flex: 1; min-width: 0; }
+.onb-wk b { font: var(--t-14); font-weight: 500; }
+.onb-wk small { color: var(--muted); font: var(--t-12); }
+.onb-wk i { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; box-shadow: var(--ring-inset); color: transparent; }
+.onb-wk i svg { width: 16px; height: 16px; }
+.onb-wk[aria-pressed="true"] { box-shadow: var(--ring-selected); }
+.onb-wk[aria-pressed="true"] i { background: var(--selected); box-shadow: none; color: var(--surface); }
+
+/* ---------- a brand part from files: a quiet drop field, then the files with a remove each ---------- */
+.onb-drop { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--g-half); padding: var(--g3) var(--g2); border-radius: var(--r); border: 1px dashed var(--line-field); background: var(--surface); text-align: center; cursor: pointer; }
+.onb-drop:focus-within { border-color: var(--selected); }
+.onb-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.onb-drop b { font: var(--t-14); font-weight: 500; }
+.onb-drop small { color: var(--muted); font: var(--t-12); }
+.onb-files { list-style: none; margin: var(--g1) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--g-half); }
+.onb-files:empty { display: none; }
+.onb-files li { display: flex; align-items: center; gap: var(--g1); padding: var(--g-half) var(--g-half) var(--g-half) var(--g2); border-radius: var(--r-sm); background: var(--surface); box-shadow: var(--card-ring); font: var(--t-14); }
+.onb-files li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onb-files li small { color: var(--muted); font: var(--t-12); }
+.onb-x { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.onb-x svg { width: 16px; height: 16px; }
+@media (hover: hover) and (pointer: fine) { .onb-x:hover { background: var(--hover); color: var(--ink); } }
+
+/* ---------- what Vetto will start from: a row per part, Edit and Veto on the right; a vetoed row says so, with Undo ---------- */
+.onb-sum { list-style: none; margin: 0; padding: 0; border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); }
+.onb-sum li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: var(--g2); align-items: center; padding: var(--g1) var(--g2); border-top: 1px solid var(--line); font: var(--t-14); }
+.onb-sum li:first-child { border-top: 0; }
+.onb-sum li b { font: var(--t-12); font-weight: 500; }
+.onb-sum li > span { color: var(--ink); overflow-wrap: anywhere; }
+.onb-sum li.empty > span, .onb-sum li.gone > span { color: var(--muted); }
+.onb-sum li.gone s { display: block; }
+.onb-sum li.gone small { display: block; margin-top: var(--g-half); color: var(--ink); font: var(--t-12); font-weight: 500; }
+.onb-sum li em { display: flex; gap: var(--g2); font-style: normal; }
+.onb-sum-logo { width: 28px; height: 28px; object-fit: contain; vertical-align: middle; margin-right: var(--g1); border-radius: var(--r-sm); box-shadow: var(--card-ring); }
+
+@media (prefers-reduced-motion: reduce) { .onb-in { animation: none; } }

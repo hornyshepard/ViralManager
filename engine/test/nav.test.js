@@ -133,14 +133,14 @@ test('Customize: one button on page types A to E only, with the hooks stage 0b u
   assert.match(await get('/radar', admin), /<script src="\/static\/fx\/frame\.js\?v=\w+" defer><\/script>/);
 });
 
-test('the account icon: Account, Settings, Log out', async () => {
+test('the account icon: Account, Settings, Take the tour, Log out', async () => {
   const me = t => header(t).match(/<details class="menu r16-me">([\s\S]*?)<\/details>/)[1];
   const a = me(await get('/radar', admin));
   assert.match(a, /<summary class="r16-tb icon" id="r16-meb" aria-label="Your account: Dumitru/);
-  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/design', '/admin/users', '/admin/doctor']);
+  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/design', '/admin/users', '/admin/doctor', '/?tour=1']);
   assert.match(a, /<p class="menu-h">Account<\/p>[\s\S]*<p class="menu-h">Settings<\/p>[\s\S]*<form method="post" action="\/logout"><button class="link">Log out<\/button><\/form>/);
   const e = me(await get('/radar', editor));
-  assert.deepEqual(hrefs(e), ['/account', '/radar/shortcut', '/connect', '/paid', '/help'], 'no design system or admin pages for Alina');
+  assert.deepEqual(hrefs(e), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/?tour=1'], 'no design system or admin pages for Alina');
   // The sprint tests left Signal's tabs (Q12): their own two tabs on their pages; Drops is Stage's (in the bar)
   assert.match(await get('/learnings', admin), /<nav class="tabs" aria-label="Section"><a href="\/sprints" ?>Older sprint tests<\/a><a href="\/learnings" aria-current="page">Learnings<\/a><\/nav>/);
   assert.ok(!topTabs(await get('/learnings', admin)).includes('/sprints'));

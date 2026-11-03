@@ -5,7 +5,7 @@
 export const PAGES = {
   hub: ['/', '/hub', '/now', '/r16/data.json', '/r16/layout/:space', '/login', '/account', '/help', '/admin/users', '/admin/doctor', '/admin/spaces.json', '/design', '/legal/privacy',
     '/legal/terms', '/radar/shortcut', '/welcome', '/d/:slug', '/p/:token', '/health', '/search.json', '/status.json', '/files/:name', '/static',
-    '/swap-tmp/:name', '/auth/tiktok/start', '/auth/tiktok/callback'],
+    '/swap-tmp/:name', '/auth/tiktok/start', '/auth/tiktok/callback', '/onboarding/account', '/onboarding/brand', '/onboarding/tour.json', '/onboarding/tour'],
   core: ['/core', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
   lens: ['/lens', '/radar', '/radar/:id', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
     '/radar/brands/compare/:id', '/library', '/radar/download'],
@@ -40,6 +40,7 @@ export const TYPES = {
   // Hub, settings and public
   '/': 'A', '/now': 'B', '/hub': 'J', '/login': 'J', '/account': 'I', '/help': 'H', '/admin/users': 'I', '/admin/doctor': 'I', '/design': 'H',
   '/legal/privacy': 'K', '/legal/terms': 'K', '/radar/shortcut': 'H', '/welcome': 'K', '/d/:slug': 'K', '/p/:token': 'K',
+  '/onboarding/account': 'J', '/onboarding/brand': 'J',
   // Core
   '/core': 'A', '/brand': 'H', '/brand/book': 'H', '/brand/method/:id': 'H', '/method': 'H', '/method/:kind/:id': 'H',
   '/characters': 'B', '/characters/:id': 'E',
@@ -61,7 +62,7 @@ export const TYPES = {
 };
 // Paths that draw no page for a person (files, JSON, the TikTok handshake): outside the design.
 export const MACHINE = ['/admin/spaces.json', '/health', '/search.json', '/status.json', '/files/:name', '/static', '/swap-tmp/:name',
-  '/auth/tiktok/start', '/auth/tiktok/callback', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space'];
+  '/auth/tiktok/start', '/auth/tiktok/callback', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/onboarding/tour.json', '/onboarding/tour'];
 // The page types that show the Customize button (§3: dashboards, tabs, collections, boards, details).
 export const CUSTOMIZABLE = new Set(['A', 'B', 'C', 'D', 'E']);
 
