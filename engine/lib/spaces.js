@@ -29,7 +29,7 @@ export const SPACES = {
 // Every table, in the space whose question it answers (the plan, §1.3). Hub holds the people, the brands, the settings and the
 // machine's own logs (generations is the log of every Claude call, whatever it was for).
 const BY_SPACE = {
-  hub: ['users', 'settings', 'generations', 'spent_builds', 'text_checks', 'demo_videos', 'board_picks',
+  hub: ['users', 'login_codes', 'sessions', 'settings', 'generations', 'spent_builds', 'text_checks', 'demo_videos', 'board_picks',
     'brands', 'memberships', 'invitations', 'brand_settings', 'user_settings'],
   core: ['brand_rules', 'brand_proposals', 'brand_versions', 'precedents', 'precedent_evidence', 'kb_notes', 'taste_reasons', 'overrides'],
   lens: ['radar_items', 'tensions', 'tension_runs', 'brand_comparisons', 'brand_profiles', 'library_pins', 'library_imports'],

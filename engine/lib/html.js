@@ -321,7 +321,8 @@ function frameBar(f, user, { banner = [], path = '' } = {}) {
           <p class="r16-me-who"><b>${user.name}</b><small>${admin ? 'Admin' : 'Member'}</small></p>
           <p class="menu-h">Account</p>${ACCOUNT_LINKS.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
           <p class="menu-h">Settings</p>${SETTINGS_LINKS(admin).map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
-          <form method="post" action="/logout"><button class="link">Log out</button></form></div></details>
+          <form method="post" action="/logout"><button class="link">Log out</button></form>
+          <form method="post" action="/logout/everywhere"><button class="link" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></details>
     </div></div></header>`;
 }
 export function tabs(list, path) {
@@ -493,6 +494,8 @@ ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscri
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300;400&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">
 <link rel="stylesheet" href="/static/style.css?v=${ASSET_V}">
+${auth ? raw(`<link rel="stylesheet" href="/static/signin.css?v=${ASSET_V}">
+<script src="/static/fx/signin.js?v=${ASSET_V}" defer></script>`) : ''}
 ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css?v=${ASSET_V}">`) : ''}
 <link rel="icon" href="/static/brand/monogram.svg" type="image/svg+xml">
 <link rel="modulepreload" href="/static/vetto-fx.js?v=${ASSET_V}">
@@ -502,7 +505,9 @@ ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css
 const vt=e=>{if(!e.viewTransition)return;r.classList.add('vt');e.viewTransition.finished.finally(()=>r.classList.remove('vt'));};
 addEventListener('pageswap',vt);addEventListener('pagereveal',vt);addEventListener('pageshow',e=>{if(e.persisted)r.classList.remove('vt');});}</script>
 </head><body class="${landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : focus ? 'app focus' : 'app'}"${place && !landing && !auth && !bare ? raw(` data-space="${place}"`) : ''}${framed ? raw(` data-frame="${f.kind}" data-frame-space="${f.space}"${f.type ? ` data-page-type="${f.type}"` : ''}`) : ''}>
-${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><main class="auth-main">${body}</main>`
+${landing ? body : auth ? html`<div class="si" id="signin"><header class="si-top"><span class="lockup">vetto</span></header>
+  <section class="si-art" aria-label="Artwork, to come"><span>Artwork to come</span></section>
+  <main class="si-side" id="main"><div class="si-card">${body}</div></main></div>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
 ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
 ${user ? frameBar(f, user, { banner, path }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}

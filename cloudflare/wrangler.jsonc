@@ -30,7 +30,10 @@
     // The database and the files live in this bucket (container/start.sh). The keys are the secrets
     // R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY: an R2 token for this bucket only, Object Read & Write.
     "R2_BUCKET": "vetto-production",
-    "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734"
+    "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734",
+    // Sign-in codes (engine/lib/mail.js): the key is the secret EMAIL_API_KEY. ACCESS_AUD (the Access application's
+    // audience tag, engine/lib/access.js) is added with wrangler secret put ACCESS_AUD; without it the bridge is off.
+    "EMAIL_FROM": "Vetto <login@mail.vetto.world>"
   },
   "env": {
     "staging": {
@@ -53,7 +56,8 @@
         "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734",
         // No TikTok keys are set on staging, so it never posts. The knowledge base waits for its read-only GitHub token
         // (the secret ENGINE_KB_TOKEN, for the English edition; without it the Romanian one is read).
-        "ENGINE_KB_SYNC": "off"
+        "ENGINE_KB_SYNC": "off",
+        "EMAIL_FROM": "Vetto <login@mail.vetto.world>"
       }
     }
   }

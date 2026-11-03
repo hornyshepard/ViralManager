@@ -99,6 +99,8 @@ export const ACCOUNT_TABLES = [
   'invitations',
   'brand_settings',
   'user_settings',
+  'login_codes',
+  'sessions',
 ];
 
 // Tables made by the evaluation scripts in scripts/kb-eval/, not by the app.
