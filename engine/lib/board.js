@@ -32,6 +32,7 @@ const columns = t => db.prepare(`PRAGMA table_info(${t})`).all().map(c => c.name
 const renamed = columns('board_units').includes('format') && !columns('board_units').includes('tactic');
 if (renamed) db.exec('ALTER TABLE board_units RENAME COLUMN format TO tactic');
 if (columns('board_formats').length && !columns('board_tactics').length) db.exec('ALTER TABLE board_formats RENAME TO board_tactics');
+// Angles, tactics and each person's pick are keyed per brand (brand_id, lib/brand-migrate.js rebuilds an older table at start).
 db.exec(`
 CREATE TABLE IF NOT EXISTS board_batches (
   id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL, letter TEXT NOT NULL DEFAULT 'P', level TEXT NOT NULL DEFAULT 'TOFU',
@@ -45,11 +46,13 @@ CREATE TABLE IF NOT EXISTS board_units (
   owner_id INTEGER, status TEXT NOT NULL DEFAULT 'idea', posted_on TEXT, PRIMARY KEY (batch_id, n)
 );
 CREATE TABLE IF NOT EXISTS board_angles (
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), UNIQUE (brand_id, name)
 );
 CREATE TABLE IF NOT EXISTS board_tactics (
   id INTEGER PRIMARY KEY, level TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, created_by INTEGER,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, UNIQUE (level, name)
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id),
+  UNIQUE (brand_id, level, name)
 );
 CREATE TABLE IF NOT EXISTS board_days (
   id INTEGER PRIMARY KEY, day TEXT NOT NULL, account_id INTEGER NOT NULL, videos INTEGER NOT NULL DEFAULT 1, batch_id INTEGER,
@@ -57,7 +60,7 @@ CREATE TABLE IF NOT EXISTS board_days (
 );
 CREATE INDEX IF NOT EXISTS board_days_day ON board_days (day);
 CREATE INDEX IF NOT EXISTS board_batches_account ON board_batches (account_id, deleted_at);
-CREATE TABLE IF NOT EXISTS board_picks (user_id INTEGER PRIMARY KEY, tab TEXT, who TEXT);
+CREATE TABLE IF NOT EXISTS board_picks (user_id INTEGER NOT NULL, tab TEXT, who TEXT, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), PRIMARY KEY (user_id, brand_id));
 `);
 for (const c of ['type', 'format']) addColumn('board_units', c, "TEXT NOT NULL DEFAULT ''");
 addColumn('board_units', 'plan_on', 'TEXT'); // the day the unit is planned for (Status, 27 Oct 2026)
@@ -383,7 +386,7 @@ export function addTactic(level, name, userId = null) {
   const known = LEVELS[lv].tactics.find(t => t.toLowerCase() === n.toLowerCase());
   if (known) return known;
   run(`INSERT INTO board_tactics (level, name, created_by) VALUES (?, ?, ?)
-    ON CONFLICT (level, name) DO UPDATE SET deleted_at = NULL`, lv, n, userId);
+    ON CONFLICT (brand_id, level, name) DO UPDATE SET deleted_at = NULL`, lv, n, userId);
   return one('SELECT name FROM board_tactics WHERE level = ? AND name = ?', lv, n)?.name || n;
 }
 // Taking a tactic off the list keeps it on the units that use it (shown as it is), so nothing is lost; Undo puts it back.
@@ -603,6 +606,6 @@ export const pick = userId => one('SELECT tab, who FROM board_picks WHERE user_i
 export function setPick(userId, { tab, who } = {}) {
   if (!userId) return;
   const p = pick(userId);
-  run(`INSERT INTO board_picks (user_id, tab, who) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET tab = excluded.tab, who = excluded.who`,
+  run(`INSERT INTO board_picks (user_id, tab, who) VALUES (?, ?, ?) ON CONFLICT (user_id, brand_id) DO UPDATE SET tab = excluded.tab, who = excluded.who`,
     userId, tab === undefined ? p.tab : tab, who === undefined ? p.who || '' : who);
 }

@@ -1,0 +1,195 @@
+// Brands, stage S1 (lib/brand-migrate.js, .claude/board/PLAN-CONTURI-BRANDURI.md 2.1): every table the code makes has a
+// class in lib/brand.js; a fresh database and one shaped like 3 Nov 2026 both end with brand_id on every brand table,
+// FeedMe as brand 1, the same rows with the same ids, per-brand keys, and the people as FeedMe members; a second run
+// changes nothing.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+const { createApp } = await import('../server.js');
+const { db } = await import('../lib/db.js');
+const brand = await import('../lib/brand.js');
+const mig = await import('../lib/brand-migrate.js');
+
+const ENGINE = path.resolve(import.meta.dirname, '..');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-brand-migrate-'));
+after(() => fs.rmSync(dir, { recursive: true, force: true }));
+const quiet = () => {};
+
+// Every CREATE TABLE in the app's code (lib/, routes/, server.js) and in scripts/, with the file it is in.
+function createdInCode() {
+  const found = new Map();
+  const walk = d => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); continue; }
+      if (!/\.(m?js)$/.test(e.name)) continue;
+      for (const m of fs.readFileSync(p, 'utf8').matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)/gi)) {
+        if (!/_new$/.test(m[1])) found.set(m[1], path.relative(ENGINE, p));   // *_new: the temporary copy of a rebuild
+      }
+    }
+  };
+  for (const d of ['lib', 'routes', 'scripts']) walk(path.join(ENGINE, d));
+  for (const m of fs.readFileSync(path.join(ENGINE, 'server.js'), 'utf8').matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?["`]?(\w+)/gi)) found.set(m[1], 'server.js');
+  return found;
+}
+
+test('every table the code makes has a class in lib/brand.js, and the classes name only tables the code makes', () => {
+  const code = createdInCode();
+  const unclassified = [...code].filter(([t]) => !brand.CLASS_OF[t]).map(([t, f]) => `${t} (${f})`);
+  assert.deepEqual(unclassified, [], `add these tables to a list in lib/brand.js (B, PB, P, G…): ${unclassified.join(', ')}`);
+  const unknown = Object.keys(brand.CLASS_OF).filter(t => !code.has(t));
+  assert.deepEqual(unknown, [], `lib/brand.js names tables no code makes: ${unknown.join(', ')}`);
+  const lists = [brand.BRAND_TABLES, brand.PERSON_BRAND_TABLES, brand.PERSON_TABLES, brand.GLOBAL_TABLES, brand.ACCOUNT_TABLES, brand.SCRIPT_TABLES];
+  const every = lists.flat();
+  assert.equal(new Set(every).size, every.length, 'a table is in one list only');
+  assert.equal(brand.SCOPED_TABLES.length, brand.BRAND_TABLES.length + brand.PERSON_BRAND_TABLES.length);
+});
+
+test('a fresh database: every table classified, brand_id on every brand table, FeedMe and its members', () => {
+  createApp();
+  const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all().map(r => r.name);
+  assert.deepEqual(tables.filter(t => !brand.CLASS_OF[t]), [], 'every table in the database has a class');
+  const c = mig.check(db);
+  assert.equal(c.tables, brand.SCOPED_TABLES.length);
+  assert.deepEqual({ nulls: c.nulls, noColumn: c.noColumn, missing: c.missing }, { nulls: 0, noColumn: [], missing: [] });
+  assert.deepEqual(mig.pending(db), []);
+  assert.deepEqual({ ...db.prepare('SELECT id, slug, name FROM brands').get() }, { id: 1, slug: 'feedme', name: 'FeedMe' });
+  const members = db.prepare('SELECT u.name, m.role, m.api_token = u.api_token AS same FROM memberships m JOIN users u ON u.id = m.user_id ORDER BY u.id').all().map(r => ({ ...r }));
+  assert.deepEqual(members.slice(0, 2), [{ name: 'Dumitru', role: 'owner', same: 1 }, { name: 'Alina', role: 'editor', same: 1 }]);
+  // The transitional trigger: a row made by today's code, which names no brand, is FeedMe's.
+  const id = Number(db.prepare(`INSERT INTO radar_items (url) VALUES ('https://www.tiktok.com/@a/video/1')`).run().lastInsertRowid);
+  assert.equal(db.prepare('SELECT brand_id FROM radar_items WHERE id = ?').get(id).brand_id, 1);
+  assert.equal(mig.migrateBrands(db, { backupDir: path.join(dir, 'fresh-backups'), log: quiet }).ran, false, 'a second start does nothing');
+  assert.ok(!fs.existsSync(path.join(dir, 'fresh-backups')), 'and makes no backup');
+});
+
+test('a role outside owner, editor and viewer is refused', () => {
+  assert.throws(() => db.prepare(`INSERT INTO memberships (user_id, brand_id, role) VALUES (1, 1, 'admin')`).run(), /CHECK/);
+});
+
+// A database as the engine left it on 3 Nov 2026, with rows in the tables that change most.
+function oldDatabase(file) {
+  const old = new DatabaseSync(file);
+  old.exec('PRAGMA foreign_keys = ON');
+  old.exec(fs.readFileSync(path.join(ENGINE, 'test', 'fixtures', 'schema-2026-11-03.sql'), 'utf8'));
+  old.exec(`
+    ALTER TABLE users ADD COLUMN email TEXT;   -- a column another stage may add first: it must survive the rebuild
+    INSERT INTO users (id, name, role, api_token, password_hash, email) VALUES (1, 'Dumitru', 'admin', 'tok-d', 'h1', 'd@x'),
+      (2, 'Alina', 'editor', 'tok-a', NULL, NULL), (4, 'Toyesh', 'editor', 'tok-t', 'h4', 't@x');
+    INSERT INTO board_angles (id, name, created_by) VALUES (5, 'Fun', 1), (9, 'Cringe', 2);
+    INSERT INTO board_tactics (id, level, name) VALUES (3, 'TOFU', 'Green screen');
+    INSERT INTO board_picks (user_id, tab, who) VALUES (1, 'status', 'me'), (2, 'ideas', 'all');
+    INSERT INTO brand_profiles (rowid, key, status) VALUES (7, 'acct:a', 'done'), (8, 'acct:b', 'pending');
+    INSERT INTO daily_downloads (day, downloads) VALUES ('2026-10-30', 40), ('2026-10-31', 55);
+    INSERT INTO precedents (id, kind, value, source) VALUES (3, 'hook', 'POV', 'team'), (7, 'sound', 'original', 'team');
+    CREATE INDEX precedents_kind ON precedents (kind);
+    INSERT INTO social_account_picks (user_id, pick) VALUES (2, 'all');
+    INSERT INTO radar_items (id, url) VALUES (11, 'https://a'), (12, 'https://b');
+    INSERT INTO productions (id, title, kind) VALUES (21, 'One', 'video');
+    INSERT INTO settings (key, value) VALUES ('brand_end_clip', '{"on":true}'), ('paid_measurement', '{"on":false}'),
+      ('layout:1:core', '["a"]'), ('r16:seen:2', '{"day":"2026-11-02"}'), ('last_seen:1', '2026-11-02T10:00:00Z'),
+      ('layout:99:core', '["gone"]'), ('last_backup_day', '2026-11-02');`);
+  return old;
+}
+
+test('a database shaped like 3 Nov 2026: same rows and ids, brand_id everywhere, per-brand keys, members, settings', () => {
+  const old = oldDatabase(path.join(dir, 'old.db'));
+  const before = mig.rowCounts(old);
+  const backups = path.join(dir, 'backups');
+  const lines = [];
+  const r = mig.migrateBrands(old, { backupDir: backups, log: (...a) => lines.push(a.join(' ')) });
+  assert.equal(r.ran, true);
+  assert.ok(r.backup && fs.existsSync(r.backup) && /engine-before-brands-/.test(r.backup), 'a backup first');
+  assert.equal(new DatabaseSync(r.backup).prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'brands'`).get().n, 0, 'the backup is the database before');
+  assert.ok(lines.some(l => /63 brand tables, 0 rows without a brand/.test(l)), lines.join('\n'));
+
+  const after = mig.rowCounts(old);
+  for (const t of Object.keys(before)) assert.equal(after[t], before[t], `rows of ${t}`);
+  const ids = (t, col = 'id') => old.prepare(`SELECT ${col} AS v FROM ${t} ORDER BY 1`).all().map(x => x.v);
+  assert.deepEqual(ids('users'), [1, 2, 4]);
+  assert.deepEqual({ ...old.prepare('SELECT name, api_token, password_hash, email FROM users WHERE id = 4').get() },
+    { name: 'Toyesh', api_token: 'tok-t', password_hash: 'h4', email: 't@x' });
+  assert.deepEqual(ids('board_angles'), [5, 9]);
+  assert.deepEqual(ids('precedents'), [3, 7]);
+  assert.deepEqual(ids('brand_profiles', 'rowid'), [7, 8]);
+  assert.deepEqual(ids('board_picks', 'user_id'), [1, 2]);
+  assert.deepEqual(ids('radar_items'), [11, 12]);
+
+  const c = mig.check(old);
+  assert.deepEqual({ tables: c.tables, nulls: c.nulls, noColumn: c.noColumn }, { tables: 63, nulls: 0, noColumn: [] });
+  for (const t of brand.SCOPED_TABLES) {
+    assert.ok(old.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?`).get(mig.indexName(t)), `index on ${t}`);
+    assert.ok(old.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?`).get(mig.triggerName(t)), `trigger on ${t}`);
+  }
+  assert.ok(old.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'precedents_kind'`).get(), 'an index of a rebuilt table is made again');
+  assert.equal(old.prepare('SELECT COUNT(*) AS n FROM productions WHERE brand_id = 1').get().n, 1);
+  assert.deepEqual(old.prepare('PRAGMA integrity_check').all().map(x => x.integrity_check), ['ok']);
+
+  // The people: FeedMe members with their Shortcut tokens; the name is no longer unique.
+  assert.deepEqual(old.prepare('SELECT user_id, brand_id, role, api_token FROM memberships ORDER BY user_id').all().map(x => ({ ...x })), [
+    { user_id: 1, brand_id: 1, role: 'owner', api_token: 'tok-d' }, { user_id: 2, brand_id: 1, role: 'editor', api_token: 'tok-a' },
+    { user_id: 4, brand_id: 1, role: 'editor', api_token: 'tok-t' }]);
+  old.prepare(`INSERT INTO users (name, role, api_token) VALUES ('Alina', 'editor', 'tok-a2')`).run();
+
+  // Settings: the brand's and the people's keys copied (a person who is gone is left out); the old rows stay.
+  assert.deepEqual(old.prepare('SELECT brand_id, key, value FROM brand_settings ORDER BY key').all().map(x => ({ ...x })), [
+    { brand_id: 1, key: 'brand_end_clip', value: '{"on":true}' }, { brand_id: 1, key: 'paid_measurement', value: '{"on":false}' }]);
+  assert.deepEqual(old.prepare('SELECT user_id, brand_id, key FROM user_settings ORDER BY user_id, key').all().map(x => ({ ...x })), [
+    { user_id: 1, brand_id: 1, key: 'last_seen' }, { user_id: 1, brand_id: 1, key: 'layout:core' }, { user_id: 2, brand_id: 1, key: 'r16:seen' }]);
+  assert.equal(old.prepare('SELECT COUNT(*) AS n FROM settings').get().n, 7);
+
+  // The keys are per brand now: a second brand may reuse FeedMe's names, days and picks, one brand may not repeat them.
+  old.exec(`INSERT INTO brands (id, slug, name) VALUES (2, 'other', 'Other')`);
+  const n = (sql, ...p) => Number(old.prepare(sql).run(...p).changes);
+  assert.equal(n(`INSERT OR IGNORE INTO board_angles (name) VALUES ('fun')`), 0, 'same brand, same name (any case): ignored');
+  assert.equal(n(`INSERT INTO board_angles (name, brand_id) VALUES ('Fun', 2)`), 1);
+  assert.equal(n(`INSERT INTO board_tactics (level, name, brand_id) VALUES ('TOFU', 'Green screen', 2)`), 1);
+  assert.equal(n(`INSERT INTO precedents (kind, value, source, brand_id) VALUES ('hook', 'POV', 'team', 2)`), 1);
+  assert.throws(() => old.prepare(`INSERT INTO precedents (kind, value, source) VALUES ('hook', 'POV', 'team')`).run(), /UNIQUE/);
+  assert.equal(n(`INSERT INTO daily_downloads (day, downloads, brand_id) VALUES ('2026-10-31', 3, 2)`), 1);
+  assert.equal(n(`INSERT INTO board_picks (user_id, tab, brand_id) VALUES (1, 'x', 2)`), 1);
+  assert.equal(n(`INSERT INTO social_account_picks (user_id, pick, brand_id) VALUES (2, 'none', 2)`), 1);
+  assert.equal(n(`INSERT INTO brand_profiles (key, status, brand_id) VALUES ('acct:a', 'pending', 2)`), 1);
+  // Today's code names no brand: its upserts land on FeedMe's row, as before.
+  old.prepare(`INSERT INTO daily_downloads (day, downloads) VALUES ('2026-10-31', 60) ON CONFLICT(brand_id, day) DO UPDATE SET downloads = excluded.downloads`).run();
+  assert.deepEqual(old.prepare(`SELECT brand_id, downloads FROM daily_downloads WHERE day = '2026-10-31' ORDER BY brand_id`).all().map(x => ({ ...x })),
+    [{ brand_id: 1, downloads: 60 }, { brand_id: 2, downloads: 3 }]);
+  old.prepare(`INSERT INTO board_picks (user_id, tab, who) VALUES (1, 'ideas', 'all') ON CONFLICT (user_id, brand_id) DO UPDATE SET tab = excluded.tab`).run();
+  assert.equal(old.prepare('SELECT tab FROM board_picks WHERE user_id = 1 AND brand_id = 1').get().tab, 'ideas');
+  const rid = Number(old.prepare(`INSERT INTO radar_items (url) VALUES ('https://c')`).run().lastInsertRowid);
+  assert.equal(old.prepare('SELECT brand_id FROM radar_items WHERE id = ?').get(rid).brand_id, 1, 'the trigger fills the brand');
+
+  // A second start: nothing to do, no backup, nothing changed; a person added later is not made a FeedMe member here.
+  old.prepare(`INSERT INTO users (id, name, role, api_token) VALUES (9, 'Guest', 'editor', 'tok-g')`).run();
+  const counts = mig.rowCounts(old), files = fs.readdirSync(backups).length;
+  const again = mig.migrateBrands(old, { backupDir: backups, log: quiet });
+  assert.equal(again.ran, false);
+  assert.deepEqual(again.steps, []);
+  assert.equal(fs.readdirSync(backups).length, files);
+  assert.deepEqual(mig.rowCounts(old), counts);
+  assert.equal(old.prepare('SELECT COUNT(*) AS n FROM memberships WHERE user_id = 9').get().n, 0);
+  old.close();
+});
+
+test('a table that does not look as expected stops the rebuild before anything changes', () => {
+  const r = mig.REBUILDS.find(x => x.table === 'daily_downloads');
+  assert.throws(() => mig.rebuiltSql('CREATE TABLE daily_downloads (id INTEGER PRIMARY KEY, day TEXT UNIQUE)', r, 'x'), /does not look as expected/);
+  assert.match(mig.rebuiltSql('CREATE TABLE daily_downloads (day TEXT PRIMARY KEY, downloads INTEGER, brand_id INTEGER REFERENCES brands(id))', r, 'x'),
+    /^CREATE TABLE "x" \(day TEXT NOT NULL, downloads INTEGER, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands\(id\), PRIMARY KEY \(brand_id, day\)\)$/);
+});
+
+test('a failed rebuild is rolled back: the table keeps its rows and its old key', () => {
+  const old = oldDatabase(path.join(dir, 'broken.db'));
+  // A second Fun in another case cannot exist under the old key; force a duplicate the new key refuses, by hand.
+  old.exec(`DROP TABLE board_angles; CREATE TABLE board_angles (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, created_by INTEGER,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP); INSERT INTO board_angles (id, name) VALUES (1, 'Fun');`);
+  const bad = { table: 'board_angles', old: ['name'], key: ['brand_id', 'name'], edits: [[/\bname TEXT NOT NULL UNIQUE COLLATE NOCASE/i, 'name TEXT NOT NULL CHECK (name != \'Fun\')']] };
+  assert.throws(() => mig.migrateBrands(old, { log: quiet, rebuilds: [bad] }), /CHECK/);
+  assert.equal(old.prepare('SELECT COUNT(*) AS n FROM board_angles').get().n, 1);
+  assert.ok(mig.pending(old).includes('key of board_angles'), 'still to do on the next start');
+  old.close();
+});

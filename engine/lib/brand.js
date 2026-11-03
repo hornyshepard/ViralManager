@@ -1,0 +1,136 @@
+// Brands (.claude/board/PLAN-CONTURI-BRANDURI.md, section 2): every table the engine makes, in one class.
+//   B   belongs to a brand: gets brand_id (lib/brand-migrate.js), and later every query on it names brand_id.
+//   PB  a person's preference inside one brand: gets brand_id too.
+//   P   belongs to a person, whatever the brand.
+//   G   global or machine, shared by all brands.
+//   ACCOUNT  the accounts layer itself (brands, who is in which, invitations, settings per brand and per person).
+// A table made in lib/, routes/ or server.js and missing here fails test/brand-migrate.test.js.
+// No database import here: lib/db.js and lib/brand-migrate.js both read these lists.
+
+// FeedMe, the first brand. Every row made before brands existed belongs to it.
+export const FEEDME_BRAND_ID = 1;
+
+// One table per line, so stages that add a table touch one line each.
+export const BRAND_TABLES = [
+  // lib/db.js
+  'tiktok_accounts',
+  'brand_rules',
+  'brand_versions',
+  'radar_items',
+  'tension_runs',
+  'tensions',
+  'sprints',
+  'test_rules',
+  'concepts',
+  'campaign_lines',
+  'panel_members',
+  'panel_rounds',
+  'gate_votes',
+  'assets',
+  'variants',
+  'metric_snapshots',
+  'decisions',
+  'drops',          // drops.slug stays unique across brands: it is a public address (/d/<slug>)
+  'reservations',
+  // other modules
+  'account_days',
+  'ad_launches',
+  'ad_suggestions',
+  'adapt_files',
+  'adapt_messages',
+  'board_angles',   // UNIQUE (brand_id, name)
+  'board_tactics',  // UNIQUE (brand_id, level, name)
+  'board_batches',
+  'board_days',
+  'board_units',
+  'brand_profiles', // PRIMARY KEY (brand_id, key)
+  'brand_comparisons',
+  'brand_proposals',
+  'campaigns',
+  'campaign_steps',
+  'content_worked',
+  'character_swaps',
+  'daily_downloads', // PRIMARY KEY (brand_id, day)
+  'demo_videos',
+  'footage',
+  'generations',    // brand_id NULL will be allowed for machine work once the trigger refuses (stage 8)
+  'library_pins',
+  'manual_posts',
+  'method_manifests',
+  'method_qa',
+  'method_recipes',
+  'method_steps',
+  'overrides',
+  'paid_ad_days',
+  'paid_choices',
+  'picture_jobs',
+  'precedents',     // UNIQUE (brand_id, kind, value)
+  'precedent_evidence',
+  'piece_results',
+  'productions',
+  'remix_sets',
+  'skill_tests',
+  'skill_test_items',
+  'skill_test_votes',
+  'social_accounts', // the unique (platform, handle) stays global: one handle, one brand
+  'spent_builds',
+  'taste_reasons',
+];
+
+export const PERSON_BRAND_TABLES = [
+  'board_picks',          // PRIMARY KEY (user_id, brand_id)
+  'social_account_picks', // PRIMARY KEY (user_id, brand_id)
+];
+
+export const PERSON_TABLES = [
+  'users',
+];
+
+export const GLOBAL_TABLES = [
+  'kb_notes',        // the ADC knowledge base
+  'library_imports', // the shared Ads library
+  'text_checks',     // a cache keyed by a hash of the text
+  'settings',        // machine keys; brand and person keys are copied to brand_settings and user_settings
+];
+
+export const ACCOUNT_TABLES = [
+  'brands',
+  'memberships',
+  'invitations',
+  'brand_settings',
+  'user_settings',
+];
+
+// Tables made by the evaluation scripts in scripts/kb-eval/, not by the app.
+export const SCRIPT_TABLES = ['kb_eval_cache', 'kb_notes_en', 'kb_vectors'];
+
+// Every table that gets brand_id (B and PB).
+export const SCOPED_TABLES = [...BRAND_TABLES, ...PERSON_BRAND_TABLES];
+
+export const CLASS_OF = Object.fromEntries([
+  ...BRAND_TABLES.map(t => [t, 'B']),
+  ...PERSON_BRAND_TABLES.map(t => [t, 'PB']),
+  ...PERSON_TABLES.map(t => [t, 'P']),
+  ...GLOBAL_TABLES.map(t => [t, 'G']),
+  ...ACCOUNT_TABLES.map(t => [t, 'ACCOUNT']),
+  ...SCRIPT_TABLES.map(t => [t, 'SCRIPT']),
+]);
+
+// The roles a person can have in a brand (decision of 3 Nov 2026: no fourth role; money and people stay with the owner).
+export const ROLES = ['owner', 'editor', 'viewer'];
+
+// The keys of `settings` that belong to a brand, copied to brand_settings (brand 1) under the same name.
+export const BRAND_SETTING_KEYS = ['brand_end_clip', 'paid_measurement'];
+
+// The keys of `settings` that belong to a person, copied to user_settings (brand 1) without the person's id:
+// layout:<uid>:<space> (routes/dashboards.js) → layout:<space>; r16:seen:<uid> (lib/r16-data.js) → r16:seen;
+// last_seen:<uid> (routes/core.js, /hub) → last_seen.
+export const PERSON_SETTING_KEYS = [
+  { re: /^layout:(\d+):(.+)$/, key: m => `layout:${m[2]}` },
+  { re: /^r16:seen:(\d+)$/, key: () => 'r16:seen' },
+  { re: /^last_seen:(\d+)$/, key: () => 'last_seen' },
+];
+
+// The machine's own keys, which stay in settings only.
+export const MACHINE_SETTING_KEYS = ['last_metrics_pull', 'last_metrics_error', 'last_tensions_week', 'last_kb_sync',
+  'kb_commit', 'kb_error', 'kb_last_sync', 'last_backup_day', 'backup'];

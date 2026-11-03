@@ -11,9 +11,10 @@ import * as claude from './claude.js';
 import * as jobs from './jobs.js';
 import { toolStatus } from './videopack.js';
 
+// One profile per studied account and per brand (brand_id, lib/brand-migrate.js rebuilds an older table at start).
 db.exec(`CREATE TABLE IF NOT EXISTS brand_profiles (
-  key TEXT PRIMARY KEY, status TEXT NOT NULL, error TEXT, profile TEXT, item_ids TEXT NOT NULL DEFAULT '[]', mode TEXT,
-  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  key TEXT NOT NULL, status TEXT NOT NULL, error TEXT, profile TEXT, item_ids TEXT NOT NULL DEFAULT '[]', mode TEXT,
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), PRIMARY KEY (brand_id, key)
 )`);
 db.exec(`CREATE TABLE IF NOT EXISTS brand_comparisons (
   id INTEGER PRIMARY KEY, keys TEXT NOT NULL, status TEXT NOT NULL, error TEXT, result TEXT, mode TEXT,
@@ -109,7 +110,7 @@ function videoBrief(r, item) {
 export function startProfile(key) {
   const a = account(key);
   if (!a?.rows.length) throw new Error('No analysed videos for this account yet.');
-  run(`INSERT INTO brand_profiles (key, status, item_ids) VALUES (?, 'pending', ?) ON CONFLICT(key) DO UPDATE SET status = 'pending', error = NULL`, key, JSON.stringify(a.rows.map(r => r.id)));
+  run(`INSERT INTO brand_profiles (key, status, item_ids) VALUES (?, 'pending', ?) ON CONFLICT(brand_id, key) DO UPDATE SET status = 'pending', error = NULL`, key, JSON.stringify(a.rows.map(r => r.id)));
   return jobs.spawn(writeProfile(key));
 }
 

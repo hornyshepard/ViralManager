@@ -26,10 +26,11 @@ export const SPACES = {
   atlas: { name: 'Atlas', q: 'Where does it all sit?', color: '#421DFC', spectrum: true },
 };
 
-// Every table, in the space whose question it answers (the plan, §1.3). Hub holds the people, the settings and the
+// Every table, in the space whose question it answers (the plan, §1.3). Hub holds the people, the brands, the settings and the
 // machine's own logs (generations is the log of every Claude call, whatever it was for).
 const BY_SPACE = {
-  hub: ['users', 'settings', 'generations', 'spent_builds', 'text_checks', 'demo_videos', 'board_picks'],
+  hub: ['users', 'settings', 'generations', 'spent_builds', 'text_checks', 'demo_videos', 'board_picks',
+    'brands', 'memberships', 'invitations', 'brand_settings', 'user_settings'],
   core: ['brand_rules', 'brand_proposals', 'brand_versions', 'precedents', 'precedent_evidence', 'kb_notes', 'taste_reasons', 'overrides'],
   lens: ['radar_items', 'tensions', 'tension_runs', 'brand_comparisons', 'brand_profiles', 'library_pins', 'library_imports'],
   studio: ['board_units', 'board_batches', 'board_angles', 'board_tactics', 'board_days', 'adapt_messages', 'adapt_files', 'remix_sets',

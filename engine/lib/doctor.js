@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { config, DATA_DIR, UPLOAD_DIR } from './config.js';
-import { all } from './db.js';
+import { db, all } from './db.js';
+import * as brandMigrate from './brand-migrate.js';
 import { bin, toolStatus, MODEL, PACK_DIR } from './videopack.js';
 import * as carousel from './carousel.js';
 import * as production from './production.js';
@@ -212,6 +213,19 @@ function security() {
   return items;
 }
 
+// Brands, stage S1 (lib/brand-migrate.js): every brand table has brand_id, and no row is left without a brand.
+function brands() {
+  const c = brandMigrate.check(db);
+  const todo = brandMigrate.pending(db);
+  const bad = c.nulls || c.noColumn.length;
+  return [
+    item(bad ? 'bad' : 'ok', 'Rows without a brand', `${c.nulls} in ${c.tables} brand tables${c.withNulls.length ? ` (${c.withNulls.join(', ')})` : ''}${c.noColumn.length ? ` · without brand_id: ${c.noColumn.join(', ')}` : ''}`,
+      'Restart the engine: the brands migration runs at start (a backup is made first).'),
+    item(todo.length ? 'warn' : 'ok', 'Brands migration', todo.length ? `${todo.length} step${todo.length === 1 ? '' : 's'} left: ${todo.slice(0, 4).join(', ')}` : 'done',
+      'Restart the engine: the brands migration runs at start.'),
+  ];
+}
+
 function knowledge() {
   const st = kb.status();
   const fallback = st.lang !== kb.KB_LANG;
@@ -232,6 +246,7 @@ export async function report() {
       { title: 'Hypit (paid videos)', items: hypit() },
       { title: 'Data', items: data() },
       { title: 'Logins and secrets', items: security() },
+      { title: 'Brands', items: brands() },
       { title: 'Knowledge base', items: knowledge() },
       { title: 'Environment (names only, never values)', items: env() },
     ],

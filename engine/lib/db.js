@@ -2,14 +2,16 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './config.js';
+import { createAccountTables } from './brand-migrate.js';
 
 // Litestream (system/CLOUDFLARE.md, "Data") briefly locks the database while it syncs: a query waits up to 5 s for it.
 export const db = new DatabaseSync(path.join(DATA_DIR, 'engine.db'), { timeout: 5000 });
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
+// users.name is not unique: two people with one name can work in two brands (lib/brand-migrate.js rebuilds an older table).
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, role TEXT NOT NULL, api_token TEXT NOT NULL UNIQUE
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, api_token TEXT NOT NULL UNIQUE
 );
 CREATE TABLE IF NOT EXISTS tiktok_accounts (
   id INTEGER PRIMARY KEY, mode TEXT NOT NULL, open_id TEXT, display_name TEXT, avatar_url TEXT,
@@ -99,6 +101,10 @@ CREATE TABLE IF NOT EXISTS reservations (
   utm TEXT, consent_at TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, UNIQUE (drop_id, email)
 );
 `);
+
+// Brands, people's places in them, invitations and settings per brand and per person (lib/brand-migrate.js): made here,
+// before any module's tables, so a brand table can point at brands(id). The rest of the migration runs at engine start.
+createAccountTables(db);
 
 // Migrations for databases created before a column existed.
 export function addColumn(table, column, type) {
