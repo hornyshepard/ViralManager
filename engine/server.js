@@ -2,8 +2,9 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
-import { ROOT, config, modes, redirectUri } from './lib/config.js';
-import { one } from './lib/db.js';
+import { ROOT, config, modes, redirectUri, DATA_DIR } from './lib/config.js';
+import { db, one } from './lib/db.js';
+import { migrateBrands } from './lib/brand-migrate.js';
 import { sessionMiddleware, sharedPasswordOn } from './lib/auth.js';
 import { sealStoredTokens } from './lib/tiktok.js';
 import { compression } from './lib/compress.js';
@@ -53,6 +54,9 @@ export function immutableWhenVersioned(res, file, stat) {
 }
 
 export function createApp() {
+  // Brands, stage S1 (lib/brand-migrate.js). Here because every module above has made its tables by now (the imports
+  // run first), and before the app answers anything. A second call finds nothing to do.
+  migrateBrands(db, { backupDir: path.join(DATA_DIR, 'backups') });
   const app = express();
   app.disable('x-powered-by');
   // Behind Caddy (or ngrok on the Mac) the client's address comes from X-Forwarded-For, which only a trusted proxy may set.
