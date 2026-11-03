@@ -1,5 +1,5 @@
 // Signal, round 16 (2 Nov 2026): did it work. Posts measured (an honest zero today), the numbers to type tonight, what
-// went out against each account's daily target, downloads toward 1,500 by 31 Oct, the sprint loop, what we learned.
+// went out against each account's daily target, downloads toward 1,500 by 31 Oct. Sprints and Learnings left on 2 Nov.
 // Data: VETTO_DATA (the 31 Oct snapshot) plus what the team types on this page, kept per space in ctx.state
 // (localStorage vetto-r16-state-signal) under the REAL date it was typed on (not the snapshot's), and always named as
 // "typed here", never mixed into the engine's numbers. Nothing is invented: a zero is said as zero, an unknown as unknown.
@@ -18,9 +18,6 @@
   const postDays = [...new Set(D.postedOn || [])].sort();
   // paid ads show only when the snapshot says they are on (it does not today)
   const PAID = !!(D.paid && D.paid.on);
-  // the sprint loop, in the words of the strategy proposal ("analyse the results every 3 days: analyse, adapt, change, create, scale")
-  const LOOP = [['measure', 'Analyse', 'Read the last three days'], ['adapt', 'Adapt', 'Change what did not land'], ['decide', 'Change', 'One part at a time'], ['make', 'Create', 'The next batch'], ['boost', 'Scale', 'Money only on winners']];
-  const loopFrom = (D.proposals || []).find((p) => /every 3 days/i.test(p.text));
 
   // ---------- tonight: what the team types on this page ----------
   // { nights: { 'YYYY-MM-DD': { posted: {accId: n}, views: {accId: n}, downloads: n|null, at } }, worked: bool }
@@ -87,16 +84,6 @@
     .sig-tests { list-style: none; margin: 0; padding: 0; } .sig-tests li { display: flex; align-items: baseline; gap: 12px; padding: 11px 0; border-top: 1px solid rgba(28,26,27,.07); }
     .sig-tests li:first-child { border-top: 0; } .sig-tests b { font: 300 30px/1 var(--display); min-width: 54px; } .sig-tests span { font: 500 15px var(--sans); } .sig-tests small { margin-left: auto; color: var(--mute); font: 400 13px var(--sans); }
     .sig-check li { cursor: pointer; }
-    .sig-split { grid-template-columns: repeat(4, 1fr); }
-    /* the sprint loop: five steps share the row (no fixed 220px), the badge sits in the step's corner so no line runs
-       under it, and the canvas is only as tall as the steps, so the four figures follow without a gap */
-    .sig-loop .b-canvas { flex: none; min-height: 0; margin: 4px -26px 0; padding: 22px 26px; border-radius: 0; }
-    .sig-loop .b-step { flex: 1 1 0; width: auto; min-width: 0; height: auto; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; }
-    .sig-loop .b-step .b-grow { width: 100%; }
-    .sig-loop .b-step small { white-space: normal; }
-    .sig-loop .b-now, .sig-loop .b-zz, .sig-loop .b-ok { position: absolute; top: 14px; right: 14px; }
-    .sig-loop .b-link { padding: 0 4px; gap: 0; } .sig-loop .b-link > i { display: none; }
-    .sig-loop .r5-split { margin-top: 18px; }
     .sig-byday .sig-dl { margin-top: 10px; } .sig-byday .sig-dl input { max-width: 110px; } .sig-byday .sig-dl .b-pill { margin-left: 0; }
   `);
 
@@ -152,7 +139,7 @@
             ['Link each post to its unit', measured > 0 && measured >= posted], ['Say what worked, if anything did', !!s.worked]] }); },
       mount: (el, ctx) => { const lis = el.querySelectorAll('li');
         lis.forEach((li, i) => (li.onclick = () => { if (i < 3) return ctx.go('tonight'); if (i === 3) return ctx.go('funnel');
-          const s = st(ctx); s.worked = !s.worked; ctx.save(); ctx.rerender(); ctx.toast(s.worked ? 'Noted: something worked tonight. Say which under Learnings.' : 'Unticked.', [{ label: 'Undo', run: () => { s.worked = !s.worked; ctx.save(); ctx.rerender(); } }]); })); } },
+          const s = st(ctx); s.worked = !s.worked; ctx.save(); ctx.rerender(); ctx.toast(s.worked ? 'Noted: something worked tonight. Say which in the chat.' : 'Unticked.', [{ label: 'Undo', run: () => { s.worked = !s.worked; ctx.save(); ctx.rerender(); } }]); })); } },
 
     // ---------- Posted ----------
     week: { title: 'Posted', sub: (ctx) => `${(ctx.state.span || 7) === 14 ? 'Two weeks' : 'Seven days'} to ${fmt(asOf)}${isSnap ? '' : ', the snapshot'}`, w: 7, h: 4,
@@ -200,24 +187,6 @@
           + `<p class="sig-note">${t.downloads != null ? `<b>${num(t.downloads)} typed here today</b>, not yet in the engine.` : 'Typed here, on this page only.'}</p>`; },
       mount: (el, ctx) => { el.querySelector('.sig-dl').onsubmit = (e) => { e.preventDefault(); saveDownloads(ctx, el); }; } },
 
-    // ---------- Sprints ----------
-    loop: { title: 'The sprint loop', sub: 'Every three days', cls: 'sig-loop', w: 12, h: 4,
-      render: () => T.flow(LOOP.map(([g, t, s], i) => [g, t, i === 0 && !measured ? 'Waits: 0 measured' : s, i === 0 ? 'now' : 'sleep']))
-        + `<div class="r5-split sig-split">${[['Sprints', TB.sprints || 0], ['Test rules', TB.test_rules || 0], ['Skill tests', TB.skill_tests || 0], ['Votes on test items', TB.skill_test_votes || 0]].map(([l, v]) => `<div><small>${esc(l)}</small>${count(v)}</div>`).join('')}</div>`
-        + `<p class="sig-note">${loopFrom ? `From the brain: “${esc(loopFrom.section)}”, still a proposal in Core. ` : ''}Counts from the engine; ${num(TB.skill_test_items || 0)} test items in all.</p>` },
-
-    // ---------- Learnings ----------
-    noticed: { title: 'Vetto noticed', head: false, w: 4, h: 5,
-      render: () => { const text = !posted ? 'Nothing is posted yet, so there is nothing to read.'
-          : postDays.length === 1 ? `All ${num(posted)} posts went out on one day, ${fmt(postDays[0])}. Spread them across days to read what worked.`
-          : `${num(posted)} posts went out on ${num(postDays.length)} days. ${measured ? `${num(measured)} have numbers.` : 'None has numbers yet.'}`;
-        return T.insight({ glyph: 'measure', title: 'Vetto noticed', small: 'From the posting days', text, split: [['Posted', posted], ['Measured', measured], ['Worked', TB.content_worked || 0]] }); } },
-    worked: { title: 'What worked', sub: 'Posted pieces with a result', w: 4, h: 5,
-      render: () => T.ring(posted ? (TB.piece_results || 0) / posted : 0, { line: TB.piece_results ? `${num(TB.piece_results)} of ${num(posted)} posted pieces have a result.` : `None of the ${num(posted)} posted pieces has a result yet. Marking one “it worked” starts a campaign in Stage.`,
-        center: TB.content_worked || 0, centerSmall: 'marked “it worked”' }) },
-    precedents: { title: 'Precedents', head: false, w: 4, h: 5,
-      render: () => T.insight({ glyph: 'keep', title: 'Precedents', small: 'Not rules: what a test showed once', text: `${num(TB.precedents || 0)} precedents hold ${num(TB.precedent_evidence || 0)} pieces of evidence. ${TB.piece_results ? '' : 'None of them comes from a measured post yet.'}`,
-        split: [['Precedents', TB.precedents || 0], ['Evidence', TB.precedent_evidence || 0], ['From posts', TB.piece_results || 0]] }) },
   };
 
   // paid ads: only when they are on (never today), from the snapshot's own numbers
@@ -227,7 +196,7 @@
   R16.space('signal', {
     line: 'Stop counting posts. Start counting ideas.',
     fact: () => (measured ? `${num(measured)} of ${num(posted)} posted pieces are measured.` : `0 of ${num(posted)} posted pieces are measured, so the ${num(goal)} goal cannot be read.`),
-    // the real app's Signal tabs (engine/lib/html.js, 2 Nov): Posted, Numbers, Downloads (+ Paid ads when on); Sprints and Learnings left the tabs and stay on Overview
+    // the real app's Signal tabs (engine/lib/html.js, 2 Nov): Posted, Numbers, Downloads (+ Paid ads when on); Sprints and Learnings are gone from Signal (Dumitru dropped sprints, 2 Nov)
     // Posted = what went out; Numbers = tonight's numbers in one go plus what is measured; Downloads = one number a day
     tabs: [['Posted', ['week', 'targets']], ['Numbers', ['hero', 'kpis', 'tonight', 'routine', 'funnel', 'engine', 'nights']], ['Downloads', ['gauge', 'pace', 'byday']],
       ...(PAID ? [['Paid ads', ['paid']]] : [])],
@@ -237,8 +206,6 @@
       { id: 'posted', title: 'Posted', line: 'What went out, against what each account aims for.', blocks: ['week', 'targets'] },
       { id: 'numbers', title: 'Numbers', line: 'Where the measuring stops, and what the engine holds.', blocks: ['funnel', 'engine', 'nights'] },
       { id: 'downloads', title: 'Downloads', line: `${num(goal)} by ${fmt(goalDay)}, read as it is.`, blocks: ['gauge', 'pace', 'byday'] },
-      { id: 'sprints', title: 'Sprints', line: 'Analyse, adapt, change, create, scale.', blocks: ['loop'] },
-      { id: 'learnings', title: 'Learnings', line: 'What a measured post taught us. Precedents, not rules.', blocks: ['noticed', 'worked', 'precedents'] },
       ...(PAID ? [{ id: 'paid', title: 'Paid ads', line: 'Money only on winners.', blocks: ['paid'] }] : []),
     ],
     figures: () => [['Posts measured', measured, `of ${num(posted)} posted`], ['Downloads', downloads == null ? '—' : downloads, `${downloads == null ? 'not typed yet · ' : ''}goal ${num(goal)} by ${fmt(goalDay)}`],
@@ -247,12 +214,10 @@
       return [['idle', measured ? `${num(measured)} posts measured` : `0 of ${num(posted)} posts measured`],
         ['searching', t.any ? `Reading tonight: ${num(t.posted)} posted, ${num(t.views)} views` : `Waiting for tonight's numbers on ${num(ACC.length)} accounts`],
         ['speaking', downloads == null ? `The ${num(goal)} goal cannot be read without downloads` : `${num(Math.max(0, goal - downloads))} downloads to go`]]; },
-    suggest: ['What do I type tonight?', 'Are we on track for 1,500?', 'What worked?'],
+    suggest: ['What do I type tonight?', 'Are we on track for 1,500?'],
     ask: [[/tonight|type|number|enter/i, 'Tonight’s numbers', 'Posted, views per account, and the downloads from FeedMe.', { label: 'Type them', block: 'tonight' }],
       [/1,?500|goal|download|track/i, 'The goal', downloads == null ? 'Downloads are not typed yet, so the goal cannot be read.' : `${num(downloads)} of ${num(goal)}.`, { label: 'Open Downloads', tab: 'Downloads' }],
-      [/work|learn|winner/i, 'What worked', 'Nothing is marked as worked yet. A measured post comes first.', { label: 'Open Learnings', tab: 'Learnings' }],
-      [/post|account|target/i, 'Posted', `${num(posted)} posts against ${num(target)} a day.`, { label: 'Show it', block: 'week' }],
-      [/sprint|loop|test/i, 'Sprints', 'Every three days: analyse, adapt, change, create, scale.', { label: 'Open Sprints', tab: 'Sprints' }]],
+      [/post|account|target/i, 'Posted', `${num(posted)} posts against ${num(target)} a day.`, { label: 'Show it', block: 'week' }]],
     blocks,
   });
 })();

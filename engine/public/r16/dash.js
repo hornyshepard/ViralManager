@@ -190,10 +190,10 @@
   const pill = (label, { solid = false, ic = '', attrs = '' } = {}) => `<button class="b-pill ${solid ? 'solid' : ''}" ${attrs}>${ic ? svg(ic) : ''}${esc(label)}</button>`;
   const T = {
     pill,
-    // Hero (delivery cards): Full gradient head with big white words and the space drawing; moving fluid when alive.
+    // Hero (delivery cards): Full gradient head with big white words; moving fluid when alive. No drawing on it, still or alive (ARHITECTURA-REBRAND.md: "Hero: the space's slow fluid, no drawing on it").
     // o: { big, status, p (0..1), toLabel, tag, line, steps (5 by default) }. Block shell: 'flush', cls 'r5-hero'
     hero(o) { const n = o.steps || 5, p = Math.max(0, Math.min(1, o.p || 0));
-      return `<div class="r5-hero-top r16-hero-top"><div class="al-bg r16-fluid" aria-hidden="true"></div>${HERE === 'atlas' ? atlasMap() : ''}<p>${esc(o.big)}</p><img class="r5-hero-ink" src="${icon(HERE)}" alt=""></div>
+      return `<div class="r5-hero-top r16-hero-top"><div class="al-bg r16-fluid" aria-hidden="true"></div>${HERE === 'atlas' ? atlasMap() : ''}<p>${esc(o.big)}</p></div>
         <div class="r5-hero-body"><small>status</small><b>${esc(o.status)}</b><div class="r5-dots" style="--p:${p};--bs:${p > 0 ? 100 / p : 100}%;--seg:linear-gradient(90deg, ${Array.from({ length: n }, (_, i) => `${specAt(i / (n - 1))} ${(i / (n - 1)) * 100}%`).join(', ')})">${Array.from({ length: n }, (_, i) => `<i class="${p > 0 && i / (n - 1) <= p + 1e-9 ? 'on' : ''}" style="--c:${specAt(i / (n - 1))}"></i>`).join('')}<span></span></div>
         ${o.toLabel ? `<small>${esc(o.toLabel)}</small>` : ''}<div class="r5-to">${o.tag ? `<span class="r5-tag">${esc(o.tag)}</span>` : ''}<span>${esc(o.line || '')}</span></div></div>`; },
     // KPI group (Homa): one big cell and four small; cell = [label, value, progress 0..1, delta (optional), line (big only)].
