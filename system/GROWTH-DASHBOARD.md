@@ -34,6 +34,8 @@ Owner: Toyesh. Status: shaping the idea (no code yet). Each decision is dated; t
 17. Build order: (1) App Store Connect API pull, which removes the manual form; (2) PostHog pull per brand; (3) the Signal view: downloads against the target, TikTok posts on the same timeline, activated users, and when each source last updated; (4) FeedMe app changes (TikTok SDK and Pixel, the "where did you hear about us?" question, campaign links), alongside; (5) Google Play; (6) the client report.
 18. Work goes on the branch `toyesh`; a PR into `main` comes later.
 
+19. How we build it: one implementation plan (`docs/superpowers/plans/2026-11-04-growth-dashboard.md`), detailed for steps 1–3 and outlined for 4–6. It is a living document: when the work teaches us something, the plan changes first, then the code. Steps 1–3 run with subagent-driven development (a fresh agent per task, a review after each) in the session that made these decisions. Steps 4–6 get their detail when they start.
+
 ## What PostHog holds for FeedMe (read 4 Nov 2026)
 - Project "Default project" (EU), events from `posthog-ios`, `posthog-android` and `web`.
 - `Application Installed` (first open after install): iOS only, 99 people in September, 101 in October, 1 from 1 to 4 November.
@@ -43,7 +45,7 @@ Owner: Toyesh. Status: shaping the idea (no code yet). Each decision is dated; t
 - Gaps: no `Application Installed` on Android; checkout is not tracked on Android or the web under that name.
 
 ## Open questions
-None. The next step is the implementation plan.
+None. The plan is written; next is its review, then the build.
 
 ## Later: other clients
 To count downloads, Vetto needs read access to each client's App Store Connect (a user with the Sales role, or an API key for Sales and Trends reports). It goes on the client onboarding list.
