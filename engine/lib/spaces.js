@@ -34,11 +34,13 @@ const BY_SPACE = {
   core: ['brand_rules', 'brand_proposals', 'brand_versions', 'precedents', 'precedent_evidence', 'kb_notes', 'taste_reasons', 'overrides'],
   lens: ['radar_items', 'tensions', 'tension_runs', 'brand_comparisons', 'brand_profiles', 'library_pins', 'library_imports'],
   studio: ['board_units', 'board_batches', 'board_angles', 'board_tactics', 'board_days', 'adapt_messages', 'adapt_files', 'remix_sets',
-    'productions', 'concepts', 'character_swaps', 'footage', 'picture_jobs', 'method_manifests', 'method_qa', 'method_recipes', 'method_steps'],
+    'productions', 'concepts', 'character_swaps', 'footage', 'picture_jobs', 'method_manifests', 'method_qa', 'method_recipes', 'method_steps',
+    'hook_matrices', 'hook_choices'],
   signal: ['manual_posts', 'metric_snapshots', 'piece_results', 'content_worked', 'daily_downloads', 'account_days', 'sprints',
     'campaign_lines', 'variants', 'assets', 'gate_votes', 'panel_members', 'panel_rounds', 'test_rules', 'decisions', 'skill_tests',
     'skill_test_items', 'skill_test_votes', 'paid_ad_days', 'paid_choices'],
-  stage: ['campaigns', 'campaign_steps', 'ad_suggestions', 'ad_launches', 'drops', 'reservations'],
+  stage: ['campaigns', 'campaign_steps', 'ad_suggestions', 'ad_launches', 'drops', 'reservations', 'store_reads', 'store_audits', 'store_choices',
+    'boost_tests', 'boost_test_reads'],
   atlas: ['social_accounts', 'tiktok_accounts', 'social_account_picks'],
 };
 export const TABLE_SPACE = Object.fromEntries(Object.entries(BY_SPACE).flatMap(([s, ts]) => ts.map(t => [t, s])));

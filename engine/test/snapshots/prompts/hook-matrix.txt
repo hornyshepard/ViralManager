@@ -1,0 +1,217 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+Make a hook matrix for FeedMe's next TikTok ad with the ad-creative skill below: Segment → Motivation → Format → Hook, and every hook as three parts that never repeat each other (what you see in seconds 0-3, what you hear, what you read on screen).
+HOUSE RULES (they beat the skill):
+- Claim only the confirmed offer facts below. No price, delivery time, minimum order, end date or "up to".
+- You propose; Dumitru and Alina decide. Nothing is changed, posted or paid by you.
+- The skill is written for SaaS. Skip what does not fit a consumer food app in the Netherlands.
+CONFIRMED OFFER FACTS:
+- The sign-up voucher: €5, €10 or €15, depending on the ad. It appears as soon as someone creates an account in the app and can be activated at once. Each piece names only its own value, never "up to"; no minimum order or end date is claimed.
+- Group ordering: everyone in the group swipes, and the group gets one order.
+- Recommendations that adapt to you over time.
+- FeedMe is in the Netherlands.
+- Native TikTok look: TikTok's own text style, no brand fonts or colours, our own footage only (never third-party TV or a real person's chat).
+- At most one cell is a voucher test, and it names one value from the offer facts.
+
+PRODUCT MARKETING CONTEXT (read it first):
+# FeedMe
+
+
+THE BRIEF FROM THE TEAM:
+Next FMPT2 ad: group ordering.
+
+
+AUDIENCE SHEETS (guesses to test, low confidence):
+Audience context: Jane, 19, a student.
+
+
+OUR POSTS, most and least viewed (their words; what is on screen is not known):
+- FMPT2 · 1315 views · 57 likes · 4 shares · "Priorities"
+- FMPT2 · 5 views · 1 likes · 0 shares · "We asked the questions"
+
+
+=== SKILL: ad-creative ===
+Three parts per hook.
+
+Answer with JSON only:
+{"segments": [3 × {"name": "a first name and age", "who": "their situation", "motivation": "the pain, want or objection in their words", "source": "where it comes from above"}],
+ "formats": [3 × {"name": "the format", "how": "how it is shot"}],
+ "cells": [9 × {"segment": 0-2, "format": 0-2, "see": "the visual action in seconds 0-3", "hear": "the spoken line", "read": "the words on screen", "ad_text": "the ad text, 80 characters at most", "voucher": null or one of [5,10,15]}],
+ "hypotheses": ["up to 3 tests that can lose, each with the metric that decides"],
+ "note": "what this matrix rests on that is weak"}
+=== result ===
+{
+  "segments": [
+    {
+      "name": "Jane, 19",
+      "who": "student",
+      "motivation": "anything is fine",
+      "source": "sheet"
+    }
+  ],
+  "formats": [
+    {
+      "name": "POV text",
+      "how": "selfie"
+    },
+    {
+      "name": "Greenscreen",
+      "how": "cut-out"
+    }
+  ],
+  "cells": [
+    {
+      "segment": 0,
+      "format": 0,
+      "see": "phone buzzing",
+      "hear": "I said anything is fine.",
+      "read": "dinner chat",
+      "ad_text": "Everyone swipes, one order.",
+      "voucher": 10
+    },
+    {
+      "segment": 0,
+      "format": 1,
+      "see": "a poll",
+      "hear": "Zero votes.",
+      "read": "day 2",
+      "ad_text": "x",
+      "voucher": null
+    }
+  ],
+  "hypotheses": [
+    "A beats C on 6-second views"
+  ],
+  "note": "guesses"
+}
+=== demo result ===
+{
+  "segments": [
+    {
+      "name": "[demo] Jane",
+      "who": "[demo] who they are",
+      "motivation": "[demo] what moves them",
+      "source": "[demo] audience sheet"
+    },
+    {
+      "name": "[demo] Andrew",
+      "who": "[demo] who they are",
+      "motivation": "[demo] what moves them",
+      "source": "[demo] audience sheet"
+    },
+    {
+      "name": "[demo] Nico",
+      "who": "[demo] who they are",
+      "motivation": "[demo] what moves them",
+      "source": "[demo] audience sheet"
+    }
+  ],
+  "formats": [
+    {
+      "name": "[demo] POV text",
+      "how": "[demo] how it is shot"
+    },
+    {
+      "name": "[demo] Reaction + demo",
+      "how": "[demo] how it is shot"
+    },
+    {
+      "name": "[demo] Greenscreen",
+      "how": "[demo] how it is shot"
+    }
+  ],
+  "cells": [
+    {
+      "segment": 0,
+      "format": 0,
+      "see": "[demo] what you see in the first 3 seconds",
+      "hear": "[demo] the first words",
+      "read": "[demo] the words on screen",
+      "ad_text": "[demo] Everyone swipes, one order.",
+      "voucher": null
+    },
+    {
+      "segment": 0,
+      "format": 1,
+      "see": "[demo] what you see in the first 3 seconds",
+      "hear": "[demo] the first words",
+      "read": "[demo] the words on screen",
+      "ad_text": "[demo] Everyone swipes, one order.",
+      "voucher": null
+    },
+    {
+      "segment": 0,
+      "format": 2,
+      "see": "[demo] what you see in the first 3 seconds",
+      "hear": "[demo] the first words",
+      "read": "[demo] the words on screen",
+      "ad_text": "[demo] Everyone swipes, one order.",
+      "voucher": null
+    },
+    {
+      "segment": 1,
+      "format": 0,
+      "see": "[demo] what you see in the first 3 seconds",
+      "hear": "[demo] the first words",
+      "read": "[demo] the words on screen",
+      "ad_text": "[demo] Everyone swipes, one order.",
+      "voucher": null
+    },
+    {
+      "segment": 1,
+      "format": 1,
+      "see": "[demo] what you see in the first 3 seconds",
+      "hear": "[demo] the first words",
+      "read": "[demo] the words on screen",
+      "ad_text": "[demo] Everyone swipes, one order.",
+      "voucher": 10
+    },
+    {
+      "segment": 1,
+      "format": 2,
+      "see": "[demo] what you see in the first 3 seconds",
+      "hear": "[demo] the first words",
+      "read": "[demo] the words on screen",
+      "ad_text": "[demo] Everyone swipes, one order.",
+      "voucher": null
+    },
+    {
+      "segment": 2,
+      "format": 0,
+      "see": "[demo] what you see in the first 3 seconds",
+      "hear": "[demo] the first words",
+      "read": "[demo] the words on screen",
+      "ad_text": "[demo] Everyone swipes, one order.",
+      "voucher": null
+    },
+    {
+      "segment": 2,
+      "format": 1,
+      "see": "[demo] what you see in the first 3 seconds",
+      "hear": "[demo] the first words",
+      "read": "[demo] the words on screen",
+      "ad_text": "[demo] Everyone swipes, one order.",
+      "voucher": null
+    },
+    {
+      "segment": 2,
+      "format": 2,
+      "see": "[demo] what you see in the first 3 seconds",
+      "hear": "[demo] the first words",
+      "read": "[demo] the words on screen",
+      "ad_text": "[demo] Everyone swipes, one order.",
+      "voucher": null
+    }
+  ],
+  "hypotheses": [
+    "[demo] Group ordering beats \"learns what you like\" on 6-second views"
+  ],
+  "note": "[demo] the audience sheets are guesses"
+}
