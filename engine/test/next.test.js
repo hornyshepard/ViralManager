@@ -33,7 +33,7 @@ before(async () => {
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-const home = async uid => (await fetch(`${base}/`, { headers: { cookie: cookies[uid] } })).text();
+const home = async uid => (await fetch(`${base}/now`, { headers: { cookie: cookies[uid] } })).text();
 const nextOf = page => /<section class="card fb-now-next"[\s\S]*?<\/section>/.exec(page)?.[0] || '';
 const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal, author_name) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?, 'creator')`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, signal).lastInsertRowid);
@@ -207,7 +207,7 @@ test('Now: one next step, "Needs you" with one action a row, the target and the 
   assert.match(list, /<summary>Details<\/summary><code>InputImageSensitiveContentDetected\.PrivacyInformation<\/code>/, 'the provider code under Details');
   assert.match(d, /<b>\d+<\/b><span>to approve · \$/);
   assert.match(d, new RegExp(`<b>${posted.toPost().length}</b><span>ready to post</span>`), 'the same number as /to-post');
-  assert.match(d, /<a href="\/sprints">Tests · \d+ of 14<\/a>/, 'the tests in one quiet line');
+  assert.doesNotMatch(d, /Tests ·/, 'the tests line left the Hub (2 Nov 2026, Q13)');
   assert.doesNotMatch(d, /Running by itself|Taste is a veto/);
   const m = downloads.summary();
   if (m.today <= m.until) assert.match(d, /FeedMe downloads<\/h2>[\s\S]*?<b>0<\/b><span class="fb-muted">of 1,500/);

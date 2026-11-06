@@ -38,19 +38,19 @@ const upload = async (name, text, platform = '') => {
   return decodeURIComponent(r.headers.get('location') || '');
 };
 const rows = () => one('SELECT COUNT(*) AS n FROM paid_ad_days').n;
-const tabsOf = h => /<nav class="tabs" aria-label="Section">([\s\S]*?)<\/nav>/.exec(h)?.[1] || '';
+const tabsOf = h => /<nav class="r16-tabs"[^>]*>([\s\S]*?)<\/nav>/.exec(h)?.[1] || '';
 
 test('off by default: the Ideas tabs, the ⌘K list and the places stay as they were; only the account menu leads here', async () => {
   assert.equal(paid.isOn(), false);
   for (const u of ['/library', '/productions']) assert.doesNotMatch(tabsOf(await get(u)), /Paid ads/, u);
   const home = await get('/');
   assert.doesNotMatch(home, /Ideas · Paid ads/);
-  assert.match(home, /class="menu-pop acct-menu">[\s\S]*<a href="\/paid" >Paid ads<\/a>/);
+  assert.match(home, /class="menu-pop r16-me-pop"[^>]*>[\s\S]*<a href="\/paid" >Paid ads<\/a>/);
   const h = await get('/paid');
   assert.match(h, /Paid measurement is off/);
   assert.match(h, /<button class="primary">Turn on<\/button>/);
   assert.match(h, /never launches, pauses or spends/);
-  assert.doesNotMatch(h, /class="nav-link on" href="\/units"/, 'off, /paid is not a page of Ideas');
+  assert.doesNotMatch(h, /<a class="lockup" href="\/studio">/, 'off, /paid is not a page of Studio');
   // Off, nothing can be written.
   assert.match(await upload('paid-sample.csv', SAMPLE), /err=Paid measurement is off/);
   assert.match(await post('/paid/choice', { ad: 'tiktok:sample-tt-05', queue: 'scale', verdict: 'accepted' }), /err=Paid measurement is off/);
@@ -66,7 +66,7 @@ test('on with no numbers: the tab appears, and the page says what to import', as
   for (const u of ['/to-post/posted', '/downloads', '/paid']) assert.match(tabsOf(await get(u)), /href="\/paid"[^>]*>Paid ads</, u);
   assert.match(await get('/'), /Signal · Paid ads/);
   const h = await get('/paid');
-  assert.match(h, /class="nav-link on" href="\/to-post\/posted"/, 'on, /paid is a page of Signal');
+  assert.match(h, /<a class="lockup" href="\/signal">/, 'on, /paid is a page of Signal');
   assert.match(h, /No paid numbers yet/);
   assert.match(h, /ad id, the day, impressions, clicks and spend/);
   assert.match(h, /<details class="card" id="import" open>/);

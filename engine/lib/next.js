@@ -214,7 +214,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
   const cards = await import('./account-plans.js');
   const unplanned = social.list().filter(a => !cards.written(cards.get(a.id)));
   if (unplanned.length) {
-    list.push({ kind: 'plan', label: `Account plans: ${plural(unplanned.length, 'account')} without a card`, href: '/account-plans', at: 0,
+    list.push({ kind: 'plan', label: `How it posts: ${plural(unplanned.length, 'account')} without a card`, href: '/to-post/accounts#how-it-posts', at: 0,
       why: 'For whom, what it tests, how often. A piece for the account starts from it.' });
   }
   const ORDER = ['pickup', 'footage', 'plan', 'stuck', 'error', 'fix', 'waits', 'cap'];

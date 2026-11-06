@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { config, DATA_DIR, UPLOAD_DIR } from './config.js';
-import { all } from './db.js';
+import { db, all } from './db.js';
+import * as brandMigrate from './brand-migrate.js';
 import { bin, toolStatus, MODEL, PACK_DIR } from './videopack.js';
 import * as carousel from './carousel.js';
 import * as production from './production.js';
@@ -25,6 +26,10 @@ export const ENV = [
   ['ENGINE_SECRET_KEY', 'server', 'Encrypts the TikTok tokens in the database: 32 bytes in base64 (openssl rand -base64 32).'],
   ['ENGINE_HOST', 'server', 'The address the app listens on: 127.0.0.1 on a server, so only Caddy reaches it. Empty: every interface.'],
   ['SESSION_SECRET', 'server', 'Signs the login cookie. Without it, a random one is kept in data/.session-secret.'],
+  ['EMAIL_API_KEY', 'server', 'Sends the sign-in codes (Resend, sending-only key). Without it the code is only written to the log.'],
+  ['EMAIL_FROM', 'optional', 'The sender of the sign-in codes (Vetto <login@mail.vetto.world>).'],
+  ['ACCESS_AUD', 'optional', 'The Cloudflare Access application\'s audience tag: a valid Access header signs the person in. Empty: the bridge is off.'],
+  ['ACCESS_TEAM_DOMAIN', 'optional', 'The Access team address (https://flumeai.cloudflareaccess.com), whose keys sign the Access header.'],
   ['APP_PASSWORD', 'optional', 'The team\'s shared password, only for someone without a password of their own.'],
   ['ENGINE_SHARED_PASSWORD', 'optional', '"off" ends the shared password, once everyone has their own.'],
   ['ANTHROPIC_API_KEY', 'keys', 'Claude. Without it, Claude runs in demo mode.'],
@@ -212,6 +217,19 @@ function security() {
   return items;
 }
 
+// Brands, stage S1 (lib/brand-migrate.js): every brand table has brand_id, and no row is left without a brand.
+function brands() {
+  const c = brandMigrate.check(db);
+  const todo = brandMigrate.pending(db);
+  const bad = c.nulls || c.noColumn.length;
+  return [
+    item(bad ? 'bad' : 'ok', 'Rows without a brand', `${c.nulls} in ${c.tables} brand tables${c.withNulls.length ? ` (${c.withNulls.join(', ')})` : ''}${c.noColumn.length ? ` · without brand_id: ${c.noColumn.join(', ')}` : ''}`,
+      'Restart the engine: the brands migration runs at start (a backup is made first).'),
+    item(todo.length ? 'warn' : 'ok', 'Brands migration', todo.length ? `${todo.length} step${todo.length === 1 ? '' : 's'} left: ${todo.slice(0, 4).join(', ')}` : 'done',
+      'Restart the engine: the brands migration runs at start.'),
+  ];
+}
+
 function knowledge() {
   const st = kb.status();
   const fallback = st.lang !== kb.KB_LANG;
@@ -232,6 +250,7 @@ export async function report() {
       { title: 'Hypit (paid videos)', items: hypit() },
       { title: 'Data', items: data() },
       { title: 'Logins and secrets', items: security() },
+      { title: 'Brands', items: brands() },
       { title: 'Knowledge base', items: knowledge() },
       { title: 'Environment (names only, never values)', items: env() },
     ],

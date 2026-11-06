@@ -8,6 +8,7 @@ import { html, raw, page, pageHead, flash, copyField, lookBar, lookText, working
 import { requireUser } from '../lib/auth.js';
 import { KIT_SPACES, spaceHead, spaceHero, figures, spaceAction, bento, spaceName, spaceQuestion } from '../lib/space-kit.js';
 import { all } from '../lib/db.js';
+import { status } from '../lib/status.js';
 
 export const vetto = Router();
 
@@ -307,6 +308,10 @@ vetto.get('/search.json', requireUser, (req, res) => {
       sub: [x.kind, x.radar_item_id ? `from #${x.radar_item_id}` : ''].filter(Boolean).join(' · ') })),
   });
 });
+
+// Ask Vetto, part A (public/fx/status.js): what Vetto did or is doing, in one line, for the pill at the bottom right.
+// Read only, from the productions and the generations log (lib/status.js).
+vetto.get('/status.json', requireUser, (req, res) => res.set('Cache-Control', 'no-store').json(status()));
 
 // The Undo demo on /design: nothing to undo, it only comes back with a toast.
 vetto.post('/design', requireUser, (req, res) => res.redirect('/design?ok=Undone. This was a demo: nothing changed.'));

@@ -122,7 +122,7 @@ test('a new save gets its 3 remixes by itself once it is read, not a plan; the c
   const f = await next.contentFlow();
   assert.deepEqual(f.toPick.map(x => x.id), [id]);
   assert.deepEqual(next.flowNext(f), { label: 'Pick a remix · 1 save', why: 'Each new save got 3 remixes. Use one, and Vetto writes its plan.', href: `/ideas/${id}?tab=plan#remix`, button: 'See the remixes' });
-  assert.match(await get('/'), /<h2 id="h-next">Pick a remix · 1 save<\/h2>/);
+  assert.match(await get('/now'), /<h2 id="h-next">Pick a remix · 1 save<\/h2>/);
 
   // Use: now, and only now, the plan is written (one chat call), and it saves itself.
   const r = await post(`/ideas/${id}/remix/${s.id}/use`, { k: 1 });

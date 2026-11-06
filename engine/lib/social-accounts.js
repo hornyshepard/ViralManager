@@ -30,8 +30,8 @@ addColumn('productions', 'account_id', 'INTEGER');
 // until someone unticks it on the Accounts page.
 addColumn('social_accounts', 'provisional', 'INTEGER');
 // The account each person last picked on Posting (routes/posting.js): the page opens there, "All" is one click away.
-// `pick` is an account's id, "all", or "none" (the pieces with no account yet).
-db.exec('CREATE TABLE IF NOT EXISTS social_account_picks (user_id INTEGER PRIMARY KEY, pick TEXT NOT NULL, at TEXT DEFAULT CURRENT_TIMESTAMP)');
+// `pick` is an account's id, "all", or "none" (the pieces with no account yet). One per person and brand (lib/brand-migrate.js).
+db.exec('CREATE TABLE IF NOT EXISTS social_account_picks (user_id INTEGER NOT NULL, pick TEXT NOT NULL, at TEXT DEFAULT CURRENT_TIMESTAMP, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), PRIMARY KEY (user_id, brand_id))');
 
 export const PLATFORMS = { tiktok: 'TikTok', instagram: 'Instagram' };
 const aPlatform = p => `${p === 'instagram' ? 'an' : 'a'} ${PLATFORMS[p] || p}`;
@@ -204,5 +204,5 @@ export function lastPick(userId) {
 export function rememberPick(userId, pick) {
   if (!userId) return;
   run(`INSERT INTO social_account_picks (user_id, pick, at) VALUES (?, ?, CURRENT_TIMESTAMP)
-    ON CONFLICT (user_id) DO UPDATE SET pick = excluded.pick, at = excluded.at`, Number(userId), String(pick));
+    ON CONFLICT (user_id, brand_id) DO UPDATE SET pick = excluded.pick, at = excluded.at`, Number(userId), String(pick));
 }

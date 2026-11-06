@@ -123,6 +123,7 @@ Access asks for a one-time email code before anyone reaches the app. These paths
 | `/api/radar`, `/api/clean`, `/api/footage` | the iPhone Shortcuts | the user's API token (`Authorization: Bearer`) |
 | `/swap-tmp/*` | Replicate (Seedance, Kling, Pruna) fetching a clip | a random name, deleted after the call |
 | `/d/*` | visitors of a drop page | rate limits |
+| `/go/*` | people tapping a tracked link in a bio or an ad (`engine/routes/links.js`) | none needed: it only counts the tap and redirects; at most 5 counted taps an hour per address and link, bots not counted, no IP kept |
 | `/p/*` | panel members | the member's token in the link |
 | `/legal/*` | TikTok's app review, the drop pages | none, public text |
 | `/tiktokPUYffIZpmVRCFhi4HdKjqRoN5cS99Nyf.txt` | TikTok's domain check (`engine/verify/`) | none |
@@ -134,10 +135,35 @@ The TikTok login callback (`https://vetto.world/auth/tiktok/callback` in TikTok'
 
 Both environments are set up (28 Oct 2026), all in the account's Zero Trust, Access. Each application covers the vetto.world host and the workers.dev one:
 - applications `vetto-engine-staging` and `vetto-engine`: the whole host, login with One-time PIN only, 24 hour session, policy `vetto-team`;
-- applications `vetto-engine-staging public` and `vetto-engine public`: the 11 paths above, policy `vetto-bypass` (everyone). The more specific path wins over the whole host;
+- applications `vetto-engine-staging public` and `vetto-engine public`: the 11 paths above (12 with `/go/*`, added 3 Nov 2026: to add by hand in Zero Trust), policy `vetto-bypass` (everyone). The more specific path wins over the whole host;
 - policy `vetto-team`: the five team emails, for both environments. Add or remove a person here.
 
 Check after a change: `/` must redirect to `flumeai.cloudflareaccess.com`, and `curl -X POST .../api/radar` must answer `Invalid token` from the engine.
+
+### One login: the engine reads Access's email (stage S2, 3 Nov 2026)
+
+Access adds a signed header, `Cf-Access-Jwt-Assertion`, to every request it lets through. The Worker passes every header on to the container unchanged (`cloudflare/src/engine-fetch.js`, `forwarded()`; a test checks it). The engine (`engine/lib/access.js`) checks the signature against `https://flumeai.cloudflareaccess.com/cdn-cgi/access/certs` (kept an hour), the audience tag, the issuer and the expiry. If the email belongs to a person in `users` who is not disabled, it opens its own session (`via = access`) at once: the Access code is the only login. After "Log out" the header alone does not sign the person in again; the sign-in page offers "Continue as …".
+
+Set the audience tag once per environment. It is the "Application Audience (AUD) Tag" of the whole-host application (Zero Trust → Access → Applications → `vetto-engine-staging` → Overview), not of the `public` one:
+
+```
+cd cloudflare
+npx wrangler secret put ACCESS_AUD --env staging     # paste the tag of vetto-engine-staging
+npx wrangler secret put ACCESS_AUD                   # production, later, with the rest of the rebrand
+```
+
+It is not a secret, but each environment has its own value and it is not known in the repository yet; once known it can move to `vars` in `wrangler.jsonc`. Without it the bridge is off and people sign in with an email code. Several tags may be given, separated by commas.
+
+### Sign-in codes by email (Resend, `mail.vetto.world`)
+
+The engine sends the one-time code through Resend's HTTPS API (`engine/lib/mail.js`). `EMAIL_FROM` is a var in `wrangler.jsonc` (`Vetto <login@mail.vetto.world>`); the key is a secret per environment:
+
+```
+npx wrangler secret put EMAIL_API_KEY --env staging   # a sending-only Resend key for staging
+npx wrangler secret put EMAIL_API_KEY                 # production, later
+```
+
+Without `EMAIL_API_KEY` no email goes out: the code is written to the engine's log (Workers logs), and shown on the page only on a copy at `localhost`, never on staging or production. DNS for `mail.vetto.world` (SPF, DKIM, return path, and DMARC on `_dmarc.vetto.world`, starting at `p=none`) comes from the Resend dashboard and goes into Cloudflare DNS.
 
 ## Still to do
 

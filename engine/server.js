@@ -2,12 +2,14 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
-import { ROOT, config, modes, redirectUri } from './lib/config.js';
-import { one } from './lib/db.js';
+import { ROOT, config, modes, redirectUri, DATA_DIR } from './lib/config.js';
+import { db, one } from './lib/db.js';
+import { migrateBrands } from './lib/brand-migrate.js';
 import { sessionMiddleware, sharedPasswordOn } from './lib/auth.js';
 import { sealStoredTokens } from './lib/tiktok.js';
 import { compression } from './lib/compress.js';
 import { core } from './routes/core.js';
+import { dashboards } from './routes/dashboards.js';
 import { radar } from './routes/radar.js';
 import { cleanRouter } from './routes/clean.js';
 import { brand } from './routes/brand.js';
@@ -32,7 +34,10 @@ import { methodRouter } from './routes/method.js';
 import { paidRouter } from './routes/paid.js';
 import { tasteRouter } from './routes/taste.js';
 import { campaignsRouter } from './routes/campaigns.js';
+import { marketingRouter } from './routes/marketing.js';
 import { boardRouter } from './routes/board.js';
+import { onboardingRouter, onboardingGate } from './routes/onboarding.js';
+import { linksRouter } from './routes/links.js';
 import * as brands from './lib/brands.js';
 import * as skilltests from './lib/skilltests.js';
 import { notFound, appErrors } from './lib/html.js';
@@ -52,6 +57,9 @@ export function immutableWhenVersioned(res, file, stat) {
 }
 
 export function createApp() {
+  // Brands, stage S1 (lib/brand-migrate.js). Here because every module above has made its tables by now (the imports
+  // run first), and before the app answers anything. A second call finds nothing to do.
+  migrateBrands(db, { backupDir: path.join(DATA_DIR, 'backups') });
   const app = express();
   app.disable('x-powered-by');
   // Behind Caddy (or ngrok on the Mac) the client's address comes from X-Forwarded-For, which only a trusted proxy may set.
@@ -74,8 +82,10 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
+  // the onboarding first: a person who has not set up their account (or an owner, their new brand) goes there first
+  app.use(onboardingGate);
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter);
+  app.use(dashboards, core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, linksRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

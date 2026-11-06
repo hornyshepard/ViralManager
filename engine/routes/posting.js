@@ -19,6 +19,7 @@ import * as production from '../lib/production.js';
 import * as social from '../lib/social-accounts.js';
 import * as accountNumbers from '../lib/account-numbers.js';
 import * as plans from '../lib/account-plans.js';
+import { howItPosts } from './account-plans.js';
 import * as log from '../lib/results-log.js';
 import * as statsImport from '../lib/stats-import.js';
 
@@ -225,6 +226,8 @@ const KIND = { generate: 'Video', upload: 'Video', variant: 'Variant', carousel:
 const ROUTE_SHORT = { own: 'own material', ai: 'AI-made', original: 'on another creator\'s video' };
 // Posting's pages sit in two spaces (rebrand stage 3): To post is Studio's last tab, Posted and Numbers are Signal's.
 const tabsOf = tab => (tab === '/to-post' ? STUDIO_TABS : signalTabs());
+// each Posting page is titled by what it is (rebrand, the spaces' look): the queue, the last posts, tonight's numbers
+const TITLES = { '/to-post': 'To post', '/to-post/posted': 'Posted', '/to-post/tonight': 'Numbers', '/links': 'Links' };
 const version = f => { try { return fs.statSync(path.join(ROOT, 'public', f)).mtimeMs.toString(36).replace('.', ''); } catch { return '0'; } };
 const initial = name => [...String(name || '?').trim()][0]?.toUpperCase() || '?';
 
@@ -410,7 +413,7 @@ function planCard(a) {
   const value = f => (f.number ? (a.daily_target ? `${a.daily_target} a day` : '') : c.plan[f.key] || '');
   return html`<details class="card q-plan"><summary><b>${a.name}: the plan</b></summary><dl>
     ${plans.FIELDS.filter(f => value(f)).map(f => html`<dt>${f.label}</dt><dd>${value(f)}</dd>`)}</dl>
-    <p class="small"><a href="/account-plans#account-${a.id}">Change the plan</a></p></details>`;
+    <p class="small"><a href="/to-post/accounts#how-${a.id}">Change how it posts</a></p></details>`;
 }
 
 // The one next step: the first piece of the first account still short of today's aim, else the first piece. Null with
@@ -463,11 +466,11 @@ function pickOf(req, list) {
 }
 
 // The page around each tab: the title, the lede of the tab, the tabs with their counts, then the tab.
-function postingPage(req, tab, body, { lead, counts = {}, refresh = 0 } = {}) {
+export function postingPage(req, tab, body, { lead, counts = {}, refresh = 0 } = {}) {
   return page(req, 'Posting', html`${flash(req)}
     <link rel="stylesheet" href="/static/units.css">
     <link rel="stylesheet" href="/static/posting.css?v=${version('posting.css')}">
-    ${pageHead({ title: 'Posting', actions: html`<a class="button" href="/to-post/accounts">Accounts</a>`, lead })}
+    ${pageHead({ title: TITLES[tab] || 'Signal', actions: html`<a class="button" href="/to-post/accounts">Accounts</a>`, lead })}
     <nav class="tabs" aria-label="Section">${tabsOf(tab).map(([href, label]) => html`<a href="${href}" ${tab === href ? raw('aria-current="page"') : ''}>${label}${counts[href] !== undefined ? html`<span class="n">${counts[href]}</span>` : ''}</a>`)}</nav>
     <div class="posting" data-tab="${tab}">${body}</div>
     <script src="/static/posting.js?v=${version('posting.js')}" defer></script>`, { refresh });
@@ -500,8 +503,8 @@ posting.get('/to-post', requireUser, (req, res) => {
   const row = x => queueRow(x, acct, req.user?.id, choices);
   const groups = choices.length ? queueGroups(shown, choices).filter(g => g.items.length) : [{ a: null, items: shown, flat: true }];
   const empty = picked ? html`<div class="card q-empty" role="status"><h3>Nothing waiting for ${picked.name}</h3>
-      <p class="muted">${paces.get(picked.id)?.target ? `It aims for ${picked.daily_target} a day. ` : ''}The next piece for it comes from a save with a plan.</p><a class="button" href="/units">Open the saves</a></div>`
-    : html`<div class="card q-empty" role="status"><h3>Nothing to post</h3><p class="muted">Every finished piece is posted. The next one comes from a save with a plan.</p><a class="button" href="/units">Open the saves</a></div>`;
+      <p class="muted">${paces.get(picked.id)?.target ? `It aims for ${picked.daily_target} a day. ` : ''}The next piece for it comes from a save with a plan.</p><a class="button" href="/ideas">Open the saves</a></div>`
+    : html`<div class="card q-empty" role="status"><h3>Nothing to post</h3><p class="muted">Every finished piece is posted. The next one comes from a save with a plan.</p><a class="button" href="/ideas">Open the saves</a></div>`;
   res.send(postingPage(req, '/to-post', html`
     ${choices.length ? accountStrip('/to-post', pick, choices, paces, all) : html`<div class="stats"><div class="stat"><b>${posted.postedToday()}</b><span>posted today, of the ${AIM} a day</span></div></div>`}
     ${shown.length ? nextCard(nextOf(shown, choices, paces), acct, choices) : ''}
@@ -614,13 +617,11 @@ function postedRow(x, acct, accountsById) {
     <div class="q-kit" id="pkit-${key}">
       ${x.manual_id ? html`<form method="post" action="/to-post/posts/${x.manual_id}/link" class="stack"><label>${x.url ? 'Change the link' : 'The post\'s link'} <input name="url" id="plink-${key}" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@…/video/… or instagram.com/reel/…"></label>
         <div class="form-actions"><button>${x.url ? 'Change the link' : 'Add the link'}</button></div></form>` : ''}
-      ${typed ? html`<form method="post" action="/to-post/${x.production_id}/numbers" class="grid-form metrics" id="pnum-${key}"><input type="hidden" name="platform" value="${x.platform}">
-          ${Object.entries(posted.NUMBERS).map(([k, label]) => html`<label>${label}<input name="${k}" inputmode="numeric" maxlength="12"></label>`)}
-          <button>Save the numbers</button></form>` : html`<p class="small muted">Its numbers come from TikTok every 6 hours.</p>`}
+      ${typed ? html`<p class="small muted">Its numbers are typed on <a href="/to-post/tonight?open=${key}#post-${key}">Numbers</a>, with the others.</p>` : html`<p class="small muted">Its numbers come from TikTok every 6 hours.</p>`}
     </div>
     <div popover id="pmore-${key}" class="q-menu" aria-label="More for #${x.production_id}">
       ${x.manual_id ? html`<a class="q-menu-item" href="#post-${key}" data-open="post-${key}" data-focus="plink-${key}"><span class="av" aria-hidden="true">↗</span><span><b>${x.url ? 'Change the link' : 'Add the link'}</b><small>So its numbers can be found</small></span></a>` : ''}
-      ${typed ? html`<a class="q-menu-item" href="#post-${key}" data-open="post-${key}" data-focus="pnum-${key}"><span class="av" aria-hidden="true">#</span><span><b>Type its numbers</b><small>From the app</small></span></a>` : ''}
+      ${typed ? html`<a class="q-menu-item" href="/to-post/tonight?open=${key}#post-${key}"><span class="av" aria-hidden="true">#</span><span><b>Type its numbers</b><small>On Numbers, with the others</small></span></a>` : ''}
       <a class="q-menu-item" href="/productions/${x.production_id}"><span class="av" aria-hidden="true">→</span><span><b>Open the piece</b><small>Its page, its versions</small></span></a>
       <a class="q-menu-item" href="/campaigns/new?piece=${x.production_id}"><span class="av" aria-hidden="true">✦</span><span><b>Make a campaign from this</b><small>If it worked: you say so</small></span></a>
       ${x.manual_id ? html`<form method="post" action="/to-post/posts/${x.manual_id}/remove" onsubmit="return confirm('Not posted after all? The piece goes back to the queue.')"><button class="q-menu-item"><span class="av" aria-hidden="true">↺</span><span><b>Not posted</b><small>Back to the queue</small></span></button></form>` : ''}
@@ -645,7 +646,9 @@ posting.get('/to-post/posted', requireUser, (req, res) => {
     ${choices.length ? accountStrip('/to-post/posted', pick, choices, paces, { ...all, waiting: recent.length, short: 0 }, { waitingWord: 'this week' }) : ''}
     ${late || noLink ? html`<p class="q-alert" role="status">${[late && `${late} ${late === 1 ? 'post has' : 'posts have'} no numbers after ${NUMBERS_DUE_H} h`, noLink && `${noLink} ${noLink === 1 ? 'post has' : 'posts have'} no link yet`].filter(Boolean).join(' · ')}.</p>` : ''}
     ${shown.length ? html`<ul class="card q-list" id="posted">${shown.map(x => postedRow(x, acct, byId))}</ul>`
-    : html`<div class="card q-empty" role="status"><h3>Nothing posted in the last 7 days</h3><p class="muted">Posted pieces show here with their views and shares, per account.</p></div>`}`,
+    : html`<div class="card q-empty" role="status"><h3>Nothing posted in the last 7 days</h3><p class="muted">Posted pieces show here with their views and shares, per account.</p></div>`}
+    ${'' /* The sprint tests (13 pages, dormant) left the menus and tabs on 2 Nov 2026 (Q12): this is their one door. */}
+    <p class="small muted" id="older-sprints"><a href="/sprints">Older sprint tests</a></p>`,
   { lead: ledeOf('The last 7 days and their numbers.', 'TikTok numbers come by themselves every 6 hours. The others are typed tonight, at 21:00, on Numbers.'), counts: tabCounts(queue, recent) }));
 });
 
@@ -723,7 +726,7 @@ posting.get('/to-post/accounts', requireUser, async (req, res) => {
           <td class="num">${t.posts || 0}</td><td class="num">${fmtCount(t.views)}</td><td class="num">${fmtCount(t.likes)}</td>
           <td class="num">${fmtCount(t.followers)}${t.followersDay ? html`<span class="meta">${t.followersDay}</span>` : ''}</td>
           <td>${a.ct ? html`<code>${a.ct}</code>` : '–'}</td>
-          <td>${a.archived_at ? '' : html`<a class="small" href="/account-plans#account-${a.id}">Plan</a>`}<details><summary class="small">Change</summary>
+          <td>${a.archived_at ? '' : html`<a class="small" href="#how-${a.id}">How it posts</a>`}<details><summary class="small">Change</summary>
               <form method="post" action="/to-post/accounts/${a.id}" class="grid-form">${accountFields(a)}${a.platform === 'tiktok' ? apiSelect(a) : ''}
                 <div class="form-actions span2"><button class="primary">Save</button></div></form></details>
             <form method="post" action="/to-post/accounts/${a.id}/${a.archived_at ? 'restore' : 'archive'}" ${a.archived_at ? '' : raw(`onsubmit="return confirm('Archive this account? Its pieces and posts keep its name; it leaves the choices.')"`)}><button class="link small">${a.archived_at ? 'Restore' : 'Archive'}</button></form></td></tr>`; })}
@@ -736,8 +739,9 @@ posting.get('/to-post/accounts', requireUser, async (req, res) => {
         <label>Platform <select name="platform">${Object.entries(social.PLATFORMS).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select></label>
         <div class="form-actions span2"><button class="primary">Add the account</button></div>
       </form>
-      <p class="small muted">The handle can stay empty: the first post marked with a link from this account fills it in. Posts a day is the pace shown on Posting; the account's plan can set it too.</p>
-    </section>`));
+      <p class="small muted">The handle can stay empty: the first post marked with a link from this account fills it in. Posts a day is the pace shown on Posting; How it posts can set it too.</p>
+    </section>
+    ${howItPosts()}`));
 });
 
 posting.post('/to-post/accounts', requireUser, (req, res) => {
@@ -869,7 +873,7 @@ function tonightPage(req, { values = {}, error = '', open = '', add = {} } = {})
         <span class="n-meta">${dl ? `typed ${localTime(dl.entered_at)}` : 'from App Store Connect or FeedMe\'s data'}</span></span></span>
         ${field('app_downloads', 'Downloads', fmt(dlBefore?.downloads), dl?.downloads ?? '', 'today')}
         ${field('app_vouchers', 'Vouchers used', fmt(dlBefore?.vouchers), dl?.vouchers ?? '', 'today')}</fieldset>
-      <div class="n-foot"><span class="small muted">Only fill in what you know. Empty is not 0.</span><button class="primary">Save tonight's numbers</button></div>
+      <div class="n-foot"><span class="small muted">Only fill in what you know. Type 0 when it was zero; empty means not known.</span><button class="primary">Save tonight's numbers</button></div>
     </form>
     ${downloadsLine()}`, { lead: ledeOf('The day\'s results, in one go: about 2 minutes, at 21:00.', 'Add the posts made outside Vetto, then from each app: each post\'s numbers at about 24 h, each account, the app\'s downloads and vouchers. Grey is the last number typed. A day typed again replaces that day.'), counts: tabCounts(posted.toPost(), posted.recent()) });
 }
@@ -887,6 +891,9 @@ posting.post('/to-post/tonight/post', requireUser, async (req, res) => {
   } catch (e) { res.status(400).send(tonightPage(req, { add: { values: req.body || {}, error: e.message } })); }
 });
 
+// Tonight's numbers have one place: this form, all accounts in one go, one Save (Dumitru, 2 Nov 2026, Q8).
+// Later hook: once the accounts are linked, their numbers arrive by themselves into the same tables
+// (posted.typeNumbers, accountNumbers.save) and this form keeps only what is still typed by hand.
 posting.post('/to-post/tonight', requireUser, (req, res) => {
   const body = req.body || {};
   const day = String(body.day || todayIs());

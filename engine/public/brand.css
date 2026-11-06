@@ -158,6 +158,29 @@
 .bb-add { margin-top: var(--s8); padding-top: var(--s4); border-top: 1px solid var(--line); }
 .bb-add form { margin-top: var(--s3); }
 
+/* what you vetoed: one column per reason, its things stacked from the bottom, the count in the display serif under it;
+   the tallest column edged in the space's colour. On a phone the columns scroll sideways inside their own box. */
+.vt-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 280px); gap: var(--g3); align-items: start; }
+.vt-wrap:not(:has(.vt-learn)) { grid-template-columns: minmax(0, 1fr); }
+.vt-stacks { display: flex; align-items: stretch; gap: var(--g2); margin: 0; padding: 0 0 var(--g1); list-style: none; overflow-x: auto; overscroll-behavior-x: contain; }
+.vt-col { flex: none; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: var(--g-half); width: 144px; }
+.vt-stack { display: flex; flex-direction: column-reverse; justify-content: flex-start; gap: var(--g-half); margin: 0 0 var(--g1); padding: 0; list-style: none; }
+.vt-item { padding: var(--g-half) var(--g1); border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--surface); font: var(--t-12); color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: vt-drop var(--dur-4) var(--ease-out) both; }
+.vt-item:nth-child(2) { animation-delay: var(--dur-1); }
+.vt-item:nth-child(3) { animation-delay: var(--dur-2); }
+.vt-col.top .vt-item { border-color: var(--k-2, var(--line-strong)); }
+.vt-n { font: var(--t-40); font-variant-numeric: tabular-nums; color: var(--ink); }
+.vt-col.top .vt-n { color: var(--k-4, var(--ink)); }
+.vt-why { font: var(--t-12); color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.vt-learn { display: grid; gap: var(--g1); padding: var(--g3); border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); font: var(--t-14); }
+.vt-learn p { margin: 0; }
+.vt-kicker { font: var(--t-12); color: var(--muted); }
+.vt-learn form { display: grid; gap: var(--g1); margin-top: var(--g1); }
+@keyframes vt-drop { from { opacity: 0; transform: translateY(-16px); } }
+@media (max-width: 767px) { .vt-wrap { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .vt-item { animation: none; } }
+
 /* the method's tests: a test reads like an entry; its id small, its state a pill, its notes one per line */
 .bb-test { scroll-margin-top: calc(var(--bar-h) + var(--s4)); }
 .bb-test .bb-head { flex-wrap: nowrap; align-items: flex-start; }

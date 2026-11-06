@@ -16,8 +16,13 @@
   const v = (name) => hex(getComputedStyle(document.documentElement).getPropertyValue(`--v-${name}`).trim());
   const atlas = (el) => el.closest('[data-kit="atlas"], [data-space="atlas"]');
 
-  // title: the words become one SVG line of text the same size, drawn then inked by CSS (.sk-title text)
-  for (const h of document.querySelectorAll('[data-alive="title"]')) {
+  // title: the words become one SVG line of text the same size, drawn then inked by CSS (.sk-title text). On a space's
+  // own pages the page title is drawn too, but only when you arrive from another space, so moving between tabs stays still.
+  const space = document.body.dataset.space || '';
+  let from = '';
+  try { from = sessionStorage.getItem('vetto-space') || ''; sessionStorage.setItem('vetto-space', space); } catch { /* private window: always still */ from = space; }
+  const titles = [...document.querySelectorAll('[data-alive="title"]'), ...(space && from !== space ? document.querySelectorAll('.page-head-row h1') : [])];
+  for (const h of titles) {
     const word = h.textContent.trim(), cs = getComputedStyle(h), r = document.createRange();
     r.selectNodeContents(h);
     const w = Math.ceil(r.getBoundingClientRect().width) + 8, ht = Math.ceil(h.getBoundingClientRect().height);

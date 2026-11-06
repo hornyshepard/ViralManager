@@ -5,9 +5,11 @@
 import { db, one, all, run, today } from './db.js';
 import { parseCount } from './platforms.js';
 
+// One row per day and per brand (brand_id, lib/brand-migrate.js rebuilds an older table at start).
 db.exec(`CREATE TABLE IF NOT EXISTS daily_downloads (
-  day TEXT PRIMARY KEY, store_visits INTEGER, downloads INTEGER NOT NULL, signups INTEGER, vouchers INTEGER,
-  source TEXT, note TEXT, entered_by INTEGER, entered_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
+  day TEXT NOT NULL, store_visits INTEGER, downloads INTEGER NOT NULL, signups INTEGER, vouchers INTEGER,
+  source TEXT, note TEXT, entered_by INTEGER, entered_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), PRIMARY KEY (brand_id, day))`);
 
 // The month's target: downloads counted from `from` to `until`, both days included.
 export const GOAL = { target: 1500, from: '2026-10-01', until: '2026-10-31' };
@@ -42,7 +44,7 @@ export function save({ day, store_visits, downloads, signups, vouchers, source, 
   const replaced = Boolean(one('SELECT day FROM daily_downloads WHERE day = ?', d));
   run(`INSERT INTO daily_downloads (day, store_visits, downloads, signups, vouchers, source, note, entered_by, entered_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-       ON CONFLICT(day) DO UPDATE SET store_visits = excluded.store_visits, downloads = excluded.downloads, signups = excluded.signups,
+       ON CONFLICT(brand_id, day) DO UPDATE SET store_visits = excluded.store_visits, downloads = excluded.downloads, signups = excluded.signups,
          vouchers = excluded.vouchers, source = excluded.source, note = excluded.note, entered_by = excluded.entered_by, entered_at = excluded.entered_at`,
   d, n.store_visits, n.downloads, n.signups, n.vouchers, SOURCES[source] ? source : null, String(note || '').trim().slice(0, 200) || null, userId);
   return { day: d, ...n, replaced };

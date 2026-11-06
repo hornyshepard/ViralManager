@@ -492,7 +492,8 @@ productions.get('/productions', requireUser, (req, res) => {
   const charged = production.monthCharged();
   res.send(page(req, 'Productions', html`
     ${flash(req)}
-    ${pageHead({ title: 'Productions', lead: 'Videos and statics made from the Radar\'s adaptations, or from your own footage and photos.' })}
+    ${pageHead({ title: 'Productions', lead: 'Videos and statics made from the Radar\'s adaptations, or from your own footage and photos.',
+      actions: html`<a class="button primary" href="/footage">Drop footage</a><a class="button" href="/characters/put">Put a character in</a>` })}
     ${tabs(unitTabs(), req.path)}
     <section class="card"><div class="stats">
       <div class="stat"><b>${usd(spent)}</b><span>generated this month, of the ${usd(production.MONTHLY_CAP_USD)} cap${charged ? `, with ${usd(charged)} that may have been charged for builds that gave no video` : ''}</span></div>

@@ -84,7 +84,7 @@ test('Download tab, the button on a Radar save, files with readable names, and t
 
   const tab = await send('GET', '/radar/download', { cookie: D });
   assert.equal(tab.status, 200);
-  assert.match(tab.text, /href="\/radar\/download" aria-current="page"/);
+  assert.match(tab.text, /<nav class="r16-crumbs"[\s\S]*<a href="\/radar">Saves<\/a>[\s\S]*<b aria-current="page">Download<\/b>/, 'Lens › Saves › Download');
   assert.match(tab.text, /Bearer /);
   assert.match(tab.text, /\/api\/clean/);
 

@@ -49,7 +49,7 @@ before(async () => {
 
 test('the page: each post typed by hand with its last numbers in grey, then each account for the day', async () => {
   const page = await get('/to-post/tonight');
-  assert.match(page, /<h1[^>]*>Posting<\/h1>/);
+  assert.match(page, /<h1[^>]*>Numbers<\/h1>/);
   assert.match(page, /<a href="\/to-post\/tonight" aria-current="page">Numbers<\/a>/, 'the Numbers tab of Posting');
   assert.match(page, new RegExp(`name="post-${memePost}-tiktok-views"`));
   assert.match(page, new RegExp(`name="post-${igPost}-instagram-views"[^>]*placeholder="300"`), 'the last number in grey');

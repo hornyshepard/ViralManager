@@ -199,6 +199,8 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let gl = null; // { ShaderMount, mesh, uniforms } once the shader has loaded
   const mount = b => {
     if (!gl || live.has(b)) return;
+    // inside a space the main action wears the space's own ring (style.css, "every page of a space"), not the Spectrum
+    if (b.closest('body[data-space]:not([data-space="hub"])')) return;
     for (const [k, v] of live) if (!k.isConnected) { try { v.dispose?.(); } catch { /* gone */ } live.delete(k); }
     if (live.size >= MAX_LIVE) return;
     const lm = b.querySelector(':scope > .lm');

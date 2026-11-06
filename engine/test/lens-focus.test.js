@@ -1,0 +1,120 @@
+// Lens's two alive blocks on /radar (PLAN-ALIVE.md parts 11 and 12; lib/radar-focus.js, public/fx/lens.js): the latest
+// saves with a picture as a fan (the server draws the still row), and In focus: the save with the most look-alikes
+// among the recent saves, or the latest analysed one, opened big behind reeded glass by Focus. Nothing without saves.
+// Nothing is paid.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-lens-'));
+Object.assign(process.env, { ENGINE_DATA_DIR: dir });
+
+const { createApp } = await import('../server.js');
+const { run } = await import('../lib/db.js');
+const { PACK_DIR } = await import('../lib/videopack.js');
+const focus = await import('../lib/radar-focus.js');
+const anatomy = await import('../lib/anatomy.js');
+
+let server, base, cookie;
+const get = async u => (await fetch(base + u, { redirect: 'manual', headers: { cookie, accept: 'text/html' } })).text();
+const label = value => ({ version: anatomy.VERSION, labels: { hook_type: { value, confidence: 0.9 } } });
+const save = ({ author, status = 'done', analysis = null, pack = null }) => Number(run(
+  `INSERT INTO radar_items (url, platform, author_name, analysis, analysis_status, pack) VALUES (?, 'tiktok', ?, ?, ?, ?)`,
+  `https://www.tiktok.com/@${author}/video/${Math.floor(Math.random() * 1e12)}`, author, analysis && JSON.stringify(analysis), status, pack && JSON.stringify(pack)).lastInsertRowid);
+const PACK = { kind: 'video', sheets: { hook: 'sheet.jpg', timeline: [], stamps: [] } };
+const block = (t, id) => t.match(new RegExp(`<section class="lens-block" aria-labelledby="${id}"[\\s\\S]*?</section>`))?.[0] || '';
+
+before(async () => {
+  server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+  cookie = r.headers.get('set-cookie').split(';')[0];
+});
+after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+test('without saves, neither block is drawn', async () => {
+  const t = await get('/radar');
+  assert.match(t, /data-space="lens"/);
+  assert.doesNotMatch(t, /class="lens-row"|data-alive="fan"|lf-fm/);
+  assert.equal(focus.pick([]), null);
+});
+
+let quiet;
+test('saves with no picture: no fan; In focus still shows the latest analysed one, without a picture or a "Seen"', async () => {
+  quiet = save({ author: 'no_picture', analysis: { format_name: 'Quiet POV', hook: { verbal: 'Nobody asked', why: 'it names the moment' } } });
+  const t = await get('/radar');
+  assert.doesNotMatch(t, /data-alive="fan"/, 'no picture, no fan');
+  const f = block(t, 'lf-focus-h');
+  assert.match(f, /<h2 id="lf-focus-h">In focus<\/h2>/);
+  assert.match(f, /<span class="lf-pic art" aria-hidden="true"><\/span>/);
+  assert.match(f, /<b>Quiet POV<\/b>/);
+  assert.doesNotMatch(f, /<dt>Seen<\/dt>/, 'no pattern data: nothing is said about look-alikes');
+});
+
+let a, b, c, d, e;
+test('the fan: the newest saves with a picture, as a still row of same-origin covers, at most six', async () => {
+  a = save({ author: 'alpha', analysis: { format_name: 'Question first', anatomy: label('curiosity') }, pack: PACK });
+  b = save({ author: 'bravo', analysis: { format_name: 'Gap opener', format_definition: 'A question the video answers at the end',
+    hook: { verbal: 'What is the biggest mystery of dinner?', why: 'it stops the thumb before the face shows' }, anatomy: label('curiosity') }, pack: PACK });
+  c = save({ author: 'charlie', analysis: { format_name: 'Me when', anatomy: label('identity') }, pack: PACK });
+  d = save({ author: 'delta', analysis: { format_name: 'No frames', anatomy: label('curiosity') } });   // a look-alike with no picture
+  e = save({ author: 'echo', status: 'waiting', pack: PACK });   // not analysed yet: in the fan, never the pick
+  const t = await get('/radar');
+  const f = block(t, 'lf-fan-h');
+  assert.match(f, /<h2 id="lf-fan-h">Latest saves<\/h2>/);
+  assert.match(f, /<div class="lf-fan" data-alive="fan" data-keep>/);
+  const srcs = [...f.matchAll(/<img src="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(srcs, [e, c, b, a].map(id => `/radar/${id}/cover`), 'newest first, only the ones with a picture');
+  assert.match(f, /<a href="\/radar\/\d+"><img src="\/radar\/\d+\/cover" alt="echo"/);
+  for (let n = 0; n < 5; n++) save({ author: `more${n}`, status: 'waiting', pack: PACK });
+  assert.equal((block(await get('/radar'), 'lf-fan-h').match(/<li>/g) || []).length, focus.FAN_MAX);
+  assert.ok(fs.readFileSync(path.join(import.meta.dirname, '../lib/html.js'), 'utf8').includes('/static/fx/lens.js'), 'the motion is loaded on the app\'s pages');
+});
+
+test('the pick: the save with the most look-alikes (same hook type), the newest of them with a picture', async () => {
+  const p = focus.pick();
+  assert.equal(p.save.id, b, 'curiosity has three saves (alpha, bravo, delta); delta has no picture, bravo is the newest with one');
+  assert.deepEqual({ n: p.seen.n, value: p.seen.value }, { n: 3, value: 'curiosity' });
+  // without pattern data (no labels), the latest analysed save
+  const plain = [{ id: 9, analysis_status: 'done', analysis: '{}' }, { id: 8, analysis_status: 'done', analysis: '{}' }];
+  assert.equal(focus.pick(plain).save.id, 9);
+  assert.equal(focus.pick(plain).seen, null);
+  assert.equal(focus.pick([{ id: 7, analysis_status: 'pending', analysis: null }]), null, 'nothing analysed: no pick');
+});
+
+test('Focus: the save clear with a Focus link; the dialog with 36 reeds, the save big, why it matters from its analysis, existing pages only', async () => {
+  const t = await get('/radar'), f = block(t, 'lf-focus-h');
+  assert.match(f, /<span>Today’s pick from Radar<\/span>/);
+  assert.match(f, new RegExp(`<img class="lf-pic" src="/radar/${b}/cover" alt="bravo"`));
+  assert.match(f, new RegExp(`<a class="button" href="/radar/${b}" data-focus-open aria-haspopup="dialog" aria-controls="lf-fm">Focus</a>`), 'without JavaScript, Focus opens the save');
+  const fm = f.match(/<dialog class="lf-fm" id="lf-fm"[\s\S]*?<\/dialog>/)[0];
+  assert.equal((fm.match(/<i style="--i:[\d.]+"><\/i>/g) || []).length, 36);
+  assert.match(fm, new RegExp(`<img class="lf-big" src="/radar/${b}/cover"`));
+  assert.match(fm, /<h3 id="lf-fm-h">Gap opener<\/h3>/);
+  assert.match(fm, /<dt>Format<\/dt><dd>A question the video answers at the end<\/dd>/);
+  assert.match(fm, /<dt>Hook<\/dt><dd>“What is the biggest mystery of dinner\?”<\/dd>/);
+  assert.match(fm, /<dt>Why<\/dt><dd>it stops the thumb before the face shows<\/dd>/);
+  assert.match(fm, /<dt>Seen<\/dt><dd>3 of the last \d+ analysed saves share its hook type: curiosity, a question or a gap the video closes\. <a href="\/radar\/patterns\?d=hook_type">See the pattern<\/a><\/dd>/);
+  assert.deepEqual([...fm.matchAll(/<a class="button[^"]*" href="([^"]+)"/g)].map(m => m[1]), [`/radar/${b}#parts`, `/radar/${b}`]);
+  assert.match(fm, /<button type="button" class="button quiet lf-close" data-focus-close>Close<\/button>/);
+  // the glass and the sheet: CSS only, on the portal's layer, drop in once
+  const css = fs.readFileSync(path.join(import.meta.dirname, '../public/style.css'), 'utf8');
+  assert.match(css, /\.lf-fm \{[^}]*z-index: var\(--z-portal\)/);
+  assert.match(css, /\.lf-reeds i \{[^}]*backdrop-filter: blur\(12px\)[^}]*forwards; \}/);
+  assert.equal((t.match(/<dialog class="lf-fm"/g) || []).length, 1, 'one dialog only');
+  assert.doesNotMatch(await get('/radar?t=x'), /class="lens-row"/, 'a territory filter shows only its list');
+});
+
+test('a cover is served from the app itself: one frame, or 404 with nothing to show', async () => {
+  const photo = save({ author: 'slides', status: 'waiting', pack: { kind: 'photo', sheets: { hook: 'sheet.jpg', timeline: [] } } });
+  fs.mkdirSync(path.join(PACK_DIR, String(photo)), { recursive: true });
+  fs.writeFileSync(path.join(PACK_DIR, String(photo), 'sheet.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+  const ok = await fetch(`${base}/radar/${photo}/cover`, { headers: { cookie } });
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get('content-type'), /image\/jpeg/);
+  assert.equal((await fetch(`${base}/radar/${quiet}/cover`, { headers: { cookie } })).status, 404, 'no picture');
+  assert.equal((await fetch(`${base}/radar/${a}/cover`, { headers: { cookie } })).status, 404, 'its sheet is not on disk');
+});

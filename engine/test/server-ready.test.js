@@ -57,7 +57,7 @@ test('own passwords: scrypt with a salt each; the shared password only until a p
   // Alina has no password yet: the shared one lets her in, and she is asked to set her own.
   const shared = await login(2, SHARED);
   assert.equal(shared.status, 302);
-  assert.equal(shared.location, '/account?next=%2F');
+  assert.equal(shared.location, '/account?next=%2Fhub');
   assert.match(shared.setCookie, /HttpOnly/);
   assert.match(shared.setCookie, /SameSite=Lax/);
   assert.match(shared.setCookie, /Secure/, 'PUBLIC_BASE_URL is https');
@@ -78,7 +78,7 @@ test('own passwords: scrypt with a salt each; the shared password only until a p
   // From now on only her own password works for her.
   assert.match(msg(await login(2, SHARED)), /Wrong password/);
   const own = await login(2, 'alina-own-password');
-  assert.equal(own.location, '/');
+  assert.equal(own.location, '/hub', 'no page asked for: the welcome');
   assert.ok(await loggedIn(own.cookie));
   assert.ok(!(await get('/', own.cookie)).text.includes('scrypt:'), 'the hash never reaches a page');
 });
@@ -96,7 +96,7 @@ test('a cookie from before own passwords counts as a shared login', async () => 
   try {
     assert.equal(await loggedIn(legacy(guest)), false);
     assert.match(msg(await login(guest, SHARED)), /Wrong password/);
-    assert.match((await get('/login')).text, /Password/);
+    assert.match((await get('/login?step=other')).text, /Password/);
   } finally { config.sharedPassword = true; }
   run('DELETE FROM users WHERE id = ?', guest);
 });

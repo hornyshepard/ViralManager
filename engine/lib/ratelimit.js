@@ -1,14 +1,17 @@
 // In-memory rate limits for the routes that are reachable from the internet through the tunnel.
 const buckets = new Map();
 
-export function limit({ name, max, windowMs, key = req => req.ip, message = 'Too many attempts. Wait a few minutes and try again.' }) {
+// `onLimit(req, res, seconds)` answers instead of the plain 429 (a form that sends the person back with a message).
+export function limit({ name, max, windowMs, key = req => req.ip, message = 'Too many attempts. Wait a few minutes and try again.', onLimit = null }) {
   return (req, res, next) => {
     const k = `${name}:${key(req)}`;
     const now = Date.now();
     const b = buckets.get(k);
     if (!b || b.reset <= now) buckets.set(k, { n: 1, reset: now + windowMs });
     else if (++b.n > max) {
-      res.set('Retry-After', String(Math.ceil((b.reset - now) / 1000)));
+      const wait = Math.ceil((b.reset - now) / 1000);
+      res.set('Retry-After', String(wait));
+      if (onLimit) return onLimit(req, res, wait);
       return req.path.startsWith('/api/') ? res.status(429).json({ ok: false, error: message }) : res.status(429).send(message);
     }
     next();

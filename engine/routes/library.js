@@ -17,6 +17,7 @@ import * as ads from '../lib/ads.js';
 import { adaptedMap } from '../lib/library-adapt.js';
 import { adaptView } from './ad-video.js';
 import { detect, instagramEmbed } from '../lib/platforms.js';
+import { LENS_CSS } from './r16-lens.js';
 
 export const adsLibrary = Router();
 // The page's own styles (public/library.css), versioned per start like the unit pages'.
@@ -263,10 +264,11 @@ adsLibrary.get('/library', requireUser, (req, res) => {
   const pinnedHere = unit ? [...pins.values()].filter(s => s.has(unit.id)).length : 0;
   const empty = !lib.items.length;
 
-  res.send(page(req, 'Ads library', html`${css}
+  res.send(page(req, 'Ads library', html`${css}${LENS_CSS}
     ${req.query.import === '1' ? '' : flash(req)}
     ${pageHead({ title: 'Ads library', lead: 'Winning ads from Spyglass: ads that ran long or reached many people. Click one to watch it here, then adapt it part by part or use it for a content unit.' })}
     ${tabs(RADAR_TABS, req.path)}
+    <div class="r16-lens">
     ${unit ? html`<section class="card lib-unit">
       <div><span class="eyebrow">Pinning examples to</span><a class="lib-unit-name" href="/units/${unit.id}#pins">${unit.name}</a>
         <span class="small muted">${pinnedHere ? `${plural(pinnedHere, 'example')} pinned. Its next ad suggestions build on ${pinnedHere === 1 ? 'it' : 'them'} first.` : 'Nothing pinned yet. Its next ad suggestions build on what you pin first.'}</span></div>
@@ -274,9 +276,18 @@ adsLibrary.get('/library', requireUser, (req, res) => {
     </section>` : ''}
     ${lib.error ? html`<section class="card"><p class="bad-text">${lib.error}.</p><p class="small">${admin ? 'Import a new export below, with "Start over" ticked.' : 'Ask Dumitru to import a new export.'}</p></section>` : ''}
     ${empty ? (lib.error ? '' : emptyState(admin)) : html`
-      ${about(lib, last, admin)}
-      <nav class="seg sticky" aria-label="Sections"><a href="#examples">Examples <span class="n">${list.length}</span></a>
-        <a href="#patterns">Patterns <span class="n">${fac.patterns.length}</span></a>${admin ? html`<a href="#import">Import</a>` : ''}</nav>
+      <nav class="seg sticky" aria-label="Sections"><a href="#patterns">What wins <span class="n">${fac.patterns.length}</span></a>
+        <a href="#examples">The ads <span class="n">${list.length}</span></a>${admin ? html`<a href="#import">Import</a>` : ''}</nav>
+      <section class="r16-sec" aria-labelledby="r16-wins-h">
+        <header><h2 id="r16-wins-h">What wins</h2><p>The patterns the strongest ads share, and what brands repeat.</p></header>
+        ${patternsSection(lib, link)}
+      </section>
+      <section class="r16-sec" aria-labelledby="r16-lib-h">
+        <header><h2 id="r16-lib-h">The library</h2><span class="r16-n">${lib.items.length}</span><p>Where it comes from and how old it is.</p></header>
+        <div class="card">${about(lib, last, admin)}</div>
+      </section>
+      <section class="r16-sec" aria-labelledby="r16-ads-h">
+        <header><h2 id="r16-ads-h">The ads</h2><p>Strongest first: the longest run and the widest reach, or the most views.</p></header>
       <section id="examples" class="lib-examples">
         ${filters(f, fac, unit)}
         <p class="small muted lib-count">${list.length === lib.items.length ? `All ${plural(lib.items.length, 'example')}` : `${list.length} of ${plural(lib.items.length, 'example')}`}, strongest first: the longest run and the widest reach, or the most views.${active ? html` <a href="${clear}#examples">Clear the filters</a>` : ''}</p>
@@ -284,8 +295,18 @@ adsLibrary.get('/library', requireUser, (req, res) => {
           : html`<div class="empty"><p><b>No example matches these filters.</b></p><a class="button" href="${clear}#examples">Clear the filters</a></div>`}
         ${list.length > shown.length ? html`<p class="lib-more"><a class="button" href="${link({ all: '1' })}#examples">Show all ${list.length}</a></p>` : ''}
       </section>
-      ${patternsSection(lib, link)}`}
-    ${admin ? importSection(req, empty || req.query.import === '1', last) : ''}`));
+      </section>
+      <section class="r16-sec" aria-labelledby="r16-radar-h">
+        <header><h2 id="r16-radar-h">To Radar</h2><p>An ad you adapt becomes a Radar save; the cost shows before anything starts.</p></header>
+        <nav class="r16-doors" aria-label="From an ad to a piece">
+          <a href="/radar"><b>Saves</b><small>Adapted ads land here, next to the team's saves</small></a>
+          <a href="/radar#adapt"><b>Adapt several</b><small>A direction for every part, then the total, then a yes</small></a>
+          <a href="/radar/patterns"><b>Patterns</b><small>Hook type, angle and shape across the saves</small></a>
+          <a href="/units"><b>Ideas</b><small>Pin an example to a content unit from its page</small></a>
+        </nav>
+      </section>`}
+    ${admin ? importSection(req, empty || req.query.import === '1', last) : ''}
+    </div>`));
 });
 
 // ---------------------------------------------------------------- pins

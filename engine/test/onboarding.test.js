@@ -1,0 +1,200 @@
+// Onboarding (lib/onboarding.js, routes/onboarding.js): when the account and the brand onboarding show and when they
+// are skipped, what they save, FeedMe never asked, editors and viewers never get the brand part, the owners' preview,
+// and the tour offered once.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-onboarding-'));
+Object.assign(process.env, { ENGINE_DATA_DIR: dir });
+
+const { createApp } = await import('../server.js');
+const { one, run } = await import('../lib/db.js');
+const onb = await import('../lib/onboarding.js');
+
+let server, base;
+const HTML = { Accept: 'text/html,application/xhtml+xml' };
+const login = async uid => {
+  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  return { cookie: r.headers.get('set-cookie').split(';')[0] };
+};
+const get = (p, who, headers = HTML) => fetch(base + p, { headers: { ...who, ...headers }, redirect: 'manual' });
+const post = (p, who, body) => fetch(base + p, { method: 'POST', headers: { ...who, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body), redirect: 'manual' });
+const put = (p, who, body) => fetch(base + p, { method: 'PUT', headers: { ...who, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+// a person who joined after onboarding existed, in a brand, with a role
+function person(name, brandId, role) {
+  const id = Number(run('INSERT INTO users (name, role, api_token) VALUES (?, ?, ?)', name, 'editor', `tok-${name}-${Math.random()}`).lastInsertRowid);
+  run('INSERT INTO memberships (user_id, brand_id, role) VALUES (?, ?, ?)', id, brandId, role);
+  return id;
+}
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+let fresh;   // a brand made after onboarding existed, not set up yet
+before(async () => {
+  server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  fresh = Number(run(`INSERT INTO brands (slug, name) VALUES ('sample', 'Sample brand')`).lastInsertRowid);
+});
+after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+test('the team that was here before is never asked, and FeedMe counts as set up', async () => {
+  assert.ok(one('SELECT onboarded_at FROM brands WHERE id = 1').onboarded_at, 'FeedMe is onboarded');
+  assert.ok(one('SELECT onboarded_at FROM users WHERE id = 1').onboarded_at, 'Dumitru is onboarded');
+  const dumitru = await login(1), alina = await login(2);
+  for (const who of [dumitru, alina]) {
+    const r = await get('/', who);
+    assert.equal(r.status, 200, 'the Hub opens');
+    assert.match(await r.text(), /<div id="r16"/);
+  }
+  assert.equal(onb.due({ id: 1 }), null, 'Dumitru owns FeedMe, which is set up: no brand onboarding');
+  assert.equal((await post('/onboarding/brand', dumitru, { name: 'FeedMe' })).status, 409, 'FeedMe cannot be onboarded again');
+  assert.equal((await get('/onboarding/brand', dumitru)).headers.get('location'), '/');
+  assert.equal((await (await get('/onboarding/tour.json', dumitru, {})).json()).offer, false, 'no tour pushed on the team; the menu has it');
+});
+
+test('a new person is sent to the account onboarding first, from any page, and only from pages', async () => {
+  const id = person('Sam', 1, 'editor'), sam = await login(id);
+  assert.equal(onb.due({ id }), 'account');
+  for (const p of ['/', '/hub', '/radar', '/core']) assert.equal((await get(p, sam)).headers.get('location'), '/onboarding/account', p);
+  assert.notEqual((await get('/r16/data.json?space=hub', sam, { Accept: 'application/json' })).status, 302, 'JSON is not held back');
+  assert.equal((await get('/account', sam)).status, 200, 'the password page stays open');
+  const page = await (await get('/onboarding/account', sam)).text();
+  assert.match(page, /<body class="start"/);
+  assert.doesNotMatch(page, /r16-top/, 'no frame before the onboarding is done');
+  const data = JSON.parse(/<script type="application\/json" id="onb-data">([\s\S]*?)<\/script>/.exec(page)[1]);
+  assert.equal(data.kind, 'account');
+  assert.equal(data.role, 'editor');
+  assert.equal(data.brand.name, 'FeedMe');
+  assert.deepEqual(data.roles.editor.can.length, 3);
+  assert.equal(data.work_options.length, 5);
+  assert.equal((await get('/onboarding/brand', sam)).headers.get('location'), '/onboarding/account', 'the brand part waits for the account part');
+});
+
+test('the account onboarding checks what it saves, then the Hub offers the tour once', async () => {
+  const id = person('Pat', 1, 'viewer'), pat = await login(id);
+  const bad = async (body, re) => { const r = await post('/onboarding/account', pat, body); assert.equal(r.status, 400); assert.match((await r.json()).error, re); };
+  await bad({ name: '  ', work: ['lens'] }, /name/);
+  await bad({ name: 'Pat', work: [] }, /at least one/);
+  await bad({ name: 'Pat', work: ['nowhere'] }, /at least one/);
+  await bad({ name: 'Pat', work: ['lens'], photo: 'data:text/html;base64,PHA+' }, /PNG, JPEG or WebP/);
+  await bad({ name: 'Pat', work: ['lens'], photo: `data:image/png;base64,${'A'.repeat(onb.IMAGE_MAX)}` }, /too big/);
+  assert.equal(one('SELECT onboarded_at FROM users WHERE id = ?', id).onboarded_at, null, 'nothing saved by a refused answer');
+  const r = await post('/onboarding/account', pat, { name: '  Pat   Lee ', work: ['lens', 'signal', 'lens'], photo: PNG });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).next, '/', 'a viewer goes to the Hub: no brand onboarding');
+  const u = one('SELECT name, photo, work, onboarded_at FROM users WHERE id = ?', id);
+  assert.equal(u.name, 'Pat Lee');
+  assert.equal(u.photo, PNG);
+  assert.deepEqual(JSON.parse(u.work), ['lens', 'signal']);
+  assert.ok(u.onboarded_at);
+  assert.equal((await get('/', pat)).status, 200);
+  assert.equal((await post('/onboarding/account', pat, { name: 'Again', work: ['core'] })).status, 409, 'once only');
+  assert.equal((await get('/onboarding/account', pat)).headers.get('location'), '/');
+  const tour = await (await get('/onboarding/tour.json', pat, {})).json();
+  assert.equal(tour.offer, true, 'the Hub offers the tour');
+  assert.equal(tour.brand, 'FeedMe');
+  assert.equal((await put('/onboarding/tour', pat, { offered: true })).status, 200);
+  assert.equal((await (await get('/onboarding/tour.json', pat, {})).json()).offer, false, 'offered once');
+  await put('/onboarding/tour', pat, { finished: true });
+  assert.deepEqual(onb.tourState(id, 1), { offered: true, finished: true, known: true });
+});
+
+test('the owner of a new brand: account, then brand; what is vetoed is not kept, files are names and sizes', async () => {
+  const id = person('Olga', fresh, 'owner'), olga = await login(id);
+  assert.equal(onb.due({ id }), 'account');
+  const r1 = await post('/onboarding/account', olga, { name: 'Olga', work: ['core', 'studio'] });
+  assert.equal((await r1.json()).next, '/onboarding/brand');
+  assert.equal(onb.due({ id }), 'brand');
+  assert.equal((await get('/', olga)).headers.get('location'), '/onboarding/brand');
+  assert.equal(onb.tourState(id, fresh).offered, true, 'no tour before the brand is set up');
+  const page = await (await get('/onboarding/brand', olga)).text();
+  const data = JSON.parse(/<script type="application\/json" id="onb-data">([\s\S]*?)<\/script>/.exec(page)[1]);
+  assert.equal(data.kind, 'brand');
+  assert.equal(data.name, 'Sample brand', 'the name the brand was made with, to keep or change');
+
+  assert.equal((await post('/onboarding/brand', olga, { name: '' })).status, 400, 'a brand needs a name');
+  assert.equal((await post('/onboarding/brand', olga, { name: 'Bloom', link: 'not a link' })).status, 400);
+  assert.equal((await post('/onboarding/brand', olga, { name: 'Bloom', logo: 'data:image/svg+xml;base64,PHN2Zz4=' })).status, 400, 'a logo is a small PNG, JPEG or WebP');
+  assert.equal(one('SELECT onboarded_at FROM brands WHERE id = ?', fresh).onboarded_at, null);
+
+  const r2 = await post('/onboarding/brand', olga, {
+    name: 'Bloom', link: 'bloom.example', logo: PNG,
+    headline: { mode: 'write', text: '  Flowers by the hour  ' },
+    niche: { mode: 'write', text: 'Wrong niche' },
+    audience: { mode: 'files', files: [{ name: 'deck.pdf', size: 52000, data: 'ignored' }, { name: '' }] },
+    vetoed: ['niche', 'name'],
+  });
+  assert.equal(r2.status, 200);
+  assert.equal((await r2.json()).next, '/');
+  const b = one('SELECT name, slug, onboarded_at FROM brands WHERE id = ?', fresh);
+  assert.equal(b.name, 'Bloom', 'the name cannot be vetoed');
+  assert.equal(b.slug, 'sample', 'the address stays');
+  assert.ok(b.onboarded_at);
+  const setting = k => onb.brandSetting(fresh, k);
+  assert.equal(setting('link'), 'bloom.example');
+  assert.equal(setting('logo'), PNG);
+  assert.deepEqual(JSON.parse(setting('headline')), { mode: 'write', text: 'Flowers by the hour', files: [] });
+  assert.equal(setting('niche'), null, 'a vetoed part is not kept');
+  assert.deepEqual(JSON.parse(setting('audience')), { mode: 'files', text: '', files: [{ name: 'deck.pdf', size: 52000 }] }, 'only the name and size of a file');
+  assert.equal(onb.due({ id }), null);
+  assert.equal((await get('/', olga)).status, 200, 'then the Hub');
+  assert.equal((await (await get('/onboarding/tour.json', olga, {})).json()).offer, true, 'with the tour offered');
+  assert.equal(one('SELECT name FROM brands WHERE id = 1').name, 'FeedMe', 'another brand is untouched');
+});
+
+test('editors and viewers of a brand that is not set up never get the brand onboarding', async () => {
+  const other = Number(run(`INSERT INTO brands (slug, name) VALUES ('later', 'Later')`).lastInsertRowid);
+  for (const role of ['editor', 'viewer']) {
+    const id = person(`An ${role}`, other, role), who = await login(id);
+    const r = await post('/onboarding/account', who, { name: `An ${role}`, work: ['lens'] });
+    assert.equal((await r.json()).next, '/', `${role}: straight to the Hub`);
+    assert.equal(onb.due({ id }), null);
+    assert.equal((await get('/', who)).status, 200);
+    assert.equal((await get('/onboarding/brand', who)).headers.get('location'), '/');
+    assert.equal((await post('/onboarding/brand', who, { name: 'Taken over' })).status, 403);
+    assert.equal((await get('/?onboarding=brand', who)).status, 200, 'no preview for them either');
+  }
+  assert.equal(one('SELECT name, onboarded_at FROM brands WHERE id = ?', other).onboarded_at, null);
+});
+
+test('an owner can see both onboardings again with ?onboarding=, and nothing is saved', async () => {
+  const dumitru = await login(1);
+  assert.equal((await get('/?onboarding=account', dumitru)).headers.get('location'), '/onboarding/account?preview=1');
+  assert.equal((await get('/radar?onboarding=brand', dumitru)).headers.get('location'), '/onboarding/brand?preview=1');
+  const acc = await (await get('/onboarding/account?preview=1', dumitru)).text();
+  assert.match(acc, /Preview · nothing you enter is saved/);
+  assert.match(acc, /"preview":true/);
+  const br = await (await get('/onboarding/brand?preview=1', dumitru)).text();
+  assert.match(br, /"name":"FeedMe"/);
+  const before = one('SELECT name, work FROM users WHERE id = 1');
+  assert.deepEqual(await (await post('/onboarding/account', dumitru, { name: 'Someone else', work: ['core'], preview: true })).json(), { next: '/', preview: true });
+  assert.deepEqual(await (await post('/onboarding/brand', dumitru, { name: 'Not FeedMe', preview: true })).json(), { next: '/', preview: true });
+  assert.deepEqual({ ...one('SELECT name, work FROM users WHERE id = 1') }, { ...before });
+  assert.equal(one('SELECT name FROM brands WHERE id = 1').name, 'FeedMe');
+  // without ?preview=1 the done steps stay closed
+  assert.equal((await get('/onboarding/account', dumitru)).headers.get('location'), '/');
+  const alina = await login(2);
+  assert.equal((await get('/?onboarding=account', alina)).status, 200, 'an editor gets no preview');
+  assert.equal((await get('/onboarding/account?preview=1', alina)).headers.get('location'), '/');
+});
+
+test('the tour: in the menu on every framed page, its script loaded, its stops on the round 16 pages', async () => {
+  const t = await (await get('/radar', await login(1))).text();
+  assert.match(t, /<a href="\/\?tour=1" data-tour-start>Take the tour<\/a>/);
+  assert.match(t, /<script src="\/static\/fx\/tour\.js\?v=\w+" defer><\/script>/);
+  const js = fs.readFileSync(path.join(import.meta.dirname, '..', 'public', 'fx', 'tour.js'), 'utf8');
+  const ids = [...js.matchAll(/\{ id: '(\w+)', space: '(\w+)'/g)].map(m => m[1]);
+  assert.deepEqual(ids, ['hello', 'bar', 'switch', 'spaces', 'base', 'tabs', 'custom', 'ask', 'me', 'go', 'core', 'lens', 'studio', 'signal', 'stage', 'atlas', 'end'], '16 stops after the welcome, in the approved order');
+  // every block a stop lights is a block of that space's dashboard
+  for (const [space, block] of [['core', 'deck'], ['lens', 'focus'], ['signal', 'tonight'], ['stage', 'worked'], ['atlas', 'map']]) {
+    const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'public', 'r16', 'spaces', `${space}.js`), 'utf8');
+    assert.match(src, new RegExp(`\\b${block}: \\{ title`), `${space} has the block ${block}`);
+  }
+  for (const attr of ['data-core-keep', 'data-lens-adapt', 'data-stage-mark', 'data-atlas-acc']) {
+    const space = attr.split('-')[1];
+    assert.match(fs.readFileSync(path.join(import.meta.dirname, '..', 'public', 'r16', 'spaces', `${space}.js`), 'utf8'), new RegExp(attr), attr);
+  }
+});

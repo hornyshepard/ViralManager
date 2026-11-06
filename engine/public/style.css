@@ -63,7 +63,7 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
 .nav-link { position: relative; display: inline-flex; align-items: center; gap: var(--g1); padding: 0 var(--g2); font: var(--t-14); color: var(--muted); text-decoration: none;
   white-space: nowrap; transition: color var(--dur-1) var(--ease-out); }
 .nav-link.on { color: var(--ink); }
-.nav-link.on::after { content: ''; position: absolute; left: var(--g2); right: var(--g2); bottom: -1px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--v-spectrum)); }
+.nav-link.on::after { content: ''; position: absolute; left: var(--g2); right: var(--g2); bottom: -1px; height: 2px; border-radius: 2px; background: var(--k-2, var(--selected)); }
 /* the keyboard ring sits inside the link, rounded (review of B, #35) */
 .nav-link:focus-visible { outline-offset: -6px; border-radius: var(--r); }
 
@@ -166,6 +166,20 @@ body { --dock: 0px; --float-bottom: calc(var(--dock) + var(--g2) + env(safe-area
 body:has(.dock-bar[data-dock="select"]:not([hidden])) .dock-bar[data-dock="next"] { display: none; }
 body:has(.dock-bar:not([hidden])) { --float-bottom: calc(var(--dock) + 56px + var(--g3) + env(safe-area-inset-bottom, 0px)); }
 body.app:has(.dock-bar:not([hidden])) main { padding-bottom: calc(var(--dock) + 160px + env(safe-area-inset-bottom, 0px)); }
+
+/* Ask Vetto, part A (lib/status.js, public/fx/status.js): a pill at the bottom right with one line on what Vetto did
+   or is doing, above the phone bar and above a dock bar. The server draws a still dot in the space's colour; the orb
+   (FluidAgentOrb) replaces it in the browser, except with reduced motion or no WebGL. A tap opens the search. */
+.vstatus { position: fixed; z-index: var(--z-dock); right: var(--g2); bottom: var(--float-bottom); display: flex; align-items: center; gap: var(--g1);
+  max-width: min(360px, calc(100vw - 2 * var(--g2))); min-height: 48px; padding: var(--g-half) var(--g2) var(--g-half) var(--g-half);
+  border: 0; border-radius: var(--r-pill); background: var(--glass); box-shadow: var(--shadow-pop), var(--card-ring);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); font: var(--t-14); color: var(--ink); text-align: left; cursor: pointer; }
+.vstatus-orb { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; }
+.vstatus-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--k-2, var(--v-indigo)); }
+.vstatus[data-state="thinking"] .vstatus-dot { animation: breathe var(--dur-breathe) var(--ease-in-out) infinite alternate; }
+.vstatus-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 767px) { body.focus .vstatus { display: none; } }
+@media (prefers-reduced-motion: reduce) { .vstatus-dot { animation: none; } }
 
 /* live pages (public/fx/swap.js): a note while work runs; the page updates in place under it. A .toast (see the tray
    below). The dot breathes in the brand colours while Vetto works, turns green when it is done, amber when it stopped. */
@@ -757,6 +771,62 @@ form.busy button { opacity: .6; pointer-events: none; }
 .r-meta { margin-top: auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .r-meta + .r-meta { margin-top: 0; }
 
+/* ---------------------------------------------------------------- Lens's alive blocks: the latest saves as a fan, In focus
+   (PLAN-ALIVE.md parts 11 and 12; routes/radar.js draws the still version, public/fx/lens.js adds the motion). In Lens's
+   colours (--k-*, the page's data-space). Focus covers the page with reeded glass: 36 strips that drop in from the top
+   once, CSS only; with reduced motion they are simply there. */
+.lens-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--g2); margin-bottom: var(--g3); }
+.lens-row > :only-child { grid-column: 1 / -1; }
+.lens-block { min-width: 0; padding: var(--g3); border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); }
+.lens-block header h2 { margin: 0; font: var(--t-20); }
+.lens-block header span { display: block; font: var(--t-14); color: var(--muted); }
+.lf-fan { display: flex; align-items: center; height: 320px; margin-top: var(--g2); color: var(--k-4); }
+.lf-fan > * { flex: 1; min-width: 0; }
+.lf-still { display: flex; justify-content: center; gap: var(--g1); margin: 0; padding: 0; list-style: none; }
+.lf-still li { flex: 0 1 96px; min-width: 0; }
+.lf-still a { display: block; }
+.lf-still img, .lf-pic, .lf-big { display: block; aspect-ratio: 240 / 426; object-fit: cover; background: var(--k-0); }
+.lf-still img { width: 100%; height: auto; border-radius: var(--r-sm); }
+.lf-pick { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--g2); align-items: end; margin-top: var(--g2); }
+.lf-pic { width: 100%; height: auto; border-radius: var(--r); }
+.lf-pic.art, .lf-big.art { background: var(--paper) var(--art-tiles) no-repeat; background-size: 300%; }
+.lf-pick-in { display: flex; flex-direction: column; align-items: flex-start; gap: var(--g1); min-width: 0; }
+.lf-pick-in b { font: var(--t-28); color: var(--k-4); overflow-wrap: anywhere; }
+.lf-pick-in span { font: var(--t-14); color: var(--muted); }
+.lf-fm { position: fixed; inset: 0; z-index: var(--z-portal); width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0;
+  border: 0; background: transparent; overflow-x: hidden; overflow-y: auto; }
+.lf-fm[open] { display: grid; place-items: center; }
+.lf-fm::backdrop { background: transparent; }
+.lf-reeds { position: fixed; inset: 0; display: flex; }
+.lf-reeds i { flex: 1; height: 100%; backdrop-filter: blur(12px) saturate(1.1); -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  background: linear-gradient(90deg, color-mix(in oklch, var(--white) 34%, transparent), color-mix(in oklch, var(--white) 4%, transparent) 38%,
+    var(--hover) 82%, color-mix(in oklch, var(--white) 22%, transparent));
+  transform: scaleY(0); transform-origin: 50% 0; animation: lf-reed 700ms var(--ease-out) calc(var(--i, 0) * 12ms) forwards; }
+@keyframes lf-reed { to { transform: none; } }
+.lf-sheet { position: relative; display: grid; grid-template-columns: auto minmax(0, 360px); gap: var(--g3); align-items: center; max-width: 100%; padding: var(--g3);
+  opacity: 0; transform: translateY(16px) scale(.98); animation: lf-sheet 600ms var(--ease-out) 350ms forwards; }
+@keyframes lf-sheet { to { opacity: 1; transform: none; } }
+.lf-big { height: min(72vh, 640px); width: auto; border-radius: var(--r); box-shadow: var(--shadow-pop); }
+.lf-side { min-width: 0; padding: var(--g3); border-radius: var(--r); background: var(--glass); box-shadow: var(--shadow-2); }
+.lf-label { margin: 0; font: var(--t-12); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.lf-side h3 { margin: var(--g1) 0 var(--g2); font: var(--t-28); color: var(--k-4); overflow-wrap: anywhere; }
+.lf-side dl { display: grid; grid-template-columns: 64px minmax(0, 1fr); margin: 0 0 var(--g3); }
+.lf-side dt, .lf-side dd { margin: 0; padding: var(--g1) 0; border-top: 1px solid var(--line); font: var(--t-14); overflow-wrap: anywhere; }
+.lf-side dt { font-weight: 500; }
+.lf-side dd { padding-left: var(--g1); }
+.lf-acts { display: flex; flex-wrap: wrap; gap: var(--g1); }
+.lf-close { position: fixed; top: var(--g3); right: var(--g3); background: var(--surface); }
+@media (prefers-reduced-motion: reduce) {
+  .lf-reeds i, .lf-sheet { animation: none; transform: none; opacity: 1; }
+}
+@media (max-width: 767px) {
+  .lens-row { grid-template-columns: minmax(0, 1fr); }
+  .lf-fm[open] { place-items: start center; }
+  .lf-sheet { grid-template-columns: minmax(0, 1fr); padding: var(--g8) var(--g2) var(--g3); }
+  .lf-big { height: 46vh; margin: 0 auto; }
+  .lf-close { top: var(--g2); right: var(--g2); }
+}
+
 /* ---------------------------------------------------------------- tables and filters, quieter */
 .tbl .n { display: block; font-size: var(--fs-xs); color: var(--muted); }
 abbr[title] { text-decoration: underline dotted var(--line-strong); text-underline-offset: 3px; cursor: help; }
@@ -899,22 +969,7 @@ details.steps .checklist li { break-inside: avoid; }
 .hero .lead { margin: 0; color: var(--muted); }
 @keyframes artIn { from { transform: scale(1.08); filter: blur(12px); opacity: 0; } }
 
-body.auth { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; background: var(--night); color: var(--white); overflow-x: hidden; }
-.auth-art { position: fixed; inset: -4%; background: url(/static/brand/art/rosette-dark.webp) center / cover no-repeat; animation: artIn 2.4s var(--ease) both; }
-.auth-main { position: relative; width: min(400px, calc(100vw - 32px)); padding: var(--s10) 0; }
-.auth-card { padding: var(--s8) var(--s6) var(--s6); border-radius: var(--r-xl); text-align: center;
-  background: oklch(17.8% 0 0 / .62); border: 1px solid oklch(100% 0 0 / .1);
-  backdrop-filter: blur(24px) saturate(140%); -webkit-backdrop-filter: blur(24px) saturate(140%); }
-.auth-card .statement { font-size: 96px; color: var(--white); }
-.auth-card .tagline { margin: var(--s2) 0 var(--s6); font: 300 var(--fs-lg)/1.3 var(--font-body); color: var(--on-ink-muted); }
-.auth-card form { text-align: left; }
-.auth-card label { color: var(--on-ink-muted); }
-.auth-card input, .auth-card select { background: oklch(100% 0 0 / .08); border-color: oklch(100% 0 0 / .16); color: var(--white); }
-.auth-card select option { color: var(--ink); }
-.auth-card input:focus, .auth-card select:focus { border-color: oklch(100% 0 0 / .6); box-shadow: 0 0 0 3px oklch(100% 0 0 / .14); }
-.auth-card .primary { width: 100%; margin-top: var(--s2); }
-.auth-card .flash.bad { background: oklch(63% 0.247 28.3 / .16); color: oklch(86% 0.06 28.3); border: 1px solid oklch(63% 0.247 28.3 / .35); }
-body.auth :focus-visible { outline-color: var(--white); }
+/* The sign-in page (body.auth) has its own file since stage S2: public/signin.css. */
 
 /* kinetic text reveal, "character centre wave" (componentry KineticTextReveal: splitBy characters, stagger .06 s from the centre,
    y 16px → 0, blur 6px → 0, opacity 0 → 1, .72 s cubic-bezier(.22, 1, .36, 1)). Each letter rises inside its own mask; words never break.
@@ -1510,7 +1565,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
     font: var(--t-12); color: var(--muted); -webkit-tap-highlight-color: transparent; }
   .tabbar a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tabbar a[aria-current] { color: var(--ink); }
-  .tabbar a[aria-current]::before { content: ''; position: absolute; top: -1px; width: 32px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--v-spectrum)); }
+  .tabbar a[aria-current]::before { content: ''; position: absolute; top: -1px; width: 32px; height: 2px; border-radius: 2px; background: var(--k-2, var(--selected)); }
   .tabbar a:focus-visible { outline-offset: -4px; border-radius: var(--r); }
   body.app main { padding-bottom: calc(var(--dock) + 96px + env(safe-area-inset-bottom, 0px)); }
 }
@@ -1530,7 +1585,6 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 }
 @media (max-width: 767px) {
   .hook { font-size: var(--fs-xl); }
-  .auth-card .statement { font-size: 72px; }
   .card { padding: var(--g2); } /* 16 inside a card on a phone */
   .grid-form, .grid2 { grid-template-columns: 1fr; } .grid-form .span2 { grid-column: auto; }
   .grid-form.metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1594,7 +1648,7 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   details[open].opening > summary ~ * { animation: none; }
   .look-toast, .live-note { animation: toast-fade var(--dur-2) ease; }
   .swipe-card.out-yes, .swipe-card.out-no { transform: none !important; }
-  .auth-art, .l-hero-art::before { animation: none; }
+  .l-hero-art::before { animation: none; }
   .kt-c { animation: kt-fade .01s linear forwards; filter: none; transform: none; }
   .primary .ripple { display: none; }
   .shimmer { animation: none; color: var(--muted); background: none; }
@@ -1615,7 +1669,6 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 @keyframes toast-fade { from { opacity: 0; } }
 @media (prefers-reduced-transparency: reduce) {
   .seg.sticky, .header::before, .menu-pop, .tabbar { background: var(--white); backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .auth-card { background: var(--night); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 
 /* ---------------------------------------------------------------- the space switch and the opening logo
@@ -1688,3 +1741,199 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
   .sk-block:last-child { grid-column: auto; }
   .sk-hero { padding: var(--g3); }
 }
+
+/* ---------------------------------------------------------------- the round 16 frame (rebrand stage 0a, 2 Nov 2026)
+   creative/brand-book/round16/dash.css, on the tokens. The top bar: white frosted glass, the corner drawing (opens the
+   switcher), the lockup, the space's tabs (Overview first, the lit one white), then Customize (types A–E) and the account
+   icon. The head (label, title, line) only on a space's base page; a tab page opens straight on its content (its title
+   stays for screen readers); an adjacent page has a quiet crumb and its title in the display serif at 64 px. */
+.r16-top { top: var(--g2); margin: var(--g2) clamp(16px, 3.4vw, 40px) 0; border: 0; border-radius: var(--r); background: var(--glass);
+  box-shadow: var(--card-ring), var(--shadow-2); backdrop-filter: blur(26px) saturate(1.3); -webkit-backdrop-filter: blur(26px) saturate(1.3); }
+.r16-top::before { display: none; }
+.r16-top .topbar { display: flex; align-items: center; gap: var(--g2); height: auto; min-height: 64px; padding: var(--g1) var(--g1) var(--g1) var(--g1); }
+.r16-switch { position: relative; flex: none; }
+.r16-switch > summary { list-style: none; cursor: pointer; }
+.r16-switch > summary::-webkit-details-marker { display: none; }
+.r16-switch > summary::before, .r16-me > summary::before { display: none; }
+.r16-top { z-index: var(--z-menu); }
+.r16-mono { width: 48px; height: 48px; display: grid; place-items: center; border-radius: var(--r); transition: background var(--dur-2) var(--ease); }
+.r16-mono img { width: 32px; height: 32px; display: block; }
+.r16-switch[open] > .r16-mono, .r16-mono:active { background: var(--white); }
+.r16-sw { position: absolute; left: 0; top: calc(100% + var(--g2)); z-index: var(--z-menu); width: 624px; padding: var(--g2); border-radius: var(--r);
+  background: var(--surface); box-shadow: var(--card-ring), var(--shadow-pop); }   /* opaque: a blur inside the bar's blur does not take */
+.r16-sw > b { display: block; margin: 0 var(--g1) var(--g2); font: var(--t-28); }
+.r16-sw nav { display: grid; grid-template-columns: 1fr 1fr; gap: var(--g1); }
+.r16-sw a { display: flex; align-items: center; gap: var(--g2); padding: var(--g1) var(--g2); border-radius: var(--r); background: var(--surface); color: var(--ink); text-decoration: none; }
+.r16-sw a.hub { grid-column: 1 / -1; }
+.r16-sw a.here { box-shadow: var(--ring-selected); }
+.r16-sw a img { width: 40px; height: 40px; flex: none; }
+.r16-sw a span { display: flex; flex-direction: column; gap: var(--g-half); min-width: 0; }
+.r16-sw a span b { font: var(--t-lockup); } .r16-sw a span b em { margin-left: var(--g-half); font: var(--t-lockup-sans); font-style: normal; }
+.r16-sw a small { font: var(--t-12); color: var(--muted); }
+.r16-sw a i { font: var(--t-12); font-weight: 500; font-style: normal; color: var(--ink); }
+.r16-top .lockup { flex: none; font: var(--t-lockup); color: var(--ink); text-decoration: none; white-space: nowrap; }
+.r16-top .lockup span { margin-left: var(--g1); font: var(--t-lockup-sans); }
+.r16-tabs { display: flex; gap: var(--g-half); min-width: 0; margin-left: var(--g1); padding-left: var(--g2); border-left: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.r16-tabs a { display: inline-flex; align-items: center; height: 40px; padding: 0 var(--g2); border-radius: var(--r-pill); font: var(--t-14); color: var(--muted); text-decoration: none; white-space: nowrap;
+  transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease); }
+.r16-tabs a.on { color: var(--ink); font-weight: 500; background: var(--white); box-shadow: var(--shadow-1); }
+.r16-acts { margin-left: auto; display: flex; align-items: center; gap: var(--g1); flex: none; }
+.r16-tb { display: inline-flex; align-items: center; gap: var(--g1); height: 40px; padding: 0 var(--g2) 0 var(--g1); border-radius: var(--r-pill); border: 1.5px solid var(--line-strong);
+  background: var(--glass); font: var(--t-14); font-weight: 500; color: var(--ink); white-space: nowrap; cursor: pointer; list-style: none; }
+.r16-tb::-webkit-details-marker { display: none; }
+.r16-tb .ico { width: 18px; height: 18px; }
+.r16-tb.icon { width: 40px; padding: 0; justify-content: center; }
+.r16-tb.on, .r16-tb[aria-pressed="true"] { background: var(--selected); border-color: var(--selected); color: var(--on-ink); }  /* the chosen state is indigo, never black */
+.r16-me[open] > .r16-tb { background: var(--white); border-color: var(--line-strong); }
+.r16-me-pop { min-width: 260px; background: var(--surface); }
+.r16-sw a { background: var(--surface-2); }
+.r16-me-who { display: flex; align-items: baseline; justify-content: space-between; gap: var(--g2); margin: var(--g-half) var(--g2) var(--g1); }
+.r16-me-who b { font: var(--t-16); font-weight: 500; } .r16-me-who small { font: var(--t-12); color: var(--muted); }
+@media (hover: hover) and (pointer: fine) {
+  .r16-mono:hover { background: var(--white); }
+  .r16-sw a:hover { background: var(--white); }
+  .r16-tabs a:hover { color: var(--ink); background: var(--glass); }
+  .r16-tb:hover { border-color: var(--line-field); background: var(--white); }
+}
+/* the head: a space's base page only */
+.r16-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--g3); padding: var(--g8) var(--g-half) var(--g3); margin-bottom: var(--g4); border-bottom: 1px solid var(--line); }
+.r16-head-l { display: flex; flex-direction: column; gap: var(--g2); }
+.r16-label { font: var(--t-12); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.r16-head h1 { margin: 0; font: var(--t-120); letter-spacing: -.035em; color: var(--ink); }
+.r16-head h1 svg { display: block; overflow: visible; }
+.r16-line { margin: 0; max-width: 380px; padding-bottom: var(--g1); text-align: right; font: var(--t-14); color: var(--muted); }
+.r16-line b { font-weight: 500; color: var(--ink); }
+.r16-doors { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--g2); }
+.r16-door { display: flex; flex-direction: column; gap: var(--g1); padding: var(--g3); border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); color: var(--ink); text-decoration: none; }
+.r16-door b { font: var(--t-20); } .r16-door span { font: var(--t-14); color: var(--muted); }
+@media (hover: hover) and (pointer: fine) { .r16-door:hover { box-shadow: var(--card-ring), var(--shadow-2); } }
+/* a tab page: no head; the actions and the line stay, the title is for screen readers only */
+body[data-frame="tab"] .page-head-row h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body[data-frame="tab"] .page-head { margin-top: var(--g3); }
+/* an adjacent page: the crumb, then its title at 64 px in the display serif, one line under it */
+.r16-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1); margin-bottom: var(--g2); font: var(--t-14); font-weight: 500; color: var(--muted); }
+.r16-crumbs a { color: var(--muted); text-decoration: none; } .r16-crumbs b { color: var(--ink); font-weight: 600; }
+@media (hover: hover) and (pointer: fine) { .r16-crumbs a:hover { color: var(--ink); } }
+body[data-frame="adjacent"] .page-head { padding-top: var(--g5); }
+body[data-frame="adjacent"] .page-head > a.crumb { display: none; }   /* the old "← back" link: the crumb says it */
+body[data-frame="adjacent"] .page-head-row h1 { font: var(--t-64); letter-spacing: -.03em; color: var(--ink); }
+body[data-frame] .page-head-row h1 svg { display: block; overflow: visible; }
+body[data-frame] .page-head-row h1 text { fill: var(--ink); stroke: var(--k-2, var(--ink)); stroke-width: 1; stroke-dasharray: 500; stroke-dashoffset: 500; fill-opacity: 0;
+  animation: sk-draw 2s cubic-bezier(.5, 0, .3, 1) forwards, sk-ink .8s 1.5s ease forwards; }
+body[data-frame="adjacent"] .page-head .lead { margin-top: var(--g2); font: var(--t-16); }
+/* desktop first (min 1280); on a phone the bottom bar keeps the spaces, the top bar keeps the drawing, the tabs and the icon */
+@media (max-width: 767px) {
+  .r16-top { margin: var(--g1) var(--g1) 0; top: var(--g1); }
+  .r16-top .lockup, .r16-tb [data-customize] span, #r16-arrange span { display: none; }
+  .r16-tabs { margin-left: 0; padding-left: var(--g1); }
+  .r16-sw { width: calc(100vw - 32px); } .r16-sw nav { grid-template-columns: 1fr; }
+  .r16-head h1 { font: var(--t-64); } .r16-head { flex-direction: column; align-items: flex-start; } .r16-line { text-align: left; }
+  body[data-frame="adjacent"] .page-head-row h1 { font: var(--t-40); }
+}
+@media (pointer: coarse) { .r16-tabs a, .r16-tb, .r16-tb.icon { min-height: 44px; min-width: 44px; } }
+@media (prefers-reduced-motion: reduce) { .r16-tabs a, .r16-mono { transition: none; } }
+
+/* ---------------------------------------------------------------- the welcome (/hub, routes/core.js; round 15's welcome())
+   A still, soft field behind (nothing moves at rest), "Since" the last visit, the greeting in the display serif, one
+   sentence whose numbers are chips (each with its space's ramp, from its data-space) and two ways on. The field is made
+   of the light stops of the spaces the chips open, not the Spectrum (that stays the primary action's). */
+.hw-field { position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(40% 55% at 12% 18%, color-mix(in oklch, var(--space-stage-1) 34%, transparent), transparent 70%),
+    radial-gradient(45% 60% at 88% 20%, color-mix(in oklch, var(--space-lens-1) 34%, transparent), transparent 70%),
+    radial-gradient(50% 55% at 70% 95%, color-mix(in oklch, var(--space-studio-1) 30%, transparent), transparent 70%),
+    radial-gradient(45% 55% at 25% 95%, color-mix(in oklch, var(--space-signal-1) 22%, transparent), transparent 70%),
+    radial-gradient(40% 50% at 52% 50%, color-mix(in oklch, var(--space-core-1) 16%, transparent), transparent 75%),
+    var(--paper); }
+.hw { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 64vh; text-align: center; }
+.hw-when { margin: 0 0 var(--g3); font: var(--t-14); color: var(--muted); }
+.hw h1 { margin: 0 0 var(--g4); font: var(--t-40); }
+.hw-sentence { max-width: 1040px; margin: 0; font: 500 28px/56px var(--font-body); letter-spacing: -.01em; text-wrap: balance; }
+.hw-sentence .soft { color: var(--muted); }
+.hw-chip { display: inline-flex; align-items: center; gap: var(--g1); padding: 4px var(--g2) 4px var(--g1); border-radius: var(--r-pill);
+  background: var(--glass); box-shadow: var(--card-ring); color: var(--ink); line-height: 1.3; white-space: nowrap; vertical-align: middle; text-decoration: none;
+  transition: transform var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out); }
+.hw-chip img { width: 1.15em; height: 1.15em; flex: none; }
+@media (hover: hover) and (pointer: fine) { .hw-chip:hover { transform: translateY(-2px); background: var(--k-0); } .hw-link:hover { color: var(--ink); } }
+.hw-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--g3); margin-top: var(--g6); }
+.hw-link { display: inline-flex; align-items: center; font: var(--t-14); font-weight: 500; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
+@media (pointer: coarse) { .hw-chip, .hw-link { min-height: 44px; } }
+@media (max-width: 767px) {
+  .hw { min-height: 56vh; }
+  .hw h1 { margin-bottom: var(--g3); }
+  .hw-sentence { font: 500 20px/48px var(--font-body); }
+  .hw-actions { margin-top: var(--g4); }
+}
+@media (prefers-reduced-motion: reduce) { .hw-chip { transition: none; } }
+@media (prefers-reduced-motion: reduce) and (hover: hover) and (pointer: fine) { .hw-chip:hover { transform: none; } }
+
+/* ---------------------------------------------------------------- every page of a space in round 16 (3 Nov 2026)
+   A space's base page is a round 16 dashboard (public/r16/); its tab and adjacent pages (Campaigns, Drops, Radar,
+   Batches, Productions, To post, Brand, Characters, Accounts, Downloads, details, forms) are drawn by this block, from
+   the page's data-space (--k-0 … --k-4), so every page of a space reads as one system, not page by page. Dumitru, 3 Nov:
+   the old gradient came back on a space's second page, and its buttons were not in the space's colours.
+   - the ground: the dashboard's paper field: warm paper at the top, the space's own light at the bottom, still, no blobs.
+     Atlas and the Hub stay neutral.
+   - the main action: the Airy duo of the space (stops 1 → 2) as the ring, a white face, the word in ink; no Spectrum
+     shader inside a space (vetto-fx.js does not mount it there). Atlas keeps its seven colours, in the ring only.
+   - secondary: a white pill with a hairline; quiet: words only; the chosen one indigo.
+   - an empty state: one white 16 px card, one bold sentence, one grey line, one action; no blurred art, no glow.
+   - section titles outside cards in the display serif; step bars in the space's ramp. */
+body.app[data-space] { --space-ground: var(--paper); }
+body.app:is([data-space="core"], [data-space="lens"], [data-space="studio"], [data-space="signal"], [data-space="stage"]) {
+  --space-ground: color-mix(in oklch, var(--k-0) 55%, var(--k-1)); }
+body.app[data-space]:not([data-space="hub"]) { background: linear-gradient(180deg, var(--paper) 0%, var(--space-ground) 100%) fixed var(--paper); }
+
+/* the main action */
+body[data-space]:not([data-space="hub"], [data-space="atlas"]) :is(button.primary, .button.primary) { background: linear-gradient(135deg, var(--k-1), var(--k-2)); color: var(--ink); }
+body[data-space]:not([data-space="hub"]) .primary > .lm { display: none; }
+body[data-space]:not([data-space="hub"]) button.primary:disabled { background: var(--line-strong); }
+
+/* secondary and quiet; the chosen one indigo */
+body[data-space]:not([data-space="hub"]) main :is(button, .button):not(.primary, .quiet, .link, .danger) { border-color: var(--line-strong); background-color: var(--white); }
+body[data-space]:not([data-space="hub"]) main :is(.chip.on, .chips a.on) { background: var(--selected); color: var(--on-ink); box-shadow: none; }
+body[data-space]:not([data-space="hub"]) main .chip.on .x { color: var(--on-ink-muted); }
+
+/* fields: the round 16 form kit (white pills on paper, a hairline, ink words, the indigo focus) */
+body[data-space]:not([data-space="hub"]) main :is(input:not([type=checkbox], [type=radio], [type=range], [type=hidden], [type=file]), select) {
+  min-height: 44px; padding: 0 var(--g2); border-color: var(--line-strong); border-radius: var(--r-pill); background-color: var(--white); }
+body[data-space]:not([data-space="hub"]) main textarea { padding: var(--g1) var(--g2); border-color: var(--line-strong); background-color: var(--white); }
+body[data-space]:not([data-space="hub"]) main :is(input, select, textarea):focus { border-color: var(--focus-ring); }
+
+/* the empty state */
+body[data-space] .empty { background: var(--surface); border: 0; box-shadow: var(--card-ring); color: var(--muted); }
+body[data-space] .empty::before { display: none; }
+body[data-space] .empty > p:first-child, body[data-space] .empty > :first-child > b:only-child { font: var(--t-20); color: var(--ink); }
+
+/* section titles outside cards, in the display serif */
+body[data-frame] main h2:not(.card h2, .empty h2, dialog h2, .sk-block h2) { font: var(--t-28); }
+
+/* step bars in the space's ramp: done the light stop, now the base, next the white-tint */
+body[data-space]:not([data-space="hub"]) .stepbar li::before { background: var(--k-0); }
+body[data-space]:not([data-space="hub"]) .stepbar li.done::before { background: var(--k-1); }
+body[data-space]:not([data-space="hub"]) .stepbar li.now::before { background: var(--k-2); }
+
+/* part 2 (3 Nov 2026): the page stylesheets' meters, charts and pills. Inside a space the shared tokens take the space's
+   ramp, so every page that draws with them follows: data (bars, plots, meters) the base stop, its hover the deep one;
+   "Vetto points at this" (a suggestion, the now step) the white-tint with a light-stop ring and ink words. The chosen
+   state stays indigo (--selected); small words stay ink. Atlas's ramp is neutral, so its data is grey. */
+body[data-space]:not([data-space="hub"]) {
+  --data: var(--k-2); --data-hover: var(--k-3);
+  --tint: var(--k-0); --tint-ink: var(--ink); --tint-line: var(--k-1);
+  --bb-tint: var(--k-0); --bb-tint-ink: var(--ink); --bb-tint-line: var(--k-1); --ring-tint: inset 0 0 0 1px var(--bb-tint-line); }
+/* a state pill: the dot carries the state, the word is ink */
+body[data-space]:not([data-space="hub"]) :is(.pill.ok, .pill.bad, .pill.warn) { color: var(--ink); }
+body[data-space]:not([data-space="hub"]) .pill.ok::before { background: var(--ok); }
+body[data-space]:not([data-space="hub"]) .pill.bad::before { background: var(--bad); }
+body[data-space]:not([data-space="hub"]) .pill.warn::before { background: var(--warn); }
+body[data-space]:not([data-space="hub"]) .pill.tint { box-shadow: var(--ring-inset); }
+/* meters: the track the white-tint, the fill the base stop */
+body[data-space]:not([data-space="hub"]) :is(.bar, .fb-meter) { background: var(--k-0); }
+/* step paths (an idea's path, a campaign's steps): done the light stop, now the base, the word ink */
+body[data-space]:not([data-space="hub"]) .fb-path li::before { background: var(--k-0); }
+body[data-space]:not([data-space="hub"]) .fb-path li.done::before { background: var(--k-1); }
+body[data-space]:not([data-space="hub"]) .fb-path li.now::before { background: var(--k-2); opacity: 1; }
+body[data-space]:not([data-space="hub"]) .fb-path li.now { color: var(--ink); }
+body[data-space]:not([data-space="hub"]) .bb-groups a[aria-current] { background: var(--white); color: var(--ink); box-shadow: var(--ring-selected); }   /* the chosen group: indigo */
+body[data-space]:not([data-space="hub"]) .cg-step.done .cg-n { background: var(--k-1); color: var(--ink); }
+body[data-space]:not([data-space="hub"]) .cg-step.now .cg-n { background: var(--k-0); color: var(--ink); box-shadow: var(--ring-tint); }
