@@ -4,6 +4,8 @@
 // blocks say zero as zero. Read by GET /r16/data.json (routes/dashboards.js), signed-in only.
 import { one, all, run, today } from './db.js';
 import { GOALS, goalKind } from './next.js';
+import { week } from './measure.js';
+import * as links from './links.js';
 
 const safe = (f, d) => { try { return f(); } catch { return d; } };
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -68,6 +70,22 @@ export function liveData({ user = null, now = new Date() } = {}) {
     goal: g.target, goalDay: g.until,
   };
 
+  // Signal: tonight's numbers as the engine holds them (typed on the dashboard or on Numbers), and what came back this
+  // week (lib/measure.js), the first red row first
+  const t = today(now);
+  const tonight = {
+    day: t,
+    downloads: safe(() => one('SELECT downloads FROM daily_downloads WHERE day = ?', t)?.downloads ?? null, null),
+    accounts: Object.fromEntries(q('SELECT account_id, followers, vouchers FROM account_days WHERE day = ?', [], t).map(r => [r.account_id, { followers: r.followers, vouchers: r.vouchers }])),
+    posted: Object.fromEntries(q(`SELECT account_id, COUNT(*) AS n FROM manual_posts WHERE date(posted_at, 'localtime') = ? AND account_id IS NOT NULL GROUP BY account_id`, [], t).map(r => [r.account_id, r.n])),
+  };
+  const downloadDays = q('SELECT day, downloads FROM daily_downloads ORDER BY day DESC LIMIT 14').reverse().map(r => [r.day, r.downloads]);
+  const linkRows = safe(() => links.list({ now }), []);
+  const tracked = {
+    count: linkRows.length, clicks7: linkRows.reduce((a, l) => a + l.clicks7, 0), byDay: safe(() => links.clicksByDay({ now }), []),
+    rows: linkRows.slice(0, 8).map(l => ({ code: l.code, kind: l.kind, account: l.account_name || null, clicks7: l.clicks7, downloads: l.downloads ? l.downloads.downloads : null })),
+  };
+
   const paidOn = safe(() => JSON.parse(one("SELECT value FROM settings WHERE key = 'paid_measurement'")?.value || '{}').on === true, false);
 
   return {
@@ -83,6 +101,7 @@ export function liveData({ user = null, now = new Date() } = {}) {
     postedOn: q(`SELECT u.posted_on AS d FROM board_units u JOIN board_batches b ON b.id = u.batch_id WHERE b.deleted_at IS NULL AND u.status = 'posted' AND u.posted_on IS NOT NULL ORDER BY u.posted_on`).map(r => day(r.d)),
     prodByDay: q('SELECT date(created_at) AS d, COUNT(*) AS n FROM productions WHERE created_at IS NOT NULL GROUP BY d ORDER BY d').map(r => [r.d, r.n]),
     paid: { on: paidOn, ads: [] },
+    tonight, downloadDays, links: tracked, measure: safe(() => week({ now }), { rows: [], red: 0, first: null }),
     tables: T,
   };
 }

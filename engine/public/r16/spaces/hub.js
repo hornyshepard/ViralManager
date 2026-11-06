@@ -35,6 +35,7 @@
   const needs = () => { const w = proposals().waiting.length;
     return [
       ['signal', Math.max(0, posted - measured), 'posts wait to be measured', 'post', 'Without a number the goal cannot be read.', true],
+      ['signal', (D.measure && D.measure.red) || 0, 'measures came back empty this week', 'measure', D.measure && D.measure.first ? `Start with ${D.measure.first.label.toLowerCase()}, on Signal.` : 'Downloads, links and numbers.', true],
       ['core', w, 'brand proposals wait for a yes or a no', 'proposal', 'What you keep becomes the brand.', true],
       ['studio', P.error || 0, 'productions stopped with an error', 'production', 'Restart or drop them.', true],
       ['studio', P.draft || 0, 'drafts wait for a yes', 'draft', 'A yes sends them to make.', true],

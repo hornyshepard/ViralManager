@@ -38,7 +38,7 @@ const BY_SPACE = {
     'hook_matrices', 'hook_choices'],
   signal: ['manual_posts', 'metric_snapshots', 'piece_results', 'content_worked', 'daily_downloads', 'account_days', 'sprints',
     'campaign_lines', 'variants', 'assets', 'gate_votes', 'panel_members', 'panel_rounds', 'test_rules', 'decisions', 'skill_tests',
-    'skill_test_items', 'skill_test_votes', 'paid_ad_days', 'paid_choices'],
+    'skill_test_items', 'skill_test_votes', 'paid_ad_days', 'paid_choices', 'tracked_links', 'link_clicks', 'ct_downloads'],
   stage: ['campaigns', 'campaign_steps', 'ad_suggestions', 'ad_launches', 'drops', 'reservations', 'store_reads', 'store_audits', 'store_choices',
     'boost_tests', 'boost_test_reads'],
   atlas: ['social_accounts', 'tiktok_accounts', 'social_account_picks'],
