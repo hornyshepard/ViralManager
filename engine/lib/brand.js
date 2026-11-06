@@ -75,6 +75,14 @@ export const BRAND_TABLES = [
   'social_accounts', // the unique (platform, handle) stays global: one handle, one brand
   'spent_builds',
   'taste_reasons',
+  // lib/store-page.js, lib/boost-tests.js, lib/hooks.js (the marketing skills, 4 Nov 2026)
+  'store_reads',
+  'store_audits',
+  'store_choices',
+  'boost_tests',
+  'boost_test_reads',
+  'hook_matrices',
+  'hook_choices',
 ];
 
 export const PERSON_BRAND_TABLES = [

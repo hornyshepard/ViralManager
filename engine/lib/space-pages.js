@@ -10,10 +10,10 @@ export const PAGES = {
   lens: ['/lens', '/radar', '/radar/:id', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
     '/radar/brands/compare/:id', '/library', '/radar/download'],
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
-    '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting'], // /posting: the old address of /to-post
+    '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks'], // /posting: the old address of /to-post
   signal: ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/learnings', '/sprints', '/sprints/new', '/sprints/:id',
-    '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid'],
-  stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan'],
+    '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/signal/diagnosis'],
+  stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests'],
   atlas: ['/atlas', '/to-post/accounts', '/connect', '/account-plans'],
 };
 const pattern = route => new RegExp(`^${route.replace(/[.]/g, '\\.').replace(/:[a-z]+/gi, '[^/]+')}`);
@@ -50,13 +50,14 @@ export const TYPES = {
   // Studio
   '/studio': 'A', '/units': 'C', '/ideas': 'C', '/ideas/:id': 'E', '/units/:id': 'E', '/batches': 'D', '/batches/:id': 'E',
   '/batches/calendar': 'D', '/batches/status': 'D', '/productions': 'C', '/productions/:id': 'G', '/footage': 'C',
-  '/characters/put': 'F', '/characters/swaps/:id': 'G', '/concepts/:id': 'E', '/to-post': 'C', '/posting': 'C',
+  '/characters/put': 'F', '/characters/swaps/:id': 'G', '/concepts/:id': 'E', '/to-post': 'C', '/posting': 'C', '/studio/hooks': 'B',
   // Signal
   '/signal': 'A', '/to-post/posted': 'C', '/to-post/tonight': 'F', '/downloads': 'F', '/learnings': 'H', '/sprints': 'C',
   '/sprints/new': 'F', '/sprints/:id': 'G', '/sprints/:id/lab': 'G', '/variants/:id': 'E', '/gates': 'G', '/gates/panel': 'G',
-  '/skill-tests/:id': 'E', '/skill-tests/:id/vote': 'F', '/paid': 'C',
+  '/skill-tests/:id': 'E', '/skill-tests/:id/vote': 'F', '/paid': 'C', '/signal/diagnosis': 'B',
   // Stage
   '/stage': 'A', '/campaigns': 'C', '/campaigns/new': 'F', '/campaigns/:id': 'G', '/drops': 'C', '/drops/new': 'F', '/units/:id/ad-plan': 'G',
+  '/stage/store': 'B', '/stage/tests': 'B',
   // Atlas
   '/atlas': 'A', '/to-post/accounts': 'C', '/connect': 'I', '/account-plans': 'F',
 };

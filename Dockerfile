@@ -61,6 +61,7 @@ RUN cd production/hypit && npm install --omit=dev && npm cache clean --force
 COPY engine engine
 COPY production/hypit production/hypit
 COPY method method
+COPY .agents .agents
 COPY system system
 COPY creative creative
 COPY cloudflare/container/start.sh /usr/local/bin/vetto-start

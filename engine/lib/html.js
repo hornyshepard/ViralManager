@@ -244,16 +244,16 @@ export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/patterns', 'Patterns'],
 export const LENS_TABS = RADAR_TABS;
 // Studio: what we are making, from the idea to the piece ready to post.
 export const UNIT_TABS = [['/ideas', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/to-post', 'To post']];
-export const STUDIO_TABS = UNIT_TABS;
+export const STUDIO_TABS = [...UNIT_TABS, ['/studio/hooks', 'Hooks']];
 export const unitTabs = () => UNIT_TABS;
 // Core: who we are. The brain itself and our characters (Fred May, Frank Mey).
 export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
 // Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js).
 // The sprint tests left the tabs on 2 Nov 2026 (Q12): their pages still work, behind one door on Posted (LEARN_TABS).
-export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads']];
+export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/signal/diagnosis', 'Diagnosis']];
 export const signalTabs = () => (paidOn() ? [...SIGNAL_TABS, ['/paid', 'Paid ads']] : SIGNAL_TABS);
 // Stage: how we make it bigger.
-export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops']];
+export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops'], ['/stage/store', 'Store page'], ['/stage/tests', 'Boost tests']];
 // The older sprint tests' own two tabs, shown only on their pages.
 export const LEARN_TABS = [['/sprints', 'Older sprint tests'], ['/learnings', 'Learnings']];
 // Atlas: where it all sits.
