@@ -226,7 +226,7 @@ const ROUTE_SHORT = { own: 'own material', ai: 'AI-made', original: 'on another 
 // Posting's pages sit in two spaces (rebrand stage 3): To post is Studio's last tab, Posted and Numbers are Signal's.
 const tabsOf = tab => (tab === '/to-post' ? STUDIO_TABS : signalTabs());
 // each Posting page is titled by what it is (rebrand, the spaces' look): the queue, the last posts, tonight's numbers
-const TITLES = { '/to-post': 'To post', '/to-post/posted': 'Posted', '/to-post/tonight': 'Numbers' };
+const TITLES = { '/to-post': 'To post', '/to-post/posted': 'Posted', '/to-post/tonight': 'Numbers', '/links': 'Links' };
 const version = f => { try { return fs.statSync(path.join(ROOT, 'public', f)).mtimeMs.toString(36).replace('.', ''); } catch { return '0'; } };
 const initial = name => [...String(name || '?').trim()][0]?.toUpperCase() || '?';
 
@@ -465,7 +465,7 @@ function pickOf(req, list) {
 }
 
 // The page around each tab: the title, the lede of the tab, the tabs with their counts, then the tab.
-function postingPage(req, tab, body, { lead, counts = {}, refresh = 0 } = {}) {
+export function postingPage(req, tab, body, { lead, counts = {}, refresh = 0 } = {}) {
   return page(req, 'Posting', html`${flash(req)}
     <link rel="stylesheet" href="/static/units.css">
     <link rel="stylesheet" href="/static/posting.css?v=${version('posting.css')}">

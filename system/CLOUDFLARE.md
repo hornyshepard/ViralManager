@@ -123,6 +123,7 @@ Access asks for a one-time email code before anyone reaches the app. These paths
 | `/api/radar`, `/api/clean`, `/api/footage` | the iPhone Shortcuts | the user's API token (`Authorization: Bearer`) |
 | `/swap-tmp/*` | Replicate (Seedance, Kling, Pruna) fetching a clip | a random name, deleted after the call |
 | `/d/*` | visitors of a drop page | rate limits |
+| `/go/*` | people tapping a tracked link in a bio or an ad (`engine/routes/links.js`) | none needed: it only counts the tap and redirects; at most 5 counted taps an hour per address and link, bots not counted, no IP kept |
 | `/p/*` | panel members | the member's token in the link |
 | `/legal/*` | TikTok's app review, the drop pages | none, public text |
 | `/tiktokPUYffIZpmVRCFhi4HdKjqRoN5cS99Nyf.txt` | TikTok's domain check (`engine/verify/`) | none |
@@ -134,7 +135,7 @@ The TikTok login callback (`https://vetto.world/auth/tiktok/callback` in TikTok'
 
 Both environments are set up (28 Oct 2026), all in the account's Zero Trust, Access. Each application covers the vetto.world host and the workers.dev one:
 - applications `vetto-engine-staging` and `vetto-engine`: the whole host, login with One-time PIN only, 24 hour session, policy `vetto-team`;
-- applications `vetto-engine-staging public` and `vetto-engine public`: the 11 paths above, policy `vetto-bypass` (everyone). The more specific path wins over the whole host;
+- applications `vetto-engine-staging public` and `vetto-engine public`: the 11 paths above (12 with `/go/*`, added 3 Nov 2026: to add by hand in Zero Trust), policy `vetto-bypass` (everyone). The more specific path wins over the whole host;
 - policy `vetto-team`: the five team emails, for both environments. Add or remove a person here.
 
 Check after a change: `/` must redirect to `flumeai.cloudflareaccess.com`, and `curl -X POST .../api/radar` must answer `Invalid token` from the engine.

@@ -1,8 +1,9 @@
 // Signal, round 16 (2 Nov 2026): did it work. Posts measured (an honest zero today), the numbers to type tonight, what
 // went out against each account's daily target, downloads toward 1,500 by 31 Oct. Sprints and Learnings left on 2 Nov.
-// Data: VETTO_DATA (the 31 Oct snapshot) plus what the team types on this page, kept per space in ctx.state
-// (localStorage vetto-r16-state-signal) under the REAL date it was typed on (not the snapshot's), and always named as
-// "typed here", never mixed into the engine's numbers. Nothing is invented: a zero is said as zero, an unknown as unknown.
+// The measuring loop (3 Nov 2026): what the team types here goes into the engine (POST /signal/numbers.json: the day's
+// downloads, each account's followers and vouchers), never only into this browser. "What came back" reads the week from
+// lib/measure.js, the worst row first; Links shows the taps on the tracked links (lib/links.js).
+// Data: VETTO_DATA from GET /r16/data.json. Nothing is invented: a zero is said as zero, an unknown as unknown.
 (() => {
   const { D, FULL, T, CH, esc, num, count, svg } = R16;
   const M = D.metrics || {}, U = D.units || {}, TB = D.tables || {}, ACC = D.accounts || [];
@@ -18,13 +19,17 @@
   const postDays = [...new Set(D.postedOn || [])].sort();
   // paid ads show only when the snapshot says they are on (it does not today)
   const PAID = !!(D.paid && D.paid.on);
+  // tonight as the engine holds it, what came back this week, the tracked links
+  const TN = D.tonight || { day: today, downloads: null, accounts: {}, posted: {} };
+  TN.accounts ||= {}; TN.posted ||= {};
+  const MS = D.measure || { rows: [], red: 0, first: null }, LK = D.links || { count: 0, clicks7: 0, byDay: [], rows: [] };
+  const DLD = D.downloadDays || [];
 
-  // ---------- tonight: what the team types on this page ----------
-  // { nights: { 'YYYY-MM-DD': { posted: {accId: n}, views: {accId: n}, downloads: n|null, at } }, worked: bool }
-  const st = (ctx) => { const s = ctx.state; s.nights ||= {}; return s; };
-  const night = (ctx) => st(ctx).nights[today] || { posted: {}, views: {}, downloads: null };
-  const typed = (ctx) => { const n = night(ctx), sum = (o) => Object.values(o || {}).reduce((a, v) => a + (+v || 0), 0);
-    return { n, posted: sum(n.posted), views: sum(n.views), downloads: typeof n.downloads === 'number' ? n.downloads : null, any: !!n.at }; };
+  // ---------- tonight: as the engine holds it (posts marked as posted, the numbers typed here or on Numbers) ----------
+  // ctx.state keeps only this page's own choices: the week's span and "something worked tonight"
+  const st = (ctx) => ctx.state;
+  const typed = () => { const posted = Object.values(TN.posted).reduce((a, v) => a + (+v || 0), 0);
+    return { posted, downloads: typeof TN.downloads === 'number' ? TN.downloads : null, any: TN.downloads != null || Object.keys(TN.accounts).length > 0 }; };
 
   // posts per day for the last `span` days up to the snapshot
   const perDay = (span) => Array.from({ length: span }, (_, i) => { const d = new Date(dt(asOf) - (span - 1 - i) * DAY).toISOString().slice(0, 10);
@@ -84,30 +89,46 @@
     .sig-tests { list-style: none; margin: 0; padding: 0; } .sig-tests li { display: flex; align-items: baseline; gap: 12px; padding: 11px 0; border-top: 1px solid rgba(28,26,27,.07); }
     .sig-tests li:first-child { border-top: 0; } .sig-tests b { font: 300 30px/1 var(--display); min-width: 54px; } .sig-tests span { font: 500 15px var(--sans); } .sig-tests small { margin-left: auto; color: var(--mute); font: 400 13px var(--sans); }
     .sig-check li { cursor: pointer; }
+    .sig-back td:first-child b { display: block; } .sig-back td small { display: block; color: var(--mute); font: 400 12px var(--sans); }
+    .sig-back td:last-child { text-align: right; white-space: nowrap; }
     .sig-byday .sig-dl { margin-top: 10px; } .sig-byday .sig-dl input { max-width: 110px; } .sig-byday .sig-dl .b-pill { margin-left: 0; }
   `);
 
-  // the numbers typed tonight, saved with Undo; the other blocks read them back as "typed here"
+  // tonight's numbers go into the engine (lib/downloads.js, lib/account-numbers.js); an empty field keeps what was there
+  const val = (inp) => { const v = inp.value.trim().replace(/[ ,.]/g, ''); return v === '' || !/^\d+$/.test(v) ? null : +v; };
+  async function send(ctx, body, apply, said) {
+    try {
+      const r = await fetch('/signal/numbers.json', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ day: TN.day, ...body }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(j.error || 'Not saved. Try again.');
+      apply(); ctx.rerender(); ctx.toast(said);
+    } catch (e) { ctx.toast(e.message || 'Not saved. Try again.'); }
+  }
   function saveNight(ctx, el) {
-    const s = st(ctx), old = s.nights[today] ? JSON.parse(JSON.stringify(s.nights[today])) : null, n = { posted: {}, views: {}, downloads: null, at: Date.now() };
-    const val = (inp) => { const v = inp.value.trim().replace(/[ ,.]/g, ''); return v === '' || !/^\d+$/.test(v) ? null : +v; };
+    const accounts = {}; let downloads = null;
     el.querySelectorAll('[data-sig-in]').forEach((inp) => { const [kind, id] = inp.dataset.sigIn.split(':'), v = val(inp);
-      if (kind === 'downloads') n.downloads = v; else if (v != null) n[kind][id] = v; });
-    s.nights[today] = n; ctx.save(); ctx.rerender();
-    const t = typed(ctx);
-    ctx.toast(`Saved tonight: ${num(t.posted)} posted, ${num(t.views)} views${t.downloads != null ? `, ${num(t.downloads)} downloads` : ''}.`,
-      [{ label: 'Undo', run: () => { if (old) s.nights[today] = old; else delete s.nights[today]; ctx.save(); ctx.rerender(); } }]);
+      if (kind === 'downloads') downloads = v; else if (v != null) (accounts[id] ||= {})[kind] = v; });
+    if (downloads == null && !Object.keys(accounts).length) return ctx.toast('Nothing to save: type at least one number.');
+    send(ctx, { downloads: downloads ?? '', accounts }, () => { if (downloads != null) TN.downloads = downloads; for (const [id, v] of Object.entries(accounts)) TN.accounts[id] = { ...(TN.accounts[id] || {}), ...v }; },
+      `Saved in Vetto for ${fmt(TN.day)}: ${Object.keys(accounts).length} ${Object.keys(accounts).length === 1 ? 'account' : 'accounts'}${downloads != null ? `, ${num(downloads)} downloads` : ''}.`);
   }
-  // the Downloads tab's own place to type: one number a day, filed under today next to tonight's other numbers
+  // the Downloads tab's own place to type: the day's downloads, straight into the engine
   function saveDownloads(ctx, el) {
-    const s = st(ctx), inp = el.querySelector('[data-sig-dl]'), raw = inp.value.trim().replace(/[ ,.]/g, ''), v = raw === '' || !/^\d+$/.test(raw) ? null : +raw;
-    const old = s.nights[today] ? JSON.parse(JSON.stringify(s.nights[today])) : null;
-    s.nights[today] = { posted: {}, views: {}, ...(old || {}), downloads: v, at: Date.now() }; ctx.save(); ctx.rerender();
-    ctx.toast(v == null ? 'Downloads cleared for today.' : `Saved: ${num(v)} downloads today.`, [{ label: 'Undo', run: () => { if (old) s.nights[today] = old; else delete s.nights[today]; ctx.save(); ctx.rerender(); } }]);
+    const v = val(el.querySelector('[data-sig-dl]'));
+    if (v == null) return ctx.toast('Type the downloads of today (0 if there were none).');
+    send(ctx, { downloads: v }, () => { TN.downloads = v; }, `Saved in Vetto: ${num(v)} downloads on ${fmt(TN.day)}.`);
   }
+  // what came back this week, worst first: a row per thing that should come back after a post
+  const STATE = { red: ['error', 'Needs you'], orange: ['', 'Partly'], none: ['', 'Nothing out'], green: ['done', 'Came back'] };
+  const backTable = (rows) => `<table class="b-tbl sig-back"><thead><tr><th>What</th><th>This week</th><th>State</th><th></th></tr></thead><tbody>${rows.map((r) => `<tr>
+    <td><b>${esc(r.label)}</b><small>${esc(r.line)}</small></td><td>${esc(r.value)}</td><td><span class="b-st ${STATE[r.state][0]}">${esc(STATE[r.state][1])}</span></td>
+    <td>${r.state === 'green' || r.state === 'none' ? '' : `<a class="b-pill" href="${esc(r.href)}">${esc(r.action)}</a>`}</td></tr>`).join('')}</tbody></table>`;
 
   const blocks = {
     // ---------- Today: did it work ----------
+    back: { title: 'What came back', sub: () => `${fmt(MS.from || asOf)} to ${fmt(MS.until || asOf)}`, w: 12, h: 5,
+      render: () => (MS.rows.length ? backTable(MS.rows) + `<p class="sig-note">${MS.first ? `<b>Start with: ${esc(MS.first.label.toLowerCase())}.</b> ` : '<b>Everything came back this week.</b> '}Vetto learns only from what comes back after a post.</p>`
+        : T.empty({ bold: 'Nothing to read yet.', line: 'The week is read from the posts, the numbers and the links.' })) },
     hero: { title: 'Where Signal stands', shell: 'flush', cls: 'r5-hero', w: 5, h: 6,
       render: () => T.hero({ big: measured ? `${num(measured)} ${measured === 1 ? 'post is' : 'posts are'} measured` : 'No post is measured yet',
         status: downloads == null ? `The ${num(goal)} goal cannot be read yet` : `${num(downloads)} of ${num(goal)} downloads`,
@@ -119,23 +140,24 @@
           ['Posted', posted, U.made + posted ? posted / (U.made + posted) : 0],
           [downloads == null ? 'Downloads · not typed' : 'Downloads', downloads == null ? '—' : downloads, downloads ? downloads / goal : 0],
           ['Daily target', target, 1],
-          ['Typed tonight', t.posted, target ? Math.min(1, t.posted / target) : 0]]); } },
+          ['Posted today', t.posted, target ? Math.min(1, t.posted / target) : 0]]); } },
 
     // ---------- Tonight: the numbers to type ----------
     tonight: { title: 'Numbers to type tonight', sub: () => fmt(today, { weekday: 'long', day: 'numeric', month: 'short' }), w: 7, h: 6,
-      render: (ctx) => { const n = night(ctx), v = (o, id) => (o && o[id] != null ? o[id] : '');
-        return `<table class="sig-night"><thead><tr><th>Account</th><th>Target</th><th>Posted today</th><th>Views</th></tr></thead><tbody>${ACC.map((a) => `<tr><td><b>${esc(a.name)}</b><small>${esc(a.platform === 'tiktok' ? 'TikTok' : a.platform || '')}</small></td><td>${num(a.daily_target)} a day</td>
-          <td><input inputmode="numeric" data-sig-in="posted:${a.id}" value="${esc(v(n.posted, a.id))}" placeholder="0" aria-label="Posted today on ${esc(a.name)}"></td>
-          <td><input inputmode="numeric" data-sig-in="views:${a.id}" value="${esc(v(n.views, a.id))}" placeholder="—" aria-label="Views today on ${esc(a.name)}"></td></tr>`).join('')}</tbody></table>
-          <form class="sig-dl"><label>Downloads in the FeedMe app<small>All accounts, from the tracked links</small></label><input inputmode="numeric" data-sig-in="downloads" value="${esc(n.downloads ?? '')}" placeholder="—" aria-label="Downloads today">${T.pill('Save tonight', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>
-          <p class="sig-note">${n.at ? `<b>Saved at ${new Date(n.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.</b> ` : ''}Typed here, on this page only, under ${esc(fmt(today))}. The engine's numbers${isSnap ? '' : ` (its snapshot of ${esc(fmt(asOf))})`} do not change.</p>`; },
+      render: () => { const v = (id, k) => (TN.accounts[id] && TN.accounts[id][k] != null ? TN.accounts[id][k] : '');
+        return `<table class="sig-night"><thead><tr><th>Account</th><th>Posted today</th><th>Followers</th><th>Vouchers</th></tr></thead><tbody>${ACC.map((a) => `<tr><td><b>${esc(a.name)}</b><small>${esc(a.platform === 'tiktok' ? 'TikTok' : a.platform || '')} · ${num(a.daily_target)} a day</small></td>
+          <td>${num(TN.posted[a.id] || 0)}</td>
+          <td><input inputmode="numeric" data-sig-in="followers:${a.id}" value="${esc(v(a.id, 'followers'))}" placeholder="—" aria-label="Followers tonight on ${esc(a.name)}"></td>
+          <td><input inputmode="numeric" data-sig-in="vouchers:${a.id}" value="${esc(v(a.id, 'vouchers'))}" placeholder="—" aria-label="Vouchers used today from ${esc(a.name)}"></td></tr>`).join('')}</tbody></table>
+          <form class="sig-dl"><label>Downloads in the FeedMe app<small>Today, from App Store Connect</small></label><input inputmode="numeric" data-sig-in="downloads" value="${esc(TN.downloads ?? '')}" placeholder="—" aria-label="Downloads today">${T.pill('Save tonight', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>
+          <p class="sig-note">Saved in Vetto under ${esc(fmt(TN.day))}. Posted today counts the posts marked as posted; views come from TikTok on their own. Empty keeps what was there.</p>`; },
       mount: (el, ctx) => { el.querySelector('.sig-dl').onsubmit = (e) => { e.preventDefault(); saveNight(ctx, el); };
         el.querySelectorAll('[data-sig-in]').forEach((i) => (i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); saveNight(ctx, el); } })); } },
     routine: { title: 'Tonight', shell: 'flush', cls: 'sig-check', w: 5, h: 6,
-      render: (ctx) => { const t = typed(ctx), n = t.n, s = st(ctx);
-        const allPosted = ACC.length && ACC.every((a) => (n.posted[a.id] || 0) >= (a.daily_target || 0)), allViews = ACC.length && ACC.every((a) => n.views[a.id] != null);
+      render: (ctx) => { const t = typed(), s = st(ctx);
+        const allPosted = ACC.length && ACC.every((a) => (TN.posted[a.id] || 0) >= (a.daily_target || 0)), allFollowers = ACC.length && ACC.every((a) => TN.accounts[a.id] && TN.accounts[a.id].followers != null);
         return T.checklist({ title: 'Before you sleep', line: 'Five steps, so tomorrow Vetto can read what worked.',
-          items: [[`Post on every account (${num(t.posted)} of ${num(target)})`, allPosted], ['Type the views of each account', allViews], ['Type the downloads from FeedMe', t.downloads != null],
+          items: [[`Post on every account (${num(t.posted)} of ${num(target)})`, allPosted], ['Type the followers of each account', allFollowers], ['Type the downloads from App Store Connect', t.downloads != null],
             ['Link each post to its unit', measured > 0 && measured >= posted], ['Say what worked, if anything did', !!s.worked]] }); },
       mount: (el, ctx) => { const lis = el.querySelectorAll('li');
         lis.forEach((li, i) => (li.onclick = () => { if (i < 3) return ctx.go('tonight'); if (i === 3) return ctx.go('funnel');
@@ -150,10 +172,9 @@
           : `<b>${num(tot)} posted on ${on} of ${span} days.</b> <span>The targets ask for ${num(target * span)}.</span>`;
         return `<div class="sig-week ${span === 14 ? 'two' : ''}">${days.map(([d, n], i) => `<div class="${n ? 'on' : ''} ${d === asOf ? 'today' : ''}"><i style="--i:${i}">${n || ''}</i><span>${span === 14 ? dt(d).getDate() : fmt(d, { weekday: 'short' })}</span></div>`).join('')}</div><p class="b-note">${note}</p>`; },
       mount: (el, ctx) => el.querySelectorAll('[data-sig-span]').forEach((b) => (b.onclick = () => { ctx.state.span = +b.dataset.sigSpan; ctx.save(); ctx.rerender(); })) },
-    targets: { title: 'Against the daily target', sub: (ctx) => `${fmt(today, { weekday: 'short', day: 'numeric', month: 'short' })} · ${typed(ctx).any ? 'as typed tonight' : 'nothing typed yet'}`, w: 5, h: 4,
-      render: (ctx) => { const n = night(ctx);
-        return bullet(ACC.map((a) => [a.name, n.posted[a.id] || 0, a.daily_target || 0]))
-          + `<p class="sig-note">The snapshot counts ${num(posted)} posts in all but does not say which account they went out on.</p>`; } },
+    targets: { title: 'Against the daily target', sub: () => `${fmt(TN.day || today, { weekday: 'short', day: 'numeric', month: 'short' })} · posts marked as posted`, w: 5, h: 4,
+      render: () => bullet(ACC.map((a) => [a.name, TN.posted[a.id] || 0, a.daily_target || 0]))
+        + `<p class="sig-note">A post counts here once it is marked as posted on its account.</p>` },
 
     // ---------- Numbers ----------
     funnel: { title: 'From posted to learned', sub: 'Where it stops', w: 5, h: 5,
@@ -162,31 +183,42 @@
     engine: { title: 'What the engine holds', sub: 'Counted, not typed here', w: 3, h: 5,
       render: () => `<ul class="sig-tests">${[[TB.metric_snapshots, 'Metric snapshots'], [TB.daily_downloads, 'Days of downloads'], [TB.account_days, 'Account days'], [TB.manual_posts, 'Posts typed by hand']]
         .map(([n, l]) => `<li>${count(n || 0)}<span>${esc(l)}</span></li>`).join('')}</ul>` },
-    nights: { title: 'Typed here, night by night', sub: 'Posted, views and downloads as the team typed them', w: 4, h: 5,
-      render: (ctx) => { const rows = Object.entries(st(ctx).nights).filter(([, n]) => n && n.at).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 5);
-        const sum = (o) => Object.values(o || {}).reduce((a, v) => a + (+v || 0), 0);
-        return rows.length ? `<ul class="sig-tests">${rows.map(([d, n]) => `<li>${count(sum(n.posted))}<span>${esc(fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }))}</span><small>${num(sum(n.views))} views · ${typeof n.downloads === 'number' ? `${num(n.downloads)} downloads` : 'downloads not typed'}</small></li>`).join('')}</ul>`
-          + '<p class="sig-note">Typed on this page, not yet in the engine.</p>'
-          : T.empty({ bold: 'No night typed yet.', line: 'Zero nights on this page. The first one starts tonight.', action: 'Type tonight', attrs: 'data-sig-go="tonight"' }); },
+    nights: { title: 'Downloads, day by day', sub: 'The last days typed into Vetto', w: 4, h: 5,
+      render: () => { const rows = DLD.slice(-5).reverse();
+        return rows.length ? `<ul class="sig-tests">${rows.map(([d, n]) => `<li>${count(n)}<span>${esc(fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }))}</span><small>downloads</small></li>`).join('')}</ul>`
+          + '<p class="sig-note">From App Store Connect, one number a day.</p>'
+          : T.empty({ bold: 'No day typed yet.', line: 'Zero days in Vetto. The first one starts tonight.', action: 'Type tonight', attrs: 'data-sig-go="tonight"' }); },
       mount: (el, ctx) => el.querySelectorAll('[data-sig-go]').forEach((b) => (b.onclick = () => ctx.go(b.dataset.sigGo))) },
 
     // ---------- Downloads ----------
     gauge: { title: 'Downloads', sub: () => `Toward ${num(goal)} by ${fmt(goalDay)}`, w: 5, h: 5,
       render: () => (downloads == null ? gaugeUnknown('Not typed into the engine yet') : CH.gauge(downloads, goal, { label: `of ${num(goal)}` })) },
     pace: { title: 'The goal', sub: 'Read honestly', w: 4, h: 5,
-      render: (ctx) => { const t = typed(ctx), togo = downloads == null ? null : Math.max(0, goal - downloads);
+      render: () => { const t = typed(), togo = downloads == null ? null : Math.max(0, goal - downloads);
         const pace = togo == null ? 'Unknown until downloads are typed' : daysLeft > 0 ? `${num(Math.ceil(togo / daysLeft))} a day` : togo ? 'The goal day has come' : 'Reached';
         return `<dl class="sig-facts"><div><dt>Goal</dt><dd>${count(goal)}</dd></div><div><dt>To go</dt><dd>${togo == null ? '—' : count(togo)}</dd></div>
           <div><dt>Goal day</dt><dd>${esc(fmt(goalDay))}</dd></div><div><dt>Days left at the snapshot</dt><dd>${count(Math.max(0, daysLeft))}</dd></div>
           <div style="grid-column:span 2"><dt>Pace needed</dt><dd class="w">${esc(pace)}</dd></div></dl>
-          <p class="sig-note">Snapshot of ${esc(fmt(asOf))}.${t.downloads != null ? ` <b>${num(t.downloads)} downloads typed here tonight</b>, not yet in the engine.` : ''}</p>`; } },
-    byday: { title: 'Downloads by day', sub: () => `${num(TB.daily_downloads || 0)} days in the engine`, cls: 'sig-byday', w: 3, h: 5,
-      render: (ctx) => { const t = typed(ctx);
-        return (TB.daily_downloads ? CH.spark([], { value: TB.daily_downloads, line: 'days with downloads' }) : `<p class="b-empty"><b>Zero days recorded.</b> <span>One number a day, from FeedMe’s tracked links.</span></p>`)
-          + `<form class="sig-dl"><label>${esc(fmt(today, { weekday: 'short', day: 'numeric', month: 'short' }))}<small>Downloads today</small></label><input inputmode="numeric" data-sig-dl value="${esc(t.downloads ?? '')}" placeholder="—" aria-label="Downloads today">${T.pill('Save', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>`
-          + `<p class="sig-note">${t.downloads != null ? `<b>${num(t.downloads)} typed here today</b>, not yet in the engine.` : 'Typed here, on this page only.'}</p>`; },
+          <p class="sig-note">As of ${esc(fmt(asOf))}.${t.downloads != null ? ` <b>${num(t.downloads)} downloads today.</b>` : ''}</p>`; } },
+    byday: { title: 'Downloads by day', sub: () => `${num(TB.daily_downloads || 0)} days in Vetto`, cls: 'sig-byday', w: 3, h: 5,
+      render: () => { const t = typed();
+        return (TB.daily_downloads ? '' : `<p class="b-empty"><b>Zero days recorded.</b> <span>One number a day, from App Store Connect.</span></p>`)
+          + `<form class="sig-dl"><label>${esc(fmt(TN.day || today, { weekday: 'short', day: 'numeric', month: 'short' }))}<small>Downloads today</small></label><input inputmode="numeric" data-sig-dl value="${esc(t.downloads ?? '')}" placeholder="—" aria-label="Downloads today">${T.pill('Save', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>`
+          + `<p class="sig-note">${t.downloads != null ? `<b>${num(t.downloads)} today</b>, saved in Vetto.` : 'Saved in Vetto, under today.'} <a href="/downloads">All days</a></p>`; },
       mount: (el, ctx) => { el.querySelector('.sig-dl').onsubmit = (e) => { e.preventDefault(); saveDownloads(ctx, el); }; } },
 
+    // ---------- Links: the taps on the tracked links (lib/links.js) ----------
+    taps: { title: 'Taps on the tracked links', sub: 'People only, the last 14 days', w: 7, h: 5,
+      render: () => { const days = LK.byDay || [], tot = days.reduce((a, d) => a + d[1], 0);
+        if (!LK.count) return T.empty({ bold: 'No tracked link yet.', line: 'One link per account bio and per ad, so a tap and a download name where they came from.', action: 'Make the links', attrs: 'data-sig-href="/links"' });
+        return `<div class="sig-week two">${days.map(([d, n], i) => `<div class="${n ? 'on' : ''} ${d === today ? 'today' : ''}"><i style="--i:${i}">${n || ''}</i><span>${dt(d).getDate()}</span></div>`).join('')}</div>`
+          + `<p class="b-note">${tot ? `<b>${num(tot)} ${tot === 1 ? 'tap' : 'taps'} in 14 days</b> <span>on ${num(LK.count)} ${LK.count === 1 ? 'link' : 'links'}.</span>` : `<b>No tap in 14 days.</b> <span>Are the links in the bios and the ads?</span>`}</p>`; },
+      mount: (el) => el.querySelectorAll('[data-sig-href]').forEach((b) => (b.onclick = () => (location.href = b.dataset.sigHref))) },
+    linkrows: { title: 'Per link', sub: 'Taps this week, downloads from App Store Connect', w: 5, h: 5,
+      render: () => (LK.rows.length ? T.table({ cols: ['Link', 'Taps', 'Downloads'], rows: LK.rows.map((l) => [l.code, num(l.clicks7), l.downloads == null ? '—' : num(l.downloads)]) })
+        + '<p class="sig-note"><a href="/links">All links</a> · the addresses to paste, and the downloads per link.</p>'
+        : T.empty({ bold: 'Zero links.', line: 'Make them on Links.', action: 'Open Links', attrs: 'data-sig-href="/links"' })),
+      mount: (el) => el.querySelectorAll('[data-sig-href]').forEach((b) => (b.onclick = () => (location.href = b.dataset.sigHref))) },
   };
 
   // paid ads: only when they are on (never today), from the snapshot's own numbers
@@ -198,24 +230,27 @@
     fact: () => (measured ? `${num(measured)} of ${num(posted)} posted pieces are measured.` : `0 of ${num(posted)} posted pieces are measured, so the ${num(goal)} goal cannot be read.`),
     // the real app's Signal tabs (engine/lib/html.js, 2 Nov): Posted, Numbers, Downloads (+ Paid ads when on); Sprints and Learnings are gone from Signal (Dumitru dropped sprints, 2 Nov)
     // Posted = what went out; Numbers = tonight's numbers in one go plus what is measured; Downloads = one number a day
-    tabs: [['Posted', ['week', 'targets']], ['Numbers', ['hero', 'kpis', 'tonight', 'routine', 'funnel', 'engine', 'nights']], ['Downloads', ['gauge', 'pace', 'byday']],
+    tabs: [['Posted', ['week', 'targets']], ['Numbers', ['back', 'hero', 'kpis', 'tonight', 'routine', 'funnel', 'engine', 'nights']], ['Downloads', ['gauge', 'pace', 'byday']], ['Links', ['taps', 'linkrows']],
       ...(PAID ? [['Paid ads', ['paid']]] : [])],
     sections: [
-      { id: 'today', title: 'Today', line: 'Did it work? Only measured posts can say.', blocks: ['hero', 'kpis'] },
+      { id: 'today', title: 'Today', line: 'Did it work? Only what comes back can say.', blocks: ['back', 'hero', 'kpis'] },
       { id: 'tonight', title: 'Tonight', line: 'Type the numbers before you sleep. Tomorrow Vetto reads them.', blocks: ['tonight', 'routine'] },
       { id: 'posted', title: 'Posted', line: 'What went out, against what each account aims for.', blocks: ['week', 'targets'] },
       { id: 'numbers', title: 'Numbers', line: 'Where the measuring stops, and what the engine holds.', blocks: ['funnel', 'engine', 'nights'] },
       { id: 'downloads', title: 'Downloads', line: `${num(goal)} by ${fmt(goalDay)}, read as it is.`, blocks: ['gauge', 'pace', 'byday'] },
+      { id: 'links', title: 'Links', line: 'Every tap on a bio or an ad, and the downloads it brought.', blocks: ['taps', 'linkrows'] },
       ...(PAID ? [{ id: 'paid', title: 'Paid ads', line: 'Money only on winners.', blocks: ['paid'] }] : []),
     ],
     figures: () => [['Posts measured', measured, `of ${num(posted)} posted`], ['Downloads', downloads == null ? '—' : downloads, `${downloads == null ? 'not typed yet · ' : ''}goal ${num(goal)} by ${fmt(goalDay)}`],
       ['Daily target', target, `${num(ACC.length)} accounts`], ['Metric snapshots', TB.metric_snapshots || 0, 'in the engine']],
-    status: (ctx) => { const t = typed(ctx);
-      return [['idle', measured ? `${num(measured)} posts measured` : `0 of ${num(posted)} posts measured`],
-        ['searching', t.any ? `Reading tonight: ${num(t.posted)} posted, ${num(t.views)} views` : `Waiting for tonight's numbers on ${num(ACC.length)} accounts`],
+    status: () => { const t = typed();
+      return [['idle', MS.first ? `First to fix: ${MS.first.label.toLowerCase()}` : measured ? `${num(measured)} posts measured` : `0 of ${num(posted)} posts measured`],
+        ['searching', t.any ? `Tonight: ${num(t.posted)} posted${t.downloads != null ? `, ${num(t.downloads)} downloads` : ''}` : `Waiting for tonight's numbers on ${num(ACC.length)} accounts`],
         ['speaking', downloads == null ? `The ${num(goal)} goal cannot be read without downloads` : `${num(Math.max(0, goal - downloads))} downloads to go`]]; },
     suggest: ['What do I type tonight?', 'Are we on track for 1,500?'],
-    ask: [[/tonight|type|number|enter/i, 'Tonight’s numbers', 'Posted, views per account, and the downloads from FeedMe.', { label: 'Type them', block: 'tonight' }],
+    ask: [[/tonight|type|number|enter/i, 'Tonight’s numbers', 'Followers and vouchers per account, and the day’s downloads.', { label: 'Type them', block: 'tonight' }],
+      [/back|missing|loop|measure/i, 'What came back', MS.first ? `Start with ${MS.first.label.toLowerCase()}.` : 'Everything came back this week.', { label: 'Show it', block: 'back' }],
+      [/link|tap|click|bio/i, 'Tracked links', LK.count ? `${num(LK.clicks7)} taps this week on ${num(LK.count)} links.` : 'No tracked link yet.', { label: 'Open Links', tab: 'Links' }],
       [/1,?500|goal|download|track/i, 'The goal', downloads == null ? 'Downloads are not typed yet, so the goal cannot be read.' : `${num(downloads)} of ${num(goal)}.`, { label: 'Open Downloads', tab: 'Downloads' }],
       [/post|account|target/i, 'Posted', `${num(posted)} posts against ${num(target)} a day.`, { label: 'Show it', block: 'week' }]],
     blocks,
