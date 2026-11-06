@@ -44,6 +44,8 @@ export const KINDS = {
   campaign_brief: 'a campaign brief',
   campaign_route: 'a campaign route',
   campaign_slot: 'a campaign channel',
+  store_text: 'a proposed App Store text',
+  hook: 'a hook from the hook matrix',
 };
 const VERB = { no: 'No to', edit: 'Changed', yes: 'Yes to' };
 export const kindLabel = k => KINDS[k] || String(k).replace(/_/g, ' ');

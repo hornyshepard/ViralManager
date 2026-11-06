@@ -121,10 +121,8 @@ test('a database shaped like 3 Nov 2026: same rows and ids, brand_id everywhere,
 
   const c = mig.check(old);
   assert.deepEqual({ tables: c.tables, nulls: c.nulls, noColumn: c.noColumn }, { tables: 63, nulls: 0, noColumn: [] });
-  for (const t of brand.SCOPED_TABLES) {
-    // a table made after 3 Nov is not in the fixture; it gets the same index and trigger when the engine starts
-    // (test/links.test.js checks tracked_links, link_clicks and ct_downloads)
-    if (!old.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t)) continue;
+  // a table made after 3 Nov is not in this database: it gets its brand_id when the engine makes it, at start
+  for (const t of brand.SCOPED_TABLES.filter(t => old.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t))) {
     assert.ok(old.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?`).get(mig.indexName(t)), `index on ${t}`);
     assert.ok(old.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?`).get(mig.triggerName(t)), `trigger on ${t}`);
   }

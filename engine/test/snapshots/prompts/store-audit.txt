@@ -1,0 +1,144 @@
+### request 1 of 1
+model: claude-sonnet-5
+max_tokens: 16000
+stream: false
+effort: -
+images: -
+=== system ===
+(the system prompt in system.txt)
+=== user ===
+Audit FeedMe's App Store page with the aso skill below, the way it says: Phase 1.5 (tier), Phase 2 (score each part 0-10 with its rubric), then the report's quick wins and text proposals.
+HOUSE RULES (they beat the skill):
+- Claim only the confirmed offer facts below. No price, delivery time, minimum order, end date or "up to".
+- You propose; Dumitru and Alina decide. Nothing is changed, posted or paid by you.
+- The skill is written for SaaS. Skip what does not fit a consumer food app in the Netherlands.
+CONFIRMED OFFER FACTS:
+- The sign-up voucher: €5, €10 or €15, depending on the ad. It appears as soon as someone creates an account in the app and can be activated at once. Each piece names only its own value, never "up to"; no minimum order or end date is claimed.
+- Group ordering: everyone in the group swipes, and the group gets one order.
+- Recommendations that adapt to you over time.
+- FeedMe is in the Netherlands.
+
+PRODUCT MARKETING CONTEXT (read it first):
+# FeedMe
+A food app in the Netherlands.
+
+THE LISTING, as read from Apple today (JSON; screenshots are counted, not seen):
+{
+ "title": "feedmeplzthanks",
+ "subtitle": "Dinner’s Sorted.",
+ "description": "Stop Scrolling. Dinner’s Sorted.",
+ "rating": 5,
+ "ratings": 4,
+ "screenshots": 5,
+ "preview_video": true,
+ "languages": [
+  "EN"
+ ],
+ "version": "1.0.6",
+ "days_since_update": 19,
+ "promo": null
+}
+
+=== SKILL: aso ===
+Score the six parts.
+
+Answer with JSON only:
+{"tier": "dominant|established|challenger",
+ "parts": [{"key": "title", "score": 0-10, "saw": "what you saw in the title and subtitle, one sentence"}, {"key": "description", "score": 0-10, "saw": "what you saw in the description, one sentence"}, {"key": "visuals", "score": 0-10, "saw": "what you saw in the screenshots and video, one sentence"}, {"key": "ratings", "score": 0-10, "saw": "what you saw in the ratings and reviews, one sentence"}, {"key": "metadata", "score": 0-10, "saw": "what you saw in the metadata and freshness, one sentence"}, {"key": "conversion", "score": 0-10, "saw": "what you saw in the conversion signals, one sentence"}],
+ "quick_wins": ["up to 3 changes under an hour each, no new app version"],
+ "texts": [{"field": "title|subtitle|promo|keywords|whats_new", "next": "the exact new text, within Apple's limit (title 30, subtitle 30, promo 170, keywords 100, whats_new 4000)", "why": "one sentence"}],
+ "bigger": ["up to 3 bigger moves"],
+ "cannot_see": ["what this audit cannot know from the public page"]}
+Write every text in English, in FeedMe's voice. Do not add a total or a grade: the engine counts them.
+=== result ===
+{
+  "tier": "challenger",
+  "scores": {
+    "title": 3,
+    "description": 0,
+    "visuals": 6,
+    "ratings": 2,
+    "metadata": 0,
+    "conversion": 0
+  },
+  "saw": {
+    "title": "brand only",
+    "description": "",
+    "visuals": "",
+    "ratings": "4 ratings",
+    "metadata": "",
+    "conversion": ""
+  },
+  "total": 25,
+  "grade": "F",
+  "quick_wins": [
+    "Name the voucher in the promotional text"
+  ],
+  "texts": [
+    {
+      "field": "subtitle",
+      "next": "Food delivery, picked for you",
+      "why": "searched words",
+      "now": "Dinner’s Sorted.",
+      "chars": 29,
+      "limit": 30
+    }
+  ],
+  "bigger": [
+    "One page per account"
+  ],
+  "cannot_see": [
+    "Conversion"
+  ]
+}
+=== demo result ===
+{
+  "tier": "challenger",
+  "scores": {
+    "title": 3,
+    "description": 7,
+    "visuals": 6,
+    "ratings": 2,
+    "metadata": 5,
+    "conversion": 5
+  },
+  "saw": {
+    "title": "[demo] what the audit saw in the title and subtitle",
+    "description": "[demo] what the audit saw in the description",
+    "visuals": "[demo] what the audit saw in the screenshots and video",
+    "ratings": "[demo] what the audit saw in the ratings and reviews",
+    "metadata": "[demo] what the audit saw in the metadata and freshness",
+    "conversion": "[demo] what the audit saw in the conversion signals"
+  },
+  "total": 46,
+  "grade": "D",
+  "quick_wins": [
+    "[demo] Promotional text that names the voucher",
+    "[demo] A subtitle with searched words",
+    "[demo] A first video frame with food and words"
+  ],
+  "texts": [
+    {
+      "field": "subtitle",
+      "next": "[demo] Food delivery, picked",
+      "why": "[demo] searched words in an indexed field",
+      "now": "Dinner’s Sorted.",
+      "chars": 28,
+      "limit": 30
+    },
+    {
+      "field": "promo",
+      "next": "[demo] New here? Sign up and a voucher is waiting in the app.",
+      "why": "[demo] the offer, without an amount",
+      "now": "",
+      "chars": 61,
+      "limit": 170
+    }
+  ],
+  "bigger": [
+    "[demo] One custom product page per account"
+  ],
+  "cannot_see": [
+    "[demo] Page views and conversion are in App Store Connect"
+  ]
+}

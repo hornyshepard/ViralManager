@@ -1,0 +1,134 @@
+// The store page (Stage → Store page, 4 Nov 2026): every TikTok viewer who wants FeedMe lands on its App Store page
+// before a download, and nothing in Vetto looked at it. Two steps, the first free:
+//   read()      → the public page as Apple serves it today: Apple's lookup API (title, description, ratings, version,
+//                 screenshots counted) plus the page itself for what the API leaves out (the subtitle, a preview video).
+//                 Free, no key. Kept in store_reads, one row per read.
+//   audit(id)   → the aso skill (.agents/skills/aso) scores the read on its six parts and proposes texts within Apple's
+//                 limits (lib/prompts/marketing.js). One Claude call, its cost shown before the click and kept after.
+// Every proposed text is kept or vetoed by a person (store_choices; a veto goes to the taste log). Vetto never changes the
+// App Store: a person does, in App Store Connect. iPhone only: FeedMe has no Google Play page (4 Nov 2026).
+import { db, one, all, run, json } from './db.js';
+import { modes } from './config.js';
+import * as skills from './marketing-skills.js';
+import * as taste from './taste.js';
+import { storeAudit, STORE_FIELDS } from './prompts/marketing.js';
+
+export const APP_ID = process.env.ENGINE_APP_STORE_ID || '6778014184';
+export const COUNTRY = (process.env.ENGINE_APP_STORE_COUNTRY || 'nl').toLowerCase();
+// The rough cost of one audit: the skill and two references in (about 15,000 tokens), the scores and texts out.
+export const AUDIT_USD = 0.15;
+// An audit still "running" after this is shown as stopped (a restart, a lost answer).
+export const STALE_MIN = 10;
+
+db.exec(`CREATE TABLE IF NOT EXISTS store_reads (
+  id INTEGER PRIMARY KEY, app_id TEXT NOT NULL, country TEXT NOT NULL, data TEXT NOT NULL, read_by INTEGER, read_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
+db.exec(`CREATE TABLE IF NOT EXISTS store_audits (
+  id INTEGER PRIMARY KEY, read_id INTEGER NOT NULL REFERENCES store_reads(id), status TEXT NOT NULL DEFAULT 'pending', result TEXT,
+  cost_usd REAL NOT NULL DEFAULT 0, mode TEXT, error TEXT, created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, done_at TEXT)`);
+db.exec(`CREATE TABLE IF NOT EXISTS store_choices (
+  audit_id INTEGER NOT NULL REFERENCES store_audits(id), field TEXT NOT NULL, verdict TEXT NOT NULL, chosen_by INTEGER,
+  chosen_at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (audit_id, field))`);
+
+// lang: the categories and the price in English, whatever the store
+const lookupUrl = (id, country) => `https://itunes.apple.com/lookup?id=${encodeURIComponent(id)}&country=${encodeURIComponent(country)}&lang=en_gb`;
+const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
+const pageUrl = (id, country) => `https://apps.apple.com/${encodeURIComponent(country)}/app/id${encodeURIComponent(id)}?l=en-GB`;
+const decode = s => String(s).replace(/&amp;/g, '&').replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+
+// What the page adds to the API: the subtitle and whether a preview video plays. Missing → null, never a guess.
+export function fromPage(html) {
+  const h = String(html || '');
+  const sub = h.match(/<p class="subtitle[^"]*">([^<]*)<\/p>/);
+  return { subtitle: sub ? decode(sub[1]).trim() : null, previewVideo: h ? /"\$kind":"Video"/.test(h) : null };
+}
+
+// The listing as the audit reads it, from Apple's lookup answer and the page.
+export function listingOf(r, page = {}) {
+  const days = r.currentVersionReleaseDate ? Math.round((Date.now() - Date.parse(r.currentVersionReleaseDate)) / 86400000) : null;
+  return {
+    title: r.trackName || '', subtitle: page.subtitle ?? null, developer: r.sellerName || '', category: r.primaryGenreName || '', genres: r.genres || [],
+    description: r.description || '', whats_new: r.releaseNotes || '', version: r.version || '', updated: r.currentVersionReleaseDate || null, days_since_update: days,
+    released: r.releaseDate || null, rating: r.averageUserRating ?? null, ratings: r.userRatingCount ?? 0, price: r.formattedPrice || (r.price === 0 ? 'Free' : null),
+    languages: r.languageCodesISO2A || [], age_rating: r.contentAdvisoryRating || '', min_ios: r.minimumOsVersion || '', size_mb: r.fileSizeBytes ? Math.round(Number(r.fileSizeBytes) / 1e5) / 10 : null,
+    screenshots: (r.screenshotUrls || []).length, ipad_screenshots: (r.ipadScreenshotUrls || []).length, preview_video: page.previewVideo ?? null,
+    // supportedDevices lists iPads for any iPhone app; iPad screenshots mean a page made for the iPad
+    devices: (r.ipadScreenshotUrls || []).length ? 'iPhone and iPad' : 'iPhone',
+    url: r.trackViewUrl || pageUrl(APP_ID, COUNTRY), promo: null, // the promotional text is not in Apple's public answers
+  };
+}
+
+// Reads the page now and keeps it. Throws with a sentence a person can act on.
+export async function read(userId = null, { fetchFn = fetch } = {}) {
+  let r;
+  try {
+    const res = await fetchFn(lookupUrl(APP_ID, COUNTRY), { signal: AbortSignal.timeout(15000) });
+    r = (await res.json()).results?.[0];
+  } catch (e) { throw new Error(`Apple did not answer (${e.message}). Try again in a minute.`); }
+  if (!r) throw new Error(`Apple has no app ${APP_ID} in the ${COUNTRY.toUpperCase()} store.`);
+  // The page, twice at most: the API alone leaves the subtitle and the video unknown.
+  let page = {};
+  for (let i = 0; i < 2 && !page.subtitle; i++) {
+    try {
+      const res = await fetchFn(pageUrl(APP_ID, COUNTRY), { headers: { 'user-agent': BROWSER, 'accept-language': 'en-GB,en;q=0.9' }, signal: AbortSignal.timeout(20000) });
+      page = fromPage(await res.text());
+    } catch (e) { console.log('[store] the App Store page did not load:', e.message); }
+  }
+  return Number(run('INSERT INTO store_reads (app_id, country, data, read_by) VALUES (?, ?, ?, ?)', APP_ID, COUNTRY, JSON.stringify(listingOf(r, page)), userId).lastInsertRowid);
+}
+
+export const lastRead = () => { const r = one('SELECT * FROM store_reads ORDER BY id DESC LIMIT 1'); return r ? { ...r, data: json(r.data, {}) } : null; };
+export const getRead = id => { const r = one('SELECT * FROM store_reads WHERE id = ?', Number(id)); return r ? { ...r, data: json(r.data, {}) } : null; };
+
+const stale = a => a.status === 'pending' && Date.now() - Date.parse(`${String(a.created_at).replace(' ', 'T')}Z`) > STALE_MIN * 60000;
+const shape = a => (a ? { ...a, result: json(a.result, null), status: stale(a) ? 'error' : a.status, error: stale(a) ? 'The audit stopped before an answer came. Start it again.' : a.error,
+  choices: Object.fromEntries(all('SELECT field, verdict FROM store_choices WHERE audit_id = ?', a.id).map(c => [c.field, c.verdict])) } : null);
+export const lastAudit = () => shape(one('SELECT * FROM store_audits ORDER BY id DESC LIMIT 1'));
+export const getAudit = id => shape(one('SELECT * FROM store_audits WHERE id = ?', Number(id)));
+export const history = (limit = 8) => all(`SELECT a.id, a.status, a.result, a.cost_usd, a.created_at, r.read_at FROM store_audits a JOIN store_reads r ON r.id = a.read_id
+  ORDER BY a.id DESC LIMIT ?`, limit).map(a => ({ ...a, result: json(a.result, null) }));
+
+// Starts an audit of a read: the row waits (pending) while the job runs. Returns its id.
+export function start(readId, userId = null) {
+  if (!getRead(readId)) throw new Error('Read the store page first.');
+  if (!skills.has('aso')) throw new Error('The aso skill is not in this copy of the app.');
+  const busy = one("SELECT id, created_at, status FROM store_audits WHERE status = 'pending' ORDER BY id DESC LIMIT 1");
+  if (busy && !stale(busy)) throw new Error('An audit is already running. Its answer comes in a minute or two.');
+  return Number(run('INSERT INTO store_audits (read_id, created_by) VALUES (?, ?)', Number(readId), userId).lastInsertRowid);
+}
+
+const lastGeneration = () => one('SELECT COALESCE(MAX(id), 0) AS m FROM generations').m;
+const costSince = from => one("SELECT COALESCE(SUM(cost_usd), 0) AS s FROM generations WHERE id > ? AND task = 'store_audit'", from).s;
+
+// The background job.
+export async function audit(auditId) {
+  const a = one('SELECT * FROM store_audits WHERE id = ?', Number(auditId));
+  if (!a || a.status !== 'pending') return;
+  const from = lastGeneration();
+  try {
+    const listing = getRead(a.read_id).data;
+    const result = await storeAudit({ listing, skill: skills.text('aso'), context: skills.context(), refId: a.id });
+    run("UPDATE store_audits SET status = 'done', result = ?, cost_usd = ?, mode = ?, done_at = CURRENT_TIMESTAMP WHERE id = ?",
+      JSON.stringify(result), costSince(from), modes.claude, a.id);
+  } catch (e) {
+    run("UPDATE store_audits SET status = 'error', error = ?, cost_usd = ?, done_at = CURRENT_TIMESTAMP WHERE id = ?", String(e.message).slice(0, 400), costSince(from), a.id);
+  }
+}
+
+// Keep or veto one proposed text. A veto is recorded in the taste log; choosing again undoes the earlier choice.
+export function choose(auditId, field, verdict, userId = null) {
+  const a = getAudit(auditId);
+  const t = a?.result?.texts?.find(x => x.field === field);
+  if (!t || !['keep', 'veto'].includes(verdict)) return false;
+  const was = a.choices[field];
+  if (was === verdict) {
+    run('DELETE FROM store_choices WHERE audit_id = ? AND field = ?', a.id, field);
+    if (was === 'veto') taste.withdraw('store_text', a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field));
+    return true;
+  }
+  run(`INSERT INTO store_choices (audit_id, field, verdict, chosen_by) VALUES (?, ?, ?, ?)
+    ON CONFLICT(audit_id, field) DO UPDATE SET verdict = excluded.verdict, chosen_by = excluded.chosen_by, chosen_at = CURRENT_TIMESTAMP`, a.id, field, verdict, userId);
+  const ref = a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field);
+  if (verdict === 'veto') taste.record({ kind: 'store_text', refId: ref, verdict: 'no', userId, what: `${STORE_FIELDS[field]}: ${t.next}` });
+  else if (was === 'veto') taste.withdraw('store_text', ref);
+  return true;
+}

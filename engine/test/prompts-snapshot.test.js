@@ -330,6 +330,21 @@ snap('campaign-converge', () => campaignPrompts.critiqueIdeas({ room: { ...ROOM,
   [{ scores: [{ n: 1, strategy: 5, stands_out: 4, brand: '4', group_chat: 'yes', feasible: 5, note: 'cheap' }, { n: 2, strategy: 9, stands_out: 0, brand: 3, group_chat: false, feasible: 2 }, { n: 7, strategy: 1 }],
     routes: [{ from: [1, '2', 9], title: 'Flat meeting', idea: 'Every flat holds its dinner meeting; the swipe ends it.', line: 'meeting adjourned. we swiped.', extends: 'the line', why: 'the tags', risk: 'long' }, { title: 'empty' }], kb_refs: ['adc-101'], risk: '' }]);
 
+// The marketing skills (lib/prompts/marketing.js): the store audit (aso) and the hook matrix (ad-creative). A short stand-in
+// for each skill, so an edit to .agents/skills does not touch these files.
+const marketingPrompts = await import('../lib/prompts/marketing.js');
+const LISTING = { title: 'feedmeplzthanks', subtitle: 'Dinner’s Sorted.', description: 'Stop Scrolling. Dinner’s Sorted.', rating: 5, ratings: 4, screenshots: 5, preview_video: true,
+  languages: ['EN'], version: '1.0.6', days_since_update: 19, promo: null };
+snap('store-audit', () => marketingPrompts.storeAudit({ listing: LISTING, skill: '=== SKILL: aso ===\nScore the six parts.', context: '# FeedMe\nA food app in the Netherlands.' }),
+  [{ tier: 'challenger', parts: [{ key: 'title', score: 3, saw: 'brand only' }, { key: 'ratings', score: 2, saw: '4 ratings' }, { key: 'visuals', score: '6' }],
+    quick_wins: ['Name the voucher in the promotional text'], texts: [{ field: 'subtitle', next: 'Food delivery, picked for you', why: 'searched words' }, { field: 'promo', next: 'Up to €15 off' }],
+    bigger: ['One page per account'], cannot_see: ['Conversion'] }]);
+snap('hook-matrix', () => marketingPrompts.hookMatrix({ brief: 'Next FMPT2 ad: group ordering.', skill: '=== SKILL: ad-creative ===\nThree parts per hook.', context: '# FeedMe',
+  audience: 'Audience context: Jane, 19, a student.', posts: [{ account: 'FMPT2', views: 1315, likes: 57, shares: 4, caption: 'Priorities' }, { account: 'FMPT2', views: 5, likes: 1, shares: 0, caption: 'We asked the questions' }] }),
+  [{ segments: [{ name: 'Jane, 19', who: 'student', motivation: 'anything is fine', source: 'sheet' }], formats: [{ name: 'POV text', how: 'selfie' }, { name: 'Greenscreen', how: 'cut-out' }],
+    cells: [{ segment: 0, format: 0, see: 'phone buzzing', hear: 'I said anything is fine.', read: 'dinner chat', ad_text: 'Everyone swipes, one order.', voucher: 10 },
+      { segment: 0, format: 1, see: 'a poll', hear: 'Zero votes.', read: 'day 2', ad_text: 'x', voucher: 15 }, { segment: 3, format: 0 }], hypotheses: ['A beats C on 6-second views'], note: 'guesses' }]);
+
 for (const [name, run, replies] of cases) test(`prompt snapshot: ${name}`, async () => matches(name, await capture(run, replies)));
 test('prompt snapshot: the system prompt', () => {
   assert.ok(system, 'a request was made');
