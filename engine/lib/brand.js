@@ -78,6 +78,7 @@ export const BRAND_TABLES = [
   'social_accounts', // the unique (platform, handle) stays global: one handle, one brand
   'spent_builds',
   'taste_reasons',
+  'treg_calls',     // lib/treg.js: each paid read of a TikTok or Instagram account (6 Nov 2026)
   // lib/store-page.js, lib/boost-tests.js, lib/hooks.js (the marketing skills, 4 Nov 2026)
   'store_reads',
   'store_audits',

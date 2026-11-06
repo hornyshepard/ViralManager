@@ -268,7 +268,10 @@ export async function plan(files, { map = {}, names = {}, taken = null, now = ne
   const skipped = [];
   for (const { f, r } of followerRows) {
     const handle = String(r.account || '').trim().replace(/^@/, '').toLowerCase();
-    const acct = HANDLE.test(handle) ? accounts.get(keyOf('tiktok', handle)) || (social.byHandle('tiktok', handle) ? accountsFor([handle]).get(handle) : null) : null;
+    // A comparison file is TikTok's; a row read from Instagram (lib/treg.js) says so.
+    const platform = r.platform === 'instagram' ? 'instagram' : 'tiktok';
+    const key = keyOf(platform, handle);
+    const acct = HANDLE.test(handle) ? accounts.get(key) || (social.byHandle(platform, handle) ? accountsFor([{ platform, handle }]).get(key) : null) : null;
     if (!acct || acct.problem) { skipped.push(`${f.name}, line ${r.line}: "${r.account}" is not one of the accounts`); continue; }
     if (r.followers === undefined || r.followers === '') continue;
     const n = parseCount(r.followers);

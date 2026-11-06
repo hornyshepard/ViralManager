@@ -22,6 +22,7 @@ import * as plans from '../lib/account-plans.js';
 import { howItPosts } from './account-plans.js';
 import * as log from '../lib/results-log.js';
 import * as statsImport from '../lib/stats-import.js';
+import * as treg from '../lib/treg.js';
 
 export const posting = Router();
 const back = (res, url, msg, bad = false) => {
@@ -707,6 +708,33 @@ async function filesCard() {
   </section>`;
 }
 
+// Every post of the accounts, read through treg (lib/treg.js): when each account was last read, the month's spend, a
+// "Read now" button, and the latest posts with their newest numbers and the views gained since the read before.
+const signed = n => (n > 0 ? `+${fmtCount(n)}` : n < 0 ? `−${fmtCount(-n)}` : '0');
+function tregCard() {
+  const t = treg.status();
+  const head = html`<h2>Live from TikTok and Instagram</h2>`;
+  if (!t.configured) {
+    return html`<section class="card" id="live">${head}<p>Not set up yet. With a treg token, Vetto reads every account below by its @handle: each post as it goes up, its views, likes, comments, shares and saves, and the followers, ${t.every ? `every ${t.every} minutes` : 'on "Read now"'}, about 0.001 USD a call.</p>
+      <p class="small muted">Set the secret <code>TREG_TOKEN</code> (<code>npx wrangler secret put TREG_TOKEN --env staging</code>), then reload this page.</p></section>`;
+  }
+  const posts = treg.latestPosts(30);
+  const last = t.last;
+  return html`<section class="card" id="live">${head}
+    <p class="small muted">${t.every ? `Read every ${t.every} minutes` : 'Read only on "Read now"'}${last ? html`; last read ${localTime(last.at.slice(0, 19).replace('T', ' '))}: ${last.accounts} accounts, ${last.pieces} new posts, ${last.moved} with newer numbers` : '; not read yet'}.
+      This month ${t.month.toFixed(2)} of ${t.cap} USD (treg, about 0.002 USD per account and read).</p>
+    ${t.accounts.length ? html`<ul class="small">${t.accounts.map(a => html`<li><b>${a.name}</b> (@${a.handle}, ${social.PLATFORMS[a.platform]}): ${a.at ? html`${a.posts} posts seen, ${localTime(a.at)}` : 'not read yet'}${a.error ? html` <span class="pill">${a.error}</span>` : ''}</li>`)}</ul>`
+      : html`<p class="small">No TikTok or Instagram account has a handle yet: add one below.</p>`}
+    <form method="post" action="/to-post/accounts/treg"><button class="primary" ${t.running ? raw('disabled') : ''}>${t.running ? 'Reading…' : 'Read now'}</button></form>
+    ${posts.length ? html`<h3>Latest posts</h3><div class="table-wrap"><table class="tbl"><thead><tr><th>Post</th><th>Account</th><th class="num">Views</th><th class="num">Since last read</th><th class="num">Likes</th><th class="num">Comments</th><th class="num">Shares</th><th class="num">Saves</th><th>Read</th></tr></thead><tbody>
+      ${posts.map(x => html`<tr><td><a href="/productions/${x.productionId}">${localTime(x.postedAt)}</a>${x.url ? html` <a class="small" href="${x.url}" target="_blank" rel="noopener">${social.PLATFORMS[x.platform] || x.platform} ↗</a>` : ''}</td>
+        <td>${x.account}</td><td class="num">${fmtCount(x.views)}</td><td class="num">${x.views !== null && x.viewsBefore !== null ? signed(x.views - x.viewsBefore) : '–'}</td>
+        <td class="num">${fmtCount(x.likes)}</td><td class="num">${fmtCount(x.comments)}</td><td class="num">${fmtCount(x.shares)}</td><td class="num">${fmtCount(x.saves)}</td>
+        <td class="small">${localTime(x.takenAt)}</td></tr>`)}
+    </tbody></table></div>` : ''}
+  </section>`;
+}
+
 posting.get('/to-post/accounts', requireUser, async (req, res) => {
   const rows = social.list({ archived: true });
   const apis = tiktok.accounts();
@@ -732,6 +760,7 @@ posting.get('/to-post/accounts', requireUser, async (req, res) => {
             <form method="post" action="/to-post/accounts/${a.id}/${a.archived_at ? 'restore' : 'archive'}" ${a.archived_at ? '' : raw(`onsubmit="return confirm('Archive this account? Its pieces and posts keep its name; it leaves the choices.')"`)}><button class="link small">${a.archived_at ? 'Restore' : 'Archive'}</button></form></td></tr>`; })}
       </tbody></table></div>` : html`<div class="empty"><p><b>No account yet.</b></p><p>Add the accounts of the test below (FMPT2, Fred Mey (PS2), Frank May (Real), Hongry Royalty), or run <code>node scripts/add-test-accounts.js --dry-run</code>.</p></div>`}
     </section>
+    ${tregCard()}
     ${files}
     <section class="card" id="add"><h2>Add an account</h2>
       <form method="post" action="/to-post/accounts" class="grid-form">
@@ -749,6 +778,13 @@ posting.post('/to-post/accounts', requireUser, (req, res) => {
     const id = social.add(req.body || {}, req.user.id);
     back(res, `/to-post/accounts#account-${id}`, `${social.get(id).name} is added.`);
   } catch (e) { back(res, '/to-post/accounts#add', e.message, true); }
+});
+
+posting.post('/to-post/accounts/treg', requireUser, async (req, res) => {
+  try {
+    const r = await treg.syncAll({ userId: req.user.id });
+    back(res, '/to-post/accounts#live', `Read ${r.accounts} accounts: ${r.pieces} new posts, ${r.moved} with newer numbers (${r.usd.toFixed(3)} USD).${r.errors.length ? ` Not read: ${r.errors.join(' · ')}` : ''}`, r.errors.length > 0 && !r.accounts);
+  } catch (e) { back(res, '/to-post/accounts#live', e.message, true); }
 });
 
 posting.post('/to-post/accounts/import', requireUser, async (req, res) => {
