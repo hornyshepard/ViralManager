@@ -488,6 +488,7 @@ async function countUnit(b, u, { userId, follow, now }) {
   const kept = u.post_made && u.production_id ? one('SELECT id FROM manual_posts WHERE production_id = ? ORDER BY id LIMIT 1', u.production_id) : null;
   if (kept) {
     await posted.addLink(kept.id, u.final_link, { follow });
+    results.retime(kept.id);
     return { id: u.production_id, made: true, added: false };
   }
   const { platform, post } = await posted.parsePost(u.final_link, { follow });
