@@ -1,6 +1,7 @@
 // The brand's documents, a tab of Atlas (lib/brand-docs.js; Dumitru, 9 Nov 2026). /atlas/docs lists the seven, each with
-// how many sections the client wrote; /atlas/docs/:kind is one document, section by section, each with its question,
-// the client's text, who wrote it and when, and its earlier versions. Vetto writes nothing here: the page only saves
+// how many sections the client wrote. /atlas/docs/:kind reads one as a document: its headings and the client's text, the
+// way it would be shared (Dumitru: "vreau să vedem documentele separat", not only the questions). /atlas/docs/:kind/edit
+// is where it is written, section by section, each with its question, who wrote it and when, and its earlier versions. Vetto writes nothing here: the page only saves
 // what a person typed. The help (how others thought, a draft on request) comes in later stages.
 import { Router } from 'express';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
@@ -48,12 +49,33 @@ function section(kind, x, brandId) {
   </section>`;
 }
 
+// The document as a document: a contents list, then each written section under its heading. The empty ones are named
+// once at the end, so nothing looks finished that is not, and nothing nags.
 atlasDocs.get('/atlas/docs/:kind', requireUser, (req, res, next) => {
+  const d = docs.read(req.params.kind, docs.brandOf(req));
+  if (!d) return next();
+  const done = d.sections.filter(x => x.text), empty = d.sections.filter(x => !x.text);
+  const last = done.reduce((m, x) => (!m || x.at > m.at ? x : m), null);
+  const edit = html`<a class="button primary" href="/atlas/docs/${d.kind}/edit">${done.length ? 'Edit' : 'Start writing'}</a>`;
+  res.send(page(req, d.name, html`${flash(req)}
+    ${pageHead({ back: ['/atlas/docs', 'Documents'], title: d.name, lead: d.line, actions: edit })}
+    ${done.length ? html`<div class="doc-layout">
+      <nav class="doc-toc" aria-label="Contents">${done.map(x => html`<a href="#${anchor(x.key)}">${x.title}</a>`)}</nav>
+      <article class="card brand-doc">
+        ${done.map(x => html`<section id="${anchor(x.key)}"><h2>${x.title}</h2><p class="doc-text">${x.text}</p></section>`)}
+        <p class="small muted">${written(done.length, d.sections.length)}${last ? html`. Last change by ${last.by_name || 'you'}, ${localTime(last.at)}` : ''}.</p>
+        ${empty.length ? html`<p class="small muted">Not written yet: ${empty.map(x => x.title).join(', ')}. <a href="/atlas/docs/${d.kind}/edit#${anchor(empty[0].key)}">Write one</a></p>` : ''}
+      </article></div>`
+    : html`<div class="empty"><p><b>Nothing written yet.</b></p><p>${d.sections.length} short questions, in your own words. Skip any of them.</p><p>${edit}</p></div>`}`));
+});
+
+atlasDocs.get('/atlas/docs/:kind/edit', requireUser, (req, res, next) => {
   const brandId = docs.brandOf(req);
   const d = docs.read(req.params.kind, brandId);
   if (!d) return next();
-  res.send(page(req, d.name, html`${flash(req)}
-    ${pageHead({ back: ['/atlas/docs', 'Documents'], title: d.name, lead: d.line,
+  res.send(page(req, `${d.name}: edit`, html`${flash(req)}
+    ${pageHead({ back: [`/atlas/docs/${d.kind}`, d.name], title: `Write the ${d.name.toLowerCase()}`, lead: d.line,
+      actions: html`<a class="button" href="/atlas/docs/${d.kind}">Read it</a>`,
       pill: html`<span class="pill">${written(d.written, d.sections.length)}</span>` })}
     ${d.sections.map(x => section(d.kind, x, brandId))}
     <section class="card stack" id="add"><h2>A section of your own</h2>
@@ -65,14 +87,14 @@ atlasDocs.get('/atlas/docs/:kind', requireUser, (req, res, next) => {
       </form></section>`));
 });
 
-const to = (kind, key) => `/atlas/docs/${kind}#${anchor(key)}`;
+const to = (kind, key) => `/atlas/docs/${kind}/edit#${anchor(key)}`;
 
 atlasDocs.post('/atlas/docs/:kind/own', requireUser, (req, res) => {
   const { kind } = req.params;
   try {
     const key = docs.addOwn(kind, req.body?.title, req.body?.text, req.user.id, docs.brandOf(req));
     back(res, to(kind, key), 'Your section is added.');
-  } catch (e) { back(res, `/atlas/docs/${docs.doc(kind) ? kind : ''}#add`, e.message, true); }
+  } catch (e) { back(res, docs.doc(kind) ? `/atlas/docs/${kind}/edit#add` : '/atlas/docs', e.message, true); }
 });
 
 atlasDocs.post('/atlas/docs/:kind/:section', requireUser, (req, res) => {
@@ -80,7 +102,7 @@ atlasDocs.post('/atlas/docs/:kind/:section', requireUser, (req, res) => {
   try {
     const r = docs.save(kind, key, req.body?.text, req.user.id, docs.brandOf(req));
     back(res, to(kind, key), r.changed ? 'Saved.' : 'Nothing changed.');
-  } catch (e) { back(res, docs.doc(kind) ? `/atlas/docs/${kind}` : '/atlas/docs', e.message, true); }
+  } catch (e) { back(res, docs.doc(kind) ? `/atlas/docs/${kind}/edit` : '/atlas/docs', e.message, true); }
 });
 
 atlasDocs.post('/atlas/docs/:kind/:section/restore/:version', requireUser, (req, res) => {
@@ -88,13 +110,13 @@ atlasDocs.post('/atlas/docs/:kind/:section/restore/:version', requireUser, (req,
   try {
     const r = docs.restore(kind, key, version, req.user.id, docs.brandOf(req));
     back(res, to(kind, key), r.changed ? 'That version is back. The one before it is in the history.' : 'That is already the text shown.');
-  } catch (e) { back(res, docs.doc(kind) ? `/atlas/docs/${kind}` : '/atlas/docs', e.message, true); }
+  } catch (e) { back(res, docs.doc(kind) ? `/atlas/docs/${kind}/edit` : '/atlas/docs', e.message, true); }
 });
 
 atlasDocs.post('/atlas/docs/:kind/:section/remove', requireUser, (req, res) => {
   const { kind, section: key } = req.params;
   try {
     docs.removeOwn(kind, key, docs.brandOf(req));
-    back(res, `/atlas/docs/${kind}#add`, 'The section is out. Its text stays in the history.');
-  } catch (e) { back(res, docs.doc(kind) ? `/atlas/docs/${kind}` : '/atlas/docs', e.message, true); }
+    back(res, `/atlas/docs/${kind}/edit#add`, 'The section is out. Its text stays in the history.');
+  } catch (e) { back(res, docs.doc(kind) ? `/atlas/docs/${kind}/edit` : '/atlas/docs', e.message, true); }
 });

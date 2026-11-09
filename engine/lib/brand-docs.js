@@ -23,57 +23,58 @@ db.exec('CREATE INDEX IF NOT EXISTS brand_doc_versions_section ON brand_doc_vers
 // this function changes.
 export const brandOf = (req = null) => req?.brand?.id || FEEDME_BRAND_ID;
 
-const s = (key, q, hint, placeholder) => ({ key, q, hint, placeholder });
-// The seven documents, in one possible order. `line` is what the document answers; the questions are the only help a
-// client sees when they ask for none, so they stay short and plain.
+const s = (key, title, q, hint, placeholder) => ({ key, title, q, hint, placeholder });
+// The seven documents, in one possible order. `line` is what the document answers. Each section has a `title`, its
+// heading when the document is read, and a question, shown when it is written: the questions are the only help a client
+// sees when they ask for none, so they stay short and plain.
 export const DOCS = [
   { kind: 'brand', name: 'Brand strategy', line: 'Who we are, for whom, what we want to be known for, what we believe that others don’t.', sections: [
-    s('result', 'Where do you want the brand to be in 12 months?', 'One result you could check, in your own words.', 'e.g. the app people in our city open first when they can’t decide what to eat'),
-    s('audience', 'Who is it for?', 'The people you most want to reach. Who it is not for helps too.', 'e.g. friends who eat together and never agree'),
-    s('known_for', 'What do you want the brand to be known for?', 'One sentence. You can come back to it any time.', 'e.g. turning “what do we eat?” into a one-minute game'),
-    s('belief', 'What do you believe that others in your field don’t?', 'Where you disagree with what everyone says.', 'e.g. people don’t need more choice, they need less'),
-    s('proof', 'What proof do you have?', 'Results, numbers, stories, people who would vouch for you.', 'e.g. reviews, a number from a test, a partner'),
-    s('voice', 'How does the brand speak?', 'A few words, or a line it would say and one it never would.', 'e.g. short, warm, a little cheeky; never preachy'),
-    s('persona', 'If the brand were a person, who would it be?', 'Optional. Some brands want a character, some don’t.', 'e.g. the friend who always picks the restaurant'),
+    s('result', 'The result in 12 months', 'Where do you want the brand to be in 12 months?', 'One result you could check, in your own words.', 'e.g. the app people in our city open first when they can’t decide what to eat'),
+    s('audience', 'Who it is for', 'Who is it for?', 'The people you most want to reach. Who it is not for helps too.', 'e.g. friends who eat together and never agree'),
+    s('known_for', 'What we want to be known for', 'What do you want the brand to be known for?', 'One sentence. You can come back to it any time.', 'e.g. turning “what do we eat?” into a one-minute game'),
+    s('belief', 'What we believe', 'What do you believe that others in your field don’t?', 'Where you disagree with what everyone says.', 'e.g. people don’t need more choice, they need less'),
+    s('proof', 'Our proof', 'What proof do you have?', 'Results, numbers, stories, people who would vouch for you.', 'e.g. reviews, a number from a test, a partner'),
+    s('voice', 'Voice', 'How does the brand speak?', 'A few words, or a line it would say and one it never would.', 'e.g. short, warm, a little cheeky; never preachy'),
+    s('persona', 'Persona', 'If the brand were a person, who would it be?', 'Optional. Some brands want a character, some don’t.', 'e.g. the friend who always picks the restaurant'),
   ] },
   { kind: 'journey', name: 'Customer journey', line: 'The way a person goes from “never heard of you” to “buys again”, and what they feel on the way.', sections: [
-    s('stages', 'What are the steps from “never heard of you” to “buys again”?', 'Name them your way. Three is enough to start.', 'e.g. sees a post · follows · downloads · orders · orders again'),
-    s('thinks', 'What does the person think at each step?', 'The question in their head.', 'e.g. “is this for me?” · “is it worth the download?”'),
-    s('feels', 'What do they feel at each step?', 'Curious, unsure, excited, annoyed…', ''),
-    s('meets', 'Where do they meet you at each step?', 'Platforms, places, people, the app itself.', 'e.g. TikTok · the profile · the App Store page'),
-    s('stops', 'What stops them from going on?', 'Doubts, effort, price, timing.', 'e.g. one more app on the phone'),
+    s('stages', 'The steps', 'What are the steps from “never heard of you” to “buys again”?', 'Name them your way. Three is enough to start.', 'e.g. sees a post · follows · downloads · orders · orders again'),
+    s('thinks', 'What they think', 'What does the person think at each step?', 'The question in their head.', 'e.g. “is this for me?” · “is it worth the download?”'),
+    s('feels', 'What they feel', 'What do they feel at each step?', 'Curious, unsure, excited, annoyed…', ''),
+    s('meets', 'Where they meet us', 'Where do they meet you at each step?', 'Platforms, places, people, the app itself.', 'e.g. TikTok · the profile · the App Store page'),
+    s('stops', 'What stops them', 'What stops them from going on?', 'Doubts, effort, price, timing.', 'e.g. one more app on the phone'),
   ] },
   { kind: 'marketing', name: 'Marketing strategy', line: 'On which channels, with what money, for which goal, and how you know it works.', sections: [
-    s('goal', 'What is the goal, and the number that shows it?', 'One number is easier to follow than five.', 'e.g. downloads per week'),
-    s('channels', 'Which channels, and what is each one for?', '', 'e.g. TikTok to be found, Instagram to be liked'),
-    s('paid', 'How do organic and paid work together?', 'If you pay at all: what for and when.', 'e.g. boost a post only after it did well on its own'),
-    s('budget', 'What can you spend, and on what?', 'A range is fine.', ''),
-    s('pace', 'What pace can you keep?', 'Posts, tests, reviews: what is realistic for your team.', ''),
+    s('goal', 'Goal', 'What is the goal, and the number that shows it?', 'One number is easier to follow than five.', 'e.g. downloads per week'),
+    s('channels', 'Channels', 'Which channels, and what is each one for?', '', 'e.g. TikTok to be found, Instagram to be liked'),
+    s('paid', 'Organic and paid', 'How do organic and paid work together?', 'If you pay at all: what for and when.', 'e.g. boost a post only after it did well on its own'),
+    s('budget', 'Budget', 'What can you spend, and on what?', 'A range is fine.', ''),
+    s('pace', 'Pace', 'What pace can you keep?', 'Posts, tests, reviews: what is realistic for your team.', ''),
   ] },
   { kind: 'content', name: 'Content strategy', line: 'Which themes and formats, on which accounts, and what you learn from each post.', sections: [
-    s('themes', 'What do you want to talk about?', 'The themes you keep coming back to.', ''),
-    s('formats', 'Which formats do you bet on?', 'The shapes of content you want to try or keep.', 'e.g. street questions, before and after, memes'),
-    s('types', 'Why do you post: to teach, to entertain, to sell?', 'The mix you want, in your words.', ''),
-    s('accounts', 'Which accounts, and what is each one for?', 'Each account’s own plan stays on the Accounts tab.', ''),
-    s('win', 'How do you want to stand out in a format?', 'Better made, brought from another field, or more of it.', ''),
-    s('learn', 'How will you learn from what you post?', 'What you look at, and when.', ''),
+    s('themes', 'Themes', 'What do you want to talk about?', 'The themes you keep coming back to.', ''),
+    s('formats', 'Formats', 'Which formats do you bet on?', 'The shapes of content you want to try or keep.', 'e.g. street questions, before and after, memes'),
+    s('types', 'Why we post', 'Why do you post: to teach, to entertain, to sell?', 'The mix you want, in your words.', ''),
+    s('accounts', 'Accounts', 'Which accounts, and what is each one for?', 'Each account’s own plan stays on the Accounts tab.', ''),
+    s('win', 'How we stand out', 'How do you want to stand out in a format?', 'Better made, brought from another field, or more of it.', ''),
+    s('learn', 'How we learn', 'How will you learn from what you post?', 'What you look at, and when.', ''),
   ] },
   { kind: 'plan', name: 'Content plan', line: 'What you make this week, who makes it, for which account, on which day.', sections: [
-    s('week', 'What do you want to make this week?', 'Batches keep the details: this is the short version.', ''),
-    s('who', 'Who does what?', '', ''),
-    s('accounts', 'For which accounts?', '', ''),
-    s('days', 'On which days?', '', ''),
+    s('week', 'This week', 'What do you want to make this week?', 'Batches keep the details: this is the short version.', ''),
+    s('who', 'Who', 'Who does what?', '', ''),
+    s('accounts', 'Accounts', 'For which accounts?', '', ''),
+    s('days', 'Days', 'On which days?', '', ''),
   ] },
   { kind: 'campaign', name: 'Campaign plan', line: 'An idea that worked, taken further on several channels.', sections: [
-    s('idea', 'Which idea worked, and why do you want to take it further?', 'Campaigns keep each campaign’s steps.', ''),
-    s('channels', 'Where do you want to take it?', 'Channels, places, partners, merch.', ''),
-    s('gates', 'When do you stop and decide?', 'The moments you want to look before going on.', ''),
+    s('idea', 'The idea', 'Which idea worked, and why do you want to take it further?', 'Campaigns keep each campaign’s steps.', ''),
+    s('channels', 'Where it goes', 'Where do you want to take it?', 'Channels, places, partners, merch.', ''),
+    s('gates', 'When we decide', 'When do you stop and decide?', 'The moments you want to look before going on.', ''),
   ] },
   { kind: 'measure', name: 'Measurement plan', line: 'Which numbers you watch, what “it worked” means to you, and how long you wait.', sections: [
-    s('numbers', 'Which numbers do you watch?', 'Views, follows, link clicks, downloads, sales…', ''),
-    s('worked', 'What does “it worked” mean to you?', 'Your own threshold. It can change.', 'e.g. three times the account’s usual views'),
-    s('wait', 'How long do you wait before you judge a post?', '', 'e.g. three days'),
-    s('rhythm', 'When do you look back, if you want to?', 'Optional. A rhythm you set for yourself.', ''),
+    s('numbers', 'Numbers we watch', 'Which numbers do you watch?', 'Views, follows, link clicks, downloads, sales…', ''),
+    s('worked', 'What “it worked” means', 'What does “it worked” mean to you?', 'Your own threshold. It can change.', 'e.g. three times the account’s usual views'),
+    s('wait', 'How long we wait', 'How long do you wait before you judge a post?', '', 'e.g. three days'),
+    s('rhythm', 'When we look back', 'When do you look back, if you want to?', 'Optional. A rhythm you set for yourself.', ''),
   ] },
 ];
 export const KINDS = DOCS.map(d => d.kind);
@@ -86,7 +87,7 @@ export const TEXT_MAX = 4000;
 export const TITLE_MAX = 120;
 
 // A document with its sections in order: the fixed ones, then the client's own (oldest first). Each section has
-// { key, q, hint, placeholder, own, text, by, by_name, at, versions } where `versions` counts the earlier texts.
+// { key, title, q, hint, placeholder, own, text, by, by_name, at, versions } where `versions` counts the earlier texts.
 export function read(kind, brandId = FEEDME_BRAND_ID) {
   const d = doc(kind);
   if (!d) return null;
@@ -98,7 +99,7 @@ export function read(kind, brandId = FEEDME_BRAND_ID) {
   const fill = (base, r) => ({ ...base, text: r?.text || '', by: r?.by || null, by_name: r?.by_name || null, at: r?.text ? r.at : null,
     versions: Math.max(0, (counts.get(base.key) || 0) - 1) });
   const fixed = d.sections.map(x => fill({ ...x, own: false }, byKey.get(x.key)));
-  const own = rows.filter(r => isOwn(r.section)).map(r => fill({ key: r.section, q: r.title, hint: '', placeholder: '', own: true }, r));
+  const own = rows.filter(r => isOwn(r.section)).map(r => fill({ key: r.section, title: r.title, q: r.title, hint: '', placeholder: '', own: true }, r));
   const sections = [...fixed, ...own];
   return { ...d, sections, written: sections.filter(x => x.text).length };
 }

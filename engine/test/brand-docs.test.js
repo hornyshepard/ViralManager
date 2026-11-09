@@ -81,18 +81,29 @@ test('the Documents tab of Atlas and a document page', async () => {
   for (const d of docs.DOCS) assert.match(list.text, new RegExp(`href="/atlas/docs/${d.kind}"`));
   assert.match(list.text, /href="\/atlas\/docs"[^>]*aria-current/, 'the tab is lit');
 
-  assert.match(await post('/atlas/docs/journey/stops', { text: 'One more app <b>on the phone</b>' }), /\/atlas\/docs\/journey\?ok=Saved\.#s-stops/);
-  const page = await get('/atlas/docs/journey');
+  assert.match(await post('/atlas/docs/journey/stops', { text: 'One more app <b>on the phone</b>' }), /\/atlas\/docs\/journey\/edit\?ok=Saved\.#s-stops/);
+  const page = await get('/atlas/docs/journey/edit');
   assert.equal(page.status, 200);
   assert.match(page.text, /What stops them from going on\?/);
   assert.match(page.text, /One more app &lt;b&gt;on the phone&lt;\/b&gt;/, 'the text is escaped');
   assert.match(page.text, /Written by /);
   assert.match(page.text, /1 of 5 sections written by you/);
 
+  // read as a document: the headings and the text, no questions, the empty sections named once
+  const doc = await get('/atlas/docs/journey');
+  assert.equal(doc.status, 200);
+  assert.match(doc.text, /<h2>What stops them<\/h2>/);
+  assert.match(doc.text, /One more app &lt;b&gt;on the phone&lt;\/b&gt;/);
+  assert.doesNotMatch(doc.text, /What stops them from going on\?/);
+  assert.match(doc.text, /Not written yet: The steps, What they think, What they feel, Where they meet us/);
+  assert.match(doc.text, /href="\/atlas\/docs\/journey\/edit"/);
+  assert.match((await get('/atlas/docs/plan')).text, /Nothing written yet/);
+
   assert.match(await post('/atlas/docs/journey/own', { title: 'Who we lose', text: '' }), /Your section is added/);
-  assert.match((await get('/atlas/docs/journey')).text, /Who we lose/);
+  assert.match((await get('/atlas/docs/journey/edit')).text, /Who we lose/);
   assert.match(await post('/atlas/docs/journey/own', { title: '' }), /err=Give the section a title first/);
   assert.match(await post('/atlas/docs/journey/nope', { text: 'x' }), /err=There is no such section/);
   assert.equal((await get('/atlas/docs/nope')).status, 404);
+  assert.equal((await get('/atlas/docs/nope/edit')).status, 404);
   assert.match((await get('/atlas/docs')).text, /1 of 6 sections written by you/);
 });
