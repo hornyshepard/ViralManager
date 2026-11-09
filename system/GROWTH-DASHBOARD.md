@@ -1,7 +1,7 @@
 # Growth dashboard: App Store and TikTok
 
 The dashboard that shows whether Vetto's TikTok content brings FeedMe installs, and which pieces do.
-Owner: Toyesh. Status: shaping the idea (no code yet). Each decision is dated; the newest is last.
+Owner: Toyesh. Status: plan updated for main's measuring loop (9 Nov 2026); the build starts at Task 1. Each decision is dated; the newest is last.
 
 ## What exists today (4 Nov 2026)
 - Downloads: typed by hand each day from App Store Connect (`engine/lib/downloads.js`). Fields: store visits, downloads, sign-ups, vouchers. The goal was 1,500 by 31 Oct 2026.
@@ -36,6 +36,11 @@ Owner: Toyesh. Status: shaping the idea (no code yet). Each decision is dated; t
 
 19. How we build it: one implementation plan (`docs/superpowers/plans/2026-11-04-growth-dashboard.md`), detailed for steps 1–3 and outlined for 4–6. It is a living document: when the work teaches us something, the plan changes first, then the code. Steps 1–3 run with subagent-driven development (a fresh agent per task, a review after each) in the session that made these decisions. Steps 4–6 get their detail when they start.
 
+**9 Nov 2026**
+20. The work moves to the branch `claude/tiktok-appstore-dashboard-dd9c37`, which starts from `main` (73282d3) with the two planning commits on top. `toyesh` was 7 commits behind `main` and is left as it is.
+21. Main's measuring loop (PR #192) stays as it is: tracked links (`/go/<code>`), taps per link, and the weekly Campaigns CSV for downloads per link. The dashboard builds on it, and Tasks 4, 6 and 7 of the plan were rewritten for it. Decision 9(b), campaign links, is done on Vetto's side. A person still has to paste each link into each TikTok bio.
+22. "No typing by hand" (decision 10) also covers the two places main added: the Signal evening form (`POST /signal/numbers.json`) and the Downloads tab's own field. Followers and vouchers stay typed. The per-link CSV stays until step 4b pulls it from the API. The keys are pasted on staging and production in the same hour that the deploy lands, so no day goes without a source.
+
 ## What PostHog holds for FeedMe (read 4 Nov 2026)
 - Project "Default project" (EU), events from `posthog-ios`, `posthog-android` and `web`.
 - `Application Installed` (first open after install): iOS only, 99 people in September, 101 in October, 1 from 1 to 4 November.
@@ -45,7 +50,8 @@ Owner: Toyesh. Status: shaping the idea (no code yet). Each decision is dated; t
 - Gaps: no `Application Installed` on Android; checkout is not tracked on Android or the web under that name.
 
 ## Open questions
-None. The plan is written; next is its review, then the build.
+- Step 4b (downloads per campaign link from the API): Apple's Analytics Reports may need a key with more access than the Sales key of steps 1–3. Check this when 4b starts. Until then the weekly CSV stays.
+- Who on the FeedMe side can make an App Store Connect API key (Admin or Account Holder of the FeedMe team)?
 
 ## Later: other clients
 To count downloads, Vetto needs read access to each client's App Store Connect (a user with the Sales role, or an API key for Sales and Trends reports). It goes on the client onboarding list.

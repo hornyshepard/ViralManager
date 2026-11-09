@@ -8,7 +8,17 @@
 
 **Tech Stack:** Node 24 (built-in `crypto`, `zlib`, `fetch`), Express, SQLite (`lib/db.js`), `node --test`. No new dependency.
 
-**Spec:** `system/GROWTH-DASHBOARD.md` (decisions 1–18). Executors read it first.
+**Spec:** `system/GROWTH-DASHBOARD.md` (decisions 1–22). Executors read it first.
+
+## What main changed since 4 Nov (read 9 Nov 2026)
+PR #192 (the measuring loop) and PR #190/#191 (marketing skills) landed on `main` after this plan was written. They touch the same pages, so Tasks 4, 6 and 7 below were updated for them. What they added:
+- **Tracked links** (`lib/links.js`, `routes/links.js`, Signal → Links): `/go/<code>` counts a tap and sends the person on to FeedMe's link with the code as its `ct`. "Make the bio links" makes `tt_<account>_bio`. This is decision 9(b) done on Vetto's side. Tables `tracked_links`, `link_clicks`, `ct_downloads` (all brand tables).
+- **Downloads per link** (`ct_downloads`): App Store Connect's Campaigns numbers, typed or pasted as CSV once a week. Still typing by hand; step 4b replaces it.
+- **`POST /signal/numbers.json`** (`routes/links.js`): the Signal dashboard's evening form saves the day's downloads (`downloads.save`) and each account's followers and vouchers. A second place where downloads are typed, besides `/downloads`.
+- **What came back** (`lib/measure.js`): the week in six rows; the first is "Downloads typed", 7 of 7 days, linking to `/downloads` with "Type a day".
+- **`lib/r16-data.js`** now returns `tonight` (with `tonight.downloads`), `downloadDays` (last 14 rows of `daily_downloads`), `links` and `measure`. None of these name `brand_id`.
+- **Signal** (`public/r16/spaces/signal.js`): tabs Posted, Numbers, Downloads (`gauge`, `pace`, `byday`), Links (`taps`, `linkrows`); downloads are typed in the `tonight` block, in `byday`, and are an item of the `routine` checklist. The goal is still `M.goal || 1500`.
+- `lib/store-page.js` reads the public App Store page (no key). It does not overlap with the App Store Connect API.
 
 ## Global Constraints
 - Node >= 24; no new npm dependency (JWT signing and gunzip use `node:crypto` and `node:zlib`).
@@ -20,7 +30,7 @@
 - New CSS uses the tokens of `engine/public/theme.css` only (`DESIGN.md`); `npm test` has a design detector.
 - No paid call. App Store Connect and PostHog reads are free.
 - Tests never reach the network: they stub `globalThis.fetch` (see `test/setup.js`).
-- Run all tests with `npm test --prefix engine`. Work on the branch `toyesh`; commit after each task.
+- Run all tests with `npm test --prefix engine`. Work on the branch `claude/tiktok-appstore-dashboard-dd9c37` (decision 20; it starts from `main` at 73282d3); commit after each task.
 
 ## Review Focus
 1. App Store Connect answers 404 for a day with no sales → that day is stored as 0, not as an error (Task 2).
@@ -28,6 +38,7 @@
 3. A wrong, revoked or malformed key → the connection shows "failing" with a readable reason, and Signal shows the source as failing, not a zero (Tasks 1, 4, 6).
 4. The `.p8` key pasted with or without its BEGIN/END lines, with `\r\n` or extra spaces → it still signs (Task 2).
 5. Brand isolation: brand 2 never reads or overwrites brand 1's keys, downloads or events (Tasks 1, 4).
+6. No place is left where a person types the day's downloads: `/downloads`, `POST /signal/numbers.json`, and Signal's `tonight` and `byday` blocks (Task 6). Followers, vouchers and the per-link CSV stay typed.
 
 ---
 
@@ -135,6 +146,8 @@ GROUP BY day ORDER BY day
 - Create: `engine/lib/growth-sync.js`
 - Modify: `engine/lib/downloads.js` (brand-aware `summary`, `goalFor`/`setGoal`, `upsertDay`; keep the table)
 - Modify: `engine/lib/scheduler.js` (`tick` runs the sync every 6 hours; `status` reports it)
+- Modify: `engine/lib/measure.js` (the `downloads` row reads FeedMe's rows only, `brand_id = ?`; see Task 6 for its wording)
+- Modify: `engine/lib/r16-data.js` (`tonight.downloads` and `downloadDays` name `brand_id`; the full `growth` object comes in Task 7)
 - Test: `engine/test/growth-sync.test.js`; update `engine/test/downloads.test.js`
 
 **Interfaces:**
@@ -200,8 +213,15 @@ GROUP BY day ORDER BY day
 
 **Files:**
 - Modify: `engine/routes/posting.js` (the `/downloads` page becomes read-only: each day, its number and its source; remove the form, `POST /downloads`, the "Type a day" and "Add" buttons; `downloadsCard` links to `/connections` when App Store Connect is not connected)
-- Modify: `engine/public/r16/spaces/signal.js` (remove the downloads field from the "Numbers to type tonight" block and the downloads column of "Typed here, night by night"; posted and views typing stay, see the follow-ups)
-- Test: `engine/test/downloads.test.js`, and any test that posts to `/downloads` (`grep -rn "/downloads" engine/test`)
+- Modify: `engine/routes/links.js` (`POST /signal/numbers.json` no longer takes `downloads`: a body with `downloads` answers 400 "Downloads come from App Store Connect now." when it is the only field, and is ignored next to account numbers; followers and vouchers stay)
+- Modify: `engine/public/r16/spaces/signal.js`:
+  - `tonight` block: remove the "Downloads in the FeedMe app" form (`data-sig-in="downloads"`); the account rows stay.
+  - `byday` block: remove its "Downloads today" form and `data-sig-dl` handler (Task 7 redraws the block).
+  - `routine` block: replace "Type the downloads from App Store Connect" with "App Store Connect is up to date" (true when the `asc` source is `ok`; it opens `/connections` otherwise).
+  - `nights` block ("Typed here, night by night"): drop the downloads column.
+  - The section line of Tonight and the `figures` sub-line stop saying "not typed": "not pulled yet" or "App Store Connect not connected".
+- Modify: `engine/lib/measure.js`: the first row becomes `label: 'Downloads pulled'`, `got` = days with a row in the week, `line` from the asc connection's health ("Pulled from App Store Connect every 6 hours." / "Failing: <reason>" / "Connect App Store Connect."), `href: '/connections'`, `action: 'Open connections'`. Apple's last day is not out yet, so the week is green at 6 of 7 when the 7th is yesterday in Pacific time.
+- Test: `engine/test/downloads.test.js`, `engine/test/links.test.js` (the `/signal/numbers.json` tests at lines ~126–136 expect `downloads` to be saved; change them to the new answers), and any test that posts to `/downloads` (`grep -rn "/downloads" engine/test`)
 
 **Interfaces:**
 - Consumes: Task 1 (`getConnection`), Task 4 (`summary`).
@@ -212,6 +232,8 @@ GROUP BY day ORDER BY day
   - `POST /downloads is gone`: answers 404.
   - `without App Store Connect the card points to Connections`: no asc connection → the card's link is `/connections`.
   - `a pulled day shows its source`: `upsertDay(1, '2026-11-02', { downloads: 7 }, 'asc')` → the page shows `7` and `App Store Connect`.
+  - `the Signal form cannot type downloads`: `POST /signal/numbers.json` with `{ downloads: '52' }` → 400; with `{ downloads: '52', accounts: { <id>: { followers: '10' } } }` → 200, the followers are saved and `daily_downloads` has no new row.
+  - `what came back reads the pulled days`: 6 `asc` rows in the week and the asc connection `ok` → the `downloads` row of `week()` is green and links to `/connections`.
 - [ ] **Step 2: Run** them. Expected: FAIL.
 - [ ] **Step 3: Implement** the removals.
 - [ ] **Step 4: Run** `npm test`. Expected: PASS.
@@ -223,8 +245,9 @@ GROUP BY day ORDER BY day
 
 **Files:**
 - Modify: `engine/lib/r16-data.js` (add `growth`)
-- Modify: `engine/public/r16/spaces/signal.js` (blocks `gauge`, `pace`, `byday` read `D.growth`; new blocks `sources` and `activated`; Android placeholder)
+- Modify: `engine/public/r16/spaces/signal.js` (blocks `gauge`, `pace`, `byday` read `D.growth`; new blocks `sources` and `activated`; Android placeholder; `goal = M.goal || 1500` and the `downloads` figure read `D.growth` too, so the hero, KPIs, figures and section lines say 500 by 30 Nov)
 - Test: `engine/test/r16-growth.test.js`
+- Leave alone: the Links tab (`taps`, `linkrows`) from main. `byDay` adds the day's taps so the Downloads tab shows posts, taps and downloads on one timeline; per-link downloads stay on Links.
 
 **Interfaces:**
 - Consumes: Task 1 (`listConnections`, `health`, `currentBrandId`), Task 4 (`summary`, `daily_app_events`).
@@ -234,7 +257,7 @@ GROUP BY day ORDER BY day
 growth: {
   goal: { target, from, until },
   summary: { total, left, perDay, daysLeft, pace },                 // lib/downloads.js summary for the brand
-  byDay: [[day, downloads | null, installs | null, activated | null]], // every day of the goal up to today; null = not pulled
+  byDay: [[day, downloads | null, installs | null, activated | null, taps]], // every day of the goal up to today; null = not pulled; taps from link_clicks (0 is a real 0)
   posts: [[day, postsThatDay, viewsThatDay]],                       // board_units posted_on + metric_snapshots, same days
   activated: { total, rate },                                       // rate = activated / installs over the goal, null without installs
   sources: [{ kind, label, health, lastOkAt, lastError, soon }],    // asc, posthog, play (soon: true)
@@ -269,13 +292,13 @@ growth: {
 
 - [ ] **Step 1:** Add the doctor lines with a new test file `engine/test/doctor.test.js` (none exists yet): with an asc connection the doctor output names "App Store Connect: set" and contains no secret.
 - [ ] **Step 2:** `npm test`. Expected: PASS. Commit.
-- [ ] **Step 3:** Push `toyesh`. On staging (after the PR is merged), paste FeedMe's App Store Connect key and the PostHog key on `/connections`, press "Sync now", and compare 1–3 Nov with App Store Connect's own numbers. Record the result in `system/GROWTH-DASHBOARD.md`.
+- [ ] **Step 3:** Push the branch and open the PR into `main`. Paste the keys on staging and on production in the same hour the deploy lands, because Task 6 removes downloads typing. On staging (after the PR is merged), paste FeedMe's App Store Connect key and the PostHog key on `/connections`, press "Sync now", and compare 1–3 Nov with App Store Connect's own numbers. Record the result in `system/GROWTH-DASHBOARD.md`.
 
 ---
 
 ## Later steps (outline only; detailed when they start)
-- **4. FeedMe app changes** (FeedMe code base, not this repo): TikTok Business SDK on iOS (App ID 7702011488753074196, with the init call the email omits) and Android when it ships; the TikTok Pixel on the web app behind cookie consent, renamed from "Dummi", with sign-up events; the "Where did you hear about us?" sign-up question sent to PostHog as a person property; `ct=` campaign links on every TikTok bio and link; `feed checkout_handoff_started` on Android and the web.
-- **4b. Vetto reads the attribution:** the sign-up answer from PostHog as a breakdown on Signal; App Store campaign (`ct=`) numbers through the App Store Connect Analytics Reports API (asynchronous report requests: its own client).
+- **4. FeedMe app changes** (FeedMe code base, not this repo): TikTok Business SDK on iOS (App ID 7702011488753074196, with the init call the email omits) and Android when it ships; the TikTok Pixel on the web app behind cookie consent, renamed from "Dummi", with sign-up events; the "Where did you hear about us?" sign-up question sent to PostHog as a person property; `feed checkout_handoff_started` on Android and the web. The `ct=` links themselves are done in Vetto (`/links`, PR #192); what is left is a person pasting each `/go/<code>` address into each TikTok bio.
+- **4b. Vetto reads the attribution:** the sign-up answer from PostHog as a breakdown on Signal; App Store campaign (`ct=`) numbers through the App Store Connect Analytics Reports API (asynchronous report requests: its own client), written into the existing `ct_downloads` table with `source = 'asc_api'`, so the weekly CSV on `/links#downloads` stops being needed. It reuses the `asc` connection, but Apple may need a key with more access for Analytics Reports than for Sales reports (open question in `system/GROWTH-DASHBOARD.md`).
 - **5. Google Play:** a `play` connection (service account JSON), installs from the Play Console reports bucket, the same `daily_downloads` with `source = 'play'` and a platform column.
 - **6. Client report:** a read-only, shareable view of one brand's Signal growth data for a period.
 - **Also:** "Numbers to type tonight" still asks for posts and views per account. Replace them with pulled numbers where an account is connected to TikTok (`lib/posted.js` already pulls views).
