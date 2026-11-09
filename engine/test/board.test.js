@@ -46,19 +46,27 @@ const post = (u, body = {}, { uid = ALINA, json = false } = {}) => fetch(base + 
 const where = r => new URL(r.headers.get('location'), base);
 
 let bid;
-test('a tab per account and the calendar, under Ideas; a character’s account says so; the board opens where it was left', async () => {
-  const empty = await text(`/batches/${fred}`);
-  assert.match(empty, /<a href="\/batches" class="on" aria-current="true">Batches<\/a>/, 'a tab of Ideas');
-  assert.match(empty, /<nav class="seg bd-tabs" aria-label="Accounts, status and the calendar"><a href="\/batches\/\d+" aria-current="page"><span>Fred May<\/span><span class="n">0<\/span><\/a>/);
-  assert.match(empty, /href="\/batches\/calendar" class="bd-caltab"/);
-  assert.match(empty, /<h2 id="bd-title">Fred May<\/h2><p class="meta">Character account · 0 batches<\/p>/);
-  assert.match(empty, /class="face s40"><img src="\/characters\/fred-may\/face/, 'his face next to his account');
-  assert.match(empty, /No batches for Fred May yet/);
-  assert.equal((empty.match(/class="primary"/g) || []).length, 1, 'one primary: New batch');
-  assert.match(empty, /Hongry Royalty<\/span><span class="n">0/);
-  assert.match(await text(`/batches/${hongry}`), /<p class="meta">TikTok · posted by hand · 0 batches<\/p>/, 'an account with no character says how it is posted');
-  const r = await get('/batches');
-  assert.equal(where(r).pathname, `/batches/${hongry}`, 'the last tab looked at');
+test('the board: one page in Studio for every account; an account’s old address opens it there; it opens where it was left', async () => {
+  const r0 = await get(`/batches/${fred}`);
+  assert.equal(r0.status, 302);
+  assert.equal(where(r0).pathname, '/batches');
+  assert.equal(where(r0).searchParams.get('acc'), String(fred));
+  const page = await text(`/batches?acc=${fred}`);
+  assert.match(page, /<a href="\/batches" class="on" aria-current="page">Batches<\/a>/, "a tab of Studio");
+  assert.match(page, new RegExp(`<div id="vb-board" data-acc="${fred}">`));
+  assert.match(page, /<script src="\/static\/r16\/batches-board\.js\?v=[\w]+" defer><\/script>/);
+  assert.match(page, /href="\/batches\/calendar"/, 'the filming and posting days are one click away');
+  assert.equal((page.match(/class="primary"/g) || []).length, 0, 'the board draws its one primary, New batch');
+  const d = await (await get('/batches/api')).json();
+  assert.deepEqual(d.accounts.map(a => [a.name, a.kind, a.handle]), [['Fred May', 'Character account', 'fredmay.eats'], ['Hongry Royalty', 'TikTok · posted by hand', '']]);
+  assert.deepEqual(d.batches, []);
+  assert.deepEqual([d.levels.TOFU.letter, d.levels.MOFU.letter, d.levels.BOFU.letter], ['P', 'C', 'A']);
+  assert.deepEqual(d.levels.TOFU.tactics, ['Meme', 'TikTok trend', 'Meme on a trend sound']);
+  assert.deepEqual(d.people.map(p => p.i).length, 2);
+  assert.deepEqual([d.unitsNew, d.unitsMax], [6, 12]);
+  assert.deepEqual(d.statuses.map(([k]) => k), ['idea', 'scripted', 'made', 'posted']);
+  await get(`/batches?acc=${hongry}`);
+  assert.match(await text('/batches'), new RegExp(`data-acc="${hongry}"`), 'the last account looked at');
   assert.equal((await get(`/batches/999`)).status, 404);
   assert.match(await text('/ideas'), /<nav class="r16-tabs" aria-label="Studio tabs"><a href="\/studio" >Overview<\/a><a href="\/ideas" class="on" aria-current="page">Ideas<\/a><a href="\/batches" >Batches<\/a>/, 'the Ideas page has the tab row in the bar, so a phone reaches it');
 });
@@ -73,21 +81,12 @@ test('a new batch: TOFU, the letter P, the level’s three tactics with their ty
   assert.deepEqual(b.units.map(u => [u.code, u.tactic, u.type, u.format, u.status]), [['P1', 'Meme', 'entertainment', 'short_video', 'idea'],
     ['P2', 'TikTok trend', 'entertainment', 'short_video', 'idea'], ['P3', 'Meme on a trend sound', 'entertainment', 'short_video', 'idea']]);
   assert.deepEqual(board.angles(), ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that']);
-  const page = await text(`/batches/${fred}`);
-  assert.match(page, /<article class="card bd-batch" id="b-\d+"/);
-  assert.match(page, /I know · they know you exist\. Reach: views, % watched to the end, shares\./);
-  assert.match(page, /<input type="radio" name="level" value="TOFU" checked>/);
-  assert.match(page, /<input type="radio" name="u1_status" value="idea" checked>/);
-  assert.match(page, /<optgroup label="MOFU"><option value="UGC" >UGC<\/option>/, 'the tactics, by level');
-  assert.match(page, /<label class="bd-type"><span>Type<\/span><select name="u1_type"><option value="">Choose a type<\/option>/);
-  assert.match(page, /<option value="entertainment" selected>Entertainment<\/option>/);
-  assert.match(page, /<option value="community" >Community<\/option>/);
-  assert.match(page, /<optgroup label="Video"><option value="short_video" selected>Short video<\/option>/, 'the formats, by what they are');
-  assert.match(page, /<optgroup label="Visual"><option value="carousel" >Carousel<\/option>/);
-  assert.ok(page.indexOf('name="u1_type"') < page.indexOf('name="u1_format"') && page.indexOf('name="u1_format"') < page.indexOf('name="u1_tactic"'), 'the type comes first, then the format');
-  assert.match(page, /<span class="bd-label">Type mix<\/span>\s*<span class="pill">Entertainment <b>100%<\/b> · 3 units<\/span>/);
-  assert.match(page, /<button class="small" formaction="\/batches\/\d+\/copy" data-copy>Copy<\/button>/);
-  assert.match(page, /\/static\/board\.js\?v=/);
+  const { batches } = await (await get('/batches/api')).json();
+  const cb = batches.find(x => x.id === bid);
+  assert.deepEqual([cb.account, cb.letter, cb.level, cb.subject], [fred, 'P', 'TOFU', '']);
+  assert.deepEqual(cb.units.map(u => [u.uid, u.n, u.tactic, u.type, u.format, u.status, u.prep.length, u.place]), [
+    [bid * 1000 + 1, 1, 'Meme', 'entertainment', 'short_video', 'idea', 0, ''], [bid * 1000 + 2, 2, 'TikTok trend', 'entertainment', 'short_video', 'idea', 0, ''],
+    [bid * 1000 + 3, 3, 'Meme on a trend sound', 'entertainment', 'short_video', 'idea', 0, '']]);
 });
 
 test('one field at a time, as JSON: the batch comes back; a level change moves the letter, the untouched tactics and their types', async () => {
@@ -143,20 +142,15 @@ test('a new angle and a new tactic join the shared lists; a tactic comes off the
   assert.deepEqual(d.tactics.TOFU, ['Meme', 'TikTok trend', 'Meme on a trend sound', 'Green screen']);
   // the level's own tactic typed again is the level's, not a new one
   assert.equal(board.addTactic('TOFU', 'meme'), 'Meme');
-  let page = await text(`/batches/${fred}`);
-  assert.match(page, /formaction="\/batches\/\d+\/tactic\/delete" name="tactic" value="TOFU\|Green screen">Delete “Green screen” from the list/);
   const r = await post(`/batches/${bid}/tactic/delete`, { tactic: 'TOFU|Green screen' });
   assert.equal(where(r).searchParams.get('untactic'), 'TOFU|Green screen');
   assert.ok(!board.tactics().TOFU.includes('Green screen'));
   assert.equal(board.get(bid).units[2].tactic, 'Green screen', 'the unit keeps it');
-  page = await text(`/batches/${fred}?untactic=${encodeURIComponent('TOFU|Green screen')}`);
-  assert.match(page, /“Green screen” is off the list\. Units that use it keep it\./);
-  assert.match(page, /<option value="Green screen" selected>Green screen<\/option>/, 'still shown on the unit');
   await post('/batches/tactics/restore', { tactic: 'TOFU|Green screen', back: `/batches/${fred}` });
   assert.ok(board.tactics().TOFU.includes('Green screen'));
 });
 
-test('the whole card as a form (no JavaScript), a Radar save as the reference, and Enter never deletes', async () => {
+test('a batch’s fields as one form (no JavaScript), and a Radar save as the reference', async () => {
   run(`INSERT INTO radar_items (id, url, video_id, author_name) VALUES (72, 'https://www.tiktok.com/@cook/video/7400000000000000072', '7400000000000000072', '@cook')`);
   const r = await post(`/batches/${bid}`, { letter: 'P', subject: 'Midnight cravings', angle: 'Fun', level: 'TOFU', u1_ref_link: 'https://www.tiktok.com/@cook/video/7400000000000000072?lang=en', u1_script: 'Line one\r\nLine two', u2_ref_link: '#72' });
   assert.equal(where(r).searchParams.get('ok'), 'Saved.');
@@ -164,9 +158,6 @@ test('the whole card as a form (no JavaScript), a Radar save as the reference, a
   assert.equal(b.units[0].script, 'Line one\nLine two');
   assert.deepEqual(board.saveOf(b.units[0].ref_link), { id: 72, title: '@cook' });
   assert.deepEqual(board.saveOf('#72'), { id: 72, title: '@cook' });
-  const page = await text(`/batches/${fred}`);
-  assert.match(page, /<a class="pill tint bd-saveref" href="\/ideas\/72">From Radar · save #72 · @cook<\/a>/);
-  assert.ok(page.indexOf('class="sr-only bd-default"') < page.indexOf('formaction='), 'the first button of a card saves it: Enter in a field sends Save');
 });
 
 test('the whole card sends every type back: an unchanged one still follows a new tactic or level; a tactic named like a built-in saves', async () => {
@@ -226,13 +217,10 @@ test('a copy for another account: scripts and references go, the final content a
   assert.equal(c.copied_from, bid);
   assert.deepEqual(c.units.map(u => [u.status, u.posted_on ?? null, u.final_link]), [['scripted', null, ''], ['idea', null, ''], ['idea', null, '']]);
   assert.deepEqual(c.units.map(u => [u.type, u.format, u.tactic]), board.get(bid).units.map(u => [u.type, u.format, u.tactic]), 'types, formats and tactics go');
-  assert.match(await text(`/batches/${hongry}`), /Copied from Fred May\. Adapt each script to this account’s voice\./);
+  assert.equal((await (await get('/batches/api')).json()).batches.find(x => x.id === cid).copiedFrom, fred, 'the board says where it came from');
   const del = await post(`/batches/${cid}/delete`);
   assert.equal(where(del).searchParams.get('undo'), String(cid));
   assert.equal(board.get(cid), null);
-  const page = await text(`/batches/${hongry}?undo=${cid}`);
-  assert.match(page, /Deleted batch P · Midnight cravings\./);
-  assert.match(page, new RegExp(`action="/batches/${cid}/restore"`));
   await post(`/batches/${cid}/restore`);
   assert.equal(board.get(cid).subject, 'Midnight cravings');
   // a saved field of a deleted batch says so
@@ -245,12 +233,11 @@ test('the type mix of an account: the share of each type, units with no type, th
   const m = board.mix(fred);
   assert.equal(m.total, 3);
   assert.deepEqual(m.types.map(t => [t.key, t.n, t.pct]), [['inspirational', 1, 33], ['entertainment', 2, 67]]);
-  await post(`/batches/${bid}`, { u3_type: '' }, { json: true });
-  const page = await text(`/batches/${fred}`);
-  assert.match(page, /<div class="bd-mix" data-mix="entertainment:2,1" role="group" aria-label="Type mix">/);
-  assert.match(page, /<span class="pill">Entertainment <b>100%<\/b> · 2 units<\/span>\s*<span class="pill warn">1 unit with no type<\/span>/);
-  assert.match(page, /A rough guide for social media: about 35–40% educational, 20–25% entertainment, 10–15% promotional\. A reference to compare with, not a rule\./);
-  assert.doesNotMatch(await text(`/batches/${hongry}`), /data-mix=/, 'a tab with no batch has no mix');
+  const { mix } = await (await post(`/batches/${bid}`, { u3_type: '' }, { json: true })).json();
+  assert.match(mix, /<div class="bd-mix" data-mix="entertainment:2,1" role="group" aria-label="Type mix">/);
+  assert.match(mix, /<span class="pill">Entertainment <b>100%<\/b> · 2 units<\/span>\s*<span class="pill warn">1 unit with no type<\/span>/);
+  assert.match(mix, /A rough guide for social media: about 35–40% educational, 20–25% entertainment, 10–15% promotional\. A reference to compare with, not a rule\./);
+  assert.equal(board.mix(hongry).total, 0, 'an account with no batch has no mix');
   await post(`/batches/${bid}`, { u3_type: 'inspirational' }, { json: true });
 });
 
@@ -292,20 +279,20 @@ test('"Show": one person’s work; the others’ units grey; the choice is remem
   let r = await get(`/batches/${fred}?who=${DUMITRU}`);
   assert.equal(r.status, 302);
   assert.equal(where(r).href, `${base}/batches/${fred}`);
-  let page = await text(`/batches/${fred}`);
-  assert.match(page, /showing Dumitru’s units/);
-  assert.match(page, new RegExp(`<a href="/batches/${fred}\\?who=1" class="on" aria-current="true">Dumitru</a>`));
-  assert.equal((page.match(/class="bd-unit dim"/g) || []).length, 2, 'P1 is Alina’s, P2 nobody’s: grey; P3 is Dumitru’s');
+  assert.equal((await (await get('/batches/api')).json()).pick.who, String(DUMITRU), 'the board opens on Dumitru’s work');
   board.create(hongry, ALINA);
-  page = await text(`/batches/${hongry}`);
-  assert.match(page, /Nothing for Dumitru on Hongry Royalty/);
+  let page;
   page = await text('/batches/calendar?week=2026-10-26');
   assert.doesNotMatch(page, /<span class="pill (ok|warn)">\d+ of \d+ posted<\/span>/, 'a day says how many were posted only for everyone');
   assert.doesNotMatch(page, /Fred May · P1<\/b>/, 'P1 was posted by Alina, not Dumitru');
   await get(`/batches/${fred}?who=`);
-  assert.doesNotMatch(await text(`/batches/${fred}`), /showing/);
   assert.equal(board.pick(ALINA).who, '');
   assert.equal(board.pick(DUMITRU).who || '', '', 'each person has their own');
+  // the board says whose work it shows, and on which account, from its own buttons
+  assert.equal((await (await post('/batches/api/pick', { who: String(ALINA), tab: String(hongry) }, { json: true })).json()).ok, true);
+  assert.deepEqual({ ...board.pick(ALINA) }, { tab: String(hongry), who: String(ALINA) });
+  await post('/batches/api/pick', { who: '99' }, { json: true });
+  assert.equal(board.pick(ALINA).who, '', 'nobody unknown');
 });
 
 test('Status: every unit by its planned day, Late first; its day and status save from its line; the calendar lists it on its day', async () => {
@@ -318,7 +305,6 @@ test('Status: every unit by its planned day, Late first; its day and status save
 
   const meme = social.add({ name: 'Meme Lab' });
   const id = board.create(meme, ALINA);
-  assert.match(await text(`/batches/${meme}`), /<label class="bd-plan"><span>Planned for<\/span><input type="date" name="u1_plan_on" value=""><\/label>\s*<label class="sb-time"><span>Posts at<\/span><input type="time" name="u1_post_at" value=""><\/label>\s*<fieldset class="bd-status">/, 'on the card, with its time, before the status');
   // a day saves on its own and Late or Today comes back with it; a wrong day clears it
   let d = await (await post(`/batches/${id}`, { u1_plan_on: board.plusDays(now, -2), u1_owner: String(DUMITRU) }, { json: true })).json();
   assert.equal(d.values.u1_plan_on, board.plusDays(now, -2));
@@ -347,7 +333,7 @@ test('Status: every unit by its planned day, Late first; its day and status save
   assert.match(group(page, 'none'), new RegExp(`id="u-${id}-3"`));
   assert.match(page, new RegExp(`<input type="hidden" name="back" value="/batches/calendar#u-${id}-2">`));
   assert.equal((page.match(/class="primary"/g) || []).length, 0, 'nothing to start here: no primary');
-  assert.equal(where(await get('/batches')).pathname, '/batches/calendar', 'the board opens on the calendar when it was left there');
+  assert.match(await text('/batches'), /id="vb-board"/, 'Batches is the board, wherever it was left');
 
   // a line sent without JavaScript goes back to its place on Status; anywhere else is not followed
   let r = await post(`/batches/${id}`, { u2_status: 'made', back: `/batches/calendar?stage=made#u-${id}-2` });
@@ -473,9 +459,9 @@ test('the glossary and search know the board', async () => {
   assert.match(help, /<h2>Batch board<\/h2>/);
   for (const term of ['Type', 'Format', 'Tactic', 'Type mix', 'In Numbers']) assert.match(help, new RegExp(`<dt[^>]*>${term}</dt>`), `the glossary explains ${term}`);
   assert.match(help, /Planned for/);
-  const page = await text(`/batches/${fred}`);
+  const page = await text(`/batches?acc=${fred}`);
   assert.match(page, /href="\/batches\/calendar" data-text="plan the week/);
-  assert.match(page, /<nav class="r16-tabs"[^>]*>[\s\S]*<a href="\/batches" class="on" aria-current="true">Batches<\/a>/, 'Batches lit in Studio\'s tabs');
+  assert.match(page, /<nav class="r16-tabs"[^>]*>[\s\S]*<a href="\/batches" class="on" aria-current="page">Batches<\/a>/, 'Batches lit in Studio\'s tabs');
 });
 
 // Alina's content plan in the board (round 16, 2 Nov 2026): the filming session, the shoot and the caption per video,
@@ -483,9 +469,11 @@ test('the glossary and search know the board', async () => {
 test('filming per batch; on camera, to prepare, post time and caption per video; the caption hint follows the level', async () => {
   const acct = social.add({ name: 'Shoot Lab' });
   const id = board.create(acct, ALINA);
-  const page = await text(`/batches/${acct}`);
-  for (const name of ['film_on', 'film_at', 'film_place', 'film_by', 'u1_on_camera', 'u1_prep', 'u1_post_at', 'u1_caption']) assert.match(page, new RegExp(`name="${name}"`));
-  assert.match(page, /<span data-caption-hint>TOFU: a short hook, no link\.<\/span>/);
+  const api = await (await get('/batches/api')).json();
+  const cb = api.batches.find(x => x.id === id);
+  assert.deepEqual(cb.film, { on: '', at: '', place: '', by: '' }, 'the filming of the batch, on the board');
+  assert.deepEqual(Object.keys(cb.units[0]).filter(k => ['onCamera', 'prep', 'postAt', 'caption', 'place'].includes(k)).sort(), ['caption', 'onCamera', 'place', 'postAt', 'prep']);
+  assert.equal(api.captionHint.TOFU, 'TOFU: a short hook, no link.');
   const d = await (await post(`/batches/${id}`, { film_on: '2026-11-04', film_at: '10:30', film_place: ' Alina’s kitchen ', film_by: 'Dumitru',
     u1_on_camera: 'Alina', u1_prep: 'Phone stand, pizza box', u1_post_at: '18:00', u1_caption: 'POV: 2 am and the fridge is empty', level: 'BOFU' }, { json: true })).json();
   assert.deepEqual([d.values.film_on, d.values.film_at, d.values.film_place, d.values.film_by], ['2026-11-04', '10:30', 'Alina’s kitchen', 'Dumitru']);
@@ -500,11 +488,9 @@ test('filming per batch; on camera, to prepare, post time and caption per video;
   assert.deepEqual([c.units[0].on_camera, c.units[0].caption], ['Alina', 'POV: 2 am and the fridge is empty']);
 });
 
-test('more videos: P4 is added, removed after a confirm, and comes back with Undo; codes never shift', async () => {
+test('more videos: P4 is added, removed, and comes back with Undo; codes never shift', async () => {
   const acct = social.add({ name: 'Four Lab' });
   const id = board.create(acct, ALINA);
-  let page = await text(`/batches/${acct}`);
-  assert.match(page, new RegExp(`formaction="/batches/${id}/unit/add"><svg[^]*?<span>Add a video to batch P</span>`));
   let r = await post(`/batches/${id}/unit/add`, { subject: 'Four videos' });
   assert.equal(where(r).searchParams.get('ok'), 'P4 added.');
   const b = board.get(id);
@@ -514,13 +500,9 @@ test('more videos: P4 is added, removed after a confirm, and comes back with Und
   const d = await (await post(`/batches/${id}`, { u4_script: 'The fourth', u4_plan_on: '2026-11-05', level: 'MOFU' }, { json: true })).json();
   assert.equal(d.values.u4_script, 'The fourth');
   assert.equal(d.values.u4_tactic, 'Meme', 'a level change moves only the first three tactics');
-  page = await text(`/batches/${acct}`);
-  assert.match(page, /data-confirm="Remove C4 from this batch\?"/);
   r = await post(`/batches/${id}/unit/remove`, { n: '2' });
   assert.equal(where(r).searchParams.get('unit'), `${id}-2`);
   assert.deepEqual(board.get(id).units.map(u => u.code), ['C1', 'C3', 'C4'], 'the others keep their codes');
-  page = await text(`/batches/${acct}?unit=${id}-2`);
-  assert.match(page, new RegExp(`Removed C2 from the batch\\.[^]*?action="/batches/${id}/unit/restore"><input type="hidden" name="n" value="2">`));
   assert.equal(board.units().filter(u => u.batch_id === id).length, 3, 'a removed video leaves Status');
   r = await post(`/batches/${id}/unit/restore`, { n: '2' });
   assert.equal(where(r).searchParams.get('ok'), 'C2 is back.');
@@ -567,4 +549,66 @@ test('the calendar: filming and posting per day, all accounts or one, no day yet
   r = await post(`/batches/${id}/move`, { kind: 'post', from: '2026-11-05', to: '2026-11-06' });
   assert.match(where(r).searchParams.get('err'), /Nothing to move/);
   assert.throws(() => board.moveBatch(id, 'film', '', 'friday'), /Pick the day/);
+});
+
+// The board (9 Nov 2026): Dumitru's redesign of Batches. A new batch in two steps, each change sent as JSON and the batch
+// sent back as the board holds it; per video, where it is filmed and a checklist of what to prepare.
+test('the board’s API: a new batch in two steps, place and a prep checklist per video, own angles, files, Undo for videos and batches', async () => {
+  const acct = social.add({ name: 'Board Lab', handle: 'board.lab' });
+  const json = (u, body) => fetch(base + u, { method: 'POST', headers: { cookie: cookies[ALINA], 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  // step 1: subject, level, how many; step 2: the angle (a new one joins the list) and each video's tactic (a new one too)
+  let d = await json('/batches/api/new', { account: acct, level: 'MOFU', subject: '  Hard   decisions ', angle: 'Overthinking', tactics: ['UGC', 'Lifehack', 'Duet reply', 'UGC'] });
+  assert.equal(d.ok, true);
+  const b = d.batch;
+  assert.deepEqual([b.account, b.letter, b.level, b.subject, b.angle], [acct, 'C', 'MOFU', 'Hard decisions', 'Overthinking']);
+  assert.deepEqual(b.units.map(u => [u.n, u.tactic, u.type, u.owner]), [[1, 'UGC', 'community', ALINA], [2, 'Lifehack', 'educational', ALINA], [3, 'Duet reply', '', ALINA], [4, 'UGC', 'community', ALINA]]);
+  assert.ok(d.tactics.MOFU.includes('Duet reply'), 'a new tactic joins its level');
+  assert.ok(d.ownAngles.includes('Overthinking'));
+  assert.equal((await json('/batches/api/new', { account: acct, subject: ' ' })).error, 'Type the subject first.');
+  assert.equal((await json('/batches/api/new', { account: 999, subject: 'x' })).error, 'Pick an account first.');
+  assert.equal((await json('/batches/api/new', { account: acct, subject: 'Many', tactics: Array(9).fill('Meme') })).batch.units.length, board.UNITS_NEW, 'at most six to start');
+  // an angle the team typed can go and come back; the five it started with stay
+  d = await json('/batches/api/angle/delete', { name: 'Overthinking' });
+  assert.ok(!d.angles.includes('Overthinking'));
+  assert.equal(board.get(b.id).angle, 'Overthinking', 'the batch keeps it');
+  assert.equal((await json('/batches/api/angle/delete', { name: 'Fun' })).error, 'Only an angle the team added can be deleted.');
+  assert.equal((await json('/batches/api/angle', { name: 'Overthinking' })).name, 'Overthinking');
+  // per video: a place, a checklist of what to prepare (its line stays for the calendar), a posted link with its time
+  d = await json(`/batches/api/${b.id}`, { u1_place: ' Kitchen  at home ', u1_prep_items: JSON.stringify([{ t: 'Pizza box', done: true }, { t: ' ' }, { t: 'Phone stand' }]), u2_status: 'scripted' });
+  assert.equal(d.batch.units[0].place, 'Kitchen at home');
+  assert.deepEqual(d.batch.units[0].prep, [{ t: 'Pizza box', done: true }, { t: 'Phone stand', done: false }]);
+  assert.equal(board.get(b.id).units[0].prep, 'Pizza box, Phone stand');
+  assert.equal(d.batch.units[1].status, 'scripted');
+  board.update(b.id, { u3_prep: 'Ring light, wig' });
+  assert.deepEqual(board.prepItems(board.get(b.id).units[2]), [{ t: 'Ring light', done: false }, { t: 'wig', done: false }], 'a line typed before is a checklist');
+  d = await json(`/batches/api/${b.id}`, { u2_final_link: 'https://www.tiktok.com/@board.lab/video/7701723429858217248', u2_status: 'posted', u2_posted_on: '2026-10-28', u2_post_at: '15:20' });
+  assert.deepEqual([d.batch.units[1].status, d.batch.units[1].postedOn, d.batch.units[1].postAt], ['posted', '2026-10-28', '15:20']);
+  // the filming of the batch
+  d = await json(`/batches/api/${b.id}`, { film_on: '2026-11-12', film_at: '10:00', film_place: 'Alina’s kitchen', film_by: 'Dumitru' });
+  assert.deepEqual(d.batch.film, { on: '2026-11-12', at: '10:00', place: 'Alina’s kitchen', by: 'Dumitru' });
+  // a file for a video, then off again
+  const fd = new FormData();
+  fd.append('u1_ref_file', new Blob(['x'], { type: 'video/mp4' }), 'trend.mp4');
+  d = await (await fetch(`${base}/batches/api/${b.id}/file`, { method: 'POST', body: fd, headers: { cookie: cookies[ALINA], accept: 'application/json' } })).json();
+  assert.match(d.batch.units[0].refFile.url, /^\/batches\/files\/board-[0-9a-f]+\.mp4$/);
+  assert.equal(d.batch.units[0].refFile.name, 'trend.mp4');
+  d = await json(`/batches/api/${b.id}/file/remove`, { slot: 'u1_ref' });
+  assert.equal(d.batch.units[0].refFile, null);
+  // a video off and back; one more; the batch off and back
+  d = await json(`/batches/api/${b.id}/unit/remove`, { n: 3 });
+  assert.deepEqual(d.batch.units.map(u => u.n), [1, 2, 4]);
+  d = await json(`/batches/api/${b.id}/unit/restore`, { n: 3 });
+  assert.deepEqual(d.batch.units.map(u => u.n), [1, 2, 3, 4]);
+  d = await json(`/batches/api/${b.id}/unit/add`, {});
+  assert.equal(d.n, 5);
+  assert.equal(d.batch.units[4].uid, b.id * 1000 + 5);
+  // a copy carries the place and the checklist, not the filming day
+  d = await json(`/batches/api/${b.id}/copy`, { to: hongry });
+  assert.deepEqual([d.batch.account, d.batch.copiedFrom, d.batch.film.on, d.batch.units[0].place, d.batch.units[0].prep.length], [hongry, acct, '', 'Kitchen at home', 2]);
+  assert.equal((await json(`/batches/api/${b.id}/delete`, {})).ok, true);
+  assert.equal((await json(`/batches/api/${b.id}`, { subject: 'x' })).error, 'This batch was deleted. Reload the page.');
+  assert.equal((await json(`/batches/api/${b.id}/restore`, {})).batch.subject, 'Hard decisions');
+  // a link from elsewhere to one batch still lands on the board
+  const r = await get(`/batches/${acct}#b-${b.id}`);
+  assert.equal(where(r).pathname, '/batches');
 });

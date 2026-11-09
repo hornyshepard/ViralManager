@@ -1,6 +1,7 @@
 // The batch board (lib/board.js, 27 Oct 2026): the team's artifact "FeedMe batch board", as a tab of Ideas.
-// - /batches: opens the tab each person last looked at (an account, or the calendar);
-// - /batches/:account: that account's batches, the newest first, each a card with its three units;
+// - /batches: the board (9 Nov 2026, below): every video a card on its stage or its day, drawn by
+//   public/r16/batches-board.js and saved through /batches/api/…; it opens on the account each person last looked at;
+// - /batches/:account: the board on that account (the old address of the account's tab);
 // - /batches/status?stage=: every unit of every account, by the day it is planned for: Late, Today, This week, Later,
 //   No day yet. Each line sets its day and its status (Idea, Scripted, Made, Posted) and saves like a card;
 // - /batches/calendar?week=YYYY-MM-DD: the week, Monday to Sunday: per day, the accounts, their videos and batches.
@@ -96,16 +97,83 @@ boardRouter.use('/batches', requireUser, (req, res, next) => {
   res.redirect(`${req.baseUrl}${req.path === '/' ? '' : req.path}${rest.size ? `?${rest}` : ''}`);
 });
 
+// ---------------------------------------------------------------- the board (9 Nov 2026)
+// Dumitru's redesign of Batches (the prototype he reviewed on 6-9 Nov, approved 9 Nov 2026): every video is a card on
+// Idea · Scripted · Made · Posted, or on a day of the week; a new batch in two short steps; a card's sheet shows only what
+// its stage needs. The page is drawn by public/r16/batches-board.js from GET /batches/api and saves each change through
+// POST /batches/api/…, which answer with the batch as the board holds it. Old addresses (/batches/:account) open it.
+// The board's styles go into its shadow root, from the script's own address (same version).
+const boardAssets = () => raw(`<script src="/static/r16/batches-board.js?v=${version('r16/batches-board.js')}${version('r16/batches-board.css')}" defer></script>`);
+const fileOut = f => (f?.file ? { name: f.name || 'file', url: `/batches/files/${f.file}`, type: f.type || '' } : null);
+const initials = name => String(name || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+export function clientUnit(b, u) {
+  return { uid: b.id * 1000 + u.n, n: u.n, tactic: u.tactic, type: u.type, format: u.format, status: u.status, owner: u.owner_id || 0,
+    plan: u.plan_on || '', postAt: u.post_at || '', postedOn: u.posted_on || '', script: u.script || '', caption: u.caption || '',
+    ref: u.ref_link || '', refFile: fileOut(u.ref_file), final: u.final_link || '', finalFile: fileOut(u.final_file),
+    prep: board.prepItems(u), place: u.place || '', onCamera: u.on_camera || '', counted: board.countState(u) };
+}
+export const clientBatch = b => ({ id: b.id, account: b.account_id, letter: b.letter, level: b.level, subject: b.subject, angle: b.angle,
+  film: { on: b.film_on || '', at: b.film_at || '', place: b.film_place || '', by: b.film_by || '' },
+  copiedFrom: b.copied_from_account || 0, units: b.units.map(u => clientUnit(b, u)) });
+function boardData(req) {
+  const accs = board.accounts();
+  return {
+    today: board.ymd(new Date()), me: req.user.id, pick: board.pick(req.user.id),
+    accounts: accs.map(a => ({ id: a.id, name: a.name, kind: a.kind, handle: a.handle || '', platform: a.platform })),
+    people: board.people().map(p => ({ id: p.id, name: p.name, i: initials(p.name) })),
+    levels: Object.fromEntries(board.LEVEL_KEYS.map(k => [k, { letter: board.LEVELS[k].letter, feel: board.LEVELS[k].feel, tactics: board.LEVELS[k].tactics }])),
+    tactics: board.tactics(), angles: board.angles(), ownAngles: board.ownAngles(),
+    types: board.TYPES.map(([k, label]) => [k, label]), formats: board.FORMATS.flatMap(([, list]) => list.map(([k, label]) => [k, label])),
+    statuses: board.STATUSES, captionHint: board.CAPTION_HINT, unitsNew: board.UNITS_NEW, unitsMax: board.UNITS_MAX, fileMaxMb: board.FILE_MAX_MB, accept: board.ACCEPT,
+    batches: accs.flatMap(a => board.list(a.id)).map(clientBatch),
+  };
+}
+
 boardRouter.get('/batches', requireUser, (req, res) => {
   const accs = board.accounts();
-  const { tab } = board.pick(req.user.id);
-  if (tab === 'calendar' || tab === 'status') return res.redirect('/batches/calendar');
-  const a = accs.find(x => String(x.id) === String(tab)) || accs[0];
-  if (a) return res.redirect(`/batches/${a.id}`);
-  res.send(frame(req, { tab: null, title: 'Batch board', accs, body: html`<div class="empty"><p><b>No account yet.</b></p>
-    <p>The board has one tab per account. Add the accounts you post on, then come back to plan their batches.</p>
-    <a class="button" href="/to-post/accounts">Add an account</a></div>` }));
+  const acc = accs.find(a => String(a.id) === String(req.query.acc)) || accs.find(a => String(a.id) === String(board.pick(req.user.id).tab)) || accs[0];
+  if (acc && String(req.query.acc || '') === String(acc.id)) board.setPick(req.user.id, { tab: String(acc.id) });
+  res.send(page(req, 'Batches', html`${flash(req)}${boardAssets()}
+    ${pageHead({ title: 'Batches', actions: html`<a class="button small quiet" href="/batches/calendar">${icon('calendar', 's16')}<span>Filming and posting days</span></a>`,
+      lead: 'Every video is a card. Drag it to the next stage, or onto a day. Open a card and it shows only what its stage needs.' })}
+    ${accs.length ? html`<div id="vb-board" data-acc="${acc.id}"><p class="meta">Loading the board…</p>
+      <noscript><p>The board needs JavaScript. <a href="/batches/calendar">Filming and posting days</a> works without it.</p></noscript></div>`
+    : html`<div class="empty"><p><b>No account yet.</b></p>
+      <p>The board has one tab per account. Add the accounts you post on, then come back to plan their batches.</p>
+      <a class="button" href="/to-post/accounts">Add an account</a></div>`}`));
 });
+
+// What the board reads, and what each change sends back: the batch as it is now (and the lists a change may grow).
+const api = fn => async (req, res) => {
+  try { res.json({ ok: true, ...(await fn(req)) }); } catch (e) { dropFiles(req); res.status(400).json({ ok: false, error: e.message }); }
+};
+const sendBatch = id => ({ batch: clientBatch(board.get(id)), angles: board.angles(), ownAngles: board.ownAngles(), tactics: board.tactics() });
+const live = id => { const b = board.get(id); if (!b) throw new Error('This batch was deleted. Reload the page.'); return b; };
+boardRouter.get('/batches/api', requireUser, (req, res) => res.json(boardData(req)));
+boardRouter.post('/batches/api/pick', requireUser, api(req => {
+  const who = board.people().some(p => String(p.id) === String(req.body.who)) ? String(req.body.who) : '';
+  const tab = board.accounts().some(a => String(a.id) === String(req.body.tab)) ? String(req.body.tab) : undefined;
+  board.setPick(req.user.id, { who, ...(tab ? { tab } : {}) });
+  return {};
+}));
+boardRouter.post('/batches/api/new', requireUser, api(req => sendBatch(board.createBatch(req.body.account, req.body, req.user.id).id)));
+boardRouter.post('/batches/api/angle/delete', requireUser, api(req => { board.removeAngle(req.body.name); return { angles: board.angles(), ownAngles: board.ownAngles() }; }));
+boardRouter.post('/batches/api/angle', requireUser, api(req => { const name = board.addAngle(req.body.name, req.user.id); return { name, angles: board.angles(), ownAngles: board.ownAngles() }; }));
+boardRouter.post('/batches/api/:id', requireUser, numeric, api(async req => {
+  const b = live(req.params.id);
+  board.update(b.id, req.body || {}, req.user.id);
+  const counted = await board.toNumbers(b.id, { userId: req.user.id });
+  return { ...sendBatch(b.id), errors: Object.fromEntries(counted.filter(c => c.error).map(c => [c.n, c.error])) };
+}));
+// A file for a unit (u2_ref_file or u2_final_file): the same upload as the card's, answered as JSON.
+boardRouter.post('/batches/api/:id/file', requireUser, numeric, receive, api(req => { live(req.params.id); saveCard(req); return sendBatch(req.params.id); }));
+boardRouter.post('/batches/api/:id/file/remove', requireUser, numeric, api(req => { board.setFile(live(req.params.id).id, req.body.slot, null); return sendBatch(req.params.id); }));
+boardRouter.post('/batches/api/:id/unit/add', requireUser, numeric, api(req => { const n = board.addUnit(live(req.params.id).id); return { n, ...sendBatch(req.params.id) }; }));
+boardRouter.post('/batches/api/:id/unit/remove', requireUser, numeric, api(req => { board.removeUnit(req.params.id, req.body.n); return sendBatch(req.params.id); }));
+boardRouter.post('/batches/api/:id/unit/restore', requireUser, numeric, api(req => { board.restoreUnit(req.params.id, req.body.n); return sendBatch(req.params.id); }));
+boardRouter.post('/batches/api/:id/delete', requireUser, numeric, api(req => { board.remove(req.params.id); return {}; }));
+boardRouter.post('/batches/api/:id/restore', requireUser, numeric, api(req => { board.restore(req.params.id); return sendBatch(req.params.id); }));
+boardRouter.post('/batches/api/:id/copy', requireUser, numeric, api(req => sendBatch(board.copy(live(req.params.id).id, req.body.to, req.user.id))));
 
 // ---------------------------------------------------------------- one account's batches
 function selectOf(name, list, chosen, { empty = '', extra = '' } = {}) {
@@ -157,95 +225,6 @@ export function slotLive(b, u, which, error = '') {
   // no space between them: an empty slot is :empty, and takes no room
   return html`${save ? html`<a class="pill tint bd-saveref" href="/ideas/${save.id}">From Radar · save #${save.id}${save.title ? ` · ${save.title}` : ''}</a>` : ''}${counted}${fileView(b, `u${u.n}_${which}`, u[`${which}_file`])}`;
 }
-function slot(b, u, which) {
-  const name = `u${u.n}_${which}`;
-  const link = u[`${which}_link`];
-  const label = which === 'ref' ? 'Reference' : 'Final content';
-  const id = `b${b.id}-${name}`;
-  return html`<div class="bd-slot" data-slot="${name}">
-    <span class="bd-label" id="${id}-l">${label}</span>
-    <div class="bd-link"><input name="${name}_link" value="${link}" inputmode="url" autocomplete="off" spellcheck="false" maxlength="500" aria-labelledby="${id}-l"
-      placeholder="${which === 'ref' ? 'Link, or #72 for a Radar save' : 'The posted TikTok link'}">
-      <a class="button small quiet" href="${isUrl(link) ? link : '#'}" target="_blank" rel="noopener noreferrer" data-open ${isUrl(link) ? '' : raw('hidden')}>Open</a></div>
-    <div class="bd-live" data-live="${name}">${slotLive(b, u, which)}</div>
-    <label class="button small bd-pick">${icon('upload', 's16')}<span>${u[`${which}_file`] ? 'Replace' : 'Upload'} ${board.SLOTS[which]}</span>
-      <input type="file" name="${name}_file" accept="${board.ACCEPT}" class="sr-only"></label>
-  </div>`;
-}
-// A unit's format: the forms, by what they are (Video, Visual, Text, Audio, Interactive).
-const formatSelect = (name, chosen) => html`<select name="${name}"><option value="">Choose a format</option>
-  ${board.FORMATS.map(([group, list]) => html`<optgroup label="${group}">${list.map(([v, label, hint]) => html`<option value="${v}" ${v === chosen ? raw('selected') : ''}>${hint ? `${label} · ${hint}` : label}</option>`)}</optgroup>`)}</select>`;
-function unit(b, u, ctx) {
-  const k = f => `u${u.n}_${f}`;
-  const tc = ctx.tactics;
-  const added = board.addedLevel(u.tactic);
-  const dim = ctx.who && String(u.owner_id || '') !== ctx.who;
-  return html`<li class="bd-unit${dim ? ' dim' : ''}" data-unit="${u.n}">
-    <div class="bd-unit-head">
-      <b class="bd-code" data-code="${u.n}" aria-label="Unit ${u.code}">${u.code}</b>
-      <div class="bd-what">
-        <label class="bd-type"><span>Type</span>${selectOf(k('type'), board.TYPES.map(([v, label]) => [v, label]), u.type, { empty: 'Choose a type' })}</label>
-        <label class="bd-format"><span>Format</span>${formatSelect(k('format'), u.format)}</label>
-        <div class="bd-tactic"><label><span>Tactic</span><select name="${k('tactic')}">${u.tactic ? '' : html`<option value="">Choose a tactic</option>`}
-          ${board.LEVEL_KEYS.map(L => html`<optgroup label="${L}">${tc[L].map(t => html`<option value="${t}" ${t === u.tactic ? raw('selected') : ''}>${t}</option>`)}</optgroup>`)}
-          ${u.tactic && !board.LEVEL_KEYS.some(L => tc[L].includes(u.tactic)) ? html`<option value="${u.tactic}" selected>${u.tactic}</option>` : ''}
-          <option value="__new">+ New tactic…</option></select></label>
-          <label class="bd-new"><span>or a new tactic</span><input name="${k('tactic_new')}" maxlength="60" autocomplete="off" placeholder="New tactic"></label>
-          ${added ? html`<button class="link bd-tdel" formaction="/batches/${b.id}/tactic/delete" name="tactic" value="${added}|${u.tactic}">Delete “${u.tactic}” from the list</button>` : ''}</div>
-      </div>
-      <label class="bd-owner"><span>Owner</span>${selectOf(k('owner'), ctx.team.map(p => [p.id, p.name]), u.owner_id, { empty: 'Unassigned' })}</label>
-      <label class="bd-plan"><span>Planned for</span><input type="date" name="${k('plan_on')}" value="${u.plan_on || ''}"></label>
-      <label class="sb-time"><span>Posts at</span><input type="time" name="${k('post_at')}" value="${u.post_at || ''}"></label>
-      <fieldset class="bd-status"><legend>Status</legend><div class="bd-seg">
-        ${board.STATUSES.map(([s, label]) => html`<label><input type="radio" name="${k('status')}" value="${s}" ${s === u.status ? raw('checked') : ''}><span>${label}</span></label>`)}</div></fieldset>
-      <label class="bd-posted"><span>Posted on</span><input type="date" name="${k('posted_on')}" value="${u.posted_on || ''}"></label>
-      ${ctx.count > 1 ? html`<button class="small quiet danger sb-unit-x" formaction="/batches/${b.id}/unit/remove" name="n" value="${u.n}" data-confirm="Remove ${u.code} from this batch?" aria-label="Remove ${u.code}">Remove ${u.code}</button>` : ''}
-    </div>
-    <div class="sb-shoot">
-      <label><span>On camera</span><input name="${k('on_camera')}" value="${u.on_camera || ''}" maxlength="200" autocomplete="off" placeholder="Who is in the video"></label>
-      <label><span>To prepare</span><input name="${k('prep')}" value="${u.prep || ''}" maxlength="300" autocomplete="off" placeholder="Props, sound, screen"></label>
-    </div>
-    <div class="bd-unit-body">
-      ${slot(b, u, 'ref')}
-      <label class="bd-slot bd-script"><span class="bd-label">Adapted script</span><textarea name="${k('script')}" rows="5" maxlength="6000" placeholder="The script, adapted to this account and level">${u.script}</textarea></label>
-      <label class="bd-slot sb-caption"><span class="bd-label">Caption</span><textarea name="${k('caption')}" rows="3" maxlength="2200" aria-describedby="b${b.id}-cap-hint" placeholder="Write the caption">${u.caption || ''}</textarea></label>
-      ${slot(b, u, 'final')}
-    </div>
-  </li>`;
-}
-function card(b, ctx) {
-  const L = board.LEVELS[b.level] || board.LEVELS.TOFU;
-  const from = b.copied_from_account ? social.get(b.copied_from_account) : null;
-  return html`<article class="card bd-batch" id="b-${b.id}" data-batch="${b.id}" aria-label="Batch ${b.letter} · ${b.subject || 'untitled'}">
-  <form method="post" action="/batches/${b.id}" enctype="multipart/form-data" class="bd-form" data-board data-swap>
-    <button class="sr-only bd-default" tabindex="-1" aria-hidden="true">Save</button>
-    <div class="bd-head">
-      <label class="bd-letter"><span>Batch</span><input name="letter" value="${b.letter}" maxlength="2" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
-      <fieldset class="bd-level"><legend>Level</legend><div class="bd-seg">
-        ${board.LEVEL_KEYS.map(k => html`<label><input type="radio" name="level" value="${k}" ${k === b.level ? raw('checked') : ''}><span>${k}</span></label>`)}</div></fieldset>
-      <label class="bd-subject"><span>Subject</span><input name="subject" value="${b.subject}" maxlength="120" autocomplete="off" placeholder="e.g. Midnight cravings"></label>
-      <div class="bd-angle"><label><span>Angle</span>${selectOf('angle', ctx.angles.map(a => [a, a]), b.angle, { empty: 'Choose an angle', extra: html`<option value="__new">+ New angle…</option>` })}</label>
-        <label class="bd-new"><span>or a new angle</span><input name="angle_new" maxlength="60" autocomplete="off" placeholder="New angle, e.g. nostalgia"></label></div>
-    </div>
-    <p class="bd-feel"><span data-feel>${L.feel}</span>${from ? html` ${chip('tint', `Copied from ${from.name}. Adapt each script to this account’s voice.`)}` : ''}</p>
-    <fieldset class="sb-film"><legend>Filming · the whole batch in one session</legend>
-      <label><span>Day</span><input type="date" name="film_on" value="${b.film_on || ''}"></label>
-      <label><span>Time</span><input type="time" name="film_at" value="${b.film_at || ''}"></label>
-      <label class="sb-wide"><span>Place</span><input name="film_place" value="${b.film_place || ''}" maxlength="120" autocomplete="off" placeholder="Where it is filmed"></label>
-      <label><span>Who films</span><input name="film_by" value="${b.film_by || ''}" maxlength="60" autocomplete="off" list="sb-people" placeholder="A name"></label>
-    </fieldset>
-    <p class="sb-hint" id="b${b.id}-cap-hint"><span class="bd-label">Captions</span> <span data-caption-hint>${board.CAPTION_HINT[b.level] || ''}</span></p>
-    <ol class="bd-units">${b.units.map(u => unit(b, u, { ...ctx, count: b.units.length }))}</ol>
-    ${b.units.length < board.UNITS_MAX ? html`<button class="small sb-add" formaction="/batches/${b.id}/unit/add">${icon('plus', 's16')}<span>Add a video to batch ${b.letter || ''}</span></button>` : ''}
-    <div class="bd-foot">
-      <button class="bd-save">Save</button>
-      <span class="bd-copy"><label><span class="sr-only">Copy this batch to another account</span>${selectOf('copy_to', ctx.accs.filter(a => a.id !== b.account_id).map(a => [a.id, a.name]), '', { empty: 'Copy to…' })}</label>
-        <button class="small" formaction="/batches/${b.id}/copy" data-copy>Copy</button></span>
-      <button class="small quiet danger" formaction="/batches/${b.id}/delete">Delete batch</button>
-    </div>
-  </form></article>`;
-}
-
 // Why the account's units are made, across its batches, next to the rough guide for social media. data-mix carries the
 // counts, so the page swaps it only when they change.
 export function mixView(accountId) {
@@ -259,39 +238,13 @@ export function mixView(accountId) {
     ${info('bd-mix', 'About the type mix', `Why this account’s units are made, across its batches: the type answers “why am I making this?”, the format “in what form?”. Pick the type first. A rough guide for social media: about ${guide}. A reference to compare with, not a rule.`)}</div>`;
 }
 
+// An account's old address opens the board on that account (a link to #b-<id> still lands on its batch).
 boardRouter.get('/batches/:id', requireUser, numeric, (req, res) => {
-  const accs = board.accounts();
-  const a = accs.find(x => x.id === Number(req.params.id));
+  const a = board.accounts().find(x => x.id === Number(req.params.id));
   if (!a) return res.status(404).send('This account is not on the board. It may have been archived on Posting → Accounts.');
-  board.setPick(req.user.id, { tab: String(a.id) });
-  const who = board.pick(req.user.id).who || '';
-  const team = board.people();
-  const whoName = team.find(p => String(p.id) === who)?.name || '';
-  const everything = board.list(a.id);
-  const rows = who ? everything.filter(b => board.owns(b, who)) : everything;
-  const ctx = { who, team, accs, angles: board.angles(), tactics: board.tactics() };
-  const gone = req.query.undo ? board.get(req.query.undo, { deleted: true }) : null;
-  const untactic = String(req.query.untactic || '');
-  const [ub, un] = String(req.query.unit || '').split('-').map(Number);
-  const ubatch = ub ? board.get(ub) : null;
-  const unit0 = ubatch && un && !ubatch.units.some(u => u.n === un) ? { id: ubatch.id, letter: ubatch.letter, n: un } : null;
-  res.send(frame(req, { tab: a.id, title: `${a.name} · Batch board`, accs, body: html`
-    <section class="bd-view" aria-labelledby="bd-title">
-      <div class="bd-bar">
-        <div class="bd-who-head">${a.character ? face(a.character.id, { size: 40 }) : ''}
-          <div><h2 id="bd-title">${a.name}</h2><p class="meta">${[a.kind, plural(everything.length, 'batch', 'batches'), whoName ? `showing ${whoName}’s units` : ''].filter(Boolean).join(' · ')}</p></div></div>
-        <form method="post" action="/batches"><input type="hidden" name="account" value="${a.id}"><button class="primary">${icon('plus', 's16')}<span>New batch</span></button></form>
-      </div>
-      ${mixView(a.id)}
-      <datalist id="sb-people">${team.map(p => html`<option value="${p.name}">`)}</datalist>
-      ${rows.length ? html`<div class="bd-list">${rows.map(b => card(b, ctx))}</div>`
-      : html`<div class="empty bd-empty">${who && everything.length ? html`<p><b>Nothing for ${whoName} on ${a.name}</b></p>
-          <p>This account has ${plural(everything.length, 'batch', 'batches')}, but no unit is ${whoName}’s. <a href="${req.path}?who=">Show everyone’s</a></p>`
-        : html`<p><b>No batches for ${a.name} yet</b></p><p>Start one with New batch: pick the level, write the subject, choose an angle, set the filming, then fill in the videos.</p>`}</div>`}
-    </section>
-    ${unit0 ? undoToast({ text: `Removed ${unit0.letter}${unit0.n} from the batch.`, action: `/batches/${unit0.id}/unit/restore`, fields: { n: unit0.n } }) : ''}
-    ${gone?.deleted_at ? undoToast({ text: `Deleted batch ${gone.letter}${gone.subject ? ` · ${gone.subject}` : ''}.`, action: `/batches/${gone.id}/restore` }) : ''}
-    ${untactic ? undoToast({ text: `“${untactic.split('|').slice(1).join('|')}” is off the list. Units that use it keep it.`, action: '/batches/tactics/restore', fields: { tactic: untactic, back: req.path } }) : ''}` }));
+  const q = new URLSearchParams(req.query);
+  q.set('acc', a.id);
+  res.redirect(`/batches?${q}`);
 });
 
 boardRouter.post('/batches', requireUser, (req, res) => {
