@@ -14,7 +14,7 @@ export const PAGES = {
   signal: ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/learnings', '/sprints', '/sprints/new', '/sprints/:id',
     '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis'],
   stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests'],
-  atlas: ['/atlas', '/to-post/accounts', '/connect', '/account-plans'],
+  atlas: ['/atlas', '/to-post/accounts', '/atlas/docs', '/atlas/docs/:kind', '/connect', '/account-plans'],
 };
 const pattern = route => new RegExp(`^${route.replace(/[.]/g, '\\.').replace(/:[a-z]+/gi, '[^/]+')}`);
 // The most specific first: a fixed word beats a :param at the same place (/radar/patterns before /radar/:id).
@@ -59,7 +59,7 @@ export const TYPES = {
   '/stage': 'A', '/campaigns': 'C', '/campaigns/new': 'F', '/campaigns/:id': 'G', '/drops': 'C', '/drops/new': 'F', '/units/:id/ad-plan': 'G',
   '/stage/store': 'B', '/stage/tests': 'B',
   // Atlas
-  '/atlas': 'A', '/to-post/accounts': 'C', '/connect': 'I', '/account-plans': 'F',
+  '/atlas': 'A', '/to-post/accounts': 'C', '/atlas/docs': 'C', '/atlas/docs/:kind': 'F', '/connect': 'I', '/account-plans': 'F',
 };
 // Paths that draw no page for a person (files, JSON, the TikTok handshake): outside the design.
 export const MACHINE = ['/admin/spaces.json', '/health', '/search.json', '/status.json', '/files/:name', '/static', '/swap-tmp/:name', '/go/:code',
@@ -82,5 +82,5 @@ export const TAB_OF = {
   '/radar/download': '/radar', '/units': '/ideas', '/ideas/:id': '/ideas', '/units/:id': '/ideas', '/concepts/:id': '/ideas',
   '/footage': '/productions', '/characters/put': '/productions', '/characters/swaps/:id': '/productions', '/posting': '/to-post',
   '/variants/:id': '/sprints', '/gates': '/sprints', '/gates/panel': '/sprints', '/skill-tests/:id': '/sprints', '/skill-tests/:id/vote': '/sprints',
-  '/units/:id/ad-plan': '/campaigns', '/account-plans': '/to-post/accounts',
+  '/units/:id/ad-plan': '/campaigns', '/account-plans': '/to-post/accounts', '/atlas/docs/:kind': '/atlas/docs',
 };
