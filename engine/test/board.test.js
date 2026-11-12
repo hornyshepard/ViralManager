@@ -524,3 +524,31 @@ test('the board’s API: a new batch in two steps, place and a prep checklist pe
   const r = await get(`/batches/${acct}#b-${b.id}`);
   assert.equal(where(r).pathname, '/batches');
 });
+
+// Dumitru's ask (12 Nov 2026): a card dropped on a card of another batch joins that batch, and Undo puts it back.
+test('a video joins another batch of its account: next number there, all it had; an emptied batch goes; Undo; not across accounts', async () => {
+  const acct = social.add({ name: 'Join Lab' });
+  const other = social.add({ name: 'Join Elsewhere' });
+  const json = (u, body) => fetch(base + u, { method: 'POST', headers: { cookie: cookies[ALINA], 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  const a = (await json('/batches/api/new', { account: acct, level: 'TOFU', subject: 'Keeper', tactics: ['Meme', 'Meme'] })).batch;
+  const b = (await json('/batches/api/new', { account: acct, level: 'MOFU', subject: 'Single', tactics: ['UGC'] })).batch;
+  const c = (await json('/batches/api/new', { account: other, level: 'TOFU', subject: 'Far', tactics: ['Meme'] })).batch;
+  await json(`/batches/api/${b.id}`, { u1_script: 'Moving script', u1_plan_on: '2026-11-20', u1_caption: 'Hi' });
+  // C1 of Single joins Keeper as P3, with its script, day and caption; Single had nothing else, so it is gone
+  let d = await json(`/batches/api/${b.id}/unit/join`, { n: 1, to: a.id });
+  assert.deepEqual(d.moved, { from: b.id, n: 1, to: a.id, at: 3, emptied: true });
+  assert.equal(d.from, null);
+  const p3 = d.to.units.find(u => u.n === 3);
+  assert.deepEqual([d.to.units.length, p3.script, p3.plan, p3.caption, p3.tactic], [3, 'Moving script', '2026-11-20', 'Hi', 'UGC']);
+  assert.equal(board.get(b.id), null, 'the emptied batch is deleted');
+  // Undo: back as C1 of Single, which comes back
+  d = await json('/batches/api/unit/unjoin', { moved: d.moved });
+  assert.equal(d.from.units[0].script, 'Moving script');
+  assert.equal(board.get(a.id).units.length, 2);
+  // a batch with more videos stays; another account is refused; a batch never joins itself
+  d = await json(`/batches/api/${a.id}/unit/join`, { n: 2, to: b.id });
+  assert.equal(d.moved.emptied, false);
+  assert.deepEqual(board.get(b.id).units.map(u => u.n), [1, 2]);
+  assert.match((await json(`/batches/api/${a.id}/unit/join`, { n: 1, to: c.id })).error, /same account/);
+  assert.match((await json(`/batches/api/${a.id}/unit/join`, { n: 1, to: a.id })).error, /already in that batch/);
+});

@@ -376,6 +376,32 @@ export function restoreUnit(id, n) {
   return b;
 }
 
+// A video dropped on a video of another batch joins that batch (12 Nov 2026, Dumitru's ask): it takes the next number
+// there and keeps everything it had (script, files, day, its post in Numbers). Only within one account. A batch left
+// with no video is deleted, so Undo (unjoin) brings both back as they were.
+export function joinUnit(fromId, n, toId) {
+  const from = get(fromId), to = get(toId);
+  if (!from || !to) throw new Error('This batch was deleted. Reload the page.');
+  if (from.id === to.id) throw new Error('This video is already in that batch.');
+  if (from.account_id !== to.account_id) throw new Error('Only videos of the same account join one batch.');
+  if (!from.units.some(u => u.n === Number(n))) throw new Error('This video is no longer in its batch. Reload the page.');
+  if (to.units.length >= UNITS_MAX) throw new Error(`A batch holds at most ${UNITS_MAX} videos.`);
+  const at = (one('SELECT MAX(n) n FROM board_units WHERE batch_id = ?', to.id)?.n || 0) + 1;
+  run('UPDATE board_units SET batch_id = ?, n = ? WHERE batch_id = ? AND n = ?', to.id, at, from.id, Number(n));
+  const emptied = from.units.length === 1;
+  if (emptied) run('UPDATE board_batches SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', from.id);
+  run('UPDATE board_batches SET updated_at = CURRENT_TIMESTAMP WHERE id IN (?, ?)', from.id, to.id);
+  return { from: from.id, n: Number(n), to: to.id, at, emptied };
+}
+export function unjoinUnit(m) {
+  const from = get(m?.from, { deleted: true }), to = get(m?.to);
+  if (!from || !to || !to.units.some(u => u.n === Number(m.at))) throw new Error('This video has moved since. Reload the page.');
+  if (one('SELECT 1 x FROM board_units WHERE batch_id = ? AND n = ?', from.id, Number(m.n))) throw new Error('Its old place is taken. Move it by hand.');
+  run('UPDATE board_units SET batch_id = ?, n = ? WHERE batch_id = ? AND n = ?', from.id, Number(m.n), to.id, Number(m.at));
+  if (m.emptied) run('UPDATE board_batches SET deleted_at = NULL WHERE id = ?', from.id);
+  return { from: from.id, to: to.id };
+}
+
 // ---------------------------------------------------------------- moving a batch to another day (the calendar)
 // kind 'film': its filming day; kind 'post': its videos planned for `from` and not posted yet (Alina's drag). Returns what
 // moved, so moveBack (Undo) puts exactly those back: { kind, batch, from, to, units: [n] }.
