@@ -143,7 +143,7 @@ const PREVIEWS = chars => ({
   lens: [['/radar', 'Saves', 'What the team saved from TikTok and Instagram.'], ['/radar/patterns', 'Patterns', 'Our saves, grouped by what they do.'],
     ['/radar/tensions', 'Feelings', 'The lived problems that keep coming back.'], ['/radar/brands', 'Accounts', 'Brands and creators: how they win, what FeedMe can remake.'],
     ['/library', 'Ads library', 'Winning ads to learn from, by pattern.']],
-  studio: [['/ideas', 'Ideas', 'Every save and what we made from it.'], ['/batches', 'Batches', 'Per account: one subject, three units; and the week’s plan.'],
+  studio: [['/ideas', 'Ideas', 'Every save and what we made from it.'], ['/batches', 'Batches', 'Every video by its stage, or by its day of the week.'],
     ['/productions', 'Productions', 'The videos and statics, with what they cost.'], ['/to-post', 'To post', 'Ready pieces, in posting order.']],
   signal: [['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'], ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'],
     ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.']],
@@ -196,13 +196,13 @@ const SPACE_Q = { core: 'Who are we?', lens: 'What does our audience already see
 const JUMPS = [
   ['Go to', [...PLACES.map(([id, href, label]) => [href, id, label, id === 'hub' ? '' : SPACE_Q[id]]),
     ['/radar/patterns', 'lens', 'Lens · Patterns', 'was Radar'], ['/radar/tensions', 'lens', 'Lens · Feelings', 'was Radar'], ['/radar/brands', 'lens', 'Lens · Accounts', 'was Radar'],
-    ['/library', 'lens', 'Lens · Ads library', ''], ['/batches', 'studio', 'Studio · Batches', 'was Ideas'], ['/batches/status', 'studio', 'Studio · Batches · Status', ''],
+    ['/library', 'lens', 'Lens · Ads library', ''], ['/batches', 'studio', 'Studio · Batches', 'was Ideas'],
     ['/productions', 'studio', 'Studio · Productions', ''], ['/to-post', 'studio', 'Studio · To post', 'was Posting'], ['/characters', 'core', 'Core · Characters', 'was Brand brain'],
     ['/to-post/tonight', 'signal', 'Signal · Numbers', 'was Posting'], ['/downloads', 'signal', 'Signal · Downloads', ''], ['/links', 'signal', 'Signal · Links', 'tracked links'],
     ['/drops', 'stage', 'Stage · Drops', ''], ['/connect', 'atlas', 'Atlas · TikTok', ''],
     ['/help', 'user', 'Glossary', '']]],
   ['Do', [...CREATE, ['/to-post/tonight', 'chart', 'Type tonight’s numbers', 'Views, followers and vouchers, per account'],
-    ['/batches/calendar', 'calendar', 'Plan the week', 'Videos per account and day, from the batches'],
+    ['/batches?view=week', 'calendar', 'Plan the week', 'Filming and posting days, from the batches'],
     ['/campaigns/new', 'route', 'Start a campaign', 'From a post that worked']]],
 ];
 const jumpsNow = () => {

@@ -116,6 +116,14 @@ textarea.field { resize: vertical; line-height: 24px; }
 /* ds-ok: a letterbox behind a video's first frame */
 .thumb { width: 40px; aspect-ratio: 9 / 16; border-radius: var(--r-sm); object-fit: cover; background: var(--night); box-shadow: var(--ring-inset); align-self: start; }
 .dim { opacity: .3; }
+/* a batch's filming on its day of the week */
+.fcard { display: grid; gap: var(--g-half); padding: var(--g1) var(--g2); text-align: left; width: 100%; font: inherit; color: inherit; cursor: grab;
+  background: var(--tint); border: 1px dashed var(--tint-line); box-shadow: none; }
+.fcard .k { font: var(--t-12); color: var(--tint-ink); }
+.fcard .name { font: var(--t-14); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fcard .when { font: var(--t-12); color: var(--muted); }
+.fcard.drag { opacity: .4; }
+@media (hover: hover) and (pointer: fine) { .fcard:hover { border-style: solid; } }
 .tray { margin-top: var(--g3); padding: var(--g1); border-radius: var(--r); background: var(--surface-2); box-shadow: var(--ring-inset); transition: box-shadow var(--dur-2) var(--ease), background var(--dur-2) var(--ease); }
 .tray .stack { grid-template-columns: repeat(auto-fill, minmax(224px, 1fr)); }
 

@@ -199,6 +199,14 @@
     </button>`;
   }
 
+  // A batch's filming on its day of the week: the whole batch, in one session. Tap it to change it, drag it to another day.
+  function filmCard(b) {
+    const off = (S.who && !b.units.some(u => u.owner === S.who)) || (S.focus && S.focus !== b.id);
+    const meta = [S.acc ? '' : account(b.account).name, b.film.at, b.film.place, b.film.by].filter(Boolean).map(esc).join(' · ');
+    return `<button class="card fcard${off ? ' dim' : ''}" draggable="true" data-film-b="${b.id}" style="view-transition-name:f${b.id}">
+      <span class="k">Filming · ${b.units.length} ${b.units.length === 1 ? 'video' : 'videos'}</span><span class="name">${letter(b)} · ${esc(b.subject || 'Untitled')}</span>${meta ? `<span class="when">${meta}</span>` : ''}</button>`;
+  }
+
   // ---------------------------------------------------------------- the composer: two short steps
   function counter(n) {
     return `<div class="counter" role="group" aria-label="How many videos"><button type="button" data-count="-1" ${n <= 1 ? 'disabled' : ''} aria-label="One less">−</button>
@@ -241,7 +249,7 @@
       <div class="tools">
         <div class="seg" id="accs" role="group" aria-label="Accounts"></div><span class="sp"></span>
         <div class="seg" id="who" role="group" aria-label="Show the work of"></div>
-        <div class="seg" id="view" role="group" aria-label="View"><button aria-pressed="true" data-v="board">Stages</button><button aria-pressed="false" data-v="week">Week</button></div>
+        <div class="seg" id="view" role="group" aria-label="View"><button aria-pressed="${S.view === 'board'}" data-v="board">Stages</button><button aria-pressed="${S.view === 'week'}" data-v="week">Week</button></div>
         <button class="btn primary" id="new">New batch</button>
       </div>
       <div class="strip" id="strip" aria-label="Batches"></div>
@@ -286,8 +294,8 @@
         <span class="weeknav"><button class="btn quiet small" data-wk="-1" aria-label="The week before">‹</button><span class="meta">${fmt(days[0], { day: 'numeric', month: 'short' })} – ${fmt(days[6], { day: 'numeric', month: 'short' })}</span><button class="btn quiet small" data-wk="1" aria-label="The week after">›</button>${S.week ? '<button class="btn quiet small" data-wk="0">Today</button>' : ''}</span></div>
         <div class="stack">${none.map(card).join('') || '<div class="empty-col">Everything has a day.</div>'}</div></section>`;
       cols.innerHTML = days.map(d => {
-        const here = all.filter(x => x.u.plan === d);
-        return `<section class="col${d === D.today ? ' today' : ''}" data-drop="day:${d}"><div class="col-h">${d === D.today ? 'Today' : fmt(d, { weekday: 'short' })} <span class="d">${fmt(d, { day: 'numeric', month: 'short' })}</span><span class="sp"></span><span class="n">${here.length}</span></div><div class="stack">${here.map(card).join('')}</div></section>`;
+        const here = all.filter(x => x.u.plan === d), films = D.batches.filter(b => ofAcc(b) && b.film.on === d);
+        return `<section class="col${d === D.today ? ' today' : ''}" data-drop="day:${d}"><div class="col-h">${d === D.today ? 'Today' : fmt(d, { weekday: 'short' })} <span class="d">${fmt(d, { day: 'numeric', month: 'short' })}</span><span class="sp"></span><span class="n">${here.length}</span></div><div class="stack">${films.map(filmCard).join('')}${here.map(card).join('')}</div></section>`;
       }).join('');
     }
     S.fresh.clear(); S.freshB = null; S.dir = '';
@@ -305,6 +313,7 @@
     $('view').onclick = e => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); };
     $('new').onclick = startNew;
     $('strip').onclick = e => { const c = e.target.closest('[data-fb]'); if (c) { S.focus = S.focus === Number(c.dataset.fb) ? null : Number(c.dataset.fb); render(); } };
+    $('cols').addEventListener('click', e => { const f = e.target.closest('[data-film-b]'); if (f) openFilm(findB(Number(f.dataset.filmB))); });
     $('tray').onclick = e => { const w = e.target.closest('[data-wk]'); if (w) { S.week = w.dataset.wk === '0' ? 0 : S.week + Number(w.dataset.wk); vt(render); } };
     $('focus').onclick = e => {
       const a = e.target.closest('[data-fa]'); if (!a) return;
@@ -403,13 +412,18 @@
   }
 
   // ---------------------------------------------------------------- drag to a stage or a day
-  let dragUid = null;
+  let dragUid = null, dragFilm = null;
   function wireDrag() {
-    R.addEventListener('dragstart', e => { const c = e.target.closest?.('.tcard'); if (!c) return; dragUid = Number(c.dataset.uid); c.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.dataset.uid); });
-    R.addEventListener('dragend', () => { R.querySelectorAll('.drag, .over').forEach(x => x.classList.remove('drag', 'over')); dragUid = null; });
-    R.addEventListener('dragover', e => { const z = e.target.closest?.('[data-drop]'); if (!z || !dragUid) return; e.preventDefault(); R.querySelectorAll('.over').forEach(x => x !== z && x.classList.remove('over')); z.classList.add('over'); });
+    R.addEventListener('dragstart', e => {
+      const f = e.target.closest?.('.fcard');
+      if (f) { dragFilm = Number(f.dataset.filmB); f.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', f.dataset.filmB); return; }
+      const c = e.target.closest?.('.tcard'); if (!c) return; dragUid = Number(c.dataset.uid); c.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.dataset.uid); });
+    R.addEventListener('dragend', () => { R.querySelectorAll('.drag, .over').forEach(x => x.classList.remove('drag', 'over')); dragUid = dragFilm = null; });
+    R.addEventListener('dragover', e => { const z = e.target.closest?.('[data-drop]'); if (!z || !(dragUid || (dragFilm && /^day:./.test(z.dataset.drop)))) return; e.preventDefault(); R.querySelectorAll('.over').forEach(x => x !== z && x.classList.remove('over')); z.classList.add('over'); });
     R.addEventListener('drop', e => {
-      const z = e.target.closest?.('[data-drop]'); if (!z || !dragUid) return;
+      const z = e.target.closest?.('[data-drop]'); if (!z) return;
+      if (dragFilm) return dropFilm(e, z);
+      if (!dragUid) return;
       e.preventDefault();
       const uid = dragUid, { b, u } = byUid(uid), [kind, v] = z.dataset.drop.split(':');
       dragUid = null;
@@ -426,6 +440,18 @@
       }
       vt(render);
     });
+  }
+
+  // a filming dropped on a day moves the whole batch's session there
+  function dropFilm(e, z) {
+    const b = findB(dragFilm), v = z.dataset.drop.replace(/^day:/, '');
+    dragFilm = null;
+    if (!b || !v) return;
+    e.preventDefault();
+    if (b.film.on === v) return vt(render);
+    const was = b.film.on, move = to => { b.film.on = to; saveBatch(b, { film_on: to }); vt(render); };
+    move(v);
+    toast(`Filming of ${letter(b)} · ${b.subject || 'Untitled'} moved to ${fmt(v, { weekday: 'long', day: 'numeric' })}`, { undo: () => move(was) });
   }
 
   // ---------------------------------------------------------------- the sheet: each stage shows only what it needs
@@ -707,7 +733,7 @@
     D = data;
     const who = Number(D.pick?.who) || 0;
     const acc = Number(host.dataset.acc) || D.accounts[0]?.id || 0;
-    S = { acc, lastAcc: acc, view: 'board', who: D.people.some(p => p.id === who) ? who : 0, focus: null, step: 0, dir: '', d: null, newAngle: false, newTactic: null,
+    S = { acc, lastAcc: acc, view: host.dataset.view === 'week' ? 'week' : 'board', who: D.people.some(p => p.id === who) ? who : 0, focus: null, step: 0, dir: '', d: null, newAngle: false, newTactic: null,
       fresh: new Set(), freshB: null, open: null, sheetMode: 'unit', look: null, pending: null, lastUid: null, week: 0, ownTactics: [], uploading: null };
     // a link to one batch (/batches/<account>#b-<id>) opens its account with only that batch
     const m = location.hash.match(/^#b-(\d+)$/), fb = m && findB(Number(m[1]));
