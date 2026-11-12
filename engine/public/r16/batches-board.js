@@ -249,7 +249,7 @@
       <div class="tools">
         <div class="seg" id="accs" role="group" aria-label="Accounts"></div><span class="sp"></span>
         <div class="seg" id="who" role="group" aria-label="Show the work of"></div>
-        <div class="seg" id="view" role="group" aria-label="View"><button aria-pressed="${S.view === 'board'}" data-v="board">Stages</button><button aria-pressed="${S.view === 'week'}" data-v="week">Week</button></div>
+        <div class="seg" id="view" role="group" aria-label="View"><button aria-pressed="${S.view === 'board'}" data-v="board">Stages</button><button aria-pressed="${S.view === 'week'}" data-v="week">Calendar</button></div>
         <button class="btn primary" id="new">New batch</button>
       </div>
       <div class="strip" id="strip" aria-label="Batches"></div>
