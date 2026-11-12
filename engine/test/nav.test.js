@@ -96,7 +96,7 @@ test('the head only on a space\'s base page; a tab page opens on its content; an
   assert.ok(!radar.includes('<nav class="tabs" aria-label="Section">'), 'the space\'s tabs are in the bar only');
   // adjacent pages: the crumb Space › Tab › Page, their tab lit (aria-current="true", not the page)
   for (const [u, crumb, lit] of [['/radar/download', ['/lens', '/radar'], '/radar'], ['/characters/put', ['/studio', '/productions'], '/productions'],
-    ['/batches/calendar', ['/studio', '/batches'], '/batches'], ['/brand/book', ['/core', '/brand'], '/brand']]) {
+    ['/brand/book', ['/core', '/brand'], '/brand']]) {
     const t = await get(u, admin);
     assert.match(t, /data-frame="adjacent"/, u);
     const c = t.match(/<nav class="r16-crumbs"[\s\S]*?<\/nav>/);
@@ -123,7 +123,7 @@ test('the four ways to start something live on their tabs now: Lens › Saves an
 });
 
 test('Customize: one button on page types A to E only, with the hooks stage 0b uses', async () => {
-  for (const [u, type, shows] of [['/core', 'A', true], ['/characters', 'B', true], ['/radar', 'C', true], ['/batches/calendar', 'D', true], ['/brand/book', 'H', false],
+  for (const [u, type, shows] of [['/core', 'A', true], ['/characters', 'B', true], ['/radar', 'C', true], ['/batches', 'D', true], ['/brand/book', 'H', false],
     ['/radar/download', 'F', false], ['/connect', 'I', false], ['/help', 'H', false]]) {
     const t = await get(u, admin);
     assert.match(t, new RegExp(`<body [^>]*data-page-type="${type}"`), u);

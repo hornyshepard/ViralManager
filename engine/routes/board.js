@@ -1,19 +1,15 @@
 // The batch board (lib/board.js, 27 Oct 2026): the team's artifact "FeedMe batch board", as a tab of Ideas.
 // - /batches: the board (9 Nov 2026, below): every video a card on its stage or its day, drawn by
-//   public/r16/batches-board.js and saved through /batches/api/…; it opens on the account each person last looked at;
+//   public/r16/batches-board.js and saved through /batches/api/…; it opens on the account each person last looked at,
+//   and on the week with ?view=week. The week shows each batch's filming on its day, next to the videos planned;
 // - /batches/:account: the board on that account (the old address of the account's tab);
-// - /batches/status?stage=: every unit of every account, by the day it is planned for: Late, Today, This week, Later,
-//   No day yet. Each line sets its day and its status (Idea, Scripted, Made, Posted) and saves like a card;
-// - /batches/calendar?week=YYYY-MM-DD: the week, Monday to Sunday: per day, the accounts, their videos and batches.
-// "Show" (Everyone, Alina, Dumitru) keeps the batches where a unit is that person's and greys the others' units.
-// A card is one form. Its fields save on their own (public/board.js sends the changed field and gets the batch back);
-// its buttons (Copy, Delete, a file's ×) and an upload send the whole form in the background and the page updates in
-// place (public/fx/swap.js). Without JavaScript, Save sends the card and the page comes back.
+// - /batches/status and /batches/calendar: the old addresses of Status and the calendar, now parts of the board.
+// The POST /batches/:id… routes below the API are the board before 9 Nov: a form per card that works without JavaScript.
 import fs from 'node:fs';
 import { Router } from 'express';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
-import { html, raw, page, pageHead, flash, chip, info, tabs, unitTabs, face, icon, undoToast } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, chip, info, icon } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as board from '../lib/board.js';
 import * as social from '../lib/social-accounts.js';
@@ -27,12 +23,8 @@ const back = (res, url, msg, bad = false) => {
 const wantsJson = req => /application\/json/.test(req.get('accept') || '');
 // The board's styles and script, versioned by the files' own time, so a change shows on the next reload.
 const version = f => { try { return fs.statSync(new URL(`../public/${f}`, import.meta.url)).mtimeMs.toString(36).replace('.', ''); } catch { return '0'; } };
-const assets = () => raw(`<link rel="stylesheet" href="/static/board.css?v=${version('board.css')}"><link rel="stylesheet" href="/static/r16/studio-batches.css?v=${version('r16/studio-batches.css')}"><script src="/static/board.js?v=${version('board.js')}" defer></script>`);
 const numeric = (req, res, next) => (/^\d+$/.test(req.params.id) ? next() : next('route'));
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const DAY = d => new Date(`${d}T12:00:00`);
-const dayShort = d => DAY(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-const weekday = d => DAY(d).toLocaleDateString('en-GB', { weekday: 'short' });
 const isUrl = s => /^https?:\/\/\S+$/i.test(String(s || '').trim());
 const sizeText = n => (!n ? '' : n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
@@ -59,32 +51,6 @@ function saveCard(req) {
   const b = board.update(req.params.id, req.body, req.user.id);
   for (const f of req.files || []) board.setFile(b.id, String(f.fieldname).replace(/_file$/, ''), f);
   return board.get(b.id);
-}
-
-// ---------------------------------------------------------------- the page around both views
-function frame(req, { tab, title, body, accs = board.accounts() }) {
-  const who = board.pick(req.user.id).who || '';
-  const n = board.counts();
-  const team = board.people();
-  const here = (t, extra = '') => (String(tab) === String(t) ? raw(`aria-current="page"${extra}`) : '');
-  // "Show" keeps the rest of the address (Status's stage, the calendar's week), not a message or an Undo
-  const showHref = id => {
-    const q = new URLSearchParams(req.query);
-    for (const k of ['ok', 'err', 'undo', 'untactic']) q.delete(k);
-    q.set('who', id);
-    return `${req.path}?${q}`;
-  };
-  return page(req, title, html`${flash(req)}${assets()}
-    ${pageHead({ title: 'Batch board', actions: html`<span class="pill bd-sync" data-sync data-keep role="status" aria-live="polite" hidden></span>`,
-      lead: html`One tab per account, then the week: what is filmed and posted each day, and where every video is. A batch is one subject at one level of the funnel, filmed in one session, made as three videos or more. Everything you type saves on its own. ${info('bd-batch', 'What is a batch?', 'One subject at one level of the funnel (TOFU, MOFU or BOFU), with an angle, made as three units: P1, P2 and P3. Each unit has a type (why it is made), a format (the form it ships in), a tactic, its reference, script and final content.')}` })}
-    ${tabs(unitTabs(), req.path)}
-    <div class="bd-nav">
-      <nav class="seg bd-tabs" aria-label="Accounts, status and the calendar">${accs.map(a => html`<a href="/batches/${a.id}" ${here(a.id)}><span>${a.name}</span><span class="n">${n.get(a.id) || 0}</span></a>`)}
-        <a href="/batches/calendar" class="bd-caltab" ${here('calendar')}>${icon('calendar', 's16')}<span>Calendar</span></a></nav>
-      <div class="chips bd-who" role="group" aria-label="Show the work of"><span class="bd-who-l">Show</span>
-        ${[['', 'Everyone'], ...team.map(p => [String(p.id), p.name])].map(([id, name]) => html`<a href="${showHref(id)}" class="${who === id ? 'on' : ''}" ${who === id ? raw('aria-current="true"') : ''}>${name}</a>`)}</div>
-    </div>
-    <div data-board-root data-who="${who}">${body}</div>`);
 }
 
 // "?who=" picks whose work shows, then the address comes back clean.
@@ -134,10 +100,10 @@ boardRouter.get('/batches', requireUser, (req, res) => {
   const acc = accs.find(a => String(a.id) === String(req.query.acc)) || accs.find(a => String(a.id) === String(board.pick(req.user.id).tab)) || accs[0];
   if (acc && String(req.query.acc || '') === String(acc.id)) board.setPick(req.user.id, { tab: String(acc.id) });
   res.send(page(req, 'Batches', html`${flash(req)}${boardAssets()}
-    ${pageHead({ title: 'Batches', actions: html`<a class="button small quiet" href="/batches/calendar">${icon('calendar', 's16')}<span>Filming and posting days</span></a>`,
-      lead: 'Every video is a card. Drag it to the next stage, or onto a day. Open a card and it shows only what its stage needs.' })}
-    ${accs.length ? html`<div id="vb-board" data-acc="${acc.id}"><p class="meta">Loading the board…</p>
-      <noscript><p>The board needs JavaScript. <a href="/batches/calendar">Filming and posting days</a> works without it.</p></noscript></div>`
+    ${pageHead({ title: 'Batches',
+      lead: 'Every video is a card. Drag it to the next stage, or onto a day; Week also shows when each batch is filmed. Open a card and it shows only what its stage needs.' })}
+    ${accs.length ? html`<div id="vb-board" data-acc="${acc.id}" data-view="${req.query.view === 'week' ? 'week' : 'board'}"><p class="meta">Loading the board…</p>
+      <noscript><p>The board needs JavaScript. Turn it on in the browser and reload the page.</p></noscript></div>`
     : html`<div class="empty"><p><b>No account yet.</b></p>
       <p>The board has one tab per account. Add the accounts you post on, then come back to plan their batches.</p>
       <a class="button" href="/to-post/accounts">Add an account</a></div>`}`));
@@ -176,12 +142,6 @@ boardRouter.post('/batches/api/:id/restore', requireUser, numeric, api(req => { 
 boardRouter.post('/batches/api/:id/copy', requireUser, numeric, api(req => sendBatch(board.copy(live(req.params.id).id, req.body.to, req.user.id))));
 
 // ---------------------------------------------------------------- one account's batches
-function selectOf(name, list, chosen, { empty = '', extra = '' } = {}) {
-  const known = list.some(([v]) => String(v) === String(chosen ?? ''));
-  return html`<select name="${name}">${empty !== '' || !chosen ? html`<option value="">${empty || 'Choose'}</option>` : ''}
-    ${list.map(([v, label]) => html`<option value="${v}" ${String(v) === String(chosen ?? '') ? raw('selected') : ''}>${label}</option>`)}
-    ${chosen && !known ? html`<option value="${chosen}" selected>${chosen}</option>` : ''}${extra}</select>`;
-}
 // A file on a unit: its picture or video in a 9:16 frame, or its name, with × to take it off.
 export function fileView(b, slot, f) {
   if (!f?.file) return '';
@@ -334,27 +294,6 @@ boardRouter.post('/batches/:id/unit/restore', requireUser, numeric, (req, res) =
   } catch (e) { back(res, b0 ? `/batches/${b0.account_id}#b-${b0.id}` : '/batches', e.message, true); }
 });
 
-// A batch moved to another day on the calendar: its filming, or its unposted videos of that day. Undo moves them back.
-boardRouter.post('/batches/:id/move', requireUser, numeric, (req, res) => {
-  const kind = req.body.kind === 'film' ? 'film' : 'post';
-  try {
-    const m = board.moveBatch(req.params.id, kind, String(req.body.from || ''), String(req.body.to || ''));
-    const b = board.get(m.batch);
-    if (kind === 'post' && !m.units.length) return calBack(res, req, `Nothing to move: every video of ${b.letter} on that day is posted.`, true);
-    const q = new URLSearchParams({ moved: JSON.stringify(m) });
-    if (/^\d{4}-\d{2}-\d{2}$/.test(String(req.body.week || ''))) q.set('week', req.body.week);
-    if (/^\d+$/.test(String(req.body.acc || ''))) q.set('acc', req.body.acc);
-    res.redirect(`/batches/calendar?${q}#d-${m.to}`);
-  } catch (e) { calBack(res, req, e.message, true); }
-});
-boardRouter.post('/batches/move/undo', requireUser, (req, res) => {
-  try {
-    const m = JSON.parse(String(req.body.moved || '{}'));
-    board.moveBack(m);
-    calBack(res, req, 'Moved back.', false, m.from ? `d-${m.from}` : '');
-  } catch (e) { calBack(res, req, e.message === 'This batch was deleted.' ? e.message : 'Could not move it back.', true); }
-});
-
 // A file's ×: the card's fields are saved with it, so nothing typed is lost.
 boardRouter.post('/batches/:id/file/remove', requireUser, numeric, receive, (req, res) => {
   const b0 = board.get(req.params.id);
@@ -397,208 +336,12 @@ function whenChip(u, now = board.ymd(new Date())) {
   const t = board.timing(u, now);
   return t === 'late' ? chip('warn', `Late · ${plural(board.daysLate(u, now), 'day')}`) : t === 'today' ? chip('tint', 'Today') : '';
 }
-const GROUPS = [['late', 'Late'], ['today', 'Today'], ['week', 'This week'], ['later', 'Later'], ['none', 'No day yet']];
-const STAGES = [['', 'To do'], ...board.STATUSES];
 // A line of Status sent without JavaScript goes back to its place on Status.
 const statusBack = req => (/^\/batches\/(status|calendar)(\?[\w=&-]+)?(#[\w-]+)?$/.test(String(req.body?.back || '')) ? req.body.back : '');
-function line(u, ctx) {
-  const k = f => `u${u.n}_${f}`;
-  const a = ctx.accs.find(x => x.id === u.account_id);
-  const owner = ctx.team.find(p => p.id === u.owner_id)?.name || 'Unassigned';
-  const id = `u-${u.batch_id}-${u.n}`;
-  return html`<li class="bd-line" id="${id}">
-    <form method="post" action="/batches/${u.batch_id}" class="bd-line-form" data-board aria-label="${u.code} · ${u.subject || 'Untitled'} · ${a?.name || ''}">
-      <input type="hidden" name="back" value="${ctx.base}${ctx.stage ? `${ctx.base.includes('?') ? '&' : '?'}stage=${ctx.stage}` : ''}#${id}">
-      <div class="bd-line-idea"><b class="bd-code">${u.code}</b>
-        <div><a href="/batches/${u.account_id}#b-${u.batch_id}">${u.subject || 'Untitled'}</a>
-          <p class="meta">${[a?.name, u.level, board.typeLabel(u.type), u.tactic, owner].filter(Boolean).join(' · ')}</p></div></div>
-      <label class="bd-plan"><span>Planned for</span><input type="date" name="${k('plan_on')}" value="${u.plan_on || ''}"></label>
-      <label class="sb-time"><span>Posts at</span><input type="time" name="${k('post_at')}" value="${u.post_at || ''}"></label>
-      <label class="bd-posted"><span>Posted on</span><input type="date" name="${k('posted_on')}" value="${u.posted_on || ''}"></label>
-      <fieldset class="bd-status"><legend>Status</legend><div class="bd-seg">
-        ${board.STATUSES.map(([s, label]) => html`<label><input type="radio" name="${k('status')}" value="${s}" ${s === u.status ? raw('checked') : ''}><span>${label}</span></label>`)}</div></fieldset>
-      <div class="bd-when" data-live="${k('when')}">${whenView(u, ctx.now)}</div>
-      <button class="small bd-save">Save</button>
-    </form></li>`;
-}
-
-// Status is the lower part of the calendar now (round 16, ROUND16-PAGE-SYSTEM.md §6): the old address still opens it.
-boardRouter.get('/batches/status', requireUser, (req, res) => {
-  const stage = board.STATUSES.some(([s]) => s === req.query.stage) ? req.query.stage : '';
-  res.redirect(`/batches/calendar${stage ? `?stage=${stage}` : ''}#status`);
-});
-
-// Every unit by its planned day (Late first), with its day, time and status: the calendar's lower part.
-function statusPart(req, { accs, team, who, whoName, now, acc, base }) {
-  const stage = board.STATUSES.some(([s]) => s === req.query.stage) ? req.query.stage : '';
-  const every = board.units({ who }).filter(u => !acc || u.account_id === acc);
-  const inStage = s => every.filter(u => (s ? u.status === s : u.status !== 'posted'));
-  const todo = inStage('');
-  const late = todo.filter(u => board.timing(u, now) === 'late').length;
-  const undated = todo.filter(u => !u.plan_on).length;
-  const ctx = { accs, team, now, stage, base };
-  const rows = inStage(stage);
-  const groups = stage === 'posted'
-    ? [['posted', 'Posted', [...rows].sort((a, b) => (b.posted_on || '').localeCompare(a.posted_on || ''))]]
-    : GROUPS.map(([t, label]) => [t, label, rows.filter(u => board.timing(u, now) === t)]).filter(g => g[2].length);
-  const join = base.includes('?') ? '&' : '?';
-  const first = accs[0];
-  const empty = !accs.length
-    ? html`<p><b>No account yet.</b></p><p>Add the accounts you post on; their units show here, with their day and status.</p><a class="button" href="/to-post/accounts">Add an account</a>`
-    : !every.length
-    ? (who ? html`<p><b>Nothing for ${whoName}</b></p><p>No unit is ${whoName}’s yet. Pick the owner on a unit, or <a href="${base}${join}who=">show everyone’s</a>.</p>`
-      : html`<p><b>No units yet</b></p><p>Each batch has three videos or more. Start one on an account’s tab; its videos show here, with their day and status.</p>
-        ${first ? html`<a class="button" href="/batches/${first.id}">Go to ${first.name}</a>` : ''}`)
-    : stage ? html`<p><b>Nothing at ${board.statusLabel(stage)}</b></p><p><a href="${base}#status">Show what is still to do</a></p>`
-      : html`<p><b>Everything is posted</b></p><p>Every unit is posted. <a href="${base}${join}stage=posted#status">See them</a>, or plan a new batch.</p>`;
-  return html`<section class="bd-view sb-status" id="status" aria-labelledby="bd-st-title">
-      <div class="bd-bar">
-        <div><h2 id="bd-st-title">Status</h2><p class="meta">${[plural(todo.length, 'unit') + ' to do', late ? `${late} late` : '', undated ? `${undated} with no day yet` : '', whoName ? `${whoName}’s units` : ''].filter(Boolean).join(' · ')}</p></div>
-      </div>
-      <nav class="chips bd-stages" aria-label="Status">${STAGES.map(([s, label]) => html`<a href="${base}${s ? `${join}stage=${s}` : ''}#status" class="${stage === s ? 'on' : ''}" ${stage === s ? raw('aria-current="true"') : ''}>${label} <span class="n">${inStage(s).length}</span></a>`)}</nav>
-      ${groups.length ? groups.map(([t, label, list]) => html`<section class="card bd-group" data-group="${t}" aria-labelledby="bd-g-${t}">
-          <h3 id="bd-g-${t}">${label} <span class="meta">${list.length}</span></h3>
-          <ol class="bd-lines">${list.map(u => line(u, ctx))}</ol></section>`)
-      : html`<div class="empty bd-empty">${empty}</div>`}
-    </section>`;
-}
-
-// ---------------------------------------------------------------- the calendar
-function entryForm(e, d, ctx) {
-  const a = ctx.accs.find(x => x.id === e.account_id);
-  const mine = board.list(e.account_id).filter(b => !ctx.who || board.owns(b, ctx.who) || b.id === e.batch_id);
-  const b = e.batch && !e.batch.deleted ? e.batch : null;
-  const dim = ctx.who && !(b && board.owns(b, ctx.who));
-  const r = board.readyCount(b);
-  const ready = !e.videos ? '' : !e.batch ? chip('warn', 'Pick a batch') : e.batch.deleted ? chip('warn', 'Batch was deleted')
-    : chip(r >= e.videos ? 'ok' : 'warn', `${r} of ${e.videos} ready${b && e.videos > b.units.length ? ` · the batch has ${b.units.length}` : ''}`);
-  return html`<form class="bd-entry${dim ? ' dim' : ''}" method="post" action="/batches/calendar/${e.id}" data-swap data-autosubmit id="e-${e.id}">
-    <input type="hidden" name="week" value="${ctx.monday}">
-    <label><span class="sr-only">Account</span>${selectOf('account', ctx.accs.map(x => [x.id, x.name]), e.account_id)}</label>
-    <label class="bd-videos"><input type="number" name="videos" min="0" max="${board.VIDEOS_MAX}" step="1" inputmode="numeric" value="${e.videos}"><span>${e.videos === 1 ? 'video' : 'videos'}</span></label>
-    <label><span class="sr-only">Batch</span><select name="batch"><option value="">No batch yet</option>
-      ${mine.map(x => html`<option value="${x.id}" ${x.id === e.batch_id ? raw('selected') : ''}>${x.letter} · ${x.subject || 'Untitled'} · ${x.level}</option>`)}
-      ${e.batch?.deleted ? html`<option value="" selected>Deleted batch</option>` : ''}</select></label>
-    ${ready}
-    <div class="bd-entry-foot"><button class="small bd-save">Save</button>
-      <button class="small quiet" formaction="/batches/calendar/${e.id}/remove" aria-label="Take ${a?.name || 'this account'} off ${weekday(d.day)} ${dayShort(d.day)}">Remove</button></div>
-  </form>`;
-}
-
-// A batch on a day, filming or posting: letter, subject, level, what and when, its videos' stages, and Move.
-const STAGE_DOT = s => html`<i class="sb-dot s-${s || 'idea'}" aria-hidden="true"></i>`;
-function dayBatch(b, kind, day, vids, ctx) {
-  const a = ctx.accs.find(x => x.id === b.account_id);
-  const times = [...new Set(vids.map(u => u.post_at).filter(Boolean))].sort().join(', ');
-  const meta = kind === 'film'
-    ? [ctx.acc ? '' : a?.name, b.film_at, b.film_place, b.film_by, plural(b.units.length, 'video')]
-    : [ctx.acc ? '' : a?.name, times, plural(vids.length, 'video')];
-  const moveId = `mv-${kind}-${b.id}-${day}`;
-  return html`<div class="sb-bt" data-kind="${kind}">
-    <a class="sb-bt-main" href="/batches/${b.account_id}#b-${b.id}"><span class="sb-bt-l"><b>${b.letter || '?'}</b><span class="sb-lv">${b.level}</span><span class="sb-bt-s">${b.subject || 'Untitled'}</span></span>
-      <span class="meta">${meta.filter(Boolean).join(' · ')}</span>
-      ${kind === 'post' ? html`<span class="sb-dots">${vids.map(u => html`<span class="sb-vid" title="${u.code} · ${board.statusLabel(u.status)}">${STAGE_DOT(u.status)}${u.code}</span>`)}</span>` : ''}</a>
-    <details class="sb-move"><summary>Move</summary>
-      <form method="post" action="/batches/${b.id}/move" class="sb-move-f">
-        <input type="hidden" name="kind" value="${kind}"><input type="hidden" name="from" value="${day}"><input type="hidden" name="week" value="${ctx.monday}">${ctx.acc ? html`<input type="hidden" name="acc" value="${ctx.acc}">` : ''}
-        <label for="${moveId}" class="sr-only">${kind === 'film' ? 'Move the filming to' : 'Move these videos to'}</label><input type="date" id="${moveId}" name="to" value="${day}" required>
-        <button class="small">Move here</button></form></details>
-  </div>`;
-}
-
+// Status and the calendar are parts of the board now (12 Nov 2026): their old addresses open it, Status on the
+// stages, the calendar on the week.
+boardRouter.get('/batches/status', requireUser, (req, res) => res.redirect('/batches'));
 boardRouter.get('/batches/calendar', requireUser, (req, res) => {
-  board.setPick(req.user.id, { tab: 'calendar' });
-  const accs = board.accounts();
-  const team = board.people();
-  const who = board.pick(req.user.id).who || '';
-  const whoName = team.find(p => String(p.id) === who)?.name || '';
-  const acc = accs.some(a => String(a.id) === String(req.query.acc)) ? Number(req.query.acc) : 0;
-  const monday = board.mondayOf(String(req.query.week || ''));
-  const thisWeek = board.mondayOf();
-  const days = board.week(monday);
-  const now = board.ymd(new Date());
-  const end = days[6].day;
-  const ctx = { accs, who, monday, acc };
-  const q = (extra = {}) => { const p = new URLSearchParams({ ...(monday !== thisWeek ? { week: monday } : {}), ...(acc ? { acc } : {}), ...extra }); for (const [k, v] of [...p]) if (!v) p.delete(k); return p.size ? `?${p}` : ''; };
-  const base = `/batches/calendar${q()}`;
-  // the videos of the week: on the day they are planned for (a posted one on the day it was posted)
-  const mine = u => (!acc || u.account_id === acc) && (!who || String(u.owner_id || '') === who);
-  const all = board.units().filter(mine);
-  const dayOf = u => (u.status === 'posted' ? u.posted_on || u.plan_on : u.plan_on);
-  const inWeek = all.filter(u => dayOf(u) >= monday && dayOf(u) <= end);
-  const films = board.filming(monday, end).filter(b => (!acc || b.account_id === acc) && (!who || board.owns(b, who)));
-  const toFilm = films.reduce((s, b) => s + b.units.length, 0);
-  const batchOf = new Map();
-  const getB = id => { if (!batchOf.has(id)) batchOf.set(id, board.get(id)); return batchOf.get(id); };
-  const shownAccs = acc ? accs.filter(a => a.id === acc) : accs;
-  const day = d => {
-    const P = inWeek.filter(u => dayOf(u) === d.day).sort((a, b) => (a.post_at || '99').localeCompare(b.post_at || '99'));
-    const F = films.filter(b => b.film_on === d.day);
-    const entries = d.entries.filter(e => !acc || e.account_id === acc);
-    const done = P.filter(u => u.status === 'posted').length;
-    const made = P.filter(u => u.status === 'made' || u.status === 'posted').length;
-    const groups = [...new Set(P.map(u => u.batch_id))].map(id => [getB(id), P.filter(u => u.batch_id === id)]).filter(([b]) => b);
-    return html`<li class="card bd-day${d.day === now ? ' today' : ''}" id="d-${d.day}" ${d.day === now ? raw('aria-current="date"') : ''}>
-      <div class="bd-day-head"><b>${weekday(d.day)}</b><span class="meta">${dayShort(d.day)}${d.day === now ? ' · today' : ''}</span></div>
-      ${!P.length && !F.length && !entries.length ? html`<p class="meta bd-planned">Nothing planned</p>` : html`<p class="sb-dsum"><span class="sb-count">${P.length ? plural(P.length, 'post') : 'Filming only'}</span>
-        ${P.length && d.day <= now ? chip(done >= P.length ? 'ok' : 'warn', `${done} of ${P.length} posted`) : ''}
-        ${P.length && made > done ? chip('ok', `${made} of ${P.length} ready`) : ''}</p>`}
-      ${F.length ? html`<div class="sb-sect"><span class="bd-label">Filming</span>${F.map(b => dayBatch(b, 'film', d.day, b.units, ctx))}</div>` : ''}
-      ${groups.length ? html`<div class="sb-sect"><span class="bd-label">Posting</span>${groups.map(([b, vids]) => dayBatch(b, 'post', d.day, vids, ctx))}</div>` : ''}
-      ${entries.length ? html`<div class="sb-sect sb-plan"><span class="bd-label">Plan per account</span>${entries.map(e => entryForm(e, d, ctx))}</div>` : ''}
-      ${accs.length ? html`<form method="post" action="/batches/calendar" data-swap><input type="hidden" name="day" value="${d.day}"><input type="hidden" name="week" value="${monday}">
-        <button class="small quiet bd-add">${icon('plus', 's16')}<span>Plan an account</span></button></form>` : ''}
-    </li>`;
-  };
-  const noDay = all.filter(u => !u.plan_on && u.status !== 'posted');
-  let moved = null;
-  try { moved = req.query.moved ? JSON.parse(String(req.query.moved)) : null; } catch { moved = null; }
-  const mb = moved?.batch ? board.get(moved.batch) : null;
-  const postsWeek = inWeek.length;
-  res.send(frame(req, { tab: 'calendar', title: 'Calendar · Batch board', accs, body: html`
-    <section class="bd-view" aria-labelledby="bd-cal-title">
-      <div class="bd-bar">
-        <div><h2 id="bd-cal-title">The week</h2><p class="meta">${dayShort(monday)} – ${dayShort(end)} ${DAY(end).getFullYear()}${monday === thisWeek ? ' · this week' : ''}</p></div>
-        <nav class="row bd-weeknav" aria-label="Weeks"><a class="button small" href="/batches/calendar${q({ week: board.plusDays(monday, -7) })}" aria-label="Previous week">← Previous</a>
-          <a class="button small" href="/batches/calendar${q({ week: '' })}" ${monday === thisWeek ? raw('aria-current="page"') : ''}>This week</a>
-          <a class="button small" href="/batches/calendar${q({ week: board.plusDays(monday, 7) })}" aria-label="Next week">Next →</a></nav>
-      </div>
-      <nav class="chips sb-accs" aria-label="Accounts on the calendar">
-        <a href="/batches/calendar${q({ acc: '' })}" class="${acc ? '' : 'on'}" ${acc ? '' : raw('aria-current="true"')}>All accounts</a>
-        ${accs.map(a => html`<a href="/batches/calendar${q({ acc: a.id })}" class="${acc === a.id ? 'on' : ''}" ${acc === a.id ? raw('aria-current="true"') : ''}>${a.name}</a>`)}</nav>
-      <p class="bd-sum"><span class="pill bd-sum-all"><b>${postsWeek}</b> ${postsWeek === 1 ? 'post' : 'posts'} this week</span>
-        <span class="pill"><b>${films.length}</b> ${films.length === 1 ? 'batch' : 'batches'} to film · <b>${toFilm}</b> ${toFilm === 1 ? 'video' : 'videos'}</span>
-        ${acc ? '' : shownAccs.map(a => html`<span class="pill">${a.name} · <b>${inWeek.filter(u => u.account_id === a.id).length}</b></span>`)}</p>
-      ${accs.length ? '' : html`<div class="empty"><p><b>No account yet.</b></p><p>Add the accounts you post on, then plan their week here.</p><a class="button" href="/to-post/accounts">Add an account</a></div>`}
-      <ol class="bd-week">${days.map(day)}</ol>
-      ${noDay.length ? html`<section class="card sb-noday" aria-labelledby="sb-noday-t"><h3 id="sb-noday-t">No day yet <span class="meta">${noDay.length}</span></h3>
-        <p class="sb-noday-l">${noDay.map(u => html`<a class="pill" href="/batches/${u.account_id}#b-${u.batch_id}">${STAGE_DOT(u.status)}<b>${acc ? '' : `${accs.find(a => a.id === u.account_id)?.name || ''} · `}${u.code}</b> ${u.subject || 'Untitled'}</a>`)}</p></section>` : ''}
-    </section>
-    ${statusPart(req, { accs, team, who, whoName, now, acc, base })}
-    ${mb ? undoToast({ text: moved.kind === 'film' ? `Filming of ${mb.letter} · ${mb.subject || 'Untitled'} moved to ${weekday(moved.to)} ${dayShort(moved.to)}.`
-      : `${plural((moved.units || []).length, 'video')} of ${mb.letter} moved to ${weekday(moved.to)} ${dayShort(moved.to)}.`, action: '/batches/move/undo', fields: { moved: JSON.stringify(moved), week: monday } }) : ''}` }));
-});
-
-const calBack = (res, req, msg, bad = false, at = '') => {
-  const q = new URLSearchParams();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(String(req.body.week || ''))) q.set('week', req.body.week);
-  if (/^\d+$/.test(String(req.body.acc || ''))) q.set('acc', req.body.acc);
-  back(res, `/batches/calendar${q.size ? `?${q}` : ''}${at ? `#${at}` : ''}`, msg, bad);
-};
-boardRouter.post('/batches/calendar', requireUser, (req, res) => {
-  try {
-    const id = board.addEntry(String(req.body.day || ''), req.user.id);
-    calBack(res, req, 'Added. Pick the account, its videos and the batch.', false, `e-${id}`);
-  } catch (e) { calBack(res, req, e.message, true); }
-});
-boardRouter.post('/batches/calendar/:id', requireUser, numeric, (req, res) => {
-  try {
-    const e = board.setEntry(req.params.id, req.body);
-    calBack(res, req, 'Saved.', false, `d-${e.day}`);
-  } catch (e) { calBack(res, req, e.message, true); }
-});
-boardRouter.post('/batches/calendar/:id/remove', requireUser, numeric, (req, res) => {
-  const e = board.entry(req.params.id);
-  board.removeEntry(req.params.id);
-  calBack(res, req, e ? `${social.get(e.account_id)?.name || 'The account'} is off ${weekday(e.day)}.` : 'Removed.', false, e ? `d-${e.day}` : '');
+  const acc = board.accounts().find(a => String(a.id) === String(req.query.acc));
+  res.redirect(`/batches?view=week${acc ? `&acc=${acc.id}` : ''}`);
 });
