@@ -102,6 +102,10 @@ textarea.field { resize: vertical; line-height: 24px; }
 .tcard:not(:has(.thumb)) { grid-template-columns: minmax(0, 1fr); }
 .tcard:active { cursor: grabbing; }
 .tcard.drag { opacity: .4; }
+/* a card held over a card of another batch: dropping joins that batch */
+.tcard.join { position: relative; outline: 2px solid var(--selected); outline-offset: 2px; }
+.tcard.join::after { content: attr(data-join); position: absolute; inset: auto var(--g1) var(--g1) var(--g1); padding: var(--g-half) var(--g1);
+  border-radius: var(--r-pill); background: var(--tint); color: var(--tint-ink); font: var(--t-12); text-align: center; pointer-events: none; }
 .tcard.new { animation: pop var(--dur-4) var(--ease-out) both; }
 @media (hover: hover) and (pointer: fine) { .tcard:hover { box-shadow: var(--card-ring), var(--shadow-2); } }
 @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }

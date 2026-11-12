@@ -137,6 +137,14 @@ boardRouter.post('/batches/api/:id/file/remove', requireUser, numeric, api(req =
 boardRouter.post('/batches/api/:id/unit/add', requireUser, numeric, api(req => { const n = board.addUnit(live(req.params.id).id); return { n, ...sendBatch(req.params.id) }; }));
 boardRouter.post('/batches/api/:id/unit/remove', requireUser, numeric, api(req => { board.removeUnit(req.params.id, req.body.n); return sendBatch(req.params.id); }));
 boardRouter.post('/batches/api/:id/unit/restore', requireUser, numeric, api(req => { board.restoreUnit(req.params.id, req.body.n); return sendBatch(req.params.id); }));
+// A card dropped on a card of another batch joins it; both batches come back (the first as null when it was emptied).
+const both = m => { const f = board.get(m.from); return { moved: m, from: f ? clientBatch(f) : null, to: clientBatch(board.get(m.to)) }; };
+boardRouter.post('/batches/api/:id/unit/join', requireUser, numeric, api(req => both(board.joinUnit(req.params.id, req.body.n, req.body.to))));
+boardRouter.post('/batches/api/unit/unjoin', requireUser, api(req => {
+  const m = typeof req.body.moved === 'string' ? JSON.parse(req.body.moved) : req.body.moved || {};
+  board.unjoinUnit(m);
+  return { moved: m, from: clientBatch(board.get(m.from)), to: clientBatch(board.get(m.to)) };
+}));
 boardRouter.post('/batches/api/:id/delete', requireUser, numeric, api(req => { board.remove(req.params.id); return {}; }));
 boardRouter.post('/batches/api/:id/restore', requireUser, numeric, api(req => { board.restore(req.params.id); return sendBatch(req.params.id); }));
 boardRouter.post('/batches/api/:id/copy', requireUser, numeric, api(req => sendBatch(board.copy(live(req.params.id).id, req.body.to, req.user.id))));

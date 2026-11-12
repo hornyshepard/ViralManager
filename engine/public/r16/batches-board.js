@@ -3,7 +3,8 @@
 // Idea · Scripted · Made · Posted, or on a day of the week. A new batch takes two short steps. A card opens a sheet that
 // shows only what its stage needs; tapping a stage moves the card there. A post link is checked against the account and
 // gives the publish time (a TikTok video's id holds it). Each change shows at once and is sent to POST /batches/api/…;
-// what is typed is sent after a short pause. Removing is undone with Undo, never asked twice.
+// what is typed is sent after a short pause. Removing is undone with Undo, never asked twice. A card dropped on a card of
+// another batch of the same account joins that batch (12 Nov 2026), with Undo too.
 (() => {
   const host = document.getElementById('vb-board');
   if (!host) return;
@@ -418,12 +419,18 @@
       const f = e.target.closest?.('.fcard');
       if (f) { dragFilm = Number(f.dataset.filmB); f.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', f.dataset.filmB); return; }
       const c = e.target.closest?.('.tcard'); if (!c) return; dragUid = Number(c.dataset.uid); c.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.dataset.uid); });
-    R.addEventListener('dragend', () => { R.querySelectorAll('.drag, .over').forEach(x => x.classList.remove('drag', 'over')); dragUid = dragFilm = null; });
-    R.addEventListener('dragover', e => { const z = e.target.closest?.('[data-drop]'); if (!z || !(dragUid || (dragFilm && /^day:./.test(z.dataset.drop)))) return; e.preventDefault(); R.querySelectorAll('.over').forEach(x => x !== z && x.classList.remove('over')); z.classList.add('over'); });
+    R.addEventListener('dragend', () => { R.querySelectorAll('.drag, .over, .join').forEach(x => x.classList.remove('drag', 'over', 'join')); dragUid = dragFilm = null; });
+    R.addEventListener('dragover', e => {
+      const j = joinTarget(e);
+      R.querySelectorAll('.join').forEach(x => x !== j?.card && x.classList.remove('join'));
+      if (j) { e.preventDefault(); R.querySelectorAll('.over').forEach(x => x.classList.remove('over')); j.card.classList.add('join'); return; }
+      const z = e.target.closest?.('[data-drop]'); if (!z || !(dragUid || (dragFilm && /^day:./.test(z.dataset.drop)))) return; e.preventDefault(); R.querySelectorAll('.over').forEach(x => x !== z && x.classList.remove('over')); z.classList.add('over'); });
     R.addEventListener('drop', e => {
       const z = e.target.closest?.('[data-drop]'); if (!z) return;
       if (dragFilm) return dropFilm(e, z);
       if (!dragUid) return;
+      const j = joinTarget(e);
+      if (j) { e.preventDefault(); dragUid = null; return joinCard(j.src, j.dst); }
       e.preventDefault();
       const uid = dragUid, { b, u } = byUid(uid), [kind, v] = z.dataset.drop.split(':');
       dragUid = null;
@@ -440,6 +447,35 @@
       }
       vt(render);
     });
+  }
+
+  // A card held over a card of another batch of the same account: dropping it there joins that batch.
+  function joinTarget(e) {
+    const card = e.target.closest?.('.tcard');
+    if (!card || !dragUid || Number(card.dataset.uid) === dragUid) return null;
+    const src = byUid(dragUid), dst = byUid(Number(card.dataset.uid));
+    if (!src.b || !dst.b || src.b.id === dst.b.id || src.b.account !== dst.b.account || dst.b.units.length >= D.unitsMax) return null;
+    card.dataset.join = `Join ${letter(dst.b)} · ${dst.b.subject || 'Untitled'}`;
+    return { card, src, dst };
+  }
+  const takeBoth = j => {
+    const i = D.batches.findIndex(x => x.id === j.moved.from);
+    if (j.from) replace({ batch: j.from }); else if (i >= 0) D.batches.splice(i, 1);
+    replace({ batch: j.to });
+    if (S.focus === j.moved.from && !j.from) S.focus = j.to.id;
+  };
+  function joinCard({ b, u }, { b: to }) {
+    flush();
+    if (S.open === u.uid) closeSheet();
+    const was = code(b, u), at = D.batches.indexOf(b);
+    send(b.id, `/${b.id}/unit/join`, { n: u.n, to: to.id }).then(j => {
+      takeBoth(j);
+      const nu = j.to.units.find(x => x.n === j.moved.at);
+      S.fresh.add(nu.uid); vt(render);
+      toast(`${was} joined ${letter(j.to)} · ${j.to.subject || 'Untitled'} as ${code(j.to, nu)}${j.moved.emptied ? `; ${b.subject || 'its batch'} had no other video, so it is gone` : ''}.`, {
+        undo: () => send(to.id, '/unit/unjoin', { moved: j.moved }).then(k => { replace({ batch: k.to }); replace({ batch: k.from }, at); vt(render); }, () => {}),
+      });
+    }, () => vt(render));
   }
 
   // a filming dropped on a day moves the whole batch's session there
