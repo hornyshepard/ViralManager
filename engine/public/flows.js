@@ -239,8 +239,10 @@
     return `<article class="fl-mod adding" role="listitem" aria-label="Add a step">
       <header class="fl-mod-head"><span class="fl-node-group">Add a step</span><button type="button" class="quiet" data-cancel-add>Close</button></header>
       <h2>What comes next?<span>Pick one, or say it in the line below.</span></h2>
-      <div class="fl-suggest">${list.slice(0, 6).map(([key, k]) => `<button type="button" class="fl-sug" data-add="${key}" data-space="${k.space}"><i class="fl-dot" data-space="${k.space}"></i>${esc(k.label)}<small>${esc(k.sub)}</small></button>`).join('')}</div>
-      <details class="fl-more"><summary>Every step</summary><div class="fl-suggest">${list.slice(6).map(([key, k]) => `<button type="button" class="fl-sug" data-add="${key}"><i class="fl-dot" data-space="${k.space}"></i>${esc(k.label)}<small>${esc(k.sub)}</small></button>`).join('')}</div></details>
+      <div class="fl-mod-body" data-lenis-prevent>
+        <div class="fl-suggest">${list.slice(0, 6).map(([key, k]) => `<button type="button" class="fl-sug" data-add="${key}" data-space="${k.space}"><i class="fl-dot" data-space="${k.space}"></i>${esc(k.label)}<small>${esc(k.sub)}</small></button>`).join('')}</div>
+        <details class="fl-more"><summary>Every step</summary><div class="fl-suggest">${list.slice(6).map(([key, k]) => `<button type="button" class="fl-sug" data-add="${key}"><i class="fl-dot" data-space="${k.space}"></i>${esc(k.label)}<small>${esc(k.sub)}</small></button>`).join('')}</div></details>
+      </div>
     </article>`;
   }
   function module(n, i) {
@@ -248,8 +250,8 @@
     return `<article class="fl-mod ${n.state}${n.id === S.focus ? ' focus' : ''}${arrive ? ' arrive' : ''}" data-id="${n.id}" data-space="${SPACE(n.kind)}"
         role="listitem" tabindex="${n.id === S.focus ? 0 : -1}" aria-label="Step ${i + 1}: ${esc(k.label)}, ${STATE[n.state]?.[0] || ''}"${arrive ? ` style="--i:${S.arrive.indexOf(n.id)}"` : ''}>
       <header class="fl-mod-head"><span class="fl-node-group"><i class="fl-dot" data-space="${SPACE(n.kind)}"></i>${i + 1} · ${esc(GROUP[k.group] || '')}</span>${chip(n.state)}</header>
-      <h2>${esc(k.label)}<span>${esc(k.sub)}${k.usd ? ` · about ${k.usd.toFixed(2)} USD${k.once ? ' a day' : ' a piece'}` : ''}</span></h2>
-      <div class="fl-mod-body">${stepDetail(n, { inList: true })}</div>
+      <h2>${esc(k.label)}<span>${esc(k.sub)}${k.usd && !/USD/.test(k.sub) ? ` · about ${k.usd.toFixed(2)} USD a piece` : ''}</span></h2>
+      <div class="fl-mod-body" data-lenis-prevent-vertical>${stepDetail(n, { inList: true })}</div>
       <footer class="fl-mod-foot">${k.deep ? `<a href="${esc(k.deep)}">Open in Advanced</a>` : '<span></span>'}<button type="button" class="quiet" data-remove-id="${n.id}" aria-label="Remove ${esc(k.label)}">Remove</button></footer>
     </article>`;
   }
