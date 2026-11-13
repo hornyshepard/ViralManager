@@ -288,9 +288,11 @@ async function pullAdvertiser(token, advertiser, from, to, fetchFn) {
 }
 
 // Demo: a few simulated ads for the brand's own videos (so the dashboard has boosted posts), or two with no post when the
-// brand has none. Deterministic; day by day over the window; never touches the network.
+// brand has none. Only videos with no real (non-demo) snapshot are used: a demo ad never marks a real video boosted.
+// Deterministic; day by day over the window; never touches the network.
 function demoDays(brandId, from, to) {
-  const vids = all('SELECT video_id FROM tiktok_videos WHERE brand_id = ? ORDER BY first_seen_at, video_id LIMIT 3', Number(brandId)).map(v => v.video_id);
+  const vids = all(`SELECT v.video_id FROM tiktok_videos v WHERE v.brand_id = ? AND NOT EXISTS (SELECT 1 FROM tiktok_video_snapshots s
+    WHERE s.brand_id = v.brand_id AND s.video_id = v.video_id AND s.source != 'demo') ORDER BY v.first_seen_at, v.video_id LIMIT 3`, Number(brandId)).map(v => v.video_id);
   const ads = (vids.length ? vids : [null, null]).map((post, i) => ({ id: `demo-${brandId}-${i + 1}`, post, k: i + 1 }));
   const out = [];
   for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += DAY_MS) {
@@ -331,6 +333,12 @@ export async function pullReport(brandId, { days = 28, now = new Date(), fetch: 
     }
     const saved = paid.save(rows, { source, brandId });
     const skipped = rows.length - saved;   // rows of an ad id another brand already holds (the unique key has no brand_id)
+    // A real video flagged only by demo ad days (an older demo pull named it) is no longer boosted.
+    run(`UPDATE tiktok_videos SET boosted = 0 WHERE brand_id = ? AND boosted = 1
+      AND video_id IN (SELECT post_id FROM paid_ad_days WHERE brand_id = ? AND platform = 'tiktok' AND source = 'demo')
+      AND video_id NOT IN (SELECT post_id FROM paid_ad_days WHERE brand_id = ? AND platform = 'tiktok' AND source != 'demo' AND post_id IS NOT NULL)
+      AND EXISTS (SELECT 1 FROM tiktok_video_snapshots s WHERE s.brand_id = tiktok_videos.brand_id AND s.video_id = tiktok_videos.video_id AND s.source != 'demo')`,
+    Number(brandId), Number(brandId), Number(brandId));
     let boosted = 0;
     for (const id of new Set(rows.map(r => r.post_id).filter(Boolean))) boosted += markBoosted(brandId, id);
     if (skipped > 0) {

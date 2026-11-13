@@ -163,6 +163,35 @@ test('demo mode: simulated ads on the brand\'s own videos, boosted, no fetch, an
   assert.equal(conns.health(conns.getConnection(B1, 'tiktok_ads')), 'ok');
 });
 
+test('demo ads never boost a real video, and a later pull clears a flag that came from demo data', async () => {
+  run('DELETE FROM tiktok_video_snapshots');
+  const dash = await import('../lib/tiktok-dashboard.js');
+  // Two real Display videos (oldest first) and one demo video.
+  for (const [id, source, at] of [['7001', 'display', '2026-10-01T10:00:00Z'], ['7002', 'display', '2026-10-02T10:00:00Z'], ['demo-x', 'demo', '2026-10-03T10:00:00Z']]) {
+    store.upsertVideo(B1, { video_id: id, account_ref: 'acct', created_at: at });
+    store.addSnapshot(B1, id, { source, taken_at: '2026-11-09T12:00:00Z', views: 100 });
+  }
+  conns.saveConnection(B1, 'tiktok_ads', { config: { demo: true, advertiser_ids: [] } });
+  await tta.pullReport(B1, { now: NOW });
+  const boosted = () => all('SELECT video_id FROM tiktok_videos WHERE brand_id = ? AND boosted = 1 ORDER BY video_id', B1).map(v => v.video_id);
+  assert.deepEqual(boosted(), ['demo-x'], 'only the demo video');
+  assert.ok(days(B1).every(r => r.post_id === null || r.post_id === 'demo-x'));
+  const posts = dash.load(B1, 'all', NOW).posts;
+  assert.ok(posts.filter(p => p.video_id !== 'demo-x').every(p => p.label !== 'boosted'));
+  // A flag stuck from an older demo pull (a demo ad day naming a real video) is cleared by the next pull, demo or real.
+  run(`UPDATE paid_ad_days SET post_id = '7001' WHERE brand_id = ? AND ad_id = (SELECT MIN(ad_id) FROM paid_ad_days WHERE brand_id = ?)`, B1, B1);
+  store.markBoosted(B1, '7001');
+  await tta.pullReport(B1, { now: NOW });
+  assert.deepEqual(boosted(), ['demo-x']);
+  run(`UPDATE paid_ad_days SET post_id = '7001' WHERE brand_id = ? AND ad_id = (SELECT MIN(ad_id) FROM paid_ad_days WHERE brand_id = ?)`, B1, B1);
+  store.markBoosted(B1, '7001');
+  conns.saveConnection(B1, 'tiktok_ads', { config: { advertiser_ids: ['111'] }, secret: TOKEN });
+  stub(() => answer([row('a1', '2026-11-09', { tiktok_item_id: '7002' })]));
+  await tta.pullReport(B1, { now: NOW });
+  assert.deepEqual(boosted(), ['7002', 'demo-x'], 'the demo flag on a real video is gone; a real ad still boosts its post');
+  run('DELETE FROM tiktok_video_snapshots');
+});
+
 test('demo mode with no videos: ads with no post, nothing boosted', async () => {
   conns.saveConnection(B1, 'tiktok_ads', { config: { demo: true, advertiser_ids: [] } });
   await tta.pullReport(B1, { now: NOW });

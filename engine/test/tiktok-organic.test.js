@@ -77,6 +77,25 @@ test('Display: an error inside a 200 answer is listed, with no token in it', asy
   assert.doesNotMatch(JSON.stringify(r), /"at"|Bearer/);
 });
 
+test('Display: a failed pull shows the Display source failing with its reason; the next good pull clears it', async () => {
+  const dash = await import('../lib/tiktok-dashboard.js');
+  addDisplay(B1, 'oid1');
+  routes['/v2/video/list/'] = () => json({ data: { videos: [vid('a', 1)], has_more: false }, error: { code: 'ok' } });
+  await pullOrganic(B1, { now: NOW - 3600e3 });
+  routes['/v2/video/list/'] = () => json({ data: {}, error: { code: 'access_token_invalid', message: 'The token is invalid' } });
+  await pullOrganic(B1, { now: NOW });
+  const display = () => dash.load(B1, '7d', NOW + 60e3).sources.find(s => s.kind === 'tiktok_display');
+  const bad = display();
+  assert.equal(bad.health, 'failing');
+  assert.match(bad.error, /access_token_invalid/);
+  assert.equal(bad.last_sync_at, new Date(NOW).toISOString());
+  assert.doesNotMatch(JSON.stringify(bad), /"at"|Bearer|\brt\b/);
+  routes['/v2/video/list/'] = () => json({ data: { videos: [vid('a', 2)], has_more: false }, error: { code: 'ok' } });
+  await pullOrganic(B1, { now: NOW + 30e3 });
+  const good = display();
+  assert.deepEqual([good.health, good.error], ['ok', null]);
+});
+
 const connectBusiness = (brand, expiresAt, extra = {}) => conns.saveConnection(brand, 'tiktok_business', {
   config: { accounts: [{ open_id: 'biz1', display_name: 'Biz One', expires_at: expiresAt }] },
   secret: { biz1: { access_token: 'bat', refresh_token: 'brt' } },

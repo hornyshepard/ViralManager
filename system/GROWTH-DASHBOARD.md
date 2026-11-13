@@ -82,7 +82,6 @@ Made during the build, without Toyesh. Each one changes or delays a decision abo
 - The TikTok Business organic endpoints and field names, and the business OAuth fields, are unconfirmed. They are marked in code: the `FLOWS` map (`routes/connections.js`), the `BUSINESS` map (`lib/tiktok-organic.js`) and the `PULL_METRICS` map (`lib/tiktok-ads.js`). A fix is one line each.
 - The old `lib/paid.js` readers are not scoped by brand. The old Paid page can show another brand's ads. The dashboard's own paid read is scoped. Follow-up PR.
 - The UNIQUE key on `paid_ad_days` has no `brand_id`.
-- Failed Display pulls are not recorded. So the Display source can never show "failing".
 - `/tiktok` has no nav entry besides the Hub card. The Atlas TikTok tab still goes to `/connect`.
 - Post dates show in UTC, not in the brand's time zone.
 - OAuth state nonces are kept in memory. A restart in the middle of a sign-in asks the person to start again.
@@ -109,7 +108,7 @@ The page is `/tiktok`. The Hub shows a summary card. Everything is stored per br
 - TikTok for Business, organic. For a brand that connected a Business account. Gives reach, saves, watch time and account days. A video that both APIs return is read from the Business numbers only.
 - Marketing API report. Paid numbers per ad and day: spend, impressions, clicks, video views. The brand's advertiser connects once (`tiktok_ads`).
 
-**Scheduler.** `lib/scheduler.js` runs the pulls every 6 hours while the app runs. It pulls each brand that has a connection (ads only, organic only, or both). A failed pull is saved on the connection, with a readable reason.
+**Scheduler.** `lib/scheduler.js` runs the pulls every 6 hours while the app runs. It pulls each brand that has a connection or a TikTok account (ads only, organic only, or both). In demo mode (either TikTok mode is demo) it pulls every brand; a brand with no account and no connection writes nothing. A failed pull is logged and saved with a readable reason, never a token: a TikTok for Business or ads failure on its connection, a Display account failure on its `tiktok_accounts` row (`pull_error`, `pull_error_at`). The Display source then shows "failing" with that reason. The next good pull of the account clears it.
 
 **Tables**
 - `brand_connections`: one row per brand and kind (`tiktok_ads`, `tiktok_business`). The secret is sealed. Also the last sync time and the last error.

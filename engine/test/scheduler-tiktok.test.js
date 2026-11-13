@@ -54,6 +54,17 @@ test('a brand that fails, thrown or rejected, does not stop the next brand', asy
   }
 });
 
+test('the errors an organic pull returns (a failed Display account) are logged', async () => {
+  forgetGate();
+  const lines = [];
+  const realLog = console.log;
+  console.log = (...a) => { lines.push(a.join(' ')); };
+  try {
+    await sch.tick(new Date(2026, 10, 4, 16, 0, 0), { ...recorder(), pullOrganic: async () => ({ errors: [{ account: 'x', error: 'TikTok video list: access_token_invalid' }] }) });
+  } finally { console.log = realLog; }
+  assert.ok(lines.some(l => l.includes('[schedule]') && l.includes('access_token_invalid')), lines.join('\n'));
+});
+
 test('a brand with no ads connection is not asked for a paid report', async () => {
   forgetGate();
   run(`DELETE FROM brand_connections WHERE brand_id = ? AND kind = 'tiktok_ads'`, B);

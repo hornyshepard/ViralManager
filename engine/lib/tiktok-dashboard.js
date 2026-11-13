@@ -14,7 +14,7 @@
 // - A post's score is its views at 48 h (the snapshot nearest the 48 h mark, not the latest) over the exponentially
 //   weighted median of the 48 h views of the same account's earlier posts of the same format (weight halves every 20
 //   posts back). Boosted posts (the post of a paid ad) are labelled 'boosted' and never enter a median.
-import { all, one } from './db.js';
+import { db, all, one } from './db.js';
 import { listConnections } from './connections.js';
 import { getTarget } from './tiktok-store.js';
 
@@ -367,18 +367,22 @@ export function targetPace(target, viewGains, now, timeZone = null) {
 // ---------------------------------------------------------------- sources
 // Each source with its health and last update: [{ kind, health, last_update, last_sync_at, error, demo, accounts? }].
 // The brand's TikTok for Business connections come with lib/connections.js's health; the Display API accounts are one
-// source, 'tiktok_display', whose health comes from the newest Display snapshot ('never', 'stale' after 36 h, else 'ok':
-// a failed Display pull is recorded nowhere, so it cannot say 'failing'). displayDemo: the Display accounts are demo
-// accounts (tiktok_accounts.mode 'demo'), whose snapshots have source 'demo'.
-export function sourceList(connections, { displayAccounts = 0, displayDemo = false, snapshots = [], now }) {
+// source, 'tiktok_display': 'failing' while an account's last pull failed (displayErrors, from tiktok_accounts.pull_error
+// and pull_error_at: the newest reason and its time), else from the newest Display snapshot ('never', 'stale' after 36 h,
+// else 'ok'). displayDemo: the Display accounts are demo accounts (tiktok_accounts.mode 'demo'), whose snapshots have
+// source 'demo'.
+export function sourceList(connections, { displayAccounts = 0, displayDemo = false, displayErrors = [], snapshots = [], now }) {
   const out = connections.map(c => ({ kind: c.kind, health: c.health, last_update: c.last_ok_at ?? null, last_sync_at: c.last_sync_at ?? null,
     error: c.last_error ?? null, demo: Boolean(c.config?.demo) }));
   const kinds = displayDemo ? ['display', 'demo'] : ['display'];
   const display = snapshots.filter(s => kinds.includes(s.source)).map(s => ms(s.taken_at)).filter(t => t !== null);
   if (displayAccounts || snapshots.some(s => s.source === 'display')) {
     const last = display.length ? Math.max(...display) : null;
-    out.push({ kind: 'tiktok_display', accounts: displayAccounts, health: last === null ? 'never' : ms(now) - last > STALE_MS ? 'stale' : 'ok',
-      last_update: last === null ? null : new Date(last).toISOString(), last_sync_at: null, error: null, demo: Boolean(displayDemo) });
+    const failed = displayErrors.filter(e => e?.error).sort((a, b) => (ms(b.at) ?? 0) - (ms(a.at) ?? 0))[0] || null;
+    out.push({ kind: 'tiktok_display', accounts: displayAccounts,
+      health: failed ? 'failing' : last === null ? 'never' : ms(now) - last > STALE_MS ? 'stale' : 'ok',
+      last_update: last === null ? null : new Date(last).toISOString(), last_sync_at: failed && ms(failed.at) !== null ? new Date(ms(failed.at)).toISOString() : null,
+      error: failed ? String(failed.error) : null, demo: Boolean(displayDemo) });
   }
   return out;
 }
@@ -405,10 +409,10 @@ export function pickSnapshots(videos, snapshots) {
 
 // ---------------------------------------------------------------- everything
 // The whole page from rows: { window, demo, organic, daily, posts, paid, target, sources }.
-// input: { videos, snapshots, accountDays, paidRows, target, timeZone, connections, displayAccounts, displayDemo, window,
-// now, vettoOnly }. demo: some demo rows were used (each kind of rows is real or demo, never both: realOrDemo).
+// input: { videos, snapshots, accountDays, paidRows, target, timeZone, connections, displayAccounts, displayDemo,
+// displayErrors, window, now, vettoOnly }. demo: some demo rows were used (each kind of rows is real or demo, never both: realOrDemo).
 export function build({ videos: allVideos = [], snapshots: allSnapshots = [], accountDays: allDays = [], paidRows: allPaid = [],
-  target = null, timeZone = null, connections = [], displayAccounts = 0, displayDemo = false, window = DEFAULT_WINDOW,
+  target = null, timeZone = null, connections = [], displayAccounts = 0, displayDemo = false, displayErrors = [], window = DEFAULT_WINDOW,
   now = Date.now(), vettoOnly = false } = {}) {
   const { videos, snapshots, demo: demoSnapshots } = pickSnapshots(allVideos, allSnapshots);
   const { rows: accountDays, demo: demoDays } = realOrDemo(allDays);
@@ -425,8 +429,70 @@ export function build({ videos: allVideos = [], snapshots: allSnapshots = [], ac
     posts: postTable(videos, snapshots, win, now, { vettoOnly }),
     paid: paidTiles(paidRows, win),
     target: targetPace(target, G.views, now, timeZone),
-    sources: sourceList(connections, { displayAccounts, displayDemo, snapshots: allSnapshots, now }),
+    sources: sourceList(connections, { displayAccounts, displayDemo, displayErrors, snapshots: allSnapshots, now }),
   };
+}
+
+// ---------------------------------------------------------------- reading the rows
+// The snapshots build() needs when its numbers start on day `from` (a 'YYYY-MM-DD'), instead of every snapshot of the
+// brand (a Display pull adds one per video every 6 hours, forever). The result equals the full read for everything from
+// `from` on. Per video, every query on the (brand_id, video_id, taken_at) index:
+// - every snapshot taken on or after `from`;
+// - per source: its first snapshot (the first pull of the account, the demo-or-real choice and the Business-or-Display
+//   choice of pickSnapshots), its latest (the post table's lifetime numbers, the Display source's last update), and its
+//   latest before `from`, plus, for a field unknown there but known after `from`, the latest before `from` that knows it
+//   (the starting point of each field's gains);
+// - the snapshots within a day around the 48 h mark (views48 then picks the nearest within NEAR_48H_MS).
+// Days before `from` may then hold wrong gains; nothing reads them. Sorted as the full read: video, time, id.
+const SOURCES = ['business', 'display', 'demo'];
+const FIELDS = ['views', 'reach', 'likes', 'comments', 'shares', 'saves'];
+const SNAP = 'SELECT * FROM tiktok_video_snapshots WHERE brand_id = ? AND video_id = ?';
+function snapshotsFrom(b, from, videos, now) {
+  const q = {
+    start: db.prepare('SELECT MIN(video_id) AS id FROM tiktok_video_snapshots WHERE brand_id = ?'),
+    next: db.prepare('SELECT MIN(video_id) AS id FROM tiktok_video_snapshots WHERE brand_id = ? AND video_id > ?'),
+    after: db.prepare(`${SNAP} AND taken_at >= ?`),
+    first: db.prepare(`${SNAP} AND source = ? ORDER BY taken_at, id LIMIT 1`),
+    last: db.prepare(`${SNAP} AND source = ? ORDER BY taken_at DESC, id DESC LIMIT 1`),
+    before: db.prepare(`${SNAP} AND source = ? AND taken_at < ? ORDER BY taken_at DESC, id DESC LIMIT 1`),
+    known: Object.fromEntries(FIELDS.map(f => [f, db.prepare(`${SNAP} AND source = ? AND taken_at < ? AND ${f} IS NOT NULL ORDER BY taken_at DESC, id DESC LIMIT 1`)])),
+    near: db.prepare(`${SNAP} AND taken_at >= ? AND taken_at < ?`),
+  };
+  const posted = new Map(videos.map(v => [String(v.video_id), ms(v.created_at)]));
+  const rows = new Map();
+  const add = r => { if (r) rows.set(r.id, r); };
+  // Every video id with a snapshot, one index seek each (a video may have snapshots and no tiktok_videos row).
+  for (let id = q.start.get(b)?.id; id !== null && id !== undefined; id = q.next.get(b, id)?.id) {
+    const after = q.after.all(b, id, from);
+    after.forEach(add);
+    for (const src of SOURCES) {
+      const first = q.first.get(b, id, src);
+      if (!first) continue;
+      add(first); add(q.last.get(b, id, src));
+      const before = q.before.get(b, id, src, from);
+      add(before);
+      for (const f of FIELDS) {
+        if (before && num(before[f]) !== null) continue;
+        if (after.some(r => r.source === src && num(r[f]) !== null)) add(q.known[f].get(b, id, src, from));
+      }
+    }
+    const p = posted.get(String(id)) ?? null;
+    if (p !== null && now >= p + H48_MS) {
+      for (const r of q.near.all(b, id, addDays(dayOf(p + H48_MS - NEAR_48H_MS), -1), addDays(dayOf(p + H48_MS + NEAR_48H_MS), 2))) add(r);
+    }
+  }
+  const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+  return [...rows.values()].sort((x, y) => cmp(String(x.video_id), String(y.video_id)) || cmp(x.taken_at, y.taken_at) || x.id - y.id);
+}
+
+// The brand's videos and the snapshots a window needs: every snapshot for 'all', else those from the day before the
+// window's previous period, or before this month (the target's), whichever is earlier.
+function videosAndSnapshots(b, win, now, timeZone, { target = true } = {}) {
+  const videos = all('SELECT * FROM tiktok_videos WHERE brand_id = ?', b);
+  if (!win.previous) return { videos, snapshots: all('SELECT * FROM tiktok_video_snapshots WHERE brand_id = ? ORDER BY video_id, taken_at, id', b) };
+  const month = `${localDay(now, timeZone).slice(0, 7)}-01`;
+  const from = addDays(target && month < win.previous.from ? month : win.previous.from, -1);
+  return { videos, snapshots: snapshotsFrom(b, from, videos, now) };
 }
 
 // Reads the brand's rows and builds the page. Every query names brand_id. paid_ad_days is read with SELECT *, so the
@@ -435,25 +501,33 @@ export function load(brandId, window = DEFAULT_WINDOW, now = Date.now(), { vetto
   const b = Number(brandId);
   const at = ms(now);
   const timeZone = one('SELECT timezone FROM brands WHERE id = ?', b)?.timezone || null;
-  const display = all('SELECT mode FROM tiktok_accounts WHERE brand_id = ? AND disconnected_at IS NULL', b);
+  const display = all('SELECT mode, pull_error, pull_error_at FROM tiktok_accounts WHERE brand_id = ? AND disconnected_at IS NULL', b);
   return build({
-    videos: all('SELECT * FROM tiktok_videos WHERE brand_id = ?', b),
-    snapshots: all('SELECT * FROM tiktok_video_snapshots WHERE brand_id = ? ORDER BY video_id, taken_at', b),
+    ...videosAndSnapshots(b, windowOf(window, at), at, timeZone),
     accountDays: all('SELECT * FROM tiktok_account_days WHERE brand_id = ?', b),
     paidRows: all(`SELECT * FROM paid_ad_days WHERE brand_id = ? AND platform = 'tiktok'`, b),
     target: getTarget(b, TARGET_METRIC, localDay(at, timeZone).slice(0, 7)), timeZone,
     connections: listConnections(b, at),
     displayAccounts: display.length, displayDemo: display.length > 0 && display.every(r => r.mode === 'demo'),
+    displayErrors: display.filter(r => r.pull_error).map(r => ({ error: r.pull_error, at: r.pull_error_at })),
     window, now: at, vettoOnly,
   });
 }
 
 // The Hub's TikTok card (public/r16/spaces/hub.js, via lib/r16-data.js): this week's views against the week before and
 // the post with the most views posted this week. { views: { value, previous, change }, top: { caption, views, label,
-// share_url } | null, demo, href }. Views unknown stay null, never 0.
+// share_url } | null, demo, href }. Views unknown stay null, never 0. The same numbers as load('7d'), with only what
+// the card shows: the two weeks' snapshots, the view gains and the post table.
 export function hubCard(brandId, now = Date.now()) {
-  const d = load(brandId, '7d', now);
-  const top = d.posts.filter(p => p.views !== null).sort((a, b) => b.views - a.views)[0] || null;
-  return { views: d.organic.views, demo: d.demo, href: '/tiktok',
+  const b = Number(brandId);
+  const at = ms(now);
+  const win = windowOf('7d', at);
+  const read = videosAndSnapshots(b, win, at, null, { target: false });
+  const { videos, snapshots, demo: demoSnapshots } = pickSnapshots(read.videos, read.snapshots);
+  const views = gains(videos, snapshots, 'views');
+  const demo = demoSnapshots || realOrDemo(all('SELECT source FROM tiktok_account_days WHERE brand_id = ?', b)).demo
+    || realOrDemo(all(`SELECT source FROM paid_ad_days WHERE brand_id = ? AND platform = 'tiktok'`, b)).demo;
+  const top = postTable(videos, snapshots, win, at).filter(p => p.views !== null).sort((x, y) => y.views - x.views)[0] || null;
+  return { views: tile(gainIn(views, win), gainIn(views, win.previous)), demo, href: '/tiktok',
     top: top && { caption: top.caption, views: top.views, label: top.label, share_url: top.share_url } };
 }

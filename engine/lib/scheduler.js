@@ -37,8 +37,9 @@ export async function pullAllMetrics() {
 }
 
 // The TikTok dashboard's pulls (organic, then paid), for every brand with a TikTok for Business or ads connection or a TikTok account
-// (every brand in demo mode). One brand failing, in either pull, is logged and does not stop the next. The paid pull is only
-// asked of brands with an ads connection. Each pull records its own sync on the connection.
+// (every brand when either TikTok mode is demo). One brand failing, in either pull, is logged and does not stop the next; so
+// is each account error the organic pull returns. The paid pull is only asked of brands with an ads connection. Each pull
+// records its own sync: on the connection, or on the tiktok_accounts row for a Display account.
 export async function pullDashboards(deps = {}) {
   const organic = deps.pullOrganic || pullOrganic, report = deps.pullReport || ads.pullReport;
   const demo = modes.tiktok === 'demo' || modes.tiktokBiz === 'demo';
@@ -46,7 +47,11 @@ export async function pullDashboards(deps = {}) {
     : all(`SELECT id FROM brands WHERE id IN (SELECT brand_id FROM brand_connections WHERE kind IN ('tiktok_business', 'tiktok_ads'))
              OR id IN (SELECT brand_id FROM tiktok_accounts WHERE disconnected_at IS NULL) ORDER BY id`);
   for (const { id } of brands) {
-    try { await organic(id); } catch (e) { log('organic pull failed for brand', id, e.message); }
+    try {
+      const r = await organic(id);
+      // A failed account is listed, not thrown (a Display account's error is also saved on its row for the dashboard).
+      for (const e of r?.errors || []) log('organic pull failed for an account of brand', id, e.error);
+    } catch (e) { log('organic pull failed for brand', id, e.message); }
     try { if (ads.enabled(id)) await report(id); } catch (e) { log('paid pull failed for brand', id, e.message); }
   }
   return brands.length;
