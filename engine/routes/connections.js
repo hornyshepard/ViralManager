@@ -98,7 +98,7 @@ for (const kind of Object.keys(FLOWS)) {
     const { state, error, error_description: desc } = req.query;
     const st = conns.consumeState(String(state || ''));   // spent here, whatever happens next
     if (!st || st.kind !== kind || st.userId !== req.user.id || st.brandId !== brandId) return back(res, 'err', 'This sign-in link is not valid any more. Start again.');
-    if (error) return back(res, 'err', `TikTok: ${desc || error}`);
+    if (error) return back(res, 'err', `TikTok: ${String(desc || error).slice(0, 200)}`);
     const code = String(req.query.auth_code || req.query.code || '');
     if (!code) return back(res, 'err', 'TikTok sent no authorisation code. Start again.');
     try {

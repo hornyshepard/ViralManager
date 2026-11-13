@@ -92,7 +92,8 @@ export function consumeState(state, now = Date.now()) {
   const [body, sig] = String(state || '').split('.');
   if (!body || !sig) return null;
   const expected = mac(body);
-  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  const a = Buffer.from(sig), b = Buffer.from(expected);   // byte lengths: a multi-byte signature must not throw
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   let d;
   try { d = JSON.parse(Buffer.from(body, 'base64url').toString()); } catch { return null; }
   const exp = open_.get(d?.n);

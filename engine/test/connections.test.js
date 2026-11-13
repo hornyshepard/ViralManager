@@ -112,6 +112,8 @@ test('the state is signed, single-use and expires', () => {
   assert.equal(conns.consumeState(t.replace(/^./, c => (c === 'a' ? 'b' : 'a'))), null, 'changed body');
   assert.equal(conns.consumeState(t, Date.now() + 16 * 60 * 1000), null, 'expired');
   assert.equal(conns.consumeState(''), null);
+  assert.equal(conns.consumeState(`${body}.${'é'.repeat(22)}`), null, 'a multi-byte signature of the right character length does not throw');
+  assert.equal(conns.consumeState(`${body}.${'é'.repeat(43)}`), null);
 });
 
 test('only a brand owner can start or finish a sign-in', async () => {
@@ -160,6 +162,11 @@ test('a state made for another person, brand or kind is refused, with no call', 
   assert.match(decodeURIComponent(r3.headers.get('location')), /err=.*not valid/);
   const r4 = await get('/connections/tiktok-ads/callback?auth_code=a', dumitru);
   assert.match(decodeURIComponent(r4.headers.get('location')), /err=.*not valid/);
+  const long = 'x'.repeat(500);
+  const r5 = await get(`/connections/tiktok-ads/callback?error=denied&error_description=${long}&state=${encodeURIComponent(conns.makeState(1, owner1, 'tiktok_ads'))}`, dumitru);
+  const loc = decodeURIComponent(r5.headers.get('location'));
+  assert.match(loc, /err=TikTok: x+$/);
+  assert.ok(loc.split('err=TikTok: ')[1].length <= 200, 'the reflected description is capped');
   assert.equal(calls.length, 0);
 });
 

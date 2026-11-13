@@ -37,6 +37,16 @@ test('a video of brand 2 never overwrites brand 1\'s, and an update keeps first_
   assert.throws(() => store.upsertVideo(B1, {}));
 });
 
+test('a pull with no format keeps the stored one; the first insert defaults to video', () => {
+  store.upsertVideo(B1, { video_id: 'f1', format: 'carousel' });
+  store.upsertVideo(B1, { video_id: 'f1', caption: 'later pull, no format' });
+  assert.equal(one('SELECT format FROM tiktok_videos WHERE brand_id = ? AND video_id = ?', B1, 'f1').format, 'carousel');
+  store.upsertVideo(B1, { video_id: 'f1', format: 'video' });
+  assert.equal(one('SELECT format FROM tiktok_videos WHERE brand_id = ? AND video_id = ?', B1, 'f1').format, 'video', 'a stated format wins');
+  store.upsertVideo(B1, { video_id: 'f2' });
+  assert.equal(one('SELECT format FROM tiktok_videos WHERE brand_id = ? AND video_id = ?', B1, 'f2').format, 'video');
+});
+
 test('snapshots are one row per pull and a missing metric is null, never 0', () => {
   store.addSnapshot(B1, 'v1', { source: 'display', views: 100, likes: 0 });
   store.addSnapshot(B1, 'v1', { source: 'display', views: 120, likes: 0 });
@@ -75,5 +85,8 @@ test('targets are per brand, per metric and month, validated, and null when unse
   assert.throws(() => store.setTarget(B1, 'views', 'Nov', 1));
   assert.throws(() => store.setTarget(B1, 'views', '2026-11', -1));
   assert.throws(() => store.setTarget(B1, 'views', '2026-11', 1.5));
+  for (const bad of [null, undefined, '', '  ', false, true]) assert.throws(() => store.setTarget(B1, 'views', '2026-11', bad), String(bad));
+  assert.equal(store.getTarget(B1, 'views', '2026-11'), 150000, 'a refused target changes nothing');
+  assert.equal(store.getTarget(B1, 'new', '2026-11'), null);
   assert.equal(one('SELECT set_by FROM brand_targets WHERE brand_id = ? AND metric = ?', B1, 'views').set_by, 2);
 });

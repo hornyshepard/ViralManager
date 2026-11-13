@@ -31,13 +31,13 @@ const id = v => Number(v);
 export function upsertVideo(brandId, v) {
   if (!v?.video_id) throw new Error('A video needs a video_id.');
   run(`INSERT INTO tiktok_videos (brand_id, video_id, account_ref, created_at, duration_s, caption, share_url, format, production_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'video'), ?)
        ON CONFLICT (brand_id, video_id) DO UPDATE SET account_ref = COALESCE(excluded.account_ref, account_ref),
          created_at = COALESCE(excluded.created_at, created_at), duration_s = COALESCE(excluded.duration_s, duration_s),
          caption = COALESCE(excluded.caption, caption), share_url = COALESCE(excluded.share_url, share_url),
-         format = excluded.format, production_id = COALESCE(excluded.production_id, production_id)`,
+         format = COALESCE(?, format), production_id = COALESCE(excluded.production_id, production_id)`,
     id(brandId), String(v.video_id), t(v.account_ref), t(v.created_at), n(v.duration_s), t(v.caption), t(v.share_url),
-    v.format || 'video', n(v.production_id));
+    t(v.format) || null, n(v.production_id), t(v.format) || null);
 }
 
 // One row per pull: the numbers of a video at a moment. Returns the row id.
@@ -68,7 +68,7 @@ export const markBoosted = (brandId, videoId, boosted = true) =>
 // The brand's target for a metric in a month ('YYYY-MM'), a whole number of 0 or more.
 export function setTarget(brandId, metric, month, target, userId = null) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month))) throw new Error('A month looks like 2026-11.');
-  if (!Number.isInteger(Number(target)) || Number(target) < 0) throw new Error('A target is a whole number, 0 or more.');
+  if (target === null || target === undefined || typeof target === 'boolean' || String(target).trim() === '' || !Number.isInteger(Number(target)) || Number(target) < 0) throw new Error('A target is a whole number, 0 or more.');
   run(`INSERT INTO brand_targets (brand_id, metric, month, target, set_by, set_at) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (brand_id, metric, month) DO UPDATE SET target = excluded.target, set_by = excluded.set_by, set_at = excluded.set_at`,
   id(brandId), String(metric), String(month), Number(target), userId, new Date().toISOString());
