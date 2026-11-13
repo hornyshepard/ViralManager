@@ -37,7 +37,7 @@ test('the kit: colours, typefaces, the face as the monogram, the name and where 
   assert.match(kit, /The face, the brand's mark and monogram[\s\S]*engine\/public\/feedme\/face\.svg/);
   assert.match(kit, /The mascot: the brand book has none\. BLOB is the team's mascot, separate from the face/);
   assert.match(kit, /Always optional, never required: the face \(the logo\) and BLOB go into a piece only when a person asks for them or ticks them\./);
-  assert.equal(book.MASCOT.picture, undefined, 'no picture of BLOB is the face (production/brand/mascot.png is the app icon)');
+  assert.equal(book.MASCOT.picture, undefined, 'no picture of BLOB is the face');
   // Prompts never offer BLOB or the logo by default (Dumitru, 5 Oct 2026).
   assert.doesNotMatch(claude.ANCHOR_SPEC, /such as the name play or the mascot/);
   assert.match(claude.ANCHOR_SPEC, /BLOB, the mascot, and the logo only when the team asked for them/);

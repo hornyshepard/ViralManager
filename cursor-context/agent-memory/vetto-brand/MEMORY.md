@@ -1,9 +1,0 @@
-- [Consistency with flexibility](feedback_consistency_with_flexibility.md) — production: consistency and flexibility weigh equally; propose overridable kits/presets, never locks
-- [Precedents, not rules](feedback_precedents_not_rules.md) — no content rules; brand brain = strong precedent / experiment / open / didn't work; voice = hints with evidence; never ask for a voice rule
-- [Worktree tests and preview](reference_worktree_preview.md) — sandbox-safe commands, DB probes, preview on 127.0.0.1 only, page-text audits, board writes blocked → scratchpad
-- [UI text: less and human](feedback_ui_text_less.md) — Dumitru 8 Oct: too much text; short labels, help under "i", diffs not repeats, one word per idea
-- [Brand brain Option B](project_brand_brain_b.md) — 4 stacked PRs #98→#102→#107→#108; summaries script not run on live; "Spin" for one-line suggestions
-- [Characters Fred & Frank](project_characters.md) — 11 Oct: Fred May (PS2, draft) + Frank Mey (real, approved 8 Oct), PR #116, boards, open ticks
-- [Character sheet generation](reference_character_sheet_generation.md) — Nano Banana boards: mitten hands, height scaling, left/right, cost per 4K, local fixes
-- [Method tests](project_method_tests.md) — 12 Oct: 16 TESTS.md tests as method_test precedents, Tests group, PR #125; seed on live only after a yes
-- [Audience context](project_audience_context.md) — Marino's creative strategist: #111 contextFor, #112 7 sheets as suggestions; brandText leaves them out; script needs yes on live

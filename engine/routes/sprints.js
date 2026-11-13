@@ -470,7 +470,7 @@ sprints.get('/concepts/:id/campaign.json', requireUser, (req, res) => {
   res.set('Content-Disposition', `attachment; filename="${item.id}.json"`).json(item);
 });
 
-// The shot list, for making the video shot by shot (Hypit, system/INTEGRATION-PLAN.md stages 2-4): the lock, each shot
+// The shot list, for making the video shot by shot (Hypit): the lock, each shot
 // with the prompt the video model gets and the voice spoken over it, the on-screen beats and the end card.
 sprints.get('/concepts/:id/shots.json', requireUser, (req, res) => {
   const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
