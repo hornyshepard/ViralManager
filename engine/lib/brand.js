@@ -86,6 +86,12 @@ export const BRAND_TABLES = [
   'boost_test_reads',
   'hook_matrices',
   'hook_choices',
+  // lib/connections.js, lib/tiktok-store.js (the TikTok dashboard, Nov 2026)
+  'brand_connections', // PRIMARY KEY (brand_id, kind)
+  'tiktok_videos',     // PRIMARY KEY (brand_id, video_id)
+  'tiktok_video_snapshots',
+  'tiktok_account_days', // PRIMARY KEY (brand_id, account_ref, day)
+  'brand_targets',     // PRIMARY KEY (brand_id, metric, month)
 ];
 
 export const PERSON_BRAND_TABLES = [

@@ -39,6 +39,12 @@ export const config = {
     clientSecret: env.TIKTOK_CLIENT_SECRET || '',
     scopes: (env.TIKTOK_SCOPES || 'user.info.basic,video.list,video.upload').replace(/\s/g, ''),
   },
+  // TikTok for Business (business-api.tiktok.com): one developer app for the ad accounts and the TikTok accounts that
+  // brands connect (lib/connections.js). Not the Login Kit app above.
+  tiktokBiz: {
+    appId: env.TIKTOK_BIZ_APP_ID || '',
+    appSecret: env.TIKTOK_BIZ_APP_SECRET || '',
+  },
   claude: {
     apiKey: env.ANTHROPIC_API_KEY || '',
     model: env.CLAUDE_MODEL || 'claude-sonnet-5',
@@ -51,7 +57,9 @@ export const config = {
 
 export const modes = {
   tiktok: config.tiktok.clientKey && config.tiktok.clientSecret ? 'real' : 'demo',
+  tiktokBiz: config.tiktokBiz.appId && config.tiktokBiz.appSecret ? 'real' : 'demo',
   claude: config.claude.apiKey ? 'real' : 'demo',
 };
 
 export const redirectUri = () => `${config.baseUrl}/auth/tiktok/callback`;
+export const bizRedirectUri = kind => `${config.baseUrl}/connections/${kind.replace('_', '-')}/callback`;
