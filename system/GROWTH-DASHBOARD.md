@@ -61,6 +61,9 @@ Owner: Toyesh. Status: pivoted on 13 Nov 2026 to a TikTok statistics dashboard (
 39. Followers and account totals are pulled with the `user.info.stats` permission. Each account signs in to TikTok again once.
 40. Headline: organic views (last 7 days against the 7 before) and follower change; paid spend and cost per 1,000 views; pieces ranked by share rate. The final metric list waits for research on what similar dashboards track.
 41. Time window: the last 7 days by default, with a switch for 28 days and "since start".
+42. The target is views per month, per brand. Vetto's users set and change it on the dashboard page; it is stored per brand, never written in the code. With no target set, the page asks for one.
+43. The build starts now, against demo data (the engine's demo mode), without waiting for TikTok's app reviews, the keys or the Business-account switch.
+44. The code is brand-generic. FeedMe is only the first brand: no brand name, account handle, ad account or Business Center id in the code; everything is read per `brand_id`.
 
 ## What PostHog holds for FeedMe (read 4 Nov 2026)
 - Project "Default project" (EU), events from `posthog-ios`, `posthog-android` and `web`.
@@ -81,6 +84,12 @@ Owner: Toyesh. Status: pivoted on 13 Nov 2026 to a TikTok statistics dashboard (
 - KPI tiles against the previous period (views, net followers, profile views, engagement rate; paid spend and CPM), daily trend lines, a sortable post table with top and bottom posts, where views came from, and a comparison with the account's own median.
 - Engagement rate by views = (likes + comments + shares + saves) / views. Benchmarks 2026: about 3.9 % (Socialinsider, Dash Social). Hook rate (2 s views / impressions): about 30 %. Completion: no official benchmark. CPM: about 4-6 USD.
 - Industry benchmarks disagree, so the account's own median is the better baseline.
+
+## What Vetto already has on TikTok for Business (found 13 Nov 2026, `system/TIKTOK-ADS.md`)
+- A Business Center, "MIH AI BV", with @feedmeplzthanks, @plsfeedmefirst and @weareextremelyhongry linked (`BC_AUTH_TT`). Ad accounts Feedme0608 and MIH AI BV.
+- `engine/lib/ad-launch.js` sends paused ad plans with `ENGINE_TIKTOK_ADS_TOKEN`: the long-lived token of a TikTok for Business developer app with the Ads Management and Reporting scopes. It is one global secret, production only. Whether that developer app exists and the secret is set was not checked (it needs Cloudflare access).
+- The TikTok Ads MCP login on the Mac is a different login and does not work in the engine.
+- Why the accounts may not be Business accounts: a Business account can use only TikTok's Commercial Music Library, and on 4 Oct 2026 the team decided a person picks a specific song for each video (`system/CONTENT-BRAIN.md`, decision 4, still open there).
 
 ## Open questions
 - Step 4b (downloads per campaign link from the API): Apple's Analytics Reports may need a key with more access than the Sales key of steps 1–3. Check this when 4b starts. Until then the weekly CSV stays.
