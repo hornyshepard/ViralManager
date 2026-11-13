@@ -68,6 +68,75 @@ Owner: Toyesh. Status: pivoted on 13 Nov 2026 to a TikTok statistics dashboard (
 46. Price, looked up 13 Nov 2026: switching an account to Business and using Business Center cost nothing; TikTok's own help pages state no fee for the API for Business, and third-party guides say only ad spend is paid. Not confirmed in TikTok's developer terms.
 47. The plan was rewritten for the pivot (Tasks 1-8, waves 1-3). The build runs on its own branch cut from this one, and ends in one PR into `main`.
 
+## Decisions made by the agent, needs Toyesh's review (13 Nov 2026)
+Made during the build, without Toyesh. Each one changes or delays a decision above.
+48. The `user.info.stats` scope is asked only when `TIKTOK_REQUEST_STATS=1` is set (and `TIKTOK_SCOPES` is not). Default off. An unapproved scope can make every sign-in fail on production. So followers stay `null` until the app is approved, the flag is set, and each account signs in again. **This delays decision 39.**
+49. Demo paid rows are written with source `demo`. The old Paid page (`lib/paid.js`: `ads()`, `hasData()`, `plan()`) leaves them out. Demo ad ids include the brand id.
+50. Demo rows are used per kind of data, and only when the brand has no real row of that kind. A brand that moves to real data never keeps demo numbers.
+51. A post is scored only from a snapshot within 24 h of its 48 h mark. Otherwise it has no 48 h value and no score.
+52. Boosted posts get no score. **Toyesh to confirm** (the other choice: score them with their paid views removed).
+53. On the Display API, `format` is `video` unless the source says photo or carousel. The API gives no format. On Display-only accounts the medians per format are one group.
+54. The build branches of the second wave were squash-merged, one commit per task. A committed `node_modules` link was in two of them. The commit history is less fine.
+
+### Not done / open
+- The TikTok Business organic endpoints and field names, and the business OAuth fields, are unconfirmed. They are marked in code: the `FLOWS` map (`routes/connections.js`), the `BUSINESS` map (`lib/tiktok-organic.js`) and the `PULL_METRICS` map (`lib/tiktok-ads.js`). A fix is one line each.
+- The old `lib/paid.js` readers are not scoped by brand. The old Paid page can show another brand's ads. The dashboard's own paid read is scoped. Follow-up PR.
+- The UNIQUE key on `paid_ad_days` has no `brand_id`.
+- Failed Display pulls are not recorded. So the Display source can never show "failing".
+- `/tiktok` has no nav entry besides the Hub card. The Atlas TikTok tab still goes to `/connect`.
+- Post dates show in UTC, not in the brand's time zone.
+- OAuth state nonces are kept in memory. A restart in the middle of a sign-in asks the person to start again.
+- The demo start (`/connections/.../start` in demo mode) is a GET that changes data.
+- Later: move `ad-launch.js` from the global `ENGINE_TIKTOK_ADS_TOKEN` to the brand's `tiktok_ads` connection.
+- After the merge: check the demo page on staging. Then, when the app is approved and the secrets are set, connect the accounts and compare one week with TikTok's own analytics.
+
+## How it works (built 13 Nov 2026, branch `claude/tiktok-dashboard-build`)
+The page is `/tiktok`. The Hub shows a summary card. Everything is stored per brand (`brand_id`).
+
+**Built**
+- [x] Per-brand connections for TikTok for Business (ads and organic) and a demo mode (Task 1)
+- [x] Organic pull: Display API and TikTok for Business organic (Task 2)
+- [x] Paid pull: Marketing API report (Task 3)
+- [x] Views-per-month target per brand (Task 4)
+- [x] The 6-hour scheduler pulls (Task 5)
+- [x] The numbers: score, hit/miss, engagement, boosted (Task 6)
+- [x] The `/tiktok` page and the Hub card (Task 7)
+- [x] Doctor lines and these docs (Task 8)
+- [ ] Not done: see "Not done / open" below.
+
+**Data sources**
+- Display API (Login Kit, `video.list`). Every public video of a connected account. Gives views, likes, comments, shares. No saves, no reach, no watch time. Followers come only with the `user.info.stats` scope (see decision 48).
+- TikTok for Business, organic. For a brand that connected a Business account. Gives reach, saves, watch time and account days. A video that both APIs return is read from the Business numbers only.
+- Marketing API report. Paid numbers per ad and day: spend, impressions, clicks, video views. The brand's advertiser connects once (`tiktok_ads`).
+
+**Scheduler.** `lib/scheduler.js` runs the pulls every 6 hours while the app runs. It pulls each brand that has a connection (ads only, organic only, or both). A failed pull is saved on the connection, with a readable reason.
+
+**Tables**
+- `brand_connections`: one row per brand and kind (`tiktok_ads`, `tiktok_business`). The secret is sealed. Also the last sync time and the last error.
+- `tiktok_videos`: one row per video.
+- `tiktok_video_snapshots`: one row per video per pull. The numbers are lifetime totals. The `source` is `business`, `display` or `demo`.
+- `tiktok_account_days`: one row per account per day (followers, profile views).
+- `brand_targets`: the views target per brand and month.
+- `paid_ad_days`: one row per ad per day (the table of the old Paid page).
+
+**The numbers (as built, `lib/tiktok-dashboard.js`)**
+- Views per day = the difference between two snapshots of a video. A drop in the total counts as 0 and the day is flagged.
+- First pull per account: a video counts from 0 only if it was posted at or after the first pull of its account. Older videos start at their first known total.
+- Engagement = (likes + comments + shares) / views.
+- Saves are not part of engagement. They are shown apart, per 1,000 views, and only when the source gives them.
+- The 48 h value of a post = its views in the snapshot nearest to 48 h after posting. The snapshot must be within 24 h of that mark. If not, the post has no 48 h value.
+- Post score = the 48 h value / the weighted median of the 48 h values of earlier posts of the same account and format. The weight of a post halves every 20 posts back. Fewer than 5 earlier posts: no score.
+- Hit = score of 1.25 or more. Miss = score of 0.8 or less. All others are normal. Too new or no data: no label, with a reason.
+- Boosted = the post is the post of a paid ad. A boosted post gets no score and does not enter any median.
+- Unknown is `null` and shows as "Not available". It is never 0.
+- Demo or real, per kind of data (video snapshots, account days, paid days): demo rows are used only while the brand has no real row of that kind. The page shows "Demo data" only when demo rows were used.
+
+**The page and the card.** `/tiktok` shows the target, organic tiles, a day-by-day view, the posts with their score, paid tiles and the sources with their health. The window is 7 days, 28 days or all. A filter shows only Vetto's pieces. The Hub card shows views this week against last week, and the top post.
+
+**Roles.** Owners connect TikTok for Business and TikTok ads. Owners and editors set the target. Viewers read only.
+
+**Demo mode.** Without `TIKTOK_BIZ_APP_ID` and `TIKTOK_BIZ_APP_SECRET`, the connect buttons save a demo connection. No call goes to TikTok. The next pull writes demo videos, account days and ads (source `demo`).
+
 ## What PostHog holds for FeedMe (read 4 Nov 2026)
 - Project "Default project" (EU), events from `posthog-ios`, `posthog-android` and `web`.
 - `Application Installed` (first open after install): iOS only, 99 people in September, 101 in October, 1 from 1 to 4 November.

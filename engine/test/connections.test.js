@@ -19,6 +19,7 @@ const { one, run } = await import('../lib/db.js');
 const { modes } = await import('../lib/config.js');
 const conns = await import('../lib/connections.js');
 const secrets = await import('../lib/secrets.js');
+const doctor = await import('../lib/doctor.js');
 
 const realFetch = globalThis.fetch;
 let server, base, calls = [], answer;
@@ -217,4 +218,17 @@ test('demo mode: the start routes save a demo connection and make no call', asyn
     assert.equal(conns.getConnection(brand2, 'tiktok_business').config.demo, true);
     assert.equal(conns.secretOf(brand2, 'tiktok_business'), null);
   } finally { modes.tiktokBiz = 'real'; }
+});
+
+test('doctor: one line per connection (kind, mode, last sync, health), never a secret, config, account id or handle', async () => {
+  conns.saveConnection(1, 'tiktok_ads', { config: { advertiser_ids: ['ADV-ID-9'] }, secret: 'DOCTOR-SECRET-TOKEN' }, 1);
+  conns.saveConnection(brand2, 'tiktok_business', { config: { accounts: [{ open_id: 'OPEN-ID-7', display_name: '@some_handle', demo: true }], demo: true } }, owner2);
+  conns.recordSync(1, 'tiktok_ads', { ok: false, error: 'TikTok said no' });
+  const r = await doctor.report();
+  const items = r.sections.find(s => s.title === 'TikTok connections').items;
+  const ads = items.find(i => i.name === 'Brand 1: tiktok_ads');
+  assert.match(ads.detail, /^real · last sync \d{4}-.* · failing$/);
+  assert.match(items.find(i => i.name === `Brand ${brand2}: tiktok_business`).detail, /^demo · last sync never · never$/);
+  const out = JSON.stringify(r) + doctor.text(r);
+  for (const v of ['DOCTOR-SECRET-TOKEN', 'ADV-ID-9', 'OPEN-ID-7', '@some_handle', one('SELECT secret FROM brand_connections WHERE brand_id = 1 AND kind = ?', 'tiktok_ads').secret]) assert.ok(!out.includes(v), 'never printed');
 });
