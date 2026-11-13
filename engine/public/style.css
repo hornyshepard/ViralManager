@@ -1806,6 +1806,12 @@ button.icon, .button.icon { width: 40px; padding: 0; flex: none; }
 .r16-doors { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--g2); }
 .r16-door { display: flex; flex-direction: column; gap: var(--g1); padding: var(--g3); border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); color: var(--ink); text-decoration: none; }
 .r16-door b { font: var(--t-20); } .r16-door span { font: var(--t-14); color: var(--muted); }
+/* a brand document (routes/atlas-docs.js): read as a document, the client's text with their line breaks */
+.doc-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.brand-doc { display: flex; flex-direction: column; gap: var(--g4); max-width: 72ch; }
+.brand-doc section { display: flex; flex-direction: column; gap: var(--g1); scroll-margin-top: calc(var(--bar-h) + var(--g3)); }
+.brand-doc h2 { font: var(--t-20); }
+.brand-doc .doc-text { margin: 0; }
 @media (hover: hover) and (pointer: fine) { .r16-door:hover { box-shadow: var(--card-ring), var(--shadow-2); } }
 /* a tab page: no head; the actions and the line stay, the title is for screen readers only */
 body[data-frame="tab"] .page-head-row h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

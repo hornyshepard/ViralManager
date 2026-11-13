@@ -127,13 +127,13 @@ const PLACES = [['hub', '/', 'Hub', 'Hub'], ['core', '/brand', 'Core', 'Core'], 
 // its pages are also its tabs, and under 1024 px (the bottom bar) there is none. Now is one page, so it has no preview.
 // Words from the pages' own leads and tabs.
 // TILES: which tile goes with which row. For variety: neighbouring rows never share a shape (lattice, framed circle,
-// corner scroll, filigree, cross, rosette), and each panel has one of the three light tiles (01, 03, 09). 15 rows,
-// 13 tiles: Brain repeats 01, Campaigns 08. The first row of each panel has a light or mid tile; the five dark ones come later.
+// corner scroll, filigree, cross, rosette), and each panel has one of the three light tiles (01, 03, 09). 18 rows,
+// 13 tiles, some twice (Documents repeats 06). The first row of each panel has a light or mid tile; the five dark ones come later.
 const TILES = {
   '/radar': 7, '/radar/patterns': 1, '/radar/tensions': 8, '/radar/brands': 10, '/library': 6,
   '/ideas': 9, '/batches': 4, '/productions': 2, '/to-post': 3,
   '/to-post/posted': 11, '/to-post/tonight': 13, '/downloads': 5, '/sprints': 2, '/learnings': 9, '/paid': 6,
-  '/campaigns': 8, '/drops': 12, '/to-post/accounts': 4, '/connect': 1,
+  '/campaigns': 8, '/drops': 12, '/to-post/accounts': 4, '/atlas/docs': 6, '/connect': 1,
   '/brand': 1, '/characters': 12,
 };
 // Each space's preview: its question on top, then its pages (the same as its tabs).
@@ -148,7 +148,7 @@ const PREVIEWS = chars => ({
   signal: [['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'], ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'],
     ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.']],
   stage: [['/campaigns', 'Campaigns', 'A post that worked, grown into several channels.'], ['/drops', 'Drops', 'Merch reservations for the winners.']],
-  atlas: [['/to-post/accounts', 'Accounts', 'The accounts the pieces are posted on.'], ['/connect', 'TikTok', 'The TikTok link and what it may do.']],
+  atlas: [['/to-post/accounts', 'Accounts', 'The accounts the pieces are posted on.'], ['/atlas/docs', 'Documents', 'Your brand’s strategy and plans, written by you.'], ['/connect', 'TikTok', 'The TikTok link and what it may do.']],
 });
 // A space's base page until its dashboard comes (stages 1–7): one door per tab, with the tab's one line.
 export function tabDoors(space) {
@@ -257,7 +257,7 @@ export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops'], ['/
 // The older sprint tests' own two tabs, shown only on their pages.
 export const LEARN_TABS = [['/sprints', 'Older sprint tests'], ['/learnings', 'Learnings']];
 // Atlas: where it all sits.
-export const ATLAS_TABS = [['/to-post/accounts', 'Accounts'], ['/connect', 'TikTok']];
+export const ATLAS_TABS = [['/to-post/accounts', 'Accounts'], ['/atlas/docs', 'Documents'], ['/connect', 'TikTok']];
 export const sprintTabs = s => [[`/sprints/${s.id}`, `Sprint ${s.number}`], [`/sprints/${s.id}/lab`, 'Lab']];
 
 // ---------------------------------------------------------------- the round 16 frame (rebrand stage 0a, 2 Nov 2026)

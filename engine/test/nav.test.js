@@ -76,7 +76,7 @@ test('the round 16 bar: the corner drawing opens the hub and the six spaces; the
   }
   for (const [space, tabs] of [['core', ['/core', '/brand', '/characters']], ['studio', ['/studio', '/ideas', '/batches', '/productions', '/to-post', '/studio/hooks']],
     ['signal', ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/links', '/signal/diagnosis']], ['stage', ['/stage', '/campaigns', '/drops', '/stage/store', '/stage/tests']],
-    ['atlas', ['/atlas', '/to-post/accounts', '/connect']]]) {
+    ['atlas', ['/atlas', '/to-post/accounts', '/atlas/docs', '/connect']]]) {
     const t = await get(`/${space}`, admin);
     assert.deepEqual(hrefs(topTabs(t)), tabs, space);
   }
