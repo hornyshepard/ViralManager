@@ -52,9 +52,15 @@ Owner: Toyesh. Status: pivoted on 13 Nov 2026 to a TikTok statistics dashboard (
 30. Pivot: the work moves away from FeedMe in particular. What matters is a dashboard of the TikTok statistics, as part of the main app. App Store, PostHog and install attribution are out of scope for now. Which earlier decisions still hold is being reviewed; the plan is rewritten before any build starts.
 31. The dashboard answers one question: "How is our TikTok content performing, and which pieces should we make more of or stop?" It is for the content team and for Dumitru and Alina. Account growth shows as a trend on the same page.
 32. It covers every brand Vetto runs content for, with the brand switch of decision 8. FeedMe is brand 1 like any other.
-33. Paid TikTok is in version 1, next to organic, as separate lines (decision 4). How the paid numbers get in is still open.
+33. Paid TikTok is in version 1, next to organic, as separate lines (decision 4). How the paid numbers get in is still open (the TikTok Marketing API is the likely way; the setup steps are being researched).
 34. No installs on this dashboard: no App Store line, no downloads target. Nothing that exists today (Signal's downloads form, the per-link CSV) is removed.
 35. The plan `docs/superpowers/plans/2026-11-04-growth-dashboard.md` is rewritten in place. Tasks that drop out are kept as a short list marked "dropped by decision 30".
+36. The dashboard is its own new page for now, with a summary card on the Hub (this week's views, the top post). It may be merged into Signal later. Signal stays as it is.
+37. As automated as possible: everything comes from the APIs, nothing is typed. Typing stays only as a fallback where no API gives the number.
+38. Every video on each connected account is pulled, not only the posts Vetto made. Vetto's pieces are marked, and the ranking can be filtered to them.
+39. Followers and account totals are pulled with the `user.info.stats` permission. Each account signs in to TikTok again once.
+40. Headline: organic views (last 7 days against the 7 before) and follower change; paid spend and cost per 1,000 views; pieces ranked by share rate. The final metric list waits for research on what similar dashboards track.
+41. Time window: the last 7 days by default, with a switch for 28 days and "since start".
 
 ## What PostHog holds for FeedMe (read 4 Nov 2026)
 - Project "Default project" (EU), events from `posthog-ios`, `posthog-android` and `web`.
