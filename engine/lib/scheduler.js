@@ -6,6 +6,9 @@ import { DATA_DIR } from './config.js';
 import { db, one, all, run } from './db.js';
 import * as jobs from './jobs.js';
 import { account } from './tiktok.js';
+import { modes } from './config.js';
+import * as ads from './tiktok-ads.js';
+import { pullOrganic } from './tiktok-organic.js';
 import * as kb from './knowledge.js';
 import { pruneAuth } from './auth.js';
 
@@ -34,6 +37,22 @@ export async function pullAllMetrics() {
   return n;
 }
 
+// The TikTok dashboard's pulls (organic, then paid), for every brand with a TikTok for Business connection or a TikTok account
+// (every brand in demo mode). One brand failing, in either pull, is logged and does not stop the next. The paid pull is only
+// asked of brands with an ads connection. Each pull records its own sync on the connection.
+export async function pullDashboards(deps = {}) {
+  const organic = deps.pullOrganic || pullOrganic, report = deps.pullReport || ads.pullReport;
+  const demo = modes.tiktok === 'demo' || modes.tiktokBiz === 'demo';
+  const brands = demo ? all('SELECT id FROM brands ORDER BY id')
+    : all(`SELECT id FROM brands WHERE id IN (SELECT brand_id FROM brand_connections WHERE kind = 'tiktok_business')
+             OR id IN (SELECT brand_id FROM tiktok_accounts WHERE disconnected_at IS NULL) ORDER BY id`);
+  for (const { id } of brands) {
+    try { await organic(id); } catch (e) { log('organic pull failed for brand', id, e.message); }
+    try { if (ads.enabled(id)) await report(id); } catch (e) { log('paid pull failed for brand', id, e.message); }
+  }
+  return brands.length;
+}
+
 export function backup(now = new Date()) {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const file = path.join(BACKUP_DIR, `engine-${now.toISOString().slice(0, 10)}.db`);
@@ -50,7 +69,7 @@ function mondayMorning(d) {
   return x;
 }
 
-export async function tick(now = new Date()) {
+export async function tick(now = new Date(), deps = {}) {
   const ms = now.getTime();
   // metrics, every 6 hours, only with a connected account
   const lastPull = Number(get('last_metrics_pull') || 0);
@@ -58,6 +77,12 @@ export async function tick(now = new Date()) {
     set('last_metrics_pull', String(ms));
     try { log('metrics', await pullAllMetrics(), 'variants and posts updated'); }
     catch (e) { set('last_metrics_error', e.message); log('metrics failed:', e.message); }
+  }
+  // the TikTok dashboard (organic and paid, per brand), every 6 hours
+  if (ms - Number(get('last_dashboard_pull') || 0) >= 6 * HOUR) {
+    set('last_dashboard_pull', String(ms));
+    try { log('dashboard pulls for', await pullDashboards(deps), 'brands'); }
+    catch (e) { log('dashboard pulls failed:', e.message); }
   }
   // tensions, once a week from Monday 08:00, only if there are new saves since the last run
   const week = mondayMorning(now);
