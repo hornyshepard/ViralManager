@@ -2,6 +2,7 @@
 // numbers, the page says what to import; an export comes in once (the same file twice adds nothing) or not at all when
 // a row is wrong; the page shows each ad's numbers, stage and proposal; a yes or a no is recorded and changes nothing
 // else. The sample is test/fixtures/paid-sample.csv: invented numbers, never real spend. Nothing is sent, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

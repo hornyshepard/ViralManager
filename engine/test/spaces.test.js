@@ -1,6 +1,7 @@
 // The six spaces (lib/spaces.js, rebrand stage 1, 1 Nov 2026): every table and every page has a space, a record's
 // "now" space follows its idea (save → production → post → campaign), the thread joins one idea across tables, and
 // /admin/spaces.json counts the records, for Dumitru only. Read-only: nothing here changes what a page shows.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

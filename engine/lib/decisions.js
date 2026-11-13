@@ -74,8 +74,8 @@ export function collect({ limit = 6 } = {}) {
   const byAdaptation = new Map();
   const source = hasColumn('productions', 'upload_source') ? 'p.upload_source' : 'NULL';
   for (const p of all(`SELECT p.id, p.kind, p.upload_kind, ${source} AS upload_source, p.radar_item_id, p.adaptation, p.title, p.variant_axis, p.parent_id, r.analysis
-    FROM productions p LEFT JOIN radar_items r ON r.id = p.radar_item_id
-    WHERE COALESCE(p.auto, 0) = 0 AND p.radar_item_id IS NOT NULL ORDER BY p.id DESC LIMIT ?`, limit * 4)) {
+    FROM productions p LEFT JOIN radar_items r ON r.id = p.radar_item_id AND r.brand_id = ?
+    WHERE COALESCE(p.auto, 0) = 0 AND p.radar_item_id IS NOT NULL ORDER BY p.id DESC LIMIT ?`, B(), limit * 4)) {
     const key = `${p.radar_item_id}:${p.adaptation ?? `p${p.parent_id ?? p.id}`}:${p.kind === 'variant' ? p.variant_axis : ''}`;
     const ad = p.adaptation !== null ? json(p.analysis, null)?.adaptations?.[p.adaptation] : null;
     const e = byAdaptation.get(key) || byAdaptation.set(key, { href: `/productions/${p.id}`, name: cut(ad?.title || p.title, 60), variant: p.kind === 'variant' ? p.variant_axis || 'new' : null, ways: [] }).get(key);
@@ -83,9 +83,9 @@ export function collect({ limit = 6 } = {}) {
   }
   const developed = [...byAdaptation.values()].map(e => ({ ...e,
     text: e.variant ? `made ${e.variant} variants of "${e.name}"` : `developed "${e.name}" as ${e.ways.join(' and ')}` }));
-  const saved = all(`SELECT id, radar_item_id, plan FROM adapt_messages WHERE role = 'assistant' AND saved_as IS NOT NULL ORDER BY id DESC LIMIT ?`, limit)
+  const saved = all(`SELECT id, radar_item_id, plan FROM adapt_messages WHERE brand_id = ? AND role = 'assistant' AND saved_as IS NOT NULL ORDER BY id DESC LIMIT ?`, B(), limit)
     .map(m => ({ href: `/radar/${m.radar_item_id}`, text: `saved the chat plan "${cut(json(m.plan, {})?.title, 60)}"` }));
-  const asked = all(`SELECT id, radar_item_id, text FROM adapt_messages WHERE role = 'user' ORDER BY id DESC LIMIT ?`, limit)
+  const asked = all(`SELECT id, radar_item_id, text FROM adapt_messages WHERE brand_id = ? AND role = 'user' ORDER BY id DESC LIMIT ?`, B(), limit)
     .map(m => ({ href: `/radar/${m.radar_item_id}`, text: `wrote "${cut(m.text, 90)}"` }));
   const gate = all(`SELECT g.vote, g.reason, c.id, c.hook FROM gate_votes g JOIN concepts c ON c.id = g.concept_id WHERE g.gate = 1 ORDER BY g.id DESC LIMIT ?`, limit)
     .map(g => ({ yes: g.vote === 1, reason: g.reason || '', href: `/concepts/${g.id}`,
@@ -117,7 +117,7 @@ function edits(limit) {
   for (const p of all(`SELECT id, design FROM productions WHERE kind = 'static' AND design IS NOT NULL ORDER BY id DESC LIMIT ?`, limit)) {
     const d = json(p.design, {});
     if (!d?.ad?.set) continue;
-    const hook = json(one('SELECT data FROM ad_suggestions WHERE id = ?', d.ad.set)?.data, {})?.ads?.[d.ad.n]?.hook;
+    const hook = json(one('SELECT data FROM ad_suggestions WHERE id = ? AND brand_id = ?', d.ad.set, B())?.data, {})?.ads?.[d.ad.n]?.hook;
     const now = String(d.words?.headline || '').trim();
     if (hook && now && hook.trim() !== now) out.push({ href: `/productions/${p.id}`, text: `changed the ad hook "${cut(hook, 50)}" to "${cut(now, 50)}" on a static` });
   }

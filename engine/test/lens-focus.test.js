@@ -2,6 +2,7 @@
 // saves with a picture as a fan (the server draws the still row), and In focus: the save with the most look-alikes
 // among the recent saves, or the latest analysed one, opened big behind reeded glass by Focus. Nothing without saves.
 // Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

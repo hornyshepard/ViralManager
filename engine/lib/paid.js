@@ -12,6 +12,7 @@
 // - The team's choices: a queue is a proposal, accepted or rejected in paid_choices. Accepting records it and nothing
 //   else: Vetto launches, pauses and spends nothing; a budget changes in Ads Manager, by a person.
 import { db, one, all, run, tx, json } from './db.js';
+import { B } from './brand-context.js';
 import { BASELINES } from './evaluate.js';
 import * as metrics from './paid-metrics.js';
 
@@ -238,8 +239,8 @@ export const hasData = () => Boolean(one('SELECT id FROM paid_ad_days LIMIT 1'))
 function pieces(postIds) {
   const out = new Map();
   for (const id of postIds) {
-    const p = one(`SELECT p.id, p.title, r.analysis FROM productions p LEFT JOIN radar_items r ON r.id = p.radar_item_id
-      WHERE p.tiktok_video_id = ? OR p.id IN (SELECT production_id FROM manual_posts WHERE post_id = ?) ORDER BY p.id LIMIT 1`, id, id);
+    const p = one(`SELECT p.id, p.title, r.analysis FROM productions p LEFT JOIN radar_items r ON r.id = p.radar_item_id AND r.brand_id = ?
+      WHERE p.tiktok_video_id = ? OR p.id IN (SELECT production_id FROM manual_posts WHERE post_id = ?) ORDER BY p.id LIMIT 1`, B(), id, id);
     if (p) out.set(id, { id: p.id, title: p.title, format: json(p.analysis, null)?.format_name || null });
   }
   return out;

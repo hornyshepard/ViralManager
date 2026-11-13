@@ -97,7 +97,7 @@ test('the Archive button on a save, and saving an archived video again brings it
 });
 
 test('the script: --dry-run lists and changes nothing; --apply backs up, then archives; --restore-all brings them back', () => {
-  const script = (...a) => execFileSync(process.execPath, ['scripts/archive-old-saves.js', ...a],
+  const script = (...a) => execFileSync(process.execPath, ['scripts/archive-old-saves.js', '--brand', 'feedme', ...a],
     { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, ENGINE_DATA_DIR: dir }, encoding: 'utf8' });
   const dry = script('--dry-run');
   assert.match(dry, /2 saves to archive: analysed, nothing adapted \(no plan, no chat\), saved on or before 2026-10-01\./);

@@ -3,6 +3,7 @@
 //   counts what waits at each step and what needs attention; flowNext picks the one step for Dumitru or Alina.
 // - The sprint loop (the tests): sprintNext and currentSprint, on the sprint pages and in their menu. Off Home's main path.
 import { one, all, json } from './db.js';
+import { B } from './brand-context.js';
 
 const count = (sql, ...args) => one(sql, ...args).n;
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
@@ -51,8 +52,8 @@ const materialOf = x => {
 // save: the team went another way, and the plan stays on the save's page.
 export function openPlans(items, prods, deepOf) {
   const bySave = Map.groupBy(prods.filter(p => p.radar_item_id), p => p.radar_item_id);
-  const lastMsg = new Map(all(`SELECT m.* FROM adapt_messages m WHERE m.role = 'assistant' AND m.plan IS NOT NULL
-    AND m.id = (SELECT MAX(x.id) FROM adapt_messages x WHERE x.radar_item_id = m.radar_item_id AND x.role = 'assistant' AND x.plan IS NOT NULL)`)
+  const lastMsg = new Map(all(`SELECT m.* FROM adapt_messages m WHERE m.brand_id = ? AND m.role = 'assistant' AND m.plan IS NOT NULL
+    AND m.id = (SELECT MAX(x.id) FROM adapt_messages x WHERE x.radar_item_id = m.radar_item_id AND x.brand_id = m.brand_id AND x.role = 'assistant' AND x.plan IS NOT NULL)`, B())
     .map(m => [m.radar_item_id, m]));
   const out = [];
   for (const i of items) {
@@ -153,7 +154,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
   const footage = await import('./footage.js');
   const { deepOf } = await import('./adapt.js');
   // An archived save is put away (lib/radar-archive.js): not counted, not to adapt, its errors not asked about.
-  const items = all(`SELECT * FROM radar_items WHERE signal != 'study' AND status != 'archived' ORDER BY id`);
+  const items = all(`SELECT * FROM radar_items WHERE brand_id = ? AND signal != 'study' AND status != 'archived' ORDER BY id`, B());
   const prods = all('SELECT * FROM productions ORDER BY id');
 
   const plans = openPlans(items, prods, a => deepOf(a));
@@ -172,7 +173,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
   // set to pick from, one being written (or coming by itself once the save is read), one that stopped, or none.
   const remix = await import('./remix.js');
   const adaptable = batch.adaptable();
-  const sets = new Map(all(`SELECT s.* FROM remix_sets s WHERE s.id = (SELECT MAX(x.id) FROM remix_sets x WHERE x.radar_item_id = s.radar_item_id)`)
+  const sets = new Map(all(`SELECT s.* FROM remix_sets s WHERE s.brand_id = ? AND s.id = (SELECT MAX(x.id) FROM remix_sets x WHERE x.radar_item_id = s.radar_item_id AND x.brand_id = s.brand_id)`, B())
     .map(s => [s.radar_item_id, { ...s, n: (json(s.remixes, []) || []).length }]));
   const auto = remix.autoOn();
   const coming = items.filter(i => auto && Number(i.auto_remix) === 1 && !i.duplicate_of && ['pending', 'done'].includes(i.analysis_status) && !sets.has(i.id));

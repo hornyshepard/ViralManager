@@ -6,6 +6,7 @@
 // that removes it. The words are vetto-brand's (propunere-2026-10-08/brand/text.md §5.3).
 import { html, raw, pageHead, flash, tabs, RADAR_TABS, info } from '../lib/html.js';
 import { all, json } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import * as anatomy from '../lib/anatomy.js';
 
 export const MIN_SAVES = 5; // a pattern needs at least 5 saves with numbers; below that it is a hint
@@ -44,7 +45,7 @@ function niceMax(v, floor) {
 // The examples' small frames: the hook sheet of each save's video pack, cropped like the Radar list does.
 function frames(ids) {
   if (!ids.length) return new Map();
-  return new Map(all(`SELECT id, pack FROM radar_items WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids).map(r => {
+  return new Map(all(`SELECT id, pack FROM radar_items WHERE brand_id = ? AND id IN (${ids.map(() => '?').join(',')})`, B(), ...ids).map(r => {
     const p = json(r.pack, null);
     return [r.id, p && !p.failed && p.sheets?.hook ? `/radar/${p.from_item || r.id}/media/${p.sheets.hook}` : null];
   }));

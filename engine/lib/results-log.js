@@ -63,8 +63,8 @@ function formatOf(v) {
 // The pieces a post can be: the finished ones with no post yet (posted.toPost), newest first.
 export const pieces = (n = 30) => posted.toPost().map(x => x.p).sort((a, b) => b.id - a.id).slice(0, n);
 // The saves a post can come from: the newest on the Radar.
-export const saves = (n = 30) => all(`SELECT id, author_name, title FROM radar_items WHERE status != 'archived' AND signal != 'study'
-  ORDER BY id DESC LIMIT ?`, n);
+export const saves = (n = 30) => all(`SELECT id, author_name, title FROM radar_items WHERE brand_id = ? AND status != 'archived' AND signal != 'study'
+  ORDER BY id DESC LIMIT ?`, B(), n);
 
 // When it was posted, as SQLite keeps it: a TikTok link carries the time; else the day picked (today: now; an earlier
 // day: its noon, on the laptop's calendar).
@@ -107,7 +107,7 @@ export async function addPost(body = {}, { userId = null, follow, now = new Date
   const { account, note } = social.forPost({ chosen: accountId, url: where, platform });
   const at = postedAt(platform, post.id, body.day, now);
   const saveId = Number(body.save) || null;
-  if (saveId && !one('SELECT id FROM radar_items WHERE id = ?', saveId)) throw new Error('That save is not on the Radar any more.');
+  if (saveId && !one('SELECT id FROM radar_items WHERE id = ? AND brand_id = ?', saveId, B())) throw new Error('That save is not on the Radar any more.');
   const hook = clean(body.hook, 150);
   const photo = /\/photo\//i.test(post.url || '') || (platform === 'instagram' && /\/p\//i.test(post.url || ''));
   const title = hook || `${account?.name || posted.PLATFORMS[platform]}, ${dayLabel(at)}`;

@@ -18,7 +18,7 @@ import readline from 'node:readline';
 import { spawn, execFile } from 'node:child_process';
 import { ROOT, UPLOAD_DIR, modes } from './config.js';
 import { db, one, all, run, json, brandText, addColumn } from './db.js';
-import { withBrand } from './brand-context.js';
+import { B, withBrand } from './brand-context.js';
 import * as claude from './claude.js';
 import * as kb from './knowledge.js';
 import * as trace from './trace.js';
@@ -278,7 +278,7 @@ export const defaultDuration = ad => {
 };
 // `branding` is the level the team picked (light when none), `endClip` whether the video ends with the brand end clip.
 export function develop(itemId, n, { mascot, duration, userId = null, auto = false, branding = null, endClip } = {}) {
-  const item = one('SELECT * FROM radar_items WHERE id = ?', Number(itemId));
+  const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(itemId), B());
   const found = adaptationOf(item, n);
   if (!found) throw new Error('This adaptation does not exist.');
   const d = claude.SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : defaultDuration(found.adaptation);
@@ -305,7 +305,7 @@ export async function writeScript(id) {
   const p = get(id);
   if (p?.variant_axis === 'style') return writeStyleScript(p);
   try {
-    const item = one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id);
+    const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B());
     const { analysis: a, adaptation: ad } = adaptationOf(item, p.adaptation);
     const concept = { hook: ad.hook, angle: ad.title, mechanism: a.mechanics || ad.why, format: a.format_name || '', codes_used: p.mascot ? 'mascot (BLOB)' : '' };
     const kbNotes = await kb.inspiration('script', [ad.title, ad.hook, ad.beats, a.format_name, a.mechanics].join(' '));
@@ -623,7 +623,7 @@ const fail = (id, e) => {
 const stillOf = p => { const t = json(p?.upload_meta, {})?.still; return typeof t === 'number' ? t : null; };
 // plannedLayers reads them without recording them (the layout pre-flight, before a build).
 function plannedLayers(p, duration) {
-  const found = p.radar_item_id && p.adaptation !== null && !p.parent_id ? adaptationOf(one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id), p.adaptation) : null;
+  const found = p.radar_item_id && p.adaptation !== null && !p.parent_id ? adaptationOf(one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()), p.adaptation) : null;
   const layers = p.parent_id ? (json(p.layers, []) || []).filter(l => l.start < duration - 0.3 && (!l.file || fs.existsSync(path.join(UPLOAD_DIR, path.basename(l.file)))))
     .map(l => ({ ...l, end: Math.min(l.end, duration) }))
     : material.layersFor(p.radar_item_id, found?.adaptation, duration, { still: stillOf(p) !== null });
@@ -866,7 +866,7 @@ export async function createUpload(file, { radarItemId = null, adaptation = null
   const meta = await probe(file.path);
   if (kind === 'video' && meta.duration < 3) throw new Error('The video is shorter than 3 seconds.');
   const duration = kind === 'photo' ? PHOTO_SECONDS : Math.round(Math.min(meta.duration, uploadSeconds(maxSeconds)) * 10) / 10;
-  const item = radarItemId ? one('SELECT * FROM radar_items WHERE id = ?', Number(radarItemId)) : null;
+  const item = radarItemId ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(radarItemId), B()) : null;
   const found = item && adaptation !== null && adaptation !== '' ? adaptationOf(item, adaptation) : null;
   return Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, brief, duration, upload, upload_kind, upload_meta, branding, status, stage, created_by)
     VALUES ('upload', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'writing', 'writing the words', ?)`, item?.id ?? null, found ? Number(adaptation) : null,
@@ -908,7 +908,7 @@ export function exactOverlay(ad, duration) {
 
 export const sourceLabel = p => (p.upload_source === 'original' ? 'The original video' : p.upload_source === 'character' ? `Our character, put in a ${p.upload_kind || 'video'}` : `Your ${p.upload_kind || 'upload'}`);
 export function fromOriginal(itemId, n, { userId = null } = {}) {
-  const item = one('SELECT * FROM radar_items WHERE id = ?', Number(itemId));
+  const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(itemId), B());
   const found = adaptationOf(item, n);
   if (!found) throw new Error('This adaptation does not exist.');
   if (item.platform === 'tiktok' && photoPostId(item.url)) throw new Error('This save is a photo post: it has no video to use.');
@@ -951,7 +951,7 @@ async function ringColour(file, b, size) {
 }
 
 async function fetchOriginal(p) {
-  const item = one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id);
+  const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B());
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `original-${p.id}-`));
   try {
     const { video, watermark } = await originalSource(item, tmp);
@@ -1008,7 +1008,7 @@ export async function runUpload(id) {
     if (original && !p.upload) p = await fetchOriginal(p);
     const meta = json(p.upload_meta, {});
     const file = path.join(UPLOAD_DIR, p.upload);
-    const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
+    const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) : null;
     const found = item && p.adaptation !== null ? adaptationOf(item, p.adaptation) : null;
     const ad = found?.adaptation || null;
     const kbNotes = original ? [] : await kb.inspiration('script', [ad?.title, ad?.hook, ad?.beats, found?.analysis?.format_name, p.upload_kind].join(' '));
@@ -1092,7 +1092,7 @@ async function checkVideos(p, outputs, { only = null } = {}) {
 // What the Radar save says about its own sound (yt-dlp's track and artist, in the video pack), offered as the TikTok sound.
 export function suggestedSound(p) {
   if (!p?.radar_item_id) return null;
-  const item = one('SELECT url, platform, pack FROM radar_items WHERE id = ?', p.radar_item_id);
+  const item = one('SELECT url, platform, pack FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B());
   const music = json(item?.pack, null)?.stats?.music;
   return music ? { title: String(music).slice(0, 200), url: item.platform === 'tiktok' ? item.url : null } : null;
 }
@@ -1377,7 +1377,7 @@ export function undoFeedMe(id) {
 // One Claude call for the batch (`rows` are the variants to write), then one swap test over their hooks: a measure only.
 async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const words = wordsOf(parent);
-  const item = parent.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', parent.radar_item_id) : null;
+  const item = parent.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', parent.radar_item_id, B()) : null;
   const found = item && parent.adaptation !== null ? adaptationOf(item, parent.adaptation) : null;
   const ad = found?.adaptation || json(parent.brief, null);
   const own = footageOf(parent);
@@ -1496,7 +1496,7 @@ async function writeStyleScript(p) {
   try {
     const parent = p.parent_id ? get(p.parent_id) : null;
     const words = json(p.overlay, null) || wordsOf(parent);
-    const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
+    const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) : null;
     const found = item && p.adaptation !== null ? adaptationOf(item, p.adaptation) : null;
     const ad = found?.adaptation || json(p.brief, null);
     const lines = (words.beats || []).map(b => b.text);

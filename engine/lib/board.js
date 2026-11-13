@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, one, all, run, json, today, tx, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import { UPLOAD_DIR } from './config.js';
 import * as social from './social-accounts.js';
 import * as characters from './characters.js';
@@ -528,8 +529,8 @@ export function saveOf(ref) {
   if (!s) return null;
   const num = /^#?(\d{1,7})$/.exec(s)?.[1];
   const vid = /\/(?:video|reel|p)\/([\w-]+)/.exec(s)?.[1];
-  const r = num ? one('SELECT id, author_name, title FROM radar_items WHERE id = ?', Number(num))
-    : one('SELECT id, author_name, title FROM radar_items WHERE url = ? OR (? IS NOT NULL AND video_id = ?) ORDER BY id LIMIT 1', s, vid || null, vid || null);
+  const r = num ? one('SELECT id, author_name, title FROM radar_items WHERE id = ? AND brand_id = ?', Number(num), B())
+    : one('SELECT id, author_name, title FROM radar_items WHERE brand_id = ? AND (url = ? OR (? IS NOT NULL AND video_id = ?)) ORDER BY id LIMIT 1', B(), s, vid || null, vid || null);
   return r ? { id: r.id, title: r.author_name || r.title || '' } : null;
 }
 

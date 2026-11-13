@@ -6,6 +6,7 @@
 // - For a remix, how many brands already did its new part: saves and ads that share its new words.
 // Each answer is Fresh, Common or Everyone's doing it, with the proof: which brands, which saves, which ads.
 import { all, json } from './db.js';
+import { B } from './brand-context.js';
 import * as winning from './winning.js';
 
 export const LABELS = { fresh: 'Fresh', common: 'Common', everyone: "Everyone's doing it" };
@@ -79,7 +80,7 @@ export const categoriesOf = a => {
 };
 
 // ---------------------------------------------------------------- who already uses it
-const loadSaves = () => all(`SELECT id, author_name, signal, analysis, duplicate_of FROM radar_items WHERE analysis IS NOT NULL ORDER BY id DESC`)
+const loadSaves = () => all(`SELECT id, author_name, signal, analysis, duplicate_of FROM radar_items WHERE brand_id = ? AND analysis IS NOT NULL ORDER BY id DESC`, B())
   .map(r => ({ id: r.id, author: r.author_name || '', signal: r.signal, dup: r.duplicate_of, a: json(r.analysis, null) || {} }))
   .filter(r => firstLine(r.a.format_name));
 const brandsOf = (saves, ads) => [...new Set([...saves.map(s => s.author).filter(Boolean), ...ads.map(x => x.brand).filter(Boolean)])];

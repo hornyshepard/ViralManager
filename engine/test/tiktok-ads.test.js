@@ -1,6 +1,7 @@
 // TikTok Ads in plan-only mode (lib/tiktok-ads.js, routes/units.js /units/:id/ad-plan, system/TIKTOK-ADS.md).
 // A unit with two finished pieces, one of them posted, and an ad set whose first split test runs on both. The plan is
 // built and shown; nothing reaches TikTok: any call to the API for Business fails the test. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

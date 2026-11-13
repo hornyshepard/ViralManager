@@ -3,6 +3,7 @@
 // over the original video, the team's own footage or AI footage, which stays underneath.
 // Claude is simulated (real mode, fake answers), so the prompts can be read. Hypit is a fake runner that hands back a
 // small generated MP4 (ffmpeg); the Sources it would build are read from disk.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

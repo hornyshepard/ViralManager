@@ -10,6 +10,7 @@
 //   Each save gets them as a chat message and Claude answers with a plan (lib/adapt.js), at most ADAPT_AT_ONCE at a
 //   time, so Claude's rate limits are respected. A save whose parts are not read yet is read first.
 import { one, all, run, json, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import * as production from './production.js';
 import * as adapt from './adapt.js';
 import * as parts from './parts.js';
@@ -144,10 +145,10 @@ export const ADAPT_MAX = 20;
 const analysed = i => json(i.analysis, null)?.format_name !== undefined;
 // A save that is analysed and has nothing adapted yet: no plan saved, no chat started, nothing being read or answered.
 // An archived save (lib/radar-archive.js) is put away: it is not to adapt until it is restored.
-const chatted = () => new Set(all('SELECT DISTINCT radar_item_id AS id FROM adapt_messages').map(r => r.id));
+const chatted = () => new Set(all('SELECT DISTINCT radar_item_id AS id FROM adapt_messages WHERE brand_id = ?', B()).map(r => r.id));
 export const canAdapt = (i, asked = chatted()) => Boolean(i) && i.signal !== 'study' && i.status !== 'archived' && i.analysis_status !== 'pending' && analysed(i)
   && !adapt.deepOf(json(i.analysis, null)).length && !asked.has(i.id) && i.chat_status !== 'pending' && i.parts_status !== 'pending';
-export const adaptable = (items = all(`SELECT * FROM radar_items WHERE signal != 'study' AND status != 'archived' ORDER BY id DESC LIMIT 200`)) => {
+export const adaptable = (items = all(`SELECT * FROM radar_items WHERE brand_id = ? AND signal != 'study' AND status != 'archived' ORDER BY id DESC LIMIT 200`, B())) => {
   const asked = chatted();
   return items.filter(i => canAdapt(i, asked));
 };
@@ -162,7 +163,7 @@ const take = () => new Promise(resolve => { if (busy < ADAPT_AT_ONCE) { busy++; 
 const give = () => { const t = turns.shift(); if (t) t(); else busy--; };
 // A save without its parts is read first, then asked; then the chat answers.
 const defaultRunner = async (id, userId, d) => {
-  if (!adapt.readingOf(one('SELECT analysis FROM radar_items WHERE id = ?', id))) {
+  if (!adapt.readingOf(one('SELECT analysis FROM radar_items WHERE id = ? AND brand_id = ?', id, B()))) {
     await adapt.readParts(id);
     adapt.sayDirections(id, userId, d);
   }
@@ -179,7 +180,7 @@ export function startAdapt(ids, userId, d) {
   const asked = chatted();
   for (const id of [...new Set(ids.map(Number))].slice(0, ADAPT_MAX)) {
     try {
-      const i = one('SELECT * FROM radar_items WHERE id = ?', id);
+      const i = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
       if (!canAdapt(i, asked)) throw new Error('it is not ready to adapt, or it is adapted already');
       if (adapt.readingOf(i)) adapt.sayDirections(id, userId, d); else adapt.startRead(id);
       started.push(id);

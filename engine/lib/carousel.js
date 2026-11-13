@@ -11,6 +11,7 @@ import { spawn, execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { UPLOAD_DIR } from './config.js';
 import { one, run, json, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import { bin } from './videopack.js';
 import * as production from './production.js';
 import { DEFAULT_LOOK, isLook, look as lookNamed, pieceLook, fontFaceCss, paintCss, boxCss, emojiHtml, hasEmoji, EMOJI_CSS } from './text-looks.js';
@@ -43,7 +44,7 @@ function own(id) {
 // From a Radar save: as many slides as its photo post had (up to the maximum), or the slides of an adaptation written
 // in detail as a carousel, with its on-screen words already in them. Without a save: `count` empty slides.
 export function create({ radarItemId = null, adaptation = null, count = null, title = '', userId = null } = {}) {
-  const item = radarItemId ? one('SELECT * FROM radar_items WHERE id = ?', Number(radarItemId)) : null;
+  const item = radarItemId ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(radarItemId), B()) : null;
   if (radarItemId && !item) throw new Error('This save does not exist.');
   const found = item && adaptation !== null && adaptation !== '' ? production.adaptationOf(item, adaptation) : null;
   const pack = json(item?.pack, null);

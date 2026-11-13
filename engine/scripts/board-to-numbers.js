@@ -1,8 +1,9 @@
 // Puts in Posting → Numbers the posts of the batch board's units that were marked Posted, with the post's link, before
 // a save did it on its own (lib/board.js toNumbers, Dumitru's decision of 28 Oct 2026). A unit counted already, one with
 // no link, or one whose link is not a post's is left alone. Run from the engine folder, with Dumitru's yes:
-//   node scripts/board-to-numbers.js --dry-run      lists the units it would count, and the Posted units with no link
-//   node scripts/board-to-numbers.js --apply        makes a backup of the database, then counts them
+//   node scripts/board-to-numbers.js --brand feedme --dry-run   lists the units it would count, and the Posted units with no link
+//   node scripts/board-to-numbers.js --brand feedme --apply     makes a backup of the database, then counts them
+// --brand names the brand whose board it reads, by its slug. Required.
 // Without --apply nothing is written. Free: no Claude call; a short TikTok link (vm.tiktok.com) is read once.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,6 +11,10 @@ import { db } from '../lib/db.js';
 import { DATA_DIR } from '../lib/config.js';
 import * as board from '../lib/board.js';
 import * as social from '../lib/social-accounts.js';
+import { enterBrand } from '../lib/brand-context.js';
+import { brandArg } from './brand-arg.js';
+
+enterBrand(await brandArg());
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');

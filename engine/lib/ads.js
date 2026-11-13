@@ -10,6 +10,7 @@
 // that fit the unit (lib/winning.js) and the unit itself. Nothing is published: the ads are suggestions to copy.
 import { modes } from './config.js';
 import { db, one, all, run, json, brandText } from './db.js';
+import { B } from './brand-context.js';
 import * as claude from './claude.js';
 import * as kb from './knowledge.js';
 import * as trace from './trace.js';
@@ -108,7 +109,7 @@ export function families(pieces) {
 }
 
 export function unit(radarId) {
-  const item = one('SELECT * FROM radar_items WHERE id = ?', Number(radarId));
+  const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(radarId), B());
   if (!item) return null;
   const analysis = json(item.analysis, null) || {};
   const adaptations = (Array.isArray(analysis.adaptations) ? analysis.adaptations : []).map((a, n) => ({ ...a, n, deep: isDeep(a) }));
@@ -128,8 +129,8 @@ export function units() {
     if (!prods.has(p.radar_item_id)) prods.set(p.radar_item_id, []);
     prods.get(p.radar_item_id).push(p);
   }
-  const sets = new Map(all(`SELECT radar_item_id, COUNT(*) AS n FROM ad_suggestions WHERE status = 'done' GROUP BY radar_item_id`).map(r => [r.radar_item_id, r.n]));
-  return all('SELECT id, url, platform, author_name, title, why, territory, signal, analysis, pack, created_at FROM radar_items ORDER BY id DESC').map(i => {
+  const sets = new Map(all(`SELECT radar_item_id, COUNT(*) AS n FROM ad_suggestions WHERE brand_id = ? AND status = 'done' GROUP BY radar_item_id`, B()).map(r => [r.radar_item_id, r.n]));
+  return all('SELECT id, url, platform, author_name, title, why, territory, signal, analysis, pack, created_at FROM radar_items WHERE brand_id = ? ORDER BY id DESC', B()).map(i => {
     const a = json(i.analysis, null) || {};
     const list = Array.isArray(a.adaptations) ? a.adaptations : [];
     const ps = prods.get(i.id) || [];
@@ -217,18 +218,18 @@ export function review(ad) {
 }
 
 // ---------------------------------------------------------------- the job
-export const get = id => one('SELECT * FROM ad_suggestions WHERE id = ?', Number(id));
-export const pending = radarId => one(`SELECT * FROM ad_suggestions WHERE radar_item_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1`, Number(radarId));
-export const latest = radarId => one(`SELECT * FROM ad_suggestions WHERE radar_item_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1`, Number(radarId));
-export const lastRun = radarId => one('SELECT * FROM ad_suggestions WHERE radar_item_id = ? ORDER BY id DESC LIMIT 1', Number(radarId));
-export const history = radarId => all(`SELECT id, status, count, mode, created_at, finished_at FROM ad_suggestions WHERE radar_item_id = ? AND status = 'done' ORDER BY id DESC`, Number(radarId));
+export const get = id => one('SELECT * FROM ad_suggestions WHERE id = ? AND brand_id = ?', Number(id), B());
+export const pending = radarId => one(`SELECT * FROM ad_suggestions WHERE radar_item_id = ? AND brand_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1`, Number(radarId), B());
+export const latest = radarId => one(`SELECT * FROM ad_suggestions WHERE radar_item_id = ? AND brand_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1`, Number(radarId), B());
+export const lastRun = radarId => one('SELECT * FROM ad_suggestions WHERE radar_item_id = ? AND brand_id = ? ORDER BY id DESC LIMIT 1', Number(radarId), B());
+export const history = radarId => all(`SELECT id, status, count, mode, created_at, finished_at FROM ad_suggestions WHERE radar_item_id = ? AND brand_id = ? AND status = 'done' ORDER BY id DESC`, Number(radarId), B());
 
 export function start(radarId, { count = DEFAULT_COUNT, userId = null } = {}) {
-  const item = one('SELECT id FROM radar_items WHERE id = ?', Number(radarId));
+  const item = one('SELECT id FROM radar_items WHERE id = ? AND brand_id = ?', Number(radarId), B());
   if (!item) throw new Error('This Radar save does not exist.');
   if (pending(item.id)) throw new Error('Claude is already writing ad suggestions for this unit.');
   const n = Math.min(claude.AD_COUNT.max, Math.max(claude.AD_COUNT.min, Math.round(Number(count) || DEFAULT_COUNT)));
-  return Number(run(`INSERT INTO ad_suggestions (radar_item_id, status, count, created_by) VALUES (?, 'pending', ?, ?)`, item.id, n, userId).lastInsertRowid);
+  return Number(run(`INSERT INTO ad_suggestions (brand_id, radar_item_id, status, count, created_by) VALUES (?, ?, 'pending', ?, ?)`, B(), item.id, n, userId).lastInsertRowid);
 }
 
 // The swap test on the hooks, once. A failed check leaves them unchecked and never loses the ads.
@@ -249,7 +250,7 @@ function adAt(setId, i) {
   if (row?.status !== 'done' || !ad) throw new Error('This ad does not exist.');
   return { row, data, ad, swap: json(row.swap, []) };
 }
-const saveSet = (row, data, swap) => run('UPDATE ad_suggestions SET data = ?, swap = ? WHERE id = ?', JSON.stringify(data), JSON.stringify(swap), row.id);
+const saveSet = (row, data, swap) => run('UPDATE ad_suggestions SET data = ?, swap = ? WHERE id = ? AND brand_id = ?', JSON.stringify(data), JSON.stringify(swap), row.id, B());
 export async function moreFeedMe(setId, i) {
   const { row, ad, swap } = adAt(setId, i);
   if (swaptest.parseRecord(ad.swap_rewrite)?.kept === 'rewrite') throw new Error('It was already made more FeedMe: undo it first.');
@@ -295,11 +296,11 @@ export async function suggest(id) {
     // The examples offered are kept with the set, so its cards still show them after the library changes.
     const data = { ...out, winning: examples, library: { count: lib.items.length, source: lib.source, collected_at: lib.collected_at },
       written_at: new Date().toISOString() };
-    run(`UPDATE ad_suggestions SET status = 'done', error = NULL, data = ?, swap = ?, mode = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      JSON.stringify(data), JSON.stringify(swap), modes.claude, id);
+    run(`UPDATE ad_suggestions SET status = 'done', error = NULL, data = ?, swap = ?, mode = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
+      JSON.stringify(data), JSON.stringify(swap), modes.claude, id, B());
   } catch (e) {
     log(id, e.message);
-    run(`UPDATE ad_suggestions SET status = 'error', error = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?`, String(e.message).slice(0, 600), id);
+    run(`UPDATE ad_suggestions SET status = 'error', error = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, String(e.message).slice(0, 600), id, B());
   }
 }
 
@@ -307,6 +308,6 @@ export async function suggest(id) {
 // works again. This runs once, when the app loads this module (routes/units.js), before any new job can start.
 export function recover() {
   return Number(run(`UPDATE ad_suggestions SET status = 'error', error = 'Interrupted by a restart. Suggest again.', finished_at = CURRENT_TIMESTAMP
-    WHERE status = 'pending'`).changes);
+    WHERE status = 'pending' /* every brand */`).changes);
 }
 recover();

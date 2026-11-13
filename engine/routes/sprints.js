@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, run, tx, json, today, addDays, CHANNELS, RUNGS, OUTCOMES } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, options, statusPill, statusLabel, pct, localTime, tabs, sprintTabs, signalTabs, nextBar, LEARN_TABS, notFound, copyField } from '../lib/html.js';
 import { sprintNext } from '../lib/next.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
@@ -81,10 +82,10 @@ sprints.get('/sprints', requireUser, (req, res) => {
 });
 
 sprints.get('/sprints/new', requireUser, requireAdmin, (req, res) => {
-  const t = req.query.tension ? one('SELECT * FROM tensions WHERE id = ?', Number(req.query.tension)) : null;
+  const t = req.query.tension ? one('SELECT * FROM tensions WHERE id = ? AND brand_id = ?', Number(req.query.tension), B()) : null;
   // Start from a tension when there is one: pick it here instead of going back to the Radar.
-  const lastRun = one(`SELECT id FROM tension_runs WHERE status = 'done' ORDER BY id DESC LIMIT 1`);
-  const tensions = lastRun ? all('SELECT id, label, strength FROM tensions WHERE run_id = ? ORDER BY strength DESC', lastRun.id) : [];
+  const lastRun = one(`SELECT id FROM tension_runs WHERE brand_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1`, B());
+  const tensions = lastRun ? all('SELECT id, label, strength FROM tensions WHERE run_id = ? AND brand_id = ? ORDER BY strength DESC', lastRun.id, B()) : [];
   res.send(page(req, 'New sprint', html`
     ${pageHead({ back: ['/sprints', 'All sprints'], title: 'New sprint', lead: 'One Core Message to test. Start from a tension the Radar found, or write your own.' })}
     ${tensions.length ? html`<nav class="chips" aria-label="Start from a tension"><span class="small muted">Start from:</span>
@@ -462,7 +463,7 @@ sprints.get('/concepts/:id/campaign.json', requireUser, (req, res) => {
   const firstRadar = json(c.radar_item_ids, [])[0];
   const item = {
     id: exportId(s, c), title: String(c.hook).split('\n')[0].slice(0, 80),
-    source_url: firstRadar ? one('SELECT url FROM radar_items WHERE id = ?', firstRadar)?.url || '' : '',
+    source_url: firstRadar ? one('SELECT url FROM radar_items WHERE id = ? AND brand_id = ?', firstRadar, B())?.url || '' : '',
     idea: c.hook, duration: sc.duration, seed: 100000 + c.id, prompt: sc.prompt, hook: sc.hook,
     beats: sc.beats, voice: sc.voice, caption: sc.caption, cta: sc.cta,
     provenance: { concept_id: c.id, framework: sc.framework, playbook_version: sc.playbook_version, brand_version: c.brand_version, tags: tagLine(c) },

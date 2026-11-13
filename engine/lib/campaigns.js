@@ -178,7 +178,7 @@ const formatOf = id => one(`SELECT p.value FROM precedent_evidence e JOIN preced
   ORDER BY e.id DESC LIMIT 1`, B(), FORMAT_KIND, Number(id))?.value || '';
 export function proofPieces(c) {
   return (c?.proof || []).map(id => production.get(id)).filter(Boolean).map(p => ({ p, hook: hookOf(p), posts: postsOf(p.id), worked: worked(p.id), format: formatOf(p.id),
-    save: p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) || null : null }));
+    save: p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) || null : null }));
 }
 const NUM = { views: 'views', likes: 'likes', comments: 'comments', shares: 'shares', saves: 'saves' };
 export function numbersText(n) {
@@ -342,7 +342,7 @@ function stepsText(c, step, st) {
     return `STEP ${i + 1}. ${stepOf(k).label.toUpperCase()} (${state}):\n${body}`;
   }).filter(Boolean).join('\n\n');
 }
-const tensionsText = () => all(`SELECT t.label, t.summary FROM tensions t WHERE t.run_id = (SELECT MAX(id) FROM tension_runs WHERE status = 'done') ORDER BY t.strength DESC LIMIT 6`)
+const tensionsText = () => all(`SELECT t.label, t.summary FROM tensions t WHERE t.brand_id = ? AND t.run_id = (SELECT MAX(id) FROM tension_runs WHERE status = 'done' AND brand_id = t.brand_id) ORDER BY t.strength DESC LIMIT 6`, B())
   .map(t => `- ${t.label}${t.summary ? `: ${t.summary}` : ''}`).join('\n');
 // Everything a step's prompt reads besides its notes (lib/prompts/campaign.js roomText).
 export function roomOf(c, step, st = steps(c.id)) {
@@ -541,7 +541,7 @@ export function wordsFor(st, key) {
 export function madeOf(c) {
   return c.made.map(m => {
     if (m.kind === 'drop') { const d = one(`SELECT d.*, (SELECT COUNT(*) FROM reservations r WHERE r.drop_id = d.id) AS n FROM drops d WHERE d.id = ?`, m.id); return d ? { ...m, drop: d } : null; }
-    if (m.kind === 'remix') { const r = one('SELECT id, radar_item_id, status FROM remix_sets WHERE id = ?', m.id); return r ? { ...m, remix: r } : null; }
+    if (m.kind === 'remix') { const r = one('SELECT id, radar_item_id, status FROM remix_sets WHERE id = ? AND brand_id = ?', m.id, B()); return r ? { ...m, remix: r } : null; }
     const p = production.get(m.id);
     return p ? { ...m, piece: p, posted: isPosted(p.id) } : null;
   }).filter(Boolean);

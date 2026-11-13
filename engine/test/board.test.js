@@ -8,6 +8,7 @@
 // counts videos, ready units and posted ones, and lists the units planned for each day; Status puts every unit on one
 // list by its planned day, and its day and status save from there; "Show" keeps one person's work; a unit Posted with
 // its post's link goes into Numbers once, and one that cannot says why. Nothing here is paid or goes to the network.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

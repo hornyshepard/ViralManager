@@ -47,6 +47,7 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { UPLOAD_DIR, DATA_DIR, config } from './config.js';
 import { db, one, all, run, json, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import * as characters from './characters.js';
 import * as realbg from './real-background.js';
 import * as production from './production.js';
@@ -693,7 +694,7 @@ export function seedancePrompt(c, plan) {
 // What a source is, for the panel and the page: its title, whether it is another creator's, and where it lives.
 export function sourceInfo(kind, ref) {
   if (kind === 'radar') {
-    const item = one('SELECT id, url, platform, author_name, title FROM radar_items WHERE id = ?', Number(ref));
+    const item = one('SELECT id, url, platform, author_name, title FROM radar_items WHERE id = ? AND brand_id = ?', Number(ref), B());
     if (!item) return null;
     return { title: `${item.author_name ? `@${item.author_name}: ` : ''}${item.title || 'a Radar save'}`.slice(0, 120), otherCreator: true, link: `/radar/${item.id}`,
       photoPost: item.platform === 'tiktok' && Boolean(photoPostId(item.url)) };
@@ -718,7 +719,7 @@ async function fetchSource(s) {
   const to = ext => path.join(UPLOAD_DIR, `swap-${s.id}-source-${hex()}${ext}`);
   const copy = from => { const t = to(path.extname(from) || '.mp4'); try { fs.linkSync(from, t); } catch { fs.copyFileSync(from, t); } return t; };
   if (s.source_kind === 'radar') {
-    const item = one('SELECT * FROM radar_items WHERE id = ?', Number(s.source_ref));
+    const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(s.source_ref), B());
     if (!item) throw new Error('That Radar save is gone.');
     if (item.platform === 'tiktok' && photoPostId(item.url)) throw new Error('This save is a photo post: save one of its pictures and upload it here.');
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `swap-${s.id}-`));

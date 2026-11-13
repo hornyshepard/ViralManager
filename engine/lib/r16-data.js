@@ -32,14 +32,14 @@ export function liveData({ user = null, now = new Date() } = {}) {
   const n1 = (sql, ...p) => safe(() => Number(one(sql, ...p)?.n) || 0, 0);
 
   // Lens: the saves (archived ones apart), their topics, the latest ones
-  const saves = has('radar_items') ? n1('SELECT COUNT(*) AS n FROM radar_items WHERE archived_at IS NULL') : 0;
-  const archived = has('radar_items') ? n1('SELECT COUNT(*) AS n FROM radar_items WHERE archived_at IS NOT NULL') : 0;
+  const saves = has('radar_items') ? n1('SELECT COUNT(*) AS n FROM radar_items WHERE brand_id = ? AND archived_at IS NULL', B()) : 0;
+  const archived = has('radar_items') ? n1('SELECT COUNT(*) AS n FROM radar_items WHERE brand_id = ? AND archived_at IS NOT NULL', B()) : 0;
   const radar = {
     saves, archived,
-    last: has('radar_items') ? day(safe(() => one('SELECT MAX(created_at) AS d FROM radar_items')?.d, null)) : null,
-    topics: q(`SELECT territory AS t, COUNT(*) AS n FROM radar_items WHERE archived_at IS NULL AND territory IS NOT NULL AND territory NOT IN ('', 'Other')
-      GROUP BY territory ORDER BY n DESC, territory LIMIT 12`).map(r => [r.t, r.n]),
-    recent: q(`SELECT author_name, territory, created_at FROM radar_items WHERE archived_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 8`)
+    last: has('radar_items') ? day(safe(() => one('SELECT MAX(created_at) AS d FROM radar_items WHERE brand_id = ?', B())?.d, null)) : null,
+    topics: q(`SELECT territory AS t, COUNT(*) AS n FROM radar_items WHERE brand_id = ? AND archived_at IS NULL AND territory IS NOT NULL AND territory NOT IN ('', 'Other')
+      GROUP BY territory ORDER BY n DESC, territory LIMIT 12`, [], B()).map(r => [r.t, r.n]),
+    recent: q(`SELECT author_name, territory, created_at FROM radar_items WHERE brand_id = ? AND archived_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 8`, [], B())
       .map(r => ({ author: r.author_name || 'unknown', topic: r.territory || 'Other', day: day(r.created_at) })),
   };
 
@@ -97,8 +97,8 @@ export function liveData({ user = null, now = new Date() } = {}) {
     radar, units, batches, productions, proposals, accounts, metrics,
     campaigns: has('campaigns') ? n1('SELECT COUNT(*) AS n FROM campaigns WHERE archived_at IS NULL') : 0,
     // the latest saves' covers (routes/radar.js /radar/:id/cover), for the fan and the thumbs
-    thumbs: q('SELECT id FROM radar_items WHERE archived_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 6').map(r => `/radar/${r.id}/cover`),
-    savesByDay: q('SELECT date(created_at) AS d, COUNT(*) AS n FROM radar_items WHERE created_at IS NOT NULL GROUP BY d ORDER BY d').map(r => [r.d, r.n]),
+    thumbs: q('SELECT id FROM radar_items WHERE brand_id = ? AND archived_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 6', [], B()).map(r => `/radar/${r.id}/cover`),
+    savesByDay: q('SELECT date(created_at) AS d, COUNT(*) AS n FROM radar_items WHERE brand_id = ? AND created_at IS NOT NULL GROUP BY d ORDER BY d', [], B()).map(r => [r.d, r.n]),
     postedOn: q(`SELECT u.posted_on AS d FROM board_units u JOIN board_batches b ON b.id = u.batch_id WHERE b.deleted_at IS NULL AND u.status = 'posted' AND u.posted_on IS NOT NULL ORDER BY u.posted_on`).map(r => day(r.d)),
     prodByDay: q('SELECT date(created_at) AS d, COUNT(*) AS n FROM productions WHERE created_at IS NOT NULL GROUP BY d ORDER BY d').map(r => [r.d, r.n]),
     paid: { on: paidOn, ads: [] },

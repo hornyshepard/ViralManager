@@ -1,6 +1,7 @@
 // Ideas (lib/ideas.js, routes/ideas.js; Option B, 8 Oct 2026): every save with something on it, as a card with its
 // poster, one state chip and where it came from; a stage filter whose counts are the chips'; the older saves folded,
 // archived in one click with Undo. Nothing here is paid: no Claude call, no build.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

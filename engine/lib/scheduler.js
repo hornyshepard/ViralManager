@@ -8,7 +8,7 @@ import * as jobs from './jobs.js';
 import { account } from './tiktok.js';
 import * as kb from './knowledge.js';
 import { pruneAuth } from './auth.js';
-import { withBrand } from './brand-context.js';
+import { B, withBrand } from './brand-context.js';
 import { FEEDME_BRAND_ID } from './brand.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
@@ -72,11 +72,11 @@ async function brandWork(now) {
   // tensions, once a week from Monday 08:00, only if there are new saves since the last run
   const week = mondayMorning(now);
   if (now >= week && get('last_tensions_week') !== week.toISOString()) {
-    const lastRun = one(`SELECT created_at FROM tension_runs ORDER BY id DESC LIMIT 1`)?.created_at || '1970-01-01';
-    const fresh = one(`SELECT COUNT(*) n FROM radar_items WHERE signal = 'save' AND created_at > ?`, lastRun).n;
+    const lastRun = one(`SELECT created_at FROM tension_runs WHERE brand_id = ? ORDER BY id DESC LIMIT 1`, B())?.created_at || '1970-01-01';
+    const fresh = one(`SELECT COUNT(*) n FROM radar_items WHERE brand_id = ? AND signal = 'save' AND created_at > ?`, B(), lastRun).n;
     set('last_tensions_week', week.toISOString());
     if (fresh >= 3) {
-      const r = run('INSERT INTO tension_runs (status) VALUES (?)', 'pending');
+      const r = run('INSERT INTO tension_runs (brand_id, status) VALUES (?, ?)', B(), 'pending');
       jobs.spawn(jobs.tensions(Number(r.lastInsertRowid)));
       log('weekly tensions started on', fresh, 'new saves');
     }

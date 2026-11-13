@@ -1,7 +1,7 @@
 // Background work. Each job records its status in the row it belongs to, so pages can show progress.
 import fs from 'node:fs';
 import { one, all, run, tx, brandText, brandVersion, brandSections, json } from './db.js';
-import { withBrand } from './brand-context.js';
+import { B, withBrand } from './brand-context.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import { oembed } from './tiktok.js';
@@ -31,9 +31,9 @@ const IG_PAUSE_MS = Number(process.env.ENGINE_IG_PAUSE_MS ?? 4000);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export async function analyzeRadar(id) {
-  const item = one('SELECT * FROM radar_items WHERE id = ?', id);
+  const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   if (!item) return;
-  const stage = s => run('UPDATE radar_items SET analysis_stage = ? WHERE id = ?', s, id);
+  const stage = s => run('UPDATE radar_items SET analysis_stage = ? WHERE id = ? AND brand_id = ?', s, id, B());
   const recording = item.recording && fs.existsSync(item.recording) ? item.recording : null;
   const instagram = item.platform === 'instagram';
   // 'web': a winning ad from the Ads library (lib/library-adapt.js), downloaded only when its link is a video file.
@@ -44,13 +44,13 @@ export async function analyzeRadar(id) {
       const meta = await oembed(item.url);
       run(`UPDATE radar_items SET title = COALESCE(?, title), author_name = COALESCE(?, author_name),
            author_url = COALESCE(?, author_url), thumbnail_url = COALESCE(?, thumbnail_url), video_id = COALESCE(?, video_id)
-           WHERE id = ?`, meta.title, meta.author_name, meta.author_url, meta.thumbnail_url, meta.video_id, id);
+           WHERE id = ? AND brand_id = ?`, meta.title, meta.author_name, meta.author_url, meta.thumbnail_url, meta.video_id, id, B());
     }
     // The same video saved twice (a short link and a full one, or by two people) counts once.
     const markDuplicate = () => {
-      const cur = one('SELECT video_id FROM radar_items WHERE id = ?', id);
-      const first = cur.video_id ? one('SELECT id, pack FROM radar_items WHERE video_id = ? AND id < ? AND duplicate_of IS NULL ORDER BY id LIMIT 1', cur.video_id, id) : null;
-      run('UPDATE radar_items SET duplicate_of = ? WHERE id = ?', first ? first.id : null, id);
+      const cur = one('SELECT video_id FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
+      const first = cur.video_id ? one('SELECT id, pack FROM radar_items WHERE brand_id = ? AND video_id = ? AND id < ? AND duplicate_of IS NULL ORDER BY id LIMIT 1', B(), cur.video_id, id) : null;
+      run('UPDATE radar_items SET duplicate_of = ? WHERE id = ? AND brand_id = ?', first ? first.id : null, id, B());
       return first;
     };
     const original = markDuplicate();
@@ -62,16 +62,16 @@ export async function analyzeRadar(id) {
       stage('waiting for the video queue');
       try {
         pack = await serial(() => videopack.buildPack(id, item.url, stage, { localFile: recording, stats: json(item.manual_stats, null) }));
-        run('UPDATE radar_items SET pack = ? WHERE id = ?', JSON.stringify(pack), id);
+        run('UPDATE radar_items SET pack = ? WHERE id = ? AND brand_id = ?', JSON.stringify(pack), id, B());
       } catch (e) {
         log('pack', id, e.message, e.stderr || '');
-        run('UPDATE radar_items SET pack = ? WHERE id = ?', JSON.stringify({ failed: true, error: e.message.slice(0, 300) }), id);
+        run('UPDATE radar_items SET pack = ? WHERE id = ? AND brand_id = ?', JSON.stringify({ failed: true, error: e.message.slice(0, 300) }), id, B());
         // An Instagram save has no caption to fall back on: without the recording there is nothing to analyze.
         if (instagram) throw new Error(`The recording could not be measured: ${e.message.slice(0, 200)}`);
       }
     } else if (donor && !donor.failed) {
       pack = { ...donor, from_item: donor.from_item || original.id };
-      run('UPDATE radar_items SET pack = ? WHERE id = ?', JSON.stringify(pack), id);
+      run('UPDATE radar_items SET pack = ? WHERE id = ? AND brand_id = ?', JSON.stringify(pack), id, B());
     } else if (instagram) {
       // "Analyze again" reuses the frames already measured; otherwise the public reel is downloaded, no login.
       if (own && !own.failed) pack = own;
@@ -85,26 +85,26 @@ export async function analyzeRadar(id) {
         } catch (e) {
           // Without the video there is nothing to analyze (no caption either): wait for a retry or a recording.
           log('pack', id, e.message, e.stderr || '');
-          run(`UPDATE radar_items SET analysis_status = 'waiting', analysis_stage = NULL, analysis_error = ? WHERE id = ?`, e.message.slice(0, 300), id);
+          run(`UPDATE radar_items SET analysis_status = 'waiting', analysis_stage = NULL, analysis_error = ? WHERE id = ? AND brand_id = ?`, e.message.slice(0, 300), id, B());
           return;
         }
         const s = pack.stats || {};
-        run(`UPDATE radar_items SET pack = ?, title = COALESCE(?, title), author_name = COALESCE(?, author_name), author_url = COALESCE(?, author_url) WHERE id = ?`,
+        run(`UPDATE radar_items SET pack = ?, title = COALESCE(?, title), author_name = COALESCE(?, author_name), author_url = COALESCE(?, author_url) WHERE id = ? AND brand_id = ?`,
           JSON.stringify(pack), (s.description || s.title || '').slice(0, 300) || null,
-          s.channel ? `@${s.channel}` : s.uploader, s.channel ? `https://www.instagram.com/${s.channel}/` : s.uploader_url, id);
+          s.channel ? `@${s.channel}` : s.uploader, s.channel ? `https://www.instagram.com/${s.channel}/` : s.uploader_url, id, B());
       } else {
-        run(`UPDATE radar_items SET analysis_status = 'waiting', analysis_stage = NULL, analysis_error = NULL WHERE id = ?`, id);
+        run(`UPDATE radar_items SET analysis_status = 'waiting', analysis_stage = NULL, analysis_error = NULL WHERE id = ? AND brand_id = ?`, id, B());
         return;
       }
     } else if (videopack.toolStatus().enabled && (!web || /\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(item.url))) {
       stage('waiting for the video queue');
       try {
         pack = await serial(() => videopack.buildPack(id, item.url, stage, { platform: web ? 'web' : 'tiktok' }));
-        run('UPDATE radar_items SET pack = ?, video_id = COALESCE(video_id, ?) WHERE id = ?', JSON.stringify(pack), pack?.stats?.id || null, id);
+        run('UPDATE radar_items SET pack = ?, video_id = COALESCE(video_id, ?) WHERE id = ? AND brand_id = ?', JSON.stringify(pack), pack?.stats?.id || null, id, B());
         if (!original) markDuplicate();
       } catch (e) {
         log('pack', id, e.message, e.stderr || '');
-        run('UPDATE radar_items SET pack = ? WHERE id = ?', JSON.stringify({ failed: true, error: e.message.slice(0, 300) }), id);
+        run('UPDATE radar_items SET pack = ? WHERE id = ? AND brand_id = ?', JSON.stringify({ failed: true, error: e.message.slice(0, 300) }), id, B());
       }
     }
     stage('analyzing');
@@ -114,26 +114,26 @@ export async function analyzeRadar(id) {
     spawn(remix.auto(id));
   } catch (e) {
     log('radar', id, e.message);
-    run(`UPDATE radar_items SET analysis_status = 'error', analysis_error = ?, analysis_stage = NULL WHERE id = ?`, e.message, id);
+    run(`UPDATE radar_items SET analysis_status = 'error', analysis_error = ?, analysis_stage = NULL WHERE id = ? AND brand_id = ?`, e.message, id, B());
   } finally {
-    if (recording) { fs.rmSync(recording, { force: true }); run('UPDATE radar_items SET recording = NULL WHERE id = ?', id); }
+    if (recording) { fs.rmSync(recording, { force: true }); run('UPDATE radar_items SET recording = NULL WHERE id = ? AND brand_id = ?', id, B()); }
   }
 }
 
 // Claude's reading of a save, from its video pack (or the caption and the note only), written to the row, with its four
 // parts (lib/parts.js). It writes no adaptations: the team adapts a save part by part (claude.analyzeRadarItem).
 async function writeAnalysis(id, pack) {
-  const fresh = one('SELECT * FROM radar_items WHERE id = ?', id);
+  const fresh = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   let images = videopack.packImages(id, pack);
   // A picture ad from the Ads library: its own picture, saved with the save, instead of a video's frames.
   const picture = fresh.platform === 'web' && !/\.(mp4|webm|mov|m4v)(?:[?#]|$)/i.test(fresh.url);
   if (!images.length && picture && await videopack.savePicture(id, [fresh.url, fresh.thumbnail_url])) images = videopack.pictureImages(id);
   const a = await trace.context({ task: 'analysis', ref_id: id }, () => claude.analyzeRadarItem(fresh, brandText(), pack, images));
   // The adaptations written in detail or saved from the chat stay, at their index (lib/adapt.js).
-  const latest = one('SELECT analysis FROM radar_items WHERE id = ?', id);
+  const latest = one('SELECT analysis FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   a.adaptations = adapt.keepDeep(json(latest?.analysis, null), a.adaptations);
   run(`UPDATE radar_items SET analysis = ?, analysis_status = 'done', analysis_error = NULL, analysis_mode = ?, analysis_stage = NULL,
-       status = CASE WHEN status = 'new' THEN 'analyzed' ELSE status END WHERE id = ?`, JSON.stringify(a), modes.claude, id);
+       status = CASE WHEN status = 'new' THEN 'analyzed' ELSE status END WHERE id = ? AND brand_id = ?`, JSON.stringify(a), modes.claude, id, B());
 }
 
 // Labels an analyzed save again with the current anatomy schema, from the pack it already has: no new download.
@@ -141,13 +141,13 @@ async function writeAnalysis(id, pack) {
 let labelChain = Promise.resolve();
 export function relabelRadar(id) {
   const p = labelChain.then(async () => {
-    const item = one('SELECT pack, analysis_status FROM radar_items WHERE id = ?', id);
+    const item = one('SELECT pack, analysis_status FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
     if (!item || item.analysis_status !== 'done') return;
     const pack = json(item.pack, null);
-    run(`UPDATE radar_items SET analysis_status = 'pending', analysis_stage = 'labelling' WHERE id = ?`, id);
+    run(`UPDATE radar_items SET analysis_status = 'pending', analysis_stage = 'labelling' WHERE id = ? AND brand_id = ?`, id, B());
     try { await writeAnalysis(id, pack && !pack.failed ? pack : null); } catch (e) {
       log('relabel', id, e.message);
-      run(`UPDATE radar_items SET analysis_status = 'done', analysis_error = ?, analysis_stage = NULL WHERE id = ?`, `Labelling failed: ${e.message}`, id);
+      run(`UPDATE radar_items SET analysis_status = 'done', analysis_error = ?, analysis_stage = NULL WHERE id = ? AND brand_id = ?`, `Labelling failed: ${e.message}`, id, B());
     }
   });
   labelChain = p.catch(() => {});
@@ -156,29 +156,29 @@ export function relabelRadar(id) {
 
 export async function tensions(runId) {
   try {
-    const items = all(`SELECT * FROM radar_items WHERE signal = 'save' AND duplicate_of IS NULL AND created_at >= datetime('now', '-30 days') ORDER BY id DESC LIMIT 150`);
+    const items = all(`SELECT * FROM radar_items WHERE brand_id = ? AND signal = 'save' AND duplicate_of IS NULL AND created_at >= datetime('now', '-30 days') ORDER BY id DESC LIMIT 150`, B());
     if (!items.length) throw new Error('No saves in the last 30 days.');
     const groups = await claude.groupTensions(items, brandText());
     tx(() => {
       for (const g of groups) {
-        run('INSERT INTO tensions (run_id, label, summary, item_ids, strength) VALUES (?, ?, ?, ?, ?)',
-          runId, g.label, g.summary, JSON.stringify(g.item_ids), g.strength);
+        run('INSERT INTO tensions (brand_id, run_id, label, summary, item_ids, strength) VALUES (?, ?, ?, ?, ?, ?)',
+          B(), runId, g.label, g.summary, JSON.stringify(g.item_ids), g.strength);
       }
-      run(`UPDATE tension_runs SET status = 'done', mode = ? WHERE id = ?`, modes.claude, runId);
+      run(`UPDATE tension_runs SET status = 'done', mode = ? WHERE id = ? AND brand_id = ?`, modes.claude, runId, B());
     });
   } catch (e) {
     log('tensions', runId, e.message);
-    run(`UPDATE tension_runs SET status = 'error', error = ? WHERE id = ?`, e.message, runId);
+    run(`UPDATE tension_runs SET status = 'error', error = ? WHERE id = ? AND brand_id = ?`, e.message, runId, B());
   }
 }
 
 // The Radar saves behind a sprint: its tension's saves, or the latest analyzed ones.
 function sprintRadar(sprint) {
-  const tension = sprint.tension_id ? one('SELECT * FROM tensions WHERE id = ?', sprint.tension_id) : null;
+  const tension = sprint.tension_id ? one('SELECT * FROM tensions WHERE id = ? AND brand_id = ?', sprint.tension_id, B()) : null;
   const ids = tension ? json(tension.item_ids, []) : [];
   return ids.length
-    ? all(`SELECT * FROM radar_items WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids)
-    : all(`SELECT * FROM radar_items WHERE signal = 'save' AND analysis_status = 'done' ORDER BY id DESC LIMIT 20`);
+    ? all(`SELECT * FROM radar_items WHERE brand_id = ? AND id IN (${ids.map(() => '?').join(',')})`, B(), ...ids)
+    : all(`SELECT * FROM radar_items WHERE brand_id = ? AND signal = 'save' AND analysis_status = 'done' ORDER BY id DESC LIMIT 20`, B());
 }
 
 // What Claude gets for a sprint's concepts or lines. The skills test (lib/skilltests.js) switches the skill system off
@@ -186,7 +186,7 @@ function sprintRadar(sprint) {
 // the rulebook, the sprint, the Radar saves, the test evidence and the team's recent choices.
 export const FULL = { playbook: true, kb: true };
 export async function sprintInputs(sprint, { purpose = 'concepts', parent = null, skills = FULL } = {}) {
-  const tension = sprint.tension_id ? one('SELECT * FROM tensions WHERE id = ?', sprint.tension_id) : null;
+  const tension = sprint.tension_id ? one('SELECT * FROM tensions WHERE id = ? AND brand_id = ?', sprint.tension_id, B()) : null;
   const angles = json(sprint.angles, []);
   const query = [sprint.core_message, sprint.hypothesis, angles.join(' '), tension?.label, tension?.summary, parent?.hook].join(' ');
   return {
@@ -318,7 +318,7 @@ export async function lines(sprintId, { count = 12 } = {}) {
 // their buttons work again. The resets cover every brand; each piece of work started again runs in its own row's brand.
 export function recoverInterrupted() {
   const radar = all(`SELECT id, brand_id FROM radar_items WHERE analysis_status = 'pending' /* every brand */`);
-  const t = run(`UPDATE tension_runs SET status = 'error', error = 'Interrupted by a restart. Run it again.' WHERE status = 'pending'`).changes;
+  const t = run(`UPDATE tension_runs SET status = 'error', error = 'Interrupted by a restart. Run it again.' WHERE status = 'pending' /* every brand */`).changes;
   const c = run(`UPDATE sprints SET concepts_status = 'error', concepts_error = 'Interrupted by a restart. Generate again.' WHERE concepts_status = 'pending'`).changes;
   run(`UPDATE sprints SET lines_status = 'error', lines_error = 'Interrupted by a restart. Write them again.' WHERE lines_status = 'pending'`);
   run(`UPDATE concepts SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending'`);

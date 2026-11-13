@@ -13,6 +13,7 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { ROOT, DATA_DIR } from '../lib/config.js';
 import { all, one, json } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, page, chip, info, icon, face, lookShort, lookLong, tabs, BRAND_TABS, working, errorText, flash, localTime } from '../lib/html.js';
 import { bin } from '../lib/videopack.js';
 import * as characters from '../lib/characters.js';
@@ -255,7 +256,7 @@ const isPhotoPost = item => json(item?.pack, null)?.kind === 'photo' || swap.sou
 // The poster of a source, in a small 9:16 frame.
 function sourceFrame({ kind, ref, s = null, cls = 'sm' }) {
   if (kind === 'radar') {
-    const item = one('SELECT id, pack FROM radar_items WHERE id = ?', Number(ref));
+    const item = one('SELECT id, pack FROM radar_items WHERE id = ? AND brand_id = ?', Number(ref), B());
     const t = radarThumb(item);
     return html`<span class="frame ${cls} ${t ? 'sheet-cell' : ''}" style="${raw(t ? `background-image:url(${t})` : '')}" aria-hidden="true"></span>`;
   }
@@ -288,7 +289,7 @@ export function putPage(req, { source, info: srcInfo, from = '' }) {
   const asks = Boolean(chosen && !photoPost) || tab === 'upload';
   let picker = '';
   if (!chosen) {
-    const saves = tab === 'radar' ? all(`SELECT id, author_name, title, platform, url, pack, created_at FROM radar_items WHERE archived_at IS NULL AND duplicate_of IS NULL AND pack IS NOT NULL ORDER BY id DESC LIMIT 24`)
+    const saves = tab === 'radar' ? all(`SELECT id, author_name, title, platform, url, pack, created_at FROM radar_items WHERE brand_id = ? AND archived_at IS NULL AND duplicate_of IS NULL AND pack IS NOT NULL ORDER BY id DESC LIMIT 24`, B())
       .filter(i => !isPhotoPost(i)).slice(0, 8) : [];
     const drops = tab === 'drops' ? all(`SELECT id, kind, note, poster, created_at FROM footage WHERE status != 'aside' ORDER BY id DESC LIMIT 8`) : [];
     const poster = (href, frame, title, sub, label) => html`<li><a class="pbtn" href="${href}" aria-label="${label}">${frame}<span class="cap"><b>${title}</b><span>${sub}</span></span></a></li>`;

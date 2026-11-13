@@ -2,6 +2,7 @@
 // axis (the brand, an odd mix, the audience), each saying what it keeps, what is new, for whom and why now. "Use" sends
 // one to the chat and its plan saves itself; "Try again" writes three new ones from a note. Make it stays as it is.
 // Claude is simulated (real mode, fixed answers), so the prompts can be read. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

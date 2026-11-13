@@ -7,6 +7,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import * as htmlKit from '../lib/html.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs, castChip, face } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
@@ -536,7 +537,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
   if (!p) return res.status(404).send('Not found');
   const hints = await production.layoutCheck(p).catch(() => []);
   const admin = req.user.role === 'admin';
-  const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
+  const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) : null;
   const ad = json(p.brief, null);
   const sc = json(p.script, null);
   const overlay = json(p.overlay, null);

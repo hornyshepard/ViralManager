@@ -7,6 +7,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import * as production from '../lib/production.js';
@@ -172,7 +173,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
   const p = production.get(req.params.id);
   if (!p || p.kind !== 'carousel') return next();
   const slides = carousel.slidesOf(p);
-  const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
+  const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) : null;
   const running = p.status === 'running';
   const empty = slides.filter(s => !s.file).length;
   res.send(page(req, p.title || `Carousel #${p.id}`, html`

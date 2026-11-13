@@ -14,6 +14,7 @@
 //   pageSpace(path)     → the space of a page ('/radar/12' → 'lens'), or null
 //   counts()            → records per space and per table, for /admin/spaces.json
 import { one, all, json } from './db.js';
+import { B } from './brand-context.js';
 import { saveOf } from './board.js';
 
 export const SPACES = {
@@ -64,8 +65,8 @@ function productionNow(p) {
 
 function saveNow(r) {
   const made = all('SELECT * FROM productions WHERE radar_item_id = ?', r.id);
-  const directed = made.length || r.adapt_status || one('SELECT 1 FROM adapt_messages WHERE radar_item_id = ? LIMIT 1', r.id)
-    || one('SELECT 1 FROM remix_sets WHERE radar_item_id = ? LIMIT 1', r.id);
+  const directed = made.length || r.adapt_status || one('SELECT 1 FROM adapt_messages WHERE radar_item_id = ? AND brand_id = ? LIMIT 1', r.id, B())
+    || one('SELECT 1 FROM remix_sets WHERE radar_item_id = ? AND brand_id = ? LIMIT 1', r.id, B());
   return furthest(['lens', directed ? 'studio' : null, ...made.map(productionNow)]);
 }
 
@@ -110,7 +111,7 @@ export function threadOf(kind, id) {
     return lead ? threadOf('production', lead) : { save: null, units: [], productions: [], posts: [], worked: [], campaigns: [], drops: [] };
   } else return null;
 
-  const save = saveId ? one('SELECT id, url, author_name, title, status, archived_at, adapt_status FROM radar_items WHERE id = ?', saveId) : null;
+  const save = saveId ? one('SELECT id, url, author_name, title, status, archived_at, adapt_status FROM radar_items WHERE id = ? AND brand_id = ?', saveId, B()) : null;
   const ids = new Set(seed);
   if (save) for (const r of all('SELECT id FROM productions WHERE radar_item_id = ?', save.id)) ids.add(r.id);
   for (const v of all('SELECT id, parent_id FROM productions WHERE parent_id IS NOT NULL')) if (ids.has(v.parent_id)) ids.add(v.id); // its variants

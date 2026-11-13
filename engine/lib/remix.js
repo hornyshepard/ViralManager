@@ -10,6 +10,7 @@
 // Every new save gets its first set by itself (D2, Dumitru 8 Oct 2026: "3 remixuri automat", about $0.05, instead of an
 // automatic plan at about $0.07): auto() runs once its analysis is done. The plan still comes only with Use.
 import { db, one, all, run, tx, json, brandText, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as trace from './trace.js';
 import * as adapt from './adapt.js';
@@ -37,7 +38,8 @@ export { REMIX_AXES, REMIX_ORDER };
 export const REMIX_USD = 0.05;
 export const NOTE_MAX = 400;
 // Automatic sets a day (UTC), at most: 20 × about $0.05 = about $1 a day. ENGINE_AUTO_REMIX_DAY changes it, and
-// ENGINE_AUTO_REMIX=off stops them, both without a code change (a restart reads them).
+// ENGINE_AUTO_REMIX=off stops them, both without a code change (a restart reads them). One cap for the whole machine (one
+// Claude key pays for every brand), so autoToday counts every brand's sets.
 export const AUTO_PER_DAY = 20;
 export const autoCap = () => {
   const n = Number(process.env.ENGINE_AUTO_REMIX_DAY);
@@ -45,15 +47,15 @@ export const autoCap = () => {
 };
 // Automatic remixes are on: a real Claude key (no key, no demo remixes on every save), and not switched off.
 export const autoOn = () => modes.claude === 'real' && process.env.ENGINE_AUTO_REMIX !== 'off';
-export const autoToday = () => one(`SELECT COUNT(*) n FROM remix_sets WHERE auto = 1 AND created_at >= datetime('now', 'start of day')`).n;
+export const autoToday = () => one(`SELECT COUNT(*) n FROM remix_sets WHERE auto = 1 AND created_at >= datetime('now', 'start of day') /* every brand */`).n;
 // Other saves offered for the odd mix: at most this many, two per author, the newest first.
 export const REFERENCES = 8;
 
 const parse = s => (s ? { ...s, remixes: json(s.remixes, []) || [], used: json(s.used, []) || [] } : null);
 // A save's sets, newest first; the newest is the one the page shows, the earlier ones fold under it.
-export const sets = id => all('SELECT * FROM remix_sets WHERE radar_item_id = ? ORDER BY id DESC', Number(id)).map(parse);
-export const latest = id => parse(one('SELECT * FROM remix_sets WHERE radar_item_id = ? ORDER BY id DESC LIMIT 1', Number(id)));
-export const get = setId => parse(one('SELECT * FROM remix_sets WHERE id = ?', Number(setId)));
+export const sets = id => all('SELECT * FROM remix_sets WHERE radar_item_id = ? AND brand_id = ? ORDER BY id DESC', Number(id), B()).map(parse);
+export const latest = id => parse(one('SELECT * FROM remix_sets WHERE radar_item_id = ? AND brand_id = ? ORDER BY id DESC LIMIT 1', Number(id), B()));
+export const get = setId => parse(one('SELECT * FROM remix_sets WHERE id = ? AND brand_id = ?', Number(setId), B()));
 
 // ---------------------------------------------------------------- what Claude gets
 const firstLine = t => String(t || '').split('\n')[0].trim();
@@ -67,7 +69,7 @@ export function references(item, n = REFERENCES) {
   const mine = ['framework', 'emotion', 'humor'].map(d => label(a, d));
   const per = new Map();
   const out = [];
-  for (const r of all(`SELECT id, author_name, analysis FROM radar_items WHERE id != ? AND status != 'archived' AND analysis IS NOT NULL ORDER BY id DESC LIMIT 300`, item.id)) {
+  for (const r of all(`SELECT id, author_name, analysis FROM radar_items WHERE brand_id = ? AND id != ? AND status != 'archived' AND analysis IS NOT NULL ORDER BY id DESC LIMIT 300`, B(), item.id)) {
     if (out.length >= n) break;
     const x = json(r.analysis, null) || {};
     if (!firstLine(x.format_name)) continue;
@@ -118,7 +120,7 @@ const today = () => new Date().toLocaleDateString('en-GB', { weekday: 'long', da
 // "Remix it" / "Try again": a new set, written in the background (run). One at a time per save. Throws in the team's
 // words. `accountId` is the account the next piece likely goes on (the one Make it suggests), for the audience axis.
 export function start(id, userId, { note = '', accountId = null, auto = false } = {}) {
-  const i = one('SELECT id, signal, analysis, analysis_status, status FROM radar_items WHERE id = ?', Number(id));
+  const i = one('SELECT id, signal, analysis, analysis_status, status FROM radar_items WHERE id = ? AND brand_id = ?', Number(id), B());
   if (!i) throw new Error('This save does not exist.');
   if (i.signal === 'study') throw new Error('An account study is read for its format only.');
   if (i.status === 'archived') throw new Error('This save is archived. Bring it back first.');
@@ -127,8 +129,8 @@ export function start(id, userId, { note = '', accountId = null, auto = false } 
   const n = String(note ?? '').trim();
   if (n.length > NOTE_MAX) throw new Error(`Keep the note under ${NOTE_MAX} characters.`);
   return tx(() => {
-    if (one(`SELECT id FROM remix_sets WHERE radar_item_id = ? AND status = 'pending'`, i.id)) throw new Error('Vetto is still writing the last remixes.');
-    return Number(run('INSERT INTO remix_sets (radar_item_id, note, account_id, created_by, auto) VALUES (?, ?, ?, ?, ?)', i.id, n, social.get(accountId)?.id ?? null, userId ?? null, auto ? 1 : 0).lastInsertRowid);
+    if (one(`SELECT id FROM remix_sets WHERE radar_item_id = ? AND brand_id = ? AND status = 'pending'`, i.id, B())) throw new Error('Vetto is still writing the last remixes.');
+    return Number(run('INSERT INTO remix_sets (brand_id, radar_item_id, note, account_id, created_by, auto) VALUES (?, ?, ?, ?, ?, ?)', B(), i.id, n, social.get(accountId)?.id ?? null, userId ?? null, auto ? 1 : 0).lastInsertRowid);
   });
 }
 
@@ -144,7 +146,7 @@ export function autoBlock(i) {
   if (i.status === 'archived') return 'archived';
   if (i.duplicate_of) return `the same video as #${i.duplicate_of}`;
   if (!canAdapt(i)) return 'adapted already, or not ready';
-  if (one('SELECT id FROM remix_sets WHERE radar_item_id = ? LIMIT 1', i.id)) return 'it has remixes';
+  if (one('SELECT id FROM remix_sets WHERE radar_item_id = ? AND brand_id = ? LIMIT 1', i.id, B())) return 'it has remixes';
   if (autoToday() >= autoCap()) return 'cap';
   return null;
 }
@@ -156,10 +158,10 @@ export function autoBlock(i) {
 export async function auto(id) {
   let accountsToday = () => [];
   try { ({ accountsToday } = await import('./ideas.js')); } catch { /* no suggested account: the audience falls back to the ICP */ }
-  const i = one('SELECT * FROM radar_items WHERE id = ?', Number(id));
+  const i = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(id), B());
   if (Number(i?.auto_remix) !== 1) return { skipped: 'not a new save' };
   const why = autoBlock(i);
-  if (!run('UPDATE radar_items SET auto_remix = ? WHERE id = ? AND auto_remix = 1', why === 'cap' ? 2 : 0, i.id).changes) return { skipped: 'taken' };
+  if (!run('UPDATE radar_items SET auto_remix = ? WHERE id = ? AND brand_id = ? AND auto_remix = 1', why === 'cap' ? 2 : 0, i.id, B()).changes) return { skipped: 'taken' };
   if (why) {
     log(`#${i.id}: no automatic remixes (${why === 'cap' ? `today's cap of ${autoCap()} is reached` : why})`);
     return { skipped: why };
@@ -187,21 +189,21 @@ export async function write(setId) {
   const s = get(setId);
   if (!s || s.status !== 'pending') return;
   try {
-    const item = one('SELECT * FROM radar_items WHERE id = ?', s.radar_item_id);
+    const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', s.radar_item_id, B());
     if (!item) throw new Error('This save does not exist.');
     const a = json(item.analysis, null) || {};
     const pack = json(item.pack, null);
-    const before = one(`SELECT remixes FROM remix_sets WHERE radar_item_id = ? AND id < ? AND status = 'done' ORDER BY id DESC LIMIT 1`, item.id, s.id);
+    const before = one(`SELECT remixes FROM remix_sets WHERE radar_item_id = ? AND brand_id = ? AND id < ? AND status = 'done' ORDER BY id DESC LIMIT 1`, item.id, B(), s.id);
     const account = social.get(s.account_id);
     const audience = await audienceFor(account?.id ?? null);
     const remixes = await trace.context({ task: 'remix', ref_id: item.id }, () => writeRemixes({ item, analysis: a, brand: brandText(), pack: pack && !pack.failed ? pack : null,
       audience: audience.text, account: account?.name || null, references: references(item), note: s.note, earlier: json(before?.remixes, []) || [],
       teamChoices: teamChoices(), crowd: originality.crowdLine(originality.formatCrowd(item)), today: today() }));
     if (!remixes.length) throw new Error('Claude wrote no remix. Try again.');
-    run(`UPDATE remix_sets SET status = 'done', error = NULL, remixes = ?, mode = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?`, JSON.stringify(remixes), modes.claude, s.id);
+    run(`UPDATE remix_sets SET status = 'done', error = NULL, remixes = ?, mode = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, JSON.stringify(remixes), modes.claude, s.id, B());
   } catch (e) {
     log(s.radar_item_id, e.message);
-    run(`UPDATE remix_sets SET status = 'error', error = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?`, String(e.message).slice(0, 600), s.id);
+    run(`UPDATE remix_sets SET status = 'error', error = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, String(e.message).slice(0, 600), s.id, B());
   }
 }
 
@@ -220,7 +222,7 @@ export function use(id, setId, k, userId) {
   if (!x) throw new Error('This remix does not exist.');
   // say() refuses while Claude answers another message, and keeps its own transaction.
   const mid = adapt.say(id, userId, useText(x), [], { remix: { set: s.id, k: n, axis: x.axis } });
-  run('UPDATE remix_sets SET used = ? WHERE id = ?', JSON.stringify([...(get(s.id).used || []), { k: n, mid, by: userId ?? null }]), s.id);
+  run('UPDATE remix_sets SET used = ? WHERE id = ? AND brand_id = ?', JSON.stringify([...(get(s.id).used || []), { k: n, mid, by: userId ?? null }]), s.id, B());
   return mid;
 }
 
@@ -228,11 +230,11 @@ export function use(id, setId, k, userId) {
 export function plansOf(s) {
   const out = new Map();
   for (const u of s?.used || []) {
-    const m = one(`SELECT id, saved_as FROM adapt_messages WHERE radar_item_id = ? AND role = 'assistant' AND id > ? ORDER BY id LIMIT 1`, s.radar_item_id, u.mid);
+    const m = one(`SELECT id, saved_as FROM adapt_messages WHERE radar_item_id = ? AND brand_id = ? AND role = 'assistant' AND id > ? ORDER BY id LIMIT 1`, s.radar_item_id, B(), u.mid);
     out.set(u.k, m ? { mid: m.id, n: m.saved_as } : null);
   }
   return out;
 }
 
 // Jobs live in memory: a restart marks a set being written as stopped, so "Try again" works again.
-export const recover = () => Number(run(`UPDATE remix_sets SET status = 'error', error = 'Interrupted by a restart. Try again.', finished_at = CURRENT_TIMESTAMP WHERE status = 'pending'`).changes);
+export const recover = () => Number(run(`UPDATE remix_sets SET status = 'error', error = 'Interrupted by a restart. Try again.', finished_at = CURRENT_TIMESTAMP WHERE status = 'pending' /* every brand */`).changes);

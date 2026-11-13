@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { one, all, json } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as anatomy from '../lib/anatomy.js';
@@ -18,8 +19,8 @@ const statusOf = p => (!p ? html`<span class="muted">no profile</span>` : p.stat
 // ---------------------------------------------------------------- list, study, compare
 brandsRouter.get('/radar/brands', requireUser, (req, res) => {
   const list = brands.accounts();
-  const comparisons = all('SELECT * FROM brand_comparisons ORDER BY id DESC LIMIT 10');
-  const pending = list.some(a => a.profile?.status === 'pending') || all(`SELECT id FROM radar_items WHERE signal = 'study' AND analysis_status = 'pending'`).length > 0;
+  const comparisons = all('SELECT * FROM brand_comparisons WHERE brand_id = ? ORDER BY id DESC LIMIT 10', B());
+  const pending = list.some(a => a.profile?.status === 'pending') || all(`SELECT id FROM radar_items WHERE brand_id = ? AND signal = 'study' AND analysis_status = 'pending'`, B()).length > 0;
   res.send(page(req, 'Accounts', html`
     ${pageHead({ title: 'Accounts', lead: 'Brands and creators, by account: what they post, how they win, and what FeedMe can remake.' })}
     ${tabs(RADAR_TABS, req.path)}
@@ -79,7 +80,7 @@ brandsRouter.post('/radar/brands/compare', requireUser, (req, res) => {
 
 // before /radar/brands/:platform/:handle, which would read "compare" as a platform
 brandsRouter.get('/radar/brands/compare/:id', requireUser, (req, res) => {
-  const c = one('SELECT * FROM brand_comparisons WHERE id = ?', Number(req.params.id));
+  const c = one('SELECT * FROM brand_comparisons WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!c) return res.status(404).send(notFound(req));
   const r = json(c.result, null);
   const name = k => { const a = brands.account(k); return a ? html`<a href="${pathOf(k)}">${a.name}</a>` : k; };
@@ -101,12 +102,12 @@ brandsRouter.get('/radar/brands/:platform/:handle', requireUser, (req, res) => {
   const key = `${req.params.platform}:${String(req.params.handle).toLowerCase()}`;
   const a = brands.account(key);
   if (!a) return res.status(404).send(page(req, 'Brands', html`<a class="crumb" href="/radar/brands">← Accounts</a><p>No videos from ${key} in the Radar.</p>`));
-  const pr = one('SELECT * FROM brand_profiles WHERE key = ?', key);
+  const pr = one('SELECT * FROM brand_profiles WHERE key = ? AND brand_id = ?', key, B());
   const p = json(pr?.profile, null);
   const mix = brands.labelMix(a.rows);
   const fresh = pr ? a.rows.filter(r => !json(pr.item_ids, []).includes(r.id)).length : 0;
-  const studying = all(`SELECT id FROM radar_items WHERE id IN (${a.ids.map(() => '?').join(',')}) AND analysis_status = 'pending'`, ...a.ids).length;
-  const items = new Map(all(`SELECT id, analysis FROM radar_items WHERE id IN (${a.ids.map(() => '?').join(',')})`, ...a.ids).map(i => [i.id, json(i.analysis, {})]));
+  const studying = all(`SELECT id FROM radar_items WHERE brand_id = ? AND id IN (${a.ids.map(() => '?').join(',')}) AND analysis_status = 'pending'`, B(), ...a.ids).length;
+  const items = new Map(all(`SELECT id, analysis FROM radar_items WHERE brand_id = ? AND id IN (${a.ids.map(() => '?').join(',')})`, B(), ...a.ids).map(i => [i.id, json(i.analysis, {})]));
   res.send(page(req, 'Accounts', html`
     ${pageHead({ back: ['/radar/brands', 'Accounts'], title: a.name,
       lead: html`<a href="${brands.profileUrl(key)}" target="_blank" rel="noopener">${a.platform} @${a.handle}</a> · ${a.n} video${a.n === 1 ? '' : 's'} (${a.saves} saved, ${a.studied} studied)${studying ? ` · ${studying} still being analysed` : ''}` })}
