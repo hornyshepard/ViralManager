@@ -62,7 +62,6 @@ export const NAME = { everyday: 'Feed Me', full: 'feedmeplzthanks', site: 'feedm
 
 // The mascot is not in the brand book. BLOB is the team's own and separate from the face (Dumitru, 5 Oct 2026). The face
 // and BLOB are always optional: each goes into a piece only when a person asks for it or ticks it.
-// (production/brand/mascot.png, despite its name, is the face as the app icon, kept for the old Python scripts.)
 export const MASCOT = { name: 'BLOB', inBook: false, sheet: 'production/hypit/assets/blob-sheet.png' };
 
 // What the book says, as reference for people (shown on /brand/book). Its own words, shortened; each names its pages.
