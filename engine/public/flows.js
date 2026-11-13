@@ -1,18 +1,42 @@
-// Vetto light, one flow (routes/flows.js, lib/flows.js; 13 Nov 2026 prototype). Two views of the same flow:
-// - Canvas (a laptop): the steps on a board that pans and zooms. Drag a step from the palette onto the board (or tap it
+// Vetto light, one space (routes/flows.js, lib/flows.js; 13 Nov 2026 prototype, after Mercury OS). Two views of one flow:
+// - Flow (every screen): the steps as modules in a row, the one in focus clear, the rest in fog; a "+" between two adds
+//   a step; the Locus at the bottom takes plain commands (pick 2, yes, add boost, start).
+// - Overview (a laptop; a pinch out on the row): the canvas: the steps on a board that pans and zooms. Drag a step from the palette onto the board (or tap it
 //   to add it under the chosen one), drag from a step's bottom dot to another step's top dot to join them, drag a step to
 //   move it. Delete removes the chosen step or line. A small map in the corner shows the whole flow; a click moves there.
-// - List (a phone, or anyone): the steps in running order, each with what it found and, when it waits, the pick or the yes.
 // Ideas from ngx-vflow and React Flow (external/, nothing copied): a node has an input and an output handle, a line goes
 // output → input only, never into a start and never in a loop; the layout puts each step one row under its parents.
 // Every change is saved after a short pause to POST /flows/api/:id/save; Start runs the flow on the engine.
+// /light: while the person types in the Locus, what Vetto understood (GET /flows/api/read: plain words, nothing paid)
+// shows under it as the steps it would make, in their spaces' colours, with the picks and the cost before any yes.
+(() => {
+  const form = document.getElementById('fl-locus'), read = document.getElementById('fl-read');
+  if (!form || !read) return;
+  const input = form.querySelector('input');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  let timer = 0, last = '';
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 4) { read.innerHTML = ''; read.classList.remove('in'); return; }
+    timer = setTimeout(() => fetch(`/flows/api/read?ask=${encodeURIComponent(q)}`, { credentials: 'same-origin' }).then(r => r.json()).then(j => {
+      if (!j.ok || q === last) return;
+      last = q;
+      read.innerHTML = `<p class="fl-meta">Vetto will make a space with ${j.steps.length} steps · it stops ${j.picks} times for your pick${j.usd ? ` · about ${j.usd} USD, only after your yes` : ''}</p>
+        <ol class="fl-read-steps">${j.steps.map((s, i) => `<li data-space="${esc(s.space)}"><i class="fl-dot" data-space="${esc(s.space)}"></i>${esc(s.label)}</li>`).join('')}</ol>`;
+      read.classList.remove('in'); void read.offsetWidth; read.classList.add('in');
+    }).catch(() => {}), 250);
+  });
+  document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); input.focus(); } });
+})();
+
 (() => {
   const host = document.getElementById('fl');
   if (!host) return;
   let D = JSON.parse(document.getElementById('fl-data').textContent);
   const W = 240, H = 80, ROW = 120, COL = 280;
   const narrow = matchMedia('(max-width: 767px)');
-  const S = { view: host.dataset.view || (narrow.matches ? 'list' : 'canvas'), sel: null, selEdge: null, pan: { x: 0, y: 0 }, z: 1, fitted: false };
+  const S = { view: narrow.matches ? 'flow' : host.dataset.view || 'flow', focus: null, adding: null, arrive: null, sel: null, selEdge: null, pan: { x: 0, y: 0 }, z: 1, fitted: false };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const K = k => D.catalog[k] || { label: k, sub: '', group: 'control' };
   const GROUP = Object.fromEntries(D.groups);
@@ -37,7 +61,15 @@
   }
   function act(path, body) {
     clearTimeout(saveTimer);
-    return call(path, body).then(j => { D = j; render(); }).catch(e => status(e.message, true));
+    const before = Object.fromEntries(D.flow.nodes.map(n => [n.id, n.state]));
+    host.classList.add('working');
+    return call(path, body).then(j => {
+      D = j;
+      // the steps that moved arrive one after another; the focus goes to the one that now waits
+      S.arrive = ordered().filter(n => before[n.id] !== n.state).map(n => n.id);
+      S.focus = focusDefault();
+      render();
+    }).catch(e => status(e.message, true)).finally(() => host.classList.remove('working'));
   }
 
   // ---------------------------------------------------------------- the frame of the page
@@ -47,7 +79,8 @@
       <div class="fl-tools">
         <span id="fl-status" class="fl-meta" role="status"></span>
         <div class="fl-seg" role="group" aria-label="View">
-          <button type="button" data-view="canvas">Canvas</button><button type="button" data-view="list">List</button></div>
+          <button type="button" data-view="flow">Flow</button><button type="button" data-view="canvas">Overview</button></div>
+        <label class="fl-rule" title="The rules of this space: Vetto writes to you only when a step waits for you"><input type="checkbox" id="fl-email" ${D.flow.rules?.email === false ? '' : 'checked'}> Email me when it waits</label>
         <button type="button" class="quiet" id="fl-reset">Reset</button>
         <button type="button" class="primary" id="fl-start">Start</button>
       </div>
@@ -66,6 +99,7 @@
   host.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { S.view = b.dataset.view; render(); }));
   host.querySelector('#fl-start').addEventListener('click', () => act('/start', graph()).then(() => status('Running')));
   host.querySelector('#fl-reset').addEventListener('click', () => act('/reset'));
+  host.querySelector('#fl-email').addEventListener('change', e => call('/rules', { email: e.target.checked }).then(j => { D = j; status(e.target.checked ? 'Vetto emails you when a step waits' : 'No email from this space'); }).catch(err => status(err.message, true)));
 
   // ---------------------------------------------------------------- order and layout
   // Running order: starts first, then each step after all its parents (ties by height on the canvas).
@@ -167,23 +201,155 @@
     root.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', removeSelected));
   }
 
-  // ---------------------------------------------------------------- the list
-  function renderList() {
-    body.className = 'fl-body list';
-    const steps = ordered();
-    const options = D.groups.map(([g, l]) => `<optgroup label="${esc(l)}">${Object.entries(D.catalog).filter(([, k]) => k.group === g)
-      .map(([key, k]) => `<option value="${key}">${esc(k.label)}</option>`).join('')}</optgroup>`).join('');
-    body.innerHTML = `<ol class="fl-steps">${steps.map((n, i) => `<li class="fl-step ${n.state}" id="step-${n.id}">
-        <div class="fl-step-top"><span class="fl-step-n">${i + 1}</span><b>${esc(K(n.kind).label)}</b>${chip(n.state)}</div>
-        <p class="fl-meta">${esc(K(n.kind).sub)}</p>${stepDetail(n, { inList: true })}</li>`).join('')}
-      <li class="fl-add"><label class="sr-only" for="fl-add">Add a step at the end</label><select id="fl-add">${options}</select>
-        <button type="button" id="fl-add-go">Add a step</button></li></ol>`;
-    body.querySelector('#fl-add-go').addEventListener('click', () => {
-      const last = steps[steps.length - 1];
-      addNode(body.querySelector('#fl-add').value, last ? last.x : 0, last ? last.y + ROW : 0, last?.id);
-    });
-    wireAnswers(body);
+  // ---------------------------------------------------------------- the flow (Mercury OS: modules in a row)
+  // The steps are modules side by side, in running order. The one in focus is clear and takes its space's colour; the
+  // others sit in fog (Kiri). A "+" between two modules (or Tab) opens an empty module with the steps that fit there.
+  // When the engine answers, the modules that changed arrive one after another and the row glides to the one that waits.
+  const SPACE = k => K(k).space || 'hub';
+  const focusDefault = () => (ordered().find(n => n.state === 'waiting' || n.state === 'cost') || ordered().find(n => n.state === 'idle') || ordered().at(-1))?.id;
+  function insertAfter(afterId, kind) {
+    if (D.flow.nodes.length >= D.nodesMax) return status(`A space holds at most ${D.nodesMax} steps.`, true);
+    const at = node(afterId);
+    const n = { id: newId('n'), kind, x: at ? at.x : 0, y: at ? at.y + ROW / 2 : 0, state: 'idle', out: null, note: '' };
+    D.flow.nodes.push(n);
+    if (at) {
+      // a step put between two others takes the line between them
+      const outs = D.flow.edges.filter(e => e.from === at.id);
+      D.flow.edges = D.flow.edges.filter(e => e.from !== at.id);
+      D.flow.edges.push({ id: newId('e'), from: at.id, to: n.id });
+      for (const e of outs) D.flow.edges.push({ id: newId('e'), from: n.id, to: e.to });
+    }
+    S.focus = n.id; S.adding = null; S.arrive = [n.id];
+    layout(); render();
   }
+  // The steps that fit after a step: the next group of the usual order first, then the rest.
+  function fitting(afterId) {
+    const order = D.groups.map(([g]) => g), at = node(afterId);
+    const from = at ? Math.max(0, order.indexOf(K(at.kind).group)) : 0;
+    return Object.entries(D.catalog).filter(([, k]) => !k.start || !at)
+      .sort(([, a], [, b]) => ((order.indexOf(a.group) - from + order.length) % order.length || order.length) - ((order.indexOf(b.group) - from + order.length) % order.length || order.length));
+  }
+  function addModule(afterId) {
+    const list = fitting(afterId);
+    return `<article class="fl-mod adding" role="listitem" aria-label="Add a step">
+      <header class="fl-mod-head"><span class="fl-node-group">Add a step</span><button type="button" class="quiet" data-cancel-add>Close</button></header>
+      <h2>What comes next?<span>Pick one, or say it in the line below.</span></h2>
+      <div class="fl-suggest">${list.slice(0, 6).map(([key, k]) => `<button type="button" class="fl-sug" data-add="${key}" data-space="${k.space}"><i class="fl-dot" data-space="${k.space}"></i>${esc(k.label)}<small>${esc(k.sub)}</small></button>`).join('')}</div>
+      <details class="fl-more"><summary>Every step</summary><div class="fl-suggest">${list.slice(6).map(([key, k]) => `<button type="button" class="fl-sug" data-add="${key}"><i class="fl-dot" data-space="${k.space}"></i>${esc(k.label)}<small>${esc(k.sub)}</small></button>`).join('')}</div></details>
+    </article>`;
+  }
+  function module(n, i) {
+    const k = K(n.kind);
+    return `<article class="fl-mod ${n.state}${n.id === S.focus ? ' focus' : ''}${S.arrive?.includes(n.id) ? ' arrive' : ''}" data-id="${n.id}" data-space="${SPACE(n.kind)}"
+        role="listitem" tabindex="${n.id === S.focus ? 0 : -1}" aria-label="Step ${i + 1}: ${esc(k.label)}, ${STATE[n.state]?.[0] || ''}"${S.arrive?.includes(n.id) ? ` style="--i:${S.arrive.indexOf(n.id)}"` : ''}>
+      <header class="fl-mod-head"><span class="fl-node-group"><i class="fl-dot" data-space="${SPACE(n.kind)}"></i>${i + 1} · ${esc(GROUP[k.group] || '')}</span>${chip(n.state)}</header>
+      <h2>${esc(k.label)}<span>${esc(k.sub)}${k.usd ? ` · about ${k.usd.toFixed(2)} USD${k.once ? ' a day' : ' a piece'}` : ''}</span></h2>
+      <div class="fl-mod-body">${stepDetail(n, { inList: true })}</div>
+      <footer class="fl-mod-foot">${k.deep ? `<a href="${esc(k.deep)}">Open in Advanced</a>` : '<span></span>'}<button type="button" class="quiet" data-remove-id="${n.id}" aria-label="Remove ${esc(k.label)}">Remove</button></footer>
+    </article>`;
+  }
+  function renderFlow() {
+    body.className = 'fl-body flow';
+    if (!node(S.focus)) S.focus = focusDefault();
+    const steps = ordered();
+    body.dataset.space = node(S.focus) ? SPACE(node(S.focus).kind) : 'hub';
+    const kept = body.querySelector('#fl-track')?.scrollLeft || 0; // the row glides on from where it was
+    const plus = id => `<button type="button" class="fl-plus" data-after="${id}" aria-label="Add a step after ${esc(K(node(id).kind).label)}">+</button>`;
+    body.innerHTML = `<div class="fl-track" id="fl-track" role="list" aria-label="The steps, in order">
+        ${steps.map((n, i) => `${module(n, i)}${S.adding === n.id ? addModule(n.id) : plus(n.id)}`).join('')}
+        ${steps.length ? '' : addModule(null)}
+      </div>`;
+    S.arrive = null;
+    const track = body.querySelector('#fl-track');
+    track.scrollLeft = kept;
+    track.querySelectorAll('.fl-mod[data-id]').forEach(m => m.addEventListener('click', e => {
+      if (e.target.closest('button, a, input, textarea, label, select, summary')) return;
+      setFocus(m.dataset.id);
+    }));
+    track.querySelectorAll('[data-after]').forEach(b => b.addEventListener('click', () => { S.adding = b.dataset.after; S.focus = b.dataset.after; render(); }));
+    track.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => insertAfter(S.adding ?? ordered().at(-1)?.id, b.dataset.add)));
+    track.querySelector('[data-cancel-add]')?.addEventListener('click', () => { S.adding = null; render(); });
+    track.querySelectorAll('[data-remove-id]').forEach(b => b.addEventListener('click', () => { S.sel = b.dataset.removeId; S.focus = null; removeSelected(); }));
+    // a pinch (or ctrl + wheel) out on the row opens the overview, as in Mercury
+    track.addEventListener('wheel', e => { if (e.ctrlKey && e.deltaY > 4) { e.preventDefault(); S.view = 'canvas'; render(); } }, { passive: false });
+    wireAnswers(body);
+    requestAnimationFrame(() => (track.querySelector('.fl-mod.adding') || track.querySelector('.fl-mod.focus'))?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: SMOOTH() }));
+  }
+  const SMOOTH = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+  function setFocus(id) {
+    if (!node(id) || S.focus === id) return;
+    S.focus = id;
+    body.dataset.space = SPACE(node(id).kind);
+    body.querySelectorAll('.fl-mod[data-id]').forEach(m => { const on = m.dataset.id === id; m.classList.toggle('focus', on); m.tabIndex = on ? 0 : -1; });
+    const m = body.querySelector(`.fl-mod[data-id="${id}"]`);
+    m?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: SMOOTH() });
+    m?.focus({ preventScroll: true });
+    locusHints();
+  }
+  document.addEventListener('keydown', e => {
+    if (S.view !== 'flow' || e.target.closest('input, textarea, select')) return;
+    const steps = ordered(), i = steps.findIndex(n => n.id === S.focus);
+    if (e.key === 'ArrowRight' && i < steps.length - 1) { e.preventDefault(); setFocus(steps[i + 1].id); }
+    if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); setFocus(steps[i - 1].id); }
+    if (e.key === 'Tab' && !e.shiftKey && e.target.closest('.fl-mod.focus')) { e.preventDefault(); S.adding = S.focus; render(); }
+    if (e.key === 'Escape' && S.adding !== null) { S.adding = null; render(); }
+  });
+
+  // ---------------------------------------------------------------- the Locus: one line for every command
+  // Mercury's Locus: say what you want instead of finding the button. Plain words, read here: "pick 2", "yes", "no",
+  // "add boost", "start", "overview", "reset"; anything else on a step that waits is your own pick. ⌘K or / opens it.
+  const locus = document.createElement('form');
+  locus.className = 'fl-locus fl-locus-bar';
+  locus.innerHTML = `<label class="sr-only" for="fl-say">Tell Vetto</label><input id="fl-say" autocomplete="off" spellcheck="false" placeholder="Tell Vetto: pick 1, yes, add a step, start…">
+    <kbd aria-hidden="true">⌘K</kbd><div class="fl-hints" id="fl-hints"></div>`;
+  host.appendChild(locus);
+  const say = locus.querySelector('#fl-say');
+  function hints() {
+    const n = node(S.focus), out = [];
+    if (n?.state === 'waiting') (n.out?.items || []).slice(0, 4).forEach((it, i) => out.push([`pick ${i + 1}`, it.title]));
+    if (n?.state === 'cost') out.push(['yes', `spend about ${n.out.usd} USD`], ['no', 'stop here']);
+    if (D.flow.status === 'draft' && D.flow.nodes.length) out.push(['start', 'run the steps']);
+    out.push(['add ', 'a step after this one'], [S.view === 'flow' ? 'overview' : 'flow', S.view === 'flow' ? 'every step on a canvas' : 'the steps in a row']);
+    if (D.flow.status !== 'draft') out.push(['reset', 'back to the start']);
+    return out;
+  }
+  function locusHints() {
+    const q = say.value.trim().toLowerCase();
+    const list = hints().filter(([c]) => !q || c.startsWith(q) || q.startsWith(c.trim()));
+    const addQ = q.match(/^add\s+(.+)/)?.[1];
+    const steps = addQ ? Object.entries(D.catalog).filter(([, k]) => k.label.toLowerCase().includes(addQ)).slice(0, 4).map(([key, k]) => [`add ${k.label.toLowerCase()}`, k.sub, key]) : [];
+    locus.querySelector('#fl-hints').innerHTML = [...steps, ...list].slice(0, 6).map(([c, d]) => `<button type="button" class="fl-hint" data-say="${esc(c)}"><b>${esc(c)}</b>${esc(d)}</button>`).join('');
+    locus.querySelectorAll('[data-say]').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); say.value = b.dataset.say; if (!b.dataset.say.endsWith(' ')) run(); else locusHints(); }));
+  }
+  function run() {
+    const q = say.value.trim(), l = q.toLowerCase(), n = node(S.focus);
+    say.value = '';
+    if (!q) return;
+    const pick = l.match(/^(?:pick\s*)?(\d)$/);
+    if (pick && n?.state === 'waiting') return act('/answer', { node: n.id, pick: Number(pick[1]) - 1 });
+    if (/^(yes|da|go|ok)\b/.test(l) && n?.state === 'cost') return act('/answer', { node: n.id, yes: true });
+    if (/^(no|nu|stop)\b/.test(l) && n?.state === 'cost') return act('/answer', { node: n.id, yes: false });
+    if (/^(start|run|pornește)$/.test(l)) return host.querySelector('#fl-start').click();
+    if (/^(overview|canvas)$/.test(l)) { S.view = 'canvas'; return render(); }
+    if (/^(flow|row)$/.test(l)) { S.view = 'flow'; return render(); }
+    if (/^reset$/.test(l)) return act('/reset');
+    const add = l.match(/^add\s+(.+)/)?.[1];
+    if (add) {
+      const hit = Object.entries(D.catalog).find(([, k]) => k.label.toLowerCase() === add) || Object.entries(D.catalog).find(([, k]) => k.label.toLowerCase().includes(add));
+      if (hit) { S.view = 'flow'; return insertAfter(S.focus || ordered().at(-1)?.id, hit[0]); }
+      return status(`No step called “${add}”. Try: add boost, add brand check.`, true);
+    }
+    if (n?.state === 'waiting' && n.kind !== 'pick_approve') return act('/answer', { node: n.id, own: q });
+    status('Vetto did not get that. Try: pick 1, yes, add boost, start.', true);
+  }
+  locus.addEventListener('submit', e => { e.preventDefault(); run(); });
+  say.addEventListener('input', locusHints);
+  say.addEventListener('focus', () => { locus.classList.add('open'); locusHints(); });
+  say.addEventListener('blur', () => locus.classList.remove('open'));
+  document.addEventListener('keydown', e => {
+    if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') || (e.key === '/' && !e.target.closest('input, textarea, select'))) { e.preventDefault(); say.focus(); }
+    if (e.key === 'Escape' && document.activeElement === say) say.blur();
+  });
 
   // ---------------------------------------------------------------- the canvas
   let canvas, world, edgesSvg, mini;
@@ -402,10 +568,11 @@
     start.textContent = D.flow.status === 'waiting' ? 'Waits for you' : D.flow.status === 'done' ? 'Done' : 'Start';
     start.disabled = running || D.flow.status === 'done' || !D.flow.nodes.length;
     host.querySelector('#fl-reset').hidden = D.flow.status === 'draft';
-    if (S.view === 'list') renderList(); else renderCanvas();
+    host.dataset.view = S.view;
+    if (S.view === 'flow') renderFlow(); else renderCanvas();
+    locusHints();
     // the first step that waits for a person comes into view, and is the chosen one on the canvas
     const waiting = ordered().find(n => n.state === 'waiting' || n.state === 'cost');
-    if (waiting && S.view === 'list') requestAnimationFrame(() => host.querySelector(`#step-${waiting.id}`)?.scrollIntoView({ block: 'center' }));
     if (waiting && S.view === 'canvas' && S.sel !== waiting.id) { select(waiting.id); center(waiting); }
   }
   render();

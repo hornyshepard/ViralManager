@@ -60,6 +60,11 @@ test('a flow runs to the first pick, emails, goes on after the pick, stops for m
   assert.equal(g.nodes[1].state, 'done');
   assert.equal(g.nodes[1].out.items[0].title, 'Nobody can decide what to eat', 'research reads Feelings');
   assert.equal(flows.sent[0].flow, f.id, 'the person is emailed');
+  flows.setRules(f.id, { email: false });
+  const quiet = flows.sent.length;
+  flows.notify(flows.get(f.id), [g.nodes[2]], 2);
+  assert.equal(flows.sent.length, quiet, 'a space whose rules say no email sends none');
+  flows.setRules(f.id, { email: true });
 
   const pain = g.nodes.find(n => n.kind === 'pick_pain');
   assert.equal(pain.out.items[0].title, 'Nobody can decide what to eat', 'the pick offers what research found');
@@ -89,8 +94,16 @@ test('the light pages: the three ways in, a flow from chat, from scratch, and th
 
   const home = await (await get('/light')).text();
   assert.match(home, /What do you want to make\?/);
-  assert.match(home, /Start from scratch/);
-  assert.match(home, /href="\/"[^>]*><b>Advanced/);
+  assert.match(home, /id="fl-locus"/, 'the Locus');
+  assert.match(home, /<small>From scratch<\/small>/);
+  assert.match(home, /href="\/"><small>Advanced<\/small>/);
+  assert.match(home, /Your spaces/, 'the Timeline');
+
+  const read = await (await get('/flows/api/read?ask=2%20carousels%20and%20boost%20it')).json();
+  assert.equal(read.ok, true);
+  assert.equal(read.picks, 3);
+  assert.equal(read.usd, 5.3, '2 carousels × 0.15 + 5 a day for the boost');
+  assert.ok(read.steps.some(st => st.kind === 'make_carousel'));
 
   let r = await post('/flows/chat', { ask: 'three carousels about splitting the bill' });
   assert.equal(r.status, 302);
@@ -111,4 +124,7 @@ test('the light pages: the three ways in, a flow from chat, from scratch, and th
   assert.equal(j.ok, false);
   assert.match(j.error, /does not wait/);
   assert.equal((await get('/flows/api/99999')).status, 404);
+
+  j = await postJson(`/flows/api/${scratch}/rules`, { email: false });
+  assert.equal(j.flow.rules.email, false, 'the rules of a space: no email');
 });

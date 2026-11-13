@@ -1,7 +1,8 @@
 // Vetto light (lib/flows.js, 13 Nov 2026, prototype): the light way in, next to the deep app.
-// - /light: three ways in: Chat (say what you want), From scratch (an empty canvas), Advanced (the app as it is);
-//   below them, the flows made so far.
-// - /flows/:id: one flow, drawn by public/flows.js as a canvas (drag steps, join them) or as a list (the phone); it
+// - /light: after Mercury OS: one line to say what you want (the Locus), ready starts (blueprints, From scratch,
+//   Advanced = the app as it is), and the spaces made so far on a Timeline.
+// - /flows/:id: one space, drawn by public/flows.js as a Flow (its steps as modules in a row, the one in focus clear,
+//   the rest in fog) or as an Overview (the canvas: drag steps, join them); it
 //   saves through /flows/api/:id…, runs step by step and stops where a person picks or money would be spent.
 // The light pages wear no menu and no top bar of the deep app (page(…, { start: true })): their own thin bar instead.
 import fs from 'node:fs';
@@ -21,7 +22,7 @@ const STATUS = { draft: ['Draft', ''], running: ['Running', 'tint'], waiting: ['
 const bar = here => html`<header class="fl-bar">
   <a class="fl-mark" href="/light" aria-label="Vetto light, home"><span class="lockup">vetto</span><span class="fl-mode">light</span></a>
   <nav class="fl-bar-links" aria-label="Vetto light">
-    <a href="/light" ${here === 'home' ? raw('aria-current="page"') : ''}>Flows</a>
+    <a href="/light#fl-tl-h" ${here === 'home' ? raw('aria-current="page"') : ''}>Spaces</a>
     <a class="button quiet" href="/" title="The full Vetto, as it is today">Advanced</a>
   </nav></header>`;
 const lightPage = (req, title, body, { script = false } = {}) => page(req, title, html`${assets(script)}<div class="fl-shell">${bar(req.path === '/light' ? 'home' : '')}<main id="main" tabindex="-1">${body}</main></div>`, { start: true });
@@ -30,34 +31,55 @@ const statusChip = s => { const [label, tone] = STATUS[s] || STATUS.draft; retur
 const msg = req => (req.query.err ? html`<p class="fl-flash bad" role="alert">${String(req.query.err)}</p>` : '');
 
 // ---------------------------------------------------------------- /light
+// Mercury OS (Jason Yuan, 2019) as the model (Dumitru, 13 Nov 2026): one line to say what you want (the Locus), and the
+// spaces made so far on a Timeline. Saying it makes a space named after it; inside, the steps are modules in a row.
+// Blueprints: ready asks, for a first try.
+const BLUEPRINTS = [
+  ['3 TikToks from what our audience feels', 'From a feeling'],
+  ['A campaign from the post that worked, with ads', 'Campaign'],
+  ['Every week, 3 carousels from the trends we saved', 'Every week'],
+];
+const dayOf = at => {
+  const d = new Date(`${String(at).replace(' ', 'T')}Z`), today = new Date();
+  const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 864e5);
+  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+};
+// A space on the Timeline: its name, and its steps as a strip of dots in their spaces' colours (done ones filled).
+const strip = f => html`<span class="fl-strip" aria-hidden="true">${f.nodes.slice(0, 16).map(n => html`<i class="fl-dot ${n.state}" data-space="${flows.kindOf(n.kind)?.space || 'hub'}"></i>`)}</span>`;
+
 flowsRouter.get('/light', requireUser, (req, res) => {
   const list = flows.list();
+  const days = [];
+  for (const f of list) { const d = dayOf(f.updated_at); (days.at(-1)?.[0] === d ? days.at(-1)[1] : days[days.push([d, []]) - 1][1]).push(f); }
   res.send(lightPage(req, 'Vetto light', html`
-    <section class="fl-hero">
+    <section class="fl-home">
       <h1>What do you want to make?</h1>
-      <p class="fl-lead">Say it in a sentence. Vetto draws the steps, runs them one by one, and emails you when a step needs your pick.</p>
-      <form method="post" action="/flows/chat" class="fl-ask">
+      <form method="post" action="/flows/chat" class="fl-locus" id="fl-locus" role="search">
         <label class="sr-only" for="fl-ask">What you want</label>
-        <textarea id="fl-ask" name="ask" rows="3" maxlength="${flows.ASK_MAX}" required
-          placeholder="3 TikToks about ordering food with friends, for the FeedMe account"></textarea>
-        <button class="primary">Draw the flow</button>
+        <input id="fl-ask" name="ask" maxlength="${flows.ASK_MAX}" required autocomplete="off" spellcheck="false"
+          placeholder="3 TikToks about ordering food with friends" aria-describedby="fl-read">
+        <kbd aria-hidden="true">⌘K</kbd>
+        <button class="primary">Make it</button>
       </form>
+      <div class="fl-read" id="fl-read" aria-live="polite"></div>
       ${msg(req)}
+      <nav class="fl-blueprints" aria-label="Start from">
+        ${BLUEPRINTS.map(([ask, label]) => html`<form method="post" action="/flows/chat"><input type="hidden" name="ask" value="${ask}"><button class="fl-bp"><small>${label}</small>${ask}</button></form>`)}
+        <form method="post" action="/flows/new"><button class="fl-bp"><small>From scratch</small>An empty space: add the steps yourself</button></form>
+        <a class="fl-bp" href="/"><small>Advanced</small>The full Vetto, every space and setting</a>
+      </nav>
     </section>
-    <section class="fl-doors" aria-label="Other ways in">
-      <form method="post" action="/flows/new" class="fl-door">
-        <button><b>Start from scratch</b><span>An empty canvas. Drag the steps you want and join them.</span></button>
-      </form>
-      <a class="fl-door" href="/"><b>Advanced</b><span>The full Vetto, as it is today: every space, every setting.</span></a>
+    <section class="fl-timeline" aria-labelledby="fl-tl-h">
+      <h2 id="fl-tl-h">Your spaces</h2>
+      ${days.length ? days.map(([d, fs]) => html`<h3>${d}</h3><ul>${fs.map(f => html`<li><a href="/flows/${f.id}" class="fl-space-row">
+          <b>${f.name}</b>${strip(f)}<span class="fl-meta">${f.nodes.length} steps · ${localTime(f.updated_at)}</span>${statusChip(f.status)}</a></li>`)}</ul>`)
+      : html`<p class="fl-meta">Nothing yet. Say what you want above, or pick a start.</p>`}
     </section>
-    <section class="fl-list" aria-labelledby="fl-list-h">
-      <h2 id="fl-list-h">Your flows</h2>
-      ${list.length ? html`<ul>${list.map(f => html`<li><a href="/flows/${f.id}"><b>${f.name}</b>
-          <span class="fl-meta">${f.origin === 'chat' ? 'From chat' : 'From scratch'} · ${f.nodes.length} steps · ${localTime(f.updated_at)}</span>
-          ${statusChip(f.status)}</a></li>`)}</ul>`
-      : html`<p class="fl-meta">None yet. Ask above, or start from scratch.</p>`}
-    </section>`));
+    <script src="/static/flows.js?v=${version('flows.js')}" defer></script>`));
 });
+
+// What Vetto understood, while the person types (no paid call: plain words, lib/flows.js preview).
+flowsRouter.get('/flows/api/read', requireUser, (req, res) => res.json({ ok: true, ...flows.preview(String(req.query.ask || '').slice(0, flows.ASK_MAX)) }));
 
 flowsRouter.get('/flows', requireUser, (req, res) => res.redirect('/light'));
 
@@ -70,7 +92,7 @@ flowsRouter.post('/flows/chat', requireUser, (req, res) => {
 
 flowsRouter.post('/flows/new', requireUser, (req, res) => {
   const f = flows.create({ origin: 'scratch', userId: req.user.id });
-  res.redirect(`/flows/${f.id}?view=canvas`);
+  res.redirect(`/flows/${f.id}`);
 });
 
 flowsRouter.post('/flows/:id/delete', requireUser, numeric, (req, res) => {
@@ -81,7 +103,7 @@ flowsRouter.post('/flows/:id/delete', requireUser, numeric, (req, res) => {
 // ---------------------------------------------------------------- /flows/:id
 // What the page's script reads: the flow, the steps it may add, and who was emailed.
 const clientData = f => ({
-  flow: { id: f.id, name: f.name, ask: f.ask, origin: f.origin, status: f.status, nodes: f.nodes, edges: f.edges },
+  flow: { id: f.id, name: f.name, ask: f.ask, origin: f.origin, status: f.status, nodes: f.nodes, edges: f.edges, rules: f.rules },
   catalog: flows.CATALOG, groups: flows.GROUPS, nodesMax: flows.NODES_MAX,
   emailed: flows.sent.filter(m => m.flow === f.id).slice(0, 1).map(m => ({ to: m.to ? 'you' : null, at: m.at }))[0] || null,
 });
@@ -91,7 +113,7 @@ flowsRouter.get('/flows/:id', requireUser, numeric, (req, res, next) => {
   if (!f) return next();
   const data = JSON.stringify(clientData(f)).replace(/</g, '\\u003c');
   res.send(lightPage(req, f.name, html`
-    <div id="fl" data-view="${['canvas', 'list'].includes(req.query.view) ? req.query.view : ''}">
+    <div id="fl" data-view="${['canvas', 'flow'].includes(req.query.view) ? req.query.view : ''}">
       <noscript><p>This page needs JavaScript. Turn it on in the browser and reload.</p>
         <ol>${f.nodes.map(n => html`<li>${flows.kindOf(n.kind).label} · ${n.state}</li>`)}</ol></noscript>
     </div>
@@ -118,3 +140,4 @@ flowsRouter.post('/flows/api/:id/answer', requireUser, numeric, api(req => {
   return flows.answer(req.params.id, b.node, { pick: b.pick ?? null, own: b.own || '', yes: b.yes ?? null }, { userId: req.user.id });
 }));
 flowsRouter.post('/flows/api/:id/reset', requireUser, numeric, api(req => flows.reset(req.params.id)));
+flowsRouter.post('/flows/api/:id/rules', requireUser, numeric, api(req => flows.setRules(req.params.id, req.body || {})));

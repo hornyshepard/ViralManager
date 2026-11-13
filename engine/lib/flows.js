@@ -12,7 +12,7 @@
 // Prototype honesty: the steps do not call Claude or a paid model yet. Research reads what Vetto already has (Feelings,
 // saves, the ads library) or says it has nothing; the other steps write a draft from the flow's own words; a paid step
 // stops at its cost and, after the yes, points to the place in the deep app where the piece is made today.
-import { db, one, all, run, json } from './db.js';
+import { db, one, all, run, json, addColumn } from './db.js';
 import { send } from './mail.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS flows (
@@ -21,6 +21,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS flows (
   created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT,
   brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id)
 )`);
+
+// A space's rules (Mercury OS: nothing reaches you inside a space unless its rules say so). email: Vetto emails the
+// person when a step waits for them (on by default).
+addColumn('flows', 'rules', "TEXT NOT NULL DEFAULT '{}'");
+export const RULE_DEFAULTS = { email: true };
 
 export const NAME_MAX = 80;
 export const ASK_MAX = 600;
@@ -112,9 +117,27 @@ export function nameFor(ask) {
 }
 
 // ---------------------------------------------------------------- reading and writing
-const out = f => f && { ...f, nodes: json(f.nodes, []), edges: json(f.edges, []) };
+const out = f => f && { ...f, nodes: json(f.nodes, []), edges: json(f.edges, []), rules: { ...RULE_DEFAULTS, ...json(f.rules, {}) } };
 export const get = id => out(one('SELECT * FROM flows WHERE id = ? AND deleted_at IS NULL', Number(id)));
 export const list = () => all('SELECT * FROM flows WHERE deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 50').map(out);
+
+// What Vetto understood from an ask, before anything is made: the steps it would draw, how many times it would stop
+// for a pick, and what the paid steps would cost. Plain words only, nothing is called.
+export function preview(ask) {
+  const a = readAsk(ask);
+  const kinds = stepsFor(ask);
+  const usd = kinds.reduce((s, k) => s + (CATALOG[k].usd ? CATALOG[k].usd * (CATALOG[k].once ? 1 : a.count) : 0), 0);
+  return { name: nameFor(ask), count: a.count, steps: kinds.map(k => ({ kind: k, label: CATALOG[k].label, space: CATALOG[k].space })),
+    picks: kinds.filter(k => CATALOG[k].pick).length, usd: Math.round(usd * 100) / 100 };
+}
+
+export function setRules(id, rules) {
+  const f = get(id);
+  if (!f) throw new Error('That flow is gone.');
+  const next = { ...f.rules, ...(typeof rules?.email === 'boolean' ? { email: rules.email } : {}) };
+  run('UPDATE flows SET rules = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(next), f.id);
+  return get(f.id);
+}
 
 export function create({ name, ask = '', origin = 'scratch', userId = null }) {
   const graph = origin === 'chat' ? chain(stepsFor(ask)) : chain(['start_chat']);
@@ -310,6 +333,7 @@ export function reset(id) {
 // ---------------------------------------------------------------- the email when a step waits
 export const sent = []; // the last emails, for the page's "Emailed" line and the tests
 export function notify(f, steps, userId) {
+  if (f.rules?.email === false) return; // the space's rules say: no email
   const u = userId ? one('SELECT name, email FROM users WHERE id = ?', userId) : null;
   const base = process.env.PUBLIC_BASE_URL || '';
   const lines = steps.map(n => `- ${kindOf(n.kind).label}${n.state === 'cost' ? ` (about ${n.out.usd} USD, needs your yes)` : ''}`);
