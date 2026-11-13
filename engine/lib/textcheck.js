@@ -184,8 +184,8 @@ export function precedents() {
   const made = hasTable('productions');
   const manual = hasTable('manual_posts');
   const linked = made && all('PRAGMA table_info(productions)').some(c => c.name === 'tiktok_video_id');
-  const where = [linked && 'p.tiktok_video_id IS NOT NULL', manual && 'EXISTS (SELECT 1 FROM manual_posts m WHERE m.production_id = p.id)'].filter(Boolean);
-  let rows = where.length ? all(`SELECT p.*, (SELECT MAX(s.views) FROM metric_snapshots s WHERE s.production_id = p.id) AS best_views FROM productions p
+  const where = [linked && 'p.tiktok_video_id IS NOT NULL', manual && 'EXISTS (SELECT 1 FROM manual_posts m WHERE m.production_id = p.id AND m.brand_id = p.brand_id)'].filter(Boolean);
+  let rows = where.length ? all(`SELECT p.*, (SELECT MAX(s.views) FROM metric_snapshots s WHERE s.production_id = p.id AND s.brand_id = p.brand_id) AS best_views FROM productions p
     WHERE p.brand_id = ? AND (${where.join(' OR ')})`, B()) : [];
   let basis = 'posted';
   if (!rows.length) { rows = made ? all(`SELECT * FROM productions WHERE brand_id = ? AND status = 'done'`, B()) : []; basis = 'finished'; }

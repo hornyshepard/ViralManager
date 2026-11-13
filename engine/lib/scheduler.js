@@ -25,8 +25,8 @@ const KEEP_BACKUPS = 14;
 export async function pullAllMetrics() {
   const { pullSprint } = await import('../routes/sprints.js');
   const posted = await import('./posted.js');
-  const sprints = all(`SELECT DISTINCT s.id FROM sprints s JOIN variants v ON v.sprint_id = s.id
-                       WHERE s.status IN ('live', 'review') AND v.tiktok_video_id IS NOT NULL`);
+  const sprints = all(`SELECT DISTINCT s.id FROM sprints s JOIN variants v ON v.sprint_id = s.id AND v.brand_id = s.brand_id
+                       WHERE s.brand_id = ? AND s.status IN ('live', 'review') AND v.tiktok_video_id IS NOT NULL`, B());
   let n = 0;
   const errors = [];
   const step = async f => { try { n += await f(); } catch (e) { n += e.saved || 0; errors.push(e.message); } };

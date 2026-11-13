@@ -158,7 +158,7 @@ for (const t of ['concepts', 'campaign_lines']) for (const c of ['anchor', 'anch
           id INTEGER PRIMARY KEY, variant_id INTEGER REFERENCES variants(id), production_id INTEGER, source TEXT NOT NULL,
           impressions INTEGER, views INTEGER, views_2s INTEGER, likes INTEGER, comments INTEGER, shares INTEGER,
           saves INTEGER, clicks INTEGER, results INTEGER, spend REAL, taken_at TEXT DEFAULT CURRENT_TIMESTAMP);
-        INSERT INTO metric_snapshots_new (${keep}) SELECT ${keep} FROM metric_snapshots;
+        INSERT INTO metric_snapshots_new (${keep}) SELECT ${keep} FROM metric_snapshots /* every brand */;
         DROP TABLE metric_snapshots;
         ALTER TABLE metric_snapshots_new RENAME TO metric_snapshots;
         COMMIT;`);

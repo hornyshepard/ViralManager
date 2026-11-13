@@ -3,6 +3,7 @@
 // the machine and nothing is paid. It checks that everything is created paused and read back, that only the admin's own
 // login creates and turns on, that turning on needs the ticked ceiling, that the same plan is not sent twice, and that a
 // failed step deletes the half-made campaign.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

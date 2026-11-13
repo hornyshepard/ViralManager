@@ -2,6 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
 import { one, all, run, today } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
 import { verifyLogin, sharedPasswordOn, setSession, requireUser, openSession, logout, revokeAllSessions, getPending, setPending, clearPending,
   signedOut, accessUser, normEmail, okEmail, issueCode, checkCode, RESEND_MS, sessionCookie } from '../lib/auth.js';
@@ -309,7 +310,7 @@ function sinceText(then, now) {
   return `Since ${then.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}`;
 }
 // A post is measured once it has numbers: a snapshot of a piece's post or of a sprint variant, typed or pulled.
-const postsMeasured = () => one(`SELECT COUNT(DISTINCT COALESCE('p' || production_id, 'v' || variant_id)) AS n FROM metric_snapshots`).n;
+const postsMeasured = () => one(`SELECT COUNT(DISTINCT COALESCE('p' || production_id, 'v' || variant_id)) AS n FROM metric_snapshots WHERE brand_id = ?`, B()).n;
 // One chip of the sentence: the space's drawing and its words, a link into that space.
 const chip = (space, href, words) => html`<a class="hw-chip" href="${href}" data-space="${space}"><img src="/static/brand/spaces/${space}.svg" alt="" width="24" height="24"><span>${words}</span></a>`;
 const counted = (n, word, words, none) => (n === 0 ? none : n === 1 ? `1 ${word}` : `${fmt(n)} ${words}`);

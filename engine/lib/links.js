@@ -7,6 +7,7 @@
 //   - ct_downloads: what App Store Connect says per code for a period (typed, or read from its Campaigns CSV).
 // A code is the whole ct value: lower case letters, digits and "_", at most 30 characters (Gowtham's limit).
 import { db, one, all, run, today, tx } from './db.js';
+import { B } from './brand-context.js';
 import { parseCount } from './platforms.js';
 import './social-accounts.js';
 
@@ -40,36 +41,37 @@ export function targetOf(link) {
   return t ? t.replaceAll('{code}', encodeURIComponent(link.code)) : null;
 }
 
-export const get = id => one('SELECT * FROM tracked_links WHERE id = ?', Number(id)) || null;
-export const byCode = code => one('SELECT * FROM tracked_links WHERE code = ? AND archived_at IS NULL', cleanCode(code)) || null;
+export const get = id => one('SELECT * FROM tracked_links WHERE id = ? AND brand_id = ?', Number(id), B()) || null;
+export const byCode = code => one('SELECT * FROM tracked_links WHERE code = ? AND brand_id = ? AND archived_at IS NULL', cleanCode(code), B()) || null;
 
 export function add({ code, label, account_id, kind, target } = {}, userId = null) {
   const c = checkCode(cleanCode(code));
-  if (one('SELECT 1 FROM tracked_links WHERE code = ?', c)) throw new Error(`${c} is already a link. Pick another code.`);
+  // the code is the public address /go/<code>, unique across brands: taken in any brand is taken
+  if (one('SELECT 1 FROM tracked_links WHERE code = ? /* every brand */', c)) throw new Error(`${c} is already a link. Pick another code.`);
   const t = String(target ?? '').trim();
   if (t && !/^https:\/\/[^\s]+$/.test(t)) throw new Error('The address it sends to starts with https:// and has no spaces.');
   const acc = Number(account_id) || null;
-  if (acc && !one('SELECT 1 FROM social_accounts WHERE id = ?', acc)) throw new Error('That account is not in Vetto.');
+  if (acc && !one('SELECT 1 FROM social_accounts WHERE id = ? AND brand_id = ?', acc, B())) throw new Error('That account is not in Vetto.');
   const k = KINDS[kind] ? kind : 'other';
-  const id = Number(run(`INSERT INTO tracked_links (code, label, account_id, kind, target, created_by) VALUES (?, ?, ?, ?, ?, ?)`,
-    c, String(label ?? '').trim().slice(0, 80) || null, acc, k, t || null, userId).lastInsertRowid);
+  const id = Number(run(`INSERT INTO tracked_links (brand_id, code, label, account_id, kind, target, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    B(), c, String(label ?? '').trim().slice(0, 80) || null, acc, k, t || null, userId).lastInsertRowid);
   return get(id);
 }
 
 // Archived links stop sending people on (the address answers "not found"); their clicks stay.
-export const archive = id => run('UPDATE tracked_links SET archived_at = CURRENT_TIMESTAMP WHERE id = ? AND archived_at IS NULL', Number(id)).changes > 0;
+export const archive = id => run('UPDATE tracked_links SET archived_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ? AND archived_at IS NULL', Number(id), B()).changes > 0;
 
 // The bio link of every account that has none yet: tt_<account's ct>_bio (the account's ct is set on Accounts, e.g.
 // fmpt2), else tt_<handle>_bio cut to fit. Returns the links made.
 export function makeBioLinks(userId = null) {
   const made = [];
-  const accounts = all(`SELECT * FROM social_accounts WHERE archived_at IS NULL AND platform = 'tiktok' ORDER BY position IS NULL, position, id`);
+  const accounts = all(`SELECT * FROM social_accounts WHERE brand_id = ? AND archived_at IS NULL AND platform = 'tiktok' ORDER BY position IS NULL, position, id`, B());
   for (const a of accounts) {
-    if (one(`SELECT 1 FROM tracked_links WHERE account_id = ? AND kind = 'bio' AND archived_at IS NULL`, a.id)) continue;
+    if (one(`SELECT 1 FROM tracked_links WHERE account_id = ? AND brand_id = ? AND kind = 'bio' AND archived_at IS NULL`, a.id, B())) continue;
     const base = cleanCode(a.ct || a.handle || a.name).replace(/[^a-z0-9_]/g, '').slice(0, 30 - 'tt__bio'.length);
     if (!base) continue;
     const code = `tt_${base}_bio`;
-    if (one('SELECT 1 FROM tracked_links WHERE code = ?', code)) continue;
+    if (one('SELECT 1 FROM tracked_links WHERE code = ? /* every brand */', code)) continue; // a public address: taken in any brand
     made.push(add({ code, label: `${a.name}, link in bio`, account_id: a.id, kind: 'bio' }, userId));
   }
   return made;
@@ -103,27 +105,27 @@ const daysAgo = (n, now) => { const d = new Date(now); d.setDate(d.getDate() - n
 export function list({ now = new Date(), archived = false } = {}) {
   const from = daysAgo(6, now), prev = daysAgo(13, now);
   return all(`SELECT l.*, s.name AS account_name,
-      (SELECT COUNT(*) FROM link_clicks c WHERE c.link_id = l.id AND c.day >= ?) AS clicks7,
-      (SELECT COUNT(*) FROM link_clicks c WHERE c.link_id = l.id AND c.day >= ? AND c.day < ?) AS clicksPrev,
-      (SELECT COUNT(*) FROM link_clicks c WHERE c.link_id = l.id) AS clicks,
-      (SELECT MAX(day) FROM link_clicks c WHERE c.link_id = l.id) AS lastClick
-    FROM tracked_links l LEFT JOIN social_accounts s ON s.id = l.account_id
-    WHERE ${archived ? 'l.archived_at IS NOT NULL' : 'l.archived_at IS NULL'}
-    ORDER BY l.kind = 'bio' DESC, s.position IS NULL, s.position, l.code`, from, prev, from)
+      (SELECT COUNT(*) FROM link_clicks c WHERE c.link_id = l.id AND c.brand_id = l.brand_id AND c.day >= ?) AS clicks7,
+      (SELECT COUNT(*) FROM link_clicks c WHERE c.link_id = l.id AND c.brand_id = l.brand_id AND c.day >= ? AND c.day < ?) AS clicksPrev,
+      (SELECT COUNT(*) FROM link_clicks c WHERE c.link_id = l.id AND c.brand_id = l.brand_id) AS clicks,
+      (SELECT MAX(day) FROM link_clicks c WHERE c.link_id = l.id AND c.brand_id = l.brand_id) AS lastClick
+    FROM tracked_links l LEFT JOIN social_accounts s ON s.id = l.account_id AND s.brand_id = l.brand_id
+    WHERE l.brand_id = ? AND ${archived ? 'l.archived_at IS NOT NULL' : 'l.archived_at IS NULL'}
+    ORDER BY l.kind = 'bio' DESC, s.position IS NULL, s.position, l.code`, from, prev, from, B())
     .map(l => ({ ...l, downloads: latestDownloads(l.code) }));
 }
 
 // Clicks per day over the last `days` days, all links together: [[day, n], …], oldest first.
 export function clicksByDay({ days = 14, now = new Date() } = {}) {
-  const rows = Object.fromEntries(all('SELECT day, COUNT(*) AS n FROM link_clicks WHERE day >= ? GROUP BY day', daysAgo(days - 1, now)).map(r => [r.day, r.n]));
+  const rows = Object.fromEntries(all('SELECT day, COUNT(*) AS n FROM link_clicks WHERE brand_id = ? AND day >= ? GROUP BY day', B(), daysAgo(days - 1, now)).map(r => [r.day, r.n]));
   return Array.from({ length: days }, (_, i) => { const d = daysAgo(days - 1 - i, now); return [d, rows[d] || 0]; });
 }
 
 // ---------------------------------------------------------------- downloads per code (App Store Connect, Campaigns)
-export const latestDownloads = code => one(`SELECT * FROM ct_downloads WHERE code = ? ORDER BY until_day DESC, from_day DESC LIMIT 1`, code) || null;
+export const latestDownloads = code => one(`SELECT * FROM ct_downloads WHERE code = ? AND brand_id = ? ORDER BY until_day DESC, from_day DESC LIMIT 1`, code, B()) || null;
 export const periods = (n = 12) => all(`SELECT from_day, until_day, COUNT(*) AS codes, SUM(downloads) AS downloads, MAX(entered_at) AS entered_at
-  FROM ct_downloads GROUP BY from_day, until_day ORDER BY until_day DESC, from_day DESC LIMIT ?`, n);
-export const ofPeriod = (from, until) => all('SELECT * FROM ct_downloads WHERE from_day = ? AND until_day = ? ORDER BY downloads DESC, code', from, until);
+  FROM ct_downloads WHERE brand_id = ? GROUP BY from_day, until_day ORDER BY until_day DESC, from_day DESC LIMIT ?`, B(), n);
+export const ofPeriod = (from, until) => all('SELECT * FROM ct_downloads WHERE from_day = ? AND until_day = ? AND brand_id = ? ORDER BY downloads DESC, code', from, until, B());
 
 function countOf(v, label) {
   if (v === undefined || v === null || String(v).trim() === '') return null;
@@ -151,17 +153,17 @@ export function saveDownloads({ from, until, rows = [], source = 'asc' } = {}, u
   let replaced = 0;
   tx(() => {
     for (const r of clean) {
-      if (one('SELECT 1 FROM ct_downloads WHERE code = ? AND from_day = ? AND until_day = ?', r.code, from, until)) replaced++;
-      run(`INSERT INTO ct_downloads (code, from_day, until_day, impressions, page_views, downloads, source, entered_by, entered_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+      if (one('SELECT 1 FROM ct_downloads WHERE code = ? AND from_day = ? AND until_day = ? AND brand_id = ?', r.code, from, until, B())) replaced++;
+      run(`INSERT INTO ct_downloads (brand_id, code, from_day, until_day, impressions, page_views, downloads, source, entered_by, entered_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT (brand_id, code, from_day, until_day) DO UPDATE SET impressions = excluded.impressions, page_views = excluded.page_views,
           downloads = excluded.downloads, source = excluded.source, entered_by = excluded.entered_by, entered_at = excluded.entered_at`,
-      r.code, from, until, r.impressions, r.page_views, r.downloads, source === 'csv' ? 'csv' : 'asc', userId);
+      B(), r.code, from, until, r.impressions, r.page_views, r.downloads, source === 'csv' ? 'csv' : 'asc', userId);
     }
   });
   return { saved: clean.length, replaced };
 }
-export const removePeriod = (from, until) => run('DELETE FROM ct_downloads WHERE from_day = ? AND until_day = ?', String(from), String(until)).changes;
+export const removePeriod = (from, until) => run('DELETE FROM ct_downloads WHERE from_day = ? AND until_day = ? AND brand_id = ?', String(from), String(until), B()).changes;
 
 // App Store Connect's Campaigns table, exported as CSV (or copied as tab-separated text): one row per campaign token,
 // with columns such as "Campaign", "Impressions", "Product Page Views", "First-Time Downloads" or "Total Downloads".

@@ -56,10 +56,10 @@ function briefOf(c, s, mascot) {
 // A shot list for one concept. The last draft for it is rewritten while nothing was made from it yet.
 // The length is the one asked for, else the concept's script length, else 10 s.
 export function develop(conceptId, { mascot = false, duration = null, userId = null, branding = null, endClip } = {}) {
-  const c = one('SELECT * FROM concepts WHERE id = ?', Number(conceptId));
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(conceptId), B());
   if (!c) throw new Error('This concept does not exist.');
   if (!canProduce(c)) throw new Error('A video is made once the concept passes Gate 1.');
-  const s = one('SELECT * FROM sprints WHERE id = ?', c.sprint_id);
+  const s = one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', c.sprint_id, B());
   const d = [duration, json(c.script, null)?.duration].map(Number).find(x => claude.SCRIPT_DURATIONS.includes(x)) || 10;
   const m = mascot === true ? 1 : 0;
   const level = claude.brandingOf(branding);
@@ -98,9 +98,9 @@ ${sc.beats.map(b => `  ${b.start}-${b.end} s · on screen: "${b.text}"`).join('\
 export async function writeScript(id) {
   const p = production.get(id);
   try {
-    const c = p?.concept_id ? one('SELECT * FROM concepts WHERE id = ?', p.concept_id) : null;
+    const c = p?.concept_id ? one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', p.concept_id, B()) : null;
     if (!c) throw new Error('The concept of this production was deleted.');
-    const s = one('SELECT * FROM sprints WHERE id = ?', c.sprint_id);
+    const s = one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', c.sprint_id, B());
     const concept = { hook: c.hook, angle: c.angle, angle_type: c.angle_type, hook_type: c.hook_type, awareness_stage: c.awareness_stage,
       mechanism: c.mechanism, format: c.format, codes_used: codesFor(c.codes_used, Boolean(p.mascot)) };
     const kbNotes = await kb.inspiration('script', [c.hook, c.angle, c.mechanism, c.format, s?.core_message].join(' '));
@@ -150,12 +150,12 @@ const rowsFor = conceptId => all(`${FAMILY} SELECT p.* FROM fam JOIN productions
 
 // The same shape as a Radar save's unit, with the concept and its sprint in place of the original and its adaptations.
 export function conceptUnit(conceptId) {
-  const c = one('SELECT * FROM concepts WHERE id = ?', Number(conceptId));
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(conceptId), B());
   if (!c) return null;
   const rows = rowsFor(c.id);
   const byId = new Map(rows.map(p => [p.id, p]));
   const pieces = rows.map(p => pieceOf(p, [], byId));
-  return { id: `c${c.id}`, concept: c, sprint: one('SELECT * FROM sprints WHERE id = ?', c.sprint_id), item: null, analysis: {}, adaptations: [],
+  return { id: `c${c.id}`, concept: c, sprint: one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', c.sprint_id, B()), item: null, analysis: {}, adaptations: [],
     pieces, families: families(pieces) };
 }
 
@@ -163,8 +163,8 @@ export function conceptUnit(conceptId) {
 export function conceptUnits() {
   const by = Map.groupBy(all(`${FAMILY} SELECT p.id, p.kind, p.parent_id, p.status, p.outputs, fam.cid FROM fam JOIN productions p ON p.id = fam.id WHERE p.brand_id = ?`, B(), B(), B()), p => p.cid);
   if (!by.size) return [];
-  return all(`SELECT c.id, c.hook, c.status, c.created_at, s.number FROM concepts c JOIN sprints s ON s.id = c.sprint_id
-    WHERE c.id IN (${[...by.keys()].map(() => '?').join(',')}) ORDER BY c.id DESC`, ...by.keys()).map(c => {
+  return all(`SELECT c.id, c.hook, c.status, c.created_at, s.number FROM concepts c JOIN sprints s ON s.id = c.sprint_id AND s.brand_id = c.brand_id
+    WHERE c.brand_id = ? AND c.id IN (${[...by.keys()].map(() => '?').join(',')}) ORDER BY c.id DESC`, B(), ...by.keys()).map(c => {
     const ps = by.get(c.id);
     return { id: c.id, hook: c.hook, status: c.status, sprint: c.number, created_at: c.created_at, pieces: ps.length,
       variants: ps.filter(p => p.kind === 'variant' || (p.parent_id ?? null) !== null).length,

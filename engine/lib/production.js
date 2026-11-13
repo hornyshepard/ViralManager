@@ -1659,7 +1659,7 @@ export function remove(id) {
   if (!p) return;
   if (['running', 'writing'].includes(p.status)) throw new Error('It is still being made.');
   spend.keep(p, { deleting: true });
-  run('DELETE FROM metric_snapshots WHERE production_id = ?', p.id);
+  run('DELETE FROM metric_snapshots WHERE production_id = ? AND brand_id = ?', p.id, B());
   for (const f of filesOf(p)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f)), { force: true });
   for (const d of [`p${p.id}`, `p${p.id}-voice`]) fs.rmSync(path.join(HYPIT_DIR, 'productions', 'engine', d), { recursive: true, force: true });
   run('DELETE FROM productions WHERE id = ? AND brand_id = ?', p.id, B());

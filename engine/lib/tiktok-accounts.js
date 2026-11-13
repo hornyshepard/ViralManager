@@ -130,12 +130,12 @@ export function piecesOf(accountId, limit = 30) {
   const rows = [
     ...all(`SELECT 'production' kind, p.id, COALESCE(p.title, 'Production #' || p.id) title, p.publish_id, p.publish_status,
         p.publish_at, ${sentBy('p.publish_by')} sent_by, p.tiktok_video_id, p.tiktok_share_url,
-        (SELECT views FROM metric_snapshots m WHERE m.production_id = p.id ORDER BY m.taken_at DESC, m.id DESC LIMIT 1) views
+        (SELECT views FROM metric_snapshots m WHERE m.production_id = p.id AND m.brand_id = p.brand_id ORDER BY m.taken_at DESC, m.id DESC LIMIT 1) views
       FROM productions p WHERE p.brand_id = ? AND ${where('p.tiktok_account_id')} AND (p.publish_id IS NOT NULL OR p.tiktok_video_id IS NOT NULL)`, B(), ...args),
     ...all(`SELECT 'variant' kind, v.id, v.label title, v.publish_id, v.publish_status, v.publish_at, ${sentBy('v.publish_by')} sent_by,
         v.tiktok_video_id, v.tiktok_share_url,
-        (SELECT views FROM metric_snapshots m WHERE m.variant_id = v.id ORDER BY m.taken_at DESC, m.id DESC LIMIT 1) views
-      FROM variants v WHERE ${where('v.tiktok_account_id')} AND (v.publish_id IS NOT NULL OR v.tiktok_video_id IS NOT NULL)`, ...args),
+        (SELECT views FROM metric_snapshots m WHERE m.variant_id = v.id AND m.brand_id = v.brand_id ORDER BY m.taken_at DESC, m.id DESC LIMIT 1) views
+      FROM variants v WHERE v.brand_id = ? AND ${where('v.tiktok_account_id')} AND (v.publish_id IS NOT NULL OR v.tiktok_video_id IS NOT NULL)`, B(), ...args),
   ];
   return rows.sort((x, y) => String(y.publish_at || '').localeCompare(String(x.publish_at || '')) || y.id - x.id).slice(0, limit);
 }

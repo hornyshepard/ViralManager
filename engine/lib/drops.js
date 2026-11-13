@@ -3,6 +3,7 @@
 // campaign room's merch slot, lib/campaigns.js): its product name is the campaign line, and it is unlocked by a code
 // from the FeedMe app, so reserving it needs the app (the campaign's KPI is downloads). Reservations keep their ?utm=.
 import { db, one, all, run, token, addColumn } from './db.js';
+import { B } from './brand-context.js';
 
 // concept_id was NOT NULL: the table is rebuilt once with the same rows (and every column added since), so a drop can
 // belong to a campaign instead. Foreign keys are off during the copy, as for metric_snapshots in lib/db.js.
@@ -15,7 +16,7 @@ import { db, one, all, run, token, addColumn } from './db.js';
     try {
       db.exec('BEGIN');
       db.exec(relaxed.replace(/^CREATE TABLE\s+(?:IF NOT EXISTS\s+)?["`]?drops["`]?/i, 'CREATE TABLE drops_new'));
-      db.exec(`INSERT INTO drops_new (${cols}) SELECT ${cols} FROM drops`);
+      db.exec(`INSERT INTO drops_new (${cols}) SELECT ${cols} FROM drops /* every brand */`); // the table's rebuild at start: every row
       db.exec('DROP TABLE drops');
       db.exec('ALTER TABLE drops_new RENAME TO drops');
       db.exec('COMMIT');
@@ -41,13 +42,13 @@ export function fromCampaign(campaignId, { product, headline, sizes = 'S,M,L,XL'
   const c = cleanCode(code);
   if (!CODE.test(c)) throw new Error('Type the code the FeedMe app shows: 3 to 24 letters, digits or "-".');
   const slug = token(6).toLowerCase();
-  const id = Number(run('INSERT INTO drops (concept_id, campaign_id, slug, product, headline, sizes, logo, unlock_code) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)',
-    Number(campaignId), slug, PRODUCTS.includes(product) ? product : PRODUCTS[0], line,
+  const id = Number(run('INSERT INTO drops (brand_id, concept_id, campaign_id, slug, product, headline, sizes, logo, unlock_code) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)',
+    B(), Number(campaignId), slug, PRODUCTS.includes(product) ? product : PRODUCTS[0], line,
     String(sizes || 'S,M,L,XL').split(',').map(s => s.trim()).filter(Boolean).slice(0, 8).join(',') || 'S,M,L,XL', logo ? 1 : 0, c).lastInsertRowid);
-  return one('SELECT * FROM drops WHERE id = ?', id);
+  return one('SELECT * FROM drops WHERE id = ? AND brand_id = ?', id, B());
 }
 
-export const ofCampaign = campaignId => all(`SELECT d.*, (SELECT COUNT(*) FROM reservations r WHERE r.drop_id = d.id) AS n FROM drops d
-  WHERE d.campaign_id = ? ORDER BY d.id DESC`, Number(campaignId));
+export const ofCampaign = campaignId => all(`SELECT d.*, (SELECT COUNT(*) FROM reservations r WHERE r.drop_id = d.id AND r.brand_id = d.brand_id) AS n FROM drops d
+  WHERE d.campaign_id = ? AND d.brand_id = ? ORDER BY d.id DESC`, Number(campaignId), B());
 // Reservations by their ?utm= code ("direct" without one).
-export const byUtm = dropId => all(`SELECT COALESCE(utm, 'direct') AS utm, COUNT(*) n FROM reservations WHERE drop_id = ? GROUP BY utm ORDER BY n DESC`, Number(dropId));
+export const byUtm = dropId => all(`SELECT COALESCE(utm, 'direct') AS utm, COUNT(*) n FROM reservations WHERE drop_id = ? AND brand_id = ? GROUP BY utm ORDER BY n DESC`, Number(dropId), B());

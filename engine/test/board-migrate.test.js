@@ -1,6 +1,7 @@
 // A batch board made before 27 Oct 2026, when a unit's "format" (Meme, UGC, Offer…) was what is now its tactic: the
 // values move to the new name, the team's own tactics come along, and each unit gets the start of a new one: its
 // tactic's type (none for a tactic of the team's own) and a short video.
+import './as-feedme.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -20,6 +21,8 @@ INSERT INTO board_units (batch_id, n, format, script) VALUES (1, 1, 'Green scree
 INSERT INTO board_formats (level, name) VALUES ('TOFU', 'Green screen');
 `);
 const board = await import('../lib/board.js');
+// as server.js does once every module has made its tables: the old tables made above get their brand (FeedMe's)
+(await import('../lib/brand-migrate.js')).migrateBrands(db, { backupDir: path.join(dir, 'backups'), quiet: true });
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('the old format is the tactic; the team’s own tactics stay; each unit starts like a new one', () => {

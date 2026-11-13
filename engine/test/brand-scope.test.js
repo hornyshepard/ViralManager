@@ -27,7 +27,8 @@ function files() {
   return out.sort();
 }
 
-const TOUCH = new RegExp(`\\b(?:FROM|JOIN|INTO|UPDATE|DELETE\\s+FROM)\\s+(?:${SCOPED_TABLES.join('|')})\\b`, 'i');
+// SQL here is written in capitals (FROM, INTO…), so copy on a page ("turns it into concepts") is not read as SQL.
+const TOUCH = new RegExp(`\\b(?:FROM|JOIN|INTO|UPDATE|DELETE\\s+FROM)\\s+(?:${SCOPED_TABLES.join('|')})\\b`);
 const EVERY = /\/\* every brand \*\//;
 const LITERAL = /`(?:\\[\s\S]|[^`\\])*`|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g;
 

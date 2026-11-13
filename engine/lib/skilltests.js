@@ -56,7 +56,7 @@ export function create(sprintId, { task, set, runs, hours }, userId) {
 // One generation per side and run, one at a time, so the times are comparable. The order flips every run.
 export async function generate(testId) {
   const t = get(testId);
-  const sprint = one('SELECT * FROM sprints WHERE id = ?', t.sprint_id);
+  const sprint = one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', t.sprint_id, B());
   const arms = json(t.arms, []);
   const steps = [];
   for (let r = 1; r <= t.runs; r++) for (const arm of (r % 2 ? arms : [...arms].reverse())) steps.push([r, arm]);
