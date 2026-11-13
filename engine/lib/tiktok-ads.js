@@ -11,10 +11,14 @@
 // A field the docs did not confirm carries a check (TIKTOK-ADS.md section 9). Values that only exist later (the ids TikTok
 // returns, the post codes, the CTA portfolio) are {{slots}}.
 // The report mapper turns /report/integrated/get/ rows into metric_snapshots rows with source 'tiktok_ads'.
-// Sending the plan is lib/ad-launch.js. pullReport throws until the report pull is built.
+// Sending the plan is lib/ad-launch.js. pullReport reads a brand's own ads connection (lib/connections.js) into paid_ad_days.
 import crypto from 'node:crypto';
-import { one, run, tx } from './db.js';
+import { one, all, run, tx } from './db.js';
 import * as social from './social-accounts.js';
+import * as connections from './connections.js';
+import * as paid from './paid.js';
+import { canonicalObjective } from './paid-metrics.js';
+import { markBoosted } from './tiktok-store.js';
 
 export const API = 'https://business-api.tiktok.com/open_api/v1.3';
 export const NOT_ENABLED = 'Not enabled: needs the server and an approved TikTok Ads app';
@@ -41,7 +45,13 @@ export const DEFAULTS = {
   currency: 'EUR', identity: process.env.ENGINE_TIKTOK_ADS_IDENTITY || 'BC_AUTH_TT', advertiserId: envId('ENGINE_TIKTOK_ADS_ADVERTISER'),
 };
 export const IDENTITIES = ['AUTH_CODE', 'TT_USER', 'BC_AUTH_TT'];
-export const enabled = () => false;
+// The plan (build) only describes requests, so with no brand it is never enabled. With a brand: the report pull has an ads
+// connection to read (a demo one needs no token).
+export const enabled = brandId => {
+  if (brandId === undefined || brandId === null) return false;
+  const c = connections.getConnection(brandId, 'tiktok_ads');
+  return Boolean(c && (c.config.demo === true || (c.has_secret && (c.config.advertiser_ids || []).length)));
+};
 
 const slot = name => `{{${name}}}`;
 const call = (method, path, payload, extra = {}) => ({ method, path, url: API + path, [method === 'GET' ? 'query' : 'body']: payload, ...extra });
@@ -222,8 +232,116 @@ export function build(u, set, opts = {}) {
   };
 }
 
-// The report pull waits for the token too (lib/ad-launch.js); the numbers come in by import until then (lib/paid.js).
-export function pullReport() { throw new Error(NOT_ENABLED); }
+// ---------------------------------------------------------------- the paid pull (TikTok dashboard)
+// What the report asks for, and where each answer goes. The dimensions and the date range are verified (TIKTOK-ADS.md
+// section 5); the metric names below are not all confirmed there, so they are in this one map: a fix is one line.
+const PULL_METRICS = { // unconfirmed: the names in this map, except impressions, clicks, spend, conversion and the video_* ones
+  name: 'ad_name', campaign: 'campaign_name', objective: 'objective_type', currency: 'currency', post: 'tiktok_item_id',
+  impressions: 'impressions', clicks: 'clicks', spend: 'spend', conversions: 'conversion',
+  reach: 'reach', video_views: 'video_play_actions', video_watched_2s: 'video_watched_2s', video_watched_6s: 'video_watched_6s',
+  avg_play_s: 'average_video_play', follows: 'follows', profile_visits: 'profile_visits', likes: 'likes', comments: 'comments', shares: 'shares',
+};
+const PAGE_SIZE = 1000, MAX_PAGES = 50, MAX_DAYS = 30, REPULL_DAYS = 3;
+const DAY_MS = 86400000;
+const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
+const text = v => (v === null || v === undefined || String(v).trim() === '' || String(v).trim() === '-' ? null : String(v).trim());
+
+// One report row as paid.save wants it. A number TikTok leaves out is null; impressions, clicks and spend are the
+// columns that cannot be null, so they are 0 only when the report has none of them.
+function toDay(r, advertiser) {
+  const m = r?.metrics || {};
+  const get = k => m[PULL_METRICS[k]];
+  const adId = text(r?.dimensions?.ad_id);
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(text(r?.dimensions?.stat_time_day) || '')?.[0];
+  if (!adId || !day) return null;
+  const raw = text(get('objective'));
+  const int = k => { const n = numOf(get(k)); return n === null ? null : Math.round(n); };
+  const out = {
+    platform: 'tiktok', account: String(advertiser), campaign: text(get('campaign')), ad_id: adId, ad_name: text(get('name')),
+    platform_objective: raw, objective: canonicalObjective('tiktok', raw), day, impressions: int('impressions') ?? 0, clicks: int('clicks') ?? 0,
+    spend: Math.round((numOf(get('spend')) ?? 0) * 100) / 100, currency: text(get('currency'))?.toUpperCase() || null,
+    conversions: numOf(get('conversions')), conversion_value: null, pattern: null, post_id: text(get('post')),
+    avg_play_s: numOf(get('avg_play_s')),
+  };
+  for (const k of ['reach', 'video_views', 'video_watched_2s', 'video_watched_6s', 'follows', 'profile_visits', 'likes', 'comments', 'shares']) out[k] = int(k);
+  return out;
+}
+
+// One advertiser's rows for a date range, every page. A TikTok error code in a 200 answer is an error. The token goes in
+// the header only, and no message carries it.
+async function pullAdvertiser(token, advertiser, from, to, fetchFn) {
+  const rows = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const q = new URLSearchParams({
+      advertiser_id: String(advertiser), report_type: 'BASIC', service_type: 'AUCTION', data_level: 'AUCTION_AD',
+      dimensions: JSON.stringify(['ad_id', 'stat_time_day']), metrics: JSON.stringify([...new Set(Object.values(PULL_METRICS))]),
+      start_date: from, end_date: to, page: String(page), page_size: String(PAGE_SIZE),
+    });
+    const res = await fetchFn(`${API}/report/integrated/get/?${q}`, { method: 'GET', headers: { 'Access-Token': token } });
+    if (!res.ok) throw new Error(`TikTok Ads report: HTTP ${res.status}.`);
+    const body = await res.json();
+    if (Number(body?.code) !== 0) throw new Error(`TikTok Ads report: ${body?.code ?? 'no code'} ${String(body?.message ?? '').replaceAll(token, '***').slice(0, 150)}`.trim());
+    rows.push(...(body.data?.list || []).map(r => toDay(r, advertiser)).filter(Boolean));
+    if (page >= Number(body.data?.page_info?.total_page || 1)) break;
+  }
+  return rows;
+}
+
+// Demo: a few simulated ads for the brand's own videos (so the dashboard has boosted posts), or two with no post when the
+// brand has none. Deterministic; day by day over the window; never touches the network.
+function demoDays(brandId, from, to) {
+  const vids = all('SELECT video_id FROM tiktok_videos WHERE brand_id = ? ORDER BY first_seen_at, video_id LIMIT 3', Number(brandId)).map(v => v.video_id);
+  const ads = (vids.length ? vids : [null, null]).map((post, i) => ({ id: `demo-${brandId}-${i + 1}`, post, k: i + 1 }));
+  const out = [];
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += DAY_MS) {
+    for (const a of ads) {
+      const imp = 4000 * a.k + ((t / DAY_MS) % 7) * 300, plays = Math.round(imp * 0.45);
+      out.push({ platform: 'tiktok', account: 'demo', campaign: 'Demo campaign', ad_id: a.id, ad_name: `Demo ad ${a.k}`, platform_objective: 'APP_PROMOTION',
+        objective: canonicalObjective('tiktok', 'APP_PROMOTION'), day: dayOf(t), impressions: imp, clicks: Math.round(imp * 0.012), spend: Math.round(imp * 0.0045 * 100) / 100,
+        currency: 'EUR', conversions: Math.round(imp * 0.0006), conversion_value: null, pattern: null, post_id: a.post, reach: Math.round(imp * 0.8),
+        video_views: plays, video_watched_2s: Math.round(plays * 0.6), video_watched_6s: Math.round(plays * 0.25), avg_play_s: 3.4, follows: Math.round(imp * 0.0004),
+        profile_visits: Math.round(imp * 0.003), likes: Math.round(imp * 0.01), comments: Math.round(imp * 0.0008), shares: Math.round(imp * 0.0006) });
+    }
+  }
+  return out;
+}
+
+// Pulls a brand's paid ad days from every advertiser of its tiktok_ads connection into paid_ad_days (source 'api'; 'demo' in
+// demo mode). The window is `days` back (at most 30, the report's limit), or from 3 days before the latest day already
+// stored: those days are pulled again, because TikTok revises them. Ads whose post is one of the brand's videos mark it
+// boosted. The connection records the sync; a failure is recorded without the token and thrown.
+// The window starts from the latest stored day, so a larger `days` later does not backfill older days.
+// Returns { rows (saved), skipped, boosted, advertisers, from, to }; skipped rows make the connection show failing with a reason.
+export async function pullReport(brandId, { days = 28, now = new Date(), fetch: fetchFn = globalThis.fetch } = {}) {
+  const conn = connections.getConnection(brandId, 'tiktok_ads');
+  if (!enabled(brandId)) throw new Error(NOT_ENABLED);
+  const end = new Date(now).getTime();
+  const floor = end - (Math.min(Math.max(Math.floor(Number(days)) || 28, 1), MAX_DAYS) - 1) * DAY_MS;
+  const source = conn.config.demo === true ? 'demo' : 'api';
+  const last = one('SELECT MAX(day) AS d FROM paid_ad_days WHERE brand_id = ? AND platform = ? AND source = ?', Number(brandId), 'tiktok', source)?.d;
+  const from = dayOf(last ? Math.max(floor, Date.parse(`${last}T00:00:00Z`) - REPULL_DAYS * DAY_MS) : floor), to = dayOf(end);
+  try {
+    let rows;
+    if (source === 'demo') rows = demoDays(brandId, from, to);
+    else {
+      const token = connections.secretOf(brandId, 'tiktok_ads');
+      if (!token) throw new Error(NOT_ENABLED);
+      rows = [];
+      for (const adv of conn.config.advertiser_ids || []) rows.push(...await pullAdvertiser(token, adv, from, to, fetchFn));
+    }
+    const saved = paid.save(rows, { source, brandId });
+    const skipped = rows.length - saved;   // rows of an ad id another brand already holds (the unique key has no brand_id)
+    let boosted = 0;
+    for (const id of new Set(rows.map(r => r.post_id).filter(Boolean))) boosted += markBoosted(brandId, id);
+    if (skipped > 0) {
+      connections.recordSync(brandId, 'tiktok_ads', { ok: false, error: `${skipped} ad day${skipped === 1 ? '' : 's'} not saved: the same ad account is connected to another brand.` });
+    } else connections.recordSync(brandId, 'tiktok_ads', { ok: true });
+    return { rows: saved, skipped, boosted, advertisers: source === 'demo' ? 0 : (conn.config.advertiser_ids || []).length, from, to };
+  } catch (e) {
+    connections.recordSync(brandId, 'tiktok_ads', { ok: false, error: e.message });
+    throw e;
+  }
+}
 
 // ---------------------------------------------------------------- reports into metric_snapshots
 // The metrics asked for, with the names the docs give (TIKTOK-ADS.md section 5).
