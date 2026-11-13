@@ -70,6 +70,18 @@ Owner: Toyesh. Status: pivoted on 13 Nov 2026 to a TikTok statistics dashboard (
 - Web: `funnel started`, `funnel step completed`, `funnel completed`.
 - Gaps: no `Application Installed` on Android; checkout is not tracked on Android or the web under that name.
 
+## Research for the pivot (13 Nov 2026)
+**What the TikTok APIs give** (from developers.tiktok.com; points from the business-api portal could not be read and are marked unconfirmed)
+- Display API, the one Vetto uses now (Login Kit; `video.list`): per video only views, likes, comments, shares, duration and create time. Every public video, 20 per page with a cursor; 600 requests per minute. `user.info.stats` adds follower, following, likes and video counts, but needs an app review (several days to two weeks: demo video, privacy and terms links) and each account signs in again.
+- API for Business (business-api.tiktok.com), one developer app that covers the Marketing API (paid) and the Organic API (Business Accounts).
+  - Paid: an advertiser authorises the app once; `/open_api/v1.3/report/integrated/get/` by ad and day gives spend, impressions, reach, clicks, CPM, CPC, CTR, 2 s and 6 s views, average play time, 25-100 % views, follows, profile visits, conversions. One app can serve many clients' ad accounts. Unconfirmed: scope names, review time (about 1-3 days reported), whether the advertiser token lasts until revoked or a day with a 1-year refresh.
+  - Organic (TikTok Business Accounts only): per account per day profile views and followers gained and lost; per video (lifetime totals) reach, average watch time, where views came from (For You, Following, Profile, Search). Token 24 h, refresh 1 year. Unconfirmed: exact endpoints, completion rate, saves.
+
+**What similar dashboards track** (TikTok Analytics, Ads Manager, Sprout, Metricool, Dash, Socialinsider, Motion)
+- KPI tiles against the previous period (views, net followers, profile views, engagement rate; paid spend and CPM), daily trend lines, a sortable post table with top and bottom posts, where views came from, and a comparison with the account's own median.
+- Engagement rate by views = (likes + comments + shares + saves) / views. Benchmarks 2026: about 3.9 % (Socialinsider, Dash Social). Hook rate (2 s views / impressions): about 30 %. Completion: no official benchmark. CPM: about 4-6 USD.
+- Industry benchmarks disagree, so the account's own median is the better baseline.
+
 ## Open questions
 - Step 4b (downloads per campaign link from the API): Apple's Analytics Reports may need a key with more access than the Sales key of steps 1–3. Check this when 4b starts. Until then the weekly CSV stays.
 - The local run: keys pasted on the local `/connections` page (not a terminal helper)? A fresh, empty database? Run from the session that made decisions 23–28? (Proposed 13 Nov; not answered yet.)
