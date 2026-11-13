@@ -95,8 +95,8 @@ test('the light pages: the three ways in, a flow from chat, from scratch, and th
   const home = await (await get('/light')).text();
   assert.match(home, /What do you want to make\?/);
   assert.match(home, /id="fl-locus"/, 'the Locus');
-  assert.match(home, /<small>From scratch<\/small>/);
-  assert.match(home, /href="\/"><small>Advanced<\/small>/);
+  assert.match(home, /action="\/flows\/new"/, 'from scratch');
+  assert.match(home, /href="\/"[^>]*>Advanced</, 'Advanced, in the bar');
   assert.match(home, /Your spaces/, 'the Timeline');
 
   const read = await (await get('/flows/api/read?ask=2%20carousels%20and%20boost%20it')).json();

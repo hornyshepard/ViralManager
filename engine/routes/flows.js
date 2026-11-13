@@ -14,7 +14,8 @@ import * as flows from '../lib/flows.js';
 export const flowsRouter = Router();
 
 const version = f => { try { return fs.statSync(new URL(`../public/${f}`, import.meta.url)).mtimeMs.toString(36).replace('.', ''); } catch { return '0'; } };
-const assets = (script = false) => raw(`<link rel="stylesheet" href="/static/flows.css?v=${version('flows.css')}">${script ? `<script src="/static/flows.js?v=${version('flows.js')}" defer></script>` : ''}`);
+// Lenis (MIT, public/vendor/lenis) smooths the row of a space; it loads before flows.js, which finds it on window.
+const assets = (script = false) => raw(`<link rel="stylesheet" href="/static/flows.css?v=${version('flows.css')}">${script ? `<script src="/static/vendor/lenis/lenis.min.js?v=1.3.27" defer></script><script src="/static/flows.js?v=${version('flows.js')}" defer></script>` : ''}`);
 const numeric = (req, res, next) => (/^\d+$/.test(req.params.id) ? next() : next('route'));
 const STATUS = { draft: ['Draft', ''], running: ['Running', 'tint'], waiting: ['Waits for you', 'warn'], done: ['Done', 'ok'] };
 
@@ -47,6 +48,13 @@ const dayOf = at => {
 // A space on the Timeline: its name, and its steps as a strip of dots in their spaces' colours (done ones filled).
 const strip = f => html`<span class="fl-strip" aria-hidden="true">${f.nodes.slice(0, 16).map(n => html`<i class="fl-dot ${n.state}" data-space="${flows.kindOf(n.kind)?.space || 'hub'}"></i>`)}</span>`;
 
+// "12 steps · at 8, Make videos · 16:30": how far a space is, and when it last moved.
+const whereLine = f => {
+  const order = f.nodes, wait = order.findIndex(n => n.state === 'waiting' || n.state === 'cost');
+  const at = String(localTime(f.updated_at)).split(/,\s*/).pop();
+  return [`${order.length} steps`, wait >= 0 ? `at ${wait + 1}, ${flows.kindOf(order[wait].kind).label}` : null, at].filter(Boolean).join(' · ');
+};
+
 flowsRouter.get('/light', requireUser, (req, res) => {
   const list = flows.list();
   const days = [];
@@ -65,14 +73,13 @@ flowsRouter.get('/light', requireUser, (req, res) => {
       ${msg(req)}
       <nav class="fl-blueprints" aria-label="Start from">
         ${BLUEPRINTS.map(([ask, label]) => html`<form method="post" action="/flows/chat"><input type="hidden" name="ask" value="${ask}"><button class="fl-bp"><small>${label}</small>${ask}</button></form>`)}
-        <form method="post" action="/flows/new"><button class="fl-bp"><small>From scratch</small>An empty space: add the steps yourself</button></form>
-        <a class="fl-bp" href="/"><small>Advanced</small>The full Vetto, every space and setting</a>
       </nav>
+      <form method="post" action="/flows/new" class="fl-scratch"><button class="quiet">Or start from scratch: an empty space, your own steps</button></form>
     </section>
     <section class="fl-timeline" aria-labelledby="fl-tl-h">
       <h2 id="fl-tl-h">Your spaces</h2>
       ${days.length ? days.map(([d, fs]) => html`<h3>${d}</h3><ul>${fs.map(f => html`<li><a href="/flows/${f.id}" class="fl-space-row">
-          <b>${f.name}</b>${strip(f)}<span class="fl-meta">${f.nodes.length} steps · ${localTime(f.updated_at)}</span>${statusChip(f.status)}</a></li>`)}</ul>`)
+          <b style="--vt: fl-space-${f.id}">${f.name}</b>${strip(f)}<span class="fl-meta">${whereLine(f)}</span>${statusChip(f.status)}</a></li>`)}</ul>`)
       : html`<p class="fl-meta">Nothing yet. Say what you want above, or pick a start.</p>`}
     </section>
     <script src="/static/flows.js?v=${version('flows.js')}" defer></script>`));

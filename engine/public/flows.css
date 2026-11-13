@@ -33,7 +33,7 @@ body.start { background: var(--bg); color: var(--ink); font: var(--t-16); margin
 .fl-locus input:focus { outline: none; box-shadow: none; }
 .fl-locus:focus-within { box-shadow: var(--card-ring), var(--focus), var(--shadow-2); }
 .fl-locus kbd { font: var(--t-12); color: var(--muted); padding: var(--g-half) var(--g1); border-radius: var(--r-sm); background: var(--surface-2); }
-.fl-read { min-height: var(--g6); }
+.fl-read:empty { display: none; }
 .fl-read .fl-meta { margin: 0 0 var(--g1); }
 .fl-read-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--g-half) var(--g1); }
 .fl-read-steps li { display: inline-flex; align-items: center; gap: var(--g-half); font: var(--t-14); color: var(--ink); }
@@ -164,22 +164,29 @@ body.start { background: var(--bg); color: var(--ink); font: var(--t-16); margin
    The step in focus is clear and wears a thin edge in its space's ramp; the others sit in fog (Kiri): lighter and a
    little smaller. Only transform and opacity move. Modules that changed arrive one after another (--i). */
 .fl-body.flow { display: block; position: relative; overflow: hidden; }
-.fl-track { display: flex; align-items: flex-start; gap: var(--g2); overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: auto;
-  padding: var(--g6) 50vw calc(var(--g8) + var(--g6)); box-sizing: border-box; height: 100%; scrollbar-width: none; overscroll-behavior-x: contain; }
+.fl-track { height: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
 .fl-track::-webkit-scrollbar { display: none; }
-.fl-mod { position: relative; flex: 0 0 min(360px, 86vw); scroll-snap-align: center; box-sizing: border-box; max-height: calc(100% - var(--g4)); overflow-y: auto;
+.fl-rail { position: relative; display: flex; align-items: flex-start; gap: var(--g2); width: max-content; height: 100%; box-sizing: border-box;
+  padding: var(--g5) 50vw calc(var(--g8) + var(--g6)); }
+/* the fog: --d is the module's distance from the middle (0 there, 1 one module away or more), set as the row moves */
+.fl-mod { --d: 1; position: relative; flex: 0 0 min(360px, 86vw); box-sizing: border-box; max-height: 100%; overflow: hidden;
   display: flex; flex-direction: column; gap: var(--g2); padding: var(--g3); border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring), var(--shadow-1);
-  opacity: .42; transform: scale(.96); transition: opacity var(--dur-4) var(--ease), transform var(--dur-4) var(--ease); cursor: pointer; }
-.fl-mod.focus, .fl-mod.adding { opacity: 1; transform: none; box-shadow: var(--card-ring), var(--shadow-2); cursor: default; }
-.fl-mod.focus::before { content: ""; position: absolute; left: var(--g3); right: var(--g3); top: 0; height: 2px; border-radius: var(--r-pill);
-  background: linear-gradient(90deg, var(--k-1), var(--k-2), var(--k-3)); }
+  opacity: calc(1 - .6 * var(--d)); transform: scale(calc(1 - .04 * var(--d))); cursor: pointer; }
+.fl-mod.focus, .fl-mod.adding { box-shadow: var(--card-ring), var(--shadow-2); cursor: default; }
+.fl-mod.adding { --d: 0; }
+/* in focus: a thin edge in its space's ramp, along the top inside the corners */
+.fl-mod.focus::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, var(--k-1), var(--k-2), var(--k-3)); }
+/* in fog a module shows its name only; its work opens when it comes into focus */
+.fl-mod:not(.focus):not(.adding) .fl-mod-body, .fl-mod:not(.focus):not(.adding) .fl-mod-foot { display: none; }
 .fl-mod:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .fl-mod.skipped { opacity: .25; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: clip; }
 .fl-mod-head { display: flex; align-items: center; justify-content: space-between; gap: var(--g1); }
 .fl-mod-head .fl-node-group { display: inline-flex; align-items: center; gap: var(--g1); }
 .fl-mod h2 { margin: 0; font: var(--t-20); }
 .fl-mod h2 span { display: block; color: var(--muted); font: var(--t-14); }
-.fl-mod-body { display: flex; flex-direction: column; gap: var(--g1); }
+.fl-mod-body { display: flex; flex-direction: column; gap: var(--g1); min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .fl-mod-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--g1); font: var(--t-12); margin-top: auto; }
 .fl-mod-foot a { color: var(--muted); }
 .fl-plus { flex: none; align-self: center; width: 40px; min-height: 40px; padding: 0; border-radius: 50%; font: var(--t-20); color: var(--muted);
@@ -197,16 +204,44 @@ body.start { background: var(--bg); color: var(--ink); font: var(--t-16); margin
 .fl-rule { flex-direction: row; }
 .fl-rule input { width: auto; margin: 0; }
 
+/* where the space stands, in the head: a quiet pill that takes you to the step that waits */
+.fl-where { border: 0; min-height: 40px; padding: 0 var(--g2); border-radius: var(--r-pill); font: var(--t-14); background: var(--surface-2); color: var(--muted); }
+.fl-where.warn { background: var(--warn-bg); color: var(--warn); }
+.fl-where.ok { background: var(--ok-bg); color: var(--ok); }
+.fl-where.tint { background: var(--tint); color: var(--tint-ink); }
+@media (pointer: coarse) { .fl-where { min-height: 44px; } }
+
+/* the path: one line, a dot per step; it fills in the steps' own ramps as they are done */
+.fl-path { position: relative; display: flex; align-items: center; padding: var(--g2) var(--g3) 0; }
+.fl-path[hidden] { display: none; }
+.fl-path-line { position: absolute; left: var(--g4); right: var(--g4); top: calc(var(--g2) + 11px); height: 2px; background: var(--line); border-radius: var(--r-pill); }
+.fl-path-line i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p, 0)); border-radius: var(--r-pill);
+  background: linear-gradient(90deg, var(--space-core-2), var(--space-lens-2), var(--space-studio-2), var(--space-signal-2), var(--space-stage-2)); transition: transform 900ms var(--ease); }
+.fl-path-dots { position: relative; display: flex; justify-content: space-between; width: 100%; padding: 0 var(--g2); box-sizing: border-box; }
+.fl-pdot { position: relative; width: 24px; min-height: 24px; padding: 0; border: 0; background: transparent; }
+.fl-pdot::before { content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; translate: -50% -50%; border-radius: 50%; box-sizing: border-box;
+  background: var(--surface); border: 1.5px solid var(--line-field); }
+.fl-pdot::after { content: ""; position: absolute; inset: -10px; }
+.fl-pdot.done::before, .fl-pdot.waiting::before, .fl-pdot.cost::before { background: linear-gradient(135deg, var(--k-1), var(--k-3)); border: 0; }
+.fl-pdot.waiting::before, .fl-pdot.cost::before { outline: 2px solid var(--warn); outline-offset: 1px; }
+.fl-pdot.on::before { outline: 2px solid var(--selected); outline-offset: 2px; }
+
+.fl-scratch { margin: 0; }
+.fl-scratch button { padding-left: 0; }
+/* a space's name morphs from its row on the Timeline into the head of the space */
+.fl-space-row b, .fl-name { view-transition-name: var(--vt, none); }
+
 /* the Locus of a space: at the bottom, its hints open above it */
 .fl-locus-bar { position: fixed; left: 50%; bottom: var(--g3); transform: translateX(-50%); width: min(640px, calc(100vw - var(--g4))); box-sizing: border-box;
   z-index: var(--z-dock); }
 .fl-locus-bar input { font: var(--t-16); }
-.fl-hints { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--g1)); display: none; flex-direction: column; gap: var(--g-half); padding: var(--g1);
-  border-radius: var(--r); background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: var(--card-ring), var(--shadow-pop); }
+.fl-hints { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--g1)); display: none; flex-wrap: wrap; justify-content: center; gap: var(--g1); }
 .fl-locus-bar.open .fl-hints:not(:empty) { display: flex; }
-.fl-hint { justify-content: flex-start; gap: var(--g1); border: 0; background: transparent; min-height: 44px; font: var(--t-14); color: var(--muted); text-align: left; white-space: normal; }
+.fl-hint { gap: var(--g1); max-width: 240px; min-height: 40px; border: 0; border-radius: var(--r-pill); background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--card-ring), var(--shadow-1); font: var(--t-14); color: var(--muted); overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 40px; }
+@media (pointer: coarse) { .fl-hint { min-height: 44px; line-height: 44px; } }
 .fl-hint b { color: var(--ink); font-weight: 500; }
-@media (hover: hover) and (pointer: fine) { .fl-hint:hover { background: var(--hover); } }
+@media (hover: hover) and (pointer: fine) { .fl-hint:hover { color: var(--ink); } }
 #fl[data-view="flow"] .fl-body { padding-bottom: 0; }
 #fl.working .fl-mod.focus .fl-chip::before { animation: breathe var(--dur-breathe) ease-in-out infinite alternate; }
 
@@ -219,8 +254,13 @@ body.start { background: var(--bg); color: var(--ink); font: var(--t-16); margin
   .fl-read.in .fl-read-steps li:nth-child(4) { animation-delay: 120ms; } .fl-read.in .fl-read-steps li:nth-child(n+5) { animation-delay: 160ms; }
   .fl-home, .fl-timeline, .fl-head, .fl-body { animation: fl-enter var(--dur-4) var(--ease) both; }
   .fl-locus-bar.open .fl-hints { animation: fl-rise var(--dur-2) var(--ease) both; }
+  .fl-mod { transition: opacity var(--dur-2) linear, transform var(--dur-2) linear; }
+  .fl-path.in .fl-pdot::before { animation: fl-pop 520ms cubic-bezier(.34, 1.56, .64, 1) both; animation-delay: calc(300ms + var(--i, 0) * 60ms); }
+  .fl-path.in .fl-path-line { animation: fl-grow 900ms var(--ease) both; }
 }
 @keyframes fl-arrive { from { opacity: 0; transform: translateX(var(--g4)) scale(.96); } }
+@keyframes fl-pop { from { opacity: 0; transform: scale(.2); } }
+@keyframes fl-grow { from { transform: scaleX(0); } }
 @keyframes fl-rise { from { opacity: 0; transform: translateY(var(--g1)); } }
 /* entering a space: as if zooming in from the Timeline */
 @keyframes fl-enter { from { opacity: 0; transform: scale(.98); } }
@@ -231,7 +271,8 @@ body.start { background: var(--bg); color: var(--ink); font: var(--t-16); margin
   .fl-body { grid-template-columns: 1fr; }
   .fl-body.no-panel { grid-template-columns: 1fr; }
   .fl-palette { display: none; }
-  .fl-track { padding: var(--g3) 7vw calc(var(--g8) + var(--g6)); }
+  .fl-rail { padding: var(--g3) 7vw calc(var(--g8) + var(--g6)); }
+  .fl-path { padding: var(--g1) var(--g2) 0; }
   /* a phone keeps only the name, the space's rule and its one action; the overview is for a laptop */
   .fl-ask-line, .fl-seg { display: none; }
   .fl-head { gap: var(--g-half) var(--g1); }

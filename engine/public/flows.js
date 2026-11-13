@@ -80,12 +80,14 @@
         <span id="fl-status" class="fl-meta" role="status"></span>
         <div class="fl-seg" role="group" aria-label="View">
           <button type="button" data-view="flow">Flow</button><button type="button" data-view="canvas">Overview</button></div>
-        <label class="fl-rule" title="The rules of this space: Vetto writes to you only when a step waits for you"><input type="checkbox" id="fl-email" ${D.flow.rules?.email === false ? '' : 'checked'}> Email me when it waits</label>
+        <label class="fl-rule" title="The rules of this space: Vetto writes to you only when a step waits for you"><input type="checkbox" id="fl-email" ${D.flow.rules?.email === false ? '' : 'checked'}> Email me</label>
         <button type="button" class="quiet" id="fl-reset">Reset</button>
         <button type="button" class="primary" id="fl-start">Start</button>
+        <button type="button" class="fl-where" id="fl-where" hidden></button>
       </div>
-      ${D.flow.ask ? `<p class="fl-ask-line">You asked: “${esc(D.flow.ask)}”</p>` : ''}
-    </div><div class="fl-body" id="fl-body"></div>`;
+    </div>
+    <nav class="fl-path" id="fl-path" aria-label="Where this space stands"><span class="fl-path-line" aria-hidden="true"><i></i></span><span class="fl-path-dots"></span></nav>
+    <div class="fl-body" id="fl-body"></div>`;
   const body = host.querySelector('#fl-body');
   const statusEl = host.querySelector('#fl-status');
   let statusTimer = 0;
@@ -96,6 +98,9 @@
     if (!bad) statusTimer = setTimeout(() => { statusEl.textContent = ''; }, 2000);
   }
   host.querySelector('#fl-name').addEventListener('input', e => { D.flow.name = e.target.value; save(); });
+  // the name morphs from its row on the Timeline (a cross-page view transition)
+  host.querySelector('#fl-name').style.setProperty('--vt', `fl-space-${D.flow.id}`);
+  host.querySelector('#fl-where').addEventListener('click', () => { S.view = 'flow'; S.focus = focusDefault(); render(); });
   host.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { S.view = b.dataset.view; render(); }));
   host.querySelector('#fl-start').addEventListener('click', () => act('/start', graph()).then(() => status('Running')));
   host.querySelector('#fl-reset').addEventListener('click', () => act('/reset'));
@@ -168,7 +173,7 @@
         <div class="fl-actions"><button class="primary">${n.kind === 'pick_approve' ? 'Answer' : 'Pick'}</button></div>
         ${D.emailed ? '<p class="fl-note">Vetto emailed you when this step started waiting.</p>' : ''}</form>`;
     } else if (n.state === 'cost') {
-      ask = `<div class="fl-pick"><p class="fl-cost">≈ ${esc(o.usd)} USD</p><p class="fl-note">${esc(o.text || '')} Nothing is spent without your yes.</p>
+      ask = `<div class="fl-pick"><p class="fl-cost" data-usd="${esc(o.usd)}">≈ ${esc(o.usd)} USD</p><p class="fl-note">${esc(o.text || '')} Nothing is spent without your yes.</p>
         <div class="fl-actions"><button type="button" class="primary" data-yes="${n.id}">Yes, go on</button><button type="button" data-no="${n.id}">No</button></div></div>`;
     }
     return `${o.text && n.state !== 'cost' ? `<p class="fl-out">${esc(o.text)}</p>` : ''}
@@ -239,28 +244,122 @@
     </article>`;
   }
   function module(n, i) {
-    const k = K(n.kind);
-    return `<article class="fl-mod ${n.state}${n.id === S.focus ? ' focus' : ''}${S.arrive?.includes(n.id) ? ' arrive' : ''}" data-id="${n.id}" data-space="${SPACE(n.kind)}"
-        role="listitem" tabindex="${n.id === S.focus ? 0 : -1}" aria-label="Step ${i + 1}: ${esc(k.label)}, ${STATE[n.state]?.[0] || ''}"${S.arrive?.includes(n.id) ? ` style="--i:${S.arrive.indexOf(n.id)}"` : ''}>
+    const k = K(n.kind), arrive = S.arrive?.includes(n.id);
+    return `<article class="fl-mod ${n.state}${n.id === S.focus ? ' focus' : ''}${arrive ? ' arrive' : ''}" data-id="${n.id}" data-space="${SPACE(n.kind)}"
+        role="listitem" tabindex="${n.id === S.focus ? 0 : -1}" aria-label="Step ${i + 1}: ${esc(k.label)}, ${STATE[n.state]?.[0] || ''}"${arrive ? ` style="--i:${S.arrive.indexOf(n.id)}"` : ''}>
       <header class="fl-mod-head"><span class="fl-node-group"><i class="fl-dot" data-space="${SPACE(n.kind)}"></i>${i + 1} · ${esc(GROUP[k.group] || '')}</span>${chip(n.state)}</header>
       <h2>${esc(k.label)}<span>${esc(k.sub)}${k.usd ? ` · about ${k.usd.toFixed(2)} USD${k.once ? ' a day' : ' a piece'}` : ''}</span></h2>
       <div class="fl-mod-body">${stepDetail(n, { inList: true })}</div>
       <footer class="fl-mod-foot">${k.deep ? `<a href="${esc(k.deep)}">Open in Advanced</a>` : '<span></span>'}<button type="button" class="quiet" data-remove-id="${n.id}" aria-label="Remove ${esc(k.label)}">Remove</button></footer>
     </article>`;
   }
+
+  // ---------------------------------------------------------------- the row's motion (Lenis, MIT, public/vendor/lenis)
+  // The row scrolls smoothly with inertia, also from an ordinary mouse wheel (vertical turns into horizontal). The fog is
+  // continuous: each module's distance from the middle sets how faded and how small it is (--d, transform and opacity
+  // only). When the row comes to rest, the module nearest the middle takes the focus and the row settles on it. Glides
+  // ease into stillness (expo out), as Mercury's choreography asks. Without Lenis, or with reduced motion, it jumps.
+  const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const expoOut = t => (t === 1 ? 1 : 1 - 2 ** (-10 * t));
+  let lenis = null, settleTimer = 0, touring = false;
+  const trackEl = () => body.querySelector('#fl-track');
+  const modEl = id => body.querySelector(`.fl-mod[data-id="${id}"]`);
+  const centreOf = el => el.offsetLeft + el.offsetWidth / 2 - trackEl().clientWidth / 2;
+  function glide(el, { duration = 1.1 } = {}) {
+    const track = trackEl();
+    if (!el || !track) return;
+    const x = Math.max(0, centreOf(el));
+    if (lenis && !REDUCED()) lenis.scrollTo(x, { duration, easing: expoOut });
+    else track.scrollLeft = x;
+  }
+  function fog() {
+    const track = trackEl();
+    if (!track) return;
+    const mid = track.scrollLeft + track.clientWidth / 2;
+    for (const m of track.querySelectorAll('.fl-mod')) {
+      const d = Math.abs(m.offsetLeft + m.offsetWidth / 2 - mid) / (m.offsetWidth + 16);
+      m.style.setProperty('--d', Math.min(1, d).toFixed(3));
+    }
+  }
+  function settle() {
+    if (touring || S.view !== 'flow') return;
+    const track = trackEl();
+    if (!track || track.querySelector('.fl-mod.adding')) return;
+    const mid = track.scrollLeft + track.clientWidth / 2;
+    let best = null, gap = Infinity;
+    for (const m of track.querySelectorAll('.fl-mod[data-id]')) {
+      const g = Math.abs(m.offsetLeft + m.offsetWidth / 2 - mid);
+      if (g < gap) { gap = g; best = m; }
+    }
+    if (!best) return;
+    if (best.dataset.id !== S.focus) setFocus(best.dataset.id, { move: false });
+    if (gap > 2) glide(best, { duration: .6 });
+  }
+  function mountMotion(track) {
+    lenis?.destroy();
+    lenis = null;
+    if (window.Lenis) {
+      lenis = new window.Lenis({ wrapper: track, content: track.firstElementChild, orientation: 'horizontal', gestureOrientation: 'both',
+        autoRaf: true, allowNestedScroll: true, lerp: 0.09, wheelMultiplier: 0.9 });
+      lenis.on('scroll', () => { fog(); clearTimeout(settleTimer); settleTimer = setTimeout(settle, 160); });
+    } else track.addEventListener('scroll', () => { fog(); clearTimeout(settleTimer); settleTimer = setTimeout(settle, 160); }, { passive: true });
+    fog();
+  }
+  // After the engine answers: the camera follows the steps that changed, one after another, then rests on the one that
+  // waits (Mercury: motion guides the locus of attention).
+  function tour(ids) {
+    const stops = ids.filter(id => id !== S.focus).slice(-5).map(modEl).filter(Boolean);
+    if (REDUCED() || !lenis || !stops.length) return glide(modEl(S.focus));
+    touring = true;
+    stops.push(modEl(S.focus));
+    stops.forEach((el, i) => setTimeout(() => {
+      glide(el, { duration: i === stops.length - 1 ? 1.1 : .55 });
+      if (i === stops.length - 1) setTimeout(() => { touring = false; }, 1200);
+    }, i * 420));
+  }
+  // A cost that arrives counts up to its figure (1.1 s, quartic out: the system's count).
+  function countUp(el) {
+    const to = Number(el.dataset.usd);
+    if (!to || REDUCED()) return;
+    const t0 = performance.now();
+    const step = t => {
+      const p = Math.min(1, (t - t0) / 1100), v = to * (1 - (1 - p) ** 4);
+      el.textContent = `≈ ${v.toFixed(2)} USD`;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  // ---------------------------------------------------------------- the path: where the space stands, above the row
+  // One line with a dot per step (the rebrand's flow path, section 11): it fills as steps are done, in each step's own
+  // ramp; the dot in focus wears the indigo ring; a dot takes you to its step.
+  function drawPath() {
+    const path = host.querySelector('#fl-path');
+    const steps = ordered();
+    const done = steps.filter(n => n.state === 'done' || n.state === 'skipped').length;
+    path.hidden = S.view !== 'flow' || !steps.length;
+    path.style.setProperty('--p', steps.length > 1 ? (Math.max(0, done - 1) / (steps.length - 1)).toFixed(3) : 0);
+    const was = path.dataset.n;
+    path.dataset.n = steps.length;
+    path.querySelector('.fl-path-dots').innerHTML = steps.map((n, i) => `<button type="button" class="fl-pdot ${n.state}${n.id === S.focus ? ' on' : ''}" data-go="${n.id}" data-space="${SPACE(n.kind)}" style="--i:${i}" aria-label="Step ${i + 1}: ${esc(K(n.kind).label)}"></button>`).join('');
+    if (was !== String(steps.length)) { path.classList.remove('in'); void path.offsetWidth; path.classList.add('in'); }
+    path.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => setFocus(b.dataset.go)));
+  }
+
   function renderFlow() {
     body.className = 'fl-body flow';
     if (!node(S.focus)) S.focus = focusDefault();
     const steps = ordered();
     body.dataset.space = node(S.focus) ? SPACE(node(S.focus).kind) : 'hub';
-    const kept = body.querySelector('#fl-track')?.scrollLeft || 0; // the row glides on from where it was
+    const kept = trackEl()?.scrollLeft || 0; // the row glides on from where it was
+    const arrived = S.arrive || [];
     const plus = id => `<button type="button" class="fl-plus" data-after="${id}" aria-label="Add a step after ${esc(K(node(id).kind).label)}">+</button>`;
-    body.innerHTML = `<div class="fl-track" id="fl-track" role="list" aria-label="The steps, in order">
+    body.innerHTML = `<div class="fl-track" id="fl-track"><div class="fl-rail" role="list" aria-label="The steps, in order">
         ${steps.map((n, i) => `${module(n, i)}${S.adding === n.id ? addModule(n.id) : plus(n.id)}`).join('')}
         ${steps.length ? '' : addModule(null)}
-      </div>`;
+      </div></div>`;
     S.arrive = null;
-    const track = body.querySelector('#fl-track');
+    const track = trackEl();
     track.scrollLeft = kept;
     track.querySelectorAll('.fl-mod[data-id]').forEach(m => m.addEventListener('click', e => {
       if (e.target.closest('button, a, input, textarea, label, select, summary')) return;
@@ -271,26 +370,36 @@
     track.querySelector('[data-cancel-add]')?.addEventListener('click', () => { S.adding = null; render(); });
     track.querySelectorAll('[data-remove-id]').forEach(b => b.addEventListener('click', () => { S.sel = b.dataset.removeId; S.focus = null; removeSelected(); }));
     // a pinch (or ctrl + wheel) out on the row opens the overview, as in Mercury
-    track.addEventListener('wheel', e => { if (e.ctrlKey && e.deltaY > 4) { e.preventDefault(); S.view = 'canvas'; render(); } }, { passive: false });
+    track.addEventListener('wheel', e => { if (e.ctrlKey && e.deltaY > 4) { e.preventDefault(); S.view = 'canvas'; render(); } }, { passive: false, capture: true });
     wireAnswers(body);
-    requestAnimationFrame(() => (track.querySelector('.fl-mod.adding') || track.querySelector('.fl-mod.focus'))?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: SMOOTH() }));
+    mountMotion(track);
+    track.querySelectorAll('.fl-mod.arrive .fl-cost[data-usd]').forEach(countUp);
+    requestAnimationFrame(() => {
+      const adding = track.querySelector('.fl-mod.adding');
+      if (adding) return glide(adding, { duration: .8 });
+      if (arrived.length > 1) return tour(arrived);
+      glide(modEl(S.focus), { duration: kept ? 1.1 : 0.01 });
+    });
   }
-  const SMOOTH = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
-  function setFocus(id) {
-    if (!node(id) || S.focus === id) return;
-    S.focus = id;
-    body.dataset.space = SPACE(node(id).kind);
-    body.querySelectorAll('.fl-mod[data-id]').forEach(m => { const on = m.dataset.id === id; m.classList.toggle('focus', on); m.tabIndex = on ? 0 : -1; });
-    const m = body.querySelector(`.fl-mod[data-id="${id}"]`);
-    m?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: SMOOTH() });
-    m?.focus({ preventScroll: true });
-    locusHints();
+  function setFocus(id, { move = true, keys = false } = {}) {
+    if (!node(id)) return;
+    if (S.focus !== id) {
+      S.focus = id;
+      body.dataset.space = SPACE(node(id).kind);
+      body.querySelectorAll('.fl-mod[data-id]').forEach(m => { const on = m.dataset.id === id; m.classList.toggle('focus', on); m.tabIndex = on ? 0 : -1; });
+      host.querySelectorAll('.fl-pdot').forEach(d => d.classList.toggle('on', d.dataset.go === id));
+      locusHints();
+      fog();
+    }
+    const m = modEl(id);
+    if (move) glide(m);
+    if (keys) m?.focus({ preventScroll: true }); // the keyboard keeps its place; a wheel or a click does not move it
   }
   document.addEventListener('keydown', e => {
     if (S.view !== 'flow' || e.target.closest('input, textarea, select')) return;
     const steps = ordered(), i = steps.findIndex(n => n.id === S.focus);
-    if (e.key === 'ArrowRight' && i < steps.length - 1) { e.preventDefault(); setFocus(steps[i + 1].id); }
-    if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); setFocus(steps[i - 1].id); }
+    if (e.key === 'ArrowRight' && i < steps.length - 1) { e.preventDefault(); setFocus(steps[i + 1].id, { keys: true }); }
+    if (e.key === 'ArrowLeft' && i > 0) { e.preventDefault(); setFocus(steps[i - 1].id, { keys: true }); }
     if (e.key === 'Tab' && !e.shiftKey && e.target.closest('.fl-mod.focus')) { e.preventDefault(); S.adding = S.focus; render(); }
     if (e.key === 'Escape' && S.adding !== null) { S.adding = null; render(); }
   });
@@ -318,7 +427,7 @@
     const list = hints().filter(([c]) => !q || c.startsWith(q) || q.startsWith(c.trim()));
     const addQ = q.match(/^add\s+(.+)/)?.[1];
     const steps = addQ ? Object.entries(D.catalog).filter(([, k]) => k.label.toLowerCase().includes(addQ)).slice(0, 4).map(([key, k]) => [`add ${k.label.toLowerCase()}`, k.sub, key]) : [];
-    locus.querySelector('#fl-hints').innerHTML = [...steps, ...list].slice(0, 6).map(([c, d]) => `<button type="button" class="fl-hint" data-say="${esc(c)}"><b>${esc(c)}</b>${esc(d)}</button>`).join('');
+    locus.querySelector('#fl-hints').innerHTML = [...steps, ...list].slice(0, 6).map(([c, d]) => `<button type="button" class="fl-hint" data-say="${esc(c)}" title="${esc(d)}"><b>${esc(c.trim())}</b> ${esc(d)}</button>`).join('');
     locus.querySelectorAll('[data-say]').forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); say.value = b.dataset.say; if (!b.dataset.say.endsWith(' ')) run(); else locusHints(); }));
   }
   function run() {
@@ -565,11 +674,17 @@
     host.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === S.view)));
     const running = D.flow.status === 'running' || D.flow.status === 'waiting';
     const start = host.querySelector('#fl-start');
-    start.textContent = D.flow.status === 'waiting' ? 'Waits for you' : D.flow.status === 'done' ? 'Done' : 'Start';
-    start.disabled = running || D.flow.status === 'done' || !D.flow.nodes.length;
+    // one action while it is a draft (Start); after that, where it stands, as a way to get there
+    start.hidden = D.flow.status !== 'draft';
+    start.disabled = !D.flow.nodes.length;
+    const where = host.querySelector('#fl-where'), wait = ordered().find(n => n.state === 'waiting' || n.state === 'cost');
+    where.hidden = D.flow.status === 'draft';
+    where.className = `fl-where ${wait ? 'warn' : running ? 'tint' : 'ok'}`;
+    where.textContent = wait ? `Waits for you at ${ordered().indexOf(wait) + 1} · ${K(wait.kind).label}` : running ? 'Running' : 'Done';
     host.querySelector('#fl-reset').hidden = D.flow.status === 'draft';
     host.dataset.view = S.view;
-    if (S.view === 'flow') renderFlow(); else renderCanvas();
+    if (S.view === 'flow') renderFlow(); else { lenis?.destroy(); lenis = null; renderCanvas(); }
+    drawPath();
     locusHints();
     // the first step that waits for a person comes into view, and is the chosen one on the canvas
     const waiting = ordered().find(n => n.state === 'waiting' || n.state === 'cost');
