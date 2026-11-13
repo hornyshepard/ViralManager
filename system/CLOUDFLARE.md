@@ -98,6 +98,7 @@ A running container keeps the values it started with. After a `wrangler secret p
 | `ANTHROPIC_API_KEY` | own staging key | own production key | Claude. Without it, demo mode. |
 | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | later | yes | Paid images and videos through Hypit. |
 | `REPLICATE_API_KEY` | later | yes | Character swap (Kling). |
+| `TREG_TOKEN` | yes, with `TREG_SYNC_MINUTES=0` (one balance: staging reads only on "Read now") | yes | treg (treg.to), a team token: reads every post of our TikTok and Instagram accounts and its numbers, about 0.001 USD a call, from the team's prepaid treg balance (`engine/lib/treg.js`). Optional: `TREG_SYNC_MINUTES` (60; 0 = only "Read now"), `TREG_MONTHLY_USD` (10), `TREG_ORG` for a personal token. |
 | `ENGINE_KB_TOKEN` | yes | yes | Reads the private ADC knowledge base, English edition (`hornyshepard/adc-knowledge-base-en`). A fine-grained GitHub token: that one repository, Contents read-only. Git gets it as a header for github.com, never in a file. Without it the engine reads the Romanian edition (public), and the doctor says so. |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | never | yes | Staging must never post to TikTok. |
 | `ENGINE_TIKTOK_ADS_TOKEN` | never | when the team says so | The TikTok Ads developer app's access token: the Launch buttons on the Ad plan page create, turn on and pause paid campaigns (system/TIKTOK-ADS.md section 10). Staging must never spend. |

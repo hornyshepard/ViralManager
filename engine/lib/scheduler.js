@@ -1,4 +1,5 @@
-// Recurring work while the app is running: TikTok metrics every 6 hours, tensions on Monday mornings,
+// Recurring work while the app is running: TikTok metrics every 6 hours, every account's posts and numbers through treg
+// every TREG_SYNC_MINUTES (lib/treg.js), tensions on Monday mornings,
 // a daily database backup, old login codes and sessions cleared, the knowledge base pulled from GitHub every 6 hours. Each job records when it last ran, so a restart does not repeat work.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,6 +9,7 @@ import * as jobs from './jobs.js';
 import { account } from './tiktok.js';
 import * as kb from './knowledge.js';
 import { pruneAuth } from './auth.js';
+import * as treg from './treg.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
@@ -58,6 +60,13 @@ export async function tick(now = new Date()) {
     set('last_metrics_pull', String(ms));
     try { log('metrics', await pullAllMetrics(), 'variants and posts updated'); }
     catch (e) { set('last_metrics_error', e.message); log('metrics failed:', e.message); }
+  }
+  // every account's posts and numbers through treg, only with a token, and never past the month's cap (lib/treg.js)
+  const lastTreg = Number(get('last_treg_sync') || 0);
+  if (treg.configured() && treg.everyMinutes() > 0 && ms - lastTreg >= treg.everyMinutes() * 60 * 1000 - 60 * 1000) {
+    set('last_treg_sync', String(ms));
+    try { const r = await treg.syncAll({ now }); log('treg', r.accounts, 'accounts,', r.pieces, 'new posts,', r.moved, 'with newer numbers,', r.usd, 'USD', r.errors.join(' · ')); }
+    catch (e) { log('treg failed:', e.message); }
   }
   // tensions, once a week from Monday 08:00, only if there are new saves since the last run
   const week = mondayMorning(now);
