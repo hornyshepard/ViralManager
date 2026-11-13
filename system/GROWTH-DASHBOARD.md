@@ -1,7 +1,7 @@
 # Growth dashboard: App Store and TikTok
 
 The dashboard that shows whether Vetto's TikTok content brings FeedMe installs, and which pieces do.
-Owner: Toyesh. Status: plan updated for main's measuring loop (9 Nov 2026); the build starts at Task 1. Each decision is dated; the newest is last.
+Owner: Toyesh. Status: pivoted on 13 Nov 2026 to a TikTok statistics dashboard (decision 30); the plan is being rewritten. Each decision is dated; the newest is last.
 
 ## What exists today (4 Nov 2026)
 - Downloads: typed by hand each day from App Store Connect (`engine/lib/downloads.js`). Fields: store visits, downloads, sign-ups, vouchers. The goal was 1,500 by 31 Oct 2026.
@@ -49,6 +49,7 @@ Owner: Toyesh. Status: plan updated for main's measuring loop (9 Nov 2026); the 
 27. Task 6 (no typing downloads) stays in the same PR. The PR is merged only when the keys exist and the local run is green.
 28. Toyesh makes all the keys. The App Store Connect key gets the Sales role only; if step 4b needs more access, a second key is made then.
 29. The branch has `main` up to f9755ed (13 Nov). ffmpeg is installed on the Mac, so the full test suite runs (887 pass, 0 fail).
+30. Pivot: the work moves away from FeedMe in particular. What matters is a dashboard of the TikTok statistics, as part of the main app. App Store, PostHog and install attribution are out of scope for now. Which earlier decisions still hold is being reviewed; the plan is rewritten before any build starts.
 
 ## What PostHog holds for FeedMe (read 4 Nov 2026)
 - Project "Default project" (EU), events from `posthog-ios`, `posthog-android` and `web`.
