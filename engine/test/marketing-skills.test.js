@@ -1,6 +1,7 @@
 // The marketing skills in the app (4 Nov 2026): the skill loader (lib/marketing-skills.js), the boost test arithmetic
 // (lib/boost-tests.js), the duplicate-post diagnosis (lib/diagnosis.js), the store page read and audit (lib/store-page.js)
 // and the hook matrix (lib/hooks.js), in demo mode, plus their four pages (routes/marketing.js).
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 

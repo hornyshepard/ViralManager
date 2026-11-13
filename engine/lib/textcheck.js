@@ -12,6 +12,7 @@
 // about the FeedMe App" (the words over the picture of #21 and #23).
 import crypto from 'node:crypto';
 import { db, one, all, run, json, strengthOf } from './db.js';
+import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import * as trace from './trace.js';
@@ -191,7 +192,7 @@ export function precedents() {
   const pieces = rows.map(p => ({ id: p.id, views: p.best_views ?? null, ...styleOf(itemsOfProduction(p)) }))
     .filter(x => x.casing || x.names.length || x.hookWords !== null);
   // The brand brain's Voice entry, with its strength: a precedent too, when nothing is posted yet.
-  const v = one(`SELECT rule, status FROM brand_rules WHERE section = 'Voice'`);
+  const v = one(`SELECT rule, status FROM brand_rules WHERE brand_id = ? AND section = 'Voice'`, B());
   // A Voice entry the team marked "didn't work" leans nowhere.
   const strength = strengthOf(v?.status);
   const lean = strength === 'didnt_work' ? null : /\blower-?case\b/i.test(v?.rule || '') ? 'lowercase' : /\bsentence case\b/i.test(v?.rule || '') ? 'capital' : null;

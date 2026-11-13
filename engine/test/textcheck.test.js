@@ -3,6 +3,7 @@
 // the hook's length, Title Case) is never a mistake: for content there are no rules, only precedents (Dumitru, 7 Oct
 // 2026), so it comes as information, with the evidence of what the team posted or finished. Nothing blocks.
 // Claude runs in demo mode (blank key): only the local checks run and nothing is paid.
+import './as-feedme.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

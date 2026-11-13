@@ -13,6 +13,7 @@
 // teamChoices() is the short text the prompts get, as preference and never as a rule; learning() is the Brand brain's
 // "What we're learning"; proposals.suggest() turns it into rule changes a person can use or dismiss.
 import { one, all, json } from './db.js';
+import { B } from './brand-context.js';
 import { postFormatStats, FORMAT_KIND } from './learnings.js';
 import * as taste from './taste.js';
 
@@ -39,7 +40,7 @@ function numbers(column, id) {
 function postFacts(accountId, productionId) {
   const on = accountId && hasTable('social_accounts') ? one('SELECT name FROM social_accounts WHERE id = ?', accountId)?.name : null;
   const format = productionId && hasTable('precedents') ? one(`SELECT p.value FROM precedent_evidence e JOIN precedents p ON p.id = e.precedent_id
-    WHERE p.kind = ? AND e.production_id = ? ORDER BY e.id DESC LIMIT 1`, FORMAT_KIND, productionId)?.value : null;
+    WHERE p.brand_id = ? AND p.kind = ? AND e.production_id = ? ORDER BY e.id DESC LIMIT 1`, B(), FORMAT_KIND, productionId)?.value : null;
   return `${on ? ` on ${on}` : ''}${format ? `${on ? ',' : ''} format "${cut(format, 40)}"` : ''}`;
 }
 
@@ -127,7 +128,7 @@ function edits(limit) {
 function overrides(limit) {
   if (!hasTable('overrides')) return [];
   try {
-    return all('SELECT kind, ref_id, note FROM overrides ORDER BY id DESC LIMIT ?', limit)
+    return all('SELECT kind, ref_id, note FROM overrides WHERE brand_id = ? ORDER BY id DESC LIMIT ?', B(), limit)
       .map(o => ({ href: null, text: `went past the "${cut(String(o.kind).replace(/_/g, ' '), 40)}" warning${o.note ? `: ${cut(o.note, 80)}` : ''}` }));
   } catch { return []; }
 }

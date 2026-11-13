@@ -1,5 +1,6 @@
 // The generation log, the knowledge base in lines and scripts, the brief link, and the skills test with its blind vote.
 // Claude is simulated (real mode, fake answers with token usage); a small fixture knowledge base is indexed.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

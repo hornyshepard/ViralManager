@@ -1,5 +1,6 @@
 // The measuring loop (3 Nov 2026): tracked links (lib/links.js, routes/links.js), what came back this week
 // (lib/measure.js) and the Signal dashboard's numbers going into the engine (POST /signal/numbers.json).
+import './as-feedme.js';
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

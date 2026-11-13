@@ -3,6 +3,7 @@
 // It measures how branded a piece is, it does not judge it: nothing is rewritten by itself, only when a person clicks
 // "Make it more FeedMe" (one Claude call), and "Undo" brings the original back.
 // Claude is simulated (real mode, fake answers with token usage).
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

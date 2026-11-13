@@ -1,6 +1,7 @@
 // The on-screen text check (lib/textcheck.js, vetto-brand's #72) wired into rendering (lib/production.js checkVideos)
 // and shown on the production and carousel pages: mistakes with a suggested fix, hints only, never a block.
 // Claude runs in demo mode, so only the local checks run; Hypit is a fake that hands back a small MP4.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

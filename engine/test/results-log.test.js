@@ -2,6 +2,7 @@
 // link, account, day, hook and format; each post's five numbers are typed once it is about 24 h old (the due ones first);
 // the app's downloads and vouchers used go with them. Then the numbers reach what reads them: the prompts' team choices
 // and learnings, the Brand brain, and Now's next step. TikTok is not connected: no network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

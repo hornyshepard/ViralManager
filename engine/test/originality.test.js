@@ -1,6 +1,7 @@
 // "Everyone's doing it" (lib/originality.js; Marino and Dumitru, 8 Oct 2026): a free check, from local data only, of
 // how close a remix or a plan is to its original and how many brands already use the trend's format or did the remix's
 // new part. Fresh / Common / Everyone's doing it, with the proof. A precedent, never a block. No Claude call here.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

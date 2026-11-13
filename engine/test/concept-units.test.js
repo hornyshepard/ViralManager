@@ -2,6 +2,7 @@
 // for a concept's video (routes/gates.js, decided by Dumitru on 5 Oct 2026), and account studies analysed without
 // adaptations (lib/claude.js analyzeRadarItem, lib/jobs.js). Productions are added as rows, as their steps add them.
 // Claude runs in demo mode, and in real mode with a fake answer where the prompt is read. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -177,8 +177,9 @@ export async function auto(id) {
   await write(setId);
   return { set: setId };
 }
-// A save marked for its remixes whose analysis finished just before a restart: auto() again (lib/jobs.js recover).
-export const autoPending = () => all(`SELECT id FROM radar_items WHERE auto_remix = 1 AND analysis_status = 'done' AND status != 'archived'`).map(r => r.id);
+// A save marked for its remixes whose analysis finished just before a restart: auto() again (lib/jobs.js recover), in
+// its own brand: { id, brand_id }.
+export const autoPending = () => all(`SELECT id, brand_id FROM radar_items WHERE auto_remix = 1 AND analysis_status = 'done' AND status != 'archived' /* every brand */`);
 
 // Writes the set: one Claude call. The set before it goes in too, so "Try again" moves on from it, and so does who
 // already uses the format (lib/originality.js, free), so the remixes move away from them.

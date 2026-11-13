@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { config } from '../lib/config.js';
 import { one, all, run, tx, token, json, snapshotBrand } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, statusLabel, LOGO, localTime, tabs, gateTabs, copyField } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { limit } from '../lib/ratelimit.js';
@@ -26,7 +27,7 @@ gates.get('/gates', requireUser, (req, res) => {
     .map(j => ({ verdict: json(j.swap_test, {}).verdict, vote: j.vote })).filter(j => swaptest.VERDICTS.includes(j.verdict));
   const flaggedSwap = swapped.filter(j => j.verdict !== 'ours');
   const passedSwap = swapped.filter(j => j.verdict === 'ours');
-  const rules = all('SELECT id, section FROM brand_rules ORDER BY position');
+  const rules = all('SELECT id, section FROM brand_rules WHERE brand_id = ? ORDER BY position', B());
   const admin = req.user.role === 'admin';
   const undoable = admin ? lastUndoable(req.user.id) : null;
   const c = queue[0];
@@ -87,7 +88,7 @@ gates.post('/gates/1/:id', requireUser, requireAdmin, (req, res, next) => {
     // Demo text never goes into the rulebook: it would reach every prompt.
     if (req.body.as_example && !c.hook.includes('[demo]')) {
       const col = vote ? 'yes_example' : 'no_example';
-      run(`UPDATE brand_rules SET ${col} = TRIM(${col} || char(10) || ?) WHERE id = ?`, c.hook.slice(0, 300), Number(req.body.rule_id));
+      run(`UPDATE brand_rules SET ${col} = TRIM(${col} || char(10) || ?) WHERE id = ? AND brand_id = ?`, c.hook.slice(0, 300), Number(req.body.rule_id), B());
     }
   });
   if (req.body.as_example && !c.hook.includes('[demo]')) snapshotBrand(req.user.id);

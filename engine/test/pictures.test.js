@@ -3,6 +3,7 @@
 // the Source, the readiness message, that only Dumitru with his own password approves the spend, the cap counting,
 // the slot filled and marked AI (and replaced, paid again, when generated again), the edit, and the carousel batch
 // with its total before the click. Hypit is a fake runner: nothing is paid. Claude runs in demo mode.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

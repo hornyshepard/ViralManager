@@ -2,6 +2,7 @@
 // Dumitru's GRWM examples and the brand look, each with its face, its licence and a one-key shortcut; TikTok's backgrounds;
 // colour emoji in Noto Color Emoji; the same look in the video Sources (Hypit), the carousels and the statics (Chrome); and
 // POST /productions/:id/look, which saves a choice and renders again here, free. Nothing is paid: Hypit is a fake runner.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

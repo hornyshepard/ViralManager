@@ -4,6 +4,7 @@
 // real footage of the app, ends a generated video and its footage without text only when the team ticks it (by default
 // only for a branded piece).
 // Claude is simulated (real mode, a stubbed fetch); Hypit is a fake runner, so nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

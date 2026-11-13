@@ -1,6 +1,7 @@
 // What you vetoed (Core's Brand brain, round 15 "D", 2 Nov 2026): every no with a why, stacked by its reason, the
 // tallest first, at most 5 columns of up to 3 things; from 3 nos for one reason a "Learned" card that is a proposal
 // only, made a precedent by Dumitru's yes, once. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

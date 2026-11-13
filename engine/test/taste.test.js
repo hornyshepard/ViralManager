@@ -2,6 +2,7 @@
 // after the no ("Why? (optional)", never blocking it). The recent reasons reach the prompts as precedents (decisions
 // .teamChoices, "What they said no to, and why", after the results) and the Brand brain's "What we're learning". Chips
 // come from the team's own most-used reasons. No network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

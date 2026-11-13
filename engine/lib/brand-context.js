@@ -26,3 +26,11 @@ export function B() {
   if (!b) throw new NoBrand('No brand for this work: it runs outside withBrand().');
   return b.id;
 }
+
+// The rest of this synchronous run, and everything it starts, works for this brand. For a hand-run script that works
+// for one brand, and for the tests (test/as-feedme.js); a request or a job uses withBrand.
+export function enterBrand(brand) {
+  const id = Number(typeof brand === 'object' && brand ? brand.id : brand);
+  if (!Number.isInteger(id) || id <= 0) throw new NoBrand(`Not a brand: ${brand}`);
+  store.enterWith(Object.freeze({ id, slug: brand?.slug ?? null, name: brand?.name ?? null }));
+}

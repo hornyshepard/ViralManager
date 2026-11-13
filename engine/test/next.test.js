@@ -1,6 +1,7 @@
 // Home and "Next" (lib/next.js, routes/core.js): the content flow from a Radar save to a post, for Dumitru and for
 // Alina. What waits at each step, what needs attention, the one next step, and the sprints folded off the main path.
 // Claude runs in demo mode; no Hypit build runs. Nothing here is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -2,6 +2,7 @@
 // clips; and nothing paid twice. Hypit is replaced by a fake that reads the Run the engine wrote, plays the paid
 // provider (one call per picture or clip it would really send, counted here), and writes a Result as Hypit does, so
 // the engine's own reader (defaultRunner.outputs) finds what each build gave back. No real Hypit, no network, no money.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

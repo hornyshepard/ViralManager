@@ -3,6 +3,7 @@
 // (public/r16/spaces/*.js) draw real numbers. A value the engine does not hold is zero or empty, never a sample: the
 // blocks say zero as zero. Read by GET /r16/data.json (routes/dashboards.js), signed-in only.
 import { one, all, run, today } from './db.js';
+import { B } from './brand-context.js';
 import { GOALS, goalKind } from './next.js';
 import { week } from './measure.js';
 import * as links from './links.js';
@@ -56,7 +57,7 @@ export function liveData({ user = null, now = new Date() } = {}) {
   };
 
   // Core: the proposals that wait for a decision
-  const proposals = q(`SELECT id, section, text FROM brand_proposals WHERE status = 'pending' ORDER BY id`);
+  const proposals = q(`SELECT id, section, text FROM brand_proposals WHERE brand_id = ? AND status = 'pending' ORDER BY id`, [], B());
 
   // Atlas: the accounts the pieces are posted on
   const accounts = q('SELECT id, name, platform, handle, daily_target FROM social_accounts WHERE archived_at IS NULL ORDER BY position IS NULL, position, id');

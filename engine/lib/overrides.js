@@ -3,6 +3,7 @@
 // who did it, when and what the warning said. The history stays visible, and "learn from decisions" can read it later.
 // Kinds: 'static_draw' (ref_id: the static's production), 'ai_label' (a production), 'variant_ai_label' (a sprint variant).
 import { db, one, all, run } from './db.js';
+import { B } from './brand-context.js';
 import { localTime } from './html.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS overrides (
@@ -13,17 +14,17 @@ db.exec('CREATE INDEX IF NOT EXISTS overrides_ref ON overrides (kind, ref_id)');
 
 export function recordOverride({ kind, refId = null, userId = null, note = '' } = {}) {
   if (!kind) throw new Error('An override needs its kind.');
-  return Number(run('INSERT INTO overrides (kind, ref_id, user_id, note) VALUES (?, ?, ?, ?)',
-    String(kind).slice(0, 60), refId === null ? null : Number(refId), userId, String(note || '').slice(0, 2000)).lastInsertRowid);
+  return Number(run('INSERT INTO overrides (brand_id, kind, ref_id, user_id, note) VALUES (?, ?, ?, ?, ?)',
+    B(), String(kind).slice(0, 60), refId === null ? null : Number(refId), userId, String(note || '').slice(0, 2000)).lastInsertRowid);
 }
 
 // The overrides of one thing, the newest first, with the person's name.
 export const overridesOf = (kind, refId) => all(`SELECT o.*, u.name FROM overrides o LEFT JOIN users u ON u.id = o.user_id
-  WHERE o.kind = ? AND o.ref_id = ? ORDER BY o.id DESC`, kind, Number(refId));
+  WHERE o.brand_id = ? AND o.kind = ? AND o.ref_id = ? ORDER BY o.id DESC`, B(), kind, Number(refId));
 export const recent = (limit = 50) => all(`SELECT o.*, u.name FROM overrides o LEFT JOIN users u ON u.id = o.user_id
-  ORDER BY o.id DESC LIMIT ?`, limit);
+  WHERE o.brand_id = ? ORDER BY o.id DESC LIMIT ?`, B(), limit);
 export const last = (kind, refId) => one(`SELECT o.*, u.name FROM overrides o LEFT JOIN users u ON u.id = o.user_id
-  WHERE o.kind = ? AND o.ref_id = ? ORDER BY o.id DESC LIMIT 1`, kind, Number(refId));
+  WHERE o.brand_id = ? AND o.kind = ? AND o.ref_id = ? ORDER BY o.id DESC LIMIT 1`, B(), kind, Number(refId));
 
 // "Alina, 5 Oct, 14:02", for the pages.
 export const byLine = o => (o ? `${o.name || 'someone'}, ${localTime(o.created_at)}` : '');

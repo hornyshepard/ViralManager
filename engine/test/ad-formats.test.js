@@ -4,6 +4,7 @@
 // the voucher shown only as the ad's own value, the technical checks that stop a draw, the content cautions that only
 // warn ("Draw anyway", recorded as an override), the zip, and that deleting takes the files.
 // Claude runs in demo mode; nothing is paid. The Chrome tests are skipped where Chrome or ffmpeg is missing.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

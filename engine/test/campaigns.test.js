@@ -3,6 +3,7 @@
 // proposed on a click (demo mode: free), edited and approved, each citing the ADC notes it used; the gates' nos, a killed
 // route and a skipped channel go to the taste log; Make it hands the campaign's words to the producers; the drop needs
 // the code from the FeedMe app. The last test simulates Claude for one step: its cost and its notes are kept.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

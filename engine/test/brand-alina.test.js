@@ -1,5 +1,6 @@
 // What Alina sees on the Brand brain (Option B, 8 Oct 2026; vetto-brand text.md §4.7): the same groups, read; no
 // fields, no menus, no Edit, no suggestions; only "N suggestions wait for Dumitru". Dumitru sees Review instead.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 

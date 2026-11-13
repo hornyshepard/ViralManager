@@ -3,6 +3,7 @@
 // under their entry to be used, edited or dismissed (lib/proposals.js), and what the team chose (lib/decisions.js) reaches
 // the prompts as preference and becomes suggestions only when a person clicks. Claude is simulated (real mode, fake
 // answers), so the prompts can be read.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

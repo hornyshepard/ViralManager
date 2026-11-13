@@ -3,6 +3,7 @@
 // checked with the swap test, shown on the save's page, and used by the shot list and by uploaded footage.
 // Claude is simulated (real mode, fake answers), so the prompts can be read; a few steps switch to demo mode.
 // Hypit is replaced by a fake runner that hands back a small generated MP4 (ffmpeg).
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

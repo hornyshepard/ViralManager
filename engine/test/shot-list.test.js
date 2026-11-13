@@ -1,6 +1,7 @@
 // The shot list (lib/shots.js, creative/4-create/create-shot-list.md and create-shot-realism.md): the lock, the first
 // frame and the clip prompt of each shot composed in code, the checks, the concept page and the shots.json export.
 // Claude is simulated (real mode, a fixed script written before the realism fields, so the fallbacks are tested too).
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

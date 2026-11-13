@@ -3,6 +3,7 @@
 // variant_note, added here as that step adds them) and an unfinished upload. The winning-ads library is a small fixture
 // with made-up brands, never real Spyglass data. Claude runs in demo mode, and in real mode with fake answers where the
 // prompt is read. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

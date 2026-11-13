@@ -2,11 +2,17 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './config.js';
-import { createAccountTables } from './brand-migrate.js';
+import { createAccountTables, migrateBrands, scopeNewTables } from './brand-migrate.js';
+import { B } from './brand-context.js';
+import { FEEDME_BRAND_ID } from './brand.js';
 
 // Litestream (system/CLOUDFLARE.md, "Data") briefly locks the database while it syncs: a query waits up to 5 s for it.
 export const db = new DatabaseSync(path.join(DATA_DIR, 'engine.db'), { timeout: 5000 });
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+// A brand table gets brand_id the moment it is made (lib/brand-migrate.js scopeNewTables): every module's CREATE goes
+// through here.
+const execSql = db.exec.bind(db);
+db.exec = sql => { const r = execSql(sql); scopeNewTables(db, sql); return r; };
 
 // users.name is not unique: two people with one name can work in two brands (lib/brand-migrate.js rebuilds an older table).
 db.exec(`
@@ -179,6 +185,10 @@ export function tx(fn) {
   try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// Brands (lib/brand-migrate.js): an older database gets brand_id on every table it has now, with a copy first, before
+// the seed below reads FeedMe's rulebook by brand. server.js runs it again once every module has made its tables.
+migrateBrands(db, { backupDir: path.join(DATA_DIR, 'backups'), quiet: true });
+
 // ---------------------------------------------------------------- seed
 if (!one('SELECT id FROM users LIMIT 1')) {
   run('INSERT INTO users (name, role, api_token) VALUES (?, ?, ?)', 'Dumitru', 'admin', token());
@@ -212,10 +222,11 @@ const SEED_RULES = [
   ['Red line', 'We laugh at situations, not at people.', '', '', 'to confirm'],
   ['Final test', 'Would you send this to your group chat without feeling used by a brand?', '', '', 'fixed'],
 ];
-if (!one('SELECT id FROM brand_rules LIMIT 1')) {
+// FeedMe's rulebook, as it was seeded before brands. A new brand starts from its own (PR6, brand creation).
+if (!one('SELECT id FROM brand_rules WHERE brand_id = ? LIMIT 1', FEEDME_BRAND_ID)) {
   SEED_RULES.forEach((r, i) => run(
-    'INSERT INTO brand_rules (position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?)', i, ...r));
-  snapshotBrand(null);
+    'INSERT INTO brand_rules (brand_id, position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?, ?)', FEEDME_BRAND_ID, i, ...r));
+  snapshotBrand(null, FEEDME_BRAND_ID);
 }
 
 // The Offer and Audience sections (system/CONTENT-BRAIN.md, layer 1), added once
@@ -230,40 +241,41 @@ export const BRAND_SECTIONS_ADDED = [
   ['Audience: myths', 'What the market says that we disagree with.'],
   ['Audience: the common enemy', 'What we stand against, in concrete terms: what dull delivery apps make people do.'],
 ];
-export function tidyRulebook() {
-  const have = new Set(all('SELECT section FROM brand_rules').map(r => r.section));
+// Both run once at start on FeedMe's rulebook, the only one made before 5 Oct 2026.
+export function tidyRulebook(brand = FEEDME_BRAND_ID) {
+  const have = new Set(all('SELECT section FROM brand_rules WHERE brand_id = ?', brand).map(r => r.section));
   const missing = BRAND_SECTIONS_ADDED.filter(([section]) => !have.has(section));
   if (have.size && missing.length) {
-    let pos = one('SELECT COALESCE(MAX(position), 0) AS p FROM brand_rules').p;
-    for (const [section, guide] of missing) run(`INSERT INTO brand_rules (position, section, rule, yes_example, no_example, status, guide) VALUES (?, ?, '', '', '', 'to fill', ?)`, ++pos, section, guide);
+    let pos = one('SELECT COALESCE(MAX(position), 0) AS p FROM brand_rules WHERE brand_id = ?', brand).p;
+    for (const [section, guide] of missing) run(`INSERT INTO brand_rules (brand_id, position, section, rule, yes_example, no_example, status, guide) VALUES (?, ?, ?, '', '', '', 'to fill', ?)`, brand, ++pos, section, guide);
   }
   // Demo text never belongs in the rulebook. A demo hook added from Gate 1 reached every prompt (found on 4 Oct 2026).
   const keep = v => String(v || '').split('\n').filter(l => !l.includes('[demo]')).join('\n').trim();
-  const dirty = all(`SELECT id, yes_example, no_example FROM brand_rules WHERE yes_example LIKE '%[demo]%' OR no_example LIKE '%[demo]%'`);
-  for (const r of dirty) run('UPDATE brand_rules SET yes_example = ?, no_example = ? WHERE id = ?', keep(r.yes_example), keep(r.no_example), r.id);
-  if ((have.size && missing.length) || dirty.length) snapshotBrand(null);
+  const dirty = all(`SELECT id, yes_example, no_example FROM brand_rules WHERE brand_id = ? AND (yes_example LIKE '%[demo]%' OR no_example LIKE '%[demo]%')`, brand);
+  for (const r of dirty) run('UPDATE brand_rules SET yes_example = ?, no_example = ? WHERE id = ? AND brand_id = ?', keep(r.yes_example), keep(r.no_example), r.id, brand);
+  if ((have.size && missing.length) || dirty.length) snapshotBrand(null, brand);
   return { added: have.size ? missing.length : 0, cleaned: dirty.length };
 }
 tidyRulebook();
 
 // Once, for a rulebook seeded before 5 Oct 2026: a red line still word for word as seeded, and still 'fixed', becomes
 // its caution, 'to confirm'. A row the team has edited is left as it is. A new rulebook version records the change.
-export function softenRedLines() {
+export function softenRedLines(brand = FEEDME_BRAND_ID) {
   let changed = 0;
   for (const [was, now] of CAUTIONS) {
-    changed += Number(run(`UPDATE brand_rules SET section = 'Caution', rule = ?, status = 'to confirm' WHERE section = 'Red line' AND rule = ? AND status = 'fixed'`, now, was).changes);
+    changed += Number(run(`UPDATE brand_rules SET section = 'Caution', rule = ?, status = 'to confirm' WHERE brand_id = ? AND section = 'Red line' AND rule = ? AND status = 'fixed'`, now, brand, was).changes);
   }
-  if (changed) snapshotBrand(null);
+  if (changed) snapshotBrand(null, brand);
   return changed;
 }
 softenRedLines();
 
-export function snapshotBrand(userId) {
-  const rules = all('SELECT section, rule, yes_example, no_example, status FROM brand_rules ORDER BY position');
-  return Number(run('INSERT INTO brand_versions (snapshot, created_by) VALUES (?, ?)', JSON.stringify(rules), userId).lastInsertRowid);
+export function snapshotBrand(userId, brand = B()) {
+  const rules = all('SELECT section, rule, yes_example, no_example, status FROM brand_rules WHERE brand_id = ? ORDER BY position', brand);
+  return Number(run('INSERT INTO brand_versions (brand_id, snapshot, created_by) VALUES (?, ?, ?)', brand, JSON.stringify(rules), userId).lastInsertRowid);
 }
 
-export const brandVersion = () => one('SELECT MAX(id) AS v FROM brand_versions').v;
+export const brandVersion = () => one('SELECT MAX(id) AS v FROM brand_versions WHERE brand_id = ?', B()).v;
 
 // Sections with no text yet (a new Offer or Audience section) stay out of the prompts and out of "rules used".
 // The brand brain holds precedents, not rules (Dumitru, 7 Oct 2026), so each row reaches a prompt with its strength
@@ -282,7 +294,7 @@ export const strengthOf = status => STATUS_STRENGTH[status] || 'open';
 // seven in every prompt.
 export const AUDIENCE_SECTIONS = /^audience context:/i;
 export function brandText({ look = false } = {}) {
-  return all(`SELECT * FROM brand_rules WHERE TRIM(rule) != '' ORDER BY position`)
+  return all(`SELECT * FROM brand_rules WHERE brand_id = ? AND TRIM(rule) != '' ORDER BY position`, B())
     .filter(r => !r.rule.includes('___') && (look || !LOOK_SECTIONS.test(r.section.trim())) && !AUDIENCE_SECTIONS.test(r.section.trim())).map(r => {
       const ex = [r.yes_example && `YES: ${r.yes_example}`, r.no_example && `NO: ${r.no_example}`].filter(Boolean).join(' | ');
       return `- [${STRENGTHS[strengthOf(r.status)]}] ${r.section}: ${r.rule}${ex ? ` (${ex})` : ''}`;
@@ -290,7 +302,7 @@ export function brandText({ look = false } = {}) {
 }
 
 // The rulebook's section names, in order, so Claude's "rules used" can be checked against them.
-export const brandSections = () => all(`SELECT section FROM brand_rules WHERE TRIM(rule) != '' GROUP BY section ORDER BY MIN(position)`).map(r => r.section)
+export const brandSections = () => all(`SELECT section FROM brand_rules WHERE brand_id = ? AND TRIM(rule) != '' GROUP BY section ORDER BY MIN(position)`, B()).map(r => r.section)
   .filter(s => !AUDIENCE_SECTIONS.test(s.trim()));
 
 export const TERRITORIES = ['Indecision: what do we eat?', 'Group chat chaos', '3am hunger', 'Student budget',

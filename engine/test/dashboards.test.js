@@ -1,5 +1,6 @@
 // The round 16 dashboards (rebrand stage 0b, routes/dashboards.js): each base page draws its space's dashboard, the
 // still head comes from the server, the data is live (zero when there is none) and each person's layout is kept.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

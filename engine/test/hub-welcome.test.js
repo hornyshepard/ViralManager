@@ -2,6 +2,7 @@
 // sends you to the space you choose"). The greeting by the hour, one sentence of real counts with honest zeros, each
 // number a chip that links into its space with its drawing and data-space (the space switch), "Since" only from the
 // second visit, and a sign-in that asks for no page lands here. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

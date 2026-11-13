@@ -1,6 +1,7 @@
 // Productions (lib/production.js, routes/productions.js): a Radar save's adaptation becomes a shot list, then a video
 // after Dumitru approves the estimate; someone's own video or photo gets the words and the FeedMe design.
 // Claude runs in demo mode; Hypit is replaced by a fake runner that hands back a small generated MP4 (ffmpeg).
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

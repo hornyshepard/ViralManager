@@ -2,6 +2,7 @@
 // contul se alege înainte"). The accounts are lib/social-accounts.js's (#92); lib/account-plans.js fills their `plan`
 // and `defaults`, and "How often" is their daily_target. A piece keeps its account (productions.account_id) and may
 // change any starting setting; the change shows next to it. Nothing here is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

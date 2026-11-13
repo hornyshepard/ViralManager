@@ -1,4 +1,5 @@
 // Brands: accounts from the Radar, the label mix, profiles and comparisons, account studies, and anatomy v2.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -19,6 +19,7 @@
 // Gate 1 keeps its own reason (gate_votes.reason, routes/gates.js), already in teamChoices' Gate 1 line and the Brand
 // brain: it is not copied here. Demo text ([demo]) never reaches a prompt.
 import { db, one, all, run } from './db.js';
+import { B } from './brand-context.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS taste_reasons (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, ref_id INTEGER, verdict TEXT NOT NULL DEFAULT 'no',
@@ -57,12 +58,12 @@ export function record({ kind, refId = null, verdict = 'no', reason = '', userId
   if (!k) throw new Error('A taste reason needs its kind.');
   if (!VERDICTS.includes(verdict)) throw new Error(`A verdict is ${VERDICTS.join(', ')}.`);
   const why = line(reason, REASON_MAX);
-  return Number(run(`INSERT INTO taste_reasons (kind, ref_id, verdict, what, reason, user_id, reason_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    k, refId === null || refId === undefined || refId === '' ? null : Number(refId), verdict, line(what, WHAT_MAX), why, userId,
+  return Number(run(`INSERT INTO taste_reasons (brand_id, kind, ref_id, verdict, what, reason, user_id, reason_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    B(), k, refId === null || refId === undefined || refId === '' ? null : Number(refId), verdict, line(what, WHAT_MAX), why, userId,
     why ? new Date().toISOString() : null).lastInsertRowid);
 }
 
-export const get = id => (/^\d+$/.test(String(id ?? '')) ? one('SELECT * FROM taste_reasons WHERE id = ?', Number(id)) ?? null : null);
+export const get = id => (/^\d+$/.test(String(id ?? '')) ? one('SELECT * FROM taste_reasons WHERE id = ? AND brand_id = ?', Number(id), B()) ?? null : null);
 
 // The why, added after the no. Only by the person who said it, and never over a why already given.
 export function explain(id, reason, { userId = null } = {}) {
@@ -70,23 +71,23 @@ export function explain(id, reason, { userId = null } = {}) {
   const why = line(reason, REASON_MAX);
   if (!r || !why || r.reason) return false;
   if (r.user_id !== null && userId !== r.user_id) return false;
-  return run(`UPDATE taste_reasons SET reason = ?, reason_at = ? WHERE id = ? AND reason = ''`, why, new Date().toISOString(), r.id).changes > 0;
+  return run(`UPDATE taste_reasons SET reason = ?, reason_at = ? WHERE id = ? AND brand_id = ? AND reason = ''`, why, new Date().toISOString(), r.id, B()).changes > 0;
 }
 
 // A no taken back: the newest no on this thing goes.
 export function withdraw(kind, refId) {
-  const r = one(`SELECT id FROM taste_reasons WHERE kind = ? AND ref_id = ? AND verdict = 'no' ORDER BY id DESC LIMIT 1`, slug(kind), Number(refId));
-  return r ? run('DELETE FROM taste_reasons WHERE id = ?', r.id).changes > 0 : false;
+  const r = one(`SELECT id FROM taste_reasons WHERE brand_id = ? AND kind = ? AND ref_id = ? AND verdict = 'no' ORDER BY id DESC LIMIT 1`, B(), slug(kind), Number(refId));
+  return r ? run('DELETE FROM taste_reasons WHERE id = ? AND brand_id = ?', r.id, B()).changes > 0 : false;
 }
 
-export const reasonOf = (kind, refId) => one(`SELECT reason FROM taste_reasons WHERE kind = ? AND ref_id = ? AND verdict = 'no' AND reason != ''
-  ORDER BY id DESC LIMIT 1`, slug(kind), Number(refId))?.reason || '';
+export const reasonOf = (kind, refId) => one(`SELECT reason FROM taste_reasons WHERE brand_id = ? AND kind = ? AND ref_id = ? AND verdict = 'no' AND reason != ''
+  ORDER BY id DESC LIMIT 1`, B(), slug(kind), Number(refId))?.reason || '';
 
 // The rows with a reason, newest first: the why is the point, a bare no is already in the thing's own state.
 export function recent({ limit = 6, verdict = null } = {}) {
   const v = VERDICTS.includes(verdict) ? verdict : null;
   return all(`SELECT t.*, u.name FROM taste_reasons t LEFT JOIN users u ON u.id = t.user_id
-    WHERE t.reason != '' ${v ? 'AND t.verdict = ?' : ''} ORDER BY COALESCE(t.reason_at, t.created_at) DESC, t.id DESC LIMIT ?`, ...(v ? [v] : []), Math.max(limit * 2, limit))
+    WHERE t.brand_id = ? AND t.reason != '' ${v ? 'AND t.verdict = ?' : ''} ORDER BY COALESCE(t.reason_at, t.created_at) DESC, t.id DESC LIMIT ?`, B(), ...(v ? [v] : []), Math.max(limit * 2, limit))
     .filter(r => !`${r.what} ${r.reason}`.includes('[demo]')).slice(0, limit);
 }
 
@@ -101,8 +102,8 @@ export const CHIP_MAX = 40;
 export function chips({ kind = null, limit = 4 } = {}) {
   const k = slug(kind), groups = new Map();
   // The newest 500 nos with a short why; a reason's newest spelling names it.
-  for (const r of all(`SELECT id, kind, reason FROM taste_reasons WHERE verdict = 'no' AND reason != '' AND LENGTH(reason) <= ?
-    AND reason NOT LIKE '%[demo]%' ORDER BY id DESC LIMIT 500`, CHIP_MAX)) {
+  for (const r of all(`SELECT id, kind, reason FROM taste_reasons WHERE brand_id = ? AND verdict = 'no' AND reason != '' AND LENGTH(reason) <= ?
+    AND reason NOT LIKE '%[demo]%' ORDER BY id DESC LIMIT 500`, B(), CHIP_MAX)) {
     const key = r.reason.toLowerCase();
     const g = groups.get(key) || groups.set(key, { reason: r.reason, n: 0, here: false, last: r.id }).get(key);
     g.n++;
@@ -115,8 +116,8 @@ export function chips({ kind = null, limit = 4 } = {}) {
 // spaces aside), the tallest first. Each stack: the reason (its newest spelling), how many nos, the newest few things.
 export function stacks({ limit = 5, items = 3 } = {}) {
   const groups = new Map();
-  for (const r of all(`SELECT id, kind, what, reason FROM taste_reasons WHERE verdict = 'no' AND TRIM(reason) != ''
-    ORDER BY id DESC LIMIT 2000`)) {
+  for (const r of all(`SELECT id, kind, what, reason FROM taste_reasons WHERE brand_id = ? AND verdict = 'no' AND TRIM(reason) != ''
+    ORDER BY id DESC LIMIT 2000`, B())) {
     if (`${r.what} ${r.reason}`.includes('[demo]')) continue;
     const reason = line(r.reason, REASON_MAX), key = reason.toLowerCase();
     const g = groups.get(key) || groups.set(key, { key, reason, n: 0, items: [], last: r.id }).get(key);

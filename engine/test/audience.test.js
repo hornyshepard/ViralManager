@@ -1,5 +1,6 @@
 // Audience context (Marino's creative strategist, 8 Oct 2026): one sheet per audience in the Brand brain, and
 // contextFor() for the prompts, built only from the sheets a person used or wrote.
+import './as-feedme.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

@@ -4,6 +4,7 @@
 // above its count, and a file that went below must lower its count in the same PR, so the list only shrinks. When it
 // is empty, every statement is scoped and the refusing trigger can go in (PR1f).
 // It reads string and template literals only: SQL built from pieces (`FROM ${table}`) is the runtime guard's job.
+// A statement meant for every brand at once (the resets after a restart) says so in its SQL: /* every brand */.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -27,6 +28,7 @@ function files() {
 }
 
 const TOUCH = new RegExp(`\\b(?:FROM|JOIN|INTO|UPDATE|DELETE\\s+FROM)\\s+(?:${SCOPED_TABLES.join('|')})\\b`, 'i');
+const EVERY = /\/\* every brand \*\//;
 const LITERAL = /`(?:\\[\s\S]|[^`\\])*`|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g;
 
 // Per file: the statements that touch a brand table without naming brand_id, with their line.
@@ -36,7 +38,7 @@ export function unscoped() {
     const src = fs.readFileSync(f, 'utf8');
     for (const m of src.matchAll(LITERAL)) {
       const s = m[0];
-      if (!TOUCH.test(s) || /\bbrand_id\b/.test(s)) continue;
+      if (!TOUCH.test(s) || /\bbrand_id\b/.test(s) || EVERY.test(s)) continue;
       const rel = path.relative(ENGINE, f);
       (found[rel] ||= []).push(src.slice(0, m.index).split('\n').length);
     }

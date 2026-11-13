@@ -14,6 +14,7 @@
 // every prompt): only the sheets a person has used or written, never a suggestion still waiting, never one set to
 // "didn't work". Nothing used for that account or person: null, and the prompt goes on without it.
 import { one, all, strengthOf, STRENGTHS, AUDIENCE_SECTIONS } from './db.js';
+import { B } from './brand-context.js';
 import { splitSource } from './brandview.js';
 
 export const PREFIX = 'Audience context: ';
@@ -64,7 +65,7 @@ function accountKeys(accountId) {
 
 // The sheets in the Brand brain that a person used or wrote: a text, and not "didn't work". In the page's order.
 export function sheets() {
-  return all(`SELECT * FROM brand_rules WHERE TRIM(rule) != '' ORDER BY position`)
+  return all(`SELECT * FROM brand_rules WHERE brand_id = ? AND TRIM(rule) != '' ORDER BY position`, B())
     .filter(r => isContext(r.section) && !r.rule.includes('___') && strengthOf(r.status) !== 'didnt_work')
     .map(r => ({ id: r.id, section: r.section.trim(), ...whoOf(r.section), strength: strengthOf(r.status), ...parse(r.rule),
       yes: r.yes_example.trim(), no: r.no_example.trim() }));

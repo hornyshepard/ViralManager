@@ -1,5 +1,6 @@
 // Brands, stage S1 (.claude/board/PLAN-CONTURI-BRANDURI.md, sections 1.1, 2 and 2.1): the data foundation. Nothing
-// changes on screen. At engine start (server.js createApp, once every module has made its tables) migrateBrands:
+// changes on screen. When lib/db.js opens the database (for the tables it has then), and again at engine start
+// (server.js createApp, once every module has made its tables), migrateBrands:
 //   1. copies the database first (VACUUM INTO backups/engine-before-brands-<time>.db), only when there is work to do;
 //   2. makes brands (FeedMe is id 1, slug feedme), memberships, invitations, brand_settings, user_settings;
 //   3. gives every brand table (lib/brand.js, B and PB) brand_id, set to 1 on every old row, an index, and a
@@ -84,6 +85,24 @@ function scopeTable(db, t) {
 const scopeDone = (db, t) => columns(db, t).includes('brand_id') && Boolean(schemaOf(db, 'index', indexName(t)))
   && Boolean(schemaOf(db, 'trigger', triggerName(t)))
   && !db.prepare(`SELECT 1 FROM ${q(t)} WHERE brand_id IS NULL LIMIT 1`).get();
+
+// A brand table a module has just made (a new database, a new table): brand_id, its index, the trigger and its per-brand
+// key at once, while it is still empty, so the first query that names brand_id finds it (PR1b: queries name the brand,
+// and a module's own start-up code runs before migrateBrands). A table that has rows is left to migrateBrands, which
+// copies the database first. lib/db.js calls it after every db.exec. Before brands exists (lib/db.js's own tables, made
+// first), it waits: migrateBrands, run by lib/db.js right after, scopes those.
+export function scopeNewTables(db, sql) {
+  if (db.isTransaction || !tableExists(db, 'brands')) return;
+  for (const [, name] of String(sql).matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?/gi)) {
+    if (!SCOPED_TABLES.includes(name) || !tableExists(db, name) || count(db, name)) continue;
+    if (!scopeDone(db, name)) {
+      db.exec('BEGIN');
+      try { scopeTable(db, name); db.exec('COMMIT'); } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+    }
+    const r = REBUILDS.find(x => x.table === name);
+    if (r && rebuildDue(db, r)) rebuild(db, r);
+  }
+}
 
 // ---------------------------------------------------------------- step 4: the key rebuilds
 // brand_id in a rebuilt table is NOT NULL DEFAULT 1, so INSERT OR IGNORE and ON CONFLICT on the new key keep working for
@@ -219,8 +238,9 @@ export function rowCounts(db) {
 }
 
 // backupDir: where the copy goes (data/backups). log: a function for the lines, console.log by default.
-// rebuilds: the key rebuilds to make (REBUILDS; a test hands its own).
-export function migrateBrands(db, { backupDir, log = (...a) => console.log('[brands]', ...a), rebuilds = REBUILDS } = {}) {
+// rebuilds: the key rebuilds to make (REBUILDS; a test hands its own). quiet: no closing count when nothing changed
+// (lib/db.js, which runs it in every script that opens the database).
+export function migrateBrands(db, { backupDir, log = (...a) => console.log('[brands]', ...a), rebuilds = REBUILDS, quiet = false } = {}) {
   const todo = pending(db);
   let file = null;
   if (todo.length) {
@@ -244,6 +264,6 @@ export function migrateBrands(db, { backupDir, log = (...a) => console.log('[bra
   const copied = copySettings(db);
   if (copied.brand || copied.person) log(`settings copied: ${copied.brand} brand key${copied.brand === 1 ? '' : 's'}, ${copied.person} person key${copied.person === 1 ? '' : 's'}`);
   const c = check(db);
-  log(`${c.tables} brand tables, ${c.nulls} row${c.nulls === 1 ? '' : 's'} without a brand${c.withNulls.length ? ` (${c.withNulls.join(', ')})` : ''}${c.noColumn.length ? `; without brand_id: ${c.noColumn.join(', ')}` : ''}`);
+  if (!quiet || todo.length || copied.brand || copied.person) log(`${c.tables} brand tables, ${c.nulls} row${c.nulls === 1 ? '' : 's'} without a brand${c.withNulls.length ? ` (${c.withNulls.join(', ')})` : ''}${c.noColumn.length ? `; without brand_id: ${c.noColumn.join(', ')}` : ''}`);
   return { ran: todo.length > 0, steps: todo, backup: file, copied, check: c };
 }

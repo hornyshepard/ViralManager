@@ -8,6 +8,8 @@ import * as jobs from './jobs.js';
 import { account } from './tiktok.js';
 import * as kb from './knowledge.js';
 import { pruneAuth } from './auth.js';
+import { withBrand } from './brand-context.js';
+import { FEEDME_BRAND_ID } from './brand.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
@@ -52,6 +54,14 @@ function mondayMorning(d) {
 
 export async function tick(now = new Date()) {
   const ms = now.getTime();
+  // The brand's work (metrics, tensions) runs for FeedMe, the only brand with posts and saves today. PR1f runs it for
+  // each brand in turn; the machine's own work (knowledge base, sign-in clean-up, backup) has no brand.
+  await withBrand(FEEDME_BRAND_ID, () => brandWork(now));
+  await machineWork(now);
+}
+
+async function brandWork(now) {
+  const ms = now.getTime();
   // metrics, every 6 hours, only with a connected account
   const lastPull = Number(get('last_metrics_pull') || 0);
   if (account() && ms - lastPull >= 6 * HOUR) {
@@ -71,6 +81,10 @@ export async function tick(now = new Date()) {
       log('weekly tensions started on', fresh, 'new saves');
     }
   }
+}
+
+async function machineWork(now) {
+  const ms = now.getTime();
   // knowledge base, every 6 hours (the notes keep arriving while the base is being written), and at once when there is no
   // clone (on Cloudflare the disk is wiped at each start, and the campaign room's curated notes are read from the clone)
   const lastKb = Number(get('last_kb_sync') || 0);

@@ -1,6 +1,7 @@
 // The precedents a finished piece records (lib/production.js recordPrecedents, through vetto-brand's lib/precedents.js
 // recordPiece): its text look and font, branding, recipe and format, next to the voice read from its words. Recording
 // again replaces, so a new render never counts twice. Hypit is a fake that hands back a small MP4; nothing is paid.
+import './as-feedme.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

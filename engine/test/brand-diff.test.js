@@ -1,6 +1,7 @@
 // Brand brain suggestions as a difference (Option B, 8 Oct 2026; vetto-brand text.md §4.3): "N suggestions · Review" at
 // the top; in Review each suggestion shows only what it adds and what it takes out; Use / Edit / Dismiss work as before,
 // and Use still writes the whole text.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 

@@ -1,6 +1,7 @@
 // Background work. Each job records its status in the row it belongs to, so pages can show progress.
 import fs from 'node:fs';
 import { one, all, run, tx, brandText, brandVersion, brandSections, json } from './db.js';
+import { withBrand } from './brand-context.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import { oembed } from './tiktok.js';
@@ -314,9 +315,9 @@ export async function lines(sprintId, { count = 12 } = {}) {
 
 // Jobs live in memory, so a restart interrupts them. On startup: Radar analyses are queued again,
 // tension runs, concept generation, scripts, campaign lines and the campaign room's steps are marked as interrupted so
-// their buttons work again.
+// their buttons work again. The resets cover every brand; each piece of work started again runs in its own row's brand.
 export function recoverInterrupted() {
-  const radar = all(`SELECT id FROM radar_items WHERE analysis_status = 'pending'`);
+  const radar = all(`SELECT id, brand_id FROM radar_items WHERE analysis_status = 'pending' /* every brand */`);
   const t = run(`UPDATE tension_runs SET status = 'error', error = 'Interrupted by a restart. Run it again.' WHERE status = 'pending'`).changes;
   const c = run(`UPDATE sprints SET concepts_status = 'error', concepts_error = 'Interrupted by a restart. Generate again.' WHERE concepts_status = 'pending'`).changes;
   run(`UPDATE sprints SET lines_status = 'error', lines_error = 'Interrupted by a restart. Write them again.' WHERE lines_status = 'pending'`);
@@ -325,9 +326,9 @@ export function recoverInterrupted() {
   batch.recover();
   const adapted = adapt.recover() + remix.recover();
   campaigns.recover();
-  for (const r of radar) spawn(analyzeRadar(r.id));
+  for (const r of radar) withBrand(r.brand_id, () => spawn(analyzeRadar(r.id)));
   // A new save analysed just before the restart, whose remixes had not started: they start now (still once).
-  for (const id of remix.autoPending()) spawn(remix.auto(id));
+  for (const r of remix.autoPending()) withBrand(r.brand_id, () => spawn(remix.auto(r.id)));
   if (radar.length || t || c) log(`recovered after restart: ${radar.length} radar analyses queued, ${t} tension runs and ${c} concept runs reset`);
   return { radar: radar.length, tensions: Number(t), concepts: Number(c), adapt: adapted };
 }

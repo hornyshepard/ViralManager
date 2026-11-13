@@ -18,6 +18,7 @@ import readline from 'node:readline';
 import { spawn, execFile } from 'node:child_process';
 import { ROOT, UPLOAD_DIR, modes } from './config.js';
 import { db, one, all, run, json, brandText, addColumn } from './db.js';
+import { withBrand } from './brand-context.js';
 import * as claude from './claude.js';
 import * as kb from './knowledge.js';
 import * as trace from './trace.js';
@@ -1645,11 +1646,11 @@ export function recordAllPrecedents({ dryRun = false } = {}) {
 // and the engine picks the build up by itself. What had no build yet is marked, to be started again.
 export function recover() {
   run(`UPDATE productions SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending'`);
-  const stopped = all(`SELECT id, build_id FROM productions WHERE status IN ('running', 'writing')`);
+  const stopped = all(`SELECT id, build_id, brand_id FROM productions WHERE status IN ('running', 'writing') /* every brand */`);
   run(`UPDATE productions SET status = 'error', stage = NULL,
     error = 'Interrupted by a restart.' || CASE WHEN build_id IS NULL THEN '' ELSE ' ${STILL_RUNNING} ' || build_id || '.' END
     WHERE status IN ('running', 'writing')`);
-  for (const p of stopped.filter(x => x.build_id)) pickUp(p.id).catch(e => log(p.id, e.message));
+  for (const p of stopped.filter(x => x.build_id)) withBrand(p.brand_id, () => pickUp(p.id)).catch(e => log(p.id, e.message));
   return stopped.length;
 }
 

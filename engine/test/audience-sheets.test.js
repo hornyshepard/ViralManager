@@ -1,5 +1,6 @@
 // The audience context sheets (system/AUDIENCE-CONTEXT.json): seven guesses to test, added to the Brand brain only as
 // suggestions (scripts/audience-context.js), then read on the page and, once used, by contextFor().
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -62,15 +63,15 @@ test('the script: a dry run changes nothing; --apply adds seven suggestions once
   const rulesBefore = all('SELECT * FROM brand_rules ORDER BY id');
   const v = db.brandVersion();
   const prompt = db.brandText();
-  const dry = script.apply(dbFile, s, { dryRun: true });
+  const dry = script.apply(dbFile, s, { brand: 'feedme', dryRun: true });
   assert.equal(dry.added, 0);
   assert.equal(dry.steps.filter(x => !x.skip).length, 7);
   assert.equal(one(`SELECT COUNT(*) AS n FROM brand_proposals WHERE section LIKE 'Audience context:%'`).n, 0);
-  const res = script.apply(dbFile, s);
+  const res = script.apply(dbFile, s, { brand: 'feedme' });
   assert.equal(res.added, 7);
   assert.ok(fs.existsSync(res.backup), 'a backup first');
-  assert.equal(script.apply(dbFile, s).added, 0, 'run again: nothing twice');
-  assert.deepEqual(script.apply(dbFile, s, { dryRun: true }).steps.map(x => x.skip), Array(7).fill('already waiting in Review'));
+  assert.equal(script.apply(dbFile, s, { brand: 'feedme' }).added, 0, 'run again: nothing twice');
+  assert.deepEqual(script.apply(dbFile, s, { brand: 'feedme', dryRun: true }).steps.map(x => x.skip), Array(7).fill('already waiting in Review'));
   const made = all(`SELECT * FROM brand_proposals WHERE section LIKE 'Audience context:%' ORDER BY id`);
   assert.ok(made.every(p => p.status === 'pending' && p.rule_id === null && p.kind === null && p.source === 'vetto-brand, 8 Oct 2026' && p.yes_example && p.no_example));
   assert.deepEqual(all('SELECT * FROM brand_rules ORDER BY id'), rulesBefore, 'no entry changes');
@@ -152,8 +153,8 @@ test('Dismiss: the sheet stays out, and the script does not bring it back', asyn
   await post(`/brand/proposals/${p.id}`, { do: 'dismiss' });
   assert.equal(one('SELECT status FROM brand_proposals WHERE id = ?', p.id).status, 'dismissed');
   assert.equal(audience.contextFor({ persona: 'Nico' }), null);
-  const steps = script.apply(dbFile, script.loadSheets(), { dryRun: true }).steps;
+  const steps = script.apply(dbFile, script.loadSheets(), { brand: 'feedme', dryRun: true }).steps;
   assert.equal(steps.find(x => x.section === 'Audience context: Nico').skip, 'suggested before (dismissed)');
   assert.equal(steps.find(x => x.section === 'Audience context: Jane').skip, 'already in the Brand brain');
-  assert.equal(script.apply(dbFile, script.loadSheets()).added, 0);
+  assert.equal(script.apply(dbFile, script.loadSheets(), { brand: 'feedme' }).added, 0);
 });

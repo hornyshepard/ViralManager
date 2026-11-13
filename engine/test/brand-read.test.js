@@ -2,6 +2,7 @@
 // screen; entries as plain text with Edit in place; the Audience's persons as cards; Yes and No on one line each, a No's
 // reason as a label; the source as a "From:" note under an "i"; empty examples left out; Alina reads, with no fields.
 // Names and text are display only: the database keeps every word.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 

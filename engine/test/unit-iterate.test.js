@@ -3,6 +3,7 @@
 // style becomes a generated draft with its estimate, waiting for Dumitru's approval. Every generated video now also
 // exports its footage without text. Claude runs in demo mode (one test fakes its answer to read the prompt); Hypit is a
 // fake runner that hands back clips made with ffmpeg. Nothing here is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

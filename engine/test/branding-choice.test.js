@@ -3,6 +3,7 @@
 // line on request, with "Undo". The branding level (human, light, branded) steers the prompts, and the brand end clip is
 // a tick per video, on by default only for a branded piece. Variants keep both.
 // Claude is simulated (real mode, a stubbed fetch); Hypit is a fake runner, so nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

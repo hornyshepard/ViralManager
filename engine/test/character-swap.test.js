@@ -5,6 +5,7 @@
 // The provider is simulated (setProvider): it records every request and answers with media made here by ffmpeg, so
 // nothing leaves the machine and nothing is paid. Claude runs in demo mode. The sheets are test/fixtures/characters:
 // Frank Mey has face.jpg and waist.jpg approved, full.jpg not, and a picture outside his folder.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

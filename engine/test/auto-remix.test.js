@@ -3,6 +3,7 @@
 // comes only when a person Uses one, as in #113. The guards: a real key, not switched off, the daily cap, nothing for a
 // save archived, adapted already, a study, a second copy of a video, or a save with remixes already; one set per save.
 // Claude is simulated (real mode, fixed answers), so the prompts can be read. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -263,9 +264,9 @@ test('a failure shows as before: "The remixes stopped" on the idea, and in Needs
 
 test('a restart between the analysis and the remixes: they start at the next start, still once', async () => {
   const id = analysed();
-  assert.ok(remix.autoPending().includes(id));
+  assert.ok(remix.autoPending().map(r => r.id).includes(id));
   jobs.recoverInterrupted();
   await until(() => setsOf(id)[0]?.status === 'done');
   assert.equal(setsOf(id).length, 1);
-  assert.ok(!remix.autoPending().includes(id));
+  assert.ok(!remix.autoPending().map(r => r.id).includes(id));
 });

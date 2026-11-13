@@ -2,6 +2,7 @@
 // generate the ticked drafts one after another under the monthly cap, adapt several Radar saves two at a time, "Try 5
 // hooks" on a finished piece, and "5 headlines" on a finished static. Claude runs in demo mode or answers from a stub;
 // Hypit is a fake runner that hands back a clip made with ffmpeg. Nothing here is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

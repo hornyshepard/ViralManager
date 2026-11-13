@@ -12,6 +12,7 @@
 // Nothing here is published or paid by itself: the "Make it" of each slot (routes/campaigns.js) hands the campaign's
 // words to the producer that already exists (ads, remixes, statics, drops), and records what was made.
 import { db, one, all, run, tx, json, today, brandText } from './db.js';
+import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as kb from './knowledge.js';
 import * as picker from './kb-pick.js';
@@ -173,8 +174,8 @@ export function postsOf(productionId) {
 }
 export const isPosted = productionId => postsOf(productionId).length > 0;
 const hookOf = p => production.wordsOf(p)?.beats?.[0]?.text || p.title || `Piece #${p.id}`;
-const formatOf = id => one(`SELECT p.value FROM precedent_evidence e JOIN precedents p ON p.id = e.precedent_id WHERE p.kind = ? AND e.production_id = ?
-  ORDER BY e.id DESC LIMIT 1`, FORMAT_KIND, Number(id))?.value || '';
+const formatOf = id => one(`SELECT p.value FROM precedent_evidence e JOIN precedents p ON p.id = e.precedent_id WHERE p.brand_id = ? AND p.kind = ? AND e.production_id = ?
+  ORDER BY e.id DESC LIMIT 1`, B(), FORMAT_KIND, Number(id))?.value || '';
 export function proofPieces(c) {
   return (c?.proof || []).map(id => production.get(id)).filter(Boolean).map(p => ({ p, hook: hookOf(p), posts: postsOf(p.id), worked: worked(p.id), format: formatOf(p.id),
     save: p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) || null : null }));
@@ -351,7 +352,7 @@ export function roomOf(c, step, st = steps(c.id)) {
     learnings: learningsText(), teamChoices: teamChoices(), today: today(), people: PEOPLE(),
     goal: `FeedMe app downloads, ${g.from} to ${g.until}: ${g.total.toLocaleString('en')} of ${g.target.toLocaleString('en')} typed so far.`,
     proof: proofText(c), proofLine: proofLineOf(c), steps: stepsText(c, step, st), feelings: step === 'insight' ? tensionsText() : '',
-    finalTest: one(`SELECT rule FROM brand_rules WHERE section = 'Final test' AND TRIM(rule) != '' ORDER BY position LIMIT 1`)?.rule || '',
+    finalTest: one(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Final test' AND TRIM(rule) != '' ORDER BY position LIMIT 1`, B())?.rule || '',
     skipped: skippedKeys(c),
   };
 }

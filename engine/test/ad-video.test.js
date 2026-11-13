@@ -7,6 +7,7 @@
 //   both ways; the prompts ask for ad versions.
 // Claude runs in demo mode, and in real mode with fake answers where the prompt is read. Hypit is a fake runner that hands
 // back a small clip made with ffmpeg. The library is a fixture with made-up brands. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

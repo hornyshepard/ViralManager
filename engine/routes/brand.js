@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import { one, all, run, tx, snapshotBrand, brandVersion, strengthOf } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { modes, ROOT } from '../lib/config.js';
 import { html, raw, page, pageHead, flash, tabs, BRAND_TABS } from '../lib/html.js';
 import * as book from '../lib/brandbook.js';
@@ -44,7 +45,7 @@ const groupParam = g => (view.GROUP_IDS.includes(String(g)) ? String(g) : '');
 // why: the taste row of a no (lib/taste.js), so the page asks "Why? (optional)".
 const back = (res, msg, { bad = false, g = '', at = '', why = null } = {}) =>
   res.redirect(`/brand?${g ? `g=${g}&` : ''}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}${why ? `&why=${Number(why)}` : ''}${at}`);
-const groupOfRule = id => { const r = id ? one('SELECT section, rule FROM brand_rules WHERE id = ?', Number(id)) : null; return r ? view.place(r.section, r.rule).group : ''; };
+const groupOfRule = id => { const r = id ? one('SELECT section, rule FROM brand_rules WHERE id = ? AND brand_id = ?', Number(id), B()) : null; return r ? view.place(r.section, r.rule).group : ''; };
 // The page's own look and its small script (group switching, the strength menus, the "i" notes). Versioned per start.
 // To move into style.css with the visual system (vetto-design): the tint, the "i", the pill.
 // The version follows the files, so a browser that keeps them (?v= is cached for good) picks up an edit at once.
@@ -285,7 +286,7 @@ function learningCard(admin) {
 export const VETO_SOURCE = 'learned from your vetoes';
 export const VETO_MIN = 3;
 const vetoSection = s => `Red line: ${s.reason}`.slice(0, 120);
-const vetoAsked = s => all('SELECT section FROM brand_proposals WHERE source = ?', VETO_SOURCE).some(p => p.section.toLowerCase() === vetoSection(s).toLowerCase());
+const vetoAsked = s => all('SELECT section FROM brand_proposals WHERE brand_id = ? AND source = ?', B(), VETO_SOURCE).some(p => p.section.toLowerCase() === vetoSection(s).toLowerCase());
 const vetoText = s => `Vetto stops proposing what the team said no to because "${s.reason}" (${s.n} nos). It may name such a thing once more, as a question; it never makes it.`;
 function vetoCard(admin) {
   const list = taste.stacks();
@@ -310,7 +311,7 @@ function vetoCard(admin) {
 }
 
 // The suggestions in the order of the page: by group, then by entry; a new precedent by the group its name goes to.
-function reviewOrder(list, rules = all('SELECT * FROM brand_rules ORDER BY position').map(r => ({ ...r, place: view.place(r.section, r.rule) }))) {
+function reviewOrder(list, rules = all('SELECT * FROM brand_rules WHERE brand_id = ? ORDER BY position', B()).map(r => ({ ...r, place: view.place(r.section, r.rule) }))) {
   const byId = new Map(rules.map(r => [r.id, r]));
   const key = p => { const r = byId.get(p.rule_id); const pl = r ? r.place : view.place(p.section, p.text); return [view.GROUP_IDS.indexOf(pl.group), pl.rank, r ? r.position : 1e9, p.id]; };
   const cmp = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
@@ -329,7 +330,7 @@ function afterDecided(res, msg, ruleId, decided = null, before = [], why = null)
 // ---------------------------------------------------------------- the page
 brand.get('/brand', requireUser, (req, res) => {
   const admin = req.user.role === 'admin';
-  const rules = all('SELECT * FROM brand_rules ORDER BY position').map(r => ({ ...r, place: view.place(r.section, r.rule) }));
+  const rules = all('SELECT * FROM brand_rules WHERE brand_id = ? ORDER BY position', B()).map(r => ({ ...r, place: view.place(r.section, r.rule) }));
   const open = proposals.pendingByRule();
   const o = precedents.overview();
   const t = tests.list();
@@ -405,24 +406,24 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
   if (long) return back(res, `A summary has ${proposals.SUMMARY_MAX} words or fewer.`, { bad: true, g: groupOfRule(long[0].slice(8)), at: `#rule-${long[0].slice(8)}` });
   let added = null;
   tx(() => {
-    for (const r of all('SELECT id FROM brand_rules')) {
+    for (const r of all('SELECT id FROM brand_rules WHERE brand_id = ?', B())) {
       if (b[`section_${r.id}`] === undefined) continue;
-      run('UPDATE brand_rules SET section = ?, rule = ?, yes_example = ?, no_example = ?, status = ? WHERE id = ?',
+      run('UPDATE brand_rules SET section = ?, rule = ?, yes_example = ?, no_example = ?, status = ? WHERE id = ? AND brand_id = ?',
         String(b[`section_${r.id}`]).slice(0, 120), String(b[`rule_${r.id}`] || '').slice(0, 2000),
         String(b[`yes_${r.id}`] || '').slice(0, 2000), String(b[`no_${r.id}`] || '').slice(0, 2000),
-        STATUSES.includes(b[`status_${r.id}`]) ? b[`status_${r.id}`] : 'to fill', r.id);
+        STATUSES.includes(b[`status_${r.id}`]) ? b[`status_${r.id}`] : 'to fill', r.id, B());
       if (b[`summary_${r.id}`] !== undefined) proposals.setSummary(r.id, b[`summary_${r.id}`]);
       saved.push(r.id);
     }
     // The strengths of the pieces' precedents, set by this person.
     for (const [k, s] of Object.entries(b)) {
       const m = /^pstrength_(\d+)$/.exec(k);
-      if (m && precedents.STRENGTH_LABELS[s] && one('SELECT id FROM precedents WHERE id = ?', Number(m[1]))) precedents.setStrength(m[1], s, req.user.id);
+      if (m && precedents.STRENGTH_LABELS[s] && one('SELECT id FROM precedents WHERE id = ? AND brand_id = ?', Number(m[1]), B())) precedents.setStrength(m[1], s, req.user.id);
     }
     if (b.new_section?.trim()) {
-      const pos = one('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM brand_rules').p;
+      const pos = one('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM brand_rules WHERE brand_id = ?', B()).p;
       // From a suggestion it is an experiment, as Use makes it; a new one of a person's own starts open.
-      added = Number(run('INSERT INTO brand_rules (position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?)', pos,
+      added = Number(run('INSERT INTO brand_rules (brand_id, position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?, ?)', B(), pos,
         b.new_section.trim().slice(0, 120), String(b.new_rule || '').slice(0, 2000), String(b.new_yes || '').slice(0, 2000),
         String(b.new_no || '').slice(0, 2000), b.from_proposal ? 'to confirm' : 'to fill').lastInsertRowid);
     }
@@ -439,12 +440,12 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
 
 // One entry's strength, from its menu on the page.
 brand.post('/brand/rules/:id/strength', requireUser, requireAdmin, (req, res, next) => {
-  const r = /^\d+$/.test(req.params.id) ? one('SELECT * FROM brand_rules WHERE id = ?', Number(req.params.id)) : null;
+  const r = /^\d+$/.test(req.params.id) ? one('SELECT * FROM brand_rules WHERE id = ? AND brand_id = ?', Number(req.params.id), B()) : null;
   if (!r) return next();
   const g = view.place(r.section, r.rule).group;
   if (!STATUSES.includes(req.body.status)) return back(res, 'Choose a strength.', { bad: true, g, at: `#rule-${r.id}` });
   if (req.body.status === r.status) return back(res, 'Saved.', { g, at: `#rule-${r.id}` });
-  run('UPDATE brand_rules SET status = ? WHERE id = ?', req.body.status, r.id);
+  run('UPDATE brand_rules SET status = ? WHERE id = ? AND brand_id = ?', req.body.status, r.id, B());
   back(res, `${view.place(r.section, r.rule).name}: ${strengthLabel(req.body.status)}. Saved as version ${snapshotBrand(req.user.id)}`, { g, at: `#rule-${r.id}` });
 });
 

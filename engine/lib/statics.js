@@ -20,6 +20,7 @@ import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { UPLOAD_DIR } from './config.js';
 import { one, all, run, json, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import { esc } from './html.js';
 import { bin } from './videopack.js';
 import { lint } from './copylint.js';
@@ -97,7 +98,7 @@ function own(id) {
 // leading label ("Group ordering: ") never reach a picture, and the lines about the section itself (where, how ads compare)
 // are left out. Fewer than three is fine: the person writes the rest.
 export function offerLines() {
-  const r = one(`SELECT rule FROM brand_rules WHERE section = 'Offer: what only FeedMe does'`);
+  const r = one(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Offer: what only FeedMe does'`, B());
   return String(r?.rule || '').replace(/\((?:confirmed|verified)[^)]*\)/gi, '').split(/\n|;|(?<=[.!?])\s+/)
     .map(l => l.replace(/^\s*[-•*\d.)]+\s*/, '').trim())
     .filter(l => l && !/\(to confirm\)/i.test(l) && !/^(where|in ads|since)\b/i.test(l) && !/\bother delivery apps\b/i.test(l))
@@ -105,7 +106,7 @@ export function offerLines() {
     .map(l => l[0].toUpperCase() + l.slice(1))
     .filter(l => l.length <= MAX.point);
 }
-const offerText = () => all(`SELECT rule FROM brand_rules WHERE section LIKE 'Offer%'`).map(r => r.rule).join('\n');
+const offerText = () => all(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section LIKE 'Offer%'`, B()).map(r => r.rule).join('\n');
 
 // ---------------------------------------------------------------- making one
 // From an ad suggestion (`setId` and its ad's index `n`), from a finished production (a still of its video), or from

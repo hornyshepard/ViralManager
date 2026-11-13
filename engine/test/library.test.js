@@ -1,6 +1,7 @@
 // The Ads library (routes/library.js, lib/library.js): the page with no library, the admin's import and what it changed,
 // the filters and the search, the patterns, and the pins that ground a unit's ad suggestions first (lib/ads.js).
 // The library is a small fixture with made-up brands, never real Spyglass data. Claude runs in demo mode: nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

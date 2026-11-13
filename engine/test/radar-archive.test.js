@@ -1,6 +1,7 @@
 // Archived Radar saves (lib/radar-archive.js, scripts/archive-old-saves.js): Dumitru, 7 Oct 2026, "the 26 old saves,
 // not adapted, are archived; they can be brought back at any time". An archived save leaves the saves to adapt, the
 // Radar's list, the units and Home's numbers; Restore brings it back with its status. Nothing here is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

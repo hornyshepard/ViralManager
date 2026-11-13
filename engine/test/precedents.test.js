@@ -4,6 +4,7 @@
 // the text check's hints), production records the look, the font, the branding and the recipe, publishing attaches the
 // posts and numbers. A precedent starts as an experiment, and only a person changes its strength. Claude runs in demo
 // mode (blank key): nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -262,14 +263,18 @@ test('/brand/precedents.json: the precedents as data, for other tools', async ()
   assert.equal(j.entries.length, one('SELECT COUNT(*) AS n FROM brand_rules').n);
 });
 
-test('npm run precedents:sync -- --dry-run says what it would record and records nothing', () => {
+test('npm run precedents:sync -- --brand feedme --dry-run says what it would record and records nothing; no brand, no run', () => {
   const id = piece(['brand new piece here', 'feedme']);
   const rows = one('SELECT COUNT(*) AS n FROM precedent_evidence').n;
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'precedents.js');
-  const out = execFileSync(process.execPath, [script, '--dry-run'], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  assert.throws(() => execFileSync(process.execPath, [script, '--dry-run'], { env: { ...process.env, ...env }, encoding: 'utf8', stdio: 'pipe' }),
+    /Say which brand with --brand/);
+  assert.throws(() => execFileSync(process.execPath, [script, '--brand', 'nobody'], { env: { ...process.env, ...env }, encoding: 'utf8', stdio: 'pipe' }),
+    /No live brand "nobody"/);
+  const out = execFileSync(process.execPath, [script, '--brand', 'feedme', '--dry-run'], { env: { ...process.env, ...env }, encoding: 'utf8' });
   assert.match(out, new RegExp(`Would record #${id} how the lines start: "lowercase"`));
   assert.equal(one('SELECT COUNT(*) AS n FROM precedent_evidence').n, rows, 'nothing recorded');
-  const real = execFileSync(process.execPath, [script], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  const real = execFileSync(process.execPath, [script, '--brand', 'feedme'], { env: { ...process.env, ...env }, encoding: 'utf8' });
   assert.match(real, new RegExp(`Recorded #${id} how the lines start: "lowercase"`));
   assert.match(real, /How the lines start: \d+ of \d+ posted pieces/);
 });

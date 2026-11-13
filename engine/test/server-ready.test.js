@@ -1,6 +1,7 @@
 // Ready for a public server (system/DEPLOY.md): own passwords with the shared one only for the move, the admin's own
 // login for spending and for people, login limits per address and person behind a proxy, the cookie's flags,
 // TikTok tokens encrypted at rest, the doctor, and the Linux paths of the carousels and of npm run up.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
