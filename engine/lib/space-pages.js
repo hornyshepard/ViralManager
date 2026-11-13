@@ -13,7 +13,7 @@ export const PAGES = {
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
     '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks'], // /posting: the old address of /to-post
   signal: ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/learnings', '/sprints', '/sprints/new', '/sprints/:id',
-    '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis'],
+    '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis', '/tiktok/target.json'],
   stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests'],
   atlas: ['/atlas', '/to-post/accounts', '/connect', '/account-plans'],
 };
@@ -65,7 +65,7 @@ export const TYPES = {
 // Paths that draw no page for a person (files, JSON, the TikTok handshake): outside the design.
 export const MACHINE = ['/admin/spaces.json', '/health', '/search.json', '/status.json', '/files/:name', '/static', '/swap-tmp/:name', '/go/:code',
   '/auth/tiktok/start', '/auth/tiktok/callback', '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback',
-  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/onboarding/tour.json', '/onboarding/tour'];
+  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/onboarding/tour.json', '/onboarding/tour'];
 // The page types that show the Customize button (§3: dashboards, tabs, collections, boards, details).
 export const CUSTOMIZABLE = new Set(['A', 'B', 'C', 'D', 'E']);
 
