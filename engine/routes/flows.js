@@ -120,7 +120,7 @@ flowsRouter.get('/flows/:id', requireUser, numeric, (req, res, next) => {
   if (!f) return next();
   const data = JSON.stringify(clientData(f)).replace(/</g, '\\u003c');
   res.send(lightPage(req, f.name, html`
-    <div id="fl" data-view="${['canvas', 'flow'].includes(req.query.view) ? req.query.view : ''}">
+    <div id="fl" data-view="${['overview', 'flow'].includes(req.query.view) ? req.query.view : ''}">
       <noscript><p>This page needs JavaScript. Turn it on in the browser and reload.</p>
         <ol>${f.nodes.map(n => html`<li>${flows.kindOf(n.kind).label} · ${n.state}</li>`)}</ol></noscript>
     </div>

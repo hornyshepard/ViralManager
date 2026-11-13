@@ -1,12 +1,12 @@
-/* Vetto light (routes/flows.js, public/flows.js; 13 Nov 2026 prototype). A thin bar, a chat, and the flow as a canvas or
-   a list. Only theme.css tokens: grey paper, white cards, ink words; indigo points at the chosen step; states are a dot
+/* Vetto light (routes/flows.js, public/flows.js; 13 Nov 2026 prototype). A thin bar, a chat, and the flow as a row or
+   from above. Only theme.css tokens: grey paper, white cards, ink words; indigo points at the chosen step; states are a dot
    and a word (ok, warn); the Spectrum stays on the one primary button (style.css). */
 
 body.start { background: var(--bg); color: var(--ink); font: var(--t-16); margin: 0; }
 .fl-shell { min-height: 100dvh; display: flex; flex-direction: column; }
 .fl-shell > main { flex: 1; display: flex; flex-direction: column; max-width: none; padding: 0; margin: 0; min-height: 0; }
-/* the canvas fills the screen and pans inside it; the list scrolls with the page */
-.fl-shell:has(.fl-canvas), .fl-shell:has(.fl-track) { height: 100dvh; overflow: hidden; }
+/* a space fills the screen: the row moves inside it, the overview scrolls inside it */
+.fl-shell:has(#fl) { height: 100dvh; overflow: hidden; }
 
 /* ---------------------------------------------------------------- the thin bar */
 .fl-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--g2); padding: var(--g1) var(--g3);
@@ -83,68 +83,54 @@ body.start { background: var(--bg); color: var(--ink); font: var(--t-16); margin
 .fl-seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
 @media (pointer: coarse) { .fl-seg button { min-height: 44px; } }
 
-.fl-body { flex: 1; display: grid; grid-template-columns: 240px 1fr 320px; grid-template-rows: minmax(0, 1fr); min-height: 0; }
-.fl-body.no-panel { grid-template-columns: 240px 1fr; }
-.fl-body.list { display: block; }
-
-/* the palette */
-.fl-palette { border-right: 1px solid var(--line); overflow-y: auto; padding: var(--g2); background: var(--surface-2); }
-.fl-palette h3 { font: var(--t-12); color: var(--muted); margin: var(--g2) 0 var(--g1); }
-.fl-palette h3:first-child { margin-top: 0; }
-.fl-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; text-align: left; margin-bottom: var(--g1);
-  min-height: 44px; padding: var(--g1) var(--g2); border-radius: var(--r-sm); background: var(--surface); box-shadow: var(--card-ring);
-  border: 0; color: var(--ink); font: var(--t-14); cursor: grab; white-space: normal; }
-.fl-tile small { font: var(--t-12); color: var(--muted); }
-.fl-tile:active { cursor: grabbing; background: var(--surface-2); }
-
-/* the canvas: a world that pans and zooms; edges in an SVG under the steps */
-.fl-canvas { position: relative; overflow: hidden; touch-action: none; cursor: default;
-  background-color: var(--bg); background-image: radial-gradient(var(--line-strong) 1px, transparent 1px); background-size: var(--grid, 24px) var(--grid, 24px);
-  background-position: var(--gx, 0) var(--gy, 0); }
-.fl-canvas.panning { cursor: grabbing; }
-.fl-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: translate(var(--px, 0), var(--py, 0)) scale(var(--z, 1)); }
-.fl-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
-.fl-edges path { fill: none; stroke: var(--line-field); stroke-width: 1.5; pointer-events: stroke; cursor: pointer; }
-.fl-edges path.hit { stroke: transparent; stroke-width: 16; }
-.fl-edges path.sel { stroke: var(--selected); stroke-width: 2; }
-.fl-edges path.live { stroke: var(--selected); stroke-dasharray: 6 6; }
-.fl-edges path.done { stroke: var(--ok); }
-
-.fl-node { position: absolute; left: 0; top: 0; width: 240px; height: 80px; box-sizing: border-box; transform: translate(var(--x), var(--y));
-  background: var(--surface); border-radius: var(--r); box-shadow: var(--card-ring), var(--shadow-1); padding: var(--g1) var(--g2);
-  cursor: grab; user-select: none; -webkit-user-select: none; }
-.fl-node.drag { cursor: grabbing; box-shadow: var(--card-ring), var(--shadow-2); }
-.fl-node.sel { box-shadow: var(--ring-selected), var(--shadow-1); }
-.fl-node.waiting, .fl-node.cost { outline: 1px solid var(--warn); }
-.fl-node.waiting.sel, .fl-node.cost.sel { outline: 0; }
-.fl-node.skipped { opacity: .5; }
-.fl-node-top { display: flex; align-items: center; justify-content: space-between; gap: var(--g1); }
+.fl-body { flex: 1; min-height: 0; }
 .fl-node-group { font: var(--t-12); color: var(--muted); }
-.fl-node b { display: block; font: var(--t-14); font-weight: 500; }
-.fl-node p { margin: 0; font: var(--t-12); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fl-handle { position: absolute; left: 50%; width: 12px; height: 12px; transform: translateX(-50%); border-radius: 50%; background: var(--surface);
-  border: 2px solid var(--line-field); box-sizing: border-box; cursor: crosshair; }
-.fl-handle::after { content: ""; position: absolute; inset: -16px; }
-.fl-handle.in { top: 0; translate: 0 -50%; }
-.fl-handle.out { bottom: 0; translate: 0 50%; }
-.fl-handle.target { border-color: var(--selected); background: var(--tint); }
 
-.fl-zoom { position: absolute; left: var(--g2); bottom: var(--g2); display: flex; gap: var(--g-half); background: var(--glass);
-  border-radius: var(--r-pill); padding: var(--g-half); box-shadow: var(--shadow-1); }
-.fl-zoom button { min-height: 32px; border: 0; background: transparent; padding: 0 var(--g1); }
-@media (pointer: coarse) { .fl-zoom button { min-height: 44px; } }
-.fl-mini { position: absolute; right: var(--g2); bottom: var(--g2); width: 160px; height: 112px; background: var(--glass); border-radius: var(--r-sm);
-  box-shadow: var(--card-ring); cursor: pointer; }
-.fl-mini rect.n { fill: var(--line-strong); }
-.fl-mini rect.n.waiting, .fl-mini rect.n.cost { fill: var(--warn); }
-.fl-mini rect.n.done { fill: var(--ok); }
-.fl-mini rect.v { fill: none; stroke: var(--selected); stroke-width: 1.5; }
-.fl-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--muted); font: var(--t-14); }
+/* ---------------------------------------------------------------- the overview: the whole space from above
+   Three stages as bands (Analysis, Production, Scaling), each step a small card in running order, a thin line between
+   cards; the space's facts on the right. A card is the same module seen from far: its name, its state, one line. */
+.fl-body.overview { overflow-y: auto; }
+.fl-ov { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--g4); padding: var(--g4) var(--g4) calc(var(--g8) + var(--g6)); }
+.fl-ov-lanes { display: flex; flex-direction: column; gap: var(--g3); min-width: 0; }
+.fl-lane { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: var(--g3); align-items: start; padding-top: var(--g3); border-top: 1px solid var(--line); }
+.fl-lane:first-child { border-top: 0; padding-top: 0; }
+.fl-lane header h3 { margin: 0; font: var(--t-28); }
+.fl-lane header p { margin: var(--g-half) 0 0; font: var(--t-14); color: var(--muted); }
+.fl-lane-cards { list-style: none; margin: 0; padding: var(--g1); display: flex; flex-wrap: wrap; gap: var(--g2); border-radius: var(--r); min-height: 96px; }
+.fl-lane-cards.over { background: var(--hover); }
+.fl-ov-card { position: relative; width: 200px; view-transition-name: var(--vt, none); }
+.fl-ov-open { display: flex; flex-direction: column; align-items: stretch; gap: var(--g-half); width: 100%; height: auto; min-height: 96px; padding: var(--g2);
+  border: 0; border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring), var(--shadow-1); color: var(--ink); text-align: left; white-space: normal; font: var(--t-14); }
+.fl-ov-open b { font: var(--t-16); font-weight: 500; }
+.fl-ov-open small { font: var(--t-12); color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.fl-ov-top { display: flex; align-items: center; justify-content: space-between; gap: var(--g1); }
+.fl-ov-top .fl-node-group { display: inline-flex; align-items: center; gap: var(--g1); }
+.fl-ov-card.done .fl-ov-open { background: var(--surface-2); }
+.fl-ov-card.waiting .fl-ov-open, .fl-ov-card.cost .fl-ov-open { outline: 1px solid var(--warn); }
+.fl-ov-card.skipped { opacity: .45; }
+.fl-ov-card[draggable] .fl-ov-open { cursor: grab; }
+.fl-ov-card.drag { opacity: .4; }
+.fl-ov-card.over .fl-ov-open { box-shadow: var(--ring-selected); }
+@media (hover: hover) and (pointer: fine) { .fl-ov-open:hover { box-shadow: var(--card-ring), var(--shadow-2); } }
+.fl-ov-add { display: flex; align-items: center; }
+.fl-ov-add { min-height: 96px; }
+.fl-ov-plus { border: 1px dashed var(--line-field); background: transparent; color: var(--muted); }
+@media (hover: hover) and (pointer: fine) { .fl-ov-plus:hover { color: var(--ink); border-color: var(--line-field-hover); } }
+.fl-ov-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--g1); width: min(640px, 100%); }
+.fl-ov-side { display: flex; flex-direction: column; gap: var(--g3); position: sticky; top: 0; align-self: start; }
+.fl-ov-side section { display: flex; flex-direction: column; gap: var(--g-half); }
+.fl-ov-side h3 { margin: 0; font: var(--t-12); color: var(--muted); }
+.fl-ov-side p { margin: 0; font: var(--t-14); }
+.fl-ov-fig { font: var(--t-40); }
+.fl-ov-fig span { font: var(--t-14); color: var(--muted); }
+.fl-ov-who { display: flex; flex-wrap: wrap; gap: var(--g1) var(--g2); }
+.fl-ov-who span { display: inline-flex; align-items: center; gap: var(--g-half); }
 
-/* the side panel of the chosen step */
-.fl-panel { border-left: 1px solid var(--line); overflow-y: auto; padding: var(--g3); background: var(--surface); display: flex; flex-direction: column; gap: var(--g2); }
-.fl-panel h2 { font: var(--t-20); margin: 0; }
-.fl-panel .fl-meta { margin: 0; }
+/* the zoom between the row and the overview: each module morphs into its card */
+::view-transition-group(*) { animation-duration: var(--dur-4); animation-timing-function: var(--ease); }
+.fl-mod { view-transition-name: var(--vt, none); }
+
+/* the parts of a step's work, in the row */
 .fl-out { margin: 0; font: var(--t-14); }
 .fl-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--g1); }
 .fl-items li { padding: var(--g1) var(--g2); border-radius: var(--r-sm); background: var(--surface-2); font: var(--t-14); }
@@ -268,9 +254,8 @@ body.start { background: var(--bg); color: var(--ink); font: var(--t-16); margin
 @media (max-width: 767px) {
   .fl-bar { padding: var(--g1) var(--g2); }
   .fl-head { padding: var(--g2); }
-  .fl-body { grid-template-columns: 1fr; }
-  .fl-body.no-panel { grid-template-columns: 1fr; }
-  .fl-palette { display: none; }
+  .fl-ov { grid-template-columns: 1fr; padding: var(--g2); }
+  .fl-lane { grid-template-columns: 1fr; }
   .fl-rail { padding: var(--g3) 7vw calc(var(--g8) + var(--g6)); }
   .fl-path { padding: var(--g1) var(--g2) 0; }
   /* a phone keeps only the name, the space's rule and its one action; the overview is for a laptop */
@@ -280,10 +265,5 @@ body.start { background: var(--bg); color: var(--ink); font: var(--t-16); margin
   .fl-home { padding-top: var(--g4); }
   .fl-home h1 { font: var(--t-28); }
   .fl-locus input { font: var(--t-16); }
-  .fl-panel { position: fixed; left: 0; right: 0; bottom: 0; max-height: 70dvh; border-left: 0; border-radius: var(--r) var(--r) 0 0;
-    box-shadow: var(--shadow-pop); z-index: var(--z-menu-top); }
-  .fl-mini { display: none; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  .fl-node { transition: box-shadow var(--dur-1) var(--ease-out); }
-}
+

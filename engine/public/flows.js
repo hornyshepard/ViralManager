@@ -1,11 +1,10 @@
 // Vetto light, one space (routes/flows.js, lib/flows.js; 13 Nov 2026 prototype, after Mercury OS). Two views of one flow:
 // - Flow (every screen): the steps as modules in a row, the one in focus clear, the rest in fog; a "+" between two adds
 //   a step; the Locus at the bottom takes plain commands (pick 2, yes, add boost, start).
-// - Overview (a laptop; a pinch out on the row): the canvas: the steps on a board that pans and zooms. Drag a step from the palette onto the board (or tap it
-//   to add it under the chosen one), drag from a step's bottom dot to another step's top dot to join them, drag a step to
-//   move it. Delete removes the chosen step or line. A small map in the corner shows the whole flow; a click moves there.
-// Ideas from ngx-vflow and React Flow (external/, nothing copied): a node has an input and an output handle, a line goes
-// output → input only, never into a start and never in a loop; the layout puts each step one row under its parents.
+// - Overview (a laptop; a pinch out on the row): the whole space from above, its steps as cards in Vetto's three stages
+//   (Analysis, Production, Scaling), with its rules; a card opens its step, dragging one moves it, "+" adds one.
+// The graph keeps the model of ngx-vflow and React Flow (external/, nothing copied): steps and lines from one step's
+// output to the next one's input, never into a start and never in a loop.
 // Every change is saved after a short pause to POST /flows/api/:id/save; Start runs the flow on the engine.
 // /light: while the person types in the Locus, what Vetto understood (GET /flows/api/read: plain words, nothing paid)
 // shows under it as the steps it would make, in their spaces' colours, with the picks and the cost before any yes.
@@ -34,9 +33,9 @@
   const host = document.getElementById('fl');
   if (!host) return;
   let D = JSON.parse(document.getElementById('fl-data').textContent);
-  const W = 240, H = 80, ROW = 120, COL = 280;
+  const ROW = 120, COL = 280;
   const narrow = matchMedia('(max-width: 767px)');
-  const S = { view: narrow.matches ? 'flow' : host.dataset.view || 'flow', focus: null, adding: null, arrive: null, sel: null, selEdge: null, pan: { x: 0, y: 0 }, z: 1, fitted: false };
+  const S = { view: narrow.matches ? 'flow' : host.dataset.view || 'flow', focus: null, adding: null, addLane: null, arrive: null, sel: null };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const K = k => D.catalog[k] || { label: k, sub: '', group: 'control' };
   const GROUP = Object.fromEntries(D.groups);
@@ -79,7 +78,7 @@
       <div class="fl-tools">
         <span id="fl-status" class="fl-meta" role="status"></span>
         <div class="fl-seg" role="group" aria-label="View">
-          <button type="button" data-view="flow">Flow</button><button type="button" data-view="canvas">Overview</button></div>
+          <button type="button" data-view="flow">Flow</button><button type="button" data-view="overview">Overview</button></div>
         <label class="fl-rule" title="The rules of this space: Vetto writes to you only when a step waits for you"><input type="checkbox" id="fl-email" ${D.flow.rules?.email === false ? '' : 'checked'}> Email me</label>
         <button type="button" class="quiet" id="fl-reset">Reset</button>
         <button type="button" class="primary" id="fl-start">Start</button>
@@ -101,13 +100,13 @@
   // the name morphs from its row on the Timeline (a cross-page view transition)
   host.querySelector('#fl-name').style.setProperty('--vt', `fl-space-${D.flow.id}`);
   host.querySelector('#fl-where').addEventListener('click', () => { S.view = 'flow'; S.focus = focusDefault(); render(); });
-  host.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { S.view = b.dataset.view; render(); }));
+  host.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
   host.querySelector('#fl-start').addEventListener('click', () => act('/start', graph()).then(() => status('Running')));
   host.querySelector('#fl-reset').addEventListener('click', () => act('/reset'));
   host.querySelector('#fl-email').addEventListener('change', e => call('/rules', { email: e.target.checked }).then(j => { D = j; status(e.target.checked ? 'Vetto emails you when a step waits' : 'No email from this space'); }).catch(err => status(err.message, true)));
 
   // ---------------------------------------------------------------- order and layout
-  // Running order: starts first, then each step after all its parents (ties by height on the canvas).
+  // Running order: starts first, then each step after all its parents (ties by their place, y then x).
   function ordered() {
     const ns = [...D.flow.nodes].sort((a, b) => a.y - b.y || a.x - b.x);
     const done = new Set(), out = [];
@@ -139,14 +138,6 @@
     return !reaches(to, from);
   }
   const newId = p => { let i = 1; while (D.flow.nodes.some(n => n.id === `${p}${i}`) || D.flow.edges.some(e => e.id === `${p}${i}`)) i++; return `${p}${i}`; };
-  function addNode(kind, x, y, after = null) {
-    if (D.flow.nodes.length >= D.nodesMax) return status(`A flow holds at most ${D.nodesMax} steps.`, true);
-    const n = { id: newId('n'), kind, x: Math.round(x), y: Math.round(y), state: 'idle', out: null, note: '' };
-    D.flow.nodes.push(n);
-    if (after && canJoin(after, n.id)) D.flow.edges.push({ id: newId('e'), from: after, to: n.id });
-    S.sel = n.id; S.selEdge = null;
-    save(); render();
-  }
   function removeSelected() {
     if (S.selEdge) D.flow.edges = D.flow.edges.filter(e => e.id !== S.selEdge);
     else if (S.sel) {
@@ -181,18 +172,6 @@
       ${o.picked ? `<p class="fl-out"><b>Picked:</b> ${esc(o.picked)}</p>` : ''}
       ${ask}
       ${k.deep && !inList ? `<p class="fl-meta">The same work in the full app: <a href="${esc(k.deep)}">open it in Advanced</a>.</p>` : ''}`;
-  }
-  function panel() {
-    const n = node(S.sel);
-    if (!n) return '';
-    const k = K(n.kind);
-    return `<aside class="fl-panel" aria-label="The chosen step">
-      <div class="fl-node-top"><span class="fl-node-group">${esc(GROUP[k.group] || '')}</span>${chip(n.state)}</div>
-      <h2>${esc(k.label)}</h2><p class="fl-meta">${esc(k.sub)}${k.usd ? ` · about ${k.usd.toFixed(2)} USD a piece` : ''}</p>
-      ${stepDetail(n)}
-      <label class="fl-meta">Note for this step <textarea data-note="${n.id}" rows="2" maxlength="400" placeholder="What Vetto should keep in mind">${esc(n.note)}</textarea></label>
-      <div class="fl-actions"><button type="button" class="quiet" data-remove>Remove the step</button></div>
-    </aside>`;
   }
   function wireAnswers(root) {
     root.querySelectorAll('form.fl-pick').forEach(f => f.addEventListener('submit', e => {
@@ -248,7 +227,7 @@
   function module(n, i) {
     const k = K(n.kind), arrive = S.arrive?.includes(n.id);
     return `<article class="fl-mod ${n.state}${n.id === S.focus ? ' focus' : ''}${arrive ? ' arrive' : ''}" data-id="${n.id}" data-space="${SPACE(n.kind)}"
-        role="listitem" tabindex="${n.id === S.focus ? 0 : -1}" aria-label="Step ${i + 1}: ${esc(k.label)}, ${STATE[n.state]?.[0] || ''}"${arrive ? ` style="--i:${S.arrive.indexOf(n.id)}"` : ''}>
+        role="listitem" style="--vt: fl-m-${n.id}${arrive ? `; --i: ${S.arrive.indexOf(n.id)}` : ''}" tabindex="${n.id === S.focus ? 0 : -1}" aria-label="Step ${i + 1}: ${esc(k.label)}, ${STATE[n.state]?.[0] || ''}">
       <header class="fl-mod-head"><span class="fl-node-group"><i class="fl-dot" data-space="${SPACE(n.kind)}"></i>${i + 1} · ${esc(GROUP[k.group] || '')}</span>${chip(n.state)}</header>
       <h2>${esc(k.label)}<span>${esc(k.sub)}${k.usd && !/USD/.test(k.sub) ? ` · about ${k.usd.toFixed(2)} USD a piece` : ''}</span></h2>
       <div class="fl-mod-body" data-lenis-prevent-vertical>${stepDetail(n, { inList: true })}</div>
@@ -372,7 +351,7 @@
     track.querySelector('[data-cancel-add]')?.addEventListener('click', () => { S.adding = null; render(); });
     track.querySelectorAll('[data-remove-id]').forEach(b => b.addEventListener('click', () => { S.sel = b.dataset.removeId; S.focus = null; removeSelected(); }));
     // a pinch (or ctrl + wheel) out on the row opens the overview, as in Mercury
-    track.addEventListener('wheel', e => { if (e.ctrlKey && e.deltaY > 4) { e.preventDefault(); S.view = 'canvas'; render(); } }, { passive: false, capture: true });
+    track.addEventListener('wheel', e => { if (e.ctrlKey && e.deltaY > 4) { e.preventDefault(); switchView('overview'); } }, { passive: false, capture: true });
     wireAnswers(body);
     mountMotion(track);
     track.querySelectorAll('.fl-mod.arrive .fl-cost[data-usd]').forEach(countUp);
@@ -420,7 +399,7 @@
     if (n?.state === 'waiting') (n.out?.items || []).slice(0, 4).forEach((it, i) => out.push([`pick ${i + 1}`, it.title]));
     if (n?.state === 'cost') out.push(['yes', `spend about ${n.out.usd} USD`], ['no', 'stop here']);
     if (D.flow.status === 'draft' && D.flow.nodes.length) out.push(['start', 'run the steps']);
-    out.push(['add ', 'a step after this one'], [S.view === 'flow' ? 'overview' : 'flow', S.view === 'flow' ? 'every step on a canvas' : 'the steps in a row']);
+    out.push(['add ', 'a step after this one'], [S.view === 'flow' ? 'overview' : 'flow', S.view === 'flow' ? 'the whole space from above' : 'the steps in a row']);
     if (D.flow.status !== 'draft') out.push(['reset', 'back to the start']);
     return out;
   }
@@ -441,8 +420,8 @@
     if (/^(yes|da|go|ok)\b/.test(l) && n?.state === 'cost') return act('/answer', { node: n.id, yes: true });
     if (/^(no|nu|stop)\b/.test(l) && n?.state === 'cost') return act('/answer', { node: n.id, yes: false });
     if (/^(start|run|pornește)$/.test(l)) return host.querySelector('#fl-start').click();
-    if (/^(overview|canvas)$/.test(l)) { S.view = 'canvas'; return render(); }
-    if (/^(flow|row)$/.test(l)) { S.view = 'flow'; return render(); }
+    if (/^(overview|canvas)$/.test(l)) return switchView('overview');
+    if (/^(flow|row)$/.test(l)) return switchView('flow');
     if (/^reset$/.test(l)) return act('/reset');
     const add = l.match(/^add\s+(.+)/)?.[1];
     if (add) {
@@ -462,214 +441,109 @@
     if (e.key === 'Escape' && document.activeElement === say) say.blur();
   });
 
-  // ---------------------------------------------------------------- the canvas
-  let canvas, world, edgesSvg, mini;
-  const setView = () => {
-    world.style.setProperty('--px', `${S.pan.x}px`); world.style.setProperty('--py', `${S.pan.y}px`); world.style.setProperty('--z', S.z);
-    canvas.style.setProperty('--gx', `${S.pan.x}px`); canvas.style.setProperty('--gy', `${S.pan.y}px`); canvas.style.setProperty('--grid', `${24 * S.z}px`);
-    drawMini();
-  };
-  const toWorld = (cx, cy) => { const r = canvas.getBoundingClientRect(); return { x: (cx - r.left - S.pan.x) / S.z, y: (cy - r.top - S.pan.y) / S.z }; };
-  // The whole flow in view; on opening, never smaller than `least`, from the top (a long chain then scrolls).
-  function fit({ least = 0.3 } = {}) {
-    const ns = D.flow.nodes;
-    if (!ns.length) { S.pan = { x: canvas.clientWidth / 2 - W / 2, y: 48 }; S.z = 1; return setView(); }
-    const x0 = Math.min(...ns.map(n => n.x)), x1 = Math.max(...ns.map(n => n.x)) + W, y0 = Math.min(...ns.map(n => n.y)), y1 = Math.max(...ns.map(n => n.y)) + H;
-    S.z = Math.min(1, Math.max(least, Math.min((canvas.clientWidth - 64) / (x1 - x0), (canvas.clientHeight - 64) / (y1 - y0))));
-    S.pan = { x: (canvas.clientWidth - (x1 - x0) * S.z) / 2 - x0 * S.z, y: 32 - y0 * S.z };
-    setView();
+  // ---------------------------------------------------------------- the overview (Mercury's pinch: the whole space from above)
+  // Every step as a small card, in the three stages of Vetto (Analysis, Production, Scaling), in running order, next to
+  // the space's rules and the spaces that work on it. A card opens its step in the row; dragging a card moves the step
+  // (before it runs); "+ Add a step" in a stage adds one there. Between the row and the overview each module morphs into
+  // its card (a view transition): the zoom out and in of Mercury.
+  const LANES = [
+    ['analysis', 'Analysis', 'What do people feel, and what do we say?'],
+    ['production', 'Production', 'What do we make, and is it good enough?'],
+    ['scaling', 'Scaling', 'Did it work, and what do we grow?'],
+  ];
+  const LANE_OF_GROUP = { start: 'analysis', research: 'analysis', brand: 'analysis', plan: 'production', make: 'production', post: 'scaling', measure: 'scaling', control: 'scaling' };
+  const laneOf = kind => (kind === 'pick_pain' ? 'analysis' : kind === 'pick_idea' || kind === 'pick_approve' ? 'production' : LANE_OF_GROUP[K(kind).group] || 'scaling');
+  const SPACE_NAME = { hub: 'Hub', core: 'Core', lens: 'Lens', studio: 'Studio', signal: 'Signal', stage: 'Stage', atlas: 'Atlas' };
+  function switchView(view, focus = null) {
+    const go = () => { S.view = view; if (focus) S.focus = focus; render(); };
+    if (!document.startViewTransition || REDUCED() || S.view === view) return go();
+    const t = document.startViewTransition(go);
+    for (const pr of [t.ready, t.finished, t.updateCallbackDone]) pr.catch(() => {});
   }
-  // A step to the middle of the board, a third from the top: the step that waits comes into view.
-  function center(n) {
-    S.pan = { x: canvas.clientWidth / 2 - (n.x + W / 2) * S.z, y: canvas.clientHeight / 3 - n.y * S.z };
-    setView();
+  // A new running order: the chain is rebuilt along it.
+  function reorder(ids) {
+    const byId = Object.fromEntries(D.flow.nodes.map(n => [n.id, n]));
+    D.flow.nodes = ids.map((id, i) => Object.assign(byId[id], { x: 0, y: i * ROW }));
+    D.flow.edges = ids.slice(1).map((id, i) => ({ id: `e${i + 1}`, from: ids[i], to: id }));
+    save(); render();
   }
-  function zoomAt(f, cx, cy) {
-    const r = canvas.getBoundingClientRect(), px = cx - r.left, py = cy - r.top, z = Math.min(1.5, Math.max(0.3, S.z * f));
-    S.pan = { x: px - (px - S.pan.x) * (z / S.z), y: py - (py - S.pan.y) * (z / S.z) };
-    S.z = z; setView();
+  const movable = () => D.flow.status === 'draft';
+  function card(n, i) {
+    const k = K(n.kind), o = n.out || {};
+    const line = o.picked ? `Picked: ${o.picked}` : n.state === 'cost' ? `≈ ${o.usd} USD, needs your yes` : k.sub;
+    return `<li class="fl-ov-card ${n.state}" data-id="${n.id}" data-space="${SPACE(n.kind)}" style="--vt: fl-m-${n.id}" ${movable() ? 'draggable="true"' : ''}>
+      <button type="button" class="fl-ov-open" data-open="${n.id}" aria-label="Open step ${i + 1}: ${esc(k.label)}">
+        <span class="fl-ov-top"><span class="fl-node-group"><i class="fl-dot" data-space="${SPACE(n.kind)}"></i>${i + 1} · ${esc(GROUP[k.group] || '')}</span>${['waiting', 'cost', 'skipped'].includes(n.state) ? chip(n.state) : ''}</span>
+        <b>${esc(k.label)}</b><small>${esc(line)}</small>
+      </button></li>`;
   }
-  const curve = (a, b) => {
-    const dy = Math.max(40, Math.abs(b.y - a.y) / 2);
-    return `M${a.x},${a.y} C${a.x},${a.y + dy} ${b.x},${b.y - dy} ${b.x},${b.y}`;
-  };
-  const outPt = n => ({ x: n.x + W / 2, y: n.y + H });
-  const inPt = n => ({ x: n.x + W / 2, y: n.y });
-  function drawEdges(live = null) {
-    edgesSvg.innerHTML = D.flow.edges.map(e => {
-      const a = node(e.from), b = node(e.to);
-      if (!a || !b) return '';
-      const d = curve(outPt(a), inPt(b));
-      return `<path class="hit" data-edge="${e.id}" d="${d}"></path><path class="${e.id === S.selEdge ? 'sel' : a.state === 'done' && b.state !== 'idle' ? 'done' : ''}" d="${d}"></path>`;
-    }).join('') + (live ? `<path class="live" d="${curve(live.a, live.b)}"></path>` : '');
-  }
-  function drawNodes() {
-    world.querySelectorAll('.fl-node').forEach(el => el.remove());
-    for (const n of D.flow.nodes) {
-      const k = K(n.kind), el = document.createElement('div');
-      el.className = `fl-node ${n.state}${n.id === S.sel ? ' sel' : ''}`;
-      el.dataset.id = n.id;
-      el.tabIndex = 0;
-      el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', `${k.label}, ${STATE[n.state]?.[0] || ''}`);
-      el.style.setProperty('--x', `${n.x}px`); el.style.setProperty('--y', `${n.y}px`);
-      el.innerHTML = `${k.start ? '' : '<span class="fl-handle in" data-in></span>'}
-        <div class="fl-node-top"><span class="fl-node-group">${esc(GROUP[k.group] || '')}</span>${chip(n.state)}</div>
-        <b>${esc(k.label)}</b><p>${esc(n.out?.picked ? `Picked: ${n.out.picked}` : k.sub)}</p><span class="fl-handle out" data-out></span>`;
-      world.appendChild(el);
-    }
-  }
-  function drawMini() {
-    if (!mini) return;
-    const ns = D.flow.nodes;
-    const r = canvas.getBoundingClientRect();
-    const vw = { x: -S.pan.x / S.z, y: -S.pan.y / S.z, w: r.width / S.z, h: r.height / S.z };
-    const xs = [...ns.map(n => n.x), ...ns.map(n => n.x + W), vw.x, vw.x + vw.w], ys = [...ns.map(n => n.y), ...ns.map(n => n.y + H), vw.y, vw.y + vw.h];
-    const x0 = Math.min(...xs) - 40, y0 = Math.min(...ys) - 40, w = Math.max(...xs) - x0 + 40, h = Math.max(...ys) - y0 + 40;
-    mini.setAttribute('viewBox', `${x0} ${y0} ${w} ${h}`);
-    mini.dataset.box = JSON.stringify({ x0, y0, w, h });
-    mini.innerHTML = ns.map(n => `<rect class="n ${n.state}" x="${n.x}" y="${n.y}" width="${W}" height="${H}" rx="16"></rect>`).join('')
-      + `<rect class="v" x="${vw.x}" y="${vw.y}" width="${vw.w}" height="${vw.h}" rx="8" vector-effect="non-scaling-stroke"></rect>`;
-  }
-
-  function renderCanvas() {
-    body.className = `fl-body${node(S.sel) ? '' : ' no-panel'}`;
-    const palette = D.groups.map(([g, l]) => {
-      const items = Object.entries(D.catalog).filter(([, k]) => k.group === g);
-      return items.length ? `<h3>${esc(l)}</h3>${items.map(([key, k]) => `<button type="button" class="fl-tile" draggable="true" data-kind="${key}" title="Drag onto the canvas, or tap to add under the chosen step">${esc(k.label)}<small>${esc(k.sub)}</small></button>`).join('')}` : '';
-    }).join('');
-    body.innerHTML = `<nav class="fl-palette" aria-label="Steps you can add">${palette}</nav>
-      <div class="fl-canvas" id="fl-canvas" aria-label="The flow, as a canvas"><div class="fl-world"><svg class="fl-edges" aria-hidden="true"></svg></div>
-        ${D.flow.nodes.length ? '' : '<p class="fl-empty">Drag a step here from the left.</p>'}
-        <div class="fl-zoom"><button type="button" data-zoom="out" aria-label="Zoom out">−</button><button type="button" data-zoom="fit">Fit</button>
-          <button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="tidy" title="Put the steps in rows">Tidy</button></div>
-        <svg class="fl-mini" aria-label="Map of the flow: click to move there" role="img"></svg></div>
-      ${panel()}`;
-    canvas = body.querySelector('#fl-canvas'); world = canvas.querySelector('.fl-world'); edgesSvg = canvas.querySelector('.fl-edges'); mini = canvas.querySelector('.fl-mini');
-    drawNodes(); drawEdges();
-    if (!S.fitted) { fit({ least: 0.75 }); S.fitted = true; } else setView();
-    wireCanvas();
-    wireAnswers(body);
-  }
-
-  function select(id, edge = null) {
-    S.sel = id; S.selEdge = edge;
-    if (S.view === 'canvas') {
-      const hadPanel = Boolean(body.querySelector('.fl-panel')), w0 = canvas.clientWidth;
-      body.querySelector('.fl-panel')?.remove();
-      if (node(id)) body.insertAdjacentHTML('beforeend', panel());
-      body.className = `fl-body${node(id) ? '' : ' no-panel'}`;
-      world.querySelectorAll('.fl-node').forEach(el => el.classList.toggle('sel', el.dataset.id === id));
-      drawEdges();
-      wireAnswers(body.querySelector('.fl-panel') || document.createElement('div'));
-      // the panel opening or closing narrows the board: what was in the middle stays there
-      if (hadPanel !== Boolean(node(id))) { S.pan.x += (canvas.clientWidth - w0) / 2; setView(); }
-    }
-  }
-
-  function wireCanvas() {
-    // the palette: drag onto the board, or tap to add under the chosen step
-    body.querySelectorAll('.fl-tile').forEach(t => {
-      t.addEventListener('dragstart', e => { e.dataTransfer.setData('text/vetto-step', t.dataset.kind); e.dataTransfer.effectAllowed = 'copy'; });
-      t.addEventListener('click', () => {
-        const at = node(S.sel) || ordered().at(-1);
-        addNode(t.dataset.kind, at ? at.x : 0, at ? at.y + ROW : 0, at?.id);
+  function renderOverview() {
+    body.className = 'fl-body overview';
+    const steps = ordered(), at = Object.fromEntries(steps.map((n, i) => [n.id, i]));
+    const used = [...new Set(steps.map(n => SPACE(n.kind)))].filter(x => x !== 'hub');
+    const est = steps.reduce((s, n) => s + (n.out?.usd || 0), 0), spent = steps.filter(n => n.out?.approved).reduce((s, n) => s + (n.out?.usd || 0), 0);
+    const done = steps.filter(n => n.state === 'done').length;
+    body.innerHTML = `<div class="fl-ov" data-lenis-prevent>
+      <div class="fl-ov-lanes">${LANES.map(([key, name, q]) => {
+        const mine = steps.filter(n => laneOf(n.kind) === key);
+        return `<section class="fl-lane" data-lane="${key}" aria-label="${name}">
+          <header><h3>${name}</h3><p>${q}</p></header>
+          <ol class="fl-lane-cards" data-drop="${key}">${mine.map(n => card(n, at[n.id])).join('')}
+            <li class="fl-ov-add">${S.addLane === key ? `<div class="fl-ov-pick">${Object.entries(D.catalog).filter(([kind, k]) => laneOf(kind) === key && !k.start)
+              .map(([kind, k]) => `<button type="button" class="fl-sug" data-lane-add="${kind}"><i class="fl-dot" data-space="${k.space}"></i>${esc(k.label)}<small>${esc(k.sub)}</small></button>`).join('')}
+              <button type="button" class="quiet" data-lane-close>Close</button></div>`
+              : `<button type="button" class="fl-ov-plus" data-lane-open="${key}">+ Add a step</button>`}</li>
+          </ol></section>`;
+      }).join('')}</div>
+      <aside class="fl-ov-side" aria-label="This space">
+        <section><h3>You asked</h3><p>${esc(D.flow.ask || 'Built by hand, step by step.')}</p></section>
+        <section><h3>Where it stands</h3><p class="fl-ov-fig">${done}<span> of ${steps.length} steps done</span></p></section>
+        <section><h3>Money</h3><p>${est ? `≈ ${est.toFixed(2)} USD asked so far · ${spent.toFixed(2)} USD with a yes` : 'Nothing paid asked yet. Every paid step waits for your yes.'}</p></section>
+        <section><h3>Who works on it</h3><p class="fl-ov-who">${used.map(x => `<span data-space="${x}"><i class="fl-dot" data-space="${x}"></i>${SPACE_NAME[x]}</span>`).join('')}</p></section>
+        <section><h3>Rules</h3><p>${D.flow.rules?.email === false ? 'No email from this space.' : 'Vetto emails you when a step waits for you.'} Nothing is posted or paid without a yes.</p></section>
+        ${movable() ? '<p class="fl-meta">Drag a card to move its step. Steps move until the space starts.</p>' : ''}
+      </aside></div>`;
+    body.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => switchView('flow', b.dataset.open)));
+    body.querySelectorAll('[data-lane-open]').forEach(b => b.addEventListener('click', () => { S.addLane = b.dataset.laneOpen; render(); }));
+    body.querySelector('[data-lane-close]')?.addEventListener('click', () => { S.addLane = null; render(); });
+    body.querySelectorAll('[data-lane-add]').forEach(b => b.addEventListener('click', () => {
+      // a new step goes at the end of its stage: after the last step of this stage, or of the stages before it
+      const order = LANES.map(l => l[0]), lane = S.addLane;
+      const before = steps.filter(n => order.indexOf(laneOf(n.kind)) <= order.indexOf(lane)).at(-1);
+      S.addLane = null;
+      switchView('overview');
+      insertAfter(before?.id ?? null, b.dataset.laneAdd);
+      S.view = 'overview'; render();
+    }));
+    // dragging a card: dropped on a card it goes before it; dropped on a stage's empty end it goes last in that stage
+    let dragId = null;
+    body.querySelectorAll('.fl-ov-card[draggable]').forEach(c => {
+      c.addEventListener('dragstart', e => { dragId = c.dataset.id; c.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); });
+      c.addEventListener('dragend', () => { c.classList.remove('drag'); body.querySelectorAll('.over').forEach(x => x.classList.remove('over')); });
+    });
+    body.querySelectorAll('[data-drop]').forEach(list => {
+      list.addEventListener('dragover', e => {
+        if (!dragId) return;
+        e.preventDefault();
+        body.querySelectorAll('.over').forEach(x => x.classList.remove('over'));
+        (e.target.closest('.fl-ov-card') || list).classList.add('over');
+      });
+      list.addEventListener('drop', e => {
+        if (!dragId) return;
+        e.preventDefault();
+        const ids = steps.map(n => n.id).filter(id => id !== dragId), target = e.target.closest('.fl-ov-card')?.dataset.id;
+        if (target && target !== dragId) ids.splice(ids.indexOf(target), 0, dragId);
+        else {
+          const order = LANES.map(l => l[0]), lane = list.dataset.drop;
+          const last = steps.filter(n => n.id !== dragId && order.indexOf(laneOf(n.kind)) <= order.indexOf(lane)).at(-1);
+          ids.splice(last ? ids.indexOf(last.id) + 1 : 0, 0, dragId);
+        }
+        dragId = null;
+        if (document.startViewTransition && !REDUCED()) document.startViewTransition(() => reorder(ids)).finished.catch(() => {});
+        else reorder(ids);
       });
     });
-    canvas.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/vetto-step')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
-    canvas.addEventListener('drop', e => {
-      const kind = e.dataTransfer.getData('text/vetto-step');
-      if (!kind) return;
-      e.preventDefault();
-      const p = toWorld(e.clientX, e.clientY);
-      // dropped just under a step: joined to it
-      const above = D.flow.nodes.find(n => p.x > n.x - 40 && p.x < n.x + W + 40 && p.y > n.y + H && p.y < n.y + H + ROW);
-      addNode(kind, p.x - W / 2, p.y - H / 2, above?.id || null);
-    });
-
-    // pointer: move a step, draw a line from a step's output, or pan the board
-    let drag = null;
-    canvas.addEventListener('pointerdown', e => {
-      if (e.button !== 0 || e.target.closest('.fl-zoom, .fl-mini')) return;
-      const el = e.target.closest('.fl-node'), out = e.target.closest('[data-out]'), edge = e.target.closest('[data-edge]');
-      if (out && el) {
-        const n = node(el.dataset.id);
-        drag = { kind: 'join', from: n.id, a: outPt(n) };
-      } else if (el) {
-        const n = node(el.dataset.id), p = toWorld(e.clientX, e.clientY);
-        drag = { kind: 'move', n, el, dx: p.x - n.x, dy: p.y - n.y, moved: false };
-        if (S.sel !== n.id) select(n.id);
-      } else if (edge) {
-        select(null, edge.dataset.edge);
-        return;
-      } else {
-        drag = { kind: 'pan', x: e.clientX - S.pan.x, y: e.clientY - S.pan.y, moved: false };
-        canvas.classList.add('panning');
-      }
-      canvas.setPointerCapture(e.pointerId);
-    });
-    canvas.addEventListener('pointermove', e => {
-      if (!drag) return;
-      if (drag.kind === 'pan') { S.pan = { x: e.clientX - drag.x, y: e.clientY - drag.y }; drag.moved = true; setView(); return; }
-      const p = toWorld(e.clientX, e.clientY);
-      if (drag.kind === 'move') {
-        drag.n.x = Math.round((p.x - drag.dx) / 8) * 8; drag.n.y = Math.round((p.y - drag.dy) / 8) * 8; drag.moved = true;
-        drag.el.style.setProperty('--x', `${drag.n.x}px`); drag.el.style.setProperty('--y', `${drag.n.y}px`); drag.el.classList.add('drag');
-        drawEdges();
-      } else if (drag.kind === 'join') {
-        const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.fl-node');
-        world.querySelectorAll('.fl-handle.target').forEach(h => h.classList.remove('target'));
-        if (over && canJoin(drag.from, over.dataset.id)) over.querySelector('[data-in]')?.classList.add('target');
-        drawEdges({ a: drag.a, b: p });
-      }
-    });
-    const end = e => {
-      if (!drag) return;
-      canvas.classList.remove('panning');
-      if (drag.kind === 'move') { drag.el.classList.remove('drag'); if (drag.moved) { save(); drawMini(); } }
-      if (drag.kind === 'pan' && !drag.moved) select(null);
-      if (drag.kind === 'join') {
-        const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.fl-node');
-        if (over && canJoin(drag.from, over.dataset.id)) { D.flow.edges.push({ id: newId('e'), from: drag.from, to: over.dataset.id }); save(); }
-        else if (over && over.dataset.id !== drag.from) status('That join would make a loop, or goes into a start.', true);
-        world.querySelectorAll('.fl-handle.target').forEach(h => h.classList.remove('target'));
-        drawEdges();
-      }
-      drag = null;
-    };
-    canvas.addEventListener('pointerup', end);
-    canvas.addEventListener('pointercancel', end);
-    canvas.addEventListener('wheel', e => {
-      e.preventDefault();
-      if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY / 200), e.clientX, e.clientY);
-      else { S.pan = { x: S.pan.x - e.deltaX, y: S.pan.y - e.deltaY }; setView(); }
-    }, { passive: false });
-    canvas.addEventListener('keydown', e => {
-      const el = e.target.closest('.fl-node');
-      if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(el.dataset.id); }
-    });
-    body.querySelector('.fl-zoom').addEventListener('click', e => {
-      const b = e.target.closest('[data-zoom]');
-      if (!b) return;
-      const r = canvas.getBoundingClientRect();
-      if (b.dataset.zoom === 'in') zoomAt(1.2, r.left + r.width / 2, r.top + r.height / 2);
-      if (b.dataset.zoom === 'out') zoomAt(1 / 1.2, r.left + r.width / 2, r.top + r.height / 2);
-      if (b.dataset.zoom === 'fit') fit();
-      if (b.dataset.zoom === 'tidy') { layout(); drawNodes(); drawEdges(); fit(); }
-    });
-    mini.addEventListener('click', e => {
-      const box = JSON.parse(mini.dataset.box || 'null'), r = mini.getBoundingClientRect();
-      if (!box) return;
-      const s = Math.max(box.w / r.width, box.h / r.height);
-      const wx = box.x0 + (e.clientX - r.left) * s - (r.width * s - box.w) / 2, wy = box.y0 + (e.clientY - r.top) * s - (r.height * s - box.h) / 2;
-      S.pan = { x: canvas.clientWidth / 2 - wx * S.z, y: canvas.clientHeight / 2 - wy * S.z };
-      setView();
-    });
   }
-  document.addEventListener('keydown', e => {
-    if (S.view !== 'canvas' || !['Delete', 'Backspace'].includes(e.key) || e.target.closest('input, textarea, select')) return;
-    if (S.sel || S.selEdge) { e.preventDefault(); removeSelected(); }
-  });
 
   // ---------------------------------------------------------------- draw
   function render() {
@@ -685,13 +559,9 @@
     where.textContent = wait ? `Waits for you at ${ordered().indexOf(wait) + 1} · ${K(wait.kind).label}` : running ? 'Running' : 'Done';
     host.querySelector('#fl-reset').hidden = D.flow.status === 'draft';
     host.dataset.view = S.view;
-    if (S.view === 'flow') renderFlow(); else { lenis?.destroy(); lenis = null; renderCanvas(); }
+    if (S.view === 'flow') renderFlow(); else { lenis?.destroy(); lenis = null; renderOverview(); }
     drawPath();
     locusHints();
-    // the first step that waits for a person comes into view, and is the chosen one on the canvas
-    const waiting = ordered().find(n => n.state === 'waiting' || n.state === 'cost');
-    if (waiting && S.view === 'canvas' && S.sel !== waiting.id) { select(waiting.id); center(waiting); }
   }
   render();
-  addEventListener('resize', () => { if (S.view === 'canvas' && canvas) drawMini(); });
 })();
