@@ -47,6 +47,7 @@ export const BRAND_TABLES = [
   'brand_comparisons',
   'brand_proposals',
   'campaigns',
+  'flows',          // Vetto light (lib/flows.js)
   'campaign_steps',
   'content_worked',
   'character_swaps',

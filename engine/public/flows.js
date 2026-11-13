@@ -1,0 +1,413 @@
+// Vetto light, one flow (routes/flows.js, lib/flows.js; 13 Nov 2026 prototype). Two views of the same flow:
+// - Canvas (a laptop): the steps on a board that pans and zooms. Drag a step from the palette onto the board (or tap it
+//   to add it under the chosen one), drag from a step's bottom dot to another step's top dot to join them, drag a step to
+//   move it. Delete removes the chosen step or line. A small map in the corner shows the whole flow; a click moves there.
+// - List (a phone, or anyone): the steps in running order, each with what it found and, when it waits, the pick or the yes.
+// Ideas from ngx-vflow and React Flow (external/, nothing copied): a node has an input and an output handle, a line goes
+// output → input only, never into a start and never in a loop; the layout puts each step one row under its parents.
+// Every change is saved after a short pause to POST /flows/api/:id/save; Start runs the flow on the engine.
+(() => {
+  const host = document.getElementById('fl');
+  if (!host) return;
+  let D = JSON.parse(document.getElementById('fl-data').textContent);
+  const W = 240, H = 80, ROW = 120, COL = 280;
+  const narrow = matchMedia('(max-width: 767px)');
+  const S = { view: host.dataset.view || (narrow.matches ? 'list' : 'canvas'), sel: null, selEdge: null, pan: { x: 0, y: 0 }, z: 1, fitted: false };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const K = k => D.catalog[k] || { label: k, sub: '', group: 'control' };
+  const GROUP = Object.fromEntries(D.groups);
+  const STATE = { idle: ['Not run', ''], done: ['Done', 'ok'], waiting: ['Your pick', 'warn'], cost: ['Needs a yes', 'warn'], skipped: ['Skipped', ''] };
+  const chip = s => { const [l, t] = STATE[s] || STATE.idle; return `<span class="fl-chip ${t}">${l}</span>`; };
+  const node = id => D.flow.nodes.find(n => n.id === id);
+
+  // ---------------------------------------------------------------- the engine
+  const call = (path, body) => fetch(`/flows/api/${D.flow.id}${path}`, {
+    method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify(body || {}),
+  }).then(async r => {
+    const j = await r.json().catch(() => ({ ok: false, error: 'The engine did not answer. Try again.' }));
+    if (!r.ok || j.ok === false) throw new Error(j.error || 'Could not save.');
+    return j;
+  });
+  let saveTimer = 0;
+  const graph = () => ({ name: D.flow.name, nodes: D.flow.nodes, edges: D.flow.edges });
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => call('/save', graph()).then(j => { D = j; status('Saved'); }).catch(e => status(e.message, true)), 500);
+  }
+  function act(path, body) {
+    clearTimeout(saveTimer);
+    return call(path, body).then(j => { D = j; render(); }).catch(e => status(e.message, true));
+  }
+
+  // ---------------------------------------------------------------- the frame of the page
+  host.innerHTML = `<div class="fl-head">
+      <label class="sr-only" for="fl-name">Name of the flow</label>
+      <input id="fl-name" class="fl-name" maxlength="80" value="${esc(D.flow.name)}">
+      <div class="fl-tools">
+        <span id="fl-status" class="fl-meta" role="status"></span>
+        <div class="fl-seg" role="group" aria-label="View">
+          <button type="button" data-view="canvas">Canvas</button><button type="button" data-view="list">List</button></div>
+        <button type="button" class="quiet" id="fl-reset">Reset</button>
+        <button type="button" class="primary" id="fl-start">Start</button>
+      </div>
+      ${D.flow.ask ? `<p class="fl-ask-line">You asked: “${esc(D.flow.ask)}”</p>` : ''}
+    </div><div class="fl-body" id="fl-body"></div>`;
+  const body = host.querySelector('#fl-body');
+  const statusEl = host.querySelector('#fl-status');
+  let statusTimer = 0;
+  function status(text, bad = false) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('bad', bad);
+    clearTimeout(statusTimer);
+    if (!bad) statusTimer = setTimeout(() => { statusEl.textContent = ''; }, 2000);
+  }
+  host.querySelector('#fl-name').addEventListener('input', e => { D.flow.name = e.target.value; save(); });
+  host.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { S.view = b.dataset.view; render(); }));
+  host.querySelector('#fl-start').addEventListener('click', () => act('/start', graph()).then(() => status('Running')));
+  host.querySelector('#fl-reset').addEventListener('click', () => act('/reset'));
+
+  // ---------------------------------------------------------------- order and layout
+  // Running order: starts first, then each step after all its parents (ties by height on the canvas).
+  function ordered() {
+    const ns = [...D.flow.nodes].sort((a, b) => a.y - b.y || a.x - b.x);
+    const done = new Set(), out = [];
+    while (out.length < ns.length) {
+      const next = ns.find(n => !done.has(n.id) && D.flow.edges.filter(e => e.to === n.id).every(e => done.has(e.from)))
+        || ns.find(n => !done.has(n.id));
+      done.add(next.id); out.push(next);
+    }
+    return out;
+  }
+  // Each step one row under its deepest parent; the steps of a row side by side, centred.
+  function layout() {
+    const depth = {};
+    for (const n of ordered()) depth[n.id] = Math.max(0, ...D.flow.edges.filter(e => e.to === n.id).map(e => (depth[e.from] ?? 0) + 1));
+    const rows = {};
+    for (const n of ordered()) (rows[depth[n.id]] ||= []).push(n);
+    for (const [d, list] of Object.entries(rows)) list.forEach((n, i) => { n.x = Math.round((i - (list.length - 1) / 2) * COL); n.y = Number(d) * ROW; });
+    save();
+  }
+  const reaches = (from, to) => {
+    const stack = [from], seen = new Set();
+    while (stack.length) { const x = stack.pop(); if (x === to) return true; if (seen.has(x)) continue; seen.add(x); D.flow.edges.filter(e => e.from === x).forEach(e => stack.push(e.to)); }
+    return false;
+  };
+  function canJoin(from, to) {
+    if (!from || !to || from === to) return false;
+    if (K(node(to).kind).start) return false;
+    if (D.flow.edges.some(e => e.from === from && e.to === to)) return false;
+    return !reaches(to, from);
+  }
+  const newId = p => { let i = 1; while (D.flow.nodes.some(n => n.id === `${p}${i}`) || D.flow.edges.some(e => e.id === `${p}${i}`)) i++; return `${p}${i}`; };
+  function addNode(kind, x, y, after = null) {
+    if (D.flow.nodes.length >= D.nodesMax) return status(`A flow holds at most ${D.nodesMax} steps.`, true);
+    const n = { id: newId('n'), kind, x: Math.round(x), y: Math.round(y), state: 'idle', out: null, note: '' };
+    D.flow.nodes.push(n);
+    if (after && canJoin(after, n.id)) D.flow.edges.push({ id: newId('e'), from: after, to: n.id });
+    S.sel = n.id; S.selEdge = null;
+    save(); render();
+  }
+  function removeSelected() {
+    if (S.selEdge) D.flow.edges = D.flow.edges.filter(e => e.id !== S.selEdge);
+    else if (S.sel) {
+      const id = S.sel;
+      // keep the chain whole: the parents of a removed step join its children
+      const ins = D.flow.edges.filter(e => e.to === id).map(e => e.from), outs = D.flow.edges.filter(e => e.from === id).map(e => e.to);
+      D.flow.nodes = D.flow.nodes.filter(n => n.id !== id);
+      D.flow.edges = D.flow.edges.filter(e => e.from !== id && e.to !== id);
+      for (const a of ins) for (const b of outs) if (canJoin(a, b)) D.flow.edges.push({ id: newId('e'), from: a, to: b });
+    } else return;
+    S.sel = null; S.selEdge = null;
+    save(); render();
+  }
+
+  // ---------------------------------------------------------------- the chosen step: what it found, and the answer it waits for
+  function stepDetail(n, { inList = false } = {}) {
+    const k = K(n.kind), o = n.out || {};
+    const items = (o.items || []).map(it => `<li class="${o.picked === it.title ? 'picked' : ''}">${esc(it.title)}${it.why ? `<small>${esc(it.why)}</small>` : ''}</li>`).join('');
+    let ask = '';
+    if (n.state === 'waiting') {
+      ask = `<form class="fl-pick" data-node="${n.id}">
+        ${(o.items || []).map((it, i) => `<label class="opt"><input type="radio" name="pick" value="${i}" ${i === 0 ? 'checked' : ''}><span>${esc(it.title)}${it.why ? `<small>${esc(it.why)}</small>` : ''}</span></label>`).join('')}
+        ${n.kind === 'pick_approve' ? '' : `<label>Or write your own <input type="text" name="own" maxlength="200" placeholder="Your own words"></label>`}
+        <div class="fl-actions"><button class="primary">${n.kind === 'pick_approve' ? 'Answer' : 'Pick'}</button></div>
+        ${D.emailed ? '<p class="fl-note">Vetto emailed you when this step started waiting.</p>' : ''}</form>`;
+    } else if (n.state === 'cost') {
+      ask = `<div class="fl-pick"><p class="fl-cost">≈ ${esc(o.usd)} USD</p><p class="fl-note">${esc(o.text || '')} Nothing is spent without your yes.</p>
+        <div class="fl-actions"><button type="button" class="primary" data-yes="${n.id}">Yes, go on</button><button type="button" data-no="${n.id}">No</button></div></div>`;
+    }
+    return `${o.text && n.state !== 'cost' ? `<p class="fl-out">${esc(o.text)}</p>` : ''}
+      ${items && n.state !== 'waiting' ? `<ul class="fl-items">${items}</ul>` : ''}
+      ${o.picked ? `<p class="fl-out"><b>Picked:</b> ${esc(o.picked)}</p>` : ''}
+      ${ask}
+      ${k.deep && !inList ? `<p class="fl-meta">The same work in the full app: <a href="${esc(k.deep)}">open it in Advanced</a>.</p>` : ''}`;
+  }
+  function panel() {
+    const n = node(S.sel);
+    if (!n) return '';
+    const k = K(n.kind);
+    return `<aside class="fl-panel" aria-label="The chosen step">
+      <div class="fl-node-top"><span class="fl-node-group">${esc(GROUP[k.group] || '')}</span>${chip(n.state)}</div>
+      <h2>${esc(k.label)}</h2><p class="fl-meta">${esc(k.sub)}${k.usd ? ` · about ${k.usd.toFixed(2)} USD a piece` : ''}</p>
+      ${stepDetail(n)}
+      <label class="fl-meta">Note for this step <textarea data-note="${n.id}" rows="2" maxlength="400" placeholder="What Vetto should keep in mind">${esc(n.note)}</textarea></label>
+      <div class="fl-actions"><button type="button" class="quiet" data-remove>Remove the step</button></div>
+    </aside>`;
+  }
+  function wireAnswers(root) {
+    root.querySelectorAll('form.fl-pick').forEach(f => f.addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(f);
+      act('/answer', { node: f.dataset.node, pick: fd.get('pick'), own: fd.get('own') || '' });
+    }));
+    root.querySelectorAll('[data-yes]').forEach(b => b.addEventListener('click', () => act('/answer', { node: b.dataset.yes, yes: true })));
+    root.querySelectorAll('[data-no]').forEach(b => b.addEventListener('click', () => act('/answer', { node: b.dataset.no, yes: false })));
+    root.querySelectorAll('[data-note]').forEach(t => t.addEventListener('input', () => { node(t.dataset.note).note = t.value; save(); }));
+    root.querySelectorAll('[data-remove]').forEach(b => b.addEventListener('click', removeSelected));
+  }
+
+  // ---------------------------------------------------------------- the list
+  function renderList() {
+    body.className = 'fl-body list';
+    const steps = ordered();
+    const options = D.groups.map(([g, l]) => `<optgroup label="${esc(l)}">${Object.entries(D.catalog).filter(([, k]) => k.group === g)
+      .map(([key, k]) => `<option value="${key}">${esc(k.label)}</option>`).join('')}</optgroup>`).join('');
+    body.innerHTML = `<ol class="fl-steps">${steps.map((n, i) => `<li class="fl-step ${n.state}" id="step-${n.id}">
+        <div class="fl-step-top"><span class="fl-step-n">${i + 1}</span><b>${esc(K(n.kind).label)}</b>${chip(n.state)}</div>
+        <p class="fl-meta">${esc(K(n.kind).sub)}</p>${stepDetail(n, { inList: true })}</li>`).join('')}
+      <li class="fl-add"><label class="sr-only" for="fl-add">Add a step at the end</label><select id="fl-add">${options}</select>
+        <button type="button" id="fl-add-go">Add a step</button></li></ol>`;
+    body.querySelector('#fl-add-go').addEventListener('click', () => {
+      const last = steps[steps.length - 1];
+      addNode(body.querySelector('#fl-add').value, last ? last.x : 0, last ? last.y + ROW : 0, last?.id);
+    });
+    wireAnswers(body);
+  }
+
+  // ---------------------------------------------------------------- the canvas
+  let canvas, world, edgesSvg, mini;
+  const setView = () => {
+    world.style.setProperty('--px', `${S.pan.x}px`); world.style.setProperty('--py', `${S.pan.y}px`); world.style.setProperty('--z', S.z);
+    canvas.style.setProperty('--gx', `${S.pan.x}px`); canvas.style.setProperty('--gy', `${S.pan.y}px`); canvas.style.setProperty('--grid', `${24 * S.z}px`);
+    drawMini();
+  };
+  const toWorld = (cx, cy) => { const r = canvas.getBoundingClientRect(); return { x: (cx - r.left - S.pan.x) / S.z, y: (cy - r.top - S.pan.y) / S.z }; };
+  // The whole flow in view; on opening, never smaller than `least`, from the top (a long chain then scrolls).
+  function fit({ least = 0.3 } = {}) {
+    const ns = D.flow.nodes;
+    if (!ns.length) { S.pan = { x: canvas.clientWidth / 2 - W / 2, y: 48 }; S.z = 1; return setView(); }
+    const x0 = Math.min(...ns.map(n => n.x)), x1 = Math.max(...ns.map(n => n.x)) + W, y0 = Math.min(...ns.map(n => n.y)), y1 = Math.max(...ns.map(n => n.y)) + H;
+    S.z = Math.min(1, Math.max(least, Math.min((canvas.clientWidth - 64) / (x1 - x0), (canvas.clientHeight - 64) / (y1 - y0))));
+    S.pan = { x: (canvas.clientWidth - (x1 - x0) * S.z) / 2 - x0 * S.z, y: 32 - y0 * S.z };
+    setView();
+  }
+  // A step to the middle of the board, a third from the top: the step that waits comes into view.
+  function center(n) {
+    S.pan = { x: canvas.clientWidth / 2 - (n.x + W / 2) * S.z, y: canvas.clientHeight / 3 - n.y * S.z };
+    setView();
+  }
+  function zoomAt(f, cx, cy) {
+    const r = canvas.getBoundingClientRect(), px = cx - r.left, py = cy - r.top, z = Math.min(1.5, Math.max(0.3, S.z * f));
+    S.pan = { x: px - (px - S.pan.x) * (z / S.z), y: py - (py - S.pan.y) * (z / S.z) };
+    S.z = z; setView();
+  }
+  const curve = (a, b) => {
+    const dy = Math.max(40, Math.abs(b.y - a.y) / 2);
+    return `M${a.x},${a.y} C${a.x},${a.y + dy} ${b.x},${b.y - dy} ${b.x},${b.y}`;
+  };
+  const outPt = n => ({ x: n.x + W / 2, y: n.y + H });
+  const inPt = n => ({ x: n.x + W / 2, y: n.y });
+  function drawEdges(live = null) {
+    edgesSvg.innerHTML = D.flow.edges.map(e => {
+      const a = node(e.from), b = node(e.to);
+      if (!a || !b) return '';
+      const d = curve(outPt(a), inPt(b));
+      return `<path class="hit" data-edge="${e.id}" d="${d}"></path><path class="${e.id === S.selEdge ? 'sel' : a.state === 'done' && b.state !== 'idle' ? 'done' : ''}" d="${d}"></path>`;
+    }).join('') + (live ? `<path class="live" d="${curve(live.a, live.b)}"></path>` : '');
+  }
+  function drawNodes() {
+    world.querySelectorAll('.fl-node').forEach(el => el.remove());
+    for (const n of D.flow.nodes) {
+      const k = K(n.kind), el = document.createElement('div');
+      el.className = `fl-node ${n.state}${n.id === S.sel ? ' sel' : ''}`;
+      el.dataset.id = n.id;
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', `${k.label}, ${STATE[n.state]?.[0] || ''}`);
+      el.style.setProperty('--x', `${n.x}px`); el.style.setProperty('--y', `${n.y}px`);
+      el.innerHTML = `${k.start ? '' : '<span class="fl-handle in" data-in></span>'}
+        <div class="fl-node-top"><span class="fl-node-group">${esc(GROUP[k.group] || '')}</span>${chip(n.state)}</div>
+        <b>${esc(k.label)}</b><p>${esc(n.out?.picked ? `Picked: ${n.out.picked}` : k.sub)}</p><span class="fl-handle out" data-out></span>`;
+      world.appendChild(el);
+    }
+  }
+  function drawMini() {
+    if (!mini) return;
+    const ns = D.flow.nodes;
+    const r = canvas.getBoundingClientRect();
+    const vw = { x: -S.pan.x / S.z, y: -S.pan.y / S.z, w: r.width / S.z, h: r.height / S.z };
+    const xs = [...ns.map(n => n.x), ...ns.map(n => n.x + W), vw.x, vw.x + vw.w], ys = [...ns.map(n => n.y), ...ns.map(n => n.y + H), vw.y, vw.y + vw.h];
+    const x0 = Math.min(...xs) - 40, y0 = Math.min(...ys) - 40, w = Math.max(...xs) - x0 + 40, h = Math.max(...ys) - y0 + 40;
+    mini.setAttribute('viewBox', `${x0} ${y0} ${w} ${h}`);
+    mini.dataset.box = JSON.stringify({ x0, y0, w, h });
+    mini.innerHTML = ns.map(n => `<rect class="n ${n.state}" x="${n.x}" y="${n.y}" width="${W}" height="${H}" rx="16"></rect>`).join('')
+      + `<rect class="v" x="${vw.x}" y="${vw.y}" width="${vw.w}" height="${vw.h}" rx="8" vector-effect="non-scaling-stroke"></rect>`;
+  }
+
+  function renderCanvas() {
+    body.className = `fl-body${node(S.sel) ? '' : ' no-panel'}`;
+    const palette = D.groups.map(([g, l]) => {
+      const items = Object.entries(D.catalog).filter(([, k]) => k.group === g);
+      return items.length ? `<h3>${esc(l)}</h3>${items.map(([key, k]) => `<button type="button" class="fl-tile" draggable="true" data-kind="${key}" title="Drag onto the canvas, or tap to add under the chosen step">${esc(k.label)}<small>${esc(k.sub)}</small></button>`).join('')}` : '';
+    }).join('');
+    body.innerHTML = `<nav class="fl-palette" aria-label="Steps you can add">${palette}</nav>
+      <div class="fl-canvas" id="fl-canvas" aria-label="The flow, as a canvas"><div class="fl-world"><svg class="fl-edges" aria-hidden="true"></svg></div>
+        ${D.flow.nodes.length ? '' : '<p class="fl-empty">Drag a step here from the left.</p>'}
+        <div class="fl-zoom"><button type="button" data-zoom="out" aria-label="Zoom out">−</button><button type="button" data-zoom="fit">Fit</button>
+          <button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="tidy" title="Put the steps in rows">Tidy</button></div>
+        <svg class="fl-mini" aria-label="Map of the flow: click to move there" role="img"></svg></div>
+      ${panel()}`;
+    canvas = body.querySelector('#fl-canvas'); world = canvas.querySelector('.fl-world'); edgesSvg = canvas.querySelector('.fl-edges'); mini = canvas.querySelector('.fl-mini');
+    drawNodes(); drawEdges();
+    if (!S.fitted) { fit({ least: 0.75 }); S.fitted = true; } else setView();
+    wireCanvas();
+    wireAnswers(body);
+  }
+
+  function select(id, edge = null) {
+    S.sel = id; S.selEdge = edge;
+    if (S.view === 'canvas') {
+      const hadPanel = Boolean(body.querySelector('.fl-panel')), w0 = canvas.clientWidth;
+      body.querySelector('.fl-panel')?.remove();
+      if (node(id)) body.insertAdjacentHTML('beforeend', panel());
+      body.className = `fl-body${node(id) ? '' : ' no-panel'}`;
+      world.querySelectorAll('.fl-node').forEach(el => el.classList.toggle('sel', el.dataset.id === id));
+      drawEdges();
+      wireAnswers(body.querySelector('.fl-panel') || document.createElement('div'));
+      // the panel opening or closing narrows the board: what was in the middle stays there
+      if (hadPanel !== Boolean(node(id))) { S.pan.x += (canvas.clientWidth - w0) / 2; setView(); }
+    }
+  }
+
+  function wireCanvas() {
+    // the palette: drag onto the board, or tap to add under the chosen step
+    body.querySelectorAll('.fl-tile').forEach(t => {
+      t.addEventListener('dragstart', e => { e.dataTransfer.setData('text/vetto-step', t.dataset.kind); e.dataTransfer.effectAllowed = 'copy'; });
+      t.addEventListener('click', () => {
+        const at = node(S.sel) || ordered().at(-1);
+        addNode(t.dataset.kind, at ? at.x : 0, at ? at.y + ROW : 0, at?.id);
+      });
+    });
+    canvas.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/vetto-step')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+    canvas.addEventListener('drop', e => {
+      const kind = e.dataTransfer.getData('text/vetto-step');
+      if (!kind) return;
+      e.preventDefault();
+      const p = toWorld(e.clientX, e.clientY);
+      // dropped just under a step: joined to it
+      const above = D.flow.nodes.find(n => p.x > n.x - 40 && p.x < n.x + W + 40 && p.y > n.y + H && p.y < n.y + H + ROW);
+      addNode(kind, p.x - W / 2, p.y - H / 2, above?.id || null);
+    });
+
+    // pointer: move a step, draw a line from a step's output, or pan the board
+    let drag = null;
+    canvas.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.target.closest('.fl-zoom, .fl-mini')) return;
+      const el = e.target.closest('.fl-node'), out = e.target.closest('[data-out]'), edge = e.target.closest('[data-edge]');
+      if (out && el) {
+        const n = node(el.dataset.id);
+        drag = { kind: 'join', from: n.id, a: outPt(n) };
+      } else if (el) {
+        const n = node(el.dataset.id), p = toWorld(e.clientX, e.clientY);
+        drag = { kind: 'move', n, el, dx: p.x - n.x, dy: p.y - n.y, moved: false };
+        if (S.sel !== n.id) select(n.id);
+      } else if (edge) {
+        select(null, edge.dataset.edge);
+        return;
+      } else {
+        drag = { kind: 'pan', x: e.clientX - S.pan.x, y: e.clientY - S.pan.y, moved: false };
+        canvas.classList.add('panning');
+      }
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!drag) return;
+      if (drag.kind === 'pan') { S.pan = { x: e.clientX - drag.x, y: e.clientY - drag.y }; drag.moved = true; setView(); return; }
+      const p = toWorld(e.clientX, e.clientY);
+      if (drag.kind === 'move') {
+        drag.n.x = Math.round((p.x - drag.dx) / 8) * 8; drag.n.y = Math.round((p.y - drag.dy) / 8) * 8; drag.moved = true;
+        drag.el.style.setProperty('--x', `${drag.n.x}px`); drag.el.style.setProperty('--y', `${drag.n.y}px`); drag.el.classList.add('drag');
+        drawEdges();
+      } else if (drag.kind === 'join') {
+        const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.fl-node');
+        world.querySelectorAll('.fl-handle.target').forEach(h => h.classList.remove('target'));
+        if (over && canJoin(drag.from, over.dataset.id)) over.querySelector('[data-in]')?.classList.add('target');
+        drawEdges({ a: drag.a, b: p });
+      }
+    });
+    const end = e => {
+      if (!drag) return;
+      canvas.classList.remove('panning');
+      if (drag.kind === 'move') { drag.el.classList.remove('drag'); if (drag.moved) { save(); drawMini(); } }
+      if (drag.kind === 'pan' && !drag.moved) select(null);
+      if (drag.kind === 'join') {
+        const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.fl-node');
+        if (over && canJoin(drag.from, over.dataset.id)) { D.flow.edges.push({ id: newId('e'), from: drag.from, to: over.dataset.id }); save(); }
+        else if (over && over.dataset.id !== drag.from) status('That join would make a loop, or goes into a start.', true);
+        world.querySelectorAll('.fl-handle.target').forEach(h => h.classList.remove('target'));
+        drawEdges();
+      }
+      drag = null;
+    };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY / 200), e.clientX, e.clientY);
+      else { S.pan = { x: S.pan.x - e.deltaX, y: S.pan.y - e.deltaY }; setView(); }
+    }, { passive: false });
+    canvas.addEventListener('keydown', e => {
+      const el = e.target.closest('.fl-node');
+      if (el && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(el.dataset.id); }
+    });
+    body.querySelector('.fl-zoom').addEventListener('click', e => {
+      const b = e.target.closest('[data-zoom]');
+      if (!b) return;
+      const r = canvas.getBoundingClientRect();
+      if (b.dataset.zoom === 'in') zoomAt(1.2, r.left + r.width / 2, r.top + r.height / 2);
+      if (b.dataset.zoom === 'out') zoomAt(1 / 1.2, r.left + r.width / 2, r.top + r.height / 2);
+      if (b.dataset.zoom === 'fit') fit();
+      if (b.dataset.zoom === 'tidy') { layout(); drawNodes(); drawEdges(); fit(); }
+    });
+    mini.addEventListener('click', e => {
+      const box = JSON.parse(mini.dataset.box || 'null'), r = mini.getBoundingClientRect();
+      if (!box) return;
+      const s = Math.max(box.w / r.width, box.h / r.height);
+      const wx = box.x0 + (e.clientX - r.left) * s - (r.width * s - box.w) / 2, wy = box.y0 + (e.clientY - r.top) * s - (r.height * s - box.h) / 2;
+      S.pan = { x: canvas.clientWidth / 2 - wx * S.z, y: canvas.clientHeight / 2 - wy * S.z };
+      setView();
+    });
+  }
+  document.addEventListener('keydown', e => {
+    if (S.view !== 'canvas' || !['Delete', 'Backspace'].includes(e.key) || e.target.closest('input, textarea, select')) return;
+    if (S.sel || S.selEdge) { e.preventDefault(); removeSelected(); }
+  });
+
+  // ---------------------------------------------------------------- draw
+  function render() {
+    host.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === S.view)));
+    const running = D.flow.status === 'running' || D.flow.status === 'waiting';
+    const start = host.querySelector('#fl-start');
+    start.textContent = D.flow.status === 'waiting' ? 'Waits for you' : D.flow.status === 'done' ? 'Done' : 'Start';
+    start.disabled = running || D.flow.status === 'done' || !D.flow.nodes.length;
+    host.querySelector('#fl-reset').hidden = D.flow.status === 'draft';
+    if (S.view === 'list') renderList(); else renderCanvas();
+    // the first step that waits for a person comes into view, and is the chosen one on the canvas
+    const waiting = ordered().find(n => n.state === 'waiting' || n.state === 'cost');
+    if (waiting && S.view === 'list') requestAnimationFrame(() => host.querySelector(`#step-${waiting.id}`)?.scrollIntoView({ block: 'center' }));
+    if (waiting && S.view === 'canvas' && S.sel !== waiting.id) { select(waiting.id); center(waiting); }
+  }
+  render();
+  addEventListener('resize', () => { if (S.view === 'canvas' && canvas) drawMini(); });
+})();

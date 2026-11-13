@@ -1,0 +1,114 @@
+// Vetto light (13 Nov 2026 prototype): a flow made from chat or from scratch (lib/flows.js), checked on save, run step by
+// step, stopping for a pick (with an email) and for money (with a yes); and its pages (routes/flows.js).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-flows-'));
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '', EMAIL_API_KEY: '' });
+
+const flows = await import('../lib/flows.js');
+const { createApp } = await import('../server.js');
+const { run } = await import('../lib/db.js');
+
+let server, base, cookie;
+before(async () => {
+  server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=2&password=test-password-only' });
+  cookie = r.headers.get('set-cookie').split(';')[0];
+});
+after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+test('an ask is read by plain words: how many, which format, a campaign, ads', () => {
+  assert.deepEqual(flows.readAsk('3 TikToks about ordering with friends'), { count: 3, format: 'make_video', campaign: false, ads: false, fromSave: false, weekly: false });
+  assert.equal(flows.readAsk('trei carusele').format, 'make_carousel');
+  assert.equal(flows.readAsk('trei carusele').count, 3);
+  assert.equal(flows.readAsk('a campaign with ads').campaign, true);
+  assert.equal(flows.readAsk('make 40 statics').count, 10, 'at most 10');
+  const steps = flows.stepsFor('a campaign of 2 carousels, then boost it');
+  assert.equal(steps[0], 'start_chat');
+  assert.ok(steps.includes('plan_brief') && steps.includes('make_carousel') && steps.includes('measure_boost'));
+  for (const k of steps) assert.ok(flows.CATALOG[k], k);
+});
+
+test('a saved graph is checked: unknown steps, loops, joins into a start and repeats are dropped', () => {
+  const nodes = [{ id: 'a', kind: 'start_chat' }, { id: 'b', kind: 'research_feelings' }, { id: 'c', kind: 'pick_pain' }, { id: 'x', kind: 'nope' }];
+  const g = flows.clean(nodes, [
+    { id: 'e1', from: 'a', to: 'b' }, { id: 'e2', from: 'b', to: 'c' }, { id: 'e3', from: 'c', to: 'b' }, // a loop
+    { id: 'e4', from: 'b', to: 'a' }, { id: 'e5', from: 'a', to: 'b' }, { id: 'e6', from: 'b', to: 'x' }, { id: 'e7', from: 'c', to: 'c' },
+  ]);
+  assert.deepEqual(g.nodes.map(n => n.id), ['a', 'b', 'c']);
+  assert.deepEqual(g.edges.map(e => `${e.from}>${e.to}`), ['a>b', 'b>c']);
+  assert.throws(() => flows.clean(Array.from({ length: flows.NODES_MAX + 1 }, (_, i) => ({ id: `n${i}`, kind: 'wait_day' })), []), /at most/);
+});
+
+test('a flow runs to the first pick, emails, goes on after the pick, stops for money, and a no skips the rest', () => {
+  run(`INSERT INTO tension_runs (id) VALUES (1)`);
+  run(`INSERT INTO tensions (run_id, label, summary, strength) VALUES (1, 'Nobody can decide what to eat', 'The group chat goes quiet', 9)`);
+  const f = flows.create({ ask: '2 TikToks about deciding what to eat', origin: 'chat', userId: 2 });
+  assert.equal(f.nodes[0].kind, 'start_chat');
+  assert.equal(f.edges.length, f.nodes.length - 1, 'a chain');
+
+  const asked = flows.advance(f.id, { userId: 2 });
+  assert.deepEqual(asked.map(n => n.kind), ['pick_pain']);
+  let g = flows.get(f.id);
+  assert.equal(g.status, 'waiting');
+  assert.equal(g.nodes[1].state, 'done');
+  assert.equal(g.nodes[1].out.items[0].title, 'Nobody can decide what to eat', 'research reads Feelings');
+  assert.equal(flows.sent[0].flow, f.id, 'the person is emailed');
+
+  const pain = g.nodes.find(n => n.kind === 'pick_pain');
+  assert.equal(pain.out.items[0].title, 'Nobody can decide what to eat', 'the pick offers what research found');
+  g = flows.answer(f.id, pain.id, { pick: 0 }, { userId: 2 });
+  const idea = g.nodes.find(n => n.kind === 'pick_idea');
+  assert.equal(idea.state, 'waiting');
+  assert.match(idea.out.items[0].title, /Nobody can decide what to eat/, 'the ideas are about the picked pain');
+
+  g = flows.answer(f.id, idea.id, { own: 'Our own idea' }, { userId: 2 });
+  const make = g.nodes.find(n => n.kind === 'make_video');
+  assert.equal(make.state, 'cost');
+  assert.equal(make.out.usd, 1.44, '2 videos × 0.72 USD');
+
+  g = flows.answer(f.id, make.id, { yes: false }, { userId: 2 });
+  assert.equal(g.status, 'done');
+  assert.ok(g.nodes.filter(n => ['pick_approve', 'post_queue', 'measure_numbers'].includes(n.kind)).every(n => n.state === 'skipped'));
+  assert.throws(() => flows.answer(f.id, make.id, { yes: true }), /does not wait/);
+
+  g = flows.reset(f.id);
+  assert.ok(g.nodes.every(n => n.state === 'idle' && n.out === null));
+});
+
+test('the light pages: the three ways in, a flow from chat, from scratch, and the API', async () => {
+  const get = u => fetch(base + u, { headers: { cookie } });
+  const post = (u, body) => fetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
+  const postJson = (u, body) => fetch(base + u, { method: 'POST', headers: { cookie, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+
+  const home = await (await get('/light')).text();
+  assert.match(home, /What do you want to make\?/);
+  assert.match(home, /Start from scratch/);
+  assert.match(home, /href="\/"[^>]*><b>Advanced/);
+
+  let r = await post('/flows/chat', { ask: 'three carousels about splitting the bill' });
+  assert.equal(r.status, 302);
+  const id = Number(r.headers.get('location').match(/\/flows\/(\d+)/)[1]);
+  const pageHtml = await (await get(`/flows/${id}`)).text();
+  assert.match(pageHtml, /id="fl-data"/);
+  assert.match(pageHtml, /make_carousel/);
+
+  r = await post('/flows/new', {});
+  const scratch = Number(r.headers.get('location').match(/\/flows\/(\d+)/)[1]);
+  let j = await postJson(`/flows/api/${scratch}/save`, { name: 'Mine', nodes: [{ id: 'n1', kind: 'start_chat', x: 0, y: 0 }, { id: 'n2', kind: 'wait_day', x: 0, y: 120 }], edges: [{ id: 'e1', from: 'n1', to: 'n2' }] });
+  assert.equal(j.ok, true);
+  assert.equal(j.flow.name, 'Mine');
+  j = await postJson(`/flows/api/${scratch}/start`, {});
+  assert.equal(j.flow.status, 'done', 'nothing to wait for: it runs to the end');
+
+  j = await postJson(`/flows/api/${scratch}/answer`, { node: 'n2', pick: 0 });
+  assert.equal(j.ok, false);
+  assert.match(j.error, /does not wait/);
+  assert.equal((await get('/flows/api/99999')).status, 404);
+});

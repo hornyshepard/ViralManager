@@ -200,7 +200,7 @@ const JUMPS = [
     ['/productions', 'studio', 'Studio · Productions', ''], ['/to-post', 'studio', 'Studio · To post', 'was Posting'], ['/characters', 'core', 'Core · Characters', 'was Brand brain'],
     ['/to-post/tonight', 'signal', 'Signal · Numbers', 'was Posting'], ['/downloads', 'signal', 'Signal · Downloads', ''], ['/links', 'signal', 'Signal · Links', 'tracked links'],
     ['/drops', 'stage', 'Stage · Drops', ''], ['/connect', 'atlas', 'Atlas · TikTok', ''],
-    ['/help', 'user', 'Glossary', '']]],
+    ['/light', 'hub', 'Vetto light', 'Flows: say what you want, or build one'], ['/help', 'user', 'Glossary', '']]],
   ['Do', [...CREATE, ['/to-post/tonight', 'chart', 'Type tonight’s numbers', 'Views, followers and vouchers, per account'],
     ['/batches?view=week', 'calendar', 'Plan the week', 'Filming and posting days, from the batches'],
     ['/campaigns/new', 'route', 'Start a campaign', 'From a post that worked']]],
