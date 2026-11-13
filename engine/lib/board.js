@@ -79,6 +79,10 @@ addColumn('board_batches', 'film_by', "TEXT NOT NULL DEFAULT ''");
 for (const c of ['on_camera', 'prep', 'caption']) addColumn('board_units', c, "TEXT NOT NULL DEFAULT ''");
 addColumn('board_units', 'post_at', 'TEXT');
 addColumn('board_units', 'removed_at', 'TEXT');
+// The board (9 Nov 2026, Dumitru's review of the Batches redesign): per unit, where it is filmed when that is not the
+// batch's place, and what to prepare as a checklist ([{ t, done }]); `prep` keeps the same items as one line.
+addColumn('board_units', 'place', "TEXT NOT NULL DEFAULT ''");
+addColumn('board_units', 'prep_items', 'TEXT');
 // The angles the team had already written in the artifact (26 Oct 2026), so the list does not start empty.
 if (!one('SELECT 1 FROM board_angles LIMIT 1')) {
   for (const name of ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that']) run('INSERT OR IGNORE INTO board_angles (name) VALUES (?)', name);
@@ -131,10 +135,11 @@ export const statusLabel = s => STATUSES.find(([k]) => k === s)?.[1] || 'Idea';
 const READY = new Set(['made', 'posted']);
 export const UNITS = [1, 2, 3]; // a new batch's videos
 export const UNITS_MAX = 12;
+export const UNITS_NEW = 6; // the most a new batch starts with; more are added one by one
 // What a caption does at each level (Alina's content plan, 2 Nov 2026): a hint under the field, never a rule.
 export const CAPTION_HINT = { TOFU: 'TOFU: a short hook, no link.', MOFU: 'MOFU: ask for a follow or a save.', BOFU: 'BOFU: the download link, and 15 € off the first order.' };
 export const SLOTS = { ref: 'reference', final: 'final file' };
-const MAX = { letter: 2, subject: 120, angle: 60, tactic: 60, link: 500, script: 6000, caption: 2200, onCamera: 200, prep: 300, place: 120, by: 60 };
+const MAX = { letter: 2, subject: 120, angle: 60, tactic: 60, link: 500, script: 6000, caption: 2200, onCamera: 200, prep: 300, place: 120, by: 60, prepItem: 80, prepItems: 20 };
 export const VIDEOS_MAX = 20;
 export const FILE_MAX_MB = 100;
 
@@ -252,6 +257,12 @@ export function update(id, body = {}, userId = null) {
       if (has(k('caption'))) up.caption = text(body[k('caption')], MAX.caption);
       if (has(k('on_camera'))) up.on_camera = line(body[k('on_camera')], MAX.onCamera);
       if (has(k('prep'))) up.prep = line(body[k('prep')], MAX.prep);
+      if (has(k('prep_items'))) {
+        const items = cleanPrep(body[k('prep_items')]);
+        up.prep_items = JSON.stringify(items);
+        up.prep = line(items.map(x => x.t).join(', '), MAX.prep);
+      }
+      if (has(k('place'))) up.place = line(body[k('place')], MAX.place);
       if (has(k('post_at'))) up.post_at = isTime(body[k('post_at')]) ? body[k('post_at')] : null;
       if (has(k('owner'))) up.owner_id = users().some(p => String(p.id) === String(body[k('owner')])) ? Number(body[k('owner')]) : null;
       let status = u.status;
@@ -269,6 +280,39 @@ export function update(id, body = {}, userId = null) {
   });
 }
 
+// What to prepare, as the board shows it: the checklist, or the line typed before it existed, one item per comma.
+export function prepItems(u) {
+  const items = json(u.prep_items, null);
+  if (Array.isArray(items)) return cleanPrep(items);
+  return String(u.prep || '').split(/[,;\n]/).map(t => t.trim()).filter(Boolean).map(t => ({ t, done: false }));
+}
+function cleanPrep(v) {
+  let list = v;
+  if (typeof v === 'string') { try { list = JSON.parse(v); } catch { list = []; } }
+  return (Array.isArray(list) ? list : []).map(x => ({ t: line(x?.t, MAX.prepItem), done: Boolean(x?.done) })).filter(x => x.t).slice(0, MAX.prepItems);
+}
+
+// A new batch from the board's two steps: its level, subject and angle, and one unit per tactic (1 to UNITS_NEW). A
+// tactic the level does not have joins the list; each unit starts with its tactic's type, as a short video.
+export function createBatch(accountId, { level, subject, angle, tactics: ts } = {}, userId = null) {
+  const a = social.get(accountId);
+  if (!a || a.archived_at) throw new Error('Pick an account first.');
+  const lv = LEVELS[level] ? level : 'TOFU';
+  const name = line(subject, MAX.subject);
+  if (!name) throw new Error('Type the subject first.');
+  const list = (Array.isArray(ts) && ts.length ? ts : LEVELS[lv].tactics).slice(0, UNITS_NEW).map(t => line(t, MAX.tactic));
+  return tx(() => {
+    const an = angle ? addAngle(angle, userId) : '';
+    const id = Number(run('INSERT INTO board_batches (account_id, letter, level, subject, angle, created_by) VALUES (?, ?, ?, ?, ?, ?)',
+      a.id, LEVELS[lv].letter, lv, name, an, userId).lastInsertRowid);
+    list.forEach((t0, i) => {
+      const t = t0 ? addTactic(lv, t0, userId) : LEVELS[lv].tactics[i % 3];
+      run('INSERT INTO board_units (batch_id, n, tactic, type, format, owner_id) VALUES (?, ?, ?, ?, ?, ?)', id, i + 1, t, suggested(t), FIRST_FORMAT, userId);
+    });
+    return get(id);
+  });
+}
+
 // A copy for another account: the level, subject, angle, types, formats, tactics, references and scripts, never the final
 // content, the planned day or the posted day. Its units go back to Scripted (or Idea, with no script): each script is
 // adapted to the new account.
@@ -281,8 +325,8 @@ export function copy(id, toAccountId, userId) {
     const nid = Number(run(`INSERT INTO board_batches (account_id, letter, level, subject, angle, copied_from, copied_from_account, created_by)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, to.id, b.letter, b.level, b.subject, b.angle, b.id, b.account_id, userId || null).lastInsertRowid);
     for (const u of b.units) {
-      run(`INSERT INTO board_units (batch_id, n, tactic, type, format, ref_link, ref_file, script, owner_id, status, on_camera, prep, caption) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        nid, u.n, u.tactic, u.type, u.format, u.ref_link, u.ref_file ? JSON.stringify(u.ref_file) : null, u.script, u.owner_id ?? null, u.script ? 'scripted' : 'idea', u.on_camera || '', u.prep || '', u.caption || '');
+      run(`INSERT INTO board_units (batch_id, n, tactic, type, format, ref_link, ref_file, script, owner_id, status, on_camera, prep, caption, place, prep_items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        nid, u.n, u.tactic, u.type, u.format, u.ref_link, u.ref_file ? JSON.stringify(u.ref_file) : null, u.script, u.owner_id ?? null, u.script ? 'scripted' : 'idea', u.on_camera || '', u.prep || '', u.caption || '', u.place || '', u.prep_items ?? null);
     }
     return nid;
   });
@@ -332,6 +376,32 @@ export function restoreUnit(id, n) {
   return b;
 }
 
+// A video dropped on a video of another batch joins that batch (12 Nov 2026, Dumitru's ask): it takes the next number
+// there and keeps everything it had (script, files, day, its post in Numbers). Only within one account. A batch left
+// with no video is deleted, so Undo (unjoin) brings both back as they were.
+export function joinUnit(fromId, n, toId) {
+  const from = get(fromId), to = get(toId);
+  if (!from || !to) throw new Error('This batch was deleted. Reload the page.');
+  if (from.id === to.id) throw new Error('This video is already in that batch.');
+  if (from.account_id !== to.account_id) throw new Error('Only videos of the same account join one batch.');
+  if (!from.units.some(u => u.n === Number(n))) throw new Error('This video is no longer in its batch. Reload the page.');
+  if (to.units.length >= UNITS_MAX) throw new Error(`A batch holds at most ${UNITS_MAX} videos.`);
+  const at = (one('SELECT MAX(n) n FROM board_units WHERE batch_id = ?', to.id)?.n || 0) + 1;
+  run('UPDATE board_units SET batch_id = ?, n = ? WHERE batch_id = ? AND n = ?', to.id, at, from.id, Number(n));
+  const emptied = from.units.length === 1;
+  if (emptied) run('UPDATE board_batches SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', from.id);
+  run('UPDATE board_batches SET updated_at = CURRENT_TIMESTAMP WHERE id IN (?, ?)', from.id, to.id);
+  return { from: from.id, n: Number(n), to: to.id, at, emptied };
+}
+export function unjoinUnit(m) {
+  const from = get(m?.from, { deleted: true }), to = get(m?.to);
+  if (!from || !to || !to.units.some(u => u.n === Number(m.at))) throw new Error('This video has moved since. Reload the page.');
+  if (one('SELECT 1 x FROM board_units WHERE batch_id = ? AND n = ?', from.id, Number(m.n))) throw new Error('Its old place is taken. Move it by hand.');
+  run('UPDATE board_units SET batch_id = ?, n = ? WHERE batch_id = ? AND n = ?', from.id, Number(m.n), to.id, Number(m.at));
+  if (m.emptied) run('UPDATE board_batches SET deleted_at = NULL WHERE id = ?', from.id);
+  return { from: from.id, to: to.id };
+}
+
 // ---------------------------------------------------------------- moving a batch to another day (the calendar)
 // kind 'film': its filming day; kind 'post': its videos planned for `from` and not posted yet (Alina's drag). Returns what
 // moved, so moveBack (Undo) puts exactly those back: { kind, batch, from, to, units: [n] }.
@@ -366,6 +436,12 @@ export function filming(from, to) {
 
 // ---------------------------------------------------------------- angles and tactics, shared by every batch
 export const angles = () => all('SELECT name FROM board_angles ORDER BY name COLLATE NOCASE').map(r => r.name);
+// The angles the team typed (the five it started with have no author), which the board lets it delete; Undo adds it back.
+export const ownAngles = () => all('SELECT name FROM board_angles WHERE created_by IS NOT NULL ORDER BY name COLLATE NOCASE').map(r => r.name);
+export function removeAngle(name) {
+  const r = run('DELETE FROM board_angles WHERE name = ? AND created_by IS NOT NULL', String(name || ''));
+  if (!r.changes) throw new Error('Only an angle the team added can be deleted.');
+}
 export function addAngle(name, userId = null) {
   const n = line(name, MAX.angle);
   if (!n) return '';

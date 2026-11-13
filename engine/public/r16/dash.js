@@ -558,7 +558,7 @@
 
   // ---------- the API ----------
   // the prototype's adjacent pages are the engine's own pages until each is ported
-  const PAGE_HREF = { 'lens-library': '/library', 'lens-radar': '/radar', 'studio-batch': '/batches', 'studio-calendar': '/batches/calendar', 'atlas-account': '/to-post/accounts' };
+  const PAGE_HREF = { 'lens-library': '/library', 'lens-radar': '/radar', 'studio-batch': '/batches', 'studio-calendar': '/batches?view=week', 'atlas-account': '/to-post/accounts' };
   const R16 = window.R16 = {
     space(key, def) { REG[key] = normalise(key, def); },
     page(key, id, def) { PAGES[`${key}-${id}`] = def; },
