@@ -1,0 +1,394 @@
+// The numbers of the TikTok dashboard (/tiktok, routes/tiktok.js): pure functions that turn the stored rows of
+// lib/tiktok-store.js (videos, a snapshot per pull, account days, the target), lib/paid.js (paid_ad_days) and
+// lib/connections.js into what the page draws, plus one thin load() that reads a brand's rows and calls build().
+// - Every day is a UTC day ('YYYY-MM-DD'). A window ends today: '7d' is today and the 6 days before, '28d' likewise,
+//   'all' starts on the first day with data. Tiles also give the previous period of the same length ('all' has none).
+// - Unknown is null, never 0: a metric the source does not give (Display API accounts have no reach, saves, watch time)
+//   stays null in tiles, series and posts, and a sum over nothing is null.
+// - Views per day come from the differences between a video's consecutive snapshots (they hold lifetime totals). A
+//   difference below 0 (TikTok corrected its count down) counts as 0 and the day is flagged. A video's first snapshot
+//   counts from 0 only when the video was posted at or after the brand's first pull; otherwise it is the starting point.
+// - A post's score is its views at 48 h (the snapshot nearest the 48 h mark, not the latest) over the exponentially
+//   weighted median of the 48 h views of the same account's earlier posts of the same format (weight halves every 20
+//   posts back). Boosted posts (the post of a paid ad) are labelled 'boosted' and never enter a median.
+import { all } from './db.js';
+import { listConnections } from './connections.js';
+import { getTarget } from './tiktok-store.js';
+
+export const WINDOWS = { '7d': 7, '28d': 28, all: null };
+export const DEFAULT_WINDOW = '7d';
+export const HIT = 1.25;            // score >= HIT: hit
+export const MISS = 0.8;            // score <= MISS: miss
+export const MIN_EARLIER = 5;       // fewer earlier posts than this: no score
+export const HALF_LIFE_POSTS = 20;  // a post 20 places back weighs half as much in the median
+export const H48_MS = 48 * 3600e3;
+export const NEAR_48H_MS = 24 * 3600e3;  // the 48 h snapshot must lie within this of the 48 h mark, or there is no 48 h value
+export const STALE_MS = 36 * 3600e3;     // as lib/connections.js: no new Display snapshot for this long is stale
+export const TARGET_METRIC = 'views';
+
+const DAY_MS = 86400e3;
+
+// ---------------------------------------------------------------- small helpers
+// A number, or null for anything unknown (undefined, null, '', not a number).
+export const num = v => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+// A moment in ms: ISO text, SQLite's 'YYYY-MM-DD HH:MM:SS' (UTC), a Date, or a unix time in seconds or ms. null if unknown.
+export function ms(v) {
+  if (v === undefined || v === null || v === '') return null;
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.getTime();
+  if (typeof v === 'number' || /^\d+(\.\d+)?$/.test(String(v))) { const x = Number(v); return x < 1e12 ? x * 1000 : x; }
+  const s = String(v);
+  const t = Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s) ? `${s.replace(' ', 'T')}Z` : s);
+  return Number.isNaN(t) ? null : t;
+}
+export const dayOf = t => new Date(t).toISOString().slice(0, 10);
+export const addDays = (day, n) => dayOf(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS);
+const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+const inRange = (day, r) => Boolean(r) && day >= r.from && day <= r.to;
+// The sum of the known values, or null when none is known.
+const sum = values => values.reduce((a, v) => (v === null ? a : (a ?? 0) + v), null);
+const ratio = (a, b, scale = 1) => (a === null || b === null || b === 0 ? null : (a / b) * scale);
+
+// { value, previous, change }: change is (value - previous) / |previous|, null when either is unknown or previous is 0.
+export const tile = (value, previous = null) => ({
+  value, previous, change: value === null || previous === null || previous === 0 ? null : (value - previous) / Math.abs(previous),
+});
+
+// ---------------------------------------------------------------- the window
+// { name, from, to, days, previous: { from, to } | null }. An unknown name is the default. `firstDay`: the first day with
+// data, for 'all' (today when there is none).
+export function windowOf(name, now, firstDay = null) {
+  const key = Object.hasOwn(WINDOWS, name) ? name : DEFAULT_WINDOW;
+  const to = dayOf(ms(now));
+  const length = WINDOWS[key];
+  if (length === null) {
+    const from = firstDay && firstDay < to ? firstDay : to;
+    return { name: key, from, to, days: daysBetween(from, to) + 1, previous: null };
+  }
+  const from = addDays(to, -(length - 1));
+  return { name: key, from, to, days: length, previous: { from: addDays(from, -length), to: addDays(from, -1) } };
+}
+
+// ---------------------------------------------------------------- gains from snapshots
+// Snapshots grouped by video, oldest first, each with its time in ms (t).
+function byVideo(snapshots) {
+  const map = new Map();
+  for (const s of snapshots) {
+    const t = ms(s.taken_at);
+    if (t === null) continue;
+    const id = String(s.video_id);
+    if (!map.has(id)) map.set(id, []);
+    map.get(id).push({ ...s, t });
+  }
+  for (const list of map.values()) list.sort((a, b) => a.t - b.t);
+  return map;
+}
+
+// What each pull added to `field`, as [{ video_id, day, value, corrected }]: value is the difference with the video's
+// previous known value (0 when TikTok corrected down: corrected true). A snapshot with the field unknown is skipped.
+// The first known value counts from 0 only for a video posted at or after the brand's first pull.
+export function gains(videos, snapshots, field) {
+  const grouped = byVideo(snapshots);
+  const firstPull = Math.min(...[...grouped.values()].map(l => l[0].t));
+  const posted = new Map(videos.map(v => [String(v.video_id), ms(v.created_at)]));
+  const out = [];
+  for (const [id, list] of grouped) {
+    let last = null;
+    for (const s of list) {
+      const x = num(s[field]);
+      if (x === null) continue;
+      if (last === null) {
+        const p = posted.get(id) ?? null;
+        if (p !== null && p >= firstPull) out.push({ video_id: id, day: dayOf(s.t), value: x, corrected: false });
+      } else {
+        const d = x - last;
+        out.push({ video_id: id, day: dayOf(s.t), value: Math.max(0, d), corrected: d < 0 });
+      }
+      last = x;
+    }
+  }
+  return out;
+}
+
+// The sum of gains in a range, or null when no gain falls in it.
+const gainIn = (list, range) => (range ? sum(list.filter(g => inRange(g.day, range)).map(g => g.value)) : null);
+
+// Per video, the sum of each field's gains in the range: Map video_id -> { field: number | null }.
+function perVideo(G, fields, range) {
+  const out = new Map();
+  for (const f of fields) for (const g of G[f]) {
+    if (!inRange(g.day, range)) continue;
+    if (!out.has(g.video_id)) out.set(g.video_id, Object.fromEntries(fields.map(k => [k, null])));
+    const row = out.get(g.video_id);
+    row[f] = (row[f] ?? 0) + g.value;
+  }
+  return out;
+}
+
+// sum(numerator fields) / sum(views) * scale, over the videos that have every field in the range; null with none or 0 views.
+function rateIn(G, fields, range, scale = 1) {
+  if (!range) return null;
+  let top = null, views = null;
+  for (const r of perVideo(G, ['views', ...fields], range).values()) {
+    if (r.views === null || fields.some(f => r[f] === null)) continue;
+    top = (top ?? 0) + fields.reduce((a, f) => a + r[f], 0);
+    views = (views ?? 0) + r.views;
+  }
+  return ratio(top, views, scale);
+}
+
+// ---------------------------------------------------------------- account days
+// Net followers in a range, summed over the accounts that tell it: per account, gained - lost on the days that have both;
+// an account with no such day uses its follower count at the end of the range minus the last count before it (or the
+// first one in it). null when no account tells it.
+export function netFollowersIn(accountDays, range) {
+  if (!range) return null;
+  const accounts = new Map();
+  for (const d of accountDays) {
+    const k = String(d.account_ref);
+    if (!accounts.has(k)) accounts.set(k, []);
+    accounts.get(k).push(d);
+  }
+  const byDay = (a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
+  const nets = [];
+  for (const days of accounts.values()) {
+    const inside = days.filter(d => inRange(d.day, range)).sort(byDay);
+    const flows = inside.filter(d => num(d.followers_gained) !== null && num(d.followers_lost) !== null);
+    if (flows.length) { nets.push(flows.reduce((a, d) => a + num(d.followers_gained) - num(d.followers_lost), 0)); continue; }
+    const counted = inside.filter(d => num(d.followers) !== null);
+    if (!counted.length) continue;
+    const start = days.filter(d => d.day < range.from && num(d.followers) !== null).sort(byDay).at(-1) || counted[0];
+    const end = counted.at(-1);
+    if (start === end) continue;   // a single count tells no change
+    nets.push(num(end.followers) - num(start.followers));
+  }
+  return sum(nets);
+}
+
+const accountSumIn = (accountDays, field, range) => (range ? sum(accountDays.filter(d => inRange(d.day, range)).map(d => num(d[field]))) : null);
+
+// ---------------------------------------------------------------- organic tiles and daily series
+// The six organic tiles of a window: views, reach, net_followers, profile_views, engagement_rate, saves_per_1000.
+// G: { field: gains(...) } for views, reach, likes, comments, shares, saves.
+export function organicTiles(G, accountDays, win) {
+  const at = r => ({
+    views: gainIn(G.views, r), reach: gainIn(G.reach, r), net_followers: netFollowersIn(accountDays, r),
+    profile_views: accountSumIn(accountDays, 'profile_views', r),
+    engagement_rate: rateIn(G, ['likes', 'comments', 'shares'], r), saves_per_1000: rateIn(G, ['saves'], r, 1000),
+  });
+  const now = at(win), before = at(win.previous);
+  return Object.fromEntries(Object.keys(now).map(k => [k, tile(now[k], before[k])]));
+}
+
+// One entry per day of the window: { day, views, views_corrected, followers_gained, followers_lost }. A day with no gain
+// (no pull) or no account day is null, not 0. views_corrected: TikTok counted a video down that day (counted as 0).
+export function dailySeries(G, accountDays, win) {
+  const out = [];
+  for (let day = win.from; day <= win.to; day = addDays(day, 1)) {
+    const g = G.views.filter(x => x.day === day);
+    const a = accountDays.filter(d => d.day === day);
+    out.push({
+      day, views: sum(g.map(x => x.value)), views_corrected: g.some(x => x.corrected),
+      followers_gained: sum(a.map(d => num(d.followers_gained))), followers_lost: sum(a.map(d => num(d.followers_lost))),
+    });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- posts and their score
+// The 48 h value of a post: the views of the snapshot nearest created_at + 48 h (the earlier one on a tie), not the
+// latest. { views, note }: views is null, with the note saying why, when the post is younger than 48 h ('too new'), has
+// no post time, or no snapshot lies within NEAR_48H_MS of the mark.
+export function views48(video, snaps, now) {
+  const posted = ms(video.created_at);
+  if (posted === null) return { views: null, note: 'no post time' };
+  const mark = posted + H48_MS;
+  if (ms(now) < mark) return { views: null, note: 'too new' };
+  let best = null;
+  for (const s of snaps) {
+    const t = s.t ?? ms(s.taken_at);
+    if (t === null || num(s.views) === null) continue;
+    const d = Math.abs(t - mark);
+    if (!best || d < best.d || (d === best.d && t < best.t)) best = { d, t, views: num(s.views) };
+  }
+  if (!best || best.d > NEAR_48H_MS) return { views: null, note: 'no snapshot near 48 h' };
+  return { views: best.views, note: null };
+}
+
+// The weighted median: the smallest value whose cumulative weight reaches half the total (the mean of it and the next
+// when it lands exactly on half, so equal weights give the usual median). items: [{ value, weight }].
+export function weightedMedian(items) {
+  const list = items.filter(i => i.weight > 0).sort((a, b) => a.value - b.value);
+  if (!list.length) return null;
+  const half = list.reduce((a, i) => a + i.weight, 0) / 2;
+  let cum = 0;
+  for (let i = 0; i < list.length; i++) {
+    cum += list[i].weight;
+    if (Math.abs(cum - half) <= 1e-9 * half && i + 1 < list.length) return (list[i].value + list[i + 1].value) / 2;
+    if (cum >= half) return list[i].value;
+  }
+  return list.at(-1).value;
+}
+
+// The exponentially weighted median of earlier posts' 48 h views, given newest first: the k-th weighs 0.5^(k / 20).
+export const ewMedian = valuesNewestFirst => weightedMedian(valuesNewestFirst.map((value, k) => ({ value, weight: 0.5 ** (k / HALF_LIFE_POSTS) })));
+
+export const labelOf = score => (score === null ? null : score >= HIT ? 'hit' : score <= MISS ? 'miss' : 'normal');
+
+// Every video's score: Map video_id -> { views_48h, baseline, score, label, note }. label is 'hit' | 'miss' | 'normal',
+// 'boosted' (never scored), or null with a note: 'no post time', 'too new', 'no snapshot near 48 h', 'too few earlier
+// posts', 'earlier posts have 0 views'. The baseline is per account and format, over earlier posts that are not boosted
+// and have a 48 h value.
+export function scores(videos, snapshots, now) {
+  const grouped = byVideo(snapshots);
+  const base = videos.map(v => ({ v, posted: ms(v.created_at), boosted: Boolean(num(v.boosted)),
+    ...views48(v, grouped.get(String(v.video_id)) || [], now) }));
+  const out = new Map();
+  for (const p of base) {
+    const id = String(p.v.video_id);
+    if (p.boosted) { out.set(id, { views_48h: p.views, baseline: null, score: null, label: 'boosted', note: 'boosted: paid views' }); continue; }
+    if (p.views === null) { out.set(id, { views_48h: null, baseline: null, score: null, label: null, note: p.note }); continue; }
+    const earlier = base.filter(e => e !== p && !e.boosted && e.views !== null && e.posted < p.posted
+      && String(e.v.account_ref ?? '') === String(p.v.account_ref ?? '') && (e.v.format || 'video') === (p.v.format || 'video'))
+      .sort((a, b) => b.posted - a.posted);
+    if (earlier.length < MIN_EARLIER) { out.set(id, { views_48h: p.views, baseline: null, score: null, label: null, note: 'too few earlier posts' }); continue; }
+    const baseline = ewMedian(earlier.map(e => e.views));
+    const score = baseline > 0 ? p.views / baseline : null;
+    out.set(id, { views_48h: p.views, baseline, score, label: labelOf(score), note: score === null ? 'earlier posts have 0 views' : null });
+  }
+  return out;
+}
+
+// The post table: the videos posted in the window ('all': every video), each with its latest (lifetime) numbers and its
+// score, sorted by share rate (unknown last), then views. vettoOnly: only Vetto's pieces (a production_id).
+export function postTable(videos, snapshots, win, now, { vettoOnly = false } = {}) {
+  const grouped = byVideo(snapshots);
+  const scored = scores(videos, snapshots, now);
+  const rows = [];
+  for (const v of videos) {
+    const id = String(v.video_id);
+    const posted = ms(v.created_at);
+    if (win.name !== 'all' && (posted === null || !inRange(dayOf(posted), win))) continue;
+    const production = num(v.production_id);
+    if (vettoOnly && production === null) continue;
+    const s = grouped.get(id)?.at(-1) || {};
+    const views = num(s.views), likes = num(s.likes), comments = num(s.comments), shares = num(s.shares), saves = num(s.saves);
+    rows.push({
+      video_id: id, account_ref: v.account_ref ?? null, created_at: posted === null ? null : new Date(posted).toISOString(),
+      format: v.format || 'video', caption: v.caption ?? null, share_url: v.share_url ?? null, duration_s: num(v.duration_s),
+      production_id: production, vetto: production !== null, boosted: Boolean(num(v.boosted)),
+      updated_at: s.t ? new Date(s.t).toISOString() : null, source: s.source ?? null,
+      views, reach: num(s.reach), likes, comments, shares, saves,
+      share_rate: ratio(shares, views),
+      engagement_rate: likes === null || comments === null || shares === null ? null : ratio(likes + comments + shares, views),
+      saves_per_1000: ratio(saves, views, 1000),
+      avg_watch_s: num(s.avg_watch_s), completion_rate: num(s.completion_rate), for_you_share: num(s.for_you_share),
+      ...scored.get(id),
+    });
+  }
+  const key = r => (r.share_rate === null ? -Infinity : r.share_rate);
+  return rows.sort((a, b) => key(b) - key(a) || (b.views ?? -1) - (a.views ?? -1));
+}
+
+// ---------------------------------------------------------------- paid
+// The paid numbers of a range from paid_ad_days rows (this brand's TikTok rows). The columns Task 3 adds (video_views,
+// video_watched_2s, video_watched_6s) are read when present; missing is null. Money is null when the rows mix currencies.
+function paidIn(rows, range) {
+  const empty = { spend: null, impressions: null, cpm: null, cost_per_1000_views: null, hook_rate: null, rate_6s: null };
+  if (!range) return empty;
+  const r = rows.filter(x => inRange(String(x.day), range));
+  if (!r.length) return empty;
+  const mixed = new Set(r.map(x => x.currency).filter(Boolean)).size > 1;
+  const spend = mixed ? null : sum(r.map(x => num(x.spend)));
+  const impressions = sum(r.map(x => num(x.impressions)));
+  const known = f => r.filter(x => num(x[f]) !== null);
+  const withViews = known('video_views');
+  const rateOf = f => { const k = known(f); return ratio(sum(k.map(x => num(x[f]))), sum(k.map(x => num(x.impressions)))); };
+  return {
+    spend, impressions, cpm: ratio(spend, impressions, 1000),
+    cost_per_1000_views: mixed ? null : ratio(sum(withViews.map(x => num(x.spend))), sum(withViews.map(x => num(x.video_views))), 1000),
+    hook_rate: rateOf('video_watched_2s'), rate_6s: rateOf('video_watched_6s'),
+  };
+}
+
+// The paid tiles: { currency, spend, impressions, cpm, cost_per_1000_views, hook_rate, rate_6s }, each but currency a
+// tile. currency: the one currency of the rows in both periods, 'mixed', or null.
+export function paidTiles(rows, win) {
+  const now = paidIn(rows, win), before = paidIn(rows, win.previous);
+  const seen = rows.filter(x => inRange(String(x.day), win) || inRange(String(x.day), win.previous));
+  const currencies = [...new Set(seen.map(x => x.currency).filter(Boolean))];
+  return { currency: currencies.length > 1 ? 'mixed' : currencies[0] ?? null,
+    ...Object.fromEntries(Object.keys(now).map(k => [k, tile(now[k], before[k])])) };
+}
+
+// ---------------------------------------------------------------- target
+// This month's views target and pace: { metric, month, target, so_far, remaining, days_left, per_day_needed, reached }.
+// days_left counts today (1 on the last day of the month). so_far is null with no views data this month, and then
+// remaining and per_day_needed are null too. null with no target.
+export function targetPace(target, viewGains, now) {
+  if (num(target) === null) return null;
+  const today = dayOf(ms(now));
+  const month = today.slice(0, 7);
+  const [y, m] = month.split('-').map(Number);
+  const last = dayOf(Date.UTC(y, m, 0));
+  const soFar = gainIn(viewGains, { from: `${month}-01`, to: today });
+  const daysLeft = daysBetween(today, last) + 1;
+  const remaining = soFar === null ? null : Math.max(0, num(target) - soFar);
+  return { metric: TARGET_METRIC, month, target: num(target), so_far: soFar, remaining, days_left: daysLeft,
+    per_day_needed: remaining === null ? null : remaining / daysLeft, reached: soFar !== null && soFar >= num(target) };
+}
+
+// ---------------------------------------------------------------- sources
+// Each source with its health and last update: [{ kind, health, last_update, last_sync_at, error, demo, accounts? }].
+// The brand's TikTok for Business connections come with lib/connections.js's health; the Display API accounts are one
+// source, 'tiktok_display', whose health comes from the newest Display snapshot ('never', 'stale' after 36 h, else 'ok':
+// a failed Display pull is recorded nowhere, so it cannot say 'failing').
+export function sourceList(connections, { displayAccounts = 0, snapshots = [], now }) {
+  const out = connections.map(c => ({ kind: c.kind, health: c.health, last_update: c.last_ok_at ?? null, last_sync_at: c.last_sync_at ?? null,
+    error: c.last_error ?? null, demo: Boolean(c.config?.demo) }));
+  const display = snapshots.filter(s => s.source === 'display').map(s => ms(s.taken_at)).filter(t => t !== null);
+  if (displayAccounts || display.length) {
+    const last = display.length ? Math.max(...display) : null;
+    out.push({ kind: 'tiktok_display', accounts: displayAccounts, health: last === null ? 'never' : ms(now) - last > STALE_MS ? 'stale' : 'ok',
+      last_update: last === null ? null : new Date(last).toISOString(), last_sync_at: null, error: null, demo: false });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- everything
+// The whole page from rows: { window, demo, organic, daily, posts, paid, target, sources }.
+// input: { videos, snapshots, accountDays, paidRows, target, connections, displayAccounts, window, now, vettoOnly }.
+export function build({ videos = [], snapshots = [], accountDays = [], paidRows = [], target = null, connections = [],
+  displayAccounts = 0, window = DEFAULT_WINDOW, now = Date.now(), vettoOnly = false } = {}) {
+  const days = [...snapshots.map(s => ms(s.taken_at)).filter(t => t !== null).map(dayOf),
+    ...accountDays.map(d => String(d.day)), ...paidRows.map(r => String(r.day))].sort();
+  const win = windowOf(window, now, days[0] ?? null);
+  const G = Object.fromEntries(['views', 'reach', 'likes', 'comments', 'shares', 'saves'].map(f => [f, gains(videos, snapshots, f)]));
+  const demo = snapshots.some(s => s.source === 'demo') || accountDays.some(d => d.source === 'demo')
+    || paidRows.some(r => r.source === 'demo') || connections.some(c => Boolean(c.config?.demo));
+  return {
+    window: win, demo,
+    organic: organicTiles(G, accountDays, win),
+    daily: dailySeries(G, accountDays, win),
+    posts: postTable(videos, snapshots, win, now, { vettoOnly }),
+    paid: paidTiles(paidRows, win),
+    target: targetPace(target, G.views, now),
+    sources: sourceList(connections, { displayAccounts, snapshots, now }),
+  };
+}
+
+// Reads the brand's rows and builds the page. Every query names brand_id. paid_ad_days is read with SELECT *, so the
+// columns Task 3 adds are used when they exist and read as null when they do not.
+export function load(brandId, window = DEFAULT_WINDOW, now = Date.now(), { vettoOnly = false } = {}) {
+  const b = Number(brandId);
+  const at = ms(now);
+  return build({
+    videos: all('SELECT * FROM tiktok_videos WHERE brand_id = ?', b),
+    snapshots: all('SELECT * FROM tiktok_video_snapshots WHERE brand_id = ? ORDER BY video_id, taken_at', b),
+    accountDays: all('SELECT * FROM tiktok_account_days WHERE brand_id = ?', b),
+    paidRows: all(`SELECT * FROM paid_ad_days WHERE brand_id = ? AND platform = 'tiktok'`, b),
+    target: getTarget(b, TARGET_METRIC, dayOf(at).slice(0, 7)),
+    connections: listConnections(b, at),
+    displayAccounts: all('SELECT id FROM tiktok_accounts WHERE brand_id = ? AND disconnected_at IS NULL', b).length,
+    window, now: at, vettoOnly,
+  });
+}
