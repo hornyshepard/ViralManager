@@ -3,11 +3,11 @@
 //        with hit/miss, paid tiles, the sources with their health. Owners and editors see the target form; only owners
 //        see the connect buttons; viewers see no forms.
 //   POST /tiktok/target.json { month: 'YYYY-MM', views }  → the brand's views-per-month target. Owners and editors only.
-//        A JSON request gets JSON back; the page's form (urlencoded) gets a redirect to /tiktok with ?ok= or ?err=.
+//        A fetch that wants JSON (wantsJson, lib/html.js) gets JSON back; the page's form gets a redirect to /tiktok with ?ok= or ?err=.
 // A target is a whole number, 0 or more; no target is null (lib/tiktok-store.js), and no default number lives in code.
 // Free: no TikTok call on this page. An unknown number shows as "Not available", never as 0.
 import { Router } from 'express';
-import { html, raw, page, pageHead, flash } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, wantsJson } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { membershipOf } from '../lib/onboarding.js';
 import { one } from '../lib/db.js';
@@ -20,7 +20,7 @@ const css = raw(`<link rel="stylesheet" href="/static/tiktok.css?v=${CSS_V}">`);
 const canEdit = m => Boolean(m && ['owner', 'editor'].includes(m.role));
 
 tiktokRouter.post('/tiktok/target.json', requireUser, (req, res) => {
-  const form = !req.is('json');
+  const form = !wantsJson(req);
   const back = (kind, text) => res.redirect(`/tiktok?${kind}=${encodeURIComponent(text)}`);
   const m = membershipOf(req.user, req.session);
   if (!canEdit(m)) return form ? back('err', 'Only a brand owner or editor can set the target.') : res.status(403).json({ error: 'Only a brand owner or editor can set the target.' });
@@ -69,6 +69,8 @@ const NOTE = {
   'earlier posts have 0 views': 'The earlier posts have 0 views, so there is nothing to compare with.',
   'boosted: paid views': 'Boosted: paid views would skew the score, so it is not scored.',
 };
+// A post's link only when it is https on a TikTok host; anything else (javascript:, http:, another site) is no link.
+const safeUrl = u => { try { const x = new URL(String(u)); return x.protocol === 'https:' && /(^|\.)tiktok\.com$/i.test(x.hostname) ? x.href : null; } catch { return null; } };
 const noteText = n => NOTE[n] || (n ? `No score: ${n}.` : 'No score yet.');
 
 // ---------------------------------------------------------------- parts of the page
@@ -152,7 +154,7 @@ function postsCard(posts, q) {
     <tbody>${posts.map(p => {
       const l = LABEL[p.label];
       return html`<tr>
-        <td>${p.share_url ? html`<a href="${p.share_url}" rel="noopener" target="_blank">${p.caption || 'Untitled post'}</a>` : (p.caption || 'Untitled post')}
+        <td>${safeUrl(p.share_url) ? html`<a href="${safeUrl(p.share_url)}" rel="noopener" target="_blank">${p.caption || 'Untitled post'}</a>` : (p.caption || 'Untitled post')}
           <span class="n">${p.created_at ? dayLabel(p.created_at.slice(0, 10)) : 'no post time'} · ${p.format}${p.vetto ? ' · made with Vetto' : ''}${p.boosted ? ' · boosted' : ''}</span></td>
         <td class="num">${count(p.views)}</td><td class="num">${pct(p.engagement_rate)}</td><td class="num">${pct(p.share_rate, 2)}</td>
         <td class="num">${count(p.saves)}</td>

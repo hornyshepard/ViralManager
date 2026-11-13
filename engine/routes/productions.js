@@ -8,7 +8,7 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
 import * as htmlKit from '../lib/html.js';
-import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs, castChip, face } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs, castChip, face, wantsJson } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS, BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';
@@ -657,7 +657,6 @@ productions.post('/productions/:id/generate', requireUser, requireAdmin, require
 // The yes between the two steps of a generated video (lib/production.js): "Looks good, make the clips" pays for the clips
 // on the pictures that were seen; "Redo these pictures" pays for new pictures, which wait for a yes again. JSON for a
 // fetch (as POST /productions/:id/look), else back to the page.
-const wantsJson = req => req.xhr || /application\/json/.test(req.get('accept') || '') || req.is('application/json');
 // `taste`: a step that is a no to what was made (new pictures): it is recorded (lib/taste.js) and the page asks why.
 const stepRoute = (start, done, { taste: kind = null } = {}) => (req, res) => {
   const id = Number(req.params.id);

@@ -20,7 +20,7 @@
 .tt-more { margin-top: var(--g2); }
 .tt-more > summary { font: var(--t-14); color: var(--muted); }
 
-.tt-posts td:last-child { min-width: 180px; }
+.tt-posts th:last-child { width: 30%; }   /* room for the score's note, as .paid-tbl th */
 .tt-score { font-variant-numeric: tabular-nums; }
 .tt-note { display: block; font: var(--t-12); color: var(--muted); max-width: var(--measure); }
 

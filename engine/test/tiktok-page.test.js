@@ -191,3 +191,22 @@ test('Hub card: this week\'s views against last week, the top post, a link to /t
   vm.runInNewContext(fs.readFileSync(hubFile, 'utf8'), { R16, window: {}, document: {}, localStorage: { getItem: () => null, setItem() {} } });
   assert.match(space.blocks.tiktok.render(), /No TikTok numbers yet[\s\S]*href="\/tiktok"/);
 });
+
+test('a post links only to an https TikTok URL; a caption and a source error with <script> render escaped', async () => {
+  const conns = await import('../lib/connections.js');
+  store.upsertVideo(1, { video_id: 'v-js', account_ref: 'acct-a', created_at: iso(NOW - D), caption: '<script>alert("cap")</script>', share_url: 'javascript:alert(1)', format: 'video' });
+  store.addSnapshot(1, 'v-js', { source: 'display', taken_at: iso(NOW - H), views: 5 });
+  store.upsertVideo(1, { video_id: 'v-http', account_ref: 'acct-a', created_at: iso(NOW - D), caption: 'Plain http link', share_url: 'http://www.tiktok.com/@x/video/1', format: 'video' });
+  store.addSnapshot(1, 'v-http', { source: 'display', taken_at: iso(NOW - H), views: 4 });
+  store.upsertVideo(1, { video_id: 'v-ok', account_ref: 'acct-a', created_at: iso(NOW - D), caption: 'Good link', share_url: 'https://www.tiktok.com/@x/video/2', format: 'video' });
+  store.addSnapshot(1, 'v-ok', { source: 'display', taken_at: iso(NOW - H), views: 3 });
+  conns.saveConnection(1, 'tiktok_business', { config: {} }, owner1);
+  conns.recordSync(1, 'tiktok_business', { ok: false, error: '<script>alert("err")</script>' });
+  const r = await get(await login(owner1), '/tiktok');
+  assert.doesNotMatch(r.text, /href="javascript:/i);
+  assert.doesNotMatch(r.text, /href="http:\/\/www\.tiktok\.com/);
+  assert.match(r.text, /href="https:\/\/www\.tiktok\.com\/@x\/video\/2"[^>]*>Good link/);
+  assert.doesNotMatch(r.text, /<script>alert\("(cap|err)"\)<\/script>/);
+  assert.match(r.text, /&lt;script&gt;alert\(&quot;cap&quot;\)&lt;\/script&gt;/);
+  assert.match(r.text, /class="tt-error">&lt;script&gt;alert\(&quot;err&quot;\)&lt;\/script&gt;/);
+});
