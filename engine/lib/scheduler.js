@@ -2,11 +2,10 @@
 // a daily database backup, old login codes and sessions cleared, the knowledge base pulled from GitHub every 6 hours. Each job records when it last ran, so a restart does not repeat work.
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR } from './config.js';
+import { DATA_DIR, modes } from './config.js';
 import { db, one, all, run } from './db.js';
 import * as jobs from './jobs.js';
 import { account } from './tiktok.js';
-import { modes } from './config.js';
 import * as ads from './tiktok-ads.js';
 import { pullOrganic } from './tiktok-organic.js';
 import * as kb from './knowledge.js';
@@ -37,14 +36,14 @@ export async function pullAllMetrics() {
   return n;
 }
 
-// The TikTok dashboard's pulls (organic, then paid), for every brand with a TikTok for Business connection or a TikTok account
+// The TikTok dashboard's pulls (organic, then paid), for every brand with a TikTok for Business or ads connection or a TikTok account
 // (every brand in demo mode). One brand failing, in either pull, is logged and does not stop the next. The paid pull is only
 // asked of brands with an ads connection. Each pull records its own sync on the connection.
 export async function pullDashboards(deps = {}) {
   const organic = deps.pullOrganic || pullOrganic, report = deps.pullReport || ads.pullReport;
   const demo = modes.tiktok === 'demo' || modes.tiktokBiz === 'demo';
   const brands = demo ? all('SELECT id FROM brands ORDER BY id')
-    : all(`SELECT id FROM brands WHERE id IN (SELECT brand_id FROM brand_connections WHERE kind = 'tiktok_business')
+    : all(`SELECT id FROM brands WHERE id IN (SELECT brand_id FROM brand_connections WHERE kind IN ('tiktok_business', 'tiktok_ads'))
              OR id IN (SELECT brand_id FROM tiktok_accounts WHERE disconnected_at IS NULL) ORDER BY id`);
   for (const { id } of brands) {
     try { await organic(id); } catch (e) { log('organic pull failed for brand', id, e.message); }

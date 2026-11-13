@@ -7,6 +7,9 @@ const sch = await import('../lib/scheduler.js');
 const { db, one, run } = await import('../lib/db.js');
 const connections = await import('../lib/connections.js');
 const tiktok = await import('../lib/tiktok.js');
+const { migrateBrands } = await import('../lib/brand-migrate.js');
+const { DATA_DIR } = await import('../lib/config.js');
+migrateBrands(db, { backupDir: DATA_DIR + '/backups' });   // server.js does this at start: gives tiktok_accounts its brand_id
 
 const HOUR = 3600 * 1000;
 const brandIds = [];
@@ -69,4 +72,20 @@ test('posted.pullAll still runs on the same tick', async () => {
   const count = () => one('SELECT COUNT(*) n FROM metric_snapshots WHERE production_id = ?', id).n;
   await sch.tick(new Date(2026, 10, 6, 10, 0, 0), recorder());
   assert.equal(count(), 1);
+});
+
+test('real mode: a brand with only an ads connection gets the paid pull; a brand with nothing gets neither', async () => {
+  const { modes } = await import('../lib/config.js');
+  const saved = { ...modes };
+  modes.tiktok = 'real'; modes.tiktokBiz = 'real';
+  try {
+    forgetGate();
+    const mk = slug => Number(run(`INSERT INTO brands (slug, name, timezone) VALUES (?, ?, 'UTC')`, slug, slug).lastInsertRowid);
+    const adsOnly = mk('sched-ads-only'), none = mk('sched-none');
+    connections.saveConnection(adsOnly, 'tiktok_ads', { config: { demo: true } });
+    const d = recorder();
+    await sch.tick(new Date(2026, 10, 7, 10, 0, 0), d);
+    assert.ok(d.calls.some(([k, id]) => k === 'report' && id === adsOnly));
+    assert.ok(!d.calls.some(([, id]) => id === none));
+  } finally { Object.assign(modes, saved); }
 });
