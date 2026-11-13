@@ -7,6 +7,7 @@
 //   choose(...)   → keep or veto one cell; a veto goes to the taste log
 // The people come from guesses (the audience sheets); the matrix says so. Nothing is filmed, posted or paid from here.
 import { db, one, all, run, json } from './db.js';
+import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as skills from './marketing-skills.js';
 import * as audience from './audience.js';
@@ -28,9 +29,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS hook_choices (
 
 const stale = m => m.status === 'pending' && Date.now() - Date.parse(`${String(m.created_at).replace(' ', 'T')}Z`) > STALE_MIN * 60000;
 const shape = m => (m ? { ...m, result: json(m.result, null), status: stale(m) ? 'error' : m.status, error: stale(m) ? 'The matrix stopped before an answer came. Start it again.' : m.error,
-  choices: Object.fromEntries(all('SELECT cell, verdict FROM hook_choices WHERE matrix_id = ?', m.id).map(c => [c.cell, c.verdict])) } : null);
-export const get = id => shape(one('SELECT * FROM hook_matrices WHERE id = ?', Number(id)));
-export const list = (limit = 10) => all('SELECT * FROM hook_matrices ORDER BY id DESC LIMIT ?', limit).map(shape);
+  choices: Object.fromEntries(all('SELECT cell, verdict FROM hook_choices WHERE matrix_id = ? AND brand_id = ?', m.id, B()).map(c => [c.cell, c.verdict])) } : null);
+export const get = id => shape(one('SELECT * FROM hook_matrices WHERE id = ? AND brand_id = ?', Number(id), B()));
+export const list = (limit = 10) => all('SELECT * FROM hook_matrices WHERE brand_id = ? ORDER BY id DESC LIMIT ?', B(), limit).map(shape);
 export const cellKey = (s, f) => `${'ABCDEFGH'[s]}${f + 1}`;
 
 // The account's posts with their last numbers, most viewed first (TikTok, views known).
@@ -40,7 +41,7 @@ export function postsOf(accountId) {
       (SELECT MAX(likes) FROM metric_snapshots x WHERE x.production_id = m.production_id) AS likes,
       (SELECT MAX(shares) FROM metric_snapshots x WHERE x.production_id = m.production_id) AS shares
     FROM manual_posts m JOIN productions p ON p.id = m.production_id LEFT JOIN social_accounts s ON s.id = m.account_id
-    WHERE m.platform = 'tiktok' AND (? IS NULL OR m.account_id = ?)`, accountId ?? null, accountId ?? null)
+    WHERE p.brand_id = ? AND m.platform = 'tiktok' AND (? IS NULL OR m.account_id = ?)`, B(), accountId ?? null, accountId ?? null)
     .filter(r => r.views !== null).sort((a, b) => b.views - a.views)
     .map(r => ({ account: r.account || '', views: r.views, likes: r.likes, shares: r.shares, caption: (json(r.overlay, {})?.caption || r.title || '').trim() }));
   return rows.length <= POSTS_EACH * 2 ? rows : [...rows.slice(0, POSTS_EACH), ...rows.slice(-POSTS_EACH)];
@@ -51,14 +52,14 @@ export function start({ brief, accountId = null }, userId = null) {
   if (!b) throw new Error('Write the brief first: what the ad is for, and for whom.');
   if (!skills.has('ad-creative')) throw new Error('The ad-creative skill is not in this copy of the app.');
   const acc = accountId && one('SELECT id FROM social_accounts WHERE id = ?', Number(accountId)) ? Number(accountId) : null;
-  return Number(run('INSERT INTO hook_matrices (brief, account_id, created_by) VALUES (?, ?, ?)', b, acc, userId).lastInsertRowid);
+  return Number(run('INSERT INTO hook_matrices (brand_id, brief, account_id, created_by) VALUES (?, ?, ?, ?)', B(), b, acc, userId).lastInsertRowid);
 }
 
-const lastGeneration = () => one('SELECT COALESCE(MAX(id), 0) AS m FROM generations').m;
-const costSince = from => one("SELECT COALESCE(SUM(cost_usd), 0) AS s FROM generations WHERE id > ? AND task = 'hook_matrix'", from).s;
+const lastGeneration = () => one('SELECT COALESCE(MAX(id), 0) AS m FROM generations WHERE brand_id = ?', B()).m;
+const costSince = from => one("SELECT COALESCE(SUM(cost_usd), 0) AS s FROM generations WHERE brand_id = ? AND id > ? AND task = 'hook_matrix'", B(), from).s;
 
 export async function make(id) {
-  const m = one('SELECT * FROM hook_matrices WHERE id = ?', Number(id));
+  const m = one('SELECT * FROM hook_matrices WHERE id = ? AND brand_id = ?', Number(id), B());
   if (!m || m.status !== 'pending') return;
   const from = lastGeneration();
   try {
@@ -66,10 +67,10 @@ export async function make(id) {
     const result = await hookMatrix({ brief: m.brief, skill: skills.text('ad-creative'), context: skills.context(),
       audience: audience.contextFor({ accountId: m.account_id, persona: people }) || '', posts: postsOf(m.account_id) });
     if (!result.cells.length) throw new Error('The answer had no hooks in it. Start it again.');
-    run("UPDATE hook_matrices SET status = 'done', result = ?, cost_usd = ?, mode = ?, done_at = CURRENT_TIMESTAMP WHERE id = ?",
-      JSON.stringify(result), costSince(from), modes.claude, m.id);
+    run("UPDATE hook_matrices SET status = 'done', result = ?, cost_usd = ?, mode = ?, done_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?",
+      JSON.stringify(result), costSince(from), modes.claude, m.id, B());
   } catch (e) {
-    run("UPDATE hook_matrices SET status = 'error', error = ?, cost_usd = ?, done_at = CURRENT_TIMESTAMP WHERE id = ?", String(e.message).slice(0, 400), costSince(from), m.id);
+    run("UPDATE hook_matrices SET status = 'error', error = ?, cost_usd = ?, done_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?", String(e.message).slice(0, 400), costSince(from), m.id, B());
   }
 }
 
@@ -80,12 +81,12 @@ export function choose(id, cell, verdict, userId = null) {
   if (!c || !['keep', 'veto'].includes(verdict)) return false;
   const ref = m.id * 100 + c.segment * 10 + c.format, was = m.choices[cell];
   if (was === verdict) {
-    run('DELETE FROM hook_choices WHERE matrix_id = ? AND cell = ?', m.id, cell);
+    run('DELETE FROM hook_choices WHERE matrix_id = ? AND cell = ? AND brand_id = ?', m.id, cell, B());
     if (was === 'veto') taste.withdraw('hook', ref);
     return true;
   }
-  run(`INSERT INTO hook_choices (matrix_id, cell, verdict, chosen_by) VALUES (?, ?, ?, ?)
-    ON CONFLICT(matrix_id, cell) DO UPDATE SET verdict = excluded.verdict, chosen_by = excluded.chosen_by, chosen_at = CURRENT_TIMESTAMP`, m.id, cell, verdict, userId);
+  run(`INSERT INTO hook_choices (brand_id, matrix_id, cell, verdict, chosen_by) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(matrix_id, cell) DO UPDATE SET verdict = excluded.verdict, chosen_by = excluded.chosen_by, chosen_at = CURRENT_TIMESTAMP`, B(), m.id, cell, verdict, userId);
   if (verdict === 'veto') taste.record({ kind: 'hook', refId: ref, verdict: 'no', userId, what: c.hear || c.read });
   else if (was === 'veto') taste.withdraw('hook', ref);
   return true;

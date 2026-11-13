@@ -1,5 +1,6 @@
 // Ask Vetto, part A (PLAN-ALIVE.md part 13, 2 Nov 2026): /status.json says in one line what Vetto did or is doing, from
 // the productions in progress and the generations log, and the app pages carry the pill and its script. No Claude call.
+import './as-feedme.js';
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

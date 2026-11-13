@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { UPLOAD_DIR } from './config.js';
 import { db, one, all, run, json } from './db.js';
+import { B } from './brand-context.js';
 import { bin } from './videopack.js';
 import * as production from './production.js';
 
@@ -90,26 +91,26 @@ const removeFiles = r => { for (const f of [r.file, r.poster]) if (f) fs.rmSync(
 // The send a clip from the Shortcut joins: the sender's last one if it came within SEND_GAP_MIN minutes and still
 // waits whole, else a new one. The web form sends its clips together, as one new send.
 export function batchFor(userId, now = Date.now()) {
-  const last = one(`SELECT batch, created_at FROM footage WHERE sent_by IS ? AND via = 'shortcut' ORDER BY id DESC LIMIT 1`, userId ?? null);
+  const last = one(`SELECT batch, created_at FROM footage WHERE brand_id = ? AND sent_by IS ? AND via = 'shortcut' ORDER BY id DESC LIMIT 1`, B(), userId ?? null);
   const at = last ? Date.parse(`${String(last.created_at).replace(' ', 'T')}Z`) : 0;
-  const open = last && now - at < SEND_GAP_MIN * 60 * 1000 && !one(`SELECT 1 FROM footage WHERE batch = ? AND status != 'new'`, last.batch);
+  const open = last && now - at < SEND_GAP_MIN * 60 * 1000 && !one(`SELECT 1 FROM footage WHERE batch = ? AND brand_id = ? AND status != 'new'`, last.batch, B());
   return open ? last.batch : newBatch();
 }
 
 // Stored in the order they were picked. Returns the ids.
 export function add(rows, { userId = null, note = '', batch = newBatch(), via = 'web' } = {}) {
   const text = String(note || '').trim().slice(0, 300);
-  return rows.map(r => Number(run(`INSERT INTO footage (batch, file, poster, name, mime, kind, meta, size, note, sent_by, via) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    batch, r.file, r.poster || null, r.name, r.mime, r.kind, JSON.stringify(r.meta || {}), r.size || null, text || null, userId, via).lastInsertRowid));
+  return rows.map(r => Number(run(`INSERT INTO footage (brand_id, batch, file, poster, name, mime, kind, meta, size, note, sent_by, via) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    B(), batch, r.file, r.poster || null, r.name, r.mime, r.kind, JSON.stringify(r.meta || {}), r.size || null, text || null, userId, via).lastInsertRowid));
 }
 
 const shape = r => (r ? { ...r, meta: json(r.meta, {}) } : null);
-export const get = id => shape(one('SELECT f.*, u.name AS sender FROM footage f LEFT JOIN users u ON u.id = f.sent_by WHERE f.id = ?', Number(id)));
+export const get = id => shape(one('SELECT f.*, u.name AS sender FROM footage f LEFT JOIN users u ON u.id = f.sent_by WHERE f.id = ? AND f.brand_id = ?', Number(id), B()));
 
 // The sends, newest first, each with its clips in the order sent. `waiting`: only the clips no one has used or set aside.
 export function sends({ waiting = false, days = 14 } = {}) {
   const rows = all(`SELECT f.*, u.name AS sender FROM footage f LEFT JOIN users u ON u.id = f.sent_by
-    WHERE ${waiting ? `f.status = 'new'` : `(f.status = 'new' OR f.created_at >= datetime('now', ?))`} ORDER BY f.id`, ...(waiting ? [] : [`-${Number(days)} days`])).map(shape);
+    WHERE f.brand_id = ? AND ${waiting ? `f.status = 'new'` : `(f.status = 'new' OR f.created_at >= datetime('now', ?))`} ORDER BY f.id`, B(), ...(waiting ? [] : [`-${Number(days)} days`])).map(shape);
   const out = new Map();
   for (const r of rows) {
     if (!out.has(r.batch)) out.set(r.batch, { batch: r.batch, sender: r.sender || 'Someone', sentBy: r.sent_by, at: r.created_at, note: r.note || '', clips: [] });
@@ -139,17 +140,17 @@ export async function makePiece(id, { userId = null, branding = null } = {}) {
   try { fs.linkSync(from, to); } catch { fs.copyFileSync(from, to); }
   try {
     const pid = await production.createUpload({ path: to, mimetype: f.mime }, { userId, branding });
-    run(`UPDATE footage SET status = 'used', production_id = ?, done_by = ?, done_at = CURRENT_TIMESTAMP WHERE id = ?`, pid, userId, f.id);
+    run(`UPDATE footage SET status = 'used', production_id = ?, done_by = ?, done_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, pid, userId, f.id, B());
     return pid;
   } catch (e) { fs.rmSync(to, { force: true }); throw e; }
 }
 
 // Set aside (edited elsewhere, or not wanted): out of the list to edit, kept, and brought back with one click.
 export function setAside(id, userId = null) {
-  return run(`UPDATE footage SET status = 'aside', done_by = ?, done_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'new'`, userId, Number(id)).changes > 0;
+  return run(`UPDATE footage SET status = 'aside', done_by = ?, done_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ? AND status = 'new'`, userId, Number(id), B()).changes > 0;
 }
 export function bringBack(id) {
-  return run(`UPDATE footage SET status = 'new', done_by = NULL, done_at = NULL WHERE id = ? AND status = 'aside'`, Number(id)).changes > 0;
+  return run(`UPDATE footage SET status = 'new', done_by = NULL, done_at = NULL WHERE id = ? AND brand_id = ? AND status = 'aside'`, Number(id), B()).changes > 0;
 }
 
 // One line about a clip: "0:42 · 1080×1920 · with sound · 84 MB".

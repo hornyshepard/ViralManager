@@ -3,7 +3,9 @@
 // generations table, lib/trace.js, one row per answer once it is back). Read only; nothing here calls Claude.
 // The orb's state follows it: something in progress → thinking, something finished in the last 10 minutes → speaking,
 // otherwise idle. Nothing in progress and nothing in the last 3 hours → "All quiet".
+// The machine's own line: it reads every brand's work (multi-brand plan, PR1d).
 import { all } from './db.js';
+import { currentBrand } from './brand-context.js';
 import './trace.js'; // makes sure the generations table exists
 
 const QUIET_H = 3, FRESH_MIN = 10;
@@ -47,29 +49,32 @@ export const ago = (ms, now = Date.now()) => {
   return `${h} h ago`;
 };
 
-// The productions being made right now (the same test as inProgress() in lib/production.js)
-const busy = () => {
+// The brand's productions being made right now (the same test as inProgress() in lib/production.js)
+const busy = brand => {
   try {
     return all(`SELECT id, title, status, stage, script_status FROM productions
-      WHERE status IN ('running', 'writing') OR script_status = 'pending' ORDER BY id DESC LIMIT 20`);
+      WHERE brand_id = ? AND (status IN ('running', 'writing') OR script_status = 'pending') ORDER BY id DESC LIMIT 20`, brand);
   } catch { return []; } // no productions table yet
 };
-const doneLately = since => {
+const doneLately = (brand, since) => {
   try {
-    return all(`SELECT id, title, finished_at FROM productions WHERE status = 'done' AND finished_at >= ? ORDER BY finished_at DESC LIMIT 3`, since);
+    return all(`SELECT id, title, finished_at FROM productions WHERE brand_id = ? AND status = 'done' AND finished_at >= ? ORDER BY finished_at DESC LIMIT 3`, brand, since);
   } catch { return []; }
 };
 
 const clip = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 48);
 
-// { state: 'thinking'|'speaking'|'idle', line, lines: [up to 3], at }
+// { state: 'thinking'|'speaking'|'idle', line, lines: [up to 3], at }. The brand's own work only: the line shows on every
+// page of a brand, to its members. A page with no brand (the account, the onboarding) stays quiet.
 export function status(now = Date.now()) {
+  const brand = currentBrand()?.id;
+  if (!brand) return { state: 'idle', line: 'All quiet', lines: ['All quiet'], at: new Date(now).toISOString() };
   const sqlTime = ms => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
   const since = sqlTime(now - QUIET_H * 3600e3);
   const lines = [];
   let fresh = false;
 
-  const making = busy();
+  const making = busy(brand);
   if (making.length === 1) {
     const p = making[0];
     const what = clip(p.title) ? `“${clip(p.title)}”` : `piece ${p.id}`;
@@ -78,14 +83,14 @@ export function status(now = Date.now()) {
 
   // the last answers, the same task next to each other told once ("Analysed 3 saves · 4 min ago")
   let gens = [];
-  try { gens = all('SELECT task, error, created_at FROM generations WHERE created_at >= ? ORDER BY id DESC LIMIT 12', since); } catch { gens = []; }
+  try { gens = all('SELECT task, error, created_at FROM generations WHERE brand_id = ? AND created_at >= ? ORDER BY id DESC LIMIT 12', brand, since); } catch { gens = []; }
   const runs = [];
   for (const g of gens) {
     const last = runs.at(-1);
     if (last && last.task === g.task && !!last.error === !!g.error) last.n++;
     else runs.push({ task: g.task, error: g.error, n: 1, at: when(g.created_at) });
   }
-  const finished = doneLately(since).map(p => ({ line: `Finished ${clip(p.title) ? `“${clip(p.title)}”` : `piece ${p.id}`}`, at: when(p.finished_at) }));
+  const finished = doneLately(brand, since).map(p => ({ line: `Finished ${clip(p.title) ? `“${clip(p.title)}”` : `piece ${p.id}`}`, at: when(p.finished_at) }));
   const recent = [...runs.map(r => ({ line: r.error ? `${said(r.task, r.n)}, with a problem` : said(r.task, r.n), at: r.at })), ...finished]
     .filter(r => Number.isFinite(r.at)).sort((a, b) => b.at - a.at);
   for (const r of recent) {

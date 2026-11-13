@@ -16,6 +16,7 @@
 // account, with account and followers. Free: no TikTok call, no Claude call.
 import path from 'node:path';
 import { one, run, tx, today } from './db.js';
+import { B } from './brand-context.js';
 import { parseCount } from './platforms.js';
 import * as posted from './posted.js';
 import * as social from './social-accounts.js';
@@ -151,7 +152,7 @@ function accountsFor(handles, { map = {}, names = {} } = {}) {
 function postInVetto(id) {
   const m = one(`SELECT production_id, account_id FROM manual_posts WHERE platform = 'tiktok' AND post_id = ? ORDER BY id LIMIT 1`, id);
   if (m) return { productionId: m.production_id, accountId: m.account_id };
-  const p = one('SELECT id, account_id FROM productions WHERE tiktok_video_id = ? ORDER BY id LIMIT 1', id);
+  const p = one('SELECT id, account_id FROM productions WHERE tiktok_video_id = ? AND brand_id = ? ORDER BY id LIMIT 1', id, B());
   return p ? { productionId: p.id, accountId: p.account_id } : null;
 }
 
@@ -258,9 +259,9 @@ export function apply(p, { userId = null } = {}) {
       let pid = x.productionId ?? pieces.get(x.id);
       if (!pid) {
         const account = accountOf(x.account);
-        pid = Number(run(`INSERT INTO productions (kind, title, duration, overlay, upload_kind, upload_source, song_kind, song_title, status,
-            account_id, created_by, created_at, finished_at) VALUES ('upload', ?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?)`,
-        titleOf(x.caption, x.handle, x.date), x.seconds, JSON.stringify({ beats: [], caption: x.caption }), x.photo ? 'photo' : 'video', OUTSIDE,
+        pid = Number(run(`INSERT INTO productions (brand_id, kind, title, duration, overlay, upload_kind, upload_source, song_kind, song_title, status,
+            account_id, created_by, created_at, finished_at) VALUES (?, 'upload', ?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?)`,
+        B(), titleOf(x.caption, x.handle, x.date), x.seconds, JSON.stringify({ beats: [], caption: x.caption }), x.photo ? 'photo' : 'video', OUTSIDE,
         x.sound ? 'tiktok' : null, x.sound || null, account, userId, x.postedAt, x.postedAt).lastInsertRowid);
         run('INSERT INTO manual_posts (production_id, platform, post_id, url, posted_by, posted_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
           pid, 'tiktok', x.id, x.url, userId, x.postedAt, account);

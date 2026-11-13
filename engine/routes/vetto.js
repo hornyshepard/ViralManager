@@ -300,7 +300,7 @@ const GLOSSARY = [
 vetto.get('/search.json', requireUser, (req, res) => {
   const saves = all(`SELECT id, author_name, title, platform, CASE WHEN json_valid(analysis) THEN json_extract(analysis, '$.format_name') END AS fmt
     FROM radar_items WHERE brand_id = ? AND archived_at IS NULL AND duplicate_of IS NULL ORDER BY id DESC LIMIT 400`, B());
-  const pieces = all('SELECT id, title, kind, radar_item_id FROM productions ORDER BY id DESC LIMIT 400');
+  const pieces = all('SELECT id, title, kind, radar_item_id FROM productions WHERE brand_id = ? ORDER BY id DESC LIMIT 400', B());
   const clip = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 90);
   res.set('Cache-Control', 'no-store').json({
     saves: saves.map(x => ({ href: `/units/${x.id}`, n: `#${x.id}`, title: clip(x.fmt || x.title || x.author_name) || `Save #${x.id}`,

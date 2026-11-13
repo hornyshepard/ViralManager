@@ -2,6 +2,7 @@
 // mapping of Hypit's Voice Design request to inworld/tts-2 (production/hypit/packages/provider-cloudflare/src/speech.js).
 // Claude runs in demo mode and Hypit is a fake runner that hands back small files made here with ffmpeg: no network,
 // no paid call. The voice stays behind ENGINE_VOICE, which these tests turn on and off.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -16,6 +16,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { ROOT } from './config.js';
 import { db, one, all, run, json } from './db.js';
+import { B } from './brand-context.js';
 import * as production from './production.js';
 import { isAi } from './ailabel.js';
 
@@ -147,11 +148,11 @@ export function pickRecipe(p, { item = null, account = null } = {}) {
 // Where a piece stands with its recipe: the proposal, the team's choice, the ticks. `recipe` is the one in use.
 export function recipeState(p, ctx = {}) {
   const proposed = pickRecipe(p, ctx);
-  const row = one('SELECT * FROM method_recipes WHERE production_id = ?', p.id) || null;
+  const row = one('SELECT * FROM method_recipes WHERE production_id = ? AND brand_id = ?', p.id, B()) || null;
   const chosen = row?.playbook && playbook(row.playbook) ? row.playbook : null;
   const id = chosen || proposed?.id || null;
   const recipe = id ? playbook(id) : null;
-  const ticks = recipe ? new Set(all('SELECT step FROM method_steps WHERE production_id = ? AND playbook = ?', p.id, recipe.id).map(r => r.step)) : new Set();
+  const ticks = recipe ? new Set(all('SELECT step FROM method_steps WHERE production_id = ? AND brand_id = ? AND playbook = ?', p.id, B(), recipe.id).map(r => r.step)) : new Set();
   const done = recipe ? recipe.steps.filter(s => ticks.has(s.n)).length : 0;
   return { proposed, chosen, recipe, hidden: Boolean(row?.hidden), ticks, done, total: recipe?.steps.length || 0 };
 }
@@ -159,11 +160,11 @@ export function recipeState(p, ctx = {}) {
 // A person picks another recipe (an id from P01 to P12), goes back to the proposal ('' or null), hides or shows the card.
 export function chooseRecipe(productionId, { playbook: id, hidden } = {}, userId = null) {
   if (id && !playbook(id)) throw new Error('There is no such recipe.');
-  const row = one('SELECT * FROM method_recipes WHERE production_id = ?', productionId);
+  const row = one('SELECT * FROM method_recipes WHERE production_id = ? AND brand_id = ?', productionId, B());
   const next = { playbook: id === undefined ? row?.playbook ?? null : id || null, hidden: hidden === undefined ? row?.hidden ?? 0 : hidden ? 1 : 0 };
-  run(`INSERT INTO method_recipes (production_id, playbook, hidden, chosen_by, chosen_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+  run(`INSERT INTO method_recipes (brand_id, production_id, playbook, hidden, chosen_by, chosen_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     ON CONFLICT (production_id) DO UPDATE SET playbook = excluded.playbook, hidden = excluded.hidden, chosen_by = excluded.chosen_by, chosen_at = excluded.chosen_at`,
-  productionId, next.playbook, next.hidden, userId);
+  B(), productionId, next.playbook, next.hidden, userId);
   return next;
 }
 
@@ -171,8 +172,8 @@ export function chooseRecipe(productionId, { playbook: id, hidden } = {}, userId
 export function tickStep(productionId, id, step, done, userId = null) {
   const pb = playbook(id);
   if (!pb?.steps.some(s => s.n === Number(step))) throw new Error('There is no such step in this recipe.');
-  if (done) run('INSERT OR IGNORE INTO method_steps (production_id, playbook, step, done_by) VALUES (?, ?, ?, ?)', productionId, id, Number(step), userId);
-  else run('DELETE FROM method_steps WHERE production_id = ? AND playbook = ? AND step = ?', productionId, id, Number(step));
+  if (done) run('INSERT OR IGNORE INTO method_steps (brand_id, production_id, playbook, step, done_by) VALUES (?, ?, ?, ?, ?)', B(), productionId, id, Number(step), userId);
+  else run('DELETE FROM method_steps WHERE production_id = ? AND playbook = ? AND step = ? AND brand_id = ?', productionId, id, Number(step), B());
 }
 // The whole list at once (the form without JavaScript): exactly these steps ticked.
 export function setSteps(productionId, id, steps, userId = null) {
@@ -212,10 +213,10 @@ export function qaFromForm(body = {}) {
 }
 export function saveQa(productionId, record, userId = null) {
   if (!Object.values(record.checks).some(c => c.score !== null) && !record.decision) throw new Error('Grade at least one check, or pick a decision.');
-  return Number(run('INSERT INTO method_qa (production_id, record, reviewer_id) VALUES (?, ?, ?)', productionId, JSON.stringify(record), userId).lastInsertRowid);
+  return Number(run('INSERT INTO method_qa (brand_id, production_id, record, reviewer_id) VALUES (?, ?, ?, ?)', B(), productionId, JSON.stringify(record), userId).lastInsertRowid);
 }
 export const qaReviews = productionId => all(`SELECT q.*, u.name AS reviewer FROM method_qa q LEFT JOIN users u ON u.id = q.reviewer_id
-  WHERE q.production_id = ? ORDER BY q.id DESC`, productionId).map(r => ({ ...r, record: json(r.record, { checks: {} }) }));
+  WHERE q.production_id = ? AND q.brand_id = ? ORDER BY q.id DESC`, productionId, B()).map(r => ({ ...r, record: json(r.record, { checks: {} }) }));
 // The grades of one review in a few words: "5 graded · 1 below 2 (a 0)", and the checks that need a note.
 export function qaSummary(record) {
   const graded = QA_CHECKS.filter(c => record?.checks?.[c.key]?.score !== null && record?.checks?.[c.key]?.score !== undefined);
@@ -297,12 +298,12 @@ const signatureOf = p => [p.build_id, p.finished_at, p.cost_usd, (json(p.outputs
 // Kept with the piece the first time it is seen finished, and again when it is rebuilt. Free: no call, local hashes only.
 export function recordManifest(p) {
   if (!p || p.status !== 'done') return null;
-  const row = one('SELECT * FROM method_manifests WHERE production_id = ?', p.id);
+  const row = one('SELECT * FROM method_manifests WHERE production_id = ? AND brand_id = ?', p.id, B());
   const sig = signatureOf(p);
   if (row && row.signature === sig) return json(row.manifest, null);
   const m = manifestOf(p);
-  run(`INSERT INTO method_manifests (production_id, manifest, signature, recorded_at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)
-    ON CONFLICT (production_id) DO UPDATE SET manifest = excluded.manifest, signature = excluded.signature, recorded_at = excluded.recorded_at`, p.id, JSON.stringify(m), sig);
+  run(`INSERT INTO method_manifests (brand_id, production_id, manifest, signature, recorded_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT (production_id) DO UPDATE SET manifest = excluded.manifest, signature = excluded.signature, recorded_at = excluded.recorded_at`, B(), p.id, JSON.stringify(m), sig);
   return m;
 }
 // The manifest with its review state from the latest QA grid: pending until a person saved one, then their decision.

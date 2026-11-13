@@ -139,7 +139,7 @@ function attention({ items, prods, production, batch, remixes, now }) {
     if (p.queue_note === batch.RESTARTED && p.status === 'draft') add('waits', `${title(p)}: approved, not started`, batch.RESTARTED, '/productions#ready', p.created_at);
   }
   // The latest picture of each slot, when it failed.
-  for (const j of all(`SELECT * FROM picture_jobs j WHERE j.status = 'error' AND j.id = (SELECT MAX(x.id) FROM picture_jobs x WHERE x.production_id = j.production_id AND x.target = j.target)`)) {
+  for (const j of all(`SELECT * FROM picture_jobs j WHERE j.brand_id = ? AND j.status = 'error' AND j.id = (SELECT MAX(x.id) FROM picture_jobs x WHERE x.brand_id = j.brand_id AND x.production_id = j.production_id AND x.target = j.target)`, B())) {
     add('error', `#${j.production_id}: an AI picture was not made`, j.error, `/productions/${j.production_id}`, j.approved_at);
   }
   return out;
@@ -155,7 +155,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
   const { deepOf } = await import('./adapt.js');
   // An archived save is put away (lib/radar-archive.js): not counted, not to adapt, its errors not asked about.
   const items = all(`SELECT * FROM radar_items WHERE brand_id = ? AND signal != 'study' AND status != 'archived' ORDER BY id`, B());
-  const prods = all('SELECT * FROM productions ORDER BY id');
+  const prods = all('SELECT * FROM productions WHERE brand_id = ? ORDER BY id', B());
 
   const plans = openPlans(items, prods, a => deepOf(a));
   // Drafts whose shot list is written and passes its checks, not in the generate queue: Dumitru approves them. The same

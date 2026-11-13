@@ -503,7 +503,7 @@ function uploadsView(a, i) {
   </section>`;
 }
 
-const productionsBusy = id => Boolean(one(`SELECT id FROM productions WHERE radar_item_id = ? AND (script_status = 'pending' OR status IN ('running', 'writing')) LIMIT 1`, id));
+const productionsBusy = id => Boolean(one(`SELECT id FROM productions WHERE radar_item_id = ? AND brand_id = ? AND (script_status = 'pending' OR status IN ('running', 'writing')) LIMIT 1`, id, B()));
 const current = a => Boolean(a && a.format_name !== undefined);
 
 function analysisView(a, mode, i) {

@@ -2,6 +2,7 @@
 // team's own video or photo), "Write the shot list" and the carousel. A piece made there keeps its account and starts
 // from its branding, look and length; with no account yet the forms are as before. The length: an upload keeps 15 s
 // unless its maker gives more (createUpload's maxSeconds, an account's length), up to 60 s. Nothing here is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

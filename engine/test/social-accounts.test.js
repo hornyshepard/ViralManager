@@ -2,6 +2,7 @@
 // API connection, "Mark as posted" needs the account and reads it from the link's @handle, /to-post is grouped by
 // account with its pace, and the script adds the 4 accounts with --dry-run first. TikTok runs in demo mode: nothing is
 // sent or posted, no network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

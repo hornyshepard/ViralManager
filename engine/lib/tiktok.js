@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from './config.js';
 import { db, one, run, all, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import * as secrets from './secrets.js';
 
 const API = 'https://open.tiktokapis.com';
@@ -152,11 +153,13 @@ export function connectDemo() {
   run('DELETE FROM tiktok_accounts');
   saveTokens({ open_id: 'demo-open-id', access_token: 'demo', refresh_token: 'demo', expires_in: 10 ** 8,
     refresh_expires_in: 10 ** 8, scope: config.tiktok.scopes }, { mode: 'demo', display_name: 'Demo account' });
-  if (!one('SELECT id FROM demo_videos LIMIT 1')) {
+  if (!one('SELECT id FROM demo_videos WHERE brand_id = ? LIMIT 1', B())) {
     const base = Date.now() - 3 * 86400000;
+    // A video id is unique on the whole machine: each brand's demo videos get their own ids (FeedMe keeps the first ones).
+    const first = 7000000000000000000n + BigInt(B() - 1) * 1000n;
     ['POV: it is 2am and the fridge is empty', 'The group chat when you ask what we eat', 'Same 3 orders, for 3 months']
-      .forEach((t, i) => run('INSERT INTO demo_videos (id, title, posted, created_ms) VALUES (?, ?, 1, ?)',
-        String(7000000000000000000n + BigInt(i)), t, base + i * 3600000));
+      .forEach((t, i) => run('INSERT INTO demo_videos (brand_id, id, title, posted, created_ms) VALUES (?, ?, ?, 1, ?)',
+        B(), String(first + BigInt(i)), t, base + i * 3600000));
   }
 }
 
@@ -184,7 +187,7 @@ function demoVideo(v) {
 export async function listVideos(which) {
   const token = await accessToken(which);
   if (token === 'demo') {
-    return all('SELECT * FROM demo_videos WHERE posted = 1 ORDER BY created_ms DESC LIMIT 20').map(demoVideo);
+    return all('SELECT * FROM demo_videos WHERE brand_id = ? AND posted = 1 ORDER BY created_ms DESC LIMIT 20', B()).map(demoVideo);
   }
   const d = await call(`/v2/video/list/?fields=${VIDEO_FIELDS}`, { token, body: { max_count: 20 } });
   return d.data.videos || [];
@@ -194,7 +197,7 @@ export async function queryVideos(ids, which) {
   if (!ids.length) return [];
   const token = await accessToken(which);
   if (token === 'demo') {
-    return ids.map(id => one('SELECT * FROM demo_videos WHERE id = ?', id)).filter(Boolean).map(demoVideo);
+    return ids.map(id => one('SELECT * FROM demo_videos WHERE id = ? AND brand_id = ?', id, B())).filter(Boolean).map(demoVideo);
   }
   const d = await call(`/v2/video/query/?fields=${VIDEO_FIELDS}`, { token, body: { filters: { video_ids: ids.slice(0, 20) } } });
   return d.data.videos || [];
@@ -215,8 +218,8 @@ export async function uploadDraft(filePath, mime, title, which) {
   const size = fs.statSync(filePath).size;
   if (token === 'demo') {
     const publishId = `demo_pub_${crypto.randomBytes(6).toString('hex')}`;
-    run('INSERT INTO demo_videos (id, title, publish_id, posted, created_ms) VALUES (?, ?, ?, 0, ?)',
-      `71${Date.now()}${crypto.randomInt(100000, 999999)}`, title || 'Draft', publishId, Date.now());
+    run('INSERT INTO demo_videos (brand_id, id, title, publish_id, posted, created_ms) VALUES (?, ?, ?, ?, 0, ?)',
+      B(), `71${Date.now()}${crypto.randomInt(100000, 999999)}`, title || 'Draft', publishId, Date.now());
     return publishId;
   }
   const { chunkSize, count } = chunkPlan(size);
@@ -244,7 +247,7 @@ export async function uploadDraft(filePath, mime, title, which) {
 export async function publishStatus(publishId, which) {
   const token = await accessToken(which);
   if (token === 'demo') {
-    const v = one('SELECT * FROM demo_videos WHERE publish_id = ?', publishId);
+    const v = one('SELECT * FROM demo_videos WHERE publish_id = ? AND brand_id = ?', publishId, B());
     if (!v) return { status: 'FAILED', fail_reason: 'unknown' };
     return v.posted ? { status: 'PUBLISH_COMPLETE' } : { status: 'SEND_TO_USER_INBOX' };
   }
@@ -254,8 +257,8 @@ export async function publishStatus(publishId, which) {
 
 // Demo only: what Alina does in the TikTok app after the draft notification.
 export function simulatePost(publishId) {
-  const v = one('SELECT * FROM demo_videos WHERE publish_id = ?', publishId);
-  if (v) run('UPDATE demo_videos SET posted = 1, created_ms = ? WHERE id = ?', Date.now(), v.id);
+  const v = one('SELECT * FROM demo_videos WHERE publish_id = ? AND brand_id = ?', publishId, B());
+  if (v) run('UPDATE demo_videos SET posted = 1, created_ms = ? WHERE id = ? AND brand_id = ?', Date.now(), v.id, B());
   return v ? v.id : null;
 }
 

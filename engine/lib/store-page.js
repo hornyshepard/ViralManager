@@ -8,6 +8,7 @@
 // Every proposed text is kept or vetoed by a person (store_choices; a veto goes to the taste log). Vetto never changes the
 // App Store: a person does, in App Store Connect. iPhone only: FeedMe has no Google Play page (4 Nov 2026).
 import { db, one, all, run, json } from './db.js';
+import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as skills from './marketing-skills.js';
 import * as taste from './taste.js';
@@ -96,8 +97,8 @@ export function start(readId, userId = null) {
   return Number(run('INSERT INTO store_audits (read_id, created_by) VALUES (?, ?)', Number(readId), userId).lastInsertRowid);
 }
 
-const lastGeneration = () => one('SELECT COALESCE(MAX(id), 0) AS m FROM generations').m;
-const costSince = from => one("SELECT COALESCE(SUM(cost_usd), 0) AS s FROM generations WHERE id > ? AND task = 'store_audit'", from).s;
+const lastGeneration = () => one('SELECT COALESCE(MAX(id), 0) AS m FROM generations WHERE brand_id = ?', B()).m;
+const costSince = from => one("SELECT COALESCE(SUM(cost_usd), 0) AS s FROM generations WHERE brand_id = ? AND id > ? AND task = 'store_audit'", B(), from).s;
 
 // The background job.
 export async function audit(auditId) {

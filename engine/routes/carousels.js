@@ -41,7 +41,7 @@ const emptyToGenerate = p => {
   return carousel.slidesOf(p).map((s, i) => (!s.file && !(s.key && busy.has(s.key)) ? i : null)).filter(i => i !== null);
 };
 
-export const carouselsFor = itemId => all(`SELECT * FROM productions WHERE radar_item_id = ? AND kind = 'carousel' ORDER BY id DESC`, itemId);
+export const carouselsFor = itemId => all(`SELECT * FROM productions WHERE radar_item_id = ? AND brand_id = ? AND kind = 'carousel' ORDER BY id DESC`, itemId, B());
 
 // On the Radar page: "Remake it as a carousel", for a save, or for one adaptation written as a carousel.
 export const startForm = (itemId, { adaptation = null, count = null, label = 'Remake it as a carousel', primary = false } = {}) => html`<form method="post" action="/productions/carousel" class="row">

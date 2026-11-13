@@ -2,6 +2,7 @@
 // "Make the video" on a concept's page writes a shot list from the concept, BLOB only when ticked, at the branding level
 // the team picks (light by default); the production page's estimate, approval and build take over. The panel then sees the finished video, through the member's own link.
 // Claude runs in demo mode; Hypit is replaced by a fake runner that hands back a small generated MP4 (ffmpeg).
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

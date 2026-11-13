@@ -3,6 +3,7 @@
 // lists them and never adds one. Also the "For the account" choice of the "Make it" forms.
 import { Router } from 'express';
 import { one } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, localTime } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { BRANDING } from '../lib/claude.js';
@@ -27,7 +28,7 @@ export function defaultAccount(userId, { prefer = null } = {}) {
     const hit = list.find(a => plans.get(a.id)?.plan.starter === prefer);
     if (hit) return hit;
   }
-  const last = userId ? one(`SELECT account_id id FROM productions WHERE created_by = ? AND account_id IS NOT NULL ORDER BY id DESC LIMIT 1`, userId) : null;
+  const last = userId ? one(`SELECT account_id id FROM productions WHERE brand_id = ? AND created_by = ? AND account_id IS NOT NULL ORDER BY id DESC LIMIT 1`, B(), userId) : null;
   return list.find(a => a.id === last?.id) || null;
 }
 

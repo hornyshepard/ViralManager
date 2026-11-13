@@ -127,7 +127,7 @@ function madeWith(c, pieces) {
   const swaps = swap.forCharacter(c.id);
   const fromSwap = new Set(swaps.map(s => s.production_id).filter(Boolean));
   const PIECE = { done: ['ok', 'Ready'], running: ['warn', 'Being made'], writing: ['warn', 'Being written'], pictures: ['warn', 'Pictures to check'], error: ['bad', 'Stopped'], draft: ['', 'Draft'] };
-  const videoOf = id => { const out = json(one('SELECT outputs FROM productions WHERE id = ?', id)?.outputs, []) || []; const k = out.findIndex(o => o.kind === 'video'); return k >= 0 ? `/productions/${id}/file/${k}` : null; };
+  const videoOf = id => { const out = json(one('SELECT outputs FROM productions WHERE id = ? AND brand_id = ?', id, B())?.outputs, []) || []; const k = out.findIndex(o => o.kind === 'video'); return k >= 0 ? `/productions/${id}/file/${k}` : null; };
   return [
     ...swaps.filter(s => !s.production_id).map(s => ({ href: `/characters/swaps/${s.id}`, title: s.source_title || 'A video', when: s.created_at, chip: swapChip(s),
       video: s.status === 'done' && s.media === 'video' ? `/characters/swaps/${s.id}/file/result` : null, image: s.status === 'done' && s.media === 'photo' ? `/characters/swaps/${s.id}/file/result` : null,
@@ -291,7 +291,7 @@ export function putPage(req, { source, info: srcInfo, from = '' }) {
   if (!chosen) {
     const saves = tab === 'radar' ? all(`SELECT id, author_name, title, platform, url, pack, created_at FROM radar_items WHERE brand_id = ? AND archived_at IS NULL AND duplicate_of IS NULL AND pack IS NOT NULL ORDER BY id DESC LIMIT 24`, B())
       .filter(i => !isPhotoPost(i)).slice(0, 8) : [];
-    const drops = tab === 'drops' ? all(`SELECT id, kind, note, poster, created_at FROM footage WHERE status != 'aside' ORDER BY id DESC LIMIT 8`) : [];
+    const drops = tab === 'drops' ? all(`SELECT id, kind, note, poster, created_at FROM footage WHERE brand_id = ? AND status != 'aside' ORDER BY id DESC LIMIT 8`, B()) : [];
     const poster = (href, frame, title, sub, label) => html`<li><a class="pbtn" href="${href}" aria-label="${label}">${frame}<span class="cap"><b>${title}</b><span>${sub}</span></span></a></li>`;
     picker = html`<div class="card picker">
       <nav class="seg" aria-label="Where from">${[['radar', 'Radar', 'radar'], ['drops', 'Drops', 'film'], ['upload', 'Upload', 'upload']].map(([k, w, ico]) =>

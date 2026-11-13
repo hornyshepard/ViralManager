@@ -17,6 +17,7 @@
 //  - plan: the account's plan card (for whom, what we test, formats, how often, how we measure), as JSON (vetto-flow);
 //  - the numbers per account and day (followers, link clicks, vouchers) go in a table of their own, by account_id.
 import { db, one, all, run, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import './production.js';
 import * as tiktok from './tiktok.js';
 
@@ -166,7 +167,7 @@ export const setPlan = (id, obj) => run('UPDATE social_accounts SET plan = ? WHE
 export function setPiece(productionId, accountId) {
   const a = accountId ? get(accountId) : null;
   if (accountId && (!a || a.archived_at)) throw new Error('Pick one of the accounts.');
-  run('UPDATE productions SET account_id = ? WHERE id = ?', a?.id || null, Number(productionId));
+  run('UPDATE productions SET account_id = ? WHERE id = ? AND brand_id = ?', a?.id || null, Number(productionId), B());
   return a;
 }
 

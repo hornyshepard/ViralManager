@@ -59,7 +59,7 @@ const replaced = (p, ps) => ps.some(q => q.id > p.id && q.status === 'done' && q
 // What the whole page needs once: the saves, their pieces, the posts made by hand, the drafts that can be approved.
 function load() {
   const items = all(`SELECT * FROM radar_items WHERE brand_id = ? AND status != 'archived' ORDER BY id DESC`, B());
-  const prods = all('SELECT * FROM productions WHERE radar_item_id IS NOT NULL ORDER BY id');
+  const prods = all('SELECT * FROM productions WHERE brand_id = ? AND radar_item_id IS NOT NULL ORDER BY id', B());
   const marked = new Set(all('SELECT DISTINCT production_id AS id FROM manual_posts').map(r => r.id));
   const approvable = new Set(batch.readyDrafts().map(p => p.id));
   const open = Map.groupBy(openPlans(items, prods, a => deepOf(a)), x => x.save.id);
@@ -176,7 +176,7 @@ export function accountsToday(userId = null) {
     return { account: a, target, today: t, waiting: w, short: Math.max(0, target - t - w), starts: plans.settingsLine(plans.startsFrom(a.id)) };
   });
   const most = Math.max(...rows.map(r => r.short));
-  const last = userId ? all('SELECT account_id id FROM productions WHERE created_by = ? AND account_id IS NOT NULL ORDER BY id DESC LIMIT 1', userId)[0]?.id : null;
+  const last = userId ? all('SELECT account_id id FROM productions WHERE brand_id = ? AND created_by = ? AND account_id IS NOT NULL ORDER BY id DESC LIMIT 1', B(), userId)[0]?.id : null;
   const pick = most > 0 ? rows.find(r => r.short === most) : rows.find(r => r.account.id === last) || null;
   return rows.map(r => ({ ...r, suggested: r === pick }));
 }

@@ -2,6 +2,7 @@
 // draft goes to the account picked and remembers who sent it; a post belongs to the account it is on and is read with
 // that account's token; one account failing does not stop the others. Real mode against a simulated TikTok API: no
 // network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

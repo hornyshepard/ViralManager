@@ -48,9 +48,9 @@ function postFacts(accountId, productionId) {
 function posts(limit) {
   const acct = hasColumn('productions', 'account_id') ? 'p.account_id' : 'NULL';
   const linked = all(`SELECT p.id, p.title, COALESCE(p.tiktok_linked_at, p.finished_at, p.created_at) AS at, ${acct} AS account_id FROM productions p
-    WHERE p.tiktok_video_id IS NOT NULL ORDER BY p.id DESC LIMIT ?`, limit);
+    WHERE p.brand_id = ? AND p.tiktok_video_id IS NOT NULL ORDER BY p.id DESC LIMIT ?`, B(), limit);
   const marked = hasTable('manual_posts') ? all(`SELECT p.id, p.title, MAX(m.posted_at) AS at, COALESCE(${acct}, MAX(m.account_id)) AS account_id
-    FROM manual_posts m JOIN productions p ON p.id = m.production_id WHERE p.tiktok_video_id IS NULL GROUP BY p.id ORDER BY at DESC LIMIT ?`, limit) : [];
+    FROM manual_posts m JOIN productions p ON p.id = m.production_id WHERE p.brand_id = ? AND p.tiktok_video_id IS NULL GROUP BY p.id ORDER BY at DESC LIMIT ?`, B(), limit) : [];
   return [
     ...[...linked, ...marked].map(p => ({ n: numbers('production', p.id), href: `/productions/${p.id}`, name: cut(p.title, 60), at: String(p.at || ''), facts: postFacts(p.account_id, p.id) })),
     ...all(`SELECT v.id, v.sprint_id, v.created_at, c.hook FROM variants v JOIN concepts c ON c.id = v.concept_id WHERE v.tiktok_video_id IS NOT NULL ORDER BY v.id DESC LIMIT ?`, limit)
@@ -107,14 +107,14 @@ const saidNo = limit => taste.recent({ limit, verdict: 'no' }).map(r => ({ href:
 // against the ad suggestion's hook it was made from.
 function edits(limit) {
   const out = [];
-  for (const p of all(`SELECT id, brief, slides FROM productions WHERE kind = 'carousel' AND brief IS NOT NULL ORDER BY id DESC LIMIT ?`, limit)) {
+  for (const p of all(`SELECT id, brief, slides FROM productions WHERE brand_id = ? AND kind = 'carousel' AND brief IS NOT NULL ORDER BY id DESC LIMIT ?`, B(), limit)) {
     const beats = json(p.brief, {})?.timed_beats || [];
     (json(p.slides, []) || []).forEach((s, i) => {
       const was = String(beats[i]?.on_screen || '').trim(), now = String(s?.text || '').trim();
       if (was && now && was !== now) out.push({ href: `/productions/${p.id}`, text: `changed "${cut(was, 50)}" to "${cut(now, 50)}" on a carousel` });
     });
   }
-  for (const p of all(`SELECT id, design FROM productions WHERE kind = 'static' AND design IS NOT NULL ORDER BY id DESC LIMIT ?`, limit)) {
+  for (const p of all(`SELECT id, design FROM productions WHERE brand_id = ? AND kind = 'static' AND design IS NOT NULL ORDER BY id DESC LIMIT ?`, B(), limit)) {
     const d = json(p.design, {});
     if (!d?.ad?.set) continue;
     const hook = json(one('SELECT data FROM ad_suggestions WHERE id = ? AND brand_id = ?', d.ad.set, B())?.data, {})?.ads?.[d.ad.n]?.hook;

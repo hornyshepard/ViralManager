@@ -11,6 +11,7 @@
 // A production that is generated again, or deleted, would lose what its earlier build cost from the count, so that
 // amount is kept in spent_builds first.
 import { db, one, run } from './db.js';
+import { B } from './brand-context.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS spent_builds (
   id INTEGER PRIMARY KEY, production_id INTEGER, build_id TEXT, usd REAL NOT NULL, outcome TEXT NOT NULL,
@@ -27,14 +28,15 @@ const others = [];
 export const countAlso = fn => { others.push(fn); };
 
 // { total, charged, reserved }: everything counted, the part from builds that gave no video, and the clips held for
-// pictures that wait for a yes.
+// pictures that wait for a yes. One total for the machine, every brand: one Cloudflare account pays it, and
+// ENGINE_PRODUCE_MONTHLY_USD caps that account. The per-brand cap comes in PR6.
 export function month() {
-  const p = one(`SELECT
+  const p = one(`SELECT /* every brand */
       COALESCE(SUM(CASE WHEN status = 'done' THEN cost_usd WHEN status = 'running' THEN estimate_usd + COALESCE(paid_usd, 0) ELSE COALESCE(paid_usd, 0) END), 0) AS made,
       COALESCE(SUM(CASE WHEN status = 'error' AND build_id IS NOT NULL THEN estimate_usd ELSE 0 END), 0) AS charged,
       COALESCE(SUM(CASE WHEN status = 'pictures' THEN COALESCE(estimate_usd, 0) ELSE 0 END), 0) AS reserved
     FROM productions WHERE kind = 'generate' AND ${THIS_MONTH}`);
-  const k = one(`SELECT COALESCE(SUM(CASE WHEN outcome = 'done' THEN usd ELSE 0 END), 0) AS made,
+  const k = one(`SELECT /* every brand */ COALESCE(SUM(CASE WHEN outcome = 'done' THEN usd ELSE 0 END), 0) AS made,
       COALESCE(SUM(CASE WHEN outcome = 'done' THEN 0 ELSE usd END), 0) AS charged FROM spent_builds WHERE ${THIS_MONTH}`);
   const o = others.map(fn => fn()).reduce((a, x) => ({ made: a.made + x.made, charged: a.charged + x.charged }), { made: 0, charged: 0 });
   const r = x => Math.round(x * 100) / 100;
@@ -47,10 +49,10 @@ export function keep(p, { deleting = false } = {}) {
   if (p?.kind !== 'generate') return;
   const usd = p.status === 'done' ? p.cost_usd : mayBeCharged(p) ? p.estimate_usd : null;
   if (usd) {
-    run('INSERT INTO spent_builds (production_id, build_id, usd, outcome, approved_at) VALUES (?, ?, ?, ?, ?)',
-      p.id, p.build_id, usd, p.status === 'done' ? 'done' : 'failed', p.approved_at);
+    run('INSERT INTO spent_builds (brand_id, production_id, build_id, usd, outcome, approved_at) VALUES (?, ?, ?, ?, ?, ?)',
+      B(), p.id, p.build_id, usd, p.status === 'done' ? 'done' : 'failed', p.approved_at);
   }
   if (deleting && p.status !== 'done' && Number(p.paid_usd) > 0) {
-    run('INSERT INTO spent_builds (production_id, build_id, usd, outcome, approved_at) VALUES (?, ?, ?, ?, ?)', p.id, null, Number(p.paid_usd), 'done', p.approved_at);
+    run('INSERT INTO spent_builds (brand_id, production_id, build_id, usd, outcome, approved_at) VALUES (?, ?, ?, ?, ?, ?)', B(), p.id, null, Number(p.paid_usd), 'done', p.approved_at);
   }
 }

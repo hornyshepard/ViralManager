@@ -29,9 +29,9 @@ const log = (...a) => console.log('[carousel]', ...a);
 const blank = () => ({ file: null, w: null, h: null, text: '', credit: '', ai: false, fit: 'auto', place: 'middle' });
 export const slidesOf = p => (json(p?.slides, []) || []).map(s => ({ ...blank(), ...s }));
 const frameOf = p => (FRAMES[p?.frame] ? p.frame : '3:4');
-const saveSlides = (id, slides) => run('UPDATE productions SET slides = ? WHERE id = ?', JSON.stringify(slides), id);
+const saveSlides = (id, slides) => run('UPDATE productions SET slides = ? WHERE id = ? AND brand_id = ?', JSON.stringify(slides), id, B());
 // Any change after a render makes the carousel a draft again: the last render stays until the next one replaces it.
-const edited = id => run(`UPDATE productions SET status = 'draft', stage = NULL, error = NULL WHERE id = ? AND status IN ('done', 'error')`, id);
+const edited = id => run(`UPDATE productions SET status = 'draft', stage = NULL, error = NULL WHERE id = ? AND brand_id = ? AND status IN ('done', 'error')`, id, B());
 
 function own(id) {
   const p = production.get(id);
@@ -53,8 +53,8 @@ export function create({ radarItemId = null, adaptation = null, count = null, ti
   const slides = Array.from({ length: n }, (_, i) => ({ ...blank(), text: String(beats[i]?.on_screen || '').trim().slice(0, 300) }));
   const name = String(title || '').trim().slice(0, 120) || found?.adaptation.title
     || (json(item?.analysis, null)?.format_name ? `${json(item.analysis).format_name}, FeedMe version` : 'Carousel');
-  return Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, brief, slides, frame, status, created_by)
-    VALUES ('carousel', ?, ?, ?, ?, ?, '3:4', 'draft', ?)`, item?.id ?? null, found ? Number(adaptation) : null, name,
+  return Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, slides, frame, status, created_by)
+    VALUES (?, 'carousel', ?, ?, ?, ?, ?, '3:4', 'draft', ?)`, B(), item?.id ?? null, found ? Number(adaptation) : null, name,
   found ? JSON.stringify(found.adaptation) : null, JSON.stringify(slides), userId).lastInsertRowid);
 }
 
@@ -164,7 +164,7 @@ export function save(id, body = {}) {
     place: Object.hasOwn(PLACES, body[`place_${i}`]) ? body[`place_${i}`] : s.place,
     look: body[`look_${i}`] === undefined ? s.look : isLook(body[`look_${i}`]) ? body[`look_${i}`] : undefined }));
   const frame = FRAMES[body.frame] ? body.frame : frameOf(p);
-  run('UPDATE productions SET slides = ?, frame = ?, title = ? WHERE id = ?', JSON.stringify(slides), frame, clean(body.title, 120) || p.title, p.id);
+  run('UPDATE productions SET slides = ?, frame = ?, title = ? WHERE id = ? AND brand_id = ?', JSON.stringify(slides), frame, clean(body.title, 120) || p.title, p.id, B());
   edited(p.id);
 }
 
@@ -303,7 +303,7 @@ export function startRender(id) {
   if (!ready()) throw new Error('Drawing the slides needs Google Chrome on this machine.');
   if (drawing.has(p.id)) throw new Error('The slides are already being drawn.');
   drawing.add(p.id);
-  run(`UPDATE productions SET status = 'running', stage = 'drawing the slides', error = NULL WHERE id = ?`, p.id);
+  run(`UPDATE productions SET status = 'running', stage = 'drawing the slides', error = NULL WHERE id = ? AND brand_id = ?`, p.id, B());
   return draw(p, slides).catch(() => null);
 }
 
@@ -314,7 +314,7 @@ async function draw(p, slides) {
   const made = [];
   try {
     for (const [i, s] of slides.entries()) {
-      run('UPDATE productions SET stage = ? WHERE id = ? AND status = ?', `drawing slide ${i + 1} of ${slides.length}`, p.id, 'running');
+      run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ? AND status = ?', `drawing slide ${i + 1} of ${slides.length}`, p.id, B(), 'running');
       const page = path.join(tmp, `slide-${i + 1}.html`);
       fs.writeFileSync(page, slideHtml(s, frame, pathToFileURL(path.join(UPLOAD_DIR, s.file)).href, pieceLook(p)));
       // Headless Chrome now and then leaves the last strip of the window blank, so the window is taller than the slide and
@@ -334,14 +334,14 @@ async function draw(p, slides) {
       outputs.push({ kind: 'zip', file: zipName, label: 'All slides (zip)', mime: 'application/zip' });
     }
     for (const o of json(production.get(p.id).outputs, [])) dropFile(o.file);
-    run(`UPDATE productions SET status = 'done', stage = NULL, error = NULL, outputs = ?, cost_usd = 0, finished_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      JSON.stringify(outputs), p.id);
+    run(`UPDATE productions SET status = 'done', stage = NULL, error = NULL, outputs = ?, cost_usd = 0, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
+      JSON.stringify(outputs), p.id, B());
     production.recordPrecedents(p.id);
     return outputs;
   } catch (e) {
     for (const o of made) dropFile(o.file);
     log(p.id, e.message);
-    run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`, String(e.message).slice(0, 600), p.id);
+    run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ? AND brand_id = ?`, String(e.message).slice(0, 600), p.id, B());
     throw e;
   } finally {
     drawing.delete(p.id);
@@ -376,8 +376,8 @@ export async function makeVideo(id, { seconds = 2.5 } = {}) {
       '-t', String(each * slides.length), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-movflags', '+faststart', path.join(UPLOAD_DIR, name)], 300000);
     const now = production.get(p.id);
     const kept = json(now.outputs, []).filter(o => o.kind !== 'video' || (dropFile(o.file), false));
-    run('UPDATE productions SET outputs = ?, duration = ? WHERE id = ?',
-      JSON.stringify([...kept, { kind: 'video', file: name, label: 'Video version', mime: 'video/mp4', seconds: each }]), each * slides.length, p.id);
+    run('UPDATE productions SET outputs = ?, duration = ? WHERE id = ? AND brand_id = ?',
+      JSON.stringify([...kept, { kind: 'video', file: name, label: 'Video version', mime: 'video/mp4', seconds: each }]), each * slides.length, p.id, B());
     if (now.song_kind === 'file' && now.song_file) await production.mixSong(p.id);
     return name;
   } finally {

@@ -2,6 +2,7 @@
 // Likes and Shares of the posts typed by hand, Followers, Link clicks and Vouchers of each account for the day, and the
 // app's downloads of the day, on one page with one Save. A number that cannot be read saves nothing at all. TikTok runs
 // in demo mode: no network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

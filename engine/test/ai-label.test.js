@@ -3,6 +3,7 @@
 // goes, and the send is recorded as an override. The production page and the unit and showcase cards show who ticked
 // it, or who sent it without the tick, and when.
 // TikTok runs in demo mode: the draft is recorded locally, nothing leaves the laptop.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

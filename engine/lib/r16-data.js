@@ -50,10 +50,10 @@ export function liveData({ user = null, now = new Date() } = {}) {
   const batches = q('SELECT id, account_id, letter, level, subject FROM board_batches WHERE deleted_at IS NULL ORDER BY id')
     .map(b => ({ id: b.id, account: b.account_id, letter: b.letter, level: b.level, subject: b.subject }));
   const status = {};
-  q('SELECT status AS s, COUNT(*) AS n FROM productions GROUP BY status').forEach(r => { status[r.s] = r.n; });
+  q('SELECT status AS s, COUNT(*) AS n FROM productions WHERE brand_id = ? GROUP BY status', [], B()).forEach(r => { status[r.s] = r.n; });
   const productions = {
     all: Object.values(status).reduce((a, n) => a + n, 0), status,
-    recent: q('SELECT id, title, status FROM productions ORDER BY id DESC LIMIT 8').map(p => ({ id: p.id, title: p.title || `Production #${p.id}`, status: p.status })),
+    recent: q('SELECT id, title, status FROM productions WHERE brand_id = ? ORDER BY id DESC LIMIT 8', [], B()).map(p => ({ id: p.id, title: p.title || `Production #${p.id}`, status: p.status })),
   };
 
   // Core: the proposals that wait for a decision
@@ -100,7 +100,7 @@ export function liveData({ user = null, now = new Date() } = {}) {
     thumbs: q('SELECT id FROM radar_items WHERE brand_id = ? AND archived_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 6', [], B()).map(r => `/radar/${r.id}/cover`),
     savesByDay: q('SELECT date(created_at) AS d, COUNT(*) AS n FROM radar_items WHERE brand_id = ? AND created_at IS NOT NULL GROUP BY d ORDER BY d', [], B()).map(r => [r.d, r.n]),
     postedOn: q(`SELECT u.posted_on AS d FROM board_units u JOIN board_batches b ON b.id = u.batch_id WHERE b.deleted_at IS NULL AND u.status = 'posted' AND u.posted_on IS NOT NULL ORDER BY u.posted_on`).map(r => day(r.d)),
-    prodByDay: q('SELECT date(created_at) AS d, COUNT(*) AS n FROM productions WHERE created_at IS NOT NULL GROUP BY d ORDER BY d').map(r => [r.d, r.n]),
+    prodByDay: q('SELECT date(created_at) AS d, COUNT(*) AS n FROM productions WHERE brand_id = ? AND created_at IS NOT NULL GROUP BY d ORDER BY d', [], B()).map(r => [r.d, r.n]),
     paid: { on: paidOn, ads: [] },
     tonight, downloadDays, links: tracked, measure: safe(() => week({ now }), { rows: [], red: 0, first: null }),
     tables: T,

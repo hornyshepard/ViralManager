@@ -21,6 +21,7 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { UPLOAD_DIR } from './config.js';
 import { db, one, all, run } from './db.js';
+import { B } from './brand-context.js';
 import { bin } from './videopack.js';
 import * as production from './production.js';
 import * as spend from './spend.js';
@@ -52,17 +53,18 @@ export function batch(n) {
 }
 
 // This month's pictures, for the cap: approved and not failed counts in full; failed after Hypit started its build may
-// have been charged; failed before it, nothing was sent.
+// have been charged; failed before it, nothing was sent. One total for the machine (one Cloudflare account pays); the
+// per-brand cap comes in PR6.
 const THIS_MONTH = "approved_at >= datetime('now', 'start of month')";
 spend.countAlso(() => one(`SELECT
     COALESCE(SUM(CASE WHEN status IN ('queued', 'running', 'done') THEN usd ELSE 0 END), 0) AS made,
     COALESCE(SUM(CASE WHEN status = 'error' AND build_id IS NOT NULL THEN usd ELSE 0 END), 0) AS charged
-  FROM picture_jobs WHERE ${THIS_MONTH}`));
+  FROM picture_jobs WHERE ${THIS_MONTH} /* every brand */`));
 
 // Jobs live in memory, so a picture still waiting or running when the app stopped is marked here, at start.
-// Hypit may still finish a build that started; its picture is not picked up, so generating again pays again.
+// Hypit may still finish a build that started; its picture is not picked up, so generating again pays again. Every brand.
 run(`UPDATE picture_jobs SET status = 'error', stage = NULL, error = 'Interrupted by a restart.' || CASE WHEN build_id IS NULL
-  THEN ' Nothing was sent to Cloudflare.' ELSE ' Hypit build ' || build_id || ' may have been charged.' END WHERE status IN ('queued', 'running')`);
+  THEN ' Nothing was sent to Cloudflare.' ELSE ' Hypit build ' || build_id || ' may have been charged.' END WHERE status IN ('queued', 'running') /* every brand */`);
 
 // ---------------------------------------------------------------- readiness
 // What the machine needs, so the button can say why it is off: Hypit, its Runtime Profile and the Cloudflare key.
@@ -246,11 +248,11 @@ async function copyReference(p, value, dir, name) {
 }
 
 // ---------------------------------------------------------------- jobs
-export const jobsFor = id => all('SELECT * FROM picture_jobs WHERE production_id = ? ORDER BY id DESC', Number(id));
-export const activeFor = id => all(`SELECT * FROM picture_jobs WHERE production_id = ? AND status IN ('queued', 'running') ORDER BY id`, Number(id));
+export const jobsFor = id => all('SELECT * FROM picture_jobs WHERE production_id = ? AND brand_id = ? ORDER BY id DESC', Number(id), B());
+export const activeFor = id => all(`SELECT * FROM picture_jobs WHERE production_id = ? AND brand_id = ? AND status IN ('queued', 'running') ORDER BY id`, Number(id), B());
 export const busy = id => activeFor(id).length > 0;
 // The last picture asked for a target, for its line on the page. A slide's target is its key.
-export const lastFor = (id, target) => one('SELECT * FROM picture_jobs WHERE production_id = ? AND target = ? ORDER BY id DESC LIMIT 1', Number(id), String(target));
+export const lastFor = (id, target) => one('SELECT * FROM picture_jobs WHERE production_id = ? AND target = ? AND brand_id = ? ORDER BY id DESC LIMIT 1', Number(id), String(target), B());
 const projectDir = jobId => path.join(production.HYPIT_DIR, 'productions', 'engine', `pic-${jobId}`);
 
 // Approves and starts one or more pictures for a static or a carousel. Each request is { target, note, ref, blob,
@@ -284,13 +286,13 @@ export async function start(productionId, requests, { userId = null } = {}) {
   const ids = [];
   for (const s of specs) {
     const note = String(s.change || s.note || '').trim().slice(0, NOTE_MAX);
-    const id = Number(run(`INSERT INTO picture_jobs (production_id, target, mode, note, status, stage, usd, approved_by) VALUES (?, ?, ?, ?, 'queued', 'waiting its turn', ?, ?)`,
-      p.id, s.key, s.change ? 'edit' : 'new', note || null, each, userId).lastInsertRowid);
+    const id = Number(run(`INSERT INTO picture_jobs (brand_id, production_id, target, mode, note, status, stage, usd, approved_by) VALUES (?, ?, ?, ?, ?, 'queued', 'waiting its turn', ?, ?)`,
+      B(), p.id, s.key, s.change ? 'edit' : 'new', note || null, each, userId).lastInsertRowid);
     try {
       await writeProject(p, id, s);
     } catch (e) {
-      run(`UPDATE picture_jobs SET status = 'error', stage = NULL, error = ? WHERE id = ?`, `Not started: ${e.message}`, id);
-      for (const x of ids) run(`UPDATE picture_jobs SET status = 'error', stage = NULL, error = 'Not started: another picture in the batch could not be prepared.' WHERE id = ?`, x);
+      run(`UPDATE picture_jobs SET status = 'error', stage = NULL, error = ? WHERE id = ? AND brand_id = ?`, `Not started: ${e.message}`, id, B());
+      for (const x of ids) run(`UPDATE picture_jobs SET status = 'error', stage = NULL, error = 'Not started: another picture in the batch could not be prepared.' WHERE id = ? AND brand_id = ?`, x, B());
       throw e;
     }
     ids.push(id);
@@ -322,17 +324,18 @@ async function writeProject(p, id, s) {
   const src = pictureSource({ prompt, aspect: s.aspect, title: `${p.title || `#${p.id}`}, ${s.label}`, refs: refs.map(r => ({ src: `../assets/${path.basename(r.file)}` })) });
   fs.writeFileSync(path.join(dir, 'authors', 'main.svml'), src.svml);
   fs.writeFileSync(path.join(dir, 'runs', 'picture.svrun'), src.run);
-  run('UPDATE picture_jobs SET prompt = ?, run_file = ? WHERE id = ?', prompt, path.relative(production.HYPIT_DIR, path.join(dir, 'runs', 'picture.svrun')), id);
+  run('UPDATE picture_jobs SET prompt = ?, run_file = ? WHERE id = ? AND brand_id = ?', prompt, path.relative(production.HYPIT_DIR, path.join(dir, 'runs', 'picture.svrun')), id, B());
 }
 
 // One build at a time: the Provider runs one call at a time anyway, and a batch shows its progress slide by slide.
+// The queue is the machine's, for every brand; each job keeps the brand it was approved in (its promise carries it).
 let chain = Promise.resolve();
 function enqueue(id) {
   const p = chain.then(() => make(id));
   chain = p.catch(() => {});
   return p;
 }
-const stage = (id, s) => run('UPDATE picture_jobs SET stage = ? WHERE id = ?', s, id);
+const stage = (id, s) => run('UPDATE picture_jobs SET stage = ? WHERE id = ? AND brand_id = ?', s, id, B());
 
 // A PNG or a JPEG, and its size, read from the file itself.
 export function imageInfo(buf) {
@@ -350,13 +353,13 @@ export function imageInfo(buf) {
 }
 
 async function make(id) {
-  const job = one('SELECT * FROM picture_jobs WHERE id = ?', id);
+  const job = one('SELECT * FROM picture_jobs WHERE id = ? AND brand_id = ?', id, B());
   if (job?.status !== 'queued') return;
-  run(`UPDATE picture_jobs SET status = 'running', stage = 'starting' WHERE id = ?`, id);
+  run(`UPDATE picture_jobs SET status = 'running', stage = 'starting' WHERE id = ? AND brand_id = ?`, id, B());
   const runner = production.currentRunner();
   const tmp = path.join(UPLOAD_DIR, `aipic-${job.production_id}-${crypto.randomBytes(8).toString('hex')}.part`);
   try {
-    const buildId = await runner.build({ runFile: job.run_file, onBuild: b => run('UPDATE picture_jobs SET build_id = ? WHERE id = ?', b, id),
+    const buildId = await runner.build({ runFile: job.run_file, onBuild: b => run('UPDATE picture_jobs SET build_id = ? WHERE id = ? AND brand_id = ?', b, id, B()),
       onProgress: s => stage(id, s) });
     stage(id, 'exporting the picture');
     await runner.get({ build: buildId, output: OUTPUT, to: tmp });
@@ -370,12 +373,12 @@ async function make(id) {
       if (p?.kind === 'carousel') carousel.setGenerated(p.id, job.target, pic);
       else statics.setGenerated(job.production_id, job.target, pic);
     } catch (e) { fs.rmSync(path.join(UPLOAD_DIR, name), { force: true }); throw e; }
-    run(`UPDATE picture_jobs SET status = 'done', stage = NULL, error = NULL, file = ?, build_id = COALESCE(?, build_id), finished_at = CURRENT_TIMESTAMP WHERE id = ?`, name, buildId, id);
+    run(`UPDATE picture_jobs SET status = 'done', stage = NULL, error = NULL, file = ?, build_id = COALESCE(?, build_id), finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, name, buildId, id, B());
     fs.rmSync(projectDir(id), { recursive: true, force: true });
   } catch (e) {
     fs.rmSync(tmp, { force: true });
     log(id, e.message);
-    run(`UPDATE picture_jobs SET status = 'error', stage = NULL, error = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ?`, String(e.message).slice(0, 600), id);
+    run(`UPDATE picture_jobs SET status = 'error', stage = NULL, error = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, String(e.message).slice(0, 600), id, B());
   }
 }
 
