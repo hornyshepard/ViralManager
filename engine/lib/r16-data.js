@@ -6,6 +6,7 @@ import { one, all, run, today } from './db.js';
 import { GOALS, goalKind } from './next.js';
 import { week } from './measure.js';
 import * as links from './links.js';
+import { hubCard } from './tiktok-dashboard.js';
 
 const safe = (f, d) => { try { return f(); } catch { return d; } };
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -24,7 +25,7 @@ function lastSeen(userId, now) {
   return (v.day !== t ? v.day : v.prev) || t;
 }
 
-export function liveData({ user = null, now = new Date() } = {}) {
+export function liveData({ user = null, brandId = null, now = new Date() } = {}) {
   const T = tables();
   const has = n => T[n] !== undefined;
   const q = (sql, d = [], ...p) => safe(() => all(sql, ...p), d);
@@ -101,6 +102,8 @@ export function liveData({ user = null, now = new Date() } = {}) {
     postedOn: q(`SELECT u.posted_on AS d FROM board_units u JOIN board_batches b ON b.id = u.batch_id WHERE b.deleted_at IS NULL AND u.status = 'posted' AND u.posted_on IS NOT NULL ORDER BY u.posted_on`).map(r => day(r.d)),
     prodByDay: q('SELECT date(created_at) AS d, COUNT(*) AS n FROM productions WHERE created_at IS NOT NULL GROUP BY d ORDER BY d').map(r => [r.d, r.n]),
     paid: { on: paidOn, ads: [] },
+    // the Hub's TikTok card (lib/tiktok-dashboard.js hubCard): the signed-in person's brand only; no brand, no card
+    tiktok: brandId ? safe(() => hubCard(brandId, now instanceof Date ? now.getTime() : now), null) : null,
     tonight, downloadDays, links: tracked, measure: safe(() => week({ now }), { rows: [], red: 0, first: null }),
     tables: T,
   };

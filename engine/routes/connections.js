@@ -13,7 +13,7 @@ import '../lib/tiktok-store.js';
 export const connectionsRouter = Router();
 
 const BASE = 'https://business-api.tiktok.com';
-const BACK = '/connect';   // where the person lands after a sign-in; the dashboard page replaces it
+const BACK = '/tiktok';   // where the person lands after a sign-in: the TikTok dashboard
 const back = (res, kind, text) => res.redirect(`${BACK}?${kind}=${encodeURIComponent(text)}`);
 
 // The page and the token call of each kind. system/TIKTOK-ADS.md marks the ads token call verified; the rest is

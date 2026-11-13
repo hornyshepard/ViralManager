@@ -1,0 +1,36 @@
+/* The TikTok dashboard (routes/tiktok.js): target and pace, organic tiles, day-by-day bars, the post table, paid tiles,
+   the sources. Shared parts come from style.css (cards, stats, pills, the table, the segmented links); this file only
+   lays them out. Data is one solid colour (--data); a day with no number is a dashed gap, never a 0 bar. */
+.tt-demo { margin: 0 0 var(--g3); padding: var(--g2); border-radius: var(--r); background: var(--warn-bg); color: var(--warn); font: var(--t-14); }
+.tt-window { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2); margin: 0 0 var(--g3); }
+.tt-muted { display: block; margin: 0; color: var(--muted); font: var(--t-14); max-width: var(--measure); }
+.tt-ask { margin: 0 0 var(--g2); max-width: var(--measure); }
+.tt-na { color: var(--muted); font: var(--t-20); }
+
+.tt-target-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--g1) var(--g2); margin: var(--g2) 0 0; }
+.tt-target-form label { display: flex; flex-direction: column; gap: var(--g1); font: var(--t-14); color: var(--muted); }
+
+.tt-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--g3); }
+.tt-chart { margin: 0; }
+.tt-chart figcaption { margin: 0 0 var(--g1); font: var(--t-14); color: var(--muted); }
+.tt-bars { display: flex; align-items: flex-end; gap: var(--g-half); height: calc(var(--g8) * 2); border-bottom: 1px solid var(--line); }
+.tt-col { display: flex; align-items: flex-end; flex: 1 1 0; min-width: 0; height: 100%; }
+.tt-col i { display: block; width: 100%; height: var(--h); min-height: 1px; background: var(--data); border-radius: var(--r-sm) var(--r-sm) 0 0; }
+.tt-col.none { border: 1px dashed var(--line); border-bottom: 0; border-radius: var(--r-sm) var(--r-sm) 0 0; }
+.tt-more { margin-top: var(--g2); }
+.tt-more > summary { font: var(--t-14); color: var(--muted); }
+
+.tt-posts td:last-child { min-width: 180px; }
+.tt-score { font-variant-numeric: tabular-nums; }
+.tt-note { display: block; font: var(--t-12); color: var(--muted); max-width: var(--measure); }
+
+.tt-sources { list-style: none; margin: 0 0 var(--g2); padding: 0; }
+.tt-sources li { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--g2); padding: var(--g2) 0; border-top: 1px solid var(--line); }
+.tt-sources li:first-child { border-top: 0; padding-top: 0; }
+.tt-sources li > div { display: flex; flex-direction: column; gap: var(--g-half); min-width: 0; }
+.tt-error { color: var(--bad); font: var(--t-14); }
+.tt-connect { display: flex; flex-wrap: wrap; gap: var(--g1); }
+
+@media (max-width: 767px) {
+  .tt-charts { grid-template-columns: 1fr; }
+}

@@ -447,3 +447,13 @@ export function load(brandId, window = DEFAULT_WINDOW, now = Date.now(), { vetto
     window, now: at, vettoOnly,
   });
 }
+
+// The Hub's TikTok card (public/r16/spaces/hub.js, via lib/r16-data.js): this week's views against the week before and
+// the post with the most views posted this week. { views: { value, previous, change }, top: { caption, views, label,
+// share_url } | null, demo, href }. Views unknown stay null, never 0.
+export function hubCard(brandId, now = Date.now()) {
+  const d = load(brandId, '7d', now);
+  const top = d.posts.filter(p => p.views !== null).sort((a, b) => b.views - a.views)[0] || null;
+  return { views: d.organic.views, demo: d.demo, href: '/tiktok',
+    top: top && { caption: top.caption, views: top.views, label: top.label, share_url: top.share_url } };
+}

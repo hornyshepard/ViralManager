@@ -13,6 +13,7 @@ import { html, raw, page } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { one, run } from '../lib/db.js';
 import { liveData } from '../lib/r16-data.js';
+import { membershipOf } from '../lib/onboarding.js';
 
 export const dashboards = Router();
 
@@ -58,7 +59,7 @@ for (const [space, sp] of Object.entries(R16_SPACES)) dashboards.get(sp.path, re
 dashboards.get('/r16/data.json', requireUser, (req, res) => {
   const space = R16_SPACES[req.query.space] ? req.query.space : null;
   res.set('Cache-Control', 'no-store');
-  res.json({ data: liveData({ user: req.user }), layout: space ? readLayout(req.user, space) : null });
+  res.json({ data: liveData({ user: req.user, brandId: membershipOf(req.user, req.session)?.brand_id ?? null }), layout: space ? readLayout(req.user, space) : null });
 });
 
 // this person's layout of one space: order, sections, sizes, pinned, vetoed, added, tab
