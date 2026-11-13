@@ -1,6 +1,7 @@
 // The monthly cap counts what Cloudflare likely billed (lib/spend.js): a paid build that failed or was interrupted counts
 // at its approved estimate, shown on /productions as "may have been charged", and it stays counted when the production
 // is generated again or deleted. Picking up a build stays free. Claude runs in demo mode; Hypit is a fake runner.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

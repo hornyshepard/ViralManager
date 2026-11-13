@@ -1,6 +1,7 @@
 // Loudness (lib/loudness.js): every exported video and its footage without text are brought to TikTok's -14 LUFS with
 // a two-pass ffmpeg loudnorm, the picture copied as it is. Production #7 measured -24.1 LUFS; here a quiet clip made
 // with ffmpeg (a tone peaking at -30 dBFS) stands in. Hypit is a fake runner and nothing is paid.
+import './as-feedme.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

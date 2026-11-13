@@ -213,7 +213,7 @@ gates.post('/gates/panel/members', requireUser, (req, res) => {
 gates.post('/gates/panel/members/:id/delete', requireUser, (req, res) => {
   tx(() => {
     run('UPDATE gate_votes SET panel_member_id = NULL WHERE panel_member_id = ?', Number(req.params.id));
-    run('UPDATE skill_test_votes SET panel_member_id = NULL WHERE panel_member_id = ?', Number(req.params.id));
+    run('UPDATE skill_test_votes SET panel_member_id = NULL WHERE panel_member_id = ? AND brand_id = ?', Number(req.params.id), B());
     run('DELETE FROM panel_members WHERE id = ?', Number(req.params.id));
   });
   back(res, '/gates/panel', "The person's data was deleted; their votes stay, anonymous.");

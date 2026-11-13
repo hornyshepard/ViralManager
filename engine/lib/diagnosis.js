@@ -5,6 +5,7 @@
 //   groups() → the same caption on two accounts or more within WINDOW_MIN minutes, each copy with its views as last read
 // A group is a hypothesis (TikTok may hold back a copy it sees as a duplicate): the files are not compared. Free: no call.
 import { all } from './db.js';
+import { B } from './brand-context.js';
 
 export const WINDOW_MIN = 120;
 // A copy this many times the other's views is a gap worth showing.
@@ -19,7 +20,7 @@ export function posts() {
   return all(`SELECT m.id, m.account_id, m.posted_at, m.url, p.title, p.overlay, s.name AS account,
       (SELECT MAX(views) FROM metric_snapshots x WHERE x.production_id = m.production_id) AS views
     FROM manual_posts m JOIN productions p ON p.id = m.production_id LEFT JOIN social_accounts s ON s.id = m.account_id
-    WHERE m.platform = 'tiktok' AND m.account_id IS NOT NULL AND m.posted_at IS NOT NULL ORDER BY m.posted_at`)
+    WHERE p.brand_id = ? AND m.platform = 'tiktok' AND m.account_id IS NOT NULL AND m.posted_at IS NOT NULL ORDER BY m.posted_at`, B())
     .map(r => ({ id: r.id, account: r.account || `Account ${r.account_id}`, accountId: r.account_id, at: r.posted_at, url: r.url, views: r.views,
       caption: captionOf(r), key: keyOf(captionOf(r)) }));
 }

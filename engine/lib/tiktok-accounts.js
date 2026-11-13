@@ -5,6 +5,7 @@
 // A draft sent before accounts were kept (tiktok_account_id NULL) went to the account connected then: its status is
 // asked of each connected account until one knows it, and a post is looked for on every connected account.
 import { one, all, run, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import './production.js';
 import * as tiktok from './tiktok.js';
 
@@ -32,9 +33,9 @@ export function accountLine(row) {
 // The account a person sends to unless they pick another: the one they sent their last draft to, else the first connected.
 export function defaultFor(userId) {
   const last = userId ? one(`SELECT tiktok_account_id id FROM (
-      SELECT tiktok_account_id, publish_at FROM productions WHERE publish_by = ? AND tiktok_account_id IS NOT NULL
+      SELECT tiktok_account_id, publish_at FROM productions WHERE brand_id = ? AND publish_by = ? AND tiktok_account_id IS NOT NULL
       UNION ALL SELECT tiktok_account_id, publish_at FROM variants WHERE publish_by = ? AND tiktok_account_id IS NOT NULL)
-    ORDER BY publish_at DESC LIMIT 1`, userId, userId) : null;
+    ORDER BY publish_at DESC LIMIT 1`, B(), userId, userId) : null;
   return tiktok.accountById(last?.id) || tiktok.account();
 }
 
@@ -130,7 +131,7 @@ export function piecesOf(accountId, limit = 30) {
     ...all(`SELECT 'production' kind, p.id, COALESCE(p.title, 'Production #' || p.id) title, p.publish_id, p.publish_status,
         p.publish_at, ${sentBy('p.publish_by')} sent_by, p.tiktok_video_id, p.tiktok_share_url,
         (SELECT views FROM metric_snapshots m WHERE m.production_id = p.id ORDER BY m.taken_at DESC, m.id DESC LIMIT 1) views
-      FROM productions p WHERE ${where('p.tiktok_account_id')} AND (p.publish_id IS NOT NULL OR p.tiktok_video_id IS NOT NULL)`, ...args),
+      FROM productions p WHERE p.brand_id = ? AND ${where('p.tiktok_account_id')} AND (p.publish_id IS NOT NULL OR p.tiktok_video_id IS NOT NULL)`, B(), ...args),
     ...all(`SELECT 'variant' kind, v.id, v.label title, v.publish_id, v.publish_status, v.publish_at, ${sentBy('v.publish_by')} sent_by,
         v.tiktok_video_id, v.tiktok_share_url,
         (SELECT views FROM metric_snapshots m WHERE m.variant_id = v.id ORDER BY m.taken_at DESC, m.id DESC LIMIT 1) views

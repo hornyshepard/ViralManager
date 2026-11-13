@@ -2,6 +2,7 @@
 // proposed recipe per kind of piece, the ticks kept in the database, the review grid a person fills in (never the
 // platform), the retries against the repair protocol's two, the run manifest from data the engine already has, and the
 // reader for method/. Nothing here calls a model or pays.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

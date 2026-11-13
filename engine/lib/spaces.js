@@ -64,7 +64,7 @@ function productionNow(p) {
 }
 
 function saveNow(r) {
-  const made = all('SELECT * FROM productions WHERE radar_item_id = ?', r.id);
+  const made = all('SELECT * FROM productions WHERE radar_item_id = ? AND brand_id = ?', r.id, B());
   const directed = made.length || r.adapt_status || one('SELECT 1 FROM adapt_messages WHERE radar_item_id = ? AND brand_id = ? LIMIT 1', r.id, B())
     || one('SELECT 1 FROM remix_sets WHERE radar_item_id = ? AND brand_id = ? LIMIT 1', r.id, B());
   return furthest(['lens', directed ? 'studio' : null, ...made.map(productionNow)]);
@@ -72,7 +72,7 @@ function saveNow(r) {
 
 function unitNow(u) {
   // board_units.production_id is set by PR 160 when a unit is Posted with its link; older copies lack the column.
-  const p = u.production_id ? one('SELECT * FROM productions WHERE id = ?', u.production_id) : null;
+  const p = u.production_id ? one('SELECT * FROM productions WHERE id = ? AND brand_id = ?', u.production_id, B()) : null;
   return furthest(['studio', u.status === 'posted' ? 'signal' : null, p ? productionNow(p) : null]);
 }
 
@@ -95,7 +95,7 @@ export function threadOf(kind, id) {
   const seed = new Set();
   if (kind === 'save') saveId = Number(id);
   else if (kind === 'production') {
-    const p = one('SELECT id, radar_item_id, parent_id FROM productions WHERE id = ?', Number(id));
+    const p = one('SELECT id, radar_item_id, parent_id FROM productions WHERE id = ? AND brand_id = ?', Number(id), B());
     if (!p) return null;
     seed.add(p.id); if (p.parent_id) seed.add(p.parent_id);
     saveId = p.radar_item_id;
@@ -103,7 +103,7 @@ export function threadOf(kind, id) {
     const u = one('SELECT * FROM board_units WHERE batch_id = ? AND n = ?', Number(id?.batch), Number(id?.n));
     if (!u) return null;
     if (u.production_id) seed.add(u.production_id);
-    saveId = saveOf(u.ref_link)?.id || (u.production_id ? one('SELECT radar_item_id FROM productions WHERE id = ?', u.production_id)?.radar_item_id : null) || null;
+    saveId = saveOf(u.ref_link)?.id || (u.production_id ? one('SELECT radar_item_id FROM productions WHERE id = ? AND brand_id = ?', u.production_id, B())?.radar_item_id : null) || null;
   } else if (kind === 'campaign') {
     const c = one('SELECT proof FROM campaigns WHERE id = ?', Number(id));
     if (!c) return null;
@@ -113,9 +113,9 @@ export function threadOf(kind, id) {
 
   const save = saveId ? one('SELECT id, url, author_name, title, status, archived_at, adapt_status FROM radar_items WHERE id = ? AND brand_id = ?', saveId, B()) : null;
   const ids = new Set(seed);
-  if (save) for (const r of all('SELECT id FROM productions WHERE radar_item_id = ?', save.id)) ids.add(r.id);
-  for (const v of all('SELECT id, parent_id FROM productions WHERE parent_id IS NOT NULL')) if (ids.has(v.parent_id)) ids.add(v.id); // its variants
-  const productions = [...ids].map(i => one('SELECT * FROM productions WHERE id = ?', i)).filter(Boolean).sort((a, b) => a.id - b.id);
+  if (save) for (const r of all('SELECT id FROM productions WHERE radar_item_id = ? AND brand_id = ?', save.id, B())) ids.add(r.id);
+  for (const v of all('SELECT id, parent_id FROM productions WHERE brand_id = ? AND parent_id IS NOT NULL', B())) if (ids.has(v.parent_id)) ids.add(v.id); // its variants
+  const productions = [...ids].map(i => one('SELECT * FROM productions WHERE id = ? AND brand_id = ?', i, B())).filter(Boolean).sort((a, b) => a.id - b.id);
   const pids = new Set(productions.map(p => p.id));
 
   const hasUnitProduction = columns('board_units').has('production_id');
@@ -139,12 +139,13 @@ export function threadOf(kind, id) {
 }
 
 // ---------------------------------------------------------------- counts, for checking the plan against live data
+// The machine's own check (/admin/spaces.json): every table's rows, of every brand.
 export function counts() {
   const tables = all(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`).map(r => r.name);
   const spaces = Object.fromEntries(Object.keys(SPACES).map(k => [k, { name: SPACES[k].name, records: 0, tables: {} }]));
   const unmapped = [];
   for (const t of tables) {
-    const n = one(`SELECT COUNT(*) AS n FROM "${t}"`).n;
+    const n = one(`SELECT COUNT(*) AS n FROM "${t}" /* every brand */`).n;
     const s = TABLE_SPACE[t];
     if (!s) { unmapped.push({ table: t, records: n }); continue; }
     spaces[s].tables[t] = n;

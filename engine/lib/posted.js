@@ -11,6 +11,7 @@
 // TikTok video on an account with no API connection is a post made by hand too: its numbers are typed, not pulled.
 // A TikTok post made outside Vetto comes in the same way, with its numbers, from a stats file (lib/stats-import.js).
 import { db, one, all, run, addColumn, json } from './db.js';
+import { B } from './brand-context.js';
 import * as tiktok from './tiktok.js';
 import * as accounts from './tiktok-accounts.js';
 import * as production from './production.js';
@@ -76,7 +77,7 @@ export async function link(id, text, { follow, accountId = null } = {}) {
   if (!p) throw new Error('This production does not exist.');
   if (p.status !== 'done') throw new Error('Only a finished piece is posted.');
   const post = await postOf(text, { follow });
-  const other = one('SELECT id FROM productions WHERE tiktok_video_id = ? AND id != ?', post.id, p.id);
+  const other = one('SELECT id FROM productions WHERE brand_id = ? AND tiktok_video_id = ? AND id != ?', B(), post.id, p.id);
   if (other) throw new Error(`This post is already linked to production #${other.id}.`);
   let found = { account: null, video: null };
   if (tiktok.account()) {
@@ -87,8 +88,8 @@ export async function link(id, text, { follow, accountId = null } = {}) {
   if (p.tiktok_video_id && p.tiktok_video_id !== post.id) run(`DELETE FROM metric_snapshots WHERE production_id = ? AND source IN ('tiktok', 'typed:tiktok', ?)`, p.id, IMPORTED);
   const onAccount = accountId || social.forApi(found.account?.id)?.id || null;
   run(`UPDATE productions SET tiktok_video_id = ?, tiktok_share_url = ?, tiktok_linked_at = CURRENT_TIMESTAMP,
-       tiktok_account_id = COALESCE(?, tiktok_account_id), account_id = COALESCE(?, account_id) WHERE id = ?`,
-    post.id, vid?.share_url || post.url, found.account?.id || null, onAccount, p.id);
+       tiktok_account_id = COALESCE(?, tiktok_account_id), account_id = COALESCE(?, account_id) WHERE id = ? AND brand_id = ?`,
+    post.id, vid?.share_url || post.url, found.account?.id || null, onAccount, p.id, B());
   if (vid) saveSnapshot(p.id, vid);
   return { id: post.id, measured: Boolean(vid), account: found.account };
 }
@@ -96,7 +97,7 @@ export async function link(id, text, { follow, accountId = null } = {}) {
 // Every linked production, read with its own account, 20 posts per Display API call (its limit). Returns how many got
 // new numbers.
 export async function pullAll() {
-  const rows = all('SELECT id, tiktok_video_id, tiktok_account_id FROM productions WHERE tiktok_video_id IS NOT NULL ORDER BY id');
+  const rows = all('SELECT id, tiktok_video_id, tiktok_account_id FROM productions WHERE brand_id = ? AND tiktok_video_id IS NOT NULL ORDER BY id', B());
   return accounts.pullGrouped(rows, (r, vid) => saveSnapshot(r.id, vid));
 }
 
@@ -142,7 +143,7 @@ export function simulate(id) {
 // The link of a draft posted on the demo account, or null.
 export function demoLink(p) {
   if (!p?.publish_id || tiktok.account()?.mode !== 'demo') return null;
-  const v = one('SELECT id FROM demo_videos WHERE publish_id = ? AND posted = 1', p.publish_id);
+  const v = one('SELECT id FROM demo_videos WHERE publish_id = ? AND brand_id = ? AND posted = 1', p.publish_id, B());
   return v ? `https://www.tiktok.com/@demo/video/${v.id}` : null;
 }
 
@@ -168,9 +169,9 @@ const isVideo = p => Boolean(production.songVideo(p) || production.baseVideo(p))
 // that has waited longest. A piece made outside Vetto (lib/stats-import.js) has no file to post: it never waits here.
 const groupOf = x => (x.route === 'original' ? 3 : x.voucher ? 2 : x.route === 'ai' ? 1 : 0);
 export function toPost() {
-  const rows = all(`SELECT * FROM productions p WHERE p.status = 'done' AND p.tiktok_video_id IS NULL
+  const rows = all(`SELECT * FROM productions p WHERE p.brand_id = ? AND p.status = 'done' AND p.tiktok_video_id IS NULL
     AND COALESCE(p.upload_source, '') != 'outside'
-    AND NOT EXISTS (SELECT 1 FROM manual_posts m WHERE m.production_id = p.id)`);
+    AND NOT EXISTS (SELECT 1 FROM manual_posts m WHERE m.production_id = p.id)`, B());
   return rows.map(p => { const ai = ailabel.isAi(p); return { p, ai, route: routeOf(p, ai), voucher: isVoucher(p), account: social.pieceAccount(p) }; })
     .sort((a, b) => groupOf(a) - groupOf(b) || Number(Boolean(b.p.publish_id)) - Number(Boolean(a.p.publish_id))
       || String(a.p.finished_at || a.p.created_at).localeCompare(String(b.p.finished_at || b.p.created_at)) || a.p.id - b.p.id);
@@ -247,7 +248,7 @@ export function markWithoutLink(id, { userId = null, accountId = null } = {}) {
   const platform = account?.platform || 'tiktok';
   run('INSERT INTO manual_posts (production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, NULL, NULL, ?, ?)',
     p.id, platform, userId, account?.id || null);
-  if (account) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ?', account.id, p.id);
+  if (account) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ? AND brand_id = ?', account.id, p.id, B());
   return { account, platform };
 }
 
@@ -278,7 +279,7 @@ function keep(p, platform, postId, url, userId, accountId = null) {
   if (one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND post_id = ?', p.id, platform, postId)) return;
   run('INSERT INTO manual_posts (production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, ?, ?, ?, ?)', p.id, platform, postId, url, userId, accountId);
   // The piece keeps the account it was made for; a piece with none takes the account of its first post.
-  if (accountId) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ?', accountId, p.id);
+  if (accountId) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ? AND brand_id = ?', accountId, p.id, B());
 }
 
 // A post marked by mistake: gone, with its typed (or imported) numbers. The piece is back in the queue, unless it was
@@ -299,22 +300,22 @@ export function recent({ days = 7 } = {}) {
   const since = `-${Number(days) || 7} days`;
   const linked = all(`SELECT p.id AS production_id, p.title, 'tiktok' AS platform, p.tiktok_share_url AS url, p.tiktok_video_id AS post_id,
     p.tiktok_linked_at AS posted_at, NULL AS manual_id, ${LINKED_ACCOUNT} AS account_id
-    FROM productions p WHERE p.tiktok_video_id IS NOT NULL AND p.tiktok_linked_at >= datetime('now', ?)`, since);
+    FROM productions p WHERE p.brand_id = ? AND p.tiktok_video_id IS NOT NULL AND p.tiktok_linked_at >= datetime('now', ?)`, B(), since);
   const made = all(`SELECT m.production_id, p.title, m.platform, m.url, m.post_id, m.posted_at, m.id AS manual_id, m.account_id
-    FROM manual_posts m JOIN productions p ON p.id = m.production_id WHERE m.posted_at >= datetime('now', ?)`, since);
+    FROM manual_posts m JOIN productions p ON p.id = m.production_id WHERE p.brand_id = ? AND m.posted_at >= datetime('now', ?)`, B(), since);
   return [...linked, ...made].sort((a, b) => String(b.posted_at).localeCompare(String(a.posted_at)))
     .map(x => ({ ...x, numbers: latest(x.production_id, x.platform) }));
 }
 // How many posts were linked or marked today, on the laptop's calendar.
 export const postedToday = () => one(`SELECT
-  (SELECT COUNT(*) FROM productions WHERE tiktok_video_id IS NOT NULL AND date(tiktok_linked_at, 'localtime') = date('now', 'localtime'))
-  + (SELECT COUNT(*) FROM manual_posts WHERE date(posted_at, 'localtime') = date('now', 'localtime')) AS n`).n;
+  (SELECT COUNT(*) FROM productions WHERE brand_id = ? AND tiktok_video_id IS NOT NULL AND date(tiktok_linked_at, 'localtime') = date('now', 'localtime'))
+  + (SELECT COUNT(*) FROM manual_posts WHERE date(posted_at, 'localtime') = date('now', 'localtime')) AS n`, B()).n;
 // The same, per account: a Map from the account's id (null: no account) to today's posts.
 export function postedTodayBy() {
   const rows = all(`SELECT account_id, COUNT(*) AS n FROM (
       SELECT ${LINKED_ACCOUNT} AS account_id FROM productions p
-        WHERE p.tiktok_video_id IS NOT NULL AND date(p.tiktok_linked_at, 'localtime') = date('now', 'localtime')
+        WHERE p.brand_id = ? AND p.tiktok_video_id IS NOT NULL AND date(p.tiktok_linked_at, 'localtime') = date('now', 'localtime')
       UNION ALL SELECT account_id FROM manual_posts WHERE date(posted_at, 'localtime') = date('now', 'localtime'))
-    GROUP BY account_id`);
+    GROUP BY account_id`, B());
   return new Map(rows.map(r => [r.account_id, r.n]));
 }

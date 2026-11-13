@@ -2,6 +2,7 @@
 // sound, generated videos render at 1080×1920, a person picks the song (a TikTok sound or a song file mixed in locally),
 // and every finished video is checked with ffmpeg and gets a contact sheet. Claude runs in demo mode; Hypit is a fake
 // runner that hands back clips made with ffmpeg. Nothing here is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

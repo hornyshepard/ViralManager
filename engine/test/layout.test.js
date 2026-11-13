@@ -3,6 +3,7 @@
 // GIFs over its paid shots, a layer in TikTok's header) and #22 (the hook over a face). It only gives hints with a fix:
 // the generate form says "Use anyway" and nothing is blocked. Faces come from a stand-in detector here (macOS Vision on
 // the laptop). Nothing is paid: Hypit is a fake runner.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

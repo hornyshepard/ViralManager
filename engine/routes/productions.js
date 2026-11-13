@@ -844,7 +844,7 @@ productions.get('/productions/:id/source', requireUser, (req, res) => {
 // For the Radar page: the latest production for each adaptation of one save.
 export const latestByAdaptation = itemId => {
   const byN = {};
-  for (const p of all(`SELECT * FROM productions WHERE radar_item_id = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC`, itemId)) byN[p.adaptation] ??= p;
+  for (const p of all(`SELECT * FROM productions WHERE radar_item_id = ? AND brand_id = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC`, itemId, B())) byN[p.adaptation] ??= p;
   return byN;
 };
-export const uploadsFor = itemId => all(`SELECT * FROM productions WHERE radar_item_id = ? AND kind = 'upload' ORDER BY id DESC`, itemId);
+export const uploadsFor = itemId => all(`SELECT * FROM productions WHERE radar_item_id = ? AND brand_id = ? AND kind = 'upload' ORDER BY id DESC`, itemId, B());

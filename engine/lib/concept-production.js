@@ -14,6 +14,7 @@
 // (lib/ads.js unit): its videos, their variants and the showcase. Ad suggestions stay per Radar save for now.
 import fs from 'node:fs';
 import { one, all, run, json, brandText, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import * as kb from './knowledge.js';
@@ -30,7 +31,7 @@ const log = (...a) => console.log('[concept video]', ...a);
 // Like the concept's script: once it passed Gate 1, and not after a "no" there.
 export const canProduce = c => Boolean(c) && !['proposed', 'brand_no'].includes(c.status);
 // The latest shot list or video made from a concept (not its variants), and every one of them.
-export const forConcept = conceptId => all(`SELECT * FROM productions WHERE concept_id = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC`, Number(conceptId));
+export const forConcept = conceptId => all(`SELECT * FROM productions WHERE concept_id = ? AND brand_id = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC`, Number(conceptId), B());
 export const latestFor = conceptId => forConcept(conceptId)[0] || null;
 // "Make the video" is offered while nothing is written or made from the latest shot list (`last`) yet, or again after a failure.
 export const canDevelop = (c, last) => canProduce(c)
@@ -68,12 +69,12 @@ export function develop(conceptId, { mascot = false, duration = null, userId = n
   if (last && production.REWRITABLE.includes(last.status)) {
     if (last.script_status === 'pending') throw new Error('Claude is already writing this shot list.');
     if (production.canPickUp(last)) throw new Error('Its video may still finish in Hypit: pick it up on its page instead.');
-    run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, branding = ?, end_clip_on = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ?`,
-      m, d, firstLine(c.hook), brief, level, clip, last.id);
+    run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, branding = ?, end_clip_on = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ? AND brand_id = ?`,
+      m, d, firstLine(c.hook), brief, level, clip, last.id, B());
     return last.id;
   }
-  return Number(run(`INSERT INTO productions (kind, concept_id, title, brief, mascot, duration, branding, end_clip_on, script_status, status, created_by)
-    VALUES ('generate', ?, ?, ?, ?, ?, ?, ?, 'pending', 'draft', ?)`, c.id, firstLine(c.hook), brief, m, d, level, clip, userId).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (brand_id, kind, concept_id, title, brief, mascot, duration, branding, end_clip_on, script_status, status, created_by)
+    VALUES (?, 'generate', ?, ?, ?, ?, ?, ?, ?, 'pending', 'draft', ?)`, B(), c.id, firstLine(c.hook), brief, m, d, level, clip, userId).lastInsertRowid);
 }
 
 // What the shot list writer learns about the concept besides its hook, angle and mechanism: the sprint's brief, the
@@ -110,12 +111,12 @@ export async function writeScript(id) {
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });
-    run(`UPDATE productions SET script = ?, script_status = 'done', script_error = NULL, estimate_usd = ? WHERE id = ?`,
+    run(`UPDATE productions SET script = ?, script_status = 'done', script_error = NULL, estimate_usd = ? WHERE id = ? AND brand_id = ?`,
       JSON.stringify({ ...sc, title: p.title, concept_id: c.id, playbook_version: playbook.version(), mode: modes.claude, written_at: new Date().toISOString() }),
-      production.estimate(sc, { voice: p.voice_id }).usd, id);
+      production.estimate(sc, { voice: p.voice_id }).usd, id, B());
   } catch (e) {
     log('script', id, e.message);
-    run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ?`, e.message, id);
+    run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ? AND brand_id = ?`, e.message, id, B());
   }
 }
 
@@ -131,7 +132,7 @@ export function videoInProduction(conceptId) {
 // What Gate 2 shows of a concept: one file of its latest finished production. The video with the song when the song is
 // mixed in, else the video, else the image. Never the footage without text, the contact sheet or the song file.
 export function shownFile(conceptId) {
-  const p = one(`SELECT * FROM productions WHERE concept_id = ? AND parent_id IS NULL AND status = 'done' ORDER BY id DESC LIMIT 1`, Number(conceptId));
+  const p = one(`SELECT * FROM productions WHERE concept_id = ? AND brand_id = ? AND parent_id IS NULL AND status = 'done' ORDER BY id DESC LIMIT 1`, Number(conceptId), B());
   if (!p) return null;
   const out = json(p.outputs, []);
   const n = [o => o.kind === 'video' && o.song, o => o.kind === 'video' && !o.song, o => o.kind === 'image'].map(f => out.findIndex(f)).find(k => k >= 0);
@@ -142,10 +143,10 @@ export function shownFile(conceptId) {
 
 // ---------------------------------------------------------------- the concept's content unit
 // A variant keeps only its parent_id (lib/production.js createVariants), so the unit follows parent_id down from the
-// productions that carry the concept id. `cid` is the concept a production belongs to.
-const FAMILY = `WITH RECURSIVE fam(id, cid) AS (SELECT id, concept_id FROM productions WHERE concept_id IS NOT NULL
-  UNION SELECT p.id, fam.cid FROM productions p JOIN fam ON p.parent_id = fam.id)`;
-const rowsFor = conceptId => all(`${FAMILY} SELECT p.* FROM fam JOIN productions p ON p.id = fam.id WHERE fam.cid = ? ORDER BY p.id DESC`, Number(conceptId));
+// productions that carry the concept id. `cid` is the concept a production belongs to. FAMILY takes the brand twice.
+const FAMILY = `WITH RECURSIVE fam(id, cid) AS (SELECT id, concept_id FROM productions WHERE brand_id = ? AND concept_id IS NOT NULL
+  UNION SELECT p.id, fam.cid FROM productions p JOIN fam ON p.parent_id = fam.id WHERE p.brand_id = ?)`;
+const rowsFor = conceptId => all(`${FAMILY} SELECT p.* FROM fam JOIN productions p ON p.id = fam.id WHERE p.brand_id = ? AND fam.cid = ? ORDER BY p.id DESC`, B(), B(), B(), Number(conceptId));
 
 // The same shape as a Radar save's unit, with the concept and its sprint in place of the original and its adaptations.
 export function conceptUnit(conceptId) {
@@ -160,7 +161,7 @@ export function conceptUnit(conceptId) {
 
 // Every concept with productions, newest first, with counts like lib/ads.js units().
 export function conceptUnits() {
-  const by = Map.groupBy(all(`${FAMILY} SELECT p.id, p.kind, p.parent_id, p.status, p.outputs, fam.cid FROM fam JOIN productions p ON p.id = fam.id`), p => p.cid);
+  const by = Map.groupBy(all(`${FAMILY} SELECT p.id, p.kind, p.parent_id, p.status, p.outputs, fam.cid FROM fam JOIN productions p ON p.id = fam.id WHERE p.brand_id = ?`, B(), B(), B()), p => p.cid);
   if (!by.size) return [];
   return all(`SELECT c.id, c.hook, c.status, c.created_at, s.number FROM concepts c JOIN sprints s ON s.id = c.sprint_id
     WHERE c.id IN (${[...by.keys()].map(() => '?').join(',')}) ORDER BY c.id DESC`, ...by.keys()).map(c => {

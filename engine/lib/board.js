@@ -572,7 +572,7 @@ async function countUnit(b, u, { userId, follow, now }) {
   if (there) return { id: there, made: false, added: false };
   const r = await results.addPost({ url: post.url || u.final_link, account: String(b.account_id), day: u.posted_on || '', save: saveOf(u.ref_link)?.id || '' },
     { userId, follow, now });
-  run('UPDATE productions SET title = ? WHERE id = ?', `${u.code} · ${b.subject || r.account?.name || 'Batches'}`, r.productionId);
+  run('UPDATE productions SET title = ? WHERE id = ? AND brand_id = ?', `${u.code} · ${b.subject || r.account?.name || 'Batches'}`, r.productionId, B());
   return { id: r.productionId, made: true, added: true };
 }
 

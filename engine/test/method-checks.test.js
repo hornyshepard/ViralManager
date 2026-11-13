@@ -2,6 +2,7 @@
 // note each one names, the note behind the existing realism checks, the read-only note endpoint (nothing outside
 // method/notes), the "why" panels and the "Before you pay" list at both pay steps, never blocking. Nothing is paid and
 // no prompt changes: the clip prompts of a shot list are the same with and without the hints.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

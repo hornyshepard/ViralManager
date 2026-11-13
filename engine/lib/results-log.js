@@ -81,7 +81,7 @@ function postedAt(platform, postId, day, now) {
 
 // The piece a post already is in Vetto (a post kept by hand, or a TikTok video linked to its piece): its id, or null.
 export const pieceOfPost = (platform, postId) => (one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? ORDER BY id LIMIT 1', platform, postId)
-  || (platform === 'tiktok' ? one('SELECT id AS production_id FROM productions WHERE tiktok_video_id = ? ORDER BY id LIMIT 1', postId) : null))?.production_id ?? null;
+  || (platform === 'tiktok' ? one('SELECT id AS production_id FROM productions WHERE tiktok_video_id = ? AND brand_id = ? ORDER BY id LIMIT 1', postId, B()) : null))?.production_id ?? null;
 
 // ADD a post from the daily log. `body`: { url, account, day, hook, format, piece, save }. With `piece`, the post is that
 // Vetto piece's (posted.markPosted: a TikTok video on an account connected through the API is linked, so its numbers are
@@ -113,9 +113,9 @@ export async function addPost(body = {}, { userId = null, follow, now = new Date
   const title = hook || `${account?.name || posted.PLATFORMS[platform]}, ${dayLabel(at)}`;
   return tx(() => {
     // The hook is the piece's first words (about 3 s), so its length counts with the other pieces' (precedents' voice).
-    const pid = Number(run(`INSERT INTO productions (kind, title, overlay, upload_kind, upload_source, status, account_id, radar_item_id,
-        created_by, created_at, finished_at) VALUES ('upload', ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?)`,
-    title, JSON.stringify({ beats: hook ? [{ start: 0, end: 3, text: hook }] : [], caption: '' }), photo ? 'photo' : 'video', OUTSIDE,
+    const pid = Number(run(`INSERT INTO productions (brand_id, kind, title, overlay, upload_kind, upload_source, status, account_id, radar_item_id,
+        created_by, created_at, finished_at) VALUES (?, 'upload', ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?)`,
+    B(), title, JSON.stringify({ beats: hook ? [{ start: 0, end: 3, text: hook }] : [], caption: '' }), photo ? 'photo' : 'video', OUTSIDE,
     account?.id ?? null, saveId, userId, at, at).lastInsertRowid);
     run('INSERT INTO manual_posts (production_id, platform, post_id, url, posted_by, posted_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
       pid, platform, post.id, post.url, userId, at, account?.id ?? null);

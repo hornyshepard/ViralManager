@@ -13,6 +13,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { all, json } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { spawn } from '../lib/jobs.js';
 import * as characters from '../lib/characters.js';
@@ -26,7 +27,7 @@ export { swapPanel } from './characters-view.js';
 export const charactersRouter = Router();
 // The pieces made with a character: shot lists that cast it, and pieces made from a swap.
 export function piecesWith(id) {
-  return all(`SELECT id, title, kind, status, created_at FROM productions WHERE script LIKE ? OR character_id = ? ORDER BY id DESC LIMIT 50`, `%"character":"${id}"%`, id);
+  return all(`SELECT id, title, kind, status, created_at FROM productions WHERE brand_id = ? AND (script LIKE ? OR character_id = ?) ORDER BY id DESC LIMIT 50`, B(), `%"character":"${id}"%`, id);
 }
 charactersRouter.get('/characters', requireUser, (req, res) => {
   res.send(view.listPage(req, characters.list(), piecesWith));

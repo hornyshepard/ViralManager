@@ -1,6 +1,7 @@
 // Carousels (lib/carousel.js, routes/carousels.js): a Radar photo post remade with the team's pictures and words,
 // drawn on this laptop by headless Chrome. Checks the slides, their order, the drawing (words really on the picture,
 // a wide picture on black), the zip, the sound, the Radar and unit pages, and that deleting takes the files.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

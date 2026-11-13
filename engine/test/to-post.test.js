@@ -2,6 +2,7 @@
 // order to post it, with its caption to copy, the AI label and the sound to add, the TikTok draft for a video and the
 // field for the post's link. A post made by hand (Instagram, or a TikTok photo post) is marked with its link, and its
 // numbers are typed. TikTok runs in demo mode: nothing is sent or posted, no network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

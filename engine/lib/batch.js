@@ -10,7 +10,7 @@
 //   Each save gets them as a chat message and Claude answers with a plan (lib/adapt.js), at most ADAPT_AT_ONCE at a
 //   time, so Claude's rate limits are respected. A save whose parts are not read yet is read first.
 import { one, all, run, json, addColumn } from './db.js';
-import { B } from './brand-context.js';
+import { B, withBrand } from './brand-context.js';
 import * as production from './production.js';
 import * as adapt from './adapt.js';
 import * as parts from './parts.js';
@@ -41,14 +41,17 @@ export function stepsOf(p) {
   return { pictures, clips: round(e.usd - pictures) };
 }
 
+// One queue for the machine (Hypit builds one at a time, one Cloudflare account pays): each job carries its brand, is
+// made inside it, and a brand sees and clears only its own.
 const queue = [];
 let draining = null;
 const inQueue = id => queue.some(j => j.id === Number(id) && ['waiting', 'held', 'running'].includes(j.state));
-export const jobs = () => queue.map(j => ({ ...j }));
-export const active = () => queue.some(j => j.state === 'waiting' || j.state === 'running');
+const mine = () => { const b = B(); return queue.filter(j => j.brand === b); };
+export const jobs = () => mine().map(j => ({ ...j }));
+export const active = () => mine().some(j => j.state === 'waiting' || j.state === 'running');
 
 // The drafts that can be ticked, the oldest first, so the ones waiting longest go first.
-export const readyDrafts = () => all(`SELECT * FROM productions WHERE kind = 'generate' AND status = 'draft' AND script_status = 'done' ORDER BY id`)
+export const readyDrafts = () => all(`SELECT * FROM productions WHERE brand_id = ? AND kind = 'generate' AND status = 'draft' AND script_status = 'done' ORDER BY id`, B())
   .filter(p => !notReady(p) && !inQueue(p.id));
 
 // The total for the ticked drafts, in the order given, and how many of them fit under this month's cap in that order.
@@ -72,8 +75,8 @@ export function enqueue(ids, userId) {
     const p = production.get(id);
     const why = inQueue(id) ? 'it is already in the queue' : notReady(p);
     if (why) { skipped.push({ id, why }); continue; }
-    queue.push({ id, by: userId, state: 'waiting', note: '', title: p.title || `Production #${id}`, usd: costOf(p) });
-    run('UPDATE productions SET queue_note = ? WHERE id = ?', QUEUED, id);
+    queue.push({ id, brand: B(), by: userId, state: 'waiting', note: '', title: p.title || `Production #${id}`, usd: costOf(p) });
+    run('UPDATE productions SET queue_note = ? WHERE id = ? AND brand_id = ?', QUEUED, id, B());
     added.push(id);
   }
   // One that waited for the cap is checked again: the cap may have been raised.
@@ -84,9 +87,10 @@ export function enqueue(ids, userId) {
 
 // The ones not started yet leave the queue. One being made goes on.
 export function clearWaiting() {
-  const gone = queue.filter(j => j.state === 'waiting' || j.state === 'held');
-  for (const j of gone) run('UPDATE productions SET queue_note = NULL WHERE id = ?', j.id);
-  for (let i = queue.length - 1; i >= 0; i--) if (gone.includes(queue[i]) || ['done', 'pictures', 'failed', 'skipped'].includes(queue[i].state)) queue.splice(i, 1);
+  const own = mine();
+  const gone = own.filter(j => j.state === 'waiting' || j.state === 'held');
+  for (const j of gone) run('UPDATE productions SET queue_note = NULL WHERE id = ? AND brand_id = ?', j.id, B());
+  for (let i = queue.length - 1; i >= 0; i--) if (gone.includes(queue[i]) || (own.includes(queue[i]) && ['done', 'pictures', 'failed', 'skipped'].includes(queue[i].state))) queue.splice(i, 1);
   return gone.length;
 }
 
@@ -100,39 +104,44 @@ async function next() {
   for (;;) {
     const j = queue.find(x => x.state === 'waiting');
     if (!j) return;
-    const p = production.get(j.id);
-    const why = notReady(p);
-    if (why) { Object.assign(j, { state: 'skipped', note: `Not started: ${why}.` }); run('UPDATE productions SET queue_note = NULL WHERE id = ?', j.id); continue; }
-    const usd = costOf(p);
-    const spent = production.monthSpent();
-    if (spent + usd > production.MONTHLY_CAP_USD + 1e-9) {
-      const note = `Waits: it needs about $${usd.toFixed(2)} and this month is at $${spent.toFixed(2)} of the $${production.MONTHLY_CAP_USD} cap.`;
-      Object.assign(j, { state: 'held', note, usd });
-      run('UPDATE productions SET queue_note = ? WHERE id = ?', note, j.id);
-      for (const behind of queue.filter(x => x.state === 'waiting')) behind.note = `Waits behind #${j.id}.`;
-      return;
-    }
-    Object.assign(j, { state: 'running', note: '', usd });
-    run('UPDATE productions SET queue_note = NULL WHERE id = ?', j.id);
-    try {
-      await production.startGenerate(j.id, j.by);
-      const after = production.get(j.id);
-      // In two steps, a video stops at its pictures and waits for a yes (lib/production.js 1.5): its part of the queue is done.
-      Object.assign(j, after?.status === 'done' ? { state: 'done', note: '' }
-        : after?.status === 'pictures' ? { state: 'pictures', note: 'Its pictures wait for a yes: the clips are paid only after it.' }
-        : { state: 'failed', note: after?.error || 'It did not finish.' });
-    } catch (e) {
-      log(j.id, e.message);
-      Object.assign(j, { state: 'failed', note: e.message });
-    }
+    if (await withBrand(j.brand, () => step(j)) === 'held') return;
+  }
+}
+
+// One job of the queue, inside its own brand. 'held' when it waits for the cap (the queue stops there).
+async function step(j) {
+  const p = production.get(j.id);
+  const why = notReady(p);
+  if (why) { Object.assign(j, { state: 'skipped', note: `Not started: ${why}.` }); run('UPDATE productions SET queue_note = NULL WHERE id = ? AND brand_id = ?', j.id, B()); return; }
+  const usd = costOf(p);
+  const spent = production.monthSpent();
+  if (spent + usd > production.MONTHLY_CAP_USD + 1e-9) {
+    const note = `Waits: it needs about $${usd.toFixed(2)} and this month is at $${spent.toFixed(2)} of the $${production.MONTHLY_CAP_USD} cap.`;
+    Object.assign(j, { state: 'held', note, usd });
+    run('UPDATE productions SET queue_note = ? WHERE id = ? AND brand_id = ?', note, j.id, B());
+    for (const behind of queue.filter(x => x.state === 'waiting')) behind.note = `Waits behind #${j.id}.`;
+    return 'held';
+  }
+  Object.assign(j, { state: 'running', note: '', usd });
+  run('UPDATE productions SET queue_note = NULL WHERE id = ? AND brand_id = ?', j.id, B());
+  try {
+    await production.startGenerate(j.id, j.by);
+    const after = production.get(j.id);
+    // In two steps, a video stops at its pictures and waits for a yes (lib/production.js 1.5): its part of the queue is done.
+    Object.assign(j, after?.status === 'done' ? { state: 'done', note: '' }
+      : after?.status === 'pictures' ? { state: 'pictures', note: 'Its pictures wait for a yes: the clips are paid only after it.' }
+      : { state: 'failed', note: after?.error || 'It did not finish.' });
+  } catch (e) {
+    log(j.id, e.message);
+    Object.assign(j, { state: 'failed', note: e.message });
   }
 }
 
 // After a restart: the drafts that waited in the queue are marked, never started by themselves.
 export function recover() {
   queue.length = 0;
-  run(`UPDATE productions SET queue_note = NULL WHERE queue_note IS NOT NULL AND status != 'draft'`);
-  return Number(run(`UPDATE productions SET queue_note = ? WHERE queue_note IS NOT NULL AND status = 'draft'`, RESTARTED).changes);
+  run(`UPDATE productions SET queue_note = NULL WHERE queue_note IS NOT NULL AND status != 'draft' /* every brand */`);
+  return Number(run(`UPDATE productions SET queue_note = ? WHERE queue_note IS NOT NULL AND status = 'draft' /* every brand */`, RESTARTED).changes);
 }
 // A note left by a restart goes once the draft is ticked again or made.
 export const noteOf = p => (p?.queue_note && p.queue_note !== QUEUED && !inQueue(p.id) ? p.queue_note : '');

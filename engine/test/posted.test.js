@@ -2,6 +2,7 @@
 // posted a person pastes the post's link on the production's page; the video id is read from it, and the scheduler
 // pulls the post's numbers into metric_snapshots, as for sprint variants. The unit page shows views and share rate per
 // piece. TikTok runs in demo mode; one test stubs the Display API in real mode. No network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

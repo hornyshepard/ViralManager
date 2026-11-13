@@ -125,7 +125,7 @@ export const showcase = u => u.pieces.filter(x => x.finished).sort((a, b) => QA_
 // Every save with adaptations or productions, newest first. Account studies only once something was made from them.
 export function units() {
   const prods = new Map();
-  for (const p of all('SELECT * FROM productions WHERE radar_item_id IS NOT NULL')) {
+  for (const p of all('SELECT * FROM productions WHERE brand_id = ? AND radar_item_id IS NOT NULL', B())) {
     if (!prods.has(p.radar_item_id)) prods.set(p.radar_item_id, []);
     prods.get(p.radar_item_id).push(p);
   }

@@ -227,7 +227,7 @@ export async function postFromLink(body = {}, { userId = null, follow } = {}) {
   }
   const { platform, post } = await posted.parsePost(url, { follow });
   const there = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? ORDER BY id LIMIT 1', platform, post.id)?.production_id
-    || (platform === 'tiktok' ? one('SELECT id FROM productions WHERE tiktok_video_id = ? ORDER BY id LIMIT 1', post.id)?.id : null);
+    || (platform === 'tiktok' ? one('SELECT id FROM productions WHERE tiktok_video_id = ? AND brand_id = ? ORDER BY id LIMIT 1', post.id, B())?.id : null);
   const id = there || (await resultsLog.addPost({ url, account: body.account, day: body.day, hook: body.hook, format: body.format, save: body.save }, { userId, follow })).productionId;
   posted.typeNumbers(id, platform, Object.fromEntries(Object.keys(posted.NUMBERS).map(k => [k, body[k]])));
   return id;
@@ -359,9 +359,9 @@ export function roomOf(c, step, st = steps(c.id)) {
 
 // What the step cost: Claude's answers for this campaign since `from`, and the note picks in the same window (lib/kb-pick.js
 // logs its pick on its own, without the campaign; only the room picks notes by default).
-const lastGeneration = () => one('SELECT COALESCE(MAX(id), 0) AS m FROM generations').m;
-const costSince = (from, campaignId) => one(`SELECT COALESCE(SUM(cost_usd), 0) AS s FROM generations WHERE id > ?
-  AND (task = 'kb_pick' OR (task LIKE 'campaign%' AND ref_id = ?))`, from, Number(campaignId)).s;
+const lastGeneration = () => one('SELECT COALESCE(MAX(id), 0) AS m FROM generations WHERE brand_id = ?', B()).m;
+const costSince = (from, campaignId) => one(`SELECT COALESCE(SUM(cost_usd), 0) AS s FROM generations WHERE brand_id = ? AND id > ?
+  AND (task = 'kb_pick' OR (task LIKE 'campaign%' AND ref_id = ?))`, B(), from, Number(campaignId)).s;
 
 // The background job: the notes, then Claude (or the demo answer), then the card. A failure keeps what the card had.
 export async function write(stepId) {

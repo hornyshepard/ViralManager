@@ -20,11 +20,12 @@ export function children(pid = process.pid, proc = '/proc') {
   return n;
 }
 
+// The whole machine: every brand's work keeps the container awake.
 export function status() {
-  const productions = one(`SELECT count(*) AS n FROM productions WHERE status IN ('running', 'writing')`).n;
+  const productions = one(`SELECT count(*) AS n FROM productions /* every brand */ WHERE status IN ('running', 'writing')`).n;
   // character_swaps is made by lib/character-swap.js, which the routes load; a bare import of this file may not have it.
   let swaps = 0;
-  try { swaps = one(`SELECT count(*) AS n FROM character_swaps WHERE status IN ('running', 'preparing')`).n; } catch { /* no table yet */ }
+  try { swaps = one(`SELECT count(*) AS n FROM character_swaps /* every brand */ WHERE status IN ('running', 'preparing')`).n; } catch { /* no table yet */ }
   const jobs = inFlight();
   const processes = children();
   return { ok: true, busy: Boolean(jobs || productions || swaps || processes), jobs, productions, swaps, processes };
