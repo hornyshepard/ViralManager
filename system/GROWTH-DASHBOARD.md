@@ -41,6 +41,15 @@ Owner: Toyesh. Status: plan updated for main's measuring loop (9 Nov 2026); the 
 21. Main's measuring loop (PR #192) stays as it is: tracked links (`/go/<code>`), taps per link, and the weekly Campaigns CSV for downloads per link. The dashboard builds on it, and Tasks 4, 6 and 7 of the plan were rewritten for it. Decision 9(b), campaign links, is done on Vetto's side. A person still has to paste each link into each TikTok bio.
 22. "No typing by hand" (decision 10) also covers the two places main added: the Signal evening form (`POST /signal/numbers.json`) and the Downloads tab's own field. Followers and vouchers stay typed. The per-link CSV stays until step 4b pulls it from the API. The keys are pasted on staging and production in the same hour that the deploy lands, so no day goes without a source.
 
+**13 Nov 2026** (agreed in a grilling of the build order)
+23. The build runs in three waves, not task by task: Tasks 1, 2 and 3 together, then Task 4, then 5, 6 and 7 (6 and 7 one after the other, since both edit `signal.js`). Then Task 8. One PR at the end.
+24. One agent per task, a review after each, and a final review of the whole branch, all run from one session. The full `npm test` runs between waves.
+25. When an agent finds the plan wrong: if Toyesh is there, it stops and reports. If the run is unattended, it fixes the plan, logs the change here as "made by the agent, needs Toyesh's review", and goes on. The only hard stop is pasting the real keys.
+26. Task 8 splits in two. Before the PR: the doctor lines, the docs, and a local run with the real keys. After the merge: the keys on staging, a check, then production.
+27. Task 6 (no typing downloads) stays in the same PR. The PR is merged only when the keys exist and the local run is green.
+28. Toyesh makes all the keys. The App Store Connect key gets the Sales role only; if step 4b needs more access, a second key is made then.
+29. The branch has `main` up to f9755ed (13 Nov). ffmpeg is installed on the Mac, so the full test suite runs (887 pass, 0 fail).
+
 ## What PostHog holds for FeedMe (read 4 Nov 2026)
 - Project "Default project" (EU), events from `posthog-ios`, `posthog-android` and `web`.
 - `Application Installed` (first open after install): iOS only, 99 people in September, 101 in October, 1 from 1 to 4 November.
@@ -51,7 +60,7 @@ Owner: Toyesh. Status: plan updated for main's measuring loop (9 Nov 2026); the 
 
 ## Open questions
 - Step 4b (downloads per campaign link from the API): Apple's Analytics Reports may need a key with more access than the Sales key of steps 1–3. Check this when 4b starts. Until then the weekly CSV stays.
-- Who on the FeedMe side can make an App Store Connect API key (Admin or Account Holder of the FeedMe team)?
+- The local run: keys pasted on the local `/connections` page (not a terminal helper)? A fresh, empty database? Run from the session that made decisions 23–28? (Proposed 13 Nov; not answered yet.)
 
 ## Later: other clients
 To count downloads, Vetto needs read access to each client's App Store Connect (a user with the Sales role, or an API key for Sales and Trends reports). It goes on the client onboarding list.
