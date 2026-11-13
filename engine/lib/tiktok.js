@@ -119,7 +119,7 @@ export async function exchangeCode(code, { userId = null } = {}) {
   return accountById(id);
 }
 
-async function accessToken(which) {
+export async function accessToken(which) {
   const a = resolve(which);
   if (a.mode === 'demo') return 'demo';
   const now = Math.floor(Date.now() / 1000);

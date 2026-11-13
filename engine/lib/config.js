@@ -8,6 +8,13 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const envFile = process.env.ENGINE_ENV_FILE || path.join(ROOT, '.env');
 if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
+// The Login Kit scopes asked at sign-in. user.info.stats (followers) is asked only with TIKTOK_REQUEST_STATS=1, once the app
+// is approved for it: an unapproved scope can make every sign-in fail. TIKTOK_SCOPES, when set, is used as it is.
+export function tiktokScopes(e) {
+  const base = (e.TIKTOK_SCOPES || 'user.info.basic,video.list,video.upload').replace(/\s/g, '');
+  return e.TIKTOK_REQUEST_STATS === '1' && !e.TIKTOK_SCOPES && !base.includes('user.info.stats') ? base.replace('user.info.basic', 'user.info.basic,user.info.stats') : base;
+}
+
 export const DATA_DIR = path.resolve(process.env.ENGINE_DATA_DIR || path.join(ROOT, 'data'));
 export const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -37,7 +44,7 @@ export const config = {
   tiktok: {
     clientKey: env.TIKTOK_CLIENT_KEY || '',
     clientSecret: env.TIKTOK_CLIENT_SECRET || '',
-    scopes: (env.TIKTOK_SCOPES || 'user.info.basic,video.list,video.upload').replace(/\s/g, ''),
+    scopes: tiktokScopes(env),
   },
   // TikTok for Business (business-api.tiktok.com): one developer app for the ad accounts and the TikTok accounts that
   // brands connect (lib/connections.js). Not the Login Kit app above.
