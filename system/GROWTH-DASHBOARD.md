@@ -64,6 +64,9 @@ Owner: Toyesh. Status: pivoted on 13 Nov 2026 to a TikTok statistics dashboard (
 42. The target is views per month, per brand. Vetto's users set and change it on the dashboard page; it is stored per brand, never written in the code. With no target set, the page asks for one.
 43. The build starts now, against demo data (the engine's demo mode), without waiting for TikTok's app reviews, the keys or the Business-account switch.
 44. The code is brand-generic. FeedMe is only the first brand: no brand name, account handle, ad account or Business Center id in the code; everything is read per `brand_id`.
+45. Version 1 does not need Business accounts. Organic numbers come from the Display API the engine already uses; an account that is a Business account and connected gets the richer Business API numbers. What a source cannot give shows as "needs a Business account", not 0.
+46. Price, looked up 13 Nov 2026: switching an account to Business and using Business Center cost nothing; TikTok's own help pages state no fee for the API for Business, and third-party guides say only ad spend is paid. Not confirmed in TikTok's developer terms.
+47. The plan was rewritten for the pivot (Tasks 1-8, waves 1-3). The build runs on its own branch cut from this one, and ends in one PR into `main`.
 
 ## What PostHog holds for FeedMe (read 4 Nov 2026)
 - Project "Default project" (EU), events from `posthog-ios`, `posthog-android` and `web`.
