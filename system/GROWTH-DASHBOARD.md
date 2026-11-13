@@ -68,13 +68,13 @@ Owner: Toyesh. Status: pivoted on 13 Nov 2026 to a TikTok statistics dashboard (
 46. Price, looked up 13 Nov 2026: switching an account to Business and using Business Center cost nothing; TikTok's own help pages state no fee for the API for Business, and third-party guides say only ad spend is paid. Not confirmed in TikTok's developer terms.
 47. The plan was rewritten for the pivot (Tasks 1-8, waves 1-3). The build runs on its own branch cut from this one, and ends in one PR into `main`.
 
-## Decisions made by the agent, needs Toyesh's review (13 Nov 2026)
-Made during the build, without Toyesh. Each one changes or delays a decision above.
+## Decisions made by the agent, needs Dumitru's review (13 Nov 2026)
+Made during the build, without Toyesh. Each one changes or delays a decision above. Toyesh handed the review to Dumitru, who reviews them with the PR before he merges it.
 48. The `user.info.stats` scope is asked only when `TIKTOK_REQUEST_STATS=1` is set (and `TIKTOK_SCOPES` is not). Default off. An unapproved scope can make every sign-in fail on production. So followers stay `null` until the app is approved, the flag is set, and each account signs in again. **This delays decision 39.**
 49. Demo paid rows are written with source `demo`. The old Paid page (`lib/paid.js`: `ads()`, `hasData()`, `plan()`) leaves them out. Demo ad ids include the brand id.
 50. Demo rows are used per kind of data, and only when the brand has no real row of that kind. A brand that moves to real data never keeps demo numbers.
 51. A post is scored only from a snapshot within 24 h of its 48 h mark. Otherwise it has no 48 h value and no score.
-52. Boosted posts get no score. **Toyesh to confirm** (the other choice: score them with their paid views removed).
+52. Boosted posts get no score. **Dumitru to confirm** (the other choice: score them with their paid views removed).
 53. On the Display API, `format` is `video` unless the source says photo or carousel. The API gives no format. On Display-only accounts the medians per format are one group.
 54. The build branches of the second wave were squash-merged, one commit per task. A committed `node_modules` link was in two of them. The commit history is less fine.
 
