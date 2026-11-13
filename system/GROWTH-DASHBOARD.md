@@ -50,6 +50,11 @@ Owner: Toyesh. Status: pivoted on 13 Nov 2026 to a TikTok statistics dashboard (
 28. Toyesh makes all the keys. The App Store Connect key gets the Sales role only; if step 4b needs more access, a second key is made then.
 29. The branch has `main` up to f9755ed (13 Nov). ffmpeg is installed on the Mac, so the full test suite runs (887 pass, 0 fail).
 30. Pivot: the work moves away from FeedMe in particular. What matters is a dashboard of the TikTok statistics, as part of the main app. App Store, PostHog and install attribution are out of scope for now. Which earlier decisions still hold is being reviewed; the plan is rewritten before any build starts.
+31. The dashboard answers one question: "How is our TikTok content performing, and which pieces should we make more of or stop?" It is for the content team and for Dumitru and Alina. Account growth shows as a trend on the same page.
+32. It covers every brand Vetto runs content for, with the brand switch of decision 8. FeedMe is brand 1 like any other.
+33. Paid TikTok is in version 1, next to organic, as separate lines (decision 4). How the paid numbers get in is still open.
+34. No installs on this dashboard: no App Store line, no downloads target. Nothing that exists today (Signal's downloads form, the per-link CSV) is removed.
+35. The plan `docs/superpowers/plans/2026-11-04-growth-dashboard.md` is rewritten in place. Tasks that drop out are kept as a short list marked "dropped by decision 30".
 
 ## What PostHog holds for FeedMe (read 4 Nov 2026)
 - Project "Default project" (EU), events from `posthog-ios`, `posthog-android` and `web`.
