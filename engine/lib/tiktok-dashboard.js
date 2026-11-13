@@ -1,17 +1,20 @@
 // The numbers of the TikTok dashboard (/tiktok, routes/tiktok.js): pure functions that turn the stored rows of
 // lib/tiktok-store.js (videos, a snapshot per pull, account days, the target), lib/paid.js (paid_ad_days) and
 // lib/connections.js into what the page draws, plus one thin load() that reads a brand's rows and calls build().
-// - Every day is a UTC day ('YYYY-MM-DD'). A window ends today: '7d' is today and the 6 days before, '28d' likewise,
-//   'all' starts on the first day with data. Tiles also give the previous period of the same length ('all' has none).
+// - Every day is a UTC day ('YYYY-MM-DD'), except the target's month and today, which are the brand's (brands.timezone).
+//   A window ends today: '7d' is today and the 6 days before, '28d' likewise, 'all' starts on the first day with data. Tiles also give the previous period of the same length ('all' has none).
 // - Unknown is null, never 0: a metric the source does not give (Display API accounts have no reach, saves, watch time)
 //   stays null in tiles, series and posts, and a sum over nothing is null.
 // - Views per day come from the differences between a video's consecutive snapshots (they hold lifetime totals). A
 //   difference below 0 (TikTok corrected its count down) counts as 0 and the day is flagged. A video's first snapshot
-//   counts from 0 only when the video was posted at or after the brand's first pull; otherwise it is the starting point.
+//   counts from 0 only when the video was posted at or after its account's first pull; otherwise it is the starting
+//   point. A video pulled by both the Business and the Display API is read from its Business snapshots only.
+// - Demo and real rows never add up: for each kind (video snapshots, account days, paid days), demo rows are used only
+//   while the brand has no real row of that kind, and `demo` says whether any demo row was used.
 // - A post's score is its views at 48 h (the snapshot nearest the 48 h mark, not the latest) over the exponentially
 //   weighted median of the 48 h views of the same account's earlier posts of the same format (weight halves every 20
 //   posts back). Boosted posts (the post of a paid ad) are labelled 'boosted' and never enter a median.
-import { all } from './db.js';
+import { all, one } from './db.js';
 import { listConnections } from './connections.js';
 import { getTarget } from './tiktok-store.js';
 
@@ -85,10 +88,17 @@ function byVideo(snapshots) {
 
 // What each pull added to `field`, as [{ video_id, day, value, corrected }]: value is the difference with the video's
 // previous known value (0 when TikTok corrected down: corrected true). A snapshot with the field unknown is skipped.
-// The first known value counts from 0 only for a video posted at or after the brand's first pull.
+// The first known value counts from 0 only for a video posted at or after its account's first pull (the earliest
+// snapshot of any video of the same account_ref): an account connected later brings its back catalogue as a starting
+// point, not as views gained on the day it connected.
 export function gains(videos, snapshots, field) {
   const grouped = byVideo(snapshots);
-  const firstPull = Math.min(...[...grouped.values()].map(l => l[0].t));
+  const accountOf = new Map(videos.map(v => [String(v.video_id), String(v.account_ref ?? '')]));
+  const firstPull = new Map();
+  for (const [id, list] of grouped) {
+    const a = accountOf.get(id) ?? '';
+    firstPull.set(a, Math.min(firstPull.get(a) ?? Infinity, list[0].t));
+  }
   const posted = new Map(videos.map(v => [String(v.video_id), ms(v.created_at)]));
   const out = [];
   for (const [id, list] of grouped) {
@@ -98,7 +108,7 @@ export function gains(videos, snapshots, field) {
       if (x === null) continue;
       if (last === null) {
         const p = posted.get(id) ?? null;
-        if (p !== null && p >= firstPull) out.push({ video_id: id, day: dayOf(s.t), value: x, corrected: false });
+        if (p !== null && p >= firstPull.get(accountOf.get(id) ?? '')) out.push({ video_id: id, day: dayOf(s.t), value: x, corrected: false });
       } else {
         const d = x - last;
         out.push({ video_id: id, day: dayOf(s.t), value: Math.max(0, d), corrected: d < 0 });
@@ -293,40 +303,57 @@ export function postTable(videos, snapshots, win, now, { vettoOnly = false } = {
 // The paid numbers of a range from paid_ad_days rows (this brand's TikTok rows). The columns Task 3 adds (video_views,
 // video_watched_2s, video_watched_6s) are read when present; missing is null. Money is null when the rows mix currencies.
 function paidIn(rows, range) {
-  const empty = { spend: null, impressions: null, cpm: null, cost_per_1000_views: null, hook_rate: null, rate_6s: null };
+  const empty = { currency: null, spend: null, impressions: null, cpm: null, cost_per_1000_views: null, hook_rate: null, rate_6s: null };
   if (!range) return empty;
   const r = rows.filter(x => inRange(String(x.day), range));
   if (!r.length) return empty;
-  const mixed = new Set(r.map(x => x.currency).filter(Boolean)).size > 1;
+  const currencies = [...new Set(r.map(x => x.currency).filter(Boolean))];
+  const mixed = currencies.length > 1;
   const spend = mixed ? null : sum(r.map(x => num(x.spend)));
   const impressions = sum(r.map(x => num(x.impressions)));
   const known = f => r.filter(x => num(x[f]) !== null);
   const withViews = known('video_views');
   const rateOf = f => { const k = known(f); return ratio(sum(k.map(x => num(x[f]))), sum(k.map(x => num(x.impressions)))); };
   return {
+    currency: mixed ? 'mixed' : currencies[0] ?? null,
     spend, impressions, cpm: ratio(spend, impressions, 1000),
     cost_per_1000_views: mixed ? null : ratio(sum(withViews.map(x => num(x.spend))), sum(withViews.map(x => num(x.video_views))), 1000),
     hook_rate: rateOf('video_watched_2s'), rate_6s: rateOf('video_watched_6s'),
   };
 }
 
-// The paid tiles: { currency, spend, impressions, cpm, cost_per_1000_views, hook_rate, rate_6s }, each but currency a
-// tile. currency: the one currency of the rows in both periods, 'mixed', or null.
+// The paid tiles: { currency, previous_currency, spend, impressions, cpm, cost_per_1000_views, hook_rate, rate_6s }, each
+// but the currencies a tile. currency: the window's one currency, 'mixed', or null. When the two periods' currencies
+// differ, the money tiles (spend, cpm, cost_per_1000_views) have no change: they are not comparable.
+const MONEY = ['spend', 'cpm', 'cost_per_1000_views'];
 export function paidTiles(rows, win) {
-  const now = paidIn(rows, win), before = paidIn(rows, win.previous);
-  const seen = rows.filter(x => inRange(String(x.day), win) || inRange(String(x.day), win.previous));
-  const currencies = [...new Set(seen.map(x => x.currency).filter(Boolean))];
-  return { currency: currencies.length > 1 ? 'mixed' : currencies[0] ?? null,
-    ...Object.fromEntries(Object.keys(now).map(k => [k, tile(now[k], before[k])])) };
+  const { currency, ...now } = paidIn(rows, win);
+  const { currency: previousCurrency, ...before } = paidIn(rows, win.previous);
+  const differ = Boolean(currency && previousCurrency && currency !== previousCurrency);
+  return { currency, previous_currency: previousCurrency,
+    ...Object.fromEntries(Object.keys(now).map(k => {
+      const t = tile(now[k], before[k]);
+      return [k, differ && MONEY.includes(k) ? { ...t, change: null } : t];
+    })) };
 }
 
 // ---------------------------------------------------------------- target
+// The day of a moment in a time zone (an IANA name such as 'Europe/Amsterdam'); UTC with none or an unknown one.
+export function localDay(now, timeZone = null) {
+  if (timeZone) {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms(now))); }
+    catch { /* an unknown zone: UTC */ }
+  }
+  return dayOf(ms(now));
+}
+
 // This month's views target and pace: { metric, month, target, so_far, remaining, days_left, per_day_needed, reached }.
-// days_left counts today (1 on the last day of the month). so_far is null with no views data this month, and then
-// remaining and per_day_needed are null too. null with no target.
-export function targetPace(target, viewGains, now) {
+// The month and today are the brand's (timeZone, from brands.timezone; UTC without one); the views are summed over UTC
+// days from the 1st to today. days_left counts today (1 on the last day of the month). so_far is null with no views
+// data this month, and then remaining and per_day_needed are null too. null with no target.
+export function targetPace(target, viewGains, now, timeZone = null) {
   if (num(target) === null) return null;
-  const today = dayOf(ms(now));
+  const today = localDay(now, timeZone);
   const month = today.slice(0, 7);
   const [y, m] = month.split('-').map(Number);
   const last = dayOf(Date.UTC(y, m, 0));
@@ -341,38 +368,64 @@ export function targetPace(target, viewGains, now) {
 // Each source with its health and last update: [{ kind, health, last_update, last_sync_at, error, demo, accounts? }].
 // The brand's TikTok for Business connections come with lib/connections.js's health; the Display API accounts are one
 // source, 'tiktok_display', whose health comes from the newest Display snapshot ('never', 'stale' after 36 h, else 'ok':
-// a failed Display pull is recorded nowhere, so it cannot say 'failing').
-export function sourceList(connections, { displayAccounts = 0, snapshots = [], now }) {
+// a failed Display pull is recorded nowhere, so it cannot say 'failing'). displayDemo: the Display accounts are demo
+// accounts (tiktok_accounts.mode 'demo'), whose snapshots have source 'demo'.
+export function sourceList(connections, { displayAccounts = 0, displayDemo = false, snapshots = [], now }) {
   const out = connections.map(c => ({ kind: c.kind, health: c.health, last_update: c.last_ok_at ?? null, last_sync_at: c.last_sync_at ?? null,
     error: c.last_error ?? null, demo: Boolean(c.config?.demo) }));
-  const display = snapshots.filter(s => s.source === 'display').map(s => ms(s.taken_at)).filter(t => t !== null);
-  if (displayAccounts || display.length) {
+  const kinds = displayDemo ? ['display', 'demo'] : ['display'];
+  const display = snapshots.filter(s => kinds.includes(s.source)).map(s => ms(s.taken_at)).filter(t => t !== null);
+  if (displayAccounts || snapshots.some(s => s.source === 'display')) {
     const last = display.length ? Math.max(...display) : null;
     out.push({ kind: 'tiktok_display', accounts: displayAccounts, health: last === null ? 'never' : ms(now) - last > STALE_MS ? 'stale' : 'ok',
-      last_update: last === null ? null : new Date(last).toISOString(), last_sync_at: null, error: null, demo: false });
+      last_update: last === null ? null : new Date(last).toISOString(), last_sync_at: null, error: null, demo: Boolean(displayDemo) });
   }
   return out;
 }
 
+// ---------------------------------------------------------------- demo or real
+// One kind of rows: the real ones (source other than 'demo') when there are any, else all of them (demo). { rows, demo }:
+// demo is true when demo rows are what is used.
+export function realOrDemo(rows) {
+  const real = rows.filter(r => r.source !== 'demo');
+  return real.length ? { rows: real, demo: false } : { rows, demo: rows.length > 0 };
+}
+
+// The snapshots to read: real or demo (realOrDemo), and for a video that has Business snapshots, those only (the
+// Display API counts the same video a little differently; mixing the two in one chain would count drops and re-gains).
+// Videos left with no snapshot because their demo snapshots were set aside are dropped too. { videos, snapshots, demo }.
+export function pickSnapshots(videos, snapshots) {
+  const { rows, demo } = realOrDemo(snapshots);
+  const business = new Set(rows.filter(s => s.source === 'business').map(s => String(s.video_id)));
+  const kept = rows.filter(s => s.source === 'business' || !business.has(String(s.video_id)));
+  const keptIds = new Set(kept.map(s => String(s.video_id)));
+  const setAside = new Set(snapshots.filter(s => s.source === 'demo' && !keptIds.has(String(s.video_id))).map(s => String(s.video_id)));
+  return { videos: videos.filter(v => !setAside.has(String(v.video_id))), snapshots: kept, demo };
+}
+
 // ---------------------------------------------------------------- everything
 // The whole page from rows: { window, demo, organic, daily, posts, paid, target, sources }.
-// input: { videos, snapshots, accountDays, paidRows, target, connections, displayAccounts, window, now, vettoOnly }.
-export function build({ videos = [], snapshots = [], accountDays = [], paidRows = [], target = null, connections = [],
-  displayAccounts = 0, window = DEFAULT_WINDOW, now = Date.now(), vettoOnly = false } = {}) {
+// input: { videos, snapshots, accountDays, paidRows, target, timeZone, connections, displayAccounts, displayDemo, window,
+// now, vettoOnly }. demo: some demo rows were used (each kind of rows is real or demo, never both: realOrDemo).
+export function build({ videos: allVideos = [], snapshots: allSnapshots = [], accountDays: allDays = [], paidRows: allPaid = [],
+  target = null, timeZone = null, connections = [], displayAccounts = 0, displayDemo = false, window = DEFAULT_WINDOW,
+  now = Date.now(), vettoOnly = false } = {}) {
+  const { videos, snapshots, demo: demoSnapshots } = pickSnapshots(allVideos, allSnapshots);
+  const { rows: accountDays, demo: demoDays } = realOrDemo(allDays);
+  const { rows: paidRows, demo: demoPaid } = realOrDemo(allPaid);
   const days = [...snapshots.map(s => ms(s.taken_at)).filter(t => t !== null).map(dayOf),
     ...accountDays.map(d => String(d.day)), ...paidRows.map(r => String(r.day))].sort();
   const win = windowOf(window, now, days[0] ?? null);
   const G = Object.fromEntries(['views', 'reach', 'likes', 'comments', 'shares', 'saves'].map(f => [f, gains(videos, snapshots, f)]));
-  const demo = snapshots.some(s => s.source === 'demo') || accountDays.some(d => d.source === 'demo')
-    || paidRows.some(r => r.source === 'demo') || connections.some(c => Boolean(c.config?.demo));
+  const demo = demoSnapshots || demoDays || demoPaid;
   return {
     window: win, demo,
     organic: organicTiles(G, accountDays, win),
     daily: dailySeries(G, accountDays, win),
     posts: postTable(videos, snapshots, win, now, { vettoOnly }),
     paid: paidTiles(paidRows, win),
-    target: targetPace(target, G.views, now),
-    sources: sourceList(connections, { displayAccounts, snapshots, now }),
+    target: targetPace(target, G.views, now, timeZone),
+    sources: sourceList(connections, { displayAccounts, displayDemo, snapshots: allSnapshots, now }),
   };
 }
 
@@ -381,14 +434,16 @@ export function build({ videos = [], snapshots = [], accountDays = [], paidRows 
 export function load(brandId, window = DEFAULT_WINDOW, now = Date.now(), { vettoOnly = false } = {}) {
   const b = Number(brandId);
   const at = ms(now);
+  const timeZone = one('SELECT timezone FROM brands WHERE id = ?', b)?.timezone || null;
+  const display = all('SELECT mode FROM tiktok_accounts WHERE brand_id = ? AND disconnected_at IS NULL', b);
   return build({
     videos: all('SELECT * FROM tiktok_videos WHERE brand_id = ?', b),
     snapshots: all('SELECT * FROM tiktok_video_snapshots WHERE brand_id = ? ORDER BY video_id, taken_at', b),
     accountDays: all('SELECT * FROM tiktok_account_days WHERE brand_id = ?', b),
     paidRows: all(`SELECT * FROM paid_ad_days WHERE brand_id = ? AND platform = 'tiktok'`, b),
-    target: getTarget(b, TARGET_METRIC, dayOf(at).slice(0, 7)),
+    target: getTarget(b, TARGET_METRIC, localDay(at, timeZone).slice(0, 7)), timeZone,
     connections: listConnections(b, at),
-    displayAccounts: all('SELECT id FROM tiktok_accounts WHERE brand_id = ? AND disconnected_at IS NULL', b).length,
+    displayAccounts: display.length, displayDemo: display.length > 0 && display.every(r => r.mode === 'demo'),
     window, now: at, vettoOnly,
   });
 }

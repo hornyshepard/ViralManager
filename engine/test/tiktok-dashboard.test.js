@@ -1,7 +1,7 @@
 // The TikTok dashboard's numbers (lib/tiktok-dashboard.js), from hand-made rows: the 48 h value is the snapshot nearest
 // 48 h, the per-format weighted median, the hit and miss thresholds, boosted posts kept out, unknown stays null, the
-// window edges, TikTok counting down, and the target pace. Then load() on a real database: brands apart, and the paid
-// columns Task 3 adds may be missing.
+// window edges, TikTok counting down, the target pace, the first pull per account, demo and real rows kept apart. Then
+// load() on a real database: brands apart, TikTok paid rows only.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -304,10 +304,123 @@ test('sources: each connection\'s health, the Display accounts as one source, an
   assert.equal(d.sourceList([], { displayAccounts: 1, now: NOW })[0].health, 'never');
   assert.deepEqual(d.sourceList([], { now: NOW }), []);
   assert.equal(d.build({ snapshots: [{ video_id: 'a', taken_at: iso(NOW), source: 'demo', views: 1 }], now: NOW }).demo, true);
-  assert.equal(d.build({ connections: [{ kind: 'tiktok_ads', health: 'ok', config: { demo: true } }], now: NOW }).demo, true);
+  // A demo connection with no rows yet shows no demo data.
+  assert.equal(d.build({ connections: [{ kind: 'tiktok_ads', health: 'ok', config: { demo: true } }], now: NOW }).demo, false);
+  // Demo Display accounts: their demo snapshots tell the Display source's health, and the source says demo.
+  const demoDisplay = d.sourceList([], { displayAccounts: 1, displayDemo: true, snapshots: [{ source: 'demo', taken_at: '2026-11-13T09:00:00Z' }], now: NOW });
+  assert.deepEqual(demoDisplay.map(s => [s.kind, s.health, s.demo]), [['tiktok_display', 'ok', true]]);
 });
 
-test('load reads one brand only, and works while paid_ad_days lacks the columns Task 3 adds', () => {
+test('an account connected later brings its back catalogue as a starting point, not as views gained (first pull per account)', () => {
+  const videos = [
+    { video_id: 'a1', account_ref: 'A', created_at: '2026-09-01T00:00:00Z' },
+    { video_id: 'b1', account_ref: 'B', created_at: '2026-10-20T00:00:00Z' },   // posted after A's first pull, before B connected
+    { video_id: 'b2', account_ref: 'B', created_at: '2026-11-12T12:00:00Z' },   // posted after B's first pull
+  ];
+  const snapshots = [
+    { video_id: 'a1', taken_at: '2026-10-01T00:00:00Z', source: 'display', views: 0 },
+    { video_id: 'a1', taken_at: '2026-11-12T00:00:00Z', source: 'display', views: 10 },
+    { video_id: 'b1', taken_at: '2026-11-12T00:00:00Z', source: 'display', views: 2000000 },
+    { video_id: 'b1', taken_at: '2026-11-13T00:00:00Z', source: 'display', views: 2000050 },
+    { video_id: 'b2', taken_at: '2026-11-13T00:00:00Z', source: 'display', views: 300 },
+  ];
+  const page = d.build({ videos, snapshots, target: 1000000, now: NOW });
+  assert.equal(page.organic.views.value, 10 + 50 + 300);
+  assert.equal(page.target.so_far, 360);
+  assert.equal(page.target.reached, false);
+});
+
+test('demo and real rows never add up: a real Display account next to a demo Business connection', () => {
+  const videos = [
+    { video_id: 'real', account_ref: 'open-1', created_at: '2026-10-01T00:00:00Z' },
+    { video_id: 'demo-1-1', account_ref: 'demo-business', created_at: '2026-11-08T12:00:00Z' },
+  ];
+  const snapshots = [
+    { video_id: 'real', taken_at: '2026-11-10T00:00:00Z', source: 'display', views: 100 },
+    { video_id: 'real', taken_at: '2026-11-11T00:00:00Z', source: 'display', views: 160 },
+    { video_id: 'demo-1-1', taken_at: '2026-11-10T12:00:00Z', source: 'demo', views: 5000 },
+    { video_id: 'demo-1-1', taken_at: '2026-11-13T00:00:00Z', source: 'demo', views: 9000 },
+  ];
+  const accountDays = [
+    { account_ref: 'open-1', day: '2026-11-08', source: 'display', followers: 500 },
+    { account_ref: 'open-1', day: '2026-11-12', source: 'display', followers: 520 },
+    { account_ref: 'demo-business', day: '2026-11-12', source: 'demo', followers_gained: 40, followers_lost: 5, profile_views: 99 },
+  ];
+  const page = d.build({ videos, snapshots, accountDays, now: NOW });
+  assert.equal(page.organic.views.value, 60);
+  assert.equal(page.organic.net_followers.value, 20);
+  assert.equal(page.organic.profile_views.value, null, 'no real profile views: unknown, not the demo 99');
+  assert.deepEqual(page.posts.map(p => p.video_id), []);   // 'real' was posted before the window
+  assert.deepEqual(d.build({ videos, snapshots, accountDays, window: 'all', now: NOW }).posts.map(p => p.video_id), ['real']);
+  assert.equal(page.demo, false);
+  // A kind with only demo rows is still shown, and then the page says demo.
+  const onlyDemoDays = d.build({ videos, snapshots, accountDays: accountDays.slice(2), now: NOW });
+  assert.equal(onlyDemoDays.organic.views.value, 60);
+  assert.equal(onlyDemoDays.organic.net_followers.value, 35);
+  assert.equal(onlyDemoDays.demo, true);
+});
+
+test('demo rows replaced by real ones: the old demo rows are left out and the page no longer says demo', () => {
+  const paidRows = [
+    { day: '2026-11-10', spend: 500, impressions: 90000, currency: 'EUR', source: 'demo' },
+    { day: '2026-11-11', spend: 10, impressions: 1000, currency: 'EUR', source: 'api' },
+  ];
+  const videos = [{ video_id: 'v', account_ref: 'acc', created_at: '2026-10-01T00:00:00Z' }];
+  const demoSnaps = [
+    { video_id: 'v', taken_at: '2026-11-08T00:00:00Z', source: 'demo', views: 0 },
+    { video_id: 'v', taken_at: '2026-11-09T00:00:00Z', source: 'demo', views: 7000 },
+  ];
+  const realSnaps = [
+    { video_id: 'v', taken_at: '2026-11-11T00:00:00Z', source: 'display', views: 40 },
+    { video_id: 'v', taken_at: '2026-11-12T00:00:00Z', source: 'display', views: 45 },
+  ];
+  const page = d.build({ videos, snapshots: [...demoSnaps, ...realSnaps], paidRows, now: NOW });
+  assert.equal(page.paid.spend.value, 10);
+  assert.equal(page.paid.impressions.value, 1000);
+  assert.equal(page.organic.views.value, 5, 'no drop from 7000 to 40, no demo gain');
+  assert.ok(page.daily.every(x => !x.views_corrected));
+  assert.equal(page.demo, false);
+  // Before the real rows came, the same demo rows were shown, and said so.
+  const before = d.build({ videos, snapshots: demoSnaps, paidRows: paidRows.slice(0, 1), now: NOW });
+  assert.equal(before.paid.spend.value, 500);
+  assert.equal(before.demo, true);
+});
+
+test('a video pulled by both APIs is read from its Business snapshots only', () => {
+  const videos = [{ video_id: 'v', account_ref: 'acc', created_at: '2026-10-01T00:00:00Z' }];
+  const snapshots = [
+    { video_id: 'v', taken_at: '2026-11-10T00:00:00Z', source: 'business', views: 100 },
+    { video_id: 'v', taken_at: '2026-11-10T00:00:01Z', source: 'display', views: 98 },
+    { video_id: 'v', taken_at: '2026-11-11T00:00:00Z', source: 'business', views: 110 },
+    { video_id: 'v', taken_at: '2026-11-11T00:00:01Z', source: 'display', views: 107 },
+  ];
+  const page = d.build({ videos, snapshots, now: NOW });
+  assert.equal(page.organic.views.value, 10);
+  assert.ok(page.daily.every(x => !x.views_corrected));
+});
+
+test('paid money has no change when the two periods are in different currencies', () => {
+  const t = d.paidTiles([
+    { day: '2026-11-01', spend: 10, impressions: 1000, currency: 'EUR' },
+    { day: '2026-11-10', spend: 20, impressions: 2000, currency: 'USD' },
+  ], win7);
+  assert.deepEqual([t.currency, t.previous_currency], ['USD', 'EUR']);
+  assert.deepEqual(t.spend, { value: 20, previous: 10, change: null });
+  assert.equal(t.cpm.change, null);
+  assert.equal(t.impressions.change, 1);
+});
+
+test('the target month is the brand\'s: late on the 30th in Amsterdam is already December', () => {
+  const lateNov = at('2026-11-30T23:30:00Z');
+  assert.equal(d.localDay(lateNov, 'Europe/Amsterdam'), '2026-12-01');
+  assert.equal(d.localDay(lateNov, null), '2026-11-30');
+  assert.equal(d.localDay(lateNov, 'Not/AZone'), '2026-11-30');
+  const pace = d.targetPace(3100, [], lateNov, 'Europe/Amsterdam');
+  assert.deepEqual([pace.month, pace.days_left], ['2026-12', 31]);
+  assert.deepEqual([d.targetPace(3100, [], lateNov).month, d.targetPace(3100, [], lateNov).days_left], ['2026-11', 1]);
+});
+
+test('load reads one brand only, and only its TikTok paid rows', () => {
   run(`INSERT INTO brands (slug, name) VALUES ('dash-two', 'Two')`);
   const B1 = 1, B2 = Number(one(`SELECT id FROM brands WHERE slug = 'dash-two'`).id);
   for (const [b, views] of [[B1, 100], [B2, 7777]]) {
@@ -333,5 +446,5 @@ test('load reads one brand only, and works while paid_ad_days lacks the columns 
   assert.equal(p2.paid.spend.value, null);
   assert.equal(p2.target.target, 50000);
   assert.deepEqual(p2.sources.map(s => [s.kind, s.health]), [['tiktok_ads', 'never'], ['tiktok_display', 'stale']]);
-  assert.equal(p2.demo, true);
+  assert.equal(p2.demo, false, 'a demo connection with no demo rows yet shows no demo data');
 });
