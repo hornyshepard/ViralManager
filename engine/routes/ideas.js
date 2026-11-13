@@ -106,7 +106,7 @@ function ideasPage(req, res) {
 }
 ideasRouter.get('/ideas', requireUser, ideasPage);
 // /ideas is the one address of the Ideas list (Dumitru, 2 Nov 2026, Q4); the old /units keeps working, query and all.
-ideasRouter.get('/units', (req, res) => res.redirect(301, `/ideas${req.originalUrl.slice('/units'.length)}`));
+ideasRouter.get('/units', (req, res) => res.redirect(301, `/ideas${req.url.slice('/units'.length)}`));
 
 // The older saves in one click, with Undo on the next page (lib/radar-archive.js: nothing is deleted).
 // Archiving them is one no for the batch (lib/taste.js), named by the first ones; Undo takes it back.

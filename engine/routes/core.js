@@ -421,7 +421,7 @@ core.post('/connect/test', requireUser, async (req, res) => {
 core.get('/auth/tiktok/start', requireUser, (req, res) => {
   if (modes.tiktok !== 'real') return res.redirect('/connect?err=The TikTok keys are missing from .env');
   const state = crypto.randomBytes(16).toString('hex');
-  setSession(req, res, { ...sessionCookie(req.session), oauthState: state });
+  setSession(req, res, { ...sessionCookie(req.session), oauthState: state, oauthBrand: req.brand?.id ?? null });
   res.redirect(tiktok.authorizeUrl(state));
 });
 

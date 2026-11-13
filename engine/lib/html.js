@@ -8,6 +8,7 @@ import { isOn as paidOn } from './paid.js';
 import * as taste from './taste.js';
 import { pageSpace, pageRoute, pageType, TYPES, TAB_OF, CUSTOMIZABLE } from './space-pages.js';
 import { status as vettoStatus } from './status.js';
+import { brandChoices, NOT_BRAND_SOURCE } from './brand-request.js';
 
 // The logo on the panel and drop pages: FeedMe's face as the app icon (public/feedme/app-icon.png; it is the logo, not
 // BLOB), unless a file is dropped in public/brand/ (logo.svg or logo.png). A drop page shows it only when ticked.
@@ -304,7 +305,7 @@ export const spaceBaseHead = ({ space, line = '', fact = '' }) => html`<section 
   <div class="r16-head-l"><span class="r16-label">vetto · ${SPACE_NAMES[space]}</span><h1 class="r16-title" data-alive="title">${SPACE_NAMES[space]}</h1></div>
   ${line || fact ? html`<p class="r16-line">${line ? html`<b>${line}</b>` : ''}${line && fact ? html`<br>` : ''}${fact}</p>` : ''}</section>`;
 
-function frameBar(f, user, { banner = [], path = '' } = {}) {
+function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
   const admin = user?.role === 'admin';
   const customize = CUSTOMIZABLE.has(f.type);
   const here = href => (path === href ? raw('aria-current="page"') : '');
@@ -320,13 +321,20 @@ function frameBar(f, user, { banner = [], path = '' } = {}) {
       <details class="menu r16-me"><summary class="r16-tb icon" id="r16-meb" aria-label="Your account: ${user.name}. Account, settings, log out" title="${user.name}: account, settings, log out">${icon('user')}</summary>
         <div class="menu-pop r16-me-pop" id="r16-me" role="menu">
           <p class="r16-me-who"><b>${user.name}</b><small>${admin ? 'Admin' : 'Member'}</small></p>
-          <p class="menu-h">Account</p>${ACCOUNT_LINKS.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
+          ${brandSwitch(user, brand)}<p class="menu-h">Account</p>${ACCOUNT_LINKS.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
           <p class="menu-h">Settings</p>${SETTINGS_LINKS(admin).map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
           <p class="menu-h">Vetto</p><a href="/?tour=1" data-tour-start>Take the tour</a>
           <form method="post" action="/logout"><button class="link">Log out</button></form>
           <form method="post" action="/logout/everywhere"><button class="link" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></details>
     </div></div></header>`;
 }
+// The brand switcher (D6): only for a person who can open more than one brand. Each brand opens on its own Hub.
+function brandSwitch(user, brand) {
+  const list = brandChoices(user);
+  if (list.length < 2) return '';
+  return html`<p class="menu-h">Brand</p>${list.map(b => html`<a href="/b/${b.slug}/" ${b.id === brand?.id ? raw('aria-current="true"') : ''}>${b.name}</a>`)}`;
+}
+
 export function tabs(list, path) {
   // A space's own tabs are in the top bar (round 16 frame, stage 0a): the page's copy of them is not drawn again.
   // Sub-tabs (a sprint and its lab, the two gates) still are.
@@ -502,6 +510,8 @@ ${auth ? raw(`<link rel="stylesheet" href="/static/signin.css?v=${ASSET_V}">
 ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css?v=${ASSET_V}">`) : ''}
 <link rel="icon" href="/static/brand/monogram.svg" type="image/svg+xml">
 <link rel="modulepreload" href="/static/vetto-fx.js?v=${ASSET_V}">
+${req.brandPrefix ? html`<meta name="vetto-brand" content="${req.brandPrefix}" data-skip="${NOT_BRAND_SOURCE}">
+<script src="/static/fx/brand-path.js?v=${ASSET_V}"></script>` : ''}
 <script>{const r=document.documentElement;r.classList.add('fx');
 /* A page change keeps the bar still (View Transitions, style.css). The bar is named only while a change runs (html.vt):
    a named element stops the glass under it from blurring the page. Set here, in the head, so it is in time for pagereveal. */
@@ -513,7 +523,7 @@ ${landing || start ? body : auth ? html`<div class="si" id="signin"><header clas
   <main class="si-side" id="main"><div class="si-card">${body}</div></main></div>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
 ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
-${user ? frameBar(f, user, { banner, path }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}
+${user ? frameBar(f, user, { banner, path, brand: req.brand }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}
 <main id="main" tabindex="-1">${body}</main>
 ${user ? vettoPill(vettoStatus()) : ''}
 ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , short]) => html`<a href="${href}" data-space="${id}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${icon(id)}<span>${short}</span></a>`)}</nav>
