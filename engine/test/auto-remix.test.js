@@ -86,8 +86,8 @@ async function saveViaForm(uid = 2) {
   return { id, msg: r.msg };
 }
 // An analysed save written straight to the table (the analysis is not what is tested), marked as new when asked.
-const analysed = (fields = {}) => Number(run(`INSERT INTO radar_items (url, platform, signal, author_name, analysis, analysis_status, status, saved_by, auto_remix, duplicate_of)
-  VALUES (?, 'tiktok', ?, 'Zgeginho', ?, 'done', ?, 2, ?, ?)`, url(), fields.signal || 'save', JSON.stringify(ANALYSIS), fields.status || 'analyzed', 'auto' in fields ? fields.auto : 1, fields.duplicate_of ?? null).lastInsertRowid);
+const analysed = (fields = {}) => Number(run(`INSERT INTO radar_items (brand_id, url, platform, signal, author_name, analysis, analysis_status, status, saved_by, auto_remix, duplicate_of)
+  VALUES (1, ?, 'tiktok', ?, 'Zgeginho', ?, 'done', ?, 2, ?, ?)`, url(), fields.signal || 'save', JSON.stringify(ANALYSIS), fields.status || 'analyzed', 'auto' in fields ? fields.auto : 1, fields.duplicate_of ?? null).lastInsertRowid);
 
 test('a new save gets its 3 remixes by itself once it is read, not a plan; the cost shows at the save', async () => {
   const before = calls.length;
@@ -212,7 +212,7 @@ test('the guards hold: no key, switched off, archived, adapted already, a study;
   await none(analysed({ status: 'archived' }), 'archived');
   await none(analysed({ signal: 'study' }), 'adapted already, or not ready');
   const chatted = analysed();
-  run(`INSERT INTO adapt_messages (radar_item_id, role, text) VALUES (?, 'user', 'our office lunch footage')`, chatted);
+  run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, text) VALUES (1, ?, 'user', 'our office lunch footage')`, chatted);
   await none(chatted, 'adapted already, or not ready');
   const planned = analysed();
   run('UPDATE radar_items SET analysis = ? WHERE id = ?', JSON.stringify({ ...ANALYSIS, adaptations: [{ ...PLAN, deep: true, source: 'chat' }] }), planned);

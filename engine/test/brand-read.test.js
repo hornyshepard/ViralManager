@@ -76,7 +76,7 @@ test('the text, read: the source leaves it for "From:", the persons become cards
 });
 
 test('the page: one group on screen, entries as text with Edit, persons as cards, From under the "i", no empty Yes or No', async () => {
-  const icp = ruleOf('ICP: who we talk to') || { id: Number(run(`INSERT INTO brand_rules (position, section, rule, status) VALUES (99, 'ICP: who we talk to', '', 'to confirm')`).lastInsertRowid) };
+  const icp = ruleOf('ICP: who we talk to') || { id: Number(run(`INSERT INTO brand_rules (brand_id, position, section, rule, status) VALUES (1, 99, 'ICP: who we talk to', '', 'to confirm')`).lastInsertRowid) };
   run('UPDATE brand_rules SET rule = ?, yes_example = ?, no_example = ? WHERE id = ?', ICP, '', '', icp.id);
   const voice = ruleOf('Voice');
   run('UPDATE brand_rules SET rule = ?, yes_example = ?, no_example = ? WHERE id = ?', VOICE, 'babe wth is michelin / just feed me plz, thanks',
@@ -138,7 +138,7 @@ test('a strength from its menu: one entry, a new version; nothing else changes',
 });
 
 test('Alina reads: no fields, no Edit, no menus; an empty entry stays out; Dumitru sees it', async () => {
-  const empty = Number(run(`INSERT INTO brand_rules (position, section, rule, status) VALUES (98, 'Code: sound', '', 'to fill')`).lastInsertRowid);
+  const empty = Number(run(`INSERT INTO brand_rules (brand_id, position, section, rule, status) VALUES (1, 98, 'Code: sound', '', 'to fill')`).lastInsertRowid);
   const alina = (await get('/brand?g=look', 2)).text;
   assert.doesNotMatch(alina, /<textarea|<select|bb-edit-btn|name="status"|Add a precedent/);
   assert.match(alina, /<span class="pill">(Experiment|Strong precedent|Open)<\/span>/);

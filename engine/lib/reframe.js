@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { UPLOAD_DIR } from './config.js';
 import { run, json } from './db.js';
+import { B } from './brand-context.js';
 import { html } from './html.js';
 import { bin } from './videopack.js';
 import * as production from './production.js';
@@ -77,7 +78,7 @@ export async function make(id, { mode = 'blur' } = {}) {
     const old = versionsOf(now);
     for (const o of old) delete record.videos[o.file];
     const outputs = [...json(now.outputs, []).filter(o => !old.some(x => x.file === o.file)), ...made];
-    run('UPDATE productions SET outputs = ?, qa = ? WHERE id = ?', JSON.stringify(outputs), JSON.stringify(record), p.id);
+    run('UPDATE productions SET outputs = ?, qa = ? WHERE id = ? AND brand_id = ?', JSON.stringify(outputs), JSON.stringify(record), p.id, B());
     for (const o of old) fs.rmSync(path.join(UPLOAD_DIR, path.basename(o.file)), { force: true });
     return made;
   } catch (e) {

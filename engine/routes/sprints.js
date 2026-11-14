@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, run, tx, json, today, addDays, CHANNELS, RUNGS, OUTCOMES } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, options, statusPill, statusLabel, pct, localTime, tabs, sprintTabs, signalTabs, nextBar, LEARN_TABS, notFound, copyField } from '../lib/html.js';
 import { sprintNext } from '../lib/next.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
@@ -41,7 +42,7 @@ export const upload = multer({
 const ASSET_KINDS = ['AI prototype', 'real footage', 'static', 'poster', 'merch mockup'];
 const back = (res, url, msg, bad = false) => res.redirect(`${url}${url.includes('?') ? '&' : '?'}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
 const num = v => (v === '' || v === undefined || v === null || Number.isNaN(Number(v)) ? null : Number(v));
-const getSprint = id => one('SELECT * FROM sprints WHERE id = ?', Number(id));
+const getSprint = id => one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', Number(id), B());
 
 // Slip-box tags on a concept (creative/4-create). Hook tests are Claude's self-assessment: hidden until Gate 1, like the pre-score.
 const tagLine = c => [c.angle_type, c.hook_type && `${c.hook_type} hook`, c.awareness_stage].filter(Boolean).join(' · ');
@@ -65,8 +66,8 @@ const linkText = x => [x.message_link, json(x.rules_used, []).length && `leans o
 
 // ---------------------------------------------------------------- list & create
 sprints.get('/sprints', requireUser, (req, res) => {
-  const list = all(`SELECT s.*, (SELECT COUNT(*) FROM concepts c WHERE c.sprint_id = s.id) AS nc,
-                    (SELECT COUNT(*) FROM variants v WHERE v.sprint_id = s.id) AS nv FROM sprints s ORDER BY s.id DESC`);
+  const list = all(`SELECT s.*, (SELECT COUNT(*) FROM concepts c WHERE c.sprint_id = s.id AND c.brand_id = s.brand_id) AS nc,
+                    (SELECT COUNT(*) FROM variants v WHERE v.sprint_id = s.id AND v.brand_id = s.brand_id) AS nv FROM sprints s WHERE s.brand_id = ? ORDER BY s.id DESC`, B());
   res.send(page(req, 'Sprints', html`
     ${flash(req)}
     ${pageHead({ title: 'Sprints', lead: 'A sprint tests one Core Message: ideas, two gates, a test, a decision.',
@@ -81,10 +82,10 @@ sprints.get('/sprints', requireUser, (req, res) => {
 });
 
 sprints.get('/sprints/new', requireUser, requireAdmin, (req, res) => {
-  const t = req.query.tension ? one('SELECT * FROM tensions WHERE id = ?', Number(req.query.tension)) : null;
+  const t = req.query.tension ? one('SELECT * FROM tensions WHERE id = ? AND brand_id = ?', Number(req.query.tension), B()) : null;
   // Start from a tension when there is one: pick it here instead of going back to the Radar.
-  const lastRun = one(`SELECT id FROM tension_runs WHERE status = 'done' ORDER BY id DESC LIMIT 1`);
-  const tensions = lastRun ? all('SELECT id, label, strength FROM tensions WHERE run_id = ? ORDER BY strength DESC', lastRun.id) : [];
+  const lastRun = one(`SELECT id FROM tension_runs WHERE brand_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1`, B());
+  const tensions = lastRun ? all('SELECT id, label, strength FROM tensions WHERE run_id = ? AND brand_id = ? ORDER BY strength DESC', lastRun.id, B()) : [];
   res.send(page(req, 'New sprint', html`
     ${pageHead({ back: ['/sprints', 'All sprints'], title: 'New sprint', lead: 'One Core Message to test. Start from a tension the Radar found, or write your own.' })}
     ${tensions.length ? html`<nav class="chips" aria-label="Start from a tension"><span class="small muted">Start from:</span>
@@ -110,13 +111,13 @@ sprints.post('/sprints', requireUser, requireAdmin, (req, res) => {
   const b = req.body;
   const angles = String(b.angles || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 6);
   const id = tx(() => {
-    const n = one('SELECT COALESCE(MAX(number), 0) + 1 AS n FROM sprints').n;
-    const r = run('INSERT INTO sprints (number, core_message, tension_id, hypothesis, angles, budget_cap) VALUES (?, ?, ?, ?, ?, ?)',
-      n, String(b.core_message).slice(0, 300), num(b.tension_id), String(b.hypothesis || '').slice(0, 2000),
+    const n = one('SELECT COALESCE(MAX(number), 0) + 1 AS n FROM sprints WHERE brand_id = ?', B()).n;
+    const r = run('INSERT INTO sprints (brand_id, number, core_message, tension_id, hypothesis, angles, budget_cap) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      B(), n, String(b.core_message).slice(0, 300), num(b.tension_id), String(b.hypothesis || '').slice(0, 2000),
       JSON.stringify(angles), Math.max(0, num(b.budget_cap) || 0));
     const sid = Number(r.lastInsertRowid);
-    run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung, decide_on)
-         VALUES (?, 1, 'share_rate', 0.2, 1000, ?, ?, ?)`, sid,
+    run(`INSERT INTO test_rules (brand_id, sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung, decide_on)
+         VALUES (?, ?, 1, 'share_rate', 0.2, 1000, ?, ?, ?)`, B(), sid,
       'If no variant clears the bar, we rewrite the hypothesis and stop spending on this Core Message.', RUNGS[1], addDays(7));
     return sid;
   });
@@ -129,12 +130,12 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
   const s = getSprint(req.params.id);
   if (!s) return res.status(404).send(notFound(req));
   const rules = currentRules(s.id);
-  const versions = one('SELECT COUNT(*) n FROM test_rules WHERE sprint_id = ?', s.id).n;
-  const concepts = all(`SELECT c.*, (SELECT score FROM gate_votes g WHERE g.concept_id = c.id AND g.gate = 1) AS g1 FROM concepts c WHERE sprint_id = ? ORDER BY c.id DESC`, s.id);
+  const versions = one('SELECT COUNT(*) n FROM test_rules WHERE sprint_id = ? AND brand_id = ?', s.id, B()).n;
+  const concepts = all(`SELECT c.*, (SELECT score FROM gate_votes g WHERE g.concept_id = c.id AND g.brand_id = c.brand_id AND g.gate = 1) AS g1 FROM concepts c WHERE sprint_id = ? AND c.brand_id = ? ORDER BY c.id DESC`, s.id, B());
   const admin = req.user.role === 'admin';
   const locked = Boolean(rules.locked_at);
   const pending = s.concepts_status === 'pending';
-  const lines = all('SELECT * FROM campaign_lines WHERE sprint_id = ? ORDER BY id DESC', s.id);
+  const lines = all('SELECT * FROM campaign_lines WHERE sprint_id = ? AND brand_id = ? ORDER BY id DESC', s.id, B());
   const linesPending = s.lines_status === 'pending';
   const sizes = (BASELINES[rules.primary_metric] || []).map(b => `${+(b * 100).toFixed(2)}% → ${requiredSample(b, rules.threshold_rel)?.toLocaleString('en') || '–'}`);
   res.send(page(req, `Sprint ${s.number}`, html`
@@ -242,12 +243,12 @@ sprints.post('/sprints/:id/rules', requireUser, requireAdmin, (req, res) => {
     Math.max(0.01, (num(b.threshold) || 20) / 100), Math.max(1, Math.round(num(b.min_sample) || cur.min_sample)),
     String(b.kill_rule || cur.kill_rule).slice(0, 400), RUNGS.includes(b.rung) ? b.rung : cur.rung, decideOn];
   if (cur.locked_at) {
-    run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung, decide_on)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, s.id, cur.version + 1, ...vals);
+    run(`INSERT INTO test_rules (brand_id, sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung, decide_on)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), s.id, cur.version + 1, ...vals);
     if (b.lock === '1') return lockRules(req, res, s);
     return back(res, `/sprints/${s.id}`, `New version (v${cur.version + 1}). Lock it for it to count.`);
   }
-  run('UPDATE test_rules SET primary_metric = ?, threshold_rel = ?, min_sample = ?, kill_rule = ?, rung = ?, decide_on = ? WHERE id = ?', ...vals, cur.id);
+  run('UPDATE test_rules SET primary_metric = ?, threshold_rel = ?, min_sample = ?, kill_rule = ?, rung = ?, decide_on = ? WHERE id = ? AND brand_id = ?', ...vals, cur.id, B());
   // "Save and lock" saves what is in the form first, so edits are never lost to a separate Lock button.
   if (b.lock === '1') return lockRules(req, res, s);
   back(res, `/sprints/${s.id}`, 'Rules saved');
@@ -257,8 +258,8 @@ function lockRules(req, res, s) {
   if (!s.hypothesis.trim()) return back(res, `/sprints/${s.id}`, 'Write the hypothesis before locking.', true);
   const cur = currentRules(s.id);
   if (!cur.decide_on || cur.decide_on < today()) return back(res, `/sprints/${s.id}`, 'Set a decision date (today or later) before locking.', true);
-  run(`UPDATE test_rules SET locked_at = datetime('now'), locked_by = ? WHERE id = ?`, req.user.id, cur.id);
-  run(`UPDATE sprints SET status = 'live' WHERE id = ? AND status = 'draft'`, s.id);
+  run(`UPDATE test_rules SET locked_at = datetime('now'), locked_by = ? WHERE id = ? AND brand_id = ?`, req.user.id, cur.id, B());
+  run(`UPDATE sprints SET status = 'live' WHERE id = ? AND brand_id = ? AND status = 'draft'`, s.id, B());
   back(res, `/sprints/${s.id}`, `Rules v${cur.version} are locked. Next: generate the concepts.`);
 }
 
@@ -267,7 +268,7 @@ sprints.post('/sprints/:id/lock', requireUser, requireAdmin, (req, res) => lockR
 sprints.post('/sprints/:id/generate', requireUser, (req, res) => {
   const s = getSprint(req.params.id);
   if (s.concepts_status !== 'pending') {
-    run(`UPDATE sprints SET concepts_status = 'pending' WHERE id = ?`, s.id);
+    run(`UPDATE sprints SET concepts_status = 'pending' WHERE id = ? AND brand_id = ?`, s.id, B());
     jobs.spawn(jobs.concepts(s.id));
   }
   res.redirect(`/sprints/${s.id}`);
@@ -277,7 +278,7 @@ sprints.post('/sprints/:id/lines', requireUser, (req, res) => {
   const s = getSprint(req.params.id);
   if (!s) return res.status(404).send(notFound(req));
   if (s.lines_status !== 'pending') {
-    run(`UPDATE sprints SET lines_status = 'pending' WHERE id = ?`, s.id);
+    run(`UPDATE sprints SET lines_status = 'pending' WHERE id = ? AND brand_id = ?`, s.id, B());
     jobs.spawn(jobs.lines(s.id));
   }
   res.redirect(`/sprints/${s.id}`);
@@ -287,22 +288,22 @@ sprints.post('/sprints/:id/concepts', requireUser, (req, res) => {
   const s = getSprint(req.params.id);
   const b = req.body;
   if (!String(b.hook || '').trim()) return back(res, `/sprints/${s.id}`, 'The hook is required', true);
-  run(`INSERT INTO concepts (sprint_id, angle, hook, mechanism, format, source, brand_version)
-       VALUES (?, ?, ?, ?, ?, 'manual', (SELECT MAX(id) FROM brand_versions))`,
-    s.id, String(b.angle || '').slice(0, 200), String(b.hook).slice(0, 400), String(b.mechanism || '').slice(0, 300), String(b.format || '').slice(0, 120));
+  run(`INSERT INTO concepts (brand_id, sprint_id, angle, hook, mechanism, format, source, brand_version)
+       VALUES (?, ?, ?, ?, ?, ?, 'manual', (SELECT MAX(id) FROM brand_versions WHERE brand_id = ?))`,
+    B(), s.id, String(b.angle || '').slice(0, 200), String(b.hook).slice(0, 400), String(b.mechanism || '').slice(0, 300), String(b.format || '').slice(0, 120), B());
   back(res, `/sprints/${s.id}`, 'Concept added. It goes through Gate 1 like any other.');
 });
 
 // ---------------------------------------------------------------- concept
 sprints.get('/concepts/:id', requireUser, (req, res) => {
-  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!c) return res.status(404).send(notFound(req));
   const s = getSprint(c.sprint_id);
   const rules = currentRules(s.id);
   const votes = all(`SELECT g.*, u.name, p.first_name FROM gate_votes g LEFT JOIN users u ON u.id = g.user_id
-                     LEFT JOIN panel_members p ON p.id = g.panel_member_id WHERE concept_id = ? ORDER BY gate, g.id`, c.id);
-  const assets = all('SELECT * FROM assets WHERE concept_id = ? ORDER BY id DESC', c.id);
-  const variants = all('SELECT * FROM variants WHERE concept_id = ? ORDER BY id', c.id);
+                     LEFT JOIN panel_members p ON p.id = g.panel_member_id AND p.brand_id = g.brand_id WHERE concept_id = ? AND g.brand_id = ? ORDER BY gate, g.id`, c.id, B());
+  const assets = all('SELECT * FROM assets WHERE concept_id = ? AND brand_id = ? ORDER BY id DESC', c.id, B());
+  const variants = all('SELECT * FROM variants WHERE concept_id = ? AND brand_id = ? ORDER BY id', c.id, B());
   const radar = json(c.radar_item_ids, []);
   const canTest = ['panel_ok', 'testing'].includes(c.status);
   const sc = json(c.script, null);
@@ -411,11 +412,11 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
 });
 
 sprints.post('/concepts/:id/script', requireUser, (req, res) => {
-  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!c) return res.status(404).send(notFound(req));
   if (!canScript(c)) return back(res, `/concepts/${c.id}`, 'A script is written once the concept passes Gate 1.', true);
   if (c.script_status !== 'pending') {
-    run(`UPDATE concepts SET script_status = 'pending' WHERE id = ?`, c.id);
+    run(`UPDATE concepts SET script_status = 'pending' WHERE id = ? AND brand_id = ?`, c.id, B());
     jobs.spawn(jobs.script(c.id, num(req.body.duration)));
   }
   res.redirect(`/concepts/${c.id}`);
@@ -437,12 +438,12 @@ sprints.post('/concepts/:id/produce', requireUser, (req, res) => {
 // It takes a few seconds, so the page waits.
 const moreRoutes = (path, table, to) => {
   sprints.post(`${path}/:id/more-feedme`, requireUser, async (req, res) => {
-    const row = one(`SELECT * FROM ${table} WHERE id = ?`, Number(req.params.id));
+    const row = one(`SELECT * FROM ${table} WHERE id = ? AND brand_id = ?`, Number(req.params.id), B());
     if (!row) return res.status(404).send('Not found');
     try { await jobs.moreFeedMe(table, row.id); back(res, to(row), 'A more FeedMe version is in. Undo brings the original back.'); } catch (e) { back(res, to(row), e.message, true); }
   });
   sprints.post(`${path}/:id/more-feedme/undo`, requireUser, (req, res) => {
-    const row = one(`SELECT * FROM ${table} WHERE id = ?`, Number(req.params.id));
+    const row = one(`SELECT * FROM ${table} WHERE id = ? AND brand_id = ?`, Number(req.params.id), B());
     if (!row) return res.status(404).send('Not found');
     try { jobs.undoFeedMe(table, row.id); back(res, to(row), 'The original is back.'); } catch (e) { back(res, to(row), e.message, true); }
   });
@@ -455,14 +456,14 @@ const exportId = (s, c) => `fm-s${String(s.number).padStart(2, '0')}-c${c.id}`;
 // The script as one campaign.json item, in the shape of the old make_videos.py pipeline. Its button is gone (video_pipeline/
 // is not in the repository): "Make the video" above makes the video. The download stays for scripts that read the shape.
 sprints.get('/concepts/:id/campaign.json', requireUser, (req, res) => {
-  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   const sc = c && json(c.script, null);
   if (!sc) return res.status(404).send('No script yet');
   const s = getSprint(c.sprint_id);
   const firstRadar = json(c.radar_item_ids, [])[0];
   const item = {
     id: exportId(s, c), title: String(c.hook).split('\n')[0].slice(0, 80),
-    source_url: firstRadar ? one('SELECT url FROM radar_items WHERE id = ?', firstRadar)?.url || '' : '',
+    source_url: firstRadar ? one('SELECT url FROM radar_items WHERE id = ? AND brand_id = ?', firstRadar, B())?.url || '' : '',
     idea: c.hook, duration: sc.duration, seed: 100000 + c.id, prompt: sc.prompt, hook: sc.hook,
     beats: sc.beats, voice: sc.voice, caption: sc.caption, cta: sc.cta,
     provenance: { concept_id: c.id, framework: sc.framework, playbook_version: sc.playbook_version, brand_version: c.brand_version, tags: tagLine(c) },
@@ -473,7 +474,7 @@ sprints.get('/concepts/:id/campaign.json', requireUser, (req, res) => {
 // The shot list, for making the video shot by shot (Hypit): the lock, each shot
 // with the prompt the video model gets and the voice spoken over it, the on-screen beats and the end card.
 sprints.get('/concepts/:id/shots.json', requireUser, (req, res) => {
-  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   const sc = c && json(c.script, null);
   if (!sc?.locked) return res.status(404).send('No shot list yet: write the script again.');
   const s = getSprint(c.sprint_id);
@@ -491,52 +492,52 @@ sprints.get('/concepts/:id/shots.json', requireUser, (req, res) => {
 });
 
 sprints.post('/concepts/:id/assets', requireUser, upload.single('file'), (req, res) => {
-  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!req.file) return back(res, `/concepts/${c.id}`, 'File missing or type not accepted', true);
   const s = getSprint(c.sprint_id);
   const cost = Math.max(0, num(req.body.cost_eur) || 0);
-  const spent = one(`SELECT COALESCE(SUM(a.cost_eur), 0) AS e FROM assets a JOIN concepts k ON k.id = a.concept_id WHERE k.sprint_id = ?`, s.id).e;
+  const spent = one(`SELECT COALESCE(SUM(a.cost_eur), 0) AS e FROM assets a JOIN concepts k ON k.id = a.concept_id AND k.brand_id = a.brand_id WHERE k.sprint_id = ? AND a.brand_id = ?`, s.id, B()).e;
   if (s.budget_cap > 0 && spent + cost > s.budget_cap) {
     fs.rmSync(req.file.path, { force: true });
     return back(res, `/concepts/${c.id}`, `Over the sprint budget (€${spent} of €${s.budget_cap} already spent).`, true);
   }
-  run(`INSERT INTO assets (concept_id, kind, filename, original_name, mime, size, is_ai, provider, cost_eur)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.id, ASSET_KINDS.includes(req.body.kind) ? req.body.kind : 'static', req.file.filename,
+  run(`INSERT INTO assets (brand_id, concept_id, kind, filename, original_name, mime, size, is_ai, provider, cost_eur)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), c.id, ASSET_KINDS.includes(req.body.kind) ? req.body.kind : 'static', req.file.filename,
     String(req.file.originalname).slice(0, 200), req.file.mimetype, req.file.size, req.body.is_ai ? 1 : 0,
     String(req.body.provider || '').slice(0, 80), cost);
   back(res, `/concepts/${c.id}`, 'Asset uploaded');
 });
 
 sprints.post('/concepts/:id/variants', requireUser, (req, res) => {
-  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
-  const rules = one('SELECT * FROM test_rules WHERE sprint_id = ? AND locked_at IS NOT NULL ORDER BY version DESC LIMIT 1', c.sprint_id);
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
+  const rules = one('SELECT * FROM test_rules WHERE sprint_id = ? AND brand_id = ? AND locked_at IS NOT NULL ORDER BY version DESC LIMIT 1', c.sprint_id, B());
   if (!rules) return back(res, `/concepts/${c.id}`, 'Lock the rules first.', true);
   if (!['panel_ok', 'testing'].includes(c.status)) return back(res, `/concepts/${c.id}`, 'The concept has not passed the gates.', true);
-  const asset = num(req.body.asset_id) ? one('SELECT id FROM assets WHERE id = ? AND concept_id = ?', num(req.body.asset_id), c.id) : null;
+  const asset = num(req.body.asset_id) ? one('SELECT id FROM assets WHERE id = ? AND concept_id = ? AND brand_id = ?', num(req.body.asset_id), c.id, B()) : null;
   const r = tx(() => {
-    const ins = run(`INSERT INTO variants (sprint_id, concept_id, asset_id, channel, label, caption, rules_version) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      c.sprint_id, c.id, asset?.id || null, CHANNELS.includes(req.body.channel) ? req.body.channel : CHANNELS[0],
+    const ins = run(`INSERT INTO variants (brand_id, sprint_id, concept_id, asset_id, channel, label, caption, rules_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      B(), c.sprint_id, c.id, asset?.id || null, CHANNELS.includes(req.body.channel) ? req.body.channel : CHANNELS[0],
       String(req.body.label || `Variant ${c.id}`).slice(0, 80), String(req.body.caption || '').slice(0, 2200), rules.version);
-    run(`UPDATE concepts SET status = 'testing' WHERE id = ?`, c.id);
-    run(`UPDATE sprints SET status = 'live' WHERE id = ? AND status = 'draft'`, c.sprint_id);
+    run(`UPDATE concepts SET status = 'testing' WHERE id = ? AND brand_id = ?`, c.id, B());
+    run(`UPDATE sprints SET status = 'live' WHERE id = ? AND brand_id = ? AND status = 'draft'`, c.sprint_id, B());
     return Number(ins.lastInsertRowid);
   });
   res.redirect(`/variants/${r}?ok=Variant started`);
 });
 
 sprints.post('/concepts/:id/iterate', requireUser, (req, res) => {
-  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
-  run(`UPDATE sprints SET concepts_status = 'pending' WHERE id = ?`, c.sprint_id);
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
+  run(`UPDATE sprints SET concepts_status = 'pending' WHERE id = ? AND brand_id = ?`, c.sprint_id, B());
   jobs.spawn(jobs.concepts(c.sprint_id, { parentId: c.id, count: 5 }));
   res.redirect(`/sprints/${c.sprint_id}?ok=Claude is writing 5 more ideas like this one. They go through Gate 1 like any new concept.`);
 });
 
 // ---------------------------------------------------------------- variant = publish kit + metrics
 sprints.get('/variants/:id', requireUser, async (req, res) => {
-  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  const v = one('SELECT * FROM variants WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!v) return res.status(404).send(notFound(req));
-  const c = one('SELECT * FROM concepts WHERE id = ?', v.concept_id);
-  const a = v.asset_id ? one('SELECT * FROM assets WHERE id = ?', v.asset_id) : null;
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', v.concept_id, B());
+  const a = v.asset_id ? one('SELECT * FROM assets WHERE id = ? AND brand_id = ?', v.asset_id, B()) : null;
   const m = latestMetrics(v.id);
   const acct = tiktok.account();
   // The picker lists the latest posts of every connected account, the variant's own account first.
@@ -594,7 +595,7 @@ sprints.get('/variants/:id', requireUser, async (req, res) => {
       <p class="small muted">For a drop page, use the UTM <code>v${v.id}</code>: reservations count automatically as results here.</p>
     </section>
     ${(() => {
-      const assets = all('SELECT id, kind FROM assets WHERE concept_id = ? ORDER BY id DESC', c.id);
+      const assets = all('SELECT id, kind FROM assets WHERE concept_id = ? AND brand_id = ? ORDER BY id DESC', c.id, B());
       const posted = Boolean(v.publish_id || v.tiktok_video_id);
       return html`<details class="card"><summary>Change or remove this variant</summary>
         <form method="post" action="/variants/${v.id}/edit" class="grid-form">
@@ -611,30 +612,30 @@ sprints.get('/variants/:id', requireUser, async (req, res) => {
 });
 
 sprints.post('/variants/:id/edit', requireUser, (req, res) => {
-  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  const v = one('SELECT * FROM variants WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!v) return res.status(404).send(notFound(req));
-  const asset = num(req.body.asset_id) ? one('SELECT id FROM assets WHERE id = ? AND concept_id = ?', num(req.body.asset_id), v.concept_id) : null;
-  run('UPDATE variants SET label = ?, channel = ?, asset_id = ?, caption = ? WHERE id = ?', String(req.body.label || v.label).slice(0, 80),
-    CHANNELS.includes(req.body.channel) ? req.body.channel : v.channel, asset?.id || null, String(req.body.caption ?? v.caption).slice(0, 2200), v.id);
+  const asset = num(req.body.asset_id) ? one('SELECT id FROM assets WHERE id = ? AND concept_id = ? AND brand_id = ?', num(req.body.asset_id), v.concept_id, B()) : null;
+  run('UPDATE variants SET label = ?, channel = ?, asset_id = ?, caption = ? WHERE id = ? AND brand_id = ?', String(req.body.label || v.label).slice(0, 80),
+    CHANNELS.includes(req.body.channel) ? req.body.channel : v.channel, asset?.id || null, String(req.body.caption ?? v.caption).slice(0, 2200), v.id, B());
   back(res, `/variants/${v.id}`, 'Variant saved');
 });
 
 // Only a variant that never reached TikTok can be removed; its concept goes back to "passed the panel" when it has no other variant.
 sprints.post('/variants/:id/delete', requireUser, (req, res) => {
-  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  const v = one('SELECT * FROM variants WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!v) return res.status(404).send(notFound(req));
   if (v.publish_id || v.tiktok_video_id) return back(res, `/variants/${v.id}`, 'This variant is on TikTok, so it stays in the test.', true);
   tx(() => {
-    run('DELETE FROM metric_snapshots WHERE variant_id = ?', v.id);
-    run('DELETE FROM variants WHERE id = ?', v.id);
-    if (!one('SELECT id FROM variants WHERE concept_id = ?', v.concept_id)) run(`UPDATE concepts SET status = 'panel_ok' WHERE id = ? AND status = 'testing'`, v.concept_id);
+    run('DELETE FROM metric_snapshots WHERE variant_id = ? AND brand_id = ?', v.id, B());
+    run('DELETE FROM variants WHERE id = ? AND brand_id = ?', v.id, B());
+    if (!one('SELECT id FROM variants WHERE concept_id = ? AND brand_id = ?', v.concept_id, B())) run(`UPDATE concepts SET status = 'panel_ok' WHERE id = ? AND brand_id = ? AND status = 'testing'`, v.concept_id, B());
   });
   back(res, `/sprints/${v.sprint_id}/lab`, 'Variant removed from the test');
 });
 
 sprints.post('/variants/:id/publish', requireUser, async (req, res) => {
-  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
-  const a = v.asset_id ? one('SELECT * FROM assets WHERE id = ?', v.asset_id) : null;
+  const v = one('SELECT * FROM variants WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
+  const a = v.asset_id ? one('SELECT * FROM assets WHERE id = ? AND brand_id = ?', v.asset_id, B()) : null;
   if (!a?.mime?.startsWith('video/')) return back(res, `/variants/${v.id}`, 'A video asset is missing', true);
   // An asset uploaded as "Made with AI": the AI label tick is optional. Without it the draft still goes, with the
   // warning, and the send is recorded as an override (lib/ailabel.js).
@@ -643,36 +644,36 @@ sprints.post('/variants/:id/publish', requireUser, async (req, res) => {
   try {
     if (v.publish_id) return back(res, `/variants/${v.id}`, 'This variant is already in the TikTok drafts.', true);
     const account = accounts.chosen(Number(req.body?.account) || null, req.user.id);
-    const c = one('SELECT hook FROM concepts WHERE id = ?', v.concept_id);
+    const c = one('SELECT hook FROM concepts WHERE id = ? AND brand_id = ?', v.concept_id, B());
     const pid = await tiktok.uploadDraft(path.join(UPLOAD_DIR, a.filename), a.mime, c.hook, account);
     accounts.recordSend('variants', v.id, { publishId: pid, accountId: account.id, userId: req.user.id });
     if (ai) ailabel.record('variants', v.id, req.user.id, tick);
     const warning = ailabel.warning(ai, tick);
     back(res, `/variants/${v.id}`, `Sent to ${accounts.label(account)}. Check the notification in TikTok (inbox).${warning ? ` ${warning} Sent without the tick: recorded.` : ''}`);
   } catch (e) {
-    run('UPDATE variants SET publish_error = ? WHERE id = ?', e.message, v.id);
+    run('UPDATE variants SET publish_error = ? WHERE id = ? AND brand_id = ?', e.message, v.id, B());
     back(res, `/variants/${v.id}`, e.message, true);
   }
 });
 
 sprints.post('/variants/:id/status', requireUser, async (req, res) => {
-  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  const v = one('SELECT * FROM variants WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   try {
     const st = await accounts.statusOf('variants', v);
-    run('UPDATE variants SET publish_status = ?, publish_error = ? WHERE id = ?', st.status, st.fail_reason || null, v.id);
+    run('UPDATE variants SET publish_status = ?, publish_error = ? WHERE id = ? AND brand_id = ?', st.status, st.fail_reason || null, v.id, B());
     back(res, `/variants/${v.id}`, `Status: ${st.status}`);
   } catch (e) { back(res, `/variants/${v.id}`, e.message, true); }
 });
 
 sprints.post('/variants/:id/simulate', requireUser, (req, res) => {
-  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  const v = one('SELECT * FROM variants WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (tiktok.account()?.mode !== 'demo') return back(res, `/variants/${v.id}`, 'Demo mode only', true);
   tiktok.simulatePost(v.publish_id);
   back(res, `/variants/${v.id}`, 'Demo: the post is now on the account. Link it to the variant.');
 });
 
 sprints.post('/variants/:id/link', requireUser, async (req, res) => {
-  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  const v = one('SELECT * FROM variants WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   try {
     // "account id:video id" from the picker; a bare video id is looked for on every connected account.
     const [accountId, videoId] = String(req.body.video_id || '').includes(':') ? String(req.body.video_id).split(':') : [null, String(req.body.video_id || '')];
@@ -680,25 +681,25 @@ sprints.post('/variants/:id/link', requireUser, async (req, res) => {
     const found = await accounts.findPost(videoId, preferred);
     const vid = found.video;
     if (!vid) return back(res, `/variants/${v.id}`, 'That video is not on a connected TikTok account', true);
-    run('UPDATE variants SET tiktok_video_id = ?, tiktok_share_url = ?, tiktok_account_id = ? WHERE id = ?', vid.id, vid.share_url || null, found.account.id, v.id);
+    run('UPDATE variants SET tiktok_video_id = ?, tiktok_share_url = ?, tiktok_account_id = ? WHERE id = ? AND brand_id = ?', vid.id, vid.share_url || null, found.account.id, v.id, B());
     saveTikTokSnapshot(v.id, vid);
     back(res, `/variants/${v.id}`, 'Linked. The first metrics were pulled.');
   } catch (e) { back(res, `/variants/${v.id}`, e.message, true); }
 });
 
 function saveTikTokSnapshot(variantId, vid) {
-  run(`INSERT INTO metric_snapshots (variant_id, source, views, likes, comments, shares) VALUES (?, 'tiktok', ?, ?, ?, ?)`,
-    variantId, vid.view_count ?? null, vid.like_count ?? null, vid.comment_count ?? null, vid.share_count ?? null);
+  run(`INSERT INTO metric_snapshots (brand_id, variant_id, source, views, likes, comments, shares) VALUES (?, ?, 'tiktok', ?, ?, ?, ?)`,
+    B(), variantId, vid.view_count ?? null, vid.like_count ?? null, vid.comment_count ?? null, vid.share_count ?? null);
 }
 
 // Each variant's post is read with the token of the account it is on (lib/tiktok-accounts.js).
 export async function pullSprint(sprintId) {
-  const vs = all('SELECT id, tiktok_video_id, tiktok_account_id FROM variants WHERE sprint_id = ? AND tiktok_video_id IS NOT NULL', sprintId);
+  const vs = all('SELECT id, tiktok_video_id, tiktok_account_id FROM variants WHERE sprint_id = ? AND brand_id = ? AND tiktok_video_id IS NOT NULL', sprintId, B());
   return accounts.pullGrouped(vs, (v, vid) => saveTikTokSnapshot(v.id, vid));
 }
 
 sprints.post('/variants/:id/pull', requireUser, async (req, res) => {
-  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  const v = one('SELECT * FROM variants WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   try {
     const acct = v.tiktok_account_id ? accounts.accountOf(v) : tiktok.account();
     if (!acct) return back(res, `/variants/${v.id}`, `This post is on ${accounts.accountLine(v)}. Connect that account again to pull its metrics.`, true);
@@ -709,11 +710,11 @@ sprints.post('/variants/:id/pull', requireUser, async (req, res) => {
 });
 
 sprints.post('/variants/:id/metrics', requireUser, (req, res) => {
-  const v = one('SELECT * FROM variants WHERE id = ?', Number(req.params.id));
+  const v = one('SELECT * FROM variants WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   const f = ['impressions', 'views', 'views_2s', 'likes', 'comments', 'shares', 'saves', 'clicks', 'results', 'spend'];
   const vals = f.map(k => { const n = num(req.body[k]); return n === null ? null : Math.max(0, n); });
   if (vals.every(x => x === null)) return back(res, `/variants/${v.id}`, 'No field filled in', true);
-  run(`INSERT INTO metric_snapshots (variant_id, source, ${f.join(', ')}) VALUES (?, 'manual', ${f.map(() => '?').join(', ')})`, v.id, ...vals);
+  run(`INSERT INTO metric_snapshots (brand_id, variant_id, source, ${f.join(', ')}) VALUES (?, ?, 'manual', ${f.map(() => '?').join(', ')})`, B(), v.id, ...vals);
   back(res, `/variants/${v.id}`, 'Metrics saved');
 });
 
@@ -722,8 +723,8 @@ sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
   const s = getSprint(req.params.id);
   if (!s) return res.status(404).send(notFound(req));
   const ev = evaluateSprint(s.id);
-  const decisions = all('SELECT d.*, u.name, v.label FROM decisions d LEFT JOIN users u ON u.id = d.decided_by LEFT JOIN variants v ON v.id = d.variant_id WHERE d.sprint_id = ? ORDER BY d.id', s.id);
-  const spend = one(`SELECT COALESCE(SUM(a.cost_eur), 0) AS e FROM assets a JOIN concepts k ON k.id = a.concept_id WHERE k.sprint_id = ?`, s.id).e
+  const decisions = all('SELECT d.*, u.name, v.label FROM decisions d LEFT JOIN users u ON u.id = d.decided_by LEFT JOIN variants v ON v.id = d.variant_id AND v.brand_id = d.brand_id WHERE d.sprint_id = ? AND d.brand_id = ? ORDER BY d.id', s.id, B());
+  const spend = one(`SELECT COALESCE(SUM(a.cost_eur), 0) AS e FROM assets a JOIN concepts k ON k.id = a.concept_id AND k.brand_id = a.brand_id WHERE k.sprint_id = ? AND a.brand_id = ?`, s.id, B()).e
     + ev.rows.reduce((t, x) => t + (x.metrics.spend || 0), 0);
   const admin = req.user.role === 'admin';
   const verdictCls = { winner: 'ok', inconclusive: 'bad', insufficient: 'warn', baseline: 'warn' }[ev.status] || 'muted';
@@ -733,7 +734,7 @@ sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
     ${tabs(sprintTabs(s), req.path)}
     ${!ev.rows.length && !decisions.length ? (() => {
       // Nothing in test yet: say what comes first and link straight to it.
-      const ready = all(`SELECT id, hook FROM concepts WHERE sprint_id = ? AND status = 'panel_ok' ORDER BY id`, s.id);
+      const ready = all(`SELECT id, hook FROM concepts WHERE sprint_id = ? AND brand_id = ? AND status = 'panel_ok' ORDER BY id`, s.id, B());
       return html`<section class="card empty-lab"><h2>No variant in test yet</h2>${ready.length
         ? html`<p>These concepts passed both gates. Open one, upload its video and start a variant:</p><ul class="plain">${ready.map(c => html`<li><a href="/concepts/${c.id}">${c.hook}</a> →</li>`)}</ul>`
         : html`<p class="muted">A concept reaches the test after Gate 1 and the panel (Gate 2).</p><a class="button" href="/gates">Go to the gates</a>`}</section>`;
@@ -787,18 +788,18 @@ sprints.post('/sprints/:id/decide', requireUser, requireAdmin, (req, res) => {
   const s = getSprint(req.params.id);
   const outcome = OUTCOMES.includes(req.body.outcome) ? req.body.outcome : null;
   if (!outcome) return back(res, `/sprints/${s.id}/lab`, 'Choose a decision', true);
-  const v = num(req.body.variant_id) ? one('SELECT * FROM variants WHERE id = ? AND sprint_id = ?', num(req.body.variant_id), s.id) : null;
+  const v = num(req.body.variant_id) ? one('SELECT * FROM variants WHERE id = ? AND sprint_id = ? AND brand_id = ?', num(req.body.variant_id), s.id, B()) : null;
   if (outcome !== 'Kill' && !v) return back(res, `/sprints/${s.id}/lab`, 'Choose the variant you take forward', true);
   const ev = evaluateSprint(s.id);
   const early = Boolean(ev.provisional);
   if (early && outcome !== 'Kill' && !req.body.early) {
     return back(res, `/sprints/${s.id}/lab`, `The decision date is ${ev.decide_on}. To decide before it, tick "Decide before the decision date".`, true);
   }
-  run('INSERT INTO decisions (sprint_id, variant_id, outcome, evaluation, note, decided_by) VALUES (?, ?, ?, ?, ?, ?)',
-    s.id, v?.id || null, outcome, JSON.stringify({ status: ev.status, text: ev.text, early, decide_on: ev.decide_on }), String(req.body.note || '').slice(0, 500), req.user.id);
-  run(`UPDATE sprints SET status = 'review' WHERE id = ? AND status != 'closed'`, s.id);
+  run('INSERT INTO decisions (brand_id, sprint_id, variant_id, outcome, evaluation, note, decided_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    B(), s.id, v?.id || null, outcome, JSON.stringify({ status: ev.status, text: ev.text, early, decide_on: ev.decide_on }), String(req.body.note || '').slice(0, 500), req.user.id);
+  run(`UPDATE sprints SET status = 'review' WHERE id = ? AND brand_id = ? AND status != 'closed'`, s.id, B());
   if (outcome === 'Iterate ×5') {
-    run(`UPDATE sprints SET concepts_status = 'pending' WHERE id = ?`, s.id);
+    run(`UPDATE sprints SET concepts_status = 'pending' WHERE id = ? AND brand_id = ?`, s.id, B());
     jobs.spawn(jobs.concepts(s.id, { parentId: v.concept_id, count: 5 }));
     return back(res, `/sprints/${s.id}`, 'Decision saved. Claude is writing 5 more ideas like the winner; they go through Gate 1.');
   }
@@ -810,14 +811,14 @@ sprints.post('/sprints/:id/close', requireUser, requireAdmin, (req, res) => {
   const s = getSprint(req.params.id);
   const learning = String(req.body.learning || '').trim();
   if (!learning) return back(res, `/sprints/${s.id}/lab`, 'Write what you learned', true);
-  if (!one('SELECT id FROM decisions WHERE sprint_id = ?', s.id)) return back(res, `/sprints/${s.id}/lab`, 'Make a decision first', true);
-  run(`UPDATE sprints SET status = 'closed', learning = ?, closed_at = datetime('now') WHERE id = ?`, learning.slice(0, 1000), s.id);
+  if (!one('SELECT id FROM decisions WHERE sprint_id = ? AND brand_id = ?', s.id, B())) return back(res, `/sprints/${s.id}/lab`, 'Make a decision first', true);
+  run(`UPDATE sprints SET status = 'closed', learning = ?, closed_at = datetime('now') WHERE id = ? AND brand_id = ?`, learning.slice(0, 1000), s.id, B());
   back(res, `/learnings`, `Sprint ${s.number} is closed`);
 });
 
 // ---------------------------------------------------------------- learnings
 sprints.get('/learnings', requireUser, (req, res) => {
-  const list = all(`SELECT * FROM sprints WHERE status = 'closed' ORDER BY closed_at DESC`);
+  const list = all(`SELECT * FROM sprints WHERE brand_id = ? AND status = 'closed' ORDER BY closed_at DESC`, B());
   res.send(page(req, 'Learnings', html`
     ${flash(req)}
     ${pageHead({ title: 'Learnings', lead: 'What each closed sprint taught, and what works by tag. Claude learns your taste from this history.' })}
@@ -829,7 +830,7 @@ sprints.get('/learnings', requireUser, (req, res) => {
       : html`<p class="muted">No tagged variant has 500 views yet.</p>`}
     </section>
     ${list.map(s => {
-      const ds = all('SELECT d.*, v.label FROM decisions d LEFT JOIN variants v ON v.id = d.variant_id WHERE d.sprint_id = ?', s.id);
+      const ds = all('SELECT d.*, v.label FROM decisions d LEFT JOIN variants v ON v.id = d.variant_id AND v.brand_id = d.brand_id WHERE d.sprint_id = ? AND d.brand_id = ?', s.id, B());
       return html`<section class="card"><div class="card-head"><h2>Sprint ${s.number}</h2><span class="muted small">${localTime(s.closed_at)}</span></div>
         <p class="lead">"${s.core_message}"</p><p><b>Hypothesis:</b> ${s.hypothesis}</p>
         <p><b>Decisions:</b> ${ds.map(d => `${d.outcome}${d.label ? ` (${d.label})` : ''}`).join(' · ')}</p>
@@ -841,6 +842,6 @@ sprints.get('/learnings', requireUser, (req, res) => {
 // ---------------------------------------------------------------- uploaded files (logged-in only)
 sprints.get('/files/:name', requireUser, (req, res) => {
   const name = path.basename(req.params.name);
-  if (!one('SELECT id FROM assets WHERE filename = ?', name) && !one('SELECT id FROM drops WHERE image = ?', name)) return res.status(404).end();
+  if (!one('SELECT id FROM assets WHERE filename = ? AND brand_id = ?', name, B()) && !one('SELECT id FROM drops WHERE image = ? AND brand_id = ?', name, B())) return res.status(404).end();
   res.sendFile(name, { root: UPLOAD_DIR });
 });

@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS precedents (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, value TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
   strength TEXT NOT NULL DEFAULT 'experiment', source TEXT NOT NULL, set_by INTEGER, set_at TEXT,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), UNIQUE (brand_id, kind, value)
+  brand_id INTEGER NOT NULL REFERENCES brands(id), UNIQUE (brand_id, kind, value)
 );
 CREATE TABLE IF NOT EXISTS precedent_evidence (
   id INTEGER PRIMARY KEY, precedent_id INTEGER NOT NULL REFERENCES precedents(id), production_id INTEGER,

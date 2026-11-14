@@ -6,6 +6,7 @@
 // The made-up scene: a static, textured "street" with a little sensor noise; the original has a blue box (the dancer in
 // denim) moving across it; the "generated" video redraws the street (another hue, much more noise from frame to frame)
 // with a smaller pink box (our character) inside the blue one's place, so any blue left over is the original showing.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

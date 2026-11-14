@@ -2,6 +2,7 @@
 // proposed recipe per kind of piece, the ticks kept in the database, the review grid a person fills in (never the
 // platform), the retries against the repair protocol's two, the run manifest from data the engine already has, and the
 // reader for method/. Nothing here calls a model or pays.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -35,7 +36,7 @@ const shot = (n, extra = {}) => ({ start: n * 2, end: n * 2 + 2, action: `beat $
 const script = (shots, extra = {}) => JSON.stringify({ framework: 'setup-payoff', voice: [], shots: Array.from({ length: shots }, (_, i) => shot(i)), written_at: '2026-10-12T08:00:00.000Z', ...extra });
 const add = (cols) => {
   const keys = Object.keys(cols);
-  return Number(run(`INSERT INTO productions (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, ...keys.map(k => cols[k])).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (brand_id, ${keys.join(', ')}) VALUES (1, ${keys.map(() => '?').join(', ')})`, ...keys.map(k => cols[k])).lastInsertRowid);
 };
 const piece = id => one('SELECT * FROM productions WHERE id = ?', id);
 
@@ -240,7 +241,7 @@ test('the retries line sits at the estimate of a new try and warns after two, wi
 });
 
 test('the unit page shows each piece\'s recipe and progress', async () => {
-  const item = Number(run("INSERT INTO radar_items (url, platform, why, analysis, analysis_status) VALUES ('https://www.tiktok.com/@a/video/1', 'tiktok', 'w', ?, 'done')",
+  const item = Number(run("INSERT INTO radar_items (brand_id, url, platform, why, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@a/video/1', 'tiktok', 'w', ?, 'done')",
     JSON.stringify({ format_name: 'Test format', adaptations: [{ title: 'A' }] })).lastInsertRowid);
   const id = add({ kind: 'generate', status: 'draft', title: 'Unit piece', script: script(6), script_status: 'done', duration: 10, radar_item_id: item, adaptation: 0 });
   method.tickStep(id, 'P05', 1, true);

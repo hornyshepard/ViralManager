@@ -35,7 +35,7 @@ const post = async (url, form = {}) => (await fetch(base + url, { method: 'POST'
 const urlOf = () => `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`;
 async function save(day, author) {
   const url = urlOf();
-  const id = Number(run(`INSERT INTO radar_items (url, platform, territory, why, author_name, created_at) VALUES (?, 'tiktok', '3am hunger', 'late', ?, ?)`,
+  const id = Number(run(`INSERT INTO radar_items (brand_id, url, platform, territory, why, author_name, created_at) VALUES (1, ?, 'tiktok', '3am hunger', 'late', ?, ?)`,
     url, author, `${day} 10:00:00`).lastInsertRowid);
   await jobs.analyzeRadar(id);
   run('UPDATE radar_items SET author_name = ? WHERE id = ?', author, id);   // the demo analysis names the creator from the link
@@ -47,7 +47,7 @@ test('the old saves to adapt are listed by day; a save with a chat is adapted al
   old1 = await save('2026-09-28', 'old one');
   old2 = await save('2026-10-01', 'old two');
   chatted = await save('2026-09-29', 'with a chat');
-  run(`INSERT INTO adapt_messages (radar_item_id, role, text) VALUES (?, 'user', 'make it ours')`, chatted);
+  run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, text) VALUES (1, ?, 'user', 'make it ours')`, chatted);
   fresh = await save('2026-10-06', 'fresh');
   assert.deepEqual((await shelf.oldToAdapt({ until: '2026-10-01' })).map(i => i.id), [old1, old2]);
   assert.deepEqual(batch.adaptable().map(i => i.id).sort(), [old1, old2, fresh].sort());
@@ -97,7 +97,7 @@ test('the Archive button on a save, and saving an archived video again brings it
 });
 
 test('the script: --dry-run lists and changes nothing; --apply backs up, then archives; --restore-all brings them back', () => {
-  const script = (...a) => execFileSync(process.execPath, ['scripts/archive-old-saves.js', ...a],
+  const script = (...a) => execFileSync(process.execPath, ['scripts/archive-old-saves.js', '--brand', 'feedme', ...a],
     { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, ENGINE_DATA_DIR: dir }, encoding: 'utf8' });
   const dry = script('--dry-run');
   assert.match(dry, /2 saves to archive: analysed, nothing adapted \(no plan, no chat\), saved on or before 2026-10-01\./);

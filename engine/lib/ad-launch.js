@@ -11,6 +11,7 @@
 // authorized on the ad account (system/TIKTOK-ADS.md section 10). Without it the button is not shown. Staging never has
 // it (system/CLOUDFLARE.md, Secrets): only production spends.
 import { db, one, all, run, json } from './db.js';
+import { B } from './brand-context.js';
 import { API, ACCOUNT, build, requestIdOf } from './tiktok-ads.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS ad_launches (
@@ -57,16 +58,16 @@ function fill(value, ids) {
   return value;
 }
 
-export const get = id => { const r = one('SELECT * FROM ad_launches WHERE id = ?', Number(id)); return r ? parse(r) : null; };
-export const forUnit = unitId => all('SELECT * FROM ad_launches WHERE radar_item_id = ? ORDER BY id DESC', Number(unitId)).map(parse);
+export const get = id => { const r = one('SELECT * FROM ad_launches WHERE id = ? AND brand_id = ?', Number(id), B()); return r ? parse(r) : null; };
+export const forUnit = unitId => all('SELECT * FROM ad_launches WHERE radar_item_id = ? AND brand_id = ? ORDER BY id DESC', Number(unitId), B()).map(parse);
 const parse = r => ({ ...r, adgroup_ids: json(r.adgroup_ids, []), ad_ids: json(r.ad_ids, []), buttons: json(r.buttons, []), plan: json(r.plan, null), log: json(r.log, []) });
 const save = (id, fields) => {
   const k = Object.keys(fields);
-  run(`UPDATE ad_launches SET ${k.map(c => `${c} = ?`).join(', ')} WHERE id = ?`, ...k.map(c => (typeof fields[c] === 'object' && fields[c] !== null ? JSON.stringify(fields[c]) : fields[c])), id);
+  run(`UPDATE ad_launches SET ${k.map(c => c + ' = ?').join(', ')} WHERE id = ? AND brand_id = ?`, ...k.map(c => (typeof fields[c] === 'object' && fields[c] !== null ? JSON.stringify(fields[c]) : fields[c])), id, B());
 };
 
 // A CTA portfolio with these buttons, made before on this ad account, is used again.
-const keptPortfolio = (advertiser, buttons) => all(`SELECT portfolio_id, buttons FROM ad_launches WHERE advertiser_id = ? AND portfolio_id IS NOT NULL ORDER BY id DESC`, advertiser)
+const keptPortfolio = (advertiser, buttons) => all(`SELECT portfolio_id, buttons FROM ad_launches WHERE advertiser_id = ? AND brand_id = ? AND portfolio_id IS NOT NULL ORDER BY id DESC`, advertiser, B())
   .find(r => JSON.stringify(json(r.buttons, []).slice().sort()) === JSON.stringify(buttons.slice().sort()))?.portfolio_id || null;
 
 // CREATE everything paused. `opts` are build's (advertiserId, daily, days); `userId` is the admin who clicked.
@@ -77,12 +78,12 @@ export async function create(u, set, opts, userId) {
   if (plan.blockers.length) throw new Error(`The plan is blocked: ${plan.blockers.join(' ')}`);
   if (plan.identity === 'AUTH_CODE') throw new Error('Post codes are not sent from Vetto yet: use the accounts linked in the Business Center.');
   const advertiser = plan.requests[0].query.advertiser_id;
-  const open = one(`SELECT id FROM ad_launches WHERE plan_key = ? AND advertiser_id = ? AND status IN ('creating', 'paused', 'live', 'stopped')`, plan.key, advertiser);
+  const open = one(`SELECT id FROM ad_launches WHERE plan_key = ? AND advertiser_id = ? AND brand_id = ? AND status IN ('creating', 'paused', 'live', 'stopped')`, plan.key, advertiser, B());
   if (open) throw new Error('This plan was already sent: see it below.');
 
   const b = plan.budget;
-  const id = Number(run(`INSERT INTO ad_launches (radar_item_id, set_id, plan_key, advertiser_id, currency, daily, days, ceiling, plan, created_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, u.id, set?.id ?? null, plan.key, advertiser, b.currency, b.daily_per_ad_group, b.days, b.ceiling, JSON.stringify(plan), userId).lastInsertRowid);
+  const id = Number(run(`INSERT INTO ad_launches (brand_id, radar_item_id, set_id, plan_key, advertiser_id, currency, daily, days, ceiling, plan, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), u.id, set?.id ?? null, plan.key, advertiser, b.currency, b.daily_per_ad_group, b.days, b.ceiling, JSON.stringify(plan), userId).lastInsertRowid);
   const log = [];
   const step = async (r, ids) => {
     const payload = fill(r.body ?? r.query, ids);

@@ -71,14 +71,14 @@ test('first visit: the greeting, honest zeros, the chips into each space, no "Si
 test('second visit: "Since" the last one, and the real counts', async () => {
   // what the counts read: a save read and not planned, scripted units on a live batch (and one on a deleted batch, not
   // counted), a pending proposal, numbers for two posts
-  run(`INSERT INTO radar_items (url, author_name, title, analysis, analysis_status) VALUES ('https://www.tiktok.com/@a/video/1', 'polyphony_digital', 'a dinner video', '{"format_name":"Bigger-Than-Life Chart"}', 'done')`);
-  const live = Number(run(`INSERT INTO board_batches (account_id) VALUES (1)`).lastInsertRowid);
-  const gone = Number(run(`INSERT INTO board_batches (account_id, deleted_at) VALUES (1, CURRENT_TIMESTAMP)`).lastInsertRowid);
+  run(`INSERT INTO radar_items (brand_id, url, author_name, title, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@a/video/1', 'polyphony_digital', 'a dinner video', '{"format_name":"Bigger-Than-Life Chart"}', 'done')`);
+  const live = Number(run(`INSERT INTO board_batches (brand_id, account_id) VALUES (1, 1)`).lastInsertRowid);
+  const gone = Number(run(`INSERT INTO board_batches (brand_id, account_id, deleted_at) VALUES (1, 1, CURRENT_TIMESTAMP)`).lastInsertRowid);
   for (const [b, n, status] of [[live, 1, 'scripted'], [live, 2, 'scripted'], [live, 3, 'idea'], [gone, 1, 'scripted']]) {
-    run('INSERT INTO board_units (batch_id, n, status) VALUES (?, ?, ?)', b, n, status);
+    run('INSERT INTO board_units (brand_id, batch_id, n, status) VALUES (1, ?, ?, ?)', b, n, status);
   }
   proposals.propose({ section: 'Voice', text: 'Say plz, never please.', source: 'test' });
-  run(`INSERT INTO metric_snapshots (production_id, source, views) VALUES (7, 'manual', 120), (7, 'manual', 300), (8, 'manual', 40)`);
+  run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views) VALUES (1, 7, 'manual', 120), (1, 7, 'manual', 300), (1, 8, 'manual', 40)`);
   run('UPDATE settings SET value = ? WHERE key = ?', new Date(Date.now() - 3 * 864e5).toISOString(), 'last_seen:1');
 
   const saves = (await contentFlow()).toAdapt.length;

@@ -29,7 +29,7 @@ const cols = s => [...s.matchAll(/<li class="vt-col( top)?">([\s\S]*?)<\/li>\s*(
   n: Number(m[2].match(/<b class="vt-n">(\d+)<\/b>/)[1]),
   why: m[2].match(/<span class="vt-why">([^<]*)<\/span>/)[1],
 }));
-const no = (what, reason, verdict = 'no') => run(`INSERT INTO taste_reasons (kind, what, reason, verdict) VALUES ('remix', ?, ?, ?)`, what, reason, verdict);
+const no = (what, reason, verdict = 'no') => run(`INSERT INTO taste_reasons (brand_id, kind, what, reason, verdict) VALUES (1, 'remix', ?, ?, ?)`, what, reason, verdict);
 
 before(async () => {
   server = createApp().listen(0);

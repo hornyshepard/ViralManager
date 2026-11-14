@@ -47,6 +47,7 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { UPLOAD_DIR, DATA_DIR, config } from './config.js';
 import { db, one, all, run, json, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import * as characters from './characters.js';
 import * as realbg from './real-background.js';
 import * as production from './production.js';
@@ -76,9 +77,9 @@ const sum = xs => r2(xs.reduce((a, x) => a + (Number(x) || 0), 0));
 const hex = () => crypto.randomBytes(6).toString('hex');
 const up = f => (f ? path.join(UPLOAD_DIR, path.basename(f)) : null);
 
-export const get = id => one('SELECT * FROM character_swaps WHERE id = ?', Number(id));
-export const forCharacter = id => all('SELECT * FROM character_swaps WHERE character_id = ? ORDER BY id DESC LIMIT 50', String(id));
-export const forSource = (kind, ref) => all('SELECT * FROM character_swaps WHERE source_kind = ? AND source_ref = ? ORDER BY id DESC LIMIT 10', kind, String(ref));
+export const get = id => one('SELECT * FROM character_swaps WHERE id = ? AND brand_id = ?', Number(id), B());
+export const forCharacter = id => all('SELECT * FROM character_swaps WHERE character_id = ? AND brand_id = ? ORDER BY id DESC LIMIT 50', String(id), B());
+export const forSource = (kind, ref) => all('SELECT * FROM character_swaps WHERE source_kind = ? AND source_ref = ? AND brand_id = ? ORDER BY id DESC LIMIT 10', kind, String(ref), B());
 
 // ---------------------------------------------------------------- routes and money
 // Published rates (Cloudflare model pages): Nano Banana Pro about $0.14 a 2K picture (production.RATES.image); Pruna
@@ -255,7 +256,7 @@ export const anchorsOf = s => {
 };
 function saveAnchors(id, list) {
   const first = list.find(Boolean);
-  run('UPDATE character_swaps SET anchor = ? WHERE id = ?', first ? JSON.stringify({ file: first.file, frame: first.frame, at: first.at, prompt: first.prompt, refs: first.refs, pieces: list }) : null, id);
+  run('UPDATE character_swaps SET anchor = ? WHERE id = ? AND brand_id = ?', first ? JSON.stringify({ file: first.file, frame: first.frame, at: first.at, prompt: first.prompt, refs: first.refs, pieces: list }) : null, id, B());
 }
 // The parts already made: a part counts when it is for the same stretch and route (and the same anchor picture), and its
 // file is still here. Seedance parts kept before parts had cuts are kept by their number, as then.
@@ -298,13 +299,14 @@ export function promptSize(s) {
 // waiting for the anchor's yes is held, so the month never pays an anchor for a video it could not finish.
 // A call counts in the month it was sent (its `at`): the real background can be approved in a later month than the swap.
 // The real background's cut-outs still to come are held while it runs, like the video behind an anchor.
+// One total for the machine (one Cloudflare account and one Replicate key pay); the per-brand cap comes in PR6.
 const THIS_MONTH = "approved_at >= datetime('now', 'start of month')";
 export function monthOf() {
   let made = 0;
   let charged = 0;
   const since = one("SELECT datetime('now', 'start of month') AS t").t;
   const inMonth = c => !c.at || String(c.at).replace('T', ' ').slice(0, 19) >= since;
-  for (const r of all(`SELECT status, estimate_usd, calls, background, ${THIS_MONTH} AS current FROM character_swaps WHERE ${THIS_MONTH} OR background LIKE '%"approved_at"%'`)) {
+  for (const r of all(`SELECT status, estimate_usd, calls, background, ${THIS_MONTH} AS current FROM character_swaps WHERE ${THIS_MONTH} OR background LIKE '%"approved_at"%' /* every brand */`)) {
     const calls = (json(r.calls, []) || []).filter(inMonth);
     for (const c of calls) {
       if (['done', 'running'].includes(c.outcome)) made += Number(c.usd) || 0;
@@ -329,19 +331,20 @@ function canSpend(usd, what, own = 0) {
 }
 
 // A swap still running or being prepared when the app stopped: what was sent may have been charged, and is said so.
-for (const r of all(`SELECT id, calls FROM character_swaps WHERE status IN ('running', 'preparing')`)) {
+// At start, for every brand; nothing is started again.
+for (const r of all(`SELECT id, calls FROM character_swaps WHERE status IN ('running', 'preparing') /* every brand */`)) {
   const calls = (json(r.calls, []) || []).map(c => (c.outcome === 'running' ? { ...c, outcome: 'unknown', error: 'interrupted by a restart' } : c));
   const sent = calls.some(c => c.error === 'interrupted by a restart');
-  run(`UPDATE character_swaps SET status = 'error', stage = NULL, calls = ?, error = ? WHERE id = ?`, JSON.stringify(calls),
+  run(`UPDATE character_swaps SET status = 'error', stage = NULL, calls = ?, error = ? WHERE id = ? /* every brand */`, JSON.stringify(calls),
     sent ? 'Interrupted by a restart while Cloudflare was making it: that call may have been charged. What came back before is kept.' : 'Interrupted by a restart. Nothing was sent to Cloudflare.', r.id);
 }
 // The same for a real background that was being made: the swap's own result is untouched.
-for (const r of all(`SELECT id, calls, background FROM character_swaps WHERE background LIKE '%"status":"running"%'`)) {
+for (const r of all(`SELECT id, calls, background FROM character_swaps WHERE background LIKE '%"status":"running"%' /* every brand */`)) {
   const bg = json(r.background, {}) || {};
   if (bg.status !== 'running') continue;
   const calls = (json(r.calls, []) || []).map(c => (c.outcome === 'running' ? { ...c, outcome: 'unknown', error: 'interrupted by a restart' } : c));
   const sent = calls.some(c => c.error === 'interrupted by a restart');
-  run('UPDATE character_swaps SET calls = ?, background = ? WHERE id = ?', JSON.stringify(calls), JSON.stringify({ ...bg, status: 'error', stage: null,
+  run('UPDATE character_swaps SET calls = ?, background = ? WHERE id = ? /* every brand */', JSON.stringify(calls), JSON.stringify({ ...bg, status: 'error', stage: null,
     error: sent ? 'Interrupted by a restart while a cut-out was being made: that call may have been charged. What came back before is kept.' : 'Interrupted by a restart. Nothing paid was lost.' }), r.id);
 }
 
@@ -487,11 +490,11 @@ async function paid(id, { step, model, usd, input, kind, timeoutMs }) {
   const calls = json(get(id).calls, []) || [];
   const at = calls.length;
   calls.push({ at: new Date().toISOString(), step, model, usd: r2(usd), outcome: 'running' });
-  run('UPDATE character_swaps SET calls = ? WHERE id = ?', JSON.stringify(calls), id);
+  run('UPDATE character_swaps SET calls = ? WHERE id = ? AND brand_id = ?', JSON.stringify(calls), id, B());
   const end = (outcome, error = null) => {
     const now = json(get(id).calls, []) || [];
     now[at] = { ...now[at], outcome, ...(error ? { error: String(error).slice(0, 300) } : {}) };
-    run(`UPDATE character_swaps SET calls = ?, paid_usd = ? WHERE id = ?`, JSON.stringify(now), sum(now.filter(c => c.outcome === 'done').map(c => c.usd)), id);
+    run(`UPDATE character_swaps SET calls = ?, paid_usd = ? WHERE id = ? AND brand_id = ?`, JSON.stringify(now), sum(now.filter(c => c.outcome === 'done').map(c => c.usd)), id, B());
   };
   try {
     const out = await provider.generate({ model, input, kind, timeoutMs });
@@ -693,7 +696,7 @@ export function seedancePrompt(c, plan) {
 // What a source is, for the panel and the page: its title, whether it is another creator's, and where it lives.
 export function sourceInfo(kind, ref) {
   if (kind === 'radar') {
-    const item = one('SELECT id, url, platform, author_name, title FROM radar_items WHERE id = ?', Number(ref));
+    const item = one('SELECT id, url, platform, author_name, title FROM radar_items WHERE id = ? AND brand_id = ?', Number(ref), B());
     if (!item) return null;
     return { title: `${item.author_name ? `@${item.author_name}: ` : ''}${item.title || 'a Radar save'}`.slice(0, 120), otherCreator: true, link: `/radar/${item.id}`,
       photoPost: item.platform === 'tiktok' && Boolean(photoPostId(item.url)) };
@@ -718,7 +721,7 @@ async function fetchSource(s) {
   const to = ext => path.join(UPLOAD_DIR, `swap-${s.id}-source-${hex()}${ext}`);
   const copy = from => { const t = to(path.extname(from) || '.mp4'); try { fs.linkSync(from, t); } catch { fs.copyFileSync(from, t); } return t; };
   if (s.source_kind === 'radar') {
-    const item = one('SELECT * FROM radar_items WHERE id = ?', Number(s.source_ref));
+    const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(s.source_ref), B());
     if (!item) throw new Error('That Radar save is gone.');
     if (item.platform === 'tiktok' && photoPostId(item.url)) throw new Error('This save is a photo post: save one of its pictures and upload it here.');
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `swap-${s.id}-`));
@@ -742,14 +745,14 @@ async function fetchSource(s) {
 }
 
 // ---------------------------------------------------------------- the steps
-const stage = (id, text) => run('UPDATE character_swaps SET stage = ? WHERE id = ?', text, id);
+const stage = (id, text) => run('UPDATE character_swaps SET stage = ? WHERE id = ? AND brand_id = ?', text, id, B());
 function fail(id, e) {
   log(id, e.message);
   const s = get(id);
   const refused = e instanceof ProviderError && e.refused;
   const message = refused ? refusalMessage(s, e) : String(e.message).slice(0, 600);
   const suggest = refused && e.realPerson && s?.route === 'seedance' ? 'kling' : null;
-  run(`UPDATE character_swaps SET status = ?, stage = NULL, error = ?, suggest = ? WHERE id = ?`, refused ? 'refused' : 'error', message, suggest, id);
+  run(`UPDATE character_swaps SET status = ?, stage = NULL, error = ?, suggest = ? WHERE id = ? AND brand_id = ?`, refused ? 'refused' : 'error', message, suggest, id, B());
 }
 // A refusal in plain words, with the route that works. The filter itself is never worked around.
 export function refusalMessage(s, e) {
@@ -772,8 +775,8 @@ export function create({ characterId, source, file = null, prompt = '', realPers
   if (kind === 'upload' && !file) throw new Error('Choose the video or the photo first.');
   const info = sourceInfo(kind, kind === 'upload' ? null : source.ref);
   if (!info) throw new Error('That source is gone.');
-  return Number(run(`INSERT INTO character_swaps (character_id, source_kind, source_ref, source_title, other_creator, file, prompt, real_person, prefer, status, stage, created_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'preparing', 'getting the source', ?)`, c.id, kind, kind === 'upload' ? null : String(source.ref), info.title, info.otherCreator ? 1 : 0,
+  return Number(run(`INSERT INTO character_swaps (brand_id, character_id, source_kind, source_ref, source_title, other_creator, file, prompt, real_person, prefer, status, stage, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'preparing', 'getting the source', ?)`, B(), c.id, kind, kind === 'upload' ? null : String(source.ref), info.title, info.otherCreator ? 1 : 0,
   file ? path.basename(file) : null, String(prompt || '').trim().slice(0, 600), realPerson ? 1 : 0, PRUNA_CHOICES.includes(prefer) ? prefer : null, userId).lastInsertRowid);
 }
 
@@ -781,12 +784,12 @@ export function create({ characterId, source, file = null, prompt = '', realPers
 // (one call, about $0.02), the route and the estimate. Waits as 'ready' for "Make it".
 export async function prepare(id, { prompt } = {}) {
   try {
-    if (prompt !== undefined) run(`UPDATE character_swaps SET prompt = ?, status = 'preparing', stage = 'reading it again', error = NULL, suggest = NULL WHERE id = ?`, String(prompt || '').trim().slice(0, 600), id);
+    if (prompt !== undefined) run(`UPDATE character_swaps SET prompt = ?, status = 'preparing', stage = 'reading it again', error = NULL, suggest = NULL WHERE id = ? AND brand_id = ?`, String(prompt || '').trim().slice(0, 600), id, B());
     let s = get(id);
     const c = characters.get(s.character_id);
     if (!characters.usable(c)) throw new Error(`${c?.name || 'The character'} has no approved picture any more.`);
     const source = s.file && fs.existsSync(up(s.file)) ? up(s.file) : await fetchSource(s);
-    run('UPDATE character_swaps SET file = ? WHERE id = ?', path.basename(source), id);
+    run('UPDATE character_swaps SET file = ? WHERE id = ? AND brand_id = ?', path.basename(source), id, B());
     const meta = await production.probe(source);
     const media = isPicture(source) ? 'photo' : 'video';
     let input = source;
@@ -810,9 +813,9 @@ export async function prepare(id, { prompt } = {}) {
     s = get(id);
     const plan = await writeSwap({ character: c, media, duration: kept, prompt: s.prompt, images, cuts: cuts.map(r1) });
     const route = routeFor({ media, realPerson: Boolean(s.real_person), prefer: s.prefer });
-    run(`UPDATE character_swaps SET status = 'ready', stage = NULL, error = NULL, input = ?, media = ?, meta = ?, cuts = ?, plan = ?, route = ? WHERE id = ?`,
-      path.basename(input), media, JSON.stringify({ ...meta, duration_kept: kept }), JSON.stringify(cuts), JSON.stringify(plan), route, id);
-    run('UPDATE character_swaps SET estimate_usd = ? WHERE id = ?', estimateOf(get(id)).usd, id);
+    run(`UPDATE character_swaps SET status = 'ready', stage = NULL, error = NULL, input = ?, media = ?, meta = ?, cuts = ?, plan = ?, route = ? WHERE id = ? AND brand_id = ?`,
+      path.basename(input), media, JSON.stringify({ ...meta, duration_kept: kept }), JSON.stringify(cuts), JSON.stringify(plan), route, id, B());
+    run('UPDATE character_swaps SET estimate_usd = ? WHERE id = ? AND brand_id = ?', estimateOf(get(id)).usd, id, B());
   } catch (e) { fail(id, e); }
 }
 
@@ -822,8 +825,8 @@ export function setRoute(id, { realPerson, prefer = null }) {
   if (!s || !s.plan) throw new Error('It is not ready yet.');
   if (!['ready', 'refused', 'error'].includes(s.status)) throw new Error('It is being made: wait for it to finish.');
   const route = routeFor({ media: s.media, realPerson: Boolean(realPerson), prefer });
-  run(`UPDATE character_swaps SET real_person = ?, prefer = ?, route = ?, status = 'ready', error = NULL, suggest = NULL WHERE id = ?`, realPerson ? 1 : 0, PRUNA_CHOICES.includes(prefer) ? prefer : null, route, id);
-  run('UPDATE character_swaps SET estimate_usd = ? WHERE id = ?', estimateOf(get(id)).usd, id);
+  run(`UPDATE character_swaps SET real_person = ?, prefer = ?, route = ?, status = 'ready', error = NULL, suggest = NULL WHERE id = ? AND brand_id = ?`, realPerson ? 1 : 0, PRUNA_CHOICES.includes(prefer) ? prefer : null, route, id, B());
+  run('UPDATE character_swaps SET estimate_usd = ? WHERE id = ? AND brand_id = ?', estimateOf(get(id)).usd, id, B());
   return route;
 }
 
@@ -846,7 +849,7 @@ export function make(id, userId) {
   const anchorsFirst = s.route === 'animate' && !keptOf(s).anchor;
   const first = anchorsFirst ? sum(est.lines.filter(l => l.step === 'anchor').map(l => l.usd)) : est.usd;
   canSpend(est.usd, 'this');
-  run(`UPDATE character_swaps SET status = 'running', stage = 'starting', error = NULL, suggest = NULL, estimate_usd = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, first, userId, id);
+  run(`UPDATE character_swaps SET status = 'running', stage = 'starting', error = NULL, suggest = NULL, estimate_usd = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, first, userId, id, B());
   return anchorsFirst ? runAnchor(id) : runVideo(id);
 }
 // The anchor's yes: the video, animated from it (from each part's own anchor when the video has cuts).
@@ -857,7 +860,7 @@ export function approveAnchor(id, userId) {
   if (!keptOf(s).anchor) throw new Error('An anchor picture is missing: redo it first.');
   const usd = estimateOf(s).usd;
   canSpend(usd, 'the video', Number(s.estimate_usd) || 0);
-  run(`UPDATE character_swaps SET status = 'running', stage = 'starting', estimate_usd = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, usd, userId, id);
+  run(`UPDATE character_swaps SET status = 'running', stage = 'starting', estimate_usd = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, usd, userId, id, B());
   return runVideo(id);
 }
 // "Redo the anchor": a new picture at its price, for one part (`piece`, from 0) or for all of them; the video still waits
@@ -874,7 +877,7 @@ export function redoAnchor(id, userId, { piece = null } = {}) {
   canSpend(r2(usd + estimateOf(s).usd), which.length > 1 ? 'new anchor pictures and the video' : 'a new anchor picture and its video', Number(s.estimate_usd) || 0);
   for (const k of which) list[k] = null;
   saveAnchors(id, list);
-  run(`UPDATE character_swaps SET status = 'running', stage = 'starting', estimate_usd = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, usd, userId, id);
+  run(`UPDATE character_swaps SET status = 'running', stage = 'starting', estimate_usd = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, usd, userId, id, B());
   return runAnchor(id);
 }
 
@@ -905,7 +908,7 @@ async function runAnchor(id) {
       list[k] = { start: p.start, end: p.end, file, frame: path.basename(frame), at, prompt, refs: refs.map(r => r.file) };
       saveAnchors(id, list);
     }
-    run(`UPDATE character_swaps SET status = 'anchor', stage = NULL, estimate_usd = ? WHERE id = ?`, estimateOf(get(id)).usd, id);
+    run(`UPDATE character_swaps SET status = 'anchor', stage = NULL, estimate_usd = ? WHERE id = ? AND brand_id = ?`, estimateOf(get(id)).usd, id, B());
   } catch (e) { fail(id, e); }
 }
 
@@ -922,7 +925,7 @@ async function runVideo(id) {
     const parts = piecesOf(s).pieces;
     const anchors = anchorList(s, parts);
     const made = keptParts(s, parts, anchors);
-    const record = () => run('UPDATE character_swaps SET parts = ? WHERE id = ?', JSON.stringify(Object.fromEntries(made.map((file, k) => [k + 1, file ? { file, start: parts[k].start, end: parts[k].end, route: s.route, ...(s.route === 'animate' ? { anchor: anchors[k]?.file } : {}) } : null]).filter(([, v]) => v))), id);
+    const record = () => run('UPDATE character_swaps SET parts = ? WHERE id = ? AND brand_id = ?', JSON.stringify(Object.fromEntries(made.map((file, k) => [k + 1, file ? { file, start: parts[k].start, end: parts[k].end, route: s.route, ...(s.route === 'animate' ? { anchor: anchors[k]?.file } : {}) } : null]).filter(([, v]) => v))), id, B());
     // One part of the video, cut here: from its first frame to its end, held on its last frame up to `hold` seconds.
     const cutPart = async (p, k, { sound, hold = 0 }) => {
       const seg = path.join(os.tmpdir(), `swap-${id}-seg-${k + 1}-${hex()}.mp4`);
@@ -998,7 +1001,7 @@ async function runVideo(id) {
       prompts.anchor = used[0]?.prompt;
       if (used.length > 1) prompts.anchor_after_cut = used[1].prompt;
     }
-    run('UPDATE character_swaps SET raw = ? WHERE id = ?', path.basename(raw), id);
+    run('UPDATE character_swaps SET raw = ? WHERE id = ? AND brand_id = ?', path.basename(raw), id, B());
     await finishVideo(id, raw, prompts);
   } catch (e) { fail(id, e); }
 }
@@ -1114,8 +1117,8 @@ function done(id, { result, compare, startStrip = null, qa: checked, prompts, ba
     is_ai: true, human_review: 'pending', ai_label: true,
   };
   fs.writeFileSync(path.join(UPLOAD_DIR, `swap-${id}-manifest.json`), JSON.stringify(manifest, null, 2));
-  run(`UPDATE character_swaps SET status = 'done', stage = NULL, error = NULL, result = ?, compare = ?, start_strip = ?, qa = ?, manifest = ?, finished_at = CURRENT_TIMESTAMP${background ? ', background = ?' : ''} WHERE id = ?`,
-    result, compare, startStrip, JSON.stringify(checked), JSON.stringify(manifest), ...(background ? [JSON.stringify(background)] : []), id);
+  run(`UPDATE character_swaps SET status = 'done', stage = NULL, error = NULL, result = ?, compare = ?, start_strip = ?, qa = ?, manifest = ?, finished_at = CURRENT_TIMESTAMP${background ? ', background = ?' : ''} WHERE id = ? AND brand_id = ?`,
+    result, compare, startStrip, JSON.stringify(checked), JSON.stringify(manifest), ...(background ? [JSON.stringify(background)] : []), id, B());
 }
 
 // ---------------------------------------------------------------- the real background (lib/real-background.js)
@@ -1125,7 +1128,7 @@ function done(id, { result, compare, startStrip = null, qa: checked, prompts, ba
 export const backgroundOf = s => json(s?.background, null) || {};
 function setBackground(id, patch) {
   const next = { ...backgroundOf(get(id)), ...patch };
-  run('UPDATE character_swaps SET background = ? WHERE id = ?', JSON.stringify(next), id);
+  run('UPDATE character_swaps SET background = ? WHERE id = ? AND brand_id = ?', JSON.stringify(next), id, B());
   return next;
 }
 const cents = x => Math.round(x * 100 + 1e-6) / 100;
@@ -1325,7 +1328,7 @@ export async function makePiece(id, userId = null, { version = 'model' } = {}) {
     const pid = await production.createUpload({ path: to, mimetype: s.media === 'photo' ? 'image/jpeg' : 'video/mp4' }, { userId });
     production.markCharacter(pid, s.character_id);
     if (real) setBackground(id, { production_id: pid });
-    else run('UPDATE character_swaps SET production_id = ? WHERE id = ?', pid, id);
+    else run('UPDATE character_swaps SET production_id = ? WHERE id = ? AND brand_id = ?', pid, id, B());
     return pid;
   } catch (e) { fs.rmSync(to, { force: true }); throw e; }
 }

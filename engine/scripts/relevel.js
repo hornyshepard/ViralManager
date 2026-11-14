@@ -1,10 +1,11 @@
 // Brings the sound of videos exported before the loudness pass (lib/loudness.js) to TikTok's level, -14 LUFS: #7, #11-13
 // and their 4:5 and 1:1 versions measured about -24 LUFS (production plan step 0.7). Free and local: two ffmpeg passes
 // per file, the picture copied as it is. Run from the engine folder; it works on ENGINE_DATA_DIR (engine/data by default):
-//   node scripts/relevel.js                  says what it would change, file by file; changes nothing
-//   node scripts/relevel.js --apply          keeps a copy of each file it changes in data/backups/relevel-<date>/,
-//                                            levels it, then checks it again (the production's Checks)
-//   node scripts/relevel.js --apply 7 11 12  only these productions
+//   node scripts/relevel.js --brand feedme                  says what it would change, file by file; changes nothing
+//   node scripts/relevel.js --brand feedme --apply          keeps a copy of each file it changes in data/backups/relevel-<date>/,
+//                                                           levels it, then checks it again (the production's Checks)
+//   node scripts/relevel.js --brand feedme --apply 7 11 12  only these productions
+// --brand names the brand whose productions it levels, by its slug. Required.
 // On the live data it runs only after the merge, with Dumitru's yes, while nothing is being made: with a production
 // running, --apply stops before touching anything.
 import fs from 'node:fs';
@@ -12,6 +13,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DATA_DIR, UPLOAD_DIR } from '../lib/config.js';
 import { all, run, json } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import * as loudness from '../lib/loudness.js';
 import * as qa from '../lib/qa.js';
 import { expectFor } from '../lib/production.js';
@@ -22,13 +24,13 @@ const SETTLED_PEAK = -1;
 // Every finished video file, with the production it belongs to: the video, with its song, the footage without text, and
 // the 4:5 and 1:1 versions. `ids` limits it to some productions.
 export function filesToLevel(ids = []) {
-  const rows = all(`SELECT * FROM productions WHERE status = 'done' ORDER BY id`).filter(p => !ids.length || ids.includes(p.id));
+  const rows = all(`SELECT * FROM productions WHERE brand_id = ? AND status = 'done' ORDER BY id`, B()).filter(p => !ids.length || ids.includes(p.id));
   return rows.flatMap(p => json(p.outputs, []).filter(o => ['video', 'footage'].includes(o.kind) && o.file)
     .map(o => ({ p, o, file: path.join(UPLOAD_DIR, path.basename(o.file)) })));
 }
 
 export async function relevel({ apply = false, ids = [], log = console.log, today = new Date().toISOString().slice(0, 10) } = {}) {
-  const busy = all(`SELECT id FROM productions WHERE status = 'running'`);
+  const busy = all(`SELECT id FROM productions WHERE brand_id = ? AND status = 'running'`, B());
   if (apply && busy.length) {
     log(`Production${busy.length > 1 ? 's' : ''} ${busy.map(b => `#${b.id}`).join(', ')} ${busy.length > 1 ? 'are' : 'is'} being made: run it again when nothing is running. Nothing changed.`);
     return { changed: [], kept: [], stopped: true };
@@ -54,7 +56,7 @@ export async function relevel({ apply = false, ids = [], log = console.log, toda
       const rec = json(p.qa, null);
       if (rec?.videos?.[o.file]) {
         rec.videos[o.file] = { ...rec.videos[o.file], ...await qa.check(file, expectFor(p, o)) };
-        run('UPDATE productions SET qa = ? WHERE id = ?', JSON.stringify(rec), p.id);
+        run('UPDATE productions SET qa = ? WHERE id = ? AND brand_id = ?', JSON.stringify(rec), p.id, B());
         p.qa = JSON.stringify(rec);
       }
     }
@@ -65,6 +67,9 @@ export async function relevel({ apply = false, ids = [], log = console.log, toda
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const { enterBrand } = await import('../lib/brand-context.js');
+  const { brandArg } = await import('./brand-arg.js');
+  enterBrand(await brandArg());
   const args = process.argv.slice(2);
   console.log(`Data: ${DATA_DIR}`);
   await relevel({ apply: args.includes('--apply'), ids: args.filter(a => /^\d+$/.test(a)).map(Number) });

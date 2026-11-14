@@ -1,3 +1,4 @@
+import './as-feedme.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
@@ -68,7 +69,7 @@ test('html escapes by default', () => {
 test('scheduler: weekly tensions once, daily backup, no metrics without an account', async () => {
   const { db, one, run } = await import('../lib/db.js');
   const sch = await import('../lib/scheduler.js');
-  for (const n of [1, 2, 3]) run(`INSERT INTO radar_items (url, why, territory) VALUES (?, 'x', 'Group chat chaos')`, `https://www.tiktok.com/@a/video/${n}`);
+  for (const n of [1, 2, 3]) run(`INSERT INTO radar_items (brand_id, url, why, territory) VALUES (1, ?, 'x', 'Group chat chaos')`, `https://www.tiktok.com/@a/video/${n}`);
   const monday = new Date(2026, 9, 5, 9, 0, 0);            // Monday 5 Oct 2026, 09:00 local
   await sch.tick(monday);
   assert.equal(one('SELECT COUNT(*) n FROM tension_runs').n, 1);

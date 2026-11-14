@@ -2,6 +2,7 @@
 // Likes and Shares of the posts typed by hand, Followers, Link clicks and Vouchers of each account for the day, and the
 // app's downloads of the day, on one page with one Save. A number that cannot be read saves nothing at all. TikTok runs
 // in demo mode: no network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -33,7 +34,7 @@ after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); 
 const get = async u => (await fetch(base + u, { headers: { cookie } })).text();
 const post = (u, body) => fetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
 const msg = r => { const q = new URL(r.headers.get('location'), base).searchParams; return q.get('err') || q.get('ok') || ''; };
-const make = cols => Number(run(`INSERT INTO productions (kind, status, title, outputs, finished_at) VALUES (?, 'done', ?, ?, '2026-10-05 10:00:00')`,
+const make = cols => Number(run(`INSERT INTO productions (brand_id, kind, status, title, outputs, finished_at) VALUES (1, ?, 'done', ?, ?, '2026-10-05 10:00:00')`,
   cols.kind, cols.title, JSON.stringify([{ kind: 'image', file: `${cols.title}.jpg`, label: 'One', mime: 'image/jpeg', ratio: '9:16', slide: 1 }])).lastInsertRowid);
 
 let meme, alina, memePost, igPost;

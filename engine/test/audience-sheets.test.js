@@ -26,7 +26,7 @@ before(async () => {
     const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
-  MEME = Number(run(`INSERT INTO social_accounts (name, platform, ct) VALUES ('Meme', 'tiktok', 'meme')`).lastInsertRowid);
+  MEME = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, ct) VALUES (1, 'Meme', 'tiktok', 'meme')`).lastInsertRowid);
 });
 after(() => server.close());
 const get = async (u, uid = 1) => { const r = await fetch(base + u, { headers: { cookie: cookies[uid] } }); return { status: r.status, text: await r.text() }; };

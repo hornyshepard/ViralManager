@@ -55,7 +55,7 @@ console.log(`\nTotal: ${sum.reduce((a, s) => a + s.n, 0)} generations, ${trace.u
 // The swap test by side: skills-test items by the side that wrote them, and the sprints' own concepts and lines
 // (written with the skills). The share is of the clear verdicts; unclear ones are counted apart.
 const swapRows = [];
-const testItems = all(`SELECT i.arm, i.swap_test FROM skill_test_items i JOIN skill_tests t ON t.id = i.test_id
+const testItems = all(`SELECT i.arm, i.swap_test FROM skill_test_items i JOIN skill_tests t ON t.id = i.test_id /* every brand */
                        WHERE 1 = 1 ${testId ? 'AND t.id = ?' : ''} ${since ? 'AND t.created_at >= ?' : ''}`, ...[testId, since].filter(Boolean));
 for (const arm of ['none', 'playbook', 'full']) {
   const list = testItems.filter(i => i.arm === arm);
@@ -63,7 +63,7 @@ for (const arm of ['none', 'playbook', 'full']) {
 }
 if (!testId) {
   for (const [name, table] of [['sprint concepts', 'concepts'], ['sprint lines', 'campaign_lines']]) {
-    const list = all(`SELECT swap_test FROM ${table} WHERE source = 'claude' ${since ? 'AND created_at >= ?' : ''}`, ...(since ? [since] : []));
+    const list = all(`SELECT swap_test FROM ${table} /* every brand */ WHERE source = 'claude' ${since ? 'AND created_at >= ?' : ''}`, ...(since ? [since] : []));
     if (list.length) swapRows.push([name, list.length, swaptest.rate(list.map(i => json(i.swap_test, null)))]);
   }
 }
@@ -73,7 +73,7 @@ if (swapRows.some(([, , r]) => r.checked)) {
     swapRows.map(([name, items, r]) => [name, items, r.checked, r.ours, r.category, r.anyone, r.unclear, r.share === null ? '–' : `${(r.share * 100).toFixed(1)}%`]));
 }
 
-const last = all(`SELECT * FROM generations ${testId ? 'WHERE test_id = ?' : ''} ORDER BY id DESC LIMIT 15`, ...(testId ? [testId] : []));
+const last = all(`SELECT * FROM generations /* every brand */ ${testId ? 'WHERE test_id = ?' : ''} ORDER BY id DESC LIMIT 15`, ...(testId ? [testId] : []));
 console.log('\nLast generations (npm run gen:show -- <id> for one in full):\n');
 table(['id', 'when (UTC)', 'task', 'side', 'time', 'cost', 'ADC cited/offered', 'error'],
   last.map(g => [g.id, g.created_at, g.task, g.arm || '–', trace.secs(g.ms), trace.usd(g.cost_usd),

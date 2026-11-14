@@ -139,9 +139,9 @@ test('footage: "Make a piece" is for Dublura first, starts in its settings, and 
 });
 
 test('"Make it now" in the chat takes the account too; the card counts today\'s posts on it', async () => {
-  const id = Number(run(`INSERT INTO radar_items (url, platform, why) VALUES ('https://www.tiktok.com/@a/video/7777', 'tiktok', 'x')`).lastInsertRowid);
+  const id = Number(run(`INSERT INTO radar_items (brand_id, url, platform, why) VALUES (1, 'https://www.tiktok.com/@a/video/7777', 'tiktok', 'x')`).lastInsertRowid);
   await jobs.analyzeRadar(id);
-  const mid = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, text, plan, needs, mode) VALUES (?, 'assistant', 'Here it is.', ?, '[]', 'demo')`, id,
+  const mid = Number(run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, text, plan, needs, mode) VALUES (1, ?, 'assistant', 'Here it is.', ?, '[]', 'demo')`, id,
     JSON.stringify({ title: 'Same clip, our words', route: 'original', beats: [{ t: '0-4s', role: 'hook', ours: 'x', on_screen: 'our words' }] })).lastInsertRowid);
   production.setOriginalSource(async () => { throw new Error('no download in tests'); });
   const page = await get(`/radar/${id}`);
@@ -151,6 +151,6 @@ test('"Make it now" in the chat takes the account too; the card counts today\'s 
   assert.deepEqual([p.account_id, p.branding, p.look], [meme, 'light', 'tiktok-classic'], 'Meme\'s start: Light, by hand');
   for (let i = 0; i < 100 && ['writing', 'running'].includes(production.get(p.id).status); i++) await new Promise(r => setTimeout(r, 50));
   // A post marked today on Meme: its card says 1 today.
-  run(`INSERT INTO manual_posts (production_id, platform, url, posted_at, account_id) VALUES (?, 'tiktok', 'https://www.tiktok.com/@meme.feed/photo/1', CURRENT_TIMESTAMP, ?)`, p.id, meme);
+  run(`INSERT INTO manual_posts (brand_id, production_id, platform, url, posted_at, account_id) VALUES (1, ?, 'tiktok', 'https://www.tiktok.com/@meme.feed/photo/1', CURRENT_TIMESTAMP, ?)`, p.id, meme);
   assert.match(await get('/to-post/accounts'), /<dt>How often<\/dt><dd>3 a day · 1 posted today<\/dd>/);
 });

@@ -29,8 +29,8 @@ const hasColumn = (table, column) => hasTable(table) && all(`PRAGMA table_info($
 // The latest numbers of a posted piece, as words: "1,200 views, share rate 1.50%". Each is its last known value: a
 // snapshot typed in the evening may hold only some of them.
 function numbers(column, id) {
-  const last = k => one(`SELECT ${k} AS v FROM metric_snapshots WHERE ${column === 'variant' ? 'variant_id' : 'production_id'} = ? AND ${k} IS NOT NULL
-    ORDER BY taken_at DESC, id DESC LIMIT 1`, id)?.v ?? null;
+  const last = k => one(`SELECT ${k} AS v FROM metric_snapshots WHERE ${column === 'variant' ? 'variant_id' : 'production_id'} = ? AND brand_id = ? AND ${k} IS NOT NULL
+    ORDER BY taken_at DESC, id DESC LIMIT 1`, id, B())?.v ?? null;
   const views = last('views');
   if (!views) return { views: 0, rate: null, text: '' };
   const rate = (last('shares') || 0) / views;
@@ -38,7 +38,7 @@ function numbers(column, id) {
 }
 // Where a post is and what it is, in a few words: " on Meme, format "skit"", or ''.
 function postFacts(accountId, productionId) {
-  const on = accountId && hasTable('social_accounts') ? one('SELECT name FROM social_accounts WHERE id = ?', accountId)?.name : null;
+  const on = accountId && hasTable('social_accounts') ? one('SELECT name FROM social_accounts WHERE id = ? AND brand_id = ?', accountId, B())?.name : null;
   const format = productionId && hasTable('precedents') ? one(`SELECT p.value FROM precedent_evidence e JOIN precedents p ON p.id = e.precedent_id
     WHERE p.brand_id = ? AND p.kind = ? AND e.production_id = ? ORDER BY e.id DESC LIMIT 1`, B(), FORMAT_KIND, productionId)?.value : null;
   return `${on ? ` on ${on}` : ''}${format ? `${on ? ',' : ''} format "${cut(format, 40)}"` : ''}`;
@@ -48,12 +48,12 @@ function postFacts(accountId, productionId) {
 function posts(limit) {
   const acct = hasColumn('productions', 'account_id') ? 'p.account_id' : 'NULL';
   const linked = all(`SELECT p.id, p.title, COALESCE(p.tiktok_linked_at, p.finished_at, p.created_at) AS at, ${acct} AS account_id FROM productions p
-    WHERE p.tiktok_video_id IS NOT NULL ORDER BY p.id DESC LIMIT ?`, limit);
+    WHERE p.brand_id = ? AND p.tiktok_video_id IS NOT NULL ORDER BY p.id DESC LIMIT ?`, B(), limit);
   const marked = hasTable('manual_posts') ? all(`SELECT p.id, p.title, MAX(m.posted_at) AS at, COALESCE(${acct}, MAX(m.account_id)) AS account_id
-    FROM manual_posts m JOIN productions p ON p.id = m.production_id WHERE p.tiktok_video_id IS NULL GROUP BY p.id ORDER BY at DESC LIMIT ?`, limit) : [];
+    FROM manual_posts m JOIN productions p ON p.id = m.production_id AND p.brand_id = m.brand_id WHERE p.brand_id = ? AND p.tiktok_video_id IS NULL GROUP BY p.id ORDER BY at DESC LIMIT ?`, B(), limit) : [];
   return [
     ...[...linked, ...marked].map(p => ({ n: numbers('production', p.id), href: `/productions/${p.id}`, name: cut(p.title, 60), at: String(p.at || ''), facts: postFacts(p.account_id, p.id) })),
-    ...all(`SELECT v.id, v.sprint_id, v.created_at, c.hook FROM variants v JOIN concepts c ON c.id = v.concept_id WHERE v.tiktok_video_id IS NOT NULL ORDER BY v.id DESC LIMIT ?`, limit)
+    ...all(`SELECT v.id, v.sprint_id, v.created_at, c.hook FROM variants v JOIN concepts c ON c.id = v.concept_id AND c.brand_id = v.brand_id WHERE v.brand_id = ? AND v.tiktok_video_id IS NOT NULL ORDER BY v.id DESC LIMIT ?`, B(), limit)
       .map(v => ({ n: numbers('variant', v.id), href: `/sprints/${v.sprint_id}/lab`, name: cut(v.hook, 60), at: String(v.created_at || ''), facts: '' })),
   ].sort((a, b) => b.at.localeCompare(a.at)).map(x => ({ ...x, text: `posted "${x.name}"${x.facts}${x.n.text ? ` (${x.n.text})` : ''}` }));
 }
@@ -74,8 +74,8 @@ export function collect({ limit = 6 } = {}) {
   const byAdaptation = new Map();
   const source = hasColumn('productions', 'upload_source') ? 'p.upload_source' : 'NULL';
   for (const p of all(`SELECT p.id, p.kind, p.upload_kind, ${source} AS upload_source, p.radar_item_id, p.adaptation, p.title, p.variant_axis, p.parent_id, r.analysis
-    FROM productions p LEFT JOIN radar_items r ON r.id = p.radar_item_id
-    WHERE COALESCE(p.auto, 0) = 0 AND p.radar_item_id IS NOT NULL ORDER BY p.id DESC LIMIT ?`, limit * 4)) {
+    FROM productions p LEFT JOIN radar_items r ON r.id = p.radar_item_id AND r.brand_id = ?
+    WHERE p.brand_id = ? AND COALESCE(p.auto, 0) = 0 AND p.radar_item_id IS NOT NULL ORDER BY p.id DESC LIMIT ?`, B(), B(), limit * 4)) {
     const key = `${p.radar_item_id}:${p.adaptation ?? `p${p.parent_id ?? p.id}`}:${p.kind === 'variant' ? p.variant_axis : ''}`;
     const ad = p.adaptation !== null ? json(p.analysis, null)?.adaptations?.[p.adaptation] : null;
     const e = byAdaptation.get(key) || byAdaptation.set(key, { href: `/productions/${p.id}`, name: cut(ad?.title || p.title, 60), variant: p.kind === 'variant' ? p.variant_axis || 'new' : null, ways: [] }).get(key);
@@ -83,11 +83,11 @@ export function collect({ limit = 6 } = {}) {
   }
   const developed = [...byAdaptation.values()].map(e => ({ ...e,
     text: e.variant ? `made ${e.variant} variants of "${e.name}"` : `developed "${e.name}" as ${e.ways.join(' and ')}` }));
-  const saved = all(`SELECT id, radar_item_id, plan FROM adapt_messages WHERE role = 'assistant' AND saved_as IS NOT NULL ORDER BY id DESC LIMIT ?`, limit)
+  const saved = all(`SELECT id, radar_item_id, plan FROM adapt_messages WHERE brand_id = ? AND role = 'assistant' AND saved_as IS NOT NULL ORDER BY id DESC LIMIT ?`, B(), limit)
     .map(m => ({ href: `/radar/${m.radar_item_id}`, text: `saved the chat plan "${cut(json(m.plan, {})?.title, 60)}"` }));
-  const asked = all(`SELECT id, radar_item_id, text FROM adapt_messages WHERE role = 'user' ORDER BY id DESC LIMIT ?`, limit)
+  const asked = all(`SELECT id, radar_item_id, text FROM adapt_messages WHERE brand_id = ? AND role = 'user' ORDER BY id DESC LIMIT ?`, B(), limit)
     .map(m => ({ href: `/radar/${m.radar_item_id}`, text: `wrote "${cut(m.text, 90)}"` }));
-  const gate = all(`SELECT g.vote, g.reason, c.id, c.hook FROM gate_votes g JOIN concepts c ON c.id = g.concept_id WHERE g.gate = 1 ORDER BY g.id DESC LIMIT ?`, limit)
+  const gate = all(`SELECT g.vote, g.reason, c.id, c.hook FROM gate_votes g JOIN concepts c ON c.id = g.concept_id AND c.brand_id = g.brand_id WHERE g.brand_id = ? AND g.gate = 1 ORDER BY g.id DESC LIMIT ?`, B(), limit)
     .map(g => ({ yes: g.vote === 1, reason: g.reason || '', href: `/concepts/${g.id}`,
       text: g.vote ? `passed "${cut(g.hook, 60)}" at Gate 1` : `rejected "${cut(g.hook, 60)}" at Gate 1${g.reason ? ` because ${cut(g.reason, 80)}` : ''}` }));
   // The results are ranked over the last 30 posts of each kind, not only the newest few.
@@ -107,17 +107,17 @@ const saidNo = limit => taste.recent({ limit, verdict: 'no' }).map(r => ({ href:
 // against the ad suggestion's hook it was made from.
 function edits(limit) {
   const out = [];
-  for (const p of all(`SELECT id, brief, slides FROM productions WHERE kind = 'carousel' AND brief IS NOT NULL ORDER BY id DESC LIMIT ?`, limit)) {
+  for (const p of all(`SELECT id, brief, slides FROM productions WHERE brand_id = ? AND kind = 'carousel' AND brief IS NOT NULL ORDER BY id DESC LIMIT ?`, B(), limit)) {
     const beats = json(p.brief, {})?.timed_beats || [];
     (json(p.slides, []) || []).forEach((s, i) => {
       const was = String(beats[i]?.on_screen || '').trim(), now = String(s?.text || '').trim();
       if (was && now && was !== now) out.push({ href: `/productions/${p.id}`, text: `changed "${cut(was, 50)}" to "${cut(now, 50)}" on a carousel` });
     });
   }
-  for (const p of all(`SELECT id, design FROM productions WHERE kind = 'static' AND design IS NOT NULL ORDER BY id DESC LIMIT ?`, limit)) {
+  for (const p of all(`SELECT id, design FROM productions WHERE brand_id = ? AND kind = 'static' AND design IS NOT NULL ORDER BY id DESC LIMIT ?`, B(), limit)) {
     const d = json(p.design, {});
     if (!d?.ad?.set) continue;
-    const hook = json(one('SELECT data FROM ad_suggestions WHERE id = ?', d.ad.set)?.data, {})?.ads?.[d.ad.n]?.hook;
+    const hook = json(one('SELECT data FROM ad_suggestions WHERE id = ? AND brand_id = ?', d.ad.set, B())?.data, {})?.ads?.[d.ad.n]?.hook;
     const now = String(d.words?.headline || '').trim();
     if (hook && now && hook.trim() !== now) out.push({ href: `/productions/${p.id}`, text: `changed the ad hook "${cut(hook, 50)}" to "${cut(now, 50)}" on a static` });
   }

@@ -3,12 +3,13 @@
 // file gives each account's followers on that day. The key is the video id in the post's link, so a post is never added
 // twice: a newer file adds new numbers to it, the same file again adds nothing.
 // Run from the engine folder, by vetto-ops, after the merge and with Dumitru's yes:
-//   node scripts/import-tiktok-stats.js ../creative/accounts/*/stats-2026-10-19.csv ../creative/accounts/comparison-2026-10-19.csv
+//   node scripts/import-tiktok-stats.js --brand feedme ../creative/accounts/*/stats-2026-10-19.csv ../creative/accounts/comparison-2026-10-19.csv
 //       lists what it would write (a dry run, also with --dry-run); changes nothing
 //   ... --apply                      makes a backup of the database, then writes it
 //   ... --account plsfeedmefirst=Meme    puts a handle's posts on an account that is there (its id or its name), which
 //                                        learns the handle; without it, a handle with no account gets a new one, provisional
 //   ... --taken "2026-10-19 10:52"   when the numbers were read; by default the day in the file's name, at noon
+// --brand names the brand the posts come into, by its slug. Required.
 // How the October files were made, for the daily refresh to come: yt-dlp 2026.08.19 read each public post with
 // --write-info-json, next to its video in creative/accounts/<account>/; a row is one .info.json: view_count, like_count,
 // save_count, comment_count, repost_count (shares), duration (seconds), description (caption) and track (sound).
@@ -19,6 +20,10 @@ import { db } from '../lib/db.js';
 import { DATA_DIR } from '../lib/config.js';
 import * as social from '../lib/social-accounts.js';
 import * as stats from '../lib/stats-import.js';
+import { enterBrand } from '../lib/brand-context.js';
+import { brandArg } from './brand-arg.js';
+
+enterBrand(await brandArg());
 
 // The accounts of the 12 Oct brief, for a handle with no account yet. The names stay provisional until the team picks.
 const NAMES = { plsfeedmefirst: 'Fred May', 'frank.mey2': 'Frank Mey', feedmeplzthanks2: 'FeedMe Please Thanks 2', hongryroyalty: 'Hongry Royalty' };
@@ -33,6 +38,7 @@ for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--apply' || a === '--dry-run') continue;
   if (a === '--taken') { taken = args[++i]; continue; }
+  if (a === '--brand') { i++; continue; }
   if (a === '--account') {
     const [h, ...rest] = String(args[++i] ?? '').split('=');
     let handle = null;

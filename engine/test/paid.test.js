@@ -2,6 +2,7 @@
 // numbers, the page says what to import; an export comes in once (the same file twice adds nothing) or not at all when
 // a row is wrong; the page shows each ad's numbers, stage and proposal; a yes or a no is recorded and changes nothing
 // else. The sample is test/fixtures/paid-sample.csv: invented numbers, never real spend. Nothing is sent, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -117,8 +118,8 @@ test('Ads Manager headers, a platform chosen for the file, JSON, and how numbers
 });
 
 test('an ad whose objective changed is marked; a Spark Ad on a Vetto post takes its save\'s format as its pattern', () => {
-  const radar = Number(run(`INSERT INTO radar_items (url, analysis, analysis_status) VALUES ('https://www.tiktok.com/@x/video/1', ?, 'done')`, JSON.stringify({ format_name: 'Late-night POV' })).lastInsertRowid);
-  run(`INSERT INTO productions (kind, title, status, radar_item_id, tiktok_video_id) VALUES ('upload', 'A piece', 'done', ?, '7400000000000000001')`, radar);
+  const radar = Number(run(`INSERT INTO radar_items (brand_id, url, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@x/video/1', ?, 'done')`, JSON.stringify({ format_name: 'Late-night POV' })).lastInsertRowid);
+  run(`INSERT INTO productions (brand_id, kind, title, status, radar_item_id, tiktok_video_id) VALUES (1, 'upload', 'A piece', 'done', ?, '7400000000000000001')`, radar);
   paid.save([
     { platform: 'tiktok', ad_id: 'spark-1', day: '2026-10-01', objective: 'traffic', platform_objective: 'TRAFFIC', impressions: 100, clicks: 1, spend: 1, post_id: '7400000000000000001' },
     { platform: 'tiktok', ad_id: 'spark-1', day: '2026-10-02', objective: 'app', platform_objective: 'APP_PROMOTION', impressions: 100, clicks: 1, spend: 1, post_id: '7400000000000000001' },

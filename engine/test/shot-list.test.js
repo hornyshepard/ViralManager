@@ -54,9 +54,9 @@ before(async () => {
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 const get = async u => { const r = await realFetch(base + u, { headers: { cookie } }); return { status: r.status, text: await r.text(), headers: r.headers }; };
 
-const sid = Number(run(`INSERT INTO sprints (number, core_message) VALUES (3, 'cm')`).lastInsertRowid);
-run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (?, 1, 'share_rate', 0.2, 1000, 'k', '1 Organic / AI prototype')`, sid);
-const cid = Number(run(`INSERT INTO concepts (sprint_id, hook, source, status) VALUES (?, 'Fridge: empty.', 'claude', 'brand_ok')`, sid).lastInsertRowid);
+const sid = Number(run(`INSERT INTO sprints (brand_id, number, core_message) VALUES (1, 3, 'cm')`).lastInsertRowid);
+run(`INSERT INTO test_rules (brand_id, sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (1, ?, 1, 'share_rate', 0.2, 1000, 'k', '1 Organic / AI prototype')`, sid);
+const cid = Number(run(`INSERT INTO concepts (brand_id, sprint_id, hook, source, status) VALUES (1, ?, 'Fridge: empty.', 'claude', 'brand_ok')`, sid).lastInsertRowid);
 
 test('the lock: at most three people, no duplicates, and the mascot on top, with its look from the reference sheet', () => {
   const lock = shots.cleanLock(SCRIPT.locked);

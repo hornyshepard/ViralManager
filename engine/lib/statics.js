@@ -80,9 +80,9 @@ export function designOf(p) {
   return { ...b, ...d, words: { ...b.words, ...d.words, points: [0, 1, 2].map(i => d.words?.points?.[i] ?? '') },
     comment: { ...b.comment, ...d.comment }, pictures: { ...b.pictures, ...d.pictures }, ...(d.colour === 'coral' ? { colour: 'pink' } : {}) };
 }
-const saveDesign = (id, d) => run('UPDATE productions SET design = ? WHERE id = ?', JSON.stringify(d), id);
+const saveDesign = (id, d) => run('UPDATE productions SET design = ? WHERE id = ? AND brand_id = ?', JSON.stringify(d), id, B());
 // Any change after a draw makes the static a draft again: the last images stay until the next draw replaces them.
-const edited = id => run(`UPDATE productions SET status = 'draft', stage = NULL, error = NULL WHERE id = ? AND status IN ('done', 'error')`, id);
+const edited = id => run(`UPDATE productions SET status = 'draft', stage = NULL, error = NULL WHERE id = ? AND brand_id = ? AND status IN ('done', 'error')`, id, B());
 const voucherOf = v => (VOUCHERS.includes(Number(v)) ? Number(v) : null);
 export const anyAi = d => Object.values(d.pictures).some(x => x?.ai);
 
@@ -137,10 +137,10 @@ export async function create({ setId = null, n = null, fromProduction = null, ti
   if (voucherOf(voucher)) Object.assign(d.words, { voucher: voucherOf(voucher), big: d.words.big || `€${voucher}` });
   const reasons = offerLines();
   d.words.points = [0, 1, 2].map(i => reasons[i] || '');
-  const id = Number(run(`INSERT INTO productions (kind, radar_item_id, title, design, status, created_by) VALUES ('static', ?, ?, ?, 'draft', ?)`,
-    radar, clean(title, MAX.title) || 'Static ad', JSON.stringify(d), userId).lastInsertRowid);
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, title, design, status, created_by) VALUES (?, 'static', ?, ?, ?, 'draft', ?)`,
+    B(), radar, clean(title, MAX.title) || 'Static ad', JSON.stringify(d), userId).lastInsertRowid);
   if (file) {
-    try { await setPicture(id, 'main', file, { ai }); } catch (e) { run('DELETE FROM productions WHERE id = ?', id); throw e; }
+    try { await setPicture(id, 'main', file, { ai }); } catch (e) { run('DELETE FROM productions WHERE id = ? AND brand_id = ?', id, B()); throw e; }
   } else if (still) {
     try { await takeStill(id, 'main', { from: still, at: 1 }); } catch (e) { log(id, 'still', e.message); }
   }
@@ -225,8 +225,8 @@ export function stillSource(p) {
   return video ? { file: video.file, photo: false, original } : null;
 }
 // The finished pieces a still can come from: this static's own content unit first, then the newest.
-export const stillChoices = radarId => all(`SELECT * FROM productions WHERE status = 'done' AND kind IN ('generate', 'upload', 'variant')
-  ORDER BY (radar_item_id IS ? AND radar_item_id IS NOT NULL) DESC, id DESC LIMIT 40`, radarId ?? null).filter(p => stillSource(p));
+export const stillChoices = radarId => all(`SELECT * FROM productions WHERE brand_id = ? AND status = 'done' AND kind IN ('generate', 'upload', 'variant')
+  ORDER BY (radar_item_id IS ? AND radar_item_id IS NOT NULL) DESC, id DESC LIMIT 40`, B(), radarId ?? null).filter(p => stillSource(p));
 
 export async function takeStill(id, slot, { from, at = 1 } = {}) {
   if (!Object.hasOwn(SLOTS, slot)) throw new Error('This picture slot does not exist.');
@@ -282,7 +282,7 @@ export function save(id, body = {}) {
     for (const [slot, pic] of Object.entries(d.pictures)) if (pic && !pic.from && !pic.generated) pic.ai = body[`ai_${slot}`] === '1';
   }
   if (Object.hasOwn(COLOURS, body.colour)) d.colour = body.colour;
-  run('UPDATE productions SET design = ?, title = ? WHERE id = ?', JSON.stringify(d), clean(body.title, MAX.title) || p.title, p.id);
+  run('UPDATE productions SET design = ?, title = ? WHERE id = ? AND brand_id = ?', JSON.stringify(d), clean(body.title, MAX.title) || p.title, p.id, B());
   edited(p.id);
 }
 
@@ -350,7 +350,7 @@ export function checks(d) {
   const onScreen = textcheck.screenText(textcheck.itemsOfStatic(d), { campaign: Boolean(d.ad) });
   for (const x of onScreen.warnings) warnings.push(textcheck.line(x));
   notes.push(...onScreen.hints.map(textcheck.line));
-  if (w.voucher && !/(voucher|€|deal|sign.?up|bonus)/i.test(all(`SELECT rule FROM brand_rules WHERE section = 'Offer: deals and call to action'`).map(r => r.rule).join(' '))) {
+  if (w.voucher && !/(voucher|€|deal|sign.?up|bonus)/i.test(all(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Offer: deals and call to action'`, B()).map(r => r.rule).join(' '))) {
     warnings.push('The Offer section lists no deals yet: check that the voucher is live before the ad runs.');
   }
   return { blocking, cautions, warnings, notes };
@@ -605,7 +605,7 @@ export function startDraw(id, { anyway = false, userId = null } = {}) {
   if (drawing.has(p.id)) throw new Error('The statics are already being drawn.');
   drawing.add(p.id);
   if (cautions.length) recordOverride({ kind: 'static_draw', refId: p.id, userId, note: cautions.join(' ') });
-  run(`UPDATE productions SET status = 'running', stage = 'drawing the statics', error = NULL WHERE id = ?`, p.id);
+  run(`UPDATE productions SET status = 'running', stage = 'drawing the statics', error = NULL WHERE id = ? AND brand_id = ?`, p.id, B());
   return draw(p, d).catch(() => null);
 }
 
@@ -616,7 +616,7 @@ async function draw(p, d) {
   const made = [];
   try {
     for (const [i, j] of jobs.entries()) {
-      run('UPDATE productions SET stage = ? WHERE id = ? AND status = ?', `drawing ${i + 1} of ${jobs.length}`, p.id, 'running');
+      run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ? AND status = ?', `drawing ${i + 1} of ${jobs.length}`, p.id, B(), 'running');
       const page = path.join(tmp, `${j.layout}-${j.tag}.html`);
       fs.writeFileSync(page, pageHtml(d, j.layout, j.size, isLook(p.look) ? p.look : null));
       // Headless Chrome now and then paints a viewport some 80 px shorter than its window, leaving the bottom of the frame
@@ -637,14 +637,14 @@ async function draw(p, d) {
       outputs.push({ kind: 'zip', file: zipName, label: 'All statics (zip)', mime: 'application/zip', suffix: 'statics' });
     }
     for (const o of json(production.get(p.id).outputs, [])) dropFile(o.file);
-    run(`UPDATE productions SET status = 'done', stage = NULL, error = NULL, outputs = ?, cost_usd = 0, finished_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      JSON.stringify(outputs), p.id);
+    run(`UPDATE productions SET status = 'done', stage = NULL, error = NULL, outputs = ?, cost_usd = 0, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
+      JSON.stringify(outputs), p.id, B());
     production.recordPrecedents(p.id);
     return outputs;
   } catch (e) {
     for (const o of made) dropFile(o.file);
     log(p.id, e.message);
-    run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`, String(e.message).slice(0, 600), p.id);
+    run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ? AND brand_id = ?`, String(e.message).slice(0, 600), p.id, B());
     throw e;
   } finally {
     drawing.delete(p.id);

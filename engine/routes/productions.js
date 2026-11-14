@@ -7,6 +7,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import * as htmlKit from '../lib/html.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs, castChip, face } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
@@ -536,7 +537,7 @@ productions.get('/productions/:id', requireUser, async (req, res) => {
   if (!p) return res.status(404).send('Not found');
   const hints = await production.layoutCheck(p).catch(() => []);
   const admin = req.user.role === 'admin';
-  const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
+  const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) : null;
   const ad = json(p.brief, null);
   const sc = json(p.script, null);
   const overlay = json(p.overlay, null);
@@ -843,7 +844,7 @@ productions.get('/productions/:id/source', requireUser, (req, res) => {
 // For the Radar page: the latest production for each adaptation of one save.
 export const latestByAdaptation = itemId => {
   const byN = {};
-  for (const p of all(`SELECT * FROM productions WHERE radar_item_id = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC`, itemId)) byN[p.adaptation] ??= p;
+  for (const p of all(`SELECT * FROM productions WHERE radar_item_id = ? AND brand_id = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC`, itemId, B())) byN[p.adaptation] ??= p;
   return byN;
 };
-export const uploadsFor = itemId => all(`SELECT * FROM productions WHERE radar_item_id = ? AND kind = 'upload' ORDER BY id DESC`, itemId);
+export const uploadsFor = itemId => all(`SELECT * FROM productions WHERE radar_item_id = ? AND brand_id = ? AND kind = 'upload' ORDER BY id DESC`, itemId, B());

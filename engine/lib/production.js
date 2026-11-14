@@ -18,7 +18,7 @@ import readline from 'node:readline';
 import { spawn, execFile } from 'node:child_process';
 import { ROOT, UPLOAD_DIR, modes } from './config.js';
 import { db, one, all, run, json, brandText, addColumn } from './db.js';
-import { withBrand } from './brand-context.js';
+import { B, withBrand } from './brand-context.js';
 import * as claude from './claude.js';
 import * as kb from './knowledge.js';
 import * as trace from './trace.js';
@@ -73,7 +73,7 @@ addColumn('productions', 'character_id', 'TEXT');
 addColumn('productions', 'is_ai', 'INTEGER');
 addColumn('productions', 'ai_label_default', 'INTEGER');
 export function markCharacter(id, characterId) {
-  run(`UPDATE productions SET upload_source = 'character', character_id = ?, is_ai = 1, ai_label_default = 1 WHERE id = ?`, characterId, id);
+  run(`UPDATE productions SET upload_source = 'character', character_id = ?, is_ai = 1, ai_label_default = 1 WHERE id = ? AND brand_id = ?`, characterId, id, B());
 }
 // The brand end clip a generated video was made with (lib/end-clip.js): { file, duration }, or empty.
 addColumn('productions', 'end_clip', 'TEXT');
@@ -132,9 +132,9 @@ export const uploadSeconds = s => (Number(s) > 0 ? Math.min(UPLOAD_LONGEST_SECON
 export const PHOTO_SECONDS = 7;
 const log = (...a) => console.log('[production]', ...a);
 
-export const get = id => one('SELECT * FROM productions WHERE id = ?', Number(id));
-export const forItem = itemId => all('SELECT * FROM productions WHERE radar_item_id = ? ORDER BY id DESC', itemId);
-export const list = (n = 200) => all('SELECT * FROM productions ORDER BY id DESC LIMIT ?', n);
+export const get = id => one('SELECT * FROM productions WHERE id = ? AND brand_id = ?', Number(id), B());
+export const forItem = itemId => all('SELECT * FROM productions WHERE radar_item_id = ? AND brand_id = ? ORDER BY id DESC', itemId, B());
+export const list = (n = 200) => all('SELECT * FROM productions WHERE brand_id = ? ORDER BY id DESC LIMIT ?', B(), n);
 
 // ---------------------------------------------------------------- the Hypit runner (replaceable in tests)
 const strip = s => String(s).replace(/\u001b\[[0-9;]*m/g, '');
@@ -278,7 +278,7 @@ export const defaultDuration = ad => {
 };
 // `branding` is the level the team picked (light when none), `endClip` whether the video ends with the brand end clip.
 export function develop(itemId, n, { mascot, duration, userId = null, auto = false, branding = null, endClip } = {}) {
-  const item = one('SELECT * FROM radar_items WHERE id = ?', Number(itemId));
+  const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(itemId), B());
   const found = adaptationOf(item, n);
   if (!found) throw new Error('This adaptation does not exist.');
   const d = claude.SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : defaultDuration(found.adaptation);
@@ -286,18 +286,18 @@ export function develop(itemId, n, { mascot, duration, userId = null, auto = fal
   const m = mascot === true;
   const level = claude.brandingOf(branding);
   const clip = endClipChoice(endClip, level) ? 1 : 0;
-  const last = one(`SELECT * FROM productions WHERE radar_item_id = ? AND adaptation = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC LIMIT 1`, item.id, Number(n));
+  const last = one(`SELECT * FROM productions WHERE radar_item_id = ? AND adaptation = ? AND brand_id = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC LIMIT 1`, item.id, Number(n), B());
   if (last && REWRITABLE.includes(last.status)) {
     if (last.script_status === 'pending') throw new Error('Claude is already writing this shot list.');
     // A failed paid build stops counting from this row once it is a draft again: its cost is kept first. The pictures and
     // clips it paid for stay recorded, so the next build takes those whose prompts did not change.
     spend.keep(last);
-    run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, branding = ?, end_clip_on = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ?`,
-      m ? 1 : 0, d, found.adaptation.title, JSON.stringify(found.adaptation), level, clip, last.id);
+    run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, branding = ?, end_clip_on = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ? AND brand_id = ?`,
+      m ? 1 : 0, d, found.adaptation.title, JSON.stringify(found.adaptation), level, clip, last.id, B());
     return last.id;
   }
-  return Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, brief, mascot, duration, auto, branding, end_clip_on, script_status, status, created_by)
-    VALUES ('generate', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'draft', ?)`, item.id, Number(n), found.adaptation.title,
+  return Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, mascot, duration, auto, branding, end_clip_on, script_status, status, created_by)
+    VALUES (?, 'generate', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'draft', ?)`, B(), item.id, Number(n), found.adaptation.title,
   JSON.stringify(found.adaptation), m ? 1 : 0, d, auto ? 1 : 0, level, clip, userId).lastInsertRowid);
 }
 
@@ -305,7 +305,7 @@ export async function writeScript(id) {
   const p = get(id);
   if (p?.variant_axis === 'style') return writeStyleScript(p);
   try {
-    const item = one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id);
+    const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B());
     const { analysis: a, adaptation: ad } = adaptationOf(item, p.adaptation);
     const concept = { hook: ad.hook, angle: ad.title, mechanism: a.mechanics || ad.why, format: a.format_name || '', codes_used: p.mascot ? 'mascot (BLOB)' : '' };
     const kbNotes = await kb.inspiration('script', [ad.title, ad.hook, ad.beats, a.format_name, a.mechanics].join(' '));
@@ -316,12 +316,12 @@ export async function writeScript(id) {
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });
-    run(`UPDATE productions SET script = ?, script_status = 'done', script_error = NULL, estimate_usd = ? WHERE id = ?`,
+    run(`UPDATE productions SET script = ?, script_status = 'done', script_error = NULL, estimate_usd = ? WHERE id = ? AND brand_id = ?`,
       JSON.stringify({ ...sc, title: ad.title, playbook_version: playbook.version(), mode: modes.claude, written_at: new Date().toISOString() }),
-      estimate(sc, { voice: p.voice_id }).usd, id);
+      estimate(sc, { voice: p.voice_id }).usd, id, B());
   } catch (e) {
     log('script', id, e.message);
-    run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ?`, e.message, id);
+    run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ? AND brand_id = ?`, e.message, id, B());
   }
 }
 
@@ -414,7 +414,7 @@ const ATTEMPTS_KEPT = 20;
 export const attemptsOf = p => json(p?.attempts, []) || [];
 function logAttempt(id, entry) {
   const list = [...attemptsOf(get(id)), { at: new Date().toISOString(), ...entry }].slice(-ATTEMPTS_KEPT);
-  run('UPDATE productions SET attempts = ? WHERE id = ?', JSON.stringify(list), id);
+  run('UPDATE productions SET attempts = ? WHERE id = ? AND brand_id = ?', JSON.stringify(list), id, B());
 }
 
 // What a build gave back, finished or failed: each paid picture and clip it made itself (not one its Run took from an
@@ -446,7 +446,7 @@ async function absorb(id, build, { count = true, complete = false } = {}) {
   }
   const usd = count ? sum(came) : 0;
   run(`UPDATE productions SET paid = ?, paid_usd = ROUND(COALESCE(paid_usd, 0) + ?, 2), estimate_usd = MAX(0, ROUND(COALESCE(estimate_usd, 0) - ?, 2))
-    WHERE id = ?`, JSON.stringify(paid), usd, usd, id);
+    WHERE id = ? AND brand_id = ?`, JSON.stringify(paid), usd, usd, id, B());
   if (came.length) log(id, `build ${build} gave back ${came.length} paid output${came.length === 1 ? '' : 's'}${count ? ` ($${usd.toFixed(2)})` : ''}`);
   return usd;
 }
@@ -488,13 +488,13 @@ export function startGenerate(id, userId, { endClip } = {}) {
   const plan = stepPlan(p);
   const voiceUsd = estimate(json(p.script), { voice: p.voice_id }).voiceUsd || 0;
   canSpend(sum([plan.usd.pictures, plan.usd.clips, voiceUsd]), 'this video');
-  if (endClip !== undefined) run('UPDATE productions SET end_clip_on = ? WHERE id = ?', endClip ? 1 : 0, p.id);
+  if (endClip !== undefined) run('UPDATE productions SET end_clip_on = ? WHERE id = ? AND brand_id = ?', endClip ? 1 : 0, p.id, B());
   spend.keep(p);
   // A build from before the two steps that failed: what it gave back is taken too (absorbed before its files are rewritten).
   const legacy = p.status === 'error' && p.build_id && !p.step && !attemptsOf(p).some(a => a.build === p.build_id) ? p.build_id : null;
   if (legacy) logAttempt(id, { build: legacy, step: null, outcome: 'failed', error: String(p.error || '').slice(0, 600) });
   run(`UPDATE productions SET status = 'running', step = 'pictures', stage = 'starting', error = NULL, outputs = '[]', qa = NULL, build_id = NULL, estimate_usd = ?,
-       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, plan.usd.pictures, userId, id);
+       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, plan.usd.pictures, userId, id, B());
   return runPictures(id, { legacy });
 }
 
@@ -507,7 +507,7 @@ export function redoPictures(id, userId) {
   const plan = stepPlan(p, { redo: true });
   canSpend(sum([plan.usd.pictures, plan.usd.clips]), 'new pictures and their clips', p);
   run(`UPDATE productions SET status = 'running', step = 'pictures', stage = 'starting', error = NULL, build_id = NULL, estimate_usd = ?,
-       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, plan.usd.pictures, userId, id);
+       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, plan.usd.pictures, userId, id, B());
   return runPictures(id, { redo: true });
 }
 
@@ -523,7 +523,7 @@ export function approveClips(id, userId) {
   const usd = sum([plan.usd.clips, estimate(json(p.script), { voice: p.voice_id }).voiceUsd || 0]);
   canSpend(usd, 'the clips', p);
   run(`UPDATE productions SET status = 'running', step = 'clips', stage = 'starting', error = NULL, outputs = '[]', qa = NULL, build_id = NULL, estimate_usd = ?,
-       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ?`, usd, userId, id);
+       approved_by = ?, approved_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, usd, userId, id, B());
   return runClips(id);
 }
 
@@ -556,11 +556,11 @@ function writeProject(id, build, { name = `p${id}`, runName = 'final' } = {}) {
 }
 
 const buildVideo = (id, project) => runner.build({ runFile: project.runFile,
-  onBuild: b => run('UPDATE productions SET build_id = ? WHERE id = ?', b, id), onProgress: s => run('UPDATE productions SET stage = ? WHERE id = ?', s, id) });
+  onBuild: b => run('UPDATE productions SET build_id = ? WHERE id = ? AND brand_id = ?', b, id, B()), onProgress: s => run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', s, id, B()) });
 
 // The files of a finished build: the video, and for a photo also the static taken from it at full 1080×1920.
 async function collect(p, buildId) {
-  run('UPDATE productions SET stage = ? WHERE id = ?', 'exporting the video', p.id);
+  run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', 'exporting the video', p.id, B());
   const name = `prod-${p.id}-${crypto.randomBytes(6).toString('hex')}.mp4`;
   await runner.get({ build: buildId, output: 'final.video', to: path.join(UPLOAD_DIR, name) });
   const outputs = [{ kind: 'video', file: name, label: 'Video 9:16', mime: 'video/mp4' }];
@@ -587,7 +587,7 @@ async function collect(p, buildId) {
 // The video and its footage without text at TikTok's level, -14 LUFS (lib/loudness.js): free, the picture untouched.
 // It never stops the production: the file stays as exported when ffmpeg fails.
 async function levelSound(p, outputs) {
-  run('UPDATE productions SET stage = ? WHERE id = ?', `bringing the sound to ${loudness.TARGET.lufs} LUFS`, p.id);
+  run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', `bringing the sound to ${loudness.TARGET.lufs} LUFS`, p.id, B());
   for (const o of outputs.filter(x => x.kind === 'video' || x.kind === 'footage')) {
     try {
       const r = await loudness.normalize(path.join(UPLOAD_DIR, o.file));
@@ -600,12 +600,12 @@ async function levelSound(p, outputs) {
 const costOf = p => (p.kind === 'generate' ? p.estimate_usd : 0);
 const save = (id, outputs, cost, buildId, checked) => {
   run(`UPDATE productions SET status = 'done', stage = NULL, error = NULL, outputs = ?, qa = ?, cost_usd = ?,
-  build_id = COALESCE(?, build_id), finished_at = CURRENT_TIMESTAMP WHERE id = ?`, JSON.stringify(outputs), JSON.stringify(checked), cost, buildId, id);
+  build_id = COALESCE(?, build_id), finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, JSON.stringify(outputs), JSON.stringify(checked), cost, buildId, id, B());
   recordPrecedents(id);
 };
 // Every finished video is checked before it is shown as ready. The checks never stop it: a failed check is recorded.
 async function finish(id, outputs, cost, buildId) {
-  run('UPDATE productions SET stage = ? WHERE id = ?', 'checking the video', id);
+  run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', 'checking the video', id, B());
   const checked = await checkVideos(get(id), outputs);
   save(id, checked.outputs, cost, buildId, checked.qa);
   if (buildId) logAttempt(id, { build: buildId, step: get(id).step || null, outcome: 'done', usd: cost });
@@ -614,7 +614,7 @@ async function finish(id, outputs, cost, buildId) {
 const fail = (id, e) => {
   log(id, e.message);
   const p = get(id);
-  run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`, String(e.message).slice(0, 600), id);
+  run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ? AND brand_id = ?`, String(e.message).slice(0, 600), id, B());
   if (p) logAttempt(id, { build: p.build_id || null, step: p.step || null, outcome: 'failed', error: String(e.message).slice(0, 600) });
 };
 
@@ -623,7 +623,7 @@ const fail = (id, e) => {
 const stillOf = p => { const t = json(p?.upload_meta, {})?.still; return typeof t === 'number' ? t : null; };
 // plannedLayers reads them without recording them (the layout pre-flight, before a build).
 function plannedLayers(p, duration) {
-  const found = p.radar_item_id && p.adaptation !== null && !p.parent_id ? adaptationOf(one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id), p.adaptation) : null;
+  const found = p.radar_item_id && p.adaptation !== null && !p.parent_id ? adaptationOf(one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()), p.adaptation) : null;
   const layers = p.parent_id ? (json(p.layers, []) || []).filter(l => l.start < duration - 0.3 && (!l.file || fs.existsSync(path.join(UPLOAD_DIR, path.basename(l.file)))))
     .map(l => ({ ...l, end: Math.min(l.end, duration) }))
     : material.layersFor(p.radar_item_id, found?.adaptation, duration, { still: stillOf(p) !== null });
@@ -633,7 +633,7 @@ function plannedLayers(p, duration) {
 }
 function layersOf(p, duration) {
   const out = plannedLayers(p, duration);
-  run('UPDATE productions SET layers = ? WHERE id = ?', out.length ? JSON.stringify(out) : null, p.id);
+  run('UPDATE productions SET layers = ? WHERE id = ? AND brand_id = ?', out.length ? JSON.stringify(out) : null, p.id, B());
   return out;
 }
 
@@ -708,7 +708,7 @@ async function runPictures(id, { redo = false, legacy = null } = {}) {
     const plan = stepPlan(p, { redo });
     const targets = plan.make.filter(r => r.kind === 'image').map(r => r.name);
     if (targets.length) {
-      run('UPDATE productions SET stage = ? WHERE id = ?', `making ${targets.length} picture${targets.length === 1 ? '' : 's'}`, id);
+      run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', `making ${targets.length} picture${targets.length === 1 ? '' : 's'}`, id, B());
       hypitSource.installCharacters(sc, path.join(HYPIT_DIR, 'assets'), { mascot: Boolean(p.mascot) });
       const project = writeProject(id, ({ assets }) => ({ ...hypitSource.generatedSource(sc, { mascot: Boolean(p.mascot), assets, branding: brandingOf(p), look: pieceLook(p) }),
         run: hypitSource.stepRun(targets, keepList(plan.kept)) }), { runName: 'pictures' });
@@ -727,7 +727,7 @@ async function afterPictures(id, buildId, came = 0) {
   const plan = stepPlan(p);
   const missing = plan.make.filter(r => r.kind === 'image');
   if (missing.length) throw new Error(`Hypit gave back no ${missing.map(r => r.name.replace('.image', '')).join(', ')}.${buildId ? ` See build ${buildId}.` : ''}`);
-  run('UPDATE productions SET stage = ? WHERE id = ?', 'bringing the pictures in', id);
+  run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', 'bringing the pictures in', id, B());
   const frames = [];
   for (const r of paidRequests(p).filter(x => x.kind === 'image')) {
     const name = `prod-${id}-picture-${r.n}-${hex()}.jpg`;
@@ -739,8 +739,8 @@ async function afterPictures(id, buildId, came = 0) {
   for (const f of json(p.pictures, null)?.frames || []) if (!frames.some(x => x.file === f.file)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f.file)), { force: true });
   const record = { build: buildId, at: new Date().toISOString(), frames, hints: pictureHints(p, sc, frames) };
   logAttempt(id, { build: buildId, step: 'pictures', outcome: 'done', usd: came });
-  run(`UPDATE productions SET status = 'pictures', step = 'pictures', stage = NULL, error = NULL, build_id = COALESCE(?, build_id), pictures = ?, estimate_usd = ? WHERE id = ?`,
-    buildId, JSON.stringify(record), plan.usd.clips, id);
+  run(`UPDATE productions SET status = 'pictures', step = 'pictures', stage = NULL, error = NULL, build_id = COALESCE(?, build_id), pictures = ?, estimate_usd = ? WHERE id = ? AND brand_id = ?`,
+    buildId, JSON.stringify(record), plan.usd.clips, id, B());
 }
 
 // What the pictures say before the clips are paid: technical hints with a fix each, never a block. A face in a picture whose
@@ -772,12 +772,12 @@ async function runClips(id) {
     // The brand end clip, when one is set and the team ticked it for this video, as the last shot: the project gets its
     // own copy of the file.
     const clip = wantsEndClip(p) ? endClip.current() : null;
-    run('UPDATE productions SET end_clip = ? WHERE id = ?', clip ? JSON.stringify({ file: clip.file, duration: clip.duration }) : null, id);
+    run('UPDATE productions SET end_clip = ? WHERE id = ? AND brand_id = ?', clip ? JSON.stringify({ file: clip.file, duration: clip.duration }) : null, id, B());
     const plan = stepPlan(p);
     if (plan.make.some(r => r.kind === 'image')) throw new Error('A picture is missing since the yes: make the pictures again.');
     const todo = plan.make.length;
     const keptClips = Object.keys(plan.kept).filter(k => k.startsWith('shot-')).length;
-    run('UPDATE productions SET stage = ? WHERE id = ?', `making ${todo} clip${todo === 1 ? '' : 's'}${keptClips ? `, ${keptClips} kept from an earlier build` : ''}`, id);
+    run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', `making ${todo} clip${todo === 1 ? '' : 's'}${keptClips ? `, ${keptClips} kept from an earlier build` : ''}`, id, B());
     hypitSource.installCharacters(sc, path.join(HYPIT_DIR, 'assets'), { mascot: Boolean(p.mascot) });
     const project = writeProject(id, ({ dir, assets }) => {
       const tail = clip && `end-clip${path.extname(clip.file)}`;
@@ -809,7 +809,7 @@ export const canPickUp = p => p?.status === 'error' && Boolean(p.build_id) && St
 export async function pickUp(id, { pollMs = PICKUP_POLL_MS, maxMs = PICKUP_MAX_MS } = {}) {
   const p = get(id);
   if (!p?.build_id) throw new Error('There is no Hypit build to pick up.');
-  run(`UPDATE productions SET status = 'running', stage = ?, error = NULL WHERE id = ?`, `picking up Hypit build ${p.build_id}`, id);
+  run(`UPDATE productions SET status = 'running', stage = ?, error = NULL WHERE id = ? AND brand_id = ?`, `picking up Hypit build ${p.build_id}`, id, B());
   const t0 = Date.now();
   try {
     for (;;) {
@@ -829,10 +829,10 @@ export async function pickUp(id, { pollMs = PICKUP_POLL_MS, maxMs = PICKUP_MAX_M
         return await finish(id, await collect(get(id), p.build_id), costOf(p), p.build_id);
       }
       if (Date.now() - t0 > maxMs) {
-        return run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ?`,
-          `Still running after ${Math.round(maxMs / 60000)} minutes. ${STILL_RUNNING} ${p.build_id}: pick it up again later.`, id);
+        return run(`UPDATE productions SET status = 'error', stage = NULL, error = ? WHERE id = ? AND brand_id = ?`,
+          `Still running after ${Math.round(maxMs / 60000)} minutes. ${STILL_RUNNING} ${p.build_id}: pick it up again later.`, id, B());
       }
-      run('UPDATE productions SET stage = ? WHERE id = ?', `Hypit is still making it${s.phase ? `: ${s.phase}` : ''}`, id);
+      run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', `Hypit is still making it${s.phase ? `: ${s.phase}` : ''}`, id, B());
       await new Promise(r => setTimeout(r, pollMs));
     }
   } catch (e) { fail(id, e); }
@@ -866,10 +866,10 @@ export async function createUpload(file, { radarItemId = null, adaptation = null
   const meta = await probe(file.path);
   if (kind === 'video' && meta.duration < 3) throw new Error('The video is shorter than 3 seconds.');
   const duration = kind === 'photo' ? PHOTO_SECONDS : Math.round(Math.min(meta.duration, uploadSeconds(maxSeconds)) * 10) / 10;
-  const item = radarItemId ? one('SELECT * FROM radar_items WHERE id = ?', Number(radarItemId)) : null;
+  const item = radarItemId ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(radarItemId), B()) : null;
   const found = item && adaptation !== null && adaptation !== '' ? adaptationOf(item, adaptation) : null;
-  return Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, brief, duration, upload, upload_kind, upload_meta, branding, status, stage, created_by)
-    VALUES ('upload', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'writing', 'writing the words', ?)`, item?.id ?? null, found ? Number(adaptation) : null,
+  return Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, duration, upload, upload_kind, upload_meta, branding, status, stage, created_by)
+    VALUES (?, 'upload', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'writing', 'writing the words', ?)`, B(), item?.id ?? null, found ? Number(adaptation) : null,
   found?.adaptation.title || `Your ${kind}`, found ? JSON.stringify(found.adaptation) : null, duration, path.basename(file.path), kind,
   JSON.stringify(meta), claude.brandingOf(branding), userId).lastInsertRowid);
 }
@@ -908,14 +908,14 @@ export function exactOverlay(ad, duration) {
 
 export const sourceLabel = p => (p.upload_source === 'original' ? 'The original video' : p.upload_source === 'character' ? `Our character, put in a ${p.upload_kind || 'video'}` : `Your ${p.upload_kind || 'upload'}`);
 export function fromOriginal(itemId, n, { userId = null } = {}) {
-  const item = one('SELECT * FROM radar_items WHERE id = ?', Number(itemId));
+  const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(itemId), B());
   const found = adaptationOf(item, n);
   if (!found) throw new Error('This adaptation does not exist.');
   if (item.platform === 'tiktok' && photoPostId(item.url)) throw new Error('This save is a photo post: it has no video to use.');
-  const busy = one(`SELECT id FROM productions WHERE radar_item_id = ? AND adaptation = ? AND upload_source = 'original' AND status IN ('running', 'writing')`, item.id, Number(n));
+  const busy = one(`SELECT id FROM productions WHERE radar_item_id = ? AND adaptation = ? AND brand_id = ? AND upload_source = 'original' AND status IN ('running', 'writing')`, item.id, Number(n), B());
   if (busy) throw new Error('The original video is already being made for this adaptation.');
-  return Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, brief, upload_kind, upload_source, status, stage, created_by)
-    VALUES ('upload', ?, ?, ?, ?, 'video', 'original', 'running', 'downloading the original video', ?)`, item.id, Number(n), found.adaptation.title,
+  return Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, upload_kind, upload_source, status, stage, created_by)
+    VALUES (?, 'upload', ?, ?, ?, ?, 'video', 'original', 'running', 'downloading the original video', ?)`, B(), item.id, Number(n), found.adaptation.title,
   JSON.stringify(found.adaptation), userId).lastInsertRowid);
 }
 
@@ -951,7 +951,7 @@ async function ringColour(file, b, size) {
 }
 
 async function fetchOriginal(p) {
-  const item = one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id);
+  const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B());
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `original-${p.id}-`));
   try {
     const { video, watermark } = await originalSource(item, tmp);
@@ -996,7 +996,7 @@ async function fetchOriginal(p) {
       meta = { ...await probe(path.join(UPLOAD_DIR, name)), watermark: Boolean(watermark) };
     }
     const duration = Math.round(Math.min(meta.duration, ORIGINAL_MAX_SECONDS) * 10) / 10;
-    run(`UPDATE productions SET upload = ?, upload_meta = ?, duration = ?, stage = 'putting the words on it' WHERE id = ?`, name, JSON.stringify(meta), duration, p.id);
+    run(`UPDATE productions SET upload = ?, upload_meta = ?, duration = ?, stage = 'putting the words on it' WHERE id = ? AND brand_id = ?`, name, JSON.stringify(meta), duration, p.id, B());
     return get(p.id);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
@@ -1008,7 +1008,7 @@ export async function runUpload(id) {
     if (original && !p.upload) p = await fetchOriginal(p);
     const meta = json(p.upload_meta, {});
     const file = path.join(UPLOAD_DIR, p.upload);
-    const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
+    const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) : null;
     const found = item && p.adaptation !== null ? adaptationOf(item, p.adaptation) : null;
     const ad = found?.adaptation || null;
     const kbNotes = original ? [] : await kb.inspiration('script', [ad?.title, ad?.hook, ad?.beats, found?.analysis?.format_name, p.upload_kind].join(' '));
@@ -1022,11 +1022,11 @@ export async function runUpload(id) {
       trace.finish({ kb_cited: out.kb_refs, items: out.beats.length });
       return out;
     });
-    run(`UPDATE productions SET overlay = ?, title = COALESCE(NULLIF(?, ''), title), status = 'running', stage = 'rendering' WHERE id = ?`,
-      JSON.stringify(overlay), ad ? '' : overlay.title, id);
+    run(`UPDATE productions SET overlay = ?, title = COALESCE(NULLIF(?, ''), title), status = 'running', stage = 'rendering' WHERE id = ? AND brand_id = ?`,
+      JSON.stringify(overlay), ad ? '' : overlay.title, id, B());
     const ext = path.extname(p.upload) || (p.upload_kind === 'photo' ? '.jpg' : '.mp4');
     const layers = layersOf(p, Number(p.duration));
-    if (layers.length) run('UPDATE productions SET stage = ? WHERE id = ?', `rendering, with ${layers.length} of your file${layers.length === 1 ? '' : 's'} on top`, id);
+    if (layers.length) run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', `rendering, with ${layers.length} of your file${layers.length === 1 ? '' : 's'} on top`, id, B());
     const project = writeProject(id, ({ dir, assets }) => {
       fs.copyFileSync(file, path.join(dir, 'assets', `upload${ext}`));
       return hypitSource.suppliedSource({ kind: p.upload_kind, src: `../assets/upload${ext}`, ...meta }, overlay,
@@ -1092,7 +1092,7 @@ async function checkVideos(p, outputs, { only = null } = {}) {
 // What the Radar save says about its own sound (yt-dlp's track and artist, in the video pack), offered as the TikTok sound.
 export function suggestedSound(p) {
   if (!p?.radar_item_id) return null;
-  const item = one('SELECT url, platform, pack FROM radar_items WHERE id = ?', p.radar_item_id);
+  const item = one('SELECT url, platform, pack FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B());
   const music = json(item?.pack, null)?.stats?.music;
   return music ? { title: String(music).slice(0, 200), url: item.platform === 'tiktok' ? item.url : null } : null;
 }
@@ -1104,8 +1104,8 @@ const dropSongVideo = id => {
   if (!old) return;
   const checked = json(p.qa, null);
   if (checked?.videos) delete checked.videos[old.file];
-  run('UPDATE productions SET outputs = ?, qa = ? WHERE id = ?', JSON.stringify(json(p.outputs, []).filter(o => o.file !== old.file)),
-    checked ? JSON.stringify(checked) : null, id);
+  run('UPDATE productions SET outputs = ?, qa = ? WHERE id = ? AND brand_id = ?', JSON.stringify(json(p.outputs, []).filter(o => o.file !== old.file)),
+    checked ? JSON.stringify(checked) : null, id, B());
   fs.rmSync(path.join(UPLOAD_DIR, path.basename(old.file)), { force: true });
 };
 
@@ -1125,7 +1125,7 @@ export async function setSong(id, { kind, title, url, start, gain, rights } = {}
     if (!text(title)) throw new Error('Write the name of the TikTok sound.');
     if (text(url) && !song.cleanUrl(url)) throw new Error('The link must be a web address (https://…).');
     run(`UPDATE productions SET song_kind = 'tiktok', song_title = ?, song_url = ?, song_file = NULL, song_start = NULL, song_gain = NULL,
-      song_rights_by = NULL WHERE id = ?`, text(title), song.cleanUrl(url), p.id);
+      song_rights_by = NULL WHERE id = ? AND brand_id = ?`, text(title), song.cleanUrl(url), p.id, B());
   } else if (kind === 'file') {
     if (!file && !p.song_file) throw new Error('Choose the song file (mp3, m4a, wav or aac).');
     const from = Math.max(0, Math.round((Number(start) || 0) * 10) / 10);
@@ -1135,11 +1135,11 @@ export async function setSong(id, { kind, title, url, start, gain, rights } = {}
     if (from >= info.duration - 0.5) throw new Error(`The song is ${info.duration.toFixed(1)} s long, so it cannot start at ${from} s.`);
     const name = text(title) || (file ? text(path.parse(String(file.originalname || '')).name) : p.song_title) || 'Song';
     run(`UPDATE productions SET song_kind = 'file', song_title = ?, song_url = NULL, song_file = ?, song_start = ?, song_gain = ?,
-      song_rights_by = ? WHERE id = ?`, name, file ? file.filename : p.song_file, from, level, file ? (rights ? userId : null) : p.song_rights_by, p.id);
+      song_rights_by = ? WHERE id = ? AND brand_id = ?`, name, file ? file.filename : p.song_file, from, level, file ? (rights ? userId : null) : p.song_rights_by, p.id, B());
     if (file && !rights) warning = SONG_WARNING;
   } else {
     run(`UPDATE productions SET song_kind = 'none', song_title = NULL, song_url = NULL, song_file = NULL, song_start = NULL, song_gain = NULL,
-      song_rights_by = NULL WHERE id = ?`, p.id);
+      song_rights_by = NULL WHERE id = ? AND brand_id = ?`, p.id, B());
   }
   if (p.song_file && (kind !== 'file' || file)) {
     fs.rmSync(path.join(UPLOAD_DIR, path.basename(p.song_file)), { force: true });
@@ -1168,7 +1168,7 @@ export async function mixSong(id) {
     const outputs = json(now.outputs, []);
     outputs.splice(outputs.findIndex(o => o.file === base.file) + 1, 0, { kind: 'video', file: name, label: 'Video with song', mime: 'video/mp4', song: true });
     const checked = await checkVideos(now, outputs, { only: name });
-    run('UPDATE productions SET outputs = ?, qa = ? WHERE id = ?', JSON.stringify(checked.outputs), JSON.stringify(checked.qa), p.id);
+    run('UPDATE productions SET outputs = ?, qa = ? WHERE id = ? AND brand_id = ?', JSON.stringify(checked.outputs), JSON.stringify(checked.qa), p.id, B());
     return name;
   } finally { mixing.delete(p.id); }
 }
@@ -1183,7 +1183,7 @@ export function setVoice(id, voiceId) {
   const sc = json(p.script, null);
   if (v && voice.unavailable(HYPIT_DIR)) throw new Error(voice.unavailable(HYPIT_DIR));
   if (v && !voice.linesOf(sc).length) throw new Error('This shot list has no voice lines. Write it again to get some.');
-  run('UPDATE productions SET voice_id = ?, estimate_usd = ? WHERE id = ?', v?.id || null, sc ? estimate(sc, { voice: v?.id }).usd : p.estimate_usd, p.id);
+  run('UPDATE productions SET voice_id = ?, estimate_usd = ? WHERE id = ? AND brand_id = ?', v?.id || null, sc ? estimate(sc, { voice: v?.id }).usd : p.estimate_usd, p.id, B());
 }
 
 // ---------------------------------------------------------------- iterate
@@ -1203,7 +1203,7 @@ for (const c of ['variant_axis', 'variant_note', 'swap_test', 'swap_rewrite']) a
 export const AXES = claude.VARIANT_AXES;
 export const VARIANTS_MAX = claude.VARIANTS_MAX;
 
-export const variantsOf = id => all('SELECT * FROM productions WHERE parent_id = ? ORDER BY id', Number(id));
+export const variantsOf = id => all('SELECT * FROM productions WHERE parent_id = ? AND brand_id = ? ORDER BY id', Number(id), B());
 const inProgress = p => ['running', 'writing'].includes(p.status) || p.script_status === 'pending';
 export const variantsBusy = id => variantsOf(id).some(inProgress);
 
@@ -1245,7 +1245,7 @@ export async function rebuildFootage(id) {
     await loudness.normalize(path.join(UPLOAD_DIR, name)).catch(e => log(p.id, 'footage: the sound kept its level:', e.message));
     const outputs = json(get(p.id).outputs, []);
     outputs.push({ kind: 'footage', file: name, label: 'Footage without text', mime: 'video/mp4' });
-    run('UPDATE productions SET outputs = ? WHERE id = ?', JSON.stringify(outputs), p.id);
+    run('UPDATE productions SET outputs = ? WHERE id = ? AND brand_id = ?', JSON.stringify(outputs), p.id, B());
     return name;
   } finally {
     rebuilding.delete(p.id);
@@ -1291,8 +1291,8 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
   if (parent.status !== 'done') throw new Error('Variants are made from a finished video.');
   if (variantsBusy(parent.id)) throw new Error('Variants of this video are still being made. Wait for them to finish.');
   const n = Math.min(VARIANTS_MAX, Math.max(1, Math.round(Number(count)) || 3));
-  const insert = (cols, vals) => Number(run(`INSERT INTO productions (parent_id, variant_axis, radar_item_id, adaptation, brief, branding, end_clip_on, look, looks, created_by, ${cols.join(', ')})
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation, parent.brief,
+  const insert = (cols, vals) => Number(run(`INSERT INTO productions (brand_id, parent_id, variant_axis, radar_item_id, adaptation, brief, branding, end_clip_on, look, looks, created_by, ${cols.join(', ')})
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${cols.map(() => '?').join(', ')})`, B(), parent.id, axis, parent.radar_item_id, parent.adaptation, parent.brief,
   brandingOf(parent), keptEndClip(parent) ? 1 : 0, parent.look ?? null, parent.looks ?? null, userId, ...vals).lastInsertRowid);
   if (!spec.free) {
     const mascot = parent.kind === 'generate' ? parent.mascot : 0;
@@ -1323,7 +1323,7 @@ export async function givenVariant(parentId, words, { axis = 'ad', note = null, 
   const meta = parent.kind === 'generate' ? await probe(path.join(UPLOAD_DIR, footage)) : json(parent.upload_meta, {});
   const cols = ['parent_id', 'variant_axis', 'radar_item_id', 'adaptation', 'brief', 'branding', 'end_clip_on', 'look', 'looks', 'created_by', 'kind', 'title', 'duration',
     'upload', 'upload_kind', 'upload_meta', 'overlay', 'status', 'stage', 'variant_note', 'layers', ...SONG];
-  return Number(run(`INSERT INTO productions (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, parent.id, axis, parent.radar_item_id, parent.adaptation,
+  return Number(run(`INSERT INTO productions (brand_id, ${cols.join(', ')}) VALUES (?, ${cols.map(() => '?').join(', ')})`, B(), parent.id, axis, parent.radar_item_id, parent.adaptation,
     parent.brief, brandingOf(parent), keptEndClip(parent) ? 1 : 0, parent.look ?? null, parent.looks ?? null, userId, 'variant', words.title || parent.title, lengthOf(parent), linkUpload(footage, 'src'),
     parent.kind === 'generate' ? 'video' : parent.upload_kind, JSON.stringify(meta), JSON.stringify({ ...words, duration: lengthOf(parent) }), 'running', 'waiting to render',
     note, parent.kind === 'generate' ? null : parent.layers, ...songOf(parent)).lastInsertRowid);
@@ -1344,10 +1344,10 @@ function setHook(p, text, anchor, swap) {
   const sc = json(p.script, null);
   const was = hookOf(json(p.overlay));
   const script = sc?.beats?.length && sc.beats[0].text === was ? { ...sc, hook: text, beats: sc.beats.map((b, m) => (m ? b : { ...b, text })) } : sc;
-  run(`UPDATE productions SET overlay = ?, script = ?, swap_test = ?, swap_rewrite = ? WHERE id = ?`, JSON.stringify({ ...words, ...anchor }),
-    script ? JSON.stringify(script) : p.script, swap.swap_test, swap.swap_rewrite, p.id);
+  run(`UPDATE productions SET overlay = ?, script = ?, swap_test = ?, swap_rewrite = ? WHERE id = ? AND brand_id = ?`, JSON.stringify({ ...words, ...anchor }),
+    script ? JSON.stringify(script) : p.script, swap.swap_test, swap.swap_rewrite, p.id, B());
   if (p.kind !== 'variant') return null;
-  run(`UPDATE productions SET status = 'running', stage = 'rendering', error = NULL WHERE id = ?`, p.id);
+  run(`UPDATE productions SET status = 'running', stage = 'rendering', error = NULL WHERE id = ? AND brand_id = ?`, p.id, B());
   return renderVariant(p.id);
 }
 export async function moreFeedMe(id) {
@@ -1377,7 +1377,7 @@ export function undoFeedMe(id) {
 // One Claude call for the batch (`rows` are the variants to write), then one swap test over their hooks: a measure only.
 async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const words = wordsOf(parent);
-  const item = parent.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', parent.radar_item_id) : null;
+  const item = parent.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', parent.radar_item_id, B()) : null;
   const found = item && parent.adaptation !== null ? adaptationOf(item, parent.adaptation) : null;
   const ad = found?.adaptation || json(parent.brief, null);
   const own = footageOf(parent);
@@ -1406,19 +1406,19 @@ function saveWords(id, v) {
   const p = get(id);
   const words = { title: v.title, duration: Number(p.duration), beats: v.beats, cta: v.cta, caption: v.caption, fit_note: '', kb_refs: v.kb_refs,
     anchor: v.anchor, anchor_words: v.anchor_words, checks: v.checks || [] };
-  run(`UPDATE productions SET overlay = ?, title = COALESCE(NULLIF(?, ''), title), variant_note = ?, swap_test = ?, swap_rewrite = ?, status = ?, stage = ? WHERE id = ?`,
+  run(`UPDATE productions SET overlay = ?, title = COALESCE(NULLIF(?, ''), title), variant_note = ?, swap_test = ?, swap_rewrite = ?, status = ?, stage = ? WHERE id = ? AND brand_id = ?`,
     JSON.stringify(words), v.title, v.variant_note || p.variant_note, v.swap ? JSON.stringify(v.swap) : null, v.swap_rewrite ? JSON.stringify(v.swap_rewrite) : null,
-    p.kind === 'variant' ? 'running' : p.status, p.kind === 'variant' ? 'waiting to render' : null, id);
+    p.kind === 'variant' ? 'running' : p.status, p.kind === 'variant' ? 'waiting to render' : null, id, B());
 }
 const failVariant = (id, e) => (get(id)?.kind === 'generate'
-  ? run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ?`, String(e.message).slice(0, 600), id)
+  ? run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ? AND brand_id = ?`, String(e.message).slice(0, 600), id, B())
   : fail(id, e));
 
 // The new words over the variant's own link to the footage, through the same Source as an upload: local and free.
 export async function renderVariant(id) {
   try {
     const p = get(id);
-    run(`UPDATE productions SET status = 'running', stage = 'rendering', error = NULL WHERE id = ?`, id);
+    run(`UPDATE productions SET status = 'running', stage = 'rendering', error = NULL WHERE id = ? AND brand_id = ?`, id, B());
     const ext = path.extname(p.upload) || (p.upload_kind === 'photo' ? '.jpg' : '.mp4');
     const layers = layersOf(p, Number(p.duration));
     const project = writeProject(id, ({ dir, assets }) => {
@@ -1430,7 +1430,7 @@ export async function renderVariant(id) {
     const outputs = await collect(get(id), buildId);
     // The parent's song file, mixed in before the variant counts as ready (as "Mix the song" does, free).
     if (p.song_kind === 'file' && p.song_file) {
-      run('UPDATE productions SET stage = ? WHERE id = ?', 'mixing the song', id);
+      run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', 'mixing the song', id, B());
       const name = `prod-${id}-song-${hex()}.mp4`;
       try {
         await song.mix({ video: path.join(UPLOAD_DIR, outputs[0].file), song: path.join(UPLOAD_DIR, path.basename(p.song_file)),
@@ -1475,8 +1475,8 @@ export function retryVariant(id) {
   if (canPickUp(p)) throw new Error('Its render may still finish: pick it up instead.');
   const parent = get(p.parent_id);
   if (!p.overlay && parent?.status !== 'done') throw new Error('The video it varies is gone, so its words cannot be written again.');
-  if (style) run(`UPDATE productions SET script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ?`, id);
-  else run(`UPDATE productions SET status = ?, stage = ?, error = NULL WHERE id = ?`, p.overlay ? 'running' : 'writing', p.overlay ? 'rendering' : 'Claude is writing the variant', id);
+  if (style) run(`UPDATE productions SET script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ? AND brand_id = ?`, id, B());
+  else run(`UPDATE productions SET status = ?, stage = ?, error = NULL WHERE id = ? AND brand_id = ?`, p.overlay ? 'running' : 'writing', p.overlay ? 'rendering' : 'Claude is writing the variant', id, B());
   return (async () => {
     if (!p.overlay) {
       try {
@@ -1496,7 +1496,7 @@ async function writeStyleScript(p) {
   try {
     const parent = p.parent_id ? get(p.parent_id) : null;
     const words = json(p.overlay, null) || wordsOf(parent);
-    const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
+    const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) : null;
     const found = item && p.adaptation !== null ? adaptationOf(item, p.adaptation) : null;
     const ad = found?.adaptation || json(p.brief, null);
     const lines = (words.beats || []).map(b => b.text);
@@ -1514,12 +1514,12 @@ The lock (capture, light, place, palette), every opening and every prompt follow
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });
-    run(`UPDATE productions SET script = ?, script_status = 'done', script_error = NULL, estimate_usd = ? WHERE id = ?`,
+    run(`UPDATE productions SET script = ?, script_status = 'done', script_error = NULL, estimate_usd = ? WHERE id = ? AND brand_id = ?`,
       JSON.stringify({ ...sc, title: words.title || p.title, style: p.variant_note, playbook_version: playbook.version(), mode: modes.claude, written_at: new Date().toISOString() }),
-      estimate(sc, { voice: p.voice_id }).usd, p.id);
+      estimate(sc, { voice: p.voice_id }).usd, p.id, B());
   } catch (e) {
     log('script', p.id, e.message);
-    run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ?`, e.message, p.id);
+    run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ? AND brand_id = ?`, e.message, p.id, B());
   }
 }
 
@@ -1541,7 +1541,7 @@ export async function restyle(id) {
   const route = restyleRoute(p);
   if (!route) throw new Error('This piece cannot be rendered again here.');
   const before = json(p.outputs, []);
-  run(`UPDATE productions SET status = 'running', stage = 'rendering the new look', error = NULL WHERE id = ?`, id);
+  run(`UPDATE productions SET status = 'running', stage = 'rendering the new look', error = NULL WHERE id = ? AND brand_id = ?`, id, B());
   try {
     let outputs;
     if (route === 'own') {
@@ -1566,9 +1566,9 @@ export async function restyle(id) {
         return hypitSource.suppliedSource({ kind: 'video', src: '../assets/footage.mp4', ...meta }, { title: sc.title, duration: lengthOf(p), beats: sc.beats, cta: sc.cta },
           { assets, look: pieceLook(p) });
       }, { name: `p${id}-look` });
-      const buildId = await runner.build({ runFile: project.runFile, onBuild: () => {}, onProgress: st => run('UPDATE productions SET stage = ? WHERE id = ?', st, id) });
+      const buildId = await runner.build({ runFile: project.runFile, onBuild: () => {}, onProgress: st => run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', st, id, B()) });
       const name = `prod-${id}-${hex()}.mp4`;
-      run('UPDATE productions SET stage = ? WHERE id = ?', 'exporting the video', id);
+      run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', 'exporting the video', id, B());
       await runner.get({ build: buildId, output: 'final.video', to: path.join(UPLOAD_DIR, name) });
       const video = { kind: 'video', file: name, label: 'Video 9:16', mime: 'video/mp4' };
       await levelSound(p, [video]);
@@ -1583,7 +1583,7 @@ export async function restyle(id) {
     // A paid video stays as it was, ready, with the reason kept for its page; an upload or a variant can be tried again.
     if (route === 'footage') {
       log(id, 'new look:', e.message);
-      run(`UPDATE productions SET status = 'done', stage = NULL, error = ? WHERE id = ?`, `The new look could not be rendered: ${String(e.message).slice(0, 500)}`, id);
+      run(`UPDATE productions SET status = 'done', stage = NULL, error = ? WHERE id = ? AND brand_id = ?`, `The new look could not be rendered: ${String(e.message).slice(0, 500)}`, id, B());
     } else fail(id, e);
   }
 }
@@ -1631,7 +1631,7 @@ export function recordPrecedents(id) {
 // Once, for the pieces finished before this: the same record for each of them. Safe to run again (it replaces). Run by
 // hand only, never by itself; `dryRun` says what it would record. Returns { pieces, recipes: { recipe: count } }.
 export function recordAllPrecedents({ dryRun = false } = {}) {
-  const done = all(`SELECT * FROM productions WHERE status = 'done' ORDER BY id`);
+  const done = all(`SELECT * FROM productions WHERE brand_id = ? AND status = 'done' ORDER BY id`, B());
   const recipes = {};
   for (const p of done) {
     const r = recipeOf(p);
@@ -1645,11 +1645,11 @@ export function recordAllPrecedents({ dryRun = false } = {}) {
 // Jobs live in memory. A Hypit build keeps running in Hypit's own Runtime when the app stops, so its id is kept
 // and the engine picks the build up by itself. What had no build yet is marked, to be started again.
 export function recover() {
-  run(`UPDATE productions SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending'`);
+  run(`UPDATE productions SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending' /* every brand */`);
   const stopped = all(`SELECT id, build_id, brand_id FROM productions WHERE status IN ('running', 'writing') /* every brand */`);
   run(`UPDATE productions SET status = 'error', stage = NULL,
     error = 'Interrupted by a restart.' || CASE WHEN build_id IS NULL THEN '' ELSE ' ${STILL_RUNNING} ' || build_id || '.' END
-    WHERE status IN ('running', 'writing')`);
+    WHERE status IN ('running', 'writing') /* every brand */`);
   for (const p of stopped.filter(x => x.build_id)) withBrand(p.brand_id, () => pickUp(p.id)).catch(e => log(p.id, e.message));
   return stopped.length;
 }
@@ -1659,10 +1659,10 @@ export function remove(id) {
   if (!p) return;
   if (['running', 'writing'].includes(p.status)) throw new Error('It is still being made.');
   spend.keep(p, { deleting: true });
-  run('DELETE FROM metric_snapshots WHERE production_id = ?', p.id);
+  run('DELETE FROM metric_snapshots WHERE production_id = ? AND brand_id = ?', p.id, B());
   for (const f of filesOf(p)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f)), { force: true });
   for (const d of [`p${p.id}`, `p${p.id}-voice`]) fs.rmSync(path.join(HYPIT_DIR, 'productions', 'engine', d), { recursive: true, force: true });
-  run('DELETE FROM productions WHERE id = ?', p.id);
+  run('DELETE FROM productions WHERE id = ? AND brand_id = ?', p.id, B());
 }
 
 // The files that belong to a production: its outputs, the upload it was made from, its song file, its voice lines, a

@@ -120,7 +120,7 @@ test('a generated video asks Hypit for its footage without text too: a second re
   assert.doesNotMatch(up.svml, /clean/);
   assert.equal(src.RUN.match(/<target /g).length, 1);
 
-  itemId = Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES ('https://www.tiktok.com/@a/video/1', 'tiktok', 'Group chat chaos', 'the group chat never decides', 'save')`).lastInsertRowid);
+  itemId = Number(run(`INSERT INTO radar_items (brand_id, url, platform, territory, why, signal) VALUES (1, 'https://www.tiktok.com/@a/video/1', 'tiktok', 'Group chat chaos', 'the group chat never decides', 'save')`).lastInsertRowid);
   await jobs.analyzeRadar(itemId);
   withOldAdaptations(itemId);
   const r = await post(`/radar/${itemId}/adaptations/0/develop`, { duration: '8' });
@@ -528,7 +528,7 @@ test('one batch at a time, from a finished video, on a known axis; a parent dele
   assert.match(msg(await post(`/productions/${parent.id}/iterate`, { axis: 'constructor' })), /Pick what the variants change/);
   const draft = one(`SELECT id FROM productions WHERE kind = 'generate' AND status = 'draft' LIMIT 1`).id;
   assert.match(msg(await post(`/productions/${draft}/iterate`, { axis: 'caption' })), /made from a finished video/);
-  const old = Number(run(`INSERT INTO productions (kind, status, outputs, duration, title) VALUES ('generate', 'done', ?, 8, 'Old')`,
+  const old = Number(run(`INSERT INTO productions (brand_id, kind, status, outputs, duration, title) VALUES (1, 'generate', 'done', ?, 8, 'Old')`,
     JSON.stringify([{ kind: 'video', file: 'x.mp4', label: 'Video 9:16' }])).lastInsertRowid);
   assert.match(msg(await post(`/productions/${old}/iterate`, { axis: 'offer' })), /before its footage without text was kept, so only a new style/);
   const page = (await get(`/productions/${old}`)).text;
@@ -552,8 +552,8 @@ test('one batch at a time, from a finished video, on a known axis; a parent dele
 test('an older generated video gets its footage without text back from its clips, free; then the free axes open', async () => {
   const script = { duration: 10, beats: [{ start: 0.2, end: 3, text: 'an old video', style: 'white' }], cta: 'just eat.', caption: 'c',
     shots: [{ start: 0, end: 6 }, { start: 6, end: 10 }] };
-  const id = Number(run(`INSERT INTO productions (kind, status, script, script_status, build_id, outputs, estimate_usd, cost_usd, duration, title)
-    VALUES ('generate', 'done', ?, 'done', 'bld_old', ?, 1.18, 1.18, 10, 'Old video')`, JSON.stringify(script),
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, status, script, script_status, build_id, outputs, estimate_usd, cost_usd, duration, title)
+    VALUES (1, 'generate', 'done', ?, 'done', 'bld_old', ?, 1.18, 1.18, 10, 'Old video')`, JSON.stringify(script),
   JSON.stringify([{ kind: 'video', file: 'old.mp4', label: 'Video 9:16', mime: 'video/mp4' }])).lastInsertRowid);
   let page = await get(`/productions/${id}`);
   assert.match(page.text, /Make the footage without text/);

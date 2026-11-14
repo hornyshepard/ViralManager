@@ -33,7 +33,7 @@ const CAT = {
   structure: [{ t: '0-1s', block: 'hook', what: 'a blurry open mouth' }, { t: '1-6s', block: 'setup', what: 'the cat in a blazer sings' }, { t: '6-9s', block: 'payoff', what: 'the paw goes up' }],
   parts: { copy: { hook: 'haters will say it is autotune', lines: ['me on stage', 'the high note'] } }, anatomy: shape('setup-payoff'),
 };
-const saveOf = (author, a, signal = 'save') => Number(run(`INSERT INTO radar_items (url, platform, signal, author_name, analysis, analysis_status, status) VALUES (?, 'tiktok', ?, ?, ?, 'done', 'analyzed')`,
+const saveOf = (author, a, signal = 'save') => Number(run(`INSERT INTO radar_items (brand_id, url, platform, signal, author_name, analysis, analysis_status, status) VALUES (1, ?, 'tiktok', ?, ?, ?, 'done', 'analyzed')`,
   `https://www.tiktok.com/@x/video/${Math.floor(Math.random() * 1e12)}`, signal, author, JSON.stringify(a)).lastInsertRowid);
 const catId = saveOf('novoreel', CAT);
 // The same shape (four labels), the same words in the format's name, and one that shares nothing.

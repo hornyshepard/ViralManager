@@ -2,16 +2,20 @@
 // archived; they can be brought back at any time"). Nothing is deleted: an archived save leaves the saves to adapt, the
 // Radar's list, the content units and Home's numbers, and waits under Radar → Archived, where Restore brings it back.
 // Run from the engine folder, by vetto-ops, after the merge and with Dumitru's yes:
-//   node scripts/archive-old-saves.js --dry-run              lists exactly what would be archived; changes nothing
-//   node scripts/archive-old-saves.js --apply                makes a backup of the database, then archives that list
-//   node scripts/archive-old-saves.js --until 2026-10-01     the last day of the saves counted as old (this is the default)
-//   node scripts/archive-old-saves.js --restore-all --dry-run / --apply    brings every archived save back
+//   node scripts/archive-old-saves.js --brand feedme --dry-run              lists exactly what would be archived; changes nothing
+//   node scripts/archive-old-saves.js --brand feedme --apply                makes a backup of the database, then archives that list
+//   node scripts/archive-old-saves.js --brand feedme --until 2026-10-01     the last day of the saves counted as old (this is the default)
+//   node scripts/archive-old-saves.js --brand feedme --restore-all --dry-run / --apply    brings every archived save back
+// --brand names the brand whose saves it archives or restores, by its slug. Required.
 // Without --apply nothing is written. Free: no Claude call, no download.
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, json } from '../lib/db.js';
-import { DATA_DIR } from '../lib/config.js';
-import * as shelf from '../lib/radar-archive.js';
+const { db, json } = await import('../lib/db.js');
+const { DATA_DIR } = await import('../lib/config.js');
+const shelf = await import('../lib/radar-archive.js');
+const { enterBrand } = await import('../lib/brand-context.js');
+const { brandArg } = await import('./brand-arg.js');
+enterBrand(await brandArg());
 
 const args = process.argv.slice(2);
 const flag = f => args.includes(f);
@@ -56,4 +60,4 @@ if (!apply) { console.log('\nDry run: nothing changed. Add --apply to archive th
 if (!list.length) process.exit(0);
 console.log(`\nBackup: ${backup('archive')}`);
 const done = shelf.archive(list.map(i => i.id));
-console.log(`Archived: ${done.length}. They wait under Radar → Archived; "node scripts/archive-old-saves.js --restore-all --apply" brings them all back.`);
+console.log(`Archived: ${done.length}. They wait under Radar → Archived; "node scripts/archive-old-saves.js --brand <slug> --restore-all --apply" brings them all back.`);

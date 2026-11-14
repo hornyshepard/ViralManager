@@ -109,12 +109,12 @@ const ratios = id => outputsOf(id).filter(o => o.kind === 'video').map(o => o.ra
 // ---------------------------------------------------------------- the unit, its finished piece and an ad set
 const ANALYSIS = { format_name: 'Group chat chaos', format_definition: 'A chat argues.', mechanics: 'The chat argues, the swipe decides.',
   adaptations: [{ title: 'Group order', hook: 'the chat agreed in one swipe', beats: 'chat, swipe, food', why: 'w' }] };
-const unitId = Number(run(`INSERT INTO radar_items (url, platform, why, signal, analysis, analysis_status) VALUES ('https://www.tiktok.com/@maker/video/9', 'tiktok', 'w', 'save', ?, 'done')`,
+const unitId = Number(run(`INSERT INTO radar_items (brand_id, url, platform, why, signal, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@maker/video/9', 'tiktok', 'w', 'save', ?, 'done')`,
   JSON.stringify(ANALYSIS)).lastInsertRowid);
 fs.copyFileSync(clip, path.join(UPLOAD_DIR, 'src-ad-piece.mp4'));
 fs.copyFileSync(clip, path.join(UPLOAD_DIR, 'prod-ad-piece.mp4'));
-const pieceId = Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, status, upload, upload_kind, upload_meta, duration, outputs, overlay)
-  VALUES ('upload', ?, 0, 'Group order', 'done', 'src-ad-piece.mp4', 'video', ?, 2, ?, ?)`, unitId, JSON.stringify({ audio: true, width: 360, height: 640, duration: 2 }),
+const pieceId = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, status, upload, upload_kind, upload_meta, duration, outputs, overlay)
+  VALUES (1, 'upload', ?, 0, 'Group order', 'done', 'src-ad-piece.mp4', 'video', ?, 2, ?, ?)`, unitId, JSON.stringify({ audio: true, width: 360, height: 640, duration: 2 }),
 JSON.stringify([{ kind: 'video', file: 'prod-ad-piece.mp4', label: 'Video 9:16', mime: 'video/mp4' }]),
 JSON.stringify({ title: 'Group order', beats: [{ start: 0.1, end: 0.8, text: 'the chat agreed in one swipe' }, { start: 1, end: 2, text: 'dinner, decided' }], cta: '', caption: 'c' })).lastInsertRowid);
 
@@ -128,7 +128,7 @@ const { ads, plan } = claude.cleanAds({ ads: [
   { hook: 'your group order, sorted tonight', primary_text: 'Sign up and order together.', headline: 'Group orders, sorted', cta_button: 'Sign up', funnel: 'BOFU',
     creative: { use: 'new', brief: 'friends on a sofa, phones out' } },
 ] }, { count: 3, pieces: [{ id: pieceId, finished: true, ai: false }], winning: [EXAMPLE] });
-const setId = Number(run(`INSERT INTO ad_suggestions (radar_item_id, status, count, data, swap, mode, finished_at) VALUES (?, 'done', 3, ?, '[]', 'demo', CURRENT_TIMESTAMP)`,
+const setId = Number(run(`INSERT INTO ad_suggestions (brand_id, radar_item_id, status, count, data, swap, mode, finished_at) VALUES (1, ?, 'done', 3, ?, '[]', 'demo', CURRENT_TIMESTAMP)`,
   unitId, JSON.stringify({ ads, plan, winning: [EXAMPLE] })).lastInsertRowid);
 
 // ---------------------------------------------------------------- a new creative

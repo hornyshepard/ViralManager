@@ -12,6 +12,7 @@
 // - The team's choices: a queue is a proposal, accepted or rejected in paid_choices. Accepting records it and nothing
 //   else: Vetto launches, pauses and spends nothing; a budget changes in Ads Manager, by a person.
 import { db, one, all, run, tx, json } from './db.js';
+import { B } from './brand-context.js';
 import { BASELINES } from './evaluate.js';
 import * as metrics from './paid-metrics.js';
 
@@ -205,7 +206,7 @@ export async function plan(files, { platform = null } = {}) {
       continue;
     }
     seen.set(key, r);
-    const had = one('SELECT * FROM paid_ad_days WHERE platform = ? AND ad_id = ? AND day = ?', r.platform, r.ad_id, r.day);
+    const had = one('SELECT * FROM paid_ad_days WHERE platform = ? AND ad_id = ? AND day = ? AND brand_id = ?', r.platform, r.ad_id, r.day, B());
     rows.push({ ...r, action: !had ? 'new' : same(had, r) ? 'same' : 'update' });
   }
   const count = a => rows.filter(r => r.action === a).length;
@@ -218,9 +219,9 @@ export async function plan(files, { platform = null } = {}) {
 // and for a later API pull. Returns how many rows were written.
 export function save(rows, { source = 'import', userId = null } = {}) {
   const cols = ['platform', 'ad_id', 'day', ...FIELDS, 'source', 'file', 'imported_by'];
-  const sql = `INSERT INTO paid_ad_days (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
+  const sql = `INSERT INTO paid_ad_days (brand_id, ${cols.join(', ')}) VALUES (?, ${cols.map(() => '?').join(', ')})
     ON CONFLICT (platform, ad_id, day) DO UPDATE SET ${cols.slice(3).map(c => `${c} = excluded.${c}`).join(', ')}, imported_at = CURRENT_TIMESTAMP`;
-  return tx(() => rows.reduce((n, r) => n + Number(run(sql, ...cols.map(c => (c === 'source' ? source : c === 'imported_by' ? userId : r[c] ?? null))).changes), 0));
+  return tx(() => rows.reduce((n, r) => n + Number(run(sql, B(), ...cols.map(c => (c === 'source' ? source : c === 'imported_by' ? userId : r[c] ?? null))).changes), 0));
 }
 
 // WRITE a plan with no problems. Returns { added, updated, ads }.
@@ -230,7 +231,7 @@ export function apply(p, { userId = null } = {}) {
   return { added: p.counts.new, updated: p.counts.update, ads: p.counts.ads };
 }
 
-export const hasData = () => Boolean(one('SELECT id FROM paid_ad_days LIMIT 1'));
+export const hasData = () => Boolean(one('SELECT id FROM paid_ad_days WHERE brand_id = ? LIMIT 1', B()));
 
 // ---------------------------------------------------------------- the ads, as lib/paid-metrics.js reads them
 // The piece behind an ad, when the export names its post (a Spark Ad on a Vetto post): its Radar save's format is the
@@ -238,8 +239,8 @@ export const hasData = () => Boolean(one('SELECT id FROM paid_ad_days LIMIT 1'))
 function pieces(postIds) {
   const out = new Map();
   for (const id of postIds) {
-    const p = one(`SELECT p.id, p.title, r.analysis FROM productions p LEFT JOIN radar_items r ON r.id = p.radar_item_id
-      WHERE p.tiktok_video_id = ? OR p.id IN (SELECT production_id FROM manual_posts WHERE post_id = ?) ORDER BY p.id LIMIT 1`, id, id);
+    const p = one(`SELECT p.id, p.title, r.analysis FROM productions p LEFT JOIN radar_items r ON r.id = p.radar_item_id AND r.brand_id = ?
+      WHERE p.brand_id = ? AND (p.tiktok_video_id = ? OR p.id IN (SELECT production_id FROM manual_posts WHERE post_id = ? AND brand_id = p.brand_id)) ORDER BY p.id LIMIT 1`, B(), B(), id, id);
     if (p) out.set(id, { id: p.id, title: p.title, format: json(p.analysis, null)?.format_name || null });
   }
   return out;
@@ -248,7 +249,7 @@ function pieces(postIds) {
 // One entry per ad, its days in order. The latest day's name, account, campaign and objective win; an ad with two
 // objectives over its days is marked objectiveChanged (lib/paid-metrics.js keeps it out of every benchmark).
 export function ads() {
-  const rows = all('SELECT * FROM paid_ad_days ORDER BY platform, ad_id, day');
+  const rows = all('SELECT * FROM paid_ad_days WHERE brand_id = ? ORDER BY platform, ad_id, day', B());
   const linked = pieces([...new Set(rows.map(r => r.post_id).filter(Boolean))]);
   return [...Map.groupBy(rows, r => `${r.platform}:${r.ad_id}`)].map(([key, days]) => {
     const last = k => [...days].reverse().find(d => d[k])?.[k] ?? null;
@@ -290,12 +291,12 @@ export const VERDICTS = { accepted: 'Accepted', rejected: 'Rejected' };
 export function choose(adKey, queue, verdict, { userId = null, note = '' } = {}) {
   if (!metrics.QUEUES[queue]) throw new Error('That queue does not exist.');
   if (!VERDICTS[verdict]) throw new Error('Accept or reject a proposal.');
-  if (!one('SELECT id FROM paid_ad_days WHERE platform || \':\' || ad_id = ? LIMIT 1', String(adKey))) throw new Error('That ad is not in the paid numbers.');
-  return Number(run('INSERT INTO paid_choices (ad_key, queue, verdict, note, user_id) VALUES (?, ?, ?, ?, ?)',
-    String(adKey), queue, verdict, String(note || '').slice(0, 500), userId).lastInsertRowid);
+  if (!one('SELECT id FROM paid_ad_days WHERE platform || \':\' || ad_id = ? AND brand_id = ? LIMIT 1', String(adKey), B())) throw new Error('That ad is not in the paid numbers.');
+  return Number(run('INSERT INTO paid_choices (brand_id, ad_key, queue, verdict, note, user_id) VALUES (?, ?, ?, ?, ?, ?)',
+    B(), String(adKey), queue, verdict, String(note || '').slice(0, 500), userId).lastInsertRowid);
 }
 // The latest choice per ad, with the person's name: Map(ad key → row).
 export function choices() {
   return new Map(all(`SELECT c.*, u.name FROM paid_choices c LEFT JOIN users u ON u.id = c.user_id
-    WHERE c.id IN (SELECT MAX(id) FROM paid_choices GROUP BY ad_key)`).map(c => [c.ad_key, c]));
+    WHERE c.id IN (SELECT MAX(id) FROM paid_choices WHERE brand_id = ? GROUP BY ad_key)`, B()).map(c => [c.ad_key, c]));
 }

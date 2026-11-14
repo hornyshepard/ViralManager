@@ -17,6 +17,7 @@
 //  - plan: the account's plan card (for whom, what we test, formats, how often, how we measure), as JSON (vetto-flow);
 //  - the numbers per account and day (followers, link clicks, vouchers) go in a table of their own, by account_id.
 import { db, one, all, run, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import './production.js';
 import * as tiktok from './tiktok.js';
 
@@ -31,7 +32,7 @@ addColumn('productions', 'account_id', 'INTEGER');
 addColumn('social_accounts', 'provisional', 'INTEGER');
 // The account each person last picked on Posting (routes/posting.js): the page opens there, "All" is one click away.
 // `pick` is an account's id, "all", or "none" (the pieces with no account yet). One per person and brand (lib/brand-migrate.js).
-db.exec('CREATE TABLE IF NOT EXISTS social_account_picks (user_id INTEGER NOT NULL, pick TEXT NOT NULL, at TEXT DEFAULT CURRENT_TIMESTAMP, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), PRIMARY KEY (user_id, brand_id))');
+db.exec('CREATE TABLE IF NOT EXISTS social_account_picks (user_id INTEGER NOT NULL, pick TEXT NOT NULL, at TEXT DEFAULT CURRENT_TIMESTAMP, brand_id INTEGER NOT NULL REFERENCES brands(id), PRIMARY KEY (user_id, brand_id))');
 
 export const PLATFORMS = { tiktok: 'TikTok', instagram: 'Instagram' };
 const aPlatform = p => `${p === 'instagram' ? 'an' : 'a'} ${PLATFORMS[p] || p}`;
@@ -54,14 +55,14 @@ export function handleOf(url) {
   return i && !['reel', 'reels', 'p', 'tv'].includes(i.toLowerCase()) ? i.toLowerCase() : null;
 }
 
-export const get = id => (id ? one('SELECT * FROM social_accounts WHERE id = ?', Number(id)) || null : null);
+export const get = id => (id ? one('SELECT * FROM social_accounts WHERE id = ? AND brand_id = ?', Number(id), B()) || null : null);
 // The accounts in use, in the order set on the page (then the oldest first). With archived: the archived ones too.
-export const list = ({ archived = false } = {}) => all(`SELECT * FROM social_accounts ${archived ? '' : 'WHERE archived_at IS NULL'}
-  ORDER BY archived_at IS NOT NULL, COALESCE(position, 1e9), id`);
-export const byHandle = (platform, handle) => (handle ? one('SELECT * FROM social_accounts WHERE platform = ? AND handle = ?', platform, handle) || null : null);
+export const list = ({ archived = false } = {}) => all(`SELECT * FROM social_accounts WHERE brand_id = ? ${archived ? '' : 'AND archived_at IS NULL'}
+  ORDER BY archived_at IS NOT NULL, COALESCE(position, 1e9), id`, B());
+export const byHandle = (platform, handle) => (handle ? one('SELECT * FROM social_accounts WHERE platform = ? AND handle = ? AND brand_id = ?', platform, handle, B()) || null : null);
 // The account linked to an API connection (tiktok_accounts.id), or null.
 export const forApi = tiktokAccountId => (tiktokAccountId
-  ? one('SELECT * FROM social_accounts WHERE tiktok_account_id = ? ORDER BY archived_at IS NOT NULL, id LIMIT 1', Number(tiktokAccountId)) || null : null);
+  ? one('SELECT * FROM social_accounts WHERE tiktok_account_id = ? AND brand_id = ? ORDER BY archived_at IS NOT NULL, id LIMIT 1', Number(tiktokAccountId), B()) || null : null);
 // The API connection of a TikTok account while it is connected, else null: then it is posted by hand.
 export const apiOf = a => (a?.platform === 'tiktok' && a.tiktok_account_id ? tiktok.accountById(a.tiktok_account_id) : null);
 export const isLinked = a => Boolean(apiOf(a));
@@ -110,11 +111,12 @@ function fieldsOf(body, { partial = false } = {}) {
 
 function checkFree({ platform, handle, name }, id = 0) {
   if (handle) {
-    const other = byHandle(platform, handle);
-    if (other && other.id !== Number(id)) throw new Error(`@${handle} is already the account "${other.name}".`);
+    // An @handle is one account on the whole machine (the unique index on platform and handle), whichever brand has it.
+    const other = one('SELECT id, name, brand_id FROM social_accounts WHERE platform = ? AND handle = ? /* every brand */', platform, handle);
+    if (other && other.id !== Number(id)) throw new Error(other.brand_id === B() ? `@${handle} is already the account "${other.name}".` : `@${handle} is already used by another brand.`);
   }
   if (name) {
-    const same = one('SELECT name FROM social_accounts WHERE platform = ? AND lower(name) = lower(?) AND archived_at IS NULL AND id != ?', platform, name, Number(id));
+    const same = one('SELECT name FROM social_accounts WHERE platform = ? AND lower(name) = lower(?) AND archived_at IS NULL AND id != ? AND brand_id = ?', platform, name, Number(id), B());
     if (same) throw new Error(`There is already ${aPlatform(platform)} account called "${same.name}".`);
   }
 }
@@ -123,9 +125,9 @@ function checkFree({ platform, handle, name }, id = 0) {
 export function add(body = {}, userId = null) {
   const f = fieldsOf(body);
   checkFree(f);
-  const pos = one('SELECT COALESCE(MAX(position), 0) + 1 AS n FROM social_accounts').n;
-  return Number(run(`INSERT INTO social_accounts (name, platform, handle, daily_target, ct, provisional, position, created_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, f.name, f.platform, f.handle, f.daily_target, f.ct, f.provisional, pos, userId).lastInsertRowid);
+  const pos = one('SELECT COALESCE(MAX(position), 0) + 1 AS n FROM social_accounts WHERE brand_id = ?', B()).n;
+  return Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle, daily_target, ct, provisional, position, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), f.name, f.platform, f.handle, f.daily_target, f.ct, f.provisional, pos, userId).lastInsertRowid);
 }
 
 // The fields sent are changed (name, handle, posts a day, ct); the platform stays.
@@ -136,7 +138,8 @@ export function update(id, body = {}) {
   delete f.platform;
   checkFree({ platform: a.platform, handle: f.handle, name: f.name }, a.id);
   const keys = Object.keys(f);
-  if (keys.length) run(`UPDATE social_accounts SET ${keys.map(k => `${k} = ?`).join(', ')} WHERE id = ?`, ...Object.values(f), a.id);
+  const set = keys.map(k => `${k} = ?`).join(', ');
+  if (keys.length) run(`UPDATE social_accounts SET ${set} WHERE id = ? AND brand_id = ?`, ...Object.values(f), a.id, B());
   return get(a.id);
 }
 
@@ -144,29 +147,29 @@ export function update(id, body = {}) {
 export function linkApi(id, tiktokAccountId) {
   const a = get(id);
   if (!a) throw new Error('That account does not exist.');
-  if (!tiktokAccountId) { run('UPDATE social_accounts SET tiktok_account_id = NULL WHERE id = ?', a.id); return get(a.id); }
+  if (!tiktokAccountId) { run('UPDATE social_accounts SET tiktok_account_id = NULL WHERE id = ? AND brand_id = ?', a.id, B()); return get(a.id); }
   if (a.platform !== 'tiktok') throw new Error('Only a TikTok account is connected through the API.');
   const api = tiktok.accountById(tiktokAccountId);
   if (!api) throw new Error('That TikTok connection is not connected now.');
   const other = forApi(api.id);
   if (other && other.id !== a.id && !other.archived_at) throw new Error(`That connection is already the account "${other.name}".`);
-  run('UPDATE social_accounts SET tiktok_account_id = ? WHERE id = ?', api.id, a.id);
+  run('UPDATE social_accounts SET tiktok_account_id = ? WHERE id = ? AND brand_id = ?', api.id, a.id, B());
   return get(a.id);
 }
 
 // Archived: out of the lists and the choices; its pieces and posts keep its name. Restore brings it back.
-export const archive = id => run('UPDATE social_accounts SET archived_at = CURRENT_TIMESTAMP WHERE id = ? AND archived_at IS NULL', Number(id)).changes > 0;
-export const restore = id => run('UPDATE social_accounts SET archived_at = NULL WHERE id = ?', Number(id)).changes > 0;
+export const archive = id => run('UPDATE social_accounts SET archived_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ? AND archived_at IS NULL', Number(id), B()).changes > 0;
+export const restore = id => run('UPDATE social_accounts SET archived_at = NULL WHERE id = ? AND brand_id = ?', Number(id), B()).changes > 0;
 
 // The account's starting settings and its plan card (vetto-flow, lib/account-plans.js), as JSON; null clears them.
-export const setDefaults = (id, obj) => run('UPDATE social_accounts SET defaults = ? WHERE id = ?', obj ? JSON.stringify(obj) : null, Number(id)).changes > 0;
-export const setPlan = (id, obj) => run('UPDATE social_accounts SET plan = ? WHERE id = ?', obj ? JSON.stringify(obj) : null, Number(id)).changes > 0;
+export const setDefaults = (id, obj) => run('UPDATE social_accounts SET defaults = ? WHERE id = ? AND brand_id = ?', obj ? JSON.stringify(obj) : null, Number(id), B()).changes > 0;
+export const setPlan = (id, obj) => run('UPDATE social_accounts SET plan = ? WHERE id = ? AND brand_id = ?', obj ? JSON.stringify(obj) : null, Number(id), B()).changes > 0;
 
 // The account a piece is made for (vetto-flow sets it at "Make it"; /to-post sets it too). Null clears it.
 export function setPiece(productionId, accountId) {
   const a = accountId ? get(accountId) : null;
   if (accountId && (!a || a.archived_at)) throw new Error('Pick one of the accounts.');
-  run('UPDATE productions SET account_id = ? WHERE id = ?', a?.id || null, Number(productionId));
+  run('UPDATE productions SET account_id = ? WHERE id = ? AND brand_id = ?', a?.id || null, Number(productionId), B());
   return a;
 }
 
@@ -186,7 +189,7 @@ export function forPost({ chosen = null, url = '', platform = 'tiktok' } = {}) {
   if (pick) {
     if (pick.platform !== platform) throw new Error(`${pick.name} is ${aPlatform(pick.platform)} account, and this is ${aPlatform(platform)} post.`);
     if (handle && pick.handle && pick.handle !== handle) throw new Error(`This post is on @${handle}, but ${pick.name} is @${pick.handle}. Pick the right account, or add @${handle} on the Accounts page.`);
-    if (handle && !pick.handle) { run('UPDATE social_accounts SET handle = ? WHERE id = ?', handle, pick.id); return { account: get(pick.id), note: `${pick.name} is @${handle} from now on.` }; }
+    if (handle && !pick.handle) { run('UPDATE social_accounts SET handle = ? WHERE id = ? AND brand_id = ?', handle, pick.id, B()); return { account: get(pick.id), note: `${pick.name} is @${handle} from now on.` }; }
     return { account: pick, note: '' };
   }
   if (!list().length) return { account: null, note: '' };
@@ -196,13 +199,13 @@ export function forPost({ chosen = null, url = '', platform = 'tiktok' } = {}) {
 // The account a person last picked on Posting (routes/posting.js): an active account's id (as a string), "none", or
 // "all" (the default, also when the account picked last was archived since).
 export function lastPick(userId) {
-  const p = userId ? one('SELECT pick FROM social_account_picks WHERE user_id = ?', Number(userId))?.pick : null;
+  const p = userId ? one('SELECT pick FROM social_account_picks WHERE user_id = ? AND brand_id = ?', Number(userId), B())?.pick : null;
   if (p === 'none') return 'none';
   const a = /^\d+$/.test(String(p || '')) ? get(p) : null;
   return a && !a.archived_at ? String(a.id) : 'all';
 }
 export function rememberPick(userId, pick) {
   if (!userId) return;
-  run(`INSERT INTO social_account_picks (user_id, pick, at) VALUES (?, ?, CURRENT_TIMESTAMP)
-    ON CONFLICT (user_id, brand_id) DO UPDATE SET pick = excluded.pick, at = excluded.at`, Number(userId), String(pick));
+  run(`INSERT INTO social_account_picks (user_id, brand_id, pick, at) VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+    ON CONFLICT (user_id, brand_id) DO UPDATE SET pick = excluded.pick, at = excluded.at`, Number(userId), B(), String(pick));
 }

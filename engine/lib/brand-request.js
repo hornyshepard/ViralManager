@@ -91,10 +91,11 @@ function oauthBrand(req) {
   return id && req.user && roleIn(req.user, id) ? id : null;
 }
 
+// found: the address names one object; when it matches none, the answer is 404 here, before the page reads anything.
 export const PUBLIC_ROUTES = [
-  { path: /^\/d\/([^/?#]+)/, what: 'Drop page, its picture and its reservation (/d/<slug>)', brand: (req, m) => bySql('SELECT brand_id FROM drops WHERE slug = ?')(m[1]) },
-  { path: /^\/p\/([^/?#]+)/, what: 'Panel member: their concepts, media and vote (/p/<token>)', brand: (req, m) => bySql('SELECT brand_id FROM panel_members WHERE token = ?')(m[1]) },
-  { path: /^\/go\/([^/?#]+)/, what: 'Tracked link redirect (/go/<code>)', brand: (req, m) => bySql('SELECT brand_id FROM tracked_links WHERE code = ?')(m[1]) },
+  { path: /^\/d\/([^/?#]+)/, what: 'Drop page, its picture and its reservation (/d/<slug>)', found: true, brand: (req, m) => bySql('SELECT brand_id FROM drops WHERE slug = ? /* every brand */')(m[1]) },
+  { path: /^\/p\/([^/?#]+)/, what: 'Panel member: their concepts, media and vote (/p/<token>)', found: true, brand: (req, m) => bySql('SELECT brand_id FROM panel_members WHERE token = ? /* every brand */')(m[1]) },
+  { path: /^\/go\/([^/?#]+)/, what: 'Tracked link redirect (/go/<code>)', found: true, brand: (req, m) => bySql('SELECT brand_id FROM tracked_links WHERE code = ? /* every brand */')(m[1]) },
   { path: /^\/api\/(radar|clean|footage)$/, what: 'iOS Shortcut: save, clean download, footage (Bearer token)', brand: req => tokenBrand(req) },
   { path: /^\/auth\/tiktok\/callback$/, what: 'TikTok OAuth return (brand in the signed state cookie)', brand: req => oauthBrand(req) },
   // No brand data at all.
@@ -134,7 +135,7 @@ export function brandMiddleware(notFound) {
     if (pub) {
       const id = pub.brand ? pub.brand(req, pub.path.exec(req.path)) : null;
       const brand = id ? brandById(id) : null;
-      if (!brand) return next();
+      if (!brand) return pub.found ? res.status(404).send(notFound(req)) : next();
       req.brand = brand;
       return withBrand(brand, next);
     }

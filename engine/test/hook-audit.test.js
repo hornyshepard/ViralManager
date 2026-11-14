@@ -65,10 +65,10 @@ test('the audit stays hidden until the Gate 1 vote, then shows the quoted words'
   const login = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const get = async u => (await fetch(base + u, { headers: { cookie } })).text();
-  const sid = Number(run(`INSERT INTO sprints (number, core_message) VALUES (1, 'cm')`).lastInsertRowid);
-  run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (?, 1, 'share_rate', 0.2, 1000, 'k', '1 Organic / AI prototype')`, sid);
+  const sid = Number(run(`INSERT INTO sprints (brand_id, number, core_message) VALUES (1, 1, 'cm')`).lastInsertRowid);
+  run(`INSERT INTO test_rules (brand_id, sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (1, ?, 1, 'share_rate', 0.2, 1000, 'k', '1 Organic / AI prototype')`, sid);
   const audit = JSON.stringify(pb.hookAudit({ delay: { flag: true, words: 'Okay so' } }));
-  const cid = Number(run(`INSERT INTO concepts (sprint_id, hook, source, hook_audit, status) VALUES (?, 'Okay so the group chat', 'claude', ?, 'proposed')`, sid, audit).lastInsertRowid);
+  const cid = Number(run(`INSERT INTO concepts (brand_id, sprint_id, hook, source, hook_audit, status) VALUES (1, ?, 'Okay so the group chat', 'claude', ?, 'proposed')`, sid, audit).lastInsertRowid);
   assert.match(await get(`/concepts/${cid}`), /<dt>Hook audit<\/dt><dd>hidden until Gate 1/);
   run(`UPDATE concepts SET status = 'brand_ok' WHERE id = ?`, cid);
   assert.match(await get(`/concepts/${cid}`), /<span class="pill warn">delay<\/span> &quot;Okay so&quot;|<span class="pill warn">delay<\/span> "Okay so"/);

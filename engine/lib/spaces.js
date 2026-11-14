@@ -14,6 +14,7 @@
 //   pageSpace(path)     → the space of a page ('/radar/12' → 'lens'), or null
 //   counts()            → records per space and per table, for /admin/spaces.json
 import { one, all, json } from './db.js';
+import { B } from './brand-context.js';
 import { saveOf } from './board.js';
 
 export const SPACES = {
@@ -54,8 +55,8 @@ const furthest = list => list.filter(Boolean).sort((a, b) => (RANK[b] || 0) - (R
 const columns = table => new Set(all(`PRAGMA table_info(${table})`).map(c => c.name));
 
 // The productions a campaign is built on: campaigns.proof, a JSON list of production ids (the first is the main one).
-const inCampaign = id => all('SELECT id, proof FROM campaigns').some(c => json(c.proof, []).map(Number).includes(Number(id)));
-const isPosted = p => Boolean(p.tiktok_video_id) || Boolean(one('SELECT 1 FROM manual_posts WHERE production_id = ? LIMIT 1', p.id));
+const inCampaign = id => all('SELECT id, proof FROM campaigns WHERE brand_id = ?', B()).some(c => json(c.proof, []).map(Number).includes(Number(id)));
+const isPosted = p => Boolean(p.tiktok_video_id) || Boolean(one('SELECT 1 FROM manual_posts WHERE production_id = ? AND brand_id = ? LIMIT 1', p.id, B()));
 
 function productionNow(p) {
   if (inCampaign(p.id)) return 'stage';
@@ -63,15 +64,15 @@ function productionNow(p) {
 }
 
 function saveNow(r) {
-  const made = all('SELECT * FROM productions WHERE radar_item_id = ?', r.id);
-  const directed = made.length || r.adapt_status || one('SELECT 1 FROM adapt_messages WHERE radar_item_id = ? LIMIT 1', r.id)
-    || one('SELECT 1 FROM remix_sets WHERE radar_item_id = ? LIMIT 1', r.id);
+  const made = all('SELECT * FROM productions WHERE radar_item_id = ? AND brand_id = ?', r.id, B());
+  const directed = made.length || r.adapt_status || one('SELECT 1 FROM adapt_messages WHERE radar_item_id = ? AND brand_id = ? LIMIT 1', r.id, B())
+    || one('SELECT 1 FROM remix_sets WHERE radar_item_id = ? AND brand_id = ? LIMIT 1', r.id, B());
   return furthest(['lens', directed ? 'studio' : null, ...made.map(productionNow)]);
 }
 
 function unitNow(u) {
   // board_units.production_id is set by PR 160 when a unit is Posted with its link; older copies lack the column.
-  const p = u.production_id ? one('SELECT * FROM productions WHERE id = ?', u.production_id) : null;
+  const p = u.production_id ? one('SELECT * FROM productions WHERE id = ? AND brand_id = ?', u.production_id, B()) : null;
   return furthest(['studio', u.status === 'posted' ? 'signal' : null, p ? productionNow(p) : null]);
 }
 
@@ -94,37 +95,37 @@ export function threadOf(kind, id) {
   const seed = new Set();
   if (kind === 'save') saveId = Number(id);
   else if (kind === 'production') {
-    const p = one('SELECT id, radar_item_id, parent_id FROM productions WHERE id = ?', Number(id));
+    const p = one('SELECT id, radar_item_id, parent_id FROM productions WHERE id = ? AND brand_id = ?', Number(id), B());
     if (!p) return null;
     seed.add(p.id); if (p.parent_id) seed.add(p.parent_id);
     saveId = p.radar_item_id;
   } else if (kind === 'unit') {
-    const u = one('SELECT * FROM board_units WHERE batch_id = ? AND n = ?', Number(id?.batch), Number(id?.n));
+    const u = one('SELECT * FROM board_units WHERE batch_id = ? AND n = ? AND brand_id = ?', Number(id?.batch), Number(id?.n), B());
     if (!u) return null;
     if (u.production_id) seed.add(u.production_id);
-    saveId = saveOf(u.ref_link)?.id || (u.production_id ? one('SELECT radar_item_id FROM productions WHERE id = ?', u.production_id)?.radar_item_id : null) || null;
+    saveId = saveOf(u.ref_link)?.id || (u.production_id ? one('SELECT radar_item_id FROM productions WHERE id = ? AND brand_id = ?', u.production_id, B())?.radar_item_id : null) || null;
   } else if (kind === 'campaign') {
-    const c = one('SELECT proof FROM campaigns WHERE id = ?', Number(id));
+    const c = one('SELECT proof FROM campaigns WHERE id = ? AND brand_id = ?', Number(id), B());
     if (!c) return null;
     const lead = json(c.proof, []).map(Number)[0];
     return lead ? threadOf('production', lead) : { save: null, units: [], productions: [], posts: [], worked: [], campaigns: [], drops: [] };
   } else return null;
 
-  const save = saveId ? one('SELECT id, url, author_name, title, status, archived_at, adapt_status FROM radar_items WHERE id = ?', saveId) : null;
+  const save = saveId ? one('SELECT id, url, author_name, title, status, archived_at, adapt_status FROM radar_items WHERE id = ? AND brand_id = ?', saveId, B()) : null;
   const ids = new Set(seed);
-  if (save) for (const r of all('SELECT id FROM productions WHERE radar_item_id = ?', save.id)) ids.add(r.id);
-  for (const v of all('SELECT id, parent_id FROM productions WHERE parent_id IS NOT NULL')) if (ids.has(v.parent_id)) ids.add(v.id); // its variants
-  const productions = [...ids].map(i => one('SELECT * FROM productions WHERE id = ?', i)).filter(Boolean).sort((a, b) => a.id - b.id);
+  if (save) for (const r of all('SELECT id FROM productions WHERE radar_item_id = ? AND brand_id = ?', save.id, B())) ids.add(r.id);
+  for (const v of all('SELECT id, parent_id FROM productions WHERE brand_id = ? AND parent_id IS NOT NULL', B())) if (ids.has(v.parent_id)) ids.add(v.id); // its variants
+  const productions = [...ids].map(i => one('SELECT * FROM productions WHERE id = ? AND brand_id = ?', i, B())).filter(Boolean).sort((a, b) => a.id - b.id);
   const pids = new Set(productions.map(p => p.id));
 
   const hasUnitProduction = columns('board_units').has('production_id');
-  const units = all('SELECT * FROM board_units ORDER BY batch_id, n').filter(u => (hasUnitProduction && pids.has(u.production_id))
+  const units = all('SELECT * FROM board_units WHERE brand_id = ? ORDER BY batch_id, n', B()).filter(u => (hasUnitProduction && pids.has(u.production_id))
     || (save && u.ref_link && saveOf(u.ref_link)?.id === save.id));
-  const posts = all('SELECT * FROM manual_posts ORDER BY id').filter(m => pids.has(m.production_id));
-  const worked = all('SELECT production_id, note, created_at FROM content_worked').filter(w => pids.has(w.production_id));
-  const campaigns = all('SELECT id, name, proof, archived_at FROM campaigns ORDER BY id').filter(c => json(c.proof, []).map(Number).some(i => pids.has(i)));
+  const posts = all('SELECT * FROM manual_posts WHERE brand_id = ? ORDER BY id', B()).filter(m => pids.has(m.production_id));
+  const worked = all('SELECT production_id, note, created_at FROM content_worked WHERE brand_id = ?', B()).filter(w => pids.has(w.production_id));
+  const campaigns = all('SELECT id, name, proof, archived_at FROM campaigns WHERE brand_id = ? ORDER BY id', B()).filter(c => json(c.proof, []).map(Number).some(i => pids.has(i)));
   const cids = new Set(campaigns.map(c => c.id));
-  const drops = all('SELECT id, slug, product, status, campaign_id FROM drops ORDER BY id').filter(d => cids.has(d.campaign_id));
+  const drops = all('SELECT id, slug, product, status, campaign_id FROM drops WHERE brand_id = ? ORDER BY id', B()).filter(d => cids.has(d.campaign_id));
 
   return {
     save: save ? { id: save.id, title: save.author_name || save.title || '', space: spaceOf('radar_items', save) } : null,
@@ -138,12 +139,13 @@ export function threadOf(kind, id) {
 }
 
 // ---------------------------------------------------------------- counts, for checking the plan against live data
+// The machine's own check (/admin/spaces.json): every table's rows, of every brand.
 export function counts() {
   const tables = all(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`).map(r => r.name);
   const spaces = Object.fromEntries(Object.keys(SPACES).map(k => [k, { name: SPACES[k].name, records: 0, tables: {} }]));
   const unmapped = [];
   for (const t of tables) {
-    const n = one(`SELECT COUNT(*) AS n FROM "${t}"`).n;
+    const n = one(`SELECT COUNT(*) AS n FROM "${t}" /* every brand */`).n;
     const s = TABLE_SPACE[t];
     if (!s) { unmapped.push({ table: t, records: n }); continue; }
     spaces[s].tables[t] = n;
