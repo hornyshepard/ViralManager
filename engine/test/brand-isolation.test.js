@@ -49,8 +49,16 @@ function seed(table, brand, who) {
     else if (/TEXT|CHAR|CLOB/.test(type) && (SHOWN.has(c.name) || (c.notnull && c.dflt_value === null))) row[c.name] = mark(who, table);
     else if (c.notnull && c.dflt_value === null) row[c.name] = /REAL|FLOA|DOUB/.test(type) ? 0 : /INT/.test(type) ? (c.pk ? ID[who] : 0) : mark(who, table);
   }
-  const names = Object.keys(row);
-  run(`INSERT INTO ${table} (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})`, ...names.map(n => row[n]));
+  // A column that takes only some values (CHECK (x IN ('a', …))) gets the first of them.
+  for (let tries = 0; ; tries++) {
+    const names = Object.keys(row);
+    try { run(`INSERT INTO ${table} (${names.join(', ')}) VALUES (${names.map(() => '?').join(', ')})`, ...names.map(n => row[n])); return; }
+    catch (e) {
+      const m = /CHECK constraint failed: (\w+) IN \('([^']*)'/.exec(e.message);
+      if (!m || tries > 5) throw e;
+      row[m[1]] = m[2];
+    }
+  }
 }
 
 before(async () => {
