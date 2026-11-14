@@ -438,12 +438,12 @@ sprints.post('/concepts/:id/produce', requireUser, (req, res) => {
 // It takes a few seconds, so the page waits.
 const moreRoutes = (path, table, to) => {
   sprints.post(`${path}/:id/more-feedme`, requireUser, async (req, res) => {
-    const row = one(`SELECT * FROM ${table} WHERE id = ?`, Number(req.params.id));
+    const row = one(`SELECT * FROM ${table} WHERE id = ? AND brand_id = ?`, Number(req.params.id), B());
     if (!row) return res.status(404).send('Not found');
     try { await jobs.moreFeedMe(table, row.id); back(res, to(row), 'A more FeedMe version is in. Undo brings the original back.'); } catch (e) { back(res, to(row), e.message, true); }
   });
   sprints.post(`${path}/:id/more-feedme/undo`, requireUser, (req, res) => {
-    const row = one(`SELECT * FROM ${table} WHERE id = ?`, Number(req.params.id));
+    const row = one(`SELECT * FROM ${table} WHERE id = ? AND brand_id = ?`, Number(req.params.id), B());
     if (!row) return res.status(404).send('Not found');
     try { jobs.undoFeedMe(table, row.id); back(res, to(row), 'The original is back.'); } catch (e) { back(res, to(row), e.message, true); }
   });

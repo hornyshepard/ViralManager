@@ -12,15 +12,15 @@ import { parseCount } from './platforms.js';
 import './social-accounts.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS tracked_links (
-  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), code TEXT NOT NULL UNIQUE, label TEXT,
+  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), code TEXT NOT NULL UNIQUE, label TEXT,
   account_id INTEGER, kind TEXT NOT NULL DEFAULT 'other', target TEXT, created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
   archived_at TEXT)`);
 db.exec(`CREATE TABLE IF NOT EXISTS link_clicks (
-  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), link_id INTEGER NOT NULL,
+  id INTEGER PRIMARY KEY, brand_id INTEGER NOT NULL REFERENCES brands(id), link_id INTEGER NOT NULL,
   day TEXT NOT NULL, at TEXT DEFAULT CURRENT_TIMESTAMP, device TEXT)`);
 db.exec('CREATE INDEX IF NOT EXISTS link_clicks_link_day ON link_clicks (link_id, day)');
 db.exec(`CREATE TABLE IF NOT EXISTS ct_downloads (
-  brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), code TEXT NOT NULL, from_day TEXT NOT NULL, until_day TEXT NOT NULL,
+  brand_id INTEGER NOT NULL REFERENCES brands(id), code TEXT NOT NULL, from_day TEXT NOT NULL, until_day TEXT NOT NULL,
   impressions INTEGER, page_views INTEGER, downloads INTEGER NOT NULL, source TEXT, entered_by INTEGER,
   entered_at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (brand_id, code, from_day, until_day))`);
 

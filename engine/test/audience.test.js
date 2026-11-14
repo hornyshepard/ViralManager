@@ -11,7 +11,7 @@ const proposals = await import('../lib/proposals.js');
 const audience = await import('../lib/audience.js');
 const view = await import('../lib/brandview.js');
 
-const account = (name, ct) => Number(run('INSERT INTO social_accounts (name, platform, ct) VALUES (?, ?, ?)', name, 'tiktok', ct).lastInsertRowid);
+const account = (name, ct) => Number(run('INSERT INTO social_accounts (brand_id, name, platform, ct) VALUES (1, ?, ?, ?)', name, 'tiktok', ct).lastInsertRowid);
 const MEME = account('Meme', 'meme');
 const FEEDME = account('FeedMe', 'feedme');
 
@@ -77,7 +77,7 @@ test('an account keeps its sheet under a new name (by its campaign code) and is 
 
 test('a person, several people, and an account with a person: the account first, each sheet once', () => {
   let pos = one('SELECT MAX(position) AS p FROM brand_rules').p;
-  const add = (section, rule, status = 'to confirm') => run('INSERT INTO brand_rules (position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?)', ++pos, section, rule, '', '', status);
+  const add = (section, rule, status = 'to confirm') => run('INSERT INTO brand_rules (brand_id, position, section, rule, yes_example, no_example, status) VALUES (1, ?, ?, ?, ?, ?, ?)', ++pos, section, rule, '', '', status);
   add('Audience context: Jane', 'Who: 19, first-year student in Amsterdam.\nWords: "ok but where do we eat".');
   add('Audience context: Andrew', 'Who: 21, junior at an office in Amsterdam.', 'ok');
   add('Audience context: Nico', 'Who: 26, corporate.', 'did not work');

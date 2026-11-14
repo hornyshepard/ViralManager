@@ -3,8 +3,9 @@
 // (server.js createApp, once every module has made its tables), migrateBrands:
 //   1. copies the database first (VACUUM INTO backups/engine-before-brands-<time>.db), only when there is work to do;
 //   2. makes brands (FeedMe is id 1, slug feedme), memberships, invitations, brand_settings, user_settings;
-//   3. gives every brand table (lib/brand.js, B and PB) brand_id, set to 1 on every old row, an index, and a
-//      transitional trigger that sets a new row's NULL brand_id to 1, so the app works while the code is converted;
+//   3. gives every brand table (lib/brand.js, B and PB) brand_id, set to 1 on every old row, an index, and two triggers
+//      that refuse a row without a brand (PR1f; until then a transitional one gave such a row to FeedMe, now dropped);
+//      a brand_id with a default (DEFAULT 1) is rebuilt without it, so a row that names no brand is refused there too;
 //   4. rebuilds the tables whose keys become per brand (and users, whose name is no longer unique): same rows, same ids,
 //      one transaction each, foreign keys off during the swap, the table's indexes and triggers made again, then checked;
 //   5. makes every person a FeedMe member, once (admin → owner, anyone else → editor), with their Shortcut token;
@@ -14,7 +15,7 @@
 // It takes the database as an argument and never imports lib/db.js, which calls createAccountTables when it opens.
 import fs from 'node:fs';
 import path from 'node:path';
-import { FEEDME_BRAND_ID, SCOPED_TABLES, ACCOUNT_TABLES, ROLES, BRAND_SETTING_KEYS, PERSON_SETTING_KEYS } from './brand.js';
+import { FEEDME_BRAND_ID, SCOPED_TABLES, NULLABLE_BRAND_TABLES, ACCOUNT_TABLES, ROLES, BRAND_SETTING_KEYS, PERSON_SETTING_KEYS } from './brand.js';
 
 const B1 = FEEDME_BRAND_ID;
 const roleList = ROLES.map(r => `'${r}'`).join(', ');
@@ -70,21 +71,39 @@ function uniqueKeys(db, t) {
 }
 const hasKey = (db, t, cols) => uniqueKeys(db, t).includes([...cols].sort().join(','));
 
-// ---------------------------------------------------------------- step 3: brand_id, backfill, index, trigger
+// ---------------------------------------------------------------- step 3: brand_id, backfill, index, the refusing triggers
 export const indexName = t => `${t}_brand`;
-export const triggerName = t => `${t}_brand_default`;
+// PR1f: a row without a brand is refused, on insert and on update (`<t>_brand_required`, `<t>_brand_kept`). Until then
+// a transitional trigger (`<t>_brand_default`) gave such a row to FeedMe; it is dropped. A table where a row may have no
+// brand (NULLABLE_BRAND_TABLES: the log of Claude calls, machine work included) gets neither.
+export const triggerName = t => `${t}_brand_required`;
+export const keptTriggerName = t => `${t}_brand_kept`;
+export const oldTriggerName = t => `${t}_brand_default`;
+const nullable = t => NULLABLE_BRAND_TABLES.includes(t);
 
 function scopeTable(db, t) {
-  if (!columns(db, t).includes('brand_id')) db.exec(`ALTER TABLE ${q(t)} ADD COLUMN brand_id INTEGER REFERENCES brands(id)`);
-  db.prepare(`UPDATE ${q(t)} SET brand_id = ? WHERE brand_id IS NULL`).run(B1);
+  const added = !columns(db, t).includes('brand_id');
+  if (added) db.exec(`ALTER TABLE ${q(t)} ADD COLUMN brand_id INTEGER REFERENCES brands(id)`);
+  // Every row made before brands is FeedMe's. In a nullable table, only once: a later row without a brand is the machine's.
+  if (added || !nullable(t)) db.prepare(`UPDATE ${q(t)} SET brand_id = ? WHERE brand_id IS NULL`).run(B1);
   db.exec(`CREATE INDEX IF NOT EXISTS ${q(indexName(t))} ON ${q(t)} (brand_id)`);
-  // Transitional (stage 8 makes it refuse instead): a row inserted without a brand belongs to FeedMe.
-  db.exec(`CREATE TRIGGER IF NOT EXISTS ${q(triggerName(t))} AFTER INSERT ON ${q(t)} FOR EACH ROW WHEN NEW.brand_id IS NULL
-    BEGIN UPDATE ${q(t)} SET brand_id = ${B1} WHERE rowid = NEW.rowid; END`);
+  db.exec(`DROP TRIGGER IF EXISTS ${q(oldTriggerName(t))}`);
+  if (nullable(t)) return;
+  db.exec(`CREATE TRIGGER IF NOT EXISTS ${q(triggerName(t))} BEFORE INSERT ON ${q(t)} FOR EACH ROW WHEN NEW.brand_id IS NULL
+    BEGIN SELECT RAISE(ABORT, '${t}: a row needs its brand (brand_id)'); END`);
+  db.exec(`CREATE TRIGGER IF NOT EXISTS ${q(keptTriggerName(t))} BEFORE UPDATE OF brand_id ON ${q(t)} FOR EACH ROW WHEN NEW.brand_id IS NULL
+    BEGIN SELECT RAISE(ABORT, '${t}: a row keeps its brand (brand_id)'); END`);
 }
 const scopeDone = (db, t) => columns(db, t).includes('brand_id') && Boolean(schemaOf(db, 'index', indexName(t)))
-  && Boolean(schemaOf(db, 'trigger', triggerName(t)))
-  && !db.prepare(`SELECT 1 FROM ${q(t)} WHERE brand_id IS NULL LIMIT 1`).get();
+  && !schemaOf(db, 'trigger', oldTriggerName(t))
+  && (nullable(t) || (Boolean(schemaOf(db, 'trigger', triggerName(t))) && Boolean(schemaOf(db, 'trigger', keptTriggerName(t)))
+    && !db.prepare(`SELECT 1 FROM ${q(t)} WHERE brand_id IS NULL LIMIT 1`).get()));
+
+// A brand_id with a default (NOT NULL DEFAULT 1: the key rebuilds of S1, and tables made since with it) gives a row
+// that names no brand to FeedMe without a word, which no trigger can see. PR1f rebuilds such a table without the default.
+const DEFAULT_COL = [/\bbrand_id\s+INTEGER\s+NOT\s+NULL\s+DEFAULT\s+1\s+REFERENCES\s+brands\s*\(\s*id\s*\)/i, 'brand_id INTEGER NOT NULL REFERENCES brands(id)'];
+const defaultDue = (db, t) => tableExists(db, t) && db.prepare(`PRAGMA table_info(${q(t)})`).all().some(c => c.name === 'brand_id' && c.dflt_value !== null);
+const noDefault = t => ({ table: t, edits: [DEFAULT_COL] });
 
 // A brand table a module has just made (a new database, a new table): brand_id, its index, the trigger and its per-brand
 // key at once, while it is still empty, so the first query that names brand_id finds it (PR1b: queries name the brand,
@@ -101,13 +120,14 @@ export function scopeNewTables(db, sql) {
     }
     const r = REBUILDS.find(x => x.table === name);
     if (r && rebuildDue(db, r)) rebuild(db, r);
+    if (defaultDue(db, name)) rebuild(db, noDefault(name));
   }
 }
 
 // ---------------------------------------------------------------- step 4: the key rebuilds
-// brand_id in a rebuilt table is NOT NULL DEFAULT 1, so INSERT OR IGNORE and ON CONFLICT on the new key keep working for
-// FeedMe while the code does not name the brand yet (a NULL would make every row distinct in a unique key).
-const BRAND_COL = [/\bbrand_id\s+INTEGER\s+REFERENCES\s+brands\s*\(\s*id\s*\)/i, `brand_id INTEGER NOT NULL DEFAULT ${B1} REFERENCES brands(id)`];
+// brand_id in a rebuilt table is NOT NULL (a NULL would make every row distinct in a unique key). It had DEFAULT 1 while
+// the code did not name the brand yet; since PR1f every statement names it, and the default is gone.
+const BRAND_COL = [/\bbrand_id\s+INTEGER\s+REFERENCES\s+brands\s*\(\s*id\s*\)/i, 'brand_id INTEGER NOT NULL REFERENCES brands(id)'];
 const NAME_UNIQUE = [/\b(name\s+TEXT\s+NOT\s+NULL)\s+UNIQUE\b/i, '$1'];
 const pkToNotNull = (col, type) => [new RegExp(`\\b${col}\\s+${type}\\s+PRIMARY\\s+KEY\\b`, 'i'), `${col} ${type} NOT NULL`];
 // table: the key it has today (old), the key it gets (key, null for users), the edits to its CREATE statement, and
@@ -169,6 +189,37 @@ function rebuild(db, r) {
   } finally { db.exec('PRAGMA foreign_keys = ON'); }
 }
 
+// ---------------------------------------------------------------- PR1f's rollback
+// For scripts/brands-refuse-rollback.js: the refusing triggers go, the transitional one comes back (a row without a
+// brand is FeedMe's), and a NOT NULL brand_id gets DEFAULT 1 again, so code from before PR1f works on this database.
+// Each table in its own transaction. Returns what it changed, as short labels.
+const NO_DEFAULT_COL = [/\bbrand_id\s+INTEGER\s+NOT\s+NULL\s+REFERENCES\s+brands\s*\(\s*id\s*\)/i, `brand_id INTEGER NOT NULL DEFAULT ${B1} REFERENCES brands(id)`];
+export function undoRefusal(db) {
+  const done = [];
+  for (const t of SCOPED_TABLES) {
+    if (!tableExists(db, t) || !columns(db, t).includes('brand_id')) continue;
+    if (schemaOf(db, 'trigger', triggerName(t)) || schemaOf(db, 'trigger', keptTriggerName(t)) || !schemaOf(db, 'trigger', oldTriggerName(t))) {
+      db.exec('BEGIN');
+      try {
+        db.exec(`DROP TRIGGER IF EXISTS ${q(triggerName(t))}`);
+        db.exec(`DROP TRIGGER IF EXISTS ${q(keptTriggerName(t))}`);
+        db.exec(`CREATE TRIGGER IF NOT EXISTS ${q(oldTriggerName(t))} AFTER INSERT ON ${q(t)} FOR EACH ROW WHEN NEW.brand_id IS NULL
+          BEGIN UPDATE ${q(t)} SET brand_id = ${B1} WHERE rowid = NEW.rowid; END`);
+        db.exec('COMMIT');
+      } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
+      done.push(`transitional trigger on ${t}`);
+    }
+    if (NO_DEFAULT_COL[0].test(schemaOf(db, 'table', t) || '')) { rebuild(db, { table: t, edits: [NO_DEFAULT_COL] }); done.push(`default brand on ${t}`); }
+  }
+  return done;
+}
+// What undoRefusal would change, without changing it.
+export function refusalSteps(db) {
+  return SCOPED_TABLES.filter(t => tableExists(db, t) && columns(db, t).includes('brand_id')).flatMap(t => [
+    ...(schemaOf(db, 'trigger', triggerName(t)) || schemaOf(db, 'trigger', keptTriggerName(t)) || !schemaOf(db, 'trigger', oldTriggerName(t)) ? [`transitional trigger on ${t}`] : []),
+    ...(NO_DEFAULT_COL[0].test(schemaOf(db, 'table', t) || '') ? [`default brand on ${t}`] : [])]);
+}
+
 // ---------------------------------------------------------------- steps 5 and 6: memberships and settings
 // Once: when nobody is a member of any brand yet. Later people (invitations, stage 6) are never added to FeedMe here.
 const membershipsDue = db => !db.prepare('SELECT 1 FROM memberships LIMIT 1').get() && Boolean(db.prepare('SELECT 1 FROM users LIMIT 1').get());
@@ -204,6 +255,7 @@ export function check(db) {
   for (const t of SCOPED_TABLES) {
     if (!tableExists(db, t)) { missing.push(t); continue; }
     if (!columns(db, t).includes('brand_id')) { noColumn.push(t); continue; }
+    if (nullable(t)) continue;   // a row of the machine's own work has no brand, on purpose
     const n = db.prepare(`SELECT COUNT(*) AS n FROM ${q(t)} WHERE brand_id IS NULL`).get().n;
     tables[t] = n;
     nulls += n;
@@ -218,6 +270,7 @@ export function pending(db) {
   if (tableExists(db, 'brands') && !db.prepare('SELECT 1 FROM brands WHERE id = ?').get(B1)) out.push('brand FeedMe');
   for (const t of SCOPED_TABLES) if (tableExists(db, t) && !scopeDone(db, t)) out.push(`brand_id on ${t}`);
   for (const r of REBUILDS) if (rebuildDue(db, r)) out.push(`key of ${r.table}`);
+  for (const t of SCOPED_TABLES) if (defaultDue(db, t)) out.push(`no default brand on ${t}`);
   if (tableExists(db, 'memberships') && membershipsDue(db)) out.push('memberships');
   return out;
 }
@@ -254,6 +307,7 @@ export function migrateBrands(db, { backupDir, log = (...a) => console.log('[bra
       try { scopeTable(db, t); db.exec('COMMIT'); } catch (e) { if (db.isTransaction) db.exec('ROLLBACK'); throw e; }
     }
     for (const r of rebuilds) if (rebuildDue(db, r)) rebuild(db, r);
+    for (const t of SCOPED_TABLES) if (defaultDue(db, t)) rebuild(db, noDefault(t));
     if (membershipsDue(db)) makeMemberships(db);
     const after = rowCounts(db);
     const changed = Object.keys(before).filter(t => !ACCOUNT_TABLES.includes(t) && before[t] !== after[t]);

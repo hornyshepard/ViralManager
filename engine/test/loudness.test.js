@@ -81,8 +81,8 @@ test('a finished generated video and its footage without text are both levelled 
     status: async () => ({ done: true, outcome: 'complete' }),
   });
   // A paid build that outlived the app: picking it up exports and checks it, for free.
-  const id = Number(run(`INSERT INTO productions (kind, status, build_id, duration, estimate_usd, error, outputs)
-    VALUES ('generate', 'error', 'bld_quiet', 3, 1.2, 'Interrupted by a restart. Hypit may still finish build bld_quiet.', '[]')`).lastInsertRowid);
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, status, build_id, duration, estimate_usd, error, outputs)
+    VALUES (1, 'generate', 'error', 'bld_quiet', 3, 1.2, 'Interrupted by a restart. Hypit may still finish build bld_quiet.', '[]')`).lastInsertRowid);
   await production.pickUp(id, { pollMs: 10 });
   const p = production.get(id);
   assert.equal(p.status, 'done', p.error || '');

@@ -10,7 +10,7 @@ import { parseCount } from './platforms.js';
 db.exec(`CREATE TABLE IF NOT EXISTS daily_downloads (
   day TEXT NOT NULL, store_visits INTEGER, downloads INTEGER NOT NULL, signups INTEGER, vouchers INTEGER,
   source TEXT, note TEXT, entered_by INTEGER, entered_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), PRIMARY KEY (brand_id, day))`);
+  brand_id INTEGER NOT NULL REFERENCES brands(id), PRIMARY KEY (brand_id, day))`);
 
 // The month's target: downloads counted from `from` to `until`, both days included.
 export const GOAL = { target: 1500, from: '2026-10-01', until: '2026-10-31' };

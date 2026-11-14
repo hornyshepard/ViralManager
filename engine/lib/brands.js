@@ -15,7 +15,7 @@ import { toolStatus } from './videopack.js';
 // One profile per studied account and per brand (brand_id, lib/brand-migrate.js rebuilds an older table at start).
 db.exec(`CREATE TABLE IF NOT EXISTS brand_profiles (
   key TEXT NOT NULL, status TEXT NOT NULL, error TEXT, profile TEXT, item_ids TEXT NOT NULL DEFAULT '[]', mode TEXT,
-  updated_at TEXT DEFAULT CURRENT_TIMESTAMP, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), PRIMARY KEY (brand_id, key)
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP, brand_id INTEGER NOT NULL REFERENCES brands(id), PRIMARY KEY (brand_id, key)
 )`);
 db.exec(`CREATE TABLE IF NOT EXISTS brand_comparisons (
   id INTEGER PRIMARY KEY, keys TEXT NOT NULL, status TEXT NOT NULL, error TEXT, result TEXT, mode TEXT,

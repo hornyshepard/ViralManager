@@ -140,7 +140,7 @@ methodRouter.get('/method/:kind/:id', requireUser, (req, res) => {
 // ---------------------------------------------------------------- the Recipe card
 const contextOf = p => ({
   item: p.radar_item_id ? one('SELECT id, analysis FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) : null,
-  account: p.account_id ? one('SELECT id, name FROM social_accounts WHERE id = ?', p.account_id) : null,
+  account: p.account_id ? one('SELECT id, name FROM social_accounts WHERE id = ? AND brand_id = ?', p.account_id, B()) : null,
 });
 // A recipe is offered on a piece the team makes; a variant follows its parent's.
 const offered = p => Boolean(p) && p.kind !== 'variant';

@@ -151,7 +151,7 @@ test('a new angle and a new tactic join the shared lists; a tactic comes off the
 });
 
 test('a batch’s fields as one form (no JavaScript), and a Radar save as the reference', async () => {
-  run(`INSERT INTO radar_items (id, url, video_id, author_name) VALUES (72, 'https://www.tiktok.com/@cook/video/7400000000000000072', '7400000000000000072', '@cook')`);
+  run(`INSERT INTO radar_items (brand_id, id, url, video_id, author_name) VALUES (1, 72, 'https://www.tiktok.com/@cook/video/7400000000000000072', '7400000000000000072', '@cook')`);
   const r = await post(`/batches/${bid}`, { letter: 'P', subject: 'Midnight cravings', angle: 'Fun', level: 'TOFU', u1_ref_link: 'https://www.tiktok.com/@cook/video/7400000000000000072?lang=en', u1_script: 'Line one\r\nLine two', u2_ref_link: '#72' });
   assert.equal(where(r).searchParams.get('ok'), 'Saved.');
   const b = board.get(bid);
@@ -314,7 +314,7 @@ const tiktokLink = (handle, hours) => `https://www.tiktok.com/@${handle}/video/$
 
 test('Posted, with the post’s link: the post comes into Numbers once, on the batch’s account, from its Radar save, tied to the unit', async () => {
   const acct = social.add({ name: 'Numbers Lab', handle: 'numbers.lab' });
-  const save = Number(run(`INSERT INTO radar_items (url, author_name, analysis_status) VALUES ('https://www.tiktok.com/@someone/video/7', 'someone', 'done')`).lastInsertRowid);
+  const save = Number(run(`INSERT INTO radar_items (brand_id, url, author_name, analysis_status) VALUES (1, 'https://www.tiktok.com/@someone/video/7', 'someone', 'done')`).lastInsertRowid);
   const id = board.create(acct, ALINA);
   await post(`/batches/${id}`, { subject: 'Ordering with Friends', u1_ref_link: `#${save}` }, { json: true });
   const link = tiktokLink('numbers.lab', 30);

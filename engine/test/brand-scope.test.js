@@ -1,8 +1,9 @@
 // The static brand check (multi-brand plan, PR1; .claude/board/PLAN-CONTURI-BRANDURI.md 3.2, layer 1). Every SQL
 // string in lib/, routes/, scripts/ and server.js that reads or writes a brand table (lib/brand.js, B and PB) must
 // name brand_id. brand-scope-baseline.json counts, per file, the statements not converted yet: a file may never go
-// above its count, and a file that went below must lower its count in the same PR, so the list only shrinks. When it
-// is empty, every statement is scoped and the refusing trigger can go in (PR1f).
+// above its count, and a file that went below must lower its count in the same PR, so the list only shrinks. It is empty
+// since PR1e: every statement names its brand, and since PR1f the database refuses a row without one (lib/brand-migrate.js)
+// and lib/db.js checks each statement as it runs, SQL built from pieces too.
 // It reads string and template literals only: SQL built from pieces (`FROM ${table}`) is the runtime guard's job.
 // A statement meant for every brand at once (the resets after a restart) says so in its SQL: /* every brand */.
 import { test } from 'node:test';

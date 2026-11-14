@@ -140,7 +140,7 @@ test('FeedMe\'s colours start in a picture only for a branded piece or a campaig
   assert.match(fake.builds.at(-1).svml, NATIVE);
   assert.doesNotMatch(fake.builds.at(-1).svml, /#FF2F89/, 'the static is light by default: no pink in its picture');
 
-  const set = Number(run(`INSERT INTO ad_suggestions (radar_item_id, status, data) VALUES (0, 'done', ?)`,
+  const set = Number(run(`INSERT INTO ad_suggestions (brand_id, radar_item_id, status, data) VALUES (1, 0, 'done', ?)`,
     JSON.stringify({ ads: [{ hook: 'Dinner in one swipe', headline: 'Six people, one order', cta_button: 'Download', funnel: 'TOFU', primary_text: 'x' }] })).lastInsertRowid);
   const ad = await statics.create({ setId: set, n: 0 });
   assert.equal(pictures.isCampaign(production.get(ad)), true);
@@ -286,7 +286,7 @@ test('the cap counts each picture; a failed build counts when Hypit had started 
   const page = await get(`/productions/${id}`);
   assert.match(page, /The last picture did not come: Hypit build bld_pic_\d+ did not complete: Cloudflare answered 500 It may have been charged \(about \$0\.14\)\./);
   // A video counts against the same cap: $0.14 + $0.70 leaves room for one more picture of the $1 cap, not two.
-  run(`INSERT INTO productions (kind, title, status, cost_usd, estimate_usd, approved_at, outputs) VALUES ('generate', 'v', 'done', 0.7, 0.7, CURRENT_TIMESTAMP, '[]')`);
+  run(`INSERT INTO productions (brand_id, kind, title, status, cost_usd, estimate_usd, approved_at, outputs) VALUES (1, 'generate', 'v', 'done', 0.7, 0.7, CURRENT_TIMESTAMP, '[]')`);
   await assert.rejects(pictures.start(id, [{ target: 'main' }, { target: 'second' }], { userId: 1 }),
     /This month's cap is \$1: \$0\.84 is spent or running and these pictures need about \$0\.28\./);
   await (await pictures.start(id, [{ target: 'main' }], { userId: 1 })).done;

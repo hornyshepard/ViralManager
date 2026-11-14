@@ -133,7 +133,7 @@ test("/b/testbrand/brand: shows only the test brand's Brand brain; a form naming
 test('a brand table made while empty gets brand_id, its index and the trigger at once (lib/brand-migrate.js)', () => {
   const cols = all('PRAGMA table_info(taste_reasons)').map(c => c.name);
   assert.ok(cols.includes('brand_id'));
-  assert.ok(one(`SELECT 1 AS x FROM sqlite_master WHERE type = 'trigger' AND name = 'taste_reasons_brand_default'`));
+  assert.ok(one(`SELECT 1 AS x FROM sqlite_master WHERE type = 'trigger' AND name = 'taste_reasons_brand_required'`));
   assert.ok(one(`SELECT 1 AS x FROM sqlite_master WHERE type = 'index' AND name = 'taste_reasons_brand'`));
   assert.equal(one('SELECT COUNT(*) AS n FROM brand_rules WHERE brand_id IS NULL').n, 0);
 });

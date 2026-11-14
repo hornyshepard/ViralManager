@@ -28,9 +28,9 @@ const { latestMetrics, rate } = await import('../lib/evaluate.js');
 // Where a piece's post id will live is still open (TIKTOK-ADS.md section 9); the test gives it one.
 addColumn('productions', 'tiktok_video_id', 'TEXT');
 addColumn('productions', 'tiktok_share_url', 'TEXT');
-const itemId = Number(run(`INSERT INTO radar_items (url, why, analysis, analysis_status) VALUES ('https://www.tiktok.com/@a/video/1', 'test', ?, 'done')`,
+const itemId = Number(run(`INSERT INTO radar_items (brand_id, url, why, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@a/video/1', 'test', ?, 'done')`,
   JSON.stringify({ format_name: 'Swipe walk', adaptations: [{ title: 'Walk', hook: 'one swipe', beats: 'walk', why: 'pain' }] })).lastInsertRowid);
-const prod = cols => { const k = Object.keys(cols); return Number(run(`INSERT INTO productions (${k.join(', ')}) VALUES (${k.map(() => '?').join(', ')})`, ...Object.values(cols)).lastInsertRowid); };
+const prod = cols => { const k = Object.keys(cols); return Number(run(`INSERT INTO productions (brand_id, ${k.join(', ')}) VALUES (1, ${k.map(() => '?').join(', ')})`, ...Object.values(cols)).lastInsertRowid); };
 const video = f => JSON.stringify([{ kind: 'video', file: f, label: 'Video 9:16' }]);
 const P1 = prod({ kind: 'upload', upload_kind: 'video', radar_item_id: itemId, title: 'Posted cut', status: 'done', outputs: video('a.mp4'), tiktok_video_id: '7300000000000000001',
   tiktok_share_url: 'https://www.tiktok.com/@feedmeplzthanks/video/7300000000000000001' });
@@ -43,7 +43,7 @@ const P3 = prod({ kind: 'upload', upload_kind: 'video', radar_item_id: itemId, t
 
 const ad = (use, extra = {}) => ({ funnel: 'MOFU', objective: 'app installs', angle: 'pain', hook: `hook on #${use}`, primary_text: 'p', headline: 'h', cta_button: 'Download',
   voucher: null, creative: { use, spark: true }, test: { variable: 'hook', against: 'the organic post', metric: 'hook rate' }, ...extra });
-const setRow = (data) => Number(run(`INSERT INTO ad_suggestions (radar_item_id, status, count, data, mode, finished_at) VALUES (?, 'done', ?, ?, 'demo', CURRENT_TIMESTAMP)`,
+const setRow = (data) => Number(run(`INSERT INTO ad_suggestions (brand_id, radar_item_id, status, count, data, mode, finished_at) VALUES (1, ?, 'done', ?, ?, 'demo', CURRENT_TIMESTAMP)`,
   itemId, data.ads.length, JSON.stringify(data)).lastInsertRowid);
 // The ads as lib/claude.js cleanAds keeps them, as a real set stores them.
 const DATA = cleanAds({ ads: [ad(P1), ad(P2, { creative: { use: P2, spark: false } }), ad('new', { creative: { use: 'new', brief: 'a screen recording' } }), ad(P3), ad(P4)],
@@ -176,9 +176,9 @@ test('report rows become metric_snapshots rows with source tiktok_ads, and the h
   assert.deepEqual([req.query.report_type, req.query.data_level, req.query.dimensions], ['BASIC', 'AUCTION_AD', ['ad_id']]);
   for (const m of ['impressions', 'clicks', 'ctr', 'spend', 'cost_per_conversion', 'video_play_actions', 'video_watched_2s', 'video_watched_6s']) assert.ok(req.query.metrics.includes(m), m);
 
-  const sprint = Number(run(`INSERT INTO sprints (number, core_message) VALUES (1, 'x')`).lastInsertRowid);
-  const concept = Number(run(`INSERT INTO concepts (sprint_id, hook, source) VALUES (?, 'h', 'test')`, sprint).lastInsertRowid);
-  const variant = Number(run(`INSERT INTO variants (sprint_id, concept_id, channel, label) VALUES (?, ?, 'TikTok Ads', 'A')`, sprint, concept).lastInsertRowid);
+  const sprint = Number(run(`INSERT INTO sprints (brand_id, number, core_message) VALUES (1, 1, 'x')`).lastInsertRowid);
+  const concept = Number(run(`INSERT INTO concepts (brand_id, sprint_id, hook, source) VALUES (1, ?, 'h', 'test')`, sprint).lastInsertRowid);
+  const variant = Number(run(`INSERT INTO variants (brand_id, sprint_id, concept_id, channel, label) VALUES (1, ?, ?, 'TikTok Ads', 'A')`, sprint, concept).lastInsertRowid);
   const rows = [
     { dimensions: { ad_id: '111' }, metrics: { impressions: '10,000', clicks: '150', ctr: '1.50', spend: '42.75', conversion: '12', cost_per_conversion: '3.56',
       video_play_actions: '9000', video_watched_2s: '3100', video_watched_6s: '1200', likes: '80', comments: '-', shares: '9' } },
@@ -209,7 +209,7 @@ test('the unit page links the dry run, and the plan page shows the requests and 
   }
   assert.doesNotMatch(r.text, /<form method="post"[^>]*ad-plan/, 'without the TikTok Ads token the page sends nothing');
   assert.match((await get(`/units/${itemId}/ad-plan`, false)).location, /^\/login/);
-  const empty = Number(run(`INSERT INTO radar_items (url, why) VALUES ('https://www.tiktok.com/@e/video/2', 'empty')`).lastInsertRowid);
+  const empty = Number(run(`INSERT INTO radar_items (brand_id, url, why) VALUES (1, 'https://www.tiktok.com/@e/video/2', 'empty')`).lastInsertRowid);
   assert.match((await get(`/units/${empty}/ad-plan`)).text, /No ad suggestions yet/);
   assert.equal((await get('/units/999999/ad-plan')).status, 404);
 });

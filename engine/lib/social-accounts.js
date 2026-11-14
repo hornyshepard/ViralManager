@@ -32,7 +32,7 @@ addColumn('productions', 'account_id', 'INTEGER');
 addColumn('social_accounts', 'provisional', 'INTEGER');
 // The account each person last picked on Posting (routes/posting.js): the page opens there, "All" is one click away.
 // `pick` is an account's id, "all", or "none" (the pieces with no account yet). One per person and brand (lib/brand-migrate.js).
-db.exec('CREATE TABLE IF NOT EXISTS social_account_picks (user_id INTEGER NOT NULL, pick TEXT NOT NULL, at TEXT DEFAULT CURRENT_TIMESTAMP, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), PRIMARY KEY (user_id, brand_id))');
+db.exec('CREATE TABLE IF NOT EXISTS social_account_picks (user_id INTEGER NOT NULL, pick TEXT NOT NULL, at TEXT DEFAULT CURRENT_TIMESTAMP, brand_id INTEGER NOT NULL REFERENCES brands(id), PRIMARY KEY (user_id, brand_id))');
 
 export const PLATFORMS = { tiktok: 'TikTok', instagram: 'Instagram' };
 const aPlatform = p => `${p === 'instagram' ? 'an' : 'a'} ${PLATFORMS[p] || p}`;

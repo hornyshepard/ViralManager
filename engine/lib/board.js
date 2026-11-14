@@ -49,11 +49,11 @@ CREATE TABLE IF NOT EXISTS board_units (
 );
 CREATE TABLE IF NOT EXISTS board_angles (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), UNIQUE (brand_id, name)
+  brand_id INTEGER NOT NULL REFERENCES brands(id), UNIQUE (brand_id, name)
 );
 CREATE TABLE IF NOT EXISTS board_tactics (
   id INTEGER PRIMARY KEY, level TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, created_by INTEGER,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id),
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, brand_id INTEGER NOT NULL REFERENCES brands(id),
   UNIQUE (brand_id, level, name)
 );
 CREATE TABLE IF NOT EXISTS board_days (
@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS board_days (
 );
 CREATE INDEX IF NOT EXISTS board_days_day ON board_days (day);
 CREATE INDEX IF NOT EXISTS board_batches_account ON board_batches (account_id, deleted_at);
-CREATE TABLE IF NOT EXISTS board_picks (user_id INTEGER NOT NULL, tab TEXT, who TEXT, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), PRIMARY KEY (user_id, brand_id));
+CREATE TABLE IF NOT EXISTS board_picks (user_id INTEGER NOT NULL, tab TEXT, who TEXT, brand_id INTEGER NOT NULL REFERENCES brands(id), PRIMARY KEY (user_id, brand_id));
 `);
 for (const c of ['type', 'format']) addColumn('board_units', c, "TEXT NOT NULL DEFAULT ''");
 addColumn('board_units', 'plan_on', 'TEXT'); // the day the unit is planned for (Status, 27 Oct 2026)

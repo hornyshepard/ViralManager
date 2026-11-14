@@ -202,7 +202,7 @@ test('GET /api/method/note/:id: JSON for scripts, a page for a browser, 404 for 
 
 test('the production page: the hints out in the open at both pay steps, each with its "why" panel, and the tick still says "Use anyway"', async () => {
   const sc = script([shot(0, 4, 'Sam places the phone on the counter and talks to the camera'), shot(4, 8, 'Sam eats a fry')]);
-  const id = Number(run(`INSERT INTO productions (kind, title, duration, mascot, script, script_status, status, outputs) VALUES ('generate', 'hints', 8, 0, ?, 'done', 'draft', '[]')`,
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, title, duration, mascot, script, script_status, status, outputs) VALUES (1, 'generate', 'hints', 8, 0, ?, 'done', 'draft', '[]')`,
     JSON.stringify(sc)).lastInsertRowid);
   const { blocking, beforePaying } = production.checks(production.get(id));
   assert.deepEqual(blocking, [], 'nothing blocks');

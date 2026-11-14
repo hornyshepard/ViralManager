@@ -65,6 +65,7 @@ Object.assign(process.env, {
   ENGINE_CHARACTERS_DIR: path.join(TMP, 'characters'),   // never system/characters: a test brings its own sheets
   ENGINE_KB_SYNC: 'off',
   ENGINE_KB_PICK: 'off',   // Claude picking the ADC notes is one more call: word matching, unless a test turns it on
+  ENGINE_BRAND_GUARD: 'throw',   // a statement on a brand table that names no brand stops the test (lib/db.js)
   ENGINE_OEMBED: 'off',
   ENGINE_VIDEO_PACK: 'off',
   ENGINE_CREATOR_BASELINE: 'off',

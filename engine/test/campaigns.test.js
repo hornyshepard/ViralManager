@@ -255,7 +255,7 @@ test('Claude writes a step from the room and its notes; the step keeps its cost,
   process.env.ENGINE_KB_PICK = 'campaign';
   try {
     const c2 = await campaigns.start({ piece: String(piece), worked: '1' }, { userId: 2 });
-    for (const s of ['proof', 'objective']) { run(`INSERT INTO campaign_steps (campaign_id, step, status, data, approved_by) VALUES (?, ?, 'approved', '{}', 2)`, c2, s); }
+    for (const s of ['proof', 'objective']) { run(`INSERT INTO campaign_steps (brand_id, campaign_id, step, status, data, approved_by) VALUES (1, ?, ?, 'approved', '{}', 2)`, c2, s); }
     assert.deepEqual(campaigns.estimate('insight'), { low: 0.06 + 0.03, high: 0.06 + 0.27 });
     assert.match(await get(`/campaigns/${c2}`), /Propose · about \$0\.09–0\.33<\/button>/, 'the rough cost, on the button');
     await campaigns.write(campaigns.propose(c2, 'insight', { userId: 2, note: 'flatmates' }));

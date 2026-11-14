@@ -206,7 +206,7 @@ test('a paid generation stops when a character has no approved picture, or is ca
 
 test('/characters: the cards, one sheet with its pictures and the pieces made with it; "No characters yet" without sheets', async () => {
   const sc = plan();
-  const id = Number(run(`INSERT INTO productions (kind, title, script, script_status, status) VALUES ('generate', 'Fridge with Fred', ?, 'done', 'draft')`, JSON.stringify(sc)).lastInsertRowid);
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, title, script, script_status, status) VALUES (1, 'generate', 'Fridge with Fred', ?, 'done', 'draft')`, JSON.stringify(sc)).lastInsertRowid);
   const list = await get('/characters');
   assert.equal(list.status, 200);
   assert.match(list.text, /Fred May/);

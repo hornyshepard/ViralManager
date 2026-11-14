@@ -38,10 +38,10 @@ before(async () => {
   admin = await login(1);  // Dumitru, the admin
   editor = await login(2); // Alina
   // Ideas waiting at both gates: the bar used to show their number next to Gates.
-  const sid = Number(run(`INSERT INTO sprints (number, core_message, status) VALUES (1, 'Dinner without the debate', 'testing')`).lastInsertRowid);
-  run(`INSERT INTO concepts (sprint_id, hook, source, status) VALUES (?, 'Five people. One order.', 'claude', 'proposed')`, sid);
-  run(`INSERT INTO concepts (sprint_id, hook, source, status) VALUES (?, 'One swipe each.', 'claude', 'panel')`, sid);
-  run(`INSERT INTO radar_items (url, author_name, title, analysis, analysis_status) VALUES ('https://www.tiktok.com/@a/video/1', 'polyphony_digital', 'a dinner video', '{"format_name":"Bigger-Than-Life Chart"}', 'done')`);
+  const sid = Number(run(`INSERT INTO sprints (brand_id, number, core_message, status) VALUES (1, 1, 'Dinner without the debate', 'testing')`).lastInsertRowid);
+  run(`INSERT INTO concepts (brand_id, sprint_id, hook, source, status) VALUES (1, ?, 'Five people. One order.', 'claude', 'proposed')`, sid);
+  run(`INSERT INTO concepts (brand_id, sprint_id, hook, source, status) VALUES (1, ?, 'One swipe each.', 'claude', 'panel')`, sid);
+  run(`INSERT INTO radar_items (brand_id, url, author_name, title, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@a/video/1', 'polyphony_digital', 'a dinner video', '{"format_name":"Bigger-Than-Life Chart"}', 'done')`);
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 

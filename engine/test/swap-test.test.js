@@ -70,9 +70,9 @@ const get = async u => (await realFetch(base + u, { headers: { cookie } })).text
 const post = (u, body) => realFetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
 const verdict = (table, where, ...p) => JSON.parse(one(`SELECT swap_test FROM ${table} WHERE ${where}`, ...p).swap_test || 'null');
 
-const sid = Number(run(`INSERT INTO sprints (number, core_message, hypothesis, angles) VALUES (1, 'The hardest part of food is choosing.', 'h', ?)`,
+const sid = Number(run(`INSERT INTO sprints (brand_id, number, core_message, hypothesis, angles) VALUES (1, 1, 'The hardest part of food is choosing.', 'h', ?)`,
   JSON.stringify(['Too tired to choose'])).lastInsertRowid);
-run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (?, 1, 'share_rate', 0.2, 1000, 'k', '1 Organic / AI prototype')`, sid);
+run(`INSERT INTO test_rules (brand_id, sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (1, ?, 1, 'share_rate', 0.2, 1000, 'k', '1 Organic / AI prototype')`, sid);
 
 test('a verdict counts only with the quoted words; anything else is unclear', () => {
   assert.deepEqual(swaptest.clean({ verdict: 'Category', who: 'Uber Eats', words: '“Hungry? We deliver.”' }),
@@ -174,9 +174,9 @@ test('items go in batches of 20; answers count by number, in any order, and only
 });
 
 test('npm run gen:report sums the swap test by side', () => {
-  run(`INSERT INTO skill_tests (sprint_id, task, arms, status) VALUES (?, 'lines', '["none","full"]', 'closed')`, sid);
+  run(`INSERT INTO skill_tests (brand_id, sprint_id, task, arms, status) VALUES (1, ?, 'lines', '["none","full"]', 'closed')`, sid);
   const tid = one('SELECT MAX(id) id FROM skill_tests').id;
-  const add = (arm, v) => run(`INSERT INTO skill_test_items (test_id, arm, run, kind, text, swap_test) VALUES (?, ?, 1, 'line', 't', ?)`, tid, arm, v && JSON.stringify(v));
+  const add = (arm, v) => run(`INSERT INTO skill_test_items (brand_id, test_id, arm, run, kind, text, swap_test) VALUES (1, ?, ?, 1, 'line', 't', ?)`, tid, arm, v && JSON.stringify(v));
   [{ verdict: 'anyone', words: 'x' }, { verdict: 'category', words: 'x' }, { verdict: 'ours' }].forEach(v => add('none', v));
   [{ verdict: 'ours' }, { verdict: 'ours' }, { verdict: 'unclear' }, null].forEach(v => add('full', v));
   const engine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

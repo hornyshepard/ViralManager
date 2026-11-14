@@ -47,7 +47,7 @@ before(() => {
   hongry = social.add({ name: 'Hongry Royalty', handle: 'hongryroyalty', daily_target: '2' });
   fred = social.add({ name: 'Fred May', handle: 'plsfeedmefirst' });
   insta = social.add({ name: 'Alina', platform: 'instagram', handle: 'alina.eats' });
-  save = Number(run(`INSERT INTO radar_items (url, author_name, analysis_status) VALUES ('https://www.tiktok.com/@someone/video/1', 'someone', 'done')`).lastInsertRowid);
+  save = Number(run(`INSERT INTO radar_items (brand_id, url, author_name, analysis_status) VALUES (1, 'https://www.tiktok.com/@someone/video/1', 'someone', 'done')`).lastInsertRowid);
 });
 
 test('a TikTok post made outside Vetto: the account and the time come from its link; the hook, format and save stay with it', async () => {
@@ -89,7 +89,7 @@ test('an Instagram post: the account and the day are picked; what cannot be righ
 });
 
 test('a post of a Vetto piece is marked as posted the usual way, with its format and its time', async () => {
-  const piece = Number(run(`INSERT INTO productions (kind, status, title, outputs) VALUES ('static', 'done', 'lunch static', ?)`,
+  const piece = Number(run(`INSERT INTO productions (brand_id, kind, status, title, outputs) VALUES (1, 'static', 'done', 'lunch static', ?)`,
     JSON.stringify([{ kind: 'image', file: 'x.jpg', mime: 'image/jpeg', ratio: '9:16' }])).lastInsertRowid);
   assert.ok(log.pieces().some(p => p.id === piece), 'the finished pieces with no post are offered');
   const r = await log.addPost({ url: tiktokLink('plsfeedmefirst', 20).replace('/video/', '/photo/'), piece: String(piece), format: 'static meme' });

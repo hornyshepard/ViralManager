@@ -37,9 +37,9 @@ const cli = (...a) => execFileSync(process.execPath, ['scripts/brand-apply.js', 
 // The rulebook as it was when the proposal was written (version 7), plus two "fixed" rows it must never touch.
 beforeEach(() => {
   run('DELETE FROM brand_rules');
-  proposals.forEach((p, i) => run('INSERT INTO brand_rules (id, position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  proposals.forEach((p, i) => run('INSERT INTO brand_rules (brand_id, id, position, section, rule, yes_example, no_example, status) VALUES (1, ?, ?, ?, ?, ?, ?, ?)',
     p.id, i, p.section, p.current, '', '', STATUS_NOW[p.id]));
-  for (const [id, section, text] of FIXED) run(`INSERT INTO brand_rules (id, position, section, rule, status) VALUES (?, ?, ?, ?, 'fixed')`, id, 100 + id, section, text);
+  for (const [id, section, text] of FIXED) run(`INSERT INTO brand_rules (brand_id, id, position, section, rule, status) VALUES (1, ?, ?, ?, ?, 'fixed')`, id, 100 + id, section, text);
   snapshotBrand(null);
   fs.rmSync(path.join(dir, 'backups'), { recursive: true, force: true });
 });
@@ -145,9 +145,9 @@ test('the markdown applies the same as the JSON, and "all" approves every row', 
   ba.apply(DB, ba.loadProposals(MD_FILE), { brand: 'feedme', approve: ['all'] });
   const fromMd = rules();
   run('DELETE FROM brand_rules');
-  proposals.forEach((p, i) => run('INSERT INTO brand_rules (id, position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  proposals.forEach((p, i) => run('INSERT INTO brand_rules (brand_id, id, position, section, rule, yes_example, no_example, status) VALUES (1, ?, ?, ?, ?, ?, ?, ?)',
     p.id, i, p.section, p.current, '', '', STATUS_NOW[p.id]));
-  for (const [id, section, text] of FIXED) run(`INSERT INTO brand_rules (id, position, section, rule, status) VALUES (?, ?, ?, ?, 'fixed')`, id, 100 + id, section, text);
+  for (const [id, section, text] of FIXED) run(`INSERT INTO brand_rules (brand_id, id, position, section, rule, status) VALUES (1, ?, ?, ?, ?, 'fixed')`, id, 100 + id, section, text);
   ba.apply(DB, proposals, { brand: 'feedme', approve: ['all'] });
   assert.deepEqual(rules(), fromMd);
   assert.ok(proposals.every(p => rule(p.id).status === 'ok'));

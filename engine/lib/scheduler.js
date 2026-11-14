@@ -1,5 +1,7 @@
 // Recurring work while the app is running: TikTok metrics every 6 hours, tensions on Monday mornings,
 // a daily database backup, old login codes and sessions cleared, the knowledge base pulled from GitHub every 6 hours. Each job records when it last ran, so a restart does not repeat work.
+// The brand's work (metrics, tensions) runs for each live brand in turn, inside it, with its own record of when it last
+// ran (brand_settings); the machine's own work (knowledge base, sign-in clean-up, backup) runs once, with no brand.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR } from './config.js';
@@ -8,13 +10,17 @@ import * as jobs from './jobs.js';
 import { account } from './tiktok.js';
 import * as kb from './knowledge.js';
 import { pruneAuth } from './auth.js';
-import { B, withBrand } from './brand-context.js';
+import { B, withBrand, currentBrand } from './brand-context.js';
 import { FEEDME_BRAND_ID } from './brand.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
 const set = (k, v) => run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, v);
 const log = (...a) => console.log('[schedule]', ...a);
+// A brand's own record (when its metrics were last pulled, its tensions last run), in brand_settings. FeedMe's was in
+// settings before brands: it is read from there until its first write here, so a deploy does not run it all again.
+const bget = k => one('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?', B(), k)?.value ?? (B() === FEEDME_BRAND_ID ? get(k) : null);
+const bset = (k, v) => run('INSERT INTO brand_settings (brand_id, key, value) VALUES (?, ?, ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value', B(), k, v);
 
 const HOUR = 3600 * 1000;
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
@@ -53,32 +59,32 @@ function mondayMorning(d) {
 }
 
 export async function tick(now = new Date()) {
-  const ms = now.getTime();
-  // The brand's work (metrics, tensions) runs for FeedMe, the only brand with posts and saves today. PR1f runs it for
-  // each brand in turn; the machine's own work (knowledge base, sign-in clean-up, backup) has no brand.
-  await withBrand(FEEDME_BRAND_ID, () => brandWork(now));
+  // Each live brand in turn; one brand failing does not stop the next one.
+  for (const b of all('SELECT id, slug, name FROM brands WHERE archived_at IS NULL ORDER BY id')) {
+    try { await withBrand(b, () => brandWork(now)); } catch (e) { log(b.slug, 'failed:', e.message); }
+  }
   await machineWork(now);
 }
 
 async function brandWork(now) {
   const ms = now.getTime();
   // metrics, every 6 hours, only with a connected account
-  const lastPull = Number(get('last_metrics_pull') || 0);
+  const lastPull = Number(bget('last_metrics_pull') || 0);
   if (account() && ms - lastPull >= 6 * HOUR) {
-    set('last_metrics_pull', String(ms));
-    try { log('metrics', await pullAllMetrics(), 'variants and posts updated'); }
-    catch (e) { set('last_metrics_error', e.message); log('metrics failed:', e.message); }
+    bset('last_metrics_pull', String(ms));
+    try { log(currentBrand().slug, 'metrics', await pullAllMetrics(), 'variants and posts updated'); }
+    catch (e) { bset('last_metrics_error', e.message); log(currentBrand().slug, 'metrics failed:', e.message); }
   }
   // tensions, once a week from Monday 08:00, only if there are new saves since the last run
   const week = mondayMorning(now);
-  if (now >= week && get('last_tensions_week') !== week.toISOString()) {
+  if (now >= week && bget('last_tensions_week') !== week.toISOString()) {
     const lastRun = one(`SELECT created_at FROM tension_runs WHERE brand_id = ? ORDER BY id DESC LIMIT 1`, B())?.created_at || '1970-01-01';
     const fresh = one(`SELECT COUNT(*) n FROM radar_items WHERE brand_id = ? AND signal = 'save' AND created_at > ?`, B(), lastRun).n;
-    set('last_tensions_week', week.toISOString());
+    bset('last_tensions_week', week.toISOString());
     if (fresh >= 3) {
       const r = run('INSERT INTO tension_runs (brand_id, status) VALUES (?, ?)', B(), 'pending');
       jobs.spawn(jobs.tensions(Number(r.lastInsertRowid)));
-      log('weekly tensions started on', fresh, 'new saves');
+      log(currentBrand().slug, 'weekly tensions started on', fresh, 'new saves');
     }
   }
 }
@@ -105,11 +111,12 @@ async function machineWork(now) {
   }
 }
 
+// The brand's own metrics record and the machine's backup, for the brand's pages.
 export function status() {
-  const lastPull = Number(get('last_metrics_pull') || 0);
+  const lastPull = Number(bget('last_metrics_pull') || 0);
   return {
     lastPull: lastPull ? new Date(lastPull) : null,
-    lastPullError: get('last_metrics_error'),
+    lastPullError: bget('last_metrics_error'),
     lastBackup: get('last_backup_day'),
     nextTensions: (() => { const m = mondayMorning(new Date()); if (new Date() >= m) m.setDate(m.getDate() + 7); return m; })(),
   };

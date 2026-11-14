@@ -163,24 +163,24 @@ function fixtures() {
     { title: 'Group swipe at lunch', hook: 'group swipes, one order', deep: true, route: 'film', timed_beats: [{ t: '0-2s', on_screen: 'who picks lunch?' }] },
     { title: 'Surprise me at 3am', hook: 'let surprise me pick', deep: true, route: 'original' },
   ] };
-  const item = Number(run(`INSERT INTO radar_items (url, title, analysis, analysis_status) VALUES ('https://www.tiktok.com/@a/video/1', 't', ?, 'done')`, JSON.stringify(analysis)).lastInsertRowid);
-  run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, status, auto) VALUES ('generate', ?, 0, 'auto shot list', 'draft', 1)`, item);
-  run(`INSERT INTO productions (kind, upload_kind, radar_item_id, adaptation, title, status, created_by) VALUES ('upload', 'video', ?, 1, 'Surprise me at 3am', 'done', 1)`, item);
-  const posted = Number(run(`INSERT INTO productions (kind, upload_kind, radar_item_id, adaptation, title, status, created_by, tiktok_video_id) VALUES ('upload', 'video', ?, 0, 'Group swipe at lunch', 'done', 2, '7412345678901234567')`, item).lastInsertRowid);
-  run(`INSERT INTO metric_snapshots (production_id, source, views, shares) VALUES (?, 'tiktok', 2000, 30)`, posted);
-  run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, status, brief, slides) VALUES ('carousel', ?, 0, 'Lunch carousel', 'done', ?, ?)`, item,
+  const item = Number(run(`INSERT INTO radar_items (brand_id, url, title, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@a/video/1', 't', ?, 'done')`, JSON.stringify(analysis)).lastInsertRowid);
+  run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, status, auto) VALUES (1, 'generate', ?, 0, 'auto shot list', 'draft', 1)`, item);
+  run(`INSERT INTO productions (brand_id, kind, upload_kind, radar_item_id, adaptation, title, status, created_by) VALUES (1, 'upload', 'video', ?, 1, 'Surprise me at 3am', 'done', 1)`, item);
+  const posted = Number(run(`INSERT INTO productions (brand_id, kind, upload_kind, radar_item_id, adaptation, title, status, created_by, tiktok_video_id) VALUES (1, 'upload', 'video', ?, 0, 'Group swipe at lunch', 'done', 2, '7412345678901234567')`, item).lastInsertRowid);
+  run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views, shares) VALUES (1, ?, 'tiktok', 2000, 30)`, posted);
+  run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, status, brief, slides) VALUES (1, 'carousel', ?, 0, 'Lunch carousel', 'done', ?, ?)`, item,
     JSON.stringify(analysis.adaptations[0]), JSON.stringify([{ text: 'who decides lunch today?' }]));
-  run(`INSERT INTO adapt_messages (radar_item_id, role, user_id, text) VALUES (?, 'user', 1, 'keep the original footage, just new words')`, item);
-  run(`INSERT INTO adapt_messages (radar_item_id, role, text, plan, saved_as) VALUES (?, 'assistant', 'done', ?, 1)`, item, JSON.stringify({ title: 'Surprise me at 3am' }));
-  const sprint = Number(run(`INSERT INTO sprints (number, core_message) VALUES (1, 'Choosing is the hard part.')`).lastInsertRowid);
-  const yes = Number(run(`INSERT INTO concepts (sprint_id, hook, source, status) VALUES (?, 'feed me pls, thanks', 'claude', 'brand_ok')`, sprint).lastInsertRowid);
-  const no = Number(run(`INSERT INTO concepts (sprint_id, hook, source, status) VALUES (?, 'order food fast', 'claude', 'brand_no')`, sprint).lastInsertRowid);
-  run(`INSERT INTO gate_votes (concept_id, gate, user_id, vote, reason) VALUES (?, 1, 1, 1, '')`, yes);
-  run(`INSERT INTO gate_votes (concept_id, gate, user_id, vote, reason) VALUES (?, 1, 1, 0, 'too generic, any app could post it')`, no);
-  run(`INSERT INTO concepts (sprint_id, hook, source, status) VALUES (?, '[demo] Hook 1', 'demo', 'brand_no')`, sprint);
+  run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, user_id, text) VALUES (1, ?, 'user', 1, 'keep the original footage, just new words')`, item);
+  run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, text, plan, saved_as) VALUES (1, ?, 'assistant', 'done', ?, 1)`, item, JSON.stringify({ title: 'Surprise me at 3am' }));
+  const sprint = Number(run(`INSERT INTO sprints (brand_id, number, core_message) VALUES (1, 1, 'Choosing is the hard part.')`).lastInsertRowid);
+  const yes = Number(run(`INSERT INTO concepts (brand_id, sprint_id, hook, source, status) VALUES (1, ?, 'feed me pls, thanks', 'claude', 'brand_ok')`, sprint).lastInsertRowid);
+  const no = Number(run(`INSERT INTO concepts (brand_id, sprint_id, hook, source, status) VALUES (1, ?, 'order food fast', 'claude', 'brand_no')`, sprint).lastInsertRowid);
+  run(`INSERT INTO gate_votes (brand_id, concept_id, gate, user_id, vote, reason) VALUES (1, ?, 1, 1, 1, '')`, yes);
+  run(`INSERT INTO gate_votes (brand_id, concept_id, gate, user_id, vote, reason) VALUES (1, ?, 1, 1, 0, 'too generic, any app could post it')`, no);
+  run(`INSERT INTO concepts (brand_id, sprint_id, hook, source, status) VALUES (1, ?, '[demo] Hook 1', 'demo', 'brand_no')`, sprint);
   // The overrides table belongs to lib/overrides.js; it is read only when it is there.
   db.db.exec('CREATE TABLE IF NOT EXISTS overrides (id INTEGER PRIMARY KEY, kind TEXT, ref_id INTEGER, user_id INTEGER, note TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)');
-  run(`INSERT INTO overrides (kind, ref_id, user_id, note) VALUES ('ai_label', ?, 1, 'it is our own drawing')`, posted);
+  run(`INSERT INTO overrides (brand_id, kind, ref_id, user_id, note) VALUES (1, 'ai_label', ?, 1, 'it is our own drawing')`, posted);
   return { item, posted, sprint };
 }
 let fx;
@@ -199,7 +199,7 @@ test('teamChoices reads the real choices: developed, saved, written, judged, edi
   assert.match(t, /They went past warnings: "ai label" warning: it is our own drawing/);
   assert.match(t, /They posted: "Group swipe at lunch" \(2,000 views, share rate 1\.50%\)/);
   assert.doesNotMatch(t, /\[demo\]/);
-  for (let i = 0; i < 12; i++) run(`INSERT INTO adapt_messages (radar_item_id, role, user_id, text) VALUES (?, 'user', 1, ?)`, fx.item, `a long request ${'x'.repeat(1900)}`);
+  for (let i = 0; i < 12; i++) run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, user_id, text) VALUES (1, ?, 'user', 1, ?)`, fx.item, `a long request ${'x'.repeat(1900)}`);
   assert.ok(decisions.teamChoices({ limit: 12 }).length <= decisions.MAX_CHARS, 'it stays under 1,200 characters');
   run(`DELETE FROM adapt_messages WHERE text LIKE 'a long request%'`);
 });

@@ -178,9 +178,9 @@ test('the checks read silence, a frozen picture and loudness', () => {
 });
 
 test('a TikTok sound: title and link, said where the video is downloaded; the save\'s own sound is suggested', async () => {
-  const item = Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal, pack) VALUES (?, 'tiktok', 'Group chat chaos', 'x', 'save', ?)`,
+  const item = Number(run(`INSERT INTO radar_items (brand_id, url, platform, territory, why, signal, pack) VALUES (1, ?, 'tiktok', 'Group chat chaos', 'x', 'save', ?)`,
     'https://www.tiktok.com/@a/video/123', JSON.stringify({ version: 1, stats: { music: 'Wonderful, Wonderful · Johnny Mathis' } })).lastInsertRowid);
-  const id = Number(run(`INSERT INTO productions (kind, radar_item_id, title, status, outputs, duration) VALUES ('generate', ?, 'Remake', 'draft', '[]', 8)`, item).lastInsertRowid);
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, title, status, outputs, duration) VALUES (1, 'generate', ?, 'Remake', 'draft', '[]', 8)`, item).lastInsertRowid);
   let page = (await get(`/productions/${id}`, 2)).text;
   assert.match(page, /<h2>Song<\/h2>/);
   assert.match(page, /Suggested from the Radar save: its own sound/);
