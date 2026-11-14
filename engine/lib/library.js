@@ -6,6 +6,7 @@
 // - imports: an upload of a Spyglass export from the page, checked and merged as the script does, and what it changed.
 // The examples teach a mechanism only: never their words, footage, people, music or brand.
 import { db, one, all, run, json } from './db.js';
+import { B } from './brand-context.js';
 import * as winning from './winning.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS library_pins (
@@ -100,27 +101,27 @@ export function freshness(lib, now = Date.now()) {
 // ---------------------------------------------------------------- pins
 // "#12 Calm Flex Walk": how the pages name a unit.
 export function unitName(radarId) {
-  const i = one('SELECT id, author_name, analysis FROM radar_items WHERE id = ?', Number(radarId));
+  const i = one('SELECT id, author_name, analysis FROM radar_items WHERE id = ? AND brand_id = ?', Number(radarId), B());
   return i ? `#${i.id} ${json(i.analysis, null)?.format_name || i.author_name || 'Radar save'}` : null;
 }
 
 // Pins an example of the library to a unit. False when it was already pinned.
 export function pin(radarId, exampleId, { lib = winning.load(), userId = null } = {}) {
-  const item = one('SELECT id FROM radar_items WHERE id = ?', Number(radarId));
+  const item = one('SELECT id FROM radar_items WHERE id = ? AND brand_id = ?', Number(radarId), B());
   if (!item) throw new Error('This content unit does not exist.');
   const x = (lib?.items || []).find(w => w.id === String(exampleId));
   if (!x) throw new Error('This example is not in the library any more. Reload the page.');
-  return Number(run(`INSERT INTO library_pins (radar_item_id, example_id, example, created_by) VALUES (?, ?, ?, ?)
-    ON CONFLICT (radar_item_id, example_id) DO NOTHING`, item.id, x.id, JSON.stringify(x), userId).changes) > 0;
+  return Number(run(`INSERT INTO library_pins (brand_id, radar_item_id, example_id, example, created_by) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (radar_item_id, example_id) DO NOTHING`, B(), item.id, x.id, JSON.stringify(x), userId).changes) > 0;
 }
 
 export const unpin = (radarId, exampleId) =>
-  Number(run('DELETE FROM library_pins WHERE radar_item_id = ? AND example_id = ?', Number(radarId), String(exampleId)).changes) > 0;
+  Number(run('DELETE FROM library_pins WHERE radar_item_id = ? AND example_id = ? AND brand_id = ?', Number(radarId), String(exampleId), B()).changes) > 0;
 
 // A unit's pins, oldest first, each with the library's current record, or the copy kept with the pin when the library lost it.
 export function pins(radarId, lib = winning.load()) {
   const byId = new Map((lib?.items || []).map(x => [x.id, x]));
-  return all('SELECT * FROM library_pins WHERE radar_item_id = ? ORDER BY id', Number(radarId)).map(p => {
+  return all('SELECT * FROM library_pins WHERE radar_item_id = ? AND brand_id = ? ORDER BY id', Number(radarId), B()).map(p => {
     const now = byId.get(p.example_id);
     return { id: p.id, example_id: p.example_id, created_at: p.created_at, inLibrary: Boolean(now), example: now || json(p.example, null) };
   }).filter(p => p.example);
@@ -129,7 +130,7 @@ export function pins(radarId, lib = winning.load()) {
 // For the cards: example id → the ids of the units it is pinned to. A deleted Radar save's pins do not count.
 export function pinMap() {
   const m = new Map();
-  for (const r of all('SELECT p.example_id, p.radar_item_id FROM library_pins p JOIN radar_items r ON r.id = p.radar_item_id')) {
+  for (const r of all('SELECT p.example_id, p.radar_item_id FROM library_pins p JOIN radar_items r ON r.id = p.radar_item_id AND r.brand_id = p.brand_id WHERE p.brand_id = ?', B())) {
     if (!m.has(r.example_id)) m.set(r.example_id, new Set());
     m.get(r.example_id).add(r.radar_item_id);
   }

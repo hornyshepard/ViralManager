@@ -4,6 +4,7 @@
 // the text check's hints), production records the look, the font, the branding and the recipe, publishing attaches the
 // posts and numbers. A precedent starts as an experiment, and only a person changes its strength. Claude runs in demo
 // mode (blank key): nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -44,7 +45,7 @@ const post = (u, body = {}, uid = 1) => fetch(base + u, { method: 'POST', redire
 const block = (page, id) => { const at = page.indexOf(`id="${id}"`); return page.slice(at, page.indexOf('</article>', at)); };
 
 // A finished piece with these words (the first is the hook), as the app stores an upload's words.
-const piece = (words, { status = 'done', branding = null } = {}) => Number(run(`INSERT INTO productions (kind, title, status, overlay, branding) VALUES ('upload', ?, ?, ?, ?)`,
+const piece = (words, { status = 'done', branding = null } = {}) => Number(run(`INSERT INTO productions (brand_id, kind, title, status, overlay, branding) VALUES (1, 'upload', ?, ?, ?, ?)`,
   words[0], status, JSON.stringify({ beats: words.map(text => ({ text })) }), branding).lastInsertRowid);
 const ids = {};
 
@@ -210,7 +211,7 @@ test('the suggestions\' reactions (used, edited, dismissed) show under their ent
 
 test('once anything is posted, the posted pieces count, with their links and numbers', () => {
   run(`UPDATE productions SET tiktok_video_id = 'v1', tiktok_share_url = 'https://www.tiktok.com/@feedmeplzthanks/video/1' WHERE id = ?`, ids.b);
-  run(`INSERT INTO metric_snapshots (production_id, source, views, shares) VALUES (?, 'tiktok', 900, 3), (?, 'tiktok', 1500, 9)`, ids.b, ids.b);
+  run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views, shares) VALUES (1, ?, 'tiktok', 900, 3), (1, ?, 'tiktok', 1500, 9)`, ids.b, ids.b);
   const res = P.attachResult({ piece: ids.b, post: 'https://www.instagram.com/reel/abc', numbers: { downloads: 7, views: 1300, junk: 'x' }, note: 'Instagram, same day' });
   assert.deepEqual(res.numbers, { downloads: 7, views: 1300 }, 'only numbers are kept');
   P.attachResult({ piece: ids.b, numbers: { downloads: 9 } });
@@ -262,14 +263,18 @@ test('/brand/precedents.json: the precedents as data, for other tools', async ()
   assert.equal(j.entries.length, one('SELECT COUNT(*) AS n FROM brand_rules').n);
 });
 
-test('npm run precedents:sync -- --dry-run says what it would record and records nothing', () => {
+test('npm run precedents:sync -- --brand feedme --dry-run says what it would record and records nothing; no brand, no run', () => {
   const id = piece(['brand new piece here', 'feedme']);
   const rows = one('SELECT COUNT(*) AS n FROM precedent_evidence').n;
   const script = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'precedents.js');
-  const out = execFileSync(process.execPath, [script, '--dry-run'], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  assert.throws(() => execFileSync(process.execPath, [script, '--dry-run'], { env: { ...process.env, ...env }, encoding: 'utf8', stdio: 'pipe' }),
+    /Say which brand with --brand/);
+  assert.throws(() => execFileSync(process.execPath, [script, '--brand', 'nobody'], { env: { ...process.env, ...env }, encoding: 'utf8', stdio: 'pipe' }),
+    /No live brand "nobody"/);
+  const out = execFileSync(process.execPath, [script, '--brand', 'feedme', '--dry-run'], { env: { ...process.env, ...env }, encoding: 'utf8' });
   assert.match(out, new RegExp(`Would record #${id} how the lines start: "lowercase"`));
   assert.equal(one('SELECT COUNT(*) AS n FROM precedent_evidence').n, rows, 'nothing recorded');
-  const real = execFileSync(process.execPath, [script], { env: { ...process.env, ...env }, encoding: 'utf8' });
+  const real = execFileSync(process.execPath, [script, '--brand', 'feedme'], { env: { ...process.env, ...env }, encoding: 'utf8' });
   assert.match(real, new RegExp(`Recorded #${id} how the lines start: "lowercase"`));
   assert.match(real, /How the lines start: \d+ of \d+ posted pieces/);
 });

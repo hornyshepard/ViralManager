@@ -10,6 +10,7 @@
 import path from 'node:path';
 import { UPLOAD_DIR } from './config.js';
 import { one, run, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import { localTime } from './html.js';
 import * as production from './production.js';
 import * as tiktok from './tiktok.js';
@@ -42,7 +43,7 @@ export const warning = (ai, tick) => (ai && !tick ? WARNING : null);
 // `table` is productions or variants. Whether it was ticked, who sent it and when; a send without the tick is an override.
 export function record(table, id, userId, tick = true) {
   const t = table === 'variants' ? 'variants' : 'productions';
-  run(`UPDATE ${t} SET ai_label_by = ?, ai_label_at = CURRENT_TIMESTAMP, ai_label_tick = ? WHERE id = ?`, userId, tick ? 1 : 0, id);
+  run(`UPDATE ${t} SET ai_label_by = ?, ai_label_at = CURRENT_TIMESTAMP, ai_label_tick = ? WHERE id = ? AND brand_id = ?`, userId, tick ? 1 : 0, id, B());
   if (!tick) recordOverride({ kind: t === 'variants' ? 'variant_ai_label' : 'ai_label', refId: id, userId, note: `Sent to the TikTok drafts without the AI label tick. ${WARNING}` });
 }
 
@@ -77,7 +78,7 @@ export async function sendProduction(id, { tick = false, userId = null, accountI
     if (ai) record('productions', p.id, userId, tick);
     return { pid, account, warning: warning(ai, tick) };
   } catch (e) {
-    run('UPDATE productions SET publish_error = ? WHERE id = ?', e.message, p.id);
+    run('UPDATE productions SET publish_error = ? WHERE id = ? AND brand_id = ?', e.message, p.id, B());
     throw e;
   }
 }
@@ -86,6 +87,6 @@ export async function statusOf(id) {
   const p = production.get(id);
   if (!p?.publish_id) throw new Error('This video is not in the TikTok drafts.');
   const st = await accounts.statusOf('productions', p);
-  run('UPDATE productions SET publish_status = ?, publish_error = ? WHERE id = ?', st.status, st.fail_reason || null, p.id);
+  run('UPDATE productions SET publish_status = ?, publish_error = ? WHERE id = ? AND brand_id = ?', st.status, st.fail_reason || null, p.id, B());
   return st.status;
 }

@@ -1,6 +1,7 @@
 // The on-screen text check (lib/textcheck.js, vetto-brand's #72) wired into rendering (lib/production.js checkVideos)
 // and shown on the production and carousel pages: mistakes with a suggested fix, hints only, never a block.
 // Claude runs in demo mode, so only the local checks run; Hypit is a fake that hands back a small MP4.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -45,8 +46,8 @@ const until = async (fn, ms = 8000) => { const t0 = Date.now(); while (!fn()) { 
 test('a render checks the words it draws and keeps the answer; the page shows the fix as a hint, and nothing is blocked', async () => {
   fs.copyFileSync(clip, path.join(UPLOAD_DIR, 'own.mp4'));
   const overlay = { title: 'Own', duration: 2, beats: [{ start: 0.2, end: 1.8, text: 'the the fridge is empty again' }], cta: '', caption: '' };
-  const id = Number(run(`INSERT INTO productions (kind, status, upload, upload_kind, upload_meta, overlay, duration, outputs)
-    VALUES ('upload', 'done', 'own.mp4', 'video', ?, ?, 2, '[]')`, JSON.stringify({ width: 360, height: 640, duration: 2, audio: false }), JSON.stringify(overlay)).lastInsertRowid);
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, status, upload, upload_kind, upload_meta, overlay, duration, outputs)
+    VALUES (1, 'upload', 'done', 'own.mp4', 'video', ?, ?, 2, '[]')`, JSON.stringify({ width: 360, height: 640, duration: 2, audio: false }), JSON.stringify(overlay)).lastInsertRowid);
   await production.restyle(id);
   const p = production.get(id);
   assert.equal(p.status, 'done', p.error || '');
@@ -70,7 +71,7 @@ test('a render checks the words it draws and keeps the answer; the page shows th
 
 test('a carousel shows the check of its slides', async () => {
   const slides = [{ text: 'could of ordered sooner' }, { text: 'one swipe' }];
-  const id = Number(run(`INSERT INTO productions (kind, status, title, slides, outputs) VALUES ('carousel', 'draft', 'Slides', ?, '[]')`, JSON.stringify(slides)).lastInsertRowid);
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, status, title, slides, outputs) VALUES (1, 'carousel', 'draft', 'Slides', ?, '[]')`, JSON.stringify(slides)).lastInsertRowid);
   const page = await get(`/productions/${id}`);
   assert.match(page, /<h2>Text check<\/h2>/);
   assert.match(page, /<b>Slide 1:<\/b> [^<]+\. <span class="muted">Suggested: “could have ordered sooner”<\/span>/);

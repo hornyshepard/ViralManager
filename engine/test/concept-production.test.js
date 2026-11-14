@@ -2,6 +2,7 @@
 // "Make the video" on a concept's page writes a shot list from the concept, BLOB only when ticked, at the branding level
 // the team picks (light by default); the production page's estimate, approval and build take over. The panel then sees the finished video, through the member's own link.
 // Claude runs in demo mode; Hypit is replaced by a fake runner that hands back a small generated MP4 (ffmpeg).
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -61,10 +62,10 @@ const post = (u, body, uid = 1) => fetch(base + u, { method: 'POST', redirect: '
 const until = async (fn, ms = 8000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 20)); } };
 const msg = r => decodeURIComponent(new URL(r.headers.get('location'), base).searchParams.get('err') || new URL(r.headers.get('location'), base).searchParams.get('ok') || '');
 
-const sprintId = Number(run(`INSERT INTO sprints (number, core_message, hypothesis) VALUES (7, 'The group chat cannot decide. FeedMe can.', 'A swipe beats a vote')`).lastInsertRowid);
-run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (?, 1, 'share_rate', 0.2, 1000, 'stop', 'organic')`, sprintId);
-const concept = (status, hook, extra = {}) => Number(run(`INSERT INTO concepts (sprint_id, angle, hook, mechanism, format, codes_used, source, status, anchor, anchor_words, message_link, script)
-  VALUES (?, 'Group chat chaos', ?, 'the chat argues, the swipe decides', 'POV skit', ?, 'demo', ?, 'the swipe', 'just swipe', 'the swipe ends the argument', ?)`,
+const sprintId = Number(run(`INSERT INTO sprints (brand_id, number, core_message, hypothesis) VALUES (1, 7, 'The group chat cannot decide. FeedMe can.', 'A swipe beats a vote')`).lastInsertRowid);
+run(`INSERT INTO test_rules (brand_id, sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (1, ?, 1, 'share_rate', 0.2, 1000, 'stop', 'organic')`, sprintId);
+const concept = (status, hook, extra = {}) => Number(run(`INSERT INTO concepts (brand_id, sprint_id, angle, hook, mechanism, format, codes_used, source, status, anchor, anchor_words, message_link, script)
+  VALUES (1, ?, 'Group chat chaos', ?, 'the chat argues, the swipe decides', 'POV skit', ?, 'demo', ?, 'the swipe', 'just swipe', 'the swipe ends the argument', ?)`,
 sprintId, hook, extra.codes ?? 'BLOB, the swipe', status, extra.script ? JSON.stringify(extra.script) : null).lastInsertRowid);
 // A script already written on the concept's page (lib/jobs.js script): its words go into the shot list.
 const written = { duration: 15, framework: 'setup-payoff', beats: [{ start: 0.1, end: 2.4, text: '12 people. 0 decisions.' }, { start: 2.6, end: 12, text: 'just swipe.', style: 'coral' }],
@@ -193,7 +194,7 @@ test('the existing estimate, approval and build take over on the production page
 
 test('Gate 2 shows the finished video to the team and, through their own link, to the panel', async () => {
   const tok = token(18);
-  run(`INSERT INTO panel_members (first_name, consent_at, token) VALUES ('Iris', datetime('now'), ?)`, tok);
+  run(`INSERT INTO panel_members (brand_id, first_name, consent_at, token) VALUES (1, 'Iris', datetime('now'), ?)`, tok);
   assert.match((await get('/gates/panel')).text, /The group chat has 12 opinions\.\nThe swipe has one\. <span class="pill ok">video ready<\/span>/);
   await post('/gates/panel/rounds', [['concept_ids', String(cid)], ['concept_ids', String(other)], ['hours', '24'], ['pass', '60']]);
   assert.deepEqual([cid, other].map(id => one('SELECT status FROM concepts WHERE id = ?', id).status), ['panel', 'panel']);
@@ -240,7 +241,7 @@ test('the panel link opens only that one file, only while the round is open, and
 test('what the panel sees: the video with the song when mixed in, else the video, else the image; never the footage or the sheet', () => {
   const files = ['a.mp4', 'b.mp4', 'c.mp4', 'd.png', 'e.png'].map(f => `shown-${f}`);
   for (const f of files) fs.writeFileSync(path.join(UPLOAD_DIR, f), 'x');
-  const make = outputs => Number(run(`INSERT INTO productions (kind, concept_id, status, outputs) VALUES ('generate', ?, 'done', ?)`, other, JSON.stringify(outputs)).lastInsertRowid);
+  const make = outputs => Number(run(`INSERT INTO productions (brand_id, kind, concept_id, status, outputs) VALUES (1, 'generate', ?, 'done', ?)`, other, JSON.stringify(outputs)).lastInsertRowid);
   const [video, footage, song, image, sheet] = [
     { kind: 'video', file: files[0] }, { kind: 'footage', file: files[1] }, { kind: 'video', file: files[2], song: true },
     { kind: 'image', file: files[3] }, { kind: 'sheet', file: files[4] }];

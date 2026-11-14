@@ -19,7 +19,7 @@ const { times, percent, count } = await import('../routes/patterns-view.js');
 let server, base, cookie;
 const get = async u => (await fetch(base + u, { redirect: 'manual', headers: { cookie, accept: 'text/html' } })).text();
 const labels = hook => Object.fromEntries(Object.keys(anatomy.DIMENSIONS).map(k => [k, { value: k === 'hook_type' ? hook : 'unclear', confidence: 0.9 }]));
-const save = (n, hook, outlier, share, views) => run(`INSERT INTO radar_items (url, author_name, analysis, analysis_status, pack) VALUES (?, ?, ?, 'done', ?)`,
+const save = (n, hook, outlier, share, views) => run(`INSERT INTO radar_items (brand_id, url, author_name, analysis, analysis_status, pack) VALUES (1, ?, ?, ?, 'done', ?)`,
   `https://www.tiktok.com/@c/video/${n}`, `creator${n}`, JSON.stringify({ format_name: `Format ${n}`, anatomy: { version: anatomy.VERSION, labels: labels(hook) } }),
   JSON.stringify({ creator: { outlier }, stats: { share_rate: share, views, likes: 10, upload_date: '20260101' } }));
 

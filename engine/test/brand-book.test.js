@@ -2,6 +2,7 @@
 // prompt by default, so it never steers how a save is adapted or produced. The drawings take its colours, typefaces and
 // the face; people read it on /brand/book; other tools fetch /brand/book.json. (The chat looks it up only when the team
 // asks: test/unit-adapt.test.js.) Claude runs in demo mode; nothing is paid.
+import './as-feedme.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

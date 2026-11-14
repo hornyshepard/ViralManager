@@ -14,6 +14,7 @@
 // Sending the plan is lib/ad-launch.js. pullReport reads a brand's own ads connection (lib/connections.js) into paid_ad_days.
 import crypto from 'node:crypto';
 import { one, all, run, tx } from './db.js';
+import { B, withBrand } from './brand-context.js';
 import * as social from './social-accounts.js';
 import * as connections from './connections.js';
 import * as paid from './paid.js';
@@ -85,7 +86,7 @@ export function postIdOf(p) {
   if (!p) return null;
   if (p.tiktok_video_id) return String(p.tiktok_video_id);
   let m = null;
-  try { m = p.id ? one(`SELECT post_id, url FROM manual_posts WHERE production_id = ? AND platform = 'tiktok' ORDER BY id DESC LIMIT 1`, p.id) : null; } catch { /* no manual_posts table yet */ }
+  try { m = p.id ? one(`SELECT post_id, url FROM manual_posts WHERE production_id = ? AND brand_id = ? AND platform = 'tiktok' ORDER BY id DESC LIMIT 1`, p.id, B()) : null; } catch { /* no manual_posts table yet */ }
   return (m?.post_id && /^\d+$/.test(m.post_id) ? m.post_id : videoIn(m?.url)) || videoIn(p.tiktok_share_url);
 }
 
@@ -314,7 +315,9 @@ function demoDays(brandId, from, to) {
 // boosted. The connection records the sync; a failure is recorded without the token and thrown.
 // The window starts from the latest stored day, so a larger `days` later does not backfill older days.
 // Returns { rows (saved), skipped, boosted, advertisers, from, to }; skipped rows make the connection show failing with a reason.
-export async function pullReport(brandId, { days = 28, now = new Date(), fetch: fetchFn = globalThis.fetch } = {}) {
+// A brand's pull runs inside that brand (multi-brand plan, PR1f), whoever starts it: the scheduler, a page, a test.
+export const pullReport = (brandId, opts) => withBrand(Number(brandId), () => pullReportIn(brandId, opts));
+async function pullReportIn(brandId, { days = 28, now = new Date(), fetch: fetchFn = globalThis.fetch } = {}) {
   const conn = connections.getConnection(brandId, 'tiktok_ads');
   if (!enabled(brandId)) throw new Error(NOT_ENABLED);
   const end = new Date(now).getTime();
@@ -396,6 +399,6 @@ export function toSnapshots(rows, variantOf) {
 
 export const SNAPSHOT_COLUMNS = ['variant_id', 'source', 'impressions', 'views', 'views_2s', 'likes', 'comments', 'shares', 'saves', 'clicks', 'results', 'spend'];
 export function saveSnapshots(snapshots) {
-  return tx(() => snapshots.map(s => Number(run(`INSERT INTO metric_snapshots (${SNAPSHOT_COLUMNS.join(', ')}) VALUES (${SNAPSHOT_COLUMNS.map(() => '?').join(', ')})`,
-    ...SNAPSHOT_COLUMNS.map(c => s[c] ?? null)).lastInsertRowid)));
+  return tx(() => snapshots.map(s => Number(run(`INSERT INTO metric_snapshots (brand_id, ${SNAPSHOT_COLUMNS.join(', ')}) VALUES (?, ${SNAPSHOT_COLUMNS.map(() => '?').join(', ')})`,
+    B(), ...SNAPSHOT_COLUMNS.map(c => s[c] ?? null)).lastInsertRowid)));
 }

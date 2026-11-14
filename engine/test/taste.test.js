@@ -2,6 +2,7 @@
 // after the no ("Why? (optional)", never blocking it). The recent reasons reach the prompts as precedents (decisions
 // .teamChoices, "What they said no to, and why", after the results) and the Brand brain's "What we're learning". Chips
 // come from the team's own most-used reasons. No network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -93,8 +94,8 @@ test('chips: the team\'s own reasons for a no, the most used first, this kind\'s
 test('teamChoices: "What they said no to, and why" comes right after the results, newest first, inside the budget', async () => {
   fresh();
   // One post with numbers, so the results block is there (lib/decisions.js, PR 147).
-  const pid = Number(run(`INSERT INTO productions (kind, status, title, tiktok_video_id) VALUES ('upload', 'done', 'the fridge is lying', '123')`).lastInsertRowid);
-  run(`INSERT INTO metric_snapshots (production_id, source, views, shares) VALUES (?, 'manual', 2000, 30)`, pid);
+  const pid = Number(run(`INSERT INTO productions (brand_id, kind, status, title, tiktok_video_id) VALUES (1, 'upload', 'done', 'the fridge is lying', '123')`).lastInsertRowid);
+  run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views, shares) VALUES (1, ?, 'manual', 2000, 30)`, pid);
   taste.record({ kind: 'remix', refId: 1, userId: 2, what: 'POV: your group chat picks dinner', reason: 'copy, not a remix' });
   await later();
   taste.record({ kind: 'brand_proposal', refId: 2, userId: 1, what: 'Voice: say "yummy"', reason: 'nobody says yummy' });
@@ -107,7 +108,7 @@ test('teamChoices: "What they said no to, and why" comes right after the results
   // Many long reasons: the block is cut, the whole stays under the budget, and the results are still first.
   await later();
   for (let i = 0; i < 12; i++) taste.record({ kind: 'ad', refId: i, userId: 1, what: `ad ${i} ${'w'.repeat(100)}`, reason: `reason ${i} ${'r'.repeat(180)}` });
-  for (let i = 0; i < 6; i++) run(`INSERT INTO adapt_messages (radar_item_id, role, text) VALUES (1, 'user', ?)`, `make it louder ${'z'.repeat(200)}`);
+  for (let i = 0; i < 6; i++) run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, text) VALUES (1, 1, 'user', ?)`, `make it louder ${'z'.repeat(200)}`);
   const big = decisions.teamChoices({ limit: 6 });
   assert.ok(big.length <= decisions.MAX_CHARS, `${big.length} characters`);
   assert.match(big.split('\n')[0], /^- Their results/);
@@ -178,7 +179,7 @@ test('the why in the background (a chip, JSON) and a back address that is not ou
 // ---------------------------------------------------------------- the nos that ask why (the inventory in the PR)
 const whyOf = r => Number(new URL(r.headers.get('location'), base).searchParams.get('why')) || null;
 const rowOf = id => { const r = taste.get(id); return r && [r.kind, r.ref_id, r.verdict, r.what, r.reason]; };
-const save = (analysis = {}) => Number(run(`INSERT INTO radar_items (url, author_name, analysis_status, status, analysis) VALUES (?, 'someone', 'done', 'analyzed', ?)`,
+const save = (analysis = {}) => Number(run(`INSERT INTO radar_items (brand_id, url, author_name, analysis_status, status, analysis) VALUES (1, ?, 'someone', 'done', 'analyzed', ?)`,
   `https://www.tiktok.com/@someone/video/${Math.floor(Math.random() * 1e12)}`, JSON.stringify({ format_name: 'POV: the group chat', ...analysis })).lastInsertRowid);
 const REWRITE = { kept: 'rewrite', by: 'request', from: 'swipe. eat.', to: 'swipe. eat. FeedMe it.', changed: 'the name' };
 
@@ -201,7 +202,7 @@ test('Undo of "Make it more FeedMe" is a no to the rewrite: on an adaptation and
   assert.deepEqual(rowOf(whyOf(r)), ['feedme_rewrite', id, 'no', 'swipe. eat. FeedMe it.', '']);
   assert.equal(JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', id).analysis).adaptations[0].hook, 'swipe. eat.');
 
-  const set = Number(run(`INSERT INTO ad_suggestions (radar_item_id, status, data, swap) VALUES (?, 'done', ?, '[]')`, id,
+  const set = Number(run(`INSERT INTO ad_suggestions (brand_id, radar_item_id, status, data, swap) VALUES (1, ?, 'done', ?, '[]')`, id,
     JSON.stringify({ ads: [{ hook: REWRITE.to, swap_rewrite: REWRITE }, { hook: 'second ad' }] })).lastInsertRowid);
   const u = await post(`/units/${id}/ads/${set}/0/more-feedme/undo`, {}, 2);
   assert.match(u.headers.get('location'), new RegExp(`^/units/${id}\\?set=${set}&why=\\d+&ok=[^#]+#ad-1$`));
@@ -216,7 +217,7 @@ test('remixes: "Try again" is a no to the set on the page; its note is the why, 
   fresh();
   const REMIXES = JSON.stringify([{ axis: 'brand', title: 'Dinner decided, live' }, { axis: 'odd', title: 'Fridge index' }, { axis: 'audience', title: 'Over 30' }]);
   const withNote = save(), without = save();
-  for (const id of [withNote, without]) run(`INSERT INTO remix_sets (radar_item_id, status, remixes) VALUES (?, 'done', ?)`, id, REMIXES);
+  for (const id of [withNote, without]) run(`INSERT INTO remix_sets (brand_id, radar_item_id, status, remixes) VALUES (1, ?, 'done', ?)`, id, REMIXES);
   const a = await post(`/ideas/${withNote}/remix`, { note: 'stranger, and for people over 30' }, 2);
   assert.equal(whyOf(a), null, 'the note is the why: nothing more to ask');
   const row = one(`SELECT * FROM taste_reasons WHERE kind = 'remix' AND ref_id = ?`, withNote);
@@ -230,8 +231,8 @@ test('remixes: "Try again" is a no to the set on the page; its note is the why, 
 
 test('deleting a variant Vetto wrote is a no, named by its hook before it goes; a piece of the team\'s own is not', async () => {
   fresh();
-  const parent = Number(run(`INSERT INTO productions (kind, status, title) VALUES ('upload', 'done', 'the fridge is lying')`).lastInsertRowid);
-  const v = Number(run(`INSERT INTO productions (kind, status, title, parent_id, variant_axis, overlay) VALUES ('variant', 'done', 'the fridge is lying', ?, 'tone', ?)`,
+  const parent = Number(run(`INSERT INTO productions (brand_id, kind, status, title) VALUES (1, 'upload', 'done', 'the fridge is lying')`).lastInsertRowid);
+  const v = Number(run(`INSERT INTO productions (brand_id, kind, status, title, parent_id, variant_axis, overlay) VALUES (1, 'variant', 'done', 'the fridge is lying', ?, 'tone', ?)`,
     parent, JSON.stringify({ beats: [{ text: 'my fridge has trust issues' }] })).lastInsertRowid);
   const r = await post(`/productions/${v}/delete`, {});
   assert.match(r.headers.get('location'), /^\/productions\?why=\d+&ok=Deleted\.$/);

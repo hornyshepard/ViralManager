@@ -43,6 +43,7 @@ import { tiktokRouter } from './routes/tiktok.js';
 import * as brands from './lib/brands.js';
 import * as skilltests from './lib/skilltests.js';
 import { notFound, appErrors } from './lib/html.js';
+import { brandMiddleware } from './lib/brand-request.js';
 import * as kb from './lib/knowledge.js';
 import * as scheduler from './lib/scheduler.js';
 import * as jobs from './lib/jobs.js';
@@ -84,6 +85,8 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
+  // the brand of the request: /b/<slug>/… checked against the person, old addresses sent there (lib/brand-request.js)
+  app.use(brandMiddleware(notFound));
   // the onboarding first: a person who has not set up their account (or an owner, their new brand) goes there first
   app.use(onboardingGate);
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)

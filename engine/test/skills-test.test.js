@@ -1,5 +1,6 @@
 // The generation log, the knowledge base in lines and scripts, the brief link, and the skills test with its blind vote.
 // Claude is simulated (real mode, fake answers with token usage); a small fixture knowledge base is indexed.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -63,9 +64,9 @@ const get = async (u, uid = 1) => { const r = await realFetch(base + u, { header
 const post = (u, body, uid = 1) => realFetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie: uid ? cookies[uid] : '', 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
 const until = async (fn, ms = 5000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 20)); } };
 
-const sid = Number(run(`INSERT INTO sprints (number, core_message, hypothesis, angles) VALUES (1, 'The hardest part of food is choosing.', 'h', ?)`,
+const sid = Number(run(`INSERT INTO sprints (brand_id, number, core_message, hypothesis, angles) VALUES (1, 1, 'The hardest part of food is choosing.', 'h', ?)`,
   JSON.stringify(['Too tired to choose', '20 minutes of scrolling'])).lastInsertRowid);
-run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (?, 1, 'share_rate', 0.2, 1000, 'k', '1 Organic / AI prototype')`, sid);
+run(`INSERT INTO test_rules (brand_id, sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (1, ?, 1, 'share_rate', 0.2, 1000, 'k', '1 Organic / AI prototype')`, sid);
 
 test('lines: the knowledge base goes in, the brief link comes back, the call is logged with tokens and cost', async () => {
   prompts.length = 0;
@@ -101,7 +102,7 @@ test('lines: the knowledge base goes in, the brief link comes back, the call is 
 });
 
 test('scripts get the knowledge base too; a cut-off answer is logged as failed', async () => {
-  const cid = Number(run(`INSERT INTO concepts (sprint_id, hook, source, status) VALUES (?, 'A hook', 'claude', 'brand_ok')`, sid).lastInsertRowid);
+  const cid = Number(run(`INSERT INTO concepts (brand_id, sprint_id, hook, source, status) VALUES (1, ?, 'A hook', 'claude', 'brand_ok')`, sid).lastInsertRowid);
   prompts.length = 0;
   await jobs.script(cid, 10);
   assert.match(prompts[0], /ADVERTISING KNOWLEDGE BASE/);
@@ -172,7 +173,7 @@ test('the vote is blind, the result shows only when it is closed, and each voter
   const tid = one(`SELECT id FROM skill_tests WHERE task = 'lines' AND status = 'voting'`).id;
   const tokens = ['Ana', 'Bram', 'Chen'].map(name => {
     const token = `tok-${name}`;
-    run(`INSERT INTO panel_members (first_name, consent_at, token) VALUES (?, datetime('now'), ?)`, name, token);
+    run(`INSERT INTO panel_members (brand_id, first_name, consent_at, token) VALUES (1, ?, datetime('now'), ?)`, name, token);
     return token;
   });
   const first = (await get(`/p/${tokens[0]}`, 0)).text;

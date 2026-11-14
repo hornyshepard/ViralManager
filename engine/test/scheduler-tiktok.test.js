@@ -1,5 +1,6 @@
 // The scheduler's TikTok dashboard pulls (lib/scheduler.js): organic then paid, per brand, every 6 hours; one brand failing
 // does not stop the next; the existing post pull stays. The pulls are injected and TikTok runs in demo mode: no network.
+import './as-feedme.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -79,7 +80,7 @@ test('posted.pullAll still runs on the same tick', async () => {
   run(`DELETE FROM settings WHERE key = 'last_metrics_pull'`);
   tiktok.connectDemo();
   const vid = one('SELECT id FROM demo_videos LIMIT 1').id;   // connectDemo seeds the demo account's videos
-  const id = Number(run(`INSERT INTO productions (kind, title, status, tiktok_video_id) VALUES ('upload', 'sched piece', 'done', ?)`, vid).lastInsertRowid);
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, title, status, tiktok_video_id) VALUES (1, 'upload', 'sched piece', 'done', ?)`, vid).lastInsertRowid);
   const count = () => one('SELECT COUNT(*) n FROM metric_snapshots WHERE production_id = ?', id).n;
   await sch.tick(new Date(2026, 10, 6, 10, 0, 0), recorder());
   assert.equal(count(), 1);

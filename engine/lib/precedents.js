@@ -17,6 +17,7 @@
 //   second call.
 // A new precedent starts as an experiment. Vetto never changes a strength by itself: a person sets it on the Brand brain.
 import { db, one, all, run, tx, json, strengthOf, brandVersion } from './db.js';
+import { B } from './brand-context.js';
 import { itemsOfProduction, styleOf } from './textcheck.js';
 import { BRANDING } from './claude.js';
 
@@ -26,7 +27,7 @@ CREATE TABLE IF NOT EXISTS precedents (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, value TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
   strength TEXT NOT NULL DEFAULT 'experiment', source TEXT NOT NULL, set_by INTEGER, set_at TEXT,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), UNIQUE (brand_id, kind, value)
+  brand_id INTEGER NOT NULL REFERENCES brands(id), UNIQUE (brand_id, kind, value)
 );
 CREATE TABLE IF NOT EXISTS precedent_evidence (
   id INTEGER PRIMARY KEY, precedent_id INTEGER NOT NULL REFERENCES precedents(id), production_id INTEGER,
@@ -120,7 +121,7 @@ function pieceId(piece, { required = false } = {}) {
     if (required) throw new Error('Say which piece.');
     return null;
   }
-  if (!Number.isInteger(Number(id)) || !hasTable('productions') || !one('SELECT id FROM productions WHERE id = ?', Number(id))) throw new Error('This piece does not exist.');
+  if (!Number.isInteger(Number(id)) || !hasTable('productions') || !one('SELECT id FROM productions WHERE id = ? AND brand_id = ?', Number(id), B())) throw new Error('This piece does not exist.');
   return Number(id);
 }
 // A piece's value (or, for a `many` kind, its whole set): [{ value, measure }]. A hook length is a number of words.
@@ -153,15 +154,15 @@ function cleanUrl(u) {
 
 // ---------------------------------------------------------------- writing
 function upsertPrecedent(kind, value, source, description = '') {
-  const row = one('SELECT id FROM precedents WHERE kind = ? AND value = ?', kind, value);
+  const row = one('SELECT id FROM precedents WHERE brand_id = ? AND kind = ? AND value = ?', B(), kind, value);
   if (row) {
-    if (description) run('UPDATE precedents SET description = ? WHERE id = ?', clean(description, 300), row.id);
+    if (description) run('UPDATE precedents SET description = ? WHERE id = ? AND brand_id = ?', clean(description, 300), row.id, B());
     return row.id;
   }
-  return Number(run('INSERT INTO precedents (kind, value, description, strength, source) VALUES (?, ?, ?, ?, ?)',
-    kind, value, clean(description, 300) || describe(kind, value), 'experiment', source).lastInsertRowid);
+  return Number(run('INSERT INTO precedents (brand_id, kind, value, description, strength, source) VALUES (?, ?, ?, ?, ?, ?)',
+    B(), kind, value, clean(description, 300) || describe(kind, value), 'experiment', source).lastInsertRowid);
 }
-const touch = id => run('UPDATE precedents SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', id);
+const touch = id => run('UPDATE precedents SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', id, B());
 
 // A piece's evidence of one kind becomes exactly `next`: the piece's other values of that kind go (a piece has one value
 // per kind, or one set for the name).
@@ -169,21 +170,21 @@ function setPieceValues(kind, next, piece, source, { note = '', reaction = null,
   const keep = [];
   for (const v of next) {
     const pid = upsertPrecedent(kind, v.value, source, description);
-    const row = one('SELECT id FROM precedent_evidence WHERE precedent_id = ? AND production_id = ?', pid, piece);
+    const row = one('SELECT id FROM precedent_evidence WHERE brand_id = ? AND precedent_id = ? AND production_id = ?', B(), pid, piece);
     if (row) {
       run(`UPDATE precedent_evidence SET source = ?, reaction = COALESCE(?, reaction), note = CASE WHEN ? != '' THEN ? ELSE note END,
-        measure = ?, recorded_by = COALESCE(?, recorded_by), updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      source, reaction, note, note, v.measure, userId, row.id);
+        measure = ?, recorded_by = COALESCE(?, recorded_by), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
+      source, reaction, note, note, v.measure, userId, row.id, B());
     } else {
-      run('INSERT INTO precedent_evidence (precedent_id, production_id, reaction, source, note, measure, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        pid, piece, reaction, source, note, v.measure, userId);
+      run('INSERT INTO precedent_evidence (brand_id, precedent_id, production_id, reaction, source, note, measure, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        B(), pid, piece, reaction, source, note, v.measure, userId);
     }
     touch(pid);
     keep.push(pid);
   }
   const others = all(`SELECT e.id, e.precedent_id FROM precedent_evidence e JOIN precedents p ON p.id = e.precedent_id
-    WHERE p.kind = ? AND e.production_id = ?${keep.length ? ` AND e.precedent_id NOT IN (${marks(keep)})` : ''}`, kind, piece, ...keep);
-  for (const o of others) { run('DELETE FROM precedent_evidence WHERE id = ?', o.id); touch(o.precedent_id); }
+    WHERE p.brand_id = ? AND p.kind = ? AND e.production_id = ?${keep.length ? ` AND e.precedent_id NOT IN (${marks(keep)})` : ''}`, B(), kind, piece, ...keep);
+  for (const o of others) { run('DELETE FROM precedent_evidence WHERE id = ? AND brand_id = ?', o.id, B()); touch(o.precedent_id); }
   return keep;
 }
 
@@ -212,8 +213,8 @@ export function record({ kind, value, piece = null, source = 'team choice', note
     else {
       ids = next.map(v => {
         const pid = upsertPrecedent(k, v.value, src, description);
-        run('INSERT INTO precedent_evidence (precedent_id, production_id, reaction, source, note, measure, recorded_by) VALUES (?, NULL, ?, ?, ?, ?, ?)',
-          pid, reaction, src, text, v.measure, userId);
+        run('INSERT INTO precedent_evidence (brand_id, precedent_id, production_id, reaction, source, note, measure, recorded_by) VALUES (?, ?, NULL, ?, ?, ?, ?, ?)',
+          B(), pid, reaction, src, text, v.measure, userId);
         touch(pid);
         return pid;
       });
@@ -234,13 +235,13 @@ export function attachResult({ piece, post = null, numbers = null, note = '', us
   const nums = cleanNumbers(numbers);
   const text = clean(note, 500);
   if (!url && !Object.keys(nums).length && !text) throw new Error('Attach a post link, numbers or a note.');
-  const was = one('SELECT * FROM piece_results WHERE production_id = ?', id);
+  const was = one('SELECT * FROM piece_results WHERE production_id = ? AND brand_id = ?', id, B());
   const posts = [...new Set([...json(was?.posts, []), ...(url ? [url] : [])])];
   const merged = { ...json(was?.numbers, {}), ...nums };
-  run(`INSERT INTO piece_results (production_id, posts, numbers, note, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+  run(`INSERT INTO piece_results (brand_id, production_id, posts, numbers, note, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     ON CONFLICT (production_id) DO UPDATE SET posts = excluded.posts, numbers = excluded.numbers,
     note = CASE WHEN excluded.note != '' THEN excluded.note ELSE piece_results.note END, updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP`,
-  id, JSON.stringify(posts), JSON.stringify(merged), text, userId);
+  B(), id, JSON.stringify(posts), JSON.stringify(merged), text, userId);
   return { piece: id, posts, numbers: merged };
 }
 
@@ -253,7 +254,7 @@ function syncPiece(p, { dryRun = false } = {}) {
   for (const [kind, vals] of Object.entries(want)) {
     const next = valuesOf(kind, vals);
     const have = all(`SELECT e.source, e.measure, p.value FROM precedent_evidence e JOIN precedents p ON p.id = e.precedent_id
-      WHERE p.kind = ? AND e.production_id = ?`, kind, p.id);
+      WHERE p.brand_id = ? AND p.kind = ? AND e.production_id = ?`, B(), kind, p.id);
     if (have.some(h => h.source !== 'pieces')) continue;
     const same = have.length === next.length && next.every(n => have.some(h => h.value === n.value && (h.measure ?? null) === (n.measure ?? null)));
     if (same) continue;
@@ -268,9 +269,9 @@ function finishedPieces() {
   if (!hasTable('productions')) return [];
   const cols = columns('productions');
   const or = [cols.has('tiktok_video_id') && 'tiktok_video_id IS NOT NULL',
-    hasTable('manual_posts') && 'id IN (SELECT production_id FROM manual_posts)',
-    'id IN (SELECT production_id FROM piece_results WHERE posts != \'[]\')'].filter(Boolean);
-  return all(`SELECT * FROM productions WHERE status = 'done' OR ${or.join(' OR ')} ORDER BY id`);
+    hasTable('manual_posts') && 'id IN (SELECT production_id FROM manual_posts WHERE brand_id = productions.brand_id)',
+    'id IN (SELECT production_id FROM piece_results WHERE brand_id = productions.brand_id AND posts != \'[]\')'].filter(Boolean);
+  return all(`SELECT * FROM productions WHERE brand_id = ? AND (status = 'done' OR ${or.join(' OR ')}) ORDER BY id`, B());
 }
 
 // SEED and keep current: the voice precedents of every finished or posted piece (how the lines start, the name's spelling,
@@ -287,23 +288,23 @@ export function syncPieces({ dryRun = false } = {}) {
 }
 
 // What the finished and posted pieces look like now, in one line: when it changes, the voice is read again.
-let lastSignature = null;
+const lastSignature = new Map(); // per brand
 function signature() {
   if (!hasTable('productions')) return '';
   const cols = columns('productions');
   const text = ['script', 'overlay', 'slides', 'design', 'layers'].filter(c => cols.has(c)).map(c => `LENGTH(COALESCE(${c}, ''))`).join(' + ') || '0';
   const posted = cols.has('tiktok_video_id') ? 'tiktok_video_id IS NOT NULL' : '0';
   const r = one(`SELECT COUNT(*) AS n, MAX(id) AS m, ${cols.has('finished_at') ? 'MAX(finished_at)' : 'NULL'} AS f, SUM(${text}) AS t, SUM(${posted}) AS p
-    FROM productions WHERE status = 'done' OR ${posted}`);
-  const manual = hasTable('manual_posts') ? one('SELECT COUNT(*) AS n, MAX(id) AS m FROM manual_posts') : null;
-  const results = one(`SELECT COUNT(*) AS n, MAX(updated_at) AS u FROM piece_results`);
+    FROM productions WHERE brand_id = ? AND (status = 'done' OR ${posted})`, B());
+  const manual = hasTable('manual_posts') ? one('SELECT COUNT(*) AS n, MAX(id) AS m FROM manual_posts WHERE brand_id = ?', B()) : null;
+  const results = one(`SELECT COUNT(*) AS n, MAX(updated_at) AS u FROM piece_results WHERE brand_id = ?`, B());
   return JSON.stringify([r, manual, results]);
 }
 export function syncIfChanged() {
   const s = signature();
-  if (s === lastSignature) return null;
+  if (s === lastSignature.get(B())) return null;
   const out = syncPieces();
-  lastSignature = s;
+  lastSignature.set(B(), s);
   return out;
 }
 
@@ -315,7 +316,7 @@ export function recordPiece(piece, extra = {}) {
   const id = pieceId(piece, { required: true });
   const { source = 'team choice', userId = null, note = '', ...given } = extra || {};
   return atomic(() => {
-    const p = one('SELECT * FROM productions WHERE id = ?', id);
+    const p = one('SELECT * FROM productions WHERE id = ? AND brand_id = ?', id, B());
     syncPiece(p);
     const out = {};
     const branding = given.branding ?? p.branding;
@@ -339,23 +340,23 @@ export function propose({ kind, value, description = '', source = 'proposal' } =
   const v = clean(value, 200);
   if (!v) throw new Error('A precedent needs its value.');
   const text = clean(description, 300) || describe(k, v);
-  const row = one('SELECT id, description FROM precedents WHERE kind = ? AND value = ?', k, v);
+  const row = one('SELECT id, description FROM precedents WHERE brand_id = ? AND kind = ? AND value = ?', B(), k, v);
   if (row) {
     if (row.description === text) return { id: row.id, added: false, changed: false };
-    run('UPDATE precedents SET description = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', text, row.id);
+    run('UPDATE precedents SET description = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', text, row.id, B());
     return { id: row.id, added: false, changed: true };
   }
-  const id = Number(run('INSERT INTO precedents (kind, value, description, strength, source) VALUES (?, ?, ?, ?, ?)', k, v, text, 'open', src).lastInsertRowid);
+  const id = Number(run('INSERT INTO precedents (brand_id, kind, value, description, strength, source) VALUES (?, ?, ?, ?, ?, ?)', B(), k, v, text, 'open', src).lastInsertRowid);
   return { id, added: true, changed: false };
 }
 
 // A person sets a piece precedent's strength (the Brand brain). Returns true when it changed.
 export function setStrength(id, strength, userId = null) {
   if (!STRENGTH_LABELS[strength]) throw new Error(`A strength is one of: ${STRENGTH_ORDER.join(', ')}.`);
-  const p = one('SELECT * FROM precedents WHERE id = ?', Number(id));
+  const p = one('SELECT * FROM precedents WHERE id = ? AND brand_id = ?', Number(id), B());
   if (!p) throw new Error('This precedent does not exist.');
   if (p.strength === strength) return false;
-  run('UPDATE precedents SET strength = ?, set_by = ?, set_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?', strength, userId, p.id);
+  run('UPDATE precedents SET strength = ?, set_by = ?, set_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', strength, userId, p.id, B());
   return true;
 }
 
@@ -365,9 +366,9 @@ export function setStrength(id, strength, userId = null) {
 function postedSet() {
   const out = new Set();
   if (!hasTable('productions')) return out;
-  if (columns('productions').has('tiktok_video_id')) for (const r of all('SELECT id FROM productions WHERE tiktok_video_id IS NOT NULL')) out.add(r.id);
-  if (hasTable('manual_posts')) for (const r of all('SELECT DISTINCT production_id AS id FROM manual_posts')) out.add(r.id);
-  for (const r of all(`SELECT production_id AS id FROM piece_results WHERE posts != '[]'`)) out.add(r.id);
+  if (columns('productions').has('tiktok_video_id')) for (const r of all('SELECT id FROM productions WHERE brand_id = ? AND tiktok_video_id IS NOT NULL', B())) out.add(r.id);
+  if (hasTable('manual_posts')) for (const r of all('SELECT DISTINCT production_id AS id FROM manual_posts WHERE brand_id = ?', B())) out.add(r.id);
+  for (const r of all(`SELECT production_id AS id FROM piece_results WHERE brand_id = ? AND posts != '[]'`, B())) out.add(r.id);
   return out;
 }
 function piecesInfo(ids, posted) {
@@ -376,22 +377,22 @@ function piecesInfo(ids, posted) {
   if (!list.length || !hasTable('productions')) return out;
   const cols = columns('productions');
   const share = cols.has('tiktok_share_url') ? ', tiktok_share_url' : '';
-  for (const p of all(`SELECT id, title, status${share} FROM productions WHERE id IN (${marks(list)})`, ...list)) {
+  for (const p of all(`SELECT id, title, status${share} FROM productions WHERE brand_id = ? AND id IN (${marks(list)})`, B(), ...list)) {
     out.set(p.id, { id: p.id, href: `/productions/${p.id}`, title: p.title || `#${p.id}`, stage: posted.has(p.id) ? 'posted' : p.status === 'done' ? 'finished' : 'in the works',
       posts: p.tiktok_share_url ? [p.tiktok_share_url] : [], numbers: {}, views: null });
   }
   const found = [...out.keys()];
   if (!found.length) return out;
-  if (hasTable('manual_posts')) for (const m of all(`SELECT production_id, url FROM manual_posts WHERE production_id IN (${marks(found)}) AND url IS NOT NULL`, ...found)) out.get(m.production_id).posts.push(m.url);
+  if (hasTable('manual_posts')) for (const m of all(`SELECT production_id, url FROM manual_posts WHERE brand_id = ? AND production_id IN (${marks(found)}) AND url IS NOT NULL`, B(), ...found)) out.get(m.production_id).posts.push(m.url);
   if (hasTable('metric_snapshots') && columns('metric_snapshots').has('production_id')) {
-    for (const s of all(`SELECT s.* FROM metric_snapshots s WHERE s.production_id IN (${marks(found)})
-      AND s.id = (SELECT MAX(id) FROM metric_snapshots x WHERE x.production_id = s.production_id)`, ...found)) {
+    for (const s of all(`SELECT s.* FROM metric_snapshots s WHERE s.brand_id = ? AND s.production_id IN (${marks(found)})
+      AND s.id = (SELECT MAX(id) FROM metric_snapshots x WHERE x.brand_id = s.brand_id AND x.production_id = s.production_id)`, B(), ...found)) {
       const x = out.get(s.production_id);
       for (const k of ['views', 'likes', 'comments', 'shares', 'saves', 'clicks', 'results']) if (s[k] !== null && s[k] !== undefined) x.numbers[k] = s[k];
     }
-    for (const s of all(`SELECT production_id, MAX(views) AS v FROM metric_snapshots WHERE production_id IN (${marks(found)}) GROUP BY production_id`, ...found)) out.get(s.production_id).views = s.v;
+    for (const s of all(`SELECT production_id, MAX(views) AS v FROM metric_snapshots WHERE brand_id = ? AND production_id IN (${marks(found)}) GROUP BY production_id`, B(), ...found)) out.get(s.production_id).views = s.v;
   }
-  for (const r of all(`SELECT * FROM piece_results WHERE production_id IN (${marks(found)})`, ...found)) {
+  for (const r of all(`SELECT * FROM piece_results WHERE brand_id = ? AND production_id IN (${marks(found)})`, B(), ...found)) {
     const x = out.get(r.production_id);
     x.posts.push(...json(r.posts, []));
     Object.assign(x.numbers, json(r.numbers, {}));
@@ -432,8 +433,8 @@ export function evidenceFor(kind, { sync = true, posted = null } = {}) {
   if (sync) syncIfChanged();
   const done = posted || postedSet();
   const basis = done.size ? 'posted' : 'finished';
-  const heads = all('SELECT * FROM precedents WHERE kind = ? ORDER BY id', k);
-  const rows = heads.length ? all(`SELECT * FROM precedent_evidence WHERE precedent_id IN (${marks(heads)}) ORDER BY id`, ...heads.map(h => h.id)) : [];
+  const heads = all('SELECT * FROM precedents WHERE brand_id = ? AND kind = ? ORDER BY id', B(), k);
+  const rows = heads.length ? all(`SELECT * FROM precedent_evidence WHERE brand_id = ? AND precedent_id IN (${marks(heads)}) ORDER BY id`, B(), ...heads.map(h => h.id)) : [];
   const info = piecesInfo(rows.map(r => r.production_id), done);
   const onBasis = x => (basis === 'posted' ? x.stage === 'posted' : x.stage !== 'in the works');
   const values = heads.map(h => {
@@ -453,12 +454,13 @@ export function evidenceFor(kind, { sync = true, posted = null } = {}) {
 
 // The brand brain's history, from its versions: when each entry first appeared and when it last changed. An entry is
 // matched by its section (and which one, when a section repeats, such as Caution). Read again only after a new version.
-let history = { version: undefined, map: new Map() };
+const history = new Map(); // per brand: { version, map }
 function ruleHistory() {
   const v = brandVersion();
-  if (history.version === v) return history.map;
+  const had = history.get(B());
+  if (had && had.version === v) return had.map;
   const map = new Map();
-  for (const s of all('SELECT id, snapshot, created_at FROM brand_versions ORDER BY id')) {
+  for (const s of all('SELECT id, snapshot, created_at FROM brand_versions WHERE brand_id = ? ORDER BY id', B())) {
     const seen = new Map();
     for (const r of json(s.snapshot, []) || []) {
       const n = seen.get(r.section) || 0;
@@ -470,7 +472,7 @@ function ruleHistory() {
       else if (h.sig !== sig) Object.assign(h, { changed: s.created_at, changedVersion: s.id, sig });
     }
   }
-  history = { version: v, map };
+  history.set(B(), { version: v, map });
   return map;
 }
 
@@ -482,7 +484,7 @@ function proposalReactions() {
   const how = cols.has('decided_how') ? 'decided_how' : 'NULL';
   // A summary for the page (kind 'summary') is not a reaction to the precedent itself.
   const entryOnly = cols.has('kind') ? ' AND kind IS NULL' : '';
-  for (const r of all(`SELECT rule_id, status, ${how} AS how FROM brand_proposals WHERE status != 'pending' AND rule_id IS NOT NULL${entryOnly}`)) {
+  for (const r of all(`SELECT rule_id, status, ${how} AS how FROM brand_proposals WHERE brand_id = ? AND status != 'pending' AND rule_id IS NOT NULL${entryOnly}`, B())) {
     const e = out.get(r.rule_id) || out.set(r.rule_id, { used: 0, edited: 0, dismissed: 0 }).get(r.rule_id);
     e[r.how === 'edit' ? 'edited' : r.how === 'dismiss' || r.status === 'dismissed' ? 'dismissed' : 'used']++;
   }
@@ -496,7 +498,7 @@ export function entries() {
   const h = ruleHistory();
   const reactions = proposalReactions();
   const seen = new Map();
-  return all('SELECT * FROM brand_rules ORDER BY position').map(r => {
+  return all('SELECT * FROM brand_rules WHERE brand_id = ? ORDER BY position', B()).map(r => {
     const n = seen.get(r.section) || 0;
     seen.set(r.section, n + 1);
     const at = h.get(`${r.section}#${n}`) || {};
@@ -517,7 +519,7 @@ export function overview() {
   syncIfChanged();
   const posted = postedSet();
   const order = Object.keys(KINDS);
-  const kinds = all('SELECT DISTINCT kind FROM precedents').map(r => r.kind).filter(k => !KINDS[k]?.own)
+  const kinds = all('SELECT DISTINCT kind FROM precedents WHERE brand_id = ?', B()).map(r => r.kind).filter(k => !KINDS[k]?.own)
     .sort((a, b) => (order.includes(a) ? order.indexOf(a) : order.length) - (order.includes(b) ? order.indexOf(b) : order.length) || a.localeCompare(b));
   const evidence = new Map(kinds.map(k => [k, evidenceFor(k, { sync: false, posted })]).filter(([, ev]) => ev.values.length));
   return { basis: posted.size ? 'posted' : 'finished', kinds: [...evidence.values()],

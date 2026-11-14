@@ -6,6 +6,7 @@
 // One number per thing, shared with the page it links to: "ready" is posted.toPost()'s set (done, not posted), "to
 // approve" is batch.readyDrafts() plus pictures that wait for a yes, a plan "needs footage" as on Now (next.openPlans).
 import { one, all, json } from './db.js';
+import { B } from './brand-context.js';
 import * as production from './production.js';
 import * as batch from './batch.js';
 import * as posted from './posted.js';
@@ -57,14 +58,14 @@ const replaced = (p, ps) => ps.some(q => q.id > p.id && q.status === 'done' && q
 
 // What the whole page needs once: the saves, their pieces, the posts made by hand, the drafts that can be approved.
 function load() {
-  const items = all(`SELECT * FROM radar_items WHERE status != 'archived' ORDER BY id DESC`);
-  const prods = all('SELECT * FROM productions WHERE radar_item_id IS NOT NULL ORDER BY id');
-  const marked = new Set(all('SELECT DISTINCT production_id AS id FROM manual_posts').map(r => r.id));
+  const items = all(`SELECT * FROM radar_items WHERE brand_id = ? AND status != 'archived' ORDER BY id DESC`, B());
+  const prods = all('SELECT * FROM productions WHERE brand_id = ? AND radar_item_id IS NOT NULL ORDER BY id', B());
+  const marked = new Set(all('SELECT DISTINCT production_id AS id FROM manual_posts WHERE brand_id = ?', B()).map(r => r.id));
   const approvable = new Set(batch.readyDrafts().map(p => p.id));
   const open = Map.groupBy(openPlans(items, prods, a => deepOf(a)), x => x.save.id);
   // Each save's newest set of remixes (lib/remix.js): every new save gets one by itself.
   const remixes = new Map(all(`SELECT s.radar_item_id AS id, s.status, s.remixes FROM remix_sets s
-    WHERE s.id = (SELECT MAX(x.id) FROM remix_sets x WHERE x.radar_item_id = s.radar_item_id)`).map(r => [r.id, { status: r.status, n: (json(r.remixes, []) || []).length }]));
+    WHERE s.brand_id = ? AND s.id = (SELECT MAX(x.id) FROM remix_sets x WHERE x.radar_item_id = s.radar_item_id AND x.brand_id = s.brand_id)`, B()).map(r => [r.id, { status: r.status, n: (json(r.remixes, []) || []).length }]));
   return { items, bySave: Map.groupBy(prods, p => p.radar_item_id), marked, approvable, open, remixes, auto: remix.autoOn() };
 }
 // A new save whose 3 remixes come by themselves once it is read (lib/remix.js auto): being read, or just read. Not a
@@ -175,7 +176,7 @@ export function accountsToday(userId = null) {
     return { account: a, target, today: t, waiting: w, short: Math.max(0, target - t - w), starts: plans.settingsLine(plans.startsFrom(a.id)) };
   });
   const most = Math.max(...rows.map(r => r.short));
-  const last = userId ? all('SELECT account_id id FROM productions WHERE created_by = ? AND account_id IS NOT NULL ORDER BY id DESC LIMIT 1', userId)[0]?.id : null;
+  const last = userId ? all('SELECT account_id id FROM productions WHERE brand_id = ? AND created_by = ? AND account_id IS NOT NULL ORDER BY id DESC LIMIT 1', B(), userId)[0]?.id : null;
   const pick = most > 0 ? rows.find(r => r.short === most) : rows.find(r => r.account.id === last) || null;
   return rows.map(r => ({ ...r, suggested: r === pick }));
 }
@@ -184,7 +185,7 @@ export function accountsToday(userId = null) {
 // it is made, what it needs, what was made from it, and the chat message that makes it for free when it is built on
 // the original video (POST /radar/:id/chat/:mid/make, with the account).
 function plansOf(i, a, ps, open) {
-  const msgs = all(`SELECT id, saved_as, plan, created_at FROM adapt_messages WHERE radar_item_id = ? AND role = 'assistant' AND plan IS NOT NULL ORDER BY id`, i.id);
+  const msgs = all(`SELECT id, saved_as, plan, created_at FROM adapt_messages WHERE radar_item_id = ? AND brand_id = ? AND role = 'assistant' AND plan IS NOT NULL ORDER BY id`, i.id, B());
   const savedMsg = new Map(msgs.filter(m => m.saved_as !== null).map(m => [m.saved_as, m.id]));
   const out = deepOf(a).map(({ x, n }) => {
     const o = open.find(p => p.saved && p.n === n);
@@ -228,7 +229,7 @@ export function idea(id) {
   const planList = plansOf(i, a, ps, ctx.open.get(i.id) || []);
   const results = pieces.filter(x => x.posted);
   const hasNumbers = results.some(x => x.numbers);
-  const adSets = one(`SELECT COUNT(*) n FROM ad_suggestions WHERE radar_item_id = ? AND status = 'done'`, i.id).n;
+  const adSets = one(`SELECT COUNT(*) n FROM ad_suggestions WHERE radar_item_id = ? AND brand_id = ? AND status = 'done'`, i.id, B()).n;
   // The remixes (lib/remix.js): the newest set on the Plan tab, the earlier ones folded under it.
   const remixSets = remix.sets(i.id);
   // How original each one is (lib/originality.js, free): the trend's format, each plan, each remix.

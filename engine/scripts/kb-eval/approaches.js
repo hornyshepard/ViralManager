@@ -125,7 +125,7 @@ const pickWith = model => async q => {
 const askPool = cached('pickpool', async (model, qid) => {
   const q = QUERIES_BY_ID.get(qid);
   const notes = await kbPick.pick(poolOf(q), { query: q.text, what: whatOf(q), slots: slotsOf(q), k: kOf(q), model });
-  const g = one(`SELECT cost_usd, ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens FROM generations WHERE task = 'kb_pick' ORDER BY id DESC LIMIT 1`);
+  const g = one(`SELECT cost_usd, ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens FROM generations /* every brand */ WHERE task = 'kb_pick' ORDER BY id DESC LIMIT 1`);
   const usage = { input_tokens: g.input_tokens, output_tokens: g.output_tokens, cache_read_input_tokens: g.cache_read_tokens, cache_creation_input_tokens: g.cache_write_tokens };
   return { ids: notes.map(n => n.id), usage, ms: g.ms };
 });

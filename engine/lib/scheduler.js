@@ -1,5 +1,7 @@
 // Recurring work while the app is running: TikTok metrics every 6 hours, tensions on Monday mornings,
 // a daily database backup, old login codes and sessions cleared, the knowledge base pulled from GitHub every 6 hours. Each job records when it last ran, so a restart does not repeat work.
+// The brand's work (metrics, tensions) runs for each live brand in turn, inside it, with its own record of when it last
+// ran (brand_settings); the machine's own work (knowledge base, sign-in clean-up, backup) runs once, with no brand.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, modes } from './config.js';
@@ -10,11 +12,17 @@ import * as ads from './tiktok-ads.js';
 import { pullOrganic } from './tiktok-organic.js';
 import * as kb from './knowledge.js';
 import { pruneAuth } from './auth.js';
+import { B, withBrand, currentBrand } from './brand-context.js';
+import { FEEDME_BRAND_ID } from './brand.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
 const set = (k, v) => run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, v);
 const log = (...a) => console.log('[schedule]', ...a);
+// A brand's own record (when its metrics were last pulled, its tensions last run), in brand_settings. FeedMe's was in
+// settings before brands: it is read from there until its first write here, so a deploy does not run it all again.
+const bget = k => one('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?', B(), k)?.value ?? (B() === FEEDME_BRAND_ID ? get(k) : null);
+const bset = (k, v) => run('INSERT INTO brand_settings (brand_id, key, value) VALUES (?, ?, ?) ON CONFLICT(brand_id, key) DO UPDATE SET value = excluded.value', B(), k, v);
 
 const HOUR = 3600 * 1000;
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
@@ -25,8 +33,8 @@ const KEEP_BACKUPS = 14;
 export async function pullAllMetrics() {
   const { pullSprint } = await import('../routes/sprints.js');
   const posted = await import('./posted.js');
-  const sprints = all(`SELECT DISTINCT s.id FROM sprints s JOIN variants v ON v.sprint_id = s.id
-                       WHERE s.status IN ('live', 'review') AND v.tiktok_video_id IS NOT NULL`);
+  const sprints = all(`SELECT DISTINCT s.id FROM sprints s JOIN variants v ON v.sprint_id = s.id AND v.brand_id = s.brand_id
+                       WHERE s.brand_id = ? AND s.status IN ('live', 'review') AND v.tiktok_video_id IS NOT NULL`, B());
   let n = 0;
   const errors = [];
   const step = async f => { try { n += await f(); } catch (e) { n += e.saved || 0; errors.push(e.message); } };
@@ -46,14 +54,14 @@ export async function pullDashboards(deps = {}) {
   const brands = demo ? all('SELECT id FROM brands ORDER BY id')
     : all(`SELECT id FROM brands WHERE id IN (SELECT brand_id FROM brand_connections WHERE kind IN ('tiktok_business', 'tiktok_ads'))
              OR id IN (SELECT brand_id FROM tiktok_accounts WHERE disconnected_at IS NULL) ORDER BY id`);
-  for (const { id } of brands) {
+  for (const { id } of brands) await withBrand(id, async () => {   // each pull inside its brand (PR1f)
     try {
       const r = await organic(id);
       // A failed account is listed, not thrown (a Display account's error is also saved on its row for the dashboard).
       for (const e of r?.errors || []) log('organic pull failed for an account of brand', id, e.error);
     } catch (e) { log('organic pull failed for brand', id, e.message); }
     try { if (ads.enabled(id)) await report(id); } catch (e) { log('paid pull failed for brand', id, e.message); }
-  }
+  });
   return brands.length;
 }
 
@@ -74,31 +82,43 @@ function mondayMorning(d) {
 }
 
 export async function tick(now = new Date(), deps = {}) {
+  // Each live brand in turn; one brand failing does not stop the next one.
+  for (const b of all('SELECT id, slug, name FROM brands WHERE archived_at IS NULL ORDER BY id')) {
+    try { await withBrand(b, () => brandWork(now)); } catch (e) { log(b.slug, 'failed:', e.message); }
+  }
+  await machineWork(now, deps);
+}
+
+async function brandWork(now) {
   const ms = now.getTime();
   // metrics, every 6 hours, only with a connected account
-  const lastPull = Number(get('last_metrics_pull') || 0);
+  const lastPull = Number(bget('last_metrics_pull') || 0);
   if (account() && ms - lastPull >= 6 * HOUR) {
-    set('last_metrics_pull', String(ms));
-    try { log('metrics', await pullAllMetrics(), 'variants and posts updated'); }
-    catch (e) { set('last_metrics_error', e.message); log('metrics failed:', e.message); }
+    bset('last_metrics_pull', String(ms));
+    try { log(currentBrand().slug, 'metrics', await pullAllMetrics(), 'variants and posts updated'); }
+    catch (e) { bset('last_metrics_error', e.message); log(currentBrand().slug, 'metrics failed:', e.message); }
   }
-  // the TikTok dashboard (organic and paid, per brand), every 6 hours
+  // tensions, once a week from Monday 08:00, only if there are new saves since the last run
+  const week = mondayMorning(now);
+  if (now >= week && bget('last_tensions_week') !== week.toISOString()) {
+    const lastRun = one(`SELECT created_at FROM tension_runs WHERE brand_id = ? ORDER BY id DESC LIMIT 1`, B())?.created_at || '1970-01-01';
+    const fresh = one(`SELECT COUNT(*) n FROM radar_items WHERE brand_id = ? AND signal = 'save' AND created_at > ?`, B(), lastRun).n;
+    bset('last_tensions_week', week.toISOString());
+    if (fresh >= 3) {
+      const r = run('INSERT INTO tension_runs (brand_id, status) VALUES (?, ?)', B(), 'pending');
+      jobs.spawn(jobs.tensions(Number(r.lastInsertRowid)));
+      log(currentBrand().slug, 'weekly tensions started on', fresh, 'new saves');
+    }
+  }
+}
+
+async function machineWork(now, deps = {}) {
+  const ms = now.getTime();
+  // the TikTok dashboard (organic and paid), every 6 hours: one timer for the machine, each brand pulled in turn
   if (ms - Number(get('last_dashboard_pull') || 0) >= 6 * HOUR) {
     set('last_dashboard_pull', String(ms));
     try { log('dashboard pulls for', await pullDashboards(deps), 'brands'); }
     catch (e) { log('dashboard pulls failed:', e.message); }
-  }
-  // tensions, once a week from Monday 08:00, only if there are new saves since the last run
-  const week = mondayMorning(now);
-  if (now >= week && get('last_tensions_week') !== week.toISOString()) {
-    const lastRun = one(`SELECT created_at FROM tension_runs ORDER BY id DESC LIMIT 1`)?.created_at || '1970-01-01';
-    const fresh = one(`SELECT COUNT(*) n FROM radar_items WHERE signal = 'save' AND created_at > ?`, lastRun).n;
-    set('last_tensions_week', week.toISOString());
-    if (fresh >= 3) {
-      const r = run('INSERT INTO tension_runs (status) VALUES (?)', 'pending');
-      jobs.spawn(jobs.tensions(Number(r.lastInsertRowid)));
-      log('weekly tensions started on', fresh, 'new saves');
-    }
   }
   // knowledge base, every 6 hours (the notes keep arriving while the base is being written), and at once when there is no
   // clone (on Cloudflare the disk is wiped at each start, and the campaign room's curated notes are read from the clone)
@@ -120,11 +140,12 @@ export async function tick(now = new Date(), deps = {}) {
   }
 }
 
+// The brand's own metrics record and the machine's backup, for the brand's pages.
 export function status() {
-  const lastPull = Number(get('last_metrics_pull') || 0);
+  const lastPull = Number(bget('last_metrics_pull') || 0);
   return {
     lastPull: lastPull ? new Date(lastPull) : null,
-    lastPullError: get('last_metrics_error'),
+    lastPullError: bget('last_metrics_error'),
     lastBackup: get('last_backup_day'),
     nextTensions: (() => { const m = mondayMorning(new Date()); if (new Date() >= m) m.setDate(m.getDate() + 7); return m; })(),
   };

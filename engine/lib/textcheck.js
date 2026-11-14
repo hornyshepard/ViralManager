@@ -12,6 +12,7 @@
 // about the FeedMe App" (the words over the picture of #21 and #23).
 import crypto from 'node:crypto';
 import { db, one, all, run, json, strengthOf } from './db.js';
+import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import * as trace from './trace.js';
@@ -183,15 +184,15 @@ export function precedents() {
   const made = hasTable('productions');
   const manual = hasTable('manual_posts');
   const linked = made && all('PRAGMA table_info(productions)').some(c => c.name === 'tiktok_video_id');
-  const where = [linked && 'p.tiktok_video_id IS NOT NULL', manual && 'EXISTS (SELECT 1 FROM manual_posts m WHERE m.production_id = p.id)'].filter(Boolean);
-  let rows = where.length ? all(`SELECT p.*, (SELECT MAX(s.views) FROM metric_snapshots s WHERE s.production_id = p.id) AS best_views FROM productions p
-    WHERE ${where.join(' OR ')}`) : [];
+  const where = [linked && 'p.tiktok_video_id IS NOT NULL', manual && 'EXISTS (SELECT 1 FROM manual_posts m WHERE m.production_id = p.id AND m.brand_id = p.brand_id)'].filter(Boolean);
+  let rows = where.length ? all(`SELECT p.*, (SELECT MAX(s.views) FROM metric_snapshots s WHERE s.production_id = p.id AND s.brand_id = p.brand_id) AS best_views FROM productions p
+    WHERE p.brand_id = ? AND (${where.join(' OR ')})`, B()) : [];
   let basis = 'posted';
-  if (!rows.length) { rows = made ? all(`SELECT * FROM productions WHERE status = 'done'`) : []; basis = 'finished'; }
+  if (!rows.length) { rows = made ? all(`SELECT * FROM productions WHERE brand_id = ? AND status = 'done'`, B()) : []; basis = 'finished'; }
   const pieces = rows.map(p => ({ id: p.id, views: p.best_views ?? null, ...styleOf(itemsOfProduction(p)) }))
     .filter(x => x.casing || x.names.length || x.hookWords !== null);
   // The brand brain's Voice entry, with its strength: a precedent too, when nothing is posted yet.
-  const v = one(`SELECT rule, status FROM brand_rules WHERE section = 'Voice'`);
+  const v = one(`SELECT rule, status FROM brand_rules WHERE brand_id = ? AND section = 'Voice'`, B());
   // A Voice entry the team marked "didn't work" leans nowhere.
   const strength = strengthOf(v?.status);
   const lean = strength === 'didnt_work' ? null : /\blower-?case\b/i.test(v?.rule || '') ? 'lowercase' : /\bsentence case\b/i.test(v?.rule || '') ? 'capital' : null;

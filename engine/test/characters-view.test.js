@@ -101,8 +101,8 @@ test('⌘K finds the characters by name, with their face', async () => {
 });
 
 test('the cost "i" says how long the instructions are, and warns past about 2,000 characters', () => {
-  const id = Number(run(`INSERT INTO character_swaps (character_id, source_kind, source_ref, source_title, media, meta, route, plan, status, estimate_usd)
-    VALUES ('fred-may', 'upload', NULL, 'An uploaded file', 'video', '{"duration":6,"duration_kept":6}', 'replace', '{"who_replaced":"the dancer","people":1,"scene":"a street at night","framing":"full"}', 'ready', 0.18)`).lastInsertRowid);
+  const id = Number(run(`INSERT INTO character_swaps (brand_id, character_id, source_kind, source_ref, source_title, media, meta, route, plan, status, estimate_usd)
+    VALUES (1, 'fred-may', 'upload', NULL, 'An uploaded file', 'video', '{"duration":6,"duration_kept":6}', 'replace', '{"who_replaced":"the dancer","people":1,"scene":"a street at night","framing":"full"}', 'ready', 0.18)`).lastInsertRowid);
   const req = { path: `/characters/swaps/${id}`, query: {}, user: { id: 1, role: 'admin', name: 'Dumitru' }, session: { via: 'own' } };
   const s = { id, character_id: 'fred-may', source_kind: 'upload', source_title: 'An uploaded file', media: 'video', meta: '{"duration":6,"duration_kept":6}', route: 'replace',
     plan: '{"who_replaced":"the dancer","people":1,"scene":"a street at night","framing":"full"}', status: 'ready', estimate_usd: 0.18, calls: '[]', created_at: '2026-10-11 20:00:00' };

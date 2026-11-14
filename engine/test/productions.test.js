@@ -1,6 +1,7 @@
 // Productions (lib/production.js, routes/productions.js): a Radar save's adaptation becomes a shot list, then a video
 // after Dumitru approves the estimate; someone's own video or photo gets the words and the FeedMe design.
 // Claude runs in demo mode; Hypit is replaced by a fake runner that hands back a small generated MP4 (ffmpeg).
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -72,7 +73,7 @@ const postFile = (u, file, type, fields = {}, uid = 1) => {
 const until = async (fn, ms = 8000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 20)); } };
 const msg = r => decodeURIComponent(new URL(r.headers.get('location'), base).searchParams.get('err') || new URL(r.headers.get('location'), base).searchParams.get('ok') || '');
 
-const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?)`,
+const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (brand_id, url, platform, territory, why, signal) VALUES (1, ?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?)`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, signal).lastInsertRowid);
 
 // The demo analysis's two adaptations from before 6 Oct 2026, when the analysis still wrote them: older saves keep theirs.
@@ -128,7 +129,7 @@ test('the Radar page offers every adaptation, with or without BLOB, and the uplo
   assert.ok(JSON.parse(p.script).locked.cast.some(c => c.mascot), 'BLOB is in the cast when it is on');
   assert.deepEqual(production.checks(p).blocking, []);
   // only a person's tick puts BLOB in: Claude's "BLOB fits" never does, nor an automatic shot list
-  const fits = Number(run(`INSERT INTO radar_items (url, platform, why, analysis, analysis_status) VALUES ('https://www.tiktok.com/@a/video/1', 'tiktok', 'w', ?, 'done')`,
+  const fits = Number(run(`INSERT INTO radar_items (brand_id, url, platform, why, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@a/video/1', 'tiktok', 'w', ?, 'done')`,
     JSON.stringify({ format_name: 'x', adaptations: [{ title: 't', hook: 'h', beats: 'b', why: 'w', mascot: true }] })).lastInsertRowid);
   const auto = production.develop(fits, 0, { auto: true });
   assert.equal(production.get(auto).mascot, 0, 'no BLOB without a yes');
@@ -167,7 +168,7 @@ test('realism checks show with the copy checks on the production page, as warnin
   const sc = JSON.parse(p.script);
   assert.deepEqual(production.checks(p).warnings, [], 'the demo shot list is clean');
   const busy = { ...sc, shots: sc.shots.map((s, i) => (i ? s : { ...s, camera: 'medium shot', prompt: 'Sam opens the fridge, then grabs a fry and grins' })) };
-  const id = Number(run(`INSERT INTO productions (kind, status, script_status, mascot, duration, script, outputs) VALUES ('generate', 'draft', 'done', 0, ?, ?, '[]')`,
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, status, script_status, mascot, duration, script, outputs) VALUES (1, 'generate', 'draft', 'done', 0, ?, ?, '[]')`,
     sc.duration, JSON.stringify(busy)).lastInsertRowid);
   const { blocking, warnings } = production.checks(production.get(id));
   assert.deepEqual(blocking, []);
@@ -192,7 +193,7 @@ test('only Dumitru generates, after ticking the estimate, within the monthly cap
   assert.match(page, /I approve spending about \$/);
 
   // The cap: $3 this month, with $2.50 already spent.
-  run(`INSERT INTO productions (kind, status, cost_usd, approved_at, outputs) VALUES ('generate', 'done', 2.5, CURRENT_TIMESTAMP, '[]')`);
+  run(`INSERT INTO productions (brand_id, kind, status, cost_usd, approved_at, outputs) VALUES (1, 'generate', 'done', 2.5, CURRENT_TIMESTAMP, '[]')`);
   assert.match(msg(await post(`/productions/${p.id}/generate`, { confirm: '1' })), /This month's cap is \$3/);
   run(`DELETE FROM productions WHERE cost_usd = 2.5`);
 
@@ -286,8 +287,8 @@ test('your own video keeps its sound and at most 15 s; a clip too short is refus
 test('a restart picks up a paid build by itself; what had no build is marked; delete removes the files', async () => {
   const working = { done: false, outcome: null, phase: 'Generating with bytedance/seedance-2.0-mini' };
   statuses.bld_x = [working, working, { done: true, outcome: 'complete' }];
-  const id = Number(run(`INSERT INTO productions (kind, status, build_id, outputs, estimate_usd) VALUES ('generate', 'running', 'bld_x', '[]', 1.18)`).lastInsertRowid);
-  const early = Number(run(`INSERT INTO productions (kind, status, stage, outputs) VALUES ('generate', 'running', 'starting', '[]')`).lastInsertRowid);
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, status, build_id, outputs, estimate_usd) VALUES (1, 'generate', 'running', 'bld_x', '[]', 1.18)`).lastInsertRowid);
+  const early = Number(run(`INSERT INTO productions (brand_id, kind, status, stage, outputs) VALUES (1, 'generate', 'running', 'starting', '[]')`).lastInsertRowid);
   const builtBefore = builds.length;
   assert.equal(production.recover(), 2);
   assert.equal(production.get(early).status, 'error');
@@ -310,8 +311,8 @@ test('a restart picks up a paid build by itself; what had no build is marked; de
 
 test('an interrupted build waits behind "Pick up the video", which costs nothing; a failed build offers Generate again', async () => {
   const shotList = one(`SELECT script FROM productions WHERE kind = 'generate' AND script_status = 'done' AND script IS NOT NULL LIMIT 1`).script;
-  const insert = build => Number(run(`INSERT INTO productions (kind, status, script, script_status, build_id, estimate_usd, error, outputs)
-    VALUES ('generate', 'error', ?, 'done', ?, 0.9, ?, '[]')`, shotList, build, `Interrupted by a restart. Hypit may still finish build ${build}.`).lastInsertRowid);
+  const insert = build => Number(run(`INSERT INTO productions (brand_id, kind, status, script, script_status, build_id, estimate_usd, error, outputs)
+    VALUES (1, 'generate', 'error', ?, 'done', ?, 0.9, ?, '[]')`, shotList, build, `Interrupted by a restart. Hypit may still finish build ${build}.`).lastInsertRowid);
 
   statuses.bld_y = [{ done: true, outcome: 'complete' }];
   const id = insert('bld_y');

@@ -1,6 +1,7 @@
 // What you vetoed (Core's Brand brain, round 15 "D", 2 Nov 2026): every no with a why, stacked by its reason, the
 // tallest first, at most 5 columns of up to 3 things; from 3 nos for one reason a "Learned" card that is a proposal
 // only, made a precedent by Dumitru's yes, once. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -28,7 +29,7 @@ const cols = s => [...s.matchAll(/<li class="vt-col( top)?">([\s\S]*?)<\/li>\s*(
   n: Number(m[2].match(/<b class="vt-n">(\d+)<\/b>/)[1]),
   why: m[2].match(/<span class="vt-why">([^<]*)<\/span>/)[1],
 }));
-const no = (what, reason, verdict = 'no') => run(`INSERT INTO taste_reasons (kind, what, reason, verdict) VALUES ('remix', ?, ?, ?)`, what, reason, verdict);
+const no = (what, reason, verdict = 'no') => run(`INSERT INTO taste_reasons (brand_id, kind, what, reason, verdict) VALUES (1, 'remix', ?, ?, ?)`, what, reason, verdict);
 
 before(async () => {
   server = createApp().listen(0);

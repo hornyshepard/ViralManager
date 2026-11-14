@@ -5,6 +5,7 @@
 // The provider is simulated (setProvider): it records every request and answers with media made here by ffmpeg, so
 // nothing leaves the machine and nothing is paid. Claude runs in demo mode. The sheets are test/fixtures/characters:
 // Frank Mey has face.jpg and waist.jpg approved, full.jpg not, and a picture outside his folder.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -643,7 +644,7 @@ test('the guards: no Cloudflare key, the cap, a character with nothing approved,
   } finally { Object.assign(process.env, keep); }
   // The cap: what is spent this month plus this one may not pass it.
   const spent = production.monthSpent();
-  run(`INSERT INTO character_swaps (character_id, source_kind, status, calls, approved_at) VALUES ('frank-mey', 'upload', 'done', ?, CURRENT_TIMESTAMP)`,
+  run(`INSERT INTO character_swaps (brand_id, character_id, source_kind, status, calls, approved_at) VALUES (1, 'frank-mey', 'upload', 'done', ?, CURRENT_TIMESTAMP)`,
     JSON.stringify([{ step: 'video', model: 'x', usd: production.MONTHLY_CAP_USD - spent - 0.1, outcome: 'done' }]));
   assert.throws(() => swap.make(s.id, 1), /This month's cap is \$30/);
   run(`DELETE FROM character_swaps WHERE source_kind = 'upload' AND file IS NULL`);
@@ -661,7 +662,7 @@ test('the guards: no Cloudflare key, the cap, a character with nothing approved,
 });
 
 test('the panel: on a Radar save it warns about another creator\'s video and offers the remake; on a piece it is folded', async () => {
-  const item = Number(run(`INSERT INTO radar_items (url, platform, author_name, title, signal, status) VALUES ('https://www.tiktok.com/@dancer/video/1', 'tiktok', 'dancer', 'the dance', 'save', 'analyzed')`).lastInsertRowid);
+  const item = Number(run(`INSERT INTO radar_items (brand_id, url, platform, author_name, title, signal, status) VALUES (1, 'https://www.tiktok.com/@dancer/video/1', 'tiktok', 'dancer', 'the dance', 'save', 'analyzed')`).lastInsertRowid);
   const put = await page(`/characters/put?source=radar:${item}`);
   assert.match(put, /@dancer: the dance/);
   assert.match(put, /Someone else’s video/);
@@ -675,7 +676,7 @@ test('the panel: on a Radar save it warns about another creator\'s video and off
   assert.equal(s.status, 'ready', s.error);
   assert.equal(s.other_creator, 1);
   assert.match(await page(`/characters/swaps/${id}`), /Someone else’s video/);
-  const pid = Number(run(`INSERT INTO productions (kind, title, upload, upload_kind, status) VALUES ('upload', 'own clip', ?, 'video', 'done')`, path.basename(uploaded(SRC))).lastInsertRowid);
+  const pid = Number(run(`INSERT INTO productions (brand_id, kind, title, upload, upload_kind, status) VALUES (1, 'upload', 'own clip', ?, 'video', 'done')`, path.basename(uploaded(SRC))).lastInsertRowid);
   assert.match(await page(`/productions/${pid}`), /<details class="card swap-panel" id="put-character"><summary><h2>Put a character in<\/h2>/);
   assert.equal(one('SELECT COUNT(*) AS n FROM character_swaps WHERE source_kind = ?', 'radar').n, 1);
 });

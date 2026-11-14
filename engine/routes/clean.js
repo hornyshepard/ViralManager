@@ -4,6 +4,7 @@ import { Router } from 'express';
 import path from 'node:path';
 import { config } from '../lib/config.js';
 import { one } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
 import { detect, isRadarUrl } from '../lib/platforms.js';
@@ -25,7 +26,7 @@ function linkIn(text) {
 
 // A Radar save already holding this link keeps the copy on its own page too.
 function keyFor(where) {
-  const saved = one('SELECT id FROM radar_items WHERE url = ?', where.url);
+  const saved = one('SELECT id FROM radar_items WHERE url = ? AND brand_id = ?', where.url, B());
   return saved ? { key: clean.radarKey(saved.id), radarId: saved.id } : { key: clean.linkKey(where.url), radarId: null };
 }
 
@@ -69,7 +70,7 @@ export function cleanBox(i, { back = 'radar' } = {}) {
 
 cleanRouter.post('/radar/:id/clean', requireUser, cleanLimit, async (req, res) => {
   const id = Number(req.params.id);
-  const i = one('SELECT id, url, platform FROM radar_items WHERE id = ?', id);
+  const i = one('SELECT id, url, platform FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   if (!i) return res.status(404).send(notFound(req));
   const to = req.body.back === 'unit' ? `/units/${id}` : `/radar/${id}`;
   const where = '#clean';

@@ -2,6 +2,7 @@
 // note each one names, the note behind the existing realism checks, the read-only note endpoint (nothing outside
 // method/notes), the "why" panels and the "Before you pay" list at both pay steps, never blocking. Nothing is paid and
 // no prompt changes: the clip prompts of a shot list are the same with and without the hints.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -201,7 +202,7 @@ test('GET /api/method/note/:id: JSON for scripts, a page for a browser, 404 for 
 
 test('the production page: the hints out in the open at both pay steps, each with its "why" panel, and the tick still says "Use anyway"', async () => {
   const sc = script([shot(0, 4, 'Sam places the phone on the counter and talks to the camera'), shot(4, 8, 'Sam eats a fry')]);
-  const id = Number(run(`INSERT INTO productions (kind, title, duration, mascot, script, script_status, status, outputs) VALUES ('generate', 'hints', 8, 0, ?, 'done', 'draft', '[]')`,
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, title, duration, mascot, script, script_status, status, outputs) VALUES (1, 'generate', 'hints', 8, 0, ?, 'done', 'draft', '[]')`,
     JSON.stringify(sc)).lastInsertRowid);
   const { blocking, beforePaying } = production.checks(production.get(id));
   assert.deepEqual(blocking, [], 'nothing blocks');

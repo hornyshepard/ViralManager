@@ -2,6 +2,7 @@
 // clips; and nothing paid twice. Hypit is replaced by a fake that reads the Run the engine wrote, plays the paid
 // provider (one call per picture or clip it would really send, counted here), and writes a Result as Hypit does, so
 // the engine's own reader (defaultRunner.outputs) finds what each build gave back. No real Hypit, no network, no money.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -116,7 +117,7 @@ const once = () => { const seen = {}; for (const c of calls) seen[c.name] = (see
 // A shot list from the demo writer, in a production of its own.
 const ADAPTATION = { title: '[demo] FeedMe version', hook: '[demo] POV: the group chat says "anything"', beats: '[demo] setup · twist · FeedMe end card', why: '[demo] Fits.', mascot: false };
 async function piece() {
-  const item = Number(run(`INSERT INTO radar_items (url, platform, why, analysis, analysis_status) VALUES (?, 'tiktok', 'w', ?, 'done')`,
+  const item = Number(run(`INSERT INTO radar_items (brand_id, url, platform, why, analysis, analysis_status) VALUES (1, ?, 'tiktok', 'w', ?, 'done')`,
     `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, JSON.stringify({ format_name: 'x', adaptations: [ADAPTATION] })).lastInsertRowid);
   const id = production.develop(item, 0, { userId: 1 });
   await production.writeScript(id);
@@ -297,16 +298,16 @@ test('a shot list written again keeps the pictures whose requests did not change
 
 test('a video from before the two steps: a done one is left as it was; a failed one gives back what it paid for', async () => {
   const sc = JSON.parse(production.get(id).script);
-  const done = Number(run(`INSERT INTO productions (kind, status, script, script_status, build_id, estimate_usd, cost_usd, outputs, approved_at)
-    VALUES ('generate', 'done', ?, 'done', 'bld_20261005T100000000Z_OLD', 1.5, 1.5, '[]', CURRENT_TIMESTAMP)`, JSON.stringify(sc)).lastInsertRowid);
+  const done = Number(run(`INSERT INTO productions (brand_id, kind, status, script, script_status, build_id, estimate_usd, cost_usd, outputs, approved_at)
+    VALUES (1, 'generate', 'done', ?, 'done', 'bld_20261005T100000000Z_OLD', 1.5, 1.5, '[]', CURRENT_TIMESTAMP)`, JSON.stringify(sc)).lastInsertRowid);
   const page = (await get(`/productions/${done}`)).text;
   assert.doesNotMatch(page, /The pictures<\/h2>|Looks good, make the clips/);
   assert.equal(production.get(done).step, null);
 
   // A one-build video that failed at its last clip (as #25 did): its Source and Run are still on disk.
   const legacyBuild = 'bld_20261008T090000000Z_LEGACY';
-  const failed = Number(run(`INSERT INTO productions (kind, status, script, script_status, mascot, build_id, estimate_usd, error, outputs, approved_at)
-    VALUES ('generate', 'error', ?, 'done', 0, ?, 2.0, 'Hypit build did not complete: refused', '[]', CURRENT_TIMESTAMP)`, JSON.stringify(sc), legacyBuild).lastInsertRowid);
+  const failed = Number(run(`INSERT INTO productions (brand_id, kind, status, script, script_status, mascot, build_id, estimate_usd, error, outputs, approved_at)
+    VALUES (1, 'generate', 'error', ?, 'done', 0, ?, 2.0, 'Hypit build did not complete: refused', '[]', CURRENT_TIMESTAMP)`, JSON.stringify(sc), legacyBuild).lastInsertRowid);
   const projectDir = path.join(hypitDir, 'productions', 'engine', `p${failed}`);
   fs.mkdirSync(path.join(projectDir, 'authors'), { recursive: true });
   fs.mkdirSync(path.join(projectDir, 'runs'), { recursive: true });

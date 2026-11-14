@@ -2,6 +2,7 @@
 // by its column names; each test becomes a precedent of kind method_test, Open until someone tries it; seeding twice adds
 // nothing; a result keeps the test card's shape (what we tried, on which pieces, how it came out, how strong); only a
 // person sets a strength. Nothing here calls a model or pays: every request off this machine fails the test.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

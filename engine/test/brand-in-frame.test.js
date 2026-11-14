@@ -4,6 +4,7 @@
 // real footage of the app, ends a generated video and its footage without text only when the team ticks it (by default
 // only for a branded piece).
 // Claude is simulated (real mode, a stubbed fetch); Hypit is a fake runner, so nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -166,8 +167,8 @@ test('the words over an upload get the anchor rule too, at its level, without BL
 let conceptProd;
 let radarProd;
 test('a concept\'s and a Radar adaptation\'s anchors reach the shot list at the level picked; a variant takes its own, then its parent\'s', async () => {
-  const sid = Number(run(`INSERT INTO sprints (number, core_message) VALUES (4, 'Ordering together is easy')`).lastInsertRowid);
-  const cid = Number(run(`INSERT INTO concepts (sprint_id, hook, source, status, anchor, anchor_words) VALUES (?, 'Five people. One order.', 'claude', 'brand_ok', 'group ordering', 'one swipe each')`, sid).lastInsertRowid);
+  const sid = Number(run(`INSERT INTO sprints (brand_id, number, core_message) VALUES (1, 4, 'Ordering together is easy')`).lastInsertRowid);
+  const cid = Number(run(`INSERT INTO concepts (brand_id, sprint_id, hook, source, status, anchor, anchor_words) VALUES (1, ?, 'Five people. One order.', 'claude', 'brand_ok', 'group ordering', 'one swipe each')`, sid).lastInsertRowid);
   conceptProd = conceptProduction.develop(cid, { duration: 10, branding: 'branded' });
   assert.deepEqual([production.get(conceptProd).branding, production.get(conceptProd).end_clip_on], ['branded', 1], 'a branded piece gets the end clip ticked by default');
   await conceptProduction.writeScript(conceptProd);
@@ -176,7 +177,7 @@ test('a concept\'s and a Radar adaptation\'s anchors reach the shot list at the 
 
   const analysis = { format_name: 'POV', mechanics: 'a turn', adaptations: [{ title: 'The swipe', hook: 'Swipe. Eat.', beats: 'b', why: 'w', deep: true,
     timed_beats: [{ t: '0-3s', role: 'hook', ours: 'a thumb swipes', on_screen: 'Swipe. Eat.' }], pacing: { duration_s: 10 }, anchor: 'the swipe', anchor_words: 'one swipe' }] };
-  const item = Number(run(`INSERT INTO radar_items (url, platform, analysis, analysis_status) VALUES ('https://www.tiktok.com/@a/video/1', 'tiktok', ?, 'done')`, JSON.stringify(analysis)).lastInsertRowid);
+  const item = Number(run(`INSERT INTO radar_items (brand_id, url, platform, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@a/video/1', 'tiktok', ?, 'done')`, JSON.stringify(analysis)).lastInsertRowid);
   radarProd = production.develop(item, 0, {});
   assert.deepEqual([production.get(radarProd).branding, production.get(radarProd).end_clip_on], ['light', 0], 'light by default, with no end clip');
   await production.writeScript(radarProd);

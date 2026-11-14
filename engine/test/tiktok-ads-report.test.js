@@ -1,6 +1,7 @@
 // The paid pull (lib/tiktok-ads.js pullReport): the report call's parameters, the token only in the header, a second pull
 // updating and never duplicating, missing fields as null, boosted posts, and a TikTok error code inside a 200 answer.
 // Every test stubs globalThis.fetch; nothing reaches TikTok.
+import './as-feedme.js';
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

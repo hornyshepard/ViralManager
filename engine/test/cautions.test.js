@@ -2,6 +2,7 @@
 // lines seeded as 'fixed' (other creators' footage, an AI person as a customer, the AI label) become cautions in a
 // rulebook made before that day, once, and only where the team never edited them; a new rulebook version shows it.
 // An override (lib/overrides.js) records who went past a warning, and when.
+import './as-feedme.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -75,7 +76,7 @@ test('an override records who went past a warning, and when', () => {
   assert.ok(o.created_at);
   assert.match(byLine(o), /^Alina, /);
   const cols = db.all('PRAGMA table_info(overrides)').map(c => c.name);
-  assert.deepEqual(cols, ['id', 'kind', 'ref_id', 'user_id', 'note', 'created_at']);
+  assert.deepEqual(cols, ['id', 'kind', 'ref_id', 'user_id', 'note', 'created_at', 'brand_id']);
   assert.throws(() => recordOverride({ refId: 1 }), /needs its kind/);
 });
 

@@ -2,6 +2,7 @@
 // of a stats file is a finished piece and its post on its account (manual_posts), and its numbers a snapshot read on the
 // file's day. The video id is the key: the same file twice adds nothing, a newer one adds numbers, never a second post.
 // The files are written here, in the format of creative/accounts/<account>/stats-<day>.csv. Nothing is sent, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -163,9 +164,9 @@ test('the Posted page shows each imported post with its account and its numbers;
 
 test('a post already in Vetto gets the numbers, never a second piece; a post marked by mistake loses its imported numbers', async () => {
   const meme = social.add({ name: 'Meme', platform: 'tiktok' });
-  const piece = Number(run(`INSERT INTO productions (kind, title, status, duration, outputs, account_id) VALUES ('upload', 'made in Vetto', 'done', 8, '[]', ?)`, meme).lastInsertRowid);
+  const piece = Number(run(`INSERT INTO productions (brand_id, kind, title, status, duration, outputs, account_id) VALUES (1, 'upload', 'made in Vetto', 'done', 8, '[]', ?)`, meme).lastInsertRowid);
   const vid = idAt(5);
-  run(`INSERT INTO manual_posts (production_id, platform, post_id, url, account_id) VALUES (?, 'tiktok', ?, ?, ?)`, piece, vid, `https://www.tiktok.com/@hongryroyalty/video/${vid}`, meme);
+  run(`INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, account_id) VALUES (1, ?, 'tiktok', ?, ?, ?)`, piece, vid, `https://www.tiktok.com/@hongryroyalty/video/${vid}`, meme);
   const file = { file: `hongryroyalty/stats-${yesterday}.csv`, text: [HEAD, row('hongryroyalty', vid, [244, 10, 0, 1, 2])].join('\n') };
   let p = await stats.plan([file], { map: { hongryroyalty: 'meme' } });
   assert.deepEqual(p.problems, []);
@@ -177,7 +178,7 @@ test('a post already in Vetto gets the numbers, never a second piece; a post mar
   assert.equal(posted.latest(piece).views, 244);
 
   // A post linked through the API is found by its video id too, and stays where it is.
-  const linked = Number(run(`INSERT INTO productions (kind, title, status, duration, outputs, tiktok_video_id) VALUES ('generate', 'linked', 'done', 8, '[]', ?)`, idAt(4)).lastInsertRowid);
+  const linked = Number(run(`INSERT INTO productions (brand_id, kind, title, status, duration, outputs, tiktok_video_id) VALUES (1, 'generate', 'linked', 'done', 8, '[]', ?)`, idAt(4)).lastInsertRowid);
   const vid2 = one('SELECT tiktok_video_id v FROM productions WHERE id = ?', linked).v;
   p = await stats.plan([{ file: `hongryroyalty/stats-${yesterday}.csv`, text: [HEAD, row('hongryroyalty', vid2, [10, 1, 0, 0, 0])].join('\n') }]);
   assert.deepEqual([p.posts[0].action, p.posts[0].productionId], ['numbers', linked]);
@@ -223,7 +224,7 @@ test('the script: a dry run by default, --apply backs up then writes, again writ
     fs.writeFileSync(to, f.text);
     return to;
   });
-  const script = (...a) => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', ...files, ...a], { cwd: engine, env, encoding: 'utf8' });
+  const script = (...a) => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', '--brand', 'feedme', ...files, ...a], { cwd: engine, env, encoding: 'utf8' });
   try {
     let out = script();
     assert.match(out, /Fred May \(@plsfeedmefirst\): new account, provisional · 1 post/);
@@ -243,7 +244,7 @@ test('the script: a dry run by default, --apply backs up then writes, again writ
     assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM metric_snapshots').get().n, 4);
     sqlite.close();
     assert.throws(() => script('--dry-run', '--apply'), /Pick one/);
-    assert.throws(() => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', path.join(other, 'nothing.csv')], { cwd: engine, env, encoding: 'utf8' }),
+    assert.throws(() => execFileSync(process.execPath, ['scripts/import-tiktok-stats.js', '--brand', 'feedme', path.join(other, 'nothing.csv')], { cwd: engine, env, encoding: 'utf8' }),
       e => /No such file/.test(e.stdout) && e.status === 1);
   } finally { fs.rmSync(other, { recursive: true, force: true }); }
 });

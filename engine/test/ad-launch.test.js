@@ -3,6 +3,7 @@
 // the machine and nothing is paid. It checks that everything is created paused and read back, that only the admin's own
 // login creates and turns on, that turning on needs the ticked ceiling, that the same plan is not sent twice, and that a
 // failed step deletes the half-made campaign.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -52,9 +53,9 @@ const launch = await import('../lib/ad-launch.js');
 const { cleanAds } = await import('../lib/claude.js');
 const { setPassword } = await import('../lib/auth.js');
 
-const itemId = Number(run(`INSERT INTO radar_items (url, why, analysis, analysis_status) VALUES ('https://www.tiktok.com/@a/video/1', 'test', ?, 'done')`,
+const itemId = Number(run(`INSERT INTO radar_items (brand_id, url, why, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@a/video/1', 'test', ?, 'done')`,
   JSON.stringify({ format_name: 'Swipe walk', adaptations: [{ title: 'Walk', hook: 'one swipe', beats: 'walk', why: 'pain' }] })).lastInsertRowid);
-const prod = cols => { const k = Object.keys(cols); return Number(run(`INSERT INTO productions (${k.join(', ')}) VALUES (${k.map(() => '?').join(', ')})`, ...Object.values(cols)).lastInsertRowid); };
+const prod = cols => { const k = Object.keys(cols); return Number(run(`INSERT INTO productions (brand_id, ${k.join(', ')}) VALUES (1, ${k.map(() => '?').join(', ')})`, ...Object.values(cols)).lastInsertRowid); };
 const video = f => JSON.stringify([{ kind: 'video', file: f, label: 'Video 9:16' }]);
 // One post linked by its id, one only by the link a person pasted.
 const P1 = prod({ kind: 'upload', upload_kind: 'video', radar_item_id: itemId, title: 'One', status: 'done', outputs: video('a.mp4'), tiktok_video_id: '7300000000000000001',
@@ -64,7 +65,7 @@ const P2 = prod({ kind: 'upload', upload_kind: 'video', radar_item_id: itemId, t
 const ad = use => ({ funnel: 'MOFU', objective: 'app installs', angle: 'pain', hook: `hook on #${use}`, primary_text: 'p', headline: 'h', cta_button: 'Download',
   voucher: null, creative: { use, spark: true }, test: { variable: 'hook', against: 'the organic post', metric: 'hook rate' } });
 const DATA = cleanAds({ ads: [ad(P1), ad(P2)], plan: { first: [1, 2], why: 'two hooks', order: [] } }, { pieces: [P1, P2].map(id => ({ id, finished: true, ai: false })) });
-const SET = Number(run(`INSERT INTO ad_suggestions (radar_item_id, status, count, data, mode, finished_at) VALUES (?, 'done', 2, ?, 'demo', CURRENT_TIMESTAMP)`,
+const SET = Number(run(`INSERT INTO ad_suggestions (brand_id, radar_item_id, status, count, data, mode, finished_at) VALUES (1, ?, 'done', 2, ?, 'demo', CURRENT_TIMESTAMP)`,
   itemId, JSON.stringify(DATA)).lastInsertRowid);
 const MIH = '7677533817220186113';
 

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
 import { one, all, run, today } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
 import { verifyLogin, sharedPasswordOn, setSession, requireUser, openSession, logout, revokeAllSessions, getPending, setPending, clearPending,
   signedOut, accessUser, normEmail, okEmail, issueCode, checkCode, RESEND_MS, sessionCookie } from '../lib/auth.js';
@@ -309,7 +310,7 @@ function sinceText(then, now) {
   return `Since ${then.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}`;
 }
 // A post is measured once it has numbers: a snapshot of a piece's post or of a sprint variant, typed or pulled.
-const postsMeasured = () => one(`SELECT COUNT(DISTINCT COALESCE('p' || production_id, 'v' || variant_id)) AS n FROM metric_snapshots`).n;
+const postsMeasured = () => one(`SELECT COUNT(DISTINCT COALESCE('p' || production_id, 'v' || variant_id)) AS n FROM metric_snapshots WHERE brand_id = ?`, B()).n;
 // One chip of the sentence: the space's drawing and its words, a link into that space.
 const chip = (space, href, words) => html`<a class="hw-chip" href="${href}" data-space="${space}"><img src="/static/brand/spaces/${space}.svg" alt="" width="24" height="24"><span>${words}</span></a>`;
 const counted = (n, word, words, none) => (n === 0 ? none : n === 1 ? `1 ${word}` : `${fmt(n)} ${words}`);
@@ -421,7 +422,7 @@ core.post('/connect/test', requireUser, async (req, res) => {
 core.get('/auth/tiktok/start', requireUser, (req, res) => {
   if (modes.tiktok !== 'real') return res.redirect('/connect?err=The TikTok keys are missing from .env');
   const state = crypto.randomBytes(16).toString('hex');
-  setSession(req, res, { ...sessionCookie(req.session), oauthState: state });
+  setSession(req, res, { ...sessionCookie(req.session), oauthState: state, oauthBrand: req.brand?.id ?? null });
   res.redirect(tiktok.authorizeUrl(state));
 });
 
@@ -429,6 +430,8 @@ core.get('/auth/tiktok/callback', requireUser, async (req, res) => {
   const { code, state, error, error_description: desc } = req.query;
   if (error) return res.redirect(`/connect?err=${encodeURIComponent(`TikTok: ${desc || error}`)}`);
   if (!state || state !== req.session.oauthState) return res.redirect('/connect?err=Invalid OAuth state. Try again.');
+  // The brand it was started in comes back in the signed state (lib/brand-request.js); one started before that has none.
+  if (!req.brand) return res.redirect('/connect?err=Connect TikTok again from the brand it is for.');
   setSession(req, res, sessionCookie(req.session));
   try {
     const a = await tiktok.exchangeCode(String(code), { userId: req.user.id });

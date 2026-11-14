@@ -8,6 +8,7 @@
 // Every proposed text is kept or vetoed by a person (store_choices; a veto goes to the taste log). Vetto never changes the
 // App Store: a person does, in App Store Connect. iPhone only: FeedMe has no Google Play page (4 Nov 2026).
 import { db, one, all, run, json } from './db.js';
+import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as skills from './marketing-skills.js';
 import * as taste from './taste.js';
@@ -73,44 +74,44 @@ export async function read(userId = null, { fetchFn = fetch } = {}) {
       page = fromPage(await res.text());
     } catch (e) { console.log('[store] the App Store page did not load:', e.message); }
   }
-  return Number(run('INSERT INTO store_reads (app_id, country, data, read_by) VALUES (?, ?, ?, ?)', APP_ID, COUNTRY, JSON.stringify(listingOf(r, page)), userId).lastInsertRowid);
+  return Number(run('INSERT INTO store_reads (brand_id, app_id, country, data, read_by) VALUES (?, ?, ?, ?, ?)', B(), APP_ID, COUNTRY, JSON.stringify(listingOf(r, page)), userId).lastInsertRowid);
 }
 
-export const lastRead = () => { const r = one('SELECT * FROM store_reads ORDER BY id DESC LIMIT 1'); return r ? { ...r, data: json(r.data, {}) } : null; };
-export const getRead = id => { const r = one('SELECT * FROM store_reads WHERE id = ?', Number(id)); return r ? { ...r, data: json(r.data, {}) } : null; };
+export const lastRead = () => { const r = one('SELECT * FROM store_reads WHERE brand_id = ? ORDER BY id DESC LIMIT 1', B()); return r ? { ...r, data: json(r.data, {}) } : null; };
+export const getRead = id => { const r = one('SELECT * FROM store_reads WHERE id = ? AND brand_id = ?', Number(id), B()); return r ? { ...r, data: json(r.data, {}) } : null; };
 
 const stale = a => a.status === 'pending' && Date.now() - Date.parse(`${String(a.created_at).replace(' ', 'T')}Z`) > STALE_MIN * 60000;
 const shape = a => (a ? { ...a, result: json(a.result, null), status: stale(a) ? 'error' : a.status, error: stale(a) ? 'The audit stopped before an answer came. Start it again.' : a.error,
-  choices: Object.fromEntries(all('SELECT field, verdict FROM store_choices WHERE audit_id = ?', a.id).map(c => [c.field, c.verdict])) } : null);
-export const lastAudit = () => shape(one('SELECT * FROM store_audits ORDER BY id DESC LIMIT 1'));
-export const getAudit = id => shape(one('SELECT * FROM store_audits WHERE id = ?', Number(id)));
-export const history = (limit = 8) => all(`SELECT a.id, a.status, a.result, a.cost_usd, a.created_at, r.read_at FROM store_audits a JOIN store_reads r ON r.id = a.read_id
-  ORDER BY a.id DESC LIMIT ?`, limit).map(a => ({ ...a, result: json(a.result, null) }));
+  choices: Object.fromEntries(all('SELECT field, verdict FROM store_choices WHERE audit_id = ? AND brand_id = ?', a.id, B()).map(c => [c.field, c.verdict])) } : null);
+export const lastAudit = () => shape(one('SELECT * FROM store_audits WHERE brand_id = ? ORDER BY id DESC LIMIT 1', B()));
+export const getAudit = id => shape(one('SELECT * FROM store_audits WHERE id = ? AND brand_id = ?', Number(id), B()));
+export const history = (limit = 8) => all(`SELECT a.id, a.status, a.result, a.cost_usd, a.created_at, r.read_at FROM store_audits a JOIN store_reads r ON r.id = a.read_id AND r.brand_id = a.brand_id
+  WHERE a.brand_id = ? ORDER BY a.id DESC LIMIT ?`, B(), limit).map(a => ({ ...a, result: json(a.result, null) }));
 
 // Starts an audit of a read: the row waits (pending) while the job runs. Returns its id.
 export function start(readId, userId = null) {
   if (!getRead(readId)) throw new Error('Read the store page first.');
   if (!skills.has('aso')) throw new Error('The aso skill is not in this copy of the app.');
-  const busy = one("SELECT id, created_at, status FROM store_audits WHERE status = 'pending' ORDER BY id DESC LIMIT 1");
+  const busy = one("SELECT id, created_at, status FROM store_audits WHERE brand_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1", B());
   if (busy && !stale(busy)) throw new Error('An audit is already running. Its answer comes in a minute or two.');
-  return Number(run('INSERT INTO store_audits (read_id, created_by) VALUES (?, ?)', Number(readId), userId).lastInsertRowid);
+  return Number(run('INSERT INTO store_audits (brand_id, read_id, created_by) VALUES (?, ?, ?)', B(), Number(readId), userId).lastInsertRowid);
 }
 
-const lastGeneration = () => one('SELECT COALESCE(MAX(id), 0) AS m FROM generations').m;
-const costSince = from => one("SELECT COALESCE(SUM(cost_usd), 0) AS s FROM generations WHERE id > ? AND task = 'store_audit'", from).s;
+const lastGeneration = () => one('SELECT COALESCE(MAX(id), 0) AS m FROM generations WHERE brand_id = ?', B()).m;
+const costSince = from => one("SELECT COALESCE(SUM(cost_usd), 0) AS s FROM generations WHERE brand_id = ? AND id > ? AND task = 'store_audit'", B(), from).s;
 
 // The background job.
 export async function audit(auditId) {
-  const a = one('SELECT * FROM store_audits WHERE id = ?', Number(auditId));
+  const a = one('SELECT * FROM store_audits WHERE id = ? AND brand_id = ?', Number(auditId), B());
   if (!a || a.status !== 'pending') return;
   const from = lastGeneration();
   try {
     const listing = getRead(a.read_id).data;
     const result = await storeAudit({ listing, skill: skills.text('aso'), context: skills.context(), refId: a.id });
-    run("UPDATE store_audits SET status = 'done', result = ?, cost_usd = ?, mode = ?, done_at = CURRENT_TIMESTAMP WHERE id = ?",
-      JSON.stringify(result), costSince(from), modes.claude, a.id);
+    run("UPDATE store_audits SET status = 'done', result = ?, cost_usd = ?, mode = ?, done_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?",
+      JSON.stringify(result), costSince(from), modes.claude, a.id, B());
   } catch (e) {
-    run("UPDATE store_audits SET status = 'error', error = ?, cost_usd = ?, done_at = CURRENT_TIMESTAMP WHERE id = ?", String(e.message).slice(0, 400), costSince(from), a.id);
+    run("UPDATE store_audits SET status = 'error', error = ?, cost_usd = ?, done_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?", String(e.message).slice(0, 400), costSince(from), a.id, B());
   }
 }
 
@@ -121,12 +122,12 @@ export function choose(auditId, field, verdict, userId = null) {
   if (!t || !['keep', 'veto'].includes(verdict)) return false;
   const was = a.choices[field];
   if (was === verdict) {
-    run('DELETE FROM store_choices WHERE audit_id = ? AND field = ?', a.id, field);
+    run('DELETE FROM store_choices WHERE audit_id = ? AND field = ? AND brand_id = ?', a.id, field, B());
     if (was === 'veto') taste.withdraw('store_text', a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field));
     return true;
   }
-  run(`INSERT INTO store_choices (audit_id, field, verdict, chosen_by) VALUES (?, ?, ?, ?)
-    ON CONFLICT(audit_id, field) DO UPDATE SET verdict = excluded.verdict, chosen_by = excluded.chosen_by, chosen_at = CURRENT_TIMESTAMP`, a.id, field, verdict, userId);
+  run(`INSERT INTO store_choices (brand_id, audit_id, field, verdict, chosen_by) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(audit_id, field) DO UPDATE SET verdict = excluded.verdict, chosen_by = excluded.chosen_by, chosen_at = CURRENT_TIMESTAMP`, B(), a.id, field, verdict, userId);
   const ref = a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field);
   if (verdict === 'veto') taste.record({ kind: 'store_text', refId: ref, verdict: 'no', userId, what: `${STORE_FIELDS[field]}: ${t.next}` });
   else if (was === 'veto') taste.withdraw('store_text', ref);

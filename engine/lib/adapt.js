@@ -13,6 +13,7 @@
 // (moreFeedMe below), and "Undo" brings the original back.
 import fs from 'node:fs';
 import { db, one, all, run, tx, json, addColumn, brandText } from './db.js';
+import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import * as videopack from './videopack.js';
@@ -44,8 +45,8 @@ export const MESSAGE_MAX = 2000;
 export const HISTORY = 10;
 
 // ---------------------------------------------------------------- storage
-const analysisOf = id => json(one('SELECT analysis FROM radar_items WHERE id = ?', id)?.analysis, null);
-const writeAnalysis = (id, a) => run('UPDATE radar_items SET analysis = ? WHERE id = ?', JSON.stringify(a), id);
+const analysisOf = id => json(one('SELECT analysis FROM radar_items WHERE id = ? AND brand_id = ?', id, B())?.analysis, null);
+const writeAnalysis = (id, a) => run('UPDATE radar_items SET analysis = ? WHERE id = ? AND brand_id = ?', JSON.stringify(a), id, B());
 export const deepOf = a => (a?.adaptations || []).map((x, n) => ({ x, n })).filter(e => e.x?.deep);
 
 // A new analysis of the save brings fresh adaptations; the deep ones stay at their index. The fresh ones take the
@@ -95,17 +96,17 @@ const traceFor = (task, id, kbNotes) => ({ task, ref_id: id, arm: 'full', kb_off
 // A save analysed before the analysis read its parts: one Claude call over its frames, on a person's click.
 export const readingOf = item => json(item?.analysis, null)?.parts || null;
 export function startRead(id) {
-  const i = one('SELECT signal, analysis, analysis_status, parts_status FROM radar_items WHERE id = ?', id);
+  const i = one('SELECT signal, analysis, analysis_status, parts_status FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   if (!i) throw new Error('This save does not exist.');
   if (i.signal === 'study') throw new Error('An account study is read for its format only.');
   if (i.analysis_status === 'pending') throw new Error('Wait for the analysis to finish.');
   if (json(i.analysis, null)?.format_name === undefined) throw new Error('Analyze the save first.');
-  const changed = run(`UPDATE radar_items SET parts_status = 'pending', parts_error = NULL WHERE id = ? AND COALESCE(parts_status, '') != 'pending'`, id).changes;
+  const changed = run(`UPDATE radar_items SET parts_status = 'pending', parts_error = NULL WHERE id = ? AND brand_id = ? AND COALESCE(parts_status, '') != 'pending'`, id, B()).changes;
   if (!changed) throw new Error('Claude is already reading the parts of this save.');
 }
 export async function readParts(id) {
   try {
-    const item = one('SELECT * FROM radar_items WHERE id = ?', id);
+    const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
     if (!item) return;
     const { a, pack, images } = inputs(item);
     const reading = await trace.context({ task: 'parts', ref_id: id }, () => claude.readParts({ item, analysis: a, pack, images }));
@@ -113,10 +114,10 @@ export async function readParts(id) {
     // Read again: the analysis may have changed while Claude read.
     const now = analysisOf(id);
     if (now) writeAnalysis(id, { ...now, parts: reading });
-    run(`UPDATE radar_items SET parts_status = 'done', parts_error = NULL WHERE id = ?`, id);
+    run(`UPDATE radar_items SET parts_status = 'done', parts_error = NULL WHERE id = ? AND brand_id = ?`, id, B());
   } catch (e) {
     log('parts', id, e.message);
-    run(`UPDATE radar_items SET parts_status = 'error', parts_error = ? WHERE id = ?`, String(e.message).slice(0, 600), id);
+    run(`UPDATE radar_items SET parts_status = 'error', parts_error = ? WHERE id = ? AND brand_id = ?`, String(e.message).slice(0, 600), id, B());
   }
 }
 
@@ -124,7 +125,7 @@ export async function readParts(id) {
 // when a part has no direction or the save's parts are not read yet.
 export const sayParts = (id, userId, body = {}) => sayDirections(id, userId, parts.directionsOf(body));
 export function sayDirections(id, userId, d) {
-  const i = one('SELECT analysis FROM radar_items WHERE id = ?', id);
+  const i = one('SELECT analysis FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   if (!i) throw new Error('This save does not exist.');
   if (!readingOf(i)) throw new Error('Read the 4 parts of the original first.');
   return say(id, userId, parts.requestText(d), [], { directions: d });
@@ -187,7 +188,7 @@ export function undoFeedMe(id, n) {
 export const messages = id => {
   const files = Map.groupBy(material.forItem(id), f => f.message_id);
   return all(`SELECT m.*, u.name AS user_name FROM adapt_messages m LEFT JOIN users u ON u.id = m.user_id
-  WHERE m.radar_item_id = ? ORDER BY m.id`, id).map(m => ({ ...m, plan: json(m.plan, null), needs: json(m.needs, []), parts: json(m.parts, null),
+  WHERE m.radar_item_id = ? AND m.brand_id = ? ORDER BY m.id`, id, B()).map(m => ({ ...m, plan: json(m.plan, null), needs: json(m.needs, []), parts: json(m.parts, null),
     remix: json(m.remix, null), files: files.get(m.id) || [] }));
 };
 
@@ -198,13 +199,13 @@ export function say(id, userId, text, files = [], { directions = null, remix = n
   const t = String(text ?? '').trim();
   if (!t) throw new Error(files.length ? 'Write what to do with the files.' : 'Write what you want first.');
   if (t.length > MESSAGE_MAX) throw new Error(`Keep it under ${MESSAGE_MAX} characters.`);
-  const i = one('SELECT analysis FROM radar_items WHERE id = ?', id);
+  const i = one('SELECT analysis FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   if (!i) throw new Error('This save does not exist.');
   if (json(i.analysis, null)?.format_name === undefined) throw new Error('Analyze the save first.');
   return tx(() => {
-    const changed = run(`UPDATE radar_items SET chat_status = 'pending', chat_error = NULL WHERE id = ? AND COALESCE(chat_status, '') != 'pending'`, id).changes;
+    const changed = run(`UPDATE radar_items SET chat_status = 'pending', chat_error = NULL WHERE id = ? AND brand_id = ? AND COALESCE(chat_status, '') != 'pending'`, id, B()).changes;
     if (!changed) throw new Error('Claude is still answering the last message.');
-    const mid = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, user_id, text, parts, remix) VALUES (?, 'user', ?, ?, ?, ?)`, id, userId, t,
+    const mid = Number(run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, user_id, text, parts, remix) VALUES (?, ?, 'user', ?, ?, ?, ?)`, B(), id, userId, t,
       directions ? JSON.stringify(directions) : null, remix ? JSON.stringify(remix) : null).lastInsertRowid);
     if (files.length) material.attach(id, mid, userId, files);
     return mid;
@@ -213,15 +214,15 @@ export function say(id, userId, text, files = [], { directions = null, remix = n
 
 // After a failed answer: the last message is answered again.
 export function retry(id) {
-  const last = one('SELECT role FROM adapt_messages WHERE radar_item_id = ? ORDER BY id DESC LIMIT 1', id);
+  const last = one('SELECT role FROM adapt_messages WHERE radar_item_id = ? AND brand_id = ? ORDER BY id DESC LIMIT 1', id, B());
   if (last?.role !== 'user') throw new Error('There is no message waiting for an answer.');
-  const changed = run(`UPDATE radar_items SET chat_status = 'pending', chat_error = NULL WHERE id = ? AND chat_status = 'error'`, id).changes;
+  const changed = run(`UPDATE radar_items SET chat_status = 'pending', chat_error = NULL WHERE id = ? AND brand_id = ? AND chat_status = 'error'`, id, B()).changes;
   if (!changed) throw new Error('Claude is already answering.');
 }
 
 export async function answer(id) {
   try {
-    const item = one('SELECT * FROM radar_items WHERE id = ?', id);
+    const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
     if (!item) return;
     const { a, pack, images, brand, teamChoices: choices } = inputs(item);
     const history = messages(id).slice(-HISTORY).map(m => ({ role: m.role, name: m.user_name, text: m.text, plan: m.plan,
@@ -245,37 +246,37 @@ export async function answer(id) {
     });
     if (!r.reply && !r.plan) throw new Error('Claude gave no answer. Try again.');
     tx(() => {
-      const mid = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, text, plan, needs, mode) VALUES (?, 'assistant', ?, ?, ?, ?)`, id, r.reply,
+      const mid = Number(run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, text, plan, needs, mode) VALUES (?, ?, 'assistant', ?, ?, ?, ?)`, B(), id, r.reply,
         r.plan ? JSON.stringify(r.plan) : null, JSON.stringify(r.needs), modes.claude).lastInsertRowid);
       // A plan asked for with a remix's Use saves itself: nothing is lost when another remix is used next.
       if (r.plan && lastAsk?.remix) savePlan(id, mid, lastAsk.user_id);
-      run(`UPDATE radar_items SET chat_status = 'done', chat_error = NULL WHERE id = ?`, id);
+      run(`UPDATE radar_items SET chat_status = 'done', chat_error = NULL WHERE id = ? AND brand_id = ?`, id, B());
     });
   } catch (e) {
     log('chat', id, e.message);
-    run(`UPDATE radar_items SET chat_status = 'error', chat_error = ? WHERE id = ?`, String(e.message).slice(0, 600), id);
+    run(`UPDATE radar_items SET chat_status = 'error', chat_error = ? WHERE id = ? AND brand_id = ?`, String(e.message).slice(0, 600), id, B());
   }
 }
 
 // "Save as adaptation": the plan becomes the save's next adaptation, with what Claude still needs from the team.
 // Returns its index and its set, for the swap test that follows (a check only: the team asked for these words).
 export function savePlan(id, messageId, userId) {
-  const m = one('SELECT * FROM adapt_messages WHERE id = ? AND radar_item_id = ?', messageId, id);
+  const m = one('SELECT * FROM adapt_messages WHERE id = ? AND radar_item_id = ? AND brand_id = ?', messageId, id, B());
   const plan = json(m?.plan, null);
   if (!m || m.role !== 'assistant' || !plan) throw new Error('This message holds no plan.');
   if (m.saved_as !== null) throw new Error(`It is already saved as adaptation ${m.saved_as + 1}.`);
   const set = new Date().toISOString();
   const [n] = append(id, [{ ...plan, deep: true, source: 'chat', set, mode: m.mode, chat_message_id: m.id, needs: json(m.needs, []), saved_by: userId }]);
   if (n === undefined) throw new Error('Analyze the save first.');
-  run('UPDATE adapt_messages SET saved_as = ? WHERE id = ?', n, m.id);
+  run('UPDATE adapt_messages SET saved_as = ? WHERE id = ? AND brand_id = ?', n, m.id, B());
   return { n, set };
 }
 
 // ---------------------------------------------------------------- housekeeping
 // Jobs live in memory: a restart marks them interrupted so their buttons work again. Adaptations already appended stay.
 export function recover() {
-  const c = run(`UPDATE radar_items SET chat_status = 'error', chat_error = 'Interrupted by a restart. Ask for the answer again.' WHERE chat_status = 'pending'`).changes;
-  const p = run(`UPDATE radar_items SET parts_status = 'error', parts_error = 'Interrupted by a restart. Read them again.' WHERE parts_status = 'pending'`).changes;
+  const c = run(`UPDATE radar_items SET chat_status = 'error', chat_error = 'Interrupted by a restart. Ask for the answer again.' WHERE chat_status = 'pending' /* every brand */`).changes;
+  const p = run(`UPDATE radar_items SET parts_status = 'error', parts_error = 'Interrupted by a restart. Read them again.' WHERE parts_status = 'pending' /* every brand */`).changes;
   return Number(c) + Number(p);
 }
 

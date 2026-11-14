@@ -12,6 +12,7 @@
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { all, one, run } from './db.js';
+import { withBrand } from './brand-context.js';
 import * as conns from './connections.js';
 import * as store from './tiktok-store.js';
 import { accessToken } from './tiktok.js';
@@ -193,7 +194,9 @@ function pullDemo(brandId, ref, name, sink, now) {
 // Pulls every TikTok account of the brand. One account failing does not stop the others: its error is listed and its
 // earlier data stays. A Display or demo account's failure is saved on its tiktok_accounts row (pull_error, pull_error_at)
 // and a good pull clears it. Returns counts of the videos and snapshots written, the accounts read, and the errors.
-export async function pullOrganic(brandId, { now = Date.now(), fetch: fetchFn = (...a) => globalThis.fetch(...a) } = {}) {
+// A brand's pull runs inside that brand (multi-brand plan, PR1f), whoever starts it: the scheduler, a page, a test.
+export const pullOrganic = (brandId, opts) => withBrand(Number(brandId), () => pullOrganicIn(brandId, opts));
+async function pullOrganicIn(brandId, { now = Date.now(), fetch: fetchFn = (...a) => globalThis.fetch(...a) } = {}) {
   const t = now instanceof Date ? now.getTime() : Number(now);
   const out = { accounts: [], videos: 0, snapshots: 0, errors: [] };
   const attempt = async (label, fn) => {
@@ -205,7 +208,7 @@ export async function pullOrganic(brandId, { now = Date.now(), fetch: fetchFn = 
     const label = row.display_name || row.open_id || `account ${row.id}`;
     const ok = row.mode === 'demo' ? await attempt(label, async () => pullDemo(brandId, row.open_id || 'demo-display', row.display_name || 'Demo account', out, t))
       : await attempt(label, () => pullDisplay(brandId, row, out, fetchFn, t));
-    run('UPDATE tiktok_accounts SET pull_error = ?, pull_error_at = ? WHERE id = ?', ok ? null : out.errors.at(-1).error, ok ? null : iso(t), row.id);
+    run('UPDATE tiktok_accounts SET pull_error = ?, pull_error_at = ? WHERE id = ? AND brand_id = ?', ok ? null : out.errors.at(-1).error, ok ? null : iso(t), row.id, Number(brandId));
   }
 
   const conn = conns.getConnection(brandId, 'tiktok_business');
