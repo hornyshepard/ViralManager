@@ -20,6 +20,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS demo_videos (
 // it, and connecting it again picks them up.
 addColumn('tiktok_accounts', 'added_by', 'INTEGER');
 addColumn('tiktok_accounts', 'disconnected_at', 'TEXT');
+// The last failed dashboard pull of the account (lib/tiktok-organic.js), with a readable reason and no token; cleared by
+// the next good pull. The dashboard's Display source shows 'failing' while one is set (lib/tiktok-dashboard.js).
+addColumn('tiktok_accounts', 'pull_error', 'TEXT');
+addColumn('tiktok_accounts', 'pull_error_at', 'TEXT');
 
 // The rows as stored: with ENGINE_SECRET_KEY set, their tokens are sealed (lib/secrets.js) and only read where a call needs them.
 // Every connected account, oldest first.
@@ -119,7 +123,7 @@ export async function exchangeCode(code, { userId = null } = {}) {
   return accountById(id);
 }
 
-async function accessToken(which) {
+export async function accessToken(which) {
   const a = resolve(which);
   if (a.mode === 'demo') return 'demo';
   const now = Math.floor(Date.now() / 1000);

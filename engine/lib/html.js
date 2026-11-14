@@ -659,6 +659,9 @@ export function appErrors(req, res, next) {
 // post below.") or is too long to read in 4 s (more than 12 words). Errors always stay, in the page.
 const ASKS = /(?:^|[.!?:]\s+)(?:Check|Lock|Link|Send|Refresh|Open|Pick|Tap|Paste|Set|Add|Choose|Copy|Write|Try|Approve|Tick)\b|\bNext:/;
 export const flashStays = text => ASKS.test(String(text)) || String(text).trim().split(/\s+/).length > 12;
+// A fetch that wants JSON back (an XHR, an Accept naming JSON, or a JSON body), else a page form that wants a redirect.
+export const wantsJson = req => Boolean(req.xhr || /application\/json/.test(req.get('accept') || '') || req.is('application/json'));
+
 export function flash(req) {
   const m = req.query.ok ? ['ok', req.query.ok] : req.query.err ? ['bad', req.query.err] : null;
   const stays = m && m[0] === 'ok' && flashStays(m[1]);

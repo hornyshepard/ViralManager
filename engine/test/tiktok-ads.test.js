@@ -164,8 +164,8 @@ test('the key and the blockers: the same plan gives the same key, and a piece wi
   assert.ok(tta.build(u, setOf(SET), { daily: 19 }).blockers.some(x => /at least 20/.test(x)));
 });
 
-test('the report pull is not built yet', () => {
-  assert.throws(() => tta.pullReport(), { message: tta.NOT_ENABLED });
+test('the report pull needs a brand with an ads connection', async () => {
+  await assert.rejects(() => tta.pullReport(1), { message: tta.NOT_ENABLED });
   assert.equal(tta.NOT_ENABLED, 'Not enabled: needs the server and an approved TikTok Ads app');
 });
 
