@@ -218,7 +218,7 @@ if (!one('SELECT id FROM brand_rules LIMIT 1')) {
   snapshotBrand(null);
 }
 
-// The Offer and Audience sections (system/CONTENT-BRAIN.md, layer 1; stage 5 of system/INTEGRATION-PLAN.md), added once
+// The Offer and Audience sections (system/CONTENT-BRAIN.md, layer 1), added once
 // to any rulebook that lacks them. They start empty, with a guide shown in the field: an empty section never reaches a prompt.
 addColumn('brand_rules', 'guide', 'TEXT');
 export const BRAND_SECTIONS_ADDED = [

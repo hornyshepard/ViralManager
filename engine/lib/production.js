@@ -1,4 +1,4 @@
-// Productions: finished videos and statics made in the platform (system/INTEGRATION-PLAN.md, stages 4 and 7).
+// Productions: finished videos and statics made in the platform.
 // Two ways in, both from what the system knows about the brand: the rulebook (Brand brain), the ADC knowledge base,
 // the slip-box and what our own tests say (Learnings).
 // - generate: one of a Radar save's FeedMe adaptations becomes a shot list (claude.writeScript with the save's format,

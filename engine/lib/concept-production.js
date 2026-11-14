@@ -1,4 +1,4 @@
-// Produce from a sprint concept (system/INTEGRATION-PLAN.md, stage 4; system/CONTENT-BRAIN.md, phase 3).
+// Produce from a sprint concept (system/CONTENT-BRAIN.md, phase 3).
 // "Make the video" on a concept's page makes a generated production, as a Radar adaptation's shot list does
 // (lib/production.js develop and writeScript): one Claude call, claude.writeScript, with the concept and its sprint as the
 // source, run in the background. BLOB is in it only when someone ticks it; the branding level and the brand end clip are

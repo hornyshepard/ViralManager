@@ -485,7 +485,7 @@ The two note systems do different jobs:
   - The code composes each shot's prompt: Claude's direction, the looks of what the shot uses (word for word from the lock), the scene and the fixed rules (9:16, natural sound of the place and the food only, no text, logos or screens, no celebrities). The mascot is BLOB: Claude names it but does not describe it, because its look comes from the reference sheet. A locked name that a shot says (BLOB, a dish) counts as used even when Claude left it out, so its look is never missing. The voice lines are matched to shots by their timing.
   - **Video to generate:** the seconds a video model bills. It renders at least 4 s per shot, so a shorter shot is cut from a 4 s clip and paid as one.
   - timing and copy checks, including the shot list: from 0 to the end, no gaps or overlaps, 1.5–10 s per shot, a prompt for each;
-  - **Download the shot list**: `shots.json` with the lock, every shot with its composed prompt and voice, the beats, the end card and any open issues. Production (system/INTEGRATION-PLAN.md, stages 2–4) starts from it;
+  - **Download the shot list**: `shots.json` with the lock, every shot with its composed prompt and voice, the beats, the end card and any open issues. Production starts from it;
   - `/concepts/<id>/campaign.json` still gives the script in the old `make_videos.py` shape, with no button: **Make the video** makes the video.
   - Scripts written before the shot list still show; writing them again adds the lock and the shot prompts.
 - **Write 12 lines**, on a sprint, gives campaign lines, end cards and caption openers.
@@ -602,18 +602,11 @@ Twelve more suites:
   - the doctor, which never prints a value, `npm run password`, Chrome's sandbox rule, HEIC on Linux, and `npm run up` without ngrok.
 - `test/units.test.js` covers the statistics, TikTok upload chunking, parsing, escaping and the scheduler (a fixed clock: tensions once a week, a daily backup).
 
-## TikTok App Review
-
-When you are ready for Production (the FeedMe business account), follow `system/TIKTOK-APP-REVIEW.md`. It has the checklist, a shot list for the demo video, the texts, and the risks to settle first. `system/demo-draft-clip.mp4` is a 6-second test clip for demonstrating the drafts upload.
-
 ## Where the data lives
 
 In `engine/data/`: the SQLite database (`engine.db`) and uploaded files (`uploads/`). The TikTok tokens are stored there too, encrypted when `ENGINE_SECRET_KEY` is set. The folder is in `.gitignore`. To reset everything: stop the app and delete `data/`.
 
 ## What it does not do yet
-
-The order to build the rest is in [system/INTEGRATION-PLAN.md](../system/INTEGRATION-PLAN.md).
-
 
 - **The old `make_videos.py` pipeline stays unavailable** (`video_pipeline/` is missing). Productions make the videos instead (see above).
 - **A concept's unit has no ad suggestions**, because they are keyed by Radar save. To test a concept's video as a variant, download it and upload it as the concept's asset.

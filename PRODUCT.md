@@ -59,7 +59,6 @@ Vetto is not a content generator. Generation is something Vetto buys (Cloudflare
 - `engine/`: the working app and its tests (`npm test --prefix engine`).
 - `system/`: specs, the audience context, the two characters' sheets (`system/characters/`).
 - `method/`: the content method (notes, playbooks, templates).
-- `creative/persona/`: character pictures, tests and the swap scripts.
 - The live data (saves, pieces, posts, numbers) is in `engine/data/engine.db`, not in git; the cache of winning ads (Spyglass) is `engine/data/winning-ads.json`.
 - **Absent, do not invent:** download results, customers, testimonials, case studies, benchmarks. Read real numbers from Posting → Numbers on the live app.
 

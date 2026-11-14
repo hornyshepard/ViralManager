@@ -3,21 +3,18 @@
 Vetto builds the digital persona of a brand and turns it into organic and paid content. This month it is judged on one proof with FeedMe: **1,500 downloads by 31 Oct 2026**.
 
 ## Read this first
-1. `cursor-context/README.md`: reading order of the full history (decisions, state, 30 chat transcripts, PRs, memory, agent boards).
-2. `cursor-context/board/REGULI.md`: the team rules. `cursor-context/board/DECIZII.md`: every decision by Dumitru and Alina, dated. `cursor-context/board/STARE.md`: state of the platform.
+1. `.claude/board/REGULI.md`: the team rules. `.claude/board/DECIZII.md`: every decision by Dumitru and Alina, dated. `.claude/board/STARE.md`: state of the platform. These live on the main checkout only (not in git); the team memory is in `~/.claude/projects/-Users-dumitrubabara-Downloads-ViralManager/memory/`.
+2. The old snapshot of that history (`cursor-context/`: decisions, state, chat transcripts, PRs, memory, agent boards) was removed from `main` in Nov 2026. It is under the git tag `feedme-legacy-2026-11`.
 3. `.cursor/rules/vetto.mdc`: the hard rules (secrets, money, main, language).
 4. Before any UI change: `PRODUCT.md` (users, purpose, constraints) and `DESIGN.md` (the visual system; values live in `engine/public/theme.css`). `npm test` has a design detector: new CSS that leaves the system (a hand-typed colour, shadow, size, space…) fails it, with the token to use instead (`DESIGN.md`, "How the system is guarded").
-
-`cursor-context/` is a snapshot. The live originals are `.claude/board/` and `~/.claude/projects/-Users-dumitrubabara-Downloads-ViralManager/memory/`. Refresh with `bash cursor-context/refresh.sh`.
 
 ## Layout
 - `engine/`: the web app (Node 24+, Express, SQLite). Tests: `npm test --prefix engine`. It runs on Cloudflare, not on the Mac (see "Where the app runs").
 - `cloudflare/` and `Dockerfile`: the engine on Cloudflare, one Container behind a Worker, data on R2. `system/CLOUDFLARE.md` tells how it is built, deployed and paid.
 - `production/hypit/`: Hypit, the video production engine, with the Cloudflare Provider. `hypit.runtime.json` binds models to the Cloudflare endpoint.
-- `creative/persona/`: the two characters, Fred May (PS2 style) and Frank Mey (realistic), with sheets and the scripts used to generate and swap them.
-- `system/`: specs (APP-SPEC, INTEGRATION-PLAN, DEPLOY, brand brain, characters).
+- `system/`: specs (CLOUDFLARE, DEPLOY, content brain, brand brain) and the two characters, Fred May (PS2 style) and Frank Mey (realistic), in `system/characters/`.
 - `pitch*/`, `shop/`: decks and the merch shop mock.
-- Skills for this repo: `.cursor/skills/` (hypit, character-swap, feedme-creative, feedme-video-production).
+- Skills for this repo: `.cursor/skills/` (hypit, character-swap, feedme-creative).
 
 ## Where the app runs
 - Since 28 Oct 2026 the live app is `https://vetto.world` (production). `https://staging.vetto.world` is the test copy, with its own data. Both are behind Cloudflare Access: the team signs in with an email code. `/welcome` (the landing page) and the paths for Shortcuts, Replicate and drop pages stay public (`system/CLOUDFLARE.md`, "Cloudflare Access").
@@ -31,7 +28,7 @@ Vetto builds the digital persona of a brand and turns it into organic and paid c
   - images: `google/nano-banana-pro`;
   - video: `bytedance/seedance-2.0-mini` (0.09 USD/s at 720p, 4-12 s) and `bytedance/seedance-2.0`;
   - voice: `inworld/tts-2`, `elevenlabs/eleven-v3`.
-- Two ways in: (a) Hypit builds (`production/hypit`, `hypit` CLI at `/opt/homebrew/bin/hypit`; the Hypit worker needs `CLOUDFLARE_API_TOKEN` in ITS environment); (b) small Python/Node scripts that read `engine/.env`, e.g. `creative/persona/swap-frame.py`, `creative/persona/gen-real.mjs`.
+- Two ways in: (a) Hypit builds (`production/hypit`, `hypit` CLI at `/opt/homebrew/bin/hypit`; the Hypit worker needs `CLOUDFLARE_API_TOKEN` in ITS environment); (b) small Python/Node scripts that read `engine/.env`, e.g. `.agents/skills/character-swap/scripts/swap_frame.py`.
 - Character swap on a video with a real person (15 Oct 2026): Kling V3 Omni (`kwaivgi/kling-v3-omni-video`) on Replicate, key `REPLICATE_API_KEY` in `engine/.env`, about 0.17 USD/s. The engine uses it by default (`lib/character-swap.js`, route `kling`); Pruna (`animate`, `replace`) stays as a choice but gave poor results (swap 2, 15 Oct: wrong framing, moves lost).
 - Known limit: Seedance refuses input video or images that show a real person. Do not try to get around that filter.
 - The engine passes clips to Seedance and Replicate through its public address (`PUBLIC_BASE_URL`: `https://vetto.world`, or `https://staging.vetto.world` on staging), under `/swap-tmp/`.

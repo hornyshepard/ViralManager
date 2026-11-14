@@ -678,7 +678,7 @@ export function klingInstruction(c, plan, refs = 2) {
     !every && plan.people > 1 ? 'Everyone else stays exactly as they are.' : '',
     'Keep every movement, the timing, the facial expressions, the camera, the place, the weather, the light and the sound exactly as in <<<video_1>>>; he is lit and affected by the weather like the original person. Only the person changes.']);
 }
-// Seedance's prompt for a game or an animation (creative/persona/video-swap/swap-segment.mjs, the gameplay of 8 Oct), for
+// Seedance's prompt for a game or an animation (the gameplay of 8 Oct), for
 // one part of the video: the place is in the reference video itself, so it is not described again.
 export function seedancePrompt(c, plan) {
   const every = everyone(plan);

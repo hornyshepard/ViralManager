@@ -1,4 +1,4 @@
-// TikTok Ads in plan-only mode (system/TIKTOK-ADS.md; system/INTEGRATION-PLAN.md phase C and open decision 2).
+// TikTok Ads in plan-only mode (system/TIKTOK-ADS.md).
 // From an ad set's first split test (lib/claude.js cleanAds: plan.first) and the unit's finished pieces (lib/ads.js unit),
 // it builds the exact API for Business requests: one campaign, one ad group per ad with equal daily budgets, and one
 // Spark Ad per ad on its piece's TikTok post. It returns them as a dry-run plan and sends nothing.

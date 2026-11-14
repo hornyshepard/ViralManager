@@ -1,4 +1,4 @@
-// Hypit Sources written by the engine (production/hypit, system/INTEGRATION-PLAN.md stages 2, 4 and 7).
+// Hypit Sources written by the engine (production/hypit).
 // The words are drawn in a text look (lib/text-looks.js): TikTok Classic is the default and starting point (TikTok Sans,
 // white, black outline), the brand look (Lilita One, the pink accent, the cream end card) the default for a piece marked
 // "Branded" (Dumitru, 7 Oct 2026); any piece, and any beat or text in it, can take any look of the font kit (TikTok's and

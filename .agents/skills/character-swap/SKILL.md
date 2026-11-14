@@ -1,6 +1,6 @@
 ---
 name: character-swap
-description: Put one of our AI personas (today the realistic pink-buzzcut man from creative/persona) in place of a real person in a photo or a frame of a real video, keeping everything else exactly as it was. Use this whenever Dumitru or Alina send a video or photo with a person and want "our character" instead, e.g. "character swap", "pune-l pe el în locul ei", "schimbă persoana din video", "fă-l pe el în video", "înlocuiește fata cu personajul nostru", "fă un ss și schimbă-l cu personajul", or any face/person/body swap with a persona, even when they do not say "swap". Covers whole videos too ("fă același dans cu personajul nostru", trend remakes with the same moves, place and sound): for a video with a real person the first choice is Kling V3 Omni on Replicate (since 15 Oct 2026), with Pruna on Cloudflare as the second choice, plus what each route costs.
+description: Put one of our AI personas (today the realistic pink-buzzcut man, Frank Mey, from system/characters/frank-mey) in place of a real person in a photo or a frame of a real video, keeping everything else exactly as it was. Use this whenever Dumitru or Alina send a video or photo with a person and want "our character" instead, e.g. "character swap", "pune-l pe el în locul ei", "schimbă persoana din video", "fă-l pe el în video", "înlocuiește fata cu personajul nostru", "fă un ss și schimbă-l cu personajul", or any face/person/body swap with a persona, even when they do not say "swap". Covers whole videos too ("fă același dans cu personajul nostru", trend remakes with the same moves, place and sound): for a video with a real person the first choice is Kling V3 Omni on Replicate (since 15 Oct 2026), with Pruna on Cloudflare as the second choice, plus what each route costs.
 ---
 
 # Character swap
@@ -38,7 +38,7 @@ Talk to the team in plain Romanian, say what happened and what it cost. The team
 | Whole video, Wan 2.2 Animate "replace" (fal.ai) | Not needed any more; would need `FAL_KEY`. |
 | Whole video, Runway Aleph 2 on Replicate (`runwayml/aleph-2`) | Reachable since 14 Oct 2026 (about 0.28 USD/s, 2 to 30 s). Keeps motion and camera exactly, but garbled small print on the jacket back: Kling won that bake-off. Use only if Kling fails on a clip. |
 | Whole video, xAI Grok edit on Cloudflare | Blocked (9 Oct 2026): needs `output.upload_url` (somewhere it can upload the result). Revisit if the team adds R2 storage. |
-| Generated remake (same story, the persona acts it) | Works (4 s test, `creative/persona/video/remake_clip.py`): key frames from the frame flow, then Seedance 2.0 first/last-frame clips (`use_virtual_avatar: true`, about 0.15 USD/s at 720p). The motion is the model's, not 1:1; use it only when the source cannot be used. |
+| Generated remake (same story, the persona acts it) | Works (4 s test, `remake_clip.py`, tag `feedme-legacy-2026-11`): key frames from the frame flow, then Seedance 2.0 first/last-frame clips (`use_virtual_avatar: true`, about 0.15 USD/s at 720p). The motion is the model's, not 1:1; use it only when the source cannot be used. |
 
 For a whole video with a real person, use the Kling route; for a still, the frame flow.
 
@@ -81,11 +81,11 @@ anchor to get wrong and nothing to pay before the video.
 - **In the engine:** PR 132 makes `kling` the default route for a real person (`engine/lib/character-swap.js`; it
   brings each part to 30 fps and 720 px by itself). It was open on 15 Oct 2026 and waits for Dumitru's yes to merge
   and restart, so until it is live the app still offers Pruna first: do not take that default for a real person.
-  By hand: `creative/persona/video/tools/replicate_edit.py kling --video IN.mp4 --ref a.jpg --prompt-file p.txt --out OUT.mp4 --dry`
-  (that script is not in git yet).
+  By hand: `replicate_edit.py kling --video IN.mp4 --ref a.jpg --prompt-file p.txt --out OUT.mp4 --dry`
+  (that script was never in git).
 - **Genjustsu again?** It hides the real person from Seedance's filter, so no (second time on 15 Oct). Plain Kling
   against Genjustsu-style preparation plus Kling on Radar #78: both about 2.0 USD, the preparation lost the smile and
-  kept the watch and ring (one clip). Files: `creative/persona/video/kling-vs-genjustsu-radar78/`.
+  kept the watch and ring (one clip). Files: `kling-vs-genjustsu-radar78/` in the main checkout's old persona folder (not in git).
 
 ## The Pruna flow (second choice)
 
@@ -128,7 +128,7 @@ Learned on the dance (8 Oct 2026), each one cost a retry:
 ## The frame flow
 
 Scripts are in `scripts/` next to this file (call them with `python3 <skill dir>/scripts/...`). Work in a folder
-per source: `creative/persona/video/<source-stem>/` in the main checkout. A worked example with every command is
+per source: `creative/swaps/<source-stem>/` in the main checkout (not in git). A worked example with every command is
 in `references/example-2026-10-08.md`; read it when a step is unclear.
 
 ### 1. Look at the video and pick the moment
