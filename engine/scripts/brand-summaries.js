@@ -3,15 +3,17 @@
 // used one only shows on the page; the prompts keep reading the full text. Run it again and it adds nothing twice.
 //
 // Run from the engine folder:
-//   node scripts/brand-summaries.js --db <file> [--from <summaries.json>] [--dry-run]
+//   node scripts/brand-summaries.js --db <file> --brand feedme [--from <summaries.json>] [--dry-run]
 //
 // --db       the database. Required, so the live one (data/engine.db) is never changed by accident. A backup comes first.
+// --brand    the brand's slug, whose Brand brain gets the suggestions. Required.
 // --from     the summaries. Default: ../system/BRAND-BRAIN-SUMMARIES.json.
 // --dry-run  prints what it would add and changes nothing.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { brandIdOf } from './brand-arg.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_FROM = path.resolve(HERE, '../../system/BRAND-BRAIN-SUMMARIES.json');
@@ -32,14 +34,14 @@ export function loadSummaries(file = DEFAULT_FROM) {
 const columns = (conn, table) => new Set(conn.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name));
 
 // What would be added, row by row. Nothing is written here.
-export function plan(conn, { rows }) {
+export function plan(conn, { rows }, brand) {
   const hasKind = columns(conn, 'brand_proposals').has('kind');
   const hasSummary = columns(conn, 'brand_rules').has('summary');
   return rows.map(r => {
-    const rule = conn.prepare('SELECT * FROM brand_rules WHERE section = ? ORDER BY position LIMIT 1').get(r.section);
+    const rule = conn.prepare('SELECT * FROM brand_rules WHERE brand_id = ? AND section = ? ORDER BY position LIMIT 1').get(brand, r.section);
     if (!rule) return { section: r.section, skip: 'no such entry' };
     if (hasSummary && rule.summary === r.summary) return { section: r.section, skip: 'already on the page' };
-    if (hasKind && conn.prepare(`SELECT id FROM brand_proposals WHERE kind = 'summary' AND rule_id = ? AND text = ?`).get(rule.id, r.summary)) {
+    if (hasKind && conn.prepare(`SELECT id FROM brand_proposals WHERE brand_id = ? AND kind = 'summary' AND rule_id = ? AND text = ?`).get(brand, rule.id, r.summary)) {
       return { section: r.section, skip: 'already suggested' };
     }
     return { section: r.section, ruleId: rule.id, summary: r.summary, words: words(r.summary) };
@@ -54,14 +56,15 @@ export function backup(conn, dbFile, now = new Date()) {
   return file;
 }
 
-export function apply(dbFile, summaries, { dryRun = false } = {}) {
+export function apply(dbFile, summaries, { brand, dryRun = false } = {}) {
   if (!fs.existsSync(dbFile)) throw new Error(`No database at ${dbFile}.`);
   const conn = new DatabaseSync(dbFile);
   try {
     for (const t of ['brand_rules', 'brand_proposals']) {
       if (!conn.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t)) throw new Error(`${dbFile} has no ${t}: start the app on it once first.`);
     }
-    const steps = plan(conn, summaries);
+    const brandId = brandIdOf(conn, brand);
+    const steps = plan(conn, summaries, brandId);
     const todo = steps.filter(s => !s.skip);
     if (dryRun || !todo.length) return { steps, added: 0, backup: null };
     const file = backup(conn, dbFile);
@@ -69,9 +72,9 @@ export function apply(dbFile, summaries, { dryRun = false } = {}) {
     try {
       // The same column the app adds at start (lib/proposals.js), for a database the new code has not opened yet.
       if (!columns(conn, 'brand_proposals').has('kind')) conn.exec('ALTER TABLE brand_proposals ADD COLUMN kind TEXT');
-      const add = conn.prepare(`INSERT INTO brand_proposals (rule_id, section, text, yes_example, no_example, why, evidence, source, kind)
-        VALUES (?, ?, ?, '', '', ?, ?, ?, 'summary')`);
-      for (const s of todo) add.run(s.ruleId, s.section, s.summary, WHY, 'vetto-brand text proposal, 8 Oct 2026 (text.md 4.2).', summaries.source);
+      const add = conn.prepare(`INSERT INTO brand_proposals (brand_id, rule_id, section, text, yes_example, no_example, why, evidence, source, kind)
+        VALUES (?, ?, ?, ?, '', '', ?, ?, ?, 'summary')`);
+      for (const s of todo) add.run(brandId, s.ruleId, s.section, s.summary, WHY, 'vetto-brand text proposal, 8 Oct 2026 (text.md 4.2).', summaries.source);
       conn.exec('COMMIT');
       return { steps, added: todo.length, backup: file };
     } catch (e) {
@@ -88,7 +91,7 @@ function args(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dry-run') out.dryRun = true;
-    else if (['--db', '--from'].includes(a)) {
+    else if (['--db', '--brand', '--from'].includes(a)) {
       const v = argv[++i];
       if (v === undefined || v.startsWith('--')) throw new Error(`${a} needs a value.`);
       out[a.slice(2)] = v;
@@ -100,7 +103,7 @@ function args(argv) {
 
 async function main() {
   const o = args(process.argv.slice(2));
-  const res = apply(path.resolve(o.db), loadSummaries(o.from ? path.resolve(o.from) : DEFAULT_FROM), { dryRun: o.dryRun });
+  const res = apply(path.resolve(o.db), loadSummaries(o.from ? path.resolve(o.from) : DEFAULT_FROM), { brand: o.brand, dryRun: o.dryRun });
   for (const s of res.steps) console.log(s.skip ? `${s.section}: skipped, ${s.skip}.` : `${s.section}: "${s.summary}" (${s.words} words)`);
   if (o.dryRun) console.log('Dry run: nothing was changed.');
   else if (res.added) console.log(`Added ${res.added} summary suggestion${res.added === 1 ? '' : 's'}; they wait in Review. Backup: ${res.backup}`);

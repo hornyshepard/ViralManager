@@ -87,7 +87,7 @@ function ideasPage(req, res) {
     <header class="fb-head"><div class="fb-title"><h1>Ideas</h1>
       <button class="fb-i" type="button" popovertarget="tip-ideas" aria-label="What is an idea here?">i</button></div>
       <p class="fb-lede">Every save and what we made from it.</p></header>
-    ${tabs(unitTabs(), '/units')}
+    ${tabs(unitTabs(), '/ideas')}
     <nav class="seg" aria-label="Show">${ideas.FILTERS.map(([k, label]) => html`<a href="${href(k)}" ${k === filter ? raw('aria-current="page"') : ''}>${label} <span class="n">${counts[k]}</span></a>`)}</nav>
     ${list.length ? html`<ul class="fb-grid" id="ideas">${list.map(card)}</ul>`
     : html`<div class="card fb-empty" role="status"><h3>${e[0]}</h3><p>${e[1]}</p><a class="button" href="${e[2]}">${e[3]}</a></div>`}
@@ -104,7 +104,9 @@ function ideasPage(req, res) {
   </div>
   <div popover id="tip-ideas" class="fb-tip">One idea is one saved video and everything made from it: the remixes, the plan, the pieces, the ads, the results. The last worked on first.</div>`));
 }
-ideasRouter.get(['/ideas', '/units'], requireUser, ideasPage);
+ideasRouter.get('/ideas', requireUser, ideasPage);
+// /ideas is the one address of the Ideas list (Dumitru, 2 Nov 2026, Q4); the old /units keeps working, query and all.
+ideasRouter.get('/units', (req, res) => res.redirect(301, `/ideas${req.url.slice('/units'.length)}`));
 
 // The older saves in one click, with Undo on the next page (lib/radar-archive.js: nothing is deleted).
 // Archiving them is one no for the batch (lib/taste.js), named by the first ones; Undo takes it back.

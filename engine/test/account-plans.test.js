@@ -2,6 +2,7 @@
 // contul se alege înainte"). The accounts are lib/social-accounts.js's (#92); lib/account-plans.js fills their `plan`
 // and `defaults`, and "How often" is their daily_target. A piece keeps its account (productions.account_id) and may
 // change any starting setting; the change shows next to it. Nothing here is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -69,20 +70,20 @@ test('with no account, nothing changes: the forms stay as they were and Home ask
   assert.doesNotMatch(page, /For the account/);
   assert.match(page, /<option value="human"[^>]*selected/);
   assert.equal((await next.contentFlow()).attention.filter(x => x.kind === 'plan').length, 0);
-  assert.match(await get('/account-plans', ALINA), /No account yet\.<\/b><\/p><p>Add them on <a href="\/to-post\/accounts">/);
+  assert.doesNotMatch(await get('/to-post/accounts', ALINA), /id="how-it-posts"/, 'no account, no How it posts');
   run(`UPDATE footage SET status = 'aside' WHERE id = ?`, clip);
 });
 
-test('every account without a card shows on Home and on the plans page, with the card open to write', async () => {
+test('every account without a card shows on Home and in How it posts on Accounts, with the card open to write', async () => {
   dublura = social.add({ name: 'Dublura' });
   meme = social.add({ name: 'Meme', handle: 'meme.feed', daily_target: '3' });
   const f = await next.contentFlow();
   const line = f.attention.find(x => x.kind === 'plan');
-  assert.deepEqual([line.label, line.href], ['Account plans: 2 accounts without a card', '/account-plans'], 'a pace alone is not a card');
+  assert.deepEqual([line.label, line.href], ['How it posts: 2 accounts without a card', '/to-post/accounts#how-it-posts'], 'a pace alone is not a card');
   assert.equal(next.attentionKind('plan'), 'Plan');
-  const page = await get('/account-plans', ALINA);
-  assert.match(page, /<h2>Dublura<\/h2><span class="pill muted">0 of 5 written<\/span>/);
-  assert.match(page, /<h2>Meme \(@meme\.feed\)<\/h2><span class="pill warn">1 of 5 written<\/span>/);
+  const page = await get('/to-post/accounts', ALINA);
+  assert.match(page, /<h3>Dublura<\/h3><span class="pill muted">0 of 5 written<\/span>/);
+  assert.match(page, /<h3>Meme \(@meme\.feed\)<\/h3><span class="pill warn">1 of 5 written<\/span>/);
   assert.match(page, /<details open><summary class="small">Write the plan<\/summary>/);
   for (const label of ['For whom', 'What we test', 'Formats', 'How often', 'How we measure']) assert.match(page, new RegExp(`${label} <span class="meta">`));
   assert.match(page, /A new piece starts from:<\/b> Light · TikTok Classic\./, 'with no card: the app\'s defaults');
@@ -91,7 +92,7 @@ test('every account without a card shows on Home and on the plans page, with the
 test('Alina writes the card: the starter fills the settings and the pace; what she sets wins; the pace is the Accounts page\'s', async () => {
   const to = await post(`/account-plans/${dublura}`, { starter: 'twin', audience: 'students in Amsterdam who order late', testing: 'does the edit matter, on the same footage?',
     formats: 'the FeedMe clips, a new hook', per_day: '', measure: 'views against FeedMe\'s', branding: '', look: '', seconds: '' }, ALINA);
-  assert.match(to, /ok=The plan for Dublura is saved\.#account-\d+$/);
+  assert.match(to, /\/to-post\/accounts\?ok=The plan for Dublura is saved\.#how-\d+$/);
   const c = plans.get(dublura);
   assert.deepEqual([c.plan.starter, c.plan.by, plans.written(c), plans.filled(c)], ['twin', ALINA, 4, 5]);
   assert.equal(social.get(dublura).daily_target, 2, 'the twin\'s 2 a day, written as the account\'s pace');
@@ -101,8 +102,8 @@ test('Alina writes the card: the starter fills the settings and the pace; what s
   assert.deepEqual(plans.startsFrom(meme), { branding: 'light', look: 'tiktok-classic', seconds: 8, per_day: 3 });
   assert.match(await post(`/account-plans/${meme}`, { per_day: '999' }, ALINA), /err=Posts a day: a number from 0 to 99, or empty\./);
   assert.equal(social.get(meme).daily_target, 3, 'a refused form changes nothing');
-  const page = await get('/account-plans', ALINA);
-  assert.match(page, /<h2>Meme \(@meme\.feed\)<\/h2><span class="pill ok">5 of 5 written<\/span>/);
+  const page = await get('/to-post/accounts', ALINA);
+  assert.match(page, /<h3>Meme \(@meme\.feed\)<\/h3><span class="pill ok">5 of 5 written<\/span>/);
   assert.match(page, /<dt>How often<\/dt><dd>3 a day · 0 posted today<\/dd>/);
   assert.match(page, /A new piece starts from:<\/b> Human, no brand · TikTok Classic · 30 s\./);
   assert.equal((await next.contentFlow()).attention.filter(x => x.kind === 'plan').length, 0, 'every account has a card');
@@ -138,9 +139,9 @@ test('footage: "Make a piece" is for Dublura first, starts in its settings, and 
 });
 
 test('"Make it now" in the chat takes the account too; the card counts today\'s posts on it', async () => {
-  const id = Number(run(`INSERT INTO radar_items (url, platform, why) VALUES ('https://www.tiktok.com/@a/video/7777', 'tiktok', 'x')`).lastInsertRowid);
+  const id = Number(run(`INSERT INTO radar_items (brand_id, url, platform, why) VALUES (1, 'https://www.tiktok.com/@a/video/7777', 'tiktok', 'x')`).lastInsertRowid);
   await jobs.analyzeRadar(id);
-  const mid = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, text, plan, needs, mode) VALUES (?, 'assistant', 'Here it is.', ?, '[]', 'demo')`, id,
+  const mid = Number(run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, text, plan, needs, mode) VALUES (1, ?, 'assistant', 'Here it is.', ?, '[]', 'demo')`, id,
     JSON.stringify({ title: 'Same clip, our words', route: 'original', beats: [{ t: '0-4s', role: 'hook', ours: 'x', on_screen: 'our words' }] })).lastInsertRowid);
   production.setOriginalSource(async () => { throw new Error('no download in tests'); });
   const page = await get(`/radar/${id}`);
@@ -150,6 +151,6 @@ test('"Make it now" in the chat takes the account too; the card counts today\'s 
   assert.deepEqual([p.account_id, p.branding, p.look], [meme, 'light', 'tiktok-classic'], 'Meme\'s start: Light, by hand');
   for (let i = 0; i < 100 && ['writing', 'running'].includes(production.get(p.id).status); i++) await new Promise(r => setTimeout(r, 50));
   // A post marked today on Meme: its card says 1 today.
-  run(`INSERT INTO manual_posts (production_id, platform, url, posted_at, account_id) VALUES (?, 'tiktok', 'https://www.tiktok.com/@meme.feed/photo/1', CURRENT_TIMESTAMP, ?)`, p.id, meme);
-  assert.match(await get('/account-plans'), /<dt>How often<\/dt><dd>3 a day · 1 posted today<\/dd>/);
+  run(`INSERT INTO manual_posts (brand_id, production_id, platform, url, posted_at, account_id) VALUES (1, ?, 'tiktok', 'https://www.tiktok.com/@meme.feed/photo/1', CURRENT_TIMESTAMP, ?)`, p.id, meme);
+  assert.match(await get('/to-post/accounts'), /<dt>How often<\/dt><dd>3 a day · 1 posted today<\/dd>/);
 });

@@ -1,6 +1,7 @@
 // A batch board made before 27 Oct 2026, when a unit's "format" (Meme, UGC, Offer…) was what is now its tactic: the
 // values move to the new name, the team's own tactics come along, and each unit gets the start of a new one: its
 // tactic's type (none for a tactic of the team's own) and a short video.
+import './as-feedme.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -20,6 +21,8 @@ INSERT INTO board_units (batch_id, n, format, script) VALUES (1, 1, 'Green scree
 INSERT INTO board_formats (level, name) VALUES ('TOFU', 'Green screen');
 `);
 const board = await import('../lib/board.js');
+// as server.js does once every module has made its tables: the old tables made above get their brand (FeedMe's)
+(await import('../lib/brand-migrate.js')).migrateBrands(db, { backupDir: path.join(dir, 'backups'), quiet: true });
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('the old format is the tactic; the team’s own tactics stay; each unit starts like a new one', () => {
@@ -28,4 +31,12 @@ test('the old format is the tactic; the team’s own tactics stay; each unit sta
   assert.ok(board.tactics().TOFU.includes('Green screen'));
   assert.equal(board.addedLevel('Green screen'), 'TOFU');
   assert.deepEqual(all("SELECT name FROM sqlite_master WHERE name = 'board_formats'"), [], 'the old list has its new name');
+});
+
+test('the new fields come in empty, added beside the old ones: nothing is dropped', () => {
+  const cols = t => all(`PRAGMA table_info(${t})`).map(c => c.name);
+  for (const c of ['on_camera', 'prep', 'post_at', 'caption', 'removed_at', 'tactic', 'script']) assert.ok(cols('board_units').includes(c), c);
+  for (const c of ['film_on', 'film_at', 'film_place', 'film_by']) assert.ok(cols('board_batches').includes(c), c);
+  assert.deepEqual(all('SELECT on_camera, prep, caption, post_at, removed_at FROM board_units ORDER BY n').map(r => ({ ...r })),
+    [{ on_camera: '', prep: '', caption: '', post_at: null, removed_at: null }, { on_camera: '', prep: '', caption: '', post_at: null, removed_at: null }]);
 });

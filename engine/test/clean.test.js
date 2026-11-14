@@ -84,7 +84,7 @@ test('Download tab, the button on a Radar save, files with readable names, and t
 
   const tab = await send('GET', '/radar/download', { cookie: D });
   assert.equal(tab.status, 200);
-  assert.match(tab.text, /href="\/radar\/download" aria-current="page"/);
+  assert.match(tab.text, /<nav class="r16-crumbs"[\s\S]*<a href="\/radar">Saves<\/a>[\s\S]*<b aria-current="page">Download<\/b>/, 'Lens › Saves › Download');
   assert.match(tab.text, /Bearer /);
   assert.match(tab.text, /\/api\/clean/);
 
@@ -113,7 +113,7 @@ test('Download tab, the button on a Radar save, files with readable names, and t
   assert.equal((await send('GET', '/radar/download/link-bbbbbbbbbbbb.zip')).status, 302);
 
   // a Radar save: its copy shows under the player and on its Content unit, and goes with the save
-  const id = Number(run(`INSERT INTO radar_items (url, platform, video_id, why, analysis_status, saved_by) VALUES (?, 'tiktok', '123', 'why', 'done', 1)`,
+  const id = Number(run(`INSERT INTO radar_items (brand_id, url, platform, video_id, why, analysis_status, saved_by) VALUES (1, ?, 'tiktok', '123', 'why', 'done', 1)`,
     'https://www.tiktok.com/@chef/video/123').lastInsertRowid);
   const item = await send('GET', `/radar/${id}`, { cookie: D });
   assert.doesNotMatch(item.text, /Download the video/);

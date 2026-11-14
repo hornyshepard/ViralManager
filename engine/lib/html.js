@@ -3,10 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './config.js';
 import { one, all } from './db.js';
+import { B, currentBrand } from './brand-context.js';
 import * as characters from './characters.js';
 import { isOn as paidOn } from './paid.js';
 import * as taste from './taste.js';
-import { pageSpace } from './space-pages.js';
+import { pageSpace, pageRoute, pageType, TYPES, TAB_OF, CUSTOMIZABLE } from './space-pages.js';
+import { status as vettoStatus } from './status.js';
+import { brandChoices, NOT_BRAND_SOURCE } from './brand-request.js';
 
 // The logo on the panel and drop pages: FeedMe's face as the app icon (public/feedme/app-icon.png; it is the logo, not
 // BLOB), unless a file is dropped in public/brand/ (logo.svg or logo.png). A drop page shows it only when ticked.
@@ -22,8 +25,9 @@ const WORDMARK = brandSvg('wordmark.svg');
 const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
 
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
-const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/toast.js', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'fx/compare.js', 'app.js', 'vetto-fx.js'].map(f => path.join(ROOT, 'public', f));
-const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
+const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/toast.js', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'fx/compare.js', 'app.js', 'vetto-fx.js',
+  'onboarding.css', 'onboarding.js', 'tour.css', 'fx/tour.js'].map(f => path.join(ROOT, 'public', f));
+export const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
 export const raw = s => new Raw(s);
@@ -105,6 +109,7 @@ const ICON_PATHS = {
   chev: '<path d="m9.5 6 6 6-6 6"/>',
   place: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M8.5 3v4M15.5 3v4"/>',
+  arrange: '<rect x="4" y="4" width="7" height="9" rx="2"/><rect x="13" y="4" width="7" height="5" rx="2"/><rect x="13" y="11" width="7" height="9" rx="2"/><rect x="4" y="15" width="7" height="5" rx="2"/>',
 };
 // The six spaces draw with the icons of the places they took over (rebrand stage 3, 2 Nov 2026).
 for (const [space, from] of [['core', 'brand'], ['lens', 'radar'], ['studio', 'ideas'], ['signal', 'chart'], ['stage', 'route'], ['atlas', 'place']]) ICON_PATHS[space] = ICON_PATHS[from];
@@ -115,7 +120,7 @@ export const icon = (name, cls = '') => raw(`<svg class="ico${cls ? ` ${cls}` : 
 // names and the grouping changed. Radar is Lens, Ideas is Studio, Brand brain is Core; Posting is split by what each
 // page is for: To post in Studio, Posted and Numbers in Signal, Campaigns in Stage, the accounts in Atlas.
 const PLACES = [['hub', '/', 'Hub', 'Hub'], ['core', '/brand', 'Core', 'Core'], ['lens', '/radar', 'Lens', 'Lens'],
-  ['studio', '/units', 'Studio', 'Studio'], ['signal', '/to-post/posted', 'Signal', 'Signal'], ['stage', '/campaigns', 'Stage', 'Stage'],
+  ['studio', '/ideas', 'Studio', 'Studio'], ['signal', '/to-post/posted', 'Signal', 'Signal'], ['stage', '/campaigns', 'Stage', 'Stage'],
   ['atlas', '/to-post/accounts', 'Atlas', 'Atlas']];
 // The preview of a place's pages (after the Halden nav; back on 15 Oct 2026, Dumitru: "the beautiful menu on hover").
 // With a mouse, hovering a place shows its pages in one container that morphs from place to place; beside the rows,
@@ -128,7 +133,7 @@ const PLACES = [['hub', '/', 'Hub', 'Hub'], ['core', '/brand', 'Core', 'Core'], 
 // 13 tiles: Brain repeats 01, Campaigns 08. The first row of each panel has a light or mid tile; the five dark ones come later.
 const TILES = {
   '/radar': 7, '/radar/patterns': 1, '/radar/tensions': 8, '/radar/brands': 10, '/library': 6,
-  '/units': 9, '/batches': 4, '/productions': 2, '/to-post': 3,
+  '/ideas': 9, '/batches': 4, '/productions': 2, '/to-post': 3,
   '/to-post/posted': 11, '/to-post/tonight': 13, '/downloads': 5, '/sprints': 2, '/learnings': 9, '/paid': 6,
   '/campaigns': 8, '/drops': 12, '/to-post/accounts': 4, '/connect': 1,
   '/brand': 1, '/characters': 12,
@@ -140,14 +145,20 @@ const PREVIEWS = chars => ({
   lens: [['/radar', 'Saves', 'What the team saved from TikTok and Instagram.'], ['/radar/patterns', 'Patterns', 'Our saves, grouped by what they do.'],
     ['/radar/tensions', 'Feelings', 'The lived problems that keep coming back.'], ['/radar/brands', 'Accounts', 'Brands and creators: how they win, what FeedMe can remake.'],
     ['/library', 'Ads library', 'Winning ads to learn from, by pattern.']],
-  studio: [['/units', 'Ideas', 'Every save and what we made from it.'], ['/batches', 'Batches', 'Per account: one subject, three units; and the week’s plan.'],
+  studio: [['/ideas', 'Ideas', 'Every save and what we made from it.'], ['/batches', 'Batches', 'Every video by its stage, or by its day of the week.'],
     ['/productions', 'Productions', 'The videos and statics, with what they cost.'], ['/to-post', 'To post', 'Ready pieces, in posting order.']],
   signal: [['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'], ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'],
-    ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.'], ['/sprints', 'Sprints', 'Core message, rules, concepts and the gates.'],
-    ['/learnings', 'Learnings', 'What each closed sprint taught.']],
+    ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.']],
   stage: [['/campaigns', 'Campaigns', 'A post that worked, grown into several channels.'], ['/drops', 'Drops', 'Merch reservations for the winners.']],
   atlas: [['/to-post/accounts', 'Accounts', 'The accounts the pieces are posted on.'], ['/connect', 'TikTok', 'The TikTok link and what it may do.']],
 });
+// A space's base page until its dashboard comes (stages 1–7): one door per tab, with the tab's one line.
+export function tabDoors(space) {
+  let chars = [];
+  try { chars = characters.list(); } catch { chars = []; }
+  const rows = PREVIEWS(chars)[space] || [];
+  return html`<nav class="r16-doors" aria-label="${SPACE_NAMES[space]}: its tabs">${rows.map(([href, label, sub]) => html`<a class="r16-door" href="${href}"><b>${label}</b><span>${sub}</span></a>`)}</nav>`;
+}
 export const tileOf = href => `tile-${String(TILES[href] || 1).padStart(2, '0')}`;
 function previews(path, v) {
   let chars = [];
@@ -168,13 +179,15 @@ const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Inst
   ['/radar/download', 'download', 'Download a video', 'Without the watermark']];
 // Paid ads (routes/paid.js) is an option the team turns on: its line here is the way in, on or off.
 // The sprint tests left this menu in stage 3: Sprints and Learnings are Signal's tabs, Drops Stage's (gates open from a sprint).
-const ACCOUNT = admin => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/radar/shortcut', 'iOS Shortcut'], ['/account', 'Password'], ['/help', 'Glossary'],
+// The account icon (Dumitru, 2 Nov: "in dreapta sus trebuie sa fie o iconita"): Account, Settings, Log out.
+const ACCOUNT_LINKS = [['/account', 'Password'], ['/radar/shortcut', 'iOS Shortcut']];
+const SETTINGS_LINKS = admin => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/help', 'Glossary'],
   ...(admin ? [['/design', 'Design system'], ['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
-// The space a page lights in the menu: its space in lib/spaces.js. The hub lights only on its own page; its other pages
-// (account, help, admin) light nothing. Pages the space layer does not list fall back to their family.
+// The space a page lights in the menu: its space in lib/spaces.js. The hub lights only on its own pages (Now and the
+// welcome); its other pages (account, help, admin) light nothing. Pages the space layer does not list fall back to their family.
 export const placeOf = path => {
   const s = pageSpace(path);
-  if (s === 'hub') return path === '/' ? 'hub' : null;
+  if (s === 'hub') return path === '/' || path === '/hub' ? 'hub' : null;
   if (s) return s;
   return /^\/(batch)(\/|$)/.test(path) ? 'lens' : /^\/(statics|carousels)(\/|$)/.test(path) ? 'studio' : null;
 };
@@ -185,13 +198,13 @@ const SPACE_Q = { core: 'Who are we?', lens: 'What does our audience already see
 const JUMPS = [
   ['Go to', [...PLACES.map(([id, href, label]) => [href, id, label, id === 'hub' ? '' : SPACE_Q[id]]),
     ['/radar/patterns', 'lens', 'Lens · Patterns', 'was Radar'], ['/radar/tensions', 'lens', 'Lens · Feelings', 'was Radar'], ['/radar/brands', 'lens', 'Lens · Accounts', 'was Radar'],
-    ['/library', 'lens', 'Lens · Ads library', ''], ['/batches', 'studio', 'Studio · Batches', 'was Ideas'], ['/batches/status', 'studio', 'Studio · Batches · Status', ''],
+    ['/library', 'lens', 'Lens · Ads library', ''], ['/batches', 'studio', 'Studio · Batches', 'was Ideas'],
     ['/productions', 'studio', 'Studio · Productions', ''], ['/to-post', 'studio', 'Studio · To post', 'was Posting'], ['/characters', 'core', 'Core · Characters', 'was Brand brain'],
-    ['/to-post/tonight', 'signal', 'Signal · Numbers', 'was Posting'], ['/downloads', 'signal', 'Signal · Downloads', ''], ['/sprints', 'signal', 'Signal · Sprints', ''],
+    ['/to-post/tonight', 'signal', 'Signal · Numbers', 'was Posting'], ['/downloads', 'signal', 'Signal · Downloads', ''], ['/links', 'signal', 'Signal · Links', 'tracked links'],
     ['/drops', 'stage', 'Stage · Drops', ''], ['/connect', 'atlas', 'Atlas · TikTok', ''],
     ['/help', 'user', 'Glossary', '']]],
   ['Do', [...CREATE, ['/to-post/tonight', 'chart', 'Type tonight’s numbers', 'Views, followers and vouchers, per account'],
-    ['/batches/calendar', 'calendar', 'Plan the week', 'Videos per account and day, from the batches'],
+    ['/batches?view=week', 'calendar', 'Plan the week', 'Filming and posting days, from the batches'],
     ['/campaigns/new', 'route', 'Start a campaign', 'From a post that worked']]],
 ];
 const jumpsNow = () => {
@@ -221,8 +234,8 @@ export const lengthSelect = (lengths, chosen, name = 'duration') => html`<label 
 
 // Gate 1 and Gate 2, each with what waits there.
 export function gateTabs() {
-  const g1 = one(`SELECT COUNT(*) n FROM concepts c JOIN sprints s ON s.id = c.sprint_id WHERE c.status = 'proposed' AND s.status != 'closed'`).n;
-  const g2 = one(`SELECT COUNT(*) n FROM concepts WHERE status IN ('brand_ok', 'panel')`).n;
+  const g1 = one(`SELECT COUNT(*) n FROM concepts c JOIN sprints s ON s.id = c.sprint_id AND s.brand_id = c.brand_id WHERE c.brand_id = ? AND c.status = 'proposed' AND s.status != 'closed'`, B()).n;
+  const g2 = one(`SELECT COUNT(*) n FROM concepts WHERE brand_id = ? AND status IN ('brand_ok', 'panel')`, B()).n;
   return [['/gates', `Gate 1${g1 ? ` · ${g1}` : ''}`], ['/gates/panel', `Gate 2${g2 ? ` · ${g2}` : ''}`]];
 }
 
@@ -232,21 +245,101 @@ export function gateTabs() {
 export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts'], ['/library', 'Ads library']];
 export const LENS_TABS = RADAR_TABS;
 // Studio: what we are making, from the idea to the piece ready to post.
-export const UNIT_TABS = [['/units', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/to-post', 'To post']];
-export const STUDIO_TABS = UNIT_TABS;
+export const UNIT_TABS = [['/ideas', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/to-post', 'To post']];
+export const STUDIO_TABS = [...UNIT_TABS, ['/studio/hooks', 'Hooks']];
 export const unitTabs = () => UNIT_TABS;
 // Core: who we are. The brain itself and our characters (Fred May, Frank Mey).
 export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
 // Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js).
-export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/sprints', 'Sprints'], ['/learnings', 'Learnings']];
+// The sprint tests left the tabs on 2 Nov 2026 (Q12): their pages still work, behind one door on Posted (LEARN_TABS).
+export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/signal/diagnosis', 'Diagnosis']];
 export const signalTabs = () => (paidOn() ? [...SIGNAL_TABS, ['/paid', 'Paid ads']] : SIGNAL_TABS);
 // Stage: how we make it bigger.
-export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops']];
-export const LEARN_TABS = SIGNAL_TABS;
+export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops'], ['/stage/store', 'Store page'], ['/stage/tests', 'Boost tests']];
+// The older sprint tests' own two tabs, shown only on their pages.
+export const LEARN_TABS = [['/sprints', 'Older sprint tests'], ['/learnings', 'Learnings']];
 // Atlas: where it all sits.
 export const ATLAS_TABS = [['/to-post/accounts', 'Accounts'], ['/connect', 'TikTok']];
 export const sprintTabs = s => [[`/sprints/${s.id}`, `Sprint ${s.number}`], [`/sprints/${s.id}/lab`, 'Lab']];
+
+// ---------------------------------------------------------------- the round 16 frame (rebrand stage 0a, 2 Nov 2026)
+// .claude/board/ROUND16-PAGE-SYSTEM.md §2 and creative/brand-book/round16/dash.js. Every signed-in page: the space's
+// corner drawing (opens the space switcher; a space link plays switch B, public/fx/portal.js), the lockup "vetto <Space>",
+// the space's own tabs with Overview first (the space's base page), then on the right one "Customize" (page types A–E
+// only) and the account icon (Account, Settings, Log out). Server-drawn: it works without JavaScript.
+export const SPACE_NAMES = { hub: 'Hub', core: 'Core', lens: 'Lens', studio: 'Studio', signal: 'Signal', stage: 'Stage', atlas: 'Atlas' };
+export const SPACE_ORDER = ['hub', 'core', 'lens', 'studio', 'signal', 'stage', 'atlas'];
+export const spaceBase = space => (space === 'hub' ? '/' : `/${space}`);
+export const spaceDrawing = space => `/static/brand/spaces/${space === 'hub' ? 'vetto' : space}.svg`;
+// The Hub's own tabs (Today, Veto, Make, Measure) come with its dashboard; until then it has its Overview.
+export const spaceTabs = space => [[spaceBase(space), 'Overview'], ...({
+  hub: [], core: BRAND_TABS, lens: LENS_TABS, studio: STUDIO_TABS, signal: signalTabs(), stage: STAGE_TABS, atlas: ATLAS_TABS,
+}[space] || [])];
+const FRAME_TAB_HREFS = new Set([...BRAND_TABS, ...LENS_TABS, ...STUDIO_TABS, ...SIGNAL_TABS, ['/paid'], ...STAGE_TABS, ...ATLAS_TABS].map(([h]) => h));
+// The hub's pages that are not tabs sit under the account icon: Account (password, iOS Shortcut) or Settings.
+const HUB_GROUP = { '/account': 'Account', '/radar/shortcut': 'Account', '/now': '' };
+
+// Where a page sits in the frame: its space, the lit tab, and whether it is the base page, a tab page or an adjacent page.
+export function frameOf(path, route = null) {
+  const p = String(path || '').split(/[?#]/)[0].replace(/\/+$/, '') || '/';
+  const r = route && TYPES[route] ? route : pageRoute(p);
+  const space = pageSpace(p) || 'hub';
+  const list = spaceTabs(space);
+  const type = pageType(p, r);
+  if (p === spaceBase(space)) return { space, tab: list[0], kind: 'base', type: type || 'A', route: r };
+  // a threshold page (the /hub welcome) keeps its own opening: no crumb, nothing lit
+  if (type === 'J' || type === 'K') return { space, tab: null, kind: 'threshold', type, route: r };
+  const exact = list.find(([href]) => href === p);
+  if (exact) return { space, tab: exact, kind: 'tab', type, route: r };
+  const under = list.slice(1).filter(([href]) => p.startsWith(`${href}/`)).sort((a, b) => b[0].length - a[0].length)[0]
+    || list.find(([href]) => href === TAB_OF[r]) || null;
+  return { space, tab: under, kind: 'adjacent', type, route: r };
+}
+const crumbs = (f, title) => html`<nav class="r16-crumbs" aria-label="Where you are"><a href="${spaceBase(f.space)}">${SPACE_NAMES[f.space]}</a>
+  ${f.tab ? html`<span aria-hidden="true">›</span><a href="${f.tab[0]}">${f.tab[1]}</a>`
+    : f.space === 'hub' && f.type !== 'L' && HUB_GROUP[f.route] !== '' ? html`<span aria-hidden="true">›</span><span>${HUB_GROUP[f.route] || 'Settings'}</span>` : ''}
+  <span aria-hidden="true">›</span><b aria-current="page">${title}</b></nav>`;
+
+// The head of a space's base page only (Overview): label, the title (drawn then inked, version J), one line in bold and
+// one fact. Never on a tab page or an adjacent page.
+export const spaceBaseHead = ({ space, line = '', fact = '' }) => html`<section class="r16-head" data-kit="${space === 'hub' ? 'atlas' : space}">
+  <div class="r16-head-l"><span class="r16-label">vetto · ${SPACE_NAMES[space]}</span><h1 class="r16-title" data-alive="title">${SPACE_NAMES[space]}</h1></div>
+  ${line || fact ? html`<p class="r16-line">${line ? html`<b>${line}</b>` : ''}${line && fact ? html`<br>` : ''}${fact}</p>` : ''}</section>`;
+
+function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
+  const admin = user?.role === 'admin';
+  const customize = CUSTOMIZABLE.has(f.type);
+  const here = href => (path === href ? raw('aria-current="page"') : '');
+  return html`<header class="header r16-top" id="header"><div class="topbar">
+    <details class="r16-switch"><summary class="r16-mono" aria-label="Switch space. You are in ${SPACE_NAMES[f.space]}" title="Switch space"><img src="${spaceDrawing(f.space)}" alt="" width="34" height="34"></summary>
+      <div class="r16-sw" role="dialog" aria-label="Spaces"><b>Where do you want to work?</b><nav>${SPACE_ORDER.map(k => html`<a href="${spaceBase(k)}" data-space="${k}" class="${k}${k === f.space ? ' here' : ''}" ${k === f.space ? raw('aria-current="true"') : ''}>
+        <img src="${spaceDrawing(k)}" alt="" width="40" height="40"><span><b>vetto<em>${SPACE_NAMES[k]}</em></b><small>${k === 'hub' ? 'Everything in one place.' : SPACE_Q[k]}</small>${k === f.space ? html`<i>You are here</i>` : ''}</span></a>`)}</nav></div></details>
+    <a class="lockup" href="${spaceBase(f.space)}">vetto<span>${SPACE_NAMES[f.space]}</span></a>
+    <nav class="r16-tabs" aria-label="${SPACE_NAMES[f.space]} tabs">${spaceTabs(f.space).map(([href, label]) => html`<a href="${href}" ${f.tab && f.tab[0] === href ? raw(`class="on" aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${label}</a>`)}</nav>
+    <div class="r16-acts">
+      ${banner.length ? html`<a class="pill warn demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed.">Demo</a>` : ''}
+      ${customize ? html`<button type="button" class="r16-tb" id="r16-arrange" data-customize aria-pressed="false">${icon('arrange')}Customize</button>` : ''}
+      <details class="menu r16-me"><summary class="r16-tb icon" id="r16-meb" aria-label="Your account: ${user.name}. Account, settings, log out" title="${user.name}: account, settings, log out">${icon('user')}</summary>
+        <div class="menu-pop r16-me-pop" id="r16-me" role="menu">
+          <p class="r16-me-who"><b>${user.name}</b><small>${admin ? 'Admin' : 'Member'}</small></p>
+          ${brandSwitch(user, brand)}<p class="menu-h">Account</p>${ACCOUNT_LINKS.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
+          <p class="menu-h">Settings</p>${SETTINGS_LINKS(admin).map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
+          <p class="menu-h">Vetto</p><a href="/?tour=1" data-tour-start>Take the tour</a>
+          <form method="post" action="/logout"><button class="link">Log out</button></form>
+          <form method="post" action="/logout/everywhere"><button class="link" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></details>
+    </div></div></header>`;
+}
+// The brand switcher (D6): only for a person who can open more than one brand. Each brand opens on its own Hub.
+function brandSwitch(user, brand) {
+  const list = brandChoices(user);
+  if (list.length < 2) return '';
+  return html`<p class="menu-h">Brand</p>${list.map(b => html`<a href="/b/${b.slug}/" ${b.id === brand?.id ? raw('aria-current="true"') : ''}>${b.name}</a>`)}`;
+}
+
 export function tabs(list, path) {
+  // A space's own tabs are in the top bar (round 16 frame, stage 0a): the page's copy of them is not drawn again.
+  // Sub-tabs (a sprint and its lab, the two gates) still are.
+  if (list.length && list.every(([href]) => FRAME_TAB_HREFS.has(href))) return '';
   // The most specific tab wins: /gates/panel is Gate 2, not Gate 1.
   const hits = list.map(([href]) => href).filter(href => path === href || path.startsWith(`${href}/`));
   const best = hits.sort((a, b) => b.length - a.length)[0];
@@ -371,22 +464,39 @@ export function pageHead({ back, title, pill = '', actions = '', lead = '', titl
   </header>`;
 }
 
+// Ask Vetto, part A (lib/status.js, public/fx/status.js): a pill at the bottom right with one line on what Vetto did or
+// is doing, refreshed from /status.json. The server draws the still version (a dot); the orb comes alive in the browser.
+// A click opens the search (⌘K), so the pill is also a way in.
+const vettoPill = s => html`<button type="button" class="vstatus" data-cmdk data-state="${s.state}" aria-haspopup="dialog" title="${s.lines.join('\n')}">
+  <span class="vstatus-orb" aria-hidden="true"><span class="vstatus-dot"></span></span><span class="vstatus-line">${s.line}</span></button>`;
+
 // focus: a task that takes the whole phone (Put a character in), { close: where × goes, title, label: what × says to a
 // screen reader }. Under 768 px the bar becomes "× · title" and the bottom bar steps aside, like the Make it sheet;
 // on a laptop the page keeps its bar. Leaving loses nothing: the work goes on and its page stays.
-export function page(req, title, body, { refresh = 0, bare = false, auth = false, landing = false, focus = null } = {}) {
+// start: the screens before the frame (the onboarding, routes/onboarding.js): no top bar, no menu, the body as it is.
+export function page(req, title, body, { refresh = 0, bare = false, auth = false, landing = false, focus = null, type = null, start = false } = {}) {
   const user = req.user;
-  const acct = one('SELECT mode FROM tiktok_accounts ORDER BY id DESC LIMIT 1');
+  const framed = Boolean(user) && !landing && !auth && !bare && !start;
+  const f = frameOf(req.path, req.route?.path);
+  if (type) f.type = type;
+  if (type === 'L') f.kind = 'adjacent';
+  // An adjacent page (a detail, an editor, a flow…) opens with a quiet crumb "Space › Tab › Page" above its title; the
+  // shared page head (pageHead) takes it, so every page follows. A page without that head gets it on top.
+  if (framed && f.kind === 'adjacent') {
+    const s = String(body), at = s.indexOf('<header class="page-head">');
+    const c = String(crumbs(f, title));
+    body = raw(at >= 0 ? `${s.slice(0, at + 26)}${c}${s.slice(at + 26)}` : `<div class="page-head r16-crumb-only">${c}</div>${s}`);
+  }
+  // A page with no brand (login, account, onboarding) has no TikTok connection of its own: the config's mode only.
+  const brand = currentBrand()?.id;
+  const acct = brand ? one('SELECT mode FROM tiktok_accounts WHERE brand_id = ? ORDER BY id DESC LIMIT 1', brand) : null;
   const banner = [
     (acct ? acct.mode === 'demo' : modes.tiktok === 'demo') && 'TikTok in demo mode',
     modes.claude === 'demo' && 'Claude in demo mode',
   ].filter(Boolean);
   const path = req.path;
   const ASSET_V = assetV();
-  const admin = user?.role === 'admin';
   const place = placeOf(path);
-  const account = ACCOUNT(admin);
-  const here = href => (path === href ? raw('aria-current="page"') : '');
   return String(html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -398,36 +508,27 @@ ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscri
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300;400&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">
 <link rel="stylesheet" href="/static/style.css?v=${ASSET_V}">
+${auth ? raw(`<link rel="stylesheet" href="/static/signin.css?v=${ASSET_V}">
+<script src="/static/fx/signin.js?v=${ASSET_V}" defer></script>`) : ''}
 ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css?v=${ASSET_V}">`) : ''}
 <link rel="icon" href="/static/brand/monogram.svg" type="image/svg+xml">
 <link rel="modulepreload" href="/static/vetto-fx.js?v=${ASSET_V}">
+${req.brandPrefix ? html`<meta name="vetto-brand" content="${req.brandPrefix}" data-skip="${NOT_BRAND_SOURCE}">
+<script src="/static/fx/brand-path.js?v=${ASSET_V}"></script>` : ''}
 <script>{const r=document.documentElement;r.classList.add('fx');
 /* A page change keeps the bar still (View Transitions, style.css). The bar is named only while a change runs (html.vt):
    a named element stops the glass under it from blurring the page. Set here, in the head, so it is in time for pagereveal. */
 const vt=e=>{if(!e.viewTransition)return;r.classList.add('vt');e.viewTransition.finished.finally(()=>r.classList.remove('vt'));};
 addEventListener('pageswap',vt);addEventListener('pagereveal',vt);addEventListener('pageshow',e=>{if(e.persisted)r.classList.remove('vt');});}</script>
-</head><body class="${landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : focus ? 'app focus' : 'app'}"${place && !landing && !auth && !bare ? raw(` data-space="${place}"`) : ''}>
-${landing ? body : auth ? html`<div class="auth-art" aria-hidden="true"></div><main class="auth-main">${body}</main>`
+</head><body class="${start ? 'start' : landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : focus ? 'app focus' : 'app'}"${place && !landing && !auth && !bare && !start ? raw(` data-space="${place}"`) : ''}${framed ? raw(` data-frame="${f.kind}" data-frame-space="${f.space}"${f.type ? ` data-page-type="${f.type}"` : ''}`) : ''}>
+${landing || start ? body : auth ? html`<div class="si" id="signin"><header class="si-top"><span class="lockup">vetto</span></header>
+  <section class="si-art" aria-label="Artwork, to come"><span>Artwork to come</span></section>
+  <main class="si-side" id="main"><div class="si-card">${body}</div></main></div>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
 ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
-<header class="header" id="header">
-  <div class="topbar">
-    <a class="logo" href="/" aria-label="Vetto, go to the hub">${raw(WORDMARK)}</a>
-    <nav class="topnav" aria-label="Main">${PLACES.map(([id, href, label]) => html`<a class="nav-link ${place === id ? 'on' : ''}" href="${href}" data-space="${id}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}${HAS_PREVIEW.has(id) ? raw(` data-menu="${id}" aria-controls="p-${id}"`) : ''}>${icon(id, 's16')}<span>${label}</span></a>`)}</nav>
-    <div class="actions">
-      ${banner.length ? html`<a class="pill warn demo-chip" href="/connect" title="${banner.join(' · ')}. Nothing is posted or billed.">Demo</a>` : ''}
-      ${user ? html`<button type="button" class="quiet search-btn" data-cmdk aria-label="Search, or go to a page, a save or a piece" aria-keyshortcuts="Meta+K Control+K" aria-haspopup="dialog">${icon('search')}<span>Search</span><kbd aria-hidden="true">⌘K</kbd></button>
-      <details class="menu create"><summary class="button" aria-label="Create">${icon('plus')}<span>Create</span></summary>
-        <div class="menu-pop">${CREATE.map(([href, ico, label, sub]) => html`<a href="${href}" ${here(href)}>${icon(ico)}<span><b>${label}</b><small>${sub}</small></span></a>`)}</div></details>
-      <details class="menu acct"><summary aria-label="Account: ${user.name}. Settings are here">${avatar(user.name)}<span class="acct-name">${user.name}</span>${CHEVRON}</summary>
-        <div class="menu-pop acct-menu">
-          ${account.map(([href, label]) => html`<a href="${href}" ${here(href)}>${label}</a>`)}
-          <form method="post" action="/logout"><button class="link">Log out</button></form></div></details>` : ''}
-    </div>
-  </div>
-</header>
-${user ? previews(path, ASSET_V) : ''}
+${user ? frameBar(f, user, { banner, path, brand: req.brand }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}
 <main id="main" tabindex="-1">${body}</main>
+${user ? vettoPill(vettoStatus()) : ''}
 ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , short]) => html`<a href="${href}" data-space="${id}" ${place === id ? raw(`aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${icon(id)}<span>${short}</span></a>`)}</nav>
 <dialog class="cmdk" id="cmdk" aria-label="Search and commands">
   <div class="q">${icon('search')}<input type="text" role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="Search pages, saves, pieces or commands" placeholder="Search, #72, or a command…" autocomplete="off" spellcheck="false">
@@ -441,10 +542,14 @@ ${user ? html`<nav class="tabbar" aria-label="Main">${PLACES.map(([id, href, , s
 <script src="/static/app.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/cmdk.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/undo.js?v=${ASSET_V}" defer></script>
-${user && !bare ? raw(`<script src="/static/fx/compare.js?v=${ASSET_V}" defer></script>
+${user && !bare && !start ? raw(`<script src="/static/fx/compare.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/alive.js?v=${ASSET_V}" defer></script>
 <script src="/static/fx/portal.js?v=${ASSET_V}" defer></script>
-<script src="/static/fx/kit.js?v=${ASSET_V}" defer></script>`) : ''}
+<script src="/static/fx/kit.js?v=${ASSET_V}" defer></script>
+<script src="/static/fx/lens.js?v=${ASSET_V}" defer></script>
+<script src="/static/fx/status.js?v=${ASSET_V}" defer></script>
+<script src="/static/fx/frame.js?v=${ASSET_V}" defer></script>
+<script src="/static/fx/tour.js?v=${ASSET_V}" defer></script>`) : ''}
 <script type="module" src="/static/vetto-fx.js?v=${ASSET_V}"></script>
 </body></html>`);
 }
@@ -526,7 +631,7 @@ export const errorText = message => {
 
 // A missing record still gets the app around it, with a way back.
 export const notFound = req => page(req, 'Not found', html`<div class="empty"><p><b>This page does not exist.</b></p>
-  <p>The link may be old, or the item was deleted.</p><a class="button" href="${req.user ? '/' : '/login'}">${req.user ? 'Back to Home' : 'Log in'}</a></div>`, { bare: !req.user });
+  <p>The link may be old, or the item was deleted.</p><a class="button" href="${req.user ? '/' : '/login'}">${req.user ? 'Back to Home' : 'Log in'}</a></div>`, { bare: !req.user, type: 'L' });
 
 // 403, 404, 413 and 500 in the app's own frame, in plain words, with a way back. The server's own sentence is kept when
 // it says something ("Only Dumitru (brand) can do this."); its technical part goes under Details.
@@ -544,7 +649,7 @@ export function errorPage(req, status, message = '') {
   return page(req, title, html`<div class="empty error-page"><p class="error-code">${status}</p><h1>${title}</h1>
     ${own ? html`<div class="error-says">${errorText(said)}</div>` : html`<p>${lead}</p>`}
     ${status >= 500 ? html`<details class="flash-details"><summary>Details</summary><code>Error ${status} at ${when}. The full error is in the terminal.</code></details>` : ''}
-    <p class="row"><a class="button" href="${req.user ? '/' : '/login'}">${req.user ? 'Back to Home' : 'Log in'}</a>${req.user ? html`<button type="button" class="link" data-back>Go back</button>` : ''}</p></div>`, { bare: !req.user });
+    <p class="row"><a class="button" href="${req.user ? '/' : '/login'}">${req.user ? 'Back to Home' : 'Log in'}</a>${req.user ? html`<button type="button" class="link" data-back>Go back</button>` : ''}</p></div>`, { bare: !req.user, type: 'L' });
 }
 // Middleware: a plain-text 403, 404, 413 or 500 sent to a browser page (the routes send short sentences) comes back in
 // the app's frame. Anything else (JSON, files, a page already in HTML) passes as it is.
@@ -567,6 +672,9 @@ export function appErrors(req, res, next) {
 // post below.") or is too long to read in 4 s (more than 12 words). Errors always stay, in the page.
 const ASKS = /(?:^|[.!?:]\s+)(?:Check|Lock|Link|Send|Refresh|Open|Pick|Tap|Paste|Set|Add|Choose|Copy|Write|Try|Approve|Tick)\b|\bNext:/;
 export const flashStays = text => ASKS.test(String(text)) || String(text).trim().split(/\s+/).length > 12;
+// A fetch that wants JSON back (an XHR, an Accept naming JSON, or a JSON body), else a page form that wants a redirect.
+export const wantsJson = req => Boolean(req.xhr || /application\/json/.test(req.get('accept') || '') || req.is('application/json'));
+
 export function flash(req) {
   const m = req.query.ok ? ['ok', req.query.ok] : req.query.err ? ['bad', req.query.err] : null;
   const stays = m && m[0] === 'ok' && flashStays(m[1]);

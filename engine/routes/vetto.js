@@ -8,6 +8,8 @@ import { html, raw, page, pageHead, flash, copyField, lookBar, lookText, working
 import { requireUser } from '../lib/auth.js';
 import { KIT_SPACES, spaceHead, spaceHero, figures, spaceAction, bento, spaceName, spaceQuestion } from '../lib/space-kit.js';
 import { all } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
+import { status } from '../lib/status.js';
 
 export const vetto = Router();
 
@@ -297,8 +299,8 @@ const GLOSSARY = [
 // title. Loaded on the first open of the search, so no page carries the list. Read only.
 vetto.get('/search.json', requireUser, (req, res) => {
   const saves = all(`SELECT id, author_name, title, platform, CASE WHEN json_valid(analysis) THEN json_extract(analysis, '$.format_name') END AS fmt
-    FROM radar_items WHERE archived_at IS NULL AND duplicate_of IS NULL ORDER BY id DESC LIMIT 400`);
-  const pieces = all('SELECT id, title, kind, radar_item_id FROM productions ORDER BY id DESC LIMIT 400');
+    FROM radar_items WHERE brand_id = ? AND archived_at IS NULL AND duplicate_of IS NULL ORDER BY id DESC LIMIT 400`, B());
+  const pieces = all('SELECT id, title, kind, radar_item_id FROM productions WHERE brand_id = ? ORDER BY id DESC LIMIT 400', B());
   const clip = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 90);
   res.set('Cache-Control', 'no-store').json({
     saves: saves.map(x => ({ href: `/units/${x.id}`, n: `#${x.id}`, title: clip(x.fmt || x.title || x.author_name) || `Save #${x.id}`,
@@ -307,6 +309,10 @@ vetto.get('/search.json', requireUser, (req, res) => {
       sub: [x.kind, x.radar_item_id ? `from #${x.radar_item_id}` : ''].filter(Boolean).join(' · ') })),
   });
 });
+
+// Ask Vetto, part A (public/fx/status.js): what Vetto did or is doing, in one line, for the pill at the bottom right.
+// Read only, from the productions and the generations log (lib/status.js).
+vetto.get('/status.json', requireUser, (req, res) => res.set('Cache-Control', 'no-store').json(status()));
 
 // The Undo demo on /design: nothing to undo, it only comes back with a toast.
 vetto.post('/design', requireUser, (req, res) => res.redirect('/design?ok=Undone. This was a demo: nothing changed.'));

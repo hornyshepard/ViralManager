@@ -8,8 +8,9 @@
 // its new name and code, and is no longer provisional. Its id, pieces, posts, plan and numbers stay. A code changed by
 // hand on the Accounts page stays as it is.
 // Run from the engine folder, by vetto-ops, after the merge and with Dumitru's yes:
-//   node scripts/add-test-accounts.js --dry-run     lists what would be added, renamed or linked; changes nothing
-//   node scripts/add-test-accounts.js --apply       makes a backup of the database, then does it
+//   node scripts/add-test-accounts.js --brand feedme --dry-run     lists what would be added, renamed or linked; changes nothing
+//   node scripts/add-test-accounts.js --brand feedme --apply       makes a backup of the database, then does it
+// --brand names the brand the accounts are added to, by its slug. Required.
 // An account that is already there under its name (TikTok) is left as it is, so running it twice changes nothing.
 // Without --apply nothing is written. Free: no TikTok call, no Claude call.
 import fs from 'node:fs';
@@ -18,6 +19,10 @@ import { db, one } from '../lib/db.js';
 import { DATA_DIR } from '../lib/config.js';
 import * as social from '../lib/social-accounts.js';
 import * as tiktok from '../lib/tiktok.js';
+import { B, enterBrand } from '../lib/brand-context.js';
+import { brandArg } from './brand-arg.js';
+
+enterBrand(await brandArg());
 
 const TEST_ACCOUNTS = [
   { name: 'FMPT2', ct: 'fmpt2', daily_target: 1, api: 'FeedMe', was: { name: 'FeedMe', ct: 'feedme' } },
@@ -42,7 +47,7 @@ function backup(what) {
 
 // The connected TikTok account with that name (its display name on TikTok), or null.
 const apiNamed = name => tiktok.accounts().find(a => a.mode === 'real' && String(a.display_name || '').toLowerCase() === name.toLowerCase()) || null;
-const existing = name => one(`SELECT * FROM social_accounts WHERE platform = 'tiktok' AND lower(name) = lower(?) AND archived_at IS NULL`, name);
+const existing = name => one(`SELECT * FROM social_accounts WHERE platform = 'tiktok' AND lower(name) = lower(?) AND archived_at IS NULL AND brand_id = ?`, name, B());
 // The new code, unless the old account's code was changed by hand.
 const newCt = (t, have) => (!have.ct || have.ct === t.was.ct ? t.ct : have.ct);
 

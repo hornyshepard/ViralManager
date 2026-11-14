@@ -7,6 +7,7 @@
 // - The starting settings (branding, look, length) are precedents, not rules: a piece starts from them and may change
 //   any of them; the change shows next to the piece.
 import { run, json } from './db.js';
+import { B } from './brand-context.js';
 import * as social from './social-accounts.js';
 import { BRANDING, brandingOf } from './claude.js';
 import { isLook, look as lookNamed, lookFor, DEFAULT_LOOK } from './text-looks.js';
@@ -106,6 +107,6 @@ export function forNewPiece(accountId, form = {}) {
 // starts in. Called before the piece is started, so the first render already uses them. Null leaves it without one.
 export function applyTo(productionId, accountId, { look = null, branding = null } = {}) {
   social.setPiece(productionId, accountId || null);
-  run('UPDATE productions SET look = COALESCE(?, look), branding = COALESCE(?, branding) WHERE id = ?',
-    isLook(look) ? look : null, Object.hasOwn(BRANDING, String(branding || '')) ? branding : null, Number(productionId));
+  run('UPDATE productions SET look = COALESCE(?, look), branding = COALESCE(?, branding) WHERE id = ? AND brand_id = ?',
+    isLook(look) ? look : null, Object.hasOwn(BRANDING, String(branding || '')) ? branding : null, Number(productionId), B());
 }

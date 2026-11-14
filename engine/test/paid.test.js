@@ -2,6 +2,7 @@
 // numbers, the page says what to import; an export comes in once (the same file twice adds nothing) or not at all when
 // a row is wrong; the page shows each ad's numbers, stage and proposal; a yes or a no is recorded and changes nothing
 // else. The sample is test/fixtures/paid-sample.csv: invented numbers, never real spend. Nothing is sent, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -38,19 +39,19 @@ const upload = async (name, text, platform = '') => {
   return decodeURIComponent(r.headers.get('location') || '');
 };
 const rows = () => one('SELECT COUNT(*) AS n FROM paid_ad_days').n;
-const tabsOf = h => /<nav class="tabs" aria-label="Section">([\s\S]*?)<\/nav>/.exec(h)?.[1] || '';
+const tabsOf = h => /<nav class="r16-tabs"[^>]*>([\s\S]*?)<\/nav>/.exec(h)?.[1] || '';
 
 test('off by default: the Ideas tabs, the ⌘K list and the places stay as they were; only the account menu leads here', async () => {
   assert.equal(paid.isOn(), false);
   for (const u of ['/library', '/productions']) assert.doesNotMatch(tabsOf(await get(u)), /Paid ads/, u);
   const home = await get('/');
   assert.doesNotMatch(home, /Ideas · Paid ads/);
-  assert.match(home, /class="menu-pop acct-menu">[\s\S]*<a href="\/paid" >Paid ads<\/a>/);
+  assert.match(home, /class="menu-pop r16-me-pop"[^>]*>[\s\S]*<a href="\/paid" >Paid ads<\/a>/);
   const h = await get('/paid');
   assert.match(h, /Paid measurement is off/);
   assert.match(h, /<button class="primary">Turn on<\/button>/);
   assert.match(h, /never launches, pauses or spends/);
-  assert.doesNotMatch(h, /class="nav-link on" href="\/units"/, 'off, /paid is not a page of Ideas');
+  assert.doesNotMatch(h, /<a class="lockup" href="\/studio">/, 'off, /paid is not a page of Studio');
   // Off, nothing can be written.
   assert.match(await upload('paid-sample.csv', SAMPLE), /err=Paid measurement is off/);
   assert.match(await post('/paid/choice', { ad: 'tiktok:sample-tt-05', queue: 'scale', verdict: 'accepted' }), /err=Paid measurement is off/);
@@ -66,7 +67,7 @@ test('on with no numbers: the tab appears, and the page says what to import', as
   for (const u of ['/to-post/posted', '/downloads', '/paid']) assert.match(tabsOf(await get(u)), /href="\/paid"[^>]*>Paid ads</, u);
   assert.match(await get('/'), /Signal · Paid ads/);
   const h = await get('/paid');
-  assert.match(h, /class="nav-link on" href="\/to-post\/posted"/, 'on, /paid is a page of Signal');
+  assert.match(h, /<a class="lockup" href="\/signal">/, 'on, /paid is a page of Signal');
   assert.match(h, /No paid numbers yet/);
   assert.match(h, /ad id, the day, impressions, clicks and spend/);
   assert.match(h, /<details class="card" id="import" open>/);
@@ -117,8 +118,8 @@ test('Ads Manager headers, a platform chosen for the file, JSON, and how numbers
 });
 
 test('an ad whose objective changed is marked; a Spark Ad on a Vetto post takes its save\'s format as its pattern', () => {
-  const radar = Number(run(`INSERT INTO radar_items (url, analysis, analysis_status) VALUES ('https://www.tiktok.com/@x/video/1', ?, 'done')`, JSON.stringify({ format_name: 'Late-night POV' })).lastInsertRowid);
-  run(`INSERT INTO productions (kind, title, status, radar_item_id, tiktok_video_id) VALUES ('upload', 'A piece', 'done', ?, '7400000000000000001')`, radar);
+  const radar = Number(run(`INSERT INTO radar_items (brand_id, url, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@x/video/1', ?, 'done')`, JSON.stringify({ format_name: 'Late-night POV' })).lastInsertRowid);
+  run(`INSERT INTO productions (brand_id, kind, title, status, radar_item_id, tiktok_video_id) VALUES (1, 'upload', 'A piece', 'done', ?, '7400000000000000001')`, radar);
   paid.save([
     { platform: 'tiktok', ad_id: 'spark-1', day: '2026-10-01', objective: 'traffic', platform_objective: 'TRAFFIC', impressions: 100, clicks: 1, spend: 1, post_id: '7400000000000000001' },
     { platform: 'tiktok', ad_id: 'spark-1', day: '2026-10-02', objective: 'app', platform_objective: 'APP_PROMOTION', impressions: 100, clicks: 1, spend: 1, post_id: '7400000000000000001' },

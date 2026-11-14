@@ -3,8 +3,8 @@
    - A click on another space in the menu (a link with data-space) plays the switch: a four-point spark opens in the
      middle, turns into an arch filled with the new space's slow fluid (its own colours; the seven for Atlas and the
      hub), its drawing on a glass tile and its name, then the arch opens to the whole screen and the page changes.
-   - Right after sign-in (the vetto_hello cookie, set by POST /login for ten minutes), the hub plays the opening logo
-     once: the Vetto drawing in liquid glass melts into the word "vetto". A click or 6.5 s ends it.
+   - Right after sign-in (the vetto_hello cookie, set by POST /login for ten minutes), the welcome (/hub, where a
+     sign-in lands) plays the opening logo once: the Vetto drawing in liquid glass melts into the word "vetto". A click or 6.5 s ends it.
    With reduced motion, a modifier key, or a library that does not load in time, the link simply opens: nothing waits
    on the motion. Uses public/fx/alive.js (ReactDrops and GSAP, in public/vendor). */
 (() => {
@@ -67,9 +67,9 @@
     go(a.href, k);
   });
 
-  // the opening logo: once, on the hub, right after sign-in
+  // the opening logo: once, on the welcome (/hub), right after sign-in
   const hello = /(?:^|;\s*)vetto_hello=1/.test(document.cookie);
-  if (hello && location.pathname === '/') {
+  if (hello && location.pathname === '/hub') {
     document.cookie = 'vetto_hello=; Path=/; Max-Age=0; SameSite=Lax';
     if (A.still()) return;
     const box = document.createElement('div');

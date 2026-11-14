@@ -8,6 +8,7 @@
 // - oldToAdapt is what scripts/archive-old-saves.js archives: the saves to adapt (batch.canAdapt) saved on or before a
 //   day. The script lists them first (--dry-run) and archives only with --apply, after a backup.
 import { one, all, run, tx, addColumn } from './db.js';
+import { B } from './brand-context.js';
 
 addColumn('radar_items', 'archived_at', 'TEXT');
 addColumn('radar_items', 'archived_from', 'TEXT');
@@ -23,9 +24,9 @@ export function archive(ids, userId = null) {
   const done = [];
   tx(() => {
     for (const id of [...new Set([].concat(ids).map(Number))]) {
-      const i = one('SELECT id, status FROM radar_items WHERE id = ?', id);
+      const i = one('SELECT id, status FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
       if (!i || isArchived(i)) continue;
-      run(`UPDATE radar_items SET archived_from = status, status = ?, archived_at = CURRENT_TIMESTAMP, archived_by = ? WHERE id = ?`, ARCHIVED, userId, id);
+      run(`UPDATE radar_items SET archived_from = status, status = ?, archived_at = CURRENT_TIMESTAMP, archived_by = ? WHERE id = ? AND brand_id = ?`, ARCHIVED, userId, id, B());
       done.push(id);
     }
   });
@@ -38,11 +39,11 @@ export function restore(ids) {
   const done = [];
   tx(() => {
     for (const id of [...new Set([].concat(ids).map(Number))]) {
-      const i = one('SELECT id, status, archived_from, analysis_status FROM radar_items WHERE id = ?', id);
+      const i = one('SELECT id, status, archived_from, analysis_status FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
       if (!isArchived(i)) continue;
       const back = !i.archived_from || i.archived_from === ARCHIVED ? 'new' : i.archived_from;
-      run(`UPDATE radar_items SET status = ?, archived_at = NULL, archived_from = NULL, archived_by = NULL WHERE id = ?`,
-        back === 'new' && i.analysis_status === 'done' ? 'analyzed' : back, id);
+      run(`UPDATE radar_items SET status = ?, archived_at = NULL, archived_from = NULL, archived_by = NULL WHERE id = ? AND brand_id = ?`,
+        back === 'new' && i.analysis_status === 'done' ? 'analyzed' : back, id, B());
       done.push(id);
     }
   });
@@ -51,12 +52,12 @@ export function restore(ids) {
 
 // The archived saves, the latest archived first.
 export const archived = () => all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by
-  WHERE r.status = ? ORDER BY r.archived_at DESC, r.id DESC`, ARCHIVED);
-export const archivedCount = () => one(`SELECT COUNT(*) n FROM radar_items WHERE status = ?`, ARCHIVED).n;
+  WHERE r.brand_id = ? AND r.status = ? ORDER BY r.archived_at DESC, r.id DESC`, B(), ARCHIVED);
+export const archivedCount = () => one(`SELECT COUNT(*) n FROM radar_items WHERE brand_id = ? AND status = ?`, B(), ARCHIVED).n;
 
 // The saves to adapt (analysed, nothing adapted, nothing running) saved on or before `until` (a day, YYYY-MM-DD, on
 // the database's UTC clock), oldest first. The ones the script archives.
 export async function oldToAdapt({ until }) {
   const { adaptable } = await import('./batch.js');
-  return adaptable(all(`SELECT * FROM radar_items WHERE signal != 'study' AND ${NOT_ARCHIVED} AND date(created_at) <= ? ORDER BY id`, until));
+  return adaptable(all(`SELECT * FROM radar_items WHERE brand_id = ? AND signal != 'study' AND ${NOT_ARCHIVED} AND date(created_at) <= ? ORDER BY id`, B(), until));
 }

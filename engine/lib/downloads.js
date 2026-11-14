@@ -3,11 +3,14 @@
 // against the target, the days left and the downloads needed per day. The page to post from (routes/posting.js) shows
 // it, and Home can read it too. A day typed again replaces that day: the latest numbers win.
 import { db, one, all, run, today } from './db.js';
+import { B } from './brand-context.js';
 import { parseCount } from './platforms.js';
 
+// One row per day and per brand (brand_id, lib/brand-migrate.js rebuilds an older table at start).
 db.exec(`CREATE TABLE IF NOT EXISTS daily_downloads (
-  day TEXT PRIMARY KEY, store_visits INTEGER, downloads INTEGER NOT NULL, signups INTEGER, vouchers INTEGER,
-  source TEXT, note TEXT, entered_by INTEGER, entered_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
+  day TEXT NOT NULL, store_visits INTEGER, downloads INTEGER NOT NULL, signups INTEGER, vouchers INTEGER,
+  source TEXT, note TEXT, entered_by INTEGER, entered_at TEXT DEFAULT CURRENT_TIMESTAMP,
+  brand_id INTEGER NOT NULL REFERENCES brands(id), PRIMARY KEY (brand_id, day))`);
 
 // The month's target: downloads counted from `from` to `until`, both days included.
 export const GOAL = { target: 1500, from: '2026-10-01', until: '2026-10-31' };
@@ -39,23 +42,23 @@ export function save({ day, store_visits, downloads, signups, vouchers, source, 
   if (d > today(now)) throw new Error('That day has not happened yet.');
   const n = Object.fromEntries(Object.entries({ store_visits, downloads, signups, vouchers }).map(([k, v]) => [k, countOf(v, FIELDS[k])]));
   if (n.downloads === null) throw new Error('Type the downloads of that day (0 if there were none).');
-  const replaced = Boolean(one('SELECT day FROM daily_downloads WHERE day = ?', d));
-  run(`INSERT INTO daily_downloads (day, store_visits, downloads, signups, vouchers, source, note, entered_by, entered_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-       ON CONFLICT(day) DO UPDATE SET store_visits = excluded.store_visits, downloads = excluded.downloads, signups = excluded.signups,
+  const replaced = Boolean(one('SELECT day FROM daily_downloads WHERE day = ? AND brand_id = ?', d, B()));
+  run(`INSERT INTO daily_downloads (brand_id, day, store_visits, downloads, signups, vouchers, source, note, entered_by, entered_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(brand_id, day) DO UPDATE SET store_visits = excluded.store_visits, downloads = excluded.downloads, signups = excluded.signups,
          vouchers = excluded.vouchers, source = excluded.source, note = excluded.note, entered_by = excluded.entered_by, entered_at = excluded.entered_at`,
-  d, n.store_visits, n.downloads, n.signups, n.vouchers, SOURCES[source] ? source : null, String(note || '').trim().slice(0, 200) || null, userId);
+  B(), d, n.store_visits, n.downloads, n.signups, n.vouchers, SOURCES[source] ? source : null, String(note || '').trim().slice(0, 200) || null, userId);
   return { day: d, ...n, replaced };
 }
 
 export function remove(day) {
-  return run('DELETE FROM daily_downloads WHERE day = ?', String(day)).changes > 0;
+  return run('DELETE FROM daily_downloads WHERE day = ? AND brand_id = ?', String(day), B()).changes > 0;
 }
 
 // The days typed so far, newest first, with who typed them.
-export const get = day => one('SELECT * FROM daily_downloads WHERE day = ?', String(day || '')) || null;
+export const get = day => one('SELECT * FROM daily_downloads WHERE day = ? AND brand_id = ?', String(day || ''), B()) || null;
 export const list = (n = 62) => all(`SELECT d.*, u.name AS entered_by_name FROM daily_downloads d LEFT JOIN users u ON u.id = d.entered_by
-  ORDER BY d.day DESC LIMIT ?`, n);
+  WHERE d.brand_id = ? ORDER BY d.day DESC LIMIT ?`, B(), n);
 
 // Where the month stands. `left` is what is still missing to the target; `daysLeft` counts today until today's
 // downloads are typed, then starts tomorrow; `perDay` is what each of those days needs. `missing` are the past days of
@@ -63,7 +66,7 @@ export const list = (n = 62) => all(`SELECT d.*, u.name AS entered_by_name FROM 
 // the average of the days typed (null before the first day).
 export function summary({ now = new Date(), goal = GOAL } = {}) {
   const t = today(now);
-  const rows = all('SELECT * FROM daily_downloads WHERE day BETWEEN ? AND ? ORDER BY day', goal.from, goal.until);
+  const rows = all('SELECT * FROM daily_downloads WHERE brand_id = ? AND day BETWEEN ? AND ? ORDER BY day', B(), goal.from, goal.until);
   const sum = k => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
   const total = sum('downloads');
   const left = Math.max(0, goal.target - total);

@@ -2,6 +2,7 @@
 // (PLAN-CONTURI, 8 Oct 2026). Sending is free and needs no save: no Claude call, no production, the shared password is
 // enough. The clips wait on /footage and on Home until a piece is made from one or it is set aside; nothing is cut or
 // deleted. The Shortcut sends one clip per request with the person's token; clips sent close together are one send.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -108,7 +109,7 @@ test('Home: Dumitru\'s next step is to edit them, for no account named in advanc
   assert.equal(next.attentionKind('footage'), 'Footage');
   assert.deepEqual(next.flowNext(f, true), { label: 'Edit the footage · 3 clips', why: 'From Alina. Make a piece from each, or download them.', href: '/footage#waiting', button: 'Edit' });
   assert.doesNotMatch(next.flowNext(f, false).label, /Edit the footage|attention/);
-  const home = await (await get('/')).text();
+  const home = await (await get('/now')).text();
   assert.match(home, /Edit the footage · 3 clips/);
   assert.match(home, /<b class="fb-clip" title="Edit the footage">Edit the footage<\/b>[\s\S]*?3 clips from Alina\.[\s\S]*?<a class="button" href="\/footage#send-[0-9a-f]+">Edit<\/a>/, 'a row on Now, with its one action');
 });

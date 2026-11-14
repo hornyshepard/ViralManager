@@ -3,6 +3,7 @@
 // variant_note, added here as that step adds them) and an unfinished upload. The winning-ads library is a small fixture
 // with made-up brands, never real Spyglass data. Claude runs in demo mode, and in real mode with fake answers where the
 // prompt is read. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -91,17 +92,17 @@ const ANALYSIS = {
       why: 'BOFU on the same mechanism', funnel: 'BOFU', use: 'ad', route: 'own footage', anchor: 'the swipe', anchor_words: 'one swipe' },
   ],
 };
-const itemId = Number(run(`INSERT INTO radar_items (url, platform, author_name, title, why, territory, signal, analysis, analysis_status, pack, status)
-  VALUES ('https://www.tiktok.com/@walker/video/111', 'tiktok', 'Walker', 'me after one hate comment', 'the calm flex is us when dinner is decided', 'Indecision: what do we eat?',
+const itemId = Number(run(`INSERT INTO radar_items (brand_id, url, platform, author_name, title, why, territory, signal, analysis, analysis_status, pack, status)
+  VALUES (1, 'https://www.tiktok.com/@walker/video/111', 'tiktok', 'Walker', 'me after one hate comment', 'the calm flex is us when dinner is decided', 'Indecision: what do we eat?',
   'save', ?, 'done', ?, 'analyzed')`, JSON.stringify(ANALYSIS), JSON.stringify({ duration: 7.2, cuts: 1, sheets: { hook: 'sheet.jpg', stamps: [0.3] } })).lastInsertRowid);
-const studyId = Number(run(`INSERT INTO radar_items (url, why, signal, analysis, analysis_status) VALUES ('https://www.tiktok.com/@study/video/222', 'study', 'study', ?, 'done')`,
+const studyId = Number(run(`INSERT INTO radar_items (brand_id, url, why, signal, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@study/video/222', 'study', 'study', ?, 'done')`,
   JSON.stringify({ format_name: 'Studied format', adaptations: [{ title: 'x', hook: 'y', beats: 'z', why: 'w' }] })).lastInsertRowid);
-const emptyId = Number(run(`INSERT INTO radar_items (url, why) VALUES ('https://www.tiktok.com/@empty/video/333', 'nothing yet')`).lastInsertRowid);
+const emptyId = Number(run(`INSERT INTO radar_items (brand_id, url, why) VALUES (1, 'https://www.tiktok.com/@empty/video/333', 'nothing yet')`).lastInsertRowid);
 
 const qa = status => JSON.stringify({ videos: { 'v.mp4': { label: 'Video 9:16', status, checks: [] } } });
 const prod = (cols) => {
   const keys = Object.keys(cols);
-  return Number(run(`INSERT INTO productions (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, ...Object.values(cols)).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (brand_id, ${keys.join(', ')}) VALUES (1, ${keys.map(() => '?').join(', ')})`, ...Object.values(cols)).lastInsertRowid);
 };
 const P1 = prod({ kind: 'generate', radar_item_id: itemId, adaptation: 0, title: 'Two-Second Main Character', status: 'done', script_status: 'done', duration: 10,
   script: JSON.stringify({ hook: 'me after one swipe picked dinner', caption: 'one swipe. done.', cta: 'Stop scrolling. Just eat.' }), cost_usd: 1.18,
@@ -323,12 +324,12 @@ test('the unit page shows the original, the adaptations and every piece, with th
   assert.match(text, /TikTok sound: original sound/);
   assert.match(text, /\$1\.18/);
   assert.match(text, /Made: <a href="#piece-\d+">/, 'an adaptation links to its pieces');
-  assert.match(text, /<a class="nav-link on" href="\/units"[^>]*>[\s\S]*?<span>Studio<\/span>/, 'the nav entry (Studio, ex Ideas)');
+  assert.match(text, /<a class="lockup" href="\/studio">vetto<span>Studio<\/span><\/a>/, 'the space (Studio, ex Ideas)');
   assert.match(text, /Winning-ads library: 7 examples from Spyglass \(test fixture\)/);
   // The Radar save links to its unit; the list shows the saves with something in them.
   assert.ok((await get(`/radar/${itemId}`)).text.includes(`href="/units/${itemId}"`));
   // The list (Ideas, routes/ideas.js): one state chip per save, the counts are on its page.
-  const list = (await get('/units')).text;
+  const list = (await get('/ideas')).text;
   assert.ok(list.includes(`href="/ideas/${itemId}"`));
   assert.match(list, new RegExp(`href="/ideas/${itemId}">[\\s\\S]*?<span class="pill ok">\\d+ ready</span>`));
   assert.ok(!list.includes(`href="/ideas/${studyId}"`) && !list.includes(`href="/ideas/${emptyId}"`), 'no study without pieces, no empty save');
@@ -435,7 +436,7 @@ test('a missing library says so, and the ads are written without it', async () =
 });
 
 test('every unit page needs a login', async () => {
-  for (const u of ['/units', `/units/${itemId}`, `/units/${itemId}?view=showcase`]) {
+  for (const u of [`/units/${itemId}`, `/units/${itemId}?view=showcase`]) {
     const r = await get(u, false);
     assert.equal(r.status, 302, u);
     assert.match(r.location, /^\/login/);

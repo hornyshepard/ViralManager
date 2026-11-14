@@ -2,6 +2,7 @@
 // link, account, day, hook and format; each post's five numbers are typed once it is about 24 h old (the due ones first);
 // the app's downloads and vouchers used go with them. Then the numbers reach what reads them: the prompts' team choices
 // and learnings, the Brand brain, and Now's next step. TikTok is not connected: no network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -46,7 +47,7 @@ before(() => {
   hongry = social.add({ name: 'Hongry Royalty', handle: 'hongryroyalty', daily_target: '2' });
   fred = social.add({ name: 'Fred May', handle: 'plsfeedmefirst' });
   insta = social.add({ name: 'Alina', platform: 'instagram', handle: 'alina.eats' });
-  save = Number(run(`INSERT INTO radar_items (url, author_name, analysis_status) VALUES ('https://www.tiktok.com/@someone/video/1', 'someone', 'done')`).lastInsertRowid);
+  save = Number(run(`INSERT INTO radar_items (brand_id, url, author_name, analysis_status) VALUES (1, 'https://www.tiktok.com/@someone/video/1', 'someone', 'done')`).lastInsertRowid);
 });
 
 test('a TikTok post made outside Vetto: the account and the time come from its link; the hook, format and save stay with it', async () => {
@@ -88,7 +89,7 @@ test('an Instagram post: the account and the day are picked; what cannot be righ
 });
 
 test('a post of a Vetto piece is marked as posted the usual way, with its format and its time', async () => {
-  const piece = Number(run(`INSERT INTO productions (kind, status, title, outputs) VALUES ('static', 'done', 'lunch static', ?)`,
+  const piece = Number(run(`INSERT INTO productions (brand_id, kind, status, title, outputs) VALUES (1, 'static', 'done', 'lunch static', ?)`,
     JSON.stringify([{ kind: 'image', file: 'x.jpg', mime: 'image/jpeg', ratio: '9:16' }])).lastInsertRowid);
   assert.ok(log.pieces().some(p => p.id === piece), 'the finished pieces with no post are offered');
   const r = await log.addPost({ url: tiktokLink('plsfeedmefirst', 20).replace('/video/', '/photo/'), piece: String(piece), format: 'static meme' });
@@ -199,7 +200,7 @@ test('Now: the posts due at about 24 h are the next step, and the evening row do
   const f = await next.contentFlow();
   assert.deepEqual(f.numbersDue.map(x => x.id), [r.productionId]);
   assert.deepEqual(next.flowNext(f), { label: 'Type the numbers of 1 post', why: 'They are about 24 h old. Views, likes, comments, shares and saves, from each app: about 2 minutes.', href: '/to-post/tonight', button: 'Add numbers' });
-  const home = await get('/');
+  const home = await get('/now');
   assert.match(home, /<h2 id="h-next">Type the numbers of 1 post<\/h2>/);
   assert.match(home, /<a class="button primary" href="\/to-post\/tonight">Add numbers<\/a>/);
   assert.doesNotMatch(home, /<b class="fb-clip" title="Tonight's numbers">/, 'one way to the same page');

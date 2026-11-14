@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import { one, all, run, tx, snapshotBrand, brandVersion, strengthOf } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { modes, ROOT } from '../lib/config.js';
 import { html, raw, page, pageHead, flash, tabs, BRAND_TABS } from '../lib/html.js';
 import * as book from '../lib/brandbook.js';
@@ -26,6 +27,7 @@ import * as precedents from '../lib/precedents.js';
 import * as view from '../lib/brandview.js';
 import * as audience from '../lib/audience.js';
 import * as tests from '../lib/methodtests.js';
+import * as taste from '../lib/taste.js';
 import { endClipCard, endClipRoutes } from './end-clip.js';
 
 export const brand = Router();
@@ -43,7 +45,7 @@ const groupParam = g => (view.GROUP_IDS.includes(String(g)) ? String(g) : '');
 // why: the taste row of a no (lib/taste.js), so the page asks "Why? (optional)".
 const back = (res, msg, { bad = false, g = '', at = '', why = null } = {}) =>
   res.redirect(`/brand?${g ? `g=${g}&` : ''}${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}${why ? `&why=${Number(why)}` : ''}${at}`);
-const groupOfRule = id => { const r = id ? one('SELECT section, rule FROM brand_rules WHERE id = ?', Number(id)) : null; return r ? view.place(r.section, r.rule).group : ''; };
+const groupOfRule = id => { const r = id ? one('SELECT section, rule FROM brand_rules WHERE id = ? AND brand_id = ?', Number(id), B()) : null; return r ? view.place(r.section, r.rule).group : ''; };
 // The page's own look and its small script (group switching, the strength menus, the "i" notes). Versioned per start.
 // To move into style.css with the visual system (vetto-design): the tint, the "i", the pill.
 // The version follows the files, so a browser that keeps them (?v= is cached for good) picks up an edit at once.
@@ -214,7 +216,8 @@ function showsGroup(o, admin) {
         </div></details>
       ${pieceStrength(x.top, admin)}</li>`)}</ol>`
     : html`<p class="muted">Nothing yet. It fills in as pieces are finished and posted.</p>`}
-    ${learningCard(admin)}`;
+    ${learningCard(admin)}
+    ${vetoCard(admin)}`;
 }
 
 // ---------------------------------------------------------------- the method's tests
@@ -275,8 +278,40 @@ function learningCard(admin) {
   </section>`;
 }
 
+// ---------------------------------------------------------------- what you vetoed
+// Every no with a why (lib/taste.js), stacked by its reason, the tallest first. From 3 nos for one reason, Vetto offers
+// what it would learn: a proposal only. Dumitru's rule (2 Nov 2026): a no to X means Vetto never does X; it may propose
+// X once more at most; it never applies a rule by itself. His yes makes it a precedent under "Where we stop", as an
+// experiment (lib/proposals.js: propose, then use, as a suggestion's Use does). One proposal per reason, ever.
+export const VETO_SOURCE = 'learned from your vetoes';
+export const VETO_MIN = 3;
+const vetoSection = s => `Red line: ${s.reason}`.slice(0, 120);
+const vetoAsked = s => all('SELECT section FROM brand_proposals WHERE brand_id = ? AND source = ?', B(), VETO_SOURCE).some(p => p.section.toLowerCase() === vetoSection(s).toLowerCase());
+const vetoText = s => `Vetto stops proposing what the team said no to because "${s.reason}" (${s.n} nos). It may name such a thing once more, as a question; it never makes it.`;
+function vetoCard(admin) {
+  const list = taste.stacks();
+  const top = list[0];
+  const learn = top && top.n >= VETO_MIN && !vetoAsked(top) ? top : null;
+  return html`<section class="bb-learning vt" id="vetoes">
+    <h3>What you vetoed</h3>
+    ${list.length ? html`<div class="vt-wrap">
+      <ol class="vt-stacks" aria-label="Nos by reason, the most first">${list.map((s, i) => html`<li class="vt-col${i === 0 ? ' top' : ''}">
+        <ul class="vt-stack">${s.items.map(x => html`<li class="vt-item">${x}</li>`)}</ul>
+        <b class="vt-n">${s.n}</b><span class="vt-why">${s.reason}</span></li>`)}</ol>
+      ${learn ? html`<aside class="vt-learn" aria-labelledby="vt-learn-h">
+        <p class="vt-kicker" id="vt-learn-h">Learned · from the tallest stack</p>
+        <p>${vetoText(learn)}</p>
+        <p class="small muted">Like: ${learn.items.join(' · ')}</p>
+        ${admin ? html`<form method="post" action="/brand/vetoes/learn"><input type="hidden" name="reason" value="${learn.key}">
+          <button>Yes, learn it</button><span class="small muted">A precedent under Where we stop, as an experiment. Nothing changes without this yes.</span></form>`
+        : html`<p class="small muted">A proposal: say yes in the Brand brain.</p>`}
+      </aside>` : ''}
+    </div>` : html`<p class="muted small">Nothing vetoed yet. Every no you give, with a why, lands here.</p>`}
+  </section>`;
+}
+
 // The suggestions in the order of the page: by group, then by entry; a new precedent by the group its name goes to.
-function reviewOrder(list, rules = all('SELECT * FROM brand_rules ORDER BY position').map(r => ({ ...r, place: view.place(r.section, r.rule) }))) {
+function reviewOrder(list, rules = all('SELECT * FROM brand_rules WHERE brand_id = ? ORDER BY position', B()).map(r => ({ ...r, place: view.place(r.section, r.rule) }))) {
   const byId = new Map(rules.map(r => [r.id, r]));
   const key = p => { const r = byId.get(p.rule_id); const pl = r ? r.place : view.place(p.section, p.text); return [view.GROUP_IDS.indexOf(pl.group), pl.rank, r ? r.position : 1e9, p.id]; };
   const cmp = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
@@ -295,7 +330,7 @@ function afterDecided(res, msg, ruleId, decided = null, before = [], why = null)
 // ---------------------------------------------------------------- the page
 brand.get('/brand', requireUser, (req, res) => {
   const admin = req.user.role === 'admin';
-  const rules = all('SELECT * FROM brand_rules ORDER BY position').map(r => ({ ...r, place: view.place(r.section, r.rule) }));
+  const rules = all('SELECT * FROM brand_rules WHERE brand_id = ? ORDER BY position', B()).map(r => ({ ...r, place: view.place(r.section, r.rule) }));
   const open = proposals.pendingByRule();
   const o = precedents.overview();
   const t = tests.list();
@@ -337,7 +372,7 @@ brand.get('/brand', requireUser, (req, res) => {
     ${assets()}
     ${tabs(BRAND_TABS, req.path)}
     ${flash(req)}
-    ${pageHead({ title: 'Brand brain', pill: info('What is the brand brain?', `${LEAD} Every save keeps a version (now ${v}); an empty entry stays out of the AI.${admin ? '' : ' Dumitru edits this page.'}`),
+    ${pageHead({ title: 'Core', pill: info('What is the brand brain?', `${LEAD} Every save keeps a version (now ${v}); an empty entry stays out of the AI.${admin ? '' : ' Dumitru edits this page.'}`),
       actions: html`<a class="button" href="/brand/book">Brand book</a>` })}
     ${waitFor ? html`<p class="bb-wait"><span class="dot" aria-hidden="true"></span>${waitFor} suggestion${waitFor === 1 ? '' : 's'} wait${waitFor === 1 ? 's' : ''} for Dumitru.</p>` : ''}
     ${pending.length && g !== 'review' ? html`<div class="bb-review"><p><b>${pending.length} suggestion${pending.length === 1 ? '' : 's'}</b></p><a class="button primary" href="/brand?g=review">Review</a></div>` : ''}
@@ -371,24 +406,24 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
   if (long) return back(res, `A summary has ${proposals.SUMMARY_MAX} words or fewer.`, { bad: true, g: groupOfRule(long[0].slice(8)), at: `#rule-${long[0].slice(8)}` });
   let added = null;
   tx(() => {
-    for (const r of all('SELECT id FROM brand_rules')) {
+    for (const r of all('SELECT id FROM brand_rules WHERE brand_id = ?', B())) {
       if (b[`section_${r.id}`] === undefined) continue;
-      run('UPDATE brand_rules SET section = ?, rule = ?, yes_example = ?, no_example = ?, status = ? WHERE id = ?',
+      run('UPDATE brand_rules SET section = ?, rule = ?, yes_example = ?, no_example = ?, status = ? WHERE id = ? AND brand_id = ?',
         String(b[`section_${r.id}`]).slice(0, 120), String(b[`rule_${r.id}`] || '').slice(0, 2000),
         String(b[`yes_${r.id}`] || '').slice(0, 2000), String(b[`no_${r.id}`] || '').slice(0, 2000),
-        STATUSES.includes(b[`status_${r.id}`]) ? b[`status_${r.id}`] : 'to fill', r.id);
+        STATUSES.includes(b[`status_${r.id}`]) ? b[`status_${r.id}`] : 'to fill', r.id, B());
       if (b[`summary_${r.id}`] !== undefined) proposals.setSummary(r.id, b[`summary_${r.id}`]);
       saved.push(r.id);
     }
     // The strengths of the pieces' precedents, set by this person.
     for (const [k, s] of Object.entries(b)) {
       const m = /^pstrength_(\d+)$/.exec(k);
-      if (m && precedents.STRENGTH_LABELS[s] && one('SELECT id FROM precedents WHERE id = ?', Number(m[1]))) precedents.setStrength(m[1], s, req.user.id);
+      if (m && precedents.STRENGTH_LABELS[s] && one('SELECT id FROM precedents WHERE id = ? AND brand_id = ?', Number(m[1]), B())) precedents.setStrength(m[1], s, req.user.id);
     }
     if (b.new_section?.trim()) {
-      const pos = one('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM brand_rules').p;
+      const pos = one('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM brand_rules WHERE brand_id = ?', B()).p;
       // From a suggestion it is an experiment, as Use makes it; a new one of a person's own starts open.
-      added = Number(run('INSERT INTO brand_rules (position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?)', pos,
+      added = Number(run('INSERT INTO brand_rules (brand_id, position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?, ?)', B(), pos,
         b.new_section.trim().slice(0, 120), String(b.new_rule || '').slice(0, 2000), String(b.new_yes || '').slice(0, 2000),
         String(b.new_no || '').slice(0, 2000), b.from_proposal ? 'to confirm' : 'to fill').lastInsertRowid);
     }
@@ -405,12 +440,12 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
 
 // One entry's strength, from its menu on the page.
 brand.post('/brand/rules/:id/strength', requireUser, requireAdmin, (req, res, next) => {
-  const r = /^\d+$/.test(req.params.id) ? one('SELECT * FROM brand_rules WHERE id = ?', Number(req.params.id)) : null;
+  const r = /^\d+$/.test(req.params.id) ? one('SELECT * FROM brand_rules WHERE id = ? AND brand_id = ?', Number(req.params.id), B()) : null;
   if (!r) return next();
   const g = view.place(r.section, r.rule).group;
   if (!STATUSES.includes(req.body.status)) return back(res, 'Choose a strength.', { bad: true, g, at: `#rule-${r.id}` });
   if (req.body.status === r.status) return back(res, 'Saved.', { g, at: `#rule-${r.id}` });
-  run('UPDATE brand_rules SET status = ? WHERE id = ?', req.body.status, r.id);
+  run('UPDATE brand_rules SET status = ? WHERE id = ? AND brand_id = ?', req.body.status, r.id, B());
   back(res, `${view.place(r.section, r.rule).name}: ${strengthLabel(req.body.status)}. Saved as version ${snapshotBrand(req.user.id)}`, { g, at: `#rule-${r.id}` });
 });
 
@@ -439,6 +474,20 @@ brand.post('/brand/suggest', requireUser, requireAdmin, (req, res) => {
     proposals.startSuggest(req.user.id);
     back(res, 'Claude is reading your choices. The suggestions appear under their precedents.', { g: 'shows', at: '#learning' });
   } catch (e) { back(res, e.message, { bad: true, g: 'shows', at: '#learning' }); }
+});
+
+// "Yes, learn it": the tallest stack's proposal, with Dumitru's yes. Checked again here, so it is made once.
+brand.post('/brand/vetoes/learn', requireUser, requireAdmin, (req, res) => {
+  const at = { g: 'shows', at: '#vetoes' };
+  try {
+    const s = taste.stacks().find(x => x.key === String(req.body.reason ?? '').trim().toLowerCase());
+    if (!s || s.n < VETO_MIN) throw new Error(`Vetto learns from ${VETO_MIN} nos with the same why.`);
+    if (vetoAsked(s)) throw new Error('Vetto already proposed this one.');
+    const id = proposals.propose({ section: vetoSection(s), text: vetoText(s), no: s.items.join(' · '),
+      why: `${s.n} nos with the why "${s.reason}".`, evidence: s.items.join('; '), source: VETO_SOURCE });
+    const r = proposals.use(id, req.user.id);
+    back(res, `Learned. It is under Where we stop as an experiment (version ${r.version}).`, at);
+  } catch (e) { back(res, e.message, { bad: true, ...at }); }
 });
 
 // A test's result, from its card: what we tried, on which pieces, how it came out, and the strength this person sets.

@@ -1,0 +1,61 @@
+/* Lens pages in round 16 (2 Nov 2026): /radar (Saves) and /library (Ads library), after the approved drawings
+   creative/brand-book/round16/pages/lens-radar.js and lens-library.js. The page is a column of titled sections, in the
+   order Lens's question asks (look first, then all of them, then what to do, then bring more in, then next door).
+   Warm paper, white cards at 16 px, thumbnails at 8 px, pills, Koh Santepheap for titles and numbers, the Lens ramp
+   only where it carries meaning, indigo for the chosen state, no black accent, no coloured glow, small words in ink.
+   Only tokens of theme.css; every rule is scoped under .r16-lens so the rest of the app is untouched. */
+
+.r16-lens { display: flex; flex-direction: column; gap: var(--g8); margin-top: var(--g3); }
+.r16-sec { display: flex; flex-direction: column; gap: var(--g2); min-width: 0; }
+.r16-sec > header { display: flex; align-items: baseline; gap: var(--g2); flex-wrap: wrap; padding-bottom: var(--g1); border-bottom: 1px solid var(--line); }
+.r16-sec > header h2 { margin: 0; font: var(--t-40); letter-spacing: var(--tracking-tight); color: var(--ink); }
+.r16-sec > header p { margin: 0; font: var(--t-14); color: var(--muted); }
+.r16-sec > header .r16-n { font: var(--t-28); color: var(--space-lens-3); font-variant-numeric: tabular-nums; }
+
+/* the lead block's first action: Save a video and Download a video (decision of 2 Nov) */
+.r16-lead { display: flex; align-items: center; gap: var(--g2); flex-wrap: wrap; padding: var(--g2) var(--g3); border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); }
+.r16-lead .r16-cost { font: var(--t-14); color: var(--ink); }
+.r16-lead .r16-cost span { color: var(--muted); }
+
+/* buttons inside these pages: pills; the main one keeps the app's Spectrum button, never black */
+.r16-lens .button, .r16-lens button.primary, .r16-lens .button.primary { border-radius: var(--r-pill); }
+
+/* cards: white, 16 px, a hairline ring, no glow */
+.r16-lens .card, .r16-lens .lens-block, .r16-lens .r-card { background: var(--surface); border-radius: var(--r); box-shadow: var(--card-ring); }
+.r16-lens .lens-row { margin-bottom: 0; }
+.r16-lens .lens-block > header h2 { font: var(--t-28); }
+.r16-lens .lf-pick-in b { font: var(--t-28); }
+
+/* the saves: 9:16 thumbs at 8 px, pills, chips with an indigo chosen state */
+.r16-lens .r-grid { margin-bottom: 0; }
+.r16-lens .r-thumb { border-radius: var(--r-sm); }
+.r16-lens .r-who b { color: var(--ink); }
+.r16-lens .r-meta, .r16-lens .r-format { color: var(--ink); }
+.r16-lens .chips { margin: 0; }
+.r16-lens .chips a { color: var(--ink); background: var(--surface); box-shadow: var(--ring-inset); }
+.r16-lens .chips a.on { background: var(--selected); color: var(--on-ink); box-shadow: none; }
+
+/* bring more in: the form beside the Shortcut */
+.r16-pair { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--g2); align-items: start; }
+.r16-pair > .card { margin: 0; }
+.r16-pair h3 { margin: 0 0 var(--g1); font: var(--t-28); }
+.r16-pair ol { margin: 0 0 var(--g2); padding-left: var(--g3); font: var(--t-14); color: var(--ink); }
+.r16-pair ol li + li { margin-top: var(--g1); }
+
+/* next door: one row of links, a number in the display serif */
+.r16-doors { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--g2); }
+.r16-doors a { display: flex; flex-direction: column; gap: var(--g1); padding: var(--g2) var(--g3); border-radius: var(--r); background: var(--surface); box-shadow: var(--card-ring); color: var(--ink); text-decoration: none; }
+.r16-doors a b { font: var(--t-16); font-weight: 500; }
+.r16-doors a small { font: var(--t-12); color: var(--muted); }
+@media (hover: hover) and (pointer: fine) { .r16-doors a:hover { box-shadow: var(--ring-inset-strong); } }
+.r16-doors a:active { box-shadow: var(--ring-inset-strong); }
+
+/* the Ads library: the same cards; the sticky section bar as pills */
+.r16-lens .ex-grid { margin: 0; }
+.r16-lens .seg a { border-radius: var(--r-pill); }
+.r16-lens .lib-examples, .r16-lens #patterns { margin: 0; }
+
+@media (max-width: 767px) {
+  .r16-pair { grid-template-columns: minmax(0, 1fr); }
+  .r16-sec > header h2 { font: var(--t-28); }
+}

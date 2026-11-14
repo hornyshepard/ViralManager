@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "FeedMe video productions with Hypit (system/INTEGRATION-PLAN.md, stages 2-4)",
+  "description": "FeedMe video productions with Hypit",
   "dependencies": {
     "@feedme/provider-cloudflare": "file:packages/provider-cloudflare"
   }

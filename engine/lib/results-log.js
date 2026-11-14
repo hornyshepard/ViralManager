@@ -12,6 +12,7 @@
 // From there the numbers reach what reads them: the prompts' team choices and the Brand brain (lib/decisions.js), the
 // precedents' evidence, and Now's next step (lib/next.js, due). Nothing here calls TikTok, Instagram or Claude.
 import { one, all, run, tx, today } from './db.js';
+import { B } from './brand-context.js';
 import * as posted from './posted.js';
 import * as social from './social-accounts.js';
 import * as tiktok from './tiktok.js';
@@ -53,17 +54,17 @@ export const due = ({ now = Date.now() } = {}) => posts({ now }).filter(x => x.s
 // ---------------------------------------------------------------- adding a post
 // The content formats typed before, the most used first: the field's suggestions.
 export const formats = () => all(`SELECT p.value FROM precedents p LEFT JOIN precedent_evidence e ON e.precedent_id = p.id
-  WHERE p.kind = ? GROUP BY p.id ORDER BY COUNT(e.id) DESC, p.value LIMIT 30`, FORMAT_KIND).map(r => r.value);
+  WHERE p.brand_id = ? AND p.kind = ? GROUP BY p.id ORDER BY COUNT(e.id) DESC, p.value LIMIT 30`, B(), FORMAT_KIND).map(r => r.value);
 // A format as typed, written the way it was written before when it is the same word ("Skit" is "skit").
 function formatOf(v) {
   const f = clean(v, 60);
-  return f ? one('SELECT value FROM precedents WHERE kind = ? AND lower(value) = lower(?)', FORMAT_KIND, f)?.value || f : '';
+  return f ? one('SELECT value FROM precedents WHERE brand_id = ? AND kind = ? AND lower(value) = lower(?)', B(), FORMAT_KIND, f)?.value || f : '';
 }
 // The pieces a post can be: the finished ones with no post yet (posted.toPost), newest first.
 export const pieces = (n = 30) => posted.toPost().map(x => x.p).sort((a, b) => b.id - a.id).slice(0, n);
 // The saves a post can come from: the newest on the Radar.
-export const saves = (n = 30) => all(`SELECT id, author_name, title FROM radar_items WHERE status != 'archived' AND signal != 'study'
-  ORDER BY id DESC LIMIT ?`, n);
+export const saves = (n = 30) => all(`SELECT id, author_name, title FROM radar_items WHERE brand_id = ? AND status != 'archived' AND signal != 'study'
+  ORDER BY id DESC LIMIT ?`, B(), n);
 
 // When it was posted, as SQLite keeps it: a TikTok link carries the time; else the day picked (today: now; an earlier
 // day: its noon, on the laptop's calendar).
@@ -79,8 +80,8 @@ function postedAt(platform, postId, day, now) {
 }
 
 // The piece a post already is in Vetto (a post kept by hand, or a TikTok video linked to its piece): its id, or null.
-export const pieceOfPost = (platform, postId) => (one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? ORDER BY id LIMIT 1', platform, postId)
-  || (platform === 'tiktok' ? one('SELECT id AS production_id FROM productions WHERE tiktok_video_id = ? ORDER BY id LIMIT 1', postId) : null))?.production_id ?? null;
+export const pieceOfPost = (platform, postId) => (one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND brand_id = ? ORDER BY id LIMIT 1', platform, postId, B())
+  || (platform === 'tiktok' ? one('SELECT id AS production_id FROM productions WHERE tiktok_video_id = ? AND brand_id = ? ORDER BY id LIMIT 1', postId, B()) : null))?.production_id ?? null;
 
 // ADD a post from the daily log. `body`: { url, account, day, hook, format, piece, save }. With `piece`, the post is that
 // Vetto piece's (posted.markPosted: a TikTok video on an account connected through the API is linked, so its numbers are
@@ -94,9 +95,9 @@ export async function addPost(body = {}, { userId = null, follow, now = new Date
   const pieceId = Number(body.piece) || null;
   if (pieceId) {
     const r = await posted.markPosted(pieceId, url, { userId, follow, accountId });
-    const m = one('SELECT * FROM manual_posts WHERE production_id = ? AND platform = ? ORDER BY id DESC LIMIT 1', pieceId, r.platform);
+    const m = one('SELECT * FROM manual_posts WHERE production_id = ? AND platform = ? AND brand_id = ? ORDER BY id DESC LIMIT 1', pieceId, r.platform, B());
     const at = m ? postedAt(r.platform, m.post_id, body.day, now) : null;
-    if (m) run('UPDATE manual_posts SET posted_at = ? WHERE id = ?', at, m.id);
+    if (m) run('UPDATE manual_posts SET posted_at = ? WHERE id = ? AND brand_id = ?', at, m.id, B());
     if (format) precedents.record({ kind: FORMAT_KIND, value: format, piece: pieceId, userId });
     return { productionId: pieceId, platform: r.platform, account: r.account, note: r.note, postedAt: at, outside: false };
   }
@@ -106,18 +107,18 @@ export async function addPost(body = {}, { userId = null, follow, now = new Date
   const { account, note } = social.forPost({ chosen: accountId, url: where, platform });
   const at = postedAt(platform, post.id, body.day, now);
   const saveId = Number(body.save) || null;
-  if (saveId && !one('SELECT id FROM radar_items WHERE id = ?', saveId)) throw new Error('That save is not on the Radar any more.');
+  if (saveId && !one('SELECT id FROM radar_items WHERE id = ? AND brand_id = ?', saveId, B())) throw new Error('That save is not on the Radar any more.');
   const hook = clean(body.hook, 150);
   const photo = /\/photo\//i.test(post.url || '') || (platform === 'instagram' && /\/p\//i.test(post.url || ''));
   const title = hook || `${account?.name || posted.PLATFORMS[platform]}, ${dayLabel(at)}`;
   return tx(() => {
     // The hook is the piece's first words (about 3 s), so its length counts with the other pieces' (precedents' voice).
-    const pid = Number(run(`INSERT INTO productions (kind, title, overlay, upload_kind, upload_source, status, account_id, radar_item_id,
-        created_by, created_at, finished_at) VALUES ('upload', ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?)`,
-    title, JSON.stringify({ beats: hook ? [{ start: 0, end: 3, text: hook }] : [], caption: '' }), photo ? 'photo' : 'video', OUTSIDE,
+    const pid = Number(run(`INSERT INTO productions (brand_id, kind, title, overlay, upload_kind, upload_source, status, account_id, radar_item_id,
+        created_by, created_at, finished_at) VALUES (?, 'upload', ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?)`,
+    B(), title, JSON.stringify({ beats: hook ? [{ start: 0, end: 3, text: hook }] : [], caption: '' }), photo ? 'photo' : 'video', OUTSIDE,
     account?.id ?? null, saveId, userId, at, at).lastInsertRowid);
-    run('INSERT INTO manual_posts (production_id, platform, post_id, url, posted_by, posted_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      pid, platform, post.id, post.url, userId, at, account?.id ?? null);
+    run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, posted_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      B(), pid, platform, post.id, post.url, userId, at, account?.id ?? null);
     if (format) precedents.record({ kind: FORMAT_KIND, value: format, piece: pid, userId });
     return { productionId: pid, platform, account, note, postedAt: at, outside: true };
   });

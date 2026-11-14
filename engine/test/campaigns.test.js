@@ -3,6 +3,7 @@
 // proposed on a click (demo mode: free), edited and approved, each citing the ADC notes it used; the gates' nos, a killed
 // route and a skipped channel go to the taste log; Make it hands the campaign's words to the producers; the drop needs
 // the code from the FeedMe app. The last test simulates Claude for one step: its cost and its notes are kept.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -56,7 +57,7 @@ test('a campaign starts only from a post the team says worked; a pasted post and
   const page = await get('/campaigns');
   assert.match(page, /No campaign yet\./);
   assert.match(page, /<a class="button primary" href="\/campaigns\/new">New campaign<\/a>/, 'one primary: New campaign');
-  assert.match(page, /<a href="\/campaigns" aria-current="page">Campaigns<\/a>/, 'a page of Posting, with its tabs');
+  assert.match(page, /<a href="\/campaigns" class="on" aria-current="page">Campaigns<\/a>/, 'a page of Posting, with its tabs');
 
   link = tiktokLink('hongryroyalty', 40);
   const form = { piece: 'link', url: link, hook: 'nobody picks dinner in this flat', format: 'POV', views: '12,400', likes: '900', comments: '40', shares: '210', saves: '80',
@@ -254,7 +255,7 @@ test('Claude writes a step from the room and its notes; the step keeps its cost,
   process.env.ENGINE_KB_PICK = 'campaign';
   try {
     const c2 = await campaigns.start({ piece: String(piece), worked: '1' }, { userId: 2 });
-    for (const s of ['proof', 'objective']) { run(`INSERT INTO campaign_steps (campaign_id, step, status, data, approved_by) VALUES (?, ?, 'approved', '{}', 2)`, c2, s); }
+    for (const s of ['proof', 'objective']) { run(`INSERT INTO campaign_steps (brand_id, campaign_id, step, status, data, approved_by) VALUES (1, ?, ?, 'approved', '{}', 2)`, c2, s); }
     assert.deepEqual(campaigns.estimate('insight'), { low: 0.06 + 0.03, high: 0.06 + 0.27 });
     assert.match(await get(`/campaigns/${c2}`), /Propose · about \$0\.09–0\.33<\/button>/, 'the rough cost, on the button');
     await campaigns.write(campaigns.propose(c2, 'insight', { userId: 2, note: 'flatmates' }));

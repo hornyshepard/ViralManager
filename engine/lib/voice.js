@@ -16,6 +16,7 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { bin } from './videopack.js';
 import { run, json } from './db.js';
+import { B } from './brand-context.js';
 
 export const MODEL = 'inworld/tts-2';
 // Published on the model page, checked 5 Oct 2026: $0.000025 per character of text.
@@ -206,9 +207,9 @@ export async function make(p, script, { runner, project, uploadDir }) {
   const key = keyOf(p.voice_id, lines);
   const before = json(p.voice, null);
   if (before?.key === key && filesOf(before).length === lines.length && filesOf(before).every(f => fs.existsSync(path.join(uploadDir, f)))) return before;
-  run('UPDATE productions SET stage = ? WHERE id = ?', 'making the voice', p.id);
+  run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', 'making the voice', p.id, B());
   const buildId = await runner.build({ runFile: project(lines), onBuild: () => {},
-    onProgress: s => run('UPDATE productions SET stage = ? WHERE id = ?', `making the voice: ${s}`, p.id) });
+    onProgress: s => run('UPDATE productions SET stage = ? WHERE id = ? AND brand_id = ?', `making the voice: ${s}`, p.id, B()) });
   const files = lines.map((_, i) => `prod-${p.id}-voice-${i + 1}-${crypto.randomBytes(6).toString('hex')}.mp3`);
   let placed;
   try {
@@ -223,7 +224,7 @@ export async function make(p, script, { runner, project, uploadDir }) {
   }
   for (const f of filesOf(before)) fs.rmSync(path.join(uploadDir, path.basename(f)), { force: true });
   const made = { key, voice_id: p.voice_id, model: MODEL, build_id: buildId, lines: placed.map((l, i) => ({ ...l, file: files[i] })), made_at: new Date().toISOString() };
-  run('UPDATE productions SET voice = ? WHERE id = ?', JSON.stringify(made), p.id);
+  run('UPDATE productions SET voice = ? WHERE id = ? AND brand_id = ?', JSON.stringify(made), p.id, B());
   return made;
 }
 

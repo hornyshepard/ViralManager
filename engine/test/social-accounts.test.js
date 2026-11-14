@@ -2,6 +2,7 @@
 // API connection, "Mark as posted" needs the account and reads it from the link's @handle, /to-post is grouped by
 // account with its pace, and the script adds the 4 accounts with --dry-run first. TikTok runs in demo mode: nothing is
 // sent or posted, no network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,7 +44,7 @@ const video = () => {
 const make = cols => {
   const c = { kind: 'upload', upload_kind: 'video', status: 'done', duration: 1, finished_at: '2026-10-05 10:00:00', ...cols, outputs: JSON.stringify(cols.outputs || video()) };
   const keys = Object.keys(c);
-  return Number(run(`INSERT INTO productions (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, ...Object.values(c)).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (brand_id, ${keys.join(', ')}) VALUES (1, ${keys.map(() => '?').join(', ')})`, ...Object.values(c)).lastInsertRowid);
 };
 
 test('the tables: social_accounts, and an account on a piece and on a post; nothing removed', () => {
@@ -269,13 +270,13 @@ test('the Accounts page: add, change, link, archive and restore', async () => {
   let page = await get('/to-post/accounts');
   assert.match(page, /<h1[^>]*>Accounts<\/h1>/);
   assert.match(page, /<code>meme<\/code>/);
-  assert.match(page, new RegExp(`<a class="small" href="/account-plans#account-${meme}">Plan</a>`), 'each account\'s plan, one click away');
+  assert.match(page, new RegExp(`<a class="small" href="#how-${meme}">How it posts</a>`), 'each account\'s plan, one click away, on the same page');
   // Alina's plan, written on the plan page, folded under the tiles when her account is picked on Posting.
   const plans = await import('../lib/account-plans.js');
   plans.save(alina, { audience: 'Students like Alina', testing: 'Does a real person bring more trust?', per_day: '2' }, 2);
   const solo = await get(`/to-post?account=${alina}`);
   assert.match(solo, /<details class="card q-plan"><summary><b>Alina: the plan<\/b><\/summary><dl>\s*<dt>For whom<\/dt><dd>Students like Alina<\/dd><dt>What we test<\/dt><dd>Does a real person bring more trust\?<\/dd><dt>How often<\/dt><dd>2 a day<\/dd><\/dl>/);
-  assert.match(solo, new RegExp(`<a href="/account-plans#account-${alina}">Change the plan</a>`));
+  assert.match(solo, new RegExp(`<a href="/to-post/accounts#how-${alina}">Change how it posts</a>`));
   await get('/to-post?account=all');
   let r = await post('/to-post/accounts', { name: 'Test UGC', platform: 'tiktok', handle: '@ugc.test', daily_target: '1' });
   assert.match(msg(r), /Test UGC is added/);
@@ -304,13 +305,13 @@ test('the script adds the 4 test accounts by their names: --dry-run changes noth
   const other = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-social-script-'));
   const env = { ...process.env, ENGINE_DATA_DIR: other, ENGINE_HYPIT_DIR: path.join(other, 'hypit') };
   const engine = path.resolve(import.meta.dirname, '..');
-  const runScript = (...a) => execFileSync(process.execPath, ['scripts/add-test-accounts.js', ...a], { cwd: engine, env, encoding: 'utf8' });
+  const runScript = (...a) => execFileSync(process.execPath, ['scripts/add-test-accounts.js', '--brand', 'feedme', ...a], { cwd: engine, env, encoding: 'utf8' });
   try {
     // A connected FeedMe account, as on the live database (fake tokens; nothing calls TikTok).
     runScript('--dry-run');
     const sqlite = new (db.constructor)(path.join(other, 'engine.db'));
-    sqlite.prepare(`INSERT INTO tiktok_accounts (mode, open_id, display_name, access_token, refresh_token, expires_at, refresh_expires_at, scope)
-      VALUES ('real', 'oid-feedme', 'FeedMe', 'fake', 'fake', 9999999999, 9999999999, 'video.upload')`).run();
+    sqlite.prepare(`INSERT INTO tiktok_accounts (brand_id, mode, open_id, display_name, access_token, refresh_token, expires_at, refresh_expires_at, scope)
+      VALUES (1, 'real', 'oid-feedme', 'FeedMe', 'fake', 'fake', 9999999999, 9999999999, 'video.upload')`).run();
     let out = runScript('--dry-run');
     assert.match(out, /FMPT2\s+to add · ct fmpt2 · 1 a day · linked to the connected TikTok account "FeedMe"/);
     assert.match(out, /Frank May \(Real\)\s+to add · ct frank · 3 a day · posted by hand/);
@@ -328,11 +329,11 @@ test('the script adds the 4 test accounts by their names: --dry-run changes noth
     // code was changed by hand. Each is renamed in place: same id, its piece stays on it.
     const api = sqlite.prepare('SELECT id FROM tiktok_accounts').get().id;
     sqlite.prepare('DELETE FROM social_accounts').run();
-    const put = sqlite.prepare('INSERT INTO social_accounts (name, platform, ct, daily_target, provisional, position, tiktok_account_id) VALUES (?, \'tiktok\', ?, ?, ?, ?, ?)');
+    const put = sqlite.prepare('INSERT INTO social_accounts (brand_id, name, platform, ct, daily_target, provisional, position, tiktok_account_id) VALUES (1, ?, \'tiktok\', ?, ?, ?, ?, ?)');
     [['FeedMe', 'feedme', 1, null, 1, api], ['Dublura', 'dublura', 2, 1, 2, null], ['Meme', 'memes', 3, 1, 3, null], ['Alina', 'alina', 2, 1, 4, null]]
       .forEach(r => put.run(...r));
     const before = rows();
-    sqlite.prepare('INSERT INTO productions (kind, title, account_id) VALUES (\'upload\', ?, ?)').run('Dorm lunch', before[1].id);
+    sqlite.prepare('INSERT INTO productions (brand_id, kind, title, account_id) VALUES (1, \'upload\', ?, ?)').run('Dorm lunch', before[1].id);
     out = runScript('--dry-run');
     assert.match(out, /FMPT2\s+to rename from FeedMe \(#\d+\) · ct feedme → fmpt2\n/, 'already linked: the link stays');
     assert.match(out, /Fred Mey \(PS2\)\s+to rename from Dublura \(#\d+\) · ct dublura → fred/);

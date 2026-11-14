@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './config.js';
 import { one, run, tx, today } from './db.js';
+import { B } from './brand-context.js';
 import { parseCount, detect } from './platforms.js';
 import * as posted from './posted.js';
 import * as social from './social-accounts.js';
@@ -161,7 +162,7 @@ const PLATFORM_NAME = { tiktok: 'TikTok', instagram: 'Instagram' };
 // Map(key → { key, platform, handle, account, name, isNew, learnsHandle, problem }).
 function accountsFor(handles, { map = {}, names = {} } = {}) {
   const out = new Map();
-  const named = (platform, name) => one('SELECT * FROM social_accounts WHERE platform = ? AND lower(name) = lower(?) AND archived_at IS NULL', platform, name);
+  const named = (platform, name) => one('SELECT * FROM social_accounts WHERE platform = ? AND lower(name) = lower(?) AND archived_at IS NULL AND brand_id = ?', platform, name, B());
   for (const h of handles) {
     const { platform, handle } = typeof h === 'string' ? { platform: 'tiktok', handle: h } : h;
     const key = keyOf(platform, handle);
@@ -190,10 +191,10 @@ function accountsFor(handles, { map = {}, names = {} } = {}) {
 
 // The post already in Vetto for a TikTok video id or an Instagram shortcode: { productionId, accountId }, or null.
 function postInVetto(id, platform = 'tiktok') {
-  const m = one('SELECT production_id, account_id FROM manual_posts WHERE platform = ? AND post_id = ? ORDER BY id LIMIT 1', platform, id);
+  const m = one('SELECT production_id, account_id FROM manual_posts WHERE platform = ? AND post_id = ? AND brand_id = ? ORDER BY id LIMIT 1', platform, id, B());
   if (m) return { productionId: m.production_id, accountId: m.account_id };
   if (platform !== 'tiktok') return null;
-  const p = one('SELECT id, account_id FROM productions WHERE tiktok_video_id = ? ORDER BY id LIMIT 1', id);
+  const p = one('SELECT id, account_id FROM productions WHERE tiktok_video_id = ? AND brand_id = ? ORDER BY id LIMIT 1', id, B());
   return p ? { productionId: p.id, accountId: p.account_id } : null;
 }
 
@@ -252,8 +253,8 @@ export async function plan(files, { map = {}, names = {}, taken = null, now = ne
       action = 'same';
       note = `also in ${twice.where}`;
     } else if (there?.inVetto) {
-      const s = one('SELECT * FROM metric_snapshots WHERE production_id = ? AND source = ? AND taken_at = ? ORDER BY id DESC LIMIT 1',
-        there.productionId, source, r.taken.at);
+      const s = one('SELECT * FROM metric_snapshots WHERE production_id = ? AND source = ? AND taken_at = ? AND brand_id = ? ORDER BY id DESC LIMIT 1',
+        there.productionId, source, r.taken.at, B());
       action = !s ? 'numbers' : sameNumbers(s, r.numbers) ? 'same' : 'update';
       snapshotId = s?.id ?? null;
       const on = there.accountId ? social.get(there.accountId) : null;
@@ -305,23 +306,24 @@ export function apply(p, { userId = null } = {}) {
       let pid = x.productionId ?? pieces.get(x.postKey);
       if (!pid) {
         const account = accountOf(x.account);
-        pid = Number(run(`INSERT INTO productions (kind, title, duration, overlay, upload_kind, upload_source, song_kind, song_title, status,
-            account_id, created_by, created_at, finished_at) VALUES ('upload', ?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?)`,
-        titleOf(x.caption, x.handle, x.date), x.seconds, JSON.stringify({ beats: [], caption: x.caption }), x.photo ? 'photo' : 'video', OUTSIDE,
+        pid = Number(run(`INSERT INTO productions (brand_id, kind, title, duration, overlay, upload_kind, upload_source, song_kind, song_title, status,
+            account_id, created_by, created_at, finished_at) VALUES (?, 'upload', ?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?)`,
+        B(), titleOf(x.caption, x.handle, x.date), x.seconds, JSON.stringify({ beats: [], caption: x.caption }), x.photo ? 'photo' : 'video', OUTSIDE,
         x.sound ? x.platform : null, x.sound || null, account, userId, x.postedAt, x.postedAt).lastInsertRowid);
-        run('INSERT INTO manual_posts (production_id, platform, post_id, url, posted_by, posted_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
-          pid, x.platform, x.id, x.url, userId, x.postedAt, account);
+        run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, posted_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          B(), pid, x.platform, x.id, x.url, userId, x.postedAt, account);
         count.pieces++;
       }
       pieces.set(x.postKey, pid);
       const n = NUMBER_COLUMNS.map(k => x.numbers[k]);
-      const earlier = x.snapshotId ?? one('SELECT id FROM metric_snapshots WHERE production_id = ? AND source = ? AND taken_at = ?', pid, x.source, x.taken.at)?.id;
+      const earlier = x.snapshotId ?? one('SELECT id FROM metric_snapshots WHERE production_id = ? AND source = ? AND taken_at = ? AND brand_id = ?', pid, x.source, x.taken.at, B())?.id;
       if (earlier) {
-        run(`UPDATE metric_snapshots SET ${NUMBER_COLUMNS.map(k => `${k} = ?`).join(', ')} WHERE id = ?`, ...n, earlier);
+        const set = NUMBER_COLUMNS.map(k => `${k} = ?`).join(', ');
+        run(`UPDATE metric_snapshots SET ${set} WHERE id = ? AND brand_id = ?`, ...n, earlier, B());
         count.updated++;
       } else {
-        run(`INSERT INTO metric_snapshots (production_id, source, ${NUMBER_COLUMNS.join(', ')}, taken_at) VALUES (?, ?, ${NUMBER_COLUMNS.map(() => '?').join(', ')}, ?)`,
-          pid, x.source, ...n, x.taken.at);
+        run(`INSERT INTO metric_snapshots (brand_id, production_id, source, ${NUMBER_COLUMNS.join(', ')}, taken_at) VALUES (?, ?, ?, ${NUMBER_COLUMNS.map(() => '?').join(', ')}, ?)`,
+          B(), pid, x.source, ...n, x.taken.at);
         count.snapshots++;
       }
     }

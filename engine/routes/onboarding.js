@@ -1,0 +1,87 @@
+// Onboarding (lib/onboarding.js has the why and the rules): the account steps, the brand steps, the tour's state, and
+// the gate that sends a person to what they still have to do. The steps are drawn by public/onboarding.js from the
+// approved prototype (creative/brand-book/round16/start.js); nothing is saved until the last step of each part.
+//   GET  /onboarding/account   who you are · your role · what you will do      (?preview=1: an owner looks, nothing saved)
+//   GET  /onboarding/brand     logo and name · headline · niche · audience · what Vetto will start from
+//   POST /onboarding/account, /onboarding/brand   JSON, answers { next } or { error }
+//   GET  /onboarding/tour.json, PUT /onboarding/tour   the tour offered once per person and brand (public/fx/tour.js)
+// Any page with ?onboarding=account|brand opens the preview, for an owner, off the production address.
+import { Router } from 'express';
+import { html, raw, page, assetV } from '../lib/html.js';
+import { requireUser } from '../lib/auth.js';
+import * as onb from '../lib/onboarding.js';
+
+export const onboardingRouter = Router();
+
+// What is never held back: the onboarding itself, signing in and out, the files, the legal pages, the password page
+// (a shared-password login is sent there first), and anything that is not a page (JSON, pictures, the Shortcut).
+const OPEN = /^\/(onboarding|login|logout|static|legal|health|account|r16|auth|welcome)(\/|$)/;
+export function onboardingGate(req, res, next) {
+  if (req.method !== 'GET' || !req.user || !req.session?.uid || OPEN.test(req.path)) return next();
+  if (!/text\/html/.test(req.get('accept') || '')) return next();
+  const ask = req.query.onboarding;
+  if ((ask === 'account' || ask === 'brand') && onb.canPreview(req.user, req.session)) return res.redirect(`/onboarding/${ask}?preview=1`);
+  const d = onb.due(req.user, req.session);
+  if (d) return res.redirect(`/onboarding/${d}`);
+  next();
+}
+
+// the data the steps start from, in the page (</script> cannot close it: < is written as \u003c)
+const dataTag = data => raw(`<script type="application/json" id="onb-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`);
+const shell = (req, title, data) => page(req, title, html`<link rel="stylesheet" href="/static/onboarding.css?v=${assetV()}">
+<div class="onb-page">
+  <header class="onb-top"><span class="onb-lockup">vetto</span>${data.preview ? html`<span class="onb-preview">Preview · nothing you enter is saved</span>` : ''}</header>
+  <section class="onb-art" aria-label="Artwork, to come"><span>Artwork to come</span></section>
+  <div class="onb-side"><div class="onb-card" id="onb-card" aria-live="polite">
+    <noscript><h1>${title}</h1><p class="onb-line">This step needs JavaScript. Turn it on and reload the page.</p></noscript>
+  </div></div>
+</div>
+${dataTag(data)}
+<script src="/static/onboarding.js?v=${assetV()}" defer></script>`, { start: true });
+
+const isPreview = req => req.query.preview === '1' && onb.canPreview(req.user, req.session);
+const answer = (res, f) => {
+  try { res.json({ next: f() }); } catch (e) { res.status(e.status || 400).json({ error: e.message }); }
+};
+
+onboardingRouter.get('/onboarding/account', requireUser, (req, res) => {
+  const preview = isPreview(req), d = onb.due(req.user, req.session);
+  if (!preview && d !== 'account') return res.redirect(d === 'brand' ? '/onboarding/brand' : '/');
+  res.send(shell(req, 'Your account', { kind: 'account', preview, ...onb.accountState(req.user, req.session) }));
+});
+
+onboardingRouter.get('/onboarding/brand', requireUser, (req, res) => {
+  const preview = isPreview(req), d = onb.due(req.user, req.session);
+  if (!preview && d !== 'brand') return res.redirect(d === 'account' ? '/onboarding/account' : '/');
+  res.send(shell(req, 'Your brand', { kind: 'brand', preview, ...onb.brandState(req.user, req.session) }));
+});
+
+onboardingRouter.post('/onboarding/account', requireUser, (req, res) => {
+  if (req.body?.preview && onb.canPreview(req.user, req.session)) return res.json({ next: '/', preview: true });
+  if (onb.due(req.user, req.session) !== 'account') return res.status(409).json({ error: 'Your account is already set up.' });
+  answer(res, () => onb.saveAccount(req.user, req.body || {}, req.session));
+});
+
+onboardingRouter.post('/onboarding/brand', requireUser, (req, res) => {
+  if (req.body?.preview && onb.canPreview(req.user, req.session)) return res.json({ next: '/', preview: true });
+  const m = onb.membershipOf(req.user, req.session);
+  if (!m || m.role !== 'owner') return res.status(403).json({ error: 'Only the brand\'s owner sets it up.' });
+  if (m.onboarded_at) return res.status(409).json({ error: `${m.name} is already set up.` });
+  answer(res, () => onb.saveBrand(req.user, req.body || {}, req.session));
+});
+
+// the tour: offered once after an onboarding; the step a person is on stays in their browser (public/fx/tour.js)
+onboardingRouter.get('/onboarding/tour.json', requireUser, (req, res) => {
+  const m = onb.membershipOf(req.user, req.session), t = onb.tourState(req.user.id, m?.brand_id);
+  res.set('Cache-Control', 'no-store');
+  res.json({ offer: !t.offered, finished: t.finished, uid: req.user.id, bid: m?.brand_id || null, me: req.user.name, brand: m?.name || null });
+});
+
+onboardingRouter.put('/onboarding/tour', requireUser, (req, res) => {
+  const m = onb.membershipOf(req.user, req.session);
+  if (!m) return res.status(409).json({ error: 'You have no brand yet.' });
+  const b = req.body || {}, patch = {};
+  if ('offered' in b) patch.offered = Boolean(b.offered);
+  if ('finished' in b) patch.finished = Boolean(b.finished);
+  res.json(onb.setTour(req.user.id, m.brand_id, patch));
+});

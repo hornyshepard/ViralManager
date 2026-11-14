@@ -1,64 +1,188 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import { config, modes, redirectUri } from '../lib/config.js';
-import { one, all, today } from '../lib/db.js';
-import { html, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
-import { verifyLogin, sessionFor, sharedPasswordOn, setSession, clearSession, requireUser } from '../lib/auth.js';
+import { one, all, run, today } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
+import { html, raw, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
+import { verifyLogin, sharedPasswordOn, setSession, requireUser, openSession, logout, revokeAllSessions, getPending, setPending, clearPending,
+  signedOut, accessUser, normEmail, okEmail, issueCode, checkCode, RESEND_MS, sessionCookie } from '../lib/auth.js';
+import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as accounts from '../lib/tiktok-accounts.js';
-import { loginGuard } from '../lib/ratelimit.js';
+import { loginGuard, limit } from '../lib/ratelimit.js';
 import * as scheduler from '../lib/scheduler.js';
 import { contentFlow, flowNext, goalOf, needsYou, daysText, POST_QUEUE, NUMBERS_PAGE } from '../lib/next.js';
 import * as posted from '../lib/posted.js';
 import * as numbers from '../lib/account-numbers.js';
 import { accountsToday, mediaOf } from '../lib/ideas.js';
+import * as proposals from '../lib/proposals.js';
+import * as board from '../lib/board.js';
 import { ideasCss, icon, pieceView } from './ideas.js';
 
 const guard = loginGuard();
+// Where a sign-in lands when no other page was asked for: the welcome (GET /hub), where the opening logo plays.
+const HOME = '/hub';
 
 export const core = Router();
 
-// ---------------------------------------------------------------- login
-core.get('/login', (req, res) => {
-  const users = all('SELECT id, name, role FROM users ORDER BY id');
+// ---------------------------------------------------------------- sign in (stage S2: email + one-time code)
+// Decision of 3 Nov 2026: email and a code, no password; the code works 10 minutes, a new one after 30 s. The page never
+// lists people and never says whether an email has an account ("If this email has access, a code is on its way").
+// The old ways (name + own password, or the team's shared password) stay behind "Other ways to sign in" until stage S8.
+// Cloudflare Access: a valid Access header with a live user's email signs the person in by itself (lib/auth.js);
+// after "Log out" it waits for "Continue as …" here.
+// The screen: round 16's start.html (signin and code steps): "vetto" in the corner, an empty artwork frame on the left,
+// the step on the right (public/signin.css, public/fx/signin.js).
+const safeNext = v => (/^\/(?![/\\])/.test(String(v || '')) ? String(v) : HOME);   // a path here, never //host or /\host
+const LOCAL = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+// The code may be shown on the page only on a copy on this machine without email: never on staging or production.
+const localCopy = req => LOCAL.has(req.hostname) && LOCAL.has(new URL(config.baseUrl).hostname);
+
+function signedIn(req, res, user, via) {
+  openSession(req, res, user, via);
+  clearPending(res);
+  // the opening logo plays once on the welcome (/hub) after this (public/fx/portal.js); ten minutes, then it is gone
+  res.cookie('vetto_hello', '1', { path: '/', maxAge: 10 * 60 * 1000, sameSite: 'lax', secure: req.secure });
+}
+
+const signinStep = async (req, out) => {
+  const pending = getPending(req);
+  const viaAccess = signedOut(req) ? await accessUser(req) : null;
+  return html`
+    ${out ? html`<p class="si-note" role="status">${out === 'all' ? 'You signed out on every device. Your work stays where it was.' : 'You signed out. Your work stays where it was.'}</p>` : ''}
+    <span class="si-eyebrow">vetto</span><h1>Sign in</h1><p class="si-line">We email you a one-time code. No password to remember.</p>
+    ${flash(req)}
+    ${viaAccess ? html`<form method="post" action="/login/access" class="si-form"><input type="hidden" name="next" value="${safeNext(req.query.next)}">
+      <button class="si-full">Continue as ${viaAccess.email}</button></form><p class="si-or">or use another email</p>` : ''}
+    <form method="post" action="/login/code" class="si-form" data-si="signin">
+      <label>Email <input type="email" name="email" value="${pending.email || ''}" placeholder="name@company.com" autocomplete="email" autocapitalize="off" spellcheck="false" required autofocus></label>
+      <input type="hidden" name="next" value="${safeNext(req.query.next || pending.next)}">
+      <button class="primary si-full">Email me a code</button>
+    </form>
+    <p class="si-foot"><b>New to Vetto?</b> Vetto is by invitation. Open the link in your invitation email, or ask someone on your brand's team to invite you.</p>
+    <p class="si-other"><a href="/login?step=other${req.query.next ? `&next=${encodeURIComponent(safeNext(req.query.next))}` : ''}">Other ways to sign in</a></p>`;
+};
+
+const codeStep = (req, pending) => {
+  const wait = Math.max(0, Math.ceil((RESEND_MS - (Date.now() - Number(pending.sentAt || 0))) / 1000));
+  return html`
+    <a class="si-back" href="/login?step=signin">${icon('chev')}<span>Use a different email</span></a>
+    <span class="si-eyebrow">Step 2 of 2</span><h1>Check your email</h1>
+    <p class="si-line">If <b>${pending.email}</b> has access to Vetto, a 6-digit code is on its way. It works for 10 minutes.</p>
+    ${pending.dev ? html`<p class="si-note si-dev" role="status">No email is set up on this copy, so the code is here: <b>${pending.dev}</b></p>` : ''}
+    ${flash(req)}
+    <form method="post" action="/login/verify" class="si-form" data-si="code">
+      <div class="si-field"><span class="si-label" id="si-cl">Code</span>
+        <div class="si-code" role="group" aria-labelledby="si-cl">${[0, 1, 2, 3, 4, 5].map(i => html`<input name="d" inputmode="numeric" pattern="[0-9]*" required autocomplete="${i ? 'off' : 'one-time-code'}" aria-label="Digit ${i + 1}"${i ? '' : raw(' autofocus')}>`)}</div>
+        <small class="si-hint" id="si-ch" aria-live="polite"></small></div>
+      <button class="primary si-full">Sign in</button>
+    </form>
+    <form method="post" action="/login/resend" class="si-resend"><button class="link" data-wait="${wait}"${wait ? raw(' disabled') : ''}>Send a new code</button><small class="si-hint" aria-live="polite">${wait ? `in 0:${String(wait).padStart(2, '0')}` : ''}</small></form>
+    <p class="si-foot">No email after a minute? Look in spam. If this email has no Vetto account yet, you need an invitation first.</p>`;
+};
+
+// The fallback until stage S8: a typed name (never a list of names) and a password.
+const otherStep = req => {
   const shared = sharedPasswordOn();
   const noPass = !shared && !one('SELECT id FROM users WHERE password_hash IS NOT NULL LIMIT 1');
-  res.send(page(req, 'Log in', html`
-    <section class="auth-card">
-      <h1 class="statement" data-kinetic>vetto</h1>
-      <p class="tagline">You decide, AI follows</p>
-      ${noPass ? html`<div class="flash bad">Nobody can log in yet. Set <code>APP_PASSWORD</code> in the <code>.env</code> file and restart the app, or set a password on this machine with <code>npm run password -- Dumitru</code>.</div>` : ''}
-      ${flash(req)}
-      <form method="post" action="/login" class="stack">
-        <label>Who are you
-          <select name="uid">${users.map(u => html`<option value="${u.id}">${u.name}${u.role === 'admin' ? ' (brand)' : ''}</option>`)}</select>
-        </label>
-        <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
-        ${shared ? html`<p class="small muted">Your own password. Until you have one, the team's shared password still works.</p>` : ''}
-        <input type="hidden" name="next" value="${req.query.next || '/'}">
-        <button class="primary">Log in</button>
-      </form>
-    </section>`, { bare: true, auth: true }));
+  return html`
+    <a class="si-back" href="/login?step=signin">${icon('chev')}<span>Sign in with your email</span></a>
+    <span class="si-eyebrow">Other ways</span><h1>Sign in with a password</h1>
+    <p class="si-line">Your name and your own password${shared ? ', or the team\'s shared password until you have one' : ''}. This goes away once everyone signs in by email.</p>
+    ${noPass ? html`<div class="flash bad">Nobody can log in with a password yet. Set <code>APP_PASSWORD</code> and restart the app, or set a password on this machine with <code>npm run password -- Dumitru</code>.</div>` : ''}
+    ${flash(req)}
+    <form method="post" action="/login" class="si-form">
+      <label>Your name <input type="text" name="name" autocomplete="username" autocapitalize="words" spellcheck="false" required></label>
+      <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+      <input type="hidden" name="next" value="${safeNext(req.query.next)}">
+      <button class="primary si-full">Sign in</button>
+    </form>`;
+};
+
+core.get('/login', async (req, res) => {
+  if (req.user) return res.redirect(safeNext(req.query.next));
+  const step = String(req.query.step || '');
+  const pending = getPending(req);
+  const body = step === 'other' ? otherStep(req)
+    : step === 'code' && pending.email ? codeStep(req, pending)
+      : await signinStep(req, ['1', 'all'].includes(req.query.out) ? req.query.out : null);
+  res.send(page(req, step === 'code' && pending.email ? 'Your code' : 'Sign in', body, { auth: true }));
 });
 
+// The email of this request: the form's on the sign-in step, the pending cookie's on "Send a new code".
+const emailOf = req => normEmail(req.body?.email ?? getPending(req).email);
+const toCode = (msg, keep = true) => (req, res, wait) => {
+  const email = emailOf(req);
+  if (keep && email) setPending(res, { ...getPending(req), email, next: safeNext(req.body?.next || getPending(req).next) });
+  const m = typeof msg === 'function' ? msg(wait) : msg;
+  res.redirect(`/login?step=${email ? 'code' : 'signin'}&err=${encodeURIComponent(m)}`);
+};
+const minutes = s => `${Math.ceil(s / 60)} minute${s > 60 ? 's' : ''}`;
+const codeLimits = [
+  (req, res, next) => (okEmail(emailOf(req)) ? next() : res.redirect(`/login?step=signin&err=${encodeURIComponent(emailOf(req) ? 'That does not look like an email. Check it and try again.' : 'Type your email first.')}`)),
+  limit({ name: 'code-wait', max: 1, windowMs: RESEND_MS, key: emailOf, onLimit: toCode(s => `A new code can be sent in ${s} s.`) }),
+  limit({ name: 'code-email', max: 3, windowMs: 15 * 60 * 1000, key: emailOf, onLimit: toCode(s => `Three codes in 15 minutes is the most for one email. Try again in ${minutes(s)}.`) }),
+  limit({ name: 'code-ip', max: 10, windowMs: 60 * 60 * 1000, onLimit: toCode(s => `Too many codes from this network. Try again in ${minutes(s)}.`) }),
+];
+
+async function sendCode(req, res) {
+  const email = emailOf(req);
+  const code = issueCode(email, { ip: req.ip });
+  let dev = null;
+  if (code) {
+    if (mailConfigured()) {
+      const r = await sendMail({ to: email, ...codeEmail(code) });
+      if (!r.sent) console.error(`[login] the code email did not go out: ${r.reason}`);
+    } else {
+      console.log(`[login] no EMAIL_API_KEY: the code for ${email} is ${code}`);
+      if (localCopy(req)) dev = code;
+    }
+  }
+  setPending(res, { email, next: safeNext(req.body?.next || getPending(req).next), sentAt: Date.now(), ...(dev ? { dev } : {}) });
+  res.redirect('/login?step=code');
+}
+
+core.post('/login/code', ...codeLimits, sendCode);
+core.post('/login/resend', ...codeLimits, sendCode);
+
+core.post('/login/verify', limit({ name: 'code-check', max: 30, windowMs: 15 * 60 * 1000, onLimit: toCode(s => `Too many tries from this network. Try again in ${minutes(s)}.`, false) }), (req, res) => {
+  const pending = getPending(req);
+  if (!pending.email) return res.redirect(`/login?step=signin&err=${encodeURIComponent('Ask for a code first.')}`);
+  const typed = [].concat(req.body?.d ?? req.body?.code ?? []).join('');
+  const r = checkCode(pending.email, typed);
+  if (r.error) return res.redirect(`/login?step=code&err=${encodeURIComponent(r.error)}`);
+  signedIn(req, res, r.user, 'code');
+  res.redirect(safeNext(pending.next));
+});
+
+// After "Log out", Access is still there: one press signs the same person back in.
+core.post('/login/access', async (req, res) => {
+  const user = await accessUser(req);
+  if (!user) return res.redirect('/login');
+  signedIn(req, res, user, 'access');
+  res.redirect(safeNext(req.body?.next));
+});
+
+// The fallback: a typed name and a password. `uid` still works (the tests and old bookmarks of the form).
 core.post('/login', async (req, res) => {
-  const uid = Number(req.body.uid);
+  const named = req.body.name ? one('SELECT * FROM users WHERE name = ? COLLATE NOCASE', String(req.body.name).trim()) : null;
+  const uid = named ? named.id : Number(req.body.uid) || 0;
+  const back = m => res.redirect(`/login?step=other&err=${encodeURIComponent(m)}`);
   const wait = guard.blocked(req, uid);
-  if (wait) return res.redirect(`/login?err=${encodeURIComponent(`Too many wrong passwords. Try again in ${Math.ceil(wait / 60)} minute${wait > 60 ? 's' : ''}.`)}`);
-  const user = one('SELECT * FROM users WHERE id = ?', uid);
+  if (wait) return back(`Too many wrong passwords. Try again in ${Math.ceil(wait / 60)} minute${wait > 60 ? 's' : ''}.`);
+  const user = named || (uid ? one('SELECT * FROM users WHERE id = ?', uid) : null);
   const via = await verifyLogin(user, req.body.password || '');
-  if (!via) { guard.fail(req, uid); return res.redirect('/login?err=Wrong password'); }
+  if (!via) { guard.fail(req, uid); return back('Wrong password'); }
   guard.clear(req, uid);
-  setSession(req, res, sessionFor(user, via));
-  // the opening logo plays once on the hub after this (public/fx/portal.js); ten minutes, then it is gone
-  res.cookie('vetto_hello', '1', { path: '/', maxAge: 10 * 60 * 1000, sameSite: 'lax', secure: req.secure });
-  const asked = String(req.body.next || '/');
-  const next = /^\/(?![/\\])/.test(asked) ? asked : '/';   // a path here, never //host or /\host
-  // The shared password is for the move to own passwords: whoever uses it is asked to set their own first.
+  signedIn(req, res, user, via === 'own' ? 'password' : 'shared');
+  const next = safeNext(req.body.next);
+  // The shared password is for the move to own logins: whoever uses it is asked to set their own first.
   res.redirect(via === 'shared' ? `/account?next=${encodeURIComponent(next)}` : next);
 });
 
-core.post('/logout', (req, res) => { clearSession(res); res.redirect('/login'); });
+core.post('/logout', (req, res) => { logout(req, res); res.redirect('/login?out=1'); });
+// Every session of this person ends: other browsers, phones, the iPad (the account menu, "Log out everywhere").
+core.post('/logout/everywhere', requireUser, (req, res) => { revokeAllSessions(req.user.id); logout(req, res); res.redirect('/login?out=all'); });
 
 // ---------------------------------------------------------------- legal pages (needed for the TikTok developer app)
 core.get('/legal/privacy', (req, res) => res.send(page(req, 'Privacy policy', html`<section class="card narrow prose">
@@ -78,34 +202,8 @@ core.get('/legal/terms', (req, res) => res.send(page(req, 'Terms of service', ht
   The app never publishes anything publicly without an explicit action by a team member inside the TikTok app.</p>
 </section>`, { bare: true })));
 
-// ---------------------------------------------------------------- dashboard
-function checklist() {
-  const c = (sql, ...p) => one(sql, ...p)?.n || 0;
-  const sprint = one(`SELECT * FROM sprints ORDER BY id DESC LIMIT 1`);
-  const sid = sprint?.id || 0;
-  const s = sid ? `/sprints/${sid}` : '/sprints';
-  const lab = sid ? `${s}/lab` : s;
-  return [
-    ['TikTok account connected', !!tiktok.account(), '/connect'],
-    ['Rulebook started (a working draft is enough)', c(`SELECT COUNT(*) n FROM brand_rules WHERE TRIM(rule) != ''`) > 0, '/brand'],
-    ['3+ saves analyzed in the Radar', c(`SELECT COUNT(*) n FROM radar_items WHERE analysis_status = 'done'`) >= 3, '/radar'],
-    ['Tensions grouped', c(`SELECT COUNT(*) n FROM tension_runs WHERE status = 'done'`) > 0, '/radar/tensions'],
-    ['Sprint with locked rules', c(`SELECT COUNT(*) n FROM test_rules WHERE sprint_id = ? AND locked_at IS NOT NULL`, sid) > 0, s],
-    ['Concepts generated', c(`SELECT COUNT(*) n FROM concepts WHERE sprint_id = ?`, sid) > 0, s],
-    ['At least one concept passed Gate 1', c(`SELECT COUNT(*) n FROM concepts WHERE sprint_id = ? AND status NOT IN ('proposed','brand_no')`, sid) > 0, '/gates'],
-    ['Gate 2 closed with the panel', c(`SELECT COUNT(*) n FROM panel_rounds WHERE sprint_id = ? AND status = 'closed'`, sid) > 0, '/gates/panel'],
-    ['Variant with an asset in test', c(`SELECT COUNT(*) n FROM variants WHERE sprint_id = ? AND asset_id IS NOT NULL`, sid) > 0, lab],
-    ['Sent to TikTok drafts', c(`SELECT COUNT(*) n FROM variants WHERE sprint_id = ? AND publish_id IS NOT NULL`, sid) > 0, lab],
-    ['Metrics pulled from TikTok', c(`SELECT COUNT(*) n FROM metric_snapshots m JOIN variants v ON v.id = m.variant_id WHERE v.sprint_id = ? AND m.source = 'tiktok'`, sid) > 0, lab],
-    ['Decision made', c(`SELECT COUNT(*) n FROM decisions WHERE sprint_id = ?`, sid) > 0, lab],
-    ['Drop with at least one reservation (optional)', c(`SELECT COUNT(*) n FROM reservations r JOIN drops d ON d.id = r.drop_id JOIN concepts k ON k.id = d.concept_id WHERE k.sprint_id = ?`, sid) > 0, '/drops'],
-    ['Sprint closed with a learning', sprint?.status === 'closed', lab],
-  ];
-}
-
 const usd = x => `$${Number(x || 0).toFixed(2)}`;
-// The sprint tests are off Now's path (6 Oct 2026; the menu moves them to the account menu): one quiet line for Dumitru,
-// "Tests · 5 of 14", from this checklist.
+// The "Tests · n of 14" line left the Hub on 2 Nov 2026 (Q13): the sprint tests sit behind one door on Signal › Posted.
 
 // ---------------------------------------------------------------- Now (was Home; Option B, 8 Oct 2026)
 // One next step (a single primary button), the day on each account, what needs a person (one action per row), the
@@ -132,7 +230,8 @@ function goalCard(g) {
   <div popover id="tip-goal" class="fb-tip">${g.kind === 'vouchers' ? `Vouchers used, counted from ${from}` : `Counted from ${from}`}, from the numbers typed on Downloads. The line marks where we should be today.</div>`;
 }
 
-core.get('/', requireUser, async (req, res) => {
+// The old Now page; / is the Hub's dashboard since rebrand stage 0b (routes/dashboards.js).
+core.get('/now', requireUser, async (req, res) => {
   const admin = req.user.role === 'admin';
   const now = new Date();
   const f = await contentFlow();
@@ -156,7 +255,6 @@ core.get('/', requireUser, async (req, res) => {
     [f.ready.length, 'ready to post', POST_QUEUE],
     [f.posted, 'posted', `${POST_QUEUE}#posted`],
   ];
-  const tests = admin ? checklist() : null;
   res.send(page(req, 'Now', html`${ideasCss()}<div class="fb fb-now">
     ${flash(req)}
     <div class="fb-hello"><h1>Hi, ${req.user.name}.</h1><span class="fb-meta">${dateLine(now)}</span></div>
@@ -189,10 +287,54 @@ core.get('/', requireUser, async (req, res) => {
           <div class="fb-sec-head"><h2 id="h-flow">In progress</h2></div>
           <ol class="card fb-pipe">${pipe.map(([n, label, href]) => html`<li class="${n ? '' : 'zero'}"><a href="${href}"><b>${n}</b><span>${label}</span>${icon('chev', true)}</a></li>`)}</ol>
         </section>
-        ${tests ? html`<p class="fb-quiet-link"><a href="/sprints">Tests · ${tests.filter(s => s[1]).length} of ${tests.length}</a></p>` : ''}
       </aside>
     </div>
   </div>`));
+});
+
+// ---------------------------------------------------------------- the welcome (/hub)
+// Dumitru, 2 Nov 2026: "vetto.world/hub should be the welcome page I made in the first version, which sends you to the
+// space you choose" (creative/brand-book/round15/app.js, welcome()). A still, soft field of the brand's colours; "Since"
+// the person's last visit here; the greeting by the hour; one sentence whose numbers are chips, each with its space's
+// drawing and each a link that plays the space switch (data-space, public/fx/portal.js); two ways on. Every number is
+// real, and a zero is said as one ("No post is measured yet"). The last visit is kept per person in settings.
+const seenKey = uid => `last_seen:${uid}`;
+const greeting = h => (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
+const hhmm = d => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// "Since 14:05 today", "Since yesterday, 21:40", "Since Sunday 1 Nov"
+function sinceText(then, now) {
+  const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const gap = Math.round((day(now) - day(then)) / 864e5);
+  if (gap <= 0) return `Since ${hhmm(then)} today`;
+  if (gap === 1) return `Since yesterday, ${hhmm(then)}`;
+  return `Since ${then.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })}`;
+}
+// A post is measured once it has numbers: a snapshot of a piece's post or of a sprint variant, typed or pulled.
+const postsMeasured = () => one(`SELECT COUNT(DISTINCT COALESCE('p' || production_id, 'v' || variant_id)) AS n FROM metric_snapshots WHERE brand_id = ?`, B()).n;
+// One chip of the sentence: the space's drawing and its words, a link into that space.
+const chip = (space, href, words) => html`<a class="hw-chip" href="${href}" data-space="${space}"><img src="/static/brand/spaces/${space}.svg" alt="" width="24" height="24"><span>${words}</span></a>`;
+const counted = (n, word, words, none) => (n === 0 ? none : n === 1 ? `1 ${word}` : `${fmt(n)} ${words}`);
+
+core.get('/hub', requireUser, async (req, res) => {
+  const now = new Date();
+  const key = seenKey(req.user.id);
+  const last = one('SELECT value FROM settings WHERE key = ?', key)?.value;
+  run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, now.toISOString());
+  const then = last ? new Date(last) : null;
+  const f = await contentFlow();
+  const saves = f.toAdapt.length, scripts = board.scriptedCount(), props = proposals.pending().length, measured = postsMeasured();
+  const name = String(req.user.name || '').trim().split(/\s+/)[0];
+  res.send(page(req, 'Welcome', html`<div class="hw-field" aria-hidden="true"></div>
+  <section class="hw" aria-labelledby="hw-hello">
+    ${then && !Number.isNaN(then.getTime()) ? html`<p class="hw-when">${sinceText(then, now)}</p>` : ''}
+    <h1 id="hw-hello">${greeting(now.getHours())}, ${name}.</h1>
+    <p class="hw-sentence"><span class="soft">Radar holds</span> ${chip('lens', '/radar#adapt', counted(saves, 'save', 'saves', 'no saves'))} <span class="soft">waiting for a direction,</span>
+      ${chip('studio', '/batches', counted(scripts, 'script', 'scripts', 'no script'))} <span class="soft">${scripts > 1 ? 'are' : 'is'} ready to make, and</span>
+      ${chip('core', '/brand', counted(props, 'proposal', 'proposals', 'no proposal'))} <span class="soft">${props > 1 ? 'wait' : 'waits'} for your veto.</span>
+      ${measured ? html`${chip('signal', NUMBERS_PAGE, counted(measured, 'post', 'posts', ''))} <span class="soft">${measured > 1 ? 'are' : 'is'} measured.</span>`
+        : html`<span class="soft">No post is</span> ${chip('signal', NUMBERS_PAGE, 'measured yet')}<span class="soft">.</span>`}</p>
+    <div class="hw-actions"><a class="button primary" href="/">Enter Vetto ${raw('<span aria-hidden="true">→</span>')}</a><a class="hw-link" href="/brand" data-space="core">Start with the veto</a></div>
+  </section>`));
 });
 
 // ---------------------------------------------------------------- TikTok connection
@@ -220,10 +362,6 @@ function accountCard(a) {
     ${pieces.length ? html`<ul class="small">${pieces.map(pieceLine)}</ul>` : html`<p class="small muted">Nothing sent to this account yet.</p>`}
   </section>`;
 }
-
-// A short address for each space (rebrand stage 3, 2 Nov 2026): it opens the space's first page. No old address changed.
-const SPACE_HOME = { core: '/brand', lens: '/radar', studio: '/units', signal: '/to-post/posted', stage: '/campaigns', atlas: '/to-post/accounts' };
-for (const [space, home] of Object.entries(SPACE_HOME)) core.get(`/${space}`, (req, res) => res.redirect(302, home));
 
 core.get('/connect', requireUser, (req, res) => {
   const list = tiktok.accounts();
@@ -284,7 +422,7 @@ core.post('/connect/test', requireUser, async (req, res) => {
 core.get('/auth/tiktok/start', requireUser, (req, res) => {
   if (modes.tiktok !== 'real') return res.redirect('/connect?err=The TikTok keys are missing from .env');
   const state = crypto.randomBytes(16).toString('hex');
-  setSession(req, res, { ...req.session, oauthState: state });
+  setSession(req, res, { ...sessionCookie(req.session), oauthState: state, oauthBrand: req.brand?.id ?? null });
   res.redirect(tiktok.authorizeUrl(state));
 });
 
@@ -292,7 +430,9 @@ core.get('/auth/tiktok/callback', requireUser, async (req, res) => {
   const { code, state, error, error_description: desc } = req.query;
   if (error) return res.redirect(`/connect?err=${encodeURIComponent(`TikTok: ${desc || error}`)}`);
   if (!state || state !== req.session.oauthState) return res.redirect('/connect?err=Invalid OAuth state. Try again.');
-  setSession(req, res, { uid: req.session.uid, via: req.session.via, sv: req.session.sv });
+  // The brand it was started in comes back in the signed state (lib/brand-request.js); one started before that has none.
+  if (!req.brand) return res.redirect('/connect?err=Connect TikTok again from the brand it is for.');
+  setSession(req, res, sessionCookie(req.session));
   try {
     const a = await tiktok.exchangeCode(String(code), { userId: req.user.id });
     res.redirect(`/connect?ok=${encodeURIComponent(`${accounts.label(a)} connected`)}`);

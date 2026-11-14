@@ -83,3 +83,10 @@ test('a visitor cannot send the version or the forwarding headers themselves', (
   assert.equal(req.headers.get('X-Forwarded-For'), '5.6.7.8');
   assert.equal(req.headers.get('X-Forwarded-Proto'), 'https');
 });
+
+// Stage S2: the engine signs a person in from Access's signed header (engine/lib/access.js); the Worker must pass it on
+// unchanged. A forged one is harmless: the engine checks its signature, audience and expiry.
+test('the Access header (Cf-Access-Jwt-Assertion) reaches the engine unchanged', () => {
+  const req = forwarded(new Request('https://vetto.test/', { headers: { 'Cf-Access-Jwt-Assertion': 'a.b.c', 'CF-Connecting-IP': '5.6.7.8' } }));
+  assert.equal(req.headers.get('Cf-Access-Jwt-Assertion'), 'a.b.c');
+});

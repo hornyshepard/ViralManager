@@ -1,6 +1,7 @@
 // Radar → Patterns: the saves grouped by one anatomy label, with medians and how many saves each number rests on
 // (after creator-lab's research view). It describes the saves in the sample; it does not prove what made a video work.
 import { all, json } from './db.js';
+import { B } from './brand-context.js';
 import * as anatomy from './anatomy.js';
 
 const known = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
@@ -20,7 +21,7 @@ export function ageDays(stats, now = Date.now()) {
 
 // One row per analyzed save, with what Patterns needs. A label from an older schema counts as unlabeled.
 export function rows(now = Date.now()) {
-  return all(`SELECT id, url, platform, signal, author_name, territory, analysis, pack, duplicate_of FROM radar_items WHERE analysis_status = 'done' ORDER BY id`)
+  return all(`SELECT id, url, platform, signal, author_name, territory, analysis, pack, duplicate_of FROM radar_items WHERE brand_id = ? AND analysis_status = 'done' ORDER BY id`, B())
     .map(r => {
       const a = json(r.analysis, {}), p = json(r.pack, null);
       const s = p && !p.failed ? p.stats || {} : {};

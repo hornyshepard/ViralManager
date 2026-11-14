@@ -2,6 +2,7 @@
 // for a concept's video (routes/gates.js, decided by Dumitru on 5 Oct 2026), and account studies analysed without
 // adaptations (lib/claude.js analyzeRadarItem, lib/jobs.js). Productions are added as rows, as their steps add them.
 // Claude runs in demo mode, and in real mode with a fake answer where the prompt is read. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -35,15 +36,15 @@ const post = (u, body) => fetch(base + u, { method: 'POST', redirect: 'manual', 
 const msg = r => { const u = new URL(r.headers.get('location'), base); return u.searchParams.get('err') || u.searchParams.get('ok') || ''; };
 const prod = cols => {
   const keys = Object.keys(cols);
-  return Number(run(`INSERT INTO productions (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, ...Object.values(cols)).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (brand_id, ${keys.join(', ')}) VALUES (1, ${keys.map(() => '?').join(', ')})`, ...Object.values(cols)).lastInsertRowid);
 };
 const qa = status => JSON.stringify({ videos: { 'v.mp4': { label: 'Video 9:16', status, checks: [] } } });
 const status = id => one('SELECT status FROM concepts WHERE id = ?', id).status;
 
-const sprintId = Number(run(`INSERT INTO sprints (number, core_message) VALUES (9, 'The group chat cannot decide. FeedMe can.')`).lastInsertRowid);
-run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (?, 1, 'share_rate', 0.2, 1000, 'stop', 'organic')`, sprintId);
-const concept = (st, hook) => Number(run(`INSERT INTO concepts (sprint_id, angle, hook, mechanism, format, source, status, anchor, anchor_words)
-  VALUES (?, 'Group chat chaos', ?, 'the chat argues, the swipe decides', 'POV skit', 'demo', ?, 'the swipe', 'just swipe')`, sprintId, hook, st).lastInsertRowid);
+const sprintId = Number(run(`INSERT INTO sprints (brand_id, number, core_message) VALUES (1, 9, 'The group chat cannot decide. FeedMe can.')`).lastInsertRowid);
+run(`INSERT INTO test_rules (brand_id, sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (1, ?, 1, 'share_rate', 0.2, 1000, 'stop', 'organic')`, sprintId);
+const concept = (st, hook) => Number(run(`INSERT INTO concepts (brand_id, sprint_id, angle, hook, mechanism, format, source, status, anchor, anchor_words)
+  VALUES (1, ?, 'Group chat chaos', ?, 'the chat argues, the swipe decides', 'POV skit', 'demo', ?, 'the swipe', 'just swipe')`, sprintId, hook, st).lastInsertRowid);
 
 test('a concept with productions is a content unit: its pieces, their variants and the showcase', async () => {
   const cid = concept('panel_ok', 'The group chat has 12 opinions.\nThe swipe has one.');
@@ -56,7 +57,7 @@ test('a concept with productions is a content unit: its pieces, their variants a
   const v1 = prod({ kind: 'variant', parent_id: root, brief, variant_axis: 'tone', variant_note: 'deadpan instead of hype', title: 'Deadpan cut', status: 'done',
     outputs: JSON.stringify([{ kind: 'video', file: 'c2.mp4', label: 'Video 9:16' }]), qa: qa('warn') });
   const v2 = prod({ kind: 'variant', parent_id: v1, brief, variant_axis: 'caption', title: 'Caption variant', status: 'draft', script_status: 'done' });
-  const radar = Number(run(`INSERT INTO radar_items (url, why, signal) VALUES ('https://www.tiktok.com/@a/video/1', 'us', 'save')`).lastInsertRowid);
+  const radar = Number(run(`INSERT INTO radar_items (brand_id, url, why, signal) VALUES (1, 'https://www.tiktok.com/@a/video/1', 'us', 'save')`).lastInsertRowid);
   const radarPiece = prod({ kind: 'generate', radar_item_id: radar, adaptation: 0, title: 'From the Radar', status: 'draft' });
 
   const u = conceptProduction.conceptUnit(cid);
@@ -72,7 +73,7 @@ test('a concept with productions is a content unit: its pieces, their variants a
   assert.deepEqual(conceptProduction.conceptUnits().map(x => [x.id, x.pieces, x.variants, x.finished]), [[cid, 3, 2, 2]], 'only concepts with productions');
 
   // Ideas (routes/ideas.js) lists the saves; the sprint concepts with pieces fold under "From the tests".
-  const list = (await get('/units')).text;
+  const list = (await get('/ideas')).text;
   assert.match(list, /<summary>From the tests · 1<\/summary>/);
   assert.match(list, new RegExp(`href="/units/c${cid}"`));
   assert.match(list, /sprint 9 · 3 pieces/);
@@ -143,7 +144,7 @@ test('Gate 2 waits for the video: a concept whose video is being made cannot joi
 });
 
 test('an account study gets its analysis without the four parts; a curator save gets them; neither gets adaptations', async () => {
-  const add = signal => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES (?, 'tiktok', 'Group chat chaos', ?, ?)`,
+  const add = signal => Number(run(`INSERT INTO radar_items (brand_id, url, platform, territory, why, signal) VALUES (1, ?, 'tiktok', 'Group chat chaos', ?, ?)`,
     `https://www.tiktok.com/@acct/video/${Math.floor(Math.random() * 1e12)}`, signal === 'study' ? 'Account study: @acct' : 'the group chat never decides', signal).lastInsertRowid);
   const saveId = add('save');
   const studyId = add('study');

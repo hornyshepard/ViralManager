@@ -10,6 +10,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { UPLOAD_DIR } from './config.js';
 import { all, run, brandText } from './db.js';
+import { B } from './brand-context.js';
 import * as claude from './claude.js';
 import * as trace from './trace.js';
 import * as production from './production.js';
@@ -19,7 +20,7 @@ const log = (...a) => console.log('[static variants]', ...a);
 export const HEADLINES = 5;
 export const COST = 'about $0.05';
 
-export const variantsOf = id => all(`SELECT * FROM productions WHERE parent_id = ? AND kind = 'static' AND variant_axis = 'headline' ORDER BY id`, Number(id));
+export const variantsOf = id => all(`SELECT * FROM productions WHERE parent_id = ? AND brand_id = ? AND kind = 'static' AND variant_axis = 'headline' ORDER BY id`, Number(id), B());
 const writing = new Set();
 export const busy = id => writing.has(Number(id)) || variantsOf(id).some(v => v.status === 'running' || v.stage === 'waiting to be drawn');
 
@@ -50,8 +51,8 @@ export async function makeHeadlines(id, { userId = null } = {}) {
       const pictures = Object.fromEntries(Object.entries(d.pictures).map(([slot, x]) => [slot,
         x && fs.existsSync(path.join(UPLOAD_DIR, path.basename(x.file))) ? { ...x, file: linkPicture(x.file) } : x]));
       const design = { ...d, words: { ...d.words, headline: h.headline }, pictures };
-      return Number(run(`INSERT INTO productions (kind, parent_id, variant_axis, variant_note, radar_item_id, title, design, status, stage, created_by)
-        VALUES ('static', ?, 'headline', ?, ?, ?, ?, 'draft', 'waiting to be drawn', ?)`, p.id, h.angle || null, p.radar_item_id,
+      return Number(run(`INSERT INTO productions (brand_id, kind, parent_id, variant_axis, variant_note, radar_item_id, title, design, status, stage, created_by)
+        VALUES (?, 'static', ?, 'headline', ?, ?, ?, ?, 'draft', 'waiting to be drawn', ?)`, B(), p.id, h.angle || null, p.radar_item_id,
       `${p.title || 'Static ad'} · headline ${i + 1}`, JSON.stringify(design), userId).lastInsertRowid);
     });
     return { ids, draw: drawAll(p, ids, userId) };
@@ -67,15 +68,15 @@ async function drawAll(parent, ids, userId) {
     const { blocking, cautions } = statics.checks(statics.designOf(v));
     const fresh = cautions.filter(c => !accepted.has(c));
     if (blocking.length || fresh.length) {
-      run(`UPDATE productions SET stage = NULL, error = ? WHERE id = ?`, `Not drawn yet: ${[...blocking, ...fresh].join(' ')} Open it to draw it.`, id);
+      run(`UPDATE productions SET stage = NULL, error = ? WHERE id = ? AND brand_id = ?`, `Not drawn yet: ${[...blocking, ...fresh].join(' ')} Open it to draw it.`, id, B());
       continue;
     }
     try {
-      run('UPDATE productions SET stage = NULL WHERE id = ?', id);
+      run('UPDATE productions SET stage = NULL WHERE id = ? AND brand_id = ?', id, B());
       await statics.startDraw(id, { anyway: cautions.length > 0, userId });
     } catch (e) {
       log(id, e.message);
-      run(`UPDATE productions SET stage = NULL, error = ? WHERE id = ? AND status != 'running'`, String(e.message).slice(0, 600), id);
+      run(`UPDATE productions SET stage = NULL, error = ? WHERE id = ? AND brand_id = ? AND status != 'running'`, String(e.message).slice(0, 600), id, B());
     }
   }
 }

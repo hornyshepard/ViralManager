@@ -3,6 +3,7 @@ import { Router } from 'express';
 import path from 'node:path';
 import { UPLOAD_DIR, config } from '../lib/config.js';
 import { one, all, run, token, addColumn } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, page, flash, options, LOGO, pageHead, tabs, STAGE_TABS, notFound, copyField } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { upload } from './sprints.js';
@@ -16,14 +17,15 @@ const PRODUCTS = dropsLib.PRODUCTS;
 
 drops.get('/drops', requireUser, (req, res) => {
   // A drop comes from a sprint's concept, or from a campaign's merch slot (lib/drops.js).
-  const list = all(`SELECT d.*, c.hook, g.name AS campaign, (SELECT COUNT(*) FROM reservations r WHERE r.drop_id = d.id) AS n FROM drops d
-                    LEFT JOIN concepts c ON c.id = d.concept_id LEFT JOIN campaigns g ON g.id = d.campaign_id ORDER BY d.id DESC`);
+  const list = all(`SELECT d.*, c.hook, g.name AS campaign, (SELECT COUNT(*) FROM reservations r WHERE r.drop_id = d.id AND r.brand_id = d.brand_id) AS n FROM drops d
+                    LEFT JOIN concepts c ON c.id = d.concept_id AND c.brand_id = d.brand_id LEFT JOIN campaigns g ON g.id = d.campaign_id AND g.brand_id = d.brand_id
+                    WHERE d.brand_id = ? ORDER BY d.id DESC`, B());
   res.send(page(req, 'Drops', html`
     ${flash(req)}
     ${pageHead({ title: 'Drops', lead: 'Reservation pages for merch with the winning lines. No money is taken; the reservations show whether printing is worth it.' })}
     ${tabs(STAGE_TABS, req.path)}
     ${list.map(d => {
-      const byUtm = all(`SELECT COALESCE(utm, 'direct') AS utm, COUNT(*) n FROM reservations WHERE drop_id = ? GROUP BY utm`, d.id);
+      const byUtm = all(`SELECT COALESCE(utm, 'direct') AS utm, COUNT(*) n FROM reservations WHERE drop_id = ? AND brand_id = ? GROUP BY utm`, d.id, B());
       return html`<section class="card"><div class="card-head"><h2>${d.product}: "${d.headline}"</h2><span class="pill ${d.status === 'live' ? 'warn' : 'muted'}">${d.status}</span></div>
         ${d.campaign_id ? html`<p class="small">From the campaign <a href="/campaigns/${d.campaign_id}">${d.campaign || `#${d.campaign_id}`}</a>${d.unlock_code ? ` · unlocked with the code ${d.unlock_code} from the FeedMe app` : ''}</p>` : ''}
         <p><b>${d.n}</b> reservations · ${byUtm.map(u => `${u.utm}: ${u.n}`).join(' · ')}</p>
@@ -35,7 +37,7 @@ drops.get('/drops', requireUser, (req, res) => {
 });
 
 drops.get('/drops/new', requireUser, requireAdmin, (req, res) => {
-  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.query.concept));
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.query.concept), B());
   if (!c) return res.status(404).send('Concept not found');
   res.send(page(req, 'New drop', html`
     <section class="card"><h1>New drop</h1>
@@ -52,10 +54,10 @@ drops.get('/drops/new', requireUser, requireAdmin, (req, res) => {
 });
 
 drops.post('/drops', requireUser, requireAdmin, upload.single('image'), (req, res) => {
-  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.body.concept_id));
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.body.concept_id), B());
   if (!c) return res.status(400).send('Concept not found');
   const slug = token(6).toLowerCase();
-  run('INSERT INTO drops (concept_id, slug, product, headline, image, sizes, logo) VALUES (?, ?, ?, ?, ?, ?, ?)', c.id, slug,
+  run('INSERT INTO drops (brand_id, concept_id, slug, product, headline, image, sizes, logo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', B(), c.id, slug,
     PRODUCTS.includes(req.body.product) ? req.body.product : PRODUCTS[0], String(req.body.headline || c.hook).slice(0, 140),
     req.file?.mimetype?.startsWith('image/') ? req.file.filename : null,
     String(req.body.sizes || 'S,M,L,XL').split(',').map(s => s.trim()).filter(Boolean).slice(0, 8).join(','), req.body.logo === '1' ? 1 : 0);
@@ -65,13 +67,13 @@ drops.post('/drops', requireUser, requireAdmin, upload.single('image'), (req, re
 });
 
 drops.post('/drops/:id/toggle', requireUser, requireAdmin, (req, res) => {
-  run(`UPDATE drops SET status = CASE status WHEN 'live' THEN 'stopped' ELSE 'live' END WHERE id = ?`, Number(req.params.id));
+  run(`UPDATE drops SET status = CASE status WHEN 'live' THEN 'stopped' ELSE 'live' END WHERE id = ? AND brand_id = ?`, Number(req.params.id), B());
   res.redirect('/drops');
 });
 
 // ---------------------------------------------------------------- public page
 drops.get('/d/:slug', (req, res) => {
-  const d = one('SELECT * FROM drops WHERE slug = ?', String(req.params.slug));
+  const d = one('SELECT * FROM drops WHERE slug = ? AND brand_id = ?', String(req.params.slug), B());
   if (!d) return res.status(404).send(notFound(req));
   const utm = String(req.query.utm || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40);
   const done = req.query.ok;
@@ -100,19 +102,19 @@ drops.get('/d/:slug', (req, res) => {
 });
 
 drops.get('/d/:slug/image', (req, res) => {
-  const d = one('SELECT * FROM drops WHERE slug = ?', String(req.params.slug));
+  const d = one('SELECT * FROM drops WHERE slug = ? AND brand_id = ?', String(req.params.slug), B());
   if (!d?.image) return res.status(404).end();
   res.sendFile(path.basename(d.image), { root: UPLOAD_DIR });
 });
 
 drops.post('/d/:slug', limit({ name: 'reserve', max: 20, windowMs: 60 * 60 * 1000 }), (req, res) => {
-  const d = one(`SELECT * FROM drops WHERE slug = ? AND status = 'live'`, String(req.params.slug));
+  const d = one(`SELECT * FROM drops WHERE slug = ? AND brand_id = ? AND status = 'live'`, String(req.params.slug), B());
   if (!d) return res.status(404).send(notFound(req));
   const email = String(req.body.email || '').trim().toLowerCase().slice(0, 120);
   if (req.body.website || !req.body.consent || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.redirect(`/d/${d.slug}`);
   const size = d.sizes.split(',').includes(req.body.size) ? req.body.size : null;
   const utm = String(req.body.utm || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40) || null;
   if (!dropsLib.codeMatches(d, req.body.code)) return res.redirect(`/d/${d.slug}?code=wrong${utm ? `&utm=${utm}` : ''}`);
-  run(`INSERT OR IGNORE INTO reservations (drop_id, email, size, utm, consent_at) VALUES (?, ?, ?, ?, datetime('now'))`, d.id, email, size, utm);
+  run(`INSERT OR IGNORE INTO reservations (brand_id, drop_id, email, size, utm, consent_at) VALUES (?, ?, ?, ?, ?, datetime('now'))`, B(), d.id, email, size, utm);
   res.redirect(`/d/${d.slug}?ok=1`);
 });

@@ -5,6 +5,7 @@
 // The sides are shown only once the vote is closed, like the pre-score before Gate 1.
 import crypto from 'node:crypto';
 import { db, one, all, run, tx, json, addColumn, brandText } from './db.js';
+import { B } from './brand-context.js';
 import * as claude from './claude.js';
 import * as jobs from './jobs.js';
 import * as trace from './trace.js';
@@ -39,15 +40,15 @@ export const SETS = { two: ['none', 'full'], three: ['none', 'playbook', 'full']
 export const TASKS = { lines: 'lines', concepts: 'concepts' };
 export const FAMILY_LABELS = { campaign: 'Campaign line', end_card: 'End card', caption_opener: 'Caption opener' };
 
-export const get = id => one('SELECT * FROM skill_tests WHERE id = ?', id);
-export const forSprint = sprintId => all('SELECT * FROM skill_tests WHERE sprint_id = ? ORDER BY id DESC', sprintId);
-export const running = () => one(`SELECT id FROM skill_tests WHERE status = 'pending' LIMIT 1`);
+export const get = id => one('SELECT * FROM skill_tests WHERE id = ? AND brand_id = ?', id, B());
+export const forSprint = sprintId => all('SELECT * FROM skill_tests WHERE sprint_id = ? AND brand_id = ? ORDER BY id DESC', sprintId, B());
+export const running = () => one(`SELECT id FROM skill_tests WHERE brand_id = ? AND status = 'pending' LIMIT 1`, B());
 
 export function create(sprintId, { task, set, runs, hours }, userId) {
   const arms = SETS[set] || SETS.two;
   const t = TASKS[task] ? task : 'lines';
-  const id = Number(run(`INSERT INTO skill_tests (sprint_id, task, arms, runs, hours, created_by) VALUES (?, ?, ?, ?, ?, ?)`,
-    sprintId, t, JSON.stringify(arms), Math.min(3, Math.max(1, Number(runs) || 1)), Math.min(168, Math.max(1, Number(hours) || 48)), userId).lastInsertRowid);
+  const id = Number(run(`INSERT INTO skill_tests (brand_id, sprint_id, task, arms, runs, hours, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    B(), sprintId, t, JSON.stringify(arms), Math.min(3, Math.max(1, Number(runs) || 1)), Math.min(168, Math.max(1, Number(hours) || 48)), userId).lastInsertRowid);
   jobs.spawn(generate(id));
   return id;
 }
@@ -55,13 +56,13 @@ export function create(sprintId, { task, set, runs, hours }, userId) {
 // One generation per side and run, one at a time, so the times are comparable. The order flips every run.
 export async function generate(testId) {
   const t = get(testId);
-  const sprint = one('SELECT * FROM sprints WHERE id = ?', t.sprint_id);
+  const sprint = one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', t.sprint_id, B());
   const arms = json(t.arms, []);
   const steps = [];
   for (let r = 1; r <= t.runs; r++) for (const arm of (r % 2 ? arms : [...arms].reverse())) steps.push([r, arm]);
   try {
     for (const [i, [r, arm]] of steps.entries()) {
-      run('UPDATE skill_tests SET stage = ? WHERE id = ?', `writing ${i + 1} of ${steps.length} (${t.task})`, testId);
+      run('UPDATE skill_tests SET stage = ? WHERE id = ? AND brand_id = ?', `writing ${i + 1} of ${steps.length} (${t.task})`, testId, B());
       const inputs = await jobs.sprintInputs(sprint, { purpose: t.task, skills: ARMS[arm] });
       const list = await trace.context(jobs.traceFor(t.task, inputs, { arm, test_id: testId }), async () => {
         const out = t.task === 'lines' ? await claude.writeLines({ ...inputs, count: 12 }) : await claude.generateConcepts({ ...inputs, count: 12 });
@@ -71,12 +72,12 @@ export async function generate(testId) {
       if (!list.length) throw new Error(`Claude wrote nothing for "${ARMS[arm].label}".`);
       tx(() => { for (const x of list) insertItem(testId, arm, r, t.task, x); });
     }
-    run('UPDATE skill_tests SET stage = ? WHERE id = ?', 'the swap test: could another brand post them?', testId);
+    run('UPDATE skill_tests SET stage = ? WHERE id = ? AND brand_id = ?', 'the swap test: could another brand post them?', testId, B());
     await swapCheck(testId, t.sprint_id);
-    run(`UPDATE skill_tests SET status = 'voting', stage = NULL, closes_at = datetime('now', ?) WHERE id = ?`, `+${t.hours} hours`, testId);
+    run(`UPDATE skill_tests SET status = 'voting', stage = NULL, closes_at = datetime('now', ?) WHERE id = ? AND brand_id = ?`, `+${t.hours} hours`, testId, B());
   } catch (e) {
     log(testId, e.message);
-    run(`UPDATE skill_tests SET status = 'error', stage = NULL, error = ? WHERE id = ?`, e.message, testId);
+    run(`UPDATE skill_tests SET status = 'error', stage = NULL, error = ? WHERE id = ? AND brand_id = ?`, e.message, testId, B());
   }
 }
 
@@ -85,8 +86,8 @@ function insertItem(testId, arm, r, task, x) {
   const text = line ? x.text : x.hook;
   const flags = line ? lint(text, { onScreen: x.family !== 'caption_opener', maxWords: LINE_MAX_WORDS[x.family] }) : lint(text, { onScreen: true });
   const { kb_refs, text: _t, hook: _h, ...detail } = x;
-  run(`INSERT INTO skill_test_items (test_id, arm, run, kind, text, detail, flags, kb_refs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    testId, arm, r, line ? 'line' : 'concept', text, JSON.stringify(detail), JSON.stringify(flags), JSON.stringify(kb_refs || []));
+  run(`INSERT INTO skill_test_items (brand_id, test_id, arm, run, kind, text, detail, flags, kb_refs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    B(), testId, arm, r, line ? 'line' : 'concept', text, JSON.stringify(detail), JSON.stringify(flags), JSON.stringify(kb_refs || []));
 }
 
 // The swap test on every item of a test, once all sides are written: one judge for all of them, the sides mixed in
@@ -94,34 +95,35 @@ function insertItem(testId, arm, r, task, x) {
 // A failed check leaves the items unchecked and the vote opens anyway.
 async function swapCheck(testId, sprintId) {
   const order = i => crypto.createHash('sha1').update(`swap:${testId}:${i.id}`).digest('hex');
-  const items = all('SELECT * FROM skill_test_items WHERE test_id = ?', testId).sort((a, b) => order(a).localeCompare(order(b)));
+  const items = all('SELECT * FROM skill_test_items WHERE test_id = ? AND brand_id = ?', testId, B()).sort((a, b) => order(a).localeCompare(order(b)));
   try {
     const verdicts = await trace.context({ task: 'swap', sprint_id: sprintId, test_id: testId }, () => claude.swapTest(items.map(i => {
       const d = json(i.detail, {});
       return { kind: i.kind, text: i.text, format: d.format, mechanism: d.mechanism, family: d.family };
     }), brandText()));
-    tx(() => items.forEach((i, k) => verdicts[k] && run('UPDATE skill_test_items SET swap_test = ? WHERE id = ?', JSON.stringify(verdicts[k]), i.id)));
+    tx(() => items.forEach((i, k) => verdicts[k] && run('UPDATE skill_test_items SET swap_test = ? WHERE id = ? AND brand_id = ?', JSON.stringify(verdicts[k]), i.id, B())));
   } catch (e) { log(testId, 'swap test:', e.message); }
 }
 
-// Tests still generating when the app stopped cannot resume: they are marked, and can be deleted and run again.
+// Tests still generating when the app stopped cannot resume: they are marked, and can be deleted and run again. Runs at
+// server start, for every brand; nothing is started again.
 export function recover() {
-  return Number(run(`UPDATE skill_tests SET status = 'error', stage = NULL, error = 'Interrupted by a restart. Delete it and run it again.' WHERE status = 'pending'`).changes);
+  return Number(run(`UPDATE skill_tests SET status = 'error', stage = NULL, error = 'Interrupted by a restart. Delete it and run it again.' WHERE status = 'pending' /* every brand */`).changes);
 }
 
 export function remove(id) {
   tx(() => {
-    run('DELETE FROM skill_test_votes WHERE item_id IN (SELECT id FROM skill_test_items WHERE test_id = ?)', id);
-    run('DELETE FROM skill_test_items WHERE test_id = ?', id);
-    run('DELETE FROM skill_tests WHERE id = ?', id);
+    run('DELETE FROM skill_test_votes WHERE brand_id = ? AND item_id IN (SELECT id FROM skill_test_items WHERE test_id = ? AND brand_id = ?)', B(), id, B());
+    run('DELETE FROM skill_test_items WHERE test_id = ? AND brand_id = ?', id, B());
+    run('DELETE FROM skill_tests WHERE id = ? AND brand_id = ?', id, B());
   });
 }
 
 // ---------------------------------------------------------------- voting
 export function closeExpired() {
-  run(`UPDATE skill_tests SET status = 'closed', closed_at = datetime('now') WHERE status = 'voting' AND closes_at <= datetime('now')`);
+  run(`UPDATE skill_tests SET status = 'closed', closed_at = datetime('now') WHERE brand_id = ? AND status = 'voting' AND closes_at <= datetime('now')`, B());
 }
-export const close = id => run(`UPDATE skill_tests SET status = 'closed', closed_at = datetime('now') WHERE id = ? AND status = 'voting'`, id);
+export const close = id => run(`UPDATE skill_tests SET status = 'closed', closed_at = datetime('now') WHERE id = ? AND brand_id = ? AND status = 'voting'`, id, B());
 
 // A voter is a team member (user_id) or a panel member (their personal link).
 const who = v => (v.userId ? ['user_id', v.userId] : ['panel_member_id', v.memberId]);
@@ -132,26 +134,26 @@ export function nextItem(voter, { testId = null } = {}) {
   closeExpired();
   const [col, id] = who(voter);
   const items = all(`SELECT i.* FROM skill_test_items i JOIN skill_tests t ON t.id = i.test_id
-                     WHERE t.status = 'voting' ${testId ? 'AND t.id = ?' : ''}
-                     AND i.id NOT IN (SELECT item_id FROM skill_test_votes WHERE ${col} = ?)`, ...(testId ? [testId, id] : [id]));
+                     WHERE t.brand_id = ? AND t.status = 'voting' ${testId ? 'AND t.id = ?' : ''}
+                     AND i.id NOT IN (SELECT item_id FROM skill_test_votes WHERE brand_id = ? AND ${col} = ?)`, B(), ...(testId ? [testId, B(), id] : [B(), id]));
   items.sort((a, b) => order(`${col}:${id}`, a.id).localeCompare(order(`${col}:${id}`, b.id)));
   return { item: items[0] || null, left: items.length };
 }
 
 export function vote(itemId, voter, value, reason = '') {
   closeExpired();
-  const item = one(`SELECT i.id FROM skill_test_items i JOIN skill_tests t ON t.id = i.test_id WHERE i.id = ? AND t.status = 'voting'`, Number(itemId));
+  const item = one(`SELECT i.id FROM skill_test_items i JOIN skill_tests t ON t.id = i.test_id WHERE i.id = ? AND t.brand_id = ? AND t.status = 'voting'`, Number(itemId), B());
   if (!item) return false;
-  run('INSERT OR IGNORE INTO skill_test_votes (item_id, user_id, panel_member_id, vote, reason) VALUES (?, ?, ?, ?, ?)',
-    item.id, voter.userId || null, voter.memberId || null, value ? 1 : 0, String(reason || '').slice(0, 300));
+  run('INSERT OR IGNORE INTO skill_test_votes (brand_id, item_id, user_id, panel_member_id, vote, reason) VALUES (?, ?, ?, ?, ?, ?)',
+    B(), item.id, voter.userId || null, voter.memberId || null, value ? 1 : 0, String(reason || '').slice(0, 300));
   return true;
 }
 
 // Shown while the vote is open: how far it is, nothing about the sides.
 export function progress(testId) {
   const v = one(`SELECT COUNT(*) votes, COUNT(DISTINCT COALESCE('u' || v.user_id, 'p' || v.panel_member_id)) voters
-                 FROM skill_test_votes v JOIN skill_test_items i ON i.id = v.item_id WHERE i.test_id = ?`, testId);
-  return { ...v, items: one('SELECT COUNT(*) n FROM skill_test_items WHERE test_id = ?', testId).n };
+                 FROM skill_test_votes v JOIN skill_test_items i ON i.id = v.item_id WHERE i.test_id = ? AND v.brand_id = ? AND i.brand_id = ?`, testId, B(), B());
+  return { ...v, items: one('SELECT COUNT(*) n FROM skill_test_items WHERE test_id = ? AND brand_id = ?', testId, B()).n };
 }
 
 // ---------------------------------------------------------------- results
@@ -168,9 +170,9 @@ export function results(testId) {
   const t = get(testId);
   const arms = json(t.arms, []);
   const items = all(`SELECT i.*, COUNT(v.id) n, COALESCE(SUM(v.vote), 0) yes FROM skill_test_items i
-                     LEFT JOIN skill_test_votes v ON v.item_id = i.id WHERE i.test_id = ? GROUP BY i.id ORDER BY i.id`, testId)
+                     LEFT JOIN skill_test_votes v ON v.item_id = i.id AND v.brand_id = i.brand_id WHERE i.test_id = ? AND i.brand_id = ? GROUP BY i.id ORDER BY i.id`, testId, B())
     .map(i => ({ ...i, detail: json(i.detail, {}), flags: json(i.flags, []), kb_refs: json(i.kb_refs, []), swap_test: json(i.swap_test, null), share: i.n ? i.yes / i.n : null }));
-  const votes = all(`SELECT v.*, i.arm FROM skill_test_votes v JOIN skill_test_items i ON i.id = v.item_id WHERE i.test_id = ?`, testId);
+  const votes = all(`SELECT v.*, i.arm FROM skill_test_votes v JOIN skill_test_items i ON i.id = v.item_id WHERE i.test_id = ? AND v.brand_id = ? AND i.brand_id = ?`, testId, B(), B());
   const gen = trace.summary({ testId });
   const byArm = arms.map(arm => {
     const its = items.filter(i => i.arm === arm);

@@ -3,7 +3,8 @@
 // lists them and never adds one. Also the "For the account" choice of the "Make it" forms.
 import { Router } from 'express';
 import { one } from '../lib/db.js';
-import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
+import { B } from '../lib/brand-context.js';
+import { html, raw, localTime } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { BRANDING } from '../lib/claude.js';
 import * as social from '../lib/social-accounts.js';
@@ -27,7 +28,7 @@ export function defaultAccount(userId, { prefer = null } = {}) {
     const hit = list.find(a => plans.get(a.id)?.plan.starter === prefer);
     if (hit) return hit;
   }
-  const last = userId ? one(`SELECT account_id id FROM productions WHERE created_by = ? AND account_id IS NOT NULL ORDER BY id DESC LIMIT 1`, userId) : null;
+  const last = userId ? one(`SELECT account_id id FROM productions WHERE brand_id = ? AND created_by = ? AND account_id IS NOT NULL ORDER BY id DESC LIMIT 1`, B(), userId) : null;
   return list.find(a => a.id === last?.id) || null;
 }
 
@@ -71,8 +72,8 @@ function card(c, today) {
   const n = plans.filled(c);
   const by = plan.by ? one('SELECT name FROM users WHERE id = ?', plan.by)?.name : null;
   const value = k => (k === 'per_day' ? a.daily_target ?? '' : plan[k] ?? '');
-  return html`<section class="card" id="account-${a.id}">
-    <div class="card-head"><h2>${social.label(a)}</h2><span class="pill ${n === plans.FIELDS.length ? 'ok' : n ? 'warn' : 'muted'}">${n} of ${plans.FIELDS.length} written</span></div>
+  return html`<section class="card" id="how-${a.id}">
+    <div class="card-head"><h3>${social.label(a)}</h3><span class="pill ${n === plans.FIELDS.length ? 'ok' : n ? 'warn' : 'muted'}">${n} of ${plans.FIELDS.length} written</span></div>
     ${n ? html`<dl class="dl small">${plans.FIELDS.filter(f => value(f.key) !== '').map(f => html`<dt>${f.label}</dt><dd>${f.number ? `${value(f.key)} a day · ${today.get(a.id) || 0} posted today` : value(f.key)}</dd>`)}</dl>` : ''}
     <p class="small"><b>A new piece starts from:</b> ${plans.settingsLine(s)}. <span class="muted">A starting point: any piece can change it.</span></p>
     ${plan.at ? html`<p class="small muted">Written${by ? ` by ${by}` : ''}, ${localTime(plan.at)}.</p>` : ''}
@@ -96,20 +97,24 @@ function card(c, today) {
   </section>`;
 }
 
-accountPlans.get('/account-plans', requireUser, (req, res) => {
+// "How it posts": the plan cards, a section of the accounts page in Atlas (Dumitru, 2 Nov 2026, Q5). Their defaults
+// are still read when a piece starts (lib/account-plans.js startsFrom).
+export function howItPosts() {
   const list = social.list();
+  if (!list.length) return '';
   const today = posted.postedTodayBy();
-  res.send(page(req, 'Account plans', html`${flash(req)}
-    ${pageHead({ title: 'Account plans', lead: 'One card per account: for whom, what it tests, how often. A new piece starts from its account\'s settings; each piece can change them.',
-      actions: html`<a class="button" href="/to-post/accounts">Accounts</a>` })}
-    ${list.length ? list.map(a => card(plans.get(a.id), today))
-    : html`<div class="card empty"><p><b>No account yet.</b></p><p>Add them on <a href="/to-post/accounts">To post → Accounts</a>.</p></div>`}`));
-});
+  return html`<section id="how-it-posts" class="stack"><h2>How it posts</h2>
+    <p class="muted small">Per account: for whom, what it tests, how often. A new piece starts from its account's settings; each piece can change them.</p>
+    ${list.map(a => card(plans.get(a.id), today))}</section>`;
+}
+
+// The old page is now the section above: its address and its cards' anchors keep working.
+accountPlans.get('/account-plans', (req, res) => res.redirect(301, '/to-post/accounts#how-it-posts'));
 
 accountPlans.post('/account-plans/:id', requireUser, (req, res) => {
   const id = Number(req.params.id);
   try {
     const c = plans.save(id, req.body || {}, req.user.id);
-    back(res, `/account-plans#account-${id}`, `The plan for ${c.account.name} is saved.`);
-  } catch (e) { back(res, `/account-plans#account-${id}`, e.message, true); }
+    back(res, `/to-post/accounts#how-${id}`, `The plan for ${c.account.name} is saved.`);
+  } catch (e) { back(res, `/to-post/accounts#how-${id}`, e.message, true); }
 });

@@ -71,7 +71,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!file) { console.log('Usage: node scripts/kb-eval/build-queries.js <copy of engine.db>'); process.exit(1); }
   const db = new DatabaseSync(file, { readOnly: true });
   const queries = PICKS.map(([id, purpose]) => {
-    const g = db.prepare('SELECT id, task, prompt, created_at FROM generations WHERE id = ?').get(id);
+    const g = db.prepare('SELECT id, task, prompt, created_at FROM generations /* every brand */ WHERE id = ?').get(id);
     if (!g) throw new Error(`No generation #${id} in ${file}`);
     return { id: `g${g.id}`, kind: 'task', task: g.task, purpose, source: `generations #${g.id}, ${g.created_at}`, text: compact(g.task, g.prompt) };
   });
