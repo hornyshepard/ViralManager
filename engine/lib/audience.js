@@ -59,7 +59,7 @@ export const saveIds = text => [...new Set([...String(text ?? '').matchAll(/#(\d
 function accountKeys(accountId) {
   if (accountId === null || accountId === undefined || accountId === '') return [];
   if (!one(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'social_accounts'`)) return [];
-  const a = one('SELECT name, ct, handle FROM social_accounts WHERE id = ?', Number(accountId));
+  const a = one('SELECT name, ct, handle FROM social_accounts WHERE id = ? AND brand_id = ?', Number(accountId), B());
   return a ? [...new Set([a.ct, a.name, a.handle].map(keyOf).filter(Boolean))] : [];
 }
 

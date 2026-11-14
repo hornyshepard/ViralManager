@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './config.js';
 import { one, all } from './db.js';
+import { B, currentBrand } from './brand-context.js';
 import * as characters from './characters.js';
 import { isOn as paidOn } from './paid.js';
 import * as taste from './taste.js';
@@ -233,8 +234,8 @@ export const lengthSelect = (lengths, chosen, name = 'duration') => html`<label 
 
 // Gate 1 and Gate 2, each with what waits there.
 export function gateTabs() {
-  const g1 = one(`SELECT COUNT(*) n FROM concepts c JOIN sprints s ON s.id = c.sprint_id WHERE c.status = 'proposed' AND s.status != 'closed'`).n;
-  const g2 = one(`SELECT COUNT(*) n FROM concepts WHERE status IN ('brand_ok', 'panel')`).n;
+  const g1 = one(`SELECT COUNT(*) n FROM concepts c JOIN sprints s ON s.id = c.sprint_id AND s.brand_id = c.brand_id WHERE c.brand_id = ? AND c.status = 'proposed' AND s.status != 'closed'`, B()).n;
+  const g2 = one(`SELECT COUNT(*) n FROM concepts WHERE brand_id = ? AND status IN ('brand_ok', 'panel')`, B()).n;
   return [['/gates', `Gate 1${g1 ? ` · ${g1}` : ''}`], ['/gates/panel', `Gate 2${g2 ? ` · ${g2}` : ''}`]];
 }
 
@@ -486,7 +487,9 @@ export function page(req, title, body, { refresh = 0, bare = false, auth = false
     const c = String(crumbs(f, title));
     body = raw(at >= 0 ? `${s.slice(0, at + 26)}${c}${s.slice(at + 26)}` : `<div class="page-head r16-crumb-only">${c}</div>${s}`);
   }
-  const acct = one('SELECT mode FROM tiktok_accounts ORDER BY id DESC LIMIT 1');
+  // A page with no brand (login, account, onboarding) has no TikTok connection of its own: the config's mode only.
+  const brand = currentBrand()?.id;
+  const acct = brand ? one('SELECT mode FROM tiktok_accounts WHERE brand_id = ? ORDER BY id DESC LIMIT 1', brand) : null;
   const banner = [
     (acct ? acct.mode === 'demo' : modes.tiktok === 'demo') && 'TikTok in demo mode',
     modes.claude === 'demo' && 'Claude in demo mode',

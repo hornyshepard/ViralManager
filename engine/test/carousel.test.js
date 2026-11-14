@@ -62,7 +62,7 @@ before(async () => {
     { title: 'Unsolved Group Chat Mysteries', hook: 'nobody has ever survived a group food order', deep: true, format: 'carousel', route: 'photo',
       timed_beats: [{ t: 'slide 1', role: 'hook', ours: 'a phone', on_screen: 'nobody has ever survived a group food order' },
         { t: 'slide 2', role: 'setup', ours: 'a receipt', on_screen: 'who actually pays' }] }] };
-  run(`INSERT INTO radar_items (id, url, platform, why, pack, analysis, analysis_status) VALUES (66, 'https://www.tiktok.com/@maker/photo/1', 'tiktok', 'w', ?, ?, 'done')`,
+  run(`INSERT INTO radar_items (brand_id, id, url, platform, why, pack, analysis, analysis_status) VALUES (1, 66, 'https://www.tiktok.com/@maker/photo/1', 'tiktok', 'w', ?, ?, 'done')`,
     JSON.stringify(pack), JSON.stringify(analysis));
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });

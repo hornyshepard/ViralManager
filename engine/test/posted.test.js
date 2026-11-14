@@ -50,12 +50,12 @@ const msg = r => { const q = new URL(r.headers.get('location'), base).searchPara
 const snapshots = id => all('SELECT * FROM metric_snapshots WHERE production_id = ? ORDER BY id', id);
 
 // A finished piece of a content unit: someone's own video with our words, ready to post.
-const radarId = Number(run(`INSERT INTO radar_items (url, platform, why, analysis, analysis_status) VALUES ('https://www.tiktok.com/@a/video/1', 'tiktok', 'the group chat never decides', ?, 'done')`,
+const radarId = Number(run(`INSERT INTO radar_items (brand_id, url, platform, why, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@a/video/1', 'tiktok', 'the group chat never decides', ?, 'done')`,
   JSON.stringify({ format_name: 'POV group chat', adaptations: [{ title: 'Group chat', hook: 'Who picks dinner?' }] })).lastInsertRowid);
 const finished = title => {
   const file = `prod-test-${Math.random().toString(16).slice(2)}.mp4`;
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', path.join(UPLOAD_DIR, file)]);
-  return Number(run(`INSERT INTO productions (kind, upload_kind, title, radar_item_id, adaptation, status, duration, outputs) VALUES ('upload', 'video', ?, ?, 0, 'done', 1, ?)`,
+  return Number(run(`INSERT INTO productions (brand_id, kind, upload_kind, title, radar_item_id, adaptation, status, duration, outputs) VALUES (1, 'upload', 'video', ?, ?, 0, 'done', 1, ?)`,
     title, radarId, JSON.stringify([{ kind: 'video', file, label: 'Video 9:16', mime: 'video/mp4' }])).lastInsertRowid);
 };
 
@@ -141,8 +141,8 @@ test('demo: the draft is posted, its link pasted, and its views and share rate s
 test('real mode: the Display API is read 20 posts at a time; a post must be on the connected account', async () => {
   run('DELETE FROM tiktok_accounts');
   const now = Math.floor(Date.now() / 1000);
-  run(`INSERT INTO tiktok_accounts (mode, open_id, access_token, refresh_token, expires_at, refresh_expires_at, scope)
-    VALUES ('real', 'open-test', 'token-test', 'refresh-test', ?, ?, 'video.list')`, now + 86400, now + 86400);
+  run(`INSERT INTO tiktok_accounts (brand_id, mode, open_id, access_token, refresh_token, expires_at, refresh_expires_at, scope)
+    VALUES (1, 'real', 'open-test', 'token-test', 'refresh-test', ?, ?, 'video.list')`, now + 86400, now + 86400);
   const ids = Array.from({ length: 25 }, (_, i) => String(7400000000000000000n + BigInt(i)));
   const rows = ids.map(v => {
     const id = finished(`Piece ${v}`);

@@ -120,7 +120,7 @@ test('on the page: the hints with their fix, "Use anyway" on the spend tick, and
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=1080x1920', '-frames:v', '1', photo]);
   layout.setFaceDetector(async file => (file === photo ? [{ x: 0.3, y: 0.18, w: 0.4, h: 0.12 }] : []));
   const overlay = { title: 'faces', duration: 7, beats: [{ start: 0.1, end: 3, text: 'when they ask what you want to eat' }], cta: '', caption: 'c' };
-  const up = Number(run(`INSERT INTO productions (kind, title, duration, upload, upload_kind, upload_meta, overlay, status, outputs) VALUES ('upload', 'faces', 7, ?, 'photo', ?, ?, 'done', '[]')`,
+  const up = Number(run(`INSERT INTO productions (brand_id, kind, title, duration, upload, upload_kind, upload_meta, overlay, status, outputs) VALUES (1, 'upload', 'faces', 7, ?, 'photo', ?, ?, 'done', '[]')`,
     'face-photo.jpg', JSON.stringify({ width: 1080, height: 1920, duration: 0.04, audio: false }), JSON.stringify(overlay)).lastInsertRowid);
   const found = await production.layoutCheck(production.get(up));
   assert.deepEqual(found.map(f => f.what), ['Beat 1 and a face in the picture overlap, 0.1-3 s.']);
@@ -134,7 +134,7 @@ test('on the page: the hints with their fix, "Use anyway" on the spend tick, and
   const sc = { duration: 8, beats: [{ start: 0.2, end: 3, text: 'same words here' }, { start: 3, end: 6, text: 'Same words here.' }], cta: '', voice: [],
     locked: { capture: 'handheld', light: 'a lamp', cast: [], food: [{ name: 'fries', look: 'a cone of fries' }], scene: { place: 'a kitchen', palette: 'warm', props: [] } },
     shots: [{ start: 0, end: 4, uses: ['fries'], prompt: 'The fries steam', camera: 'close-up, static', opening: 'fries' }, { start: 4, end: 8, uses: ['fries'], prompt: 'The fries steam', camera: 'close-up, static', opening: 'fries' }] };
-  const gen = Number(run(`INSERT INTO productions (kind, title, duration, mascot, script, script_status, status, outputs) VALUES ('generate', 'twice', 8, 0, ?, 'done', 'draft', '[]')`, JSON.stringify(sc)).lastInsertRowid);
+  const gen = Number(run(`INSERT INTO productions (brand_id, kind, title, duration, mascot, script, script_status, status, outputs) VALUES (1, 'generate', 'twice', 8, 0, ?, 'done', 'draft', '[]')`, JSON.stringify(sc)).lastInsertRowid);
   const genPage = await page(`/productions/${gen}`);
   assert.match(genPage, /Beats 1-2 show the same words, &quot;same words here&quot;, one after another/);
   assert.match(genPage, /checked before anything is paid/);
@@ -151,7 +151,7 @@ test('the re-levelling script says what it would change, changes nothing without
     '-t', '3', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', quiet]);
   const outputs = [{ kind: 'video', file: 'old-quiet.mp4', label: 'Video 9:16', mime: 'video/mp4' }];
   const qaRec = { videos: { 'old-quiet.mp4': { label: 'Video 9:16', status: 'warn', checks: [{ name: 'Loudness', status: 'warn', note: '-34 LUFS' }] } } };
-  const id = Number(run(`INSERT INTO productions (kind, title, duration, status, outputs, qa) VALUES ('upload', 'old', 3, 'done', ?, ?)`, JSON.stringify(outputs), JSON.stringify(qaRec)).lastInsertRowid);
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, title, duration, status, outputs, qa) VALUES (1, 'upload', 'old', 3, 'done', ?, ?)`, JSON.stringify(outputs), JSON.stringify(qaRec)).lastInsertRowid);
   const before = fs.statSync(quiet).mtimeMs;
   const lines = [];
   const dry = await relevel({ ids: [id], log: l => lines.push(l) });
@@ -160,7 +160,7 @@ test('the re-levelling script says what it would change, changes nothing without
   assert.match(lines[0], new RegExp(`^#${id} Video 9:16 \\(old-quiet\\.mp4\\): -\\d+(\\.\\d+)? LUFS, true peak .*; would go to -14 LUFS$`));
   assert.equal(fs.statSync(quiet).mtimeMs, before, 'without --apply nothing changes');
 
-  run(`INSERT INTO productions (kind, status, outputs) VALUES ('generate', 'running', '[]')`);
+  run(`INSERT INTO productions (brand_id, kind, status, outputs) VALUES (1, 'generate', 'running', '[]')`);
   assert.equal((await relevel({ apply: true, ids: [id], log: () => {} })).stopped, true, 'not while something is being made');
   run(`DELETE FROM productions WHERE status = 'running'`);
 

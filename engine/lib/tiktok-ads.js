@@ -14,6 +14,7 @@
 // Sending the plan is lib/ad-launch.js. pullReport throws until the report pull is built.
 import crypto from 'node:crypto';
 import { one, run, tx } from './db.js';
+import { B } from './brand-context.js';
 import * as social from './social-accounts.js';
 
 export const API = 'https://business-api.tiktok.com/open_api/v1.3';
@@ -75,7 +76,7 @@ export function postIdOf(p) {
   if (!p) return null;
   if (p.tiktok_video_id) return String(p.tiktok_video_id);
   let m = null;
-  try { m = p.id ? one(`SELECT post_id, url FROM manual_posts WHERE production_id = ? AND platform = 'tiktok' ORDER BY id DESC LIMIT 1`, p.id) : null; } catch { /* no manual_posts table yet */ }
+  try { m = p.id ? one(`SELECT post_id, url FROM manual_posts WHERE production_id = ? AND brand_id = ? AND platform = 'tiktok' ORDER BY id DESC LIMIT 1`, p.id, B()) : null; } catch { /* no manual_posts table yet */ }
   return (m?.post_id && /^\d+$/.test(m.post_id) ? m.post_id : videoIn(m?.url)) || videoIn(p.tiktok_share_url);
 }
 
@@ -270,6 +271,6 @@ export function toSnapshots(rows, variantOf) {
 
 export const SNAPSHOT_COLUMNS = ['variant_id', 'source', 'impressions', 'views', 'views_2s', 'likes', 'comments', 'shares', 'saves', 'clicks', 'results', 'spend'];
 export function saveSnapshots(snapshots) {
-  return tx(() => snapshots.map(s => Number(run(`INSERT INTO metric_snapshots (${SNAPSHOT_COLUMNS.join(', ')}) VALUES (${SNAPSHOT_COLUMNS.map(() => '?').join(', ')})`,
-    ...SNAPSHOT_COLUMNS.map(c => s[c] ?? null)).lastInsertRowid)));
+  return tx(() => snapshots.map(s => Number(run(`INSERT INTO metric_snapshots (brand_id, ${SNAPSHOT_COLUMNS.join(', ')}) VALUES (?, ${SNAPSHOT_COLUMNS.map(() => '?').join(', ')})`,
+    B(), ...SNAPSHOT_COLUMNS.map(c => s[c] ?? null)).lastInsertRowid)));
 }

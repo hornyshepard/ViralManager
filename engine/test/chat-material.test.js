@@ -79,8 +79,8 @@ const ANALYSIS = {
 };
 const PACK = { version: 1, source: 'download', platform: 'tiktok', duration: 7.2, width: 720, height: 1280, cuts: 1, cut_times: [2], avg_shot_s: 3.6,
   music: { verdict: 'music only' }, lufs: -14, speech: null, stats: { music: 'original sound - sydney' }, sheets: { stamps: [0.3, 1, 2, 3], hook: 'sheet.jpg', timeline: [] }, errors: [] };
-const itemId = Number(run(`INSERT INTO radar_items (url, platform, territory, mechanism, why, signal, analysis, analysis_status, analysis_mode, pack, author_name)
-  VALUES ('https://www.tiktok.com/@a/video/1', 'tiktok', 'Indecision: what do we eat?', 'Absurd escalation', 'us choosing dinner', 'save', ?, 'done', 'claude', ?, '@sydney')`,
+const itemId = Number(run(`INSERT INTO radar_items (brand_id, url, platform, territory, mechanism, why, signal, analysis, analysis_status, analysis_mode, pack, author_name)
+  VALUES (1, 'https://www.tiktok.com/@a/video/1', 'tiktok', 'Indecision: what do we eat?', 'Absurd escalation', 'us choosing dinner', 'save', ?, 'done', 'claude', ?, '@sydney')`,
 JSON.stringify(ANALYSIS), JSON.stringify(PACK)).lastInsertRowid);
 fs.mkdirSync(path.join(PACK_DIR, String(itemId)), { recursive: true });
 fs.copyFileSync(sheet, path.join(PACK_DIR, String(itemId), 'sheet.jpg'));

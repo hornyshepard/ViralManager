@@ -10,6 +10,7 @@ import { html, raw, localTime, copyField } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { config } from '../lib/config.js';
 import { all, today } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import * as links from '../lib/links.js';
 import * as downloads from '../lib/downloads.js';
 import * as accountNumbers from '../lib/account-numbers.js';
@@ -35,7 +36,7 @@ linksRouter.get('/go/:code', (req, res) => {
 });
 
 // ---------------------------------------------------------------- Signal → Links
-const accountsList = () => all(`SELECT id, name, ct FROM social_accounts WHERE archived_at IS NULL ORDER BY position IS NULL, position, id`);
+const accountsList = () => all(`SELECT id, name, ct FROM social_accounts WHERE brand_id = ? AND archived_at IS NULL ORDER BY position IS NULL, position, id`, B());
 const trend = l => (l.clicks7 > l.clicksPrev ? '↑' : l.clicks7 < l.clicksPrev ? '↓' : '');
 
 function linksTable(rows) {

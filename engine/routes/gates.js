@@ -15,15 +15,15 @@ const back = (res, url, msg, bad = false) => res.redirect(`${url}?${bad ? 'err' 
 
 // ---------------------------------------------------------------- Gate 1: brand (Dumitru)
 gates.get('/gates', requireUser, (req, res) => {
-  const queue = all(`SELECT c.*, s.number, s.core_message FROM concepts c JOIN sprints s ON s.id = c.sprint_id
-                     WHERE c.status = 'proposed' AND s.status != 'closed' ORDER BY c.id`);
+  const queue = all(`SELECT c.*, s.number, s.core_message FROM concepts c JOIN sprints s ON s.id = c.sprint_id AND s.brand_id = c.brand_id
+                     WHERE c.brand_id = ? AND c.status = 'proposed' AND s.status != 'closed' ORDER BY c.id`, B());
   // Agreement between Claude's pre-score (>= 4 means "yes") and Dumitru's vote, on the last 50 judged concepts.
-  const judged = all(`SELECT c.prescore, g.vote FROM gate_votes g JOIN concepts c ON c.id = g.concept_id
-                      WHERE g.gate = 1 AND c.prescore IS NOT NULL ORDER BY g.id DESC LIMIT 50`);
+  const judged = all(`SELECT c.prescore, g.vote FROM gate_votes g JOIN concepts c ON c.id = g.concept_id AND c.brand_id = g.brand_id
+                      WHERE g.brand_id = ? AND g.gate = 1 AND c.prescore IS NOT NULL ORDER BY g.id DESC LIMIT 50`, B());
   const agree = judged.filter(j => (j.prescore >= 4) === (j.vote === 1)).length;
   // Does the swap test see what Dumitru sees? Of the last 50 judged concepts it checked: what it flagged, and what was rejected.
-  const swapped = all(`SELECT c.swap_test, g.vote FROM gate_votes g JOIN concepts c ON c.id = g.concept_id
-                       WHERE g.gate = 1 AND c.swap_test IS NOT NULL ORDER BY g.id DESC LIMIT 50`)
+  const swapped = all(`SELECT c.swap_test, g.vote FROM gate_votes g JOIN concepts c ON c.id = g.concept_id AND c.brand_id = g.brand_id
+                       WHERE g.brand_id = ? AND g.gate = 1 AND c.swap_test IS NOT NULL ORDER BY g.id DESC LIMIT 50`, B())
     .map(j => ({ verdict: json(j.swap_test, {}).verdict, vote: j.vote })).filter(j => swaptest.VERDICTS.includes(j.verdict));
   const flaggedSwap = swapped.filter(j => j.verdict !== 'ours');
   const passedSwap = swapped.filter(j => j.verdict === 'ours');
@@ -42,7 +42,7 @@ gates.get('/gates', requireUser, (req, res) => {
       you rejected <b>${flaggedSwap.filter(j => !j.vote).length}</b>; of the ${passedSwap.length} it called only FeedMe, you rejected ${passedSwap.filter(j => !j.vote).length}.</p>` : ''}
     ${undoable ? html`<form method="post" action="/gates/1/undo" class="row small"><span class="muted">Last: ${undoable.vote ? '✓' : '✕'} "${undoable.hook}"</span><button class="small">Undo</button></form>` : ''}
     ${!c ? (() => {
-      const waiting = one(`SELECT COUNT(*) n FROM concepts WHERE status = 'brand_ok'`).n;
+      const waiting = one(`SELECT COUNT(*) n FROM concepts WHERE brand_id = ? AND status = 'brand_ok'`, B()).n;
       return html`<div class="empty"><p><b>Nothing waiting at Gate 1.</b></p>${waiting
         ? html`<p>${waiting} concept${waiting === 1 ? '' : 's'} passed and ${waiting === 1 ? 'waits' : 'wait'} for the panel.</p><a class="button primary" href="/gates/panel">Go to Gate 2</a>`
         : html`<p>New ideas come from a sprint.</p><a class="button" href="/sprints">Open the sprints</a>`}</div>`;
@@ -75,7 +75,7 @@ gates.get('/gates', requireUser, (req, res) => {
 
 gates.post('/gates/1/:id', requireUser, requireAdmin, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
-  const c = one('SELECT * FROM concepts WHERE id = ?', Number(req.params.id));
+  const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!c || c.status !== 'proposed') return back(res, '/gates', 'The concept is no longer in the queue', true);
   const vote = req.body.vote === '1' ? 1 : req.body.vote === '0' ? 0 : null;
   const score = Math.min(5, Math.max(1, Number(req.body.score) || 3));
@@ -83,8 +83,8 @@ gates.post('/gates/1/:id', requireUser, requireAdmin, (req, res, next) => {
   if (vote === null) return back(res, '/gates', 'Choose yes or no', true);
   if (vote === 0 && !reason) return back(res, '/gates', 'For a "no", write the reason', true);
   tx(() => {
-    run('INSERT INTO gate_votes (concept_id, gate, user_id, vote, score, reason) VALUES (?, 1, ?, ?, ?, ?)', c.id, req.user.id, vote, score, reason);
-    run('UPDATE concepts SET status = ? WHERE id = ?', vote ? 'brand_ok' : 'brand_no', c.id);
+    run('INSERT INTO gate_votes (brand_id, concept_id, gate, user_id, vote, score, reason) VALUES (?, ?, 1, ?, ?, ?, ?)', B(), c.id, req.user.id, vote, score, reason);
+    run('UPDATE concepts SET status = ? WHERE id = ? AND brand_id = ?', vote ? 'brand_ok' : 'brand_no', c.id, B());
     // Demo text never goes into the rulebook: it would reach every prompt.
     if (req.body.as_example && !c.hook.includes('[demo]')) {
       const col = vote ? 'yes_example' : 'no_example';
@@ -99,40 +99,40 @@ gates.post('/gates/1/:id', requireUser, requireAdmin, (req, res, next) => {
 
 // A mis-swipe can be taken back while the concept has not moved on to the panel.
 function lastUndoable(userId) {
-  return one(`SELECT g.id, g.vote, c.id AS concept_id, c.hook FROM gate_votes g JOIN concepts c ON c.id = g.concept_id
-              WHERE g.gate = 1 AND g.user_id = ? AND c.status IN ('brand_ok', 'brand_no') ORDER BY g.id DESC LIMIT 1`, userId);
+  return one(`SELECT g.id, g.vote, c.id AS concept_id, c.hook FROM gate_votes g JOIN concepts c ON c.id = g.concept_id AND c.brand_id = g.brand_id
+              WHERE g.brand_id = ? AND g.gate = 1 AND g.user_id = ? AND c.status IN ('brand_ok', 'brand_no') ORDER BY g.id DESC LIMIT 1`, B(), userId);
 }
 
 gates.post('/gates/1/undo', requireUser, requireAdmin, (req, res) => {
   const u = lastUndoable(req.user.id);
   if (!u) return back(res, '/gates', 'Nothing to undo', true);
   tx(() => {
-    run('DELETE FROM gate_votes WHERE id = ?', u.id);
-    run(`UPDATE concepts SET status = 'proposed' WHERE id = ?`, u.concept_id);
+    run('DELETE FROM gate_votes WHERE id = ? AND brand_id = ?', u.id, B());
+    run(`UPDATE concepts SET status = 'proposed' WHERE id = ? AND brand_id = ?`, u.concept_id, B());
   });
   back(res, '/gates', 'Undone. The concept is back in the queue.');
 });
 
 // ---------------------------------------------------------------- Gate 2: culture (Alina + panel)
 function closeExpired() {
-  for (const r of all(`SELECT * FROM panel_rounds WHERE status = 'open' AND closes_at <= datetime('now')`)) closeRound(r.id);
+  for (const r of all(`SELECT * FROM panel_rounds WHERE brand_id = ? AND status = 'open' AND closes_at <= datetime('now')`, B())) closeRound(r.id);
 }
 
 export function tally(conceptId) {
-  const v = one('SELECT COUNT(*) AS n, COALESCE(SUM(vote), 0) AS yes FROM gate_votes WHERE concept_id = ? AND gate = 2', conceptId);
+  const v = one('SELECT COUNT(*) AS n, COALESCE(SUM(vote), 0) AS yes FROM gate_votes WHERE concept_id = ? AND brand_id = ? AND gate = 2', conceptId, B());
   return { n: v.n, yes: v.yes, share: v.n ? v.yes / v.n : 0 };
 }
 
 function closeRound(roundId) {
-  const r = one('SELECT * FROM panel_rounds WHERE id = ?', roundId);
+  const r = one('SELECT * FROM panel_rounds WHERE id = ? AND brand_id = ?', roundId, B());
   tx(() => {
-    for (const c of all(`SELECT * FROM concepts WHERE round_id = ? AND status = 'panel'`, roundId)) {
+    for (const c of all(`SELECT * FROM concepts WHERE round_id = ? AND brand_id = ? AND status = 'panel'`, roundId, B())) {
       const t = tally(c.id);
       // No vote is not a "no": the concept goes back to the queue for the next round.
-      if (!t.n) run(`UPDATE concepts SET status = 'brand_ok', round_id = NULL WHERE id = ?`, c.id);
-      else run('UPDATE concepts SET status = ? WHERE id = ?', t.share >= r.pass_share ? 'panel_ok' : 'panel_no', c.id);
+      if (!t.n) run(`UPDATE concepts SET status = 'brand_ok', round_id = NULL WHERE id = ? AND brand_id = ?`, c.id, B());
+      else run('UPDATE concepts SET status = ? WHERE id = ? AND brand_id = ?', t.share >= r.pass_share ? 'panel_ok' : 'panel_no', c.id, B());
     }
-    run(`UPDATE panel_rounds SET status = 'closed' WHERE id = ?`, roundId);
+    run(`UPDATE panel_rounds SET status = 'closed' WHERE id = ? AND brand_id = ?`, roundId, B());
   });
 }
 
@@ -151,18 +151,18 @@ const teamMedia = conceptId => {
 gates.get('/gates/panel', requireUser, (req, res) => {
   closeExpired();
   skilltests.closeExpired();
-  const members = all('SELECT * FROM panel_members ORDER BY id');
-  const ready = all(`SELECT c.*, s.number FROM concepts c JOIN sprints s ON s.id = c.sprint_id WHERE c.status = 'brand_ok' ORDER BY c.sprint_id, c.id`);
+  const members = all('SELECT * FROM panel_members WHERE brand_id = ? ORDER BY id', B());
+  const ready = all(`SELECT c.*, s.number FROM concepts c JOIN sprints s ON s.id = c.sprint_id AND s.brand_id = c.brand_id WHERE c.brand_id = ? AND c.status = 'brand_ok' ORDER BY c.sprint_id, c.id`, B());
   // Gate 2 waits for the video: the production of each concept whose video is still being made.
   const making = new Map(ready.map(c => [c.id, conceptProduction.videoInProduction(c.id)]).filter(([, p]) => p));
-  const rounds = all('SELECT r.*, s.number FROM panel_rounds r JOIN sprints s ON s.id = r.sprint_id ORDER BY r.id DESC LIMIT 10');
-  const myVotes = new Set(all('SELECT concept_id FROM gate_votes WHERE gate = 2 AND user_id = ?', req.user.id).map(x => x.concept_id));
+  const rounds = all('SELECT r.*, s.number FROM panel_rounds r JOIN sprints s ON s.id = r.sprint_id AND s.brand_id = r.brand_id WHERE r.brand_id = ? ORDER BY r.id DESC LIMIT 10', B());
+  const myVotes = new Set(all('SELECT concept_id FROM gate_votes WHERE brand_id = ? AND gate = 2 AND user_id = ?', B(), req.user.id).map(x => x.concept_id));
   const links = members.map(m => `${m.first_name}: ${config.baseUrl}/p/${m.token}`).join('\n');
   res.send(page(req, 'Gate 2', html`
     ${flash(req)}
     ${pageHead({ title: 'Gate 2', lead: 'The panel votes: would they send this to their group chat? Open a round with the concepts that passed Gate 1, then send each member their link.' })}
     ${tabs(gateTabs(), req.path)}
-    ${all(`SELECT id, closes_at FROM skill_tests WHERE status = 'voting'`).map(t => html`<p class="small">Skills test <a href="/skill-tests/${t.id}">#${t.id}</a> is open until ${localTime(t.closes_at)}: the members' links include its items, after any open concepts.</p>`)}
+    ${all(`SELECT id, closes_at FROM skill_tests WHERE brand_id = ? AND status = 'voting'`, B()).map(t => html`<p class="small">Skills test <a href="/skill-tests/${t.id}">#${t.id}</a> is open until ${localTime(t.closes_at)}: the members' links include its items, after any open concepts.</p>`)}
     <section class="card"><h2>Open a round</h2>
       ${ready.length ? html`<form method="post" action="/gates/panel/rounds" class="stack">
         ${ready.map(c => html`<label class="check"><input type="checkbox" name="concept_ids" value="${c.id}" ${making.has(c.id) ? raw('disabled') : raw('checked')}> <span>S${c.number} · ${c.hook}${making.has(c.id)
@@ -175,7 +175,7 @@ gates.get('/gates/panel', requireUser, (req, res) => {
       : html`<p class="muted">No concept is waiting for the panel. Concepts come here after they pass <a href="/gates">Gate 1</a>.</p>`}
     </section>
     ${rounds.map(r => {
-      const cs = all('SELECT * FROM concepts WHERE round_id = ? ORDER BY id', r.id);
+      const cs = all('SELECT * FROM concepts WHERE round_id = ? AND brand_id = ? ORDER BY id', r.id, B());
       return html`<section class="card"><div class="card-head"><h2>Round ${r.id} · sprint ${r.number}</h2>
         <span class="pill ${r.status === 'open' ? 'warn' : 'ok'}">${r.status === 'open' ? `open until ${localTime(r.closes_at)}` : 'closed'}</span></div>
         ${r.status === 'open' && members.length ? html`<label class="small">Send each member their link ${copyField(html`<textarea class="copy" readonly rows="${Math.min(6, members.length)}">${links}</textarea>`)}</label>` : ''}
@@ -205,23 +205,23 @@ gates.get('/gates/panel', requireUser, (req, res) => {
 
 gates.post('/gates/panel/members', requireUser, (req, res) => {
   if (!req.body.consent) return back(res, '/gates/panel', 'Without consent we do not add anyone', true);
-  run(`INSERT INTO panel_members (first_name, email, consent_at, token) VALUES (?, ?, datetime('now'), ?)`,
-    String(req.body.first_name).trim().slice(0, 60), String(req.body.email || '').trim().slice(0, 120) || null, token(18));
+  run(`INSERT INTO panel_members (brand_id, first_name, email, consent_at, token) VALUES (?, ?, ?, datetime('now'), ?)`,
+    B(), String(req.body.first_name).trim().slice(0, 60), String(req.body.email || '').trim().slice(0, 120) || null, token(18));
   back(res, '/gates/panel', 'Added. Send them their personal link.');
 });
 
 gates.post('/gates/panel/members/:id/delete', requireUser, (req, res) => {
   tx(() => {
-    run('UPDATE gate_votes SET panel_member_id = NULL WHERE panel_member_id = ?', Number(req.params.id));
+    run('UPDATE gate_votes SET panel_member_id = NULL WHERE panel_member_id = ? AND brand_id = ?', Number(req.params.id), B());
     run('UPDATE skill_test_votes SET panel_member_id = NULL WHERE panel_member_id = ? AND brand_id = ?', Number(req.params.id), B());
-    run('DELETE FROM panel_members WHERE id = ?', Number(req.params.id));
+    run('DELETE FROM panel_members WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   });
   back(res, '/gates/panel', "The person's data was deleted; their votes stay, anonymous.");
 });
 
 gates.post('/gates/panel/rounds', requireUser, (req, res) => {
   const ids = [].concat(req.body.concept_ids || []).map(Number).filter(Boolean);
-  const asked = ids.map(id => one(`SELECT * FROM concepts WHERE id = ? AND status = 'brand_ok'`, id)).filter(Boolean);
+  const asked = ids.map(id => one(`SELECT * FROM concepts WHERE id = ? AND brand_id = ? AND status = 'brand_ok'`, id, B())).filter(Boolean);
   // Gate 2 waits for the video: a concept whose video is still being made stays in the queue (lib/concept-production.js).
   const busy = asked.filter(c => conceptProduction.videoInProduction(c.id));
   const cs = asked.filter(c => !busy.includes(c));
@@ -234,8 +234,8 @@ gates.post('/gates/panel/rounds', requireUser, (req, res) => {
   const bySprint = Map.groupBy(cs, c => c.sprint_id);
   tx(() => {
     for (const [sprintId, list] of bySprint) {
-      const r = run(`INSERT INTO panel_rounds (sprint_id, closes_at, pass_share) VALUES (?, datetime('now', ?), ?)`, sprintId, `+${hours} hours`, pass);
-      for (const c of list) run(`UPDATE concepts SET status = 'panel', round_id = ? WHERE id = ?`, Number(r.lastInsertRowid), c.id);
+      const r = run(`INSERT INTO panel_rounds (brand_id, sprint_id, closes_at, pass_share) VALUES (?, ?, datetime('now', ?), ?)`, B(), sprintId, `+${hours} hours`, pass);
+      for (const c of list) run(`UPDATE concepts SET status = 'panel', round_id = ? WHERE id = ? AND brand_id = ?`, Number(r.lastInsertRowid), c.id, B());
     }
   });
   back(res, '/gates/panel', (bySprint.size > 1 ? `${bySprint.size} rounds are open, one per sprint. Copy the links below and send them to the panel.` : 'The round is open. Copy the links below and send them to the panel.') + wait);
@@ -247,31 +247,31 @@ gates.post('/gates/panel/rounds/:id/close', requireUser, (req, res) => {
 });
 
 gates.post('/gates/2/:id', requireUser, (req, res) => {
-  const c = one(`SELECT * FROM concepts WHERE id = ? AND status = 'panel'`, Number(req.params.id));
+  const c = one(`SELECT * FROM concepts WHERE id = ? AND brand_id = ? AND status = 'panel'`, Number(req.params.id), B());
   if (!c) return back(res, '/gates/panel', 'The concept is not in an open round', true);
-  run('INSERT OR IGNORE INTO gate_votes (concept_id, gate, user_id, vote) VALUES (?, 2, ?, ?)', c.id, req.user.id, req.body.vote === '1' ? 1 : 0);
+  run('INSERT OR IGNORE INTO gate_votes (brand_id, concept_id, gate, user_id, vote) VALUES (?, ?, 2, ?, ?)', B(), c.id, req.user.id, req.body.vote === '1' ? 1 : 0);
   back(res, '/gates/panel', 'Voted');
 });
 
 // ---------------------------------------------------------------- public panel page
 // The personal link shows the open concepts first, then the items of an open skills test (lib/skilltests.js).
 function nextForMember(m) {
-  return one(`SELECT c.* FROM concepts c JOIN panel_rounds r ON r.id = c.round_id
-              WHERE r.status = 'open' AND c.status = 'panel'
-              AND c.id NOT IN (SELECT concept_id FROM gate_votes WHERE gate = 2 AND panel_member_id = ?)
-              ORDER BY c.id LIMIT 1`, m.id);
+  return one(`SELECT c.* FROM concepts c JOIN panel_rounds r ON r.id = c.round_id AND r.brand_id = c.brand_id
+              WHERE c.brand_id = ? AND r.status = 'open' AND c.status = 'panel'
+              AND c.id NOT IN (SELECT concept_id FROM gate_votes WHERE brand_id = c.brand_id AND gate = 2 AND panel_member_id = ?)
+              ORDER BY c.id LIMIT 1`, B(), m.id);
 }
 
 gates.get('/p/:token', (req, res) => {
   closeExpired();
-  const m = one('SELECT * FROM panel_members WHERE token = ?', String(req.params.token));
+  const m = one('SELECT * FROM panel_members WHERE token = ? AND brand_id = ?', String(req.params.token), B());
   if (!m) return res.status(404).send(page(req, 'Invalid link', html`<section class="card narrow"><h1>This link is no longer valid.</h1></section>`, { bare: true }));
   const c = nextForMember(m);
   const shown = c ? conceptProduction.shownFile(c.id) : null;
   const test = skilltests.nextItem({ memberId: m.id });
   const item = c ? null : test.item;
-  const left = one(`SELECT COUNT(*) n FROM concepts c JOIN panel_rounds r ON r.id = c.round_id WHERE r.status = 'open' AND c.status = 'panel'
-                    AND c.id NOT IN (SELECT concept_id FROM gate_votes WHERE gate = 2 AND panel_member_id = ?)`, m.id).n + test.left;
+  const left = one(`SELECT COUNT(*) n FROM concepts c JOIN panel_rounds r ON r.id = c.round_id AND r.brand_id = c.brand_id WHERE c.brand_id = ? AND r.status = 'open' AND c.status = 'panel'
+                    AND c.id NOT IN (SELECT concept_id FROM gate_votes WHERE brand_id = c.brand_id AND gate = 2 AND panel_member_id = ?)`, B(), m.id).n + test.left;
   res.send(page(req, 'FeedMe panel', html`
     <section class="panel">
       <img src="${LOGO}" alt="" class="mascot">
@@ -308,9 +308,9 @@ gates.get('/p/:token', (req, res) => {
 // The one file the panel sees of a concept (lib/concept-production.js shownFile). Uploads are private and panel members have
 // no login, so their link opens it: read-only, only for a concept in an open round, and nothing else of the production.
 gates.get('/p/:token/concepts/:id/media', (req, res) => {
-  const m = one('SELECT id FROM panel_members WHERE token = ?', String(req.params.token));
-  const c = m && one(`SELECT c.id FROM concepts c JOIN panel_rounds r ON r.id = c.round_id
-                      WHERE c.id = ? AND c.status = 'panel' AND r.status = 'open' AND r.closes_at > datetime('now')`, Number(req.params.id));
+  const m = one('SELECT id FROM panel_members WHERE token = ? AND brand_id = ?', String(req.params.token), B());
+  const c = m && one(`SELECT c.id FROM concepts c JOIN panel_rounds r ON r.id = c.round_id AND r.brand_id = c.brand_id
+                      WHERE c.id = ? AND c.brand_id = ? AND c.status = 'panel' AND r.status = 'open' AND r.closes_at > datetime('now')`, Number(req.params.id), B());
   const shown = c && conceptProduction.shownFile(c.id);
   if (!shown) return res.status(404).end();
   res.set('Cache-Control', 'private, no-cache');
@@ -319,16 +319,16 @@ gates.get('/p/:token/concepts/:id/media', (req, res) => {
 
 // Counted per link, not per address: a panel voting together shares one Wi-Fi address, and a skills test can have 70+ items.
 gates.post('/p/:token/vote', limit({ name: 'vote', max: 200, windowMs: 60 * 60 * 1000, key: req => `${req.ip}:${req.params.token}` }), (req, res) => {
-  const m = one('SELECT * FROM panel_members WHERE token = ?', String(req.params.token));
+  const m = one('SELECT * FROM panel_members WHERE token = ? AND brand_id = ?', String(req.params.token), B());
   if (!m) return res.status(404).end();
   if (req.body.item_id) {
     skilltests.vote(req.body.item_id, { memberId: m.id }, req.body.vote === '1', req.body.reason);
     return res.redirect(`/p/${m.token}`);
   }
-  const c = one(`SELECT c.* FROM concepts c JOIN panel_rounds r ON r.id = c.round_id WHERE c.id = ? AND r.status = 'open' AND c.status = 'panel'`, Number(req.body.concept_id));
+  const c = one(`SELECT c.* FROM concepts c JOIN panel_rounds r ON r.id = c.round_id AND r.brand_id = c.brand_id WHERE c.id = ? AND c.brand_id = ? AND r.status = 'open' AND c.status = 'panel'`, Number(req.body.concept_id), B());
   if (c) {
-    run('INSERT OR IGNORE INTO gate_votes (concept_id, gate, panel_member_id, vote, reason) VALUES (?, 2, ?, ?, ?)',
-      c.id, m.id, req.body.vote === '1' ? 1 : 0, String(req.body.reason || '').slice(0, 300));
+    run('INSERT OR IGNORE INTO gate_votes (brand_id, concept_id, gate, panel_member_id, vote, reason) VALUES (?, ?, 2, ?, ?, ?)',
+      B(), c.id, m.id, req.body.vote === '1' ? 1 : 0, String(req.body.reason || '').slice(0, 300));
   }
   res.redirect(`/p/${m.token}`);
 });

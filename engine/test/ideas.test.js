@@ -36,12 +36,12 @@ const DAY = 86400000;
 const sql = ms => new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
 const adaptations = (oneLiners = 0, deep = []) => [...Array.from({ length: oneLiners }, (_, k) => ({ title: `Line ${k + 1}`, hook: 'h' })), ...deep];
 const save = ({ author = 'creator', format = '', oneLiners = 0, deep = [], signal = 'save', days = 1, pack = null } = {}) => Number(run(
-  `INSERT INTO radar_items (url, platform, signal, author_name, analysis, analysis_status, status, created_at, pack) VALUES (?, 'tiktok', ?, ?, ?, 'done', 'analyzed', ?, ?)`,
+  `INSERT INTO radar_items (brand_id, url, platform, signal, author_name, analysis, analysis_status, status, created_at, pack) VALUES (1, ?, 'tiktok', ?, ?, ?, 'done', 'analyzed', ?, ?)`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, signal, author,
   JSON.stringify({ format_name: format, adaptations: adaptations(oneLiners, deep) }), sql(Date.now() - days * DAY), pack ? JSON.stringify(pack) : null).lastInsertRowid);
 const piece = (fields = {}) => {
   const f = { kind: 'upload', status: 'done', outputs: JSON.stringify([{ kind: 'video', file: 'x.mp4' }]), ...fields };
-  return Number(run(`INSERT INTO productions (${Object.keys(f).join(', ')}) VALUES (${Object.keys(f).map(() => '?').join(', ')})`, ...Object.values(f)).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (brand_id, ${Object.keys(f).join(', ')}) VALUES (1, ${Object.keys(f).map(() => '?').join(', ')})`, ...Object.values(f)).lastInsertRowid);
 };
 const card = (page, id) => new RegExp(`href="/ideas/${id}">[\\s\\S]*?</a></li>`).exec(page)?.[0] || '';
 
@@ -55,7 +55,7 @@ test('each save has one stage: what it waits on, closest to a post first', () =>
   piece({ radar_item_id: approve, kind: 'generate', status: 'pictures', outputs: '[]', estimate_usd: 1.2 });
   posted = save({ format: 'Posted one' });
   const p = piece({ radar_item_id: posted });
-  run(`INSERT INTO manual_posts (production_id, platform, url, posted_at) VALUES (?, 'instagram', 'https://www.instagram.com/reel/abc', CURRENT_TIMESTAMP)`, p);
+  run(`INSERT INTO manual_posts (brand_id, production_id, platform, url, posted_at) VALUES (1, ?, 'instagram', 'https://www.instagram.com/reel/abc', CURRENT_TIMESTAMP)`, p);
   fix = save({ format: 'Fix me' });
   piece({ radar_item_id: fix, kind: 'generate', status: 'draft', script_status: 'done', script: '{}', outputs: '[]' });
   older = save({ format: 'Old one', oneLiners: 3, days: 20 });
@@ -160,7 +160,7 @@ test('a plan that needs footage asks for it; the pictures\' yes is Dumitru\'s', 
 let chatSave, mid;
 test('"Make it" for a plan on the original: the account first, with today\'s pace; it comes back to the idea', async () => {
   chatSave = save({ format: 'Original repost', oneLiners: 1 });
-  mid = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, text, plan) VALUES (?, 'assistant', 'Here is a plan', ?)`, chatSave,
+  mid = Number(run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, text, plan) VALUES (1, ?, 'assistant', 'Here is a plan', ?)`, chatSave,
     JSON.stringify({ title: 'Repost with our words', route: 'original', funnel: 'TOFU' })).lastInsertRowid);
   let page = await get(`/ideas/${chatSave}`);
   assert.match(section(page, 'fb-next'), new RegExp(`Make “Repost with our words”[\\s\\S]*href="/ideas/${chatSave}\\?tab=plan&(?:amp;)?make=m${mid}#make" data-open-make="m${mid}">Make it`));
@@ -183,8 +183,8 @@ test('"Make it" for a plan on the original: the account first, with today\'s pac
 
 test('results: a posted piece with numbers shows them, and "Make another like this" sits next to them', async () => {
   const p = one('SELECT id FROM productions WHERE radar_item_id = ?', posted).id;
-  run(`INSERT INTO manual_posts (production_id, platform, url, posted_at) VALUES (?, 'instagram', 'https://www.instagram.com/reel/abc', CURRENT_TIMESTAMP)`, p);
-  run(`INSERT INTO metric_snapshots (production_id, source, views, likes, shares) VALUES (?, 'typed:instagram', 12400, 900, 104)`, p);
+  run(`INSERT INTO manual_posts (brand_id, production_id, platform, url, posted_at) VALUES (1, ?, 'instagram', 'https://www.instagram.com/reel/abc', CURRENT_TIMESTAMP)`, p);
+  run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views, likes, shares) VALUES (1, ?, 'typed:instagram', 12400, 900, 104)`, p);
   const page = await get(`/ideas/${posted}?tab=results`);
   assert.match(page, /<dt>Views<\/dt><dd>12\.4K<\/dd>/);
   assert.match(page, />Make another like this</);

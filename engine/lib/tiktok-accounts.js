@@ -56,7 +56,7 @@ const table = t => (t === 'variants' ? 'variants' : 'productions');
 // After a draft went to an account's inbox.
 export function recordSend(t, id, { publishId, accountId, userId = null }) {
   run(`UPDATE ${table(t)} SET publish_id = ?, publish_status = 'PROCESSING_UPLOAD', publish_error = NULL, tiktok_account_id = ?,
-       publish_by = ?, publish_at = CURRENT_TIMESTAMP WHERE id = ?`, publishId, accountId, userId, id);
+       publish_by = ?, publish_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, publishId, accountId, userId, id, B());
 }
 
 // A draft's status, from the account it went to. A draft from before accounts were kept is asked of each connected
@@ -70,7 +70,7 @@ export async function statusOf(t, row) {
   for (const a of tiktok.accounts()) {
     let st;
     try { st = await tiktok.publishStatus(row.publish_id, a); } catch { continue; }
-    run(`UPDATE ${table(t)} SET tiktok_account_id = ? WHERE id = ?`, a.id, row.id);
+    run(`UPDATE ${table(t)} SET tiktok_account_id = ? WHERE id = ? AND brand_id = ?`, a.id, row.id, B());
     return st;
   }
   throw new Error('None of the connected TikTok accounts knows this draft: it went to an account that is not connected now.');
@@ -130,12 +130,12 @@ export function piecesOf(accountId, limit = 30) {
   const rows = [
     ...all(`SELECT 'production' kind, p.id, COALESCE(p.title, 'Production #' || p.id) title, p.publish_id, p.publish_status,
         p.publish_at, ${sentBy('p.publish_by')} sent_by, p.tiktok_video_id, p.tiktok_share_url,
-        (SELECT views FROM metric_snapshots m WHERE m.production_id = p.id ORDER BY m.taken_at DESC, m.id DESC LIMIT 1) views
+        (SELECT views FROM metric_snapshots m WHERE m.production_id = p.id AND m.brand_id = p.brand_id ORDER BY m.taken_at DESC, m.id DESC LIMIT 1) views
       FROM productions p WHERE p.brand_id = ? AND ${where('p.tiktok_account_id')} AND (p.publish_id IS NOT NULL OR p.tiktok_video_id IS NOT NULL)`, B(), ...args),
     ...all(`SELECT 'variant' kind, v.id, v.label title, v.publish_id, v.publish_status, v.publish_at, ${sentBy('v.publish_by')} sent_by,
         v.tiktok_video_id, v.tiktok_share_url,
-        (SELECT views FROM metric_snapshots m WHERE m.variant_id = v.id ORDER BY m.taken_at DESC, m.id DESC LIMIT 1) views
-      FROM variants v WHERE ${where('v.tiktok_account_id')} AND (v.publish_id IS NOT NULL OR v.tiktok_video_id IS NOT NULL)`, ...args),
+        (SELECT views FROM metric_snapshots m WHERE m.variant_id = v.id AND m.brand_id = v.brand_id ORDER BY m.taken_at DESC, m.id DESC LIMIT 1) views
+      FROM variants v WHERE v.brand_id = ? AND ${where('v.tiktok_account_id')} AND (v.publish_id IS NOT NULL OR v.tiktok_video_id IS NOT NULL)`, B(), ...args),
   ];
   return rows.sort((x, y) => String(y.publish_at || '').localeCompare(String(x.publish_at || '')) || y.id - x.id).slice(0, limit);
 }

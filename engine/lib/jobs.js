@@ -209,7 +209,7 @@ const cited = list => list.flatMap(x => x.kb_refs || []);
 async function swapCheck(table, ids, items, sprintId) {
   try {
     const verdicts = await trace.context({ task: 'swap', sprint_id: sprintId }, () => claude.swapTest(items, brandText()));
-    tx(() => ids.forEach((id, i) => verdicts[i] && run(`UPDATE ${table} SET swap_test = ? WHERE id = ?`, JSON.stringify(verdicts[i]), id)));
+    tx(() => ids.forEach((id, i) => verdicts[i] && run(`UPDATE ${table} SET swap_test = ? WHERE id = ? AND brand_id = ?`, JSON.stringify(verdicts[i]), id, B())));
   } catch (e) { log('swap test', table, e.message); }
 }
 
@@ -219,27 +219,27 @@ const MORE = { concepts: { column: 'hook', item: c => ({ kind: 'concept', text: 
   campaign_lines: { column: 'text', item: l => ({ kind: 'line', text: l.text, family: l.family }) } };
 export async function moreFeedMe(table, id) {
   const spec = MORE[table];
-  const row = one(`SELECT * FROM ${table} WHERE id = ?`, Number(id));
+  const row = one(`SELECT * FROM ${table} WHERE id = ? AND brand_id = ?`, Number(id), B());
   if (!row) throw new Error('It does not exist.');
   if (swaptest.parseRecord(row.swap_rewrite)?.kept === 'rewrite') throw new Error('It was already made more FeedMe: undo it first.');
   const r = await swaptest.moreFeedMe({ ...spec.item(row), anchor: row.anchor, anchor_words: row.anchor_words }, json(row.swap_test, null),
     list => trace.context({ task: 'rewrite', sprint_id: row.sprint_id }, () => claude.rewriteGeneric(list, brandText())));
-  run(`UPDATE ${table} SET ${spec.column} = ?, anchor = ?, anchor_words = ?, swap_test = NULL, swap_rewrite = ? WHERE id = ?`,
-    r.text, r.anchor || row.anchor, r.anchor_words || row.anchor_words, JSON.stringify(r.record), row.id);
+  run(`UPDATE ${table} SET ${spec.column} = ?, anchor = ?, anchor_words = ?, swap_test = NULL, swap_rewrite = ? WHERE id = ? AND brand_id = ?`,
+    r.text, r.anchor || row.anchor, r.anchor_words || row.anchor_words, JSON.stringify(r.record), row.id, B());
 }
 export function undoFeedMe(table, id) {
   const spec = MORE[table];
-  const row = one(`SELECT * FROM ${table} WHERE id = ?`, Number(id));
+  const row = one(`SELECT * FROM ${table} WHERE id = ? AND brand_id = ?`, Number(id), B());
   const r = swaptest.parseRecord(row?.swap_rewrite);
   if (r?.kept !== 'rewrite') throw new Error('There is nothing to undo.');
-  run(`UPDATE ${table} SET ${spec.column} = ?, anchor = ?, anchor_words = ?, swap_test = ?, swap_rewrite = NULL WHERE id = ?`,
-    r.from, r.anchor ?? row.anchor, r.anchor_words ?? row.anchor_words, r.before ? JSON.stringify(r.before) : null, row.id);
+  run(`UPDATE ${table} SET ${spec.column} = ?, anchor = ?, anchor_words = ?, swap_test = ?, swap_rewrite = NULL WHERE id = ? AND brand_id = ?`,
+    r.from, r.anchor ?? row.anchor, r.anchor_words ?? row.anchor_words, r.before ? JSON.stringify(r.before) : null, row.id, B());
 }
 
 export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
-  const sprint = one('SELECT * FROM sprints WHERE id = ?', sprintId);
+  const sprint = one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', sprintId, B());
   try {
-    const parent = parentId ? one('SELECT * FROM concepts WHERE id = ?', parentId) : null;
+    const parent = parentId ? one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', parentId, B()) : null;
     const inputs = await sprintInputs(sprint, { parent });
     const task = parent ? 'iterate' : 'concepts';
     const list = await trace.context(traceFor(task, inputs, { arm: 'full' }), async () => {
@@ -251,44 +251,44 @@ export async function concepts(sprintId, { parentId = null, count = 12 } = {}) {
     const v = brandVersion();
     const pv = playbook.version();
     const ids = tx(() => {
-      const out = list.map(c => Number(run(`INSERT INTO concepts (sprint_id, parent_id, angle, hook, mechanism, format, codes_used, radar_item_ids,
+      const out = list.map(c => Number(run(`INSERT INTO concepts (brand_id, sprint_id, parent_id, angle, hook, mechanism, format, codes_used, radar_item_ids,
              prescore, prescore_reason, brand_version, source, kb_refs, angle_type, hook_type, awareness_stage, hook_checks, changed,
-             kept, playbook_version, hook_audit, message_link, rules_used, anchor, anchor_words) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          sprintId, parentId, c.angle, c.hook, c.mechanism, c.format, c.codes_used, JSON.stringify(c.radar_item_ids),
+             kept, playbook_version, hook_audit, message_link, rules_used, anchor, anchor_words) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          B(), sprintId, parentId, c.angle, c.hook, c.mechanism, c.format, c.codes_used, JSON.stringify(c.radar_item_ids),
           c.prescore, c.prescore_reason, v, modes.claude === 'demo' ? 'demo' : 'claude', JSON.stringify(c.kb_refs || []),
           c.angle_type, c.hook_type, c.awareness_stage, c.hook_checks ? JSON.stringify(c.hook_checks) : null,
           c.changed.length ? JSON.stringify(c.changed) : null, c.kept || null, pv, c.hook_audit ? JSON.stringify(c.hook_audit) : null,
           c.message_link || null, JSON.stringify(c.rules_used || []), c.anchor || null, c.anchor_words || null).lastInsertRowid));
-      run(`UPDATE sprints SET concepts_status = 'done', concepts_error = NULL WHERE id = ?`, sprintId);
+      run(`UPDATE sprints SET concepts_status = 'done', concepts_error = NULL WHERE id = ? AND brand_id = ?`, sprintId, B());
       return out;
     });
     await swapCheck('concepts', ids, list.map(c => ({ kind: 'concept', text: c.hook, format: c.format, mechanism: c.mechanism })), sprintId);
   } catch (e) {
     log('concepts', sprintId, e.message);
-    run(`UPDATE sprints SET concepts_status = 'error', concepts_error = ? WHERE id = ?`, e.message, sprintId);
+    run(`UPDATE sprints SET concepts_status = 'error', concepts_error = ? WHERE id = ? AND brand_id = ?`, e.message, sprintId, B());
   }
 }
 
 export async function script(conceptId, duration) {
   try {
-    const concept = one('SELECT * FROM concepts WHERE id = ?', conceptId);
-    const sprint = one('SELECT * FROM sprints WHERE id = ?', concept.sprint_id);
+    const concept = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', conceptId, B());
+    const sprint = one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', concept.sprint_id, B());
     const kbNotes = await kb.inspiration('script', [concept.hook, concept.angle, concept.mechanism, concept.format, sprint?.core_message].join(' '));
     const s = await trace.context(traceFor('script', { sprint, kbNotes, playbook: true }, { arm: 'full', ref_id: conceptId }), async () => {
       const out = await claude.writeScript({ concept, brand: brandText(), duration, kbNotes });
       trace.finish({ kb_cited: out.kb_refs, items: out.beats.length });
       return out;
     });
-    run(`UPDATE concepts SET script = ?, script_status = 'done', script_error = NULL WHERE id = ?`,
-      JSON.stringify({ ...s, playbook_version: playbook.version(), mode: modes.claude, written_at: new Date().toISOString() }), conceptId);
+    run(`UPDATE concepts SET script = ?, script_status = 'done', script_error = NULL WHERE id = ? AND brand_id = ?`,
+      JSON.stringify({ ...s, playbook_version: playbook.version(), mode: modes.claude, written_at: new Date().toISOString() }), conceptId, B());
   } catch (e) {
     log('script', conceptId, e.message);
-    run(`UPDATE concepts SET script_status = 'error', script_error = ? WHERE id = ?`, e.message, conceptId);
+    run(`UPDATE concepts SET script_status = 'error', script_error = ? WHERE id = ? AND brand_id = ?`, e.message, conceptId, B());
   }
 }
 
 export async function lines(sprintId, { count = 12 } = {}) {
-  const sprint = one('SELECT * FROM sprints WHERE id = ?', sprintId);
+  const sprint = one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', sprintId, B());
   try {
     const inputs = await sprintInputs(sprint, { purpose: 'lines' });
     const list = await trace.context(traceFor('lines', inputs, { arm: 'full' }), async () => {
@@ -299,17 +299,17 @@ export async function lines(sprintId, { count = 12 } = {}) {
     if (!list.length) throw new Error('Claude did not write any line.');
     const pv = playbook.version();
     const ids = tx(() => {
-      const out = list.map(l => Number(run(`INSERT INTO campaign_lines (sprint_id, family, text, hook_type, angle_type, why, playbook_version, source, angle, message_link, rules_used, kb_refs, anchor, anchor_words)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, sprintId, l.family, l.text, l.hook_type, l.angle_type, l.why, pv,
+      const out = list.map(l => Number(run(`INSERT INTO campaign_lines (brand_id, sprint_id, family, text, hook_type, angle_type, why, playbook_version, source, angle, message_link, rules_used, kb_refs, anchor, anchor_words)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), sprintId, l.family, l.text, l.hook_type, l.angle_type, l.why, pv,
           modes.claude === 'demo' ? 'demo' : 'claude', l.angle || null, l.message_link || null, JSON.stringify(l.rules_used || []), JSON.stringify(l.kb_refs || []),
           l.anchor || null, l.anchor_words || null).lastInsertRowid));
-      run(`UPDATE sprints SET lines_status = 'done', lines_error = NULL WHERE id = ?`, sprintId);
+      run(`UPDATE sprints SET lines_status = 'done', lines_error = NULL WHERE id = ? AND brand_id = ?`, sprintId, B());
       return out;
     });
     await swapCheck('campaign_lines', ids, list.map(l => ({ kind: 'line', text: l.text, family: l.family })), sprintId);
   } catch (e) {
     log('lines', sprintId, e.message);
-    run(`UPDATE sprints SET lines_status = 'error', lines_error = ? WHERE id = ?`, e.message, sprintId);
+    run(`UPDATE sprints SET lines_status = 'error', lines_error = ? WHERE id = ? AND brand_id = ?`, e.message, sprintId, B());
   }
 }
 
@@ -319,9 +319,9 @@ export async function lines(sprintId, { count = 12 } = {}) {
 export function recoverInterrupted() {
   const radar = all(`SELECT id, brand_id FROM radar_items WHERE analysis_status = 'pending' /* every brand */`);
   const t = run(`UPDATE tension_runs SET status = 'error', error = 'Interrupted by a restart. Run it again.' WHERE status = 'pending' /* every brand */`).changes;
-  const c = run(`UPDATE sprints SET concepts_status = 'error', concepts_error = 'Interrupted by a restart. Generate again.' WHERE concepts_status = 'pending'`).changes;
-  run(`UPDATE sprints SET lines_status = 'error', lines_error = 'Interrupted by a restart. Write them again.' WHERE lines_status = 'pending'`);
-  run(`UPDATE concepts SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending'`);
+  const c = run(`UPDATE sprints SET concepts_status = 'error', concepts_error = 'Interrupted by a restart. Generate again.' WHERE concepts_status = 'pending' /* every brand */`).changes;
+  run(`UPDATE sprints SET lines_status = 'error', lines_error = 'Interrupted by a restart. Write them again.' WHERE lines_status = 'pending' /* every brand */`);
+  run(`UPDATE concepts SET script_status = 'error', script_error = 'Interrupted by a restart. Write it again.' WHERE script_status = 'pending' /* every brand */`);
   production.recover();
   batch.recover();
   const adapted = adapt.recover() + remix.recover();

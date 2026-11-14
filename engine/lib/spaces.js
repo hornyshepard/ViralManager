@@ -55,8 +55,8 @@ const furthest = list => list.filter(Boolean).sort((a, b) => (RANK[b] || 0) - (R
 const columns = table => new Set(all(`PRAGMA table_info(${table})`).map(c => c.name));
 
 // The productions a campaign is built on: campaigns.proof, a JSON list of production ids (the first is the main one).
-const inCampaign = id => all('SELECT id, proof FROM campaigns').some(c => json(c.proof, []).map(Number).includes(Number(id)));
-const isPosted = p => Boolean(p.tiktok_video_id) || Boolean(one('SELECT 1 FROM manual_posts WHERE production_id = ? LIMIT 1', p.id));
+const inCampaign = id => all('SELECT id, proof FROM campaigns WHERE brand_id = ?', B()).some(c => json(c.proof, []).map(Number).includes(Number(id)));
+const isPosted = p => Boolean(p.tiktok_video_id) || Boolean(one('SELECT 1 FROM manual_posts WHERE production_id = ? AND brand_id = ? LIMIT 1', p.id, B()));
 
 function productionNow(p) {
   if (inCampaign(p.id)) return 'stage';
@@ -100,12 +100,12 @@ export function threadOf(kind, id) {
     seed.add(p.id); if (p.parent_id) seed.add(p.parent_id);
     saveId = p.radar_item_id;
   } else if (kind === 'unit') {
-    const u = one('SELECT * FROM board_units WHERE batch_id = ? AND n = ?', Number(id?.batch), Number(id?.n));
+    const u = one('SELECT * FROM board_units WHERE batch_id = ? AND n = ? AND brand_id = ?', Number(id?.batch), Number(id?.n), B());
     if (!u) return null;
     if (u.production_id) seed.add(u.production_id);
     saveId = saveOf(u.ref_link)?.id || (u.production_id ? one('SELECT radar_item_id FROM productions WHERE id = ? AND brand_id = ?', u.production_id, B())?.radar_item_id : null) || null;
   } else if (kind === 'campaign') {
-    const c = one('SELECT proof FROM campaigns WHERE id = ?', Number(id));
+    const c = one('SELECT proof FROM campaigns WHERE id = ? AND brand_id = ?', Number(id), B());
     if (!c) return null;
     const lead = json(c.proof, []).map(Number)[0];
     return lead ? threadOf('production', lead) : { save: null, units: [], productions: [], posts: [], worked: [], campaigns: [], drops: [] };
@@ -119,13 +119,13 @@ export function threadOf(kind, id) {
   const pids = new Set(productions.map(p => p.id));
 
   const hasUnitProduction = columns('board_units').has('production_id');
-  const units = all('SELECT * FROM board_units ORDER BY batch_id, n').filter(u => (hasUnitProduction && pids.has(u.production_id))
+  const units = all('SELECT * FROM board_units WHERE brand_id = ? ORDER BY batch_id, n', B()).filter(u => (hasUnitProduction && pids.has(u.production_id))
     || (save && u.ref_link && saveOf(u.ref_link)?.id === save.id));
-  const posts = all('SELECT * FROM manual_posts ORDER BY id').filter(m => pids.has(m.production_id));
-  const worked = all('SELECT production_id, note, created_at FROM content_worked').filter(w => pids.has(w.production_id));
-  const campaigns = all('SELECT id, name, proof, archived_at FROM campaigns ORDER BY id').filter(c => json(c.proof, []).map(Number).some(i => pids.has(i)));
+  const posts = all('SELECT * FROM manual_posts WHERE brand_id = ? ORDER BY id', B()).filter(m => pids.has(m.production_id));
+  const worked = all('SELECT production_id, note, created_at FROM content_worked WHERE brand_id = ?', B()).filter(w => pids.has(w.production_id));
+  const campaigns = all('SELECT id, name, proof, archived_at FROM campaigns WHERE brand_id = ? ORDER BY id', B()).filter(c => json(c.proof, []).map(Number).some(i => pids.has(i)));
   const cids = new Set(campaigns.map(c => c.id));
-  const drops = all('SELECT id, slug, product, status, campaign_id FROM drops ORDER BY id').filter(d => cids.has(d.campaign_id));
+  const drops = all('SELECT id, slug, product, status, campaign_id FROM drops WHERE brand_id = ? ORDER BY id', B()).filter(d => cids.has(d.campaign_id));
 
   return {
     save: save ? { id: save.id, title: save.author_name || save.title || '', space: spaceOf('radar_items', save) } : null,

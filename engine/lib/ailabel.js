@@ -43,7 +43,7 @@ export const warning = (ai, tick) => (ai && !tick ? WARNING : null);
 // `table` is productions or variants. Whether it was ticked, who sent it and when; a send without the tick is an override.
 export function record(table, id, userId, tick = true) {
   const t = table === 'variants' ? 'variants' : 'productions';
-  run(`UPDATE ${t} SET ai_label_by = ?, ai_label_at = CURRENT_TIMESTAMP, ai_label_tick = ? WHERE id = ?`, userId, tick ? 1 : 0, id);
+  run(`UPDATE ${t} SET ai_label_by = ?, ai_label_at = CURRENT_TIMESTAMP, ai_label_tick = ? WHERE id = ? AND brand_id = ?`, userId, tick ? 1 : 0, id, B());
   if (!tick) recordOverride({ kind: t === 'variants' ? 'variant_ai_label' : 'ai_label', refId: id, userId, note: `Sent to the TikTok drafts without the AI label tick. ${WARNING}` });
 }
 

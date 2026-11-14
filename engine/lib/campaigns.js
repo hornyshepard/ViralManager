@@ -132,11 +132,11 @@ function coerce(f, raw) {
 // ---------------------------------------------------------------- reading
 const parse = c => (c ? { ...c, proof: json(c.proof, []), skipped: json(c.skipped, {}), made: json(c.made, []) } : null);
 const parseStep = s => (s ? { ...s, data: json(s.data, null), kb_offered: json(s.kb_offered, []), kb_refs: json(s.kb_refs, []) } : null);
-export const get = id => parse(one('SELECT * FROM campaigns WHERE id = ?', Number(id)));
-export const stepRow = (campaignId, step) => parseStep(one('SELECT * FROM campaign_steps WHERE campaign_id = ? AND step = ?', Number(campaignId), step));
+export const get = id => parse(one('SELECT * FROM campaigns WHERE id = ? AND brand_id = ?', Number(id), B()));
+export const stepRow = (campaignId, step) => parseStep(one('SELECT * FROM campaign_steps WHERE campaign_id = ? AND step = ? AND brand_id = ?', Number(campaignId), step, B()));
 // Every step of a campaign, by key; a step not started yet is { step, status: 'empty' }.
 export function steps(campaignId) {
-  const rows = new Map(all('SELECT * FROM campaign_steps WHERE campaign_id = ?', Number(campaignId)).map(r => [r.step, parseStep(r)]));
+  const rows = new Map(all('SELECT * FROM campaign_steps WHERE campaign_id = ? AND brand_id = ?', Number(campaignId), B()).map(r => [r.step, parseStep(r)]));
   return Object.fromEntries(STEP_KEYS.map(k => [k, rows.get(k) || { step: k, status: 'empty', data: null, kb_refs: [], kb_offered: [] }]));
 }
 export const isApproved = s => s?.status === 'approved';
@@ -150,26 +150,26 @@ export function phaseOf(st) {
   if (stepOf(k).gate && s.data && ['proposed', 'error'].includes(s.status)) return { label: `Gate ${stepOf(k).gate} waits`, tone: 'warn' };
   return { label: `Step ${i + 1}: ${stepOf(k).label}`, tone: '' };
 }
-export const spent = campaignId => one('SELECT COALESCE(SUM(cost_usd), 0) AS s FROM campaign_steps WHERE campaign_id = ?', Number(campaignId)).s;
+export const spent = campaignId => one('SELECT COALESCE(SUM(cost_usd), 0) AS s FROM campaign_steps WHERE campaign_id = ? AND brand_id = ?', Number(campaignId), B()).s;
 export const skippedKeys = c => Object.keys(c?.skipped || {}).filter(k => slotOf(k));
 export const chosenRoute = st => { const d = st.idea?.data; return d && Number.isInteger(d.chosen) ? d.routes?.[d.chosen] || null : null; };
 
 export function list({ archived = false } = {}) {
-  return all(`SELECT * FROM campaigns WHERE archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY updated_at DESC, id DESC`).map(parse)
+  return all(`SELECT * FROM campaigns WHERE brand_id = ? AND archived_at IS ${archived ? 'NOT ' : ''}NULL ORDER BY updated_at DESC, id DESC`, B()).map(parse)
     .map(c => { const st = steps(c.id); return { ...c, steps: st, phase: phaseOf(st), current: currentIndex(st), lead: proofPieces(c)[0] || null }; });
 }
 
 // ---------------------------------------------------------------- the proof
 const ms = s => { const t = s ? Date.parse(`${String(s).replace(' ', 'T')}${/Z|[+-]\d\d:?\d\d$/.test(String(s)) ? '' : 'Z'}`) : NaN; return Number.isNaN(t) ? 0 : t; };
 const dayOf = s => (ms(s) ? new Date(ms(s)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
-export const worked = productionId => { const w = one('SELECT * FROM content_worked WHERE production_id = ?', Number(productionId)); return w ? { ...w, parts: json(w.parts, []) } : null; };
+export const worked = productionId => { const w = one('SELECT * FROM content_worked WHERE production_id = ? AND brand_id = ?', Number(productionId), B()); return w ? { ...w, parts: json(w.parts, []) } : null; };
 // A piece's posts: its linked TikTok video and the posts kept by hand, each with its account and its last numbers.
 export function postsOf(productionId) {
   const p = production.get(productionId);
   if (!p) return [];
   const out = [];
   if (p.tiktok_video_id) out.push({ platform: 'tiktok', url: p.tiktok_share_url, posted_at: p.tiktok_linked_at, account: social.pieceAccount(p) });
-  for (const m of all('SELECT * FROM manual_posts WHERE production_id = ? ORDER BY id', p.id)) out.push({ platform: m.platform, url: m.url, posted_at: m.posted_at, account: social.get(m.account_id) });
+  for (const m of all('SELECT * FROM manual_posts WHERE production_id = ? AND brand_id = ? ORDER BY id', p.id, B())) out.push({ platform: m.platform, url: m.url, posted_at: m.posted_at, account: social.get(m.account_id) });
   return out.map(x => ({ ...x, numbers: posted.lastKnown(p.id, x.platform), latest: posted.latest(p.id, x.platform) }));
 }
 export const isPosted = productionId => postsOf(productionId).length > 0;
@@ -226,7 +226,7 @@ export async function postFromLink(body = {}, { userId = null, follow } = {}) {
     if (String(body[k] ?? '').trim() !== '' && parseCount(body[k]) === null) throw new Error(`${label}: type a number, such as 1,204 or 1.2K.`);
   }
   const { platform, post } = await posted.parsePost(url, { follow });
-  const there = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? ORDER BY id LIMIT 1', platform, post.id)?.production_id
+  const there = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND brand_id = ? ORDER BY id LIMIT 1', platform, post.id, B())?.production_id
     || (platform === 'tiktok' ? one('SELECT id FROM productions WHERE tiktok_video_id = ? AND brand_id = ? ORDER BY id LIMIT 1', post.id, B())?.id : null);
   const id = there || (await resultsLog.addPost({ url, account: body.account, day: body.day, hook: body.hook, format: body.format, save: body.save }, { userId, follow })).productionId;
   posted.typeNumbers(id, platform, Object.fromEntries(Object.keys(posted.NUMBERS).map(k => [k, body[k]])));
@@ -239,9 +239,9 @@ export function markWorked(productionId, { parts = [], note = '', comments = '',
   if (!production.get(id)) throw new Error('This piece does not exist.');
   if (!isPosted(id)) throw new Error('Only a posted piece can be proof: mark it as posted first.');
   const list = [...new Set([].concat(parts || []).map(String).filter(p => prompts.PARTS.includes(p)))];
-  run(`INSERT INTO content_worked (production_id, parts, note, comments, user_id) VALUES (?, ?, ?, ?, ?)
+  run(`INSERT INTO content_worked (brand_id, production_id, parts, note, comments, user_id) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(production_id) DO UPDATE SET parts = excluded.parts, note = excluded.note, comments = excluded.comments, user_id = excluded.user_id, created_at = CURRENT_TIMESTAMP`,
-  id, JSON.stringify(list), String(note ?? '').trim().slice(0, 400), String(comments ?? '').trim().slice(0, 1500), userId);
+  B(), id, JSON.stringify(list), String(note ?? '').trim().slice(0, 400), String(comments ?? '').trim().slice(0, 1500), userId);
 }
 
 // A new campaign on one or more posted pieces, each marked "it worked" by the person who starts it.
@@ -253,7 +253,7 @@ export function create({ pieces = [], name = '', parts = [], note = '', comments
     ids.forEach((id, i) => markWorked(id, i ? { parts, userId } : { parts, note, comments, userId }));
     const first = production.get(ids[0]);
     const title = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || `From "${hookOf(first).slice(0, 60)}"`;
-    return Number(run('INSERT INTO campaigns (name, proof, created_by) VALUES (?, ?, ?)', title, JSON.stringify(ids), userId).lastInsertRowid);
+    return Number(run('INSERT INTO campaigns (brand_id, name, proof, created_by) VALUES (?, ?, ?, ?)', B(), title, JSON.stringify(ids), userId).lastInsertRowid);
   });
 }
 // "Start the campaign" (routes/campaigns.js): the form's post, picked (`piece`) or pasted (`piece` = 'link', with its link
@@ -266,14 +266,14 @@ export async function start(body = {}, { userId = null, follow } = {}) {
   if (piece && !pasted && !isPosted(piece)) throw new Error('That piece is not posted yet: pick a posted one, or paste its link.');
   return create({ pieces: piece ? [piece] : [], name: body.name, parts: body.parts, note: body.note, comments: body.said, worked: true, userId });
 }
-const touch = id => run('UPDATE campaigns SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', Number(id));
+const touch = id => run('UPDATE campaigns SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', Number(id), B());
 export function rename(id, name) {
   const n = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
   if (!n) throw new Error('Give the campaign a name.');
-  run('UPDATE campaigns SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', n, Number(id));
+  run('UPDATE campaigns SET name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', n, Number(id), B());
 }
-export const archive = id => run('UPDATE campaigns SET archived_at = CURRENT_TIMESTAMP WHERE id = ? AND archived_at IS NULL', Number(id)).changes > 0;
-export const restore = id => run('UPDATE campaigns SET archived_at = NULL WHERE id = ?', Number(id)).changes > 0;
+export const archive = id => run('UPDATE campaigns SET archived_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ? AND archived_at IS NULL', Number(id), B()).changes > 0;
+export const restore = id => run('UPDATE campaigns SET archived_at = NULL WHERE id = ? AND brand_id = ?', Number(id), B()).changes > 0;
 
 // ---------------------------------------------------------------- proposing a step
 // Why a step cannot be proposed now, or null.
@@ -297,9 +297,9 @@ export function propose(campaignId, step, { note = '', userId = null } = {}) {
   if (why) throw new Error(why);
   const n = String(note ?? '').trim();
   if (n.length > NOTE_MAX) throw new Error(`Keep the note under ${NOTE_MAX} characters.`);
-  run(`INSERT INTO campaign_steps (campaign_id, step, status, note, proposed_by) VALUES (?, ?, 'pending', ?, ?)
+  run(`INSERT INTO campaign_steps (brand_id, campaign_id, step, status, note, proposed_by) VALUES (?, ?, ?, 'pending', ?, ?)
     ON CONFLICT(campaign_id, step) DO UPDATE SET status = 'pending', note = excluded.note, proposed_by = excluded.proposed_by, error = NULL, updated_at = CURRENT_TIMESTAMP`,
-  c.id, step, n, userId);
+  B(), c.id, step, n, userId);
   touch(c.id);
   return stepRow(c.id, step).id;
 }
@@ -365,7 +365,7 @@ const costSince = (from, campaignId) => one(`SELECT COALESCE(SUM(cost_usd), 0) A
 
 // The background job: the notes, then Claude (or the demo answer), then the card. A failure keeps what the card had.
 export async function write(stepId) {
-  const row = parseStep(one('SELECT * FROM campaign_steps WHERE id = ?', Number(stepId)));
+  const row = parseStep(one('SELECT * FROM campaign_steps WHERE id = ? AND brand_id = ?', Number(stepId), B()));
   if (!row || row.status !== 'pending') return;
   const c = get(row.campaign_id);
   const from = lastGeneration();
@@ -386,17 +386,17 @@ export async function write(stepId) {
       return r;
     });
     run(`UPDATE campaign_steps SET status = 'proposed', data = ?, kb_offered = ?, kb_refs = ?, risk = ?, cost_usd = cost_usd + ?, mode = ?, error = NULL,
-      approved_by = NULL, approved_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-    JSON.stringify(out.data), JSON.stringify(notes.map(n => n.id)), JSON.stringify(out.kb_refs), out.risk || '', costSince(from, c.id), modes.claude, row.id);
+      approved_by = NULL, approved_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
+    JSON.stringify(out.data), JSON.stringify(notes.map(n => n.id)), JSON.stringify(out.kb_refs), out.risk || '', costSince(from, c.id), modes.claude, row.id, B());
   } catch (e) {
     console.log('[campaigns]', c.id, row.step, e.message);
-    run(`UPDATE campaign_steps SET status = 'error', error = ?, cost_usd = cost_usd + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, String(e.message).slice(0, 400), costSince(from, c.id), row.id);
+    run(`UPDATE campaign_steps SET status = 'error', error = ?, cost_usd = cost_usd + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, String(e.message).slice(0, 400), costSince(from, c.id), row.id, B());
   }
   touch(c.id);
 }
-// A restart stops the jobs in memory: their cards say so, and Propose works again.
+// A restart stops the jobs in memory: their cards say so, and Propose works again. Runs at server start, for every brand.
 export const recover = () => Number(run(`UPDATE campaign_steps SET status = 'error', error = 'Interrupted by a restart. Propose it again.', updated_at = CURRENT_TIMESTAMP
-  WHERE status = 'pending'`).changes);
+  WHERE status = 'pending' /* every brand */`).changes);
 
 // ---------------------------------------------------------------- people: edit, approve, reopen, say no
 export function edit(campaignId, step, body = {}, userId = null) {
@@ -406,7 +406,7 @@ export function edit(campaignId, step, body = {}, userId = null) {
   if (isApproved(s)) throw new Error('This step is approved: reopen it to change it.');
   const data = structuredClone(s.data);
   for (const f of fieldsOf(step, data)) if (Object.hasOwn(body, f.path)) setPath(data, f.path, coerce(f, body[f.path]));
-  run(`UPDATE campaign_steps SET data = ?, status = 'proposed', edited_by = ?, error = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, JSON.stringify(data), userId, s.id);
+  run(`UPDATE campaign_steps SET data = ?, status = 'proposed', edited_by = ?, error = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, JSON.stringify(data), userId, s.id, B());
   touch(campaignId);
 }
 
@@ -430,8 +430,8 @@ export function approve(campaignId, step, { userId = null, route = null } = {}) 
     if (r.killed) throw new Error('That route was killed: bring it back first.');
     data.chosen = k;
   }
-  run(`UPDATE campaign_steps SET status = 'approved', data = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-    JSON.stringify(data), userId, s.id);
+  run(`UPDATE campaign_steps SET status = 'approved', data = ?, approved_by = ?, approved_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
+    JSON.stringify(data), userId, s.id, B());
   touch(campaignId);
   return true;
 }
@@ -452,7 +452,7 @@ export function reopen(campaignId, step, { userId = null, reason = '' } = {}) {
       const r = st[k];
       if (!isApproved(r)) continue;
       const data = k === 'idea' ? { ...r.data, chosen: null } : r.data;
-      run(`UPDATE campaign_steps SET status = 'proposed', data = ?, approved_by = NULL, approved_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, JSON.stringify(data), r.id);
+      run(`UPDATE campaign_steps SET status = 'proposed', data = ?, approved_by = NULL, approved_at = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, JSON.stringify(data), r.id, B());
     }
     if (step === 'brief') why = taste.record({ kind: gateKind.brief, refId: campaignId, verdict: 'no', reason, userId, what: s.data.message || s.data.title || 'the brief' });
     if (step === 'idea') {
@@ -469,7 +469,7 @@ export function rejectBrief(campaignId, { userId = null, reason = '' } = {}) {
   const s = stepRow(campaignId, 'brief');
   if (!s?.data || s.status === 'pending') throw new Error('There is no brief to turn down.');
   if (isApproved(s)) throw new Error('The brief is approved: reopen it instead.');
-  run(`UPDATE campaign_steps SET status = 'rejected', updated_at = CURRENT_TIMESTAMP WHERE id = ?`, s.id);
+  run(`UPDATE campaign_steps SET status = 'rejected', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, s.id, B());
   touch(campaignId);
   return taste.record({ kind: gateKind.brief, refId: campaignId, verdict: 'no', reason, userId, what: s.data.message || s.data.title || 'the brief' });
 }
@@ -483,7 +483,7 @@ export function killRoute(campaignId, k, { userId = null, reason = '' } = {}) {
   if (r.killed) return null;
   const data = structuredClone(s.data);
   data.routes[Number(k)].killed = { by: userId, at: new Date().toISOString() };
-  run('UPDATE campaign_steps SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(data), s.id);
+  run('UPDATE campaign_steps SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(data), s.id, B());
   touch(campaignId);
   return taste.record({ kind: gateKind.idea, refId: refOf(campaignId, k), verdict: 'no', reason, userId, what: r.line ? `${r.title}: "${r.line}"` : r.title });
 }
@@ -492,7 +492,7 @@ export function reviveRoute(campaignId, k) {
   if (!s?.data?.routes?.[Number(k)]?.killed) return false;
   const data = structuredClone(s.data);
   delete data.routes[Number(k)].killed;
-  run('UPDATE campaign_steps SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(data), s.id);
+  run('UPDATE campaign_steps SET data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(data), s.id, B());
   taste.withdraw(gateKind.idea, refOf(campaignId, k));
   return true;
 }
@@ -504,7 +504,7 @@ export function skipSlot(campaignId, key, { userId = null, reason = '' } = {}) {
   if (!c || i < 0) throw new Error('There is no such channel.');
   if (c.skipped[key]) return null;
   const msg = steps(campaignId).channels?.data?.slots?.[key]?.message || '';
-  run('UPDATE campaigns SET skipped = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify({ ...c.skipped, [key]: { by: userId, at: new Date().toISOString() } }), c.id);
+  run('UPDATE campaigns SET skipped = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify({ ...c.skipped, [key]: { by: userId, at: new Date().toISOString() } }), c.id, B());
   return taste.record({ kind: 'campaign_slot', refId: refOf(c.id, i), verdict: 'no', reason, userId, what: `${SLOTS[i].label}${msg ? `: ${msg}` : ''}` });
 }
 export function unskipSlot(campaignId, key) {
@@ -512,7 +512,7 @@ export function unskipSlot(campaignId, key) {
   const i = SLOTS.findIndex(s => s.key === key);
   if (!c?.skipped[key]) return false;
   const { [key]: gone, ...rest } = c.skipped;
-  run('UPDATE campaigns SET skipped = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(rest), c.id);
+  run('UPDATE campaigns SET skipped = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(rest), c.id, B());
   taste.withdraw('campaign_slot', refOf(c.id, i));
   return true;
 }
@@ -528,7 +528,7 @@ export function cannotMake(c, key, st = steps(c.id)) {
 }
 export function recordMade(campaignId, slot, kind, id) {
   const c = get(campaignId);
-  run('UPDATE campaigns SET made = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify([...c.made, { slot, kind, id: Number(id), at: new Date().toISOString() }]), c.id);
+  run('UPDATE campaigns SET made = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify([...c.made, { slot, kind, id: Number(id), at: new Date().toISOString() }]), c.id, B());
 }
 // The words a slot's Make it starts from: the slot's message, else the campaign line, else the brief's message.
 export function wordsFor(st, key) {
@@ -540,7 +540,7 @@ export function wordsFor(st, key) {
 // The made things, as the page shows them: a piece (its title and state), a drop (its reservations) or a remix set.
 export function madeOf(c) {
   return c.made.map(m => {
-    if (m.kind === 'drop') { const d = one(`SELECT d.*, (SELECT COUNT(*) FROM reservations r WHERE r.drop_id = d.id) AS n FROM drops d WHERE d.id = ?`, m.id); return d ? { ...m, drop: d } : null; }
+    if (m.kind === 'drop') { const d = one(`SELECT d.*, (SELECT COUNT(*) FROM reservations r WHERE r.drop_id = d.id AND r.brand_id = d.brand_id) AS n FROM drops d WHERE d.id = ? AND d.brand_id = ?`, m.id, B()); return d ? { ...m, drop: d } : null; }
     if (m.kind === 'remix') { const r = one('SELECT id, radar_item_id, status FROM remix_sets WHERE id = ? AND brand_id = ?', m.id, B()); return r ? { ...m, remix: r } : null; }
     const p = production.get(m.id);
     return p ? { ...m, piece: p, posted: isPosted(p.id) } : null;

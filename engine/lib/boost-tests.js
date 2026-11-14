@@ -8,6 +8,7 @@
 // Follows and downloads are shown as what the budget cannot detect, with the impressions they would need.
 // Vetto launches nothing: a person starts the boost in TikTok after a yes, and types the numbers back here.
 import { db, one, all, run, json } from './db.js';
+import { B } from './brand-context.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS boost_tests (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, variable TEXT NOT NULL, hypothesis TEXT NOT NULL DEFAULT '', inputs TEXT NOT NULL,
@@ -87,24 +88,24 @@ export const VERDICTS = {
 export function create({ name, variable, hypothesis = '', inputs }, userId = null) {
   const p = plan(inputs);
   const v = VARIABLES.includes(variable) ? variable : VARIABLES[0];
-  return Number(run('INSERT INTO boost_tests (name, variable, hypothesis, inputs, plan, created_by) VALUES (?, ?, ?, ?, ?, ?)',
-    String(name || '').trim().slice(0, 80) || `Test of ${v}`, v, String(hypothesis || '').trim().slice(0, 300), JSON.stringify(p.inputs), JSON.stringify(p), userId).lastInsertRowid);
+  return Number(run('INSERT INTO boost_tests (brand_id, name, variable, hypothesis, inputs, plan, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    B(), String(name || '').trim().slice(0, 80) || `Test of ${v}`, v, String(hypothesis || '').trim().slice(0, 300), JSON.stringify(p.inputs), JSON.stringify(p), userId).lastInsertRowid);
 }
-export const get = id => { const t = one('SELECT * FROM boost_tests WHERE id = ?', Number(id)); return t ? { ...t, plan: json(t.plan, null) } : null; };
-export const list = () => all('SELECT * FROM boost_tests ORDER BY id DESC').map(t => ({ ...t, plan: json(t.plan, null),
-  reads: all('SELECT * FROM boost_test_reads WHERE test_id = ? ORDER BY id', t.id) }));
+export const get = id => { const t = one('SELECT * FROM boost_tests WHERE id = ? AND brand_id = ?', Number(id), B()); return t ? { ...t, plan: json(t.plan, null) } : null; };
+export const list = () => all('SELECT * FROM boost_tests WHERE brand_id = ? ORDER BY id DESC', B()).map(t => ({ ...t, plan: json(t.plan, null),
+  reads: all('SELECT * FROM boost_test_reads WHERE test_id = ? AND brand_id = ? ORDER BY id', t.id, B()) }));
 export function read(testId, { label, impressions, views6s }, userId = null) {
   const t = get(testId);
   if (!t) return null;
   const n = Math.max(0, Math.round(Number(impressions) || 0)), v = Math.max(0, Math.round(Number(views6s) || 0));
   if (v > n) throw new Error('There cannot be more 6-second views than impressions.');
   const out = verdict(t.plan, n, v);
-  run('INSERT INTO boost_test_reads (test_id, label, impressions, views_6s, verdict, read_by) VALUES (?, ?, ?, ?, ?, ?)',
-    t.id, String(label || '').trim().slice(0, 60) || 'Version A', n, v, out, userId);
-  if (t.status === 'planned') run("UPDATE boost_tests SET status = 'running' WHERE id = ?", t.id);
+  run('INSERT INTO boost_test_reads (brand_id, test_id, label, impressions, views_6s, verdict, read_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    B(), t.id, String(label || '').trim().slice(0, 60) || 'Version A', n, v, out, userId);
+  if (t.status === 'planned') run("UPDATE boost_tests SET status = 'running' WHERE id = ? AND brand_id = ?", t.id, B());
   return out;
 }
 export function setStatus(testId, status) {
   if (!STATUSES[status]) return false;
-  return run('UPDATE boost_tests SET status = ? WHERE id = ?', status, Number(testId)).changes > 0;
+  return run('UPDATE boost_tests SET status = ? WHERE id = ? AND brand_id = ?', status, Number(testId), B()).changes > 0;
 }

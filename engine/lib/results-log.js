@@ -80,7 +80,7 @@ function postedAt(platform, postId, day, now) {
 }
 
 // The piece a post already is in Vetto (a post kept by hand, or a TikTok video linked to its piece): its id, or null.
-export const pieceOfPost = (platform, postId) => (one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? ORDER BY id LIMIT 1', platform, postId)
+export const pieceOfPost = (platform, postId) => (one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND brand_id = ? ORDER BY id LIMIT 1', platform, postId, B())
   || (platform === 'tiktok' ? one('SELECT id AS production_id FROM productions WHERE tiktok_video_id = ? AND brand_id = ? ORDER BY id LIMIT 1', postId, B()) : null))?.production_id ?? null;
 
 // ADD a post from the daily log. `body`: { url, account, day, hook, format, piece, save }. With `piece`, the post is that
@@ -95,9 +95,9 @@ export async function addPost(body = {}, { userId = null, follow, now = new Date
   const pieceId = Number(body.piece) || null;
   if (pieceId) {
     const r = await posted.markPosted(pieceId, url, { userId, follow, accountId });
-    const m = one('SELECT * FROM manual_posts WHERE production_id = ? AND platform = ? ORDER BY id DESC LIMIT 1', pieceId, r.platform);
+    const m = one('SELECT * FROM manual_posts WHERE production_id = ? AND platform = ? AND brand_id = ? ORDER BY id DESC LIMIT 1', pieceId, r.platform, B());
     const at = m ? postedAt(r.platform, m.post_id, body.day, now) : null;
-    if (m) run('UPDATE manual_posts SET posted_at = ? WHERE id = ?', at, m.id);
+    if (m) run('UPDATE manual_posts SET posted_at = ? WHERE id = ? AND brand_id = ?', at, m.id, B());
     if (format) precedents.record({ kind: FORMAT_KIND, value: format, piece: pieceId, userId });
     return { productionId: pieceId, platform: r.platform, account: r.account, note: r.note, postedAt: at, outside: false };
   }
@@ -117,8 +117,8 @@ export async function addPost(body = {}, { userId = null, follow, now = new Date
         created_by, created_at, finished_at) VALUES (?, 'upload', ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?)`,
     B(), title, JSON.stringify({ beats: hook ? [{ start: 0, end: 3, text: hook }] : [], caption: '' }), photo ? 'photo' : 'video', OUTSIDE,
     account?.id ?? null, saveId, userId, at, at).lastInsertRowid);
-    run('INSERT INTO manual_posts (production_id, platform, post_id, url, posted_by, posted_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      pid, platform, post.id, post.url, userId, at, account?.id ?? null);
+    run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, posted_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      B(), pid, platform, post.id, post.url, userId, at, account?.id ?? null);
     if (format) precedents.record({ kind: FORMAT_KIND, value: format, piece: pid, userId });
     return { productionId: pid, platform, account, note, postedAt: at, outside: true };
   });

@@ -118,8 +118,8 @@ test('Ads Manager headers, a platform chosen for the file, JSON, and how numbers
 });
 
 test('an ad whose objective changed is marked; a Spark Ad on a Vetto post takes its save\'s format as its pattern', () => {
-  const radar = Number(run(`INSERT INTO radar_items (url, analysis, analysis_status) VALUES ('https://www.tiktok.com/@x/video/1', ?, 'done')`, JSON.stringify({ format_name: 'Late-night POV' })).lastInsertRowid);
-  run(`INSERT INTO productions (kind, title, status, radar_item_id, tiktok_video_id) VALUES ('upload', 'A piece', 'done', ?, '7400000000000000001')`, radar);
+  const radar = Number(run(`INSERT INTO radar_items (brand_id, url, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@x/video/1', ?, 'done')`, JSON.stringify({ format_name: 'Late-night POV' })).lastInsertRowid);
+  run(`INSERT INTO productions (brand_id, kind, title, status, radar_item_id, tiktok_video_id) VALUES (1, 'upload', 'A piece', 'done', ?, '7400000000000000001')`, radar);
   paid.save([
     { platform: 'tiktok', ad_id: 'spark-1', day: '2026-10-01', objective: 'traffic', platform_objective: 'TRAFFIC', impressions: 100, clicks: 1, spend: 1, post_id: '7400000000000000001' },
     { platform: 'tiktok', ad_id: 'spark-1', day: '2026-10-02', objective: 'app', platform_objective: 'APP_PROMOTION', impressions: 100, clicks: 1, spend: 1, post_id: '7400000000000000001' },

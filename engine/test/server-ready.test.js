@@ -165,7 +165,7 @@ test('TikTok tokens: AES-256-GCM at rest, rows in clear sealed at start, and wit
   // A row written before the key was set.
   const far = Math.floor(Date.now() / 1000) + 86400;
   run(`DELETE FROM tiktok_accounts`);
-  run(`INSERT INTO tiktok_accounts (mode, open_id, access_token, refresh_token, expires_at, refresh_expires_at, scope) VALUES ('real', 'oid', 'at-plain', 'rt-plain', ?, ?, 'video.list')`, far, far);
+  run(`INSERT INTO tiktok_accounts (brand_id, mode, open_id, access_token, refresh_token, expires_at, refresh_expires_at, scope) VALUES (1, 'real', 'oid', 'at-plain', 'rt-plain', ?, ?, 'video.list')`, far, far);
   assert.equal(tiktok.tokensInClear(), 1);
   assert.match(tiktok.sealStoredTokens(), /encrypted on 1 account row/);
   assert.equal(tiktok.sealStoredTokens(), null, 'nothing left to do');

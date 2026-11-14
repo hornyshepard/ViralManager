@@ -1,4 +1,5 @@
 // End-to-end: the whole loop in demo mode, from a saved TikTok to a closed sprint.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

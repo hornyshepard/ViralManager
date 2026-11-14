@@ -1,6 +1,7 @@
 // FeedMe's downloads per day (lib/downloads.js, routes/posting.js): a person types a day's numbers from App Store
 // Connect or FeedMe's data, and the summary says where the month stands against 1,500 by 31 Oct: the total, the days
 // left, the downloads needed per day and the past days with no numbers yet. Nothing leaves the laptop.
+import './as-feedme.js';
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

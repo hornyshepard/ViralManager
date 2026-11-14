@@ -20,6 +20,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, one, all, run, json, today, tx, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { FEEDME_BRAND_ID } from './brand.js';
 import { UPLOAD_DIR } from './config.js';
 import * as social from './social-accounts.js';
 import * as characters from './characters.js';
@@ -48,11 +49,11 @@ CREATE TABLE IF NOT EXISTS board_units (
 );
 CREATE TABLE IF NOT EXISTS board_angles (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-  brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), UNIQUE (brand_id, name)
+  brand_id INTEGER NOT NULL REFERENCES brands(id), UNIQUE (brand_id, name)
 );
 CREATE TABLE IF NOT EXISTS board_tactics (
   id INTEGER PRIMARY KEY, level TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, created_by INTEGER,
-  created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id),
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT, brand_id INTEGER NOT NULL REFERENCES brands(id),
   UNIQUE (brand_id, level, name)
 );
 CREATE TABLE IF NOT EXISTS board_days (
@@ -61,7 +62,7 @@ CREATE TABLE IF NOT EXISTS board_days (
 );
 CREATE INDEX IF NOT EXISTS board_days_day ON board_days (day);
 CREATE INDEX IF NOT EXISTS board_batches_account ON board_batches (account_id, deleted_at);
-CREATE TABLE IF NOT EXISTS board_picks (user_id INTEGER NOT NULL, tab TEXT, who TEXT, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands(id), PRIMARY KEY (user_id, brand_id));
+CREATE TABLE IF NOT EXISTS board_picks (user_id INTEGER NOT NULL, tab TEXT, who TEXT, brand_id INTEGER NOT NULL REFERENCES brands(id), PRIMARY KEY (user_id, brand_id));
 `);
 for (const c of ['type', 'format']) addColumn('board_units', c, "TEXT NOT NULL DEFAULT ''");
 addColumn('board_units', 'plan_on', 'TEXT'); // the day the unit is planned for (Status, 27 Oct 2026)
@@ -84,9 +85,10 @@ addColumn('board_units', 'removed_at', 'TEXT');
 // batch's place, and what to prepare as a checklist ([{ t, done }]); `prep` keeps the same items as one line.
 addColumn('board_units', 'place', "TEXT NOT NULL DEFAULT ''");
 addColumn('board_units', 'prep_items', 'TEXT');
-// The angles the team had already written in the artifact (26 Oct 2026), so the list does not start empty.
-if (!one('SELECT 1 FROM board_angles LIMIT 1')) {
-  for (const name of ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that']) run('INSERT OR IGNORE INTO board_angles (name) VALUES (?)', name);
+// The angles the team had already written in the artifact (26 Oct 2026), so the list does not start empty. They are
+// FeedMe's, made before brands (it runs at import, with no brand behind it); a new brand gets its own in PR6.
+if (!one('SELECT 1 FROM board_angles WHERE brand_id = ? LIMIT 1', FEEDME_BRAND_ID)) {
+  for (const name of ['Cringe', 'Dark humour', 'Fun', 'PS2 / Y2K nostalgia', 'This vs that']) run('INSERT OR IGNORE INTO board_angles (brand_id, name) VALUES (?, ?)', FEEDME_BRAND_ID, name);
 }
 
 // The three levels of the funnel, in the team's words: what the audience feels, what to measure, and the three tactics
@@ -128,8 +130,8 @@ const suggested = tactic => (Object.hasOwn(TACTIC_TYPE, tactic) ? TACTIC_TYPE[ta
 const FIRST_FORMAT = 'short_video';
 // The units of a board made before get the same start as a new one: their tactic's type, as a short video.
 if (renamed) {
-  for (const [tactic, type] of Object.entries(TACTIC_TYPE)) run("UPDATE board_units SET type = ? WHERE type = '' AND tactic = ?", type, tactic);
-  run("UPDATE board_units SET format = ? WHERE format = ''", FIRST_FORMAT);
+  for (const [tactic, type] of Object.entries(TACTIC_TYPE)) run("UPDATE board_units SET type = ? WHERE type = '' AND tactic = ? /* every brand */", type, tactic);
+  run("UPDATE board_units SET format = ? WHERE format = '' /* every brand */", FIRST_FORMAT);
 }
 export const STATUSES = [['idea', 'Idea'], ['scripted', 'Scripted'], ['made', 'Made'], ['posted', 'Posted']];
 export const statusLabel = s => STATUSES.find(([k]) => k === s)?.[1] || 'Idea';
@@ -146,6 +148,8 @@ export const FILE_MAX_MB = 100;
 
 const text = (v, n) => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, n);
 const line = (v, n) => text(v, n).replace(/\s+/g, ' ');
+// "a = ?, b = ?" for an UPDATE of the fields in `o` (kept out of the SQL, so the brand check reads it whole).
+const sets = o => Object.keys(o).map(k => `${k} = ?`).join(', ');
 const cleanLetter = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, MAX.letter);
 const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
 const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isNaN(new Date(`${v}T12:00:00`).getTime());
@@ -169,21 +173,21 @@ export const people = users;
 // A batch's videos still on it, in their order (P1, P2, P3, P4...).
 function shape(b) {
   if (!b) return null;
-  const units = all('SELECT * FROM board_units WHERE batch_id = ? AND removed_at IS NULL ORDER BY n', b.id)
+  const units = all('SELECT * FROM board_units WHERE batch_id = ? AND brand_id = ? AND removed_at IS NULL ORDER BY n', b.id, B())
     .map(u => ({ ...u, ref_file: json(u.ref_file, null), final_file: json(u.final_file, null), code: `${b.letter || '?'}${u.n}` }));
   return { ...b, units };
 }
-export const get = (id, { deleted = false } = {}) => shape(one(`SELECT * FROM board_batches WHERE id = ? ${deleted ? '' : 'AND deleted_at IS NULL'}`, Number(id) || 0));
+export const get = (id, { deleted = false } = {}) => shape(one(`SELECT * FROM board_batches WHERE id = ? AND brand_id = ? ${deleted ? '' : 'AND deleted_at IS NULL'}`, Number(id) || 0, B()));
 // An account's batches, the newest first. `who`: a person's id, to keep the batches where one unit is theirs.
 export function list(accountId, { who = null } = {}) {
-  const rows = all('SELECT * FROM board_batches WHERE account_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC', Number(accountId) || 0).map(shape);
+  const rows = all('SELECT * FROM board_batches WHERE account_id = ? AND brand_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC', Number(accountId) || 0, B()).map(shape);
   return who ? rows.filter(b => owns(b, who)) : rows;
 }
 export const owns = (b, who) => b.units.some(u => Number(u.owner_id) === Number(who));
-export const counts = () => new Map(all('SELECT account_id, COUNT(*) n FROM board_batches WHERE deleted_at IS NULL GROUP BY account_id').map(r => [r.account_id, r.n]));
+export const counts = () => new Map(all('SELECT account_id, COUNT(*) n FROM board_batches WHERE brand_id = ? AND deleted_at IS NULL GROUP BY account_id', B()).map(r => [r.account_id, r.n]));
 // The units with a script and nothing made yet, across the live batches: the hub's "scripts ready to make" (GET /hub).
-export const scriptedCount = () => one(`SELECT COUNT(*) AS n FROM board_units u JOIN board_batches b ON b.id = u.batch_id
-  WHERE b.deleted_at IS NULL AND u.status = 'scripted'`).n;
+export const scriptedCount = () => one(`SELECT COUNT(*) AS n FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id
+  WHERE u.brand_id = ? AND b.deleted_at IS NULL AND u.status = 'scripted'`, B()).n;
 export const readyCount = b => (b ? b.units.filter(u => READY.has(u.status)).length : 0);
 
 export function create(accountId, userId) {
@@ -191,8 +195,8 @@ export function create(accountId, userId) {
   if (!a || a.archived_at) throw new Error('Pick an account first.');
   const L = LEVELS.TOFU;
   return tx(() => {
-    const id = Number(run('INSERT INTO board_batches (account_id, letter, level, created_by) VALUES (?, ?, ?, ?)', a.id, L.letter, 'TOFU', userId || null).lastInsertRowid);
-    UNITS.forEach((n, i) => run('INSERT INTO board_units (batch_id, n, tactic, type, format) VALUES (?, ?, ?, ?, ?)', id, n, L.tactics[i], suggested(L.tactics[i]), FIRST_FORMAT));
+    const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, created_by) VALUES (?, ?, ?, ?, ?)', B(), a.id, L.letter, 'TOFU', userId || null).lastInsertRowid);
+    UNITS.forEach((n, i) => run('INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format) VALUES (?, ?, ?, ?, ?, ?)', B(), id, n, L.tactics[i], suggested(L.tactics[i]), FIRST_FORMAT));
     return id;
   });
 }
@@ -235,7 +239,7 @@ export function update(id, body = {}, userId = null) {
     if (has('film_place')) set.film_place = line(body.film_place, MAX.place);
     if (has('film_by')) set.film_by = line(body.film_by, MAX.by);
     if (Object.keys(set).length) {
-      run(`UPDATE board_batches SET ${Object.keys(set).map(k => `${k} = ?`).join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, ...Object.values(set), b.id);
+      run(`UPDATE board_batches SET ${sets(set)}, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, ...Object.values(set), b.id, B());
     }
     b.units.forEach((u, i) => {
       const k = f => `u${u.n}_${f}`;
@@ -274,9 +278,9 @@ export function update(id, body = {}, userId = null) {
       const postedOn = Object.hasOwn(up, 'posted_on') ? up.posted_on : u.posted_on;
       if (status === 'posted' && !postedOn) up.posted_on = today();
       if (status !== 'posted' && postedOn) up.posted_on = null;
-      if (Object.keys(up).length) run(`UPDATE board_units SET ${Object.keys(up).map(c => `${c} = ?`).join(', ')} WHERE batch_id = ? AND n = ?`, ...Object.values(up), b.id, u.n);
+      if (Object.keys(up).length) run(`UPDATE board_units SET ${sets(up)} WHERE batch_id = ? AND n = ? AND brand_id = ?`, ...Object.values(up), b.id, u.n, B());
     });
-    run('UPDATE board_batches SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', b.id);
+    run('UPDATE board_batches SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', b.id, B());
     return get(b.id);
   });
 }
@@ -304,11 +308,11 @@ export function createBatch(accountId, { level, subject, angle, tactics: ts } = 
   const list = (Array.isArray(ts) && ts.length ? ts : LEVELS[lv].tactics).slice(0, UNITS_NEW).map(t => line(t, MAX.tactic));
   return tx(() => {
     const an = angle ? addAngle(angle, userId) : '';
-    const id = Number(run('INSERT INTO board_batches (account_id, letter, level, subject, angle, created_by) VALUES (?, ?, ?, ?, ?, ?)',
-      a.id, LEVELS[lv].letter, lv, name, an, userId).lastInsertRowid);
+    const id = Number(run('INSERT INTO board_batches (brand_id, account_id, letter, level, subject, angle, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      B(), a.id, LEVELS[lv].letter, lv, name, an, userId).lastInsertRowid);
     list.forEach((t0, i) => {
       const t = t0 ? addTactic(lv, t0, userId) : LEVELS[lv].tactics[i % 3];
-      run('INSERT INTO board_units (batch_id, n, tactic, type, format, owner_id) VALUES (?, ?, ?, ?, ?, ?)', id, i + 1, t, suggested(t), FIRST_FORMAT, userId);
+      run('INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)', B(), id, i + 1, t, suggested(t), FIRST_FORMAT, userId);
     });
     return get(id);
   });
@@ -323,11 +327,11 @@ export function copy(id, toAccountId, userId) {
   if (!b) throw new Error('This batch was deleted.');
   if (!to || to.archived_at) throw new Error('Pick the account to copy it to.');
   return tx(() => {
-    const nid = Number(run(`INSERT INTO board_batches (account_id, letter, level, subject, angle, copied_from, copied_from_account, created_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, to.id, b.letter, b.level, b.subject, b.angle, b.id, b.account_id, userId || null).lastInsertRowid);
+    const nid = Number(run(`INSERT INTO board_batches (brand_id, account_id, letter, level, subject, angle, copied_from, copied_from_account, created_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), to.id, b.letter, b.level, b.subject, b.angle, b.id, b.account_id, userId || null).lastInsertRowid);
     for (const u of b.units) {
-      run(`INSERT INTO board_units (batch_id, n, tactic, type, format, ref_link, ref_file, script, owner_id, status, on_camera, prep, caption, place, prep_items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        nid, u.n, u.tactic, u.type, u.format, u.ref_link, u.ref_file ? JSON.stringify(u.ref_file) : null, u.script, u.owner_id ?? null, u.script ? 'scripted' : 'idea', u.on_camera || '', u.prep || '', u.caption || '', u.place || '', u.prep_items ?? null);
+      run(`INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format, ref_link, ref_file, script, owner_id, status, on_camera, prep, caption, place, prep_items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        B(), nid, u.n, u.tactic, u.type, u.format, u.ref_link, u.ref_file ? JSON.stringify(u.ref_file) : null, u.script, u.owner_id ?? null, u.script ? 'scripted' : 'idea', u.on_camera || '', u.prep || '', u.caption || '', u.place || '', u.prep_items ?? null);
     }
     return nid;
   });
@@ -337,13 +341,13 @@ export function copy(id, toAccountId, userId) {
 export function remove(id) {
   const b = get(id);
   if (!b) throw new Error('This batch was already deleted.');
-  run('UPDATE board_batches SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', b.id);
+  run('UPDATE board_batches SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', b.id, B());
   return b;
 }
 export function restore(id) {
   const b = get(id, { deleted: true });
   if (!b) throw new Error('This batch is gone.');
-  run('UPDATE board_batches SET deleted_at = NULL WHERE id = ?', b.id);
+  run('UPDATE board_batches SET deleted_at = NULL WHERE id = ? AND brand_id = ?', b.id, B());
   return b;
 }
 
@@ -354,10 +358,10 @@ export function addUnit(id) {
   const b = get(id);
   if (!b) throw new Error('This batch was deleted.');
   if (b.units.length >= UNITS_MAX) throw new Error(`A batch holds at most ${UNITS_MAX} videos. Start a new batch for more.`);
-  const n = (one('SELECT MAX(n) n FROM board_units WHERE batch_id = ?', b.id)?.n || 0) + 1;
+  const n = (one('SELECT MAX(n) n FROM board_units WHERE batch_id = ? AND brand_id = ?', b.id, B())?.n || 0) + 1;
   const tactic = LEVELS[b.level]?.tactics[0] || '';
-  run('INSERT INTO board_units (batch_id, n, tactic, type, format) VALUES (?, ?, ?, ?, ?)', b.id, n, tactic, suggested(tactic), FIRST_FORMAT);
-  run('UPDATE board_batches SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', b.id);
+  run('INSERT INTO board_units (brand_id, batch_id, n, tactic, type, format) VALUES (?, ?, ?, ?, ?, ?)', B(), b.id, n, tactic, suggested(tactic), FIRST_FORMAT);
+  run('UPDATE board_batches SET updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', b.id, B());
   return n;
 }
 // Taking a video off keeps it, so Undo puts it back as it was; the last video of a batch stays (delete the batch instead).
@@ -366,13 +370,13 @@ export function removeUnit(id, n) {
   if (!b) throw new Error('This batch was deleted.');
   if (!b.units.some(u => u.n === Number(n))) throw new Error('This video was already removed.');
   if (b.units.length <= 1) throw new Error('A batch keeps at least one video. Delete the batch instead.');
-  run('UPDATE board_units SET removed_at = CURRENT_TIMESTAMP WHERE batch_id = ? AND n = ?', b.id, Number(n));
+  run('UPDATE board_units SET removed_at = CURRENT_TIMESTAMP WHERE batch_id = ? AND n = ? AND brand_id = ?', b.id, Number(n), B());
   return b;
 }
 export function restoreUnit(id, n) {
   const b = get(id);
   if (!b) throw new Error('This batch was deleted.');
-  const r = run('UPDATE board_units SET removed_at = NULL WHERE batch_id = ? AND n = ? AND removed_at IS NOT NULL', b.id, Number(n));
+  const r = run('UPDATE board_units SET removed_at = NULL WHERE batch_id = ? AND n = ? AND brand_id = ? AND removed_at IS NOT NULL', b.id, Number(n), B());
   if (!r.changes) throw new Error('This video is already back.');
   return b;
 }
@@ -387,19 +391,19 @@ export function joinUnit(fromId, n, toId) {
   if (from.account_id !== to.account_id) throw new Error('Only videos of the same account join one batch.');
   if (!from.units.some(u => u.n === Number(n))) throw new Error('This video is no longer in its batch. Reload the page.');
   if (to.units.length >= UNITS_MAX) throw new Error(`A batch holds at most ${UNITS_MAX} videos.`);
-  const at = (one('SELECT MAX(n) n FROM board_units WHERE batch_id = ?', to.id)?.n || 0) + 1;
-  run('UPDATE board_units SET batch_id = ?, n = ? WHERE batch_id = ? AND n = ?', to.id, at, from.id, Number(n));
+  const at = (one('SELECT MAX(n) n FROM board_units WHERE batch_id = ? AND brand_id = ?', to.id, B())?.n || 0) + 1;
+  run('UPDATE board_units SET batch_id = ?, n = ? WHERE batch_id = ? AND n = ? AND brand_id = ?', to.id, at, from.id, Number(n), B());
   const emptied = from.units.length === 1;
-  if (emptied) run('UPDATE board_batches SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', from.id);
-  run('UPDATE board_batches SET updated_at = CURRENT_TIMESTAMP WHERE id IN (?, ?)', from.id, to.id);
+  if (emptied) run('UPDATE board_batches SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', from.id, B());
+  run('UPDATE board_batches SET updated_at = CURRENT_TIMESTAMP WHERE id IN (?, ?) AND brand_id = ?', from.id, to.id, B());
   return { from: from.id, n: Number(n), to: to.id, at, emptied };
 }
 export function unjoinUnit(m) {
   const from = get(m?.from, { deleted: true }), to = get(m?.to);
   if (!from || !to || !to.units.some(u => u.n === Number(m.at))) throw new Error('This video has moved since. Reload the page.');
-  if (one('SELECT 1 x FROM board_units WHERE batch_id = ? AND n = ?', from.id, Number(m.n))) throw new Error('Its old place is taken. Move it by hand.');
-  run('UPDATE board_units SET batch_id = ?, n = ? WHERE batch_id = ? AND n = ?', from.id, Number(m.n), to.id, Number(m.at));
-  if (m.emptied) run('UPDATE board_batches SET deleted_at = NULL WHERE id = ?', from.id);
+  if (one('SELECT 1 x FROM board_units WHERE batch_id = ? AND n = ? AND brand_id = ?', from.id, Number(m.n), B())) throw new Error('Its old place is taken. Move it by hand.');
+  run('UPDATE board_units SET batch_id = ?, n = ? WHERE batch_id = ? AND n = ? AND brand_id = ?', from.id, Number(m.n), to.id, Number(m.at), B());
+  if (m.emptied) run('UPDATE board_batches SET deleted_at = NULL WHERE id = ? AND brand_id = ?', from.id, B());
   return { from: from.id, to: to.id };
 }
 
@@ -412,72 +416,72 @@ export function moveBatch(id, kind, from, to) {
   if (!isDay(to)) throw new Error('Pick the day to move it to.');
   if (kind === 'film') {
     const was = b.film_on || '';
-    run('UPDATE board_batches SET film_on = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', to, b.id);
+    run('UPDATE board_batches SET film_on = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', to, b.id, B());
     return { kind, batch: b.id, from: was, to, units: [] };
   }
   if (!isDay(from)) throw new Error('Pick the day to move it from.');
   const units = b.units.filter(u => u.plan_on === from && u.status !== 'posted').map(u => u.n);
-  for (const n of units) run('UPDATE board_units SET plan_on = ? WHERE batch_id = ? AND n = ?', to, b.id, n);
+  for (const n of units) run('UPDATE board_units SET plan_on = ? WHERE batch_id = ? AND n = ? AND brand_id = ?', to, b.id, n, B());
   return { kind: 'post', batch: b.id, from, to, units };
 }
 export function moveBack(m) {
   const b = get(m.batch);
   if (!b) throw new Error('This batch was deleted.');
-  if (m.kind === 'film') run('UPDATE board_batches SET film_on = ? WHERE id = ?', isDay(m.from) ? m.from : null, b.id);
+  if (m.kind === 'film') run('UPDATE board_batches SET film_on = ? WHERE id = ? AND brand_id = ?', isDay(m.from) ? m.from : null, b.id, B());
   else if (!isDay(m.from) || !isDay(m.to)) throw new Error('Pick the day to move it from.');
-  else for (const n of m.units || []) run('UPDATE board_units SET plan_on = ? WHERE batch_id = ? AND n = ? AND plan_on = ?', m.from, b.id, Number(n), m.to);
+  else for (const n of m.units || []) run('UPDATE board_units SET plan_on = ? WHERE batch_id = ? AND n = ? AND brand_id = ? AND plan_on = ?', m.from, b.id, Number(n), B(), m.to);
   return b;
 }
 // The batches filmed between two days, on the accounts the board shows.
 export function filming(from, to) {
   const shown = new Set(social.list().map(a => a.id));
-  return all('SELECT id FROM board_batches WHERE deleted_at IS NULL AND film_on BETWEEN ? AND ? ORDER BY film_on, film_at, id', from, to)
+  return all('SELECT id FROM board_batches WHERE brand_id = ? AND deleted_at IS NULL AND film_on BETWEEN ? AND ? ORDER BY film_on, film_at, id', B(), from, to)
     .map(r => get(r.id)).filter(b => b && shown.has(b.account_id));
 }
 
 // ---------------------------------------------------------------- angles and tactics, shared by every batch
-export const angles = () => all('SELECT name FROM board_angles ORDER BY name COLLATE NOCASE').map(r => r.name);
+export const angles = () => all('SELECT name FROM board_angles WHERE brand_id = ? ORDER BY name COLLATE NOCASE', B()).map(r => r.name);
 // The angles the team typed (the five it started with have no author), which the board lets it delete; Undo adds it back.
-export const ownAngles = () => all('SELECT name FROM board_angles WHERE created_by IS NOT NULL ORDER BY name COLLATE NOCASE').map(r => r.name);
+export const ownAngles = () => all('SELECT name FROM board_angles WHERE brand_id = ? AND created_by IS NOT NULL ORDER BY name COLLATE NOCASE', B()).map(r => r.name);
 export function removeAngle(name) {
-  const r = run('DELETE FROM board_angles WHERE name = ? AND created_by IS NOT NULL', String(name || ''));
+  const r = run('DELETE FROM board_angles WHERE name = ? AND brand_id = ? AND created_by IS NOT NULL', String(name || ''), B());
   if (!r.changes) throw new Error('Only an angle the team added can be deleted.');
 }
 export function addAngle(name, userId = null) {
   const n = line(name, MAX.angle);
   if (!n) return '';
-  run('INSERT OR IGNORE INTO board_angles (name, created_by) VALUES (?, ?)', n, userId);
-  return one('SELECT name FROM board_angles WHERE name = ?', n)?.name || n;
+  run('INSERT OR IGNORE INTO board_angles (brand_id, name, created_by) VALUES (?, ?, ?)', B(), n, userId);
+  return one('SELECT name FROM board_angles WHERE name = ? AND brand_id = ?', n, B())?.name || n;
 }
 // Every level's tactics: its own three, then the ones the team added, by name.
 export function tactics() {
-  const added = all('SELECT level, name FROM board_tactics WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE');
+  const added = all('SELECT level, name FROM board_tactics WHERE brand_id = ? AND deleted_at IS NULL ORDER BY name COLLATE NOCASE', B());
   return Object.fromEntries(LEVEL_KEYS.map(k => [k, [...LEVELS[k].tactics, ...added.filter(t => t.level === k && !LEVELS[k].tactics.includes(t.name)).map(t => t.name)]]));
 }
 // The level a tactic the team added belongs to, or null (one of the levels' own, or unknown).
-export const addedLevel = name => one('SELECT level FROM board_tactics WHERE name = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', String(name || ''))?.level || null;
+export const addedLevel = name => one('SELECT level FROM board_tactics WHERE name = ? AND brand_id = ? AND deleted_at IS NULL ORDER BY id LIMIT 1', String(name || ''), B())?.level || null;
 export function addTactic(level, name, userId = null) {
   const lv = LEVELS[level] ? level : 'TOFU';
   const n = line(name, MAX.tactic);
   if (!n) return '';
   const known = LEVELS[lv].tactics.find(t => t.toLowerCase() === n.toLowerCase());
   if (known) return known;
-  run(`INSERT INTO board_tactics (level, name, created_by) VALUES (?, ?, ?)
-    ON CONFLICT (brand_id, level, name) DO UPDATE SET deleted_at = NULL`, lv, n, userId);
-  return one('SELECT name FROM board_tactics WHERE level = ? AND name = ?', lv, n)?.name || n;
+  run(`INSERT INTO board_tactics (brand_id, level, name, created_by) VALUES (?, ?, ?, ?)
+    ON CONFLICT (brand_id, level, name) DO UPDATE SET deleted_at = NULL`, B(), lv, n, userId);
+  return one('SELECT name FROM board_tactics WHERE level = ? AND name = ? AND brand_id = ?', lv, n, B())?.name || n;
 }
 // Taking a tactic off the list keeps it on the units that use it (shown as it is), so nothing is lost; Undo puts it back.
 export function removeTactic(level, name) {
-  const r = run('UPDATE board_tactics SET deleted_at = CURRENT_TIMESTAMP WHERE level = ? AND name = ? AND deleted_at IS NULL', String(level), String(name));
+  const r = run('UPDATE board_tactics SET deleted_at = CURRENT_TIMESTAMP WHERE level = ? AND name = ? AND brand_id = ? AND deleted_at IS NULL', String(level), String(name), B());
   if (!r.changes) throw new Error('Only a tactic the team added can be deleted.');
 }
-export const restoreTactic = (level, name) => run('UPDATE board_tactics SET deleted_at = NULL WHERE level = ? AND name = ?', String(level), String(name));
+export const restoreTactic = (level, name) => run('UPDATE board_tactics SET deleted_at = NULL WHERE level = ? AND name = ? AND brand_id = ?', String(level), String(name), B());
 
 // The mix of an account's types: why its units are made, across its batches. { total, untyped, types: [{ key, label,
 // n, pct }] } in the list's order, with only the types it has; pct is of the units that have a type.
 export function mix(accountId) {
-  const by = new Map(all(`SELECT u.type, COUNT(*) n FROM board_units u JOIN board_batches b ON b.id = u.batch_id
-    WHERE b.account_id = ? AND b.deleted_at IS NULL AND u.removed_at IS NULL GROUP BY u.type`, Number(accountId) || 0).map(r => [r.type, r.n]));
+  const by = new Map(all(`SELECT u.type, COUNT(*) n FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id
+    WHERE b.account_id = ? AND u.brand_id = ? AND b.deleted_at IS NULL AND u.removed_at IS NULL GROUP BY u.type`, Number(accountId) || 0, B()).map(r => [r.type, r.n]));
   const total = [...by.values()].reduce((s, n) => s + n, 0);
   const typed = TYPES.reduce((s, [k]) => s + (by.get(k) || 0), 0);
   const types = TYPES.filter(([k]) => by.get(k)).map(([key, label]) => ({ key, label, n: by.get(key), pct: Math.round((by.get(key) * 100) / typed) }));
@@ -507,9 +511,9 @@ export function setFile(batchId, slot, f) {
   if (!unit) throw new Error('This video was removed from the batch.');
   const old = unit[col];
   const val = f ? { file: path.basename(f.filename), name: String(f.originalname || '').slice(0, 120), type: String(f.mimetype || ''), size: Number(f.size) || 0 } : null;
-  run(`UPDATE board_units SET ${col} = ? WHERE batch_id = ? AND n = ?`, val ? JSON.stringify(val) : null, b.id, s.n);
+  run(`UPDATE board_units SET ${col} = ? WHERE batch_id = ? AND n = ? AND brand_id = ?`, val ? JSON.stringify(val) : null, b.id, s.n, B());
   // the old file goes, unless a copy of the batch still shows it
-  if (old?.file && !one('SELECT 1 FROM board_units WHERE ref_file LIKE ? OR final_file LIKE ?', `%"${old.file}"%`, `%"${old.file}"%`)) {
+  if (old?.file && !one('SELECT 1 FROM board_units WHERE brand_id = ? AND (ref_file LIKE ? OR final_file LIKE ?)', B(), `%"${old.file}"%`, `%"${old.file}"%`)) {
     fs.rmSync(path.join(UPLOAD_DIR, old.file), { force: true });
   }
   return val;
@@ -518,7 +522,7 @@ export function setFile(batchId, slot, f) {
 export function filePath(name) {
   const n = path.basename(String(name || ''));
   if (!/^board-[\w-]+\.\w+$/.test(n)) return null;
-  if (!one('SELECT 1 FROM board_units WHERE ref_file LIKE ? OR final_file LIKE ?', `%"${n}"%`, `%"${n}"%`)) return null;
+  if (!one('SELECT 1 FROM board_units WHERE brand_id = ? AND (ref_file LIKE ? OR final_file LIKE ?)', B(), `%"${n}"%`, `%"${n}"%`)) return null;
   const p = path.join(UPLOAD_DIR, n);
   return fs.existsSync(p) ? p : null;
 }
@@ -554,7 +558,7 @@ export async function toNumbers(id, { userId = null, follow, now = new Date() } 
   for (const u of b?.units.filter(toCount) || []) {
     try {
       const r = await countUnit(b, u, { userId, follow, now });
-      run('UPDATE board_units SET production_id = ?, counted_link = ?, post_made = ? WHERE batch_id = ? AND n = ?', r.id, u.final_link, r.made ? 1 : 0, b.id, u.n);
+      run('UPDATE board_units SET production_id = ?, counted_link = ?, post_made = ? WHERE batch_id = ? AND n = ? AND brand_id = ?', r.id, u.final_link, r.made ? 1 : 0, b.id, u.n, B());
       out.push({ n: u.n, code: u.code, productionId: r.id, added: r.added });
     } catch (e) { out.push({ n: u.n, code: u.code, error: e.message }); }
   }
@@ -562,7 +566,7 @@ export async function toNumbers(id, { userId = null, follow, now = new Date() } 
 }
 async function countUnit(b, u, { userId, follow, now }) {
   // the post the board added, from a link changed since: the same piece, on the new link
-  const kept = u.post_made && u.production_id ? one('SELECT id FROM manual_posts WHERE production_id = ? ORDER BY id LIMIT 1', u.production_id) : null;
+  const kept = u.post_made && u.production_id ? one('SELECT id FROM manual_posts WHERE production_id = ? AND brand_id = ? ORDER BY id LIMIT 1', u.production_id, B()) : null;
   if (kept) {
     await posted.addLink(kept.id, u.final_link, { follow });
     return { id: u.production_id, made: true, added: false };
@@ -597,7 +601,7 @@ export function units({ who = null } = {}) {
   const order = new Map(social.list().map((a, i) => [a.id, i]));
   return all(`SELECT b.id batch_id, b.account_id, b.letter, b.level, b.subject, b.angle, u.n, u.type, u.format, u.tactic, u.owner_id, u.status, u.plan_on, u.posted_on,
       u.final_link, u.final_file, u.production_id, u.counted_link, u.post_at, b.film_on
-    FROM board_units u JOIN board_batches b ON b.id = u.batch_id WHERE b.deleted_at IS NULL AND u.removed_at IS NULL ORDER BY b.id, u.n`)
+    FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id WHERE u.brand_id = ? AND b.deleted_at IS NULL AND u.removed_at IS NULL ORDER BY b.id, u.n`, B())
     .filter(r => order.has(r.account_id) && (!who || String(r.owner_id || '') === String(who)))
     .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }))
     .sort((a, b) => (a.plan_on || '9999').localeCompare(b.plan_on || '9999') || order.get(a.account_id) - order.get(b.account_id) || a.batch_id - b.batch_id || a.n - b.n);
@@ -621,16 +625,16 @@ export const plusDays = (d, n) => { const x = dayDate(d); x.setDate(x.getDate() 
 
 // The units posted on a day (marked Posted, with that day), across the accounts.
 export function postedOn(day) {
-  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id, u.status, u.post_at FROM board_units u JOIN board_batches b ON b.id = u.batch_id
-    WHERE b.deleted_at IS NULL AND u.removed_at IS NULL AND u.status = 'posted' AND u.posted_on = ? ORDER BY b.account_id, b.id, u.n`, day)
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id, u.status, u.post_at FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id
+    WHERE u.brand_id = ? AND b.deleted_at IS NULL AND u.removed_at IS NULL AND u.status = 'posted' AND u.posted_on = ? ORDER BY b.account_id, b.id, u.n`, B(), day)
     .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }));
 }
 // The units planned for a day and not posted yet, on the accounts the board shows (as Status: an archived account's
 // units are not work to do).
 export function plannedOn(day) {
   const shown = new Set(social.list().map(a => a.id));
-  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id, u.status, u.post_at FROM board_units u JOIN board_batches b ON b.id = u.batch_id
-    WHERE b.deleted_at IS NULL AND u.removed_at IS NULL AND u.status != 'posted' AND u.plan_on = ? ORDER BY b.account_id, b.id, u.n`, day)
+  return all(`SELECT b.id batch_id, b.account_id, b.letter, b.subject, u.n, u.owner_id, u.status, u.post_at FROM board_units u JOIN board_batches b ON b.id = u.batch_id AND b.brand_id = u.brand_id
+    WHERE u.brand_id = ? AND b.deleted_at IS NULL AND u.removed_at IS NULL AND u.status != 'posted' AND u.plan_on = ? ORDER BY b.account_id, b.id, u.n`, B(), day)
     .filter(r => shown.has(r.account_id))
     .map(r => ({ ...r, code: `${r.letter || '?'}${r.n}` }));
 }
@@ -638,7 +642,7 @@ export function plannedOn(day) {
 // from which batch (null, or the batch, or { deleted: true } when it was deleted since).
 export function week(monday) {
   const days = Array.from({ length: 7 }, (_, i) => plusDays(monday, i));
-  const rows = all('SELECT * FROM board_days WHERE day BETWEEN ? AND ? ORDER BY day, id', days[0], days[6]);
+  const rows = all('SELECT * FROM board_days WHERE brand_id = ? AND day BETWEEN ? AND ? ORDER BY day, id', B(), days[0], days[6]);
   return days.map(day => ({
     day,
     entries: rows.filter(r => r.day === day).map(r => ({ ...r, batch: r.batch_id ? get(r.batch_id) || { deleted: true } : null })),
@@ -646,15 +650,15 @@ export function week(monday) {
     planned: plannedOn(day),
   }));
 }
-export const entry = id => one('SELECT * FROM board_days WHERE id = ?', Number(id) || 0) || null;
+export const entry = id => one('SELECT * FROM board_days WHERE id = ? AND brand_id = ?', Number(id) || 0, B()) || null;
 // A new line on a day: the first account not on it yet, one video, no batch.
 export function addEntry(day, userId) {
   if (!isDay(day)) throw new Error('Pick a day.');
-  const used = new Set(all('SELECT account_id FROM board_days WHERE day = ?', day).map(r => r.account_id));
+  const used = new Set(all('SELECT account_id FROM board_days WHERE day = ? AND brand_id = ?', day, B()).map(r => r.account_id));
   const list = social.list();
   const pick = list.find(a => !used.has(a.id)) || list[0];
   if (!pick) throw new Error('Add an account first, on Posting → Accounts.');
-  return Number(run('INSERT INTO board_days (day, account_id, videos, created_by) VALUES (?, ?, 1, ?)', day, pick.id, userId || null).lastInsertRowid);
+  return Number(run('INSERT INTO board_days (brand_id, day, account_id, videos, created_by) VALUES (?, ?, ?, 1, ?)', B(), day, pick.id, userId || null).lastInsertRowid);
 }
 // Changes a line. A new account empties the batch, which belonged to the old one.
 export function setEntry(id, body = {}) {
@@ -672,17 +676,17 @@ export function setEntry(id, body = {}) {
     const b = body.batch ? get(body.batch) : null;
     up.batch_id = b && b.account_id === e.account_id ? b.id : null;
   }
-  if (Object.keys(up).length) run(`UPDATE board_days SET ${Object.keys(up).map(c => `${c} = ?`).join(', ')} WHERE id = ?`, ...Object.values(up), e.id);
+  if (Object.keys(up).length) run(`UPDATE board_days SET ${sets(up)} WHERE id = ? AND brand_id = ?`, ...Object.values(up), e.id, B());
   return entry(e.id);
 }
-export const removeEntry = id => run('DELETE FROM board_days WHERE id = ?', Number(id) || 0);
+export const removeEntry = id => run('DELETE FROM board_days WHERE id = ? AND brand_id = ?', Number(id) || 0, B());
 
 // ---------------------------------------------------------------- what each person last looked at
 // tab: an account's id, "status" or "calendar"; who: a person's id, or "" for everyone.
-export const pick = userId => one('SELECT tab, who FROM board_picks WHERE user_id = ?', userId) || { tab: null, who: '' };
+export const pick = userId => one('SELECT tab, who FROM board_picks WHERE user_id = ? AND brand_id = ?', userId, B()) || { tab: null, who: '' };
 export function setPick(userId, { tab, who } = {}) {
   if (!userId) return;
   const p = pick(userId);
-  run(`INSERT INTO board_picks (user_id, tab, who) VALUES (?, ?, ?) ON CONFLICT (user_id, brand_id) DO UPDATE SET tab = excluded.tab, who = excluded.who`,
-    userId, tab === undefined ? p.tab : tab, who === undefined ? p.who || '' : who);
+  run(`INSERT INTO board_picks (user_id, brand_id, tab, who) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, brand_id) DO UPDATE SET tab = excluded.tab, who = excluded.who`,
+    userId, B(), tab === undefined ? p.tab : tab, who === undefined ? p.who || '' : who);
 }

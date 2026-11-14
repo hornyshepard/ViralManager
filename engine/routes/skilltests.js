@@ -1,6 +1,7 @@
 // The skills test pages: start one from a sprint, vote blind, and read the result once the vote is closed (lib/skilltests.js).
 import { Router } from 'express';
 import { one, json } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, pct, localTime } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import * as skilltests from '../lib/skilltests.js';
@@ -43,7 +44,7 @@ export function sprintSection(s, admin) {
 }
 
 skillTestsRouter.post('/sprints/:id/skill-tests', requireUser, requireAdmin, (req, res) => {
-  const s = one('SELECT * FROM sprints WHERE id = ?', Number(req.params.id));
+  const s = one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!s) return res.status(404).send('Not found');
   if (skilltests.running()) return back(res, `/sprints/${s.id}#skills-test`, 'A test is already being written. Wait for it to finish.', true);
   const id = skilltests.create(s.id, req.body, req.user.id);
@@ -54,7 +55,7 @@ skillTestsRouter.get('/skill-tests/:id', requireUser, (req, res) => {
   skilltests.closeExpired();
   const t = skilltests.get(Number(req.params.id));
   if (!t) return res.status(404).send('Not found');
-  const s = one('SELECT * FROM sprints WHERE id = ?', t.sprint_id);
+  const s = one('SELECT * FROM sprints WHERE id = ? AND brand_id = ?', t.sprint_id, B());
   const admin = req.user.role === 'admin';
   const arms = json(t.arms, []);
   const r = ['voting', 'closed'].includes(t.status) ? skilltests.results(t.id) : null;

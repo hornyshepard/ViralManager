@@ -873,7 +873,7 @@ radar.post('/radar/:id/adaptations/:n/more-feedme/undo', requireUser, (req, res)
 });
 
 radar.post('/radar/:id/analyze', requireUser, (req, res) => {
-  const changed = run(`UPDATE radar_items SET analysis_status = 'pending', analysis_stage = 'queued' WHERE id = ? AND analysis_status != 'pending'`, Number(req.params.id)).changes;
+  const changed = run(`UPDATE radar_items SET analysis_status = 'pending', analysis_stage = 'queued' WHERE id = ? AND brand_id = ? AND analysis_status != 'pending'`, Number(req.params.id), B()).changes;
   if (changed) jobs.spawn(jobs.analyzeRadar(Number(req.params.id)));
   res.redirect(`/radar/${req.params.id}`);
 });

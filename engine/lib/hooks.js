@@ -51,7 +51,7 @@ export function start({ brief, accountId = null }, userId = null) {
   const b = String(brief || '').trim().slice(0, BRIEF_MAX);
   if (!b) throw new Error('Write the brief first: what the ad is for, and for whom.');
   if (!skills.has('ad-creative')) throw new Error('The ad-creative skill is not in this copy of the app.');
-  const acc = accountId && one('SELECT id FROM social_accounts WHERE id = ?', Number(accountId)) ? Number(accountId) : null;
+  const acc = accountId && one('SELECT id FROM social_accounts WHERE id = ? AND brand_id = ?', Number(accountId), B()) ? Number(accountId) : null;
   return Number(run('INSERT INTO hook_matrices (brand_id, brief, account_id, created_by) VALUES (?, ?, ?, ?)', B(), b, acc, userId).lastInsertRowid);
 }
 

@@ -47,8 +47,8 @@ const ANALYSIS = {
   keep: 'the chart', avoid: 'the clip', weak_points: [], adaptations: [], fit_score: 4, basis: 'frames', kb_refs: [],
   anatomy: { version: 'radar-anatomy-v2', labels: { framework: { value: 'setup-payoff', confidence: 0.8 }, emotion: { value: 'amusement', confidence: 0.8 }, humor: { value: 'absurd', confidence: 0.8 } } },
 };
-const saveOf = (fields = {}) => Number(run(`INSERT INTO radar_items (url, platform, signal, author_name, title, analysis, analysis_status, status)
-  VALUES (?, 'tiktok', ?, ?, ?, ?, 'done', ?)`, `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, fields.signal || 'save', fields.author || 'Zgeginho',
+const saveOf = (fields = {}) => Number(run(`INSERT INTO radar_items (brand_id, url, platform, signal, author_name, title, analysis, analysis_status, status)
+  VALUES (1, ?, 'tiktok', ?, ?, ?, ?, 'done', ?)`, `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, fields.signal || 'save', fields.author || 'Zgeginho',
 fields.title ?? 'when it happens', JSON.stringify(fields.analysis || ANALYSIS), fields.status || 'analyzed').lastInsertRowid);
 // Other saves in the Radar: one of the same shape and feeling (not offered), others different (offered for the odd mix).
 const same = saveOf({ author: 'Twin', analysis: { ...ANALYSIS, format_name: 'Same Shape' } });

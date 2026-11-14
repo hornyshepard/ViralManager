@@ -121,9 +121,9 @@ test('backend only: no Knowledge page or menu item; citations stay in the databa
   assert.doesNotMatch(home, /href="\/knowledge"/);
   assert.doesNotMatch(home, /Knowledge base/);
 
-  const sid = Number(run(`INSERT INTO sprints (number, core_message) VALUES (1, 'cm')`).lastInsertRowid);
-  run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (?, 1, 'share_rate', 0.2, 1000, 'k', '1 Organic / AI prototype')`, sid);
-  const cid = Number(run(`INSERT INTO concepts (sprint_id, hook, source, kb_refs) VALUES (?, 'A hook', 'claude', '["CPY-0101"]')`, sid).lastInsertRowid);
+  const sid = Number(run(`INSERT INTO sprints (brand_id, number, core_message) VALUES (1, 1, 'cm')`).lastInsertRowid);
+  run(`INSERT INTO test_rules (brand_id, sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (1, ?, 1, 'share_rate', 0.2, 1000, 'k', '1 Organic / AI prototype')`, sid);
+  const cid = Number(run(`INSERT INTO concepts (brand_id, sprint_id, hook, source, kb_refs) VALUES (1, ?, 'A hook', 'claude', '["CPY-0101"]')`, sid).lastInsertRowid);
   const page = await get(`/concepts/${cid}`);
   assert.equal(page.status, 200);
   assert.doesNotMatch(page.text, /CPY-0101|Built on/);

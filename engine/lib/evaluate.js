@@ -1,5 +1,6 @@
 // Test evaluation against rules that were locked before the data came in.
 import { one, all, today } from './db.js';
+import { B } from './brand-context.js';
 
 export const METRICS = {
   share_rate: { label: 'Share rate', num: 'shares', den: 'views', help: 'shares / views' },
@@ -15,13 +16,13 @@ const FIELDS = ['impressions', 'views', 'views_2s', 'likes', 'comments', 'shares
 // Latest value per field across snapshots (API and manual snapshots complement each other),
 // plus reservations from a drop page tagged with this variant.
 export function latestMetrics(variantId) {
-  const snaps = all('SELECT * FROM metric_snapshots WHERE variant_id = ? ORDER BY taken_at DESC, id DESC', variantId);
+  const snaps = all('SELECT * FROM metric_snapshots WHERE variant_id = ? AND brand_id = ? ORDER BY taken_at DESC, id DESC', variantId, B());
   const m = {};
   for (const f of FIELDS) {
     const s = snaps.find(x => x[f] !== null && x[f] !== undefined);
     m[f] = s ? s[f] : null;
   }
-  const r = one(`SELECT COUNT(*) AS n FROM reservations WHERE utm = ?`, `v${variantId}`).n;
+  const r = one(`SELECT COUNT(*) AS n FROM reservations WHERE utm = ? AND brand_id = ?`, `v${variantId}`, B()).n;
   if (r) m.results = Math.max(m.results || 0, r);
   m.snapshots = snaps.length;
   m.updated = snaps[0]?.taken_at || null;
@@ -65,7 +66,7 @@ export const BASELINES = {
 };
 
 export function currentRules(sprintId) {
-  return one('SELECT * FROM test_rules WHERE sprint_id = ? ORDER BY version DESC LIMIT 1', sprintId);
+  return one('SELECT * FROM test_rules WHERE sprint_id = ? AND brand_id = ? ORDER BY version DESC LIMIT 1', sprintId, B());
 }
 
 // One verdict per channel: an organic TikTok post and a Meta ad reach different people and are counted
@@ -104,8 +105,8 @@ function judge(rows, rules, metric) {
 const RANK = { winner: 4, inconclusive: 3, baseline: 2, insufficient: 1 };
 
 export function evaluateSprint(sprintId) {
-  const rules = one('SELECT * FROM test_rules WHERE sprint_id = ? AND locked_at IS NOT NULL ORDER BY version DESC LIMIT 1', sprintId);
-  const variants = all('SELECT v.*, c.hook FROM variants v JOIN concepts c ON c.id = v.concept_id WHERE v.sprint_id = ? ORDER BY v.id', sprintId);
+  const rules = one('SELECT * FROM test_rules WHERE sprint_id = ? AND brand_id = ? AND locked_at IS NOT NULL ORDER BY version DESC LIMIT 1', sprintId, B());
+  const variants = all('SELECT v.*, c.hook FROM variants v JOIN concepts c ON c.id = v.concept_id AND c.brand_id = v.brand_id WHERE v.sprint_id = ? AND v.brand_id = ? ORDER BY v.id', sprintId, B());
   if (!rules) return { status: 'no_rules', text: 'The rules are not locked yet.', rows: [], groups: [] };
   const metric = METRICS[rules.primary_metric];
   const rows = variants.map(v => { const m = latestMetrics(v.id); return { variant: v, metrics: m, r: rate(m, rules.primary_metric) }; });

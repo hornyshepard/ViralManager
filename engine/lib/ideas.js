@@ -60,7 +60,7 @@ const replaced = (p, ps) => ps.some(q => q.id > p.id && q.status === 'done' && q
 function load() {
   const items = all(`SELECT * FROM radar_items WHERE brand_id = ? AND status != 'archived' ORDER BY id DESC`, B());
   const prods = all('SELECT * FROM productions WHERE brand_id = ? AND radar_item_id IS NOT NULL ORDER BY id', B());
-  const marked = new Set(all('SELECT DISTINCT production_id AS id FROM manual_posts').map(r => r.id));
+  const marked = new Set(all('SELECT DISTINCT production_id AS id FROM manual_posts WHERE brand_id = ?', B()).map(r => r.id));
   const approvable = new Set(batch.readyDrafts().map(p => p.id));
   const open = Map.groupBy(openPlans(items, prods, a => deepOf(a)), x => x.save.id);
   // Each save's newest set of remixes (lib/remix.js): every new save gets one by itself.
