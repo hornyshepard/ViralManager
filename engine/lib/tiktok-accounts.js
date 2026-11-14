@@ -56,7 +56,7 @@ const table = t => (t === 'variants' ? 'variants' : 'productions');
 // After a draft went to an account's inbox.
 export function recordSend(t, id, { publishId, accountId, userId = null }) {
   run(`UPDATE ${table(t)} SET publish_id = ?, publish_status = 'PROCESSING_UPLOAD', publish_error = NULL, tiktok_account_id = ?,
-       publish_by = ?, publish_at = CURRENT_TIMESTAMP WHERE id = ?`, publishId, accountId, userId, id);
+       publish_by = ?, publish_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, publishId, accountId, userId, id, B());
 }
 
 // A draft's status, from the account it went to. A draft from before accounts were kept is asked of each connected
@@ -70,7 +70,7 @@ export async function statusOf(t, row) {
   for (const a of tiktok.accounts()) {
     let st;
     try { st = await tiktok.publishStatus(row.publish_id, a); } catch { continue; }
-    run(`UPDATE ${table(t)} SET tiktok_account_id = ? WHERE id = ?`, a.id, row.id);
+    run(`UPDATE ${table(t)} SET tiktok_account_id = ? WHERE id = ? AND brand_id = ?`, a.id, row.id, B());
     return st;
   }
   throw new Error('None of the connected TikTok accounts knows this draft: it went to an account that is not connected now.');

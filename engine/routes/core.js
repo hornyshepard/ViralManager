@@ -430,6 +430,8 @@ core.get('/auth/tiktok/callback', requireUser, async (req, res) => {
   const { code, state, error, error_description: desc } = req.query;
   if (error) return res.redirect(`/connect?err=${encodeURIComponent(`TikTok: ${desc || error}`)}`);
   if (!state || state !== req.session.oauthState) return res.redirect('/connect?err=Invalid OAuth state. Try again.');
+  // The brand it was started in comes back in the signed state (lib/brand-request.js); one started before that has none.
+  if (!req.brand) return res.redirect('/connect?err=Connect TikTok again from the brand it is for.');
   setSession(req, res, sessionCookie(req.session));
   try {
     const a = await tiktok.exchangeCode(String(code), { userId: req.user.id });

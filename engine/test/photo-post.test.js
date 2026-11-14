@@ -94,7 +94,7 @@ test('a photo post behind a short link becomes a pack of slides, sound and numbe
   assert.equal(vp.packImages(31, pack).length, 3, 'slide 1 and both sheets go to Claude');
 
   // the save's page shows the slides, not a duration
-  const id = Number(run(`INSERT INTO radar_items (id, url, platform, why, pack, analysis_status) VALUES (31, 'https://vt.tiktok.com/ZSphoto/', 'tiktok', 'w', ?, 'done')`, JSON.stringify(pack)).lastInsertRowid);
+  const id = Number(run(`INSERT INTO radar_items (brand_id, id, url, platform, why, pack, analysis_status) VALUES (1, 31, 'https://vt.tiktok.com/ZSphoto/', 'tiktok', 'w', ?, 'done')`, JSON.stringify(pack)).lastInsertRowid);
   const page = await (await realFetch(`${base}/radar/${id}`, { headers: { cookie } })).text();
   assert.match(page, /Photo post: 6 slides over a sound/);
   assert.match(page, /Slide 1: the hook, before any swipe\./);

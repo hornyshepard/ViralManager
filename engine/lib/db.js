@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { DATA_DIR } from './config.js';
 import { createAccountTables, migrateBrands, scopeNewTables } from './brand-migrate.js';
 import { B } from './brand-context.js';
-import { FEEDME_BRAND_ID } from './brand.js';
+import { FEEDME_BRAND_ID, SCOPED_TABLES } from './brand.js';
 
 // Litestream (system/CLOUDFLARE.md, "Data") briefly locks the database while it syncs: a query waits up to 5 s for it.
 export const db = new DatabaseSync(path.join(DATA_DIR, 'engine.db'), { timeout: 5000 });
@@ -13,6 +13,26 @@ db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 // through here.
 const execSql = db.exec.bind(db);
 db.exec = sql => { const r = execSql(sql); scopeNewTables(db, sql); return r; };
+// Every statement on a brand table names brand_id, or says /* every brand */ (multi-brand plan, PR1f). The static check
+// (test/brand-scope.test.js) reads the code; this reads each statement as it is prepared, SQL built from pieces too.
+// The tests stop on one made by the engine's code (ENGINE_BRAND_GUARD=throw, test/setup.js; a test's own reads may look
+// at every brand); the live app writes each one once to the log, so a missed statement shows without breaking a page.
+// SQL keywords are in capitals here, as in the static check.
+const BRAND_TABLE_SQL = new RegExp(`\\b(?:FROM|JOIN|INTO|UPDATE|DELETE\\s+FROM)\\s+(?:${SCOPED_TABLES.join('|')})\\b`);
+const NAMES_BRAND = /\bbrand_id\b|\/\* every brand \*\//;
+const guardThrows = process.env.ENGINE_BRAND_GUARD === 'throw';
+const warned = new Set();
+// Whether the statement comes from a test file: the first caller outside this file.
+const fromTest = () => /[\\/]test[\\/][^\\/]+\.js/.test((new Error().stack || '').split('\n').slice(1).find(l => !l.includes('/lib/db.js')) || '');
+const prepareSql = db.prepare.bind(db);
+db.prepare = sql => {
+  if (BRAND_TABLE_SQL.test(sql) && !NAMES_BRAND.test(sql)) {
+    const msg = `A statement on a brand table names no brand: ${String(sql).replace(/\s+/g, ' ').trim().slice(0, 200)}`;
+    if (guardThrows) { if (!fromTest()) throw new Error(msg); }
+    else if (!warned.has(sql)) { warned.add(sql); console.warn('[brands]', msg); }
+  }
+  return prepareSql(sql);
+};
 
 // users.name is not unique: two people with one name can work in two brands (lib/brand-migrate.js rebuilds an older table).
 db.exec(`

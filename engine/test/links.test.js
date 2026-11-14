@@ -27,8 +27,8 @@ before(async () => {
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 beforeEach(() => {
   for (const t of ['link_clicks', 'tracked_links', 'ct_downloads', 'daily_downloads', 'account_days', 'manual_posts', 'metric_snapshots', 'social_accounts']) run(`DELETE FROM ${t}`);
-  fmpt2 = Number(run(`INSERT INTO social_accounts (name, platform, handle, ct, daily_target, position) VALUES ('FMPT2', 'tiktok', 'feedmeplzthanks2', 'fmpt2', 2, 1)`).lastInsertRowid);
-  fred = Number(run(`INSERT INTO social_accounts (name, platform, handle, daily_target, position) VALUES ('Fred Mey (PS2)', 'tiktok', 'plsfeedmefirst', 1, 2)`).lastInsertRowid);
+  fmpt2 = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle, ct, daily_target, position) VALUES (1, 'FMPT2', 'tiktok', 'feedmeplzthanks2', 'fmpt2', 2, 1)`).lastInsertRowid);
+  fred = Number(run(`INSERT INTO social_accounts (brand_id, name, platform, handle, daily_target, position) VALUES (1, 'Fred Mey (PS2)', 'tiktok', 'plsfeedmefirst', 1, 2)`).lastInsertRowid);
 });
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 musical_ly_36.1.0';
@@ -40,7 +40,7 @@ const clicks = () => one('SELECT COUNT(*) AS n FROM link_clicks').n;
 test('the new tables belong to a brand: brand_id, its index and its trigger, made when the engine starts', () => {
   for (const t of ['tracked_links', 'link_clicks', 'ct_downloads']) {
     assert.ok(one(`SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?`, `${t}_brand`), `index on ${t}`);
-    assert.ok(one(`SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?`, `${t}_brand_default`), `trigger on ${t}`);
+    assert.ok(one(`SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?`, `${t}_brand_required`), `trigger on ${t}`);
   }
 });
 
@@ -123,8 +123,8 @@ test('downloads per link: a period saved from the pasted CSV, again replaces it;
 
 test('the Signal dashboard saves into the engine: the day\'s downloads and each account\'s numbers, keeping the rest', async () => {
   const day = today();
-  run('INSERT INTO account_days (account_id, day, followers, link_clicks, vouchers) VALUES (?, ?, ?, ?, ?)', fmpt2, day, 5, 9, null);
-  run('INSERT INTO daily_downloads (day, store_visits, downloads) VALUES (?, ?, ?)', day, 400, 10);
+  run('INSERT INTO account_days (brand_id, account_id, day, followers, link_clicks, vouchers) VALUES (1, ?, ?, ?, ?, ?)', fmpt2, day, 5, 9, null);
+  run('INSERT INTO daily_downloads (brand_id, day, store_visits, downloads) VALUES (1, ?, ?, ?)', day, 400, 10);
   const r = await fetch(`${base}/signal/numbers.json`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' },
     body: JSON.stringify({ day, downloads: '52', accounts: { [fmpt2]: { followers: '7' }, [fred]: { vouchers: '1' } } }) });
   const j = await r.json();
@@ -153,15 +153,15 @@ test('what came back: a full week turns green; half a week is orange', () => {
   const now = new Date();
   const ago = n => { const d = new Date(now); d.setDate(d.getDate() - n); return today(d); };
   for (let i = 1; i <= 7; i++) {
-    run('INSERT INTO daily_downloads (day, downloads) VALUES (?, ?)', ago(i), 10);
-    for (const a of [fmpt2, fred]) run('INSERT INTO account_days (account_id, day, followers) VALUES (?, ?, 5)', a, ago(i));
+    run('INSERT INTO daily_downloads (brand_id, day, downloads) VALUES (1, ?, ?)', ago(i), 10);
+    for (const a of [fmpt2, fred]) run('INSERT INTO account_days (brand_id, account_id, day, followers) VALUES (1, ?, ?, 5)', a, ago(i));
   }
   const l = links.add({ code: 'tt_fmpt2_bio', kind: 'bio', account_id: fmpt2 });
-  run('INSERT INTO link_clicks (link_id, day, device) VALUES (?, ?, ?)', l.id, ago(2), 'ios');
-  run('INSERT INTO ct_downloads (code, from_day, until_day, downloads) VALUES (?, ?, ?, ?)', 'tt_fmpt2_bio', ago(7), ago(1), 4);
-  run(`INSERT INTO manual_posts (production_id, platform, url, posted_at) VALUES (1, 'tiktok', 'https://www.tiktok.com/@x/video/1', ?)`, `${ago(3)} 10:00:00`);
-  run(`INSERT INTO manual_posts (production_id, platform, url, posted_at) VALUES (2, 'tiktok', NULL, ?)`, `${ago(2)} 10:00:00`);
-  run(`INSERT INTO metric_snapshots (production_id, source, views) VALUES (1, 'tiktok', 900)`);
+  run('INSERT INTO link_clicks (brand_id, link_id, day, device) VALUES (1, ?, ?, ?)', l.id, ago(2), 'ios');
+  run('INSERT INTO ct_downloads (brand_id, code, from_day, until_day, downloads) VALUES (1, ?, ?, ?, ?)', 'tt_fmpt2_bio', ago(7), ago(1), 4);
+  run(`INSERT INTO manual_posts (brand_id, production_id, platform, url, posted_at) VALUES (1, 1, 'tiktok', 'https://www.tiktok.com/@x/video/1', ?)`, `${ago(3)} 10:00:00`);
+  run(`INSERT INTO manual_posts (brand_id, production_id, platform, url, posted_at) VALUES (1, 2, 'tiktok', NULL, ?)`, `${ago(2)} 10:00:00`);
+  run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views) VALUES (1, 1, 'tiktok', 900)`);
   const w = measure.week({ now });
   const by = Object.fromEntries(w.rows.map(r => [r.key, r.state]));
   assert.deepEqual(by, { downloads: 'green', accounts: 'green', clicks: 'green', asc: 'green', linked: 'orange', measured: 'orange' });

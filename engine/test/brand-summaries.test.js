@@ -27,7 +27,7 @@ before(async () => {
   // The live brand brain's long entries, as on 8 Oct (the seed has only some of them).
   let pos = one('SELECT MAX(position) AS p FROM brand_rules').p;
   for (const s of ['Positioning', 'Personality: the brand as a person', 'Big idea', 'ICP: who we talk to', 'Content: test and scale']) {
-    if (!one('SELECT id FROM brand_rules WHERE section = ?', s)) run(`INSERT INTO brand_rules (position, section, rule, status) VALUES (?, ?, ?, 'to confirm')`, ++pos, s, `${s}: the long text. (Source: FeedMe Brand deck.)`);
+    if (!one('SELECT id FROM brand_rules WHERE section = ?', s)) run(`INSERT INTO brand_rules (brand_id, position, section, rule, status) VALUES (1, ?, ?, ?, 'to confirm')`, ++pos, s, `${s}: the long text. (Source: FeedMe Brand deck.)`);
   }
 });
 after(() => server.close());

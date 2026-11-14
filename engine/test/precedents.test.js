@@ -45,7 +45,7 @@ const post = (u, body = {}, uid = 1) => fetch(base + u, { method: 'POST', redire
 const block = (page, id) => { const at = page.indexOf(`id="${id}"`); return page.slice(at, page.indexOf('</article>', at)); };
 
 // A finished piece with these words (the first is the hook), as the app stores an upload's words.
-const piece = (words, { status = 'done', branding = null } = {}) => Number(run(`INSERT INTO productions (kind, title, status, overlay, branding) VALUES ('upload', ?, ?, ?, ?)`,
+const piece = (words, { status = 'done', branding = null } = {}) => Number(run(`INSERT INTO productions (brand_id, kind, title, status, overlay, branding) VALUES (1, 'upload', ?, ?, ?, ?)`,
   words[0], status, JSON.stringify({ beats: words.map(text => ({ text })) }), branding).lastInsertRowid);
 const ids = {};
 
@@ -211,7 +211,7 @@ test('the suggestions\' reactions (used, edited, dismissed) show under their ent
 
 test('once anything is posted, the posted pieces count, with their links and numbers', () => {
   run(`UPDATE productions SET tiktok_video_id = 'v1', tiktok_share_url = 'https://www.tiktok.com/@feedmeplzthanks/video/1' WHERE id = ?`, ids.b);
-  run(`INSERT INTO metric_snapshots (production_id, source, views, shares) VALUES (?, 'tiktok', 900, 3), (?, 'tiktok', 1500, 9)`, ids.b, ids.b);
+  run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views, shares) VALUES (1, ?, 'tiktok', 900, 3), (1, ?, 'tiktok', 1500, 9)`, ids.b, ids.b);
   const res = P.attachResult({ piece: ids.b, post: 'https://www.instagram.com/reel/abc', numbers: { downloads: 7, views: 1300, junk: 'x' }, note: 'Instagram, same day' });
   assert.deepEqual(res.numbers, { downloads: 7, views: 1300 }, 'only numbers are kept');
   P.attachResult({ piece: ids.b, numbers: { downloads: 9 } });

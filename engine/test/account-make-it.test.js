@@ -44,7 +44,7 @@ async function upload(fields = {}) {
   return decodeURIComponent(r.headers.get('location') || '');
 }
 const newest = () => production.get(one('SELECT MAX(id) AS id FROM productions').id);
-const ITEM = () => Number(run(`INSERT INTO radar_items (url, platform, why, analysis, analysis_status) VALUES (?, 'tiktok', 'w', ?, 'done')`,
+const ITEM = () => Number(run(`INSERT INTO radar_items (brand_id, url, platform, why, analysis, analysis_status) VALUES (1, ?, 'tiktok', 'w', ?, 'done')`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, JSON.stringify({ format_name: 'x', adaptations: [{ title: 'A', hook: 'nobody picks', beats: 'x', why: 'y' }] })).lastInsertRowid);
 
 test('the length at creation: 15 s by default, what the maker gives, never more than 60 s', () => {

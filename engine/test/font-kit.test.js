@@ -186,7 +186,7 @@ test('a static in a look: the headline, the big number and the line under it; wi
   assert.ok(statics.fit('dinner in one swipe', 900, 400, { font: 'squeeze' }).size > statics.fit('dinner in one swipe', 900, 400, { font: 'typewriter' }).size, 'the size follows the face');
 });
 
-const insert = row => Number(run(`INSERT INTO productions (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row).map(() => '?').join(', ')})`, ...Object.values(row)).lastInsertRowid);
+const insert = row => Number(run(`INSERT INTO productions (brand_id, ${Object.keys(row).join(', ')}) VALUES (1, ${Object.keys(row).map(() => '?').join(', ')})`, ...Object.values(row)).lastInsertRowid);
 const uploadOf = () => { const name = `src-look-${Math.random().toString(16).slice(2)}.mp4`; fs.copyFileSync(clip, path.join(UPLOAD_DIR, name)); return name; };
 
 test('POST /productions/:id/look on an upload: saved, then rendered again here in that look, free', async () => {

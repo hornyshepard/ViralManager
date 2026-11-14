@@ -79,17 +79,17 @@ before(async () => {
   const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
   cookie = r.headers.get('set-cookie').split(';')[0];
   run(`UPDATE brand_rules SET rule = ? WHERE section = 'Offer: what only FeedMe does'`, 'Swipe real dishes near you\nSurprise me picks for you\nOrder together in one go');
-  run(`INSERT INTO radar_items (id, url, platform, why, analysis, analysis_status) VALUES (77, 'https://www.tiktok.com/@maker/video/7', 'tiktok', 'w', ?, 'done')`,
+  run(`INSERT INTO radar_items (brand_id, id, url, platform, why, analysis, analysis_status) VALUES (1, 77, 'https://www.tiktok.com/@maker/video/7', 'tiktok', 'w', ?, 'done')`,
     JSON.stringify({ format_name: 'Group chat chaos', adaptations: [{ title: 'Group order', hook: 'h', beats: 'b', why: 'w' }] }));
-  pieceId = Number(run(`INSERT INTO productions (kind, radar_item_id, adaptation, title, status, upload, upload_kind, upload_meta, duration, outputs)
-    VALUES ('upload', 77, 0, 'Group order', 'done', 'src-piece.mp4', 'video', ?, 3, ?)`, JSON.stringify({ audio: true }),
+  pieceId = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, status, upload, upload_kind, upload_meta, duration, outputs)
+    VALUES (1, 'upload', 77, 0, 'Group order', 'done', 'src-piece.mp4', 'video', ?, 3, ?)`, JSON.stringify({ audio: true }),
   JSON.stringify([{ kind: 'video', file: 'prod-piece.mp4', label: 'Video 9:16', mime: 'video/mp4' }])).lastInsertRowid);
   const { ads, plan } = claude.cleanAds({ ads: [
     { hook: 'nobody can pick dinner', primary_text: 'Swipe real dishes nearby.', headline: 'Dinner, decided', cta_button: 'Download', funnel: 'MOFU', creative: { use: 'new', brief: 'a phone' } },
     { hook: 'the group chat agreed in one swipe', primary_text: 'Sign up and get a €10 voucher.', headline: '€10 voucher at sign-up', cta_button: 'Sign up', voucher: 10,
       funnel: 'BOFU', creative: { use: pieceId } },
   ] }, { count: 2, pieces: [{ id: pieceId, finished: true, ai: false }] });
-  setId = Number(run(`INSERT INTO ad_suggestions (radar_item_id, status, count, data, swap, mode, finished_at) VALUES (77, 'done', 2, ?, '[]', 'demo', CURRENT_TIMESTAMP)`,
+  setId = Number(run(`INSERT INTO ad_suggestions (brand_id, radar_item_id, status, count, data, swap, mode, finished_at) VALUES (1, 77, 'done', 2, ?, '[]', 'demo', CURRENT_TIMESTAMP)`,
     JSON.stringify({ ads, plan, winning: [] })).lastInsertRowid);
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -146,7 +146,7 @@ test('a finished video gets 4:5 and 1:1 versions: the blurred fill keeps the cap
   assert.match((await get(`/productions/${pieceId}/file/2?download=1`)).headers.get('content-disposition'), /-1x1-crop\.mp4/);
 
   // only a finished video
-  const draft = Number(run(`INSERT INTO productions (kind, status, outputs) VALUES ('generate', 'draft', '[]')`).lastInsertRowid);
+  const draft = Number(run(`INSERT INTO productions (brand_id, kind, status, outputs) VALUES (1, 'generate', 'draft', '[]')`).lastInsertRowid);
   assert.match(flashOf(await post(`/productions/${draft}/reframe`, { mode: 'blur' })), /made from a finished video/);
   assert.match(flashOf(await post(`/productions/${pieceId}/reframe`, { mode: 'stretch' })), /blurred fill or the centre crop/);
 });
@@ -223,8 +223,8 @@ test('a static from an ad suggestion: a still, the words, the draw, the zip, and
   const still = path.join(UPLOAD_DIR, d.pictures.main.file);
   assert.ok(box(still, 0, 0, 1080, 400).max < 200, 'no white caption in the still');
   // another creator's video (the Radar original as a route) may give an ad its picture: the team decides, the checks warn
-  const original = Number(run(`INSERT INTO productions (kind, radar_item_id, title, status, upload, upload_kind, upload_source, duration, outputs)
-    VALUES ('upload', 77, 'The original', 'done', 'src-piece.mp4', 'video', 'original', 3, ?)`, JSON.stringify([{ kind: 'video', file: 'prod-piece.mp4', label: 'Video 9:16' }])).lastInsertRowid);
+  const original = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, title, status, upload, upload_kind, upload_source, duration, outputs)
+    VALUES (1, 'upload', 77, 'The original', 'done', 'src-piece.mp4', 'video', 'original', 3, ?)`, JSON.stringify([{ kind: 'video', file: 'prod-piece.mp4', label: 'Video 9:16' }])).lastInsertRowid);
   assert.equal(statics.stillSource(production.get(original)).original, true);
   assert.equal(statics.stillSource(production.get(pieceId)).original, false);
   assert.ok(statics.stillChoices(77).some(c => c.id === original));

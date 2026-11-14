@@ -350,7 +350,7 @@ export function checks(d) {
   const onScreen = textcheck.screenText(textcheck.itemsOfStatic(d), { campaign: Boolean(d.ad) });
   for (const x of onScreen.warnings) warnings.push(textcheck.line(x));
   notes.push(...onScreen.hints.map(textcheck.line));
-  if (w.voucher && !/(voucher|€|deal|sign.?up|bonus)/i.test(all(`SELECT rule FROM brand_rules WHERE section = 'Offer: deals and call to action'`).map(r => r.rule).join(' '))) {
+  if (w.voucher && !/(voucher|€|deal|sign.?up|bonus)/i.test(all(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Offer: deals and call to action'`, B()).map(r => r.rule).join(' '))) {
     warnings.push('The Offer section lists no deals yet: check that the voucher is live before the ad runs.');
   }
   return { blocking, cautions, warnings, notes };

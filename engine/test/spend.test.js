@@ -55,12 +55,12 @@ after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); 
 const get = async u => (await fetch(base + u, { headers: { cookie: cookies[1] } })).text();
 const until = async (fn, ms = 8000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 20)); } };
 const add = (status, { cost = null, est = null, build = null, approved = "CURRENT_TIMESTAMP", error = null } = {}) => Number(run(`INSERT INTO productions
-  (kind, title, status, cost_usd, estimate_usd, build_id, error, approved_at, outputs) VALUES ('generate', ?, ?, ?, ?, ?, ?, ${approved}, '[]')`,
+  (brand_id, kind, title, status, cost_usd, estimate_usd, build_id, error, approved_at, outputs) VALUES (1, 'generate', ?, ?, ?, ?, ?, ?, ${approved}, '[]')`,
 `${status} ${est ?? cost}`, status, cost, est, build, error).lastInsertRowid);
 const draft = async () => {
   const sc = await claude.writeScript({ concept: { hook: 'The group chat never decides.\nFeedMe does.' }, brand: '', duration: 10, mascot: false });
-  return Number(run(`INSERT INTO productions (kind, title, status, script_status, mascot, duration, script, estimate_usd, outputs)
-    VALUES ('generate', 'Draft', 'draft', 'done', 0, 10, ?, ?, '[]')`, JSON.stringify(sc), production.estimate(sc).usd).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (brand_id, kind, title, status, script_status, mascot, duration, script, estimate_usd, outputs)
+    VALUES (1, 'generate', 'Draft', 'draft', 'done', 0, 10, ?, ?, '[]')`, JSON.stringify(sc), production.estimate(sc).usd).lastInsertRowid);
 };
 
 test('a paid build that ended without a video counts at its estimate, shown as "may have been charged"', async () => {

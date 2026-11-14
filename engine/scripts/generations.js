@@ -63,7 +63,7 @@ for (const arm of ['none', 'playbook', 'full']) {
 }
 if (!testId) {
   for (const [name, table] of [['sprint concepts', 'concepts'], ['sprint lines', 'campaign_lines']]) {
-    const list = all(`SELECT swap_test FROM ${table} WHERE source = 'claude' ${since ? 'AND created_at >= ?' : ''}`, ...(since ? [since] : []));
+    const list = all(`SELECT swap_test FROM ${table} /* every brand */ WHERE source = 'claude' ${since ? 'AND created_at >= ?' : ''}`, ...(since ? [since] : []));
     if (list.length) swapRows.push([name, list.length, swaptest.rate(list.map(i => json(i.swap_test, null)))]);
   }
 }

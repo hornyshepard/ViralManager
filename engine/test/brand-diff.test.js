@@ -58,7 +58,7 @@ test('examples: a new Yes or No is added, with the No reason as a label; a longe
 });
 
 test('the page: "N suggestions · Review" on top, a line under the entry, the card with only the difference', async () => {
-  const icp = ruleOf('ICP: who we talk to') || { id: Number(run(`INSERT INTO brand_rules (position, section, rule, status) VALUES (90, 'ICP: who we talk to', '', 'to confirm')`).lastInsertRowid) };
+  const icp = ruleOf('ICP: who we talk to') || { id: Number(run(`INSERT INTO brand_rules (brand_id, position, section, rule, status) VALUES (1, 90, 'ICP: who we talk to', '', 'to confirm')`).lastInsertRowid) };
   run('UPDATE brand_rules SET rule = ?, yes_example = ?, no_example = ? WHERE id = ?', ICP, '', '', icp.id);
   const p = proposals.propose({ ruleId: icp.id, text: `${ICP}\nAll three live in the Netherlands.`, yes: 'lunch break: 30 min. office group swipe, one order.',
     no: '"Perfect for students on a budget!" (Any app could post it. It narrows the audience to students.)', why: 'A guess: from the deck.',
