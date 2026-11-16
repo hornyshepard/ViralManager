@@ -3,6 +3,7 @@
 //   counts what waits at each step and what needs attention; flowNext picks the one step for Dumitru or Alina.
 // - The sprint loop (the tests): sprintNext and currentSprint, on the sprint pages and in their menu. Off Home's main path.
 import { one, all, json } from './db.js';
+import { B } from './brand-context.js';
 
 const count = (sql, ...args) => one(sql, ...args).n;
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
@@ -34,7 +35,7 @@ export const POST_QUEUE = '/to-post';
 // `marked` is the set of pieces with a post made by hand (markedPosts).
 export const isPosted = (p, marked = new Set()) => Boolean(p?.tiktok_video_id) || marked.has(p?.id);
 // The table is lib/posted.js's: contentFlow loads that file first.
-const markedPosts = () => new Set(all('SELECT DISTINCT production_id AS id FROM manual_posts').map(r => r.id));
+const markedPosts = () => new Set(all('SELECT DISTINCT production_id AS id FROM manual_posts WHERE brand_id = ?', B()).map(r => r.id));
 // A plan waits for the team when it is shot by the team (route film or photo), or asks them to film or send something.
 export const needsMaterial = x => ['film', 'photo'].includes(x?.route) || (x?.needs || []).some(k => k?.kind === 'film' || k?.kind === 'send');
 // What a waiting plan needs, in a few words.
@@ -51,8 +52,8 @@ const materialOf = x => {
 // save: the team went another way, and the plan stays on the save's page.
 export function openPlans(items, prods, deepOf) {
   const bySave = Map.groupBy(prods.filter(p => p.radar_item_id), p => p.radar_item_id);
-  const lastMsg = new Map(all(`SELECT m.* FROM adapt_messages m WHERE m.role = 'assistant' AND m.plan IS NOT NULL
-    AND m.id = (SELECT MAX(x.id) FROM adapt_messages x WHERE x.radar_item_id = m.radar_item_id AND x.role = 'assistant' AND x.plan IS NOT NULL)`)
+  const lastMsg = new Map(all(`SELECT m.* FROM adapt_messages m WHERE m.brand_id = ? AND m.role = 'assistant' AND m.plan IS NOT NULL
+    AND m.id = (SELECT MAX(x.id) FROM adapt_messages x WHERE x.radar_item_id = m.radar_item_id AND x.brand_id = m.brand_id AND x.role = 'assistant' AND x.plan IS NOT NULL)`, B())
     .map(m => [m.radar_item_id, m]));
   const out = [];
   for (const i of items) {
@@ -138,7 +139,7 @@ function attention({ items, prods, production, batch, remixes, now }) {
     if (p.queue_note === batch.RESTARTED && p.status === 'draft') add('waits', `${title(p)}: approved, not started`, batch.RESTARTED, '/productions#ready', p.created_at);
   }
   // The latest picture of each slot, when it failed.
-  for (const j of all(`SELECT * FROM picture_jobs j WHERE j.status = 'error' AND j.id = (SELECT MAX(x.id) FROM picture_jobs x WHERE x.production_id = j.production_id AND x.target = j.target)`)) {
+  for (const j of all(`SELECT * FROM picture_jobs j WHERE j.brand_id = ? AND j.status = 'error' AND j.id = (SELECT MAX(x.id) FROM picture_jobs x WHERE x.brand_id = j.brand_id AND x.production_id = j.production_id AND x.target = j.target)`, B())) {
     add('error', `#${j.production_id}: an AI picture was not made`, j.error, `/productions/${j.production_id}`, j.approved_at);
   }
   return out;
@@ -153,8 +154,8 @@ export async function contentFlow({ now = Date.now() } = {}) {
   const footage = await import('./footage.js');
   const { deepOf } = await import('./adapt.js');
   // An archived save is put away (lib/radar-archive.js): not counted, not to adapt, its errors not asked about.
-  const items = all(`SELECT * FROM radar_items WHERE signal != 'study' AND status != 'archived' ORDER BY id`);
-  const prods = all('SELECT * FROM productions ORDER BY id');
+  const items = all(`SELECT * FROM radar_items WHERE brand_id = ? AND signal != 'study' AND status != 'archived' ORDER BY id`, B());
+  const prods = all('SELECT * FROM productions WHERE brand_id = ? ORDER BY id', B());
 
   const plans = openPlans(items, prods, a => deepOf(a));
   // Drafts whose shot list is written and passes its checks, not in the generate queue: Dumitru approves them. The same
@@ -172,7 +173,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
   // set to pick from, one being written (or coming by itself once the save is read), one that stopped, or none.
   const remix = await import('./remix.js');
   const adaptable = batch.adaptable();
-  const sets = new Map(all(`SELECT s.* FROM remix_sets s WHERE s.id = (SELECT MAX(x.id) FROM remix_sets x WHERE x.radar_item_id = s.radar_item_id)`)
+  const sets = new Map(all(`SELECT s.* FROM remix_sets s WHERE s.brand_id = ? AND s.id = (SELECT MAX(x.id) FROM remix_sets x WHERE x.radar_item_id = s.radar_item_id AND x.brand_id = s.brand_id)`, B())
     .map(s => [s.radar_item_id, { ...s, n: (json(s.remixes, []) || []).length }]));
   const auto = remix.autoOn();
   const coming = items.filter(i => auto && Number(i.auto_remix) === 1 && !i.duplicate_of && ['pending', 'done'].includes(i.analysis_status) && !sets.has(i.id));
@@ -351,12 +352,12 @@ export function sprintNext(s, admin = true) {
   if (!s) return admin ? { label: 'Start a sprint', why: 'A sprint tests one Core Message from the Radar.', href: '/sprints/new' }
     : { label: 'Save a video to the Radar', why: 'The next sprint starts from what the team saves.', href: '/radar?add=1' };
   if (s.status === 'closed') return { label: 'See what it taught', why: `Sprint ${s.number} is closed.`, href: '/learnings', done: true };
-  const by = st => count('SELECT COUNT(*) n FROM concepts WHERE sprint_id = ? AND status = ?', s.id, st);
-  const locked = count('SELECT COUNT(*) n FROM test_rules WHERE sprint_id = ? AND locked_at IS NOT NULL', s.id) > 0;
-  const total = count('SELECT COUNT(*) n FROM concepts WHERE sprint_id = ?', s.id);
-  const variants = count('SELECT COUNT(*) n FROM variants WHERE sprint_id = ?', s.id);
-  const decided = count('SELECT COUNT(*) n FROM decisions WHERE sprint_id = ?', s.id);
-  const openRound = count(`SELECT COUNT(*) n FROM panel_rounds WHERE sprint_id = ? AND status = 'open'`, s.id) > 0;
+  const by = st => count('SELECT COUNT(*) n FROM concepts WHERE sprint_id = ? AND brand_id = ? AND status = ?', s.id, B(), st);
+  const locked = count('SELECT COUNT(*) n FROM test_rules WHERE sprint_id = ? AND brand_id = ? AND locked_at IS NOT NULL', s.id, B()) > 0;
+  const total = count('SELECT COUNT(*) n FROM concepts WHERE sprint_id = ? AND brand_id = ?', s.id, B());
+  const variants = count('SELECT COUNT(*) n FROM variants WHERE sprint_id = ? AND brand_id = ?', s.id, B());
+  const decided = count('SELECT COUNT(*) n FROM decisions WHERE sprint_id = ? AND brand_id = ?', s.id, B());
+  const openRound = count(`SELECT COUNT(*) n FROM panel_rounds WHERE sprint_id = ? AND brand_id = ? AND status = 'open'`, s.id, B()) > 0;
 
   if (!locked) return admin ? { label: 'Lock the test rules', why: 'Before any concept, decide how a winner is judged.', href: `/sprints/${s.id}#rules` }
     : { label: 'Save a video to the Radar', why: 'Dumitru is setting up this sprint.', href: '/radar?add=1' };
@@ -367,7 +368,7 @@ export function sprintNext(s, admin = true) {
   if (openRound) return { label: 'Gate 2 · the panel is voting', why: admin ? 'Send the links, then wait for the votes.' : 'Cast your vote on each concept.', href: '/gates/panel' };
   if (by('brand_ok')) return admin ? { label: `Open a panel round · ${by('brand_ok')} ready`, why: 'They passed Gate 1 and wait for the panel.', href: '/gates/panel' }
     : { label: 'Gate 2 · waiting for a round', why: 'Dumitru opens the next panel round.', href: '/gates/panel' };
-  const ready = all(`SELECT c.id FROM concepts c WHERE c.sprint_id = ? AND c.status = 'panel_ok' AND NOT EXISTS (SELECT 1 FROM variants v WHERE v.concept_id = c.id) ORDER BY c.id`, s.id);
+  const ready = all(`SELECT c.id FROM concepts c WHERE c.sprint_id = ? AND c.brand_id = ? AND c.status = 'panel_ok' AND NOT EXISTS (SELECT 1 FROM variants v WHERE v.concept_id = c.id AND v.brand_id = c.brand_id) ORDER BY c.id`, s.id, B());
   if (ready.length && !variants) return { label: `Start a test · ${ready.length} ready`, why: 'Upload the video and start a variant.', href: `/concepts/${ready[0].id}` };
   if (variants && !decided) return { label: 'Read the Lab verdict', why: `${variants} variant${variants === 1 ? '' : 's'} in test.`, href: `/sprints/${s.id}/lab` };
   if (decided) return { label: 'Close the sprint', why: 'Write what it taught about the audience.', href: `/sprints/${s.id}/lab#close` };
@@ -375,4 +376,4 @@ export function sprintNext(s, admin = true) {
 }
 
 // The sprint people are working on: the newest one that is not closed, else the newest.
-export const currentSprint = () => one(`SELECT * FROM sprints WHERE status != 'closed' ORDER BY id DESC LIMIT 1`) || one('SELECT * FROM sprints ORDER BY id DESC LIMIT 1');
+export const currentSprint = () => one(`SELECT * FROM sprints WHERE brand_id = ? AND status != 'closed' ORDER BY id DESC LIMIT 1`, B()) || one('SELECT * FROM sprints WHERE brand_id = ? ORDER BY id DESC LIMIT 1', B());

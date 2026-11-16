@@ -13,14 +13,14 @@ import argparse, base64, hashlib, io, json, os, re, sys, time, urllib.request
 from PIL import Image
 
 ROOT = "/Users/dumitrubabara/Downloads/ViralManager"  # main checkout: engine/.env holds the Cloudflare keys
-PERSONA_DIR = f"{ROOT}/creative/persona"
+PERSONA_DIR = f"{ROOT}/system/characters/frank-mey"  # the approved sheet (system/characters/frank-mey/character.json, sources)
 MODEL = "google/nano-banana-pro"
 RATIOS = ["1:1", "3:2", "2:3", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]
 
 PERSONAS = {
     "pink-buzzcut-man": {
         # Approved realistic twin (character.json -> realistic_twin): face first, then the full outfit.
-        "refs": ["pink-hair-man-real-v1a.jpg", "pink-hair-man-real-v1c.jpg"],
+        "refs": ["face.jpg", "waist.jpg"],
         "look": "a real, ordinary European man of about 25 with a normal build; a very short buzzcut dyed a natural, slightly "
                 "dusty pink, deeper magenta at the sides; a long prominent nose with a strong straight bridge; natural brown "
                 "eyebrows; dark brown eyes; light natural stubble; fair skin",

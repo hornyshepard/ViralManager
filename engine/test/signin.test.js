@@ -132,7 +132,7 @@ test('sign in with a code: the email goes out through the provider, the session 
   assert.ok(await signedIn(b));
   const s = one(`SELECT * FROM sessions WHERE user_id = 2 ORDER BY rowid DESC LIMIT 1`);
   assert.equal(s.via, 'code');
-  assert.equal(s.brand_id, null);
+  assert.equal(s.brand_id, 1, 'the session keeps the brand it is working in (lib/brand-request.js)');
   assert.equal(s.expires_at - s.created_at, 14 * 24 * 3600 * 1000);
   assert.equal(s.ip, b.ip);
   const cookie = b.jar.get('fm_session');

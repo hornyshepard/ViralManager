@@ -2,6 +2,7 @@
 // and no lines to copy, branding is a choice per piece (a concept or line names its anchor when it has one), and demo
 // text never reaches the rulebook.
 // Claude is simulated (real mode, fake answers), so the prompts can be read.
+import './as-feedme.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

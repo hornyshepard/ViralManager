@@ -1,7 +1,7 @@
 // "Real background" (fundal real) for a finished character swap (lib/character-swap.js): the original street or room is
 // kept, and only the generated character is put over it. The video models redraw the whole background, and that is what
-// shows as AI (the street breathes and shimmers); this step was made by hand on Noah's dance, 11 Oct 2026
-// (creative/persona/video/tiktok-noahmiguell-7693226639869742368/natural and v2), and is the same method in Node + ffmpeg.
+// shows as AI (the street breathes and shimmers); this step was made by hand on Noah's dance, 11 Oct 2026,
+// and is the same method in Node + ffmpeg.
 // Nothing is hidden from any model: it composes here, locally, after the generation.
 // - Two cut-outs (paid, bria/v-rmbg-3.0 on Cloudflare, transparent ProRes 4444): the generated video's person and the
 //   original's person. lib/character-swap.js makes the calls; everything here is free and local.

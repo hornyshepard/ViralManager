@@ -1,6 +1,7 @@
 // The marketing skills in the app (4 Nov 2026): the skill loader (lib/marketing-skills.js), the boost test arithmetic
 // (lib/boost-tests.js), the duplicate-post diagnosis (lib/diagnosis.js), the store page read and audit (lib/store-page.js)
 // and the hook matrix (lib/hooks.js), in demo mode, plus their four pages (routes/marketing.js).
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -76,12 +77,12 @@ test('boost tests: a reading gets its verdict, and the test starts running', () 
 });
 
 test('diagnosis: the same caption on two accounts within two hours is one group; a big gap is flagged', () => {
-  const acc = name => Number(run('INSERT INTO social_accounts (name, platform) VALUES (?, ?)', name, 'tiktok').lastInsertRowid);
+  const acc = name => Number(run('INSERT INTO social_accounts (brand_id, name, platform) VALUES (1, ?, ?)', name, 'tiktok').lastInsertRowid);
   const fmpt2 = acc('FMPT2'), hongry = acc('Hongry Royalty');
   const postOf = (account, caption, at, views) => {
-    const pid = Number(run(`INSERT INTO productions (kind, title, overlay, status, account_id) VALUES ('upload', ?, ?, 'done', ?)`, caption.slice(0, 40), JSON.stringify({ caption }), account).lastInsertRowid);
-    run('INSERT INTO manual_posts (production_id, platform, post_id, url, posted_at, account_id) VALUES (?, ?, ?, ?, ?, ?)', pid, 'tiktok', String(pid), `https://www.tiktok.com/@x/video/${pid}`, at, account);
-    if (views !== null) run("INSERT INTO metric_snapshots (production_id, source, views) VALUES (?, 'import', ?)", pid, views);
+    const pid = Number(run(`INSERT INTO productions (brand_id, kind, title, overlay, status, account_id) VALUES (1, 'upload', ?, ?, 'done', ?)`, caption.slice(0, 40), JSON.stringify({ caption }), account).lastInsertRowid);
+    run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_at, account_id) VALUES (1, ?, ?, ?, ?, ?, ?)', pid, 'tiktok', String(pid), `https://www.tiktok.com/@x/video/${pid}`, at, account);
+    if (views !== null) run("INSERT INTO metric_snapshots (brand_id, production_id, source, views) VALUES (1, ?, 'import', ?)", pid, views);
   };
   postOf(fmpt2, 'We asked the questions. They exposed each other 👀 #ceo', '2026-10-31 18:00:00', 5);
   postOf(hongry, 'we asked the questions, they exposed each other #foodapp', '2026-10-31 18:12:00', 478);

@@ -2,6 +2,7 @@
 // saves with a picture as a fan (the server draws the still row), and In focus: the save with the most look-alikes
 // among the recent saves, or the latest analysed one, opened big behind reeded glass by Focus. Nothing without saves.
 // Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -21,7 +22,7 @@ let server, base, cookie;
 const get = async u => (await fetch(base + u, { redirect: 'manual', headers: { cookie, accept: 'text/html' } })).text();
 const label = value => ({ version: anatomy.VERSION, labels: { hook_type: { value, confidence: 0.9 } } });
 const save = ({ author, status = 'done', analysis = null, pack = null }) => Number(run(
-  `INSERT INTO radar_items (url, platform, author_name, analysis, analysis_status, pack) VALUES (?, 'tiktok', ?, ?, ?, ?)`,
+  `INSERT INTO radar_items (brand_id, url, platform, author_name, analysis, analysis_status, pack) VALUES (1, ?, 'tiktok', ?, ?, ?, ?)`,
   `https://www.tiktok.com/@${author}/video/${Math.floor(Math.random() * 1e12)}`, author, analysis && JSON.stringify(analysis), status, pack && JSON.stringify(pack)).lastInsertRowid);
 const PACK = { kind: 'video', sheets: { hook: 'sheet.jpg', timeline: [], stamps: [] } };
 const block = (t, id) => t.match(new RegExp(`<section class="lens-block" aria-labelledby="${id}"[\\s\\S]*?</section>`))?.[0] || '';

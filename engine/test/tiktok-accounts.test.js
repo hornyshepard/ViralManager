@@ -2,6 +2,7 @@
 // draft goes to the account picked and remembers who sent it; a post belongs to the account it is on and is read with
 // that account's token; one account failing does not stop the others. Real mode against a simulated TikTok API: no
 // network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -88,7 +89,7 @@ const msg = r => { const q = new URL(r.headers.get('location'), base).searchPara
 const finished = title => {
   const file = `acct-test-${Math.random().toString(16).slice(2)}.mp4`;
   fs.writeFileSync(path.join(UPLOAD_DIR, file), Buffer.alloc(2000, 1));
-  return Number(run(`INSERT INTO productions (kind, upload_kind, title, status, duration, outputs) VALUES ('upload', 'video', ?, 'done', 1, ?)`,
+  return Number(run(`INSERT INTO productions (brand_id, kind, upload_kind, title, status, duration, outputs) VALUES (1, 'upload', 'video', ?, 'done', 1, ?)`,
     title, JSON.stringify([{ kind: 'video', file, label: 'Video 9:16', mime: 'video/mp4' }])).lastInsertRowid);
 };
 
@@ -171,8 +172,10 @@ test('a post belongs to the account it is on; each account is read with its own 
   await assert.rejects(posted.pullAll(), e => /^FeedMe: TikTok: access_token_invalid/.test(e.message) && e.saved === 1);
   assert.equal(all('SELECT id FROM metric_snapshots WHERE production_id = ?', b).length, before + 1, 'the other account was still read');
   run(`DELETE FROM settings WHERE key IN ('last_metrics_pull', 'last_metrics_error')`);
+  run(`DELETE FROM brand_settings WHERE brand_id = 1 AND key IN ('last_metrics_pull', 'last_metrics_error')`);
   await scheduler.tick(new Date());
-  assert.match(one(`SELECT value FROM settings WHERE key = 'last_metrics_error'`).value, /FeedMe: TikTok: access_token_invalid/);
+  // the brand's own record of its last pull (lib/scheduler.js, brand_settings)
+  assert.match(one(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'last_metrics_error'`).value, /FeedMe: TikTok: access_token_invalid/);
   down = null;
 
   const page = await get('/connect');

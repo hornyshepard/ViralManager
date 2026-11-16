@@ -57,7 +57,7 @@ export const BRAND_TABLES = [
   'tracked_links',   // the code stays unique across brands: it is a public address (/go/<code>)
   'demo_videos',
   'footage',
-  'generations',    // brand_id NULL will be allowed for machine work once the trigger refuses (stage 8)
+  'generations',    // brand_id NULL allowed: machine work (NULLABLE_BRAND_TABLES)
   'library_pins',
   'manual_posts',
   'method_manifests',
@@ -87,6 +87,12 @@ export const BRAND_TABLES = [
   'boost_test_reads',
   'hook_matrices',
   'hook_choices',
+  // lib/connections.js, lib/tiktok-store.js (the TikTok dashboard, Nov 2026)
+  'brand_connections', // PRIMARY KEY (brand_id, kind)
+  'tiktok_videos',     // PRIMARY KEY (brand_id, video_id)
+  'tiktok_video_snapshots',
+  'tiktok_account_days', // PRIMARY KEY (brand_id, account_ref, day)
+  'brand_targets',     // PRIMARY KEY (brand_id, metric, month)
 ];
 
 export const PERSON_BRAND_TABLES = [
@@ -122,6 +128,10 @@ export const LOGIN_TABLES = [
 // Tables made by the evaluation scripts in scripts/kb-eval/, not by the app.
 export const SCRIPT_TABLES = ['kb_eval_cache', 'kb_notes_en', 'kb_vectors'];
 
+// Brand tables where a row may have no brand: the log of every Claude call holds the machine's own work too (PR1f).
+// Every other brand table refuses a row without one.
+export const NULLABLE_BRAND_TABLES = ['generations'];
+
 // Every table that gets brand_id (B and PB).
 export const SCOPED_TABLES = [...BRAND_TABLES, ...PERSON_BRAND_TABLES];
 
@@ -150,6 +160,8 @@ export const PERSON_SETTING_KEYS = [
   { re: /^last_seen:(\d+)$/, key: () => 'last_seen' },
 ];
 
-// The machine's own keys, which stay in settings only.
-export const MACHINE_SETTING_KEYS = ['last_metrics_pull', 'last_metrics_error', 'last_tensions_week', 'last_kb_sync',
+// The machine's own keys, which stay in settings only. The first three were FeedMe's scheduler record; since PR1f each
+// brand keeps its own in brand_settings (lib/scheduler.js), and FeedMe's old ones are read until its first write there.
+// last_dashboard_pull is one timer for the machine: each brand's pull records its own sync.
+export const MACHINE_SETTING_KEYS = ['last_metrics_pull', 'last_metrics_error', 'last_dashboard_pull', 'last_tensions_week', 'last_kb_sync',
   'kb_commit', 'kb_error', 'kb_last_sync', 'last_backup_day', 'backup'];

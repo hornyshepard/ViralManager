@@ -8,6 +8,7 @@
 // `look` is a look's id, with a background or not ("tiktok-classic@box"); "" or "default" goes back to the default (the
 // branding's for a piece, the piece's for a text).
 import { json, run } from './db.js';
+import { B } from './brand-context.js';
 import * as production from './production.js';
 import * as carousel from './carousel.js';
 import * as statics from './statics.js';
@@ -33,21 +34,21 @@ export function setLook(id, { look = '', target = 'piece' } = {}) {
   if (['running', 'writing'].includes(p.status) || p.script_status === 'pending') throw new Error('It is being made right now: pick the look when it is ready.');
   const value = clear ? null : lookOf(look);
 
-  if (t.kind === 'piece') run('UPDATE productions SET look = ? WHERE id = ?', value, p.id);
+  if (t.kind === 'piece') run('UPDATE productions SET look = ? WHERE id = ? AND brand_id = ?', value, p.id, B());
   else if (t.kind === 'beat') {
     const field = p.kind === 'generate' ? 'script' : 'overlay';
     const words = json(p[field], null);
     const beat = words?.beats?.[t.n - 1];
     if (!beat) throw new Error(`Beat ${t.n} does not exist.`);
     if (value) beat.look = value; else delete beat.look;
-    run(`UPDATE productions SET ${field} = ? WHERE id = ?`, JSON.stringify(words), p.id);
+    run(`UPDATE productions SET ${field} = ? WHERE id = ? AND brand_id = ?`, JSON.stringify(words), p.id, B());
   } else if (t.kind === 'layer') {
     const layers = json(p.layers, null);
     if (layers && layers[t.n - 1]?.kind !== 'text') throw new Error(`Text ${t.n} over the footage does not exist.`);
     const looks = json(p.looks, {}) || {};
     looks.layer = { ...looks.layer };
     if (value) looks.layer[t.n] = value; else delete looks.layer[t.n];
-    run('UPDATE productions SET looks = ? WHERE id = ?', JSON.stringify(looks), p.id);
+    run('UPDATE productions SET looks = ? WHERE id = ? AND brand_id = ?', JSON.stringify(looks), p.id, B());
   } else carousel.setSlideLook(p.id, t.n - 1, value);
 
   const name = value ? lookNamed(value).label : t.kind === 'piece' ? `the default look (${lookNamed(pieceLook({ ...p, look: null })).label})` : 'the piece\'s look';

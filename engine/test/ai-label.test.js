@@ -3,6 +3,7 @@
 // goes, and the send is recorded as an override. The production page and the unit and showcase cards show who ticked
 // it, or who sent it without the tick, and when.
 // TikTok runs in demo mode: the draft is recorded locally, nothing leaves the laptop.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,11 +24,11 @@ const clip = path.join(UPLOAD_DIR, 'prod-test.mp4');
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', clip]);
 const VIDEO = JSON.stringify([{ kind: 'video', file: 'prod-test.mp4', label: 'Video 9:16', mime: 'video/mp4' }]);
 
-const itemId = Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES ('https://www.tiktok.com/@a/video/1', 'tiktok', 'Group chat chaos', 'the group chat never decides', 'save')`).lastInsertRowid);
+const itemId = Number(run(`INSERT INTO radar_items (brand_id, url, platform, territory, why, signal) VALUES (1, 'https://www.tiktok.com/@a/video/1', 'tiktok', 'Group chat chaos', 'the group chat never decides', 'save')`).lastInsertRowid);
 const piece = (kind, extra = {}) => {
   const row = { kind, radar_item_id: itemId, status: 'done', title: `A ${kind}`, outputs: VIDEO, ...extra };
   const cols = Object.keys(row);
-  return Number(run(`INSERT INTO productions (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, ...Object.values(row)).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (brand_id, ${cols.join(', ')}) VALUES (1, ${cols.map(() => '?').join(', ')})`, ...Object.values(row)).lastInsertRowid);
 };
 const generated = piece('generate', { mascot: 0 });
 const captionVariant = piece('variant', { parent_id: generated, variant_axis: 'caption', upload: 'src-a.mp4', upload_kind: 'video' });

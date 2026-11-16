@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { all, json } from './db.js';
+import { B } from './brand-context.js';
 import * as shelf from './radar-archive.js';
 import * as patterns from './patterns.js';
 import * as anatomy from './anatomy.js';
@@ -16,7 +17,7 @@ export const RECENT = 30;   // "recent saves": the last 30 the team saved (not a
 export const FAN_MAX = 6;
 export const DIMENSION = 'hook_type';
 
-export const recent = () => all(`SELECT * FROM radar_items WHERE signal != 'study' AND ${shelf.NOT_ARCHIVED} ORDER BY id DESC LIMIT ?`, RECENT);
+export const recent = () => all(`SELECT * FROM radar_items WHERE brand_id = ? AND signal != 'study' AND ${shelf.NOT_ARCHIVED} ORDER BY id DESC LIMIT ?`, B(), RECENT);
 
 const packOf = i => { const p = json(i.pack, null); return p && !p.failed && p.sheets?.hook ? p : null; };
 export const hasPicture = i => Boolean(packOf(i) || pictureFile(i.id));

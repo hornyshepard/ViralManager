@@ -30,7 +30,7 @@ test('every folder is a temp folder, the keys are blank, and engine/.env is neve
 test('the app sees the same: demo mode, temp folders, and no real Hypit to build with', async () => {
   const { modes, DATA_DIR } = await import('../lib/config.js');
   const production = await import('../lib/production.js');
-  assert.deepEqual(modes, { tiktok: 'demo', claude: 'demo' });
+  assert.deepEqual(modes, { tiktok: 'demo', tiktokBiz: 'demo', claude: 'demo' });
   assert.ok(underTmp(DATA_DIR));
   assert.ok(underTmp(path.dirname(production.HYPIT_DIR)));
   assert.equal(production.defaultRunner.available(), false, 'a test that needs Hypit hands production.setRunner a fake');

@@ -1,6 +1,7 @@
 // The Ads library (routes/library.js, lib/library.js): the page with no library, the admin's import and what it changed,
 // the filters and the search, the patterns, and the pins that ground a unit's ad suggestions first (lib/ads.js).
 // The library is a small fixture with made-up brands, never real Spyglass data. Claude runs in demo mode: nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -56,10 +57,10 @@ const ads = await import('../lib/ads.js');
 const ANALYSIS = { format_name: 'Calm Flex Walk', format_definition: 'One caption over a calm walk.', mechanics: 'the small trigger and the calm pose',
   hook: { on_screen_text: 'me after one swipe picked dinner' },
   adaptations: [{ title: 'Two-Second Main Character', hook: 'me after one swipe picked dinner', beats: 'walk, caption, swipe insert', why: 'dinner decided, food delivery' }] };
-const unitId = Number(run(`INSERT INTO radar_items (url, platform, author_name, why, territory, signal, analysis, analysis_status, status)
-  VALUES ('https://www.tiktok.com/@walker/video/111', 'tiktok', 'Walker', 'the calm flex is us when dinner is decided', 'Indecision: what do we eat?', 'save', ?, 'done', 'analyzed')`,
+const unitId = Number(run(`INSERT INTO radar_items (brand_id, url, platform, author_name, why, territory, signal, analysis, analysis_status, status)
+  VALUES (1, 'https://www.tiktok.com/@walker/video/111', 'tiktok', 'Walker', 'the calm flex is us when dinner is decided', 'Indecision: what do we eat?', 'save', ?, 'done', 'analyzed')`,
 JSON.stringify(ANALYSIS)).lastInsertRowid);
-const bareId = Number(run(`INSERT INTO radar_items (url, why) VALUES ('https://www.tiktok.com/@bare/video/222', 'nothing yet')`).lastInsertRowid);
+const bareId = Number(run(`INSERT INTO radar_items (brand_id, url, why) VALUES (1, 'https://www.tiktok.com/@bare/video/222', 'nothing yet')`).lastInsertRowid);
 
 let server, base, admin, editor;
 const login = async uid => {

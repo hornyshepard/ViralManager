@@ -13,6 +13,7 @@
 // "Make an ad from this" on any finished piece takes the second path without a suggestion: the piece's own words with a
 // "Download" end card, its 4:5 and 1:1, and a static draft from a still of it (lib/statics.js). All free.
 import { one, run, json, brandText, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import * as kb from './knowledge.js';
@@ -85,16 +86,16 @@ export function develop(setId, n, { mascot = false, duration = null, branding = 
   const clip = production.endClipChoice(endClip, level) ? 1 : 0;
   const brief = JSON.stringify(briefOf(ad, set.id, n, m));
   const title = String(ad.headline || ad.hook).slice(0, 120);
-  const last = one(`SELECT * FROM productions WHERE ad_set_id = ? AND ad_n = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC LIMIT 1`, set.id, Number(n));
+  const last = one(`SELECT * FROM productions WHERE brand_id = ? AND ad_set_id = ? AND ad_n = ? AND kind = 'generate' AND parent_id IS NULL ORDER BY id DESC LIMIT 1`, B(), set.id, Number(n));
   if (last && production.REWRITABLE.includes(last.status)) {
     if (last.script_status === 'pending') throw new Error('Claude is already writing this shot list.');
     if (production.canPickUp(last)) throw new Error('Its video may still finish in Hypit: pick it up on its page instead.');
-    run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, branding = ?, end_clip_on = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ?`,
-      m, d, title, brief, level, clip, last.id);
+    run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, branding = ?, end_clip_on = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ? AND brand_id = ?`,
+      m, d, title, brief, level, clip, last.id, B());
     return last.id;
   }
-  return Number(run(`INSERT INTO productions (kind, radar_item_id, title, brief, mascot, duration, branding, end_clip_on, script_status, status, created_by, ad_set_id, ad_n)
-    VALUES ('generate', ?, ?, ?, ?, ?, ?, ?, 'pending', 'draft', ?, ?, ?)`, set.radar_item_id, title, brief, m, d, level, clip, userId, set.id, Number(n)).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, title, brief, mascot, duration, branding, end_clip_on, script_status, status, created_by, ad_set_id, ad_n)
+    VALUES (?, 'generate', ?, ?, ?, ?, ?, ?, ?, 'pending', 'draft', ?, ?, ?)`, B(), set.radar_item_id, title, brief, m, d, level, clip, userId, set.id, Number(n)).lastInsertRowid);
 }
 
 export async function writeScript(id) {
@@ -112,12 +113,12 @@ export async function writeScript(id) {
       trace.finish({ kb_cited: out.kb_refs, items: out.shots.length });
       return out;
     });
-    run(`UPDATE productions SET script = ?, script_status = 'done', script_error = NULL, estimate_usd = ? WHERE id = ?`,
+    run(`UPDATE productions SET script = ?, script_status = 'done', script_error = NULL, estimate_usd = ? WHERE id = ? AND brand_id = ?`,
       JSON.stringify({ ...sc, title: p.title, ad: { set: set.id, n: p.ad_n }, playbook_version: playbook.version(), mode: modes.claude, written_at: new Date().toISOString() }),
-      production.estimate(sc, { voice: p.voice_id }).usd, id);
+      production.estimate(sc, { voice: p.voice_id }).usd, id, B());
   } catch (e) {
     log('script', id, e.message);
-    run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ?`, e.message, id);
+    run(`UPDATE productions SET script_status = 'error', script_error = ? WHERE id = ? AND brand_id = ?`, e.message, id, B());
   }
 }
 
@@ -144,13 +145,13 @@ export async function fromPiece(setId, n, { userId = null } = {}) {
   const parent = pieceOf(ad) !== null ? production.get(pieceOf(ad)) : null;
   if (!parent) throw new Error('The piece this ad runs on is gone.');
   if (parent.status !== 'done') throw new Error(`Piece #${parent.id} is not finished yet: make the video ad once it is.`);
-  if (making(one('SELECT status FROM productions WHERE ad_set_id = ? AND ad_n = ? AND kind = \'variant\' ORDER BY id DESC LIMIT 1', set.id, Number(n)))) {
+  if (making(one('SELECT status FROM productions WHERE brand_id = ? AND ad_set_id = ? AND ad_n = ? AND kind = \'variant\' ORDER BY id DESC LIMIT 1', B(), set.id, Number(n)))) {
     throw new Error('This video ad is already being made.');
   }
   const words = adWords(parent, { hook: ad.hook, cta: ad.cta_button, caption: ad.primary_text, anchor: ad.anchor, anchor_words: ad.anchor_words,
     title: ad.headline || ad.hook });
   const id = await production.givenVariant(parent.id, words, { note: `Ad ${Number(n) + 1} (${ad.funnel}): its hook and button`, userId });
-  run('UPDATE productions SET ad_set_id = ?, ad_n = ? WHERE id = ?', set.id, Number(n), id);
+  run('UPDATE productions SET ad_set_id = ?, ad_n = ? WHERE id = ? AND brand_id = ?', set.id, Number(n), id, B());
   return id;
 }
 

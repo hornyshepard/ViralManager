@@ -2,6 +2,7 @@
 // setting, a short answer), for mistakes only (the voice is the team's choice: precedents, not rules), remembered by the
 // exact words, recorded with its cost; a failure never blocks. A page that cannot wait starts it in the background once
 // (off under the test runner unless asked for). Claude is simulated (real mode, a stubbed fetch), so nothing is paid.
+import './as-feedme.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

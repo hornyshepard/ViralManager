@@ -8,6 +8,7 @@ import { Router } from 'express';
 import { html, raw, esc, page, pageHead, localTime } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { one, json } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { ROOT } from '../lib/config.js';
 import * as production from '../lib/production.js';
 import * as method from '../lib/method.js';
@@ -138,8 +139,8 @@ methodRouter.get('/method/:kind/:id', requireUser, (req, res) => {
 
 // ---------------------------------------------------------------- the Recipe card
 const contextOf = p => ({
-  item: p.radar_item_id ? one('SELECT id, analysis FROM radar_items WHERE id = ?', p.radar_item_id) : null,
-  account: p.account_id ? one('SELECT id, name FROM social_accounts WHERE id = ?', p.account_id) : null,
+  item: p.radar_item_id ? one('SELECT id, analysis FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) : null,
+  account: p.account_id ? one('SELECT id, name FROM social_accounts WHERE id = ? AND brand_id = ?', p.account_id, B()) : null,
 });
 // A recipe is offered on a piece the team makes; a variant follows its parent's.
 const offered = p => Boolean(p) && p.kind !== 'variant';

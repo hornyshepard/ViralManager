@@ -1,6 +1,7 @@
 // Short summaries on the Brand brain (Option B, 8 Oct 2026; vetto-brand text.md §4.1-4.2): 20 words or fewer per long
 // entry, only as suggestions Dumitru uses one at a time. A summary is display only: the entry's text, its strength, the
 // versions and the prompts stay as they are; the page says when the text changed after it.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -26,7 +27,7 @@ before(async () => {
   // The live brand brain's long entries, as on 8 Oct (the seed has only some of them).
   let pos = one('SELECT MAX(position) AS p FROM brand_rules').p;
   for (const s of ['Positioning', 'Personality: the brand as a person', 'Big idea', 'ICP: who we talk to', 'Content: test and scale']) {
-    if (!one('SELECT id FROM brand_rules WHERE section = ?', s)) run(`INSERT INTO brand_rules (position, section, rule, status) VALUES (?, ?, ?, 'to confirm')`, ++pos, s, `${s}: the long text. (Source: FeedMe Brand deck.)`);
+    if (!one('SELECT id FROM brand_rules WHERE section = ?', s)) run(`INSERT INTO brand_rules (brand_id, position, section, rule, status) VALUES (1, ?, ?, ?, 'to confirm')`, ++pos, s, `${s}: the long text. (Source: FeedMe Brand deck.)`);
   }
 });
 after(() => server.close());
@@ -41,15 +42,15 @@ test('the 7 summaries: 20 words or fewer each; the script adds them once, as sug
   const s = script.loadSummaries();
   assert.equal(s.rows.length, 7);
   assert.ok(s.rows.every(r => r.summary.split(/\s+/).length <= 20 && !/\b(never|must)\b/i.test(r.summary)), 'short, and no rule words');
-  const dry = script.apply(dbFile, s, { dryRun: true });
+  const dry = script.apply(dbFile, s, { brand: 'feedme', dryRun: true });
   assert.equal(dry.added, 0);
   assert.equal(dry.steps.filter(x => !x.skip).length, 7);
   const rulesBefore = all('SELECT id, section, rule, yes_example, no_example, status FROM brand_rules ORDER BY id');
   const v = db.brandVersion();
-  const res = script.apply(dbFile, s);
+  const res = script.apply(dbFile, s, { brand: 'feedme' });
   assert.equal(res.added, 7);
   assert.ok(fs.existsSync(res.backup), 'a backup first');
-  assert.equal(script.apply(dbFile, s).added, 0, 'run again: nothing twice');
+  assert.equal(script.apply(dbFile, s, { brand: 'feedme' }).added, 0, 'run again: nothing twice');
   const made = all(`SELECT * FROM brand_proposals WHERE kind = 'summary' ORDER BY id`);
   assert.equal(made.length, 7);
   assert.ok(made.every(p => p.status === 'pending' && p.rule_id && p.source === 'vetto-brand, 8 Oct 2026'));

@@ -2,6 +2,7 @@
 // (PLAN-CONTURI, 8 Oct 2026). Sending is free and needs no save: no Claude call, no production, the shared password is
 // enough. The clips wait on /footage and on Home until a piece is made from one or it is set aside; nothing is cut or
 // deleted. The Shortcut sends one clip per request with the person's token; clips sent close together are one send.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

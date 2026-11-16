@@ -3,6 +3,7 @@
 // variant_note, added here as that step adds them) and an unfinished upload. The winning-ads library is a small fixture
 // with made-up brands, never real Spyglass data. Claude runs in demo mode, and in real mode with fake answers where the
 // prompt is read. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -91,17 +92,17 @@ const ANALYSIS = {
       why: 'BOFU on the same mechanism', funnel: 'BOFU', use: 'ad', route: 'own footage', anchor: 'the swipe', anchor_words: 'one swipe' },
   ],
 };
-const itemId = Number(run(`INSERT INTO radar_items (url, platform, author_name, title, why, territory, signal, analysis, analysis_status, pack, status)
-  VALUES ('https://www.tiktok.com/@walker/video/111', 'tiktok', 'Walker', 'me after one hate comment', 'the calm flex is us when dinner is decided', 'Indecision: what do we eat?',
+const itemId = Number(run(`INSERT INTO radar_items (brand_id, url, platform, author_name, title, why, territory, signal, analysis, analysis_status, pack, status)
+  VALUES (1, 'https://www.tiktok.com/@walker/video/111', 'tiktok', 'Walker', 'me after one hate comment', 'the calm flex is us when dinner is decided', 'Indecision: what do we eat?',
   'save', ?, 'done', ?, 'analyzed')`, JSON.stringify(ANALYSIS), JSON.stringify({ duration: 7.2, cuts: 1, sheets: { hook: 'sheet.jpg', stamps: [0.3] } })).lastInsertRowid);
-const studyId = Number(run(`INSERT INTO radar_items (url, why, signal, analysis, analysis_status) VALUES ('https://www.tiktok.com/@study/video/222', 'study', 'study', ?, 'done')`,
+const studyId = Number(run(`INSERT INTO radar_items (brand_id, url, why, signal, analysis, analysis_status) VALUES (1, 'https://www.tiktok.com/@study/video/222', 'study', 'study', ?, 'done')`,
   JSON.stringify({ format_name: 'Studied format', adaptations: [{ title: 'x', hook: 'y', beats: 'z', why: 'w' }] })).lastInsertRowid);
-const emptyId = Number(run(`INSERT INTO radar_items (url, why) VALUES ('https://www.tiktok.com/@empty/video/333', 'nothing yet')`).lastInsertRowid);
+const emptyId = Number(run(`INSERT INTO radar_items (brand_id, url, why) VALUES (1, 'https://www.tiktok.com/@empty/video/333', 'nothing yet')`).lastInsertRowid);
 
 const qa = status => JSON.stringify({ videos: { 'v.mp4': { label: 'Video 9:16', status, checks: [] } } });
 const prod = (cols) => {
   const keys = Object.keys(cols);
-  return Number(run(`INSERT INTO productions (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, ...Object.values(cols)).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (brand_id, ${keys.join(', ')}) VALUES (1, ${keys.map(() => '?').join(', ')})`, ...Object.values(cols)).lastInsertRowid);
 };
 const P1 = prod({ kind: 'generate', radar_item_id: itemId, adaptation: 0, title: 'Two-Second Main Character', status: 'done', script_status: 'done', duration: 10,
   script: JSON.stringify({ hook: 'me after one swipe picked dinner', caption: 'one swipe. done.', cta: 'Stop scrolling. Just eat.' }), cost_usd: 1.18,

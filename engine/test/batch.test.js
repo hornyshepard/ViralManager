@@ -2,6 +2,7 @@
 // generate the ticked drafts one after another under the monthly cap, adapt several Radar saves two at a time, "Try 5
 // hooks" on a finished piece, and "5 headlines" on a finished static. Claude runs in demo mode or answers from a stub;
 // Hypit is a fake runner that hands back a clip made with ffmpeg. Nothing here is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -75,7 +76,7 @@ const post = (u, body, cookie = cookies[1]) => fetch(base + u, { method: 'POST',
   body: new URLSearchParams(body).toString() });
 const until = async (fn, ms = 20000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 20)); } };
 const msg = r => { const u = new URL(r.headers.get('location'), base); return u.searchParams.get('err') || u.searchParams.get('ok') || ''; };
-const save = () => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', 'save')`,
+const save = () => Number(run(`INSERT INTO radar_items (brand_id, url, platform, territory, why, signal) VALUES (1, ?, 'tiktok', 'Group chat chaos', 'the group chat never decides', 'save')`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`).lastInsertRowid);
 const ids = list => list.map(id => ['id', String(id)]);
 // An older save keeps the adaptations its analysis wrote before 6 Oct 2026; new ones are adapted part by part.
@@ -268,7 +269,7 @@ test('the hook axis changes only beat 1, whatever Claude writes, and keeps the b
 
 test('Adapt several, part by part, on the Radar list: one set of directions, the total first, two at a time', async () => {
   const reading = JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', drafts.length && production.get(drafts[0]).radar_item_id).analysis).parts;
-  const list = Array.from({ length: 5 }, (_, k) => Number(run(`INSERT INTO radar_items (url, platform, why, signal, analysis, analysis_status) VALUES (?, 'tiktok', 'w', 'save', ?, 'done')`,
+  const list = Array.from({ length: 5 }, (_, k) => Number(run(`INSERT INTO radar_items (brand_id, url, platform, why, signal, analysis, analysis_status) VALUES (1, ?, 'tiktok', 'w', 'save', ?, 'done')`,
     `https://www.tiktok.com/@b/video/${Math.floor(Math.random() * 1e12)}`, JSON.stringify({ format_name: 'Relatable pain', adaptations: [], parts: k < 4 ? reading : null })).lastInsertRowid));
   const page = (await get('/radar')).text;
   assert.match(page, /Adapt several, part by part/);

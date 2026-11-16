@@ -1,5 +1,6 @@
 // scripts/brand-apply.js: applies the approved Brand brain proposals (system/BRAND-BRAIN-PROPOSAL.json or .md) to a
 // rulebook, like the Brand brain's Save. Runs on a temporary database that mirrors the rows the proposal was written for.
+import './as-feedme.js';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -36,9 +37,9 @@ const cli = (...a) => execFileSync(process.execPath, ['scripts/brand-apply.js', 
 // The rulebook as it was when the proposal was written (version 7), plus two "fixed" rows it must never touch.
 beforeEach(() => {
   run('DELETE FROM brand_rules');
-  proposals.forEach((p, i) => run('INSERT INTO brand_rules (id, position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  proposals.forEach((p, i) => run('INSERT INTO brand_rules (brand_id, id, position, section, rule, yes_example, no_example, status) VALUES (1, ?, ?, ?, ?, ?, ?, ?)',
     p.id, i, p.section, p.current, '', '', STATUS_NOW[p.id]));
-  for (const [id, section, text] of FIXED) run(`INSERT INTO brand_rules (id, position, section, rule, status) VALUES (?, ?, ?, ?, 'fixed')`, id, 100 + id, section, text);
+  for (const [id, section, text] of FIXED) run(`INSERT INTO brand_rules (brand_id, id, position, section, rule, status) VALUES (1, ?, ?, ?, ?, 'fixed')`, id, 100 + id, section, text);
   snapshotBrand(null);
   fs.rmSync(path.join(dir, 'backups'), { recursive: true, force: true });
 });
@@ -70,7 +71,8 @@ test('every proposal has a YES and a NO, fits the Save limits and uses no long d
 test('without --db it refuses, and an id outside the proposal stops everything', () => {
   const before = rules(), v = brandVersion();
   assert.throws(() => cli('--approve', '4'), e => /--db/.test(e.stderr));
-  assert.throws(() => cli('--db', DB, '--approve', '4,999'), e => /Not in the proposal: 999/.test(e.stderr));
+  assert.throws(() => cli('--db', DB, '--approve', '4'), e => /--brand <slug>/.test(e.stderr));
+  assert.throws(() => cli('--db', DB, '--brand', 'feedme', '--approve', '4,999'), e => /Not in the proposal: 999/.test(e.stderr));
   assert.deepEqual(rules(), before);
   assert.equal(brandVersion(), v);
   assert.deepEqual(backups(), []);
@@ -78,7 +80,7 @@ test('without --db it refuses, and an id outside the proposal stops everything',
 
 test('a dry run prints the plan and changes nothing', () => {
   const before = rules(), v = brandVersion();
-  const out = cli('--db', DB, '--approve', '4', '--dry-run');
+  const out = cli('--db', DB, '--brand', 'feedme', '--approve', '4', '--dry-run');
   assert.match(out, /#4 Voice: to confirm → ok, new text/);
   assert.match(out, /#26 Offer: proof: skipped, already "ok"/);
   assert.match(out, /Dry run: nothing was changed/);
@@ -89,7 +91,7 @@ test('a dry run prints the plan and changes nothing', () => {
 
 test('approved rows become ok, the rest "to confirm", and a new version is saved after a backup', () => {
   const v = brandVersion();
-  const out = cli('--db', DB, '--approve', '4,11,25', '--by', 'Dumitru');
+  const out = cli('--db', DB, '--brand', 'feedme', '--approve', '4,11,25', '--by', 'Dumitru');
   assert.match(out, new RegExp(`Saved as rulebook version ${v + 1}`));
 
   // Approved: new text, examples, "ok". The recurring format leaves "to create".
@@ -130,23 +132,23 @@ test('approved rows become ok, the rest "to confirm", and a new version is saved
 
 test('a row edited in the Brand brain after the proposal is skipped, unless --force', () => {
   run('UPDATE brand_rules SET rule = ? WHERE id = 2', 'Edited by hand on 6 Oct.');
-  const res = ba.apply(DB, proposals, { approve: [] });
+  const res = ba.apply(DB, proposals, { brand: 'feedme', approve: [] });
   assert.match(res.steps.find(s => s.id === 2).skip, /changed after the proposal/);
   assert.equal(rule(2).rule, 'Edited by hand on 6 Oct.');
   assert.equal(rule(1).rule, byId[1].rule);
-  ba.apply(DB, proposals, { approve: ['2'], force: true });
+  ba.apply(DB, proposals, { brand: 'feedme', approve: ['2'], force: true });
   assert.equal(rule(2).rule, byId[2].rule);
   assert.equal(rule(2).status, 'ok');
 });
 
 test('the markdown applies the same as the JSON, and "all" approves every row', () => {
-  ba.apply(DB, ba.loadProposals(MD_FILE), { approve: ['all'] });
+  ba.apply(DB, ba.loadProposals(MD_FILE), { brand: 'feedme', approve: ['all'] });
   const fromMd = rules();
   run('DELETE FROM brand_rules');
-  proposals.forEach((p, i) => run('INSERT INTO brand_rules (id, position, section, rule, yes_example, no_example, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  proposals.forEach((p, i) => run('INSERT INTO brand_rules (brand_id, id, position, section, rule, yes_example, no_example, status) VALUES (1, ?, ?, ?, ?, ?, ?, ?)',
     p.id, i, p.section, p.current, '', '', STATUS_NOW[p.id]));
-  for (const [id, section, text] of FIXED) run(`INSERT INTO brand_rules (id, position, section, rule, status) VALUES (?, ?, ?, ?, 'fixed')`, id, 100 + id, section, text);
-  ba.apply(DB, proposals, { approve: ['all'] });
+  for (const [id, section, text] of FIXED) run(`INSERT INTO brand_rules (brand_id, id, position, section, rule, status) VALUES (1, ?, ?, ?, ?, 'fixed')`, id, 100 + id, section, text);
+  ba.apply(DB, proposals, { brand: 'feedme', approve: ['all'] });
   assert.deepEqual(rules(), fromMd);
   assert.ok(proposals.every(p => rule(p.id).status === 'ok'));
 });

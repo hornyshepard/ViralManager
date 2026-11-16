@@ -1,6 +1,7 @@
 // The six spaces (lib/spaces.js, rebrand stage 1, 1 Nov 2026): every table and every page has a space, a record's
 // "now" space follows its idea (save → production → post → campaign), the thread joins one idea across tables, and
 // /admin/spaces.json counts the records, for Dumitru only. Read-only: nothing here changes what a page shows.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -67,24 +68,24 @@ test('a page is in the space of its question; the most specific route wins', () 
 });
 
 test('a record moves on as its idea does: save → Studio → Signal → Stage; archived stays Lens', () => {
-  const save = Number(run(`INSERT INTO radar_items (url, author_name, title) VALUES ('https://www.tiktok.com/@a/video/111', 'maker', 'a dinner video')`).lastInsertRowid);
+  const save = Number(run(`INSERT INTO radar_items (brand_id, url, author_name, title) VALUES (1, 'https://www.tiktok.com/@a/video/111', 'maker', 'a dinner video')`).lastInsertRowid);
   const row = () => one('SELECT * FROM radar_items WHERE id = ?', save);
   assert.deepEqual(spaces.spaceOf('radar_items', row()), { home: 'lens', now: 'lens' });
 
-  const pid = Number(run(`INSERT INTO productions (kind, radar_item_id, title, status) VALUES ('upload', ?, 'Dinner, our way', 'draft')`, save).lastInsertRowid);
+  const pid = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, title, status) VALUES (1, 'upload', ?, 'Dinner, our way', 'draft')`, save).lastInsertRowid);
   const prod = () => one('SELECT * FROM productions WHERE id = ?', pid);
   assert.deepEqual(spaces.spaceOf('radar_items', row()), { home: 'lens', now: 'studio' });
   assert.deepEqual(spaces.spaceOf('productions', prod()), { home: 'studio', now: 'studio' });
 
-  run(`INSERT INTO manual_posts (production_id, platform, post_id, url) VALUES (?, 'tiktok', '999', 'https://www.tiktok.com/@us/video/999')`, pid);
+  run(`INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url) VALUES (1, ?, 'tiktok', '999', 'https://www.tiktok.com/@us/video/999')`, pid);
   assert.equal(spaces.spaceOf('productions', prod()).now, 'signal');
   assert.equal(spaces.spaceOf('radar_items', row()).now, 'signal');
 
-  const cid = Number(run(`INSERT INTO campaigns (name, proof) VALUES ('Dinner, bigger', ?)`, JSON.stringify([pid])).lastInsertRowid);
+  const cid = Number(run(`INSERT INTO campaigns (brand_id, name, proof) VALUES (1, 'Dinner, bigger', ?)`, JSON.stringify([pid])).lastInsertRowid);
   assert.equal(spaces.spaceOf('productions', prod()).now, 'stage');
   assert.equal(spaces.spaceOf('radar_items', row()).now, 'stage');
 
-  const old = Number(run(`INSERT INTO radar_items (url, title, status, archived_at) VALUES ('https://www.tiktok.com/@b/video/222', 'old', 'archived', CURRENT_TIMESTAMP)`).lastInsertRowid);
+  const old = Number(run(`INSERT INTO radar_items (brand_id, url, title, status, archived_at) VALUES (1, 'https://www.tiktok.com/@b/video/222', 'old', 'archived', CURRENT_TIMESTAMP)`).lastInsertRowid);
   assert.deepEqual(spaces.spaceOf('radar_items', one('SELECT * FROM radar_items WHERE id = ?', old)), { home: 'lens', now: 'lens' });
   assert.deepEqual(spaces.spaceOf('brand_rules', {}), { home: 'core', now: 'core' });
   assert.deepEqual(spaces.spaceOf('no_such_table', {}), { home: null, now: null });
@@ -101,9 +102,9 @@ test('a record moves on as its idea does: save → Studio → Signal → Stage; 
 });
 
 test('a batch unit is Studio until it is posted, and joins its save through its reference', () => {
-  const save = Number(run(`INSERT INTO radar_items (url, video_id, title) VALUES ('https://www.tiktok.com/@c/video/333', '333', 'ref')`).lastInsertRowid);
-  const bid = Number(run(`INSERT INTO board_batches (account_id, letter, level, subject) VALUES (1, 'A', 'TOFU', 'Dinner')`).lastInsertRowid);
-  run(`INSERT INTO board_units (batch_id, n, ref_link, status) VALUES (?, 1, 'https://www.tiktok.com/@c/video/333?lang=en', 'scripted')`, bid);
+  const save = Number(run(`INSERT INTO radar_items (brand_id, url, video_id, title) VALUES (1, 'https://www.tiktok.com/@c/video/333', '333', 'ref')`).lastInsertRowid);
+  const bid = Number(run(`INSERT INTO board_batches (brand_id, account_id, letter, level, subject) VALUES (1, 1, 'A', 'TOFU', 'Dinner')`).lastInsertRowid);
+  run(`INSERT INTO board_units (brand_id, batch_id, n, ref_link, status) VALUES (1, ?, 1, 'https://www.tiktok.com/@c/video/333?lang=en', 'scripted')`, bid);
   const unit = () => one('SELECT * FROM board_units WHERE batch_id = ? AND n = 1', bid);
   assert.deepEqual(spaces.spaceOf('board_units', unit()), { home: 'studio', now: 'studio' });
   run(`UPDATE board_units SET status = 'posted' WHERE batch_id = ? AND n = 1`, bid);

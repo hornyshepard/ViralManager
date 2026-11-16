@@ -1,5 +1,6 @@
 // Ask Vetto, part A (PLAN-ALIVE.md part 13, 2 Nov 2026): /status.json says in one line what Vetto did or is doing, from
 // the productions in progress and the generations log, and the app pages carry the pill and its script. No Claude call.
+import './as-feedme.js';
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -22,7 +23,7 @@ const json = async () => (await fetch(`${base}/status.json`, { headers: { cookie
 const page = async (u, cookie = admin) => (await fetch(base + u, { redirect: 'manual', headers: { cookie, accept: 'text/html' } })).text();
 // SQLite time, minutes ago
 const ago = m => new Date(Date.now() - m * 60000).toISOString().slice(0, 19).replace('T', ' ');
-const gen = (task, m, error = null) => run('INSERT INTO generations (task, model, error, created_at) VALUES (?, ?, ?, ?)', task, 'claude-opus-5-5', error, ago(m));
+const gen = (task, m, error = null) => run('INSERT INTO generations (brand_id, task, model, error, created_at) VALUES (1, ?, ?, ?, ?)', task, 'claude-opus-5-5', error, ago(m));
 
 before(async () => {
   server = createApp().listen(0);
@@ -64,19 +65,19 @@ test('the last answers, in words, with how long ago; the same task told once', a
 });
 
 test('productions in progress come first, and the orb thinks', async () => {
-  run(`INSERT INTO productions (kind, title, status, stage) VALUES ('video', 'Five people. One order.', 'running', 'rendering')`);
+  run(`INSERT INTO productions (brand_id, kind, title, status, stage) VALUES (1, 'video', 'Five people. One order.', 'running', 'rendering')`);
   gen('script', 3);
   let s = await json();
   assert.equal(s.line, 'Making “Five people. One order.”');
   assert.equal(s.lines[1], 'Wrote a script · 3 min ago');
   assert.equal(s.state, 'thinking');
-  run(`INSERT INTO productions (kind, title, status, stage) VALUES ('upload', 'Kitchen POV', 'writing', 'writing the words')`);
+  run(`INSERT INTO productions (brand_id, kind, title, status, stage) VALUES (1, 'upload', 'Kitchen POV', 'writing', 'writing the words')`);
   s = await json();
   assert.equal(s.line, '2 productions in progress');
   assert.equal(s.state, 'thinking');
   // a finished one, a minute ago
   run('DELETE FROM productions');
-  run(`INSERT INTO productions (kind, title, status, finished_at) VALUES ('video', 'Hot pot', 'done', ?)`, ago(1));
+  run(`INSERT INTO productions (brand_id, kind, title, status, finished_at) VALUES (1, 'video', 'Hot pot', 'done', ?)`, ago(1));
   s = status();
   assert.equal(s.line, 'Finished “Hot pot” · 1 min ago');
   assert.equal(s.state, 'speaking');

@@ -1,1 +1,0 @@
-- [Creative production priorities, 7 Oct 2026](project_creative-production-priorities.md) — Dumitru wants flexibility + consistency; ad paths barely used; library is text-only, no templates

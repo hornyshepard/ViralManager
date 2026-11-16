@@ -149,13 +149,13 @@
     line: 'Taste is a veto.',
     fact: () => { const n = steps().find((s) => !s[1]); return n ? `The one thing today: ${n[0].charAt(0).toLowerCase() + n[0].slice(1)}.` : 'Every step of the loop has moved.'; },
     // the real app's hub sections (engine: the hub page): Today, Veto, Make, Measure
-    tabs: [['Today', ['hero', 'kpis', 'next', 'moved', 'doors']], ['Veto', ['needs', 'where', 'deck', 'taste']], ['Make', ['flow', 'units', 'prods']], ['Measure', ['goal', 'week', 'measured']]],
+    tabs: [['Today', ['hero', 'kpis', 'next', 'moved', 'doors']], ['Veto', ['needs', 'where', 'deck', 'taste']], ['Make', ['flow', 'units', 'prods']], ['Measure', ['goal', 'week', 'measured', 'tiktok']]],
     sections: [
       { id: 'today', title: 'Today', line: 'What moved since your last visit, and the one thing to do.', blocks: ['hero', 'kpis', 'next', 'moved'] },
       { id: 'doors', title: 'Spaces', line: 'Six doors, one real number each.', blocks: ['doors'] },
       { id: 'veto', title: 'Veto', line: 'What needs you, across the spaces. A no stays a no.', blocks: ['needs', 'where', 'deck', 'taste'] },
       { id: 'make', title: 'Make', line: 'From a save to a posted piece, and where the pieces are.', blocks: ['flow', 'units', 'prods'] },
-      { id: 'measure', title: 'Measure', line: 'The goal and the week. Zero is said as zero.', blocks: ['goal', 'week', 'measured'] },
+      { id: 'measure', title: 'Measure', line: 'The goal and the week. Zero is said as zero.', blocks: ['goal', 'week', 'measured', 'tiktok'] },
     ],
     figures: () => [['Downloads typed', downloads, `of ${num(goal)} by ${fmt(M.goalDay)}`], ['Posts out', posted, `${num(measured)} measured`],
       ['Wait for you', waitingTotal(), 'across the spaces'], ['Last here', fmt(D.lastSeen), `snapshot of ${fmt(D.asOf)}`]],
@@ -247,6 +247,18 @@
             <p class="hub-week-note">${n ? `${plural(n, 'post')} ${all}.` : 'No post this week.'} <span>The targets ask for ${num(target)} a day across ${plural(D.accounts.length, 'account')}.</span></p>`; } },
       measured: { title: 'Posts measured', sub: 'Of the posts out', w: 4, h: 5,
         render: () => CH.ticks(posted ? measured / posted : 0, { big: `${num(measured)} of ${num(posted)}`, label: 'measured' }) },
+      // TikTok this week (lib/tiktok-dashboard.js hubCard): views against the week before and the top post. Unknown is a
+      // dash, never 0; the whole dashboard is on /tiktok.
+      tiktok: { title: 'TikTok this week', sub: () => (D.tiktok && D.tiktok.demo ? 'Demo data' : 'Views, last 7 days'), w: 12, h: 4,
+        render: () => { const t = D.tiktok, foot = `<p class="hub-foot"><a href="${esc((t && t.href) || '/tiktok')}">Open the TikTok dashboard</a></p>`;
+          const v = t && t.views ? t.views : null;
+          if (!v || (v.value === null && !t.top)) return T.empty({ bold: 'No TikTok numbers yet.', line: 'They arrive once TikTok is connected.' }) + foot;
+          const change = v.change === null || v.change === undefined ? 'no comparison with last week' : `${v.change > 0 ? '+' : v.change < 0 ? '−' : ''}${Math.round(Math.abs(v.change) * 100)}% vs last week`;
+          const views = v.value === null ? 'Views this week are not available.' : `${num(v.value)} views this week, ${change}.`;
+          const top = t.top ? ` Top post: “${t.top.caption || 'Untitled post'}”, ${t.top.views === null ? 'views not available' : `${num(t.top.views)} views`}${t.top.label === 'hit' ? ', a hit' : t.top.label === 'miss' ? ', a miss' : ''}.` : ' No post this week.';
+          const val = (n) => (typeof n === 'number' ? n : '—');
+          return T.insight({ title: 'TikTok this week', small: t.demo ? 'Demo data' : 'From TikTok', glyph: 'measure', text: views + top,
+            split: [['This week', val(v.value)], ['Last week', val(v.previous)], ['Top post', t.top ? val(t.top.views) : '—']] }) + foot; } },
     },
   });
 })();

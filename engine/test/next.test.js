@@ -1,6 +1,7 @@
 // Home and "Next" (lib/next.js, routes/core.js): the content flow from a Radar save to a post, for Dumitru and for
 // Alina. What waits at each step, what needs attention, the one next step, and the sprints folded off the main path.
 // Claude runs in demo mode; no Hypit build runs. Nothing here is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -35,12 +36,12 @@ after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); 
 
 const home = async uid => (await fetch(`${base}/now`, { headers: { cookie: cookies[uid] } })).text();
 const nextOf = page => /<section class="card fb-now-next"[\s\S]*?<\/section>/.exec(page)?.[0] || '';
-const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (url, platform, territory, why, signal, author_name) VALUES (?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?, 'creator')`,
+const save = (signal = 'save') => Number(run(`INSERT INTO radar_items (brand_id, url, platform, territory, why, signal, author_name) VALUES (1, ?, 'tiktok', 'Group chat chaos', 'the group chat never decides', ?, 'creator')`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, signal).lastInsertRowid);
 const piece = (fields = {}) => {
   const f = { kind: 'upload', status: 'done', outputs: JSON.stringify([{ kind: 'video', file: 'x.mp4', label: 'Video 9:16' }]), ...fields };
   const cols = Object.keys(f);
-  return Number(run(`INSERT INTO productions (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, ...Object.values(f)).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (brand_id, ${cols.join(', ')}) VALUES (1, ${cols.map(() => '?').join(', ')})`, ...Object.values(f)).lastInsertRowid);
 };
 const iso = ms => new Date(ms).toISOString();
 const sql = ms => iso(ms).replace('T', ' ').slice(0, 19);
@@ -78,7 +79,7 @@ test('plans: footage or photos to send wait for material, an AI plan is ready to
   // A plan still in the chat, not saved yet, that asks the team to send a photo.
   chatSave = save();
   await jobs.analyzeRadar(chatSave);
-  chatMsg = Number(run(`INSERT INTO adapt_messages (radar_item_id, role, text, plan, needs) VALUES (?, 'assistant', 'Here is the plan.', ?, ?)`, chatSave,
+  chatMsg = Number(run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, text, plan, needs) VALUES (1, ?, 'assistant', 'Here is the plan.', ?, ?)`, chatSave,
     JSON.stringify({ title: 'Our photo, their words', route: 'photo' }), JSON.stringify([{ kind: 'send', item: 'a photo of the group order screen' }])).lastInsertRowid);
 
   const f = await next.contentFlow();
@@ -191,7 +192,7 @@ test('the cap: a draft that cannot start this month is named, once', async () =>
 
 test('Now: one next step, "Needs you" with one action a row, the target and the work in progress; each person gets theirs', async () => {
   // A sprint with no locked rules used to put "Lock the test rules" on Home.
-  run(`INSERT INTO sprints (number, core_message, status) VALUES (1, 'One swipe decides', 'draft')`);
+  run(`INSERT INTO sprints (brand_id, number, core_message, status) VALUES (1, 1, 'One swipe decides', 'draft')`);
   const d = await home(1);
   const nextCard = nextOf(d);
   assert.equal((nextCard.match(/class="button primary"/g) || []).length, 1, 'one primary button');

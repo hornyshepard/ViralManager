@@ -8,6 +8,7 @@
 // adaptations are ads by default. The analysis is the only paid call (about $0.08), and only on the click. The save keeps the library id (library_id): the card links to
 // it, and the unit page links back.
 import { one, all, run, addColumn } from './db.js';
+import { B } from './brand-context.js';
 import { modes } from './config.js';
 import { detect } from './platforms.js';
 import * as winning from './winning.js';
@@ -39,20 +40,20 @@ export const costLine = x => `${modes.claude === 'demo' ? 'Claude is in demo mod
 export function adapt(exampleId, { lib = winning.load(), userId = null, analyze = jobs.analyzeRadar } = {}) {
   const x = (lib?.items || []).find(w => w.id === String(exampleId));
   if (!x) throw new Error('This example is not in the library any more. Reload the page.');
-  const had = one('SELECT id FROM radar_items WHERE library_id = ? ORDER BY id DESC LIMIT 1', x.id);
+  const had = one('SELECT id FROM radar_items WHERE library_id = ? AND brand_id = ? ORDER BY id DESC LIMIT 1', x.id, B());
   if (had) return { id: had.id, duplicate: true };
   const src = sourceOf(x);
-  const same = src.media ? one('SELECT id, library_id FROM radar_items WHERE url = ?', src.url) : null;
+  const same = src.media ? one('SELECT id, library_id FROM radar_items WHERE url = ? AND brand_id = ?', src.url, B()) : null;
   if (same) {
-    if (!same.library_id) run('UPDATE radar_items SET library_id = ? WHERE id = ?', x.id, same.id);
+    if (!same.library_id) run('UPDATE radar_items SET library_id = ? WHERE id = ? AND brand_id = ?', x.id, same.id, B());
     return { id: same.id, duplicate: true };
   }
-  const id = Number(run(`INSERT INTO radar_items (url, platform, video_id, author_name, title, thumbnail_url, why, signal, library_id, saved_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'library', ?, ?)`, src.url, src.platform, src.video_id, x.brand || null, captionOf(x), x.thumbnail_url || null,
+  const id = Number(run(`INSERT INTO radar_items (brand_id, url, platform, video_id, author_name, title, thumbnail_url, why, signal, library_id, saved_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'library', ?, ?)`, B(), src.url, src.platform, src.video_id, x.brand || null, captionOf(x), x.thumbnail_url || null,
   noteOf(x), x.id, userId).lastInsertRowid);
   jobs.spawn(analyze(id));
   return { id, duplicate: false, media: src.media };
 }
 
 // For the library cards: example id → the latest save made from it.
-export const adaptedMap = () => new Map(all('SELECT library_id, MAX(id) AS id FROM radar_items WHERE library_id IS NOT NULL GROUP BY library_id').map(r => [r.library_id, r.id]));
+export const adaptedMap = () => new Map(all('SELECT library_id, MAX(id) AS id FROM radar_items WHERE brand_id = ? AND library_id IS NOT NULL GROUP BY library_id', B()).map(r => [r.library_id, r.id]));

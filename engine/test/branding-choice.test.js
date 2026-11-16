@@ -3,6 +3,7 @@
 // line on request, with "Undo". The branding level (human, light, branded) steers the prompts, and the brand end clip is
 // a tick per video, on by default only for a branded piece. Variants keep both.
 // Claude is simulated (real mode, a stubbed fetch); Hypit is a fake runner, so nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -92,13 +93,13 @@ const tasks = from => prompts.slice(from).map(taskOf);
 
 // A Radar save with one adaptation, so shot lists can be written for it.
 const AD = { title: 'Group order', hook: 'Five people. One order.', beats: 'the chat, then the fries', why: 'it is true', anchor: 'none: a human piece', anchor_words: '' };
-const itemId = Number(run(`INSERT INTO radar_items (url, analysis, analysis_status) VALUES (?, ?, 'done')`, 'https://www.tiktok.com/@x/video/1',
+const itemId = Number(run(`INSERT INTO radar_items (brand_id, url, analysis, analysis_status) VALUES (1, ?, ?, 'done')`, 'https://www.tiktok.com/@x/video/1',
   JSON.stringify({ format_name: 'POV', adaptations: [AD] })).lastInsertRowid);
 
 // ---------------------------------------------------------------- the swap test measures; the button rewrites
 test('the swap test only measures: lines are judged once and nothing is rewritten by itself', async () => {
-  const sid = Number(run(`INSERT INTO sprints (number, core_message, hypothesis, angles) VALUES (1, 'Dinner without the debate', 'h', ?)`, JSON.stringify(['Too tired to choose'])).lastInsertRowid);
-  run(`INSERT INTO test_rules (sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (?, 1, 'share_rate', 0.2, 1000, 'k', 'r')`, sid);
+  const sid = Number(run(`INSERT INTO sprints (brand_id, number, core_message, hypothesis, angles) VALUES (1, 1, 'Dinner without the debate', 'h', ?)`, JSON.stringify(['Too tired to choose'])).lastInsertRowid);
+  run(`INSERT INTO test_rules (brand_id, sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung) VALUES (1, ?, 1, 'share_rate', 0.2, 1000, 'k', 'r')`, sid);
   const from = prompts.length;
   await jobs.lines(sid, { count: 2 });
   assert.deepEqual(tasks(from), ['lines', 'swap'], 'the lines and one swap test: no rewrite, no second judge');
@@ -258,7 +259,7 @@ test('the generate form saves the tick; a concept\'s "Make the video" takes the 
   assert.equal(production.get(id).end_clip, null);
   run(`UPDATE productions SET status = 'done' WHERE id = ?`, id);
   const sid = one('SELECT id FROM sprints LIMIT 1').id;
-  const cid = Number(run(`INSERT INTO concepts (sprint_id, angle, hook, mechanism, format, status, source) VALUES (?, 'a', 'Five people. One order.', 'm', 'Skit', 'approved', 'claude')`, sid).lastInsertRowid);
+  const cid = Number(run(`INSERT INTO concepts (brand_id, sprint_id, angle, hook, mechanism, format, status, source) VALUES (1, ?, 'a', 'Five people. One order.', 'm', 'Skit', 'approved', 'claude')`, sid).lastInsertRowid);
   const pid = conceptProduction.develop(cid, { branding: 'human', endClip: true });
   assert.deepEqual([production.get(pid).branding, production.get(pid).end_clip_on], ['human', 1]);
   await conceptProduction.writeScript(pid);

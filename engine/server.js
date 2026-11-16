@@ -39,9 +39,12 @@ import { boardRouter } from './routes/board.js';
 import { onboardingRouter, onboardingGate } from './routes/onboarding.js';
 import { linksRouter } from './routes/links.js';
 import { flowsRouter } from './routes/flows.js';
+import { connectionsRouter } from './routes/connections.js';
+import { tiktokRouter } from './routes/tiktok.js';
 import * as brands from './lib/brands.js';
 import * as skilltests from './lib/skilltests.js';
 import { notFound, appErrors } from './lib/html.js';
+import { brandMiddleware } from './lib/brand-request.js';
 import * as kb from './lib/knowledge.js';
 import * as scheduler from './lib/scheduler.js';
 import * as jobs from './lib/jobs.js';
@@ -83,10 +86,12 @@ export function createApp() {
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.use(express.json({ limit: '256kb' }));
   app.use(sessionMiddleware);
+  // the brand of the request: /b/<slug>/… checked against the person, old addresses sent there (lib/brand-request.js)
+  app.use(brandMiddleware(notFound));
   // the onboarding first: a person who has not set up their account (or an owner, their new brand) goes there first
   app.use(onboardingGate);
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(dashboards, core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, linksRouter, flowsRouter);
+  app.use(dashboards, core, cleanRouter, radar, brand, sprints, gates, drops, carousels, batchRouter, adFormats, productions, voiceRouter, posting, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, linksRouter, connectionsRouter, tiktokRouter, flowsRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

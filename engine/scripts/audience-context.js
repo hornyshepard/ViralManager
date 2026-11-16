@@ -5,16 +5,18 @@
 // nothing twice; a sheet already in the Brand brain, or suggested before (waiting, used or dismissed), is skipped.
 //
 // Run from the engine folder:
-//   node scripts/audience-context.js --db <file> --dry-run     lists what it would add; changes nothing
-//   node scripts/audience-context.js --db <file> --apply       makes a backup of the database, then adds them
+//   node scripts/audience-context.js --db <file> --brand feedme --dry-run     lists what it would add; changes nothing
+//   node scripts/audience-context.js --db <file> --brand feedme --apply       makes a backup of the database, then adds them
 //
 // --db     the database. Required, so the live one (data/engine.db) is never changed by accident.
+// --brand  the brand's slug, whose Brand brain gets the suggestions. Required.
 // --from   the sheets. Default: ../system/AUDIENCE-CONTEXT.json.
 // Free: no Claude call, no other call.
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { brandIdOf } from './brand-arg.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_FROM = path.resolve(HERE, '../../system/AUDIENCE-CONTEXT.json');
@@ -42,11 +44,11 @@ export function loadSheets(file = DEFAULT_FROM) {
 const hasTable = (conn, t) => Boolean(conn.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t));
 
 // What would be added, sheet by sheet. Nothing is written here.
-export function plan(conn, { rows }) {
+export function plan(conn, { rows }, brand) {
   return rows.map(r => {
     const section = r.section.trim();
-    if (conn.prepare('SELECT id FROM brand_rules WHERE lower(trim(section)) = lower(?)').get(section)) return { section, skip: 'already in the Brand brain' };
-    const before = conn.prepare('SELECT status FROM brand_proposals WHERE rule_id IS NULL AND lower(trim(section)) = lower(?) ORDER BY id DESC LIMIT 1').get(section);
+    if (conn.prepare('SELECT id FROM brand_rules WHERE brand_id = ? AND lower(trim(section)) = lower(?)').get(brand, section)) return { section, skip: 'already in the Brand brain' };
+    const before = conn.prepare('SELECT status FROM brand_proposals WHERE brand_id = ? AND rule_id IS NULL AND lower(trim(section)) = lower(?) ORDER BY id DESC LIMIT 1').get(brand, section);
     if (before) return { section, skip: before.status === 'pending' ? 'already waiting in Review' : `suggested before (${before.status})` };
     return { section, row: r, words: r.text.trim().split(/\s+/).length };
   });
@@ -61,21 +63,22 @@ export function backup(conn, dbFile, now = new Date()) {
   return file;
 }
 
-export function apply(dbFile, sheets, { dryRun = false } = {}) {
+export function apply(dbFile, sheets, { brand, dryRun = false } = {}) {
   if (!fs.existsSync(dbFile)) throw new Error(`No database at ${dbFile}.`);
   const conn = new DatabaseSync(dbFile);
   try {
     for (const t of ['brand_rules', 'brand_proposals']) if (!hasTable(conn, t)) throw new Error(`${dbFile} has no ${t}: start the app on it once first.`);
-    const steps = plan(conn, sheets);
+    const brandId = brandIdOf(conn, brand);
+    const steps = plan(conn, sheets, brandId);
     const todo = steps.filter(s => !s.skip);
     if (dryRun || !todo.length) return { steps, added: 0, backup: null };
     const file = backup(conn, dbFile);
     conn.exec('BEGIN');
     try {
-      const add = conn.prepare(`INSERT INTO brand_proposals (rule_id, section, text, yes_example, no_example, why, evidence, source)
-        VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)`);
+      const add = conn.prepare(`INSERT INTO brand_proposals (brand_id, rule_id, section, text, yes_example, no_example, why, evidence, source)
+        VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)`);
       for (const { row: r } of todo) {
-        add.run(r.section.trim(), r.text.trim(), String(r.yes || '').trim(), String(r.no || '').trim(), sheets.why.slice(0, 1000),
+        add.run(brandId, r.section.trim(), r.text.trim(), String(r.yes || '').trim(), String(r.no || '').trim(), sheets.why.slice(0, 1000),
           String(r.evidence || '').slice(0, 1000), sheets.source);
       }
       conn.exec('COMMIT');
@@ -95,7 +98,7 @@ function args(argv) {
     const a = argv[i];
     if (a === '--dry-run') out.dryRun = true;
     else if (a === '--apply') out.apply = true;
-    else if (['--db', '--from'].includes(a)) {
+    else if (['--db', '--brand', '--from'].includes(a)) {
       const v = argv[++i];
       if (v === undefined || v.startsWith('--')) throw new Error(`${a} needs a value.`);
       out[a.slice(2)] = v;
@@ -108,7 +111,7 @@ function args(argv) {
 
 async function main() {
   const o = args(process.argv.slice(2));
-  const res = apply(path.resolve(o.db), loadSheets(o.from ? path.resolve(o.from) : DEFAULT_FROM), { dryRun: o.dryRun });
+  const res = apply(path.resolve(o.db), loadSheets(o.from ? path.resolve(o.from) : DEFAULT_FROM), { brand: o.brand, dryRun: o.dryRun });
   for (const s of res.steps) console.log(s.skip ? `${s.section}: skipped, ${s.skip}.` : `${s.section}: to suggest (${s.words} words)`);
   if (o.dryRun) console.log('Dry run: nothing was changed.');
   else if (res.added) console.log(`Added ${res.added} suggestion${res.added === 1 ? '' : 's'}; they wait in Review on the Brand brain. Backup: ${res.backup}`);

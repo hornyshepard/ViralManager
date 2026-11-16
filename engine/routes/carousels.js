@@ -7,6 +7,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import * as production from '../lib/production.js';
@@ -40,7 +41,7 @@ const emptyToGenerate = p => {
   return carousel.slidesOf(p).map((s, i) => (!s.file && !(s.key && busy.has(s.key)) ? i : null)).filter(i => i !== null);
 };
 
-export const carouselsFor = itemId => all(`SELECT * FROM productions WHERE radar_item_id = ? AND kind = 'carousel' ORDER BY id DESC`, itemId);
+export const carouselsFor = itemId => all(`SELECT * FROM productions WHERE radar_item_id = ? AND brand_id = ? AND kind = 'carousel' ORDER BY id DESC`, itemId, B());
 
 // On the Radar page: "Remake it as a carousel", for a save, or for one adaptation written as a carousel.
 export const startForm = (itemId, { adaptation = null, count = null, label = 'Remake it as a carousel', primary = false } = {}) => html`<form method="post" action="/productions/carousel" class="row">
@@ -172,7 +173,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
   const p = production.get(req.params.id);
   if (!p || p.kind !== 'carousel') return next();
   const slides = carousel.slidesOf(p);
-  const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ?', p.radar_item_id) : null;
+  const item = p.radar_item_id ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B()) : null;
   const running = p.status === 'running';
   const empty = slides.filter(s => !s.file).length;
   res.send(page(req, p.title || `Carousel #${p.id}`, html`

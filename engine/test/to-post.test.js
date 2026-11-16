@@ -2,6 +2,7 @@
 // order to post it, with its caption to copy, the AI label and the sound to add, the TikTok draft for a video and the
 // field for the post's link. A post made by hand (Instagram, or a TikTok photo post) is marked with its link, and its
 // numbers are typed. TikTok runs in demo mode: nothing is sent or posted, no network, nothing paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -44,7 +45,7 @@ const images = kind => [{ kind: 'image', file: `${kind}-1.jpg`, label: 'One', mi
 const make = (cols) => {
   const c = { status: 'done', duration: 1, ...cols, outputs: JSON.stringify(cols.outputs || video()) };
   const keys = Object.keys(c);
-  return Number(run(`INSERT INTO productions (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`, ...Object.values(c)).lastInsertRowid);
+  return Number(run(`INSERT INTO productions (brand_id, ${keys.join(', ')}) VALUES (1, ${keys.map(() => '?').join(', ')})`, ...Object.values(c)).lastInsertRowid);
 };
 
 // What is ready today, as on 6 Oct 2026: our own material, an AI video and its voucher cuts, a static with a voucher,
@@ -195,7 +196,7 @@ test('numbers typed later, the posts of the week, and a post marked by mistake',
 test('a new TikTok post on a video drops only its TikTok numbers, not the Instagram ones', async () => {
   const id = make({ kind: 'upload', upload_kind: 'video', title: 'Two platforms' });
   await posted.markPosted(id, 'https://www.instagram.com/reel/TWOplat/', { numbers: { views: '300' } });
-  run(`INSERT INTO metric_snapshots (production_id, source, views) VALUES (?, 'typed:tiktok', 100)`, id);
+  run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views) VALUES (1, ?, 'typed:tiktok', 100)`, id);
   run(`UPDATE productions SET tiktok_video_id = '7400000000000000001' WHERE id = ?`, id);
   run('DELETE FROM tiktok_accounts');
   await posted.link(id, 'https://www.tiktok.com/@feedme/video/7400000000000000002');

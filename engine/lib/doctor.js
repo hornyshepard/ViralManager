@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process';
 import { config, DATA_DIR, UPLOAD_DIR } from './config.js';
 import { db, all } from './db.js';
 import * as brandMigrate from './brand-migrate.js';
+import { listConnections } from './connections.js';
 import { bin, toolStatus, MODEL, PACK_DIR } from './videopack.js';
 import * as carousel from './carousel.js';
 import * as production from './production.js';
@@ -230,6 +231,21 @@ function brands() {
   ];
 }
 
+// TikTok connections per brand, one line each: kind, mode, last sync, health. Brands are named by number, and the line
+// holds no config, secret, account id or handle: those stay in the database.
+function connections() {
+  const items = [];
+  for (const b of all('SELECT id FROM brands ORDER BY id')) {
+    for (const c of listConnections(b.id)) {
+      const h = c.health;
+      items.push(item(h === 'ok' ? 'ok' : h === 'failing' ? 'bad' : 'info', `Brand ${b.id}: ${c.kind}`,
+        `${c.config?.demo ? 'demo' : 'real'} · last sync ${c.last_sync_at || 'never'} · ${h}`,
+        h === 'failing' ? 'Open /tiktok to see the reason, then reconnect.' : ''));
+    }
+  }
+  return items.length ? items : [item('info', 'TikTok connections', 'none yet')];
+}
+
 function knowledge() {
   const st = kb.status();
   const fallback = st.lang !== kb.KB_LANG;
@@ -251,6 +267,7 @@ export async function report() {
       { title: 'Data', items: data() },
       { title: 'Logins and secrets', items: security() },
       { title: 'Brands', items: brands() },
+      { title: 'TikTok connections', items: connections() },
       { title: 'Knowledge base', items: knowledge() },
       { title: 'Environment (names only, never values)', items: env() },
     ],

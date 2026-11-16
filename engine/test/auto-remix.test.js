@@ -3,6 +3,7 @@
 // comes only when a person Uses one, as in #113. The guards: a real key, not switched off, the daily cap, nothing for a
 // save archived, adapted already, a study, a second copy of a video, or a save with remixes already; one set per save.
 // Claude is simulated (real mode, fixed answers), so the prompts can be read. Nothing is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -85,8 +86,8 @@ async function saveViaForm(uid = 2) {
   return { id, msg: r.msg };
 }
 // An analysed save written straight to the table (the analysis is not what is tested), marked as new when asked.
-const analysed = (fields = {}) => Number(run(`INSERT INTO radar_items (url, platform, signal, author_name, analysis, analysis_status, status, saved_by, auto_remix, duplicate_of)
-  VALUES (?, 'tiktok', ?, 'Zgeginho', ?, 'done', ?, 2, ?, ?)`, url(), fields.signal || 'save', JSON.stringify(ANALYSIS), fields.status || 'analyzed', 'auto' in fields ? fields.auto : 1, fields.duplicate_of ?? null).lastInsertRowid);
+const analysed = (fields = {}) => Number(run(`INSERT INTO radar_items (brand_id, url, platform, signal, author_name, analysis, analysis_status, status, saved_by, auto_remix, duplicate_of)
+  VALUES (1, ?, 'tiktok', ?, 'Zgeginho', ?, 'done', ?, 2, ?, ?)`, url(), fields.signal || 'save', JSON.stringify(ANALYSIS), fields.status || 'analyzed', 'auto' in fields ? fields.auto : 1, fields.duplicate_of ?? null).lastInsertRowid);
 
 test('a new save gets its 3 remixes by itself once it is read, not a plan; the cost shows at the save', async () => {
   const before = calls.length;
@@ -211,7 +212,7 @@ test('the guards hold: no key, switched off, archived, adapted already, a study;
   await none(analysed({ status: 'archived' }), 'archived');
   await none(analysed({ signal: 'study' }), 'adapted already, or not ready');
   const chatted = analysed();
-  run(`INSERT INTO adapt_messages (radar_item_id, role, text) VALUES (?, 'user', 'our office lunch footage')`, chatted);
+  run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, text) VALUES (1, ?, 'user', 'our office lunch footage')`, chatted);
   await none(chatted, 'adapted already, or not ready');
   const planned = analysed();
   run('UPDATE radar_items SET analysis = ? WHERE id = ?', JSON.stringify({ ...ANALYSIS, adaptations: [{ ...PLAN, deep: true, source: 'chat' }] }), planned);
@@ -263,9 +264,9 @@ test('a failure shows as before: "The remixes stopped" on the idea, and in Needs
 
 test('a restart between the analysis and the remixes: they start at the next start, still once', async () => {
   const id = analysed();
-  assert.ok(remix.autoPending().includes(id));
+  assert.ok(remix.autoPending().map(r => r.id).includes(id));
   jobs.recoverInterrupted();
   await until(() => setsOf(id)[0]?.status === 'done');
   assert.equal(setsOf(id).length, 1);
-  assert.ok(!remix.autoPending().includes(id));
+  assert.ok(!remix.autoPending().map(r => r.id).includes(id));
 });

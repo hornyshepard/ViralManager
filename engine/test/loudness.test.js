@@ -1,6 +1,7 @@
 // Loudness (lib/loudness.js): every exported video and its footage without text are brought to TikTok's -14 LUFS with
 // a two-pass ffmpeg loudnorm, the picture copied as it is. Production #7 measured -24.1 LUFS; here a quiet clip made
 // with ffmpeg (a tone peaking at -30 dBFS) stands in. Hypit is a fake runner and nothing is paid.
+import './as-feedme.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -80,8 +81,8 @@ test('a finished generated video and its footage without text are both levelled 
     status: async () => ({ done: true, outcome: 'complete' }),
   });
   // A paid build that outlived the app: picking it up exports and checks it, for free.
-  const id = Number(run(`INSERT INTO productions (kind, status, build_id, duration, estimate_usd, error, outputs)
-    VALUES ('generate', 'error', 'bld_quiet', 3, 1.2, 'Interrupted by a restart. Hypit may still finish build bld_quiet.', '[]')`).lastInsertRowid);
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, status, build_id, duration, estimate_usd, error, outputs)
+    VALUES (1, 'generate', 'error', 'bld_quiet', 3, 1.2, 'Interrupted by a restart. Hypit may still finish build bld_quiet.', '[]')`).lastInsertRowid);
   await production.pickUp(id, { pollMs: 10 });
   const p = production.get(id);
   assert.equal(p.status, 'done', p.error || '');

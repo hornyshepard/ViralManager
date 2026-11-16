@@ -1,5 +1,6 @@
 // The real-mode code paths (TikTok OAuth / Display / Content Posting, Claude with images),
 // run against simulated API answers. Nothing leaves the machine.
+import './as-feedme.js';
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

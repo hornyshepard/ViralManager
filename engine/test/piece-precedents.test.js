@@ -1,6 +1,7 @@
 // The precedents a finished piece records (lib/production.js recordPrecedents, through vetto-brand's lib/precedents.js
 // recordPiece): its text look and font, branding, recipe and format, next to the voice read from its words. Recording
 // again replaces, so a new render never counts twice. Hypit is a fake that hands back a small MP4; nothing is paid.
+import './as-feedme.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -34,8 +35,8 @@ const evidence = id => Object.fromEntries(all(`SELECT p.kind, p.value, e.source 
 test('a finished video records its look, font, branding, recipe and format with its voice; a new render replaces them', async () => {
   fs.copyFileSync(clip, path.join(UPLOAD_DIR, 'orig.mp4'));
   const overlay = { title: 'O', duration: 2, beats: [{ start: 0.2, end: 1.8, text: 'pov: the group chat says anything' }], cta: '', caption: '' };
-  const id = Number(run(`INSERT INTO productions (kind, status, upload, upload_kind, upload_source, upload_meta, overlay, duration, branding, outputs)
-    VALUES ('upload', 'done', 'orig.mp4', 'video', 'original', ?, ?, 2, 'human', '[]')`, JSON.stringify({ width: 360, height: 640, duration: 2, audio: false }), JSON.stringify(overlay)).lastInsertRowid);
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, status, upload, upload_kind, upload_source, upload_meta, overlay, duration, branding, outputs)
+    VALUES (1, 'upload', 'done', 'orig.mp4', 'video', 'original', ?, ?, 2, 'human', '[]')`, JSON.stringify({ width: 360, height: 640, duration: 2, audio: false }), JSON.stringify(overlay)).lastInsertRowid);
   await production.restyle(id);
   assert.equal(production.get(id).status, 'done');
   assert.deepEqual(evidence(id), {
@@ -53,7 +54,7 @@ test('a finished video records its look, font, branding, recipe and format with 
 });
 
 test('carousels, statics, AI videos and variants have their own recipe and format; an unfinished piece records nothing', () => {
-  const carousel = Number(run(`INSERT INTO productions (kind, status, title, slides, frame, outputs) VALUES ('carousel', 'done', 'C', ?, '9:16', '[]')`, JSON.stringify([{ text: 'one' }])).lastInsertRowid);
+  const carousel = Number(run(`INSERT INTO productions (brand_id, kind, status, title, slides, frame, outputs) VALUES (1, 'carousel', 'done', 'C', ?, '9:16', '[]')`, JSON.stringify([{ text: 'one' }])).lastInsertRowid);
   production.recordPrecedents(carousel);
   assert.equal(evidence(carousel).recipe, 'carousel (team choice)');
   assert.equal(evidence(carousel).format, 'carousel 9:16 (team choice)');
@@ -64,10 +65,10 @@ test('carousels, statics, AI videos and variants have their own recipe and forma
   assert.equal(production.recipeOf({ kind: 'generate', ad_set_id: 3 }), 'ad-video');
   assert.equal(production.recipeOf({ kind: 'static', design: JSON.stringify({ words: { voucher: 10 } }) }), 'voucher');
   assert.equal(production.recipeOf({ kind: 'upload', upload_kind: 'photo' }), 'team-footage');
-  const parent = Number(run(`INSERT INTO productions (kind, status, upload_source, outputs) VALUES ('upload', 'done', 'original', '[]')`).lastInsertRowid);
+  const parent = Number(run(`INSERT INTO productions (brand_id, kind, status, upload_source, outputs) VALUES (1, 'upload', 'done', 'original', '[]')`).lastInsertRowid);
   assert.equal(production.recipeOf({ kind: 'variant', parent_id: parent }), 'meme-on-original', 'a variant keeps its parent\'s recipe');
 
-  const draft = Number(run(`INSERT INTO productions (kind, status, outputs) VALUES ('generate', 'draft', '[]')`).lastInsertRowid);
+  const draft = Number(run(`INSERT INTO productions (brand_id, kind, status, outputs) VALUES (1, 'generate', 'draft', '[]')`).lastInsertRowid);
   assert.equal(production.recordPrecedents(draft), null);
   assert.deepEqual(evidence(draft), {});
 

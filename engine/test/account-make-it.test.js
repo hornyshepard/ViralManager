@@ -2,6 +2,7 @@
 // team's own video or photo), "Write the shot list" and the carousel. A piece made there keeps its account and starts
 // from its branding, look and length; with no account yet the forms are as before. The length: an upload keeps 15 s
 // unless its maker gives more (createUpload's maxSeconds, an account's length), up to 60 s. Nothing here is paid.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,7 +44,7 @@ async function upload(fields = {}) {
   return decodeURIComponent(r.headers.get('location') || '');
 }
 const newest = () => production.get(one('SELECT MAX(id) AS id FROM productions').id);
-const ITEM = () => Number(run(`INSERT INTO radar_items (url, platform, why, analysis, analysis_status) VALUES (?, 'tiktok', 'w', ?, 'done')`,
+const ITEM = () => Number(run(`INSERT INTO radar_items (brand_id, url, platform, why, analysis, analysis_status) VALUES (1, ?, 'tiktok', 'w', ?, 'done')`,
   `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, JSON.stringify({ format_name: 'x', adaptations: [{ title: 'A', hook: 'nobody picks', beats: 'x', why: 'y' }] })).lastInsertRowid);
 
 test('the length at creation: 15 s by default, what the maker gives, never more than 60 s', () => {

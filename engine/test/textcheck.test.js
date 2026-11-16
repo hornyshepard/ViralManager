@@ -3,6 +3,7 @@
 // the hook's length, Title Case) is never a mistake: for content there are no rules, only precedents (Dumitru, 7 Oct
 // 2026), so it comes as information, with the evidence of what the team posted or finished. Nothing blocks.
 // Claude runs in demo mode (blank key): only the local checks run and nothing is paid.
+import './as-feedme.js';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -106,7 +107,7 @@ test('it shows where text is checked today: mistakes as warnings, precedents as 
 
 test('the evidence: what the team finished, then what it posted, with the views', () => {
   db.addColumn('productions', 'tiktok_video_id', 'TEXT');   // added by the posting modules in the app
-  const add = (words, extra = {}) => Number(db.run(`INSERT INTO productions (kind, title, status, overlay, tiktok_video_id) VALUES ('upload', 't', 'done', ?, ?)`,
+  const add = (words, extra = {}) => Number(db.run(`INSERT INTO productions (brand_id, kind, title, status, overlay, tiktok_video_id) VALUES (1, 'upload', 't', 'done', ?, ?)`,
     JSON.stringify({ beats: words.map(text => ({ text })) }), extra.video ?? null).lastInsertRowid);
   add(['when the group chat cant pick', 'feedme picks']);
   add(['3am and the fridge is empty', 'feedme does it']);
@@ -121,7 +122,7 @@ test('the evidence: what the team finished, then what it posted, with the views'
 
   // Once something is posted, only the posted pieces count, with their best views.
   const posted = add(['Dinner, decided.', 'Sign up and eat'], { video: 'v1' });
-  db.run(`INSERT INTO metric_snapshots (production_id, source, views) VALUES (?, 'tiktok', 1200), (?, 'tiktok', 5400)`, posted, posted);
+  db.run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views) VALUES (1, ?, 'tiktok', 1200), (1, ?, 'tiktok', 5400)`, posted, posted);
   p = tc.precedents();
   assert.deepEqual([p.basis, p.pieces.length, p.pieces[0].views], ['posted', 1, 5400]);
   assert.deepEqual(check([{ text: 'dinner, decided', role: 'hook' }], { branding: 'branded' }).hints.map(h => h.issues[0]),

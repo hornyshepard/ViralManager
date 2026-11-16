@@ -1,4 +1,5 @@
 // Brands: accounts from the Radar, the label mix, profiles and comparisons, account studies, and anatomy v2.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -30,7 +31,7 @@ const lab = (o, version = anatomy.VERSION) => JSON.stringify({ format_name: 'f',
 function save({ handle, platform = 'tiktok', signal = 'save', labels = {}, version, outlier = null }) {
   const url = platform === 'tiktok' ? `https://www.tiktok.com/@${handle}` : `https://www.instagram.com/${handle}/`;
   const pack = outlier == null ? null : JSON.stringify({ duration: 9, creator: { outlier, median_views: 1000, sample: 30 }, stats: { views: outlier * 1000, upload_date: '20250101' }, sheets: { stamps: [], timeline: [] } });
-  return Number(run(`INSERT INTO radar_items (url, platform, signal, author_name, author_url, analysis, analysis_status, pack) VALUES (?, ?, ?, ?, ?, ?, 'done', ?)`,
+  return Number(run(`INSERT INTO radar_items (brand_id, url, platform, signal, author_name, author_url, analysis, analysis_status, pack) VALUES (1, ?, ?, ?, ?, ?, ?, 'done', ?)`,
     `${url}/video/${Math.random().toString().slice(2, 12)}`, platform, signal, handle, url, lab(labels, version), pack).lastInsertRowid);
 }
 
@@ -91,7 +92,7 @@ test('a profile cites only the account\'s own videos; a comparison only the acco
     assert.match(prompt, /4x creator median/, 'the profile may use the numbers (the labels were given without them)');
 
     save({ handle: 'fristinederland', labels: { hook_type: 'proof', offer: 'giveaway' }, outlier: 9 });
-    run(`INSERT INTO brand_profiles (key, status, profile) VALUES ('tiktok:fristinederland', 'done', ?)`, JSON.stringify({ summary: 'f', how_they_win: [], playbook: [] }));
+    run(`INSERT INTO brand_profiles (brand_id, key, status, profile) VALUES (1, 'tiktok:fristinederland', 'done', ?)`, JSON.stringify({ summary: 'f', how_they_win: [], playbook: [] }));
     assert.throws(() => brands.startComparison(['tiktok:nsrail']), /2 to 4/);
     answers.push({ shared: [{ pattern: 'deadpan', accounts: ['tiktok:nsrail', 'tiktok:elsewhere'] }], divergences: [], unique: [{ account: 'tiktok:fristinederland', move: 'giveaways' }], take: [{ move: 'apologise deadpan', from: ['tiktok:nsrail'], why_for_feedme: 'w' }] });
     const id = brands.startComparison(['tiktok:nsrail', 'tiktok:fristinederland']);

@@ -69,7 +69,7 @@
 
   // the opening logo: once, on the welcome (/hub), right after sign-in
   const hello = /(?:^|;\s*)vetto_hello=1/.test(document.cookie);
-  if (hello && location.pathname === '/hub') {
+  if (hello && (window.vettoHere ? window.vettoHere() : location.pathname) === '/hub') {
     document.cookie = 'vetto_hello=; Path=/; Max-Age=0; SameSite=Lax';
     if (A.still()) return;
     const box = document.createElement('div');

@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './config.js';
 import { one, all, tx } from './db.js';
+import { B } from './brand-context.js';
 import * as precedents from './precedents.js';
 
 export const KIND = 'method_test';
@@ -149,7 +150,7 @@ export function seed({ dryRun = false } = {}) {
     for (const t of r.tests) {
       const description = describe(t);
       if (dryRun) {
-        const row = one('SELECT description FROM precedents WHERE kind = ? AND value = ?', KIND, t.key);
+        const row = one('SELECT description FROM precedents WHERE brand_id = ? AND kind = ? AND value = ?', B(), KIND, t.key);
         out[!row ? 'added' : row.description === description ? 'kept' : 'changed'].push(t.key);
         continue;
       }
@@ -203,9 +204,9 @@ export function recordResult({ test, tried = '', pieces = '', result = '', cost 
 // test no longer in TESTS.md (kept, with their results).
 export function list() {
   const r = read();
-  const heads = all('SELECT * FROM precedents WHERE kind = ? ORDER BY id', KIND);
+  const heads = all('SELECT * FROM precedents WHERE brand_id = ? AND kind = ? ORDER BY id', B(), KIND);
   const ev = heads.length ? all(`SELECT e.*, u.name AS by_name FROM precedent_evidence e LEFT JOIN users u ON u.id = e.recorded_by
-    WHERE e.precedent_id IN (${heads.map(() => '?').join(', ')}) ORDER BY e.id DESC`, ...heads.map(h => h.id)) : [];
+    WHERE e.brand_id = ? AND e.precedent_id IN (${heads.map(() => '?').join(', ')}) ORDER BY e.id DESC`, B(), ...heads.map(h => h.id)) : [];
   const shape = h => {
     const strength = h?.strength || 'open';
     return { precedentId: h?.id ?? null, seeded: Boolean(h), strength, state: STATES[strength] || strength, setAt: h?.set_at || null,

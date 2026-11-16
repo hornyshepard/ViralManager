@@ -12,14 +12,14 @@ import argparse, base64, hashlib, io, json, os, re, secrets, shutil, subprocess,
 from PIL import Image
 
 ROOT = "/Users/dumitrubabara/Downloads/ViralManager"
-PERSONA_DIR = f"{ROOT}/creative/persona"
+PERSONA_DIR = f"{ROOT}/system/characters/frank-mey"  # the approved sheet (system/characters/frank-mey/character.json, sources)
 MODELS = {"replace": "pruna/p-video-replace", "animate": "pruna/p-video-animate"}
 RATE = {"720p": 0.03, "1080p": 0.06}
 
 PERSONAS = {
     "pink-buzzcut-man": {
         # Face close-up, full body from the front (crop of the approved realistic sheet), waist-up in real light.
-        "refs": ["pink-hair-man-real-v1a.jpg", "pink-hair-man-real-front.jpg", "pink-hair-man-real-v1c.jpg"],
+        "refs": ["face.jpg", "full.jpg", "waist.jpg"],
         "who": "the man in the reference images: about 25, normal build, a very short natural dusty-pink buzzcut, a long "
                "prominent nose, light stubble, wearing his pale-blue boxy jacket open over a white T-shirt, washed black "
                "baggy jeans and chunky white sneakers; no sunglasses, no jewellery",

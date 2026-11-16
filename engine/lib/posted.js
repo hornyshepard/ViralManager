@@ -11,6 +11,7 @@
 // TikTok video on an account with no API connection is a post made by hand too: its numbers are typed, not pulled.
 // A TikTok post made outside Vetto comes in the same way, with its numbers, from a stats file (lib/stats-import.js).
 import { db, one, all, run, addColumn, json } from './db.js';
+import { B } from './brand-context.js';
 import * as tiktok from './tiktok.js';
 import * as accounts from './tiktok-accounts.js';
 import * as production from './production.js';
@@ -26,7 +27,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS manual_posts (
 db.exec('CREATE INDEX IF NOT EXISTS manual_posts_production ON manual_posts (production_id)');
 addColumn('manual_posts', 'account_id', 'INTEGER');
 // A linked TikTok video's account: the piece's, else the account of the API connection the post was found on.
-const LINKED_ACCOUNT = `COALESCE(p.account_id, (SELECT s.id FROM social_accounts s WHERE s.tiktok_account_id = p.tiktok_account_id ORDER BY s.id LIMIT 1))`;
+const LINKED_ACCOUNT = `COALESCE(p.account_id, (SELECT s.id FROM social_accounts s WHERE s.tiktok_account_id = p.tiktok_account_id AND s.brand_id = p.brand_id ORDER BY s.id LIMIT 1))`;
 
 export const PLATFORMS = { tiktok: 'TikTok', instagram: 'Instagram' };
 // The numbers a person types from the app, in metric_snapshots with the source "typed:<platform>".
@@ -63,8 +64,8 @@ export async function postOf(text, { follow = followShort } = {}) {
 }
 
 function saveSnapshot(productionId, vid) {
-  run(`INSERT INTO metric_snapshots (production_id, source, views, likes, comments, shares) VALUES (?, 'tiktok', ?, ?, ?, ?)`,
-    productionId, vid.view_count ?? null, vid.like_count ?? null, vid.comment_count ?? null, vid.share_count ?? null);
+  run(`INSERT INTO metric_snapshots (brand_id, production_id, source, views, likes, comments, shares) VALUES (?, ?, 'tiktok', ?, ?, ?, ?)`,
+    B(), productionId, vid.view_count ?? null, vid.like_count ?? null, vid.comment_count ?? null, vid.share_count ?? null);
 }
 
 // Links the post to the production. With accounts connected, the post must be on one of them (the draft's account is
@@ -76,7 +77,7 @@ export async function link(id, text, { follow, accountId = null } = {}) {
   if (!p) throw new Error('This production does not exist.');
   if (p.status !== 'done') throw new Error('Only a finished piece is posted.');
   const post = await postOf(text, { follow });
-  const other = one('SELECT id FROM productions WHERE tiktok_video_id = ? AND id != ?', post.id, p.id);
+  const other = one('SELECT id FROM productions WHERE brand_id = ? AND tiktok_video_id = ? AND id != ?', B(), post.id, p.id);
   if (other) throw new Error(`This post is already linked to production #${other.id}.`);
   let found = { account: null, video: null };
   if (tiktok.account()) {
@@ -84,11 +85,11 @@ export async function link(id, text, { follow, accountId = null } = {}) {
     if (!found.video) throw new Error(`That post is not on a connected TikTok account.${found.errors.length ? ` ${found.errors.join(' · ')}` : ''}`);
   }
   const vid = found.video;
-  if (p.tiktok_video_id && p.tiktok_video_id !== post.id) run(`DELETE FROM metric_snapshots WHERE production_id = ? AND source IN ('tiktok', 'typed:tiktok', ?)`, p.id, IMPORTED);
+  if (p.tiktok_video_id && p.tiktok_video_id !== post.id) run(`DELETE FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source IN ('tiktok', 'typed:tiktok', ?)`, p.id, B(), IMPORTED);
   const onAccount = accountId || social.forApi(found.account?.id)?.id || null;
   run(`UPDATE productions SET tiktok_video_id = ?, tiktok_share_url = ?, tiktok_linked_at = CURRENT_TIMESTAMP,
-       tiktok_account_id = COALESCE(?, tiktok_account_id), account_id = COALESCE(?, account_id) WHERE id = ?`,
-    post.id, vid?.share_url || post.url, found.account?.id || null, onAccount, p.id);
+       tiktok_account_id = COALESCE(?, tiktok_account_id), account_id = COALESCE(?, account_id) WHERE id = ? AND brand_id = ?`,
+    post.id, vid?.share_url || post.url, found.account?.id || null, onAccount, p.id, B());
   if (vid) saveSnapshot(p.id, vid);
   return { id: post.id, measured: Boolean(vid), account: found.account };
 }
@@ -96,7 +97,7 @@ export async function link(id, text, { follow, accountId = null } = {}) {
 // Every linked production, read with its own account, 20 posts per Display API call (its limit). Returns how many got
 // new numbers.
 export async function pullAll() {
-  const rows = all('SELECT id, tiktok_video_id, tiktok_account_id FROM productions WHERE tiktok_video_id IS NOT NULL ORDER BY id');
+  const rows = all('SELECT id, tiktok_video_id, tiktok_account_id FROM productions WHERE brand_id = ? AND tiktok_video_id IS NOT NULL ORDER BY id', B());
   return accounts.pullGrouped(rows, (r, vid) => saveSnapshot(r.id, vid));
 }
 
@@ -114,15 +115,15 @@ export async function pullOne(id) {
 // The last numbers of a production's post on a platform, pulled or typed, with its share rate (shares / views), or null.
 export function latest(id, platform = 'tiktok') {
   const src = sourcesOf(platform);
-  const s = one(`SELECT * FROM metric_snapshots WHERE production_id = ? AND source IN (${src.map(() => '?').join(', ')})
-    ORDER BY taken_at DESC, id DESC LIMIT 1`, Number(id), ...src);
+  const s = one(`SELECT * FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source IN (${src.map(() => '?').join(', ')})
+    ORDER BY taken_at DESC, id DESC LIMIT 1`, Number(id), B(), ...src);
   return s ? { ...s, share_rate: s.views && s.shares !== null ? s.shares / s.views : null } : null;
 }
 // Each number's last known value on a platform (a snapshot may hold only some of them), or null with none at all.
 export function lastKnown(id, platform = 'tiktok') {
   const src = sourcesOf(platform);
-  const rows = all(`SELECT * FROM metric_snapshots WHERE production_id = ? AND source IN (${src.map(() => '?').join(', ')})
-    ORDER BY taken_at DESC, id DESC`, Number(id), ...src);
+  const rows = all(`SELECT * FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source IN (${src.map(() => '?').join(', ')})
+    ORDER BY taken_at DESC, id DESC`, Number(id), B(), ...src);
   if (!rows.length) return null;
   return Object.fromEntries(Object.keys(NUMBERS).map(k => [k, rows.find(r => r[k] !== null && r[k] !== undefined)?.[k] ?? null]));
 }
@@ -142,7 +143,7 @@ export function simulate(id) {
 // The link of a draft posted on the demo account, or null.
 export function demoLink(p) {
   if (!p?.publish_id || tiktok.account()?.mode !== 'demo') return null;
-  const v = one('SELECT id FROM demo_videos WHERE publish_id = ? AND posted = 1', p.publish_id);
+  const v = one('SELECT id FROM demo_videos WHERE publish_id = ? AND brand_id = ? AND posted = 1', p.publish_id, B());
   return v ? `https://www.tiktok.com/@demo/video/${v.id}` : null;
 }
 
@@ -168,9 +169,9 @@ const isVideo = p => Boolean(production.songVideo(p) || production.baseVideo(p))
 // that has waited longest. A piece made outside Vetto (lib/stats-import.js) has no file to post: it never waits here.
 const groupOf = x => (x.route === 'original' ? 3 : x.voucher ? 2 : x.route === 'ai' ? 1 : 0);
 export function toPost() {
-  const rows = all(`SELECT * FROM productions p WHERE p.status = 'done' AND p.tiktok_video_id IS NULL
+  const rows = all(`SELECT * FROM productions p WHERE p.brand_id = ? AND p.status = 'done' AND p.tiktok_video_id IS NULL
     AND COALESCE(p.upload_source, '') != 'outside'
-    AND NOT EXISTS (SELECT 1 FROM manual_posts m WHERE m.production_id = p.id)`);
+    AND NOT EXISTS (SELECT 1 FROM manual_posts m WHERE m.production_id = p.id AND m.brand_id = p.brand_id)`, B());
   return rows.map(p => { const ai = ailabel.isAi(p); return { p, ai, route: routeOf(p, ai), voucher: isVoucher(p), account: social.pieceAccount(p) }; })
     .sort((a, b) => groupOf(a) - groupOf(b) || Number(Boolean(b.p.publish_id)) - Number(Boolean(a.p.publish_id))
       || String(a.p.finished_at || a.p.created_at).localeCompare(String(b.p.finished_at || b.p.created_at)) || a.p.id - b.p.id);
@@ -186,8 +187,8 @@ function numbersOf(body = {}) {
     return [k, n];
   }));
 }
-const saveNumbers = (id, platform, n) => run(`INSERT INTO metric_snapshots (production_id, source, ${Object.keys(NUMBERS).join(', ')})
-  VALUES (?, ?, ${Object.keys(NUMBERS).map(() => '?').join(', ')})`, id, `typed:${platform}`, ...Object.values(n));
+const saveNumbers = (id, platform, n) => run(`INSERT INTO metric_snapshots (brand_id, production_id, source, ${Object.keys(NUMBERS).join(', ')})
+  VALUES (?, ?, ?, ${Object.keys(NUMBERS).map(() => '?').join(', ')})`, B(), id, `typed:${platform}`, ...Object.values(n));
 
 // Numbers typed from the app for a piece's post on `platform`. Returns false when every field was empty.
 export function typeNumbers(id, platform, body = {}) {
@@ -240,14 +241,14 @@ export function markWithoutLink(id, { userId = null, accountId = null } = {}) {
   const p = production.get(id);
   if (!p) throw new Error('This production does not exist.');
   if (p.status !== 'done') throw new Error('it is not finished yet.');
-  if (p.tiktok_video_id || one('SELECT id FROM manual_posts WHERE production_id = ?', p.id)) throw new Error('it is posted already.');
+  if (p.tiktok_video_id || one('SELECT id FROM manual_posts WHERE production_id = ? AND brand_id = ?', p.id, B())) throw new Error('it is posted already.');
   const account = accountId ? social.get(accountId) : social.pieceAccount(p);
   if (account?.archived_at) throw new Error(`it is for ${account.name}, which is archived.`);
   if (!account && social.list().length) throw new Error('it has no account yet: move it to one first.');
   const platform = account?.platform || 'tiktok';
-  run('INSERT INTO manual_posts (production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, NULL, NULL, ?, ?)',
-    p.id, platform, userId, account?.id || null);
-  if (account) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ?', account.id, p.id);
+  run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, ?, NULL, NULL, ?, ?)',
+    B(), p.id, platform, userId, account?.id || null);
+  if (account) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ? AND brand_id = ?', account.id, p.id, B());
   return { account, platform };
 }
 
@@ -255,7 +256,7 @@ export function markWithoutLink(id, { userId = null, accountId = null } = {}) {
 // API, the post is linked like any other (link(): its numbers are pulled from then on) and the row kept by hand goes.
 // Returns { measured, account, note, productionId }.
 export async function addLink(postId, text, { follow } = {}) {
-  const m = one('SELECT * FROM manual_posts WHERE id = ?', Number(postId));
+  const m = one('SELECT * FROM manual_posts WHERE id = ? AND brand_id = ?', Number(postId), B());
   if (!m) throw new Error('That post was removed.');
   const p = production.get(m.production_id);
   if (!p) throw new Error('This production does not exist.');
@@ -264,31 +265,31 @@ export async function addLink(postId, text, { follow } = {}) {
   const { account, note } = social.forPost({ chosen: m.account_id, url: where, platform });
   if (pulled(p, platform, account)) {
     const r = await link(p.id, typed, { follow, accountId: account?.id });
-    run('DELETE FROM manual_posts WHERE id = ?', m.id);
+    run('DELETE FROM manual_posts WHERE id = ? AND brand_id = ?', m.id, B());
     return { measured: r.measured, account, note, productionId: p.id };
   }
-  const other = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND id != ?', platform, post.id, m.id);
+  const other = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND id != ? AND brand_id = ?', platform, post.id, m.id, B());
   if (other) throw new Error(`This post is already linked to production #${other.production_id}.`);
-  run('UPDATE manual_posts SET post_id = ?, url = ?, account_id = COALESCE(?, account_id) WHERE id = ?', post.id, post.url, account?.id || null, m.id);
+  run('UPDATE manual_posts SET post_id = ?, url = ?, account_id = COALESCE(?, account_id) WHERE id = ? AND brand_id = ?', post.id, post.url, account?.id || null, m.id, B());
   return { measured: false, account, note, productionId: p.id };
 }
 function keep(p, platform, postId, url, userId, accountId = null) {
-  const other = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND production_id != ?', platform, postId, p.id);
+  const other = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND production_id != ? AND brand_id = ?', platform, postId, p.id, B());
   if (other) throw new Error(`This post is already linked to production #${other.production_id}.`);
-  if (one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND post_id = ?', p.id, platform, postId)) return;
-  run('INSERT INTO manual_posts (production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, ?, ?, ?, ?)', p.id, platform, postId, url, userId, accountId);
+  if (one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND post_id = ? AND brand_id = ?', p.id, platform, postId, B())) return;
+  run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)', B(), p.id, platform, postId, url, userId, accountId);
   // The piece keeps the account it was made for; a piece with none takes the account of its first post.
-  if (accountId) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ?', accountId, p.id);
+  if (accountId) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ? AND brand_id = ?', accountId, p.id, B());
 }
 
 // A post marked by mistake: gone, with its typed (or imported) numbers. The piece is back in the queue, unless it was
 // made outside Vetto (it has no file to post).
 export function unmark(postId) {
-  const m = one('SELECT * FROM manual_posts WHERE id = ?', Number(postId));
+  const m = one('SELECT * FROM manual_posts WHERE id = ? AND brand_id = ?', Number(postId), B());
   if (!m) return null;
-  run('DELETE FROM manual_posts WHERE id = ?', m.id);
-  if (!one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ?', m.production_id, m.platform)) {
-    run('DELETE FROM metric_snapshots WHERE production_id = ? AND source IN (?, ?)', m.production_id, `typed:${m.platform}`, `import:${m.platform}`);
+  run('DELETE FROM manual_posts WHERE id = ? AND brand_id = ?', m.id, B());
+  if (!one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND brand_id = ?', m.production_id, m.platform, B())) {
+    run('DELETE FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source IN (?, ?)', m.production_id, B(), `typed:${m.platform}`, `import:${m.platform}`);
   }
   return m;
 }
@@ -299,22 +300,22 @@ export function recent({ days = 7 } = {}) {
   const since = `-${Number(days) || 7} days`;
   const linked = all(`SELECT p.id AS production_id, p.title, 'tiktok' AS platform, p.tiktok_share_url AS url, p.tiktok_video_id AS post_id,
     p.tiktok_linked_at AS posted_at, NULL AS manual_id, ${LINKED_ACCOUNT} AS account_id
-    FROM productions p WHERE p.tiktok_video_id IS NOT NULL AND p.tiktok_linked_at >= datetime('now', ?)`, since);
+    FROM productions p WHERE p.brand_id = ? AND p.tiktok_video_id IS NOT NULL AND p.tiktok_linked_at >= datetime('now', ?)`, B(), since);
   const made = all(`SELECT m.production_id, p.title, m.platform, m.url, m.post_id, m.posted_at, m.id AS manual_id, m.account_id
-    FROM manual_posts m JOIN productions p ON p.id = m.production_id WHERE m.posted_at >= datetime('now', ?)`, since);
+    FROM manual_posts m JOIN productions p ON p.id = m.production_id AND p.brand_id = m.brand_id WHERE p.brand_id = ? AND m.posted_at >= datetime('now', ?)`, B(), since);
   return [...linked, ...made].sort((a, b) => String(b.posted_at).localeCompare(String(a.posted_at)))
     .map(x => ({ ...x, numbers: latest(x.production_id, x.platform) }));
 }
 // How many posts were linked or marked today, on the laptop's calendar.
 export const postedToday = () => one(`SELECT
-  (SELECT COUNT(*) FROM productions WHERE tiktok_video_id IS NOT NULL AND date(tiktok_linked_at, 'localtime') = date('now', 'localtime'))
-  + (SELECT COUNT(*) FROM manual_posts WHERE date(posted_at, 'localtime') = date('now', 'localtime')) AS n`).n;
+  (SELECT COUNT(*) FROM productions WHERE brand_id = ? AND tiktok_video_id IS NOT NULL AND date(tiktok_linked_at, 'localtime') = date('now', 'localtime'))
+  + (SELECT COUNT(*) FROM manual_posts WHERE brand_id = ? AND date(posted_at, 'localtime') = date('now', 'localtime')) AS n`, B(), B()).n;
 // The same, per account: a Map from the account's id (null: no account) to today's posts.
 export function postedTodayBy() {
   const rows = all(`SELECT account_id, COUNT(*) AS n FROM (
       SELECT ${LINKED_ACCOUNT} AS account_id FROM productions p
-        WHERE p.tiktok_video_id IS NOT NULL AND date(p.tiktok_linked_at, 'localtime') = date('now', 'localtime')
-      UNION ALL SELECT account_id FROM manual_posts WHERE date(posted_at, 'localtime') = date('now', 'localtime'))
-    GROUP BY account_id`);
+        WHERE p.brand_id = ? AND p.tiktok_video_id IS NOT NULL AND date(p.tiktok_linked_at, 'localtime') = date('now', 'localtime')
+      UNION ALL SELECT account_id FROM manual_posts WHERE brand_id = ? AND date(posted_at, 'localtime') = date('now', 'localtime'))
+    GROUP BY account_id`, B(), B());
   return new Map(rows.map(r => [r.account_id, r.n]));
 }

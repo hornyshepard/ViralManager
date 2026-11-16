@@ -3,9 +3,10 @@
 // then makes a new rulebook version, as db.snapshotBrand does. It takes a backup first.
 //
 // Run from the engine folder:
-//   node scripts/brand-apply.js --db <file> --approve 4,11,25 [--from <proposal.json|.md>] [--by Dumitru] [--dry-run] [--force]
+//   node scripts/brand-apply.js --db <file> --brand feedme --approve 4,11,25 [--from <proposal.json|.md>] [--by Dumitru] [--dry-run] [--force]
 //
 // --db       the database to change. Required, so the live one (data/engine.db) is never changed by accident.
+// --brand    the brand's slug, whose rulebook it changes. Required.
 // --approve  the row ids Dumitru approved, or "all". They get status "ok". The other proposed rows get "to confirm".
 //            A row that is already "ok" or "fixed" changes only when it is approved, and it keeps its status.
 // --from     the proposal file. Default: ../system/BRAND-BRAIN-PROPOSAL.json.
@@ -16,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { brandIdOf } from './brand-arg.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_FROM = path.resolve(HERE, '../../system/BRAND-BRAIN-PROPOSAL.json');
@@ -48,14 +50,14 @@ export function loadProposals(file) {
 }
 
 // What would change, row by row. Nothing is written here.
-export function plan(conn, proposals, { approve = [], force = false } = {}) {
+export function plan(conn, proposals, { approve = [], force = false, brand } = {}) {
   const all = approve.includes('all');
   const ids = new Set(proposals.map(p => p.id));
   const unknown = all ? [] : approve.filter(a => !ids.has(Number(a)));
   if (unknown.length) throw new Error(`Not in the proposal: ${unknown.join(', ')}. Nothing was changed.`);
   const approved = new Set(all ? [...ids] : approve.map(Number));
   return proposals.map(p => {
-    const row = conn.prepare('SELECT * FROM brand_rules WHERE id = ?').get(p.id);
+    const row = conn.prepare('SELECT * FROM brand_rules WHERE id = ? AND brand_id = ?').get(p.id, brand);
     if (!row) return { id: p.id, section: p.section, skip: 'no such row' };
     if (row.section !== p.section && !force) return { id: p.id, section: p.section, skip: `the section is now "${row.section}"` };
     const ok = approved.has(p.id), locked = LOCKED.includes(row.status);
@@ -70,9 +72,9 @@ export function plan(conn, proposals, { approve = [], force = false } = {}) {
 }
 
 // The same rows and order as db.snapshotBrand, so the version history reads the same.
-export function snapshot(conn, userId = null) {
-  const rules = conn.prepare('SELECT section, rule, yes_example, no_example, status FROM brand_rules ORDER BY position').all();
-  return Number(conn.prepare('INSERT INTO brand_versions (snapshot, created_by) VALUES (?, ?)').run(JSON.stringify(rules), userId).lastInsertRowid);
+export function snapshot(conn, brand, userId = null) {
+  const rules = conn.prepare('SELECT section, rule, yes_example, no_example, status FROM brand_rules WHERE brand_id = ? ORDER BY position').all(brand);
+  return Number(conn.prepare('INSERT INTO brand_versions (brand_id, snapshot, created_by) VALUES (?, ?, ?)').run(brand, JSON.stringify(rules), userId).lastInsertRowid);
 }
 
 export function backup(conn, dbFile, now = new Date()) {
@@ -84,12 +86,13 @@ export function backup(conn, dbFile, now = new Date()) {
   return file;
 }
 
-export function apply(dbFile, proposals, { approve = [], by = null, dryRun = false, force = false } = {}) {
+export function apply(dbFile, proposals, { brand, approve = [], by = null, dryRun = false, force = false } = {}) {
   if (!fs.existsSync(dbFile)) throw new Error(`No database at ${dbFile}.`);
   const conn = new DatabaseSync(dbFile);
   try {
     if (!conn.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'brand_rules'`).get()) throw new Error(`${dbFile} has no rulebook.`);
-    const steps = plan(conn, proposals, { approve, force });
+    const brandId = brandIdOf(conn, brand);
+    const steps = plan(conn, proposals, { approve, force, brand: brandId });
     const userId = by ? conn.prepare('SELECT id FROM users WHERE name = ?').get(by)?.id : null;
     if (by && !userId) throw new Error(`No user called "${by}".`);
     const todo = steps.filter(s => !s.skip);
@@ -97,9 +100,9 @@ export function apply(dbFile, proposals, { approve = [], by = null, dryRun = fal
     const file = backup(conn, dbFile);
     conn.exec('BEGIN');
     try {
-      const update = conn.prepare('UPDATE brand_rules SET rule = ?, yes_example = ?, no_example = ?, status = ? WHERE id = ?');
-      for (const s of todo) update.run(s.rule, s.yes, s.no, s.status, s.id);
-      const version = snapshot(conn, userId);
+      const update = conn.prepare('UPDATE brand_rules SET rule = ?, yes_example = ?, no_example = ?, status = ? WHERE id = ? AND brand_id = ?');
+      for (const s of todo) update.run(s.rule, s.yes, s.no, s.status, s.id, brandId);
+      const version = snapshot(conn, brandId, userId);
       conn.exec('COMMIT');
       return { steps, version, backup: file };
     } catch (e) {
@@ -117,7 +120,7 @@ function args(argv) {
     const a = argv[i];
     if (a === '--dry-run') out.dryRun = true;
     else if (a === '--force') out.force = true;
-    else if (['--db', '--from', '--by', '--approve'].includes(a)) {
+    else if (['--db', '--brand', '--from', '--by', '--approve'].includes(a)) {
       const v = argv[++i];
       if (v === undefined || v.startsWith('--')) throw new Error(`${a} needs a value.`);
       if (a === '--approve') out.approve.push(...v.split(',').map(s => s.trim()).filter(Boolean));
@@ -131,7 +134,7 @@ function args(argv) {
 async function main() {
   const o = args(process.argv.slice(2));
   const from = o.from ? path.resolve(o.from) : DEFAULT_FROM;
-  const res = apply(path.resolve(o.db), loadProposals(from), { approve: o.approve, by: o.by, dryRun: o.dryRun, force: o.force });
+  const res = apply(path.resolve(o.db), loadProposals(from), { brand: o.brand, approve: o.approve, by: o.by, dryRun: o.dryRun, force: o.force });
   for (const s of res.steps) {
     console.log(s.skip ? `#${s.id} ${s.section}: skipped, ${s.skip}.`
       : `#${s.id} ${s.section}: ${s.from} → ${s.status}${s.textChanged ? ', new text' : ''}, examples filled.`);

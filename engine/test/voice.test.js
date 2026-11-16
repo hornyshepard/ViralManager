@@ -2,6 +2,7 @@
 // mapping of Hypit's Voice Design request to inworld/tts-2 (production/hypit/packages/provider-cloudflare/src/speech.js).
 // Claude runs in demo mode and Hypit is a fake runner that hands back small files made here with ffmpeg: no network,
 // no paid call. The voice stays behind ENGINE_VOICE, which these tests turn on and off.
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -87,8 +88,8 @@ const until = async (fn, ms = 8000) => { const t0 = Date.now(); while (!fn()) { 
 const LINES = [{ start: 0.4, end: 2.5, text: 'You asked the group chat.' }, { start: 4, end: 7, text: 'Big mistake.' }];
 const script = async () => ({ ...await claude.writeScript({ concept: { hook: 'The group chat never decides.\nFeedMe does.' }, brand: '', duration: 10, mascot: false }),
   title: 'Voice check', voice: LINES });
-const draft = sc => Number(run(`INSERT INTO productions (kind, status, script_status, mascot, duration, script, estimate_usd, outputs)
-  VALUES ('generate', 'draft', 'done', 0, ?, ?, ?, '[]')`, sc.duration, JSON.stringify(sc), production.estimate(sc).usd).lastInsertRowid);
+const draft = sc => Number(run(`INSERT INTO productions (brand_id, kind, status, script_status, mascot, duration, script, estimate_usd, outputs)
+  VALUES (1, 'generate', 'draft', 'done', 0, ?, ?, ?, '[]')`, sc.duration, JSON.stringify(sc), production.estimate(sc).usd).lastInsertRowid);
 
 test('the Provider answers Hypit\'s Voice Design request with inworld/tts-2, in a preset voice only', () => {
   const req = (desc, text, waiting = false) => ({ constraints: { ports: { voiceDescription: [desc], ...(text === undefined ? {} : { text: [text] }) } },

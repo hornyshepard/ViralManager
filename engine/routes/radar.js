@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { config, modes } from '../lib/config.js';
 import { one, all, run, tx, json, TERRITORIES, MECHANISMS } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, options, statusPill, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
 import { detect, isRadarUrl, instagramEmbed, parseCount } from '../lib/platforms.js';
@@ -56,12 +57,12 @@ function addItem({ url, territory, mechanism, why, signal }, userId) {
   const found = String(url || '').trim().split(/\s+/).find(isRadarUrl);
   if (!found) throw new Error('That link is not a TikTok video or an Instagram post.');
   const where = detect(found);
-  const dup = one('SELECT id, status FROM radar_items WHERE url = ?', where.url);
+  const dup = one('SELECT id, status FROM radar_items WHERE url = ? AND brand_id = ?', where.url, B());
   // Saved again after it was archived: the team wants it, so it comes back.
   if (dup) return { id: dup.id, duplicate: true, restored: shelf.restore(dup.id).length > 0, platform: where.platform };
   // auto_remix: once the analysis is done, the save gets its 3 remixes by itself (lib/remix.js auto, with its guards).
-  const r = run(`INSERT INTO radar_items (url, platform, video_id, territory, mechanism, why, signal, saved_by, auto_remix) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-    where.url, where.platform, where.platform === 'instagram' ? where.id : null,
+  const r = run(`INSERT INTO radar_items (brand_id, url, platform, video_id, territory, mechanism, why, signal, saved_by, auto_remix) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    B(), where.url, where.platform, where.platform === 'instagram' ? where.id : null,
     TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
     String(why || '').slice(0, 500), signal === 'like' ? 'like' : 'save', userId);
   const id = Number(r.lastInsertRowid);
@@ -151,10 +152,10 @@ radar.get('/radar', requireUser, (req, res) => {
   const shelved = req.query.archived === '1';
   if (shelved) return res.send(page(req, 'Archived saves', archivedView(req)));
   const items = t
-    ? all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE territory = ? AND r.signal != 'study' AND r.${shelf.NOT_ARCHIVED} ORDER BY r.id DESC`, t)
-    : all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE r.signal != 'study' AND r.${shelf.NOT_ARCHIVED} ORDER BY r.id DESC LIMIT 200`);
+    ? all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE r.brand_id = ? AND territory = ? AND r.signal != 'study' AND r.${shelf.NOT_ARCHIVED} ORDER BY r.id DESC`, B(), t)
+    : all(`SELECT r.*, u.name AS saver FROM radar_items r LEFT JOIN users u ON u.id = r.saved_by WHERE r.brand_id = ? AND r.signal != 'study' AND r.${shelf.NOT_ARCHIVED} ORDER BY r.id DESC LIMIT 200`, B());
   const pending = items.some(i => i.analysis_status === 'pending');
-  const counts = all(`SELECT territory, COUNT(*) n FROM radar_items WHERE territory IS NOT NULL AND ${shelf.NOT_ARCHIVED} GROUP BY territory ORDER BY n DESC`);
+  const counts = all(`SELECT territory, COUNT(*) n FROM radar_items WHERE brand_id = ? AND territory IS NOT NULL AND ${shelf.NOT_ARCHIVED} GROUP BY territory ORDER BY n DESC`, B());
   const nArchived = shelf.archivedCount();
   res.send(page(req, 'Radar', html`
     ${flash(req)}
@@ -273,10 +274,10 @@ radar.get('/radar/shortcut', requireUser, (req, res) => {
 
 // ---------------------------------------------------------------- tensions (before /radar/:id)
 radar.get('/radar/tensions', requireUser, (req, res) => {
-  const last = one('SELECT * FROM tension_runs ORDER BY id DESC LIMIT 1');
+  const last = one('SELECT * FROM tension_runs WHERE brand_id = ? ORDER BY id DESC LIMIT 1', B());
   // While a new grouping runs (or if it failed), the last finished one stays on screen.
-  const shown = last?.status === 'done' ? last : one(`SELECT * FROM tension_runs WHERE status = 'done' ORDER BY id DESC LIMIT 1`);
-  const list = shown ? all('SELECT * FROM tensions WHERE run_id = ? ORDER BY strength DESC', shown.id) : [];
+  const shown = last?.status === 'done' ? last : one(`SELECT * FROM tension_runs WHERE brand_id = ? AND status = 'done' ORDER BY id DESC LIMIT 1`, B());
+  const list = shown ? all('SELECT * FROM tensions WHERE run_id = ? AND brand_id = ? ORDER BY strength DESC', shown.id, B()) : [];
   const admin = req.user.role === 'admin';
   res.send(page(req, 'Tensions', html`
     ${flash(req)}
@@ -296,7 +297,7 @@ radar.get('/radar/tensions', requireUser, (req, res) => {
 });
 
 radar.post('/radar/tensions', requireUser, (req, res) => {
-  const r = run('INSERT INTO tension_runs (status) VALUES (?)', 'pending');
+  const r = run('INSERT INTO tension_runs (brand_id, status) VALUES (?, ?)', B(), 'pending');
   jobs.spawn(jobs.tensions(Number(r.lastInsertRowid)));
   res.redirect('/radar/tensions');
 });
@@ -502,7 +503,7 @@ function uploadsView(a, i) {
   </section>`;
 }
 
-const productionsBusy = id => Boolean(one(`SELECT id FROM productions WHERE radar_item_id = ? AND (script_status = 'pending' OR status IN ('running', 'writing')) LIMIT 1`, id));
+const productionsBusy = id => Boolean(one(`SELECT id FROM productions WHERE radar_item_id = ? AND brand_id = ? AND (script_status = 'pending' OR status IN ('running', 'writing')) LIMIT 1`, id, B()));
 const current = a => Boolean(a && a.format_name !== undefined);
 
 function analysisView(a, mode, i) {
@@ -608,15 +609,15 @@ radar.post('/radar/:id/upload', requireUser, upload.single('video'), (req, res) 
   const id = Number(req.params.id);
   const drop = () => { if (req.file) fs.rmSync(req.file.path, { force: true }); };
   const back = msg => { drop(); res.redirect(`/radar/${id}?err=${encodeURIComponent(msg)}`); };
-  const i = one('SELECT * FROM radar_items WHERE id = ?', id);
+  const i = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   if (!i) { drop(); return res.status(404).send(notFound(req)); }
   if (!req.file?.mimetype?.startsWith('video/')) return back('Choose a video file: a screen recording of the post (MP4 or MOV).');
   if (i.analysis_status === 'pending') return back('An analysis is already running. Try again when it is done.');
   if (!toolStatus().local) return back('ffmpeg is not installed on the laptop, so recordings cannot be measured.');
   if (i.recording) fs.rmSync(i.recording, { force: true });
   const stats = Object.fromEntries(['views', 'likes', 'comments', 'shares'].map(k => [k, parseCount(req.body[k])]));
-  run(`UPDATE radar_items SET recording = ?, manual_stats = ?, analysis_status = 'pending', analysis_stage = 'queued', analysis_error = NULL WHERE id = ?`,
-    req.file.path, JSON.stringify(stats), id);
+  run(`UPDATE radar_items SET recording = ?, manual_stats = ?, analysis_status = 'pending', analysis_stage = 'queued', analysis_error = NULL WHERE id = ? AND brand_id = ?`,
+    req.file.path, JSON.stringify(stats), id, B());
   jobs.spawn(jobs.analyzeRadar(id));
   res.redirect(`/radar/${id}?ok=${encodeURIComponent('Recording received. Measuring it now.')}`);
 });
@@ -624,7 +625,7 @@ radar.post('/radar/:id/upload', requireUser, upload.single('video'), (req, res) 
 // One frame of a save, for Lens's blocks (lib/radar-focus.js): same origin, so the fan can draw it.
 radar.get('/radar/:id/cover', requireUser, async (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
-  const i = one('SELECT * FROM radar_items WHERE id = ?', Number(req.params.id));
+  const i = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   const file = i && await focus.coverFile(i);
   if (!file) return res.status(404).end();
   res.sendFile(path.basename(file), { root: path.dirname(file), maxAge: '1d' }, err => { if (err && !res.headersSent) res.status(404).end(); });
@@ -639,7 +640,7 @@ radar.get('/radar/:id/media/:file', requireUser, (req, res) => {
 
 radar.get('/radar/:id', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
-  const i = one('SELECT * FROM radar_items WHERE id = ?', Number(req.params.id));
+  const i = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!i) return res.status(404).send(notFound(req));
   const a = json(i.analysis, null);
   res.send(page(req, 'Radar', html`
@@ -697,10 +698,10 @@ radar.post('/radar/:id', requireUser, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const { territory, mechanism, why, status } = req.body;
   // An archived save stays archived when its note is edited: Restore brings it back.
-  const was = one('SELECT status FROM radar_items WHERE id = ?', Number(req.params.id));
-  run('UPDATE radar_items SET territory = ?, mechanism = ?, why = ?, status = ? WHERE id = ?',
+  const was = one('SELECT status FROM radar_items WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
+  run('UPDATE radar_items SET territory = ?, mechanism = ?, why = ?, status = ? WHERE id = ? AND brand_id = ?',
     TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
-    String(why || '').slice(0, 500), shelf.isArchived(was) ? shelf.ARCHIVED : RADAR_STATUSES.includes(status) ? status : 'new', Number(req.params.id));
+    String(why || '').slice(0, 500), shelf.isArchived(was) ? shelf.ARCHIVED : RADAR_STATUSES.includes(status) ? status : 'new', Number(req.params.id), B());
   res.redirect(`/radar/${req.params.id}?ok=Saved`);
 });
 
@@ -709,7 +710,7 @@ radar.post('/radar/:id', requireUser, (req, res, next) => {
 radar.post('/radar/:id/archive', requireUser, (req, res) => {
   const id = Number(req.params.id);
   const done = shelf.archive(id, req.user.id).length > 0;
-  const i = done ? one('SELECT * FROM radar_items WHERE id = ?', id) : null;
+  const i = done ? one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', id, B()) : null;
   const why = i ? taste.record({ kind: 'radar_save', refId: id, userId: req.user.id, what: titleOf(i) }) : null;
   res.redirect(done ? askWhy(`/radar?ok=${encodeURIComponent(`#${id} is archived. It waits under Archived, where Restore brings it back.`)}`, why)
     : `/radar/${id}?err=${encodeURIComponent('That save is archived already, or it does not exist.')}`);
@@ -727,10 +728,10 @@ radar.post('/radar/:id/restore', requireUser, (req, res) => {
 // Delete a save (test data, a wrong link). If another save is the same video, it inherits the frames.
 radar.post('/radar/:id/delete', requireUser, (req, res) => {
   const id = Number(req.params.id);
-  const i = one('SELECT * FROM radar_items WHERE id = ?', id);
+  const i = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   if (!i) return res.redirect('/radar');
   if (req.user.role !== 'admin' && i.saved_by !== req.user.id) return res.status(403).send('Only Dumitru or the person who saved it can delete it.');
-  const dups = all('SELECT id, pack FROM radar_items WHERE duplicate_of = ? ORDER BY id', id);
+  const dups = all('SELECT id, pack FROM radar_items WHERE duplicate_of = ? AND brand_id = ? ORDER BY id', id, B());
   const dir = path.join(PACK_DIR, String(id));
   tx(() => {
     if (dups.length) {
@@ -739,12 +740,12 @@ radar.post('/radar/:id/delete', requireUser, (req, res) => {
       for (const d of dups) {
         const p = json(d.pack, null);
         if (p) p.from_item = d.id === heir.id ? undefined : heir.id;
-        run('UPDATE radar_items SET duplicate_of = ?, pack = ? WHERE id = ?', d.id === heir.id ? null : heir.id, p ? JSON.stringify(p) : null, d.id);
+        run('UPDATE radar_items SET duplicate_of = ?, pack = ? WHERE id = ? AND brand_id = ?', d.id === heir.id ? null : heir.id, p ? JSON.stringify(p) : null, d.id, B());
       }
     } else fs.rmSync(dir, { recursive: true, force: true });
-    run('DELETE FROM adapt_messages WHERE radar_item_id = ?', id);
+    run('DELETE FROM adapt_messages WHERE radar_item_id = ? AND brand_id = ?', id, B());
     material.removeFor(id);
-    run('DELETE FROM radar_items WHERE id = ?', id);
+    run('DELETE FROM radar_items WHERE id = ? AND brand_id = ?', id, B());
   });
   clean.remove(clean.radarKey(id));
   res.redirect('/radar?ok=Deleted');
@@ -872,7 +873,7 @@ radar.post('/radar/:id/adaptations/:n/more-feedme/undo', requireUser, (req, res)
 });
 
 radar.post('/radar/:id/analyze', requireUser, (req, res) => {
-  const changed = run(`UPDATE radar_items SET analysis_status = 'pending', analysis_stage = 'queued' WHERE id = ? AND analysis_status != 'pending'`, Number(req.params.id)).changes;
+  const changed = run(`UPDATE radar_items SET analysis_status = 'pending', analysis_stage = 'queued' WHERE id = ? AND brand_id = ? AND analysis_status != 'pending'`, Number(req.params.id), B()).changes;
   if (changed) jobs.spawn(jobs.analyzeRadar(Number(req.params.id)));
   res.redirect(`/radar/${req.params.id}`);
 });

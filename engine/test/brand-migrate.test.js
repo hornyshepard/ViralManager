@@ -54,15 +54,19 @@ test('a fresh database: every table classified, brand_id on every brand table, F
   const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all().map(r => r.name);
   assert.deepEqual(tables.filter(t => !brand.CLASS_OF[t]), [], 'every table in the database has a class');
   const c = mig.check(db);
-  assert.equal(c.tables, brand.SCOPED_TABLES.length);
+  // the log of Claude calls may hold the machine's own rows, with no brand: it is not counted (lib/brand.js)
+  assert.equal(c.tables, brand.SCOPED_TABLES.length - brand.NULLABLE_BRAND_TABLES.length);
   assert.deepEqual({ nulls: c.nulls, noColumn: c.noColumn, missing: c.missing }, { nulls: 0, noColumn: [], missing: [] });
   assert.deepEqual(mig.pending(db), []);
   assert.deepEqual({ ...db.prepare('SELECT id, slug, name FROM brands').get() }, { id: 1, slug: 'feedme', name: 'FeedMe' });
   const members = db.prepare('SELECT u.name, m.role, m.api_token = u.api_token AS same FROM memberships m JOIN users u ON u.id = m.user_id ORDER BY u.id').all().map(r => ({ ...r }));
   assert.deepEqual(members.slice(0, 2), [{ name: 'Dumitru', role: 'owner', same: 1 }, { name: 'Alina', role: 'editor', same: 1 }]);
-  // The transitional trigger: a row made by today's code, which names no brand, is FeedMe's.
-  const id = Number(db.prepare(`INSERT INTO radar_items (url) VALUES ('https://www.tiktok.com/@a/video/1')`).run().lastInsertRowid);
-  assert.equal(db.prepare('SELECT brand_id FROM radar_items WHERE id = ?').get(id).brand_id, 1);
+  // A row that names no brand is refused (PR1f), on insert and on update; one that names it goes in.
+  assert.throws(() => db.prepare(`INSERT INTO radar_items (url) VALUES ('https://www.tiktok.com/@a/video/1')`).run(), /radar_items: a row needs its brand/);
+  const id = Number(db.prepare(`INSERT INTO radar_items (brand_id, url) VALUES (1, 'https://www.tiktok.com/@a/video/1')`).run().lastInsertRowid);
+  assert.throws(() => db.prepare('UPDATE radar_items SET brand_id = NULL WHERE id = ?').run(id), /radar_items: a row keeps its brand/);
+  // The log of Claude calls takes a row of the machine's own work, with no brand.
+  assert.equal(db.prepare(`INSERT INTO generations (task, model) VALUES ('machine', 'm')`).run().changes, 1);
   assert.equal(mig.migrateBrands(db, { backupDir: path.join(dir, 'fresh-backups'), log: quiet }).ran, false, 'a second start does nothing');
   assert.ok(!fs.existsSync(path.join(dir, 'fresh-backups')), 'and makes no backup');
 });
@@ -105,7 +109,7 @@ test('a database shaped like 3 Nov 2026: same rows and ids, brand_id everywhere,
   assert.equal(r.ran, true);
   assert.ok(r.backup && fs.existsSync(r.backup) && /engine-before-brands-/.test(r.backup), 'a backup first');
   assert.equal(new DatabaseSync(r.backup).prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'brands'`).get().n, 0, 'the backup is the database before');
-  assert.ok(lines.some(l => /63 brand tables, 0 rows without a brand/.test(l)), lines.join('\n'));
+  assert.ok(lines.some(l => /62 brand tables, 0 rows without a brand/.test(l)), lines.join('\n'));
 
   const after = mig.rowCounts(old);
   for (const t of Object.keys(before)) assert.equal(after[t], before[t], `rows of ${t}`);
@@ -120,11 +124,14 @@ test('a database shaped like 3 Nov 2026: same rows and ids, brand_id everywhere,
   assert.deepEqual(ids('radar_items'), [11, 12]);
 
   const c = mig.check(old);
-  assert.deepEqual({ tables: c.tables, nulls: c.nulls, noColumn: c.noColumn }, { tables: 63, nulls: 0, noColumn: [] });
+  assert.deepEqual({ tables: c.tables, nulls: c.nulls, noColumn: c.noColumn }, { tables: 62, nulls: 0, noColumn: [] });
   // a table made after 3 Nov is not in this database: it gets its brand_id when the engine makes it, at start
   for (const t of brand.SCOPED_TABLES.filter(t => old.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(t))) {
     assert.ok(old.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?`).get(mig.indexName(t)), `index on ${t}`);
-    assert.ok(old.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?`).get(mig.triggerName(t)), `trigger on ${t}`);
+    assert.equal(Boolean(old.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?`).get(mig.triggerName(t))),
+      !brand.NULLABLE_BRAND_TABLES.includes(t), `the refusing trigger on ${t}`);
+    assert.ok(!old.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?`).get(mig.oldTriggerName(t)), `no transitional trigger on ${t}`);
+    assert.ok(old.prepare(`PRAGMA table_info(${t})`).all().every(col => col.name !== 'brand_id' || col.dflt_value === null), `no default brand on ${t}`);
   }
   assert.ok(old.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'precedents_kind'`).get(), 'an index of a rebuilt table is made again');
   assert.equal(old.prepare('SELECT COUNT(*) AS n FROM productions WHERE brand_id = 1').get().n, 1);
@@ -146,23 +153,24 @@ test('a database shaped like 3 Nov 2026: same rows and ids, brand_id everywhere,
   // The keys are per brand now: a second brand may reuse FeedMe's names, days and picks, one brand may not repeat them.
   old.exec(`INSERT INTO brands (id, slug, name) VALUES (2, 'other', 'Other')`);
   const n = (sql, ...p) => Number(old.prepare(sql).run(...p).changes);
-  assert.equal(n(`INSERT OR IGNORE INTO board_angles (name) VALUES ('fun')`), 0, 'same brand, same name (any case): ignored');
+  assert.equal(n(`INSERT OR IGNORE INTO board_angles (name, brand_id) VALUES ('fun', 1)`), 0, 'same brand, same name (any case): ignored');
   assert.equal(n(`INSERT INTO board_angles (name, brand_id) VALUES ('Fun', 2)`), 1);
   assert.equal(n(`INSERT INTO board_tactics (level, name, brand_id) VALUES ('TOFU', 'Green screen', 2)`), 1);
   assert.equal(n(`INSERT INTO precedents (kind, value, source, brand_id) VALUES ('hook', 'POV', 'team', 2)`), 1);
-  assert.throws(() => old.prepare(`INSERT INTO precedents (kind, value, source) VALUES ('hook', 'POV', 'team')`).run(), /UNIQUE/);
+  assert.throws(() => old.prepare(`INSERT INTO precedents (kind, value, source, brand_id) VALUES ('hook', 'POV', 'team', 1)`).run(), /UNIQUE/);
   assert.equal(n(`INSERT INTO daily_downloads (day, downloads, brand_id) VALUES ('2026-10-31', 3, 2)`), 1);
   assert.equal(n(`INSERT INTO board_picks (user_id, tab, brand_id) VALUES (1, 'x', 2)`), 1);
   assert.equal(n(`INSERT INTO social_account_picks (user_id, pick, brand_id) VALUES (2, 'none', 2)`), 1);
   assert.equal(n(`INSERT INTO brand_profiles (key, status, brand_id) VALUES ('acct:a', 'pending', 2)`), 1);
-  // Today's code names no brand: its upserts land on FeedMe's row, as before.
-  old.prepare(`INSERT INTO daily_downloads (day, downloads) VALUES ('2026-10-31', 60) ON CONFLICT(brand_id, day) DO UPDATE SET downloads = excluded.downloads`).run();
+  // An upsert names its brand, and lands on that brand's row.
+  old.prepare(`INSERT INTO daily_downloads (day, downloads, brand_id) VALUES ('2026-10-31', 60, 1) ON CONFLICT(brand_id, day) DO UPDATE SET downloads = excluded.downloads`).run();
   assert.deepEqual(old.prepare(`SELECT brand_id, downloads FROM daily_downloads WHERE day = '2026-10-31' ORDER BY brand_id`).all().map(x => ({ ...x })),
     [{ brand_id: 1, downloads: 60 }, { brand_id: 2, downloads: 3 }]);
-  old.prepare(`INSERT INTO board_picks (user_id, tab, who) VALUES (1, 'ideas', 'all') ON CONFLICT (user_id, brand_id) DO UPDATE SET tab = excluded.tab`).run();
+  old.prepare(`INSERT INTO board_picks (user_id, tab, who, brand_id) VALUES (1, 'ideas', 'all', 1) ON CONFLICT (user_id, brand_id) DO UPDATE SET tab = excluded.tab`).run();
   assert.equal(old.prepare('SELECT tab FROM board_picks WHERE user_id = 1 AND brand_id = 1').get().tab, 'ideas');
-  const rid = Number(old.prepare(`INSERT INTO radar_items (url) VALUES ('https://c')`).run().lastInsertRowid);
-  assert.equal(old.prepare('SELECT brand_id FROM radar_items WHERE id = ?').get(rid).brand_id, 1, 'the trigger fills the brand');
+  // No default brand any more, where a rebuild had one (NOT NULL DEFAULT 1) or a trigger filled it.
+  assert.throws(() => old.prepare(`INSERT INTO daily_downloads (day, downloads) VALUES ('2026-11-01', 5)`).run(), /NOT NULL|a row needs its brand/);
+  assert.throws(() => old.prepare(`INSERT INTO radar_items (url) VALUES ('https://c')`).run(), /radar_items: a row needs its brand/);
 
   // A second start: nothing to do, no backup, nothing changed; a person added later is not made a FeedMe member here.
   old.prepare(`INSERT INTO users (id, name, role, api_token) VALUES (9, 'Guest', 'editor', 'tok-g')`).run();
@@ -180,7 +188,7 @@ test('a table that does not look as expected stops the rebuild before anything c
   const r = mig.REBUILDS.find(x => x.table === 'daily_downloads');
   assert.throws(() => mig.rebuiltSql('CREATE TABLE daily_downloads (id INTEGER PRIMARY KEY, day TEXT UNIQUE)', r, 'x'), /does not look as expected/);
   assert.match(mig.rebuiltSql('CREATE TABLE daily_downloads (day TEXT PRIMARY KEY, downloads INTEGER, brand_id INTEGER REFERENCES brands(id))', r, 'x'),
-    /^CREATE TABLE "x" \(day TEXT NOT NULL, downloads INTEGER, brand_id INTEGER NOT NULL DEFAULT 1 REFERENCES brands\(id\), PRIMARY KEY \(brand_id, day\)\)$/);
+    /^CREATE TABLE "x" \(day TEXT NOT NULL, downloads INTEGER, brand_id INTEGER NOT NULL REFERENCES brands\(id\), PRIMARY KEY \(brand_id, day\)\)$/);
 });
 
 test('a failed rebuild is rolled back: the table keeps its rows and its old key', () => {

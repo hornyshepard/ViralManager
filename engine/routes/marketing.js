@@ -10,6 +10,7 @@ import { html, raw, page, pageHead, flash, working, localTime, errorText, option
 import { requireUser } from '../lib/auth.js';
 import { modes } from '../lib/config.js';
 import { all } from '../lib/db.js';
+import { B } from '../lib/brand-context.js';
 import { limit } from '../lib/ratelimit.js';
 import { spawn } from '../lib/jobs.js';
 import * as store from '../lib/store-page.js';
@@ -189,7 +190,7 @@ function matrix(m) {
   ${r.note ? html`<p class="small muted">${r.note}</p>` : ''}`;
 }
 marketingRouter.get('/studio/hooks', requireUser, (req, res) => {
-  const list = hooks.list(), accounts = all('SELECT id, name FROM social_accounts WHERE archived_at IS NULL ORDER BY position IS NULL, position, id');
+  const list = hooks.list(), accounts = all('SELECT id, name FROM social_accounts WHERE brand_id = ? AND archived_at IS NULL ORDER BY position IS NULL, position, id', B());
   const pending = list.some(m => m.status === 'pending');
   res.send(page(req, 'Hooks', html`
     ${flash(req)}

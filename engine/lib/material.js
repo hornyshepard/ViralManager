@@ -15,6 +15,7 @@ import { UPLOAD_DIR } from './config.js';
 import { bin, photoPostId } from './videopack.js';
 import * as clean from './clean.js';
 import { db, one, all, run, json } from './db.js';
+import { B } from './brand-context.js';
 import { probe, pictureFor } from './production.js';
 import { MATERIAL, oneCopy } from './claude.js';
 import * as song from './song.js';
@@ -95,18 +96,18 @@ const hasAlpha = file => new Promise(resolve => execFile(bin('ffprobe') || 'ffpr
 
 // Stored with the message they came with, numbered after the save's earlier files. Called inside the message's transaction.
 export function attach(itemId, messageId, userId, rows) {
-  const last = one('SELECT COALESCE(MAX(n), 0) AS n FROM adapt_files WHERE radar_item_id = ?', itemId).n;
-  rows.forEach((r, k) => run(`INSERT INTO adapt_files (radar_item_id, message_id, n, kind, file, name, mime, meta, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    itemId, messageId, last + k + 1, r.kind, r.file, r.name, r.mime, JSON.stringify(r.meta), userId));
+  const last = one('SELECT COALESCE(MAX(n), 0) AS n FROM adapt_files WHERE radar_item_id = ? AND brand_id = ?', itemId, B()).n;
+  rows.forEach((r, k) => run(`INSERT INTO adapt_files (brand_id, radar_item_id, message_id, n, kind, file, name, mime, meta, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    B(), itemId, messageId, last + k + 1, r.kind, r.file, r.name, r.mime, JSON.stringify(r.meta), userId));
 }
 
-export const forItem = itemId => all('SELECT * FROM adapt_files WHERE radar_item_id = ? ORDER BY n', itemId).map(f => ({ ...f, ref: ref(f.n), meta: json(f.meta, {}) }));
-export const fileOf = (itemId, name) => one('SELECT * FROM adapt_files WHERE radar_item_id = ? AND file = ?', itemId, path.basename(String(name)));
+export const forItem = itemId => all('SELECT * FROM adapt_files WHERE radar_item_id = ? AND brand_id = ? ORDER BY n', itemId, B()).map(f => ({ ...f, ref: ref(f.n), meta: json(f.meta, {}) }));
+export const fileOf = (itemId, name) => one('SELECT * FROM adapt_files WHERE radar_item_id = ? AND brand_id = ? AND file = ?', itemId, B(), path.basename(String(name)));
 
 // Deleting a save removes its material.
 export function removeFor(itemId) {
-  for (const f of all('SELECT file FROM adapt_files WHERE radar_item_id = ?', itemId)) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f.file)), { force: true });
-  run('DELETE FROM adapt_files WHERE radar_item_id = ?', itemId);
+  for (const f of all('SELECT file FROM adapt_files WHERE radar_item_id = ? AND brand_id = ?', itemId, B())) fs.rmSync(path.join(UPLOAD_DIR, path.basename(f.file)), { force: true });
+  run('DELETE FROM adapt_files WHERE radar_item_id = ? AND brand_id = ?', itemId, B());
 }
 
 // One line per file, as Claude and the pages name it: "M2 · video · 4.2 s, with sound · 1080×1920 · lunch.mov".
