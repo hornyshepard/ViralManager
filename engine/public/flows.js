@@ -1,7 +1,7 @@
 // Vetto light, one space (routes/flows.js, lib/flows.js; 13 Nov 2026 prototype, after Mercury OS). Two views of one flow:
 // - Flow (every screen): the steps as modules in a row, the one in focus clear, the rest in fog; a "+" between two adds
 //   a step; the Locus at the bottom takes plain commands (pick 2, yes, add boost, start).
-// - Overview (a laptop; a pinch out on the row): the whole space from above, its steps as cards in Vetto's three stages
+// - Overview (a laptop; a pinch out on the row): the whole plan from above, its steps as cards in Vetto's three stages
 //   (Analysis, Production, Scaling), with its rules; a card opens its step, dragging one moves it, "+" adds one.
 // The graph keeps the model of ngx-vflow and React Flow (external/, nothing copied): steps and lines from one step's
 // output to the next one's input, never into a start and never in a loop.
@@ -21,7 +21,7 @@
     timer = setTimeout(() => fetch(`/flows/api/read?ask=${encodeURIComponent(q)}`, { credentials: 'same-origin' }).then(r => r.json()).then(j => {
       if (!j.ok || q === last) return;
       last = q;
-      read.innerHTML = `<p class="fl-meta">Vetto will make a space with ${j.steps.length} steps · it stops ${j.picks} times for your pick${j.usd ? ` · about ${j.usd} USD, only after your yes` : ''}</p>
+      read.innerHTML = `<p class="fl-meta">Vetto will make a plan with ${j.steps.length} steps · it stops ${j.picks} times for your pick${j.usd ? ` · about ${j.usd} USD, only after your yes` : ''}</p>
         <ol class="fl-read-steps">${j.steps.map((s, i) => `<li data-space="${esc(s.space)}"><i class="fl-dot" data-space="${esc(s.space)}"></i>${esc(s.label)}</li>`).join('')}</ol>`;
       read.classList.remove('in'); void read.offsetWidth; read.classList.add('in');
     }).catch(() => {}), 250);
@@ -85,7 +85,7 @@
         <button type="button" class="fl-where" id="fl-where" hidden></button>
       </div>
     </div>
-    <nav class="fl-path" id="fl-path" aria-label="Where this space stands"><span class="fl-path-line" aria-hidden="true"><i></i></span><span class="fl-path-dots"></span></nav>
+    <nav class="fl-path" id="fl-path" aria-label="Where this plan stands"><span class="fl-path-line" aria-hidden="true"><i></i></span><span class="fl-path-dots"></span></nav>
     <div class="fl-body" id="fl-body"></div>`;
   const body = host.querySelector('#fl-body');
   const statusEl = host.querySelector('#fl-status');
@@ -103,7 +103,7 @@
   host.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
   host.querySelector('#fl-start').addEventListener('click', () => act('/start', graph()).then(() => status('Running')));
   host.querySelector('#fl-reset').addEventListener('click', () => act('/reset'));
-  host.querySelector('#fl-email').addEventListener('change', e => call('/rules', { email: e.target.checked }).then(j => { D = j; status(e.target.checked ? 'Vetto emails you when a step waits' : 'No email from this space'); }).catch(err => status(err.message, true)));
+  host.querySelector('#fl-email').addEventListener('change', e => call('/rules', { email: e.target.checked }).then(j => { D = j; status(e.target.checked ? 'Vetto emails you when a step waits' : 'No email from this plan'); }).catch(err => status(err.message, true)));
 
   // ---------------------------------------------------------------- order and layout
   // Running order: starts first, then each step after all its parents (ties by their place, y then x).
@@ -192,7 +192,7 @@
   const SPACE = k => K(k).space || 'hub';
   const focusDefault = () => (ordered().find(n => n.state === 'waiting' || n.state === 'cost') || ordered().find(n => n.state === 'idle') || ordered().at(-1))?.id;
   function insertAfter(afterId, kind) {
-    if (D.flow.nodes.length >= D.nodesMax) return status(`A space holds at most ${D.nodesMax} steps.`, true);
+    if (D.flow.nodes.length >= D.nodesMax) return status(`A plan holds at most ${D.nodesMax} steps.`, true);
     const at = node(afterId);
     const n = { id: newId('n'), kind, x: at ? at.x : 0, y: at ? at.y + ROW / 2 : 0, state: 'idle', out: null, note: '' };
     D.flow.nodes.push(n);
@@ -399,7 +399,7 @@
     if (n?.state === 'waiting') (n.out?.items || []).slice(0, 4).forEach((it, i) => out.push([`pick ${i + 1}`, it.title]));
     if (n?.state === 'cost') out.push(['yes', `spend about ${n.out.usd} USD`], ['no', 'stop here']);
     if (D.flow.status === 'draft' && D.flow.nodes.length) out.push(['start', 'run the steps']);
-    out.push(['add ', 'a step after this one'], [S.view === 'flow' ? 'overview' : 'flow', S.view === 'flow' ? 'the whole space from above' : 'the steps in a row']);
+    out.push(['add ', 'a step after this one'], [S.view === 'flow' ? 'overview' : 'flow', S.view === 'flow' ? 'the whole plan from above' : 'the steps in a row']);
     if (D.flow.status !== 'draft') out.push(['reset', 'back to the start']);
     return out;
   }
@@ -441,7 +441,7 @@
     if (e.key === 'Escape' && document.activeElement === say) say.blur();
   });
 
-  // ---------------------------------------------------------------- the overview (Mercury's pinch: the whole space from above)
+  // ---------------------------------------------------------------- the overview (Mercury's pinch: the whole plan from above)
   // Every step as a small card, in the three stages of Vetto (Analysis, Production, Scaling), in running order, next to
   // the space's rules and the spaces that work on it. A card opens its step in the row; dragging a card moves the step
   // (before it runs); "+ Add a step" in a stage adds one there. Between the row and the overview each module morphs into
@@ -495,13 +495,13 @@
               : `<button type="button" class="fl-ov-plus" data-lane-open="${key}">+ Add a step</button>`}</li>
           </ol></section>`;
       }).join('')}</div>
-      <aside class="fl-ov-side" aria-label="This space">
+      <aside class="fl-ov-side" aria-label="This plan">
         <section><h3>You asked</h3><p>${esc(D.flow.ask || 'Built by hand, step by step.')}</p></section>
         <section><h3>Where it stands</h3><p class="fl-ov-fig">${done}<span> of ${steps.length} steps done</span></p></section>
         <section><h3>Money</h3><p>${est ? `≈ ${est.toFixed(2)} USD asked so far · ${spent.toFixed(2)} USD with a yes` : 'Nothing paid asked yet. Every paid step waits for your yes.'}</p></section>
         <section><h3>Who works on it</h3><p class="fl-ov-who">${used.map(x => `<span data-space="${x}"><i class="fl-dot" data-space="${x}"></i>${SPACE_NAME[x]}</span>`).join('')}</p></section>
-        <section><h3>Rules</h3><p>${D.flow.rules?.email === false ? 'No email from this space.' : 'Vetto emails you when a step waits for you.'} Nothing is posted or paid without a yes.</p></section>
-        ${movable() ? '<p class="fl-meta">Drag a card to move its step. Steps move until the space starts.</p>' : ''}
+        <section><h3>Rules</h3><p>${D.flow.rules?.email === false ? 'No email from this plan.' : 'Vetto emails you when a step waits for you.'} Nothing is posted or paid without a yes.</p></section>
+        ${movable() ? '<p class="fl-meta">Drag a card to move its step. Steps move until the plan starts.</p>' : ''}
       </aside></div>`;
     body.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => switchView('flow', b.dataset.open)));
     body.querySelectorAll('[data-lane-open]').forEach(b => b.addEventListener('click', () => { S.addLane = b.dataset.laneOpen; render(); }));

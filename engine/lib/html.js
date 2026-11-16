@@ -26,7 +26,7 @@ const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
 
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
 const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/toast.js', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'fx/compare.js', 'app.js', 'vetto-fx.js',
-  'onboarding.css', 'onboarding.js', 'tour.css', 'fx/tour.js'].map(f => path.join(ROOT, 'public', f));
+  'onboarding.css', 'onboarding.js', 'tour.css', 'fx/tour.js', 'clar.css'].map(f => path.join(ROOT, 'public', f));
 export const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
@@ -180,7 +180,7 @@ const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Inst
 // Paid ads (routes/paid.js) is an option the team turns on: its line here is the way in, on or off.
 // The sprint tests left this menu in stage 3: Sprints and Learnings are Signal's tabs, Drops Stage's (gates open from a sprint).
 // The account icon (Dumitru, 2 Nov: "in dreapta sus trebuie sa fie o iconita"): Account, Settings, Log out.
-const ACCOUNT_LINKS = [['/account', 'Password'], ['/radar/shortcut', 'iOS Shortcut']];
+const ACCOUNT_LINKS = [['/atlas', 'Map of the brand (Atlas)'], ['/account', 'Password'], ['/radar/shortcut', 'iOS Shortcut']];
 const SETTINGS_LINKS = admin => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/help', 'Glossary'],
   ...(admin ? [['/design', 'Design system'], ['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
 // The space a page lights in the menu: its space in lib/spaces.js. The hub lights only on its own pages (Now and the
@@ -306,11 +306,38 @@ export const spaceBaseHead = ({ space, line = '', fact = '' }) => html`<section 
   <div class="r16-head-l"><span class="r16-label">vetto · ${SPACE_NAMES[space]}</span><h1 class="r16-title" data-alive="title">${SPACE_NAMES[space]}</h1></div>
   ${line || fact ? html`<p class="r16-line">${line ? html`<b>${line}</b>` : ''}${line && fact ? html`<br>` : ''}${fact}</p>` : ''}</section>`;
 
+// The clear map (16 Nov 2026 proposal, vetto-clar): the menu names what you do, the space's own name sits small under
+// it. Start is the way in (one line: what do you want to make?); Understand holds Lens and Core; Atlas is in the account.
+const VERBS = [
+  ['start', 'Start', '/light', ['hub', 'atlas'], ''],
+  ['understand', 'Understand', '/lens', ['lens', 'core'], 'Lens · Core'],
+  ['make', 'Make', '/studio', ['studio'], 'Studio'],
+  ['measure', 'Measure', '/signal', ['signal'], 'Signal'],
+  ['grow', 'Grow', '/stage', ['stage'], 'Stage'],
+];
+const verbOf = space => VERBS.find(v => v[3].includes(space)) || VERBS[0];
+// The row under the menu: the tabs of where you are. Start has two (the line and today's overview); Understand first
+// says which half you are in (the audience or the brand), then that space's tabs.
+function clarRow(f, path) {
+  const v = verbOf(f.space);
+  const tabLink = ([href, label], on) => html`<a href="${href}" ${on ? raw(`class="on" aria-current="${path === href ? 'page' : 'true'}"`) : ''}>${label}</a>`;
+  if (v[0] === 'start') {
+    const list = [['/light', 'What to make'], ['/', 'Today']];
+    const on = path === '/' ? '/' : f.space === 'hub' && !path.startsWith('/flows') && path !== '/light' ? '' : '/light';
+    return html`<nav class="clar-row" aria-label="Start">${list.map(t => tabLink(t, t[0] === on))}</nav>`;
+  }
+  const halves = v[0] === 'understand' ? html`<span class="clar-half">${[['lens', 'Audience'], ['core', 'Brand']].map(([k, label]) => html`<a href="${spaceBase(k)}" ${k === f.space ? raw('class="on" aria-current="true"') : ''}>${label}</a>`)}</span>` : '';
+  return html`<nav class="clar-row" aria-label="${SPACE_NAMES[f.space]} tabs">${halves}${spaceTabs(f.space).map(t => tabLink(t, f.tab && f.tab[0] === t[0]))}</nav>`;
+}
+
 function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
   const admin = user?.role === 'admin';
   const customize = CUSTOMIZABLE.has(f.type);
   const here = href => (path === href ? raw('aria-current="page"') : '');
-  return html`<header class="header r16-top" id="header"><div class="topbar">
+  const verb = verbOf(f.space)[0];
+  return html`<header class="header r16-top clar-top" id="header"><div class="topbar">
+    <a class="lockup clar-lockup" href="/light">vetto</a>
+    <nav class="clar-verbs" aria-label="Main">${VERBS.map(([k, label, href, , sub]) => html`<a href="${href}" data-verb="${k}" ${k === verb ? raw('class="on" aria-current="true"') : ''}><b>${label}</b>${sub ? html`<small>${sub}</small>` : ''}</a>`)}</nav>
     <details class="r16-switch"><summary class="r16-mono" aria-label="Switch space. You are in ${SPACE_NAMES[f.space]}" title="Switch space"><img src="${spaceDrawing(f.space)}" alt="" width="34" height="34"></summary>
       <div class="r16-sw" role="dialog" aria-label="Spaces"><b>Where do you want to work?</b><nav>${SPACE_ORDER.map(k => html`<a href="${spaceBase(k)}" data-space="${k}" class="${k}${k === f.space ? ' here' : ''}" ${k === f.space ? raw('aria-current="true"') : ''}>
         <img src="${spaceDrawing(k)}" alt="" width="40" height="40"><span><b>vetto<em>${SPACE_NAMES[k]}</em></b><small>${k === 'hub' ? 'Everything in one place.' : SPACE_Q[k]}</small>${k === f.space ? html`<i>You are here</i>` : ''}</span></a>`)}</nav></div></details>
@@ -327,7 +354,7 @@ function frameBar(f, user, { banner = [], path = '', brand = null } = {}) {
           <p class="menu-h">Vetto</p><a href="/?tour=1" data-tour-start>Take the tour</a>
           <form method="post" action="/logout"><button class="link">Log out</button></form>
           <form method="post" action="/logout/everywhere"><button class="link" title="Ends your sessions in every browser and on every device">Log out everywhere</button></form></div></details>
-    </div></div></header>`;
+    </div></div>${clarRow(f, path)}</header>`;
 }
 // The brand switcher (D6): only for a person who can open more than one brand. Each brand opens on its own Hub.
 function brandSwitch(user, brand) {
@@ -508,6 +535,7 @@ ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscri
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300;400&display=swap">
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">
 <link rel="stylesheet" href="/static/style.css?v=${ASSET_V}">
+<link rel="stylesheet" href="/static/clar.css?v=${ASSET_V}">
 ${auth ? raw(`<link rel="stylesheet" href="/static/signin.css?v=${ASSET_V}">
 <script src="/static/fx/signin.js?v=${ASSET_V}" defer></script>`) : ''}
 ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css?v=${ASSET_V}">`) : ''}

@@ -26,7 +26,7 @@ const bar = here => html`<header class="fl-bar">
     <a href="/light#fl-tl-h" ${here === 'home' ? raw('aria-current="page"') : ''}>Spaces</a>
     <a class="button quiet" href="/" title="The full Vetto, as it is today">Advanced</a>
   </nav></header>`;
-const lightPage = (req, title, body, { script = false } = {}) => page(req, title, html`${assets(script)}<div class="fl-shell">${bar(req.path === '/light' ? 'home' : '')}<main id="main" tabindex="-1">${body}</main></div>`, { start: true });
+const lightPage = (req, title, body, { script = false } = {}) => page(req, title, html`${assets(script)}<div class="fl-shell fl-in-app">${body}</div>`);
 
 const statusChip = s => { const [label, tone] = STATUS[s] || STATUS.draft; return html`<span class="fl-chip ${tone}">${label}</span>`; };
 const msg = req => (req.query.err ? html`<p class="fl-flash bad" role="alert">${String(req.query.err)}</p>` : '');
@@ -59,7 +59,7 @@ flowsRouter.get('/light', requireUser, (req, res) => {
   const list = flows.list();
   const days = [];
   for (const f of list) { const d = dayOf(f.updated_at); (days.at(-1)?.[0] === d ? days.at(-1)[1] : days[days.push([d, []]) - 1][1]).push(f); }
-  res.send(lightPage(req, 'Vetto light', html`
+  res.send(lightPage(req, 'Start', html`
     <section class="fl-home">
       <h1>What do you want to make?</h1>
       <form method="post" action="/flows/chat" class="fl-locus" id="fl-locus" role="search">
@@ -74,10 +74,10 @@ flowsRouter.get('/light', requireUser, (req, res) => {
       <nav class="fl-blueprints" aria-label="Start from">
         ${BLUEPRINTS.map(([ask, label]) => html`<form method="post" action="/flows/chat"><input type="hidden" name="ask" value="${ask}"><button class="fl-bp"><small>${label}</small>${ask}</button></form>`)}
       </nav>
-      <form method="post" action="/flows/new" class="fl-scratch"><button class="quiet">Or start from scratch: an empty space, your own steps</button></form>
+      <form method="post" action="/flows/new" class="fl-scratch"><button class="quiet">Or start from scratch: an empty plan, your own steps</button></form>
     </section>
     <section class="fl-timeline" aria-labelledby="fl-tl-h">
-      <h2 id="fl-tl-h">Your spaces</h2>
+      <h2 id="fl-tl-h">Your plans</h2>
       ${days.length ? days.map(([d, fs]) => html`<h3>${d}</h3><ul>${fs.map(f => html`<li><a href="/flows/${f.id}" class="fl-space-row">
           <b style="--vt: fl-space-${f.id}">${f.name}</b>${strip(f)}<span class="fl-meta">${whereLine(f)}</span>${statusChip(f.status)}</a></li>`)}</ul>`)
       : html`<p class="fl-meta">Nothing yet. Say what you want above, or pick a start.</p>`}

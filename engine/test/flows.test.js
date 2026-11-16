@@ -1,5 +1,6 @@
 // Vetto light (13 Nov 2026 prototype): a flow made from chat or from scratch (lib/flows.js), checked on save, run step by
 // step, stopping for a pick (with an email) and for money (with a yes); and its pages (routes/flows.js).
+import './as-feedme.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -47,8 +48,8 @@ test('a saved graph is checked: unknown steps, loops, joins into a start and rep
 });
 
 test('a flow runs to the first pick, emails, goes on after the pick, stops for money, and a no skips the rest', () => {
-  run(`INSERT INTO tension_runs (id) VALUES (1)`);
-  run(`INSERT INTO tensions (run_id, label, summary, strength) VALUES (1, 'Nobody can decide what to eat', 'The group chat goes quiet', 9)`);
+  run(`INSERT INTO tension_runs (id, brand_id) VALUES (1, 1)`);
+  run(`INSERT INTO tensions (brand_id, run_id, label, summary, strength) VALUES (1, 1, 'Nobody can decide what to eat', 'The group chat goes quiet', 9)`);
   const f = flows.create({ ask: '2 TikToks about deciding what to eat', origin: 'chat', userId: 2 });
   assert.equal(f.nodes[0].kind, 'start_chat');
   assert.equal(f.edges.length, f.nodes.length - 1, 'a chain');
@@ -96,8 +97,9 @@ test('the light pages: the three ways in, a flow from chat, from scratch, and th
   assert.match(home, /What do you want to make\?/);
   assert.match(home, /id="fl-locus"/, 'the Locus');
   assert.match(home, /action="\/flows\/new"/, 'from scratch');
-  assert.match(home, /href="\/"[^>]*>Advanced</, 'Advanced, in the bar');
-  assert.match(home, /Your spaces/, 'the Timeline');
+  assert.match(home, /class="clar-verbs"/, 'the app\'s menu: Start lives inside the app, not beside it');
+  assert.match(home, /href="\/"[^>]*>Today</, 'today\'s overview, one tab away');
+  assert.match(home, /Your plans/, 'the Timeline');
 
   const read = await (await get('/flows/api/read?ask=2%20carousels%20and%20boost%20it')).json();
   assert.equal(read.ok, true);

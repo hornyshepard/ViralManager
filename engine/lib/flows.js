@@ -14,6 +14,7 @@
 // stops at its cost and, after the yes, points to the place in the deep app where the piece is made today.
 import { db, one, all, run, json, addColumn } from './db.js';
 import { send } from './mail.js';
+import { B } from './brand-context.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS flows (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, ask TEXT NOT NULL DEFAULT '', origin TEXT NOT NULL DEFAULT 'scratch',
@@ -118,8 +119,8 @@ export function nameFor(ask) {
 
 // ---------------------------------------------------------------- reading and writing
 const out = f => f && { ...f, nodes: json(f.nodes, []), edges: json(f.edges, []), rules: { ...RULE_DEFAULTS, ...json(f.rules, {}) } };
-export const get = id => out(one('SELECT * FROM flows WHERE id = ? AND deleted_at IS NULL', Number(id)));
-export const list = () => all('SELECT * FROM flows WHERE deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 50').map(out);
+export const get = id => out(one('SELECT * FROM flows WHERE id = ? AND brand_id = ? AND deleted_at IS NULL', Number(id), B()));
+export const list = () => all('SELECT * FROM flows WHERE brand_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 50', B()).map(out);
 
 // What Vetto understood from an ask, before anything is made: the steps it would draw, how many times it would stop
 // for a pick, and what the paid steps would cost. Plain words only, nothing is called.
@@ -135,13 +136,13 @@ export function setRules(id, rules) {
   const f = get(id);
   if (!f) throw new Error('That flow is gone.');
   const next = { ...f.rules, ...(typeof rules?.email === 'boolean' ? { email: rules.email } : {}) };
-  run('UPDATE flows SET rules = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(next), f.id);
+  run('UPDATE flows SET rules = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(next), f.id, B());
   return get(f.id);
 }
 
 export function create({ name, ask = '', origin = 'scratch', userId = null }) {
   const graph = origin === 'chat' ? chain(stepsFor(ask)) : chain(['start_chat']);
-  const r = run('INSERT INTO flows (name, ask, origin, nodes, edges, created_by) VALUES (?, ?, ?, ?, ?, ?)',
+  const r = run('INSERT INTO flows (brand_id, name, ask, origin, nodes, edges, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)', B(),
     String(name || (origin === 'chat' ? nameFor(ask) : 'New flow')).trim().slice(0, NAME_MAX) || 'New flow',
     String(ask).trim().slice(0, ASK_MAX), origin === 'chat' ? 'chat' : 'scratch', JSON.stringify(graph.nodes), JSON.stringify(graph.edges), userId);
   return get(r.lastInsertRowid);
@@ -184,13 +185,13 @@ export function save(id, { name, nodes, edges }) {
   const f = get(id);
   if (!f) throw new Error('That flow is gone.');
   const g = clean(nodes ?? f.nodes, edges ?? f.edges);
-  run(`UPDATE flows SET name = ?, nodes = ?, edges = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-    String(name ?? f.name).trim().slice(0, NAME_MAX) || f.name, JSON.stringify(g.nodes), JSON.stringify(g.edges), f.id);
+  run(`UPDATE flows SET name = ?, nodes = ?, edges = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`,
+    String(name ?? f.name).trim().slice(0, NAME_MAX) || f.name, JSON.stringify(g.nodes), JSON.stringify(g.edges), f.id, B());
   return get(f.id);
 }
 
 export function remove(id) {
-  run('UPDATE flows SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', Number(id));
+  run('UPDATE flows SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', Number(id), B());
 }
 
 // ---------------------------------------------------------------- running
@@ -216,10 +217,10 @@ const optionsFor = (f, id) => upstream(f, id, n => Array.isArray(n.out?.items) &
 // What Vetto already knows, for research. Real rows where they exist; an honest empty list where they do not.
 function research(kind) {
   if (kind === 'research_feelings') {
-    return all(`SELECT label, summary FROM tensions ORDER BY strength DESC, id DESC LIMIT 5`).map(t => ({ title: t.label, why: t.summary || '' }));
+    return all(`SELECT label, summary FROM tensions WHERE brand_id = ? ORDER BY strength DESC, id DESC LIMIT 5`, B()).map(t => ({ title: t.label, why: t.summary || '' }));
   }
   if (kind === 'research_saves') {
-    return all(`SELECT COALESCE(NULLIF(title, ''), url) title, COALESCE(why, mechanism, '') why FROM radar_items ORDER BY id DESC LIMIT 5`)
+    return all(`SELECT COALESCE(NULLIF(title, ''), url) title, COALESCE(why, mechanism, '') why FROM radar_items WHERE brand_id = ? ORDER BY id DESC LIMIT 5`, B())
       .map(r => ({ title: String(r.title).slice(0, 120), why: String(r.why).slice(0, 200) }));
   }
   return [];
@@ -279,7 +280,7 @@ export function advance(id, { userId = null } = {}) {
     }
   }
   const status = f.nodes.every(finished) ? 'done' : f.nodes.some(n => n.state === 'waiting' || n.state === 'cost') ? 'waiting' : 'running';
-  run('UPDATE flows SET nodes = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(f.nodes), status, f.id);
+  run('UPDATE flows SET nodes = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), status, f.id, B());
   if (asked.length) notify(get(f.id), asked, userId);
   return asked;
 }
@@ -301,7 +302,7 @@ export function answer(id, nodeId, { pick = null, own = '', yes = null } = {}, {
     n.out = { ...n.out, approved: true, text: `Yes to about ${n.out.usd} USD. In this prototype nothing is spent: the piece is made in the deep app.` };
     n.state = 'done';
   } else throw new Error('That step does not wait for an answer.');
-  run('UPDATE flows SET nodes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(f.nodes), f.id);
+  run('UPDATE flows SET nodes = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), f.id, B());
   advance(f.id, { userId });
   return get(f.id);
 }
@@ -309,7 +310,7 @@ function stop(f, n, text) {
   n.out = { ...n.out, text };
   n.state = 'done';
   for (const x of downstream(f, n.id)) x.state = 'skipped';
-  run('UPDATE flows SET nodes = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', JSON.stringify(f.nodes), 'done', f.id);
+  run('UPDATE flows SET nodes = ?, status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', JSON.stringify(f.nodes), 'done', f.id, B());
   return get(f.id);
 }
 function downstream(f, id) {
@@ -326,7 +327,7 @@ export function reset(id) {
   const f = get(id);
   if (!f) throw new Error('That flow is gone.');
   for (const n of f.nodes) { n.state = 'idle'; n.out = null; }
-  run(`UPDATE flows SET nodes = ?, status = 'draft', updated_at = CURRENT_TIMESTAMP WHERE id = ?`, JSON.stringify(f.nodes), f.id);
+  run(`UPDATE flows SET nodes = ?, status = 'draft', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, JSON.stringify(f.nodes), f.id, B());
   return get(f.id);
 }
 
