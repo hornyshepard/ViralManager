@@ -50,7 +50,7 @@
     { id: 'lens', space: 'lens', dash: true, target: '[data-id="focus"]', title: 'What the audience already sees', text: 'Posts saved from TikTok and Instagram, read for what they share. In focus is today’s pick: one save to decide. What you mark to adapt, Studio picks up.',
       try: ['Mark it “Adapt it”, or veto it. The message at the bottom has Undo.', { click: '[data-lens-adapt], [data-lens-veto]' }] },
     { id: 'studio', space: 'studio', target: '.r16-tabs', title: 'From a save to a post', text: 'Ideas, batches, productions and what to post today. A batch is the videos one account films in one go: one to pull people in, one to convince them, one to make them act.',
-      try: ['Open Batches.', { click: '.r16-tabs a[href="/batches"]' }] },
+      try: ['Open Batches.', { click: '.r16-tabs a[href$="/batches"]' }] },
     { id: 'signal', space: 'signal', dash: true, target: '[data-id="tonight"]', title: 'Only a measured post can say', text: 'Each evening the team types the day’s numbers here: posts, views and the app’s downloads. The next day Vetto reads them against the goal.',
       try: ['Click into the downloads box. You do not have to type.', { focus: '[data-id="tonight"] input' }] },
     { id: 'stage', space: 'stage', dash: true, target: '[data-id="worked"]', title: 'A bigger stage for what worked', text: 'A campaign starts only from a posted piece the team marks by hand. Vetto never picks a winner on its own, and nothing is published or paid without a yes.',
@@ -61,7 +61,8 @@
   ];
   const idx = (id) => STOPS.findIndex((s) => s.id === id);
   // a dashboard stop needs the space's base page (Overview); elsewhere in the space the tour takes you there
-  const onDash = () => !!$('#r16') && location.pathname === BASE(HERE) && !Q.get('tab');
+  const path = () => (window.vettoHere ? window.vettoHere() : location.pathname);   // without the brand's /b/<slug> (fx/brand-path.js)
+  const onDash = () => !!$('#r16') && path() === BASE(HERE) && !Q.get('tab');
 
   // ---------- state ----------
   let who = null;   // { uid, bid, me, brand, offer } from the server
@@ -71,7 +72,7 @@
   const tell = (patch) => fetch('/onboarding/tour', { method: 'PUT', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(patch) }).catch(() => {});
 
   // to another space with the frame's own switch (the switcher's link plays it); the plain address when it is not there
-  const travel = (k) => { hide(); const a = $(`.r16-sw a[data-space="${k}"]`); if (a && k !== HERE) a.click(); else location.href = BASE(k); };
+  const travel = (k) => { hide(); const a = $(`.r16-sw a[data-space="${k}"]`); if (a && k !== HERE) a.click(); else location.href = window.vettoPath ? window.vettoPath(BASE(k)) : BASE(k); };
 
   // ---------- the overlay: a veil with a hole, a ring on the lit part, the card ----------
   let root, veil, ring, card;
