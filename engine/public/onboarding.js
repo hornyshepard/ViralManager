@@ -54,7 +54,8 @@
   const signedAs = () => `<form class="onb-foot onb-who" method="post" action="/logout">${DATA.email ? `Signed in as <b>${esc(DATA.email)}</b>. ` : ''}Not you? <button class="onb-quiet"><span>Log out</span></button></form>`;
   // a quiet rail of the steps: "Your account · 2 of 3"; the brand part has five
   const rail = (step) => { const kind = DATA.kind, i = ORDER.indexOf(step), n = ORDER.length, t = kind === 'account' ? 'Your account' : 'Your brand';
-    return `<div class="onb-rail" aria-label="${t}, step ${i + 1} of ${n}"><span class="onb-eyebrow">${t} · ${i + 1} of ${n}</span><span class="onb-dots" aria-hidden="true">${Array.from({ length: n }, (_, j) => `<i class="${j < i ? 'done' : j === i ? 'now' : ''}"></i>`).join('')}</span></div>`; };
+    // only the dashes show (his ask, 17 Nov 2026); the words stay for screen readers
+    return `<div class="onb-rail"><span class="sr-only">${t}, step ${i + 1} of ${n}</span><span class="onb-dots" aria-hidden="true">${Array.from({ length: n }, (_, j) => `<i class="${j < i ? 'done' : j === i ? 'now' : ''}"></i>`).join('')}</span></div>`; };
 
   // a picture made small in the browser (256 px, PNG for a logo, JPEG for a photo), so it is sent as a short data URL
   function readImage(file, { png = false } = {}) {
