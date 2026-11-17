@@ -1,83 +1,103 @@
-/* The sign-in page (stage S2, 3 Nov 2026; new frame 17 Nov 2026, his reference). Behind it, five clips that follow each
-   other with a calm cross-fade, seen through Paper's Fluted Glass with his settings and a slow loop of "shift"
-   (public/fx/signin-glass.js). The glass is a rectangle in the middle (--si-mx, --si-my: the shader reads the same
-   numbers), a little darker than his playground, and the step sits on it in one white card. Before the first frame, and
-   without WebGL 2, the still poster of the first clip shows. Loaded only on body.auth (lib/html.js page(), auth: true).
-   Every value is a token of theme.css (DESIGN.md). */
+/* The sign-in page (stage S2, 3 Nov 2026; new look 17 Nov 2026, his reference and his picks). Behind it, five clips
+   that follow each other with a calm cross-fade, seen through Paper's Fluted Glass with his settings and a slow loop of
+   "shift" (public/fx/signin-glass.js). The glass is a rectangle in the middle (--si-mx, --si-my: the shader reads the
+   same numbers) and half darker than his playground (--si-dim), so white words read on it.
+   No card ("poster", his pick of 17 Nov 2026 after a white card, frost cards and six layouts): everything rests on the
+   glass's bottom edge like the credits of a poster. The title and its line in white bottom-left; the field and its
+   button one frost pill bottom-right, with the small words under it; the top of the glass is the clip's alone. The only
+   frost on the page is what you type into. A phone stacks it all in one column.
+   Before the first frame, and without WebGL 2, the still poster of the first clip shows. Loaded only on body.auth
+   (lib/html.js page(), auth: true). Every value is a token of theme.css (DESIGN.md). */
 
-body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(--ink); }
+body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(--on-ink); }
 
 @scope (#signin) {
-  :scope { --si-mx: .13; --si-my: .13; position: relative; min-height: 100vh;
-    background: url("/static/signin/bg-poster.jpg") center / cover no-repeat; }
+  :scope { --si-mx: .13; --si-my: .13; --si-dim: .5;
+    --si-frost: color-mix(in oklch, var(--white) 58%, transparent); --si-edge: color-mix(in oklch, var(--white) 70%, transparent);
+    position: relative; min-height: 100vh; background: url("/static/signin/bg-poster.jpg") center / cover no-repeat; }
 
   /* the clips through the glass, the whole window */
   .si-bg { position: fixed; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity var(--dur-4) var(--ease); }
   :scope.si-live .si-bg { opacity: 1; }
 
-  /* the glass rectangle: the word in its corner, the card in its middle */
+  /* the glass rectangle: the word in its top corner, the step on its bottom edge */
   .si-glass { position: fixed; inset: calc(var(--si-my) * 100%) calc(var(--si-mx) * 100%); display: flex; flex-direction: column;
     overflow: auto; padding: var(--g3); scrollbar-width: none; }
   .si-top { position: absolute; top: var(--g3); left: var(--g3); display: flex; align-items: center; height: 48px; }
-  .si-top .lockup { font: var(--t-28); color: var(--white); }
+  .si-top .lockup { font: var(--t-28); color: var(--on-ink); }
 
-  /* the step */
-  .si-side { flex: 1; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
-  .si-card { display: flex; flex-direction: column; gap: var(--g3); width: 100%; max-width: 456px; margin: 0 auto; padding: var(--g4);
-    border-radius: var(--r); background: var(--glass); box-shadow: var(--card-ring), var(--shadow-2); }
-  .si-eyebrow { font: var(--t-12); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-  h1 { margin: 0; font: var(--t-40); letter-spacing: -.02em; color: var(--ink); }
+  .si-side { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; max-width: none; min-width: 0; margin: 0; padding: 0; }
+  .si-card { display: flex; flex-direction: column; gap: var(--g3); width: 100%; margin: 0; padding: 0; }
+  .si-head, .si-body { display: flex; flex-direction: column; gap: var(--g3); min-width: 0; }
+
+  /* the words, white on the glass */
+  .si-eyebrow { font: var(--t-12); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--on-ink); }
+  h1 { margin: 0; font: var(--t-64); letter-spacing: -.02em; color: var(--on-ink); }
   .si-eyebrow + h1 { margin-top: calc(var(--g2) * -1); }
-  .si-line { margin: calc(var(--g1) * -1) 0 0; color: var(--muted); font: var(--t-16); }
-  .si-line b { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+  .si-line { margin: calc(var(--g1) * -1) 0 0; color: var(--on-ink); font: var(--t-16); }
+  .si-line b { font-weight: 500; overflow-wrap: anywhere; }
   .flash { margin: 0; }
 
   .si-form { display: flex; flex-direction: column; gap: var(--g2); }
-  .si-form label { color: var(--ink); }
-  .si-form input[type=email], .si-form input[type=text], .si-form input[type=password] { min-height: 48px; border-radius: var(--r-sm); }
+  .si-form label { color: var(--on-ink); }
   .si-full { width: 100%; justify-content: center; }
-  .si-or { margin: calc(var(--g1) * -1) 0 0; text-align: center; color: var(--muted); font: var(--t-14); }
+  .si-or { margin: calc(var(--g1) * -1) 0 0; text-align: center; color: var(--on-ink); font: var(--t-14); }
 
-  .si-note { margin: 0; padding: var(--g2); border-radius: var(--r-sm); background: var(--surface-2); box-shadow: var(--ring-inset); color: var(--ink); font: var(--t-14); }
+  .si-note { margin: 0; padding: var(--g2); border-radius: var(--r-sm); background: var(--si-frost); color: var(--ink); font: var(--t-14); }
   .si-dev b { font-variant-numeric: tabular-nums; letter-spacing: .12em; }
 
-  .si-foot { margin: 0; padding-top: var(--g2); border-top: 1px solid var(--line); color: var(--muted); font: var(--t-14); }
-  .si-foot b { color: var(--ink); font-weight: 500; }
-  .si-other { margin: calc(var(--g2) * -1) 0 0; font: var(--t-14); }
-  .si-other a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line-strong); }
+  .si-foot { margin: 0; color: var(--on-ink); font: var(--t-12); }
+  .si-foot b { font-weight: 500; }
+  .si-other { margin: calc(var(--g2) * -1) 0 0; font: var(--t-12); }
+  .si-other a { color: var(--on-ink); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--white) 50%, transparent); }
 
   .si-back { display: inline-flex; align-items: center; gap: var(--g1); align-self: flex-start; min-height: 44px; margin: calc(var(--g2) * -1) 0 calc(var(--g1) * -1);
-    color: var(--muted); font: var(--t-14); text-decoration: none; }
+    color: var(--on-ink); font: var(--t-14); text-decoration: none; }
   .si-back svg { width: 16px; height: 16px; transform: rotate(180deg); }
+
+  /* what you type into: frost, the only frost on the page */
+  .si-form :is(input[type=email], input[type=text], input[type=password]), .si-code input { border: 1px solid var(--si-edge); background: var(--si-frost);
+    backdrop-filter: blur(20px) saturate(150%); -webkit-backdrop-filter: blur(20px) saturate(150%); color: var(--ink); }
+  .si-form :is(input[type=text], input[type=password]) { min-height: 48px; border-radius: var(--r-sm); }
+
+  /* the email and its button: one pill (the word "Email" stays for screen readers only) */
+  [data-si="signin"] { position: relative; }
+  [data-si="signin"] .si-lab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [data-si="signin"] input[type=email] { min-height: 56px; padding: 0 168px 0 var(--g3); border-radius: var(--r-pill); font: var(--t-16); }
+  [data-si="signin"] button.primary { position: absolute; right: var(--g-half); bottom: var(--g-half); width: auto; min-height: 48px; padding: 0 var(--g3); }
+  [data-si="code"] button.primary { border-radius: var(--r-pill); }
 
   /* the code: six boxes, display digits; a paste fills them all (public/fx/signin.js) */
   .si-field { display: flex; flex-direction: column; gap: var(--g1); }
-  .si-label { font: var(--t-14); font-weight: 500; color: var(--ink); }
+  .si-label { font: var(--t-14); font-weight: 500; color: var(--on-ink); }
   .si-code { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--g1); }
-  .si-code input { height: 72px; padding: 0; border-radius: var(--r); border: 1px solid var(--line-field); background: var(--white); text-align: center;
-    color: var(--ink); font: var(--t-40); font-variant-numeric: tabular-nums; caret-color: var(--v-indigo); transition: border-color var(--dur-2) var(--ease); }
+  .si-code input { height: 72px; padding: 0; border-radius: var(--r); text-align: center;
+    font: var(--t-40); font-variant-numeric: tabular-nums; caret-color: var(--v-indigo); transition: border-color var(--dur-2) var(--ease); }
   .si-code input:focus { border-color: var(--focus-ring); box-shadow: var(--focus); }
   .si-code.bad input { border-color: var(--bad); border-style: dashed; }
-  .si-hint { min-height: 16px; color: var(--muted); font: var(--t-12); }
-  .si-hint.bad { color: var(--bad); }
+  .si-hint { min-height: 16px; color: var(--on-ink); font: var(--t-12); }
+  .si-hint.bad { color: var(--on-ink); font-weight: 500; }
   .si-resend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2); margin-top: calc(var(--g1) * -1); }
-  .si-resend button.link { color: var(--ink); font: var(--t-14); }
-  .si-resend button.link:disabled { color: var(--muted); text-decoration: none; cursor: default; }
+  .si-resend button.link { background: none; color: var(--on-ink); font: var(--t-14); }
+  .si-resend button.link:disabled { color: var(--on-ink-muted); text-decoration: none; cursor: default; }
 
   @media (hover: hover) and (pointer: fine) {
-    .si-code input:hover { border-color: var(--line-field-hover); }
-    .si-back:hover, .si-other a:hover { color: var(--ink); }
+    .si-back:hover, .si-other a:hover { text-decoration-color: var(--on-ink); }
   }
   @media (pointer: coarse) {
     .si-resend button.link, .si-other a { min-height: 44px; display: inline-flex; align-items: center; }
   }
 
-  /* a short laptop or a phone: a wider, taller rectangle, so the card fits in it */
+  /* a laptop: the title bottom-left, the pill and the small words bottom-right */
+  @media (min-width: 768px) {
+    .si-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-items: end; gap: var(--g5); padding: 0 var(--g2) var(--g1); }
+  }
+
+  /* a short laptop or a phone: a wider, taller rectangle, so it all fits in it */
   @media (max-height: 860px) { :scope { --si-my: .06; } }
   @media (max-width: 767px) {
     :scope { --si-mx: .04; --si-my: .04; }
     .si-glass { padding: calc(48px + var(--g2)) var(--g2) var(--g2); }
     .si-top { top: var(--g2); left: var(--g2); }
-    .si-card { padding: var(--g3); }
   }
 }

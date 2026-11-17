@@ -49,27 +49,31 @@ const signinStep = async (req, out) => {
   const pending = getPending(req);
   const viaAccess = signedOut(req) ? await accessUser(req) : null;
   return html`
+    <header class="si-head">
     ${out ? html`<p class="si-note" role="status">${out === 'all' ? 'You signed out on every device. Your work stays where it was.' : 'You signed out. Your work stays where it was.'}</p>` : ''}
-    <h1>Sign in</h1><p class="si-line">We email you a one-time code. No password to remember.</p>
+    <h1>Sign in</h1><p class="si-line">We email you a one-time code. No password to remember.</p></header>
+    <div class="si-body">
     ${flash(req)}
     ${viaAccess ? html`<form method="post" action="/login/access" class="si-form"><input type="hidden" name="next" value="${safeNext(req.query.next)}">
       <button class="si-full">Continue as ${viaAccess.email}</button></form><p class="si-or">or use another email</p>` : ''}
     <form method="post" action="/login/code" class="si-form" data-si="signin">
-      <label>Email <input type="email" name="email" value="${pending.email || ''}" placeholder="name@company.com" autocomplete="email" autocapitalize="off" spellcheck="false" required autofocus></label>
+      <label><span class="si-lab">Email</span> <input type="email" name="email" value="${pending.email || ''}" placeholder="name@company.com" autocomplete="email" autocapitalize="off" spellcheck="false" required autofocus></label>
       <input type="hidden" name="next" value="${safeNext(req.query.next || pending.next)}">
       <button class="primary si-full">Email me a code</button>
     </form>
     <p class="si-foot"><b>New to Vetto?</b> Vetto is by invitation. Open the link in your invitation email, or ask someone on your brand's team to invite you.</p>
-    <p class="si-other"><a href="/login?step=other${req.query.next ? `&next=${encodeURIComponent(safeNext(req.query.next))}` : ''}">Other ways to sign in</a></p>`;
+    <p class="si-other"><a href="/login?step=other${req.query.next ? `&next=${encodeURIComponent(safeNext(req.query.next))}` : ''}">Other ways to sign in</a></p></div>`;
 };
 
 const codeStep = (req, pending) => {
   const wait = Math.max(0, Math.ceil((RESEND_MS - (Date.now() - Number(pending.sentAt || 0))) / 1000));
   return html`
+    <header class="si-head">
     <a class="si-back" href="/login?step=signin">${icon('chev')}<span>Use a different email</span></a>
     <span class="si-eyebrow">Step 2 of 2</span><h1>Check your email</h1>
     <p class="si-line">If <b>${pending.email}</b> has access to Vetto, a 6-digit code is on its way. It works for 10 minutes.</p>
-    ${pending.dev ? html`<p class="si-note si-dev" role="status">No email is set up on this copy, so the code is here: <b>${pending.dev}</b></p>` : ''}
+    ${pending.dev ? html`<p class="si-note si-dev" role="status">No email is set up on this copy, so the code is here: <b>${pending.dev}</b></p>` : ''}</header>
+    <div class="si-body">
     ${flash(req)}
     <form method="post" action="/login/verify" class="si-form" data-si="code">
       <div class="si-field"><span class="si-label" id="si-cl">Code</span>
@@ -78,7 +82,7 @@ const codeStep = (req, pending) => {
       <button class="primary si-full">Sign in</button>
     </form>
     <form method="post" action="/login/resend" class="si-resend"><button class="link" data-wait="${wait}"${wait ? raw(' disabled') : ''}>Send a new code</button><small class="si-hint" aria-live="polite">${wait ? `in 0:${String(wait).padStart(2, '0')}` : ''}</small></form>
-    <p class="si-foot">No email after a minute? Look in spam. If this email has no Vetto account yet, you need an invitation first.</p>`;
+    <p class="si-foot">No email after a minute? Look in spam. If this email has no Vetto account yet, you need an invitation first.</p></div>`;
 };
 
 // The fallback until stage S8: a typed name (never a list of names) and a password.
@@ -86,17 +90,19 @@ const otherStep = req => {
   const shared = sharedPasswordOn();
   const noPass = !shared && !one('SELECT id FROM users WHERE password_hash IS NOT NULL LIMIT 1');
   return html`
+    <header class="si-head">
     <a class="si-back" href="/login?step=signin">${icon('chev')}<span>Sign in with your email</span></a>
     <span class="si-eyebrow">Other ways</span><h1>Sign in with a password</h1>
-    <p class="si-line">Your name and your own password${shared ? ', or the team\'s shared password until you have one' : ''}. This goes away once everyone signs in by email.</p>
+    <p class="si-line">Your name and your own password${shared ? ', or the team\'s shared password until you have one' : ''}. This goes away once everyone signs in by email.</p></header>
+    <div class="si-body">
     ${noPass ? html`<div class="flash bad">Nobody can log in with a password yet. Set <code>APP_PASSWORD</code> and restart the app, or set a password on this machine with <code>npm run password -- Dumitru</code>.</div>` : ''}
     ${flash(req)}
     <form method="post" action="/login" class="si-form">
-      <label>Your name <input type="text" name="name" autocomplete="username" autocapitalize="words" spellcheck="false" required></label>
-      <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+      <label><span class="si-lab">Your name</span> <input type="text" name="name" autocomplete="username" autocapitalize="words" spellcheck="false" required></label>
+      <label><span class="si-lab">Password</span> <input type="password" name="password" autocomplete="current-password" required></label>
       <input type="hidden" name="next" value="${safeNext(req.query.next)}">
       <button class="primary si-full">Sign in</button>
-    </form>`;
+    </form></div>`;
 };
 
 core.get('/login', async (req, res) => {

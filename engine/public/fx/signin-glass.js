@@ -1,7 +1,7 @@
 // The sign-in background (17 Nov 2026, his reference): five clips that follow each other with a calm cross-fade, seen
 // through Paper's Fluted Glass (Apache-2.0, served from node_modules at /static/vendor/shaders), with his settings from
-// the shader's playground. "shift" loops slowly back and forth, as he did with the slider; the glass rectangle is a
-// little darker than in the playground, so the sign-in card on it stands out.
+// the shader's playground. "shift" loops slowly back and forth, as he did with the slider; the glass rectangle is half
+// darker than in the playground (--si-dim in signin.css), so the white words on it read.
 // Paper's ShaderMount takes only still images, so this file draws the shader itself: the two playing clips are mixed
 // on a small 2D canvas (the cross-fade), that canvas is the shader's image, and each frame is drawn at most 30 times a
 // second. The rectangle's margins come from the page's CSS (--si-mx, --si-my), so the card and the glass always match.
@@ -11,7 +11,7 @@ import { flutedGlassFragmentShader } from '/static/vendor/shaders/shaders/fluted
 const CLIPS = [1, 2, 3, 4, 5].map(i => `/static/signin/bg-${i}.mp4`);
 const FADE = 2.5;          // seconds of cross-fade between two clips
 const SHIFT_LOOP = 14;     // seconds for shift to go 1 → -1 → 1
-const DIM = 0.3;           // how much darker the glass is than the playground (0 = the same)
+const DIM = 0.5;           // how much darker the glass is than the playground (0 = the same); the CSS's --si-dim wins
 
 // His settings (Paper's playground, 17 Nov 2026). Colours as [r, g, b, a] from 0 to 1.
 const GLASS = {
@@ -108,6 +108,8 @@ function start() {
     const mxv = parseFloat(css.getPropertyValue('--si-mx')) || 0.13;
     const myv = parseFloat(css.getPropertyValue('--si-my')) || 0.13;
     set('u_marginLeft', mxv); set('u_marginRight', mxv); set('u_marginTop', myv); set('u_marginBottom', myv);
+    const dim = parseFloat(css.getPropertyValue('--si-dim'));
+    set('u_dim', Number.isFinite(dim) ? dim : DIM);
   };
 
   const cover = (v, alpha) => {
