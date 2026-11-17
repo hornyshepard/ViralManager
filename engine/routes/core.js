@@ -50,7 +50,7 @@ const signinStep = async (req, out) => {
   const viaAccess = signedOut(req) ? await accessUser(req) : null;
   return html`
     ${out ? html`<p class="si-note" role="status">${out === 'all' ? 'You signed out on every device. Your work stays where it was.' : 'You signed out. Your work stays where it was.'}</p>` : ''}
-    <span class="si-eyebrow">vetto</span><h1>Sign in</h1><p class="si-line">We email you a one-time code. No password to remember.</p>
+    <h1>Sign in</h1><p class="si-line">We email you a one-time code. No password to remember.</p>
     ${flash(req)}
     ${viaAccess ? html`<form method="post" action="/login/access" class="si-form"><input type="hidden" name="next" value="${safeNext(req.query.next)}">
       <button class="si-full">Continue as ${viaAccess.email}</button></form><p class="si-or">or use another email</p>` : ''}
