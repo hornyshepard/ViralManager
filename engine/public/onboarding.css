@@ -1,25 +1,39 @@
 /* Onboarding (public/onboarding.js, routes/onboarding.js): the screens before the frame, after the approved prototype
-   creative/brand-book/round16/start.css (3 Nov 2026). Outside any space, so the page is neutral like the Hub: warm
-   paper, a white glass card, ink words; "vetto" alone in the corner; the left half is an empty slot for Dumitru's
-   artworks (nothing moves there). One primary action per screen: the app's primary (white face, the seven colours as
+   creative/brand-book/round16/start.css (3 Nov 2026), on the sign-in's animated glass since 17 Nov 2026 (the frame,
+   below). Outside any space, so the card is neutral like the Hub: light frost, ink words; "vetto" alone in the corner. One primary action per screen: the app's primary (white face, the seven colours as
    its ring); when it cannot be pressed yet it is quiet grey, never a faded rainbow. The chosen state is indigo, never
    black. No coloured blur or glow. Helvetica Neue for words, Koh Santepheap 300 for titles. Desktop only.
    Tokens of theme.css only (the design detector reads this file). */
 
-body.start { min-height: 100vh; margin: 0; background: var(--paper); color: var(--ink); }
+/* ds-ok: night behind the glass, as behind the sign-in's clips: it shows only before the first frame, or with no WebGL 2 */
+body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(--ink); }
 
-/* ---------- the frame: the lockup on top, the art slot on the left, the step on the right ---------- */
-.onb-page { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: var(--g3); max-width: 1360px; min-height: 100vh; margin: 0 auto; padding: var(--g3) var(--g5) var(--g5); box-sizing: border-box; }
-.onb-top { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--g2); min-height: 48px; padding: 0 var(--g-half); }
-.onb-lockup { font: var(--t-28); letter-spacing: var(--tracking-tight); }
+/* ---------- the frame (17 Nov 2026): the sign-in's animated glass (public/fx/glass.js) with Paper's Heatmap behind it
+   (public/fx/onboarding-glass.js); "vetto" in the glass's corner, the step in a light frost card on its right, the
+   glowing shape on its left. Before the first frame, the last sign-in frame (lib/html.js); without WebGL 2, night. */
+#onb-glass { --si-mx: .13; --si-my: .1; --si-dim: .2; position: relative; min-height: 100vh;
+  background: var(--si-still) center / cover no-repeat; }
+#onb-glass .si-bg { position: fixed; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity var(--dur-4) var(--ease); }
+#onb-glass.si-live .si-bg { opacity: 1; }
+.onb-heat { position: fixed; inset: 0; opacity: 0; pointer-events: none; }
+.onb-frame { position: fixed; inset: calc(var(--si-my) * 100%) calc(var(--si-mx) * 100%); display: flex; flex-direction: column; overflow: auto;
+  padding: var(--g3); scrollbar-width: none; }
+.onb-top { position: absolute; top: var(--g3); left: var(--g3); right: var(--g3); display: flex; align-items: center; gap: var(--g2); min-height: 48px; }
+.onb-lockup { font: var(--t-28); letter-spacing: var(--tracking-tight); color: var(--on-ink); }
 .onb-preview { margin-left: auto; padding: var(--g-half) var(--g2); border-radius: var(--r-pill); background: var(--tint); color: var(--tint-ink); font: var(--t-12); font-weight: 500; }
-.onb-art { position: relative; min-height: 620px; border-radius: var(--r); box-shadow: var(--card-ring); background: var(--glass); }
-.onb-art span { position: absolute; left: var(--g3); bottom: var(--g2); color: var(--muted); font: var(--t-12); }
 
-/* ---------- the step: one white glass card ---------- */
-.onb-side { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
-.onb-card { position: relative; display: flex; flex-direction: column; gap: var(--g3); width: 100%; max-width: 520px; margin: 0 auto; padding: var(--g5) var(--g5) var(--g4); box-sizing: border-box;
-  border-radius: var(--r); background: var(--glass); box-shadow: var(--card-ring); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+/* ---------- the step: one light frost card, a thicker piece of the same glass ---------- */
+.onb-side { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; min-width: 0; padding-top: calc(48px + var(--g2)); }
+.onb-card { position: relative; display: flex; flex-direction: column; gap: var(--g3); width: 100%; max-width: 520px; margin: 0; padding: var(--g5) var(--g5) var(--g4); box-sizing: border-box;
+  border-radius: var(--r); background: color-mix(in oklch, var(--white) 84%, transparent); border: 1px solid color-mix(in oklch, var(--white) 70%, transparent);
+  box-shadow: var(--shadow-2); backdrop-filter: blur(28px) saturate(150%); -webkit-backdrop-filter: blur(28px) saturate(150%); }
+@media (max-width: 767px) {
+  #onb-glass { --si-mx: .04; --si-my: .04; }
+  .onb-frame { padding: var(--g2); }
+  .onb-top { top: var(--g2); left: var(--g2); right: var(--g2); }
+  .onb-side { align-items: stretch; }
+  .onb-card { padding: var(--g3); }
+}
 .onb-card.wide { max-width: 600px; }
 .onb-eyebrow { font: var(--t-12); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .onb-card h1 { margin: 0; font: var(--t-40); letter-spacing: -.02em; }

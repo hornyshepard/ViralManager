@@ -28,16 +28,20 @@ export function onboardingGate(req, res, next) {
 
 // the data the steps start from, in the page (</script> cannot close it: < is written as \u003c)
 const dataTag = data => raw(`<script type="application/json" id="onb-data">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`);
+// The frame (17 Nov 2026): the sign-in's animated glass with a heatmap behind it (public/fx/onboarding-glass.js), the
+// step in a light frost card on the glass's right.
 const shell = (req, title, data) => page(req, title, html`<link rel="stylesheet" href="/static/onboarding.css?v=${assetV()}">
-<div class="onb-page">
+<div class="onb-page" id="onb-glass"><canvas class="si-bg" aria-hidden="true"></canvas>
+  <div class="onb-frame">
   <header class="onb-top"><span class="onb-lockup">vetto</span>${data.preview ? html`<span class="onb-preview">Preview · nothing you enter is saved</span>` : ''}</header>
-  <section class="onb-art" aria-label="Artwork, to come"><span>Artwork to come</span></section>
   <div class="onb-side"><div class="onb-card" id="onb-card" aria-live="polite">
     <noscript><h1>${title}</h1><p class="onb-line">This step needs JavaScript. Turn it on and reload the page.</p></noscript>
   </div></div>
+  </div>
 </div>
 ${dataTag(data)}
-<script src="/static/onboarding.js?v=${assetV()}" defer></script>`, { start: true });
+<script src="/static/onboarding.js?v=${assetV()}" defer></script>
+<script type="module" src="/static/fx/onboarding-glass.js?v=${assetV()}"></script>`, { start: true });
 
 const isPreview = req => req.query.preview === '1' && onb.canPreview(req.user, req.session);
 const answer = (res, f) => {
