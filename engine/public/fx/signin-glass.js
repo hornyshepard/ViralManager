@@ -12,6 +12,7 @@ const CLIPS = [1, 2, 3, 4, 5].map(i => `/static/signin/bg-${i}.mp4`);
 const FADE = 2.5;          // seconds of cross-fade between two clips
 const SHIFT_LOOP = 14;     // seconds for shift to go 1 → -1 → 1
 const DIM = 0.5;           // how much darker the glass is than the playground (0 = the same); the CSS's --si-dim wins
+const KEEP = 'vetto-signin-bg'; // sessionStorage: where the glass was when the last sign-in page closed
 
 // His settings (Paper's playground, 17 Nov 2026). Colours as [r, g, b, a] from 0 to 1.
 const GLASS = {
@@ -126,12 +127,27 @@ function start() {
 
   const ease = t => t * t * (3 - 2 * t);
   let last = 0, shown = false;
-  const t0 = performance.now();
 
-  const frame = ts => {
-    requestAnimationFrame(frame);
-    if (ts - last < 33) return;
-    last = ts;
+  // Where the last sign-in page left off (the next step is a new page): the clip, its second, the shift's clock. A
+  // minute later it starts over. The frame it showed is the new page's backdrop until this one draws (lib/html.js).
+  let clock0 = 0;
+  const t0 = performance.now();
+  const clock = () => clock0 + (performance.now() - t0) / 1000;
+  try {
+    const was = JSON.parse(sessionStorage.getItem(KEEP) || 'null');
+    const gone = was ? (Date.now() - was.at) / 1000 : Infinity;
+    if (was && gone < 60 && !still.matches) {
+      clock0 = was.clock + gone;
+      now = was.i % clips.length;
+      const v = clips[now];
+      v.addEventListener('loadedmetadata', () => {
+        const at = was.t + gone;
+        if (at < v.duration - FADE) v.currentTime = at;
+      }, { once: true });
+    }
+  } catch { /* no storage: start from the first clip */ }
+
+  const draw = () => {
     const cur = clips[now];
     if (!still.matches) {
       const left = cur.duration - cur.currentTime;
@@ -141,23 +157,45 @@ function start() {
         clips[next].play().catch(() => {});
       }
     }
-    if (!cover(cur, 1)) return;
+    if (!cover(cur, 1)) return false;
     if (next !== null) {
       const t = Math.min(1, 1 - (cur.duration - cur.currentTime) / FADE);
       cover(clips[next], ease(Math.max(0, t)));
       if (t >= 1 || cur.ended) { cur.pause(); now = next; next = null; }
     }
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mix);
-    const shift = still.matches ? 1 : Math.cos(((ts - t0) / 1000) * (2 * Math.PI / SHIFT_LOOP));
-    set('u_shift', shift);
+    set('u_shift', still.matches ? 1 : Math.cos(clock() * (2 * Math.PI / SHIFT_LOOP)));
     gl.drawArrays(gl.TRIANGLES, 0, 6);
-    if (!shown) { shown = true; root.classList.add('si-live'); }
+    return true;
   };
+
+  const frame = ts => {
+    requestAnimationFrame(frame);
+    if (ts - last < 33) return;
+    last = ts;
+    if (draw() && !shown) { shown = true; root.classList.add('si-live'); }
+  };
+
+  // Leaving for the next step: keep the place and a small copy of what the glass shows (drawn now, so it is there).
+  const keep = () => {
+    if (!shown || still.matches) return;
+    try {
+      const i = next ?? now;
+      draw();
+      const small = document.createElement('canvas');
+      small.width = 960;
+      small.height = Math.round(960 * canvas.height / Math.max(1, canvas.width));
+      small.getContext('2d').drawImage(canvas, 0, 0, small.width, small.height);
+      sessionStorage.setItem(KEEP, JSON.stringify({ i, t: clips[i].currentTime, clock: clock(), at: Date.now(), still: small.toDataURL('image/jpeg', 0.82) }));
+    } catch { /* full storage or a lost context: the next page starts over */ }
+  };
+  addEventListener('pageswap', keep);
+  addEventListener('pagehide', keep);
 
   size();
   addEventListener('resize', size);
   if (still.matches) clips[0].addEventListener('loadeddata', () => (clips[0].currentTime = 0.5), { once: true });
-  else clips[0].play().catch(() => {});
+  else clips[now].play().catch(() => {});
   // a tab in the background stops the clips; back in front, the one on screen plays on
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !still.matches) clips[now].play().catch(() => {}); });
   requestAnimationFrame(frame);

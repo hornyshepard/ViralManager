@@ -510,7 +510,9 @@ ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscri
 <link rel="stylesheet" href="/static/style.css?v=${ASSET_V}">
 ${auth ? raw(`<link rel="stylesheet" href="/static/signin.css?v=${ASSET_V}">
 <script src="/static/fx/signin.js?v=${ASSET_V}" defer></script>
-<script type="module" src="/static/fx/signin-glass.js?v=${ASSET_V}"></script>`) : ''}
+<script type="module" src="/static/fx/signin-glass.js?v=${ASSET_V}"></script>
+<script>/* the glass as the last sign-in step left it (public/fx/signin-glass.js), behind this one until it draws */
+try{const s=JSON.parse(sessionStorage.getItem('vetto-signin-bg')||'null');if(s&&s.still&&Date.now()-s.at<6e4&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.style.setProperty('--si-still','url('+s.still+')');}catch{}</script>`) : ''}
 ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css?v=${ASSET_V}">`) : ''}
 <link rel="icon" href="/static/brand/monogram.svg" type="image/svg+xml">
 <link rel="modulepreload" href="/static/vetto-fx.js?v=${ASSET_V}">

@@ -14,7 +14,7 @@ body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(-
 @scope (#signin) {
   :scope { --si-mx: .13; --si-my: .13; --si-dim: .5;
     --si-frost: color-mix(in oklch, var(--white) 58%, transparent); --si-edge: color-mix(in oklch, var(--white) 70%, transparent);
-    position: relative; min-height: 100vh; background: url("/static/signin/bg-poster.jpg") center / cover no-repeat; }
+    position: relative; min-height: 100vh; background: var(--si-still, url("/static/signin/bg-poster.jpg")) center / cover no-repeat; }
 
   /* the clips through the glass, the whole window */
   .si-bg { position: fixed; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity var(--dur-4) var(--ease); }
@@ -60,12 +60,12 @@ body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(-
     backdrop-filter: blur(20px) saturate(150%); -webkit-backdrop-filter: blur(20px) saturate(150%); color: var(--ink); }
   .si-form :is(input[type=text], input[type=password]) { min-height: 48px; border-radius: var(--r-sm); }
 
-  /* the email and its button: one pill (the word "Email" stays for screen readers only) */
-  [data-si="signin"] { position: relative; }
-  [data-si="signin"] .si-lab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  [data-si="signin"] input[type=email] { min-height: 56px; padding: 0 168px 0 var(--g3); border-radius: var(--r-pill); font: var(--t-16); }
-  [data-si="signin"] button.primary { position: absolute; right: var(--g-half); bottom: var(--g-half); width: auto; min-height: 48px; padding: 0 var(--g3); }
-  [data-si="code"] button.primary { border-radius: var(--r-pill); }
+  /* the email (or, on an invitation, the name) and its button: one pill (the field's word stays for screen readers) */
+  :is([data-si="signin"], [data-si="join"]) { position: relative; }
+  :is([data-si="signin"], [data-si="join"]) .si-lab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :is([data-si="signin"] input[type=email], [data-si="join"] input[type=text]) { min-height: 56px; padding: 0 168px 0 var(--g3); border-radius: var(--r-pill); font: var(--t-16); }
+  :is([data-si="signin"], [data-si="join"]:has(input[type=text])) button.primary { position: absolute; right: var(--g-half); bottom: var(--g-half); width: auto; min-height: 48px; padding: 0 var(--g3); }
+  :is([data-si="code"], [data-si="join"]) button.primary { border-radius: var(--r-pill); }
 
   /* the code: six boxes, display digits; a paste fills them all (public/fx/signin.js) */
   .si-field { display: flex; flex-direction: column; gap: var(--g1); }
@@ -101,3 +101,19 @@ body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(-
     .si-top { top: var(--g2); left: var(--g2); }
   }
 }
+
+/* Between two steps (a new page; View Transitions as everywhere in the app, style.css; off with reduced motion): the
+   glass stays, the title and its line slide out up and in from below, the email pill changes shape into the six code
+   boxes and back, the button follows. Named only while a change runs (html.vt, lib/html.js). */
+html.vt #signin h1 { view-transition-name: si-title; }
+html.vt #signin .si-head .si-line { view-transition-name: si-line; }
+html.vt #signin :is([data-si="signin"] input[type=email], [data-si="join"] input[type=text], .si-code) { view-transition-name: si-field; }
+html.vt #signin [data-si] button.primary { view-transition-name: si-go; }
+::view-transition-old(si-title), ::view-transition-new(si-title), ::view-transition-old(si-line), ::view-transition-new(si-line) {
+  width: auto; height: 100%; object-fit: none; object-position: left bottom; }
+::view-transition-old(si-title), ::view-transition-old(si-line) { animation: si-words-out var(--dur-3) var(--ease) both; }
+::view-transition-new(si-title), ::view-transition-new(si-line) { animation: si-words-in var(--dur-4) var(--ease) both; }
+::view-transition-group(si-title), ::view-transition-group(si-line), ::view-transition-group(si-field), ::view-transition-group(si-go) {
+  animation-duration: var(--dur-4); animation-timing-function: var(--ease); }
+@keyframes si-words-out { to { opacity: 0; translate: 0 calc(var(--g2) * -1); } }
+@keyframes si-words-in { from { opacity: 0; translate: 0 var(--g2); } }
