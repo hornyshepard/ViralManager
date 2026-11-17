@@ -277,6 +277,12 @@
     if (!STILL) { card.classList.remove('onb-in'); void card.offsetWidth; card.classList.add('onb-in'); }
     $$('[data-go]', card).forEach((b) => (b.onclick = () => go(b.dataset.go)));
     WIRE[step]();
+    // "Back" sits in the top row, beside the dots (his ask): the step's own Back moves there, the last one goes
+    if (top) {
+      $('.onb-back', top)?.remove();
+      const b = $('.onb-back', card);
+      if (b) top.insertBefore(b, strip || $('.onb-preview', top));
+    }
     document.title = `${TITLES[step]} · Vetto`;
   }
   function go(step, replace = false) {

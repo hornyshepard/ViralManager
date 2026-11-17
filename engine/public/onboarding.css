@@ -200,3 +200,11 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 .onb-flow { position: absolute; top: 50%; left: 0; width: 8px; height: 8px; margin-top: -4px; border-radius: var(--r-pill); background: var(--si-ink);
   opacity: 0; pointer-events: none; }
 .onb-steps + .onb-preview { margin-left: var(--g2); }
+/* "Back" in the same row, left of the dots: faint like them, legible, full at a hover */
+#onb-glass .onb-top .onb-back { margin: 0 var(--g2) 0 auto; color: color-mix(in oklch, var(--si-ink) 60%, transparent); }
+#onb-glass .onb-top .onb-back span { border-bottom-color: color-mix(in oklch, var(--si-ink) 30%, transparent); }
+#onb-glass .onb-top .onb-back + .onb-steps { margin-left: 0; }
+@media (hover: hover) and (pointer: fine) {
+  #onb-glass .onb-top .onb-back:hover { color: var(--si-ink); }
+  #onb-glass .onb-top .onb-back:hover span { border-bottom-color: var(--si-ink); }
+}
