@@ -14,7 +14,7 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
    sign-in: no card, the fields in frost. Light or dark as the device is (the --si-* numbers below; public/fx/glass.js
    reads --si-dim and --si-wash). A phone: the heat on top, the glass under it. ---------- */
 #onb-glass { --onb-pw: min(480px, 44vw); --onb-gap: 5vw; --onb-gy: 6vh;
-  --si-dim: .45; --si-wash: 0; --si-ink: var(--on-ink); --si-ink-2: var(--on-ink-muted);
+  --si-dim: .28; --si-wash: 0; --si-ink: var(--on-ink); --si-ink-2: var(--on-ink-muted);
   --si-frost: color-mix(in oklch, var(--white) 58%, transparent); --si-edge: color-mix(in oklch, var(--white) 70%, transparent);
   --si-line: color-mix(in oklch, var(--white) 24%, transparent);
   position: relative; min-height: 100vh; background: var(--si-still) center / cover no-repeat; }
