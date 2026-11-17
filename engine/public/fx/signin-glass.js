@@ -33,11 +33,14 @@ void main() {
   v_imageUV = vec2(a_position.x * .5 + .5, .5 - a_position.y * .5);
 }`;
 
-// The darker glass: one uniform and one line added to Paper's shader. If a later version changes those lines, the
-// glass simply keeps the playground's brightness.
+// Two changes to Paper's shader, by text. (1) No holes: where a flute bends the picture past its edge (more so as
+// "shift" moves), Paper leaves the pixel see-through, which is white in its playground; here that let the still poster
+// behind the canvas (a sunflower) flash through on every other clip. Those pixels now take the clip itself, unbent.
+// (2) The darker glass: u_dim. If a later version of Paper changes these lines, the glass keeps the playground's look.
 const FRAGMENT = flutedGlassFragmentShader
   .replace('uniform float u_grainOverlay;', 'uniform float u_grainOverlay;\nuniform float u_dim;')
-  .replace('fragColor = vec4(color, opacity);', 'color *= 1. - u_dim * mask;\n  fragColor = vec4(color, opacity);');
+  .replace('fragColor = vec4(color, opacity);',
+    'color += texture(u_image, v_imageUV).rgb * (1. - opacity);\n  opacity = 1.;\n  color *= 1. - u_dim * mask;\n  fragColor = vec4(color, opacity);');
 
 const root = document.getElementById('signin');
 const canvas = root?.querySelector('.si-bg');
