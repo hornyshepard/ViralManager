@@ -17,7 +17,8 @@
   const art = (k) => `/static/brand/spaces/${k}.svg`;
 
   // ---------- the draft: in this tab until the last step sends it ----------
-  const KEY = `vetto-onb-${DATA.kind}${DATA.preview ? '-preview' : ''}`;
+  // per person: a second account signed in in the same tab never starts from the first one's draft
+  const KEY = `vetto-onb-${DATA.kind}${DATA.preview ? '-preview' : ''}-${DATA.email || ''}`;
   const fresh = () => (DATA.kind === 'account'
     ? { name: DATA.name || '', photo: DATA.photo || '', work: DATA.work || [] }
     : { name: DATA.name || '', link: DATA.link || '', logo: DATA.logo ? { data: DATA.logo, name: 'The logo' } : null,

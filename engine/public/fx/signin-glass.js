@@ -1,7 +1,8 @@
 // The sign-in background (17 Nov 2026, his reference): five clips that follow each other with a calm cross-fade, seen
 // through the animated glass (fx/glass.js). Between two sign-in steps the clip and its second go on (fx/glass.js keeps
 // the place). Without WebGL 2 the page keeps its still poster; with reduced motion the first clip stays on one frame.
-import { startGlass, lastPlace, still } from '/static/fx/glass.js';
+// glass.js with this file's own version (?v=…), so a deploy never pairs a new page with an old glass from the cache
+const { startGlass, lastPlace, still } = await import(`/static/fx/glass.js${new URL(import.meta.url).search}`);
 
 const CLIPS = [1, 2, 3, 4, 5].map(i => `/static/signin/bg-${i}.mp4`);
 const FADE = 2.5;          // seconds of cross-fade between two clips

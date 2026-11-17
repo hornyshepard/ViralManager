@@ -1,7 +1,8 @@
 /* The sign-in page (stage S2, 3 Nov 2026; new look 17 Nov 2026, his reference and his picks). Behind it, five clips
    that follow each other with a calm cross-fade, seen through Paper's Fluted Glass with his settings and a slow loop of
    "shift" (public/fx/signin-glass.js). The glass is a rectangle in the middle (--si-mx, --si-my: the shader reads the
-   same numbers) and half darker than his playground (--si-dim), so white words read on it.
+   same numbers) and half darker than his playground (--si-dim), so white words read on it. In light mode (the
+   device's) the glass is milky instead (--si-wash) and the words are ink.
    No card ("poster", his pick of 17 Nov 2026 after a white card, frost cards and six layouts): everything rests on the
    glass's bottom edge like the credits of a poster. The title and its line in white bottom-left; the field and its
    button one frost pill bottom-right, with the small words under it; the top of the glass is the clip's alone. The only
@@ -10,9 +11,10 @@
    (lib/html.js page(), auth: true). Every value is a token of theme.css (DESIGN.md). */
 
 body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(--on-ink); }
+@media (prefers-color-scheme: light) { body.auth { background: var(--paper); color: var(--ink); } }
 
 @scope (#signin) {
-  :scope { --si-mx: .13; --si-my: .13; --si-dim: .5;
+  :scope { --si-mx: .13; --si-my: .13; --si-dim: .5; --si-wash: 0; --si-ink: var(--on-ink); --si-ink-2: var(--on-ink-muted);
     --si-frost: color-mix(in oklch, var(--white) 58%, transparent); --si-edge: color-mix(in oklch, var(--white) 70%, transparent);
     position: relative; min-height: 100vh; background: var(--si-still, url("/static/signin/bg-poster.jpg")) center / cover no-repeat; }
 
@@ -24,35 +26,35 @@ body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(-
   .si-glass { position: fixed; inset: calc(var(--si-my) * 100%) calc(var(--si-mx) * 100%); display: flex; flex-direction: column;
     overflow: auto; padding: var(--g3); scrollbar-width: none; }
   .si-top { position: absolute; top: var(--g3); left: var(--g3); display: flex; align-items: center; height: 48px; }
-  .si-top .lockup { font: var(--t-28); color: var(--on-ink); }
+  .si-top .lockup { font: var(--t-28); color: var(--si-ink); }
 
   .si-side { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; max-width: none; min-width: 0; margin: 0; padding: 0; }
   .si-card { display: flex; flex-direction: column; gap: var(--g3); width: 100%; margin: 0; padding: 0; }
   .si-head, .si-body { display: flex; flex-direction: column; gap: var(--g3); min-width: 0; }
 
   /* the words, white on the glass */
-  .si-eyebrow { font: var(--t-12); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--on-ink); }
-  h1 { margin: 0; font: var(--t-64); letter-spacing: -.02em; color: var(--on-ink); }
+  .si-eyebrow { font: var(--t-12); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--si-ink); }
+  h1 { margin: 0; font: var(--t-64); letter-spacing: -.02em; color: var(--si-ink); }
   .si-eyebrow + h1 { margin-top: calc(var(--g2) * -1); }
-  .si-line { margin: calc(var(--g1) * -1) 0 0; color: var(--on-ink); font: var(--t-16); }
+  .si-line { margin: calc(var(--g1) * -1) 0 0; color: var(--si-ink); font: var(--t-16); }
   .si-line b { font-weight: 500; overflow-wrap: anywhere; }
   .flash { margin: 0; }
 
   .si-form { display: flex; flex-direction: column; gap: var(--g2); }
-  .si-form label { color: var(--on-ink); }
+  .si-form label { color: var(--si-ink); }
   .si-full { width: 100%; justify-content: center; }
-  .si-or { margin: calc(var(--g1) * -1) 0 0; text-align: center; color: var(--on-ink); font: var(--t-14); }
+  .si-or { margin: calc(var(--g1) * -1) 0 0; text-align: center; color: var(--si-ink); font: var(--t-14); }
 
   .si-note { margin: 0; padding: var(--g2); border-radius: var(--r-sm); background: var(--si-frost); color: var(--ink); font: var(--t-14); }
   .si-dev b { font-variant-numeric: tabular-nums; letter-spacing: .12em; }
 
-  .si-foot { margin: 0; color: var(--on-ink); font: var(--t-12); }
+  .si-foot { margin: 0; color: var(--si-ink); font: var(--t-12); }
   .si-foot b { font-weight: 500; }
   .si-other { margin: calc(var(--g2) * -1) 0 0; font: var(--t-12); }
-  .si-other a { color: var(--on-ink); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--white) 50%, transparent); }
+  .si-other a { color: var(--si-ink); text-decoration: underline; text-decoration-color: color-mix(in oklch, var(--white) 50%, transparent); }
 
   .si-back { display: inline-flex; align-items: center; gap: var(--g1); align-self: flex-start; min-height: 44px; margin: calc(var(--g2) * -1) 0 calc(var(--g1) * -1);
-    color: var(--on-ink); font: var(--t-14); text-decoration: none; }
+    color: var(--si-ink); font: var(--t-14); text-decoration: none; }
   .si-back svg { width: 16px; height: 16px; transform: rotate(180deg); }
 
   /* what you type into: frost, the only frost on the page */
@@ -69,20 +71,20 @@ body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(-
 
   /* the code: six boxes, display digits; a paste fills them all (public/fx/signin.js) */
   .si-field { display: flex; flex-direction: column; gap: var(--g1); }
-  .si-label { font: var(--t-14); font-weight: 500; color: var(--on-ink); }
+  .si-label { font: var(--t-14); font-weight: 500; color: var(--si-ink); }
   .si-code { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--g1); }
   .si-code input { height: 72px; padding: 0; border-radius: var(--r); text-align: center;
     font: var(--t-40); font-variant-numeric: tabular-nums; caret-color: var(--v-indigo); transition: border-color var(--dur-2) var(--ease); }
   .si-code input:focus { border-color: var(--focus-ring); box-shadow: var(--focus); }
   .si-code.bad input { border-color: var(--bad); border-style: dashed; }
-  .si-hint { min-height: 16px; color: var(--on-ink); font: var(--t-12); }
-  .si-hint.bad { color: var(--on-ink); font-weight: 500; }
+  .si-hint { min-height: 16px; color: var(--si-ink); font: var(--t-12); }
+  .si-hint.bad { color: var(--si-ink); font-weight: 500; }
   .si-resend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--g1) var(--g2); margin-top: calc(var(--g1) * -1); }
-  .si-resend button.link { background: none; color: var(--on-ink); font: var(--t-14); }
-  .si-resend button.link:disabled { color: var(--on-ink-muted); text-decoration: none; cursor: default; }
+  .si-resend button.link { background: none; color: var(--si-ink); font: var(--t-14); }
+  .si-resend button.link:disabled { color: var(--si-ink-2); text-decoration: none; cursor: default; }
 
   @media (hover: hover) and (pointer: fine) {
-    .si-back:hover, .si-other a:hover { text-decoration-color: var(--on-ink); }
+    .si-back:hover, .si-other a:hover { text-decoration-color: var(--si-ink); }
   }
   @media (pointer: coarse) {
     .si-resend button.link, .si-other a { min-height: 44px; display: inline-flex; align-items: center; }
@@ -91,6 +93,13 @@ body.auth { min-height: 100vh; margin: 0; background: var(--night); color: var(-
   /* a laptop: the title bottom-left, the pill and the small words bottom-right */
   @media (min-width: 768px) {
     .si-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-items: end; gap: var(--g5); padding: 0 var(--g2) var(--g1); }
+  }
+
+  /* light mode (the device's): the glass milky instead of dark, the words in ink, the fields whiter */
+  @media (prefers-color-scheme: light) {
+    :scope { --si-dim: 0; --si-wash: .6; --si-ink: var(--ink); --si-ink-2: var(--muted);
+      --si-frost: color-mix(in oklch, var(--white) 86%, transparent); --si-edge: var(--line-field); }
+    .si-other a { text-decoration-color: var(--line-strong); }
   }
 
   /* a short laptop or a phone: a wider, taller rectangle, so it all fits in it */

@@ -8,7 +8,8 @@
 // playground); here those pixels take the picture itself, unbent, so nothing behind the canvas flashes through.
 // (2) The darker glass: u_dim (--si-dim in the page's CSS). If a later Paper changes these lines, the glass keeps the
 // playground's look.
-// The rectangle's margins come from the page's CSS (--si-mx, --si-my). Between two pages (a sign-in step, the
+// The rectangle is the page's element marked data-glass; its darkness (--si-dim) and, in light mode, its milkiness
+// (--si-wash) come from the page's CSS. Between two pages (a sign-in step, the
 // onboarding) the glass goes on: leaving keeps the shift's clock, the source's place and a small frame of the glass in
 // sessionStorage for a minute; the next page shows that frame (lib/html.js) until it draws. With reduced motion, still.
 import { flutedGlassFragmentShader } from '/static/vendor/shaders/shaders/fluted-glass.js';
@@ -38,9 +39,9 @@ void main() {
 }`;
 
 const FRAGMENT = flutedGlassFragmentShader
-  .replace('uniform float u_grainOverlay;', 'uniform float u_grainOverlay;\nuniform float u_dim;')
+  .replace('uniform float u_grainOverlay;', 'uniform float u_grainOverlay;\nuniform float u_dim;\nuniform float u_wash;')
   .replace('fragColor = vec4(color, opacity);',
-    'color += texture(u_image, v_imageUV).rgb * (1. - opacity);\n  opacity = 1.;\n  color *= 1. - u_dim * mask;\n  fragColor = vec4(color, opacity);');
+    'color += texture(u_image, v_imageUV).rgb * (1. - opacity);\n  opacity = 1.;\n  color *= 1. - u_dim * mask;\n  color = mix(color, vec3(1.), u_wash * mask);\n  fragColor = vec4(color, opacity);');
 
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -98,6 +99,17 @@ export function startGlass(root, canvas, source) {
   const mix = document.createElement('canvas');
   const mx = mix.getContext('2d', { alpha: false });
 
+  // The glass rectangle is the element marked data-glass (the sign-in's middle, the onboarding's panel), measured, so
+  // the words and the glass always match. The shader's top margin is the one at the bottom of the screen (GL counts up).
+  const pane = root.querySelector('[data-glass]');
+  const place = () => {
+    const W = canvas.clientWidth || 1, H = canvas.clientHeight || 1;
+    const r = pane ? pane.getBoundingClientRect() : { left: 0.13 * W, right: 0.87 * W, top: 0.13 * H, bottom: 0.87 * H };
+    set('u_marginLeft', r.left / W); set('u_marginRight', 1 - r.right / W);
+    set('u_marginBottom', r.top / H); set('u_marginTop', 1 - r.bottom / H);
+  };
+  if (pane && window.ResizeObserver) new ResizeObserver(place).observe(pane);
+
   const size = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     const scale = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(2.4e6 / Math.max(1, w * h)));
@@ -109,12 +121,11 @@ export function startGlass(root, canvas, source) {
     set('u_resolution', [canvas.width, canvas.height]);
     set('u_pixelRatio', 2);
     set('u_imageAspectRatio', mix.width / mix.height);
+    place();
     const css = getComputedStyle(root);
-    const mxv = parseFloat(css.getPropertyValue('--si-mx')) || 0.13;
-    const myv = parseFloat(css.getPropertyValue('--si-my')) || 0.13;
-    set('u_marginLeft', mxv); set('u_marginRight', mxv); set('u_marginTop', myv); set('u_marginBottom', myv);
     const dim = parseFloat(css.getPropertyValue('--si-dim'));
     set('u_dim', Number.isFinite(dim) ? dim : DIM);
+    set('u_wash', parseFloat(css.getPropertyValue('--si-wash')) || 0);
     source.onSize?.(mix);
   };
 
@@ -157,6 +168,8 @@ export function startGlass(root, canvas, source) {
 
   size();
   addEventListener('resize', size);
+  // light or dark changes with the device: the page's CSS changes the glass's numbers and the source its colours
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { size(); source.onTheme?.(); });
   requestAnimationFrame(frame);
   return { was };
 }

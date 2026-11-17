@@ -525,7 +525,7 @@ const vt=e=>{if(!e.viewTransition)return;r.classList.add('vt');e.viewTransition.
 addEventListener('pageswap',vt);addEventListener('pagereveal',vt);addEventListener('pageshow',e=>{if(e.persisted)r.classList.remove('vt');});}</script>
 </head><body class="${start ? 'start' : landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : focus ? 'app focus' : 'app'}"${place && !landing && !auth && !bare && !start ? raw(` data-space="${place}"`) : ''}${framed ? raw(` data-frame="${f.kind}" data-frame-space="${f.space}"${f.type ? ` data-page-type="${f.type}"` : ''}`) : ''}>
 ${landing || start ? body : auth ? html`<div class="si" id="signin"><canvas class="si-bg" aria-hidden="true"></canvas>
-  <div class="si-glass"><header class="si-top"><span class="lockup">vetto</span></header>
+  <div class="si-glass" data-glass><header class="si-top"><span class="lockup">vetto</span></header>
   <main class="si-side" id="main"><div class="si-card">${body}</div></main></div></div>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
 ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
