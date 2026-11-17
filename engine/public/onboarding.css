@@ -205,6 +205,9 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 #onb-glass .onb-top .onb-back span { border-bottom-color: color-mix(in oklch, var(--si-ink) 30%, transparent); }
 #onb-glass .onb-top .onb-back + .onb-steps { margin-left: 0; }
 @media (hover: hover) and (pointer: fine) {
+  /* the quiet words on the glass (Back, Log out, Skip, Remove) never get the app's light button face at a hover: only
+     their words and their line brighten */
+  #onb-glass .onb-quiet:hover { background-color: transparent; border-color: transparent; }
   #onb-glass .onb-top .onb-back:hover { color: var(--si-ink); }
   #onb-glass .onb-top .onb-back:hover span { border-bottom-color: var(--si-ink); }
 }
