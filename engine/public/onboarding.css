@@ -174,3 +174,19 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 #onb-glass .onb-card .onb-seg [role="radio"] { color: var(--muted); }
 #onb-glass .onb-card .onb-seg [role="radio"][aria-checked="true"] { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) { #onb-glass .onb-card .onb-back:hover { color: var(--si-ink); } }
+
+/* ---------- more air (17 Nov 2026, his ask: the card was too full): one question per screen, room around it ---------- */
+#onb-glass .onb-card { gap: var(--g4); }
+#onb-glass .onb-card .onb-line { margin-top: calc(var(--g2) * -1); }
+#onb-glass .onb-card .onb-form { gap: var(--g3); }
+#onb-glass .onb-card .onb-field { gap: var(--g1); }
+#onb-glass .onb-card .onb-foot { padding-top: 0; border-top: 0; font: var(--t-12); }
+#onb-glass .onb-card .onb-who b { color: var(--si-ink); font-weight: 500; overflow-wrap: anywhere; }
+#onb-glass .onb-card .onb-who .onb-quiet { min-height: 0; font: var(--t-12); font-weight: 500; }
+/* a photo or a logo: one big circle or square, the words under it */
+.onb-pick { display: flex; flex-direction: column; align-items: flex-start; gap: var(--g2); }
+.onb-photo.lg, .onb-logo.lg { width: 128px; height: 128px; margin-top: 0; font: var(--t-64); }
+/* what you will do: one calm column of rows */
+#onb-glass .onb-card .onb-work { grid-template-columns: minmax(0, 1fr); gap: var(--g1); }
+#onb-glass .onb-card .onb-wk { min-height: 56px; padding: var(--g1) var(--g2); }
+#onb-glass .onb-card .onb-wk img { width: 24px; height: 24px; }
