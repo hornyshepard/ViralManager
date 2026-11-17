@@ -52,10 +52,9 @@
   const quiet = (label, attrs = '') => `<button type="button" class="onb-quiet" ${attrs}><span>${esc(label)}</span></button>`;
   // who is signed in, one quiet line at the bottom (it was a field of its own)
   const signedAs = () => `<form class="onb-foot onb-who" method="post" action="/logout">${DATA.email ? `Signed in as <b>${esc(DATA.email)}</b>. ` : ''}Not you? <button class="onb-quiet"><span>Log out</span></button></form>`;
-  // a quiet rail of the steps: "Your account · 2 of 3"; the brand part has five
-  const rail = (step) => { const kind = DATA.kind, i = ORDER.indexOf(step), n = ORDER.length, t = kind === 'account' ? 'Your account' : 'Your brand';
-    // only the dashes show (his ask, 17 Nov 2026); the words stay for screen readers
-    return `<div class="onb-rail"><span class="sr-only">${t}, step ${i + 1} of ${n}</span><span class="onb-dots" aria-hidden="true">${Array.from({ length: n }, (_, j) => `<i class="${j < i ? 'done' : j === i ? 'now' : ''}"></i>`).join('')}</span></div>`; };
+  // the step, for screen readers only; the eye reads the dots beside "vetto" (stepDots, below)
+  const rail = (step) => { const i = ORDER.indexOf(step), t = DATA.kind === 'account' ? 'Your account' : 'Your brand';
+    return `<span class="sr-only">${t}, step ${i + 1} of ${ORDER.length}</span>`; };
 
   // a picture made small in the browser (256 px, PNG for a logo, JPEG for a photo), so it is sent as a short data URL
   function readImage(file, { png = false } = {}) {
@@ -243,7 +242,36 @@
   // ---------- routing: ?step=…, with the browser's Back ----------
   const ORDER = DATA.kind === 'account' ? ['you', 'photo', 'role', 'work'] : ['brand', 'logo', 'link', 'headline', 'niche', 'audience', 'summary'];
   const TITLES = { you: 'Your name', photo: 'Your photo', role: 'Your role', work: 'Your work', brand: 'Your brand', logo: 'The logo', link: 'The link', headline: 'Headline', niche: 'Niche', audience: 'Audience', summary: 'Where Vetto starts' };
+  // ---------- the dots beside "vetto" (17 Nov 2026, his ask): done and now full, the rest faint. Going to the next step a
+  // drop runs from one dot to the next and fills it; going back, it runs back ----------
+  const top = document.querySelector('.onb-top');
+  const strip = top ? (() => {
+    const el = document.createElement('span');
+    el.className = 'onb-steps';
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = ORDER.map(() => '<i></i>').join('') + '<b class="onb-flow"></b>';
+    top.insertBefore(el, $('.onb-preview', top));
+    return el;
+  })() : null;
+  let at = -1;
+  function stepDots(i) {
+    if (!strip) return;
+    const dots = $$('i', strip), flow = $('.onb-flow', strip), from = at;
+    at = i;
+    const paint = () => dots.forEach((d, k) => d.classList.toggle('on', k <= i));
+    if (from < 0 || from === i || STILL || !flow.animate) { paint(); return; }
+    if (i < from) paint();   // back: the later dots empty first, the drop runs home
+    const x = (k) => dots[k].offsetLeft, w = dots[0].offsetWidth, lo = Math.min(from, i), span = Math.abs(x(i) - x(from)) + w;
+    flow.getAnimations().forEach((a) => a.cancel());
+    flow.animate([
+      { left: x(from) + 'px', width: w + 'px', opacity: 1 },
+      { left: x(lo) + 'px', width: span + 'px', transform: 'scaleY(.7)', opacity: 1, offset: 0.5 },
+      { left: x(i) + 'px', width: w + 'px', opacity: 1 },
+    ], { duration: 650, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }).finished.then(paint, paint);
+  }
+
   function draw(step) {
+    stepDots(ORDER.indexOf(step));
     card.classList.toggle('wide', ['summary', 'work'].includes(step));
     card.innerHTML = STEPS[step]();
     if (!STILL) { card.classList.remove('onb-in'); void card.offsetWidth; card.classList.add('onb-in'); }

@@ -190,3 +190,13 @@ body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(
 #onb-glass .onb-card .onb-work { grid-template-columns: minmax(0, 1fr); gap: var(--g1); }
 #onb-glass .onb-card .onb-wk { min-height: 56px; padding: var(--g1) var(--g2); }
 #onb-glass .onb-card .onb-wk img { width: 24px; height: 24px; }
+
+/* ---------- the step dots beside "vetto" (public/onboarding.js stepDots): done and now full, the rest faint; a drop of
+   the same ink runs from one dot to the next ---------- */
+.onb-steps { position: relative; display: inline-flex; align-items: center; gap: var(--g1); margin-left: auto; }
+.onb-steps i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in oklch, var(--si-ink) 26%, transparent);
+  transition: background-color var(--dur-3) var(--ease); }
+.onb-steps i.on { background: var(--si-ink); }
+.onb-flow { position: absolute; top: 50%; left: 0; width: 8px; height: 8px; margin-top: -4px; border-radius: var(--r-pill); background: var(--si-ink);
+  opacity: 0; pointer-events: none; }
+.onb-steps + .onb-preview { margin-left: var(--g2); }
