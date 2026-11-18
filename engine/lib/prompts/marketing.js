@@ -5,15 +5,16 @@
 // to it ([demo]), so the pages can be tried without a key.
 import { modes } from '../config.js';
 import { ask } from '../claude/client.js';
-import { str, arr, VOUCHERS } from './shared.js';
+import { str, arr, VOUCHERS, outputLanguage } from './shared.js';
+import { brandCtx } from '../brand-kit-store.js';
 import { offerFacts } from './campaign.js';
 
-const RULES = () => `HOUSE RULES (they beat the skill):
+const RULES = (ctx) => `HOUSE RULES (they beat the skill):
 - Claim only the confirmed offer facts below. No price, delivery time, minimum order, end date or "up to".
-- You propose; Dumitru and Alina decide. Nothing is changed, posted or paid by you.
-- The skill is written for SaaS. Skip what does not fit a consumer food app in the Netherlands.
+- You propose; ${(ctx.people?.approvers || []).filter(Boolean).join(' and ') || 'the team'} decide. Nothing is changed, posted or paid by you.
+- The skill is written for SaaS. Skip what does not fit ${ctx.words.consumer_line}.
 CONFIRMED OFFER FACTS:
-${offerFacts().map(f => `- ${f}`).join('\n')}`;
+${offerFacts(ctx).map(f => `- ${f}`).join('\n')}`;
 const block = (title, text) => (String(text || '').trim() ? `\n${title}:\n${String(text).trim()}\n` : `\n${title}: (none)\n`);
 
 // ---------------------------------------------------------------- the store page audit (aso)
@@ -58,10 +59,10 @@ function demoAudit() {
   };
 }
 
-export async function storeAudit({ listing, skill, context = '', refId = null }) {
+export async function storeAudit({ listing, skill, context = '', refId = null, ctx = brandCtx() }) {
   if (modes.claude === 'demo') return cleanAudit(demoAudit(), listing);
-  const prompt = `Audit FeedMe's App Store page with the aso skill below, the way it says: Phase 1.5 (tier), Phase 2 (score each part 0-10 with its rubric), then the report's quick wins and text proposals.
-${RULES()}
+  const prompt = `Audit ${ctx.core.name}'s ${ctx.capabilities.app_store ? 'App Store page' : 'store listing'} with the aso skill below, the way it says: Phase 1.5 (tier), Phase 2 (score each part 0-10 with its rubric), then the report's quick wins and text proposals.
+${RULES(ctx)}
 ${block('PRODUCT MARKETING CONTEXT (read it first)', context)}
 THE LISTING, as read from Apple today (JSON; screenshots are counted, not seen):
 ${JSON.stringify(listing, null, 1)}
@@ -75,7 +76,7 @@ Answer with JSON only:
  "texts": [{"field": "${Object.keys(STORE_LIMITS).join('|')}", "next": "the exact new text, within Apple's limit (${Object.entries(STORE_LIMITS).map(([k, n]) => `${k} ${n}`).join(', ')})", "why": "one sentence"}],
  "bigger": ["up to 3 bigger moves"],
  "cannot_see": ["what this audit cannot know from the public page"]}
-Write every text in English, in FeedMe's voice. Do not add a total or a grade: the engine counts them.`;
+Write every text in ${outputLanguage(ctx)}, in ${ctx.core.name}'s voice. Do not add a total or a grade: the engine counts them.`;
   return cleanAudit(await ask(prompt, { task: 'store_audit', maxTokens: 6000 }), listing);
 }
 
@@ -106,14 +107,13 @@ function demoHooks() {
   return { segments, formats, cells, hypotheses: ['[demo] Group ordering beats "learns what you like" on 6-second views'], note: '[demo] the audience sheets are guesses' };
 }
 
-export async function hookMatrix({ brief, skill, context = '', audience = '', posts = [] }) {
+export async function hookMatrix({ brief, skill, context = '', audience = '', posts = [], ctx = brandCtx() }) {
   if (modes.claude === 'demo') return cleanHooks(demoHooks());
   const postLines = posts.map(p => `- ${p.account} · ${p.views ?? 'unknown'} views · ${p.likes ?? '?'} likes · ${p.shares ?? '?'} shares · "${str(p.caption, 120)}"`).join('\n');
-  const prompt = `Make a hook matrix for FeedMe's next TikTok ad with the ad-creative skill below: Segment → Motivation → Format → Hook, and every hook as three parts that never repeat each other (what you see in seconds 0-3, what you hear, what you read on screen).
-${RULES()}
+  const prompt = `Make a hook matrix for ${ctx.core.name}'s next TikTok ad with the ad-creative skill below: Segment → Motivation → Format → Hook, and every hook as three parts that never repeat each other (what you see in seconds 0-3, what you hear, what you read on screen).
+${RULES(ctx)}
 - Native TikTok look: TikTok's own text style, no brand fonts or colours, our own footage only (never third-party TV or a real person's chat).
-- At most one cell is a voucher test, and it names one value from the offer facts.
-${block('PRODUCT MARKETING CONTEXT (read it first)', context)}
+${VOUCHERS(ctx).length ? '- At most one cell is a voucher test, and it names one value from the offer facts.\n' : ''}${block('PRODUCT MARKETING CONTEXT (read it first)', context)}
 ${block('THE BRIEF FROM THE TEAM', brief)}
 ${block('AUDIENCE SHEETS (guesses to test, low confidence)', audience)}
 ${block('OUR POSTS, most and least viewed (their words; what is on screen is not known)', postLines)}
@@ -123,7 +123,7 @@ ${skill}
 Answer with JSON only:
 {"segments": [${HOOK_SIZE} × {"name": "a first name and age", "who": "their situation", "motivation": "the pain, want or objection in their words", "source": "where it comes from above"}],
  "formats": [${HOOK_SIZE} × {"name": "the format", "how": "how it is shot"}],
- "cells": [${HOOK_SIZE * HOOK_SIZE} × {"segment": 0-${HOOK_SIZE - 1}, "format": 0-${HOOK_SIZE - 1}, "see": "the visual action in seconds 0-3", "hear": "the spoken line", "read": "the words on screen", "ad_text": "the ad text, 80 characters at most", "voucher": null or one of ${JSON.stringify(VOUCHERS())}}],
+ "cells": [${HOOK_SIZE * HOOK_SIZE} × {"segment": 0-${HOOK_SIZE - 1}, "format": 0-${HOOK_SIZE - 1}, "see": "the visual action in seconds 0-3", "hear": "the spoken line", "read": "the words on screen", "ad_text": "the ad text, 80 characters at most", "voucher": null${VOUCHERS(ctx).length ? ` or one of ${JSON.stringify(VOUCHERS(ctx))}` : ''}}],
  "hypotheses": ["up to 3 tests that can lose, each with the metric that decides"],
  "note": "what this matrix rests on that is weak"}`;
   return cleanHooks(await ask(prompt, { task: 'hook_matrix', maxTokens: 6000 }));

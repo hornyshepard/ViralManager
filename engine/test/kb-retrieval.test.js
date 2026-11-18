@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import './as-feedme.js';   // the prompts run as brand 1
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-kb-retrieval-'));
 const kbDir = path.join(dir, 'kb');
@@ -37,6 +38,8 @@ globalThis.fetch = async (url, opts = {}) => {
 
 const kb = await import('../lib/knowledge.js');
 const { one } = await import('../lib/db.js');
+// The prompts read the brand context: brand 1's imported kit (scripts/brand1-kit.js).
+await (async () => { const { db } = await import('../lib/db.js'); const { importKit } = await import('../lib/brand-kit-store.js'); const { BRAND1_KIT } = await import('../scripts/brand1-kit.js'); importKit(db, 1, BRAND1_KIT, { mode: 'replace' }); })();
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('forStep: the map\'s section first, then the routes in the base\'s order, once each, only indexed notes', () => {

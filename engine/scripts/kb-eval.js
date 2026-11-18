@@ -5,6 +5,7 @@
 //   export ENGINE_ENV_FILE=<main checkout>/engine/.env      (the keys, for the paid steps only; never printed)
 //   export KB_EVAL_EN_DIR=<a clone of hornyshepard/adc-knowledge-base-en>   (bm25-en, bm25-en-bi: the English edition)
 // Then, from the engine folder:
+//   (every command takes --brand <slug>; the picks are written for that brand)
 //   node scripts/kb-eval.js estimate           what each paid step would cost, from the real texts (free)
 //   node scripts/kb-eval.js prepare --yes      once: the English index (Claude Haiku 5.5) and the note vectors (bge-m3)
 //   node scripts/kb-eval.js run [--yes]        every approach on every query -> kb-eval/results/runs.json
@@ -27,6 +28,10 @@ if (!process.env.ENGINE_DATA_DIR || /ViralManager\/engine\/data\/?$/.test(DATA_D
   console.log('Set ENGINE_DATA_DIR to a folder holding a COPY of engine.db (see the top of this file). The live database is never used.');
   process.exit(1);
 }
+// The notes are picked for one brand (lib/kb-pick.js reads its context): --brand <slug>, always said.
+const { enterBrand } = await import('../lib/brand-context.js');
+const { brandArg } = await import('./brand-arg.js');
+enterBrand(await brandArg());
 const kb = await import('../lib/knowledge.js');
 const vectors = await import('./kb-eval/vectors.js');
 const A = await import('./kb-eval/approaches.js');

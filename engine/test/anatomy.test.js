@@ -12,6 +12,8 @@ const anatomy = await import('../lib/anatomy.js');
 const patterns = await import('../lib/patterns.js');
 const { createApp } = await import('../server.js');
 const { one, all, run } = await import('../lib/db.js');
+// The prompts read the brand context: brand 1's imported kit (scripts/brand1-kit.js).
+await (async () => { const { db } = await import('../lib/db.js'); const { importKit } = await import('../lib/brand-kit-store.js'); const { BRAND1_KIT } = await import('../scripts/brand1-kit.js'); importKit(db, 1, BRAND1_KIT, { mode: 'replace' }); })();
 
 let server, base;
 before(async () => { server = createApp().listen(0); await new Promise(r => server.once('listening', r)); base = `http://127.0.0.1:${server.address().port}`; });
@@ -55,7 +57,7 @@ test('Claude labels the video without its numbers', async () => {
   try {
     const pack = { duration: 9, width: 720, height: 1280, cuts: 3, avg_shot_s: 2.2, sheets: { stamps: [0.3, 1, 2, 3], timeline: [] }, music: null, speech: null, lufs: -14,
       stats: { views: 1234567, likes: 98765, comments: 432, shares: 54321, share_rate: 0.044, description: 'caption text' }, creator: { sample: 30, median_views: 40000, outlier: 30.9 } };
-    const a = await claude.analyzeRadarItem({ id: 1, url: 'u', why: 'w' }, '-', pack, [], []);
+    const a = await claude.analyzeRadarItem({ id: 1, url: 'u', why: 'w' }, '-', pack, []);
     assert.doesNotMatch(prompt, /1234567|98765|54321|30\.9|Creator baseline|Stats:/, 'no views, likes, shares or baseline in the prompt');
     assert.match(prompt, /caption text/);
     assert.match(prompt, /anatomy: an object with one entry per dimension/);
