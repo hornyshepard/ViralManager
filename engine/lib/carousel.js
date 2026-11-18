@@ -329,7 +329,8 @@ async function draw(p, slides) {
     if (bin('zip')) {
       const dir = path.join(tmp, 'zip');
       fs.mkdirSync(dir);
-      for (const o of made) fs.copyFileSync(path.join(UPLOAD_DIR, o.file), path.join(dir, `${brandCtx().core.name.replace(/\W+/g, '')}-${p.id}-slide-${String(o.slide).padStart(2, '0')}.jpg`));
+      const stem = brandCtx().core.name.replace(/\W+/g, '');
+      for (const o of made) fs.copyFileSync(path.join(UPLOAD_DIR, o.file), path.join(dir, `${stem}-${p.id}-slide-${String(o.slide).padStart(2, '0')}.jpg`));
       const zipName = `car-${p.id}-all-${crypto.randomBytes(6).toString('hex')}.zip`;
       await sh('zip', ['-j', '-q', path.join(UPLOAD_DIR, zipName), ...fs.readdirSync(dir).sort().map(f => path.join(dir, f))]);
       outputs.push({ kind: 'zip', file: zipName, label: 'All slides (zip)', mime: 'application/zip' });

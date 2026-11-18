@@ -29,6 +29,7 @@ import * as material from './material.js';
 import * as brandbook from './brandbook.js';
 import * as parts from './parts.js';
 import { mascotOf } from './shots.js';
+import { brandCtx } from './brand-kit-store.js';
 import * as textcheck from './textcheck.js';
 
 for (const c of ['adapt_status', 'adapt_stage', 'adapt_error', 'chat_status', 'chat_error', 'parts_status', 'parts_error']) addColumn('radar_items', c, 'TEXT');
@@ -166,7 +167,7 @@ function adaptationAt(id, n) {
 export async function moreFeedMe(id, n) {
   const { x } = adaptationAt(id, n);
   if (!x.hook) throw new Error('This plan has no words on screen to rewrite.');
-  if (swaptest.parseRecord(x.swap_rewrite)?.kept === 'rewrite') throw new Error('It was already made more FeedMe: undo it first.');
+  if (swaptest.parseRecord(x.swap_rewrite)?.kept === 'rewrite') throw new Error(`It was already made more ${brandCtx().core.name}: undo it first.`);
   const r = await swaptest.moreFeedMe({ kind: 'concept', text: x.hook, format: x.format, anchor: x.anchor, anchor_words: x.anchor_words }, x.swap_test,
     list => trace.context({ task: 'rewrite', ref_id: id }, () => claude.rewriteGeneric(list, brandText())));
   // Read again: the analysis may have changed while Claude wrote.
