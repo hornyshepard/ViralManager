@@ -11,7 +11,7 @@ import { pick } from './playbook.js';
 import { brandCtx } from './brand-kit-store.js';
 
 export const VERDICTS = ['ours', 'category', 'anyone'];
-export const labels = (ctx = brandCtx()) => ({ ours: `only ${ctx.core.name}`, category: `any ${ctx.words.domain} app`, anyone: 'any brand', unclear: 'unclear' });
+export const labels = (ctx = brandCtx()) => ({ ours: `only ${ctx.core.name}`, category: ctx.words.domain ? `any ${ctx.words.domain} app` : 'any app in its field', anyone: 'any brand', unclear: 'unclear' });
 // Neutral colours: a piece any brand could post is not a problem, only a measure.
 const PILL = { ours: '', category: '', anyone: '', unclear: 'muted' };
 export const LEAD = 'How branded';
@@ -27,15 +27,28 @@ export function clean(v) {
   return { verdict, who: String(v.who ?? '').trim().slice(0, 120), words, anchor: '' };
 }
 
-// The brand's name and handle (its name forms, full name and name play), as the judge reads them. Longest first, so the
-// full name wins over the short form inside it; a space matches any run of spaces.
+// The brand's name and handle, as the judge reads them. Brand 1's pattern is the one it always had:
+// /\bfeedme\s*plz\s*thanks\b|\bfeed\s?me\b/gi. A name form matches with at most one space where it has one; the full
+// name matches with any whitespace between its words (found by lining it up with the name play: the first words that make
+// a name form stay joined). The name play itself is not matched. Longest first, so the full name wins.
+const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function unbrandPattern(ctx = brandCtx()) {
   const { name_forms = [], full_name = '', name_play = '' } = ctx.identity;
-  const seen = new Set();
-  const forms = [...name_forms, full_name, name_play].map(x => String(x ?? '').trim()).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()))
-    .sort((a, b) => b.length - a.length)
-    .map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'));
-  return forms.length ? new RegExp(`(?<![A-Za-z0-9_])(?:${forms.join('|')})(?![A-Za-z0-9_])`, 'gi') : /(?!)/g;
+  const forms = name_forms.map(x => String(x ?? '').trim().toLowerCase()).filter(Boolean);
+  const alts = new Set(forms.map(x => x.split(/\s+/).map(esc).join('\\s?')));
+  const full = String(full_name ?? '').trim().toLowerCase();
+  if (full) {
+    const words = String(name_play ?? '').toLowerCase().match(/[a-z0-9]+/g) || [];
+    let parts = [full];
+    if (words.join('') === full) {
+      const joined = new Set(forms.map(x => x.replace(/\s+/g, '')));
+      let k = 1;
+      for (let n = words.length; n > 1; n--) if (joined.has(words.slice(0, n).join(''))) { k = n; break; }
+      parts = [words.slice(0, k).join(''), ...words.slice(k)];
+    }
+    alts.add(parts.map(esc).join('\\s*'));
+  }
+  return alts.size ? new RegExp(`(?<![A-Za-z0-9_])(?:${[...alts].sort((a, b) => b.length - a.length).join('|')})(?![A-Za-z0-9_])`, 'gi') : /(?!)/g;
 }
 export const unbrand = (s, ctx = brandCtx()) => String(s ?? '').replace(unbrandPattern(ctx), '[brand]');
 

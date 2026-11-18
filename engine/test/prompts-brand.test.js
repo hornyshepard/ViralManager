@@ -16,7 +16,7 @@ globalThis.fetch = async (url, opts = {}) => {
 
 const { modes } = await import('../lib/config.js');
 const { brandCtx } = await import('../lib/brand-kit-store.js');
-const { RULEBOOK, ANCHOR_SPEC, BRAND_CODES, anchorRule, swapTest, rewriteGeneric, brandProfile, compareBrands, suggestBrandUpdates } = await import('../lib/prompts/brand.js');
+const { RULEBOOK, ANCHOR_SPEC, ANCHOR_RULE, BRAND_CODES, anchorRule, swapTest, rewriteGeneric, brandProfile, compareBrands, suggestBrandUpdates } = await import('../lib/prompts/brand.js');
 const swaptest = await import('../lib/swaptest.js');
 modes.claude = 'real';
 after(() => { modes.claude = 'real'; });
@@ -28,6 +28,8 @@ test('Test Brand: no brand 1 word in any brand prompt', () => withTestBrand(asyn
   const ctx = brandCtx();
   assert.deepEqual(findForbidden(RULEBOOK(ctx)), []);
   assert.deepEqual(findForbidden(ANCHOR_SPEC(ctx)), []);
+  assert.deepEqual(findForbidden(ANCHOR_RULE(ctx)), []);
+  assert.ok(ANCHOR_RULE(ctx).includes('Test Brand anchor'));
   assert.deepEqual(BRAND_CODES(ctx), []);
   for (const branding of ['human', 'light', 'branded']) assert.deepEqual(findForbidden(anchorRule({ anchor: 'a code' }, { mascot: true, branding, ctx })), [], branding);
   assert.ok(!anchorRule(null, { mascot: true, branding: 'human', ctx }).includes('stays'), 'no mascot name, no mascot clause');
@@ -53,10 +55,30 @@ test('unbrand Test Brand', () => withTestBrand(() => {
   assert.equal(swaptest.unbrand('no match here', brandCtx()), 'no match here');
 }));
 
-test('unbrand brand 1 matches today', () => {
-  const brand1 = { identity: { full_name: 'feedmeplzthanks', name_forms: ['FeedMe', 'feedme', 'Feed Me'], name_play: 'feed me plz, thanks' } };
+test('unbrand brand 1 matches today, with its imported kit', async () => {
+  const { db } = await import('../lib/db.js');
+  const { importKit } = await import('../lib/brand-kit-store.js');
+  const { BRAND1_KIT } = await import('../scripts/brand1-kit.js');
+  importKit(db, 1, BRAND1_KIT, { mode: 'replace' });
+  const { withBrand } = await import('../lib/brand-context.js');
   const today = s => String(s ?? '').replace(/\bfeedme\s*plz\s*thanks\b|\bfeed\s?me\b/gi, '[brand]');
-  for (const s of ['feedmeplzthanks', 'Feed Me', 'FeedMe', 'FeedMe and Feed Me and @feedmeplzthanks, but not feedback']) {
-    assert.equal(swaptest.unbrand(s, brand1), today(s), s);
-  }
+  await withBrand({ id: 1, slug: 'feedme', name: 'FeedMe' }, () => {
+    const ctx = brandCtx();
+    const inputs = ['feedmeplzthanks', 'Feed Me', 'FeedMe', 'FeedMe and Feed Me and @feedmeplzthanks, but not feedback',
+      'feed me plz, thanks', '"feed me plz, thanks"', 'feedme plz thanks', 'feedmeplz thanks', 'feedme plz,thanks', 'feed  me',
+      'FEEDME PLZ  THANKS', 'a feed me b', 'feedmeplz', 'refeedme', 'feed\tme'];
+    for (const s of inputs) {
+      assert.equal(swaptest.unbrand(s, ctx), today(s), s);
+      assert.equal(swaptest.unbrand(s), today(s), `${s} (default ctx)`);
+    }
+  });
 });
+
+test('an empty domain leaves no gap in the labels or the swap prompt', () => withTestBrand(async () => {
+  const base = brandCtx();
+  const ctx = { ...base, words: { ...base.words, domain: '' } };
+  assert.doesNotMatch(swaptest.labels(ctx).category, /\s\s/);
+  requests.length = 0;
+  await swapTest([{ kind: 'concept', text: 'x' }], 'rules', ctx);
+  assert.doesNotMatch(sent(), /outside\s+(could|\()/);
+}));

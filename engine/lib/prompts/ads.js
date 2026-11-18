@@ -174,7 +174,7 @@ MOFU (they know the problem: show FeedMe's answer) and BOFU (they know FeedMe: g
 - The creative is a piece of this unit, by its id, when one fits: a finished one first, and boosting its organic post as a Spark Ad before a new upload. "new" only when no piece fits, with a one-line brief (real footage or a screen recording of the app; BLOB and the logo only when the team asked for them).
 - The copy is in the rulebook's Voice. hook: the first line on screen, at most 10 words, said out loud. primary_text: at most ${AD_LIMITS.primary_text} characters, the part shown before "see more", the point first. headline: at most ${AD_LIMITS.headline} characters. No hashtags, no exclamation marks, no dashes.
 - Each ad isolates one variable against one other ad of this set (or the organic post), with equal budgets. Ads on the same piece and body differ only in the hook: up to five hooks on one body.
-${ANCHOR_RULE}
+${ANCHOR_RULE()}
 Ads are numbered from 1 in the order of the array.
 Return a JSON object with keys:
 ads (array of ${n} objects with keys: funnel (${AD_FUNNELS.join(' or ')}), objective (one of: ${AD_OBJECTIVES.join(', ')}), angle (one of: ${AD_ANGLES.join(', ')}),

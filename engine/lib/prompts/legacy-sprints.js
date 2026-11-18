@@ -132,7 +132,7 @@ Formats from the Radar you may use (take the mechanism and remake it; reusing a 
 ${ideas || '-'}
 ${kbBlock(kbNotes, 'the concepts')}
 ${task}
-${ANCHOR_RULE}
+${ANCHOR_RULE()}
 For each concept give a 1-5 score against the rulebook (5 = definitely FeedMe) with the reason. Be honest: do not give everything a 5.
 Return a JSON array of objects with keys: angle (one of the angles above, exactly as written), hook (exact on-screen text, in English), mechanism, format, codes_used (which brand codes it uses), ${ANCHOR_SPEC()}, radar_item_ids (array of #id used), prescore (1-5), prescore_reason,
 ${linkSpec(sections)}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the concept is built on)' : ''}${usePlaybook ? `,\n${TAGS_SPEC}` : ''}${parent ? `,
@@ -189,7 +189,7 @@ Phrases real people used (Radar saves; build on their words, never copy a creato
 ${phrases || '-'}
 ${kbBlock(kbNotes, 'the lines')}
 Write ${per} lines for each family: ${fams.join(', ')}.
-${ANCHOR_RULE}
+${ANCHOR_RULE()}
 Return a JSON array of objects with keys: family (one of: ${fams.join(', ')}), text, ${ANCHOR_SPEC()}, angle (one of the angles above, exactly as written),
 ${linkSpec(sections)},${withPlaybook ? ` hook_type (one of: ${playbook.HOOK_TYPES.join(', ')}),
 angle_type (one of: ${playbook.ANGLE_TYPES.join(', ')}),` : ''} why (one sentence: what makes people repeat it)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the line is built on)' : ''}.`,

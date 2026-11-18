@@ -22,7 +22,7 @@ const mascotOf = ctx => ctx.identity.mascot?.name || '';
 export const RULEBOOK = (ctx = brandCtx()) => `${ctx.core.name} brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: ${mascotOf(ctx) ? `${mascotOf(ctx)} and the logo appear` : 'the logo appears'} only when the team ticked or asked for them. The brand brain comes before the notes below:`;
 export const PLAYBOOK = "Creative playbook (how this team writes): methods to borrow. Write new words and situations rather than its example lines. Where it and the brand brain differ, the brand brain's precedents come first.";
 export const ANCHOR_SPEC = (ctx = brandCtx()) => `anchor (what only ${ctx.core.name} has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; ${mascotOf(ctx) ? `${mascotOf(ctx)}, the mascot, and the logo` : 'the logo'} only when the team asked for them; "none: a human piece" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none)`;
-export const ANCHOR_RULE = 'Branding is a choice per piece: some pieces carry a FeedMe anchor, others are just relatable or funny, with little or no brand. Both are fine; mix them. Name the anchor when a piece has one.';
+export const ANCHOR_RULE = (ctx = brandCtx()) => `Branding is a choice per piece: some pieces carry a ${ctx.core.name} anchor, others are just relatable or funny, with little or no brand. Both are fine; mix them. Name the anchor when a piece has one.`;
 export const cleanAnchor = x => ({ anchor: str(x?.anchor, 160).trim(), anchor_words: str(x?.anchor_words, 200).trim() });
 
 // An anchor that says there is none ("none: a human piece") is no anchor.
@@ -56,6 +56,7 @@ const DEMO_SWAP = [
 ];
 export async function swapTest(items, brand, ctx = brandCtx()) {
   const name = ctx.core.name;
+  const domain = ctx.words.domain || 'its field';
   if (modes.claude === 'demo') return items.map((x, i) => swaptest.clean(DEMO_SWAP[i % DEMO_SWAP.length](String(x.text))));
   const out = items.map(() => null);
   for (let start = 0; start < items.length; start += SWAP_BATCH) {
@@ -71,8 +72,8 @@ ${brand}
 THE SWAP TEST. Below are ${batch.length} pieces of copy. For each one, imagine ${name}'s name, logo, mascot, colours, typeface and slogan taken out and another brand's put in.
 Brand codes can be put on anything, so they do not make an idea ours: the situation, the idea and the words have to.
 Could another brand post it unchanged, and would it work as well for them?
-- "anyone": a brand outside ${ctx.words.domain} could post it (a bank, a gym, a phone network, a streaming service).
-- "category": ${ctx.words.peers} could post it, but a brand outside ${ctx.words.domain} could not.
+- "anyone": a brand outside ${domain} could post it (a bank, a gym, a phone network, a streaming service).
+- "category": ${ctx.words.peers} could post it, but a brand outside ${domain} could not.
 - "ours": only ${name} could post it, because of what ${name} is or does for these people.
 Be strict. Most generic copy fits more than one brand, and a "category" or "anyone" verdict is useful.
 Judge each item on its own. You are not told who wrote them or how. The brand's name is shown as [brand].
