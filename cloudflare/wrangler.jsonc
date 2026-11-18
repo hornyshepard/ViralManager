@@ -59,6 +59,30 @@
         "ENGINE_KB_SYNC": "off",
         "EMAIL_FROM": "Vetto <login@mail.vetto.world>"
       }
+    },
+    // The dev copy (system/CLOUDFLARE.md, "Dev"): deployed by hand from the dev branch, never by CI. Its own bucket,
+    // container and secrets; an empty database; only Toyesh through Access. No paid video (cap 0).
+    "dev": {
+      "name": "vetto-engine-dev",
+      "routes": [],
+      "containers": [
+        {
+          "class_name": "VettoEngine",
+          "image": "../Dockerfile",
+          "image_build_context": "..",
+          "instance_type": "standard-2",
+          "max_instances": 1
+        }
+      ],
+      "durable_objects": { "bindings": [{ "name": "ENGINE", "class_name": "VettoEngine" }] },
+      "version_metadata": { "binding": "VERSION" },
+      "vars": {
+        "PUBLIC_BASE_URL": "https://vetto-engine-dev.jetskibay.workers.dev",
+        "R2_BUCKET": "vetto-dev",
+        "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734",
+        "ENGINE_KB_SYNC": "off",
+        "ENGINE_PRODUCE_MONTHLY_USD": "0"
+      }
     }
   }
 }
