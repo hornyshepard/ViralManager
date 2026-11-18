@@ -12,6 +12,9 @@ import { modes } from './config.js';
 import { db, one, all, run, json, brandText } from './db.js';
 import { B } from './brand-context.js';
 import * as claude from './claude.js';
+import { brandCtx } from './brand-kit-store.js';
+import { money } from './market.js';
+import { moneyPattern } from './prompts/ads.js';
 import * as kb from './knowledge.js';
 import * as trace from './trace.js';
 import * as playbook from './playbook.js';
@@ -149,7 +152,7 @@ export function units() {
 const oneLine = t => String(t ?? '').replace(/\s*\n+\s*/g, ' / ').trim();
 const kindOf = x => (x.variant ? 'variant' : x.p.kind === 'generate' ? 'generated video' : x.p.kind === 'upload' ? (x.p.upload_source === 'original' ? 'the original video with our words' : `own ${x.p.upload_kind || 'footage'}`) : x.p.kind);
 
-export function unitBrief(u) {
+export function unitBrief(u, ctx = brandCtx()) {
   const a = u.analysis || {};
   const i = u.item;
   const out = [
@@ -160,7 +163,7 @@ export function unitBrief(u) {
     `- Hook: ${[a.hook?.on_screen_text && `on screen "${a.hook.on_screen_text}"`, a.hook?.visual && `visual: ${a.hook.visual}`, a.hook?.verbal && `spoken: ${a.hook.verbal}`].filter(Boolean).join('; ') || '-'}`,
     `- Timed structure: ${(a.structure || []).map(b => `${b.t} ${b.block}: ${b.what}`).join(' | ') || '-'}`,
     `- Keep: ${a.keep || '-'}`, `- Avoid: ${a.avoid || '-'}`,
-    '', 'FeedMe adaptations of it:',
+    '', `${ctx.core.name} adaptations of it:`,
     ...(u.adaptations.length ? u.adaptations.map(x => {
       const anchor = anchorOf(x);
       return `${x.n + 1}. ${x.deep ? '[deep] ' : ''}"${oneLine(x.title)}": hook "${oneLine(x.hook)}" | beats: ${oneLine(textOf(x.beats)) || '-'}${x.funnel ? ` | funnel: ${textOf(x.funnel)}` : ''}${x.use ? ` | use: ${textOf(x.use)}` : ''}${x.route ? ` | route: ${textOf(x.route)}` : ''}${anchor?.anchor ? ` | anchor: ${anchor.anchor}` : ''} | why: ${oneLine(x.why) || '-'}`;
@@ -190,14 +193,15 @@ export const claimsNote = () => (playbook.notes().find(n => n.id === 'create-cla
 // ---------------------------------------------------------------- copy checks on a suggested ad
 // The patterns are shared with the statics (lib/statics.js), which check the words drawn on the picture.
 export const COMPETITORS = /\b(uber\s?eats|thuisbezorgd|just\s?eat(?:\s?takeaway)?|takeaway\.com|deliveroo|wolt|flink|getir|gorillas|picnic|foodora|glovo|doordash|grubhub)\b/i;
-export const MONEY = /€\s?(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s?(?:€|euros?\b|eur\b)/gi;
+// Every amount in the brand's currency, the number in group 1 or 2. A new regex each call: a global one keeps its position.
+export const MONEY = (ctx = brandCtx()) => moneyPattern(ctx);
 export const CLAIMS = [[/\bfree deliver/i, 'free delivery'], [/\b(fastest|quickest|in \d+ ?min)/i, 'a delivery time'],
   [/\b(cheapest|lowest prices?|cheaper)\b|\d+ ?% off/i, 'a price'], [/#1\b|\bnumber one\b/i, '"#1"'],
   [/\b\d[\d.,]*k?\+? (?:users|people|orders|downloads)\b/i, 'a user count'], [/\b\d(?:\.\d)? ?(?:stars?|★)|\brated\b/i, 'a rating']];
 export const FAKE_PEOPLE = /\b(testimonials?|reviews?|reviewed|customers? (?:say|love)|real customers?)\b/i;
 
 // What a person should read before using an ad. It flags; it never rewrites.
-export function review(ad) {
+export function review(ad, ctx = brandCtx()) {
   const issues = [];
   for (const x of lint(ad.hook, { onScreen: true })) issues.push(`hook: ${x}`);
   for (const x of lint(ad.primary_text)) issues.push(`primary text: ${x}`);
@@ -205,9 +209,10 @@ export function review(ad) {
   const copy = [ad.hook, ad.primary_text, ad.headline].join('\n');
   const rival = COMPETITORS.exec(copy)?.[0] || /\bJET\b/.exec(copy)?.[0];
   if (rival) issues.push(`names a competitor ("${rival}"): say "delivery apps"`);
-  const values = [...new Set([...copy.matchAll(MONEY)].map(m => Number(String(m[1] ?? m[2]).replace(',', '.'))))];
+  const values = [...new Set([...copy.matchAll(MONEY(ctx))].map(m => Number(String(m[1] ?? m[2]).replace(',', '.'))))];
   const other = values.filter(v => v !== ad.voucher);
-  if (other.length) issues.push(ad.voucher ? `names €${other.join(' and €')}, but its voucher is €${ad.voucher}: an ad names only its own value` : `names €${other.join(' and €')} but carries no voucher`);
+  const named = other.map(v => money(v, ctx.market)).join(' and ');
+  if (other.length) issues.push(ad.voucher ? `names ${named}, but its voucher is ${money(ad.voucher, ctx.market)}: an ad names only its own value` : `names ${named} but carries no voucher`);
   if (values.length && /\bup to\b/i.test(copy)) issues.push('says "up to": name only this ad\'s own value');
   for (const [re, what] of CLAIMS) if (re.test(copy)) issues.push(`claims ${what}, which the Offer section does not verify`);
   if (FAKE_PEOPLE.test(copy)) issues.push('sounds like a testimonial or a review: a made-up customer can mislead viewers, check before you use it');

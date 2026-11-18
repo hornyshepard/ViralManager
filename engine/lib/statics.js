@@ -287,7 +287,7 @@ export function save(id, body = {}) {
 }
 
 // ---------------------------------------------------------------- checks
-const moneyIn = text => [...new Set([...String(text).matchAll(ads.MONEY)].map(m => Number(String(m[1] ?? m[2]).replace(',', '.'))))];
+const moneyIn = text => [...new Set([...String(text).matchAll(ads.MONEY())].map(m => Number(String(m[1] ?? m[2]).replace(',', '.'))))];
 // The words each picked layout draws: the checks read only what goes on the picture.
 function drawnWords(d) {
   const w = d.words;

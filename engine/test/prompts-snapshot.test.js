@@ -389,7 +389,7 @@ test('prompt snapshot: the helpers', () => {
     offerSlot: [claude.offerSlot([], 8), claude.offerSlot(PARENT.beats, 8), claude.offerSlot(HOOK_ONLY.beats, 8), claude.offerSlot([{ start: 0, end: 7.5, text: 'a' }], 8)],
     offerCaption: [claude.offerCaption(PARENT.caption, '€5 at sign-up.'), claude.offerCaption('no amount here. #a', 'Get €5.'), claude.offerCaption('x', '')],
     cleanOverlay: claude.cleanOverlay({ title: 't', beats: [{ start: -1, end: 99, text: 'w', style: 'coral' }], cta: 'c' }, 6, KB),
-    voucherOf: [5, '10', '€15', '15 euros', 'up to 15', 20, null, 'none', '0', false, ''].map(claude.voucherOf),
+    voucherOf: [5, '10', '€15', '15 euros', 'up to 15', 20, null, 'none', '0', false, ''].map(v => claude.voucherOf(v)),
     parseJson: [claude.parseJson('```json\n{"a":1}\n```'), claude.parseJson('Here: [1, 2] done')],
   };
   assert.throws(() => claude.parseJson('no json'), claude.ClaudeError);
