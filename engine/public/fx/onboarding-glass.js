@@ -125,6 +125,9 @@ function heatSource(stage) {
     ready,
     // the same glass with fainter flute lines (his ask): the words on it read better
     glass: { u_highlights: 0.35, u_shadows: 0.2 },
+    // the stripes sway slowly (his ask: they should move as on the sign-in, where the clips show the shift): their
+    // angle leans 6 degrees either way of his 30, once every 20 s
+    motion: (secs) => ({ u_angle: 30 + 6 * Math.sin(secs * (2 * Math.PI / 20)) }),
     onTheme() { mounts.forEach(m => m.setUniforms({ u_colorBack: [...neutral(), 1] })); },
     paint(mx, mix) {
       if (mounts.length < 2) return false;

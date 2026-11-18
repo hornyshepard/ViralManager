@@ -139,6 +139,8 @@ export function startGlass(root, canvas, source) {
     if (!source.paint(mx, mix)) return false;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mix);
     set('u_shift', still() ? 1 : Math.cos(clock() * (2 * Math.PI / SHIFT_LOOP)));
+    // a source may move the glass itself a little more (the onboarding: its picture is too smooth to show the shift)
+    if (!still()) Object.entries(source.motion?.(clock()) || {}).forEach(([k, v]) => set(k, v));
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     return true;
   };
