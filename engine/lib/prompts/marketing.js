@@ -6,14 +6,14 @@
 import { modes } from '../config.js';
 import { ask } from '../claude/client.js';
 import { str, arr, VOUCHERS } from './shared.js';
-import { OFFER_FACTS } from './campaign.js';
+import { offerFacts } from './campaign.js';
 
 const RULES = () => `HOUSE RULES (they beat the skill):
 - Claim only the confirmed offer facts below. No price, delivery time, minimum order, end date or "up to".
 - You propose; Dumitru and Alina decide. Nothing is changed, posted or paid by you.
 - The skill is written for SaaS. Skip what does not fit a consumer food app in the Netherlands.
 CONFIRMED OFFER FACTS:
-${OFFER_FACTS().map(f => `- ${f}`).join('\n')}`;
+${offerFacts().map(f => `- ${f}`).join('\n')}`;
 const block = (title, text) => (String(text || '').trim() ? `\n${title}:\n${String(text).trim()}\n` : `\n${title}: (none)\n`);
 
 // ---------------------------------------------------------------- the store page audit (aso)
