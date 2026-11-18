@@ -11,6 +11,8 @@
 // automatic plan at about $0.07): auto() runs once its analysis is done. The plan still comes only with Use.
 import { db, one, all, run, tx, json, brandText, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
+import { longDateIn } from './market.js';
 import { modes } from './config.js';
 import * as trace from './trace.js';
 import * as adapt from './adapt.js';
@@ -114,7 +116,8 @@ export async function audienceFor(accountId = null) {
     ...cards.map(([n, w]) => `- ${n} account, for whom: ${w}`)].join('\n'), source: cards.length ? 'cards' : 'icp' };
 }
 
-const today = () => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+// Today in the brand's time zone, as the prompt reads it.
+export const todayText = (d = new Date()) => longDateIn(brandCtx().market.timezone, d);
 
 // ---------------------------------------------------------------- the set
 // "Remix it" / "Try again": a new set, written in the background (run). One at a time per save. Throws in the team's
@@ -198,7 +201,7 @@ export async function write(setId) {
     const audience = await audienceFor(account?.id ?? null);
     const remixes = await trace.context({ task: 'remix', ref_id: item.id }, () => writeRemixes({ item, analysis: a, brand: brandText(), pack: pack && !pack.failed ? pack : null,
       audience: audience.text, account: account?.name || null, references: references(item), note: s.note, earlier: json(before?.remixes, []) || [],
-      teamChoices: teamChoices(), crowd: originality.crowdLine(originality.formatCrowd(item)), today: today() }));
+      teamChoices: teamChoices(), crowd: originality.crowdLine(originality.formatCrowd(item)), today: todayText() }));
     if (!remixes.length) throw new Error('Claude wrote no remix. Try again.');
     run(`UPDATE remix_sets SET status = 'done', error = NULL, remixes = ?, mode = ?, finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, JSON.stringify(remixes), modes.claude, s.id, B());
   } catch (e) {

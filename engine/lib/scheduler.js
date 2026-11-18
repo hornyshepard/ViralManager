@@ -14,6 +14,8 @@ import * as kb from './knowledge.js';
 import { pruneAuth } from './auth.js';
 import { B, withBrand, currentBrand } from './brand-context.js';
 import { FEEDME_BRAND_ID } from './brand.js';
+import { brandCtx } from './brand-kit-store.js';
+import { promptMissing } from './brand-kit.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
@@ -90,6 +92,8 @@ export async function tick(now = new Date(), deps = {}) {
 }
 
 async function brandWork(now) {
+  const miss = promptMissing(brandCtx());
+  if (miss.length) return log(currentBrand().slug, 'skipped: kit incomplete, missing', miss.join(', '));
   const ms = now.getTime();
   // metrics, every 6 hours, only with a connected account
   const lastPull = Number(bget('last_metrics_pull') || 0);

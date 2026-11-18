@@ -21,6 +21,8 @@ import { pathToFileURL } from 'node:url';
 import { UPLOAD_DIR } from './config.js';
 import { one, all, run, json, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
+import { VOUCHERS } from './prompts/shared.js';
 import { esc } from './html.js';
 import { bin } from './videopack.js';
 import { lint } from './copylint.js';
@@ -63,7 +65,6 @@ export const LAYOUTS = {
 };
 export const SLOTS = { main: 'Photo', second: 'Second photo (the "after")', screen: 'App screenshot' };
 export const COLOURS = { cream: 'Cream', pink: 'Pink', ink: 'Ink' };
-export const VOUCHERS = [5, 10, 15];
 const MAX = { headline: 120, sub: 120, cta: 24, big: 16, point: 70, label: 24, comment: 220, handle: 30, title: 120 };
 // What a voucher means, said wherever it shows: given when the account is made in the app, usable at once.
 export const voucherLine = v => `€${v} voucher when you create your account in the app. Activate it right away.`;
@@ -83,7 +84,7 @@ export function designOf(p) {
 const saveDesign = (id, d) => run('UPDATE productions SET design = ? WHERE id = ? AND brand_id = ?', JSON.stringify(d), id, B());
 // Any change after a draw makes the static a draft again: the last images stay until the next draw replaces them.
 const edited = id => run(`UPDATE productions SET status = 'draft', stage = NULL, error = NULL WHERE id = ? AND brand_id = ? AND status IN ('done', 'error')`, id, B());
-const voucherOf = v => (VOUCHERS.includes(Number(v)) ? Number(v) : null);
+const voucherOf = v => (VOUCHERS().includes(Number(v)) ? Number(v) : null);
 export const anyAi = d => Object.values(d.pictures).some(x => x?.ai);
 
 function own(id) {
@@ -287,7 +288,7 @@ export function save(id, body = {}) {
 }
 
 // ---------------------------------------------------------------- checks
-const moneyIn = text => [...new Set([...String(text).matchAll(ads.MONEY)].map(m => Number(String(m[1] ?? m[2]).replace(',', '.'))))];
+const moneyIn = text => [...new Set([...String(text).matchAll(ads.MONEY())].map(m => Number(String(m[1] ?? m[2]).replace(',', '.'))))];
 // The words each picked layout draws: the checks read only what goes on the picture.
 function drawnWords(d) {
   const w = d.words;
@@ -337,12 +338,12 @@ export function checks(d) {
   if (anyAi(d) && !d.no_ai_customer) cautions.push('A picture is AI-made and not ticked as showing no AI person as a customer: an AI person shown as a customer can mislead viewers.');
   // Claims and the rest only warn, like an ad suggestion's checks: a person decides.
   const offer = offerText().toLowerCase();
-  for (const [re, what] of ads.CLAIMS) {
+  for (const [re, what] of ads.CLAIMS()) {
     const m = re.exec(words);
     if (m && !offer.includes(m[0].toLowerCase())) warnings.push(`It claims ${what} ("${m[0]}"), which the Offer section does not list.`);
   }
-  const rival = ads.COMPETITORS.exec(words)?.[0];
-  if (rival) warnings.push(`It names a competitor ("${rival}"): say "delivery apps".`);
+  const rival = ads.rivalIn(words, undefined, { codes: false });
+  if (rival) warnings.push(`It names a competitor ("${rival}"): say "${brandCtx().words.competitors}".`);
   for (const x of lint(w.headline, { onScreen: true })) warnings.push(`Headline: ${x}.`);
   for (const x of lint(w.sub, { onScreen: true })) warnings.push(`Line under it: ${x}.`);
   // Typos and grammar on every word drawn (lib/textcheck.js), as warnings with a fix; the precedents (casing, the name,

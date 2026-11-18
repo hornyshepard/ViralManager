@@ -1,0 +1,214 @@
+// Brand kit: the per-brand text that used to live in code. Pure (no DB, no brand-context import): the schema of the 13
+// stored groups, hand-written validators, and the D10 required-minimum check that says whether a brand is ready.
+// Writes reject unknown keys; reads drop them, so a field added and later reverted cannot break the brand. Every text field has a length limit.
+
+export class KitError extends Error {
+  constructor(message) { super(message); this.name = 'KitError'; }
+}
+
+// The seed's Voice row text, copied from lib/db.js (the Voice row of the brain seed, line 233): importing db.js opens the DB.
+export const VOICE_PLACEHOLDER = 'How we talk: length, language, slang, emoji.';
+
+const text = (max, extra = {}) => ({ type: 'text', max, desc: '', example: '', ...extra });
+const short = (desc, example, extra) => text(120, { desc, example, ...extra });
+const sentence = (desc, example, extra) => text(600, { desc, example, ...extra });
+const list = (of, max = 20) => ({ type: 'list', of, max });
+const bool = () => ({ type: 'bool' });
+
+export const SCHEMA = {
+  market: {
+    country: short('ISO-3166 alpha-2 country code', 'US', { required: true, pattern: /^[A-Z]{2}$/ }),
+    country_name: short('Country name with its article', 'the United States', { required: true }),
+    place: short('City, or empty', 'San Francisco'),
+    currency: short('ISO-4217 currency code', 'USD', { required: true, check: 'currency' }),
+    locale: short('Locale for numbers and dates', 'en-US', { required: true, check: 'locale' }),
+    language: short('BCP-47 language of the posts', 'en', { required: true, check: 'locale' }),
+  },
+  identity: {
+    full_name: short('Full brand name', 'Signal Daily'),
+    name_forms: list(short('A way the name is written', 'Signal'), 8),
+    name_play: short('Wordplay on the name', 'Signal over noise'),
+    end_card: short('Text on the closing card', 'Signal Daily: AI news, sourced'),
+    codes: list(short('A promo or campaign code', 'SIGNAL'), 8),
+    mascot: { type: 'obj', fields: { name: short('Mascot name', 'Sig'), look: sentence('Mascot look', 'A small blue robot with a radio antenna') } },
+  },
+  words: {
+    category: short('What the brand is, in a few words', 'AI news account', { required: true }),
+    domain: short('The field it works in', 'artificial intelligence'),
+    descriptor: sentence('One-line description', 'A daily account that explains the three AI stories that matter'),
+    pitch_kb: sentence('Pitch used in knowledge-base picks', 'Calm daily AI news with sources linked'),
+    peers: short('Peer brands people compare it with', 'other AI newsletters'),
+    competitor: short('Main competitor', 'a big AI newsletter'),
+    competitors: short('Other competitors', 'AI Twitter threads, podcasts'),
+    consumer_line: sentence('How the audience is addressed', 'Stay ahead of AI without the hype'),
+    ad_search: short('Words that find fitting winning ads in the library; empty: the category and "sign up"', 'AI news newsletter subscribe'),
+    competitor_names: list(short('A competitor ad copy must not name, any case; a space also matches no space', 'big ai news'), 40),
+    competitor_codes: list(short('A competitor or code word matched in this exact case', 'GPT'), 10),
+    example_style: short('Example under the Style direction box (after "e.g. "); empty: a neutral one', 'warm real photo, our colours, shot on a phone at night'),
+    example_copy: short('Example under the Copy direction box; empty: a neutral one', 'say the $10 voucher; or our words exactly'),
+    example_strategy: short('Example under the Strategy direction box; empty: a neutral one', 'new readers who cannot decide, sell the digest, BOFU'),
+    claim_patterns: list({ type: 'obj', fields: {
+      pattern: short('A claim the Offer section does not verify, as a regular expression (case-insensitive)', '\\bfastest\\b', { check: 'regex' }),
+      label: short('What it claims, as the warning says it', 'a speed'),
+    } }, 20),
+  },
+  offer: {
+    verified_features: list({ type: 'obj', fields: {
+      text: sentence('A claim the brand can make', 'Three AI stories a day, sources linked'),
+      checked: short('Date it was last checked, YYYY-MM-DD', '2026-11-18', { pattern: /^\d{4}-\d{2}-\d{2}$/ }),
+    } }, 20),
+    vouchers: { type: 'obj', fields: {
+      amounts: { type: 'list', of: { type: 'number', min: 0, max: 10000 }, max: 5 },
+      terms: sentence('Voucher terms', 'One per new subscriber'),
+    } },
+  },
+  audience: {
+    primary: sentence('Main audience', 'Product managers who follow AI'),
+    segments: list(sentence('An audience segment', 'Founders building on AI APIs')),
+    not_for: list(sentence('Who it is not for', 'People who want research papers')),
+  },
+  content: {
+    territories: list({ type: 'obj', fields: {
+      key: short('Territory key', 'launches'),
+      label: short('Territory label', 'Model launches'),
+      hint: sentence('What goes in it', 'New models and what they change'),
+    } }, 20),
+    native_share: { type: 'number', min: 0, max: 1 },
+  },
+  goal: {
+    primary: sentence('Main goal', 'Grow the newsletter list'),
+    kpis: list(short('A measure of success', 'Newsletter sign-ups'), 6),
+  },
+  capabilities: {
+    vouchers: bool(), tracked_links: bool(), downloads: bool(), drops: bool(), app_store: bool(),
+  },
+  people: {
+    approvers: list(short('Who approves posts', 'Alex'), 6),
+    team_size: { type: 'number', min: 1, max: 50 },
+  },
+  links: {
+    site: short('Website', 'https://signal.example'),
+    drop_page: short('Drop page', 'https://signal.example/drop'),
+    utm_param: short('UTM parameter', 'utm_source'),
+  },
+  store: {
+    app_store_url: short('App store URL', 'https://apps.apple.com/app/signal'),
+    ct_code: short('Campaign token', 'signal'),
+  },
+  ads: { formats: list(short('An ad format', 'story')) },
+  characters: null, // a list group, set below
+};
+SCHEMA.characters = { _list: list({ type: 'obj', fields: { name: short('Character name', 'Sig'), role: short('Role', 'host') } }) };
+
+export const GROUPS = Object.keys(SCHEMA);
+
+const label = (p) => p || '(value)';
+
+const CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
+
+// drop: unknown object keys are skipped, not rejected (reads); writes stay strict.
+function check(spec, value, path, group, drop) {
+  const fail = (problem) => { throw new KitError(`kit:${group}: ${label(path)} ${problem}`); };
+  switch (spec.type) {
+    case 'text': {
+      if (typeof value !== 'string') fail('must be text');
+      const v = value.trim();
+      if (v.length > spec.max) fail(`too long (max ${spec.max})`);
+      if (spec.required && !v) fail('is required');
+      if (v && spec.pattern && !spec.pattern.test(v)) fail('is malformed');
+      if (v && spec.check === 'regex') { try { new RegExp(v, 'i'); } catch { fail('is not a valid regular expression'); } }
+      if (v && spec.check === 'currency' && !CURRENCIES.has(v)) fail('is not a known currency');
+      if (v && spec.check === 'locale') {
+        try { if (Intl.getCanonicalLocales(v).length !== 1) fail('is not a locale'); } catch (e) { if (e instanceof KitError) throw e; fail('is not a locale'); }
+      }
+      return v;
+    }
+    case 'number':
+      if (typeof value !== 'number' || !Number.isFinite(value)) fail('must be a number');
+      if (value < spec.min || value > spec.max) fail(`out of range (${spec.min} to ${spec.max})`);
+      return value;
+    case 'bool':
+      if (typeof value !== 'boolean') fail('must be true or false');
+      return value;
+    case 'enum':
+      if (!spec.values.includes(value)) fail(`must be one of ${spec.values.join(', ')}`);
+      return value;
+    case 'list':
+      if (!Array.isArray(value)) fail('must be a list');
+      if (value.length > spec.max) fail(`too long (max ${spec.max} items)`);
+      return value.map((x, i) => check(spec.of, x, `${path}[${i}]`, group, drop));
+    case 'obj': return checkObj(spec.fields, value, path, group, drop);
+  }
+  throw new KitError(`kit:${group}: ${label(path)} has an unknown spec type`);
+}
+
+function checkObj(fields, value, path, group, drop) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new KitError(`kit:${group}: ${label(path)} must be an object`);
+  if (!drop) for (const k of Object.keys(value)) {
+    if (!Object.hasOwn(fields, k)) throw new KitError(`kit:${group}: ${path ? `${path}.` : ''}${k} unknown`);
+  }
+  const out = {};
+  for (const [k, spec] of Object.entries(fields)) {
+    const p = path ? `${path}.${k}` : k;
+    if (value[k] === undefined) {
+      if (spec.required) throw new KitError(`kit:${group}: ${p} is required`);
+      continue;
+    }
+    out[k] = check(spec, value[k], p, group, drop);
+  }
+  return out;
+}
+
+export function validateGroup(group, value, { drop = false } = {}) {
+  if (!Object.hasOwn(SCHEMA, group)) throw new KitError(`kit:${group}: unknown group`);
+  const s = SCHEMA[group];
+  if (s._list) return check(s._list, value, '', group, drop);
+  return checkObj(s, value, '', group, drop);
+}
+
+export function validateKit(kit) {
+  if (!kit || typeof kit !== 'object' || Array.isArray(kit)) throw new KitError('kit: must be an object');
+  for (const g of Object.keys(kit)) if (!GROUPS.includes(g)) throw new KitError(`kit:${g}: unknown group`);
+  const out = {};
+  for (const g of GROUPS) if (kit[g] !== undefined) out[g] = validateGroup(g, kit[g]);
+  return out;
+}
+
+const blank = (v) => typeof v !== 'string' || !v.trim();
+
+// The fields a prompt cannot be built without (SYSTEM, the money and language helpers). Voice and verified features are
+// not here: a prompt builds without them, a brand just cannot post (requiredMissing).
+export function promptMissing(ctx) {
+  const c = ctx || {};
+  const miss = [];
+  if (blank(c.core?.name)) miss.push('core.name');
+  if (blank(c.words?.category)) miss.push('words.category');
+  for (const f of ['country', 'currency', 'language']) if (blank(c.market?.[f])) miss.push(`market.${f}`);
+  return miss;
+}
+
+// Throws a KitError naming the brand and the missing fields. Called before anything is sent to the LLM.
+export function needKit(ctx) {
+  const miss = promptMissing(ctx);
+  if (miss.length) throw new KitError(`brand ${ctx?.core?.id}: kit incomplete, missing ${miss.join(', ')}`);
+  return ctx;
+}
+
+// D10: the fields a brand needs before it can post. Returns their dotted paths when empty, [] when ready.
+export function requiredMissing(ctx) {
+  const c = ctx || {};
+  const miss = promptMissing(c);
+  const voice = c.brain?.voice;
+  if (blank(voice) || voice.trim() === VOICE_PLACEHOLDER || voice.includes('___')) miss.push('brain.voice');
+  const feats = c.offer?.verified_features;
+  if (!Array.isArray(feats) || !feats.some((f) => f && !blank(f.text))) miss.push('offer.verified_features');
+  return miss;
+}
+
+export function deepFreeze(o) {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) {
+    Object.freeze(o);
+    for (const v of Object.values(o)) deepFreeze(v);
+  }
+  return o;
+}

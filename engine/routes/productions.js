@@ -122,14 +122,14 @@ export const statusPill = p => {
   const [label, cls] = ['carousel', 'static'].includes(p.kind) && CAROUSEL[p.status] ? CAROUSEL[p.status] : p.status === 'draft' && p.script_status === 'pending' ? ['writing', 'warn'] : p.status === 'draft' && p.script_status === 'error' ? ['failed', 'bad'] : STATUS[p.status] || [p.status, 'muted'];
   return html`<span class="pill ${cls}">${label}</span>`;
 };
-const axisLabel = p => production.AXES[p.variant_axis]?.label || p.variant_axis || '';
+const axisLabel = p => production.AXES()[p.variant_axis]?.label || p.variant_axis || '';
 const kindLabel = p => (p.kind === 'variant' ? `Variant · ${axisLabel(p).toLowerCase()}`
   : p.kind === 'carousel' ? `Carousel · ${(json(p.slides, []) || []).length} slides`
   : p.kind === 'static' ? `Static ad · ${json(p.outputs, []).filter(o => o.kind === 'image').length} images`
   : p.kind === 'generate' ? `Generated${p.mascot ? ' · with BLOB' : ' · no mascot'}${p.parent_id ? ' · style variant' : ''}` : production.sourceLabel(p));
 
 // How branded the piece is (claude.BRANDING), picked by the team per piece: "Light" unless a person picks another.
-export const brandingSelect = (value = null) => html`<label class="inline" title="Branding is a choice per piece">Branding <select name="branding">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
+export const brandingSelect = (value = null) => html`<label class="inline" title="Branding is a choice per piece">Branding <select name="branding">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT()[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
 // "Add the brand end clip": ticked by default only for a branded piece (public/app.js ticks it when Branded is picked).
 const endClipBox = (last = null) => {
   const c = endClip.current();
@@ -444,7 +444,7 @@ function iterateCard(p) {
   const kids = production.variantsOf(p.id);
   if (p.status !== 'done' && !kids.length) return '';
   const footage = production.footageOf(p);
-  const axes = Object.entries(production.AXES);
+  const axes = Object.entries(production.AXES());
   const first = axes.find(([, a]) => !a.free || footage)?.[0];
   return html`<section class="card" id="iterate"><div class="card-head"><h2>Iterate${kids.length ? html` <span class="count">${kids.length}</span>` : ''}</h2></div>
     <p class="small muted">Variants of this video that change one thing and keep what worked. They stay in the same content unit${p.radar_item_id ? html` (<a href="/radar/${p.radar_item_id}">Radar #${p.radar_item_id}</a>)` : ''}.</p>
@@ -748,7 +748,7 @@ productions.post('/productions/:id/iterate', requireUser, async (req, res) => {
     const ids = await production.createVariants(id, { axis, count: Number(req.body.count) || 3, userId: req.user.id });
     spawn(production.runVariants(id, ids, { note: req.body.note }));
     const n = ids.length === 1 ? 'one variant' : `${ids.length} variants`;
-    back(res, `/productions/${id}#iterate`, production.AXES[axis].free ? `Claude is writing ${n}. They render here at no charge; the page updates by itself.`
+    back(res, `/productions/${id}#iterate`, production.AXES()[axis].free ? `Claude is writing ${n}. They render here at no charge; the page updates by itself.`
       : `Claude is writing ${n} in new styles. Each becomes a shot list with its estimate, for Dumitru to approve.`);
   } catch (e) { back(res, `/productions/${id}#iterate`, e.message, true); }
 });

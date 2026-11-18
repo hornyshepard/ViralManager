@@ -8,6 +8,8 @@
 // (26 Oct 2026). ENGINE_KB_PICK=all turns the picker on for content too; ENGINE_KB_PICK=off turns it off everywhere.
 import { config, modes } from './config.js';
 import * as trace from './trace.js';
+import { brandCtx } from './brand-kit-store.js';
+import { needKit } from './brand-kit.js';
 
 export const MODEL = process.env.ENGINE_KB_PICK_MODEL || 'claude-sonnet-5-5';
 // Where Claude picks: the campaign room by default; content only with ENGINE_KB_PICK=all. Never in demo mode.
@@ -19,15 +21,16 @@ Given a task, pick the notes whose principle, method or case would most improve 
 
 // In the index's order, which only changes when the base does, so the cached catalogue stays valid between tasks.
 export const catalogue = notes => notes.map(n => `${n.id} [${n.skill}] ${n.title} :: ${n.idea}`).join('\n');
-export const userText = ({ query, what, slots, k }) => {
+export const userText = ({ query, what, slots, k, ctx = brandCtx() }) => {
   const mix = slots ? `\nAbout this mix of skills (skip a skill when nothing in it fits): ${Object.entries(slots).map(([s, n]) => `${s} ${n}`).join(', ')}.` : '';
-  return `TASK (FeedMe, a food-delivery app in Amsterdam with swipe-to-choose and group ordering):\n${String(query).slice(0, 4000)}\n\nWhat will be made: ${what}.${mix}\nPick ${k + 3} notes.`;
+  return `TASK (${ctx.core.name}, ${ctx.words.pitch_kb}):\n${String(query).slice(0, 4000)}\n\nWhat will be made: ${what}.${mix}\nPick ${k + 3} notes.`;
 };
 
 // The notes Claude picked, in its order: only notes it was shown, at most k. Throws when the call fails.
-export async function pick(notes, { query, what, slots = null, k = 15, model = MODEL, timeoutMs = 20000 }) {
+export async function pick(notes, { query, what, slots = null, k = 15, model = MODEL, timeoutMs = 20000, ctx = brandCtx() }) {
   if (modes.claude === 'demo') return [];   // no key: nothing picked, the caller uses word matching
-  const user = userText({ query, what, slots, k });
+  needKit(ctx);
+  const user = userText({ query, what, slots, k, ctx });
   const t0 = Date.now();
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST', signal: AbortSignal.timeout(timeoutMs),

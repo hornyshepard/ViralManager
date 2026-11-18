@@ -144,7 +144,7 @@ test('a database shaped like 3 Nov 2026: same rows and ids, brand_id everywhere,
   old.prepare(`INSERT INTO users (name, role, api_token) VALUES ('Alina', 'editor', 'tok-a2')`).run();
 
   // Settings: the brand's and the people's keys copied (a person who is gone is left out); the old rows stay.
-  assert.deepEqual(old.prepare('SELECT brand_id, key, value FROM brand_settings ORDER BY key').all().map(x => ({ ...x })), [
+  assert.deepEqual(old.prepare("SELECT brand_id, key, value FROM brand_settings WHERE key NOT LIKE 'kit:%' ORDER BY key").all().map(x => ({ ...x })), [
     { brand_id: 1, key: 'brand_end_clip', value: '{"on":true}' }, { brand_id: 1, key: 'paid_measurement', value: '{"on":false}' }]);
   assert.deepEqual(old.prepare('SELECT user_id, brand_id, key FROM user_settings ORDER BY user_id, key').all().map(x => ({ ...x })), [
     { user_id: 1, brand_id: 1, key: 'last_seen' }, { user_id: 1, brand_id: 1, key: 'layout:core' }, { user_id: 2, brand_id: 1, key: 'r16:seen' }]);
