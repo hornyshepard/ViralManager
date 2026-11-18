@@ -64,7 +64,7 @@ const liveOf = s => { try { return db.prepare(`SELECT id, dedupe_key FROM learni
   ((kind = 'decide' AND action IN ('keep', 'veto')) OR (kind = 'change' AND action = 'edit')) ORDER BY id DESC LIMIT 1`).get(B(), s.type, String(s.id)) ?? null; } catch { return null; } };
 // The parent and the key children are named from: the live event's own, else this row's key at the current generation.
 const keyOf = (r, s) => { const e = liveOf(s); return { parent: e?.id ?? null, key: e?.dedupe_key || `taste_reasons:${r.id}:${gen()}` }; };
-const subjectOf = r => ({ type: SUBJECT[r.kind] || r.kind, id: r.ref_id ?? `taste_reasons:${r.id}` });
+export const subjectOf = r => ({ type: SUBJECT[r.kind] || r.kind, id: r.ref_id ?? `taste_reasons:${r.id}` });
 
 export function record({ kind, refId = null, verdict = 'no', reason = '', userId = null, what = '' } = {}) {
   const k = slug(kind);

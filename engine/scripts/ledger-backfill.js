@@ -1,0 +1,20 @@
+// The learning ledger's backfill (lib/ledger-backfill.js): writes the history from before capture went live (taste, votes,
+// picks, chat, posting, sprint decisions, generations) as ledger events marked source "backfill", at their original time.
+// It never doubles what live capture wrote, and running it twice adds nothing.
+//   npm run ledger:backfill -- --brand feedme --dry-run    counts what it would write per source and writes nothing
+//   npm run ledger:backfill -- --brand feedme              writes it
+// --brand names the brand whose rows it reads, by its slug. Required. It runs on the app's database (ENGINE_DATA_DIR,
+// engine/data by default): look with --dry-run first, and keep a backup.
+const dry = process.argv.includes('--dry-run');
+const { backfill } = await import('../lib/ledger-backfill.js');
+const { DATA_DIR } = await import('../lib/config.js');
+const { enterBrand } = await import('../lib/brand-context.js');
+const { brandArg } = await import('./brand-arg.js');
+enterBrand(await brandArg());
+
+const r = backfill({ dryRun: dry });
+console.log(`${DATA_DIR}: ${dry ? 'dry run, nothing written' : 'written'}.`);
+for (const [name, s] of Object.entries(r.sources)) console.log(`${name.padEnd(18)} ${dry ? 'would write' : 'wrote'} ${s.new}, skipped ${s.skipped}${s.failed ? `, FAILED ${s.failed}` : ''}`);
+console.log(`Total ${dry ? 'to write' : 'written'}: ${r.total}.`);
+console.log('Lost for good (no row remembers these, so they cannot be backfilled):');
+for (const l of r.lost) console.log(`  - ${l}`);

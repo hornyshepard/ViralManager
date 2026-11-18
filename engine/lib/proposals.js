@@ -114,7 +114,7 @@ export function dismiss(id, userId = null, reason = '') {
   return taste.record({ kind: 'brand_proposal', refId: p.id, reason, userId, what: proposalWhat(p) });
 }
 // A proposal in a few words: its section and the start of what it says.
-const proposalWhat = p => `${p.section}: ${String(p.text || p.yes_example || p.no_example || '').replace(/\s+/g, ' ').trim()}`;
+export const proposalWhat = p => `${p.section}: ${String(p.text || p.yes_example || p.no_example || '').replace(/\s+/g, ' ').trim()}`;
 
 // An entry's summary for the page, set by a person (Use, or their own words in the entry's form); empty removes it.
 export function setSummary(ruleId, text) {
