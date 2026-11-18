@@ -28,6 +28,7 @@ import { html } from './html.js';
 import * as material from './material.js';
 import * as brandbook from './brandbook.js';
 import * as parts from './parts.js';
+import * as ledger from './ledger.js';
 import * as textcheck from './textcheck.js';
 
 for (const c of ['adapt_status', 'adapt_stage', 'adapt_error', 'chat_status', 'chat_error', 'parts_status', 'parts_error']) addColumn('radar_items', c, 'TEXT');
@@ -269,6 +270,10 @@ export function savePlan(id, messageId, userId) {
   const [n] = append(id, [{ ...plan, deep: true, source: 'chat', set, mode: m.mode, chat_message_id: m.id, needs: json(m.needs, []), saved_by: userId }]);
   if (n === undefined) throw new Error('Analyze the save first.');
   run('UPDATE adapt_messages SET saved_as = ? WHERE id = ? AND brand_id = ?', n, m.id, B());
+  // Messages are deleted with their save (radar.js), so ids are reused: the key carries the keeps already recorded.
+  ledger.record({ userId }, { kind: 'decide', action: 'keep', subject: { type: 'adapt_plan', id: m.id },
+    dedupeKey: `adapt_messages:${m.id}:keep:${ledger.countSafe({ kind: 'decide', action: 'keep', subjectType: 'adapt_plan' })}`,
+    payload: { what: plan.hook || plan.title || plan.idea || 'chat plan', verdict_label: 'saved as adaptation', adaptation: n, mode: m.mode, radar_item_id: id } });
   return { n, set };
 }
 

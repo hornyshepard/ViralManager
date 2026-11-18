@@ -116,12 +116,12 @@ All paths are relative to `engine/`.
 | undo of a taste row | `lib/taste.js:78` `withdraw` | Read the row before the DELETE and record undo with that parent. Callers: `routes/radar.js:721`, `routes/ideas.js:125`, `routes/productions.js:781` |
 | hook keep/veto + undo | `lib/hooks.js:78-93` `choose` | Choosing again deletes `hook_choices`, which is recorded as undo |
 | store page keep/veto + undo | `lib/store-page.js:119-135` `choose` | Same pattern |
-| Gate 1 vote + reason | `routes/gates.js:86` (INSERT gate_votes in tx, 76-98) | Record after the tx. dedupe `gate_votes:<id>` |
-| Gate 1 undo | `routes/gates.js:106-113` | Read the row before the DELETE |
+| Gate 1 vote + reason | `routes/gates.js:86` (INSERT gate_votes in tx, 76-98) | Record after the tx. Subject `gate1:<concept id>`. Dedupe `gate_votes:<id>:<k>` (k = Gate 1 undos already recorded, since gate_votes ids are reused after an undo) |
+| Gate 1 undo | `routes/gates.js:106-113` | Read the row before the DELETE. Parent = the integer id of the subject's newest keep/veto, dedupe `<that event's key>:undo` |
 | proposal keep / dismiss | `lib/proposals.js:77` `use`, `:106` `dismiss` | dismiss also calls taste.record at 109. Dedupe keeps one row |
 | precedent approve/reject (strength) | `lib/precedents.js:354` `setStrength` | Callers `routes/brand.js:421`, `lib/methodtests.js:197` |
 | brand rule strength / proposal / veto-learn | `routes/brand.js:442`, `:452`, `:480` | Route-level |
-| keep chat plan | `lib/adapt.js:263` `savePlan` | decide/keep, subject `adapt_plan` |
+| keep chat plan | `lib/adapt.js:263` `savePlan` | decide/keep, subject `adapt_plan:<message id>`. Dedupe `adapt_messages:<id>:keep:<k>` (k = adapt_plan keeps already recorded; messages are deleted with their save, so ids are reused) |
 | pick among remixes (shown order + losers) | `lib/remix.js:216-227` `use` | `s.remixes` is the shown order and `k` is chosen. Dedupe `remix_sets:<set>:use:<k>` |
 | regenerate remixes with note | `lib/remix.js:122` `start` | instruction = `note`. Write at `:188` (trace.context `'remix'` at `:199`) gives generation ids |
 | pick adaptation n of analysis | `lib/production.js:280` `develop` | Skip when `auto=true`, or record actor vetto. Losers = other `analysis.adaptations`. Route `routes/productions.js:625` |
@@ -389,12 +389,12 @@ Sources, each written with `source='backfill'`, `at` = the source time, and the 
 | Source | Event | Dedupe key |
 |---|---|---|
 | taste_reasons (+ reason/reason_at) | keep/veto/edit, + why | `taste_reasons:<id>:0`, `taste_reasons:<id>:0:why:1`. Skip any taste_reasons row whose subject (subject_type + subject_id) already has a ledger event, checked by subject and not by dedupe key: a row recorded live at k=3 would otherwise get a duplicate under `:0` (no AUTOINCREMENT, ids are reused after a withdraw). Only pre-ledger rows get `:0`. A later live withdraw or why on a backfilled row finds its parent by looking up the subject's newest keep/veto/edit event, as `lib/taste.js` does |
-| gate_votes (gate 1) | decide keep/veto + reason | `gate_votes:<id>` |
+| gate_votes (gate 1) | decide keep/veto + reason | `gate_votes:<id>:0`, subject `gate1:<concept_id>`. Skip any vote whose subject already has a ledger event (checked by subject, as for taste_reasons) |
 | hook_choices, store_choices | keep/veto | `hook_choices:<id>`, `store_choices:<id>` |
 | brand_proposals (decided) | keep/veto | `brand_proposals:<id>` |
 | remix_sets.used | pick with shown/losers | `remix_sets:<set>:use:<k>` |
 | productions from an adaptation | pick. Losers come from the *current* analysis, so mark `payload.approx: true` | `productions:<id>:pick` |
-| adapt_messages | say (user rows). Rows with saved_as become keep | `adapt_messages:<id>` |
+| adapt_messages | say (user rows). Rows with saved_as become keep (subject `adapt_plan:<id>`) | say: `adapt_messages:<id>`; keep: `adapt_messages:<id>:keep:0`, skipped when the subject already has a ledger event |
 | carousel edits vs brief beats (as `lib/decisions.js` reads them) | edit with before=beat, after=slide | `carousels:<id>:edit:backfill` |
 | picture_jobs | repaint/new with note, usd | `picture_jobs:<id>` |
 | productions.publish_id / tiktok_video_id, manual_posts | send / posted | `productions:<id>:send:<publish_id>`, `productions:<id>:posted` |

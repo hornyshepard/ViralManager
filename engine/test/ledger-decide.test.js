@@ -134,3 +134,61 @@ test('why and undo find their veto even after other undos moved the generation',
   assert.equal(why.dedupe_key, `${veto.dedupe_key}:why:1`); assert.equal(undo.dedupe_key, `${veto.dedupe_key}:undo`);
   assert.ok(other);
 });
+
+// ---------------------------------------------------------------- Task 5: gates, brand routes, saved chat plan
+const { createApp } = await import('../server.js');
+const server = createApp().listen(0);
+await new Promise(r => server.once('listening', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+const login = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+const cookie = login.headers.get('set-cookie').split(';')[0];
+const post = (u, body = {}) => fetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
+test.after(() => server.close());
+
+test('a Gate 1 vote records decide with reason; undo records undo', async () => {
+  const sprint = Number(run(`INSERT INTO sprints (brand_id, number, core_message) VALUES (?, 5, 'x')`, B()).lastInsertRowid);
+  const cid = Number(run(`INSERT INTO concepts (brand_id, sprint_id, angle, hook, mechanism, format, source, status, anchor, anchor_words)
+    VALUES (?, ?, 'a', 'The chat cannot decide', 'm', 'POV', 'demo', 'proposed', 'x', 'y')`, B(), sprint).lastInsertRowid);
+  const before = rows().length;
+  assert.equal((await post(`/gates/1/${cid}`, { vote: '0', score: '2', reason: 'too generic' })).status, 302);
+  assert.equal((await post('/gates/1/undo')).status, 302);
+  const r = rows().slice(before);
+  assert.deepEqual(brief(r), ['decide/veto', 'decide/undo']);
+  assert.equal(r[0].subject_type, 'gate1'); assert.equal(r[0].subject_id, String(cid));
+  assert.equal(r[0].actor_id, 1);
+  assert.equal(JSON.parse(r[0].payload).reason, 'too generic');
+  assert.equal(JSON.parse(r[0].payload).what, 'The chat cannot decide');
+  assert.equal(r[1].parent_id, r[0].id); assert.equal(JSON.parse(r[1].payload).undid, 'veto');
+  // the vote's row id is reused after the undo: voting again is a new event, not a lost one
+  assert.equal((await post(`/gates/1/${cid}`, { vote: '1', score: '4' })).status, 302);
+  assert.deepEqual(brief(rows().slice(before)), ['decide/veto', 'decide/undo', 'decide/keep']);
+});
+
+test('rule strength change from the brand route records decide', async () => {
+  const rid = Number(run(`INSERT INTO brand_rules (brand_id, position, section, rule, status) VALUES (?, 99, 'Voice', 'Say it short.', 'to fill')`, B()).lastInsertRowid);
+  const before = rows().length;
+  assert.equal((await post(`/brand/rules/${rid}/strength`, { status: 'fixed' })).status, 302);
+  assert.equal((await post(`/brand/rules/${rid}/strength`, { status: 'fixed' })).status, 302);
+  const r = rows().slice(before);
+  assert.equal(r.length, 1);
+  assert.equal(`${r[0].kind}/${r[0].action}`, 'decide/approve');
+  assert.equal(r[0].subject_type, 'brand_rule'); assert.equal(r[0].subject_id, String(rid)); assert.equal(r[0].actor_id, 1);
+  const p = JSON.parse(r[0].payload);
+  assert.equal(p.to, 'strong'); assert.notEqual(p.from, p.to);
+});
+
+test('savePlan records keep on adapt_plan', async () => {
+  const adapt = await import('../lib/adapt.js');
+  const item = Number(run(`INSERT INTO radar_items (brand_id, url, why, signal, analysis, analysis_status, analysis_mode) VALUES (?, 'https://www.tiktok.com/@a/video/77', 'us', 'save', ?, 'done', 'claude')`,
+    B(), JSON.stringify({ adaptations: [] })).lastInsertRowid);
+  const mid = Number(run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, text, plan, needs, mode) VALUES (?, ?, 'assistant', 'here', ?, '[]', 'claude')`,
+    B(), item, JSON.stringify({ title: 'Chat plan', hook: 'one swipe, dinner picked' })).lastInsertRowid);
+  const before = rows().length;
+  const { n } = adapt.savePlan(item, mid, 1);
+  const r = rows().slice(before);
+  assert.deepEqual(brief(r), ['decide/keep']);
+  assert.equal(r[0].subject_type, 'adapt_plan'); assert.equal(r[0].subject_id, String(mid)); assert.equal(r[0].actor_id, 1);
+  assert.equal(JSON.parse(r[0].payload).what, 'one swipe, dinner picked'); assert.equal(JSON.parse(r[0].payload).adaptation, n);
+  assert.throws(() => adapt.savePlan(item, mid, 1));
+  assert.equal(rows().length, before + 1);
+});

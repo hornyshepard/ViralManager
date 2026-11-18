@@ -28,6 +28,7 @@ import * as view from '../lib/brandview.js';
 import * as audience from '../lib/audience.js';
 import * as tests from '../lib/methodtests.js';
 import * as taste from '../lib/taste.js';
+import * as ledger from '../lib/ledger.js';
 import { endClipCard, endClipRoutes } from './end-clip.js';
 
 export const brand = Router();
@@ -446,6 +447,8 @@ brand.post('/brand/rules/:id/strength', requireUser, requireAdmin, (req, res, ne
   if (!STATUSES.includes(req.body.status)) return back(res, 'Choose a strength.', { bad: true, g, at: `#rule-${r.id}` });
   if (req.body.status === r.status) return back(res, 'Saved.', { g, at: `#rule-${r.id}` });
   run('UPDATE brand_rules SET status = ? WHERE id = ? AND brand_id = ?', req.body.status, r.id, B());
+  ledger.record({ userId: req.user.id }, { kind: 'decide', action: 'approve', subject: { type: 'brand_rule', id: r.id },
+    payload: { what: `${r.section}: ${r.rule}`.slice(0, 300), from: strengthOf(r.status), to: strengthOf(req.body.status), taste_kind: 'brand_rule' } });
   back(res, `${view.place(r.section, r.rule).name}: ${strengthLabel(req.body.status)}. Saved as version ${snapshotBrand(req.user.id)}`, { g, at: `#rule-${r.id}` });
 });
 
