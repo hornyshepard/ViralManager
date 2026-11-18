@@ -254,13 +254,14 @@ radar.post('/radar', requireUser, (req, res) => {
 
 // ---------------------------------------------------------------- shortcut setup
 radar.get('/radar/shortcut', requireUser, (req, res) => {
+  const ctx = brandCtx();
   const endpoint = `${config.baseUrl}/api/radar`;
   res.send(page(req, 'iOS Shortcut', html`
     ${pageHead({ title: 'iOS Shortcut', lead: 'Save to the Radar from the share sheet, in two taps.' })}
     ${tabs(RADAR_TABS, req.path)}
     <section class="card prose">
-      <h2>The "${brandCtx().core.name} Radar" Shortcut</h2>
-      <p>From TikTok: <b>Share → More (…) → ${brandCtx().core.name} Radar</b>. From Instagram: <b>Share (paper plane) → Share to… → ${brandCtx().core.name} Radar</b>. If the Shortcut does not show up in the list: <b>Copy link</b>, then run the Shortcut (it reads the clipboard).</p>
+      <h2>The "${ctx.core.name} Radar" Shortcut</h2>
+      <p>From TikTok: <b>Share → More (…) → ${ctx.core.name} Radar</b>. From Instagram: <b>Share (paper plane) → Share to… → ${ctx.core.name} Radar</b>. If the Shortcut does not show up in the list: <b>Copy link</b>, then run the Shortcut (it reads the clipboard).</p>
       <p>Instagram reels are downloaded and analyzed like TikToks: public posts, no login. Now and then Instagram refuses anonymous downloads; the save then waits, and "Analyze again" later, or a screen recording on its page, finishes it.</p>
       <p>The phone has to reach the app: on the same Wi-Fi the laptop's address works; from anywhere else, the public https address (see the README).</p>
       <h2>Build it in the Shortcuts app (once)</h2>
@@ -347,13 +348,15 @@ function labelsView(an) {
 // The adaptations from the analysis, each with its shot list and video (routes/productions.js). The ones written in
 // detail or saved from the chat have their own section (deepView); the upload form for your own footage is below them.
 function adaptationsView(a, i) {
+  const ctx = brandCtx();
+  const mascot = mascotOf(ctx);
   const base = (a.adaptations || []).map((x, n) => ({ x, n })).filter(e => !e.x?.deep);
   if (!base.length) return '';
   const latest = latestByAdaptation(i.id);
-  return html`<h3 id="adaptations">${brandCtx().core.name} adaptations</h3>
-    <p class="small muted">Written by an earlier analysis. Write the shot list for one${mascotOf(brandCtx()) ? `, with or without ${mascotOf(brandCtx()).name},` : ','} then generate its video; or adapt your own footage or photo with it. New ones come part by part, below.</p>
+  return html`<h3 id="adaptations">${ctx.core.name} adaptations</h3>
+    <p class="small muted">Written by an earlier analysis. Write the shot list for one${mascot ? `, with or without ${mascot.name},` : ','} then generate its video; or adapt your own footage or photo with it. New ones come part by part, below.</p>
     <div class="cards">${base.map(({ x, n }) => html`<div class="card adaptation-card">
-      <b>${n + 1}. ${x.title}</b> ${x.mascot && mascotOf(brandCtx()) ? html`<span class="pill">${mascotOf(brandCtx()).name} fits</span>` : ''}<p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p>
+      <b>${n + 1}. ${x.title}</b> ${x.mascot && mascot ? html`<span class="pill">${mascot.name} fits</span>` : ''}<p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p>
       ${productionLine(latest[n])}
       ${!latest[n] || ['draft', 'error'].includes(latest[n].status) ? developForm(i.id, n, x, latest[n]) : html`<p class="small"><a href="/productions/${latest[n].id}">Open the production</a></p>`}
     </div>`)}</div>`;

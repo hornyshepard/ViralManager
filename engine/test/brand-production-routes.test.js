@@ -89,6 +89,21 @@ test('sprints: the default caption of a Test Brand concept ends with its name, e
   await clean('/sprints');
 });
 
+test('sprints: a Test Brand caption with no tags drops the tags line and has no trailing newline', async () => {
+  const c = Number(run(`INSERT INTO concepts (brand_id, sprint_id, angle, hook, mechanism, format, codes_used, source, status, script) VALUES (?, ?, 'a', 'bare hook', 'm', 'POV skit', 'x', 'demo', 'panel_ok', ?)`,
+    T, ids.sprint, JSON.stringify({ hook: 'h', framework: 'POV', duration: 10, beats: [{ start: 0, end: 10, text: 't', style: 'plain' }], voice: [], shots: [], cta: '' })).lastInsertRowid);
+  const row = one(`SELECT value FROM brand_settings WHERE brand_id = ? AND key = 'kit:identity'`, T);
+  assert.ok(row, 'kit identity row');
+  const set = v => run(`UPDATE brand_settings SET value = ? WHERE brand_id = ? AND key = 'kit:identity'`, v, T);
+  try {
+    set(JSON.stringify({ ...JSON.parse(row.value), default_tags: [] }));
+    const text = await clean(`/concepts/${c}`);
+    assert.match(text, /bare hook\n\nTest Brand\.<\/textarea>/);
+  } finally {
+    set(row.value);
+  }
+});
+
 test('sprints default caption for brand 1 is unchanged', async () => {
   const sp = Number(run(`INSERT INTO sprints (brand_id, number, core_message, hypothesis, budget_cap) VALUES (1, 1, 'm', 'h', 100)`).lastInsertRowid);
   run(`INSERT INTO test_rules (brand_id, sprint_id, version, primary_metric, threshold_rel, min_sample, kill_rule, rung, locked_at) VALUES (1, ?, 1, 'share_rate', 0.2, 1000, 'stop', 'organic', CURRENT_TIMESTAMP)`, sp);
@@ -102,6 +117,13 @@ test('sprints default caption for brand 1 is unchanged', async () => {
 
 test('units: the unit pages name Test Brand', async () => {
   await clean(`/units/${ids.item}`);
+  // An adaptation flagged for the mascot, on a brand with none: no "fits" pill and no empty tags row.
+  const withA = Number(run(`INSERT INTO radar_items (brand_id, url, platform, why, territory, signal, status, analysis) VALUES (?, 'https://www.tiktok.com/@a/video/2', 'tiktok', 'it is on topic', 'Spring planting', 'save', 'new', ?)`,
+    T, JSON.stringify({ format_name: 'POV', adaptations: [{ title: 'Rake it', hook: 'rake first', mascot: true }] })).lastInsertRowid);
+  const unit = await clean(`/units/${withA}`);
+  assert.match(unit, /Rake it/);
+  assert.doesNotMatch(unit, /fits<\/span>/);
+  assert.doesNotMatch(unit, /<div class="tags"><\/div>/);
   await clean(`/units/c${ids.concept}`);
   await clean(`/units/${ids.item}/ad-plan`);
 });
@@ -115,6 +137,8 @@ test('posting: the to-post pages hold no brand 1 word', async () => {
 test('batch and end clip: the batches page and the brand page hold no brand 1 word', async () => {
   const batches = await clean('/batches');
   assert.doesNotMatch(batches, /with BLOB/);
+  // ids.done carries the mascot flag; Test Brand has no mascot, so no "with <mascot>" label can appear.
+  assert.doesNotMatch(batches, /\bwith [A-Z][A-Za-z]+\b(?! Test)/);
   await clean('/brand');
 });
 
