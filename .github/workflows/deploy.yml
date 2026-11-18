@@ -24,7 +24,7 @@ jobs:
       - run: docker build -t vetto-engine:ci .
       - run: npm ci --prefix engine
       - run: >
-          docker run --rm -v "$PWD/engine:/app/engine" -v "$PWD/DESIGN.md:/app/DESIGN.md" -w /app/engine --entrypoint sh vetto-engine:ci
+          docker run --rm -v "$PWD/engine:/app/engine" -v "$PWD/DESIGN.md:/app/DESIGN.md" -v "$PWD/cloudflare:/app/cloudflare:ro" -w /app/engine --entrypoint sh vetto-engine:ci
           -c "node --test --import ./test/setup.js 'test/*.test.js'"
       - uses: actions/setup-node@v4
         with:
