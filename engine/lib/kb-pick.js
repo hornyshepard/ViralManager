@@ -9,6 +9,7 @@
 import { config, modes } from './config.js';
 import * as trace from './trace.js';
 import { brandCtx } from './brand-kit-store.js';
+import { needKit } from './brand-kit.js';
 
 export const MODEL = process.env.ENGINE_KB_PICK_MODEL || 'claude-sonnet-5-5';
 // Where Claude picks: the campaign room by default; content only with ENGINE_KB_PICK=all. Never in demo mode.
@@ -28,6 +29,7 @@ export const userText = ({ query, what, slots, k, ctx = brandCtx() }) => {
 // The notes Claude picked, in its order: only notes it was shown, at most k. Throws when the call fails.
 export async function pick(notes, { query, what, slots = null, k = 15, model = MODEL, timeoutMs = 20000, ctx = brandCtx() }) {
   if (modes.claude === 'demo') return [];   // no key: nothing picked, the caller uses word matching
+  needKit(ctx);
   const user = userText({ query, what, slots, k, ctx });
   const t0 = Date.now();
   const res = await fetch('https://api.anthropic.com/v1/messages', {

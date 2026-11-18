@@ -104,7 +104,10 @@ export const GROUPS = Object.keys(SCHEMA);
 
 const label = (p) => p || '(value)';
 
-function check(spec, value, path, group) {
+const CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
+
+// drop: unknown object keys are skipped, not rejected (reads); writes stay strict.
+function check(spec, value, path, group, drop) {
   const fail = (problem) => { throw new KitError(`kit:${group}: ${label(path)} ${problem}`); };
   switch (spec.type) {
     case 'text': {
@@ -114,7 +117,7 @@ function check(spec, value, path, group) {
       if (spec.required && !v) fail('is required');
       if (v && spec.pattern && !spec.pattern.test(v)) fail('is malformed');
       if (v && spec.check === 'regex') { try { new RegExp(v, 'i'); } catch { fail('is not a valid regular expression'); } }
-      if (v && spec.check === 'currency' && !Intl.supportedValuesOf('currency').includes(v)) fail('is not a known currency');
+      if (v && spec.check === 'currency' && !CURRENCIES.has(v)) fail('is not a known currency');
       if (v && spec.check === 'locale') {
         try { if (Intl.getCanonicalLocales(v).length !== 1) fail('is not a locale'); } catch (e) { if (e instanceof KitError) throw e; fail('is not a locale'); }
       }
@@ -133,15 +136,15 @@ function check(spec, value, path, group) {
     case 'list':
       if (!Array.isArray(value)) fail('must be a list');
       if (value.length > spec.max) fail(`too long (max ${spec.max} items)`);
-      return value.map((x, i) => check(spec.of, x, `${path}[${i}]`, group));
-    case 'obj': return checkObj(spec.fields, value, path, group);
+      return value.map((x, i) => check(spec.of, x, `${path}[${i}]`, group, drop));
+    case 'obj': return checkObj(spec.fields, value, path, group, drop);
   }
   throw new KitError(`kit:${group}: ${label(path)} has an unknown spec type`);
 }
 
-function checkObj(fields, value, path, group) {
+function checkObj(fields, value, path, group, drop) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new KitError(`kit:${group}: ${label(path)} must be an object`);
-  for (const k of Object.keys(value)) {
+  if (!drop) for (const k of Object.keys(value)) {
     if (!Object.hasOwn(fields, k)) throw new KitError(`kit:${group}: ${path ? `${path}.` : ''}${k} unknown`);
   }
   const out = {};
@@ -151,16 +154,16 @@ function checkObj(fields, value, path, group) {
       if (spec.required) throw new KitError(`kit:${group}: ${p} is required`);
       continue;
     }
-    out[k] = check(spec, value[k], p, group);
+    out[k] = check(spec, value[k], p, group, drop);
   }
   return out;
 }
 
-export function validateGroup(group, value) {
+export function validateGroup(group, value, { drop = false } = {}) {
   if (!Object.hasOwn(SCHEMA, group)) throw new KitError(`kit:${group}: unknown group`);
   const s = SCHEMA[group];
-  if (s._list) return check(s._list, value, '', group);
-  return checkObj(s, value, '', group);
+  if (s._list) return check(s._list, value, '', group, drop);
+  return checkObj(s, value, '', group, drop);
 }
 
 export function validateKit(kit) {
@@ -173,13 +176,28 @@ export function validateKit(kit) {
 
 const blank = (v) => typeof v !== 'string' || !v.trim();
 
-// D10: the fields a brand needs before it can post. Returns their dotted paths when empty, [] when ready.
-export function requiredMissing(ctx) {
+// The fields a prompt cannot be built without (SYSTEM, the money and language helpers). Voice and verified features are
+// not here: a prompt builds without them, a brand just cannot post (requiredMissing).
+export function promptMissing(ctx) {
   const c = ctx || {};
   const miss = [];
   if (blank(c.core?.name)) miss.push('core.name');
   if (blank(c.words?.category)) miss.push('words.category');
   for (const f of ['country', 'currency', 'language']) if (blank(c.market?.[f])) miss.push(`market.${f}`);
+  return miss;
+}
+
+// Throws a KitError naming the brand and the missing fields. Called before anything is sent to the LLM.
+export function needKit(ctx) {
+  const miss = promptMissing(ctx);
+  if (miss.length) throw new KitError(`brand ${ctx?.core?.id}: kit incomplete, missing ${miss.join(', ')}`);
+  return ctx;
+}
+
+// D10: the fields a brand needs before it can post. Returns their dotted paths when empty, [] when ready.
+export function requiredMissing(ctx) {
+  const c = ctx || {};
+  const miss = promptMissing(c);
   const voice = c.brain?.voice;
   if (blank(voice) || voice.trim() === VOICE_PLACEHOLDER || voice.includes('___')) miss.push('brain.voice');
   const feats = c.offer?.verified_features;

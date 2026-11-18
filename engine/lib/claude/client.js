@@ -4,6 +4,7 @@ import { config } from '../config.js';
 import * as trace from '../trace.js';
 import { SYSTEM } from '../prompts/shared.js';
 import { brandCtx } from '../brand-kit-store.js';
+import { needKit } from '../brand-kit.js';
 
 export class ClaudeError extends Error {}
 
@@ -40,7 +41,7 @@ export async function readStream(res) {
 // `effort` (low | medium | high | xhigh | max) sets how much the model thinks before it answers; the model's own default
 // is high. Long, structured tasks with a big prompt run at medium, so the thinking leaves room for the answer.
 export async function ask(prompt, { model = config.claude.model, maxTokens = 4000, images = [], timeoutMs = 180000, task = null, effort = null } = {}) {
-  const system = SYSTEM(brandCtx());   // throws NoBrand outside a brand, before anything is sent
+  const system = SYSTEM(needKit(brandCtx()));   // throws NoBrand outside a brand, KitError on an incomplete kit, before anything is sent
   const content = images.length
     ? [...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.media_type || 'image/jpeg', data: i.data } })), { type: 'text', text: prompt }]
     : prompt;

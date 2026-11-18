@@ -108,6 +108,12 @@ Behaviour that still reads brand 1 words for every brand (allow-listed, but wort
   needs a field-level backfill. Dev DBs from earlier commits of this branch need `brand1-import` in replace mode.
 - Deferred test gaps: `VOICE_PLACEHOLDER` drift guard, the `importKit` mid-write rollback, a positive kit-row count in
   the brand-migrate test, startup import is silent.
+- `claim_patterns` needs a ReDoS check before PR2b adds a kit editor (only validity is checked today).
+- `voucherOf` thousands-separator parse at `lib/production.js:1349`.
+- `brandCtx()` per row on list pages (`routes/productions.js:125` axisLabel, the swaptest pill, `brandingSelect`); pass `ctx`.
+- `brand_settings` is missing from the brand-scope lint `SCOPED_TABLES`.
+- Isolation-test minors: `asked()` only checks at least 1 request in multi-call cases; the completeness check sees only AsyncFunction exports.
+- The LLM guard (`needKit`) checks only what a prompt needs (name, category, country, currency, language), not voice or verified features (those gate posting via `requiredMissing`).
 - `createVariants` error text gained "hook"; unreachable from the UI.
 
 ## Not verified

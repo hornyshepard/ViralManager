@@ -36,10 +36,12 @@ export function getBrandContext(brandId, conn = db) {
   for (const g of GROUPS) {
     const raw = rows.get(`kit:${g}`);
     if (raw === undefined) { ctx[g] = emptyGroup(g); continue; }
-    try { ctx[g] = fill(g, validateGroup(g, JSON.parse(raw))); }
+    try { ctx[g] = fill(g, validateGroup(g, JSON.parse(raw), { drop: true })); }
     catch (e) { throw new KitError(`brand ${brand.slug} (${brandId}): ${e instanceof KitError ? e.message : `kit:${g}: ${e.message}`}`); }
   }
-  ctx.market = { ...ctx.market, timezone: brand.timezone || '' };
+  const tz = brand.timezone || '';
+  if (tz) { try { new Intl.DateTimeFormat('en', { timeZone: tz }); } catch { throw new KitError(`brand ${brand.slug} (${brandId}): timezone "${tz}" is not a valid time zone`); } }
+  ctx.market = { ...ctx.market, timezone: tz };
   const voice = conn.prepare(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Voice' ORDER BY position, id`).all(brandId);
   ctx.brain = { voice: voice.map((r) => r.rule).join('\n') };
   return deepFreeze(ctx);
