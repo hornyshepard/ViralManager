@@ -245,7 +245,7 @@ test('doctor: tools and versions, env names never values, data folders, Hypit, C
   const out = await new Promise((resolve, reject) => execFile(process.execPath, ['scripts/doctor.js'], {
     cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, CLOUDFLARE_API_TOKEN: 'sentinel-cloudflare-value-7f3a' }, timeout: 60000,
   }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
-  assert.match(out, /^FeedMe Engine doctor/);
+  assert.match(out, /^Vetto doctor/);
   assert.match(out, /CLOUDFLARE_API_TOKEN: set/);
   assert.ok(!out.includes('sentinel-cloudflare-value-7f3a') && !out.includes(KEY));
 });

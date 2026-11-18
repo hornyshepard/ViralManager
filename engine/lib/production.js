@@ -18,7 +18,7 @@ import readline from 'node:readline';
 import { spawn, execFile } from 'node:child_process';
 import { ROOT, UPLOAD_DIR, modes } from './config.js';
 import { db, one, all, run, json, brandText, addColumn } from './db.js';
-import { B, withBrand } from './brand-context.js';
+import { B, withBrand, currentBrand } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 import { money } from './market.js';
 import { mascotCode } from './prompts/production.js';
@@ -208,7 +208,14 @@ export const setRunner = r => { runner = r || defaultRunner; };
 // The runner in use, for the other paid builds: one AI picture (lib/pictures.js).
 export const currentRunner = () => runner;
 
-// What the machine has, so the pages can say why a button is off instead of failing later.
+// Where the brand's mascot reference sheet lives (its kit's identity.mascot.sheet), or null for a brand without a mascot.
+export const sheetPath = (ctx = brandCtx()) => {
+  const m = shotlist.mascotOf(ctx);
+  return m?.sheet ? path.join(HYPIT_DIR, 'assets', m.sheet) : null;
+};
+
+// What the machine has, so the pages can say why a button is off instead of failing later. `sheet` is the active
+// brand's mascot sheet: false outside a brand and for a brand without a mascot.
 export function readiness() {
   const has = rel => fs.existsSync(path.join(HYPIT_DIR, rel));
   const hypit = runner.available();
@@ -217,7 +224,7 @@ export function readiness() {
   const cloudflare = Boolean(process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID);
   const missing = [!hypit && 'the Hypit CLI (npm install --global @hypit/hypit)', !profile && 'production/hypit/hypit.runtime.json',
     !font && `the fonts in engine/public/fonts (${FONT_FILES.map(f => f.name).join(', ')})`].filter(Boolean);
-  return { hypit, profile, font, cloudflare, sheet: has('assets/blob-sheet.png'), render: !missing.length, generate: !missing.length && cloudflare,
+  return { hypit, profile, font, cloudflare, sheet: Boolean(currentBrand() && sheetPath() && fs.existsSync(sheetPath())), render: !missing.length, generate: !missing.length && cloudflare,
     missing: [...missing, ...(cloudflare ? [] : ['CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in engine/.env'])] };
 }
 
@@ -285,7 +292,7 @@ export function develop(itemId, n, { mascot, duration, userId = null, auto = fal
   const found = adaptationOf(item, n);
   if (!found) throw new Error('This adaptation does not exist.');
   const d = claude.SCRIPT_DURATIONS.includes(Number(duration)) ? Number(duration) : defaultDuration(found.adaptation);
-  // BLOB only when a person ticks it (Dumitru's rule, 5 Oct 2026): never from Claude's "BLOB fits", never in an automatic shot list.
+  // The mascot only when a person ticks it (Dumitru's rule, 5 Oct 2026): never from Claude's "the mascot fits", never in an automatic shot list.
   const m = mascot === true;
   const level = claude.brandingOf(branding);
   const clip = endClipChoice(endClip, level) ? 1 : 0;
@@ -350,13 +357,15 @@ export const characterIds = p => [...new Set((json(p?.script, null)?.locked?.cas
 // What stops a paid generation (the shot list and the mascot choice), and what only warns: the copy checks, and the
 // realism checks of the shot list (lib/shots.js realism, creative/4-create/create-shot-realism.md). `beforePaying` is the
 // list for the pay steps, with the method notes (below).
-export function checks(p) {
+export function checks(p, ctx = brandCtx()) {
   const sc = json(p.script, null);
   if (!sc) return { blocking: [], warnings: [], beforePaying: [] };
   const blocking = sc.locked ? shotlist.issues(sc) : ['no shot list: write it again'];
-  const blob = sc.locked?.cast?.some(c => c.mascot);
-  if (!p.mascot && blob) blocking.push('BLOB appears though the mascot is off: write it again');
-  if (p.mascot && sc.locked && !blob) blocking.push('the mascot is on but BLOB is in no shot: write it again');
+  // Only a brand with a mascot (its kit) has a mascot choice to check.
+  const m = shotlist.mascotOf(ctx);
+  const cast = sc.locked?.cast?.find(c => c.mascot);
+  if (m && !p.mascot && cast) blocking.push(`${cast.name} appears though the mascot is off: write it again`);
+  if (m && p.mascot && sc.locked && !cast) blocking.push(`the mascot is on but ${m.name} is in no shot: write it again`);
   blocking.push(...characterIssues(sc));
   const warnings = [...scriptIssues(sc).filter(x => !blocking.includes(x)), ...shotlist.realism(sc)];
   return { blocking, warnings, beforePaying: beforePaying(sc) };
@@ -471,7 +480,10 @@ function canSpend(usd, what, p = null) {
 function readyToPay(p) {
   const ready = readiness();
   if (!ready.generate) throw new Error(`Generation is not set up on this machine: ${ready.missing.join(', ')}.`);
-  if (p.mascot && !ready.sheet) throw new Error('BLOB\'s reference sheet is missing: copy it to production/hypit/assets/blob-sheet.png.');
+  if (p.mascot && !ready.sheet) {
+    const m = shotlist.mascotOf();
+    throw new Error(m ? `${m.name}'s reference sheet is missing: copy it to production/hypit/assets/${m.sheet}.` : 'This brand has no mascot: turn the mascot off.');
+  }
   if (p.voice_id && voice.unavailable(HYPIT_DIR)) throw new Error(`${voice.unavailable(HYPIT_DIR)} Pick "No voice" to generate it without one.`);
 }
 
@@ -1622,7 +1634,7 @@ export function recordPrecedents(id) {
     const font = FACES[lookNamed(look).beat.face]?.family || null;
     const picked = isLook(p.look);
     // A level the team set is their choice (recordPiece takes it from the piece); a piece without one is light, the default.
-    const out = precedents.recordPiece(p, { recipe: recipeOf(p), format: formatOf(p), ...(picked ? { look, font } : {}), ...(p.mascot ? { mascot: 'BLOB' } : {}) });
+    const out = precedents.recordPiece(p, { recipe: recipeOf(p), format: formatOf(p), ...(picked ? { look, font } : {}), ...(p.mascot && shotlist.mascotOf() ? { mascot: shotlist.mascotOf().name } : {}) });
     const read = (kind, value) => { out[kind] = precedents.record({ kind, value, piece: p.id, source: 'pieces' }); };
     if (!picked) { read('look', look); if (font) read('font', font); }
     if (!p.branding) read('branding', claude.brandingOf(p.branding));
