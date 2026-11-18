@@ -114,3 +114,50 @@ test('markWithoutLink records posted how=manual', () => {
   const e = evs('posted').filter(r => r.subject_id === String(id));
   assert.equal(e.length, 1); assert.equal(e[0].payload.how, 'manual');
 });
+
+test('mark, unmark, mark again records two posted rows and one undo parented on the first', () => {
+  const id = finished('Again');
+  posted.markWithoutLink(id, { userId: 2 });
+  const m1 = one('SELECT id FROM manual_posts WHERE production_id = ?', id);
+  posted.unmark(m1.id, { userId: 2 });
+  posted.markWithoutLink(id, { userId: 2 });
+  const e = evs('posted').filter(r => r.subject_id === String(id));
+  assert.equal(e.length, 2);
+  const u = ledger.events({ kind: 'decide', action: 'undo' }).filter(r => r.subject_id === String(id));
+  assert.equal(u.length, 1);
+  assert.equal(u[0].parent_id, e[0].id); assert.equal(u[0].actor_id, 2);
+});
+
+test('linking to video A then video B records two posted rows', async () => {
+  const id = finished('Relink');
+  const [a, b] = ['7500000000000000011', '7500000000000000012'];
+  const restore = stub([{ id: a, video_description: 'x', view_count: 1 }, { id: b, video_description: 'y', view_count: 1 }]);
+  try {
+    await posted.link(id, `https://www.tiktok.com/@feedme/video/${a}`);
+    await posted.link(id, `https://www.tiktok.com/@feedme/video/${b}`);
+  } finally { restore(); }
+  assert.equal(evs('posted').filter(r => r.subject_id === String(id)).length, 2);
+});
+
+test('link records the actor; caption_live is null without video_description even with a title', async () => {
+  const id = finished('Actor');
+  const vid = '7500000000000000021';
+  const restore = stub([{ id: vid, title: 'A title', view_count: 1 }]);
+  try { await posted.link(id, `https://www.tiktok.com/@feedme/video/${vid}`, { userId: 2 }); } finally { restore(); }
+  const e = evs('posted').find(r => r.subject_id === String(id));
+  assert.equal(e.actor_id, 2);
+  assert.equal(e.payload.caption_live, null); assert.equal(e.payload.caption_changed, null);
+});
+
+test('addLink forwards the actor to link', async () => {
+  const id = finished('AddLink');
+  const vid = '7500000000000000031';
+  const restore = stub([{ id: vid, video_description: 'z', view_count: 1 }]);
+  try {
+    posted.markWithoutLink(id, { userId: 3 });
+    const m = one('SELECT id FROM manual_posts WHERE production_id = ?', id);
+    await posted.addLink(m.id, `https://www.tiktok.com/@feedme/video/${vid}`, { userId: 4 });
+  } finally { restore(); }
+  const e = evs('posted').filter(r => r.subject_id === String(id));
+  assert.equal(e.at(-1).actor_id, 4);
+});

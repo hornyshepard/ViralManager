@@ -107,7 +107,7 @@ posting.post('/productions/:id/tiktok/status', requireUser, async (req, res) => 
 posting.post('/productions/:id/tiktok/link', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {
-    const r = await posted.link(id, req.body?.url);
+    const r = await posted.link(id, req.body?.url, { userId: req.user.id });
     back(res, `/productions/${id}#tiktok`, r.measured ? 'Linked. The first numbers were pulled.' : 'Linked. Connect the TikTok account to pull its numbers.');
   } catch (e) { back(res, `/productions/${id}#tiktok`, e.message, true); }
 });
@@ -661,13 +661,13 @@ posting.post('/to-post/:id/numbers', requireUser, (req, res) => {
 // The link of a post marked without one (or a new link for it).
 posting.post('/to-post/posts/:postId/link', requireUser, async (req, res) => {
   try {
-    const r = await posted.addLink(req.params.postId, req.body?.url);
+    const r = await posted.addLink(req.params.postId, req.body?.url, { userId: req.user.id });
     back(res, '/to-post/posted', `#${r.productionId} has its link${r.account ? ` on ${r.account.name}` : ''}.${r.note ? ` ${r.note}` : ''}${r.measured ? ' The first numbers were pulled.' : ''}`);
   } catch (e) { back(res, '/to-post/posted', e.message, true); }
 });
 
 posting.post('/to-post/posts/:postId/remove', requireUser, (req, res) => {
-  const m = posted.unmark(req.params.postId);
+  const m = posted.unmark(req.params.postId, { userId: req.user.id });
   back(res, m ? `/to-post#piece-${m.production_id}` : '/to-post/posted', m ? `#${m.production_id} is back in the queue.` : 'That post was already removed.', !m);
 });
 

@@ -93,14 +93,23 @@ export async function link(id, text, { follow, accountId = null, userId = null }
     post.id, vid?.share_url || post.url, found.account?.id || null, onAccount, p.id, B());
   if (vid) saveSnapshot(p.id, vid);
   // The caption the video went out with against the one live on TikTok (null when TikTok gave none to compare).
-  const sent = captionOf(p), live = vid?.video_description ?? vid?.title ?? null;
-  recordPosted(p.id, userId, 'link', { caption_sent: sent, caption_live: live, caption_changed: live == null ? null : sent.trim() !== String(live).trim() });
+  const sent = captionOf(p), live = vid?.video_description ?? null;
+  recordPosted(p.id, userId, 'link', `productions:${p.id}:posted:${post.id}`, { caption_sent: sent, caption_live: live, caption_changed: live == null ? null : sent.trim() !== String(live).trim() });
   return { id: post.id, measured: Boolean(vid), account: found.account };
 }
 
-// One outcome/posted row per production, whichever way it was marked (a second mark is ignored by the dedupe key).
-const recordPosted = (productionId, userId, how, extra = {}) => ledger.record({ userId }, { kind: 'outcome', action: 'posted',
-  subject: { type: 'production', id: productionId }, dedupeKey: `productions:${productionId}:posted`, payload: { posted: true, how, ...extra } });
+// manual_posts.id is a plain rowid, so SQLite hands the id of a removed last row to the next post. The ledger keys its
+// rows by that id (manual_posts:<id>:posted), so a new id is never one the ledger has already seen.
+const nextManualId = () => {
+  let seen = 0;
+  try { seen = one(`SELECT MAX(CAST(substr(dedupe_key, 14, instr(substr(dedupe_key, 14), ':') - 1) AS INTEGER)) AS n FROM learning_events WHERE dedupe_key LIKE 'manual_posts:%' AND brand_id IS NOT NULL`)?.n || 0; } catch { /* the ledger never blocks a post */ }
+  return Math.max(one('SELECT COALESCE(MAX(id), 0) AS n FROM manual_posts WHERE brand_id IS NOT NULL')?.n || 0, seen) + 1;
+};
+
+// One outcome/posted row per post, not per production, so a re-post after an undo and a link to a new video both record
+// (the same post marked twice is ignored by the dedupe key).
+const recordPosted = (productionId, userId, how, dedupeKey, extra = {}) => ledger.record({ userId }, { kind: 'outcome', action: 'posted',
+  subject: { type: 'production', id: productionId }, dedupeKey, payload: { posted: true, how, ...extra } });
 
 // Every linked production, read with its own account, 20 posts per Display API call (its limit). Returns how many got
 // new numbers.
@@ -222,7 +231,7 @@ export async function markPosted(id, text, { userId = null, numbers = {}, follow
   const { account, note } = social.forPost({ chosen: accountId, url: where, platform });
   // With no account added yet (account null), a TikTok video goes through link() as before.
   if (pulled(p, platform, account)) measured = (await link(p.id, typed, { follow, accountId: account?.id, userId })).measured;
-  else { keep(p, platform, post.id, post.url, userId, account?.id); recordPosted(p.id, userId, 'manual'); }
+  else { const mid = keep(p, platform, post.id, post.url, userId, account?.id); recordPosted(p.id, userId, 'manual', `manual_posts:${mid}:posted`); }
   const has = Object.values(n).some(v => v !== null);
   if (has) saveNumbers(p.id, platform, n);
   return { platform, measured, typed: has, account, note };
@@ -254,17 +263,18 @@ export function markWithoutLink(id, { userId = null, accountId = null } = {}) {
   if (account?.archived_at) throw new Error(`it is for ${account.name}, which is archived.`);
   if (!account && social.list().length) throw new Error('it has no account yet: move it to one first.');
   const platform = account?.platform || 'tiktok';
-  run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, ?, NULL, NULL, ?, ?)',
-    B(), p.id, platform, userId, account?.id || null);
+  const mid = nextManualId();
+  run('INSERT INTO manual_posts (id, brand_id, production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, ?, ?, NULL, NULL, ?, ?)',
+    mid, B(), p.id, platform, userId, account?.id || null);
   if (account) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ? AND brand_id = ?', account.id, p.id, B());
-  recordPosted(p.id, userId, 'manual');
+  recordPosted(p.id, userId, 'manual', `manual_posts:${mid}:posted`);
   return { account, platform };
 }
 
 // The link of a post kept by hand, added later (or changed). On a TikTok video whose account is connected through the
 // API, the post is linked like any other (link(): its numbers are pulled from then on) and the row kept by hand goes.
 // Returns { measured, account, note, productionId }.
-export async function addLink(postId, text, { follow } = {}) {
+export async function addLink(postId, text, { follow, userId = null } = {}) {
   const m = one('SELECT * FROM manual_posts WHERE id = ? AND brand_id = ?', Number(postId), B());
   if (!m) throw new Error('That post was removed.');
   const p = production.get(m.production_id);
@@ -273,7 +283,7 @@ export async function addLink(postId, text, { follow } = {}) {
   if (platform !== m.platform) throw new Error(`This post is marked on ${PLATFORMS[m.platform]}: paste its ${PLATFORMS[m.platform]} link.`);
   const { account, note } = social.forPost({ chosen: m.account_id, url: where, platform });
   if (pulled(p, platform, account)) {
-    const r = await link(p.id, typed, { follow, accountId: account?.id });
+    const r = await link(p.id, typed, { follow, accountId: account?.id, userId });
     run('DELETE FROM manual_posts WHERE id = ? AND brand_id = ?', m.id, B());
     return { measured: r.measured, account, note, productionId: p.id };
   }
@@ -285,22 +295,25 @@ export async function addLink(postId, text, { follow } = {}) {
 function keep(p, platform, postId, url, userId, accountId = null) {
   const other = one('SELECT production_id FROM manual_posts WHERE platform = ? AND post_id = ? AND production_id != ? AND brand_id = ?', platform, postId, p.id, B());
   if (other) throw new Error(`This post is already linked to production #${other.production_id}.`);
-  if (one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND post_id = ? AND brand_id = ?', p.id, platform, postId, B())) return;
-  run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, ?, ?, ?, ?, ?)', B(), p.id, platform, postId, url, userId, accountId);
+  const had = one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND post_id = ? AND brand_id = ?', p.id, platform, postId, B());
+  if (had) return had.id;
+  const mid = nextManualId();
+  run('INSERT INTO manual_posts (id, brand_id, production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', mid, B(), p.id, platform, postId, url, userId, accountId);
   // The piece keeps the account it was made for; a piece with none takes the account of its first post.
   if (accountId) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ? AND brand_id = ?', accountId, p.id, B());
+  return mid;
 }
 
 // A post marked by mistake: gone, with its typed (or imported) numbers. The piece is back in the queue, unless it was
 // made outside Vetto (it has no file to post).
-export function unmark(postId) {
+export function unmark(postId, { userId = null } = {}) {
   const m = one('SELECT * FROM manual_posts WHERE id = ? AND brand_id = ?', Number(postId), B());
   if (!m) return null;
   run('DELETE FROM manual_posts WHERE id = ? AND brand_id = ?', m.id, B());
   if (!one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND brand_id = ?', m.production_id, m.platform, B())) {
     run('DELETE FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source IN (?, ?)', m.production_id, B(), `typed:${m.platform}`, `import:${m.platform}`);
   }
-  ledger.record({}, { kind: 'decide', action: 'undo', subject: { type: 'production', id: m.production_id }, parent: `productions:${m.production_id}:posted`,
+  ledger.record({ userId }, { kind: 'decide', action: 'undo', subject: { type: 'production', id: m.production_id }, parent: `manual_posts:${m.id}:posted`,
     dedupeKey: `manual_posts:${m.id}:undo`, payload: { undid: 'posted' } });
   return m;
 }
