@@ -1309,7 +1309,7 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
   const layers = parent.kind === 'generate' ? null : parent.layers;
   return Array.from({ length: n }, (_, i) => insert(['kind', 'title', 'duration', 'upload', 'upload_kind', 'upload_meta', 'status', 'stage', 'variant_note', 'layers', ...SONG],
   ['variant', parent.title, lengthOf(parent), linkUpload(footage, 'src'), kind, JSON.stringify(meta), 'writing', 'Claude is writing the variants',
-    axis === 'offer' ? `€${claude.VOUCHERS[i % claude.VOUCHERS.length]} sign-up voucher` : null, layers, ...songOf(parent)]));
+    axis === 'offer' ? `€${claude.VOUCHERS()[i % claude.VOUCHERS().length]} sign-up voucher` : null, layers, ...songOf(parent)]));
 }
 
 // A free variant whose words are given, not written by Claude (lib/ad-video.js: an ad's hook and button over a finished
@@ -1384,7 +1384,7 @@ async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const look = own || baseVideo(parent)?.file;
   const kind = own && parent.kind !== 'generate' ? parent.upload_kind : 'video';
   const images = look ? await pictureFor(path.join(UPLOAD_DIR, path.basename(look)), kind, lengthOf(parent) || 10) : [];
-  const vouchers = axis === 'offer' ? rows.map((r, i) => voucherOf(r) || claude.VOUCHERS[i % claude.VOUCHERS.length]) : [];
+  const vouchers = axis === 'offer' ? rows.map((r, i) => voucherOf(r) || claude.VOUCHERS()[i % claude.VOUCHERS().length]) : [];
   const kbNotes = await kb.inspiration('script', [words.title, ...words.beats.map(b => b.text), ad?.title, ad?.hook, AXES[axis].label].join(' '));
   const list = await trace.context({ task: 'iterate', ref_id: parent.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
     playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('iterate') }, async () => {

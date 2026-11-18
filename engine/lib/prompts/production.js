@@ -261,7 +261,7 @@ export async function writeVariants({ brand, axis, count = 3, note = '', parent,
   const own = parent?.beats || [];
   const maxBeats = Math.min(6, Math.max(3, own.length));
   const until = Math.max(0.6, duration - OVERLAY_END);
-  const voucherAt = i => vouchers[i] ?? VOUCHERS[i % VOUCHERS.length];
+  const voucherAt = i => vouchers[i] ?? VOUCHERS()[i % VOUCHERS().length];
   const clean = list => (Array.isArray(list) ? list : list?.variants || []).slice(0, n)
     .map((r, i) => (axis === 'offer' ? cleanOffer(r, { parent, duration, voucher: voucherAt(i), kbNotes }) : axis === 'hook' ? cleanHook(r, { parent, duration, kbNotes })
       : cleanVariant(r, { duration, maxBeats, axis, voucher: null, kbNotes })))

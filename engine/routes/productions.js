@@ -129,7 +129,7 @@ const kindLabel = p => (p.kind === 'variant' ? `Variant · ${axisLabel(p).toLowe
   : p.kind === 'generate' ? `Generated${p.mascot ? ' · with BLOB' : ' · no mascot'}${p.parent_id ? ' · style variant' : ''}` : production.sourceLabel(p));
 
 // How branded the piece is (claude.BRANDING), picked by the team per piece: "Light" unless a person picks another.
-export const brandingSelect = (value = null) => html`<label class="inline" title="Branding is a choice per piece">Branding <select name="branding">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
+export const brandingSelect = (value = null) => html`<label class="inline" title="Branding is a choice per piece">Branding <select name="branding">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT()[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
 // "Add the brand end clip": ticked by default only for a branded piece (public/app.js ticks it when Branded is picked).
 const endClipBox = (last = null) => {
   const c = endClip.current();

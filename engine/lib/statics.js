@@ -21,6 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { UPLOAD_DIR } from './config.js';
 import { one, all, run, json, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { VOUCHERS } from './prompts/shared.js';
 import { esc } from './html.js';
 import { bin } from './videopack.js';
 import { lint } from './copylint.js';
@@ -63,7 +64,6 @@ export const LAYOUTS = {
 };
 export const SLOTS = { main: 'Photo', second: 'Second photo (the "after")', screen: 'App screenshot' };
 export const COLOURS = { cream: 'Cream', pink: 'Pink', ink: 'Ink' };
-export const VOUCHERS = [5, 10, 15];
 const MAX = { headline: 120, sub: 120, cta: 24, big: 16, point: 70, label: 24, comment: 220, handle: 30, title: 120 };
 // What a voucher means, said wherever it shows: given when the account is made in the app, usable at once.
 export const voucherLine = v => `€${v} voucher when you create your account in the app. Activate it right away.`;
@@ -83,7 +83,7 @@ export function designOf(p) {
 const saveDesign = (id, d) => run('UPDATE productions SET design = ? WHERE id = ? AND brand_id = ?', JSON.stringify(d), id, B());
 // Any change after a draw makes the static a draft again: the last images stay until the next draw replaces them.
 const edited = id => run(`UPDATE productions SET status = 'draft', stage = NULL, error = NULL WHERE id = ? AND brand_id = ? AND status IN ('done', 'error')`, id, B());
-const voucherOf = v => (VOUCHERS.includes(Number(v)) ? Number(v) : null);
+const voucherOf = v => (VOUCHERS().includes(Number(v)) ? Number(v) : null);
 export const anyAi = d => Object.values(d.pictures).some(x => x?.ai);
 
 function own(id) {

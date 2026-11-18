@@ -8,12 +8,13 @@
 // Each prompt's demo answer sits next to it ([demo]), so the room can be tried without a key.
 import { modes } from '../config.js';
 import { ask } from '../claude/client.js';
-import { str, arr, kbBlock, validRefs, teamBlock, clampScore, VOUCHERS } from './shared.js';
+import { str, arr, kbBlock, validRefs, teamBlock, clampScore, voucherList } from './shared.js';
+import { brandCtx } from '../brand-kit-store.js';
 import { RULEBOOK } from './brand.js';
 
 // The confirmed offer facts (Dumitru, 4-5 Oct 2026): the only deals and features a campaign states as facts.
-export const OFFER_FACTS = [
-  `The sign-up voucher: €${VOUCHERS.slice(0, -1).join(', €')} or €${VOUCHERS.at(-1)}, depending on the ad. It appears as soon as someone creates an account in the app and can be activated at once. Each piece names only its own value, never "up to"; no minimum order or end date is claimed.`,
+export const OFFER_FACTS = (ctx = brandCtx()) => [
+  `The sign-up voucher: ${voucherList(ctx)}, depending on the ad. It appears as soon as someone creates an account in the app and can be activated at once. Each piece names only its own value, never "up to"; no minimum order or end date is claimed.`,
   'Group ordering: everyone in the group swipes, and the group gets one order.',
   'Recommendations that adapt to you over time.',
   'FeedMe is in the Netherlands.',
@@ -49,7 +50,7 @@ function roomText(room, { look = false } = {}) {
 ${room.brand || '-'}
 
 CONFIRMED OFFER FACTS (the only deals and features a campaign states as facts; nothing else is claimed: no delivery time, no price, no other deal):
-${OFFER_FACTS.map(f => `- ${f}`).join('\n')}
+${OFFER_FACTS().map(f => `- ${f}`).join('\n')}
 ${look && room.kit ? `\nFEEDME BRAND BOOK (knowledge for the banners and the merch only; colours and type are never rules):\n${room.kit}\n` : ''}
 WHAT OUR POSTS SAY SO FAR, BY FORMAT (organic signal, not proof):
 ${room.learnings || 'No numbers by format yet.'}

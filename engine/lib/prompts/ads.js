@@ -38,7 +38,7 @@ export function voucherOf(v) {
   if (v === null || v === undefined || v === false || /^\s*(|null|none|no|0)\s*$/i.test(String(v))) return null;
   const m = /^\s*€?\s*(\d+(?:[.,]\d+)?)\s*(?:€|eur|euros?)?\s*$/i.exec(String(v));
   const n = m ? Number(m[1].replace(',', '.')) : NaN;
-  return AD_VOUCHERS.includes(n) ? n : undefined;
+  return AD_VOUCHERS().includes(n) ? n : undefined;
 }
 
 // `pieces` are the unit's productions ({ id, finished, ai }), `winning` the examples offered, `kbNotes` the notes offered:

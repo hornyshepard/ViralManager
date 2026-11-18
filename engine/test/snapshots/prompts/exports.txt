@@ -8,11 +8,11 @@ AD_LIMITS: {"hook":100,"primary_text":125,"headline":40}
 AD_METRICS: ["hook rate","CTR","cost per sign-up","cost per install"]
 AD_OBJECTIVES: ["app installs","sign-ups","traffic"]
 AD_VARIABLES: ["hook","visual","format","awareness","angle","offer","cta"]
-AD_VOUCHERS: [5,10,15]
+AD_VOUCHERS: function
 ANCHOR_SPEC: "anchor (what only FeedMe has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; \"none: a human piece\" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none)"
 BRANDING: {"human":"Human, no brand","light":"Light","branded":"Branded"}
 BRANDING_DEFAULT: "light"
-BRANDING_HINT: {"human":"no FeedMe codes: a relatable, human piece","light":"one FeedMe code where it fits, or none","branded":"FeedMe is seen or said, through its real codes"}
+BRANDING_HINT: function
 BRAND_CODES: ["the name play \"feed me plz, thanks\"","the swipe gesture","Surprise me","group ordering","the end card \"Stop scrolling. Just eat.\""]
 ClaudeError: function
 HEADLINE_WORDS: 8
@@ -25,7 +25,7 @@ SUGGEST_MAX: 5
 TEAM_CHOICES: "RECENT TEAM CHOICES (follow their direction; these are preferences, not rules):"
 VARIANTS_MAX: 5
 VARIANT_AXES: {"caption":{"label":"Caption","free":true,"hint":"a new hook and new beats, same picture and timing","brief":"the words: a new hook and new beat texts. Keep the picture, the timing of every beat and the idea."},"hook":{"label":"Hook","free":true,"hint":"a new opening line on the first beat; every other beat, the end card and the caption stay word for word","brief":"the hook: only the first beat's words, the opening line. Each variant tries a different kind of hook (a question, a confession, a POV, a number, a bold claim)."},"offer":{"label":"Offer","free":true,"hint":"the €5, €10 or €15 sign-up voucher on the end card and one beat; the hook and the other beats stay word for word","brief":"the offer: the end card and one beat carry the sign-up voucher given for that variant, with its call to action. Name exactly that value in euros and no other amount, never \"up to\". Claim only what the rulebook's Offer section says."},"pain":{"label":"Pain point","free":true,"hint":"each leads with another pain point or false belief","brief":"the pain point: each variant leads with a different pain point or false belief from the rulebook's ICP and Audience sections, in the people's own words. variant_note names it."},"tov":{"label":"Tone of voice","free":true,"hint":"each in another tone that still fits the Voice","brief":"the tone of voice: each variant says the same thing in a different tone that still fits the rulebook's Voice (for example lowercase meme, deadpan, hype, wholesome). variant_note names the tone."},"style":{"label":"Style","free":false,"hint":"a new look needs new footage","brief":"the visual style of new footage: how it is filmed or drawn (for example a phone POV at night with the flash on, stop-motion on a table, a doodle drawn over a real place). BLOB, the mascot, only when the team's note asks for it. variant_note describes the style in one plain sentence a shot list can follow; the words fit that style."}}
-VOUCHERS: [5,10,15]
+VOUCHERS: function
 adaptChat: function
 analyzeRadarItem: function
 anchorRule: function
