@@ -12,6 +12,7 @@ import { B } from './brand-context.js';
 import { modes } from './config.js';
 import * as skills from './marketing-skills.js';
 import * as taste from './taste.js';
+import * as ledger from './ledger.js';
 import { storeAudit, STORE_FIELDS } from './prompts/marketing.js';
 
 export const APP_ID = process.env.ENGINE_APP_STORE_ID || '6778014184';
@@ -121,15 +122,23 @@ export function choose(auditId, field, verdict, userId = null) {
   const t = a?.result?.texts?.find(x => x.field === field);
   if (!t || !['keep', 'veto'].includes(verdict)) return false;
   const was = a.choices[field];
+  const ref = a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field);
+  // A keep is numbered, so its undo can name it; a veto's undo is the taste log's.
+  const subject = { type: 'store_cell', id: ref }, kept = ledger.count({ kind: 'decide', action: 'keep', subjectType: subject.type, subjectId: ref });
+  const undoKeep = () => ledger.record({ userId }, { kind: 'decide', action: 'undo', subject, parent: `store_choices:${ref}:keep:${kept}`, dedupeKey: `store_choices:${ref}:undo:${kept}`, payload: { undid: 'keep' } });
   if (was === verdict) {
     run('DELETE FROM store_choices WHERE audit_id = ? AND field = ? AND brand_id = ?', a.id, field, B());
-    if (was === 'veto') taste.withdraw('store_text', a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field));
+    if (was === 'veto') taste.withdraw('store_text', ref);
+    else undoKeep();
     return true;
   }
   run(`INSERT INTO store_choices (brand_id, audit_id, field, verdict, chosen_by) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(audit_id, field) DO UPDATE SET verdict = excluded.verdict, chosen_by = excluded.chosen_by, chosen_at = CURRENT_TIMESTAMP`, B(), a.id, field, verdict, userId);
-  const ref = a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field);
+  if (was === 'keep') undoKeep();
   if (verdict === 'veto') taste.record({ kind: 'store_text', refId: ref, verdict: 'no', userId, what: `${STORE_FIELDS[field]}: ${t.next}` });
-  else if (was === 'veto') taste.withdraw('store_text', ref);
+  else {
+    if (was === 'veto') taste.withdraw('store_text', ref);
+    ledger.record({ userId }, { kind: 'decide', action: 'keep', subject, dedupeKey: `store_choices:${ref}:keep:${kept + 1}`, payload: { what: `${STORE_FIELDS[field]}: ${t.next}`, verdict_label: 'keep', taste_kind: 'store_text' } });
+  }
   return true;
 }

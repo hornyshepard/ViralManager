@@ -20,6 +20,7 @@ import { db, one, all, run, tx, json, strengthOf, brandVersion } from './db.js';
 import { B } from './brand-context.js';
 import { itemsOfProduction, styleOf } from './textcheck.js';
 import { BRANDING } from './claude.js';
+import * as ledger from './ledger.js';
 
 // A precedent is unique per brand (brand_id, lib/brand-migrate.js rebuilds an older table at start).
 db.exec(`
@@ -357,6 +358,7 @@ export function setStrength(id, strength, userId = null) {
   if (!p) throw new Error('This precedent does not exist.');
   if (p.strength === strength) return false;
   run('UPDATE precedents SET strength = ?, set_by = ?, set_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?', strength, userId, p.id, B());
+  ledger.record({ userId }, { kind: 'decide', action: 'approve', subject: { type: 'precedent', id: p.id }, payload: { what: p.description || p.value, from: p.strength, to: strength, taste_kind: p.kind } });
   return true;
 }
 
