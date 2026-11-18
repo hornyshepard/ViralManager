@@ -51,6 +51,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     const o = args(process.argv.slice(2));
     const r = run(path.resolve(o.db), { dryRun: o.dryRun || !(o.apply || o.rollback || o.mode === 'fields'), rollback: o.rollback, mode: o.mode });
     if (o.rollback) console.log(r.dryRun ? `Would delete ${r.removed} kit rows of brand 1.` : `Deleted ${r.removed} kit rows of brand 1.`);
-    else console.log(`${r.dryRun ? 'Would write' : 'Wrote'} ${r.written.length} groups: ${r.written.join(', ')}.`);
+    else {
+      console.log(`${r.dryRun ? 'Would write' : 'Wrote'} ${r.written.length} groups: ${r.written.join(', ')}.`);
+      if (r.filled?.length) console.log(`${r.dryRun ? 'Would fill' : 'Filled'}: ${r.filled.join(', ')}.`);
+      if (r.invalid?.length) console.log(`Left as they are, they do not validate: ${r.invalid.join('; ')}.`);
+    }
   } catch (e) { console.error(e.message); process.exit(1); }
 }

@@ -30,14 +30,19 @@ export function importKit(conn, brandId, kit, { dryRun = false, mode = 'replace'
   const written = [];
   const skipped = [];
   const filled = [];
+  const invalid = [];
   const values = {};
   for (const g of Object.keys(valid)) {
     const stored = rows.get(`kit:${g}`);
     if (mode === 'fields' && stored !== undefined) {
-      const old = JSON.parse(stored);
+      // Read as the readers do (unknown keys dropped); a row that is still invalid is left as it is and reported, never thrown at.
+      let old; let next;
       const f = [];
-      const next = validateGroup(g, mergeFields(old, valid[g], g, f));
-      if (isDeepStrictEqual(next, old)) { skipped.push(g); continue; }
+      try {
+        old = validateGroup(g, JSON.parse(stored), { drop: true });
+        next = validateGroup(g, mergeFields(old, valid[g], g, f));
+      } catch (e) { invalid.push(`${g}: ${e.message}`); continue; }
+      if (isDeepStrictEqual(next, JSON.parse(stored))) { skipped.push(g); continue; }
       filled.push(...f);
       values[g] = next;
       written.push(g);
@@ -48,7 +53,7 @@ export function importKit(conn, brandId, kit, { dryRun = false, mode = 'replace'
       written.push(g);
     }
   }
-  const report = mode === 'fields' ? { written, skipped, filled } : { written, skipped };
+  const report = mode === 'fields' ? { written, skipped, filled, invalid } : { written, skipped };
   if (dryRun || !written.length) return report;
   conn.exec('BEGIN');
   try { for (const g of written) put(conn, brandId, g, values[g]); conn.exec('COMMIT'); }

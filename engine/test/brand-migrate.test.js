@@ -245,7 +245,7 @@ test('fields mode creates missing groups', () => {
   assert.deepEqual(JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:look'`).get().value).colours.length, 11);
 });
 
-test('fields mode keeps a non-empty stored list whole and a stored false or 0', () => {
+test('fields mode keeps a non-empty stored list whole and a stored boolean', () => {
   const c = kitDb();
   importKit(c, 1, BRAND1_KIT, { mode: 'replace' });
   const look = JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:look'`).get().value);
@@ -254,6 +254,46 @@ test('fields mode keeps a non-empty stored list whole and a stored false or 0', 
   const r = importKit(c, 1, BRAND1_KIT, { mode: 'fields' });
   assert.deepEqual(r.written, []);
   assert.equal(JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:look'`).get().value).colours.length, 1);
+  // a stored false is a set value: the kit says true, the row keeps false
+  const cap = { ...BRAND1_KIT.capabilities, downloads: false };
+  c.prepare(`UPDATE brand_settings SET value = ? WHERE brand_id = 1 AND key = 'kit:capabilities'`).run(JSON.stringify(cap));
+  assert.deepEqual(importKit(c, 1, BRAND1_KIT, { mode: 'fields' }).written, []);
+  assert.equal(JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:capabilities'`).get().value).downloads, false);
+});
+
+test('fields mode drops a stored unknown key and still backfills', () => {
+  const c = kitDb();
+  putRow(c, 1, 'identity', { ...oldIdentity(), stray: 'x' });
+  const r = importKit(c, 1, BRAND1_KIT, { mode: 'fields' });
+  const row = JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:identity'`).get().value);
+  assert.equal(row.site, 'feedmeplzthanks.com');
+  assert.equal(row.stray, undefined);
+  assert.deepEqual(r.invalid, []);
+});
+
+test('fields mode leaves a row that does not validate untouched, reports it and does not throw', () => {
+  const c = kitDb();
+  putRow(c, 1, 'identity', { ...oldIdentity(), end_card: 'x'.repeat(5000) });
+  c.prepare(`INSERT INTO brand_settings (brand_id, key, value) VALUES (1, 'kit:goal', '{bad json')`).run();
+  const before = rowsOf(c, 1);
+  let r;
+  assert.doesNotThrow(() => { r = importKit(c, 1, BRAND1_KIT, { mode: 'fields' }); });
+  assert.equal(r.invalid.length, 2);
+  assert.match(r.invalid.find(x => x.startsWith('identity:')), /too long/);
+  const after = rowsOf(c, 1);
+  for (const k of ['kit:identity', 'kit:goal']) assert.deepEqual(after.find(x => x.key === k), before.find(x => x.key === k));
+  assert.ok(!r.written.includes('identity') && !r.written.includes('goal'));
+});
+
+test('the start (migrateBrands) backfills a PR2a-shaped kit:identity row and logs an invalid one', () => {
+  const c = kitDb();
+  putRow(c, 1, 'identity', oldIdentity());
+  const logs = [];
+  mig.migrateBrands(c, { log: (m) => logs.push(m), quiet: true });
+  assert.equal(JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:identity'`).get().value).site, 'feedmeplzthanks.com');
+  c.prepare(`UPDATE brand_settings SET value = '{bad' WHERE brand_id = 1 AND key = 'kit:goal'`).run();
+  mig.migrateBrands(c, { log: (m) => logs.push(m), quiet: true });
+  assert.ok(logs.some(m => /brand 1: kit row left as it is.*goal/.test(m)));
 });
 
 test('fields mode is idempotent and writes nothing the second time', () => {
