@@ -9,6 +9,7 @@
 // - A part the team keeps is never changed.
 // Pure: no database and no Claude here, so claude.js, adapt.js and the routes can all use it.
 import { html, raw } from './html.js';
+import { brandCtx } from './brand-kit-store.js';
 
 export const PARTS = {
   style: { label: 'Style', what: 'the art direction: the look, the colours and light, the mood, the lettering, how it was made',
@@ -38,7 +39,7 @@ export const READ_USD = 0.05;
 export const PLAN_USD = 0.07;
 
 // What Claude returns for the parts, in the analysis and in readParts: the same words in both prompts.
-export const SPEC = `parts (the original read in the four parts the team adapts one by one; describe what is there, never judge it and never write a FeedMe version): {
+export const SPEC = (ctx = brandCtx()) => `parts (the original read in the four parts the team adapts one by one; describe what is there, never judge it and never write a ${ctx.core.name} version): {
   style {summary (one sentence), look (photo, live video, illustration, 3D, screen recording, text only…), palette (the main colours and the light), mood, lettering (the type on screen: weight, case, colour, where), production (how it was made: one phone, UGC, studio, montage, animation…)},
   layout {summary, frame (the aspect and kind: a 9:16 video, a 1:1 picture, a carousel of N slides…), composition (where the person, the product, the words and the logo sit), sequence (the order of the shots or slides with rough times, in one line)},
   copy {summary, hook (the first words seen or heard, exactly, in their language), lines (array: the other lines on screen, exactly, in order, at most 12), cta (the end line or button, exactly, or ""), caption (the post caption, shortened, or ""), voice (the tone and who speaks, e.g. "lowercase meme, first person")},
@@ -94,11 +95,11 @@ export function directionsOf(body = {}) {
 // The chat message the directions become: plain, so it reads well in the chat and Claude reads it as the team's request.
 const SAID = {
   keep: () => 'keep it exactly as in the original',
-  vetto: () => "Vetto proposes: FeedMe's own version of this part, doing the same job as the original's",
+  vetto: (_, ctx) => `Vetto proposes: ${ctx.core.name}'s own version of this part, doing the same job as the original's`,
   mine: d => `my direction: ${d.note}`,
 };
-export const requestText = d => ['Adapt it part by part.',
-  ...KEYS.map(k => `- ${PARTS[k].label}: ${SAID[d[k].choice](d[k])}`),
+export const requestText = (d, ctx = brandCtx()) => ['Adapt it part by part.',
+  ...KEYS.map(k => `- ${PARTS[k].label}: ${SAID[d[k].choice](d[k], ctx)}`),
   `Make: ${FORMATS[d.format].toLowerCase()}, as ${USES[d.use]}.`].join('\n');
 // True when Claude writes at least one part itself, so it gets the playbook and Learnings for it.
 export const proposes = d => Boolean(d) && KEYS.some(k => d[k]?.choice === 'vetto');
@@ -118,23 +119,28 @@ export const readingView = parts => html`<div class="parts-grid">${KEYS.map(k =>
 // The directions: three choices per part (none ticked), the note for "My direction", the presets, what to make.
 // public/app.js shows a note only when its part says "My direction" and keeps the button off until every part has one;
 // the server checks the same (directionsOf).
-export function directionsFields({ defaults = { format: 'video', use: 'organic' }, prefix = 'parts' } = {}) {
+export function directionsFields({ defaults = { format: 'video', use: 'organic' }, prefix = 'parts', ctx = brandCtx() } = {}) {
+  const placeholders = PLACEHOLDER(ctx);
   return html`<div class="parts-presets row small" role="group" aria-label="Quick choices"><span class="muted">Quick:</span>
     ${PRESETS.map(p => html`<button type="button" class="small" data-preset="${JSON.stringify(p.set)}">${p.label}</button>`)}</div>
   <div class="parts-choices">${KEYS.map(k => html`<fieldset class="part-choice" data-part="${k}">
     <legend><b>${PARTS[k].label}</b> <span class="small muted">${PARTS[k].what}</span></legend>
     <div class="row">${Object.entries(CHOICES).map(([c, label]) => html`<label class="check"><input type="radio" name="p_${k}" value="${c}" required> ${label}</label>`)}</div>
     <label class="part-note" data-note="${k}" hidden>Your direction for ${PARTS[k].label.toLowerCase()}
-      <textarea name="n_${k}" rows="2" maxlength="${NOTE_MAX}" data-draft="${prefix}-${k}" placeholder="${PLACEHOLDER[k]}"></textarea></label>
+      <textarea name="n_${k}" rows="2" maxlength="${NOTE_MAX}" data-draft="${prefix}-${k}" placeholder="${placeholders[k]}"></textarea></label>
   </fieldset>`)}</div>
   <div class="row parts-output">
     <label>Make <select name="format">${Object.entries(FORMATS).map(([v, l]) => html`<option value="${v}" ${v === defaults.format ? raw('selected') : ''}>${l}</option>`)}</select></label>
     <label>For <select name="use">${Object.entries(USES).map(([v, l]) => html`<option value="${v}" ${v === defaults.use ? raw('selected') : ''}>${l}</option>`)}</select></label>
   </div>`;
 }
-const PLACEHOLDER = {
-  style: 'e.g. warm real photo, our pink, shot on a phone at night',
-  layout: 'e.g. the phone in the middle, the words on top, three shots',
-  copy: 'e.g. say the €10 voucher; or our words exactly: "dinner, decided"',
-  strategy: 'e.g. students who cannot decide, sell group ordering, BOFU',
+// The examples under each direction box: the brand kit's own words when it has them, otherwise neutral ones.
+const PLACEHOLDER = ctx => {
+  const w = ctx.words;
+  return {
+    style: `e.g. ${w.example_style || 'a warm real photo, our colours, shot on a phone'}`,
+    layout: 'e.g. the phone in the middle, the words on top, three shots',
+    copy: `e.g. ${w.example_copy || 'our words exactly, in quotes'}`,
+    strategy: `e.g. ${w.example_strategy || 'one audience who cannot decide, one feature to sell, BOFU'}`,
+  };
 };

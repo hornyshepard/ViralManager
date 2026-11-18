@@ -7,7 +7,7 @@ import * as production from '../lib/production.js';
 import * as pictures from '../lib/pictures.js';
 
 const usd = x => `$${Number(x).toFixed(2)}`;
-const brandingSelect = (name, value) => html`<label>Branding <select name="${name}">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
+const brandingSelect = (name, value) => html`<label>Branding <select name="${name}">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT()[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
 const month = () => `This month: ${usd(production.monthSpent())} of the ${usd(production.MONTHLY_CAP_USD)} cap.`;
 // Where FeedMe's colours start (lib/pictures.js BRAND_LOOK): the 90/10 starting point, said where the level is picked.
 const coloursNote = p => (pictures.isCampaign(p)

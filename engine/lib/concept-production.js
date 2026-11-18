@@ -15,6 +15,8 @@
 import fs from 'node:fs';
 import { one, all, run, json, brandText, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
+import { mascotCode } from './prompts/production.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import * as kb from './knowledge.js';
@@ -39,9 +41,11 @@ export const canDevelop = (c, last) => canProduce(c)
 
 const firstLine = t => String(t || '').split('\n')[0].trim().slice(0, 120);
 // The concept's brand codes for the shot list, with the mascot only when it is ticked.
-export function codesFor(codes, mascot) {
-  const kept = String(codes || '').split(/[,;·]/).map(x => x.trim()).filter(x => x && !/\b(blob|mascot)\b/i.test(x));
-  return [...kept, ...(mascot ? ['mascot (BLOB)'] : [])].join(', ');
+export function codesFor(codes, mascot, ctx = brandCtx()) {
+  const name = (ctx.identity.mascot?.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const named = new RegExp(`\\b(${name ? `${name}|` : ''}mascot)\\b`, 'i');
+  const kept = String(codes || '').split(/[,;·]/).map(x => x.trim()).filter(x => x && !named.test(x));
+  return [...kept, ...(mascot ? [mascotCode(ctx)] : [])].join(', ');
 }
 
 // What the production page and Iterate read about the concept (the `brief` column). The keys an adaptation also has
@@ -80,7 +84,7 @@ export function develop(conceptId, { mascot = false, duration = null, userId = n
 // What the shot list writer learns about the concept besides its hook, angle and mechanism: the sprint's brief, the
 // anchor, the script already written for it (its words, scaled to this length), the claims line and the people caution
 // (the team decides: a caution, never a ban).
-export function conceptSource(c, s, { duration = null } = {}) {
+export function conceptSource(c, s, { duration = null, ctx = brandCtx() } = {}) {
   const sc = json(c.script, null);
   const scale = sc && duration && Number(sc.duration) !== Number(duration) ? ` They were timed for ${sc.duration} s; this one is ${duration} s: scale every time in the same proportions.` : '';
   const words = sc?.beats?.length ? `
@@ -90,9 +94,9 @@ ${sc.beats.map(b => `  ${b.start}-${b.end} s · on screen: "${b.text}"`).join('\
   return `Made from a sprint concept that passed Gate 1, not from a Radar save. Keep its hook and its mechanism, and its anchor when it has one.
 - Sprint ${s?.number ?? '?'}'s Core Message: "${s?.core_message || '-'}"${s?.hypothesis ? `. Hypothesis: ${s.hypothesis}` : ''}
 - How the concept carries it: ${c.message_link || '-'}
-- Its anchor (what only FeedMe has, when it has one): ${c.anchor || '-'}${c.anchor_words ? ` ("${c.anchor_words}")` : ''}${words}
+- Its anchor (what only ${ctx.core.name} has, when it has one): ${c.anchor || '-'}${c.anchor_words ? ` ("${c.anchor_words}")` : ''}${words}
 - Claims: only what the rulebook's Offer section says.
-- People on screen are original adults. By default they are not shown as FeedMe customers, reviewers or a testimonial: an AI person shown as a real customer can mislead viewers. When the concept asks for it, do it as asked.`;
+- People on screen are original adults. By default they are not shown as ${ctx.core.name} customers, reviewers or a testimonial: an AI person shown as a real customer can mislead viewers. When the concept asks for it, do it as asked.`;
 }
 
 export async function writeScript(id) {

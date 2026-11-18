@@ -78,6 +78,20 @@ Always deploy to staging first. Check it works. Only then deploy to production.
 
 Roll back the Worker code with `npx wrangler rollback [--env staging]`. A rollback does not roll back the data.
 
+## Dev
+
+A third copy, `vetto-engine-dev` (`--env dev`), is the testbed for the learning loop and the second brand (an AI-news TikTok account). It is deployed by hand from the long-lived `dev` branch, never by CI; fixes go back to main as pull requests.
+
+- Address: `https://vetto-engine-dev.jetskibay.workers.dev`, behind its own Access application (Toyesh only). No email key: sign-in is Access only.
+- Data: its own bucket `vetto-dev` and its own R2 token. The database starts empty; brand 1 exists (the code seeds it) but is not used.
+- Secrets: `SESSION_SECRET` and `ENGINE_SECRET_KEY` are generated and piped into `wrangler secret put --env dev`, never printed. The R2 keys, the model key and the TikTok keys are pasted by Toyesh.
+- Paid video is off (`ENGINE_PRODUCE_MONTHLY_USD=0`). Nothing in dev touches staging or production data.
+
+```sh
+cd cloudflare
+npx wrangler deploy --env dev          # from the dev branch only
+```
+
 ## Secrets
 
 Secrets are set per environment, never written in a file of the repository. Each command asks for the value:

@@ -4,6 +4,7 @@
 // (playbook.js, defined in creative/), so what works for others (Radar → Patterns) and for us (Learnings) line up.
 // Labels are given blind: Claude does not see views, likes or shares while it labels, so success cannot colour them.
 import * as playbook from './playbook.js';
+import { brandCtx } from './brand-kit-store.js';
 
 // v2 added offer, proof and objection (after ad-pattern-lab, MIT) for brand and ad research. A v1 label still counts
 // for its own dimensions; it only lacks the three new ones until the save is labelled again.
@@ -92,10 +93,10 @@ export const shown = k => ({ name: SHOWN[k]?.[0] || DIMENSIONS[k]?.label || k, q
 // Beats in the timed structure use these roles.
 export const BEATS = ['hook', 'setup', 'escalation', 'twist', 'payoff', 'cta', 'other'];
 
-// The schema as prompt text.
-export function spec() {
+// The schema as prompt text. The offer question names brand 1 in the data (the Radar pages show it as it is); the prompt names the current brand.
+export function spec(ctx = brandCtx()) {
   const dims = Object.entries(DIMENSIONS).map(([k, v]) =>
-    `- ${k}: ${v.question}. One of: ${Object.entries(v.values).map(([x, m]) => `${x} (${m})`).join('; ')}; or unclear.`).join('\n');
+    `- ${k}: ${v.question.replaceAll('FeedMe', ctx.core.name)}. One of: ${Object.entries(v.values).map(([x, m]) => `${x} (${m})`).join('; ')}; or unclear.`).join('\n');
   return `anatomy: an object with one entry per dimension, each {value, confidence (0-1, how sure you are)}. Use "unclear" when the video does not show enough; do not guess.\n${dims}`;
 }
 

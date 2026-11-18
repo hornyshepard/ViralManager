@@ -10,6 +10,7 @@ import { UPLOAD_DIR } from '../lib/config.js';
 import { json } from '../lib/db.js';
 import { html, raw, page, pageHead, flash, localTime } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
+import { VOUCHERS } from '../lib/prompts/shared.js';
 import * as production from '../lib/production.js';
 import * as statics from '../lib/statics.js';
 import * as reframe from '../lib/reframe.js';
@@ -38,7 +39,7 @@ const uploadPictures = multer({
   limits: { fileSize: 50 * 1024 * 1024, files: 4 },
   fileFilter: (req, f, cb) => { const ok = Boolean(pictureExt(f)); if (!ok) req.refused = (req.refused || 0) + 1; cb(null, ok); },
 });
-const voucherOptions = v => html`<option value="">No voucher</option>${statics.VOUCHERS.map(x => html`<option value="${x}" ${v === x ? raw('selected') : ''}>€${x} sign-up voucher</option>`)}`;
+const voucherOptions = v => html`<option value="">No voucher</option>${VOUCHERS().map(x => html`<option value="${x}" ${v === x ? raw('selected') : ''}>€${x} sign-up voucher</option>`)}`;
 
 // ---------------------------------------------------------------- on other pages
 // On each ad card of a unit's ad suggestions.

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { config, modes } from '../lib/config.js';
-import { one, all, run, tx, json, TERRITORIES, MECHANISMS } from '../lib/db.js';
+import { one, all, run, tx, json, MECHANISMS } from '../lib/db.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, options, statusPill, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
@@ -53,6 +54,9 @@ const startedMessage = () => (remix.autoOn() ? `Saved. Vetto reads it, then writ
   : 'Saved. The analysis is starting.');
 const platformName = i => (i.platform === 'instagram' ? 'Instagram' : i.platform === 'web' ? 'the web' : 'TikTok');
 
+// The brand's territory labels, in the kit's order. A save stores the label.
+export const territories = (ctx = brandCtx()) => ctx.content.territories.map(t => t.label);
+
 function addItem({ url, territory, mechanism, why, signal }, userId) {
   const found = String(url || '').trim().split(/\s+/).find(isRadarUrl);
   if (!found) throw new Error('That link is not a TikTok video or an Instagram post.');
@@ -63,7 +67,7 @@ function addItem({ url, territory, mechanism, why, signal }, userId) {
   // auto_remix: once the analysis is done, the save gets its 3 remixes by itself (lib/remix.js auto, with its guards).
   const r = run(`INSERT INTO radar_items (brand_id, url, platform, video_id, territory, mechanism, why, signal, saved_by, auto_remix) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
     B(), where.url, where.platform, where.platform === 'instagram' ? where.id : null,
-    TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
+    territories().includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
     String(why || '').slice(0, 500), signal === 'like' ? 'like' : 'save', userId);
   const id = Number(r.lastInsertRowid);
   const job = jobs.spawn(jobs.analyzeRadar(id));
@@ -212,7 +216,7 @@ radar.get('/radar', requireUser, (req, res) => {
       <div class="card add" id="save"><h3>Save a video</h3><p class="small muted">Paste a TikTok or Instagram link.</p>
       <form method="post" action="/radar" class="grid-form">
         <label class="span2">TikTok or Instagram link <input name="url" type="url" value="${/^https:\/\/\S+$/.test(String(req.query.url || '')) ? String(req.query.url).slice(0, 500) : ''}" ${req.query.add ? raw('autofocus') : ''} placeholder="https://www.tiktok.com/@.../video/... or https://www.instagram.com/reel/..." required></label>
-        <label>Territory <span class="meta">The everyday moment it is about, such as 3am hunger.</span><select name="territory"><option value="">–</option>${options(TERRITORIES)}</select></label>
+        <label>Territory <span class="meta">The everyday moment it is about, such as 3am hunger.</span><select name="territory"><option value="">–</option>${options(territories())}</select></label>
         <label>Mechanism <span class="meta">What makes it work, such as a POV or a before / after.</span><select name="mechanism"><option value="">–</option>${options(MECHANISMS)}</select></label>
         <label class="span2">Why it is "about us" (optional) <span class="meta">One sentence. Leave it empty when the video says it.</span><input name="why" maxlength="500"></label>
         <div class="span2 form-actions row"><button class="primary">Save to the Radar</button><span class="small muted">${saveCostLine()}</span></div>
@@ -260,7 +264,7 @@ radar.get('/radar/shortcut', requireUser, (req, res) => {
       <h2>Build it in the Shortcuts app (once)</h2>
       <ol>
         <li>New Shortcut → ⓘ → turn on <b>Show in Share Sheet</b>, accepted types: <b>URLs</b> and <b>Text</b>. Under "If there's no input": <b>Get Clipboard</b>.</li>
-        <li><b>List</b> with these items, written exactly like this: ${TERRITORIES.join(' · ')}. Then <b>Choose from List</b> (prompt "Territory") → <b>Set Variable</b> "Territory".</li>
+        <li><b>List</b> with these items, written exactly like this: ${territories().join(' · ')}. Then <b>Choose from List</b> (prompt "Territory") → <b>Set Variable</b> "Territory".</li>
         <li><b>Ask for Input</b> (Text): "Why is this about us?" → <b>Set Variable</b> "Why".</li>
         <li><b>Get Contents of URL</b>: <code>${endpoint}</code> · Method <b>POST</b> · Headers: <code>Authorization</code> = <code>Bearer ${req.user.api_token}</code>${config.baseUrl.includes('ngrok') ? html` and <code>ngrok-skip-browser-warning</code> = <code>1</code>` : ''} · Request Body <b>JSON</b>: <code>url</code> = Shortcut Input, <code>territory</code> = Territory, <code>why</code> = Why.</li>
         <li><b>Get Dictionary Value</b> "message" → <b>Show Notification</b>.</li>
@@ -664,7 +668,7 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
         ${i.title ? html`<p class="small muted clip">${i.title}</p>` : ''}
         <details class="r-edit"><summary>Edit the save</summary>
           <form method="post" action="/radar/${i.id}" class="stack">
-            <label>Territory <select name="territory"><option value="">–</option>${options(TERRITORIES, i.territory)}</select></label>
+            <label>Territory <select name="territory"><option value="">–</option>${options(territories(), i.territory)}</select></label>
             <label>Mechanism <select name="mechanism"><option value="">–</option>${options(MECHANISMS, i.mechanism)}</select></label>
             <label>Why it is "about us" (optional) <input name="why" value="${i.why || ''}" maxlength="500"></label>
             <label>Status <select name="status">${options(RADAR_STATUSES, i.status)}</select></label>
@@ -700,7 +704,7 @@ radar.post('/radar/:id', requireUser, (req, res, next) => {
   // An archived save stays archived when its note is edited: Restore brings it back.
   const was = one('SELECT status FROM radar_items WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   run('UPDATE radar_items SET territory = ?, mechanism = ?, why = ?, status = ? WHERE id = ? AND brand_id = ?',
-    TERRITORIES.includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
+    territories().includes(territory) ? territory : null, MECHANISMS.includes(mechanism) ? mechanism : null,
     String(why || '').slice(0, 500), shelf.isArchived(was) ? shelf.ARCHIVED : RADAR_STATUSES.includes(status) ? status : 'new', Number(req.params.id), B());
   res.redirect(`/radar/${req.params.id}?ok=Saved`);
 });

@@ -8,9 +8,10 @@
 // "anyone" verdict counts only with the quoted words that cause it; without them, or outside the list, it is "unclear".
 import { html } from './html.js';
 import { pick } from './playbook.js';
+import { brandCtx } from './brand-kit-store.js';
 
 export const VERDICTS = ['ours', 'category', 'anyone'];
-export const LABELS = { ours: 'only FeedMe', category: 'any food app', anyone: 'any brand', unclear: 'unclear' };
+export const labels = (ctx = brandCtx()) => ({ ours: `only ${ctx.core.name}`, category: ctx.words.domain ? `any ${ctx.words.domain} app` : 'any app in its field', anyone: 'any brand', unclear: 'unclear' });
 // Neutral colours: a piece any brand could post is not a problem, only a measure.
 const PILL = { ours: '', category: '', anyone: '', unclear: 'muted' };
 export const LEAD = 'How branded';
@@ -26,8 +27,30 @@ export function clean(v) {
   return { verdict, who: String(v.who ?? '').trim().slice(0, 120), words, anchor: '' };
 }
 
-// FeedMe's name and handle, as the judge reads them.
-export const unbrand = s => String(s ?? '').replace(/\bfeedme\s*plz\s*thanks\b|\bfeed\s?me\b/gi, '[brand]');
+// The brand's name and handle, as the judge reads them. Brand 1's pattern is the one it always had:
+// /\bfeedme\s*plz\s*thanks\b|\bfeed\s?me\b/gi. A name form matches with at most one space where it has one; the full
+// name matches with any whitespace between its words (found by lining it up with the name play: the first words that make
+// a name form stay joined). The name play itself is not matched. Longest first, so the full name wins.
+const esc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function unbrandPattern(ctx = brandCtx()) {
+  const { name_forms = [], full_name = '', name_play = '' } = ctx.identity;
+  const forms = name_forms.map(x => String(x ?? '').trim().toLowerCase()).filter(Boolean);
+  const alts = new Set(forms.map(x => x.split(/\s+/).map(esc).join('\\s?')));
+  const full = String(full_name ?? '').trim().toLowerCase();
+  if (full) {
+    const words = String(name_play ?? '').toLowerCase().match(/[a-z0-9]+/g) || [];
+    let parts = [full];
+    if (words.join('') === full) {
+      const joined = new Set(forms.map(x => x.replace(/\s+/g, '')));
+      let k = 1;
+      for (let n = words.length; n > 1; n--) if (joined.has(words.slice(0, n).join(''))) { k = n; break; }
+      parts = [words.slice(0, k).join(''), ...words.slice(k)];
+    }
+    alts.add(parts.map(esc).join('\\s*'));
+  }
+  return alts.size ? new RegExp(`(?<![A-Za-z0-9_])(?:${[...alts].sort((a, b) => b.length - a.length).join('|')})(?![A-Za-z0-9_])`, 'gi') : /(?!)/g;
+}
+export const unbrand = (s, ctx = brandCtx()) => String(s ?? '').replace(unbrandPattern(ctx), '[brand]');
 
 // How many of the checked items only FeedMe could post. Unclear verdicts are counted but left out of the share,
 // and items that were never checked (null) are not counted at all.
@@ -42,9 +65,9 @@ export function rate(list) {
 // One verdict in words, for messages and the terminal.
 export function text(v) {
   if (!v) return 'not checked';
-  if (v.verdict === 'ours') return `only FeedMe could post it${v.anchor ? ` ("${v.anchor}")` : ''}`;
+  if (v.verdict === 'ours') return `only ${brandCtx().core.name} could post it${v.anchor ? ` ("${v.anchor}")` : ''}`;
   if (v.verdict === 'unclear') return 'unclear: no verdict with quoted words';
-  return `${LABELS[v.verdict]} could post it${v.who ? `, e.g. ${v.who}` : ''} ("${v.words}")`;
+  return `${labels()[v.verdict]} could post it${v.who ? `, e.g. ${v.who}` : ''} ("${v.words}")`;
 }
 
 // What only FeedMe has that a piece is built on (claude.js ANCHOR_SPEC), in a few words.
@@ -77,7 +100,7 @@ export const moreButton = (action, record, verdict = null, { busy = false } = {}
   : parseRecord(verdict)?.verdict === 'ours' ? '' : html`<form method="post" action="${action}" class="row small more-feedme"><button class="link">Make it more FeedMe</button><span class="muted">${MORE_COST}</span></form>`);
 
 // The verdict as a pill, with the quoted words, for a concept, a line or a test item.
-const pill = v => (v ? html`<span class="pill ${PILL[v.verdict]}">${LABELS[v.verdict]}</span>` : '–');
+const pill = v => (v ? html`<span class="pill ${PILL[v.verdict]}">${labels()[v.verdict]}</span>` : '–');
 export const badge = v => (!v ? '–' : v.verdict === 'ours'
   ? html`${pill(v)}${v.anchor ? html` "${v.anchor}"` : ''}`
   : v.verdict === 'unclear' ? pill(v) : html`${pill(v)} "${v.words}"${v.who ? html` <span class="small muted">e.g. ${v.who}</span>` : ''}`);
