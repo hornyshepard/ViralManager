@@ -41,6 +41,13 @@ export const SCHEMA = {
     competitor: short('Main competitor', 'a big AI newsletter'),
     competitors: short('Other competitors', 'AI Twitter threads, podcasts'),
     consumer_line: sentence('How the audience is addressed', 'Stay ahead of AI without the hype'),
+    ad_search: short('Words that find fitting winning ads in the library; empty: the category and "sign up"', 'AI news newsletter subscribe'),
+    competitor_names: list(short('A competitor ad copy must not name, any case; a space also matches no space', 'big ai news'), 40),
+    competitor_codes: list(short('A competitor or code word matched in this exact case', 'GPT'), 10),
+    claim_patterns: list({ type: 'obj', fields: {
+      pattern: short('A claim the Offer section does not verify, as a regular expression (case-insensitive)', '\\bfastest\\b', { check: 'regex' }),
+      label: short('What it claims, as the warning says it', 'a speed'),
+    } }, 20),
   },
   offer: {
     verified_features: list({ type: 'obj', fields: {
@@ -103,6 +110,7 @@ function check(spec, value, path, group) {
       if (v.length > spec.max) fail(`too long (max ${spec.max})`);
       if (spec.required && !v) fail('is required');
       if (v && spec.pattern && !spec.pattern.test(v)) fail('is malformed');
+      if (v && spec.check === 'regex') { try { new RegExp(v, 'i'); } catch { fail('is not a valid regular expression'); } }
       if (v && spec.check === 'currency' && !Intl.supportedValuesOf('currency').includes(v)) fail('is not a known currency');
       if (v && spec.check === 'locale') {
         try { if (Intl.getCanonicalLocales(v).length !== 1) fail('is not a locale'); } catch (e) { if (e instanceof KitError) throw e; fail('is not a locale'); }

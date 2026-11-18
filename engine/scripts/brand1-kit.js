@@ -30,6 +30,13 @@ export const BRAND1_KIT = {
     competitor: 'delivery app',          // statics.js:345, ads.js:207 ("say \"delivery apps\"")
     competitors: 'delivery apps',        // statics.js:345, ads.js:207
     consumer_line: 'a consumer food app in the Netherlands',   // prompts/marketing.js:14
+    ad_search: 'food delivery app order dinner sign up',   // ads.js queryOf
+    competitor_names: ['uber eats', 'thuisbezorgd', 'just eat takeaway', 'just eat', 'takeaway.com', 'deliveroo', 'wolt', 'flink', 'getir', 'gorillas', 'picnic', 'foodora', 'glovo', 'doordash', 'grubhub'],   // ads.js COMPETITORS
+    competitor_codes: ['JET'],   // ads.js review: /\bJET\b/, case-sensitive
+    claim_patterns: [   // ads.js CLAIMS, the delivery entries
+      { pattern: '\\bfree deliver', label: 'free delivery' },
+      { pattern: '\\b(fastest|quickest|in \\d+ ?min)', label: 'a delivery time' },
+    ],
   },
   offer: {
     // prompts/campaign.js:15-20 OFFER_FACTS, minus the voucher sentence (that comes from vouchers below).

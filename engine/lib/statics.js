@@ -21,6 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { UPLOAD_DIR } from './config.js';
 import { one, all, run, json, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 import { VOUCHERS } from './prompts/shared.js';
 import { esc } from './html.js';
 import { bin } from './videopack.js';
@@ -337,12 +338,12 @@ export function checks(d) {
   if (anyAi(d) && !d.no_ai_customer) cautions.push('A picture is AI-made and not ticked as showing no AI person as a customer: an AI person shown as a customer can mislead viewers.');
   // Claims and the rest only warn, like an ad suggestion's checks: a person decides.
   const offer = offerText().toLowerCase();
-  for (const [re, what] of ads.CLAIMS) {
+  for (const [re, what] of ads.CLAIMS()) {
     const m = re.exec(words);
     if (m && !offer.includes(m[0].toLowerCase())) warnings.push(`It claims ${what} ("${m[0]}"), which the Offer section does not list.`);
   }
-  const rival = ads.COMPETITORS.exec(words)?.[0];
-  if (rival) warnings.push(`It names a competitor ("${rival}"): say "delivery apps".`);
+  const rival = ads.rivalIn(words, undefined, { codes: false });
+  if (rival) warnings.push(`It names a competitor ("${rival}"): say "${brandCtx().words.competitors}".`);
   for (const x of lint(w.headline, { onScreen: true })) warnings.push(`Headline: ${x}.`);
   for (const x of lint(w.sub, { onScreen: true })) warnings.push(`Line under it: ${x}.`);
   // Typos and grammar on every word drawn (lib/textcheck.js), as warnings with a fix; the precedents (casing, the name,

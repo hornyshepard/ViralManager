@@ -180,9 +180,9 @@ export function unitBrief(u, ctx = brandCtx()) {
 }
 
 // The unit's words, for choosing the ADC notes and the winning ads.
-const queryOf = u => [u.analysis?.format_name, u.analysis?.format_definition, u.analysis?.mechanics, u.analysis?.hook?.on_screen_text,
+export const queryOf = (u, ctx = brandCtx()) => [u.analysis?.format_name, u.analysis?.format_definition, u.analysis?.mechanics, u.analysis?.hook?.on_screen_text,
   u.item.territory, u.item.mechanism, u.item.why, ...u.adaptations.flatMap(x => [x.title, x.hook, textOf(x.funnel), textOf(x.use)]),
-  ...u.pieces.map(x => x.hook), 'food delivery app order dinner sign up'].filter(Boolean).join(' ');
+  ...u.pieces.map(x => x.hook), ctx.words.ad_search || `${ctx.words.category} sign up`].filter(Boolean).join(' ');
 
 // The examples a person pinned to the unit on the Ads library page (lib/library.js) come first, then the ones that fit best.
 export const winningFor = (u, lib = winning.load()) => library.withPins(lib, u.id, winning.forUnit(lib, queryOf(u), { limit: WINNING_LIMIT }), WINNING_LIMIT);
@@ -192,12 +192,21 @@ export const claimsNote = () => (playbook.notes().find(n => n.id === 'create-cla
 
 // ---------------------------------------------------------------- copy checks on a suggested ad
 // The patterns are shared with the statics (lib/statics.js), which check the words drawn on the picture.
-export const COMPETITORS = /\b(uber\s?eats|thuisbezorgd|just\s?eat(?:\s?takeaway)?|takeaway\.com|deliveroo|wolt|flink|getir|gorillas|picnic|foodora|glovo|doordash|grubhub)\b/i;
+// The brand's competitor names (kit words.competitor_names), any case, longest first; null with none. A space in a name also matches no space.
+export const COMPETITORS = (ctx = brandCtx()) => {
+  const names = [...(ctx.words.competitor_names || [])].filter(Boolean).sort((a, b) => b.length - a.length);
+  return names.length ? new RegExp(`\\b(${names.map(n => n.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s?')).join('|')})\\b`, 'i') : null;
+};
+// A competitor or code word the copy names, or undefined: the names in any case, the codes in their exact case.
+export const rivalIn = (text, ctx = brandCtx(), { codes = true } = {}) => COMPETITORS(ctx)?.exec(text)?.[0]
+  || (codes ? (ctx.words.competitor_codes || []).filter(Boolean).map(c => new RegExp(`\\b${c.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).exec(text)?.[0]).find(Boolean) : undefined);
 // Every amount in the brand's currency, the number in group 1 or 2. A new regex each call: a global one keeps its position.
 export const MONEY = (ctx = brandCtx()) => moneyPattern(ctx);
-export const CLAIMS = [[/\bfree deliver/i, 'free delivery'], [/\b(fastest|quickest|in \d+ ?min)/i, 'a delivery time'],
+// The brand's own claim patterns (kit words.claim_patterns) first, then the ones every brand shares.
+const GENERIC_CLAIMS = [
   [/\b(cheapest|lowest prices?|cheaper)\b|\d+ ?% off/i, 'a price'], [/#1\b|\bnumber one\b/i, '"#1"'],
   [/\b\d[\d.,]*k?\+? (?:users|people|orders|downloads)\b/i, 'a user count'], [/\b\d(?:\.\d)? ?(?:stars?|★)|\brated\b/i, 'a rating']];
+export const CLAIMS = (ctx = brandCtx()) => [...(ctx.words.claim_patterns || []).map(c => [new RegExp(c.pattern, 'i'), c.label]), ...GENERIC_CLAIMS];
 export const FAKE_PEOPLE = /\b(testimonials?|reviews?|reviewed|customers? (?:say|love)|real customers?)\b/i;
 
 // What a person should read before using an ad. It flags; it never rewrites.
@@ -207,14 +216,14 @@ export function review(ad, ctx = brandCtx()) {
   for (const x of lint(ad.primary_text)) issues.push(`primary text: ${x}`);
   for (const x of lint(ad.headline)) issues.push(`headline: ${x}`);
   const copy = [ad.hook, ad.primary_text, ad.headline].join('\n');
-  const rival = COMPETITORS.exec(copy)?.[0] || /\bJET\b/.exec(copy)?.[0];
-  if (rival) issues.push(`names a competitor ("${rival}"): say "delivery apps"`);
+  const rival = rivalIn(copy, ctx);
+  if (rival) issues.push(`names a competitor ("${rival}"): say "${ctx.words.competitors}"`);
   const values = [...new Set([...copy.matchAll(MONEY(ctx))].map(m => Number(String(m[1] ?? m[2]).replace(',', '.'))))];
   const other = values.filter(v => v !== ad.voucher);
   const named = other.map(v => money(v, ctx.market)).join(' and ');
   if (other.length) issues.push(ad.voucher ? `names ${named}, but its voucher is ${money(ad.voucher, ctx.market)}: an ad names only its own value` : `names ${named} but carries no voucher`);
   if (values.length && /\bup to\b/i.test(copy)) issues.push('says "up to": name only this ad\'s own value');
-  for (const [re, what] of CLAIMS) if (re.test(copy)) issues.push(`claims ${what}, which the Offer section does not verify`);
+  for (const [re, what] of CLAIMS(ctx)) if (re.test(copy)) issues.push(`claims ${what}, which the Offer section does not verify`);
   if (FAKE_PEOPLE.test(copy)) issues.push('sounds like a testimonial or a review: a made-up customer can mislead viewers, check before you use it');
   if (ad.creative.use === 'new' && /\b(ai|generated)\b/i.test(ad.creative.brief) && /\b(customer|person|people|user|woman|man|girl|guy)\b/i.test(ad.creative.brief)) {
     issues.push('the brief puts an AI person in the ad: shown as a customer, it can mislead viewers. The team decides');

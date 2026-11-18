@@ -7,7 +7,9 @@ export const TESTBRAND_KIT = {
   market: { country: 'DE', country_name: 'Germany', place: 'Berlin', currency: 'USD', locale: 'de-DE', language: 'de-DE' },
   identity: { full_name: 'testbrand', name_forms: ['Test Brand', 'testbrand'], name_play: '', end_card: '', codes: [], mascot: { name: '', look: '' } },
   words: { category: 'garden tools', domain: 'gardening', descriptor: 'a shop for garden tools', pitch_kb: 'a garden tools shop in Berlin',
-    peers: 'another garden tools shop', competitor: 'garden shop', competitors: 'garden shops', consumer_line: 'a consumer garden shop in Germany' },
+    peers: 'another garden tools shop', competitor: 'garden shop', competitors: 'garden shops', consumer_line: 'a consumer garden shop in Germany',
+    ad_search: 'garden tools spring rake', competitor_names: ['green thumb', 'spade depot'], competitor_codes: ['OBI'],
+    claim_patterns: [{ pattern: '\\bfree shipping', label: 'free shipping' }] },
   offer: {
     verified_features: [{ text: 'Every tool has a five-year guarantee.', checked: '2026-11-18' }],
     vouchers: { amounts: [7, 12], terms: 'one voucher per order' },

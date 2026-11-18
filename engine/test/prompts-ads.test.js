@@ -55,6 +55,23 @@ test('Test Brand: its money and name reach the ad prompt and checks', () => with
   assert.deepEqual(ads.review({ ...out.ads[1], hook: '5 euros' }).filter(x => /names/.test(x)), [], 'euros are not this brand\'s money');
 }));
 
+test('Test Brand: its own competitor names, claim terms and search words drive the checks', () => withTestBrand(() => {
+  const ctx = brandCtx();
+  const rule = i => ads.review({ ...AD, ...i, voucher: null, creative: { use: 'x', brief: '' } });
+  assert.ok(rule({ hook: 'Better than Green  Thumb'.replace('  ', ' ') }).includes('names a competitor ("Green Thumb"): say "garden shops"'));
+  assert.ok(rule({ hook: 'spadedepot is cheap' }).some(x => /names a competitor \("spadedepot"\)/.test(x)));
+  assert.ok(rule({ hook: 'try OBI' }).some(x => /"OBI"/.test(x)));
+  assert.ok(!rule({ hook: 'try obi' }).some(x => /competitor/.test(x)), 'codes keep their case');
+  assert.ok(!rule({ hook: 'Uber Eats and JET and Wolt' }).some(x => /competitor/.test(x)), 'brand 1 names are not this brand\'s');
+  assert.ok(rule({ hook: 'free shipping today' }).includes('claims free shipping, which the Offer section does not verify'));
+  assert.ok(!rule({ hook: 'free delivery, in 30 min' }).some(x => /claims/.test(x)), 'brand 1 claims are not this brand\'s');
+  assert.ok(rule({ hook: '4.5 stars' }).some(x => /a rating/.test(x)), 'generic claims stay');
+  assert.equal(ads.COMPETITORS({ words: {} }), null, 'no names, no check');
+  assert.equal(ads.rivalIn('Uber Eats JET', { words: {} }), undefined);
+  assert.ok(ads.queryOf({ item: {}, adaptations: [], pieces: [] }).endsWith('garden tools spring rake'));
+  assert.equal(ads.queryOf({ item: {}, adaptations: [], pieces: [] }, { words: { category: 'garden tools' } }), 'garden tools sign up');
+}));
+
 test('voucherOf rejects 5 for Test Brand', () => withTestBrand(() => {
   const ctx = brandCtx();
   assert.equal(A.voucherOf(5, ctx), undefined);
@@ -106,6 +123,26 @@ test('brand 1: voucherOf and the money pattern keep the old regexes\' output, wi
       assert.equal(A.voucherOf(v, ctx), oldVoucherOf(v), String(v));
       assert.equal(A.voucherOf(v), oldVoucherOf(v), `${v} (default ctx)`);
     }
+    const OLD_COMPETITORS = /\b(uber\s?eats|thuisbezorgd|just\s?eat(?:\s?takeaway)?|takeaway\.com|deliveroo|wolt|flink|getir|gorillas|picnic|foodora|glovo|doordash|grubhub)\b/i;
+    const OLD_CLAIMS = [[/\bfree deliver/i, 'free delivery'], [/\b(fastest|quickest|in \d+ ?min)/i, 'a delivery time'],
+      [/\b(cheapest|lowest prices?|cheaper)\b|\d+ ?% off/i, 'a price'], [/#1\b|\bnumber one\b/i, '"#1"'],
+      [/\b\d[\d.,]*k?\+? (?:users|people|orders|downloads)\b/i, 'a user count'], [/\b\d(?:\.\d)? ?(?:stars?|★)|\brated\b/i, 'a rating']];
+    const copies = ['Uber Eats is slow', 'ubereats', 'uber  eats', 'UBER EATS', 'Thuisbezorgd', 'just eat', 'Just Eat Takeaway', 'justeattakeaway', 'JustEat', 'just  eat', 'Takeaway.com', 'deliveroo!', 'WOLT', 'flink', 'getir', 'gorillas', 'picnic basket', 'foodora', 'glovo', 'DoorDash', 'grubhub', 'a wolter', 'unpicnicked', 'JET', 'jet', 'Jet', 'a JET set', 'JETS', 'just eating', 'we beat wolt and JET',
+      'free delivery', 'FREE DELIVER', 'free-delivery', 'the fastest', 'quickest app', 'in 30 min', 'in 30min', 'in 5  min', 'cheapest', 'cheaper than', '20 % off', '20% off', 'lowest price', 'lowest prices', '#1 app', '#10', 'number one', '12k+ users', '3.5k people', '5 orders', '1,200 downloads', '4.5 stars', '5 ★', 'rated', 'highly rated', 'prerated', 'nothing at all', ''];
+    for (const t of copies) {
+      assert.equal(ads.rivalIn(t, ctx, { codes: false }), OLD_COMPETITORS.exec(t)?.[0], `names ${t}`);
+      assert.equal(ads.rivalIn(t, ctx), OLD_COMPETITORS.exec(t)?.[0] || /\bJET\b/.exec(t)?.[0], `rival ${t}`);
+      assert.equal(ads.rivalIn(t), OLD_COMPETITORS.exec(t)?.[0] || /\bJET\b/.exec(t)?.[0], `rival default ${t}`);
+      const now = ads.CLAIMS(ctx);
+      assert.deepEqual(now.map(([, what]) => what), OLD_CLAIMS.map(([, what]) => what), 'same claims, same order');
+      assert.deepEqual(now.map(([re]) => re.exec(t)?.[0]), OLD_CLAIMS.map(([re]) => re.exec(t)?.[0]), `claims ${t}`);
+    }
+    const oldQuery = u => [u.analysis?.format_name, u.analysis?.format_definition, u.analysis?.mechanics, u.analysis?.hook?.on_screen_text,
+      u.item.territory, u.item.mechanism, u.item.why, ...u.pieces.map(x => x.hook), 'food delivery app order dinner sign up'].filter(Boolean).join(' ');
+    for (const u of [{ item: {}, pieces: [], adaptations: [] }, { item: { territory: 't', why: 'w' }, analysis: { format_name: 'f', mechanics: 'm' }, pieces: [{ hook: 'h' }], adaptations: [] }]) {
+      assert.equal(ads.queryOf(u, ctx), oldQuery(u));
+    }
+    assert.match(ads.review({ ...AD, voucher: null, hook: 'Wolt and JET', creative: { use: 'x', brief: '' } }).join('|'), /names a competitor \("Wolt"\): say "delivery apps"/);
     const bad = A.cleanAds({ ads: [{ ...AD, voucher: 'up to 15' }] }).ads[0].issues;
     assert.deepEqual(bad, ['the voucher "up to 15" is not €5, €10 or €15: removed']);
     const old = ad => {
