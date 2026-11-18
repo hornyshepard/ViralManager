@@ -100,7 +100,7 @@ record({ userId = null, vetto = false } = {}, {
 | decide/send | `production:<id>` | **channel** ('tiktok_inbox'), publish_id, account_id | Funnel |
 | outcome/posted | `production:<id>` | **posted** (true), **how** (link/manual), caption_sent?, caption_live?, caption_changed? | "Accepted unchanged" after posting |
 | say/message | `radar_item:<id>` / `production:<id>` / `ask_vetto` | **channel** (adapt/ask), **text**, role | Instruction memory |
-| cost/generation | `generation:<id>` | **task**, ref_id, model, usd, tokens_in, tokens_out, ms, stop_reason, generation_id | Spend, prompt-version A/B |
+| cost/generation | `generation:<id>` | **task**, ref_id, model, usd, usage {input, output}, ms, stop_reason, generation_id | Spend, prompt-version A/B (usage is nested because record() redacts any key containing "token") |
 | ignore/*, outcome/checkpoint, world/*, predict/* | — | reserved, not written in this plan | Nightly job and predictions, later |
 
 Every row also carries the following, which the learners read: `brand_id, kind, action, subject_type, subject_id, actor_type, actor_id, parent_id, at, provenance.prompts_version, provenance.model, provenance.generation_ids, provenance.memory, source`.
