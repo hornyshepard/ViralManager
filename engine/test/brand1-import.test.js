@@ -13,6 +13,7 @@ const { BRAND1_KIT } = await import('../scripts/brand1-kit.js');
 const { run: importRun } = await import('../scripts/brand1-import.js');
 const { TESTBRAND_KIT } = await import('./fixtures/testbrand-kit.js');
 const { findForbidden } = await import('./brand1-words.js');
+import { readFileSync } from 'node:fs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'brand1-import-'));
 // A small database: the account tables (brand 1 is FeedMe) and the rule table the context reads the Voice row from.
@@ -39,18 +40,28 @@ test('TESTBRAND_KIT validates and contains no forbidden word', () => {
   assert.deepEqual(findForbidden('SPANNLER and EUROPE'), []);
 });
 
+test('brand 1 kit carries the identity', () => {
+  const kit = validateKit(BRAND1_KIT);
+  assert.equal(kit.look.colours.length, 11);
+  assert.equal(kit.look.colours.find(c => c.role === 'impulse').hex, '#FF2F89');
+  assert.equal(kit.book.chapters.length, 12);
+  assert.equal(kit.identity.mascot.sheet, 'blob-sheet.png');
+  assert.deepEqual(kit.book.chapters, JSON.parse(readFileSync(new URL('./fixtures/brand1-book-chapters.json', import.meta.url), 'utf8')));
+  assert.equal(kit.look.logo.dir, 'feedme');
+});
+
 test('import dry-run prints plan and writes nothing', () => {
   const f = tmpDb('dry.db');
   const r = importRun(f, { dryRun: true });
-  assert.equal(r.written.length, 13);
+  assert.equal(r.written.length, 15);
   assert.equal(kitRows(f).length, 0);
 });
 
 test('import apply then re-apply is idempotent', () => {
   const f = tmpDb('apply.db');
-  assert.equal(importRun(f, { dryRun: false }).written.length, 13);
+  assert.equal(importRun(f, { dryRun: false }).written.length, 15);
   const first = kitRows(f);
-  assert.equal(first.length, 13);
+  assert.equal(first.length, 15);
   importRun(f, { dryRun: false });
   assert.deepEqual(kitRows(f), first);
 });
@@ -61,9 +72,9 @@ test('rollback removes kit rows only', () => {
   c.prepare(`INSERT INTO brand_settings (brand_id, key, value) VALUES (1, 'link', 'x')`).run();
   c.close();
   importRun(f, { dryRun: false });
-  assert.equal(importRun(f, { rollback: true, dryRun: true }).removed, 13);
-  assert.equal(kitRows(f).length, 13, 'a dry-run rollback removes nothing');
-  assert.equal(importRun(f, { rollback: true, dryRun: false }).removed, 13);
+  assert.equal(importRun(f, { rollback: true, dryRun: true }).removed, 15);
+  assert.equal(kitRows(f).length, 15, 'a dry-run rollback removes nothing');
+  assert.equal(importRun(f, { rollback: true, dryRun: false }).removed, 15);
   assert.equal(kitRows(f).length, 0);
   const d = new DatabaseSync(f);
   assert.equal(d.prepare(`SELECT value FROM brand_settings WHERE key = 'link'`).get().value, 'x');
@@ -87,7 +98,7 @@ test('startup import is insert-missing', () => {
   const c = new DatabaseSync(f);
   try {
     migrateBrands(c, { quiet: true });
-    assert.equal(c.prepare(`SELECT COUNT(*) AS n FROM brand_settings WHERE key LIKE 'kit:%'`).get().n, 13);
+    assert.equal(c.prepare(`SELECT COUNT(*) AS n FROM brand_settings WHERE key LIKE 'kit:%'`).get().n, 15);
     c.prepare(`UPDATE brand_settings SET value = ? WHERE brand_id = 1 AND key = 'kit:goal'`).run(JSON.stringify({ primary: 'changed by hand', kpis: [] }));
     c.prepare(`DELETE FROM brand_settings WHERE brand_id = 1 AND key = 'kit:people'`).run();
     migrateBrands(c, { quiet: true });
