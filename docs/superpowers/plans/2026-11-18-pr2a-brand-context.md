@@ -469,7 +469,7 @@ These rules apply to every task in Wave F.
 
 **Interfaces:**
 - Produces:
-  - `mascotLine(ctx)`, which returns "" when there is no mascot.
+  - `mascotLine(flag, ctx)` (flag is the true/false/null tick) and `mascotCode(ctx)`; mascotLine returns "" when there is no mascot.
   - `amountPattern(ctx)`, which replaces the module `AMOUNT` regex and uses `moneyPattern`.
   - `fixVoucher(text, ctx)` and `voucherIssues(text, ctx)`. Their outputs for brand 1 on the `helpers.txt` inputs stay byte-identical.
   - `writeScript`, `writeOverlay`, `writeVariants`, `writeHeadlines` and `writeSwap` gain `opts.ctx`.
@@ -535,7 +535,7 @@ These rules apply to every task in Wave F.
 | radar-adapt :425, :437 | "FEEDME BRAND NOTES", "FEEDME BRAND KIT" | upper-cased `core.name`. The `brandKit` argument (brandbook kitText) stays as passed; it belongs to PR2b. |
 | radar-adapt :504 | "swipe-based food delivery app in Amsterdam" | `words.descriptor` + `market.place` |
 | radar-adapt :542 | "in English" | `outputLanguage` |
-| radar-adapt BLOB lines | BLOB | `mascotLine(ctx)` from Task 9 (import it) |
+| radar-adapt BLOB lines | BLOB | `mascotLine(flag, ctx)` and `mascotCode(ctx)` from Task 9 (import them; passing ctx as the flag silently drops the line for brand 1) |
 | marketing :13 | "Dumitru and Alina decide" | approvers joined with " and " |
 | marketing :14 | consumer line | `words.consumer_line` |
 | marketing :63, :78, :112 | "FeedMe" | `core.name`, `outputLanguage`. The App Store audit sentence is kept only when `capabilities.app_store`. |
@@ -628,6 +628,7 @@ git commit -m "Isolation test: every prompt builder for Test Brand is free of br
   - `public/` UI copy and the static territories copies (PR2b/PR3)
   - `cloudflare/`
   - accounts and goals (PR3): tiktok-ads ACCOUNT, downloads GOAL, store-page
+  - `routes/` UI copy (e.g. routes/productions.js BLOB/FeedMe/€ labels) (PR2b) and the BLOB checks in lib/production.js (PR2b mascot identity)
 - [ ] **Step 3: Run** the test and the full suite: `cd engine && node --test --import ./test/setup.js 'test/*.test.js'`. Expected: PASS.
 - [ ] **Step 4: Write the PR notes.** Include:
   - the storage decision
