@@ -82,12 +82,14 @@ test('record never throws', () => {
   assert.ok(ledger.record({}, ok()) > 0, '_failNext fires once');
 });
 
-test('record redacts secrets', () => {
+test('record redacts secrets', (t) => {
   process.env.TEST_SECRET_TOKEN = 's3cr3tvalue';
+  process.env.TEST_NUM_SECRET = '1234567890';
+  t.after(() => { delete process.env.TEST_SECRET_TOKEN; delete process.env.TEST_NUM_SECRET; });
   const skKey = 'sk-' + 'a1b2c3d4e5f6g7h8i9';
-  ledger.record({}, ok({ payload: { what: 'w', access_token: 'abc12345', note: 'Bearer xyz.abc', nested: { apiKey: skKey, s: `has ${skKey} and s3cr3tvalue` }, img: 'data:image/png;base64,AAAA' } }));
+  ledger.record({}, ok({ payload: { what: 'w', access_token: 'abc12345', note: 'Bearer xyz.abc', nested: { apiKey: skKey, s: `has ${skKey} and s3cr3tvalue` }, img: 'data:image/png;base64,AAAA', 's3cr3tvalue': 'keyed', n: 'pin 1234567890', pre: 'xs3cr3tvalue' } }));
   const p = last().payload;
-  for (const raw of ['abc12345', 'xyz.abc', skKey, 's3cr3tvalue', 'base64,AAAA']) assert.equal(p.includes(raw), false, 'leaked a raw value');
+  for (const raw of ['abc12345', 'xyz.abc', skKey, 's3cr3tvalue', 'base64,AAAA', '1234567890']) assert.equal(p.includes(raw), false, 'leaked a raw value');
   assert.match(p, /\[redacted\]/);
 });
 
@@ -119,4 +121,27 @@ test('parent as a dedupe key resolves to the parent id', () => {
   assert.equal(db.prepare('SELECT parent_id FROM learning_events WHERE id=?').get(c2).parent_id, pid);
   const c3 = quiet(() => ledger.record({}, ok({ action: 'why', payload: { reason: 'r' }, parent: 'missing' })));
   assert.equal(db.prepare('SELECT parent_id FROM learning_events WHERE id=?').get(c3).parent_id, null);
+});
+
+test('a CHECK failure warns and returns null; a duplicate stays quiet', () => {
+  const warns = []; const w = console.warn; console.warn = (m) => warns.push(String(m));
+  const realPrepare = db.prepare;
+  try {
+    ledger.record({}, ok({ dedupeKey: 'quiet1' }));
+    assert.equal(ledger.record({}, ok({ dedupeKey: 'quiet1' })), null);
+    assert.equal(warns.filter((m) => /constraint/.test(m)).length, 0, 'duplicate is silent');
+    db.prepare = (sql) => /ON CONFLICT/.test(sql)
+      ? { run: () => realPrepare.call(db, `INSERT INTO learning_events (brand_id, kind, action, subject_type, subject_id, actor_type, source) VALUES (1,'decide','keep','a','b','person','bogus')`).run() }
+      : realPrepare.call(db, sql);
+    assert.equal(ledger.record({}, ok()), null);
+  } finally { db.prepare = realPrepare; console.warn = w; }
+  assert.equal(warns.filter((m) => /CHECK constraint/.test(m)).length, 1);
+  assert.equal(rows().some((r) => r.source === 'bogus'), false);
+});
+
+test('provenance: junk is ignored and source always matches the column', () => {
+  for (const bad of [null, 'str', ['a']]) ledger.record({}, ok({ provenance: bad }));
+  ledger.record({}, ok({ provenance: { source: 'evil', model: 'm' } }));
+  const pv = JSON.parse(last().provenance);
+  assert.equal(pv.source, 'live'); assert.equal(pv.model, 'm');
 });

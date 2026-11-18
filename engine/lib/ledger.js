@@ -51,12 +51,13 @@ const STR_MAX = 2000, ARR_MAX = 50, DEPTH_MAX = 4, PAYLOAD_MAX = 16 * 1024, PROV
 const warned = new Set();
 const warnOnce = (msg) => { if (!warned.has(msg)) { warned.add(msg); console.warn(`[ledger] ${msg}`); } };
 
-const envSecrets = () => Object.entries(process.env).filter(([k, v]) => ENV_NAME.test(k) && v && v.length >= 8).map(([, v]) => v);
+const envSecrets = () => Object.entries(process.env).filter(([k, v]) => ENV_NAME.test(k) && v != null && String(v).length >= 8).map(([, v]) => String(v));
 
 function cleanString(s, secrets) {
-  let t = s.replace(/data:[^\s"']*/g, '[redacted]').replace(/Bearer\s+\S+/g, '[redacted]')
+  let t = s;
+  for (const v of secrets) t = t.split(v).join('[redacted]');   // first, so no regex can split a secret
+  t = t.replace(/\bdata:[a-z]+\/[\w.+-]+[;,][^\s"']*/gi, '[redacted]').replace(/Bearer\s+\S+/g, '[redacted]')
     .replace(/sk-[A-Za-z0-9_-]{16,}/g, '[redacted]').replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[redacted]');
-  for (const v of secrets) t = t.split(v).join('[redacted]');
   return t.length > STR_MAX ? t.slice(0, STR_MAX - 1) + '…' : t;
 }
 
@@ -72,7 +73,7 @@ function walk(v, secrets, depth = 0, seen = new Set()) {
   if (Array.isArray(v)) out = v.slice(0, ARR_MAX).map((x) => walk(x, secrets, depth + 1, seen));
   else {
     out = {};
-    for (const [k, x] of Object.entries(v)) out[k] = SECRET_KEY.test(k) ? '[redacted]' : walk(x, secrets, depth + 1, seen);
+    for (const [k, x] of Object.entries(v)) out[cleanString(k, secrets)] = SECRET_KEY.test(k) ? '[redacted]' : walk(x, secrets, depth + 1, seen);
   }
   seen.delete(v);
   return out;
@@ -113,8 +114,9 @@ export function record({ userId = null, vetto = false } = {}, ev = {}) {
 
     const secrets = envSecrets();
     let pj = JSON.stringify(walk(payload, secrets));
-    if (pj.length > PAYLOAD_MAX) pj = JSON.stringify({ truncated: true, keys: Object.keys(payload).slice(0, ARR_MAX) });
-    let prov = { prompts_version: getPromptsVersion(), source, ...walk(provenance ?? {}, secrets) };
+    if (pj.length > PAYLOAD_MAX) pj = JSON.stringify({ truncated: true, keys: Object.keys(payload).slice(0, ARR_MAX).map((k) => cleanString(k, secrets)) });
+    const callerProv = provenance && typeof provenance === 'object' && !Array.isArray(provenance) ? walk(provenance, secrets) : {};
+    const prov = { prompts_version: getPromptsVersion(), ...callerProv, source };
     let vj = JSON.stringify(prov);
     if (vj.length > PROV_MAX) vj = JSON.stringify({ prompts_version: prov.prompts_version, truncated: true });
 
@@ -123,14 +125,15 @@ export function record({ userId = null, vetto = false } = {}, ev = {}) {
     else if (typeof parent === 'string' && parent) parentId = db.prepare('SELECT id FROM learning_events WHERE brand_id = ? AND dedupe_key = ?').get(brand.id, parent)?.id ?? null;
 
     const atIso = at && !Number.isNaN(new Date(at).getTime()) ? new Date(at).toISOString() : null;
-    const r = db.prepare(`INSERT OR IGNORE INTO learning_events
+    const r = db.prepare(`INSERT INTO learning_events
       (brand_id, kind, action, subject_type, subject_id, actor_type, actor_id, parent_id, payload, provenance, source, dedupe_key, at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, strftime('%Y-%m-%dT%H:%M:%fZ','now')))`)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, strftime('%Y-%m-%dT%H:%M:%fZ','now')))
+      ON CONFLICT (brand_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`)
       .run(brand.id, kind, action, String(sType), String(sId), vetto ? 'vetto' : 'person', vetto ? null : (Number.isInteger(userId) ? userId : null),
         parentId, pj, vj, source, dedupeKey == null ? null : String(dedupeKey), atIso);
     return r.changes ? Number(r.lastInsertRowid) : null;
   } catch (e) {
-    warnOnce(`record failed: ${e?.name || 'Error'}`);
+    warnOnce(`record failed: ${/^(CHECK|NOT NULL|FOREIGN KEY) constraint failed/.test(e?.message) ? e.message.slice(0, 120) : (e?.name || 'Error')}`);
     return null;
   }
 }
