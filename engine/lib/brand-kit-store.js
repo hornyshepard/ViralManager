@@ -17,8 +17,11 @@ function empty(spec) {
 }
 const emptyGroup = (g) => (SCHEMA[g]._list ? [] : empty({ type: 'obj', fields: SCHEMA[g] }));
 
-// Stored rows are partial: a missing key keeps its empty default.
-const fill = (g, v) => (SCHEMA[g]._list ? v : { ...emptyGroup(g), ...v });
+// Stored rows are partial: a missing key, at any depth, keeps its empty default. Lists and scalars come whole from the stored value.
+function fillObj(fields, v) {
+  return Object.fromEntries(Object.entries(fields).map(([k, spec]) => [k, v[k] === undefined ? empty(spec) : spec.type === 'obj' ? fillObj(spec.fields, v[k]) : v[k]]));
+}
+const fill = (g, v) => (SCHEMA[g]._list ? v : fillObj(SCHEMA[g], v));
 
 export function getBrandContext(brandId, conn = db) {
   const brand = conn.prepare('SELECT id, slug, name, archived_at, monthly_cap_usd, timezone FROM brands WHERE id = ?').get(brandId);
@@ -34,8 +37,8 @@ export function getBrandContext(brandId, conn = db) {
     catch (e) { throw new KitError(`brand ${brand.slug} (${brandId}): ${e instanceof KitError ? e.message : `kit:${g}: ${e.message}`}`); }
   }
   ctx.market = { ...ctx.market, timezone: brand.timezone || '' };
-  const voice = conn.prepare(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Voice' ORDER BY position LIMIT 1`).get(brandId);
-  ctx.brain = { voice: voice?.rule ?? '' };
+  const voice = conn.prepare(`SELECT rule FROM brand_rules WHERE brand_id = ? AND section = 'Voice' ORDER BY position, id`).all(brandId);
+  ctx.brain = { voice: voice.map((r) => r.rule).join('\n') };
   return deepFreeze(ctx);
 }
 

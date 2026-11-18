@@ -17,9 +17,9 @@ export function moneyPattern(m) {
   return new RegExp(`${cur}\\s?${num}|${num}\\s?${cur}`, 'gi');
 }
 
-export const todayIn = (tz, d = new Date()) => d.toLocaleDateString('sv-SE', { timeZone: tz });
+export const todayIn = (tz, d = new Date()) => d.toLocaleDateString('sv-SE', { timeZone: tz || undefined });
 
 export const longDateIn = (tz, d = new Date()) =>
-  d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: tz });
+  d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: tz || undefined });
 
 export const languageName = (tag) => new Intl.DisplayNames(['en'], { type: 'language' }).of(new Intl.Locale(tag).language);

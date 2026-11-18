@@ -47,3 +47,9 @@ test('languageName', () => {
   assert.equal(languageName('en'), 'English');
   assert.equal(languageName('de-DE'), 'German');
 });
+
+test('an empty time zone means UTC, not an error', () => {
+  const d = new Date('2026-11-18T23:30:00Z');
+  assert.equal(todayIn('', d), todayIn('UTC', d));
+  assert.equal(longDateIn('', d), longDateIn('UTC', d));
+});

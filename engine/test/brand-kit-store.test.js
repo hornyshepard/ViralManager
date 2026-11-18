@@ -80,3 +80,20 @@ test('removeKit leaves non-kit settings', () => {
 test('brandCtx outside a brand throws NoBrand', () => {
   assert.throws(() => brandCtx(), NoBrand);
 });
+
+test('nested defaults fill key by key', () => {
+  const Z = mk('knest', null);
+  saveKitGroup(Z, 'offer', { vouchers: { terms: 'x' } });
+  saveKitGroup(Z, 'identity', { mascot: { name: 'Sig' } });
+  const ctx = getBrandContext(Z);
+  assert.deepEqual(ctx.offer.vouchers.amounts, []);
+  assert.equal(ctx.offer.vouchers.terms, 'x');
+  assert.equal(ctx.identity.mascot.name, 'Sig');
+  assert.equal(ctx.identity.mascot.look, '');
+});
+
+test('Voice rows join in position order', () => {
+  const Z = mk('kvoice', null);
+  run(`INSERT INTO brand_rules (brand_id, position, section, rule) VALUES (?, 20, 'Voice', 'second'), (?, 10, 'Voice', 'first'), (?, 5, 'Humour', 'no')`, Z, Z, Z);
+  assert.equal(getBrandContext(Z).brain.voice, 'first\nsecond');
+});
