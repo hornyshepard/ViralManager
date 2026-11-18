@@ -1,6 +1,6 @@
 // Brand kit: the per-brand text that used to live in code. Pure (no DB, no brand-context import): the schema of the 13
 // stored groups, hand-written validators, and the D10 required-minimum check that says whether a brand is ready.
-// A stored group rejects unknown keys instead of dropping them, and every text field has a length limit.
+// Writes reject unknown keys; reads drop them, so a field added and later reverted cannot break the brand. Every text field has a length limit.
 
 export class KitError extends Error {
   constructor(message) { super(message); this.name = 'KitError'; }
