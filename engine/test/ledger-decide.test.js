@@ -100,6 +100,17 @@ test('a failing ledger never breaks the user action', () => {
   } finally { console.warn = w; }
 });
 
+test('a why or undo on an older row attaches to that row, not to a newer row on the same subject', () => {
+  const older = Number(run(`INSERT INTO taste_reasons (brand_id, kind, ref_id, verdict, what, user_id) VALUES (?, 'radar_save', 8801, 'no', 'Older', 1)`, B()).lastInsertRowid);
+  const newer = taste.record({ kind: 'radar_save', refId: 8801, verdict: 'yes', what: 'Newer', userId: 1 });
+  const keep = rows().filter(r => r.subject_id === '8801')[0];
+  assert.equal(taste.explain(older, 'because', { userId: 1 }), true);
+  const why = rows().filter(r => r.subject_id === '8801' && r.action === 'why')[0];
+  assert.notEqual(why.parent_id, keep.id, 'not the newer row\'s event');
+  assert.ok(!why.dedupe_key.startsWith(`taste_reasons:${newer}:`));
+  assert.ok(why.dedupe_key.startsWith(`taste_reasons:${older}:`));
+});
+
 test('a reused taste id still records: record, withdraw, record again', () => {
   const before = rows().length;
   const a = taste.record({ kind: 'radar_save', refId: 71, what: 'A' });

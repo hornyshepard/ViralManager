@@ -253,9 +253,11 @@ export function backfill({ dryRun = false } = {}) {
   const errors = [];
   for (const [name, fn] of Object.entries(steps)) {
     sources[name] ||= { new: 0, skipped: 0, failed: 0 };
-    const was = { ...sources[name] };
+    const was = { ...sources[name] }, plan = [new Set(planned), new Set(plannedKeys)];
     try { if (dryRun) fn(); else tx(fn); } catch (e) {
       Object.assign(sources[name], was);
+      planned.clear(); plan[0].forEach((x) => planned.add(x));          // a rolled-back source leaves no plan behind
+      plannedKeys.clear(); plan[1].forEach((x) => plannedKeys.add(x));
       errors.push({ source: name, message: String(e?.message || e) });
     }
   }

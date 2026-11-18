@@ -59,11 +59,12 @@ const SUBJECT = { hook: 'hook_cell', store_text: 'store_cell', radar_save: 'rada
 // Generation of a taste row on its subject: ids are reused after a withdraw (no AUTOINCREMENT), so the dedupe key carries
 // the number of undos already recorded in the brand (not per subject: a reused id can land on another subject).
 const gen = () => ledger.countSafe({ kind: 'decide', action: 'undo' });
-// The live record event of a taste row's subject (newest keep/veto/edit), for a why or an undo to point at. Never throws.
-const liveOf = s => { try { return db.prepare(`SELECT id, dedupe_key FROM learning_events WHERE brand_id = ? AND subject_type = ? AND subject_id = ? AND
-  ((kind = 'decide' AND action IN ('keep', 'veto')) OR (kind = 'change' AND action = 'edit')) ORDER BY id DESC LIMIT 1`).get(B(), s.type, String(s.id)) ?? null; } catch { return null; } };
-// The parent and the key children are named from: the live event's own, else this row's key at the current generation.
-const keyOf = (r, s) => { const e = liveOf(s); return { parent: e?.id ?? null, key: e?.dedupe_key || `taste_reasons:${r.id}:${gen()}` }; };
+// The record event of THIS taste row (its newest keep/veto/edit: a key taste_reasons:<id>:<k>, a ':' to ';' range so id 5 never
+// matches 50), for a why or an undo to point at. Not the subject's newest: a subject can hold several rows. Never throws.
+const liveOf = r => { try { return db.prepare(`SELECT id, dedupe_key FROM learning_events WHERE brand_id = ? AND dedupe_key >= ? AND dedupe_key < ? AND
+  ((kind = 'decide' AND action IN ('keep', 'veto')) OR (kind = 'change' AND action = 'edit')) ORDER BY id DESC LIMIT 1`).get(B(), `taste_reasons:${r.id}:`, `taste_reasons:${r.id};`) ?? null; } catch { return null; } };
+// The parent and the key children are named from: the row's own event, else this row's key at the current generation.
+const keyOf = r => { const e = liveOf(r); return { parent: e?.id ?? null, key: e?.dedupe_key || `taste_reasons:${r.id}:${gen()}` }; };
 export const subjectOf = r => ({ type: SUBJECT[r.kind] || r.kind, id: r.ref_id ?? `taste_reasons:${r.id}` });
 
 export function record({ kind, refId = null, verdict = 'no', reason = '', userId = null, what = '' } = {}) {
@@ -91,7 +92,7 @@ export function explain(id, reason, { userId = null } = {}) {
   if (!r || !why || r.reason) return false;
   if (r.user_id !== null && userId !== r.user_id) return false;
   const saved = run(`UPDATE taste_reasons SET reason = ?, reason_at = ? WHERE id = ? AND brand_id = ? AND reason = ''`, why, new Date().toISOString(), r.id, B()).changes > 0;
-  if (saved) { const s = subjectOf(r), { parent, key } = keyOf(r, s); ledger.record({ userId }, { kind: 'decide', action: 'why', subject: s, parent, dedupeKey: `${key}:why:1`, payload: { reason: why } }); }
+  if (saved) { const s = subjectOf(r), { parent, key } = keyOf(r); ledger.record({ userId }, { kind: 'decide', action: 'why', subject: s, parent, dedupeKey: `${key}:why:1`, payload: { reason: why } }); }
   return saved;
 }
 
@@ -99,7 +100,7 @@ export function explain(id, reason, { userId = null } = {}) {
 export function withdraw(kind, refId) {
   const r = one(`SELECT * FROM taste_reasons WHERE brand_id = ? AND kind = ? AND ref_id = ? AND verdict = 'no' ORDER BY id DESC LIMIT 1`, B(), slug(kind), Number(refId));
   const gone = r ? run('DELETE FROM taste_reasons WHERE id = ? AND brand_id = ?', r.id, B()).changes > 0 : false;
-  if (gone) { const s = subjectOf(r), { parent, key } = keyOf(r, s); ledger.record({}, { kind: 'decide', action: 'undo', subject: s, parent, dedupeKey: `${key}:undo`, payload: { undid: 'veto' } }); }
+  if (gone) { const s = subjectOf(r), { parent, key } = keyOf(r); ledger.record({}, { kind: 'decide', action: 'undo', subject: s, parent, dedupeKey: `${key}:undo`, payload: { undid: 'veto' } }); }
   return gone;
 }
 
