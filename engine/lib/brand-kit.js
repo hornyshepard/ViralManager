@@ -20,7 +20,7 @@ const bool = () => ({ type: 'bool' });
 export const RESERVED_ASSET_DIRS = ['brand', 'fonts', 'fx', 'r16', 'vendor'];
 const HEX = /^#[0-9A-F]{6}$/;
 const IMAGE_FILE = /^$|^[\w.-]+\.(png|jpg|webp)$/;
-const font = () => obj({ family: short('Font family name', 'Fraunces'), file: short('Font file in public/fonts', 'Fraunces-Regular.ttf', { pattern: /^[\w.-]+\.(ttf|otf|woff2?)$/ }) });
+const font = () => obj({ family: short('Font family name', 'Fraunces', { pattern: /^[\w .-]+$/ }), file: short('Font file in public/fonts', 'Fraunces-Regular.ttf', { pattern: /^[\w.-]+\.(ttf|otf|woff2?)$/ }) });
 
 export const SCHEMA = {
   market: {
@@ -146,6 +146,8 @@ export const SCHEMA = {
     pages: obj({ colours: short('Pages on colours', '8-9'), typefaces: short('Pages on typefaces', '10-11'), face: short('Pages on the logo', '5'), name: short('Pages on the name', '2') }),
     chapters: list(obj({ title: short('Chapter title', 'The promise'), pages: short('Its pages', '1, 4'), text: text(800, { desc: 'What the chapter says', example: 'Calm news, sourced.' }) }), 20, { default: [] }),
     name_rule: sentence('How the full name is written', 'one word, lowercase'),
+    colour_rule: sentence('What the brand book says about using colours, on the book page', 'Colours carry no meaning of their own.'),
+    type_samples: obj({ display: short('Sample line in the display face, on the book page', 'Big news.'), reading: short('Sample line in the reading face, on the book page', 'Small print.') }),
   },
   characters: null, // a list group, set below
 };

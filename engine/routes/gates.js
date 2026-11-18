@@ -273,9 +273,10 @@ gates.get('/p/:token', (req, res) => {
   const item = c ? null : test.item;
   const left = one(`SELECT COUNT(*) n FROM concepts c JOIN panel_rounds r ON r.id = c.round_id AND r.brand_id = c.brand_id WHERE c.brand_id = ? AND r.status = 'open' AND c.status = 'panel'
                     AND c.id NOT IN (SELECT concept_id FROM gate_votes WHERE brand_id = c.brand_id AND gate = 2 AND panel_member_id = ?)`, B(), m.id).n + test.left;
+  const LOGO = logoUrl(brandCtx());
   res.send(page(req, 'FeedMe panel', html`
     <section class="panel">
-      ${logoUrl(brandCtx()) ? html`<img src="${logoUrl(brandCtx())}" alt="" class="mascot">` : ''}
+      ${LOGO ? html`<img src="${LOGO}" alt="" class="mascot">` : ''}
       <p class="muted">Hi, ${m.first_name}. ${c || item ? `${left} left.` : ''}</p>
       ${c ? html`${mediaOf(shown, `/p/${m.token}/concepts/${c.id}/media`)}
         <article class="swipe-card" data-swipe>

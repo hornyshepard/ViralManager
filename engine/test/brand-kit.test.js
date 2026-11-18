@@ -71,6 +71,8 @@ test('look rejects a reserved asset dir and a bad font path', () => {
   assert.throws(() => validateGroup('look', { logo: { dir: 'Bad Dir' } }), /logo\.dir/);
   assert.deepEqual(validateGroup('look', { logo: { dir: 'acme', face: 'face.svg', ratio: 1.4 } }).logo.dir, 'acme');
   assert.throws(() => validateGroup('look', { fonts: { display: { family: 'X', file: '../x.ttf' } } }), /fonts\.display\.file/);
+  for (const family of ["Bob's Sans", 'x;}body{']) assert.throws(() => validateGroup('look', { fonts: { display: { family, file: 'x.ttf' } } }), /fonts\.display\.family/, family);
+  validateGroup('look', { fonts: { display: { family: 'Lilita One', file: 'x.ttf' } } });
   assert.throws(() => validateGroup('look', { logo: { ratio: 11 } }), /logo\.ratio/);
 });
 

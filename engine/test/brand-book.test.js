@@ -289,6 +289,7 @@ test('the logo: Vetto\'s own file, else the brand\'s app icon, else none', async
   assert.equal(logoUrl(brandCtx()), '/static/feedme/app-icon.png');
   await withTestBrand(() => assert.equal(logoUrl(brandCtx()), '', 'a brand with no logo has no <img>, not the brand 1 icon'));
   assert.equal(logoUrl({ look: {} }), '');
+  assert.equal(logoUrl(brandCtx(), '/static/brand/logo.svg'), '/static/brand/logo.svg', 'Vetto\'s own file comes first');
 });
 
 test('book page for a brand without a book', () => withTestBrand(async () => {
@@ -312,3 +313,26 @@ test('book page for a brand without a book', () => withTestBrand(async () => {
     assert.deepEqual(findForbidden(JSON.stringify(j)), []);
   } finally { server.close(); }
 }));
+
+test('a brand with a book but no logo, mascot or library fonts: none of brand 1\'s book copy', async () => {
+  const { importKit } = await import('../lib/brand-kit-store.js');
+  const { TESTBRAND_KIT } = await import('./fixtures/testbrand-kit.js');
+  const { run } = db;
+  const id = Number(run(`INSERT INTO brands (slug, name, timezone) VALUES ('bookbrand', 'Book Brand', 'Europe/Berlin')`).lastInsertRowid);
+  importKit(db.db, id, { ...TESTBRAND_KIT,
+    book: { source: 'Book Brand guide, 2026', pages: { colours: '3' }, chapters: [{ title: 'Soil', pages: '1-2', text: 'Dig where it is soft.' }] } }, { mode: 'missing' });
+  const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Bea', 'editor', 'tok-bea-book', CURRENT_TIMESTAMP)`).lastInsertRowid);
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, 'editor', 'm-bea-book')`, uid, id);
+  const server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    const body = await (await fetch(`${base}/b/bookbrand/brand/book`, { headers: { cookie } })).text();
+    assert.match(body, /Brand book p\. 3\./);
+    assert.match(body, /<summary><b>Soil<\/b>/);
+    assert.doesNotMatch(body, /cuisine or a craving|Big appetite|Small talk|SIL Open Font License|The face|class="kit-face"/);
+    assert.deepEqual(findForbidden(body), []);
+  } finally { server.close(); }
+});

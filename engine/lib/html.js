@@ -16,7 +16,7 @@ import { faceOf } from './brandbook.js';
 // else the brand's app icon from its kit (look.logo), else none (no <img>). A drop page shows it only when ticked.
 const VETTO_LOGO = ['logo.svg', 'logo.png'].map(f => path.join(ROOT, 'public', 'brand', f)).filter(f => fs.existsSync(f))
   .map(f => `/static/brand/${path.basename(f)}`)[0] || '';
-export const logoUrl = ctx => VETTO_LOGO || faceOf(ctx)?.appIcon || '';
+export const logoUrl = (ctx, own = VETTO_LOGO) => own || faceOf(ctx)?.appIcon || '';
 
 // Vetto marks, exported from Figma as outlined paths (fill = currentColor), inlined so they take the text colour.
 const brandSvg = f => { try { return fs.readFileSync(path.join(ROOT, 'public', 'brand', f), 'utf8').replace(/<svg /, '<svg aria-hidden="true" focusable="false" '); } catch { return ''; } };

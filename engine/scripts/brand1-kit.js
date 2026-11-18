@@ -145,6 +145,8 @@ export const BRAND1_KIT = {
       { title: "The app, in its captures", pages: "28-35", text: "The book shows iOS captures: a warm welcome, a confident pick, room for everyone at the table, a household (partner, kid, guest, friend) and preferences (\"Anything off the table?\"). The recommendation card reads in one order: the food photo, a yellow arrival badge, a Menu chip, the dish name, the restaurant, a pink why-line, a dashed divider, and the total with its fee note. Left skips; right continues to review; the menu stays one tap away. The prices in the captures are examples. What an ad may claim is still decided by the rulebook's Offer sections." },
     ],
     name_rule: 'one word, lowercase, with "plz"',   // brandbook.js:117 kitText
+    colour_rule: 'A colour does not stand for a cuisine or a craving.',   // routes/brand.js book page, Colours card
+    type_samples: { display: 'Big appetite.', reading: 'Small talk.' },   // routes/brand.js book page, Typefaces card
   },
   characters: [   // public/r16/spaces/core.js:177 (the Characters card): name, look and portrait; the role is the brand's own wording
     { name: 'Fred May', role: 'Brand character', look: 'The PS2 look', image: 'fred-may.jpg' },

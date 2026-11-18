@@ -558,6 +558,7 @@ brand.get('/brand/book', requireUser, (req, res) => {
       <div class="empty"><p><b>No brand book yet.</b></p><p>When the kit gets one (colours, typefaces, the logo, the name), it shows here.</p></div>`));
   }
   const FONTS = book.fontsOf(ctx), FACE = book.faceOf(ctx), LOGO = book.lookOf(ctx).logo, COLOURS = paletteOf(ctx), MASCOT = ctx.identity.mascot;
+  const SAMPLES = ctx.book.type_samples || {}, ownFonts = book.lookOf(ctx).fonts === ctx.look?.fonts;
   const SWATCHES = swatchesOf(book.lookOf(ctx).colours);
   const noun = LOGO?.noun || 'logo', groundOf = book.lookOf(ctx).colours.find(c => c.role === 'ground'), ground = groundOf?.hex || book.NEUTRAL_LOOK.colours[0].hex;
   const ext = FACE && path.extname(FACE.file).slice(1);
@@ -575,11 +576,11 @@ brand.get('/brand/book', requireUser, (req, res) => {
 .kit-face span{display:grid;place-items:center;background:${ground};border-radius:16px;padding:18px 22px}
 .kit-face .icon{width:88px;height:88px;padding:0 16px;border-radius:22px}.kit-face img{display:block;width:100%;max-width:120px}</style>
     <div class="stack">
-      <section class="card"><h2>Colours</h2><p class="muted small">${refOf(ctx, 'colours')}A colour does not stand for a cuisine or a craving.</p>
+      <section class="card"><h2>Colours</h2><p class="muted small">${refOf(ctx, 'colours')}${ctx.book.colour_rule || ''}</p>
         <div class="kit-swatches">${SWATCHES.map(([k, label, role]) => html`<figure><i style="background:${COLOURS[k]}"></i><figcaption><b>${label}</b> ${COLOURS[k]}<br><span class="muted">${role}</span></figcaption></figure>`)}</div></section>
-      <section class="card kit-type"><h2>Typefaces</h2><p class="muted small" style="font-family:inherit;font-size:var(--fs-sm)">${refOf(ctx, 'typefaces')}Both are in the platform (public/fonts, SIL Open Font License).</p>
-        <div class="grid2"><div><b>Big appetite.</b><p>${FONTS.display.family}: headlines, the name, totals.</p></div>
-          <div><b style="font-family:'${FONTS.reading.family}',sans-serif;font-weight:700;font-size:30px">Small talk.</b><p>${FONTS.reading.family}: text, prices, labels.</p></div></div></section>
+      <section class="card kit-type"><h2>Typefaces</h2><p class="muted small" style="font-family:inherit;font-size:var(--fs-sm)">${refOf(ctx, 'typefaces')}${ownFonts ? 'Both are in the platform (public/fonts, SIL Open Font License).' : ''}</p>
+        <div class="grid2"><div>${SAMPLES.display ? html`<b>${SAMPLES.display}</b>` : ''}<p>${FONTS.display.family}: headlines, the name, totals.</p></div>
+          <div>${SAMPLES.reading ? html`<b style="font-family:'${FONTS.reading.family}',sans-serif;font-weight:700;font-size:30px">${SAMPLES.reading}</b>` : ''}<p>${FONTS.reading.family}: text, prices, labels.</p></div></div></section>
       ${FACE ? html`<section class="card"><h2>The ${noun}</h2><p class="muted small">${refOf(ctx, 'face')}The brand's mark and monogram: the free-standing ${noun} signs${FACE.appIcon ? `, and as the app icon it sits on a ${groundOf ? `${book.label(groundOf.name)} ` : ''}square` : ''}. Use the file; never redraw or generate it.</p>
         <div class="kit-face"><span><img src="${FACE.url}" alt="${LOGO.alt}"></span>${FACE.appIcon ? html`<span class="icon"><img src="${FACE.url}" alt="${iconAlt}"></span>` : ''}
           <a class="button" href="${FACE.url}" download="${ctx.core.slug}-${noun}.${ext}">Download the ${ext.toUpperCase()}</a></div></section>` : ''}

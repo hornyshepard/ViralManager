@@ -4,6 +4,7 @@ import path from 'node:path';
 import { UPLOAD_DIR, config } from '../lib/config.js';
 import { one, all, run, token, addColumn } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
+import * as book from '../lib/brandbook.js';
 import { brandCtx, getBrandContext } from '../lib/brand-kit-store.js';
 import { html, page, flash, options, logoUrl, pageHead, tabs, STAGE_TABS, notFound, copyField } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
@@ -51,7 +52,7 @@ drops.get('/drops/new', requireUser, requireAdmin, (req, res) => {
         <label>The line on the product <input name="headline" required maxlength="140" value="${c.hook}"></label>
         <label>Sizes (comma-separated) <input name="sizes" value="S,M,L,XL"></label>
         <label>Mockup (image, optional) <input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
-        ${logoUrl(ctx) ? html`<label class="check"><input type="checkbox" name="logo" value="1"> <span>Show the ${ctx.core.name} logo (the face) at the top of the page</span></label>` : ''}
+        ${logoUrl(ctx) ? html`<label class="check"><input type="checkbox" name="logo" value="1"> <span>Show the ${ctx.core.name} logo (the ${book.lookOf(ctx).logo?.noun || 'logo'}) at the top of the page</span></label>` : ''}
         <button class="primary">Publish the reservation page</button>
       </form></section>`));
 });
