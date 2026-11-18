@@ -145,3 +145,67 @@ test('provenance: junk is ignored and source always matches the column', () => {
   const pv = JSON.parse(last().provenance);
   assert.equal(pv.source, 'live'); assert.equal(pv.model, 'm');
 });
+
+// ---- Task 3: read API ----
+const { withBrand } = await import('../lib/brand-context.js');
+const mkBrand = (slug) => Number(db.prepare(`INSERT INTO brands (slug, name, timezone, onboarded_at) VALUES (?, ?, 'UTC', CURRENT_TIMESTAMP)`).run(slug, slug).lastInsertRowid);
+
+test('events filters by kind, action, subject and since, in id order', () => {
+  const T = mkBrand('readbrand');
+  withBrand(T, () => {
+    const a = ledger.record({}, ok({ subject: { type: 'idea', id: '1' }, at: '2026-01-01T00:00:00Z' }));
+    const b = ledger.record({}, ok({ action: 'veto', subject: { type: 'idea', id: '1' }, at: '2026-02-01T00:00:00Z' }));
+    const c = ledger.record({}, { kind: 'say', action: 'message', subject: { type: 'chat', id: '2' }, payload: { channel: 'c', text: 't' }, at: '2026-03-01T00:00:00Z' });
+    assert.deepEqual(ledger.events().map((r) => r.id), [a, b, c]);
+    assert.deepEqual(ledger.events({ kind: 'decide' }).map((r) => r.id), [a, b]);
+    assert.deepEqual(ledger.events({ action: 'veto' }).map((r) => r.id), [b]);
+    assert.deepEqual(ledger.events({ subjectType: 'idea', subjectId: 1 }).map((r) => r.id), [a, b]);
+    assert.deepEqual(ledger.events({ since: '2026-01-15T00:00:00Z' }).map((r) => r.id), [b, c]);
+    assert.equal(ledger.count({ kind: 'decide' }), 2);
+    assert.equal(ledger.count(), 3);
+    assert.deepEqual(ledger.events({ kind: 'say' })[0].payload, { channel: 'c', text: 't' });
+    assert.match(ledger.events()[0].provenance.prompts_version, /^[0-9a-f]{12}$/);
+  });
+});
+
+test('events and count see only the current brand', () => {
+  const T = mkBrand('otherbrand');
+  assert.ok(ledger.events().length > 0 && ledger.count() > 0, 'FeedMe has rows');
+  withBrand(T, () => {
+    assert.deepEqual(ledger.events(), []);
+    assert.equal(ledger.count(), 0);
+    assert.deepEqual(ledger.generationsFor('t', 1), []);
+  });
+});
+
+test('afterId pages, and limit is capped at 1000', () => {
+  const T = mkBrand('pagebrand');
+  withBrand(T, () => {
+    const ids = Array.from({ length: 5 }, (_, i) => ledger.record({}, ok({ subject: { type: 'p', id: String(i) } })));
+    assert.deepEqual(ledger.events({ limit: 2 }).map((r) => r.id), ids.slice(0, 2));
+    assert.deepEqual(ledger.events({ afterId: ids[1], limit: 2 }).map((r) => r.id), ids.slice(2, 4));
+    assert.deepEqual(ledger.events({ afterId: ids[4] }), []);
+    for (let i = 0; i < 1005; i++) db.prepare(`INSERT INTO learning_events (brand_id, kind, action, subject_type, subject_id, actor_type) VALUES (?, 'decide', 'keep', 'bulk', ?, 'person')`).run(T, String(i));
+    assert.equal(ledger.events({ limit: 99999 }).length, 1000);
+    assert.equal(ledger.events().length, 500);
+  });
+});
+
+test('bad JSON in a stored row does not throw', () => {
+  const T = mkBrand('badjson');
+  withBrand(T, () => {
+    db.exec('PRAGMA ignore_check_constraints = ON');
+    try { db.prepare(`INSERT INTO learning_events (brand_id, kind, action, subject_type, subject_id, actor_type, payload, provenance) VALUES (?, 'decide', 'keep', 'x', '1', 'person', '{oops', 'nope')`).run(T); }
+    finally { db.exec('PRAGMA ignore_check_constraints = OFF'); }
+    const [r] = ledger.events();
+    assert.equal(r.payload, '{oops'); assert.equal(r.provenance, 'nope');
+  });
+});
+
+test('generationsFor returns the newest ids for this brand, task and ref', () => {
+  const ins = (task, ref, brandId) => Number(db.prepare('INSERT INTO generations (task, ref_id, brand_id) VALUES (?, ?, ?)').run(task, ref, brandId).lastInsertRowid);
+  const T = mkBrand('genbrand');
+  const g1 = ins('judge', 7, 1), g2 = ins('judge', 7, 1); ins('judge', 8, 1); ins('judge', 7, T);
+  assert.deepEqual(ledger.generationsFor('judge', 7), [g2, g1]);
+  assert.deepEqual(ledger.generationsFor('judge', 7, 1), [g2]);
+});

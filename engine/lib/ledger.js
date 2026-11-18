@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
-import { currentBrand } from './brand-context.js';
+import { currentBrand, B } from './brand-context.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS learning_events (
@@ -136,4 +136,36 @@ export function record({ userId = null, vetto = false } = {}, ev = {}) {
     warnOnce(`record failed: ${/^(CHECK|NOT NULL|FOREIGN KEY) constraint failed/.test(e?.message) ? e.message.slice(0, 120) : (e?.name || 'Error')}`);
     return null;
   }
+}
+
+// ---- Read API (for the learners; no learning logic here) ----
+const LIMIT_DEFAULT = 500, LIMIT_MAX = 1000;
+const parsed = (s) => { try { return JSON.parse(s); } catch { return s; } };   // bad JSON comes back as the raw string, never throws
+
+function where({ kind, action, subjectType, subjectId, since, afterId } = {}) {
+  const sql = ['brand_id = ?'], args = [B()];
+  const add = (cond, v) => { if (v != null) { sql.push(cond); args.push(v); } };
+  add('kind = ?', kind); add('action = ?', action); add('subject_type = ?', subjectType);
+  add('subject_id = ?', subjectId == null ? null : String(subjectId)); add('at >= ?', since == null ? null : new Date(since).toISOString());
+  add('id > ?', afterId);
+  return { sql: sql.join(' AND '), args };
+}
+
+// Current brand's rows, id ascending. since is a time (Date or ISO string); afterId pages strictly after that id.
+export function events({ limit = LIMIT_DEFAULT, ...filter } = {}) {
+  const w = where(filter);
+  const n = Math.min(Math.max(Math.floor(Number(limit)) || LIMIT_DEFAULT, 1), LIMIT_MAX);
+  return db.prepare(`SELECT * FROM learning_events WHERE ${w.sql} ORDER BY id ASC LIMIT ?`).all(...w.args, n)
+    .map((r) => ({ ...r, payload: parsed(r.payload), provenance: parsed(r.provenance) }));
+}
+
+export function count({ limit, ...filter } = {}) {
+  const w = where(filter);
+  return db.prepare(`SELECT COUNT(*) n FROM learning_events WHERE ${w.sql}`).get(...w.args).n;
+}
+
+// The newest n generation ids for this brand's task and ref (what a row's provenance points at), newest first.
+export function generationsFor(task, refId, n = 5) {
+  return db.prepare('SELECT id FROM generations WHERE brand_id = ? AND task = ? AND ref_id = ? ORDER BY id DESC LIMIT ?')
+    .all(B(), task, refId, Math.min(Math.max(Math.floor(Number(n)) || 5, 1), LIMIT_MAX)).map((r) => r.id);
 }
