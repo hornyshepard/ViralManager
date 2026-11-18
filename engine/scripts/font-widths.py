@@ -12,14 +12,18 @@ from fontTools.varLib import instancer
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, '..', 'public', 'fonts')
 OUT = os.path.join(HERE, '..', 'lib', 'font-widths.js')
-# The faces of the native looks. The brand book's two faces have their own tables (lib/brandbook.js).
+# The faces of the native looks, then brand 1's two (Lilita One for display, Onest at weight 600 for reading; lib/brandbook.js emWidth).
 FILES = ['TikTokSans-Bold.ttf', 'CourierPrime-Bold.ttf', 'DancingScript-Variable.ttf', 'BarlowCondensed-SemiBold.ttf', 'BarlowCondensed-Bold.ttf',
          'Gelasio-Bold.ttf', 'Sansita-BlackItalic.ttf', 'InstrumentSans-CondensedMedium.ttf', 'InstrumentSans-Bold.ttf', 'MeowScript-Regular.ttf',
          'SpaceMono-Regular.ttf', 'Calistoga-Regular.ttf', 'Coiny-Regular.ttf', 'DidactGothic-Regular.ttf', 'Anton-Regular.ttf',
-         'Montserrat-ExtraBoldItalic.ttf', 'ComicNeue-Bold.ttf', 'BodoniModa-Italic.ttf', 'NunitoSans-CondensedMedium.ttf', 'SourceSerif4-Regular.ttf', 'SourceSerif4-Light.ttf']
-AXES = {'DancingScript-Variable.ttf': {'wght': 700}}
+         'Montserrat-ExtraBoldItalic.ttf', 'ComicNeue-Bold.ttf', 'BodoniModa-Italic.ttf', 'NunitoSans-CondensedMedium.ttf', 'SourceSerif4-Regular.ttf', 'SourceSerif4-Light.ttf',
+         'LilitaOne-Regular.ttf', 'Onest-Variable.ttf']
+AXES = {'DancingScript-Variable.ttf': {'wght': 700}, 'Onest-Variable.ttf': {'wght': 600}}
 # Beyond ASCII: the punctuation and the letters the team's words use (English, Dutch, Romanian, French, German).
 OTHER = '€’‘“”–—…·×éèêëàâäáíïîóöôúüûçñăâîșțĂÂÎȘȚÉÖÜ'
+
+# Brand 1 tables keep the old character set so line breaks do not move; true widths for more characters is a later decision.
+OTHER_ONLY = {n: '€’‘“”éèàäöüç–—…·×' for n in ('LilitaOne-Regular.ttf', 'Onest-Variable.ttf')}
 
 
 def widths(name):
@@ -33,7 +37,7 @@ def widths(name):
     ascii_ = [adv(chr(c)) for c in range(0x20, 0x7F)]
     missing = adv(' ') or 250
     return {'ascii': [a if a is not None else missing for a in ascii_],
-            'other': {ch: adv(ch) for ch in OTHER if adv(ch) is not None}}
+            'other': {ch: adv(ch) for ch in OTHER_ONLY.get(name, OTHER) if adv(ch) is not None}}
 
 
 emoji = TTFont(os.path.join(FONTS, 'NotoColorEmoji-COLRv1.woff2'))
