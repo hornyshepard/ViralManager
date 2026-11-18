@@ -142,7 +142,7 @@ All paths are relative to `engine/`.
 | sent to TikTok inbox (posted-from-inbox "yes, sent") | `lib/ailabel.js:67-84` `sendProduction` | decide/send with publish_id. Dedupe `productions:<id>:send:<publish_id>`. Routes `routes/posting.js:94` |
 | posted yes (linked) + caption changed | `lib/posted.js:75` `link` | The vid comes from the Display API with title/video_description (`lib/tiktok.js:13` VIDEO_FIELDS). Compare with `captionOf` (`:163`). Dedupe `productions:<id>:posted:<video_id>` (per post, so a re-link to a new video records; re-posts and undos must be learnable) |
 | posted yes (manual) | `lib/posted.js:207` `markPosted`, `:240` `markWithoutLink` | how 'manual' |
-| posted undo | `lib/posted.js:287` `unmark` (DELETE manual_posts) | decide/undo with parent `manual_posts:<mid>:posted` (the post it undoes), dedupe `manual_posts:<mid>:undo`. Manual posts dedupe `manual_posts:<mid>:posted` (ids never reused: lib/posted.js nextManualId) |
+| posted undo | `lib/posted.js:287` `unmark` (DELETE manual_posts) | decide/undo, parent = id of the newest `manual_posts:<mid>:posted:%` event (the post it undoes), dedupe `manual_posts:<mid>:undo:<g>`. Manual posts dedupe `manual_posts:<mid>:posted:<g>`, g = count of this brand's earlier events for that mid (rowids are reused). A link after a manual mark is parented to the manual row with payload supersedes 'manual' |
 | posted no | not knowable live | Only absence tells. The nightly job (later) writes ignore/abandoned after N days with no post. The kind is reserved now |
 | generation provenance + cost | `lib/trace.js:38-51` `record` (called from `lib/claude/client.js:77`) | cost/generation per generations row. Dedupe `generations:<id>` |
 | provenance on decisions | `trace.context` ids at `lib/remix.js:199`, `lib/adapt.js:112,150,170,239`, `lib/production.js:312,1017,1360,1389`, `lib/campaigns.js:375`, `lib/ads.js` | The capture call passes `generation_ids` from the context it already has. Helper `ledger.generationsFor(task, refId)` reads the latest ids |
@@ -397,7 +397,7 @@ Sources, each written with `source='backfill'`, `at` = the source time, and the 
 | adapt_messages | say (user rows). Rows with saved_as become keep | `adapt_messages:<id>` |
 | carousel edits vs brief beats (as `lib/decisions.js` reads them) | edit with before=beat, after=slide | `carousels:<id>:edit:backfill` |
 | picture_jobs | repaint/new with note, usd | `picture_jobs:<id>` |
-| productions.publish_id / tiktok_video_id, manual_posts | send / posted | `productions:<id>:send:<publish_id>`, `productions:<id>:posted:<video_id>` (tiktok_video_id) and `manual_posts:<mid>:posted` (manual_posts rows), the same keys as live capture so re-posts and undos stay learnable |
+| productions.publish_id / tiktok_video_id, manual_posts | send / posted | `productions:<id>:send:<publish_id>`, `productions:<id>:posted:<video_id>` (tiktok_video_id) and `manual_posts:<mid>:posted:0` (manual_posts rows, g=0; skip mids that already have ledger events), so re-posts and undos stay learnable |
 | db `decisions` (sprints) | decide with outcome/evaluation | `decisions:<id>` |
 | generations (brand_id not null) | cost | `generations:<id>` |
 

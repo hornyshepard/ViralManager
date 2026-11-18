@@ -143,25 +143,25 @@ const LIMIT_DEFAULT = 500, LIMIT_MAX = 1000;
 const parsed = (s) => { try { return JSON.parse(s); } catch { return s; } };   // bad JSON comes back as the raw string, never throws
 
 function where({ kind, action, subjectType, subjectId, since, afterId } = {}) {
-  const sql = ['brand_id = ?'], args = [B()];
+  const sql = [], args = [];
   const add = (cond, v) => { if (v != null) { sql.push(cond); args.push(v); } };
   add('kind = ?', kind); add('action = ?', action); add('subject_type = ?', subjectType);
   add('subject_id = ?', subjectId == null ? null : String(subjectId)); add('at >= ?', since == null ? null : new Date(since).toISOString());
   add('id > ?', afterId);
-  return { sql: sql.join(' AND '), args };
+  return { sql: sql.map((c) => ` AND ${c}`).join(''), args };
 }
 
 // Current brand's rows, id ascending. since is a time (Date or ISO string); afterId pages strictly after that id.
 export function events({ limit = LIMIT_DEFAULT, ...filter } = {}) {
   const w = where(filter);
   const n = Math.min(Math.max(Math.floor(Number(limit)) || LIMIT_DEFAULT, 1), LIMIT_MAX);
-  return db.prepare(`SELECT * FROM learning_events WHERE ${w.sql} ORDER BY id ASC LIMIT ?`).all(...w.args, n)
+  return db.prepare(`SELECT * FROM learning_events WHERE brand_id = ?${w.sql} ORDER BY id ASC LIMIT ?`).all(B(), ...w.args, n)
     .map((r) => ({ ...r, payload: parsed(r.payload), provenance: parsed(r.provenance) }));
 }
 
 export function count({ limit, ...filter } = {}) {
   const w = where(filter);
-  return db.prepare(`SELECT COUNT(*) n FROM learning_events WHERE ${w.sql}`).get(...w.args).n;
+  return db.prepare(`SELECT COUNT(*) n FROM learning_events WHERE brand_id = ?${w.sql}`).get(B(), ...w.args).n;
 }
 
 // The newest n generation ids for this brand's task and ref (what a row's provenance points at), newest first.

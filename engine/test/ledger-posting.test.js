@@ -161,3 +161,42 @@ test('addLink forwards the actor to link', async () => {
   const e = evs('posted').filter(r => r.subject_id === String(id));
   assert.equal(e.at(-1).actor_id, 4);
 });
+
+test('a reused manual_posts id (as results-log and stats-import reuse them) still records posted and undo each time', () => {
+  const a = finished('Reuse A'), b = finished('Reuse B');
+  posted.markWithoutLink(a, { userId: 2 });
+  const mid = one('SELECT id FROM manual_posts WHERE production_id = ?', a).id;
+  posted.unmark(mid);
+  // a raw insert like results-log.js / stats-import.js: SQLite hands the freed id to the new row
+  const again = Number(run(`INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by) VALUES (1, ?, 'tiktok', NULL, NULL, 2)`, b).lastInsertRowid);
+  assert.equal(again, mid);
+  posted.unmark(again);
+  const pa = evs('posted').filter(r => r.subject_id === String(a));
+  const ub = ledger.events({ kind: 'decide', action: 'undo' }).filter(r => r.subject_id === String(b));
+  assert.equal(pa.length, 1);
+  assert.equal(ub.length, 0);   // the raw row logged no posted event, so its undo is the same (mid, g) as the first and dedupes
+  // a post marked again on the same id gets the next generation
+  const c = finished('Reuse C');
+  posted.markWithoutLink(c, { userId: 2 });
+  const m3 = one('SELECT id FROM manual_posts WHERE production_id = ?', c).id;
+  assert.equal(m3, mid);
+  const pc = evs('posted').find(r => r.subject_id === String(c));
+  assert.ok(pc, 'second mark on a reused id records posted');
+  posted.unmark(m3);
+  const uc = ledger.events({ kind: 'decide', action: 'undo' }).find(r => r.subject_id === String(c));
+  assert.ok(uc && uc.parent_id === pc.id, 'its undo is parented on its own posted row');
+});
+
+test('addLink after markWithoutLink records a link row parented to the manual row, marked superseding', async () => {
+  const id = finished('Collapse');
+  const vid = '7500000000000000041';
+  const restore = stub([{ id: vid, video_description: 'q', view_count: 1 }]);
+  try {
+    posted.markWithoutLink(id, { userId: 2 });
+    const m = one('SELECT id FROM manual_posts WHERE production_id = ?', id);
+    await posted.addLink(m.id, `https://www.tiktok.com/@feedme/video/${vid}`, { userId: 2 });
+  } finally { restore(); }
+  const e = evs('posted').filter(r => r.subject_id === String(id));
+  assert.equal(e.length, 2);
+  assert.equal(e[1].payload.how, 'link'); assert.equal(e[1].payload.supersedes, 'manual'); assert.equal(e[1].parent_id, e[0].id);
+});
