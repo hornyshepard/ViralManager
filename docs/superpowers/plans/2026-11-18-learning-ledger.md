@@ -388,15 +388,15 @@ Sources, each written with `source='backfill'`, `at` = the source time, and the 
 
 | Source | Event | Dedupe key |
 |---|---|---|
-| taste_reasons (+ reason/reason_at) | keep/veto/edit, + why | `taste_reasons:<id>:0`, `taste_reasons:<id>:0:why:1`. Skip any taste_reasons row whose subject (subject_type + subject_id) already has a ledger event, checked by subject and not by dedupe key: a row recorded live at k=3 would otherwise get a duplicate under `:0` (no AUTOINCREMENT, ids are reused after a withdraw). Only pre-ledger rows get `:0`. A later live withdraw or why on a backfilled row finds its parent by looking up the subject's newest keep/veto/edit event, as `lib/taste.js` does |
-| gate_votes (gate 1) | decide keep/veto + reason | `gate_votes:<id>:0`, subject `gate1:<concept_id>`. Skip any vote whose subject already has a ledger event (checked by subject, as for taste_reasons) |
-| hook_choices, store_choices | keep/veto | `hook_choices:<id>`, `store_choices:<id>` |
-| brand_proposals (decided) | keep/veto | `brand_proposals:<id>` |
+| taste_reasons (+ reason/reason_at) | keep/veto/edit, + why | `taste_reasons:<id>:0`, `taste_reasons:<id>:0:why:1`. Skip a row only when live capture wrote that very row: a live-source event whose key starts `taste_reasons:<id>:` (live keys carry a brand-wide `:<k>`, ids are reused after a withdraw). Not a skip by subject: a subject (a picture, a radar save) can hold several rows, and the older ones are history |
+| gate_votes (gate 1) | decide keep/veto + reason | `gate_votes:<id>:0`, subject `gate1:<concept_id>`. Skip a vote only when a live-source event has a key starting `gate_votes:<id>:` (several people vote on one concept); a vote whose concept is gone is counted skipped |
+| hook_choices, store_choices | keep/veto | keep `hook_choices:<ref>:keep:1`, veto `hook_choices:<ref>:veto:0` (`<ref>` is the cell's subject id; same for `store_choices`). Live keep is `:keep:<n>` and a live veto goes through taste, so skip when the cell subject already has any keep/veto/edit event |
+| brand_proposals (decided) | keep/veto | used `brand_proposals:<id>:use`, dismissed `brand_proposals:<id>:dismiss` (live dismiss goes through taste); skip when the proposal subject already has a keep/veto/edit event |
 | remix_sets.used | pick with shown/losers | `remix_sets:<set>:use:<k>` |
 | productions from an adaptation | pick. Losers come from the *current* analysis, so mark `payload.approx: true`. Skip any id that already has a pick event under any of the subject types `production:<id>`, `carousel:<id>` or `static:<id>`, checked by subject, not by key (live keys carry `:<g>`) | `productions:<id>:pick:0` |
 | adapt_messages | say (user rows), subject `radar_item:<item id>` as live. Skip any message id that already has a say event with `json_extract(payload,'$.message_id') = id` (live keys carry a brand-wide `:say:<k>`, so a key check cannot catch them). Rows with saved_as become keep (subject `adapt_plan:<id>`) | say: `adapt_messages:<id>:say:backfill`; keep: `adapt_messages:<id>:keep:0`, skipped when the subject already has a ledger event |
-| carousel edits vs brief beats (as `lib/decisions.js` reads them) | edit with before=beat, after=slide | `carousels:<id>:edit:backfill` |
-| picture_jobs | repaint/new with note, usd | `picture_jobs:<id>` |
+| carousel edits vs brief beats (as `lib/decisions.js` reads them) | edit with before=beat, after=slide. A carousel that already has a live edit is skipped whole (its live edits compare against earlier saves, not beats) | `carousels:<id>:edit:backfill` |
+| picture_jobs | repaint/new with note, usd. Rows whose error starts `Not started:` are skipped (live records none for them) | `picture_jobs:<id>` |
 | productions.publish_id / tiktok_video_id, manual_posts | send / posted | `productions:<id>:send:<publish_id>`, `productions:<id>:posted:<video_id>` (tiktok_video_id) and `manual_posts:<mid>:posted:0` (manual_posts rows, g=0; skip mids that already have ledger events), so re-posts and undos stay learnable |
 | db `decisions` (sprints) | decide with outcome/evaluation | `decisions:<id>` |
 | generations (brand_id not null) | cost | `generations:<id>` |

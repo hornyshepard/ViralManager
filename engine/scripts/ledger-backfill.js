@@ -4,7 +4,9 @@
 //   npm run ledger:backfill -- --brand feedme --dry-run    counts what it would write per source and writes nothing
 //   npm run ledger:backfill -- --brand feedme              writes it
 // --brand names the brand whose rows it reads, by its slug. Required. It runs on the app's database (ENGINE_DATA_DIR,
-// engine/data by default): look with --dry-run first, and keep a backup.
+// engine/data by default): look with --dry-run first, and keep a backup. Run it with the server stopped, or at a quiet
+// time: it writes one source at a time, each in its own short transaction, and the app's writes wait for those. If it
+// stops part way (exit code 1 names the source), run it again: it only writes what is missing.
 const dry = process.argv.includes('--dry-run');
 const { backfill } = await import('../lib/ledger-backfill.js');
 const { DATA_DIR } = await import('../lib/config.js');
@@ -18,3 +20,8 @@ for (const [name, s] of Object.entries(r.sources)) console.log(`${name.padEnd(18
 console.log(`Total ${dry ? 'to write' : 'written'}: ${r.total}.`);
 console.log('Lost for good (no row remembers these, so they cannot be backfilled):');
 for (const l of r.lost) console.log(`  - ${l}`);
+
+const bad = Object.entries(r.sources).filter(([, s]) => s.failed > 0).map(([n, s]) => `${n} (${s.failed} rows not written)`);
+for (const e of r.errors) console.error(`FAILED ${e.source}: ${e.message}`);
+if (bad.length) console.error(`FAILED to write rows in: ${bad.join(', ')}. Run it again to finish.`);
+if (bad.length || r.errors.length) process.exit(1);

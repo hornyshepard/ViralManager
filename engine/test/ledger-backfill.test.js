@@ -151,11 +151,33 @@ function live(type, id, fn) {
   });
 }
 
-test('live taste: veto, why, withdraw, and a later no on the same id', async () => {
+test('live taste: veto, why, withdraw, and the same id recorded again', async () => {
   await live('radar_item', 7001, () => {
     const id = taste.record({ kind: 'radar_save', refId: 7001, verdict: 'no', what: 'Live post', userId: 1 });
     taste.explain(id, 'nope', { userId: 1 });
+    assert.equal(taste.withdraw('radar_save', 7001), true);
+    taste.record({ kind: 'radar_save', refId: 7001, verdict: 'no', what: 'Live post again', userId: 1 });
   });
+});
+test('live taste after a brand undo has a counter above 0, so its key is not the backfill key', async () => {
+  taste.record({ kind: 'radar_save', refId: 7101, verdict: 'no', what: 'x', userId: 1 });
+  assert.equal(taste.withdraw('radar_save', 7101), true);
+  const id = taste.record({ kind: 'radar_save', refId: 7102, verdict: 'no', what: 'After the undo', userId: 1 });
+  const e = subjectEvents('radar_item', 7102)[0];
+  assert.equal(e.dedupe_key, `taste_reasons:${id}:${ledger.countSafe({ kind: 'decide', action: 'undo' })}`);
+  assert.notEqual(e.dedupe_key, `taste_reasons:${id}:0`);
+  await live('radar_item', 7102, () => {});
+});
+test('a taste subject with several rows: an old row is backfilled, with its why, though a newer one was live', async () => {
+  const mk = (what, reason) => Number(run(`INSERT INTO taste_reasons (brand_id, kind, ref_id, verdict, what, reason, user_id, created_at, reason_at) VALUES (?, 'radar_save', 7301, 'no', ?, ?, 1, ?, ?)`, B(), what, reason, T0, reason ? T0 : null).lastInsertRowid);
+  const a = mk('Old one', 'too long'), b = mk('Old two', '');
+  const c = taste.record({ kind: 'radar_save', refId: 7301, verdict: 'no', what: 'New live one', userId: 1 });
+  const liveKey = subjectEvents('radar_item', 7301)[0].dedupe_key;
+  backfill();
+  const keys = subjectEvents('radar_item', 7301).map(e => e.dedupe_key).sort();
+  assert.deepEqual(keys, [liveKey, `taste_reasons:${a}:0`, `taste_reasons:${a}:0:why:1`, `taste_reasons:${b}:0`].sort());
+  assert.ok(c > b);
+  assert.equal(backfill().total, 0);
 });
 test('live hook veto goes through taste and is not doubled', async () => {
   const mid = Number(run('INSERT INTO hook_matrices (brand_id, brief, status, result) VALUES (?, ?, ?, ?)', B(), 'v', 'done', JSON.stringify({ cells })).lastInsertRowid);
@@ -179,6 +201,39 @@ test('live Gate 1 vote is not doubled, even after an undo and a re-vote', async 
     await post(`/gates/1/${cid}`, { vote: '1', score: '4' });
   });
 });
+test('a Gate 1 vote after another concept\'s undo has a later key than the backfill key', async () => {
+  const sprint = mkSprint(43), c1 = mkConcept(sprint, 'First hook'), c2 = mkConcept(sprint, 'Second hook');
+  // fresh row ids, so the backfill key :0 of the live vote's id is not already taken by an earlier test's vote
+  for (let u = 10; u < 16; u++) run(`INSERT INTO gate_votes (brand_id, concept_id, gate, user_id, vote, score, created_at) VALUES (?, ?, 1, ?, 1, 3, ?)`, B(), mkConcept(sprint, `Filler ${u}`), u, T0);
+  await post(`/gates/1/${c1}`, { vote: '0', score: '2' });
+  await post('/gates/1/undo');
+  await post(`/gates/1/${c2}`, { vote: '1', score: '5' });
+  const e = subjectEvents('gate1', c2)[0];
+  assert.match(e.dedupe_key, /^gate_votes:\d+:[1-9]\d*$/);
+  await live('gate1', c2, () => {});
+});
+test('two people vote on one concept: the live vote is not doubled and the other vote is backfilled', async () => {
+  const cid = mkConcept(mkSprint(44), 'Shared hook');
+  const other = Number(run(`INSERT INTO gate_votes (brand_id, concept_id, gate, user_id, vote, score, created_at) VALUES (?, ?, 1, 2, 0, 1, ?)`, B(), cid, T0).lastInsertRowid);
+  await post(`/gates/1/${cid}`, { vote: '1', score: '4' });
+  const liveEv = subjectEvents('gate1', cid);
+  assert.equal(liveEv.length, 1);
+  backfill();
+  const all2 = subjectEvents('gate1', cid);
+  assert.equal(all2.length, 2);
+  const bf = all2.find(e => e.source === 'backfill');
+  assert.equal(bf.dedupe_key, `gate_votes:${other}:0`); assert.equal(bf.actor_id, 2);
+  assert.equal(backfill().total, 0);
+});
+test('a gate vote whose concept is gone is counted skipped', () => {
+  const NB = mkBrand('bfgone');
+  withBrand(NB, () => {
+    db.exec('PRAGMA foreign_keys = OFF');
+    try { run(`INSERT INTO gate_votes (brand_id, concept_id, gate, user_id, vote, score, created_at) VALUES (?, 99999, 1, 1, 1, 3, ?)`, NB, T0); } finally { db.exec('PRAGMA foreign_keys = ON'); }
+    const r = backfill();
+    assert.equal(r.sources.gate_votes.new, 0); assert.equal(r.sources.gate_votes.skipped, 1);
+  });
+});
 test('live proposals: use and dismiss are not doubled', async () => {
   const a = proposals.propose({ section: 'Voice', text: 'Live use.', why: 't', source: 'test' });
   const b = proposals.propose({ section: 'Voice', text: 'Live dismiss.', why: 't', source: 'test' });
@@ -197,6 +252,30 @@ test('live remix pick, develop pick and adapt say are not doubled', async () => 
   assert.equal(subjectEvents('production', pid).filter(e => e.action === 'pick').length, 1);
   const item3 = saveOf();
   await live('radar_item', item3, () => { adapt.say(item3, 1, 'Make it shorter'); });
+});
+test('a live adapt keep on a second message has a later key than the backfill key', async () => {
+  const item = Number(run(`INSERT INTO radar_items (brand_id, url, why, signal, analysis, analysis_status, analysis_mode) VALUES (?, 'https://www.tiktok.com/@a/video/78', 'us', 'save', ?, 'done', 'claude')`, B(), JSON.stringify({ adaptations: [] })).lastInsertRowid);
+  const msg = (hook) => Number(run(`INSERT INTO adapt_messages (brand_id, radar_item_id, role, text, plan, needs, mode) VALUES (?, ?, 'assistant', 'here', ?, '[]', 'claude')`, B(), item, JSON.stringify({ title: 'Plan', hook })).lastInsertRowid);
+  const m1 = msg('first plan'), m2 = msg('second plan');
+  adapt.savePlan(item, m1, 1); adapt.savePlan(item, m2, 1);
+  assert.match(subjectEvents('adapt_plan', m2)[0].dedupe_key, new RegExp(`^adapt_messages:${m2}:keep:[1-9]`));
+  await live('adapt_plan', m2, () => {});
+  await live('adapt_plan', m1, () => {});
+});
+test('a carousel from an adaptation with beats and a live save is not backfilled as edits as well', async () => {
+  const item = Number(run(`INSERT INTO radar_items (brand_id, url, platform, signal, author_name, title, analysis, analysis_status, status) VALUES (1, ?, 'tiktok', 'save', 'a', 't', ?, 'done', 'analyzed')`,
+    `https://www.tiktok.com/@a/video/${Math.floor(Math.random() * 1e12)}`, JSON.stringify({ adaptations: [{ title: 'One', hook: 'h', timed_beats: [{ on_screen: 'Beat one' }, { on_screen: 'Beat two' }] }] })).lastInsertRowid);
+  const id = carousel.create({ radarItemId: item, adaptation: 0, userId: 1 });
+  carousel.save(id, { text_0: 'Beat one', text_1: 'Beat two, our way' });
+  assert.ok(subjectEvents('carousel', id).some(e => e.action === 'edit' && e.source === 'live'));
+  await live('carousel', id, () => {});
+  // and without a live save the same beats do give a backfilled edit
+  const id2 = carousel.create({ radarItemId: item, adaptation: 0, userId: 1 });
+  const slides = JSON.parse(one('SELECT slides FROM productions WHERE id = ?', id2).slides); slides[1].text = 'Changed before the ledger';
+  run('UPDATE productions SET slides = ? WHERE id = ?', JSON.stringify(slides), id2);
+  backfill();
+  const e = subjectEvents('carousel', id2).find(x => x.action === 'edit');
+  assert.equal(e.source, 'backfill'); assert.deepEqual(JSON.parse(e.payload).changes, [{ field: 'slides[1].text', before: 'Beat two', after: 'Changed before the ledger' }]);
 });
 test('live carousel pick, slide edit and picture repaint are not doubled', async () => {
   const id = carousel.create({ count: 2, userId: 1 });
@@ -248,4 +327,35 @@ test('a live generation is not doubled', async () => {
   const id = trace.context({ ref_id: 7 }, () => trace.record({ task: 'judge', model: 'claude-sonnet-5-5', usage: { input_tokens: 10, output_tokens: 5 }, ms: 3, stop_reason: 'end_turn' }));
   assert.ok(id);
   await live('generation', id, () => {});
+});
+
+// ---- the real run's failure handling
+test('a run that lost a write is finished by running it again, and writes nothing twice', () => {
+  const NB = mkBrand('bfpartial');
+  withBrand(NB, () => {
+    run(`INSERT INTO taste_reasons (brand_id, kind, ref_id, verdict, what, user_id, created_at) VALUES (?, 'radar_save', 1, 'no', 'x', 1, ?)`, NB, T0);
+    for (let i = 0; i < 2; i++) run(`INSERT INTO generations (brand_id, task, model, cost_usd, created_at) VALUES (?, 'judge', 'm', 0.01, ?)`, NB, T0);
+    const w = console.warn; console.warn = () => {};
+    let r1; try { ledger._failNext(); r1 = backfill(); } finally { console.warn = w; }
+    assert.equal(Object.values(r1.sources).reduce((n, x) => n + x.failed, 0), 1);
+    assert.equal(r1.total, 2);
+    const r2 = backfill();
+    assert.equal(r2.total, 1); assert.equal(Object.values(r2.sources).reduce((n, x) => n + x.failed, 0), 0);
+    assert.equal(backfill().total, 0);
+    assert.equal(ledger.count(), 3);
+  });
+});
+test('a source that throws is named, rolled back, and the others still run; a missing time is said', () => {
+  const NB = mkBrand('bfthrows');
+  withBrand(NB, () => {
+    const m = Number(run('INSERT INTO hook_matrices (brand_id, brief, status, result) VALUES (?, ?, ?, ?)', NB, 'b', 'done', '{"cells":"not a list"}').lastInsertRowid);
+    run(`INSERT INTO hook_choices (brand_id, matrix_id, cell, verdict, chosen_by, chosen_at) VALUES (?, ?, 'A1', 'keep', 1, ?)`, NB, m, T0);
+    run(`INSERT INTO generations (brand_id, task, model, cost_usd, created_at) VALUES (?, 'judge', 'm', 0.01, NULL)`, NB);
+    const r = backfill();
+    assert.deepEqual(r.errors.map(e => e.source), ['hook_choices']);
+    assert.equal(r.sources.hook_choices.new, 0);
+    assert.equal(r.sources.generations.new, 1);
+    const g = ledger.events({ kind: 'cost' })[0];
+    assert.equal(JSON.parse(JSON.stringify(g.payload)).approx_at, true);
+  });
 });

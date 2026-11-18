@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS learning_events (
   id INTEGER PRIMARY KEY,
   brand_id INTEGER NOT NULL REFERENCES brands(id),          -- no DEFAULT: a default trips defaultDue's rebuild
   kind TEXT NOT NULL CHECK (kind IN ('decide','change','say','ignore','outcome','world','cost','predict')),
-  action TEXT NOT NULL,                                      -- keep|veto|why|undo|pick|edit|reorder|repaint|regenerate|send|posted|message|generation|...
+  action TEXT NOT NULL,                                      -- keep|veto|why|undo|pick|edit|reorder|repaint|regenerate|send|posted|message|generation|sprint_decision (decide; key decisions:<id>, live capture of sprint decisions must reuse both)|...
   subject_type TEXT NOT NULL,                                -- not "subject": that name is in the isolation test's SHOWN list
   subject_id TEXT NOT NULL,
   actor_type TEXT NOT NULL CHECK (actor_type IN ('person','vetto')),
