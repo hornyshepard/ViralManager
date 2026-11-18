@@ -40,11 +40,11 @@ test('the kit: colours, typefaces, the face as the monogram, the name and where 
   assert.match(kit, /Always optional, never required: the face \(the logo\) and BLOB go into a piece only when a person asks for them or ticks them\./);
   assert.equal(book.MASCOT.picture, undefined, 'no picture of BLOB is the face');
   // Prompts never offer BLOB or the logo by default (Dumitru, 5 Oct 2026).
-  assert.doesNotMatch(claude.ANCHOR_SPEC, /such as the name play or the mascot/);
-  assert.match(claude.ANCHOR_SPEC, /BLOB, the mascot, and the logo only when the team asked for them/);
+  assert.doesNotMatch(claude.ANCHOR_SPEC(), /such as the name play or the mascot/);
+  assert.match(claude.ANCHOR_SPEC(), /BLOB, the mascot, and the logo only when the team asked for them/);
   assert.match(claude.VARIANT_AXES.style.brief, /BLOB, the mascot, only when the team's note asks for it/);
   assert.doesNotMatch(claude.VARIANT_AXES.style.brief, /BLOB as a doodle/);
-  assert.match(claude.BRAND_CODES[0], /feed me plz, thanks/);
+  assert.match(claude.BRAND_CODES()[0], /feed me plz, thanks/);
   assert.equal(book.CHAPTERS.length, 12);
   assert.ok(book.CHAPTERS.every(c => c.title && /^\d/.test(c.pages) && c.text.length > 100));
   const asks = ['fa end card-ul in culorile brandului', 'use the brand colours', 'ce font folosim?', 'pune logoul la final', 'with BLOB', 'the monogram on a tee', 'what does the brandbook say'];

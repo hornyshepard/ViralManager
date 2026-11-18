@@ -219,7 +219,7 @@ test('the ads prompt reads the rulebook first, then the claims, the notes, the w
   const row = ads.get(sid);
   assert.equal(row.status, 'done', row.error);
   const [p, swap] = prompts.slice(before);
-  assert.ok(p.startsWith(`${claude.RULEBOOK}\n`), 'the rulebook comes first');
+  assert.ok(p.startsWith(`${claude.RULEBOOK()}\n`), 'the rulebook comes first');
   assert.match(p, /- \[open\] Offer: objections: "do i need another account\?"/);
   assert.match(p, /- \[strong precedent\] Code: colours: Cream #FCF1D4/, 'a campaign ad wears the brand look (the 90/10 rule)');
   assert.match(p, /The Offer and Audience sections above decide every claim/);

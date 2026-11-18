@@ -53,3 +53,13 @@ test('helpers: approversPhrase, teamOf, outputLanguage, BRANDING_HINT', () => wi
   assert.deepEqual(findForbidden(JSON.stringify(BRANDING_HINT(ctx))), []);
   assert.ok(BRANDING_HINT(ctx).human.includes('Test Brand'));
 }));
+
+test('SYSTEM picks a or an by the descriptor, and drops the place when there is none', () => withTestBrand(() => {
+  const base = brandCtx();
+  const sys = (descriptor, place) => SYSTEM({ ...base, words: { ...base.words, descriptor }, market: { ...base.market, place } });
+  assert.ok(sys('shop for garden tools', 'Berlin').includes('), a shop for garden tools in Berlin.'));
+  assert.ok(sys('app for garden tools', 'Berlin').includes('), an app for garden tools in Berlin.'));
+  assert.ok(sys('an app for garden tools', 'Berlin').includes('), an app for garden tools in Berlin.'), 'an article already there stays');
+  assert.ok(sys('a shop for garden tools', '').includes('), a shop for garden tools. Who it talks to'), 'no place, no " in "');
+  assert.ok(!sys('a shop for garden tools', '  ').includes(' in  '));
+}));

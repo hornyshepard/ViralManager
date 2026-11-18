@@ -105,7 +105,7 @@ test('the shot list prompt follows the branding level: a branded one names the a
   await claude.writeScript({ concept: { hook: 'Five people. One order.' }, brand: 'rulebook', mascot: false, anchor, branding: 'branded' });
   const off = prompts.at(-1);
   assert.match(off, /Branding: branded\. Its anchor \(what only FeedMe has\): group ordering \("one swipe each"\)\. Show or say the anchor within the piece/);
-  for (const code of claude.BRAND_CODES) assert.ok(off.includes(code), `the codes include ${code}`);
+  for (const code of claude.BRAND_CODES()) assert.ok(off.includes(code), `the codes include ${code}`);
   assert.match(off, /"feed me plz, thanks"/);
   assert.match(off, /the end card "Stop scrolling\. Just eat\."/);
   assert.match(off, /never show a phone screen or a logo/, 'AI shots still show no screen');

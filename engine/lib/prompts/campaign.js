@@ -46,7 +46,7 @@ const demoText = (room, s) => `[demo] ${s}`.replace('{proof}', room.proofLine ||
 // ---------------------------------------------------------------- what every step reads
 // room: { brand, kit, learnings, teamChoices, today, goal, proof, proofLine, steps, feelings, finalTest, people, skipped }
 function roomText(room, { look = false } = {}) {
-  return `${RULEBOOK}
+  return `${RULEBOOK()}
 ${room.brand || '-'}
 
 CONFIRMED OFFER FACTS (the only deals and features a campaign states as facts; nothing else is claimed: no delivery time, no price, no other deal):

@@ -68,7 +68,7 @@ export async function analyzeRadarItem(item, brand, pack = null, images = []) {
     ? `You CAN see the video through ${images.length} contact-sheet image(s), and you have its measurements and transcript below. Describe only what you see or what the measurements say. You are not given its views, likes or shares, on purpose: describe and label the video itself, not its success.\n\nVIDEO PACK\n${videopack.packBrief(pack, { blind: true })}`
     : images.length ? 'You CAN see the ad itself: the attached picture. Describe what you see in it; the rest comes from its words above. You are not given its numbers, on purpose.'
     : 'You have NOT seen the video, only the data above. Infer the format where you can and mark every inference.';
-  const r = await ask(`${RULEBOOK}
+  const r = await ask(`${RULEBOOK()}
 ${brand}
 
 ${item.signal === 'library' ? libraryHead(item) : `A ${item.platform === 'instagram' ? 'Instagram post' : 'TikTok'} ${study ? 'from an account the team studies, not saved by the curator' : "saved by the brand's curator"}`}:

@@ -9,17 +9,17 @@ AD_METRICS: ["hook rate","CTR","cost per sign-up","cost per install"]
 AD_OBJECTIVES: ["app installs","sign-ups","traffic"]
 AD_VARIABLES: ["hook","visual","format","awareness","angle","offer","cta"]
 AD_VOUCHERS: function
-ANCHOR_SPEC: "anchor (what only FeedMe has that this piece is built on, when it has one, taken from the brand brain: what the app does, a code that carries meaning such as the name play, the common enemy, or a feature from the Offer section; colours and the typeface are not anchors; BLOB, the mascot, and the logo only when the team asked for them; \"none: a human piece\" when it carries no brand), anchor_words (the exact words, or the picture, in the piece that carry the anchor; empty when there is none)"
+ANCHOR_SPEC: function
 BRANDING: {"human":"Human, no brand","light":"Light","branded":"Branded"}
 BRANDING_DEFAULT: "light"
 BRANDING_HINT: function
-BRAND_CODES: ["the name play \"feed me plz, thanks\"","the swipe gesture","Surprise me","group ordering","the end card \"Stop scrolling. Just eat.\""]
+BRAND_CODES: function
 ClaudeError: function
 HEADLINE_WORDS: 8
 MATERIAL: {"positions":["full","center","top","bottom","top-left","top-right","bottom-left","bottom-right"],"sizes":["small","medium","large"],"styles":["card","plain"],"volumes":["low","normal","high"]}
 OVERLAY_END: 1.6
 PINNED: "(pinned by the team: build at least one ad on it)"
-RULEBOOK: "FeedMe brand brain (the rulebook): precedents, not rules. The team tests and experiments; each entry is what was tried so far, with its strength and its examples. [strong precedent]: the team agreed it for now, so follow it unless the piece calls for something else. [experiment]: being tried, so vary it freely. [open]: not settled yet. Breaking a precedent is an experiment, not a mistake. Fixed, and not a precedent: BLOB and the logo appear only when the team ticked or asked for them. The brand brain comes before the notes below:"
+RULEBOOK: function
 SCRIPT_DURATIONS: [8,10,15]
 SUGGEST_MAX: 5
 TEAM_CHOICES: "RECENT TEAM CHOICES (follow their direction; these are preferences, not rules):"

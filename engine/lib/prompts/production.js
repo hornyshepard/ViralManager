@@ -71,7 +71,7 @@ export async function writeScript({ concept, brand, duration = 10, kbNotes = [],
       caption: level === 'human' ? first : `${first} #FeedMe`, cta: level === 'human' ? '' : 'Stop scrolling. Just eat.',
     }, d, kbNotes, cast);
   }
-  const r = await ask(`${RULEBOOK}
+  const r = await ask(`${RULEBOOK()}
 ${brand}
 
 ${PLAYBOOK}
@@ -121,7 +121,7 @@ export async function writeOverlay({ brand, kind, duration, images = [], adaptat
         { start: Math.min(3.2, duration - 1.8), end: duration - 1.7, text: level === 'human' ? '[demo] same every night.' : '[demo] SWIPE. EAT.', style: 'pink' }],
       cta: level === 'human' ? '' : 'Stop scrolling. Just eat.', caption: level === 'human' ? '[demo] the fridge decides.' : '[demo] the thumb decides. #FeedMe' }, duration, kbNotes);
   }
-  const r = await ask(`${RULEBOOK}
+  const r = await ask(`${RULEBOOK()}
 ${brand}
 
 ${PLAYBOOK}
@@ -292,7 +292,7 @@ The caption stays too, except its offer line: write that one sentence, and it re
   const hook = axis === 'hook' ? `\nOnly the opening line changes. The platform copies every other beat, the end card and the caption word for word, so do not write them. ${own[0]
     ? `The first beat now says "${own[0].text}" at ${own[0].start}-${own[0].end} s: each new line fits that time and leads into the next words ("${own[1]?.text || parent?.cta || '-'}").`
     : 'The piece has no words on screen yet: each line becomes its first beat, from 0.2 s.'}` : '';
-  const r = await ask(`${RULEBOOK}
+  const r = await ask(`${RULEBOOK()}
 ${brand}
 
 ${PLAYBOOK}
@@ -312,7 +312,7 @@ Return a JSON array of ${n} objects with keys: title (a short name for this vari
     ? `hook (the new opening line: at most ${hookMax} words), variant_note (one short phrase: what kind of hook it tries)`
     : plan
     ? 'offer_line (the words of that one beat: at most 7 words, naming its voucher, with the call to action; empty when no beat is free), cta (the end-card line, at most 5 words, naming its voucher), caption_line (the caption\'s one offer sentence, naming its voucher)'
-    : `beats (array of 1-${maxBeats} {start, end, text, style: "white" or "pink"}: on-screen text in order, between 0 and ${until} s, the first starting by 1.0 s, at most 7 words each${axis === 'caption' || axis === 'style' ? '' : '; keep the timings above where they fit'}), cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), variant_note (${axis === 'caption' ? 'one short phrase: what the new hook tries' : 'see above'})`}, ${ANCHOR_SPEC}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the variant is built on)' : ''}.`, { maxTokens: 24000, effort: 'medium', timeoutMs: 600000, images, task: 'iterate' });
+    : `beats (array of 1-${maxBeats} {start, end, text, style: "white" or "pink"}: on-screen text in order, between 0 and ${until} s, the first starting by 1.0 s, at most 7 words each${axis === 'caption' || axis === 'style' ? '' : '; keep the timings above where they fit'}), cta (the end-card line, at most 5 words), caption (the post caption, under 150 characters plus at most 3 hashtags), variant_note (${axis === 'caption' ? 'one short phrase: what the new hook tries' : 'see above'})`}, ${ANCHOR_SPEC()}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the variant is built on)' : ''}.`, { maxTokens: 24000, effort: 'medium', timeoutMs: 600000, images, task: 'iterate' });
   return clean(r);
 }
 
@@ -330,7 +330,7 @@ export async function writeHeadlines({ brand, words = {}, ad = null, count = 5 }
       angle: ['short', 'the swipe', 'a question', 'the group chat', 'the impulse'][i % 5] })));
   }
   const v = Number(words.voucher) || null;
-  const r = await ask(`${RULEBOOK}
+  const r = await ask(`${RULEBOOK()}
 ${brand}
 
 A finished FeedMe static ad. Its words now:

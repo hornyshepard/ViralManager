@@ -116,7 +116,7 @@ Winning concept: hook "${parent.hook}", mechanism "${parent.mechanism}", format 
 })()}`
     : `Write ${count} concepts for this Core Message, spread across the given angles${usePlaybook ? ' and at least 3 angle types' : ''}.`;
   const pb = usePlaybook ? `\n${PLAYBOOK}\n${playbook.forTask(parent ? 'iterate' : 'concepts')}\n` : '';
-  const r = await ask(`${RULEBOOK}
+  const r = await ask(`${RULEBOOK()}
 ${brand}
 ${pb}
 What our own tests say so far:
@@ -134,7 +134,7 @@ ${kbBlock(kbNotes, 'the concepts')}
 ${task}
 ${ANCHOR_RULE}
 For each concept give a 1-5 score against the rulebook (5 = definitely FeedMe) with the reason. Be honest: do not give everything a 5.
-Return a JSON array of objects with keys: angle (one of the angles above, exactly as written), hook (exact on-screen text, in English), mechanism, format, codes_used (which brand codes it uses), ${ANCHOR_SPEC}, radar_item_ids (array of #id used), prescore (1-5), prescore_reason,
+Return a JSON array of objects with keys: angle (one of the angles above, exactly as written), hook (exact on-screen text, in English), mechanism, format, codes_used (which brand codes it uses), ${ANCHOR_SPEC()}, radar_item_ids (array of #id used), prescore (1-5), prescore_reason,
 ${linkSpec(sections)}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the concept is built on)' : ''}${usePlaybook ? `,\n${TAGS_SPEC}` : ''}${parent ? `,
 changed (array of 1-2 of: ${playbook.ELEMENTS.join(', ')}), kept (what this variation keeps from the winner)` : ''}.`,
   // 12 tagged concepts, each with hook tests and a hook audit, plus the thinking before them, run past 16k tokens.
@@ -174,7 +174,7 @@ export async function writeLines({ sprint, brand, radar = [], learnings = '', te
   const phrases = radar.map(i => `#${i.id} | ${i.territory || '-'} | why: ${i.why || '-'} | caption: ${(i.title || '').slice(0, 160)}`).join('\n');
   const per = Math.max(1, Math.round(count / fams.length));
   const pb = withPlaybook ? `\n${PLAYBOOK}\n${playbook.forTask('lines')}\n` : '';
-  const r = await ask(`${RULEBOOK}
+  const r = await ask(`${RULEBOOK()}
 ${brand}
 ${pb}
 What our own tests say so far:
@@ -190,7 +190,7 @@ ${phrases || '-'}
 ${kbBlock(kbNotes, 'the lines')}
 Write ${per} lines for each family: ${fams.join(', ')}.
 ${ANCHOR_RULE}
-Return a JSON array of objects with keys: family (one of: ${fams.join(', ')}), text, ${ANCHOR_SPEC}, angle (one of the angles above, exactly as written),
+Return a JSON array of objects with keys: family (one of: ${fams.join(', ')}), text, ${ANCHOR_SPEC()}, angle (one of the angles above, exactly as written),
 ${linkSpec(sections)},${withPlaybook ? ` hook_type (one of: ${playbook.HOOK_TYPES.join(', ')}),
 angle_type (one of: ${playbook.ANGLE_TYPES.join(', ')}),` : ''} why (one sentence: what makes people repeat it)${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the line is built on)' : ''}.`,
   { maxTokens: 6000, task: 'lines' });

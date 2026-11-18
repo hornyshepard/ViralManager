@@ -151,7 +151,7 @@ export async function suggestAds({ brand, unit, pieces = [], claims = '', learni
   const n = Math.min(AD_COUNT.max, Math.max(AD_COUNT.min, Math.round(Number(count) || AD_COUNT.default)));
   const opts = { count: n, pieces, winning, kbNotes };
   if (modes.claude === 'demo') return cleanAds(demoAds(n, pieces, winning, kbNotes), opts);
-  const r = await ask(`${RULEBOOK}
+  const r = await ask(`${RULEBOOK()}
 ${brand}
 The Offer and Audience sections above decide every claim, deal, objection and pain in an ad.
 
@@ -181,7 +181,7 @@ ads (array of ${n} objects with keys: funnel (${AD_FUNNELS.join(' or ')}), objec
 objection (the objection it answers, as the rulebook words it; empty when it answers a pain), pain (the pain it answers, from the Audience sections; empty when it answers an objection),
 hook, primary_text, headline, cta_button (exactly one of: ${AD_CTAS.join(', ')}), voucher (5, 10, 15 or null),
 creative {use (a piece id from the unit, as a number, or "new"), brief (one line, only for "new"), spark (true to boost the piece's organic post), safe_zone (one line: where the words and faces sit, so the 9:16 keeps them clear of the buttons and they stay readable in the 4:5 and 1:1, where the whole 9:16 shows smaller over a blurred fill)},
-ai_footage (true when the creative uses AI-generated footage), ${ANCHOR_SPEC},
+ai_footage (true when the creative uses AI-generated footage), ${ANCHOR_SPEC()},
 test {variable (one of: ${AD_VARIABLES.join(', ')}), against (the number of the ad it is tested against, or "the organic post"), metric (one of: ${AD_METRICS.join(', ')}), kill_rule (when to stop it: a threshold and a number of days)}${winning.length ? `,
 based_on (array of 1-3 winning-ad ids it builds on, exactly as written), why_based (one line: the mechanism it takes from them)` : ''}${kbNotes.length ? ',\nkb_refs (array of knowledge-base ids the ad is built on)' : ''}),
 plan {first (array of 2-3 ad numbers to launch first, as one split test), why (one sentence), order (the other ad numbers, in launch order)}.`,

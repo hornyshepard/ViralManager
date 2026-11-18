@@ -8,9 +8,10 @@
 // "anyone" verdict counts only with the quoted words that cause it; without them, or outside the list, it is "unclear".
 import { html } from './html.js';
 import { pick } from './playbook.js';
+import { brandCtx } from './brand-kit-store.js';
 
 export const VERDICTS = ['ours', 'category', 'anyone'];
-export const LABELS = { ours: 'only FeedMe', category: 'any food app', anyone: 'any brand', unclear: 'unclear' };
+export const labels = (ctx = brandCtx()) => ({ ours: `only ${ctx.core.name}`, category: `any ${ctx.words.domain} app`, anyone: 'any brand', unclear: 'unclear' });
 // Neutral colours: a piece any brand could post is not a problem, only a measure.
 const PILL = { ours: '', category: '', anyone: '', unclear: 'muted' };
 export const LEAD = 'How branded';
@@ -26,8 +27,17 @@ export function clean(v) {
   return { verdict, who: String(v.who ?? '').trim().slice(0, 120), words, anchor: '' };
 }
 
-// FeedMe's name and handle, as the judge reads them.
-export const unbrand = s => String(s ?? '').replace(/\bfeedme\s*plz\s*thanks\b|\bfeed\s?me\b/gi, '[brand]');
+// The brand's name and handle (its name forms, full name and name play), as the judge reads them. Longest first, so the
+// full name wins over the short form inside it; a space matches any run of spaces.
+export function unbrandPattern(ctx = brandCtx()) {
+  const { name_forms = [], full_name = '', name_play = '' } = ctx.identity;
+  const seen = new Set();
+  const forms = [...name_forms, full_name, name_play].map(x => String(x ?? '').trim()).filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()))
+    .sort((a, b) => b.length - a.length)
+    .map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'));
+  return forms.length ? new RegExp(`(?<![A-Za-z0-9_])(?:${forms.join('|')})(?![A-Za-z0-9_])`, 'gi') : /(?!)/g;
+}
+export const unbrand = (s, ctx = brandCtx()) => String(s ?? '').replace(unbrandPattern(ctx), '[brand]');
 
 // How many of the checked items only FeedMe could post. Unclear verdicts are counted but left out of the share,
 // and items that were never checked (null) are not counted at all.
@@ -42,9 +52,9 @@ export function rate(list) {
 // One verdict in words, for messages and the terminal.
 export function text(v) {
   if (!v) return 'not checked';
-  if (v.verdict === 'ours') return `only FeedMe could post it${v.anchor ? ` ("${v.anchor}")` : ''}`;
+  if (v.verdict === 'ours') return `only ${brandCtx().core.name} could post it${v.anchor ? ` ("${v.anchor}")` : ''}`;
   if (v.verdict === 'unclear') return 'unclear: no verdict with quoted words';
-  return `${LABELS[v.verdict]} could post it${v.who ? `, e.g. ${v.who}` : ''} ("${v.words}")`;
+  return `${labels()[v.verdict]} could post it${v.who ? `, e.g. ${v.who}` : ''} ("${v.words}")`;
 }
 
 // What only FeedMe has that a piece is built on (claude.js ANCHOR_SPEC), in a few words.
@@ -77,7 +87,7 @@ export const moreButton = (action, record, verdict = null, { busy = false } = {}
   : parseRecord(verdict)?.verdict === 'ours' ? '' : html`<form method="post" action="${action}" class="row small more-feedme"><button class="link">Make it more FeedMe</button><span class="muted">${MORE_COST}</span></form>`);
 
 // The verdict as a pill, with the quoted words, for a concept, a line or a test item.
-const pill = v => (v ? html`<span class="pill ${PILL[v.verdict]}">${LABELS[v.verdict]}</span>` : '–');
+const pill = v => (v ? html`<span class="pill ${PILL[v.verdict]}">${labels()[v.verdict]}</span>` : '–');
 export const badge = v => (!v ? '–' : v.verdict === 'ours'
   ? html`${pill(v)}${v.anchor ? html` "${v.anchor}"` : ''}`
   : v.verdict === 'unclear' ? pill(v) : html`${pill(v)} "${v.words}"${v.who ? html` <span class="small muted">e.g. ${v.who}</span>` : ''}`);
