@@ -92,7 +92,9 @@ function getPromptsVersion() {
 }
 
 let failNext = false;
+let failCount = false;
 export const _failNext = () => { failNext = true; };   // test seam: the next record() fails inside
+export const _failNextCount = () => { failCount = true; };   // test seam: the next countSafe() fails inside
 
 // -> new row id, or null (invalid, duplicate, no brand, or any error). Call it after the caller's tx() returns.
 export function record({ userId = null, vetto = false } = {}, ev = {}) {
@@ -162,6 +164,13 @@ export function events({ limit = LIMIT_DEFAULT, ...filter } = {}) {
 export function count({ limit, ...filter } = {}) {
   const w = where(filter);
   return db.prepare(`SELECT COUNT(*) n FROM learning_events WHERE ${w.sql}`).get(...w.args).n;
+}
+// count() for a caller that must not break on a ledger fault (the numbering of its dedupe keys): 0 on any error.
+export function countSafe(filter) {
+  try {
+    if (failCount) { failCount = false; throw new Error('forced'); }
+    return count(filter);
+  } catch { return 0; }
 }
 
 // The newest n generation ids for this brand's task and ref (what a row's provenance points at), newest first.

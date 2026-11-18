@@ -124,7 +124,7 @@ export function choose(auditId, field, verdict, userId = null) {
   const was = a.choices[field];
   const ref = a.id * 100 + Object.keys(STORE_FIELDS).indexOf(field);
   // A keep is numbered, so its undo can name it; a veto's undo is the taste log's.
-  const subject = { type: 'store_cell', id: ref }, kept = ledger.count({ kind: 'decide', action: 'keep', subjectType: subject.type, subjectId: ref });
+  const subject = { type: 'store_cell', id: ref }, kept = ledger.countSafe({ kind: 'decide', action: 'keep', subjectType: subject.type, subjectId: ref });
   const undoKeep = () => ledger.record({ userId }, { kind: 'decide', action: 'undo', subject, parent: `store_choices:${ref}:keep:${kept}`, dedupeKey: `store_choices:${ref}:undo:${kept}`, payload: { undid: 'keep' } });
   if (was === verdict) {
     run('DELETE FROM store_choices WHERE audit_id = ? AND field = ? AND brand_id = ?', a.id, field, B());

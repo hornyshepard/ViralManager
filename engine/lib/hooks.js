@@ -82,7 +82,7 @@ export function choose(id, cell, verdict, userId = null) {
   if (!c || !['keep', 'veto'].includes(verdict)) return false;
   const ref = m.id * 100 + c.segment * 10 + c.format, was = m.choices[cell];
   // A keep is numbered, so its undo can name it; a veto's undo is the taste log's.
-  const subject = { type: 'hook_cell', id: ref }, kept = ledger.count({ kind: 'decide', action: 'keep', subjectType: subject.type, subjectId: ref });
+  const subject = { type: 'hook_cell', id: ref }, kept = ledger.countSafe({ kind: 'decide', action: 'keep', subjectType: subject.type, subjectId: ref });
   const undoKeep = () => ledger.record({ userId }, { kind: 'decide', action: 'undo', subject, parent: `hook_choices:${ref}:keep:${kept}`, dedupeKey: `hook_choices:${ref}:undo:${kept}`, payload: { undid: 'keep' } });
   if (was === verdict) {
     run('DELETE FROM hook_choices WHERE matrix_id = ? AND cell = ? AND brand_id = ?', m.id, cell, B());

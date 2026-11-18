@@ -18,7 +18,7 @@ This work adds no learning logic. It only adds capture, a backfill and a read AP
   - `events(filter)` and `count(filter)`. These are the read API.
   - `provenance(extra)`. This is the auto-filled provenance.
 - **Capture** is a one-line `ledger.record(...)` after each existing write commits. Taste-based signals (veto, why, undo) are hooked once in `lib/taste.js`, so all of its ~25 callers are covered with no edits.
-- **Dedupe keys** are built from the source row (`taste_reasons:<id>` etc.). They are used both live and in the backfill. The unique partial index `(brand_id, dedupe_key)` makes the backfill idempotent, and a backfill run after go-live adds nothing twice.
+- **Dedupe keys** are built from the source row (`taste_reasons:<id>:<k>` etc.; k is the number of decide/undo events already in the brand, because taste_reasons has no AUTOINCREMENT and ids are reused after a withdraw). They are used both live and in the backfill. The unique partial index `(brand_id, dedupe_key)` makes the backfill idempotent, and a backfill run after go-live adds nothing twice.
 - **Backfill** lives in `lib/ledger-backfill.js` and `scripts/ledger-backfill.js`. It takes `--brand <slug>` and `--dry-run`, writes `source='backfill'`, sets `provenance.source='backfill'`, and sets `at` to the original timestamp.
 
 ### Schema (created on import of `lib/ledger.js`)
@@ -111,8 +111,8 @@ All paths are relative to `engine/`.
 
 | Signal | Hook at | Notes |
 |---|---|---|
-| veto / keep via taste (all ~25 callers) | `lib/taste.js:56` `record` | One hook. `verdict` 'no' maps to veto, 'yes' to keep, 'edit' to change/edit with `what`. Dedupe key `taste_reasons:<id>` |
-| why (added later) | `lib/taste.js:69` `explain` | parent = `taste_reasons:<id>`, dedupe `taste_reasons:<id>:why:<n>` |
+| veto / keep via taste (all ~25 callers) | `lib/taste.js:56` `record` | One hook. `verdict` 'no' maps to veto, 'yes' to keep, 'edit' to change/edit with `what`. Dedupe key `taste_reasons:<id>:<k>` (k = decide/undo events already in the brand; ids are reused after withdraw) |
+| why (added later) | `lib/taste.js:69` `explain` | parent = `taste_reasons:<id>:<k>`, dedupe `taste_reasons:<id>:<k>:why:1` |
 | undo of a taste row | `lib/taste.js:78` `withdraw` | Read the row before the DELETE and record undo with that parent. Callers: `routes/radar.js:721`, `routes/ideas.js:125`, `routes/productions.js:781` |
 | hook keep/veto + undo | `lib/hooks.js:78-93` `choose` | Choosing again deletes `hook_choices`, which is recorded as undo |
 | store page keep/veto + undo | `lib/store-page.js:119-135` `choose` | Same pattern |
@@ -388,7 +388,7 @@ Sources, each written with `source='backfill'`, `at` = the source time, and the 
 
 | Source | Event | Dedupe key |
 |---|---|---|
-| taste_reasons (+ reason/reason_at) | keep/veto/edit, + why | `taste_reasons:<id>`, `taste_reasons:<id>:why:0` |
+| taste_reasons (+ reason/reason_at) | keep/veto/edit, + why | `taste_reasons:<id>:0`, `taste_reasons:<id>:0:why:1` (surviving rows have no undo history, so k = 0; no AUTOINCREMENT, ids are reused after a withdraw) |
 | gate_votes (gate 1) | decide keep/veto + reason | `gate_votes:<id>` |
 | hook_choices, store_choices | keep/veto | `hook_choices:<id>`, `store_choices:<id>` |
 | brand_proposals (decided) | keep/veto | `brand_proposals:<id>` |

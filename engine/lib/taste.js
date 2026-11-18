@@ -56,6 +56,9 @@ const slug = k => String(k ?? '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '
 
 // The ledger's name for the thing a taste kind judges (the kind itself when not listed).
 const SUBJECT = { hook: 'hook_cell', store_text: 'store_cell', radar_save: 'radar_item', brand_proposal: 'proposal' };
+// Generation of a taste row on its subject: ids are reused after a withdraw (no AUTOINCREMENT), so the dedupe key carries
+// the number of undos already recorded in the brand (not per subject: a reused id can land on another subject).
+const gen = () => ledger.countSafe({ kind: 'decide', action: 'undo' });
 const subjectOf = r => ({ type: SUBJECT[r.kind] || r.kind, id: r.ref_id ?? `taste_reasons:${r.id}` });
 
 export function record({ kind, refId = null, verdict = 'no', reason = '', userId = null, what = '' } = {}) {
@@ -67,9 +70,10 @@ export function record({ kind, refId = null, verdict = 'no', reason = '', userId
     B(), k, refId === null || refId === undefined || refId === '' ? null : Number(refId), verdict, line(what, WHAT_MAX), why, userId,
     why ? new Date().toISOString() : null).lastInsertRowid);
   const w = line(what, WHAT_MAX), subject = subjectOf({ kind: k, ref_id: refId === null || refId === undefined || refId === '' ? null : Number(refId), id });
+  const key = `taste_reasons:${id}:${gen()}`;
   ledger.record({ userId }, verdict === 'edit'
-    ? { kind: 'change', action: 'edit', subject, dedupeKey: `taste_reasons:${id}`, payload: { what: w, changes: [{ field: 'text', before: null, after: w }], taste_kind: k, ...(why && { reason: why }) } }
-    : { kind: 'decide', action: verdict === 'yes' ? 'keep' : 'veto', subject, dedupeKey: `taste_reasons:${id}`, payload: { what: w, taste_kind: k, ...(why && { reason: why }) } });
+    ? { kind: 'change', action: 'edit', subject, dedupeKey: key, payload: { what: w, changes: [{ field: 'text', before: null, after: w }], taste_kind: k, ...(why && { reason: why }) } }
+    : { kind: 'decide', action: verdict === 'yes' ? 'keep' : 'veto', subject, dedupeKey: key, payload: { what: w, taste_kind: k, ...(why && { reason: why }) } });
   return id;
 }
 
@@ -82,7 +86,7 @@ export function explain(id, reason, { userId = null } = {}) {
   if (!r || !why || r.reason) return false;
   if (r.user_id !== null && userId !== r.user_id) return false;
   const saved = run(`UPDATE taste_reasons SET reason = ?, reason_at = ? WHERE id = ? AND brand_id = ? AND reason = ''`, why, new Date().toISOString(), r.id, B()).changes > 0;
-  if (saved) ledger.record({ userId }, { kind: 'decide', action: 'why', subject: subjectOf(r), parent: `taste_reasons:${r.id}`, dedupeKey: `taste_reasons:${r.id}:why:1`, payload: { reason: why } });
+  if (saved) { const s = subjectOf(r), key = `taste_reasons:${r.id}:${gen()}`; ledger.record({ userId }, { kind: 'decide', action: 'why', subject: s, parent: key, dedupeKey: `${key}:why:1`, payload: { reason: why } }); }
   return saved;
 }
 
@@ -90,7 +94,7 @@ export function explain(id, reason, { userId = null } = {}) {
 export function withdraw(kind, refId) {
   const r = one(`SELECT * FROM taste_reasons WHERE brand_id = ? AND kind = ? AND ref_id = ? AND verdict = 'no' ORDER BY id DESC LIMIT 1`, B(), slug(kind), Number(refId));
   const gone = r ? run('DELETE FROM taste_reasons WHERE id = ? AND brand_id = ?', r.id, B()).changes > 0 : false;
-  if (gone) ledger.record({}, { kind: 'decide', action: 'undo', subject: subjectOf(r), parent: `taste_reasons:${r.id}`, dedupeKey: `taste_reasons:${r.id}:undo`, payload: { undid: 'veto' } });
+  if (gone) { const s = subjectOf(r), key = `taste_reasons:${r.id}:${gen()}`; ledger.record({}, { kind: 'decide', action: 'undo', subject: s, parent: key, dedupeKey: `${key}:undo`, payload: { undid: 'veto' } }); }
   return gone;
 }
 

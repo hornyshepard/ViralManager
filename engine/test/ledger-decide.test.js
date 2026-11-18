@@ -20,9 +20,6 @@ const proposals = await import('../lib/proposals.js');
 const precedents = await import('../lib/precedents.js');
 
 const rows = () => db.prepare('SELECT * FROM learning_events ORDER BY id').all();
-// taste_reasons has no AUTOINCREMENT: withdrawing the newest row frees its id, and the next row's ledger dedupe key
-// (taste_reasons:<id>) then collides with the withdrawn one. A kept row after each withdraw keeps ids apart here.
-const bump = () => taste.record({ kind: 'spacer', verdict: 'yes', what: 's' });
 const brief = r => r.map(x => `${x.kind}/${x.action}`);
 
 test('a taste veto, its why, and its withdraw make three linked events', () => {
@@ -38,7 +35,6 @@ test('a taste veto, its why, and its withdraw make three linked events', () => {
   assert.equal(JSON.parse(r[1].payload).reason, 'off brand');
   assert.equal(JSON.parse(r[2].payload).undid, 'veto');
   assert.equal(r[0].subject_id, r[2].subject_id);
-  bump();
 });
 
 const cells = [{ segment: 0, format: 0, hear: 'Okay so', read: 'x' }];
@@ -56,7 +52,6 @@ test('choosing a hook cell keeps it; choosing again records undo', () => {
   const b2 = rows().length;
   hooks.choose(mid, 'A1', 'veto', 1); hooks.choose(mid, 'A1', 'veto', 1);
   assert.deepEqual(brief(rows().slice(b2)), ['decide/veto', 'decide/undo']);
-  bump();
 });
 
 test('store page choose', () => {
@@ -68,7 +63,6 @@ test('store page choose', () => {
   const r = rows().slice(before);
   assert.deepEqual(brief(r), ['decide/keep', 'decide/undo', 'decide/veto', 'decide/undo']);
   assert.equal(r[0].subject_type, 'store_cell'); assert.equal(r[1].parent_id, r[0].id); assert.equal(r[3].parent_id, r[2].id);
-  bump();
 });
 
 test('using a proposal records keep; dismissing records veto once', () => {
@@ -104,4 +98,24 @@ test('a failing ledger never breaks the user action', () => {
     assert.ok(Number.isInteger(id) && id > 0);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM learning_events WHERE subject_id = '99'").get().n, 0);
   } finally { console.warn = w; }
+});
+
+test('a reused taste id still records: record, withdraw, record again', () => {
+  const before = rows().length;
+  const a = taste.record({ kind: 'radar_save', refId: 71, what: 'A' });
+  taste.withdraw('radar_save', 71);
+  const b = taste.record({ kind: 'radar_save', refId: 71, what: 'A' });
+  assert.equal(a, b, 'the id is reused');
+  taste.explain(b, 'again no', { userId: null });
+  const r = rows().slice(before);
+  assert.deepEqual(brief(r), ['decide/veto', 'decide/undo', 'decide/veto', 'decide/why']);
+  assert.equal(Number(r[2].dedupe_key.split(':')[2]), Number(r[0].dedupe_key.split(':')[2]) + 1, 'the second veto is a later generation');
+  assert.equal(r[3].parent_id, r[2].id); assert.equal(r[1].parent_id, r[0].id);
+});
+
+test('a failing ledger count never breaks hooks.choose', () => {
+  const mid = Number(run('INSERT INTO hook_matrices (brand_id, brief, status, result) VALUES (?, ?, ?, ?)', B(), 'c', 'done', JSON.stringify({ cells })).lastInsertRowid);
+  ledger._failNextCount();
+  assert.equal(hooks.choose(mid, 'A1', 'keep', 1), true);
+  assert.equal(ledger.countSafe({ kind: 'decide' }) > 0, true);
 });
