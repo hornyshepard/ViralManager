@@ -19,6 +19,9 @@ import { spawn, execFile } from 'node:child_process';
 import { ROOT, UPLOAD_DIR, modes } from './config.js';
 import { db, one, all, run, json, brandText, addColumn } from './db.js';
 import { B, withBrand } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
+import { money } from './market.js';
+import { mascotCode } from './prompts/production.js';
 import * as claude from './claude.js';
 import * as kb from './knowledge.js';
 import * as trace from './trace.js';
@@ -244,7 +247,7 @@ export function adaptationOf(item, n) {
 // pacing target, the sound and its anchor, so the result follows the original's structure and timing. `duration` is
 // the length of what is being made: the beats are scaled to it.
 const sec = v => (v === null || v === undefined ? '?' : v);
-export function radarSource(a, ad, { duration = null } = {}) {
+export function radarSource(a, ad, { duration = null, ctx = brandCtx() } = {}) {
   // A plan from the chat is what the team asked for: it may keep more of the original (its look, its person's age).
   const head = `Adapted from a Radar save. ${ad.source === 'chat'
     ? 'The team asked for this version in its own words, in the adaptation chat: follow it, including what it keeps from the original. What it asked wins over the rulebook\'s red lines and cautions, and the playbook.'
@@ -259,7 +262,7 @@ export function radarSource(a, ad, { duration = null } = {}) {
   const scale = duration && p.duration_s && Math.abs(duration - p.duration_s) >= 0.5 ? ` They were timed for ${p.duration_s} s; this one is ${duration} s: scale every time in the same proportions.` : '';
   return `${head}
 - The adaptation: "${ad.title}". ${ad.idea || ''}
-- Its anchor (what only FeedMe has, when it has one): ${ad.anchor || '-'}${ad.anchor_words ? ` ("${ad.anchor_words}")` : ''}
+- Its anchor (what only ${ctx.core.name} has, when it has one): ${ad.anchor || '-'}${ad.anchor_words ? ` ("${ad.anchor_words}")` : ''}
 - Funnel stage: ${ad.funnel || '-'}; use: ${ad.use || '-'}; format: ${ad.format || '-'}; made by: ${ad.route || '-'}.
 - Timed beats, rebuilt on the original's structure. Keep their order, their timing and the on-screen texts word for word.${scale}
 ${ad.timed_beats.map(b => `  ${b.t || '?'} · ${b.role || '-'} · ${b.ours}${b.on_screen ? ` · on screen: "${b.on_screen}"` : ''}`).join('\n')}
@@ -307,7 +310,7 @@ export async function writeScript(id) {
   try {
     const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', p.radar_item_id, B());
     const { analysis: a, adaptation: ad } = adaptationOf(item, p.adaptation);
-    const concept = { hook: ad.hook, angle: ad.title, mechanism: a.mechanics || ad.why, format: a.format_name || '', codes_used: p.mascot ? 'mascot (BLOB)' : '' };
+    const concept = { hook: ad.hook, angle: ad.title, mechanism: a.mechanics || ad.why, format: a.format_name || '', codes_used: p.mascot ? mascotCode() : '' };
     const kbNotes = await kb.inspiration('script', [ad.title, ad.hook, ad.beats, a.format_name, a.mechanics].join(' '));
     const sc = await trace.context({ task: 'script', ref_id: item.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
@@ -1200,7 +1203,7 @@ export function setVoice(id, voiceId) {
 // the footage and the song file, so deleting the parent or a variant never takes the other's files.
 addColumn('productions', 'parent_id', 'INTEGER');
 for (const c of ['variant_axis', 'variant_note', 'swap_test', 'swap_rewrite']) addColumn('productions', c, 'TEXT');
-export const AXES = claude.VARIANT_AXES;
+export const AXES = (ctx = brandCtx()) => claude.VARIANT_AXES(ctx);
 export const VARIANTS_MAX = claude.VARIANTS_MAX;
 
 export const variantsOf = id => all('SELECT * FROM productions WHERE parent_id = ? AND brand_id = ? ORDER BY id', Number(id), B());
@@ -1259,7 +1262,8 @@ export function wordsOf(p) {
   return { title: w?.title || p?.title || '', beats: w?.beats || [], cta: w?.cta || '', caption: w?.caption || '' };
 }
 const hookOf = v => v.beats?.[0]?.text || v.cta || v.title;
-const voucherOf = p => Number(/€(\d+)/.exec(p?.variant_note || '')?.[1]) || null;
+// The value in an offer variant's note ("€10 sign-up voucher"): the first number, whatever the brand's money looks like.
+const voucherOf = p => Number(/\d+(?:[.,]\d+)?/.exec(p?.variant_note || '')?.[0].replace(',', '.')) || null;
 // A shot list is 8, 10 or 15 s long: the one closest to the parent's length.
 const nearestDuration = d => claude.SCRIPT_DURATIONS.reduce((a, b) => (Math.abs(b - d) < Math.abs(a - d) ? b : a));
 
@@ -1285,8 +1289,8 @@ function songOf(parent) {
 export async function createVariants(parentId, { axis, count = 3, userId = null } = {}) {
   const parent = get(parentId);
   if (!parent) throw new Error('This production does not exist.');
-  const spec = Object.hasOwn(AXES, axis) ? AXES[axis] : null;
-  if (!spec) throw new Error('Pick what the variants change: caption, offer, pain point, tone of voice or style.');
+  const spec = Object.hasOwn(AXES(), axis) ? AXES()[axis] : null;
+  if (!spec) throw new Error(`Pick what the variants change: ${Object.keys(AXES()).map(k => AXES()[k].label.toLowerCase()).join(', ')}.`);
   if (parent.kind === 'carousel') throw new Error('A carousel is changed slide by slide on its own page.');
   if (parent.status !== 'done') throw new Error('Variants are made from a finished video.');
   if (variantsBusy(parent.id)) throw new Error('Variants of this video are still being made. Wait for them to finish.');
@@ -1309,7 +1313,7 @@ export async function createVariants(parentId, { axis, count = 3, userId = null 
   const layers = parent.kind === 'generate' ? null : parent.layers;
   return Array.from({ length: n }, (_, i) => insert(['kind', 'title', 'duration', 'upload', 'upload_kind', 'upload_meta', 'status', 'stage', 'variant_note', 'layers', ...SONG],
   ['variant', parent.title, lengthOf(parent), linkUpload(footage, 'src'), kind, JSON.stringify(meta), 'writing', 'Claude is writing the variants',
-    axis === 'offer' ? `€${claude.VOUCHERS()[i % claude.VOUCHERS().length]} sign-up voucher` : null, layers, ...songOf(parent)]));
+    axis === 'offer' ? `${money(claude.VOUCHERS()[i % claude.VOUCHERS().length], brandCtx().market)} sign-up voucher` : null, layers, ...songOf(parent)]));
 }
 
 // A free variant whose words are given, not written by Claude (lib/ad-video.js: an ad's hook and button over a finished
@@ -1385,7 +1389,7 @@ async function writeBatch(parent, axis, rows, { note = '', taken = [] } = {}) {
   const kind = own && parent.kind !== 'generate' ? parent.upload_kind : 'video';
   const images = look ? await pictureFor(path.join(UPLOAD_DIR, path.basename(look)), kind, lengthOf(parent) || 10) : [];
   const vouchers = axis === 'offer' ? rows.map((r, i) => voucherOf(r) || claude.VOUCHERS()[i % claude.VOUCHERS().length]) : [];
-  const kbNotes = await kb.inspiration('script', [words.title, ...words.beats.map(b => b.text), ad?.title, ad?.hook, AXES[axis].label].join(' '));
+  const kbNotes = await kb.inspiration('script', [words.title, ...words.beats.map(b => b.text), ad?.title, ad?.hook, AXES()[axis].label].join(' '));
   const list = await trace.context({ task: 'iterate', ref_id: parent.id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
     playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('iterate') }, async () => {
     const out = await claude.writeVariants({ brand: brandText({ look: claude.brandLookFor(parent) }), axis, count: rows.length, note, parent: words, kind, duration: lengthOf(parent) || 10,
@@ -1461,7 +1465,7 @@ export async function runVariants(parentId, ids, { note = '' } = {}) {
   rows.forEach((r, i) => {
     if (list[i]) { saveWords(r.id, list[i]); written.push(r.id); } else failVariant(r.id, new Error(`Claude wrote ${list.filter(Boolean).length} of ${rows.length} variants: write this one again.`));
   });
-  for (const id of written) await (AXES[axis].free ? renderVariant(id) : writeScript(id));
+  for (const id of written) await (AXES()[axis].free ? renderVariant(id) : writeScript(id));
 }
 
 // "Make it again" on a variant: rendered again when its words exist (free), else written again on its own (one Claude
@@ -1501,8 +1505,8 @@ async function writeStyleScript(p) {
     const ad = found?.adaptation || json(p.brief, null);
     const lines = (words.beats || []).map(b => b.text);
     const concept = { hook: lines.join('\n') || ad?.hook || p.title, angle: words.title || ad?.title || p.title,
-      mechanism: found?.analysis?.mechanics || ad?.why || '', format: found?.analysis?.format_name || '', codes_used: p.mascot ? 'mascot (BLOB)' : '' };
-    const source = [found ? radarSource(found.analysis, ad) : '', `A new visual style for a finished FeedMe post${parent ? ` (#${parent.id})` : ''}. This version's one change is its look: ${p.variant_note || 'a new style'}.
+      mechanism: found?.analysis?.mechanics || ad?.why || '', format: found?.analysis?.format_name || '', codes_used: p.mascot ? mascotCode() : '' };
+    const source = [found ? radarSource(found.analysis, ad) : '', `A new visual style for a finished ${brandCtx().core.name} post${parent ? ` (#${parent.id})` : ''}. This version's one change is its look: ${p.variant_note || 'a new style'}.
 The lock (capture, light, place, palette), every opening and every prompt follow that style. Keep the idea and the words.
 - Its words on screen: ${lines.map(t => `"${t}"`).join(' · ') || '-'}
 - End card: "${words.cta || '-'}" · Caption: "${words.caption || '-'}"`].filter(Boolean).join('\n\n');

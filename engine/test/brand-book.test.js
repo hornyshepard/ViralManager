@@ -42,8 +42,8 @@ test('the kit: colours, typefaces, the face as the monogram, the name and where 
   // Prompts never offer BLOB or the logo by default (Dumitru, 5 Oct 2026).
   assert.doesNotMatch(claude.ANCHOR_SPEC(), /such as the name play or the mascot/);
   assert.match(claude.ANCHOR_SPEC(), /BLOB, the mascot, and the logo only when the team asked for them/);
-  assert.match(claude.VARIANT_AXES.style.brief, /BLOB, the mascot, only when the team's note asks for it/);
-  assert.doesNotMatch(claude.VARIANT_AXES.style.brief, /BLOB as a doodle/);
+  assert.match(claude.VARIANT_AXES().style.brief, /BLOB, the mascot, only when the team's note asks for it/);
+  assert.doesNotMatch(claude.VARIANT_AXES().style.brief, /BLOB as a doodle/);
   assert.match(claude.BRAND_CODES()[0], /feed me plz, thanks/);
   assert.equal(book.CHAPTERS.length, 12);
   assert.ok(book.CHAPTERS.every(c => c.title && /^\d/.test(c.pages) && c.text.length > 100));

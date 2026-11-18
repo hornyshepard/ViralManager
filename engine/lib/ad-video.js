@@ -14,6 +14,9 @@
 // "Download" end card, its 4:5 and 1:1, and a static draft from a still of it (lib/statics.js). All free.
 import { one, run, json, brandText, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
+import { money } from './market.js';
+import { mascotCode } from './prompts/production.js';
 import { modes } from './config.js';
 import * as claude from './claude.js';
 import * as kb from './knowledge.js';
@@ -56,19 +59,21 @@ function briefOf(ad, setId, n, mascot) {
 // What the shot list writer learns about the ad. The winning ads it is based on bring their pattern and mechanism only:
 // never their words, footage, people, music or brand.
 const mechanismOf = w => w.mechanism || (w.categories || []).map(c => PATTERN_NOTES[c]).filter(Boolean).join(' ') || '-';
-export function adSource(ad, { examples = [], unit = null } = {}) {
+export function adSource(ad, { examples = [], unit = null, ctx = brandCtx() } = {}) {
+  const name = ctx.core.name;
+  const vouchers = claude.VOUCHERS(ctx).length > 0;
   const a = unit?.analysis || {};
   const based = (ad.based_on || []).map(id => examples.find(w => w.id === id)).filter(Boolean);
   const formats = claude.AD_FORMATS.filter(f => (ad.creative?.formats || claude.AD_FORMATS.map(x => x.ratio)).includes(f.ratio));
-  return `Made from a paid ad suggestion for a FeedMe content unit, not from one of its adaptations. The ad's words are the team's: put its hook on screen word for word, and claim nothing more than they do.
-- Funnel stage: ${ad.funnel} (${ad.funnel === 'BOFU' ? 'they know FeedMe: give them the reason to sign up now' : 'they know the problem: show FeedMe\'s answer'}). Objective: ${ad.objective || '-'}. Angle: ${ad.angle || '-'}.
+  return `Made from a paid ad suggestion for a ${name} content unit, not from one of its adaptations. The ad's words are the team's: put its hook on screen word for word, and claim nothing more than they do.
+- Funnel stage: ${ad.funnel} (${ad.funnel === 'BOFU' ? `they know ${name}: give them the reason to sign up now` : `they know the problem: show ${name}'s answer`}). Objective: ${ad.objective || '-'}. Angle: ${ad.angle || '-'}.
 - ${ad.objection ? `The objection it answers: ${ad.objection}` : ad.pain ? `The pain it answers: ${ad.pain}` : 'It answers no named objection or pain.'}
 - Hook, the first words on screen: "${ad.hook}"
 - Primary text, next to the video in the feed, not on screen: "${ad.primary_text || '-'}"
-- Headline: "${ad.headline || '-'}" · Button: "${ad.cta_button || DEFAULT_CTA}"${ad.voucher ? ` · Voucher: €${ad.voucher} at sign-up, named only as this value` : ' · No voucher: name no money'}
+- Headline: "${ad.headline || '-'}" · Button: "${ad.cta_button || DEFAULT_CTA}"${ad.voucher && vouchers ? ` · Voucher: ${money(ad.voucher, ctx.market)} at sign-up, named only as this value` : vouchers ? ' · No voucher: name no money' : ' · Name no money'}
 - The end card leads to the button: "${ad.cta_button || DEFAULT_CTA}".
 - The brief for the creative: ${ad.creative?.brief || '-'}
-- Its anchor (what only FeedMe has, when it has one): ${ad.anchor || '-'}${ad.anchor_words ? ` ("${ad.anchor_words}")` : ''}
+- Its anchor (what only ${name} has, when it has one): ${ad.anchor || '-'}${ad.anchor_words ? ` ("${ad.anchor_words}")` : ''}
 - The winning ads it is based on, for their mechanism only (never their words, footage, people, music or brand):
 ${based.length ? based.map(w => `  ${[w.channel, w.format, (w.categories || []).join(', ')].filter(Boolean).join(' · ') || 'an ad'}: ${mechanismOf(w)}`).join('\n') : '  none'}${based.length && ad.why_based ? `\n  Why these: ${ad.why_based}` : ''}
 - Formats: ${formats.map(f => `${f.ratio} (${f.placements})`).join(', ')}. It is made in 9:16; the 4:5 and the 1:1 are cut from it with the whole frame on a blurred fill, so keep the words big, in the middle third, out of the top 14% and the bottom 35%.
@@ -104,7 +109,7 @@ export async function writeScript(id) {
     const { set, data, ad } = adAt(p.ad_set_id, p.ad_n);
     const u = ads.unit(set.radar_item_id);
     const concept = { hook: ad.hook, angle: ad.angle, mechanism: ad.objection || ad.pain || u?.analysis?.mechanics || '', format: `${ad.funnel} video ad, 9:16`,
-      codes_used: p.mascot ? 'mascot (BLOB)' : '' };
+      codes_used: p.mascot ? mascotCode() : '' };
     const kbNotes = await kb.inspiration('script', [ad.hook, ad.primary_text, ad.headline, ad.creative?.brief, ad.angle].join(' '));
     const sc = await trace.context({ task: 'script', ref_id: set.radar_item_id, arm: 'full', kb_offered: kbNotes.map(x => x.id),
       playbook_version: playbook.version(), playbook_notes: playbook.idsForTask('script') }, async () => {
