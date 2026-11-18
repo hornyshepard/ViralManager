@@ -202,3 +202,96 @@ test('a failed rebuild is rolled back: the table keeps its rows and its old key'
   assert.ok(mig.pending(old).includes('key of board_angles'), 'still to do on the next start');
   old.close();
 });
+
+// importKit mode 'fields': new kit fields reach rows stored before they existed, set values stay.
+const { importKit } = await import('../lib/brand-kit-write.js');
+const { BRAND1_KIT } = await import('../scripts/brand1-kit.js');
+const { run: importRun } = await import('../scripts/brand1-import.js');
+function kitDb() {
+  const c = new DatabaseSync(':memory:');
+  c.exec('PRAGMA foreign_keys = ON; CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
+  mig.createAccountTables(c);
+  c.prepare(`INSERT INTO brands (id, slug, name, timezone) VALUES (2, 'other', 'Other', 'UTC')`).run();
+  return c;
+}
+const rowsOf = (c, id) => c.prepare(`SELECT key, value FROM brand_settings WHERE brand_id = ? ORDER BY key`).all(id).map(x => ({ ...x }));
+// A PR2a-shaped identity row: no site, no mascot.draw, a custom end card.
+function oldIdentity() {
+  const { site, ...rest } = BRAND1_KIT.identity;
+  const { draw, ...mascot } = rest.mascot;
+  return { ...rest, mascot, end_card: 'Custom' };
+}
+const putRow = (c, id, g, v) => c.prepare('INSERT INTO brand_settings (brand_id, key, value) VALUES (?, ?, ?)').run(id, `kit:${g}`, JSON.stringify(v));
+
+test('fields mode adds new keys and keeps set values', () => {
+  const c = kitDb();
+  putRow(c, 1, 'identity', oldIdentity());
+  const r = importKit(c, 1, BRAND1_KIT, { mode: 'fields' });
+  const row = JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:identity'`).get().value);
+  assert.equal(row.site, 'feedmeplzthanks.com');
+  assert.equal(row.end_card, 'Custom');
+  assert.equal(row.mascot.draw, BRAND1_KIT.identity.mascot.draw);
+  assert.ok(r.filled.includes('identity.site'));
+  assert.ok(r.filled.includes('identity.mascot.draw'));
+  assert.ok(!r.filled.includes('identity.end_card'));
+});
+
+test('fields mode creates missing groups', () => {
+  const c = kitDb();
+  putRow(c, 1, 'identity', oldIdentity());
+  const r = importKit(c, 1, BRAND1_KIT, { mode: 'fields' });
+  assert.ok(r.written.includes('look'));
+  assert.ok(r.filled.includes('look'));
+  assert.deepEqual(JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:look'`).get().value).colours.length, 11);
+});
+
+test('fields mode keeps a non-empty stored list whole and a stored false or 0', () => {
+  const c = kitDb();
+  importKit(c, 1, BRAND1_KIT, { mode: 'replace' });
+  const look = JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:look'`).get().value);
+  look.colours = [look.colours[0]];
+  c.prepare(`UPDATE brand_settings SET value = ? WHERE brand_id = 1 AND key = 'kit:look'`).run(JSON.stringify(look));
+  const r = importKit(c, 1, BRAND1_KIT, { mode: 'fields' });
+  assert.deepEqual(r.written, []);
+  assert.equal(JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:look'`).get().value).colours.length, 1);
+});
+
+test('fields mode is idempotent and writes nothing the second time', () => {
+  const c = kitDb();
+  putRow(c, 1, 'identity', oldIdentity());
+  importKit(c, 1, BRAND1_KIT, { mode: 'fields' });
+  const before = rowsOf(c, 1);
+  const r = importKit(c, 1, BRAND1_KIT, { mode: 'fields' });
+  assert.deepEqual(r.filled, []);
+  assert.deepEqual(r.written, []);
+  assert.deepEqual(rowsOf(c, 1), before);   // brand_settings has no updated_at: the stored text is the whole row
+});
+
+test('fields mode never touches another brand', () => {
+  const c = kitDb();
+  putRow(c, 2, 'identity', oldIdentity());
+  const before = rowsOf(c, 2);
+  importKit(c, 1, BRAND1_KIT, { mode: 'fields' });
+  assert.deepEqual(rowsOf(c, 2), before);
+});
+
+test('fields mode dry run writes nothing, through importKit and the script', () => {
+  const c = kitDb();
+  putRow(c, 1, 'identity', oldIdentity());
+  const before = rowsOf(c, 1);
+  const r = importKit(c, 1, BRAND1_KIT, { mode: 'fields', dryRun: true });
+  assert.ok(r.filled.includes('identity.site'));
+  assert.deepEqual(rowsOf(c, 1), before);
+  const f = path.join(dir, 'fields-dry.db');
+  const d = new DatabaseSync(f);
+  d.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)'); mig.createAccountTables(d); putRow(d, 1, 'identity', oldIdentity()); d.close();
+  const s = importRun(f, { mode: 'fields', dryRun: true });
+  assert.ok(s.filled.includes('identity.site'));
+  const e = new DatabaseSync(f);
+  assert.equal(JSON.parse(e.prepare(`SELECT value FROM brand_settings WHERE key = 'kit:identity'`).get().value).site, undefined);
+  e.close();
+});
+
+test('importKit refuses an unknown mode', () => {
+  assert.throws(() => importKit(kitDb(), 1, BRAND1_KIT, { mode: 'fieldz' }), /unknown mode/);
+});

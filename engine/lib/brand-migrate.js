@@ -317,8 +317,8 @@ export function migrateBrands(db, { backupDir, log = (...a) => console.log('[bra
     const ok = db.prepare('PRAGMA integrity_check').all().map(x => Object.values(x)[0]);
     if (ok.join() !== 'ok') throw new Error(`brands: integrity check failed after the migration: ${ok.slice(0, 5).join('; ')}`);
   }
-  // Brand 1's kit (scripts/brand1-kit.js): the groups it has no row for yet; a group a person edited is never overwritten.
-  if (tableExists(db, 'brand_settings') && db.prepare('SELECT 1 FROM brands WHERE id = ?').get(B1)) importKit(db, B1, BRAND1_KIT, { mode: 'missing' });
+  // Brand 1's kit (scripts/brand1-kit.js): absent groups are created and empty fields of stored groups are filled; a value a person set is never overwritten.
+  if (tableExists(db, 'brand_settings') && db.prepare('SELECT 1 FROM brands WHERE id = ?').get(B1)) importKit(db, B1, BRAND1_KIT, { mode: 'fields' });
   const copied = copySettings(db);
   if (copied.brand || copied.person) log(`settings copied: ${copied.brand} brand key${copied.brand === 1 ? '' : 's'}, ${copied.person} person key${copied.person === 1 ? '' : 's'}`);
   const c = check(db);
