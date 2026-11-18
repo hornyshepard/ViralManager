@@ -271,3 +271,44 @@ test('the Branded look is painted and set in the brand\'s own kit', async () => 
   assert.match(levels.native, /Nothing in it points to a brand/);
   assert.throws(() => levels.light, /kit:look: colours\.impulse/);
 });
+
+test('book.json for brand 1 is unchanged', async () => {
+  const server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=2&password=test-password-only' });
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    const j = await (await fetch(`${base}/brand/book.json`, { headers: { cookie } })).json();
+    assert.deepEqual(j, JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'brand1-book.json'), 'utf8')));
+  } finally { server.close(); }
+});
+
+test('the logo: Vetto\'s own file, else the brand\'s app icon, else none', async () => {
+  const { logoUrl } = await import('../lib/html.js');
+  assert.equal(logoUrl(brandCtx()), '/static/feedme/app-icon.png');
+  await withTestBrand(() => assert.equal(logoUrl(brandCtx()), '', 'a brand with no logo has no <img>, not the brand 1 icon'));
+  assert.equal(logoUrl({ look: {} }), '');
+});
+
+test('book page for a brand without a book', () => withTestBrand(async () => {
+  const { one, run } = db;
+  const tb = one(`SELECT id FROM brands WHERE slug = 'testbrand'`).id;
+  const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Tess', 'editor', 'tok-tess-book', CURRENT_TIMESTAMP)`).lastInsertRowid);
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, 'editor', 'm-tess-book')`, uid, tb);
+  const server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    const res = await fetch(`${base}/b/testbrand/brand/book`, { headers: { cookie } });
+    const body = await res.text();
+    assert.equal(res.status, 200);
+    assert.match(body, /no brand book yet/);
+    assert.deepEqual(findForbidden(body), []);
+    const j = await (await fetch(`${base}/b/testbrand/brand/book.json`, { headers: { cookie } })).json();
+    assert.deepEqual([j.face, j.mascot], [null, null]);
+    assert.deepEqual(findForbidden(JSON.stringify(j)), []);
+  } finally { server.close(); }
+}));

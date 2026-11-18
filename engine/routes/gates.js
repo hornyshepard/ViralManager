@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { config } from '../lib/config.js';
 import { one, all, run, tx, token, json, snapshotBrand } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
-import { html, raw, page, pageHead, flash, statusLabel, LOGO, localTime, tabs, gateTabs, copyField } from '../lib/html.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
+import { html, raw, page, pageHead, flash, statusLabel, logoUrl, localTime, tabs, gateTabs, copyField } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { limit } from '../lib/ratelimit.js';
 import * as skilltests from '../lib/skilltests.js';
@@ -274,7 +275,7 @@ gates.get('/p/:token', (req, res) => {
                     AND c.id NOT IN (SELECT concept_id FROM gate_votes WHERE brand_id = c.brand_id AND gate = 2 AND panel_member_id = ?)`, B(), m.id).n + test.left;
   res.send(page(req, 'FeedMe panel', html`
     <section class="panel">
-      <img src="${LOGO}" alt="" class="mascot">
+      ${logoUrl(brandCtx()) ? html`<img src="${logoUrl(brandCtx())}" alt="" class="mascot">` : ''}
       <p class="muted">Hi, ${m.first_name}. ${c || item ? `${left} left.` : ''}</p>
       ${c ? html`${mediaOf(shown, `/p/${m.token}/concepts/${c.id}/media`)}
         <article class="swipe-card" data-swipe>

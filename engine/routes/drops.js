@@ -4,7 +4,8 @@ import path from 'node:path';
 import { UPLOAD_DIR, config } from '../lib/config.js';
 import { one, all, run, token, addColumn } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
-import { html, page, flash, options, LOGO, pageHead, tabs, STAGE_TABS, notFound, copyField } from '../lib/html.js';
+import { brandCtx, getBrandContext } from '../lib/brand-kit-store.js';
+import { html, page, flash, options, logoUrl, pageHead, tabs, STAGE_TABS, notFound, copyField } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { upload } from './sprints.js';
 import { limit } from '../lib/ratelimit.js';
@@ -16,6 +17,7 @@ addColumn('drops', 'logo', 'INTEGER NOT NULL DEFAULT 0');
 const PRODUCTS = dropsLib.PRODUCTS;
 
 drops.get('/drops', requireUser, (req, res) => {
+  const NAME = brandCtx().core.name;
   // A drop comes from a sprint's concept, or from a campaign's merch slot (lib/drops.js).
   const list = all(`SELECT d.*, c.hook, g.name AS campaign, (SELECT COUNT(*) FROM reservations r WHERE r.drop_id = d.id AND r.brand_id = d.brand_id) AS n FROM drops d
                     LEFT JOIN concepts c ON c.id = d.concept_id AND c.brand_id = d.brand_id LEFT JOIN campaigns g ON g.id = d.campaign_id AND g.brand_id = d.brand_id
@@ -27,7 +29,7 @@ drops.get('/drops', requireUser, (req, res) => {
     ${list.map(d => {
       const byUtm = all(`SELECT COALESCE(utm, 'direct') AS utm, COUNT(*) n FROM reservations WHERE drop_id = ? AND brand_id = ? GROUP BY utm`, d.id, B());
       return html`<section class="card"><div class="card-head"><h2>${d.product}: "${d.headline}"</h2><span class="pill ${d.status === 'live' ? 'warn' : 'muted'}">${d.status}</span></div>
-        ${d.campaign_id ? html`<p class="small">From the campaign <a href="/campaigns/${d.campaign_id}">${d.campaign || `#${d.campaign_id}`}</a>${d.unlock_code ? ` · unlocked with the code ${d.unlock_code} from the FeedMe app` : ''}</p>` : ''}
+        ${d.campaign_id ? html`<p class="small">From the campaign <a href="/campaigns/${d.campaign_id}">${d.campaign || `#${d.campaign_id}`}</a>${d.unlock_code ? ` · unlocked with the code ${d.unlock_code} from the ${NAME} app` : ''}</p>` : ''}
         <p><b>${d.n}</b> reservations · ${byUtm.map(u => `${u.utm}: ${u.n}`).join(' · ')}</p>
         <p class="small">Public link: ${copyField(html`<input class="copy" readonly value="${config.baseUrl}/d/${d.slug}">`)}</p>
         <p class="small muted">For an ad, append <code>?utm=v&lt;variant id&gt;</code>; reservations then count as results in the Lab.</p>
@@ -39,6 +41,7 @@ drops.get('/drops', requireUser, (req, res) => {
 drops.get('/drops/new', requireUser, requireAdmin, (req, res) => {
   const c = one('SELECT * FROM concepts WHERE id = ? AND brand_id = ?', Number(req.query.concept), B());
   if (!c) return res.status(404).send('Concept not found');
+  const ctx = brandCtx();
   res.send(page(req, 'New drop', html`
     <section class="card"><h1>New drop</h1>
       <form method="post" action="/drops" enctype="multipart/form-data" class="stack">
@@ -48,7 +51,7 @@ drops.get('/drops/new', requireUser, requireAdmin, (req, res) => {
         <label>The line on the product <input name="headline" required maxlength="140" value="${c.hook}"></label>
         <label>Sizes (comma-separated) <input name="sizes" value="S,M,L,XL"></label>
         <label>Mockup (image, optional) <input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
-        <label class="check"><input type="checkbox" name="logo" value="1"> <span>Show the FeedMe logo (the face) at the top of the page</span></label>
+        ${logoUrl(ctx) ? html`<label class="check"><input type="checkbox" name="logo" value="1"> <span>Show the ${ctx.core.name} logo (the face) at the top of the page</span></label>` : ''}
         <button class="primary">Publish the reservation page</button>
       </form></section>`));
 });
@@ -78,19 +81,20 @@ drops.get('/d/:slug', (req, res) => {
   const utm = String(req.query.utm || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40);
   const done = req.query.ok;
   const wrong = req.query.code === 'wrong';
+  const ctx = getBrandContext(d.brand_id), NAME = ctx.core.name, LOGO = logoUrl(ctx);
   res.send(page(req, d.headline, html`
     <section class="drop">
-      ${d.logo ? html`<img src="${LOGO}" alt="FeedMe" class="mascot">` : ''}
+      ${d.logo && LOGO ? html`<img src="${LOGO}" alt="${NAME}" class="mascot">` : ''}
       ${d.image ? html`<img src="/d/${d.slug}/image" alt="${d.product}" class="mock">` : html`<div class="mock placeholder"><span>${d.headline}</span></div>`}
-      <h1>FeedMe ${d.product}: "${d.headline}"</h1>
+      <h1>${NAME} ${d.product}: "${d.headline}"</h1>
       ${d.status !== 'live' ? html`<p>This drop is closed.</p>`
       : done ? html`<p class="ok-text">Reserved. We'll email you before the party with the pick-up details.</p>`
       : html`<p>We only print it if enough of you want it. Reserve it now and pick it up at the party. You pay nothing now.</p>
-        ${d.unlock_code ? html`<p><b>Unlocked with a code from the FeedMe app.</b> Open the app to find it.</p>` : ''}
-        ${wrong ? html`<p class="bad-text" role="alert">That code does not match. Find it in the FeedMe app.</p>` : ''}
+        ${d.unlock_code ? html`<p><b>Unlocked with a code from the ${NAME} app.</b> Open the app to find it.</p>` : ''}
+        ${wrong ? html`<p class="bad-text" role="alert">That code does not match. Find it in the ${NAME} app.</p>` : ''}
         <form method="post" action="/d/${d.slug}" class="stack">
           <input type="hidden" name="utm" value="${utm}">
-          ${d.unlock_code ? html`<label>Code from the FeedMe app <input name="code" required maxlength="24" autocomplete="off" autocapitalize="characters"></label>` : ''}
+          ${d.unlock_code ? html`<label>Code from the ${NAME} app <input name="code" required maxlength="24" autocomplete="off" autocapitalize="characters"></label>` : ''}
           <label>Email <input name="email" type="email" required maxlength="120"></label>
           <label>Size <select name="size">${options(d.sizes.split(','))}</select></label>
           <label class="hp">Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label>

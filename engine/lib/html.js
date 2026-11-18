@@ -10,11 +10,13 @@ import * as taste from './taste.js';
 import { pageSpace, pageRoute, pageType, TYPES, TAB_OF, CUSTOMIZABLE } from './space-pages.js';
 import { status as vettoStatus } from './status.js';
 import { brandChoices, NOT_BRAND_SOURCE } from './brand-request.js';
+import { faceOf } from './brandbook.js';
 
-// The logo on the panel and drop pages: FeedMe's face as the app icon (public/feedme/app-icon.png; it is the logo, not
-// BLOB), unless a file is dropped in public/brand/ (logo.svg or logo.png). A drop page shows it only when ticked.
-export const LOGO = ['logo.svg', 'logo.png'].map(f => path.join(ROOT, 'public', 'brand', f)).filter(f => fs.existsSync(f))
-  .map(f => `/static/brand/${path.basename(f)}`)[0] || '/static/feedme/app-icon.png';
+// The logo on the panel and drop pages: Vetto's own mark when a file is dropped in public/brand/ (logo.svg or logo.png),
+// else the brand's app icon from its kit (look.logo), else none (no <img>). A drop page shows it only when ticked.
+const VETTO_LOGO = ['logo.svg', 'logo.png'].map(f => path.join(ROOT, 'public', 'brand', f)).filter(f => fs.existsSync(f))
+  .map(f => `/static/brand/${path.basename(f)}`)[0] || '';
+export const logoUrl = ctx => VETTO_LOGO || faceOf(ctx)?.appIcon || '';
 
 // Vetto marks, exported from Figma as outlined paths (fill = currentColor), inlined so they take the text colour.
 const brandSvg = f => { try { return fs.readFileSync(path.join(ROOT, 'public', 'brand', f), 'utf8').replace(/<svg /, '<svg aria-hidden="true" focusable="false" '); } catch { return ''; } };
@@ -139,16 +141,16 @@ const TILES = {
   '/brand': 1, '/characters': 12,
 };
 // Each space's preview: its question on top, then its pages (the same as its tabs).
-const PREVIEWS = chars => ({
-  core: [['/brand', 'Brain', 'FeedMe’s voice, people and precedents.'],
+const PREVIEWS = (chars, name) => ({
+  core: [['/brand', 'Brain', `${name}’s voice, people and precedents.`],
     ['/characters', 'Characters', chars.length ? `Our AI people: ${chars.map(c => c.name).join(' and ')}.` : 'Our AI people.']],
   lens: [['/radar', 'Saves', 'What the team saved from TikTok and Instagram.'], ['/radar/patterns', 'Patterns', 'Our saves, grouped by what they do.'],
-    ['/radar/tensions', 'Feelings', 'The lived problems that keep coming back.'], ['/radar/brands', 'Accounts', 'Brands and creators: how they win, what FeedMe can remake.'],
+    ['/radar/tensions', 'Feelings', 'The lived problems that keep coming back.'], ['/radar/brands', 'Accounts', `Brands and creators: how they win, what ${name} can remake.`],
     ['/library', 'Ads library', 'Winning ads to learn from, by pattern.']],
   studio: [['/ideas', 'Ideas', 'Every save and what we made from it.'], ['/batches', 'Batches', 'Every video by its stage, or by its day of the week.'],
     ['/productions', 'Productions', 'The videos and statics, with what they cost.'], ['/to-post', 'To post', 'Ready pieces, in posting order.']],
   signal: [['/to-post/posted', 'Posted', 'The last 7 days and their numbers.'], ['/to-post/tonight', 'Numbers', 'Tonight’s numbers, in one go, at 21:00.'],
-    ['/downloads', 'Downloads', 'FeedMe’s downloads, one number a day.']],
+    ['/downloads', 'Downloads', `${name}’s downloads, one number a day.`]],
   stage: [['/campaigns', 'Campaigns', 'A post that worked, grown into several channels.'], ['/drops', 'Drops', 'Merch reservations for the winners.']],
   atlas: [['/to-post/accounts', 'Accounts', 'The accounts the pieces are posted on.'], ['/connect', 'TikTok', 'The TikTok link and what it may do.']],
 });
@@ -156,7 +158,7 @@ const PREVIEWS = chars => ({
 export function tabDoors(space) {
   let chars = [];
   try { chars = characters.list(); } catch { chars = []; }
-  const rows = PREVIEWS(chars)[space] || [];
+  const rows = PREVIEWS(chars, currentBrand()?.name || 'The brand')[space] || [];
   return html`<nav class="r16-doors" aria-label="${SPACE_NAMES[space]}: its tabs">${rows.map(([href, label, sub]) => html`<a class="r16-door" href="${href}"><b>${label}</b><span>${sub}</span></a>`)}</nav>`;
 }
 export const tileOf = href => `tile-${String(TILES[href] || 1).padStart(2, '0')}`;
@@ -165,7 +167,7 @@ function previews(path, v) {
   try { chars = characters.list(); } catch { chars = []; }
   // a tile's picture is a custom property: the CSS gives it to the panel only once the panel is about to open (.seen)
   const art = href => raw(` style="--art:url(/static/brand/art/tiles/${tileOf(href)}.webp?v=${v})"`);
-  return html`<div class="dd" id="dd">${Object.entries(PREVIEWS(chars)).map(([id, rows]) => html`<div class="dd-panel p-media" id="p-${id}" data-panel="${id}" aria-label="${PLACES.find(p => p[0] === id)[2]}: its pages">
+  return html`<div class="dd" id="dd">${Object.entries(PREVIEWS(chars, currentBrand()?.name || 'The brand')).map(([id, rows]) => html`<div class="dd-panel p-media" id="p-${id}" data-panel="${id}" aria-label="${PLACES.find(p => p[0] === id)[2]}: its pages">
     <div class="d-list">${rows.map(([href, label, sub], i) => html`<a class="d-item${i === 0 ? ' is-active' : ''}" href="${href}" data-img="${i}"${path === href ? raw(' aria-current="page"') : ''}><b>${label}</b><small>${sub}</small></a>`)}</div>
     <div class="d-media" data-glow aria-hidden="true">${rows.map(([href], i) => html`<i class="${i === 0 ? 'is-active' : ''}" data-img="${i}" data-art="${tileOf(href)}"${art(href)}></i>`)}</div></div>`)}</div>`;
 }
@@ -502,7 +504,7 @@ export function page(req, title, body, { refresh = 0, bare = false, auth = false
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#f3f3f3">
 ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscript><meta http-equiv="refresh" content="${Number(refresh)}"></noscript>`) : ''}
-<title>${title} · ${bare && !auth ? 'FeedMe' : 'Vetto'}</title>
+<title>${title} · ${bare && !auth ? currentBrand()?.name || 'Vetto' : 'Vetto'}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Koh+Santepheap:wght@300;400&display=swap">

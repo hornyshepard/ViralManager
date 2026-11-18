@@ -82,7 +82,10 @@ export function nameOf(ctx = brandCtx()) {
 export const sourceOf = (ctx = brandCtx()) => ctx?.book?.source || '';
 export const chaptersOf = (ctx = brandCtx()) => ctx?.book?.chapters || [];
 
-const label = name => name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+export const label = name => name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+// Whether the brand has a brand book at all: a source, chapters or a page reference.
+export const hasBook = (ctx = brandCtx()) => Boolean(ctx?.book?.source || ctx?.book?.chapters?.length || Object.values(ctx?.book?.pages || {}).some(Boolean));
+
 // The facts a job may ask for, in a few lines: colours, typefaces, the logo, the name and where the mascot lives. A line
 // the kit has nothing for is left out; a page reference only when the book gives one.
 export function kitText(ctx = brandCtx()) {
@@ -95,7 +98,6 @@ export function kitText(ctx = brandCtx()) {
     cited = true;
     return out;
   };
-  const hasBook = Boolean(book.source || book.chapters?.length || Object.values(pages).some(Boolean));
   const lines = [];
 
   const colours = ctx?.look?.colours || [];
@@ -131,7 +133,7 @@ export function kitText(ctx = brandCtx()) {
 
   const mascot = ctx?.identity?.mascot || {};
   if (mascot.name) {
-    const who = mascot.in_book ? `${mascot.name} is the brand's mascot, from the brand book` : `${hasBook ? 'the brand book has none. ' : ''}${mascot.name} is the team's mascot`;
+    const who = mascot.in_book ? `${mascot.name} is the brand's mascot, from the brand book` : `${hasBook(ctx) ? 'the brand book has none. ' : ''}${mascot.name} is the team's mascot`;
     lines.push(`- The mascot: ${who}${logo ? `, separate from the ${noun}` : ''}${mascot.sheet ? ` (reference sheet production/hypit/assets/${mascot.sheet})` : ''}.`);
   }
 

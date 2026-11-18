@@ -544,38 +544,48 @@ brand.get('/brand/method/:id', requireUser, (req, res, next) => {
 // ---------------------------------------------------------------- the brand book (knowledge, not rules)
 const fontUrl = f => `/static/fonts/${f.name}`;
 // The kit's palette as [name, label, what it is for]: "tagRed" is labelled "Tag red".
-const swatchesOf = colours => colours.map(c => [c.name, c.name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, x => x.toUpperCase()).replace(/ ([A-Z])/g, (_, x) => ` ${x.toLowerCase()}`),
-  c.note || (c.role === 'accent' ? 'accent' : `the ${c.role}`)]);
+const capital = x => x.replace(/^./, c => c.toUpperCase());
+const swatchesOf = colours => colours.map(c => [c.name, capital(book.label(c.name)), c.note || (c.role === 'accent' ? 'accent' : `the ${c.role}`)]);
 const paletteOf = ctx => Object.fromEntries(book.lookOf(ctx).colours.map(c => [c.name, c.hex]));
+const refOf = (ctx, key) => ctx.book?.pages?.[key] ? `Brand book p. ${ctx.book.pages[key]}. ` : '';
 
 brand.get('/brand/book', requireUser, (req, res) => {
   const ctx = brandCtx();
-  const FONTS = book.fontsOf(ctx), FACE = book.faceOf(ctx) || {}, NAME = book.nameOf(ctx), COLOURS = paletteOf(ctx), MASCOT = ctx.identity.mascot;
+  const NAME = book.nameOf(ctx);
+  if (!book.hasBook(ctx)) {
+    return res.send(page(req, 'Brand book', html`
+      ${pageHead({ back: ['/brand', 'Brand brain'], title: 'Brand book', lead: `${ctx.core.name} has no brand book yet.` })}
+      <div class="empty"><p><b>No brand book yet.</b></p><p>When the kit gets one (colours, typefaces, the logo, the name), it shows here.</p></div>`));
+  }
+  const FONTS = book.fontsOf(ctx), FACE = book.faceOf(ctx), LOGO = book.lookOf(ctx).logo, COLOURS = paletteOf(ctx), MASCOT = ctx.identity.mascot;
   const SWATCHES = swatchesOf(book.lookOf(ctx).colours);
+  const noun = LOGO?.noun || 'logo', groundOf = book.lookOf(ctx).colours.find(c => c.role === 'ground'), ground = groundOf?.hex || book.NEUTRAL_LOOK.colours[0].hex;
+  const ext = FACE && path.extname(FACE.file).slice(1);
+  const iconAlt = LOGO?.alt && (LOGO.alt.endsWith(noun) ? `${LOGO.alt.slice(0, -noun.length)}app icon` : `${LOGO.alt} (app icon)`);
   res.send(page(req, 'Brand book', html`
-    ${pageHead({ back: ['/brand', 'Brand brain'], title: 'Brand book', lead: 'FeedMe\'s own book: colours, typefaces, the face. Knowledge, not a precedent: a job takes only what it needs.' })}
-    <style>@font-face{font-family:'Lilita One';src:url('${fontUrl(FONTS.display)}') format('truetype');font-weight:400}
-@font-face{font-family:'Onest';src:url('${fontUrl(FONTS.reading)}') format('truetype');font-weight:100 900}
+    ${pageHead({ back: ['/brand', 'Brand brain'], title: 'Brand book', lead: `${ctx.core.name}'s own book: colours, typefaces, the ${noun}. Knowledge, not a precedent: a job takes only what it needs.` })}
+    <style>@font-face{font-family:'${FONTS.display.family}';src:url('${fontUrl(FONTS.display)}') format('truetype');font-weight:400}
+@font-face{font-family:'${FONTS.reading.family}';src:url('${fontUrl(FONTS.reading)}') format('truetype');font-weight:100 900}
 .kit-swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:var(--s3)}
 .kit-swatches figure{margin:0}.kit-swatches i{display:block;height:64px;border-radius:12px;border:1px solid rgba(0,0,0,.08)}
 .kit-swatches figcaption{font-size:var(--fs-sm);margin-top:6px;line-height:1.35}
-.kit-type b{display:block;font-family:'Lilita One',sans-serif;font-weight:400;font-size:44px;line-height:1}
-.kit-type p{font-family:'Onest',sans-serif;font-weight:500;font-size:20px;margin:8px 0 0}
+.kit-type b{display:block;font-family:'${FONTS.display.family}',sans-serif;font-weight:400;font-size:44px;line-height:1}
+.kit-type p{font-family:'${FONTS.reading.family}',sans-serif;font-weight:500;font-size:20px;margin:8px 0 0}
 .kit-face{display:flex;gap:var(--s5);align-items:center;flex-wrap:wrap}
-.kit-face span{display:grid;place-items:center;background:${COLOURS.cream};border-radius:16px;padding:18px 22px}
+.kit-face span{display:grid;place-items:center;background:${ground};border-radius:16px;padding:18px 22px}
 .kit-face .icon{width:88px;height:88px;padding:0 16px;border-radius:22px}.kit-face img{display:block;width:100%;max-width:120px}</style>
     <div class="stack">
-      <section class="card"><h2>Colours</h2><p class="muted small">Brand book p. 8-9. A colour does not stand for a cuisine or a craving.</p>
+      <section class="card"><h2>Colours</h2><p class="muted small">${refOf(ctx, 'colours')}A colour does not stand for a cuisine or a craving.</p>
         <div class="kit-swatches">${SWATCHES.map(([k, label, role]) => html`<figure><i style="background:${COLOURS[k]}"></i><figcaption><b>${label}</b> ${COLOURS[k]}<br><span class="muted">${role}</span></figcaption></figure>`)}</div></section>
-      <section class="card kit-type"><h2>Typefaces</h2><p class="muted small" style="font-family:inherit;font-size:var(--fs-sm)">Brand book p. 10-11. Both are in the platform (public/fonts, SIL Open Font License).</p>
+      <section class="card kit-type"><h2>Typefaces</h2><p class="muted small" style="font-family:inherit;font-size:var(--fs-sm)">${refOf(ctx, 'typefaces')}Both are in the platform (public/fonts, SIL Open Font License).</p>
         <div class="grid2"><div><b>Big appetite.</b><p>${FONTS.display.family}: headlines, the name, totals.</p></div>
-          <div><b style="font-family:'Onest',sans-serif;font-weight:700;font-size:30px">Small talk.</b><p>${FONTS.reading.family}: text, prices, labels.</p></div></div></section>
-      <section class="card"><h2>The face</h2><p class="muted small">Brand book p. 5. The brand's mark and monogram: the free-standing face signs, and as the app icon it sits on a cream square. Use the file; never redraw or generate it.</p>
-        <div class="kit-face"><span><img src="${FACE.url}" alt="The Feed Me face"></span><span class="icon"><img src="${FACE.url}" alt="The Feed Me app icon"></span>
-          <a class="button" href="${FACE.url}" download="feedme-face.svg">Download the SVG</a></div></section>
-      <section class="card"><h2>The name and the mascot</h2>
-        <p>${NAME.everyday} every day; <b>${NAME.full}</b> in full; ${NAME.site}. The tagline: "${NAME.tagline}"</p>
-        <p class="muted">The brand book has no mascot. ${MASCOT.name} is the team's own, separate from the face. The face and ${MASCOT.name} are always optional: each goes into a piece only when a person asks for it or ticks it.</p></section>
+          <div><b style="font-family:'${FONTS.reading.family}',sans-serif;font-weight:700;font-size:30px">Small talk.</b><p>${FONTS.reading.family}: text, prices, labels.</p></div></div></section>
+      ${FACE ? html`<section class="card"><h2>The ${noun}</h2><p class="muted small">${refOf(ctx, 'face')}The brand's mark and monogram: the free-standing ${noun} signs${FACE.appIcon ? `, and as the app icon it sits on a ${groundOf ? `${book.label(groundOf.name)} ` : ''}square` : ''}. Use the file; never redraw or generate it.</p>
+        <div class="kit-face"><span><img src="${FACE.url}" alt="${LOGO.alt}"></span>${FACE.appIcon ? html`<span class="icon"><img src="${FACE.url}" alt="${iconAlt}"></span>` : ''}
+          <a class="button" href="${FACE.url}" download="${ctx.core.slug}-${noun}.${ext}">Download the ${ext.toUpperCase()}</a></div></section>` : ''}
+      <section class="card"><h2>The name${MASCOT.name ? ' and the mascot' : ''}</h2>
+        <p>${NAME.everyday} every day; <b>${NAME.full}</b> in full${NAME.site ? html`; ${NAME.site}` : ''}.${NAME.tagline ? html` The tagline: "${NAME.tagline}"` : ''}</p>
+        ${MASCOT.name ? html`<p class="muted">${MASCOT.in_book ? html`${MASCOT.name} is the brand's mascot, from the brand book` : html`The brand book has no mascot. ${MASCOT.name} is the team's own`}${FACE ? html`, separate from the ${noun}. The ${noun} and ${MASCOT.name} are always optional: each goes` : html`. ${MASCOT.name} is always optional: it goes`} into a piece only when a person asks for it or ticks it.</p>` : ''}</section>
       <section class="card"><h2>What the book says</h2><p class="muted small">${book.sourceOf(ctx)}. Reference for people, by chapter.</p>
         ${book.chaptersOf(ctx).map(c => html`<details><summary><b>${c.title}</b> <span class="muted small">p. ${c.pages}</span></summary><p>${c.text}</p></details>`)}
         <p class="small muted">For other tools: <a href="/brand/book.json">/brand/book.json</a></p></section>
@@ -584,11 +594,11 @@ brand.get('/brand/book', requireUser, (req, res) => {
 
 brand.get('/brand/book.json', requireUser, (req, res) => {
   const ctx = brandCtx();
-  const FONTS = book.fontsOf(ctx), FACE = book.faceOf(ctx) || {}, MASCOT = ctx.identity.mascot;
+  const FONTS = book.fontsOf(ctx), FACE = book.faceOf(ctx), MASCOT = ctx.identity.mascot;
   res.json({ source: book.sourceOf(ctx), use: 'Knowledge, not rules: take what a job needs (colours, fonts, the face, the name).',
     colours: paletteOf(ctx), fonts: Object.fromEntries(Object.entries(FONTS).map(([k, f]) => [k, { family: f.family, url: fontUrl(f) }])),
-    face: { url: FACE.url, app_icon: FACE.appIcon, ink: FACE.ink, tongue: FACE.tongue, rule: 'optional: only when a person asks for it or ticks it' }, name: book.nameOf(ctx),
-    mascot: { name: MASCOT.name, in_brand_book: MASCOT.in_book, separate_from_face: true, rule: 'optional: only when a person asks for it or ticks it' }, chapters: book.chaptersOf(ctx) });
+    face: FACE ? { url: FACE.url, app_icon: FACE.appIcon, ink: FACE.ink, tongue: FACE.tongue, rule: 'optional: only when a person asks for it or ticks it' } : null, name: book.nameOf(ctx),
+    mascot: MASCOT.name ? { name: MASCOT.name, in_brand_book: MASCOT.in_book, separate_from_face: true, rule: 'optional: only when a person asks for it or ticks it' } : null, chapters: book.chaptersOf(ctx) });
 });
 
 // The precedents as data, for other tools (and agents): the brand brain's entries and what the pieces show, each with
