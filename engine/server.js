@@ -48,6 +48,7 @@ import * as kb from './lib/knowledge.js';
 import * as scheduler from './lib/scheduler.js';
 import * as jobs from './lib/jobs.js';
 import * as health from './lib/health.js';
+import './lib/ledger.js';
 
 // A file linked as /static/x.css?v=<version> is kept by the browser for a year, with no check at all. That is safe only if
 // the version changes with the file. html.js builds it from the newest asset's mtime. units.css and library.* use the
