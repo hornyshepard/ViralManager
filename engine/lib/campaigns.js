@@ -60,8 +60,9 @@ export const SLOTS = [
     what: 'A series of organic posts on our TikTok and Instagram accounts that keeps the winner\'s format: remixes of its Radar save, or the team\'s own footage.' },
   { key: 'statics', label: 'Banners and statics', sub: 'Static ads and banners', kb: 'banners_ooh', look: true,
     what: 'Static ads and banners Vetto draws (9:16, 4:5, 1:1) from a still of the winner and the campaign line.' },
-  { key: 'merch', label: 'Merch', sub: 'A drop, unlocked by a code from the FeedMe app', kb: 'merch', look: true,
-    what: 'A merch drop: a public reservation page whose product carries the campaign line, unlocked by a code shown in the FeedMe app. No money is taken; the reservations say whether to print.' },
+  // sub and what are built when read: the app is the active brand's.
+  { key: 'merch', label: 'Merch', get sub() { return `A drop, unlocked by a code from the ${brandCtx().core.name} app`; }, kb: 'merch', look: true,
+    get what() { return `A merch drop: a public reservation page whose product carries the campaign line, unlocked by a code shown in the ${brandCtx().core.name} app. No money is taken; the reservations say whether to print.`; } },
 ];
 export const slotOf = key => SLOTS.find(s => s.key === key) || null;
 

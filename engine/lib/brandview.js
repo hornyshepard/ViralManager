@@ -2,21 +2,25 @@
 // the entries' names, text and examples in the database stay word for word, so the prompts do not change.
 // - GROUPS: 8 groups with plain names instead of one list of 31 entries; one group on screen.
 // - place(): the group and the plain name an entry shows under ("ICP: who we talk to" reads "Audience").
-// - splitSource(): "(Source: FeedMe Brand deck.)" leaves the text and becomes one "From: Brand deck" note under an "i".
+// - splitSource(): "(Source: <Brand> Brand deck.)" leaves the text and becomes one "From: Brand deck" note under an "i".
 // - people(): the Audience entry's persons ("Jane, 19, student. Channel: … Goal: …") as small cards.
 // - example(): a No example's reason "(Any app could post it…)" becomes a short label, the same words as the swap test.
 // - shows(): "What our pieces show", one line per thing with the figure first.
 // - Tests: the content method's proposed experiments (lib/methodtests.js), their own group after the brand's own groups.
 // Nothing here writes: a new word for an entry (a summary) only ever arrives as a suggestion a person uses.
 
+import { brandCtx } from './brand-kit-store.js';
+import { mascotOf } from './shots.js';
+
+// A lede is read when asked for: it names the active brand and its mascot (none: no mascot in the line).
 export const GROUPS = [
   { id: 'shows', name: 'What our pieces show' },
-  { id: 'are', name: 'Who we are', lede: 'What FeedMe is, and who it would be as a person.' },
+  { id: 'are', name: 'Who we are', get lede() { return `What ${brandCtx().core.name} is, and who it would be as a person.`; } },
   { id: 'who', name: 'Who we talk to', lede: 'The people a piece speaks to, what they like, and the moments it talks about.' },
   { id: 'sound', name: 'How we sound', lede: 'How our words read on screen and in captions.' },
-  { id: 'look', name: 'How we look', lede: 'BLOB, recurring formats, colours, fonts and the end clip.' },
+  { id: 'look', name: 'How we look', get lede() { const m = mascotOf(); return `${m ? `${m.name}, r` : 'R'}ecurring formats, colours, fonts and the end clip.`; } },
   { id: 'stop', name: 'Where we stop', lede: 'What we check before a piece goes out.' },
-  { id: 'offer', name: 'What we offer', lede: 'What only FeedMe does, what people believe, and our deals.' },
+  { id: 'offer', name: 'What we offer', get lede() { return `What only ${brandCtx().core.name} does, what people believe, and our deals.`; } },
   { id: 'grow', name: 'How we grow', lede: 'How pieces turn into views, follows and sign-ups.' },
   { id: 'tests', name: 'Tests', lede: 'Small tests from the content method, where its sources disagree. None runs without a yes.' },
   { id: 'more', name: 'More', lede: 'Entries that fit no group yet.' },
@@ -27,7 +31,7 @@ export const groupOf = id => GROUPS.find(g => g.id === id) || null;
 // [the section's name, its group, its plain name, (by its text) a plainer name]. The order is the order on the page.
 // A row whose text no longer fits its plainer name keeps the plain one (or its own section name).
 const PLACES = [
-  [/^positioning$/i, 'are', 'What FeedMe is'],
+  [/^positioning$/i, 'are', () => `What ${brandCtx().core.name} is`],
   [/^big idea$/i, 'are', 'Big idea'],
   [/^personality\b/i, 'are', 'Personality'],
   [/^trait\b/i, 'are', null, [[/\bfun\b/i, 'Fun, not serious'], [/\bfriendly\b/i, 'Friendly, not corporate'], [/\bbold\b/i, 'Bold, not traditional']]],
@@ -39,14 +43,14 @@ const PLACES = [
   [/^humou?r$/i, 'sound', 'Humour'],
   [/^code: name play$/i, 'sound', 'Name play'],
   [/^code: slogan$/i, 'sound', 'Slogan'],
-  [/^code: mascot$/i, 'look', 'BLOB'],
+  [/^code: mascot$/i, 'look', () => mascotOf()?.name],
   [/^code: recurring format/i, 'look', 'Recurring format'],
   [/^code: colou?rs?$/i, 'look', 'Colours'],
   [/^code: (typefaces?|fonts?)$/i, 'look', 'Fonts'],
   [/^red line$/i, 'stop', 'Red line'],
   [/^caution$/i, 'stop', 'Careful with', [[/footage|audio/i, "Other creators' footage"], [/AI-generated person|real customer/i, 'AI people as customers'], [/AI label/i, "TikTok's AI label"]]],
   [/^final test$/i, 'stop', 'Group chat test'],
-  [/^offer: what only/i, 'offer', 'Only FeedMe'],
+  [/^offer: what only/i, 'offer', () => `Only ${brandCtx().core.name}`],
   [/^offer: proof$/i, 'offer', 'Proof'],
   [/^offer: objections$/i, 'offer', 'Objections'],
   [/^offer: deals/i, 'offer', 'Deals'],
@@ -72,18 +76,19 @@ export function place(section, text = '') {
   if (i < 0) return { group: 'more', name: ownName(s), rank: PLACES.length };
   const [, group, name, byText] = PLACES[i];
   const better = byText?.find(([re]) => re.test(String(text ?? '')))?.[1];
-  return { group, name: better || name || ownName(s), rank: i };
+  return { group, name: better || (typeof name === 'function' ? name() : name) || ownName(s), rank: i };
 }
 
 // ---------------------------------------------------------------- the text, read
 export const words = s => String(s ?? '').trim().split(/\s+/).filter(Boolean).length;
 const SOURCE = /\s*\(Source:\s*([^()]*?)\.?\)/g;
-// "(Source: FeedMe Brand deck.) (Source: Funnel Matrix deck.)" → from: ['Brand deck', 'Funnel Matrix deck'], and the
+// "(Source: <Brand> Brand deck.) (Source: Funnel Matrix deck.)" → from: ['Brand deck', 'Funnel Matrix deck'], and the
 // text without them. Other notes in brackets ("(Confirmed, 4 Oct 2026.)") are facts and stay in the text.
 export function splitSource(text) {
   const from = [];
+  const own = new RegExp(`^${brandCtx().core.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+`, 'i');
   const body = String(text ?? '').replace(/\r\n/g, '\n').replace(SOURCE, (m, s) => {
-    for (const x of s.split(/;\s*/)) { const v = x.trim().replace(/^FeedMe\s+/i, ''); if (v && !from.includes(v)) from.push(v); }
+    for (const x of s.split(/;\s*/)) { const v = x.trim().replace(own, ''); if (v && !from.includes(v)) from.push(v); }
     return '';
   }).replace(/[ \t]+\n/g, '\n').replace(/[ \t]{2,}/g, ' ').trim();
   return { body, from };
