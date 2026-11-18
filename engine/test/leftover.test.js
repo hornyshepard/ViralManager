@@ -17,7 +17,7 @@ const SLICES = new Set(['PR2b', 'PR3', 'PR4', 'PR5', 'demo', 'import-data', 'per
 
 function* walk(rel) {
   const abs = path.join(ROOT, rel);
-  if (!fs.existsSync(abs)) return;
+  if (!fs.existsSync(abs)) throw new Error(`leftover check: ${rel} does not exist; update ROOTS`);
   for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
     const r = `${rel}/${e.name}`;
     if (e.isDirectory()) { if (e.name !== 'node_modules') yield* walk(r); }
