@@ -5,6 +5,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { db, one, all, run, json } from './db.js';
 import { currentBrand } from './brand-context.js';
+import { record as ledgerRecord } from './ledger.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS generations (
   id INTEGER PRIMARY KEY, task TEXT NOT NULL, arm TEXT, sprint_id INTEGER, ref_id INTEGER, test_id INTEGER,
@@ -45,6 +46,12 @@ export function record({ task, model, usage = {}, ms = null, attempts = 1, stop_
   cost(model, usage), ms, attempts, images, JSON.stringify(c.kb_offered || []), c.playbook_version || null,
   JSON.stringify(c.playbook_notes || []), prompt, response).lastInsertRowid);
   c.ids?.push(id);
+  // The learning ledger gets the cost, never the prompt or the answer. A machine call with no brand has no ledger.
+  if (currentBrand()) {
+    ledgerRecord({ vetto: true }, { kind: 'cost', action: 'generation', subject: { type: 'generation', id }, dedupeKey: `generations:${id}`,
+      payload: { task: task || c.task || 'other', ref_id: c.ref_id ?? null, model, usd: cost(model, usage), usage: { input: usage.input_tokens ?? null, output: usage.output_tokens ?? null }, ms, stop_reason, generation_id: id },
+      provenance: { model, generation_ids: [id] } });
+  }
   return id;
 }
 
