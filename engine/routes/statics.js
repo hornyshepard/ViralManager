@@ -199,7 +199,7 @@ adFormats.post('/statics', requireUser, uploadPictures.single('picture'), async 
 
 // The words and choices of the form, and its new pictures. `notes` gets what happened.
 async function saveForm(id, req, notes) {
-  statics.save(id, req.body);
+  statics.save(id, req.body, req.user.id);
   for (const f of req.files || []) {
     const slot = /^picture_(\w+)$/.exec(f.fieldname)?.[1];
     if (!slot || !Object.hasOwn(statics.SLOTS, slot)) { fs.rmSync(f.path, { force: true }); continue; }

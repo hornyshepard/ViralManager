@@ -14,6 +14,7 @@ import { one, run, json, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import { bin } from './videopack.js';
 import * as production from './production.js';
+import * as ledger from './ledger.js';
 import { DEFAULT_LOOK, isLook, look as lookNamed, pieceLook, fontFaceCss, paintCss, boxCss, emojiHtml, hasEmoji, EMOJI_CSS } from './text-looks.js';
 
 addColumn('productions', 'slides', 'TEXT');
@@ -53,9 +54,11 @@ export function create({ radarItemId = null, adaptation = null, count = null, ti
   const slides = Array.from({ length: n }, (_, i) => ({ ...blank(), text: String(beats[i]?.on_screen || '').trim().slice(0, 300) }));
   const name = String(title || '').trim().slice(0, 120) || found?.adaptation.title
     || (json(item?.analysis, null)?.format_name ? `${json(item.analysis).format_name}, FeedMe version` : 'Carousel');
-  return Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, slides, frame, status, created_by)
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, slides, frame, status, created_by)
     VALUES (?, 'carousel', ?, ?, ?, ?, ?, '3:4', 'draft', ?)`, B(), item?.id ?? null, found ? Number(adaptation) : null, name,
   found ? JSON.stringify(found.adaptation) : null, JSON.stringify(slides), userId).lastInsertRowid);
+  if (found) production.recordPick('carousel', id, { shown: found.analysis.adaptations, chosen: Number(adaptation), what: x => x?.title || x?.hook, userId, extra: { radar_item: item.id } });
+  return id;
 }
 
 // ---------------------------------------------------------------- pictures
@@ -155,8 +158,9 @@ export function setGenerated(id, key, pic) {
 // ---------------------------------------------------------------- words and order
 const clean = (v, max) => String(v ?? '').replace(/\r\n/g, '\n').trim().slice(0, max);
 // The whole form: each slide's words, credit, AI tick, fit and place, the frame and the title.
-export function save(id, body = {}) {
+export function save(id, body = {}, userId = null) {
   const p = own(id);
+  const was = slidesOf(p);
   const slides = slidesOf(p).map((s, i) => ({ ...s,
     text: clean(body[`text_${i}`] ?? s.text, 300), credit: clean(body[`credit_${i}`] ?? s.credit, 200),
     ai: s.generated ? true : body[`text_${i}`] === undefined ? s.ai : body[`ai_${i}`] === '1',
@@ -164,50 +168,68 @@ export function save(id, body = {}) {
     place: Object.hasOwn(PLACES, body[`place_${i}`]) ? body[`place_${i}`] : s.place,
     look: body[`look_${i}`] === undefined ? s.look : isLook(body[`look_${i}`]) ? body[`look_${i}`] : undefined }));
   const frame = FRAMES[body.frame] ? body.frame : frameOf(p);
-  run('UPDATE productions SET slides = ?, frame = ?, title = ? WHERE id = ? AND brand_id = ?', JSON.stringify(slides), frame, clean(body.title, 120) || p.title, p.id, B());
+  const title = clean(body.title, 120) || p.title;
+  run('UPDATE productions SET slides = ?, frame = ?, title = ? WHERE id = ? AND brand_id = ?', JSON.stringify(slides), frame, title, p.id, B());
   edited(p.id);
+  const changes = [];
+  slides.forEach((s, i) => { for (const f of SLIDE_FIELDS) if ((was[i][f] ?? null) !== (s[f] ?? null)) changes.push({ field: `slides[${i}].${f}`, before: was[i][f] ?? null, after: s[f] ?? null }); });
+  if (frameOf(p) !== frame) changes.push({ field: 'frame', before: frameOf(p), after: frame });
+  if (p.title !== title) changes.push({ field: 'title', before: p.title ?? null, after: title });
+  if (changes.length) ledger.record({ userId }, { kind: 'change', action: 'edit', subject: { type: 'carousel', id: p.id }, payload: { changes } });
 }
+const SLIDE_FIELDS = ['text', 'credit', 'ai', 'fit', 'place', 'look'];
 
 // One slide's text look (lib/look-choice.js); nothing goes back to the carousel's own look.
-export function setSlideLook(id, n, look = null) {
+export function setSlideLook(id, n, look = null, userId = null) {
   const p = own(id);
   const slides = slidesOf(p);
   if (!slides[n]) throw new Error('This slide does not exist.');
+  const was = slides[n].look ?? null;
   if (isLook(look)) slides[n].look = look; else delete slides[n].look;
   saveSlides(p.id, slides);
   edited(p.id);
+  if (was !== (slides[n].look ?? null)) ledger.record({ userId }, { kind: 'change', action: 'edit', subject: { type: 'carousel', id: p.id }, payload: { changes: [{ field: `slides[${n}].look`, before: was, after: slides[n].look ?? null }] } });
 }
 // Whether every slide has its picture, so the slides can be drawn now.
 export const drawable = p => p?.kind === 'carousel' && p.status !== 'running' && ready() && slidesOf(p).every(s => s.file && fs.existsSync(path.join(UPLOAD_DIR, s.file)));
 
-export function move(id, n, dir) {
+// The ledger's order of slides: each slide's position before the change, in its new place ('new' for an added one).
+export function move(id, n, dir, userId = null) {
   const p = own(id);
   const slides = slidesOf(p);
   const to = n + (dir === 'up' ? -1 : 1);
   if (!slides[n] || !slides[to]) return;
+  const order = slides.map((_, i) => i);
   [slides[n], slides[to]] = [slides[to], slides[n]];
   saveSlides(p.id, slides);
   edited(p.id);
+  const after = [...order];
+  [after[n], after[to]] = [after[to], after[n]];
+  ledger.record({ userId }, { kind: 'change', action: 'reorder', subject: { type: 'carousel', id: p.id }, payload: { before: order, after } });
 }
 
-export function remove(id, n) {
+export function remove(id, n, userId = null) {
   const p = own(id);
   const slides = slidesOf(p);
   if (!slides[n]) return;
   if (slides.length === 1) throw new Error('A carousel keeps at least one slide.');
   dropFile(slides[n].file);
+  const before = slides.map((_, i) => i), text = slides[n].text || '';
   slides.splice(n, 1);
   saveSlides(p.id, slides);
   edited(p.id);
+  ledger.record({ userId }, { kind: 'change', action: 'remove', subject: { type: 'carousel', id: p.id }, payload: { before, after: before.filter(i => i !== n), removed_text: String(text).slice(0, 300) } });
 }
 
-export function addSlide(id) {
+export function addSlide(id, userId = null) {
   const p = own(id);
   const slides = slidesOf(p);
   if (slides.length >= SLIDES_MAX) throw new Error(`A photo post takes ${SLIDES_MAX} pictures at most.`);
+  const before = slides.map((_, i) => i);
   slides.push(blank());
   saveSlides(p.id, slides);
   edited(p.id);
+  ledger.record({ userId }, { kind: 'change', action: 'add', subject: { type: 'carousel', id: p.id }, payload: { before, after: [...before, 'new'] } });
 }
 
 // ---------------------------------------------------------------- drawing

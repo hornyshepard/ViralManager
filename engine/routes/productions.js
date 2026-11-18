@@ -13,6 +13,7 @@ import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs, castChip, 
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { SCRIPT_DURATIONS, BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';
+import * as ledger from '../lib/ledger.js';
 import * as endClip from '../lib/end-clip.js';
 import * as shotlist from '../lib/shots.js';
 import { framePrompt, shotPrompt } from '../lib/hypit-source.js';
@@ -746,6 +747,9 @@ productions.post('/productions/:id/iterate', requireUser, async (req, res) => {
   try {
     const axis = String(req.body.axis || '');
     const ids = await production.createVariants(id, { axis, count: Number(req.body.count) || 3, userId: req.user.id });
+    const note = String(req.body.note || '').trim().slice(0, 300);
+    ledger.record({ userId: req.user.id }, { kind: 'change', action: 'regenerate', subject: { type: 'variant_set', id },
+      payload: { what: 'variants', axis, ...(note && { instruction: note }), ids } });
     spawn(production.runVariants(id, ids, { note: req.body.note }));
     const n = ids.length === 1 ? 'one variant' : `${ids.length} variants`;
     back(res, `/productions/${id}#iterate`, production.AXES[axis].free ? `Claude is writing ${n}. They render here at no charge; the page updates by itself.`
