@@ -7,6 +7,7 @@
 // Each answer is Fresh, Common or Everyone's doing it, with the proof: which brands, which saves, which ads.
 import { all, json } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 import * as winning from './winning.js';
 
 export const LABELS = { fresh: 'Fresh', common: 'Common', everyone: "Everyone's doing it" };
@@ -26,9 +27,8 @@ into over under up down out about after before when while where who what which w
 here also one two three again still even get gets got make makes made like gets new old first last next every them its it's s t
 video clip shot scene frame framed camera viewer people person call plan question present show line text caption time way thing moment end start
 beat cut turn look take put say said post`.split(/\s+/));
-// FeedMe's own words: a remix that says "swipe" or "order" is not a copy of anyone for that.
-const OURS = new Set(['feedme', 'feedmeplzthank', 'swipe', 'order', 'ordering', 'food', 'app', 'delivery', 'dish', 'dinner', 'lunch', 'eat', 'hungry', 'meal', 'group',
-  'voucher', 'deal', 'offer', 'menu', 'restaurant']);
+// The brand's own words (the kit's words.own_words): a remix that says one of them is not a copy of anyone for that.
+export const ownWords = (ctx = brandCtx()) => new Set(ctx.words.own_words || []);
 const stem = w => (w.length > 4 && w.endsWith('ies') ? `${w.slice(0, -3)}y` : w.length > 4 && /(ch|sh|x|ss)es$/.test(w) ? w.slice(0, -2)
   : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
 export const words = t => (String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').match(/[a-z0-9]+/g) || [])
@@ -128,12 +128,13 @@ function corpus(ctx) {
 const RARE = 0.03;
 
 // The saves and ads that share a remix's new part: at least two telling words of its twist that are neither the
-// original's nor FeedMe's own.
+// original's nor the brand's own.
 function mixCrowd(x, item, o, ctx) {
   const own = bag(o.all);
+  const ours = ownWords();
   corpus(ctx);
   const rare = w => (ctx.df.get(w) || 0) <= Math.max(1, ctx.docs * RARE);
-  const key = new Set(words(x.twist).filter(w => !own.has(w) && !OURS.has(w) && rare(w)));
+  const key = new Set(words(x.twist).filter(w => !own.has(w) && !ours.has(w) && rare(w)));
   if (key.size < 2) return { saves: [], ads: [], brands: [] };
   const hits = text => [...bag(text)].filter(w => key.has(w)).length >= 2;
   const saves = ctx.saves.filter(s => s.id !== item.id && hits(saveText(s)));

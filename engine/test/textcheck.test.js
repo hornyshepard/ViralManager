@@ -157,3 +157,39 @@ test('the item builders read every surface: a video\'s words, its layers, a caro
   assert.deepEqual(tc.itemsOfStatic({ ...STATIC_14, layouts: ['minimal'] }).map(x => x.where), ['Headline', 'Line under it', 'Button'], 'only what the layouts draw');
   assert.deepEqual(tc.itemsOfStatic({ words: { headline: 'h' }, layouts: ['comment'], comment: { text: 'a real comment' } }).map(x => x.text), ['h'], 'a real comment is not proofread');
 });
+
+test('COMMON_CAPS split: generic set + brand 1 kit words equal the old set exactly; Test Brand gets its own', async () => {
+  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+  const { brandCtx } = await import('../lib/brand-kit-store.js');
+  const before = JSON.parse(fs.readFileSync(new URL('./fixtures/brand1-words-before-t8.json', import.meta.url), 'utf8')).common_caps;
+  assert.deepEqual([...tc.commonCaps(brandCtx())].sort(), [...before].sort());
+  assert.equal(new Set(before).size, before.length);
+  await withTestBrand(() => {
+    const caps = tc.commonCaps(brandCtx());
+    assert.ok(caps.has('rake') && caps.has('deal') && !caps.has('food') && !caps.has('student'));
+    assert.deepEqual(tc.localCheck([{ text: 'we love the Rake and the Spade', role: 'line' }], { hints: false }).warnings.flatMap(w => w.issues),
+      ['"Rake" has a capital in the middle of a sentence', '"Spade" has a capital in the middle of a sentence']);
+  });
+});
+
+test('Test Brand name forms: its own spelling is checked, FeedMe spellings are not; brand 1 is unchanged', async () => {
+  const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+  const { findForbidden } = await import('./brand1-words.js');
+  const hint = (text, prec = { basis: 'posted', pieces: [], voice: { lean: null, strength: 'open' } }) =>
+    tc.localCheck([{ text, role: 'line' }], { precedents: prec }).hints.map(h => h.issues[0]);
+  await withTestBrand(() => {
+    assert.deepEqual(hint('buy at Testbrand today'), ['The name is written "Testbrand" here. Nothing to compare yet: the brand book writes "Test Brand", the brand brain "Test Brand"']);
+    assert.deepEqual(hint('buy at Test Brand and testbrand'), ['The name is written 2 ways in this piece ("Test Brand", "testbrand"). Nothing to compare yet: the brand book writes "Test Brand", the brand brain "Test Brand"']);
+    assert.deepEqual(hint('buy at testbrand'), [], 'a kit spelling is quiet');
+    assert.deepEqual(hint('so FeedMe and Feed Me'), [], 'the FeedMe spellings are not names of this brand');
+    assert.equal(findForbidden(hint('buy at Testbrand today').join('\n')).length, 0);
+    assert.match(tc.proofreadPrompt([{ where: 'Hook', text: 'hi' }]), /in one Test Brand post\./);
+    assert.deepEqual(findForbidden(tc.proofreadPrompt([{ where: 'Hook', text: 'hi' }])), []);
+  });
+  assert.equal(tc.proofreadPrompt([{ where: 'Hook', text: 'hello there' }, { where: 'Beat 1', text: 'two\nlines' }]),
+    fs.readFileSync(new URL('./fixtures/brand1-proofread-prompt.txt', import.meta.url), 'utf8'), 'brand 1 proofread prompt unchanged');
+  assert.deepEqual(hint('buy at FeedMe and feedmeplzthanks and feedmeplsthanks'),
+    ['The full name is written "feedmeplsthanks"; the brand book writes "feedmeplzthanks"']);
+  assert.deepEqual(hint('buy at FeedMe and Feed Me'), ['The name is written 2 ways in this piece ("FeedMe", "Feed Me"). Nothing to compare yet: the brand book writes "Feed Me", the brand brain "FeedMe"']);
+  assert.deepEqual(hint('buy at Feedme'), ['The name is written "Feedme" here. Nothing to compare yet: the brand book writes "Feed Me", the brand brain "FeedMe"']);
+});
