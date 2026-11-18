@@ -174,7 +174,7 @@ test('a reused manual_posts id (as results-log and stats-import reuse them) stil
   const pa = evs('posted').filter(r => r.subject_id === String(a));
   const ub = ledger.events({ kind: 'decide', action: 'undo' }).filter(r => r.subject_id === String(b));
   assert.equal(pa.length, 1);
-  assert.equal(ub.length, 0);   // the raw row logged no posted event, so its undo is the same (mid, g) as the first and dedupes
+  assert.equal(ub.length, 1);   // the raw row logged no posted event of its own: its undo has no parent
   // a post marked again on the same id gets the next generation
   const c = finished('Reuse C');
   posted.markWithoutLink(c, { userId: 2 });
@@ -199,4 +199,24 @@ test('addLink after markWithoutLink records a link row parented to the manual ro
   const e = evs('posted').filter(r => r.subject_id === String(id));
   assert.equal(e.length, 2);
   assert.equal(e[1].payload.how, 'link'); assert.equal(e[1].payload.supersedes, 'manual'); assert.equal(e[1].parent_id, e[0].id);
+});
+
+test('an undo of a raw row on a reused id is not parented on another production\'s posted event', async () => {
+  const a = finished('Foreign A'), b = finished('Foreign B');
+  const vid = '7500000000000000051';
+  const restore = stub([{ id: vid, video_description: 'f', view_count: 1 }]);
+  let mid;
+  try {
+    posted.markWithoutLink(a, { userId: 2 });
+    mid = one('SELECT id FROM manual_posts WHERE production_id = ?', a).id;
+    await posted.addLink(mid, `https://www.tiktok.com/@feedme/video/${vid}`, { userId: 2 });   // deletes the row, no undo
+  } finally { restore(); }
+  const again = Number(run(`INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by) VALUES (1, ?, 'tiktok', NULL, NULL, 2)`, b).lastInsertRowid);
+  assert.equal(again, mid);
+  posted.unmark(again);
+  const ub = ledger.events({ kind: 'decide', action: 'undo' }).filter(r => r.subject_id === String(b));
+  assert.equal(ub.length, 1);
+  assert.equal(ub[0].parent_id, null, 'no parent: b has no posted event');
+  const ea = evs('posted').filter(r => r.subject_id === String(a));
+  assert.ok(!ub.some(u => ea.some(e => e.id === u.parent_id)));
 });

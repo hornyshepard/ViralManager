@@ -105,9 +105,9 @@ const nextGen = (mid) => {
   try { return one('SELECT COUNT(*) AS n FROM learning_events WHERE brand_id = ? AND dedupe_key >= ? AND dedupe_key < ?', B(), ...keyRange(mid))?.n || 0; } catch { return 0; }
 };
 // The newest posted event of that manual post: { id, g }, or null.
-const lastPosted = (mid) => {
+const lastPosted = (mid, productionId) => {
   try {
-    const r = one('SELECT id, dedupe_key FROM learning_events WHERE brand_id = ? AND dedupe_key >= ? AND dedupe_key < ? ORDER BY id DESC LIMIT 1', B(), ...keyRange(mid));
+    const r = one('SELECT id, dedupe_key FROM learning_events WHERE brand_id = ? AND dedupe_key >= ? AND dedupe_key < ? AND subject_type = \'production\' AND subject_id = ? ORDER BY id DESC LIMIT 1', B(), ...keyRange(mid), String(productionId));
     return r ? { id: r.id, g: Number(r.dedupe_key.split(':').pop()) || 0 } : null;
   } catch { return null; }
 };
@@ -288,7 +288,7 @@ export async function addLink(postId, text, { follow, userId = null } = {}) {
   if (platform !== m.platform) throw new Error(`This post is marked on ${PLATFORMS[m.platform]}: paste its ${PLATFORMS[m.platform]} link.`);
   const { account, note } = social.forPost({ chosen: m.account_id, url: where, platform });
   if (pulled(p, platform, account)) {
-    const r = await link(p.id, typed, { follow, accountId: account?.id, userId, supersedes: lastPosted(m.id) });
+    const r = await link(p.id, typed, { follow, accountId: account?.id, userId, supersedes: lastPosted(m.id, p.id) });
     run('DELETE FROM manual_posts WHERE id = ? AND brand_id = ?', m.id, B());
     return { measured: r.measured, account, note, productionId: p.id };
   }
@@ -317,9 +317,9 @@ export function unmark(postId, { userId = null } = {}) {
   if (!one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND brand_id = ?', m.production_id, m.platform, B())) {
     run('DELETE FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source IN (?, ?)', m.production_id, B(), `typed:${m.platform}`, `import:${m.platform}`);
   }
-  const last = lastPosted(m.id);
+  const last = lastPosted(m.id, m.production_id);
   ledger.record({ userId }, { kind: 'decide', action: 'undo', subject: { type: 'production', id: m.production_id }, parent: last?.id ?? null,
-    dedupeKey: `manual_posts:${m.id}:undo:${last?.g ?? 0}`, payload: { undid: 'posted' } });
+    dedupeKey: last ? `manual_posts:${m.id}:undo:${last.g}` : `manual_posts:${m.id}:undo:orphan:${m.production_id}:${nextGen(m.id)}`, payload: { undid: 'posted' } });
   return m;
 }
 
