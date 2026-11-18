@@ -126,13 +126,28 @@ test('every async prompt builder is in CASES or SKIP', async () => {
   for (const [name, why] of Object.entries(SKIP)) assert.ok(String(why).length > 10, `${name}: give a real reason`);
 });
 
+// Stored JSON key names that carry brand 1's name inside the schema text of two prompts. Renaming them moves brand 1's snapshots,
+// so PR5 does it (with a read fallback), next to moreFeedMe and FEEDME_BRAND_ID. Only these exact whole-word tokens are stripped.
+const DEFERRED_KEYS = {
+  feedme_version: 'stored JSON key, renamed in PR5 with a read fallback',
+  why_for_feedme: 'stored JSON key, renamed in PR5 with a read fallback',
+};
+const stripDeferred = text => Object.keys(DEFERRED_KEYS).reduce((t, k) => t.replace(new RegExp(`\\b${k}\\b`, 'g'), ''), text);
+
 test('Test Brand: no brand 1 word in any prompt builder', () => withTestBrand(async () => {
   const leaks = [];
+  let all = '';
   for (const [name, run] of Object.entries(CASES)) {
-    const found = findForbidden(await asked(run));
+    const text = await asked(run);
+    all += `\n${text}`;
+    const found = findForbidden(stripDeferred(text));
     if (found.length) leaks.push(`${name}: ${found.join(', ')}`);
   }
   assert.deepEqual(leaks, []);
+  for (const [key, why] of Object.entries(DEFERRED_KEYS)) {
+    assert.ok(why.length > 10, `${key}: give a real reason`);
+    assert.ok(new RegExp(`\\b${key}\\b`).test(all), `${key} no longer appears in any prompt: remove it from DEFERRED_KEYS`);
+  }
 }));
 
 test('brand 1 sanity: the checker is live', async () => {
