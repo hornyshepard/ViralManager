@@ -14,6 +14,8 @@
 import path from 'node:path';
 import { ROOT } from './config.js';
 import { WIDTHS, EMOJI_EM } from './font-widths.js';
+import { colour, lookOf as kitLook } from './brandbook.js';
+import { brandCtx } from './brand-kit-store.js';
 
 const FONT_DIR = path.join(ROOT, 'public', 'fonts');
 const face = (family, name, weight, { style = 'normal', axes = null, css = family, licence } = {}) =>
@@ -120,11 +122,7 @@ export function widthOf(text, faceId = 'native') {
 // - slide: a carousel's words and a static's headline, drawn by Chrome.
 // A paint is { fill, stroke: { color, width } (outside the glyph), shadow: { color, y, blur }, glow: [{ color, blur, spread }],
 // box: { color, padding, radius } (behind each line) }; widths and blurs are pixels at the beat's size on the 1080 canvas.
-// "brand" keeps exactly what every video had before 7 Oct 2026, so a Branded piece looks as it did.
-// The Branded preset's paint: the ink, pink and cream it has always had (library values, not a brand's kit).
-const INK = '#16100C';
-const PINK = '#FF2F89';
-const CREAM = '#FCF1D4';
+// "brand" is drawn as every video was before 7 Oct 2026, in the colours and faces of the brand's own kit (brandLook).
 const BEAT_W = 0.80;   // the beat and end frames: 80% of the canvas width (lib/hypit-source.js FRAMES)
 const CAPTION_W = 0.86;
 const r1 = x => Math.round(x * 10) / 10;
@@ -157,6 +155,20 @@ const SOFT = { color: '#00000059', y: 2, blur: 6 };
 const tt = (key, id, label, more) => native({ id, label, group: 'tiktok', key, ...more });
 const ig = (key, id, label, more) => native({ id, label, group: 'instagram', key, ...more });
 
+// The Branded look in a brand's paint: its structure (ink), impulse (pink) and ground (cream) colours, and the faces of
+// its display and reading fonts.
+function brandLook({ ink: INK, pink: PINK, cream: CREAM, display, reading }) {
+  return {
+    id: 'brand', label: 'Brand', group: 'brand', key: '0', preset: false, why: 'The brand book\'s Lilita One and Onest (OFL), for Branded pieces and campaigns.',
+    face: display, size: 0.092, lineHeight: 1.02, fill: '#FFFFFF', stroke: { color: INK, width: 6 }, shadow: { color: `${INK}99`, y: 4, blur: 10 }, glow: null, box: null, outline: INK,
+    beat: { face: display, size: 0.092, room: 7.6, lineHeight: 1.02, tracking: 0.5, fill: '#FFFFFF', accent: PINK, stroke: { color: INK, width: 6 }, shadow: { color: `${INK}99`, y: 4, blur: 10 }, motion: 'pop' },
+    caption: { face: reading, size: 0.058, room: 12.4, lineHeight: 1.12, tracking: 0.3, fill: '#FFFFFF', stroke: { color: '#000000', width: 7 } },
+    end: { face: display, size: 0.08, room: 8.8, lineHeight: 1.3, fill: INK, box: { color: CREAM, padding: '10 22', radius: 14 }, motion: 'pop' },
+    spoken: { face: display, size: 0.074, lineHeight: 1.05, tracking: 0.5, fill: '#FFFFFF', now: PINK, stroke: { color: INK, width: 5 }, shadow: { color: `${INK}99`, y: 3, blur: 8 } },
+    card: CREAM,
+    slide: { face: display, size: 0.092, lineHeight: 1.02, fill: '#FFFFFF', stroke: { color: INK, width: 9 } },
+  };
+}
 export const LOOKS = {
   // TikTok's in-app styles. Classic is TikTok Sans itself; the four others are the closest free faces (the table in PR #82).
   'tiktok-classic': {
@@ -209,16 +221,9 @@ export const LOOKS = {
   'ig-directional': ig('i', 'ig-directional', 'Instagram Directional', { face: 'directional', size: 0.068,
     why: 'Nunito Sans (OFL) at its condensed width, as Canva\'s "Nunito Sans Cond." Instagram shows it in capitals: type capitals for that.' }),
   'ig-literature': ig('l', 'ig-literature', 'Instagram Literature', { face: 'literature', size: 0.066, lineHeight: 1.2, why: 'Source Serif (OFL), as Source Serif 4.' }),
-  brand: {
-    id: 'brand', label: 'Brand', group: 'brand', key: '0', preset: false, why: 'The brand book\'s Lilita One and Onest (OFL), for Branded pieces and campaigns.',
-    face: 'display', size: 0.092, lineHeight: 1.02, fill: '#FFFFFF', stroke: { color: INK, width: 6 }, shadow: { color: `${INK}99`, y: 4, blur: 10 }, glow: null, box: null, outline: INK,
-    beat: { face: 'display', size: 0.092, room: 7.6, lineHeight: 1.02, tracking: 0.5, fill: '#FFFFFF', accent: PINK, stroke: { color: INK, width: 6 }, shadow: { color: `${INK}99`, y: 4, blur: 10 }, motion: 'pop' },
-    caption: { face: 'reading', size: 0.058, room: 12.4, lineHeight: 1.12, tracking: 0.3, fill: '#FFFFFF', stroke: { color: '#000000', width: 7 } },
-    end: { face: 'display', size: 0.08, room: 8.8, lineHeight: 1.3, fill: INK, box: { color: CREAM, padding: '10 22', radius: 14 }, motion: 'pop' },
-    spoken: { face: 'display', size: 0.074, lineHeight: 1.05, tracking: 0.5, fill: '#FFFFFF', now: PINK, stroke: { color: INK, width: 5 }, shadow: { color: `${INK}99`, y: 3, blur: 8 } },
-    card: CREAM,
-    slide: { face: 'display', size: 0.092, lineHeight: 1.02, fill: '#FFFFFF', stroke: { color: INK, width: 9 } },
-  },
+  // The registry's Branded look, for its rooms, label and key; it is painted in the neutral look (lib/brandbook.js
+  // NEUTRAL_LOOK, written out because that module reads this one). A piece is drawn in look('brand'): the brand's kit.
+  brand: brandLook({ ink: '#111111', pink: '#2F6BFF', cream: '#FFFFFF', display: 'display', reading: 'reading' }),
 };
 export const DEFAULT_LOOK = 'tiktok-classic';
 export const GROUPS = { tiktok: 'TikTok', instagram: 'Instagram', brand: 'Brand' };
@@ -239,8 +244,7 @@ const BG = {
   shadow: L => ({ stroke: null, glow: null, box: null, shadow: { color: '#00000080', y: px(L, 0.04), blur: px(L, 0.11) } }),
 };
 const PARTS = ['beat', 'caption', 'end', 'spoken', 'slide'];
-function withBackground(base, bg) {
-  const L = LOOKS[base];
+function withBackground(L, base, bg) {
   const paint = BG[bg](L);
   const out = { ...L, id: `${base}@${bg}`, base, background: bg, label: `${L.label}, ${BACKGROUNDS[bg].toLowerCase()}`, preset: false, ...paint };
   for (const part of PARTS) {
@@ -260,14 +264,26 @@ const parse = name => {
 export const isLook = name => Boolean(parse(name));
 export const lookOf = name => (parse(name) ? String(name) : DEFAULT_LOOK);
 const made = new Map();
-// The look itself, with its parts, for a name (lookOf's rules).
-export function look(name) {
+// A kit font's face in the library (FACES), else the native face.
+const faceOfFile = file => Object.keys(FACES).find(k => FACES[k].name === file) || 'native';
+// The look itself, with its parts, for a name (lookOf's rules). The Branded look is in the brand's kit (`ctx`, the brand of
+// the request by default): its structure, impulse and ground colours, and its display and reading fonts when the
+// library has them, the native face otherwise (lib/brandbook.js lookOf).
+export function look(name, ctx) {
   const id = lookOf(name);
-  if (!made.has(id)) {
-    const { base, bg } = parse(id);
-    made.set(id, bg ? withBackground(base, bg) : LOOKS[base]);
+  const { base, bg } = parse(id);
+  let key = id;
+  let L = LOOKS[base];
+  if (base === 'brand') {
+    const c = ctx ?? brandCtx();
+    const { fonts } = kitLook(c);
+    const paint = { ink: colour('structure', c), pink: colour('impulse', c), cream: colour('ground', c),
+      display: faceOfFile(fonts.display.file), reading: faceOfFile(fonts.reading_bold.file) };
+    key = `${id} ${Object.values(paint).join(' ')}`;
+    if (!made.has(key)) L = brandLook(paint);
   }
-  return made.get(id);
+  if (!made.has(key)) made.set(key, bg ? withBackground(L, base, bg) : L);
+  return made.get(key);
 }
 // The look a piece starts with, from its branding level (lib/claude.js BRANDING): the brand look when it is "Branded",
 // TikTok Classic otherwise. A caller that knows the team's choice passes `look` instead.
@@ -283,7 +299,8 @@ export const KEYS = Object.fromEntries(Object.values(LOOKS).map(L => [L.key, L.i
 export const BACKGROUND_ORDER = Object.keys(BACKGROUNDS);
 // What the look picker shows (lib/html.js lookBar, public/app.js shortcuts): each look with its key, group, face and paint
 // (its widest glow, as lookPaint takes one).
-export const pickerLooks = () => Object.values(LOOKS).map(L => {
+export const pickerLooks = () => Object.values(LOOKS).map(R => {
+  const L = R.id === 'brand' ? look('brand') : R;   // the brand's own paint and faces
   const f = FACES[L.face];
   return { id: L.id, label: L.label, group: L.group, key: L.key, preset: Boolean(L.preset),
     font: { family: f.css, file: `/static/fonts/${f.name}`, weight: f.weight, style: f.style, ...(f.axes ? { axes: f.axes } : {}) },

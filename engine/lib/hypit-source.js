@@ -257,7 +257,7 @@ const named = (look, name) => (look === 'brand' ? name : `${svmlName(look)}-${na
 const cardLook = look => (String(look).split('@')[0] === 'brand' ? 'card' : 'card-tiktok-classic');
 const LAYER_LOOKS = {
   full: 'stack-order: 10; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
-  'card-tiktok-classic': CARD(lookNamed(DEFAULT_LOOK).card), card: CARD(lookNamed('brand').card),
+  'card-tiktok-classic': CARD(lookNamed(DEFAULT_LOOK).card), get card() { return CARD(lookNamed('brand').card); },   // the brand's ground, read when drawn
   plain: 'stack-order: 20; fit: contain; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
   fill: 'stack-order: 20; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5;',
   // A file in the place of something it replaces, whole (never cut), over that place painted out or covered by a patch.

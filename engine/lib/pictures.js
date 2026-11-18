@@ -97,10 +97,11 @@ const NOT_AD = 'Not studio, not commercial.';
 // the shot list's words), as a starting point: a light campaign ad starts from one quiet touch of pink, a branded piece
 // from the whole palette. The team picks the level per picture. The name and the face are not drawn: they are typeset
 // afterwards, when a person ticks them.
+// Only the level asked for is read (getters), so a palette without one role fails only the level that needs it.
 export const BRAND_LOOK = (ctx = brandCtx()) => ({
   native: 'Nothing in it points to a brand: an everyday moment as it is, in the colours the place really has.',
-  light: `At most one quiet touch of FeedMe's bright pink (${colour('impulse', ctx)}) in one prop, such as a napkin or a cup, or none.`,
-  branded: `FeedMe's colours are clearly in the picture: a warm cream (${colour('ground', ctx)}) and a deep ink brown (${colour('structure', ctx)}), with bright pink (${colour('impulse', ctx)}) in one or two props, such as a cup, a napkin or a bag. Still no logo and no name.`,
+  get light() { return `At most one quiet touch of FeedMe's bright pink (${colour('impulse', ctx)}) in one prop, such as a napkin or a cup, or none.`; },
+  get branded() { return `FeedMe's colours are clearly in the picture: a warm cream (${colour('ground', ctx)}) and a deep ink brown (${colour('structure', ctx)}), with bright pink (${colour('impulse', ctx)}) in one or two props, such as a cup, a napkin or a bag. Still no logo and no name.`; },
 });
 // Which of the looks above a picture starts from: its branding level, and whether the piece is a campaign ad.
 export function lookOf(branding, { campaign = false } = {}) {

@@ -402,7 +402,8 @@ const text = s => emojiHtml(s);
 // It is the original vector, never redrawn.
 function foot(d, f, { ink = false, pinkBg = false } = {}) {
   const w = d.words;
-  const mark = `${d.face ? `<span class="face ${ink ? '' : 'tile'}"><img src="${url(faceOf().file)}" alt=""></span>` : ''}${d.wordmark ? text(nameOf().everyday) : ''}`;
+  const face = d.face ? faceOf() : null;   // null for a brand with no logo: nothing to sign with
+  const mark = `${face ? `<span class="face ${ink ? '' : 'tile'}"><img src="${url(face.file)}" alt=""></span>` : ''}${d.wordmark ? text(nameOf().everyday) : ''}`;
   return `<div class="foot">${mark ? `<span class="mark ${ink ? 'ink' : ''}">${mark}</span>` : ''}${w.cta ? `<span class="cta ${pinkBg ? 'on-pink' : ''}">${text(w.cta)}</span>` : ''}
     ${d.mascot && f.blob ? '<i class="blob"></i>' : ''}</div>
     ${w.voucher ? `<p class="fine ${ink ? 'ink' : ''}">${text(voucherLine(w.voucher))}</p>` : ''}`;

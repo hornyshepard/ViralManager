@@ -13,10 +13,12 @@ import path from 'node:path';
 import { ROOT } from './config.js';
 import { KitError, deepFreeze } from './brand-kit.js';
 import { brandCtx } from './brand-kit-store.js';
-import { FACES, FONT_FILES, tableWidth } from './text-looks.js';
+import { FONT_FILES, tableWidth } from './text-looks.js';
 
 const FONT_DIR = path.join(ROOT, 'public', 'fonts');
-const NATIVE = { family: FACES.native.family, file: FACES.native.name };
+// text-looks.js reads this module at call time (the Branded look), so nothing here may use text-looks while modules load:
+// the native face is written out (a test checks it is FACES.native) and the library is read when first asked.
+const NATIVE = { family: 'TikTok Sans', file: 'TikTokSans-Bold.ttf' };
 
 // The look of a brand with no kit look: plain white, near-black and one blue, in the library's native face, no logo.
 export const NEUTRAL_LOOK = deepFreeze({
@@ -30,13 +32,14 @@ export const NEUTRAL_LOOK = deepFreeze({
   logo: null,
 });
 
-const LIBRARY = new Set(FONT_FILES.map(f => f.name));
+let library = null;
 // The brand's colours, fonts and logo; each part the kit lacks is the neutral one. The kit's fonts count only when the
 // library has all three files.
 export function lookOf(ctx = brandCtx()) {
   const look = ctx?.look || {};
   const fonts = look.fonts;
-  const own = fonts && ['display', 'reading', 'reading_bold'].every(k => LIBRARY.has(fonts[k]?.file));
+  library ||= new Set(FONT_FILES.map(f => f.name));
+  const own = fonts && ['display', 'reading', 'reading_bold'].every(k => library.has(fonts[k]?.file));
   return {
     colours: look.colours?.length ? look.colours : NEUTRAL_LOOK.colours,
     fonts: own ? fonts : NEUTRAL_LOOK.fonts,

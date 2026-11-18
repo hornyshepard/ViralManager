@@ -233,3 +233,41 @@ test('asksForKit for brand 1 matches exactly what the old regex matched', () => 
     'lilitas', 'one', 'the One', 'honest answer', 'brandbook', 'brand book', 'colours', 'culoare', 'hex code', 'stickers', 'merch drop', '', null, 'a wink and a nod'];
   for (const t of inputs) assert.equal(book.asksForKit(t, ctx), old(t), JSON.stringify(t));
 });
+
+test('a static signed with the face, for a brand with no logo, draws without one', () => withTestBrand(() => {
+  const d = statics.designOf({ design: JSON.stringify({ words: { headline: 'dinner, decided' }, face: true, wordmark: true }) });
+  let html;
+  assert.doesNotThrow(() => { html = statics.pageHtml(d, 'minimal', '1:1'); });
+  assert.doesNotMatch(html, /class="face/, 'no face span');
+  assert.equal(book.faceOf(brandCtx()), null, 'Test Brand has no logo');
+  assert.doesNotMatch(html, /face\.svg|<span class="face/, 'no face image');
+}));
+
+test('the Branded look is painted and set in the brand\'s own kit', async () => {
+  const looks = await import('../lib/text-looks.js');
+  const pics = await import('../lib/pictures.js');
+  const feedme = looks.look('brand');
+  assert.equal(feedme.beat.accent, book.colour('impulse'), 'brand 1: its own pink');
+  assert.deepEqual([feedme.beat.face, feedme.caption.face], ['display', 'reading']);
+  await withTestBrand(() => {
+    for (const name of ['brand', 'brand@box', 'brand@outline']) {
+      const L = JSON.stringify(looks.look(name));
+      assert.ok(!L.includes('#FF2F89') && !L.includes('#16100C') && !L.includes('#FCF1D4'), `${name}: no brand 1 paint`);
+    }
+    const L = looks.look('brand');
+    assert.deepEqual([L.beat.accent, L.stroke.color, L.card], ['#E4572E', '#3B2A1E', '#2F5D3A'], 'Test Brand: poppy, bark, moss');
+    assert.deepEqual([L.beat.face, L.caption.face, L.end.face], ['native', 'native', 'native'], 'its fonts are not in the library');
+    assert.equal(looks.pickerLooks().find(x => x.id === 'brand').fill, L.fill);
+  });
+  const empty = JSON.stringify(looks.look('brand', {}));
+  assert.ok(!empty.includes('#FF2F89') && empty.includes('#2F6BFF'), 'no kit look: the neutral impulse');
+  // The registry's template is the neutral look, and brandbook's written-out native face is the library's.
+  const t = looks.LOOKS.brand;
+  assert.deepEqual([t.stroke.color, t.beat.accent, t.card], ['structure', 'impulse', 'ground'].map(r => book.colour(r, {})));
+  assert.deepEqual(book.NEUTRAL_LOOK.fonts.display, { family: looks.FACES.native.family, file: looks.FACES.native.name });
+  // A palette without one role fails only the picture looks that need it.
+  const noImpulse = { core: { slug: 'x', id: 9 }, look: { colours: book.NEUTRAL_LOOK.colours.filter(c => c.role !== 'impulse') } };
+  const levels = pics.BRAND_LOOK(noImpulse);
+  assert.match(levels.native, /Nothing in it points to a brand/);
+  assert.throws(() => levels.light, /kit:look: colours\.impulse/);
+});
