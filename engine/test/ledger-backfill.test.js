@@ -359,3 +359,14 @@ test('a source that throws is named, rolled back, and the others still run; a mi
     assert.equal(JSON.parse(JSON.stringify(g.payload)).approx_at, true);
   });
 });
+
+// ---- the script runs without the server: every table a source reads must exist after the backfill's own imports
+test('on a fresh database, with only the backfill module loaded, every source can read its table', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-ledger-backfill-fresh-'));
+  try {
+    const code = `const { backfill } = await import('./lib/ledger-backfill.js'); const { withBrand } = await import('./lib/brand-context.js'); const { db } = await import('./lib/db.js');
+      const r = withBrand(db.prepare('SELECT id FROM brands ORDER BY id LIMIT 1').get().id, () => backfill({ dryRun: true })); console.log('RESULT ' + JSON.stringify(r.errors));`;
+    const out = execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, ENGINE_DATA_DIR: d }, encoding: 'utf8' });
+    assert.match(out, /RESULT \[\]/);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});

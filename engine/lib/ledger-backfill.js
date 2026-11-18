@@ -15,6 +15,15 @@ import { subjectOf } from './taste.js';
 import { cellKey } from './hooks.js';
 import { proposalWhat } from './proposals.js';
 import { STORE_FIELDS } from './prompts/marketing.js';
+// Loaded for their tables (and the columns they add): the script runs without the server, and on a database the current
+// server has not booted against these tables would not exist yet. Each is read by a source below.
+import './store-page.js';   // store_choices, store_audits
+import './remix.js';        // remix_sets
+import './adapt.js';        // adapt_messages
+import './production.js';   // productions
+import './pictures.js';     // picture_jobs
+import './posted.js';       // manual_posts
+import './trace.js';        // generations
 
 // What the past did not keep, for the script to say out loud.
 export const LOST = [
