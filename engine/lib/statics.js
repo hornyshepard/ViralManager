@@ -293,9 +293,11 @@ export function save(id, body = {}, userId = null) {
   const title = clean(body.title, MAX.title) || p.title;
   run('UPDATE productions SET design = ?, title = ? WHERE id = ? AND brand_id = ?', JSON.stringify(d), title, p.id, B());
   edited(p.id);
-  const now = flat(d, title);
-  const changes = Object.keys({ ...was, ...now }).filter(f => (was[f] ?? null) !== (now[f] ?? null)).map(f => ({ field: f, before: was[f] ?? null, after: now[f] ?? null }));
-  if (changes.length) ledger.record({ userId }, { kind: 'change', action: 'edit', subject: { type: 'static', id: p.id }, payload: { changes } });
+  try {   // the write is done: a ledger fault never reaches the caller
+    const now = flat(d, title);
+    const changes = Object.keys({ ...was, ...now }).filter(f => (was[f] ?? null) !== (now[f] ?? null)).map(f => ({ field: f, before: was[f] ?? null, after: now[f] ?? null }));
+    if (changes.length) ledger.record({ userId }, { kind: 'change', action: 'edit', subject: { type: 'static', id: p.id }, payload: { changes } });
+  } catch { /* see above */ }
 }
 
 // ---------------------------------------------------------------- checks

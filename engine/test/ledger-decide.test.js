@@ -177,6 +177,18 @@ test('rule strength change from the brand route records decide', async () => {
   assert.equal(p.to, 'strong'); assert.notEqual(p.from, p.to);
 });
 
+test('the Edit form records a rule strength change once, and none when the status is the same', async () => {
+  const rid = Number(run(`INSERT INTO brand_rules (brand_id, position, section, rule, status) VALUES (?, 98, 'Voice', 'Keep it plain.', 'to fill')`, B()).lastInsertRowid);
+  const form = status => ({ [`section_${rid}`]: 'Voice', [`rule_${rid}`]: 'Keep it plain.', [`status_${rid}`]: status });
+  const before = rows().length;
+  assert.equal((await post('/brand', form('fixed'))).status, 302);
+  assert.equal((await post('/brand', form('fixed'))).status, 302);
+  const r = rows().slice(before).filter(x => x.action === 'approve');
+  assert.equal(r.length, 1);
+  assert.equal(r[0].subject_type, 'brand_rule'); assert.equal(r[0].subject_id, String(rid)); assert.equal(r[0].actor_id, 1);
+  assert.equal(JSON.parse(r[0].payload).to, 'strong');
+});
+
 test('savePlan records keep on adapt_plan', async () => {
   const adapt = await import('../lib/adapt.js');
   const item = Number(run(`INSERT INTO radar_items (brand_id, url, why, signal, analysis, analysis_status, analysis_mode) VALUES (?, 'https://www.tiktok.com/@a/video/77', 'us', 'save', ?, 'done', 'claude')`,

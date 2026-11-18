@@ -117,7 +117,7 @@ gates.post('/gates/1/undo', requireUser, requireAdmin, (req, res) => {
     run(`UPDATE concepts SET status = 'proposed' WHERE id = ? AND brand_id = ?`, u.concept_id, B());
   });
   // Points at the newest keep/veto of this concept, found by lookup (its key carries a generation).
-  const voted = one(`SELECT id, dedupe_key FROM learning_events WHERE brand_id = ? AND subject_type = 'gate1' AND subject_id = ? AND kind = 'decide' AND action IN ('keep', 'veto') ORDER BY id DESC LIMIT 1`, B(), String(u.concept_id));
+  const voted = one(`SELECT id, dedupe_key FROM learning_events WHERE brand_id = ? AND subject_type = 'gate1' AND subject_id = ? AND kind = 'decide' AND action IN ('keep', 'veto') AND actor_id = ? ORDER BY id DESC LIMIT 1`, B(), String(u.concept_id), req.user.id);
   ledger.record({ userId: req.user.id }, { kind: 'decide', action: 'undo', subject: { type: 'gate1', id: u.concept_id }, parent: voted?.id ?? null,
     dedupeKey: `${voted?.dedupe_key ?? `gate_votes:${u.id}:${ledger.countSafe({ kind: 'decide', action: 'undo', subjectType: 'gate1' })}`}:undo`, payload: { undid: u.vote ? 'keep' : 'veto' } });
   back(res, '/gates', 'Undone. The concept is back in the queue.');

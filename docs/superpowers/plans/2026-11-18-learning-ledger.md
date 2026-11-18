@@ -124,7 +124,7 @@ All paths are relative to `engine/`.
 | keep chat plan | `lib/adapt.js:263` `savePlan` | decide/keep, subject `adapt_plan:<message id>`. Dedupe `adapt_messages:<id>:keep:<k>` (k = adapt_plan keeps already recorded; messages are deleted with their save, so ids are reused) |
 | pick among remixes (shown order + losers) | `lib/remix.js:216-227` `use` | `s.remixes` is the shown order and `k` is chosen. Dedupe `remix_sets:<set>:use:<k>` |
 | regenerate remixes with note | `lib/remix.js:122` `start` | instruction = `note`. Write at `:188` (trace.context `'remix'` at `:199`) gives generation ids |
-| pick adaptation n of analysis | `lib/production.js:280` `develop` | Auto develop records actor vetto. Losers = other `analysis.adaptations`. Dedupe `productions:<id>:pick:<g>` (g = picks already recorded on that subject, since production ids are reused after a delete; the same key shape serves carousel and static picks, which are productions rows). Developing again over an unbuilt draft records change/regenerate (`what: 'shot list'`), no key. Route `routes/productions.js:625` |
+| pick adaptation n of analysis | `lib/production.js:280` `develop` | Auto develop records actor vetto. Losers = other `analysis.adaptations`. Dedupe `productions:<id>:pick:<g>` (g = picks already recorded for that id under any of the subject types production, carousel and static, since production ids are reused after a delete and can come back as another kind of piece; the same key shape serves all three). Developing again over an unbuilt draft records change/regenerate (`what: 'shot list'`), no key. Route `routes/productions.js:625` |
 | start from original | `lib/production.js:910` `fromOriginal` | pick with chosen 'original'. Route `routes/productions.js:641` |
 | carousel from adaptation | `lib/carousel.js:46` `create` | Route `routes/carousels.js:219` |
 | static ad suggestion pick | `lib/statics.js:115` `create` | Route `routes/statics.js:187` |
@@ -393,7 +393,7 @@ Sources, each written with `source='backfill'`, `at` = the source time, and the 
 | hook_choices, store_choices | keep/veto | `hook_choices:<id>`, `store_choices:<id>` |
 | brand_proposals (decided) | keep/veto | `brand_proposals:<id>` |
 | remix_sets.used | pick with shown/losers | `remix_sets:<set>:use:<k>` |
-| productions from an adaptation | pick. Losers come from the *current* analysis, so mark `payload.approx: true`. Skip any production whose subject (`production:<id>`) already has a pick event, checked by subject, not by key (live keys carry `:<g>`) | `productions:<id>:pick:0` |
+| productions from an adaptation | pick. Losers come from the *current* analysis, so mark `payload.approx: true`. Skip any id that already has a pick event under any of the subject types `production:<id>`, `carousel:<id>` or `static:<id>`, checked by subject, not by key (live keys carry `:<g>`) | `productions:<id>:pick:0` |
 | adapt_messages | say (user rows). Rows with saved_as become keep (subject `adapt_plan:<id>`) | say: `adapt_messages:<id>`; keep: `adapt_messages:<id>:keep:0`, skipped when the subject already has a ledger event |
 | carousel edits vs brief beats (as `lib/decisions.js` reads them) | edit with before=beat, after=slide | `carousels:<id>:edit:backfill` |
 | picture_jobs | repaint/new with note, usd | `picture_jobs:<id>` |

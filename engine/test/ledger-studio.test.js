@@ -144,3 +144,13 @@ test('saving a static records edit with flat field names; the same form again wr
   assert.equal(r[0].subject_type, 'static');
   assert.deepEqual(pl(r[0]).changes, [{ field: 'words.headline', before: 'Dinner, decided', after: 'Lunch, decided' }]);
 });
+
+test('a production id reused by a carousel still records its pick', () => {
+  const item = saveOf();
+  const pid = production.develop(item, 0, { userId: 1 });
+  production.remove(pid);
+  const cid = carousel.create({ radarItemId: item, adaptation: 1, userId: 1 });
+  assert.equal(cid, pid, 'the id was reused');
+  const picks = rows().filter(x => x.action === 'pick' && /^productions:\d+:pick:/.test(x.dedupe_key) && x.dedupe_key.startsWith(`productions:${pid}:pick:`));
+  assert.deepEqual(picks.map(x => x.subject_type), ['production', 'carousel']);
+});

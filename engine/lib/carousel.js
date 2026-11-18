@@ -171,11 +171,13 @@ export function save(id, body = {}, userId = null) {
   const title = clean(body.title, 120) || p.title;
   run('UPDATE productions SET slides = ?, frame = ?, title = ? WHERE id = ? AND brand_id = ?', JSON.stringify(slides), frame, title, p.id, B());
   edited(p.id);
-  const changes = [];
-  slides.forEach((s, i) => { for (const f of SLIDE_FIELDS) if ((was[i][f] ?? null) !== (s[f] ?? null)) changes.push({ field: `slides[${i}].${f}`, before: was[i][f] ?? null, after: s[f] ?? null }); });
-  if (frameOf(p) !== frame) changes.push({ field: 'frame', before: frameOf(p), after: frame });
-  if (p.title !== title) changes.push({ field: 'title', before: p.title ?? null, after: title });
-  if (changes.length) ledger.record({ userId }, { kind: 'change', action: 'edit', subject: { type: 'carousel', id: p.id }, payload: { changes } });
+  try {   // the write is done: a ledger fault never reaches the caller
+    const changes = [];
+    slides.forEach((s, i) => { for (const f of SLIDE_FIELDS) if (!(f === 'ai' && s.generated) && (was[i][f] ?? null) !== (s[f] ?? null)) changes.push({ field: `slides[${i}].${f}`, before: was[i][f] ?? null, after: s[f] ?? null }); });
+    if (frameOf(p) !== frame) changes.push({ field: 'frame', before: frameOf(p), after: frame });
+    if (p.title !== title) changes.push({ field: 'title', before: p.title ?? null, after: title });
+    if (changes.length) ledger.record({ userId }, { kind: 'change', action: 'edit', subject: { type: 'carousel', id: p.id }, payload: { changes } });
+  } catch { /* see above */ }
 }
 const SLIDE_FIELDS = ['text', 'credit', 'ai', 'fit', 'place', 'look'];
 
