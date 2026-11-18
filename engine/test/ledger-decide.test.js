@@ -189,6 +189,15 @@ test('the Edit form records a rule strength change once, and none when the statu
   assert.equal(JSON.parse(r[0].payload).to, 'strong');
 });
 
+test('the Edit form records the submitted text of the rule, not the row it replaced', async () => {
+  const rid = Number(run(`INSERT INTO brand_rules (brand_id, position, section, rule, status) VALUES (?, 97, 'Voice', 'Old wording.', 'to fill')`, B()).lastInsertRowid);
+  const before = rows().length;
+  assert.equal((await post('/brand', { [`section_${rid}`]: 'Tone', [`rule_${rid}`]: 'New wording.', [`status_${rid}`]: 'fixed' })).status, 302);
+  const r = rows().slice(before).filter(x => x.action === 'approve');
+  assert.equal(r.length, 1);
+  assert.equal(JSON.parse(r[0].payload).what, 'Tone: New wording.');
+});
+
 test('savePlan records keep on adapt_plan', async () => {
   const adapt = await import('../lib/adapt.js');
   const item = Number(run(`INSERT INTO radar_items (brand_id, url, why, signal, analysis, analysis_status, analysis_mode) VALUES (?, 'https://www.tiktok.com/@a/video/77', 'us', 'save', ?, 'done', 'claude')`,

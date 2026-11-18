@@ -415,7 +415,7 @@ brand.post('/brand', requireUser, requireAdmin, (req, res) => {
         String(b[`yes_${r.id}`] || '').slice(0, 2000), String(b[`no_${r.id}`] || '').slice(0, 2000),
         STATUSES.includes(b[`status_${r.id}`]) ? b[`status_${r.id}`] : 'to fill', r.id, B());
       const to = STATUSES.includes(b[`status_${r.id}`]) ? b[`status_${r.id}`] : 'to fill';
-      if (to !== r.status) moved.push({ id: r.id, from: r.status, to, what: `${r.section}: ${r.rule}`.slice(0, 300) });
+      if (to !== r.status) moved.push({ id: r.id, from: r.status, to, what: `${String(b[`section_${r.id}`]).slice(0, 120)}: ${String(b[`rule_${r.id}`] || '').slice(0, 2000)}`.slice(0, 300) });
       if (b[`summary_${r.id}`] !== undefined) proposals.setSummary(r.id, b[`summary_${r.id}`]);
       saved.push(r.id);
     }
