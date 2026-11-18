@@ -119,3 +119,18 @@ test('a failing ledger count never breaks hooks.choose', () => {
   assert.equal(hooks.choose(mid, 'A1', 'keep', 1), true);
   assert.equal(ledger.countSafe({ kind: 'decide' }) > 0, true);
 });
+
+test('why and undo find their veto even after other undos moved the generation', () => {
+  const before = rows().length;
+  const first = taste.record({ kind: 'radar_save', refId: 81, what: 'F' });
+  const other = taste.record({ kind: 'radar_save', refId: 82, what: 'G' });
+  taste.record({ kind: 'radar_save', refId: 83, what: 'H' });
+  taste.withdraw('radar_save', 83);
+  assert.equal(taste.explain(first, 'later why', { userId: null }), true);
+  assert.equal(taste.withdraw('radar_save', 81), true);
+  const r = rows().slice(before);
+  const veto = r[0], why = r.find(x => x.action === 'why'), undo = r.filter(x => x.action === 'undo')[1];
+  assert.equal(why.parent_id, veto.id); assert.equal(undo.parent_id, veto.id);
+  assert.equal(why.dedupe_key, `${veto.dedupe_key}:why:1`); assert.equal(undo.dedupe_key, `${veto.dedupe_key}:undo`);
+  assert.ok(other);
+});

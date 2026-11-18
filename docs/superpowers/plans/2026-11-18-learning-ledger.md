@@ -388,7 +388,7 @@ Sources, each written with `source='backfill'`, `at` = the source time, and the 
 
 | Source | Event | Dedupe key |
 |---|---|---|
-| taste_reasons (+ reason/reason_at) | keep/veto/edit, + why | `taste_reasons:<id>:0`, `taste_reasons:<id>:0:why:1` (surviving rows have no undo history, so k = 0; no AUTOINCREMENT, ids are reused after a withdraw) |
+| taste_reasons (+ reason/reason_at) | keep/veto/edit, + why | `taste_reasons:<id>:0`, `taste_reasons:<id>:0:why:1`. Skip any taste_reasons row whose subject (subject_type + subject_id) already has a ledger event, checked by subject and not by dedupe key: a row recorded live at k=3 would otherwise get a duplicate under `:0` (no AUTOINCREMENT, ids are reused after a withdraw). Only pre-ledger rows get `:0`. A later live withdraw or why on a backfilled row finds its parent by looking up the subject's newest keep/veto/edit event, as `lib/taste.js` does |
 | gate_votes (gate 1) | decide keep/veto + reason | `gate_votes:<id>` |
 | hook_choices, store_choices | keep/veto | `hook_choices:<id>`, `store_choices:<id>` |
 | brand_proposals (decided) | keep/veto | `brand_proposals:<id>` |
