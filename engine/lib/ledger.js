@@ -1,7 +1,12 @@
 // The learning ledger: an append-only, brand-scoped record of what people and Vetto decided (keep, veto, why, pick,
 // edit, send, posted…). Rows are never updated or deleted: a correction is a new row that points at the old one
-// (parent_id). Schema only for now; writing and reading come later.
+// (parent_id). record() writes; it never throws, so a ledger problem can never break the user's action.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
+import { currentBrand } from './brand-context.js';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS learning_events (
@@ -29,3 +34,103 @@ CREATE TRIGGER IF NOT EXISTS learning_events_no_update BEFORE UPDATE ON learning
 CREATE TRIGGER IF NOT EXISTS learning_events_no_delete BEFORE DELETE ON learning_events
   BEGIN SELECT RAISE(ABORT, 'learning_events is append-only'); END;
 `);
+
+const KINDS = new Set(['decide', 'change', 'say', 'ignore', 'outcome', 'world', 'cost', 'predict']);
+// Required payload keys, by "kind/action". Actions not listed here are not checked.
+const REQUIRED = {
+  'decide/keep': ['what'], 'decide/veto': ['what'], 'decide/why': ['reason'], 'decide/undo': ['undid'],
+  'decide/pick': ['chosen', 'shown', 'losers'], 'decide/send': ['channel'],
+  'change/edit': ['changes'], 'change/reorder': ['before', 'after'], 'change/remove': ['before', 'after'], 'change/add': ['before', 'after'],
+  'change/repaint': ['target', 'mode', 'instruction', 'usd'], 'change/regenerate': ['what'],
+  'outcome/posted': ['posted', 'how'], 'say/message': ['channel', 'text'], 'cost/generation': ['task'],
+};
+const SECRET_KEY = /token|secret|password|api[_-]?key|authorization|cookie|session|refresh|credential/i;
+const ENV_NAME = /KEY|TOKEN|SECRET|PASSWORD/;
+const STR_MAX = 2000, ARR_MAX = 50, DEPTH_MAX = 4, PAYLOAD_MAX = 16 * 1024, PROV_MAX = 4096;
+
+const warned = new Set();
+const warnOnce = (msg) => { if (!warned.has(msg)) { warned.add(msg); console.warn(`[ledger] ${msg}`); } };
+
+const envSecrets = () => Object.entries(process.env).filter(([k, v]) => ENV_NAME.test(k) && v && v.length >= 8).map(([, v]) => v);
+
+function cleanString(s, secrets) {
+  let t = s.replace(/data:[^\s"']*/g, '[redacted]').replace(/Bearer\s+\S+/g, '[redacted]')
+    .replace(/sk-[A-Za-z0-9_-]{16,}/g, '[redacted]').replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[redacted]');
+  for (const v of secrets) t = t.split(v).join('[redacted]');
+  return t.length > STR_MAX ? t.slice(0, STR_MAX - 1) + '…' : t;
+}
+
+// Caps and redacts in one pass. Throws on a cycle or a BigInt, which record() turns into null.
+function walk(v, secrets, depth = 0, seen = new Set()) {
+  if (typeof v === 'string') return cleanString(v, secrets);
+  if (typeof v === 'bigint') throw new Error('bigint');
+  if (v === null || typeof v !== 'object') return typeof v === 'function' || typeof v === 'symbol' ? undefined : v;
+  if (seen.has(v)) throw new Error('cycle');
+  if (depth >= DEPTH_MAX) return '[deep]';
+  seen.add(v);
+  let out;
+  if (Array.isArray(v)) out = v.slice(0, ARR_MAX).map((x) => walk(x, secrets, depth + 1, seen));
+  else {
+    out = {};
+    for (const [k, x] of Object.entries(v)) out[k] = SECRET_KEY.test(k) ? '[redacted]' : walk(x, secrets, depth + 1, seen);
+  }
+  seen.delete(v);
+  return out;
+}
+
+let promptsVersion = null;
+function getPromptsVersion() {
+  if (promptsVersion) return promptsVersion;
+  const lib = path.dirname(fileURLToPath(import.meta.url));
+  const dir = path.join(lib, 'prompts');
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).sort().map((f) => path.join(dir, f));
+  files.push(path.join(lib, 'claude', 'client.js'));
+  const h = crypto.createHash('sha256');
+  for (const f of files) h.update(fs.readFileSync(f));
+  return (promptsVersion = h.digest('hex').slice(0, 12));
+}
+
+let failNext = false;
+export const _failNext = () => { failNext = true; };   // test seam: the next record() fails inside
+
+// -> new row id, or null (invalid, duplicate, no brand, or any error). Call it after the caller's tx() returns.
+export function record({ userId = null, vetto = false } = {}, ev = {}) {
+  try {
+    if (failNext) { failNext = false; throw new Error('forced'); }
+    const brand = currentBrand();
+    if (!brand) return warnOnce('record skipped: no brand'), null;
+    const { kind, action, subject, payload = {}, parent = null, dedupeKey = null, at = null, provenance = {}, source = 'live' } = ev;
+    if (!KINDS.has(kind)) return warnOnce('record skipped: bad kind'), null;
+    if (typeof action !== 'string' || !/^[a-z][a-z_]{1,31}$/.test(action)) return warnOnce('record skipped: bad action'), null;
+    const sType = subject?.type, sId = subject?.id;
+    const okPart = (x) => (typeof x === 'string' && x !== '') || Number.isFinite(x);
+    if (!okPart(sType) || !okPart(sId)) return warnOnce('record skipped: bad subject'), null;
+    if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return warnOnce('record skipped: bad payload'), null;
+    const need = REQUIRED[`${kind}/${action}`];
+    const missing = need?.filter((k) => payload[k] === undefined);
+    if (missing?.length) return warnOnce(`record skipped: ${kind}/${action} lacks ${missing.join(',')}`), null;
+    if (!['live', 'backfill'].includes(source)) return warnOnce('record skipped: bad source'), null;
+
+    const secrets = envSecrets();
+    let pj = JSON.stringify(walk(payload, secrets));
+    if (pj.length > PAYLOAD_MAX) pj = JSON.stringify({ truncated: true, keys: Object.keys(payload).slice(0, ARR_MAX) });
+    let prov = { prompts_version: getPromptsVersion(), source, ...walk(provenance ?? {}, secrets) };
+    let vj = JSON.stringify(prov);
+    if (vj.length > PROV_MAX) vj = JSON.stringify({ prompts_version: prov.prompts_version, truncated: true });
+
+    let parentId = null;
+    if (Number.isInteger(parent)) parentId = db.prepare('SELECT id FROM learning_events WHERE id = ? AND brand_id = ?').get(parent, brand.id)?.id ?? null;
+    else if (typeof parent === 'string' && parent) parentId = db.prepare('SELECT id FROM learning_events WHERE brand_id = ? AND dedupe_key = ?').get(brand.id, parent)?.id ?? null;
+
+    const atIso = at && !Number.isNaN(new Date(at).getTime()) ? new Date(at).toISOString() : null;
+    const r = db.prepare(`INSERT OR IGNORE INTO learning_events
+      (brand_id, kind, action, subject_type, subject_id, actor_type, actor_id, parent_id, payload, provenance, source, dedupe_key, at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, strftime('%Y-%m-%dT%H:%M:%fZ','now')))`)
+      .run(brand.id, kind, action, String(sType), String(sId), vetto ? 'vetto' : 'person', vetto ? null : (Number.isInteger(userId) ? userId : null),
+        parentId, pj, vj, source, dedupeKey == null ? null : String(dedupeKey), atIso);
+    return r.changes ? Number(r.lastInsertRowid) : null;
+  } catch (e) {
+    warnOnce(`record failed: ${e?.name || 'Error'}`);
+    return null;
+  }
+}

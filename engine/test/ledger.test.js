@@ -39,3 +39,84 @@ test('migrateBrands leaves the ledger alone', () => {
   assert.doesNotThrow(() => mig.migrateBrands(db, { backupDir: path.join(dir, 'backups'), log: () => {} }));
   assert.equal(db.prepare('SELECT COUNT(*) n FROM learning_events').get().n, 1);
 });
+
+// ---- Task 2: record() ----
+const ledger = await import('../lib/ledger.js');
+const { runWithoutBrand } = await import('../lib/brand-context.js');
+const rows = () => db.prepare('SELECT * FROM learning_events ORDER BY id').all();
+const last = () => db.prepare('SELECT * FROM learning_events ORDER BY id DESC LIMIT 1').get();
+const ok = (over = {}) => ({ kind: 'decide', action: 'keep', subject: { type: 'hook_cell', id: '9' }, payload: { what: 'x' }, ...over });
+const quiet = (fn) => { const w = console.warn; console.warn = () => {}; try { return fn(); } finally { console.warn = w; } };
+
+test('record writes one row with defaults', () => {
+  const before = rows().length;
+  const id = ledger.record({ userId: 5 }, ok());
+  assert.ok(Number.isInteger(id));
+  assert.equal(rows().length, before + 1);
+  const r = last();
+  assert.equal(r.kind, 'decide'); assert.equal(r.action, 'keep');
+  assert.equal(r.subject_type, 'hook_cell'); assert.equal(r.subject_id, '9');
+  assert.equal(r.actor_type, 'person'); assert.equal(r.actor_id, 5); assert.equal(r.source, 'live');
+  assert.match(JSON.parse(r.provenance).prompts_version, /^[0-9a-f]{12}$/);
+  assert.match(r.at, /^\d{4}-\d\d-\d\dT/);
+  assert.equal(ledger.record({ vetto: true }, ok({ action: 'veto' })) > 0, true);
+  assert.equal(last().actor_type, 'vetto');
+});
+
+test('record never throws', () => {
+  const cyc = {}; cyc.self = cyc;
+  const bad = [
+    () => ledger.record({}, ok({ kind: 'nope' })),
+    () => ledger.record({}, ok({ subject: null })),
+    () => ledger.record({}, ok({ payload: cyc })),
+    () => ledger.record({}, ok({ payload: { what: 1n } })),
+    () => runWithoutBrand(() => ledger.record({}, ok())),
+    () => ledger.record({}, ok({ subject: { type: 't', id: {} } })),
+    () => ledger.record({}, ok({ payload: {} })),          // decide/keep requires "what"
+  ];
+  const before = rows().length;
+  quiet(() => bad.forEach((f, i) => assert.equal(f(), null, `case ${i}`)));
+  assert.equal(rows().length, before);
+  ledger._failNext();
+  quiet(() => assert.equal(ledger.record({}, ok()), null));
+  assert.ok(ledger.record({}, ok()) > 0, '_failNext fires once');
+});
+
+test('record redacts secrets', () => {
+  process.env.TEST_SECRET_TOKEN = 's3cr3tvalue';
+  const skKey = 'sk-' + 'a1b2c3d4e5f6g7h8i9';
+  ledger.record({}, ok({ payload: { what: 'w', access_token: 'abc12345', note: 'Bearer xyz.abc', nested: { apiKey: skKey, s: `has ${skKey} and s3cr3tvalue` }, img: 'data:image/png;base64,AAAA' } }));
+  const p = last().payload;
+  for (const raw of ['abc12345', 'xyz.abc', skKey, 's3cr3tvalue', 'base64,AAAA']) assert.equal(p.includes(raw), false, 'leaked a raw value');
+  assert.match(p, /\[redacted\]/);
+});
+
+test('record caps size', () => {
+  ledger.record({}, ok({ payload: { what: 'x'.repeat(5000), list: Array.from({ length: 200 }, (_, i) => i) } }));
+  const p = JSON.parse(last().payload);
+  assert.equal(p.what.length, 2000);
+  assert.equal(p.list.length, 50);
+  const big = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`k${i}`, 'y'.repeat(1000)]));
+  big.what = 'w';
+  ledger.record({}, ok({ payload: big }));
+  const t = JSON.parse(last().payload);
+  assert.equal(t.truncated, true);
+  assert.ok(Array.isArray(t.keys));
+});
+
+test('dedupeKey makes a second record a no-op', () => {
+  const before = rows().length;
+  assert.ok(ledger.record({}, ok({ dedupeKey: 'dk1' })) > 0);
+  assert.equal(ledger.record({}, ok({ dedupeKey: 'dk1' })), null);
+  assert.equal(rows().length, before + 1);
+});
+
+test('parent as a dedupe key resolves to the parent id', () => {
+  const pid = ledger.record({}, ok({ dedupeKey: 'par1' }));
+  const c1 = ledger.record({}, ok({ action: 'why', payload: { reason: 'r' }, parent: 'par1' }));
+  assert.equal(db.prepare('SELECT parent_id FROM learning_events WHERE id=?').get(c1).parent_id, pid);
+  const c2 = ledger.record({}, ok({ action: 'why', payload: { reason: 'r' }, parent: pid }));
+  assert.equal(db.prepare('SELECT parent_id FROM learning_events WHERE id=?').get(c2).parent_id, pid);
+  const c3 = quiet(() => ledger.record({}, ok({ action: 'why', payload: { reason: 'r' }, parent: 'missing' })));
+  assert.equal(db.prepare('SELECT parent_id FROM learning_events WHERE id=?').get(c3).parent_id, null);
+});
