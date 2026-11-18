@@ -1,0 +1,44 @@
+// Test Brand (section 7.2 of the multi-brand plan): a second brand with every field foreign to brand 1 (Germany, USD,
+// garden tools), every capability on so every branch runs with other values. No FeedMe word, euro, Amsterdam or approver
+// name of brand 1 may appear here (test/brand1-import.test.js checks it with test/brand1-words.js).
+export const TESTBRAND = { slug: 'testbrand', name: 'Test Brand', timezone: 'Europe/Berlin' };
+
+export const TESTBRAND_KIT = {
+  market: { country: 'DE', country_name: 'Germany', place: 'Berlin', currency: 'USD', locale: 'de-DE', language: 'de-DE' },
+  identity: { full_name: 'testbrand', name_forms: ['Test Brand', 'testbrand'], name_play: '', end_card: '', codes: [], mascot: { name: '', look: '' } },
+  words: { category: 'garden tools', domain: 'gardening', descriptor: 'a shop for garden tools', pitch_kb: 'a garden tools shop in Berlin',
+    peers: 'another garden tools shop', competitor: 'garden shop', competitors: 'garden shops', consumer_line: 'a consumer garden shop in Germany' },
+  offer: {
+    verified_features: [{ text: 'Every tool has a five-year guarantee.', checked: '2026-11-18' }],
+    vouchers: { amounts: [7, 12], terms: 'one voucher per order' },
+  },
+  audience: { primary: 'People with a small garden', segments: [], not_for: [] },
+  content: {
+    territories: [{ key: 'spring', label: 'Spring planting', hint: 'Seeds, soil and first tools' }, { key: 'autumn', label: 'Autumn tidy-up', hint: 'Rakes, pruning and storage' }],
+    native_share: 0.5,
+  },
+  goal: { primary: 'downloads', kpis: ['downloads'] },
+  capabilities: { vouchers: true, tracked_links: true, downloads: true, drops: true, app_store: true },
+  people: { approvers: ['Tess', 'Theo'], team_size: 2 },
+  links: {},
+  store: {},
+  ads: { formats: ['9:16'] },
+  characters: [],
+};
+
+// Puts Test Brand in the database once (brand row, kit rows, the Voice rule) and runs fn as that brand.
+export async function withTestBrand(fn) {
+  const { db, one, run } = await import('../../lib/db.js');
+  const { withBrand } = await import('../../lib/brand-context.js');
+  const { importKit } = await import('../../lib/brand-kit-store.js');
+  let b = one('SELECT id, slug, name FROM brands WHERE slug = ?', TESTBRAND.slug);
+  if (!b) {
+    const id = Number(run('INSERT INTO brands (slug, name, timezone) VALUES (?, ?, ?)', TESTBRAND.slug, TESTBRAND.name, TESTBRAND.timezone).lastInsertRowid);
+    b = { id, slug: TESTBRAND.slug, name: TESTBRAND.name };
+  }
+  importKit(db, b.id, TESTBRAND_KIT, { mode: 'missing' });
+  if (!one(`SELECT id FROM brand_rules WHERE brand_id = ? AND section = 'Voice'`, b.id)) {
+    run(`INSERT INTO brand_rules (brand_id, position, section, rule) VALUES (?, 0, 'Voice', ?)`, b.id, 'Plain and practical.');
+  }
+  return withBrand(b, fn);
+}
