@@ -8,7 +8,8 @@ export const TESTBRAND_KIT = {
   identity: { full_name: 'testbrand', name_forms: ['Test Brand', 'testbrand'], name_play: '', end_card: '', codes: [], mascot: { name: '', look: '' } },
   words: { category: 'garden tools', domain: 'gardening', descriptor: 'a shop for garden tools', pitch_kb: 'a garden tools shop in Berlin',
     peers: 'another garden tools shop', competitor: 'garden shop', competitors: 'garden shops', consumer_line: 'a consumer garden shop in Germany',
-    ad_search: 'garden tools spring rake', competitor_names: ['green thumb', 'spade depot'], competitor_codes: ['OBI'],
+    ad_search: 'garden tools spring rake', example_style: 'a real photo of the rake on grass, shot at dawn', example_copy: 'say the five-year guarantee',
+    example_strategy: 'weekend gardeners, sell the guarantee, BOFU', competitor_names: ['green thumb', 'spade depot'], competitor_codes: ['OBI'],
     claim_patterns: [{ pattern: '\\bfree shipping', label: 'free shipping' }] },
   offer: {
     verified_features: [{ text: 'Every tool has a five-year guarantee.', checked: '2026-11-18' }],

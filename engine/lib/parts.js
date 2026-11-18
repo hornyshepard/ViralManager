@@ -10,7 +10,6 @@
 // Pure: no database and no Claude here, so claude.js, adapt.js and the routes can all use it.
 import { html, raw } from './html.js';
 import { brandCtx } from './brand-kit-store.js';
-import { money } from './market.js';
 
 export const PARTS = {
   style: { label: 'Style', what: 'the art direction: the look, the colours and light, the mood, the lettering, how it was made',
@@ -135,13 +134,13 @@ export function directionsFields({ defaults = { format: 'video', use: 'organic' 
     <label>For <select name="use">${Object.entries(USES).map(([v, l]) => html`<option value="${v}" ${v === defaults.use ? raw('selected') : ''}>${l}</option>`)}</select></label>
   </div>`;
 }
-// The examples under each direction box: the brand's own voucher when it has one, otherwise plain wording.
+// The examples under each direction box: the brand kit's own words when it has them, otherwise neutral ones.
 const PLACEHOLDER = ctx => {
-  const amounts = ctx.capabilities.vouchers ? ctx.offer.vouchers.amounts || [] : [];
+  const w = ctx.words;
   return {
-    style: 'e.g. warm real photo, our colours, shot on a phone at night',
+    style: `e.g. ${w.example_style || 'a warm real photo, our colours, shot on a phone'}`,
     layout: 'e.g. the phone in the middle, the words on top, three shots',
-    copy: amounts.length ? `e.g. say the ${money(amounts[Math.floor(amounts.length / 2)], ctx.market)} voucher; or our words exactly` : 'e.g. our words exactly, in quotes',
-    strategy: `e.g. ${ctx.audience.primary || 'one audience'} who cannot decide, one feature to sell, BOFU`,
+    copy: `e.g. ${w.example_copy || 'our words exactly, in quotes'}`,
+    strategy: `e.g. ${w.example_strategy || 'one audience who cannot decide, one feature to sell, BOFU'}`,
   };
 };

@@ -58,7 +58,9 @@ test('Test Brand: no brand 1 word in the radar, remix, legacy sprint, marketing 
     'concepts iterate': () => legacy.generateConcepts({ sprint: SPRINT, rules: null, angles: [], brand: BRAND, radar: [], count: 2, playbook: false,
       parent: { hook: 'one rake', mechanism: 'POV', format: 'Skit 9s', angle: 'leaves everywhere', angle_type: 'pain', hook_type: 'identity', awareness_stage: 'problem-aware' } }),
     'lines': () => legacy.writeLines({ sprint: SPRINT, brand: BRAND, count: 3, playbook: false, angles: ['one angle'] }),
+    'library analysis': () => radar.analyzeRadarItem({ ...ITEM, signal: 'library', platform: 'web' }, BRAND, null, []),
     'store audit': () => marketing.storeAudit({ listing: { title: 'Rake', subtitle: 'Tools' }, skill: '=== SKILL: aso ===', context: '# Test Brand' }),
+    'store audit without app store': () => { const c = brandCtx(); return marketing.storeAudit({ listing: { title: 'Rake' }, skill: '=== SKILL: aso ===', ctx: { ...c, capabilities: { ...c.capabilities, app_store: false } } }); },
     'hook matrix': () => marketing.hookMatrix({ brief: 'Next ad: rakes.', skill: '=== SKILL: ad-creative ===', context: '# Test Brand', audience: 'Jane, 40', posts: [] }),
     'kb pick': () => kbPick.pick([{ id: 'STO-008', skill: 'storytelling-content', title: 't', idea: 'i' }], { query: 'rake day', what: 'a short script', k: 1 }),
   };
@@ -67,6 +69,9 @@ test('Test Brand: no brand 1 word in the radar, remix, legacy sprint, marketing 
     const found = findForbidden(text);
     assert.deepEqual(found, [], name);
   }
+  const plain = { 'request text': parts.requestText(DIRECTIONS), 'library note': library.noteOf({ brand: 'Acme', id: 1 }),
+    'what of': ['adaptations', 'concepts', 'lines', 'script', 'ads'].map(k => knowledge.whatOf(k)).join('\n'), 'direction box': String(parts.directionsFields()) };
+  for (const [name, text] of Object.entries(plain)) assert.deepEqual(findForbidden(text), [], name);
 }));
 
 test('Test Brand: its name, language, approvers and place reach the prompts', () => withTestBrand(async () => {
@@ -98,3 +103,23 @@ test('Test Brand: its name, language, approvers and place reach the prompts', ()
 test('remix writes today in the brand time zone', () => withTestBrand(() => {
   assert.equal(remix.todayText(new Date('2026-11-18T23:30:00Z')), 'Thursday, 19 November 2026');   // Test Brand is on Berlin time
 }));
+
+test('direction box examples: brand 1 keeps its three strings byte for byte, Test Brand has its own, a bare kit gets neutral ones', async () => {
+  const { db } = await import('../lib/db.js');
+  const { importKit } = await import('../lib/brand-kit-store.js');
+  const { BRAND1_KIT } = await import('../scripts/brand1-kit.js');
+  const { withBrand } = await import('../lib/brand-context.js');
+  importKit(db, 1, BRAND1_KIT, { mode: 'replace' });
+  const html1 = await withBrand({ id: 1, slug: 'feedme', name: 'FeedMe' }, () => String(parts.directionsFields()));
+  for (const old of ['e.g. warm real photo, our pink, shot on a phone at night',
+    'e.g. say the €10 voucher; or our words exactly: &quot;dinner, decided&quot;', 'e.g. students who cannot decide, sell group ordering, BOFU']) {
+    assert.ok(html1.includes(`placeholder="${old}"`), old);
+  }
+  await withTestBrand(() => {
+    const t = String(parts.directionsFields());
+    assert.ok(t.includes('placeholder="e.g. a real photo of the rake on grass, shot at dawn"'));
+    assert.ok(t.includes('placeholder="e.g. say the five-year guarantee"') && t.includes('placeholder="e.g. weekend gardeners, sell the guarantee, BOFU"'));
+    const bare = parts.directionsFields({ ctx: { ...brandCtx(), words: { ...brandCtx().words, example_style: '', example_copy: '', example_strategy: '' } } });
+    assert.ok(String(bare).includes('placeholder="e.g. our words exactly, in quotes"') && String(bare).includes('one audience who cannot decide'));
+  });
+});

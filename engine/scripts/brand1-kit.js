@@ -32,6 +32,9 @@ export const BRAND1_KIT = {
     consumer_line: 'a consumer food app in the Netherlands',   // prompts/marketing.js:14
     ad_search: 'food delivery app order dinner sign up',   // ads.js queryOf
     competitor_names: ['uber eats', 'thuisbezorgd', 'just eat takeaway', 'just eat', 'takeaway.com', 'deliveroo', 'wolt', 'flink', 'getir', 'gorillas', 'picnic', 'foodora', 'glovo', 'doordash', 'grubhub'],   // ads.js COMPETITORS
+    example_style: 'warm real photo, our pink, shot on a phone at night',   // parts.js direction box examples, as shipped
+    example_copy: 'say the €10 voucher; or our words exactly: "dinner, decided"',
+    example_strategy: 'students who cannot decide, sell group ordering, BOFU',
     competitor_codes: ['JET'],   // ads.js review: /\bJET\b/, case-sensitive
     claim_patterns: [   // ads.js CLAIMS, the delivery entries
       { pattern: '\\bfree deliver', label: 'free delivery' },

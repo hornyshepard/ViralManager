@@ -305,7 +305,7 @@ function demoDeep(n, item, a, original, { from = 0, request = '', route: given =
 }
 
 // A winning ad from the team's Ads library (lib/library-adapt.js), saved to be adapted: its versions are ads by default.
-const libraryHead = (item, ctx) => `A winning ad from the team's Ads library (${item.platform === 'instagram' ? 'an Instagram post' : item.platform === 'web' ? 'a video or picture from the web' : 'a TikTok'}), saved to be adapted as ${ctx.core.name} ads, part by part`;
+const libraryHead = (item, ctx = brandCtx()) => `A winning ad from the team's Ads library (${item.platform === 'instagram' ? 'an Instagram post' : item.platform === 'web' ? 'a video or picture from the web' : 'a TikTok'}), saved to be adapted as ${ctx.core.name} ads, part by part`;
 
 const adaptInputs = ({ pack, count }) => {
   const hasPack = pack && !pack.failed;

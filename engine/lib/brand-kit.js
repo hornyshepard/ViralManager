@@ -44,6 +44,9 @@ export const SCHEMA = {
     ad_search: short('Words that find fitting winning ads in the library; empty: the category and "sign up"', 'AI news newsletter subscribe'),
     competitor_names: list(short('A competitor ad copy must not name, any case; a space also matches no space', 'big ai news'), 40),
     competitor_codes: list(short('A competitor or code word matched in this exact case', 'GPT'), 10),
+    example_style: short('Example under the Style direction box (after "e.g. "); empty: a neutral one', 'warm real photo, our colours, shot on a phone at night'),
+    example_copy: short('Example under the Copy direction box; empty: a neutral one', 'say the $10 voucher; or our words exactly'),
+    example_strategy: short('Example under the Strategy direction box; empty: a neutral one', 'new readers who cannot decide, sell the digest, BOFU'),
     claim_patterns: list({ type: 'obj', fields: {
       pattern: short('A claim the Offer section does not verify, as a regular expression (case-insensitive)', '\\bfastest\\b', { check: 'regex' }),
       label: short('What it claims, as the warning says it', 'a speed'),
