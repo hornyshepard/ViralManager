@@ -124,6 +124,7 @@ export const BRAND1_KIT = {
       dir: 'feedme', face: 'face.svg', app_icon: 'app-icon.png',
       ink: "#010101", accent: "#FF5087", ratio: 88.05 / 61.35,
       alt: 'The Feed Me face',            // routes/brand.js:569
+      noun: 'face', shows: 'one open eye, one wink, a smile and a pink tongue', accent_name: 'tongue',   // brandbook.js kitText, the face line
     },
   },
   book: {

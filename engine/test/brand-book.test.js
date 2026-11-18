@@ -19,6 +19,9 @@ const src = await import('../lib/hypit-source.js');
 const claude = await import('../lib/claude.js');
 const { UPLOAD_DIR } = await import('../lib/config.js');
 const { createApp } = await import('../server.js');
+const { brandCtx } = await import('../lib/brand-kit-store.js');
+const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+const { findForbidden } = await import('./brand1-words.js');
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 test('the brand book is knowledge, not a rule: the rulebook and its prompts stay as the team wrote them', () => {
@@ -32,25 +35,26 @@ test('the brand book is knowledge, not a rule: the rulebook and its prompts stay
 });
 
 test('the kit: colours, typefaces, the face as the monogram, the name and where the mascot lives; asked for in words', () => {
-  const kit = book.kitText();
+  const ctx = brandCtx();
+  const kit = book.kitText(ctx);
   assert.match(kit, /cream #FCF1D4 \(the ground\), ink #16100C \(the structure\), pink #FF2F89/);
   assert.match(kit, /Lilita One for display[\s\S]*Onest for reading/);
   assert.match(kit, /The face, the brand's mark and monogram[\s\S]*engine\/public\/feedme\/face\.svg/);
   assert.match(kit, /The mascot: the brand book has none\. BLOB is the team's mascot, separate from the face/);
   assert.match(kit, /Always optional, never required: the face \(the logo\) and BLOB go into a piece only when a person asks for them or ticks them\./);
-  assert.equal(book.MASCOT.picture, undefined, 'no picture of BLOB is the face');
+  assert.equal(ctx.identity.mascot.picture, undefined, 'no picture of BLOB is the face');
   // Prompts never offer BLOB or the logo by default (Dumitru, 5 Oct 2026).
   assert.doesNotMatch(claude.ANCHOR_SPEC(), /such as the name play or the mascot/);
   assert.match(claude.ANCHOR_SPEC(), /BLOB, the mascot, and the logo only when the team asked for them/);
   assert.match(claude.VARIANT_AXES().style.brief, /BLOB, the mascot, only when the team's note asks for it/);
   assert.doesNotMatch(claude.VARIANT_AXES().style.brief, /BLOB as a doodle/);
   assert.match(claude.BRAND_CODES()[0], /feed me plz, thanks/);
-  assert.equal(book.CHAPTERS.length, 12);
-  assert.ok(book.CHAPTERS.every(c => c.title && /^\d/.test(c.pages) && c.text.length > 100));
+  assert.equal(book.chaptersOf(ctx).length, 12);
+  assert.ok(book.chaptersOf(ctx).every(c => c.title && /^\d/.test(c.pages) && c.text.length > 100));
   const asks = ['fa end card-ul in culorile brandului', 'use the brand colours', 'ce font folosim?', 'pune logoul la final', 'with BLOB', 'the monogram on a tee', 'what does the brandbook say'];
   const not = ['make it funnier, like the original', 'schimbă hook-ul', 'fa un video amuzant cu un student', 'shorter, and no voice'];
-  for (const t of asks) assert.ok(book.asksForKit(t), t);
-  for (const t of not) assert.ok(!book.asksForKit(t), t);
+  for (const t of asks) assert.ok(book.asksForKit(t, ctx), t);
+  for (const t of not) assert.ok(!book.asksForKit(t, ctx), t);
 });
 
 test('the Brand book shows the kit and the chapters, one link from the Brand brain', async () => {
@@ -82,9 +86,9 @@ test('the Brand book shows the kit and the chapters, one link from the Brand bra
 });
 
 test('the statics: the brand book\'s pink; "Feed Me", with the original face only when ticked; an old coral static is drawn on pink', async () => {
-  assert.deepEqual(statics.BRAND, { ink: '#16100C', cream: '#FCF1D4', pink: '#FF2F89' });
+  assert.deepEqual(statics.brandColours(brandCtx()), { ink: '#16100C', cream: '#FCF1D4', pink: '#FF2F89' });
   assert.deepEqual(Object.keys(statics.COLOURS), ['cream', 'pink', 'ink']);
-  assert.ok(fs.readFileSync(book.FACE.file, 'utf8').includes('fill="#FF5087"'), 'the face, with its tongue pink');
+  assert.ok(fs.readFileSync(book.faceOf(brandCtx()).file, 'utf8').includes('fill="#FF5087"'), 'the face, with its tongue pink');
 
   fs.writeFileSync(path.join(UPLOAD_DIR, 'x.jpg'), 'x');
   const plain = statics.designOf({ design: JSON.stringify({ words: { headline: 'dinner, decided', cta: 'Sign up' }, pictures: { main: { file: 'x.jpg', w: 10, h: 10 } } }) });
@@ -135,8 +139,9 @@ test('the video words: the pink accent in the brand look, with "coral" from olde
 });
 
 test('the typefaces: Lilita One and Onest in the statics and the Branded videos, copied to where Hypit looks for them', async () => {
-  for (const f of Object.values(book.FONTS)) assert.ok(fs.statSync(f.file).size > 20000, `${f.name} is in public/fonts`);
-  assert.ok(book.emWidth('the group chat', 'reading') > book.emWidth('the group chat'), 'Onest runs wider than Lilita One');
+  const ctx = brandCtx();
+  for (const f of Object.values(book.fontsOf(ctx))) assert.ok(fs.statSync(f.file).size > 20000, `${f.name} is in public/fonts`);
+  assert.ok(book.emWidth('the group chat', 'reading', ctx) > book.emWidth('the group chat', 'display', ctx), 'Onest runs wider than Lilita One');
   assert.ok(statics.fit('the group chat cannot pick dinner', 800, 400, { font: 'reading' }).size <= statics.fit('the group chat cannot pick dinner', 800, 400).size);
 
   const page = statics.pageHtml(statics.designOf({ design: JSON.stringify({ words: { headline: 'dinner, decided', points: ['a', 'b', 'c'] } }) }), 'reasons', '4:5');
@@ -155,8 +160,76 @@ test('the typefaces: Lilita One and Onest in the statics and the Branded videos,
 
   const production = await import('../lib/production.js');
   production.ensureFonts();
-  for (const f of Object.values(book.FONTS)) {
+  for (const f of Object.values(book.fontsOf(ctx))) {
     assert.equal(fs.statSync(path.join(production.HYPIT_DIR, 'assets', 'fonts', f.name)).size, fs.statSync(f.file).size, `${f.name} copied for Hypit`);
   }
   assert.equal(production.readiness().font, true);
+});
+
+// ---------------------------------------------------------------- the book reads the kit (PR2b)
+test('kitText for brand 1 is unchanged', () => {
+  assert.equal(book.kitText(brandCtx()), fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'brand1-kittext.txt'), 'utf8'));
+});
+
+test('kitText for Test Brand has no FeedMe word', () => withTestBrand(() => {
+  const kit = book.kitText(brandCtx());
+  assert.deepEqual(findForbidden(kit), []);
+  assert.doesNotMatch(kit, /brand book p\./);
+  assert.match(kit, /^- Colours: moss #2F5D3A \(the ground\), bark #3B2A1E \(the structure\), poppy #E4572E \(the impulse\), linen #F4EFE6 \(the lift\); accents for tags and stickers: sun #F2B134\.$/m);
+  assert.match(kit, /^- Typefaces: Fraunces for display \(headlines, the name, totals\), Karla for reading \(text, prices, labels\)\.$/m, 'fonts the library lacks: named, not claimed');
+  assert.doesNotMatch(kit, /mascot|the face|Always optional|undefined/, 'no mascot and no logo: no lines for them');
+  assert.match(kit, /^- The name: Test Brand every day; testbrand in full; the site testbrand\.example\.$/m);
+}));
+
+test('lookOf({}) is neutral', () => {
+  assert.equal(book.colour('impulse', {}), '#2F6BFF');
+  assert.deepEqual(['ground', 'structure', 'impulse', 'lift'].map(r => book.colour(r, {})), ['#FFFFFF', '#111111', '#2F6BFF', '#F5F5F5']);
+  assert.equal(book.lookOf({}).logo, null);
+  assert.equal(book.faceOf({}), null, 'no logo, no face');
+  assert.equal(book.fontsOf({}).display.name, 'TikTokSans-Bold.ttf', 'the library native face');
+  assert.ok(Object.isFrozen(book.NEUTRAL_LOOK) && Object.isFrozen(book.NEUTRAL_LOOK.colours[0]));
+  for (const gone of ['COLOURS', 'FACE', 'FONTS', 'NAME', 'MASCOT', 'CHAPTERS', 'SOURCE', 'TYPE']) assert.equal(book[gone], undefined, gone);
+});
+
+test('colour throws for a missing name', () => withTestBrand(() => {
+  const ctx = brandCtx();
+  assert.throws(() => book.colour('butter', ctx), /kit:look: colours\.butter/);
+  assert.equal(book.colour('poppy', ctx), '#E4572E');
+  assert.equal(book.colour('impulse', ctx), '#E4572E', 'a role finds its colour');
+}));
+
+test('brand 1 face, fonts and name keep the old shapes', () => {
+  const ctx = brandCtx();
+  const face = book.faceOf(ctx);
+  assert.deepEqual({ ...face, file: path.relative(path.join(import.meta.dirname, '..'), face.file) },
+    { file: path.join('public', 'feedme', 'face.svg'), url: '/static/feedme/face.svg', ink: '#010101', tongue: '#FF5087', ratio: 88.05 / 61.35, appIcon: '/static/feedme/app-icon.png' });
+  assert.deepEqual(Object.entries(book.fontsOf(ctx)).map(([k, f]) => [k, f.family, f.name, path.basename(path.dirname(f.file))]),
+    [['display', 'Lilita One', 'LilitaOne-Regular.ttf', 'fonts'], ['reading', 'Onest', 'Onest-Variable.ttf', 'fonts'], ['readingBold', 'Onest', 'Onest-Bold.ttf', 'fonts']]);
+  assert.deepEqual(book.nameOf(ctx), { everyday: 'Feed Me', full: 'feedmeplzthanks', site: 'feedmeplzthanks.com', tagline: 'Stop scrolling. Just eat.' });
+  assert.match(book.sourceOf(ctx), /^FeedMe brand book/);
+});
+
+test('a brand whose fonts are not in the library draws with the native face; its name falls back to core.name', () => withTestBrand(() => {
+  const ctx = brandCtx();
+  assert.deepEqual(Object.values(book.fontsOf(ctx)).map(f => f.name), ['TikTokSans-Bold.ttf', 'TikTokSans-Bold.ttf', 'TikTokSans-Bold.ttf']);
+  assert.equal(book.emWidth('rake', 'display', ctx), book.emWidth('rake', 'reading', ctx));
+  assert.deepEqual(book.nameOf({ ...ctx, identity: { ...ctx.identity, everyday_name: '', full_name: '', site: '', end_card: '' } }), { everyday: 'Test Brand', full: 'Test Brand', site: '', tagline: '' });
+  assert.equal(book.sourceOf(ctx), '');
+  assert.deepEqual(book.chaptersOf(ctx), []);
+}));
+
+test('asksForKit is per brand', async () => {
+  assert.equal(await withTestBrand(() => book.asksForKit('what about blob?', brandCtx())), false);
+  assert.equal(book.asksForKit('what about blob?', brandCtx()), true);
+  assert.equal(await withTestBrand(() => book.asksForKit('use Fraunces here', brandCtx())), true, 'the brand\'s own font');
+  assert.equal(await withTestBrand(() => book.asksForKit('the logo please', brandCtx())), true, 'generic words fire for every brand');
+});
+
+test('asksForKit for brand 1 matches exactly what the old regex matched', () => {
+  // The regex of lib/brandbook.js before PR2b, copied here.
+  const old = text => /\b(colou?r\w*|palet\w*|hex|culo\w*|font\w*|typeface\w*|lilita|onest|logo\w*|monogra\w*|wink|mascot\w*|blob|brand ?book\w*|identit\w*|merch\w*|sticker\w*)\b/i.test(String(text || ''));
+  const ctx = brandCtx();
+  const inputs = ['one more thing', 'lilita', 'Onest font', 'blob', 'wink', 'logo pls', 'nothing here', 'Lilita One please', 'onest', 'BLOB', 'blobs',
+    'lilitas', 'one', 'the One', 'honest answer', 'brandbook', 'brand book', 'colours', 'culoare', 'hex code', 'stickers', 'merch drop', '', null, 'a wink and a nod'];
+  for (const t of inputs) assert.equal(book.asksForKit(t, ctx), old(t), JSON.stringify(t));
 });

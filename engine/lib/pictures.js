@@ -28,7 +28,8 @@ import * as spend from './spend.js';
 import * as statics from './statics.js';
 import * as carousel from './carousel.js';
 import { brandingOf, wantsBrandLook } from './claude.js';
-import { COLOURS } from './brandbook.js';
+import { colour } from './brandbook.js';
+import { brandCtx } from './brand-kit-store.js';
 import { MASCOT_LOOK } from './hypit-source.js';
 import { FILLER, POLISH } from './shots.js';
 
@@ -96,11 +97,11 @@ const NOT_AD = 'Not studio, not commercial.';
 // the shot list's words), as a starting point: a light campaign ad starts from one quiet touch of pink, a branded piece
 // from the whole palette. The team picks the level per picture. The name and the face are not drawn: they are typeset
 // afterwards, when a person ticks them.
-export const BRAND_LOOK = {
+export const BRAND_LOOK = (ctx = brandCtx()) => ({
   native: 'Nothing in it points to a brand: an everyday moment as it is, in the colours the place really has.',
-  light: `At most one quiet touch of FeedMe's bright pink (${COLOURS.pink}) in one prop, such as a napkin or a cup, or none.`,
-  branded: `FeedMe's colours are clearly in the picture: a warm cream (${COLOURS.cream}) and a deep ink brown (${COLOURS.ink}), with bright pink (${COLOURS.pink}) in one or two props, such as a cup, a napkin or a bag. Still no logo and no name.`,
-};
+  light: `At most one quiet touch of FeedMe's bright pink (${colour('impulse', ctx)}) in one prop, such as a napkin or a cup, or none.`,
+  branded: `FeedMe's colours are clearly in the picture: a warm cream (${colour('ground', ctx)}) and a deep ink brown (${colour('structure', ctx)}), with bright pink (${colour('impulse', ctx)}) in one or two props, such as a cup, a napkin or a bag. Still no logo and no name.`,
+});
 // Which of the looks above a picture starts from: its branding level, and whether the piece is a campaign ad.
 export function lookOf(branding, { campaign = false } = {}) {
   const level = brandingOf(branding);
@@ -140,7 +141,7 @@ export function promptFor({ purpose = '', note = '', room = '', branding = null,
       : note ? `It shows this: ${lower(plain(note))}.` : 'It shows an everyday moment with food, at home, at work or out with friends.',
     blob ? MASCOT_LOOK : '',
     room,
-    LIGHT, FOOD, PEOPLE, BRAND_LOOK[lookOf(branding, { campaign })], BLANK, NO_TEXT, NOT_AD,
+    LIGHT, FOOD, PEOPLE, BRAND_LOOK()[lookOf(branding, { campaign })], BLANK, NO_TEXT, NOT_AD,
   ].filter(Boolean).join('\n');
 }
 

@@ -31,16 +31,16 @@ import * as carousel from './carousel.js';
 import * as production from './production.js';
 import { recordOverride } from './overrides.js';
 import * as textcheck from './textcheck.js';
-import { COLOURS as BOOK, FACE, FONTS, NAME, emWidth } from './brandbook.js';
+import { colour, faceOf, fontsOf, nameOf, emWidth } from './brandbook.js';
 import { isLook, light, look as lookNamed, widthOf, fontFaceCss, paintCss, boxCss, emojiHtml, hasEmoji, EMOJI_CSS } from './text-looks.js';
 
 // The static's design: words, pictures, layouts, sizes and options, as one JSON object on the row.
 addColumn('productions', 'design', 'TEXT');
 const log = (...a) => console.log('[statics]', ...a);
 
-// FeedMe's colours from the brand book (lib/brandbook.js): the cream ground, the ink structure and the pink impulse.
-// Coral #FF5C5C, guessed from the site before the book, is gone.
-export const BRAND = { ink: BOOK.ink, cream: BOOK.cream, pink: BOOK.pink };
+// The brand's colours from its kit (lib/brandbook.js colour): the ground ("cream"), the structure ("ink") and the impulse
+// ("pink"), read when a static is drawn. Coral #FF5C5C, guessed from the site before the book, is gone.
+export const brandColours = (ctx = brandCtx()) => ({ ink: colour('structure', ctx), cream: colour('ground', ctx), pink: colour('impulse', ctx) });
 // BLOB's reference sheet (production/hypit/assets): 3 poses across, 4 down. The sticker is the last pose, the thumbs up.
 const blobSheet = () => path.join(production.HYPIT_DIR, 'assets', 'blob-sheet.png');
 export const blobReady = () => fs.existsSync(blobSheet());
@@ -366,7 +366,8 @@ export function checks(d) {
 export function fit(text, boxW, boxH, { max = 200, min = 24, lh = 1, font = 'display', cap = null } = {}) {
   if (cap) max = Math.min(max, cap);
   const paras = String(text || '').split('\n').map(p => p.split(/\s+/).filter(Boolean));
-  const measure = t => (font === 'display' || font === 'reading' ? emWidth(t, font) : widthOf(t, font));
+  const ctx = font === 'display' || font === 'reading' ? brandCtx() : null;
+  const measure = t => (ctx ? emWidth(t, font, ctx) : widthOf(t, font));
   const space = measure(' ');
   for (let s = max; s > min; s -= 2) {
     const room = boxW / s;
@@ -401,7 +402,7 @@ const text = s => emojiHtml(s);
 // It is the original vector, never redrawn.
 function foot(d, f, { ink = false, pinkBg = false } = {}) {
   const w = d.words;
-  const mark = `${d.face ? `<span class="face ${ink ? '' : 'tile'}"><img src="${url(FACE.file)}" alt=""></span>` : ''}${d.wordmark ? text(NAME.everyday) : ''}`;
+  const mark = `${d.face ? `<span class="face ${ink ? '' : 'tile'}"><img src="${url(faceOf().file)}" alt=""></span>` : ''}${d.wordmark ? text(nameOf().everyday) : ''}`;
   return `<div class="foot">${mark ? `<span class="mark ${ink ? 'ink' : ''}">${mark}</span>` : ''}${w.cta ? `<span class="cta ${pinkBg ? 'on-pink' : ''}">${text(w.cta)}</span>` : ''}
     ${d.mascot && f.blob ? '<i class="blob"></i>' : ''}</div>
     ${w.voucher ? `<p class="fine ${ink ? 'ink' : ''}">${text(voucherLine(w.voucher))}</p>` : ''}`;
@@ -411,6 +412,9 @@ const footH = (d, s) => (d.mascot ? s.blobH : s.markH) + 24 + (d.words.voucher ?
 
 function pageCss(f, s) {
   const [top, right, bottom, left] = f.safe;
+  const ctx = brandCtx();
+  const FONTS = fontsOf(ctx);
+  const BRAND = brandColours(ctx);
   return `@font-face{font-family:'${FONTS.display.family}';src:url('${cssUrl(FONTS.display.file)}') format('truetype');font-weight:400}
 @font-face{font-family:'${FONTS.reading.family}';src:url('${cssUrl(FONTS.reading.file)}') format('truetype');font-weight:100 900}
 :root{--ink:${BRAND.ink};--cream:${BRAND.cream};--pink:${BRAND.pink}}
@@ -541,7 +545,7 @@ background:var(--ink);padding:${Math.round(pw * 0.035)}px;box-shadow:0 30px 80px
     const photo = Boolean(d.pictures.main);
     const fade = scrim(f, box, h.height + footH(d, s) + (d.words.sub ? s.sub * 2.4 : 0));
     return { css: `${photo ? '' : 'body{background:var(--cream);color:var(--ink)}'}.scrim{position:absolute;inset:0;background:${fade},linear-gradient(rgba(22,16,12,.3),rgba(22,16,12,.3))}
-.reply{align-self:flex-start;max-width:${box.w - 40}px;background:#fff;color:${BRAND.ink};border-radius:28px;padding:34px 42px 38px;box-shadow:0 16px 50px rgba(22,16,12,.3);transform:rotate(-2deg)}
+.reply{align-self:flex-start;max-width:${box.w - 40}px;background:#fff;color:${brandColours().ink};border-radius:28px;padding:34px 42px 38px;box-shadow:0 16px 50px rgba(22,16,12,.3);transform:rotate(-2deg)}
 .reply small{display:block;font-weight:600;font-size:${head}px;color:#6E6862;margin-bottom:${Math.round(head * 0.4)}px}
 .reply p{font-weight:600;font-size:${cs.size}px;line-height:1.15;white-space:pre-line}`,
     body: `${photo ? `<img class="bg" src="${pic(d, 'main')}" alt=""><div class="scrim"></div>` : ''}<div class="safe">

@@ -17,7 +17,7 @@ import { modes } from './config.js';
 import * as claude from './claude.js';
 import * as trace from './trace.js';
 import { words as wordCount } from './copylint.js';
-import { NAME } from './brandbook.js';
+import { nameOf } from './brandbook.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS text_checks (key TEXT PRIMARY KEY, warnings TEXT NOT NULL, model TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
@@ -157,13 +157,13 @@ function nameMentions(text) {
   return out;
 }
 const NAME_FORMS = new Set(['FeedMe', 'feedme', 'Feed Me']);
-const FULL_NAME = NAME.full;   // feedmeplzthanks: one word, lowercase, with "plz" (the brand book)
 
 // How a piece is written: its casing (most lines start in lowercase, or with a capital), the name's spellings, the hook's
 // first-line length, and whether a line is in Title Case. A button, a big number and the tagline do not count.
 // lib/precedents.js reads the same, so the Brand brain's voice evidence and these hints always count alike.
 export function styleOf(items) {
-  const lines = items.filter(x => !['cta', 'big'].includes(x.role) && x.text.toLowerCase() !== NAME.tagline.toLowerCase())
+  const tagline = nameOf().tagline.toLowerCase();
+  const lines = items.filter(x => !['cta', 'big'].includes(x.role) && x.text.toLowerCase() !== tagline)
     .map(x => x.text.replace(/^[^\p{L}]+/u, '')).filter(t => t && !/^I\b/.test(t) && !nameMentions(t).some(n => t.startsWith(n.s)));
   const lower = lines.filter(t => /^\p{Ll}/u.test(t)).length;
   const capital = lines.filter(t => /^\p{Lu}\p{Ll}/u.test(t)).length;
@@ -233,6 +233,7 @@ function hints(items, tone, prec) {
   else if (me.names.length === 1 && (!NAME_FORMS.has(me.names[0]) || (ranked.length && ranked[0][0] !== me.names[0]))) {
     out.push(`The name is written "${me.names[0]}" here. ${evidence}`);
   }
+  const FULL_NAME = nameOf().full;   // the brand's full name, as its kit writes it
   for (const x of items) {
     for (const n of nameMentions(x.text).filter(n => n.full && !n.caps && n.s !== FULL_NAME)) out.push(`The full name is written "${n.s}"; the brand book writes "${FULL_NAME}"`);
   }

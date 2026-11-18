@@ -136,6 +136,9 @@ export const SCHEMA = {
       accent: short('Logo accent colour as #RRGGBB', '#FF5087', { pattern: HEX }),
       ratio: { type: 'number', min: 0.1, max: 10 },
       alt: short('Alt text of the logo', 'The Signal logo'),
+      noun: short('What the kit text calls the logo', 'mark'),
+      shows: sentence('What the logo shows, in the kit text', 'a blue S in a circle'),
+      accent_name: short('What the kit text calls the accent colour', 'signal blue'),
     }),
   },
   book: {

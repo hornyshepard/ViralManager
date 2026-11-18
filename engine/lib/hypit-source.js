@@ -26,7 +26,7 @@ import path from 'node:path';
 import * as characters from './characters.js';
 import { billed, compose, captureOf, lightOf, people, foods, MASCOT, SOUND_RULE } from './shots.js';
 import { cues, lineId, outputOf, spokenText } from './voice.js';
-import { COLOURS } from './brandbook.js';
+import { colour } from './brandbook.js';
 import { FACES, LOOKS, DEFAULT_LOOK, isLook, lookOf, lookFor, look as lookNamed, svmlName, widthOf, layerFont, emojiRuns, hasEmoji } from './text-looks.js';
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -280,7 +280,7 @@ const textRecipes = (width, captions, looks) => [...new Set([DEFAULT_LOOK, 'bran
 export const recipes = ({ width, captions = false, extra = [], looks = [] }) => `<?svml using="@hypit/svs@1"?>
 
 <sheet version="1">
-  film.vertical { background: ${COLOURS.ink}; }
+  film.vertical { background: ${colour('structure')}; }
   media.cover { stack-order: 0; fit: cover; frame-x: 0.5; frame-y: 0.5; content-x: 0.5; content-y: 0.5; }
 ${[...textRecipes(width, captions, looks), ...Object.entries(LAYER_LOOKS).map(([k, v]) => `media.layer-${k} { ${v} }`), ...extra].map(r => `  ${r}\n`).join('')}</sheet>
 `;

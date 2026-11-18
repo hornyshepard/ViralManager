@@ -13,7 +13,6 @@
 // Letter case is left as typed: a look never changes it.
 import path from 'node:path';
 import { ROOT } from './config.js';
-import { COLOURS, FONTS, emWidth } from './brandbook.js';
 import { WIDTHS, EMOJI_EM } from './font-widths.js';
 
 const FONT_DIR = path.join(ROOT, 'public', 'fonts');
@@ -24,12 +23,13 @@ const face = (family, name, weight, { style = 'normal', axes = null, css = famil
 // the original variable one and the look sets its weight axis when it draws (Hypit <typo:Axis>, CSS font-variation-settings).
 // `css` is the family name the pages give each face (public/fonts.css, the carousels and the statics), unique per face.
 // TikTok Sans: TikTok's own typeface (github.com/tiktok/TikTokSans, via github.com/google/fonts), weight 700 at 36 pt.
-// The brand book's two faces are in lib/brandbook.js. Barlow Condensed Bold is the meme face, for words over an original
+// display and reading are the library's Branded preset: Lilita One and Onest (the brand of a kit reads its own faces
+// through lib/brandbook.js fontsOf). Barlow Condensed Bold is the meme face, for words over an original
 // whose own words are clearly a meme caption.
 export const FACES = {
   native: face('TikTok Sans', 'TikTokSans-Bold.ttf', 700, { licence: 'TikTokSans-OFL.txt' }),
-  display: { ...face(FONTS.display.family, FONTS.display.name, 400, { licence: 'LilitaOne-OFL.txt' }), file: FONTS.display.file },
-  reading: { ...face(FONTS.readingBold.family, FONTS.readingBold.name, 700, { licence: 'Onest-OFL.txt' }), file: FONTS.readingBold.file },
+  display: face('Lilita One', 'LilitaOne-Regular.ttf', 400, { licence: 'LilitaOne-OFL.txt' }),
+  reading: face('Onest', 'Onest-Bold.ttf', 700, { licence: 'Onest-OFL.txt' }),
   meme: face('Barlow Condensed', 'BarlowCondensed-Bold.ttf', 700, { licence: 'BarlowCondensed-OFL.txt' }),
   typewriter: face('Courier Prime', 'CourierPrime-Bold.ttf', 700, { licence: 'CourierPrime-OFL.txt' }),
   handwriting: face('Dancing Script', 'DancingScript-Variable.ttf', 700, { axes: { wght: 700 }, licence: 'DancingScript-OFL.txt' }),
@@ -55,8 +55,9 @@ export const FACES = {
   emoji: face('Noto Color Emoji', 'NotoColorEmoji-COLRv1.woff2', 400, { licence: 'NotoColorEmoji-OFL.txt' }),
 };
 // The files the engine copies to Hypit's assets (lib/production.js ensureFonts) and serves at /static/fonts: the brand
-// book's (with Onest's variable file, for the statics) and every face above, each once.
-export const FONT_FILES = [...new Map([...Object.values(FONTS), ...Object.values(FACES)].map(f => [f.name, { name: f.name, file: f.file }])).values()];
+// Branded faces (with Onest's variable file, for the statics) and every face above, each once.
+const ONEST_VARIABLE = { name: 'Onest-Variable.ttf', file: path.join(FONT_DIR, 'Onest-Variable.ttf') };
+export const FONT_FILES = [...new Map([FACES.display, ONEST_VARIABLE, FACES.reading, ...Object.values(FACES)].map(f => [f.name, { name: f.name, file: f.file }])).values()];
 
 // ---------------------------------------------------------------- widths
 // Emoji, as the renderer sees them: one picture for a whole sequence (flags, keycaps, skin tones, joined families).
@@ -79,8 +80,20 @@ export function emojiRuns(s) {
 const MEME_EM = ch => (/[A-Z]/.test(ch) ? 470 : ch === ' ' ? 200 : 420);
 // The width of a text in ems, in one face, from the face's own advance widths (lib/font-widths.js, read from the files).
 // An emoji counts as one Noto Color Emoji; a character outside the tables counts as wide (another script).
+// A text's width from one file's table alone (no emoji runs); a file with no table counts as the native face. Onest is
+// measured at weight 600 (its variable file's table).
+export function tableWidth(text, fileName) {
+  const { ascii, other } = WIDTHS[fileName] || WIDTHS[FACES.native.name];
+  let w = 0;
+  for (const ch of String(text ?? '')) {
+    const c = ch.codePointAt(0);
+    w += c >= 0x20 && c <= 0x7e ? ascii[c - 0x20] : other[ch] ?? (c > 0x2000 ? 1000 : 650);
+  }
+  return w / 1000;
+}
 export function widthOf(text, faceId = 'native') {
-  if (faceId === 'display' || faceId === 'reading') return emWidth(text, faceId);
+  if (faceId === 'display') return tableWidth(text, FACES.display.name);
+  if (faceId === 'reading') return tableWidth(text, ONEST_VARIABLE.name);
   const T = WIDTHS[FACES[faceId]?.name] || WIDTHS[FACES.native.name];
   let w = 0;
   for (const run of emojiRuns(String(text ?? ''))) {
@@ -108,7 +121,10 @@ export function widthOf(text, faceId = 'native') {
 // A paint is { fill, stroke: { color, width } (outside the glyph), shadow: { color, y, blur }, glow: [{ color, blur, spread }],
 // box: { color, padding, radius } (behind each line) }; widths and blurs are pixels at the beat's size on the 1080 canvas.
 // "brand" keeps exactly what every video had before 7 Oct 2026, so a Branded piece looks as it did.
-const INK = COLOURS.ink;
+// The Branded preset's paint: the ink, pink and cream it has always had (library values, not a brand's kit).
+const INK = '#16100C';
+const PINK = '#FF2F89';
+const CREAM = '#FCF1D4';
 const BEAT_W = 0.80;   // the beat and end frames: 80% of the canvas width (lib/hypit-source.js FRAMES)
 const CAPTION_W = 0.86;
 const r1 = x => Math.round(x * 10) / 10;
@@ -196,11 +212,11 @@ export const LOOKS = {
   brand: {
     id: 'brand', label: 'Brand', group: 'brand', key: '0', preset: false, why: 'The brand book\'s Lilita One and Onest (OFL), for Branded pieces and campaigns.',
     face: 'display', size: 0.092, lineHeight: 1.02, fill: '#FFFFFF', stroke: { color: INK, width: 6 }, shadow: { color: `${INK}99`, y: 4, blur: 10 }, glow: null, box: null, outline: INK,
-    beat: { face: 'display', size: 0.092, room: 7.6, lineHeight: 1.02, tracking: 0.5, fill: '#FFFFFF', accent: COLOURS.pink, stroke: { color: INK, width: 6 }, shadow: { color: `${INK}99`, y: 4, blur: 10 }, motion: 'pop' },
+    beat: { face: 'display', size: 0.092, room: 7.6, lineHeight: 1.02, tracking: 0.5, fill: '#FFFFFF', accent: PINK, stroke: { color: INK, width: 6 }, shadow: { color: `${INK}99`, y: 4, blur: 10 }, motion: 'pop' },
     caption: { face: 'reading', size: 0.058, room: 12.4, lineHeight: 1.12, tracking: 0.3, fill: '#FFFFFF', stroke: { color: '#000000', width: 7 } },
-    end: { face: 'display', size: 0.08, room: 8.8, lineHeight: 1.3, fill: INK, box: { color: COLOURS.cream, padding: '10 22', radius: 14 }, motion: 'pop' },
-    spoken: { face: 'display', size: 0.074, lineHeight: 1.05, tracking: 0.5, fill: '#FFFFFF', now: COLOURS.pink, stroke: { color: INK, width: 5 }, shadow: { color: `${INK}99`, y: 3, blur: 8 } },
-    card: COLOURS.cream,
+    end: { face: 'display', size: 0.08, room: 8.8, lineHeight: 1.3, fill: INK, box: { color: CREAM, padding: '10 22', radius: 14 }, motion: 'pop' },
+    spoken: { face: 'display', size: 0.074, lineHeight: 1.05, tracking: 0.5, fill: '#FFFFFF', now: PINK, stroke: { color: INK, width: 5 }, shadow: { color: `${INK}99`, y: 3, blur: 8 } },
+    card: CREAM,
     slide: { face: 'display', size: 0.092, lineHeight: 1.02, fill: '#FFFFFF', stroke: { color: INK, width: 9 } },
   },
 };
