@@ -2,7 +2,7 @@
 // optional: without it the page warns and the draft still goes. The page shows whether it was ticked, by whom and when.
 // Once it is posted, a person pastes the post's link, so its numbers are pulled from TikTok (lib/posted.js).
 // With several TikTok accounts connected, the person picks the one the draft goes to (lib/tiktok-accounts.js).
-// FeedMe's downloads per day (lib/downloads.js): typed on /downloads, and summed against the month's target.
+// The brand's downloads per day (lib/downloads.js): typed on /downloads, and summed against the month's target.
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
@@ -21,6 +21,7 @@ import * as accountNumbers from '../lib/account-numbers.js';
 import * as plans from '../lib/account-plans.js';
 import { howItPosts } from './account-plans.js';
 import * as log from '../lib/results-log.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 
 export const posting = Router();
 const back = (res, url, msg, bad = false) => {
@@ -44,7 +45,7 @@ export function accountPicker(userId, prefer = null) {
   return html`<label class="inline">To the TikTok account <select name="account">${list.map(a => html`<option value="${a.id}" ${a.id === pick?.id ? raw('selected') : ''}>${accounts.label(a)}</option>`)}</select></label>`;
 }
 
-// " · to FeedMe · sent by Alina, 5 Oct, 14:02" for a sent draft (a production or a variant row), or ''.
+// " · to the account · sent by Alina, 5 Oct, 14:02" for a sent draft (a production or a variant row), or ''.
 export function sentLine(row) {
   const to = accounts.accountLine(row);
   const by = row?.publish_by ? one('SELECT name FROM users WHERE id = ?', row.publish_by)?.name : null;
@@ -86,7 +87,7 @@ function postBlock(p, acct) {
     : html`<p class="small muted">Connect the account on the <a href="/connect">TikTok</a> page to pull its numbers.</p>`}`
     : html`<p class="small">Once it is posted, paste the post's link here. TikTok gives the video id only after posting; then the engine pulls its views and shares every 6 hours.</p>`}
     <form method="post" action="/productions/${p.id}/tiktok/link#tiktok" class="row">
-      <label class="inline">TikTok post link <input name="url" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@feedme/video/…" value="${p.tiktok_video_id ? '' : demo || ''}"></label>
+      <label class="inline">TikTok post link <input name="url" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@${brandCtx().core.slug}/video/…" value="${p.tiktok_video_id ? '' : demo || ''}"></label>
       <button ${p.tiktok_video_id ? '' : raw('class="primary"')}>${p.tiktok_video_id ? 'Change the post' : 'Link the post'}</button></form>
     ${demo && !p.tiktok_video_id ? html`<p class="small muted">Demo: the draft is posted on the demo account, at the link above.</p>` : ''}`;
 }
@@ -191,7 +192,7 @@ posting.get('/downloads', requireUser, (req, res) => {
           <td>${downloads.SOURCES[r.source] || '–'}</td><td>${r.entered_by_name || '–'}<span class="meta">${localTime(r.entered_at)}</span></td>
           <td><form method="post" action="/downloads/${r.day}/delete" onsubmit="return confirm('Remove the numbers of this day?')"><button class="link">Remove</button></form></td></tr>`)}
       </tbody></table></div>` : html`<p class="muted">No day typed yet.</p>`}
-    </section>`, { lead: ledeOf(`Downloads, one number a day. Goal: ${n(s.target)} by ${downloads.dayLabel(s.until)}.`, 'From App Store Connect or FeedMe\'s data. The month is judged on them. Today\'s number is typed tonight, at 21:00, with the other numbers.'),
+    </section>`, { lead: ledeOf(`Downloads, one number a day. Goal: ${n(s.target)} by ${downloads.dayLabel(s.until)}.`, `From App Store Connect or ${brandCtx().core.name}'s data. The month is judged on them. Today's number is typed tonight, at 21:00, with the other numbers.`),
     counts: tabCounts(posted.toPost(), posted.recent()) }));
 });
 
@@ -309,7 +310,7 @@ function actionButton(x, f, act, { primary = false } = {}) {
   if (act.kind === 'move') return html`<button type="button" class="${cls}" popovertarget="move-${p.id}">${act.label}</button>`;
   const file = act.kind === 'share' ? f.video : act.kind === 'download' ? f.zip || f.image : null;
   return html`<a class="${cls}" href="#piece-${p.id}" role="button" aria-controls="kit-${p.id}" aria-expanded="false" data-act="${act.kind}" data-piece="${p.id}"
-    ${file ? html`data-file="/productions/${p.id}/file/${file.k}" data-name="feedme-${p.id}${path.extname(file.file || '') || ''}" data-type="${file.mime || ''}"` : ''}
+    ${file ? html`data-file="/productions/${p.id}/file/${file.k}" data-name="${brandCtx().core.slug}-${p.id}${path.extname(file.file || '') || ''}" data-type="${file.mime || ''}"` : ''}
     ${act.kind === 'download' && file ? html`data-download="/productions/${p.id}/file/${file.k}?download=1"` : ''}>${act.label}${act.kind === 'share' && !primary ? html`<span class="on-touch"> to ${act.on}</span>` : ''}</a>`;
 }
 
@@ -353,7 +354,7 @@ function kit(x, f, acct, userId, choices) {
     ${draftPart(p, f, ai, acct, userId, own)}
     <form method="post" action="/to-post/${p.id}/posted" class="stack">
       ${choices.length ? html`<label>Account <select name="account">${accountOptions(choices, own)}</select></label>` : ''}
-      <label>Posted? Paste the link <input name="url" id="link-${p.id}" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@feedme/video/… or instagram.com/reel/…" value="${demo || ''}"></label>
+      <label>Posted? Paste the link <input name="url" id="link-${p.id}" inputmode="url" required maxlength="500" placeholder="https://www.tiktok.com/@${brandCtx().core.slug}/video/… or instagram.com/reel/…" value="${demo || ''}"></label>
       <details><summary class="small">Numbers, for Instagram or a post made by hand (optional)</summary>
         <div class="grid-form metrics">${Object.entries(posted.NUMBERS).map(([k, label]) => html`<label>${label}<input name="${k}" inputmode="numeric" maxlength="12"></label>`)}</div></details>
       <div class="form-actions"><button>Mark as posted</button></div>
@@ -744,7 +745,7 @@ posting.post('/to-post/accounts/:id/restore', requireUser, shelve('restore'));
 // 20 Oct, lib/results-log.js), the Numbers tab of Posting. On top, a post made outside Vetto is added with its link
 // (its own small form). Then the one form: Views, Likes, Comments, Shares and Saves of each post whose numbers are typed
 // (made by hand or outside Vetto, or with no TikTok connection), the ones due at about 24 h first and the others folded;
-// then Followers, Link clicks and Vouchers of each account for the day; then the FeedMe app's downloads and vouchers
+// then Followers, Link clicks and Vouchers of each account for the day; then the app's downloads and vouchers
 // used that day (lib/downloads.js; its other numbers stay as they were). Under it, the month's downloads in one line.
 // Last numbers stay in grey in the fields. An empty field is unknown, never 0, and saves nothing. One number that cannot
 // be read saves nothing at all, and the page keeps what was typed.
@@ -829,9 +830,9 @@ function tonightPage(req, { values = {}, error = '', open = '', add = {} } = {})
           <span class="n-meta">${[a.handle && `@${a.handle}`, a.platform !== 'tiktok' && social.PLATFORMS[a.platform], now ? `typed ${localTime(now.entered_at)}` : last ? `last typed ${downloads.dayLabel(last.day)}` : 'nothing typed yet'].filter(Boolean).join(' · ')}</span></span></span>
           ${Object.entries(accountNumbers.FIELDS).map(([k, label]) => field(`acct-${a.id}-${k}`, label, fmt(last?.[k]), now?.[k] ?? '', ACCOUNT_SAYS[k]))}</fieldset>`;
       }) : html`<p class="muted">No account yet: add them on <a href="/to-post/accounts">Accounts</a>.</p>`}
-      <fieldset class="card n-card n-app"><legend class="sr-only">FeedMe app</legend>
-        <span class="n-who"><span class="av" aria-hidden="true">↓</span><span><b>FeedMe app</b>
-        <span class="n-meta">${dl ? `typed ${localTime(dl.entered_at)}` : 'from App Store Connect or FeedMe\'s data'}</span></span></span>
+      <fieldset class="card n-card n-app"><legend class="sr-only">${brandCtx().core.name} app</legend>
+        <span class="n-who"><span class="av" aria-hidden="true">↓</span><span><b>${brandCtx().core.name} app</b>
+        <span class="n-meta">${dl ? `typed ${localTime(dl.entered_at)}` : `from App Store Connect or ${brandCtx().core.name}'s data`}</span></span></span>
         ${field('app_downloads', 'Downloads', fmt(dlBefore?.downloads), dl?.downloads ?? '', 'today')}
         ${field('app_vouchers', 'Vouchers used', fmt(dlBefore?.vouchers), dl?.vouchers ?? '', 'today')}</fieldset>
       <div class="n-foot"><span class="small muted">Only fill in what you know. Type 0 when it was zero; empty means not known.</span><button class="primary">Save tonight's numbers</button></div>

@@ -78,7 +78,7 @@ export const parseRecord = record => (typeof record === 'string' ? (() => { try 
 export const rewriteNote = record => {
   const r = parseRecord(record);
   if (!r || r.kept !== 'rewrite') return '';
-  return html`<span class="meta">${r.by === 'request' ? 'made more FeedMe on request' : 'rewritten after the swap test'}, before: "${r.from}"${r.changed ? html` · ${r.changed}` : ''}</span>`;
+  return html`<span class="meta">${r.by === 'request' ? `made more ${brandCtx().core.name} on request` : 'rewritten after the swap test'}, before: "${r.from}"${r.changed ? html` · ${r.changed}` : ''}</span>`;
 };
 
 // On request only, and one Claude call: `item` is { kind, text, format or family, anchor, anchor_words }, `verdict` its
@@ -97,7 +97,7 @@ export const MORE_COST = 'one Claude call, about $0.01-0.03';
 // added for the undo. Nothing shows while `busy`, nor on a piece only FeedMe could post.
 export const moreButton = (action, record, verdict = null, { busy = false } = {}) => (busy ? '' : parseRecord(record)?.kept === 'rewrite'
   ? html`<form method="post" action="${action}/undo" class="row small more-feedme"><button class="link">Undo</button><span class="muted">back to "${parseRecord(record).from}"</span></form>`
-  : parseRecord(verdict)?.verdict === 'ours' ? '' : html`<form method="post" action="${action}" class="row small more-feedme"><button class="link">Make it more FeedMe</button><span class="muted">${MORE_COST}</span></form>`);
+  : parseRecord(verdict)?.verdict === 'ours' ? '' : html`<form method="post" action="${action}" class="row small more-feedme"><button class="link">Make it more ${brandCtx().core.name}</button><span class="muted">${MORE_COST}</span></form>`);
 
 // The verdict as a pill, with the quoted words, for a concept, a line or a test item.
 const pill = v => (v ? html`<span class="pill ${PILL[v.verdict]}">${labels()[v.verdict]}</span>` : '–');

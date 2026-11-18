@@ -6,6 +6,9 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, run, tx, json, today, addDays, CHANNELS, RUNGS, OUTCOMES } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
+import { nameOf } from '../lib/brandbook.js';
+import { currencySymbol } from '../lib/market.js';
 import { html, raw, page, pageHead, flash, options, statusPill, statusLabel, pct, localTime, tabs, sprintTabs, signalTabs, nextBar, LEARN_TABS, notFound, copyField } from '../lib/html.js';
 import { sprintNext } from '../lib/next.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
@@ -25,6 +28,8 @@ import { shotPrompt, framePrompt } from '../lib/hypit-source.js';
 import * as ailabel from '../lib/ailabel.js';
 import * as accounts from '../lib/tiktok-accounts.js';
 import { accountPicker, sentLine } from './posting.js';
+
+const cur = () => currencySymbol(brandCtx().market);
 
 export const sprints = Router();
 
@@ -101,7 +106,7 @@ sprints.get('/sprints/new', requireUser, requireAdmin, (req, res) => {
           <textarea name="angles" rows="4" placeholder="Choosing alone, 20 minutes of scrolling&#10;The group chat never decides&#10;Same 3 orders">${t ? t.label : ''}</textarea></label>
         <label>Hypothesis (written before the test)
           <textarea name="hypothesis" rows="3" required placeholder="We believe ___ beats ___, because ___. It wins if ___."></textarea></label>
-        <label>Sprint budget cap (EUR) <input name="budget_cap" type="number" min="0" step="1" value="150"></label>
+        <label>Sprint budget cap (${brandCtx().market.currency}) <input name="budget_cap" type="number" min="0" step="1" value="150"></label>
         <button class="primary">Create the sprint</button>
       </form>
     </section>`));
@@ -146,7 +151,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
     <section class="card">
       <dl class="dl"><dt>Hypothesis</dt><dd><p class="clamp">${s.hypothesis || '–'}</p></dd>
         <dt>Angles</dt><dd>${json(s.angles, []).join(' · ')}</dd>
-        <dt>Budget</dt><dd>€${s.budget_cap}</dd></dl>
+        <dt>Budget</dt><dd>${cur()}${s.budget_cap}</dd></dl>
       <ol class="pipeline">${PIPELINE.map(([label, st]) => { const n = concepts.filter(c => st.includes(c.status)).length;
         return html`<li class="${n ? 'has' : ''}"><b>${n}</b><span>${label}</span></li>`; })}</ol>
     </section>
@@ -214,7 +219,7 @@ sprints.get('/sprints/:id', requireUser, (req, res, next) => {
     <section class="card" id="lines">
       <div class="card-head"><h2>Lines and slogans</h2>
         <form method="post" action="/sprints/${s.id}/lines"><button ${linesPending ? raw('disabled') : ''}>${linesPending ? 'Claude is writing…' : 'Write 12 lines'}</button></form></div>
-      <p class="small muted">Campaign lines, end cards and caption openers for this sprint. Copy flags come from the language check. How branded comes from the swap test: who else could post each line unchanged, any food app, any brand, or only FeedMe. It measures, it does not judge.</p>
+      <p class="small muted">Campaign lines, end cards and caption openers for this sprint. Copy flags come from the language check. How branded comes from the swap test: who else could post each line unchanged, any food app, any brand, or only ${brandCtx().core.name}. It measures, it does not judge.</p>
       ${s.lines_status === 'error' ? html`<p class="bad-text">${s.lines_error}</p>` : ''}
       ${playbook.LINE_FAMILIES.map(f => {
         const list = lines.filter(l => l.family === f);
@@ -309,7 +314,9 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
   const sc = json(c.script, null);
   const scIssues = sc ? scriptIssues(sc) : [];
   const scRealism = sc ? shotlist.realism(sc) : [];
-  const caption = sc?.caption || `${c.hook}\n\nFeed Me. Stop scrolling. Just eat.\n#FeedMe #FoodHumor`;
+  const ctx = brandCtx();
+  const tags = (ctx.identity.default_tags || []).join(' ');
+  const caption = sc?.caption || `${c.hook}\n\n${[`${nameOf(ctx).everyday}.`, ctx.identity.end_card].filter(Boolean).join(' ')}${tags ? `\n${tags}` : ''}`;
   const made = conceptProduction.latestFor(c.id);
   const canMake = conceptProduction.canDevelop(c, made);
   res.send(page(req, 'Concept', html`
@@ -376,7 +383,7 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
       ${made ? productionLine(made) : ''}
       ${made && !canMake ? html`<p class="small"><a href="/productions/${made.id}">Open the production</a></p>` : ''}
       ${made ? html`<p class="small"><a href="/units/c${c.id}">Its content unit</a>: every piece made from this concept, its variants and the showcase.</p>` : ''}
-      ${canMake ? html`<p class="small muted">Claude writes the shot list from this concept in one call. Its page then shows the estimate, and Dumitru approves the spend before anything is generated. BLOB is in it only when you tick it.</p>` : ''}
+      ${canMake ? html`<p class="small muted">Claude writes the shot list from this concept in one call. Its page then shows the estimate, and Dumitru approves the spend before anything is generated.${shotlist.mascotOf(brandCtx()) ? ` ${shotlist.mascotOf(brandCtx()).name} is in it only when you tick it.` : ''}</p>` : ''}
       ${c.status === 'brand_ok' ? html`<p class="small muted">Make it before the panel round opens: the panel then votes on the video. While the video is being made, the concept waits for it.</p>` : ''}
     </section>` : ''}
     ${votes.length ? html`<section class="card"><h2>Votes</h2>
@@ -389,13 +396,13 @@ sprints.get('/concepts/:id', requireUser, (req, res) => {
         <label class="span2">File (mp4, mov, webm, jpg, png) <input type="file" name="file" required accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"></label>
         <label>Kind <select name="kind">${options(ASSET_KINDS)}</select></label>
         <label>Source <input name="provider" placeholder="Runway, phone, Figma…"></label>
-        <label>Cost (EUR) <input name="cost_eur" type="number" min="0" step="0.01" value="0"></label>
+        <label>Cost (${brandCtx().market.currency}) <input name="cost_eur" type="number" min="0" step="0.01" value="0"></label>
         <label class="check"><input type="checkbox" name="is_ai" value="1"> Made with AI (TikTok asks for its AI label on realistic AI content)</label>
         <button>Upload</button>
       </form></details>
       <div class="cards">${assets.map(a => html`<div class="card asset">
         ${a.mime?.startsWith('video/') ? html`<video src="/files/${a.filename}" controls playsinline preload="metadata"></video>` : html`<img src="/files/${a.filename}" alt="">`}
-        <p class="small">#${a.id} · ${a.kind} · ${a.provider || '–'} · €${a.cost_eur}${a.is_ai ? ' · AI' : ''}</p></div>`)}</div>
+        <p class="small">#${a.id} · ${a.kind} · ${a.provider || '–'} · ${cur()}${a.cost_eur}${a.is_ai ? ' · AI' : ''}</p></div>`)}</div>
     </section>
     <section class="card" id="variants"><h2>Variants in test</h2>
       ${variants.map(v => html`<p><a href="/variants/${v.id}">${v.label}</a> · ${v.channel} ${v.publish_status ? html`· ${v.publish_status}` : ''}</p>`)}
@@ -434,13 +441,13 @@ sprints.post('/concepts/:id/produce', requireUser, (req, res) => {
   } catch (e) { back(res, `/concepts/${id}`, e.message, true); }
 });
 
-// "Make it more FeedMe" on a concept's hook or a line (lib/jobs.js moreFeedMe): one Claude call, on request, and "Undo".
+// "Make it more <brand>" on a concept's hook or a line (lib/jobs.js moreFeedMe): one Claude call, on request, and "Undo".
 // It takes a few seconds, so the page waits.
 const moreRoutes = (path, table, to) => {
   sprints.post(`${path}/:id/more-feedme`, requireUser, async (req, res) => {
     const row = one(`SELECT * FROM ${table} WHERE id = ? AND brand_id = ?`, Number(req.params.id), B());
     if (!row) return res.status(404).send('Not found');
-    try { await jobs.moreFeedMe(table, row.id); back(res, to(row), 'A more FeedMe version is in. Undo brings the original back.'); } catch (e) { back(res, to(row), e.message, true); }
+    try { await jobs.moreFeedMe(table, row.id); back(res, to(row), `A more ${brandCtx().core.name} version is in. Undo brings the original back.`); } catch (e) { back(res, to(row), e.message, true); }
   });
   sprints.post(`${path}/:id/more-feedme/undo`, requireUser, (req, res) => {
     const row = one(`SELECT * FROM ${table} WHERE id = ? AND brand_id = ?`, Number(req.params.id), B());
@@ -499,7 +506,7 @@ sprints.post('/concepts/:id/assets', requireUser, upload.single('file'), (req, r
   const spent = one(`SELECT COALESCE(SUM(a.cost_eur), 0) AS e FROM assets a JOIN concepts k ON k.id = a.concept_id AND k.brand_id = a.brand_id WHERE k.sprint_id = ? AND a.brand_id = ?`, s.id, B()).e;
   if (s.budget_cap > 0 && spent + cost > s.budget_cap) {
     fs.rmSync(req.file.path, { force: true });
-    return back(res, `/concepts/${c.id}`, `Over the sprint budget (€${spent} of €${s.budget_cap} already spent).`, true);
+    return back(res, `/concepts/${c.id}`, `Over the sprint budget (${cur()}${spent} of ${cur()}${s.budget_cap} already spent).`, true);
   }
   run(`INSERT INTO assets (brand_id, concept_id, kind, filename, original_name, mime, size, is_ai, provider, cost_eur)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), c.id, ASSET_KINDS.includes(req.body.kind) ? req.body.kind : 'static', req.file.filename,
@@ -552,7 +559,7 @@ sprints.get('/variants/:id', requireUser, async (req, res) => {
   }
   const isVideo = a?.mime?.startsWith('video/');
   const fields = [['impressions', 'Impressions'], ['views', 'Views'], ['views_2s', '2s views'], ['likes', 'Likes'], ['comments', 'Comments'],
-    ['shares', 'Shares'], ['saves', 'Saves'], ['clicks', 'Clicks'], ['results', 'Results'], ['spend', 'Spend EUR']];
+    ['shares', 'Shares'], ['saves', 'Saves'], ['clicks', 'Clicks'], ['results', 'Results'], ['spend', `Spend ${brandCtx().market.currency}`]];
   res.send(page(req, v.label, html`
     ${flash(req)}
     ${pageHead({ back: [`/sprints/${v.sprint_id}/lab`, 'Lab'], title: v.label, pill: html`<span class="pill">${v.channel}</span>`,
@@ -743,7 +750,7 @@ sprints.get('/sprints/:id/lab', requireUser, (req, res) => {
       ${ev.rules ? html`<p class="small">Rules v${ev.rules.version}, locked ${localTime(ev.rules.locked_at)}: <b>${ev.metric.label}</b> (${ev.metric.help}),
         wins with ≥ +${Math.round(ev.rules.threshold_rel * 100)}% and p &lt; 0.05, at least ${ev.rules.min_sample} in the denominator. Rung: ${ev.rules.rung}.</p>` : ''}
       ${ev.decide_on ? html`<p class="small"><b>Decision date: ${ev.decide_on}</b>${ev.provisional ? ` · until then every verdict is provisional` : ' · reached: the verdict counts'}</p>` : ''}
-      <p class="small">Spent: €${spend.toFixed(2)} of €${s.budget_cap}${s.budget_cap && spend > s.budget_cap ? html` <b class="bad-text">· over budget</b>` : ''}</p>
+      <p class="small">Spent: ${cur()}${spend.toFixed(2)} of ${cur()}${s.budget_cap}${s.budget_cap && spend > s.budget_cap ? html` <b class="bad-text">· over budget</b>` : ''}</p>
     </section>
     ${!ev.rows.length && !decisions.length ? '' : html`<section class="card">
       <div class="card-head"><h2>Variants</h2><form method="post" action="/sprints/${s.id}/pull"><button>Pull the metrics from TikTok</button></form></div>
