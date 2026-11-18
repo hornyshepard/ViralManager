@@ -34,6 +34,7 @@ export const SCHEMA = {
   identity: {
     full_name: short('Full brand name', 'Signal Daily'),
     name_forms: list(short('A way the name is written', 'Signal'), 8),
+    name_tails: list(short('A sign-off that written after the name still spells it', 'daily', { pattern: /^[a-z0-9]{1,20}$/ }), 8),
     name_play: short('Wordplay on the name', 'Signal over noise'),
     end_card: short('Text on the closing card', 'Signal Daily: AI news, sourced'),
     codes: list(short('A promo or campaign code', 'SIGNAL'), 8),

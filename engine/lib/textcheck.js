@@ -152,19 +152,20 @@ function isTitleCase(line) {
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const matchers = new WeakMap();
 // How this brand's name is found in a text: its everyday name with or without the space ("Acme Go", "AcmeGo"), and the
-// tail of its full name when that is longer ("...plzthanks": the plz/please sign-off).
+// tail of its full name when that is longer, and the kit's identity.name_tails (sign-offs that still spell the name).
 function matcherOf(ctx) {
   if (!matchers.has(ctx)) {
     const { everyday, full } = nameOf(ctx);
     const parts = everyday.split(/\s+/).filter(Boolean);
     const joined = parts.join('').toLowerCase();
     const rest = full.toLowerCase().startsWith(joined) ? full.toLowerCase().slice(joined.length) : '';
-    const tail = /^pl[sz]/.test(rest) ? 'pl[sz](?:thanks)?|please' : rest ? esc(rest) : '';
+    const tails = [...new Set([rest, ...(ctx.identity.name_tails || [])].map(t => t.toLowerCase()).filter(Boolean))].sort((x, y) => y.length - x.length || (x < y ? -1 : 1));
+    const tail = tails.map(esc).join('|');
     matchers.set(ctx, { everyday, re: parts.length ? new RegExp(`\\b(${parts.map(esc).join('\\s?')})${tail ? `(${tail})?` : ''}\\b`, 'gi') : null });
   }
   return matchers.get(ctx);
 }
-function nameMentions(text, ctx = brandCtx()) {
+export function nameMentions(text, ctx = brandCtx()) {
   const out = [];
   const { everyday, re } = matcherOf(ctx);
   if (!re) return out;

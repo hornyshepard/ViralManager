@@ -64,5 +64,17 @@
   "plz": "please",
   "feedmeplzthanks": "feed me please thanks",
   "feedmeplzthanks.com": "feed me please thanks dot com"
- }
+ },
+ "name_forms": [
+  "FeedMe",
+  "feedme",
+  "Feed Me"
+ ],
+ "name_tail_words": [
+  "plz",
+  "pls",
+  "plzthanks",
+  "plsthanks",
+  "please"
+ ]
 }

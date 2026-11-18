@@ -193,3 +193,23 @@ test('Test Brand name forms: its own spelling is checked, FeedMe spellings are n
   assert.deepEqual(hint('buy at FeedMe and Feed Me'), ['The name is written 2 ways in this piece ("FeedMe", "Feed Me"). Nothing to compare yet: the brand book writes "Feed Me", the brand brain "FeedMe"']);
   assert.deepEqual(hint('buy at Feedme'), ['The name is written "Feedme" here. Nothing to compare yet: the brand book writes "Feed Me", the brand brain "FeedMe"']);
 });
+
+test('brand 1 kit pins the old name forms and tails; the tail comes from the kit only', async () => {
+  const { brandCtx } = await import('../lib/brand-kit-store.js');
+  const before = JSON.parse(fs.readFileSync(new URL('./fixtures/brand1-words-before-t8.json', import.meta.url), 'utf8'));
+  const id = brandCtx().identity;
+  assert.deepEqual(id.name_forms, before.name_forms);
+  assert.deepEqual([...id.name_tails].sort(), [...before.name_tail_words].sort());
+  const mentions = (text, identity) => tc.nameMentions(text, { core: { name: 'Acme' }, identity, words: {} }).map(n => [n.s, n.full]);
+  // Its own full name "acmeplzbuy" with no tails is a full name; the old brand 1 sign-offs are not.
+  const own = { everyday_name: 'Acme', full_name: 'acmeplzbuy', name_forms: ['Acme'], name_tails: [] };
+  assert.deepEqual(mentions('see acmeplzbuy and Acme', own), [['acmeplzbuy', true], ['Acme', false]]);
+  assert.deepEqual(mentions('Acmeplease and acmeplzthanks and acmeplz', own), [], 'no word boundary after the name: not mentions');
+  // A different tail from the kit; plz is not one unless the kit says so.
+  const daily = { ...own, full_name: 'acme', name_tails: ['daily'] };
+  assert.deepEqual(mentions('acmedaily and Acme', daily), [['acmedaily', true], ['Acme', false]]);
+  assert.deepEqual(mentions('acmeplz', daily), []);
+  // Brand 1's own tails, as the old regex took them.
+  const b1 = id;
+  assert.deepEqual(mentions('feedmeplz feedmepls feedmeplzthanks feedmeplsthanks feedmeplease', { ...b1 }).map(m => m[1]), [true, true, true, true, true]);
+});

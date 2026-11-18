@@ -29,6 +29,7 @@ export const BRAND1_KIT = {
       sheet_role: "Attached image {n} is BLOB's reference sheet, one single character shown in 12 poses. Use only the drawing and draw exactly one BLOB; do not copy the sheet's props, symbols or grey background.",   // pictures.js:117 ROLES.sheet, {n} is the image number
     },
     name_forms: ['FeedMe', 'feedme', 'Feed Me'],   // textcheck.js:159 NAME_FORMS
+    name_tails: ['plz', 'pls', 'plzthanks', 'plsthanks', 'please'],   // textcheck.js nameMentions tail, the old regex pl[sz](?:thanks)?|please
     everyday_name: "Feed Me",   // brandbook.js:61 NAME.everyday
     site: "feedmeplzthanks.com",   // brandbook.js:61 NAME.site
     default_tags: ['#FeedMe', '#FoodHumor'],   // routes/sprints.js:312 (the caption fallback's tag line)

@@ -58,7 +58,11 @@ export const wordsOf = text => clean(text).split(' ').filter(Boolean);
 // method/notes/failures/failure-mispronounced-name.md). Only the text sent to the voice model changes, word by word;
 // the captions keep the written words, and `measure` joins the spoken words' times back to them. Method test 18 checks
 // the spelling on a real voice: change it here.
-export const PRONOUNCE = (ctx = brandCtx()) => Object.fromEntries((ctx.identity.pronounce || []).map(p => [p.word.toLowerCase(), p.say]));
+const pronounced = new WeakMap();
+export const PRONOUNCE = (ctx = brandCtx()) => {
+  if (!pronounced.has(ctx)) pronounced.set(ctx, Object.fromEntries((ctx.identity.pronounce || []).map(p => [p.word.toLowerCase(), p.say])));
+  return pronounced.get(ctx);
+};
 export function spokenWord(w, ctx = brandCtx()) {
   const m = /^([^\p{L}\p{N}]*)([\p{L}\p{N}.]*?)((?:['’]s)?)([^\p{L}\p{N}]*)$/u.exec(String(w));
   const say = m && PRONOUNCE(ctx)[m[2].toLowerCase()];
