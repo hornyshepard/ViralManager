@@ -1,0 +1,116 @@
+// Ledger capture at posting: inbox sends, posted links (with whether the live caption differs), manual posts and their
+// undo. TikTok is stubbed at fetch with a sentinel token that must never reach a ledger row. No network, nothing paid.
+import './as-feedme.js';
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-ledger-posting-'));
+Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: path.join(dir, 'hypit'), CLOUDFLARE_API_TOKEN: '', CLOUDFLARE_ACCOUNT_ID: '' });
+
+await import('../server.js');
+const posted = await import('../lib/posted.js');
+const ailabel = await import('../lib/ailabel.js');
+const ledger = await import('../lib/ledger.js');
+const { run, one } = await import('../lib/db.js');
+const { UPLOAD_DIR } = await import('../lib/config.js');
+after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+const SENTINEL = 'SENTINEL-ACCESS-TOKEN-9f3a';
+const now = Math.floor(Date.now() / 1000);
+run('DELETE FROM tiktok_accounts');
+run(`INSERT INTO tiktok_accounts (brand_id, mode, open_id, access_token, refresh_token, expires_at, refresh_expires_at, scope)
+  VALUES (1, 'real', 'open-test', ?, 'SENTINEL-REFRESH-1b2c', ?, ?, 'video.list,video.upload')`, SENTINEL, now + 86400, now + 86400);
+
+const finished = (caption) => {
+  const file = `led-test-${Math.random().toString(16).slice(2)}.mp4`;
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', path.join(UPLOAD_DIR, file)]);
+  return Number(run(`INSERT INTO productions (brand_id, kind, upload_kind, title, adaptation, status, duration, outputs, overlay) VALUES (1, 'upload', 'video', 'T', 0, 'done', 1, ?, ?)`,
+    JSON.stringify([{ kind: 'video', file, label: 'Video 9:16', mime: 'video/mp4' }]), JSON.stringify({ caption })).lastInsertRowid);
+};
+const evs = (action) => ledger.events({ kind: action === 'send' ? 'decide' : 'outcome', action });
+const stub = (videos) => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.includes('/v2/post/publish/inbox/video/init/')) return new Response(JSON.stringify({ data: { publish_id: 'v_pub_123', upload_url: 'https://upload.test/put' }, error: { code: 'ok' } }), { headers: { 'content-type': 'application/json' } });
+    if (u === 'https://upload.test/put') return new Response('', { status: 200 });
+    if (u.startsWith('https://open.tiktokapis.com/v2/video/query/')) {
+      const asked = JSON.parse(opts.body).filters.video_ids;
+      return new Response(JSON.stringify({ data: { videos: videos.filter(v => asked.includes(v.id)) }, error: { code: 'ok' } }), { headers: { 'content-type': 'application/json' } });
+    }
+    return real(url, opts);
+  };
+  return () => { globalThis.fetch = real; };
+};
+const noSecrets = () => {
+  const all = JSON.stringify(ledger.events());
+  assert.ok(!all.includes(SENTINEL) && !all.includes('SENTINEL-REFRESH') && !/Bearer/.test(all), 'no token in any ledger row');
+};
+
+test('sending to the TikTok inbox records send with publish_id', async () => {
+  const id = finished('cap');
+  const restore = stub([]);
+  try { await ailabel.sendProduction(id, { userId: 2 }); } finally { restore(); }
+  const e = evs('send').filter(r => r.subject_id === String(id));
+  assert.equal(e.length, 1);
+  assert.equal(e[0].subject_type, 'production');
+  assert.equal(e[0].payload.channel, 'tiktok_inbox'); assert.equal(e[0].payload.publish_id, 'v_pub_123');
+  assert.ok(e[0].payload.account_id);
+  assert.equal(e[0].actor_id, 2);
+  noSecrets();
+});
+
+test('linking a posted video records posted with how=link and caption_changed', async () => {
+  const id = finished('Our caption #fyp');
+  const vid = '7500000000000000001';
+  const restore = stub([{ id: vid, share_url: `https://www.tiktok.com/@feedme/video/${vid}`, video_description: 'Edited in the app', view_count: 1 }]);
+  try { await posted.link(id, `https://www.tiktok.com/@feedme/video/${vid}`); } finally { restore(); }
+  const e = evs('posted').filter(r => r.subject_id === String(id));
+  assert.equal(e.length, 1);
+  assert.deepEqual([e[0].payload.posted, e[0].payload.how, e[0].payload.caption_changed], [true, 'link', true]);
+  assert.equal(e[0].payload.caption_sent, 'Our caption #fyp'); assert.equal(e[0].payload.caption_live, 'Edited in the app');
+  noSecrets();
+});
+
+test('a live caption equal to the one sent is caption_changed false', async () => {
+  const id = finished('Same words');
+  const vid = '7500000000000000002';
+  const restore = stub([{ id: vid, video_description: ' Same words ', view_count: 1 }]);
+  try { await posted.link(id, `https://www.tiktok.com/@feedme/video/${vid}`); } finally { restore(); }
+  assert.equal(evs('posted').find(r => r.subject_id === String(id)).payload.caption_changed, false);
+});
+
+test('linking twice records posted once', async () => {
+  const id = finished('Twice');
+  const vid = '7500000000000000003';
+  const restore = stub([{ id: vid, video_description: 'x', view_count: 1 }]);
+  try {
+    await posted.link(id, `https://www.tiktok.com/@feedme/video/${vid}`);
+    await posted.link(id, `https://www.tiktok.com/@feedme/video/${vid}`);
+  } finally { restore(); }
+  assert.equal(evs('posted').filter(r => r.subject_id === String(id)).length, 1);
+});
+
+test('markPosted records posted how=manual; unmark records undo with parent', async () => {
+  const id = finished('By hand');
+  await posted.markPosted(id, 'https://www.instagram.com/p/ABC123xyz/', { userId: 2 });
+  const e = evs('posted').filter(r => r.subject_id === String(id));
+  assert.equal(e.length, 1);
+  assert.deepEqual([e[0].payload.posted, e[0].payload.how], [true, 'manual']);
+  const m = one('SELECT id FROM manual_posts WHERE production_id = ?', id);
+  posted.unmark(m.id);
+  const u = ledger.events({ kind: 'decide', action: 'undo' }).filter(r => r.subject_id === String(id));
+  assert.equal(u.length, 1);
+  assert.equal(u[0].parent_id, e[0].id); assert.equal(u[0].payload.undid, 'posted');
+});
+
+test('markWithoutLink records posted how=manual', () => {
+  const id = finished('Queue');
+  posted.markWithoutLink(id, { userId: 2 });
+  const e = evs('posted').filter(r => r.subject_id === String(id));
+  assert.equal(e.length, 1); assert.equal(e[0].payload.how, 'manual');
+});

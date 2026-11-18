@@ -12,6 +12,7 @@
 // A TikTok post made outside Vetto comes in the same way, with its numbers, from a stats file (lib/stats-import.js).
 import { db, one, all, run, addColumn, json } from './db.js';
 import { B } from './brand-context.js';
+import * as ledger from './ledger.js';
 import * as tiktok from './tiktok.js';
 import * as accounts from './tiktok-accounts.js';
 import * as production from './production.js';
@@ -72,7 +73,7 @@ function saveSnapshot(productionId, vid) {
 // asked first): that account becomes the piece's, and its first numbers are pulled. A new post replaces the earlier
 // one and its numbers. `accountId` is the account it is posted on (lib/social-accounts.js); without it, the account
 // linked to the API connection the post was found on, when there is one.
-export async function link(id, text, { follow, accountId = null } = {}) {
+export async function link(id, text, { follow, accountId = null, userId = null } = {}) {
   const p = production.get(id);
   if (!p) throw new Error('This production does not exist.');
   if (p.status !== 'done') throw new Error('Only a finished piece is posted.');
@@ -91,8 +92,15 @@ export async function link(id, text, { follow, accountId = null } = {}) {
        tiktok_account_id = COALESCE(?, tiktok_account_id), account_id = COALESCE(?, account_id) WHERE id = ? AND brand_id = ?`,
     post.id, vid?.share_url || post.url, found.account?.id || null, onAccount, p.id, B());
   if (vid) saveSnapshot(p.id, vid);
+  // The caption the video went out with against the one live on TikTok (null when TikTok gave none to compare).
+  const sent = captionOf(p), live = vid?.video_description ?? vid?.title ?? null;
+  recordPosted(p.id, userId, 'link', { caption_sent: sent, caption_live: live, caption_changed: live == null ? null : sent.trim() !== String(live).trim() });
   return { id: post.id, measured: Boolean(vid), account: found.account };
 }
+
+// One outcome/posted row per production, whichever way it was marked (a second mark is ignored by the dedupe key).
+const recordPosted = (productionId, userId, how, extra = {}) => ledger.record({ userId }, { kind: 'outcome', action: 'posted',
+  subject: { type: 'production', id: productionId }, dedupeKey: `productions:${productionId}:posted`, payload: { posted: true, how, ...extra } });
 
 // Every linked production, read with its own account, 20 posts per Display API call (its limit). Returns how many got
 // new numbers.
@@ -213,8 +221,8 @@ export async function markPosted(id, text, { userId = null, numbers = {}, follow
   let measured = false;
   const { account, note } = social.forPost({ chosen: accountId, url: where, platform });
   // With no account added yet (account null), a TikTok video goes through link() as before.
-  if (pulled(p, platform, account)) measured = (await link(p.id, typed, { follow, accountId: account?.id })).measured;
-  else keep(p, platform, post.id, post.url, userId, account?.id);
+  if (pulled(p, platform, account)) measured = (await link(p.id, typed, { follow, accountId: account?.id, userId })).measured;
+  else { keep(p, platform, post.id, post.url, userId, account?.id); recordPosted(p.id, userId, 'manual'); }
   const has = Object.values(n).some(v => v !== null);
   if (has) saveNumbers(p.id, platform, n);
   return { platform, measured, typed: has, account, note };
@@ -249,6 +257,7 @@ export function markWithoutLink(id, { userId = null, accountId = null } = {}) {
   run('INSERT INTO manual_posts (brand_id, production_id, platform, post_id, url, posted_by, account_id) VALUES (?, ?, ?, NULL, NULL, ?, ?)',
     B(), p.id, platform, userId, account?.id || null);
   if (account) run('UPDATE productions SET account_id = COALESCE(account_id, ?) WHERE id = ? AND brand_id = ?', account.id, p.id, B());
+  recordPosted(p.id, userId, 'manual');
   return { account, platform };
 }
 
@@ -291,6 +300,8 @@ export function unmark(postId) {
   if (!one('SELECT id FROM manual_posts WHERE production_id = ? AND platform = ? AND brand_id = ?', m.production_id, m.platform, B())) {
     run('DELETE FROM metric_snapshots WHERE production_id = ? AND brand_id = ? AND source IN (?, ?)', m.production_id, B(), `typed:${m.platform}`, `import:${m.platform}`);
   }
+  ledger.record({}, { kind: 'decide', action: 'undo', subject: { type: 'production', id: m.production_id }, parent: `productions:${m.production_id}:posted`,
+    dedupeKey: `manual_posts:${m.id}:undo`, payload: { undid: 'posted' } });
   return m;
 }
 
