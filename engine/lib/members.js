@@ -9,6 +9,7 @@ import { normEmail, liveUserByEmail } from './auth.js';
 import { ROLES } from './brand.js';
 import { createInvitation, INVITE_DAYS } from './invitations.js';
 import { send, mailConfigured, inviteEmail } from './mail.js';
+import { record } from './audit-log.js';
 
 export const LAST_OWNER = 'A brand needs at least one owner.';
 export const NOT_YOURS = 'That role is not yours to give.';
@@ -41,6 +42,7 @@ export async function invite({ brandId, email, role, actor, now = Date.now() }) 
   const u = liveUserByEmail(e);
   if (u && live(brandId, u.id)) throw new Error(ALREADY);
   const { id, token } = createInvitation({ email: e, brandId, role, invitedBy: actor.id ?? null, now });
+  record({ brandId, userId: actor.id, action: 'invite', target: `invitation:${id}`, detail: `${e} as ${role}`, now });
   const link = `${config.baseUrl}/join/${token}`;
   if (!mailConfigured()) return { id, link, sent: false };
   const brand = one('SELECT name FROM brands WHERE id = ?', Number(brandId));
@@ -62,6 +64,7 @@ export function revoke({ brandId, invitationId, actor, now = Date.now() }) {
   if (!i) throw new Error('That invitation is no longer open.');
   if (!canInvite(actor.role, i.role)) throw new Error(NOT_YOURS);
   run('UPDATE invitations SET revoked_at = ? WHERE id = ?', iso(now), Number(invitationId));
+  record({ brandId, userId: actor.id, action: 'invite_revoked', target: `invitation:${Number(invitationId)}`, now });
 }
 
 export function changeRole({ brandId, userId, role, actor }) {
@@ -73,6 +76,7 @@ export function changeRole({ brandId, userId, role, actor }) {
     if (m.role === role) return m.role;
     if (m.role === 'owner' && owners(brandId) <= 1) throw new Error(LAST_OWNER);
     run('UPDATE memberships SET role = ? WHERE id = ?', role, m.id);
+    record({ brandId, userId: actor.id, action: 'role_changed', target: `user:${Number(userId)}`, detail: `${m.role} → ${role}` });
     return m.role;
   });
 }
@@ -85,6 +89,7 @@ export function remove({ brandId, userId, actor, now = Date.now() }) {
     if (!canInvite(actor.role, m.role)) throw new Error(NOT_YOURS);
     if (m.role === 'owner' && owners(brandId) <= 1) throw new Error(LAST_OWNER);
     run('UPDATE memberships SET removed_at = ? WHERE id = ?', iso(now), m.id);
+    record({ brandId, userId: actor.id, action: 'member_removed', target: `user:${Number(userId)}`, detail: `was ${m.role}`, now });
     return m.role;
   });
 }

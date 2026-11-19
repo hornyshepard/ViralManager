@@ -56,7 +56,12 @@ CREATE TABLE IF NOT EXISTS brand_settings (
 CREATE TABLE IF NOT EXISTS user_settings (
   user_id INTEGER NOT NULL REFERENCES users(id), brand_id INTEGER NOT NULL REFERENCES brands(id), key TEXT NOT NULL,
   value TEXT, PRIMARY KEY (user_id, brand_id, key)
-);`);
+);
+CREATE TABLE IF NOT EXISTS audit_events (
+  id INTEGER PRIMARY KEY, brand_id INTEGER REFERENCES brands(id), user_id INTEGER REFERENCES users(id),
+  action TEXT NOT NULL, target TEXT, detail TEXT, at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_events_brand_at ON audit_events (brand_id, at);`);
   db.prepare(`INSERT OR IGNORE INTO brands (id, slug, name, timezone) VALUES (?, 'feedme', 'FeedMe', 'Europe/Amsterdam')`).run(B1);
 }
 

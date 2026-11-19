@@ -9,12 +9,15 @@ import { requireRole } from '../lib/brand-request.js';
 import { mailConfigured } from '../lib/mail.js';
 import { INVITE_DAYS } from '../lib/invitations.js';
 import * as members from '../lib/members.js';
+import * as audit from '../lib/audit-log.js';
 
 export const membersRouter = Router();
 const HERE = '/settings/members';
 const guard = [requireUser, requireRole('owner'), requireOwnLogin];
 const ROLE_LABEL = { owner: 'Owner', editor: 'Editor', viewer: 'Viewer' };
 const ROLE_LINE = { owner: 'decides money, people and the brand', editor: 'makes and approves the work', viewer: 'reads only' };
+const EVENT_WORDS = { invite: 'invited', invite_revoked: 'ended an invitation', role_changed: 'changed a role', member_removed: 'removed someone',
+  joined: 'joined', settings_changed: 'changed the settings', approved: 'approved', archived: 'archived' };
 const actorOf = req => ({ id: req.user.id, role: req.membership?.role });
 const back = (res, kind, msg) => res.redirect(`${HERE}?${kind}=${encodeURIComponent(msg)}`);
 const roleSelect = (gives, chosen, label) => html`<select name="role" aria-label="${label}">${gives.map(r =>
@@ -26,6 +29,7 @@ function membersPage(req, { link = null, linkEmail = '' } = {}) {
   const gives = ['owner', 'editor', 'viewer'].filter(r => members.canInvite(actor.role, r));
   const people = members.list(brandId);
   const invites = members.openInvites(brandId);
+  const events = audit.recent(brandId, { limit: audit.LIMIT });
   return page(req, 'Members', html`
     ${flash(req)}
     ${pageHead({ title: 'Members', lead: `The people who work on ${req.brand.name}. An owner ${ROLE_LINE.owner}; an editor ${ROLE_LINE.editor}; a viewer ${ROLE_LINE.viewer}.` })}
@@ -51,7 +55,11 @@ function membersPage(req, { link = null, linkEmail = '' } = {}) {
         <label>Role ${roleSelect(gives, 'editor', 'Role')}</label>
         <button class="primary">Invite</button></form>
       <p class="small muted">${mailConfigured() ? `They get an email with a link that works ${INVITE_DAYS} days and once.`
-        : `Email is not set up here: after you invite, the link shows on this page once, for you to send.`}</p></section>`);
+        : `Email is not set up here: after you invite, the link shows on this page once, for you to send.`}</p></section>
+    ${events.length ? html`<section class="card"><h2>Recent changes</h2><div class="table-wrap"><table class="tbl"><tbody>
+      ${events.map(e => html`<tr><td class="small muted">${localTime(e.at)}</td><td>${e.user_name || 'Someone'}</td>
+        <td>${EVENT_WORDS[e.action] || e.action}${e.detail ? html` <span class="muted">· ${e.detail}</span>` : ''}</td></tr>`)}
+    </tbody></table></div><p class="small muted">The last ${audit.LIMIT} changes to people, settings, approvals and the archive.</p></section>` : ''}`);
 }
 
 // The answer to an invite or a resend: the page itself when there is a link to show, else back with a short line.

@@ -18,6 +18,7 @@ import { requireRole, canSpend } from '../lib/brand-request.js';
 import { SCRIPT_DURATIONS, BRANDING, BRANDING_HINT, brandingOf } from '../lib/claude.js';
 import * as production from '../lib/production.js';
 import * as ledger from '../lib/ledger.js';
+import * as audit from '../lib/audit-log.js';
 import * as endClip from '../lib/end-clip.js';
 import * as shotlist from '../lib/shots.js';
 import { framePrompt, shotPrompt } from '../lib/hypit-source.js';
@@ -663,6 +664,7 @@ productions.post('/productions/:id/generate', requireUser, requireRole('owner'),
   if (req.body.confirm !== '1') return back(res, `/productions/${id}`, 'Tick the box to approve the spend.', true);
   try {
     spawn(production.startGenerate(id, req.user.id, { endClip: endClipOf(req.body) }));
+    audit.record({ brandId: B(), userId: req.user.id, action: 'approved', target: `production:${id}`, detail: 'the spend' });
     back(res, `/productions/${id}`, 'Started. The page updates by itself.');
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });
@@ -679,6 +681,7 @@ const stepRoute = (start, done, { taste: kind = null } = {}) => (req, res) => {
   try {
     const before = kind ? production.get(id) : null;
     spawn(start(id, req.user.id));
+    audit.record({ brandId: B(), userId: req.user.id, action: 'approved', target: `production:${id}`, detail: kind ? 'new pictures' : 'the clips' });
     const p = production.get(id);
     const why = before ? taste.record({ kind, refId: id, userId: req.user.id, what: before.title || `Production #${id}` }) : null;
     if (asJson) return res.json({ ok: true, status: p.status, step: p.step, estimate_usd: p.estimate_usd, paid_usd: p.paid_usd || 0, message: done, why });

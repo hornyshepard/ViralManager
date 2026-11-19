@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { one, run, tx } from './db.js';
 import { normEmail, okEmail, liveUserByEmail } from './auth.js';
 import { ROLES } from './brand.js';
+import { record } from './audit-log.js';
 
 export const INVITE_DAYS = 7;
 const sha = token => crypto.createHash('sha256').update(String(token)).digest('hex');
@@ -71,6 +72,7 @@ export function acceptInvitation(invitationId, { name = '', now = Date.now() } =
     if (!m) run('INSERT INTO memberships (user_id, brand_id, role, invited_by, created_at) VALUES (?, ?, ?, ?, ?)', user.id, inv.brand_id, inv.role, inv.invited_by, iso(now));
     else if (m.removed_at) run('UPDATE memberships SET role = ?, removed_at = NULL, invited_by = ? WHERE id = ?', inv.role, inv.invited_by, m.id);
     run('UPDATE invitations SET accepted_at = ?, accepted_by = ? WHERE id = ?', iso(now), user.id, inv.id);
+    record({ brandId: inv.brand_id, userId: user.id, action: 'joined', target: `invitation:${inv.id}`, detail: `as ${inv.role}`, now });
     return { user, brandSlug: inv.brand_slug };
   });
 }

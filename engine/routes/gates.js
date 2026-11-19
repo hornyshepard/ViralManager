@@ -12,6 +12,7 @@ import { itemCard } from './skilltests.js';
 import * as swaptest from '../lib/swaptest.js';
 import * as conceptProduction from '../lib/concept-production.js';
 import * as ledger from '../lib/ledger.js';
+import * as audit from '../lib/audit-log.js';
 
 export const gates = Router();
 const back = (res, url, msg, bad = false) => res.redirect(`${url}?${bad ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
@@ -96,6 +97,7 @@ gates.post('/gates/1/:id', requireUser, requireRole('owner'), (req, res, next) =
     }
   });
   if (req.body.as_example && !c.hook.includes('[demo]')) snapshotBrand(req.user.id);
+  if (vote) audit.record({ brandId: B(), userId: req.user.id, action: 'approved', target: `gate1:${c.id}`, detail: 'Gate 1' });
   // gate_votes ids are reused after an undo (no AUTOINCREMENT): the key carries how many Gate 1 undos came before.
   const voteId = one('SELECT id FROM gate_votes WHERE concept_id = ? AND gate = 1 AND user_id = ? AND brand_id = ?', c.id, req.user.id, B())?.id;
   ledger.record({ userId: req.user.id }, { kind: 'decide', action: vote ? 'keep' : 'veto', subject: { type: 'gate1', id: c.id },

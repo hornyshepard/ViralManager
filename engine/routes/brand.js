@@ -31,6 +31,7 @@ import * as audience from '../lib/audience.js';
 import * as tests from '../lib/methodtests.js';
 import * as taste from '../lib/taste.js';
 import * as ledger from '../lib/ledger.js';
+import * as audit from '../lib/audit-log.js';
 import { endClipCard, endClipRoutes } from './end-clip.js';
 
 export const brand = Router();
@@ -436,6 +437,7 @@ brand.post('/brand', requireUser, requireRole('owner'), (req, res) => {
     // Saved after "Edit": the suggestion is used, through this person's own edit.
     if (b.from_proposal) proposals.editedIn(b.from_proposal, req.user.id);
   });
+  if (saved.length || added) audit.record({ brandId: B(), userId: req.user.id, action: 'settings_changed', target: 'brand', detail: `the brand brain: ${saved.length + (added ? 1 : 0)} entries` });
   for (const m of moved) ledger.record({ userId: req.user.id }, { kind: 'decide', action: 'approve', subject: { type: 'brand_rule', id: m.id },
     payload: { what: m.what, from: strengthOf(m.from), to: strengthOf(m.to), taste_kind: 'brand_rule' } });
   const one1 = saved.length === 1 ? saved[0] : added;

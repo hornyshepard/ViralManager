@@ -19,6 +19,7 @@ import { money } from '../lib/market.js';
 import { limit } from '../lib/ratelimit.js';
 import { spawn } from '../lib/jobs.js';
 import * as campaigns from '../lib/campaigns.js';
+import * as audit from '../lib/audit-log.js';
 import * as kb from '../lib/knowledge.js';
 import * as posted from '../lib/posted.js';
 import * as social from '../lib/social-accounts.js';
@@ -420,7 +421,10 @@ campaignsRouter.post('/campaigns/:id/slots/:slot/unskip', requireUser, act((c, r
   back(res, `/campaigns/${c.id}#slot-${req.params.slot}`, 'It is back in the plan.');
 }));
 campaignsRouter.post('/campaigns/:id/name', requireUser, act((c, req, res) => { campaigns.rename(c.id, req.body?.name); back(res, `/campaigns/${c.id}`, 'Renamed.'); }));
-campaignsRouter.post('/campaigns/:id/archive', requireUser, act((c, req, res) => { campaigns.archive(c.id); back(res, '/campaigns', `“${c.name}” is archived.`); }));
+campaignsRouter.post('/campaigns/:id/archive', requireUser, act((c, req, res) => {
+  if (campaigns.archive(c.id)) audit.record({ brandId: req.brand.id, userId: req.user.id, action: 'archived', target: `campaign:${c.id}`, detail: c.name });
+  back(res, '/campaigns', `“${c.name}” is archived.`);
+}));
 campaignsRouter.post('/campaigns/:id/restore', requireUser, act((c, req, res) => { campaigns.restore(c.id); back(res, `/campaigns/${c.id}`, 'It is back.'); }));
 
 // Make it: the campaign's words go to the producer that already exists, and what it made is kept with the campaign.

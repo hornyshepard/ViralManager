@@ -118,6 +118,7 @@ export const ACCOUNT_TABLES = [
   'invitations',
   'brand_settings',
   'user_settings',
+  'audit_events',
 ];
 
 // Sign-in tables, made by lib/auth.js (stage S2): a person's codes and sessions, not a brand's.
