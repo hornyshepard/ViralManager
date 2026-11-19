@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { db, one, all, run } from './db.js';
 import { B } from './brand-context.js';
 import { bin } from './videopack.js';
@@ -231,7 +231,7 @@ function slideSpec(p, n) {
 // ---------------------------------------------------------------- references
 const sh = (cmd, args) => new Promise((resolve, reject) => execFile(bin(cmd) || cmd, args, { timeout: 60000 },
   (err, stdout, stderr) => (err ? reject(new Error(`${cmd} failed: ${String(stderr).trim().split('\n').pop()?.slice(0, 160) || err.message}`)) : resolve(stdout))));
-const inUploads = name => path.join(UPLOAD_DIR, path.basename(String(name)));
+const inUploads = name => brandFileForRead('uploads', path.basename(String(name)));
 // The choices for the reference, as { value, label }: the piece's own pictures, then frames of finished pieces.
 export function referenceChoices(p, exclude = null) {
   const own = p.kind === 'static'
@@ -385,7 +385,7 @@ async function make(id) {
   if (job?.status !== 'queued') return;
   run(`UPDATE picture_jobs SET status = 'running', stage = 'starting' WHERE id = ? AND brand_id = ?`, id, B());
   const runner = production.currentRunner();
-  const tmp = path.join(UPLOAD_DIR, `aipic-${job.production_id}-${crypto.randomBytes(8).toString('hex')}.part`);
+  const tmp = brandFile('uploads', `aipic-${job.production_id}-${crypto.randomBytes(8).toString('hex')}.part`);
   try {
     const buildId = await runner.build({ runFile: job.run_file, onBuild: b => run('UPDATE picture_jobs SET build_id = ? WHERE id = ? AND brand_id = ?', b, id, B()),
       onProgress: s => stage(id, s) });
@@ -394,13 +394,13 @@ async function make(id) {
     const info = fs.existsSync(tmp) ? imageInfo(fs.readFileSync(tmp)) : null;
     if (!info) throw new Error('Hypit gave no picture back.');
     const name = path.basename(tmp).replace(/\.part$/, info.ext);
-    fs.renameSync(tmp, path.join(UPLOAD_DIR, name));
+    fs.renameSync(tmp, brandFile('uploads', name));
     const pic = { file: name, w: info.w, h: info.h, generated: { model: MODEL, job: id, mode: job.mode, note: job.note || '', at: new Date().toISOString() } };
     const p = production.get(job.production_id);
     try {
       if (p?.kind === 'carousel') carousel.setGenerated(p.id, job.target, pic);
       else statics.setGenerated(job.production_id, job.target, pic);
-    } catch (e) { fs.rmSync(path.join(UPLOAD_DIR, name), { force: true }); throw e; }
+    } catch (e) { fs.rmSync(brandFile('uploads', name), { force: true }); throw e; }
     run(`UPDATE picture_jobs SET status = 'done', stage = NULL, error = NULL, file = ?, build_id = COALESCE(?, build_id), finished_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, name, buildId, id, B());
     fs.rmSync(projectDir(id), { recursive: true, force: true });
   } catch (e) {

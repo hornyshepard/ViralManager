@@ -34,7 +34,7 @@ const loudness = await import('../lib/loudness.js');
 const qa = await import('../lib/qa.js');
 const production = await import('../lib/production.js');
 const { run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
 const copy = (from, name) => { const to = path.join(dir, name); fs.copyFileSync(from, to); return to; };
 
@@ -89,7 +89,7 @@ test('a finished generated video and its footage without text are both levelled 
   const out = JSON.parse(p.outputs);
   assert.deepEqual(out.map(o => o.kind), ['video', 'footage', 'sheet']);
   for (const o of out.filter(x => x.kind !== 'sheet')) {
-    const m = await qa.measure(path.join(UPLOAD_DIR, o.file));
+    const m = await qa.measure(path.join(UPLOADS, o.file));
     assert.ok(Math.abs(m.lufs - -14) <= 0.5, `${o.label}: ${m.lufs} LUFS`);
   }
   const checked = JSON.parse(p.qa).videos[out[0].file];

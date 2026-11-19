@@ -10,7 +10,8 @@
 // Pure functions of the brand context: each takes `ctx` last and defaults to the brand of the request (brandCtx()).
 // A brand with no palette, no library fonts or no logo gets the neutral look for that part.
 import path from 'node:path';
-import { ROOT, DATA_DIR } from './config.js';
+import { ROOT } from './config.js';
+import { brandDir } from './brand-files.js';
 import { KitError, deepFreeze } from './brand-kit.js';
 import { brandCtx } from './brand-kit-store.js';
 import { FONT_FILES, tableWidth } from './text-looks.js';
@@ -33,7 +34,7 @@ export const NEUTRAL_LOOK = deepFreeze({
 });
 
 // A brand's own uploads (routes/brand-files.js): the folder, and the fixed file names an upload gets, one per kind.
-export const lookDir = id => path.join(DATA_DIR, 'brands', String(id), 'look');
+export const lookDir = id => brandDir('look', id);
 export const UPLOAD_NAMES = { 'logo-face': 'face', 'app-icon': 'app-icon', 'font-display': 'font-display', 'font-reading': 'font-reading', 'font-reading-bold': 'font-reading-bold' };
 const UPLOADED = new RegExp(`^(${Object.values(UPLOAD_NAMES).join('|')})\\.\\w+$`);
 // A kit file name that is one of the brand's uploads (look.uploaded and an upload's name), not a file in public/.

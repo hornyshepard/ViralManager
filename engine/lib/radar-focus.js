@@ -12,7 +12,7 @@ import * as shelf from './radar-archive.js';
 import * as patterns from './patterns.js';
 import * as anatomy from './anatomy.js';
 import * as trends from './trends.js';
-import { PACK_DIR, pictureFile, sh, bin } from './videopack.js';
+import { packDir, pictureFile, sh, bin } from './videopack.js';
 
 export const RECENT = 30;   // "recent saves": the last 30 the team saved (not archived, not an account study)
 export const FAN_MAX = 6;
@@ -77,10 +77,10 @@ export function why(i) {
 // sheet (the frame the Radar's list shows), cut once with ffmpeg and kept next to the sheet. null: nothing to show.
 export async function coverFile(i) {
   const pic = pictureFile(i.id);
-  if (pic) return path.join(PACK_DIR, String(i.id), pic);
+  if (pic) return path.join(packDir(i.id), pic);
   const p = packOf(i);
   if (!p) return null;
-  const dir = path.join(PACK_DIR, String(p.from_item || i.id)), sheet = path.join(dir, p.sheets.hook);
+  const dir = packDir(p.from_item || i.id), sheet = path.join(dir, p.sheets.hook);
   if (!fs.existsSync(sheet)) return null;
   if (p.kind === 'photo') return sheet;
   const out = path.join(dir, 'cover.jpg');

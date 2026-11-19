@@ -37,7 +37,7 @@ before(async () => {
   const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Tess', 'admin', 'tok-tess', CURRENT_TIMESTAMP)`).lastInsertRowid);
   run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, ?, ?)', uid, T, 'owner', 'm-tess');
   cookie = await login(uid);
-  fs.writeFileSync(path.join((await import('../lib/config.js')).UPLOAD_DIR, 'tb-side.mp4'), 'x');
+  fs.writeFileSync(path.join((await import('../lib/brand-files.js')).uploadDir(T), 'tb-side.mp4'), 'x');
   ids.done = Number(run(`INSERT INTO productions (brand_id, kind, title, status, duration, mascot, script, outputs) VALUES (?, 'generate', 'Done piece', 'done', 10, 0, ?, ?)`,
     T, JSON.stringify({ hook: 'rake it' }), JSON.stringify([{ kind: 'video', file: 'tb-side.mp4', label: 'Video 9:16', mime: 'video/mp4' }])).lastInsertRowid);
   ids.campaign = Number(run('INSERT INTO campaigns (brand_id, name, proof) VALUES (?, ?, ?)', T, 'Spring push', JSON.stringify([ids.done])).lastInsertRowid);

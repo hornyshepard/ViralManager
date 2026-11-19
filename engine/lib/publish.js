@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { UPLOAD_DIR } from './config.js';
+import { brandDir, brandFileForRead } from './brand-files.js';
 import { db, one, all, run, json } from './db.js';
 import { B } from './brand-context.js';
 import * as secrets from './secrets.js';
@@ -118,7 +118,7 @@ export function sendable(p) {
   const slides = json(p.outputs, []).filter(o => o.slide);
   if (!slides.length) return no('The carousel has no slides.');
   if (slides.length > SLIDES_MAX) return no(`TikTok takes up to ${SLIDES_MAX} slides; this has ${slides.length}.`);
-  if (slides.some(o => !fs.existsSync(path.join(UPLOAD_DIR, path.basename(o.file))))) return no('A slide file is missing. Draw the slides again.');
+  if (slides.some(o => !fs.existsSync(brandFileForRead('uploads', path.basename(o.file), p.brand_id)))) return no('A slide file is missing. Draw the slides again.');
   return { ok: true, why: null, slides };
 }
 
@@ -137,7 +137,8 @@ export function guard({ p, role, accountId }) {
 // ---------------------------------------------------------------- the send
 const FILE_NAME = /^[\w.-]+\.jpe?g$/;
 const sha256 = s => crypto.createHash('sha256').update(s).digest('hex');
-export const manifestPath = publicId => path.join(UPLOAD_DIR, 'pub', `${publicId}.json`);
+// Next to the brand's slides, where the media host looks: brands/<id>/uploads/pub/<public_id>.json.
+export const manifestPath = (publicId, brandId = B()) => path.join(brandDir('uploads', brandId), 'pub', `${publicId}.json`);
 const mediaBase = () => String(process.env.PUBLIC_MEDIA_BASE || '').trim().replace(/\/+$/, '');
 const userName = id => (id ? one('SELECT name FROM users WHERE id = ?', id)?.name : null) || 'someone';
 export const publicationById = id => one('SELECT * FROM publications WHERE id = ? AND brand_id = ?', Number(id), B()) || null;
@@ -231,9 +232,9 @@ export async function sendCarousel(id, { userId = null, role = null, accountId =
   }
   const clean = msg => String(msg ?? '').split(token).join('[token]');
 
-  const imageUrls = files.map((_, n) => `${mediaBase()}/pub/${publicId}/${token}/${n}.jpg`);
+  const imageUrls = files.map((_, n) => `${mediaBase()}/pub/${B()}/${publicId}/${token}/${n}.jpg`);
   if (real) {
-    writeManifest(publicId, { v: 1, token_sha256: sha256(token), expires_at: expiresAt, files });
+    writeManifest(publicId, { v: 2, brand_id: B(), token_sha256: sha256(token), expires_at: expiresAt, files });
     let status = null;
     for (let i = 0; i < 10; i++) {
       try {

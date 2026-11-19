@@ -25,7 +25,7 @@ const production = await import('../lib/production.js');
 const pictures = await import('../lib/pictures.js');
 const statics = await import('../lib/statics.js');
 const carousel = await import('../lib/carousel.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { run, one } = await import('../lib/db.js');
 const { createApp } = await import('../server.js');
 
@@ -232,7 +232,7 @@ test('only Dumitru, with his own password and the box ticked, approves a picture
   assert.equal(pic.generated.model, 'Nano Banana Pro');
   assert.match(pic.file, /^aipic-\d+-[0-9a-f]+\.png$/);
   assert.deepEqual([pic.w, pic.h], [2, 3]);
-  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, pic.file)));
+  assert.ok(fs.existsSync(path.join(UPLOADS, pic.file)));
   assert.equal(Math.round((production.monthSpent() - spent) * 100) / 100, 0.14, 'it counts toward the cap');
   assert.ok(!fs.existsSync(path.join(hypitDir, 'productions', 'engine', `pic-${job.id}`)), 'the project is tidied once the picture is in');
 
@@ -251,7 +251,7 @@ test('only Dumitru, with his own password and the box ticked, approves a picture
   await settled();
   const again = statics.designOf(production.get(id)).pictures.main;
   assert.notEqual(again.file, pic.file);
-  assert.ok(!fs.existsSync(path.join(UPLOAD_DIR, pic.file)), 'the old picture is gone');
+  assert.ok(!fs.existsSync(path.join(UPLOADS, pic.file)), 'the old picture is gone');
   assert.match(fake.builds.at(-1).svml, /aspect-ratio="9:16"/, 'only 9:16 picked: a 9:16 picture');
   assert.equal(Math.round((production.monthSpent() - spent) * 100) / 100, 0.28);
 

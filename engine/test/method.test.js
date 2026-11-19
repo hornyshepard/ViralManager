@@ -12,7 +12,7 @@ const method = await import('../lib/method.js');
 const routes = await import('../routes/method.js');
 const { createApp } = await import('../server.js');
 const { run, one } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
 let server, base;
 const cookies = {};
@@ -136,8 +136,8 @@ test('retries count failed builds and redone pictures on the current shot list, 
 });
 
 test('the run manifest has every field of the template and is made from what the engine recorded', () => {
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-  fs.writeFileSync(path.join(UPLOAD_DIR, 'prod-m-video.mp4'), 'not really a video');
+  fs.mkdirSync(UPLOADS, { recursive: true });
+  fs.writeFileSync(path.join(UPLOADS, 'prod-m-video.mp4'), 'not really a video');
   const id = add({
     kind: 'generate', status: 'done', title: 'Manifest', script: script(2), script_status: 'done', duration: 4, build_id: 'bld_x', cost_usd: 0.92, estimate_usd: 0,
     approved_by: 1, finished_at: '2026-10-12 09:00:00',

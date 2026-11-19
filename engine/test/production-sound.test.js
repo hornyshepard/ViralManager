@@ -38,7 +38,7 @@ const shots = await import('../lib/shots.js');
 const qa = await import('../lib/qa.js');
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
 let nextClip = upload;
 production.setRunner({
@@ -71,7 +71,7 @@ const postForm = (u, fields, file = null, uid = 1) => {
 };
 const until = async (fn, ms = 15000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 25)); } };
 const msg = r => { const u = new URL(r.headers.get('location'), base); return decodeURIComponent(u.searchParams.get('err') || u.searchParams.get('ok') || ''); };
-const songFiles = () => fs.readdirSync(UPLOAD_DIR).filter(f => f.startsWith('song-'));
+const songFiles = () => fs.readdirSync(UPLOADS).filter(f => f.startsWith('song-'));
 const outputs = id => JSON.parse(production.get(id).outputs);
 const checksOf = (id, file) => JSON.parse(production.get(id).qa).videos[file];
 
@@ -275,7 +275,7 @@ test('a song file: the rights tick (optional, a warning without it), the type, t
   await postForm(`/productions/${id}/song`, { song_kind: 'tiktok', song_title: 'Espresso' });
   p = production.get(id);
   assert.equal(p.song_file, null);
-  assert.ok(!fs.existsSync(path.join(UPLOAD_DIR, file)));
+  assert.ok(!fs.existsSync(path.join(UPLOADS, file)));
   assert.deepEqual(outputs(id).map(o => o.label), ['Video 9:16', 'Contact sheet']);
   await post(`/productions/${id}/song`, { song_kind: 'none' });
   assert.equal(production.get(id).song_kind, 'none');
@@ -292,7 +292,7 @@ test('a video without sound gets the song as its only sound; delete removes the 
   const audio = probe(production.fileOf(production.get(id), out[1].file)).streams.find(s => s.codec_type === 'audio');
   assert.ok(audio && Math.abs(Number(audio.duration) - 5) < 0.1);
   const p = production.get(id);
-  const files = [p.song_file, ...out.map(o => o.file)].map(f => path.join(UPLOAD_DIR, f));
+  const files = [p.song_file, ...out.map(o => o.file)].map(f => path.join(UPLOADS, f));
   await post(`/productions/${id}/delete`, {});
   assert.ok(files.every(f => !fs.existsSync(f)));
 });

@@ -11,7 +11,8 @@ process.env.ENGINE_IMAGE_RETRY_MS = '1';
 const images = await import('../lib/images.js');
 await import('../lib/production.js');   // the productions table the month count reads
 const spend = await import('../lib/spend.js');
-const { UPLOAD_DIR, config } = await import('../lib/config.js');
+const { config } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { run, one, all } = await import('../lib/db.js');
 const { withBrand } = await import('../lib/brand-context.js');
 
@@ -28,7 +29,7 @@ test('paint writes the file and one ok row', async () => {
   const r = await images.paint({ prompt: 'a cup', seed: 7, frame: '3:4', productionId: 5, purpose: 'draft' });
   assert.match(r.file, /^ai-[0-9a-f]+\.png$/);
   assert.equal(r.usd, 0.013);
-  assert.deepEqual(fs.readFileSync(path.join(UPLOAD_DIR, r.file)), PNG);
+  assert.deepEqual(fs.readFileSync(path.join(UPLOADS, r.file)), PNG);
   assert.deepEqual([calls[0].width, calls[0].height, calls[0].seed, calls[0].model], [1088, 1440, 7, images.MODEL]);
   const rows = all('SELECT * FROM image_calls WHERE brand_id = 1');
   assert.equal(rows.length, 1);
@@ -107,7 +108,7 @@ test('the real painter decodes the picture and reads usage.cost', async () => {
   await withFetch(reply(200, { data: [{ b64_json: PNG.toString('base64'), media_type: 'image/png' }], usage: { cost: 0.0117 } }), async sent => {
     const r = await paintOnce();
     assert.equal(r.usd, 0.0117);
-    assert.deepEqual(fs.readFileSync(path.join(UPLOAD_DIR, r.file)), PNG);
+    assert.deepEqual(fs.readFileSync(path.join(UPLOADS, r.file)), PNG);
     assert.equal(sent.length, 1);
     assert.equal(sent[0].url, 'https://openrouter.ai/api/v1/images');
     assert.equal(sent[0].auth, 'Bearer test-key');

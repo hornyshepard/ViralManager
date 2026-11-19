@@ -5,7 +5,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mediaHost } from '../src/media-host.js';
 
-const PREFIX = 'files/data/uploads/';
+const PREFIX = 'brands/';
+const BRAND = 2;
+const KEYS = `${PREFIX}${BRAND}/uploads/`; // the brand's uploads in the bucket (engine lib/brand-files.js)
 const ID = 'pub_0123456789abcdef0123';
 const TOKEN = 'a'.repeat(64);
 const sha = s => createHash('sha256').update(s).digest('hex');
@@ -13,11 +15,11 @@ const BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 
 function setup(manifest = {}, extra = {}) {
   const store = new Map();
-  store.set(`${PREFIX}pub/${ID}.json`, JSON.stringify({
-    v: 1, token_sha256: sha(TOKEN), expires_at: new Date(Date.now() + 3600e3).toISOString(),
+  store.set(`${KEYS}pub/${ID}.json`, JSON.stringify({
+    v: 2, brand_id: BRAND, token_sha256: sha(TOKEN), expires_at: new Date(Date.now() + 3600e3).toISOString(),
     files: ['slide-1.jpg', 'slide-2.jpg'], ...manifest,
   }));
-  store.set(`${PREFIX}slide-1.jpg`, BYTES);
+  store.set(`${KEYS}slide-1.jpg`, BYTES);
   const PUB_FILES = {
     get: async k => store.has(k) ? { body: store.get(k), text: async () => String(store.get(k)), arrayBuffer: async () => BYTES.buffer } : null,
   };
@@ -30,7 +32,7 @@ function setup(manifest = {}, extra = {}) {
   const run = (path, init, host = 'media.test') => mediaHost(new Request(`https://${host}${path}`, init), env, forward);
   return { store, env, calls, run };
 }
-const slide = (n = 0, token = TOKEN) => `/pub/${ID}/${token}/${n}.jpg`;
+const slide = (n = 0, token = TOKEN, brand = BRAND) => `/pub/${brand}/${ID}/${token}/${n}.jpg`;
 
 test('another host, or no bucket binding: null', async () => {
   const { run, env } = setup();
@@ -66,7 +68,7 @@ test('/legal/ forward carries no session headers and the answer sets no cookie',
   assert.equal(await r.text(), 'engine');
 });
 
-test('a good token serves the slide', async () => {
+test('a slide is served from brands/<id>/uploads', async () => {
   const r = await setup().run(slide());
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-type'), 'image/jpeg');
@@ -77,11 +79,11 @@ test('a good token serves the slide', async () => {
 test('every failure is a plain 404 and never reaches the engine', async () => {
   const cases = {
     'wrong token': s => [slide(0, 'b'.repeat(64)), s],
-    'expired': s => (s.store.set(`${PREFIX}pub/${ID}.json`, JSON.stringify({ v: 1, token_sha256: sha(TOKEN), expires_at: new Date(Date.now() - 1000).toISOString(), files: ['slide-1.jpg'] })), [slide(), s]),
+    'expired': s => (s.store.set(`${KEYS}pub/${ID}.json`, JSON.stringify({ v: 2, brand_id: BRAND, token_sha256: sha(TOKEN), expires_at: new Date(Date.now() - 1000).toISOString(), files: ['slide-1.jpg'] })), [slide(), s]),
     'n out of range': s => [slide(5), s],
-    'bad file name': s => (s.store.set(`${PREFIX}pub/${ID}.json`, JSON.stringify({ v: 1, token_sha256: sha(TOKEN), expires_at: new Date(Date.now() + 1e6).toISOString(), files: ['../db/engine.db'] })), [slide(), s]),
-    'wrong version': s => (s.store.set(`${PREFIX}pub/${ID}.json`, JSON.stringify({ v: 2, token_sha256: sha(TOKEN), expires_at: new Date(Date.now() + 1e6).toISOString(), files: ['slide-1.jpg'] })), [slide(), s]),
-    'missing manifest': s => (s.store.delete(`${PREFIX}pub/${ID}.json`), [slide(), s]),
+    'bad file name': s => (s.store.set(`${KEYS}pub/${ID}.json`, JSON.stringify({ v: 2, brand_id: BRAND, token_sha256: sha(TOKEN), expires_at: new Date(Date.now() + 1e6).toISOString(), files: ['../db/engine.db'] })), [slide(), s]),
+    'a v1 manifest': s => (s.store.set(`${KEYS}pub/${ID}.json`, JSON.stringify({ v: 1, brand_id: BRAND, token_sha256: sha(TOKEN), expires_at: new Date(Date.now() + 1e6).toISOString(), files: ['slide-1.jpg'] })), [slide(), s]),
+    'missing manifest': s => (s.store.delete(`${KEYS}pub/${ID}.json`), [slide(), s]),
     'missing slide': s => [slide(1), s],
   };
   for (const [name, make] of Object.entries(cases)) {
@@ -91,6 +93,31 @@ test('every failure is a plain 404 and never reaches the engine', async () => {
     assert.equal(r.status, 404, name);
     assert.equal(s.calls.length, 0, name);
   }
+});
+
+test('a v1 manifest gives 404', async () => {
+  const s = setup({ v: 1 });
+  assert.equal((await s.run(slide())).status, 404);
+});
+
+test('a manifest whose brand_id differs from the URL gives 404', async () => {
+  const s = setup({ brand_id: 3 });
+  assert.equal((await s.run(slide())).status, 404);
+  // The same manifest copied under brand 3's prefix still names brand 2 in its body.
+  const t = setup();
+  t.store.set(`${PREFIX}3/uploads/pub/${ID}.json`, t.store.get(`${KEYS}pub/${ID}.json`));
+  t.store.set(`${PREFIX}3/uploads/slide-1.jpg`, BYTES);
+  assert.equal((await t.run(slide(0, TOKEN, 3))).status, 404);
+});
+
+test('a URL with brand 0 or a non-number gives 404', async () => {
+  const s = setup();
+  for (const b of ['0', '00', 'x', '-1', '1.5', '%32', '12345678901', '']) {
+    const r = await s.run(`/pub/${b}/${ID}/${TOKEN}/0.jpg`);
+    assert.equal(r.status, 404, b);
+  }
+  assert.equal((await s.run(`/pub/${ID}/${TOKEN}/0.jpg`)).status, 404, 'the old URL without a brand');
+  assert.equal(s.calls.length, 0);
 });
 
 test('anything else on the host is a 404, no forward', async () => {

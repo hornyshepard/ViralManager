@@ -7,7 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { UPLOAD_DIR, config } from './config.js';
+import { config } from './config.js';
+import { brandFile } from './brand-files.js';
 import { db, one, run } from './db.js';
 import { B } from './brand-context.js';
 import * as spend from './spend.js';
@@ -103,7 +104,7 @@ export async function paint({ prompt, seed = null, frame, productionId = null, p
       const ext = EXT[out.mediaType];
       if (!out?.bytes?.length || !ext) throw new ImageError(`The painter gave no usable picture (${out?.mediaType}).`);
       const file = `ai-${crypto.randomBytes(8).toString('hex')}.${ext}`;
-      fs.writeFileSync(path.join(UPLOAD_DIR, file), out.bytes);
+      fs.writeFileSync(brandFile('uploads', file, brand), out.bytes);
       const usd = Number.isFinite(out.usd) ? out.usd : IMAGE_USD;
       row(usd, 1);
       return { file, usd };

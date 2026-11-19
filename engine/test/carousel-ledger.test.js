@@ -14,7 +14,8 @@ const answers = [];
 globalThis.fetch = async () => new Response(JSON.stringify({ content: [{ type: 'text', text: JSON.stringify(answers.shift() ?? CLEAN) }],
   stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { 'content-type': 'application/json' } });
 
-const { modes, UPLOAD_DIR } = await import('../lib/config.js');
+const { modes } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const images = await import('../lib/images.js');
 const drafts = await import('../lib/cover-drafts.js');
 const finals = await import('../lib/finals.js');
@@ -67,8 +68,8 @@ test('the person\'s cover pick and its why are recorded', async () => {
 test('a checker repaint of a final is recorded', async () => {
   modes.claude = 'real';
   const id = carousel.create({ count: 2, title: 'Ledger finals' });
-  fs.writeFileSync(path.join(UPLOAD_DIR, `ledger-draft-${id}.png`), PNG);
-  fs.writeFileSync(path.join(UPLOAD_DIR, `ledger-cover-${id}.png`), PNG);
+  fs.writeFileSync(path.join(UPLOADS, `ledger-draft-${id}.png`), PNG);
+  fs.writeFileSync(path.join(UPLOADS, `ledger-cover-${id}.png`), PNG);
   const draft = Number(run(`INSERT INTO cover_drafts (brand_id, production_id, round, idx, prompt, seed, file, passed) VALUES (1, ?, 1, 0, 'a calm lawn', 1000, ?, 1)`,
     id, `ledger-draft-${id}.png`).lastInsertRowid);
   carousel.setGenerated(id, carousel.slideKey(id, 0), { file: `ledger-cover-${id}.png`, w: 1, h: 1, ai: true });

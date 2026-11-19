@@ -1,5 +1,6 @@
 // Runs the real video pack (ffmpeg + Whisper) on a generated clip. Skipped when the tools are not installed.
 import { test } from 'node:test';
+import './as-feedme.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,7 +30,7 @@ test('video pack on a generated clip: frames, one cut, music, no leftover video'
   assert.ok(Math.abs(pack.cut_times[0] - 3) < 0.2);
   assert.match(pack.music.verdict, /music under the voice/);
   assert.equal(pack.sheets.stamps.length, 12);
-  const out = path.join(vp.PACK_DIR, '7');
+  const out = vp.packDir(7, 1);
   assert.ok(fs.existsSync(path.join(out, 'sheet.jpg')));
   assert.ok(fs.existsSync(path.join(out, 's_01.jpg')));
   assert.ok(!fs.existsSync(path.join(out, 'video.mp4')), 'the video file is deleted');

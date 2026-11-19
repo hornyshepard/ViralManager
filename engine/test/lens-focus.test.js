@@ -14,7 +14,7 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 
 const { createApp } = await import('../server.js');
 const { run } = await import('../lib/db.js');
-const { PACK_DIR } = await import('../lib/videopack.js');
+const PACK_DIR = (await import('../lib/brand-files.js')).brandDir('radar', 1);   // brand 1's radar packs (lib/brand-files.js)
 const focus = await import('../lib/radar-focus.js');
 const anatomy = await import('../lib/anatomy.js');
 

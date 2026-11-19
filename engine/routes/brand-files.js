@@ -9,7 +9,8 @@ import multer from 'multer';
 import { B } from '../lib/brand-context.js';
 import { requireUser } from '../lib/auth.js';
 import { getBrandContext, saveKitGroup } from '../lib/brand-kit-store.js';
-import { lookDir, UPLOAD_NAMES } from '../lib/brandbook.js';
+import { UPLOAD_NAMES } from '../lib/brandbook.js';
+import { brandFileForRead, multerDest } from '../lib/brand-files.js';
 
 export const brandFilesRouter = Router();
 
@@ -21,7 +22,7 @@ const canEdit = m => Boolean(m && ['owner', 'editor'].includes(m.role));
 
 const upload = multer({
   storage: multer.diskStorage({
-    destination: (req, file, cb) => { fs.mkdirSync(req.lookDir, { recursive: true }); cb(null, req.lookDir); },
+    destination: multerDest('look'),
     filename: (req, file, cb) => cb(null, `${UPLOAD_NAMES[req.params.kind]}${path.extname(file.originalname).toLowerCase()}`),
   }),
   limits: { fileSize: 2 * 1024 * 1024, files: 1 },
@@ -33,7 +34,6 @@ brandFilesRouter.post('/brand/files/:kind', requireUser, (req, res, next) => {
   if (!Object.hasOwn(UPLOAD_NAMES, kind)) return next();
   if (!canEdit(req.membership)) return res.status(403).send('Only a brand owner or editor can upload the logo and fonts.');
   const id = B();
-  req.lookDir = lookDir(id);
   upload(req, res, err => {
     if (err) return res.status(400).send(err.code === 'LIMIT_FILE_SIZE' ? 'That file is over 2 MB.' : 'That upload did not work.');
     if (req.refusedType || !req.file) return res.status(400).send(`Upload a ${typesOf(kind).join(', ')} file.`);
@@ -52,5 +52,6 @@ brandFilesRouter.post('/brand/files/:kind', requireUser, (req, res, next) => {
 
 brandFilesRouter.get('/brand/files/:file', requireUser, (req, res) => {
   res.set({ 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'X-Content-Type-Options': 'nosniff' });
-  res.sendFile(path.basename(req.params.file), { root: lookDir(B()), dotfiles: 'deny' }, err => { if (err && !res.headersSent) res.status(404).send('Page not found.'); });
+  const file = brandFileForRead('look', path.basename(req.params.file));
+  res.sendFile(path.basename(file), { root: path.dirname(file), dotfiles: 'deny' }, err => { if (err && !res.headersSent) res.status(404).send('Page not found.'); });
 });

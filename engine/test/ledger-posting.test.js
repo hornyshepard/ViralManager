@@ -16,7 +16,7 @@ const posted = await import('../lib/posted.js');
 const ailabel = await import('../lib/ailabel.js');
 const ledger = await import('../lib/ledger.js');
 const { run, one } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const SENTINEL = 'SENTINEL-ACCESS-TOKEN-9f3a';
@@ -27,7 +27,7 @@ run(`INSERT INTO tiktok_accounts (brand_id, mode, open_id, access_token, refresh
 
 const finished = (caption) => {
   const file = `led-test-${Math.random().toString(16).slice(2)}.mp4`;
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', path.join(UPLOAD_DIR, file)]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', path.join(UPLOADS, file)]);
   return Number(run(`INSERT INTO productions (brand_id, kind, upload_kind, title, adaptation, status, duration, outputs, overlay) VALUES (1, 'upload', 'video', 'T', 0, 'done', 1, ?, ?)`,
     JSON.stringify([{ kind: 'video', file, label: 'Video 9:16', mime: 'video/mp4' }]), JSON.stringify({ caption })).lastInsertRowid);
 };
