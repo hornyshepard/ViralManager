@@ -56,6 +56,9 @@ export const BRAND1_KIT = {
     example_style: 'warm real photo, our pink, shot on a phone at night',   // parts.js direction box examples, as shipped
     example_copy: 'say the €10 voucher; or our words exactly: "dinner, decided"',
     example_strategy: 'students who cannot decide, sell group ordering, BOFU',
+    example_brief: 'Next FMPT2 ad: group ordering for students who never agree on dinner. One voucher test at most.',   // routes/marketing.js /studio/hooks brief placeholder, as shipped
+    panel_who: 'student',   // routes/vetto.js glossary Gate 2: "A student panel votes..."
+    panel_note: 'Students from the UvA association.',   // routes/gates.js /gates/panel, first sentence of the panel note
     competitor_codes: ['JET'],   // ads.js review: /\bJET\b/, case-sensitive
     claim_patterns: [   // ads.js CLAIMS, the delivery entries
       { pattern: '\\bfree deliver', label: 'free delivery' },
@@ -150,7 +153,7 @@ export const BRAND1_KIT = {
     type_samples: { display: 'Big appetite.', reading: 'Small talk.' },   // routes/brand.js book page, Typefaces card
   },
   characters: [   // public/r16/spaces/core.js:177 (the Characters card): name, look and portrait; the role is the brand's own wording
-    { name: 'Fred May', role: 'Brand character', look: 'The PS2 look', image: 'fred-may.jpg' },
-    { name: 'Frank Mey', role: 'Brand character', look: 'The realistic look', image: 'frank-mey.jpg' },
+    { name: 'Fred May', role: 'Brand character', look: 'The PS2 look', tag: 'PS2 look', image: 'fred-may.jpg' },
+    { name: 'Frank Mey', role: 'Brand character', look: 'The realistic look', tag: 'real look', image: 'frank-mey.jpg' },
   ],
 };

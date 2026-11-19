@@ -151,6 +151,7 @@ const teamMedia = conceptId => {
 };
 
 gates.get('/gates/panel', requireUser, (req, res) => {
+  const { words } = brandCtx();
   closeExpired();
   skilltests.closeExpired();
   const members = all('SELECT * FROM panel_members WHERE brand_id = ? ORDER BY id', B());
@@ -192,7 +193,7 @@ gates.get('/gates/panel', requireUser, (req, res) => {
       </section>`;
     })}
     <details class="card" ${members.length ? '' : raw('open')}><summary>The panel <span class="muted">· ${members.length} member${members.length === 1 ? '' : 's'}</span></summary>
-      <p class="small muted">Students from the UvA association. We store only their first name, email and votes, with their consent. Each one gets a personal link, no account needed.</p>
+      <p class="small muted">${words.panel_note || 'Members of the panel.'} We store only their first name, email and votes, with their consent. Each one gets a personal link, no account needed.</p>
       ${members.length ? html`<table class="tbl"><tbody>${members.map(m => html`<tr><td>${m.first_name}</td><td class="small">${m.email || ''}</td>
         <td>${copyField(html`<input class="copy small" readonly value="${config.baseUrl}/p/${m.token}">`)}</td>
         <td><form method="post" action="/gates/panel/members/${m.id}/delete" onsubmit="return confirm('Delete ${m.first_name}\'s name and email? Their votes stay, anonymous. This cannot be undone.')"><button class="link danger">Delete their data</button></form></td></tr>`)}</tbody></table>` : ''}

@@ -14,7 +14,7 @@ import { requireUser } from '../lib/auth.js';
 import { config, modes } from '../lib/config.js';
 import { all } from '../lib/db.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
-import { faceOf } from '../lib/brandbook.js';
+import { faceOf, lookOf } from '../lib/brandbook.js';
 import { money } from '../lib/market.js';
 import { limit } from '../lib/ratelimit.js';
 import { spawn } from '../lib/jobs.js';
@@ -249,7 +249,7 @@ function makeView(c, st, slot, lead, brand) {
         <label>Sizes <input name="sizes" value="S,M,L,XL" maxlength="40"></label>
         <label class="span2">The line on it <input name="headline" required maxlength="140" value="${w.line}"></label>
         <label class="span2">The code from the ${brand.core.name} app <input name="code" required maxlength="24" autocomplete="off" autocapitalize="characters" placeholder="e.g. PLZDROP"></label>
-        ${faceOf(brand) ? html`<label class="check span2"><input type="checkbox" name="logo" value="1"> <span>Show the ${brand.core.name} logo on the page</span></label>` : ''}
+        ${faceOf(brand) ? html`<label class="check span2"><input type="checkbox" name="logo" value="1"> <span>Show the ${brand.core.name} logo (the ${lookOf(brand).logo?.noun || 'logo'}) on the page</span></label>` : ''}
         <div class="form-actions span2"><button>Publish the drop page</button></div></form>
       <p class="meta">People reserve with the code the ${brand.core.name} app shows, so the drop needs the app. No money is taken.</p></details></div>`;
   }
@@ -279,7 +279,7 @@ function measurementView(c, s, market) {
   const list = campaigns.dropsOf(c.id);
   const cts = social.list().filter(a => a.ct);
   return html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Channel</th><th>KPI</th><th>Target</th><th>How it is tracked</th><th>Budget</th></tr></thead>
-    <tbody>${live.map(x => { const r = d.per_slot?.[x.key] || {}; const b = d.budget?.[x.key]; return html`<tr><td>${x.label}</td><td>${r.kpi || '–'}</td><td>${r.target || '–'}</td><td>${r.tracking || '–'}</td><td class="tnum">${b === null || b === undefined ? '–' : money(b, market)}</td></tr>`; })}</tbody></table></div>
+    <tbody>${live.map(x => { const r = d.per_slot?.[x.key] || {}; const b = d.budget?.[x.key]; return html`<tr><td>${x.label}</td><td>${r.kpi || '–'}</td><td>${r.target || '–'}</td><td>${r.tracking || '–'}</td><td class="tnum">${b === null || b === undefined ? '–' : money(b, market, { grouping: false })}</td></tr>`; })}</tbody></table></div>
     <dl class="dl cg-dl"><dt>Timeline</dt><dd>${d.timeline?.length ? html`<ul class="cg-lines">${d.timeline.map(t => html`<li>${t}</li>`)}</ul>` : '–'}</dd><dt>Debrief</dt><dd>${dayLabel(d.debrief)}</dd></dl>
     <p class="cg-label">Tracked links</p>
     <ul class="cg-lines">${list.map(x => html`<li>Drop “${x.headline}”: <code>${config.baseUrl}/d/${x.slug}?utm=c${c.id}</code> (${x.n} reserved)</li>`)}
@@ -491,14 +491,14 @@ campaignsRouter.get('/campaigns/:id/export', requireUser, (req, res, next) => {
       <section><h2>Proof: the post that worked</h2>${lead ? html`<p><b>“${lead.hook}”</b>${lead.posts[0] ? html` · ${campaigns.numbersText(lead.posts[0].numbers)}` : ''}</p>` : ''}
         ${d('proof').worked?.length ? html`<ul>${d('proof').worked.map(x => html`<li>${x}</li>`)}</ul>${draft('proof')}` : ''}</section>
       <section class="cg-ex-two"><div><h2>Objective${draft('objective')}</h2><p>${o.problem || '–'}</p>
-        <p class="meta">KPI: ${o.kpi || '–'} · target ${o.target || '–'} · budget ${o.budget_eur === null || o.budget_eur === undefined ? '–' : money(o.budget_eur, brand.market)} · ${o.start ? `${dayLabel(o.start)} to ${dayLabel(o.end)}` : 'dates to set'}</p></div>
+        <p class="meta">KPI: ${o.kpi || '–'} · target ${o.target || '–'} · budget ${o.budget_eur === null || o.budget_eur === undefined ? '–' : money(o.budget_eur, brand.market, { grouping: false })} · ${o.start ? `${dayLabel(o.start)} to ${dayLabel(o.end)}` : 'dates to set'}</p></div>
         <div><h2>Insight${draft('insight')}</h2><p>${d('insight').truth || '–'}</p><p class="meta">${d('insight').tension || ''}</p></div></section>
       <section><h2>Strategy${draft('strategy')}</h2>${dl(campaigns.fieldsOf('strategy'), d('strategy'), brand.market)}</section>
       <section><h2>The idea${route ? '' : html` <span class="pill">not chosen yet</span>`}</h2>${route ? html`<p class="cg-line">“${route.line}”</p><p><b>${route.title}.</b> ${route.idea}</p>` : ''}</section>
       <section><h2>Channels${draft('channels')}</h2><div class="table-wrap"><table class="tbl"><thead><tr><th>Channel</th><th>Role</th><th>Message</th><th>KPI</th><th>Cost</th><th>Owner</th></tr></thead>
-        <tbody>${live.map(x => { const r = ch.slots?.[x.key] || {}; return html`<tr><td>${x.label}</td><td>${r.role || '–'}</td><td>${r.message || '–'}</td><td>${r.kpi || '–'}</td><td class="tnum">${r.cost_eur === null || r.cost_eur === undefined ? '–' : money(r.cost_eur, brand.market)}</td><td>${r.owner || '–'}</td></tr>`; })}</tbody></table></div></section>
+        <tbody>${live.map(x => { const r = ch.slots?.[x.key] || {}; return html`<tr><td>${x.label}</td><td>${r.role || '–'}</td><td>${r.message || '–'}</td><td>${r.kpi || '–'}</td><td class="tnum">${r.cost_eur === null || r.cost_eur === undefined ? '–' : money(r.cost_eur, brand.market, { grouping: false })}</td><td>${r.owner || '–'}</td></tr>`; })}</tbody></table></div></section>
       <section><h2>Measurement and calendar${draft('measurement')}</h2>${m.timeline?.length ? html`<ul>${m.timeline.map(t => html`<li>${t}</li>`)}</ul>` : html`<p class="meta">Not planned yet.</p>`}
-        <p class="meta">Debrief: ${dayLabel(m.debrief)}${m.budget ? ` · budget split: ${live.map(x => `${x.label} ${money(m.budget[x.key] ?? 0, brand.market)}`).join(', ')}` : ''}</p></section>
+        <p class="meta">Debrief: ${dayLabel(m.debrief)}${m.budget ? ` · budget split: ${live.map(x => `${x.label} ${money(m.budget[x.key] ?? 0, brand.market, { grouping: false })}`).join(', ')}` : ''}</p></section>
       <footer class="meta">Built on a post the team marked as working. ADC notes used: ${cited.join(', ') || 'none'}. Made with Vetto.</footer>
     </article>`, { bare: true }));
 });

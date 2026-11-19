@@ -44,6 +44,7 @@ before(async () => {
   run(`INSERT INTO panel_members (brand_id, first_name, consent_at, token) VALUES (?, 'Pat', datetime('now'), 'tb-panel-token')`, T);
   ids.sprint = Number(run(`INSERT INTO sprints (brand_id, number, core_message, hypothesis, budget_cap) VALUES (?, 1, 'Plant it', 'Soil first', 100)`, T).lastInsertRowid);
   ids.skill = Number(run(`INSERT INTO skill_tests (brand_id, sprint_id, task, arms, runs, hours, status) VALUES (?, ?, 'lines', ?, 1, 48, 'voting')`, T, ids.sprint, JSON.stringify(['none', 'full'])).lastInsertRowid);
+  ids.cmp = Number(run(`INSERT INTO brand_comparisons (brand_id, keys, status, result) VALUES (?, '[]', 'done', ?)`, T, JSON.stringify({ shared: [], divergences: [], unique: [], take: [{ move: 'Plant early', from: [], why_for_feedme: 'soil first' }] })).lastInsertRowid);
   run(`INSERT INTO radar_items (brand_id, url, platform, author_url, why, signal, status) VALUES (?, 'https://www.tiktok.com/@walker/video/1', 'tiktok', 'https://www.tiktok.com/@walker', 'on topic', 'save', 'new')`, T);
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -67,7 +68,7 @@ test('campaigns page in USD for Test Brand shows $ and not the euro sign', async
 });
 
 test('one Test Brand request per route file holds no brand 1 word', async () => {
-  for (const u of ['/radar/brands', '/radar/brands/tiktok/walker', '/gates', '/library', '/stage/store', '/studio/hooks', `/skill-tests/${ids.skill}`, '/help', '/design'])
+  for (const u of ['/radar/brands', '/radar/brands/tiktok/walker', '/gates', '/gates/panel', `/radar/brands/compare/${ids.cmp}`, '/library', '/stage/store', '/studio/hooks', `/skill-tests/${ids.skill}`, '/help', '/design'])
     await clean(u);
   const panel = await get('/p/tb-panel-token', { session: false });
   assert.equal(panel.status, 200);
@@ -79,4 +80,9 @@ test('method manifest download is named for the brand', async () => {
   const r = await get(`/b/testbrand/productions/${ids.done}/manifest.json`);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-disposition'), `attachment; filename="TestBrand-${ids.done}-manifest.json"`);
+});
+
+test('the panel page and the glossary use the kit words, or a neutral line when the kit has none', async () => {
+  assert.match(await clean('/gates/panel'), /Members of the panel\. We store only/);
+  assert.match(await clean('/help'), /A panel votes on the ideas/);
 });

@@ -70,6 +70,9 @@ export const SCHEMA = {
     example_style: short('Example under the Style direction box (after "e.g. "); empty: a neutral one', 'warm real photo, our colours, shot on a phone at night'),
     example_copy: short('Example under the Copy direction box; empty: a neutral one', 'say the $10 voucher; or our words exactly'),
     example_strategy: short('Example under the Strategy direction box; empty: a neutral one', 'new readers who cannot decide, sell the digest, BOFU'),
+    example_brief: sentence('Example under the brief box of Hooks (placeholder, used as written); empty: one made from the strategy example', 'Next ad: new readers who cannot decide. One voucher test at most.'),
+    panel_who: short('Who the Gate 2 panel is, one word before "panel" in the glossary; empty: just "panel"', 'reader'),
+    panel_note: short('Where the Gate 2 panel members come from, one sentence on the panel page; empty: a neutral one', 'Readers from our newsletter.'),
     claim_patterns: list({ type: 'obj', fields: {
       pattern: short('A claim the Offer section does not verify, as a regular expression (case-insensitive)', '\\bfastest\\b', { check: 'regex' }),
       label: short('What it claims, as the warning says it', 'a speed'),
@@ -155,6 +158,7 @@ export const SCHEMA = {
 SCHEMA.characters = { _list: list({ type: 'obj', fields: {
   name: short('Character name', 'Sig'), role: short('Role', 'host'),
   look: sentence('How the character looks', 'The realistic look'),
+  tag: short('A short tag after the name in the glossary, or empty', 'real look'),
   image: short('Portrait file in public/r16/img', 'sig.jpg', { pattern: /^$|^[\w.-]+\.(jpg|png|webp)$/ }),
 } }) };
 

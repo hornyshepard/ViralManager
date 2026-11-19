@@ -194,7 +194,7 @@ function matrix(m, market) {
 }
 marketingRouter.get('/studio/hooks', requireUser, (req, res) => {
   const ctx = brandCtx();
-  const briefHint = [ctx.words.example_strategy && `Next ad: ${ctx.words.example_strategy}.`, ctx.capabilities.vouchers && 'One voucher test at most.'].filter(Boolean).join(' ');
+  const briefHint = ctx.words.example_brief || [ctx.words.example_strategy && `Next ad: ${ctx.words.example_strategy}.`, ctx.capabilities.vouchers && 'One voucher test at most.'].filter(Boolean).join(' ');
   const list = hooks.list(), accounts = all('SELECT id, name FROM social_accounts WHERE brand_id = ? AND archived_at IS NULL ORDER BY position IS NULL, position, id', B());
   const pending = list.some(m => m.status === 'pending');
   res.send(page(req, 'Hooks', html`
