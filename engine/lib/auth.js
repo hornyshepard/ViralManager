@@ -292,10 +292,19 @@ export const newCode = () => String(crypto.randomInt(0, 1_000_000)).padStart(6, 
 export function issueCode(email, { ip = null, now = Date.now() } = {}) {
   const e = normEmail(email);
   if (!liveUserByEmail(e)) return null;
+  return storeCode(e, 'login', ip, now);
+}
+
+// A code for an open invitation (stage S6: 'join:<invitation id>'), sent to the invitation's own email whether or not
+// it has an account yet. The caller checks the invitation first (lib/invitations.js).
+export const issueJoinCode = (email, invitationId, { ip = null, now = Date.now() } = {}) =>
+  storeCode(normEmail(email), `join:${Number(invitationId)}`, ip, now);
+
+function storeCode(e, purpose, ip, now) {
   const code = newCode();
   run('UPDATE login_codes SET used_at = ? WHERE email = ? COLLATE NOCASE AND used_at IS NULL', now, e);
-  run(`INSERT INTO login_codes (email, code_hash, purpose, created_at, expires_at, ip) VALUES (?, ?, 'login', ?, ?, ?)`,
-    e, codeHash(e, code), now, now + CODE_TTL_MS, ip ? String(ip).slice(0, 64) : null);
+  run(`INSERT INTO login_codes (email, code_hash, purpose, created_at, expires_at, ip) VALUES (?, ?, ?, ?, ?, ?)`,
+    e, codeHash(e, code), purpose, now, now + CODE_TTL_MS, ip ? String(ip).slice(0, 64) : null);
   return code;
 }
 
@@ -305,23 +314,33 @@ export const WRONG_CODE = 'That code does not work. Check the latest email from 
 // code, an old one and an unknown email look alike. Every try counts; the fifth wrong one ends the code.
 export function checkCode(email, typed, { now = Date.now() } = {}) {
   const e = normEmail(email);
-  const no = { error: WRONG_CODE };
+  if (!useCode(e, typed, 'login', now)) return { error: WRONG_CODE };
+  const user = liveUserByEmail(e);
+  if (!user) return { error: WRONG_CODE };   // disabled between the code and the try
+  run('UPDATE users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP) WHERE id = ?', user.id);
+  return { user };
+}
+
+// The same check for a join code: true when the typed code is the live one for this invitation. The account is made
+// by the caller (lib/invitations.js acceptInvitation).
+export const checkJoinCode = (email, typed, invitationId, { now = Date.now() } = {}) =>
+  useCode(normEmail(email), typed, `join:${Number(invitationId)}`, now);
+
+// The live code of this purpose for this email: counts the try, ends the code when it works or on the fifth wrong one.
+function useCode(e, typed, purpose, now) {
   const digits = String(typed ?? '').replace(/\D/g, '');
-  const row = one(`SELECT * FROM login_codes WHERE email = ? COLLATE NOCASE AND used_at IS NULL AND expires_at > ? AND attempts < ?
-    ORDER BY id DESC LIMIT 1`, e, now, CODE_TRIES);
-  if (!row) return no;
+  const row = one(`SELECT * FROM login_codes WHERE email = ? COLLATE NOCASE AND purpose = ? AND used_at IS NULL AND expires_at > ? AND attempts < ?
+    ORDER BY id DESC LIMIT 1`, e, purpose, now, CODE_TRIES);
+  if (!row) return false;
   run('UPDATE login_codes SET attempts = attempts + 1 WHERE id = ?', row.id);
   const want = Buffer.from(row.code_hash, 'hex');
   const got = Buffer.from(codeHash(e, digits.length === 6 ? digits : '-'), 'hex');
   if (digits.length !== 6 || !crypto.timingSafeEqual(want, got)) {
     if (row.attempts + 1 >= CODE_TRIES) run('UPDATE login_codes SET used_at = ? WHERE id = ?', now, row.id);
-    return no;
+    return false;
   }
   run('UPDATE login_codes SET used_at = ? WHERE id = ?', now, row.id);
-  const user = liveUserByEmail(e);
-  if (!user) return no;   // disabled between the code and the try
-  run('UPDATE users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP) WHERE id = ?', user.id);
-  return { user };
+  return true;
 }
 
 // The scheduler's clean-up: codes older than 7 days, and sessions that ended (revoked or expired) more than 7 days ago.

@@ -27,7 +27,8 @@
     "ledger:backfill": "node scripts/ledger-backfill.js",
     "precedents:sync": "node scripts/precedents.js",
     "method:tests": "node scripts/method-tests.js",
-    "password": "node scripts/password.js"
+    "password": "node scripts/password.js",
+    "invite": "node scripts/invite.js"
   },
   "dependencies": {
     "@paper-design/shaders": "^0.0.81",
