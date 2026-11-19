@@ -61,3 +61,10 @@ test('rubricScore weights', () => {
   assert.equal(rubricScore({ stopping_power: 10, fits_hook: 0, brand_fit: 0, text_space: 0 }), null);
   assert.equal(rubricScore({ stopping_power: 11, fits_hook: 0, brand_fit: 0, text_space: 0, image_quality: 0 }), null);
 });
+test('a safety index the kit cannot map fails closed', () => {
+  for (const bad of [[3], [1.5], ['0'], [-1], [0, 9]]) {
+    const s = checkImage({ ...CLEAN, breaks_safety: bad }, { ctx: NOV }).results.find(x => x.rule === 'safety');
+    assert.equal(s.passed, false); assert.equal(s.detail, 'no answer');
+  }
+});
+test('rubricScore all tens', () => assert.equal(rubricScore({ stopping_power: 10, fits_hook: 10, brand_fit: 10, text_space: 10, image_quality: 10 }), 10));

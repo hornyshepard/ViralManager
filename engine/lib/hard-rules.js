@@ -30,9 +30,10 @@ export function checkImage(facts, { ctx, peopleAsked = false } = {}) {
   const peopleOk = ctx?.hard_rules?.ai_people === 'allowed' || peopleAsked;
   yesNo('no_unrequested_people', 'contains_people', v => !v || peopleOk, 'the picture shows a person nobody asked for');
   const lines = ctx?.hard_rules?.safety || [];
-  if (!Array.isArray(f.breaks_safety)) results.push({ rule: 'safety', passed: false, detail: NO_ANSWER });
+  const unmapped = Array.isArray(f.breaks_safety) && f.breaks_safety.some(i => !Number.isInteger(i) || i < 0 || i >= lines.length);
+  if (!Array.isArray(f.breaks_safety) || unmapped) results.push({ rule: 'safety', passed: false, detail: NO_ANSWER });
   else {
-    const hit = f.breaks_safety.filter(i => Number.isInteger(i) && lines[i] !== undefined).map(i => lines[i]);
+    const hit = f.breaks_safety.map(i => lines[i]);
     results.push({ rule: 'safety', passed: hit.length === 0, detail: hit.length ? `breaks: ${hit.join('; ')}` : '' });
   }
   const passed = results.every(r => r.passed);
