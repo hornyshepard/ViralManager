@@ -31,7 +31,7 @@ const production = await import('../lib/production.js');
 const claude = await import('../lib/claude.js');
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 
 // What Hypit would hand back: a 2 s clip, a voice line with the Provider's timings in its tag, one without, one too long.
 const clip = path.join(dir, 'clip.mp4');
@@ -302,7 +302,7 @@ test('a video with a voice: the voice build first, then the video with the lines
   assert.equal(made.build_id, 'bld_voice');
   assert.deepEqual(made.lines.map(l => [l.text, l.at, l.timing]), [['You asked the group chat.', 0.4, 'measured'], ['Big mistake.', 4, 'estimated']]);
   assert.deepEqual(made.lines[0].words.map(w => w.start), TAGS.map(t => Math.round((0.4 + t.s) * 100) / 100), 'the Provider\'s timings, at the line\'s place');
-  for (const l of made.lines) assert.ok(fs.existsSync(path.join(UPLOAD_DIR, l.file)), 'each line is kept with the production');
+  for (const l of made.lines) assert.ok(fs.existsSync(path.join(UPLOADS, l.file)), 'each line is kept with the production');
 
   const svml = fs.readFileSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'authors', 'main.svml'), 'utf8');
   for (const n of [1, 2]) assert.ok(fs.existsSync(path.join(hypitDir, 'productions', 'engine', `p${id}`, 'assets', `voice-${n}.mp3`)));
@@ -316,7 +316,7 @@ test('a video with a voice: the voice build first, then the video with the lines
   assert.match(page, /Spoken by <b>Ashley<\/b> \(inworld\/tts-2\), word timings partly from the voice model, partly estimated\./);
 
   assert.equal((await post(`/productions/${id}/delete`, {})).status, 302);
-  for (const l of made.lines) assert.ok(!fs.existsSync(path.join(UPLOAD_DIR, l.file)), 'deleting the production deletes its voice');
+  for (const l of made.lines) assert.ok(!fs.existsSync(path.join(UPLOADS, l.file)), 'deleting the production deletes its voice');
   assert.ok(!fs.existsSync(path.join(hypitDir, 'productions', 'engine', `p${id}-voice`)));
   process.env.ENGINE_VOICE = '';
 });
@@ -337,7 +337,7 @@ test('a voice too long stops before the video is paid for; a failed video build 
   assert.match(p.error, /The voice is too long for this 10 s video: line 2 ends at 13\.\d s/);
   assert.equal(builds.length, 1, 'only the voice was made');
   assert.equal(p.voice, null);
-  assert.ok(!fs.readdirSync(UPLOAD_DIR).some(f => f.startsWith(`prod-${id}-voice-`)), 'the voice that did not fit is not kept');
+  assert.ok(!fs.readdirSync(UPLOADS).some(f => f.startsWith(`prod-${id}-voice-`)), 'the voice that did not fit is not kept');
 
   fake.voice['line-2.reference'] = untagged;
   fake.failVideo = true;

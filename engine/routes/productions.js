@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
-import { UPLOAD_DIR } from '../lib/config.js';
+import { multerDest } from '../lib/brand-files.js';
 import { one, all, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
@@ -52,13 +52,13 @@ const back = (res, url, msg, bad = false) => {
 const MEDIA = { 'video/mp4': '.mp4', 'video/quicktime': '.mov', 'video/webm': '.webm', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const UPLOAD_LIMIT = 500 * 1024 * 1024;
 export const uploadMedia = multer({
-  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, file, cb) => cb(null, `src-${crypto.randomBytes(12).toString('hex')}${MEDIA[file.mimetype] || ''}`) }),
+  storage: multer.diskStorage({ destination: multerDest('uploads'), filename: (req, file, cb) => cb(null, `src-${crypto.randomBytes(12).toString('hex')}${MEDIA[file.mimetype] || ''}`) }),
   limits: { fileSize: UPLOAD_LIMIT },
   fileFilter: (req, file, cb) => cb(null, Boolean(MEDIA[file.mimetype])),
 });
 // A song file: mp3, m4a, wav or aac, by its type or, when the browser sends a generic type, by its extension.
 const uploadSong = multer({
-  storage: multer.diskStorage({ destination: UPLOAD_DIR, filename: (req, file, cb) => cb(null, `song-${crypto.randomBytes(12).toString('hex')}${song.audioExt(file)}`) }),
+  storage: multer.diskStorage({ destination: multerDest('uploads'), filename: (req, file, cb) => cb(null, `song-${crypto.randomBytes(12).toString('hex')}${song.audioExt(file)}`) }),
   limits: { fileSize: UPLOAD_LIMIT },
   fileFilter: (req, file, cb) => { const ok = Boolean(song.audioExt(file)); if (!ok) req.songRefused = true; cb(null, ok); },
 });

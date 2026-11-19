@@ -18,7 +18,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { one, all, run, json, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
@@ -36,6 +36,9 @@ import { colour, faceOf, fontsOf, nameOf, emWidth } from './brandbook.js';
 import { money, currencySymbol } from './market.js';
 import { mascotOf } from './shots.js';
 import { isLook, light, look as lookNamed, widthOf, fontFaceCss, paintCss, boxCss, emojiHtml, hasEmoji, EMOJI_CSS } from './text-looks.js';
+// A brand upload (lib/brand-files.js): upFile to read (brand 1 falls back to the old folder during the one-week window), newFile to write.
+const upFile = name => brandFileForRead('uploads', path.basename(String(name)));
+const newFile = name => brandFile('uploads', name);
 
 // The static's design: words, pictures, layouts, sizes and options, as one JSON object on the row.
 addColumn('productions', 'design', 'TEXT');
@@ -169,7 +172,7 @@ function pickDefaults(id) {
 }
 
 // ---------------------------------------------------------------- pictures
-const dropFile = name => { if (name) fs.rmSync(path.join(UPLOAD_DIR, path.basename(name)), { force: true }); };
+const dropFile = name => { if (name) fs.rmSync(newFile(path.basename(name)), { force: true }); };
 function sh(cmd, args, timeout = 60000) {
   return new Promise((resolve, reject) => execFile(bin(cmd) || cmd, args, { timeout },
     (err, stdout, stderr) => (err ? reject(new Error(`${cmd} failed: ${String(stderr).trim().split('\n').pop()?.slice(0, 160) || err.message}`)) : resolve(stdout))));
@@ -232,7 +235,7 @@ export function stillSource(p) {
   if (p?.status !== 'done' || ['carousel', 'static'].includes(p.kind)) return null;
   const original = onOriginal(p);
   const footage = production.footageOf(p);
-  if (footage && fs.existsSync(path.join(UPLOAD_DIR, footage))) return { file: footage, photo: p.upload_kind === 'photo' && footage === p.upload, original };
+  if (footage && fs.existsSync(upFile(footage))) return { file: footage, photo: p.upload_kind === 'photo' && footage === p.upload, original };
   const video = production.baseVideo(p);
   return video ? { file: video.file, photo: false, original } : null;
 }
@@ -246,9 +249,9 @@ export async function takeStill(id, slot, { from, at = 1 } = {}) {
   const src = production.get(from);
   const source = stillSource(src);
   if (!source) throw new Error('Pick a finished video to take the still from.');
-  const file = path.join(UPLOAD_DIR, path.basename(source.file));
+  const file = upFile(source.file);
   const name = `still-${p.id}-${crypto.randomBytes(8).toString('hex')}.jpg`;
-  const to = path.join(UPLOAD_DIR, name);
+  const to = newFile(name);
   let t = 0;
   if (!source.photo) {
     const { duration } = await production.probe(file);
@@ -345,7 +348,7 @@ export function checks(d) {
     if (missing.length) blocking.push(`${LAYOUTS[k].name} needs ${missing.map(x => NEED[x]).join(' and ')}.`);
   }
   for (const [slot, pic] of Object.entries(d.pictures)) {
-    if (pic && !fs.existsSync(path.join(UPLOAD_DIR, path.basename(pic.file)))) blocking.push(`The ${SLOTS[slot].toLowerCase()} file is missing: add it again.`);
+    if (pic && !fs.existsSync(upFile(pic.file))) blocking.push(`The ${SLOTS[slot].toLowerCase()} file is missing: add it again.`);
   }
   const words = drawnWords(d);
   const comment = d.layouts.includes('comment') ? d.comment.text : '';
@@ -417,7 +420,7 @@ export function fit(text, boxW, boxH, { max = 200, min = 24, lh = 1, font = 'dis
 const url = file => esc(pathToFileURL(file).href);
 // A file in CSS (the fonts, the mascot's sheet): no quote, bracket or space left that could end the url('…').
 const cssUrl = file => pathToFileURL(file).href.replace(/['"()\\\s]/g, c => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`);
-const pic = (d, slot) => (d.pictures[slot] ? url(path.join(UPLOAD_DIR, path.basename(d.pictures[slot].file))) : '');
+const pic = (d, slot) => (d.pictures[slot] ? url(upFile(d.pictures[slot].file)) : '');
 // Emoji are drawn in Noto Color Emoji (lib/text-looks.js emojiHtml), so every machine has them.
 const text = s => emojiHtml(s);
 
@@ -661,16 +664,16 @@ async function draw(p, d) {
       const { w, h } = SIZES[j.size];
       const png = await carousel.shoot(page, path.join(tmp, `${j.layout}-${j.tag}.png`), [w, h + SPARE], path.join(tmp, `profile-${i}`));
       const name = `stat-${p.id}-${j.layout}-${j.tag}-${crypto.randomBytes(6).toString('hex')}.jpg`;
-      await sh('ffmpeg', ['-v', 'error', '-y', '-i', png, '-vf', `crop=${w}:${h}:0:0`, '-q:v', '2', path.join(UPLOAD_DIR, name)]);
+      await sh('ffmpeg', ['-v', 'error', '-y', '-i', png, '-vf', `crop=${w}:${h}:0:0`, '-q:v', '2', newFile(name)]);
       made.push({ kind: 'image', file: name, label: `${LAYOUTS[j.layout].name} ${j.size}`, mime: 'image/jpeg', layout: j.layout, ratio: j.size, suffix: `${j.layout}-${j.tag}` });
     }
     const outputs = [...made];
     if (bin('zip')) {
       const dir = path.join(tmp, 'zip');
       fs.mkdirSync(dir);
-      for (const o of made) fs.copyFileSync(path.join(UPLOAD_DIR, o.file), path.join(dir, fileName(brandCtx(), p.id, o.suffix)));
+      for (const o of made) fs.copyFileSync(upFile(o.file), path.join(dir, fileName(brandCtx(), p.id, o.suffix)));
       const zipName = `stat-${p.id}-all-${crypto.randomBytes(6).toString('hex')}.zip`;
-      await sh('zip', ['-j', '-q', path.join(UPLOAD_DIR, zipName), ...fs.readdirSync(dir).sort().map(f => path.join(dir, f))]);
+      await sh('zip', ['-j', '-q', newFile(zipName), ...fs.readdirSync(dir).sort().map(f => path.join(dir, f))]);
       outputs.push({ kind: 'zip', file: zipName, label: 'All statics (zip)', mime: 'application/zip', suffix: 'statics' });
     }
     for (const o of json(production.get(p.id).outputs, [])) dropFile(o.file);

@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { one, all, run, addColumn } from './db.js';
 import { B, withBrand } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
@@ -117,7 +117,7 @@ export async function draftRound(productionId, round, note = '') {
     } catch (e) { put(idx, { prompt: d.prompt, why: d.why, seed, passed: false, note: String(e.message).slice(0, 300) }); continue; }
     const row = { prompt: d.prompt, why: d.why, seed, file: made.file, usd: made.usd };
     try {
-      const data = fs.readFileSync(path.join(UPLOAD_DIR, made.file)).toString('base64');
+      const data = fs.readFileSync(brandFileForRead('uploads', path.basename(made.file))).toString('base64');
       const seen = await inspectImage({ image: { data, media_type: MEDIA[path.extname(made.file)] || 'image/png' }, slideText: slides[0]?.text || '', background: d.prompt, ctx, rubric: true });
       const check = checkImage(seen.facts, { ctx });
       Object.assign(row, { passed: check.passed, check, scores: seen.scores, score: rubricScore(seen.scores), note: seen.facts?.notes || (seen.facts ? null : 'The picture check gave no answer.') });
@@ -150,7 +150,7 @@ export function pick(productionId, draftId, { userId = null, why = '' } = {}) {
   const [w, h] = sizeFor(p.frame === '9:16' ? '9:16' : '3:4');
   // The slide gets its own copy: carousel code deletes slide files, and the draft row keeps its picture.
   const copy = `ai-${crypto.randomBytes(8).toString('hex')}${path.extname(draft.file)}`;
-  fs.copyFileSync(path.join(UPLOAD_DIR, draft.file), path.join(UPLOAD_DIR, copy));
+  fs.copyFileSync(brandFileForRead('uploads', path.basename(draft.file)), brandFile('uploads', copy));
   carousel.setGenerated(p.id, carousel.slideKey(p.id, 0), { file: copy, w, h, ai: true });
   run('UPDATE productions SET cover_draft_id = ?, cover_why = ? WHERE id = ? AND brand_id = ?', draft.id, reason || null, p.id, B());
   const agrees = p.cover_checker_id === draft.id;

@@ -32,7 +32,8 @@ const claude = await import('../lib/claude.js');
 const statics = await import('../lib/statics.js');
 const carousel = await import('../lib/carousel.js');
 const jobs = await import('../lib/jobs.js');
-const { modes, UPLOAD_DIR } = await import('../lib/config.js');
+const { modes } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const { createApp } = await import('../server.js');
 const { one, all, run } = await import('../lib/db.js');
 
@@ -335,7 +336,7 @@ test('a save adapted from the list gets its plan in its own chat; one without it
 
 test('"5 headlines" on a finished static: five new statics, same picture, layouts and sizes, grouped as its variants', async () => {
   const pic = `stat-pic-test-${Date.now()}.jpg`;
-  ff('-f', 'lavfi', '-i', 'color=c=0x806040:s=600x800', '-frames:v', '1', path.join(UPLOAD_DIR, pic));
+  ff('-f', 'lavfi', '-i', 'color=c=0x806040:s=600x800', '-frames:v', '1', path.join(UPLOADS, pic));
   const id = await statics.create({ title: 'Group order', headline: 'Dinner for the group, sorted', voucher: 10 });
   const d = statics.designOf(production.get(id));
   Object.assign(d, { layouts: ['headline'], sizes: ['1:1'], pictures: { ...d.pictures, main: { file: pic, w: 600, h: 800, ai: false, from: null } } });
@@ -360,7 +361,7 @@ test('"5 headlines" on a finished static: five new statics, same picture, layout
     assert.notEqual(kd.words.headline, d.words.headline);
     heads.add(kd.words.headline);
     assert.notEqual(kd.pictures.main.file, pic, 'its own link to the picture');
-    assert.deepEqual(fs.readFileSync(path.join(UPLOAD_DIR, kd.pictures.main.file)), fs.readFileSync(path.join(UPLOAD_DIR, pic)), 'the same picture');
+    assert.deepEqual(fs.readFileSync(path.join(UPLOADS, kd.pictures.main.file)), fs.readFileSync(path.join(UPLOADS, pic)), 'the same picture');
   }
   assert.equal(heads.size, 5);
   if (carousel.ready()) {
@@ -375,5 +376,5 @@ test('"5 headlines" on a finished static: five new statics, same picture, layout
   assert.match((await get(`/productions/${kids[0].id}`)).text, new RegExp(`A headline variant of <a href="/productions/${id}">`));
   // Deleting a variant takes only its own link: the original keeps its picture.
   production.remove(kids[0].id);
-  assert.ok(fs.existsSync(path.join(UPLOAD_DIR, pic)));
+  assert.ok(fs.existsSync(path.join(UPLOADS, pic)));
 });

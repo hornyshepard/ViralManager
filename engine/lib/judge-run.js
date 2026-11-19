@@ -7,7 +7,7 @@
 // their outperformance, plays ÷ max(followers, 1000) (the brief's formula). Radar is the default until own posts reach MIN_POSTS.
 import fs from 'node:fs';
 import path from 'node:path';
-import { UPLOAD_DIR, config } from './config.js';
+import { config } from './config.js';
 import { one, all, run as sql, addColumn } from './db.js';
 import { B, withBrand } from './brand-context.js';
 import * as spend from './spend.js';
@@ -136,7 +136,7 @@ export async function fetchCover(url) {
 function slideImage(productionId) {
   const p = productionId ? production.get(productionId) : null;
   const file = p?.kind === 'carousel' ? carousel.slidesOf(p)[0]?.file : null;
-  const full = file && path.join(UPLOAD_DIR, path.basename(file));
+  const full = file && production.fileOf(p, file);
   if (!full || !fs.existsSync(full)) return null;
   return { media_type: MEDIA[path.extname(full).toLowerCase()] || 'image/png', data: fs.readFileSync(full).toString('base64') };
 }

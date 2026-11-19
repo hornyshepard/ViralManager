@@ -8,13 +8,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { all, run, brandText } from './db.js';
 import { B } from './brand-context.js';
 import * as claude from './claude.js';
 import * as trace from './trace.js';
 import * as production from './production.js';
 import * as statics from './statics.js';
+// A brand upload (lib/brand-files.js): upFile to read (brand 1 falls back to the old folder during the one-week window), newFile to write.
+const upFile = name => brandFileForRead('uploads', path.basename(String(name)));
+const newFile = name => brandFile('uploads', name);
 
 const log = (...a) => console.log('[static variants]', ...a);
 export const HEADLINES = 5;
@@ -26,9 +29,9 @@ export const busy = id => writing.has(Number(id)) || variantsOf(id).some(v => v.
 
 // A new name in the uploads folder for the same picture: a hard link, or a copy where a link does not work.
 function linkPicture(file) {
-  const from = path.join(UPLOAD_DIR, path.basename(file));
+  const from = upFile(file);
   const name = `stat-pic-${crypto.randomBytes(12).toString('hex')}${path.extname(file)}`;
-  try { fs.linkSync(from, path.join(UPLOAD_DIR, name)); } catch { fs.copyFileSync(from, path.join(UPLOAD_DIR, name)); }
+  try { fs.linkSync(from, newFile(name)); } catch { fs.copyFileSync(from, newFile(name)); }
   return name;
 }
 
@@ -49,7 +52,7 @@ export async function makeHeadlines(id, { userId = null } = {}) {
     if (!list.length) throw new Error('Claude wrote no new headline. Try again.');
     const ids = list.map((h, i) => {
       const pictures = Object.fromEntries(Object.entries(d.pictures).map(([slot, x]) => [slot,
-        x && fs.existsSync(path.join(UPLOAD_DIR, path.basename(x.file))) ? { ...x, file: linkPicture(x.file) } : x]));
+        x && fs.existsSync(upFile(x.file)) ? { ...x, file: linkPicture(x.file) } : x]));
       const design = { ...d, words: { ...d.words, headline: h.headline }, pictures };
       return Number(run(`INSERT INTO productions (brand_id, kind, parent_id, variant_axis, variant_note, radar_item_id, title, design, status, stage, created_by)
         VALUES (?, 'static', ?, 'headline', ?, ?, ?, ?, 'draft', 'waiting to be drawn', ?)`, B(), p.id, h.angle || null, p.radar_item_id,

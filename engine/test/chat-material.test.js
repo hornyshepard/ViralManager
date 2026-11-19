@@ -56,12 +56,12 @@ const callsOf = task => calls.filter(c => c.task === task);
 
 const db = await import('../lib/db.js');
 const { one, all, run } = db;
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const adapt = await import('../lib/adapt.js');
 const material = await import('../lib/material.js');
 const production = await import('../lib/production.js');
 const hypitSource = await import('../lib/hypit-source.js');
-const { PACK_DIR } = await import('../lib/videopack.js');
+const PACK_DIR = (await import('../lib/brand-files.js')).brandDir('radar', 1);   // brand 1's radar packs (lib/brand-files.js)
 const { createApp } = await import('../server.js');
 
 production.setRunner({
@@ -122,7 +122,7 @@ const say = (text, files = [], uid = 1) => {
 const until = async (fn, ms = 8000) => { const t0 = Date.now(); while (!fn()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise(r => setTimeout(r, 20)); } };
 const msg = r => { const u = new URL(r.headers.get('location'), base); return u.searchParams.get('err') || u.searchParams.get('ok') || ''; };
 const item = () => one('SELECT * FROM radar_items WHERE id = ?', itemId);
-const leftovers = () => fs.readdirSync(UPLOAD_DIR).filter(f => f.startsWith('mat-') && !all('SELECT file FROM adapt_files').some(r => r.file === f));
+const leftovers = () => fs.readdirSync(UPLOADS).filter(f => f.startsWith('mat-') && !all('SELECT file FROM adapt_files').some(r => r.file === f));
 
 test('the chat takes photos, videos and sound; Claude sees them and places them on top; the page shows them', async () => {
   const page0 = (await get(`/radar/${itemId}`)).text;
@@ -334,9 +334,9 @@ test('a picture with the original sound: the photo covers the one in the frame, 
   const meta = JSON.parse(p.upload_meta);
   assert.deepEqual([meta.still, meta.audio, meta.duration, meta.erased], [2.5, true, 7.2, true], 'the frame at 2.5 s, held 7.2 s, over the original sound');
   // The old words are painted out in the frame itself, in the colour around them (canvas 763,418 is 254,139 in the 360×640 source).
-  const pixel = [...execFileSync('ffmpeg', ['-v', 'error', '-ss', '1', '-i', path.join(UPLOAD_DIR, p.upload), '-frames:v', '1', '-vf', 'crop=2:2:254:138,format=rgb24', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'])];
+  const pixel = [...execFileSync('ffmpeg', ['-v', 'error', '-ss', '1', '-i', path.join(UPLOADS, p.upload), '-frames:v', '1', '-vf', 'crop=2:2:254:138,format=rgb24', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'])];
   assert.ok(pixel.every(v => v >= 240), `painted out: ${pixel}`);
-  const under = [...execFileSync('ffmpeg', ['-v', 'error', '-ss', '1', '-i', path.join(UPLOAD_DIR, p.upload), '-frames:v', '1', '-vf', 'crop=2:2:110:150,format=rgb24', '-f', 'rawvideo', 'pipe:1'])];
+  const under = [...execFileSync('ffmpeg', ['-v', 'error', '-ss', '1', '-i', path.join(UPLOADS, p.upload), '-frames:v', '1', '-vf', 'crop=2:2:110:150,format=rgb24', '-f', 'rawvideo', 'pipe:1'])];
   assert.ok(under.every(v => v >= 240), `the photo it replaces is painted out too: ${under}`);
   assert.deepEqual(JSON.parse(p.outputs).map(o => o.label).filter(l => l !== 'Contact sheet'), ['Video 9:16', 'Static 9:16']);
   assert.deepEqual(JSON.parse(p.overlay).beats, [], 'the words are placed in the picture, not as a top caption');
@@ -396,7 +396,7 @@ test('a file placed over something in the picture is used once: a second copy el
 });
 
 test('deleting the save removes its material', async () => {
-  const files = material.forItem(itemId).map(f => path.join(UPLOAD_DIR, f.file));
+  const files = material.forItem(itemId).map(f => path.join(UPLOADS, f.file));
   assert.ok(files.every(f => fs.existsSync(f)));
   for (const p of production.forItem(itemId)) run('DELETE FROM productions WHERE id = ?', p.id);
   await post(`/radar/${itemId}/delete`);

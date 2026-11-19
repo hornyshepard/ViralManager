@@ -20,7 +20,7 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_HYPIT_DIR: hypitDir, E
 const { createApp } = await import('../server.js');
 const { db, run, one } = await import('../lib/db.js');
 const { B, withBrand } = await import('../lib/brand-context.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const ledger = await import('../lib/ledger.js');
 const { backfill } = await import('../lib/ledger-backfill.js');
 const taste = await import('../lib/taste.js');
@@ -290,7 +290,7 @@ test('live carousel pick, slide edit and picture repaint are not doubled', async
 
 const finished = (caption) => {
   const file = `bf-test-${Math.random().toString(16).slice(2)}.mp4`;
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', path.join(UPLOAD_DIR, file)]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=360x640:rate=30', '-t', '1', '-pix_fmt', 'yuv420p', path.join(UPLOADS, file)]);
   return Number(run(`INSERT INTO productions (brand_id, kind, upload_kind, title, adaptation, status, duration, outputs, overlay) VALUES (1, 'upload', 'video', 'T', 0, 'done', 1, ?, ?)`,
     JSON.stringify([{ kind: 'video', file, label: 'Video 9:16', mime: 'video/mp4' }]), JSON.stringify({ caption })).lastInsertRowid);
 };

@@ -106,6 +106,8 @@ export function createApp() {
   app.use((err, req, res, next) => {
     console.error(err);
     if (res.headersSent) return next(err);
+    // A brand file name with a path in it, or another brand's file (lib/brand-files.js): not found.
+    if (err?.name === 'BrandFileError') return res.status(404).send('Not found.');
     res.status(err.code === 'LIMIT_FILE_SIZE' ? 413 : 500).send(err.code === 'LIMIT_FILE_SIZE' ? 'File too large (max 500 MB).' : 'Internal error. Details are in the terminal.');
   });
   return app;

@@ -16,7 +16,7 @@ Object.assign(process.env, {
 });
 
 const { one, run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const tiktok = await import('../lib/tiktok.js');
 const pub = await import('../lib/publish.js');
 const { pullAllMetrics } = await import('../lib/scheduler.js');
@@ -27,10 +27,10 @@ const body = { title: 'Three slides', description: 'A caption', privacy_level: '
 beforeEach(() => { process.env.POSTING_MODE = 'inbox'; run(`UPDATE publications SET status = 'failed' WHERE status != 'failed'`); });
 
 function carousel() {
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  fs.mkdirSync(UPLOADS, { recursive: true });
   const outputs = [1, 2].map(n => {
     const file = `refresh-${crypto.randomUUID()}.jpg`;
-    fs.writeFileSync(path.join(UPLOAD_DIR, file), 'jpeg');
+    fs.writeFileSync(path.join(UPLOADS, file), 'jpeg');
     return { kind: 'image', file, slide: n };
   });
   return Number(run(`INSERT INTO productions (brand_id, kind, title, status, outputs) VALUES (1, 'carousel', 'Carousel', 'done', ?)`, JSON.stringify(outputs)).lastInsertRowid);

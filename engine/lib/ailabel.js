@@ -8,7 +8,7 @@
 // Two ways out: a finished production from its own page (routes/posting.js), and a sprint variant from its posting kit
 // (routes/sprints.js). Either goes to the TikTok account a person picks (lib/tiktok-accounts.js).
 import path from 'node:path';
-import { UPLOAD_DIR } from './config.js';
+import { brandFileForRead } from './brand-files.js';
 import { one, run, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import * as ledger from './ledger.js';
@@ -74,7 +74,7 @@ export async function sendProduction(id, { tick = false, userId = null, accountI
   const ai = isAi(p);
   const account = accounts.chosen(accountId, userId);
   try {
-    const pid = await tiktok.uploadDraft(path.join(UPLOAD_DIR, path.basename(file.file)), file.mime, p.title, account);
+    const pid = await tiktok.uploadDraft(brandFileForRead('uploads', path.basename(file.file)), file.mime, p.title, account);
     accounts.recordSend('productions', p.id, { publishId: pid, accountId: account.id, userId });
     if (ai) record('productions', p.id, userId, tick);
     ledger.record({ userId }, { kind: 'decide', action: 'send', subject: { type: 'production', id: p.id }, dedupeKey: `productions:${p.id}:send:${pid}`,

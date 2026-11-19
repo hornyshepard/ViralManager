@@ -11,7 +11,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { DATA_DIR, UPLOAD_DIR } from '../lib/config.js';
+import { DATA_DIR } from '../lib/config.js';
+import { brandFileForRead } from '../lib/brand-files.js';
 import { all, run, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import * as loudness from '../lib/loudness.js';
@@ -26,7 +27,7 @@ const SETTLED_PEAK = -1;
 export function filesToLevel(ids = []) {
   const rows = all(`SELECT * FROM productions WHERE brand_id = ? AND status = 'done' ORDER BY id`, B()).filter(p => !ids.length || ids.includes(p.id));
   return rows.flatMap(p => json(p.outputs, []).filter(o => ['video', 'footage'].includes(o.kind) && o.file)
-    .map(o => ({ p, o, file: path.join(UPLOAD_DIR, path.basename(o.file)) })));
+    .map(o => ({ p, o, file: brandFileForRead('uploads', path.basename(o.file), p.brand_id) })));
 }
 
 export async function relevel({ apply = false, ids = [], log = console.log, today = new Date().toISOString().slice(0, 10) } = {}) {

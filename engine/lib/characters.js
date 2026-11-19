@@ -20,7 +20,8 @@
 // ENGINE_CHARACTERS_DIR points elsewhere (the tests use their own sheets).
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, DATA_DIR } from './config.js';
+import { ROOT } from './config.js';
+import { brandDir } from './brand-files.js';
 import { brandCtx } from './brand-kit-store.js';
 
 export const SCHEMA = 'vetto.character/1';
@@ -28,9 +29,7 @@ export function dir(ctx) {
   if (process.env.ENGINE_CHARACTERS_DIR) return path.resolve(process.env.ENGINE_CHARACTERS_DIR);
   const c = ctx || brandCtx();
   if (c.files?.characters) return path.resolve(ROOT, '..', 'system', c.files.characters);
-  const own = path.join(DATA_DIR, 'brands', String(c.core.id), 'characters');
-  fs.mkdirSync(own, { recursive: true });
-  return own;
+  return brandDir('characters', c.core.id);
 }
 // The order a model gets the pictures in: the face first (who he is), then the whole outfit, then the waist-up, then a
 // sheet; a turnaround or a head sheet only when there is room. The rest only when a frame asks (modelRefs `extra`).
