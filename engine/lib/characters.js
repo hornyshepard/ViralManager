@@ -15,13 +15,23 @@
 // - in a plan, as a member of the fixed cast (lib/shots.js cleanLock): its approved pictures go with every first frame
 //   that shows it (lib/hypit-source.js references), like BLOB's sheet;
 // - "Put our character in" on a video or a photo (lib/character-swap.js).
-// Reads only: nothing here writes to the folder. ENGINE_CHARACTERS_DIR points elsewhere (the tests use their own sheets).
+// Each brand has its own folder (dir): the one its kit names under system/ (files.characters), else
+// <data>/brands/<brand id>/characters, made empty when missing. Reads only: nothing here writes a sheet.
+// ENGINE_CHARACTERS_DIR points elsewhere (the tests use their own sheets).
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT } from './config.js';
+import { ROOT, DATA_DIR } from './config.js';
+import { brandCtx } from './brand-kit-store.js';
 
 export const SCHEMA = 'vetto.character/1';
-export const dir = () => path.resolve(process.env.ENGINE_CHARACTERS_DIR || path.join(ROOT, '..', 'system', 'characters'));
+export function dir(ctx) {
+  if (process.env.ENGINE_CHARACTERS_DIR) return path.resolve(process.env.ENGINE_CHARACTERS_DIR);
+  const c = ctx || brandCtx();
+  if (c.files?.characters) return path.resolve(ROOT, '..', 'system', c.files.characters);
+  const own = path.join(DATA_DIR, 'brands', String(c.core.id), 'characters');
+  fs.mkdirSync(own, { recursive: true });
+  return own;
+}
 // The order a model gets the pictures in: the face first (who he is), then the whole outfit, then the waist-up, then a
 // sheet; a turnaround or a head sheet only when there is room. The rest only when a frame asks (modelRefs `extra`).
 export const IDENTITY = ['face', 'full', 'waist', 'sheet'];
