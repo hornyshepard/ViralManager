@@ -68,7 +68,7 @@ function strengthOptions(r) {
   const value = { strong: STRONG.includes(r.status) ? r.status : 'ok', experiment: 'to confirm', open: OPEN.includes(r.status) ? r.status : 'to fill', didnt_work: 'did not work' };
   return precedents.STRENGTH_ORDER.map(k => html`<option value="${value[k]}" ${k === now ? raw('selected') : ''}>${precedents.STRENGTH_LABELS[k]}</option>`);
 }
-// The owner changes a strength in one step (the script sends it on change; without it, "Set"); Alina sees the word.
+// The owner changes a strength in one step (the script sends it on change; without it, "Set"); the editor sees the word.
 function ruleStrength(r, name, admin, g) {
   if (!admin) return html`<span class="pill">${strengthLabel(r.status)}</span>`;
   return html`<form method="post" action="/brand/rules/${r.id}/strength" class="bb-strength"><input type="hidden" name="g" value="${g}">
@@ -345,11 +345,11 @@ brand.get('/brand', requireUser, (req, res) => {
   const editing = admin ? rules.find(r => r.id === (from ? from.rule_id : Number(req.query.entry))) || null : null;
   const fresh = (open.get(null) || []).map(p => ({ p, group: view.place(p.section, p.text).group }));
   const pending = admin ? reviewOrder(proposals.pending(), rules) : [];
-  // Alina reads (vetto-brand text.md 4.7): the groups, no fields, no suggestions; only how many wait for the owner.
+  // The editor reads (vetto-brand text.md 4.7): the groups, no fields, no suggestions; only how many wait for the owner.
   const waitFor = admin ? 0 : proposals.pending().length;
   const g = editing?.place.group || (from && from.rule_id === null ? view.place(from.section, from.text).group : '')
     || (req.query.g === 'review' && pending.length ? 'review' : '') || groupParam(req.query.g) || (o.kinds.length ? 'shows' : 'are');
-  // Alina reads: an entry with nothing written stays out for her.
+  // The editor reads: an entry with nothing written stays out for them.
   const byGroup = new Map(view.GROUPS.map(x => [x.id, []]));
   for (const r of rules.filter(x => admin || x.rule.trim()).sort((a, b) => a.place.rank - b.place.rank || a.position - b.position)) byGroup.get(r.place.group).push(r);
   const waiting = new Set([...rules.filter(r => open.get(r.id)?.length).map(r => r.place.group), ...fresh.map(x => x.group)]);

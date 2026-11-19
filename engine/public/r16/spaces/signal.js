@@ -232,7 +232,7 @@
   R16.space('signal', {
     line: 'Stop counting posts. Start counting ideas.',
     fact: () => (measured ? `${num(measured)} of ${num(posted)} posted pieces are measured.` : `0 of ${num(posted)} posted pieces are measured, so the ${num(goal)} goal cannot be read.`),
-    // the real app's Signal tabs (engine/lib/html.js, 2 Nov): Posted, Numbers, Downloads (+ Paid ads when on); Sprints and Learnings are gone from Signal (Dumitru dropped sprints, 2 Nov)
+    // the real app's Signal tabs (engine/lib/html.js, 2 Nov): Posted, Numbers, Downloads (+ Paid ads when on); Sprints and Learnings are gone from Signal (the owner dropped sprints, 2 Nov)
     // Posted = what went out; Numbers = tonight's numbers in one go plus what is measured; Downloads = one number a day
     tabs: [['Posted', ['week', 'targets']], ['Numbers', ['back', 'hero', 'kpis', 'tonight', 'routine', 'funnel', 'engine', 'nights']], ...(DL ? [['Downloads', ['gauge', 'pace', 'byday']]] : []),
       ...(LINKS ? [['Links', ['taps', 'linkrows']]] : []), ...(PAID ? [['Paid ads', ['paid']]] : [])],

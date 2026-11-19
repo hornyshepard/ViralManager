@@ -27,7 +27,7 @@ export function itemCard(i) {
     : html`<article class="swipe-card" data-swipe><p class="small muted">${d.format || ''}</p><h2 class="hook">${i.text}</h2>${d.mechanism ? html`<p class="muted">${d.mechanism}</p>` : ''}</article>`;
 }
 
-// The sprint page's section: past tests and, for Dumitru, the form to start one.
+// The sprint page's section: past tests and, for the owner, the form to start one.
 export function sprintSection(s, admin) {
   const tests = skilltests.forSprint(s.id);
   const busy = skilltests.running();

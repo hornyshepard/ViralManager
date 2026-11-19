@@ -16,7 +16,7 @@ import { limit } from '../lib/ratelimit.js';
 import * as dropsLib from '../lib/drops.js';
 
 export const drops = Router();
-// The logo at the top of the public page, only when a person ticks it (Dumitru, 5 Oct 2026: the logo is never required).
+// The logo at the top of the public page, only when a person ticks it (the owner, 5 Oct 2026: the logo is never required).
 addColumn('drops', 'logo', 'INTEGER NOT NULL DEFAULT 0');
 const PRODUCTS = dropsLib.PRODUCTS;
 

@@ -276,7 +276,7 @@ carousels.post('/productions/:id/carousel', requireUser, uploadPictures.any(), a
 });
 
 // "Generate the picture" or "Change this picture" for one slide, or a picture for every empty slide (lib/pictures.js):
-// paid, so only Dumitru, with his own password, and with the box ticked. The form is saved first, so typed words are
+// paid, so only the owner, with their own password, and with the box ticked. The form is saved first, so typed words are
 // kept and each prompt reads its slide's words.
 carousels.post('/productions/:id/carousel/generate', requireUser, requireRole('owner'), requireOwnLogin, uploadPictures.any(), async (req, res) => {
   const id = Number(req.params.id);

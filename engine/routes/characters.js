@@ -1,5 +1,5 @@
 // Our characters (lib/characters.js): /characters lists them, /characters/<id> shows one sheet, its pictures (which ones
-// reach a model) and the pieces made with it. The sheets are written by vetto-brand, and Dumitru approves the pictures
+// reach a model) and the pieces made with it. The sheets are written by vetto-brand, and the owner approves the pictures
 // there: nothing here changes them.
 // "Put a character in" (lib/character-swap.js): /characters/put starts it (the source, who, one line), and the swap's own
 // page, /characters/swaps/<id>, goes on: what Vetto understood, the route and "Make it · $X", the anchor picture to
