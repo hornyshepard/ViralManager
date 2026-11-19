@@ -129,6 +129,8 @@ function focusBlock({ save: i, seen, why: ranked }) {
     <div class="lf-pick">${picture('lf-pic')}
       <div class="lf-pick-in"><b>${title}</b>${w.title ? html`<span>${name}</span>` : ''}
         ${ranked === 'radar' ? html`<span class="lf-why">Ranked by trend outperformance × look-alikes</span>` : ''}
+        ${ranked === 'pinned' ? html`<span class="lf-why">Pinned: it stays here until unpinned</span>
+          <form method="post" action="/radar/${i.id}/unpin"><input type="hidden" name="back" value="lens"><button class="small">Unpin</button></form>` : ''}
         <a class="button" href="/radar/${i.id}" data-focus-open aria-haspopup="dialog" aria-controls="lf-fm">Focus</a></div>
     </div>
     <dialog class="lf-fm" id="lf-fm" aria-labelledby="lf-fm-h">
@@ -662,7 +664,9 @@ radar.get('/radar/:id', requireUser, (req, res, next) => {
   res.send(page(req, 'Radar', html`
     ${flash(req)}
     ${pageHead({ back: ['/radar', 'Radar'], title: i.author_name || `${platformName(i)} ${i.platform === 'instagram' ? 'post' : 'video'}`, pill: statusPill(i.status),
-      actions: html`<a class="button" href="/units/${i.id}">Content unit</a>`,
+      actions: html`<a class="button" href="/units/${i.id}">Content unit</a>${shelf.isArchived(i) ? ''
+        : focus.pinned()?.id === i.id ? html`<form method="post" action="/radar/${i.id}/unpin"><button>Unpin from In focus</button></form>`
+        : html`<form method="post" action="/radar/${i.id}/pin"><button>Pin to In focus</button></form>`}`,
       lead: html`${i.territory || 'No territory'}${i.mechanism ? ` · ${i.mechanism}` : ''} · <a href="${i.url}" target="_blank" rel="noopener">Open on ${platformName(i)} ↗</a>` })}
     ${i.analysis_status === 'pending' ? html`<div class="flash ok">Working on it: ${i.analysis_stage || 'queued'}…</div>` : ''}
     ${shelf.isArchived(i) ? html`<section class="card" id="shelf"><div class="card-head"><p>Archived${i.archived_at ? ` on ${localTime(i.archived_at)}` : ''}: it is out of the saves to adapt, the Radar's list and Home's numbers. Nothing was deleted.</p>
@@ -739,6 +743,20 @@ radar.post('/radar/:id/restore', requireUser, (req, res) => {
   res.redirect(req.body?.back === 'list' && shelf.archivedCount()
     ? `/radar?archived=1&${done ? 'ok' : 'err'}=${encodeURIComponent(msg)}`
     : `/radar/${id}?${done ? 'ok' : 'err'}=${encodeURIComponent(msg)}`);
+});
+
+// In focus on Lens (lib/radar-focus.js): one pinned save per brand stays the pick, whatever the ranking, until unpinned.
+radar.post('/radar/:id/pin', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  res.redirect(focus.pin(id) ? `/radar/${id}?ok=${encodeURIComponent('Pinned to In focus on the Radar.')}`
+    : `/radar/${id}?err=${encodeURIComponent('Only a save that is not archived can be pinned.')}`);
+});
+radar.post('/radar/:id/unpin', requireUser, (req, res) => {
+  const id = Number(req.params.id);
+  // only this save's pin: an old page never takes down a newer pin
+  const done = focus.pinned()?.id === id && focus.unpin();
+  const msg = done ? 'Unpinned: In focus is ranked again.' : 'That save is not pinned.';
+  res.redirect(req.body?.back === 'lens' ? `/radar?${done ? 'ok' : 'err'}=${encodeURIComponent(msg)}` : `/radar/${id}?${done ? 'ok' : 'err'}=${encodeURIComponent(msg)}`);
 });
 
 // Delete a save (test data, a wrong link). If another save is the same video, it inherits the frames.

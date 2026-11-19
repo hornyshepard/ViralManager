@@ -160,3 +160,51 @@ test('focus card says why', async () => {
   assert.match(f, /Ranked by trend outperformance × look-alikes/);
   assert.match(f, new RegExp(`href="/radar/${c}"`));
 });
+
+// R16: a pinned save is In focus whatever the ranking, until unpinned (or archived); the pin is the brand's.
+const post = (u, body = {}) => fetch(base + u, { method: 'POST', redirect: 'manual',
+  headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
+
+test('a pinned save beats both rankings; unpinned, the ranking is back as it was', async () => {
+  const list = focus.recent(), scores = new Map([[tiktokId(row(c)), 5]]);
+  const ranked = focus.pick(list, { scores }), lookalike = focus.pick(list, { scores: new Map() });
+  assert.equal(ranked.save.id, c); assert.equal(lookalike.save.id, b);
+  assert.equal((await post(`/radar/${quiet}/pin`)).status, 302);
+  for (const sc of [scores, new Map()]) {
+    const p = focus.pick(list, { scores: sc });
+    assert.equal(p.save.id, quiet, 'the pin wins over outperformance and over look-alikes');
+    assert.equal(p.why, 'pinned');
+  }
+  await post(`/radar/${a}/pin`);
+  const pa = focus.pick(list, { scores });
+  assert.equal(pa.save.id, a, 'one pin at a time: the newest replaces it');
+  assert.deepEqual({ n: pa.seen.n, value: pa.seen.value }, { n: 3, value: 'curiosity' }, 'a pinned save keeps its look-alikes');
+  const f = block(await get('/radar'), 'lf-focus-h');
+  assert.match(f, /Pinned: it stays here until unpinned/);
+  assert.match(f, new RegExp(`<form method="post" action="/radar/${a}/unpin">`));
+  assert.match(await get(`/radar/${a}`), /Unpin from In focus/);
+  assert.match(await get(`/radar/${b}`), /Pin to In focus/);
+  await post(`/radar/${b}/unpin`);
+  assert.equal(focus.pinned()?.id, a, 'unpinning another save leaves the pin');
+  const r = await post(`/radar/${a}/unpin`, { back: 'lens' });
+  assert.match(r.headers.get('location'), /^\/radar\?ok=/);
+  assert.equal(focus.pinned(), null);
+  assert.deepEqual(focus.pick(list, { scores }), ranked);
+  assert.deepEqual(focus.pick(list, { scores: new Map() }), lookalike);
+});
+
+test('an archived save is never pinned, and a pin is per brand', async () => {
+  const { withBrand } = await import('../lib/brand-context.js');
+  assert.equal(focus.pin(c), true);
+  run(`UPDATE radar_items SET status = 'archived' WHERE id = ?`, c);
+  assert.equal(focus.pinned(), null, 'archived: the pin no longer shows');
+  assert.equal(focus.pin(c), false);
+  run(`UPDATE radar_items SET status = 'analyzed' WHERE id = ?`, c);
+  const two = Number(run(`INSERT INTO brands (slug, name, timezone) VALUES ('lens-two', 'Lens two', 'UTC')`).lastInsertRowid);
+  withBrand({ id: two, slug: 'lens-two', name: 'Lens two' }, () => {
+    assert.equal(focus.pinned(), null, 'brand 1\'s pin is not the other brand\'s');
+    assert.equal(focus.pin(b), false, 'a save of another brand cannot be pinned');
+  });
+  assert.equal(focus.pinned()?.id, c);
+  focus.unpin();
+});
