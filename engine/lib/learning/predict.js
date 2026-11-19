@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import * as ledger from '../ledger.js';
 import * as spend from '../spend.js';
-import { learningOn } from './store.js';
+import { learningOn, champion } from './store.js';
 import * as memory from './memory.js';
 import { rankAsk, RANK_MODEL } from '../prompts/learning.js';
 import { one, all } from '../db.js';
@@ -24,10 +24,12 @@ const clamp01 = x => (Number.isFinite(Number(x)) ? Math.min(1, Math.max(0, Numbe
 const cleanFeatures = f => Object.fromEntries(FEATURES.map(k => [k, typeof f?.[k] === 'string' ? f[k].trim().toLowerCase().slice(0, 60) || null : null]));
 
 // The pure ranking step (replay reuses it). Options the model left out get p 0.5. Ranked by score, highest first;
-// a blocked option always comes last.
-export async function rankOptions(options, { memoryText = '', rubric = null, promptVersion = null, apply = null } = {}) {
+// a blocked option always comes last. prompt: the version to rank with ({label, text}); left out, the brand's champion,
+// else the built-in default. Answers promptVersion, its label or 'default'.
+export async function rankOptions(options, { memoryText = '', rubric = null, prompt, apply = null } = {}) {
+  const version = prompt === undefined ? champion() : prompt;
   const before = one('SELECT MAX(id) AS id FROM generations WHERE brand_id = ?', B())?.id ?? 0;
-  const answer = await (ranker || rankAsk)({ options: options.map(o => ({ key: o.key, what: o.what })), memory: memoryText, version: promptVersion });
+  const answer = await (ranker || rankAsk)({ options: options.map(o => ({ key: o.key, what: o.what })), memory: memoryText, version: version ? { label: version.label, text: version.text } : null });
   const ids = all(`SELECT id FROM generations WHERE brand_id = ? AND id > ? AND task = 'learning_rank' ORDER BY id`, B(), before).map(r => r.id);
   const byKey = new Map((Array.isArray(answer?.options) ? answer.options : []).map(o => [String(o?.key), o]));
   const ranked = options.map(o => {
@@ -39,7 +41,7 @@ export async function rankOptions(options, { memoryText = '', rubric = null, pro
   });
   ranked.sort((x, y) => Number(x.blocked) - Number(y.blocked) || y.score - x.score);
   ranked.forEach((r, i) => { r.rank = i + 1; });
-  return { ranked, generationIds: ids, demo: Boolean(answer?.demo) };
+  return { ranked, generationIds: ids, demo: Boolean(answer?.demo), promptVersion: version?.label || 'default' };
 }
 
 const subjectOf = set => ({ type: String(set.type), id: String(set.id) });
@@ -71,7 +73,7 @@ export async function forSet({ set, options }, { userId = null } = {}) {
   });
   const top = ranked.find(r => !r.blocked).key;
   return ledger.record({ userId, vetto: true }, { kind: 'predict', action: 'rank', subject, dedupeKey,
-    payload: { set: `${subject.type}:${subject.id}`, options: ranked, top, memory_version: mem.version, rubric_version: '', prompt_version: 'default', disagree: [] },
+    payload: { set: `${subject.type}:${subject.id}`, options: ranked, top, memory_version: mem.version, rubric_version: '', prompt_version: out.promptVersion, disagree: [] },
     provenance: { model: RANK_MODEL, generation_ids: out.generationIds, memory: { kb_offered: false, precedent_ids: mem.items.precedents.map(p => p.id) } } });
 }
 

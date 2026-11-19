@@ -54,9 +54,21 @@ export const prompts = (task = 'rank') => all('SELECT * FROM learning_prompts WH
 export const addPrompt = ({ task = 'rank', label = '', text = '', status = 'challenger' }) =>
   Number(run('INSERT INTO learning_prompts (brand_id, task, label, text, status) VALUES (?, ?, ?, ?, ?)', B(), task, label, text, status).lastInsertRowid);
 export const setPromptStatus = (id, status) => run('UPDATE learning_prompts SET status = ? WHERE brand_id = ? AND id = ?', status, B(), Number(id));
+// The version that ranks (the newest champion) and the one tried on the replay (the newest challenger), or null.
+export const champion = (task = 'rank') => one(`SELECT * FROM learning_prompts WHERE brand_id = ? AND task = ? AND status = 'champion' ORDER BY id DESC LIMIT 1`, B(), task) || null;
+export const challenger = (task = 'rank') => one(`SELECT * FROM learning_prompts WHERE brand_id = ? AND task = ? AND status = 'challenger' ORDER BY id DESC LIMIT 1`, B(), task) || null;
 
 // What approving a proposal does, by kind. The route calls APPLY[kind](proposal, userId) after the yes is stored.
 export const APPLY = {};
+// The challenger (proposal.ref, the brand's own) becomes the champion; the champion before it is retired.
+APPLY.prompt_swap = (p) => {
+  const next = one(`SELECT * FROM learning_prompts WHERE brand_id = ? AND id = ? AND status = 'challenger'`, B(), Number(p.ref));
+  if (!next) return;
+  tx(() => {
+    run(`UPDATE learning_prompts SET status = 'retired' WHERE brand_id = ? AND task = ? AND status = 'champion'`, B(), next.task);
+    run(`UPDATE learning_prompts SET status = 'champion' WHERE brand_id = ? AND id = ?`, B(), next.id);
+  });
+};
 
 // Every ledger event matching the filter (lib/ledger.js events(), paged past its 1000-row limit), oldest first.
 export function eventsAll(filter = {}) {
