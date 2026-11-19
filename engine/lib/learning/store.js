@@ -80,6 +80,9 @@ APPLY.precedent = (p, userId = p.decided_by ?? null) => {
   precedents.setStrength(id, p.evidence?.strength === 'didnt_work' ? 'didnt_work' : 'strong', userId);
 };
 
+// The autonomy level moves to proposal.ref (lib/learning/autonomy.js proposes one level up at a time).
+APPLY.autonomy = (p) => { if (['L0', 'L1', 'L2'].includes(p?.ref)) setSetting('autonomy_level', p.ref); };
+
 // Every ledger event matching the filter (lib/ledger.js events(), paged past its 1000-row limit), oldest first.
 export function eventsAll(filter = {}) {
   const out = [];

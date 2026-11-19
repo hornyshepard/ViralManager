@@ -13,6 +13,7 @@ import * as replay from './replay.js';
 import * as learners from './learners.js';
 import * as rubric from './rubric.js';
 import * as lessons from './lessons.js';
+import * as autonomy from './autonomy.js';
 
 export const HOUR_LOCAL = 3;
 const HOUR = 3600 * 1000;
@@ -52,7 +53,11 @@ export async function run(now = new Date(), { force = false, deps = {} } = {}) {
       lessons.proposePrecedents({ taste, results });
       ctx.extra.push(...lessons.lessons({ taste, results }).slice(0, 3).map(l => l.sentence));
     }],
-    ['ladder', () => {}],
+    ['ladder', () => {
+      const r = autonomy.step(ms);
+      store.saveSnapshot(day, { items: { ...(store.snapshot(day)?.items || {}), ladder: { level: r.level, line: r.line, gate: r.gate } } });
+      if (r.dropped || r.proposed) ctx.extra.push(r.line);
+    }],
     ['replay', async () => {
       if (!isMonday(day)) return 'skipped';
       const r = await replay.run(new Date(ms));
