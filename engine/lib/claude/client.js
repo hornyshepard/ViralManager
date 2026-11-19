@@ -2,6 +2,7 @@
 // Every prompt builder (lib/prompts/*.js) calls ask(). The system prompt is in lib/prompts/shared.js. Owner: vetto-ops.
 import { config } from '../config.js';
 import * as trace from '../trace.js';
+import * as openrouter from './openrouter.js';
 import { SYSTEM } from '../prompts/shared.js';
 import { brandCtx } from '../brand-kit-store.js';
 import { needKit } from '../brand-kit.js';
@@ -47,9 +48,12 @@ export async function ask(prompt, { model = config.claude.model, maxTokens = 400
     : prompt;
   // Current models think before answering, and the thinking counts against max_tokens: leave room for both.
   const max = Math.max(maxTokens, 16000);
-  const stream = max > STREAM_ABOVE;
-  const body = JSON.stringify({ model, max_tokens: max, ...(stream ? { stream: true } : {}), ...(effort ? { output_config: { effort } } : {}),
-    system, messages: [{ role: 'user', content }] });
+  const or = openrouter.on();   // through OpenRouter on its one model, never streamed (openrouter.js)
+  if (or) model = openrouter.model();
+  const stream = !or && max > STREAM_ABOVE;
+  const payload = { model, max_tokens: max, ...(stream ? { stream: true } : {}), ...(effort ? { output_config: { effort } } : {}),
+    system, messages: [{ role: 'user', content }] };
+  const body = JSON.stringify(or ? openrouter.body(payload) : payload);
   // Retries when the API is busy or briefly down (429, 5xx, 529 overloaded, network errors).
   const t0 = Date.now();
   let lastErr;
@@ -57,9 +61,9 @@ export async function ask(prompt, { model = config.claude.model, maxTokens = 400
     if (attempt) await new Promise(r => setTimeout(r, lastErr?.retryAfter || Number(process.env.CLAUDE_RETRY_MS || 2000) * 3 ** (attempt - 1)));
     let res;
     try {
-      res = await fetch('https://api.anthropic.com/v1/messages', {
+      res = await fetch(or ? openrouter.ENDPOINT : 'https://api.anthropic.com/v1/messages', {
         method: 'POST',
-        headers: { 'x-api-key': config.claude.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        headers: or ? openrouter.headers() : { 'x-api-key': config.claude.apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body, signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (e) { lastErr = new ClaudeError(`Claude: ${e.name === 'TimeoutError' ? `no answer in ${Math.round(timeoutMs / 60000)} minutes` : e.message}`); continue; }
@@ -75,7 +79,8 @@ export async function ask(prompt, { model = config.claude.model, maxTokens = 400
         throw lastErr;
       }
     } else d = await res.json().catch(() => ({}));
-    if (res.ok) {
+    if (or) d = openrouter.reply(d);
+    if (res.ok && !(or && d.error)) {
       const text = (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
       const id = trace.record({ task, model, usage: d.usage, ms: Date.now() - t0, attempts: attempt + 1, stop_reason: d.stop_reason, prompt, response: text, images: images.length });
       const failed = e => { trace.fail(id, e.message); return e; };
