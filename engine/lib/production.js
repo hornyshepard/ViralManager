@@ -49,6 +49,7 @@ import * as layout from './layout.js';
 import * as textcheck from './textcheck.js';
 import * as characters from './characters.js';
 import * as methodChecks from './method-checks.js';
+import * as ledger from './ledger.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS productions (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, radar_item_id INTEGER, adaptation INTEGER, title TEXT, brief TEXT,
@@ -286,6 +287,20 @@ export const defaultDuration = ad => {
   const target = Number(ad?.pacing?.duration_s);
   return target > 0 ? claude.SCRIPT_DURATIONS.reduce((b, x) => (Math.abs(x - target) < Math.abs(b - target) ? x : b)) : 10;
 };
+// The ledger's pick: one choice among the options shown, in the order shown (`what` names an option). `type` is the piece's
+// ledger subject ('production', 'carousel', 'static'); all three are productions rows and ids are reused after a delete (no
+// AUTOINCREMENT), so the key counts the picks this subject already has. Automatic choices are Vetto's own.
+// A reused id can come back as another kind of piece, so g counts the id's picks under all three subject types.
+export function recordPick(type, id, { shown, chosen, what, userId = null, vetto = false, extra = {} }) {
+  try {
+    const list = shown.map((x, i) => ({ key: i, what: String(what(x) ?? '').slice(0, 120) }));
+    const g = ['production', 'carousel', 'static'].reduce((n, t) => n + ledger.countSafe({ kind: 'decide', action: 'pick', subjectType: t, subjectId: id }), 0);
+    ledger.record({ userId, vetto }, { kind: 'decide', action: 'pick', subject: { type, id }, dedupeKey: `productions:${id}:pick:${g}`,
+      payload: { chosen, shown: list, losers: list.map(x => x.key).filter(k => k !== chosen), ...extra } });
+  } catch { /* the write is done: a ledger fault never reaches the caller */ }
+}
+const adaptationsOf = item => json(item?.analysis, null)?.adaptations || [];
+const adTitle = x => x?.title || x?.hook;
 // `branding` is the level the team picked (light when none), `endClip` whether the video ends with the brand end clip.
 export function develop(itemId, n, { mascot, duration, userId = null, auto = false, branding = null, endClip } = {}) {
   const item = one('SELECT * FROM radar_items WHERE id = ? AND brand_id = ?', Number(itemId), B());
@@ -304,11 +319,14 @@ export function develop(itemId, n, { mascot, duration, userId = null, auto = fal
     spend.keep(last);
     run(`UPDATE productions SET mascot = ?, duration = ?, title = ?, brief = ?, branding = ?, end_clip_on = ?, script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ? AND brand_id = ?`,
       m ? 1 : 0, d, found.adaptation.title, JSON.stringify(found.adaptation), level, clip, last.id, B());
+    ledger.record({ userId, vetto: auto }, { kind: 'change', action: 'regenerate', subject: { type: 'production', id: last.id }, payload: { what: 'shot list', adaptation: Number(n) } });
     return last.id;
   }
-  return Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, mascot, duration, auto, branding, end_clip_on, script_status, status, created_by)
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, mascot, duration, auto, branding, end_clip_on, script_status, status, created_by)
     VALUES (?, 'generate', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'draft', ?)`, B(), item.id, Number(n), found.adaptation.title,
   JSON.stringify(found.adaptation), m ? 1 : 0, d, auto ? 1 : 0, level, clip, userId).lastInsertRowid);
+  recordPick('production', id, { shown: adaptationsOf(item), chosen: Number(n), what: adTitle, userId, vetto: auto, extra: { radar_item: item.id } });
+  return id;
 }
 
 export async function writeScript(id) {
@@ -929,9 +947,12 @@ export function fromOriginal(itemId, n, { userId = null } = {}) {
   if (item.platform === 'tiktok' && photoPostId(item.url)) throw new Error('This save is a photo post: it has no video to use.');
   const busy = one(`SELECT id FROM productions WHERE radar_item_id = ? AND adaptation = ? AND brand_id = ? AND upload_source = 'original' AND status IN ('running', 'writing')`, item.id, Number(n), B());
   if (busy) throw new Error('The original video is already being made for this adaptation.');
-  return Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, upload_kind, upload_source, status, stage, created_by)
+  const id = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, upload_kind, upload_source, status, stage, created_by)
     VALUES (?, 'upload', ?, ?, ?, ?, 'video', 'original', 'running', 'downloading the original video', ?)`, B(), item.id, Number(n), found.adaptation.title,
   JSON.stringify(found.adaptation), userId).lastInsertRowid);
+  // The original itself is the choice: the adaptations were shown beside it and none was taken.
+  recordPick('production', id, { shown: adaptationsOf(item), chosen: 'original', what: adTitle, userId, extra: { radar_item: item.id, adaptation: Number(n) } });
+  return id;
 }
 
 // The download, replaceable in tests. It returns the path of an MP4 and whether it still carries the watermark.
@@ -1366,7 +1387,9 @@ function setHook(p, text, anchor, swap) {
   run(`UPDATE productions SET status = 'running', stage = 'rendering', error = NULL WHERE id = ? AND brand_id = ?`, p.id, B());
   return renderVariant(p.id);
 }
-export async function moreFeedMe(id) {
+// The ledger's name for the variants of one video: they are retried and made again as a set.
+const variantSet = p => ({ type: 'variant_set', id: p.parent_id ?? p.id });
+export async function moreFeedMe(id, userId = null) {
   const p = get(id);
   if (!canMoreFeedMe(p)) throw new Error('Only a variant that is not being made gets a more FeedMe hook.');
   if (swaptest.parseRecord(p.swap_rewrite)?.kept === 'rewrite') throw new Error('It was already made more FeedMe: undo it first.');
@@ -1376,18 +1399,25 @@ export async function moreFeedMe(id) {
     json(p.swap_test, null), list => trace.context({ task: 'rewrite', ref_id: p.id }, () => claude.rewriteGeneric(list, brandText())));
   const text = String(r.text).split(/\s+/).filter(Boolean).slice(0, Math.max(7, wordCount(from))).join(' ');
   const record = { ...r.record, to: text };
-  return { render: setHook(get(id), text, { anchor: r.anchor || words.anchor, anchor_words: r.anchor_words || words.anchor_words },
-    { swap_test: null, swap_rewrite: JSON.stringify(record) }) };
+  const render = setHook(get(id), text, { anchor: r.anchor || words.anchor, anchor_words: r.anchor_words || words.anchor_words },
+    { swap_test: null, swap_rewrite: JSON.stringify(record) });
+  ledger.record({ userId }, { kind: 'change', action: 'regenerate', subject: variantSet(p), payload: { what: 'more on-brand hook', previous_ids: [p.id] } });
+  return { render };
 }
-export function undoFeedMe(id) {
+export function undoFeedMe(id, userId = null) {
   const p = get(id);
   const r = swaptest.parseRecord(p?.swap_rewrite);
   if (r?.kept !== 'rewrite') throw new Error('There is nothing to undo.');
   if (!canMoreFeedMe(p)) throw new Error('Wait until it is made.');
   const words = json(p.overlay);
   // record: the rewrite taken back, a no to it (lib/taste.js).
-  return { record: r, render: setHook(p, r.from, { anchor: r.anchor ?? words.anchor, anchor_words: r.anchor_words ?? words.anchor_words },
-    { swap_test: r.before ? JSON.stringify(r.before) : null, swap_rewrite: null }) };
+  const render = setHook(p, r.from, { anchor: r.anchor ?? words.anchor, anchor_words: r.anchor_words ?? words.anchor_words },
+    { swap_test: r.before ? JSON.stringify(r.before) : null, swap_rewrite: null });
+  const s = variantSet(p);
+  let parent = null;   // the newest more-on-brand event of this set, found by subject: a failed lookup leaves the undo unlinked
+  try { parent = db.prepare(`SELECT id FROM learning_events WHERE brand_id = ? AND subject_type = ? AND subject_id = ? AND kind = 'change' AND action = 'regenerate' AND json_extract(payload, '$.what') = 'more on-brand hook' AND EXISTS (SELECT 1 FROM json_each(payload, '$.previous_ids') WHERE value = ?) ORDER BY id DESC LIMIT 1`).get(B(), s.type, String(s.id), p.id)?.id ?? null; } catch { /* unlinked */ }
+  ledger.record({ userId }, { kind: 'decide', action: 'undo', subject: s, parent, payload: { undid: 'regenerate' } });
+  return { record: r, render };
 }
 
 // One Claude call for the batch (`rows` are the variants to write), then one swap test over their hooks: a measure only.
@@ -1482,7 +1512,7 @@ export async function runVariants(parentId, ids, { note = '' } = {}) {
 
 // "Make it again" on a variant: rendered again when its words exist (free), else written again on its own (one Claude
 // call), without the pain points, tones or styles its other variants use. A style variant writes its shot list again.
-export function retryVariant(id) {
+export function retryVariant(id, userId = null) {
   const p = get(id);
   if (!p?.parent_id) throw new Error('This is not a variant.');
   if (inProgress(p)) throw new Error('It is already being made.');
@@ -1493,6 +1523,7 @@ export function retryVariant(id) {
   if (!p.overlay && parent?.status !== 'done') throw new Error('The video it varies is gone, so its words cannot be written again.');
   if (style) run(`UPDATE productions SET script_status = 'pending', script_error = NULL, status = 'draft', error = NULL WHERE id = ? AND brand_id = ?`, id, B());
   else run(`UPDATE productions SET status = ?, stage = ?, error = NULL WHERE id = ? AND brand_id = ?`, p.overlay ? 'running' : 'writing', p.overlay ? 'rendering' : 'Claude is writing the variant', id, B());
+  ledger.record({ userId }, { kind: 'change', action: 'regenerate', subject: variantSet(p), payload: { what: 'variant again', axis: p.variant_axis, previous_ids: [p.id] } });
   return (async () => {
     if (!p.overlay) {
       try {

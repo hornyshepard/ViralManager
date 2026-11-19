@@ -821,7 +821,7 @@ radar.get('/radar/:id/material/:file', requireUser, (req, res) => {
 radar.post('/radar/:id/chat/retry', requireUser, adaptLimit, (req, res) => {
   const id = Number(req.params.id);
   try {
-    adapt.retry(id);
+    adapt.retry(id, req.user.id);
     jobs.spawn(adapt.answer(id));
     res.redirect(`/radar/${id}#chat`);
   } catch (e) { backTo(res, id, 'chat', e.message, true); }
@@ -869,7 +869,7 @@ radar.post('/radar/:id/adaptations/:n/more-feedme', requireUser, adaptLimit, asy
   const id = Number(req.params.id);
   const n = Number(req.params.n);
   try {
-    await adapt.moreFeedMe(id, n);
+    await adapt.moreFeedMe(id, n, req.user.id);
     backTo(res, id, `adaptation-${n + 1}`, `A more ${brandCtx().core.name} hook is in. Undo brings the original back.`);
   } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }
 });
@@ -878,7 +878,7 @@ radar.post('/radar/:id/adaptations/:n/more-feedme/undo', requireUser, (req, res)
   const id = Number(req.params.id);
   const n = Number(req.params.n);
   try {
-    const r = adapt.undoFeedMe(id, n);
+    const r = adapt.undoFeedMe(id, n, req.user.id);
     const why = taste.record({ kind: 'feedme_rewrite', refId: id, userId: req.user.id, what: r.to });
     res.redirect(askWhy(`/radar/${id}?ok=${encodeURIComponent('The original hook is back.')}#adaptation-${n + 1}`, why));
   } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }
