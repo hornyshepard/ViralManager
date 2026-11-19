@@ -53,6 +53,19 @@ test('/legal/ goes to the engine once', async () => {
   assert.equal(calls.length, 1);
 });
 
+test('/legal/ forward carries no session headers and the answer sets no cookie', async () => {
+  const { env } = setup();
+  let seen;
+  const forward = async r => { seen = r; return new Response('engine', { headers: { 'set-cookie': 'sid=1; Path=/', 'content-type': 'text/html' } }); };
+  const r = await mediaHost(new Request('https://media.test/legal/terms.html', {
+    headers: { cookie: 'sid=abc', authorization: 'Bearer x', 'cf-access-jwt-assertion': 'jwt', accept: 'text/html' },
+  }), env, forward);
+  for (const h of ['cookie', 'authorization', 'cf-access-jwt-assertion']) assert.equal(seen.headers.get(h), null);
+  assert.equal(seen.headers.get('accept'), 'text/html');
+  assert.equal(r.headers.get('set-cookie'), null);
+  assert.equal(await r.text(), 'engine');
+});
+
 test('a good token serves the slide', async () => {
   const r = await setup().run(slide());
   assert.equal(r.status, 200);

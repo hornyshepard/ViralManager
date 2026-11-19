@@ -38,7 +38,15 @@ export async function mediaHost(request, env, forward) {
   if (env.TIKTOK_PREFIX_SIG_PATH && path === env.TIKTOK_PREFIX_SIG_PATH) {
     return new Response(env.TIKTOK_PREFIX_SIG, { headers: { 'content-type': 'text/plain' } });
   }
-  if (path.startsWith('/legal/')) return forward(request);
+  if (path.startsWith('/legal/')) {
+    // Public pages: no session reaches the engine from this host, and none is set from it.
+    const headers = new Headers(request.headers);
+    for (const h of ['cookie', 'authorization', 'cf-access-jwt-assertion']) headers.delete(h);
+    const r = await forward(new Request(request, { headers }));
+    const out = new Response(r.body, r);
+    out.headers.delete('set-cookie');
+    return out;
+  }
   const m = SLIDE.exec(path);
   if (m) {
     try { return await slide(env, m[1], m[2], Number(m[3])); } catch { return notFound(); }
