@@ -31,13 +31,13 @@ export const SPACES = {
 // machine's own logs (generations is the log of every Claude call, whatever it was for).
 const BY_SPACE = {
   hub: ['users', 'login_codes', 'sessions', 'settings', 'generations', 'spent_builds', 'text_checks', 'demo_videos', 'board_picks',
-    'brands', 'memberships', 'invitations', 'brand_settings', 'user_settings'],
+    'brands', 'memberships', 'invitations', 'brand_settings', 'user_settings', 'daily_sets', 'daily_options'],
   core: ['brand_rules', 'brand_proposals', 'brand_versions', 'precedents', 'precedent_evidence', 'kb_notes', 'taste_reasons', 'overrides', 'learning_events'],
   lens: ['radar_items', 'tensions', 'tension_runs', 'brand_comparisons', 'brand_profiles', 'library_pins', 'library_imports',
     'trend_videos', 'trend_snapshots', 'trend_scans'],
   studio: ['board_units', 'board_batches', 'board_angles', 'board_tactics', 'board_days', 'adapt_messages', 'adapt_files', 'remix_sets',
-    'productions', 'concepts', 'character_swaps', 'footage', 'picture_jobs', 'method_manifests', 'method_qa', 'method_recipes', 'method_steps',
-    'hook_matrices', 'hook_choices'],
+    'productions', 'concepts', 'character_swaps', 'footage', 'picture_jobs', 'image_calls', 'method_manifests', 'method_qa', 'method_recipes', 'method_steps',
+    'hook_matrices', 'hook_choices', 'cover_drafts', 'judge_runs', 'judge_scores'],
   signal: ['manual_posts', 'publications', 'result_checkpoints', 'metric_snapshots', 'piece_results', 'content_worked', 'daily_downloads', 'account_days', 'sprints',
     'campaign_lines', 'variants', 'assets', 'gate_votes', 'panel_members', 'panel_rounds', 'test_rules', 'decisions', 'skill_tests',
     'skill_test_items', 'skill_test_votes', 'paid_ad_days', 'paid_choices', 'tracked_links', 'link_clicks', 'ct_downloads',

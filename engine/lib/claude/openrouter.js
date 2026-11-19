@@ -15,10 +15,10 @@ const parts = c => (typeof c === 'string' ? c : c.map(b => (b.type === 'image'
   : { type: 'text', text: b.text, ...(b.cache_control ? { cache_control: b.cache_control } : {}) })));
 
 // A Messages API body as a chat completions body. The effort becomes reasoning.effort (OpenRouter has no "max").
-export function body({ max_tokens, output_config, system, messages }) {
+export function body({ model: named, max_tokens, output_config, system, messages }) {
   const effort = output_config?.effort;
   return {
-    model: model(), max_tokens, ...(effort ? { reasoning: { effort: effort === 'max' ? 'xhigh' : effort } } : {}),
+    model: named || model(), max_tokens, ...(effort ? { reasoning: { effort: effort === 'max' ? 'xhigh' : effort } } : {}),
     messages: [...(system ? [{ role: 'system', content: parts(system) }] : []), ...messages.map(m => ({ role: m.role, content: parts(m.content) }))],
   };
 }

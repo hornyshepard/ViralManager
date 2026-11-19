@@ -69,6 +69,12 @@ export const BRAND_TABLES = [
   'paid_ad_days',
   'paid_choices',
   'picture_jobs',
+  'image_calls',    // lib/images.js (one row per image try)
+  'cover_drafts',   // lib/cover-drafts.js, UNIQUE (brand_id, production_id, round, idx)
+  'daily_sets',     // lib/daily-set.js, UNIQUE (brand_id, day)
+  'daily_options',  // lib/daily-set.js, UNIQUE (brand_id, set_id, k)
+  'judge_runs',     // lib/judge-run.js
+  'judge_scores',   // lib/judge-run.js, PRIMARY KEY (run_id, model, video_id)
   'precedents',     // UNIQUE (brand_id, kind, value)
   'precedent_evidence',
   'piece_results',

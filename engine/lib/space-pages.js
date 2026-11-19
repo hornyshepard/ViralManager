@@ -5,13 +5,13 @@
 export const PAGES = {
   hub: ['/', '/hub', '/now', '/r16/data.json', '/r16/layout/:space', '/login', '/join/:token', '/account', '/help', '/admin/users', '/admin/doctor', '/admin/spaces.json', '/design', '/legal/privacy', '/legal/privacy.html',
     '/legal/terms', '/legal/terms.html', '/radar/shortcut', '/welcome', '/d/:slug', '/p/:token', '/health', '/search.json', '/status.json', '/files/:name', '/static',
-    '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback',
+    '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback', '/today/pick', '/today/build',
     '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback', '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/onboarding/account', '/onboarding/brand', '/onboarding/tour.json', '/onboarding/tour'],
   core: ['/core', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
   lens: ['/lens', '/radar', '/radar/:id', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
     '/radar/brands/compare/:id', '/library', '/radar/download'],
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
-    '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks', '/publications/:id'], // /posting: the old address of /to-post
+    '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks', '/studio/judge', '/publications/:id'], // /posting: the old address of /to-post
   signal: ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/learnings', '/sprints', '/sprints/new', '/sprints/:id',
     '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis', '/tiktok/target.json', '/tiktok'],
   stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests', '/stage/spend'],
@@ -51,7 +51,7 @@ export const TYPES = {
   // Studio
   '/studio': 'A', '/units': 'C', '/ideas': 'C', '/ideas/:id': 'E', '/units/:id': 'E', '/batches': 'D', '/batches/:id': 'E',
   '/batches/calendar': 'D', '/batches/status': 'D', '/productions': 'C', '/productions/:id': 'G', '/footage': 'C',
-  '/characters/put': 'F', '/characters/swaps/:id': 'G', '/concepts/:id': 'E', '/to-post': 'C', '/posting': 'C', '/studio/hooks': 'B',
+  '/characters/put': 'F', '/characters/swaps/:id': 'G', '/concepts/:id': 'E', '/to-post': 'C', '/posting': 'C', '/studio/hooks': 'B', '/studio/judge': 'B',
   // Signal
   '/signal': 'A', '/to-post/posted': 'C', '/to-post/tonight': 'F', '/downloads': 'F', '/learnings': 'H', '/sprints': 'C',
   '/sprints/new': 'F', '/sprints/:id': 'G', '/sprints/:id/lab': 'G', '/variants/:id': 'E', '/gates': 'G', '/gates/panel': 'G',
@@ -65,7 +65,7 @@ export const TYPES = {
 // Paths that draw no page for a person (files, JSON, the TikTok handshake): outside the design.
 export const MACHINE = ['/admin/spaces.json', '/health', '/search.json', '/status.json', '/files/:name', '/static', '/swap-tmp/:name', '/go/:code',
   '/auth/tiktok/start', '/auth/tiktok/callback', '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback',
-  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/onboarding/tour.json', '/onboarding/tour',
+  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/today/pick', '/today/build', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/onboarding/tour.json', '/onboarding/tour',
   '/publications/:id'];
 // The page types that show the Customize button (§3: dashboards, tabs, collections, boards, details).
 export const CUSTOMIZABLE = new Set(['A', 'B', 'C', 'D', 'E']);

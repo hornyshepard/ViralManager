@@ -17,6 +17,7 @@ import { FEEDME_BRAND_ID } from './brand.js';
 import { brandCtx } from './brand-kit-store.js';
 import { promptMissing } from './brand-kit.js';
 import * as trends from './trends.js';
+import * as dailySet from './daily-set.js';
 
 db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)');
 const get = k => one('SELECT value FROM settings WHERE key = ?', k)?.value || null;
@@ -108,6 +109,17 @@ async function brandWork(now, deps = {}) {
     try { log(currentBrand().slug, 'metrics', await pullAllMetrics(), 'variants and posts updated'); }
     catch (e) { bset('last_metrics_error', e.message); log(currentBrand().slug, 'metrics failed:', e.message); }
   }
+  // the daily set, once a day from DAILY_HOUR in the brand's time zone (lib/daily-set.js). Not awaited: its writing
+  // calls would hold back the next brands and the machine's work. It keeps this brand (AsyncLocalStorage follows the
+  // promise), and its set row goes in before its first await, so the next tick finds it. deps.onDaily gets the job (tests).
+  try {
+    if (dailySet.due(now)) {
+      const slug = currentBrand().slug;
+      const job = (deps.dailyBuild || dailySet.build)(now)
+        .then(r => log(slug, 'daily set', r.setId, 'with', r.options, 'options'), e => log(slug, 'daily set failed:', e.message));
+      deps.onDaily?.(job);
+    }
+  } catch (e) { log(currentBrand().slug, 'daily set failed:', e.message); }
   // trend radar, once a day (UTC): the day is recorded before the paid scan, so a crash cannot run it twice
   const utcDay = now.toISOString().slice(0, 10);
   if (trends.enabled() && trends.cleanTerms(brandCtx().content?.watch_terms).length && bget('last_trend_scan_day') !== utcDay) {

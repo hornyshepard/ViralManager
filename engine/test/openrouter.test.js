@@ -98,3 +98,21 @@ test('without an OpenRouter key, ask() and the note picker call the Messages API
   assert.deepEqual(Object.keys(k.body), ['model', 'max_tokens', 'output_config', 'messages', 'system']);
   assert.equal(k.body.model, kbPick.MODEL);
 });
+
+test('routeModel: the OpenRouter body uses it when set; model alone changes nothing', async () => {
+  const ok = () => json({ id: 'g', choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: '{"ok":true}' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } });
+  config.openrouter.apiKey = 'or-test';
+  try {
+    reply = ok;
+    await claude.ask('p', { task: 'route_on', model: 'claude-x', routeModel: 'vendor/other-model' });
+    assert.equal(sent.at(-1).body.model, 'vendor/other-model');
+    assert.equal(last('route_on').model, 'vendor/other-model');
+    await claude.ask('p', { task: 'route_off', model: 'claude-x' });
+    assert.equal(sent.at(-1).body.model, 'anthropic/claude-haiku-5.5', 'no routeModel: the configured OpenRouter model');
+  } finally { config.openrouter.apiKey = ''; }
+  // Without OpenRouter, routeModel is ignored and model goes to the Messages API.
+  reply = () => json({ content: [{ type: 'text', text: '{"ok":true}' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } });
+  await claude.ask('p', { task: 'route_anth', model: 'claude-x', routeModel: 'vendor/other-model' });
+  assert.equal(sent.at(-1).url, 'https://api.anthropic.com/v1/messages');
+  assert.equal(sent.at(-1).body.model, 'claude-x');
+});

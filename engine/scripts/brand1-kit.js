@@ -86,7 +86,9 @@ export const BRAND1_KIT = {
       'Food as mood / identity', 'Life in Amsterdam / NL', 'Exams and deadlines', 'Parties and after', 'Other',
     ].map(t => ({ key: t, label: t, hint: '', ...(TERRITORY_SHORT[t] && { short: TERRITORY_SHORT[t] }) })),
     native_share: 0.9,                   // brief; the 90/10 rule, prompts/shared.js:36
+    daily_options: 0,                    // no daily set
   },
+  hard_rules: { ai_people: 'when_asked', safety: [] },
   goal: {
     primary: 'downloads',                // brief
     kpis: ['downloads', 'vouchers used', 'drop reservations'],   // prompts/campaign.js:26 KPIS
