@@ -170,4 +170,4 @@ export const PERSON_SETTING_KEYS = [
 // brand keeps its own in brand_settings (lib/scheduler.js), and FeedMe's old ones are read until its first write there.
 // last_dashboard_pull is one timer for the machine: each brand's pull records its own sync.
 export const MACHINE_SETTING_KEYS = ['last_metrics_pull', 'last_metrics_error', 'last_dashboard_pull', 'last_tensions_week', 'last_kb_sync',
-  'kb_commit', 'kb_error', 'kb_last_sync', 'last_backup_day', 'backup'];
+  'kb_commit', 'kb_error', 'kb_last_sync', 'last_backup_day', 'backup', 'brand_cap_default_200'];

@@ -28,11 +28,17 @@ export const PRICES = {
   'black-forest-labs/flux-3-image-klein': [0, 1.916, 0, 0],
 };
 export function cost(model, u = {}) {
-  if (typeof u.cost === 'number') return u.cost;   // OpenRouter sends what it charged
+  if (Number.isFinite(u?.cost)) return u.cost;   // OpenRouter sends what it charged
   const p = PRICES[model];
   if (!p) return null;
   return ((u.input_tokens || 0) * p[0] + (u.output_tokens || 0) * p[1]
     + (u.cache_read_input_tokens || 0) * p[2] + (u.cache_creation_input_tokens || 0) * p[3]) / 1e6;
+}
+// USD per token for a call with no price (a model not in PRICES): the highest input and the highest output rate listed,
+// so the brand cap (lib/spend.js) counts it high rather than free.
+export function unpricedRate() {
+  const list = Object.values(PRICES);
+  return { input: Math.max(...list.map(p => p[0])) / 1e6, output: Math.max(...list.map(p => p[1])) / 1e6 };
 }
 
 const als = new AsyncLocalStorage();
