@@ -16,6 +16,16 @@ export function outcomes48(now = Date.now()) {
   return { reached: rows.length, judged: judged.length, beat: judged.filter(r => r.ratio > 1).length };
 }
 
+const avg = x => String(Math.round(x * 10) / 10);
+// The weekly replay's sentence (replay.js), or null (no sentence for a replay stopped by the spend limits).
+export function replayLine(r) {
+  if (r?.status === 'learning') return `Replay: the new memory ranked your pick higher (avg rank ${avg(r.oldMean)} → ${avg(r.newMean)}).`;
+  if (r?.status === 'not_learning') return `Replay: Vetto is not learning: the new memory did not rank your pick higher (${avg(r.oldMean)} → ${avg(r.newMean)}).`;
+  if (r?.status === 'too_few') return 'Replay: not enough sets to tell yet.';
+  if (r?.status === 'no_baseline') return 'Replay starts next week.';
+  return null;
+}
+
 // calibration: the 7d calibration() (30 days); fortnight: the pick calibration() over 14 days (its topMatch).
 export function build({ day, calibration, fortnight, outcomes, extra = [] }) {
   const lines = [];

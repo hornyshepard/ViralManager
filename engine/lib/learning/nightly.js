@@ -9,6 +9,7 @@ import * as outcomes from './outcomes.js';
 import * as calibration from './calibration.js';
 import * as report from './report.js';
 import * as memory from './memory.js';
+import * as replay from './replay.js';
 
 export const HOUR_LOCAL = 3;
 const HOUR = 3600 * 1000;
@@ -45,7 +46,11 @@ export async function run(now = new Date(), { force = false, deps = {} } = {}) {
       store.saveSnapshot(day, { memory: m.text, items: { ...(store.snapshot(day)?.items || {}), memory: { ...m.items, version: m.version } } });
     }],
     ['ladder', () => {}],
-    ['replay', () => (isMonday(day) ? undefined : 'skipped')],
+    ['replay', async () => {
+      if (!isMonday(day)) return 'skipped';
+      const r = await replay.run(new Date(ms));
+      if (r.line) ctx.extra.push(r.line);
+    }],
     ['report', () => {
       const card = report.build({ day, outcomes: report.outcomes48(ms), extra: ctx.extra,
         calibration: calibration.calibration({ days: 30, checkpoint: '7d', now: ms }),
