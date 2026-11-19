@@ -18,6 +18,7 @@ import { currentBrand } from './brand-context.js';
 import { getBrandContext } from './brand-kit-store.js';
 import { KitError } from './brand-kit.js';
 import * as secrets from './secrets.js';
+import './publish.js'; // makes the publications table on every start, until the send routes import it themselves
 import { tokensInClear } from './tiktok.js';
 import { sharedPasswordOn } from './auth.js';
 import * as kb from './knowledge.js';
@@ -69,6 +70,8 @@ export const ENV = [
   ['ENGINE_KB_DIR', 'optional', 'Another knowledge base folder.'],
   ['ENGINE_HYPIT_DIR', 'optional', 'The Hypit project (production/hypit).'],
   ['ENGINE_HYPIT_BIN', 'optional', 'The Hypit command, when it is not on PATH.'],
+  ['POSTING_MODE', 'optional', '"inbox" lets a finished carousel be sent to the TikTok inbox. Anything else: posting is off.'],
+  ['PUBLIC_MEDIA_BASE', 'optional', 'The public https address TikTok pulls slide images from when a post is sent.'],
   ['ENGINE_PRODUCE_MONTHLY_USD', 'optional', 'The monthly cap on paid videos (30).'],
   ['ENGINE_PICKUP_POLL_MS', 'optional', 'How often a picked-up Hypit build is checked.'],
   ['ENGINE_ADS_COUNT', 'optional', 'How many ad suggestions are written.'],

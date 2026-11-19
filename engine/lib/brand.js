@@ -14,6 +14,7 @@ export const FEEDME_BRAND_ID = 1;
 export const BRAND_TABLES = [
   // lib/db.js
   'tiktok_accounts',
+  'publications',
   'brand_rules',
   'brand_versions',
   'radar_items',
