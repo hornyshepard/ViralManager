@@ -1,0 +1,35 @@
+{
+  "file": "frank-window-1to1.mp4",
+  "source": "https://www.instagram.com/reel/DeRetcutC5s/ (craft_bar_grill, another creator's ad)",
+  "character": "Frank Mey (system/characters/frank-mey, approved refs face.jpg and full.jpg)",
+  "request": "Rebuild 1:1 with Frank Mey: FeedMe logo on the delivery bag, he eats a shawarma, same sound, end card 'ORDER NOW ON feedmeplzthanks' + 'Download now and get a signup bonus'.",
+  "size": "1080x1920, 24 fps, 294 frames (12.25 s), original audio from t=0",
+  "steps": [
+    "make.py cut: shot 1 = frames 0-198 (zoom, eating, curtain), shot 2 = frames 199-293 (end card, no person; a hard cut at frame 199)",
+    "make.py anchor 48 --tag v1 (paid): Frank in frame 48 with a shawarma, wrapping paper instead of the salad bowl, a blank bag",
+    "track.py (free): one homography per frame for the camera (zoom from the building, then slow drift), shot 1 stabilised to frame 48's framing",
+    "make.py pruna --mode animate --tag v2 (paid): Frank animated on the stabilised shot",
+    "composite.py --bag (free): each model frame registered back to its stabilised frame (ECC 0.92-0.99), colour matched to the source room, the FeedMe print added on the bag (bag.py), then placed only inside the window glass of each original frame; the building, the zoom, the drift and the sash are the source's pixels",
+    "composite.py, fix after review (free): from about 8 s the model's curtain was cold white, the room grade turned it blue and the cut to the warm end card jumped; it is now recoloured to the source curtain's warm cream from frame 176 (matched to the end card at frame 199). The model also invented a second, armless hand gripping the curtain high in the upper pane (frames 185-198); it is painted out, the curtain edge rebuilt through it",
+    "card.py (free): the old text painted out of shot 2, the new lines drawn where and when the old ones appeared",
+    "make.py finish (free): both shots joined with the original sound"
+  ],
+  "discarded": [
+    "pruna-replace-v1.mp4: replace mode with the food change invented a different close-up room, no zoom, no window",
+    "pruna-animate-v1.mp4: animate on the unstabilised shot started from the anchor's framing and zoomed further in, so the zoom from the building was lost"
+  ],
+  "logo": "Our FeedMe bag (product shots sent on 14 Oct 2026): the model's plain kraft bag recoloured to cream paper in the room's light (bag.py, shading and folds kept), with only the face printed on the front in perspective, in black: the black plate of engine/public/feedme/face.svg, original vector, never generated. No text on the bag, as on the real one. The model's cord handles stay, in cream; the real bag has flat handles",
+  "end_card": {
+    "frame_199": "ORDER NOW ON / feedmeplzthanks (Lilita One, white), where CRAFT bar&grill was",
+    "frames_210_219": "Download now and get a signup bonus (Onest 500), fading in where 'ДОСТАВКА' was",
+    "frame_230": "feedmeplzthanks.com (Onest 500), popping in where the phone number was"
+  },
+  "open_questions": [
+    "The signup bonus is asked for here, but the rulebook's Offer section is not settled (system/CONTENT-BRAIN.md, question 1)",
+    "The sound is the original creator's; when posting, use the platform's library sound and consider crediting the creator",
+    "The handles are the model's thin cords recoloured cream; the real bag has flat paper handles (hard to see at this size)"
+  ],
+  "cost_usd_estimate": 0.9,
+  "is_ai": true,
+  "human_review": "pending"
+}
