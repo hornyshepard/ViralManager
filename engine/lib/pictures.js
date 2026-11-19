@@ -27,6 +27,7 @@ import * as production from './production.js';
 import * as spend from './spend.js';
 import * as statics from './statics.js';
 import * as carousel from './carousel.js';
+import * as ledger from './ledger.js';
 import { brandingOf, wantsBrandLook } from './claude.js';
 import { colour, lookOf as kitLook } from './brandbook.js';
 import { brandCtx } from './brand-kit-store.js';
@@ -316,6 +317,9 @@ export async function start(productionId, requests, { userId = null } = {}) {
     }
     ids.push(id);
   }
+  // Recorded once every job is prepared: a batch that fails part-way marks its jobs failed and records nothing.
+  ids.forEach((id, i) => ledger.record({ userId }, { kind: 'change', action: 'repaint', subject: { type: 'picture_job', id }, dedupeKey: `picture_jobs:${id}`,
+    payload: { target: specs[i].key, mode: specs[i].change ? 'edit' : 'new', instruction: String(specs[i].change || specs[i].note || '').trim().slice(0, NOTE_MAX), usd: each, production: p.id } }));
   return { ids, done: Promise.all(ids.map(enqueue)) };
 }
 

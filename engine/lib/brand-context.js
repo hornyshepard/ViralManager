@@ -34,3 +34,6 @@ export function enterBrand(brand) {
   if (!Number.isInteger(id) || id <= 0) throw new NoBrand(`Not a brand: ${brand}`);
   store.enterWith(Object.freeze({ id, slug: brand?.slug ?? null, name: brand?.name ?? null }));
 }
+
+// Runs fn with no current brand (the tests use it to prove that brandless work fails loud, not wide).
+export const runWithoutBrand = (fn) => store.exit(fn);

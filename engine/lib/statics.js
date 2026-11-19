@@ -29,6 +29,7 @@ import { lint } from './copylint.js';
 import * as ads from './ads.js';
 import * as carousel from './carousel.js';
 import * as production from './production.js';
+import * as ledger from './ledger.js';
 import { recordOverride } from './overrides.js';
 import * as textcheck from './textcheck.js';
 import { colour, faceOf, fontsOf, nameOf, emWidth } from './brandbook.js';
@@ -155,6 +156,7 @@ export async function create({ setId = null, n = null, fromProduction = null, ti
     try { await takeStill(id, 'main', { from: still, at: 1 }); } catch (e) { log(id, 'still', e.message); }
   }
   pickDefaults(id);
+  if (d.ad) production.recordPick('static', id, { shown: json(ads.get(d.ad.set)?.data, {})?.ads || [], chosen: d.ad.n, what: a => a?.hook || a?.headline, userId, extra: { ad_set: d.ad.set } });
   return id;
 }
 
@@ -269,9 +271,15 @@ const handleOf = v => String(v ?? '').trim().replace(/^@+/, '').replace(/[^\w.]/
 const listOf = (v, keys) => [...new Set([v].flat().map(String).filter(k => keys.includes(k)))];
 
 // The whole form: words, comment, layouts, sizes, colour and ticks.
-export function save(id, body = {}) {
+// What the form can change, flat, for the ledger's before and after.
+const flat = (d, title) => ({ title, ...Object.fromEntries(Object.entries(d.words).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x, i) => [`words.${k}[${i}]`, x]) : [[`words.${k}`, v]]))),
+  'comment.handle': d.comment?.handle ?? '', 'comment.text': d.comment?.text ?? '', 'comment.real': Boolean(d.comment?.real),
+  layouts: [...(d.layouts || [])].join(','), sizes: [...(d.sizes || [])].join(','), mascot: Boolean(d.mascot), wordmark: Boolean(d.wordmark), face: Boolean(d.face),
+  no_ai_customer: Boolean(d.no_ai_customer), colour: d.colour ?? null, ...Object.fromEntries(Object.entries(d.pictures || {}).map(([k, x]) => [`pictures.${k}.ai`, Boolean(x?.ai)])) });
+export function save(id, body = {}, userId = null) {
   const p = own(id);
   const d = designOf(p);
+  const was = flat(d, p.title);
   const w = d.words;
   Object.assign(w, {
     headline: clean(body.headline ?? w.headline, MAX.headline), sub: line(body.sub ?? w.sub, MAX.sub), cta: line(body.cta ?? w.cta, MAX.cta),
@@ -292,8 +300,14 @@ export function save(id, body = {}) {
     for (const [slot, pic] of Object.entries(d.pictures)) if (pic && !pic.from && !pic.generated) pic.ai = body[`ai_${slot}`] === '1';
   }
   if (Object.hasOwn(COLOURS, body.colour)) d.colour = body.colour;
-  run('UPDATE productions SET design = ?, title = ? WHERE id = ? AND brand_id = ?', JSON.stringify(d), clean(body.title, MAX.title) || p.title, p.id, B());
+  const title = clean(body.title, MAX.title) || p.title;
+  run('UPDATE productions SET design = ?, title = ? WHERE id = ? AND brand_id = ?', JSON.stringify(d), title, p.id, B());
   edited(p.id);
+  try {   // the write is done: a ledger fault never reaches the caller
+    const now = flat(d, title);
+    const changes = Object.keys({ ...was, ...now }).filter(f => (was[f] ?? null) !== (now[f] ?? null)).map(f => ({ field: f, before: was[f] ?? null, after: now[f] ?? null }));
+    if (changes.length) ledger.record({ userId }, { kind: 'change', action: 'edit', subject: { type: 'static', id: p.id }, payload: { changes } });
+  } catch { /* see above */ }
 }
 
 // ---------------------------------------------------------------- checks
