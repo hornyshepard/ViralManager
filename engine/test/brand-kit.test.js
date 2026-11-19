@@ -4,9 +4,9 @@ import { validateGroup, requiredMissing, deepFreeze, SCHEMA, GROUPS } from '../l
 
 const market = { country: 'US', country_name: 'the United States', place: '', currency: 'USD', locale: 'en-US', language: 'en' };
 
-test('GROUPS lists the 15 stored groups', () => {
-  assert.equal(GROUPS.length, 15);
-  assert.ok(GROUPS.includes('look') && GROUPS.includes('book'));
+test('GROUPS lists the 16 stored groups', () => {
+  assert.equal(GROUPS.length, 16);
+  assert.ok(GROUPS.includes('look') && GROUPS.includes('book') && GROUPS.includes('files'));
   assert.deepEqual(Object.keys(SCHEMA), GROUPS);
 });
 
@@ -92,4 +92,31 @@ test('identity.pronounce entries need word and say', () => {
 test('empty look and book are valid', () => {
   assert.deepEqual(validateGroup('look', {}), { colours: [] });
   assert.deepEqual(validateGroup('book', {}), { chapters: [] });
+});
+
+test('links.target is https and holds {code} exactly once', () => {
+  for (const target of ['http://x/{code}', 'https://x/', 'https://x/{code}/{code}']) {
+    assert.throws(() => validateGroup('links', { target }), /kit:links: target /, target);
+  }
+  assert.equal(validateGroup('links', { target: 'https://x/?c={code}' }).target, 'https://x/?c={code}');
+  assert.equal(validateGroup('links', { target: '' }).target, '');
+});
+
+test('ads.advertisers ids are digits', () => {
+  assert.throws(() => validateGroup('ads', { advertisers: [{ id: 'abc', name: 'A' }] }), /kit:ads: advertisers\[0\]\.id is malformed/);
+  assert.deepEqual(validateGroup('ads', { advertisers: [{ id: '123456', name: 'A' }] }).advertisers, [{ id: '123456', name: 'A' }]);
+});
+
+test('goal.target checks its metric, value and days; empty means no goal', () => {
+  const t = { metric: 'downloads', label: 'L', room: 'R', unit: 'u', value: 10, from: '2026-01-01', until: '2026-01-31' };
+  assert.deepEqual(validateGroup('goal', { target: t }).target, t);
+  assert.throws(() => validateGroup('goal', { target: { ...t, metric: 'likes' } }), /target\.metric/);
+  assert.throws(() => validateGroup('goal', { target: { ...t, value: 0 } }), /target\.value/);
+  assert.throws(() => validateGroup('goal', { target: { ...t, from: '1 Jan' } }), /target\.from/);
+  assert.deepEqual(validateGroup('goal', {}).target, {});
+});
+
+test('a kit without native_share reads as 0.9', () => {
+  assert.equal(validateGroup('content', { territories: [] }, { drop: true }).native_share, 0.9);
+  assert.equal(validateGroup('content', { native_share: 0.5 }).native_share, 0.5);
 });

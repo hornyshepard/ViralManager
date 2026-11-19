@@ -53,15 +53,15 @@ test('brand 1 kit carries the identity', () => {
 test('import dry-run prints plan and writes nothing', () => {
   const f = tmpDb('dry.db');
   const r = importRun(f, { dryRun: true });
-  assert.equal(r.written.length, 15);
+  assert.equal(r.written.length, 16);
   assert.equal(kitRows(f).length, 0);
 });
 
 test('import apply then re-apply is idempotent', () => {
   const f = tmpDb('apply.db');
-  assert.equal(importRun(f, { dryRun: false }).written.length, 15);
+  assert.equal(importRun(f, { dryRun: false }).written.length, 16);
   const first = kitRows(f);
-  assert.equal(first.length, 15);
+  assert.equal(first.length, 16);
   importRun(f, { dryRun: false });
   assert.deepEqual(kitRows(f), first);
 });
@@ -72,9 +72,9 @@ test('rollback removes kit rows only', () => {
   c.prepare(`INSERT INTO brand_settings (brand_id, key, value) VALUES (1, 'link', 'x')`).run();
   c.close();
   importRun(f, { dryRun: false });
-  assert.equal(importRun(f, { rollback: true, dryRun: true }).removed, 15);
-  assert.equal(kitRows(f).length, 15, 'a dry-run rollback removes nothing');
-  assert.equal(importRun(f, { rollback: true, dryRun: false }).removed, 15);
+  assert.equal(importRun(f, { rollback: true, dryRun: true }).removed, 16);
+  assert.equal(kitRows(f).length, 16, 'a dry-run rollback removes nothing');
+  assert.equal(importRun(f, { rollback: true, dryRun: false }).removed, 16);
   assert.equal(kitRows(f).length, 0);
   const d = new DatabaseSync(f);
   assert.equal(d.prepare(`SELECT value FROM brand_settings WHERE key = 'link'`).get().value, 'x');
@@ -98,7 +98,7 @@ test('startup import is insert-missing', () => {
   const c = new DatabaseSync(f);
   try {
     migrateBrands(c, { quiet: true });
-    assert.equal(c.prepare(`SELECT COUNT(*) AS n FROM brand_settings WHERE key LIKE 'kit:%'`).get().n, 15);
+    assert.equal(c.prepare(`SELECT COUNT(*) AS n FROM brand_settings WHERE key LIKE 'kit:%'`).get().n, 16);
     c.prepare(`UPDATE brand_settings SET value = ? WHERE brand_id = 1 AND key = 'kit:goal'`).run(JSON.stringify({ primary: 'changed by hand', kpis: [] }));
     c.prepare(`DELETE FROM brand_settings WHERE brand_id = 1 AND key = 'kit:people'`).run();
     migrateBrands(c, { quiet: true });

@@ -90,8 +90,10 @@ export const BRAND1_KIT = {
   goal: {
     primary: 'downloads',                // brief
     kpis: ['downloads', 'vouchers used', 'drop reservations'],   // prompts/campaign.js:26 KPIS
+    // downloads.js:16 GOAL (value, from, until), next.js:286 GOALS.downloads (label, unit), campaigns.js:359 (room: "<name> app downloads")
+    target: { metric: 'downloads', label: 'FeedMe downloads', room: 'FeedMe app downloads', unit: 'downloads', value: 1500, from: '2026-10-01', until: '2026-10-31' },
   },
-  capabilities: { vouchers: true, tracked_links: true, downloads: true, drops: true, app_store: true },   // brief
+  capabilities: { vouchers: true, tracked_links: true, downloads: true, drops: true, app_store: true, analytics: true },   // brief
   people: {
     approvers: ['Dumitru', 'Alina'],     // prompts/shared.js:8 ("When Dumitru or Alina ask")
     team_size: 2,                        // prompts/campaign.js:89 ("a team of two")
@@ -99,12 +101,33 @@ export const BRAND1_KIT = {
   links: {
     utm_param: 'utm',                    // prompts/campaign.js:139 ("the drop page counts reservations by its ?utm= code"), drops.js:4
     // site and drop_page: no stored address today (links.js:29 TARGETS holds only the tracked-link pattern), so left empty.
+    target: 'https://feedmeplzthanks.com/link?pt=128879087&ct={code}',   // links.js:29 TARGETS[1]
   },
   store: {
     // app_store_url, ct_code: not a literal today (store-page.js:36 builds the URL from APP_ID; the ct code is per account,
     // campaign.js:139), so left empty.
+    app_id: '6778014184',                // store-page.js:17 APP_ID (the code default)
+    country: 'nl',                       // store-page.js:18 COUNTRY (the code default)
+    lang: 'en-GB',                       // store-page.js:36 pageUrl (?l=en-GB)
   },
-  ads: { formats: ['9:16', '4:5', '1:1'] },   // prompts/shared.js:52-56 AD_FORMATS ratios (ads.js:89)
+  ads: {
+    formats: ['9:16', '4:5', '1:1'],     // prompts/shared.js:52-56 AD_FORMATS ratios (ads.js:89)
+    advertisers: [   // tiktok-ads.js:36 ACCOUNT.advertisers, in order
+      { id: '7648912074717872129', name: 'Feedme0608' },
+      { id: '7677533817220186113', name: 'MIH AI BV' },
+    ],
+    bc: '7677533796392271888',           // tiktok-ads.js:37 ACCOUNT.bc (the code default)
+    app: '7690876184833474612',          // tiktok-ads.js:38 ACCOUNT.app (the code default)
+    geo_ids: ['2750405'],                // tiktok-ads.js:39 ACCOUNT.netherlands
+    identities: [   // tiktok-ads.js:41-42 ACCOUNT.identities, in order
+      { handle: 'feedmeplzthanks', id: '7b83c261-b4fb-53db-bb27-2fa0de22898f' },
+      { handle: 'plsfeedmefirst', id: 'b1f11ba8-7345-57cf-b319-ae0e4ab81a8f' },
+      { handle: 'weareextremelyhongry', id: '8400189e-8dfc-5711-a885-886261832515' },
+    ],
+    min_daily: 20,                       // tiktok-ads.js:29 MIN_DAILY
+    daily: 25, days: 7, cap: 400,        // tiktok-ads.js:45 DEFAULTS (the code defaults)
+    landing: 'tracked link: feedmeplzthanks.com/link?pt=…&ct=…',   // tiktok-ads.js:75 OBJECTIVES.traffic landing_page_url slot
+  },
   look: {
     colours: [   // brandbook.js:17-20 COLOURS, in order. role: the book's p. 8-9 grouping; note: brandbook.js:84 kitText; look: pictures.js:101-102
       { name: "cream", hex: "#FCF1D4", role: "ground", note: "the ground", look: "warm cream" },
@@ -130,6 +153,7 @@ export const BRAND1_KIT = {
       alt: 'The Feed Me face',            // routes/brand.js:569
       noun: 'face', shows: 'one open eye, one wink, a smile and a pink tongue', accent_name: 'tongue',   // brandbook.js kitText, the face line
     },
+    uploaded: false,                     // brief: the logo and fonts stay in engine/public/feedme/ and public/fonts
   },
   book: {
     source: "FeedMe brand book (feedmeplzthanks.com/kitchen/pantry/print.html, printed 5 Oct 2026)",   // brandbook.js:16 SOURCE
@@ -152,6 +176,7 @@ export const BRAND1_KIT = {
     colour_rule: 'A colour does not stand for a cuisine or a craving.',   // routes/brand.js book page, Colours card
     type_samples: { display: 'Big appetite.', reading: 'Small talk.' },   // routes/brand.js book page, Typefaces card
   },
+  files: { characters: 'characters' },   // characters.js:24 dir() (system/characters)
   characters: [   // public/r16/spaces/core.js:177 (the Characters card): name, look and portrait; the role is the brand's own wording
     { name: 'Fred May', role: '', look: 'The PS2 look', tag: 'PS2 look', image: 'fred-may.jpg' },
     { name: 'Frank Mey', role: '', look: 'The realistic look', tag: 'real look', image: 'frank-mey.jpg' },
