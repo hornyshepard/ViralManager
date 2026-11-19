@@ -5,7 +5,8 @@ import { one, all, run, today } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, ATLAS_TABS } from '../lib/html.js';
 import { verifyLogin, sharedPasswordOn, setSession, requireUser, openSession, logout, revokeAllSessions, getPending, setPending, clearPending,
-  signedOut, accessUser, normEmail, okEmail, issueCode, checkCode, RESEND_MS, sessionCookie } from '../lib/auth.js';
+  signedOut, accessUser, normEmail, okEmail, issueCode, checkCode, RESEND_MS, sessionCookie, issueJoinCode, checkJoinCode, liveUserByEmail, WRONG_CODE } from '../lib/auth.js';
+import { openInvitation, invitationById, acceptInvitation, nameProblem, NAME_MAX } from '../lib/invitations.js';
 import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as accounts from '../lib/tiktok-accounts.js';
@@ -49,27 +50,34 @@ const signinStep = async (req, out) => {
   const pending = getPending(req);
   const viaAccess = signedOut(req) ? await accessUser(req) : null;
   return html`
+    <header class="si-head">
     ${out ? html`<p class="si-note" role="status">${out === 'all' ? 'You signed out on every device. Your work stays where it was.' : 'You signed out. Your work stays where it was.'}</p>` : ''}
-    <span class="si-eyebrow">vetto</span><h1>Sign in</h1><p class="si-line">We email you a one-time code. No password to remember.</p>
+    <h1>Sign in</h1><p class="si-line">We email you a one-time code. No password to remember.</p></header>
+    <div class="si-body">
     ${flash(req)}
     ${viaAccess ? html`<form method="post" action="/login/access" class="si-form"><input type="hidden" name="next" value="${safeNext(req.query.next)}">
       <button class="si-full">Continue as ${viaAccess.email}</button></form><p class="si-or">or use another email</p>` : ''}
     <form method="post" action="/login/code" class="si-form" data-si="signin">
-      <label>Email <input type="email" name="email" value="${pending.email || ''}" placeholder="name@company.com" autocomplete="email" autocapitalize="off" spellcheck="false" required autofocus></label>
+      <label><span class="si-lab">Email</span> <input type="email" name="email" value="${pending.email || ''}" placeholder="name@company.com" autocomplete="email" autocapitalize="off" spellcheck="false" required autofocus></label>
       <input type="hidden" name="next" value="${safeNext(req.query.next || pending.next)}">
       <button class="primary si-full">Email me a code</button>
     </form>
     <p class="si-foot"><b>New to Vetto?</b> Vetto is by invitation. Open the link in your invitation email, or ask someone on your brand's team to invite you.</p>
-    <p class="si-other"><a href="/login?step=other${req.query.next ? `&next=${encodeURIComponent(safeNext(req.query.next))}` : ''}">Other ways to sign in</a></p>`;
+    <p class="si-other"><a href="/login?step=other${req.query.next ? `&next=${encodeURIComponent(safeNext(req.query.next))}` : ''}">Other ways to sign in</a></p></div>`;
 };
 
 const codeStep = (req, pending) => {
   const wait = Math.max(0, Math.ceil((RESEND_MS - (Date.now() - Number(pending.sentAt || 0))) / 1000));
+  const join = Boolean(pending.join);
   return html`
-    <a class="si-back" href="/login?step=signin">${icon('chev')}<span>Use a different email</span></a>
+    <header class="si-head">
+    ${join ? html`<a class="si-back" href="${safeNext(pending.back)}">${icon('chev')}<span>Back to the invitation</span></a>`
+    : html`<a class="si-back" href="/login?step=signin">${icon('chev')}<span>Use a different email</span></a>`}
     <span class="si-eyebrow">Step 2 of 2</span><h1>Check your email</h1>
-    <p class="si-line">If <b>${pending.email}</b> has access to Vetto, a 6-digit code is on its way. It works for 10 minutes.</p>
-    ${pending.dev ? html`<p class="si-note si-dev" role="status">No email is set up on this copy, so the code is here: <b>${pending.dev}</b></p>` : ''}
+    ${join ? html`<p class="si-line">A 6-digit code is on its way to <b>${pending.email}</b>. It works for 10 minutes.</p>`
+    : html`<p class="si-line">If <b>${pending.email}</b> has access to Vetto, a 6-digit code is on its way. It works for 10 minutes.</p>`}
+    ${pending.dev ? html`<p class="si-note si-dev" role="status">No email is set up on this copy, so the code is here: <b>${pending.dev}</b></p>` : ''}</header>
+    <div class="si-body">
     ${flash(req)}
     <form method="post" action="/login/verify" class="si-form" data-si="code">
       <div class="si-field"><span class="si-label" id="si-cl">Code</span>
@@ -78,7 +86,7 @@ const codeStep = (req, pending) => {
       <button class="primary si-full">Sign in</button>
     </form>
     <form method="post" action="/login/resend" class="si-resend"><button class="link" data-wait="${wait}"${wait ? raw(' disabled') : ''}>Send a new code</button><small class="si-hint" aria-live="polite">${wait ? `in 0:${String(wait).padStart(2, '0')}` : ''}</small></form>
-    <p class="si-foot">No email after a minute? Look in spam. If this email has no Vetto account yet, you need an invitation first.</p>`;
+    <p class="si-foot">${join ? 'No email after a minute? Look in spam, or send a new code.' : 'No email after a minute? Look in spam. If this email has no Vetto account yet, you need an invitation first.'}</p></div>`;
 };
 
 // The fallback until stage S8: a typed name (never a list of names) and a password.
@@ -86,21 +94,23 @@ const otherStep = req => {
   const shared = sharedPasswordOn();
   const noPass = !shared && !one('SELECT id FROM users WHERE password_hash IS NOT NULL LIMIT 1');
   return html`
+    <header class="si-head">
     <a class="si-back" href="/login?step=signin">${icon('chev')}<span>Sign in with your email</span></a>
     <span class="si-eyebrow">Other ways</span><h1>Sign in with a password</h1>
-    <p class="si-line">Your name and your own password${shared ? ', or the team\'s shared password until you have one' : ''}. This goes away once everyone signs in by email.</p>
+    <p class="si-line">Your name and your own password${shared ? ', or the team\'s shared password until you have one' : ''}. This goes away once everyone signs in by email.</p></header>
+    <div class="si-body">
     ${noPass ? html`<div class="flash bad">Nobody can log in with a password yet. Set <code>APP_PASSWORD</code> and restart the app, or set a password on this machine with <code>npm run password -- Dumitru</code>.</div>` : ''}
     ${flash(req)}
     <form method="post" action="/login" class="si-form">
-      <label>Your name <input type="text" name="name" autocomplete="username" autocapitalize="words" spellcheck="false" required></label>
-      <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+      <label><span class="si-lab">Your name</span> <input type="text" name="name" autocomplete="username" autocapitalize="words" spellcheck="false" required></label>
+      <label><span class="si-lab">Password</span> <input type="password" name="password" autocomplete="current-password" required></label>
       <input type="hidden" name="next" value="${safeNext(req.query.next)}">
       <button class="primary si-full">Sign in</button>
-    </form>`;
+    </form></div>`;
 };
 
 core.get('/login', async (req, res) => {
-  if (req.user) return res.redirect(safeNext(req.query.next));
+  if (req.user && !getPending(req).join) return res.redirect(safeNext(req.query.next));   // a join code step shows even when signed in
   const step = String(req.query.step || '');
   const pending = getPending(req);
   const body = step === 'other' ? otherStep(req)
@@ -127,6 +137,13 @@ const codeLimits = [
 
 async function sendCode(req, res) {
   const email = emailOf(req);
+  const pending = getPending(req);
+  // "Send a new code" during a join: a new join code, while the invitation is still open
+  if (req.path === '/login/resend' && pending.join) {
+    const inv = invitationById(pending.join);
+    if (!inv) { clearPending(res); return res.redirect(`/login?step=signin&err=${encodeURIComponent(GONE)}`); }
+    return mailJoinCode(req, res, inv, pending);
+  }
   const code = issueCode(email, { ip: req.ip });
   let dev = null;
   if (code) {
@@ -149,6 +166,13 @@ core.post('/login/verify', limit({ name: 'code-check', max: 30, windowMs: 15 * 6
   const pending = getPending(req);
   if (!pending.email) return res.redirect(`/login?step=signin&err=${encodeURIComponent('Ask for a code first.')}`);
   const typed = [].concat(req.body?.d ?? req.body?.code ?? []).join('');
+  if (pending.join) {
+    if (!checkJoinCode(pending.email, typed, pending.join)) return res.redirect(`/login?step=code&err=${encodeURIComponent(WRONG_CODE)}`);
+    const joined = acceptInvitation(pending.join, { name: pending.name });
+    if (!joined) { clearPending(res); return res.redirect(`/login?step=signin&err=${encodeURIComponent(GONE)}`); }
+    signedIn(req, res, joined.user, 'code');
+    return res.redirect(`/b/${joined.brandSlug}${HOME}`);
+  }
   const r = checkCode(pending.email, typed);
   if (r.error) return res.redirect(`/login?step=code&err=${encodeURIComponent(r.error)}`);
   signedIn(req, res, r.user, 'code');
@@ -184,22 +208,96 @@ core.post('/logout', (req, res) => { logout(req, res); res.redirect('/login?out=
 // Every session of this person ends: other browsers, phones, the iPad (the account menu, "Log out everywhere").
 core.post('/logout/everywhere', requireUser, (req, res) => { revokeAllSessions(req.user.id); logout(req, res); res.redirect('/login?out=all'); });
 
+// ---------------------------------------------------------------- joining by invitation (stage S6)
+// /join/<token>: the link of an invitation email (lib/invitations.js). The page names the brand, who invited and the
+// email; a person new to Vetto types their name. "Email me a code" sends a join code to that email only, and the code
+// step is the sign-in's own (pending.join). The right code makes the account (or uses the email's own), adds the brand
+// and signs in. Any link that does not work (unknown, used, replaced, out of date) gets the same page.
+const GONE = 'That invitation no longer works. Ask the person who invited you for a new link.';
+const ROLE_WORDS = { owner: 'an owner', editor: 'an editor', viewer: 'a viewer' };
+const joinLimits = [
+  limit({ name: 'join-wait', max: 1, windowMs: RESEND_MS, key: req => String(req.params.token).slice(0, 64), onLimit: (req, res, s) => res.redirect(`/join/${encodeURIComponent(req.params.token)}?err=${encodeURIComponent(`A new code can be sent in ${s} s.`)}`) }),
+  limit({ name: 'join-ip', max: 10, windowMs: 60 * 60 * 1000, onLimit: (req, res, s) => res.redirect(`/join/${encodeURIComponent(req.params.token)}?err=${encodeURIComponent(`Too many codes from this network. Try again in ${minutes(s)}.`)}`) }),
+];
+
+const goneStep = req => html`
+  <header class="si-head"><span class="si-eyebrow">Invitation</span><h1>This link does not work</h1>
+  <p class="si-line">It may be used already, out of date, or replaced by a newer one. Ask the person who invited you for a new link.</p></header>
+  <div class="si-body">${flash(req)}
+  <p class="si-other"><a href="/login">Already in Vetto? Sign in</a></p></div>`;
+
+const joinStep = (req, inv, token) => {
+  const known = Boolean(liveUserByEmail(inv.email));
+  return html`
+    <header class="si-head"><span class="si-eyebrow">Invitation</span><h1>Join ${inv.brand_name}</h1>
+    <p class="si-line">${inv.invited_by_name || 'Someone on the team'} invited <b>${inv.email}</b> to work on ${inv.brand_name} in Vetto, as ${ROLE_WORDS[inv.role] || 'a member'}.</p></header>
+    <div class="si-body">
+    ${flash(req)}
+    <form method="post" action="/join/${token}" class="si-form" data-si="join">
+      ${known ? '' : html`<label><span class="si-lab">Your name</span> <input type="text" name="name" placeholder="Your name" maxlength="${NAME_MAX}" autocomplete="name" autocapitalize="words" required autofocus></label>`}
+      <button class="primary si-full">${known ? `Join ${inv.brand_name}` : 'Email me a code'}</button>
+    </form>
+    <p class="si-foot">${known ? html`<b>${inv.email}</b> already has a Vetto account: we email it a code, and ${inv.brand_name} joins your brands.` : html`We email a code to <b>${inv.email}</b>. Only that inbox can use this invitation.`}</p>
+    <p class="si-other"><a href="/login">Already in Vetto? Sign in</a></p></div>`;
+};
+
+async function mailJoinCode(req, res, inv, pending) {
+  const code = issueJoinCode(inv.email, inv.id, { ip: req.ip });
+  let dev = null;
+  if (mailConfigured()) {
+    const r = await sendMail({ to: inv.email, ...codeEmail(code) });
+    if (!r.sent) console.error(`[join] the code email did not go out: ${r.reason}`);
+  } else {
+    console.log(`[join] no EMAIL_API_KEY: the code for ${inv.email} is ${code}`);
+    if (localCopy(req)) dev = code;
+  }
+  setPending(res, { email: inv.email, join: inv.id, name: pending.name || '', back: pending.back, next: HOME, sentAt: Date.now(), ...(dev ? { dev } : {}) });
+  res.redirect('/login?step=code');
+}
+
+core.get('/join/:token', (req, res) => {
+  const inv = openInvitation(req.params.token);
+  res.send(page(req, inv ? `Join ${inv.brand_name}` : 'Invitation', inv ? joinStep(req, inv, req.params.token) : goneStep(req), { auth: true }));
+});
+
+// The link and the name are checked first, so a dead link or an empty name never uses up the wait between two codes.
+function joinable(req, res, next) {
+  const token = req.params.token;
+  const inv = openInvitation(token);
+  if (!inv) return res.redirect(`/join/${encodeURIComponent(token)}`);
+  const known = Boolean(liveUserByEmail(inv.email));
+  const name = known ? '' : String(req.body?.name ?? '').trim();
+  const problem = known ? null : nameProblem(name);
+  if (problem) return res.redirect(`/join/${encodeURIComponent(token)}?err=${encodeURIComponent(problem)}`);
+  req.join = { inv, name, back: `/join/${token}` };
+  next();
+}
+
+core.post('/join/:token', joinable, ...joinLimits, async (req, res) => {
+  const { inv, name, back } = req.join;
+  await mailJoinCode(req, res, inv, { name, back });
+});
+
 // ---------------------------------------------------------------- legal pages (needed for the TikTok developer app)
-core.get('/legal/privacy', (req, res) => res.send(page(req, 'Privacy policy', html`<section class="card narrow prose">
+core.get(['/legal/privacy', '/legal/privacy.html'], (req, res) => res.send(page(req, 'Privacy policy', html`<section class="card narrow prose">
   <h1>Privacy policy</h1>
   <p>Vetto is an internal work tool for the teams that use it. It is not a public product.</p>
   <p>When you connect a TikTok account, the app stores the account identifier (open_id), the display name, the access tokens
   and the public statistics of your videos (views, likes, comments, shares). It uses them only to show test results
-  and to send videos to your TikTok drafts when you ask it to.</p>
+  and to send videos and photo posts to your TikTok drafts inbox when you ask it to.</p>
+  <p>For a photo post, TikTok reaches the images through a private link. The link carries a secret and stops working
+  2 hours after the send. The images are not listed anywhere public. TikTok tokens are encrypted at rest. Nothing is
+  posted until a person finishes the post in the TikTok app.</p>
   <p>Members of the test panel give explicit consent; we store only their first name, email and votes. Reservation pages store
   the email and the chosen size, only to measure interest in a product.</p>
   <p>Disconnecting the TikTok account deletes the tokens. To delete any other data, write to the Vetto team.</p>
 </section>`, { bare: true })));
 
-core.get('/legal/terms', (req, res) => res.send(page(req, 'Terms of service', html`<section class="card narrow prose">
+core.get(['/legal/terms', '/legal/terms.html'], (req, res) => res.send(page(req, 'Terms of service', html`<section class="card narrow prose">
   <h1>Terms of service</h1>
   <p>Vetto is an internal tool for testing content ideas. Access is limited to team members and the invited panel.
-  The app never publishes anything publicly without an explicit action by a team member inside the TikTok app.</p>
+  The app never publishes anything publicly without an explicit action by a team member inside the TikTok app.
+  A video or photo post sent from Vetto lands in the TikTok drafts inbox, and it goes live only when a person posts it in the TikTok app.</p>
 </section>`, { bare: true })));
 
 const usd = x => `$${Number(x || 0).toFixed(2)}`;
@@ -215,8 +313,9 @@ const dayOf = ms => (ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numer
 const dateLine = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const EVENING = 21;   // the numbers are typed at 21:00 (PLAN-CONTURI; review of B, #11: one evening time)
 
+// No card for a brand with no goal (goalOf null), nor after its last day.
 function goalCard(g) {
-  if (g.over) return '';
+  if (!g || g.over) return '';
   const pct = x => `${Math.max(0, Math.min(100, Math.round(x * 1000) / 10))}%`;
   const from = new Date(`${g.from}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   return html`<section class="card fb-goal" aria-labelledby="h-goal">

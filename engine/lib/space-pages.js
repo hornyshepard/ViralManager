@@ -3,15 +3,15 @@
 // Every page, by its route. A route not listed takes the space of the longest listed route it starts with
 // (/productions/:id/file/:n is a file of /productions/:id). Hub also holds the public pages and the machine's own paths.
 export const PAGES = {
-  hub: ['/', '/hub', '/now', '/r16/data.json', '/r16/layout/:space', '/login', '/account', '/help', '/admin/users', '/admin/doctor', '/admin/spaces.json', '/design', '/legal/privacy',
-    '/legal/terms', '/radar/shortcut', '/welcome', '/d/:slug', '/p/:token', '/health', '/search.json', '/status.json', '/files/:name', '/static',
+  hub: ['/', '/hub', '/now', '/r16/data.json', '/r16/layout/:space', '/login', '/join/:token', '/account', '/help', '/admin/users', '/admin/doctor', '/admin/spaces.json', '/design', '/legal/privacy', '/legal/privacy.html',
+    '/legal/terms', '/legal/terms.html', '/radar/shortcut', '/welcome', '/d/:slug', '/p/:token', '/health', '/search.json', '/status.json', '/files/:name', '/static',
     '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback', '/today/pick', '/today/build',
     '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback', '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/onboarding/account', '/onboarding/brand', '/onboarding/tour.json', '/onboarding/tour'],
   core: ['/core', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
   lens: ['/lens', '/radar', '/radar/:id', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
     '/radar/brands/compare/:id', '/library', '/radar/download'],
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
-    '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks', '/studio/judge'], // /posting: the old address of /to-post
+    '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks', '/studio/judge', '/publications/:id'], // /posting: the old address of /to-post
   signal: ['/signal', '/to-post/posted', '/to-post/tonight', '/downloads', '/learnings', '/sprints', '/sprints/new', '/sprints/:id',
     '/sprints/:id/lab', '/variants/:id', '/gates', '/gates/panel', '/skill-tests/:id', '/skill-tests/:id/vote', '/paid', '/links', '/signal/diagnosis', '/tiktok/target.json', '/tiktok'],
   stage: ['/stage', '/campaigns', '/campaigns/new', '/campaigns/:id', '/drops', '/drops/new', '/units/:id/ad-plan', '/stage/store', '/stage/tests', '/stage/spend'],
@@ -39,8 +39,8 @@ export const PAGE_TYPES = {
 };
 export const TYPES = {
   // Hub, settings and public
-  '/': 'A', '/now': 'B', '/hub': 'J', '/login': 'J', '/account': 'I', '/help': 'H', '/admin/users': 'I', '/admin/doctor': 'I', '/design': 'H',
-  '/legal/privacy': 'K', '/legal/terms': 'K', '/radar/shortcut': 'H', '/welcome': 'K', '/d/:slug': 'K', '/p/:token': 'K',
+  '/': 'A', '/now': 'B', '/hub': 'J', '/login': 'J', '/join/:token': 'J', '/account': 'I', '/help': 'H', '/admin/users': 'I', '/admin/doctor': 'I', '/design': 'H',
+  '/legal/privacy': 'K', '/legal/terms': 'K', '/legal/privacy.html': 'K', '/legal/terms.html': 'K', '/radar/shortcut': 'H', '/welcome': 'K', '/d/:slug': 'K', '/p/:token': 'K',
   '/onboarding/account': 'J', '/onboarding/brand': 'J',
   // Core
   '/core': 'A', '/brand': 'H', '/brand/book': 'H', '/brand/method/:id': 'H', '/method': 'H', '/method/:kind/:id': 'H',
@@ -65,7 +65,8 @@ export const TYPES = {
 // Paths that draw no page for a person (files, JSON, the TikTok handshake): outside the design.
 export const MACHINE = ['/admin/spaces.json', '/health', '/search.json', '/status.json', '/files/:name', '/static', '/swap-tmp/:name', '/go/:code',
   '/auth/tiktok/start', '/auth/tiktok/callback', '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback',
-  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/today/pick', '/today/build', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/onboarding/tour.json', '/onboarding/tour'];
+  '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/tiktok/target.json', '/today/pick', '/today/build', '/brand/end-clip', '/r16/data.json', '/r16/layout/:space', '/onboarding/tour.json', '/onboarding/tour',
+  '/publications/:id'];
 // The page types that show the Customize button (§3: dashboards, tabs, collections, boards, details).
 export const CUSTOMIZABLE = new Set(['A', 'B', 'C', 'D', 'E']);
 

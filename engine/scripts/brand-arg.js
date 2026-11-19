@@ -18,3 +18,14 @@ export async function brandArg(argv = process.argv) {
   console.error(slug ? `No live brand "${slug}".` : 'Say which brand with --brand <slug> (FeedMe is feedme).');
   process.exit(1);
 }
+
+// The brand's own accounts for a one-off script: --accounts <file.json>, { "accounts": [...], "names": {handle: name} }.
+// Missing or unreadable: an exit with the reason.
+export async function accountsArg(argv = process.argv) {
+  const i = argv.indexOf('--accounts');
+  const file = i > 0 ? argv[i + 1] : null;
+  if (!file) { console.error('Say where the brand\'s accounts are with --accounts <file.json>.'); process.exit(1); }
+  const fs = await import('node:fs');
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch (e) { console.error(`--accounts ${file}: ${e.message}`); process.exit(1); }
+}

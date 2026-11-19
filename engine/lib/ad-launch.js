@@ -12,7 +12,7 @@
 // it (system/CLOUDFLARE.md, Secrets): only production spends.
 import { db, one, all, run, json } from './db.js';
 import { B } from './brand-context.js';
-import { API, ACCOUNT, build, requestIdOf } from './tiktok-ads.js';
+import { API, accountOf, NO_ADVERTISER, build, requestIdOf } from './tiktok-ads.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS ad_launches (
   id INTEGER PRIMARY KEY, radar_item_id INTEGER NOT NULL, set_id INTEGER, plan_key TEXT NOT NULL, advertiser_id TEXT NOT NULL,
@@ -72,9 +72,11 @@ const keptPortfolio = (advertiser, buttons) => all(`SELECT portfolio_id, buttons
 
 // CREATE everything paused. `opts` are build's (advertiserId, daily, days); `userId` is the admin who clicked.
 export async function create(u, set, opts, userId) {
+  const acct = accountOf();
+  if (!Object.keys(acct.advertisers).length) throw new Error(NO_ADVERTISER);
   if (!enabled()) throw new Error('TikTok Ads is not connected: ENGINE_TIKTOK_ADS_TOKEN is not set.');
   const plan = build(u, set, opts);
-  if (!ACCOUNT.advertisers[plan.requests[0].query.advertiser_id]) throw new Error('Choose the ad account first.');
+  if (!acct.advertisers[plan.requests[0].query.advertiser_id]) throw new Error('Choose the ad account first.');
   if (plan.blockers.length) throw new Error(`The plan is blocked: ${plan.blockers.join(' ')}`);
   if (plan.identity === 'AUTH_CODE') throw new Error('Post codes are not sent from Vetto yet: use the accounts linked in the Business Center.');
   const advertiser = plan.requests[0].query.advertiser_id;

@@ -6,7 +6,7 @@ import { one, all, run, token, addColumn } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import * as book from '../lib/brandbook.js';
 import { brandCtx, getBrandContext } from '../lib/brand-kit-store.js';
-import { html, page, flash, options, logoUrl, pageHead, tabs, STAGE_TABS, notFound, copyField } from '../lib/html.js';
+import { html, page, flash, options, logoUrl, pageHead, tabs, stageTabs, notFound, copyField } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { upload } from './sprints.js';
 import { limit } from '../lib/ratelimit.js';
@@ -26,7 +26,7 @@ drops.get('/drops', requireUser, (req, res) => {
   res.send(page(req, 'Drops', html`
     ${flash(req)}
     ${pageHead({ title: 'Drops', lead: 'Reservation pages for merch with the winning lines. No money is taken; the reservations show whether printing is worth it.' })}
-    ${tabs(STAGE_TABS, req.path)}
+    ${tabs(stageTabs(), req.path)}
     ${list.map(d => {
       const byUtm = all(`SELECT COALESCE(utm, 'direct') AS utm, COUNT(*) n FROM reservations WHERE drop_id = ? AND brand_id = ? GROUP BY utm`, d.id, B());
       return html`<section class="card"><div class="card-head"><h2>${d.product}: "${d.headline}"</h2><span class="pill ${d.status === 'live' ? 'warn' : 'muted'}">${d.status}</span></div>

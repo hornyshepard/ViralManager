@@ -20,31 +20,31 @@ import * as connections from './connections.js';
 import * as paid from './paid.js';
 import { canonicalObjective } from './paid-metrics.js';
 import { markBoosted } from './tiktok-store.js';
+import { brandCtx } from './brand-kit-store.js';
 
 export const API = 'https://business-api.tiktok.com/open_api/v1.3';
 export const NOT_ENABLED = 'Not enabled: needs the server and an approved TikTok Ads app';
 export const SOURCE = 'tiktok_ads';
-// The lowest daily budget per ad group. FeedMe's ad groups ran at exactly 20 EUR a day in Oct 2026; TikTok's table of
-// minimums per currency was not read, so the plan keeps a check on it.
-export const MIN_DAILY = 20;
-const envNum = (k, d) => (Number(process.env[k]) > 0 ? Number(process.env[k]) : d);
-const envId = (k, d = null) => (/^\d+$/.test(process.env[k] || '') ? process.env[k] : d);
-// FeedMe's ad setup as the TikTok Ads MCP read it on 1 Nov 2026. These are ids, not secrets. Which ad account to use is
-// still open (Feedme0608 has the history, MIH AI BV the app with the TikTok SDK), so the advertiser stays a slot
-// until ENGINE_TIKTOK_ADS_ADVERTISER names one.
-export const ACCOUNT = {
-  advertisers: { '7648912074717872129': 'Feedme0608', '7677533817220186113': 'MIH AI BV' },
-  bc: envId('ENGINE_TIKTOK_ADS_BC', '7677533796392271888'),
-  app: envId('ENGINE_TIKTOK_ADS_APP', '7690876184833474612'),
-  netherlands: '2750405',
-  // The TikTok accounts linked through the Business Center (identity type BC_AUTH_TT), by @handle.
-  identities: { feedmeplzthanks: '7b83c261-b4fb-53db-bb27-2fa0de22898f', plsfeedmefirst: 'b1f11ba8-7345-57cf-b319-ae0e4ab81a8f',
-    weareextremelyhongry: '8400189e-8dfc-5711-a885-886261832515' },
-};
-export const DEFAULTS = {
-  daily: envNum('ENGINE_TIKTOK_ADS_DAILY', 25), days: envNum('ENGINE_TIKTOK_ADS_DAYS', 7), cap: envNum('ENGINE_TIKTOK_ADS_CAP', 400),
-  currency: 'EUR', identity: process.env.ENGINE_TIKTOK_ADS_IDENTITY || 'BC_AUTH_TT', advertiserId: envId('ENGINE_TIKTOK_ADS_ADVERTISER'),
-};
+// The brand's ad setup comes from its kit (ads.*): the ad accounts, the Business Center, the app, the locations, the
+// TikTok accounts linked through the Business Center (identity type BC_AUTH_TT, by @handle), the budgets and the traffic
+// landing. These are ids, not secrets. Which ad account a plan uses is chosen per plan, so the advertiser stays a slot
+// until someone picks one. Nothing here falls back to another brand's values.
+export const accountOf = (ctx = brandCtx()) => ({
+  advertisers: Object.fromEntries((ctx.ads.advertisers || []).map(a => [a.id, a.name])),
+  bc: ctx.ads.bc || '',
+  app: ctx.ads.app || '',
+  geo_ids: [...(ctx.ads.geo_ids || [])],
+  identities: Object.fromEntries((ctx.ads.identities || []).map(x => [x.handle, x.id])),
+});
+// The lowest daily budget per ad group, in the brand's currency. TikTok's table of minimums per currency was not read,
+// so the plan keeps a check on it.
+export const minDaily = (ctx = brandCtx()) => Number(ctx.ads.min_daily) || 0;
+export const defaultsOf = (ctx = brandCtx()) => ({
+  daily: ctx.ads.daily, days: ctx.ads.days, cap: ctx.ads.cap, currency: ctx.market.currency,
+  identity: process.env.ENGINE_TIKTOK_ADS_IDENTITY || 'BC_AUTH_TT', advertiserId: null,
+});
+// The sentence an ad launch refuses with when the kit names no ad account.
+export const NO_ADVERTISER = 'Add an advertiser in the brand kit (ads.advertisers).';
 export const IDENTITIES = ['AUTH_CODE', 'TT_USER', 'BC_AUTH_TT'];
 // The plan (build) only describes requests, so with no brand it is never enabled. With a brand: the report pull has an ads
 // connection to read (a demo one needs no token).
@@ -58,23 +58,23 @@ const slot = name => `{{${name}}}`;
 const call = (method, path, payload, extra = {}) => ({ method, path, url: API + path, [method === 'GET' ? 'query' : 'body']: payload, ...extra });
 
 // The ad set's objective, as Smart+ names it. Smart+ has no TRAFFIC objective: clicks to a link are WEB_CONVERSIONS with
-// a website destination, as the MIH AI BV campaign of 28 Oct ran. "sign-ups" has no confirmed in-app event yet.
-const OBJECTIVES = {
+// a website destination. "sign-ups" has no confirmed in-app event yet. The app and the landing are the brand's (kit ads).
+const objectivesOf = (acct, ctx) => ({
   'app installs': {
     campaign: { objective_type: 'APP_PROMOTION', app_promotion_type: 'APP_INSTALL' },
-    adgroup: { promotion_type: 'APP_IOS', app_id: ACCOUNT.app, optimization_goal: 'INSTALL', billing_event: 'OCPM' },
+    adgroup: { promotion_type: 'APP_IOS', app_id: acct.app, optimization_goal: 'INSTALL', billing_event: 'OCPM' },
   },
   'sign-ups': {
     campaign: { objective_type: 'APP_PROMOTION', app_promotion_type: 'APP_INSTALL' },
-    adgroup: { promotion_type: 'APP_IOS', app_id: ACCOUNT.app, optimization_goal: 'IN_APP_EVENT', optimization_event: slot('sign-up event'), billing_event: 'OCPM' },
+    adgroup: { promotion_type: 'APP_IOS', app_id: acct.app, optimization_goal: 'IN_APP_EVENT', optimization_event: slot('sign-up event'), billing_event: 'OCPM' },
     check: 'sign-ups: the in-app sign-up event the TikTok SDK sends is not confirmed',
   },
   traffic: {
     campaign: { objective_type: 'WEB_CONVERSIONS', sales_destination: 'WEBSITE' },
     adgroup: { promotion_type: 'WEBSITE', optimization_goal: 'CLICK', billing_event: 'CPC' },
-    ad: { landing_page_url_list: [{ landing_page_url: slot('tracked link: feedmeplzthanks.com/link?pt=…&ct=…') }] },
+    ad: { landing_page_url_list: [{ landing_page_url: slot(ctx.ads.landing || 'landing page') }] },
   },
-};
+});
 // The suggestion's button (lib/claude.js AD_CTAS), as the text of the CTA portfolio. A Spark Ad on TikTok takes the
 // portfolio's id (call_to_action_id), not a call_to_action value.
 export const CTA = { Download: 'Download now', 'Install now': 'Install now', 'Sign up': 'Sign up', 'Order now': 'Order now', 'Learn more': 'Learn more' };
@@ -108,7 +108,8 @@ export const requestIdOf = (key, part) => BigInt(`0x${crypto.createHash('sha256'
 // `u` is lib/ads.js unit(); `set` is an ad_suggestions row with its data parsed ({ id, data: { ads, plan } }).
 // Options: daily (per ad group), days, cap (the most this plan may spend), currency, identity, start (a Date), advertiserId.
 export function build(u, set, opts = {}) {
-  const o = { ...DEFAULTS, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined && v !== null && v !== '')) };
+  const ctx = brandCtx(), acct = accountOf(ctx), MIN_DAILY = minDaily(ctx);
+  const o = { ...defaultsOf(ctx), ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined && v !== null && v !== '')) };
   const daily = Math.round(Number(o.daily) * 100) / 100;
   const days = Math.max(1, Math.round(Number(o.days)));
   const identity = IDENTITIES.includes(o.identity) ? o.identity : 'BC_AUTH_TT';
@@ -129,7 +130,7 @@ export function build(u, set, opts = {}) {
     if (!a.creative.spark) notes.push(`Ad ${n} was not marked Spark by Claude; it is planned as a Spark Ad (open decision 2).`);
     if (piece.ai) notes.push(`Ad ${n}: piece #${piece.id} is AI-made. TikTok asks for its AI label on realistic AI content.`);
     const handle = handleOf(piece.p);
-    const identityId = identity === 'AUTH_CODE' ? null : ACCOUNT.identities[handle] || null;
+    const identityId = identity === 'AUTH_CODE' ? null : acct.identities[handle] || null;
     if (identity !== 'AUTH_CODE' && post && !identityId) {
       blockers.push(`Ad ${n}: ${handle ? `@${handle} is not linked to the ad account` : `piece #${piece.id} has no account`}. Link it in the Business Center, or use a post code.`);
     }
@@ -141,18 +142,24 @@ export function build(u, set, opts = {}) {
   const objectives = [...new Set(ads.map(x => x.a.objective))];
   const objective = objectives[0] || 'app installs';
   if (objectives.length > 1) blockers.push(`One split test needs one objective; these ads have ${objectives.join(' and ')}.`);
+  const OBJECTIVES = objectivesOf(acct, ctx);
   const obj = OBJECTIVES[objective] || OBJECTIVES['app installs'];
   if (obj.check) checks.push(obj.check);
-  if (obj.campaign.objective_type === 'APP_PROMOTION') notes.push('App installs are counted only where the app has a measurement partner: on 1 Nov 2026 that is MIH AI BV (TikTok Business SDK), not Feedme0608.');
+  if (obj.campaign.objective_type === 'APP_PROMOTION') notes.push('App installs are counted only where the app has a measurement partner (the TikTok Business SDK) on the chosen ad account.');
+  if (obj.campaign.objective_type === 'APP_PROMOTION' && !acct.app) blockers.push('Add the app in the brand kit (ads.app).');
+  if (!acct.geo_ids.length) blockers.push('Add a location in the brand kit (ads.geo_ids).');
+  if (identity === 'BC_AUTH_TT' && !acct.bc) blockers.push('Add the Business Center in the brand kit (ads.bc).');
   if (daily < MIN_DAILY) blockers.push(`The daily budget per ad group must be at least ${MIN_DAILY}; it is ${daily}.`);
-  if (!o.advertiserId) notes.push('The ad account is not chosen yet: set ENGINE_TIKTOK_ADS_ADVERTISER to Feedme0608 or MIH AI BV.');
-  else if (!ACCOUNT.advertisers[advertiser]) notes.push(`Ad account ${advertiser} is not one the TikTok Ads login reached on 1 Nov 2026.`);
+  const names = Object.values(acct.advertisers);
+  if (!names.length) blockers.push(NO_ADVERTISER);
+  else if (!o.advertiserId) notes.push(`The ad account is not chosen yet: choose ${names.join(' or ')}.`);
+  else if (!acct.advertisers[advertiser]) notes.push(`Ad account ${advertiser} is not in the brand kit (ads.advertisers).`);
 
   const ceiling = Math.round(daily * ads.length * days * 100) / 100;
   if (ceiling > o.cap) blockers.push(`The ceiling (${o.currency} ${ceiling}) is above the cap (${o.currency} ${o.cap}).`);
 
   const key = keyOf({ unit: u.id, set: set?.id ?? null, ads: ads.map(x => [x.n, x.piece.id, x.post]), daily, days, objective, identity });
-  const name = `FeedMe · unit ${u.id} · set ${set?.id ?? '-'} · ${key}`;
+  const name = `${ctx.core.name} · unit ${u.id} · set ${set?.id ?? '-'} · ${key}`;
   const start = o.start instanceof Date ? o.start : addDays(new Date(), 1);
 
   const requests = [];
@@ -179,21 +186,21 @@ export function build(u, set, opts = {}) {
     advertiser_id: advertiser, request_id: requestIdOf(key, 'campaign'), campaign_name: name, ...obj.campaign,
     budget_optimize_on: false, budget_mode: 'BUDGET_MODE_INFINITE', operation_status: 'DISABLE',
   }, { step: 'create', note: 'Paused. The campaign is the master switch: nothing under it runs while it is paused.' }));
-  // 5. One ad group per ad, equal daily budgets, the Netherlands, TikTok only, for the test's days.
+  // 5. One ad group per ad, equal daily budgets, the brand's locations, TikTok only, for the test's days.
   ads.forEach((x, k) => requests.push(call('POST', '/smart_plus/adgroup/create/', {
     advertiser_id: advertiser, request_id: requestIdOf(key, `adgroup ${x.n}`), campaign_id: slot('campaign_id'), adgroup_name: `${name} · ad ${x.n}`,
     ...obj.adgroup, bid_type: 'BID_TYPE_NO_BID',
-    placement_type: 'PLACEMENT_TYPE_NORMAL', placements: ['PLACEMENT_TIKTOK'], targeting_spec: { location_ids: [ACCOUNT.netherlands] },
+    placement_type: 'PLACEMENT_TYPE_NORMAL', placements: ['PLACEMENT_TIKTOK'], targeting_spec: { location_ids: acct.geo_ids },
     budget_mode: 'BUDGET_MODE_DYNAMIC_DAILY_BUDGET', budget: daily, schedule_type: 'SCHEDULE_START_END',
     schedule_start_time: stamp(start), schedule_end_time: stamp(addDays(start, days)), operation_status: 'DISABLE',
   }, { step: 'create', ad: x.n, ref: `adgroup_id ${k + 1}`, note: `Ad ${x.n}: ${x.a.test.variable} against ${x.a.test.against}, equal budget.`,
-    check: 'the minimum daily budget in EUR (TikTok\'s table per currency)' })));
+    check: `the minimum daily budget in ${o.currency} (TikTok's table per currency)` })));
   // 6. One Spark Ad per ad group, on the piece's post. A Spark Ad shows the post's own caption: no ad text is sent.
   ads.forEach((x, k) => {
     const info = {
       ad_format: 'SINGLE_VIDEO', identity_type: identity,
       identity_id: identity === 'AUTH_CODE' ? slot(`identity_id from the post code of piece #${x.piece.id}`) : x.identityId || slot(`identity_id of @${x.handle || 'the account'}`),
-      ...(identity === 'BC_AUTH_TT' ? { identity_authorized_bc_id: ACCOUNT.bc } : {}),
+      ...(identity === 'BC_AUTH_TT' ? { identity_authorized_bc_id: acct.bc } : {}),
       tiktok_item_id: x.post || slot(`post id of piece #${x.piece.id}`),
     };
     requests.push(call('POST', '/smart_plus/ad/create/', {
@@ -223,7 +230,7 @@ export function build(u, set, opts = {}) {
   return {
     dry_run: true, sends: false, enabled: enabled(), key, name, unit: u.id, set: set?.id ?? null,
     test: { ads: ads.map(x => x.n), why: set?.data?.plan?.why || '', variables: ads.map(x => `ad ${x.n}: ${x.a.test.variable} on ${x.a.test.metric}`) },
-    objective, identity, advertiser: ACCOUNT.advertisers[advertiser] || null,
+    objective, identity, advertiser: acct.advertisers[advertiser] || null,
     budget: { currency: o.currency, daily_per_ad_group: daily, ad_groups: ads.length, days, ceiling, cap: o.cap, within_cap: ceiling <= o.cap },
     before: { campaigns: 0, ad_groups: 0, ads: 0, spend_per_day: 0, note: 'Nothing exists for this key; the find step confirms it.' },
     after: { campaigns: 1, ad_groups: ads.length, ads: ads.length, status: 'all paused (DISABLE)', spend_per_day: 0,
@@ -301,7 +308,7 @@ function demoDays(brandId, from, to) {
       const imp = 4000 * a.k + ((t / DAY_MS) % 7) * 300, plays = Math.round(imp * 0.45);
       out.push({ platform: 'tiktok', account: 'demo', campaign: 'Demo campaign', ad_id: a.id, ad_name: `Demo ad ${a.k}`, platform_objective: 'APP_PROMOTION',
         objective: canonicalObjective('tiktok', 'APP_PROMOTION'), day: dayOf(t), impressions: imp, clicks: Math.round(imp * 0.012), spend: Math.round(imp * 0.0045 * 100) / 100,
-        currency: 'EUR', conversions: Math.round(imp * 0.0006), conversion_value: null, pattern: null, post_id: a.post, reach: Math.round(imp * 0.8),
+        currency: brandCtx().market.currency, conversions: Math.round(imp * 0.0006), conversion_value: null, pattern: null, post_id: a.post, reach: Math.round(imp * 0.8),
         video_views: plays, video_watched_2s: Math.round(plays * 0.6), video_watched_6s: Math.round(plays * 0.25), avg_play_s: 3.4, follows: Math.round(imp * 0.0004),
         profile_visits: Math.round(imp * 0.003), likes: Math.round(imp * 0.01), comments: Math.round(imp * 0.0008), shares: Math.round(imp * 0.0006) });
     }

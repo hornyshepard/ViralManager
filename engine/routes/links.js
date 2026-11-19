@@ -6,11 +6,12 @@
 //   POST /signal/numbers.json  what the Signal dashboard types tonight: the day's downloads and each account's numbers,
 //                              into the engine (lib/downloads.js, lib/account-numbers.js), not the browser
 import { Router } from 'express';
-import { html, raw, localTime, copyField } from '../lib/html.js';
+import { html, raw, localTime, copyField, notFound } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { config } from '../lib/config.js';
 import { all, today } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
+import { brandCtx, getBrandContext } from '../lib/brand-kit-store.js';
 import * as links from '../lib/links.js';
 import * as downloads from '../lib/downloads.js';
 import * as accountNumbers from '../lib/account-numbers.js';
@@ -26,9 +27,13 @@ const back = (res, url, msg, bad = false) => {
 export const shortUrl = code => `${config.baseUrl}/go/${code}`;
 
 // ---------------------------------------------------------------- the public address
+// A brand without tracked links (capabilities.tracked_links) has no Links page and no /go addresses.
+const linksOn = (req, res, next) => (brandCtx().capabilities.tracked_links ? next() : res.status(404).send(notFound(req)));
+
 linksRouter.get('/go/:code', (req, res) => {
   const link = links.byCode(req.params.code);
-  const to = link && links.targetOf(link);
+  const ctx = link && getBrandContext(link.brand_id);
+  const to = ctx?.capabilities.tracked_links && links.targetOf(link, ctx);
   if (!to) return res.status(404).type('text').send('This link does not exist.');
   links.click(link, { ua: req.get('user-agent') || '', ip: req.ip });
   res.set('Cache-Control', 'no-store');
@@ -77,7 +82,7 @@ function downloadsSection(rows, { from, until }) {
   </section>`;
 }
 
-linksRouter.get('/links', requireUser, (req, res) => {
+linksRouter.get('/links', requireUser, linksOn, (req, res) => {
   const rows = links.list();
   const accounts = accountsList();
   const missingBio = accounts.filter(a => !rows.some(l => l.account_id === a.id && l.kind === 'bio'));
@@ -100,7 +105,7 @@ linksRouter.get('/links', requireUser, (req, res) => {
         <label>Kind <select name="kind">${Object.entries(links.KINDS).map(([k, l]) => html`<option value="${k}" ${k === 'ad' ? raw('selected') : ''}>${l}</option>`)}</select></label>
         <label>Account <select name="account_id"><option value="">–</option>${accounts.map(a => html`<option value="${a.id}">${a.name}</option>`)}</select></label>
         <label>Name <input name="label" maxlength="80" placeholder="e.g. P3 V1, Chief Food Decider"></label>
-        <label class="span2">Sends to (optional) <input name="target" maxlength="400" placeholder="${links.TARGETS[1].replace('{code}', '<code>')}"></label>
+        <label class="span2">Sends to (optional) <input name="target" maxlength="400" placeholder="${(brandCtx().links.target || 'https://').replace('{code}', '<code>')}"></label>
         <div class="form-actions"><button class="primary">Make the link</button></div>
       </form>
       <p class="small muted">The code is the whole ct: lower-case letters, digits and "_", at most 30 characters. Gowtham's format: tt_&lt;account&gt;_bio for a bio, tt_&lt;account&gt;_&lt;ad&gt; for an ad.</p>
@@ -109,24 +114,24 @@ linksRouter.get('/links', requireUser, (req, res) => {
     lead: html`Every tap on a link, and the downloads each link brings.` }));
 });
 
-linksRouter.post('/links', requireUser, (req, res) => {
+linksRouter.post('/links', requireUser, linksOn, (req, res) => {
   try {
     const l = links.add(req.body || {}, req.user.id);
     back(res, '/links#links', `Made ${l.code}. Paste ${shortUrl(l.code)} where it goes.`);
   } catch (e) { back(res, '/links#new', e.message, true); }
 });
 
-linksRouter.post('/links/bio', requireUser, (req, res) => {
+linksRouter.post('/links/bio', requireUser, linksOn, (req, res) => {
   const made = links.makeBioLinks(req.user.id);
   back(res, '/links#links', made.length ? `Made ${made.map(l => l.code).join(', ')}. Paste each in its account's bio.` : 'Every account already has its bio link.', !made.length);
 });
 
-linksRouter.post('/links/:id/archive', requireUser, (req, res) => {
+linksRouter.post('/links/:id/archive', requireUser, linksOn, (req, res) => {
   const ok = links.archive(req.params.id);
   back(res, '/links#links', ok ? 'Archived. The address no longer sends anyone on; its taps stay.' : 'That link was already archived.', !ok);
 });
 
-linksRouter.post('/links/downloads', requireUser, (req, res) => {
+linksRouter.post('/links/downloads', requireUser, linksOn, (req, res) => {
   const b = req.body || {};
   try {
     const pasted = String(b.csv || '').trim();
@@ -137,7 +142,7 @@ linksRouter.post('/links/downloads', requireUser, (req, res) => {
   } catch (e) { back(res, '/links#downloads', e.message, true); }
 });
 
-linksRouter.post('/links/downloads/delete', requireUser, (req, res) => {
+linksRouter.post('/links/downloads/delete', requireUser, linksOn, (req, res) => {
   const k = links.removePeriod(req.body?.from, req.body?.until);
   back(res, '/links#downloads', k ? 'Removed the numbers of that period.' : 'That period had no numbers.', !k);
 });
