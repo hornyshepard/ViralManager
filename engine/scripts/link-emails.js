@@ -1,9 +1,9 @@
 // Gives each person in `users` their email, so they can sign in with a code (stage S2, PLAN-CONTURI-BRANDURI.md 6 and 7.10).
-// The emails are typed once by Dumitru (the same as the Access policy vetto-team); this script never makes one up.
-// Run from the engine folder, on the machine (or container) whose database it should change, with Dumitru's yes:
+// The emails are typed once by the owner (the same as the Access policy vetto-team); this script never makes one up.
+// Run from the engine folder, on the machine (or container) whose database it should change, with the owner's yes:
 //   node scripts/link-emails.js --dry-run emails.json     shows what it would do; writes nothing
 //   node scripts/link-emails.js --apply emails.json       makes a backup of the database, then writes the emails
-// The file: JSON { "Dumitru": "name@company.com", … } or [{ "name": "…", "email": "…", "platform_admin": true }, …],
+// The file: JSON { "<name>": "name@company.com", … } or [{ "name": "…", "email": "…", "platform_admin": true }, …],
 // or CSV with a header line: name,email[,platform_admin]. Names match the users' names, ignoring case.
 // A name that is not a user, an email that is not an email, or an email another person already has, stops --apply.
 // Nobody is created or removed; a person not in the file keeps what they had. Free: no network.

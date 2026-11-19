@@ -1,6 +1,6 @@
 // The brand a hand-run script works on (multi-brand plan, PR1): --brand <slug>, always said, never guessed.
 export function brandIdOf(conn, slug) {
-  if (!slug) throw new Error('Say which brand with --brand <slug> (FeedMe is feedme).');
+  if (!slug) throw new Error('Say which brand with --brand <slug> (the slug is in its address, /b/<slug>/).');
   const b = conn.prepare('SELECT id FROM brands WHERE slug = ? AND archived_at IS NULL').get(String(slug));
   if (!b) throw new Error(`No live brand "${slug}" in this database.`);
   return b.id;
@@ -15,7 +15,7 @@ export async function brandArg(argv = process.argv) {
   const { brandBySlug } = await import('../lib/brand-request.js');
   const brand = slug ? brandBySlug(slug) : null;
   if (brand) return brand;
-  console.error(slug ? `No live brand "${slug}".` : 'Say which brand with --brand <slug> (FeedMe is feedme).');
+  console.error(slug ? `No live brand "${slug}".` : 'Say which brand with --brand <slug> (the slug is in its address, /b/<slug>/).');
   process.exit(1);
 }
 

@@ -182,7 +182,7 @@ test('npm run gen:report sums the swap test by side', () => {
   [{ verdict: 'ours' }, { verdict: 'ours' }, { verdict: 'unclear' }, null].forEach(v => add('full', v));
   const engine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const out = execFileSync(process.execPath, ['scripts/generations.js'], { cwd: engine, env: { ...process.env, ...ENV }, encoding: 'utf8' });
-  assert.match(out, /The swap test: how branded is it\? \(share of clear verdicts that only FeedMe could post: a measure, not a goal\)/);
+  assert.match(out, /The swap test: how branded is it\? \(share of clear verdicts that only the brand could post: a measure, not a goal\)/);
   assert.match(out, /skills test, none\s+3\s+3\s+1\s+1\s+1\s+0\s+33\.3%/);
   assert.match(out, /skills test, full\s+4\s+3\s+2\s+0\s+0\s+1\s+100\.0%/);
   assert.match(out, /sprint concepts\s+3\s+3\s+1\s+1\s+1\s+0\s+33\.3%/);

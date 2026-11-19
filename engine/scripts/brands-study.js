@@ -1,6 +1,6 @@
 // Studies TikTok accounts from the terminal: lists each account's latest videos, analyses the new ones (one at a
 // time), writes each account's profile, then compares the accounts. The same as Radar → Brands, without the browser.
-// Run from the engine folder: npm run brands:study -- --brand feedme @nederlandsespoorwegen @fristinederland --count 12
+// Run from the engine folder: npm run brands:study -- --brand <slug> @account1 @account2 --count 12
 // --brand names the brand whose Radar gets the videos, by its slug. Required.
 const brands = await import('../lib/brands.js');
 const { one, json } = await import('../lib/db.js');
