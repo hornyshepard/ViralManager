@@ -43,6 +43,7 @@ const REQUIRED = {
   'change/edit': ['changes'], 'change/reorder': ['before', 'after'], 'change/remove': ['before', 'after'], 'change/add': ['before', 'after'],
   'change/repaint': ['target', 'mode', 'instruction', 'usd'], 'change/regenerate': ['what'],
   'outcome/posted': ['posted', 'how'], 'say/message': ['channel', 'text'], 'cost/generation': ['task'],
+  'predict/rank': ['set', 'options', 'top'], 'predict/score': ['checkpoint'], 'outcome/checkpoint': ['mark', 'views'],
 };
 const SECRET_KEY = /token|secret|password|api[_-]?key|authorization|cookie|session|refresh|credential/i;
 const ENV_NAME = /KEY|TOKEN|SECRET|PASSWORD/;

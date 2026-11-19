@@ -12,6 +12,8 @@ import { hubCard } from './tiktok-dashboard.js';
 import * as dailySet from './daily-set.js';
 import { todayIn } from './market.js';
 import { brandingOf } from './prompts/shared.js';
+import { learningOn } from './learning/store.js';
+import { learningData } from './learning/hub.js';
 
 const safe = (f, d) => { try { return f(); } catch { return d; } };
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -132,6 +134,8 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
     today: brandId ? safe(() => dailySet.hubCard(brandId, now), null) : null,
     nativeShare: safe(() => nativeShare(kit, 30, now instanceof Date ? now : new Date(now)), null),
     tonight, downloadDays, links: tracked, measure: safe(() => week({ now }), { rows: [], red: 0, first: null }),
+    // the Hub's learning card (lib/learning/hub.js): only a brand with learning on has the key
+    ...(safe(() => learningOn(), false) ? { learning: safe(() => learningData(now instanceof Date ? now.getTime() : now), null) } : {}),
     tables: T,
   };
 }
