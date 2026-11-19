@@ -1,7 +1,8 @@
 // Per-brand market helpers: money, dates in the brand's time zone, language names. Pure, no I/O.
 const fmt = (m, extra = {}) => new Intl.NumberFormat(m.locale, { style: 'currency', currency: m.currency, ...extra });
 
-export const money = (amount, m) => fmt(m, { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
+// grouping: false prints 1500, not 1,500 (copy that never had a thousands separator).
+export const money = (amount, m, { grouping = true } = {}) => fmt(m, { minimumFractionDigits: 0, maximumFractionDigits: 2, useGrouping: grouping }).format(amount);
 
 export const currencySymbol = (m) => fmt(m).formatToParts(0).find(p => p.type === 'currency').value;
 

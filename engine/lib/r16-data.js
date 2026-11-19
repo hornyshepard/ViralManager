@@ -4,6 +4,7 @@
 // blocks say zero as zero. Read by GET /r16/data.json (routes/dashboards.js), signed-in only.
 import { one, all, run, today } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 import { GOALS, goalKind } from './next.js';
 import { week } from './measure.js';
 import * as links from './links.js';
@@ -90,8 +91,17 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
 
   const paidOn = safe(() => JSON.parse(one("SELECT value FROM settings WHERE key = 'paid_measurement'")?.value || '{}').on === true, false);
 
+  // the brand's own words and faces for the client copy (public/r16): a kit field left empty comes out empty, and the client hides it
+  const kit = brandCtx();
+  const brand = {
+    name: kit.core.name, slug: kit.core.slug, everyday: kit.identity.everyday_name,
+    territories: kit.content.territories.map(t => ({ key: t.key, label: t.label, short: t.short || '' })),
+    characters: kit.characters.map(c => ({ name: c.name, role: c.role || '', look: c.look || '', tag: c.tag || '', image: c.image || '' })),
+    capabilities: { ...kit.capabilities },
+  };
+
   return {
-    asOf: today(now),
+    asOf: today(now), brand,
     lastSeen: user ? lastSeen(user.id, now) : today(now),
     people: q('SELECT name FROM users ORDER BY id').map(r => r.name),
     me: user ? user.name : null,

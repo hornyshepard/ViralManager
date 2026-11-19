@@ -197,4 +197,8 @@ test('the four pages: each in its space\'s tabs, honest when empty, and the form
   const mid = all('SELECT id FROM hook_matrices WHERE brief = ?', 'A brief from the page')[0].id;
   await until(() => hooks.get(mid).status === 'done');
   assert.match((await get('/studio/hooks')).text, /You hear/);
+  // Brand 1 never grouped thousands in the voucher pill (Ruling 19: output byte-identical).
+  const r1 = hooks.get(mid).result;
+  run('UPDATE hook_matrices SET result = ? WHERE id = ? AND brand_id = 1', JSON.stringify({ ...r1, cells: r1.cells.map(c => ({ ...c, voucher: 1000 })) }), mid);
+  assert.match((await get('/studio/hooks')).text, /Voucher test · €1000</);
 });

@@ -72,7 +72,7 @@ test('retry and more Feed-Me record regenerate once each; undo Feed-Me records o
   r = rows().slice(before);
   assert.equal(r.length, 1);
   assert.equal(`${r[0].kind}/${r[0].action}`, 'change/regenerate');
-  assert.equal(pl(r[0]).what, 'more FeedMe hook'); assert.equal(pl(r[0]).adaptation, 0);
+  assert.equal(pl(r[0]).what, 'more on-brand hook'); assert.equal(pl(r[0]).adaptation, 0);
   assert.equal(r[0].actor_id, 1);
   assert.notEqual(JSON.parse(one('SELECT analysis FROM radar_items WHERE id = ?', item).analysis).adaptations[0].hook, a.adaptations[0].hook);
 

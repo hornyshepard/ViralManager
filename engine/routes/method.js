@@ -9,6 +9,7 @@ import { html, raw, esc, page, pageHead, localTime } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { one, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 import { ROOT } from '../lib/config.js';
 import * as production from '../lib/production.js';
 import * as method from '../lib/method.js';
@@ -300,7 +301,9 @@ methodRouter.get('/productions/:id/manifest.json', requireUser, (req, res) => {
   if (!p) return;
   const m = method.manifestFor(p);
   if (!m) return res.status(404).json({ error: 'The piece is not finished yet, so it has no run manifest.' });
-  res.set('content-disposition', `attachment; filename="FeedMe-${p.id}-manifest.json"`).json(m);
+  // The brand's name in the file name, kept to characters a header can carry ("Test Brand" gives TestBrand).
+  const name = brandCtx().core.name.replace(/[^\w.-]+/g, '') || 'brand';
+  res.set('content-disposition', `attachment; filename="${name}-${p.id}-manifest.json"`).json(m);
 });
 
 // ---------------------------------------------------------------- Notes and "before you pay" hints (vetto-production, lib/method-checks.js)

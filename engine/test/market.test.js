@@ -10,6 +10,11 @@ test('money brand 1 renders exactly as before', () => {
   assert.equal(money(1500, nl), '€1,500');
 });
 
+test('money grouping: false keeps copy that never had a thousands separator', () => {
+  assert.equal(money(1500, nl, { grouping: false }), '€1500');
+  assert.equal(money(1500, nl), '€1,500');
+});
+
 test('money Test Brand', () => {
   // de-DE puts a U+00A0 between number and symbol; normalise it to a space before comparing.
   assert.equal(money(7, { currency: 'USD', locale: 'de-DE' }).replace(/ /g, ' '), '7 $');

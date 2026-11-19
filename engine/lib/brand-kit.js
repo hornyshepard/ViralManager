@@ -1,4 +1,4 @@
-// Brand kit: the per-brand text that used to live in code. Pure (no DB, no brand-context import): the schema of the 13
+// Brand kit: the per-brand text that used to live in code. Pure (no DB, no brand-context import): the schema of the 15
 // stored groups, hand-written validators, and the D10 required-minimum check that says whether a brand is ready.
 // Writes reject unknown keys; reads drop them, so a field added and later reverted cannot break the brand. Every text field has a length limit.
 
@@ -12,8 +12,15 @@ export const VOICE_PLACEHOLDER = 'How we talk: length, language, slang, emoji.';
 const text = (max, extra = {}) => ({ type: 'text', max, desc: '', example: '', ...extra });
 const short = (desc, example, extra) => text(120, { desc, example, ...extra });
 const sentence = (desc, example, extra) => text(600, { desc, example, ...extra });
-const list = (of, max = 20) => ({ type: 'list', of, max });
+const list = (of, max = 20, extra = {}) => ({ type: 'list', of, max, ...extra });
+const obj = (fields) => ({ type: 'obj', fields });
 const bool = () => ({ type: 'bool' });
+
+// The top-level folders of engine/public/ that are not a brand's own: a brand's logo folder (look.logo.dir) cannot be one of them.
+export const RESERVED_ASSET_DIRS = ['brand', 'fonts', 'fx', 'r16', 'vendor'];
+const HEX = /^#[0-9A-F]{6}$/;
+const IMAGE_FILE = /^$|^[\w.-]+\.(png|jpg|webp)$/;
+const font = () => obj({ family: short('Font family name', 'Fraunces', { pattern: /^[\w .-]+$/ }), file: short('Font file in public/fonts', 'Fraunces-Regular.ttf', { pattern: /^[\w.-]+\.(ttf|otf|woff2?)$/ }) });
 
 export const SCHEMA = {
   market: {
@@ -27,10 +34,24 @@ export const SCHEMA = {
   identity: {
     full_name: short('Full brand name', 'Signal Daily'),
     name_forms: list(short('A way the name is written', 'Signal'), 8),
+    name_tails: list(short('A sign-off that written after the name still spells it', 'daily', { pattern: /^[a-z0-9]{1,20}$/ }), 8),
     name_play: short('Wordplay on the name', 'Signal over noise'),
     end_card: short('Text on the closing card', 'Signal Daily: AI news, sourced'),
     codes: list(short('A promo or campaign code', 'SIGNAL'), 8),
-    mascot: { type: 'obj', fields: { name: short('Mascot name', 'Sig'), look: sentence('Mascot look', 'A small blue robot with a radio antenna') } },
+    everyday_name: short('The name as people say it every day', 'Signal'),
+    site: short('The brand site, without https://', 'signal.example'),
+    default_tags: list(short('A hashtag on every post', '#SignalDaily'), 6),
+    mascot: obj({
+      name: short('Mascot name', 'Sig'),
+      look: sentence('Mascot look', 'A small blue robot with a radio antenna'),
+      sheet: short('Reference sheet file name (empty: none)', 'sig-sheet.png', { pattern: /^$|^[\w.-]+\.(png|jpg|webp)$/ }),
+      in_book: bool(),
+      shot_look: sentence('How a shot prompt names the mascot', 'the Signal robot, on-model from its reference sheet'),
+      draw: text(1200, { desc: 'How a picture prompt draws the mascot', example: 'The character is Sig, a small blue robot with a radio antenna.' }),
+      motion: sentence('How the mascot moves in a video shot', 'Sig moves like a flat drawing; the background stays realistic.'),
+      sheet_role: sentence('What the attached reference sheet is, with {n} for its number', 'Attached image {n} is the reference sheet of Sig.'),
+    }),
+    pronounce: list(obj({ word: short('A word the voice says wrongly', 'SIGNAL', { required: true }), say: short('How to say it', 'signal', { required: true }) }), 20),
   },
   words: {
     category: short('What the brand is, in a few words', 'AI news account', { required: true }),
@@ -42,11 +63,16 @@ export const SCHEMA = {
     competitors: short('Other competitors', 'AI Twitter threads, podcasts'),
     consumer_line: sentence('How the audience is addressed', 'Stay ahead of AI without the hype'),
     ad_search: short('Words that find fitting winning ads in the library; empty: the category and "sign up"', 'AI news newsletter subscribe'),
+    own_words: list(short('A word the brand owns, so a remix using it is not a copy', 'signal'), 40),
+    common_caps: list(short('A common word of the brand domain that is wrong with a capital mid-sentence', 'newsletter'), 80),
     competitor_names: list(short('A competitor ad copy must not name, any case; a space also matches no space', 'big ai news'), 40),
     competitor_codes: list(short('A competitor or code word matched in this exact case', 'GPT'), 10),
     example_style: short('Example under the Style direction box (after "e.g. "); empty: a neutral one', 'warm real photo, our colours, shot on a phone at night'),
     example_copy: short('Example under the Copy direction box; empty: a neutral one', 'say the $10 voucher; or our words exactly'),
     example_strategy: short('Example under the Strategy direction box; empty: a neutral one', 'new readers who cannot decide, sell the digest, BOFU'),
+    example_brief: sentence('Example under the brief box of Hooks (placeholder, used as written); empty: one made from the strategy example', 'Next ad: new readers who cannot decide. One voucher test at most.'),
+    panel_who: short('Who the Gate 2 panel is, one word before "panel" in the glossary; empty: just "panel"', 'reader'),
+    panel_note: short('Where the Gate 2 panel members come from, one sentence on the panel page; empty: a neutral one', 'Readers from our newsletter.'),
     claim_patterns: list({ type: 'obj', fields: {
       pattern: short('A claim the Offer section does not verify, as a regular expression (case-insensitive)', '\\bfastest\\b', { check: 'regex' }),
       label: short('What it claims, as the warning says it', 'a speed'),
@@ -72,6 +98,7 @@ export const SCHEMA = {
       key: short('Territory key', 'launches'),
       label: short('Territory label', 'Model launches'),
       hint: sentence('What goes in it', 'New models and what they change'),
+      short: short('A short label for charts, or empty', 'Launches'),
     } }, 20),
     native_share: { type: 'number', min: 0, max: 1 },
   },
@@ -96,9 +123,44 @@ export const SCHEMA = {
     ct_code: short('Campaign token', 'signal'),
   },
   ads: { formats: list(short('An ad format', 'story')) },
+  look: {
+    colours: list(obj({
+      name: short('Colour name', 'blue'),
+      hex: short('Colour as #RRGGBB, upper case', '#1F6FEB', { pattern: HEX }),
+      role: { type: 'enum', values: ['ground', 'structure', 'impulse', 'lift', 'accent'] },
+      note: short('What it is for, in the kit text', 'the ground'),
+      look: short('How a picture prompt names it', 'warm cream'),
+    }), 16, { default: [] }),
+    fonts: obj({ display: font(), reading: font(), reading_bold: font() }),
+    logo: obj({
+      dir: short('Folder of the logo files under engine/public', 'signal', { pattern: /^[a-z0-9-]+$/, check: 'assetdir' }),
+      face: short('Logo file in that folder', 'face.svg', { pattern: /^$|^[\w.-]+\.(svg|png|jpg|webp)$/ }),
+      app_icon: short('App icon file in that folder', 'app-icon.png', { pattern: /^$|^[\w.-]+\.(svg|png|jpg|webp)$/ }),
+      ink: short('Logo ink colour as #RRGGBB', '#010101', { pattern: HEX }),
+      accent: short('Logo accent colour as #RRGGBB', '#FF5087', { pattern: HEX }),
+      ratio: { type: 'number', min: 0.1, max: 10 },
+      alt: short('Alt text of the logo', 'The Signal logo'),
+      noun: short('What the kit text calls the logo', 'mark'),
+      shows: sentence('What the logo shows, in the kit text', 'a blue S in a circle'),
+      accent_name: short('What the kit text calls the accent colour', 'signal blue'),
+    }),
+  },
+  book: {
+    source: sentence('Where the brand book comes from', 'Signal brand book, printed 1 Jan 2026'),
+    pages: obj({ colours: short('Pages on colours', '8-9'), typefaces: short('Pages on typefaces', '10-11'), face: short('Pages on the logo', '5'), name: short('Pages on the name', '2') }),
+    chapters: list(obj({ title: short('Chapter title', 'The promise'), pages: short('Its pages', '1, 4'), text: text(800, { desc: 'What the chapter says', example: 'Calm news, sourced.' }) }), 20, { default: [] }),
+    name_rule: sentence('How the full name is written', 'one word, lowercase'),
+    colour_rule: sentence('What the brand book says about using colours, on the book page', 'Colours carry no meaning of their own.'),
+    type_samples: obj({ display: short('Sample line in the display face, on the book page', 'Big news.'), reading: short('Sample line in the reading face, on the book page', 'Small print.') }),
+  },
   characters: null, // a list group, set below
 };
-SCHEMA.characters = { _list: list({ type: 'obj', fields: { name: short('Character name', 'Sig'), role: short('Role', 'host') } }) };
+SCHEMA.characters = { _list: list({ type: 'obj', fields: {
+  name: short('Character name', 'Sig'), role: short('Role', 'host'),
+  look: sentence('How the character looks', 'The realistic look'),
+  tag: short('A short tag after the name in the glossary, or empty', 'real look'),
+  image: short('Portrait file in public/r16/img', 'sig.jpg', { pattern: /^$|^[\w.-]+\.(jpg|png|webp)$/ }),
+} }) };
 
 export const GROUPS = Object.keys(SCHEMA);
 
@@ -117,6 +179,7 @@ function check(spec, value, path, group, drop) {
       if (spec.required && !v) fail('is required');
       if (v && spec.pattern && !spec.pattern.test(v)) fail('is malformed');
       if (v && spec.check === 'regex') { try { new RegExp(v, 'i'); } catch { fail('is not a valid regular expression'); } }
+      if (v && spec.check === 'assetdir' && RESERVED_ASSET_DIRS.includes(v)) fail('is a reserved folder');
       if (v && spec.check === 'currency' && !CURRENCIES.has(v)) fail('is not a known currency');
       if (v && spec.check === 'locale') {
         try { if (Intl.getCanonicalLocales(v).length !== 1) fail('is not a locale'); } catch (e) { if (e instanceof KitError) throw e; fail('is not a locale'); }
@@ -151,7 +214,8 @@ function checkObj(fields, value, path, group, drop) {
   for (const [k, spec] of Object.entries(fields)) {
     const p = path ? `${path}.${k}` : k;
     if (value[k] === undefined) {
-      if (spec.required) throw new KitError(`kit:${group}: ${p} is required`);
+      if (spec.default !== undefined) out[k] = structuredClone(spec.default);
+      else if (spec.required) throw new KitError(`kit:${group}: ${p} is required`);
       continue;
     }
     out[k] = check(spec, value[k], p, group, drop);

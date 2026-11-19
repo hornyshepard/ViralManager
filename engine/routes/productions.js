@@ -8,6 +8,9 @@ import multer from 'multer';
 import { UPLOAD_DIR } from '../lib/config.js';
 import { one, all, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
+import { money } from '../lib/market.js';
+import { fileStem } from '../lib/statics.js';
 import * as htmlKit from '../lib/html.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs, castChip, face, wantsJson } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
@@ -124,13 +127,18 @@ export const statusPill = p => {
   return html`<span class="pill ${cls}">${label}</span>`;
 };
 const axisLabel = p => production.AXES()[p.variant_axis]?.label || p.variant_axis || '';
-const kindLabel = p => (p.kind === 'variant' ? `Variant · ${axisLabel(p).toLowerCase()}`
+const kindLabel = (p, ctx = brandCtx()) => (p.kind === 'variant' ? `Variant · ${axisLabel(p).toLowerCase()}`
   : p.kind === 'carousel' ? `Carousel · ${(json(p.slides, []) || []).length} slides`
   : p.kind === 'static' ? `Static ad · ${json(p.outputs, []).filter(o => o.kind === 'image').length} images`
-  : p.kind === 'generate' ? `Generated${p.mascot ? ' · with BLOB' : ' · no mascot'}${p.parent_id ? ' · style variant' : ''}` : production.sourceLabel(p));
+  : p.kind === 'generate' ? `Generated${shotlist.mascotOf(ctx) ? (p.mascot ? ` · with ${shotlist.mascotOf(ctx).name}` : ' · no mascot') : ''}${p.parent_id ? ' · style variant' : ''}` : production.sourceLabel(p));
 
 // How branded the piece is (claude.BRANDING), picked by the team per piece: "Light" unless a person picks another.
 export const brandingSelect = (value = null) => html`<label class="inline" title="Branding is a choice per piece">Branding <select name="branding">${Object.entries(BRANDING).map(([k, label]) => html`<option value="${k}" title="${BRANDING_HINT()[k]}" ${k === brandingOf(value) ? raw('selected') : ''}>${label}</option>`)}</select></label>`;
+// The "with <mascot>" box, only for a brand that has a mascot (identity.mascot in its kit): none means none.
+export const mascotBox = (ctx, checked) => {
+  const m = shotlist.mascotOf(ctx);
+  return m ? html`<label class="check" title="Only when Dumitru or Alina said yes to ${m.name} in this piece"><input type="checkbox" name="mascot" value="1" ${checked ? raw('checked') : ''}> with ${m.name} (only with Dumitru's or Alina's yes)</label>` : '';
+};
 // "Add the brand end clip": ticked by default only for a branded piece (public/app.js ticks it when Branded is picked).
 const endClipBox = (last = null) => {
   const c = endClip.current();
@@ -145,35 +153,35 @@ export const endClipOf = body => (body.end_clip_box === '1' ? body.end_clip === 
 // The adaptation forms for one Radar save: write (or rewrite) the shot list with the mascot on or off, its branding level
 // and the brand end clip. A new shot list is made for an account (routes/account-plans.js accountFields, when there are
 // accounts): it starts from that account's branding and look. A shot list written again keeps the account it has.
-export function developForm(itemId, n, adaptation, last = null, userId = null) {
+export function developForm(itemId, n, adaptation, last = null, userId = null, ctx = brandCtx()) {
   const mascot = last ? Boolean(last.mascot) : false;
   return html`<form method="post" action="/radar/${itemId}/adaptations/${n}/develop" class="row small">
-    <label class="check" title="Only when Dumitru or Alina said yes to BLOB in this piece"><input type="checkbox" name="mascot" value="1" ${mascot ? raw('checked') : ''}> with BLOB (only with Dumitru's or Alina's yes)</label>
+    ${mascotBox(ctx, mascot)}
     ${(!last && accountFields(userId)) || brandingSelect(last?.branding)}${endClipBox(last)}
     <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || production.defaultDuration(adaptation)) ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>${last ? 'Write the shot list again' : 'Write the shot list'}</button></form>`;
 }
 
-// The same for a sprint concept (lib/concept-production.js), on its page and its production's page. As above, BLOB is
+// The same for a sprint concept (lib/concept-production.js), on its page and its production's page. As above, the mascot is
 // never ticked for you; the box keeps a person's earlier tick.
-export function produceForm(conceptId, last = null, length = 10) {
+export function produceForm(conceptId, last = null, length = 10, ctx = brandCtx()) {
   return html`<form method="post" action="/concepts/${conceptId}/produce" class="row small">
-    <label class="check" title="Only when Dumitru or Alina said yes to BLOB in this piece"><input type="checkbox" name="mascot" value="1" ${last?.mascot ? raw('checked') : ''}> with BLOB (only with Dumitru's or Alina's yes)</label>
+    ${mascotBox(ctx, last?.mascot)}
     ${brandingSelect(last?.branding)}${endClipBox(last)}
     <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === (last?.duration || length) ? raw('selected') : ''}>${d} s</option>`)}</select>
     <button>${last ? 'Write the shot list again' : 'Make the video'}</button></form>`;
 }
 // A video ad's shot list (lib/ad-video.js), written again from its ad suggestion.
-const adScriptForm = p => html`<form method="post" action="/units/${p.radar_item_id}/ads/${p.ad_set_id}/${p.ad_n}/video" class="row small">
-  <label class="check" title="Only when Dumitru or Alina said yes to BLOB in this piece"><input type="checkbox" name="mascot" value="1" ${p.mascot ? raw('checked') : ''}> with BLOB (only with Dumitru's or Alina's yes)</label>
+const adScriptForm = (p, ctx = brandCtx()) => html`<form method="post" action="/units/${p.radar_item_id}/ads/${p.ad_set_id}/${p.ad_n}/video" class="row small">
+  ${mascotBox(ctx, p.mascot)}
   ${brandingSelect(p.branding)}${endClipBox(p)}
   <select name="duration">${SCRIPT_DURATIONS.map(d => html`<option value="${d}" ${d === p.duration ? raw('selected') : ''}>${d} s</option>`)}</select>
   <button>Write the shot list again</button></form>`;
 // What a video ad was made from: the ad suggestion, with a link back to its card.
 const isAd = p => p.ad_set_id !== null && p.ad_set_id !== undefined;
 const adLink = p => `/units/${p.radar_item_id}?set=${p.ad_set_id}#ad-${Number(p.ad_n) + 1}`;
-const adBrief = (p, a) => html`<section class="card"><h2>The ad</h2><p class="hook small-hook">${a.hook}</p>
-  <p class="small">${a.primary_text}</p><p class="small"><b>${a.headline}</b> · button: ${a.cta_button}${a.voucher ? ` · €${a.voucher} sign-up voucher` : ''}</p>
+const adBrief = (p, a, ctx = brandCtx()) => html`<section class="card"><h2>The ad</h2><p class="hook small-hook">${a.hook}</p>
+  <p class="small">${a.primary_text}</p><p class="small"><b>${a.headline}</b> · button: ${a.cta_button}${a.voucher ? ` · ${money(a.voucher, ctx.market)} sign-up voucher` : ''}</p>
   <p class="small muted">${[a.funnel, a.angle, a.objection ? `objection: ${a.objection}` : a.pain ? `pain: ${a.pain}` : ''].filter(Boolean).join(' · ')}</p>
   <p class="small"><a href="/units/${p.radar_item_id}?set=${a.set}#ad-${Number(a.n) + 1}">Open the ad</a></p></section>`;
 // What a concept's production, or its variant, was made from: the concept instead of an adaptation.
@@ -182,13 +190,13 @@ const conceptBrief = c => html`<section class="card"><h2>The concept</h2><p clas
   <p class="small"><a href="/concepts/${c.concept_id}">Open the concept</a></p></section>`;
 
 // "Adapt it": the team's own video or photo, made for an account when there are accounts (its branding, look and length).
-export function uploadForm({ itemId = null, adaptations = [], userId = null } = {}) {
+export function uploadForm({ itemId = null, adaptations = [], userId = null } = {}, ctx = brandCtx()) {
   return html`<form method="post" action="/productions/upload" enctype="multipart/form-data" class="grid-form">
     ${itemId ? html`<input type="hidden" name="radar_item_id" value="${itemId}">` : ''}
     <label class="span2">Your video or photo (mp4, mov, webm, jpg, png) <input type="file" name="file" required accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"></label>
     ${adaptations.length ? html`<label class="span2">Adapt it as <select name="adaptation">${adaptations.map((a, n) => html`<option value="${n}">${n + 1}. ${a.title}</option>`)}<option value="">Let Claude find the angle</option></select></label>` : ''}
     <div class="span2 stack">${accountFields(userId) || brandingSelect()}</div>
-    <p class="small muted span2">Claude writes the words for it from the Brand brain, the ADC notes and the adaptation; the FeedMe design is put over it and rendered on this laptop, with no charge. A video keeps its own sound and up to ${production.UPLOAD_MAX_SECONDS} s, or its account's length, up to ${production.UPLOAD_LONGEST_SECONDS} s; a photo becomes a ${production.PHOTO_SECONDS} s video and a 9:16 static.</p>
+    <p class="small muted span2">Claude writes the words for it from the Brand brain, the ADC notes and the adaptation; the ${ctx.core.name} design is put over it and rendered on this laptop, with no charge. A video keeps its own sound and up to ${production.UPLOAD_MAX_SECONDS} s, or its account's length, up to ${production.UPLOAD_LONGEST_SECONDS} s; a photo becomes a ${production.PHOTO_SECONDS} s video and a 9:16 static.</p>
     <div class="span2 form-actions"><button class="primary">Adapt it</button></div>
   </form>`;
 }
@@ -488,6 +496,8 @@ function variantCard(p, parent, busy) {
 }
 
 productions.get('/productions', requireUser, (req, res) => {
+  const ctx = brandCtx();
+  const amounts = ctx.capabilities.vouchers ? ctx.offer.vouchers.amounts : [];
   const list = production.list();
   const ready = production.readiness();
   const spent = production.monthSpent();
@@ -504,7 +514,7 @@ productions.get('/productions', requireUser, (req, res) => {
       ${ready.missing.length ? html`<p class="small bad-text">Not set up on this machine yet: ${ready.missing.join(', ')}.</p>` : ''}
     </section>
     ${readySection(req)}
-    <section class="card"><h2>Adapt your own footage or photo</h2>${uploadForm({ userId: req.user.id })}</section>
+    <section class="card"><h2>Adapt your own footage or photo</h2>${uploadForm({ userId: req.user.id }, ctx)}</section>
     <section class="card"><h2>Make a carousel</h2>
       <form method="post" action="/productions/carousel" class="grid-form">
         <label>Name <input name="title" maxlength="120" placeholder="e.g. Unsolved group chat mysteries"></label>
@@ -514,15 +524,15 @@ productions.get('/productions', requireUser, (req, res) => {
         <div class="span2 form-actions"><button>Start the carousel</button></div></form></section>
     <section class="card"><h2>Make a static ad</h2>
       <form method="post" action="/statics" enctype="multipart/form-data" class="grid-form">
-        <label>Name <input name="title" maxlength="120" placeholder="e.g. Group order, €10"></label>
-        <label>Voucher <select name="voucher"><option value="">No voucher</option><option value="5">€5 sign-up voucher</option><option value="10">€10 sign-up voucher</option><option value="15">€15 sign-up voucher</option></select></label>
+        <label>Name <input name="title" maxlength="120" placeholder="e.g. Group order${amounts.length ? `, ${money(amounts[1] ?? amounts[0], ctx.market)}` : ''}"></label>
+        ${amounts.length ? html`<label>Voucher <select name="voucher"><option value="">No voucher</option>${amounts.map(a => html`<option value="${a}">${money(a, ctx.market)} sign-up voucher</option>`)}</select></label>` : ''}
         <label class="span2">Headline <input name="headline" maxlength="120" placeholder="The big words on the image"></label>
         <label>Photo (optional) <input type="file" name="picture" accept="image/jpeg,image/png,image/webp,image/heic,.heic"></label>
         <label class="check"><input type="checkbox" name="ai" value="1"> AI-generated picture</label>
         <p class="small muted span2">Our own layouts in 9:16, 4:5 and 1:1, drawn on this laptop at no charge. Each ad suggestion on a content unit has its own "Make statics" button, and a finished video can give a still.</p>
         <div class="span2 form-actions"><button>Start the static</button></div></form></section>
     <section class="card"><div class="table-wrap"><table class="tbl"><thead><tr><th>Production</th><th>From</th><th>Status</th><th class="num">Cost</th><th>Files</th></tr></thead><tbody>
-      ${list.map(p => html`<tr><td class="concept-cell"><a href="/productions/${p.id}">#${p.id} ${p.title || 'Untitled'}</a><span class="meta">${kindLabel(p)} · ${localTime(p.created_at)}${p.auto ? ' · written automatically' : ''}</span></td>
+      ${list.map(p => html`<tr><td class="concept-cell"><a href="/productions/${p.id}">#${p.id} ${p.title || 'Untitled'}</a><span class="meta">${kindLabel(p, ctx)} · ${localTime(p.created_at)}${p.auto ? ' · written automatically' : ''}</span></td>
         <td>${p.parent_id ? html`<a href="/productions/${p.parent_id}">Variant of #${p.parent_id}</a><span class="meta">${axisLabel(p)}</span>`
     : p.radar_item_id ? html`<a href="/radar/${p.radar_item_id}">Radar #${p.radar_item_id}</a>${p.adaptation !== null ? ` · adaptation ${p.adaptation + 1}` : ''}`
     : p.concept_id ? html`<a href="/concepts/${p.concept_id}">Concept #${p.concept_id}</a>` : 'upload'}</td>
@@ -766,14 +776,14 @@ productions.post('/productions/:id/again', requireUser, (req, res) => {
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });
 
-// "Make it more FeedMe" on a variant's hook (lib/production.js moreFeedMe): one Claude call, on request. A rendered variant
+// "Make it more <brand>" on a variant's hook (lib/production.js moreFeedMe): one Claude call, on request. A rendered variant
 // is rendered again with it, here and free; "Undo" brings the original back the same way.
 productions.post('/productions/:id/more-feedme', requireUser, async (req, res) => {
   const id = Number(req.params.id);
   try {
     const { render } = await production.moreFeedMe(id, req.user.id);
     if (render) spawn(render);
-    back(res, `/productions/${id}`, `A more FeedMe hook is in.${render ? ' It renders again, free.' : ''} Undo brings the original back.`);
+    back(res, `/productions/${id}`, `A more ${brandCtx().core.name} hook is in.${render ? ' It renders again, free.' : ''} Undo brings the original back.`);
   } catch (e) { back(res, `/productions/${id}`, e.message, true); }
 });
 productions.post('/productions/:id/more-feedme/undo', requireUser, (req, res) => {
@@ -827,7 +837,7 @@ productions.get('/productions/:id/file/:n', requireUser, (req, res) => {
   if (req.query.download) {
     const slug = String(p.title || 'production').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'production';
     const suffix = o.suffix ? `-${o.suffix}` : o.slide ? `-slide-${String(o.slide).padStart(2, '0')}` : o.kind === 'zip' ? '-slides' : o.kind === 'image' ? '-static' : o.kind === 'sheet' ? '-contact-sheet' : o.kind === 'footage' ? '-footage' : o.song ? '-with-song' : '';
-    return res.download(file, `FeedMe-${p.id}-${slug}${suffix}${path.extname(o.file)}`);
+    return res.download(file, `${fileStem(brandCtx())}-${p.id}-${slug}${suffix}${path.extname(o.file)}`);
   }
   res.sendFile(file);
 });

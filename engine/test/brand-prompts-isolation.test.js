@@ -10,7 +10,8 @@ import { findForbidden } from './brand1-words.js';
 const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 Object.assign(process.env, { ANTHROPIC_API_KEY: 'sk-test', CLAUDE_RETRY_MS: '5', ENGINE_CREATIVE_DIR: path.join(FIXTURES, 'creative-neutral') });
 
-// Claude, simulated: every request is kept, the answer is empty.
+// Claude, simulated: every request is kept, the answer is empty. (The sweep at the end talks to its own server with the real fetch.)
+const realFetch = globalThis.fetch;
 const requests = [];
 globalThis.fetch = async (url, opts = {}) => {
   requests.push(JSON.parse(opts.body));
@@ -155,3 +156,99 @@ test('brand 1 sanity: the checker is live', async () => {
   const text = await withBrand({ id: 1, slug: 'feedme', name: 'FeedMe' }, () => asked(() => CASES.hookMatrix()));
   assert.ok(findForbidden(text).length > 0, 'brand 1 words appear under brand 1');
 });
+
+// ---------------------------------------------------------------- the sweep (PR2b task 13): the surfaces that are not prompts
+// Test Brand has no mascot, no logo and no book, so those surfaces are asserted at their documented neutral behaviour: no
+// mascot line in a shot or in the SVML, no logo in a static, "no brand book yet" on the book page, no face and no mascot in book.json.
+import fs from 'node:fs';
+import os from 'node:os';
+const sweepDir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-isolation-sweep-'));
+after(() => fs.rmSync(sweepDir, { recursive: true, force: true }));
+
+const sweepScript = (shots, ctx) => {
+  const raw = {
+    duration: 10, title: '', beats: [{ start: 0.2, end: 3.8, text: 'One rake.' }, { start: 4.2, end: 8, text: 'One pile.' }], cta: 'Get the rake.',
+    locked: { capture: 'handheld', light: 'soft morning light', scene: { place: 'a garden at dawn', palette: 'green and brown', props: ['a rake'] },
+      cast: [{ name: 'Gus', look: 'a gardener in a straw hat' }], food: [{ name: 'leaves', look: 'a pile of brown leaves' }] },
+    shots: [{ start: 0, end: 5, opening: 'Gus holds the rake', camera: 'medium shot, static', emotion: 'calm', prompt: 'Gus rakes the pile of leaves', end_state: 'Gus beside the pile', uses: ['Gus', 'leaves'] },
+      { start: 5, end: 10, opening: 'The pile, close', camera: 'close-up', emotion: 'pleased', prompt: 'Gus smiles at the tidy lawn', end_state: 'Gus and the lawn', uses: ['Gus'] }],
+  };
+  const locked = shots.cleanLock(raw.locked, raw.shots, { ctx });
+  return { ...raw, locked, shots: raw.shots.map(sh => shots.cleanShot(sh, Number, locked)) };
+};
+
+test('Test Brand sweep: kitText, lookOf, statics, picture look, SVML, shot, proofread prompt', () => withTestBrand(async () => {
+  const book = await import('../lib/brandbook.js');
+  const statics = await import('../lib/statics.js');
+  const pics = await import('../lib/pictures.js');
+  const shots = await import('../lib/shots.js');
+  const src = await import('../lib/hypit-source.js');
+  const tc = await import('../lib/textcheck.js');
+  const ctx = brandCtx();
+  assert.equal(shots.mascotOf(ctx), null, 'Test Brand has no mascot');
+  const out = {};
+  out.kitText = book.kitText(ctx);
+  out.lookOf = JSON.stringify(book.lookOf(ctx));
+  const design = statics.designOf({ design: JSON.stringify({ words: { headline: 'rake it up', sub: 'one pile', cta: 'Shop', voucher: 7, points: ['a', 'b', 'c'] }, face: true, wordmark: true, mascot: true,
+    layouts: Object.keys(statics.LAYOUTS), pictures: { main: { file: 'x.jpg', w: 10, h: 10 }, second: { file: 'y.jpg', w: 10, h: 10 }, screen: { file: 'z.jpg', w: 10, h: 10 } } }) });
+  out.statics = ['headline', 'voucher'].map(l => statics.pageHtml(design, l, '4:5')).join('\n');
+  const look = pics.BRAND_LOOK(ctx);
+  assert.doesNotMatch(out.statics, /face\.svg|background-image|app-icon/, 'face and wordmark ticked, no logo: no logo or face image drawn');
+  out.picture = [look.native, look.light, look.branded].join('\n');
+  const sc = sweepScript(shots, ctx);
+  out.svml = src.generatedSource(sc, { mascot: false, assets: '../../assets', ctx }).svml;
+  const withMascot = src.generatedSource(sc, { mascot: true, assets: '../../assets', ctx }).svml;
+  // The header comment says "mascot on" (the caller's flag); no asset, layer or text may name a mascot.
+  assert.ok(!/undefined|mascot|sheet/i.test(withMascot.replace(/<!--.*?-->/g, '')), 'mascot: true for a brand with no mascot adds no mascot asset and no undefined');
+  assert.deepEqual(findForbidden(withMascot), [], 'svml with mascot: true');
+  out.shot = sc.shots.map(sh => shots.compose(sc, sh, { ctx })).join('\n');
+  assert.ok(!/undefined|mascot/i.test(out.shot), 'no mascot or undefined in a shot prompt');
+  out.proofread = tc.proofreadPrompt([{ where: 'Hook', text: 'one rake' }], ctx);
+  for (const [name, text] of Object.entries(out)) {
+    assert.ok(text.length > 10, `${name} produced something`);
+    assert.deepEqual(findForbidden(text), [], name);
+  }
+}));
+
+test('Test Brand sweep: /brand/book, /brand/book.json, /r16/data.json, a drop page and the legal pages, over HTTP', () => withTestBrand(async () => {
+  Object.assign(process.env, { ENGINE_DATA_DIR: sweepDir });
+  const { createApp } = await import('../server.js');
+  const { one, run } = await import('../lib/db.js');
+  const T = one(`SELECT id FROM brands WHERE slug = 'testbrand'`).id;
+  const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Tess', 'editor', 'tok-tess-sweep', CURRENT_TIMESTAMP)`).lastInsertRowid);
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, 'editor', 'm-tess-sweep')`, uid, T);
+  db.exec('PRAGMA foreign_keys = OFF');   // the drop needs no concept for this page
+  try { run(`INSERT INTO drops (concept_id, slug, product, headline, brand_id) VALUES (0, 'sweep-drop', 'tee', 'rake it', ?)`, T); } finally { db.exec('PRAGMA foreign_keys = ON'); }
+  const server = createApp().listen(0);
+  await new Promise(r => server.once('listening', r));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const login = await realFetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const cookie = login.headers.get('set-cookie').split(';')[0];
+    const get = async (u, session = true) => { const r = await realFetch(`${base}${u}`, { redirect: 'manual', headers: session ? { cookie } : {} }); return { status: r.status, text: await r.text() }; };
+    // Dumitru and Alina still name the team in some copy (PR4, PR5 in leftover-allow.json); they are the only words allowed.
+    const brandWords = t => findForbidden(t).filter(w => w !== 'Dumitru' && w !== 'Alina');
+    const book = await get('/b/testbrand/brand/book');
+    assert.equal(book.status, 200);
+    assert.match(book.text, /no brand book yet/);
+    const bj = await get('/b/testbrand/brand/book.json');
+    assert.equal(bj.status, 200);
+    assert.deepEqual([JSON.parse(bj.text).face, JSON.parse(bj.text).mascot], [null, null]);
+    const r16 = await get('/b/testbrand/r16/data.json');
+    assert.equal(r16.status, 200);
+    assert.equal(JSON.parse(r16.text).data.brand.name, 'Test Brand');
+    const drop = await get('/d/sweep-drop', false);
+    assert.equal(drop.status, 200);
+    assert.match(drop.text, /Test Brand/);
+    // Positive control: brand 1's own book page trips the checker, so a clean Test Brand page above means something.
+    const uid1 = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Bo', 'editor', 'tok-bo-sweep', CURRENT_TIMESTAMP)`).lastInsertRowid);
+    run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'editor', 'm-bo-sweep')`, uid1);
+    const login1 = await realFetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid1}&password=test-password-only` });
+    const book1 = await realFetch(`${base}/b/feedme/brand/book`, { headers: { cookie: login1.headers.get('set-cookie').split(';')[0] } });
+    assert.equal(book1.status, 200);
+    assert.ok(findForbidden(await book1.text()).length > 0, 'brand 1 /brand/book holds brand 1 words');
+    const legal = [await get('/legal/privacy', false), await get('/legal/terms', false)];
+    for (const l of legal) { assert.equal(l.status, 200); assert.match(l.text, /Vetto/); }
+    for (const [name, t] of Object.entries({ book: book.text, bookJson: bj.text, r16: r16.text, drop: drop.text, privacy: legal[0].text, terms: legal[1].text })) assert.deepEqual(brandWords(t), [], name);
+  } finally { server.close(); }
+}));

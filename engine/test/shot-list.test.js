@@ -85,7 +85,7 @@ test('a shot that names the mascot or a locked dish gets its look, even when Cla
   assert.deepEqual(a.uses, ['BLOB', 'empty shelves']);
   assert.deepEqual(b.uses, ['Roomie'], 'whole words only');
   const frame = src.framePrompt({ locked: lock, shots: [a, b] }, a, { mascot: true, index: 0 });
-  assert.ok(frame.includes(src.MASCOT_LOOK), 'the first frame draws BLOB from its sheet');
+  assert.ok(frame.includes(shots.mascotOf().draw), 'the first frame draws BLOB from its sheet');
   assert.match(frame, /The empty shelves are a jar of pickles\./, 'the dish\'s look goes into the first frame');
   assert.doesNotMatch(shots.compose({ locked: lock }, a), /pickles/, 'and not into the clip, which starts on that frame');
   assert.equal(shots.cleanLock({ cast: [], scene: {} }, raw.slice(1)).cast.length, 0, 'no mascot when no shot names it');

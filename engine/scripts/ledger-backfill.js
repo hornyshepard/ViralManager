@@ -1,8 +1,8 @@
 // The learning ledger's backfill (lib/ledger-backfill.js): writes the history from before capture went live (taste, votes,
 // picks, chat, posting, sprint decisions, generations) as ledger events marked source "backfill", at their original time.
 // It never doubles what live capture wrote, and running it twice adds nothing.
-//   npm run ledger:backfill -- --brand feedme --dry-run    counts what it would write per source and writes nothing
-//   npm run ledger:backfill -- --brand feedme              writes it
+//   npm run ledger:backfill -- --brand <slug> --dry-run    counts what it would write per source and writes nothing
+//   npm run ledger:backfill -- --brand <slug>              writes it
 // --brand names the brand whose rows it reads, by its slug. Required. It runs on the app's database (ENGINE_DATA_DIR,
 // engine/data by default): look with --dry-run first, and keep a backup. Run it with the server stopped, or at a quiet
 // time: it writes one source at a time, each in its own short transaction, and the app's writes wait for those. If it

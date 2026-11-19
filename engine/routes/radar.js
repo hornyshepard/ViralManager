@@ -3,6 +3,8 @@ import { config, modes } from '../lib/config.js';
 import { one, all, run, tx, json, MECHANISMS } from '../lib/db.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import { B } from '../lib/brand-context.js';
+import { mascotOf } from '../lib/shots.js';
+import { money } from '../lib/market.js';
 import { html, raw, page, pageHead, flash, options, statusPill, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser, bearerUser } from '../lib/auth.js';
 import { detect, isRadarUrl, instagramEmbed, parseCount } from '../lib/platforms.js';
@@ -223,7 +225,7 @@ radar.get('/radar', requireUser, (req, res) => {
       </form>
       </div>
       <div class="card"><h3>iOS Shortcut</h3><p class="small muted">From the share sheet, in two taps.</p>
-        <ol><li>From TikTok or Instagram: Share, then the FeedMe Radar Shortcut.</li><li>It asks for the territory, then why it is about us.</li><li>It sends the link here, and a notification says it is saved.</li></ol>
+        <ol><li>From TikTok or Instagram: Share, then the ${brandCtx().core.name} Radar Shortcut.</li><li>It asks for the territory, then why it is about us.</li><li>It sends the link here, and a notification says it is saved.</li></ol>
         <a class="button" href="/radar/shortcut">Set up the Shortcut</a></div>
       </div>
     </section>
@@ -252,13 +254,14 @@ radar.post('/radar', requireUser, (req, res) => {
 
 // ---------------------------------------------------------------- shortcut setup
 radar.get('/radar/shortcut', requireUser, (req, res) => {
+  const ctx = brandCtx();
   const endpoint = `${config.baseUrl}/api/radar`;
   res.send(page(req, 'iOS Shortcut', html`
     ${pageHead({ title: 'iOS Shortcut', lead: 'Save to the Radar from the share sheet, in two taps.' })}
     ${tabs(RADAR_TABS, req.path)}
     <section class="card prose">
-      <h2>The "FeedMe Radar" Shortcut</h2>
-      <p>From TikTok: <b>Share → More (…) → FeedMe Radar</b>. From Instagram: <b>Share (paper plane) → Share to… → FeedMe Radar</b>. If the Shortcut does not show up in the list: <b>Copy link</b>, then run the Shortcut (it reads the clipboard).</p>
+      <h2>The "${ctx.core.name} Radar" Shortcut</h2>
+      <p>From TikTok: <b>Share → More (…) → ${ctx.core.name} Radar</b>. From Instagram: <b>Share (paper plane) → Share to… → ${ctx.core.name} Radar</b>. If the Shortcut does not show up in the list: <b>Copy link</b>, then run the Shortcut (it reads the clipboard).</p>
       <p>Instagram reels are downloaded and analyzed like TikToks: public posts, no login. Now and then Instagram refuses anonymous downloads; the save then waits, and "Analyze again" later, or a screen recording on its page, finishes it.</p>
       <p>The phone has to reach the app: on the same Wi-Fi the laptop's address works; from anywhere else, the public https address (see the README).</p>
       <h2>Build it in the Shortcuts app (once)</h2>
@@ -345,13 +348,15 @@ function labelsView(an) {
 // The adaptations from the analysis, each with its shot list and video (routes/productions.js). The ones written in
 // detail or saved from the chat have their own section (deepView); the upload form for your own footage is below them.
 function adaptationsView(a, i) {
+  const ctx = brandCtx();
+  const mascot = mascotOf(ctx);
   const base = (a.adaptations || []).map((x, n) => ({ x, n })).filter(e => !e.x?.deep);
   if (!base.length) return '';
   const latest = latestByAdaptation(i.id);
-  return html`<h3 id="adaptations">FeedMe adaptations</h3>
-    <p class="small muted">Written by an earlier analysis. Write the shot list for one, with or without BLOB, then generate its video; or adapt your own footage or photo with it. New ones come part by part, below.</p>
+  return html`<h3 id="adaptations">${ctx.core.name} adaptations</h3>
+    <p class="small muted">Written by an earlier analysis. Write the shot list for one${mascot ? `, with or without ${mascot.name},` : ','} then generate its video; or adapt your own footage or photo with it. New ones come part by part, below.</p>
     <div class="cards">${base.map(({ x, n }) => html`<div class="card adaptation-card">
-      <b>${n + 1}. ${x.title}</b> ${x.mascot ? html`<span class="pill">BLOB fits</span>` : ''}<p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p>
+      <b>${n + 1}. ${x.title}</b> ${x.mascot && mascot ? html`<span class="pill">${mascot.name} fits</span>` : ''}<p class="hook small-hook">${x.hook}</p><p class="small">${x.beats}</p><p class="small muted">${x.why}</p>
       ${productionLine(latest[n])}
       ${!latest[n] || ['draft', 'error'].includes(latest[n].status) ? developForm(i.id, n, x, latest[n]) : html`<p class="small"><a href="/productions/${latest[n].id}">Open the production</a></p>`}
     </div>`)}</div>`;
@@ -363,7 +368,7 @@ const ownUploadForm = (itemId, n, x) => html`<form method="post" action="/produc
   <label>Your ${x.format === 'photo' || x.format === 'carousel' ? 'photo' : 'video or photo'} <input type="file" name="file" required accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp"></label>
   ${brandingSelect()}
   <button class="primary">Adapt it</button>
-  <p class="small muted">Claude writes the words on it from this adaptation's beats and timing; the FeedMe design goes over it and it renders on this laptop, at no charge. A video keeps up to ${UPLOAD_MAX_SECONDS} s.</p></form>`;
+  <p class="small muted">Claude writes the words on it from this adaptation's beats and timing; the ${brandCtx().core.name} design goes over it and it renders on this laptop, at no charge. A video keeps up to ${UPLOAD_MAX_SECONDS} s.</p></form>`;
 
 // One adaptation written in detail. A version the team shoots puts the upload first; a generated one the shot list.
 function deepCard(i, x, n, latest, uploads) {
@@ -425,7 +430,7 @@ function partsView(a, i) {
     ${status}${readingNow ? '' : readForm('Read the 4 parts', true)}</section>`;
   const busy = i.chat_status === 'pending';
   return html`<section class="card" id="parts"><h2>Adapt it part by part</h2>
-    <p class="small muted">The original, in its four parts. Choose a direction for every part: keep it, let Vetto propose FeedMe's version, or write your own. Nothing is adapted before all four have one. The plan comes in the chat below, where you can still change anything.</p>
+    <p class="small muted">The original, in its four parts. Choose a direction for every part: keep it, let Vetto propose ${brandCtx().core.name}'s version, or write your own. Nothing is adapted before all four have one. The plan comes in the chat below, where you can still change anything.</p>
     ${remixLine}
     ${parts.readingView(reading)}
     <form method="post" action="/radar/${i.id}/parts" class="stack parts-form" data-parts>
@@ -474,12 +479,15 @@ function messageView(i, m, open, userId = null) {
 }
 
 function chatView(i, userId = null) {
+  const ctx = brandCtx();
+  const amounts = ctx.capabilities.vouchers ? ctx.offer.vouchers.amounts : [];
+  const voucher = amounts.length ? money(amounts[1] ?? amounts[0], ctx.market) : '';
   const list = adapt.messages(i.id);
   const busy = i.chat_status === 'pending';
   const lastPlan = [...list].reverse().find(m => m.plan)?.id;
   return html`<section class="card chat" id="chat">
     <h2>Adaptation chat</h2>
-    <p class="small muted">Say what you want: what, how, and from which material. For example: "our office lunch footage, BOFU, the €10 voucher, deadpan". Claude answers with a plan timed to the original and what it needs from you. You decide: it does what you ask, even against the rulebook's red lines and cautions, and names any risk in one line. Save a plan as an adaptation to write its shot list or adapt your footage. One Claude call per message.</p>
+    <p class="small muted">Say what you want: what, how, and from which material. For example: "our office lunch footage, BOFU${voucher ? `, the ${voucher} voucher` : ''}, deadpan". Claude answers with a plan timed to the original and what it needs from you. You decide: it does what you ask, even against the rulebook's red lines and cautions, and names any risk in one line. Save a plan as an adaptation to write its shot list or adapt your footage. One Claude call per message.</p>
     <p class="small muted">Add your own photos, videos or sound (up to ${material.FILES_MAX} files a message). Claude sees them and puts them on top of the footage where you say, for example "M1 in the bottom right from 2 s to 5 s, the sound low": the footage stays underneath and the words stay on top. Rendered on this laptop, free.</p>
     ${list.length ? html`<ol class="chat-log">${list.map(m => messageView(i, m, m.id === lastPlan, userId))}</ol>` : ''}
     ${busy ? html`<p class="warn-text small" role="status">Claude is writing the answer…</p>` : ''}
@@ -515,7 +523,7 @@ function analysisView(a, mode, i) {
     // Items analyzed before the format schema existed.
     return html`<dl class="dl"><dt>Setup</dt><dd>${a.setup}</dd><dt>Payoff</dt><dd>${a.payoff}</dd>
       <dt>Mechanism</dt><dd>${a.comic_mechanism}</dd><dt>Keep</dt><dd>${a.keep}</dd><dt>Avoid</dt><dd>${a.avoid}</dd>
-      <dt>FeedMe fit</dt><dd>${a.brand_fit} · ${a.fit_score}/5</dd></dl>`;
+      <dt>${brandCtx().core.name} fit</dt><dd>${a.brand_fit} · ${a.fit_score}/5</dd></dl>`;
   }
   const nc = a.note_check;
   return html`
@@ -856,13 +864,13 @@ radar.post('/radar/:id/chat/:mid/save', requireUser, (req, res) => {
   } catch (e) { backTo(res, id, 'chat', e.message, true); }
 });
 
-// "Make it more FeedMe" on one adaptation's hook: one Claude call, on request. It takes a few seconds, so the page waits.
+// "Make it more <brand>" on one adaptation's hook: one Claude call, on request. It takes a few seconds, so the page waits.
 radar.post('/radar/:id/adaptations/:n/more-feedme', requireUser, adaptLimit, async (req, res) => {
   const id = Number(req.params.id);
   const n = Number(req.params.n);
   try {
     await adapt.moreFeedMe(id, n, req.user.id);
-    backTo(res, id, `adaptation-${n + 1}`, 'A more FeedMe hook is in. Undo brings the original back.');
+    backTo(res, id, `adaptation-${n + 1}`, `A more ${brandCtx().core.name} hook is in. Undo brings the original back.`);
   } catch (e) { backTo(res, id, `adaptation-${n + 1}`, e.message, true); }
 });
 // Undo is a no to Claude's rewrite (lib/taste.js): the page asks "Why? (optional)".

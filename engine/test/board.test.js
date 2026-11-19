@@ -402,7 +402,7 @@ test('filming per batch; on camera, to prepare, post time and caption per video;
     u1_on_camera: 'Alina', u1_prep: 'Phone stand, pizza box', u1_post_at: '18:00', u1_caption: 'POV: 2 am and the fridge is empty', level: 'BOFU' }, { json: true })).json();
   assert.deepEqual([d.values.film_on, d.values.film_at, d.values.film_place, d.values.film_by], ['2026-11-04', '10:30', 'Alina’s kitchen', 'Dumitru']);
   assert.deepEqual([d.values.u1_on_camera, d.values.u1_prep, d.values.u1_post_at, d.values.u1_caption], ['Alina', 'Phone stand, pizza box', '18:00', 'POV: 2 am and the fridge is empty']);
-  assert.equal(d.captionHint, 'BOFU: the download link, and 15 € off the first order.');
+  assert.equal(d.captionHint, 'BOFU: the download link, and €15 off the first order.');
   const bad = await (await post(`/batches/${id}`, { film_on: 'tomorrow', film_at: '25:99', u1_post_at: 'noon' }, { json: true })).json();
   assert.deepEqual([bad.values.film_on, bad.values.film_at, bad.values.u1_post_at], ['', '', ''], 'a wrong day or time clears it');
   // a copy keeps the shoot and the caption, not the filming day

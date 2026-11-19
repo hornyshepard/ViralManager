@@ -9,6 +9,8 @@ import { BRANDING, brandingOf } from '../lib/claude.js';
 import { limit } from '../lib/ratelimit.js';
 import { spawn } from '../lib/jobs.js';
 import * as production from '../lib/production.js';
+import { mascotOf } from '../lib/shots.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 import * as batch from '../lib/batch.js';
 import * as headlines from '../lib/static-variants.js';
 import * as parts from '../lib/parts.js';
@@ -43,6 +45,7 @@ function queueCard(admin) {
 }
 
 export function readySection(req) {
+  const mascot = mascotOf(brandCtx());
   const drafts = batch.readyDrafts();
   const admin = req.user?.role === 'admin';
   const own = req.session?.via === 'own';
@@ -54,7 +57,7 @@ export function readySection(req) {
       ${drafts.map(p => {
         const note = batch.noteOf(p);
         return html`<tr><td><input type="checkbox" name="id" value="${p.id}" data-usd="${batch.costOf(p)}" aria-label="Tick #${p.id}"></td>
-          <td class="concept-cell"><a href="/productions/${p.id}">#${p.id} ${p.title || 'Untitled'}</a><span class="meta">${[`${p.duration} s`, p.mascot ? 'with BLOB' : '', p.voice_id ? `voice ${p.voice_id}` : '',
+          <td class="concept-cell"><a href="/productions/${p.id}">#${p.id} ${p.title || 'Untitled'}</a><span class="meta">${[`${p.duration} s`, p.mascot && mascot ? `with ${mascot.name}` : '', p.voice_id ? `voice ${p.voice_id}` : '',
             p.parent_id ? `style variant of #${p.parent_id}` : p.radar_item_id ? `Radar #${p.radar_item_id}` : ''].filter(Boolean).join(' · ')}</span>${note ? html`<span class="meta warn-text">${note}</span>` : ''}</td>
           <td>${BRANDING[brandingOf(p.branding)]}</td><td class="num">~${usd(batch.costOf(p))}</td></tr>`;
       })}</tbody></table></div>
