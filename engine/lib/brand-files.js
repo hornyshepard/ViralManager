@@ -7,11 +7,14 @@
 // reached. Machine files (clean downloads, Hypit build folders, swap-tmp, backups) stay outside this module.
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR, LEGACY_UPLOAD_DIR } from './config.js';
+import { DATA_DIR } from './config.js';
 import { B } from './brand-context.js';
 
 // The folder that holds one folder per brand.
 export const BRANDS_DIR = path.join(DATA_DIR, 'brands');
+// The shared uploads folder from before brand folders. Only the migration (scripts/brand-files-migrate.js) and brand 1's
+// read fallback during the one-week window use it; nothing makes it or writes to it.
+export const LEGACY_UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 // The kinds of file a brand owns, one folder each.
 export const KINDS = ['uploads', 'characters', 'look', 'radar', 'thumbs'];
 

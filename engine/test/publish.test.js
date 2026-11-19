@@ -13,7 +13,7 @@ delete process.env.POSTING_MODE;
 
 const { one, run } = await import('../lib/db.js');
 const { withBrand } = await import('../lib/brand-context.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const tiktok = await import('../lib/tiktok.js');
 const pub = await import('../lib/publish.js');
 const doctor = await import('../lib/doctor.js');
@@ -25,9 +25,9 @@ const ok = { title: 'T', description: 'D', privacy_level: 'PUBLIC_TO_EVERYONE', 
 
 // A finished carousel with one slide file, sent from the demo account.
 function post({ kind = 'carousel', status = 'done', file = true } = {}) {
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  fs.mkdirSync(UPLOADS, { recursive: true });
   const name = `slide-${crypto.randomUUID()}.jpg`;
-  if (file) fs.writeFileSync(path.join(UPLOAD_DIR, name), 'x');
+  if (file) fs.writeFileSync(path.join(UPLOADS, name), 'x');
   const id = Number(run(`INSERT INTO productions (brand_id, kind, title, status, outputs) VALUES (1, ?, 'P', ?, ?)`, kind, status,
     JSON.stringify([{ kind: 'image', file: name, slide: 1 }])).lastInsertRowid);
   return one('SELECT * FROM productions WHERE id = ?', id);

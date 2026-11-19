@@ -18,7 +18,7 @@ delete process.env.POSTING_MODE;
 
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const UPLOADS = (await import('../lib/brand-files.js')).uploadDir(1);   // brand 1's uploads (lib/brand-files.js)
 const tiktok = await import('../lib/tiktok.js');
 const pub = await import('../lib/publish.js');
 
@@ -50,10 +50,10 @@ before(async () => {
   cookies.owner = await login('Owner Person', 'owner');
   cookies.viewer = await login('Viewer Person', 'viewer');
   tiktok.connectDemo();
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  fs.mkdirSync(UPLOADS, { recursive: true });
   const outputs = [1, 2, 3].map(n => {
     const file = `route-slide-${crypto.randomUUID()}.jpg`;
-    fs.writeFileSync(path.join(UPLOAD_DIR, file), 'jpeg');
+    fs.writeFileSync(path.join(UPLOADS, file), 'jpeg');
     return { kind: 'image', file, slide: n, label: `Slide ${n}` };
   });
   id.c = Number(run(`INSERT INTO productions (brand_id, kind, title, status, outputs) VALUES (1, 'carousel', 'Three slides', 'done', ?)`, JSON.stringify(outputs)).lastInsertRowid);

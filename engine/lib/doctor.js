@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { config, DATA_DIR, UPLOAD_DIR } from './config.js';
+import { config, DATA_DIR } from './config.js';
 import { db, all } from './db.js';
 import * as brandMigrate from './brand-migrate.js';
 import { listConnections } from './connections.js';
@@ -161,7 +161,7 @@ function env() {
 }
 
 function data() {
-  const dirs = [['Data folder', DATA_DIR], ['Uploads', UPLOAD_DIR], ['Brand files', BRANDS_DIR], ['Backups', path.join(DATA_DIR, 'backups')],
+  const dirs = [['Data folder', DATA_DIR], ['Brand files', BRANDS_DIR], ['Backups', path.join(DATA_DIR, 'backups')],
     ['Knowledge base', path.dirname(kb.edition().dir)]];
   const items = dirs.map(([name, dir]) => (fs.existsSync(dir)
     ? item(writable(dir) ? 'ok' : 'bad', name, `${writable(dir) ? 'writable' : 'not writable'} · ${dir}`)

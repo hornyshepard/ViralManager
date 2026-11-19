@@ -6,8 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const { BRANDS_DIR, BrandFileError, brandFile, brandFileForRead, keyOf, owns, uploadDir } = await import('../lib/brand-files.js');
-const { LEGACY_UPLOAD_DIR } = await import('../lib/config.js');
+const { BRANDS_DIR, BrandFileError, LEGACY_UPLOAD_DIR, brandFile, brandFileForRead, keyOf, owns, uploadDir } = await import('../lib/brand-files.js');
 const { withBrand, runWithoutBrand, NoBrand } = await import('../lib/brand-context.js');
 
 test('keyOf builds brands/<id>/<kind>/<name>', () => {
@@ -51,4 +50,22 @@ test('brandFileForRead falls back to the legacy folder for brand 1 only', () => 
   fs.writeFileSync(brandFile('uploads', 'old.jpg', 1), 'y');
   assert.equal(brandFileForRead('uploads', 'old.jpg', 1), path.join(BRANDS_DIR, '1', 'uploads', 'old.jpg'));
   assert.throws(() => brandFileForRead('uploads', '../old.jpg', 1), BrandFileError);
+});
+
+// 4.8 "Only one helper may build keys": the runtime code reaches a brand's file only through lib/brand-files.js.
+// The migration script is the one other file that names the old shared folder.
+test('no runtime file builds a brand path by hand', () => {
+  const engine = path.join(import.meta.dirname, '..');
+  const allowed = new Set(['lib/brand-files.js', 'scripts/brand-files-migrate.js']);
+  const files = ['server.js'];
+  for (const d of ['lib', 'routes', 'scripts']) {
+    for (const f of fs.readdirSync(path.join(engine, d), { recursive: true })) if (/\.(m?js)$/.test(f)) files.push(path.join(d, f).split(path.sep).join('/'));
+  }
+  const bad = /UPLOAD_DIR|data\/uploads|DATA_DIR,\s*['"](uploads|brands)['"]/;
+  const found = [];
+  for (const f of files.filter(f => !allowed.has(f))) {
+    fs.readFileSync(path.join(engine, f), 'utf8').split('\n').forEach((line, i) => { if (bad.test(line)) found.push(`${f}:${i + 1}: ${line.trim()}`); });
+  }
+  assert.ok(files.length > 100, `${files.length} files scanned`);
+  assert.deepEqual(found, []);
 });
