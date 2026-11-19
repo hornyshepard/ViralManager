@@ -37,6 +37,8 @@ export const accountById = id => (id ? one('SELECT * FROM tiktok_accounts WHERE 
 export const knownAccount = id => (id ? one('SELECT * FROM tiktok_accounts WHERE id = ? AND brand_id = ?', Number(id), B()) || null : null);
 const ACCESS = 'tiktok.access_token';
 const REFRESH = 'tiktok.refresh_token';
+// What a sealed token is bound to (lib/secrets.js, enc:v2): the row's brand and TikTok user.
+const bindOf = row => `${row.brand_id}:${row.open_id}`;
 
 export class TikTokError extends Error {}
 
@@ -77,8 +79,10 @@ export function authorizeUrl(state) {
 function saveTokens(t, extra = {}) {
   const now = Math.floor(Date.now() / 1000);
   const mode = extra.mode || 'real';
+  if (mode === 'real') secrets.requireKeyWhenPosting();
   const same = t.open_id ? one('SELECT id FROM tiktok_accounts WHERE open_id = ? AND mode = ? AND brand_id = ? ORDER BY id DESC LIMIT 1', t.open_id, mode, B()) : null;
-  const tokens = [secrets.seal(t.access_token, ACCESS), secrets.seal(t.refresh_token, REFRESH),
+  const bind = bindOf({ brand_id: B(), open_id: t.open_id ?? null });
+  const tokens = [secrets.seal(t.access_token, ACCESS, bind), secrets.seal(t.refresh_token, REFRESH, bind),
     now + Number(t.expires_in || 0), now + Number(t.refresh_expires_in || 0), t.scope || ''];
   if (same) {
     run(`UPDATE tiktok_accounts SET access_token = ?, refresh_token = ?, expires_at = ?, refresh_expires_at = ?, scope = ?,
@@ -98,11 +102,17 @@ export function sealStoredTokens() {
   if (status === 'missing') return 'WARNING: ENGINE_SECRET_KEY is not set, so the TikTok tokens are stored in clear. Set it before the app is public (system/DEPLOY.md).';
   let n = 0;
   // At server start, for every brand's tokens at once (machine maintenance, no brand behind it).
-  for (const r of all('SELECT id, access_token, refresh_token FROM tiktok_accounts WHERE disconnected_at IS NULL /* every brand */')) {
-    const a = secrets.seal(r.access_token, ACCESS), b = secrets.seal(r.refresh_token, REFRESH);
+  for (const r of all('SELECT id, brand_id, open_id, access_token, refresh_token FROM tiktok_accounts WHERE disconnected_at IS NULL /* every brand */')) {
+    // A value in clear is sealed; a v1 value is opened and sealed again bound to its row; a v2 value stays as it is.
+    const bind = bindOf(r);
+    const up = (v, f) => {
+      if (!secrets.isV1(v)) return secrets.seal(v, f, bind);
+      try { return secrets.seal(secrets.open(v, f), f, bind); } catch { return v; } // unreadable with this key: left for the doctor
+    };
+    const a = up(r.access_token, ACCESS), b = up(r.refresh_token, REFRESH);
     if (a !== r.access_token || b !== r.refresh_token) { run('UPDATE tiktok_accounts SET access_token = ?, refresh_token = ? WHERE id = ? /* every brand */', a, b, r.id); n++; }
   }
-  return n ? `TikTok tokens encrypted on ${n} account row${n === 1 ? '' : 's'} that were in clear.` : null;
+  return n ? `TikTok tokens encrypted on ${n} account row${n === 1 ? '' : 's'} (in clear before, or sealed again bound to their row).` : null;
 }
 
 // How many stored rows still hold a token in clear (for the doctor: the machine's own check, every brand's rows).
@@ -129,14 +139,14 @@ export async function accessToken(which) {
   const a = resolve(which);
   if (a.mode === 'demo') return 'demo';
   const now = Math.floor(Date.now() / 1000);
-  if (a.expires_at - 60 > now) return secrets.open(a.access_token, ACCESS);
+  if (a.expires_at - 60 > now) return secrets.open(a.access_token, ACCESS, bindOf(a));
   if (a.refresh_expires_at <= now) throw new TikTokError('The TikTok session expired. Connect the account again.');
   const t = await call('/v2/oauth/token/', { form: {
     client_key: config.tiktok.clientKey, client_secret: config.tiktok.clientSecret,
-    grant_type: 'refresh_token', refresh_token: secrets.open(a.refresh_token, REFRESH),
+    grant_type: 'refresh_token', refresh_token: secrets.open(a.refresh_token, REFRESH, bindOf(a)),
   } });
   run('UPDATE tiktok_accounts SET access_token = ?, refresh_token = ?, expires_at = ?, refresh_expires_at = ?, scope = ? WHERE id = ? AND brand_id = ?',
-    secrets.seal(t.access_token, ACCESS), secrets.seal(t.refresh_token, REFRESH), now + Number(t.expires_in), now + Number(t.refresh_expires_in), t.scope || a.scope, a.id, B());
+    secrets.seal(t.access_token, ACCESS, bindOf(a)), secrets.seal(t.refresh_token, REFRESH, bindOf(a)), now + Number(t.expires_in), now + Number(t.refresh_expires_in), t.scope || a.scope, a.id, B());
   return t.access_token;
 }
 
@@ -148,7 +158,7 @@ export async function disconnect(which) {
   if (a.mode === 'demo') return run('DELETE FROM tiktok_accounts WHERE id = ? AND brand_id = ?', a.id, B());
   try {
     await call('/v2/oauth/revoke/', { form: {
-      client_key: config.tiktok.clientKey, client_secret: config.tiktok.clientSecret, token: secrets.open(a.access_token, ACCESS),
+      client_key: config.tiktok.clientKey, client_secret: config.tiktok.clientSecret, token: secrets.open(a.access_token, ACCESS, bindOf(a)),
     } });
   } catch { /* token may already be invalid; we still forget it */ }
   run(`UPDATE tiktok_accounts SET access_token = NULL, refresh_token = NULL, disconnected_at = CURRENT_TIMESTAMP WHERE id = ? AND brand_id = ?`, a.id, B());

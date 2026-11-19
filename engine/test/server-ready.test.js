@@ -170,8 +170,8 @@ test('TikTok tokens: AES-256-GCM at rest, rows in clear sealed at start, and wit
   assert.match(tiktok.sealStoredTokens(), /encrypted on 1 account row/);
   assert.equal(tiktok.sealStoredTokens(), null, 'nothing left to do');
   const stored = tiktok.account();
-  assert.match(stored.access_token, /^enc:v1:/);
-  assert.match(stored.refresh_token, /^enc:v1:/);
+  assert.match(stored.access_token, /^enc:v2:/);
+  assert.match(stored.refresh_token, /^enc:v2:/);
   assert.ok(!JSON.stringify(stored).includes('at-plain') && !JSON.stringify(stored).includes('rt-plain'));
   assert.equal(tiktok.tokensInClear(), 0);
 
@@ -192,8 +192,8 @@ test('TikTok tokens: AES-256-GCM at rest, rows in clear sealed at start, and wit
     assert.match(seen.find(x => x.url.includes('/v2/oauth/token/')).body, /refresh_token=rt-plain/);
     assert.equal(seen.at(-1).auth, 'Bearer at2');
     const refreshed = tiktok.account();
-    assert.match(refreshed.access_token, /^enc:v1:/);
-    assert.equal(secrets.open(refreshed.refresh_token, 'tiktok.refresh_token'), 'rt2');
+    assert.match(refreshed.access_token, /^enc:v2:/);
+    assert.equal(secrets.open(refreshed.refresh_token, 'tiktok.refresh_token', `${refreshed.brand_id}:${refreshed.open_id}`), 'rt2');
 
     // Without the key: a warning, tokens in clear for new rows, and a clear error for the sealed ones.
     delete process.env.ENGINE_SECRET_KEY;
