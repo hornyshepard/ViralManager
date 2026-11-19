@@ -138,7 +138,7 @@ test('the account icon: Account, Settings, Take the tour, Log out', async () => 
   const me = t => header(t).match(/<details class="menu r16-me">([\s\S]*?)<\/details>/)[1];
   const a = me(await get('/radar', admin));
   assert.match(a, /<summary class="r16-tb icon" id="r16-meb" aria-label="Your account: Owner One/);
-  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/design', '/?tour=1'], 'the owner: the design system; Users and This machine are a platform admin\'s (role-gates.test.js)');
+  assert.deepEqual(hrefs(a), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/settings/members', '/design', '/?tour=1'], 'the owner: Members and the design system; Users and This machine are a platform admin\'s (role-gates.test.js)');
   assert.match(a, /<p class="menu-h">Account<\/p>[\s\S]*<p class="menu-h">Settings<\/p>[\s\S]*<form method="post" action="\/logout"><button class="link">Log out<\/button><\/form>/);
   const e = me(await get('/radar', editor));
   assert.deepEqual(hrefs(e), ['/account', '/radar/shortcut', '/connect', '/paid', '/help', '/?tour=1'], 'no design system or admin pages for Alina');

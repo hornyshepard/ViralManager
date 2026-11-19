@@ -1,7 +1,8 @@
-// Makes an invitation from this machine's terminal and prints its link, until the Members page (stage S6) does it in
-// the app. The link is shown once: only its SHA-256 is kept.
-//   npm run invite -- alina@example.com --brand <slug> --role editor --by <name>
-// --brand names the brand by its slug. Required. Roles: owner, editor, viewer. --by is the name shown as the one who invited (optional).
+// Makes an invitation from this machine's terminal, as the Members page does (lib/members.js invite): the email goes
+// out when email is set up here; otherwise the link is printed here once, for you to send. Only its SHA-256 is kept.
+//   npm run invite -- someone@example.com --brand <slug> --role editor --by <name>
+// --brand names the brand by its slug. Required. Roles: owner, editor, viewer. --by is the name shown as the one who
+// invited (optional). The terminal of the machine counts as a platform admin: any role can be given.
 const args = process.argv.slice(2);
 const flag = name => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : null; };
 const email = args.find(a => a.includes('@'));
@@ -10,8 +11,8 @@ const role = flag('role') || 'viewer';
 const by = flag('by');
 
 const { one } = await import('../lib/db.js');
-const { config } = await import('../lib/config.js');
-const { createInvitation, INVITE_DAYS } = await import('../lib/invitations.js');
+const { INVITE_DAYS } = await import('../lib/invitations.js');
+const members = await import('../lib/members.js');
 
 const brand = slug && one('SELECT id, name FROM brands WHERE slug = ? AND archived_at IS NULL', slug);
 const inviter = by ? one('SELECT id, name FROM users WHERE name = ? COLLATE NOCASE', by) : null;
@@ -22,8 +23,9 @@ if (!email || !brand || (by && !inviter)) {
   process.exit(1);
 }
 try {
-  const { token } = createInvitation({ email, brandId: brand.id, role, invitedBy: inviter?.id ?? null });
-  console.log(`Invitation for ${email} to ${brand.name} as ${role}, for ${INVITE_DAYS} days:\n${config.baseUrl}/join/${token}`);
+  const r = await members.invite({ brandId: brand.id, email, role, actor: { id: inviter?.id ?? null, role: 'admin' } });
+  if (r.link) console.log(`Invitation to ${brand.name} as ${role}, for ${INVITE_DAYS} days. Email is not set up here; send this link yourself:\n${r.link}`);
+  else console.log(r.sent ? `Invitation emailed, for ${INVITE_DAYS} days.` : 'The invitation email did not go out. Run this again to send a new link.');
 } catch (e) {
   console.log(e.message);
   process.exit(1);
