@@ -4,6 +4,9 @@
 // Nothing is invented: a zero is said as zero; ?data=full only adds the sample nos of the motion lab, for the compare.
 (() => {
   const { D, FULL, T, CH, esc, num, count, svg } = R16;
+  const BN = (D.brand && D.brand.name) || '';
+  // the brand's characters (D.brand.characters, from the kit): a field the kit leaves empty is hidden, never filled with text
+  const CAST = (D.brand && D.brand.characters) || [];
   const total = D.proposals.length;
 
   // ---------- facts ----------
@@ -20,7 +23,7 @@
   const ruleOf = (w) => RULE[w] || `No more “${w}”`;
   // the motion lab's sample nos, only with ?data=full (cards5-alive.js): never mixed into what the team saved
   const SAMPLE = FULL ? [['Brand look', 'too loud'], ['Logo in frame', 'too loud'], ['Discount first', 'too loud'], ['AI voiceover', 'not human'], ['Stock footage', 'not human'],
-    ['Green screen', 'looks cheap'], ['Split screen', 'looks cheap'], ['Rewrite for students', 'not our audience'], ['Hook read like an ad', 'reads like an ad']] : [];
+    ['Green screen', 'looks cheap'], ['Split screen', 'looks cheap'], ['Rewrite for another audience', 'not our audience'], ['Hook read like an ad', 'reads like an ad']] : [];
 
   // the verdicts on this page: { v: {id: 'kept'|'vetoed'}, why: {id: text}, at: {id: time}, learned: [why], notyet: [why] }
   const st = (ctx) => { const s = ctx.state; s.v ||= {}; s.why ||= {}; s.at ||= {}; s.learned ||= []; s.notyet ||= []; return s; };
@@ -88,14 +91,14 @@
     suggest: ['What is next to decide?', 'What have we vetoed?', 'Show the characters'],
     ask: [[/next|decide|proposal/i, 'The next proposal', 'It waits on the deck, one at a time.', { label: 'Show it', block: 'deck' }],
       [/veto|no|taste|rule|learn/i, 'What you vetoed', 'Stacked by the why you gave. Three of a kind become a proposal.', { label: 'Show it', block: 'vetoes' }],
-      [/character|fred|frank/i, 'Characters', 'Fred May and Frank Mey.', { label: 'Open Characters', tab: 'Characters' }]],
+      ...(CAST.length ? [[new RegExp(['character', ...CAST.map((c) => c.name.split(/\s+/)[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))].join('|'), 'i'), 'Characters', `${CAST.map((c) => c.name).join(' and ')}.`, { label: 'Open Characters', tab: 'Characters' }]] : [])],
 
     blocks: {
       // Today: the hero says the one thing; its line of dots is how much is decided
       hero: { title: 'Where the brand stands', shell: 'flush', cls: 'r5-hero', w: 5, h: 6,
         render: (ctx) => { const f = facts(ctx), dec = f.kept.length + f.vetoed.length;
           return T.hero({ big: f.waiting.length ? `${num(f.waiting.length)} proposals wait for your veto` : 'Every proposal has a verdict', status: dec ? `${num(f.kept.length)} kept, ${num(f.vetoed.length)} vetoed` : 'Nothing decided yet',
-            p: total ? dec / total : 0, toLabel: 'deciding for', tag: 'FeedMe', line: `${KINDS.length} kinds: ${KINDS.slice(0, 4).map((k) => k.toLowerCase()).join(', ')} and more` }); } },
+            p: total ? dec / total : 0, toLabel: 'deciding for', tag: BN, line: `${KINDS.length} kinds: ${KINDS.slice(0, 4).map((k) => k.toLowerCase()).join(', ')} and more` }); } },
       kpis: { title: 'Decided so far', shell: 'bare', w: 7, h: 6,
         render: (ctx) => { const f = facts(ctx);
           return T.kpis([['Waiting', f.waiting.length, total ? f.waiting.length / total : 0, '', 'Every proposal waits for a yes or a no. What you keep becomes the brand.'],
@@ -172,12 +175,12 @@
         mount: (el, ctx) => { const s = st(ctx); el.querySelectorAll('[data-core-go]').forEach((b) => (b.onclick = () => ctx.go(b.dataset.coreGo)));
           el.querySelectorAll('[data-core-unkeep]').forEach((b) => (b.onclick = () => { const id = b.dataset.coreUnkeep; delete s.v[id]; delete s.at[id]; ctx.save(); ctx.rerender(); })); } },
 
-      // Characters (the app's Core → Characters): Fred May and Frank Mey, with the accounts named after their looks
+      // Characters (the app's Core → Characters): the brand's characters, with the accounts named after their looks
       characters: { title: 'Characters', sub: () => `${num(D.tables.character_swaps)} character swaps made in the engine`, w: 12, h: 5,
-        render: () => { const C = [['Fred May', 'The PS2 look', '/static/r16/img/fred-may.jpg', /PS2/], ['Frank Mey', 'The realistic look', '/static/r16/img/frank-mey.jpg', /Real/]];
-          return `<div class="core-chars">${C.map(([n, look, img, re]) => { const a = D.accounts.find((x) => re.test(x.name)), b = a ? D.batches.filter((x) => x.account === a.id).length : 0;
-            return `<div class="core-char"><img src="${img}" alt="${esc(n)}, ${esc(look)}"><div><small>${esc(look)}</small><h4>${esc(n)}</h4>
-              <ul><li><b>Account</b><span>${a ? esc(a.name) + ' on TikTok' : 'none yet'}</span></li><li><b>Target</b><span>${a ? `${num(a.daily_target)} a day` : '—'}</span></li><li><b>Batches</b><span>${num(b)} on the board</span></li></ul></div></div>`; }).join('')}</div>`; } },
+        render: () => { if (!CAST.length) return '';
+          return `<div class="core-chars">${CAST.map((c) => { const key = (c.tag || '').split(/\s+/)[0], a = key ? D.accounts.find((x) => x.name.toLowerCase().includes(key.toLowerCase())) : null, b = a ? D.batches.filter((x) => x.account === a.id).length : 0;
+            return `<div class="core-char">${c.image ? `<img src="/static/r16/img/${esc(c.image)}" alt="${esc(c.name)}${c.look ? ', ' + esc(c.look) : ''}">` : ''}<div>${c.look ? `<small>${esc(c.look)}</small>` : ''}<h4>${esc(c.name)}</h4>
+              <ul><li><b>Account</b><span>${a ? esc(a.name) + ' on TikTok' : 'none yet'}</span></li><li><b>Target</b><span>${a ? `${num(a.daily_target)} a day` : '—'}</span></li><li><b>Batches</b><span>${num(b)} on the board</span></li></ul></div></div></div>`; }).join('')}</div>`; } },
     },
   });
 })();

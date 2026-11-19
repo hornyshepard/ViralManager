@@ -5,6 +5,7 @@
 // (localStorage vetto-r16-state-core), so a verdict given here is the same verdict on Core. Nothing is invented: zero is said as zero.
 (() => {
   const { D, T, CH, esc, num, count, svg, icon } = R16;
+  const BN = (D.brand && D.brand.name) || '';
   const SP = R16.SPACES;
   const U = D.units || {}, P = (D.productions && D.productions.status) || {}, M = D.metrics || {}, TB = D.tables || {};
   const posted = U.posted || 0, measured = M.postsMeasured || 0, goal = M.goal || 0;
@@ -174,10 +175,10 @@
         render: () => { const p = D.postedOn.filter((d) => d >= D.lastSeen).length;
           return T.hero({ big: p ? `${plural(p, 'post')} went out since ${fmt(D.lastSeen)}` : `Nothing went out since ${fmt(D.lastSeen)}`,
             status: measured ? `${num(measured)} of ${num(posted)} posts measured` : 'No post is measured yet', p: goal ? Math.min(1, downloads / goal) : 0,
-            toLabel: 'working for', tag: 'FeedMe', line: `${num(downloads)} of ${num(goal)} downloads typed · goal day ${fmt(M.goalDay)}` }); } },
+            toLabel: 'working for', tag: BN, line: `${num(downloads)} of ${num(goal)} downloads typed · goal day ${fmt(M.goalDay)}` }); } },
       kpis: { title: 'Across the spaces', shell: 'bare', w: 7, h: 6,
         render: () => { const pr = proposals(), all = (U.idea || 0) + (U.scripted || 0) + (U.made || 0) + posted;
-          return T.kpis([['Downloads typed', downloads, goal ? downloads / goal : 0, '', downloads ? `${num(downloads)} of the ${num(goal)} FeedMe asked for by ${fmt(M.goalDay)}.` : `None typed yet. The goal is ${num(goal)} by ${fmt(M.goalDay)}; it is read from typed days.`],
+          return T.kpis([['Downloads typed', downloads, goal ? downloads / goal : 0, '', downloads ? `${num(downloads)} of the ${num(goal)} ${BN} asked for by ${fmt(M.goalDay)}.` : `None typed yet. The goal is ${num(goal)} by ${fmt(M.goalDay)}; it is read from typed days.`],
             ['Proposals waiting', pr.waiting.length, D.proposals.length ? pr.waiting.length / D.proposals.length : 0],
             ['Saves on Radar', D.radar.saves, (D.radar.saves + D.radar.archived) ? D.radar.saves / (D.radar.saves + D.radar.archived) : 0],
             ['Units posted', posted, all ? posted / all : 0],

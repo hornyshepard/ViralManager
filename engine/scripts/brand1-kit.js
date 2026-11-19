@@ -153,7 +153,7 @@ export const BRAND1_KIT = {
     type_samples: { display: 'Big appetite.', reading: 'Small talk.' },   // routes/brand.js book page, Typefaces card
   },
   characters: [   // public/r16/spaces/core.js:177 (the Characters card): name, look and portrait; the role is the brand's own wording
-    { name: 'Fred May', role: 'Brand character', look: 'The PS2 look', tag: 'PS2 look', image: 'fred-may.jpg' },
-    { name: 'Frank Mey', role: 'Brand character', look: 'The realistic look', tag: 'real look', image: 'frank-mey.jpg' },
+    { name: 'Fred May', role: '', look: 'The PS2 look', tag: 'PS2 look', image: 'fred-may.jpg' },
+    { name: 'Frank Mey', role: '', look: 'The realistic look', tag: 'real look', image: 'frank-mey.jpg' },
   ],
 };
