@@ -103,3 +103,12 @@ test('saveTokens fails closed for a real row with posting on and no key; the dem
   assert.equal(one(`SELECT COUNT(*) n FROM tiktok_accounts WHERE brand_id = 1 AND mode = 'demo'`).n, 1);
   run(`DELETE FROM tiktok_accounts WHERE brand_id = 1`);
 }));
+
+test('exchangeCode refuses before spending the code when posting is on without a key: no fetch, demo row kept', withPostingNoKey(async (seen) => {
+  withBrand(1, () => tiktok.connectDemo());
+  seen.length = 0;
+  await assert.rejects(withBrand(1, () => tiktok.exchangeCode('code')), secrets.SecretError);
+  assert.equal(seen.length, 0);
+  assert.equal(one(`SELECT COUNT(*) n FROM tiktok_accounts WHERE brand_id = 1 AND mode = 'demo'`).n, 1);
+  run(`DELETE FROM tiktok_accounts WHERE brand_id = 1`);
+}));

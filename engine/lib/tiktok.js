@@ -122,6 +122,7 @@ export const tokensInClear = () => all('SELECT access_token, refresh_token FROM 
 // TikTok connects the account logged in on tiktok.com in this browser. A real account replaces the demo one; the other
 // real accounts stay connected. Returns the account's row.
 export async function exchangeCode(code, { userId = null } = {}) {
+  secrets.requireKeyWhenPosting(); // before the code is spent and the demo row deleted: saveTokens would refuse after both
   const t = await call('/v2/oauth/token/', { form: {
     client_key: config.tiktok.clientKey, client_secret: config.tiktok.clientSecret, code,
     grant_type: 'authorization_code', redirect_uri: redirectUri(),
