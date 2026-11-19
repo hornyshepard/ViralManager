@@ -115,7 +115,7 @@ function fanBlock(list) {
     </div>
   </section>`;
 }
-function focusBlock({ save: i, seen }) {
+function focusBlock({ save: i, seen, why: ranked }) {
   const w = focus.why(i), pic = focus.hasPicture(i), name = saveName(i), title = w.title || name;
   const picture = cls => (pic ? html`<img class="${cls}" src="${focus.coverUrl(i)}" alt="${name}" width="240" height="426">` : html`<span class="${cls} art" aria-hidden="true"></span>`);
   const rows = [
@@ -128,6 +128,7 @@ function focusBlock({ save: i, seen }) {
     <header><h2 id="lf-focus-h">In focus</h2><span>Today’s pick from Radar</span></header>
     <div class="lf-pick">${picture('lf-pic')}
       <div class="lf-pick-in"><b>${title}</b>${w.title ? html`<span>${name}</span>` : ''}
+        ${ranked === 'radar' ? html`<span class="lf-why">Ranked by trend outperformance × look-alikes</span>` : ''}
         <a class="button" href="/radar/${i.id}" data-focus-open aria-haspopup="dialog" aria-controls="lf-fm">Focus</a></div>
     </div>
     <dialog class="lf-fm" id="lf-fm" aria-labelledby="lf-fm-h">
