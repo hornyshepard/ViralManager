@@ -13,6 +13,7 @@ const anatomy = await import('../lib/anatomy.js');
 const patterns = await import('../lib/patterns.js');
 const { createApp } = await import('../server.js');
 const { one, all, run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 // The prompts read the brand context: brand 1's imported kit (scripts/brand1-kit.js).
 await (async () => { const { db } = await import('../lib/db.js'); const { importKit } = await import('../lib/brand-kit-store.js'); const { BRAND1_KIT } = await import('../scripts/brand1-kit.js'); importKit(db, 1, BRAND1_KIT, { mode: 'replace' }); })();
 

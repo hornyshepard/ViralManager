@@ -157,3 +157,43 @@ export const BRAND1_KIT = {
     { name: 'Frank Mey', role: '', look: 'The realistic look', tag: 'real look', image: 'frank-mey.jpg' },
   ],
 };
+
+// Brand 1's first rulebook, moved here from lib/db.js (PR4), which imports it.
+// The team decides and always has a veto (5 Oct 2026): the machine warns, it never forbids. Three rows were
+// seeded as fixed red lines, went into every prompt, and on 4 Oct made the adaptation chat refuse a clip the team asked
+// for. They are cautions now: [the seed's red line, the caution that replaces it].
+export const CAUTIONS = [
+  ['No footage or audio from other creators. We keep the mechanism and remake it original.',
+    'Reusing another creator\'s footage or audio: check the rights first. The team decides.'],
+  ['We never present an AI-generated person as a real customer.',
+    'An AI-generated person shown as a real customer can mislead viewers. The team decides.'],
+  ['Realistic AI content gets the TikTok AI label.',
+    'TikTok asks for its AI label on realistic AI content. The team decides.'],
+];
+export const SEED_RULES = [
+  ['Trait 1', 'We are ___, not ___.', '', '', 'to fill'],
+  ['Trait 2', 'We are ___, not ___.', '', '', 'to fill'],
+  ['Trait 3', 'We are ___, not ___.', '', '', 'to fill'],
+  ['Voice', 'How we talk: length, language, slang, emoji.', '', '', 'to fill'],
+  ['Humour', 'What we laugh at: situations, ourselves, chaos?', '', '', 'to fill'],
+  ['Territories', 'What we are allowed to talk about (see the Radar list).', '', '', 'to fill'],
+  ['Code: mascot', 'The recurring character. When it shows up and how it reacts.', '', '', 'to confirm'],
+  ['Code: colours', 'Cream #FCF1D4, ink #16100C, pink #FF2F89 (from the FeedMe brand book; the whole palette is on the Brand book tab).', '', '', 'ok'],
+  ['Code: typeface', 'Lilita One for headlines, Onest for text (from the FeedMe brand book; see the Brand book tab).', '', '', 'ok'],
+  ['Code: slogan', '"Stop scrolling. Just eat."', '', '', 'to confirm'],
+  ['Code: recurring format', '1–2 named formats that come back every week.', '', '', 'to create'],
+  ...[0, 1, 2].map(i => ['Caution', CAUTIONS[i][1], '', '', 'to confirm']),
+  ['Red line', 'We laugh at situations, not at people.', '', '', 'to confirm'],
+  ['Final test', 'Would you send this to your group chat without feeling used by a brand?', '', '', 'fixed'],
+];
+
+// Added once to brand 1's rulebook when it lacks them (lib/db.js tidyRulebook).
+export const BRAND_SECTIONS_ADDED = [
+  ['Offer: what only FeedMe does', 'The features only FeedMe has, each one checked in the app today. Ads claim nothing that is not here or in the verified features.'],
+  ['Offer: proof', 'What shows it works, with real numbers when we have them. Leave it empty rather than guess.'],
+  ['Offer: objections', 'What people say before they try it, each with our answer. One per line: objection → answer.'],
+  ['Offer: deals and call to action', 'The live vouchers, sign-up bonus or deals, with their conditions, and the exact call-to-action wording. Empty means no deals in any ad.'],
+  ['Audience: false beliefs', 'What our people believe that keeps them stuck, in their words.'],
+  ['Audience: myths', 'What the market says that we disagree with.'],
+  ['Audience: the common enemy', 'What we stand against, in concrete terms: what dull delivery apps make people do.'],
+];

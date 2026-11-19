@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { config } from './config.js';
-import { db, one, all, run, addColumn } from './db.js';
+import { db, one, all, run, addColumn, token } from './db.js';
 import { accessEmail, HEADER as ACCESS_HEADER } from './access.js';
 import { grantPlatformAdmins } from './brand-migrate.js';
 
@@ -157,10 +157,32 @@ export function logout(req, res) {
 // Never on a request: the password columns stay in the row, unread.
 const safeUser = user => { const { password_hash, password_set_at, ...safe } = user; return safe; };
 
-// The person Access vouches for on this request (a live user), or null. Used by the middleware and the sign-in page.
+// The first platform admin (PR4; no person is made by code). An email listed in PLATFORM_ADMINS (config.platformAdmins)
+// that no user has yet, disabled ones included, becomes a user: named after the part before the @ (they can tell the
+// admin page another), its email counted as checked (Access checked it), platform admin, no brand. Null when the email is
+// not listed or a user already has it, so it happens once per email. Called with an email Access vouched for, and by
+// scripts/bootstrap-admin.js.
+export function bootstrapAdmin(email, { now = Date.now() } = {}) {
+  const e = normEmail(email);
+  if (!e || !okEmail(e) || !config.platformAdmins.includes(e)) return null;
+  const at = new Date(now).toISOString().replace('T', ' ').slice(0, 19);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (one('SELECT id FROM users WHERE email = ? COLLATE NOCASE', e)) { db.exec('ROLLBACK'); return null; }
+    const id = Number(run(`INSERT INTO users (name, role, api_token, email, email_verified_at, platform_admin, created_at) VALUES (?, 'member', ?, ?, ?, 1, ?)`,
+      e.split('@')[0], token(), e, at, at).lastInsertRowid);
+    db.exec('COMMIT');
+    console.log(`[auth] user ${id} is the first platform admin (listed in PLATFORM_ADMINS, came in through Access)`);
+    return one('SELECT * FROM users WHERE id = ?', id);
+  } catch (err) { if (db.isTransaction) db.exec('ROLLBACK'); throw err; }
+}
+
+// The person Access vouches for on this request (a live user, or the first platform admin made now), or null. Used by
+// the middleware and the sign-in page. An Access email that is neither makes nobody.
 export async function accessUser(req) {
   if (!req.headers[ACCESS_HEADER]) return null;
-  return liveUserByEmail(await accessEmail(req));
+  const email = await accessEmail(req);
+  return liveUserByEmail(email) || bootstrapAdmin(email);
 }
 
 // Attaches req.user and req.session on every request. In order: a session row (the cookie's sid, opened by a code or

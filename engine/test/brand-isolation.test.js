@@ -21,6 +21,7 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir });
 const { TESTBRAND } = await import('./fixtures/testbrand-kit.js');
 const { createApp } = await import('../server.js');
 const { db, one, all, run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const { withBrand } = await import('../lib/brand-context.js');
 const { FEEDME_BRAND_ID: F, SCOPED_TABLES, NULLABLE_BRAND_TABLES } = await import('../lib/brand.js');
 const { isBrandPath } = await import('../lib/brand-request.js');

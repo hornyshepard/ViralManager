@@ -17,6 +17,7 @@ Object.assign(process.env, {
 
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const { modes } = await import('../lib/config.js');
 const conns = await import('../lib/connections.js');
 const secrets = await import('../lib/secrets.js');

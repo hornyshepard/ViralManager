@@ -35,8 +35,10 @@ before(async () => {
   stub.listen(0);
   await Promise.all([new Promise(r => server.once('listening', r)), new Promise(r => stub.once('listening', r))]);
   base = `http://127.0.0.1:${server.address().port}`;
-  run(`UPDATE users SET email = 'dumitru@example.test' WHERE id = 1`);
-  run(`UPDATE users SET email = 'alina@example.test' WHERE id = 2`);
+  // nobody is made by code (PR4): the two people of these tests are made here
+  run(`INSERT INTO users (id, name, role, api_token, email) VALUES (1, 'Dumitru', 'member', 'signin-t1', 'dumitru@example.test'), (2, 'Alina', 'member', 'signin-t2', 'alina@example.test')`);
+  run(`UPDATE users SET onboarded_at = CURRENT_TIMESTAMP WHERE id IN (1, 2)`);
+  run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (1, 1, 'owner', 'signin-m1'), (2, 1, 'editor', 'signin-m2')`);
 });
 after(() => { server.close(); stub.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 

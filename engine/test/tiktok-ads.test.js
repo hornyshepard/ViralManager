@@ -21,6 +21,7 @@ globalThis.fetch = async (url, opts) => {
 
 const { createApp } = await import('../server.js');
 const { run, addColumn } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const ads = await import('../lib/ads.js');
 const tta = await import('../lib/tiktok-ads.js');
 const { cleanAds } = await import('../lib/claude.js');

@@ -8,6 +8,7 @@ import { setSession, requireUser, openSession, logout, revokeAllSessions, getPen
   signedOut, accessUser, normEmail, okEmail, issueCode, checkCode, RESEND_MS, sessionCookie, issueJoinCode, checkJoinCode, liveUserByEmail, WRONG_CODE } from '../lib/auth.js';
 import { openInvitation, invitationById, acceptInvitation, nameProblem, NAME_MAX } from '../lib/invitations.js';
 import { send as sendMail, mailConfigured, codeEmail } from '../lib/mail.js';
+import { accessEmail, HEADER as ACCESS_HEADER } from '../lib/access.js';
 import * as tiktok from '../lib/tiktok.js';
 import * as accounts from '../lib/tiktok-accounts.js';
 import { limit } from '../lib/ratelimit.js';
@@ -49,12 +50,15 @@ function signedIn(req, res, user, via) {
 const signinStep = async (req, out) => {
   const pending = getPending(req);
   const viaAccess = signedOut(req) ? await accessUser(req) : null;
+  // Access let this person through, but no user has the email (and it is not in PLATFORM_ADMINS): nobody is made.
+  const uninvited = !viaAccess && !req.user && req.headers[ACCESS_HEADER] && !liveUserByEmail(await accessEmail(req));
   return html`
     <header class="si-head">
     ${out ? html`<p class="si-note" role="status">${out === 'all' ? 'You signed out on every device. Your work stays where it was.' : 'You signed out. Your work stays where it was.'}</p>` : ''}
     <h1>Sign in</h1><p class="si-line">We email you a one-time code. No password to remember.</p></header>
     <div class="si-body">
     ${flash(req)}
+    ${uninvited ? html`<p class="si-note" role="status">You need an invitation to use Vetto. Ask someone on your brand's team to invite you.</p>` : ''}
     ${viaAccess ? html`<form method="post" action="/login/access" class="si-form"><input type="hidden" name="next" value="${safeNext(req.query.next)}">
       <button class="si-full">Continue as ${viaAccess.email}</button></form><p class="si-or">or use another email</p>` : ''}
     <form method="post" action="/login/code" class="si-form" data-si="signin">

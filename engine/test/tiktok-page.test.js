@@ -18,6 +18,7 @@ delete process.env.TIKTOK_BIZ_APP_ID; delete process.env.TIKTOK_BIZ_APP_SECRET;
 
 const { createApp } = await import('../server.js');
 const { run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const store = await import('../lib/tiktok-store.js');
 const { pullOrganic } = await import('../lib/tiktok-organic.js');
 const { hubCard } = await import('../lib/tiktok-dashboard.js');

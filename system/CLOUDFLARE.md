@@ -83,9 +83,11 @@ Roll back the Worker code with `npx wrangler rollback [--env staging]`. A rollba
 A third copy, `vetto-engine-dev` (`--env dev`), is the testbed for the learning loop and the second brand (an AI-news TikTok account). It is deployed by hand from the long-lived `dev` branch, never by CI; fixes go back to main as pull requests.
 
 - Address: `https://vetto-engine-dev.jetskibay.workers.dev`, behind its own Access application (Toyesh only). No email key: sign-in is Access only.
-- Data: its own bucket `vetto-dev` and its own R2 token. The database starts empty; brand 1 exists (the code seeds it) but is not used.
+- Data: its own bucket `vetto-dev` and its own R2 token. The database starts empty: brand 1 exists (the code seeds its rulebook) but is not used, and there are no people (PR4: no person is made by code).
 - Secrets: `SESSION_SECRET` and `ENGINE_SECRET_KEY` are generated and piped into `wrangler secret put --env dev`, never printed. The R2 keys, the model key and the TikTok keys are pasted by Toyesh.
 - Paid video is off (`ENGINE_PRODUCE_MONTHLY_USD=0`). Nothing in dev touches staging or production data.
+- The first admin (PR4): set the secret `PLATFORM_ADMINS` (the admin's email; several are separated by commas) with `npx wrangler secret put PLATFORM_ADMINS --env dev`, and `ACCESS_AUD` for the dev Access application. The first sign-in through Access with a listed email makes that user, a platform admin with no brand; a later one finds the user. An Access email that is not listed and not a user makes nobody: the page says an invitation is needed. On a copy with no Access, `node scripts/bootstrap-admin.js --email <e> --db <file> --dry-run`, then `--apply`, does the same by hand.
+- Without email, an invitation link is shown once to the person who invites, on the Members page. The invited person still needs a join code by email, so on dev they cannot finish joining until email is set up (a known gap of PR4).
 
 ```sh
 cd cloudflare
@@ -180,7 +182,7 @@ npx wrangler secret put EMAIL_API_KEY --env staging   # a sending-only Resend ke
 npx wrangler secret put EMAIL_API_KEY                 # production, later
 ```
 
-Without `EMAIL_API_KEY` no email goes out: the code is written to the engine's log (Workers logs), and shown on the page only on a copy at `localhost`, never on staging or production. DNS for `mail.vetto.world` (SPF, DKIM, return path, and DMARC on `_dmarc.vetto.world`, starting at `p=none`) comes from the Resend dashboard and goes into Cloudflare DNS.
+Without `EMAIL_API_KEY` no email goes out and no code is written to any log (PR4): the code is shown on the page only on a copy at `localhost`, never on staging or production, where the page says to use the Access sign-in. DNS for `mail.vetto.world` (SPF, DKIM, return path, and DMARC on `_dmarc.vetto.world`, starting at `p=none`) comes from the Resend dashboard and goes into Cloudflare DNS.
 
 ## Still to do
 

@@ -33,6 +33,8 @@
     "R2_ACCOUNT_ID": "5a26e51ac81f3db15acfd2c29ee91734",
     // Sign-in codes (engine/lib/mail.js): the key is the secret EMAIL_API_KEY. ACCESS_AUD (the Access application's
     // audience tag, engine/lib/access.js) is added with wrangler secret put ACCESS_AUD; without it the bridge is off.
+    // PLATFORM_ADMINS (secret, emails separated by commas, engine/lib/auth.js bootstrapAdmin): who may come in through
+    // Access as the first platform admin while no user has that email. Set it with wrangler secret put PLATFORM_ADMINS.
     "EMAIL_FROM": "Vetto <login@mail.vetto.world>"
   },
   "env": {

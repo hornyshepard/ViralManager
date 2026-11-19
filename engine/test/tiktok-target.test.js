@@ -13,6 +13,7 @@ Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_SECRET_KEY: crypto.ran
 
 const { createApp } = await import('../server.js');
 const { run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const store = await import('../lib/tiktok-store.js');
 
 let server, base, brand2, owner1, editor1, viewer1, owner2;

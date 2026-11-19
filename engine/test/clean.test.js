@@ -11,6 +11,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-clean-'));
 Object.assign(process.env, { ENGINE_DATA_DIR: dir, ENGINE_INSTAGRAM_DOWNLOAD: 'off' });
 const { createApp } = await import('../server.js');
 const { one, run } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const clean = await import('../lib/clean.js');
 
 let server, base;

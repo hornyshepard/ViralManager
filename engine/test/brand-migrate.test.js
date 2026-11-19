@@ -49,7 +49,7 @@ test('every table the code makes has a class in lib/brand.js, and the classes na
   assert.equal(brand.SCOPED_TABLES.length, brand.BRAND_TABLES.length + brand.PERSON_BRAND_TABLES.length);
 });
 
-test('a fresh database: every table classified, brand_id on every brand table, FeedMe and its members', () => {
+test('a fresh database: every table classified, brand_id on every brand table, FeedMe and no people (PR4: nobody is made by code)', () => {
   createApp();
   const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all().map(r => r.name);
   assert.deepEqual(tables.filter(t => !brand.CLASS_OF[t]), [], 'every table in the database has a class');
@@ -60,7 +60,8 @@ test('a fresh database: every table classified, brand_id on every brand table, F
   assert.deepEqual(mig.pending(db), []);
   assert.deepEqual({ ...db.prepare('SELECT id, slug, name FROM brands').get() }, { id: 1, slug: 'feedme', name: 'FeedMe' });
   const members = db.prepare('SELECT u.name, m.role, m.api_token = u.api_token AS same FROM memberships m JOIN users u ON u.id = m.user_id ORDER BY u.id').all().map(r => ({ ...r }));
-  assert.deepEqual(members.slice(0, 2), [{ name: 'Dumitru', role: 'owner', same: 1 }, { name: 'Alina', role: 'editor', same: 1 }]);
+  assert.deepEqual(members, [], 'no users, so no memberships');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0);
   // A row that names no brand is refused (PR1f), on insert and on update; one that names it goes in.
   assert.throws(() => db.prepare(`INSERT INTO radar_items (url) VALUES ('https://www.tiktok.com/@a/video/1')`).run(), /radar_items: a row needs its brand/);
   const id = Number(db.prepare(`INSERT INTO radar_items (brand_id, url) VALUES (1, 'https://www.tiktok.com/@a/video/1')`).run().lastInsertRowid);

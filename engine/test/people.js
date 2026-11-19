@@ -149,3 +149,23 @@ export async function loginAs(base, uid, { dbFile, fresh } = {}) {
   const headers = new Headers({ 'set-cookie': `${cookie}; Path=/; HttpOnly; SameSite=Lax`, location: '/hub' });
   return { status: 302, ok: false, headers, cookie, text: async () => '', json: async () => ({}) };
 }
+
+// The two people lib/db.js made on a fresh database before PR4 (no person is made by code now), for the older tests
+// that were written against them: user 1, an admin by users.role (so a platform admin: the PR4 grant) and owner of
+// brand 1; user 2, its editor. Each membership carries the person's own token, as the brand migration made it. No email.
+export function formerSeed(dbFile) {
+  withDb(dbFile, db => {
+    const c = cols(db);
+    for (const [id, name, role, pa, brandRole] of [[1, 'Dumitru', 'admin', 1, 'owner'], [2, 'Alina', 'editor', 0, 'editor']]) {
+      if (!db.prepare('SELECT id FROM users WHERE id = ?').get(id)) {
+        const tok = crypto.randomBytes(24).toString('base64url');
+        db.prepare('INSERT INTO users (id, name, role, api_token) VALUES (?, ?, ?, ?)').run(id, name, role, tok);
+        if (c.has('platform_admin')) db.prepare('UPDATE users SET platform_admin = ? WHERE id = ?').run(pa, id);
+        if (c.has('onboarded_at')) db.prepare('UPDATE users SET onboarded_at = CURRENT_TIMESTAMP WHERE id = ?').run(id);
+        if (!db.prepare('SELECT id FROM memberships WHERE user_id = ? AND brand_id = ?').get(id, BRAND)) {
+          db.prepare('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, ?, ?)').run(id, BRAND, brandRole, tok);
+        }
+      }
+    }
+  });
+}

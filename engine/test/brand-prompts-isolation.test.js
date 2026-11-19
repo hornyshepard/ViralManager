@@ -35,6 +35,7 @@ const kbPick = await import('../lib/kb-pick.js');
 const { brandCtx } = await import('../lib/brand-kit-store.js');
 const { importKit } = await import('../lib/brand-kit-store.js');
 const { db } = await import('../lib/db.js');
+(await import('./people.js')).formerSeed();   // the two people the code seeded before PR4
 const { BRAND1_KIT } = await import('../scripts/brand1-kit.js');
 const { withBrand } = await import('../lib/brand-context.js');
 
