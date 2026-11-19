@@ -370,7 +370,30 @@ async function draw(p, slides) {
 // (production.mixSong, as for any video). Free, here. Drawing the slides again drops the old video.
 export const SECONDS = [1.5, 2, 2.5, 3, 4];
 const videoing = new Set();
-export async function makeVideo(id, { seconds = 2.5 } = {}) {
+export const MOTIONS = ['none', 'panzoom'];
+const FIT = 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black';
+// The ffmpeg arguments for the video. 'none': the concat list (list.txt) as today. 'panzoom': one looped input per
+// slide; even slides zoom in to the centre, odd slides pan left to right at full zoom, joined with concat.
+export function videoArgs(slides, { seconds = 2.5, motion = 'none', out, list } = {}) {
+  const tail = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-movflags', '+faststart', out];
+  if (motion !== 'panzoom') {
+    return ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list,
+      '-vf', `${FIT},fps=30,format=yuv420p`, '-t', String(seconds * slides.length), ...tail];
+  }
+  const frames = Math.round(seconds * 30);
+  const step = 0.08 / frames;
+  const chains = slides.map((_, i) => {
+    // trim to one frame first: zoompan makes `frames` pictures from every input frame
+    const zoom = i % 2 === 0
+      ? `z='min(zoom+${step},1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'`
+      : `z='1.08':x='(iw-iw/zoom)*on/${Math.max(frames - 1, 1)}':y='ih/2-(ih/zoom/2)'`;
+    return `[${i}:v]${FIT},scale=2160:-1,trim=end_frame=1,zoompan=${zoom}:d=${frames}:s=1080x1920:fps=30,setsar=1,format=yuv420p[v${i}]`;
+  });
+  const join = `${slides.map((_, i) => `[v${i}]`).join('')}concat=n=${slides.length}:v=1:a=0[v]`;
+  return ['-v', 'error', '-y', ...slides.flatMap(f => ['-loop', '1', '-t', String(seconds), '-i', f]),
+    '-filter_complex', [...chains, join].join(';'), '-map', '[v]', ...tail];
+}
+export async function makeVideo(id, { seconds = 2.5, motion = 'none' } = {}) {
   const p = production.get(id);
   if (!p || p.kind !== 'carousel') throw new Error('This carousel does not exist.');
   const slides = json(p.outputs, []).filter(o => o.slide);
@@ -385,9 +408,8 @@ export async function makeVideo(id, { seconds = 2.5 } = {}) {
     const lines = slides.map(o => `file '${path.join(UPLOAD_DIR, o.file)}'\nduration ${each}`);
     fs.writeFileSync(list, [...lines, `file '${path.join(UPLOAD_DIR, slides.at(-1).file)}'`].join('\n'));
     const name = `car-${p.id}-video-${crypto.randomBytes(6).toString('hex')}.mp4`;
-    await sh('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list,
-      '-vf', 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black,fps=30,format=yuv420p',
-      '-t', String(each * slides.length), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-movflags', '+faststart', path.join(UPLOAD_DIR, name)], 300000);
+    await sh('ffmpeg', videoArgs(slides.map(o => path.join(UPLOAD_DIR, o.file)),
+      { seconds: each, motion: motion === 'panzoom' ? 'panzoom' : 'none', out: path.join(UPLOAD_DIR, name), list }), 300000);
     const now = production.get(p.id);
     const kept = json(now.outputs, []).filter(o => o.kind !== 'video' || (dropFile(o.file), false));
     run('UPDATE productions SET outputs = ?, duration = ? WHERE id = ? AND brand_id = ?',
