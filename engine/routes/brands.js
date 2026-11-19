@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { one, all, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, RADAR_TABS, notFound } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import * as anatomy from '../lib/anatomy.js';
@@ -18,11 +19,12 @@ const statusOf = p => (!p ? html`<span class="muted">no profile</span>` : p.stat
 
 // ---------------------------------------------------------------- list, study, compare
 brandsRouter.get('/radar/brands', requireUser, (req, res) => {
+  const me = brandCtx().core.name;
   const list = brands.accounts();
   const comparisons = all('SELECT * FROM brand_comparisons WHERE brand_id = ? ORDER BY id DESC LIMIT 10', B());
   const pending = list.some(a => a.profile?.status === 'pending') || all(`SELECT id FROM radar_items WHERE brand_id = ? AND signal = 'study' AND analysis_status = 'pending'`, B()).length > 0;
   res.send(page(req, 'Accounts', html`
-    ${pageHead({ title: 'Accounts', lead: 'Brands and creators, by account: what they post, how they win, and what FeedMe can remake.' })}
+    ${pageHead({ title: 'Accounts', lead: `Brands and creators, by account: what they post, how they win, and what ${me} can remake.` })}
     ${tabs(RADAR_TABS, req.path)}
     ${flash(req)}
     <section class="card">
@@ -83,6 +85,7 @@ brandsRouter.get('/radar/brands/compare/:id', requireUser, (req, res) => {
   const c = one('SELECT * FROM brand_comparisons WHERE id = ? AND brand_id = ?', Number(req.params.id), B());
   if (!c) return res.status(404).send(notFound(req));
   const r = json(c.result, null);
+  const me = brandCtx().core.name;
   const name = k => { const a = brands.account(k); return a ? html`<a href="${pathOf(k)}">${a.name}</a>` : k; };
   res.send(page(req, 'Comparison', html`
     ${pageHead({ back: ['/radar/brands', 'Accounts'], title: `Comparing ${json(c.keys, []).map(k => brands.splitKey(k).handle).join(', ')}` })}
@@ -92,8 +95,8 @@ brandsRouter.get('/radar/brands/compare/:id', requireUser, (req, res) => {
       <section class="card"><h2>What they share</h2><ul>${r.shared.map(s => html`<li>${s.pattern} <span class="small muted">· ${s.accounts.map(name)}</span></li>`)}</ul></section>
       <section class="card"><h2>Where they split</h2>${r.divergences.map(d => html`<h3>${d.topic}</h3><ul>${d.positions.map(p => html`<li>${name(p.account)}: ${p.stance}</li>`)}</ul>`)}</section>
       <section class="card"><h2>Only one of them does it</h2><ul>${r.unique.map(u => html`<li>${name(u.account)}: ${u.move}</li>`)}</ul></section>
-      <section class="card"><h2>What FeedMe takes</h2><ul>${r.take.map(t => html`<li><b>${t.move}</b> <span class="small muted">from ${t.from.map(name)}</span><br>${t.why_for_feedme}</li>`)}</ul>
-        <p class="small muted">Remade with FeedMe's own situations and codes, never their footage, sound or characters (${c.mode === 'demo' ? 'demo mode' : 'Claude'}).</p></section>` : ''}
+      <section class="card"><h2>What ${me} takes</h2><ul>${r.take.map(t => html`<li><b>${t.move}</b> <span class="small muted">from ${t.from.map(name)}</span><br>${t.why_for_feedme}</li>`)}</ul>
+        <p class="small muted">Remade with ${me}'s own situations and codes, never their footage, sound or characters (${c.mode === 'demo' ? 'demo mode' : 'Claude'}).</p></section>` : ''}
   `, { refresh: c.status === 'pending' ? 5 : 0 }));
 });
 
@@ -102,6 +105,7 @@ brandsRouter.get('/radar/brands/:platform/:handle', requireUser, (req, res) => {
   const key = `${req.params.platform}:${String(req.params.handle).toLowerCase()}`;
   const a = brands.account(key);
   if (!a) return res.status(404).send(page(req, 'Brands', html`<a class="crumb" href="/radar/brands">← Accounts</a><p>No videos from ${key} in the Radar.</p>`));
+  const me = brandCtx().core.name;
   const pr = one('SELECT * FROM brand_profiles WHERE key = ? AND brand_id = ?', key, B());
   const p = json(pr?.profile, null);
   const mix = brands.labelMix(a.rows);
@@ -130,9 +134,9 @@ brandsRouter.get('/radar/brands/:platform/:handle', requireUser, (req, res) => {
         <p class="lead">${p.summary}</p>
         ${p.confidence === 'thin' ? html`<p class="small warn-text">Thin evidence: fewer than 5 videos. Study the account for a profile worth acting on.</p>` : ''}
         <h3>How they win</h3><ul>${p.how_they_win.map(w => html`<li>${w.claim} <span class="small muted">${w.evidence}</span> ${ids(w.ids)}</li>`)}</ul>
-        <h3>Playbook: what FeedMe can remake</h3>
+        <h3>Playbook: what ${me} can remake</h3>
         <div class="a-adapt">${p.playbook.map((s, k) => html`<div><span class="a-n">${k + 1}</span><b>${s.structure}</b>
-          <p class="small">${s.how_it_goes}</p><p class="small"><span class="muted">FeedMe version:</span> ${s.feedme_version}</p><p class="small muted">${ids(s.ids)}</p></div>`)}</div>
+          <p class="small">${s.how_it_goes}</p><p class="small"><span class="muted">${me} version:</span> ${s.feedme_version}</p><p class="small muted">${ids(s.ids)}</p></div>`)}</div>
         <div class="a-keep"><div><h4>Only they do</h4><p>${p.signature}</p></div><div><h4>They never do</h4><p>${p.never_do}</p></div></div>
         <p class="small muted">Written ${localTime(pr.updated_at)} from ${json(pr.item_ids, []).length} videos (${pr.mode === 'demo' ? 'demo mode' : 'Claude'}).</p>`
       : pr?.status !== 'pending' ? html`<p class="muted">No profile yet. One Claude call reads the analysed videos and writes how they win, a playbook and the white space.</p>` : ''}

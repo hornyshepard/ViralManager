@@ -10,6 +10,7 @@ import { KIT_SPACES, spaceHead, spaceHero, figures, spaceAction, bento, spaceNam
 import { all } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { status } from '../lib/status.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
 
 export const vetto = Router();
 
@@ -43,7 +44,7 @@ const LOOK_FONTS = raw(`<link rel="stylesheet" href="https://fonts.googleapis.co
 const LOOK_TARGETS = ['piece', 'beat:1'];
 const demoLooks = new Map();
 const lookById = id => LOOK_FIXTURE.find(l => l.id === id);
-function looksDemo(req) {
+function looksDemo(req, name) {
   const mine = demoLooks.get(req.user.id) || {};
   const piece = lookById(mine.piece) || LOOK_FIXTURE[0];
   const hook = lookById(mine['beat:1']) || piece;
@@ -55,7 +56,7 @@ function looksDemo(req) {
         <div class="look-frame">
           <p class="ld-hook">${lookText(hook, 'when the group chat can\'t pick dinner')}</p>
           <p class="ld-beat">${lookText(piece, 'so the app picks for all five of us')}</p>
-          <p class="ld-end">${lookText(piece, 'FeedMe · link in bio')}</p>
+          <p class="ld-end">${lookText(piece, `${name} · link in bio`)}</p>
         </div>
         <figcaption class="small muted">${piece.label}${hook !== piece ? html` · the hook in ${hook.label}` : ''}</figcaption>
       </figure>
@@ -183,7 +184,7 @@ vetto.get('/design', requireUser, (req, res) => {
       <p class="row small muted"><kbd data-key="ArrowLeft">←</kbd> no <kbd data-key="ArrowRight">→</kbd> yes <kbd data-key="Escape">esc</kbd> close menu. Press them.</p>
     </section>
 
-    ${looksDemo(req)}
+    ${looksDemo(req, brandCtx().core.name)}
 
     <section class="card ds">
       <div class="card-head"><h2>Feedback</h2></div>
@@ -237,15 +238,15 @@ vetto.post('/design/look', requireUser, (req, res) => {
 });
 
 // ---------------------------------------------------------------- /help: the words Vetto uses, in plain English
-const GLOSSARY = [
+const glossary = ({ core, characters }) => [
   ['The loop', [
     ['Radar', 'The videos the team saves from TikTok and Instagram, each with a note on why it is "about us".'],
     ['Tension', 'A problem people live that keeps coming back across the saves. A sprint starts from one.'],
     ['Sprint', 'One test of one Core Message: ideas, two gates, a test on TikTok or in ads, then a decision.'],
-    ['Core Message', 'The one thing the sprint wants people to feel: a tension plus what FeedMe promises.'],
+    ['Core Message', `The one thing the sprint wants people to feel: a tension plus what ${core.name} promises.`],
     ['Concept', 'One idea for a video: a hook, an angle and a format.'],
-    ['Gate 1', 'Dumitru decides if an idea sounds like FeedMe: a score from 1 to 5 and a yes or no. A no needs a reason.'],
-    ['Gate 2', 'A student panel votes on the ideas that passed Gate 1: would they send it to their group chat?'],
+    ['Gate 1', `Dumitru decides if an idea sounds like ${core.name}: a score from 1 to 5 and a yes or no. A no needs a reason.`],
+    ['Gate 2', 'A panel votes on the ideas that passed Gate 1: would they send it to their group chat?'],
     ['Variant', 'One version of a concept in the test, on one channel (a TikTok post or an ad).'],
     ['Lab', 'The numbers of the variants and the verdict under the locked test rules.'],
     ['Decision', 'What happens after the test: Kill, Iterate ×5 (5 more ideas like the winner), Scale, or Graduate → merch.'],
@@ -282,14 +283,14 @@ const GLOSSARY = [
     ['In Numbers', 'A unit marked Posted, with the link of its TikTok or Instagram post as its final content, goes into Posting → Numbers on its own, on its batch’s account, and its numbers are typed there like any post’s. Once per post: a post added on Numbers before is not counted twice.'],
   ]],
   ['Characters', [
-    ['Character', 'One of our AI people, with fixed pictures that Dumitru approved: Fred May (PS2 look) and Frank Mey (real look). Every piece with one is marked AI.'],
+    ['Character', `One of our AI people, with fixed pictures that Dumitru approved: ${characters.map(c => c.name).join(' and ') || 'none yet'}. Every piece with one is marked AI.`],
     ['Put a character in', 'One of our characters takes the place of a person in a video or a photo, and everything else stays. Vetto shows the price before it spends.'],
     ['In every frame', 'The approved pictures that say who he is. They go with every frame he is in, so he looks the same everywhere.'],
     ['Real background', 'After a swap, the original street or room is kept and only the character is laid over it. Optional, with its own price.'],
   ]],
   ['Other', [
     ['Patterns', 'The saves grouped by one label (hook type, angle…) with their numbers.'],
-    ['Accounts', 'Brands and creators studied video by video: how they win and what FeedMe can remake.'],
+    ['Accounts', `Brands and creators studied video by video: how they win and what ${core.name} can remake.`],
     ['Asset', 'The video or image made for a concept.'],
     ['Drop', 'A reservation page for merch with a winning line. No money is taken.'],
     ['Demo mode', 'Without API keys, TikTok and Claude give simulated answers marked [demo]. Nothing is posted or billed.'],
@@ -320,7 +321,7 @@ vetto.post('/design', requireUser, (req, res) => res.redirect('/design?ok=Undone
 vetto.get('/help', requireUser, (req, res) => {
   res.send(page(req, 'Glossary', html`
     ${pageHead({ title: 'Glossary', lead: 'The words Vetto uses, in plain English.' })}
-    ${GLOSSARY.map(([group, terms]) => html`<section class="card"><h2>${group}</h2>
+    ${glossary(brandCtx()).map(([group, terms]) => html`<section class="card"><h2>${group}</h2>
       <dl class="glossary">${terms.map(([t, d]) => html`<div id="${t.toLowerCase().replace(/[^a-z0-9]+/g, '-')}"><dt>${t}</dt><dd>${d}</dd></div>`)}</dl></section>`)}`));
 });
 

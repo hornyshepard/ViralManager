@@ -11,6 +11,8 @@ import { requireUser } from '../lib/auth.js';
 import { modes } from '../lib/config.js';
 import { all } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
+import { money } from '../lib/market.js';
 import { limit } from '../lib/ratelimit.js';
 import { spawn } from '../lib/jobs.js';
 import * as store from '../lib/store-page.js';
@@ -39,9 +41,10 @@ marketingRouter.get('/stage/store', requireUser, (req, res) => {
   const r = store.lastRead(), a = store.lastAudit(), L = r?.data || {};
   const auditOfRead = a && r && a.read_id === r.id;
   const res2 = a?.result;
+  const { name } = brandCtx().core;
   res.send(page(req, 'Store page', html`
     ${flash(req)}
-    ${pageHead({ title: 'Store page', lead: 'Every TikTok viewer who wants FeedMe lands here before a download. Vetto reads the page and the aso skill proposes; a person changes the App Store.' })}
+    ${pageHead({ title: 'Store page', lead: `Every TikTok viewer who wants ${name} lands here before a download. Vetto reads the page and the aso skill proposes; a person changes the App Store.` })}
     <section class="card">
       <div class="card-head"><h2>The page as Apple shows it</h2>${r ? html`<span class="pill tint">Read ${localTime(r.read_at)}</span>` : html`<span class="pill">Not read yet</span>`}</div>
       ${r ? html`<div class="stats">
@@ -175,13 +178,13 @@ marketingRouter.post('/stage/tests/:id/status', requireUser, (req, res) => {
 });
 
 // ---------------------------------------------------------------- Studio → Hooks
-function matrix(m) {
+function matrix(m, market) {
   const r = m.result;
   const at = (s, f) => r.cells.find(c => c.segment === s && c.format === f);
   return html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Who</th>${r.formats.map(f => html`<th>${f.name}<div class="small muted">${f.how}</div></th>`)}</tr></thead><tbody>
     ${r.segments.map((s, si) => html`<tr><td><b>${s.name}</b><div class="small muted">${s.who}</div><div class="small">${s.motivation}</div><div class="small muted">${s.source}</div></td>
       ${r.formats.map((_, fi) => { const c = at(si, fi), key = hooks.cellKey(si, fi);
-        return c ? html`<td><div class="small"><b>${key}</b>${c.voucher ? html` <span class="pill warn">Voucher test · €${c.voucher}</span>` : ''}</div>
+        return c ? html`<td><div class="small"><b>${key}</b>${c.voucher ? html` <span class="pill warn">Voucher test · ${money(c.voucher, market)}</span>` : ''}</div>
           <div class="small muted">You see</div><div>${c.see}</div><div class="small muted">You hear</div><div><b>“${c.hear}”</b></div><div class="small muted">You read</div><div>${c.read}</div>
           <div class="small muted">Ad text · ${[...c.ad_text].length} of 80</div><div>${c.ad_text}</div>
           ${keepVeto('/studio/hooks/choose', { matrix_id: m.id, cell: key }, m.choices[key])}</td>` : html`<td class="muted">–</td>`; })}</tr>`)}
@@ -190,6 +193,8 @@ function matrix(m) {
   ${r.note ? html`<p class="small muted">${r.note}</p>` : ''}`;
 }
 marketingRouter.get('/studio/hooks', requireUser, (req, res) => {
+  const ctx = brandCtx();
+  const briefHint = [ctx.words.example_strategy && `Next ad: ${ctx.words.example_strategy}.`, ctx.capabilities.vouchers && 'One voucher test at most.'].filter(Boolean).join(' ');
   const list = hooks.list(), accounts = all('SELECT id, name FROM social_accounts WHERE brand_id = ? AND archived_at IS NULL ORDER BY position IS NULL, position, id', B());
   const pending = list.some(m => m.status === 'pending');
   res.send(page(req, 'Hooks', html`
@@ -197,7 +202,7 @@ marketingRouter.get('/studio/hooks', requireUser, (req, res) => {
     ${pageHead({ title: 'Hooks', lead: 'Three people × three formats, every hook in three parts that never repeat each other: what you see in the first 3 seconds, what you hear, what you read. The ad-creative skill writes them; you keep or veto each one.' })}
     <section class="card"><h2>A new matrix</h2>
       <form method="post" action="/studio/hooks" class="grid-form">
-        <label class="span2">The brief <textarea name="brief" rows="3" maxlength="${hooks.BRIEF_MAX}" required placeholder="Next FMPT2 ad: group ordering for students who never agree on dinner. One voucher test at most."></textarea></label>
+        <label class="span2">The brief <textarea name="brief" rows="3" maxlength="${hooks.BRIEF_MAX}" required placeholder="${briefHint}"></textarea></label>
         <label>For the account <select name="account_id"><option value="">All accounts</option>${accounts.map(a => html`<option value="${a.id}">${a.name}</option>`)}</select></label>
         <div class="form-actions"><button class="primary" ${pending ? raw('disabled') : ''}>Write the hooks · ${cost(hooks.HOOKS_USD)}</button></div>
       </form>
@@ -207,7 +212,7 @@ marketingRouter.get('/studio/hooks', requireUser, (req, res) => {
       <div class="card-head"><h2>${m.brief.length > 90 ? `${m.brief.slice(0, 89)}…` : m.brief}</h2><span class="small muted">${localTime(m.created_at)}</span></div>
       ${m.status === 'pending' ? working({ label: 'The ad-creative skill is writing the hooks', since: m.created_at, cost: hooks.HOOKS_USD })
         : m.status === 'error' ? html`<div class="flash bad">${errorText(m.error)}</div>`
-        : html`${matrix(m)}<p class="small muted">${spent(m)}</p>`}
+        : html`${matrix(m, ctx.market)}<p class="small muted">${spent(m)}</p>`}
     </section>`)}
     ${list.length ? '' : html`<div class="empty"><p><b>No matrix yet.</b></p><p>Write a brief above. Nothing is filmed, posted or paid from here.</p></div>`}`,
   { refresh: pending ? 4 : 0 }));

@@ -187,18 +187,18 @@ core.post('/logout/everywhere', requireUser, (req, res) => { revokeAllSessions(r
 // ---------------------------------------------------------------- legal pages (needed for the TikTok developer app)
 core.get('/legal/privacy', (req, res) => res.send(page(req, 'Privacy policy', html`<section class="card narrow prose">
   <h1>Privacy policy</h1>
-  <p>FeedMe Engine is an internal work tool for the FeedMe team. It is not a public product.</p>
+  <p>Vetto is an internal work tool for the teams that use it. It is not a public product.</p>
   <p>When you connect a TikTok account, the app stores the account identifier (open_id), the display name, the access tokens
   and the public statistics of your videos (views, likes, comments, shares). It uses them only to show test results
   and to send videos to your TikTok drafts when you ask it to.</p>
   <p>Members of the test panel give explicit consent; we store only their first name, email and votes. Reservation pages store
   the email and the chosen size, only to measure interest in a product.</p>
-  <p>Disconnecting the TikTok account deletes the tokens. To delete any other data, write to the FeedMe team.</p>
+  <p>Disconnecting the TikTok account deletes the tokens. To delete any other data, write to the Vetto team.</p>
 </section>`, { bare: true })));
 
 core.get('/legal/terms', (req, res) => res.send(page(req, 'Terms of service', html`<section class="card narrow prose">
   <h1>Terms of service</h1>
-  <p>FeedMe Engine is an internal tool for testing FeedMe content ideas. Access is limited to team members and the invited panel.
+  <p>Vetto is an internal tool for testing content ideas. Access is limited to team members and the invited panel.
   The app never publishes anything publicly without an explicit action by a team member inside the TikTok app.</p>
 </section>`, { bare: true })));
 
