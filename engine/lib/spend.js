@@ -58,9 +58,13 @@ export function month() {
 }
 
 // The paid media of a month: productions, kept builds and the other sources. No arguments: this month, every brand.
+// The productions table is made by lib/production.js; a process that asks the cap without it (a script that only calls
+// ask()) and a database that never had it have no productions to count.
+let haveProductions = false;
+const productionsTable = () => (haveProductions ||= Boolean(one(`SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'productions'`)));
 function media(key, brandId) {
   const [when, at] = inMonth('approved_at', key);
-  const p = one(`SELECT /* every brand */
+  const p = !productionsTable() ? { made: 0, charged: 0, reserved: 0 } : one(`SELECT /* every brand */
       COALESCE(SUM(CASE WHEN status = 'done' THEN cost_usd WHEN status = 'running' THEN estimate_usd + COALESCE(paid_usd, 0) ELSE COALESCE(paid_usd, 0) END), 0) AS made,
       COALESCE(SUM(CASE WHEN status = 'error' AND build_id IS NOT NULL THEN estimate_usd ELSE 0 END), 0) AS charged,
       COALESCE(SUM(CASE WHEN status = 'pictures' THEN COALESCE(estimate_usd, 0) ELSE 0 END), 0) AS reserved
@@ -76,11 +80,13 @@ function media(key, brandId) {
 // The only spend cap per brand (ENGINE_PRODUCE_MONTHLY_USD above stays the machine's own). It counts, for one brand and
 // one UTC month: text, the Claude calls (generations; a call with no price counts at the highest rate listed,
 // lib/trace.js unpricedRate); media, the paid builds, pictures and swaps above; trend, the treg searches (trend_scans).
-// The cap is brands.monthly_cap_usd (0 is no cap: the column is NOT NULL); the warn share and the sub-caps are
-// brand_settings keys. guard() below is the check. Today only the trend scan (lib/trends.js) asks it first: text and
-// media calls are not blocked by the cap yet, though they count toward it.
+// The cap is brands.monthly_cap_usd; a brand without one (0: the column is NOT NULL) uses DEFAULT_CAP. The warn share
+// and the sub-caps are brand_settings keys. guard() below is the check, and every paid call asks it first: text
+// (claude/client.js ask, kb-pick.js pick), media (production.js, pictures.js, character-swap.js) and trend (trends.js).
+// This is the one spend cap for the whole product: new paid work calls guard() too.
 const WARN_KEY = 'spend_warn_share';
 const SUBCAPS_KEY = 'spend_subcaps';
+export const DEFAULT_CAP = 200;   // USD a month, for a brand with no monthly_cap_usd (product ruling)
 export const DEFAULT_WARN_SHARE = 0.8;
 export const DEFAULT_SUBCAPS = Object.freeze({ trend: 25 });
 const KINDS = ['text', 'media', 'trend'];
@@ -105,9 +111,10 @@ const setting = (brandId, key) => one('SELECT value FROM brand_settings WHERE br
 const validShare = x => typeof x === 'number' && Number.isFinite(x) && x > 0 && x <= 1;
 const validUsd = x => typeof x === 'number' && Number.isFinite(x) && x >= 0;
 
-// { cap: number|null, warnShare, subcaps: { trend } }. A stored value that does not validate reads as its default.
+// { cap, warnShare, subcaps: { trend } }. A stored value that does not validate reads as its default; no cap is DEFAULT_CAP.
 export function limits(brandId = B()) {
-  const cap = Number(one('SELECT monthly_cap_usd AS cap FROM brands WHERE id = ?', brandId)?.cap) || null;
+  const own = Number(one('SELECT monthly_cap_usd AS cap FROM brands WHERE id = ?', brandId)?.cap);
+  const cap = Number.isFinite(own) && own > 0 ? own : DEFAULT_CAP;
   const share = Number(setting(brandId, WARN_KEY));
   const stored = json(setting(brandId, SUBCAPS_KEY), {}) || {};
   const subcaps = { ...DEFAULT_SUBCAPS };
@@ -115,11 +122,11 @@ export function limits(brandId = B()) {
   return { cap, warnShare: validShare(share) ? share : DEFAULT_WARN_SHARE, subcaps };
 }
 
-// Sets what is given: cap (USD > 0, or null for no cap, stored as 0), warnShare (0 < x ≤ 1), subcaps ({ trend: USD ≥ 0,
+// Sets what is given: cap (USD > 0, or null for the default, DEFAULT_CAP), warnShare (0 < x ≤ 1), subcaps ({ trend: USD ≥ 0,
 // or null for none }). Throws RangeError before writing anything when a value does not validate.
 export function setLimits(brandId, { cap, warnShare, subcaps } = {}) {
-  if (cap === 0) throw new RangeError('A brand cap of 0 is not allowed. Leave the field empty for no cap.');
-  if (cap !== undefined && cap !== null && !validUsd(cap)) throw new RangeError(`The brand cap must be above $0, or none: ${cap}`);
+  if (cap === 0) throw new RangeError(`A brand cap of 0 is not allowed. Leave the field empty for the default, $${DEFAULT_CAP}.`);
+  if (cap !== undefined && cap !== null && !validUsd(cap)) throw new RangeError(`The brand cap must be above $0, or empty for the default: ${cap}`);
   if (warnShare !== undefined && !validShare(warnShare)) throw new RangeError(`The warn share must be above 0 and at most 1: ${warnShare}`);
   if (subcaps !== undefined) {
     if (!subcaps || typeof subcaps !== 'object') throw new RangeError('The sub-caps must be an object.');
@@ -129,7 +136,7 @@ export function setLimits(brandId, { cap, warnShare, subcaps } = {}) {
     }
   }
   tx(() => {
-    if (cap !== undefined) run('UPDATE brands SET monthly_cap_usd = ? WHERE id = ?', cap ?? 0, brandId);
+    if (cap !== undefined) run('UPDATE brands SET monthly_cap_usd = ? WHERE id = ?', cap ?? DEFAULT_CAP, brandId);
     const put = (key, value) => run(`INSERT INTO brand_settings (brand_id, key, value) VALUES (?, ?, ?)
       ON CONFLICT (brand_id, key) DO UPDATE SET value = excluded.value`, brandId, key, value);
     if (warnShare !== undefined) put(WARN_KEY, String(warnShare));

@@ -333,6 +333,7 @@ function canSpend(usd, what, own = 0) {
   if (spent + usd > production.MONTHLY_CAP_USD + 1e-9) {
     throw new Error(`This month's cap is $${production.MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent, running or held, and ${what} needs about $${usd.toFixed(2)}.`);
   }
+  spend.guard('media', Math.max(0, usd - own));   // the brand's own cap (lib/spend.js), which counts `own` already
 }
 
 // A swap still running or being prepared when the app stopped: what was sent may have been charged, and is said so.

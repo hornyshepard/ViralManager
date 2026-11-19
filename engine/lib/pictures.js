@@ -305,6 +305,7 @@ export async function start(productionId, requests, { userId = null } = {}) {
   if (spent + total > production.MONTHLY_CAP_USD) {
     throw new Error(`This month's cap is $${production.MONTHLY_CAP_USD}: $${spent.toFixed(2)} is spent or running and ${specs.length === 1 ? 'this picture needs' : 'these pictures need'} about $${total.toFixed(2)}.`);
   }
+  spend.guard('media', total);   // the brand's own cap (lib/spend.js)
   const ids = [];
   for (const s of specs) {
     const note = String(s.change || s.note || '').trim().slice(0, NOTE_MAX);

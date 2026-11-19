@@ -62,10 +62,10 @@ test('page shows level in words', async () => {
   assert.match(await get('/stage/spend'), /Over the cap/);
 });
 
-test('page says so when no brand cap is set', async () => {
+test('a brand with no cap of its own shows the $200 default', async () => {
   reset();
   spend.setLimits(1, { cap: null });
-  assert.match(await get('/stage/spend'), /No brand cap set/);
+  assert.match(await get('/stage/spend'), /of \$200\.00 · warns at 80%/);
 });
 
 test('cost by task counts this brand only', async () => {
@@ -89,11 +89,11 @@ test('admin can change caps for this brand only', async () => {
   assert.equal(one('SELECT monthly_cap_usd AS c FROM brands WHERE id = ?', other).c, before2);
 });
 
-test('an empty cap field means no cap, an empty trend field no sub-cap', async () => {
+test('an empty cap field means the default cap, an empty trend field no sub-cap', async () => {
   reset();
   assert.equal((await post('cap=&warn_percent=80&trend_cap=')).status, 302);
   const l = spend.limits(1);
-  assert.equal(l.cap, null); assert.equal(l.subcaps.trend, null);
+  assert.equal(l.cap, 200); assert.equal(l.subcaps.trend, null);
 });
 
 test('a brand cap of 0 is refused and nothing is stored', async () => {
@@ -101,14 +101,14 @@ test('a brand cap of 0 is refused and nothing is stored', async () => {
   spend.setLimits(1, { cap: 30 });
   const r = await post('cap=0&warn_percent=80&trend_cap=10');
   assert.equal(r.status, 400);
-  assert.match(await r.text(), /Leave the field empty for no cap/);
+  assert.match(await r.text(), /Leave the field empty for the default, \$200/);
   assert.deepEqual(spend.limits(1), { cap: 30, warnShare: 0.8, subcaps: { trend: 25 } });
   assert.match(await get('/stage/spend'), /name="cap"[^>]*min="0.01"/);
 });
 
 test('the page says what the cap stops today', async () => {
   reset();
-  assert.match(await get('/stage/spend'), /Today the brand cap stops trend searches only; text and media calls are not blocked yet\./);
+  assert.match(await get('/stage/spend'), /At the cap, text, media and trend calls stop until the month ends or the cap is raised\./);
 });
 
 test('bad values are refused', async () => {
