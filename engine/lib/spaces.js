@@ -37,7 +37,7 @@ const BY_SPACE = {
     'trend_videos', 'trend_snapshots', 'trend_scans'],
   studio: ['board_units', 'board_batches', 'board_angles', 'board_tactics', 'board_days', 'adapt_messages', 'adapt_files', 'remix_sets',
     'productions', 'concepts', 'character_swaps', 'footage', 'picture_jobs', 'image_calls', 'method_manifests', 'method_qa', 'method_recipes', 'method_steps',
-    'hook_matrices', 'hook_choices'],
+    'hook_matrices', 'hook_choices', 'cover_drafts'],
   signal: ['manual_posts', 'metric_snapshots', 'piece_results', 'content_worked', 'daily_downloads', 'account_days', 'sprints',
     'campaign_lines', 'variants', 'assets', 'gate_votes', 'panel_members', 'panel_rounds', 'test_rules', 'decisions', 'skill_tests',
     'skill_test_items', 'skill_test_votes', 'paid_ad_days', 'paid_choices', 'tracked_links', 'link_clicks', 'ct_downloads',

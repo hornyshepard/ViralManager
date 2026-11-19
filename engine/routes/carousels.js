@@ -15,6 +15,7 @@ import * as carousel from '../lib/carousel.js';
 import * as song from '../lib/song.js';
 import * as pictures from '../lib/pictures.js';
 import { generateBox, batchBox, requestOf, confirmed, TICK } from './pictures.js';
+import '../lib/cover-drafts.js';   // cover_drafts: the cover rounds of a carousel (its routes come next)
 import { spawn } from '../lib/jobs.js';
 import { statusPill, lookPicker, textView } from './productions.js';
 import { isLook, pieceLook, look as lookNamed } from '../lib/text-looks.js';
