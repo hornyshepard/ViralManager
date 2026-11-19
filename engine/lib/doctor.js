@@ -194,7 +194,7 @@ function sheets() {
 
 function hypit() {
   const r = production.readiness();
-  const provider = fs.existsSync(path.join(production.HYPIT_DIR, 'node_modules', '@feedme', 'provider-cloudflare'));
+  const provider = fs.existsSync(path.join(production.HYPIT_DIR, 'node_modules', '@vetto', 'provider-cloudflare'));
   return [
     item(r.hypit ? 'ok' : 'warn', 'Hypit CLI', r.hypit ? 'found' : 'missing', 'npm install --global @hypit/hypit@0.2.17'),
     item(r.profile ? 'ok' : 'warn', 'Runtime profile', r.profile ? 'production/hypit/hypit.runtime.json' : 'missing', 'Copy hypit.runtime.example.json to hypit.runtime.json and set the account id.'),

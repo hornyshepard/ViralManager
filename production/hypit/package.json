@@ -1,10 +1,10 @@
 {
-  "name": "feedme-hypit",
+  "name": "vetto-hypit",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "FeedMe video productions with Hypit",
+  "description": "Vetto video productions with Hypit",
   "dependencies": {
-    "@feedme/provider-cloudflare": "file:packages/provider-cloudflare"
+    "@vetto/provider-cloudflare": "file:packages/provider-cloudflare"
   }
 }

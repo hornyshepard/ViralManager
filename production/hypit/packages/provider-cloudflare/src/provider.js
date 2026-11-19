@@ -1,4 +1,4 @@
-// FeedMe's Cloudflare Workers AI Provider for Hypit: Nano Banana Pro images, Seedance 2.0 videos and
+// Vetto's Cloudflare Workers AI Provider for Hypit: Nano Banana Pro images, Seedance 2.0 videos and
 // inworld/tts-2 voice, through the partner models at POST /accounts/{id}/ai/run (body { model, input }),
 // paid from the account's prepaid AI credits. The voice answers Hypit's Voice Design request: see speech.js.
 //
@@ -28,7 +28,7 @@ import { SPEECH, inlineAudio, speechInput, speechSupport, tagWords, wordTimings 
 import { nanoSupport, seedanceSupport } from "./support.js";
 import { longPost } from "./post.js";
 
-export const providerModule = { name: "@feedme/provider-cloudflare", version: "1" };
+export const providerModule = { name: "@vetto/provider-cloudflare", version: "1" };
 
 const NANO = { capability: { module: { name: "@hypit/nano-banana", version: "1" }, name: "nano-banana-pro" }, model: "google/nano-banana-pro" };
 const SEEDANCE = [
@@ -66,7 +66,7 @@ const redact = s => String(s).replace(/https?:\/\/\S+/giu, "[url]").slice(0, 400
 // Without ffmpeg, or when the check fails, the clip is kept as it came.
 const sh = (cmd, args) => new Promise((resolve, reject) => execFile(cmd, args, { timeout: 120_000 }, (err, stdout) => (err ? reject(err) : resolve(stdout))));
 export async function withAudioTrack(bytes) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "feedme-clip-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "vetto-clip-"));
   try {
     const src = path.join(dir, "clip.mp4");
     await fs.writeFile(src, bytes);

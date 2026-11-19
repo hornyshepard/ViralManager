@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-voice-'));
 const hypitDir = path.join(dir, 'hypit');
 const BINDING = '@hypit/fishaudio-speech@1#voice-design-1';
-const profile = bound => JSON.stringify({ bindings: bound ? { [BINDING]: 'cloudflare.feedme' } : {} });
+const profile = bound => JSON.stringify({ bindings: bound ? { [BINDING]: 'cloudflare.vetto' } : {} });
 for (const [f, body] of [['hypit.runtime.json', profile(true)], ['assets/fonts/BarlowCondensed-Bold.ttf', 'x'], ['assets/blob-sheet.png', 'x']]) {
   fs.mkdirSync(path.dirname(path.join(hypitDir, f)), { recursive: true });
   fs.writeFileSync(path.join(hypitDir, f), body);

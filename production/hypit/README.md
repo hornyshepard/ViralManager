@@ -52,16 +52,16 @@ A generated video can have a voice over its shots, with captions that follow the
 How it works:
 - Hypit 0.2.17 has no plain text-to-speech Model. Its speech requests are Voice Design (words and a voice description) and Voice Clone (words and a voice recording).
 - Cloudflare's `inworld/tts-2` speaks in its preset voices. So the Provider answers Voice Design (`@hypit/fishaudio-speech@1#voice-design-1`). The words become `text`, and the description must name one preset voice, for example `inworld/tts-2 voice Ashley`. Any other description is refused when the Build is planned, before any spend.
-- The Provider asks for word timings (`timestamp_type: "word"`). Cloudflare's output schema lists only `audio`, so it is not known whether they come back. When they do, the Provider writes them into the MP3's comment tag (`feedme-words:` and JSON). The engine reads the tag after `hypit get`. Without it, the engine spreads the words over the speech it hears in the file.
+- The Provider asks for word timings (`timestamp_type: "word"`). Cloudflare's output schema lists only `audio`, so it is not known whether they come back. When they do, the Provider writes them into the MP3's comment tag (`vetto-words:` and JSON). The engine reads the tag after `hypit get`. Without it, the engine spreads the words over the speech it hears in the file.
 - The engine makes the voice in its own build first (`productions/engine/p<id>-voice/`), one request per line. It places the lines, and stops before the video build when the voice is longer than the video. The video build then plays the exported lines and draws the captions, the word being said in coral.
 
 After a Provider change, restart the worker (see above), then bind the voice in `hypit.runtime.json`, as in `hypit.runtime.example.json`:
 
 ```json
-"@hypit/fishaudio-speech@1#voice-design-1": "cloudflare.feedme"
+"@hypit/fishaudio-speech@1#voice-design-1": "cloudflare.vetto"
 ```
 
-`hypit plan` and `hypit pricing` on a voice Run need no spend. They show each line going to `cloudflare.feedme` at $0.000025 per character.
+`hypit plan` and `hypit pricing` on a voice Run need no spend. They show each line going to `cloudflare.vetto` at $0.000025 per character.
 
 ### The one-cent test
 
@@ -88,7 +88,7 @@ cat > productions/voice-test/runs/voice.svrun <<'SVRUN'
 </svrun>
 SVRUN
 set -a && . ../../engine/.env && set +a
-hypit plan productions/voice-test/runs/voice.svrun        # free: one request to cloudflare.feedme
+hypit plan productions/voice-test/runs/voice.svrun        # free: one request to cloudflare.vetto
 hypit build productions/voice-test/runs/voice.svrun --follow   # paid, about $0.001
 hypit get <build-id> --output line-1.reference --to productions/voice-test/line-1.mp3
 ffprobe -v error -show_entries format=duration:format_tags=comment -of json productions/voice-test/line-1.mp3
@@ -97,7 +97,7 @@ ffprobe -v error -show_entries format=duration:format_tags=comment -of json prod
 What the test checks, in order:
 1. The build completes. If it fails, `hypit logs <build-id>` shows Cloudflare's answer. Look for a refused field: `apply_text_normalization`, `timestamp_type` or `temperature`.
 2. The file plays, and it is the line in Ashley's voice. Note its length; it is about 2.5 s at a normal pace.
-3. The build's phases show "Word timings for 7 words" or "No word timings in the answer". The comment tag starts with `feedme-words:` when they came.
+3. The build's phases show "Word timings for 7 words" or "No word timings in the answer". The comment tag starts with `vetto-words:` when they came.
 4. If timings came, the words and times match what you hear, to about 0.1 s.
 5. The Cloudflare dashboard shows the charge, about $0.001.
 

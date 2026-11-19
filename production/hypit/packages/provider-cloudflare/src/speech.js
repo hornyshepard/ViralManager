@@ -11,7 +11,7 @@
 // Word timings: the input schema has timestamp_type "word", but the output schema lists only `audio`, a URL (both
 // read on 5 Oct 2026). Inworld's own API answers timestampInfo.wordAlignment { words, wordStartTimeSeconds,
 // wordEndTimeSeconds }. The Provider asks for them, reads them in that shape or a snake_case one wherever they sit, and
-// writes them into the audio file's comment tag as "feedme-words:" and JSON. The engine reads the tag after `hypit get`
+// writes them into the audio file's comment tag as "vetto-words:" and JSON. The engine reads the tag after `hypit get`
 // (engine/lib/voice.js) and estimates the timings when there is none.
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
@@ -93,11 +93,11 @@ export function inlineAudio(body) {
 
 // Writes the timings into the file's comment tag, locally with ffmpeg; the sound is copied untouched. Without timings,
 // without ffmpeg, or when tagging fails, the file is kept as it came.
-export const WORDS_TAG = "feedme-words:";
+export const WORDS_TAG = "vetto-words:";
 const sh = (cmd, args) => new Promise((resolve, reject) => execFile(cmd, args, { timeout: 60_000 }, err => (err ? reject(err) : resolve())));
 export async function tagWords(bytes, words, mediaType = "audio/mpeg") {
   if (!words?.length) return bytes;
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "feedme-voice-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "vetto-voice-"));
   try {
     const ext = mediaType === "audio/wav" || mediaType === "audio/x-wav" ? "wav" : "mp3";
     const src = path.join(dir, `voice.${ext}`);
