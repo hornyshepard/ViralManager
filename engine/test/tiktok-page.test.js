@@ -3,6 +3,7 @@
 // switch and the "Vetto's pieces only" filter; Display-only and demo data both render; a brand never sees another's posts.
 // No network: the data is written straight into the store, and demo mode (no TIKTOK_BIZ_* credentials) makes no call.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -26,7 +27,7 @@ const NOW = Date.now();
 const iso = t => new Date(t).toISOString();
 let server, base, brand2, brand3, owner1, editor1, viewer1, owner2, owner3;
 const login = async uid => {
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   return { cookie: r.headers.get('set-cookie').split(';')[0] };
 };
 const person = (name, brandId, role) => {

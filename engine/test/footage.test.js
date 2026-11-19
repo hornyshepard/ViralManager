@@ -4,6 +4,7 @@
 // deleted. The Shortcut sends one clip per request with the person's token; clips sent close together are one send.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -45,8 +46,7 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   for (const uid of [1, 2]) {
-    cookies[uid] = (await realFetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+    cookies[uid] = (await loginAs(base, uid)).headers.get('set-cookie').split(';')[0];
   }
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -103,22 +103,22 @@ test('Home: Dumitru\'s next step is to edit them, for no account named in advanc
   const f = await next.contentFlow();
   assert.equal(f.footage.clips, 3);
   const line = f.attention.find(x => x.kind === 'footage');
-  assert.equal(line.label, 'Edit the footage: 3 clips from Alina');
+  assert.equal(line.label, 'Edit the footage: 3 clips from Editor Two');
   assert.equal(line.why, '“dorm lunch, 3 takes”');
   assert.match(line.href, /^\/footage#send-[0-9a-f]+$/);
   assert.equal(next.attentionKind('footage'), 'Footage');
-  assert.deepEqual(next.flowNext(f, true), { label: 'Edit the footage · 3 clips', why: 'From Alina. Make a piece from each, or download them.', href: '/footage#waiting', button: 'Edit' });
+  assert.deepEqual(next.flowNext(f, true), { label: 'Edit the footage · 3 clips', why: 'From Editor Two. Make a piece from each, or download them.', href: '/footage#waiting', button: 'Edit' });
   assert.doesNotMatch(next.flowNext(f, false).label, /Edit the footage|attention/);
   const home = await (await get('/now')).text();
   assert.match(home, /Edit the footage · 3 clips/);
-  assert.match(home, /<b class="fb-clip" title="Edit the footage">Edit the footage<\/b>[\s\S]*?3 clips from Alina\.[\s\S]*?<a class="button" href="\/footage#send-[0-9a-f]+">Edit<\/a>/, 'a row on Now, with its one action');
+  assert.match(home, /<b class="fb-clip" title="Edit the footage">Edit the footage<\/b>[\s\S]*?3 clips from Editor Two\.[\s\S]*?<a class="button" href="\/footage#send-[0-9a-f]+">Edit<\/a>/, 'a row on Now, with its one action');
 });
 
 test('the page: each clip plays, downloads under its own name and offers a piece; the long one says what a piece keeps', async () => {
   const page = await (await get('/footage')).text();
   assert.match(page, /To edit <span class="count">3<\/span>/);
   assert.doesNotMatch(page, /Dublura/, 'no account is the one for footage');
-  assert.match(page, /3 clips from Alina/);
+  assert.match(page, /3 clips from Editor Two/);
   assert.match(page, /dorm lunch, 3 takes/);
   assert.equal((page.match(/action="\/footage\/\d+\/make"/g) || []).length, 3);
   assert.match(page, /0:20 · 360×640 · silent · \d+ MB/);
@@ -137,7 +137,7 @@ test('the page: each clip plays, downloads under its own name and offers a piece
   const hers = await (await get('/footage', ALINA)).text();
   assert.ok(hers.indexOf('id="send"') < hers.indexOf('id="waiting"'));
   assert.match(hers, /Waiting for Dumitru <span class="count">3<\/span>/);
-  assert.match(hers, /3 clips from Alina<\/a>\s*<span class="meta">[^<]*dorm lunch, 3 takes · 0:04, 0:20, photo<\/span>/);
+  assert.match(hers, /3 clips from Editor Two<\/a>\s*<span class="meta">[^<]*dorm lunch, 3 takes · 0:04, 0:20, photo<\/span>/);
   assert.doesNotMatch(hers, /\/make"/);
   assert.equal(((await (await get('/footage?all=1', ALINA)).text()).match(/\/make"/g) || []).length, 3);
   assert.ok(page.indexOf('id="waiting"') < page.indexOf('id="send"'), 'Dumitru sees the clips first');
@@ -165,7 +165,7 @@ test('the Shortcut sends one clip at a time with the token; clips close together
   const f = await next.contentFlow();
   assert.equal(f.footage.clips, 5);
   assert.equal(f.footage.sends.length, 2);
-  assert.deepEqual(f.attention.filter(x => x.kind === 'footage').map(x => [x.label, x.why]), [['Edit the footage: 5 clips from Alina', '“dorm lunch, 3 takes”']],
+  assert.deepEqual(f.attention.filter(x => x.kind === 'footage').map(x => [x.label, x.why]), [['Edit the footage: 5 clips from Editor Two', '“dorm lunch, 3 takes”']],
     'one line per person, with the newest note');
 });
 

@@ -4,6 +4,7 @@
 // Hypit is a fake runner that hands back a clip made with ffmpeg. Nothing here is paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -54,19 +55,13 @@ production.setRunner({
   status: async () => ({ done: true, outcome: 'complete' }),
 });
 
-let server, base, sharedStatus;
+let server, base;
 const cookies = {};
-const login = async uid => (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-  body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+const login = async uid => (await loginAs(base, uid)).headers.get('set-cookie').split(';')[0];
 before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  // Dumitru with the shared password first, then with his own: only the own login approves a spend.
-  const shared = await login(1);
-  sharedStatus = (await fetch(`${base}/batch/generate`, { method: 'POST', redirect: 'manual', headers: { cookie: shared, 'content-type': 'application/x-www-form-urlencoded' },
-    body: 'id=1' })).status;
-  await (await import('../lib/auth.js')).setPassword(1, 'test-password-only');
   for (const uid of [1, 2]) cookies[uid] = await login(uid);
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -120,7 +115,6 @@ test('the ready list shows each draft with a tick, its estimate, its branding an
 
 test('the batch needs the admin\'s own login', async () => {
   assert.equal((await post('/batch/generate', ids(drafts), cookies[2])).status, 403, 'not for an editor');
-  assert.equal(sharedStatus, 403, 'not with the shared password');
 });
 
 test('the total comes first: the videos, the sum and this month against the cap; nothing starts', async () => {

@@ -1,6 +1,7 @@
 // The knowledge base (backend only): indexing a clone, choosing notes for a task, Claude citing them.
 // Runs on a small fixture base; nothing is pulled from GitHub (ENGINE_KB_SYNC=off).
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -113,7 +114,7 @@ test('Claude gets the notes and cites them; unknown ids are dropped', async () =
 });
 
 test('backend only: no Knowledge page or menu item; citations stay in the database', async () => {
-  const login = await realFetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+  const login = await loginAs(base, 1);
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const get = async u => { const r = await realFetch(base + u, { headers: { cookie } }); return { status: r.status, text: await r.text() }; };
   assert.equal((await get('/knowledge')).status, 404);

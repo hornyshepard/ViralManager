@@ -1,5 +1,6 @@
 // Without the watermark: keys, file names, keeping and sweeping copies, the Download tab, the button on a Radar save,
 // and the iOS Shortcut's endpoint. The live download needs the network, so the files are planted here instead.
+import { loginAs } from './people.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -78,7 +79,7 @@ test('a copy is read only when all its files are there; removing and sweeping', 
 });
 
 test('Download tab, the button on a Radar save, files with readable names, and the Shortcut endpoint', async () => {
-  const D = (await send('POST', '/login', form({ uid: '1', password: 'test-password-only' }))).cookie;
+  const D = (await loginAs(base, 1)).cookie;
   const alina = one('SELECT * FROM users WHERE name = ?', 'Alina');
   assert.equal((await send('GET', '/radar/download')).status, 302, 'logged in only');
 

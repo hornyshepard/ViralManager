@@ -2,6 +2,7 @@
 // Pre-ledger rows are seeded by direct SQL; live rows by the app's own code, then the backfill must add nothing for them.
 import './as-feedme.js';
 import { test, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -47,7 +48,7 @@ production.setRunner({
 const server = createApp().listen(0);
 await new Promise(r => server.once('listening', r));
 const base = `http://127.0.0.1:${server.address().port}`;
-const login = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+const login = await loginAs(base, 1);
 const cookie = login.headers.get('set-cookie').split(';')[0];
 const post = (u, body = {}) => fetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString() });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });

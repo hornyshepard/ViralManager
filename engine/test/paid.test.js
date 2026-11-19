@@ -4,6 +4,7 @@
 // else. The sample is test/fixtures/paid-sample.csv: invented numbers, never real spend. Nothing is sent, nothing paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -22,7 +23,7 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+  const r = await loginAs(base, 1);
   cookie = r.headers.get('set-cookie').split(';')[0];
 });
 after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -171,8 +172,8 @@ test('a yes or a no is recorded with who and when, and changes nothing else', as
   assert.deepEqual(['productions', 'ad_suggestions', 'metric_snapshots', 'paid_ad_days'].map(t => one(`SELECT COUNT(*) AS n FROM ${t}`).n), before);
   const h = await get('/paid');
   const ad = id => h.slice(h.indexOf(`id="ad-tiktok-${id}"`), h.indexOf('</li>', h.indexOf(`id="ad-tiktok-${id}"`)));
-  assert.match(ad('sample-tt-05'), /<span class="pill ok">Accepted<\/span> by Dumitru/);
-  assert.match(ad('sample-tt-07'), /Rejected<\/span> by Dumitru, [^“]+: “the team wants one more week”/);
+  assert.match(ad('sample-tt-05'), /<span class="pill ok">Accepted<\/span> by Owner One/);
+  assert.match(ad('sample-tt-07'), /Rejected<\/span> by Owner One, [^“]+: “the team wants one more week”/);
   assert.match(ad('sample-tt-07'), /Reject instead|Accept instead/);
 });
 

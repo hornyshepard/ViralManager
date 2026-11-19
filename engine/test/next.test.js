@@ -3,6 +3,7 @@
 // Claude runs in demo mode; no Hypit build runs. Nothing here is paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -24,8 +25,7 @@ const downloads = await import('../lib/downloads.js');
 
 let server, base;
 const cookies = {};
-const login = async uid => (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-  body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+const login = async uid => (await loginAs(base, uid)).headers.get('set-cookie').split(';')[0];
 before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
@@ -197,7 +197,7 @@ test('Now: one next step, "Needs you" with one action a row, the target and the 
   const nextCard = nextOf(d);
   assert.equal((nextCard.match(/class="button primary"/g) || []).length, 1, 'one primary button');
   assert.doesNotMatch(nextCard, /Lock the test rules|Sprint|Gate/, 'the next step is the content flow');
-  assert.match(d, /<h1>Hi, Dumitru\.<\/h1>/);
+  assert.match(d, /<h1>Hi, Owner One\.<\/h1>/);
   assert.match(d, /id="attention"/);
   const list = /<ul class="card fb-list">([\s\S]*?)<\/ul>/.exec(d)?.[1] || '';
   const rows = (list.match(/<li>/g) || []).length;
@@ -214,7 +214,7 @@ test('Now: one next step, "Needs you" with one action a row, the target and the 
   if (m.today <= m.until) assert.match(d, /FeedMe downloads<\/h2>[\s\S]*?<b>0<\/b><span class="fb-muted">of 1,500/);
 
   const a = await home(2);
-  assert.match(a, /<h1>Hi, Alina\.<\/h1>/);
+  assert.match(a, /<h1>Hi, Editor Two\.<\/h1>/);
   assert.match(a, /<span>with Dumitru · \$/);
   assert.doesNotMatch(a, /Tests ·|Lock the test rules|ideas the panel is voting on/);
   assert.match(a, /id="attention"/);

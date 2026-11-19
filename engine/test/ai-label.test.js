@@ -5,6 +5,7 @@
 // TikTok runs in demo mode: the draft is recorded locally, nothing leaves the laptop.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -44,7 +45,7 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   for (const uid of [1, 2]) {
-    const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
 });
@@ -93,7 +94,7 @@ test('an AI-made video goes to the TikTok drafts with or without the tick: witho
   assert.equal(one(`SELECT COUNT(*) n FROM overrides WHERE kind = 'ai_label' AND ref_id = ?`, generated).n, 0, 'a ticked send is no override');
 
   page = await get(`/productions/${generated}`);
-  assert.match(page, /AI label: set in TikTok: ticked by Alina, /);
+  assert.match(page, /AI label: set in TikTok: ticked by Editor Two, /);
   assert.match(page, new RegExp(`Draft: <code>${p.publish_id}</code>`));
   assert.match(msg(await post(`/productions/${generated}/tiktok/status`)), /SEND_TO_USER_INBOX/);
   assert.match(msg(await post(`/productions/${generated}/tiktok`, { ai_label: '1' })), /already in the TikTok drafts/);
@@ -111,7 +112,7 @@ test('an AI-made video goes to the TikTok drafts with or without the tick: witho
   assert.equal(o.user_id, 1, 'Dumitru sent it without the tick');
   assert.ok(o.created_at);
   assert.match(o.note, /without the AI label tick/);
-  assert.match(await get(`/productions/${captionVariant}`), /AI label: not ticked: sent without the tick by Dumitru, [^.]+\. The team decided\./);
+  assert.match(await get(`/productions/${captionVariant}`), /AI label: not ticked: sent without the tick by Owner One, [^.]+\. The team decided\./);
 });
 
 test('real footage needs no tick; an unfinished piece does not go', async () => {
@@ -129,10 +130,10 @@ test('real footage needs no tick; an unfinished piece does not go', async () => 
 test('the unit and showcase cards say who ticked the label and when', async () => {
   const unit = await get(`/units/${itemId}`);
   const card = id => unit.match(new RegExp(`<article class="card piece[^"]*" id="piece-${id}">[\\s\\S]*?</article>`))[0];
-  assert.match(card(generated), /<dt>AI label<\/dt><dd>set in TikTok: ticked by Alina, [^<]+<\/dd>/);
-  assert.match(card(captionVariant), /<dt>AI label<\/dt><dd>not ticked: sent without the tick by Dumitru, [^<]+\. The team decided<\/dd>/);
+  assert.match(card(generated), /<dt>AI label<\/dt><dd>set in TikTok: ticked by Editor Two, [^<]+<\/dd>/);
+  assert.match(card(captionVariant), /<dt>AI label<\/dt><dd>not ticked: sent without the tick by Owner One, [^<]+\. The team decided<\/dd>/);
   assert.match(card(upload), /<dt>AI label<\/dt><dd>not needed<\/dd>/);
   const show = await get(`/units/${itemId}?view=showcase`);
-  assert.match(show.match(new RegExp(`id="piece-${generated}">[\\s\\S]*?</figure>`))[0], /Made with AI: it carries the AI label when posted \(ticked by Alina, [^)]+\)\./);
-  assert.match(show.match(new RegExp(`id="piece-${captionVariant}">[\\s\\S]*?</figure>`))[0], /Made with AI: the AI label was not ticked \(sent without the tick by Dumitru, [^)]+\)\./);
+  assert.match(show.match(new RegExp(`id="piece-${generated}">[\\s\\S]*?</figure>`))[0], /Made with AI: it carries the AI label when posted \(ticked by Editor Two, [^)]+\)\./);
+  assert.match(show.match(new RegExp(`id="piece-${captionVariant}">[\\s\\S]*?</figure>`))[0], /Made with AI: the AI label was not ticked \(sent without the tick by Owner One, [^)]+\)\./);
 });

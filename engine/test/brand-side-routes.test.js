@@ -3,6 +3,7 @@
 // "Dumitru" and "Alina" are the team's names in the copy of these pages; they leave with the people work (PR4, PR5, see
 // leftover-allow.json), so they are the only brand 1 words these pages may still hold.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -20,7 +21,7 @@ const brandWords = text => findForbidden(text).filter(w => w !== 'Dumitru' && w 
 
 let server, base, cookie, T;
 const ids = {};
-const login = async uid => (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+const login = async uid => (await loginAs(base, uid)).headers.get('set-cookie').split(';')[0];
 const get = async (u, { session = true } = {}) => { const r = await fetch(`${base}${u}`, { redirect: 'manual', headers: session ? { cookie } : {} }); return { status: r.status, text: await r.text(), headers: r.headers }; };
 const clean = async u => {
   const r = await get(`/b/testbrand${u}`);

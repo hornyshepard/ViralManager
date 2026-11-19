@@ -3,6 +3,7 @@
 // "Dumitru" and "Alina" are the team's names in the copy of these pages; they leave with the people work (PR4, PR5, see
 // leftover-allow.json), so they are the only brand 1 words these pages may still hold.
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -36,11 +37,11 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Tess', 'editor', 'tok-tess', CURRENT_TIMESTAMP)`).lastInsertRowid);
   run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, ?, ?, ?)', uid, T, 'editor', 'm-tess');
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+  const r = await loginAs(base, uid);
   cookie = r.headers.get('set-cookie').split(';')[0];
   const uid1 = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Bo', 'editor', 'tok-bo', CURRENT_TIMESTAMP)`).lastInsertRowid);
   run('INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, ?, ?)', uid1, 'editor', 'm-bo');
-  cookie1 = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid1}&password=test-password-only` })).headers.get('set-cookie').split(';')[0];
+  cookie1 = (await loginAs(base, uid1)).headers.get('set-cookie').split(';')[0];
   ids.item = Number(run(`INSERT INTO radar_items (brand_id, url, platform, why, territory, signal, status) VALUES (?, 'https://www.tiktok.com/@a/video/1', 'tiktok', 'it is on topic', 'Spring planting', 'save', 'new')`, T).lastInsertRowid);
   ids.draft = Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, status, script_status, duration, mascot, script) VALUES (?, 'generate', ?, 0, 'Rake it', 'draft', 'done', 10, 1, ?)`,
     T, ids.item, JSON.stringify({ hook: 'rake it', caption: 'rake it' })).lastInsertRowid);

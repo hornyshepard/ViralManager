@@ -1,5 +1,6 @@
 // The Radar anatomy (labels without the numbers) and Patterns (the numbers joined by label).
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -96,7 +97,7 @@ test('patterns: medians with sample sizes, every exclusion counted', () => {
 });
 
 test('pages: labels on a save, the Patterns table, and relabelling old analyses', async () => {
-  const login = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+  const login = await loginAs(base, 1);
   const cookie = login.headers.get('set-cookie').split(';')[0];
   const get = async u => (await fetch(base + u, { headers: { cookie } })).text();
   const post = u => fetch(base + u, { method: 'POST', redirect: 'manual', headers: { cookie } });

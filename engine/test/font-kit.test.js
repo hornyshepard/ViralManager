@@ -4,6 +4,7 @@
 // POST /productions/:id/look, which saves a choice and renders again here, free. Nothing is paid: Hypit is a fake runner.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -44,8 +45,7 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  await (await import('../lib/auth.js')).setPassword(1, 'test-password-only');
-  const r = await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'uid=1&password=test-password-only' });
+  const r = await loginAs(base, 1);
   cookie = r.headers.get('set-cookie').split(';')[0];
 });
 after(() => { server?.close(); fs.rmSync(dir, { recursive: true, force: true }); });

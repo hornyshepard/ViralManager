@@ -3,6 +3,7 @@
 // and the hook matrix (lib/hooks.js), in demo mode, plus their four pages (routes/marketing.js).
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 
 const skills = await import('../lib/marketing-skills.js');
@@ -19,8 +20,7 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  cookie = (await fetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: 'uid=1&password=test-password-only' })).headers.get('set-cookie').split(';')[0];
+  cookie = (await loginAs(base, 1)).headers.get('set-cookie').split(';')[0];
 });
 after(() => server.close());
 const get = async u => { const r = await fetch(base + u, { headers: { cookie } }); return { status: r.status, text: await r.text() }; };

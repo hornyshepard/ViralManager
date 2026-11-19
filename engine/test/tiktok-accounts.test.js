@@ -4,6 +4,7 @@
 // network, nothing paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -77,7 +78,7 @@ before(async () => {
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   for (const uid of [1, 2]) {
-    const r = await realFetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const r = await loginAs(base, uid);
     cookies[uid] = r.headers.get('set-cookie').split(';')[0];
   }
 });
@@ -127,7 +128,7 @@ test('a draft goes to the account picked, with who sent it; the next form picks 
   assert.equal(p.publish_by, 1);
   assert.ok(p.publish_at);
   page = await get(`/productions/${id}`, 1);
-  assert.match(page, /status: <b>PROCESSING_UPLOAD<\/b> · to aproapecineva · sent by Dumitru, /);
+  assert.match(page, /status: <b>PROCESSING_UPLOAD<\/b> · to aproapecineva · sent by Owner One, /);
   assert.match(msg(await post(`/productions/${id}/tiktok/status`, {}, 1)), /SEND_TO_USER_INBOX/);
   assert.equal(seen.at(-1).token, 'at-dumitru', 'the status is asked of the account the draft went to');
 
@@ -183,7 +184,7 @@ test('a post belongs to the account it is on; each account is read with its own 
   assert.match(card('FeedMe'), new RegExp(`Production #${a}</a> On FeedMe · <a href="https://www.tiktok.com/@x/video/7400000000000000001"[^>]*>posted</a> · 100 views`));
   assert.doesNotMatch(card('FeedMe'), /On my account/);
   assert.match(card('aproapecineva'), /On my account · <a [^>]*>posted<\/a> · 200 views/);
-  assert.match(card('aproapecineva'), /Group chat · draft · SEND_TO_USER_INBOX · sent by Dumitru, /);
+  assert.match(card('aproapecineva'), /Group chat · draft · SEND_TO_USER_INBOX · sent by Owner One, /);
   assert.match(await get(`/productions/${a}`), /Posted: <a [^>]*>7400000000000000001<\/a>\s+on FeedMe · 100 views/);
 });
 

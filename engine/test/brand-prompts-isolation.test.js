@@ -2,6 +2,7 @@
 // to Claude. The list of builders is read from the exports, so a new one must be added to CASES or SKIP or this test fails.
 // Demo answers, comments and UI copy are not checked here (task 14 covers them).
 import { test, after } from 'node:test';
+import { loginAs } from './people.js';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { withTestBrand } from './fixtures/testbrand-kit.js';
@@ -223,7 +224,7 @@ test('Test Brand sweep: /brand/book, /brand/book.json, /r16/data.json, a drop pa
   await new Promise(r => server.once('listening', r));
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
-    const login = await realFetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid}&password=test-password-only` });
+    const login = await loginAs(base, uid, { dbFile: db.location() });
     const cookie = login.headers.get('set-cookie').split(';')[0];
     const get = async (u, session = true) => { const r = await realFetch(`${base}${u}`, { redirect: 'manual', headers: session ? { cookie } : {} }); return { status: r.status, text: await r.text() }; };
     // Dumitru and Alina still name the team in some copy (PR4, PR5 in leftover-allow.json); they are the only words allowed.
@@ -243,7 +244,7 @@ test('Test Brand sweep: /brand/book, /brand/book.json, /r16/data.json, a drop pa
     // Positive control: brand 1's own book page trips the checker, so a clean Test Brand page above means something.
     const uid1 = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Bo', 'editor', 'tok-bo-sweep', CURRENT_TIMESTAMP)`).lastInsertRowid);
     run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'editor', 'm-bo-sweep')`, uid1);
-    const login1 = await realFetch(`${base}/login`, { method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `uid=${uid1}&password=test-password-only` });
+    const login1 = await loginAs(base, uid1, { dbFile: db.location() });
     const book1 = await realFetch(`${base}/b/feedme/brand/book`, { headers: { cookie: login1.headers.get('set-cookie').split(';')[0] } });
     assert.equal(book1.status, 200);
     assert.ok(findForbidden(await book1.text()).length > 0, 'brand 1 /brand/book holds brand 1 words');
