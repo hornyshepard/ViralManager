@@ -31,6 +31,7 @@ import { adsLibrary } from './routes/library.js';
 import { adMaking } from './routes/ad-video.js';
 import { vetto } from './routes/vetto.js';
 import { admin } from './routes/admin.js';
+import { staffBrands } from './routes/staff-brands.js';
 import { membersRouter } from './routes/members.js';
 import { batchRouter } from './routes/batch.js';
 import { charactersRouter } from './routes/characters.js';
@@ -101,7 +102,7 @@ export function createApp() {
   // the onboarding first: a person who has not set up their account (or an owner, their new brand) goes there first
   app.use(onboardingGate);
   app.use(appErrors); // a plain-text 403, 404 or 500 reaches a browser page in the app's frame (lib/html.js)
-  app.use(dashboards, core, cleanRouter, trendsRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, membersRouter, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter);
+  app.use(dashboards, core, cleanRouter, trendsRouter, radar, brandFilesRouter, brand, sprints, gates, drops, carousels, carouselCovers, batchRouter, adFormats, productions, voiceRouter, posting, publishRouter, brandsRouter, skillTestsRouter, units, adMaking, adsLibrary, paidRouter, vetto, admin, staffBrands, membersRouter, charactersRouter, methodRouter, tasteRouter, campaignsRouter, boardRouter, onboardingRouter, marketingRouter, spendRouter, linksRouter, connectionsRouter, tiktokRouter, todayRouter, learningRouter, judgeRouter);
   // A missing page keeps the app around it, so there is always a way back.
   app.use((req, res) => res.status(404).send(notFound(req)));
   app.use((err, req, res, next) => {

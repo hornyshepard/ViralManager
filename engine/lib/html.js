@@ -196,7 +196,7 @@ const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Inst
 // The account icon (Dumitru, 2 Nov: "in dreapta sus trebuie sa fie o iconita"): Account, Settings, Log out.
 const ACCOUNT_LINKS = [['/account', 'Your account'], ['/radar/shortcut', 'iOS Shortcut']];
 const SETTINGS_LINKS = (owner, platformAdmin) => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/help', 'Glossary'],
-  ...(owner ? [['/settings/members', 'Members'], ['/design', 'Design system']] : []), ...(platformAdmin ? [['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
+  ...(owner ? [['/settings/members', 'Members'], ['/design', 'Design system']] : []), ...(platformAdmin ? [['/admin/users', 'Users'], ['/admin/brands', 'Brands'], ['/admin/doctor', 'This machine']] : [])];
 const ROLE_NAMES = { viewer: 'Viewer', editor: 'Editor', owner: 'Owner' };
 // The space a page lights in the menu: its space in lib/spaces.js. The hub lights only on its own pages (Now and the
 // welcome); its other pages (account, help, admin) light nothing. Pages the space layer does not list fall back to their family.
