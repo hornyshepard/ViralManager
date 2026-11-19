@@ -15,7 +15,9 @@ import * as carousel from '../lib/carousel.js';
 import * as song from '../lib/song.js';
 import * as pictures from '../lib/pictures.js';
 import { generateBox, batchBox, requestOf, confirmed, TICK } from './pictures.js';
-import '../lib/cover-drafts.js';   // cover_drafts: the cover rounds of a carousel (its routes come next)
+import { coversView, checkChip } from './carousel-covers.js';
+import * as coverDrafts from '../lib/cover-drafts.js';
+import * as finals from '../lib/finals.js';
 import { spawn } from '../lib/jobs.js';
 import { statusPill, lookPicker, textView } from './productions.js';
 import { isLook, pieceLook, look as lookNamed } from '../lib/text-looks.js';
@@ -179,7 +181,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
   const empty = slides.filter(s => !s.file).length;
   res.send(page(req, p.title || `Carousel #${p.id}`, html`
     ${flash(req)}
-    ${pageHead({ back: item ? [`/radar/${item.id}`, `Radar #${item.id}`] : ['/productions', 'Productions'], title: p.title || `Carousel #${p.id}`, pill: statusPill(p),
+    ${pageHead({ back: item ? [`/radar/${item.id}`, `Radar #${item.id}`] : ['/productions', 'Productions'], title: p.title || `Carousel #${p.id}`, pill: html`${statusPill(p)}${checkChip(p)}`,
       lead: `Carousel · ${slides.length} slides · ${p.frame || '3:4'} · drawn on this laptop, free` })}
     ${p.account_id ? html`<p class="small piece-account">For ${accountLine(p)}</p>` : ''}
     ${running ? html`<section class="card"><p class="warn-text" role="status"><b>Drawing:</b> ${p.stage || 'starting'}…</p></section>` : ''}
@@ -190,6 +192,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
       <details><summary class="small">A look for one slide (${slides.length})</summary><ul class="plain stack">
         ${slides.map((s, i) => html`<li class="stack"><span class="small">Slide ${i + 1}${s.text ? html` · ${s.text.slice(0, 80)}` : ''}</span>${lookPicker(p, { target: `slide:${i + 1}`, current: isLook(s.look) ? s.look : null, fallback: pieceLook(p), back: `/productions/${p.id}#look` })}</li>`)}
       </ul></details></section>
+    ${coversView(p)}
     <form method="post" action="/productions/${p.id}/carousel" enctype="multipart/form-data" class="card stack" id="slides">
       <div class="card-head"><h2>Slides</h2><span class="small muted">${empty ? `${empty} without a picture` : 'every slide has its picture'}</span></div>
       <div class="grid-form">
@@ -213,7 +216,7 @@ carousels.get('/productions/:id', requireUser, (req, res, next) => {
     ${originalView(item)}
     <section class="card small muted">Made ${localTime(p.created_at)}${p.finished_at ? ` · last drawn ${localTime(p.finished_at)}` : ''}.
       ${req.user.role === 'admin' && !running ? html`<form method="post" action="/productions/${p.id}/delete"><button class="link danger">Delete this carousel and its files</button></form>` : ''}</section>
-  `, { refresh: running ? 2 : pictures.busy(p.id) ? 3 : 0 }));
+  `, { refresh: running ? 2 : pictures.busy(p.id) || coverDrafts.roundsOf(p.id).running || finals.running(p.id) ? 3 : 0 }));
 });
 
 // ---------------------------------------------------------------- actions
