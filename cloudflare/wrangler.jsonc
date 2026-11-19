@@ -90,8 +90,8 @@
         // The host the Worker answers itself; the engine reads PUBLIC_MEDIA_BASE to build the slide URLs it gives TikTok.
         "PUBLIC_MEDIA_HOST": "media.vetto.world",
         "PUBLIC_MEDIA_BASE": "https://media.vetto.world",
-        // Where the slides and the per-send manifests (pub/<id>.json) sit in the bucket.
-        "PUB_PREFIX": "files/data/uploads/",
+        // Where the brand folders sit in the bucket: slides and per-send manifests are at <prefix><brand_id>/uploads/.
+        "PUB_PREFIX": "brands/",
         // TikTok's URL-prefix verification for media.vetto.world/pub/: the file path and its body. Public by design.
         "TIKTOK_PREFIX_SIG_PATH": "/pub/tiktokTi8HKqlJkXqudZ7JdsM1qsSI2jezpgPM.txt",
         "TIKTOK_PREFIX_SIG": "tiktok-developers-site-verification=Ti8HKqlJkXqudZ7JdsM1qsSI2jezpgPM",

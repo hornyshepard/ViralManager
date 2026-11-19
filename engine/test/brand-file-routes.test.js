@@ -246,3 +246,42 @@ test('characters dir and look uploads use the brand folder', async () => {
   assert.equal(await getAs('testbrand', '/brand/files/face.png'), 200);
   assert.equal(await getAs('feedme', '/brand/files/face.png'), 404, "brand 1 does not see Test Brand's logo");
 });
+
+// ---------------------------------------------------------------- Task 5: public pages read from the row's brand
+// A public page has no signed-in brand: the brand comes from its row (lib/brand-request.js PUBLIC_ROUTES).
+const pubGet = async url => (await fetch(`${base}${url}`, { redirect: 'manual' })).status;
+const noFk = fn => { db.exec('PRAGMA foreign_keys = OFF'); try { return fn(); } finally { db.exec('PRAGMA foreign_keys = ON'); } };
+
+test("a drop page serves its picture from the drop's brand", async () => {
+  fs.writeFileSync(path.join(uploadDir(T), 'tb-drop-pic.jpg'), 'testbrand');
+  fs.writeFileSync(path.join(uploadDir(1), 'b1-only-drop-pic.jpg'), 'feedme');
+  const slug = `tb-pic-${Date.now()}`;
+  noFk(() => {
+    run(`INSERT INTO drops (brand_id, concept_id, slug, product, headline, image) VALUES (?, 999999, ?, 'tee', 'h', 'tb-drop-pic.jpg')`, T, slug);
+    run(`INSERT INTO drops (brand_id, concept_id, slug, product, headline, image) VALUES (?, 999999, ?, 'tee', 'h', 'b1-only-drop-pic.jpg')`, T, `${slug}-b1`);
+  });
+  const r = await fetch(`${base}/d/${slug}/image`);
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), 'testbrand');
+  assert.equal(await pubGet(`/d/${slug}-b1/image`), 404, "a name that exists only under brand 1 is not served for brand 2's drop");
+});
+
+test("a panel member's media comes from the panel's brand", async () => {
+  fs.writeFileSync(path.join(uploadDir(T), 'tb-panel-pic.jpg'), 'testbrand');
+  fs.writeFileSync(path.join(uploadDir(1), 'b1-only-panel-pic.jpg'), 'feedme');
+  const token = `tb-media-${Date.now()}`;
+  const concepts = noFk(() => {
+    run(`INSERT INTO panel_members (brand_id, first_name, consent_at, token) VALUES (?, 'Pat', datetime('now'), ?)`, T, token);
+    const round = Number(run(`INSERT INTO panel_rounds (brand_id, sprint_id, status, closes_at, pass_share) VALUES (?, 999999, 'open', datetime('now', '+1 day'), 0.5)`, T).lastInsertRowid);
+    return ['tb-panel-pic.jpg', 'b1-only-panel-pic.jpg'].map(file => {
+      const c = Number(run(`INSERT INTO concepts (brand_id, sprint_id, hook, source, status, round_id) VALUES (?, 999999, 'h', 'demo', 'panel', ?)`, T, round).lastInsertRowid);
+      run(`INSERT INTO productions (brand_id, concept_id, kind, title, status, outputs) VALUES (?, ?, 'generate', 'p', 'done', ?)`, T, c,
+        JSON.stringify([{ kind: 'image', file, label: 'Picture', mime: 'image/jpeg' }]));
+      return c;
+    });
+  });
+  const r = await fetch(`${base}/p/${token}/concepts/${concepts[0]}/media`);
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), 'testbrand');
+  assert.equal(await pubGet(`/p/${token}/concepts/${concepts[1]}/media`), 404, 'a name that exists only under brand 1 is not served');
+});

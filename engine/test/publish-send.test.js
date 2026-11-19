@@ -16,7 +16,10 @@ Object.assign(process.env, {
 });
 
 const { one, all, run } = await import('../lib/db.js');
-const { UPLOAD_DIR } = await import('../lib/config.js');
+const { uploadDir, brandDir } = await import('../lib/brand-files.js');
+const { withTestBrand } = await import('./fixtures/testbrand-kit.js');
+const { B } = await import('../lib/brand-context.js');
+const UPLOAD_DIR = uploadDir(1);
 const tiktok = await import('../lib/tiktok.js');
 const pub = await import('../lib/publish.js');
 const ledgerThere = fs.existsSync(new URL('../lib/ledger.js', import.meta.url));
@@ -74,10 +77,11 @@ test('happy path: three token URLs, manifest with the token hash, row processing
   assert.equal(inits().length, 1);
   const urls = inits()[0].body.source_info.photo_images;
   assert.equal(urls.length, 3);
-  urls.forEach(u => assert.match(u, /^https:\/\/media\.test\/pub\/pub_[a-f0-9]{16}\/[0-9a-f]{64}\/[0-2]\.jpg$/));
-  const token = urls[0].split('/')[5];
+  urls.forEach(u => assert.match(u, /^https:\/\/media\.test\/pub\/1\/pub_[a-f0-9]{16}\/[0-9a-f]{64}\/[0-2]\.jpg$/));
+  const token = urls[0].split('/')[6];
   const m = JSON.parse(fs.readFileSync(pub.manifestPath(row.public_id), 'utf8'));
-  assert.equal(m.v, 1);
+  assert.equal(m.v, 2);
+  assert.equal(m.brand_id, 1);
   assert.equal(m.token_sha256, crypto.createHash('sha256').update(token).digest('hex'));
   assert.equal(m.files.length, 3);
   assert.ok(!JSON.stringify(all('SELECT * FROM publications')).includes(token), 'the token is never stored');
@@ -89,6 +93,38 @@ test('happy path: three token URLs, manifest with the token hash, row processing
   const ev = all(`SELECT payload FROM learning_events WHERE action = 'send' AND subject_id = ?`, String(id));
   assert.equal(ev.length, 1);
   assert.equal(JSON.parse(ev[0].payload).media, 'photo');
+});
+
+// The media host (cloudflare/src/media-host.js) reads <prefix><brand_id>/uploads/pub/<id>.json and refuses a manifest
+// whose brand differs from the URL's.
+const SLIDE = /^\/pub\/([1-9]\d{0,9})\/(pub_[a-f0-9]{16,40})\/([0-9a-f]{64})\/(\d{1,2})\.jpg$/;
+test("the publish manifest is v2 under the brand's uploads", async () => {
+  await withTestBrand(async () => {
+    const T = B();
+    const now = Math.floor(Date.now() / 1000);
+    const acc = Number(run(`INSERT INTO tiktok_accounts (brand_id, mode, open_id, access_token, refresh_token, expires_at, refresh_expires_at, scope)
+      VALUES (?, 'real', ?, ?, 'rt-send', ?, ?, 'user.info.basic,video.upload,video.publish')`, T, `oid-${crypto.randomUUID()}`, ACCESS, now + 10000, now + 100000).lastInsertRowid);
+    const outputs = [0, 1].map(i => {
+      const file = `tb-slide-${crypto.randomUUID()}-${i}.jpg`;
+      fs.writeFileSync(path.join(uploadDir(T), file), 'jpeg');
+      return { kind: 'image', file, slide: i + 1 };
+    });
+    const id = Number(run(`INSERT INTO productions (brand_id, kind, title, status, outputs) VALUES (?, 'carousel', 'Carousel', 'done', ?)`, T, JSON.stringify(outputs)).lastInsertRowid);
+    const row = await pub.sendCarousel(id, { userId: owner, role: 'owner', accountId: acc, body }, deps);
+    const file = path.join(brandDir('uploads', T), 'pub', `${row.public_id}.json`);
+    assert.equal(pub.manifestPath(row.public_id), file);
+    const m = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(m.v, 2);
+    assert.equal(m.brand_id, T);
+    assert.deepEqual(m.files, outputs.map(o => o.file));
+    assert.ok(!fs.existsSync(path.join(UPLOAD_DIR, 'pub', `${row.public_id}.json`)), "not in brand 1's folder");
+    for (const u of inits()[0].body.source_info.photo_images) {
+      const hit = SLIDE.exec(new URL(u).pathname);
+      assert.ok(hit, u);
+      assert.equal(Number(hit[1]), T);
+      assert.equal(hit[2], row.public_id);
+    }
+  });
 });
 
 test('preflight 404: the row fails and TikTok is never asked to post', async () => {

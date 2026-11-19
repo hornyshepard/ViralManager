@@ -1,7 +1,9 @@
 // Merch fake-door: a public "reserve for the party" page. No payment is taken; it measures intent before printing.
 import { Router } from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
-import { UPLOAD_DIR, config } from '../lib/config.js';
+import { config } from '../lib/config.js';
+import { brandFileForRead } from '../lib/brand-files.js';
 import { one, all, run, token, addColumn } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import * as book from '../lib/brandbook.js';
@@ -109,7 +111,10 @@ drops.get('/d/:slug', (req, res) => {
 drops.get('/d/:slug/image', (req, res) => {
   const d = one('SELECT * FROM drops WHERE slug = ? AND brand_id = ?', String(req.params.slug), B());
   if (!d?.image) return res.status(404).end();
-  res.sendFile(path.basename(d.image), { root: UPLOAD_DIR });
+  // The drop's own brand folder (the row's brand_id): a public page has no signed-in brand.
+  const file = brandFileForRead('uploads', path.basename(d.image), d.brand_id);
+  if (!fs.existsSync(file)) return res.status(404).end();
+  res.sendFile(path.basename(file), { root: path.dirname(file) });
 });
 
 drops.post('/d/:slug', limit({ name: 'reserve', max: 20, windowMs: 60 * 60 * 1000 }), (req, res) => {
