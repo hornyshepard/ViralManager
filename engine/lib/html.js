@@ -11,6 +11,7 @@ import { pageSpace, pageRoute, pageType, TYPES, TAB_OF, CUSTOMIZABLE } from './s
 import { status as vettoStatus } from './status.js';
 import { brandChoices, NOT_BRAND_SOURCE } from './brand-request.js';
 import { faceOf } from './brandbook.js';
+import { brandCtx } from './brand-kit-store.js';
 
 // The logo on the panel and drop pages: Vetto's own mark when a file is dropped in public/brand/ (logo.svg or logo.png),
 // else the brand's app icon from its kit (look.logo), else none (no <img>). A drop page shows it only when ticked.
@@ -28,7 +29,7 @@ const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
 
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
 const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/toast.js', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'fx/compare.js', 'app.js', 'vetto-fx.js',
-  'onboarding.css', 'onboarding.js', 'tour.css', 'fx/tour.js'].map(f => path.join(ROOT, 'public', f));
+  'onboarding.css', 'onboarding.js', 'tour.css', 'fx/tour.js', 'signin.css', 'fx/signin.js', 'fx/signin-glass.js', 'fx/glass.js', 'fx/onboarding-glass.js'].map(f => path.join(ROOT, 'public', f));
 export const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
@@ -140,6 +141,15 @@ const TILES = {
   '/campaigns': 8, '/drops': 12, '/to-post/accounts': 4, '/connect': 1,
   '/brand': 1, '/characters': 12,
 };
+// The pages a brand turns off in its kit: Downloads (capabilities.downloads) and Links (capabilities.tracked_links). They
+// leave the tabs, the doors and the ⌘K list; the routes answer 404. Outside a brand, none.
+function offPages() {
+  if (!currentBrand()) return new Set();
+  const cap = brandCtx().capabilities;
+  // the store page: the same test as lib/store-page.js storeOf (analytics on and an app id), read here without its tables
+  const store = cap.analytics && brandCtx().store.app_id;
+  return new Set([...(cap.downloads ? [] : ['/downloads']), ...(cap.tracked_links ? [] : ['/links']), ...(store ? [] : ['/stage/store'])]);
+}
 // Each space's preview: its question on top, then its pages (the same as its tabs).
 const PREVIEWS = (chars, name) => ({
   core: [['/brand', 'Brain', `${name}’s voice, people and precedents.`],
@@ -158,7 +168,8 @@ const PREVIEWS = (chars, name) => ({
 export function tabDoors(space) {
   let chars = [];
   try { chars = characters.list(); } catch { chars = []; }
-  const rows = PREVIEWS(chars, currentBrand()?.name || 'The brand')[space] || [];
+  const off = offPages();
+  const rows = (PREVIEWS(chars, currentBrand()?.name || 'The brand')[space] || []).filter(([href]) => !off.has(href));
   return html`<nav class="r16-doors" aria-label="${SPACE_NAMES[space]}: its tabs">${rows.map(([href, label, sub]) => html`<a class="r16-door" href="${href}"><b>${label}</b><span>${sub}</span></a>`)}</nav>`;
 }
 export const tileOf = href => `tile-${String(TILES[href] || 1).padStart(2, '0')}`;
@@ -167,7 +178,8 @@ function previews(path, v) {
   try { chars = characters.list(); } catch { chars = []; }
   // a tile's picture is a custom property: the CSS gives it to the panel only once the panel is about to open (.seen)
   const art = href => raw(` style="--art:url(/static/brand/art/tiles/${tileOf(href)}.webp?v=${v})"`);
-  return html`<div class="dd" id="dd">${Object.entries(PREVIEWS(chars, currentBrand()?.name || 'The brand')).map(([id, rows]) => html`<div class="dd-panel p-media" id="p-${id}" data-panel="${id}" aria-label="${PLACES.find(p => p[0] === id)[2]}: its pages">
+  const off = offPages();
+  return html`<div class="dd" id="dd">${Object.entries(PREVIEWS(chars, currentBrand()?.name || 'The brand')).map(([id, all]) => [id, all.filter(([href]) => !off.has(href))]).map(([id, rows]) => html`<div class="dd-panel p-media" id="p-${id}" data-panel="${id}" aria-label="${PLACES.find(p => p[0] === id)[2]}: its pages">
     <div class="d-list">${rows.map(([href, label, sub], i) => html`<a class="d-item${i === 0 ? ' is-active' : ''}" href="${href}" data-img="${i}"${path === href ? raw(' aria-current="page"') : ''}><b>${label}</b><small>${sub}</small></a>`)}</div>
     <div class="d-media" data-glow aria-hidden="true">${rows.map(([href], i) => html`<i class="${i === 0 ? 'is-active' : ''}" data-img="${i}" data-art="${tileOf(href)}"${art(href)}></i>`)}</div></div>`)}</div>`;
 }
@@ -212,7 +224,9 @@ const JUMPS = [
 const jumpsNow = () => {
   let chars = [];
   try { chars = characters.list(); } catch { chars = []; }
-  const jumps = paidOn() ? [[JUMPS[0][0], [...JUMPS[0][1], ['/paid', 'signal', 'Signal · Paid ads', '']]], ...JUMPS.slice(1)] : JUMPS;
+  const off = offPages();
+  const go = JUMPS[0][1].filter(([href]) => !off.has(href));
+  const jumps = [[JUMPS[0][0], paidOn() ? [...go, ['/paid', 'signal', 'Signal · Paid ads', '']] : go], ...JUMPS.slice(1)];
   return chars.length ? [['Characters', chars.map(c => [`/characters/${c.id}`, { face: c.id }, c.name, `${lookShort(c.look)} look`])], ...jumps] : jumps;
 };
 const CHEVRON = raw('<svg class="chev" width="8" height="5" viewBox="0 0 8 5" aria-hidden="true"><path d="M1 1l3 3 3-3"/></svg>');
@@ -255,9 +269,14 @@ export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
 // Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js).
 // The sprint tests left the tabs on 2 Nov 2026 (Q12): their pages still work, behind one door on Posted (LEARN_TABS).
 export const SIGNAL_TABS = [['/to-post/posted', 'Posted'], ['/to-post/tonight', 'Numbers'], ['/downloads', 'Downloads'], ['/links', 'Links'], ['/signal/diagnosis', 'Diagnosis']];
-export const signalTabs = () => (paidOn() ? [...SIGNAL_TABS, ['/paid', 'Paid ads']] : SIGNAL_TABS);
+export function signalTabs() {
+  const off = offPages();
+  const list = SIGNAL_TABS.filter(([h]) => !off.has(h));
+  return paidOn() ? [...list, ['/paid', 'Paid ads']] : list;
+}
 // Stage: how we make it bigger.
 export const STAGE_TABS = [['/campaigns', 'Campaigns'], ['/drops', 'Drops'], ['/stage/store', 'Store page'], ['/stage/tests', 'Boost tests'], ['/stage/spend', 'Spend']];
+export const stageTabs = () => { const off = offPages(); return STAGE_TABS.filter(([h]) => !off.has(h)); };
 // The older sprint tests' own two tabs, shown only on their pages.
 export const LEARN_TABS = [['/sprints', 'Older sprint tests'], ['/learnings', 'Learnings']];
 // Atlas: where it all sits.
@@ -275,8 +294,8 @@ export const spaceBase = space => (space === 'hub' ? '/' : `/${space}`);
 export const spaceDrawing = space => `/static/brand/spaces/${space === 'hub' ? 'vetto' : space}.svg`;
 // The Hub's own tabs (Today, Veto, Make, Measure) come with its dashboard; until then it has its Overview.
 export const spaceTabs = space => [[spaceBase(space), 'Overview'], ...({
-  hub: [], core: BRAND_TABS, lens: LENS_TABS, studio: STUDIO_TABS, signal: signalTabs(), stage: STAGE_TABS, atlas: ATLAS_TABS,
-}[space] || [])];
+  hub: [], core: BRAND_TABS, lens: LENS_TABS, studio: STUDIO_TABS, atlas: ATLAS_TABS,
+}[space] || (space === 'signal' ? signalTabs() : space === 'stage' ? stageTabs() : []))];
 const FRAME_TAB_HREFS = new Set([...BRAND_TABS, ...LENS_TABS, ...STUDIO_TABS, ...SIGNAL_TABS, ['/paid'], ...STAGE_TABS, ...ATLAS_TABS].map(([h]) => h));
 // The hub's pages that are not tabs sit under the account icon: Account (password, iOS Shortcut) or Settings.
 const HUB_GROUP = { '/account': 'Account', '/radar/shortcut': 'Account', '/now': '' };
@@ -511,7 +530,10 @@ ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscri
 <link rel="stylesheet" href="/static/theme.css?v=${ASSET_V}">
 <link rel="stylesheet" href="/static/style.css?v=${ASSET_V}">
 ${auth ? raw(`<link rel="stylesheet" href="/static/signin.css?v=${ASSET_V}">
-<script src="/static/fx/signin.js?v=${ASSET_V}" defer></script>`) : ''}
+<script src="/static/fx/signin.js?v=${ASSET_V}" defer></script>
+<script type="module" src="/static/fx/signin-glass.js?v=${ASSET_V}"></script>`) : ''}
+${auth || start ? raw(`<script>/* the glass as the last sign-in or onboarding page left it (public/fx/glass.js), behind this one until it draws */
+try{const s=JSON.parse(sessionStorage.getItem('vetto-signin-bg')||'null');if(s&&s.still&&Date.now()-s.at<6e4&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.style.setProperty('--si-still','url('+s.still+')');}catch{}</script>`) : ''}
 ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css?v=${ASSET_V}">`) : ''}
 <link rel="icon" href="/static/brand/monogram.svg" type="image/svg+xml">
 <link rel="modulepreload" href="/static/vetto-fx.js?v=${ASSET_V}">
@@ -523,9 +545,9 @@ ${req.brandPrefix ? html`<meta name="vetto-brand" content="${req.brandPrefix}" d
 const vt=e=>{if(!e.viewTransition)return;r.classList.add('vt');e.viewTransition.finished.finally(()=>r.classList.remove('vt'));};
 addEventListener('pageswap',vt);addEventListener('pagereveal',vt);addEventListener('pageshow',e=>{if(e.persisted)r.classList.remove('vt');});}</script>
 </head><body class="${start ? 'start' : landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : focus ? 'app focus' : 'app'}"${place && !landing && !auth && !bare && !start ? raw(` data-space="${place}"`) : ''}${framed ? raw(` data-frame="${f.kind}" data-frame-space="${f.space}"${f.type ? ` data-page-type="${f.type}"` : ''}`) : ''}>
-${landing || start ? body : auth ? html`<div class="si" id="signin"><header class="si-top"><span class="lockup">vetto</span></header>
-  <section class="si-art" aria-label="Artwork, to come"><span>Artwork to come</span></section>
-  <main class="si-side" id="main"><div class="si-card">${body}</div></main></div>`
+${landing || start ? body : auth ? html`<div class="si" id="signin"><canvas class="si-bg" aria-hidden="true"></canvas>
+  <div class="si-glass" data-glass><header class="si-top"><span class="lockup">vetto</span></header>
+  <main class="si-side" id="main"><div class="si-card">${body}</div></main></div></div>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
 ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
 ${user ? frameBar(f, user, { banner, path, brand: req.brand }) : html`<header class="header" id="header"><div class="topbar"><a class="logo" href="/" aria-label="Vetto">${raw(WORDMARK)}</a></div></header>`}

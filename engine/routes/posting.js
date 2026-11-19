@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
-import { html, raw, localTime, page, pageHead, flash, copyField, tabs, STUDIO_TABS, signalTabs, ATLAS_TABS } from '../lib/html.js';
+import { html, raw, localTime, page, pageHead, flash, copyField, tabs, STUDIO_TABS, signalTabs, ATLAS_TABS, notFound } from '../lib/html.js';
 import { one, json, tx, today as todayIs } from '../lib/db.js';
 import { requireUser } from '../lib/auth.js';
 import { ROOT } from '../lib/config.js';
@@ -157,7 +157,9 @@ export function dayRanges(days) {
 const missingLine = s => html`<p class="small warn-text dl-missing"><span>Missing: ${dayRanges(s.missing)}</span><a class="button" href="/downloads?day=${s.missing[0]}#type">Add</a></p>`;
 
 // The month's downloads in one line, for Numbers: "0 of 1,500 · 24 days left · 63 a day needed", and what is missing.
+// Nothing for a brand with no goal (summary null).
 function downloadsLine(s = downloads.summary()) {
+  if (!s) return '';
   const done = s.left === 0;
   return html`<section class="card n-dl" id="downloads" aria-labelledby="dl-h">
     <div class="n-head"><h2 id="dl-h">Downloads this month</h2><a class="button" href="/downloads">All days</a></div>
@@ -166,8 +168,13 @@ function downloadsLine(s = downloads.summary()) {
   </section>`;
 }
 
-posting.get('/downloads', requireUser, (req, res) => {
+// A brand that does not count downloads (capabilities.downloads) has no /downloads.
+const downloadsOn = (req, res, next) => (brandCtx().capabilities.downloads ? next() : res.status(404).send(notFound(req)));
+
+posting.get('/downloads', requireUser, downloadsOn, (req, res) => {
   const s = downloads.summary();
+  if (!s) return res.status(404).send(notFound(req));
+  const sources = downloads.sourcesOf();
   const pick = DAY.test(String(req.query.day || '')) ? String(req.query.day) : s.today;
   const row = downloads.get(pick);
   const rows = downloads.list();
@@ -179,7 +186,7 @@ posting.get('/downloads', requireUser, (req, res) => {
       <form method="post" action="/downloads" class="grid-form metrics">
         <label>Day <input type="date" name="day" required value="${pick}" max="${s.today}"></label>
         ${Object.entries(downloads.FIELDS).map(([k, label]) => html`<label>${label}<input name="${k}" inputmode="numeric" maxlength="12" ${k === 'downloads' ? raw('required') : ''} value="${val(k)}" placeholder="${k === 'downloads' ? '0' : 'unknown'}"></label>`)}
-        <label>From <select name="source"><option value="">–</option>${Object.entries(downloads.SOURCES).map(([k, label]) => html`<option value="${k}" ${row?.source === k ? raw('selected') : ''}>${label}</option>`)}</select></label>
+        <label>From <select name="source"><option value="">–</option>${Object.entries(sources).map(([k, label]) => html`<option value="${k}" ${row?.source === k ? raw('selected') : ''}>${label}</option>`)}</select></label>
         <label class="span2">Note <input name="note" maxlength="200" value="${val('note')}" placeholder="e.g. first campaign live"></label>
         <div class="form-actions"><button class="primary">Save the day</button></div>
       </form>
@@ -189,14 +196,14 @@ posting.get('/downloads', requireUser, (req, res) => {
       ${rows.length ? html`<div class="table-wrap"><table class="tbl"><thead><tr><th>Day</th>${Object.values(downloads.FIELDS).map(l => html`<th class="num">${l}</th>`)}<th>From</th><th>Typed by</th><th></th></tr></thead><tbody>
         ${rows.map(r => html`<tr><td><a href="/downloads?day=${r.day}#type">${downloads.dayLabel(r.day)}</a>${r.note ? html`<span class="meta">${r.note}</span>` : ''}</td>
           ${Object.keys(downloads.FIELDS).map(k => html`<td class="num">${r[k] === null ? '–' : n(r[k])}</td>`)}
-          <td>${downloads.SOURCES[r.source] || '–'}</td><td>${r.entered_by_name || '–'}<span class="meta">${localTime(r.entered_at)}</span></td>
+          <td>${sources[r.source] || '–'}</td><td>${r.entered_by_name || '–'}<span class="meta">${localTime(r.entered_at)}</span></td>
           <td><form method="post" action="/downloads/${r.day}/delete" onsubmit="return confirm('Remove the numbers of this day?')"><button class="link">Remove</button></form></td></tr>`)}
       </tbody></table></div>` : html`<p class="muted">No day typed yet.</p>`}
     </section>`, { lead: ledeOf(`Downloads, one number a day. Goal: ${n(s.target)} by ${downloads.dayLabel(s.until)}.`, `From App Store Connect or ${brandCtx().core.name}'s data. The month is judged on them. Today's number is typed tonight, at 21:00, with the other numbers.`),
     counts: tabCounts(posted.toPost(), posted.recent()) }));
 });
 
-posting.post('/downloads', requireUser, (req, res) => {
+posting.post('/downloads', requireUser, downloadsOn, (req, res) => {
   const day = String(req.body?.day || '');
   try {
     const r = downloads.save(req.body || {}, req.user.id);
@@ -204,7 +211,7 @@ posting.post('/downloads', requireUser, (req, res) => {
   } catch (e) { back(res, `/downloads${DAY.test(day) ? `?day=${day}` : ''}#type`, e.message, true); }
 });
 
-posting.post('/downloads/:day/delete', requireUser, (req, res) => {
+posting.post('/downloads/:day/delete', requireUser, downloadsOn, (req, res) => {
   const ok = DAY.test(req.params.day) && downloads.remove(req.params.day);
   back(res, '/downloads#downloads', ok ? `Removed: ${downloads.dayLabel(req.params.day)}.` : 'That day had no numbers.', !ok);
 });

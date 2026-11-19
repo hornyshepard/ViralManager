@@ -56,6 +56,12 @@
       ['Mark a post that worked', (TB.content_worked || 0) > 0 || D.campaigns > 0, 'stage', 'A campaign starts from a post the team marks “it worked”. None is marked.'],
     ]; };
 
+  // ---------- the native share (lib/r16-data.js nativeShare): pieces not in the brand look, against the kit's target ----------
+  const nativeLine = () => { const n = D.nativeShare; if (!n) return '';
+    const pc = (x) => `${Math.round(x * 100)}%`;
+    return `<p class="hub-foot">${n.actual === null ? `No pieces yet in the last 30 days. The target is ${pc(n.target)} native.`
+      : `${pc(n.actual)} native of ${plural(n.pieces, 'piece')} in the last 30 days, against a target of ${pc(n.target)}.`}</p>`; };
+
   // ---------- the week of the snapshot (Monday to Sunday) ----------
   const week = () => { const today = day(D.asOf), mon = new Date(today); mon.setDate(today.getDate() - ((today.getDay() + 6) % 7));
     return Array.from({ length: 7 }, (_, i) => { const d = new Date(mon); d.setDate(mon.getDate() + i); const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -247,7 +253,7 @@
           return `<div class="hub-week">${w.map((d, i) => `<div class="${d.n ? 'on' : ''} ${d.today ? 'today' : ''}" style="--k:${i}"><i>${d.n || ''}</i><span>${d.letter}</span></div>`).join('')}</div>
             <p class="hub-week-note">${n ? `${plural(n, 'post')} ${all}.` : 'No post this week.'} <span>The targets ask for ${num(target)} a day across ${plural(D.accounts.length, 'account')}.</span></p>`; } },
       measured: { title: 'Posts measured', sub: 'Of the posts out', w: 4, h: 5,
-        render: () => CH.ticks(posted ? measured / posted : 0, { big: `${num(measured)} of ${num(posted)}`, label: 'measured' }) },
+        render: () => CH.ticks(posted ? measured / posted : 0, { big: `${num(measured)} of ${num(posted)}`, label: 'measured' }) + nativeLine() },
       // TikTok this week (lib/tiktok-dashboard.js hubCard): views against the week before and the top post. Unknown is a
       // dash, never 0; the whole dashboard is on /tiktok.
       tiktok: { title: 'TikTok this week', sub: () => (D.tiktok && D.tiktok.demo ? 'Demo data' : 'Views, last 7 days'), w: 12, h: 4,

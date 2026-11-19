@@ -29,7 +29,7 @@ export const TESTBRAND_KIT = {
   people: { approvers: ['Tess', 'Theo'], team_size: 2 },
   links: { target: 'https://garden.example/l?c={code}' },
   store: {},
-  ads: { formats: ['9:16'] },
+  ads: { formats: ['9:16'], advertisers: [], bc: '', app: '', geo_ids: ['2276'], identities: [], min_daily: 15, daily: 30, days: 5, cap: 300, landing: 'the spring rake page' },
   look: {
     colours: [
       { name: 'moss', hex: '#2F5D3A', role: 'ground', note: 'the ground', look: 'deep moss green' },

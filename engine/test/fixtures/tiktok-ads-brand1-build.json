@@ -1,0 +1,1097 @@
+{
+  "install": {
+    "dry_run": true,
+    "sends": false,
+    "enabled": false,
+    "key": "fm-dcc2c0776518",
+    "name": "FeedMe · unit 1 · set 1 · fm-dcc2c0776518",
+    "unit": 1,
+    "set": 1,
+    "test": {
+      "ads": [
+        1,
+        2
+      ],
+      "why": "two hooks, one body",
+      "variables": [
+        "ad 1: hook on hook rate",
+        "ad 2: hook on hook rate"
+      ]
+    },
+    "objective": "app installs",
+    "identity": "BC_AUTH_TT",
+    "advertiser": null,
+    "budget": {
+      "currency": "EUR",
+      "daily_per_ad_group": 30,
+      "ad_groups": 2,
+      "days": 5,
+      "ceiling": 300,
+      "cap": 500,
+      "within_cap": true
+    },
+    "before": {
+      "campaigns": 0,
+      "ad_groups": 0,
+      "ads": 0,
+      "spend_per_day": 0,
+      "note": "Nothing exists for this key; the find step confirms it."
+    },
+    "after": {
+      "campaigns": 1,
+      "ad_groups": 2,
+      "ads": 2,
+      "status": "all paused (DISABLE)",
+      "spend_per_day": 0,
+      "after_turn_on": "EUR 60 a day for 5 days, at most EUR 300"
+    },
+    "approver": {
+      "role": "admin",
+      "name": "Dumitru",
+      "login": "own password"
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/smart_plus/campaign/get/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/get/",
+        "query": {
+          "advertiser_id": "{{advertiser_id}}",
+          "filtering": {
+            "campaign_name": "FeedMe · unit 1 · set 1 · fm-dcc2c0776518"
+          }
+        },
+        "step": "find",
+        "note": "Stop if a campaign with this name exists: the plan already ran."
+      },
+      {
+        "method": "POST",
+        "path": "/creative/portfolio/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/creative/portfolio/create/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "creative_portfolio_type": "CTA",
+          "portfolio_content": [
+            {
+              "asset_content": "Download now",
+              "asset_ids": [
+                "{{CTA id for \"Download now\" from /creative/cta/recommend/}}"
+              ]
+            }
+          ]
+        },
+        "step": "button",
+        "note": "Once per ad account; reuse its id for later plans. It spends nothing.",
+        "check": "the CTA ids come from /creative/cta/recommend/, which was not read"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/campaign/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/create/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "request_id": "117254947512281181",
+          "campaign_name": "FeedMe · unit 1 · set 1 · fm-dcc2c0776518",
+          "objective_type": "APP_PROMOTION",
+          "app_promotion_type": "APP_INSTALL",
+          "budget_optimize_on": false,
+          "budget_mode": "BUDGET_MODE_INFINITE",
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "note": "Paused. The campaign is the master switch: nothing under it runs while it is paused."
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/adgroup/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/create/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "request_id": "290625208711934490",
+          "campaign_id": "{{campaign_id}}",
+          "adgroup_name": "FeedMe · unit 1 · set 1 · fm-dcc2c0776518 · ad 1",
+          "promotion_type": "APP_IOS",
+          "app_id": "7690876184833474612",
+          "optimization_goal": "INSTALL",
+          "billing_event": "OCPM",
+          "bid_type": "BID_TYPE_NO_BID",
+          "placement_type": "PLACEMENT_TYPE_NORMAL",
+          "placements": [
+            "PLACEMENT_TIKTOK"
+          ],
+          "targeting_spec": {
+            "location_ids": [
+              "2750405"
+            ]
+          },
+          "budget_mode": "BUDGET_MODE_DYNAMIC_DAILY_BUDGET",
+          "budget": 30,
+          "schedule_type": "SCHEDULE_START_END",
+          "schedule_start_time": "2026-10-10 00:00:00",
+          "schedule_end_time": "2026-10-15 00:00:00",
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "ad": 1,
+        "ref": "adgroup_id 1",
+        "note": "Ad 1: hook against the organic post, equal budget.",
+        "check": "the minimum daily budget in EUR (TikTok's table per currency)"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/adgroup/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/create/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "request_id": "242070049001475051",
+          "campaign_id": "{{campaign_id}}",
+          "adgroup_name": "FeedMe · unit 1 · set 1 · fm-dcc2c0776518 · ad 2",
+          "promotion_type": "APP_IOS",
+          "app_id": "7690876184833474612",
+          "optimization_goal": "INSTALL",
+          "billing_event": "OCPM",
+          "bid_type": "BID_TYPE_NO_BID",
+          "placement_type": "PLACEMENT_TYPE_NORMAL",
+          "placements": [
+            "PLACEMENT_TIKTOK"
+          ],
+          "targeting_spec": {
+            "location_ids": [
+              "2750405"
+            ]
+          },
+          "budget_mode": "BUDGET_MODE_DYNAMIC_DAILY_BUDGET",
+          "budget": 30,
+          "schedule_type": "SCHEDULE_START_END",
+          "schedule_start_time": "2026-10-10 00:00:00",
+          "schedule_end_time": "2026-10-15 00:00:00",
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "ad": 2,
+        "ref": "adgroup_id 2",
+        "note": "Ad 2: hook against the organic post, equal budget.",
+        "check": "the minimum daily budget in EUR (TikTok's table per currency)"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/ad/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "adgroup_id": "{{adgroup_id 1}}",
+          "ad_name": "FeedMe · unit 1 · set 1 · fm-dcc2c0776518 · ad 1 · piece 1",
+          "creative_list": [
+            {
+              "creative_info": {
+                "ad_format": "SINGLE_VIDEO",
+                "identity_type": "BC_AUTH_TT",
+                "identity_id": "7b83c261-b4fb-53db-bb27-2fa0de22898f",
+                "identity_authorized_bc_id": "7677533796392271888",
+                "tiktok_item_id": "7300000000000000001"
+              }
+            }
+          ],
+          "ad_configuration": {
+            "call_to_action_id": "{{CTA portfolio id}}"
+          },
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "ad": 1,
+        "note": "Ad 1, hook \"hook on #1\". The post's caption is the ad text; the suggested primary text is not sent."
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/ad/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "adgroup_id": "{{adgroup_id 2}}",
+          "ad_name": "FeedMe · unit 1 · set 1 · fm-dcc2c0776518 · ad 2 · piece 2",
+          "creative_list": [
+            {
+              "creative_info": {
+                "ad_format": "SINGLE_VIDEO",
+                "identity_type": "BC_AUTH_TT",
+                "identity_id": "8400189e-8dfc-5711-a885-886261832515",
+                "identity_authorized_bc_id": "7677533796392271888",
+                "tiktok_item_id": "7300000000000000002"
+              }
+            }
+          ],
+          "ad_configuration": {
+            "call_to_action_id": "{{CTA portfolio id}}"
+          },
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "ad": 2,
+        "note": "Ad 2, hook \"hook on #2\". The post's caption is the ad text; the suggested primary text is not sent."
+      },
+      {
+        "method": "GET",
+        "path": "/smart_plus/campaign/get/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/get/",
+        "query": {
+          "advertiser_id": "{{advertiser_id}}",
+          "filtering": {
+            "campaign_ids": [
+              "{{campaign_id}}"
+            ]
+          }
+        },
+        "step": "read",
+        "note": "Expect operation_status DISABLE."
+      },
+      {
+        "method": "GET",
+        "path": "/smart_plus/adgroup/get/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/get/",
+        "query": {
+          "advertiser_id": "{{advertiser_id}}",
+          "filtering": {
+            "campaign_ids": [
+              "{{campaign_id}}"
+            ]
+          }
+        },
+        "step": "read",
+        "note": "Expect 2 ad groups, each EUR 30 a day, all DISABLE."
+      },
+      {
+        "method": "GET",
+        "path": "/smart_plus/ad/get/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/get/",
+        "query": {
+          "advertiser_id": "{{advertiser_id}}",
+          "filtering": {
+            "campaign_ids": [
+              "{{campaign_id}}"
+            ]
+          }
+        },
+        "step": "read",
+        "note": "Expect 2 ads with the planned tiktok_item_id, all DISABLE."
+      }
+    ],
+    "turn_on": [
+      {
+        "method": "POST",
+        "path": "/smart_plus/ad/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/status/update/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "smart_plus_ad_ids": [
+            "{{ad_id 1}}",
+            "{{ad_id 2}}"
+          ],
+          "operation_status": "ENABLE"
+        },
+        "step": "turn on"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/adgroup/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/status/update/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "adgroup_ids": [
+            "{{adgroup_id 1}}",
+            "{{adgroup_id 2}}"
+          ],
+          "operation_status": "ENABLE"
+        },
+        "step": "turn on"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/campaign/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/status/update/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "campaign_ids": [
+            "{{campaign_id}}"
+          ],
+          "operation_status": "ENABLE"
+        },
+        "step": "turn on",
+        "note": "Last: spending starts here."
+      }
+    ],
+    "rollback": [
+      {
+        "method": "POST",
+        "path": "/smart_plus/campaign/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/status/update/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "campaign_ids": [
+            "{{campaign_id}}"
+          ],
+          "operation_status": "DISABLE"
+        },
+        "step": "rollback",
+        "note": "Stops all spend at once."
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/campaign/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/status/update/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "campaign_ids": [
+            "{{campaign_id}}"
+          ],
+          "operation_status": "DELETE"
+        },
+        "step": "rollback",
+        "note": "Only when it never ran; a campaign that spent stays paused for its report."
+      }
+    ],
+    "blockers": [],
+    "checks": [
+      "the CTA ids come from /creative/cta/recommend/, which was not read",
+      "the minimum daily budget in EUR (TikTok's table per currency)",
+      "whether the Display API video id is the tiktok_item_id"
+    ],
+    "skipped": [],
+    "notes": [
+      "Ad 2 was not marked Spark by Claude; it is planned as a Spark Ad (open decision 2).",
+      "App installs are counted only where the app has a measurement partner (the TikTok Business SDK) on the chosen ad account.",
+      "The ad account is not chosen yet: choose Feedme0608 or MIH AI BV."
+    ]
+  },
+  "chosen": {
+    "dry_run": true,
+    "sends": false,
+    "enabled": false,
+    "key": "fm-7e3ed5f07d61",
+    "name": "FeedMe · unit 1 · set 1 · fm-7e3ed5f07d61",
+    "unit": 1,
+    "set": 1,
+    "test": {
+      "ads": [
+        1,
+        2
+      ],
+      "why": "two hooks, one body",
+      "variables": [
+        "ad 1: hook on hook rate",
+        "ad 2: hook on hook rate"
+      ]
+    },
+    "objective": "app installs",
+    "identity": "BC_AUTH_TT",
+    "advertiser": "MIH AI BV",
+    "budget": {
+      "currency": "EUR",
+      "daily_per_ad_group": 25,
+      "ad_groups": 2,
+      "days": 7,
+      "ceiling": 350,
+      "cap": 400,
+      "within_cap": true
+    },
+    "before": {
+      "campaigns": 0,
+      "ad_groups": 0,
+      "ads": 0,
+      "spend_per_day": 0,
+      "note": "Nothing exists for this key; the find step confirms it."
+    },
+    "after": {
+      "campaigns": 1,
+      "ad_groups": 2,
+      "ads": 2,
+      "status": "all paused (DISABLE)",
+      "spend_per_day": 0,
+      "after_turn_on": "EUR 50 a day for 7 days, at most EUR 350"
+    },
+    "approver": {
+      "role": "admin",
+      "name": "Dumitru",
+      "login": "own password"
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/smart_plus/campaign/get/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/get/",
+        "query": {
+          "advertiser_id": "7677533817220186113",
+          "filtering": {
+            "campaign_name": "FeedMe · unit 1 · set 1 · fm-7e3ed5f07d61"
+          }
+        },
+        "step": "find",
+        "note": "Stop if a campaign with this name exists: the plan already ran."
+      },
+      {
+        "method": "POST",
+        "path": "/creative/portfolio/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/creative/portfolio/create/",
+        "body": {
+          "advertiser_id": "7677533817220186113",
+          "creative_portfolio_type": "CTA",
+          "portfolio_content": [
+            {
+              "asset_content": "Download now",
+              "asset_ids": [
+                "{{CTA id for \"Download now\" from /creative/cta/recommend/}}"
+              ]
+            }
+          ]
+        },
+        "step": "button",
+        "note": "Once per ad account; reuse its id for later plans. It spends nothing.",
+        "check": "the CTA ids come from /creative/cta/recommend/, which was not read"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/campaign/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/create/",
+        "body": {
+          "advertiser_id": "7677533817220186113",
+          "request_id": "896535333694534589",
+          "campaign_name": "FeedMe · unit 1 · set 1 · fm-7e3ed5f07d61",
+          "objective_type": "APP_PROMOTION",
+          "app_promotion_type": "APP_INSTALL",
+          "budget_optimize_on": false,
+          "budget_mode": "BUDGET_MODE_INFINITE",
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "note": "Paused. The campaign is the master switch: nothing under it runs while it is paused."
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/adgroup/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/create/",
+        "body": {
+          "advertiser_id": "7677533817220186113",
+          "request_id": "309339289759685684",
+          "campaign_id": "{{campaign_id}}",
+          "adgroup_name": "FeedMe · unit 1 · set 1 · fm-7e3ed5f07d61 · ad 1",
+          "promotion_type": "APP_IOS",
+          "app_id": "7690876184833474612",
+          "optimization_goal": "INSTALL",
+          "billing_event": "OCPM",
+          "bid_type": "BID_TYPE_NO_BID",
+          "placement_type": "PLACEMENT_TYPE_NORMAL",
+          "placements": [
+            "PLACEMENT_TIKTOK"
+          ],
+          "targeting_spec": {
+            "location_ids": [
+              "2750405"
+            ]
+          },
+          "budget_mode": "BUDGET_MODE_DYNAMIC_DAILY_BUDGET",
+          "budget": 25,
+          "schedule_type": "SCHEDULE_START_END",
+          "schedule_start_time": "2026-10-10 00:00:00",
+          "schedule_end_time": "2026-10-17 00:00:00",
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "ad": 1,
+        "ref": "adgroup_id 1",
+        "note": "Ad 1: hook against the organic post, equal budget.",
+        "check": "the minimum daily budget in EUR (TikTok's table per currency)"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/adgroup/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/create/",
+        "body": {
+          "advertiser_id": "7677533817220186113",
+          "request_id": "753265492271532518",
+          "campaign_id": "{{campaign_id}}",
+          "adgroup_name": "FeedMe · unit 1 · set 1 · fm-7e3ed5f07d61 · ad 2",
+          "promotion_type": "APP_IOS",
+          "app_id": "7690876184833474612",
+          "optimization_goal": "INSTALL",
+          "billing_event": "OCPM",
+          "bid_type": "BID_TYPE_NO_BID",
+          "placement_type": "PLACEMENT_TYPE_NORMAL",
+          "placements": [
+            "PLACEMENT_TIKTOK"
+          ],
+          "targeting_spec": {
+            "location_ids": [
+              "2750405"
+            ]
+          },
+          "budget_mode": "BUDGET_MODE_DYNAMIC_DAILY_BUDGET",
+          "budget": 25,
+          "schedule_type": "SCHEDULE_START_END",
+          "schedule_start_time": "2026-10-10 00:00:00",
+          "schedule_end_time": "2026-10-17 00:00:00",
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "ad": 2,
+        "ref": "adgroup_id 2",
+        "note": "Ad 2: hook against the organic post, equal budget.",
+        "check": "the minimum daily budget in EUR (TikTok's table per currency)"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/ad/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": {
+          "advertiser_id": "7677533817220186113",
+          "adgroup_id": "{{adgroup_id 1}}",
+          "ad_name": "FeedMe · unit 1 · set 1 · fm-7e3ed5f07d61 · ad 1 · piece 1",
+          "creative_list": [
+            {
+              "creative_info": {
+                "ad_format": "SINGLE_VIDEO",
+                "identity_type": "BC_AUTH_TT",
+                "identity_id": "7b83c261-b4fb-53db-bb27-2fa0de22898f",
+                "identity_authorized_bc_id": "7677533796392271888",
+                "tiktok_item_id": "7300000000000000001"
+              }
+            }
+          ],
+          "ad_configuration": {
+            "call_to_action_id": "{{CTA portfolio id}}"
+          },
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "ad": 1,
+        "note": "Ad 1, hook \"hook on #1\". The post's caption is the ad text; the suggested primary text is not sent."
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/ad/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": {
+          "advertiser_id": "7677533817220186113",
+          "adgroup_id": "{{adgroup_id 2}}",
+          "ad_name": "FeedMe · unit 1 · set 1 · fm-7e3ed5f07d61 · ad 2 · piece 2",
+          "creative_list": [
+            {
+              "creative_info": {
+                "ad_format": "SINGLE_VIDEO",
+                "identity_type": "BC_AUTH_TT",
+                "identity_id": "8400189e-8dfc-5711-a885-886261832515",
+                "identity_authorized_bc_id": "7677533796392271888",
+                "tiktok_item_id": "7300000000000000002"
+              }
+            }
+          ],
+          "ad_configuration": {
+            "call_to_action_id": "{{CTA portfolio id}}"
+          },
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "ad": 2,
+        "note": "Ad 2, hook \"hook on #2\". The post's caption is the ad text; the suggested primary text is not sent."
+      },
+      {
+        "method": "GET",
+        "path": "/smart_plus/campaign/get/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/get/",
+        "query": {
+          "advertiser_id": "7677533817220186113",
+          "filtering": {
+            "campaign_ids": [
+              "{{campaign_id}}"
+            ]
+          }
+        },
+        "step": "read",
+        "note": "Expect operation_status DISABLE."
+      },
+      {
+        "method": "GET",
+        "path": "/smart_plus/adgroup/get/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/get/",
+        "query": {
+          "advertiser_id": "7677533817220186113",
+          "filtering": {
+            "campaign_ids": [
+              "{{campaign_id}}"
+            ]
+          }
+        },
+        "step": "read",
+        "note": "Expect 2 ad groups, each EUR 25 a day, all DISABLE."
+      },
+      {
+        "method": "GET",
+        "path": "/smart_plus/ad/get/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/get/",
+        "query": {
+          "advertiser_id": "7677533817220186113",
+          "filtering": {
+            "campaign_ids": [
+              "{{campaign_id}}"
+            ]
+          }
+        },
+        "step": "read",
+        "note": "Expect 2 ads with the planned tiktok_item_id, all DISABLE."
+      }
+    ],
+    "turn_on": [
+      {
+        "method": "POST",
+        "path": "/smart_plus/ad/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/status/update/",
+        "body": {
+          "advertiser_id": "7677533817220186113",
+          "smart_plus_ad_ids": [
+            "{{ad_id 1}}",
+            "{{ad_id 2}}"
+          ],
+          "operation_status": "ENABLE"
+        },
+        "step": "turn on"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/adgroup/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/status/update/",
+        "body": {
+          "advertiser_id": "7677533817220186113",
+          "adgroup_ids": [
+            "{{adgroup_id 1}}",
+            "{{adgroup_id 2}}"
+          ],
+          "operation_status": "ENABLE"
+        },
+        "step": "turn on"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/campaign/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/status/update/",
+        "body": {
+          "advertiser_id": "7677533817220186113",
+          "campaign_ids": [
+            "{{campaign_id}}"
+          ],
+          "operation_status": "ENABLE"
+        },
+        "step": "turn on",
+        "note": "Last: spending starts here."
+      }
+    ],
+    "rollback": [
+      {
+        "method": "POST",
+        "path": "/smart_plus/campaign/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/status/update/",
+        "body": {
+          "advertiser_id": "7677533817220186113",
+          "campaign_ids": [
+            "{{campaign_id}}"
+          ],
+          "operation_status": "DISABLE"
+        },
+        "step": "rollback",
+        "note": "Stops all spend at once."
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/campaign/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/status/update/",
+        "body": {
+          "advertiser_id": "7677533817220186113",
+          "campaign_ids": [
+            "{{campaign_id}}"
+          ],
+          "operation_status": "DELETE"
+        },
+        "step": "rollback",
+        "note": "Only when it never ran; a campaign that spent stays paused for its report."
+      }
+    ],
+    "blockers": [],
+    "checks": [
+      "the CTA ids come from /creative/cta/recommend/, which was not read",
+      "the minimum daily budget in EUR (TikTok's table per currency)",
+      "whether the Display API video id is the tiktok_item_id"
+    ],
+    "skipped": [],
+    "notes": [
+      "Ad 2 was not marked Spark by Claude; it is planned as a Spark Ad (open decision 2).",
+      "App installs are counted only where the app has a measurement partner (the TikTok Business SDK) on the chosen ad account."
+    ]
+  },
+  "traffic": {
+    "dry_run": true,
+    "sends": false,
+    "enabled": false,
+    "key": "fm-1ae7f64faeba",
+    "name": "FeedMe · unit 1 · set 2 · fm-1ae7f64faeba",
+    "unit": 1,
+    "set": 2,
+    "test": {
+      "ads": [
+        1,
+        2
+      ],
+      "why": "",
+      "variables": [
+        "ad 1: hook on hook rate",
+        "ad 2: hook on hook rate"
+      ]
+    },
+    "objective": "traffic",
+    "identity": "BC_AUTH_TT",
+    "advertiser": null,
+    "budget": {
+      "currency": "EUR",
+      "daily_per_ad_group": 25,
+      "ad_groups": 2,
+      "days": 7,
+      "ceiling": 350,
+      "cap": 400,
+      "within_cap": true
+    },
+    "before": {
+      "campaigns": 0,
+      "ad_groups": 0,
+      "ads": 0,
+      "spend_per_day": 0,
+      "note": "Nothing exists for this key; the find step confirms it."
+    },
+    "after": {
+      "campaigns": 1,
+      "ad_groups": 2,
+      "ads": 2,
+      "status": "all paused (DISABLE)",
+      "spend_per_day": 0,
+      "after_turn_on": "EUR 50 a day for 7 days, at most EUR 350"
+    },
+    "approver": {
+      "role": "admin",
+      "name": "Dumitru",
+      "login": "own password"
+    },
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/smart_plus/campaign/get/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/get/",
+        "query": {
+          "advertiser_id": "{{advertiser_id}}",
+          "filtering": {
+            "campaign_name": "FeedMe · unit 1 · set 2 · fm-1ae7f64faeba"
+          }
+        },
+        "step": "find",
+        "note": "Stop if a campaign with this name exists: the plan already ran."
+      },
+      {
+        "method": "POST",
+        "path": "/creative/portfolio/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/creative/portfolio/create/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "creative_portfolio_type": "CTA",
+          "portfolio_content": [
+            {
+              "asset_content": "Download now",
+              "asset_ids": [
+                "{{CTA id for \"Download now\" from /creative/cta/recommend/}}"
+              ]
+            }
+          ]
+        },
+        "step": "button",
+        "note": "Once per ad account; reuse its id for later plans. It spends nothing.",
+        "check": "the CTA ids come from /creative/cta/recommend/, which was not read"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/campaign/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/create/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "request_id": "790184706929849407",
+          "campaign_name": "FeedMe · unit 1 · set 2 · fm-1ae7f64faeba",
+          "objective_type": "WEB_CONVERSIONS",
+          "sales_destination": "WEBSITE",
+          "budget_optimize_on": false,
+          "budget_mode": "BUDGET_MODE_INFINITE",
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "note": "Paused. The campaign is the master switch: nothing under it runs while it is paused."
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/adgroup/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/create/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "request_id": "740105010776427247",
+          "campaign_id": "{{campaign_id}}",
+          "adgroup_name": "FeedMe · unit 1 · set 2 · fm-1ae7f64faeba · ad 1",
+          "promotion_type": "WEBSITE",
+          "optimization_goal": "CLICK",
+          "billing_event": "CPC",
+          "bid_type": "BID_TYPE_NO_BID",
+          "placement_type": "PLACEMENT_TYPE_NORMAL",
+          "placements": [
+            "PLACEMENT_TIKTOK"
+          ],
+          "targeting_spec": {
+            "location_ids": [
+              "2750405"
+            ]
+          },
+          "budget_mode": "BUDGET_MODE_DYNAMIC_DAILY_BUDGET",
+          "budget": 25,
+          "schedule_type": "SCHEDULE_START_END",
+          "schedule_start_time": "2026-10-10 00:00:00",
+          "schedule_end_time": "2026-10-17 00:00:00",
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "ad": 1,
+        "ref": "adgroup_id 1",
+        "note": "Ad 1: hook against the organic post, equal budget.",
+        "check": "the minimum daily budget in EUR (TikTok's table per currency)"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/adgroup/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/create/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "request_id": "721522501755537744",
+          "campaign_id": "{{campaign_id}}",
+          "adgroup_name": "FeedMe · unit 1 · set 2 · fm-1ae7f64faeba · ad 2",
+          "promotion_type": "WEBSITE",
+          "optimization_goal": "CLICK",
+          "billing_event": "CPC",
+          "bid_type": "BID_TYPE_NO_BID",
+          "placement_type": "PLACEMENT_TYPE_NORMAL",
+          "placements": [
+            "PLACEMENT_TIKTOK"
+          ],
+          "targeting_spec": {
+            "location_ids": [
+              "2750405"
+            ]
+          },
+          "budget_mode": "BUDGET_MODE_DYNAMIC_DAILY_BUDGET",
+          "budget": 25,
+          "schedule_type": "SCHEDULE_START_END",
+          "schedule_start_time": "2026-10-10 00:00:00",
+          "schedule_end_time": "2026-10-17 00:00:00",
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "ad": 2,
+        "ref": "adgroup_id 2",
+        "note": "Ad 2: hook against the organic post, equal budget.",
+        "check": "the minimum daily budget in EUR (TikTok's table per currency)"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/ad/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "adgroup_id": "{{adgroup_id 1}}",
+          "ad_name": "FeedMe · unit 1 · set 2 · fm-1ae7f64faeba · ad 1 · piece 1",
+          "creative_list": [
+            {
+              "creative_info": {
+                "ad_format": "SINGLE_VIDEO",
+                "identity_type": "BC_AUTH_TT",
+                "identity_id": "7b83c261-b4fb-53db-bb27-2fa0de22898f",
+                "identity_authorized_bc_id": "7677533796392271888",
+                "tiktok_item_id": "7300000000000000001"
+              }
+            }
+          ],
+          "ad_configuration": {
+            "call_to_action_id": "{{CTA portfolio id}}"
+          },
+          "landing_page_url_list": [
+            {
+              "landing_page_url": "{{tracked link: feedmeplzthanks.com/link?pt=…&ct=…}}"
+            }
+          ],
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "ad": 1,
+        "note": "Ad 1, hook \"hook on #1\". The post's caption is the ad text; the suggested primary text is not sent."
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/ad/create/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "adgroup_id": "{{adgroup_id 2}}",
+          "ad_name": "FeedMe · unit 1 · set 2 · fm-1ae7f64faeba · ad 2 · piece 2",
+          "creative_list": [
+            {
+              "creative_info": {
+                "ad_format": "SINGLE_VIDEO",
+                "identity_type": "BC_AUTH_TT",
+                "identity_id": "8400189e-8dfc-5711-a885-886261832515",
+                "identity_authorized_bc_id": "7677533796392271888",
+                "tiktok_item_id": "7300000000000000002"
+              }
+            }
+          ],
+          "ad_configuration": {
+            "call_to_action_id": "{{CTA portfolio id}}"
+          },
+          "landing_page_url_list": [
+            {
+              "landing_page_url": "{{tracked link: feedmeplzthanks.com/link?pt=…&ct=…}}"
+            }
+          ],
+          "operation_status": "DISABLE"
+        },
+        "step": "create",
+        "ad": 2,
+        "note": "Ad 2, hook \"hook on #2\". The post's caption is the ad text; the suggested primary text is not sent."
+      },
+      {
+        "method": "GET",
+        "path": "/smart_plus/campaign/get/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/get/",
+        "query": {
+          "advertiser_id": "{{advertiser_id}}",
+          "filtering": {
+            "campaign_ids": [
+              "{{campaign_id}}"
+            ]
+          }
+        },
+        "step": "read",
+        "note": "Expect operation_status DISABLE."
+      },
+      {
+        "method": "GET",
+        "path": "/smart_plus/adgroup/get/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/get/",
+        "query": {
+          "advertiser_id": "{{advertiser_id}}",
+          "filtering": {
+            "campaign_ids": [
+              "{{campaign_id}}"
+            ]
+          }
+        },
+        "step": "read",
+        "note": "Expect 2 ad groups, each EUR 25 a day, all DISABLE."
+      },
+      {
+        "method": "GET",
+        "path": "/smart_plus/ad/get/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/get/",
+        "query": {
+          "advertiser_id": "{{advertiser_id}}",
+          "filtering": {
+            "campaign_ids": [
+              "{{campaign_id}}"
+            ]
+          }
+        },
+        "step": "read",
+        "note": "Expect 2 ads with the planned tiktok_item_id, all DISABLE."
+      }
+    ],
+    "turn_on": [
+      {
+        "method": "POST",
+        "path": "/smart_plus/ad/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/status/update/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "smart_plus_ad_ids": [
+            "{{ad_id 1}}",
+            "{{ad_id 2}}"
+          ],
+          "operation_status": "ENABLE"
+        },
+        "step": "turn on"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/adgroup/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/status/update/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "adgroup_ids": [
+            "{{adgroup_id 1}}",
+            "{{adgroup_id 2}}"
+          ],
+          "operation_status": "ENABLE"
+        },
+        "step": "turn on"
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/campaign/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/status/update/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "campaign_ids": [
+            "{{campaign_id}}"
+          ],
+          "operation_status": "ENABLE"
+        },
+        "step": "turn on",
+        "note": "Last: spending starts here."
+      }
+    ],
+    "rollback": [
+      {
+        "method": "POST",
+        "path": "/smart_plus/campaign/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/status/update/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "campaign_ids": [
+            "{{campaign_id}}"
+          ],
+          "operation_status": "DISABLE"
+        },
+        "step": "rollback",
+        "note": "Stops all spend at once."
+      },
+      {
+        "method": "POST",
+        "path": "/smart_plus/campaign/status/update/",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/status/update/",
+        "body": {
+          "advertiser_id": "{{advertiser_id}}",
+          "campaign_ids": [
+            "{{campaign_id}}"
+          ],
+          "operation_status": "DELETE"
+        },
+        "step": "rollback",
+        "note": "Only when it never ran; a campaign that spent stays paused for its report."
+      }
+    ],
+    "blockers": [],
+    "checks": [
+      "the CTA ids come from /creative/cta/recommend/, which was not read",
+      "the minimum daily budget in EUR (TikTok's table per currency)",
+      "whether the Display API video id is the tiktok_item_id"
+    ],
+    "skipped": [],
+    "notes": [
+      "Ad 2 was not marked Spark by Claude; it is planned as a Spark Ad (open decision 2).",
+      "The ad account is not chosen yet: choose Feedme0608 or MIH AI BV."
+    ]
+  }
+}

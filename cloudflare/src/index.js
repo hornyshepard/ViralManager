@@ -2,6 +2,7 @@
 // worker (Dockerfile at the repository root). The database is SQLite on the container's disk, streamed to R2 by
 // Litestream, so there is exactly one instance: one writer (system/CLOUDFLARE.md).
 import { Container, getContainer } from '@cloudflare/containers';
+import { mediaHost } from './media-host.js';
 import { engineEnv, fingerprint, forwarded, outdated, sendToEngine, WANT, OUTDATED } from './engine-fetch.js';
 
 export class VettoEngine extends Container {
@@ -69,6 +70,7 @@ export class VettoEngine extends Container {
 
 export default {
   async fetch(request, env) {
+    const m = await mediaHost(request, env, r => sendToEngine(() => getContainer(env.ENGINE), forwarded(r), env.VERSION?.timestamp)); if (m) return m;
     return sendToEngine(() => getContainer(env.ENGINE), forwarded(request), env.VERSION?.timestamp);
   },
 

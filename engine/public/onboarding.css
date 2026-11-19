@@ -1,25 +1,45 @@
 /* Onboarding (public/onboarding.js, routes/onboarding.js): the screens before the frame, after the approved prototype
-   creative/brand-book/round16/start.css (3 Nov 2026). Outside any space, so the page is neutral like the Hub: warm
-   paper, a white glass card, ink words; "vetto" alone in the corner; the left half is an empty slot for Dumitru's
-   artworks (nothing moves there). One primary action per screen: the app's primary (white face, the seven colours as
+   creative/brand-book/round16/start.css (3 Nov 2026), on the sign-in's animated glass since 17 Nov 2026 (the frame,
+   below). Outside any space, so the card is neutral like the Hub: light frost, ink words; "vetto" alone in the corner. One primary action per screen: the app's primary (white face, the seven colours as
    its ring); when it cannot be pressed yet it is quiet grey, never a faded rainbow. The chosen state is indigo, never
    black. No coloured blur or glow. Helvetica Neue for words, Koh Santepheap 300 for titles. Desktop only.
    Tokens of theme.css only (the design detector reads this file). */
 
-body.start { min-height: 100vh; margin: 0; background: var(--paper); color: var(--ink); }
+/* ds-ok: night behind the glass, as behind the sign-in's clips: it shows only before the first frame, or with no WebGL 2 */
+body.start { min-height: 100vh; margin: 0; background: var(--night); color: var(--ink); }
+@media (prefers-color-scheme: light) { body.start { background: var(--paper); } }
 
-/* ---------- the frame: the lockup on top, the art slot on the left, the step on the right ---------- */
-.onb-page { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: var(--g3); max-width: 1360px; min-height: 100vh; margin: 0 auto; padding: var(--g3) var(--g5) var(--g5); box-sizing: border-box; }
-.onb-top { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--g2); min-height: 48px; padding: 0 var(--g-half); }
-.onb-lockup { font: var(--t-28); letter-spacing: var(--tracking-tight); }
+/* ---------- the frame (17 Nov 2026, his corrections): Paper's Heatmap, clear, on the left (.onb-stage); on the right a
+   narrow panel of the sign-in's animated glass (.onb-frame, data-glass) with the step's words on it, as on the
+   sign-in: no card, the fields in frost. Light or dark as the device is (the --si-* numbers below; public/fx/glass.js
+   reads --si-dim and --si-wash). A phone: the heat on top, the glass under it. ---------- */
+#onb-glass { --onb-pw: min(480px, 44vw); --onb-gap: 5vw; --onb-gy: 6vh;
+  --si-dim: .28; --si-wash: 0; --si-ink: var(--on-ink); --si-ink-2: var(--on-ink-muted);
+  --si-frost: color-mix(in oklch, var(--white) 58%, transparent); --si-edge: color-mix(in oklch, var(--white) 70%, transparent);
+  --si-line: color-mix(in oklch, var(--white) 24%, transparent);
+  position: relative; min-height: 100vh; background: var(--si-still) center / cover no-repeat; }
+@media (prefers-color-scheme: light) {
+  #onb-glass { --si-dim: 0; --si-wash: .6; --si-ink: var(--ink); --si-ink-2: var(--muted);
+    --si-frost: color-mix(in oklch, var(--white) 86%, transparent); --si-edge: var(--line-field); --si-line: var(--line); }
+}
+#onb-glass .si-bg { position: fixed; inset: 0; display: block; width: 100%; height: 100%; opacity: 0; transition: opacity var(--dur-4) var(--ease); }
+#onb-glass.si-live .si-bg { opacity: 1; }
+.onb-stage { position: fixed; top: 0; bottom: 0; left: 0; right: calc(var(--onb-pw) + var(--onb-gap)); pointer-events: none; }
+.onb-heat { position: absolute; inset: 0; opacity: 0; }
+.onb-frame { position: fixed; top: var(--onb-gy); bottom: var(--onb-gy); right: var(--onb-gap); width: var(--onb-pw); display: flex; flex-direction: column;
+  overflow: auto; padding: var(--g3); box-sizing: border-box; scrollbar-width: none; }
+.onb-top { display: flex; align-items: center; gap: var(--g2); min-height: 48px; }
+.onb-lockup { font: var(--t-28); letter-spacing: var(--tracking-tight); color: var(--si-ink); }
 .onb-preview { margin-left: auto; padding: var(--g-half) var(--g2); border-radius: var(--r-pill); background: var(--tint); color: var(--tint-ink); font: var(--t-12); font-weight: 500; }
-.onb-art { position: relative; min-height: 620px; border-radius: var(--r); box-shadow: var(--card-ring); background: var(--glass); }
-.onb-art span { position: absolute; left: var(--g3); bottom: var(--g2); color: var(--muted); font: var(--t-12); }
 
-/* ---------- the step: one white glass card ---------- */
-.onb-side { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
-.onb-card { position: relative; display: flex; flex-direction: column; gap: var(--g3); width: 100%; max-width: 520px; margin: 0 auto; padding: var(--g5) var(--g5) var(--g4); box-sizing: border-box;
-  border-radius: var(--r); background: var(--glass); box-shadow: var(--card-ring); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+/* ---------- the step: on the glass, no card ---------- */
+.onb-side { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.onb-card { position: relative; display: flex; flex-direction: column; gap: var(--g3); width: 100%; margin: 0; padding: var(--g3) 0 var(--g1); box-sizing: border-box; }
+@media (max-width: 767px) {
+  #onb-glass { --onb-gap: 4vw; --onb-top: 32vh; }
+  .onb-stage { right: 0; bottom: auto; height: var(--onb-top); }
+  .onb-frame { top: var(--onb-top); bottom: var(--onb-gap); left: var(--onb-gap); right: var(--onb-gap); width: auto; padding: var(--g2); }
+}
 .onb-card.wide { max-width: 600px; }
 .onb-eyebrow { font: var(--t-12); font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .onb-card h1 { margin: 0; font: var(--t-40); letter-spacing: -.02em; }
@@ -137,3 +157,57 @@ body.start { min-height: 100vh; margin: 0; background: var(--paper); color: var(
 .onb-sum-logo { width: 28px; height: 28px; object-fit: contain; vertical-align: middle; margin-right: var(--g1); border-radius: var(--r-sm); box-shadow: var(--card-ring); }
 
 @media (prefers-reduced-motion: reduce) { .onb-in { animation: none; } }
+
+/* ---------- on the glass (17 Nov 2026): the words in the glass's ink, every white surface turned frost ---------- */
+#onb-glass .onb-card :is(h1, .onb-label, .onb-can li, .onb-quiet, .onb-hint.is-error, .onb-line b) { color: var(--si-ink); }
+#onb-glass .onb-card :is(.onb-eyebrow, .onb-line, .onb-label em, .onb-hint, .onb-foot, .onb-back, .onb-photo-acts small) { color: var(--si-ink-2); }
+#onb-glass .onb-card .onb-foot { border-top-color: var(--si-line); }
+#onb-glass .onb-card .onb-quiet span { border-bottom-color: var(--si-line); }
+#onb-glass .onb-card .onb-dots i { background: var(--si-line); }
+#onb-glass .onb-card .onb-dots i.done { background: var(--si-ink-2); }
+#onb-glass .onb-card .onb-dots i.now { background: var(--si-ink); }
+#onb-glass .onb-card .onb-can li::before { background: var(--si-ink-2); }
+#onb-glass .onb-card :is(.onb-input, .onb-textarea, .onb-locked, .onb-seg, .onb-photo, .onb-logo, .onb-inv, .onb-wk, .onb-sum, .onb-drop, .onb-files li) {
+  border-color: var(--si-edge); background: var(--si-frost); backdrop-filter: blur(20px) saturate(150%); -webkit-backdrop-filter: blur(20px) saturate(150%); color: var(--ink); }
+#onb-glass .onb-card :is(.onb-inv, .onb-wk, .onb-sum) { box-shadow: none; border: 1px solid var(--si-edge); }
+#onb-glass .onb-card .onb-wk[aria-pressed="true"] { box-shadow: var(--ring-selected); }
+#onb-glass .onb-card .onb-seg [role="radio"] { color: var(--muted); }
+#onb-glass .onb-card .onb-seg [role="radio"][aria-checked="true"] { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { #onb-glass .onb-card .onb-back:hover { color: var(--si-ink); } }
+
+/* ---------- more air (17 Nov 2026, his ask: the card was too full): one question per screen, room around it ---------- */
+#onb-glass .onb-card { gap: var(--g4); }
+#onb-glass .onb-card .onb-line { margin-top: calc(var(--g2) * -1); }
+#onb-glass .onb-card .onb-form { gap: var(--g3); }
+#onb-glass .onb-card .onb-field { gap: var(--g1); }
+#onb-glass .onb-card .onb-foot { padding-top: 0; border-top: 0; font: var(--t-12); }
+#onb-glass .onb-card .onb-who b { color: var(--si-ink); font-weight: 500; overflow-wrap: anywhere; }
+#onb-glass .onb-card .onb-who .onb-quiet { min-height: 0; font: var(--t-12); font-weight: 500; }
+/* a photo or a logo: one big circle or square, the words under it */
+.onb-pick { display: flex; flex-direction: column; align-items: flex-start; gap: var(--g2); }
+.onb-photo.lg, .onb-logo.lg { width: 128px; height: 128px; margin-top: 0; font: var(--t-64); }
+/* what you will do: one calm column of rows */
+#onb-glass .onb-card .onb-work { grid-template-columns: minmax(0, 1fr); gap: var(--g1); }
+#onb-glass .onb-card .onb-wk { min-height: 56px; padding: var(--g1) var(--g2); }
+#onb-glass .onb-card .onb-wk img { width: 24px; height: 24px; }
+
+/* ---------- the step dots beside "vetto" (public/onboarding.js stepDots): done and now full, the rest faint; a drop of
+   the same ink runs from one dot to the next ---------- */
+.onb-steps { position: relative; display: inline-flex; align-items: center; gap: var(--g1); margin-left: auto; }
+.onb-steps i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in oklch, var(--si-ink) 26%, transparent);
+  transition: background-color var(--dur-3) var(--ease); }
+.onb-steps i.on { background: var(--si-ink); }
+.onb-flow { position: absolute; top: 50%; left: 0; width: 8px; height: 8px; margin-top: -4px; border-radius: var(--r-pill); background: var(--si-ink);
+  opacity: 0; pointer-events: none; }
+.onb-steps + .onb-preview { margin-left: var(--g2); }
+/* "Back" in the same row, left of the dots: faint like them, legible, full at a hover */
+#onb-glass .onb-top .onb-back { margin: 0 var(--g2) 0 auto; color: color-mix(in oklch, var(--si-ink) 60%, transparent); }
+#onb-glass .onb-top .onb-back span { border-bottom-color: color-mix(in oklch, var(--si-ink) 30%, transparent); }
+#onb-glass .onb-top .onb-back + .onb-steps { margin-left: 0; }
+@media (hover: hover) and (pointer: fine) {
+  /* the quiet words on the glass (Back, Log out, Skip, Remove) never get the app's light button face at a hover: only
+     their words and their line brighten */
+  #onb-glass .onb-quiet:hover { background-color: transparent; border-color: transparent; }
+  #onb-glass .onb-top .onb-back:hover { color: var(--si-ink); }
+  #onb-glass .onb-top .onb-back:hover span { border-bottom-color: var(--si-ink); }
+}
