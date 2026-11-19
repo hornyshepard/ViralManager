@@ -158,11 +158,12 @@ export function status(brandId = B()) {
   };
 }
 
-// kind: the cap that was reached, 'brand' or 'trend'. spent and cap in USD.
+// kind: the cap that was reached, 'brand' or 'trend', or 'archived' (the brand is archived: nothing runs). spent and cap in USD.
 export class SpendCapError extends Error {
   constructor(kind, spent, cap) {
     const what = kind === 'trend' ? 'Trend data cap reached' : 'Spend cap reached for this brand';
-    super(`${what}: $${spent.toFixed(2)} of $${cap.toFixed(2)} this month. Raise it in Stage → Spend.`);
+    super(kind === 'archived' ? 'This brand is archived; it does not spend.'
+      : `${what}: $${spent.toFixed(2)} of $${cap.toFixed(2)} this month. Staff raise it in Stage → Spend.`);
     this.name = 'SpendCapError';
     Object.assign(this, { kind, spent, cap });
   }
@@ -170,11 +171,12 @@ export class SpendCapError extends Error {
 
 // Before paid work for a brand: throws SpendCapError when it may not run. text stops at the cap; media stops when its
 // planned cost would pass it; trend stops at the cap, past it with its cost, and at the trend sub-cap. Machine work, with
-// no brand (generations.brand_id NULL), is not capped here.
+// no brand (generations.brand_id NULL), is not capped here. An archived brand spends nothing (lib/brand-create.js).
 export function guard(kind, usd = 0, brandId = currentBrand()?.id) {
   if (!KINDS.includes(kind)) throw new TypeError(`Not a spend kind: ${kind}`);
   if (!validUsd(usd)) throw new RangeError(`A planned cost must be $0 or more: ${usd}`);
   if (brandId === null || brandId === undefined) return;
+  if (one('SELECT archived_at FROM brands WHERE id = ?', brandId)?.archived_at) throw new SpendCapError('archived', 0, 0);
   const m = brandMonth(brandId);
   const l = limits(brandId);
   const eps = 1e-9;

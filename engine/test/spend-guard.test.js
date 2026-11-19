@@ -65,3 +65,30 @@ test('a brand with no cap of its own is capped at $200', async () => {
   await assert.rejects(ask('hi', { task: 't' }), spend.SpendCapError);
   assert.equal(calls, 0);
 });
+
+// Every function that calls a paid provider (text, media or trend data), with the file it is in under lib/. Each asks
+// spend.guard first. A new paid call site goes here too.
+const PAID_CALL_SITES = [
+  { file: 'claude/client.js', fn: 'ask' },
+  { file: 'kb-pick.js', fn: 'pick' },
+  { file: 'production.js', fn: 'canSpend' },
+  { file: 'pictures.js', fn: 'start' },
+  { file: 'character-swap.js', fn: 'canSpend' },
+  { file: 'trends.js', fn: 'scan' },
+  { file: 'finals.js', fn: 'start' },
+  { file: 'cover-drafts.js', fn: 'startRound' },
+  { file: 'judge-run.js', fn: 'start' },
+];
+
+test('every paid call site calls spend.guard', () => {
+  const missing = [];
+  for (const { file, fn } of PAID_CALL_SITES) {
+    const src = fs.readFileSync(new URL(`../lib/${file}`, import.meta.url), 'utf8');
+    const at = src.search(new RegExp(`^(export )?(async )?function ${fn}\\(`, 'm'));
+    if (at < 0) { missing.push(`${file} ${fn}: not found`); continue; }
+    const rest = src.slice(at + 1);
+    const end = rest.search(/^(export )?(async )?function /m);
+    if (!(end < 0 ? rest : rest.slice(0, end)).includes('guard(')) missing.push(`${file} ${fn}`);
+  }
+  assert.deepEqual(missing, []);
+});

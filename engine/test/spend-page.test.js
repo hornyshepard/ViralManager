@@ -1,8 +1,8 @@
 // Stage → Spend (/stage/spend): the brand's month against its cap, the parts, the trend sub-cap, unpriced calls, cost by
-// task, and the admin form that sets the caps for this brand only. Nothing is paid.
+// task, and the staff form (a platform admin) that sets the caps for this brand only. An owner reads them. Nothing is paid.
 import './as-feedme.js';
 import { test, before, after } from 'node:test';
-import { loginAs, addPeople } from './people.js';
+import { loginAs, addPeople, addAdmin, signIn } from './people.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,7 +16,7 @@ const { one, run, db } = await import('../lib/db.js');
 const spend = await import('../lib/spend.js');
 (await import('../lib/trends.js')).ensureTables(db);
 
-let server, base, admin, editor;
+let server, base, admin, owner, editor;
 const form = body => ({ method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body });
 const login = async uid => (await loginAs(base, uid)).cookie;
 const get = async (u, cookie = admin) => (await fetch(base + u, { redirect: 'manual', headers: { cookie, accept: 'text/html' } })).text();
@@ -32,10 +32,12 @@ const scanned = usd => run(`INSERT INTO trend_scans (brand_id, term, cost_usd, o
 
 before(async () => {
   addPeople();
+  addAdmin();
   server = createApp().listen(0);
   await new Promise(r => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
-  admin = await login(1);
+  admin = await signIn(base, 'admin');
+  owner = await login(1);
   const uid = Number(run(`INSERT INTO users (name, role, api_token, onboarded_at) VALUES ('Eddie', 'editor', 'tok-eddie-spend', CURRENT_TIMESTAMP)`).lastInsertRowid);
   run(`INSERT INTO memberships (user_id, brand_id, role, api_token) VALUES (?, 1, 'editor', 'm-eddie-spend')`, uid);
   editor = await login(uid);
@@ -77,7 +79,7 @@ test('cost by task counts this brand only', async () => {
   assert.ok(t.includes('mine') && !t.includes('theirs'));
 });
 
-test('admin can change caps for this brand only', async () => {
+test('staff can change caps for this brand only', async () => {
   reset();
   const other = Number(one(`SELECT id FROM brands WHERE slug = 'spend-page-two'`)?.id
     ?? run(`INSERT INTO brands (slug, name) VALUES ('spend-page-two', 'Spend Page Two')`).lastInsertRowid);
@@ -129,4 +131,15 @@ test('non-admin cannot change caps', async () => {
   assert.equal(r.status, 403);
   assert.equal(spend.limits(1).cap, 200);
   assert.equal((await fetch(`${base}/stage/spend`, { headers: { cookie: editor } })).status, 200);
+});
+
+test('a brand owner who is not staff gets 403 and the cap is unchanged; the form is not shown', async () => {
+  reset();
+  spend.setLimits(1, { cap: 30 });
+  const r = await post('cap=500&warn_percent=80&trend_cap=25', owner);
+  assert.equal(r.status, 403);
+  assert.equal(spend.limits(1).cap, 30);
+  const t = await get('/stage/spend', owner);
+  assert.doesNotMatch(t, /action="\/stage\/spend"/);
+  assert.match(t, /Staff set the caps\./);
 });
