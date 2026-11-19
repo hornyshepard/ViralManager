@@ -121,13 +121,14 @@ async function brandWork(now, deps = {}) {
       deps.onDaily?.(job);
     }
   } catch (e) { log(currentBrand().slug, 'daily set failed:', e.message); }
-  // trend radar, once a day (UTC): the day is recorded before the paid scan, so a crash cannot run it twice
+  // trend radar, once a day (UTC), for each connected TikTok account (lib/trends.js scan): the day is recorded before the
+  // paid scan, so a crash cannot run it twice
   const utcDay = now.toISOString().slice(0, 10);
   if (trends.enabled() && trends.cleanTerms(brandCtx().content?.watch_terms).length && bget('last_trend_scan_day') !== utcDay) {
     bset('last_trend_scan_day', utcDay);
     try {
       const r = await trends.scan('daily', deps.trendFetch, now);
-      log(currentBrand().slug, 'trend scan', r.terms, 'terms,', r.videos, 'videos', r.stopped ? `stopped: ${r.stopped}` : '', r.errors.length ? `${r.errors.length} errors` : '');
+      log(currentBrand().slug, 'trend scan', r.terms, 'searches for', r.accounts || 'no', 'accounts,', r.videos, 'videos', r.stopped ? `stopped: ${r.stopped}` : '', r.errors.length ? `${r.errors.length} errors` : '');
     } catch (e) { log(currentBrand().slug, 'trend scan failed:', String(e.message).slice(0, 200)); }
   }
   // learning, once a night from 03:00 in the brand's time zone, only for a brand with learning on (lib/learning/nightly.js).
