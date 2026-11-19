@@ -21,8 +21,14 @@ export const PRICES = {
   'claude-sonnet-5-5': [2, 10, 0.2, 2.5],
   'claude-sonnet-5': [2, 10, 0.2, 2.5],
   'claude-haiku-4-5': [1, 5, 0.1, 1.25],
+  // OpenRouter's list (openrouter.ai/api/v1/models, read 19 Nov 2026). Haiku 5.5 costs 5 times this above 100k prompt
+  // tokens, which this table does not model. Flux 3 Klein is billed per image token ($1.916 per million); how many tokens
+  // one image counts is not checked, so its cost here is an estimate. OpenRouter's own usage.cost is used when it comes.
+  'anthropic/claude-haiku-5.5': [0.1, 0.5, 0.01, 0.125],
+  'black-forest-labs/flux-3-image-klein': [0, 1.916, 0, 0],
 };
 export function cost(model, u = {}) {
+  if (typeof u.cost === 'number') return u.cost;   // OpenRouter sends what it charged
   const p = PRICES[model];
   if (!p) return null;
   return ((u.input_tokens || 0) * p[0] + (u.output_tokens || 0) * p[1]

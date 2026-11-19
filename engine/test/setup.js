@@ -51,7 +51,7 @@ export function unsafe(env = process.env) {
 const KEEP = new Set(['ENGINE_CHROME', 'ENGINE_CHROME_NO_SANDBOX', 'ENGINE_KEEP_TEST_DATA']);
 for (const k of Object.keys(process.env)) {
   if (KEEP.has(k)) continue;
-  if (/^(ENGINE_|CLAUDE_|ANTHROPIC_|CLOUDFLARE_|TIKTOK_)/.test(k)) delete process.env[k];
+  if (/^(ENGINE_|CLAUDE_|ANTHROPIC_|OPENROUTER_|CLOUDFLARE_|TIKTOK_)/.test(k)) delete process.env[k];
 }
 for (const k of ['APP_PASSWORD', 'SESSION_SECRET', 'PUBLIC_BASE_URL', 'PORT', 'WHISPER_MODEL']) delete process.env[k];
 
@@ -74,6 +74,7 @@ Object.assign(process.env, {
   APP_PASSWORD: 'test-password-only',
   PUBLIC_BASE_URL: 'http://localhost:0',
   ANTHROPIC_API_KEY: '',
+  OPENROUTER_API_KEY: '',
   CLOUDFLARE_API_TOKEN: '',
   CLOUDFLARE_ACCOUNT_ID: '',
   TIKTOK_CLIENT_KEY: '',
