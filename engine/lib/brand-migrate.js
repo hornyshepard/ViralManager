@@ -23,7 +23,7 @@ const B1 = FEEDME_BRAND_ID;
 // The start fills brand 1's empty kit fields from scripts/brand1-kit.js once per version, so a value a person cleared later
 // stays cleared. Raise it when brand1-kit.js gains fields that stored kits should receive. The version done is the
 // brand_settings row KIT_FIELDS_KEY of brand 1 (not a kit:* row, so removeKit leaves it).
-export const KIT_FIELDS_VERSION = 1;
+export const KIT_FIELDS_VERSION = 2;
 export const KIT_FIELDS_KEY = 'kit_fields_version';
 const roleList = ROLES.map(r => `'${r}'`).join(', ');
 
@@ -297,6 +297,19 @@ export function rowCounts(db) {
     .map(({ name }) => [name, count(db, name)]));
 }
 
+// The downloads source a brand's own data was typed from (lib/downloads.js sourcesOf) is 'own' for every brand (PR3).
+// Rows typed before it, in any brand, carry the old key: brand 1's slug. Every start runs it; once no row has the old key it
+// changes nothing. dryRun: the rows it would change, nothing written.
+export function renameOwnSource(db, { dryRun = false } = {}) {
+  const old = db.prepare('SELECT slug FROM brands WHERE id = ?').get(B1)?.slug;
+  if (!old || !tableExists(db, 'daily_downloads')) return { rows: [], changed: 0 };
+  const ids = db.prepare('SELECT id FROM brands ORDER BY id').all().map((b) => b.id);
+  const rows = ids.flatMap((id) => db.prepare('SELECT brand_id, day, source FROM daily_downloads WHERE brand_id = ? AND source = ? ORDER BY day').all(id, old));
+  if (dryRun || !rows.length) return { rows, changed: 0 };
+  const rename = db.prepare(`UPDATE daily_downloads SET source = 'own' WHERE brand_id = ? AND source = ?`);
+  return { rows, changed: ids.reduce((n, id) => n + Number(rename.run(id, old).changes), 0) };
+}
+
 // backupDir: where the copy goes (data/backups). log: a function for the lines, console.log by default.
 // rebuilds: the key rebuilds to make (REBUILDS; a test hands its own). quiet: no closing count when nothing changed
 // (lib/db.js, which runs it in every script that opens the database). kitFieldsVersion: KIT_FIELDS_VERSION (a test raises it).
@@ -329,6 +342,10 @@ export function migrateBrands(db, { backupDir, log = (...a) => console.log('[bra
     const done = Number(db.prepare('SELECT value FROM brand_settings WHERE brand_id = ? AND key = ?').get(B1, KIT_FIELDS_KEY)?.value) || 0;
     const opts = done < kitFieldsVersion ? { mode: 'fields', marker: { key: KIT_FIELDS_KEY, value: kitFieldsVersion } } : { mode: 'missing' };
     for (const bad of importKit(db, B1, BRAND1_KIT, opts).invalid || []) log(`brand ${B1}: kit row left as it is, it does not validate: ${bad}`);
+  }
+  if (tableExists(db, 'brands')) {
+    const renamed = renameOwnSource(db);
+    if (renamed.changed) log(`downloads: ${renamed.changed} row${renamed.changed === 1 ? '' : 's'} with the brand's own data now read source 'own'`);
   }
   const copied = copySettings(db);
   if (copied.brand || copied.person) log(`settings copied: ${copied.brand} brand key${copied.brand === 1 ? '' : 's'}, ${copied.person} person key${copied.person === 1 ? '' : 's'}`);

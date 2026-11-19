@@ -313,8 +313,9 @@ const dayOf = ms => (ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numer
 const dateLine = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const EVENING = 21;   // the numbers are typed at 21:00 (PLAN-CONTURI; review of B, #11: one evening time)
 
+// No card for a brand with no goal (goalOf null), nor after its last day.
 function goalCard(g) {
-  if (g.over) return '';
+  if (!g || g.over) return '';
   const pct = x => `${Math.max(0, Math.min(100, Math.round(x * 1000) / 10))}%`;
   const from = new Date(`${g.from}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   return html`<section class="card fb-goal" aria-labelledby="h-goal">

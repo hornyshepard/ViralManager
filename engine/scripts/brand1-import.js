@@ -4,7 +4,7 @@
 //
 // Run from the engine folder:
 //   node scripts/brand1-import.js --db <copy.db> --dry-run    lists the groups it would write; changes nothing (the default)
-//   node scripts/brand1-import.js --db <copy.db> --apply     writes (replaces) the 15 kit groups of brand 1
+//   node scripts/brand1-import.js --db <copy.db> --apply     writes (replaces) the 16 kit groups of brand 1
 //   node scripts/brand1-import.js --db <copy.db> --mode=fields [--dry-run]  fills only the empty fields, as the start does
 //   node scripts/brand1-import.js --db <copy.db> --rollback  deletes the kit:* rows of brand 1 and nothing else
 //                                                            (add --dry-run to only count them)
@@ -12,7 +12,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
-import { importKit, removeKit } from '../lib/brand-kit-store.js';
+// brand-kit-write.js, not brand-kit-store.js: the store imports lib/db.js, which opens ENGINE_DATA_DIR/engine.db and runs the start
+// migration on it, so a dry run against that file would write.
+import { importKit, removeKit } from '../lib/brand-kit-write.js';
 import { BRAND1_KIT } from './brand1-kit.js';
 
 export function run(dbFile, { dryRun = true, rollback = false, mode = 'replace' } = {}) {

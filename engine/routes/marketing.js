@@ -6,7 +6,7 @@
 // A Claude call shows its rough cost on the button and keeps the real cost after. Keep and Veto are per item; a veto goes
 // to the taste log. Nothing here changes the App Store, posts, or starts a boost: a person does, after a yes.
 import { Router } from 'express';
-import { html, raw, page, pageHead, flash, working, localTime, errorText, options } from '../lib/html.js';
+import { html, raw, page, pageHead, flash, working, localTime, errorText, options, notFound } from '../lib/html.js';
 import { requireUser } from '../lib/auth.js';
 import { modes } from '../lib/config.js';
 import { all } from '../lib/db.js';
@@ -37,7 +37,10 @@ const keepVeto = (action, fields, chosen) => html`<form method="post" action="${
 </form>`;
 
 // ---------------------------------------------------------------- Stage → Store page
-marketingRouter.get('/stage/store', requireUser, (req, res) => {
+// The store page only for a brand whose kit has one (store-page.js storeOf).
+const storeOn = (req, res, next) => (store.storeOf() ? next() : res.status(404).send(notFound(req)));
+
+marketingRouter.get('/stage/store', requireUser, storeOn, (req, res) => {
   const r = store.lastRead(), a = store.lastAudit(), L = r?.data || {};
   const auditOfRead = a && r && a.read_id === r.id;
   const res2 = a?.result;
@@ -57,7 +60,7 @@ marketingRouter.get('/stage/store', requireUser, (req, res) => {
           <tr><th scope="row">Title</th><td>${L.title} <span class="small muted">${[...String(L.title || '')].length} of 30</span></td></tr>
           <tr><th scope="row">Subtitle</th><td>${L.subtitle ?? 'not read'} ${L.subtitle ? html`<span class="small muted">${[...L.subtitle].length} of 30</span>` : ''}</td></tr>
           <tr><th scope="row">Category</th><td>${(L.genres || []).join(', ')}</td></tr>
-          <tr><th scope="row">Store</th><td>${store.COUNTRY.toUpperCase()} · ${L.devices} · ${L.price || ''} · age ${L.age_rating} · iOS ${L.min_ios} or later</td></tr>
+          <tr><th scope="row">Store</th><td>${store.storeOf().country.toUpperCase()} · ${L.devices} · ${L.price || ''} · age ${L.age_rating} · iOS ${L.min_ios} or later</td></tr>
           <tr><th scope="row">Opening lines</th><td>${String(L.description || '').split('\n').filter(Boolean).slice(0, 2).join(' ')}</td></tr>
         </tbody></table></div>` : html`<p class="muted">Nothing read yet. Reading the page is free: Apple's public answer and the page itself, no key.</p>`}
       <div class="form-actions">
@@ -92,15 +95,15 @@ marketingRouter.get('/stage/store', requireUser, (req, res) => {
   { refresh: a?.status === 'pending' ? 4 : 0 }));
 });
 
-marketingRouter.post('/stage/store/read', requireUser, async (req, res) => {
+marketingRouter.post('/stage/store/read', requireUser, storeOn, async (req, res) => {
   try { await store.read(req.user.id); back(res, '/stage/store', 'ok', 'Read. The numbers are as Apple shows them now.'); }
   catch (e) { back(res, '/stage/store', 'err', e.message); }
 });
-marketingRouter.post('/stage/store/audit', requireUser, callLimit, (req, res) => {
+marketingRouter.post('/stage/store/audit', requireUser, storeOn, callLimit, (req, res) => {
   try { const id = store.start(Number(req.body.read_id), req.user.id); spawn(store.audit(id)); res.redirect('/stage/store'); }
   catch (e) { back(res, '/stage/store', 'err', e.message); }
 });
-marketingRouter.post('/stage/store/choose', requireUser, (req, res) => {
+marketingRouter.post('/stage/store/choose', requireUser, storeOn, (req, res) => {
   const ok = store.choose(Number(req.body.audit_id), String(req.body.field || ''), String(req.body.verdict || ''), req.user.id);
   ok ? res.redirect('/stage/store') : back(res, '/stage/store', 'err', 'That text is not in the audit any more.');
 });

@@ -324,6 +324,21 @@ test('the start (migrateBrands) backfills a PR2a-shaped kit:identity row and log
   assert.ok(logs.some(m => /brand 1: kit row left as it is.*goal/.test(m)));
 });
 
+// A brand 1 database the start brought to kit-fields version 1 (PR2b): goal and ads rows without the version 2 fields.
+test('the start brings a version 1 brand 1 kit to version 2: goal.target and ads.advertisers come in, set values stay', () => {
+  const c = kitDb();
+  putRow(c, 1, 'goal', { primary: 'Mine', kpis: ['downloads'] });
+  putRow(c, 1, 'ads', { formats: ['9:16'] });
+  c.prepare(`INSERT INTO brand_settings (brand_id, key, value) VALUES (1, ?, '1')`).run(mig.KIT_FIELDS_KEY);
+  mig.migrateBrands(c, { log: quiet, quiet: true });
+  const row = (g) => JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = ?`).get(`kit:${g}`).value);
+  assert.deepEqual(row('goal').target, BRAND1_KIT.goal.target);
+  assert.equal(row('goal').primary, 'Mine');
+  assert.deepEqual(row('ads').advertisers, BRAND1_KIT.ads.advertisers);
+  assert.deepEqual(row('ads').formats, ['9:16']);
+  assert.equal(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = ?`).get(mig.KIT_FIELDS_KEY).value, '2');
+});
+
 test('the start backfills once per kit-fields version: a cleared field stays cleared until the version goes up', () => {
   const c = kitDb();
   const identity = () => JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:identity'`).get().value);
@@ -379,4 +394,20 @@ test('fields mode dry run writes nothing, through importKit and the script', () 
 
 test('importKit refuses an unknown mode', () => {
   assert.throws(() => importKit(kitDb(), 1, BRAND1_KIT, { mode: 'fieldz' }), /unknown mode/);
+});
+
+test('the downloads source of the brand\'s own data becomes \'own\': the dry run lists the rows and changes nothing', () => {
+  const c = kitDb();
+  c.exec(`CREATE TABLE daily_downloads (day TEXT NOT NULL, downloads INTEGER NOT NULL, source TEXT, brand_id INTEGER NOT NULL REFERENCES brands(id), PRIMARY KEY (brand_id, day))`);
+  c.exec(`INSERT INTO daily_downloads VALUES ('2026-10-01', 5, 'feedme', 1), ('2026-10-02', 6, 'asc', 1), ('2026-10-01', 7, 'feedme', 2)`);
+  const sources = () => c.prepare('SELECT brand_id, day, source FROM daily_downloads ORDER BY brand_id, day').all().map(r => [r.brand_id, r.day, r.source]);
+  const dry = mig.renameOwnSource(c, { dryRun: true });
+  assert.deepEqual(dry.rows.map(r => [r.brand_id, r.day]), [[1, '2026-10-01'], [2, '2026-10-01']]);
+  assert.equal(dry.changed, 0);
+  assert.deepEqual(sources(), [[1, '2026-10-01', 'feedme'], [1, '2026-10-02', 'asc'], [2, '2026-10-01', 'feedme']]);
+  const logs = [];
+  mig.migrateBrands(c, { log: (m) => logs.push(m), quiet: true });
+  assert.deepEqual(sources(), [[1, '2026-10-01', 'own'], [1, '2026-10-02', 'asc'], [2, '2026-10-01', 'own']]);
+  assert.ok(logs.some(m => /downloads: 2 rows/.test(m)));
+  assert.equal(mig.renameOwnSource(c).changed, 0, 'the second start changes nothing');
 });

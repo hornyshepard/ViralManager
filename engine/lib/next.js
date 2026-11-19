@@ -4,6 +4,7 @@
 // - The sprint loop (the tests): sprintNext and currentSprint, on the sprint pages and in their menu. Off Home's main path.
 import { one, all, json } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 
 const count = (sql, ...args) => one(sql, ...args).n;
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
@@ -17,14 +18,14 @@ export const at = s => {
 };
 
 // ---------------------------------------------------------------- the month's goal
-// The proof for FeedMe (ECHIPA.md): 1,500 downloads by 31 Oct 2026, typed day by day on /downloads (lib/downloads.js).
+// The brand's target (kit goal.target), typed day by day on /downloads (lib/downloads.js).
 // One line under the greeting, from downloads.summary(): the total so far once a day is typed, else the days left.
-// After the month the line goes.
+// After the month the line goes, and a brand with no goal (summary null) has none.
 export function goalLine(s) {
-  if (s.today > s.until) return '';
+  if (!s || s.today > s.until) return '';
   const n = x => Number(x).toLocaleString('en-GB');
-  return s.days ? `${n(s.total)} of ${n(s.target)} FeedMe downloads, ${plural(s.daysLeft, 'day')} left.`
-    : `${plural(s.daysLeft, 'day')} left to reach ${n(s.target)} FeedMe downloads.`;
+  return s.days ? `${n(s.total)} of ${n(s.target)} ${s.label}, ${plural(s.daysLeft, 'day')} left.`
+    : `${plural(s.daysLeft, 'day')} left to reach ${n(s.target)} ${s.label}.`;
 }
 
 // ---------------------------------------------------------------- the content flow
@@ -279,14 +280,8 @@ export function flowNext(f, admin = true) {
 }
 
 // ---------------------------------------------------------------- Now: the month's target
-// The target Now shows (Option B, 8 Oct 2026). Not chosen yet (STARE §0: ~500 vouchers or 1,500 downloads, decided on
-// 9 Oct), so the card works with both and shows the one set in ENGINE_GOAL ("vouchers"; anything else: downloads, the
-// month's proof in ECHIPA.md). Both are read from /downloads (daily_downloads: FeedMe's own numbers, one source).
-export const GOALS = {
-  downloads: { kind: 'downloads', label: 'FeedMe downloads', unit: 'downloads', target: 1500, from: '2026-10-01', until: '2026-10-31' },
-  vouchers: { kind: 'vouchers', label: 'Vouchers used', unit: 'vouchers', target: 500, from: '2026-10-09', until: '2026-10-31' },
-};
-export const goalKind = (env = process.env) => (String(env.ENGINE_GOAL || '').trim().toLowerCase() === 'vouchers' ? 'vouchers' : 'downloads');
+// The target Now shows (Option B, 8 Oct 2026): the brand kit's goal.target (lib/downloads.js goalOf), downloads or
+// vouchers. Both are read from /downloads (daily_downloads: the brand's own numbers, one source).
 const dayMs = d => Date.parse(`${d}T12:00:00Z`);
 // "1-7 Oct" for days in a row, "1, 3 and 5 Oct" otherwise (at most 3 named, then "and N more").
 export function daysText(days) {
@@ -302,10 +297,13 @@ export function daysText(days) {
 // Where the target stands today: the total, what is left, the days left (from today, or from the start when it has not
 // begun; today counts until today's number is typed), what each of those days needs, and where the meter should be
 // today. Counted from the target's first day (review of B, #10: the voucher test starts 9 Oct, so 23 days on 8 Oct).
-export async function goalOf({ kind = goalKind(), now = new Date() } = {}) {
+// null when the brand has no goal.
+export async function goalOf({ now = new Date() } = {}) {
   const downloads = await import('./downloads.js');
-  const g = GOALS[kind] || GOALS.downloads;
-  const s = downloads.summary({ now, goal: { target: g.target, from: g.from, until: g.until } });
+  const t = downloads.goalOf();
+  if (!t) return null;
+  const kind = t.metric, g = { ...t, kind };
+  const s = downloads.summary({ now, goal: t });
   const total = kind === 'vouchers' ? s.vouchers : s.total;
   const left = Math.max(0, g.target - total);
   const perDay = left === 0 ? 0 : s.daysLeft ? Math.ceil(left / s.daysLeft) : left;
@@ -364,7 +362,7 @@ export function sprintNext(s, admin = true) {
   if (s.concepts_status === 'pending') return { label: 'Claude is writing the concepts…', why: 'This takes about a minute.', href: `/sprints/${s.id}#concepts`, busy: true };
   if (!total) return admin ? { label: 'Generate the concepts', why: '12 ideas from the Core Message and the Radar.', href: `/sprints/${s.id}#concepts` }
     : { label: 'Save a video to the Radar', why: 'Concepts for this sprint are not written yet.', href: '/radar?add=1' };
-  if (by('proposed') && admin) return { label: `Gate 1 · ${by('proposed')} waiting`, why: 'Decide which ideas sound like FeedMe.', href: '/gates' };
+  if (by('proposed') && admin) return { label: `Gate 1 · ${by('proposed')} waiting`, why: `Decide which ideas sound like ${brandCtx().core.name}.`, href: '/gates' };
   if (openRound) return { label: 'Gate 2 · the panel is voting', why: admin ? 'Send the links, then wait for the votes.' : 'Cast your vote on each concept.', href: '/gates/panel' };
   if (by('brand_ok')) return admin ? { label: `Open a panel round · ${by('brand_ok')} ready`, why: 'They passed Gate 1 and wait for the panel.', href: '/gates/panel' }
     : { label: 'Gate 2 · waiting for a round', why: 'Dumitru opens the next panel round.', href: '/gates/panel' };

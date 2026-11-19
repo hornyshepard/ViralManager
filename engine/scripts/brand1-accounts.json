@@ -1,0 +1,9 @@
+{
+  "accounts": [
+    { "name": "FMPT2", "ct": "fmpt2", "daily_target": 1, "api": "FeedMe", "was": { "name": "FeedMe", "ct": "feedme" } },
+    { "name": "Fred Mey (PS2)", "ct": "fred", "daily_target": 2, "was": { "name": "Dublura", "ct": "dublura" } },
+    { "name": "Frank May (Real)", "ct": "frank", "daily_target": 3, "was": { "name": "Meme", "ct": "meme" } },
+    { "name": "Hongry Royalty", "ct": "hongry", "daily_target": 2, "was": { "name": "Alina", "ct": "alina" } }
+  ],
+  "names": { "plsfeedmefirst": "Fred May", "frank.mey2": "Frank Mey", "feedmeplzthanks2": "FeedMe Please Thanks 2", "hongryroyalty": "Hongry Royalty" }
+}

@@ -30,6 +30,12 @@ test('missing groups get empty defaults', () => {
   assert.equal(ctx.brain.voice, '');
 });
 
+test('a missing group reads its spec defaults: no content row gives native_share 0.9', () => {
+  const ctx = getBrandContext(Y);
+  assert.equal(ctx.content.native_share, 0.9);
+  assert.deepEqual(ctx.look.colours, []);
+});
+
 test('broken stored row throws with group named', () => {
   const B3 = mk('kbroken', null);
   run(`INSERT INTO brand_settings (brand_id, key, value) VALUES (?, 'kit:offer', ?)`, B3, '{"vouchers":{"amounts":["x"]}}');

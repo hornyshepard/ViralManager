@@ -100,7 +100,7 @@ The official TikTok for Business MCP (`tiktok-ads`) gives each endpoint's schema
 
 ## 9. Still unknown
 
-- Which ad account the plan uses: Feedme0608 (the history) or MIH AI BV (the app with the TikTok SDK). The plan leaves it as a slot until `ENGINE_TIKTOK_ADS_ADVERTISER` is set.
+- Which ad account the plan uses: Feedme0608 (the history) or MIH AI BV (the app with the TikTok SDK). The plan leaves it as a slot until someone picks one of the brand kit's ad accounts (`ads.advertisers`) on the plan page.
 - Whether the TikTok Business SDK is really in the FeedMe app, and which events it sends (install, sign-up).
 - TikTok's table of minimum daily budgets per currency.
 - The scope names on the developer app form and per-endpoint rate limits (the MCP allows 6 calls a second per tool).

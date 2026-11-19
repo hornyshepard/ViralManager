@@ -1,13 +1,14 @@
 // Tracked links (the measuring loop, 3 Nov 2026: "măsurarea întâi"). Each link in a bio or an ad is one short address,
 // <PUBLIC_BASE_URL>/go/<code>: Vetto counts the click and sends the person on to the brand's own link with the code as
-// its campaign token. For FeedMe that is Gowtham's format (28 Oct 2026): feedmeplzthanks.com/link?pt=128879087&ct=<code>,
-// so App Store Connect counts the downloads of each code, and the same code names the link here.
+// its campaign token: the brand kit's links.target, with {code} where the code goes (an App Store campaign link, for
+// instance), so App Store Connect counts the downloads of each code, and the same code names the link here.
 //   - tracked_links: one row per code (tt_fmpt2_bio, tt_fmpt2_p3v1…), with its account and kind (bio, ad, other);
 //   - link_clicks: one row per click a person made (bots and link previews are not counted, no IP is kept);
 //   - ct_downloads: what App Store Connect says per code for a period (typed, or read from its Campaigns CSV).
 // A code is the whole ct value: lower case letters, digits and "_", at most 30 characters (Gowtham's limit).
 import { db, one, all, run, today, tx } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 import { parseCount } from './platforms.js';
 import './social-accounts.js';
 
@@ -25,8 +26,6 @@ db.exec(`CREATE TABLE IF NOT EXISTS ct_downloads (
   entered_at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (brand_id, code, from_day, until_day))`);
 
 export const KINDS = { bio: 'Link in bio', ad: 'Ad', other: 'Other' };
-// Where a click goes when the link names no address of its own: the brand's link with {code} as the ct.
-export const TARGETS = { 1: 'https://feedmeplzthanks.com/link?pt=128879087&ct={code}' };
 const CODE = /^[a-z0-9_]{1,30}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -35,9 +34,10 @@ export function checkCode(code) {
   if (!CODE.test(code)) throw new Error('The code has only lower-case letters, digits and "_", at most 30 characters (e.g. tt_fmpt2_bio).');
   return code;
 }
-// The address a click is sent on to. A link's own target must be https; {code} in it becomes the code.
-export function targetOf(link) {
-  const t = link.target || TARGETS[link.brand_id || 1] || null;
+// The address a click is sent on to: the link's own target (https), else the brand kit's links.target; {code} in it
+// becomes the code. null with neither: /go answers 404.
+export function targetOf(link, ctx = brandCtx()) {
+  const t = link.target || ctx.links?.target || null;
   return t ? t.replaceAll('{code}', encodeURIComponent(link.code)) : null;
 }
 
