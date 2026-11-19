@@ -395,3 +395,19 @@ test('fields mode dry run writes nothing, through importKit and the script', () 
 test('importKit refuses an unknown mode', () => {
   assert.throws(() => importKit(kitDb(), 1, BRAND1_KIT, { mode: 'fieldz' }), /unknown mode/);
 });
+
+test('the downloads source of the brand\'s own data becomes \'own\': the dry run lists the rows and changes nothing', () => {
+  const c = kitDb();
+  c.exec(`CREATE TABLE daily_downloads (day TEXT NOT NULL, downloads INTEGER NOT NULL, source TEXT, brand_id INTEGER NOT NULL REFERENCES brands(id), PRIMARY KEY (brand_id, day))`);
+  c.exec(`INSERT INTO daily_downloads VALUES ('2026-10-01', 5, 'feedme', 1), ('2026-10-02', 6, 'asc', 1), ('2026-10-01', 7, 'feedme', 2)`);
+  const sources = () => c.prepare('SELECT brand_id, day, source FROM daily_downloads ORDER BY brand_id, day').all().map(r => [r.brand_id, r.day, r.source]);
+  const dry = mig.renameOwnSource(c, { dryRun: true });
+  assert.deepEqual(dry.rows.map(r => [r.brand_id, r.day]), [[1, '2026-10-01'], [2, '2026-10-01']]);
+  assert.equal(dry.changed, 0);
+  assert.deepEqual(sources(), [[1, '2026-10-01', 'feedme'], [1, '2026-10-02', 'asc'], [2, '2026-10-01', 'feedme']]);
+  const logs = [];
+  mig.migrateBrands(c, { log: (m) => logs.push(m), quiet: true });
+  assert.deepEqual(sources(), [[1, '2026-10-01', 'own'], [1, '2026-10-02', 'asc'], [2, '2026-10-01', 'own']]);
+  assert.ok(logs.some(m => /downloads: 2 rows/.test(m)));
+  assert.equal(mig.renameOwnSource(c).changed, 0, 'the second start changes nothing');
+});

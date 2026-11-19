@@ -5,7 +5,7 @@
 import { one, all, run, today } from './db.js';
 import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
-import { GOALS, goalKind } from './next.js';
+import { goalOf } from './downloads.js';
 import { week } from './measure.js';
 import * as links from './links.js';
 import { hubCard } from './tiktok-dashboard.js';
@@ -65,12 +65,12 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
   const accounts = q('SELECT id, name, platform, handle, daily_target FROM social_accounts WHERE brand_id = ? AND archived_at IS NULL ORDER BY position IS NULL, position, id', [], B());
 
   // Signal: what was measured, the downloads typed, the goal
-  const kind = goalKind(), g = GOALS[kind] || GOALS.downloads;
-  const dl = has('daily_downloads') ? safe(() => one('SELECT COUNT(*) AS rows, SUM(downloads) AS n FROM daily_downloads WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), g.from, g.until), null) : null;
+  const g = goalOf();
+  const dl = g && has('daily_downloads') ? safe(() => one('SELECT COUNT(*) AS rows, SUM(downloads) AS n FROM daily_downloads WHERE brand_id = ? AND day BETWEEN ? AND ?', B(), g.from, g.until), null) : null;
   const metrics = {
     postsMeasured: has('metric_snapshots') ? n1('SELECT COUNT(DISTINCT production_id) AS n FROM metric_snapshots WHERE brand_id = ? AND production_id IS NOT NULL', B()) : 0,
     downloads: dl && dl.rows ? Number(dl.n) || 0 : null,
-    goal: g.target, goalDay: g.until,
+    goal: g?.target ?? null, goalDay: g?.until ?? null,
   };
 
   // Signal: tonight's numbers as the engine holds them (typed on the dashboard or on Numbers), and what came back this
