@@ -279,21 +279,25 @@ core.post('/join/:token', joinable, ...joinLimits, async (req, res) => {
 });
 
 // ---------------------------------------------------------------- legal pages (needed for the TikTok developer app)
-core.get('/legal/privacy', (req, res) => res.send(page(req, 'Privacy policy', html`<section class="card narrow prose">
+core.get(['/legal/privacy', '/legal/privacy.html'], (req, res) => res.send(page(req, 'Privacy policy', html`<section class="card narrow prose">
   <h1>Privacy policy</h1>
   <p>Vetto is an internal work tool for the teams that use it. It is not a public product.</p>
   <p>When you connect a TikTok account, the app stores the account identifier (open_id), the display name, the access tokens
   and the public statistics of your videos (views, likes, comments, shares). It uses them only to show test results
-  and to send videos to your TikTok drafts when you ask it to.</p>
+  and to send videos and photo posts to your TikTok drafts inbox when you ask it to.</p>
+  <p>For a photo post, TikTok reaches the images through a private link. The link carries a secret and stops working
+  2 hours after the send. The images are not listed anywhere public. TikTok tokens are encrypted at rest. Nothing is
+  posted until a person finishes the post in the TikTok app.</p>
   <p>Members of the test panel give explicit consent; we store only their first name, email and votes. Reservation pages store
   the email and the chosen size, only to measure interest in a product.</p>
   <p>Disconnecting the TikTok account deletes the tokens. To delete any other data, write to the Vetto team.</p>
 </section>`, { bare: true })));
 
-core.get('/legal/terms', (req, res) => res.send(page(req, 'Terms of service', html`<section class="card narrow prose">
+core.get(['/legal/terms', '/legal/terms.html'], (req, res) => res.send(page(req, 'Terms of service', html`<section class="card narrow prose">
   <h1>Terms of service</h1>
   <p>Vetto is an internal tool for testing content ideas. Access is limited to team members and the invited panel.
-  The app never publishes anything publicly without an explicit action by a team member inside the TikTok app.</p>
+  The app never publishes anything publicly without an explicit action by a team member inside the TikTok app.
+  A video or photo post sent from Vetto lands in the TikTok drafts inbox, and it goes live only when a person posts it in the TikTok app.</p>
 </section>`, { bare: true })));
 
 const usd = x => `$${Number(x || 0).toFixed(2)}`;

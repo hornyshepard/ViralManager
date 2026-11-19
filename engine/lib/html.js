@@ -29,7 +29,7 @@ const FONTS_CSS = path.join(ROOT, 'public', 'fonts.css');
 
 // Follows the newest CSS/JS file, so browsers pick up a design edit on the next reload (the server does not restart for CSS).
 const ASSETS = ['theme.css', 'style.css', 'fonts.css', 'fx/toast.js', 'fx/swap.js', 'fx/cmdk.js', 'fx/undo.js', 'fx/compare.js', 'app.js', 'vetto-fx.js',
-  'onboarding.css', 'onboarding.js', 'tour.css', 'fx/tour.js', 'signin.css', 'fx/signin.js', 'fx/signin-glass.js'].map(f => path.join(ROOT, 'public', f));
+  'onboarding.css', 'onboarding.js', 'tour.css', 'fx/tour.js', 'signin.css', 'fx/signin.js', 'fx/signin-glass.js', 'fx/glass.js', 'fx/onboarding-glass.js'].map(f => path.join(ROOT, 'public', f));
 export const assetV = () => Math.max(...ASSETS.map(f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } })).toString(36).replace('.', '');
 
 class Raw { constructor(s) { this.s = String(s); } toString() { return this.s; } }
@@ -531,8 +531,8 @@ ${refresh ? raw(`<meta name="vetto-refresh" content="${Number(refresh)}"><noscri
 <link rel="stylesheet" href="/static/style.css?v=${ASSET_V}">
 ${auth ? raw(`<link rel="stylesheet" href="/static/signin.css?v=${ASSET_V}">
 <script src="/static/fx/signin.js?v=${ASSET_V}" defer></script>
-<script type="module" src="/static/fx/signin-glass.js?v=${ASSET_V}"></script>
-<script>/* the glass as the last sign-in step left it (public/fx/signin-glass.js), behind this one until it draws */
+<script type="module" src="/static/fx/signin-glass.js?v=${ASSET_V}"></script>`) : ''}
+${auth || start ? raw(`<script>/* the glass as the last sign-in or onboarding page left it (public/fx/glass.js), behind this one until it draws */
 try{const s=JSON.parse(sessionStorage.getItem('vetto-signin-bg')||'null');if(s&&s.still&&Date.now()-s.at<6e4&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.style.setProperty('--si-still','url('+s.still+')');}catch{}</script>`) : ''}
 ${fs.existsSync(FONTS_CSS) ? raw(`<link rel="stylesheet" href="/static/fonts.css?v=${ASSET_V}">`) : ''}
 <link rel="icon" href="/static/brand/monogram.svg" type="image/svg+xml">
@@ -546,7 +546,7 @@ const vt=e=>{if(!e.viewTransition)return;r.classList.add('vt');e.viewTransition.
 addEventListener('pageswap',vt);addEventListener('pagereveal',vt);addEventListener('pageshow',e=>{if(e.persisted)r.classList.remove('vt');});}</script>
 </head><body class="${start ? 'start' : landing ? 'landing' : auth ? 'auth' : bare ? 'bare' : focus ? 'app focus' : 'app'}"${place && !landing && !auth && !bare && !start ? raw(` data-space="${place}"`) : ''}${framed ? raw(` data-frame="${f.kind}" data-frame-space="${f.space}"${f.type ? ` data-page-type="${f.type}"` : ''}`) : ''}>
 ${landing || start ? body : auth ? html`<div class="si" id="signin"><canvas class="si-bg" aria-hidden="true"></canvas>
-  <div class="si-glass"><header class="si-top"><span class="lockup">vetto</span></header>
+  <div class="si-glass" data-glass><header class="si-top"><span class="lockup">vetto</span></header>
   <main class="si-side" id="main"><div class="si-card">${body}</div></main></div></div>`
   : bare ? html`<main class="bare">${body}</main>` : html`<a class="skip" href="#main">Skip to content</a>
 ${focus ? html`<div class="focusbar"><a class="button quiet icon" href="${focus.close}" aria-label="${focus.label || 'Close'}">${icon('x')}</a><b>${focus.title || title}</b><span></span></div>` : ''}
