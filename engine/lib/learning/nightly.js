@@ -11,6 +11,7 @@ import * as report from './report.js';
 import * as memory from './memory.js';
 import * as replay from './replay.js';
 import * as learners from './learners.js';
+import * as rubric from './rubric.js';
 
 export const HOUR_LOCAL = 3;
 const HOUR = 3600 * 1000;
@@ -45,7 +46,7 @@ export async function run(now = new Date(), { force = false, deps = {} } = {}) {
     ['learn', () => {
       const m = memory.build({ asOf: ms });
       const taste = learners.taste({ now: ms }), results = learners.results({ now: ms });
-      store.saveSnapshot(day, { memory: m.text, taste, results, items: { ...(store.snapshot(day)?.items || {}), memory: { ...m.items, version: m.version } } });
+      store.saveSnapshot(day, { memory: m.text, taste, results, rubric: rubric.weights({ results }), items: { ...(store.snapshot(day)?.items || {}), memory: { ...m.items, version: m.version } } });
       ctx.extra.push(...report.disagreementLines(learners.disagreements(taste, results)));
     }],
     ['ladder', () => {}],

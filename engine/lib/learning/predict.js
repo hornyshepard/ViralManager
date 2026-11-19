@@ -7,6 +7,7 @@ import * as ledger from '../ledger.js';
 import * as spend from '../spend.js';
 import { learningOn, champion, snapshot } from './store.js';
 import { disagreements } from './learners.js';
+import * as rubricMod from './rubric.js';
 import * as memory from './memory.js';
 import { rankAsk, RANK_MODEL } from '../prompts/learning.js';
 import { one, all } from '../db.js';
@@ -61,8 +62,9 @@ export async function forSet({ set, options }, { userId = null } = {}) {
   if (guarded.every(o => o.blocked)) return null;
   try { spend.guard('text', ESTIMATE_USD); } catch (e) { if (e instanceof spend.SpendCapError) return null; throw e; }
   const mem = memory.build();
+  const rubric = rubricMod.current();
   let out;
-  try { out = await rankOptions(guarded, { memoryText: mem.text }); } catch { return null; }
+  try { out = await rankOptions(guarded, { memoryText: mem.text, rubric, apply: rubricMod.score }); } catch { return null; }
   if (out.demo) return null;   // a demo answer is not a prediction
   // Picked while the model was thinking: the prediction would see the answer.
   if (ledger.count({ kind: 'decide', action: 'pick', subjectType: subject.type, subjectId: subject.id })) return null;
@@ -78,7 +80,7 @@ export async function forSet({ set, options }, { userId = null } = {}) {
   const split = snap ? disagreements(snap.taste, snap.results) : [];
   const disagree = ranked.flatMap(r => split.filter(x => r.features?.[x.dim] === x.value).map(x => ({ key: r.key, dim: x.dim, value: x.value })));
   return ledger.record({ userId, vetto: true }, { kind: 'predict', action: 'rank', subject, dedupeKey,
-    payload: { set: `${subject.type}:${subject.id}`, options: ranked, top, memory_version: mem.version, rubric_version: '', prompt_version: out.promptVersion, disagree },
+    payload: { set: `${subject.type}:${subject.id}`, options: ranked, top, memory_version: mem.version, rubric_version: rubric.version, prompt_version: out.promptVersion, disagree },
     provenance: { model: RANK_MODEL, generation_ids: out.generationIds, memory: { kb_offered: false, precedent_ids: mem.items.precedents.map(p => p.id) } } });
 }
 
