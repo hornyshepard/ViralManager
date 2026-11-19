@@ -71,8 +71,10 @@ export const COLOURS = { cream: 'Cream', pink: 'Pink', ink: 'Ink' };
 const MAX = { headline: 120, sub: 120, cta: 24, big: 16, point: 70, label: 24, comment: 220, handle: 30, title: 120 };
 // What a voucher means, said wherever it shows: given when the account is made in the app, usable at once.
 export const voucherLine = (v, ctx = brandCtx()) => `${money(v, ctx.market)} voucher when you create your account in the app. Activate it right away.`;
-// The download names inside the zip: the brand's name without spaces, then the production and the layout.
-export const fileName = (ctx, id, suffix) => `${ctx.core.name.replace(/\W+/g, '')}-${id}-${suffix}.jpg`;
+// The download names inside the zip: the brand's name without spaces, then the production and the layout. A name with no
+// ASCII letter or digit gives its slug instead (lib/carousel.js and routes/productions.js name their downloads the same way).
+export const fileStem = (ctx) => ctx.core.name.replace(/\W+/g, '') || ctx.core.slug;
+export const fileName = (ctx, id, suffix) => `${fileStem(ctx)}-${id}-${suffix}.jpg`;
 
 const blank = () => ({
   words: { headline: '', sub: '', cta: 'Download', voucher: null, big: '', points: ['', '', ''], before: 'Before', after: 'After' },

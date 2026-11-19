@@ -1,5 +1,6 @@
 // Brand 1's kit (scripts/brand1-kit.js) into its database, by hand: to try it on a copy of the live database before a deploy.
-// lib/brand-migrate.js runs the same import at every start, fields mode (fills what is empty); this script can also replace the groups.
+// lib/brand-migrate.js runs the same import at start once per KIT_FIELDS_VERSION, fields mode (fills what is empty); this script
+// runs it on demand (no version check) and can also replace the groups.
 //
 // Run from the engine folder:
 //   node scripts/brand1-import.js --db <copy.db> --dry-run    lists the groups it would write; changes nothing (the default)

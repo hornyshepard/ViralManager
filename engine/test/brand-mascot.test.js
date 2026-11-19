@@ -87,3 +87,19 @@ test('a renamed mascot flows through', async () => {
     assert.match(shots.compose(sc, sc.shots[1], { ctx }), /Pip moves like a flat drawing\./);
   });
 });
+
+test('the doctor, with no brand active, names a brand whose kit does not load instead of leaving it out', async () => {
+  const { db } = await import('../lib/db.js');
+  db.prepare(`INSERT INTO brands (slug, name, timezone) VALUES ('brokenkit', 'Broken Kit', 'UTC')`).run();
+  const id = db.prepare(`SELECT id FROM brands WHERE slug = 'brokenkit'`).get().id;
+  db.prepare(`INSERT INTO brand_settings (brand_id, key, value) VALUES (?, 'kit:identity', '{"full_name":5}')`).run(id);
+  try {
+    const hypit = (await doctor.report()).sections.find(s => s.title.startsWith('Hypit'));
+    const line = hypit.items.find(i => i.name.startsWith(`Brand ${id}:`) && i.state === 'bad');
+    assert.ok(line, hypit.items.map(i => `${i.state} ${i.name}: ${i.detail}`).join(' | '));
+    assert.match(line.detail, /brokenkit.*kit:identity/);
+  } finally {
+    db.prepare('DELETE FROM brand_settings WHERE brand_id = ?').run(id);
+    db.prepare('DELETE FROM brands WHERE id = ?').run(id);
+  }
+});

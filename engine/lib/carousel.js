@@ -14,6 +14,7 @@ import { one, run, json, addColumn } from './db.js';
 import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 import { bin } from './videopack.js';
+import { fileStem } from './statics.js';
 import * as production from './production.js';
 import { DEFAULT_LOOK, isLook, look as lookNamed, pieceLook, fontFaceCss, paintCss, boxCss, emojiHtml, hasEmoji, EMOJI_CSS } from './text-looks.js';
 
@@ -329,7 +330,7 @@ async function draw(p, slides) {
     if (bin('zip')) {
       const dir = path.join(tmp, 'zip');
       fs.mkdirSync(dir);
-      const stem = brandCtx().core.name.replace(/\W+/g, '');
+      const stem = fileStem(brandCtx());
       for (const o of made) fs.copyFileSync(path.join(UPLOAD_DIR, o.file), path.join(dir, `${stem}-${p.id}-slide-${String(o.slide).padStart(2, '0')}.jpg`));
       const zipName = `car-${p.id}-all-${crypto.randomBytes(6).toString('hex')}.zip`;
       await sh('zip', ['-j', '-q', path.join(UPLOAD_DIR, zipName), ...fs.readdirSync(dir).sort().map(f => path.join(dir, f))]);

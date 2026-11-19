@@ -145,7 +145,8 @@ test('a database shaped like 3 Nov 2026: same rows and ids, brand_id everywhere,
 
   // Settings: the brand's and the people's keys copied (a person who is gone is left out); the old rows stay.
   assert.deepEqual(old.prepare("SELECT brand_id, key, value FROM brand_settings WHERE key NOT LIKE 'kit:%' ORDER BY key").all().map(x => ({ ...x })), [
-    { brand_id: 1, key: 'brand_end_clip', value: '{"on":true}' }, { brand_id: 1, key: 'paid_measurement', value: '{"on":false}' }]);
+    { brand_id: 1, key: 'brand_end_clip', value: '{"on":true}' }, { brand_id: 1, key: 'kit_fields_version', value: String(mig.KIT_FIELDS_VERSION) },
+    { brand_id: 1, key: 'paid_measurement', value: '{"on":false}' }]);
   assert.deepEqual(old.prepare('SELECT user_id, brand_id, key FROM user_settings ORDER BY user_id, key').all().map(x => ({ ...x })), [
     { user_id: 1, brand_id: 1, key: 'last_seen' }, { user_id: 1, brand_id: 1, key: 'layout:core' }, { user_id: 2, brand_id: 1, key: 'r16:seen' }]);
   assert.equal(old.prepare('SELECT COUNT(*) AS n FROM settings').get().n, 7);
@@ -245,7 +246,7 @@ test('fields mode creates missing groups', () => {
   assert.deepEqual(JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:look'`).get().value).colours.length, 11);
 });
 
-test('fields mode keeps a non-empty stored list whole and a stored boolean', () => {
+test('fields mode keeps a non-keyed stored list whole, merges a keyed one element by element, and keeps a stored boolean', () => {
   const c = kitDb();
   importKit(c, 1, BRAND1_KIT, { mode: 'replace' });
   const look = JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:look'`).get().value);
@@ -254,11 +255,37 @@ test('fields mode keeps a non-empty stored list whole and a stored boolean', () 
   const r = importKit(c, 1, BRAND1_KIT, { mode: 'fields' });
   assert.deepEqual(r.written, []);
   assert.equal(JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:look'`).get().value).colours.length, 1);
+  // territories are matched by key: a stored value is never overwritten (a changed label, a short a person cleared), an
+  // absent field is filled, a stored element the kit lacks stays, and a kit element the row lacks is not added back
+  const content = JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:content'`).get().value);
+  const [first, , , , , mood] = content.territories;
+  const { short, ...noShort } = first;
+  content.territories = [{ ...noShort, label: 'Mine' }, { ...mood, short: '' }, { key: 'Extra', label: 'Extra', hint: '' }];
+  c.prepare(`UPDATE brand_settings SET value = ? WHERE brand_id = 1 AND key = 'kit:content'`).run(JSON.stringify(content));
+  assert.deepEqual(importKit(c, 1, BRAND1_KIT, { mode: 'fields' }).written, ['content']);
+  assert.deepEqual(JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:content'`).get().value).territories, [
+    { ...noShort, label: 'Mine', short }, { ...mood, short: '' }, { key: 'Extra', label: 'Extra', hint: '' },
+  ]);
   // a stored false is a set value: the kit says true, the row keeps false
   const cap = { ...BRAND1_KIT.capabilities, downloads: false };
   c.prepare(`UPDATE brand_settings SET value = ? WHERE brand_id = 1 AND key = 'kit:capabilities'`).run(JSON.stringify(cap));
   assert.deepEqual(importKit(c, 1, BRAND1_KIT, { mode: 'fields' }).written, []);
   assert.equal(JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:capabilities'`).get().value).downloads, false);
+});
+
+// The kit:content row PR2a wrote (test/fixtures/pr2a-kit-content.json): BRAND1_KIT.content of commit 6431890, through that
+// commit's validateGroup. Its territories have no short label.
+test('fields mode fills the short labels of the PR2a kit:content row, element by element', () => {
+  const c = kitDb();
+  putRow(c, 1, 'content', JSON.parse(fs.readFileSync(path.join(ENGINE, 'test/fixtures/pr2a-kit-content.json'), 'utf8')));
+  const r = importKit(c, 1, BRAND1_KIT, { mode: 'fields' });
+  const t = JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:content'`).get().value).territories;
+  assert.deepEqual(t.filter(x => x.short !== undefined).map(x => [x.key, x.short]), [
+    ['Indecision: what do we eat?', 'What do we eat?'], ['Food as mood / identity', 'Food as mood'],
+    ['Life in Amsterdam / NL', 'Amsterdam'], ['Exams and deadlines', 'Exams'],
+  ]);
+  assert.equal(t.length, 10);
+  assert.ok(r.filled.includes('content.territories[0].short'), r.filled.join());
 });
 
 test('fields mode drops a stored unknown key and still backfills', () => {
@@ -292,8 +319,26 @@ test('the start (migrateBrands) backfills a PR2a-shaped kit:identity row and log
   mig.migrateBrands(c, { log: (m) => logs.push(m), quiet: true });
   assert.equal(JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:identity'`).get().value).site, 'feedmeplzthanks.com');
   c.prepare(`UPDATE brand_settings SET value = '{bad' WHERE brand_id = 1 AND key = 'kit:goal'`).run();
-  mig.migrateBrands(c, { log: (m) => logs.push(m), quiet: true });
+  // the backfill runs once per kit-fields version: the next version reads the bad row
+  mig.migrateBrands(c, { log: (m) => logs.push(m), quiet: true, kitFieldsVersion: mig.KIT_FIELDS_VERSION + 1 });
   assert.ok(logs.some(m => /brand 1: kit row left as it is.*goal/.test(m)));
+});
+
+test('the start backfills once per kit-fields version: a cleared field stays cleared until the version goes up', () => {
+  const c = kitDb();
+  const identity = () => JSON.parse(c.prepare(`SELECT value FROM brand_settings WHERE brand_id = 1 AND key = 'kit:identity'`).get().value);
+  mig.migrateBrands(c, { log: quiet, quiet: true });
+  assert.equal(identity().mascot.name, BRAND1_KIT.identity.mascot.name);
+  const cleared = identity();
+  cleared.mascot.name = '';
+  cleared.default_tags = [];
+  c.prepare(`UPDATE brand_settings SET value = ? WHERE brand_id = 1 AND key = 'kit:identity'`).run(JSON.stringify(cleared));
+  mig.migrateBrands(c, { log: quiet, quiet: true });
+  assert.equal(identity().mascot.name, '', 'a person cleared it: the next start leaves it cleared');
+  assert.deepEqual(identity().default_tags, []);
+  mig.migrateBrands(c, { log: quiet, quiet: true, kitFieldsVersion: mig.KIT_FIELDS_VERSION + 1 });
+  assert.equal(identity().mascot.name, BRAND1_KIT.identity.mascot.name, 'a new kit-fields version backfills again');
+  assert.deepEqual(identity().default_tags, BRAND1_KIT.identity.default_tags);
 });
 
 test('fields mode is idempotent and writes nothing the second time', () => {

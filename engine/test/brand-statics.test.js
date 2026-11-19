@@ -68,6 +68,14 @@ test('Test Brand static in USD: its own money, no mascot, no brand 1 word', () =
   assert.equal(board.CAPTION_HINT(ctx).BOFU, `BOFU: the download link, and ${money(12, ctx.market)} off the first order.`);
 }));
 
+test('a brand name with no ASCII letter: the download names start with the brand slug, not with "-"', () => withTestBrand(() => {
+  const ctx = brandCtx();
+  const odd = { ...ctx, core: { ...ctx.core, name: 'Кофе Дом' } };
+  assert.equal(statics.fileName(odd, 3, 'x'), `${ctx.core.slug}-3-x.jpg`);
+  assert.equal(statics.fileStem(odd), ctx.core.slug);
+  assert.equal(statics.fileStem(ctx), 'TestBrand');
+}));
+
 test('Test Brand checks name amounts in its own money', () => withTestBrand(() => {
   const ctx = brandCtx();
   fs.writeFileSync(path.join(UPLOAD_DIR, 'x.jpg'), 'x');

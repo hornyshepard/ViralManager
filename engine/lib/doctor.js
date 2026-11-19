@@ -16,6 +16,7 @@ import * as production from './production.js';
 import { mascotOf } from './shots.js';
 import { currentBrand } from './brand-context.js';
 import { getBrandContext } from './brand-kit-store.js';
+import { KitError } from './brand-kit.js';
 import * as secrets from './secrets.js';
 import { tokensInClear } from './tiktok.js';
 import { sharedPasswordOn } from './auth.js';
@@ -164,7 +165,7 @@ function data() {
 }
 
 // The mascot reference sheets: the active brand's (none for a brand without a mascot), or, from the command line where
-// no brand is active, one line per brand that has a mascot, named by number.
+// no brand is active, one line per brand that has a mascot, named by number; a brand whose kit does not load is a failure line.
 function sheets() {
   const line = (label, found) => item(found ? 'ok' : 'info', label, found ? 'found' : 'missing (only for videos with the mascot)', 'Copy production/hypit/assets from the Mac.');
   if (currentBrand()) {
@@ -173,7 +174,10 @@ function sheets() {
   }
   return all('SELECT id FROM brands ORDER BY id').flatMap(b => {
     let ctx;
-    try { ctx = getBrandContext(b.id); } catch { return []; }
+    try { ctx = getBrandContext(b.id); } catch (e) {
+      if (e instanceof KitError) return [item('bad', `Brand ${b.id}: kit`, e.message, 'Fix the kit rows of this brand (brand_settings kit:*).')];
+      return [];
+    }
     const m = mascotOf(ctx);
     return m ? [line(`Brand ${b.id}: ${m.name} reference sheet`, fs.existsSync(production.sheetPath(ctx)))] : [];
   });

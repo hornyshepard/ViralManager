@@ -10,6 +10,7 @@ import { one, all, json } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { brandCtx } from '../lib/brand-kit-store.js';
 import { money } from '../lib/market.js';
+import { fileStem } from '../lib/statics.js';
 import * as htmlKit from '../lib/html.js';
 import { html, raw, page, pageHead, flash, localTime, tabs, unitTabs, castChip, face, wantsJson } from '../lib/html.js';
 import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
@@ -832,7 +833,7 @@ productions.get('/productions/:id/file/:n', requireUser, (req, res) => {
   if (req.query.download) {
     const slug = String(p.title || 'production').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'production';
     const suffix = o.suffix ? `-${o.suffix}` : o.slide ? `-slide-${String(o.slide).padStart(2, '0')}` : o.kind === 'zip' ? '-slides' : o.kind === 'image' ? '-static' : o.kind === 'sheet' ? '-contact-sheet' : o.kind === 'footage' ? '-footage' : o.song ? '-with-song' : '';
-    return res.download(file, `${brandCtx().core.name.replace(/\W+/g, '')}-${p.id}-${slug}${suffix}${path.extname(o.file)}`);
+    return res.download(file, `${fileStem(brandCtx())}-${p.id}-${slug}${suffix}${path.extname(o.file)}`);
   }
   res.sendFile(file);
 });
