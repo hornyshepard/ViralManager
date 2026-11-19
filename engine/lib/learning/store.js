@@ -3,6 +3,7 @@
 // current brand's (B()), and settings never fall back to the global table, so brand 1 stays off unless set for it.
 import { one, all, run, json, tx } from '../db.js';
 import { B } from '../brand-context.js';
+import * as ledger from '../ledger.js';
 
 const PARTS = ['memory', 'items', 'rubric', 'taste', 'results', 'report', 'replay'];
 const TEXT_PARTS = new Set(['memory']);
@@ -56,3 +57,14 @@ export const setPromptStatus = (id, status) => run('UPDATE learning_prompts SET 
 
 // What approving a proposal does, by kind. The route calls APPLY[kind](proposal, userId) after the yes is stored.
 export const APPLY = {};
+
+// Every ledger event matching the filter (lib/ledger.js events(), paged past its 1000-row limit), oldest first.
+export function eventsAll(filter = {}) {
+  const out = [];
+  for (let afterId = 0; ;) {
+    const page = ledger.events({ ...filter, afterId, limit: 1000 });
+    out.push(...page);
+    if (page.length < 1000) return out;
+    afterId = page.at(-1).id;
+  }
+}
