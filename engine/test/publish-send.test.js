@@ -39,6 +39,7 @@ before(() => {
       if (init === 'network') throw new TypeError('fetch failed');
       return init === 'ok' ? ok({ publish_id: `v_pub_${crypto.randomBytes(4).toString('hex')}` }) : no('spam_risk_too_many_pending_share');
     }
+    if (u.endsWith('/status/fetch/')) return ok({ status: 'FAILED', fail_reason: 'picture_size_check_failed' });
     throw new Error(`unexpected fetch ${u}`);
   };
 });
@@ -152,6 +153,20 @@ test('no token value leaks into rows, manifests or the ledger', () => {
   const manifests = fs.existsSync(path.join(UPLOAD_DIR, 'pub')) ? fs.readdirSync(path.join(UPLOAD_DIR, 'pub')).map(f => fs.readFileSync(path.join(UPLOAD_DIR, 'pub', f), 'utf8')).join('') : '';
   const events = ledgerThere ? JSON.stringify(all('SELECT * FROM learning_events')) : '';
   for (const text of [rows, manifests, events]) assert.ok(!text.includes(ACCESS));
+});
+
+test('TikTok reports FAILED after the send: the row stays as history and the post can be sent again', async () => {
+  const acc = realAccount();
+  const id = carousel();
+  const first = await pub.sendCarousel(id, { userId: owner, role: 'owner', accountId: acc, body }, deps);
+  const failed = await pub.refresh(first.id);
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.fail_reason, 'picture_size_check_failed');
+  assert.equal(one('SELECT publish_status FROM productions WHERE id = ?', id).publish_status, 'FAILED');
+  assert.equal(pub.liveFor(id), null, 'a failed send blocks nothing');
+  const again = await pub.sendCarousel(id, { userId: owner, role: 'owner', accountId: acc, body }, deps);
+  assert.equal(again.status, 'processing');
+  assert.equal(one('SELECT COUNT(*) n FROM publications WHERE production_id = ?', id).n, 2, 'the failed row is kept');
 });
 
 // Last: connectDemo removes the brand's other accounts.

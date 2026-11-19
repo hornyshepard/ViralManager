@@ -42,6 +42,9 @@ into the engine, dev only, with posting off by default.
   - It is idempotent. Each new checkpoint writes one ledger `outcome/checkpoint` (actor vetto).
   - Readers: `forProduction(productionId)` and `forBrand(brandId, {mark, since})`, for the learning jobs.
   - The run order is: refresh sends, sprints, posts, then checkpoints.
+- **Failed sends** (follow-up): when a status check finds a send `FAILED`, the piece's `productions.publish_id` is
+  cleared and its `publish_status`/`publish_error` are kept. The failed `publications` row stays as history, and the
+  piece can be sent again (`liveFor` no longer blocks it).
 
 ## Config
 
@@ -75,6 +78,4 @@ into the engine, dev only, with posting off by default.
 - The custom domain `media.vetto.world` is not attached. It still belongs to `reelmill-preview`. See the manual steps
   in the runbook.
 - It is not verified that the Display API returns numbers for photo posts. Checkpoints for a carousel depend on it.
-- Open question: when TikTok later reports `FAILED` for a send, `productions.publish_id` stays set. So the "already
-  sent" guard (`liveFor`) still blocks a resend of that piece. The plan does not cover this case.
 - Not deployed. No wrangler command was run.

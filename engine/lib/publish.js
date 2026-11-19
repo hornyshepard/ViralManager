@@ -286,8 +286,11 @@ export async function refresh(publicationId) {
   const ids = Array.isArray(st.publicaly_available_post_id) && st.publicaly_available_post_id.length // TikTok's spelling
     ? JSON.stringify(st.publicaly_available_post_id.map(String)) : row.tiktok_post_ids;
   setRow(row.id, { status: mapStatus(st.status), tiktok_status: st.status ?? null, fail_reason: st.fail_reason ?? null, tiktok_post_ids: ids });
-  run('UPDATE productions SET publish_status = ?, publish_error = ? WHERE id = ? AND brand_id = ? AND publish_id = ?',
-    st.status ?? null, st.fail_reason ?? null, row.production_id, B(), row.publish_id);
+  // A send TikTok failed frees the piece: its publish_id goes (the publications row keeps it as history), so liveFor
+  // and the "in the drafts" checks no longer see a draft that does not exist, and the post can be sent again.
+  const failed = mapStatus(st.status) === 'failed';
+  run(`UPDATE productions SET publish_status = ?, publish_error = ?, publish_id = CASE WHEN ? THEN NULL ELSE publish_id END
+       WHERE id = ? AND brand_id = ? AND publish_id = ?`, st.status ?? null, st.fail_reason ?? null, failed ? 1 : 0, row.production_id, B(), row.publish_id);
   return publicationById(row.id);
 }
 
