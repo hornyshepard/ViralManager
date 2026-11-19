@@ -244,7 +244,7 @@ export function gateTabs() {
 // Tabs: the pages of one space (rebrand stage 3, 2 Nov 2026), the same rows as its preview in the menu. Quiet, one row,
 // scrolls on a phone. The old names stay as aliases, so a page keeps asking for "its" tabs.
 // Lens: what our audience already sees. The Ads library joined it (decided 28 Oct).
-export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts'], ['/library', 'Ads library']];
+export const RADAR_TABS = [['/radar', 'Saves'], ['/radar/trends', 'Trends'], ['/radar/patterns', 'Patterns'], ['/radar/tensions', 'Feelings'], ['/radar/brands', 'Accounts'], ['/library', 'Ads library']];
 export const LENS_TABS = RADAR_TABS;
 // Studio: what we are making, from the idea to the piece ready to post.
 export const UNIT_TABS = [['/ideas', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/to-post', 'To post']];

@@ -8,7 +8,7 @@ export const PAGES = {
     '/swap-tmp/:name', '/go/:code', '/auth/tiktok/start', '/auth/tiktok/callback',
     '/connections/tiktok-ads/start', '/connections/tiktok-ads/callback', '/connections/tiktok-business/start', '/connections/tiktok-business/callback', '/onboarding/account', '/onboarding/brand', '/onboarding/tour.json', '/onboarding/tour'],
   core: ['/core', '/brand', '/brand/book', '/brand/end-clip', '/brand/method/:id', '/method', '/method/:kind/:id', '/characters', '/characters/:id'],
-  lens: ['/lens', '/radar', '/radar/:id', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
+  lens: ['/lens', '/radar', '/radar/:id', '/radar/trends', '/radar/patterns', '/radar/tensions', '/radar/brands', '/radar/brands/:platform/:handle',
     '/radar/brands/compare/:id', '/library', '/radar/download'],
   studio: ['/studio', '/units', '/ideas', '/ideas/:id', '/units/:id', '/batches', '/batches/:id', '/batches/calendar', '/batches/status',
     '/productions', '/productions/:id', '/footage', '/characters/put', '/characters/swaps/:id', '/concepts/:id', '/to-post', '/posting', '/studio/hooks'], // /posting: the old address of /to-post
@@ -46,7 +46,7 @@ export const TYPES = {
   '/core': 'A', '/brand': 'H', '/brand/book': 'H', '/brand/method/:id': 'H', '/method': 'H', '/method/:kind/:id': 'H',
   '/characters': 'B', '/characters/:id': 'E',
   // Lens
-  '/lens': 'A', '/radar': 'C', '/radar/:id': 'E', '/radar/patterns': 'C', '/radar/tensions': 'C', '/radar/brands': 'C',
+  '/lens': 'A', '/radar': 'C', '/radar/:id': 'E', '/radar/trends': 'C', '/radar/patterns': 'C', '/radar/tensions': 'C', '/radar/brands': 'C',
   '/radar/brands/:platform/:handle': 'E', '/radar/brands/compare/:id': 'E', '/library': 'C', '/radar/download': 'F',
   // Studio
   '/studio': 'A', '/units': 'C', '/ideas': 'C', '/ideas/:id': 'E', '/units/:id': 'E', '/batches': 'D', '/batches/:id': 'E',
