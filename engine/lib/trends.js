@@ -7,6 +7,7 @@ import { B } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 // spend.js imports this file for the tables: the cycle is safe because neither module calls the other at load time.
 import { guard, SpendCapError } from './spend.js';
+import * as ledger from './ledger.js';
 
 export const TREND_TOOL = 'tikhub.tiktok.search.videos';
 export const TREND_PER_TERM = 20;
@@ -164,9 +165,14 @@ export async function scan(trigger = 'daily', fetcher = fetch, now = new Date())
     }
     out.terms++;
     const idempotencyKey = `trend:${brandId}:${utcDay}:${trigger}${runKey}:${encodeURIComponent(term)}`;
-    const row = (ok, videos, costUsd, callId, error) => run(
-      `INSERT INTO trend_scans (brand_id, term, trigger, tool, call_id, videos, cost_usd, ok, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      brandId, term, trigger, TREND_TOOL, callId, videos, costUsd, ok, error, at);
+    // Each scan row is also a ledger cost event, keyed to the row so it is written once.
+    const row = (ok, videos, costUsd, callId, error) => {
+      const id = Number(run(
+        `INSERT INTO trend_scans (brand_id, term, trigger, tool, call_id, videos, cost_usd, ok, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        brandId, term, trigger, TREND_TOOL, callId, videos, costUsd, ok, error, at).lastInsertRowid);
+      ledger.record({ vetto: true }, { kind: 'cost', action: 'trend_scan', subject: { type: 'trend_scan', id }, dedupeKey: `trend_scans:${id}`,
+        payload: { task: 'trend_scan', usd: costUsd, term, tool: TREND_TOOL, videos, ok: Boolean(ok) } });
+    };
     let r;
     try {
       r = await searchTrend({ token, term, region, idempotencyKey }, fetcher);
