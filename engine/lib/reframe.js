@@ -9,13 +9,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { UPLOAD_DIR } from './config.js';
+import { brandFile, brandFileForRead } from './brand-files.js';
 import { run, json } from './db.js';
 import { B } from './brand-context.js';
 import { html } from './html.js';
 import { bin } from './videopack.js';
 import * as production from './production.js';
 import * as qa from './qa.js';
+// A brand upload (lib/brand-files.js): upFile to read (brand 1 falls back to the old folder during the one-week window), newFile to write.
+const upFile = name => brandFileForRead('uploads', path.basename(String(name)));
+const newFile = name => brandFile('uploads', name);
 
 export const FORMATS = { '4:5': [1080, 1350], '1:1': [1080, 1080] };
 export const MODES = { blur: 'Whole video on a blurred fill', crop: 'Centre crop' };
@@ -61,7 +64,7 @@ export async function make(id, { mode = 'blur' } = {}) {
     for (const [ratio, size] of Object.entries(FORMATS)) {
       const tag = ratio.replace(':', 'x');
       const name = `prod-${p.id}-${tag}-${crypto.randomBytes(6).toString('hex')}.mp4`;
-      await encode(path.join(UPLOAD_DIR, path.basename(src.file)), path.join(UPLOAD_DIR, name), size, mode);
+      await encode(upFile(src.file), newFile(name), size, mode);
       made.push({ kind: 'video', file: name, label: `Video ${ratio}${src.song ? ' with song' : ''}${mode === 'crop' ? ', centre crop' : ''}`, mime: 'video/mp4',
         ratio, reframe: mode, from: src.file, suffix: `${src.song ? 'with-song-' : ''}${tag}${mode === 'crop' ? '-crop' : ''}` });
     }
@@ -71,7 +74,7 @@ export async function make(id, { mode = 'blur' } = {}) {
     record.videos ||= {};
     for (const o of made) {
       try {
-        const result = await qa.check(path.join(UPLOAD_DIR, o.file), { ...production.expectFor(now, src), size: FORMATS[o.ratio] });
+        const result = await qa.check(newFile(o.file), { ...production.expectFor(now, src), size: FORMATS[o.ratio] });
         record.videos[o.file] = { label: o.label, ...result };
       } catch (e) { log(p.id, 'checks', e.message); record.error = `The checks could not run: ${e.message}`; }
     }
@@ -79,10 +82,10 @@ export async function make(id, { mode = 'blur' } = {}) {
     for (const o of old) delete record.videos[o.file];
     const outputs = [...json(now.outputs, []).filter(o => !old.some(x => x.file === o.file)), ...made];
     run('UPDATE productions SET outputs = ?, qa = ? WHERE id = ? AND brand_id = ?', JSON.stringify(outputs), JSON.stringify(record), p.id, B());
-    for (const o of old) fs.rmSync(path.join(UPLOAD_DIR, path.basename(o.file)), { force: true });
+    for (const o of old) fs.rmSync(newFile(path.basename(o.file)), { force: true });
     return made;
   } catch (e) {
-    for (const o of made) fs.rmSync(path.join(UPLOAD_DIR, o.file), { force: true });
+    for (const o of made) fs.rmSync(newFile(o.file), { force: true });
     throw e;
   } finally { making.delete(p.id); }
 }
