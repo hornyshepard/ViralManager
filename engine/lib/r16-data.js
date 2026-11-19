@@ -9,6 +9,8 @@ import { goalOf } from './downloads.js';
 import { week } from './measure.js';
 import * as links from './links.js';
 import { hubCard } from './tiktok-dashboard.js';
+import { todayIn } from './market.js';
+import { brandingOf } from './prompts/shared.js';
 
 const safe = (f, d) => { try { return f(); } catch { return d; } };
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -25,6 +27,16 @@ function lastSeen(userId, now) {
   const v = safe(() => JSON.parse(one('SELECT value FROM settings WHERE key = ?', key)?.value || 'null'), null) || {};
   if (v.day !== t) safe(() => run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, JSON.stringify({ day: t, prev: v.day || null })));
   return (v.day !== t ? v.day : v.prev) || t;
+}
+
+// The native share: of the pieces made in the last `days` days (the brand's time zone), the share whose branding is not
+// the brand look (lib/prompts/shared.js BRANDING; a piece with none stored has the default), against the kit's
+// content.native_share. With no piece, `actual` is null: "No pieces yet", not 0%.
+export function nativeShare(ctx = brandCtx(), days = 30, now = new Date()) {
+  const from = todayIn(ctx.market?.timezone, new Date(now.getTime() - days * 86400000));
+  const rows = all('SELECT branding FROM productions WHERE brand_id = ? AND date(created_at) >= ?', ctx.core.id, from);
+  const native = rows.filter(r => brandingOf(r.branding) !== 'branded').length;
+  return { target: ctx.content.native_share, actual: rows.length ? Math.round((native / rows.length) * 1000) / 1000 : null, pieces: rows.length };
 }
 
 export function liveData({ user = null, brandId = null, now = new Date() } = {}) {
@@ -115,6 +127,7 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
     paid: { on: paidOn, ads: [] },
     // the Hub's TikTok card (lib/tiktok-dashboard.js hubCard): the signed-in person's brand only; no brand, no card
     tiktok: brandId ? safe(() => hubCard(brandId, now instanceof Date ? now.getTime() : now), null) : null,
+    nativeShare: safe(() => nativeShare(kit, 30, now instanceof Date ? now : new Date(now)), null),
     tonight, downloadDays, links: tracked, measure: safe(() => week({ now }), { rows: [], red: 0, first: null }),
     tables: T,
   };
