@@ -178,9 +178,9 @@
       // Characters (the app's Core → Characters): the brand's characters, with the accounts named after their looks
       characters: { title: 'Characters', sub: () => `${num(D.tables.character_swaps)} character swaps made in the engine`, w: 12, h: 5,
         render: () => { if (!CAST.length) return '';
-          return `<div class="core-chars">${CAST.map((c) => { const key = (c.tag || '').split(/\s+/)[0], a = key ? D.accounts.find((x) => x.name.toLowerCase().includes(key.toLowerCase())) : null, b = a ? D.batches.filter((x) => x.account === a.id).length : 0;
+          return `<div class="core-chars">${CAST.map((c) => { const key = (c.tag || '').split(/\s+/)[0], re = key ? new RegExp(`\\b${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i') : null, a = re ? D.accounts.find((x) => re.test(x.name)) : null, b = a ? D.batches.filter((x) => x.account === a.id).length : 0;
             return `<div class="core-char">${c.image ? `<img src="/static/r16/img/${esc(c.image)}" alt="${esc(c.name)}${c.look ? ', ' + esc(c.look) : ''}">` : ''}<div>${c.look ? `<small>${esc(c.look)}</small>` : ''}<h4>${esc(c.name)}</h4>
-              <ul><li><b>Account</b><span>${a ? esc(a.name) + ' on TikTok' : 'none yet'}</span></li><li><b>Target</b><span>${a ? `${num(a.daily_target)} a day` : '—'}</span></li><li><b>Batches</b><span>${num(b)} on the board</span></li></ul></div></div></div>`; }).join('')}</div>`; } },
+              <ul><li><b>Account</b><span>${a ? esc(a.name) + ' on TikTok' : 'none yet'}</span></li><li><b>Target</b><span>${a ? `${num(a.daily_target)} a day` : '—'}</span></li><li><b>Batches</b><span>${num(b)} on the board</span></li></ul></div></div>`; }).join('')}</div>`; } },
     },
   });
 })();
