@@ -1,7 +1,11 @@
 // Trend radar core: search TikTok through treg, parse, score outperformance, and the three per-brand tables.
 // Pure parts are tested in test/trends.test.js. The token comes from the caller (env TREG_TOKEN) and goes only in a
 // request header: it is never logged or stored. Every function that calls out takes a fetcher so tests never use the network.
-import { db } from './db.js';
+import { db, one, all, run, tx } from './db.js';
+import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
+// spend.js imports this file for the tables: the cycle is safe because neither module calls the other at load time.
+import { guard, SpendCapError } from './spend.js';
 
 export const TREND_TOOL = 'tikhub.tiktok.search.videos';
 export const TREND_PER_TERM = 20;
@@ -110,3 +114,120 @@ export function ensureTables(d) {
   d.exec('CREATE INDEX IF NOT EXISTS trend_scans_created ON trend_scans (brand_id, created_at)');
 }
 ensureTables(db);
+
+// ---------------------------------------------------------------- the scan, per brand
+const DAY = 86400;
+const nowSecs = () => Math.floor(Date.now() / 1000);
+
+// What a failed call leaves in trend_scans.error: short, and never the token or a whole upstream body.
+function errorText(e, token) {
+  const msg = String(e?.message ?? e).split(token).join('[token]').slice(0, 200);
+  return e instanceof TregError ? `TregError ${e.status}: ${msg}` : msg;
+}
+
+function keepVideos(brandId, term, videos, at) {
+  tx(() => {
+    for (const v of videos) {
+      run(`INSERT INTO trend_videos (brand_id, id, author, followers, "desc", hashtags, music, duration, created_at, share_url, region, first_term, first_seen)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (brand_id, id) DO UPDATE SET followers = COALESCE(excluded.followers, followers)`,
+      brandId, v.id, v.author, v.followers, v.desc, JSON.stringify(v.hashtags), v.music, v.duration, v.created_at, v.share_url, v.region, term, at);
+      run(`INSERT INTO trend_snapshots (brand_id, video_id, plays, likes, comments, shares, saves, followers, taken_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        brandId, v.id, v.plays, v.likes, v.comments, v.shares, v.saves, v.followers, at);
+    }
+  });
+}
+
+// The current brand's watch terms, one treg search each. The cap is asked before every term; a call that fails still
+// records what it cost. stopped: 'cap' (a term was not run), 'no_token', 'no_terms', or null. `now` is the clock of the
+// caller (the scheduler passes its own), used for the day in the Idempotency-Key and for the stored times.
+export async function scan(trigger = 'daily', fetcher = fetch, now = new Date()) {
+  const out = { terms: 0, videos: 0, costUsd: 0, stopped: null, errors: [] };
+  const token = process.env.TREG_TOKEN;
+  if (!token) return { ...out, stopped: 'no_token' };
+  const ctx = brandCtx();
+  const terms = cleanTerms(ctx.content?.watch_terms);
+  if (!terms.length) return { ...out, stopped: 'no_terms' };
+  const brandId = B();
+  const region = ctx.market?.country || undefined;
+  const at = Math.floor(now.getTime() / 1000);
+  const utcDay = now.toISOString().slice(0, 10);
+  for (const term of terms) {
+    try { guard('trend'); } catch (e) {
+      if (e instanceof SpendCapError) { out.stopped = 'cap'; break; }
+      throw e;
+    }
+    out.terms++;
+    const idempotencyKey = `trend:${brandId}:${utcDay}:${trigger}:${encodeURIComponent(term)}`;
+    const row = (ok, videos, costUsd, callId, error) => run(
+      `INSERT INTO trend_scans (brand_id, term, trigger, tool, call_id, videos, cost_usd, ok, error, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      brandId, term, trigger, TREND_TOOL, callId, videos, costUsd, ok, error, at);
+    try {
+      const r = await searchTrend({ token, term, region, idempotencyKey }, fetcher);
+      keepVideos(brandId, term, r.videos, at);
+      row(1, r.videos.length, r.costUsd, r.callId, null);
+      out.videos += r.videos.length;
+      out.costUsd += r.costUsd;
+    } catch (e) {
+      const cost = Number(e?.costUsd) || 0;
+      const text = errorText(e, token);
+      row(0, 0, cost, e?.callId ?? null, text);
+      out.costUsd += cost;
+      out.errors.push(`${term}: ${text}`);
+    }
+  }
+  return out;
+}
+
+const hasSourceColumn = () => all('PRAGMA table_info(radar_items)').some(c => c.name === 'source');
+
+// A video id inside a url as /video/<id>, not as the start of a longer number.
+const urlHas = (url, id) => {
+  const i = String(url ?? '').indexOf(`/video/${id}`);
+  return i >= 0 && !/\d/.test(String(url)[i + 7 + id.length] ?? '');
+};
+
+// The brand's videos first seen in the last 30 days, each with its latest snapshot, best outperformance first.
+// saved: the brand has a radar item from it (source 'trend:<id>' once radar_items has that column, or its url).
+export function radar({ nowSec = nowSecs(), limit = 100 } = {}) {
+  const rows = all(`SELECT v.id, v.author, s.followers AS followers, v."desc" AS "desc", v.hashtags, v.music, v.duration, v.created_at, v.share_url, v.region,
+      v.first_term AS term, v.first_seen, s.plays, s.likes, s.comments, s.shares, s.saves, s.taken_at
+    FROM trend_videos v JOIN trend_snapshots s ON s.brand_id = v.brand_id AND s.video_id = v.id AND s.rowid =
+      (SELECT x.rowid FROM trend_snapshots x WHERE x.brand_id = v.brand_id AND x.video_id = v.id ORDER BY x.taken_at DESC, x.rowid DESC LIMIT 1)
+    WHERE v.brand_id = ? AND v.first_seen >= ?`, B(), nowSec - 30 * DAY);
+  const items = all(`SELECT url, ${hasSourceColumn() ? 'source' : 'NULL AS source'} FROM radar_items WHERE brand_id = ?`, B());
+  const sources = new Set(items.map(i => i.source).filter(Boolean));
+  return rows
+    .map(r => ({
+      ...r,
+      hashtags: (() => { try { return JSON.parse(r.hashtags) ?? []; } catch { return []; } })(),
+      score: outperformance(r, nowSec),
+      saved: sources.has(`trend:${r.id}`) || items.some(i => urlHas(i.url, r.id)),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit);
+}
+
+// Latest-snapshot outperformance for each of these TikTok ids the brand has (ids it has not seen are left out).
+export function scoresFor(tiktokIds, nowSec = nowSecs()) {
+  const out = new Map();
+  const ids = [...new Set((tiktokIds ?? []).map(String))];
+  for (let i = 0; i < ids.length; i += 400) {
+    const part = ids.slice(i, i + 400);
+    const rows = all(`SELECT v.id, v.created_at, s.plays, s.followers
+      FROM trend_videos v JOIN trend_snapshots s ON s.brand_id = v.brand_id AND s.video_id = v.id AND s.rowid =
+        (SELECT x.rowid FROM trend_snapshots x WHERE x.brand_id = v.brand_id AND x.video_id = v.id ORDER BY x.taken_at DESC, x.rowid DESC LIMIT 1)
+      WHERE v.brand_id = ? AND v.id IN (${part.map(() => '?').join(',')})`, B(), ...part);
+    for (const r of rows) out.set(r.id, outperformance(r, nowSec));
+  }
+  return out;
+}
+
+// The brand's latest scan day, summed: when it last ran, what it cost, how many videos it found. null before any scan.
+export function lastScan() {
+  const last = one('SELECT MAX(created_at) AS at FROM trend_scans WHERE brand_id = ?', B())?.at;
+  if (last === null || last === undefined) return null;
+  const t = one(`SELECT COALESCE(SUM(cost_usd), 0) AS cost, COALESCE(SUM(videos), 0) AS videos FROM trend_scans
+    WHERE brand_id = ? AND strftime('%Y-%m-%d', created_at, 'unixepoch') = strftime('%Y-%m-%d', ?, 'unixepoch')`, B(), last);
+  return { created_at: last, costUsd: t.cost, videos: t.videos };
+}

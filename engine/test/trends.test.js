@@ -1,6 +1,8 @@
+import './as-feedme.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseSearch, outperformance, cleanTerms, searchTrend, TregError, TREND_TOOL, enabled } from '../lib/trends.js';
+import * as trends from '../lib/trends.js';
 
 const item = (id, extra = {}) => ({
   aweme_info: {
@@ -81,4 +83,149 @@ test('enabled follows TREG_TOKEN', () => {
   delete process.env.TREG_TOKEN;
   assert.equal(enabled(), false);
   if (was !== undefined) process.env.TREG_TOKEN = was;
+});
+
+// ---------------------------------------------------------------- scan, radar, scheduler
+const { db, one, all, run } = await import('../lib/db.js');
+const { migrateBrands } = await import('../lib/brand-migrate.js');
+const { DATA_DIR } = await import('../lib/config.js');
+const { saveKitGroup, brandCtx } = await import('../lib/brand-kit-store.js');
+const { setLimits } = await import('../lib/spend.js');
+const { withBrand } = await import('../lib/brand-context.js');
+const sch = await import('../lib/scheduler.js');
+migrateBrands(db, { backupDir: DATA_DIR + '/backups' });
+const BRAND2 = Number(run(`INSERT INTO brands (slug, name, timezone) VALUES ('trend-two', 'Trend two', 'UTC')`).lastInsertRowid);
+
+const setTerms = terms => saveKitGroup(1, 'content', { ...brandCtx().content, watch_terms: terms });
+const reset = () => {
+  for (const t of ['trend_scans', 'trend_snapshots', 'trend_videos']) run(`DELETE FROM ${t} WHERE brand_id IN (1, ?)`, BRAND2);
+  run(`DELETE FROM radar_items WHERE brand_id = 1`);
+  run(`DELETE FROM brand_settings WHERE brand_id = 1 AND key = 'last_trend_scan_day'`);
+  setLimits(1, { subcaps: { trend: 25 } });
+  process.env.TREG_TOKEN = 'tok-secret';
+};
+const stat = (plays, followers, id) => item(id, { author: { unique_id: `m${id}`, follower_count: followers }, statistics: { play_count: plays } });
+// A fetcher that answers each term from a table of { items, cost, status } and counts its calls.
+const fakeFetch = (byTerm, cost = '4000') => {
+  const calls = [];
+  const f = async url => {
+    const term = new URL(url).searchParams.get('keyword');
+    calls.push(term);
+    const a = byTerm[term] ?? { items: [] };
+    return res(a.status ?? 200, a.status && a.status !== 200 ? { error: 'boom' } : { data: { search_item_list: a.items } }, { 'X-Treg-Cost-Micro': String(a.cost ?? cost), 'X-Treg-Call-Id': `c-${calls.length}` });
+  };
+  f.calls = calls;
+  return f;
+};
+const scans = () => all('SELECT * FROM trend_scans WHERE brand_id = 1 ORDER BY id');
+
+test('scan stores videos, snapshots and one scan row per term', async () => {
+  reset(); setTerms(['desk setup', 'cable tidy']);
+  const f = fakeFetch({ 'desk setup': { items: [item('1'), item('2')] }, 'cable tidy': { items: [item('2'), item('3')] } });
+  const r = await trends.scan('manual', f);
+  assert.equal(r.stopped, null);
+  assert.equal(r.terms, 2);
+  assert.equal(scans().length, 2);
+  assert.equal(one('SELECT COUNT(*) n FROM trend_videos WHERE brand_id = 1').n, 3);
+  assert.equal(one('SELECT COUNT(*) n FROM trend_snapshots WHERE brand_id = 1').n, 4);
+  assert.equal(one(`SELECT first_term t FROM trend_videos WHERE brand_id = 1 AND id = '2'`).t, 'desk setup');
+  assert.ok(scans().every(x => x.ok === 1 && x.trigger === 'manual' && x.tool === TREND_TOOL));
+});
+
+test('same video from two terms is one row', async () => {
+  reset(); setTerms(['desk setup', 'cable tidy']);
+  const id = '7300000000000000001';
+  await trends.scan('manual', fakeFetch({ 'desk setup': { items: [item(id)] }, 'cable tidy': { items: [item(id)] } }));
+  assert.equal(one('SELECT COUNT(*) n FROM trend_videos WHERE brand_id = 1').n, 1);
+  assert.equal(one('SELECT COUNT(*) n FROM trend_snapshots WHERE brand_id = 1').n, 2);
+  assert.equal(trends.radar().length, 1);
+});
+
+test('scan sends brand region and a per-brand per-day key, with the term encoded', async () => {
+  reset(); setTerms(['café desk']);
+  const seen = [];
+  const f = async (url, opts) => { seen.push({ url, key: opts.headers['Idempotency-Key'] }); return res(200, {}); };
+  await trends.scan('daily', f, new Date('2026-11-19T10:00:00Z'));
+  assert.equal(seen[0].key, `trend:1:2026-11-19:daily:${encodeURIComponent('café desk')}`);
+  assert.ok(seen[0].url.includes(`region=${brandCtx().market.country}`));
+});
+
+test('scan stops at the trend cap mid-run and keeps paid rows', async () => {
+  reset(); setTerms(['desk setup', 'cable tidy']);
+  setLimits(1, { subcaps: { trend: 0.004 } });
+  const f = fakeFetch({ 'desk setup': { items: [item('1')] }, 'cable tidy': { items: [item('2')] } });
+  const r = await trends.scan('manual', f);
+  assert.equal(r.stopped, 'cap');
+  assert.equal(scans().length, 1);
+  assert.equal(f.calls.length, 1);
+  assert.equal(one(`SELECT COUNT(*) n FROM trend_videos WHERE brand_id = 1 AND id = '1'`).n, 1);
+});
+
+test('failed call still records its cost', async () => {
+  reset(); setTerms(['desk setup', 'cable tidy']);
+  const f = fakeFetch({ 'desk setup': { items: [item('1')] }, 'cable tidy': { status: 500, cost: 1000 } });
+  const r = await trends.scan('manual', f);
+  assert.equal(r.errors.length, 1);
+  const bad = scans()[1];
+  assert.equal(bad.ok, 0);
+  assert.equal(bad.cost_usd, 0.001);
+  assert.ok(bad.error.startsWith('TregError 500'));
+  assert.ok(!bad.error.includes('tok-secret'));
+});
+
+test('scan needs a token and terms', async () => {
+  reset(); setTerms(['desk setup']);
+  const f = fakeFetch({});
+  delete process.env.TREG_TOKEN;
+  assert.equal((await trends.scan('manual', f)).stopped, 'no_token');
+  assert.equal(f.calls.length, 0);
+  process.env.TREG_TOKEN = 'tok-secret';
+  setTerms([]);
+  assert.equal((await trends.scan('manual', f)).stopped, 'no_terms');
+  assert.equal(f.calls.length, 0);
+});
+
+test('radar ranks by outperformance and marks saved', async () => {
+  reset(); setTerms(['desk setup']);
+  const nowSec = 1700000000;
+  await trends.scan('manual', fakeFetch({ 'desk setup': { items: [stat(1000, 1000, 'a'), stat(50000, 1000, 'b'), stat(9000, 100000, 'c')] } }));
+  const rows = trends.radar({ nowSec });
+  assert.deepEqual(rows.map(r => r.id), ['b', 'a', 'c']);
+  assert.equal(rows[0].score, 50);
+  assert.equal(rows[0].term, 'desk setup');
+  assert.ok(rows.every(r => r.saved === false));
+  assert.equal(trends.radar({ nowSec, limit: 2 }).length, 2);
+  assert.equal(trends.scoresFor(['b', 'zzz'], nowSec).get('b'), 50);
+  assert.equal(trends.scoresFor(['zzz'], nowSec).size, 0);
+  // Task 5 adds radar_items.source; the same helper keeps that migration idempotent
+  const { addColumn } = await import('../lib/db.js');
+  addColumn('radar_items', 'source', 'TEXT');
+  run(`INSERT INTO radar_items (brand_id, url, source) VALUES (1, 'https://example.test/x', 'trend:b')`);
+  run(`INSERT INTO radar_items (brand_id, url) VALUES (1, 'https://example.test/@m/video/a')`);
+  const after = Object.fromEntries(trends.radar({ nowSec }).map(r => [r.id, r.saved]));
+  assert.deepEqual(after, { a: true, b: true, c: false });
+});
+
+test('radar and lastScan are per brand', async () => {
+  reset(); setTerms(['desk setup']);
+  await trends.scan('manual', fakeFetch({ 'desk setup': { items: [item('1')] } }));
+  await withBrand(BRAND2, async () => {
+    assert.deepEqual(trends.radar(), []);
+    assert.equal(trends.lastScan(), null);
+    assert.equal(trends.scoresFor(['1']).size, 0);
+  });
+  assert.equal(trends.radar().length, 1);
+  const l = trends.lastScan();
+  assert.equal(l.costUsd, 0.004);
+  assert.equal(l.videos, 1);
+});
+
+test('daily scan runs once per day', async () => {
+  reset(); setTerms(['desk setup', 'cable tidy']);
+  const f = fakeFetch({});
+  const now = new Date('2026-11-19T10:00:00Z');
+  await sch.tick(now, { trendFetch: f, pullOrganic: async () => ({}), pullReport: async () => ({}) });
+  await sch.tick(new Date(now.getTime() + 3600e3), { trendFetch: f, pullOrganic: async () => ({}), pullReport: async () => ({}) });
+  assert.equal(f.calls.length, 2);
+  assert.equal(one(`SELECT value v FROM brand_settings WHERE brand_id = 1 AND key = 'last_trend_scan_day'`).v, '2026-11-19');
 });
