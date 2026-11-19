@@ -305,8 +305,11 @@ test('the script adds the 4 test accounts by their names: --dry-run changes noth
   const other = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-social-script-'));
   const env = { ...process.env, ENGINE_DATA_DIR: other, ENGINE_HYPIT_DIR: path.join(other, 'hypit') };
   const engine = path.resolve(import.meta.dirname, '..');
-  const runScript = (...a) => execFileSync(process.execPath, ['scripts/add-test-accounts.js', '--brand', 'feedme', ...a], { cwd: engine, env, encoding: 'utf8' });
+  const runScript = (...a) => execFileSync(process.execPath, ['scripts/add-test-accounts.js', '--brand', 'feedme', '--accounts', 'scripts/brand1-accounts.json', ...a], { cwd: engine, env, encoding: 'utf8' });
   try {
+    // The brand's accounts come from a file: without --accounts it stops and says so.
+    assert.throws(() => execFileSync(process.execPath, ['scripts/add-test-accounts.js', '--brand', 'feedme', '--dry-run'], { cwd: engine, env, encoding: 'utf8', stdio: 'pipe' }),
+      e => /--accounts/.test(e.stderr) && e.status === 1);
     // A connected FeedMe account, as on the live database (fake tokens; nothing calls TikTok).
     runScript('--dry-run');
     const sqlite = new (db.constructor)(path.join(other, 'engine.db'));
