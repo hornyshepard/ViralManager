@@ -150,6 +150,18 @@ test('scan sends brand region and a per-brand per-day key, with the term encoded
   assert.ok(seen[0].url.includes(`region=${brandCtx().market.country}`));
 });
 
+test('each manual scan has its own key, so a second Scan now the same day is a new search', async () => {
+  reset(); setTerms(['desk setup']);
+  const keys = [];
+  const f = async (url, opts) => { keys.push(opts.headers['Idempotency-Key']); return res(200, {}); };
+  const day = new Date('2026-11-19T10:00:00Z');
+  await trends.scan('manual', f, day);
+  await trends.scan('manual', f, day);
+  assert.equal(keys.length, 2);
+  assert.notEqual(keys[0], keys[1]);
+  for (const k of keys) assert.match(k, /^trend:1:2026-11-19:manual:[0-9a-f-]{36}:desk%20setup$/);
+});
+
 test('scan stops at the trend cap mid-run and keeps paid rows', async () => {
   reset(); setTerms(['desk setup', 'cable tidy']);
   setLimits(1, { subcaps: { trend: 0.004 } });

@@ -6,7 +6,7 @@ import { all } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
 import { brandCtx, saveKitGroup } from '../lib/brand-kit-store.js';
 import { html, page, pageHead, flash, tabs, RADAR_TABS, notFound } from '../lib/html.js';
-import { requireUser } from '../lib/auth.js';
+import { requireUser, requireAdmin, requireOwnLogin } from '../lib/auth.js';
 import { isRadarUrl } from '../lib/platforms.js';
 import * as shelf from '../lib/radar-archive.js';
 import * as spend from '../lib/spend.js';
@@ -48,7 +48,7 @@ trendsRouter.get('/radar/trends', requireUser, (req, res) => {
   res.send(page(req, 'Trends', html`
     ${flash(req)}
     ${pageHead({ title: 'Trends', lead: 'TikTok videos that beat their account, found by searching your watch terms. Save the ones worth remaking.',
-      actions: on && terms.length ? html`<form method="post" action="/radar/trends/scan"><button class="primary">Scan now</button></form>` : '' })}
+      actions: on && terms.length && req.user.role === 'admin' ? html`<form method="post" action="/radar/trends/scan"><button class="primary">Scan now</button></form>` : '' })}
     ${tabs(RADAR_TABS, req.path)}
     ${on ? '' : html`<p class="muted"><b>Trend search is off: TREG_TOKEN is not set.</b> Set it on the server to search TikTok.</p>`}
     <p class="small muted">${last ? html`Last scan ${new Date(last.created_at * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC · ${count(last.videos, 'video')} · ${usd(last.costUsd)}` : 'No scan yet'}
@@ -84,7 +84,8 @@ trendsRouter.post('/radar/trends/terms', requireUser, (req, res) => {
   back(res, 'ok', terms.length ? `Watching ${count(terms.length, 'term')}.` : 'No watch terms: nothing is searched.');
 });
 
-trendsRouter.post('/radar/trends/scan', requireUser, async (req, res) => {
+// A scan is paid, so only the approver runs it, signed in with their own login (product ruling), like the other paid routes.
+trendsRouter.post('/radar/trends/scan', requireUser, requireAdmin, requireOwnLogin, async (req, res) => {
   const [kind, msg] = scanMessage(await trends.scan('manual'));
   back(res, kind, msg);
 });
