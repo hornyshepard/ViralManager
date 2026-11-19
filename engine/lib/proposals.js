@@ -133,7 +133,7 @@ export function editedIn(id, userId = null) {
 }
 
 // ---------------------------------------------------------------- the audit of 5 Oct 2026
-// Loaded once on the live brand brain (5 Oct 2026). Its button is gone (7 Oct 2026): the audit was FeedMe's, for that
+// Loaded once on the live brand brain (5 Oct 2026). Its button is gone (7 Oct 2026): the audit was brand 1's, for that
 // day, and a fresh database stays empty. loadAudit stays for code that needs it (the tests). A row matches its entry by
 // id and section, or by section; rows that match nothing are skipped.
 export const auditLoaded = () => Boolean(one('SELECT id FROM brand_proposals WHERE brand_id = ? AND source = ? LIMIT 1', B(), AUDIT_SOURCE));

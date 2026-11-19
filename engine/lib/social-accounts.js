@@ -1,4 +1,4 @@
-// The accounts the pieces are posted on (Dumitru and Alina, 8 Oct 2026: the test with 4 TikTok accounts, since 27 Oct
+// The accounts the pieces are posted on (the owner and the editor, 8 Oct 2026: the test with 4 TikTok accounts, since 27 Oct
 // FMPT2, Fred Mey (PS2), Frank May (Real), Hongry Royalty). An account is a name, a platform and an @handle. It can
 // exist with no API connection: then its posts are marked by hand on /to-post and their numbers are typed
 // (lib/posted.js). A TikTok account connected through the API (lib/tiktok.js, lib/tiktok-accounts.js) is linked by
@@ -27,7 +27,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS social_accounts (
   created_by INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP, archived_at TEXT)`);
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS social_accounts_handle ON social_accounts (platform, handle) WHERE handle IS NOT NULL');
 addColumn('productions', 'account_id', 'INTEGER');
-// A name not chosen yet (as Dublura, Meme and Alina were, 8-27 Oct): every page marks it the same way, "provisional",
+// A name not chosen yet (as some were, 8-27 Oct): every page marks it the same way, "provisional",
 // until someone unticks it on the Accounts page.
 addColumn('social_accounts', 'provisional', 'INTEGER');
 // The account each person last picked on Posting (routes/posting.js): the page opens there, "All" is one click away.
@@ -69,7 +69,7 @@ export const isLinked = a => Boolean(apiOf(a));
 
 // "Hongry Royalty" · "Hongry Royalty (@hongryroyalty)".
 export const label = a => (a ? `${a.name}${a.handle ? ` (@${a.handle})` : ''}` : 'no account');
-// "TikTok · posted by hand", "TikTok · API (FeedMe)", "Instagram".
+// "TikTok · posted by hand", "TikTok · API (Brand One)", "Instagram".
 export function howText(a) {
   if (a.platform !== 'tiktok') return PLATFORMS[a.platform] || a.platform;
   const api = apiOf(a);

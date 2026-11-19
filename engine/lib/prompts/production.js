@@ -45,7 +45,7 @@ export const mascotLine = (m, ctx = brandCtx()) => {
 export const mascotCode = (ctx = brandCtx()) => ((shotlist.mascotOf(ctx)?.name || '') ? `mascot (${(shotlist.mascotOf(ctx)?.name || '')})` : 'mascot');
 // `anchor` is { anchor, anchor_words } from the adaptation, the concept or the variant's parent (lib/production.js anchorOf).
 // `branding` is the piece's level (BRANDING): it sets anchorRule, and with "human" the end card may be plain or empty.
-// Our characters (lib/characters.js): one the concept, the source or the anchor names by its full name ("with Fred May",
+// Our characters (lib/characters.js): one the concept, the source or the anchor names by its full name ("with Jane Doe",
 // from the plan chat or a remix), or one of `keep` (ids: a style variant keeps its parent's), is told to Claude as a
 // locked name with no look, and the lock casts it with its approved pictures. A script that names none is asked as before.
 const characterBlock = list => `\nOur characters, the team's own AI characters, approved for this: ${list.map(c => `${c.name} (${c.look === 'ps2' ? 'a PS2-era game character' : 'a realistic person'}${c.who ? `: ${c.who.replace(/[.;]+$/, '')}` : ''})`).join('; ')}. Put ${list.length > 1 ? 'each of them' : list[0].name} in the cast under that exact name, with no look: the look comes from the approved pictures. Name ${list.length > 1 ? 'them' : list[0].name} word for word in the shots that show ${list.length > 1 ? 'them' : 'him'}. ${list.length > 1 ? 'They act' : 'He acts'} as ${list.length > 1 ? 'themselves' : 'himself'}, an AI character, not as a real customer or a reviewer.`;

@@ -28,7 +28,7 @@ export function B() {
 }
 
 // The rest of this synchronous run, and everything it starts, works for this brand. For a hand-run script that works
-// for one brand, and for the tests (test/as-feedme.js); a request or a job uses withBrand.
+// for one brand, and for the tests (test/as-*.js, one per brand); a request or a job uses withBrand.
 export function enterBrand(brand) {
   const id = Number(typeof brand === 'object' && brand ? brand.id : brand);
   if (!Number.isInteger(id) || id <= 0) throw new NoBrand(`Not a brand: ${brand}`);

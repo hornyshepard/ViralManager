@@ -12,7 +12,7 @@
 //   picture keeps the place's own colours.
 // - "Change this picture" is Nano Banana Pro's edit: the current picture goes in as the first reference, with a short
 //   instruction, instead of a new picture. It costs the same.
-// Every picture is paid (production.RATES.image, about $0.14 at 2K): Dumitru approves each one (or one batch) with its
+// Every picture is paid (production.RATES.image, about $0.14 at 2K): the owner approves each one (or one batch) with its
 // cost on the button, it counts toward the monthly cap (lib/spend.js), and it runs in the background, one at a time.
 // The result fills the slot or slide, marked AI for good. Generating again replaces it and pays again.
 import fs from 'node:fs';
@@ -95,7 +95,7 @@ const PEOPLE = 'Any person is an original adult, not a celebrity, ordinary-looki
 const BLANK = 'Any packaging, cup or bag is blank, with no label, no text and no markings.';
 export const NO_TEXT = 'No text anywhere: no words, no letters, no numbers, no logos, no readable labels, no signs, no phone screens, no watermark.';
 const NOT_AD = 'Not studio, not commercial.';
-// How branded the picture looks. The 90/10 starting point (Dumitru, 7 Oct 2026): most pieces look made by a person, so a
+// How branded the picture looks. The 90/10 starting point (the owner, 7 Oct 2026): most pieces look made by a person, so a
 // human or light picture is an everyday phone photo in the colours the place really has, with nothing of the brand in it.
 // The brand's colours come from the brand book only for a branded piece or a campaign ad (claude.wantsBrandLook, as for
 // the shot list's words), as a starting point: a light campaign ad starts from one quiet touch of pink, a branded piece

@@ -1,5 +1,5 @@
 // The hook matrix (Studio → Hooks, 4 Nov 2026): the ad-creative skill (.agents/skills/ad-creative) writes the hooks of
-// FeedMe's next ad as a grid, 3 people × 3 formats, and every hook as three parts that never repeat each other: what you
+// the brand's next ad as a grid, 3 people × 3 formats, and every hook as three parts that never repeat each other: what you
 // see in seconds 0-3, what you hear, what you read. The ADC notes say why a hook works; this says how to write one.
 //   start(brief)  → a matrix that waits (pending) while the job writes it; one Claude call, its cost shown before
 //   make(id)      → the job: the skill, the product marketing context, the audience sheets the team uses (lib/audience.js,

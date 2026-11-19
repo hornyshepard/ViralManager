@@ -1,14 +1,14 @@
 // Produce from a sprint concept (system/CONTENT-BRAIN.md, phase 3).
 // "Make the video" on a concept's page makes a generated production, as a Radar adaptation's shot list does
 // (lib/production.js develop and writeScript): one Claude call, claude.writeScript, with the concept and its sprint as the
-// source, run in the background. BLOB is in it only when someone ticks it; the branding level and the brand end clip are
+// source, run in the background. The mascot is in it only when someone ticks it; the branding level and the brand end clip are
 // the team's choice too. From there the production's own page takes over,
-// unchanged: the estimate, Dumitru's approval and the Hypit build.
+// unchanged: the estimate, the owner's approval and the Hypit build.
 // The concept id stays on the production, so the concept page and Gate 2 find the video.
 //
 // Gate 2 votes on concepts. A concept maps to its productions through concept_id; a Radar adaptation never goes to the
 // panel, so a Radar production has none. The panel sees one file of the latest finished production (shownFile).
-// Gate 2 waits for the video (Dumitru, 5 Oct 2026): a concept whose video is still being made joins a round once it is done.
+// Gate 2 waits for the video (the owner, 5 Oct 2026): a concept whose video is still being made joins a round once it is done.
 //
 // A concept with productions is also a content unit of its own (conceptUnit, /units/c<id>), like a Radar save
 // (lib/ads.js unit): its videos, their variants and the showcase. Ad suggestions stay per Radar save for now.
@@ -124,7 +124,7 @@ export async function writeScript(id) {
   }
 }
 
-// The latest production while its video is still being made: Claude writes the shot list, the draft waits for Dumitru's
+// The latest production while its video is still being made: Claude writes the shot list, the draft waits for the owner's
 // approval, the build runs (or may still finish in Hypit). Null when there is none, or it is finished or failed.
 export function videoInProduction(conceptId) {
   const p = latestFor(conceptId);

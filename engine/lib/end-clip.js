@@ -1,4 +1,4 @@
-// The brand end clip (system/CONTENT-BRAIN.md, section 4): 2 to 4 seconds of the real FeedMe app on a phone, a swipe on a
+// The brand end clip (system/CONTENT-BRAIN.md, section 4): 2 to 4 seconds of the brand's real app on a phone, a swipe on a
 // dish, filmed by the team and uploaded once on the Brand brain page (routes/end-clip.js). A generated video plays it after
 // its shots, under the end card (lib/hypit-source.js generatedSource), when its box is ticked (productions.end_clip_on: by
 // default only for a branded piece), and so does its footage without text, which its variants are rendered on. Branding

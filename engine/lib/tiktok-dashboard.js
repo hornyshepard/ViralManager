@@ -338,7 +338,7 @@ export function paidTiles(rows, win) {
 }
 
 // ---------------------------------------------------------------- target
-// The day of a moment in a time zone (an IANA name such as 'Europe/Amsterdam'); UTC with none or an unknown one.
+// The day of a moment in a time zone (an IANA name such as 'Europe/Berlin'); UTC with none or an unknown one.
 export function localDay(now, timeZone = null) {
   if (timeZone) {
     try { return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms(now))); }

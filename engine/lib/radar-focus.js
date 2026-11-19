@@ -1,4 +1,4 @@
-// Lens's two alive blocks on the saves page (rebrand stage 5; PLAN-ALIVE.md parts 11 and 12, picked by Dumitru 1-2 Nov
+// Lens's two alive blocks on the saves page (rebrand stage 5; PLAN-ALIVE.md parts 11 and 12, picked by the owner 1-2 Nov
 // 2026): the latest saves as a fan, and In focus, one save with why it matters. This file only chooses; routes/radar.js
 // draws the still version and public/fx/lens.js adds the motion.
 // - The fan: the newest saves that have a picture (an ad's picture, or a frame of the video).

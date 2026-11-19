@@ -211,7 +211,7 @@ export async function contentFlow({ now = Date.now() } = {}) {
     list.push({ kind: 'footage', label: `Edit the footage: ${plural(n, 'clip')} from ${sender}`, href: `/footage#send-${sends[0].batch}`, at: at(sends[0].at),
       why: note ? `“${short(note)}”` : 'Make a piece from each, download them, or set them aside.' });
   }
-  // An account with no plan card yet (lib/account-plans.js): Alina writes one per account; its pieces start from it.
+  // An account with no plan card yet (lib/account-plans.js): the editor writes one per account; its pieces start from it.
   const social = await import('./social-accounts.js');
   const cards = await import('./account-plans.js');
   const unplanned = social.list().filter(a => !cards.written(cards.get(a.id)));

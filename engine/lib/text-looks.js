@@ -1,7 +1,7 @@
 // Text looks: how the words on screen are drawn, in the videos (lib/hypit-source.js), the carousels (lib/carousel.js) and
 // the statics (lib/statics.js). This file is the one registry of the looks, their faces and their shortcuts.
 // The starting point (7 Oct 2026): about 90% of the content should feel made by a person, in the text TikTok and
-// Instagram draw themselves, without FeedMe's typefaces and colours. So the words start as TikTok Classic: TikTok Sans,
+// Instagram draw themselves, without the brand's typefaces and colours. So the words start as TikTok Classic: TikTok Sans,
 // white, with a black outline, no shadow and no animation, the end line on a plain white box. The brand look (Lilita One,
 // the pink accent, the cream end card) is the default for the pieces the team marks "Branded" (campaigns and elaborate
 // pieces). These are defaults, not limits: any piece, and any text in it, can take any look.

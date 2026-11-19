@@ -1,6 +1,6 @@
 // The TikTok AI label (system/CONTENT-BRAIN.md section 4). A draft sent to the TikTok inbox (lib/tiktok.js, Content
 // Posting API) cannot carry the label, so a person turns it on in TikTok. Before an AI-made piece goes to the drafts,
-// that person may tick "I will turn on TikTok's AI label for this post". The tick is optional (Dumitru, 5 Oct 2026: the
+// that person may tick "I will turn on TikTok's AI label for this post". The tick is optional (the owner, 5 Oct 2026: the
 // team decides, the machine warns): without it the page shows WARNING and the draft still goes. The engine records
 // whether it was ticked, who sent it and when, and a send without the tick is an override (lib/overrides.js).
 // AI-made is lib/ads.js aiOf: generated footage, a variant of it, a carousel with a slide ticked as AI, or an asset
@@ -49,7 +49,7 @@ export function record(table, id, userId, tick = true) {
 }
 
 const whoAt = row => `${(row.ai_label_by ? one('SELECT name FROM users WHERE id = ?', row.ai_label_by)?.name : null) || 'someone'}, ${localTime(row.ai_label_at)}`;
-// Who ticked it and when, for the pages: "ticked by Alina, 5 Oct, 14:02", or null.
+// Who ticked it and when, for the pages: "ticked by <name>, 5 Oct, 14:02", or null.
 export const ticked = row => (row?.ai_label_at && row.ai_label_tick !== 0 ? `ticked by ${whoAt(row)}` : null);
 // Who sent it without the tick and when, or null.
 export const skipped = row => (row?.ai_label_at && row.ai_label_tick === 0 ? `sent without the tick by ${whoAt(row)}` : null);

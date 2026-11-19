@@ -125,9 +125,9 @@ export const icon = (name, cls = '') => raw(`<svg class="ico${cls ? ` ${cls}` : 
 const PLACES = [['hub', '/', 'Hub', 'Hub'], ['core', '/brand', 'Core', 'Core'], ['lens', '/radar', 'Lens', 'Lens'],
   ['studio', '/ideas', 'Studio', 'Studio'], ['signal', '/to-post/posted', 'Signal', 'Signal'], ['stage', '/campaigns', 'Stage', 'Stage'],
   ['atlas', '/to-post/accounts', 'Atlas', 'Atlas']];
-// The preview of a place's pages (after the Halden nav; back on 15 Oct 2026, Dumitru: "the beautiful menu on hover").
+// The preview of a place's pages (after the Halden nav; back on 15 Oct 2026, the owner: "the beautiful menu on hover").
 // With a mouse, hovering a place shows its pages in one container that morphs from place to place; beside the rows,
-// each row has its own ceramic tile in grey (Dumitru's patterns, engine/scripts/tiles-gray.py), crossfading as the
+// each row has its own ceramic tile in grey (the owner's patterns, engine/scripts/tiles-gray.py), crossfading as the
 // pointer moves, under the live glow (data-glow, public/fx/glow.js). Only a shortcut: a click on a place opens its page,
 // its pages are also its tabs, and under 1024 px (the bottom bar) there is none. Now is one page, so it has no preview.
 // Words from the pages' own leads and tabs.
@@ -184,7 +184,7 @@ function previews(path, v) {
     <div class="d-media" data-glow aria-hidden="true">${rows.map(([href], i) => html`<i class="${i === 0 ? 'is-active' : ''}" data-img="${i}" data-art="${tileOf(href)}"${art(href)}></i>`)}</div></div>`)}</div>`;
 }
 const HAS_PREVIEW = new Set(['core', 'lens', 'studio', 'signal', 'stage', 'atlas']);
-// "+ Create": the ways something new starts. Drop footage is Alina's own clips, straight to editing (#91). "Put a
+// "+ Create": the ways something new starts. Drop footage is the editor's own clips, straight to editing (#91). "Put a
 // character in" is one of our AI characters in a video or a photo (routes/characters.js, 11 Oct 2026): an action, so it
 // lives here and not as a sixth place; the characters themselves are a tab of Brand brain.
 const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Instagram link'],
@@ -193,7 +193,7 @@ const CREATE = [['/radar?add=1', 'link', 'Save a video', 'Paste a TikTok or Inst
   ['/radar/download', 'download', 'Download a video', 'Without the watermark']];
 // Paid ads (routes/paid.js) is an option the team turns on: its line here is the way in, on or off.
 // The sprint tests left this menu in stage 3: Sprints and Learnings are Signal's tabs, Drops Stage's (gates open from a sprint).
-// The account icon (Dumitru, 2 Nov: "in dreapta sus trebuie sa fie o iconita"): Account, Settings, Log out.
+// The account icon (the owner, 2 Nov: "in dreapta sus trebuie sa fie o iconita"): Account, Settings, Log out.
 const ACCOUNT_LINKS = [['/account', 'Your account'], ['/radar/shortcut', 'iOS Shortcut']];
 const SETTINGS_LINKS = (owner, platformAdmin) => [['/connect', 'TikTok'], ['/paid', 'Paid ads'], ['/help', 'Glossary'],
   ...(owner ? [['/settings/members', 'Members'], ['/design', 'Design system']] : []), ...(platformAdmin ? [['/admin/users', 'Users'], ['/admin/doctor', 'This machine']] : [])];
@@ -265,7 +265,7 @@ export const LENS_TABS = RADAR_TABS;
 export const UNIT_TABS = [['/ideas', 'Ideas'], ['/batches', 'Batches'], ['/productions', 'Productions'], ['/to-post', 'To post']];
 export const STUDIO_TABS = [...UNIT_TABS, ['/studio/hooks', 'Hooks']];
 export const unitTabs = () => UNIT_TABS;
-// Core: who we are. The brain itself and our characters (Fred May, Frank Mey).
+// Core: who we are. The brain itself and our characters.
 export const BRAND_TABS = [['/brand', 'Brain'], ['/characters', 'Characters']];
 // Signal: did it work. Paid ads joins it only while the team has it on (lib/paid.js).
 // The sprint tests left the tabs on 2 Nov 2026 (Q12): their pages still work, behind one door on Posted (LEARN_TABS).
@@ -605,7 +605,7 @@ export const undoToast = ({ text, action, fields = {}, seconds = 6 }) => html`<d
   <form method="post" action="${action}">${Object.entries(fields).map(([k, v]) => html`<input type="hidden" name="${k}" value="${v}">`)}<button class="quiet">Undo</button></form></div>`;
 
 // ---------------------------------------------------------------- our characters (lib/characters.js), as the pages show them
-// Fred May and Frank Mey sound alike, so a name never stands alone: it comes with the face and the look (PS2 / Real).
+// Two characters' names can sound alike, so a name never stands alone: it comes with the face and the look (PS2 / Real).
 // face(): the face in a circle, from /characters/<id>/face (a small copy of the approved face picture). size: 20, 24,
 // 28, 40 (default), 56. alt: '' when the name is next to it, which it should always be.
 export const lookShort = look => (look === 'ps2' ? 'PS2' : 'Real');
@@ -661,7 +661,7 @@ export const notFound = req => page(req, 'Not found', html`<div class="empty"><p
   <p>The link may be old, or the item was deleted.</p><a class="button" href="${req.user ? '/' : '/login'}">${req.user ? 'Back to Home' : 'Log in'}</a></div>`, { bare: !req.user, type: 'L' });
 
 // 403, 404, 413 and 500 in the app's own frame, in plain words, with a way back. The server's own sentence is kept when
-// it says something ("Only Dumitru (brand) can do this."); its technical part goes under Details.
+// it says something ("Only the owner (brand) can do this."); its technical part goes under Details.
 const ERRORS = {
   403: ['Not for this account', 'This account cannot open this page or do this.'],
   404: ['Not found', 'This page does not exist. The link may be old, or the item was deleted.'],
@@ -694,7 +694,7 @@ export function appErrors(req, res, next) {
   next();
 }
 
-// A confirmation leaves by itself after about 4 s, numbers or not ("#18 is for Alina.", "Saved: 14 Oct, 23 downloads.").
+// A confirmation leaves by itself after about 4 s, numbers or not ("#18 is for <name>.", "Saved: 14 Oct, 23 downloads.").
 // It stays until it is closed only when it asks for something next ("Check the rules…", "Next: generate…", "Link the
 // post below.") or is too long to read in 4 s (more than 12 words). Errors always stay, in the page.
 const ASKS = /(?:^|[.!?:]\s+)(?:Check|Lock|Link|Send|Refresh|Open|Pick|Tap|Paste|Set|Add|Choose|Copy|Write|Try|Approve|Tick)\b|\bNext:/;

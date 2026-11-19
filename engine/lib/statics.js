@@ -7,7 +7,7 @@
 // (lib/carousel.js), at 1080×1920, 1080×1350 and 1080×1080, words inside each frame's safe zone. Free.
 // A text look picked for the static (POST /productions/:id/look, lib/text-looks.js) draws the headline, the big number and
 // the line under it in that look, such as TikTok Classic over the photo; without one, the layouts keep the brand book's.
-// The team decides and always has a veto (Dumitru, 5 Oct 2026): the content checks warn, they never forbid. Another
+// The team decides and always has a veto (the owner, 5 Oct 2026): the content checks warn, they never forbid. Another
 // amount than the voucher, "up to", words that read as a review, a comment reply not ticked as real or over an AI photo,
 // a still from another creator's video, and an AI picture without the "no AI customer" tick are cautions: the page shows them above the button, which becomes
 // "Draw anyway", and drawing past them is recorded (lib/overrides.js). What stays hard: the mascot comes in only when a person
@@ -425,7 +425,7 @@ const pic = (d, slot) => (d.pictures[slot] ? url(upFile(d.pictures[slot].file)) 
 const text = s => emojiHtml(s);
 
 // The parts every layout shares: the name, the face, the mascot and the button, and the voucher's meaning. The name, the face
-// and the mascot are each a person's tick, never required (Dumitru, 5 Oct 2026): "Feed Me" typeset is ticked by default, as
+// and the mascot are each a person's tick, never required (the owner, 5 Oct 2026): the brand's name typeset is ticked by default, as
 // before; the face (the brand book's logo, lib/brandbook.js) and the mascot are not. The face shows as it is on a light ground
 // (`ink`: the words are ink), and as the app icon, on a cream tile, over a photo or on ink, where its ink would not show.
 // It is the original vector, never redrawn.
