@@ -9,6 +9,7 @@ import { GOALS, goalKind } from './next.js';
 import { week } from './measure.js';
 import * as links from './links.js';
 import { hubCard } from './tiktok-dashboard.js';
+import * as dailySet from './daily-set.js';
 
 const safe = (f, d) => { try { return f(); } catch { return d; } };
 const day = v => (v ? String(v).slice(0, 10) : null);
@@ -115,6 +116,8 @@ export function liveData({ user = null, brandId = null, now = new Date() } = {})
     paid: { on: paidOn, ads: [] },
     // the Hub's TikTok card (lib/tiktok-dashboard.js hubCard): the signed-in person's brand only; no brand, no card
     tiktok: brandId ? safe(() => hubCard(brandId, now instanceof Date ? now.getTime() : now), null) : null,
+    // the Hub's "Today's options" card (lib/daily-set.js hubCard): null for a brand with no daily options
+    today: brandId ? safe(() => dailySet.hubCard(brandId, now), null) : null,
     tonight, downloadDays, links: tracked, measure: safe(() => week({ now }), { rows: [], red: 0, first: null }),
     tables: T,
   };

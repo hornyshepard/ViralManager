@@ -5,7 +5,7 @@
 // The scheduler (lib/scheduler.js) builds it from DAILY_HOUR in the brand's time zone; the unique day makes two ticks
 // harmless. A brand with daily_options 0 never builds one.
 import { one, all, run } from './db.js';
-import { B } from './brand-context.js';
+import { B, withBrand } from './brand-context.js';
 import { brandCtx } from './brand-kit-store.js';
 import { todayIn } from './market.js';
 import * as spend from './spend.js';
@@ -169,6 +169,30 @@ export function pick(setId, k, { userId = null, why = '' } = {}) {
   const losers = opts.filter(o => o !== chosen).map(o => o.k);
   // TODO(ledger #214): record decide/pick {chosen: productionId, shown, losers, exploration_k, exploration_chosen} and decide/why {reason: why}
   return { productionId: chosen.production_id, key: chosen.k, shown, losers };
+}
+
+// The Hub card: today's set for this brand, in words the card shows as they are. null: the brand makes no daily options.
+// No set yet is said as that (status 'none'); a set with fewer options than asked says so and why.
+export function hubCard(brandId, now = new Date()) {
+  return withBrand(brandId, () => {
+    const at = now instanceof Date ? now : new Date(now);
+    const ctx = brandCtx();
+    const n = count(ctx);
+    if (!n) return null;
+    const day = dayOf(at, ctx);
+    const t = today(at);
+    const hh = String(DAILY_HOUR).padStart(2, '0');
+    if (!t) return { count: n, day, set: null, status: 'none', note: `No set yet today. It is made at ${hh}:00.`, options: [], picked: null, chips: whyChips() };
+    const options = t.options.map(o => ({ k: o.k, title: o.title, label: o.label, exploration: Boolean(o.exploration),
+      cover: o.cover ? `/files/${o.cover}` : null, flag: o.flag, href: `${o.href}#covers` }));
+    const { status, error } = t.set;
+    const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
+    const note = status === 'running' ? 'Being made now.'
+      : !options.length ? `Today's set could not be made${error ? `: ${lower(error)}` : '.'}`
+        : options.length < n ? `${options.length} of ${n} options${error ? `: ${lower(error)}` : '.'}`
+          : null;
+    return { count: n, day, set: t.set.id, status, note, options, picked: t.set.picked_k, chips: whyChips() };
+  });
 }
 
 // The reasons given with earlier picks, newest first, each once: the Hub offers them as quick answers.
