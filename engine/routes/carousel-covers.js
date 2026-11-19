@@ -15,6 +15,7 @@ import * as carousel from '../lib/carousel.js';
 import * as drafts from '../lib/cover-drafts.js';
 import * as finals from '../lib/finals.js';
 import { LABEL } from '../lib/hard-rules.js';
+import { look as lookNamed, pieceLook, fontFaceCss, paintCss } from '../lib/text-looks.js';
 
 export const carouselCovers = Router();
 const NOTE_MAX = 200;
@@ -34,17 +35,17 @@ const brokenOf = d => {
 const scoresOf = d => Object.entries(json(d.scores, {}) || {}).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(' · ');
 
 // One draft: its picture with slide 1's words on it. A draft that broke a rule or failed has its labels and no radio.
-function draftCard(p, d, { show, locked, picked }) {
+function draftCard(p, d, { show, locked, picked, paint }) {
   const usable = d.passed === 1 && d.file;
   const text = carousel.slidesOf(p)[0]?.text || '';
   return html`<li class="cover-draft" ${show ? raw(`data-score="${d.score ?? ''}"`) : ''}>
     <label class="cover-card ${usable ? '' : 'failed'}">
       ${usable ? html`<input type="radio" name="draft" value="${d.id}" ${locked ? raw('disabled') : ''} ${picked === d.id ? raw('checked') : ''} aria-label="Draft ${d.idx + 1}">` : ''}
       <span class="cover-pic">${d.file ? html`<img src="/productions/${p.id}/covers/${d.id}/picture" alt="Draft ${d.idx + 1}" loading="lazy">` : ''}
-        ${d.file && text ? html`<span class="cover-text">${text}</span>` : ''}</span>
+        ${d.file && text ? html`<span class="cover-text" style="${paint}">${text}</span>` : ''}</span>
       <span class="small"><b>Draft ${d.idx + 1}</b>${d.why ? html` · ${d.why}` : ''}</span>
       ${usable ? '' : html`<span class="small bad-text">${brokenOf(d).join(' · ')}</span>`}
-      ${show && usable ? html`<span class="small muted">${d.score ?? 0} out of 10${scoresOf(d) ? html` · ${scoresOf(d)}` : ''}</span>` : ''}
+      ${show && usable ? html`<span class="small muted">${d.score === null || d.score === undefined ? 'not scored' : `${d.score} out of 10`}${scoresOf(d) ? html` · ${scoresOf(d)}` : ''}</span>` : ''}
     </label></li>`;
 }
 
@@ -61,7 +62,7 @@ function coversCard(p) {
     return html`<section class="card stack" id="covers"><h2>Cover</h2>
       <p class="small muted">Vetto paints four covers in the look of this carousel. You pick one, then the other slides follow its style.</p>
       <form method="post" action="/productions/${p.id}/covers/draft" class="stack">
-        <button class="primary">Draft 4 covers (about ${price})</button></form></section>`;
+        <button>Draft 4 covers (about ${price})</button></form></section>`;
   }
   const painted = r.current.length;
   const usable = r.current.filter(d => d.passed === 1 && d.file);
@@ -70,16 +71,20 @@ function coversCard(p) {
   const chosen = show ? r.current.find(d => d.id === p.cover_draft_id) : null;
   const checker = show ? r.current.find(d => d.id === p.cover_checker_id) : null;
   const left = finals.estimate(p);
-  return html`<section class="card stack" id="covers"><div class="card-head"><h2>Cover</h2>
+  // Slide 1's words in the carousel's look: its face, colour and outline (the same paint the drawn slides use).
+  const part = lookNamed(pieceLook(p)).slide;
+  const paint = paintCss(part, 16);
+  const face = raw(`<style>${fontFaceCss([part.face], f => `/static/fonts/${f.name}`)}</style>`);
+  return html`<section class="card stack" id="covers">${face}<div class="card-head"><h2>Cover</h2>
       <span class="small muted">Round ${r.newest || 1}${r.running ? ` · ${painted} of ${drafts.DRAFTS_PER_ROUND} painted` : ''}</span></div>
     ${r.running ? html`<p class="small warn-text" role="status"><b>Painting drafts:</b> the page updates by itself.</p>` : ''}
     <form method="post" action="/productions/${p.id}/covers/pick" class="stack" data-pick>
-      <ul class="plain cover-grid">${r.current.map(d => draftCard(p, d, { show, locked, picked: p.cover_draft_id }))}</ul>
+      <ul class="plain cover-grid">${r.current.map(d => draftCard(p, d, { show, locked, picked: p.cover_draft_id, paint }))}</ul>
       <div class="pickbar" data-pickbar>
         <span class="small" data-chosen>${chosen ? `Chosen: draft ${chosen.idx + 1}` : 'No draft chosen'}</span>
         <input name="why" maxlength="200" placeholder="Why this one? (optional)" aria-label="Why this one? (optional)" value="${p.cover_why || ''}" ${locked ? raw('disabled') : ''}>
         <span class="small muted" data-missing>${missing}</span>
-        <button class="primary" data-use ${missing ? raw('disabled') : ''}>Use this cover</button>
+        <button class="primary" data-use ${missing || show ? raw('disabled') : ''}>${show ? 'Cover picked' : 'Use this cover'}</button>
       </div></form>
     ${show ? html`<div class="stack">
       <p class="small" id="cover-checker">${checker ? (checker.id === p.cover_draft_id ? "Vetto's checker picked the same draft" : `Vetto's checker would have picked draft ${checker.idx + 1}`) : "Vetto's checker found no draft that kept every rule"}</p>
@@ -89,7 +94,7 @@ function coversCard(p) {
       <label>Not these? Say what to change <input name="note" maxlength="${NOTE_MAX}" placeholder="e.g. warmer light, fewer objects"></label>
       <div class="form-actions"><button>Ask for new drafts</button> <span class="small muted">about ${price} · ${r.redraftsLeft} left</span></div></form>` : ''}
     ${r.earlier.length ? html`<details><summary class="small">Earlier rounds (${r.earlier.length} drafts)</summary>
-      <ul class="plain cover-grid">${r.earlier.map(d => draftCard(p, { ...d, why: `round ${d.round}` }, { show, locked: true, picked: null }))}</ul></details>` : ''}
+      <ul class="plain cover-grid">${r.earlier.map(d => draftCard(p, { ...d, why: `round ${d.round}` }, { show, locked: true, picked: null, paint }))}</ul></details>` : ''}
     <script>
       for (const f of document.querySelectorAll('form[data-pick]')) f.addEventListener('change', e => {
         if (e.target.name !== 'draft') return;

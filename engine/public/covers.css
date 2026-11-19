@@ -7,7 +7,7 @@
 .cover-card input { position: absolute; top: var(--s3); left: var(--s3); z-index: 1; }
 .cover-pic { position: relative; display: block; aspect-ratio: 3 / 4; border-radius: var(--r-sm); overflow: hidden; background: var(--sunken); }
 .cover-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cover-text { position: absolute; inset: var(--s3); display: grid; place-items: center; text-align: center; color: var(--white); font-weight: 700; font-size: var(--fs-base); overflow-wrap: anywhere; }
+.cover-text { position: absolute; inset: var(--s3); display: grid; place-items: center; text-align: center; font-size: var(--fs-base); overflow-wrap: anywhere; }
 .pickbar { position: sticky; bottom: 16px; z-index: var(--z-save); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3);
   border-radius: var(--r); background: var(--white); box-shadow: var(--shadow-pop); }
 .pickbar input { flex: 1 1 200px; min-width: 0; }

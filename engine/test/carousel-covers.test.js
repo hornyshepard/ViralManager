@@ -53,6 +53,7 @@ test('the editor shows the draft button with its price', async () => {
   const text = await (await get(`/productions/${id}`)).text();
   assert.match(text, new RegExp(`Draft 4 covers \\(about \\$${drafts.estimate().toFixed(2)}\\)`));
   assert.match(text, /covers\.css/);
+  assert.doesNotMatch(text, /<button class="primary">Draft 4/);
 });
 
 test("the checker's pick and scores are absent before the pick", async () => {
@@ -74,6 +75,7 @@ test('an earlier-round pick is a 400 with the message', async () => {
 });
 
 test('after a pick the editor shows the checker line and the finals button', async () => {
+  carousel.save(id, { text_0: 'Nobody survives the group order' });
   await round();
   const d = drafts.roundsOf(id).current[1];
   const r = await post(`/productions/${id}/covers/pick`, { draft: d.id, why: 'warmest' });
@@ -81,6 +83,8 @@ test('after a pick the editor shows the checker line and the finals button', asy
   const text = await (await get(`/productions/${id}`)).text();
   assert.match(text, /Vetto(?:'|&#39;)s checker would have picked draft 1/);
   assert.match(text, /data-score/);
+  assert.match(text, /<button class="primary" data-use disabled>Cover picked/);
+  assert.match(text, /class="cover-text" style="font-family:/);
   assert.match(text, /Paint the other slides in this style \(up to about \$/);
   run('UPDATE productions SET cover_checker_id = ? WHERE id = ?', d.id, id);
   assert.match(await (await get(`/productions/${id}`)).text(), /Vetto(?:'|&#39;)s checker picked the same draft/);
