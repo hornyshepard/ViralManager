@@ -20,6 +20,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, one, all, run, json, today, tx, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
+import { money } from './market.js';
 import { FEEDME_BRAND_ID } from './brand.js';
 import { UPLOAD_DIR } from './config.js';
 import * as social from './social-accounts.js';
@@ -140,7 +142,12 @@ export const UNITS = [1, 2, 3]; // a new batch's videos
 export const UNITS_MAX = 12;
 export const UNITS_NEW = 6; // the most a new batch starts with; more are added one by one
 // What a caption does at each level (Alina's content plan, 2 Nov 2026): a hint under the field, never a rule.
-export const CAPTION_HINT = { TOFU: 'TOFU: a short hook, no link.', MOFU: 'MOFU: ask for a follow or a save.', BOFU: 'BOFU: the download link, and 15 € off the first order.' };
+// The BOFU hint names the biggest sign-up voucher of the brand, in its own money; a brand without vouchers names none.
+export const CAPTION_HINT = (ctx = brandCtx()) => {
+  const top = ctx.capabilities.vouchers ? Math.max(0, ...ctx.offer.vouchers.amounts) : 0;
+  return { TOFU: 'TOFU: a short hook, no link.', MOFU: 'MOFU: ask for a follow or a save.',
+    BOFU: `BOFU: the download link${top ? `, and ${money(top, ctx.market)} off the first order` : ''}.` };
+};
 export const SLOTS = { ref: 'reference', final: 'final file' };
 const MAX = { letter: 2, subject: 120, angle: 60, tactic: 60, link: 500, script: 6000, caption: 2200, onCamera: 200, prep: 300, place: 120, by: 60, prepItem: 80, prepItems: 20 };
 export const VIDEOS_MAX = 20;

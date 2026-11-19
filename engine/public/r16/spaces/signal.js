@@ -6,6 +6,7 @@
 // Data: VETTO_DATA from GET /r16/data.json. Nothing is invented: a zero is said as zero, an unknown as unknown.
 (() => {
   const { D, FULL, T, CH, esc, num, count, svg } = R16;
+  const BN = (D.brand && D.brand.name) || '';
   const M = D.metrics || {}, U = D.units || {}, TB = D.tables || {}, ACC = D.accounts || [];
   const posted = U.posted || 0, measured = M.postsMeasured || 0, goal = M.goal || 1500;
   const downloads = typeof M.downloads === 'number' ? M.downloads : null; // null: nobody has typed them into the engine
@@ -132,7 +133,7 @@
     hero: { title: 'Where Signal stands', shell: 'flush', cls: 'r5-hero', w: 5, h: 6,
       render: () => T.hero({ big: measured ? `${num(measured)} ${measured === 1 ? 'post is' : 'posts are'} measured` : 'No post is measured yet',
         status: downloads == null ? `The ${num(goal)} goal cannot be read yet` : `${num(downloads)} of ${num(goal)} downloads`,
-        p: posted ? Math.min(1, measured / posted) : 0, toLabel: 'measuring for', tag: 'FeedMe',
+        p: posted ? Math.min(1, measured / posted) : 0, toLabel: 'measuring for', tag: BN,
         line: posted ? `${num(posted)} posts went out${postDays.length ? `, the last on ${fmt(postDays[postDays.length - 1])}` : ''}` : 'Nothing posted yet' }) },
     kpis: { title: 'Measured so far', shell: 'bare', w: 7, h: 6,
       render: (ctx) => { const t = typed(ctx);
@@ -149,7 +150,7 @@
           <td>${num(TN.posted[a.id] || 0)}</td>
           <td><input inputmode="numeric" data-sig-in="followers:${a.id}" value="${esc(v(a.id, 'followers'))}" placeholder="—" aria-label="Followers tonight on ${esc(a.name)}"></td>
           <td><input inputmode="numeric" data-sig-in="vouchers:${a.id}" value="${esc(v(a.id, 'vouchers'))}" placeholder="—" aria-label="Vouchers used today from ${esc(a.name)}"></td></tr>`).join('')}</tbody></table>
-          <form class="sig-dl"><label>Downloads in the FeedMe app<small>Today, from App Store Connect</small></label><input inputmode="numeric" data-sig-in="downloads" value="${esc(TN.downloads ?? '')}" placeholder="—" aria-label="Downloads today">${T.pill('Save tonight', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>
+          <form class="sig-dl"><label>Downloads in the ${esc(BN)} app<small>Today, from App Store Connect</small></label><input inputmode="numeric" data-sig-in="downloads" value="${esc(TN.downloads ?? '')}" placeholder="—" aria-label="Downloads today">${T.pill('Save tonight', { solid: true, ic: 'keep', attrs: 'type="submit"' })}</form>
           <p class="sig-note">Saved in Vetto under ${esc(fmt(TN.day))}. Posted today counts the posts marked as posted; views come from TikTok on their own. Empty keeps what was there.</p>`; },
       mount: (el, ctx) => { el.querySelector('.sig-dl').onsubmit = (e) => { e.preventDefault(); saveNight(ctx, el); };
         el.querySelectorAll('[data-sig-in]').forEach((i) => (i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); saveNight(ctx, el); } })); } },

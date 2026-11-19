@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { config } from '../lib/config.js';
 import { one, all, run, tx, token, json, snapshotBrand } from '../lib/db.js';
 import { B } from '../lib/brand-context.js';
-import { html, raw, page, pageHead, flash, statusLabel, LOGO, localTime, tabs, gateTabs, copyField } from '../lib/html.js';
+import { brandCtx } from '../lib/brand-kit-store.js';
+import { html, raw, page, pageHead, flash, statusLabel, logoUrl, localTime, tabs, gateTabs, copyField } from '../lib/html.js';
 import { requireUser, requireAdmin } from '../lib/auth.js';
 import { limit } from '../lib/ratelimit.js';
 import * as skilltests from '../lib/skilltests.js';
@@ -31,15 +32,16 @@ gates.get('/gates', requireUser, (req, res) => {
   const admin = req.user.role === 'admin';
   const undoable = admin ? lastUndoable(req.user.id) : null;
   const c = queue[0];
+  const { name } = brandCtx().core;
   res.send(page(req, 'Gates', html`
     ${flash(req)}
-    ${pageHead({ title: 'Gate 1', lead: admin ? 'Is this FeedMe? Give each idea a score from 1 to 5, then swipe right for yes or left for no. A no needs a reason: the reasons are what Vetto learns from.'
-      : 'Gate 1 is where Dumitru decides if each idea sounds like FeedMe. Your vote is at Gate 2.' })}
+    ${pageHead({ title: 'Gate 1', lead: admin ? `Is this ${name}? Give each idea a score from 1 to 5, then swipe right for yes or left for no. A no needs a reason: the reasons are what Vetto learns from.`
+      : `Gate 1 is where Dumitru decides if each idea sounds like ${name}. Your vote is at Gate 2.` })}
     ${tabs(gateTabs(), req.path)}
     ${judged.length ? html`<p class="small">Claude–Dumitru agreement: <b>${Math.round(agree / judged.length * 100)}%</b> over the last ${judged.length} concepts
       ${judged.length >= 50 && agree / judged.length >= 0.8 ? '(above the 80% bar: Claude may pre-filter)' : '(the bar for pre-filtering: 80% over 50 concepts)'}</p>` : ''}
     ${swapped.length ? html`<p class="small">Swap test against your votes, over the last ${swapped.length} concepts it checked: of the ${flaggedSwap.length} it said another brand could post,
-      you rejected <b>${flaggedSwap.filter(j => !j.vote).length}</b>; of the ${passedSwap.length} it called only FeedMe, you rejected ${passedSwap.filter(j => !j.vote).length}.</p>` : ''}
+      you rejected <b>${flaggedSwap.filter(j => !j.vote).length}</b>; of the ${passedSwap.length} it called only ${name}, you rejected ${passedSwap.filter(j => !j.vote).length}.</p>` : ''}
     ${undoable ? html`<form method="post" action="/gates/1/undo" class="row small"><span class="muted">Last: ${undoable.vote ? '✓' : '✕'} "${undoable.hook}"</span><button class="small">Undo</button></form>` : ''}
     ${!c ? (() => {
       const waiting = one(`SELECT COUNT(*) n FROM concepts WHERE brand_id = ? AND status = 'brand_ok'`, B()).n;
@@ -53,7 +55,7 @@ gates.get('/gates', requireUser, (req, res) => {
         <h2 class="hook">${c.hook}</h2>
         <p><b>Mechanism:</b> ${c.mechanism || '–'}</p>
         <p><b>Codes:</b> ${c.codes_used || '–'}</p>
-        ${c.anchor ? html`<p><b>Only FeedMe because:</b> ${swaptest.anchorText(c)}</p>` : ''}
+        ${c.anchor ? html`<p><b>Only ${name} because:</b> ${swaptest.anchorText(c)}</p>` : ''}
         ${c.message_link ? html`<p><b>Core Message link:</b> ${c.message_link}</p>` : ''}
         <p class="small muted">Core Message: "${c.core_message}"</p>
       </article>
@@ -65,7 +67,7 @@ gates.get('/gates', requireUser, (req, res) => {
           <label class="check"><input type="checkbox" name="as_example" value="1"> Add it as an example, under
             <select name="rule_id">${rules.map(r => html`<option value="${r.id}">${r.section}</option>`)}</select></label></details>
         <div class="row swipe-buttons">
-          <button class="no" name="vote" value="0">✕ Not FeedMe</button>
+          <button class="no" name="vote" value="0">✕ Not ${name}</button>
           <button class="yes primary" name="vote" value="1">✓ This is us</button>
         </div>
       </form>` : html`<p class="muted">Gate 1 belongs to Dumitru. You can see the queue.</p>`}
@@ -149,6 +151,7 @@ const teamMedia = conceptId => {
 };
 
 gates.get('/gates/panel', requireUser, (req, res) => {
+  const { words } = brandCtx();
   closeExpired();
   skilltests.closeExpired();
   const members = all('SELECT * FROM panel_members WHERE brand_id = ? ORDER BY id', B());
@@ -190,7 +193,7 @@ gates.get('/gates/panel', requireUser, (req, res) => {
       </section>`;
     })}
     <details class="card" ${members.length ? '' : raw('open')}><summary>The panel <span class="muted">· ${members.length} member${members.length === 1 ? '' : 's'}</span></summary>
-      <p class="small muted">Students from the UvA association. We store only their first name, email and votes, with their consent. Each one gets a personal link, no account needed.</p>
+      <p class="small muted">${words.panel_note || 'Members of the panel.'} We store only their first name, email and votes, with their consent. Each one gets a personal link, no account needed.</p>
       ${members.length ? html`<table class="tbl"><tbody>${members.map(m => html`<tr><td>${m.first_name}</td><td class="small">${m.email || ''}</td>
         <td>${copyField(html`<input class="copy small" readonly value="${config.baseUrl}/p/${m.token}">`)}</td>
         <td><form method="post" action="/gates/panel/members/${m.id}/delete" onsubmit="return confirm('Delete ${m.first_name}\'s name and email? Their votes stay, anonymous. This cannot be undone.')"><button class="link danger">Delete their data</button></form></td></tr>`)}</tbody></table>` : ''}
@@ -272,9 +275,11 @@ gates.get('/p/:token', (req, res) => {
   const item = c ? null : test.item;
   const left = one(`SELECT COUNT(*) n FROM concepts c JOIN panel_rounds r ON r.id = c.round_id AND r.brand_id = c.brand_id WHERE c.brand_id = ? AND r.status = 'open' AND c.status = 'panel'
                     AND c.id NOT IN (SELECT concept_id FROM gate_votes WHERE brand_id = c.brand_id AND gate = 2 AND panel_member_id = ?)`, B(), m.id).n + test.left;
-  res.send(page(req, 'FeedMe panel', html`
+  const ctx = brandCtx();
+  const LOGO = logoUrl(ctx);
+  res.send(page(req, `${ctx.core.name} panel`, html`
     <section class="panel">
-      <img src="${LOGO}" alt="" class="mascot">
+      ${LOGO ? html`<img src="${LOGO}" alt="" class="mascot">` : ''}
       <p class="muted">Hi, ${m.first_name}. ${c || item ? `${left} left.` : ''}</p>
       ${c ? html`${mediaOf(shown, `/p/${m.token}/concepts/${c.id}/media`)}
         <article class="swipe-card" data-swipe>

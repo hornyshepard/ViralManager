@@ -57,7 +57,7 @@ export const DIMENSIONS = {
     no_brand: 'no brand at all', hero: 'the product is the protagonist', in_scene: 'the product is in the scene, not the subject',
     end_card: 'the brand appears only at the end', creator_partner: 'a creator speaks for the brand (paid or gifted)',
     brand_voice: 'the brand account talks in its own voice, often about culture, not the product' }),
-  offer: d('Offer', 'The commercial offer, if any (FeedMe runs none; competitors do)', {
+  offer: d('Offer', 'The commercial offer, if any ({brand} runs none; competitors do)', {
     none: 'no offer', discount: 'a price cut, code or % off', free_delivery: 'free or cheaper delivery',
     bundle: 'a combo, meal deal or multi-buy', new_item: 'a new or limited product', giveaway: 'a contest, freebie or sample',
     loyalty: 'points, a membership or a pass' }),
@@ -93,10 +93,10 @@ export const shown = k => ({ name: SHOWN[k]?.[0] || DIMENSIONS[k]?.label || k, q
 // Beats in the timed structure use these roles.
 export const BEATS = ['hook', 'setup', 'escalation', 'twist', 'payoff', 'cta', 'other'];
 
-// The schema as prompt text. The offer question names brand 1 in the data (the Radar pages show it as it is); the prompt names the current brand.
+// The schema as prompt text. The offer question holds a {brand} placeholder; the prompt names the current brand.
 export function spec(ctx = brandCtx()) {
   const dims = Object.entries(DIMENSIONS).map(([k, v]) =>
-    `- ${k}: ${v.question.replaceAll('FeedMe', ctx.core.name)}. One of: ${Object.entries(v.values).map(([x, m]) => `${x} (${m})`).join('; ')}; or unclear.`).join('\n');
+    `- ${k}: ${v.question.replaceAll('{brand}', ctx.core.name)}. One of: ${Object.entries(v.values).map(([x, m]) => `${x} (${m})`).join('; ')}; or unclear.`).join('\n');
   return `anatomy: an object with one entry per dimension, each {value, confidence (0-1, how sure you are)}. Use "unclear" when the video does not show enough; do not guess.\n${dims}`;
 }
 

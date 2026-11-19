@@ -1,4 +1,4 @@
-// Carousels: a TikTok photo post made in the platform, for a Radar photo post remade with FeedMe's own pictures
+// Carousels: a TikTok photo post made in the platform, for a Radar photo post remade with the brand's own pictures
 // (system/CONTENT-BRAIN.md, phase 3). The team brings the pictures (its own, or free-to-use ones it has the rights to)
 // and the words for each slide. Each slide is drawn on this laptop by headless Chrome, in TikTok's classic text style
 // (TikTok Sans, white, black outline; lib/text-looks.js) over the picture, at 1080×1440 (3:4) or 1080×1920 (9:16). Free. The sound is a TikTok sound
@@ -12,7 +12,9 @@ import { pathToFileURL } from 'node:url';
 import { UPLOAD_DIR } from './config.js';
 import { one, run, json, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 import { bin } from './videopack.js';
+import { fileStem } from './statics.js';
 import * as production from './production.js';
 import { DEFAULT_LOOK, isLook, look as lookNamed, pieceLook, fontFaceCss, paintCss, boxCss, emojiHtml, hasEmoji, EMOJI_CSS } from './text-looks.js';
 
@@ -52,7 +54,7 @@ export function create({ radarItemId = null, adaptation = null, count = null, ti
   const n = Math.min(SLIDES_MAX, Math.max(1, Math.round(Number(count)) || beats.length || (pack?.kind === 'photo' ? pack.slides_total : 0) || 6));
   const slides = Array.from({ length: n }, (_, i) => ({ ...blank(), text: String(beats[i]?.on_screen || '').trim().slice(0, 300) }));
   const name = String(title || '').trim().slice(0, 120) || found?.adaptation.title
-    || (json(item?.analysis, null)?.format_name ? `${json(item.analysis).format_name}, FeedMe version` : 'Carousel');
+    || (json(item?.analysis, null)?.format_name ? `${json(item.analysis).format_name}, ${brandCtx().core.name} version` : 'Carousel');
   return Number(run(`INSERT INTO productions (brand_id, kind, radar_item_id, adaptation, title, brief, slides, frame, status, created_by)
     VALUES (?, 'carousel', ?, ?, ?, ?, ?, '3:4', 'draft', ?)`, B(), item?.id ?? null, found ? Number(adaptation) : null, name,
   found ? JSON.stringify(found.adaptation) : null, JSON.stringify(slides), userId).lastInsertRowid);
@@ -328,7 +330,8 @@ async function draw(p, slides) {
     if (bin('zip')) {
       const dir = path.join(tmp, 'zip');
       fs.mkdirSync(dir);
-      for (const o of made) fs.copyFileSync(path.join(UPLOAD_DIR, o.file), path.join(dir, `FeedMe-${p.id}-slide-${String(o.slide).padStart(2, '0')}.jpg`));
+      const stem = fileStem(brandCtx());
+      for (const o of made) fs.copyFileSync(path.join(UPLOAD_DIR, o.file), path.join(dir, `${stem}-${p.id}-slide-${String(o.slide).padStart(2, '0')}.jpg`));
       const zipName = `car-${p.id}-all-${crypto.randomBytes(6).toString('hex')}.zip`;
       await sh('zip', ['-j', '-q', path.join(UPLOAD_DIR, zipName), ...fs.readdirSync(dir).sort().map(f => path.join(dir, f))]);
       outputs.push({ kind: 'zip', file: zipName, label: 'All slides (zip)', mime: 'application/zip' });

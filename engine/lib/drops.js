@@ -1,9 +1,10 @@
 // Drops (routes/drops.js): a public reservation page for merch; no money is taken, the reservations show whether
 // printing is worth it. A drop came only from a sprint's concept. Since 26 Oct 2026 it can come from a campaign too (the
 // campaign room's merch slot, lib/campaigns.js): its product name is the campaign line, and it is unlocked by a code
-// from the FeedMe app, so reserving it needs the app (the campaign's KPI is downloads). Reservations keep their ?utm=.
+// from the brand's app, so reserving it needs the app (the campaign's KPI is downloads). Reservations keep their ?utm=.
 import { db, one, all, run, token, addColumn } from './db.js';
 import { B } from './brand-context.js';
+import { brandCtx } from './brand-kit-store.js';
 
 // concept_id was NOT NULL: the table is rebuilt once with the same rows (and every column added since), so a drop can
 // belong to a campaign instead. Foreign keys are off during the copy, as for metric_snapshots in lib/db.js.
@@ -27,7 +28,7 @@ import { B } from './brand-context.js';
   }
 }
 addColumn('drops', 'campaign_id', 'INTEGER');
-addColumn('drops', 'unlock_code', 'TEXT');   // the code from the FeedMe app; null: anyone may reserve
+addColumn('drops', 'unlock_code', 'TEXT');   // the code from the brand's app; null: anyone may reserve
 
 export const PRODUCTS = ['T-shirt', 'Hoodie', 'Cap', 'Tote bag', 'Poster'];
 export const CODE = /^[A-Za-z0-9-]{3,24}$/;
@@ -40,7 +41,7 @@ export function fromCampaign(campaignId, { product, headline, sizes = 'S,M,L,XL'
   const line = String(headline ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
   if (!line) throw new Error('Write the line that goes on the product.');
   const c = cleanCode(code);
-  if (!CODE.test(c)) throw new Error('Type the code the FeedMe app shows: 3 to 24 letters, digits or "-".');
+  if (!CODE.test(c)) throw new Error(`Type the code the ${brandCtx().core.name} app shows: 3 to 24 letters, digits or "-".`);
   const slug = token(6).toLowerCase();
   const id = Number(run('INSERT INTO drops (brand_id, concept_id, campaign_id, slug, product, headline, sizes, logo, unlock_code) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?)',
     B(), Number(campaignId), slug, PRODUCTS.includes(product) ? product : PRODUCTS[0], line,

@@ -7,6 +7,7 @@
 // next to a named save; the named saves (radar.recent) are shown as words only.
 (() => {
   const { D, T, CH, esc, num, count } = R16;
+  const BN = (D.brand && D.brand.name) || '';
   const R = D.radar || {}, tb = D.tables || {};
   const open = +R.saves || 0, archived = +R.archived || 0, total = open + archived;
   const topics = (R.topics || []).slice().sort((a, b) => b[1] - a[1]);
@@ -22,7 +23,7 @@
   const namedTo = recent.length ? recent.reduce((m, r) => (r.day > m ? r.day : m), recent[0].day) : null;
   const behind = !!(R.last && namedTo && R.last > namedTo);
   // short names for the topics, so a chart's label fits; the full name stays in the title attribute and Focus
-  const SHORT = { 'Food as mood / identity': 'Food as mood', 'Exams and deadlines': 'Exams', 'Indecision: what do we eat?': 'What do we eat?', 'Life in Amsterdam / NL': 'Amsterdam' };
+  const SHORT = Object.fromEntries(((D.brand && D.brand.territories) || []).filter((t) => t.short).map((t) => [t.label, t.short]));
   const sh = (t) => SHORT[t] || t;
   const author = (a) => (!a || a === 'unknown' ? 'Unknown author' : '@' + a);
   const and = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
@@ -188,7 +189,7 @@
         render: () => { if (!recent.length) return T.empty({ bold: 'No save yet.', line: 'The authors of what you save land here.' });
           return `<ol class="lens-who">${recent.map((r) => `<li><span class="b-av lens-av">${esc(r.author && r.author !== 'unknown' ? r.author[0].toUpperCase() : '?')}</span><b>${esc(author(r.author))}</b><span class="t">${esc(sh(r.topic))}</span><small>${esc(day(r.day))}</small></li>`).join('')}</ol>`; } },
       brands: { title: 'Brands and creators', sub: 'How they win', w: 5, h: 5,
-        render: () => bigCells([['Profiled', tb.brand_profiles || 0, 'Brands read part by part'], ['Compared', tb.brand_comparisons || 0, 'Side by side with FeedMe'], ['Remix sets', tb.remix_sets || 0, 'What FeedMe can remake']])
+        render: () => bigCells([['Profiled', tb.brand_profiles || 0, 'Brands read part by part'], ['Compared', tb.brand_comparisons || 0, `Side by side with ${BN}`], ['Remix sets', tb.remix_sets || 0, `What ${BN} can remake`]])
           + `<p class="lens-note">${(tb.brand_profiles || 0) ? `${num(tb.brand_profiles)} brands are profiled; the profiles open in the app, Lens · Accounts.` : 'No brand profiled yet.'}</p>` },
 
       // Ads library: honest zeros; nothing pinned or imported yet. The ads themselves are on the adjacent page
