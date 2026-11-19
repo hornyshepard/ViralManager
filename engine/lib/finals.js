@@ -79,8 +79,8 @@ export async function paintFinals(productionId) {
       // The cover: it passed the draft check, so one look and no repaint.
       if (n !== 0 || !s0.ai) continue;
       let check;
-      try { const c = await look(s0.file, s0, draft.prompt); check = { passed: c.passed, matches: c.matches, results: c.results, attempts: 1 }; } catch (e) {
-        check = { passed: false, matches: false, results: [], attempts: 1, error: String(e.message).slice(0, 300) };
+      try { const c = await look(s0.file, s0, draft.prompt); check = { passed: c.passed, matches: c.matches, results: c.results, attempts: 1, file: s0.file }; } catch (e) {
+        check = { passed: false, matches: false, results: [], attempts: 1, file: s0.file, error: String(e.message).slice(0, 300) };
       }
       if (current(key)?.file !== s0.file) continue; // the person changed the cover meanwhile
       carousel.setCheck(p.id, key, check);
@@ -117,7 +117,7 @@ export async function paintFinals(productionId) {
     if (file) { carousel.setGenerated(p.id, key, { file, w, h }); painted++; }
     // No usable answer on the last attempt (a throw): the slide is flagged with the error.
     if (!check || error) check = { passed: false, matches: false, results: check?.results || [] };
-    check = { ...check, attempts, ...(error ? { error } : {}) };
+    check = { ...check, attempts, file, ...(error ? { error } : {}) };
     carousel.setCheck(p.id, key, check);
     if (!check.passed) flagged.push(n);
   }
@@ -130,7 +130,8 @@ export function flagOf(p, ctx = brandCtx()) {
   const slides = carousel.slidesOf(p);
   const fails = [];
   slides.forEach((s, slide) => {
-    if (s.check?.passed !== false) return;
+    // A check belongs to the picture it was made on: a picture put there since has not failed.
+    if (s.check?.passed !== false || (s.check.file ?? null) !== (s.file ?? null)) return;
     const bad = (s.check.results || []).filter(r => !r.passed);
     if (!bad.length) fails.push({ slide, rule: 'the picture could not be checked' });
     for (const r of bad) fails.push({ slide, rule: r.rule });

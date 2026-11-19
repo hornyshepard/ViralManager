@@ -146,8 +146,14 @@ export function today(now = new Date()) {
   if (!set) return null;
   const options = optionsOf(set.id).map(o => {
     const p = o.production_id ? production.get(o.production_id) : null;
-    return { ...o, title: p?.title || '', cover: carousel.slidesOf(p)[0]?.file || null, flag: p ? flagOf(p, ctx) : null,
-      href: `/productions/${o.production_id}` };
+    // The cover: the picked one when slide 0 has a file, else the first draft that passed in the newest round. The
+    // checker's pick stays hidden until the person picks.
+    const file = carousel.slidesOf(p)[0]?.file;
+    const rounds = p ? coverDrafts.roundsOf(p.id) : null;
+    const draft = file ? null : rounds?.current.find(d => d.passed === 1 && d.file);
+    return { ...o, title: p?.title || '', flag: p ? flagOf(p, ctx) : null, href: `/productions/${o.production_id}`,
+      cover: file ? `/files/${file}` : draft ? `/productions/${p.id}/covers/${draft.id}/picture` : null,
+      nocover: rounds?.running ? 'Covers being painted' : 'No cover drafts' };
   });
   return { set, options };
 }
@@ -159,7 +165,9 @@ export function pick(setId, k, { userId = null, why = '' } = {}) {
   if (!set) throw new Error('This option does not exist.');
   if (set.picked_k !== null) throw new Error('Today\'s pick is already made.');
   const opts = optionsOf(set.id);
-  const chosen = opts.find(o => o.k === Number(k));
+  // The key is a whole number: '' and 'x' are not option 0.
+  const key = typeof k === 'string' ? (/^\d+$/.test(k) ? Number(k) : NaN) : k;
+  const chosen = Number.isInteger(key) ? opts.find(o => o.k === key) : null;
   if (!chosen) throw new Error('This option does not exist.');
   const reason = String(why || '').trim().slice(0, WHY_MAX) || null;
   const r = run(`UPDATE daily_sets SET picked_k = ?, picked_by = ?, picked_at = CURRENT_TIMESTAMP, why = ?
@@ -184,7 +192,7 @@ export function hubCard(brandId, now = new Date()) {
     const hh = String(DAILY_HOUR).padStart(2, '0');
     if (!t) return { count: n, day, set: null, status: 'none', note: `No set yet today. It is made at ${hh}:00.`, options: [], picked: null, chips: whyChips() };
     const options = t.options.map(o => ({ k: o.k, title: o.title, label: o.label, exploration: Boolean(o.exploration),
-      cover: o.cover ? `/files/${o.cover}` : null, flag: o.flag, href: `${o.href}#covers` }));
+      cover: o.cover, nocover: o.nocover, flag: o.flag, href: `${o.href}#covers` }));
     const { status, error } = t.set;
     const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
     const note = status === 'running' ? 'Being made now.'

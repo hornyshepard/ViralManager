@@ -1,6 +1,6 @@
 # Port carousel: PR notes
 
-Branch `claude/port-carousel`, base `56f0d1b`. Full suite at the final commit: 1362 pass, 0 fail. The 55 existing prompt snapshots are untouched; the only snapshot change is 4 added files.
+Branch `claude/port-carousel`, base `56f0d1b`. Full suite at the final commit: 1369 pass, 0 fail. The 55 existing prompt snapshots are untouched; the only snapshot change is 4 added files.
 
 ## Read this first: what is NOT in this PR
 
@@ -22,7 +22,7 @@ Branch `claude/port-carousel`, base `56f0d1b`. Full suite at the final commit: 1
 9. **Judge run: BLOCKED** (see above).
 10. **Carousel video pan and zoom** (`videoArgs`, `makeVideo` motion option).
 11. **Daily set.** N carousel options a day from the brand's saves, ordered by trend outperformance (ruling P7), the last one labelled as a new angle. The scheduler does not wait for the build. A failure after the set row ends it as an error, so it does not stay "running".
-12. **Hub card "Today's options"** with a pick and a quick why.
+12. **Hub card "Today's options"** with a pick and a quick why. Before the pick, a tile shows the first draft that passed in the newest round (never the checker's pick); once slide 0 has a file, that file. A check is kept with the picture it was made on, so a picture the person puts on a flagged slide clears its "Check before posting" flag.
 13. Dropped (see above).
 14. This file.
 15. Skipped (see above).
@@ -63,7 +63,7 @@ No code was changed to satisfy the grep.
 - Paid redraft and finals controls are shown to non-admins, who then get a 403.
 - Picking a draft whose file is missing throws a raw ENOENT.
 - `judge-v1` blindness test and a few cover/finals tests cannot fail (weak assertions).
-- A replaced final can still show a stale "Check before posting" flag.
+- Deleting a carousel leaves its cover draft files, its `cover_drafts` rows and any `daily_options` row.
 - An admin build button, and why-chips that repeat per tile, are not done.
 - A cap refusal on the daily build locks that day; there is no retry.
 - `ENGINE_IMAGE_USD=''` makes the estimate 0, which weakens the cap check.

@@ -162,7 +162,7 @@
     if (picked) return `<p class="hub-today-note"><b>Picked: ${esc(picked.title)}</b> <a href="${esc(picked.href)}">Open the editor</a></p>`;
     const chips = (t.chips || []).map((w) => `<label><input type="radio" name="why_chip" value="${esc(w)}"> ${esc(w)}</label>`).join('');
     const tile = (o) => `<li class="hub-today-tile">
-        ${o.cover ? `<img src="${esc(o.cover)}" alt="${esc(o.title)}" loading="lazy">` : '<div class="hub-today-nocover">Cover not drawn yet</div>'}
+        ${o.cover ? `<img src="${esc(o.cover)}" alt="${esc(o.title)}" loading="lazy">` : `<div class="hub-today-nocover">${esc(o.nocover || 'No cover drafts')}</div>`}
         <b>${esc(o.title || 'Untitled carousel')}</b>
         <span class="hub-today-tags">${o.exploration ? '<em class="hub-today-new">New angle</em>' : ''}${o.label && !o.exploration ? `<em>${esc(o.label)}</em>` : ''}${o.flag ? `<em class="hub-today-flag">${esc(o.flag)}</em>` : ''}</span>
         <form method="post" action="/today/pick"><input type="hidden" name="set" value="${esc(t.set)}"><input type="hidden" name="k" value="${esc(o.k)}">

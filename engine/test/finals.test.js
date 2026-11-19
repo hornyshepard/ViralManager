@@ -113,6 +113,16 @@ test('an inspector that always throws flags, never crashes', async () => {
   assert.match(finals.flagOf(production.get(id)), /^Check before posting: slide 1 .*slide 2/);
 });
 
+test('a flag goes when the person puts a new picture on the slide', async () => {
+  const id = setup(2);
+  answers.push(CLEAN, TEXTY, TEXTY, TEXTY);
+  await finals.paintFinals(id);
+  assert.match(finals.flagOf(production.get(id)), /^Check before posting: slide 2/);
+  const name = put(`mine-${id}.png`);
+  await carousel.replacePicture(id, 1, { path: path.join(UPLOAD_DIR, name), filename: name });
+  assert.equal(finals.flagOf(production.get(id)), null);
+});
+
 test('money in the words flags without a repaint', async () => {
   await withTestBrand(async () => {
     const { brandCtx } = await import('../lib/brand-kit-store.js');

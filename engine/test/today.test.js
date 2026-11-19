@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const images = await import('../lib/images.js');
 const daily = await import('../lib/daily-set.js');
+const coverDrafts = await import('../lib/cover-drafts.js');
 const { createApp } = await import('../server.js');
 const { run, one, all } = await import('../lib/db.js');
 const { B } = await import('../lib/brand-context.js');
@@ -95,6 +96,82 @@ test('the pick posts, records shown order and redirects to the editor', async ()
   assert.deepEqual(t.chips, ['looks useful']);
   assert.deepEqual(t.options.map(o => o.k), [0, 1, 2]);              // the order the person saw, the new angle last
   assert.equal(t.options[2].exploration, true);
+});
+
+test('before any set exists the server says so, with status none', async () => {
+  assert.deepEqual(await withTestBrand(() => { const c = daily.hubCard(T); return { note: c.note, status: c.status, set: c.set }; }),
+    { note: 'No set yet today. It is made at 06:00.', status: 'none', set: null });
+  const t = (await dataOf(await login(editor))).today;
+  assert.equal(t.note, 'No set yet today. It is made at 06:00.');
+  assert.equal(t.status, 'none');
+});
+
+test('an admin builds today\'s set for the brand through the brand prefix', async () => {
+  save();
+  const uid = person('Ada', 'owner');
+  run(`UPDATE users SET role = 'admin' WHERE id = ?`, uid);
+  const r = await post(await login(uid), '/b/testbrand/today/build', {});
+  assert.equal(r.status, 302);
+  assert.equal(one('SELECT COUNT(*) AS n FROM daily_sets WHERE brand_id = ?', T).n, 1);
+  const set = one('SELECT * FROM daily_sets WHERE brand_id = ?', T);
+  for (const o of all('SELECT production_id FROM daily_options WHERE set_id = ? AND brand_id = ?', set.id, T)) {
+    for (let i = 0; i < 100 && await withTestBrand(() => coverDrafts.roundsOf(o.production_id).running); i++) await new Promise(r => setTimeout(r, 20));
+  }
+});
+
+test('building twice says the set is already made', async () => {
+  save();
+  const uid = person('Abe', 'owner');
+  run(`UPDATE users SET role = 'admin' WHERE id = ?`, uid);
+  const who = await login(uid);
+  const first = await post(who, '/b/testbrand/today/build', {});
+  assert.match(decodeURIComponent(first.location), /Today's set has 1 option\./);
+  const again = await post(who, '/b/testbrand/today/build', {});
+  assert.equal(again.status, 302);
+  assert.match(decodeURIComponent(again.location), /Today's set is already made\./);
+  for (const o of all('SELECT production_id FROM daily_options WHERE brand_id = ?', T)) {
+    for (let i = 0; i < 100 && await withTestBrand(() => coverDrafts.roundsOf(o.production_id).running); i++) await new Promise(r => setTimeout(r, 20));
+  }
+});
+
+test('an option number that is not an integer is not an option', async () => {
+  const setId = await makeSet();
+  for (const k of ['', 'x', '1.5', ' ']) {
+    await assert.rejects(withTestBrand(() => daily.pick(setId, k)), /This option does not exist\./, JSON.stringify(k));
+  }
+  assert.equal(one('SELECT picked_k FROM daily_sets WHERE id = ? AND brand_id = ?', setId, T).picked_k, null);
+});
+
+test('a tile shows the first passed draft of the newest round before the pick, never the checker\'s pick', async () => {
+  const setId = await makeSet();
+  const pid = one('SELECT production_id FROM daily_options WHERE set_id = ? AND brand_id = ? AND k = 0', setId, T).production_id;
+  run('DELETE FROM cover_drafts WHERE production_id = ? AND brand_id = ?', pid, T);
+  const d = (round, idx, passed, score) => Number(run(`INSERT INTO cover_drafts (brand_id, production_id, round, idx, prompt, seed, file, passed, score) VALUES (?, ?, ?, ?, 'p', 1, 'd.png', ?, ?)`,
+    T, pid, round, idx, passed, score).lastInsertRowid);
+  d(1, 0, 1, 9);                                     // an earlier round: not used
+  d(2, 0, 0, 5);                                     // newest round, failed
+  const first = d(2, 1, 1, 3);                       // first that passed
+  const best = d(2, 2, 1, 8);                        // the checker's pick
+  run('UPDATE productions SET cover_checker_id = ? WHERE id = ? AND brand_id = ?', best, pid, T);
+  const t = (await dataOf(await login(editor))).today;
+  assert.equal(t.options[0].cover, `/productions/${pid}/covers/${first}/picture`);
+  // a cover on slide 0 wins, as a file
+  const key = await withTestBrand(async () => { const c = await import('../lib/carousel.js'); return c.slideKey(pid, 0); });
+  await withTestBrand(async () => (await import('../lib/carousel.js')).setGenerated(pid, key, { file: 'ai-c.png', w: 1, h: 1, ai: true }));
+  assert.equal((await dataOf(await login(editor))).today.options[0].cover, '/files/ai-c.png');
+});
+
+test('a tile without a cover says why: being painted, or no drafts', async () => {
+  const setId = await makeSet();
+  const pid = one('SELECT production_id FROM daily_options WHERE set_id = ? AND brand_id = ? AND k = 0', setId, T).production_id;
+  run('DELETE FROM cover_drafts WHERE production_id = ? AND brand_id = ?', pid, T);
+  const o = (await dataOf(await login(editor))).today.options[0];
+  assert.equal(o.cover, null);
+  assert.equal(o.nocover, 'No cover drafts');
+  const out = hub({ today: { count: 3, day: 'd', set: setId, status: 'done', note: null, options: [{ ...o, nocover: 'Covers being painted' }], picked: null, chips: [] } }).blocks.today.render();
+  assert.match(out, /Covers being painted/);
+  assert.doesNotMatch(out, /Cover not drawn yet/);
+  assert.match(hub({ today: { count: 3, day: 'd', set: setId, status: 'done', note: null, options: [o], picked: null, chips: [] } }).blocks.today.render(), />No cover drafts</);
 });
 
 test('a typed reason wins over a ticked one, and is cut at 200', async () => {

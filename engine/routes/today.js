@@ -25,7 +25,9 @@ todayRouter.post('/today/pick', requireUser, (req, res) => {
 todayRouter.post('/today/build', requireUser, requireAdmin, async (req, res, next) => {
   try {
     const r = await daily.build(new Date(), { userId: req.user.id });
-    res.redirect(`/?ok=${encodeURIComponent(r.options ? `Today's set has ${r.options} ${r.options === 1 ? 'option' : 'options'}.` : 'Today\'s set was not made. The card says why.')}`);
+    // No new options: the set was there already (said so), or it failed (the card says why).
+    const made = !r.options && daily.today()?.set.status !== 'error';
+    res.redirect(`/?ok=${encodeURIComponent(r.options ? `Today's set has ${r.options} ${r.options === 1 ? 'option' : 'options'}.` : made ? 'Today\'s set is already made.' : 'Today\'s set was not made. The card says why.')}`);
   } catch (e) {
     if (/no daily options/.test(e.message)) return res.status(400).send(e.message);
     next(e);
