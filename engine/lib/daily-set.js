@@ -18,6 +18,7 @@ import * as coverDrafts from './cover-drafts.js';
 import { flagOf } from './finals.js';
 import { writeDailyCarousel } from './prompts/carousel-ai.js';
 import { record } from './ledger.js';
+import * as predict from './learning/predict.js';
 
 const { REMIX_AXES, REMIX_ORDER } = remix;
 export { REMIX_AXES };
@@ -112,7 +113,7 @@ async function fill(setId, n, now, { ctx, userId, finish }) {
   if (!ready.length) { finish('error', '0 saves are ready.'); return { setId, options: 0, done: Promise.resolve() }; }
   // The best ones first; the last is the new angle, when there is at least one other option.
   const explore = ready.length > 1 ? explorationAxis() : null;
-  const errors = [], rounds = [];
+  const errors = [], rounds = [], titles = new Map();
   let options = 0;
   for (const [k, item] of ready.entries()) {
     const exploring = explore && k === ready.length - 1;
@@ -124,6 +125,7 @@ async function fill(setId, n, now, { ctx, userId, finish }) {
       const w = await writeDailyCarousel({ item, remix: rx, exploration, ctx });
       const pid = carousel.create({ radarItemId: item.id, title: w.title, count: w.slides.length, userId });
       carousel.fillSlides(pid, w.slides);
+      titles.set(k, w.title);
       run(`INSERT INTO daily_options (brand_id, set_id, k, production_id, radar_item_id, axis, exploration, label, caption)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, B(), setId, k, pid, item.id, axis, exploring ? 1 : 0,
       exploring ? `New angle: ${REMIX_AXES[explore].label}` : REMIX_AXES[axis]?.label || null, w.caption || null);
@@ -137,7 +139,12 @@ async function fill(setId, n, now, { ctx, userId, finish }) {
   const short = ready.length < n ? (ready.length === 1 ? 'Only 1 save is ready.' : `Only ${ready.length} saves are ready.`) : null;
   const error = [short, ...errors].filter(Boolean).join(' ').slice(0, 600) || null;
   finish(!options ? 'error' : error ? 'partial' : 'done', error);
-  return { setId, options, done: Promise.all(rounds) };
+  // Vetto's prediction of the set, before anyone picks (lib/learning/predict.js): only where learning is on for the
+  // brand, never awaited here. The option key is daily_options.k, the key the pick records.
+  const predicted = predict.forSet({ set: { type: 'daily_set', id: setId }, options: optionsOf(setId).map(o => ({ key: o.k,
+    what: [titles.get(o.k), o.label, o.caption].filter(Boolean).join('. '), piece: { type: 'production', id: o.production_id },
+    exploration: Boolean(o.exploration) })) }, { userId }).catch(e => { log(`set ${setId}: no prediction:`, e.message); return null; });
+  return { setId, options, done: Promise.all(rounds), predicted };
 }
 
 // Today's set with its options, each with its carousel's title, cover picture, flag and editor link. null: no set yet.

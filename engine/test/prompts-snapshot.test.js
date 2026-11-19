@@ -28,6 +28,7 @@ globalThis.fetch = async (url, opts = {}) => {
 const claude = await import('../lib/claude.js');
 // Prompts that are not in the facade (lib/claude.js), read from their owner's file.
 const radarAdapt = await import('../lib/prompts/radar-adapt.js');
+const learningPrompts = await import('../lib/prompts/learning.js');
 const kbPick = await import('../lib/kb-pick.js');
 const { modes } = await import('../lib/config.js');
 // Brand 1's context is the imported kit (scripts/brand1-kit.js).
@@ -372,6 +373,12 @@ snap('carousel-daily', asTestBrand(() => carouselPrompts.writeDailyCarousel({ it
 [{ title: 'One rake, four jobs', caption: 'a small garden, one tool. #GardenTips', slides: [
   { text: 'one rake, four jobs', bg: 'a rake leaning on a fence at dawn' }, { text: 'it levels the soil', bg: 'fresh soil rows from above' }, { text: '', bg: 'dropped: no words' },
   { text: 'it clears the leaves', bg: 'a lawn with a few leaves' }, { text: 'it covers the seeds', bg: 'seed rows under a thin layer of soil' }, { text: 'one tool, small garden, done', bg: 'a tidy bed in soft light' }] }]);
+// The learning ranker (lib/learning/predict.js), with no learned memory yet.
+snap('learning-rank', asTestBrand(() => learningPrompts.rankAsk({ options: [{ key: 0, what: 'One rake, four jobs. a small garden, one tool.' },
+  { key: 1, what: 'The spade test. Five spades, one winner.' }, { key: 2, what: 'Autumn tidy-up in ten minutes. New angle: Odd' }] })),
+[{ options: [{ key: 0, p: 0.62, reason: 'a clear promise in the first line', features: { hook_type: 'specificity', angle_type: 'desire', framework: 'hook-demo-cta', format: 'carousel list' } },
+  { key: 1, p: 0.48, reason: 'a test people like to see settled', features: { hook_type: 'curiosity', angle_type: 'proof', framework: 'problem-solution-proof', format: 'carousel test' } },
+  { key: 2, p: 0.35, reason: 'a new angle, less proven', features: { hook_type: 'urgency', angle_type: 'pain', framework: 'pov', format: 'carousel' } }] }]);
 
 for (const [name, run, replies] of cases) test(`prompt snapshot: ${name}`, async () => matches(name, await capture(run, replies)));
 test('snapshot brand context is the imported kit', () => {
