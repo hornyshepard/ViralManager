@@ -550,7 +550,16 @@ brand.get('/brand/method/:id', requireUser, (req, res, next) => {
 });
 
 // ---------------------------------------------------------------- the brand book (knowledge, not rules)
-const fontUrl = f => `/static/fonts/${f.name}`;
+const fontUrl = f => f.url;
+// The upload of the brand's own logo and fonts (routes/brand-files.js), for an owner or editor of the brand.
+const UPLOADS = [['logo-face', 'Logo', '.svg,.png,.jpg,.webp'], ['app-icon', 'App icon', '.svg,.png,.jpg,.webp'],
+  ['font-display', 'Display font', '.ttf,.otf,.woff,.woff2'], ['font-reading', 'Reading font', '.ttf,.otf,.woff,.woff2'], ['font-reading-bold', 'Bold reading font', '.ttf,.otf,.woff,.woff2']];
+const uploadCard = req => (['owner', 'editor'].includes(req.membership?.role) ? html`<section class="card"><h2>Upload the logo and fonts</h2>
+  <p class="muted small">One file each, up to 2 MB. A font counts when all three are uploaded.</p>
+  ${UPLOADS.map(([kind, label, accept]) => html`<form method="post" action="/brand/files/${kind}" enctype="multipart/form-data" class="row">
+    <label>${label} <input type="file" name="file" accept="${accept}" required></label>
+    ${kind.startsWith('font-') ? html`<label>Family <input type="text" name="family" maxlength="60" placeholder="Font family name"></label>` : ''}
+    <button class="button small" type="submit">Upload</button></form>`)}</section>` : '');
 // The kit's palette as [name, label, what it is for]: "tagRed" is labelled "Tag red".
 const capital = x => x.replace(/^./, c => c.toUpperCase());
 const swatchesOf = colours => colours.map(c => [c.name, capital(book.label(c.name)), c.note || (c.role === 'accent' ? 'accent' : `the ${c.role}`)]);
@@ -563,7 +572,8 @@ brand.get('/brand/book', requireUser, (req, res) => {
   if (!book.hasBook(ctx)) {
     return res.send(page(req, 'Brand book', html`
       ${pageHead({ back: ['/brand', 'Brand brain'], title: 'Brand book', lead: `${ctx.core.name} has no brand book yet.` })}
-      <div class="empty"><p><b>No brand book yet.</b></p><p>When the kit gets one (colours, typefaces, the logo, the name), it shows here.</p></div>`));
+      <div class="empty"><p><b>No brand book yet.</b></p><p>When the kit gets one (colours, typefaces, the logo, the name), it shows here.</p></div>
+      ${uploadCard(req)}`));
   }
   const FONTS = book.fontsOf(ctx), FACE = book.faceOf(ctx), LOGO = book.lookOf(ctx).logo, COLOURS = paletteOf(ctx), MASCOT = ctx.identity.mascot;
   const SAMPLES = ctx.book.type_samples || {}, ownFonts = book.lookOf(ctx).fonts === ctx.look?.fonts;
@@ -586,7 +596,7 @@ brand.get('/brand/book', requireUser, (req, res) => {
     <div class="stack">
       <section class="card"><h2>Colours</h2><p class="muted small">${refOf(ctx, 'colours')}${ctx.book.colour_rule || ''}</p>
         <div class="kit-swatches">${SWATCHES.map(([k, label, role]) => html`<figure><i style="background:${COLOURS[k]}"></i><figcaption><b>${label}</b> ${COLOURS[k]}<br><span class="muted">${role}</span></figcaption></figure>`)}</div></section>
-      <section class="card kit-type"><h2>Typefaces</h2><p class="muted small" style="font-family:inherit;font-size:var(--fs-sm)">${refOf(ctx, 'typefaces')}${ownFonts ? 'Both are in the platform (public/fonts, SIL Open Font License).' : ''}</p>
+      <section class="card kit-type"><h2>Typefaces</h2><p class="muted small" style="font-family:inherit;font-size:var(--fs-sm)">${refOf(ctx, 'typefaces')}${ownFonts ? (FONTS.display.url.startsWith('/brand/files/') ? 'Both are the brand\'s own uploads.' : 'Both are in the platform (public/fonts, SIL Open Font License).') : ''}</p>
         <div class="grid2"><div>${SAMPLES.display ? html`<b>${SAMPLES.display}</b>` : ''}<p>${FONTS.display.family}: headlines, the name, totals.</p></div>
           <div>${SAMPLES.reading ? html`<b style="font-family:'${FONTS.reading.family}',sans-serif;font-weight:700;font-size:30px">${SAMPLES.reading}</b>` : ''}<p>${FONTS.reading.family}: text, prices, labels.</p></div></div></section>
       ${FACE ? html`<section class="card"><h2>The ${noun}</h2><p class="muted small">${refOf(ctx, 'face')}The brand's mark and monogram: the free-standing ${noun} signs${FACE.appIcon ? `, and as the app icon it sits on a ${groundOf ? `${book.label(groundOf.name)} ` : ''}square` : ''}. Use the file; never redraw or generate it.</p>
@@ -598,6 +608,7 @@ brand.get('/brand/book', requireUser, (req, res) => {
       <section class="card"><h2>What the book says</h2><p class="muted small">${book.sourceOf(ctx)}. Reference for people, by chapter.</p>
         ${book.chaptersOf(ctx).map(c => html`<details><summary><b>${c.title}</b> <span class="muted small">p. ${c.pages}</span></summary><p>${c.text}</p></details>`)}
         <p class="small muted">For other tools: <a href="/brand/book.json">/brand/book.json</a></p></section>
+      ${uploadCard(req)}
     </div>`));
 });
 
